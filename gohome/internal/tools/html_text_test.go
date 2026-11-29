@@ -100,3 +100,23 @@ func TestHTMLToText_ManyBlocks(t *testing.T) {
 		t.Errorf("unexpected output (len %d, want %d)", len(text), len(want))
 	}
 }
+
+func TestHTMLToText_UnclosedListItemsResetAtListEnd(t *testing.T) {
+	_, text, err := htmlToText(strings.NewReader("<ul><li>a<li>b</ul><p>x</p><p>y</p>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := text, "- a\n- b\n\nx\n\ny"; got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
+}
+
+func TestHTMLToText_UnclosedListItemsDoNotTightenLaterBlocks(t *testing.T) {
+	_, text, err := htmlToText(strings.NewReader("<ul><li>a<li>b</ul><p>x</p>y"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := text, "- a\n- b\n\nx\n\ny"; got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
+}

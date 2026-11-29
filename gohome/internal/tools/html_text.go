@@ -130,6 +130,10 @@ func htmlToText(r io.Reader) (title, text string, err error) {
 				if name == "li" && liDepth > 0 {
 					liDepth--
 				}
+				// </li> is optional, so a list end clears any open items.
+				if name == "ul" || name == "ol" {
+					liDepth = 0
+				}
 			}
 		case html.TextToken:
 			if skipTag != "" {

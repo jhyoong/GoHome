@@ -141,7 +141,7 @@ func (m *Model) handleApprovalKey(msg tea.KeyMsg) tea.Cmd {
 		ap.steerInput.Focus()
 	case keyRune(msg) == 'v' || keyRune(msg) == 'V':
 		ap.expandedSummary = !ap.expandedSummary
-	case keyRune(msg) == 'e' && !ap.needsSudo:
+	case keyRune(msg) == 'e' && !ap.needsSudo && ap.req.Tool == "shell":
 		ap.editing = true
 		ap.patternInput.SetValue(ap.pattern)
 		ap.patternInput.Focus()

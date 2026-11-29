@@ -198,6 +198,8 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 			fmt.Fprintf(&tail, "%s[2] Allow always  (%s)\n", marker(1), allowAlwaysUnavailable)
 		case ap.needsSudo:
 			fmt.Fprintf(&tail, "%s[2] Allow always  %s\n", marker(1), ap.pattern)
+		case ap.req.Tool != "shell":
+			fmt.Fprintf(&tail, "%s[2] Allow always  (every %s call)\n", marker(1), ap.toolLabel)
 		case ap.pattern == "":
 			fmt.Fprintf(&tail, "%s[2] Allow always  (e edit)\n", marker(1))
 		default:

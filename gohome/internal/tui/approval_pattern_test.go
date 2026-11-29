@@ -105,3 +105,27 @@ func TestApproval_SudoPatternHasNoEditHint(t *testing.T) {
 		t.Errorf("sudo prompt should not offer editing:\n%s", out)
 	}
 }
+
+// Only shell has a pattern to edit: other tools hide the edit hint, say what
+// Allow always does, and ignore the e key.
+func TestApproval_NonShellHasNoPatternEdit(t *testing.T) {
+	m := newSudoTestModel()
+	input, _ := json.Marshal(map[string]string{"url": "https://example.com"})
+	m.Update(ApprovalReqMsg{
+		Req:   guard.ApprovalRequest{SessionID: "main", Tool: "web_fetch", Input: input},
+		Reply: make(chan guard.ApprovalDecision, 1),
+	})
+
+	out := renderActiveApproval(m)
+	if strings.Contains(out, "e edit") {
+		t.Errorf("edit hint shown for non-shell tool:\n%s", out)
+	}
+	if !strings.Contains(out, "[2] Allow always  (every web_fetch call)") {
+		t.Errorf("allow always label missing:\n%s", out)
+	}
+
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
+	if m.activeApproval == nil || m.activeApproval.editing {
+		t.Errorf("e opened the pattern editor on a non-shell prompt")
+	}
+}

@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -118,6 +119,8 @@ func (w WebFetchTool) client() *http.Client {
 		Proxy:               nil,
 		DialContext:         dialer.DialContext,
 		TLSHandshakeTimeout: timeout,
+		// One-shot client: do not keep idle connections (and their goroutines).
+		DisableKeepAlives: true,
 	}
 	return &http.Client{
 		Timeout:   timeout,
@@ -134,33 +137,33 @@ func (w WebFetchTool) client() *http.Client {
 	}
 }
 
-func fail(format string, a ...any) (Result, error) {
+func fetchFail(format string, a ...any) (Result, error) {
 	return Result{IsError: true, Content: "web_fetch: " + fmt.Sprintf(format, a...)}, nil
 }
 
 func (w WebFetchTool) Execute(ctx context.Context, in json.RawMessage, sink ProgressSink) (Result, error) {
 	var inp webFetchInput
 	if err := json.Unmarshal(in, &inp); err != nil {
-		return fail("invalid input: %v", err)
+		return fetchFail("invalid input: %v", err)
 	}
 	raw := strings.TrimSpace(inp.URL)
 	if raw == "" {
-		return fail("url is required")
+		return fetchFail("url is required")
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
-		return fail("invalid url: %v", err)
+		return fetchFail("invalid url: %v", err)
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {
-		return fail("only http and https URLs are supported")
+		return fetchFail("only http and https URLs are supported")
 	}
 	if u.Host == "" {
-		return fail("invalid url: missing host")
+		return fetchFail("invalid url: missing host")
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return fail("invalid url: %v", err)
+		return fetchFail("invalid url: %v", err)
 	}
 	if w.UserAgent != "" {
 		req.Header.Set("User-Agent", w.UserAgent)
@@ -169,16 +172,16 @@ func (w WebFetchTool) Execute(ctx context.Context, in json.RawMessage, sink Prog
 
 	resp, err := w.client().Do(req)
 	if err != nil {
-		return fail("%v", err)
+		return fetchFail("%v", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fail("HTTP %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
+		return fetchFail("HTTP %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
 	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, fetchReadLimit))
 	if err != nil {
-		return fail("reading body: %v", err)
+		return fetchFail("reading body: %v", err)
 	}
 
 	ctype := resp.Header.Get("Content-Type")
@@ -193,22 +196,22 @@ func (w WebFetchTool) Execute(ctx context.Context, in json.RawMessage, sink Prog
 	var title, text string
 	switch {
 	case mt == "text/html" || mt == "application/xhtml+xml":
-		title, text, err = htmlToText(strings.NewReader(string(body)))
+		title, text, err = htmlToText(bytes.NewReader(body))
 		if err != nil {
-			return fail("parsing html: %v", err)
+			return fetchFail("parsing html: %v", err)
 		}
 	case strings.HasPrefix(mt, "text/") || mt == "application/json" || mt == "application/xml":
 		text = string(body)
 	default:
-		return fail("unsupported content type %q", mt)
+		return fetchFail("unsupported content type %q", mt)
 	}
 	title = cleanText(title)
 	text = cleanText(text)
 
-	max := w.maxBytes()
+	limit := w.maxBytes()
 	truncated := false
-	if len(text) > max {
-		n := max
+	if len(text) > limit {
+		n := limit
 		for n > 0 && !utf8.RuneStart(text[n]) {
 			n--
 		}
@@ -224,7 +227,7 @@ func (w WebFetchTool) Execute(ctx context.Context, in json.RawMessage, sink Prog
 	sb.WriteString("\n")
 	sb.WriteString(text)
 	if truncated {
-		fmt.Fprintf(&sb, "\n\n[truncated: page text is longer than %d bytes]", max)
+		fmt.Fprintf(&sb, "\n\n[truncated: page text is longer than %d bytes]", limit)
 	}
 	return Result{Content: sb.String()}, nil
 }

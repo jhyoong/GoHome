@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -209,4 +210,27 @@ func TestWebFetch_ToolMeta(t *testing.T) {
 	if err := json.Unmarshal(tool.InputSchema(), &s); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestWebFetch_NoGoroutineLeak(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("hello"))
+	}))
+	defer srv.Close()
+	tool := newFetch()
+	before := runtime.NumGoroutine()
+	for i := 0; i < 20; i++ {
+		if _, err := tool.Execute(context.Background(), fetchArgs(srv.URL), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var after int
+	for i := 0; i < 20; i++ {
+		after = runtime.NumGoroutine()
+		if after-before <= 5 {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Errorf("goroutines grew from %d to %d after 20 fetches", before, after)
 }

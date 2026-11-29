@@ -50,6 +50,9 @@ func TestE2EWebSearchSearXNG(t *testing.T) {
 	if err != nil {
 		t.Fatalf("web_fetch %s: %v", hits[0].URL, err)
 	}
+	if res.IsError {
+		t.Fatalf("web_fetch %s returned an error result: %.200s", hits[0].URL, res.Content)
+	}
 	if !strings.HasPrefix(res.Content, "URL: ") {
 		t.Errorf("fetch content should start with %q, got %.80q", "URL: ", res.Content)
 	}
