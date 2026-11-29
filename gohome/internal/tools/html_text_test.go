@@ -3,6 +3,7 @@ package tools
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHTMLToText_Basic(t *testing.T) {
@@ -64,5 +65,38 @@ func TestHTMLToText_Entities(t *testing.T) {
 	_, text, _ := htmlToText(strings.NewReader("<p>a &amp; b &lt;c&gt;</p>"))
 	if text != "a & b <c>" {
 		t.Errorf("text = %q", text)
+	}
+}
+
+func TestHTMLToText_ListItemWithBlock(t *testing.T) {
+	for _, in := range []string{
+		"<ul><li><div>text</div></li></ul>",
+		"<ul><li><p>text</p></li></ul>",
+	} {
+		_, text, _ := htmlToText(strings.NewReader(in))
+		if text != "- text" {
+			t.Errorf("%s: text = %q", in, text)
+		}
+	}
+	_, text, _ := htmlToText(strings.NewReader("<ul><li><p>a</p></li><li><div>b</div></li></ul>"))
+	if text != "- a\n- b" {
+		t.Errorf("two items: text = %q", text)
+	}
+}
+
+func TestHTMLToText_ManyBlocks(t *testing.T) {
+	const n = 20000
+	in := "<body>" + strings.Repeat("<p>x <b>y</b> </p>", n) + "</body>"
+	start := time.Now()
+	_, text, err := htmlToText(strings.NewReader(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("took %v", d)
+	}
+	want := strings.TrimSuffix(strings.Repeat("x y\n\n", n), "\n\n")
+	if text != want {
+		t.Errorf("unexpected output (len %d, want %d)", len(text), len(want))
 	}
 }

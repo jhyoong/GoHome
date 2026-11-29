@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"strings"
@@ -24,32 +25,40 @@ var htmlBlockBreaks = map[string]int{
 // htmlToText returns the page title and the visible text of an HTML document.
 func htmlToText(r io.Reader) (title, text string, err error) {
 	z := html.NewTokenizer(r)
-	var out strings.Builder
+	var out []byte
+	bullet := false
+	liDepth := 0
 	var titleB strings.Builder
 	pending := 0
 	skipTag, skipDepth := "", 0
 	inTitle, preDepth := false, 0
 
 	flush := func() {
-		if pending == 0 {
-			return
-		}
-		if out.Len() > 0 {
-			s := strings.TrimRight(out.String(), " \t")
-			out.Reset()
-			out.WriteString(s)
-			out.WriteString(strings.Repeat("\n", pending))
+		if pending > 0 && len(out) > 0 {
+			out = out[:len(bytes.TrimRight(out, " \t"))]
+			out = append(out, strings.Repeat("\n", pending)...)
 		}
 		pending = 0
 	}
+	// write emits text, preceded by a pending list bullet.
+	write := func(s string) {
+		flush()
+		if bullet {
+			out = append(out, "- "...)
+			bullet = false
+		}
+		out = append(out, s...)
+	}
 	brk := func(n int) {
+		if bullet {
+			return
+		}
 		if n > pending {
 			pending = n
 		}
 	}
 	atLineStart := func() bool {
-		s := out.String()
-		return s == "" || strings.HasSuffix(s, "\n")
+		return len(out) == 0 || out[len(out)-1] == '\n'
 	}
 
 	for {
@@ -90,8 +99,8 @@ func htmlToText(r io.Reader) (title, text string, err error) {
 					preDepth++
 				}
 				if name == "li" {
-					flush()
-					out.WriteString("- ")
+					liDepth++
+					bullet = true
 				}
 			}
 		case html.EndTagToken:
@@ -114,7 +123,13 @@ func htmlToText(r io.Reader) (title, text string, err error) {
 				preDepth--
 			}
 			if n, ok := htmlBlockBreaks[name]; ok && name != "br" {
+				if liDepth > 0 {
+					n = 1 // keep list items tight
+				}
 				brk(n)
+				if name == "li" && liDepth > 0 {
+					liDepth--
+				}
 			}
 		case html.TextToken:
 			if skipTag != "" {
@@ -126,8 +141,7 @@ func htmlToText(r io.Reader) (title, text string, err error) {
 				continue
 			}
 			if preDepth > 0 {
-				flush()
-				out.WriteString(s)
+				write(s)
 				continue
 			}
 			collapsed := collapseSpaces(s)
@@ -140,13 +154,12 @@ func htmlToText(r io.Reader) (title, text string, err error) {
 					continue
 				}
 			}
-			flush()
-			out.WriteString(collapsed)
+			write(collapsed)
 		}
 	}
 
 	title = strings.Join(strings.Fields(titleB.String()), " ")
-	text = out.String()
+	text = string(out)
 	for strings.Contains(text, "\n\n\n") {
 		text = strings.ReplaceAll(text, "\n\n\n", "\n\n")
 	}
