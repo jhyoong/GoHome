@@ -1,7 +1,17 @@
 # What to focus on
 
-No PR is planned yet. Pick the next items from docs/FOLLOWUP_TASKS.md.
+## Next: web search and web fetch tools (GOAL.md item 6)
+
+Design: `docs/reviews/2026-11-29-web-search-tool-design.md`. Backend: self-hosted SearXNG.
+
+- [ ] 1. Add a `webSearch` config block to `Settings` and a `SearchBackend` interface with a SearXNG backend.
+- [ ] 2. Add the `web_search` tool (`query`, `max_results`) and its unit tests. Register it only when a backend is configured.
+- [ ] 3. Add the `web_fetch` tool (`url`): HTML to text with `golang.org/x/net/html`, size limit, `http`/`https` only, block private and loopback IPs except the SearXNG host, clean bidi and control characters. Add unit tests.
+- [ ] 4. Extend `summaryFor` in `internal/guard/check.go` to show the query or URL. Add whitelist examples and the `webSearch` config to README.md.
+- [ ] 5. Live test against a local SearXNG instance (local IP only). Record it in docs/reviews.
+
+## Earlier work
 
 The last plan (`/resume` age column, item 69, and the resume test record, item 38) is done on the branch `docs/close-llm-wire-todo`. Live test: `docs/reviews/2026-10-18-fix-resume-age-column-live-test.md`.
 
-Still open: 19, 20, 41, 54-57, 70.
+Still open in docs/FOLLOWUP_TASKS.md: 19, 20, 41, 54-57, 70.
