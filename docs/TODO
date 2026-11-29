@@ -8,7 +8,7 @@ Design: `docs/reviews/2026-11-29-web-search-tool-design.md`. Backend: self-hoste
 - [x] 2. Add the `web_search` tool (`query`, `max_results`) and its unit tests. Register it only when a backend is configured.
 - [x] 3. Add the `web_fetch` tool (`url`): HTML to text with `golang.org/x/net/html`, size limit, `http`/`https` only, block private, loopback and other non-public addresses (no SearXNG exception), clean bidi and control characters. Add unit tests.
 - [x] 4. Extend `summaryFor` in `internal/guard/check.go` to show the query or URL. Add whitelist examples and the `webSearch` config to README.md.
-- [ ] 5. Live test against a local SearXNG instance (local IP only). Record it in docs/reviews.
+- [x] 5. Live test against a local SearXNG instance (local IP only). Record: `docs/reviews/2026-11-29-web-search-live-test.md`.
 
 ## Earlier work
 
