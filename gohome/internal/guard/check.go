@@ -17,10 +17,12 @@ type Frontend interface {
 // Guard is the runtime guardrail engine that checks every tool call against
 // the denylist, whitelist, and when required, prompts the frontend for approval.
 type Guard struct {
-	denylist  *Denylist
-	whitelist *Whitelist
-	frontend  Frontend
-	yolo      atomic.Bool
+	denylist   *Denylist
+	whitelist  *Whitelist
+	frontend   Frontend
+	yolo       atomic.Bool
+	auto       atomic.Bool
+	classifier atomic.Pointer[classifierBox]
 }
 
 // NewGuard creates a Guard backed by the given Whitelist, Frontend, and Denylist.
@@ -34,8 +36,9 @@ func NewGuard(wl *Whitelist, fe Frontend, dl *Denylist) *Guard {
 }
 
 // Check decides whether the given tool call is allowed.
-// Order: denylist (hard reject) -> yolo -> whitelist -> prompt user.
-// Sudo commands (whitelisted or yolo) still ask the frontend for the password.
+// Order: denylist (hard reject) -> yolo -> whitelist -> auto (classifier) ->
+// prompt user. Sudo commands (whitelisted, yolo or auto-allowed) still ask the
+// frontend for the password.
 // Each decision is written to the debug log. The sudo password is never logged.
 func (g *Guard) Check(ctx context.Context, sessionID, tool string, input json.RawMessage) (Decision, error) {
 	dec, err := g.check(ctx, sessionID, tool, input)
@@ -91,7 +94,27 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 		return g.askSudoPassword(ctx, req)
 	}
 
-	// 4. Ask the frontend for approval.
+	// 4. Auto: the classifier allows safe calls. Dangerous calls and
+	// classifier failures fall through to the prompt with the reason.
+	if g.auto.Load() {
+		out, err := g.classify(ctx, sessionID, tool, input)
+		if err != nil {
+			return Decision{}, err
+		}
+		if out.allow {
+			if !needsSudo {
+				return Decision{Allow: true, Reason: "auto_safe"}, nil
+			}
+			dec, err := g.askSudoPassword(ctx, req)
+			if dec.Allow {
+				dec.Reason = "auto_safe"
+			}
+			return dec, err
+		}
+		req.AutoReason = out.reason
+	}
+
+	// 5. Ask the frontend for approval.
 	req.SuggestedPattern = Suggest(tool, input)
 	slog.Debug("guard prompt", "session", sessionID, "tool", tool, "summary", summary)
 	dec, err := g.frontend.RequestApproval(ctx, req)
