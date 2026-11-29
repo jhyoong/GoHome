@@ -79,7 +79,9 @@ func (c *Classifier) Classify(ctx context.Context, tool string, input json.RawMe
 var uncutFields = map[string]bool{"path": true, "command": true}
 
 // buildUserMessage formats the tool call for the classifier. String fields
-// longer than maxFieldBytes are cut, except path and command.
+// longer than maxFieldBytes are cut, except path and command. Keys and values
+// are written as JSON strings, so newlines and tags in the input stay escaped
+// and cannot fake the end of the tool_input block.
 func buildUserMessage(tool string, input json.RawMessage, cwd string, maxFieldBytes int) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Working directory: %s\nTool: %s\n\n", cwd, tool)
@@ -87,7 +89,7 @@ func buildUserMessage(tool string, input json.RawMessage, cwd string, maxFieldBy
 
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(input, &fields); err != nil || fields == nil {
-		sb.WriteString(cut(string(input), maxFieldBytes))
+		sb.WriteString(quote(cut(string(input), maxFieldBytes)))
 		sb.WriteString("\n</tool_input>\n")
 		return sb.String()
 	}
@@ -106,10 +108,17 @@ func buildUserMessage(tool string, input json.RawMessage, cwd string, maxFieldBy
 		if !uncutFields[k] {
 			val = cut(val, maxFieldBytes)
 		}
-		fmt.Fprintf(&sb, "%s: %s\n", k, val)
+		fmt.Fprintf(&sb, "%s: %s\n", quote(k), quote(val))
 	}
 	sb.WriteString("</tool_input>\n")
 	return sb.String()
+}
+
+// quote returns s as a JSON string literal. json.Marshal also escapes < and
+// >, so a closing tag in the input cannot appear literally.
+func quote(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
 }
 
 // cut shortens s to limit bytes with a marker giving the full length.

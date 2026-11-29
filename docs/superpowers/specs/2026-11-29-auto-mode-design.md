@@ -36,7 +36,7 @@ Manual mode prompts too often for normal work. Yolo gives no protection beyond t
 2. Yolo allows (unchanged).
 3. Whitelist allows (unchanged). Whitelisted calls skip the classifier.
 4. **Auto mode is on:**
-   - Read-only tools (`read`, `web_search`, `web_fetch`) are allowed with no classifier call.
+   - Read-only tools (`read`, `web_search`) are allowed with no classifier call. `web_fetch` goes to the classifier, because a URL can carry data out of the machine (changed after the final review).
    - All other tools go to the classifier.
    - Verdict "safe": allow, with reason `auto_safe`.
    - Verdict "dangerous", or any classifier failure: fall through to step 5. The approval request carries the classifier's reason, or the error text on failure.
