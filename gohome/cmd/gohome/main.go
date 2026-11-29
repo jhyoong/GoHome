@@ -412,7 +412,7 @@ func main() {
 			Backend:    tools.NewSearXNG(eff.BaseURL, ua, config.DefaultWebTimeout),
 			MaxResults: eff.MaxResults,
 		})
-		// Task 5 adds WebFetchTool here.
+		registry.Register(tools.WebFetchTool{MaxBytes: eff.FetchMaxBytes, UserAgent: ua, Timeout: config.DefaultWebTimeout})
 	}
 
 	// Build or resume session.
