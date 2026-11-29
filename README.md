@@ -163,7 +163,13 @@ Auto-compaction automatically summarizes your conversation history when the cont
   "autoCompactPct": 0.80,
   "autoCompactLeftover": 32000,
   "autoCompactPrompt": "",
-  "cacheSudoPassword": false
+  "cacheSudoPassword": false,
+  "webSearch": {
+    "backend": "searxng",
+    "baseURL": "http://localhost:8888",
+    "maxResults": 5,
+    "fetchMaxBytes": 50000
+  }
 }
 ```
 
@@ -200,6 +206,28 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | `renderThrottleMs` | `16` | Minimum interval in milliseconds between TUI redraws during token streaming. `0` uses the default (16 ms); a negative value redraws on every token. Higher values reduce CPU use and terminal flicker |
 | `retryBackoffMs` | `[250, 1000, 2000]` | Retry backoff schedule in milliseconds. The list length sets the number of retries (attempts = length + 1). A `Retry-After` header (capped at 60 s) replaces the listed delay. The same schedule also retries an overloaded error that arrives mid-stream before any content is received |
 | `cacheSudoPassword` | `false` | Keep the sudo password in memory after the first entry and reuse it until `gohome` exits. See [Sudo commands](#sudo-commands) |
+
+**Web search settings (`webSearch`):**
+
+The `web_search` and `web_fetch` tools are registered only when the `webSearch` block is set. Without it, neither tool exists. A bad block stops `gohome` at startup. Changes need a restart.
+
+| Field | Default | Description |
+|---|---|---|
+| `backend` | — | Search backend. Only `"searxng"` is supported |
+| `baseURL` | — | Base URL of your SearXNG instance (`http` or `https`, with a host) |
+| `maxResults` | `5` | Default number of results for `web_search`. The tool call can set `max_results`; at most 20 results are returned |
+| `fetchMaxBytes` | `50000` | `web_fetch` cuts the page text at this many bytes |
+
+SearXNG must allow JSON output. Add `json` to `search.formats` in its `settings.yml`, otherwise it answers 403:
+
+```yaml
+search:
+  formats:
+    - html
+    - json
+```
+
+Both tools time out after 30 seconds. `web_fetch` takes only `http` and `https` URLs. It refuses private, loopback, link-local, CGNAT and similar addresses; this is checked when the connection is made, so redirects are covered too. It ignores the `HTTP_PROXY` and `HTTPS_PROXY` environment variables, reads at most 5 MiB of a page, and returns the page as plain text.
 
 ### 2. Run
 
@@ -304,7 +332,7 @@ Before every tool call, `gohome` checks the whitelist. If no rule covers the cal
 }
 ```
 
-- `tools` lists tool names that are always allowed (`read`, `write`, `edit`, `subagent`). The shell tool is checked through `shell` instead.
+- `tools` lists tool names that are always allowed (`read`, `write`, `edit`, `subagent`, `web_search`, `web_fetch`). For example, `{"tools": ["web_search"]}` allows web searches without a prompt. `web_fetch` cannot be limited by domain; allowing it allows every URL. The shell tool is checked through `shell` instead.
 - `shell` lists regexes matched against the shell command. A leading `^` is added when missing. A match must be followed by a space or the end of the command, so `^ls` allows `ls -la` but not `lsof`. Commands that contain `;`, `&`, `|`, `<`, `>`, a backtick, `$(` or a newline are never auto-approved. Invalid regexes are skipped with a log warning.
 
 ### Denylist

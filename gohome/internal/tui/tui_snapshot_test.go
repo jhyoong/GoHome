@@ -110,6 +110,21 @@ func TestSnapshots(t *testing.T) {
 		golden.RequireEqual(t, []byte(m.View()))
 	})
 
+	// (d1) With a web_fetch approval prompt (no pattern editing).
+	t.Run("web_fetch_approval_prompt", func(t *testing.T) {
+		m := newSized()
+		reply := make(chan guard.ApprovalDecision, 1)
+		m = apply(m, tui.ApprovalReqMsg{
+			Req: guard.ApprovalRequest{
+				SessionID: "main",
+				Tool:      "web_fetch",
+				Input:     []byte(`{"url":"https://example.com/docs"}`),
+			},
+			Reply: reply,
+		})
+		golden.RequireEqual(t, []byte(m.View()))
+	})
+
 	// (d2) With a sudo approval prompt active (shows password field).
 	t.Run("sudo_approval_prompt", func(t *testing.T) {
 		m := newSized()

@@ -401,6 +401,19 @@ func main() {
 		DefaultTimeoutMs: settings.ShellTimeoutMs,
 		MaxTimeoutMs:     settings.MaxShellTimeoutMs,
 	})
+	if ws := settings.WebSearch; ws != nil {
+		if err := ws.Validate(); err != nil {
+			fmt.Fprintf(os.Stderr, "gohome: webSearch config error: %v\n", err)
+			os.Exit(1)
+		}
+		eff := ws.Effective()
+		ua := "gohome/" + version
+		registry.Register(tools.WebSearchTool{
+			Backend:    tools.NewSearXNG(eff.BaseURL, ua, config.DefaultWebTimeout),
+			MaxResults: eff.MaxResults,
+		})
+		registry.Register(tools.WebFetchTool{MaxBytes: eff.FetchMaxBytes, UserAgent: ua, Timeout: config.DefaultWebTimeout})
+	}
 
 	// Build or resume session.
 	// When --resume is set, load the most-recent session for this cwd.

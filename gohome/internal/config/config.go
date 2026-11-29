@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 )
@@ -75,6 +76,49 @@ type Settings struct {
 	// CacheSudoPassword keeps the sudo password in memory for the rest of the
 	// process after the first successful entry. Off by default.
 	CacheSudoPassword bool `json:"cacheSudoPassword,omitempty"`
+
+	// WebSearch configures the web_search and web_fetch tools. Nil means
+	// the tools are not registered. A project block replaces the global one.
+	WebSearch *WebSearchConfig `json:"webSearch,omitempty"`
+}
+
+// WebSearchConfig is the webSearch settings block.
+type WebSearchConfig struct {
+	Backend       string `json:"backend"`
+	BaseURL       string `json:"baseURL"`
+	MaxResults    int    `json:"maxResults,omitempty"`
+	FetchMaxBytes int    `json:"fetchMaxBytes,omitempty"`
+}
+
+// Effective returns a copy with zero MaxResults and FetchMaxBytes replaced
+// by their defaults.
+func (w WebSearchConfig) Effective() WebSearchConfig {
+	if w.MaxResults == 0 {
+		w.MaxResults = DefaultWebMaxResults
+	}
+	if w.FetchMaxBytes == 0 {
+		w.FetchMaxBytes = DefaultWebFetchMaxBytes
+	}
+	return w
+}
+
+// Validate checks that the backend is supported and baseURL is an http(s) URL
+// with a host.
+func (w WebSearchConfig) Validate() error {
+	if w.Backend != "searxng" {
+		return fmt.Errorf("webSearch.backend must be \"searxng\", got %q", w.Backend)
+	}
+	u, err := url.Parse(w.BaseURL)
+	if err != nil {
+		return fmt.Errorf("webSearch.baseURL is invalid: %w", err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("webSearch.baseURL must start with http:// or https://, got %q", w.BaseURL)
+	}
+	if u.Host == "" {
+		return fmt.Errorf("webSearch.baseURL has no host: %q", w.BaseURL)
+	}
+	return nil
 }
 
 // fileSettings is the on-disk shape of a settings file. The two bool fields
@@ -143,6 +187,7 @@ func Load(globalPath, projectPath string) (Settings, error) {
 
 	merged.AutoCompact = global.AutoCompact
 	merged.CacheSudoPassword = global.CacheSudoPassword
+	merged.WebSearch = global.WebSearch
 
 	for k, v := range global.ModelConfig {
 		merged.ModelConfig[k] = v
@@ -195,6 +240,9 @@ func Load(globalPath, projectPath string) (Settings, error) {
 	}
 	if project.AutoCompactPrompt != "" {
 		merged.AutoCompactPrompt = project.AutoCompactPrompt
+	}
+	if project.WebSearch != nil {
+		merged.WebSearch = project.WebSearch
 	}
 
 	return merged, nil
@@ -276,6 +324,7 @@ func LoadAnnotated(globalPath, projectPath string) (AnnotatedSettings, error) {
 		"autoCompactLeftover": SourceDefault,
 		"autoCompactPrompt":   SourceDefault,
 		"cacheSudoPassword":   SourceDefault,
+		"webSearch":           SourceDefault,
 	}
 
 	if global.DefaultModel != "" {
@@ -374,6 +423,13 @@ func LoadAnnotated(globalPath, projectPath string) (AnnotatedSettings, error) {
 	}
 	if pf.CacheSudoPassword != nil {
 		sources["cacheSudoPassword"] = SourceProject
+	}
+
+	if global.WebSearch != nil {
+		sources["webSearch"] = SourceGlobal
+	}
+	if project.WebSearch != nil {
+		sources["webSearch"] = SourceProject
 	}
 
 	modelSources := make(map[string]Source)

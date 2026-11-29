@@ -729,6 +729,8 @@ func TestExtractToolArgSchemaKeys(t *testing.T) {
 		{"write", `{"path":"b.go","content":"x"}`, "b.go"},
 		{"edit", `{"path":"c.go","old_string":"x","new_string":"y"}`, "c.go"},
 		{"subagent", `{"task":"find bugs"}`, "find bugs"},
+		{"web_search", `{"query":"q"}`, "q"},
+		{"web_fetch", `{"url":"https://x"}`, "https://x"},
 	}
 	for _, tt := range tests {
 		if got := extractToolArg(tt.tool, tt.input); got != tt.want {

@@ -1,0 +1,236 @@
+package tools
+
+import (
+	"context"
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+func fetchArgs(url string) json.RawMessage {
+	b, _ := json.Marshal(map[string]string{"url": url})
+	return b
+}
+
+func newFetch() WebFetchTool {
+	return WebFetchTool{MaxBytes: 50000, UserAgent: "gohome/test", Timeout: 5 * time.Second, allowPrivate: true}
+}
+
+func TestBlockedIP(t *testing.T) {
+	for _, s := range []string{"127.0.0.1", "::1", "0.0.0.0", "::", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "fe80::1", "fc00::1", "224.0.0.1",
+		"100.100.100.200", "100.64.0.1", "0.1.2.3", "198.18.0.1", "240.0.0.1", "255.255.255.255", "64:ff9b::a00:1", "2002:7f00:1::1", "::ffff:127.0.0.1", "::ffff:100.100.100.200"} {
+		if !blockedIP(net.ParseIP(s)) {
+			t.Errorf("%s should be blocked", s)
+		}
+	}
+	for _, s := range []string{"8.8.8.8", "2606:4700::1111", "100.63.255.255", "100.128.0.0"} {
+		if blockedIP(net.ParseIP(s)) {
+			t.Errorf("%s should not be blocked", s)
+		}
+	}
+}
+
+func TestWebFetch_BlocksLoopback(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("hi"))
+	}))
+	defer srv.Close()
+	tool := newFetch()
+	tool.allowPrivate = false
+	res, err := tool.Execute(context.Background(), fetchArgs(srv.URL), nil)
+	if err != nil || !res.IsError || !strings.Contains(res.Content, "blocked") {
+		t.Fatalf("got %+v, %v", res, err)
+	}
+}
+
+func serve(t *testing.T, ctype, body string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", ctype)
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestWebFetch_HTML(t *testing.T) {
+	srv := serve(t, "text/html; charset=utf-8", "<html><head><title>T</title></head><body><p>hello</p></body></html>")
+	res, err := newFetch().Execute(context.Background(), fetchArgs(srv.URL+"/page"), nil)
+	if err != nil || res.IsError {
+		t.Fatalf("got %+v, %v", res, err)
+	}
+	if want := "URL: " + srv.URL + "/page\nTitle: T\n\nhello"; res.Content != want {
+		t.Fatalf("got %q want %q", res.Content, want)
+	}
+}
+
+func TestWebFetch_PlainText(t *testing.T) {
+	srv := serve(t, "text/plain", "a\nb")
+	res, _ := newFetch().Execute(context.Background(), fetchArgs(srv.URL), nil)
+	if want := "URL: " + srv.URL + "\n\na\nb"; res.IsError || res.Content != want {
+		t.Fatalf("got %+v want %q", res, want)
+	}
+}
+
+func TestWebFetch_FinalURLAfterRedirect(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/a", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/b", http.StatusFound) })
+	mux.HandleFunc("/b", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = w.Write([]byte("x"))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	res, _ := newFetch().Execute(context.Background(), fetchArgs(srv.URL+"/a"), nil)
+	if res.IsError || !strings.HasPrefix(res.Content, "URL: "+srv.URL+"/b") {
+		t.Fatalf("got %+v", res)
+	}
+}
+
+func TestWebFetch_RejectsScheme(t *testing.T) {
+	for _, u := range []string{"file:///etc/passwd", "ftp://x"} {
+		res, _ := newFetch().Execute(context.Background(), fetchArgs(u), nil)
+		if !res.IsError || !strings.Contains(res.Content, "only http and https") {
+			t.Errorf("%s: got %+v", u, res)
+		}
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "file:///etc/passwd", http.StatusFound)
+	}))
+	defer srv.Close()
+	res, _ := newFetch().Execute(context.Background(), fetchArgs(srv.URL), nil)
+	if !res.IsError {
+		t.Fatalf("redirect to file: should fail, got %+v", res)
+	}
+}
+
+func TestWebFetch_UnsupportedType(t *testing.T) {
+	srv := serve(t, "application/pdf", "%PDF")
+	res, _ := newFetch().Execute(context.Background(), fetchArgs(srv.URL), nil)
+	if !res.IsError || !strings.Contains(res.Content, "unsupported content type") {
+		t.Fatalf("got %+v", res)
+	}
+}
+
+func TestWebFetch_HTTPError(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	res, _ := newFetch().Execute(context.Background(), fetchArgs(srv.URL), nil)
+	if !res.IsError || !strings.Contains(res.Content, "404") {
+		t.Fatalf("got %+v", res)
+	}
+}
+
+func TestWebFetch_LargeBodyCut(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		chunk := []byte(strings.Repeat("x", 1<<20))
+		for i := 0; i < 10; i++ {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+	tool := newFetch()
+	tool.MaxBytes = 1000
+	res, _ := tool.Execute(context.Background(), fetchArgs(srv.URL), nil)
+	marker := "\n\n[truncated: page text is longer than 1000 bytes]"
+	if res.IsError || !strings.HasSuffix(res.Content, "[truncated: page text is longer than 1000 bytes]") {
+		t.Fatalf("got error=%v len=%d", res.IsError, len(res.Content))
+	}
+	if max := 1000 + len("URL: "+srv.URL+"\n\n") + len(marker); len(res.Content) > max {
+		t.Fatalf("len %d > %d", len(res.Content), max)
+	}
+}
+
+func TestWebFetch_DefaultMaxBytes(t *testing.T) {
+	srv := serve(t, "text/plain", strings.Repeat("x", 60000))
+	tool := newFetch()
+	tool.MaxBytes = 0
+	res, _ := tool.Execute(context.Background(), fetchArgs(srv.URL), nil)
+	if res.IsError || !strings.Contains(res.Content, "longer than 50000 bytes") {
+		t.Fatalf("got error=%v len=%d", res.IsError, len(res.Content))
+	}
+}
+
+func TestWebFetch_StripsControls(t *testing.T) {
+	srv := serve(t, "text/html", "<p>a\x1b[31mb\u202ec</p>")
+	res, _ := newFetch().Execute(context.Background(), fetchArgs(srv.URL), nil)
+	if want := "URL: " + srv.URL + "\n\nabc"; res.IsError || res.Content != want {
+		t.Fatalf("got %q want %q", res.Content, want)
+	}
+}
+
+func TestWebFetch_ContextCancel(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-release
+	}))
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(release) }) // runs before srv.Close
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	time.AfterFunc(100*time.Millisecond, cancel)
+	start := time.Now()
+	res, _ := newFetch().Execute(ctx, fetchArgs(srv.URL), nil)
+	if !res.IsError || time.Since(start) > 2*time.Second {
+		t.Fatalf("got %+v after %v", res, time.Since(start))
+	}
+}
+
+func TestWebFetch_SetsUserAgent(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("User-Agent")
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = w.Write([]byte("x"))
+	}))
+	defer srv.Close()
+	_, _ = newFetch().Execute(context.Background(), fetchArgs(srv.URL), nil)
+	if got != "gohome/test" {
+		t.Fatalf("UA %q", got)
+	}
+}
+
+func TestWebFetch_ToolMeta(t *testing.T) {
+	tool := WebFetchTool{MaxBytes: 1234}
+	if tool.Name() != "web_fetch" {
+		t.Fatal(tool.Name())
+	}
+	if !strings.Contains(tool.Description(), "1234 bytes") {
+		t.Fatal(tool.Description())
+	}
+	var s map[string]any
+	if err := json.Unmarshal(tool.InputSchema(), &s); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWebFetch_NoGoroutineLeak(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("hello"))
+	}))
+	defer srv.Close()
+	tool := newFetch()
+	before := runtime.NumGoroutine()
+	for i := 0; i < 20; i++ {
+		if _, err := tool.Execute(context.Background(), fetchArgs(srv.URL), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var after int
+	for i := 0; i < 20; i++ {
+		after = runtime.NumGoroutine()
+		if after-before <= 5 {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Errorf("goroutines grew from %d to %d after 20 fetches", before, after)
+}

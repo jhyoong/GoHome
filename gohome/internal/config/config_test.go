@@ -515,3 +515,88 @@ func TestLoad_LegacyTargetPctKeyIgnored(t *testing.T) {
 		t.Fatalf("got %v, %v", s, err)
 	}
 }
+
+func TestLoad_WebSearchProjectReplacesGlobal(t *testing.T) {
+	dir := t.TempDir()
+	gPath := writeJSON(t, dir, "global.json", map[string]any{"webSearch": map[string]any{
+		"backend": "searxng", "baseURL": "http://10.0.0.1:8080", "maxResults": 3}})
+	pPath := writeJSON(t, dir, "project.json", map[string]any{"webSearch": map[string]any{
+		"backend": "searxng", "baseURL": "http://10.0.0.2:8080"}})
+
+	merged, err := Load(gPath, pPath)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if merged.WebSearch == nil {
+		t.Fatal("WebSearch is nil")
+	}
+	if merged.WebSearch.BaseURL != "http://10.0.0.2:8080" {
+		t.Errorf("BaseURL: got %q", merged.WebSearch.BaseURL)
+	}
+	if merged.WebSearch.MaxResults != 0 {
+		t.Errorf("MaxResults: got %d, want 0", merged.WebSearch.MaxResults)
+	}
+}
+
+func TestLoad_WebSearchAbsentIsNil(t *testing.T) {
+	dir := t.TempDir()
+	gPath := writeJSON(t, dir, "global.json", map[string]any{"defaultModel": "a"})
+	pPath := writeJSON(t, dir, "project.json", map[string]any{})
+	merged, err := Load(gPath, pPath)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if merged.WebSearch != nil {
+		t.Errorf("WebSearch: got %+v, want nil", merged.WebSearch)
+	}
+}
+
+func TestWebSearchConfig_Effective(t *testing.T) {
+	e := WebSearchConfig{}.Effective()
+	if e.MaxResults != 5 || e.FetchMaxBytes != 50000 {
+		t.Errorf("defaults: got %+v", e)
+	}
+	e = WebSearchConfig{MaxResults: 7, FetchMaxBytes: 100}.Effective()
+	if e.MaxResults != 7 || e.FetchMaxBytes != 100 {
+		t.Errorf("set values: got %+v", e)
+	}
+}
+
+func TestWebSearchConfig_Validate(t *testing.T) {
+	tests := []struct {
+		name    string
+		cfg     WebSearchConfig
+		wantErr bool
+	}{
+		{"http ip", WebSearchConfig{Backend: "searxng", BaseURL: "http://192.168.1.5:8080"}, false},
+		{"https path", WebSearchConfig{Backend: "searxng", BaseURL: "https://s.example/sub"}, false},
+		{"empty backend", WebSearchConfig{BaseURL: "http://x"}, true},
+		{"brave backend", WebSearchConfig{Backend: "brave", BaseURL: "http://x"}, true},
+		{"empty baseURL", WebSearchConfig{Backend: "searxng"}, true},
+		{"ftp scheme", WebSearchConfig{Backend: "searxng", BaseURL: "ftp://x"}, true},
+		{"no scheme", WebSearchConfig{Backend: "searxng", BaseURL: "192.168.1.5:8080"}, true},
+		{"no host", WebSearchConfig{Backend: "searxng", BaseURL: "http://"}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.cfg.Validate()
+			if (err != nil) != tt.wantErr {
+				t.Errorf("Validate() err = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestLoadAnnotated_WebSearchSource(t *testing.T) {
+	dir := t.TempDir()
+	gPath := writeJSON(t, dir, "global.json", map[string]any{})
+	pPath := writeJSON(t, dir, "project.json", map[string]any{"webSearch": map[string]any{
+		"backend": "searxng", "baseURL": "http://10.0.0.2:8080"}})
+	a, err := LoadAnnotated(gPath, pPath)
+	if err != nil {
+		t.Fatalf("LoadAnnotated: %v", err)
+	}
+	if a.Sources["webSearch"] != SourceProject {
+		t.Errorf("source: got %v, want project", a.Sources["webSearch"])
+	}
+}

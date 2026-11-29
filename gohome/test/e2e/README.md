@@ -21,6 +21,8 @@ cp e2e.config.example.json e2e.config.json
 
 `e2e.config.json` is gitignored. Environment variables (`GOHOME_E2E_ENDPOINT`, `GOHOME_E2E_WIRE`, `GOHOME_E2E_MODEL`, `GOHOME_E2E_API_KEY`) override the config file if set.
 
+The web search test also needs `GOHOME_E2E_SEARXNG`, the base URL of a SearXNG instance (for example `http://192.168.1.50:8888`). It must be a local IP. Never point it at a public search endpoint. The test skips when the variable is unset.
+
 ## Running
 
 ```sh
@@ -29,6 +31,9 @@ go test -tags e2e ./gohome/test/e2e/ -v -timeout 300s
 
 # Single test
 go test -tags e2e ./gohome/test/e2e/ -run TestE2ESmokeRoundtrip -v
+
+# Web search and fetch (needs a local SearXNG)
+GOHOME_E2E_SEARXNG=http://<local-ip>:<port> go test -tags e2e ./gohome/test/e2e/ -run TestE2EWebSearchSearXNG -v
 ```
 
 ## Tests
@@ -46,3 +51,4 @@ go test -tags e2e ./gohome/test/e2e/ -run TestE2ESmokeRoundtrip -v
 | `TestE2EHeadlessMultiTurn` | Interactive headless -- JSONL input drives multi-turn conversation, verifies output |
 | `TestE2EInteractiveWithTools` | Interactive + tools -- multi-turn headless with read and write tools across turns |
 | `TestE2EAutoCompact` | Auto-compaction -- seeds long history, triggers compaction, verifies agent still responds |
+| `TestE2EWebSearchSearXNG` | Web tools -- searches a local SearXNG for 1 to 3 hits, then fetches the first hit with web_fetch |

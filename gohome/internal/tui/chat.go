@@ -797,6 +797,10 @@ func rawToolArg(toolName, inputJSON string) (arg string, fallback bool) {
 		key = "path"
 	case "subagent":
 		key = "task"
+	case "web_search":
+		key = "query"
+	case "web_fetch":
+		key = "url"
 	}
 
 	if key != "" {

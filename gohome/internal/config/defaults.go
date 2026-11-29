@@ -15,6 +15,10 @@ const (
 
 	DefaultAutoCompactPct      = 0.80
 	DefaultAutoCompactLeftover = 32_000
+
+	DefaultWebMaxResults    = 5
+	DefaultWebFetchMaxBytes = 50_000
+	DefaultWebTimeout       = 30 * time.Second
 )
 
 var DefaultRetryBackoff = []time.Duration{250 * time.Millisecond, time.Second, 2 * time.Second}
