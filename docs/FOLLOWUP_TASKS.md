@@ -28,3 +28,7 @@ Minor items found while reviewing the D1-D9 fixes (plan: `docs/old/2026-10-17-da
 ### Web tools (from the web search and fetch work)
 71. **Whitelist `web_fetch` by domain.** The whitelist only matches tool names, so allowing `web_fetch` allows every URL. Add host patterns to the whitelist file, write one on **Allow always**, and suggest a host pattern in the approval prompt.
 72. **`web_fetch` ignores the page charset.** Non-UTF-8 pages (Latin-1, Shift_JIS) lose their non-ASCII characters. Consider `golang.org/x/net/html/charset` to decode the body first.
+
+### Auto mode (found in the auto mode live test)
+73. **A classifier connection failure waits through the full retry schedule before the prompt opens.** With an unreachable `autoMode.model` the prompt took about 3.5 seconds (4 attempts with the main `retryBackoffMs`). Consider no retries, or a shorter schedule, for the classifier request.
+74. **Auto mode adds about 2 seconds to each tool call that is not whitelisted.** Measured 1.8 to 2.5 seconds per classifier call on the local endpoint. Options: run the classifier only for `shell`, `write` and `edit` with a cheap pre-check, or cache verdicts for identical calls within a session.
