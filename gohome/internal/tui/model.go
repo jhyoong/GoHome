@@ -137,6 +137,7 @@ type Model struct {
 	modelName      string  // LLM model name; "?" when empty
 	configName     string  // model config key name for status bar
 	yolo           bool    // YOLO mode (skip approval)
+	auto           bool    // AUTO mode (classifier approves safe calls)
 	contextWindow  int     // context window size; defaults to 128000
 	contextWarnPct float64 // ratio at which to show 80% warning
 	contextCritPct float64 // ratio at which to show 95% critical warning
@@ -163,6 +164,9 @@ type Model struct {
 	// It is set via SetYoloCallback and allows the TUI to propagate the change
 	// to the guard without importing the guard package directly.
 	onYoloChange func(bool)
+
+	// onAutoChange is called whenever the /auto command toggles AUTO mode.
+	onAutoChange func(bool)
 
 	// Context warning tracking per session (Task 11.16).
 	// warned80/warned95 are set in handleAgentEvent to fire once per session.
@@ -282,8 +286,12 @@ func (m *Model) SetProjectDir(dir string) {
 }
 
 // SetYolo sets YOLO mode. When true the status bar shows a red [YOLO] badge.
+// Turning it on turns AUTO mode off.
 func (m *Model) SetYolo(yolo bool) {
 	m.yolo = yolo
+	if yolo {
+		m.auto = false
+	}
 }
 
 // SetYoloCallback registers a function that is called whenever the /yolo
@@ -291,6 +299,21 @@ func (m *Model) SetYolo(yolo bool) {
 // This keeps the TUI decoupled from the concrete guard type.
 func (m *Model) SetYoloCallback(fn func(bool)) {
 	m.onYoloChange = fn
+}
+
+// SetAuto sets AUTO mode. When true the status bar shows an [AUTO] badge.
+// Turning it on turns YOLO mode off.
+func (m *Model) SetAuto(auto bool) {
+	m.auto = auto
+	if auto {
+		m.yolo = false
+	}
+}
+
+// SetAutoCallback registers a function that is called whenever the /auto
+// command toggles AUTO mode. The argument is the new auto value.
+func (m *Model) SetAutoCallback(fn func(bool)) {
+	m.onAutoChange = fn
 }
 
 // SetSlashCallbacks registers the callbacks invoked by /new, /resume, /cancel,
@@ -818,6 +841,11 @@ func (m *Model) MouseEnabled() bool { return m.mouseEnabled }
 // Yolo returns current yolo mode state (exported for tests).
 func (m *Model) Yolo() bool {
 	return m.yolo
+}
+
+// Auto returns current auto mode state.
+func (m *Model) Auto() bool {
+	return m.auto
 }
 
 // StatusMsg returns the current transient status message (exported for tests).

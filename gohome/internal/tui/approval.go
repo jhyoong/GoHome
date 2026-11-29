@@ -171,6 +171,11 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 	contentW := boxW - 2
 
 	wrapped := WrapText(summary, contentW)
+	var autoLines []string
+	if ap.req.AutoReason != "" {
+		const maxAutoLines = 3
+		autoLines, _ = capLines(WrapText("Auto mode: "+sanitizeText(ap.req.AutoReason), contentW), maxAutoLines, contentW)
+	}
 	var tail strings.Builder
 	if ap.steering {
 		tail.WriteString("\nSteer message (Enter to send, Esc to cancel):\n")
@@ -218,12 +223,16 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 	avail := 0
 	if maxHeight > 0 {
 		used := 2 + 1 + strings.Count(tail.String(), "\n") + 1
+		used += len(autoLines)
 		if ap.hasControls {
 			used++
 		}
 		avail = max(maxHeight-used, 1)
 	}
 
+	for _, l := range autoLines {
+		sb.WriteString(sudoHeaderStyle.Render(l) + "\n")
+	}
 	ap.scrollMax = 0
 	if ap.expandedSummary {
 		sb.WriteString(scrollWindow(ap, wrapped, avail))

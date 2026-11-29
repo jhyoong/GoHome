@@ -15,7 +15,7 @@ import (
 
 // slashCommands is the static list of available slash commands.
 var slashCommands = []string{
-	"/cancel", "/clear-queue", "/config", "/help", "/model", "/mouse", "/new", "/quit", "/resume", "/tokens", "/yolo",
+	"/auto", "/cancel", "/clear-queue", "/config", "/help", "/model", "/mouse", "/new", "/quit", "/resume", "/tokens", "/yolo",
 }
 
 // slashComplete returns all commands in slashCommands that have prefix as a prefix.
@@ -44,8 +44,18 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 		m.statusMsg = fmt.Sprintf("Cleared %d queued message(s)", n)
 	case "/quit":
 		return tea.Quit
+	case "/auto":
+		m.SetAuto(!m.auto)
+		if m.auto {
+			m.statusMsg = "AUTO mode ON"
+		} else {
+			m.statusMsg = "AUTO mode OFF"
+		}
+		if m.onAutoChange != nil {
+			m.onAutoChange(m.auto)
+		}
 	case "/yolo":
-		m.yolo = !m.yolo
+		m.SetYolo(!m.yolo)
 		if m.yolo {
 			m.statusMsg = "YOLO mode ON"
 		} else {

@@ -125,6 +125,23 @@ func TestSnapshots(t *testing.T) {
 		golden.RequireEqual(t, []byte(m.View()))
 	})
 
+	// (d3) With an auto mode reason line.
+	t.Run("auto_reason_approval_prompt", func(t *testing.T) {
+		m := newSized()
+		reply := make(chan guard.ApprovalDecision, 1)
+		m = apply(m, tui.ApprovalReqMsg{
+			Req: guard.ApprovalRequest{
+				SessionID:        "main",
+				Tool:             "shell",
+				Input:            []byte(`{"command":"rm -rf .git"}`),
+				SuggestedPattern: "rm*",
+				AutoReason:       "deletes the .git directory",
+			},
+			Reply: reply,
+		})
+		golden.RequireEqual(t, []byte(m.View()))
+	})
+
 	// (d2) With a sudo approval prompt active (shows password field).
 	t.Run("sudo_approval_prompt", func(t *testing.T) {
 		m := newSized()

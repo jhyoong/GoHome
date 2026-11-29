@@ -214,14 +214,14 @@ func TestTabCompletesFirstMatchFromSlash(t *testing.T) {
 		return bytes.Contains(out, []byte("─"))
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
-	// "/" matches all commands; first in list is "/cancel"
+	// "/" matches all commands; first in list is "/auto"
 	tm.Type("/")
 	tm.Send(tea.KeyMsg{Type: tea.KeyTab})
 	tm.Type("x")
 
-	// If Tab completed, editor is "/cancel x". If not, editor is "/x".
+	// If Tab completed, editor is "/auto x". If not, editor is "/x".
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("/cancel x"))
+		return bytes.Contains(out, []byte("/auto x"))
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 }
 
