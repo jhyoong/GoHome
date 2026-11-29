@@ -124,11 +124,11 @@ Two changes from the spec, both simplifications:
 
 - [ ] **Step 1: Write the failing tests**
 
-  - `TestCleanText`: table. `"a\x1b[31mred\x1b[0m"` -> `"ared"`; `"x\x1b]52;c;aGk=\x07y"` -> `"xy"`; `"a\r\nb"` -> `"a\nb"`; `"tab\tok\n"` unchanged; `"‮evil"` -> `"evil"`; `"‏x⁦y"` -> `"xy"`; `"bad\xffbyte"` -> `"badbyte"`; `"\u0085c1"` -> `"c1"`; `"café 日本"` unchanged.
+  - `TestCleanText`: table. `"a\x1b[31mred\x1b[0m"` -> `"ared"`; `"x\x1b]52;c;aGk=\x07y"` -> `"xy"`; `"a\r\nb"` -> `"a\nb"`; `"tab\tok\n"` unchanged; `"\u202eevil"` -> `"evil"`; `"\u200fx\u2066y"` -> `"xy"`; `"bad\xffbyte"` -> `"badbyte"`; `"\u0085c1"` -> `"c1"`; `"café 日本"` unchanged.
     The bidi set matches `isBidi` in `gohome/internal/tui/sanitize.go` (U+061C, U+200E, U+200F, U+202A-U+202E, U+2066-U+2069). Copy the set; do not import `tui`.
   - `TestSearXNG_Search`: `httptest` server asserts path `/search`, `q=go generics`, `format=json`, and `User-Agent == "gohome/test"`; returns `{"results":[{"title":"T1","url":"https://a","content":"S1"},{"title":"T2","url":"https://b","content":"S2"},{"title":"T3","url":"https://c","content":"S3"}]}`. Call `Search(ctx, "go generics", 2)`. Assert 2 hits equal to `{T1,https://a,S1},{T2,https://b,S2}`.
   - `TestSearXNG_BaseURLWithPath`: base `srv.URL + "/searx/"`; server asserts path `/searx/search`.
-  - `TestSearXNG_CleansFields`: result title `"A\x1b[2Jb"`, content `"‮x"`. Assert hit title `"Ab"`, snippet `"x"`.
+  - `TestSearXNG_CleansFields`: result title `"A\x1b[2Jb"`, content `"\u202ex"`. Assert hit title `"Ab"`, snippet `"x"`.
   - `TestSearXNG_JSONDisabled`: server returns 403. Assert error message contains `"403"` and `"search.formats"`.
   - `TestSearXNG_BadStatus`: server returns 500. Assert error contains `"500"`.
   - `TestSearXNG_BadJSON`: server returns `"<html>"` with 200. Assert error contains `"decode"`.
@@ -306,7 +306,7 @@ Two changes from the spec, both simplifications:
   - `TestWebFetch_UnsupportedType`: `application/pdf` -> `IsError`, contains `"unsupported content type"`.
   - `TestWebFetch_HTTPError`: 404 -> `IsError`, contains `"404"`.
   - `TestWebFetch_LargeBodyCut`: `MaxBytes 1000`, server streams 10 MiB of `text/plain` `"x"`. Content length <= 1000 + len(header) + len(marker); ends with `"[truncated: page text is longer than 1000 bytes]"`.
-  - `TestWebFetch_StripsControls`: HTML body `<p>a\x1b[31mb‮c</p>` -> text `"abc"`.
+  - `TestWebFetch_StripsControls`: HTML body `<p>a\x1b[31mb\u202ec</p>` -> text `"abc"`.
   - `TestWebFetch_ContextCancel`: server handler blocks until the test ends. Cancel ctx after 100 ms; `Execute` returns within 2 s with `IsError`.
   - `TestWebFetch_SetsUserAgent`: server asserts `User-Agent == "gohome/test"`.
   - `TestWebFetch_ToolMeta`.
