@@ -24,3 +24,6 @@ Minor items found while reviewing the D1-D9 fixes (plan: `docs/old/2026-10-17-da
 
 ### TUI (found in the resume age column live test)
 70. **The `/resume` delete confirm line is not cut to the screen width.** With a 40-column title the line is 62 columns wide (65 on main), so it is wider than a 50-column screen. Minor.
+
+### Web tools (from the web search and fetch work)
+71. **Whitelist `web_fetch` by domain.** The whitelist only matches tool names, so allowing `web_fetch` allows every URL. Add host patterns to the whitelist file, write one on **Allow always**, and suggest a host pattern in the approval prompt.

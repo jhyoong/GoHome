@@ -580,3 +580,19 @@ func TestCheck_SudoOnWindows_NoPasswordPrompt(t *testing.T) {
 		t.Error("whitelisted sudo on Windows must not ask for a password")
 	}
 }
+
+func TestSummaryFor_WebTools(t *testing.T) {
+	tests := []struct {
+		tool, input, want string
+	}{
+		{"web_search", `{"query":"go generics"}`, "go generics"},
+		{"web_fetch", `{"url":"https://go.dev"}`, "https://go.dev"},
+		{"web_search", `{bad`, "web_search"},
+		{"web_fetch", `{bad`, "web_fetch"},
+	}
+	for _, tt := range tests {
+		if got := summaryFor(tt.tool, json.RawMessage(tt.input)); got != tt.want {
+			t.Errorf("summaryFor(%q, %q) = %q, want %q", tt.tool, tt.input, got, tt.want)
+		}
+	}
+}

@@ -137,12 +137,22 @@ func (g *Guard) askSudoPassword(ctx context.Context, req ApprovalRequest) (Decis
 
 // summaryFor builds a short human-readable summary of a tool call.
 func summaryFor(tool string, input json.RawMessage) string {
-	if tool == "shell" {
-		var args struct {
-			Command string `json:"command"`
-		}
-		if err := json.Unmarshal(input, &args); err == nil && args.Command != "" {
-			return args.Command
+	var key string
+	switch tool {
+	case "shell":
+		key = "command"
+	case "web_search":
+		key = "query"
+	case "web_fetch":
+		key = "url"
+	default:
+		return tool
+	}
+	var args map[string]json.RawMessage
+	if err := json.Unmarshal(input, &args); err == nil {
+		var val string
+		if err := json.Unmarshal(args[key], &val); err == nil && val != "" {
+			return val
 		}
 	}
 	return tool
