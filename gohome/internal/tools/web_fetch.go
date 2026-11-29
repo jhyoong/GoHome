@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"syscall"
@@ -58,10 +59,35 @@ func (w WebFetchTool) maxBytes() int {
 	return w.MaxBytes
 }
 
+// extraBlocked lists non-public ranges not covered by the net.IP Is* helpers.
+var extraBlocked = []netip.Prefix{
+	netip.MustParsePrefix("100.64.0.0/10"), // CGNAT, cloud metadata (100.100.100.200)
+	netip.MustParsePrefix("0.0.0.0/8"),
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("255.255.255.255/32"),
+	netip.MustParsePrefix("64:ff9b::/96"),   // NAT64
+	netip.MustParsePrefix("64:ff9b:1::/48"), // NAT64 local
+	netip.MustParsePrefix("2002::/16"),      // 6to4
+}
+
 // blockedIP reports whether ip is a private, local or otherwise non-public address.
 func blockedIP(ip net.IP) bool {
-	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
-		ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified()
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
+		ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+		return true
+	}
+	addr, ok := netip.AddrFromSlice(ip)
+	if !ok {
+		return true
+	}
+	addr = addr.Unmap()
+	for _, p := range extraBlocked {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
 }
 
 func (w WebFetchTool) client() *http.Client {
