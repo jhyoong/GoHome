@@ -608,8 +608,8 @@ func TestAutoModeGlobalOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadAnnotated: %v", err)
 	}
-	if a.Settings.AutoMode == nil || a.Settings.AutoMode.Model != "fast" {
-		t.Fatalf("AutoMode: got %+v", a.Settings.AutoMode)
+	if a.AutoMode == nil || a.AutoMode.Model != "fast" {
+		t.Fatalf("AutoMode: got %+v", a.AutoMode)
 	}
 	if a.Sources["autoMode"] != SourceGlobal {
 		t.Errorf("source: got %v", a.Sources["autoMode"])
@@ -624,8 +624,8 @@ func TestAutoModeProjectReplacesGlobal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadAnnotated: %v", err)
 	}
-	if a.Settings.AutoMode == nil || a.Settings.AutoMode.Model != "local" {
-		t.Fatalf("AutoMode: got %+v", a.Settings.AutoMode)
+	if a.AutoMode == nil || a.AutoMode.Model != "local" {
+		t.Fatalf("AutoMode: got %+v", a.AutoMode)
 	}
 	if a.Sources["autoMode"] != SourceProject {
 		t.Errorf("source: got %v", a.Sources["autoMode"])

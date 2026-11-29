@@ -1,3 +1,5 @@
+| `/auto` | Toggles auto mode (an LLM classifier approves safe tool calls). Turning it on turns yolo off |
+| `--auto` | Start in auto mode: an LLM classifier allows safe tool calls and prompts only for destructive ones. Cannot be combined with `--yolo` or `--prompt` |
 
 **Auto mode settings (`autoMode`):**
 
@@ -331,6 +333,8 @@ Before every tool call, `gohome` checks the whitelist. If no rule covers the cal
 - **Deny + steer** — block the call and inject a message into the agent's context.
 
 `/yolo` skips all approval prompts without writing whitelist entries. For `sudo` commands, yolo still opens the password dialog (password only, no approval menu).
+
+`/auto` (or `--auto`) sends each tool call that is not denylisted or whitelisted to a classifier: one extra LLM request that answers "safe" or "dangerous". Safe calls run with no prompt. Dangerous calls show the normal approval prompt with an `Auto mode:` line giving the reason. If the classifier fails (error, timeout, or a reply it cannot read), the call goes to the prompt; it is never allowed by default. `read`, `web_search`, `web_fetch` and `subagent` skip the classifier. Auto and yolo cannot both be on. The classifier uses the active model unless `autoMode.model` is set (see the `autoMode` settings under [Quickstart](#1-create-gohomesettingsjson)). Classifier tokens are not counted in `/tokens`. Auto mode is not available in headless mode (`--prompt`).
 
 ### Whitelist file format
 

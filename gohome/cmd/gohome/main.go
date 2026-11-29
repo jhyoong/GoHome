@@ -21,6 +21,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	"github.com/jhyoong/GoHome/gohome/internal/autoclass"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/headless"
@@ -36,6 +37,7 @@ var version = "dev"
 var (
 	modelFlag   = flag.String("model", "", "model config name override")
 	yolo        = flag.Bool("yolo", false, "disable all approval prompts")
+	auto        = flag.Bool("auto", false, "start in auto mode: an LLM classifier approves safe tool calls")
 	resume      = flag.Bool("resume", false, "resume a past session")
 	showVersion = flag.Bool("version", false, "print version and exit")
 	showConfig  = flag.Bool("config", false, "print merged configuration and exit")
@@ -292,6 +294,10 @@ func main() {
 		os.Exit(0)
 	}
 
+	if err := validateModeFlags(*auto, *yolo, *prompt); err != nil {
+		fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
+		os.Exit(1)
+	}
 	if *prompt != "" && !*yolo {
 		fmt.Fprintf(os.Stderr, "gohome: --prompt (non-interactive mode) requires --yolo\n")
 		os.Exit(1)
@@ -311,7 +317,7 @@ func main() {
 		// Non-fatal: fall back to stderr and continue.
 		fmt.Fprintf(os.Stderr, "gohome: logging setup failed: %v (continuing without file log)\n", err)
 	}
-	slog.Info("gohome started", "cwd", cwd, "home", home, "yolo", *yolo, "resume", *resume)
+	slog.Info("gohome started", "cwd", cwd, "home", home, "yolo", *yolo, "auto", *auto, "resume", *resume)
 
 	// Load config.
 	globalCfgPath, err := config.DefaultGlobalPath()
@@ -632,6 +638,17 @@ Be concise and precise. Ask for clarification when requirements are ambiguous.`
 	}
 	m.SetContextWindow(contextWindow)
 	m.SetYolo(*yolo)
+
+	// Auto mode classifier. Set even when --auto is off, so /auto works.
+	classifierFn, err := classifierClient(settings, state)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
+		os.Exit(1)
+	}
+	g.SetClassifier(autoclass.New(classifierFn, cwd))
+	g.SetAuto(*auto)
+	m.SetAuto(*auto)
+	m.SetAutoCallback(g.SetAuto)
 
 	warnPct := settings.ContextWarnPct
 	if warnPct <= 0 {
