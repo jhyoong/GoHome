@@ -600,3 +600,46 @@ func TestLoadAnnotated_WebSearchSource(t *testing.T) {
 		t.Errorf("source: got %v, want project", a.Sources["webSearch"])
 	}
 }
+
+func TestAutoModeGlobalOnly(t *testing.T) {
+	dir := t.TempDir()
+	gPath := writeJSON(t, dir, "global.json", map[string]any{"autoMode": map[string]any{"model": "fast"}})
+	a, err := LoadAnnotated(gPath, filepath.Join(dir, "missing.json"))
+	if err != nil {
+		t.Fatalf("LoadAnnotated: %v", err)
+	}
+	if a.Settings.AutoMode == nil || a.Settings.AutoMode.Model != "fast" {
+		t.Fatalf("AutoMode: got %+v", a.Settings.AutoMode)
+	}
+	if a.Sources["autoMode"] != SourceGlobal {
+		t.Errorf("source: got %v", a.Sources["autoMode"])
+	}
+}
+
+func TestAutoModeProjectReplacesGlobal(t *testing.T) {
+	dir := t.TempDir()
+	gPath := writeJSON(t, dir, "global.json", map[string]any{"autoMode": map[string]any{"model": "fast"}})
+	pPath := writeJSON(t, dir, "project.json", map[string]any{"autoMode": map[string]any{"model": "local"}})
+	a, err := LoadAnnotated(gPath, pPath)
+	if err != nil {
+		t.Fatalf("LoadAnnotated: %v", err)
+	}
+	if a.Settings.AutoMode == nil || a.Settings.AutoMode.Model != "local" {
+		t.Fatalf("AutoMode: got %+v", a.Settings.AutoMode)
+	}
+	if a.Sources["autoMode"] != SourceProject {
+		t.Errorf("source: got %v", a.Sources["autoMode"])
+	}
+}
+
+func TestAutoModeAbsent(t *testing.T) {
+	dir := t.TempDir()
+	gPath := writeJSON(t, dir, "global.json", map[string]any{"defaultModel": "a"})
+	s, err := Load(gPath, "")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if s.AutoMode != nil {
+		t.Errorf("AutoMode: got %+v, want nil", s.AutoMode)
+	}
+}

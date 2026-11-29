@@ -1,3 +1,11 @@
+
+**Auto mode settings (`autoMode`):**
+
+Optional. Used only by auto mode (`--auto` or `/auto`). A project block replaces the global one.
+
+| Field | Default | Description |
+|---|---|---|
+| `model` | — | Name of a `modelConfig` entry for the auto mode classifier. When unset, the classifier uses the active main model and follows `/model` switches. An unknown name or a missing API key stops `gohome` at startup |
 # gohome
 
 `gohome` is a lightweight, single-binary coding agent and terminal UI written in Go. The entire stack compiles to a single small binary with no external runtime dependencies.
@@ -169,6 +177,9 @@ Auto-compaction automatically summarizes your conversation history when the cont
     "baseURL": "http://localhost:8888",
     "maxResults": 5,
     "fetchMaxBytes": 50000
+  },
+  "autoMode": {
+    "model": ""
   }
 }
 ```

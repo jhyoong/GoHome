@@ -19,6 +19,11 @@ const (
 	DefaultWebMaxResults    = 5
 	DefaultWebFetchMaxBytes = 50_000
 	DefaultWebTimeout       = 30 * time.Second
+
+	// Auto mode classifier request limits.
+	DefaultAutoClassifierMaxTokens     = 512
+	DefaultAutoClassifierTimeout       = 30 * time.Second
+	DefaultAutoClassifierMaxFieldBytes = 4096
 )
 
 var DefaultRetryBackoff = []time.Duration{250 * time.Millisecond, time.Second, 2 * time.Second}
