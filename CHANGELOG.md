@@ -1,14 +1,26 @@
 # Changelog
 
-## Unreleased
+## v0.5.0
 
-Fixes for follow-up items 58-62 from the 2026-10-18 live test, file path fixes for items 39, 52 and 53, terminal output fixes for items 11, 12 and 13, whitelist and approval prompt fixes for items 5, 6, 7, 9, 10 and 14, setup wizard, logging and TUI fixes for items 16, 17, 18, 42, 44 and 65, session loading and writer fixes for items 21-29, subagent session fixes for items 30, 31 and 32, compaction and failed run fixes for items 40, 64 and 66, stream end fixes for items 33, 34, 35 and 37, retry and watchdog fixes for items 46 and 50, SSE and OpenAI wire fixes for items 47, 48 and 49, prompt caching for item 45, wizard wrapping for item 67, usage from message_delta for item 68, and the `/resume` age column for item 69.
+Adds auto mode (#66) and the `web_search` and `web_fetch` tools (#65). This release also includes all changes from v0.4.4-dev1 and v0.4.4-dev2 (see CHANGELOG.md).
+
+Also fixes follow-up items 58-62 from the 2026-10-18 live test, file path fixes for items 39, 52 and 53, terminal output fixes for items 11, 12 and 13, whitelist and approval prompt fixes for items 5, 6, 7, 9, 10 and 14, setup wizard, logging and TUI fixes for items 16, 17, 18, 42, 44 and 65, session loading and writer fixes for items 21-29, subagent session fixes for items 30, 31 and 32, compaction and failed run fixes for items 40, 64 and 66, stream end fixes for items 33, 34, 35 and 37, retry and watchdog fixes for items 46 and 50, SSE and OpenAI wire fixes for items 47, 48 and 49, prompt caching for item 45, wizard wrapping for item 67, usage from message_delta for item 68, and the `/resume` age column for item 69.
 
 ### Added
 
+- **Auto mode** -- `--auto` or `/auto` sends each tool call that is not denylisted or whitelisted to an LLM classifier. Safe calls run with no prompt. Dangerous calls show the approval prompt with an `Auto mode:` reason line. A classifier error, timeout or unreadable reply goes to the prompt. `read`, `web_search` and `subagent` skip the classifier. The status bar shows `[AUTO]`. Auto and yolo turn each other off, and `--auto` cannot be combined with `--yolo` or `--prompt` (#66).
+- **`autoMode` setting** -- `autoMode.model` picks a `modelConfig` entry for the classifier. When unset, the classifier uses the active model (#66).
+- **Web search and fetch tools** -- `web_search` queries a self-hosted SearXNG instance. `web_fetch` returns a page as plain text, refuses private, loopback, link-local and CGNAT addresses (checked at connect time, so redirects are covered), ignores proxy environment variables, reads at most 5 MiB and times out after 30 seconds. Both are registered only when `webSearch` is set (#65).
+- **`webSearch` setting** -- `backend`, `baseURL`, `maxResults` and `fetchMaxBytes` (#65).
+- **Commit in `--version`** -- `--version` prints the git commit the binary was built from, with `-dirty` when it was built with uncommitted changes (#66).
 - **Guard debug logging** -- With `GOHOME_DEBUG=1`, every guard decision (whitelisted, denylisted, yolo, user choice) and every approval or sudo password prompt is written to the debug log with the session, tool and command. The sudo password is never logged (18).
 - **`maxTokensField` model setting** -- Chooses `max_tokens` or `max_completion_tokens` for the OpenAI wire (47).
 - **`promptCache` model setting** -- Opt-in Anthropic prompt caching (45).
+
+### Changed
+
+- **Approval prompts for web tools** -- The prompt shows the search query or URL. For tools other than shell, "Allow always" reads "Allow always (every <tool> call)" and pattern editing is hidden (#65).
+- **Dependencies** -- Added `golang.org/x/net` v0.63.0. Updated `golang.org/x/sys` to v0.50.0 and `golang.org/x/text` to v0.44.0 (#65).
 
 ### Fixed
 

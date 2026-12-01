@@ -51,11 +51,13 @@ All source lives under `gohome/`. Entry point: `gohome/cmd/gohome/main.go`.
 
 - **`internal/agent`** -- Drives the agentic loop. `Agent.Run()` repeatedly calls `Turn()` (one LLM request), dispatches tool calls through the guard, and feeds results back. Owns the `Frontend` interface that the TUI implements. Spawns child subagents via `Spawn()`.
 - **`internal/tui`** -- Bubble Tea TUI. `Model` is the root `tea.Model`. Receives events from the agent via `agentEventMsg` and renders timeline entries (user, assistant, thinking, tool, notice). Handles approval prompts, slash commands, file search, session browsing, and overlays.
-- **`internal/tools`** -- Tool interface and registry. Each tool (shell, read, write, edit, subagent) implements `tools.Tool`. `session.go` is not a tool: it carries per-session file-read state through the context for read-before-edit. The registry provides JSON schemas to the LLM and dispatches calls.
-- **`internal/guard`** -- Whitelist-based approval system. `Guard.Check()` matches tool calls against compiled whitelist rules; if no rule matches, it calls `Frontend.RequestApproval()` to pause for user input. Supports yolo mode (skip all prompts).
+- **`internal/tools`** -- Tool interface and registry. Each tool (shell, read, write, edit, subagent, web_search, web_fetch) implements `tools.Tool`. `session.go` is not a tool: it carries per-session file-read state through the context for read-before-edit. The registry provides JSON schemas to the LLM and dispatches calls.
+- **`internal/guard`** -- Whitelist-based approval system. `Guard.Check()` matches tool calls against compiled whitelist rules; if no rule matches, it calls `Frontend.RequestApproval()` to pause for user input. Also checks the shell denylist first, and supports yolo mode (skip all prompts) and auto mode (an LLM classifier allows safe calls).
+- **`internal/autoclass`** -- Auto mode classifier. Sends one tool call to an LLM and returns a safe or dangerous verdict with a reason.
 - **`internal/llm`** -- LLM client factory. `llm.New()` returns a `common.Client` for either Anthropic or OpenAI wire format. Each wire adapter lives in its own subpackage (`anthropic/`, `openai/`).
 - **`internal/config`** -- Settings loading and merging. Global (`~/.gohome/settings.json`) is merged with project-level (`./.gohome/settings.json`). Defaults live in `defaults.go`.
 - **`internal/session`** -- Session persistence as JSONL files. Handles session creation, listing, loading (replay from JSONL), and writing events.
+- **`internal/headless`** -- Headless mode for `--prompt`: runs one prompt, or JSONL over stdin/stdout with `--prompt -`.
 
 ### Key interfaces
 

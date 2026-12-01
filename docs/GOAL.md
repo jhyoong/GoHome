@@ -7,4 +7,4 @@
 3. Subagent delegation and handling. This tool must account for subagent workflows and proper navigation of sessions. No nesting allowed, just one layer.
 4. This tool is designed for local LLM usage - which means possibly slow responses from the LLM endpoint. Design with that in mind.
 5. This tool should aim to consume minimal amounts of CPU/RAM.
-6. Web search (pending)
+6. Web search -- DELIVERED in v0.5.0: `web_search` (SearXNG) and `web_fetch` tools.

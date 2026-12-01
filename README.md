@@ -1,13 +1,3 @@
-| `/auto` | Toggles auto mode (an LLM classifier approves safe tool calls). Turning it on turns yolo off |
-| `--auto` | Start in auto mode: an LLM classifier allows safe tool calls and prompts only for destructive ones. Cannot be combined with `--yolo` or `--prompt` |
-
-**Auto mode settings (`autoMode`):**
-
-Optional. Used only by auto mode (`--auto` or `/auto`). A project block replaces the global one.
-
-| Field | Default | Description |
-|---|---|---|
-| `model` | — | Name of a `modelConfig` entry for the auto mode classifier. When unset, the classifier uses the active main model and follows `/model` switches. An unknown name or a missing API key stops `gohome` at startup |
 # gohome
 
 `gohome` is a lightweight, single-binary coding agent and terminal UI written in Go. The entire stack compiles to a single small binary with no external runtime dependencies.
@@ -35,7 +25,7 @@ Pre-built binaries are attached to each [GitHub release](https://github.com/jhyo
 
 ```sh
 # Download (replace the URL with the latest release and your platform)
-curl -L -o gohome https://github.com/jhyoong/GoHome/releases/download/v0.4.3/gohome-darwin-arm64
+curl -L -o gohome https://github.com/jhyoong/GoHome/releases/download/v0.5.0/gohome-darwin-arm64
 
 # Make it executable
 chmod +x gohome
@@ -60,7 +50,7 @@ The source tree lives under `gohome/` at the repo root. Because the module layou
 ```sh
 git clone https://github.com/jhyoong/GoHome
 cd GoHome
-go build -ldflags "-X main.version=v0.4.3" -o bin/gohome ./gohome/cmd/gohome
+go build -ldflags "-X main.version=v0.5.0" -o bin/gohome ./gohome/cmd/gohome
 ```
 
 > **Windows note:** Do not use `-ldflags "-s -w"` (strip flags) when building for Windows. Stripped binaries score higher on antivirus heuristics.
@@ -77,11 +67,12 @@ go build -ldflags "-X main.version=v0.4.3" -o bin/gohome ./gohome/cmd/gohome
 |---|---|
 | `--model <name>` | Select a configured model config by name |
 | `--yolo` | Start with all approval prompts disabled |
+| `--auto` | Start in auto mode: an LLM classifier allows safe tool calls and prompts only for destructive ones. Cannot be combined with `--yolo` or `--prompt` |
 | `--resume` | Resume the most recent session for the current working directory |
 | `--prompt <text>` | Run a single prompt headlessly and exit (requires `--yolo`). Use `--prompt -` for interactive JSONL-over-stdin/stdout mode (requires `--yolo` and `--verbose`) |
 | `--verbose` | Emit all agent events as JSON lines to stdout (for programmatic use with `--prompt -`) |
 | `--config` | Print merged configuration and exit |
-| `--version` | Print version and exit |
+| `--version` | Print version and the git commit it was built from, then exit |
 
 ### Auto-Compaction
 
@@ -242,6 +233,14 @@ search:
 
 Both tools time out after 30 seconds. `web_fetch` takes only `http` and `https` URLs. It refuses private, loopback, link-local, CGNAT and similar addresses; this is checked when the connection is made, so redirects are covered too. It ignores the `HTTP_PROXY` and `HTTPS_PROXY` environment variables, reads at most 5 MiB of a page, and returns the page as plain text.
 
+**Auto mode settings (`autoMode`):**
+
+Optional. Used only by auto mode (`--auto` or `/auto`). A project block replaces the global one.
+
+| Field | Default | Description |
+|---|---|---|
+| `model` | — | Name of a `modelConfig` entry for the auto mode classifier. When unset, the classifier uses the active main model and follows `/model` switches. An unknown name or a missing API key stops `gohome` at startup |
+
 ### 2. Run
 
 ```sh
@@ -292,7 +291,8 @@ When the input editor is empty, `Up` and `Down` arrow keys move a `>` cursor thr
 
 | Command | Status |
 |---|---|
-| `/yolo` | Toggles yolo mode (skip all approval prompts) |
+| `/yolo` | Toggles yolo mode (skip all approval prompts). Turning it on turns auto off |
+| `/auto` | Toggles auto mode (an LLM classifier approves safe tool calls). Turning it on turns yolo off |
 | `/tokens` | Opens token usage detail overlay |
 | `/quit` | Exits the process |
 | `/cancel` | Cancels the current LLM turn, clears pending message queue |

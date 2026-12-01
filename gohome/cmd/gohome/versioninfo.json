@@ -2,15 +2,15 @@
   "FixedFileInfo": {
     "FileVersion": {
       "Major": 0,
-      "Minor": 4,
-      "Patch": 4,
-      "Build": 2
+      "Minor": 5,
+      "Patch": 0,
+      "Build": 0
     },
     "ProductVersion": {
       "Major": 0,
-      "Minor": 4,
-      "Patch": 4,
-      "Build": 2
+      "Minor": 5,
+      "Patch": 0,
+      "Build": 0
     },
     "FileFlagsMask": "3f",
     "FileFlags": "",
@@ -22,12 +22,12 @@
     "Comments": "",
     "CompanyName": "gohome (open-source)",
     "FileDescription": "Terminal coding agent",
-    "FileVersion": "0.4.4.2",
+    "FileVersion": "0.5.0.0",
     "InternalName": "gohome",
     "LegalCopyright": "MIT License",
     "OriginalFilename": "gohome.exe",
     "ProductName": "gohome",
-    "ProductVersion": "0.4.4.2"
+    "ProductVersion": "0.5.0.0"
   },
   "VarFileInfo": {
     "Translation": {
