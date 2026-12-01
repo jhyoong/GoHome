@@ -587,8 +587,12 @@ func TestChatRenderThinkingCollapsed(t *testing.T) {
 	if strings.Contains(plain, "about this") {
 		t.Errorf("collapsed summary shows later lines: %q", plain)
 	}
-	if !strings.Contains(lines[0], ansiDim) || !strings.Contains(lines[0], ansiItalic) {
-		t.Errorf("collapsed summary not dim italic: %q", lines[0])
+	withTrueColor(t)
+	entries[0].cachedLines = nil
+	lines = c.Render(80)
+	seq, _, _ := strings.Cut(tlTheme.Thinking.Render("x"), "x")
+	if seq == "" || !strings.Contains(lines[0], seq) {
+		t.Errorf("collapsed summary not in thinking style: %q", lines[0])
 	}
 }
 
@@ -783,7 +787,7 @@ func TestChat_NoticeWrapsAtNarrowWidth(t *testing.T) {
 		words = append(words, strings.Fields(plain)...)
 	}
 	joined := strings.Join(words, " ")
-	want := "[notice] " + text
+	want := "! " + text
 	if joined != want {
 		t.Errorf("text lost.\n got %q\nwant %q", joined, want)
 	}

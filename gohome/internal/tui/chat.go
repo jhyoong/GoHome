@@ -7,21 +7,27 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/jhyoong/GoHome/gohome/internal/tui/style"
 	"github.com/rivo/uniseg"
 )
 
 const maxPreviewLines = 3
 
+// Timeline glyphs. See docs/reviews/2026-12-01-tui-timeline-redesign-design.md
+// for the column layout: 2-column margin, marker, space, content.
+const (
+	margin         = "  "
+	markerDot      = "●"
+	markerThinking = "✻"
+	markerNotice   = "!"
+	gutterMid      = "│"
+	gutterEnd      = "└"
+	selMarker      = "›"
+)
+
+var tlTheme = style.DefaultTimeline()
+
 var (
-	userBlockStyle = lipgloss.NewStyle().
-			Background(lipgloss.Color("236")).
-			BorderStyle(lipgloss.ThickBorder()).
-			BorderLeft(true).
-			BorderRight(false).
-			BorderTop(false).
-			BorderBottom(false).
-			BorderForeground(lipgloss.Color("12"))
-	noticeStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
 	diffBoxDefault = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(lipgloss.Color("8")).
@@ -266,7 +272,7 @@ func (c *ChatComponent) entryLineCount(e *TimelineEntry, maxWidth int) int {
 // invalidate the cache.
 func (c *ChatComponent) entryLines(e *TimelineEntry, maxWidth int) []string {
 	if !e.cacheValid(maxWidth) {
-		lines := c.renderEntry(e, maxWidth, "  ")
+		lines := c.renderEntry(e, maxWidth)
 		if lines == nil {
 			lines = []string{}
 		}
@@ -281,7 +287,7 @@ func (c *ChatComponent) entryLines(e *TimelineEntry, maxWidth int) []string {
 }
 
 func needsSeparator(kind, lastVisibleKind string) bool {
-	return kind != KindAssistant || lastVisibleKind != KindAssistant
+	return !(kind == KindStats || lastVisibleKind == KindThinking)
 }
 
 // countLines returns the total number of rendered lines for all timeline entries
@@ -440,63 +446,70 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 }
 
 // renderEntry produces the display lines for a single timeline entry.
-func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int, marker string) []string {
+func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 	var lines []string
+	// contentW is the width left after the margin, marker and space.
+	contentW := max(maxWidth-4, 1)
+	// withMarker prefixes the first line with the margin and a styled
+	// marker, and indents the rest to the content column.
+	withMarker := func(marker string, body []string) {
+		for j, l := range body {
+			if j == 0 {
+				lines = append(lines, margin+marker+" "+l)
+			} else {
+				lines = append(lines, margin+"  "+l)
+			}
+		}
+	}
 
 	switch e.Kind {
 	case KindUser:
 		// Live entries hold the raw typed or pasted text, so clean it here.
-		text := WrapText(sanitizeText(e.Text), maxWidth-4)
-		styled := userBlockStyle.Width(maxWidth - 3).Render(strings.Join(text, "\n"))
-		for j, l := range strings.Split(styled, "\n") {
+		text := WrapText(sanitizeText(e.Text), contentW)
+		if len(text) == 0 {
+			text = []string{""}
+		}
+		for j, l := range text {
+			prefix := "  "
 			if j == 0 {
-				lines = append(lines, marker+l)
-			} else {
-				lines = append(lines, "  "+l)
+				prefix = tlTheme.UserMarker.Render(">") + " "
 			}
+			body := prefix + tlTheme.UserText.Render(l)
+			lines = append(lines, margin+fillBackground(body, max(maxWidth-2, 1), tlTheme.UserBand))
 		}
 
 	case KindAssistant:
-		mdLines := RenderMarkdown(e.Text, maxWidth-2)
+		mdLines := RenderMarkdown(e.Text, contentW)
 		if len(mdLines) == 0 {
 			if strings.TrimSpace(e.Text) == "" {
 				break
 			}
-			mdLines = WrapText(expandTabs(e.Text, 4), maxWidth-2)
+			mdLines = WrapText(expandTabs(e.Text, 4), contentW)
 		}
-		for j, l := range mdLines {
-			if j == 0 {
-				lines = append(lines, marker+l)
-			} else {
-				lines = append(lines, "  "+l)
-			}
-		}
+		withMarker(tlTheme.AssistantMarker.Render(markerDot), mdLines)
 
 	case KindThinking:
 		trimmed := strings.TrimSpace(e.Text)
 		if trimmed == "" {
 			break
 		}
+		marker := tlTheme.ThinkingMarker.Render(markerThinking)
 		if !e.Expanded {
-			// Collapsed: one dimmed summary line with the first line of text.
+			// Collapsed: one summary line with the first line of text.
 			first, _, more := strings.Cut(expandTabs(trimmed, 4), "\n")
 			hint := " (enter to expand)"
 			if more {
 				first += " …"
 			}
-			summary := TruncateText(first, maxWidth-2-VisualWidth(hint)) + hint
-			lines = append(lines, marker+ansiDim+ansiItalic+summary+ansiReset)
+			summary := TruncateText(first, max(contentW-VisualWidth(hint), 1)) + hint
+			withMarker(marker, []string{tlTheme.Thinking.Render(summary)})
 			break
 		}
-		wrapped := WrapText(expandTabs(trimmed, 4), maxWidth-2)
-		for j, l := range wrapped {
-			styled := ansiDim + ansiItalic + l + ansiReset
-			if j == 0 {
-				lines = append(lines, marker+styled)
-			} else {
-				lines = append(lines, "  "+styled)
-			}
+		wrapped := WrapText(expandTabs(trimmed, 4), contentW)
+		for i, l := range wrapped {
+			wrapped[i] = tlTheme.Thinking.Render(l)
 		}
+		withMarker(marker, wrapped)
 
 	case KindTool:
 		if e.Shadow {
@@ -535,7 +548,7 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int, marker strin
 			styled := toolBlockStyle(e.Status).Width(maxWidth - 7).Render(strings.Join(toolLines, "\n"))
 			for j, l := range strings.Split(styled, "\n") {
 				if j == 0 {
-					lines = append(lines, marker+"    "+l)
+					lines = append(lines, margin+"    "+l)
 				} else {
 					lines = append(lines, "      "+l)
 				}
@@ -583,7 +596,7 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int, marker strin
 			styled := toolBlockStyle(e.Status).Width(maxWidth - 4).Render(strings.Join(toolLines, "\n"))
 			for j, l := range strings.Split(styled, "\n") {
 				if j == 0 {
-					lines = append(lines, marker+l)
+					lines = append(lines, margin+l)
 				} else {
 					lines = append(lines, "  "+l)
 				}
@@ -596,22 +609,19 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int, marker strin
 		}
 
 	case KindNotice:
-		noticeLines := []string{"[notice] " + e.Text}
-		if maxWidth-2 >= 10 {
-			noticeLines = WrapText("[notice] "+e.Text, maxWidth-2)
+		noticeLines := []string{e.Text}
+		if contentW >= 10 {
+			noticeLines = WrapText(e.Text, contentW)
 		}
-		for j, l := range noticeLines {
-			if j == 0 {
-				lines = append(lines, marker+noticeStyle.Render(l))
-			} else {
-				lines = append(lines, "  "+noticeStyle.Render(l))
-			}
+		for i, l := range noticeLines {
+			noticeLines[i] = tlTheme.Notice.Render(l)
 		}
+		withMarker(tlTheme.Notice.Render(markerNotice), noticeLines)
 
 	case KindStats:
 		if e.TurnStats != nil {
 			line := formatTurnStats(e.TurnStats)
-			lines = append(lines, marker+ansiDim+line+ansiReset)
+			lines = append(lines, margin+"  "+tlTheme.Stats.Render(line))
 		}
 	}
 
