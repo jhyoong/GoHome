@@ -85,6 +85,17 @@ type Settings struct {
 	// model means the classifier uses the active main model. A project block
 	// replaces the global one.
 	AutoMode *AutoModeConfig `json:"autoMode,omitempty"`
+
+	// Theme sets TUI colours. Each key in a project block overrides the same
+	// key in the global block.
+	Theme ThemeConfig `json:"theme,omitzero"`
+}
+
+// ThemeConfig is the theme settings block. Values are a preset name or a hex
+// code; empty means the default. The TUI validates them.
+type ThemeConfig struct {
+	Selection            string `json:"selection,omitempty"`
+	InlineCodeHighlights string `json:"inlineCodeHighlights,omitempty"`
 }
 
 // AutoModeConfig is the autoMode settings block.
@@ -200,6 +211,7 @@ func Load(globalPath, projectPath string) (Settings, error) {
 	merged.CacheSudoPassword = global.CacheSudoPassword
 	merged.WebSearch = global.WebSearch
 	merged.AutoMode = global.AutoMode
+	merged.Theme = global.Theme
 
 	for k, v := range global.ModelConfig {
 		merged.ModelConfig[k] = v
@@ -258,6 +270,12 @@ func Load(globalPath, projectPath string) (Settings, error) {
 	}
 	if project.AutoMode != nil {
 		merged.AutoMode = project.AutoMode
+	}
+	if project.Theme.Selection != "" {
+		merged.Theme.Selection = project.Theme.Selection
+	}
+	if project.Theme.InlineCodeHighlights != "" {
+		merged.Theme.InlineCodeHighlights = project.Theme.InlineCodeHighlights
 	}
 
 	return merged, nil

@@ -173,6 +173,10 @@ Auto-compaction automatically summarizes your conversation history when the cont
   },
   "autoMode": {
     "model": ""
+  },
+  "theme": {
+    "selection": "navy",
+    "inlineCodeHighlights": "gray"
   }
 }
 ```
@@ -240,6 +244,17 @@ Optional. Used only by auto mode (`--auto` or `/auto`). A project block replaces
 | Field | Default | Description |
 |---|---|---|
 | `model` | — | Name of a `modelConfig` entry for the auto mode classifier. When unset, the classifier uses the active main model and follows `/model` switches. An unknown name or a missing API key stops `gohome` at startup |
+
+**Theme settings (`theme`):**
+
+Optional. Sets TUI background colours. Each key in a project block overrides the same key in the global block. Changes need a restart.
+
+| Field | Default | Description |
+|---|---|---|
+| `selection` | `navy` | Background of the selected timeline entry, selected list rows and the focused session chip |
+| `inlineCodeHighlights` | `gray` | Background of `inline code` in replies. The text colour does not change |
+
+Each value is a preset name or a hex code (`#rgb` or `#rrggbb`). Presets: `navy` (#00005f), `slate` (#303a4a), `teal` (#1f3a3a), `plum` (#3a2440), `olive` (#33361f), `gray` (#262626). Names are not case-sensitive. An invalid value uses the default and shows a notice in the timeline. On terminals without truecolor, the nearest 256 colour is used.
 
 ### 2. Run
 

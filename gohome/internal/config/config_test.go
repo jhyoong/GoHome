@@ -643,3 +643,34 @@ func TestAutoModeAbsent(t *testing.T) {
 		t.Errorf("AutoMode: got %+v, want nil", s.AutoMode)
 	}
 }
+
+func TestLoad_ThemeProjectOverridesPerKey(t *testing.T) {
+	dir := t.TempDir()
+	gPath := writeJSON(t, dir, "global.json", map[string]any{"theme": map[string]any{
+		"selection": "plum", "inlineCodeHighlights": "teal"}})
+	pPath := writeJSON(t, dir, "project.json", map[string]any{"theme": map[string]any{
+		"selection": "#112233"}})
+	merged, err := Load(gPath, pPath)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if merged.Theme.Selection != "#112233" {
+		t.Errorf("Selection: got %q", merged.Theme.Selection)
+	}
+	if merged.Theme.InlineCodeHighlights != "teal" {
+		t.Errorf("InlineCodeHighlights: got %q", merged.Theme.InlineCodeHighlights)
+	}
+}
+
+func TestLoad_ThemeAbsentIsEmpty(t *testing.T) {
+	dir := t.TempDir()
+	gPath := writeJSON(t, dir, "global.json", map[string]any{"defaultModel": "a"})
+	pPath := writeJSON(t, dir, "project.json", map[string]any{})
+	merged, err := Load(gPath, pPath)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if merged.Theme != (ThemeConfig{}) {
+		t.Errorf("Theme: got %+v, want empty", merged.Theme)
+	}
+}

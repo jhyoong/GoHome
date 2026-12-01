@@ -4,6 +4,8 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/jhyoong/GoHome/gohome/internal/config"
+	"github.com/jhyoong/GoHome/gohome/internal/tui/style"
 )
 
 // fillBackground paints bg behind the whole line and pads it with spaces to
@@ -46,4 +48,15 @@ func selectRow(line string, width int) string {
 		line = tlTheme.SelectionMarker.Render(selMarker) + rest
 	}
 	return fillBackground(line, width, tlTheme.SelectionBand)
+}
+
+// SetTheme applies the theme colours from settings. Invalid values keep
+// the default and add a notice to the focused session's timeline. Call it
+// once at startup, before the first render.
+func (m *Model) SetTheme(cfg config.ThemeConfig) {
+	var warns []string
+	tlTheme, warns = style.DefaultTimeline().WithColors(cfg.Selection, cfg.InlineCodeHighlights)
+	for _, w := range warns {
+		m.AddTimelineEntry(m.focused, TimelineEntry{Kind: KindNotice, Text: w})
+	}
 }
