@@ -10,6 +10,9 @@ go build -ldflags "-X main.version=dev" -o bin/gohome ./gohome/cmd/gohome
 
 # Run
 ./bin/gohome --model <name>
+
+# Check which commit the binary was built from
+./bin/gohome --version   # e.g. "gohome dev (bad300a)", "-dirty" if uncommitted changes
 ```
 
 **Windows note:** Do not use `-ldflags "-s -w"` (strip flags) when building for Windows. Stripped binaries score higher on antivirus heuristics. Both workflows build Windows natively on `windows-latest` without strip flags. The release workflow strips only the Linux and macOS binaries.

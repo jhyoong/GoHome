@@ -11,6 +11,7 @@ import (
 )
 
 var yoloStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true)
+var autoStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Bold(true)
 
 // formatTokens formats a token count as a human-friendly string.
 // Values >= 1000 are rendered as "12.3k" (one decimal place).
@@ -95,6 +96,9 @@ func (m *Model) statusBar() string {
 
 	if m.yolo {
 		line += " · " + yoloStyle.Render("[YOLO]")
+	}
+	if m.auto {
+		line += " · " + autoStyle.Render("[AUTO]")
 	}
 
 	var right string

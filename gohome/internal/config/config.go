@@ -80,6 +80,17 @@ type Settings struct {
 	// WebSearch configures the web_search and web_fetch tools. Nil means
 	// the tools are not registered. A project block replaces the global one.
 	WebSearch *WebSearchConfig `json:"webSearch,omitempty"`
+
+	// AutoMode configures the auto approval mode classifier. Nil or an empty
+	// model means the classifier uses the active main model. A project block
+	// replaces the global one.
+	AutoMode *AutoModeConfig `json:"autoMode,omitempty"`
+}
+
+// AutoModeConfig is the autoMode settings block.
+type AutoModeConfig struct {
+	// Model names a modelConfig entry for the classifier.
+	Model string `json:"model,omitempty"`
 }
 
 // WebSearchConfig is the webSearch settings block.
@@ -188,6 +199,7 @@ func Load(globalPath, projectPath string) (Settings, error) {
 	merged.AutoCompact = global.AutoCompact
 	merged.CacheSudoPassword = global.CacheSudoPassword
 	merged.WebSearch = global.WebSearch
+	merged.AutoMode = global.AutoMode
 
 	for k, v := range global.ModelConfig {
 		merged.ModelConfig[k] = v
@@ -243,6 +255,9 @@ func Load(globalPath, projectPath string) (Settings, error) {
 	}
 	if project.WebSearch != nil {
 		merged.WebSearch = project.WebSearch
+	}
+	if project.AutoMode != nil {
+		merged.AutoMode = project.AutoMode
 	}
 
 	return merged, nil
@@ -325,6 +340,7 @@ func LoadAnnotated(globalPath, projectPath string) (AnnotatedSettings, error) {
 		"autoCompactPrompt":   SourceDefault,
 		"cacheSudoPassword":   SourceDefault,
 		"webSearch":           SourceDefault,
+		"autoMode":            SourceDefault,
 	}
 
 	if global.DefaultModel != "" {
@@ -430,6 +446,12 @@ func LoadAnnotated(globalPath, projectPath string) (AnnotatedSettings, error) {
 	}
 	if project.WebSearch != nil {
 		sources["webSearch"] = SourceProject
+	}
+	if global.AutoMode != nil {
+		sources["autoMode"] = SourceGlobal
+	}
+	if project.AutoMode != nil {
+		sources["autoMode"] = SourceProject
 	}
 
 	modelSources := make(map[string]Source)

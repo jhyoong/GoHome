@@ -1,3 +1,13 @@
+| `/auto` | Toggles auto mode (an LLM classifier approves safe tool calls). Turning it on turns yolo off |
+| `--auto` | Start in auto mode: an LLM classifier allows safe tool calls and prompts only for destructive ones. Cannot be combined with `--yolo` or `--prompt` |
+
+**Auto mode settings (`autoMode`):**
+
+Optional. Used only by auto mode (`--auto` or `/auto`). A project block replaces the global one.
+
+| Field | Default | Description |
+|---|---|---|
+| `model` | — | Name of a `modelConfig` entry for the auto mode classifier. When unset, the classifier uses the active main model and follows `/model` switches. An unknown name or a missing API key stops `gohome` at startup |
 # gohome
 
 `gohome` is a lightweight, single-binary coding agent and terminal UI written in Go. The entire stack compiles to a single small binary with no external runtime dependencies.
@@ -169,6 +179,9 @@ Auto-compaction automatically summarizes your conversation history when the cont
     "baseURL": "http://localhost:8888",
     "maxResults": 5,
     "fetchMaxBytes": 50000
+  },
+  "autoMode": {
+    "model": ""
   }
 }
 ```
@@ -320,6 +333,8 @@ Before every tool call, `gohome` checks the whitelist. If no rule covers the cal
 - **Deny + steer** — block the call and inject a message into the agent's context.
 
 `/yolo` skips all approval prompts without writing whitelist entries. For `sudo` commands, yolo still opens the password dialog (password only, no approval menu).
+
+`/auto` (or `--auto`) sends each tool call that is not denylisted or whitelisted to a classifier: one extra LLM request that answers "safe" or "dangerous". Safe calls run with no prompt. Dangerous calls show the normal approval prompt with an `Auto mode:` line giving the reason. If the classifier fails (error, timeout, or a reply it cannot read), the call goes to the prompt; it is never allowed by default. `read`, `web_search` and `subagent` skip the classifier. `web_fetch` goes to the classifier, because a URL can carry data out of the machine. Auto and yolo cannot both be on. The classifier uses the active model unless `autoMode.model` is set (see the `autoMode` settings under [Quickstart](#1-create-gohomesettingsjson)). Classifier tokens are not counted in `/tokens`. Auto mode is not available in headless mode (`--prompt`).
 
 ### Whitelist file format
 

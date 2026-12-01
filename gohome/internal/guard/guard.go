@@ -26,6 +26,9 @@ type ApprovalRequest struct {
 	// only collects the sudo password. AllowOnce (or AllowAlways) runs it
 	// with the password; any other outcome blocks it.
 	PasswordOnly bool
+	// AutoReason is set in auto mode when the classifier flagged the call or
+	// failed: the classifier reason, or the failure text. Empty otherwise.
+	AutoReason string
 }
 
 // ApprovalDecision is the response from the Frontend for a pending tool call.
