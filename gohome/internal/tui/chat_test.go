@@ -457,7 +457,7 @@ func TestRender_ReusesCachedEntries(t *testing.T) {
 	}
 	found := false
 	for _, l := range rendered {
-		if strings.HasPrefix(l, "> ") {
+		if strings.HasPrefix(StripAnsi(l), "› ") {
 			found = true
 		}
 	}

@@ -1,5 +1,5 @@
 Session:  main done 
-> ● subagent investigate
+› ● subagent investigate
     └ running
 
       ● shell find . -name '*.go'

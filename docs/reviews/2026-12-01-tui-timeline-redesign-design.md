@@ -83,7 +83,7 @@ The approved mockups are in `.superpowers/brainstorm/28342-1796139174/content/` 
 ### Selection
 - The behaviour is unchanged. Up/Down moves the cursor, Enter expands or collapses a tool or thinking entry, and Ctrl+Y copies the entry.
 - Look (option 2): every line of the selected entry gets a faint full-width background, and the header line gets a blue `›` in the left margin.
-- When the selected entry is a user prompt, the selection band replaces the user band for that entry. (My call.)
+- A selected user prompt keeps its gray band and only shows the `›` marker. (My call: swapping the band would mean stripping colors from cached lines.)
 - The selection background must be clearly different from the user prompt band and from the diff tints. For example, use a cooler blue-gray for the selection and a neutral gray for the user prompt. The exact values are the builder's call, checked in the gallery.
 
 ### Theme

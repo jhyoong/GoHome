@@ -1,5 +1,5 @@
 Session:  main done 
-> ● shell find . -name '*.go'
+› ● shell find . -name '*.go'
     │ internal/tui/chat.go
     │ internal/tools/shell.go
     │ internal/guard/guard.go

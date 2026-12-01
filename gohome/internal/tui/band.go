@@ -21,3 +21,20 @@ func fillBackground(line string, width int, bg lipgloss.Style) string {
 	}
 	return seq + strings.ReplaceAll(line, ansiResetSeq, ansiResetSeq+seq) + strings.Repeat(" ", pad) + ansiResetSeq
 }
+
+// selectLines returns a copy of an entry's cached lines marked as selected:
+// the first line's margin becomes the selection marker, and every line gets
+// the selection band. User prompts keep their own band and only get the
+// marker. The cached lines are not modified.
+func selectLines(kind string, lines []string, width int) []string {
+	out := make([]string, len(lines))
+	copy(out, lines)
+	out[0] = tlTheme.SelectionMarker.Render(selMarker) + " " + strings.TrimPrefix(out[0], margin)
+	if kind == KindUser {
+		return out
+	}
+	for i, l := range out {
+		out[i] = fillBackground(l, width, tlTheme.SelectionBand)
+	}
+	return out
+}

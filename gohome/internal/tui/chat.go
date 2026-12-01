@@ -367,9 +367,7 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 
 		lines := c.entryLines(e, maxWidth)
 		if i == c.cursor && len(lines) > 0 {
-			// Every entry's first line starts with the 2-column marker.
-			all = append(all, "> "+strings.TrimPrefix(lines[0], "  "))
-			all = append(all, lines[1:]...)
+			all = append(all, selectLines(e.Kind, lines, maxWidth)...)
 		} else {
 			all = append(all, lines...)
 		}
