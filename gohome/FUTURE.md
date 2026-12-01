@@ -34,6 +34,16 @@ messages between tool calls while the agent is in-flight. Since v0.4.4-dev2,
 subagent views are read-only and steers always go to the main session, so
 steering a child session on its own is not supported.
 
+**Web search and web fetch** -- DELIVERED in v0.5.0
+`web_search` queries a self-hosted SearXNG instance and `web_fetch` returns a
+page as plain text. Both are registered only when `webSearch` is set. Open
+follow-ups are in `docs/FOLLOWUP_TASKS.md` (items 71, 72).
+
+**Auto approval mode** -- DELIVERED in v0.5.0
+`--auto` or `/auto` sends tool calls that are not denylisted or whitelisted to
+an LLM classifier; safe calls run with no prompt. Open follow-ups are in
+`docs/FOLLOWUP_TASKS.md` (items 73-79).
+
 **Cross-session search / history browsing UI**
 Search across all past JSONL sessions for a project.
 Seam: `session.List` and `session.Load` already provide the reading
@@ -82,9 +92,8 @@ separate append-only file without touching any other package.
 
 **SSE-parser fuzzing, benchmark suite, coverage gates**
 Automated quality gates beyond the current unit-test suite.
-Seam: SSE parsing is isolated in `internal/llm/anthropic/sse.go` and
-`internal/llm/openai/sse.go`. Both `parseSSE` functions read from an `io.Reader`,
-so a fuzz target can feed them arbitrary bytes. Benchmark entry points can be added to
+Seam: Both wires use one SSE parser, `common.ParseSSE` in
+`internal/llm/common/sse.go`. It reads from an `io.Reader`, so a fuzz target can feed it arbitrary bytes. Benchmark entry points can be added to
 existing `_test.go` files with no structural changes.
 
 
