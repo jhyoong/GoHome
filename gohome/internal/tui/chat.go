@@ -512,6 +512,9 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 		if e.Shadow {
 			return tlTheme.Shadow.Render(s)
 		}
+		if e.Status == "error" {
+			return tlTheme.ErrText.Render(s)
+		}
 		return s
 	}
 
@@ -528,9 +531,6 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 		} else if trimmed != "" {
 			// A single-line result is shown in full instead of as a preview.
 			line := TruncateText(expandTabs(trimmed, 4), bodyW)
-			if e.Status == "error" {
-				line = tlTheme.ErrText.Render(line)
-			}
 			add(text(line))
 		}
 	} else {
@@ -797,9 +797,13 @@ func renderToolHeader(e TimelineEntry, maxWidth int) string {
 		marker = tlTheme.PendingMarker
 	}
 
-	text := tlTheme.ToolName.Render(e.ToolName)
+	nameStyle, argStyle := tlTheme.ToolName, tlTheme.ToolArg
+	if e.Shadow {
+		nameStyle, argStyle = tlTheme.Shadow, tlTheme.Shadow
+	}
+	text := nameStyle.Render(e.ToolName)
 	if arg != "" {
-		text += " " + tlTheme.ToolArg.Render(arg)
+		text += " " + argStyle.Render(arg)
 	}
 	if e.DiffPreview != "" {
 		add, del := diffCounts(e.DiffPreview)

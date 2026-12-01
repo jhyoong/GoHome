@@ -41,7 +41,7 @@ func DefaultTimeline() Timeline {
 	bg := func(c string) lipgloss.Style { return lipgloss.NewStyle().Background(lipgloss.Color(c)) }
 	return Timeline{
 		UserBand:        bg("236"),
-		SelectionBand:   bg("237"),
+		SelectionBand:   bg("17"), // dark navy, so it is clearly not the gray user band
 		UserMarker:      fg("75").Bold(true),
 		SelectionMarker: fg("75").Bold(true),
 		AssistantMarker: fg("255"),
