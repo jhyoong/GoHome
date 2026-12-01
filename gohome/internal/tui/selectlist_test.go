@@ -23,14 +23,14 @@ func TestSelectListRenderShowsItems(t *testing.T) {
 		t.Fatalf("expected at least 4 lines (search + 3 items), got %d", len(lines))
 	}
 	plain := StripAnsi(lines[1])
-	if !strings.HasPrefix(plain, "->") {
+	if !strings.HasPrefix(plain, selMarker) {
 		t.Errorf("selected item should start with '->': %q", plain)
 	}
 	if !strings.Contains(plain, "Alpha") {
 		t.Errorf("first item should contain 'Alpha': %q", plain)
 	}
 	plain2 := StripAnsi(lines[2])
-	if strings.HasPrefix(plain2, "->") {
+	if strings.HasPrefix(plain2, selMarker) {
 		t.Errorf("second item should not start with '->': %q", plain2)
 	}
 }
@@ -258,7 +258,7 @@ func TestSelectList_WrapsLongDescriptionAtNarrowWidth(t *testing.T) {
 		if VisualWidth(plain) > 50 {
 			t.Errorf("line wider than 50: %q", plain)
 		}
-		descParts = append(descParts, strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(plain), "->")))
+		descParts = append(descParts, strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(plain), selMarker)))
 	}
 	joined := strings.Join(descParts, " ")
 	if !strings.Contains(joined, "read from an env var at runtime") {
@@ -267,6 +267,9 @@ func TestSelectList_WrapsLongDescriptionAtNarrowWidth(t *testing.T) {
 	// Continuation line is indented under the description column.
 	first := StripAnsi(lines[1])
 	col := strings.Index(first, "read")
+	if col >= 0 {
+		col = VisualWidth(first[:col])
+	}
 	cont := StripAnsi(lines[2])
 	if col < 0 || !strings.HasPrefix(cont, strings.Repeat(" ", col)) || strings.TrimSpace(cont) == "" {
 		t.Errorf("continuation not aligned to description column %d: %q", col, cont)

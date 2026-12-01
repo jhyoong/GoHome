@@ -21,6 +21,7 @@ type Timeline struct {
 	Gutter, Hint, ErrText, PendingText   lipgloss.Style
 	DiffAdd, DiffDel, DiffLineNo         lipgloss.Style // DiffAdd/DiffDel set background and foreground
 	Notice, Stats, Shadow                lipgloss.Style
+	InlineCode                           lipgloss.Style // `code` spans in markdown
 }
 
 // Default returns a Theme with sensible terminal-aware defaults.
@@ -64,5 +65,6 @@ func DefaultTimeline() Timeline {
 		Notice:          fg("179"),
 		Stats:           fg("244"),
 		Shadow:          fg("244"),
+		InlineCode:      fg("180").Background(lipgloss.Color("235")),
 	}
 }

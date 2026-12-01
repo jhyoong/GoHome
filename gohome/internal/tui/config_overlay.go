@@ -136,7 +136,7 @@ func (co *ConfigOverlay) clip(lines []string) []string {
 	if co.followSel {
 		co.followSel = false
 		for i, l := range lines {
-			if strings.HasPrefix(StripAnsi(l), "-> ") {
+			if strings.HasPrefix(StripAnsi(l), selMarker+"  ") {
 				if i < co.scroll {
 					co.scroll = i
 				} else if i >= co.scroll+viewH {

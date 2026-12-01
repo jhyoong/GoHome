@@ -38,3 +38,12 @@ func selectLines(kind string, lines []string, width int) []string {
 	}
 	return out
 }
+
+// selectRow styles a selected list row: the leading selection marker is
+// colored and the row gets the selection band, padded to width.
+func selectRow(line string, width int) string {
+	if rest, ok := strings.CutPrefix(line, selMarker); ok {
+		line = tlTheme.SelectionMarker.Render(selMarker) + rest
+	}
+	return fillBackground(line, width, tlTheme.SelectionBand)
+}
