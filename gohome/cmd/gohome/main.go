@@ -276,7 +276,7 @@ func main() {
 	}
 
 	if *showVersion {
-		fmt.Println("gohome " + version)
+		fmt.Println(versionString(version, buildSettings()))
 		return
 	}
 
