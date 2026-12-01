@@ -1,9 +1,12 @@
 Session:  main done 
-> ┃subagent: investigate                                                       
+> ● subagent investigate
+    └ running
 
-      ┃[2m$ ls -> file1.go[0m                                                         
+      ● shell ls
+        └ file1.go
 
-      ┃[2mmain.go[0m                                                                  
+      ● read main.go
+        └ running
 ────────────────────────────────────────────────────────────────────────────────
 [7m [0m
 

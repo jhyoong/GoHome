@@ -1,11 +1,12 @@
 Session:  main done 
-> ┃subagent: investigate                                                       
+> ● subagent investigate
+    └ running
 
-      ┃[2m$ find . -name '*.go' -> 5 lines[0m                                         
-      ┃  [2mfile3.go[0m                                                               
-      ┃  [2mfile4.go[0m                                                               
-      ┃  [2mfile5.go[0m                                                               
-      ┃  [2m... (2 earlier lines, enter to expand)[0m                                 
+      ● shell find . -name '*.go'
+        │ file3.go
+        │ file4.go
+        │ file5.go
+        └ +2 earlier lines (enter to expand)
 ────────────────────────────────────────────────────────────────────────────────
 [7m [0m
 

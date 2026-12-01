@@ -126,7 +126,7 @@ func TestToolCallExpansionToggle(t *testing.T) {
 
 	// Wait for the collapsed line to appear (shown as "$ ls -la").
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("$ ls -la"))
+		return bytes.Contains(out, []byte("shell ls -la"))
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
 	// With empty input, Up moves cursor to the tool entry; then Enter expands it.

@@ -1,5 +1,6 @@
 Session:  main done 
-> ┃$ echo hello -> hello                                                       
+> ● shell echo hello
+    └ hello
 ────────────────────────────────────────────────────────────────────────────────
 [7m [0m
 
