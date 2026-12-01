@@ -253,7 +253,7 @@ func (c *ChatComponent) entryLines(e *TimelineEntry, maxWidth int) []string {
 }
 
 func needsSeparator(kind, lastVisibleKind string) bool {
-	return !(kind == KindStats || lastVisibleKind == KindThinking)
+	return kind != KindStats && lastVisibleKind != KindThinking
 }
 
 // countLines returns the total number of rendered lines for all timeline entries
