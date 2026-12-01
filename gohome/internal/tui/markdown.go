@@ -381,7 +381,7 @@ func extractInlineAppend(node ast.Node, src []byte, bold, italic bool, buf *stri
 					code.Write(t.Segment.Value(src))
 				}
 			}
-			buf.WriteString(ansiReverse + code.String() + ansiReset)
+			buf.WriteString(tlTheme.InlineCode.Render(code.String()))
 
 		case *ast.Emphasis:
 			if n.Level == 2 {

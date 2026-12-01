@@ -7,9 +7,13 @@ import (
 )
 
 var (
-	chipFocused = lipgloss.NewStyle().Reverse(true).Padding(0, 1)
-	chipNormal  = lipgloss.NewStyle().Padding(0, 1)
+	chipNormal = lipgloss.NewStyle().Padding(0, 1)
 )
+
+// chipFocused styles the focused session chip like a selected timeline entry.
+func chipFocused() lipgloss.Style {
+	return tlTheme.SelectionBand.Inherit(tlTheme.SelectionMarker).Padding(0, 1)
+}
 
 // sessionStrip renders the top single line showing the focused session and
 // chips for every session in order.
@@ -33,7 +37,7 @@ func (m *Model) sessionStrip() string {
 		}
 		label := sv.Title + " " + state
 		if id == m.focused {
-			sb.WriteString(chipFocused.Render(label))
+			sb.WriteString(chipFocused().Render(label))
 		} else {
 			sb.WriteString(chipNormal.Render(label))
 		}

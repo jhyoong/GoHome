@@ -665,6 +665,7 @@ Be concise and precise. Ask for clarification when requirements are ambiguous.`
 	m.SetContextThresholds(warnPct, critPct)
 	m.SetRenderThrottleMs(config.EffectiveRenderThrottleMs(settings.RenderThrottleMs))
 	m.SetSettings(settings)
+	m.SetTheme(settings.Theme)
 	m.SetGitBranch(gitBranch(cwd))
 	m.SetProjectDir(filepath.Base(cwd))
 	m.SetCWD(cwd)

@@ -119,7 +119,7 @@ func (p *FileSearchPopup) Render(width int) []string {
 		i := p.offset + j
 		prefix := "  "
 		if i == p.selected {
-			prefix = "> "
+			prefix = selMarker + " "
 		}
 		// File names are untrusted (a cloned repo can hold any name), so
 		// control sequences are removed for display only.
@@ -128,7 +128,7 @@ func (p *FileSearchPopup) Render(width int) []string {
 			line = TruncateText(line, width)
 		}
 		if i == p.selected {
-			line = "\x1b[7m" + line + "\x1b[0m"
+			line = selectRow(line, width)
 		}
 		lines = append(lines, line)
 	}

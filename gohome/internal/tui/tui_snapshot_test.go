@@ -935,7 +935,7 @@ func TestToggleExpansion_PreservesScrollPosition(t *testing.T) {
 	viewAfter := m.View()
 
 	// The tool entry should still be visible after expansion (not scrolled away).
-	if !strings.Contains(viewAfter, "$ ls") {
+	if !strings.Contains(viewAfter, "shell ls") {
 		t.Errorf("tool entry should remain visible after expansion.\nBefore:\n%s\nAfter:\n%s", viewBefore, viewAfter)
 	}
 }

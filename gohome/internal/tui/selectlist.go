@@ -9,7 +9,6 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-var selectHighlight = lipgloss.NewStyle().Reverse(true)
 var selectDeleteStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
 
 type SelectItem struct {
@@ -92,7 +91,7 @@ func (sl *SelectListComponent) Render(width int) []string {
 		item := sl.filtered[i]
 		prefix := "   "
 		if i == sl.selected {
-			prefix = "-> "
+			prefix = selMarker + "  "
 		}
 
 		label := item.Label
@@ -134,9 +133,9 @@ func (sl *SelectListComponent) Render(width int) []string {
 			line = selectDeleteStyle.Render(prefix + label + "  delete? y to confirm")
 			extra = nil
 		} else if i == sl.selected {
-			line = selectHighlight.Render(line)
+			line = selectRow(line, width)
 			for k := range extra {
-				extra[k] = selectHighlight.Render(extra[k])
+				extra[k] = fillBackground(extra[k], width, tlTheme.SelectionBand)
 			}
 		}
 

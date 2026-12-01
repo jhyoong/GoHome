@@ -7,53 +7,25 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/jhyoong/GoHome/gohome/internal/tui/style"
 	"github.com/rivo/uniseg"
 )
 
 const maxPreviewLines = 3
 
-var (
-	userBlockStyle = lipgloss.NewStyle().
-			Background(lipgloss.Color("236")).
-			BorderStyle(lipgloss.ThickBorder()).
-			BorderLeft(true).
-			BorderRight(false).
-			BorderTop(false).
-			BorderBottom(false).
-			BorderForeground(lipgloss.Color("12"))
-	noticeStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
-	diffBoxDefault = lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(lipgloss.Color("8")).
-			Padding(0, 1)
-	diffBoxDenied = lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(lipgloss.Color("1")).
-			Padding(0, 1)
+// Timeline glyphs. See docs/reviews/2026-12-01-tui-timeline-redesign-design.md
+// for the column layout: 2-column margin, marker, space, content.
+const (
+	margin         = "  "
+	markerDot      = "●"
+	markerThinking = "✻"
+	markerNotice   = "!"
+	gutterMid      = "│"
+	gutterEnd      = "└"
+	selMarker      = "›"
 )
 
-// toolBlockStyle returns a lipgloss style for tool blocks based on status.
-// The block has a dark background and a left thick border whose color
-// reflects the tool execution status.
-func toolBlockStyle(status string) lipgloss.Style {
-	var borderColor lipgloss.Color
-	switch status {
-	case "error":
-		borderColor = lipgloss.Color("1") // red
-	case "success":
-		borderColor = lipgloss.Color("2") // green
-	default:
-		borderColor = lipgloss.Color("3") // yellow (pending)
-	}
-	return lipgloss.NewStyle().
-		Background(lipgloss.Color("235")).
-		BorderStyle(lipgloss.ThickBorder()).
-		BorderLeft(true).
-		BorderRight(false).
-		BorderTop(false).
-		BorderBottom(false).
-		BorderForeground(borderColor)
-}
+var tlTheme = style.DefaultTimeline()
 
 // ChatComponent renders a timeline of entries with markdown support and scrolling.
 type ChatComponent struct {
@@ -266,7 +238,7 @@ func (c *ChatComponent) entryLineCount(e *TimelineEntry, maxWidth int) int {
 // invalidate the cache.
 func (c *ChatComponent) entryLines(e *TimelineEntry, maxWidth int) []string {
 	if !e.cacheValid(maxWidth) {
-		lines := c.renderEntry(e, maxWidth, "  ")
+		lines := c.renderEntry(e, maxWidth)
 		if lines == nil {
 			lines = []string{}
 		}
@@ -281,7 +253,7 @@ func (c *ChatComponent) entryLines(e *TimelineEntry, maxWidth int) []string {
 }
 
 func needsSeparator(kind, lastVisibleKind string) bool {
-	return kind != KindAssistant || lastVisibleKind != KindAssistant
+	return kind != KindStats && lastVisibleKind != KindThinking
 }
 
 // countLines returns the total number of rendered lines for all timeline entries
@@ -395,9 +367,7 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 
 		lines := c.entryLines(e, maxWidth)
 		if i == c.cursor && len(lines) > 0 {
-			// Every entry's first line starts with the 2-column marker.
-			all = append(all, "> "+strings.TrimPrefix(lines[0], "  "))
-			all = append(all, lines[1:]...)
+			all = append(all, selectLines(e.Kind, lines, maxWidth)...)
 		} else {
 			all = append(all, lines...)
 		}
@@ -440,225 +410,210 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 }
 
 // renderEntry produces the display lines for a single timeline entry.
-func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int, marker string) []string {
+func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 	var lines []string
+	// contentW is the width left after the margin, marker and space.
+	contentW := max(maxWidth-4, 1)
+	// withMarker prefixes the first line with the margin and a styled
+	// marker, and indents the rest to the content column.
+	withMarker := func(marker string, body []string) {
+		for j, l := range body {
+			if j == 0 {
+				lines = append(lines, margin+marker+" "+l)
+			} else {
+				lines = append(lines, margin+"  "+l)
+			}
+		}
+	}
 
 	switch e.Kind {
 	case KindUser:
 		// Live entries hold the raw typed or pasted text, so clean it here.
-		text := WrapText(sanitizeText(e.Text), maxWidth-4)
-		styled := userBlockStyle.Width(maxWidth - 3).Render(strings.Join(text, "\n"))
-		for j, l := range strings.Split(styled, "\n") {
+		text := WrapText(sanitizeText(e.Text), contentW)
+		if len(text) == 0 {
+			text = []string{""}
+		}
+		for j, l := range text {
+			prefix := "  "
 			if j == 0 {
-				lines = append(lines, marker+l)
-			} else {
-				lines = append(lines, "  "+l)
+				prefix = tlTheme.UserMarker.Render(">") + " "
 			}
+			body := prefix + tlTheme.UserText.Render(l)
+			lines = append(lines, margin+fillBackground(body, max(maxWidth-2, 1), tlTheme.UserBand))
 		}
 
 	case KindAssistant:
-		mdLines := RenderMarkdown(e.Text, maxWidth-2)
+		mdLines := RenderMarkdown(e.Text, contentW)
 		if len(mdLines) == 0 {
 			if strings.TrimSpace(e.Text) == "" {
 				break
 			}
-			mdLines = WrapText(expandTabs(e.Text, 4), maxWidth-2)
+			mdLines = WrapText(expandTabs(e.Text, 4), contentW)
 		}
-		for j, l := range mdLines {
-			if j == 0 {
-				lines = append(lines, marker+l)
-			} else {
-				lines = append(lines, "  "+l)
-			}
-		}
+		withMarker(tlTheme.AssistantMarker.Render(markerDot), mdLines)
 
 	case KindThinking:
 		trimmed := strings.TrimSpace(e.Text)
 		if trimmed == "" {
 			break
 		}
+		marker := tlTheme.ThinkingMarker.Render(markerThinking)
 		if !e.Expanded {
-			// Collapsed: one dimmed summary line with the first line of text.
+			// Collapsed: one summary line with the first line of text.
 			first, _, more := strings.Cut(expandTabs(trimmed, 4), "\n")
 			hint := " (enter to expand)"
 			if more {
 				first += " …"
 			}
-			summary := TruncateText(first, maxWidth-2-VisualWidth(hint)) + hint
-			lines = append(lines, marker+ansiDim+ansiItalic+summary+ansiReset)
+			summary := TruncateText(first, max(contentW-VisualWidth(hint), 1)) + hint
+			withMarker(marker, []string{tlTheme.Thinking.Render(summary)})
 			break
 		}
-		wrapped := WrapText(expandTabs(trimmed, 4), maxWidth-2)
-		for j, l := range wrapped {
-			styled := ansiDim + ansiItalic + l + ansiReset
-			if j == 0 {
-				lines = append(lines, marker+styled)
-			} else {
-				lines = append(lines, "  "+styled)
-			}
+		wrapped := WrapText(expandTabs(trimmed, 4), contentW)
+		for i, l := range wrapped {
+			wrapped[i] = tlTheme.Thinking.Render(l)
 		}
+		withMarker(marker, wrapped)
 
 	case KindTool:
-		if e.Shadow {
-			var toolLines []string
-			line := renderToolSummary(*e, maxWidth-8)
-			toolLines = append(toolLines, ansiDim+line+ansiReset)
-			if !e.Expanded {
-				if pv := previewLines(e.ToolResult, maxPreviewLines); len(pv) > 0 {
-					for _, pl := range pv {
-						for _, wl := range WrapText(pl, maxWidth-15) {
-							toolLines = append(toolLines, "  "+ansiDim+wl+ansiReset)
-						}
-					}
-					if total := len(strings.Split(strings.TrimSpace(e.ToolResult), "\n")); total > maxPreviewLines {
-						hint := fmt.Sprintf("... (%d earlier lines, enter to expand)", total-maxPreviewLines)
-						toolLines = append(toolLines, "  "+ansiDim+hint+ansiReset)
-					}
-				}
-			} else {
-				if e.Text != "" {
-					for _, l := range WrapText(expandTabs("args: "+e.Text, 4), maxWidth-11) {
-						toolLines = append(toolLines, "  "+ansiDim+l+ansiReset)
-					}
-				}
-				if e.ToolResult != "" {
-					toolLines = append(toolLines, "  "+ansiDim+"result:"+ansiReset)
-					for _, l := range WrapText(expandTabs(e.ToolResult, 4), maxWidth-13) {
-						toolLines = append(toolLines, "    "+ansiDim+l+ansiReset)
-					}
-				}
-			}
-			if e.Duration > 0 && e.Status != "pending" {
-				durStr := formatDuration(e.Duration)
-				toolLines = append(toolLines, ansiDim+"Took "+durStr+ansiReset)
-			}
-			styled := toolBlockStyle(e.Status).Width(maxWidth - 7).Render(strings.Join(toolLines, "\n"))
-			for j, l := range strings.Split(styled, "\n") {
-				if j == 0 {
-					lines = append(lines, marker+"    "+l)
-				} else {
-					lines = append(lines, "      "+l)
-				}
-			}
-			if e.DiffPreview != "" {
-				diffLines := renderDiffBox(e.DiffPreview, e.Status, maxWidth, 6)
-				for i, l := range diffLines {
-					diffLines[i] = ansiDim + l + ansiReset
-				}
-				lines = append(lines, diffLines...)
-			}
-		} else {
-			var toolLines []string
-			line := renderToolSummary(*e, maxWidth-4)
-			toolLines = append(toolLines, line)
-			if !e.Expanded {
-				if pv := previewLines(e.ToolResult, maxPreviewLines); len(pv) > 0 {
-					for _, pl := range pv {
-						for _, wl := range WrapText(pl, maxWidth-9) {
-							toolLines = append(toolLines, "  "+ansiDim+wl+ansiReset)
-						}
-					}
-					if total := len(strings.Split(strings.TrimSpace(e.ToolResult), "\n")); total > maxPreviewLines {
-						hint := fmt.Sprintf("... (%d earlier lines, enter to expand)", total-maxPreviewLines)
-						toolLines = append(toolLines, "  "+ansiDim+hint+ansiReset)
-					}
-				}
-			} else {
-				if e.Text != "" {
-					for _, l := range WrapText(expandTabs("args: "+e.Text, 4), maxWidth-7) {
-						toolLines = append(toolLines, "  "+l)
-					}
-				}
-				if e.ToolResult != "" {
-					toolLines = append(toolLines, "  result:")
-					for _, l := range WrapText(expandTabs(e.ToolResult, 4), maxWidth-9) {
-						toolLines = append(toolLines, "    "+l)
-					}
-				}
-			}
-			if e.Duration > 0 && e.Status != "pending" {
-				durStr := formatDuration(e.Duration)
-				toolLines = append(toolLines, ansiDim+"Took "+durStr+ansiReset)
-			}
-			styled := toolBlockStyle(e.Status).Width(maxWidth - 4).Render(strings.Join(toolLines, "\n"))
-			for j, l := range strings.Split(styled, "\n") {
-				if j == 0 {
-					lines = append(lines, marker+l)
-				} else {
-					lines = append(lines, "  "+l)
-				}
-			}
-			// Diff box for edit tools (always visible).
-			if e.DiffPreview != "" {
-				diffLines := renderDiffBox(e.DiffPreview, e.Status, maxWidth, 2)
-				lines = append(lines, diffLines...)
-			}
-		}
+		lines = renderToolEntry(e, maxWidth)
 
 	case KindNotice:
-		noticeLines := []string{"[notice] " + e.Text}
-		if maxWidth-2 >= 10 {
-			noticeLines = WrapText("[notice] "+e.Text, maxWidth-2)
+		noticeLines := []string{e.Text}
+		if contentW >= 10 {
+			noticeLines = WrapText(e.Text, contentW)
 		}
-		for j, l := range noticeLines {
-			if j == 0 {
-				lines = append(lines, marker+noticeStyle.Render(l))
-			} else {
-				lines = append(lines, "  "+noticeStyle.Render(l))
-			}
+		for i, l := range noticeLines {
+			noticeLines[i] = tlTheme.Notice.Render(l)
 		}
+		withMarker(tlTheme.Notice.Render(markerNotice), noticeLines)
 
 	case KindStats:
 		if e.TurnStats != nil {
 			line := formatTurnStats(e.TurnStats)
-			lines = append(lines, marker+ansiDim+line+ansiReset)
+			lines = append(lines, margin+"  "+tlTheme.Stats.Render(line))
 		}
 	}
 
 	return lines
 }
 
-// renderDiffBox renders the diff preview as a bordered box with colored lines.
-func renderDiffBox(diff string, status string, maxWidth int, indent int) []string {
+// renderToolEntry renders a tool call: a header line, then a gutter with
+// the output preview or full detail, any diff, and a final hint or status.
+// Shadow entries (child tool calls) are indented 4 more columns and dimmed.
+func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
+	indent := margin
+	if e.Shadow {
+		indent += "    "
+	}
+	// bodyW is the width left after the indent, 2 columns, gutter and space.
+	bodyW := max(maxWidth-len(indent)-4, 1)
+	text := func(s string) string {
+		if e.Shadow {
+			return tlTheme.Shadow.Render(s)
+		}
+		if e.Status == "error" {
+			return tlTheme.ErrText.Render(s)
+		}
+		return s
+	}
+
+	var body []string
+	add := func(s string) { body = append(body, s) }
+	trimmed := strings.TrimSpace(e.ToolResult)
+	if !e.Expanded {
+		if pv := previewLines(e.ToolResult, maxPreviewLines); len(pv) > 0 {
+			for _, pl := range pv {
+				for _, wl := range WrapText(pl, bodyW) {
+					add(text(wl))
+				}
+			}
+		} else if trimmed != "" {
+			// A single-line result is shown in full instead of as a preview.
+			line := TruncateText(expandTabs(trimmed, 4), bodyW)
+			add(text(line))
+		}
+	} else {
+		if e.Text != "" {
+			for _, l := range WrapText(expandTabs("args: "+e.Text, 4), bodyW) {
+				add(tlTheme.Hint.Render(l))
+			}
+		}
+		if e.ToolResult != "" {
+			add(tlTheme.Hint.Render("result:"))
+			for _, l := range WrapText(expandTabs(e.ToolResult, 4), max(bodyW-2, 1)) {
+				add("  " + text(l))
+			}
+		}
+	}
+	body = append(body, renderDiffLines(e.DiffPreview, bodyW)...)
+
+	total := len(strings.Split(trimmed, "\n"))
+	switch {
+	case e.Status == "pending":
+		add(tlTheme.PendingText.Render("running"))
+	case e.Expanded:
+		add(tlTheme.Hint.Render("enter to collapse"))
+	case trimmed != "" && total > maxPreviewLines:
+		add(tlTheme.Hint.Render(fmt.Sprintf("+%d earlier lines (enter to expand)", total-maxPreviewLines)))
+	}
+	if e.ToolName == "subagent" && e.ChildSessionID != "" && e.Status == "success" {
+		add(tlTheme.Hint.Render("ctrl+→ to view"))
+	}
+
+	lines := []string{indent + renderToolHeader(*e, max(maxWidth-len(indent), 1))}
+	for i, l := range body {
+		g := gutterMid
+		if i == len(body)-1 {
+			g = gutterEnd
+		}
+		lines = append(lines, indent+"  "+tlTheme.Gutter.Render(g)+" "+l)
+	}
+	// At very small widths the fixed columns alone can exceed the width.
+	for i, l := range lines {
+		if VisualWidth(StripAnsi(l)) > maxWidth {
+			lines[i] = TruncateText(l, maxWidth)
+		}
+	}
+	return lines
+}
+
+// renderDiffLines renders a diff preview as tinted lines, without gutter or
+// margin. Removed and added lines get a full-width tint; context lines show
+// their line number dimmed. Lines are cut to width.
+func renderDiffLines(diff string, width int) []string {
 	if diff == "" {
 		return nil
 	}
-
-	boxStyle := diffBoxDefault
-	if status == "error" {
-		boxStyle = diffBoxDenied
-	}
-
-	// Color the diff lines.
-	var colored []string
-	for _, line := range strings.Split(diff, "\n") {
+	width = max(width, 1)
+	var out []string
+	for _, line := range strings.Split(strings.TrimRight(diff, "\n"), "\n") {
+		line = TruncateText(expandTabs(line, 4), width)
 		switch diffLineMarker(line) {
 		case '-':
-			colored = append(colored, "\x1b[31m"+line+"\x1b[0m")
+			out = append(out, fillBackground(tlTheme.DiffDel.Render(line), width, tlTheme.DiffDel))
 		case '+':
-			colored = append(colored, "\x1b[32m"+line+"\x1b[0m")
+			out = append(out, fillBackground(tlTheme.DiffAdd.Render(line), width, tlTheme.DiffAdd))
 		default:
-			colored = append(colored, ansiDim+line+ansiReset)
+			trimmed := strings.TrimLeft(line, " ")
+			n := len(line) - len(trimmed) + len(trimmed) - len(strings.TrimLeft(trimmed, "0123456789"))
+			out = append(out, tlTheme.DiffLineNo.Render(line[:n])+line[n:])
 		}
 	}
+	return out
+}
 
-	inner := strings.Join(colored, "\n")
-	if status == "error" {
-		inner = ansiDim + inner + ansiReset
+// diffCounts returns the number of added and removed lines in a diff preview.
+func diffCounts(diff string) (add, del int) {
+	for _, line := range strings.Split(diff, "\n") {
+		switch diffLineMarker(line) {
+		case '+':
+			add++
+		case '-':
+			del++
+		}
 	}
-
-	boxWidth := maxWidth - indent - 4
-	if boxWidth < 20 {
-		boxWidth = 20
-	}
-	rendered := boxStyle.Width(boxWidth).Render(inner)
-
-	prefix := strings.Repeat(" ", indent)
-	var result []string
-	for _, l := range strings.Split(rendered, "\n") {
-		result = append(result, prefix+l)
-	}
-	return result
+	return add, del
 }
 
 // diffLineMarker returns '-' or '+' for removed or added lines written by
@@ -819,54 +774,45 @@ func rawToolArg(toolName, inputJSON string) (arg string, fallback bool) {
 	return inputJSON, true
 }
 
-// renderToolSummary builds the collapsed single-line representation of a tool entry
-// using contextual display (e.g. "$ cmd" for shell, file paths for read/edit/write).
-func renderToolSummary(e TimelineEntry, maxWidth int) string {
+// renderToolHeader builds the one-line header of a tool entry: a status
+// marker, the tool name, its main argument, diff counts for edits, and the
+// duration once finished. It has no margin; the caller adds it.
+func renderToolHeader(e TimelineEntry, maxWidth int) string {
 	arg := extractToolArg(e.ToolName, e.Text)
-	// Keep the summary on one line: show only the first line of the arg.
+	// Keep the header on one line: show only the first line of the arg.
 	if first, _, more := strings.Cut(strings.TrimSpace(arg), "\n"); more {
 		arg = first + "…"
 	}
 	arg = expandTabs(arg, 4)
-	result := shortSummary(expandTabs(e.ToolResult, 4))
 
-	var st lipgloss.Style
-	switch e.Status {
-	case "error":
-		st = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true)
-	case "success":
-		st = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
+	var marker lipgloss.Style
+	switch {
+	case e.ToolName == "subagent":
+		marker = tlTheme.SubagentMarker
+	case e.Status == "success":
+		marker = tlTheme.OKMarker
+	case e.Status == "error":
+		marker = tlTheme.ErrMarker
 	default: // "pending" or ""
-		st = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Italic(true)
+		marker = tlTheme.PendingMarker
 	}
 
-	// Build the contextual prefix based on tool type.
-	var prefix string
-	switch e.ToolName {
-	case "shell":
-		prefix = "$ " + arg
-	case "read":
-		prefix = arg
-	case "write":
-		prefix = "write " + arg
-	case "edit":
-		prefix = "edit " + arg
-	case "subagent":
-		prefix = "subagent: " + arg
-	default:
-		if arg != "" {
-			prefix = e.ToolName + ": " + arg
-		} else {
-			prefix = e.ToolName
-		}
+	nameStyle, argStyle := tlTheme.ToolName, tlTheme.ToolArg
+	if e.Shadow {
+		nameStyle, argStyle = tlTheme.Shadow, tlTheme.Shadow
 	}
-
-	line := st.Render(prefix)
-	if e.Status == "error" && result != "" {
-		line += " -> ERROR: " + result
-	} else if result != "" {
-		line += " -> " + result
+	text := nameStyle.Render(e.ToolName)
+	if arg != "" {
+		text += " " + argStyle.Render(arg)
 	}
+	if e.DiffPreview != "" {
+		add, del := diffCounts(e.DiffPreview)
+		text += " " + tlTheme.OKMarker.Render(fmt.Sprintf("+%d", add)) + " " + tlTheme.ErrMarker.Render(fmt.Sprintf("-%d", del))
+	}
+	if e.Duration > 0 && e.Status != "pending" {
+		text += tlTheme.Hint.Render(" · " + formatDuration(e.Duration))
+	}
+	line := marker.Render(markerDot) + " " + text
 	if VisualWidth(StripAnsi(line)) > maxWidth {
 		line = TruncateText(line, maxWidth)
 	}

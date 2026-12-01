@@ -181,7 +181,7 @@ func TestFileSearchPopup_SelectedRowStaysVisible(t *testing.T) {
 		p.MoveDown()
 	}
 	joined := StripAnsi(strings.Join(p.Render(80), "\n"))
-	if !strings.Contains(joined, "> file12.go") {
+	if !strings.Contains(joined, "› file12.go") {
 		t.Fatalf("selected row not visible:\n%s", joined)
 	}
 	if strings.Contains(joined, "file00.go") {
@@ -196,14 +196,14 @@ func TestFileSearchPopup_SelectedRowStaysVisible(t *testing.T) {
 	p.offset = 0
 	p.MoveUp()
 	joined = StripAnsi(strings.Join(p.Render(80), "\n"))
-	if !strings.Contains(joined, "> file14.go") {
+	if !strings.Contains(joined, "› file14.go") {
 		t.Fatalf("last row not visible after wrap:\n%s", joined)
 	}
 
 	// Wrapping down from the bottom returns to the top.
 	p.MoveDown()
 	joined = StripAnsi(strings.Join(p.Render(80), "\n"))
-	if !strings.Contains(joined, "> file00.go") {
+	if !strings.Contains(joined, "› file00.go") {
 		t.Fatalf("first row not visible after wrap:\n%s", joined)
 	}
 }

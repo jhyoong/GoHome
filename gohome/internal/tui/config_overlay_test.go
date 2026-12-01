@@ -216,12 +216,12 @@ func TestConfigOverlay_SelectionStaysVisible(t *testing.T) {
 	co.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
 	co.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
 	joined := strings.Join(renderedLines(co), "\n")
-	if !strings.Contains(joined, "-> Run setup wizard") {
+	if !strings.Contains(joined, "›  Run setup wizard") {
 		t.Errorf("expected selected action visible after Down, got:\n%s", joined)
 	}
 	co.HandleInput(tea.KeyMsg{Type: tea.KeyUp})
 	joined = strings.Join(renderedLines(co), "\n")
-	if !strings.Contains(joined, "-> Edit project config") {
+	if !strings.Contains(joined, "›  Edit project config") {
 		t.Errorf("expected selected action visible after Up, got:\n%s", joined)
 	}
 }

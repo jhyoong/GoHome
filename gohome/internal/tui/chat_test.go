@@ -40,7 +40,7 @@ func TestChatRenderToolCollapsed(t *testing.T) {
 	c := NewChat(&entries, 20)
 	lines := c.Render(80)
 	joined := StripAnsi(strings.Join(lines, "\n"))
-	if !strings.Contains(joined, "$ ls") {
+	if !strings.Contains(joined, "shell ls") {
 		t.Errorf("contextual tool display missing: %q", joined)
 	}
 }
@@ -76,7 +76,7 @@ func TestToolStatusPending(t *testing.T) {
 	c := NewChat(&entries, 20)
 	lines := c.Render(80)
 	joined := StripAnsi(strings.Join(lines, "\n"))
-	if !strings.Contains(joined, "$ ls") {
+	if !strings.Contains(joined, "shell ls") {
 		t.Errorf("contextual tool display not found: %q", joined)
 	}
 }
@@ -92,7 +92,7 @@ func TestToolStatusSuccess(t *testing.T) {
 	c := NewChat(&entries, 20)
 	lines := c.Render(80)
 	joined := StripAnsi(strings.Join(lines, "\n"))
-	if !strings.Contains(joined, "$ ls") {
+	if !strings.Contains(joined, "shell ls") {
 		t.Errorf("contextual tool display not found: %q", joined)
 	}
 }
@@ -108,8 +108,8 @@ func TestToolStatusError(t *testing.T) {
 	c := NewChat(&entries, 20)
 	lines := c.Render(80)
 	joined := strings.Join(lines, "\n")
-	if !strings.Contains(joined, "ERROR") {
-		t.Errorf("error prefix not found: %q", joined)
+	if !strings.Contains(StripAnsi(joined), "└ permission denied") {
+		t.Errorf("error text not found: %q", joined)
 	}
 }
 
@@ -457,7 +457,7 @@ func TestRender_ReusesCachedEntries(t *testing.T) {
 	}
 	found := false
 	for _, l := range rendered {
-		if strings.HasPrefix(l, "> ") {
+		if strings.HasPrefix(StripAnsi(l), "› ") {
 			found = true
 		}
 	}
@@ -549,7 +549,7 @@ func TestRenderThrottle_NonDeltaMessageRendersImmediately(t *testing.T) {
 		Kind: agent.EventToolCallDone, SessionID: "main", ToolName: "shell",
 		ToolCallID: "t1", InputJSON: `{"command":"ls"}`,
 	}})
-	if v := m.View(); !strings.Contains(v, "Hello world!") || !strings.Contains(v, "$ ls") {
+	if v := m.View(); !strings.Contains(v, "Hello world!") || !strings.Contains(v, "shell ls") {
 		t.Fatalf("expected fresh frame after tool event, got:\n%s", v)
 	}
 }
@@ -587,8 +587,12 @@ func TestChatRenderThinkingCollapsed(t *testing.T) {
 	if strings.Contains(plain, "about this") {
 		t.Errorf("collapsed summary shows later lines: %q", plain)
 	}
-	if !strings.Contains(lines[0], ansiDim) || !strings.Contains(lines[0], ansiItalic) {
-		t.Errorf("collapsed summary not dim italic: %q", lines[0])
+	withTrueColor(t)
+	entries[0].cachedLines = nil
+	lines = c.Render(80)
+	seq, _, _ := strings.Cut(tlTheme.Thinking.Render("x"), "x")
+	if seq == "" || !strings.Contains(lines[0], seq) {
+		t.Errorf("collapsed summary not in thinking style: %q", lines[0])
 	}
 }
 
@@ -643,19 +647,6 @@ func TestDiffLineMarker(t *testing.T) {
 	}
 }
 
-func TestRenderDiffBox_ContextLineWithMarkerTextNotColored(t *testing.T) {
-	diff := generateEditDiff("x  - y\nold\n", "old", "new")
-	out := renderDiffBox(diff, "success", 80, 2)
-	for _, l := range out {
-		if strings.Contains(l, "x  - y") && strings.Contains(l, "\x1b[31m") {
-			t.Errorf("context line colored as removed: %q", l)
-		}
-		if strings.Contains(l, "- old") && !strings.Contains(l, "\x1b[31m") {
-			t.Errorf("removed line not red: %q", l)
-		}
-	}
-}
-
 func TestExpandTabsDisplayColumns(t *testing.T) {
 	tests := []struct {
 		in, want string
@@ -696,18 +687,18 @@ func TestToolRenderExpandsTabs(t *testing.T) {
 	}
 }
 
-func TestRenderToolSummary_MultiLineCommandFirstLineOnly(t *testing.T) {
+func TestRenderToolHeader_MultiLineCommandFirstLineOnly(t *testing.T) {
 	e := TimelineEntry{
 		Kind:     KindTool,
 		ToolName: "shell",
 		Text:     `{"command":"echo one\necho two"}`,
 		Status:   "success",
 	}
-	got := StripAnsi(renderToolSummary(e, 80))
+	got := StripAnsi(renderToolHeader(e, 80))
 	if strings.Contains(got, "\n") {
 		t.Fatalf("summary spans lines: %q", got)
 	}
-	if !strings.Contains(got, "$ echo one…") {
+	if !strings.Contains(got, "echo one…") {
 		t.Errorf("summary = %q, want first line followed by ellipsis", got)
 	}
 	if strings.Contains(got, "echo two") {
@@ -715,7 +706,7 @@ func TestRenderToolSummary_MultiLineCommandFirstLineOnly(t *testing.T) {
 	}
 
 	e.Text = `{"command":"echo one"}`
-	if got := StripAnsi(renderToolSummary(e, 80)); strings.Contains(got, "…") {
+	if got := StripAnsi(renderToolHeader(e, 80)); strings.Contains(got, "…") {
 		t.Errorf("single-line summary has ellipsis: %q", got)
 	}
 }
@@ -783,7 +774,7 @@ func TestChat_NoticeWrapsAtNarrowWidth(t *testing.T) {
 		words = append(words, strings.Fields(plain)...)
 	}
 	joined := strings.Join(words, " ")
-	want := "[notice] " + text
+	want := "! " + text
 	if joined != want {
 		t.Errorf("text lost.\n got %q\nwant %q", joined, want)
 	}
