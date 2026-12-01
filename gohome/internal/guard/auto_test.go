@@ -157,6 +157,7 @@ func TestAutoNilClassifierPrompts(t *testing.T) {
 }
 
 func TestAutoSafeSudoAsksPassword(t *testing.T) {
+	withGOOS(t, "linux")
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce, SudoPassword: "pw"}}
 	fc := &fakeClassifier{verdict: Verdict{Safe: true}}
 	g := autoGuard(t, emptyWhitelist(t), nil, fe, fc)
