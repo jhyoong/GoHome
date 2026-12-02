@@ -116,7 +116,7 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 			// If steered, synthesise a skip result instead of executing.
 			if steerText != "" {
 				resultBlocks = append(resultBlocks,
-					a.recordToolResult(sess, block.ToolUseID, "skipped: user steered", true, 0))
+					a.recordToolResult(sess, block.ToolUseID, steerSkipMsg, true, 0))
 				continue
 			}
 
@@ -195,6 +195,11 @@ const runFailedPrefix = "[Run failed] "
 
 // invalidToolInputMsg is the tool result for a call whose input was not valid JSON.
 const invalidToolInputMsg = "arguments were truncated or invalid JSON, retry"
+
+// steerSkipMsg is the tool result for a call skipped because the user sent a
+// steer before it started. It tells the model the call never ran and may be
+// called again, so queued work (such as subagents) is re-planned, not lost.
+const steerSkipMsg = "not run: the user sent a new message before this call started. Read it, then call this tool again if it is still needed."
 
 // drainSteer does a non-blocking read of the steer channel. If a message is
 // available it returns the text. Returns "" when nothing was available.

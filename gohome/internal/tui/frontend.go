@@ -43,19 +43,30 @@ type Frontend struct {
 	prog  *tea.Program
 	input chan string
 	steer chan string
+	// childSteer carries steers typed in the view of the running subagent.
+	childSteer chan string
 }
+
+// Compile-time assertion: the TUI can steer subagents.
+var _ agent.ChildSteerer = (*Frontend)(nil)
 
 // NewFrontend creates a Frontend ready to be wired to a tea.Program.
 func NewFrontend() *Frontend {
 	return &Frontend{
-		input: make(chan string),
-		steer: make(chan string, 1),
+		input:      make(chan string),
+		steer:      make(chan string, 1),
+		childSteer: make(chan string, 1),
 	}
 }
 
 // SteerCh returns the channel used for mid-turn steering messages.
 func (f *Frontend) SteerCh() <-chan string {
 	return f.steer
+}
+
+// ChildSteerCh returns the channel used to steer the running subagent.
+func (f *Frontend) ChildSteerCh() <-chan string {
+	return f.childSteer
 }
 
 // SetProgram wires the tea.Program so that Emit can send messages to it.

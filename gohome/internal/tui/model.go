@@ -114,8 +114,10 @@ type Model struct {
 	spinner *SpinnerComponent
 	inputCh chan string
 	steerCh chan string
-	winW    int
-	winH    int
+	// childSteerCh steers the running subagent (ADR-002).
+	childSteerCh chan string
+	winW         int
+	winH         int
 
 	fileSearch    *FileSearchPopup
 	fileSearching bool
@@ -234,10 +236,11 @@ func New(fe *Frontend, sessionID string) *Model {
 	}
 
 	var inputCh chan string
-	var steerCh chan string
+	var steerCh, childSteerCh chan string
 	if fe != nil {
 		inputCh = fe.input
 		steerCh = fe.steer
+		childSteerCh = fe.childSteer
 	} else {
 		inputCh = make(chan string, 1)
 	}
@@ -251,6 +254,7 @@ func New(fe *Frontend, sessionID string) *Model {
 		mainID:         sessionID,
 		inputCh:        inputCh,
 		steerCh:        steerCh,
+		childSteerCh:   childSteerCh,
 		mouseEnabled:   true,
 		mouseActive:    true,
 		contextWindow:  config.DefaultContextWindow,
@@ -459,10 +463,12 @@ func (m *Model) cancelRunWith(statusMsg string) {
 	m.denyAllApprovals()
 	m.pendingMessages = m.pendingMessages[:0]
 	// Drain any pending steer so it does not leak into the next Run call.
-	if m.steerCh != nil {
-		select {
-		case <-m.steerCh:
-		default:
+	for _, ch := range []chan string{m.steerCh, m.childSteerCh} {
+		if ch != nil {
+			select {
+			case <-ch:
+			default:
+			}
 		}
 	}
 	m.spinner.Stop()

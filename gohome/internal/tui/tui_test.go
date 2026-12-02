@@ -150,7 +150,7 @@ func TestPendingQueue_EnterWhileStreaming(t *testing.T) {
 	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
 
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("Steer message sent"))
+		return bytes.Contains(out, []byte("Steer queued: delivered after the current step"))
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
 	// Second message: steer channel is full, so falls back to pending queue.
@@ -191,7 +191,7 @@ func TestPendingQueue_DequeueOnRunDone(t *testing.T) {
 	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
 
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("Steer message sent"))
+		return bytes.Contains(out, []byte("Steer queued: delivered after the current step"))
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
 	// Second message: steer channel full, goes to pending queue.

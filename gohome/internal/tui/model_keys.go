@@ -12,6 +12,10 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
+// steerQueuedMsg is the status shown when a steer is accepted. The agent
+// reads it only after the current tool call or reply ends.
+const steerQueuedMsg = "Steer queued: delivered after the current step"
+
 // handleKeyMsg is the top-level key dispatch. It implements a priority cascade:
 // Ctrl+C, approval mode, activeModal, then normal editing/navigation keys.
 func (m *Model) handleKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -146,10 +150,25 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				if sv.Completed {
 					m.statusMsg = "Session complete"
 					m.editor.SetValue("")
+				} else if sv.Depth > 0 && sv.InFlight && m.childSteerCh != nil {
+					// The view of the running subagent steers that subagent
+					// (ADR-002). Only one steer waits at a time.
+					select {
+					case m.childSteerCh <- text:
+						sv.Timeline = append(sv.Timeline, TimelineEntry{
+							Kind: KindUser,
+							Text: text,
+						})
+						m.editor.SetValue("")
+						m.cursor = len(sv.Timeline) - 1
+						m.statusMsg = steerQueuedMsg
+					default:
+						m.statusMsg = "A steer message is already waiting for the subagent"
+					}
 				} else if sv.Depth > 0 || sv.ID != m.mainID {
-					// Subagent views and the main view of a replaced session
-					// are read-only; keep the text so the user can send it
-					// from the current main session.
+					// Finished subagent views and the main view of a replaced
+					// session are read-only; keep the text so the user can
+					// send it from the current main session.
 					m.statusMsg = "switch to the main session to send"
 				} else if sv.InFlight {
 					sent := false
@@ -167,7 +186,7 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 						})
 						m.editor.SetValue("")
 						m.cursor = len(sv.Timeline) - 1
-						m.statusMsg = "Steer message sent"
+						m.statusMsg = steerQueuedMsg
 					} else if len(m.pendingMessages) >= 10 {
 						m.statusMsg = "Message queue full (10)"
 					} else {
