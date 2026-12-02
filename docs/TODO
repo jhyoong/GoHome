@@ -5,7 +5,7 @@
 Investigation: `docs/reviews/2026-12-02-subagent-investigation.md`. Decisions: `docs/ADR.md`.
 
 - [x] 1. Live subagent linking is reversed when one message starts several subagents. The main view mixed up tool calls (sub1 calls showed under sub3). Fixed on `fix/subagent-linking` (ADR-001, finding 1).
-- [ ] 2. Steering subagents. A steer sent from a focused child view goes to that running child. A steer from the main view goes to the main session (ADR-002, finding 2). Still open: should a main-view steer skip the remaining subagent calls?
+- [x] 2. Steering subagents. A steer sent from a running child view goes to that child; a steer from the main view goes to the main session (ADR-002). A main-view steer skips the remaining tool calls of the current message, with a clearer skip text and status (ADR-003). Branch `fix/subagent-steering`, finding 2.
 - [ ] 3. Compaction in subagents. `autoCompact` is off by default, so no compaction runs; the 80% / 95% notices are warnings only (finding 3). Confirm with `autoCompact: true`. Show compaction errors in the UI, not only in the log.
 - [ ] 4. Update `CompactCfg.ContextWindow` on a model switch. It keeps the startup value, and children copy it (finding 4).
 - [ ] 5. The default system prompt says subagents are for "parallel work", but they run one after another. Make the system prompt match the `subagent` tool description (finding 5).

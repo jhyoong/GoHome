@@ -395,7 +395,7 @@ The password is kept in memory only. If sudo rejects a cached password ("Sorry, 
 
 The `subagent` tool spawns a fresh, isolated agent session from within the agent loop. The subagent shares the parent's guard and tool registry (but cannot itself spawn subagents), runs synchronously, and returns its final text as a tool result to the parent. The TUI shows each session in a strip at the top; `Ctrl+Right` / `Ctrl+Left` switches focus.
 
-Subagent views are read-only. Messages typed while a subagent view is focused go to the main session, and cancel always stops the main run. Resuming a session also loads its subagent sessions as read-only views.
+While a subagent runs, a message typed in its view steers that subagent: it reads the message after its current tool call or turn. A message typed in the main view goes to the main session: the running subagent finishes, the remaining tool calls of that model reply are not run, and the model reads your message and decides whether to call them again. Once a subagent finishes, its view is read-only. Cancel always stops the main run. Resuming a session also loads its subagent sessions as read-only views.
 
 ---
 

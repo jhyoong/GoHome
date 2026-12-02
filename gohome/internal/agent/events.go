@@ -71,3 +71,10 @@ type Frontend interface {
 	AwaitUserInput(ctx context.Context) (string, error)
 	SteerCh() <-chan string
 }
+
+// ChildSteerer is an optional Frontend extension for steering a running
+// subagent. Subagents run one at a time, so one channel is enough: Spawn
+// gives it to the child agent as its steer channel.
+type ChildSteerer interface {
+	ChildSteerCh() <-chan string
+}

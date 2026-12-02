@@ -750,3 +750,75 @@ func TestSpawn_SessionStartedCarriesParentLink(t *testing.T) {
 		t.Errorf("ParentSessionID = %q, want parent-sess", started.ParentSessionID)
 	}
 }
+
+// childSteerRecorder is a fakeRecorder that also implements ChildSteerer.
+// When lateSteer is set, it sends that text on the child steer channel as
+// soon as the child run ends, after the child's last steer check.
+type childSteerRecorder struct {
+	fakeRecorder
+	childSteer chan string
+	lateSteer  string
+}
+
+func (f *childSteerRecorder) ChildSteerCh() <-chan string { return f.childSteer }
+
+func (f *childSteerRecorder) Emit(id string, ev Event) {
+	f.fakeRecorder.Emit(id, ev)
+	if f.lateSteer != "" && ev.Kind == EventRunDone && id != "parent-sess" {
+		f.childSteer <- f.lateSteer
+		f.lateSteer = ""
+	}
+}
+
+// TestSpawn_ChildReadsChildSteer checks ADR-002: a steer sent to the running
+// child reaches the child agent, which starts another turn with it.
+func TestSpawn_ChildReadsChildSteer(t *testing.T) {
+	home := t.TempDir()
+	client := &fakeClient{sequences: [][]common.StreamEvent{
+		{{Kind: common.EventTextDelta, TextDelta: "first"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
+		{{Kind: common.EventTextDelta, TextDelta: "steered"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
+	}}
+	a := buildSpawnParent(t, client, home)
+	fe := &childSteerRecorder{childSteer: make(chan string, 1)}
+	fe.childSteer <- "steer for the child"
+	a.Frontend = fe
+
+	got, isErr, err := a.Spawn(context.Background(), "do thing", "")
+	if err != nil || isErr {
+		t.Fatalf("Spawn: isErr=%v err=%v", isErr, err)
+	}
+	if client.callCount != 2 {
+		t.Errorf("Stream call count = %d, want 2 (child must act on its steer)", client.callCount)
+	}
+	if got != "steered" {
+		t.Errorf("result = %q, want %q", got, "steered")
+	}
+}
+
+// TestSpawn_DropsLateChildSteer checks that a steer that arrives after the
+// child's last steer check is not left for the next child. The child view
+// gets a notice that it was not delivered.
+func TestSpawn_DropsLateChildSteer(t *testing.T) {
+	home := t.TempDir()
+	a := buildSpawnParent(t, oneTextTurnClient("ok"), home)
+	fe := &childSteerRecorder{childSteer: make(chan string, 1), lateSteer: "too late"}
+	a.Frontend = fe
+
+	if _, _, err := a.Spawn(context.Background(), "do thing", ""); err != nil {
+		t.Fatalf("Spawn: %v", err)
+	}
+	select {
+	case s := <-fe.childSteer:
+		t.Errorf("late steer %q left in the child steer channel", s)
+	default:
+	}
+	found := false
+	for _, ev := range fe.events {
+		if ev.Kind == EventNotice && strings.Contains(ev.Notice, "not delivered") {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("no notice about the undelivered steer")
+	}
+}

@@ -89,14 +89,20 @@ func (a *Agent) Spawn(ctx context.Context, task, systemPrompt string) (string, b
 	}
 
 	// Build the child Agent (shares Guard / Frontend with parent). The child
-	// gets no steer channel: steers are for the main run, which picks them up
-	// after the subagent returns.
+	// never reads the parent's steer channel. If the frontend can steer
+	// subagents (ChildSteerer), the child reads that channel instead.
+	var childFE Frontend = noSteerFrontend{a.Frontend}
+	var childSteer <-chan string
+	if cs, ok := a.Frontend.(ChildSteerer); ok {
+		childSteer = cs.ChildSteerCh()
+		childFE = childSteerFrontend{Frontend: a.Frontend, steer: childSteer}
+	}
 	childState := NewSessionState(child, cw, a.State.Client())
 	childState.SetModelSettings(ms)
 	childAgent := &Agent{
 		Tools:         a.Tools.Without("subagent"),
 		Guard:         a.Guard,
-		Frontend:      noSteerFrontend{a.Frontend},
+		Frontend:      childFE,
 		State:         childState,
 		System:        sys,
 		CompactCfg:    a.CompactCfg,
@@ -125,6 +131,20 @@ func (a *Agent) Spawn(ctx context.Context, task, systemPrompt string) (string, b
 
 	// Run the child agent.
 	runErr := childAgent.Run(ctx, child)
+
+	// A steer sent after the child's last steer check must not reach the
+	// next child. Drop it and tell the user.
+	if childSteer != nil {
+		select {
+		case <-childSteer:
+			a.Frontend.Emit(childID, Event{
+				Kind:      EventNotice,
+				SessionID: childID,
+				Notice:    "Steer message not delivered: the subagent had already finished.",
+			})
+		default:
+		}
+	}
 
 	// Determine end reason before emitting.
 	endReason := "done"
@@ -172,6 +192,16 @@ type noSteerFrontend struct {
 
 // SteerCh returns nil: a child agent has no steer channel.
 func (noSteerFrontend) SteerCh() <-chan string { return nil }
+
+// childSteerFrontend wraps a Frontend so SteerCh returns the subagent
+// steer channel instead of the parent's.
+type childSteerFrontend struct {
+	Frontend
+	steer <-chan string
+}
+
+// SteerCh returns the subagent steer channel.
+func (f childSteerFrontend) SteerCh() <-chan string { return f.steer }
 
 // lastAssistantText concatenates all BlockText blocks from the last assistant
 // message in sess.History. Returns an empty string if there is none.

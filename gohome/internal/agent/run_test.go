@@ -812,8 +812,8 @@ func TestRun_SteerMultiToolCorruption(t *testing.T) {
 	if !toolMsg.Content[1].IsError {
 		t.Error("tc2 result should be error (skipped due to steer)")
 	}
-	if !strings.Contains(toolMsg.Content[1].ResultText, "skipped") {
-		t.Errorf("tc2 result text = %q, want to contain 'skipped'", toolMsg.Content[1].ResultText)
+	if toolMsg.Content[1].ResultText != steerSkipMsg {
+		t.Errorf("tc2 result text = %q, want %q", toolMsg.Content[1].ResultText, steerSkipMsg)
 	}
 
 	if sess.History[2].Role != common.RoleUser {
@@ -900,7 +900,7 @@ func TestRun_SteerSkipPersistsToolResult(t *testing.T) {
 	for _, ev := range fe.events {
 		if ev.Kind == EventToolResult && ev.ToolCallID == "tc2" {
 			skipEvents++
-			if ev.Result == nil || !ev.Result.IsError || ev.Result.Content != "skipped: user steered" {
+			if ev.Result == nil || !ev.Result.IsError || ev.Result.Content != "not run: the user sent a new message before this call started. Read it, then call this tool again if it is still needed." {
 				t.Errorf("skip event result = %+v", ev.Result)
 			}
 		}

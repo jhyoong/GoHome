@@ -47,10 +47,73 @@ func focusSession(t *testing.T, m *Model, id string) {
 	}
 }
 
-// TestEnterInChildViewIsRefused verifies that a subagent view is read-only:
-// Enter shows a status message, keeps the editor text and sends nothing.
+// TestEnterInRunningChildViewSteersChild verifies ADR-002: Enter in the view
+// of a running subagent sends the text to the subagent steer channel, not to
+// the main session.
+func TestEnterInRunningChildViewSteersChild(t *testing.T) {
+	m, childID := startRunWithChild(t)
+	m.steerCh = make(chan string, 1)
+	m.childSteerCh = make(chan string, 1)
+	focusSession(t, m, childID)
+	before := len(m.sessions[childID].Timeline)
+
+	typeRunes(m, "hello child")
+	pressKey(m, tea.KeyEnter)
+
+	select {
+	case got := <-m.childSteerCh:
+		if got != "hello child" {
+			t.Errorf("child steer = %q, want %q", got, "hello child")
+		}
+	default:
+		t.Fatal("nothing sent on the child steer channel")
+	}
+	select {
+	case got := <-m.steerCh:
+		t.Errorf("main steer channel got %q", got)
+	default:
+	}
+	if m.statusMsg != "Steer queued: delivered after the current step" {
+		t.Errorf("statusMsg = %q", m.statusMsg)
+	}
+	if got := m.editor.Value(); got != "" {
+		t.Errorf("editor = %q, want cleared", got)
+	}
+	tl := m.sessions[childID].Timeline
+	if len(tl) != before+1 || tl[len(tl)-1].Kind != KindUser || tl[len(tl)-1].Text != "hello child" {
+		t.Errorf("child timeline does not end with the steer message: %+v", tl)
+	}
+	if len(m.pendingMessages) != 0 {
+		t.Errorf("pending = %v, want empty", m.pendingMessages)
+	}
+}
+
+// TestEnterInChildViewSteerPending verifies that a second steer is refused
+// while the first one has not been read yet, and the text is kept.
+func TestEnterInChildViewSteerPending(t *testing.T) {
+	m, childID := startRunWithChild(t)
+	m.childSteerCh = make(chan string, 1)
+	m.childSteerCh <- "first"
+	focusSession(t, m, childID)
+
+	typeRunes(m, "second")
+	pressKey(m, tea.KeyEnter)
+
+	if want := "A steer message is already waiting for the subagent"; m.statusMsg != want {
+		t.Errorf("statusMsg = %q, want %q", m.statusMsg, want)
+	}
+	if got := m.editor.Value(); got != "second" {
+		t.Errorf("editor = %q, want text kept", got)
+	}
+}
+
+// TestEnterInChildViewIsRefused verifies that a finished subagent view is
+// read-only: Enter shows a status message, keeps the editor text and sends
+// nothing.
 func TestEnterInChildViewIsRefused(t *testing.T) {
 	m, childID := startRunWithChild(t)
+	m.childSteerCh = make(chan string, 1)
+	sendEvent(m, childID, agent.EventRunDone)
 	focusSession(t, m, childID)
 	before := len(m.sessions[childID].Timeline)
 
@@ -72,6 +135,11 @@ func TestEnterInChildViewIsRefused(t *testing.T) {
 	select {
 	case got := <-m.inputCh:
 		t.Errorf("input sent from child view: %q", got)
+	default:
+	}
+	select {
+	case got := <-m.childSteerCh:
+		t.Errorf("steer sent to a finished child: %q", got)
 	default:
 	}
 }
