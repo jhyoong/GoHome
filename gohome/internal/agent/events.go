@@ -45,23 +45,24 @@ type TurnStats struct {
 }
 
 type Event struct {
-	Kind          EventKind     `json:"kind"`
-	SessionID     string        `json:"sessionID"`
-	TextDelta     string        `json:"textDelta,omitempty"`
-	ToolCallID    string        `json:"toolCallID,omitempty"`
-	ToolName      string        `json:"toolName,omitempty"`
-	InputJSON     string        `json:"inputJSON,omitempty"`
-	Result        *ToolResult   `json:"result,omitempty"`
-	Usage         *common.Usage `json:"usage,omitempty"`
-	StopReason    string        `json:"stopReason,omitempty"`
-	EndReason     string        `json:"endReason,omitempty"`
-	Err           error         `json:"-"`
-	ErrMessage    string        `json:"errMessage,omitempty"`
-	ThinkingDelta string        `json:"thinkingDelta,omitempty"`
-	TurnStats     *TurnStats    `json:"turnStats,omitempty"`
-	CompactBefore int           `json:"compactBefore,omitempty"`
-	CompactAfter  int           `json:"compactAfter,omitempty"`
-	Notice        string        `json:"notice,omitempty"`
+	Kind            EventKind     `json:"kind"`
+	SessionID       string        `json:"sessionID"`
+	ParentSessionID string        `json:"parentSessionID,omitempty"`
+	TextDelta       string        `json:"textDelta,omitempty"`
+	ToolCallID      string        `json:"toolCallID,omitempty"`
+	ToolName        string        `json:"toolName,omitempty"`
+	InputJSON       string        `json:"inputJSON,omitempty"`
+	Result          *ToolResult   `json:"result,omitempty"`
+	Usage           *common.Usage `json:"usage,omitempty"`
+	StopReason      string        `json:"stopReason,omitempty"`
+	EndReason       string        `json:"endReason,omitempty"`
+	Err             error         `json:"-"`
+	ErrMessage      string        `json:"errMessage,omitempty"`
+	ThinkingDelta   string        `json:"thinkingDelta,omitempty"`
+	TurnStats       *TurnStats    `json:"turnStats,omitempty"`
+	CompactBefore   int           `json:"compactBefore,omitempty"`
+	CompactAfter    int           `json:"compactAfter,omitempty"`
+	Notice          string        `json:"notice,omitempty"`
 }
 
 type Frontend interface {

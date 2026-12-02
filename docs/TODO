@@ -1,17 +1,25 @@
 # What to focus on
 
-## Next: web search and web fetch tools (GOAL.md item 6)
+## Next: subagent fixes (GOAL.md item 3)
 
-Design: `docs/reviews/2026-11-29-web-search-tool-design.md`. Backend: self-hosted SearXNG.
+Investigation: `docs/reviews/2026-12-02-subagent-investigation.md`. Decisions: `docs/ADR.md`.
 
-- [x] 1. Add a `webSearch` config block to `Settings` and a `SearchBackend` interface with a SearXNG backend.
-- [x] 2. Add the `web_search` tool (`query`, `max_results`) and its unit tests. Register it only when a backend is configured.
-- [x] 3. Add the `web_fetch` tool (`url`): HTML to text with `golang.org/x/net/html`, size limit, `http`/`https` only, block private, loopback and other non-public addresses (no SearXNG exception), clean bidi and control characters. Add unit tests.
-- [x] 4. Extend `summaryFor` in `internal/guard/check.go` to show the query or URL. Add whitelist examples and the `webSearch` config to README.md.
-- [x] 5. Live test against a local SearXNG instance (local IP only). Record: `docs/reviews/2026-11-29-web-search-live-test.md`.
+- [x] 1. Live subagent linking is reversed when one message starts several subagents. The main view mixed up tool calls (sub1 calls showed under sub3). Fixed on `fix/subagent-linking` (ADR-001, finding 1).
+- [ ] 2. Steering subagents. A steer sent from a focused child view goes to that running child. A steer from the main view goes to the main session (ADR-002, finding 2). Still open: should a main-view steer skip the remaining subagent calls?
+- [ ] 3. Compaction in subagents. `autoCompact` is off by default, so no compaction runs; the 80% / 95% notices are warnings only (finding 3). Confirm with `autoCompact: true`. Show compaction errors in the UI, not only in the log.
+- [ ] 4. Update `CompactCfg.ContextWindow` on a model switch. It keeps the startup value, and children copy it (finding 4).
+- [ ] 5. The default system prompt says subagents are for "parallel work", but they run one after another. Make the system prompt match the `subagent` tool description (finding 5).
 
-## Earlier work
+## Then: UI refactor (GOAL.md item 8)
 
-The last plan (`/resume` age column, item 69, and the resume test record, item 38) is done on the branch `docs/close-llm-wire-todo`. Live test: `docs/reviews/2026-10-18-fix-resume-age-column-live-test.md`.
+1. How subagents look on the main view.
+2. How to switch into a subagent view. Show subagent tokens/s and total tokens on the main view.
+3. A clearer indicator when a subagent completes.
 
-Still open in docs/FOLLOWUP_TASKS.md: 19, 20, 41, 54-57, 70, 71.
+## Open question: why does the model keep running `cd`?
+
+Not investigated yet. Likely cause: the default system prompt (`gohome/cmd/gohome/main.go`) does not state the working directory, and the `shell` tool description does not say that each call starts in the project directory and that `cd` does not carry over to the next call.
+
+## Still open in docs/FOLLOWUP_TASKS.md
+
+19, 20, 41, 54-57, 70-80.

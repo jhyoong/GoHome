@@ -105,10 +105,13 @@ func (a *Agent) Spawn(ctx context.Context, task, systemPrompt string) (string, b
 		Home:          a.Home,
 	}
 
-	// Notify the frontend that a new child session has started.
+	// Notify the frontend that a new child session has started. The parent
+	// session ID and tool_use ID let it link the child to the exact entry.
 	a.Frontend.Emit(childID, Event{
-		Kind:      EventSessionStarted,
-		SessionID: childID,
+		Kind:            EventSessionStarted,
+		SessionID:       childID,
+		ParentSessionID: parent.ID,
+		ToolCallID:      child.ParentToolUseID,
 	})
 
 	// Persist spawn marker on the PARENT writer (ToolUseID left empty for v1;
