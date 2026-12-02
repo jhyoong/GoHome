@@ -208,25 +208,7 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		// Subagent session -- depth 1, add to order if not already present.
 		childSV := m.getOrCreateSession(ev.SessionID, 1)
 		childSV.InFlight = true
-		// Link child to parent: find the parent session that has a pending
-		// subagent tool entry without a ChildSessionID.
-		for _, parentID := range m.order {
-			ps := m.sessions[parentID]
-			if ps == nil {
-				continue
-			}
-			for i := len(ps.Timeline) - 1; i >= 0; i-- {
-				e := &ps.Timeline[i]
-				if e.Kind == KindTool && e.ToolName == "subagent" && e.ChildSessionID == "" {
-					e.ChildSessionID = ev.SessionID
-					m.childToParent[ev.SessionID] = parentID
-					break
-				}
-			}
-			if _, ok := m.childToParent[ev.SessionID]; ok {
-				break
-			}
-		}
+		m.linkChild(ev)
 
 	case agent.EventSessionEnded:
 		sv.InFlight = false
@@ -344,6 +326,47 @@ func appendStreamText(e *TimelineEntry, delta string) {
 
 // maxStreamTail is the largest incomplete sequence held between deltas.
 const maxStreamTail = 4096
+
+// linkChild links the child session in a started event to the parent's
+// subagent tool entry. It matches the entry by tool_use ID (ev.ToolCallID)
+// when set. Otherwise, or when no entry has that ID, it takes the oldest
+// unlinked subagent entry: the agent runs the subagent calls of one message
+// in order.
+func (m *Model) linkChild(ev agent.Event) {
+	parents := m.order
+	if ev.ParentSessionID != "" && m.sessions[ev.ParentSessionID] != nil {
+		parents = []string{ev.ParentSessionID}
+	}
+	if ev.ToolCallID != "" && m.linkChildTo(parents, ev.SessionID, ev.ToolCallID) {
+		return
+	}
+	m.linkChildTo(parents, ev.SessionID, "")
+}
+
+// linkChildTo links childID to the first unlinked subagent entry in parents
+// whose tool_use ID is toolUseID, or to the first one when toolUseID is "".
+// It reports whether an entry was linked.
+func (m *Model) linkChildTo(parents []string, childID, toolUseID string) bool {
+	for _, parentID := range parents {
+		ps := m.sessions[parentID]
+		if ps == nil {
+			continue
+		}
+		for i := range ps.Timeline {
+			e := &ps.Timeline[i]
+			if e.Kind != KindTool || e.Shadow || e.ToolName != "subagent" || e.ChildSessionID != "" {
+				continue
+			}
+			if toolUseID != "" && e.ToolUseID != toolUseID {
+				continue
+			}
+			e.ChildSessionID = childID
+			m.childToParent[childID] = parentID
+			return true
+		}
+	}
+	return false
+}
 
 // insertShadowEntry inserts a shadow tool entry into the parent session's
 // timeline after the subagent tool entry linked to childID. Maintains a

@@ -723,3 +723,30 @@ func TestSpawn_RecordsParentToolUseID(t *testing.T) {
 		t.Errorf("ParentToolUseID = %q, want tu42", child.ParentToolUseID)
 	}
 }
+
+// TestSpawn_SessionStartedCarriesParentLink checks that EventSessionStarted
+// names the parent session and the parent's subagent tool_use ID, so the
+// TUI can link the child to the exact tool entry.
+func TestSpawn_SessionStartedCarriesParentLink(t *testing.T) {
+	home := t.TempDir()
+	a := buildSpawnParent(t, oneTextTurnClient("ok"), home)
+	ctx := tools.WithToolUseID(context.Background(), "tu42")
+	if _, _, err := a.Spawn(ctx, "task", ""); err != nil {
+		t.Fatalf("Spawn: %v", err)
+	}
+	var started *Event
+	for _, ev := range a.Frontend.(*fakeRecorder).events {
+		if ev.Kind == EventSessionStarted {
+			started = &ev
+		}
+	}
+	if started == nil {
+		t.Fatal("no EventSessionStarted emitted")
+	}
+	if started.ToolCallID != "tu42" {
+		t.Errorf("ToolCallID = %q, want tu42", started.ToolCallID)
+	}
+	if started.ParentSessionID != "parent-sess" {
+		t.Errorf("ParentSessionID = %q, want parent-sess", started.ParentSessionID)
+	}
+}
