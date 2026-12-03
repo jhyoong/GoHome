@@ -46,17 +46,6 @@ func normWord(w string) (name, unversioned string) {
 	return w, strings.TrimRight(w, "0123456789.")
 }
 
-func interpreterName(w string) (string, bool) {
-	name, base := normWord(w)
-	if _, ok := interpreters[name]; ok {
-		return name, true
-	}
-	if _, ok := interpreters[base]; ok {
-		return base, true
-	}
-	return "", false
-}
-
 // variants returns the spellings of an interpreter name that hide it from a
 // plain match.
 func variants(name string) []string {
