@@ -205,7 +205,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-008: Headless runs deny by default, with distinct exit codes and a sudo env var
 
 - Date: 2026-12-03
-- Status: Accepted
+- Status: Implemented (branch feat/approval-guard)
 - Review: `docs/reviews/2026-12-02-past-design-decisions.md`, decision 2 (1.D2, 5.A3, 5.A4, 5.A5)
 - Design: `docs/superpowers/specs/2026-12-03-approval-and-guard-design.md`, Part A
 
@@ -228,6 +228,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Only policy refusals count as refused calls: the denylist, the `deny` and `auto` policies, a missing sudo password, and writes to `.gohome`. In `ask` mode, the caller's own deny answers do not count, because the caller already knows about them.
 - Refused calls are reported: one stderr line each in plain-text mode, one event each in JSONL mode.
 - Exit codes: 0 ok, 1 error, 2 bad flags, 3 finished with at least one refused call, 130 interrupted.
+- `--yolo` combined with a different `--approve` value is an error, and usage errors exit 2.
 - JSONL mode does not exit on an agent error. It emits an error event and keeps reading stdin. The final exit code is 1 if any turn had an error, else 3 if any call was refused, else 0.
 
 ### Consequences
@@ -241,7 +242,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-009: Three deny options, a subagent stop ends only the child, and subagents can be resumed
 
 - Date: 2026-12-03
-- Status: Accepted
+- Status: Implemented (branch feat/approval-guard)
 - Review: `docs/reviews/2026-12-02-past-design-decisions.md`, decision 4 (1.A6, 1.A9, 1.A11)
 - Design: `docs/superpowers/specs/2026-12-03-approval-and-guard-design.md`, Parts B and C
 

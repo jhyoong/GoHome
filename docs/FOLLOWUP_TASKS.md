@@ -46,33 +46,6 @@ Minor items found while reviewing the D1-D9 fixes (plan: `docs/old/2026-10-17-da
 
 Source: `docs/reviews/2026-12-02-past-design-decisions.md`. Section and item IDs in brackets refer to that file. Items that need design work say so.
 
-### Approval and deny behavior (decisions 2 and 4)
-84. **Headless approval policy.** Add `--approve=deny|auto|ask|yolo`, with `deny` as the default. `--yolo` becomes shorthand for `--approve=yolo`.
-    - `deny`: calls that are not whitelisted get a tool error.
-    - `auto`: uses the classifier.
-    - `ask`: JSONL mode only. gohome writes `approval_request` to stdout and reads `approval_response` from stdin.
-    - The denylist always applies.
-    - sudo needs a password from an env var or file descriptor, or from the caller in `ask` mode. Otherwise it is refused.
-    [1.D2, 5.A4]
-85. **Distinct exit code for headless runs with denied calls.** Also document the exit codes for 0 (ok), 1 (error) and 130 (interrupted). JSONL mode currently exits 0 after an agent error. [5.A3, 5.A5]
-86. **Three deny options.**
-    - Deny and continue: the tool result tells the model this was a user decision and to try another approach.
-    - Deny and stop: today's Deny.
-    - Deny and steer: today's Deny + steer.
-
-    Esc keeps today's behavior (stop). In a subagent, "stop" stops only the child, and the parent continues. Record as an ADR.
-87. **Resume a stopped subagent.** Needs design. Suggested shape:
-    - The stopped result includes the child session ID and the stop reason.
-    - The `subagent` tool takes an optional `resume_id` and a new message, and continues that child session.
-    - There is still only one nesting level.
-    Related: a child error currently drops all of the child's work [1.A6].
-
-### Guard security
-88. **Interpreters in shell whitelist patterns.** Prefix rules let interpreters run any code through their arguments: `bash -c`, `awk`, `find -delete`, `env`, `git -c core.pager`. Warn on or refuse patterns that start with an interpreter or wrapper. Block `(` on Windows (PowerShell subexpressions). [3.4.3]
-89. **Suggested whitelist patterns for unknown commands are only the first word** (`^rm`, `^bash`). Suggest the full command or the first two words, and never a bare interpreter or a destructive command. [3.4.4]
-90. **The model can rewrite its own whitelist and settings** once `write` or `edit` is whitelisted. Always prompt for writes under `~/.gohome` and `./.gohome`. [3.4.2]
-91. **Exfiltration path in auto mode.** `read` followed by `web_search` skips the classifier. Classify `web_search` too. [3.4.7]
-
 ### Slow local LLMs (goal 4)
 92. **Timeouts and retries.** The 5-minute header and idle timeouts are fixed. A header timeout is retried and re-sends the whole prompt. Add a per-model timeout setting. Do not retry header timeouts. Retry early stream failures on both wires. [2.A1-A3]
 93. **Spinner feedback.** Show elapsed time, live token count, retry state, compaction start and end, and "Running <tool>". Measure tok/s from the first token, and show the time to first token. [4.4.1, 1.C5]

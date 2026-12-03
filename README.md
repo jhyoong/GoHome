@@ -66,10 +66,11 @@ go build -ldflags "-X main.version=v0.5.0" -o bin/gohome ./gohome/cmd/gohome
 | Flag | Description |
 |---|---|
 | `--model <name>` | Select a configured model config by name |
-| `--yolo` | Start with all approval prompts disabled |
-| `--auto` | Start in auto mode: an LLM classifier allows safe tool calls and prompts only for destructive ones. Cannot be combined with `--yolo` or `--prompt` |
+| `--yolo` | Start with all approval prompts disabled. With `--prompt`, shorthand for `--approve=yolo` |
+| `--auto` | Start in auto mode: an LLM classifier allows safe tool calls and prompts only for destructive ones. Cannot be combined with `--yolo` or `--prompt` (use `--approve=auto` for headless runs) |
+| `--approve <policy>` | Headless approval policy: `deny` (default), `auto`, `ask` or `yolo`. Requires `--prompt`. See [Headless mode](#headless-mode) |
 | `--resume` | Resume the most recent session for the current working directory |
-| `--prompt <text>` | Run a single prompt headlessly and exit (requires `--yolo`). Use `--prompt -` for interactive JSONL-over-stdin/stdout mode (requires `--yolo` and `--verbose`) |
+| `--prompt <text>` | Run a single prompt headlessly and exit. No `--yolo` needed: calls that are not whitelisted are refused unless `--approve` says otherwise. Use `--prompt -` for interactive JSONL-over-stdin/stdout mode (requires `--verbose`) |
 | `--verbose` | Emit all agent events as JSON lines to stdout (for programmatic use with `--prompt -`) |
 | `--config` | Print merged configuration and exit |
 | `--version` | Print version and the git commit it was built from, then exit |
@@ -291,9 +292,9 @@ If `contextWarnPct` >= `contextCritPct`, or either value is outside the (0, 1] r
 | `/` | Open slash command with inline autocomplete |
 | `Tab` | Confirm file search selection |
 | `v` | Expand/collapse long approval prompt summary |
-| `1`–`4` | Pick option in approval prompt |
+| `1`–`5` | Pick option in approval prompt |
 | `e` | Edit suggested shell pattern in approval prompt |
-| `Esc` | Deny / close overlay / dismiss file search |
+| `Esc` | Deny and stop / close overlay / dismiss file search |
 | `Ctrl+Y` | Copy selected timeline entry to clipboard (when cursor is active) |
 
 ### Timeline cursor
@@ -340,16 +341,23 @@ When the input editor is empty, `Up` and `Down` arrow keys move a `>` cursor thr
 
 ## Guardrails and approval
 
-Before every tool call, `gohome` checks the whitelist. If no rule covers the call, it pauses and shows an approval prompt with four options:
+Before every tool call, `gohome` checks the whitelist. If no rule covers the call, it pauses and shows an approval prompt with five options:
 
-- **Allow once** — permit this call only.
-- **Allow always** — write an auto-approve rule to `./.gohome/whitelist.json`.
-- **Deny** — block the call and end the run. The model sees the denial with your next message.
-- **Deny + steer** — block the call and inject a message into the agent's context.
+- **[1] Allow once** — permit this call only.
+- **[2] Allow always** — write an auto-approve rule to `./.gohome/whitelist.json`.
+- **[3] Deny and stop** — block the call and end the run. The model sees the denial with your next message. `Esc` does the same.
+- **[4] Deny and steer** — block the call and inject a message into the agent's context.
+- **[5] Deny and continue** — block the call and tell the model this was a user decision, so it should try a different approach. The run continues.
+
+Inside a subagent, **Deny and stop** ends only that subagent. The parent gets the subagent's last reply and carries on.
+
+The suggested pattern for **Allow always** is the exact full command (ending in `$`) for interpreters, wrappers, destructive commands, `python` without `-m`, and one-word commands. Otherwise it is the first two words, for example `^git status`. You can edit it with `e`.
+
+`write` and `edit` calls to a file under `~/.gohome` or `./.gohome` (symlinks are resolved) always prompt, even when `write` or `edit` is whitelisted. There is no **Allow always** for them, so the model cannot change its own whitelist or settings. In headless mode they are refused, unless `--approve=ask` passes them to the caller.
 
 `/yolo` skips all approval prompts without writing whitelist entries. For `sudo` commands, yolo still opens the password dialog (password only, no approval menu).
 
-`/auto` (or `--auto`) sends each tool call that is not denylisted or whitelisted to a classifier: one extra LLM request that answers "safe" or "dangerous". Safe calls run with no prompt. Dangerous calls show the normal approval prompt with an `Auto mode:` line giving the reason. If the classifier fails (error, timeout, or a reply it cannot read), the call goes to the prompt; it is never allowed by default. `read`, `web_search` and `subagent` skip the classifier. `web_fetch` goes to the classifier, because a URL can carry data out of the machine. Auto and yolo cannot both be on. The classifier uses the active model unless `autoMode.model` is set (see the `autoMode` settings under [Quickstart](#1-create-gohomesettingsjson)). Classifier tokens are not counted in `/tokens`. Auto mode is not available in headless mode (`--prompt`).
+`/auto` (or `--auto`) sends each tool call that is not denylisted or whitelisted to a classifier: one extra LLM request that answers "safe" or "dangerous". Safe calls run with no prompt. Dangerous calls show the normal approval prompt with an `Auto mode:` line giving the reason. If the classifier fails (error, timeout, or a reply it cannot read), the call goes to the prompt; it is never allowed by default. `read` and `subagent` skip the classifier. `web_search` and `web_fetch` go to the classifier, because a query or URL can carry data out of the machine. Auto and yolo cannot both be on. The classifier uses the active model unless `autoMode.model` is set (see the `autoMode` settings under [Quickstart](#1-create-gohomesettingsjson)). Classifier tokens are not counted in `/tokens`. In headless mode, use `--approve=auto` instead of `--auto`.
 
 ### Whitelist file format
 
@@ -364,6 +372,16 @@ Before every tool call, `gohome` checks the whitelist. If no rule covers the cal
 
 - `tools` lists tool names that are always allowed (`read`, `write`, `edit`, `subagent`, `web_search`, `web_fetch`). For example, `{"tools": ["web_search"]}` allows web searches without a prompt. `web_fetch` cannot be limited by domain; allowing it allows every URL. The shell tool is checked through `shell` instead.
 - `shell` lists regexes matched against the shell command. A leading `^` is added when missing. A match must be followed by a space or the end of the command, so `^ls` allows `ls -la` but not `lsof`. Commands that contain `;`, `&`, `|`, `<`, `>`, a backtick, `$(` or a newline are never auto-approved. Invalid regexes are skipped with a log warning.
+
+Some rules are refused, because they would let the model run any code:
+
+- A rule that starts with an interpreter (`bash`, `sh`, `zsh`, `dash`, `ksh`, `fish`, `pwsh`, `powershell`, `cmd`, `python`, `python3`, `node`, `deno`, `bun`, `perl`, `ruby`, `php`, `lua`, `awk`, `gawk`, `mawk`) must name a script or module as a fixed word, for example `^python -m pytest` or `^bash scripts/test.sh`. Only `python -m` may come before it; any other flag before it is refused. If the script word is a partial regex, the rest of the rule can have no repeats and at most 2 single-character wildcards. An allowed interpreter rule shows a warning.
+- A rule that starts with a wrapper (`env`, `xargs`, `nice`, `nohup`, `timeout`, `exec`, `eval`, `command`, `busybox`, `time`, `stdbuf`, `ionice`, `setsid`, `chrt`, `taskset`, `doas`, `sudo`) must name the wrapped command, which is checked the same way. So `^sudo` is refused, but `^sudo apt` is allowed. `eval` is always refused.
+- A rule whose command word is a regex is refused if it could match an interpreter or wrapper name. Split `^(git|go) test` into `^git test` and `^go test`.
+
+A refused rule is skipped when the whitelist loads. The TUI shows a notice, and headless mode prints a `gohome: ...` line on stderr.
+
+Even with a matching rule, a command is never auto-approved when it is a `find` with `-exec`, `-execdir`, `-ok`, `-okdir`, `-delete`, `-fprint`, `-fprint0`, `-fprintf` or `-fls`, or a `git` command with `-c` or `--config-env` before the subcommand. Quotes and backslashes are ignored when checking. On Windows, a command that contains `(` is never auto-approved.
 
 ### Denylist
 
@@ -391,11 +409,58 @@ The password is kept in memory only. If sudo rejects a cached password ("Sorry, 
 
 ---
 
+## Headless mode
+
+`--prompt <text>` runs one prompt and exits. `--prompt -` reads JSONL messages from stdin and writes events to stdout (it needs `--verbose`). The approval policy decides what happens to a tool call that is not whitelisted:
+
+| Policy | Behavior |
+|---|---|
+| `deny` (default) | The call is refused |
+| `auto` | The auto mode classifier decides. Unsafe calls and classifier failures are refused |
+| `ask` | JSONL mode only (`--prompt -`). gohome asks the caller for each call |
+| `yolo` | Every call is allowed. `--yolo` is shorthand for this |
+
+The denylist applies in every policy. `--yolo` with a different `--approve` value is an error. A refused call returns a tool error that tells the model to try another approach, and the run continues.
+
+**Ask protocol.** gohome writes one line to stdout:
+
+```json
+{"type":"approval_request","id":"<tool use id>","session_id":"...","tool":"shell","summary":"...","input":{},"needs_sudo_password":false,"password_only":false,"auto_reason":""}
+```
+
+The caller answers on stdin with a line that has the same `id`:
+
+```json
+{"type":"approval_response","id":"<tool use id>","decision":"allow"}
+```
+
+`decision` is `allow`, `deny` (refuse the call and continue) or `deny_stop` (refuse the call and end the run). For a sudo command, an `allow` response can carry `"sudo_password"`. `user_message` lines sent while a request is open are queued, and `exit` ends the run. There is no "allow always" in headless mode.
+
+**Sudo.** Set `GOHOME_SUDO_PASSWORD` to let sudo commands run. gohome reads it at startup and removes it from its own environment, so commands the model runs cannot see it. Without it, sudo calls are refused (in `ask` mode the caller is asked for the password). The TUI ignores this variable.
+
+**Refused calls.** A call refused by policy (the denylist, the `deny` and `auto` policies, a missing sudo password, or a write to `.gohome`) is reported. Plain-text mode prints `gohome: denied <tool>: <summary>` on stderr. JSONL mode emits an event with `"kind":"tool_refused"`. In `ask` mode, the caller's own deny answers are not counted.
+
+**Exit codes:**
+
+| Code | Meaning |
+|---|---|
+| `0` | Finished with no errors and no refused calls |
+| `1` | An error. JSONL mode does not stop at an agent error: it emits an error event and keeps reading stdin, then exits `1` |
+| `2` | Bad flags |
+| `3` | Finished, but at least one call was refused by policy |
+| `130` | Interrupted |
+
+If a run has both an error and a refused call, the exit code is `1`.
+
+---
+
 ## Subagents
 
 The `subagent` tool spawns a fresh, isolated agent session from within the agent loop. The subagent shares the parent's guard and tool registry (but cannot itself spawn subagents), runs synchronously, and returns its final text as a tool result to the parent. The TUI shows each session in a strip at the top; `Ctrl+Right` / `Ctrl+Left` switches focus.
 
 While a subagent runs, a message typed in its view steers that subagent: it reads the message after its current tool call or turn. A message typed in the main view goes to the main session: the running subagent finishes, the remaining tool calls of that model reply are not run, and the model reads your message and decides whether to call them again. Once a subagent finishes, its view is read-only. Cancel always stops the main run. Resuming a session also loads its subagent sessions as read-only views.
+
+If a subagent ends early (the user chose **Deny and stop** inside it, or it hit an error), the parent gets a normal tool result with the subagent's last reply, and the parent continues. Every subagent result ends with the subagent ID and a hint on how to resume it. The `subagent` tool takes an optional `resume_id`: with it, `task` is a new message for that earlier subagent of the current session, and the subagent continues from its saved history. The tool entry in the main view shows `subagent <id>`.
 
 ---
 
