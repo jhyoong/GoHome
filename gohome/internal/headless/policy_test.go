@@ -309,3 +309,14 @@ func TestAsk_PasswordOnlyDenyContinues(t *testing.T) {
 		t.Errorf("RefusedCount = %d, want 0", fe.RefusedCount())
 	}
 }
+
+func TestEmit_ToolRefused_MultiLineSummaryIsOneLine(t *testing.T) {
+	var out, errOut bytes.Buffer
+	fe := NewFrontend("x", false, &out, Options{Policy: PolicyDeny, Stderr: &errOut})
+	ev := refusedEvent()
+	ev.Summary = "echo a\nrm -rf b\r\nls"
+	fe.Emit("s1", ev)
+	if want := `gohome: denied shell: echo a\nrm -rf b\r\nls` + "\n"; errOut.String() != want {
+		t.Errorf("stderr = %q, want %q", errOut.String(), want)
+	}
+}

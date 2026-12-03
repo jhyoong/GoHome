@@ -116,7 +116,9 @@ func (f *Frontend) Emit(sessionID string, ev agent.Event) {
 	if ev.Kind == agent.EventToolRefused {
 		f.refused++
 		if !f.verbose && f.opts.Stderr != nil {
-			_, _ = fmt.Fprintf(f.opts.Stderr, "gohome: denied %s: %s\n", ev.ToolName, ev.Summary)
+			// One line per refused call: escape line breaks in the summary.
+			summary := strings.NewReplacer("\r", `\r`, "\n", `\n`).Replace(ev.Summary)
+			_, _ = fmt.Fprintf(f.opts.Stderr, "gohome: denied %s: %s\n", ev.ToolName, summary)
 		}
 	}
 
