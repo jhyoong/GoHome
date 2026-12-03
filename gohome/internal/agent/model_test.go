@@ -87,7 +87,7 @@ func TestSpawn_ChildUsesActiveModelSettings(t *testing.T) {
 	want := ModelSettings{Name: "switched", ConfigName: "cfg2", MaxTokens: 777, Thinking: common.ThinkingModeBudget, ThinkingBudget: 55, ReasoningEffort: "low"}
 	a.State.SetModelSettings(want)
 
-	if _, _, err := a.Spawn(context.Background(), "task", ""); err != nil {
+	if _, _, err := a.Spawn(context.Background(), "task", "", ""); err != nil {
 		t.Fatalf("Spawn: %v", err)
 	}
 	req := client.last()

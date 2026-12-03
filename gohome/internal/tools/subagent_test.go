@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -21,14 +22,18 @@ func mustJSON(t *testing.T, v any) json.RawMessage {
 type fakeSpawner struct {
 	lastTask         string
 	lastSystemPrompt string
+	lastResumeID     string
+	called           bool
 	resultText       string
 	isError          bool
 	err              error
 }
 
-func (f *fakeSpawner) Spawn(_ context.Context, task, systemPrompt string) (string, bool, error) {
+func (f *fakeSpawner) Spawn(_ context.Context, task, systemPrompt, resumeID string) (string, bool, error) {
+	f.called = true
 	f.lastTask = task
 	f.lastSystemPrompt = systemPrompt
+	f.lastResumeID = resumeID
 	return f.resultText, f.isError, f.err
 }
 
@@ -122,5 +127,63 @@ func TestSubagentTool_InvalidJSON(t *testing.T) {
 	}
 	if !res.IsError {
 		t.Errorf("IsError: got false, want true for invalid JSON")
+	}
+}
+
+func TestSubagentTool_ForwardsResumeID(t *testing.T) {
+	spawner := &fakeSpawner{resultText: "ok"}
+	tool := NewSubagentTool(spawner)
+
+	in := mustJSON(t, map[string]any{"task": "more", "resume_id": "p-sub-1"})
+	res, err := tool.Execute(context.Background(), in, NullSink{})
+	if err != nil || res.IsError {
+		t.Fatalf("Execute: err=%v res=%+v", err, res)
+	}
+	if spawner.lastResumeID != "p-sub-1" {
+		t.Errorf("resume_id forwarded: got %q, want p-sub-1", spawner.lastResumeID)
+	}
+	if spawner.lastTask != "more" {
+		t.Errorf("task forwarded: got %q, want more", spawner.lastTask)
+	}
+}
+
+func TestSubagentTool_ResumeNeedsTask(t *testing.T) {
+	spawner := &fakeSpawner{resultText: "ok"}
+	tool := NewSubagentTool(spawner)
+
+	in := mustJSON(t, map[string]any{"resume_id": "p-sub-1"})
+	res, err := tool.Execute(context.Background(), in, NullSink{})
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if !res.IsError {
+		t.Error("IsError = false, want true for empty task with resume_id")
+	}
+	if spawner.called {
+		t.Error("spawner called for empty task")
+	}
+}
+
+func TestSubagentTool_SchemaHasResumeID(t *testing.T) {
+	tool := NewSubagentTool(&fakeSpawner{})
+	var schema struct {
+		Properties map[string]struct {
+			Type        string `json:"type"`
+			Description string `json:"description"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(tool.InputSchema(), &schema); err != nil {
+		t.Fatalf("schema: %v", err)
+	}
+	p, ok := schema.Properties["resume_id"]
+	if !ok || p.Type != "string" {
+		t.Fatalf("resume_id property = %+v, ok=%v", p, ok)
+	}
+	want := "ID of an earlier subagent of this session to continue. task is then the new message for it, and system_prompt is ignored."
+	if p.Description != want {
+		t.Errorf("description = %q, want %q", p.Description, want)
+	}
+	if !strings.Contains(tool.Description(), "Pass resume_id to continue an earlier subagent with a new message.") {
+		t.Errorf("tool description missing resume sentence: %q", tool.Description())
 	}
 }
