@@ -218,10 +218,6 @@ func (m *Model) allowApproval(outcome guard.ApprovalOutcome) tea.Cmd {
 			ap.patternErr = err.Error()
 			return nil
 		}
-		if _, err := guard.ValidatePattern(ap.pattern); err != nil {
-			ap.patternErr = err.Error()
-			return nil
-		}
 	}
 	ap.patternErr = ""
 	if !ap.needsSudo {
