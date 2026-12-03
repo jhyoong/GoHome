@@ -22,16 +22,14 @@ func (c *namedClient) Stream(context.Context, common.Request) (<-chan common.Str
 func TestValidateModeFlags(t *testing.T) {
 	cases := []struct {
 		auto, yolo bool
-		prompt     string
 		wantErr    string
 	}{
-		{true, true, "", "--yolo"},
-		{true, false, "hi", "--prompt"},
-		{true, false, "", ""},
-		{false, true, "hi", ""},
+		{true, true, "--yolo"},
+		{true, false, ""},
+		{false, true, ""},
 	}
 	for _, c := range cases {
-		err := validateModeFlags(c.auto, c.yolo, c.prompt)
+		err := validateModeFlags(c.auto, c.yolo)
 		if c.wantErr == "" {
 			if err != nil {
 				t.Errorf("%+v: unexpected error %v", c, err)

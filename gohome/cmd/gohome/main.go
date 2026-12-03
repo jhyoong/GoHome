@@ -21,10 +21,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
-	"github.com/jhyoong/GoHome/gohome/internal/autoclass"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
-	"github.com/jhyoong/GoHome/gohome/internal/headless"
 	"github.com/jhyoong/GoHome/gohome/internal/llm"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -41,7 +39,8 @@ var (
 	resume      = flag.Bool("resume", false, "resume a past session")
 	showVersion = flag.Bool("version", false, "print version and exit")
 	showConfig  = flag.Bool("config", false, "print merged configuration and exit")
-	prompt      = flag.String("prompt", "", "run headless with this prompt (requires --yolo); use - for interactive JSONL mode (requires --verbose)")
+	prompt      = flag.String("prompt", "", "run headless with this prompt; use - for interactive JSONL mode (requires --verbose)")
+	approve     = flag.String("approve", "", "headless approval policy: deny (default), auto, ask or yolo (requires --prompt)")
 	verbose     = flag.Bool("verbose", false, "emit all events as JSON lines (requires --prompt)")
 )
 
@@ -298,6 +297,10 @@ func maskAPIKeys(s config.Settings) config.Settings {
 }
 
 func main() {
+	// Take the sudo password before anything starts a process. Only the
+	// headless frontend uses it.
+	sudoPassword := takeSudoPasswordEnv()
+
 	flag.Parse()
 
 	// Resolve home and cwd before any flag checks so they are available for
@@ -334,21 +337,28 @@ func main() {
 		os.Exit(0)
 	}
 
-	if err := validateModeFlags(*auto, *yolo, *prompt); err != nil {
-		fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
-		os.Exit(1)
+	usageErr := func(msg string) {
+		fmt.Fprintf(os.Stderr, "gohome: %s\n", msg)
+		os.Exit(exitUsage)
 	}
-	if *prompt != "" && !*yolo {
-		fmt.Fprintf(os.Stderr, "gohome: --prompt (non-interactive mode) requires --yolo\n")
-		os.Exit(1)
+	if err := validateModeFlags(*auto, *yolo); err != nil {
+		usageErr(err.Error())
+	}
+	approveSet := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "approve" {
+			approveSet = true
+		}
+	})
+	policy, err := resolveApprove(*approve, approveSet, *yolo, *auto, *prompt)
+	if err != nil {
+		usageErr(err.Error())
 	}
 	if *verbose && *prompt == "" {
-		fmt.Fprintf(os.Stderr, "gohome: --verbose requires --prompt\n")
-		os.Exit(1)
+		usageErr("--verbose requires --prompt")
 	}
 	if *prompt == "-" && !*verbose {
-		fmt.Fprintf(os.Stderr, "gohome: --prompt - (interactive mode) requires --verbose\n")
-		os.Exit(1)
+		usageErr("--prompt - (interactive mode) requires --verbose")
 	}
 
 	// Structured logging (Task 12.4).
@@ -522,135 +532,24 @@ func main() {
 
 	// Headless execution path: run agent non-interactively when --prompt is set.
 	if *prompt != "" {
-		var hfe *headless.Frontend
-		if *prompt == "-" {
-			hfe = headless.NewInteractiveFrontend(os.Stdin, true, os.Stdout, headless.Options{Policy: headless.PolicyYolo, Stderr: os.Stderr})
-		} else {
-			hfe = headless.NewFrontend(*prompt, *verbose, os.Stdout, headless.Options{Policy: headless.PolicyYolo, Stderr: os.Stderr})
-		}
-		hfe.SetMainSession(sess.ID)
-
-		g := guard.NewGuard(wl, hfe, dl)
-		g.SetConfigDirs(home, filepath.Join(cwd, ".gohome"))
-		g.SetYolo(*yolo)
-
-		systemPrompt := defaultSystemPrompt
-		if settings.SystemPrompt != "" {
-			systemPrompt = settings.SystemPrompt
-		}
-
-		state := agent.NewSessionState(sess, writer, nil)
-		_, err := applyModelConfig(state, cfgName, mc, client)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
-			os.Exit(1)
-		}
-
-		a := &agent.Agent{
-			Tools:         registry,
-			Guard:         g,
-			Frontend:      hfe,
-			State:         state,
-			System:        systemPrompt,
-			CompactCfg:    compactConfig(settings),
-			CompactPrompt: settings.AutoCompactPrompt,
-			RetryBackoff:  llm.Backoff(settings.RetryBackoffMs),
-			Home:          home,
-		}
-		a.RegisterSubagentTool()
-
-		ctx, cancel := context.WithCancel(context.Background())
-		sigCh := make(chan os.Signal, 1)
-		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-		go func() {
-			<-sigCh
-			cancel()
-		}()
-
-		if *prompt == "-" {
-			// Interactive multi-turn loop.
-			for {
-				text, err := hfe.AwaitUserInput(ctx)
-				if err != nil {
-					break
-				}
-
-				sess.History = append(sess.History, common.Message{
-					Role: common.RoleUser,
-					Content: []common.Block{
-						{Kind: common.BlockText, Text: text},
-					},
-				})
-				writer.Emit(session.UserMessage{
-					Content: []common.Block{
-						{Kind: common.BlockText, Text: text},
-					},
-				})
-
-				runErr := a.Run(ctx, sess)
-				writer.Emit(session.TurnDone{SessionID: sess.ID})
-
-				if runErr != nil && !errors.Is(runErr, context.Canceled) {
-					if errors.Is(runErr, agent.ErrToolDenied) {
-						continue
-					}
-					fmt.Fprintf(os.Stderr, "gohome: agent error: %v\n", runErr)
-					break
-				}
-				if ctx.Err() != nil {
-					break
-				}
-			}
-
-			writer.Emit(session.SessionEnd{Reason: "exit"})
-		} else {
-			// One-shot: inject prompt as user message and run once.
-			sess.History = append(sess.History, common.Message{
-				Role: common.RoleUser,
-				Content: []common.Block{
-					{Kind: common.BlockText, Text: *prompt},
-				},
-			})
-			writer.Emit(session.UserMessage{
-				Content: []common.Block{
-					{Kind: common.BlockText, Text: *prompt},
-				},
-			})
-
-			runErr := a.Run(ctx, sess)
-			signal.Stop(sigCh)
-			cancel()
-
-			if !*verbose {
-				text := strings.TrimLeft(hfe.FinalText(), "\n")
-				if text != "" {
-					fmt.Print(text)
-					if !strings.HasSuffix(text, "\n") {
-						fmt.Println()
-					}
-				}
-			}
-
-			writer.Emit(session.SessionEnd{Reason: "prompt_done"})
-			_ = closeWriter(writer, os.Stderr)
-			if logFile != nil {
-				_ = logFile.Close()
-			}
-
-			if runErr != nil && !errors.Is(runErr, context.Canceled) {
-				fmt.Fprintf(os.Stderr, "gohome: agent error: %v\n", runErr)
-				os.Exit(1)
-			}
-			return
-		}
-
-		signal.Stop(sigCh)
-		cancel()
-		_ = closeWriter(writer, os.Stderr)
-		if logFile != nil {
-			_ = logFile.Close()
-		}
-		return
+		os.Exit(runHeadless(headlessRun{
+			prompt:       *prompt,
+			verbose:      *verbose,
+			policy:       policy,
+			sudoPassword: sudoPassword,
+			home:         home,
+			cwd:          cwd,
+			settings:     settings,
+			cfgName:      cfgName,
+			mc:           mc,
+			client:       client,
+			wl:           wl,
+			dl:           dl,
+			registry:     registry,
+			sess:         sess,
+			writer:       writer,
+			logFile:      logFile,
+		}))
 	}
 
 	// Build frontend and guard (TUI path).
@@ -677,12 +576,10 @@ func main() {
 	m.SetYolo(*yolo)
 
 	// Auto mode classifier. Set even when --auto is off, so /auto works.
-	classifierFn, err := classifierClient(settings, state)
-	if err != nil {
+	if err := setupClassifier(g, settings, state, cwd); err != nil {
 		fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
 		os.Exit(1)
 	}
-	g.SetClassifier(autoclass.New(classifierFn, cwd))
 	g.SetAuto(*auto)
 	m.SetAuto(*auto)
 	m.SetAutoCallback(g.SetAuto)
