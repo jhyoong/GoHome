@@ -220,7 +220,10 @@ func TestRun_CancelDuringCompaction(t *testing.T) {
 	reg.Register(tool)
 	fe := &fakeRecorder{}
 	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), reg)
-	a.CompactCfg = CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.5, ContextWindow: 1000}
+	a.CompactCfg = CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.5}
+	ms := a.State.ModelSettings()
+	ms.ContextWindow = 1000
+	a.State.SetModelSettings(ms)
 
 	// Enough history for compact to send a summary request.
 	for i := 0; i < 4; i++ {

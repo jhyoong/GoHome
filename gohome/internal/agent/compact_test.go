@@ -9,60 +9,61 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 func TestShouldCompact_Disabled(t *testing.T) {
-	cfg := CompactConfig{Enabled: false, Mode: "percentage", TriggerPct: 0.80, ContextWindow: 100000}
+	cfg := CompactConfig{Enabled: false, Mode: "percentage", TriggerPct: 0.80}
 	usage := common.Usage{InputTokens: 90000, OutputTokens: 5000}
-	if cfg.shouldCompact(usage) {
+	if cfg.shouldCompact(usage, 100000) {
 		t.Error("shouldCompact returned true when disabled")
 	}
 }
 
 func TestShouldCompact_Percentage_Below(t *testing.T) {
-	cfg := CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.80, ContextWindow: 100000}
+	cfg := CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.80}
 	usage := common.Usage{InputTokens: 70000, OutputTokens: 5000}
-	if cfg.shouldCompact(usage) {
+	if cfg.shouldCompact(usage, 100000) {
 		t.Error("shouldCompact returned true below threshold")
 	}
 }
 
 func TestShouldCompact_Percentage_Above(t *testing.T) {
-	cfg := CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.80, ContextWindow: 100000}
+	cfg := CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.80}
 	usage := common.Usage{InputTokens: 75000, OutputTokens: 10000}
-	if !cfg.shouldCompact(usage) {
+	if !cfg.shouldCompact(usage, 100000) {
 		t.Error("shouldCompact returned false above threshold")
 	}
 }
 
 func TestShouldCompact_Percentage_Exact(t *testing.T) {
-	cfg := CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.80, ContextWindow: 100000}
+	cfg := CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.80}
 	usage := common.Usage{InputTokens: 75000, OutputTokens: 5000}
-	if !cfg.shouldCompact(usage) {
+	if !cfg.shouldCompact(usage, 100000) {
 		t.Error("shouldCompact returned false at exact threshold")
 	}
 }
 
 func TestShouldCompact_Leftover_Above(t *testing.T) {
-	cfg := CompactConfig{Enabled: true, Mode: "leftover", Leftover: 32000, ContextWindow: 128000}
+	cfg := CompactConfig{Enabled: true, Mode: "leftover", Leftover: 32000}
 	usage := common.Usage{InputTokens: 80000, OutputTokens: 10000}
-	if cfg.shouldCompact(usage) {
+	if cfg.shouldCompact(usage, 128000) {
 		t.Error("shouldCompact returned true when enough tokens remain")
 	}
 }
 
 func TestShouldCompact_Leftover_Below(t *testing.T) {
-	cfg := CompactConfig{Enabled: true, Mode: "leftover", Leftover: 32000, ContextWindow: 128000}
+	cfg := CompactConfig{Enabled: true, Mode: "leftover", Leftover: 32000}
 	usage := common.Usage{InputTokens: 90000, OutputTokens: 10000}
-	if !cfg.shouldCompact(usage) {
+	if !cfg.shouldCompact(usage, 128000) {
 		t.Error("shouldCompact returned false when tokens below leftover")
 	}
 }
 
 func TestShouldCompact_ZeroContextWindow(t *testing.T) {
-	cfg := CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.80, ContextWindow: 0}
+	cfg := CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.80}
 	usage := common.Usage{InputTokens: 90000, OutputTokens: 5000}
-	if cfg.shouldCompact(usage) {
+	if cfg.shouldCompact(usage, 0) {
 		t.Error("shouldCompact returned true with zero context window")
 	}
 }
@@ -601,9 +602,9 @@ func assertNoOrphanToolResults(t *testing.T, history []common.Message) {
 }
 
 func TestShouldCompact_CountsCacheTokens(t *testing.T) {
-	cfg := CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.80, ContextWindow: 100000}
+	cfg := CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.80}
 	usage := common.Usage{InputTokens: 1000, OutputTokens: 1000, CacheReadTokens: 70000, CacheWriteTokens: 10000}
-	if !cfg.shouldCompact(usage) {
+	if !cfg.shouldCompact(usage, 100000) {
 		t.Error("shouldCompact ignored cache tokens")
 	}
 }
@@ -855,5 +856,58 @@ func TestCompact_RejectionIsPerSession(t *testing.T) {
 	}
 	if client.callCount != 2 {
 		t.Fatalf("callCount = %d, want 2", client.callCount)
+	}
+}
+
+// compactRunHistory is enough history for compact to send a summary request.
+func compactRunHistory() []common.Message {
+	var h []common.Message
+	for i := 0; i < 4; i++ {
+		h = append(h,
+			common.Message{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "q"}}},
+			common.Message{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "a"}}},
+		)
+	}
+	return append(h, common.Message{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}})
+}
+
+// TestRun_CompactionUsesCurrentContextWindow checks that compaction reads the
+// context window from the active model settings, so a /model switch to a
+// smaller window takes effect (TODO item 4).
+func TestRun_CompactionUsesCurrentContextWindow(t *testing.T) {
+	reply := []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "done"},
+		{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: &common.Usage{InputTokens: 900}},
+	}
+	summary := []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "summary"},
+		{Kind: common.EventTurnDone, StopReason: "end_turn"},
+	}
+	for _, tc := range []struct {
+		name      string
+		window    int
+		wantCalls int
+	}{
+		{"large window, no compaction", 100_000, 1},
+		{"switched to small window, compaction", 1000, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &fakeClient{sequences: [][]common.StreamEvent{reply, summary}}
+			a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), tools.NewRegistry())
+			a.CompactCfg = CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.5}
+			ms := a.State.ModelSettings()
+			ms.ContextWindow = 100_000
+			a.State.SetModelSettings(ms)
+			ms.ContextWindow = tc.window // the /model switch
+			a.State.SetModelSettings(ms)
+			sess.History = compactRunHistory()
+
+			if err := a.Run(context.Background(), sess); err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			if client.callCount != tc.wantCalls {
+				t.Errorf("Stream calls = %d, want %d", client.callCount, tc.wantCalls)
+			}
+		})
 	}
 }

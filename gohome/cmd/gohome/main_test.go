@@ -614,6 +614,9 @@ func TestApplyModelConfig_DefaultsAndCurrentModel(t *testing.T) {
 	if ctxWin != 32000 {
 		t.Errorf("context window = %d, want 32000", ctxWin)
 	}
+	if got := state.ModelSettings().ContextWindow; got != 32000 {
+		t.Errorf("ModelSettings.ContextWindow = %d, want 32000 (used for compaction)", got)
+	}
 	ms := state.ModelSettings()
 	if ms.MaxTokens != config.DefaultMaxTokens {
 		t.Errorf("MaxTokens = %d, want %d", ms.MaxTokens, config.DefaultMaxTokens)
@@ -740,9 +743,9 @@ func TestApplyModelConfig_ContextWindowRequired(t *testing.T) {
 }
 
 func TestCompactConfig_Defaults(t *testing.T) {
-	got := compactConfig(config.Settings{AutoCompact: true}, 32000)
+	got := compactConfig(config.Settings{AutoCompact: true})
 	want := agent.CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: config.DefaultAutoCompactPct,
-		Leftover: config.DefaultAutoCompactLeftover, ContextWindow: 32000}
+		Leftover: config.DefaultAutoCompactLeftover}
 	if got != want {
 		t.Errorf("compactConfig = %+v, want %+v", got, want)
 	}

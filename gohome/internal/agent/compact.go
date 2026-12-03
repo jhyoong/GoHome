@@ -12,25 +12,25 @@ import (
 
 // CompactConfig controls automatic context compaction.
 type CompactConfig struct {
-	Enabled       bool
-	Mode          string  // "percentage" or "leftover"
-	TriggerPct    float64 // fraction (0..1) of context window that triggers compaction
-	Leftover      int     // minimum remaining tokens before triggering (leftover mode)
-	ContextWindow int     // total context window size in tokens
+	Enabled    bool
+	Mode       string  // "percentage" or "leftover"
+	TriggerPct float64 // fraction (0..1) of context window that triggers compaction
+	Leftover   int     // minimum remaining tokens before triggering (leftover mode)
 }
 
 // shouldCompact returns true when the given usage indicates the context
-// is full enough to warrant compaction.
-func (cfg CompactConfig) shouldCompact(usage common.Usage) bool {
-	if !cfg.Enabled || cfg.ContextWindow <= 0 {
+// is full enough to warrant compaction. contextWindow is the active model's
+// window, read from the session state so a model switch takes effect.
+func (cfg CompactConfig) shouldCompact(usage common.Usage, contextWindow int) bool {
+	if !cfg.Enabled || contextWindow <= 0 {
 		return false
 	}
 	used := usage.InputTokens + usage.CacheReadTokens + usage.CacheWriteTokens + usage.OutputTokens
 	switch cfg.Mode {
 	case "percentage":
-		return float64(used)/float64(cfg.ContextWindow) >= cfg.TriggerPct
+		return float64(used)/float64(contextWindow) >= cfg.TriggerPct
 	case "leftover":
-		return (cfg.ContextWindow - used) < cfg.Leftover
+		return (contextWindow - used) < cfg.Leftover
 	}
 	return false
 }

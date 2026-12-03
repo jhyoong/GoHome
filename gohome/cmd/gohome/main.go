@@ -252,19 +252,21 @@ func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelCo
 		Thinking:        thinking,
 		ThinkingBudget:  thinkingBudget,
 		ReasoningEffort: cfg.ReasoningEffort,
+		ContextWindow:   cfg.ContextWindow,
 	})
 	return cfg.ContextWindow, nil
 }
 
-// compactConfig builds the agent's auto-compaction settings.
-func compactConfig(settings config.Settings, contextWindow int) agent.CompactConfig {
+// compactConfig builds the agent's auto-compaction settings. The context
+// window is not part of it: the agent reads it from the active model
+// settings, so /model updates it.
+func compactConfig(settings config.Settings) agent.CompactConfig {
 	c := settings.Compaction()
 	return agent.CompactConfig{
-		Enabled:       c.Enabled,
-		Mode:          c.Mode,
-		TriggerPct:    c.TriggerPct,
-		Leftover:      c.Leftover,
-		ContextWindow: contextWindow,
+		Enabled:    c.Enabled,
+		Mode:       c.Mode,
+		TriggerPct: c.TriggerPct,
+		Leftover:   c.Leftover,
 	}
 }
 
@@ -537,7 +539,7 @@ func main() {
 		}
 
 		state := agent.NewSessionState(sess, writer, nil)
-		contextWindow, err := applyModelConfig(state, cfgName, mc, client)
+		_, err := applyModelConfig(state, cfgName, mc, client)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
 			os.Exit(1)
@@ -549,7 +551,7 @@ func main() {
 			Frontend:      hfe,
 			State:         state,
 			System:        systemPrompt,
-			CompactCfg:    compactConfig(settings, contextWindow),
+			CompactCfg:    compactConfig(settings),
 			CompactPrompt: settings.AutoCompactPrompt,
 			RetryBackoff:  llm.Backoff(settings.RetryBackoffMs),
 			Home:          home,
@@ -721,7 +723,7 @@ func main() {
 		Frontend:      fe,
 		State:         state,
 		System:        systemPrompt,
-		CompactCfg:    compactConfig(settings, contextWindow),
+		CompactCfg:    compactConfig(settings),
 		CompactPrompt: settings.AutoCompactPrompt,
 		RetryBackoff:  llm.Backoff(settings.RetryBackoffMs),
 		Home:          home,

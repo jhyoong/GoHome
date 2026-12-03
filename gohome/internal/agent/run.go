@@ -50,7 +50,7 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 			return err
 		}
 
-		if usage != nil && a.CompactCfg.shouldCompact(*usage) {
+		if usage != nil && a.CompactCfg.shouldCompact(*usage, a.State.ModelSettings().ContextWindow) {
 			if compactErr := a.compact(tctx, sess); compactErr != nil {
 				slog.Warn("auto-compact failed, continuing with full history", "err", compactErr)
 			}

@@ -124,6 +124,7 @@ type ModelSettings struct {
 	Thinking        common.ThinkingMode
 	ThinkingBudget  int // token budget, used only in budget mode
 	ReasoningEffort string
+	ContextWindow   int // context window of the model in tokens; used for compaction
 }
 
 // ModelSettings returns the active model settings.
