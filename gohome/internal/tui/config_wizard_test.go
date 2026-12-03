@@ -473,3 +473,96 @@ func TestConfigWizard_BackspaceRemovesRune(t *testing.T) {
 		t.Errorf("textBuf = %q, want %q", w.textBuf, "caf")
 	}
 }
+
+// TestConfigWizard_SaveMergesExistingFile checks that saving from /config
+// keeps other keys and model configs already in settings.json.
+func TestConfigWizard_SaveMergesExistingFile(t *testing.T) {
+	outPath := filepath.Join(t.TempDir(), "settings.json")
+	existing := `{
+  "modelConfig": {
+    "old": {"wire": "openai", "baseURL": "http://old", "modelName": "old-m", "contextWindow": 8000}
+  },
+  "defaultModel": "old",
+  "shellTimeoutMs": 5000,
+  "webSearch": {"backend": "searxng", "baseURL": "http://s"},
+  "futureKey": 7
+}`
+	if err := os.WriteFile(outPath, []byte(existing), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w := wizardAtConfirm(outPath)
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter}) // Save
+	if w.step != wizardStepDenylistOffer {
+		t.Fatalf("step = %d, want %d (errMsg %q)", w.step, wizardStepDenylistOffer, w.errMsg)
+	}
+
+	data, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s config.Settings
+	if err := json.Unmarshal(data, &s); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if old := s.ModelConfig["old"]; old.BaseURL != "http://old" || old.ContextWindow != 8000 {
+		t.Errorf("old model config changed: %+v", old)
+	}
+	if _, ok := s.ModelConfig[w.configName]; !ok {
+		t.Errorf("new model config %q missing: %v", w.configName, s.ModelConfig)
+	}
+	if s.DefaultModel != w.configName {
+		t.Errorf("defaultModel = %q, want %q", s.DefaultModel, w.configName)
+	}
+	if s.ShellTimeoutMs != 5000 || s.WebSearch == nil || s.WebSearch.BaseURL != "http://s" {
+		t.Errorf("other settings lost: shellTimeoutMs=%d webSearch=%+v", s.ShellTimeoutMs, s.WebSearch)
+	}
+	var raw map[string]json.RawMessage
+	_ = json.Unmarshal(data, &raw)
+	if string(raw["futureKey"]) != "7" {
+		t.Errorf("unknown key futureKey lost: %s", data)
+	}
+}
+
+func TestConfigWizard_SaveRefusesInvalidFile(t *testing.T) {
+	outPath := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(outPath, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w := wizardAtConfirm(outPath)
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter}) // Save
+	if w.step != wizardStepConfirm || !strings.Contains(w.errMsg, "Save failed") {
+		t.Fatalf("step = %d errMsg = %q, want to stay on confirm with an error", w.step, w.errMsg)
+	}
+	data, _ := os.ReadFile(outPath)
+	if string(data) != "{not json" {
+		t.Errorf("invalid file was overwritten: %q", data)
+	}
+}
+
+func TestConfigWizard_DenylistKeepsExistingPatterns(t *testing.T) {
+	outPath := filepath.Join(t.TempDir(), "settings.json")
+	dlPath := filepath.Join(filepath.Dir(outPath), "denylist.json")
+	custom := "my-dangerous-cmd"
+	seed, _ := json.Marshal(guard.DenylistFile{Shell: []string{custom, guard.DefaultDenyPatterns[0]}})
+	if err := os.WriteFile(dlPath, seed, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w := NewConfigWizard(func() {}, func(string) {})
+	w.outputPath = outPath
+	w.step = wizardStepDenylistOffer
+	w.buildStep()
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter}) // yes
+
+	data, err := os.ReadFile(dlPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var df guard.DenylistFile
+	if err := json.Unmarshal(data, &df); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	want := append([]string{custom}, guard.DefaultDenyPatterns...)
+	if !reflect.DeepEqual(df.Shell, want) {
+		t.Errorf("denylist = %v, want %v", df.Shell, want)
+	}
+}

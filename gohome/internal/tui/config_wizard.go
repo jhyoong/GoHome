@@ -3,6 +3,7 @@ package tui
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -137,7 +138,7 @@ func (w *ConfigWizard) buildStep() {
 	case wizardStepDenylistOffer:
 		w.prompt = "Would you like to configure a shell command denylist?"
 		items := []SelectItem{
-			{Value: "yes", Label: "Yes", Description: "create ~/.gohome/denylist.json with default patterns"},
+			{Value: "yes", Label: "Yes", Description: "add the default patterns to ~/.gohome/denylist.json"},
 			{Value: "no", Label: "No", Description: "skip denylist setup"},
 		}
 		w.selectList = newWizardSelectList(items, func(item SelectItem) {
@@ -219,26 +220,33 @@ func (w *ConfigWizard) save() error {
 		mc.APIKey = w.keyValue
 	}
 
-	s := config.Settings{
-		ModelConfig:       map[string]config.ModelConfig{w.configName: mc},
-		DefaultModel:      w.configName,
-		CacheSudoPassword: w.sudoCache,
-	}
-
-	data, err := json.MarshalIndent(s, "", "  ")
+	// Merge into the existing file: keep every other key and model config.
+	obj, err := readJSONObject(w.outputPath)
 	if err != nil {
 		return err
 	}
-
-	// Owner-only: the file may hold a literal API key. Perms apply only to
-	// newly created files and folders; existing ones keep their mode.
-	if err := os.MkdirAll(filepath.Dir(w.outputPath), 0o700); err != nil {
+	models := map[string]json.RawMessage{}
+	if raw, ok := obj["modelConfig"]; ok {
+		if err := json.Unmarshal(raw, &models); err != nil {
+			return fmt.Errorf("modelConfig in %s is not an object: %w", w.outputPath, err)
+		}
+	}
+	if models[w.configName], err = json.Marshal(mc); err != nil {
 		return err
 	}
-	if err := os.WriteFile(w.outputPath, data, 0o600); err != nil {
+	if obj["modelConfig"], err = json.Marshal(models); err != nil {
+		return err
+	}
+	if obj["defaultModel"], err = json.Marshal(w.configName); err != nil {
+		return err
+	}
+	if obj["cacheSudoPassword"], err = json.Marshal(w.sudoCache); err != nil {
 		return err
 	}
 
+	if err := writeJSONObject(w.outputPath, obj); err != nil {
+		return err
+	}
 	if w.onSave != nil {
 		w.onSave(w.outputPath)
 	}
@@ -249,21 +257,84 @@ func (w *ConfigWizard) denylistPath() string {
 	return filepath.Join(filepath.Dir(w.outputPath), "denylist.json")
 }
 
+// scaffoldDenylist adds the built-in deny patterns to denylist.json. Patterns
+// and other keys already in the file are kept.
 func (w *ConfigWizard) scaffoldDenylist() error {
 	path := w.denylistPath()
-	// Encode without HTML escaping so "&" stays readable in the file.
+	obj, err := readJSONObject(path)
+	if err != nil {
+		return err
+	}
+	var shell []string
+	if raw, ok := obj["shell"]; ok {
+		if err := json.Unmarshal(raw, &shell); err != nil {
+			return fmt.Errorf("shell in %s is not a list of strings: %w", path, err)
+		}
+	}
+	have := make(map[string]bool, len(shell))
+	for _, p := range shell {
+		have[p] = true
+	}
+	for _, p := range guard.DefaultDenyPatterns {
+		if !have[p] {
+			shell = append(shell, p)
+		}
+	}
+	if obj["shell"], err = marshalNoEscape(shell); err != nil {
+		return err
+	}
+	return writeJSONObject(path, obj)
+}
+
+// readJSONObject reads the JSON object in the file at path. A missing file
+// gives an empty object. A file that is not a JSON object is an error, so the
+// caller does not overwrite it.
+func readJSONObject(path string) (map[string]json.RawMessage, error) {
+	obj := map[string]json.RawMessage{}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return obj, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if len(bytes.TrimSpace(data)) == 0 {
+		return obj, nil
+	}
+	if err := json.Unmarshal(data, &obj); err != nil {
+		return nil, fmt.Errorf("%s is not a valid JSON object, not changed: %w", path, err)
+	}
+	if obj == nil { // the file held "null"
+		obj = map[string]json.RawMessage{}
+	}
+	return obj, nil
+}
+
+// writeJSONObject writes obj to path as indented JSON. New files and folders
+// are owner-only, since the file may hold a literal API key. Existing ones
+// keep their mode.
+func writeJSONObject(path string, obj map[string]json.RawMessage) error {
+	data, err := marshalNoEscape(obj)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o600)
+}
+
+// marshalNoEscape encodes v as indented JSON without HTML escaping, so "&"
+// stays readable in the file.
+func marshalNoEscape(v any) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(guard.DenylistFile{Shell: guard.DefaultDenyPatterns}); err != nil {
-		return err
+	if err := enc.Encode(v); err != nil {
+		return nil, err
 	}
-	content := buf.Bytes()
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	return os.WriteFile(path, content, 0o600)
+	return buf.Bytes(), nil
 }
 
 // Render returns the wizard UI as lines of text.
