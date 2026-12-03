@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"sync/atomic"
+
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 // Frontend is the interface the guard engine calls when a tool use requires
@@ -42,12 +44,13 @@ func NewGuard(wl *Whitelist, fe Frontend, dl *Denylist) *Guard {
 // Each decision is written to the debug log. The sudo password is never logged.
 func (g *Guard) Check(ctx context.Context, sessionID, tool string, input json.RawMessage) (Decision, error) {
 	dec, err := g.check(ctx, sessionID, tool, input)
+	dec.Summary = summaryFor(tool, input)
 	if err != nil {
 		slog.Debug("guard error", "session", sessionID, "tool", tool, "err", err)
 		return dec, err
 	}
 	slog.Debug("guard decision", "session", sessionID, "tool", tool,
-		"summary", summaryFor(tool, input), "allow", dec.Allow, "reason", dec.Reason,
+		"summary", dec.Summary, "allow", dec.Allow, "reason", dec.Reason,
 		"deny_info", dec.DenyInfo, "saved_pattern", dec.SavedPattern)
 	return dec, nil
 }
@@ -58,6 +61,7 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 		if matched, pattern := g.denylist.Denies(tool, input); matched {
 			return Decision{
 				Allow:    false,
+				Refused:  true,
 				Reason:   "denylisted",
 				DenyInfo: fmt.Sprintf("command denied by denylist: matched pattern '%s'", pattern),
 			}, nil
@@ -72,6 +76,7 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 		Input:             input,
 		Summary:           summary,
 		NeedsSudoPassword: needsSudo,
+		ToolUseID:         tools.ToolUseIDFrom(ctx),
 	}
 
 	// 2. Yolo: allow everything. Sudo commands still ask for the password.
@@ -127,6 +132,9 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 		return Decision{Allow: true, Reason: "user_once", SudoPassword: dec.SudoPassword}, nil
 
 	case AllowAlways:
+		if req.ConfigWrite {
+			return Decision{Allow: true, Reason: "user_once", SudoPassword: dec.SudoPassword}, nil
+		}
 		if err := g.whitelist.AddProject(tool, dec.SavedPattern); err != nil {
 			slog.Warn("whitelist persist failed", "err", err)
 		}
@@ -137,6 +145,12 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 
 	case DenySteer:
 		return Decision{Allow: false, Reason: "user_denied_steer", SteerMessage: dec.SteerMessage}, nil
+
+	case DenyContinue:
+		return Decision{Allow: false, Reason: "user_denied_continue", DenyInfo: DenyContinueMsg}, nil
+
+	case Refuse:
+		return refusedDecision(dec), nil
 
 	default:
 		return Decision{Allow: false, Reason: "unknown_outcome"}, nil
@@ -155,7 +169,14 @@ func (g *Guard) askSudoPassword(ctx context.Context, req ApprovalRequest) (Decis
 	if dec.Outcome == AllowOnce || dec.Outcome == AllowAlways {
 		return Decision{Allow: true, Reason: "whitelisted", SudoPassword: dec.SudoPassword}, nil
 	}
+	if dec.Outcome == Refuse {
+		return refusedDecision(dec), nil
+	}
 	return Decision{Allow: false, Reason: "user_denied"}, nil
+}
+
+func refusedDecision(dec ApprovalDecision) Decision {
+	return Decision{Allow: false, Reason: "policy_refused", DenyInfo: dec.Message, Refused: true}
 }
 
 // summaryFor builds a short human-readable summary of a tool call.

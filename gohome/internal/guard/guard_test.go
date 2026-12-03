@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"os"
 	"testing"
+
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 // fakeFrontend is a test double for the Frontend interface.
@@ -594,5 +596,69 @@ func TestSummaryFor_WebTools(t *testing.T) {
 		if got := summaryFor(tt.tool, json.RawMessage(tt.input)); got != tt.want {
 			t.Errorf("summaryFor(%q, %q) = %q, want %q", tt.tool, tt.input, got, tt.want)
 		}
+	}
+}
+
+func TestCheckDenyContinue(t *testing.T) {
+	fe := &fakeFrontend{response: ApprovalDecision{Outcome: DenyContinue}}
+	g := newTestGuard(emptyWhitelist(t), fe)
+	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("ls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dec.Allow || dec.Reason != "user_denied_continue" || dec.DenyInfo != DenyContinueMsg || dec.Refused {
+		t.Errorf("unexpected decision: %+v", dec)
+	}
+}
+
+func TestCheckRefuse(t *testing.T) {
+	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Refuse, Message: "nope"}}
+	g := newTestGuard(emptyWhitelist(t), fe)
+	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("ls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dec.Allow || dec.Reason != "policy_refused" || dec.DenyInfo != "nope" || !dec.Refused {
+		t.Errorf("unexpected decision: %+v", dec)
+	}
+}
+
+func TestCheckDenylistIsRefused(t *testing.T) {
+	dl, _ := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
+	g := NewGuard(emptyWhitelist(t), &fakeFrontend{}, dl)
+	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("rm -rf /"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !dec.Refused || dec.Reason != "denylisted" {
+		t.Errorf("unexpected decision: %+v", dec)
+	}
+}
+
+func TestCheckSudoPasswordOnlyRefuse(t *testing.T) {
+	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Refuse, Message: "no sudo"}}
+	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo"}), fe)
+	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("sudo ls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dec.Allow || !dec.Refused || dec.DenyInfo != "no sudo" {
+		t.Errorf("unexpected decision: %+v", dec)
+	}
+}
+
+func TestCheckSetsSummaryAndToolUseID(t *testing.T) {
+	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce}}
+	g := newTestGuard(emptyWhitelist(t), fe)
+	ctx := tools.WithToolUseID(context.Background(), "tu1")
+	dec, err := g.Check(ctx, "s", "shell", bashCmd("ls -la"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dec.Summary != "ls -la" {
+		t.Errorf("Summary = %q", dec.Summary)
+	}
+	if fe.lastReq.ToolUseID != "tu1" {
+		t.Errorf("ToolUseID = %q", fe.lastReq.ToolUseID)
 	}
 }
