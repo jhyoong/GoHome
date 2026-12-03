@@ -24,6 +24,10 @@ import (
 //     first 2 tokens.
 //  7. Otherwise: first 2 tokens.
 //
+// Leading NAME=value tokens are skipped when choosing the rule above and kept
+// in the suggestion (e.g. "GOFLAGS=-x go test ./..." -> "^GOFLAGS=-x go test").
+// A value with a quote or backslash gives the exact full command.
+//
 // The result is "" when ValidatePattern refuses it (for example an interpreter
 // run with a flag before the script word).
 //
@@ -65,9 +69,24 @@ func Suggest(tool string, inputJSON []byte) string {
 	return pat
 }
 
+// leadingAssignments returns how many tokens at the start are NAME=value
+// words.
+func leadingAssignments(tokens []string) int {
+	n := 0
+	for n < len(tokens) && isAssignment(tokens[n]) {
+		n++
+	}
+	return n
+}
+
 // needsFullCommand reports whether the suggestion must be the exact command.
 func needsFullCommand(tokens []string) bool {
-	if len(tokens) == 1 {
+	n := leadingAssignments(tokens)
+	if strings.ContainsAny(strings.Join(tokens[:n], " "), `'"\`) {
+		return true // a quoted value can hold spaces, so token counts are off
+	}
+	tokens = tokens[n:]
+	if len(tokens) <= 1 {
 		return true
 	}
 	name, base := normWord(tokens[0])
@@ -102,7 +121,11 @@ func hasControlChar(s string) bool {
 }
 
 // buildPrefix selects the appropriate token prefix for a shell command.
+// Leading NAME=value tokens are kept in front of it.
 func buildPrefix(tokens []string) string {
+	if n := leadingAssignments(tokens); n > 0 {
+		return strings.Join(tokens[:n], " ") + " " + buildPrefix(tokens[n:])
+	}
 	cmd := tokens[0]
 
 	switch cmd {

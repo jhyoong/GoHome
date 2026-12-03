@@ -214,7 +214,7 @@ func TestSuggestNeverRefused(t *testing.T) {
 	cmds := []string{"ls", "cat a.txt", "git status", "npm run build", "python -m pytest", "python x.py", "go test ./...", "./build.sh", "make all"}
 	for _, set := range []map[string]struct{}{interpreters, destructive, wrappers} {
 		for name := range set {
-			cmds = append(cmds, name+" arg", name, name+" -c x", name+" a b c")
+			cmds = append(cmds, name+" arg", name, name+" -c x", name+" a b c", "FOO=1 "+name+" arg", "FOO=1 "+name+" -c x")
 		}
 	}
 	for _, cmd := range cmds {
@@ -224,6 +224,40 @@ func TestSuggestNeverRefused(t *testing.T) {
 		}
 		if _, err := ValidatePattern(got); err != nil {
 			t.Errorf("%q: suggestion %q refused: %v", cmd, got, err)
+		}
+	}
+}
+
+func TestSuggest_Assignments(t *testing.T) {
+	cases := map[string]string{
+		"PYTHONPATH=. python script.py": `^PYTHONPATH=\. python script\.py$`,
+		"FOO=1 bash run.sh":             `^FOO=1 bash run\.sh$`,
+		"GOFLAGS=-x go test ./...":      `^GOFLAGS=-x go test`,
+		"FOO=1 BAR=2 git status -sb":    `^FOO=1 BAR=2 git status`,
+		"FOO=1 ls":                      `^FOO=1 ls$`,
+		"FOO=1":                         "",
+		"FOO=1 rm -rf build":            `^FOO=1 rm -rf build$`,
+		"PYTHONPATH=. python -m pytest": `^PYTHONPATH=\. python -m pytest`,
+		"FOO='a b' go test ./...":       `^FOO='a b' go test \./\.\.\.$`,
+	}
+	for cmd, want := range cases {
+		if got := Suggest("shell", bashInput(cmd)); got != want {
+			t.Errorf("%q: got %q, want %q", cmd, got, want)
+		}
+	}
+	// The suggestions must not cover inline code.
+	wl, _ := Compile(WhitelistFile{}, WhitelistFile{}, t.TempDir()+"/w.json")
+	for _, cmd := range []string{"PYTHONPATH=. python script.py", "FOO=1 bash run.sh"} {
+		if err := wl.AddProject("shell", Suggest("shell", bashInput(cmd))); err != nil {
+			t.Fatalf("%q: AddProject: %v", cmd, err)
+		}
+		if !wl.Allows("shell", bashInput(cmd)) {
+			t.Errorf("%q: not allowed after saving its suggestion", cmd)
+		}
+	}
+	for _, cmd := range []string{"PYTHONPATH=. python -c 'import os'", "FOO=1 bash -c 'id'"} {
+		if wl.Allows("shell", bashInput(cmd)) {
+			t.Errorf("%q: allowed by an assignment suggestion", cmd)
 		}
 	}
 }

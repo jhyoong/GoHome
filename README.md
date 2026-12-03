@@ -351,7 +351,7 @@ Before every tool call, `gohome` checks the whitelist. If no rule covers the cal
 
 Inside a subagent, **Deny and stop** ends only that subagent. The parent gets the subagent's last reply and carries on.
 
-The suggested pattern for **Allow always** is the exact full command (ending in `$`) for `sudo` commands, interpreters, wrappers, destructive commands, `python` without `-m`, and one-word commands. Otherwise it is the first two words, for example `^git status`. For `npm`, `pnpm` and `yarn run <script>`, and for `python -m <module>`, it is three words. No pattern is suggested when the command has a shell operator or a control character, or when the suggested rule would be refused. You can edit the pattern with `e`.
+The suggested pattern for **Allow always** is the exact full command (ending in `$`) for `sudo` commands, interpreters, wrappers, destructive commands, `python` without `-m`, and one-word commands. Otherwise it is the first two words, for example `^git status`. Leading `NAME=value` words are kept in front, for example `^GOFLAGS=-x go test`. For `npm`, `pnpm` and `yarn run <script>`, and for `python -m <module>`, it is three words. No pattern is suggested when the command has a shell operator or a control character, or when the suggested rule would be refused. You can edit the pattern with `e`.
 
 `write` and `edit` calls to a file under `~/.gohome` or `./.gohome` (symlinks are resolved) always prompt, even when `write` or `edit` is whitelisted. There is no **Allow always** for them, so the model cannot change its own whitelist or settings. In headless mode they are refused, unless `--approve=ask` passes them to the caller.
 
@@ -378,6 +378,7 @@ Some rules are refused, because they would let the model run any code:
 - A rule that starts with an interpreter (`bash`, `sh`, `zsh`, `dash`, `ksh`, `fish`, `pwsh`, `powershell`, `cmd`, `python`, `python3`, `node`, `deno`, `bun`, `perl`, `ruby`, `php`, `lua`, `awk`, `gawk`, `mawk`) must name a script or module as a fixed word, for example `^python -m pytest` or `^bash scripts/test.sh`. Only `python -m` may come before it; any other flag before it is refused. If the script word is a partial regex, the rest of the rule can have no repeats and at most 2 single-character wildcards. An allowed interpreter rule shows a warning.
 - A rule that starts with a wrapper (`env`, `xargs`, `nice`, `nohup`, `timeout`, `exec`, `eval`, `command`, `busybox`, `time`, `stdbuf`, `ionice`, `setsid`, `chrt`, `taskset`, `doas`, `sudo`) must name the wrapped command, which is checked the same way. So `^sudo` is refused, but `^sudo apt` is allowed. `eval` is always refused. An allowed wrapper rule shows a warning too.
 - A rule whose command word is a regex is refused if it could match an interpreter or wrapper name. Split `^(git|go) test` into `^git test` and `^go test`.
+- Leading `NAME=value` words work like `env`: the word after them is checked as the command. So `^FOO=1 bash` is refused, `^GOFLAGS=-x go test` is allowed, and a rule of only `NAME=value` words (such as `^FOO=1`) is refused.
 
 A refused rule is skipped when the whitelist loads. The TUI shows a notice, and headless mode prints a `gohome: ...` line on stderr.
 

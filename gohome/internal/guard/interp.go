@@ -97,9 +97,10 @@ func ValidatePattern(pat string) (warning string, err error) {
 	for _, raw := range branches {
 		br := raw.Simplify()
 		prefix, complete := literalPrefix(br)
+		words, open := splitWords(prefix)
 		lw := literalWords{
-			words:        strings.Fields(prefix),
-			lastComplete: complete || strings.HasSuffix(prefix, " ") || strings.HasSuffix(prefix, "\t"),
+			words:        words,
+			lastComplete: !open && (complete || strings.HasSuffix(prefix, " ") || strings.HasSuffix(prefix, "\t")),
 			loose:        isLoose(raw) || isLoose(br),
 		}
 		w, err := lw.check(0, pat)
@@ -126,6 +127,83 @@ func (lw literalWords) isComplete(i int) bool {
 
 var numberOrDuration = regexp.MustCompile(`^[+]?[0-9]+(\.[0-9]+)?[smhd]?$`)
 
+var assignmentWord = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
+
+// isAssignment reports whether w (quotes removed) is a NAME=value word that
+// sets an environment variable for the command after it.
+func isAssignment(w string) bool {
+	return assignmentWord.MatchString(w)
+}
+
+// isWrapperArg reports whether w, after a wrapper, is a flag, a NAME=value
+// word or a number, and so not the wrapped command.
+func isWrapperArg(w string) bool {
+	return strings.HasPrefix(w, "-") || strings.Contains(w, "=") || numberOrDuration.MatchString(w)
+}
+
+// envBoolFlags are env flags that take no value.
+var envBoolFlags = wordSet("-i -0 --ignore-environment --null")
+
+// isFlagValue reports whether words[j] may be the value of the flag before
+// it, for the wrapper cmd at words[i].
+func isFlagValue(words []string, i, j int, cmd string) bool {
+	if j-1 <= i {
+		return false
+	}
+	p := words[j-1]
+	if !strings.HasPrefix(p, "-") || strings.Contains(p, "=") {
+		return false
+	}
+	if _, ok := envBoolFlags[p]; ok && cmd == "env" {
+		return false
+	}
+	return true
+}
+
+// splitWords splits s into words the way the shell would: blanks outside
+// quotes separate words, and quote characters and escaping backslashes are
+// removed. open reports whether s ends inside a quote or after a backslash.
+func splitWords(s string) (words []string, open bool) {
+	var sb strings.Builder
+	inWord := false
+	var quote rune
+	escaped := false
+	for _, r := range s {
+		switch {
+		case escaped:
+			sb.WriteRune(r)
+			escaped = false
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			} else if r == '\\' && quote == '"' {
+				escaped = true
+			} else {
+				sb.WriteRune(r)
+			}
+		case r == '\'' || r == '"':
+			quote = r
+			inWord = true
+		case r == '\\':
+			escaped = true
+			inWord = true
+		case r == ' ' || r == '\t':
+			if inWord {
+				words = append(words, sb.String())
+				sb.Reset()
+				inWord = false
+			}
+		default:
+			sb.WriteRune(r)
+			inWord = true
+		}
+	}
+	if inWord {
+		words = append(words, sb.String())
+	}
+	return words, quote != 0 || escaped
+}
+
 // check applies the structural rule to the command word at index i.
 func (lw literalWords) check(i int, pat string) (string, error) {
 	refuse := func(name string) (string, error) {
@@ -133,6 +211,20 @@ func (lw literalWords) check(i int, pat string) (string, error) {
 	}
 	if i >= len(lw.words) {
 		return refuse("any command")
+	}
+	if isAssignment(lw.words[i]) {
+		// Leading NAME=value words work like env: the next word is the
+		// command.
+		j := i
+		for ; j < len(lw.words) && isAssignment(lw.words[j]); j++ {
+			if !lw.isComplete(j) {
+				return refuse("any command")
+			}
+		}
+		if j < len(lw.words) && !lw.isComplete(j) && lw.loose {
+			return refuse("any command")
+		}
+		return lw.check(j, pat)
 	}
 	word := lw.words[i]
 	name, base := normWord(word)
@@ -177,11 +269,16 @@ func (lw literalWords) check(i int, pat string) (string, error) {
 		}
 		for j := i + 1; j < len(lw.words); j++ {
 			w := lw.words[j]
-			if strings.HasPrefix(w, "-") || strings.Contains(w, "=") || numberOrDuration.MatchString(w) {
+			if isWrapperArg(w) {
 				continue
 			}
-			if p := lw.words[j-1]; j-1 > i && strings.HasPrefix(p, "-") && !strings.Contains(p, "=") {
-				continue // value of the previous flag
+			if isFlagValue(lw.words, i, j, cmd) {
+				// The word may also be the wrapped command, so it must pass
+				// as one.
+				if _, err := lw.check(j, pat); err != nil {
+					return "", err
+				}
+				continue
 			}
 			if !lw.isComplete(j) && lw.loose {
 				return refuse(cmd)

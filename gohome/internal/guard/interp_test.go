@@ -170,3 +170,37 @@ func TestCheckBoundedEscapeNotWhitelisted(t *testing.T) {
 		t.Error("want the user to be asked")
 	}
 }
+
+// Leading NAME=value words are an implicit env: the next word is checked as
+// the command.
+func TestValidatePatternAssignments(t *testing.T) {
+	refused := []string{"^FOO=1", "^FOO=1 ", "^FOO=1 BAR=2", `^PYTHONPATH=\. python`, "^FOO=1 bash", "^FOO=.*", "^FOO=1 BAR=.*",
+		"^FOO=1 b.*", "^FOO=1 sh -c", `^env -i sh -c '\$@' x`, "^env -i sh -c '$@' x", "^env -0 sh -c", "^env --ignore-environment sh -c", "^env --null sh -c",
+		"^bash '-c'", `^bash "-c"`, "^FOO='a b' bash", "^FOO='a b' bash -c", "^FOO='a.*"}
+	for _, p := range refused {
+		if _, err := ValidatePattern(p); err == nil {
+			t.Errorf("ValidatePattern(%q): want error", p)
+		}
+	}
+	warn := []string{`^PYTHONPATH=\. python script\.py$`, `^FOO=1 bash run\.sh$`, `^PYTHONPATH=\. python -m pytest`, "^FOO=1 env BAR=2 go test"}
+	for _, p := range warn {
+		if w, err := ValidatePattern(p); err != nil || w == "" {
+			t.Errorf("ValidatePattern(%q) = %q, %v; want warning, nil", p, w, err)
+		}
+	}
+	plain := []string{"^GOFLAGS=-x go test", "^FOO=1 git status", "^FOO='a b' go test"}
+	for _, p := range plain {
+		if w, err := ValidatePattern(p); err != nil || w != "" {
+			t.Errorf("ValidatePattern(%q) = %q, %v; want empty, nil", p, w, err)
+		}
+	}
+}
+
+func TestAssignmentRulesDoNotWhitelistCode(t *testing.T) {
+	wl, _ := Compile(WhitelistFile{Shell: []string{`^PYTHONPATH=\. python`, "^FOO=1 bash", "^FOO=1"}}, WhitelistFile{}, "")
+	for _, cmd := range []string{"PYTHONPATH=. python -c 'import os'", "FOO=1 bash -c 'id'", "FOO=1 rm -rf x"} {
+		if wl.Allows("shell", shellInput(cmd)) {
+			t.Errorf("Allows(%q) = true, want false", cmd)
+		}
+	}
+}
