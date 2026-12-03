@@ -557,8 +557,11 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 	case trimmed != "" && total > maxPreviewLines:
 		add(tlTheme.Hint.Render(fmt.Sprintf("+%d earlier lines (enter to expand)", total-maxPreviewLines)))
 	}
-	if e.ToolName == "subagent" && e.ChildSessionID != "" && e.Status == "success" {
-		add(tlTheme.Hint.Render("ctrl+→ to view"))
+	if e.ToolName == "subagent" && e.ChildSessionID != "" {
+		add(tlTheme.Hint.Render("subagent " + e.ChildSessionID))
+		if e.Status == "success" {
+			add(tlTheme.Hint.Render("ctrl+→ to view"))
+		}
 	}
 
 	lines := []string{indent + renderToolHeader(*e, max(maxWidth-len(indent), 1))}

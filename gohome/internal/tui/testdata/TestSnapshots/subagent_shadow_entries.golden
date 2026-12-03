@@ -1,6 +1,7 @@
 Session:  main done 
 › ● subagent investigate
-    └ running
+    │ running
+    └ subagent sub-1
 
       ● shell ls
         └ file1.go
