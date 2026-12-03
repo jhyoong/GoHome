@@ -89,3 +89,13 @@ Notes, not bugs:
 - TUI: `/tmp/gh-tui.xJnn` (standard checks, check 4), `/tmp/gh-tui.NqcM` and `/tmp/gh-tui.AYwo` (check 5), `/tmp/gh-tui.ELAQ` and `/tmp/gh-tui.r3Vu` (check 6), main `/tmp/gh-tui.CuBy`.
 - Test scripts: `/tmp/gh-scripts`.
 - Session logs: `~/.gohome/sessions/<scratch-dir-name>-*`.
+
+## Fixes after the live test
+
+Fixed in the commit "fix: live test findings 108-110" on `feat/approval-guard`:
+
+- 108: the E2E tests now pass `headless.Options` to `NewInteractiveFrontend`. `go vet -tags e2e` compiles.
+- 109: the guard summary for `read`, `write` and `edit` is the `path`, so refused-call lines show the file.
+- 110: the approval footer says `Esc: deny and stop`. Snapshots updated.
+
+Item 111 is still open.

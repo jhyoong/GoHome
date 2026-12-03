@@ -274,6 +274,7 @@ func TestE2EHeadlessMultiTurn(t *testing.T) {
 		strings.NewReader(input),
 		true,
 		&output,
+		headless.Options{Policy: headless.PolicyYolo, Stderr: os.Stderr},
 	)
 
 	ep := config.ModelConfig{
@@ -958,6 +959,7 @@ func TestE2EInteractiveWithTools(t *testing.T) {
 		strings.NewReader(input),
 		true,
 		&output,
+		headless.Options{Policy: headless.PolicyYolo, Stderr: os.Stderr},
 	)
 
 	ep := config.ModelConfig{

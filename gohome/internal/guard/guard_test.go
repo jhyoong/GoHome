@@ -691,3 +691,17 @@ func TestCheckSudoPasswordOnlyDenyContinue(t *testing.T) {
 		t.Errorf("unexpected decision: %+v", dec)
 	}
 }
+
+func TestCheck_Summary_FileToolsUsePath(t *testing.T) {
+	for _, tool := range []string{"read", "write", "edit"} {
+		fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}
+		g := newTestGuard(emptyWhitelist(t), fe)
+		dec, _ := g.Check(context.Background(), "sess1", tool, json.RawMessage(`{"path":"a/b.txt"}`))
+		if dec.Summary != "a/b.txt" {
+			t.Errorf("%s decision summary: got %q, want %q", tool, dec.Summary, "a/b.txt")
+		}
+		if fe.lastReq.Summary != "a/b.txt" {
+			t.Errorf("%s request summary: got %q, want %q", tool, fe.lastReq.Summary, "a/b.txt")
+		}
+	}
+}

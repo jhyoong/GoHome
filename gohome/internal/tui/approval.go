@@ -224,7 +224,7 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 		if ap.patternErr != "" {
 			fmt.Fprintf(&tail, "Error: %s\n", ap.patternErr)
 		}
-		tail.WriteString("Esc: deny | arrows to navigate")
+		tail.WriteString("Esc: deny and stop | arrows to navigate")
 	}
 
 	// Lines left for the summary: the box minus its border, the blank line

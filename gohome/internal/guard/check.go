@@ -207,6 +207,8 @@ func summaryFor(tool string, input json.RawMessage) string {
 		key = "query"
 	case "web_fetch":
 		key = "url"
+	case "read", "write", "edit":
+		key = "path"
 	default:
 		return tool
 	}
