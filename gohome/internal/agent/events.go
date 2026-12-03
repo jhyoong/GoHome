@@ -27,6 +27,7 @@ const (
 	EventRunDone        EventKind = "run_done"
 	EventCompacted      EventKind = "compacted"
 	EventNotice         EventKind = "notice"
+	EventToolRefused    EventKind = "tool_refused"
 )
 
 type ToolResult struct {
@@ -63,6 +64,7 @@ type Event struct {
 	CompactBefore   int           `json:"compactBefore,omitempty"`
 	CompactAfter    int           `json:"compactAfter,omitempty"`
 	Notice          string        `json:"notice,omitempty"`
+	Summary         string        `json:"summary,omitempty"`
 }
 
 type Frontend interface {

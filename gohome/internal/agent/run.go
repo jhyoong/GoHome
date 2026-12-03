@@ -105,7 +105,7 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 		// "skipped" results so the RoleTool message has one result per
 		// tool_use block (required by the API contract).
 		var resultBlocks []common.Block
-		var anyDenied bool
+		var firstDenied *DeniedError
 		var steerText string
 		for i, block := range toolUseBlocks {
 			// Check for steering before each tool call (except the first).
@@ -137,8 +137,8 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 
 			content, isError, elapsed, denied := a.dispatchTool(ctx, tctx, sess, block)
 
-			if denied {
-				anyDenied = true
+			if denied != nil && firstDenied == nil {
+				firstDenied = denied
 			}
 
 			resultBlocks = append(resultBlocks,
@@ -175,12 +175,12 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 			}
 		}
 
-		if anyDenied {
+		if firstDenied != nil {
 			a.Frontend.Emit(sess.ID, Event{
 				Kind:      EventToolDenied,
 				SessionID: sess.ID,
 			})
-			return ErrToolDenied
+			return firstDenied
 		}
 	}
 }
@@ -228,20 +228,21 @@ func (a *Agent) drainSteer() string {
 // dispatchTool runs guard.Check, persists an Approval event, and either
 // executes the tool or synthesises a denial result.
 //
-// It returns (content, isError, elapsed, denied). The denied flag is true only
-// for plain denials (not steer), signalling that Run should return ErrToolDenied.
+// It returns (content, isError, elapsed, denied). denied is non-nil only for
+// plain denials (not steer or deny-and-continue), signalling that Run should
+// return it. A refused call emits EventToolRefused and lets the run continue.
 func (a *Agent) dispatchTool(
 	ctx context.Context,
 	tctx context.Context,
 	sess *session.Session,
 	block common.Block,
-) (content string, isError bool, elapsed time.Duration, denied bool) {
+) (content string, isError bool, elapsed time.Duration, denied *DeniedError) {
 	input := json.RawMessage(block.InputJSON)
 
 	// Guard check.
 	dec, err := a.Guard.Check(tools.WithToolUseID(ctx, block.ToolUseID), sess.ID, block.ToolName, input)
 	if err != nil {
-		return fmt.Sprintf("guard error: %v", err), true, 0, false
+		return fmt.Sprintf("guard error: %v", err), true, 0, nil
 	}
 
 	// Persist approval event.
@@ -255,19 +256,29 @@ func (a *Agent) dispatchTool(
 	}
 
 	if !dec.Allow {
+		if dec.Refused {
+			a.Frontend.Emit(sess.ID, Event{
+				Kind:       EventToolRefused,
+				SessionID:  sess.ID,
+				ToolCallID: block.ToolUseID,
+				ToolName:   block.ToolName,
+				Summary:    dec.Summary,
+				ErrMessage: dec.DenyInfo,
+			})
+		}
 		if dec.DenyInfo != "" {
-			return dec.DenyInfo, true, 0, false
+			return dec.DenyInfo, true, 0, nil
 		}
 		if dec.SteerMessage != "" {
-			return dec.SteerMessage, true, 0, false
+			return dec.SteerMessage, true, 0, nil
 		}
-		return "Tool call denied by user.", true, 0, true
+		return "Tool call denied by user.", true, 0, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
 	}
 
 	// Allowed: look up and execute.
 	tool, ok := a.Tools.Get(block.ToolName)
 	if !ok {
-		return fmt.Sprintf("unknown tool: %s", block.ToolName), true, 0, false
+		return fmt.Sprintf("unknown tool: %s", block.ToolName), true, 0, nil
 	}
 
 	execCtx := tools.WithToolUseID(tctx, block.ToolUseID)
@@ -281,7 +292,7 @@ func (a *Agent) dispatchTool(
 	if execErr != nil {
 		slog.Debug("tool execution error", "tool", block.ToolName, "err", execErr)
 	}
-	return res.Content, res.IsError, elapsed, false
+	return res.Content, res.IsError, elapsed, nil
 }
 
 // safeExecute calls tool.Execute and recovers from any panic, returning an

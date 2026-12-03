@@ -1032,3 +1032,97 @@ func countToolResultLines(t *testing.T, raw, id string) int {
 	}
 	return n
 }
+
+func shellCallClient(cmd string) *fakeClient {
+	in, _ := json.Marshal(map[string]string{"command": cmd})
+	turn1 := []common.StreamEvent{
+		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "shell", InputJSON: string(in)},
+		{Kind: common.EventTurnDone, StopReason: "tool_use"},
+	}
+	turn2 := []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "ok"},
+		{Kind: common.EventTurnDone, StopReason: "end_turn"},
+	}
+	return &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
+}
+
+func TestRunDenyContinue(t *testing.T) {
+	client := shellCallClient("rm x")
+	reg := tools.NewRegistry()
+	reg.Register(&fakeTool{name: "shell", content: "should-not-run"})
+	fe := &fakeRecorder{approval: guard.ApprovalDecision{Outcome: guard.DenyContinue}}
+	a, sess := newTestAgentWithGuard(t, client, fe, compileDenyGuard(t, fe), reg)
+
+	if err := a.Run(context.Background(), sess); err != nil {
+		t.Fatalf("Run: got %v, want nil", err)
+	}
+	var found bool
+	for _, msg := range sess.History {
+		for _, b := range msg.Content {
+			if msg.Role == common.RoleTool && b.ToolUseID == "tc1" {
+				found = true
+				if b.ResultText != guard.DenyContinueMsg || !b.IsError {
+					t.Errorf("result = %q isError=%v", b.ResultText, b.IsError)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Error("no tool result found")
+	}
+	if client.callCount != 2 {
+		t.Errorf("Stream calls = %d, want 2", client.callCount)
+	}
+}
+
+func TestRunDenyStopReturnsDeniedError(t *testing.T) {
+	client := shellCallClient("rm x")
+	reg := tools.NewRegistry()
+	reg.Register(&fakeTool{name: "shell", content: "should-not-run"})
+	fe := &fakeRecorder{approval: guard.ApprovalDecision{Outcome: guard.Deny}}
+	a, sess := newTestAgentWithGuard(t, client, fe, compileDenyGuard(t, fe), reg)
+
+	err := a.Run(context.Background(), sess)
+	if !errors.Is(err, ErrToolDenied) {
+		t.Fatalf("Run: got %v, want ErrToolDenied", err)
+	}
+	var de *DeniedError
+	if !errors.As(err, &de) {
+		t.Fatalf("errors.As DeniedError failed: %v", err)
+	}
+	if de.Tool != "shell" || de.Summary != "rm x" {
+		t.Errorf("DeniedError = %+v", de)
+	}
+	want := `tool call denied by user: shell "rm x"`
+	if err.Error() != want {
+		t.Errorf("Error() = %q, want %q", err.Error(), want)
+	}
+}
+
+func TestRunEmitsToolRefused(t *testing.T) {
+	client := shellCallClient("rm -rf /tmp/foo")
+	reg := tools.NewRegistry()
+	reg.Register(&fakeTool{name: "shell", content: "should-not-run"})
+	fe := &fakeRecorder{}
+	a, sess := newTestAgentWithGuard(t, client, fe, compileDenylistGuard(t, []string{"rm -rf"}), reg)
+
+	if err := a.Run(context.Background(), sess); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	var got []Event
+	for _, ev := range fe.events {
+		if ev.Kind == EventToolRefused {
+			got = append(got, ev)
+		}
+	}
+	if len(got) != 1 {
+		t.Fatalf("EventToolRefused count = %d, want 1", len(got))
+	}
+	ev := got[0]
+	if ev.ToolName != "shell" || ev.Summary != "rm -rf /tmp/foo" || ev.ToolCallID != "tc1" || ev.ErrMessage == "" {
+		t.Errorf("event = %+v", ev)
+	}
+	if client.callCount != 2 {
+		t.Errorf("Stream calls = %d, want 2", client.callCount)
+	}
+}
