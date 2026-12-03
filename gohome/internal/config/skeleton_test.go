@@ -23,7 +23,7 @@ func TestSkeletonJSON_ProjectChangesNothing(t *testing.T) {
 	dir := t.TempDir()
 	g := filepath.Join(dir, "g.json")
 	body := `{"defaultModel": "a", "shellTimeoutMs": 5000, "systemPrompt": "x",
-		"modelConfig": {"a": {"wire": "openai", "baseURL": "http://g", "modelName": "m"}}}`
+		"modelConfig": {"a": {"wire": "openai", "baseURL": "http://g", "modelName": "m", "contextWindow": 8000}}}`
 	if err := os.WriteFile(g, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}

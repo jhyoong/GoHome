@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -23,6 +24,7 @@ const (
 	wizardStepKeySource
 	wizardStepKeyValue
 	wizardStepModelName
+	wizardStepContextWindow
 	wizardStepConfigName
 	wizardStepSudoCache
 	wizardStepConfirm
@@ -42,6 +44,7 @@ type ConfigWizard struct {
 	keySource  string // "env" or "literal"
 	keyValue   string
 	modelName  string
+	ctxWindow  int
 	configName string
 	sudoCache  bool
 
@@ -112,6 +115,9 @@ func (w *ConfigWizard) buildStep() {
 
 	case wizardStepModelName:
 		w.prompt = "Enter model name (e.g. claude-sonnet-4-20250514):"
+
+	case wizardStepContextWindow:
+		w.prompt = "Enter the model's context window in tokens (e.g. 128000):"
 
 	case wizardStepConfigName:
 		w.prompt = "Enter config name (key in modelConfig map, e.g. claude):"
@@ -200,6 +206,7 @@ func (w *ConfigWizard) summaryText() string {
 		fmt.Fprintf(&sb, "  API key:      %s\n", w.keyValue)
 	}
 	fmt.Fprintf(&sb, "  Model name:   %s\n", w.modelName)
+	fmt.Fprintf(&sb, "  Context:      %d tokens\n", w.ctxWindow)
 	sudo := "off"
 	if w.sudoCache {
 		sudo = "on"
@@ -210,9 +217,10 @@ func (w *ConfigWizard) summaryText() string {
 
 func (w *ConfigWizard) save() error {
 	mc := config.ModelConfig{
-		Wire:      config.Wire(w.wire),
-		BaseURL:   w.baseURL,
-		ModelName: w.modelName,
+		Wire:          config.Wire(w.wire),
+		BaseURL:       w.baseURL,
+		ModelName:     w.modelName,
+		ContextWindow: w.ctxWindow,
 	}
 	if w.keySource == "env" {
 		mc.APIKeyEnv = w.keyValue
@@ -341,7 +349,7 @@ func marshalNoEscape(v any) ([]byte, error) {
 func (w *ConfigWizard) Render(width int) []string {
 	var lines []string
 	stepNum := int(w.step) + 1
-	lines = append(lines, fmt.Sprintf("Setup Wizard (step %d/10)", stepNum))
+	lines = append(lines, fmt.Sprintf("Setup Wizard (step %d/11)", stepNum))
 	lines = append(lines, "")
 	lines = append(lines, WrapText(w.prompt, width)...)
 	if w.errMsg != "" {
@@ -376,6 +384,13 @@ func (w *ConfigWizard) HandleInput(msg tea.KeyMsg) tea.Cmd {
 			w.keyValue = val
 		case wizardStepModelName:
 			w.modelName = val
+		case wizardStepContextWindow:
+			n, err := strconv.Atoi(strings.ReplaceAll(val, "_", ""))
+			if err != nil || n <= 0 {
+				w.errMsg = "Enter a whole number of tokens greater than 0."
+				return nil
+			}
+			w.ctxWindow = n
 		case wizardStepConfigName:
 			w.configName = val
 		}

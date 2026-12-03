@@ -227,8 +227,8 @@ func drainPendingSwap(a *agent.Agent, fe agent.Frontend) {
 // applyModelConfig makes cfg (named name) the active model: it sets the
 // client and the model settings on state. Unset maxTokens gets the startup
 // default; thinking is resolved and checked by config.ResolveThinking. On an
-// invalid config it returns an error and leaves state unchanged. It returns
-// the context window to show.
+// invalid config (including a missing contextWindow) it returns an error and
+// leaves state unchanged. It returns the context window.
 func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelConfig, client common.Client) (int, error) {
 	thinking, thinkingBudget, err := config.ResolveThinking(name, cfg)
 	if err != nil {
@@ -236,6 +236,9 @@ func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelCo
 	}
 	if err := config.ValidateMaxTokensField(name, cfg); err != nil {
 		return 0, err
+	}
+	if cfg.ContextWindow <= 0 {
+		return 0, fmt.Errorf("model config %q: contextWindow is required (the model's context window in tokens)", name)
 	}
 	maxTokens := cfg.MaxTokens
 	if maxTokens <= 0 {
@@ -250,11 +253,19 @@ func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelCo
 		ThinkingBudget:  thinkingBudget,
 		ReasoningEffort: cfg.ReasoningEffort,
 	})
-	ctxWin := cfg.ContextWindow
-	if ctxWin <= 0 {
-		ctxWin = config.DefaultContextWindow
+	return cfg.ContextWindow, nil
+}
+
+// compactConfig builds the agent's auto-compaction settings.
+func compactConfig(settings config.Settings, contextWindow int) agent.CompactConfig {
+	c := settings.Compaction()
+	return agent.CompactConfig{
+		Enabled:       c.Enabled,
+		Mode:          c.Mode,
+		TriggerPct:    c.TriggerPct,
+		Leftover:      c.Leftover,
+		ContextWindow: contextWindow,
 	}
-	return ctxWin, nil
 }
 
 // defaultSystemPrompt is used when settings.systemPrompt is empty. What it
@@ -531,22 +542,6 @@ func main() {
 			fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
 			os.Exit(1)
 		}
-		compactCfg := agent.CompactConfig{
-			Enabled:       settings.AutoCompact,
-			Mode:          settings.AutoCompactMode,
-			TriggerPct:    settings.AutoCompactPct,
-			Leftover:      settings.AutoCompactLeftover,
-			ContextWindow: contextWindow,
-		}
-		if compactCfg.Mode == "" {
-			compactCfg.Mode = "percentage"
-		}
-		if compactCfg.TriggerPct <= 0 {
-			compactCfg.TriggerPct = config.DefaultAutoCompactPct
-		}
-		if compactCfg.Leftover <= 0 {
-			compactCfg.Leftover = config.DefaultAutoCompactLeftover
-		}
 
 		a := &agent.Agent{
 			Tools:         registry,
@@ -554,7 +549,7 @@ func main() {
 			Frontend:      hfe,
 			State:         state,
 			System:        systemPrompt,
-			CompactCfg:    compactCfg,
+			CompactCfg:    compactConfig(settings, contextWindow),
 			CompactPrompt: settings.AutoCompactPrompt,
 			RetryBackoff:  llm.Backoff(settings.RetryBackoffMs),
 			Home:          home,
@@ -720,30 +715,13 @@ func main() {
 		systemPrompt = settings.SystemPrompt
 	}
 
-	compactCfg := agent.CompactConfig{
-		Enabled:       settings.AutoCompact,
-		Mode:          settings.AutoCompactMode,
-		TriggerPct:    settings.AutoCompactPct,
-		Leftover:      settings.AutoCompactLeftover,
-		ContextWindow: contextWindow,
-	}
-	if compactCfg.Mode == "" {
-		compactCfg.Mode = "percentage"
-	}
-	if compactCfg.TriggerPct <= 0 {
-		compactCfg.TriggerPct = config.DefaultAutoCompactPct
-	}
-	if compactCfg.Leftover <= 0 {
-		compactCfg.Leftover = config.DefaultAutoCompactLeftover
-	}
-
 	a := &agent.Agent{
 		Tools:         registry,
 		Guard:         g,
 		Frontend:      fe,
 		State:         state,
 		System:        systemPrompt,
-		CompactCfg:    compactCfg,
+		CompactCfg:    compactConfig(settings, contextWindow),
 		CompactPrompt: settings.AutoCompactPrompt,
 		RetryBackoff:  llm.Backoff(settings.RetryBackoffMs),
 		Home:          home,

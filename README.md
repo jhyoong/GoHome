@@ -94,7 +94,7 @@ Auto-compaction automatically summarizes your conversation history when the cont
 
 ```json
 {
-  "autoCompact": false,
+  "autoCompact": true,
   "autoCompactMode": "percentage",
   "autoCompactPct": 0.80,
   "autoCompactLeftover": 32000,
@@ -104,8 +104,8 @@ Auto-compaction automatically summarizes your conversation history when the cont
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `autoCompact` | `bool` | `false` | Enable automatic compaction |
-| `autoCompactMode` | `string` | `"percentage"` | Trigger mode: `"percentage"` or `"leftover"` |
+| `autoCompact` | `bool` | `true` | Enable automatic compaction. Set `false` to turn it off |
+| `autoCompactMode` | `string` | `"percentage"` | Trigger mode: `"percentage"` or `"leftover"`. Any other value stops `gohome` at startup |
 | `autoCompactPct` | `float64` | `0.80` | For percentage mode: compaction triggers when used tokens ≥ `contextWindow × autoCompactPct` |
 | `autoCompactLeftover` | `int` | `32000` | For leftover mode: compaction triggers when remaining tokens < `autoCompactLeftover` |
 | `autoCompactPrompt` | `string` | (built-in) | Custom prompt for the summarization LLM call. Empty uses the default prompt. |
@@ -159,7 +159,7 @@ Auto-compaction automatically summarizes your conversation history when the cont
   "contextCritPct": 0.95,
   "retryBackoffMs": [250, 1000, 2000],
   "renderThrottleMs": 0,
-  "autoCompact": false,
+  "autoCompact": true,
   "autoCompactMode": "percentage",
   "autoCompactPct": 0.80,
   "autoCompactLeftover": 32000,
@@ -192,7 +192,7 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | `apiKey` | — | Literal API key (use `apiKeyEnv` instead to avoid storing secrets) |
 | `apiKeyEnv` | — | Environment variable name whose value is used as the API key |
 | `modelName` | — | Model name sent to the LLM provider |
-| `contextWindow` | `128000` | Context window size in tokens. Used for the usage display and to decide when auto-compaction runs |
+| `contextWindow` | (required) | Context window size in tokens. Used for the usage display and to decide when auto-compaction runs. A model config without it stops `gohome` at startup |
 | `maxTokens` | `16384` | Max output tokens per LLM turn |
 | `maxTokensField` | `"max_tokens"` | OpenAI wire only: the request field that carries the output limit, `"max_tokens"` or `"max_completion_tokens"` (needed by newer OpenAI models). Any other value is a config error. Ignored on the Anthropic wire |
 | `promptCache` | `false` | Anthropic wire only: turn on prompt caching. gohome marks the system prompt (which also caches the tools) and the last message with `cache_control`, so each turn reads the previous turn's prefix at a lower cost. Prompts shorter than the model's minimum cacheable length (512 to 4096 tokens, depending on the model) are not cached. Cache reads and writes show in the turn stats and in `/tokens`. Ignored on the OpenAI wire |

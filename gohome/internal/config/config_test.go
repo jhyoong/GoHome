@@ -52,15 +52,15 @@ func TestLoad_MergesGlobalAndProject(t *testing.T) {
 
 	global := Settings{
 		ModelConfig: map[string]ModelConfig{
-			"shared":      {Wire: WireAnthropic, BaseURL: "http://global", ModelName: "g"},
-			"only-global": {Wire: WireOpenAI, BaseURL: "http://og", ModelName: "og"},
+			"shared":      {Wire: WireAnthropic, BaseURL: "http://global", ModelName: "g", ContextWindow: 8000},
+			"only-global": {Wire: WireOpenAI, BaseURL: "http://og", ModelName: "og", ContextWindow: 8000},
 		},
 		DefaultModel: "shared",
 	}
 	project := Settings{
 		ModelConfig: map[string]ModelConfig{
-			"shared":       {Wire: WireOpenAI, BaseURL: "http://project", ModelName: "p"},
-			"only-project": {Wire: WireAnthropic, BaseURL: "http://op", ModelName: "op"},
+			"shared":       {Wire: WireOpenAI, BaseURL: "http://project", ModelName: "p", ContextWindow: 8000},
+			"only-project": {Wire: WireAnthropic, BaseURL: "http://op", ModelName: "op", ContextWindow: 8000},
 		},
 		DefaultModel: "shared",
 	}
@@ -274,6 +274,7 @@ func TestLoad_ModelConfigMaxTokensAndThinkingBudget(t *testing.T) {
 				ModelName:      "m",
 				MaxTokens:      8192,
 				ThinkingBudget: 4096,
+				ContextWindow:  32000,
 			},
 		},
 		DefaultModel: "main",
@@ -690,10 +691,10 @@ func TestLoad_ModelConfigMergedFieldByField(t *testing.T) {
 	g := writeRaw(t, dir, "g.json", `{"modelConfig": {
 		"a": {"wire": "openai", "baseURL": "http://g", "modelName": "m", "apiKeyEnv": "K", "contextWindow": 32000,
 		      "headers": {"X-One": "1", "X-Two": "2"}},
-		"b": {"wire": "anthropic", "baseURL": "http://b", "modelName": "mb"}}}`)
+		"b": {"wire": "anthropic", "baseURL": "http://b", "modelName": "mb", "contextWindow": 8000}}}`)
 	p := writeRaw(t, dir, "p.json", `{"modelConfig": {
 		"a": {"baseURL": "http://p", "headers": {"X-Two": "two"}},
-		"c": {"wire": "openai", "baseURL": "http://c", "modelName": "mc"}}}`)
+		"c": {"wire": "openai", "baseURL": "http://c", "modelName": "mc", "contextWindow": 8000}}}`)
 
 	s, err := Load(g, p)
 	if err != nil {
@@ -755,7 +756,7 @@ func TestLoad_WrongTypeIsError(t *testing.T) {
 
 func TestLoadAnnotated_PartialProjectBlock(t *testing.T) {
 	dir := t.TempDir()
-	g := writeRaw(t, dir, "g.json", `{"shellTimeoutMs": 5000, "modelConfig": {"a": {"wire": "openai", "baseURL": "http://g", "modelName": "m"}, "b": {"wire": "openai", "baseURL": "http://b", "modelName": "m"}}}`)
+	g := writeRaw(t, dir, "g.json", `{"shellTimeoutMs": 5000, "modelConfig": {"a": {"wire": "openai", "baseURL": "http://g", "modelName": "m", "contextWindow": 8000}, "b": {"wire": "openai", "baseURL": "http://b", "modelName": "m", "contextWindow": 8000}}}`)
 	p := writeRaw(t, dir, "p.json", `{"shellTimeoutMs": 0, "modelConfig": {"a": {"baseURL": "http://p"}}}`)
 
 	a, err := LoadAnnotated(g, p)
@@ -770,5 +771,61 @@ func TestLoadAnnotated_PartialProjectBlock(t *testing.T) {
 	}
 	if a.ModelSources["a"] != SourceProject || a.ModelSources["b"] != SourceGlobal {
 		t.Errorf("model sources = %v, want a=project b=global", a.ModelSources)
+	}
+}
+
+func TestLoad_ContextWindowRequired(t *testing.T) {
+	dir := t.TempDir()
+	g := writeRaw(t, dir, "g.json", `{"modelConfig": {"a": {"wire": "openai", "baseURL": "http://g", "modelName": "m"}}}`)
+	_, err := Load(g, "")
+	if err == nil || !strings.Contains(err.Error(), `"a": contextWindow is required`) {
+		t.Errorf("err = %v, want contextWindow required for a", err)
+	}
+	// A project entry can supply the missing field.
+	p := writeRaw(t, dir, "p.json", `{"modelConfig": {"a": {"contextWindow": 16000}}}`)
+	if _, err := Load(g, p); err != nil {
+		t.Errorf("Load with project contextWindow: %v", err)
+	}
+}
+
+func TestLoad_AutoCompactOnByDefault(t *testing.T) {
+	s, err := Load("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.AutoCompact {
+		t.Error("AutoCompact = false, want true when no file sets it")
+	}
+	dir := t.TempDir()
+	g := writeRaw(t, dir, "g.json", `{"autoCompact": false}`)
+	if s, _ = Load(g, ""); s.AutoCompact {
+		t.Error("AutoCompact = true, want false when the file turns it off")
+	}
+}
+
+func TestLoad_AutoCompactModeChecked(t *testing.T) {
+	dir := t.TempDir()
+	g := writeRaw(t, dir, "g.json", `{"autoCompactMode": "percent"}`)
+	if _, err := Load(g, ""); err == nil || !strings.Contains(err.Error(), "autoCompactMode") {
+		t.Errorf("err = %v, want an autoCompactMode error", err)
+	}
+	for _, mode := range []string{"", "percentage", "leftover"} {
+		g := writeRaw(t, dir, "ok.json", `{"autoCompactMode": "`+mode+`"}`)
+		if _, err := Load(g, ""); err != nil {
+			t.Errorf("mode %q: %v", mode, err)
+		}
+	}
+}
+
+func TestSettings_Compaction(t *testing.T) {
+	got := Settings{AutoCompact: true}.Compaction()
+	want := Compaction{Enabled: true, Mode: CompactModePercentage, TriggerPct: DefaultAutoCompactPct, Leftover: DefaultAutoCompactLeftover}
+	if got != want {
+		t.Errorf("defaults: got %+v, want %+v", got, want)
+	}
+	got = Settings{AutoCompactMode: "leftover", AutoCompactPct: 0.5, AutoCompactLeftover: 1000, AutoCompactPrompt: "p"}.Compaction()
+	want = Compaction{Mode: CompactModeLeftover, TriggerPct: 0.5, Leftover: 1000, Prompt: "p"}
+	if got != want {
+		t.Errorf("set values: got %+v, want %+v", got, want)
 	}
 }

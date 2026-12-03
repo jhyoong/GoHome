@@ -76,11 +76,28 @@ func TestConfigWizard_FullFlow(t *testing.T) {
 		w.HandleInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
 	}
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
-	if w.step != wizardStepConfigName {
-		t.Fatalf("after model name: step = %d, want %d", w.step, wizardStepConfigName)
+	if w.step != wizardStepContextWindow {
+		t.Fatalf("after model name: step = %d, want %d", w.step, wizardStepContextWindow)
 	}
 
-	// Step 6: type config name + Enter
+	// Step 6: context window. Text is rejected; a number moves on.
+	for _, r := range "big" {
+		w.HandleInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
+	if w.step != wizardStepContextWindow || w.errMsg == "" {
+		t.Fatalf("non-number context window: step = %d errMsg = %q, want to stay with an error", w.step, w.errMsg)
+	}
+	w.textBuf = ""
+	for _, r := range "200000" {
+		w.HandleInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
+	if w.step != wizardStepConfigName {
+		t.Fatalf("after context window: step = %d, want %d", w.step, wizardStepConfigName)
+	}
+
+	// Step 7: type config name + Enter
 	for _, r := range "claude" {
 		w.HandleInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
 	}
@@ -121,6 +138,9 @@ func TestConfigWizard_FullFlow(t *testing.T) {
 	if mc.Wire != config.WireAnthropic {
 		t.Errorf("wire: got %q, want anthropic", mc.Wire)
 	}
+	if mc.ContextWindow != 200000 {
+		t.Errorf("contextWindow: got %d, want 200000", mc.ContextWindow)
+	}
 	if mc.APIKeyEnv != "ANTHROPIC_API_KEY" {
 		t.Errorf("apiKeyEnv: got %q, want ANTHROPIC_API_KEY", mc.APIKeyEnv)
 	}
@@ -138,7 +158,7 @@ func TestConfigWizard_SudoCacheYes(t *testing.T) {
 	w := NewConfigWizard(func() {}, func(string) {})
 	w.outputPath = outPath
 	w.wire, w.baseURL, w.keySource, w.keyValue = "anthropic", "http://x", "env", "K"
-	w.modelName, w.configName = "m", "c"
+	w.modelName, w.ctxWindow, w.configName = "m", 32000, "c"
 	w.step = wizardStepSudoCache
 	w.buildStep()
 
@@ -243,7 +263,7 @@ func wizardAtConfirm(outPath string) *ConfigWizard {
 	w := NewConfigWizard(func() {}, func(string) {})
 	w.outputPath = outPath
 	w.wire, w.baseURL, w.keySource, w.keyValue = "anthropic", "http://x", "literal", "secret"
-	w.modelName, w.configName = "m", "c"
+	w.modelName, w.ctxWindow, w.configName = "m", 32000, "c"
 	w.step = wizardStepConfirm
 	w.buildStep()
 	return w
@@ -305,7 +325,7 @@ func TestConfigWizard_SaveFailureStaysAndShowsError(t *testing.T) {
 	w := NewConfigWizard(func() {}, func(string) { saved = true })
 	w.outputPath = filepath.Join(blocker, "settings.json") // parent is a file
 	w.wire, w.baseURL, w.keySource, w.keyValue = "anthropic", "http://x", "env", "K"
-	w.modelName, w.configName = "m", "c"
+	w.modelName, w.ctxWindow, w.configName = "m", 32000, "c"
 	w.step = wizardStepConfirm
 	w.buildStep()
 
@@ -378,7 +398,7 @@ func TestStartupWizard_ShowsDenylistOfferAfterSave(t *testing.T) {
 		t.Fatalf("activeModal = %T, want *ConfigWizard", m.activeModal)
 	}
 	w.wire, w.baseURL, w.keySource, w.keyValue = "anthropic", "http://x", "literal", "secret"
-	w.modelName, w.configName = "m", "c"
+	w.modelName, w.ctxWindow, w.configName = "m", 32000, "c"
 	w.step = wizardStepConfirm
 	w.buildStep()
 
@@ -432,7 +452,7 @@ func TestConfigWizard_DenylistShowsConfirmation(t *testing.T) {
 	}
 	want := filepath.Join(filepath.Dir(outPath), "denylist.json")
 	joined := StripAnsi(strings.Join(w.Render(200), "\n"))
-	if !strings.Contains(joined, "step 10/10") || !strings.Contains(joined, "Wrote "+want) {
+	if !strings.Contains(joined, "step 11/11") || !strings.Contains(joined, "Wrote "+want) {
 		t.Errorf("render missing confirmation:\n%s", joined)
 	}
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})

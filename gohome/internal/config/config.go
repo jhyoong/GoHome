@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 )
 
 // ErrNoAPIKey is returned when a model config has no usable API key.
@@ -23,12 +24,13 @@ const (
 
 // ModelConfig holds connection details for a single LLM model config.
 type ModelConfig struct {
-	Wire            Wire              `json:"wire"`
-	BaseURL         string            `json:"baseURL"`
-	APIKey          string            `json:"apiKey,omitempty"`
-	APIKeyEnv       string            `json:"apiKeyEnv,omitempty"`
-	ModelName       string            `json:"modelName"`
-	ContextWindow   int               `json:"contextWindow,omitempty"`
+	Wire          Wire   `json:"wire"`
+	BaseURL       string `json:"baseURL"`
+	APIKey        string `json:"apiKey,omitempty"`
+	APIKeyEnv     string `json:"apiKeyEnv,omitempty"`
+	ModelName     string `json:"modelName"`
+	ContextWindow int    `json:"contextWindow,omitempty"` // required
+
 	MaxTokens       int               `json:"maxTokens,omitempty"`
 	MaxTokensField  string            `json:"maxTokensField,omitempty"`
 	PromptCache     bool              `json:"promptCache,omitempty"`
@@ -234,14 +236,77 @@ func Load(globalPath, projectPath string) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
-	var s Settings
+	// Keys that neither file sets keep these values.
+	s := Settings{AutoCompact: true}
 	if err := json.Unmarshal(data, &s); err != nil {
 		return Settings{}, fmt.Errorf("merge %s and %s: %w", globalPath, projectPath, err)
 	}
 	if s.ModelConfig == nil {
 		s.ModelConfig = make(map[string]ModelConfig)
 	}
+	if err := s.validate(); err != nil {
+		return Settings{}, err
+	}
 	return s, nil
+}
+
+// validate checks the merged settings: every model config needs a
+// contextWindow, and autoCompactMode must be a known mode.
+func (s Settings) validate() error {
+	names := make([]string, 0, len(s.ModelConfig))
+	for name := range s.ModelConfig {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if s.ModelConfig[name].ContextWindow <= 0 {
+			return fmt.Errorf("model config %q: contextWindow is required (the model's context window in tokens)", name)
+		}
+	}
+	switch s.AutoCompactMode {
+	case "", CompactModePercentage, CompactModeLeftover:
+	default:
+		return fmt.Errorf("autoCompactMode %q is not valid (use %q or %q)",
+			s.AutoCompactMode, CompactModePercentage, CompactModeLeftover)
+	}
+	return nil
+}
+
+// Auto-compaction trigger modes.
+const (
+	CompactModePercentage = "percentage"
+	CompactModeLeftover   = "leftover"
+)
+
+// Compaction holds the auto-compaction settings with defaults applied.
+type Compaction struct {
+	Enabled    bool
+	Mode       string
+	TriggerPct float64
+	Leftover   int
+	Prompt     string // empty means the built-in prompt
+}
+
+// Compaction returns the auto-compaction settings of s. An empty mode and
+// a zero or negative pct or leftover get their defaults.
+func (s Settings) Compaction() Compaction {
+	c := Compaction{
+		Enabled:    s.AutoCompact,
+		Mode:       s.AutoCompactMode,
+		TriggerPct: s.AutoCompactPct,
+		Leftover:   s.AutoCompactLeftover,
+		Prompt:     s.AutoCompactPrompt,
+	}
+	if c.Mode == "" {
+		c.Mode = CompactModePercentage
+	}
+	if c.TriggerPct <= 0 {
+		c.TriggerPct = DefaultAutoCompactPct
+	}
+	if c.Leftover <= 0 {
+		c.Leftover = DefaultAutoCompactLeftover
+	}
+	return c
 }
 
 // ResolveAPIKey returns the API key for the given model config.
