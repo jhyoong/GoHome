@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -113,5 +114,59 @@ func TestAllowsParenOnWindows(t *testing.T) {
 func TestValidatePatternKeepsWordBoundary(t *testing.T) {
 	if _, err := ValidatePattern(`^\bash`); err != nil {
 		t.Errorf("unexpected error: %v", err)
+	}
+}
+
+// boundedEscapes are patterns that leave a partial script or wrapped-command
+// word open with bounded repeats or many wildcard characters. Each could
+// match a path that leaves the script directory.
+var boundedEscapes = []string{
+	"^bash scripts/.{0,500}", "^bash s.{0,300}", `^bash scripts/\S{1,64}`, "^bash scripts/(build.sh|.{0,200})",
+	"^bash s(?:.{0,30}){0,30}", "^bash scripts/.{0,1000}", "^bash scripts/" + strings.Repeat(".", 19),
+	"^bash scripts/" + strings.Repeat(".?", 20), "^bash scripts/.?", "^bash scripts/x...", `^bash scripts/[a-z]?`,
+	"^timeout 5 s.{0,100}", "^timeout 5 g...", "^python manage.py .*", "^sudo apt.*",
+}
+
+func TestValidatePatternRefusesBoundedEscapes(t *testing.T) {
+	for _, p := range boundedEscapes {
+		if _, err := ValidatePattern(p); err == nil {
+			t.Errorf("ValidatePattern(%q): want error", p)
+		}
+	}
+}
+
+func TestValidatePatternPartialWordRules(t *testing.T) {
+	warn := []string{"^bash scripts/build.sh", "^python -m pytest", `^bash scripts/build\.sh .*`, "^bash scripts/b.ild.sh", "^timeout 5 go test"}
+	for _, p := range warn {
+		if w, err := ValidatePattern(p); err != nil || w == "" {
+			t.Errorf("ValidatePattern(%q) = %q, %v; want warning, nil", p, w, err)
+		}
+	}
+	plain := []string{"^git status", "^go test", "^ls", "^npm run build", "^make", "^go test.*", "^git .*", "^ls.*"}
+	for _, p := range plain {
+		if w, err := ValidatePattern(p); err != nil || w != "" {
+			t.Errorf("ValidatePattern(%q) = %q, %v; want empty, nil", p, w, err)
+		}
+	}
+}
+
+func TestCheckBoundedEscapeNotWhitelisted(t *testing.T) {
+	const pat = "^bash scripts/.{0,500}"
+	wl := whitelistWith(t, nil, []string{pat})
+	w := wl.Warnings()
+	if len(w) != 1 || !strings.Contains(w[0], pat) || !strings.Contains(w[0], "skipped") {
+		t.Errorf("Warnings = %v; want one skipped entry for %q", w, pat)
+	}
+	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}
+	g := NewGuard(wl, fe, nil)
+	dec, err := g.Check(context.Background(), "s", "shell", shellInput("bash scripts/../../tmp/evil.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dec.Allow || dec.Reason == "whitelisted" {
+		t.Errorf("Check = %+v; want not whitelisted", dec)
+	}
+	if !fe.called {
+		t.Error("want the user to be asked")
 	}
 }

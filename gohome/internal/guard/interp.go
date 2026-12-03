@@ -101,16 +101,17 @@ func ValidatePattern(pat string) (warning string, err error) {
 	}
 	// The pattern is anchored as a whole, so each top-level alternative is a
 	// separate rule.
-	branches := []*syntax.Regexp{parsed.Simplify()}
-	if branches[0].Op == syntax.OpAlternate {
-		branches = branches[0].Sub
+	branches := []*syntax.Regexp{parsed}
+	if parsed.Op == syntax.OpAlternate {
+		branches = parsed.Sub
 	}
-	for _, br := range branches {
+	for _, raw := range branches {
+		br := raw.Simplify()
 		prefix, complete := literalPrefix(br)
 		lw := literalWords{
 			words:        strings.Fields(prefix),
 			lastComplete: complete || strings.HasSuffix(prefix, " ") || strings.HasSuffix(prefix, "\t"),
-			unbounded:    hasUnboundedRepeat(br),
+			loose:        isLoose(raw) || isLoose(br),
 		}
 		w, err := lw.check(0, pat)
 		if err != nil {
@@ -127,7 +128,7 @@ func ValidatePattern(pat string) (warning string, err error) {
 type literalWords struct {
 	words        []string
 	lastComplete bool
-	unbounded    bool // the pattern has an unbounded repeat (*, +, {n,})
+	loose        bool // the pattern can match more than a fixed, nearly literal text
 }
 
 func (lw literalWords) isComplete(i int) bool {
@@ -169,8 +170,8 @@ func (lw literalWords) check(i int, pat string) (string, error) {
 				(strings.HasPrefix(w, "/") && (cmd == "cmd" || cmd == "pwsh" || cmd == "powershell"))
 			if !isFlag {
 				// A partly known word names a script only if the rest of the
-				// pattern is bounded. After python -m it must name the module.
-				if !lw.isComplete(j) && (lw.unbounded || lw.words[j-1] == "-m") {
+				// pattern is not loose. After python -m it must name the module.
+				if !lw.isComplete(j) && (lw.loose || lw.words[j-1] == "-m") {
 					return refuse(cmd)
 				}
 				return runsCodeWarning(cmd), nil
@@ -193,7 +194,7 @@ func (lw literalWords) check(i int, pat string) (string, error) {
 			if p := lw.words[j-1]; j-1 > i && strings.HasPrefix(p, "-") && !strings.Contains(p, "=") {
 				continue // value of the previous flag
 			}
-			if !lw.isComplete(j) && lw.unbounded {
+			if !lw.isComplete(j) && lw.loose {
 				return refuse(cmd)
 			}
 			if _, err := lw.check(j, pat); err != nil {
@@ -294,20 +295,29 @@ func literalPrefix(parsed *syntax.Regexp) (prefix string, complete bool) {
 	return sb.String(), true
 }
 
-// hasUnboundedRepeat reports whether re contains *, + or {n,} anywhere.
-func hasUnboundedRepeat(re *syntax.Regexp) bool {
-	switch re.Op {
-	case syntax.OpStar, syntax.OpPlus:
-		return true
-	case syntax.OpRepeat:
-		if re.Max == -1 {
+// maxWildcards is how many single-character wildcards (., \S, [a-z] and
+// the like) may follow a partly known script or command word.
+const maxWildcards = 2
+
+// isLoose reports whether re has any repeat (*, +, ?, {n,m}) or more than
+// maxWildcards single-character wildcards, counted across all alternatives.
+// Such a pattern can stretch a partly known script name into another path.
+func isLoose(re *syntax.Regexp) bool {
+	wildcards := 0
+	var walk func(*syntax.Regexp) bool
+	walk = func(re *syntax.Regexp) bool {
+		switch re.Op {
+		case syntax.OpStar, syntax.OpPlus, syntax.OpQuest, syntax.OpRepeat:
 			return true
+		case syntax.OpAnyChar, syntax.OpAnyCharNotNL, syntax.OpCharClass:
+			wildcards++
 		}
-	}
-	for _, sub := range re.Sub {
-		if hasUnboundedRepeat(sub) {
-			return true
+		for _, sub := range re.Sub {
+			if walk(sub) {
+				return true
+			}
 		}
+		return false
 	}
-	return false
+	return walk(re) || wildcards > maxWildcards
 }
