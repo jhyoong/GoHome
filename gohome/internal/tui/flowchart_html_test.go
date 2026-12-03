@@ -15,12 +15,12 @@ import (
 
 func TestMermaidLabelEscaping(t *testing.T) {
 	got := mermaidLabel(`a "b" <c> (*G).f [x] {y} |z|`)
-	for _, raw := range []string{`"`, "<", ">", "|", "[", "]", "{", "}"} {
+	for _, raw := range []string{`"`, "<", ">", "|", "[", "]", "{", "}", "(", ")"} {
 		if strings.Contains(got, raw) {
 			t.Errorf("mermaidLabel left raw %q in %q", raw, got)
 		}
 	}
-	for _, code := range []string{"#quot;", "#lt;", "#gt;", "#124;", "#91;", "#93;", "#123;", "#125;"} {
+	for _, code := range []string{"#quot;", "#lt;", "#gt;", "#124;", "#91;", "#93;", "#123;", "#125;", "#40;", "#41;"} {
 		if !strings.Contains(got, code) {
 			t.Errorf("mermaidLabel output %q lacks %q", got, code)
 		}
@@ -33,13 +33,14 @@ func TestAreaMermaidCrossEdge(t *testing.T) {
 			Screen: &fcScreen{Marker: "x", Build: func(m *tui.Model) *tui.Model { return m }}},
 		{ID: "b1", Area: "tools", Label: "B one"},
 	}
-	edges := []fcEdge{{From: "a1", To: "b1", Label: "allow"}}
+	edges := []fcEdge{{From: "a1", To: "b1", Label: "allow"}, {From: "b1", To: "a1", Label: "back"}}
 	got := areaMermaid("guard", nodes, edges)
 	for _, want := range []string{
 		`click a1 "#screen-a1"`,
-		"b1__ext",
-		`click b1__ext "#area-tools"`,
-		"-->|allow|",
+		`a1 -->|allow| b1__to`,
+		`click b1__to "#area-tools"`,
+		`b1__from -->|back| a1`,
+		`click b1__from "#area-tools"`,
 		"<br/><small>",
 	} {
 		if !strings.Contains(got, want) {
@@ -106,7 +107,7 @@ func TestFlowchart(t *testing.T) {
 
 var mermaidEscaper = strings.NewReplacer(
 	"#", "#35;", "&", "#38;", `"`, "#quot;", "<", "#lt;", ">", "#gt;", "|", "#124;",
-	"[", "#91;", "]", "#93;", "{", "#123;", "}", "#125;", "\n", " ",
+	"[", "#91;", "]", "#93;", "{", "#123;", "}", "#125;", "(", "#40;", ")", "#41;", "\n", " ",
 )
 
 // mermaidLabel escapes s for use inside a quoted Mermaid label.
@@ -174,8 +175,8 @@ func areaMermaid(area string, nodes []fcNode, edges []fcEdge) string {
 		}
 	}
 	stubs := map[string]bool{}
-	stub := func(n fcNode, text string) string {
-		id := n.ID + "__ext"
+	stub := func(n fcNode, suffix, text string) string {
+		id := n.ID + suffix
 		if !stubs[id] {
 			stubs[id] = true
 			fmt.Fprintf(&sb, "  %s[\"%s\"]\n  click %s \"#area-%s\"\n  class %s ext\n", id, mermaidLabel(text), id, n.Area, id)
@@ -189,10 +190,10 @@ func areaMermaid(area string, nodes []fcNode, edges []fcEdge) string {
 		}
 		fromID, toID := from.ID, to.ID
 		if from.Area != area {
-			fromID = stub(from, fcAreaTitle(from.Area)+": "+from.Label+" ->")
+			fromID = stub(from, "__from", fcAreaTitle(from.Area)+": "+from.Label+" ->")
 		}
 		if to.Area != area {
-			toID = stub(to, "-> "+fcAreaTitle(to.Area)+": "+to.Label)
+			toID = stub(to, "__to", "-> "+fcAreaTitle(to.Area)+": "+to.Label)
 		}
 		if e.Label != "" {
 			fmt.Fprintf(&sb, "  %s -->|%s| %s\n", fromID, mermaidLabel(e.Label), toID)

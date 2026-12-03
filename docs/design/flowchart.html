@@ -73,7 +73,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_modes[&quot;--auto with --yolo: usage error&lt;br/&gt;&lt;small&gt;cmd/gohome.validateModeFlags&lt;/small&gt;&quot;]
   st_approve[&quot;--approve only with --prompt; pick the headless policy&lt;br/&gt;&lt;small&gt;cmd/gohome.resolveApprove&lt;/small&gt;&quot;]
   st_settings[&quot;Load settings: global, then project on top&lt;br/&gt;&lt;small&gt;internal/config.Load&lt;/small&gt;&quot;]
-  st_model[&quot;Pick the model config (--model or defaultModel)&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
+  st_model[&quot;Pick the model config #40;--model or defaultModel#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_model_missing[&quot;No model configs and interactive: run the wizard; otherwise exit with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_validate[&quot;Check thinking and maxTokensField; build the client&lt;br/&gt;&lt;small&gt;internal/config.ResolveThinking&lt;/small&gt;&quot;]
   st_guard[&quot;Load whitelist and denylist; register tools&lt;br/&gt;&lt;small&gt;internal/guard.LoadDenylist&lt;/small&gt;&quot;]
@@ -82,7 +82,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_split[&quot;--prompt set?&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_classifier[&quot;Set up the auto classifier; apply --yolo and --auto&lt;br/&gt;&lt;small&gt;cmd/gohome.setupClassifier&lt;/small&gt;&quot;]
   st_children[&quot;Resumed: show its history and its subagent sessions&lt;br/&gt;&lt;small&gt;cmd/gohome.loadChildren&lt;/small&gt;&quot;]
-  st_wizard[&quot;First run: config wizard writes settings&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).ShowStartupWizard&lt;/small&gt;&quot;]
+  st_wizard[&quot;First run: config wizard writes settings&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.ShowStartupWizard&lt;/small&gt;&quot;]
   click st_wizard &quot;#screen-st_wizard&quot;
   class st_wizard hasScreen
   st_loop[&quot;Agent goroutine: wait for input, run, apply a queued session swap&lt;br/&gt;&lt;small&gt;cmd/gohome.runLoop&lt;/small&gt;&quot;]
@@ -96,103 +96,106 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_model --&gt;|found| st_validate
   st_validate --&gt; st_guard
   st_guard --&gt; st_resume
-  ss_load__ext[&quot;-#gt; Session state: Load: replay the JSONL into history&quot;]
-  click ss_load__ext &quot;#area-session_state&quot;
-  class ss_load__ext ext
-  st_resume --&gt;|found| ss_load__ext
+  ss_load__to[&quot;-#gt; Session state: Load: replay the JSONL into history&quot;]
+  click ss_load__to &quot;#area-session_state&quot;
+  class ss_load__to ext
+  st_resume --&gt;|found| ss_load__to
   st_resume --&gt;|none| st_new
-  ss_load__ext --&gt; st_split
+  ss_load__from[&quot;Session state: Load: replay the JSONL into history -#gt;&quot;]
+  click ss_load__from &quot;#area-session_state&quot;
+  class ss_load__from ext
+  ss_load__from --&gt; st_split
   st_new --&gt; st_split
   st_split --&gt;|no: TUI| st_classifier
   st_classifier --&gt;|resumed| st_children
   st_classifier --&gt; st_loop
   st_children --&gt; st_loop
   st_wizard --&gt;|saved| st_loop
-  r_start__ext[&quot;-#gt; Agent loop: Run starts: session marked busy&quot;]
-  click r_start__ext &quot;#area-agent_loop&quot;
-  class r_start__ext ext
-  st_loop --&gt;|input| r_start__ext
-  r_done__ext[&quot;Agent loop: Run done: session idle; queued messages are sent -#gt;&quot;]
-  click r_done__ext &quot;#area-agent_loop&quot;
-  class r_done__ext ext
-  r_done__ext --&gt; st_loop
-  ss_pending__ext[&quot;-#gt; Session state: Queued swap applied after the run&quot;]
-  click ss_pending__ext &quot;#area-session_state&quot;
-  class ss_pending__ext ext
-  st_loop --&gt;|after run| ss_pending__ext
-  ui_quit__ext[&quot;User input: /quit: exit -#gt;&quot;]
-  click ui_quit__ext &quot;#area-user_input&quot;
-  class ui_quit__ext ext
-  ui_quit__ext --&gt; st_exit
-  ui_send__ext[&quot;User input: Idle: send to the agent -#gt;&quot;]
-  click ui_send__ext &quot;#area-user_input&quot;
-  class ui_send__ext ext
-  ui_send__ext --&gt; st_loop
-  ss_writer__ext[&quot;-#gt; Session state: Messages, approvals and results are written to the session JSONL&quot;]
-  click ss_writer__ext &quot;#area-session_state&quot;
-  class ss_writer__ext ext
-  st_loop --&gt; ss_writer__ext
-  hl_run__ext[&quot;-#gt; Headless mode: Headless run: no TUI; Ctrl+C or SIGTERM cancels&quot;]
-  click hl_run__ext &quot;#area-headless&quot;
-  class hl_run__ext ext
-  st_split --&gt;|yes: headless| hl_run__ext
+  r_start__to[&quot;-#gt; Agent loop: Run starts: session marked busy&quot;]
+  click r_start__to &quot;#area-agent_loop&quot;
+  class r_start__to ext
+  st_loop --&gt;|input| r_start__to
+  r_done__from[&quot;Agent loop: Run done: session idle; queued messages are sent -#gt;&quot;]
+  click r_done__from &quot;#area-agent_loop&quot;
+  class r_done__from ext
+  r_done__from --&gt; st_loop
+  ss_pending__to[&quot;-#gt; Session state: Queued swap applied after the run&quot;]
+  click ss_pending__to &quot;#area-session_state&quot;
+  class ss_pending__to ext
+  st_loop --&gt;|after run| ss_pending__to
+  ui_quit__from[&quot;User input: /quit: exit -#gt;&quot;]
+  click ui_quit__from &quot;#area-user_input&quot;
+  class ui_quit__from ext
+  ui_quit__from --&gt; st_exit
+  ui_send__from[&quot;User input: Idle: send to the agent -#gt;&quot;]
+  click ui_send__from &quot;#area-user_input&quot;
+  class ui_send__from ext
+  ui_send__from --&gt; st_loop
+  ss_writer__to[&quot;-#gt; Session state: Messages, approvals and results are written to the session JSONL&quot;]
+  click ss_writer__to &quot;#area-session_state&quot;
+  class ss_writer__to ext
+  st_loop --&gt; ss_writer__to
+  hl_run__to[&quot;-#gt; Headless mode: Headless run: no TUI; Ctrl+C or SIGTERM cancels&quot;]
+  click hl_run__to &quot;#area-headless&quot;
+  class hl_run__to ext
+  st_split --&gt;|yes: headless| hl_run__to
 </pre></section>
 <section id="area-user_input"><h2>User input</h2>
 <p><a href="#overview">back to overview</a></p>
 <pre class="mermaid">flowchart TD
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
-  ui_editor[&quot;Type in the editor&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleNormalKey&lt;/small&gt;&quot;]
+  ui_editor[&quot;Type in the editor&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
   click ui_editor &quot;#screen-ui_editor&quot;
   class ui_editor hasScreen
-  ui_at[&quot;@query: file search popup; Tab or Enter inserts the path&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).confirmFileSearch&lt;/small&gt;&quot;]
+  ui_at[&quot;@query: file search popup; Tab or Enter inserts the path&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.confirmFileSearch&lt;/small&gt;&quot;]
   click ui_at &quot;#screen-ui_at&quot;
   class ui_at hasScreen
-  ui_ext[&quot;Ctrl+G: write the prompt in an external editor&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).openExternalEditor&lt;/small&gt;&quot;]
-  ui_enter[&quot;Enter&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleNormalKey&lt;/small&gt;&quot;]
-  ui_toggle[&quot;Empty editor: expand or collapse the selected tool or thinking entry&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleNormalKey&lt;/small&gt;&quot;]
-  ui_readonly[&quot;Finished subagent view or replaced session: read-only&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleNormalKey&lt;/small&gt;&quot;]
-  ui_child[&quot;Running subagent view: steer the subagent&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleNormalKey&lt;/small&gt;&quot;]
-  ui_busy[&quot;Main run active: steer (one waits), else queue (max 10)&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleNormalKey&lt;/small&gt;&quot;]
+  ui_ext[&quot;Ctrl+G: write the prompt in an external editor&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.openExternalEditor&lt;/small&gt;&quot;]
+  ui_enter[&quot;Enter&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
+  ui_toggle[&quot;Empty editor: expand or collapse the selected tool or thinking entry&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
+  ui_readonly[&quot;Finished subagent view or replaced session: read-only&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
+  ui_child[&quot;Running subagent view: steer the subagent&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
+  ui_busy[&quot;Main run active: steer #40;one waits#41;, else queue #40;max 10#41;; screen shows the queue&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
   click ui_busy &quot;#screen-ui_busy&quot;
   class ui_busy hasScreen
-  ui_send[&quot;Idle: send to the agent&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).sendInputCmd&lt;/small&gt;&quot;]
-  ui_ctrlc[&quot;Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleCtrlC&lt;/small&gt;&quot;]
-  ui_escesc[&quot;Esc Esc while running: cancel the run&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).cancelRunWith&lt;/small&gt;&quot;]
-  ui_slash[&quot;Slash command (Tab completes)&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleSlashCommand&lt;/small&gt;&quot;]
+  ui_send[&quot;Idle: send to the agent&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.sendInputCmd&lt;/small&gt;&quot;]
+  ui_ctrlc[&quot;Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleCtrlC&lt;/small&gt;&quot;]
+  ui_escesc[&quot;Esc Esc while running: cancel the run&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.cancelRunWith&lt;/small&gt;&quot;]
+  ui_slash[&quot;Slash command #40;Tab completes#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
   ui_help[&quot;/help: key and command overlay&lt;br/&gt;&lt;small&gt;internal/tui.NewHelpOverlay&lt;/small&gt;&quot;]
   click ui_help &quot;#screen-ui_help&quot;
   class ui_help hasScreen
   ui_tokens[&quot;/tokens: token usage overlay&lt;br/&gt;&lt;small&gt;internal/tui.NewTokensOverlay&lt;/small&gt;&quot;]
   click ui_tokens &quot;#screen-ui_tokens&quot;
   class ui_tokens hasScreen
-  ui_config[&quot;/config: settings overlay showing where each value comes from&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).openConfigOverlayWith&lt;/small&gt;&quot;]
+  ui_config[&quot;/config: settings overlay showing where each value comes from&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.openConfigOverlayWith&lt;/small&gt;&quot;]
   click ui_config &quot;#screen-ui_config&quot;
   class ui_config hasScreen
-  ui_model[&quot;/model: pick a model config (or /model #lt;name#gt;)&lt;br/&gt;&lt;small&gt;internal/tui.NewModelSelector&lt;/small&gt;&quot;]
+  ui_model[&quot;/model: pick a model config #40;or /model #lt;name#gt;#41;&lt;br/&gt;&lt;small&gt;internal/tui.NewModelSelector&lt;/small&gt;&quot;]
   click ui_model &quot;#screen-ui_model&quot;
   class ui_model hasScreen
-  ui_resume[&quot;/resume: session browser (refused while running); can delete sessions&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleSlashCommand&lt;/small&gt;&quot;]
+  ui_resume[&quot;/resume: session browser #40;refused while running#41;; can delete sessions&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
   click ui_resume &quot;#screen-ui_resume&quot;
   class ui_resume hasScreen
-  ui_new[&quot;/new: start a new session (refused while running)&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleSlashCommand&lt;/small&gt;&quot;]
-  ui_yolo[&quot;/yolo: toggle yolo mode&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleSlashCommand&lt;/small&gt;&quot;]
+  ui_new[&quot;/new: start a new session #40;refused while running#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
+  ui_yolo[&quot;/yolo: toggle yolo mode&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
   click ui_yolo &quot;#screen-ui_yolo&quot;
   class ui_yolo hasScreen
-  ui_auto[&quot;/auto: toggle auto mode&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleSlashCommand&lt;/small&gt;&quot;]
+  ui_auto[&quot;/auto: toggle auto mode&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
   click ui_auto &quot;#screen-ui_auto&quot;
   class ui_auto hasScreen
-  ui_mouse[&quot;/mouse: toggle mouse capture&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleSlashCommand&lt;/small&gt;&quot;]
-  ui_cancel[&quot;/cancel: cancel the run (or 'Nothing to cancel')&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleSlashCommand&lt;/small&gt;&quot;]
-  ui_clear_queue[&quot;/clear-queue: drop queued messages&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleSlashCommand&lt;/small&gt;&quot;]
-  ui_quit[&quot;/quit: exit&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleSlashCommand&lt;/small&gt;&quot;]
-  ui_unknown[&quot;Not a known command (e.g. /frob): sent to the model as a normal message&lt;br/&gt;&lt;small&gt;internal/tui.isSlashCommand&lt;/small&gt;&quot;]
+  ui_mouse[&quot;/mouse: toggle mouse capture&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
+  ui_cancel[&quot;/cancel: cancel the run #40;or 'Nothing to cancel'#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
+  ui_clear_queue[&quot;/clear-queue: drop queued messages&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
+  ui_quit[&quot;/quit: exit&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
+  ui_unknown[&quot;Not a known command #40;e.g. /frob#41;: sent to the model as a normal message&lt;br/&gt;&lt;small&gt;internal/tui.isSlashCommand&lt;/small&gt;&quot;]
   click ui_unknown &quot;#screen-ui_unknown&quot;
   class ui_unknown hasScreen
-  st_exit__ext[&quot;-#gt; Startup: Quit: close the session file; delete it if blank&quot;]
-  click st_exit__ext &quot;#area-startup&quot;
-  class st_exit__ext ext
-  ui_quit --&gt; st_exit__ext
+  st_exit__to[&quot;-#gt; Startup: Quit: close the session file; delete it if blank&quot;]
+  click st_exit__to &quot;#area-startup&quot;
+  class st_exit__to ext
+  ui_quit --&gt; st_exit__to
   ui_editor --&gt;|@| ui_at
   ui_editor --&gt;|Ctrl+G| ui_ext
   ui_editor --&gt;|Enter| ui_enter
@@ -204,27 +207,27 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_enter --&gt;|running subagent view| ui_child
   ui_enter --&gt;|main run active| ui_busy
   ui_enter --&gt;|idle| ui_send
-  st_loop__ext[&quot;-#gt; Startup: Agent goroutine: wait for input, run, apply a queued session swap&quot;]
-  click st_loop__ext &quot;#area-startup&quot;
-  class st_loop__ext ext
-  ui_send --&gt; st_loop__ext
-  r_steer_q__ext[&quot;-#gt; Agent loop: Steer message waiting? add it and loop&quot;]
-  click r_steer_q__ext &quot;#area-agent_loop&quot;
-  class r_steer_q__ext ext
-  ui_busy --&gt;|steer| r_steer_q__ext
-  s_steer__ext[&quot;-#gt; Subagents: Typing in the running child's view steers the child (one message waits at a time)&quot;]
-  click s_steer__ext &quot;#area-subagents&quot;
-  class s_steer__ext ext
-  ui_child --&gt; s_steer__ext
-  a_deny_all__ext[&quot;-#gt; TUI approval handling: Run cancelled: deny every open and queued prompt&quot;]
-  click a_deny_all__ext &quot;#area-tui_approval&quot;
-  class a_deny_all__ext ext
-  ui_ctrlc --&gt;|cancel| a_deny_all__ext
-  r_cancelled__ext[&quot;-#gt; Agent loop: Cancelled (Esc Esc, Ctrl+C, /cancel): TUI shows Cancelled. and denies open prompts; agent emits turn_done cancelled&quot;]
-  click r_cancelled__ext &quot;#area-agent_loop&quot;
-  class r_cancelled__ext ext
-  ui_ctrlc --&gt;|cancel| r_cancelled__ext
-  ui_escesc --&gt; r_cancelled__ext
+  st_loop__to[&quot;-#gt; Startup: Agent goroutine: wait for input, run, apply a queued session swap&quot;]
+  click st_loop__to &quot;#area-startup&quot;
+  class st_loop__to ext
+  ui_send --&gt; st_loop__to
+  r_steer_q__to[&quot;-#gt; Agent loop: Steer message waiting? add it and loop&quot;]
+  click r_steer_q__to &quot;#area-agent_loop&quot;
+  class r_steer_q__to ext
+  ui_busy --&gt;|steer| r_steer_q__to
+  s_steer__to[&quot;-#gt; Subagents: Typing in the running child's view steers the child #40;one message waits at a time#41;&quot;]
+  click s_steer__to &quot;#area-subagents&quot;
+  class s_steer__to ext
+  ui_child --&gt; s_steer__to
+  a_deny_all__to[&quot;-#gt; TUI approval handling: Run cancelled: deny every open and queued prompt&quot;]
+  click a_deny_all__to &quot;#area-tui_approval&quot;
+  class a_deny_all__to ext
+  ui_ctrlc --&gt;|cancel| a_deny_all__to
+  r_cancelled__to[&quot;-#gt; Agent loop: Cancelled #40;Esc Esc, Ctrl+C, /cancel#41;: TUI shows Cancelled. and denies open prompts; agent emits turn_done cancelled&quot;]
+  click r_cancelled__to &quot;#area-agent_loop&quot;
+  class r_cancelled__to ext
+  ui_ctrlc --&gt;|cancel| r_cancelled__to
+  ui_escesc --&gt; r_cancelled__to
   ui_slash --&gt; ui_help
   ui_slash --&gt; ui_tokens
   ui_slash --&gt; ui_config
@@ -239,101 +242,104 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_slash --&gt; ui_quit
   ui_enter --&gt;|unknown /word| ui_unknown
   ui_unknown --&gt; ui_send
-  ui_cancel --&gt; r_cancelled__ext
-  g_yolo__ext[&quot;-#gt; Guard: Yolo mode on? allow&quot;]
-  click g_yolo__ext &quot;#area-guard&quot;
-  class g_yolo__ext ext
-  ui_yolo --&gt;|guard setting| g_yolo__ext
-  g_auto__ext[&quot;-#gt; Guard: Auto mode on?&quot;]
-  click g_auto__ext &quot;#area-guard&quot;
-  class g_auto__ext ext
-  ui_auto --&gt;|guard setting| g_auto__ext
-  ss_list__ext[&quot;-#gt; Session state: List sessions for this directory (subagents hidden)&quot;]
-  click ss_list__ext &quot;#area-session_state&quot;
-  class ss_list__ext ext
-  ui_resume --&gt; ss_list__ext
-  ss_swap__ext[&quot;-#gt; Session state: Swap the session: now if idle, else queued&quot;]
-  click ss_swap__ext &quot;#area-session_state&quot;
-  class ss_swap__ext ext
-  ui_resume --&gt;|pick| ss_swap__ext
-  ui_new --&gt; ss_swap__ext
-  ss_model__ext[&quot;-#gt; Session state: Model switch: new client and settings for the next turn&quot;]
-  click ss_model__ext &quot;#area-session_state&quot;
-  class ss_model__ext ext
-  ui_model --&gt; ss_model__ext
+  ui_cancel --&gt; r_cancelled__to
+  g_yolo__to[&quot;-#gt; Guard: Yolo mode on? allow&quot;]
+  click g_yolo__to &quot;#area-guard&quot;
+  class g_yolo__to ext
+  ui_yolo --&gt;|guard setting| g_yolo__to
+  g_auto__to[&quot;-#gt; Guard: Auto mode on?&quot;]
+  click g_auto__to &quot;#area-guard&quot;
+  class g_auto__to ext
+  ui_auto --&gt;|guard setting| g_auto__to
+  ss_list__to[&quot;-#gt; Session state: List sessions for this directory #40;subagents hidden#41;&quot;]
+  click ss_list__to &quot;#area-session_state&quot;
+  class ss_list__to ext
+  ui_resume --&gt; ss_list__to
+  ss_swap__to[&quot;-#gt; Session state: Swap the session: now if idle, else queued&quot;]
+  click ss_swap__to &quot;#area-session_state&quot;
+  class ss_swap__to ext
+  ui_resume --&gt;|pick| ss_swap__to
+  ui_new --&gt; ss_swap__to
+  ss_model__to[&quot;-#gt; Session state: Model switch: new client and settings for the next turn&quot;]
+  click ss_model__to &quot;#area-session_state&quot;
+  class ss_model__to ext
+  ui_model --&gt; ss_model__to
 </pre></section>
 <section id="area-agent_loop"><h2>Agent loop</h2>
 <p><a href="#overview">back to overview</a></p>
 <pre class="mermaid">flowchart TD
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
-  r_start[&quot;Run starts: session marked busy&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).Run&lt;/small&gt;&quot;]
-  r_sending[&quot;Emit sending, call Turn&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).Run&lt;/small&gt;&quot;]
+  r_start[&quot;Run starts: session marked busy&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  r_sending[&quot;Emit sending, call Turn&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
   click r_sending &quot;#screen-r_sending&quot;
   class r_sending hasScreen
   t_client[&quot;No model client configured: error&lt;br/&gt;&lt;small&gt;internal/agent.ErrNoClient&lt;/small&gt;&quot;]
-  t_stream[&quot;Open the stream (HTTP with retries)&lt;br/&gt;&lt;small&gt;internal/llm/common.DoWithRetry&lt;/small&gt;&quot;]
-  t_retry[&quot;Connection error, 408, 409, 429 or 5xx: wait (Retry-After or backoff) and retry; other 4xx: fail&lt;br/&gt;&lt;small&gt;internal/llm/common.retryableStatus&lt;/small&gt;&quot;]
-  t_events[&quot;Read stream events&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).Turn&lt;/small&gt;&quot;]
-  t_text[&quot;Text delta: stream the reply&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).Turn&lt;/small&gt;&quot;]
+  t_stream[&quot;Open the stream #40;HTTP with retries#41;&lt;br/&gt;&lt;small&gt;internal/llm/common.DoWithRetry&lt;/small&gt;&quot;]
+  t_retry[&quot;Connection error, 408, 409, 429 or 5xx: wait #40;Retry-After or backoff#41; and retry; other 4xx: fail&lt;br/&gt;&lt;small&gt;internal/llm/common.retryableStatus&lt;/small&gt;&quot;]
+  t_events[&quot;Read stream events&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
+  t_text[&quot;Text delta: stream the reply&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
   click t_text &quot;#screen-t_text&quot;
   class t_text hasScreen
-  t_think[&quot;Thinking delta: stream the thinking&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).Turn&lt;/small&gt;&quot;]
+  t_think[&quot;Thinking delta: stream the thinking&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
   click t_think &quot;#screen-t_think&quot;
   class t_think hasScreen
-  t_think_done[&quot;Thinking done: keep the signature&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).Turn&lt;/small&gt;&quot;]
-  t_redacted[&quot;Redacted thinking: kept for the API, not shown&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).Turn&lt;/small&gt;&quot;]
-  t_toolcall[&quot;Tool call complete: shown as pending; invalid JSON is marked&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).Turn&lt;/small&gt;&quot;]
+  t_think_done[&quot;Thinking done: keep the signature&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
+  t_redacted[&quot;Redacted thinking: kept for the API, not shown&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
+  t_toolcall[&quot;Tool call complete: shown as pending; invalid JSON is marked&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
   click t_toolcall &quot;#screen-t_toolcall&quot;
   class t_toolcall hasScreen
   t_partial[&quot;Partial tool call: defined but never sent; unknown kinds are ignored&lt;br/&gt;&lt;small&gt;internal/llm/common.EventToolCallPartial&lt;/small&gt;&quot;]
   t_overloaded[&quot;Overloaded before anything was shown: wait and retry the turn&lt;br/&gt;&lt;small&gt;internal/llm/common.ErrOverloaded&lt;/small&gt;&quot;]
-  t_error[&quot;Stream error: shown, the run fails&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).Turn&lt;/small&gt;&quot;]
+  t_error[&quot;Stream error: shown, the run fails&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
   click t_error &quot;#screen-t_error&quot;
   class t_error hasScreen
   t_cut[&quot;Stream closed without turn_done: stream ended early&lt;br/&gt;&lt;small&gt;internal/llm/common.ErrStreamEndedEarly&lt;/small&gt;&quot;]
-  t_done[&quot;Turn done: save the reply, emit usage and turn stats&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).Turn&lt;/small&gt;&quot;]
+  t_done[&quot;Turn done: save the reply, emit usage and turn stats&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
   click t_done &quot;#screen-t_done&quot;
   class t_done hasScreen
   t_limit[&quot;Stopped at the output token limit: notice&lt;br/&gt;&lt;small&gt;internal/llm/common.TokenLimitNotice&lt;/small&gt;&quot;]
   click t_limit &quot;#screen-t_limit&quot;
   class t_limit hasScreen
-  r_turn_err[&quot;Turn failed: add a '#91;Run failed#93;' reply so history stays valid&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).markRunFailed&lt;/small&gt;&quot;]
-  r_cancelled[&quot;Cancelled (Esc Esc, Ctrl+C, /cancel): TUI shows Cancelled. and denies open prompts; agent emits turn_done cancelled&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).Run&lt;/small&gt;&quot;]
+  r_turn_err[&quot;Turn failed: add a '#91;Run failed#93;' reply so history stays valid&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.markRunFailed&lt;/small&gt;&quot;]
+  r_cancelled[&quot;Cancelled #40;Esc Esc, Ctrl+C, /cancel#41;: TUI shows Cancelled. and denies open prompts; agent emits turn_done cancelled&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
   click r_cancelled &quot;#screen-r_cancelled&quot;
   class r_cancelled hasScreen
-  r_compact_q[&quot;Context over the threshold (percentage or leftover)?&lt;br/&gt;&lt;small&gt;internal/agent.(CompactConfig).shouldCompact&lt;/small&gt;&quot;]
-  r_compact[&quot;Compact: summarize older messages, keep the first 2 and last 4&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).compact&lt;/small&gt;&quot;]
+  r_compact_q[&quot;Context over the threshold #40;percentage or leftover#41;?&lt;br/&gt;&lt;small&gt;internal/agent.#40;CompactConfig#41;.shouldCompact&lt;/small&gt;&quot;]
+  r_compact[&quot;Compact: summarize older messages, keep the first 2 and last 4&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
   click r_compact &quot;#screen-r_compact&quot;
   class r_compact hasScreen
-  r_compact_skip[&quot;Too few messages, or summary rejected: skipped (notice on reject)&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).compact&lt;/small&gt;&quot;]
-  r_compact_fail[&quot;Compaction failed: notice, keep the full history&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).Run&lt;/small&gt;&quot;]
+  r_compact_skip[&quot;Too few messages, or summary rejected: skipped #40;notice on reject#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
+  r_compact_fail[&quot;Compaction failed: notice, keep the full history&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
   click r_compact_fail &quot;#screen-r_compact_fail&quot;
   class r_compact_fail hasScreen
-  r_tools_q[&quot;Tool calls in the reply?&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).Run&lt;/small&gt;&quot;]
-  r_steer_q[&quot;Steer message waiting? add it and loop&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).drainSteer&lt;/small&gt;&quot;]
-  r_done[&quot;Run done: session idle; queued messages are sent&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).Run&lt;/small&gt;&quot;]
-  st_loop__ext[&quot;Startup: Agent goroutine: wait for input, run, apply a queued session swap -#gt;&quot;]
-  click st_loop__ext &quot;#area-startup&quot;
-  class st_loop__ext ext
-  st_loop__ext --&gt;|input| r_start
-  r_done --&gt; st_loop__ext
-  ui_busy__ext[&quot;User input: Main run active: steer (one waits), else queue (max 10) -#gt;&quot;]
-  click ui_busy__ext &quot;#area-user_input&quot;
-  class ui_busy__ext ext
-  ui_busy__ext --&gt;|steer| r_steer_q
-  ui_ctrlc__ext[&quot;User input: Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits -#gt;&quot;]
-  click ui_ctrlc__ext &quot;#area-user_input&quot;
-  class ui_ctrlc__ext ext
-  ui_ctrlc__ext --&gt;|cancel| r_cancelled
-  ui_escesc__ext[&quot;User input: Esc Esc while running: cancel the run -#gt;&quot;]
-  click ui_escesc__ext &quot;#area-user_input&quot;
-  class ui_escesc__ext ext
-  ui_escesc__ext --&gt; r_cancelled
-  ui_cancel__ext[&quot;User input: /cancel: cancel the run (or 'Nothing to cancel') -#gt;&quot;]
-  click ui_cancel__ext &quot;#area-user_input&quot;
-  class ui_cancel__ext ext
-  ui_cancel__ext --&gt; r_cancelled
+  r_tools_q[&quot;Tool calls in the reply?&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  r_steer_q[&quot;Steer message waiting? add it and loop&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.drainSteer&lt;/small&gt;&quot;]
+  r_done[&quot;Run done: session idle; queued messages are sent&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  st_loop__from[&quot;Startup: Agent goroutine: wait for input, run, apply a queued session swap -#gt;&quot;]
+  click st_loop__from &quot;#area-startup&quot;
+  class st_loop__from ext
+  st_loop__from --&gt;|input| r_start
+  st_loop__to[&quot;-#gt; Startup: Agent goroutine: wait for input, run, apply a queued session swap&quot;]
+  click st_loop__to &quot;#area-startup&quot;
+  class st_loop__to ext
+  r_done --&gt; st_loop__to
+  ui_busy__from[&quot;User input: Main run active: steer #40;one waits#41;, else queue #40;max 10#41;; screen shows the queue -#gt;&quot;]
+  click ui_busy__from &quot;#area-user_input&quot;
+  class ui_busy__from ext
+  ui_busy__from --&gt;|steer| r_steer_q
+  ui_ctrlc__from[&quot;User input: Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits -#gt;&quot;]
+  click ui_ctrlc__from &quot;#area-user_input&quot;
+  class ui_ctrlc__from ext
+  ui_ctrlc__from --&gt;|cancel| r_cancelled
+  ui_escesc__from[&quot;User input: Esc Esc while running: cancel the run -#gt;&quot;]
+  click ui_escesc__from &quot;#area-user_input&quot;
+  class ui_escesc__from ext
+  ui_escesc__from --&gt; r_cancelled
+  ui_cancel__from[&quot;User input: /cancel: cancel the run #40;or 'Nothing to cancel'#41; -#gt;&quot;]
+  click ui_cancel__from &quot;#area-user_input&quot;
+  class ui_cancel__from ext
+  ui_cancel__from --&gt; r_cancelled
   r_start --&gt; r_sending
   r_sending --&gt; t_client
   t_client --&gt;|none| r_turn_err
@@ -365,141 +371,142 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   r_compact --&gt;|error| r_compact_fail
   r_compact_q --&gt;|no| r_tools_q
   r_compact --&gt; r_tools_q
-  d_each__ext[&quot;-#gt; Tool dispatch: For each tool call, in order&quot;]
-  click d_each__ext &quot;#area-tool_dispatch&quot;
-  class d_each__ext ext
-  r_tools_q --&gt;|yes| d_each__ext
+  d_each__to[&quot;-#gt; Tool dispatch: For each tool call, in order&quot;]
+  click d_each__to &quot;#area-tool_dispatch&quot;
+  class d_each__to ext
+  r_tools_q --&gt;|yes| d_each__to
   r_tools_q --&gt;|no| r_steer_q
   r_steer_q --&gt;|yes| r_sending
   r_steer_q --&gt;|no| r_done
-  d_after__ext[&quot;Tool dispatch: All results sent as one message; final steer check -#gt;&quot;]
-  click d_after__ext &quot;#area-tool_dispatch&quot;
-  class d_after__ext ext
-  d_after__ext --&gt;|plain deny| r_done
-  d_after__ext --&gt;|loop| r_sending
-  x_edit__ext[&quot;-#gt; Tools: edit: diff preview shown while waiting for approval&quot;]
-  click x_edit__ext &quot;#area-tools&quot;
-  class x_edit__ext ext
-  t_toolcall --&gt;|edit preview| x_edit__ext
-  s_run__ext[&quot;Subagents: Run the child: same tools except subagent, same guard -#gt;&quot;]
-  click s_run__ext &quot;#area-subagents&quot;
-  class s_run__ext ext
-  s_run__ext --&gt;|child Run| r_start
-  hl_single__ext[&quot;Headless mode: Single prompt: run once, print the final reply (or every event with --verbose) -#gt;&quot;]
-  click hl_single__ext &quot;#area-headless&quot;
-  class hl_single__ext ext
-  hl_single__ext --&gt; r_start
-  hl_jsonl__ext[&quot;Headless mode: JSONL over stdin/stdout: one run per user_message until EOF or exit -#gt;&quot;]
-  click hl_jsonl__ext &quot;#area-headless&quot;
-  class hl_jsonl__ext ext
-  hl_jsonl__ext --&gt;|user_message| r_start
-  hl_events__ext[&quot;-#gt; Headless mode: Events written as JSON lines; tool_refused counted (stderr note when not verbose)&quot;]
-  click hl_events__ext &quot;#area-headless&quot;
-  class hl_events__ext ext
-  r_start --&gt;|events| hl_events__ext
+  d_after__from[&quot;Tool dispatch: All results sent as one message; final steer check -#gt;&quot;]
+  click d_after__from &quot;#area-tool_dispatch&quot;
+  class d_after__from ext
+  d_after__from --&gt;|plain deny| r_done
+  d_after__from --&gt;|loop| r_sending
+  x_edit__to[&quot;-#gt; Tools: edit: diff preview shown while waiting for approval&quot;]
+  click x_edit__to &quot;#area-tools&quot;
+  class x_edit__to ext
+  t_toolcall --&gt;|edit preview| x_edit__to
+  s_run__from[&quot;Subagents: Run the child: same tools except subagent, same guard -#gt;&quot;]
+  click s_run__from &quot;#area-subagents&quot;
+  class s_run__from ext
+  s_run__from --&gt;|child Run| r_start
+  hl_single__from[&quot;Headless mode: Single prompt: run once, print the final reply #40;or every event with --verbose#41; -#gt;&quot;]
+  click hl_single__from &quot;#area-headless&quot;
+  class hl_single__from ext
+  hl_single__from --&gt; r_start
+  hl_jsonl__from[&quot;Headless mode: JSONL over stdin/stdout: one run per user_message until EOF or exit -#gt;&quot;]
+  click hl_jsonl__from &quot;#area-headless&quot;
+  class hl_jsonl__from ext
+  hl_jsonl__from --&gt;|user_message| r_start
+  hl_events__to[&quot;-#gt; Headless mode: Events written as JSON lines; tool_refused counted #40;stderr note when not verbose#41;&quot;]
+  click hl_events__to &quot;#area-headless&quot;
+  class hl_events__to ext
+  r_start --&gt;|events| hl_events__to
 </pre></section>
 <section id="area-tool_dispatch"><h2>Tool dispatch</h2>
 <p><a href="#overview">back to overview</a></p>
 <pre class="mermaid">flowchart TD
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
-  d_each[&quot;For each tool call, in order&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).Run&lt;/small&gt;&quot;]
-  d_cancelled[&quot;Run cancelled: result 'skipped: cancelled'&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).Run&lt;/small&gt;&quot;]
+  d_each[&quot;For each tool call, in order&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  d_cancelled[&quot;Run cancelled: result 'skipped: cancelled'&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
   d_steered[&quot;Steer arrived before this call: skipped, model told to call again if needed&lt;br/&gt;&lt;small&gt;internal/agent.steerSkipMsg&lt;/small&gt;&quot;]
   d_invalid[&quot;Invalid input JSON: model asked to retry&lt;br/&gt;&lt;small&gt;internal/agent.invalidToolInputMsg&lt;/small&gt;&quot;]
-  d_guard[&quot;Guard check; approval saved to the session&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).dispatchTool&lt;/small&gt;&quot;]
-  d_guard_err[&quot;Guard error: error result&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).dispatchTool&lt;/small&gt;&quot;]
-  d_refused[&quot;Refused: emit tool_refused (TUI ignores it, headless counts it); refusal text is the result, run continues&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).dispatchTool&lt;/small&gt;&quot;]
+  d_guard[&quot;Guard check; approval saved to the session&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
+  d_guard_err[&quot;Guard error: error result&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
+  d_refused[&quot;Refused: emit tool_refused #40;TUI ignores it, headless counts it#41;; refusal text is the result, run continues&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
   click d_refused &quot;#screen-d_refused&quot;
   class d_refused hasScreen
-  d_deny_info[&quot;Deny and continue: result tells the model to try another way, run continues&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).dispatchTool&lt;/small&gt;&quot;]
-  d_deny_steer[&quot;Deny with message: the message is the result, run continues&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).dispatchTool&lt;/small&gt;&quot;]
-  d_denied[&quot;Plain deny: result 'denied by user'; the run ends after this batch&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).dispatchTool&lt;/small&gt;&quot;]
+  d_deny_info[&quot;Deny and continue: result tells the model to try another way, run continues&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
+  d_deny_steer[&quot;Deny with message: the message is the result, run continues #40;an empty message is a plain deny#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
+  d_denied[&quot;Plain deny: result 'denied by user'; the run ends after this batch&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
   click d_denied &quot;#screen-d_denied&quot;
   class d_denied hasScreen
-  d_unknown[&quot;Unknown tool: error result&lt;br/&gt;&lt;small&gt;internal/tools.(*Registry).Get&lt;/small&gt;&quot;]
-  d_exec[&quot;Execute the tool (sudo password passed in the context)&lt;br/&gt;&lt;small&gt;internal/agent.safeExecute&lt;/small&gt;&quot;]
+  d_unknown[&quot;Unknown tool: error result&lt;br/&gt;&lt;small&gt;internal/tools.#40;*Registry#41;.Get&lt;/small&gt;&quot;]
+  d_exec[&quot;Execute the tool #40;sudo password passed in the context#41;&lt;br/&gt;&lt;small&gt;internal/agent.safeExecute&lt;/small&gt;&quot;]
   d_panic[&quot;Tool panicked: error result, loop keeps going&lt;br/&gt;&lt;small&gt;internal/agent.safeExecute&lt;/small&gt;&quot;]
-  d_result[&quot;Record the result: save it, emit tool_result&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).recordToolResult&lt;/small&gt;&quot;]
+  d_result[&quot;Record the result: save it, emit tool_result&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.recordToolResult&lt;/small&gt;&quot;]
   click d_result &quot;#screen-d_result&quot;
   class d_result hasScreen
-  d_result_err[&quot;Tool returned an error result&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).recordToolResult&lt;/small&gt;&quot;]
+  d_result_err[&quot;Tool returned an error result&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.recordToolResult&lt;/small&gt;&quot;]
   click d_result_err &quot;#screen-d_result_err&quot;
   class d_result_err hasScreen
-  d_after[&quot;All results sent as one message; final steer check&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).Run&lt;/small&gt;&quot;]
-  r_tools_q__ext[&quot;Agent loop: Tool calls in the reply? -#gt;&quot;]
-  click r_tools_q__ext &quot;#area-agent_loop&quot;
-  class r_tools_q__ext ext
-  r_tools_q__ext --&gt;|yes| d_each
+  d_after[&quot;All results sent as one message; final steer check&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  r_tools_q__from[&quot;Agent loop: Tool calls in the reply? -#gt;&quot;]
+  click r_tools_q__from &quot;#area-agent_loop&quot;
+  class r_tools_q__from ext
+  r_tools_q__from --&gt;|yes| d_each
   d_each --&gt;|cancelled| d_cancelled
   d_each --&gt;|steer waiting| d_steered
   d_each --&gt;|invalid input| d_invalid
   d_each --&gt; d_guard
-  g_check__ext[&quot;-#gt; Guard: Guard.Check: tool call arrives&quot;]
-  click g_check__ext &quot;#area-guard&quot;
-  class g_check__ext ext
-  d_guard --&gt; g_check__ext
-  g_classify_cancel__ext[&quot;Guard: Cancelled during classifier: guard error -#gt;&quot;]
-  click g_classify_cancel__ext &quot;#area-guard&quot;
-  class g_classify_cancel__ext ext
-  g_classify_cancel__ext --&gt; d_guard_err
-  g_denylisted__ext[&quot;Guard: Refused: denylisted (no prompt, run continues) -#gt;&quot;]
-  click g_denylisted__ext &quot;#area-guard&quot;
-  class g_denylisted__ext ext
-  g_denylisted__ext --&gt; d_refused
-  g_refuse__ext[&quot;Guard: Refuse (headless policy): refusal text is the tool result -#gt;&quot;]
-  click g_refuse__ext &quot;#area-guard&quot;
-  class g_refuse__ext ext
-  g_refuse__ext --&gt; d_refused
-  g_denied_continue__ext[&quot;Guard: Deny and continue: model told to try another way -#gt;&quot;]
-  click g_denied_continue__ext &quot;#area-guard&quot;
-  class g_denied_continue__ext ext
-  g_denied_continue__ext --&gt; d_deny_info
-  g_sudo_result__ext[&quot;Guard: Password given: allow; else deny, deny and continue, or refuse -#gt;&quot;]
-  click g_sudo_result__ext &quot;#area-guard&quot;
-  class g_sudo_result__ext ext
-  g_sudo_result__ext --&gt;|deny and continue| d_deny_info
-  g_denied_steer__ext[&quot;Guard: Deny with message: message becomes the tool result -#gt;&quot;]
-  click g_denied_steer__ext &quot;#area-guard&quot;
-  class g_denied_steer__ext ext
-  g_denied_steer__ext --&gt; d_deny_steer
-  g_denied__ext[&quot;Guard: Deny: the run stops -#gt;&quot;]
-  click g_denied__ext &quot;#area-guard&quot;
-  class g_denied__ext ext
-  g_denied__ext --&gt; d_denied
-  g_unknown__ext[&quot;Guard: Unknown outcome: not allowed -#gt;&quot;]
-  click g_unknown__ext &quot;#area-guard&quot;
-  class g_unknown__ext ext
-  g_unknown__ext --&gt; d_denied
-  g_yolo__ext[&quot;Guard: Yolo mode on? allow -#gt;&quot;]
-  click g_yolo__ext &quot;#area-guard&quot;
-  class g_yolo__ext ext
-  g_yolo__ext --&gt;|allow| d_exec
-  g_whitelist__ext[&quot;Guard: Whitelist allows? allow -#gt;&quot;]
-  click g_whitelist__ext &quot;#area-guard&quot;
-  class g_whitelist__ext ext
-  g_whitelist__ext --&gt;|allow| d_exec
-  g_auto_skip__ext[&quot;Guard: Read-only tool: skip classifier, allow -#gt;&quot;]
-  click g_auto_skip__ext &quot;#area-guard&quot;
-  class g_auto_skip__ext ext
-  g_auto_skip__ext --&gt;|allow| d_exec
-  g_auto_safe__ext[&quot;Guard: Safe: allow -#gt;&quot;]
-  click g_auto_safe__ext &quot;#area-guard&quot;
-  class g_auto_safe__ext ext
-  g_auto_safe__ext --&gt;|allow| d_exec
-  g_sudo_result__ext --&gt;|password given| d_exec
-  g_once__ext[&quot;Guard: Allow once -#gt;&quot;]
-  click g_once__ext &quot;#area-guard&quot;
-  class g_once__ext ext
-  g_once__ext --&gt;|allow| d_exec
-  g_always__ext[&quot;Guard: Allow always: save pattern to the project whitelist -#gt;&quot;]
-  click g_always__ext &quot;#area-guard&quot;
-  class g_always__ext ext
-  g_always__ext --&gt;|allow| d_exec
-  g_always_once__ext[&quot;Guard: Config write, or saving failed: treated as allow once -#gt;&quot;]
-  click g_always_once__ext &quot;#area-guard&quot;
-  class g_always_once__ext ext
-  g_always_once__ext --&gt;|allow| d_exec
+  g_check__to[&quot;-#gt; Guard: Guard.Check: tool call arrives&quot;]
+  click g_check__to &quot;#area-guard&quot;
+  class g_check__to ext
+  d_guard --&gt; g_check__to
+  g_classify_cancel__from[&quot;Guard: Cancelled during classifier: guard error -#gt;&quot;]
+  click g_classify_cancel__from &quot;#area-guard&quot;
+  class g_classify_cancel__from ext
+  g_classify_cancel__from --&gt; d_guard_err
+  g_denylisted__from[&quot;Guard: Refused: denylisted #40;no prompt, run continues#41; -#gt;&quot;]
+  click g_denylisted__from &quot;#area-guard&quot;
+  class g_denylisted__from ext
+  g_denylisted__from --&gt; d_refused
+  g_refuse__from[&quot;Guard: Refuse #40;headless policy#41;: refusal text is the tool result -#gt;&quot;]
+  click g_refuse__from &quot;#area-guard&quot;
+  class g_refuse__from ext
+  g_refuse__from --&gt; d_refused
+  g_denied_continue__from[&quot;Guard: Deny and continue: model told to try another way -#gt;&quot;]
+  click g_denied_continue__from &quot;#area-guard&quot;
+  class g_denied_continue__from ext
+  g_denied_continue__from --&gt; d_deny_info
+  g_sudo_result__from[&quot;Guard: Password given: allow; else deny, deny and continue, or refuse -#gt;&quot;]
+  click g_sudo_result__from &quot;#area-guard&quot;
+  class g_sudo_result__from ext
+  g_sudo_result__from --&gt;|deny and continue| d_deny_info
+  g_denied_steer__from[&quot;Guard: Deny with message: message becomes the tool result -#gt;&quot;]
+  click g_denied_steer__from &quot;#area-guard&quot;
+  class g_denied_steer__from ext
+  g_denied_steer__from --&gt; d_deny_steer
+  g_denied_steer__from --&gt;|empty message| d_denied
+  g_denied__from[&quot;Guard: Deny: the run stops -#gt;&quot;]
+  click g_denied__from &quot;#area-guard&quot;
+  class g_denied__from ext
+  g_denied__from --&gt; d_denied
+  g_unknown__from[&quot;Guard: Unknown outcome: not allowed -#gt;&quot;]
+  click g_unknown__from &quot;#area-guard&quot;
+  class g_unknown__from ext
+  g_unknown__from --&gt; d_denied
+  g_yolo__from[&quot;Guard: Yolo mode on? allow -#gt;&quot;]
+  click g_yolo__from &quot;#area-guard&quot;
+  class g_yolo__from ext
+  g_yolo__from --&gt;|allow| d_exec
+  g_whitelist__from[&quot;Guard: Whitelist allows? allow -#gt;&quot;]
+  click g_whitelist__from &quot;#area-guard&quot;
+  class g_whitelist__from ext
+  g_whitelist__from --&gt;|allow| d_exec
+  g_auto_skip__from[&quot;Guard: Tool on the skip list #40;read-only tools and subagent#41;: allow as auto_safe without asking the classifier -#gt;&quot;]
+  click g_auto_skip__from &quot;#area-guard&quot;
+  class g_auto_skip__from ext
+  g_auto_skip__from --&gt;|allow| d_exec
+  g_auto_safe__from[&quot;Guard: Safe: allow -#gt;&quot;]
+  click g_auto_safe__from &quot;#area-guard&quot;
+  class g_auto_safe__from ext
+  g_auto_safe__from --&gt;|allow| d_exec
+  g_sudo_result__from --&gt;|password given| d_exec
+  g_once__from[&quot;Guard: Allow once -#gt;&quot;]
+  click g_once__from &quot;#area-guard&quot;
+  class g_once__from ext
+  g_once__from --&gt;|allow| d_exec
+  g_always__from[&quot;Guard: Allow always: save pattern to the project whitelist -#gt;&quot;]
+  click g_always__from &quot;#area-guard&quot;
+  class g_always__from ext
+  g_always__from --&gt;|allow| d_exec
+  g_always_once__from[&quot;Guard: Config write, or saving failed: treated as allow once -#gt;&quot;]
+  click g_always_once__from &quot;#area-guard&quot;
+  class g_always_once__from ext
+  g_always_once__from --&gt;|allow| d_exec
   d_exec --&gt;|not registered| d_unknown
   d_exec --&gt;|panic| d_panic
   d_exec --&gt;|ok| d_result
@@ -517,130 +524,131 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_result_err --&gt; d_result
   d_result --&gt;|next call| d_each
   d_result --&gt;|last call| d_after
-  r_done__ext[&quot;-#gt; Agent loop: Run done: session idle; queued messages are sent&quot;]
-  click r_done__ext &quot;#area-agent_loop&quot;
-  class r_done__ext ext
-  d_after --&gt;|plain deny| r_done__ext
-  r_sending__ext[&quot;-#gt; Agent loop: Emit sending, call Turn&quot;]
-  click r_sending__ext &quot;#area-agent_loop&quot;
-  class r_sending__ext ext
-  d_after --&gt;|loop| r_sending__ext
-  x_read__ext[&quot;-#gt; Tools: read: returns file lines; marks the file as read&quot;]
-  click x_read__ext &quot;#area-tools&quot;
-  class x_read__ext ext
-  d_exec --&gt;|read| x_read__ext
-  x_write__ext[&quot;-#gt; Tools: write: parent dir must exist; marks the file as read&quot;]
-  click x_write__ext &quot;#area-tools&quot;
-  class x_write__ext ext
-  d_exec --&gt;|write| x_write__ext
-  x_edit__ext[&quot;-#gt; Tools: edit: diff preview shown while waiting for approval&quot;]
-  click x_edit__ext &quot;#area-tools&quot;
-  class x_edit__ext ext
-  d_exec --&gt;|edit| x_edit__ext
-  x_shell__ext[&quot;-#gt; Tools: shell: runs with a timeout (default and max from settings)&quot;]
-  click x_shell__ext &quot;#area-tools&quot;
-  class x_shell__ext ext
-  d_exec --&gt;|shell| x_shell__ext
-  x_web_search__ext[&quot;-#gt; Tools: web_search: SearXNG query&quot;]
-  click x_web_search__ext &quot;#area-tools&quot;
-  class x_web_search__ext ext
-  d_exec --&gt;|web_search| x_web_search__ext
-  x_web_fetch__ext[&quot;-#gt; Tools: web_fetch: private addresses blocked; page text truncated at the byte limit&quot;]
-  click x_web_fetch__ext &quot;#area-tools&quot;
-  class x_web_fetch__ext ext
-  d_exec --&gt;|web_fetch| x_web_fetch__ext
-  x_subagent__ext[&quot;-#gt; Tools: subagent: task required; runs a child agent&quot;]
-  click x_subagent__ext &quot;#area-tools&quot;
-  class x_subagent__ext ext
-  d_exec --&gt;|subagent| x_subagent__ext
-  s_done__ext[&quot;Subagents: Done: last reply returned to the parent with a resume hint -#gt;&quot;]
-  click s_done__ext &quot;#area-subagents&quot;
-  class s_done__ext ext
-  s_done__ext --&gt;|tool result| d_result
-  s_stopped__ext[&quot;Subagents: Stopped or error: result says so, includes the last reply -#gt;&quot;]
-  click s_stopped__ext &quot;#area-subagents&quot;
-  class s_stopped__ext ext
-  s_stopped__ext --&gt;|tool result| d_result
+  r_done__to[&quot;-#gt; Agent loop: Run done: session idle; queued messages are sent&quot;]
+  click r_done__to &quot;#area-agent_loop&quot;
+  class r_done__to ext
+  d_after --&gt;|plain deny| r_done__to
+  r_sending__to[&quot;-#gt; Agent loop: Emit sending, call Turn&quot;]
+  click r_sending__to &quot;#area-agent_loop&quot;
+  class r_sending__to ext
+  d_after --&gt;|loop| r_sending__to
+  x_read__to[&quot;-#gt; Tools: read: returns file lines; marks the file as read&quot;]
+  click x_read__to &quot;#area-tools&quot;
+  class x_read__to ext
+  d_exec --&gt;|read| x_read__to
+  x_write__to[&quot;-#gt; Tools: write: parent dir must exist; marks the file as read&quot;]
+  click x_write__to &quot;#area-tools&quot;
+  class x_write__to ext
+  d_exec --&gt;|write| x_write__to
+  x_edit__to[&quot;-#gt; Tools: edit: diff preview shown while waiting for approval&quot;]
+  click x_edit__to &quot;#area-tools&quot;
+  class x_edit__to ext
+  d_exec --&gt;|edit| x_edit__to
+  x_shell__to[&quot;-#gt; Tools: shell: runs with a timeout #40;default and max from settings#41;&quot;]
+  click x_shell__to &quot;#area-tools&quot;
+  class x_shell__to ext
+  d_exec --&gt;|shell| x_shell__to
+  x_web_search__to[&quot;-#gt; Tools: web_search: SearXNG query&quot;]
+  click x_web_search__to &quot;#area-tools&quot;
+  class x_web_search__to ext
+  d_exec --&gt;|web_search| x_web_search__to
+  x_web_fetch__to[&quot;-#gt; Tools: web_fetch: private addresses blocked; page text truncated at the byte limit&quot;]
+  click x_web_fetch__to &quot;#area-tools&quot;
+  class x_web_fetch__to ext
+  d_exec --&gt;|web_fetch| x_web_fetch__to
+  x_subagent__to[&quot;-#gt; Tools: subagent: task required; runs a child agent&quot;]
+  click x_subagent__to &quot;#area-tools&quot;
+  class x_subagent__to ext
+  d_exec --&gt;|subagent| x_subagent__to
+  s_done__from[&quot;Subagents: Done: last reply returned to the parent with a resume hint -#gt;&quot;]
+  click s_done__from &quot;#area-subagents&quot;
+  class s_done__from ext
+  s_done__from --&gt;|tool result| d_result
+  s_stopped__from[&quot;Subagents: Stopped or error: result says so, includes the last reply -#gt;&quot;]
+  click s_stopped__from &quot;#area-subagents&quot;
+  class s_stopped__from ext
+  s_stopped__from --&gt;|tool result| d_result
 </pre></section>
 <section id="area-guard"><h2>Guard</h2>
 <p><a href="#overview">back to overview</a></p>
 <pre class="mermaid">flowchart TD
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
-  g_check[&quot;Guard.Check: tool call arrives&lt;br/&gt;&lt;small&gt;internal/guard.(*Guard).Check&lt;/small&gt;&quot;]
-  g_denylist[&quot;Denylist matches?&lt;br/&gt;&lt;small&gt;internal/guard.(*Denylist).Denies&lt;/small&gt;&quot;]
-  g_denylisted[&quot;Refused: denylisted (no prompt, run continues)&lt;br/&gt;&lt;small&gt;internal/guard.(*Guard).check&lt;/small&gt;&quot;]
-  g_config[&quot;Write to a gohome config dir? (always prompts, any mode)&lt;br/&gt;&lt;small&gt;internal/guard.isConfigWrite&lt;/small&gt;&quot;]
+  g_check[&quot;Guard.Check: tool call arrives&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.Check&lt;/small&gt;&quot;]
+  g_denylist[&quot;Denylist matches?&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Denylist#41;.Denies&lt;/small&gt;&quot;]
+  g_denylisted[&quot;Refused: denylisted #40;no prompt, run continues#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
+  g_config[&quot;Write to a gohome config dir? #40;always prompts, any mode#41;&lt;br/&gt;&lt;small&gt;internal/guard.isConfigWrite&lt;/small&gt;&quot;]
   click g_config &quot;#screen-g_config&quot;
   class g_config hasScreen
-  g_yolo[&quot;Yolo mode on? allow&lt;br/&gt;&lt;small&gt;internal/guard.(*Guard).check&lt;/small&gt;&quot;]
-  g_whitelist[&quot;Whitelist allows? allow&lt;br/&gt;&lt;small&gt;internal/guard.(*Whitelist).Allows&lt;/small&gt;&quot;]
-  g_auto[&quot;Auto mode on?&lt;br/&gt;&lt;small&gt;internal/guard.(*Guard).Auto&lt;/small&gt;&quot;]
-  g_auto_skip[&quot;Read-only tool: skip classifier, allow&lt;br/&gt;&lt;small&gt;internal/guard.autoSkipTools&lt;/small&gt;&quot;]
-  g_classify[&quot;Classifier verdict&lt;br/&gt;&lt;small&gt;internal/guard.(*Guard).classify&lt;/small&gt;&quot;]
-  g_auto_safe[&quot;Safe: allow&lt;br/&gt;&lt;small&gt;internal/guard.(*Guard).check&lt;/small&gt;&quot;]
-  g_auto_flagged[&quot;Dangerous, no classifier, or classifier failed: prompt with the reason&lt;br/&gt;&lt;small&gt;internal/guard.(*Guard).classify&lt;/small&gt;&quot;]
+  g_yolo[&quot;Yolo mode on? allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
+  g_whitelist[&quot;Whitelist allows? allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Whitelist#41;.Allows&lt;/small&gt;&quot;]
+  g_auto[&quot;Auto mode on?&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.Auto&lt;/small&gt;&quot;]
+  g_auto_skip[&quot;Tool on the skip list #40;read-only tools and subagent#41;: allow as auto_safe without asking the classifier&lt;br/&gt;&lt;small&gt;internal/guard.autoSkipTools&lt;/small&gt;&quot;]
+  g_classify[&quot;Classifier verdict&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
+  g_auto_safe[&quot;Safe: allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
+  g_auto_flagged[&quot;Dangerous, no classifier, or classifier failed: prompt with the reason&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
   click g_auto_flagged &quot;#screen-g_auto_flagged&quot;
   class g_auto_flagged hasScreen
-  g_classify_cancel[&quot;Cancelled during classifier: guard error&lt;br/&gt;&lt;small&gt;internal/guard.(*Guard).classify&lt;/small&gt;&quot;]
-  g_sudo[&quot;Allowed sudo command: ask for the password only&lt;br/&gt;&lt;small&gt;internal/guard.(*Guard).askSudoPassword&lt;/small&gt;&quot;]
-  g_sudo_result[&quot;Password given: allow; else deny, deny and continue, or refuse&lt;br/&gt;&lt;small&gt;internal/guard.(*Guard).askSudoPassword&lt;/small&gt;&quot;]
+  g_classify_cancel[&quot;Cancelled during classifier: guard error&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
+  g_sudo[&quot;Allowed sudo command: ask for the password only&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.askSudoPassword&lt;/small&gt;&quot;]
+  g_sudo_result[&quot;Password given: allow; else deny, deny and continue, or refuse&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.askSudoPassword&lt;/small&gt;&quot;]
   g_suggest[&quot;Suggest a whitelist pattern&lt;br/&gt;&lt;small&gt;internal/guard.Suggest&lt;/small&gt;&quot;]
-  g_prompt[&quot;Ask the frontend (RequestApproval)&lt;br/&gt;&lt;small&gt;internal/guard.(*Guard).promptFrontend&lt;/small&gt;&quot;]
-  g_once[&quot;Allow once&lt;br/&gt;&lt;small&gt;internal/guard.(*Guard).promptFrontend&lt;/small&gt;&quot;]
-  g_always[&quot;Allow always: save pattern to the project whitelist&lt;br/&gt;&lt;small&gt;internal/guard.(*Whitelist).AddProject&lt;/small&gt;&quot;]
-  g_always_once[&quot;Config write, or saving failed: treated as allow once&lt;br/&gt;&lt;small&gt;internal/guard.(*Guard).promptFrontend&lt;/small&gt;&quot;]
-  g_denied[&quot;Deny: the run stops&lt;br/&gt;&lt;small&gt;internal/guard.(*Guard).promptFrontend&lt;/small&gt;&quot;]
-  g_denied_steer[&quot;Deny with message: message becomes the tool result&lt;br/&gt;&lt;small&gt;internal/guard.(*Guard).promptFrontend&lt;/small&gt;&quot;]
+  g_prompt[&quot;Ask the frontend #40;RequestApproval#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
+  g_once[&quot;Allow once&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
+  g_always[&quot;Allow always: save pattern to the project whitelist&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Whitelist#41;.AddProject&lt;/small&gt;&quot;]
+  g_always_once[&quot;Config write, or saving failed: treated as allow once&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
+  g_denied[&quot;Deny: the run stops&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
+  g_denied_steer[&quot;Deny with message: message becomes the tool result&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   g_denied_continue[&quot;Deny and continue: model told to try another way&lt;br/&gt;&lt;small&gt;internal/guard.DenyContinueMsg&lt;/small&gt;&quot;]
-  g_refuse[&quot;Refuse (headless policy): refusal text is the tool result&lt;br/&gt;&lt;small&gt;internal/guard.refusedDecision&lt;/small&gt;&quot;]
-  g_unknown[&quot;Unknown outcome: not allowed&lt;br/&gt;&lt;small&gt;internal/guard.(*Guard).promptFrontend&lt;/small&gt;&quot;]
-  ui_yolo__ext[&quot;User input: /yolo: toggle yolo mode -#gt;&quot;]
-  click ui_yolo__ext &quot;#area-user_input&quot;
-  class ui_yolo__ext ext
-  ui_yolo__ext --&gt;|guard setting| g_yolo
-  ui_auto__ext[&quot;User input: /auto: toggle auto mode -#gt;&quot;]
-  click ui_auto__ext &quot;#area-user_input&quot;
-  class ui_auto__ext ext
-  ui_auto__ext --&gt;|guard setting| g_auto
-  d_guard__ext[&quot;Tool dispatch: Guard check; approval saved to the session -#gt;&quot;]
-  click d_guard__ext &quot;#area-tool_dispatch&quot;
-  class d_guard__ext ext
-  d_guard__ext --&gt; g_check
-  d_guard_err__ext[&quot;-#gt; Tool dispatch: Guard error: error result&quot;]
-  click d_guard_err__ext &quot;#area-tool_dispatch&quot;
-  class d_guard_err__ext ext
-  g_classify_cancel --&gt; d_guard_err__ext
-  d_refused__ext[&quot;-#gt; Tool dispatch: Refused: emit tool_refused (TUI ignores it, headless counts it); refusal text is the result, run continues&quot;]
-  click d_refused__ext &quot;#area-tool_dispatch&quot;
-  class d_refused__ext ext
-  g_denylisted --&gt; d_refused__ext
-  g_refuse --&gt; d_refused__ext
-  d_deny_info__ext[&quot;-#gt; Tool dispatch: Deny and continue: result tells the model to try another way, run continues&quot;]
-  click d_deny_info__ext &quot;#area-tool_dispatch&quot;
-  class d_deny_info__ext ext
-  g_denied_continue --&gt; d_deny_info__ext
-  g_sudo_result --&gt;|deny and continue| d_deny_info__ext
-  d_deny_steer__ext[&quot;-#gt; Tool dispatch: Deny with message: the message is the result, run continues&quot;]
-  click d_deny_steer__ext &quot;#area-tool_dispatch&quot;
-  class d_deny_steer__ext ext
-  g_denied_steer --&gt; d_deny_steer__ext
-  d_denied__ext[&quot;-#gt; Tool dispatch: Plain deny: result 'denied by user'; the run ends after this batch&quot;]
-  click d_denied__ext &quot;#area-tool_dispatch&quot;
-  class d_denied__ext ext
-  g_denied --&gt; d_denied__ext
-  g_unknown --&gt; d_denied__ext
-  d_exec__ext[&quot;-#gt; Tool dispatch: Execute the tool (sudo password passed in the context)&quot;]
-  click d_exec__ext &quot;#area-tool_dispatch&quot;
-  class d_exec__ext ext
-  g_yolo --&gt;|allow| d_exec__ext
-  g_whitelist --&gt;|allow| d_exec__ext
-  g_auto_skip --&gt;|allow| d_exec__ext
-  g_auto_safe --&gt;|allow| d_exec__ext
-  g_sudo_result --&gt;|password given| d_exec__ext
-  g_once --&gt;|allow| d_exec__ext
-  g_always --&gt;|allow| d_exec__ext
-  g_always_once --&gt;|allow| d_exec__ext
+  g_refuse[&quot;Refuse #40;headless policy#41;: refusal text is the tool result&lt;br/&gt;&lt;small&gt;internal/guard.refusedDecision&lt;/small&gt;&quot;]
+  g_unknown[&quot;Unknown outcome: not allowed&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
+  ui_yolo__from[&quot;User input: /yolo: toggle yolo mode -#gt;&quot;]
+  click ui_yolo__from &quot;#area-user_input&quot;
+  class ui_yolo__from ext
+  ui_yolo__from --&gt;|guard setting| g_yolo
+  ui_auto__from[&quot;User input: /auto: toggle auto mode -#gt;&quot;]
+  click ui_auto__from &quot;#area-user_input&quot;
+  class ui_auto__from ext
+  ui_auto__from --&gt;|guard setting| g_auto
+  d_guard__from[&quot;Tool dispatch: Guard check; approval saved to the session -#gt;&quot;]
+  click d_guard__from &quot;#area-tool_dispatch&quot;
+  class d_guard__from ext
+  d_guard__from --&gt; g_check
+  d_guard_err__to[&quot;-#gt; Tool dispatch: Guard error: error result&quot;]
+  click d_guard_err__to &quot;#area-tool_dispatch&quot;
+  class d_guard_err__to ext
+  g_classify_cancel --&gt; d_guard_err__to
+  d_refused__to[&quot;-#gt; Tool dispatch: Refused: emit tool_refused #40;TUI ignores it, headless counts it#41;; refusal text is the result, run continues&quot;]
+  click d_refused__to &quot;#area-tool_dispatch&quot;
+  class d_refused__to ext
+  g_denylisted --&gt; d_refused__to
+  g_refuse --&gt; d_refused__to
+  d_deny_info__to[&quot;-#gt; Tool dispatch: Deny and continue: result tells the model to try another way, run continues&quot;]
+  click d_deny_info__to &quot;#area-tool_dispatch&quot;
+  class d_deny_info__to ext
+  g_denied_continue --&gt; d_deny_info__to
+  g_sudo_result --&gt;|deny and continue| d_deny_info__to
+  d_deny_steer__to[&quot;-#gt; Tool dispatch: Deny with message: the message is the result, run continues #40;an empty message is a plain deny#41;&quot;]
+  click d_deny_steer__to &quot;#area-tool_dispatch&quot;
+  class d_deny_steer__to ext
+  g_denied_steer --&gt; d_deny_steer__to
+  d_denied__to[&quot;-#gt; Tool dispatch: Plain deny: result 'denied by user'; the run ends after this batch&quot;]
+  click d_denied__to &quot;#area-tool_dispatch&quot;
+  class d_denied__to ext
+  g_denied_steer --&gt;|empty message| d_denied__to
+  g_denied --&gt; d_denied__to
+  g_unknown --&gt; d_denied__to
+  d_exec__to[&quot;-#gt; Tool dispatch: Execute the tool #40;sudo password passed in the context#41;&quot;]
+  click d_exec__to &quot;#area-tool_dispatch&quot;
+  class d_exec__to ext
+  g_yolo --&gt;|allow| d_exec__to
+  g_whitelist --&gt;|allow| d_exec__to
+  g_auto_skip --&gt;|allow| d_exec__to
+  g_auto_safe --&gt;|allow| d_exec__to
+  g_sudo_result --&gt;|password given| d_exec__to
+  g_once --&gt;|allow| d_exec__to
+  g_always --&gt;|allow| d_exec__to
+  g_always_once --&gt;|allow| d_exec__to
   g_check --&gt; g_denylist
   g_denylist --&gt;|yes| g_denylisted
   g_denylist --&gt;|no| g_config
@@ -650,7 +658,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_yolo --&gt;|off| g_whitelist
   g_whitelist --&gt;|sudo| g_sudo
   g_whitelist --&gt;|no match| g_auto
-  g_auto --&gt;|read-only tool| g_auto_skip
+  g_auto --&gt;|skip list| g_auto_skip
   g_auto --&gt;|on| g_classify
   g_auto --&gt;|off| g_suggest
   g_classify --&gt;|safe| g_auto_safe
@@ -659,12 +667,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_auto_safe --&gt;|sudo| g_sudo
   g_auto_flagged --&gt; g_suggest
   g_suggest --&gt; g_prompt
-  a_req__ext[&quot;-#gt; TUI approval handling: Approval request reaches the TUI&quot;]
-  click a_req__ext &quot;#area-tui_approval&quot;
-  class a_req__ext ext
-  g_sudo --&gt;|password only| a_req__ext
+  a_req__to[&quot;-#gt; TUI approval handling: Approval request reaches the TUI&quot;]
+  click a_req__to &quot;#area-tui_approval&quot;
+  class a_req__to ext
+  g_sudo --&gt;|password only| a_req__to
   g_sudo --&gt; g_sudo_result
-  g_prompt --&gt; a_req__ext
+  g_prompt --&gt; a_req__to
   g_prompt --&gt;|allow_once| g_once
   g_prompt --&gt;|allow_always| g_always
   g_always --&gt;|config write or save failed| g_always_once
@@ -673,87 +681,93 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_prompt --&gt;|deny_continue| g_denied_continue
   g_prompt --&gt;|refuse| g_refuse
   g_prompt --&gt;|other| g_unknown
-  a_resolve__ext[&quot;TUI approval handling: Reply sent to the guard; spinner restarts on allow -#gt;&quot;]
-  click a_resolve__ext &quot;#area-tui_approval&quot;
-  class a_resolve__ext ext
-  a_resolve__ext --&gt;|decision| g_prompt
-  hl_approval__ext[&quot;-#gt; Headless mode: Approval request from the guard&quot;]
-  click hl_approval__ext &quot;#area-headless&quot;
-  class hl_approval__ext ext
-  g_prompt --&gt;|headless| hl_approval__ext
-  g_sudo --&gt;|headless| hl_approval__ext
-  hl_config__ext[&quot;Headless mode: Config write and policy is not ask: refuse -#gt;&quot;]
-  click hl_config__ext &quot;#area-headless&quot;
-  class hl_config__ext ext
-  hl_config__ext --&gt; g_refuse
-  hl_deny__ext[&quot;Headless mode: deny: refuse every call that needs approval -#gt;&quot;]
-  click hl_deny__ext &quot;#area-headless&quot;
-  class hl_deny__ext ext
-  hl_deny__ext --&gt; g_refuse
-  hl_auto__ext[&quot;Headless mode: auto: classifier allows safe calls; flagged calls refused with the reason -#gt;&quot;]
-  click hl_auto__ext &quot;#area-headless&quot;
-  class hl_auto__ext ext
-  hl_auto__ext --&gt; g_refuse
-  hl_yolo__ext[&quot;Headless mode: yolo: allow (sudo without a password is refused) -#gt;&quot;]
-  click hl_yolo__ext &quot;#area-headless&quot;
-  class hl_yolo__ext ext
-  hl_yolo__ext --&gt;|allow| g_once
-  hl_ask__ext[&quot;Headless mode: ask: write approval_request, wait for approval_response (allow, deny, deny_stop); user_message lines queue -#gt;&quot;]
-  click hl_ask__ext &quot;#area-headless&quot;
-  class hl_ask__ext ext
-  hl_ask__ext --&gt;|allow| g_once
-  hl_ask__ext --&gt;|deny| g_denied_continue
-  hl_ask__ext --&gt;|deny_stop| g_denied
+  a_resolve__from[&quot;TUI approval handling: Reply sent to the guard; spinner restarts on allow -#gt;&quot;]
+  click a_resolve__from &quot;#area-tui_approval&quot;
+  class a_resolve__from ext
+  a_resolve__from --&gt;|decision| g_prompt
+  hl_approval__to[&quot;-#gt; Headless mode: Approval request from the guard&quot;]
+  click hl_approval__to &quot;#area-headless&quot;
+  class hl_approval__to ext
+  g_prompt --&gt;|headless| hl_approval__to
+  g_sudo --&gt;|headless| hl_approval__to
+  hl_sudo__from[&quot;Headless mode: Password-only: use GOHOME_SUDO_PASSWORD, else refuse #40;ask asks the caller#41; -#gt;&quot;]
+  click hl_sudo__from &quot;#area-headless&quot;
+  class hl_sudo__from ext
+  hl_sudo__from --&gt;|password from env| g_sudo_result
+  hl_sudo__from --&gt;|no password| g_refuse
+  hl_yolo__from[&quot;Headless mode: yolo: allow #40;sudo without a password is refused#41; -#gt;&quot;]
+  click hl_yolo__from &quot;#area-headless&quot;
+  class hl_yolo__from ext
+  hl_yolo__from --&gt;|sudo without a password| g_refuse
+  hl_config__from[&quot;Headless mode: Config write and policy is not ask: refuse -#gt;&quot;]
+  click hl_config__from &quot;#area-headless&quot;
+  class hl_config__from ext
+  hl_config__from --&gt; g_refuse
+  hl_deny__from[&quot;Headless mode: deny: refuse every call that needs approval -#gt;&quot;]
+  click hl_deny__from &quot;#area-headless&quot;
+  class hl_deny__from ext
+  hl_deny__from --&gt; g_refuse
+  hl_auto__from[&quot;Headless mode: auto: classifier allows safe calls; flagged calls refused with the reason -#gt;&quot;]
+  click hl_auto__from &quot;#area-headless&quot;
+  class hl_auto__from ext
+  hl_auto__from --&gt; g_refuse
+  hl_yolo__from --&gt;|allow| g_once
+  hl_ask__from[&quot;Headless mode: ask: write approval_request, wait for approval_response #40;allow, deny, deny_stop#41;; user_message lines queue -#gt;&quot;]
+  click hl_ask__from &quot;#area-headless&quot;
+  class hl_ask__from ext
+  hl_ask__from --&gt;|allow| g_once
+  hl_ask__from --&gt;|deny| g_denied_continue
+  hl_ask__from --&gt;|deny_stop| g_denied
 </pre></section>
 <section id="area-tui_approval"><h2>TUI approval handling</h2>
 <p><a href="#overview">back to overview</a></p>
 <pre class="mermaid">flowchart TD
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
-  a_req[&quot;Approval request reaches the TUI&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleApprovalReq&lt;/small&gt;&quot;]
-  a_cache[&quot;Password-only and a cached sudo password? answer at once&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).replyFromCache&lt;/small&gt;&quot;]
+  a_req[&quot;Approval request reaches the TUI&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalReq&lt;/small&gt;&quot;]
+  a_cache[&quot;Password-only and a cached sudo password? answer at once&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.replyFromCache&lt;/small&gt;&quot;]
   click a_cache &quot;#screen-a_cache&quot;
   class a_cache hasScreen
-  a_queued[&quot;Another prompt open? queue it (FIFO)&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleApprovalReq&lt;/small&gt;&quot;]
+  a_queued[&quot;Another prompt open? queue it #40;FIFO#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalReq&lt;/small&gt;&quot;]
   click a_queued &quot;#screen-a_queued&quot;
   class a_queued hasScreen
   a_show[&quot;Prompt shown&lt;br/&gt;&lt;small&gt;internal/tui.renderApprovalOverlay&lt;/small&gt;&quot;]
   click a_show &quot;#screen-a_show&quot;
   class a_show hasScreen
-  a_menu[&quot;Menu: arrows and Enter, or keys 1-5&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleApprovalKey&lt;/small&gt;&quot;]
-  a_view[&quot;v: show the full call; PgUp/PgDown scroll it&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).scrollApprovalSummary&lt;/small&gt;&quot;]
-  a_edit[&quot;e: edit the allow-always pattern (shell, not sudo); invalid pattern keeps editing&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleApprovalKey&lt;/small&gt;&quot;]
+  a_menu[&quot;Menu: arrows and Enter, or keys 1-5&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
+  a_view[&quot;v: show the full call; PgUp/PgDown scroll it&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.scrollApprovalSummary&lt;/small&gt;&quot;]
+  a_edit[&quot;e: edit the allow-always pattern #40;shell, not sudo#41;; invalid pattern keeps editing&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
   click a_edit &quot;#screen-a_edit&quot;
   class a_edit hasScreen
-  a_allow_once[&quot;1: Allow once&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).allowApproval&lt;/small&gt;&quot;]
-  a_allow_always[&quot;2: Allow always&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).allowApproval&lt;/small&gt;&quot;]
-  a_always_blocked[&quot;Allow always not possible (config write, sudo without pattern, bad pattern): error, prompt stays&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).allowApproval&lt;/small&gt;&quot;]
+  a_allow_once[&quot;1: Allow once&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.allowApproval&lt;/small&gt;&quot;]
+  a_allow_always[&quot;2: Allow always&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.allowApproval&lt;/small&gt;&quot;]
+  a_always_blocked[&quot;Allow always not possible #40;config write, sudo without pattern, bad pattern#41;: error, prompt stays&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.allowApproval&lt;/small&gt;&quot;]
   click a_always_blocked &quot;#screen-a_always_blocked&quot;
   class a_always_blocked hasScreen
-  a_deny[&quot;3 or Esc: Deny&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleApprovalKey&lt;/small&gt;&quot;]
-  a_steer[&quot;4: Deny and type a message for the model&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleApprovalKey&lt;/small&gt;&quot;]
+  a_deny[&quot;3 or Esc: Deny&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
+  a_steer[&quot;4: Deny and type a message for the model&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
   click a_steer &quot;#screen-a_steer&quot;
   class a_steer hasScreen
-  a_deny_continue[&quot;5: Deny and continue&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleApprovalKey&lt;/small&gt;&quot;]
-  a_needs_sudo[&quot;Sudo command? cached password used, else password dialog&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).allowApproval&lt;/small&gt;&quot;]
-  a_sudo[&quot;Password dialog: Enter submits (empty is rejected), Esc goes back or denies if password-only&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleSudoPasswordKey&lt;/small&gt;&quot;]
+  a_deny_continue[&quot;5: Deny and continue&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
+  a_needs_sudo[&quot;Sudo command? cached password used, else password dialog&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.allowApproval&lt;/small&gt;&quot;]
+  a_sudo[&quot;Password dialog: Enter submits #40;empty is rejected#41;, Esc goes back or denies if password-only&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSudoPasswordKey&lt;/small&gt;&quot;]
   click a_sudo &quot;#screen-a_sudo&quot;
   class a_sudo hasScreen
-  a_resolve[&quot;Reply sent to the guard; spinner restarts on allow&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).resolveApproval&lt;/small&gt;&quot;]
-  a_promote[&quot;Next queued prompt shown (cached sudo ones answered)&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).promoteApproval&lt;/small&gt;&quot;]
-  a_deny_all[&quot;Run cancelled: deny every open and queued prompt&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).denyAllApprovals&lt;/small&gt;&quot;]
-  ui_ctrlc__ext[&quot;User input: Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits -#gt;&quot;]
-  click ui_ctrlc__ext &quot;#area-user_input&quot;
-  class ui_ctrlc__ext ext
-  ui_ctrlc__ext --&gt;|cancel| a_deny_all
-  g_sudo__ext[&quot;Guard: Allowed sudo command: ask for the password only -#gt;&quot;]
-  click g_sudo__ext &quot;#area-guard&quot;
-  class g_sudo__ext ext
-  g_sudo__ext --&gt;|password only| a_req
-  g_prompt__ext[&quot;Guard: Ask the frontend (RequestApproval) -#gt;&quot;]
-  click g_prompt__ext &quot;#area-guard&quot;
-  class g_prompt__ext ext
-  g_prompt__ext --&gt; a_req
+  a_resolve[&quot;Reply sent to the guard; spinner restarts on allow&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.resolveApproval&lt;/small&gt;&quot;]
+  a_promote[&quot;Next queued prompt shown #40;cached sudo ones answered#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.promoteApproval&lt;/small&gt;&quot;]
+  a_deny_all[&quot;Run cancelled: deny every open and queued prompt&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.denyAllApprovals&lt;/small&gt;&quot;]
+  ui_ctrlc__from[&quot;User input: Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits -#gt;&quot;]
+  click ui_ctrlc__from &quot;#area-user_input&quot;
+  class ui_ctrlc__from ext
+  ui_ctrlc__from --&gt;|cancel| a_deny_all
+  g_sudo__from[&quot;Guard: Allowed sudo command: ask for the password only -#gt;&quot;]
+  click g_sudo__from &quot;#area-guard&quot;
+  class g_sudo__from ext
+  g_sudo__from --&gt;|password only| a_req
+  g_prompt__from[&quot;Guard: Ask the frontend #40;RequestApproval#41; -#gt;&quot;]
+  click g_prompt__from &quot;#area-guard&quot;
+  class g_prompt__from ext
+  g_prompt__from --&gt; a_req
   a_req --&gt; a_cache
   a_cache --&gt;|cached| a_resolve
   a_cache --&gt;|busy| a_queued
@@ -777,98 +791,101 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   a_steer --&gt;|Enter| a_resolve
   a_deny_continue --&gt; a_resolve
   a_resolve --&gt; a_promote
-  a_resolve --&gt;|decision| g_prompt__ext
+  g_prompt__to[&quot;-#gt; Guard: Ask the frontend #40;RequestApproval#41;&quot;]
+  click g_prompt__to &quot;#area-guard&quot;
+  class g_prompt__to ext
+  a_resolve --&gt;|decision| g_prompt__to
 </pre></section>
 <section id="area-tools"><h2>Tools</h2>
 <p><a href="#overview">back to overview</a></p>
 <pre class="mermaid">flowchart TD
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
-  x_read[&quot;read: returns file lines; marks the file as read&lt;br/&gt;&lt;small&gt;internal/tools.(ReadTool).Execute&lt;/small&gt;&quot;]
-  x_write[&quot;write: parent dir must exist; marks the file as read&lt;br/&gt;&lt;small&gt;internal/tools.(WriteTool).Execute&lt;/small&gt;&quot;]
-  x_edit[&quot;edit: diff preview shown while waiting for approval&lt;br/&gt;&lt;small&gt;internal/tools.(EditTool).Execute&lt;/small&gt;&quot;]
+  x_read[&quot;read: returns file lines; marks the file as read&lt;br/&gt;&lt;small&gt;internal/tools.#40;ReadTool#41;.Execute&lt;/small&gt;&quot;]
+  x_write[&quot;write: parent dir must exist; marks the file as read&lt;br/&gt;&lt;small&gt;internal/tools.#40;WriteTool#41;.Execute&lt;/small&gt;&quot;]
+  x_edit[&quot;edit: diff preview shown while waiting for approval&lt;br/&gt;&lt;small&gt;internal/tools.#40;EditTool#41;.Execute&lt;/small&gt;&quot;]
   click x_edit &quot;#screen-x_edit&quot;
   class x_edit hasScreen
-  x_edit_unread[&quot;edit on a file not read in this session: error&lt;br/&gt;&lt;small&gt;internal/tools.(EditTool).Execute&lt;/small&gt;&quot;]
+  x_edit_unread[&quot;edit on a file not read in this session: error&lt;br/&gt;&lt;small&gt;internal/tools.#40;EditTool#41;.Execute&lt;/small&gt;&quot;]
   click x_edit_unread &quot;#screen-x_edit_unread&quot;
   class x_edit_unread hasScreen
-  x_shell[&quot;shell: runs with a timeout (default and max from settings)&lt;br/&gt;&lt;small&gt;internal/tools.(ShellTool).Execute&lt;/small&gt;&quot;]
+  x_shell[&quot;shell: runs with a timeout #40;default and max from settings#41;&lt;br/&gt;&lt;small&gt;internal/tools.#40;ShellTool#41;.Execute&lt;/small&gt;&quot;]
   x_shell_cap[&quot;shell output keeps the head and tail when too long&lt;br/&gt;&lt;small&gt;internal/tools.newCappedBuffer&lt;/small&gt;&quot;]
-  x_shell_sudo[&quot;sudo command: password checked first (sudo -v); wrong password clears the cached one&lt;br/&gt;&lt;small&gt;internal/tools.wrapSudoPreauth&lt;/small&gt;&quot;]
+  x_shell_sudo[&quot;sudo command: password checked first #40;sudo -v#41;; wrong password clears the cached one&lt;br/&gt;&lt;small&gt;internal/tools.wrapSudoPreauth&lt;/small&gt;&quot;]
   x_web[&quot;web_search and web_fetch are registered only when webSearch is configured&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
-  x_web_search[&quot;web_search: SearXNG query&lt;br/&gt;&lt;small&gt;internal/tools.(WebSearchTool).Execute&lt;/small&gt;&quot;]
-  x_web_fetch[&quot;web_fetch: private addresses blocked; page text truncated at the byte limit&lt;br/&gt;&lt;small&gt;internal/tools.(WebFetchTool).Execute&lt;/small&gt;&quot;]
-  x_subagent[&quot;subagent: task required; runs a child agent&lt;br/&gt;&lt;small&gt;internal/tools.(*subagentTool).Execute&lt;/small&gt;&quot;]
-  d_exec__ext[&quot;Tool dispatch: Execute the tool (sudo password passed in the context) -#gt;&quot;]
-  click d_exec__ext &quot;#area-tool_dispatch&quot;
-  class d_exec__ext ext
-  d_exec__ext --&gt;|read| x_read
-  d_exec__ext --&gt;|write| x_write
-  d_exec__ext --&gt;|edit| x_edit
-  d_exec__ext --&gt;|shell| x_shell
-  d_exec__ext --&gt;|web_search| x_web_search
-  d_exec__ext --&gt;|web_fetch| x_web_fetch
-  d_exec__ext --&gt;|subagent| x_subagent
-  t_toolcall__ext[&quot;Agent loop: Tool call complete: shown as pending; invalid JSON is marked -#gt;&quot;]
-  click t_toolcall__ext &quot;#area-agent_loop&quot;
-  class t_toolcall__ext ext
-  t_toolcall__ext --&gt;|edit preview| x_edit
+  x_web_search[&quot;web_search: SearXNG query&lt;br/&gt;&lt;small&gt;internal/tools.#40;WebSearchTool#41;.Execute&lt;/small&gt;&quot;]
+  x_web_fetch[&quot;web_fetch: private addresses blocked; page text truncated at the byte limit&lt;br/&gt;&lt;small&gt;internal/tools.#40;WebFetchTool#41;.Execute&lt;/small&gt;&quot;]
+  x_subagent[&quot;subagent: task required; runs a child agent&lt;br/&gt;&lt;small&gt;internal/tools.#40;*subagentTool#41;.Execute&lt;/small&gt;&quot;]
+  d_exec__from[&quot;Tool dispatch: Execute the tool #40;sudo password passed in the context#41; -#gt;&quot;]
+  click d_exec__from &quot;#area-tool_dispatch&quot;
+  class d_exec__from ext
+  d_exec__from --&gt;|read| x_read
+  d_exec__from --&gt;|write| x_write
+  d_exec__from --&gt;|edit| x_edit
+  d_exec__from --&gt;|shell| x_shell
+  d_exec__from --&gt;|web_search| x_web_search
+  d_exec__from --&gt;|web_fetch| x_web_fetch
+  d_exec__from --&gt;|subagent| x_subagent
+  t_toolcall__from[&quot;Agent loop: Tool call complete: shown as pending; invalid JSON is marked -#gt;&quot;]
+  click t_toolcall__from &quot;#area-agent_loop&quot;
+  class t_toolcall__from ext
+  t_toolcall__from --&gt;|edit preview| x_edit
   x_edit --&gt;|not read| x_edit_unread
   x_shell --&gt; x_shell_cap
   x_shell --&gt;|sudo| x_shell_sudo
   x_web --&gt; x_web_search
   x_web --&gt; x_web_fetch
-  s_spawn__ext[&quot;-#gt; Subagents: Spawn: a subagent cannot start another subagent&quot;]
-  click s_spawn__ext &quot;#area-subagents&quot;
-  class s_spawn__ext ext
-  x_subagent --&gt; s_spawn__ext
+  s_spawn__to[&quot;-#gt; Subagents: Spawn: a subagent cannot start another subagent&quot;]
+  click s_spawn__to &quot;#area-subagents&quot;
+  class s_spawn__to ext
+  x_subagent --&gt; s_spawn__to
 </pre></section>
 <section id="area-subagents"><h2>Subagents</h2>
 <p><a href="#overview">back to overview</a></p>
 <pre class="mermaid">flowchart TD
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
-  s_spawn[&quot;Spawn: a subagent cannot start another subagent&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).Spawn&lt;/small&gt;&quot;]
-  s_new[&quot;New child: next ID, own session file, parent system prompt unless one is given&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).spawnChild&lt;/small&gt;&quot;]
-  s_resume[&quot;resume_id given: load that child of this session and continue it&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).resumeChild&lt;/small&gt;&quot;]
-  s_resume_err[&quot;Not a child of this session, or load failed: spawn error&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).resumeChild&lt;/small&gt;&quot;]
-  s_run[&quot;Run the child: same tools except subagent, same guard&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).runChild&lt;/small&gt;&quot;]
+  s_spawn[&quot;Spawn: a subagent cannot start another subagent&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Spawn&lt;/small&gt;&quot;]
+  s_new[&quot;New child: next ID, own session file, parent system prompt unless one is given&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.spawnChild&lt;/small&gt;&quot;]
+  s_resume[&quot;resume_id given: load that child of this session and continue it&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.resumeChild&lt;/small&gt;&quot;]
+  s_resume_err[&quot;Not a child of this session, or load failed: spawn error&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.resumeChild&lt;/small&gt;&quot;]
+  s_run[&quot;Run the child: same tools except subagent, same guard&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runChild&lt;/small&gt;&quot;]
   click s_run &quot;#screen-s_run&quot;
   class s_run hasScreen
-  s_shadow[&quot;Child tool calls shown under the subagent entry in the parent (last 3)&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).insertShadowEntry&lt;/small&gt;&quot;]
-  s_approval[&quot;Child approval prompts open in whichever view is focused&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleApprovalReq&lt;/small&gt;&quot;]
+  s_shadow[&quot;Child tool calls shown under the subagent entry in the parent #40;last 3#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.insertShadowEntry&lt;/small&gt;&quot;]
+  s_approval[&quot;Child approval prompts open in whichever view is focused&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalReq&lt;/small&gt;&quot;]
   click s_approval &quot;#screen-s_approval&quot;
   class s_approval hasScreen
-  s_view[&quot;Ctrl+Right / Ctrl+Left: open the child's own view&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleNormalKey&lt;/small&gt;&quot;]
+  s_view[&quot;Ctrl+Right / Ctrl+Left: open the child's own view&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
   click s_view &quot;#screen-s_view&quot;
   class s_view hasScreen
-  s_steer[&quot;Typing in the running child's view steers the child (one message waits at a time)&lt;br/&gt;&lt;small&gt;internal/tui.(*Frontend).ChildSteerCh&lt;/small&gt;&quot;]
+  s_steer[&quot;Typing in the running child's view steers the child #40;one message waits at a time#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.ChildSteerCh&lt;/small&gt;&quot;]
   click s_steer &quot;#screen-s_steer&quot;
   class s_steer hasScreen
-  s_steer_late[&quot;Child finished before reading the steer: notice&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).runChild&lt;/small&gt;&quot;]
-  s_end[&quot;Child ends: done, cancelled, stopped (user denied) or error&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).runChild&lt;/small&gt;&quot;]
+  s_steer_late[&quot;Child finished before reading the steer: notice&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runChild&lt;/small&gt;&quot;]
+  s_end[&quot;Child ends: done, cancelled, stopped #40;user denied#41; or error&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runChild&lt;/small&gt;&quot;]
   s_done[&quot;Done: last reply returned to the parent with a resume hint&lt;br/&gt;&lt;small&gt;internal/agent.lastTextIn&lt;/small&gt;&quot;]
   click s_done &quot;#screen-s_done&quot;
   class s_done hasScreen
   s_stopped[&quot;Stopped or error: result says so, includes the last reply&lt;br/&gt;&lt;small&gt;internal/agent.lastReplyOrNone&lt;/small&gt;&quot;]
-  s_cancelled[&quot;Cancelled: the parent run is cancelled too&lt;br/&gt;&lt;small&gt;internal/agent.(*Agent).runChild&lt;/small&gt;&quot;]
-  ui_child__ext[&quot;User input: Running subagent view: steer the subagent -#gt;&quot;]
-  click ui_child__ext &quot;#area-user_input&quot;
-  class ui_child__ext ext
-  ui_child__ext --&gt; s_steer
-  x_subagent__ext[&quot;Tools: subagent: task required; runs a child agent -#gt;&quot;]
-  click x_subagent__ext &quot;#area-tools&quot;
-  class x_subagent__ext ext
-  x_subagent__ext --&gt; s_spawn
+  s_cancelled[&quot;Cancelled: the parent run is cancelled too&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runChild&lt;/small&gt;&quot;]
+  ui_child__from[&quot;User input: Running subagent view: steer the subagent -#gt;&quot;]
+  click ui_child__from &quot;#area-user_input&quot;
+  class ui_child__from ext
+  ui_child__from --&gt; s_steer
+  x_subagent__from[&quot;Tools: subagent: task required; runs a child agent -#gt;&quot;]
+  click x_subagent__from &quot;#area-tools&quot;
+  class x_subagent__from ext
+  x_subagent__from --&gt; s_spawn
   s_spawn --&gt;|no resume_id| s_new
   s_spawn --&gt;|resume_id| s_resume
   s_resume --&gt;|error| s_resume_err
   s_new --&gt; s_run
   s_resume --&gt; s_run
-  r_start__ext[&quot;-#gt; Agent loop: Run starts: session marked busy&quot;]
-  click r_start__ext &quot;#area-agent_loop&quot;
-  class r_start__ext ext
-  s_run --&gt;|child Run| r_start__ext
+  r_start__to[&quot;-#gt; Agent loop: Run starts: session marked busy&quot;]
+  click r_start__to &quot;#area-agent_loop&quot;
+  class r_start__to ext
+  s_run --&gt;|child Run| r_start__to
   s_run --&gt; s_shadow
   s_run --&gt; s_approval
   s_run --&gt; s_view
@@ -878,57 +895,57 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   s_end --&gt;|done| s_done
   s_end --&gt;|stopped or error| s_stopped
   s_end --&gt;|cancelled| s_cancelled
-  d_result__ext[&quot;-#gt; Tool dispatch: Record the result: save it, emit tool_result&quot;]
-  click d_result__ext &quot;#area-tool_dispatch&quot;
-  class d_result__ext ext
-  s_done --&gt;|tool result| d_result__ext
-  s_stopped --&gt;|tool result| d_result__ext
+  d_result__to[&quot;-#gt; Tool dispatch: Record the result: save it, emit tool_result&quot;]
+  click d_result__to &quot;#area-tool_dispatch&quot;
+  class d_result__to ext
+  s_done --&gt;|tool result| d_result__to
+  s_stopped --&gt;|tool result| d_result__to
 </pre></section>
 <section id="area-session_state"><h2>Session state</h2>
 <p><a href="#overview">back to overview</a></p>
 <pre class="mermaid">flowchart TD
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
-  ss_swap[&quot;Swap the session: now if idle, else queued&lt;br/&gt;&lt;small&gt;internal/agent.(*SessionState).Swap&lt;/small&gt;&quot;]
+  ss_swap[&quot;Swap the session: now if idle, else queued&lt;br/&gt;&lt;small&gt;internal/agent.#40;*SessionState#41;.Swap&lt;/small&gt;&quot;]
   ss_pending[&quot;Queued swap applied after the run&lt;br/&gt;&lt;small&gt;cmd/gohome.drainPendingSwap&lt;/small&gt;&quot;]
-  ss_swapped[&quot;TUI switches to the new session&lt;br/&gt;&lt;small&gt;internal/tui.(*Model).handleAgentEvent&lt;/small&gt;&quot;]
+  ss_swapped[&quot;TUI switches to the new session&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleAgentEvent&lt;/small&gt;&quot;]
   click ss_swapped &quot;#screen-ss_swapped&quot;
   class ss_swapped hasScreen
-  ss_writer[&quot;Messages, approvals and results are written to the session JSONL&lt;br/&gt;&lt;small&gt;internal/session.(*Writer).Emit&lt;/small&gt;&quot;]
+  ss_writer[&quot;Messages, approvals and results are written to the session JSONL&lt;br/&gt;&lt;small&gt;internal/session.#40;*Writer#41;.Emit&lt;/small&gt;&quot;]
   ss_write_fail[&quot;Write failed: 'session not saved' notice, once per session&lt;br/&gt;&lt;small&gt;cmd/gohome.runLoop&lt;/small&gt;&quot;]
-  ss_list[&quot;List sessions for this directory (subagents hidden)&lt;br/&gt;&lt;small&gt;internal/session.List&lt;/small&gt;&quot;]
+  ss_list[&quot;List sessions for this directory #40;subagents hidden#41;&lt;br/&gt;&lt;small&gt;internal/session.List&lt;/small&gt;&quot;]
   ss_load[&quot;Load: replay the JSONL into history&lt;br/&gt;&lt;small&gt;internal/session.Load&lt;/small&gt;&quot;]
   ss_model[&quot;Model switch: new client and settings for the next turn&lt;br/&gt;&lt;small&gt;cmd/gohome.applyModelConfig&lt;/small&gt;&quot;]
-  st_resume__ext[&quot;Startup: --resume: newest session for this directory, else a new one -#gt;&quot;]
-  click st_resume__ext &quot;#area-startup&quot;
-  class st_resume__ext ext
-  st_resume__ext --&gt;|found| ss_load
-  st_split__ext[&quot;-#gt; Startup: --prompt set?&quot;]
-  click st_split__ext &quot;#area-startup&quot;
-  class st_split__ext ext
-  ss_load --&gt; st_split__ext
-  st_loop__ext[&quot;Startup: Agent goroutine: wait for input, run, apply a queued session swap -#gt;&quot;]
-  click st_loop__ext &quot;#area-startup&quot;
-  class st_loop__ext ext
-  st_loop__ext --&gt;|after run| ss_pending
-  ui_resume__ext[&quot;User input: /resume: session browser (refused while running); can delete sessions -#gt;&quot;]
-  click ui_resume__ext &quot;#area-user_input&quot;
-  class ui_resume__ext ext
-  ui_resume__ext --&gt; ss_list
-  ui_resume__ext --&gt;|pick| ss_swap
-  ui_new__ext[&quot;User input: /new: start a new session (refused while running) -#gt;&quot;]
-  click ui_new__ext &quot;#area-user_input&quot;
-  class ui_new__ext ext
-  ui_new__ext --&gt; ss_swap
-  ui_model__ext[&quot;User input: /model: pick a model config (or /model #lt;name#gt;) -#gt;&quot;]
-  click ui_model__ext &quot;#area-user_input&quot;
-  class ui_model__ext ext
-  ui_model__ext --&gt; ss_model
+  st_resume__from[&quot;Startup: --resume: newest session for this directory, else a new one -#gt;&quot;]
+  click st_resume__from &quot;#area-startup&quot;
+  class st_resume__from ext
+  st_resume__from --&gt;|found| ss_load
+  st_split__to[&quot;-#gt; Startup: --prompt set?&quot;]
+  click st_split__to &quot;#area-startup&quot;
+  class st_split__to ext
+  ss_load --&gt; st_split__to
+  st_loop__from[&quot;Startup: Agent goroutine: wait for input, run, apply a queued session swap -#gt;&quot;]
+  click st_loop__from &quot;#area-startup&quot;
+  class st_loop__from ext
+  st_loop__from --&gt;|after run| ss_pending
+  ui_resume__from[&quot;User input: /resume: session browser #40;refused while running#41;; can delete sessions -#gt;&quot;]
+  click ui_resume__from &quot;#area-user_input&quot;
+  class ui_resume__from ext
+  ui_resume__from --&gt; ss_list
+  ui_resume__from --&gt;|pick| ss_swap
+  ui_new__from[&quot;User input: /new: start a new session #40;refused while running#41; -#gt;&quot;]
+  click ui_new__from &quot;#area-user_input&quot;
+  class ui_new__from ext
+  ui_new__from --&gt; ss_swap
+  ui_model__from[&quot;User input: /model: pick a model config #40;or /model #lt;name#gt;#41; -#gt;&quot;]
+  click ui_model__from &quot;#area-user_input&quot;
+  class ui_model__from ext
+  ui_model__from --&gt; ss_model
   ss_swap --&gt;|resume| ss_load
   ss_swap --&gt;|busy| ss_pending
   ss_swap --&gt;|idle| ss_swapped
   ss_pending --&gt; ss_swapped
-  st_loop__ext --&gt; ss_writer
+  st_loop__from --&gt; ss_writer
   ss_writer --&gt;|error| ss_write_fail
 </pre></section>
 <section id="area-headless"><h2>Headless mode</h2>
@@ -939,38 +956,41 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_run[&quot;Headless run: no TUI; Ctrl+C or SIGTERM cancels&lt;br/&gt;&lt;small&gt;cmd/gohome.runHeadless&lt;/small&gt;&quot;]
   hl_policy[&quot;Policy: deny by default, yolo with --yolo, or --approve; --auto not allowed; ask needs --prompt -&lt;br/&gt;&lt;small&gt;cmd/gohome.resolveApprove&lt;/small&gt;&quot;]
   hl_mode[&quot;--prompt - ?&lt;br/&gt;&lt;small&gt;cmd/gohome.runHeadless&lt;/small&gt;&quot;]
-  hl_single[&quot;Single prompt: run once, print the final reply (or every event with --verbose)&lt;br/&gt;&lt;small&gt;internal/headless.NewFrontend&lt;/small&gt;&quot;]
+  hl_single[&quot;Single prompt: run once, print the final reply #40;or every event with --verbose#41;&lt;br/&gt;&lt;small&gt;internal/headless.NewFrontend&lt;/small&gt;&quot;]
   hl_jsonl[&quot;JSONL over stdin/stdout: one run per user_message until EOF or exit&lt;br/&gt;&lt;small&gt;internal/headless.NewInteractiveFrontend&lt;/small&gt;&quot;]
-  hl_events[&quot;Events written as JSON lines; tool_refused counted (stderr note when not verbose)&lt;br/&gt;&lt;small&gt;internal/headless.(*Frontend).Emit&lt;/small&gt;&quot;]
-  hl_approval[&quot;Approval request from the guard&lt;br/&gt;&lt;small&gt;internal/headless.(*Frontend).RequestApproval&lt;/small&gt;&quot;]
-  hl_config[&quot;Config write and policy is not ask: refuse&lt;br/&gt;&lt;small&gt;internal/headless.(*Frontend).RequestApproval&lt;/small&gt;&quot;]
-  hl_sudo[&quot;Password-only: use GOHOME_SUDO_PASSWORD, else refuse (ask asks the caller)&lt;br/&gt;&lt;small&gt;cmd/gohome.takeSudoPasswordEnv&lt;/small&gt;&quot;]
-  hl_deny[&quot;deny: refuse every call that needs approval&lt;br/&gt;&lt;small&gt;internal/headless.(*Frontend).RequestApproval&lt;/small&gt;&quot;]
-  hl_yolo[&quot;yolo: allow (sudo without a password is refused)&lt;br/&gt;&lt;small&gt;internal/headless.(*Frontend).RequestApproval&lt;/small&gt;&quot;]
-  hl_auto[&quot;auto: classifier allows safe calls; flagged calls refused with the reason&lt;br/&gt;&lt;small&gt;internal/headless.(*Frontend).RequestApproval&lt;/small&gt;&quot;]
-  hl_ask[&quot;ask: write approval_request, wait for approval_response (allow, deny, deny_stop); user_message lines queue&lt;br/&gt;&lt;small&gt;internal/headless.(*Frontend).askCaller&lt;/small&gt;&quot;]
+  hl_events[&quot;Events written as JSON lines; tool_refused counted #40;stderr note when not verbose#41;&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.Emit&lt;/small&gt;&quot;]
+  hl_approval[&quot;Approval request from the guard&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
+  hl_config[&quot;Config write and policy is not ask: refuse&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
+  hl_sudo[&quot;Password-only: use GOHOME_SUDO_PASSWORD, else refuse #40;ask asks the caller#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.takeSudoPasswordEnv&lt;/small&gt;&quot;]
+  hl_deny[&quot;deny: refuse every call that needs approval&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
+  hl_yolo[&quot;yolo: allow #40;sudo without a password is refused#41;&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
+  hl_auto[&quot;auto: classifier allows safe calls; flagged calls refused with the reason&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
+  hl_ask[&quot;ask: write approval_request, wait for approval_response #40;allow, deny, deny_stop#41;; user_message lines queue&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.askCaller&lt;/small&gt;&quot;]
   hl_exit[&quot;Exit code: interrupted, error, some calls refused, or ok&lt;br/&gt;&lt;small&gt;cmd/gohome.headlessExitCode&lt;/small&gt;&quot;]
-  st_split__ext[&quot;Startup: --prompt set? -#gt;&quot;]
-  click st_split__ext &quot;#area-startup&quot;
-  class st_split__ext ext
-  st_split__ext --&gt;|yes: headless| hl_run
+  st_split__from[&quot;Startup: --prompt set? -#gt;&quot;]
+  click st_split__from &quot;#area-startup&quot;
+  class st_split__from ext
+  st_split__from --&gt;|yes: headless| hl_run
   hl_run --&gt; hl_mode
   hl_mode --&gt;|yes| hl_jsonl
   hl_mode --&gt;|no| hl_single
-  r_start__ext[&quot;-#gt; Agent loop: Run starts: session marked busy&quot;]
-  click r_start__ext &quot;#area-agent_loop&quot;
-  class r_start__ext ext
-  hl_single --&gt; r_start__ext
-  hl_jsonl --&gt;|user_message| r_start__ext
-  r_start__ext --&gt;|events| hl_events
-  g_prompt__ext[&quot;Guard: Ask the frontend (RequestApproval) -#gt;&quot;]
-  click g_prompt__ext &quot;#area-guard&quot;
-  class g_prompt__ext ext
-  g_prompt__ext --&gt;|headless| hl_approval
-  g_sudo__ext[&quot;Guard: Allowed sudo command: ask for the password only -#gt;&quot;]
-  click g_sudo__ext &quot;#area-guard&quot;
-  class g_sudo__ext ext
-  g_sudo__ext --&gt;|headless| hl_approval
+  r_start__to[&quot;-#gt; Agent loop: Run starts: session marked busy&quot;]
+  click r_start__to &quot;#area-agent_loop&quot;
+  class r_start__to ext
+  hl_single --&gt; r_start__to
+  hl_jsonl --&gt;|user_message| r_start__to
+  r_start__from[&quot;Agent loop: Run starts: session marked busy -#gt;&quot;]
+  click r_start__from &quot;#area-agent_loop&quot;
+  class r_start__from ext
+  r_start__from --&gt;|events| hl_events
+  g_prompt__from[&quot;Guard: Ask the frontend #40;RequestApproval#41; -#gt;&quot;]
+  click g_prompt__from &quot;#area-guard&quot;
+  class g_prompt__from ext
+  g_prompt__from --&gt;|headless| hl_approval
+  g_sudo__from[&quot;Guard: Allowed sudo command: ask for the password only -#gt;&quot;]
+  click g_sudo__from &quot;#area-guard&quot;
+  class g_sudo__from ext
+  g_sudo__from --&gt;|headless| hl_approval
   hl_policy --&gt; hl_approval
   hl_approval --&gt;|config write| hl_config
   hl_approval --&gt;|password only| hl_sudo
@@ -978,25 +998,31 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_approval --&gt;|yolo| hl_yolo
   hl_approval --&gt;|auto| hl_auto
   hl_approval --&gt;|ask| hl_ask
-  g_refuse__ext[&quot;-#gt; Guard: Refuse (headless policy): refusal text is the tool result&quot;]
-  click g_refuse__ext &quot;#area-guard&quot;
-  class g_refuse__ext ext
-  hl_config --&gt; g_refuse__ext
-  hl_deny --&gt; g_refuse__ext
-  hl_auto --&gt; g_refuse__ext
-  g_once__ext[&quot;-#gt; Guard: Allow once&quot;]
-  click g_once__ext &quot;#area-guard&quot;
-  class g_once__ext ext
-  hl_yolo --&gt;|allow| g_once__ext
-  hl_ask --&gt;|allow| g_once__ext
-  g_denied_continue__ext[&quot;-#gt; Guard: Deny and continue: model told to try another way&quot;]
-  click g_denied_continue__ext &quot;#area-guard&quot;
-  class g_denied_continue__ext ext
-  hl_ask --&gt;|deny| g_denied_continue__ext
-  g_denied__ext[&quot;-#gt; Guard: Deny: the run stops&quot;]
-  click g_denied__ext &quot;#area-guard&quot;
-  class g_denied__ext ext
-  hl_ask --&gt;|deny_stop| g_denied__ext
+  g_sudo_result__to[&quot;-#gt; Guard: Password given: allow; else deny, deny and continue, or refuse&quot;]
+  click g_sudo_result__to &quot;#area-guard&quot;
+  class g_sudo_result__to ext
+  hl_sudo --&gt;|password from env| g_sudo_result__to
+  g_refuse__to[&quot;-#gt; Guard: Refuse #40;headless policy#41;: refusal text is the tool result&quot;]
+  click g_refuse__to &quot;#area-guard&quot;
+  class g_refuse__to ext
+  hl_sudo --&gt;|no password| g_refuse__to
+  hl_yolo --&gt;|sudo without a password| g_refuse__to
+  hl_config --&gt; g_refuse__to
+  hl_deny --&gt; g_refuse__to
+  hl_auto --&gt; g_refuse__to
+  g_once__to[&quot;-#gt; Guard: Allow once&quot;]
+  click g_once__to &quot;#area-guard&quot;
+  class g_once__to ext
+  hl_yolo --&gt;|allow| g_once__to
+  hl_ask --&gt;|allow| g_once__to
+  g_denied_continue__to[&quot;-#gt; Guard: Deny and continue: model told to try another way&quot;]
+  click g_denied_continue__to &quot;#area-guard&quot;
+  class g_denied_continue__to ext
+  hl_ask --&gt;|deny| g_denied_continue__to
+  g_denied__to[&quot;-#gt; Guard: Deny: the run stops&quot;]
+  click g_denied__to &quot;#area-guard&quot;
+  class g_denied__to ext
+  hl_ask --&gt;|deny_stop| g_denied__to
   hl_single --&gt;|run done| hl_exit
   hl_jsonl --&gt;|EOF or exit| hl_exit
 </pre></section>
@@ -1032,7 +1058,7 @@ look at @pars<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-ui_busy"><h2>Main run active: steer (one waits), else queue (max 10)</h2>
+<section id="screen-ui_busy"><h2>Main run active: steer (one waits), else queue (max 10); screen shows the queue</h2>
 <p>User input · <code>internal/tui.(*Model).handleNormalKey</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main running</span><span style="background:#00005f"> </span>
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
