@@ -14,7 +14,7 @@ func TestValidatePatternRefused(t *testing.T) {
 		"^timeout [0-9]+", `^timeout \d+`, "^timeout 5s?", "^(timeout) 5", "^nice -n [0-9]+", "^nice -n +5", "^env [A-Z]+=1", "^xargs -n ?1",
 		"^env sh", "^busybox sh", "^exec sh", "^timeout 5 sh", "^nohup python", "^env python3", "^xargs perl", "^nice node",
 		"^timeout -s KILL", "^env -u HOME", "^env -C /tmp", "^xargs -I {}", "^eval echo", "^time bash", "^sudo bash",
-		"^(git|go) test", "^python3?", "^g.*", "^python3.12 -m pytest" /* unescaped dot: refused by design */, "^bash -c", "^python -c", "^node -e", "^perl -e", "^pwsh -Command", "^pwsh -command", "^powershell -EncodedCommand"} {
+		"^(git|go) test", "^python3?", "^g.*", "^python3.12 -m pytest" /* unescaped dot: refused by design */, "^python -m t.*", "^python -m py.*", "^bash scripts/.*", "^bash s.*", "^bash /.*", `^bash scripts/\S+`, "^timeout 5 s.*", "^timeout 5 go.*", "^bash -c", "^python -c", "^node -e", "^perl -e", "^pwsh -Command", "^pwsh -command", "^powershell -EncodedCommand"} {
 		if _, err := ValidatePattern(p); err == nil {
 			t.Errorf("ValidatePattern(%q): want error", p)
 		}

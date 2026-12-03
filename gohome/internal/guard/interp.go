@@ -110,6 +110,7 @@ func ValidatePattern(pat string) (warning string, err error) {
 		lw := literalWords{
 			words:        strings.Fields(prefix),
 			lastComplete: complete || strings.HasSuffix(prefix, " ") || strings.HasSuffix(prefix, "\t"),
+			unbounded:    hasUnboundedRepeat(br),
 		}
 		w, err := lw.check(0, pat)
 		if err != nil {
@@ -126,6 +127,7 @@ func ValidatePattern(pat string) (warning string, err error) {
 type literalWords struct {
 	words        []string
 	lastComplete bool
+	unbounded    bool // the pattern has an unbounded repeat (*, +, {n,})
 }
 
 func (lw literalWords) isComplete(i int) bool {
@@ -162,10 +164,15 @@ func (lw literalWords) check(i int, pat string) (string, error) {
 	switch kind {
 	case "interpreter":
 		for j := i + 1; j < len(lw.words); j++ {
-			w := lw.words[j] // a partly known non-flag word still names a script
+			w := lw.words[j]
 			isFlag := strings.HasPrefix(w, "-") ||
 				(strings.HasPrefix(w, "/") && (cmd == "cmd" || cmd == "pwsh" || cmd == "powershell"))
 			if !isFlag {
+				// A partly known word names a script only if the rest of the
+				// pattern is bounded. After python -m it must name the module.
+				if !lw.isComplete(j) && (lw.unbounded || lw.words[j-1] == "-m") {
+					return refuse(cmd)
+				}
 				return runsCodeWarning(cmd), nil
 			}
 			if w == "-m" && (cmd == "python" || cmd == "python3") {
@@ -185,6 +192,9 @@ func (lw literalWords) check(i int, pat string) (string, error) {
 			}
 			if p := lw.words[j-1]; j-1 > i && strings.HasPrefix(p, "-") && !strings.Contains(p, "=") {
 				continue // value of the previous flag
+			}
+			if !lw.isComplete(j) && lw.unbounded {
+				return refuse(cmd)
 			}
 			if _, err := lw.check(j, pat); err != nil {
 				return "", err
@@ -282,4 +292,22 @@ func literalPrefix(parsed *syntax.Regexp) (prefix string, complete bool) {
 		}
 	}
 	return sb.String(), true
+}
+
+// hasUnboundedRepeat reports whether re contains *, + or {n,} anywhere.
+func hasUnboundedRepeat(re *syntax.Regexp) bool {
+	switch re.Op {
+	case syntax.OpStar, syntax.OpPlus:
+		return true
+	case syntax.OpRepeat:
+		if re.Max == -1 {
+			return true
+		}
+	}
+	for _, sub := range re.Sub {
+		if hasUnboundedRepeat(sub) {
+			return true
+		}
+	}
+	return false
 }
