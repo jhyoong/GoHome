@@ -88,3 +88,114 @@ Options considered:
 
 - In the next turn, the model sees the finished results, the skipped calls and the steer. It decides whether to call the skipped tools again, change them, or drop them. No work is lost because the skipped calls never started.
 - The cost is one extra turn when the model calls the skipped tools again.
+
+---
+
+## ADR-004: Project settings override only the keys they set
+
+- Date: 2026-12-03
+- Status: Implemented (branch `fix/todo-batch`)
+- Review: `docs/reviews/2026-12-02-past-design-decisions.md`, decision 1 (3.4.1, 2.D1, 2.D6)
+
+### Context
+
+`config.Load` merged the global (user) and project settings field by field in Go code, with these problems:
+
+- A whole `modelConfig` entry, `webSearch` block or `autoMode` block in the project file replaced the global one. A project that changed only `baseURL` lost the API key, `contextWindow` and every other field.
+- A zero value meant "not set". A project could not set a value to `0`, `""` or `false`, except for the two bool fields that had special pointer handling.
+- Without a global denylist file, a project denylist replaced the built-in deny patterns. A repository could turn off the denylist.
+- `Load` and `LoadAnnotated` repeated the merge rules, key by key.
+
+### Decision
+
+- `Load` reads each file as a JSON object and merges the two objects: a key in the project file overrides the global value. Objects (`modelConfig` entries, `webSearch`, `autoMode`, `theme`, `headers`) merge key by key. Lists such as `retryBackoffMs` are replaced.
+- A key that is present overrides, even when it is `0`, `""` or `false`. For most fields, `0` or `""` then means the built-in default.
+- A `null` value counts as not set.
+- Values that no file sets keep the defaults set in `Load` (for example `autoCompact: true`, see ADR-005).
+- `LoadAnnotated` reports a key as coming from the project when the project file sets it, else from the global file, else from the default.
+- A new settings file created by `/config` (the skeleton) is `{"modelConfig": {}}`. A template with every key set to an empty value would override all user settings.
+- Denylist: the global file is the user layer. Without it, the built-in patterns are the user layer. A project denylist adds to the user layer and never replaces it. The whitelist was already a union and is unchanged.
+- Untrusted repos may still override `baseURL` or `headers`. There is no trust prompt.
+
+### Consequences
+
+- One merge rule for all keys. New settings fields need no merge code.
+- A wrong type in either file (for example `"shellTimeoutMs": "fast"`) is an error that names the file.
+- An existing project file made from the old skeleton (every key set to `0` or `""`) now overrides the user values. No migration, by the no-old-version-support rule.
+
+---
+
+## ADR-005: Auto-compaction is on by default, and every model needs contextWindow
+
+- Date: 2026-12-03
+- Status: Implemented (branch `fix/todo-batch`)
+- Review: `docs/reviews/2026-12-02-subagent-investigation.md`, finding 3; `docs/reviews/2026-12-02-past-design-decisions.md`, decision 3 (2.D2, 2.D4)
+
+### Context
+
+- `autoCompact` defaulted to `false`. Users saw the 80% and 95% context warnings, but nothing compacted, in the main session or in subagents. The live test confirmed that `main` never compacts when `autoCompact` is not set.
+- A model config without `contextWindow` got 128k. On local models with 8k to 32k windows, compaction triggered too late or never.
+- A failed compaction was only logged. The user saw nothing.
+- The compaction defaults were applied in `main.go`, once for the TUI and once for headless mode.
+
+### Decision
+
+- `autoCompact` is `true` when no settings file sets it. Set `false` to turn it off.
+- `contextWindow` is required for every model config. `config.Load` and `applyModelConfig` refuse a config without it. The 128k fallback is removed.
+- `config.Load` checks `autoCompactMode`: empty, `percentage` or `leftover`. Any other value stops startup.
+- `config.Settings.Compaction()` applies the defaults for mode, trigger percentage and leftover. `main.go` uses it for both the TUI and headless paths.
+- A failed compaction shows a notice in the session's view: `Compaction failed: <error>. Keeping the full history.` A cancel during compaction shows no notice.
+
+### Consequences
+
+- Each compaction is one extra LLM request. Sessions that fill the window now compact instead of failing on a full context.
+- Users with a model config that has no `contextWindow` must add it before `gohome` starts.
+- The notice for a subagent's compaction shows in that subagent's view, not the main view.
+
+---
+
+## ADR-006: The compaction context window follows the active model
+
+- Date: 2026-12-03
+- Status: Implemented (branch `fix/todo-batch`)
+- Review: `docs/reviews/2026-12-02-subagent-investigation.md`, finding 4
+
+### Context
+
+`agent.CompactConfig.ContextWindow` was set once at startup. `/model` updated the window in the TUI display only. After a switch to a model with a smaller window, compaction triggered too late or never. Subagents copied the stale value. `CompactConfig` is a plain field read by the agent goroutine, while `/model` runs on the TUI goroutine, so updating it in place would race.
+
+### Decision
+
+- The context window moves from `CompactConfig` to `agent.ModelSettings`, which `SessionState` guards with its lock.
+- `applyModelConfig` sets it on startup, on `/model`, and after the setup wizard.
+- `Agent.Run` reads it from the session state each time it checks for compaction. A subagent copies the parent's current model settings when it starts.
+
+### Consequences
+
+- `CompactConfig` holds only the policy (enabled, mode, trigger percentage, leftover). The window belongs to the model.
+- A switch takes effect from the next compaction check, including in subagents spawned after the switch. A subagent that is already running keeps the window it started with.
+
+---
+
+## ADR-007: The setup wizard merges into existing files
+
+- Date: 2026-12-03
+- Status: Implemented (branch `fix/todo-batch`)
+- Review: `docs/reviews/2026-12-02-past-design-decisions.md`, 4.10.1
+
+### Context
+
+The wizard runs at first start and from `/config`. On save it wrote a new `~/.gohome/settings.json` with only the new model, which wiped every other model and setting. The denylist step replaced `~/.gohome/denylist.json` with the built-in patterns, which dropped the user's own patterns. After ADR-005, a model saved by the wizard also needs `contextWindow`.
+
+### Decision
+
+- The wizard reads the existing `settings.json` as a JSON object. It sets only its own `modelConfig` entry, `defaultModel` and `cacheSudoPassword`, and keeps every other key, including keys it does not know.
+- The denylist step keeps the existing patterns and other keys, and adds the built-in patterns that are missing.
+- A file that is not a valid JSON object is not changed. The wizard shows an error and stays on the same step.
+- The wizard has a step that asks for the model's context window (a whole number greater than 0).
+- New files and folders are owner-only (0600 and 0700). Existing files keep their mode.
+
+### Consequences
+
+- Running the wizard from `/config` adds or replaces one model config and makes it the default. It is safe to run on a working setup.
+- Key order in the saved file can change, because the file is written back from a parsed object.
