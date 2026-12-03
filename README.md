@@ -351,11 +351,11 @@ Before every tool call, `gohome` checks the whitelist. If no rule covers the cal
 
 Inside a subagent, **Deny and stop** ends only that subagent. The parent gets the subagent's last reply and carries on.
 
-The suggested pattern for **Allow always** is the exact full command (ending in `$`) for interpreters, wrappers, destructive commands, `python` without `-m`, and one-word commands. Otherwise it is the first two words, for example `^git status`. You can edit it with `e`.
+The suggested pattern for **Allow always** is the exact full command (ending in `$`) for `sudo` commands, interpreters, wrappers, destructive commands, `python` without `-m`, and one-word commands. Otherwise it is the first two words, for example `^git status`. For `npm`, `pnpm` and `yarn run <script>`, and for `python -m <module>`, it is three words. No pattern is suggested when the command has a shell operator or a control character, or when the suggested rule would be refused. You can edit the pattern with `e`.
 
 `write` and `edit` calls to a file under `~/.gohome` or `./.gohome` (symlinks are resolved) always prompt, even when `write` or `edit` is whitelisted. There is no **Allow always** for them, so the model cannot change its own whitelist or settings. In headless mode they are refused, unless `--approve=ask` passes them to the caller.
 
-`/yolo` skips all approval prompts without writing whitelist entries. For `sudo` commands, yolo still opens the password dialog (password only, no approval menu).
+`/yolo` skips all approval prompts without writing whitelist entries. For `sudo` commands, yolo still opens the password dialog (password only, no approval menu). Writes to gohome config files still prompt in yolo mode.
 
 `/auto` (or `--auto`) sends each tool call that is not denylisted or whitelisted to a classifier: one extra LLM request that answers "safe" or "dangerous". Safe calls run with no prompt. Dangerous calls show the normal approval prompt with an `Auto mode:` line giving the reason. If the classifier fails (error, timeout, or a reply it cannot read), the call goes to the prompt; it is never allowed by default. `read` and `subagent` skip the classifier. `web_search` and `web_fetch` go to the classifier, because a query or URL can carry data out of the machine. Auto and yolo cannot both be on. The classifier uses the active model unless `autoMode.model` is set (see the `autoMode` settings under [Quickstart](#1-create-gohomesettingsjson)). Classifier tokens are not counted in `/tokens`. In headless mode, use `--approve=auto` instead of `--auto`.
 
@@ -376,7 +376,7 @@ The suggested pattern for **Allow always** is the exact full command (ending in 
 Some rules are refused, because they would let the model run any code:
 
 - A rule that starts with an interpreter (`bash`, `sh`, `zsh`, `dash`, `ksh`, `fish`, `pwsh`, `powershell`, `cmd`, `python`, `python3`, `node`, `deno`, `bun`, `perl`, `ruby`, `php`, `lua`, `awk`, `gawk`, `mawk`) must name a script or module as a fixed word, for example `^python -m pytest` or `^bash scripts/test.sh`. Only `python -m` may come before it; any other flag before it is refused. If the script word is a partial regex, the rest of the rule can have no repeats and at most 2 single-character wildcards. An allowed interpreter rule shows a warning.
-- A rule that starts with a wrapper (`env`, `xargs`, `nice`, `nohup`, `timeout`, `exec`, `eval`, `command`, `busybox`, `time`, `stdbuf`, `ionice`, `setsid`, `chrt`, `taskset`, `doas`, `sudo`) must name the wrapped command, which is checked the same way. So `^sudo` is refused, but `^sudo apt` is allowed. `eval` is always refused.
+- A rule that starts with a wrapper (`env`, `xargs`, `nice`, `nohup`, `timeout`, `exec`, `eval`, `command`, `busybox`, `time`, `stdbuf`, `ionice`, `setsid`, `chrt`, `taskset`, `doas`, `sudo`) must name the wrapped command, which is checked the same way. So `^sudo` is refused, but `^sudo apt` is allowed. `eval` is always refused. An allowed wrapper rule shows a warning too.
 - A rule whose command word is a regex is refused if it could match an interpreter or wrapper name. Split `^(git|go) test` into `^git test` and `^go test`.
 
 A refused rule is skipped when the whitelist loads. The TUI shows a notice, and headless mode prints a `gohome: ...` line on stderr.
@@ -460,7 +460,7 @@ The `subagent` tool spawns a fresh, isolated agent session from within the agent
 
 While a subagent runs, a message typed in its view steers that subagent: it reads the message after its current tool call or turn. A message typed in the main view goes to the main session: the running subagent finishes, the remaining tool calls of that model reply are not run, and the model reads your message and decides whether to call them again. Once a subagent finishes, its view is read-only. Cancel always stops the main run. Resuming a session also loads its subagent sessions as read-only views.
 
-If a subagent ends early (the user chose **Deny and stop** inside it, or it hit an error), the parent gets a normal tool result with the subagent's last reply, and the parent continues. Every subagent result ends with the subagent ID and a hint on how to resume it. The `subagent` tool takes an optional `resume_id`: with it, `task` is a new message for that earlier subagent of the current session, and the subagent continues from its saved history. The tool entry in the main view shows `subagent <id>`.
+If the user chooses **Deny and stop** inside a subagent, the parent gets a normal tool result with the denied call and the subagent's last reply, and the parent continues. If the subagent ends with an error, the parent gets an error tool result with the error and the subagent's last reply. Every subagent result ends with the subagent ID and a hint on how to resume it. The `subagent` tool takes an optional `resume_id`: with it, `task` is a new message for that earlier subagent of the current session, and the subagent continues from its saved history. The tool entry in the main view shows `subagent <id>`.
 
 ---
 

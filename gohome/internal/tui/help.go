@@ -26,7 +26,7 @@ var helpLines = []string{
 	"  e             Edit suggested shell pattern",
 	"  PgUp/PgDown   Scroll expanded prompt",
 	"  Tab           Show full command (sudo password)",
-	"  Esc           Deny",
+	"  Esc           Deny and stop",
 	"",
 	"Slash commands",
 	"  /help         Show this help",
