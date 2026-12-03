@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -909,5 +910,36 @@ func TestRun_CompactionUsesCurrentContextWindow(t *testing.T) {
 				t.Errorf("Stream calls = %d, want %d", client.callCount, tc.wantCalls)
 			}
 		})
+	}
+}
+
+// TestRun_CompactionErrorShowsNotice checks that a failed compaction is shown
+// to the user as a notice, not only written to the log (TODO item 3).
+func TestRun_CompactionErrorShowsNotice(t *testing.T) {
+	reply := []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "done"},
+		{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: &common.Usage{InputTokens: 900}},
+	}
+	failed := []common.StreamEvent{{Kind: common.EventError, Err: errors.New("server said no")}}
+	client := &fakeClient{sequences: [][]common.StreamEvent{reply, failed}}
+	fe := &fakeRecorder{}
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+	a.CompactCfg = CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.5}
+	ms := a.State.ModelSettings()
+	ms.ContextWindow = 1000
+	a.State.SetModelSettings(ms)
+	sess.History = compactRunHistory()
+
+	if err := a.Run(context.Background(), sess); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	var notices []string
+	for _, ev := range fe.events {
+		if ev.Kind == EventNotice {
+			notices = append(notices, ev.Notice)
+		}
+	}
+	if len(notices) != 1 || !strings.Contains(notices[0], "Compaction failed") || !strings.Contains(notices[0], "server said no") {
+		t.Errorf("notices = %q, want one compaction failure notice with the error", notices)
 	}
 }
