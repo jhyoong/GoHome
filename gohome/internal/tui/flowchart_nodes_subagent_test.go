@@ -118,8 +118,8 @@ func fcChildRunning() func(*tui.Model) *tui.Model {
 
 // fcChildSteer types a message in the running child's view. It needs a real
 // Frontend for the child steer channel, so it builds its own model.
-func fcChildSteer(m *tui.Model) *tui.Model {
-	m = apply(tui.New(tui.NewFrontend(), ""), tea.WindowSizeMsg{Width: 80, Height: 30})
+func fcChildSteer(_ *tui.Model) *tui.Model {
+	m := apply(tui.New(tui.NewFrontend(), ""), tea.WindowSizeMsg{Width: 80, Height: 30})
 	m = apply(fcChildRunning()(m), tea.KeyMsg{Type: tea.KeyCtrlRight})
 	return apply(apply(m, fcRunes("check lex.go too")), fcKeyEnter)
 }

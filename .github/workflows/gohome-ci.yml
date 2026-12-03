@@ -26,6 +26,11 @@ jobs:
           args: ./gohome/...
       - name: go test
         run: go test ./gohome/...
+      - name: generated docs are up to date
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          go test ./gohome/internal/tui/ -run 'TestGallery|TestFlowchart' -gallery -flowchart
+          git diff --exit-code docs/design/
 
   build:
     name: cross-build

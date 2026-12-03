@@ -53,7 +53,8 @@ func TestAreaMermaidCrossEdge(t *testing.T) {
 
 func TestFlowchartDeterministic(t *testing.T) {
 	nodes, edges := fcAll()
-	if flowchartHTML(nodes, edges) != flowchartHTML(nodes, edges) {
+	first, second := flowchartHTML(nodes, edges), flowchartHTML(nodes, edges)
+	if first != second {
 		t.Error("flowchartHTML output differs between runs")
 	}
 }
