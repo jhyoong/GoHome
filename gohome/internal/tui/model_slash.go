@@ -279,7 +279,7 @@ func (m *Model) slashPalette() string {
 // LoadResumedSession shows a resumed session in the focused view and adds a
 // view for each of its subagent children, the same way live subagents
 // appear. A child is linked to the subagent tool entry whose tool_use ID the
-// child recorded (ParentToolUseID). Children with no matching entry, for
+// child recorded (ParentToolUseIDs). Children with no matching entry, for
 // example after compaction removed it, still get a view but stay unlinked.
 // All children are marked completed, so they are read-only.
 func (m *Model) LoadResumedSession(id string, history []common.Message, children []*session.Session) {
@@ -292,15 +292,18 @@ func (m *Model) LoadResumedSession(id string, history []common.Message, children
 		childSV.InFlight = false
 		childSV.Completed = true
 
-		if child.ParentToolUseID == "" {
-			continue
-		}
-		for i := range sv.Timeline {
-			e := &sv.Timeline[i]
-			if e.Kind == KindTool && e.ToolName == "subagent" && e.ChildSessionID == "" && e.ToolUseID == child.ParentToolUseID {
-				e.ChildSessionID = child.ID
-				m.childToParent[child.ID] = id
-				break
+		// The first ID is the original call, the rest are resumes.
+		for _, toolUseID := range child.ParentToolUseIDs {
+			if toolUseID == "" {
+				continue
+			}
+			for i := range sv.Timeline {
+				e := &sv.Timeline[i]
+				if e.Kind == KindTool && e.ToolName == "subagent" && e.ChildSessionID == "" && e.ToolUseID == toolUseID {
+					e.ChildSessionID = child.ID
+					m.childToParent[child.ID] = id
+					break
+				}
 			}
 		}
 	}

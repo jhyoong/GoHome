@@ -42,36 +42,16 @@ Minor items found while reviewing the D1-D9 fixes (plan: `docs/old/2026-10-17-da
 82. **Queued subagent entries show `running` before they start.** With three subagent calls in one message, all three entries show `└ running` while the first one runs. Show queued entries as waiting. Relates to the subagent UI refactor in `docs/TODO`.
 83. **The steer status stays after the run ends.** `Steer queued: delivered after the current step` is still shown after the steer was delivered and the run finished. Clear the status when the steer is read or the run ends.
 
+### Approval and guard (found in the approval/guard review)
+106. **`git --exec-path` and `git log --output` are not checked by the whitelist.** Like `git -c`, they can run other programs or write files, but a matching `^git` rule still allows them.
+107. **Match the whitelist on a parsed command.** Whitelist matching works on raw shell text, and review keeps finding expansion forms that hide banned flags or commands (ANSI-C quotes, assignments, brace expansion, globs such as `find . -delet[e]`). Consider matching on a parsed command (for example with mvdan.cc/sh) instead.
+
+### Approval and guard (found in the approval/guard live test)
+111. **The live subagent view does not show the task.** When a subagent runs, its view starts with the first thinking or tool line. A resumed task is also not shown. After `--resume`, each task is shown as a user message. Seen on `main` too.
+
 ## Design review (2026-12-02)
 
 Source: `docs/reviews/2026-12-02-past-design-decisions.md`. Section and item IDs in brackets refer to that file. Items that need design work say so.
-
-### Approval and deny behavior (decisions 2 and 4)
-84. **Headless approval policy.** Add `--approve=deny|auto|ask|yolo`, with `deny` as the default. `--yolo` becomes shorthand for `--approve=yolo`.
-    - `deny`: calls that are not whitelisted get a tool error.
-    - `auto`: uses the classifier.
-    - `ask`: JSONL mode only. gohome writes `approval_request` to stdout and reads `approval_response` from stdin.
-    - The denylist always applies.
-    - sudo needs a password from an env var or file descriptor, or from the caller in `ask` mode. Otherwise it is refused.
-    [1.D2, 5.A4]
-85. **Distinct exit code for headless runs with denied calls.** Also document the exit codes for 0 (ok), 1 (error) and 130 (interrupted). JSONL mode currently exits 0 after an agent error. [5.A3, 5.A5]
-86. **Three deny options.**
-    - Deny and continue: the tool result tells the model this was a user decision and to try another approach.
-    - Deny and stop: today's Deny.
-    - Deny and steer: today's Deny + steer.
-
-    Esc keeps today's behavior (stop). In a subagent, "stop" stops only the child, and the parent continues. Record as an ADR.
-87. **Resume a stopped subagent.** Needs design. Suggested shape:
-    - The stopped result includes the child session ID and the stop reason.
-    - The `subagent` tool takes an optional `resume_id` and a new message, and continues that child session.
-    - There is still only one nesting level.
-    Related: a child error currently drops all of the child's work [1.A6].
-
-### Guard security
-88. **Interpreters in shell whitelist patterns.** Prefix rules let interpreters run any code through their arguments: `bash -c`, `awk`, `find -delete`, `env`, `git -c core.pager`. Warn on or refuse patterns that start with an interpreter or wrapper. Block `(` on Windows (PowerShell subexpressions). [3.4.3]
-89. **Suggested whitelist patterns for unknown commands are only the first word** (`^rm`, `^bash`). Suggest the full command or the first two words, and never a bare interpreter or a destructive command. [3.4.4]
-90. **The model can rewrite its own whitelist and settings** once `write` or `edit` is whitelisted. Always prompt for writes under `~/.gohome` and `./.gohome`. [3.4.2]
-91. **Exfiltration path in auto mode.** `read` followed by `web_search` skips the classifier. Classify `web_search` too. [3.4.7]
 
 ### Slow local LLMs (goal 4)
 92. **Timeouts and retries.** The 5-minute header and idle timeouts are fixed. A header timeout is retried and re-sends the whole prompt. Add a per-model timeout setting. Do not retry header timeouts. Retry early stream failures on both wires. [2.A1-A3]

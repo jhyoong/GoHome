@@ -7,18 +7,28 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/autoclass"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
+	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
 // validateModeFlags rejects flag combinations that auto mode does not support.
-func validateModeFlags(auto, yolo bool, prompt string) error {
+// --auto with --prompt is checked by resolveApprove.
+func validateModeFlags(auto, yolo bool) error {
 	if auto && yolo {
 		return errors.New("--auto and --yolo cannot be used together")
 	}
-	if auto && prompt != "" {
-		return errors.New("--auto cannot be used with --prompt")
+	return nil
+}
+
+// setupClassifier gives g the auto mode classifier. It does not turn auto
+// mode on.
+func setupClassifier(g *guard.Guard, settings config.Settings, state *agent.SessionState, cwd string) error {
+	fn, err := classifierClient(settings, state)
+	if err != nil {
+		return err
 	}
+	g.SetClassifier(autoclass.New(fn, cwd))
 	return nil
 }
 

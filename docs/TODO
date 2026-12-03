@@ -1,43 +1,66 @@
 # What to focus on
 
-## Next: subagent fixes (GOAL.md item 3)
+Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details. Design review: `docs/reviews/2026-12-02-past-design-decisions.md` (see "Decisions" at the end).
 
-Investigation: `docs/reviews/2026-12-02-subagent-investigation.md`. Decisions: `docs/ADR.md`.
+## 1. Approval and deny behavior (decisions 2 and 4)
 
-- [x] 1. Live subagent linking is reversed when one message starts several subagents. The main view mixed up tool calls (sub1 calls showed under sub3). Fixed on `fix/subagent-linking` (ADR-001, finding 1).
-- [x] 2. Steering subagents. A steer sent from a running child view goes to that child; a steer from the main view goes to the main session (ADR-002). A main-view steer skips the remaining tool calls of the current message, with a clearer skip text and status (ADR-003). Branch `fix/subagent-steering`, finding 2.
-- [x] 3. Compaction in subagents. `autoCompact` is off by default, so no compaction runs; the 80% / 95% notices are warnings only (finding 3). Confirm with `autoCompact: true`. Show compaction errors in the UI, not only in the log.
-- [x] 4. Update `CompactCfg.ContextWindow` on a model switch. It keeps the startup value, and children copy it (finding 4).
-- [x] 5. The default system prompt says subagents are for "parallel work", but they run one after another. Make the system prompt match the `subagent` tool description (finding 5).
+- [x] 84. Headless `--approve=deny|auto|ask|yolo`, with `deny` as the default. `--yolo` becomes shorthand for `--approve=yolo`. Includes how sudo works headless.
+- [x] 85. Distinct exit code for headless runs with denied calls. JSONL mode exits 0 after an agent error.
+- [x] 86. Three deny options: continue, stop, steer. In a subagent, "stop" ends only the child. Record as an ADR.
+- [x] 87. Resume a stopped subagent (`resume_id`). Needs design first.
 
-Items 3-12 are done on branch `fix/todo-batch`. Live test: `docs/reviews/2026-12-03-fix-todo-batch-live-test.md`.
+## 2. Guard security
 
-## Next: design review fixes
+- [x] 88. Interpreters in shell whitelist patterns (`bash -c`, `awk`, `env`, ...) and the PowerShell `(` bypass.
+- [x] 89. Suggested patterns for unknown commands are only the first word (`^rm`).
+- [x] 90. The model can rewrite its own whitelist and settings under `.gohome`. Always prompt for those writes.
+- [x] 91. Auto mode: `read` then `web_search` skips the classifier. Classify `web_search` too.
 
-Review and decisions: `docs/reviews/2026-12-02-past-design-decisions.md` (see "Decisions" at the end).
+## 3. Slow local LLMs
 
-- [x] 6. The setup wizard overwrites the whole global `settings.json` when run from `/config`, and `scaffoldDenylist` overwrites `denylist.json` (`tui/config_wizard.go:210-267`). Merge into the existing file instead of replacing it (review 4.10.1).
-- [x] 7. Blank-session cleanup on exit deletes every blank session file in the project, including another instance's live session (`session/list.go:232-270`). Only delete this process's own file. Collapse the wrapper chain (review 3.5.3).
-- [x] 8. `--config` prints literal API keys (`cmd/gohome/main.go:283-295`). Mask `apiKey` before printing (review 5.A6).
-- [x] 9. Settings layering: project settings override user settings only for the keys they set (decision 1).
-  - Merge `modelConfig` entries field by field.
-  - Merge `webSearch` and `autoMode` field by field.
-  - Tell "not set" apart from zero or empty values.
-  - Built-in deny defaults count as the user layer when there is no user denylist file, so a project denylist never replaces them.
-- [x] 10. Turn auto-compaction on by default, and require `contextWindow` for every model (decision 3). Check `autoCompactMode` when settings load, and move the compaction defaults out of `main.go` into `config` (review 2.D2, 2.D4). This covers part of item 3.
-- [x] 11. Remove the old-version support code: resume linking tiers 2 and 3 (`tui/model_slash.go:290-376`), and the Anthropic old-session JSON check (`llm/anthropic/request.go:198-206`) (decision 6).
-- [x] 12. Remove the unused `config.DefaultAutoCompactPrompt` (`config/defaults.go:31`), which duplicates `agent/compact.go` (review 1.B9).
+- [ ] 92. Per-model timeouts. Do not retry header timeouts.
+- [ ] 94. "Thinking off" does nothing on the OpenAI wire. Make the classifier token limit and timeout settings.
+- [ ] 95. Allow an empty API key for local endpoints.
+- [ ] 96. Token estimate when the server sends no usage, a pre-turn size check, and a `/compact` command. (The compaction failure notice is done.)
+- [ ] 73-79. Auto-mode classifier fixes: retry delay, latency, `/auto` race, lock pairing, reason placement, broad "Allow always" pattern, case-sensitive verdict.
+- [ ] 81. Compaction on local-openai is flaky.
 
-## Then: UI refactor (GOAL.md item 8)
+## 4. CPU and RAM (non-render)
 
+- [ ] 97. Each subagent spawn and `/resume` parses every session file.
+- [ ] 100. File search starts a process on every keystroke. The `find` fallback fails on Windows.
+- [ ] 101. Remove the per-wire `sse.go` adapters.
+
+## 5. Structure and CI
+
+- [ ] 102. Split `main.go`. One system prompt, one compaction config, one client builder, one `WithDefaults()`.
+- [ ] 103. Remove the dead code list.
+- [ ] 104. CI: `-race`, e2e compile check, `go mod tidy` check, `govulncheck`, tests in the release workflow, smaller size guard.
+
+## 6. Smaller items
+
+- [ ] 41. Sudo detection matches inside quoted strings.
+- [ ] 71. Whitelist `web_fetch` by domain.
+- [ ] 72. `web_fetch` ignores the page charset.
+- [ ] Why does the model keep running `cd`? Not investigated yet. Likely cause: the default system prompt (`gohome/cmd/gohome/main.go`) does not state the working directory, and the `shell` tool description does not say that each call starts in the project directory and that `cd` does not carry over to the next call.
+
+## 7. Testing gaps
+
+- [ ] 19. The approval-prompt control-character warning was not tested manually.
+- [ ] 20. Bare `rm -rf /` forms were not run live.
+- [ ] 105. `TestE2EShellTool` is flaky.
+
+## Set aside: UI (GOAL.md item 8)
+
+UI refactor:
 1. How subagents look on the main view.
 2. How to switch into a subagent view. Show subagent tokens/s and total tokens on the main view.
 3. A clearer indicator when a subagent completes.
 
-## Open question: why does the model keep running `cd`?
-
-Not investigated yet. Likely cause: the default system prompt (`gohome/cmd/gohome/main.go`) does not state the working directory, and the `shell` tool description does not say that each call starts in the project directory and that `cd` does not carry over to the next call.
-
-## Still open in docs/FOLLOWUP_TASKS.md
-
-19, 20, 41, 54-57, 70-83, and 84-104 (from the 2026-12-02 design review).
+Related UI items:
+- Review P5 #24: subagent navigation (cycling order, raw ID chips, shared cursor, stale "running" entries).
+- 82, 83: queued subagents show `running`; the steer status is not cleared.
+- 93: spinner feedback (elapsed time, token count, retry and compaction state).
+- 98, 99: avoidable full re-renders; state that is never trimmed.
+- 54-57: Windows paste, grapheme editing, streaming re-parse, Bubble Tea v2.
+- 70, 80: `/resume` delete line width; tool preview indentation.

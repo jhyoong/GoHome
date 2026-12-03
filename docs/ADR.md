@@ -199,3 +199,75 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Running the wizard from `/config` adds or replaces one model config and makes it the default. It is safe to run on a working setup.
 - Key order in the saved file can change, because the file is written back from a parsed object.
+
+---
+
+## ADR-008: Headless runs deny by default, with distinct exit codes and a sudo env var
+
+- Date: 2026-12-03
+- Status: Implemented (branch feat/approval-guard)
+- Review: `docs/reviews/2026-12-02-past-design-decisions.md`, decision 2 (1.D2, 5.A3, 5.A4, 5.A5)
+- Design: `docs/superpowers/specs/2026-12-03-approval-and-guard-design.md`, Part A
+
+### Context
+
+- Scripts and other agents call gohome headless. They expect work or research done, and always a final reply.
+- `--prompt` required `--yolo`, so a caller could not run with whitelist-only safety. The headless frontend allowed every call that reached it, and sudo ran with no password.
+- A caller could not tell from the exit code whether calls were refused. JSONL mode exited after the first agent error.
+
+### Decision
+
+- New flag `--approve=deny|auto|ask|yolo`, used with `--prompt`. The default is `deny`. `--prompt` no longer needs `--yolo`. `--yolo` is shorthand for `--approve=yolo`.
+  - `deny`: calls that are not whitelisted are refused.
+  - `auto`: the classifier decides. Unsafe calls and classifier failures are refused.
+  - `ask`: JSONL mode only. gohome writes `approval_request` to stdout and reads `approval_response` from stdin. There is no "allow always".
+  - `yolo`: everything is allowed.
+- The denylist applies in every policy.
+- A refused call gets a tool error that tells the model to try another approach, and the run continues. The run still ends with a reply.
+- Sudo: gohome reads `GOHOME_SUDO_PASSWORD` at startup and removes it from its own environment before any tool runs, so child processes do not inherit it. Without it, sudo calls are refused. In `ask` mode the caller is asked for the password instead.
+- Only policy refusals count as refused calls: the denylist, the `deny` and `auto` policies, a missing sudo password, and writes to `.gohome`. In `ask` mode, the caller's own deny answers do not count, because the caller already knows about them.
+- Refused calls are reported: one stderr line each in plain-text mode, one event each in JSONL mode.
+- Exit codes: 0 ok, 1 error, 2 bad flags, 3 finished with at least one refused call, 130 interrupted.
+- `--yolo` combined with a different `--approve` value is an error, and usage errors exit 2.
+- JSONL mode does not exit on an agent error. It emits an error event and keeps reading stdin. The final exit code is 1 if any turn had an error, else 3 if any call was refused, else 0.
+
+### Consequences
+
+- Headless runs are safe without extra flags. Callers that relied on `--yolo` keep working.
+- Callers must handle exit code 3. It means "finished, but some calls were refused by policy", not a failure.
+- The sudo password is still readable. Any process of the same user, including shell commands the model runs, can read it from gohome's process environment (`ps eww -p <pid>` on macOS, `/proc/<pid>/environ` on Linux), and from the calling process if that process exported it. The README warns about this and suggests `NOPASSWD` sudoers rules for the needed commands, or `--approve=ask` where the caller supplies the password, as safer options.
+
+---
+
+## ADR-009: Three deny options, a subagent stop ends only the child, and subagents can be resumed
+
+- Date: 2026-12-03
+- Status: Implemented (branch feat/approval-guard)
+- Review: `docs/reviews/2026-12-02-past-design-decisions.md`, decision 4 (1.A6, 1.A9, 1.A11)
+- Design: `docs/superpowers/specs/2026-12-03-approval-and-guard-design.md`, Parts B and C
+
+### Context
+
+- The approval prompt had two deny options: Deny (ends the run) and Deny + steer. There was no way to refuse one call and let the model try another way.
+- A denial inside a subagent became a spawn error. The parent kept going, but the child's work was lost. Any other child error also dropped the child's work.
+- A finished or stopped subagent could not be continued.
+
+### Decision
+
+- The approval prompt has three deny options. [3] and [4] keep their keys:
+  - [3] Deny and stop: the run ends and control returns to the user. Esc does the same.
+  - [4] Deny and steer: the user's message goes to the model, as before.
+  - [5] Deny and continue (new): the model is told this was a user decision and to try a different approach. The run continues.
+- In a subagent, deny and stop ends only the child. The parent gets a normal tool result with the denied call, the child's last reply, and the child ID with a resume hint. The parent continues.
+- A child that ends with any other error also returns its last reply, the error and the resume hint.
+- The `subagent` tool takes an optional `resume_id`. With it, `task` is the new message for that child. Any child of the current session can be resumed, not only stopped ones. There is still only one nesting level.
+- A resumed child loads its history from its session file and appends to the same file. It keeps its original custom system prompt, which is now saved in the child's `session_start` event. It uses the parent's current model settings.
+- Each resume gets a new tool entry in the parent. Every tool entry links to the same child, live and after `/resume` of the parent session. Each resume saves its tool_use ID so the loader can rebuild all the links.
+- The subagent tool entry in the main view shows the child session ID.
+
+### Consequences
+
+- The user can refuse one call without losing the run or a subagent's work.
+- A parent model may retry a stopped child's work in another way. The result text tells it not to retry the same call.
+- One child session can link to several tool entries. The TUI and the session loader must handle that.
+- A child view the TUI marked completed becomes live again when the child is resumed.

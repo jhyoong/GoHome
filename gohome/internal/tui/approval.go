@@ -37,13 +37,15 @@ type approvalPrompt struct {
 	hasControls bool
 
 	// selected is the currently highlighted menu item (0=Allow once, 1=Allow always,
-	// 2=Deny, 3=Deny+steer). Zero-init gives us "Allow once" as the default.
+	// 2=Deny and stop, 3=Deny and steer, 4=Deny and continue). Zero-init gives
+	// us "Allow once" as the default.
 	selected int
 
 	// edit sub-mode: user pressed 'e' to edit the pattern
 	editing      bool
 	patternInput textinput.Model
 	patternErr   string // validation error shown while editing
+	patternWarn  string // ValidatePattern warning for the current pattern
 
 	// expandedSummary: user pressed 'v' (menu) or Tab (password dialog) to
 	// see the full summary
@@ -55,7 +57,7 @@ type approvalPrompt struct {
 	scrollMax int
 	scrollWin int // visible summary lines when scrollable
 
-	// steer sub-mode: user pressed '4' to deny + steer
+	// steer sub-mode: user pressed '4' to deny and steer
 	steering   bool
 	steerInput textinput.Model
 
@@ -183,8 +185,9 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 	} else if ap.editing {
 		tail.WriteString("\n  [1] Allow once\n")
 		fmt.Fprintf(&tail, "  [2] Allow always  %s\n", ap.patternInput.View())
-		tail.WriteString("  [3] Deny\n")
-		tail.WriteString("  [4] Deny + steer\n")
+		tail.WriteString("  [3] Deny and stop\n")
+		tail.WriteString("  [4] Deny and steer\n")
+		tail.WriteString("  [5] Deny and continue\n")
 		if ap.patternErr != "" {
 			fmt.Fprintf(&tail, "Error: %s\n", ap.patternErr)
 		}
@@ -199,6 +202,8 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 		fmt.Fprintf(&tail, "\n%s[1] Allow once\n", marker(0))
 		// Editing is disabled for sudo, so sudo prompts get no edit hint.
 		switch {
+		case ap.req.ConfigWrite:
+			fmt.Fprintf(&tail, "%s[2] Allow always  (%s)\n", marker(1), allowAlwaysConfigWrite)
 		case ap.needsSudo && ap.pattern == "":
 			fmt.Fprintf(&tail, "%s[2] Allow always  (%s)\n", marker(1), allowAlwaysUnavailable)
 		case ap.needsSudo:
@@ -210,12 +215,16 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 		default:
 			fmt.Fprintf(&tail, "%s[2] Allow always  %s  (e edit)\n", marker(1), ap.pattern)
 		}
-		fmt.Fprintf(&tail, "%s[3] Deny\n", marker(2))
-		fmt.Fprintf(&tail, "%s[4] Deny + steer\n", marker(3))
+		fmt.Fprintf(&tail, "%s[3] Deny and stop\n", marker(2))
+		fmt.Fprintf(&tail, "%s[4] Deny and steer\n", marker(3))
+		fmt.Fprintf(&tail, "%s[5] Deny and continue\n", marker(4))
+		if ap.patternWarn != "" && ap.pattern != "" {
+			fmt.Fprintf(&tail, "Warning: %s\n", sanitizeText(ap.patternWarn))
+		}
 		if ap.patternErr != "" {
 			fmt.Fprintf(&tail, "Error: %s\n", ap.patternErr)
 		}
-		tail.WriteString("Esc: deny | arrows to navigate")
+		tail.WriteString("Esc: deny and stop | arrows to navigate")
 	}
 
 	// Lines left for the summary: the box minus its border, the blank line
@@ -350,3 +359,7 @@ const controlCharWarning = "Warning: command contains control characters"
 // allowAlwaysUnavailable labels Allow always on a sudo prompt with no
 // suggested pattern. Editing is disabled for sudo, so no rule can be saved.
 const allowAlwaysUnavailable = "not available for this command"
+
+// allowAlwaysConfigWrite labels Allow always on a write or edit to a gohome
+// config file. These calls are always asked, so no rule can be saved.
+const allowAlwaysConfigWrite = "not for gohome config files"

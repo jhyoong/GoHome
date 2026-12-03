@@ -21,6 +21,16 @@ type SessionStart struct {
 
 	// ParentToolUseID is the parent's subagent tool_use ID (children only).
 	ParentToolUseID string `json:"parentToolUseId,omitempty"`
+
+	// SystemPrompt is the custom system prompt of a child session, so a
+	// resume can reuse it. Empty when the default prompt is used.
+	SystemPrompt string `json:"systemPrompt,omitempty"`
+}
+
+// SubagentResumed is written to a child's file each time a later subagent
+// call resumes it. ParentToolUseID is that call's tool_use ID.
+type SubagentResumed struct {
+	ParentToolUseID string `json:"parentToolUseId"`
 }
 
 // ModelChange records that the session continues with another model, for
@@ -57,6 +67,8 @@ type Approval struct {
 type SubagentSpawn struct {
 	ChildID string `json:"childId"`
 	Task    string `json:"task"`
+	// Resumed marks a spawn that resumes an existing child.
+	Resumed bool `json:"resumed,omitempty"`
 }
 
 type SubagentDone struct {
@@ -102,6 +114,8 @@ func encode(ev any) ([]byte, error) {
 		typeName = "tool_result"
 	case Approval:
 		typeName = "approval"
+	case SubagentResumed:
+		typeName = "subagent_resumed"
 	case SubagentSpawn:
 		typeName = "subagent_spawn"
 	case SubagentDone:

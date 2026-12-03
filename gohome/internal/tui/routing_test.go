@@ -409,3 +409,21 @@ func TestEventErrorMarksPendingToolsFailed(t *testing.T) {
 		}
 	}
 }
+
+// A denial that stops a subagent says the main session continues, not that
+// the subagent waits for input.
+func TestToolDeniedNoticeInChildView(t *testing.T) {
+	m, childID := startRunWithChild(t)
+	sendEvent(m, childID, agent.EventToolDenied)
+	sendEvent(m, "main", agent.EventToolDenied)
+	last := func(id string) string {
+		tl := m.sessions[id].Timeline
+		return tl[len(tl)-1].Text
+	}
+	if got, want := last(childID), "Tool call denied. The subagent stopped; the main session continues."; got != want {
+		t.Errorf("child notice = %q, want %q", got, want)
+	}
+	if got, want := last("main"), "Tool call denied. Waiting for your input."; got != want {
+		t.Errorf("main notice = %q, want %q", got, want)
+	}
+}

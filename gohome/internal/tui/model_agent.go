@@ -132,10 +132,11 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		}
 
 	case agent.EventToolDenied:
-		sv.Timeline = append(sv.Timeline, TimelineEntry{
-			Kind: KindNotice,
-			Text: "Tool call denied. Waiting for your input.",
-		})
+		text := "Tool call denied. Waiting for your input."
+		if sv.Depth > 0 {
+			text = "Tool call denied. The subagent stopped; the main session continues."
+		}
+		sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindNotice, Text: text})
 		sv.InFlight = sv.Depth == 0 && m.mainRuns > 0
 
 	case agent.EventUsageUpdated:
@@ -208,6 +209,8 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		// Subagent session -- depth 1, add to order if not already present.
 		childSV := m.getOrCreateSession(ev.SessionID, 1)
 		childSV.InFlight = true
+		// A resumed child gets a live view again; its timeline is kept.
+		childSV.Completed = false
 		m.linkChild(ev)
 
 	case agent.EventSessionEnded:
@@ -381,9 +384,11 @@ func (m *Model) insertShadowEntry(childID string, entry TimelineEntry) {
 		return
 	}
 
+	// A resumed child is linked to several entries; use the latest one.
 	anchorIdx := -1
-	for i := range ps.Timeline {
-		if ps.Timeline[i].Kind == KindTool && ps.Timeline[i].ChildSessionID == childID {
+	for i := len(ps.Timeline) - 1; i >= 0; i-- {
+		e := &ps.Timeline[i]
+		if e.Kind == KindTool && !e.Shadow && e.ChildSessionID == childID {
 			anchorIdx = i
 			break
 		}

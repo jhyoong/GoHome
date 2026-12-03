@@ -72,7 +72,7 @@ func TestAutoWhitelistSkipsClassifier(t *testing.T) {
 }
 
 func TestAutoReadOnlySkipsClassifier(t *testing.T) {
-	for _, tool := range []string{"read", "web_search", "subagent"} {
+	for _, tool := range []string{"read", "subagent"} {
 		fe := &fakeFrontend{}
 		fc := &fakeClassifier{verdict: Verdict{Safe: false, Reason: "x"}}
 		g := autoGuard(t, emptyWhitelist(t), nil, fe, fc)
@@ -238,5 +238,18 @@ func TestAutoWebFetchGoesToClassifier(t *testing.T) {
 	}
 	if !fe.called || fe.lastReq.AutoReason != "sends a key to a remote host" {
 		t.Errorf("frontend called=%v AutoReason=%q", fe.called, fe.lastReq.AutoReason)
+	}
+}
+
+func TestAutoClassifiesWebSearch(t *testing.T) {
+	fe := &fakeFrontend{}
+	fc := &fakeClassifier{verdict: Verdict{Safe: true, Reason: "ok"}}
+	g := autoGuard(t, emptyWhitelist(t), nil, fe, fc)
+
+	if _, err := g.Check(context.Background(), "s", "web_search", json.RawMessage(`{"query":"go"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if fc.calls != 1 {
+		t.Errorf("classifier calls: %d, want 1", fc.calls)
 	}
 }

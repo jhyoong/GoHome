@@ -2,8 +2,10 @@ package guard
 
 import (
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"regexp"
+	"regexp/syntax"
 	"strings"
 	"sync"
 )
@@ -12,6 +14,7 @@ import (
 type Whitelist struct {
 	tools       map[string]struct{}
 	shell       []*regexp.Regexp
+	warnings    []string
 	projectPath string
 	mu          sync.Mutex
 }
@@ -19,7 +22,8 @@ type Whitelist struct {
 // Compile merges global and project WhitelistFiles into a ready-to-use Whitelist.
 // project entries are additive (union) on top of global entries.
 // Every shell pattern is auto-anchored: a leading ^ is prepended when absent.
-// Invalid regex patterns are logged via slog.Warn and skipped; Compile never returns a
+// Invalid or refused patterns (see ValidatePattern) are logged via slog.Warn, skipped,
+// and reported by Warnings(); Compile never returns a
 // non-nil error (signature kept for forward-compatibility and clarity).
 func Compile(global, project WhitelistFile, projectPath string) (*Whitelist, error) {
 	wl := &Whitelist{
@@ -41,9 +45,17 @@ func Compile(global, project WhitelistFile, projectPath string) (*Whitelist, err
 	allPatterns = append(allPatterns, project.Shell...)
 
 	for _, pat := range allPatterns {
+		warn, err := ValidatePattern(pat)
+		if err != nil {
+			slog.Warn("guard: skipping shell pattern", "pattern", pat, "error", err)
+			wl.warnings = append(wl.warnings, fmt.Sprintf("whitelist rule %q skipped: %v", pat, err))
+			continue
+		}
+		if warn != "" {
+			slog.Warn("guard: shell pattern is risky", "pattern", pat, "warning", warn)
+		}
 		re, err := compileShellPattern(pat)
 		if err != nil {
-			slog.Warn("guard: skipping invalid shell pattern", "pattern", pat, "error", err)
 			continue
 		}
 		wl.shell = append(wl.shell, re)
@@ -67,10 +79,24 @@ func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
 		w.mu.Lock()
 		patterns := w.shell
 		w.mu.Unlock()
-		if hasShellOperator(args.Command) {
+		// $'...' decodes escapes (\x64, \055, \') and an unquoted { or [
+		// expands (braces, globs, subscripts) in ways the checks below do not
+		// see, so such commands are never whitelisted. An unbalanced quote
+		// is caught by hasUnsafeForm.
+		if hasShellOperator(args.Command) || strings.Contains(args.Command, "$'") ||
+			unquotedBracket(args.Command) >= 0 || hasUnsafeForm(args.Command) {
 			return false
 		}
+		// A leading NAME=value word may only be allowed by a rule that names
+		// it up to the "=", so a rule like "^ls.*" cannot match "ls=1 bash -c ...".
+		var assign string
+		if words, _ := splitWords(args.Command); len(words) > 0 && isAssignment(words[0]) {
+			assign = assignmentWord.FindString(words[0])
+		}
 		for _, re := range patterns {
+			if assign != "" && !strings.HasPrefix(rulePrefix(re), assign) {
+				continue
+			}
 			if matchesWholeWord(re, args.Command) {
 				return true
 			}
@@ -87,6 +113,9 @@ func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
 // hasShellOperator reports whether cmd contains a character sequence that can
 // chain, substitute, or redirect commands. Such commands are never auto-approved.
 func hasShellOperator(cmd string) bool {
+	if hostGOOS == "windows" && strings.Contains(cmd, "(") {
+		return true
+	}
 	return strings.ContainsAny(cmd, ";&|\n\r`<>") || strings.Contains(cmd, "$(")
 }
 
@@ -105,4 +134,22 @@ func matchesWholeWord(re *regexp.Regexp, cmd string) bool {
 // isBlank reports whether b is a space or a tab.
 func isBlank(b byte) bool {
 	return b == ' ' || b == '\t'
+}
+
+// Warnings returns one line per whitelist pattern that was skipped.
+func (w *Whitelist) Warnings() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]string(nil), w.warnings...)
+}
+
+// rulePrefix returns the literal text a compiled shell rule starts with, or
+// "" when it starts with a regex part or a top-level alternation.
+func rulePrefix(re *regexp.Regexp) string {
+	parsed, err := syntax.Parse(re.String(), syntax.Perl)
+	if err != nil {
+		return ""
+	}
+	prefix, _ := literalPrefix(parsed.Simplify())
+	return prefix
 }

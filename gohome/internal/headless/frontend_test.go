@@ -18,7 +18,7 @@ var _ agent.Frontend = (*Frontend)(nil)
 
 func TestNewFrontend(t *testing.T) {
 	var buf bytes.Buffer
-	fe := NewFrontend("hello", false, &buf)
+	fe := NewFrontend("hello", false, &buf, Options{Policy: PolicyYolo})
 	if fe == nil {
 		t.Fatal("NewFrontend returned nil")
 	}
@@ -26,7 +26,7 @@ func TestNewFrontend(t *testing.T) {
 
 func TestAwaitUserInput_FirstCall(t *testing.T) {
 	var buf bytes.Buffer
-	fe := NewFrontend("do something", false, &buf)
+	fe := NewFrontend("do something", false, &buf, Options{Policy: PolicyYolo})
 
 	ctx := context.Background()
 	text, err := fe.AwaitUserInput(ctx)
@@ -40,7 +40,7 @@ func TestAwaitUserInput_FirstCall(t *testing.T) {
 
 func TestAwaitUserInput_SecondCall_Blocks(t *testing.T) {
 	var buf bytes.Buffer
-	fe := NewFrontend("hello", false, &buf)
+	fe := NewFrontend("hello", false, &buf, Options{Policy: PolicyYolo})
 
 	ctx := context.Background()
 	_, _ = fe.AwaitUserInput(ctx) // consume first call
@@ -56,7 +56,7 @@ func TestAwaitUserInput_SecondCall_Blocks(t *testing.T) {
 
 func TestEmit_PlainText_AccumulatesTokenDeltas(t *testing.T) {
 	var buf bytes.Buffer
-	fe := NewFrontend("x", false, &buf)
+	fe := NewFrontend("x", false, &buf, Options{Policy: PolicyYolo})
 
 	fe.Emit("s1", agent.Event{Kind: agent.EventSending})
 	fe.Emit("s1", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "Hello"})
@@ -75,7 +75,7 @@ func TestEmit_PlainText_AccumulatesTokenDeltas(t *testing.T) {
 
 func TestEmit_Verbose_WritesJSONLines(t *testing.T) {
 	var buf bytes.Buffer
-	fe := NewFrontend("x", true, &buf)
+	fe := NewFrontend("x", true, &buf, Options{Policy: PolicyYolo})
 
 	fe.Emit("s1", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "hi"})
 	fe.Emit("s1", agent.Event{Kind: agent.EventTurnDone, StopReason: "end_turn"})
@@ -96,7 +96,7 @@ func TestEmit_Verbose_WritesJSONLines(t *testing.T) {
 
 func TestRequestApproval_ReturnsAllowOnce(t *testing.T) {
 	var buf bytes.Buffer
-	fe := NewFrontend("x", false, &buf)
+	fe := NewFrontend("x", false, &buf, Options{Policy: PolicyYolo})
 
 	dec, err := fe.RequestApproval(context.Background(), guard.ApprovalRequest{
 		Tool:    "shell",
@@ -113,7 +113,7 @@ func TestRequestApproval_ReturnsAllowOnce(t *testing.T) {
 func TestAwaitUserInput_Interactive_ReadsUserMessage(t *testing.T) {
 	input := strings.NewReader("{\"type\":\"user_message\",\"content\":\"hello world\"}\n")
 	var buf bytes.Buffer
-	fe := NewInteractiveFrontend(input, true, &buf)
+	fe := NewInteractiveFrontend(input, true, &buf, Options{Policy: PolicyYolo})
 
 	text, err := fe.AwaitUserInput(context.Background())
 	if err != nil {
@@ -127,7 +127,7 @@ func TestAwaitUserInput_Interactive_ReadsUserMessage(t *testing.T) {
 func TestAwaitUserInput_Interactive_ExitMessage(t *testing.T) {
 	input := strings.NewReader("{\"type\":\"exit\"}\n")
 	var buf bytes.Buffer
-	fe := NewInteractiveFrontend(input, true, &buf)
+	fe := NewInteractiveFrontend(input, true, &buf, Options{Policy: PolicyYolo})
 
 	_, err := fe.AwaitUserInput(context.Background())
 	if !errors.Is(err, ErrExit) {
@@ -138,7 +138,7 @@ func TestAwaitUserInput_Interactive_ExitMessage(t *testing.T) {
 func TestAwaitUserInput_Interactive_EOF(t *testing.T) {
 	input := strings.NewReader("")
 	var buf bytes.Buffer
-	fe := NewInteractiveFrontend(input, true, &buf)
+	fe := NewInteractiveFrontend(input, true, &buf, Options{Policy: PolicyYolo})
 
 	_, err := fe.AwaitUserInput(context.Background())
 	if !errors.Is(err, ErrExit) {
@@ -149,7 +149,7 @@ func TestAwaitUserInput_Interactive_EOF(t *testing.T) {
 func TestAwaitUserInput_Interactive_SkipsMalformedJSON(t *testing.T) {
 	input := strings.NewReader("not json\n{\"type\":\"user_message\",\"content\":\"valid\"}\n")
 	var buf bytes.Buffer
-	fe := NewInteractiveFrontend(input, true, &buf)
+	fe := NewInteractiveFrontend(input, true, &buf, Options{Policy: PolicyYolo})
 
 	text, err := fe.AwaitUserInput(context.Background())
 	if err != nil {
@@ -169,7 +169,7 @@ func TestAwaitUserInput_Interactive_MultiTurn(t *testing.T) {
 			"{\"type\":\"user_message\",\"content\":\"second\"}\n",
 	)
 	var buf bytes.Buffer
-	fe := NewInteractiveFrontend(input, true, &buf)
+	fe := NewInteractiveFrontend(input, true, &buf, Options{Policy: PolicyYolo})
 
 	text1, err := fe.AwaitUserInput(context.Background())
 	if err != nil {
@@ -196,7 +196,7 @@ func (errReader) Read([]byte) (int, error) {
 
 func TestAwaitUserInput_Interactive_ReaderError(t *testing.T) {
 	var buf bytes.Buffer
-	fe := NewInteractiveFrontend(errReader{}, true, &buf)
+	fe := NewInteractiveFrontend(errReader{}, true, &buf, Options{Policy: PolicyYolo})
 
 	_, err := fe.AwaitUserInput(context.Background())
 	if err == nil {
@@ -213,7 +213,7 @@ func TestAwaitUserInput_Interactive_ReaderError(t *testing.T) {
 func TestAwaitUserInput_Interactive_UnknownTypeWarning(t *testing.T) {
 	input := strings.NewReader("{\"type\":\"foo\"}\n{\"type\":\"user_message\",\"content\":\"ok\"}\n")
 	var buf bytes.Buffer
-	fe := NewInteractiveFrontend(input, true, &buf)
+	fe := NewInteractiveFrontend(input, true, &buf, Options{Policy: PolicyYolo})
 
 	text, err := fe.AwaitUserInput(context.Background())
 	if err != nil {
@@ -229,7 +229,7 @@ func TestAwaitUserInput_Interactive_UnknownTypeWarning(t *testing.T) {
 
 func TestEmit_PlainText_OnlyFinalMainReply(t *testing.T) {
 	var buf bytes.Buffer
-	fe := NewFrontend("x", false, &buf)
+	fe := NewFrontend("x", false, &buf, Options{Policy: PolicyYolo})
 	fe.SetMainSession("main")
 
 	fe.Emit("main", agent.Event{Kind: agent.EventSending})
@@ -248,7 +248,7 @@ func TestEmit_PlainText_OnlyFinalMainReply(t *testing.T) {
 func TestAwaitUserInput_Interactive_CtxCancelWhileBlocked(t *testing.T) {
 	pr, pw := io.Pipe()
 	defer func() { _ = pw.Close() }()
-	fe := NewInteractiveFrontend(pr, true, io.Discard)
+	fe := NewInteractiveFrontend(pr, true, io.Discard, Options{Policy: PolicyYolo})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -271,7 +271,7 @@ func TestAwaitUserInput_Interactive_CtxCancelWhileBlocked(t *testing.T) {
 func TestAwaitUserInput_Interactive_LongLine(t *testing.T) {
 	content := strings.Repeat("x", 70*1024)
 	line, _ := json.Marshal(map[string]string{"type": "user_message", "content": content})
-	fe := NewInteractiveFrontend(strings.NewReader(string(line)+"\n"), true, io.Discard)
+	fe := NewInteractiveFrontend(strings.NewReader(string(line)+"\n"), true, io.Discard, Options{Policy: PolicyYolo})
 
 	got, err := fe.AwaitUserInput(context.Background())
 	if err != nil {

@@ -10,7 +10,15 @@ const (
 	AllowAlways ApprovalOutcome = "allow_always"
 	Deny        ApprovalOutcome = "deny"
 	DenySteer   ApprovalOutcome = "deny_steer"
+	// DenyContinue denies the call and tells the model to try another approach.
+	DenyContinue ApprovalOutcome = "deny_continue"
+	// Refuse is a policy refusal (for example headless mode); the decision
+	// carries ApprovalDecision.Message.
+	Refuse ApprovalOutcome = "refuse"
 )
+
+// DenyContinueMsg is the tool result text for a DenyContinue outcome.
+const DenyContinueMsg = "The user denied this call. This was a user decision. Try a different approach."
 
 // ApprovalRequest is sent to the Frontend when a tool call is not whitelisted,
 // and also for whitelisted sudo shell commands (PasswordOnly), which still need
@@ -29,6 +37,11 @@ type ApprovalRequest struct {
 	// AutoReason is set in auto mode when the classifier flagged the call or
 	// failed: the classifier reason, or the failure text. Empty otherwise.
 	AutoReason string
+	// ToolUseID is the ID of the tool_use block being checked.
+	ToolUseID string
+	// ConfigWrite marks a write to gohome config; AllowAlways is treated as
+	// AllowOnce so no whitelist entry is saved.
+	ConfigWrite bool
 }
 
 // ApprovalDecision is the response from the Frontend for a pending tool call.
@@ -37,6 +50,8 @@ type ApprovalDecision struct {
 	SavedPattern string
 	SteerMessage string
 	SudoPassword string
+	// Message is the refusal text, used with Refuse.
+	Message string
 }
 
 // Decision is the final result of Guard.Check(), consumed by the agent.
@@ -47,4 +62,8 @@ type Decision struct {
 	SavedPattern string
 	SudoPassword string
 	DenyInfo     string
+	// Refused is true for a policy refusal (denylist or Refuse outcome).
+	Refused bool
+	// Summary is the short summary of the call, set on every decision.
+	Summary string
 }

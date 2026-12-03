@@ -30,6 +30,9 @@ func (w *Whitelist) AddProject(tool, pattern string) error {
 		if err != nil {
 			return err
 		}
+		if _, err := ValidatePattern(pattern); err != nil {
+			return err
+		}
 	}
 
 	w.mu.Lock()

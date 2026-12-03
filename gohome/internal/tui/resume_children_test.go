@@ -33,6 +33,7 @@ func resumedChild(id, parentToolUseID, task string) *session.Session {
 	c.Depth = 1
 	c.ParentID = "p1"
 	c.ParentToolUseID = parentToolUseID
+	c.ParentToolUseIDs = []string{parentToolUseID}
 	c.History = []common.Message{
 		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: task}}},
 		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: task + " answer"}}},

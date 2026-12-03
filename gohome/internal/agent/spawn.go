@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
@@ -12,7 +13,9 @@ import (
 )
 
 // Spawn creates an isolated child agent for task, runs it to completion, and
-// returns the text of the child's final assistant message.
+// returns the text of the child's final assistant message. When resumeID is
+// set, it continues that earlier child of this session instead: task becomes
+// the child's next user message and systemPrompt is ignored.
 //
 // It satisfies the tools.SubagentSpawner interface.
 //
@@ -20,7 +23,7 @@ import (
 // writer (a.State.Writer()). Parent/child linkage is established via the child
 // session's ParentID and ParentToolUseID (read from ctx, see
 // tools.ToolUseIDFrom) and the ChildID field.
-func (a *Agent) Spawn(ctx context.Context, task, systemPrompt string) (string, bool, error) {
+func (a *Agent) Spawn(ctx context.Context, task, systemPrompt, resumeID string) (string, bool, error) {
 	// Fetch the parent session from State.
 	parent := a.State.Session()
 
@@ -34,6 +37,14 @@ func (a *Agent) Spawn(ctx context.Context, task, systemPrompt string) (string, b
 		parent = session.NewSession("", ".", "", "")
 	}
 
+	if resumeID != "" {
+		return a.resumeChild(ctx, parent, task, resumeID)
+	}
+	return a.spawnChild(ctx, parent, task, systemPrompt)
+}
+
+// spawnChild creates a new child session for task and runs it.
+func (a *Agent) spawnChild(ctx context.Context, parent *session.Session, task, systemPrompt string) (string, bool, error) {
 	// Generate a unique child ID: "<parentID>-sub-N". Parent IDs are random,
 	// so child file names do not collide across runs. Child files already on
 	// disk also count: a crash can leave one without a spawn marker.
@@ -51,15 +62,6 @@ func (a *Agent) Spawn(ctx context.Context, task, systemPrompt string) (string, b
 	child.ParentID = parent.ID
 	child.ParentToolUseID = tools.ToolUseIDFrom(ctx)
 
-	// Seed the child's history with the task as the first user message.
-	taskMsg := common.Message{
-		Role: common.RoleUser,
-		Content: []common.Block{
-			{Kind: common.BlockText, Text: task},
-		},
-	}
-	child.History = []common.Message{taskMsg}
-
 	// Open a JSONL writer for the child session.
 	path := session.SessionPath(a.Home, parent.CWD(), childID, time.Now().UTC())
 	cw, err := session.OpenWriter(path)
@@ -67,7 +69,8 @@ func (a *Agent) Spawn(ctx context.Context, task, systemPrompt string) (string, b
 		return "", true, fmt.Errorf("spawn: open child writer: %w", err)
 	}
 
-	// Write the child session start event.
+	// Write the child session start event. The system prompt is saved only
+	// when the model supplied one, so a resume can reuse it.
 	cw.Emit(session.SessionStart{
 		ID:              childID,
 		ParentID:        parent.ID,
@@ -77,16 +80,83 @@ func (a *Agent) Spawn(ctx context.Context, task, systemPrompt string) (string, b
 		ModelConfig:     ms.ConfigName,
 		Depth:           1,
 		StartedAt:       child.StartedAt,
+		SystemPrompt:    systemPrompt,
 	})
-
-	// Write the task as the child's first user message event.
-	cw.Emit(session.UserMessage{Content: taskMsg.Content})
 
 	// Resolve the system prompt.
 	sys := systemPrompt
 	if sys == "" {
 		sys = a.System
 	}
+	return a.runChild(ctx, parent, child, cw, ms, sys, task, false)
+}
+
+// resumeChild loads the earlier child resumeID of parent from disk, adds task
+// to its history and runs it again, appending to the same file.
+func (a *Agent) resumeChild(ctx context.Context, parent *session.Session, task, resumeID string) (string, bool, error) {
+	listings, err := session.ListChildren(a.Home, parent.CWD(), parent.ID)
+	if err != nil {
+		return "", true, fmt.Errorf("resume subagent %q: %w", resumeID, err)
+	}
+	path := ""
+	for _, l := range listings {
+		if l.ID == resumeID {
+			path = l.Path
+		}
+	}
+	if path == "" {
+		return "", true, fmt.Errorf("subagent %q is not a subagent of this session", resumeID)
+	}
+
+	child, history, err := session.Load(path)
+	if err != nil {
+		return "", true, fmt.Errorf("resume subagent %q: %w", resumeID, err)
+	}
+	child.History = history
+	child.Depth = 1
+	child.ParentID = parent.ID
+	child.ParentToolUseID = tools.ToolUseIDFrom(ctx)
+	child.ParentToolUseIDs = append(child.ParentToolUseIDs, child.ParentToolUseID)
+
+	cw, err := session.OpenWriter(path)
+	if err != nil {
+		return "", true, fmt.Errorf("resume subagent %q: open child writer: %w", resumeID, err)
+	}
+	cw.Emit(session.SubagentResumed{ParentToolUseID: child.ParentToolUseID})
+
+	// The child runs on the parent's current model. Record a switch so a
+	// later load of the child file shows the model it last used.
+	ms := a.State.ModelSettings()
+	if child.Model != ms.Name || child.ModelConfig != ms.ConfigName {
+		cw.Emit(session.ModelChange{Model: ms.Name, ModelConfig: ms.ConfigName})
+	}
+
+	sys := child.SystemPrompt
+	if sys == "" {
+		sys = a.System
+	}
+	return a.runChild(ctx, parent, child, cw, ms, sys, task, true)
+}
+
+// runChild appends task to the child's history, runs the child agent and
+// builds the result text. It closes cw. resumed marks the parent's
+// subagent_spawn line as a resume.
+func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw *session.Writer,
+	ms ModelSettings, sys, task string, resumed bool) (string, bool, error) {
+	childID := child.ID
+
+	// Add the task as the child's next user message.
+	taskMsg := common.Message{
+		Role: common.RoleUser,
+		Content: []common.Block{
+			{Kind: common.BlockText, Text: task},
+		},
+	}
+	child.History = append(child.History, taskMsg)
+	cw.Emit(session.UserMessage{Content: taskMsg.Content})
+	// start marks where this run's messages begin, so the result text never
+	// quotes a reply from an earlier run of a resumed child.
+	start := len(child.History)
 
 	// Build the child Agent (shares Guard / Frontend with parent). The child
 	// never reads the parent's steer channel. If the frontend can steer
@@ -126,6 +196,7 @@ func (a *Agent) Spawn(ctx context.Context, task, systemPrompt string) (string, b
 		w.Emit(session.SubagentSpawn{
 			ChildID: childID,
 			Task:    task,
+			Resumed: resumed,
 		})
 	}
 
@@ -150,6 +221,12 @@ func (a *Agent) Spawn(ctx context.Context, task, systemPrompt string) (string, b
 	endReason := "done"
 	if errors.Is(runErr, context.Canceled) || ctx.Err() != nil {
 		endReason = "cancelled"
+	} else if runErr != nil {
+		if errors.Is(runErr, ErrToolDenied) {
+			endReason = "stopped"
+		} else {
+			endReason = "error"
+		}
 	}
 
 	a.Frontend.Emit(childID, Event{
@@ -159,7 +236,7 @@ func (a *Agent) Spawn(ctx context.Context, task, systemPrompt string) (string, b
 	})
 
 	// Determine whether the run ended in error.
-	isError := runErr != nil
+	isError := runErr != nil && endReason != "stopped"
 
 	// Emit session_end on the child writer.
 	cw.Emit(session.SessionEnd{Reason: endReason})
@@ -175,13 +252,53 @@ func (a *Agent) Spawn(ctx context.Context, task, systemPrompt string) (string, b
 	// Always close the child writer regardless of run outcome.
 	_ = cw.Close()
 
-	if runErr != nil {
-		return "", true, runErr
+	// A compaction during the run can shorten the history; then use all of it.
+	runHist := child.History
+	if start <= len(runHist) {
+		runHist = runHist[start:]
 	}
 
-	// Extract the text of the last assistant message.
-	resultText := lastAssistantText(child)
-	return resultText, false, nil
+	hint := fmt.Sprintf("To continue this subagent, call subagent with resume_id=%q and a new task.", childID)
+	switch endReason {
+	case "cancelled":
+		return "", true, runErr
+	case "stopped":
+		var de *DeniedError
+		tool, summary := "a tool", ""
+		if errors.As(runErr, &de) {
+			tool, summary = de.Tool, de.Summary
+		}
+		return fmt.Sprintf("Subagent %s was stopped: the user denied %s %q. "+
+			"This was a user decision, do not retry the same call.\n"+
+			"Last reply from the subagent:\n%s\n%s",
+			childID, tool, summary, lastReplyOrNone(runHist), hint), false, nil
+	case "error":
+		return fmt.Sprintf("Subagent %s failed: %v\nLast reply from the subagent:\n%s\n%s",
+			childID, runErr, lastReplyOrNone(runHist), hint), true, nil
+	}
+
+	text := lastTextIn(runHist)
+	if text == "" {
+		text = "(no text reply)"
+	}
+	return fmt.Sprintf("%s\n\n[subagent %s. To continue it, call subagent with resume_id=%q and a new task.]",
+		text, childID, childID), false, nil
+}
+
+// lastReplyOrNone returns the last assistant text in hist from before a
+// failed run, or "(none)" when it has no text.
+func lastReplyOrNone(hist []common.Message) string {
+	if n := len(hist); n > 0 {
+		last := hist[n-1]
+		if last.Role == common.RoleAssistant && len(last.Content) > 0 &&
+			strings.HasPrefix(last.Content[0].Text, runFailedPrefix) {
+			hist = hist[:n-1]
+		}
+	}
+	if text := lastTextIn(hist); text != "" {
+		return text
+	}
+	return "(none)"
 }
 
 // noSteerFrontend wraps a Frontend so SteerCh returns nil. Child agents use
@@ -203,11 +320,11 @@ type childSteerFrontend struct {
 // SteerCh returns the subagent steer channel.
 func (f childSteerFrontend) SteerCh() <-chan string { return f.steer }
 
-// lastAssistantText concatenates all BlockText blocks from the last assistant
-// message in sess.History. Returns an empty string if there is none.
-func lastAssistantText(sess *session.Session) string {
-	for i := len(sess.History) - 1; i >= 0; i-- {
-		msg := sess.History[i]
+// lastTextIn concatenates all BlockText blocks from the last assistant
+// message in history. Returns an empty string if there is none.
+func lastTextIn(history []common.Message) string {
+	for i := len(history) - 1; i >= 0; i-- {
+		msg := history[i]
 		if msg.Role != common.RoleAssistant {
 			continue
 		}

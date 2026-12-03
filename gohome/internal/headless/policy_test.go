@@ -1,0 +1,326 @@
+package headless
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
+)
+
+const (
+	sudoText   = "Refused: sudo needs a password. Set GOHOME_SUDO_PASSWORD for headless runs."
+	configText = "Refused: writes to gohome config files need a user decision, and this headless run cannot ask. Try a different approach."
+)
+
+func policyText(p string) string {
+	return "Refused: this call is not allowed by the headless approval policy (" + p + "). Try a different approach that does not need it."
+}
+
+func plainReq() guard.ApprovalRequest {
+	return guard.ApprovalRequest{
+		SessionID: "s1",
+		ToolUseID: "tu1",
+		Tool:      "shell",
+		Summary:   "rm -rf build",
+		Input:     json.RawMessage(`{"command":"rm -rf build"}`),
+	}
+}
+
+func mustApprove(t *testing.T, fe *Frontend, req guard.ApprovalRequest) guard.ApprovalDecision {
+	t.Helper()
+	dec, err := fe.RequestApproval(context.Background(), req)
+	if err != nil {
+		t.Fatalf("RequestApproval error: %v", err)
+	}
+	return dec
+}
+
+func wantRefuse(t *testing.T, dec guard.ApprovalDecision, msg string) {
+	t.Helper()
+	if dec.Outcome != guard.Refuse {
+		t.Fatalf("outcome = %v, want Refuse", dec.Outcome)
+	}
+	if dec.Message != msg {
+		t.Errorf("message = %q, want %q", dec.Message, msg)
+	}
+}
+
+func TestParsePolicy(t *testing.T) {
+	for _, s := range []string{"deny", "auto", "ask", "yolo"} {
+		p, err := ParsePolicy(s)
+		if err != nil {
+			t.Errorf("ParsePolicy(%q) error: %v", s, err)
+		}
+		if string(p) != s {
+			t.Errorf("ParsePolicy(%q) = %q", s, p)
+		}
+	}
+	for _, s := range []string{"", "bogus"} {
+		if _, err := ParsePolicy(s); err == nil {
+			t.Errorf("ParsePolicy(%q) want error", s)
+		}
+	}
+}
+
+func TestPolicy_DenyRefuses(t *testing.T) {
+	fe := NewFrontend("x", false, &bytes.Buffer{}, Options{Policy: PolicyDeny})
+	wantRefuse(t, mustApprove(t, fe, plainReq()), policyText("deny"))
+}
+
+func TestPolicy_AutoRefusesWithReason(t *testing.T) {
+	fe := NewFrontend("x", false, &bytes.Buffer{}, Options{Policy: PolicyAuto})
+	req := plainReq()
+	req.AutoReason = "deletes files"
+	wantRefuse(t, mustApprove(t, fe, req),
+		"Refused: this call is not allowed by the headless approval policy (auto): deletes files. Try a different approach that does not need it.")
+}
+
+func TestPolicy_YoloAllows(t *testing.T) {
+	fe := NewFrontend("x", false, &bytes.Buffer{}, Options{Policy: PolicyYolo})
+	dec := mustApprove(t, fe, plainReq())
+	if dec.Outcome != guard.AllowOnce {
+		t.Errorf("outcome = %v, want AllowOnce", dec.Outcome)
+	}
+}
+
+func TestPolicy_PasswordOnly(t *testing.T) {
+	for _, p := range []Policy{PolicyDeny, PolicyAuto, PolicyYolo} {
+		req := plainReq()
+		req.NeedsSudoPassword = true
+		req.PasswordOnly = true
+
+		fe := NewFrontend("x", false, &bytes.Buffer{}, Options{Policy: p, SudoPassword: "pw"})
+		dec := mustApprove(t, fe, req)
+		if dec.Outcome != guard.AllowOnce || dec.SudoPassword != "pw" {
+			t.Errorf("%s with password: got %+v, want AllowOnce with pw", p, dec)
+		}
+
+		fe = NewFrontend("x", false, &bytes.Buffer{}, Options{Policy: p})
+		wantRefuse(t, mustApprove(t, fe, req), sudoText)
+	}
+}
+
+func TestPolicy_ConfigWriteRefused(t *testing.T) {
+	for _, p := range []Policy{PolicyDeny, PolicyAuto, PolicyYolo} {
+		req := plainReq()
+		req.Tool = "write"
+		req.ConfigWrite = true
+		fe := NewFrontend("x", false, &bytes.Buffer{}, Options{Policy: p})
+		wantRefuse(t, mustApprove(t, fe, req), configText)
+	}
+}
+
+func askFrontend(input string, out *bytes.Buffer, opts Options) *Frontend {
+	opts.Policy = PolicyAsk
+	return NewInteractiveFrontend(strings.NewReader(input), true, out, opts)
+}
+
+func outputLines(t *testing.T, out *bytes.Buffer) []map[string]any {
+	t.Helper()
+	var lines []map[string]any
+	for _, l := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		if l == "" {
+			continue
+		}
+		var m map[string]any
+		if err := json.Unmarshal([]byte(l), &m); err != nil {
+			t.Fatalf("output line not JSON: %q", l)
+		}
+		lines = append(lines, m)
+	}
+	return lines
+}
+
+func countType(lines []map[string]any, typ string) int {
+	n := 0
+	for _, l := range lines {
+		if l["type"] == typ {
+			n++
+		}
+	}
+	return n
+}
+
+func TestAsk_WritesRequestAndReadsAllow(t *testing.T) {
+	var out bytes.Buffer
+	fe := askFrontend(`{"type":"approval_response","id":"tu1","decision":"allow","sudo_password":"x"}`+"\n", &out, Options{})
+	req := plainReq()
+	req.AutoReason = "r"
+	dec := mustApprove(t, fe, req)
+	if dec.Outcome != guard.AllowOnce || dec.SudoPassword != "x" {
+		t.Errorf("got %+v, want AllowOnce with x", dec)
+	}
+	lines := outputLines(t, &out)
+	if len(lines) != 1 {
+		t.Fatalf("got %d lines, want 1: %s", len(lines), out.String())
+	}
+	l := lines[0]
+	want := map[string]any{
+		"type": "approval_request", "id": "tu1", "session_id": "s1", "tool": "shell",
+		"summary": "rm -rf build", "needs_sudo_password": false, "password_only": false, "auto_reason": "r",
+	}
+	for k, v := range want {
+		if l[k] != v {
+			t.Errorf("%s = %v, want %v", k, l[k], v)
+		}
+	}
+	in, ok := l["input"].(map[string]any)
+	if !ok || in["command"] != "rm -rf build" {
+		t.Errorf("input = %v", l["input"])
+	}
+}
+
+func TestAsk_DenyDecisions(t *testing.T) {
+	cases := map[string]guard.ApprovalOutcome{"deny": guard.DenyContinue, "deny_stop": guard.Deny}
+	for d, want := range cases {
+		var out bytes.Buffer
+		fe := askFrontend(`{"type":"approval_response","id":"tu1","decision":"`+d+`"}`+"\n", &out, Options{})
+		dec := mustApprove(t, fe, plainReq())
+		if dec.Outcome != want {
+			t.Errorf("%s: outcome = %v, want %v", d, dec.Outcome, want)
+		}
+		if fe.RefusedCount() != 0 {
+			t.Errorf("%s: RefusedCount = %d, want 0", d, fe.RefusedCount())
+		}
+	}
+}
+
+func TestAsk_UnknownDecisionWarnsAndWaits(t *testing.T) {
+	var out bytes.Buffer
+	fe := askFrontend(`{"type":"approval_response","id":"tu1","decision":"maybe"}`+"\n"+
+		`{"type":"approval_response","id":"tu1","decision":"deny"}`+"\n", &out, Options{})
+	dec := mustApprove(t, fe, plainReq())
+	if dec.Outcome != guard.DenyContinue {
+		t.Errorf("outcome = %v, want DenyContinue", dec.Outcome)
+	}
+	if n := countType(outputLines(t, &out), "warning"); n != 1 {
+		t.Errorf("warnings = %d, want 1", n)
+	}
+}
+
+func TestAsk_Interleaving(t *testing.T) {
+	var out bytes.Buffer
+	fe := askFrontend(`{"type":"user_message","content":"later"}`+"\n"+
+		`{"type":"approval_response","id":"wrong","decision":"allow"}`+"\n"+
+		`{"type":"approval_response","id":"tu1","decision":"deny"}`+"\n", &out, Options{})
+	dec := mustApprove(t, fe, plainReq())
+	if dec.Outcome != guard.DenyContinue {
+		t.Errorf("outcome = %v, want DenyContinue", dec.Outcome)
+	}
+	if n := countType(outputLines(t, &out), "warning"); n != 1 {
+		t.Errorf("warnings = %d, want 1", n)
+	}
+	msg, err := fe.AwaitUserInput(context.Background())
+	if err != nil || msg != "later" {
+		t.Errorf("AwaitUserInput = %q, %v; want later", msg, err)
+	}
+}
+
+func TestAsk_ExitWhileWaiting(t *testing.T) {
+	var out bytes.Buffer
+	fe := askFrontend(`{"type":"exit"}`+"\n", &out, Options{})
+	cancelled := false
+	fe.SetCancel(func() { cancelled = true })
+	if _, err := fe.RequestApproval(context.Background(), plainReq()); err == nil {
+		t.Fatal("want error")
+	}
+	if !cancelled {
+		t.Error("cancel func not called")
+	}
+	if !fe.ExitRequested() {
+		t.Error("ExitRequested = false")
+	}
+}
+
+func TestAsk_SudoFromEnv(t *testing.T) {
+	var out bytes.Buffer
+	fe := askFrontend(`{"type":"approval_response","id":"tu1","decision":"allow"}`+"\n", &out, Options{SudoPassword: "envpw"})
+	req := plainReq()
+	req.NeedsSudoPassword = true
+	dec := mustApprove(t, fe, req)
+	if dec.Outcome != guard.AllowOnce || dec.SudoPassword != "envpw" {
+		t.Errorf("got %+v, want AllowOnce with envpw", dec)
+	}
+	lines := outputLines(t, &out)
+	if len(lines) != 1 || lines[0]["needs_sudo_password"] != false {
+		t.Errorf("request = %v, want needs_sudo_password false", lines)
+	}
+}
+
+func refusedEvent() agent.Event {
+	return agent.Event{Kind: agent.EventToolRefused, ToolName: "shell", ToolCallID: "tu1",
+		Summary: "rm -rf build", ErrMessage: policyText("deny")}
+}
+
+func TestEmit_ToolRefused_Plain(t *testing.T) {
+	var out, errOut bytes.Buffer
+	fe := NewFrontend("x", false, &out, Options{Policy: PolicyDeny, Stderr: &errOut})
+	fe.Emit("s1", refusedEvent())
+	if fe.RefusedCount() != 1 {
+		t.Errorf("RefusedCount = %d, want 1", fe.RefusedCount())
+	}
+	if errOut.String() != "gohome: denied shell: rm -rf build\n" {
+		t.Errorf("stderr = %q", errOut.String())
+	}
+}
+
+func TestEmit_ToolRefused_Verbose(t *testing.T) {
+	var out, errOut bytes.Buffer
+	fe := NewFrontend("x", true, &out, Options{Policy: PolicyDeny, Stderr: &errOut})
+	fe.Emit("s1", refusedEvent())
+	if fe.RefusedCount() != 1 {
+		t.Errorf("RefusedCount = %d, want 1", fe.RefusedCount())
+	}
+	if errOut.Len() != 0 {
+		t.Errorf("stderr = %q, want empty", errOut.String())
+	}
+	lines := outputLines(t, &out)
+	if len(lines) != 1 || lines[0]["kind"] != "tool_refused" {
+		t.Errorf("output = %s", out.String())
+	}
+}
+
+func TestAsk_PasswordOnlyDenyContinues(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("gohome does not detect sudo on Windows")
+	}
+	var out bytes.Buffer
+	fe := askFrontend(`{"type":"approval_response","id":"tu1","decision":"deny"}`+"\n", &out, Options{})
+	wl, err := guard.Compile(guard.WhitelistFile{Shell: []string{"^sudo apt"}}, guard.WhitelistFile{}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := guard.NewGuard(wl, fe, nil)
+	ctx := tools.WithToolUseID(context.Background(), "tu1")
+	dec, err := g.Check(ctx, "s1", "shell", json.RawMessage(`{"command":"sudo apt install x"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := outputLines(t, &out)
+	if len(lines) != 1 || lines[0]["password_only"] != true {
+		t.Fatalf("want one password-only request, got %s", out.String())
+	}
+	if dec.Allow || dec.Reason != "user_denied_continue" || dec.DenyInfo != guard.DenyContinueMsg {
+		t.Errorf("got %+v, want user_denied_continue", dec)
+	}
+	if fe.RefusedCount() != 0 {
+		t.Errorf("RefusedCount = %d, want 0", fe.RefusedCount())
+	}
+}
+
+func TestEmit_ToolRefused_MultiLineSummaryIsOneLine(t *testing.T) {
+	var out, errOut bytes.Buffer
+	fe := NewFrontend("x", false, &out, Options{Policy: PolicyDeny, Stderr: &errOut})
+	ev := refusedEvent()
+	ev.Summary = "echo a\nrm -rf b\r\nls"
+	fe.Emit("s1", ev)
+	if want := `gohome: denied shell: echo a\nrm -rf b\r\nls` + "\n"; errOut.String() != want {
+		t.Errorf("stderr = %q, want %q", errOut.String(), want)
+	}
+}
