@@ -68,7 +68,7 @@ var fcAreas = []struct{ ID, Title string }{
 func fcAll() ([]fcNode, []fcEdge) {
 	var nodes []fcNode
 	var edges []fcEdge
-	for _, f := range []func() ([]fcNode, []fcEdge){fcGuardNodes} {
+	for _, f := range []func() ([]fcNode, []fcEdge){fcAgentNodes, fcGuardNodes} {
 		n, e := f()
 		nodes = append(nodes, n...)
 		edges = append(edges, e...)

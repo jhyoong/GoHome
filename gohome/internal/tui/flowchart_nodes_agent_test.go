@@ -1,0 +1,219 @@
+package tui_test
+
+import (
+	"errors"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/tui"
+)
+
+const (
+	fcShellIn  = `{"command":"go test ./parser/"}`
+	fcShellOut = "--- FAIL: TestParseEmpty (0.00s)\n    parser_test.go:42: got 1 token, want 0\nFAIL"
+)
+
+func fcAgentNodes() ([]fcNode, []fcEdge) {
+	call := agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "shell", InputJSON: fcShellIn}
+	result := func(content string, isErr bool) agent.Event {
+		return agent.Event{Kind: agent.EventToolResult, ToolCallID: "t1",
+			Result: &agent.ToolResult{ToolUseID: "t1", Content: content, IsError: isErr, Duration: 1200 * time.Millisecond}}
+	}
+	refusedText := "command denied by denylist: matched pattern 'rm -rf /*'"
+	refusedCall := agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "shell", InputJSON: `{"command":"rm -rf /"}`}
+
+	nodes := []fcNode{
+		// Agent loop.
+		{ID: "r_start", Area: "agent_loop", Label: "Run starts: session marked busy", Anchor: "internal/agent.(*Agent).Run"},
+		{ID: "r_sending", Area: "agent_loop", Label: "Emit sending, call Turn", Anchor: "internal/agent.(*Agent).Run", Covers: []string{"agent-event:sending"},
+			Screen: &fcScreen{Marker: "Sending...", Build: fcEvents(agent.Event{Kind: agent.EventSending})}},
+		{ID: "t_client", Area: "agent_loop", Label: "No model client configured: error", Anchor: "internal/agent.ErrNoClient"},
+		{ID: "t_stream", Area: "agent_loop", Label: "Open the stream (HTTP with retries)", Anchor: "internal/llm/common.DoWithRetry"},
+		{ID: "t_retry", Area: "agent_loop", Label: "Connection error, 408, 409, 429 or 5xx: wait (Retry-After or backoff) and retry; other 4xx: fail", Anchor: "internal/llm/common.retryableStatus"},
+		{ID: "t_events", Area: "agent_loop", Label: "Read stream events", Anchor: "internal/agent.(*Agent).Turn"},
+		{ID: "t_text", Area: "agent_loop", Label: "Text delta: stream the reply", Anchor: "internal/agent.(*Agent).Turn",
+			Covers: []string{"llm-event:text_delta", "block:text", "agent-event:token_delta"},
+			Screen: &fcScreen{Marker: "Looking at parser_test.go", Build: fcEvents(agent.Event{Kind: agent.EventTokenDelta, TextDelta: "Looking at parser_test.go first."})}},
+		{ID: "t_think", Area: "agent_loop", Label: "Thinking delta: stream the thinking", Anchor: "internal/agent.(*Agent).Turn",
+			Covers: []string{"llm-event:thinking_delta", "block:thinking", "agent-event:thinking_delta"},
+			Screen: &fcScreen{Marker: "returns an EOF token", Build: fcEvents(agent.Event{Kind: agent.EventThinkingDelta, ThinkingDelta: "The empty input case probably returns an EOF token."})}},
+		{ID: "t_think_done", Area: "agent_loop", Label: "Thinking done: keep the signature", Anchor: "internal/agent.(*Agent).Turn",
+			Covers: []string{"llm-event:thinking_done", "agent-event:thinking_done"}},
+		{ID: "t_redacted", Area: "agent_loop", Label: "Redacted thinking: kept for the API, not shown", Anchor: "internal/agent.(*Agent).Turn",
+			Covers: []string{"llm-event:redacted_thinking", "block:redacted_thinking"}},
+		{ID: "t_toolcall", Area: "agent_loop", Label: "Tool call complete: shown as pending; invalid JSON is marked", Anchor: "internal/agent.(*Agent).Turn",
+			Covers: []string{"llm-event:tool_call_done", "block:tool_use", "agent-event:tool_call_done"},
+			Screen: &fcScreen{Marker: "└ running", Build: fcEvents(call)}},
+		{ID: "t_partial", Area: "agent_loop", Label: "Partial tool call: defined but never sent; unknown kinds are ignored", Anchor: "internal/llm/common.EventToolCallPartial",
+			Covers: []string{"llm-event:tool_call_partial"}},
+		{ID: "t_overloaded", Area: "agent_loop", Label: "Overloaded before anything was shown: wait and retry the turn", Anchor: "internal/llm/common.ErrOverloaded"},
+		{ID: "t_error", Area: "agent_loop", Label: "Stream error: shown, the run fails", Anchor: "internal/agent.(*Agent).Turn",
+			Covers: []string{"llm-event:error", "agent-event:error"},
+			Screen: &fcScreen{Marker: "http 401: invalid api key", Build: fcEvents(agent.Event{Kind: agent.EventError, Err: errors.New("http 401: invalid api key")})}},
+		{ID: "t_cut", Area: "agent_loop", Label: "Stream closed without turn_done: stream ended early", Anchor: "internal/llm/common.ErrStreamEndedEarly"},
+		{ID: "t_done", Area: "agent_loop", Label: "Turn done: save the reply, emit usage and turn stats", Anchor: "internal/agent.(*Agent).Turn",
+			Covers: []string{"llm-event:turn_done", "agent-event:turn_done", "agent-event:usage_updated"},
+			Screen: &fcScreen{Marker: "TPS |", Build: fcEvents(
+				agent.Event{Kind: agent.EventTokenDelta, TextDelta: "The test passes now."},
+				agent.Event{Kind: agent.EventTurnDone, TurnStats: &agent.TurnStats{OutputTokens: 412, InputTokens: 9800, Elapsed: 4 * time.Second}},
+				agent.Event{Kind: agent.EventRunDone},
+			)}},
+		{ID: "t_limit", Area: "agent_loop", Label: "Stopped at the output token limit: notice", Anchor: "internal/llm/common.TokenLimitNotice",
+			Covers: []string{"agent-event:notice"},
+			Screen: &fcScreen{Marker: "Response cut off", Build: fcEvents(agent.Event{Kind: agent.EventNotice, Notice: common.TokenLimitNotice("max_tokens")})}},
+		{ID: "r_turn_err", Area: "agent_loop", Label: "Turn failed: add a '[Run failed]' reply so history stays valid", Anchor: "internal/agent.(*Agent).markRunFailed"},
+		{ID: "r_cancelled", Area: "agent_loop", Label: "Cancelled (Esc Esc, Ctrl+C, /cancel): TUI shows Cancelled. and denies open prompts; agent emits turn_done cancelled", Anchor: "internal/agent.(*Agent).Run",
+			Screen: &fcScreen{Marker: "Cancelled.", Build: fcEvents(
+				agent.Event{Kind: agent.EventTokenDelta, TextDelta: "Let me check"},
+				fcRunes("/cancel"), fcKeyEnter,
+			)}},
+		{ID: "r_compact_q", Area: "agent_loop", Label: "Context over the threshold (percentage or leftover)?", Anchor: "internal/agent.(CompactConfig).shouldCompact"},
+		{ID: "r_compact", Area: "agent_loop", Label: "Compact: summarize older messages, keep the first 2 and last 4", Anchor: "internal/agent.(*Agent).compact",
+			Covers: []string{"agent-event:compacted"},
+			Screen: &fcScreen{Marker: "Context compacted: 120k -> 30k tokens", Build: fcEvents(agent.Event{Kind: agent.EventCompacted, CompactBefore: 120000, CompactAfter: 30000})}},
+		{ID: "r_compact_skip", Area: "agent_loop", Label: "Too few messages, or summary rejected: skipped (notice on reject)", Anchor: "internal/agent.(*Agent).compact"},
+		{ID: "r_compact_fail", Area: "agent_loop", Label: "Compaction failed: notice, keep the full history", Anchor: "internal/agent.(*Agent).Run",
+			Screen: &fcScreen{Marker: "Keeping the full history", Build: fcEvents(agent.Event{Kind: agent.EventNotice, Notice: "Compaction failed: stream ended early. Keeping the full history."})}},
+		{ID: "r_tools_q", Area: "agent_loop", Label: "Tool calls in the reply?", Anchor: "internal/agent.(*Agent).Run"},
+		{ID: "r_steer_q", Area: "agent_loop", Label: "Steer message waiting? add it and loop", Anchor: "internal/agent.(*Agent).drainSteer"},
+		{ID: "r_done", Area: "agent_loop", Label: "Run done: session idle; queued messages are sent", Anchor: "internal/agent.(*Agent).Run", Covers: []string{"agent-event:run_done"}},
+
+		// Tool dispatch.
+		{ID: "d_each", Area: "tool_dispatch", Label: "For each tool call, in order", Anchor: "internal/agent.(*Agent).Run"},
+		{ID: "d_cancelled", Area: "tool_dispatch", Label: "Run cancelled: result 'skipped: cancelled'", Anchor: "internal/agent.(*Agent).Run"},
+		{ID: "d_steered", Area: "tool_dispatch", Label: "Steer arrived before this call: skipped, model told to call again if needed", Anchor: "internal/agent.steerSkipMsg"},
+		{ID: "d_invalid", Area: "tool_dispatch", Label: "Invalid input JSON: model asked to retry", Anchor: "internal/agent.invalidToolInputMsg"},
+		{ID: "d_guard", Area: "tool_dispatch", Label: "Guard check; approval saved to the session", Anchor: "internal/agent.(*Agent).dispatchTool"},
+		{ID: "d_guard_err", Area: "tool_dispatch", Label: "Guard error: error result", Anchor: "internal/agent.(*Agent).dispatchTool"},
+		{ID: "d_refused", Area: "tool_dispatch", Label: "Refused: emit tool_refused (TUI ignores it, headless counts it); refusal text is the result, run continues", Anchor: "internal/agent.(*Agent).dispatchTool",
+			Covers: []string{"agent-event:tool_refused"},
+			Screen: &fcScreen{Marker: "denied by denylist", Height: 30, Build: fcEvents(refusedCall,
+				agent.Event{Kind: agent.EventToolRefused, ToolCallID: "t1", ToolName: "shell", ErrMessage: refusedText},
+				agent.Event{Kind: agent.EventToolResult, ToolCallID: "t1", Result: &agent.ToolResult{ToolUseID: "t1", Content: refusedText, IsError: true}},
+				fcSelectLastExpanded{},
+			)}},
+		{ID: "d_deny_info", Area: "tool_dispatch", Label: "Deny and continue: result tells the model to try another way, run continues", Anchor: "internal/agent.(*Agent).dispatchTool"},
+		{ID: "d_deny_steer", Area: "tool_dispatch", Label: "Deny with message: the message is the result, run continues", Anchor: "internal/agent.(*Agent).dispatchTool"},
+		{ID: "d_denied", Area: "tool_dispatch", Label: "Plain deny: result 'denied by user'; the run ends after this batch", Anchor: "internal/agent.(*Agent).dispatchTool",
+			Covers: []string{"agent-event:tool_denied"},
+			Screen: &fcScreen{Marker: "Tool call denied. Waiting for your input.", Build: fcEvents(call, result("Tool call denied by user.", true), agent.Event{Kind: agent.EventToolDenied})}},
+		{ID: "d_unknown", Area: "tool_dispatch", Label: "Unknown tool: error result", Anchor: "internal/tools.(*Registry).Get"},
+		{ID: "d_exec", Area: "tool_dispatch", Label: "Execute the tool (sudo password passed in the context)", Anchor: "internal/agent.safeExecute"},
+		{ID: "d_panic", Area: "tool_dispatch", Label: "Tool panicked: error result, loop keeps going", Anchor: "internal/agent.safeExecute"},
+		{ID: "d_result", Area: "tool_dispatch", Label: "Record the result: save it, emit tool_result", Anchor: "internal/agent.(*Agent).recordToolResult",
+			Covers: []string{"agent-event:tool_result", "block:tool_result"},
+			Screen: &fcScreen{Marker: "got 1 token, want 0", Build: fcEvents(call, result(fcShellOut, false))}},
+		{ID: "d_result_err", Area: "tool_dispatch", Label: "Tool returned an error result", Anchor: "internal/agent.(*Agent).recordToolResult",
+			Screen: &fcScreen{Marker: "old_string not found", Build: fcEvents(
+				agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "edit", InputJSON: `{"path":"parser/parser.go","old_string":"x","new_string":"y"}`},
+				result("edit: old_string not found in parser/parser.go", true),
+			)}},
+		{ID: "d_after", Area: "tool_dispatch", Label: "All results sent as one message; final steer check", Anchor: "internal/agent.(*Agent).Run"},
+	}
+	edges := []fcEdge{
+		{"r_start", "r_sending", ""},
+		{"r_sending", "t_client", ""},
+		{"t_client", "r_turn_err", "none"},
+		{"t_client", "t_stream", "ok"},
+		{"t_stream", "t_retry", "failed attempt"},
+		{"t_retry", "t_stream", "retry"},
+		{"t_retry", "r_turn_err", "gave up"},
+		{"t_stream", "t_events", "response"},
+		{"t_events", "t_text", "text_delta"},
+		{"t_events", "t_think", "thinking_delta"},
+		{"t_events", "t_think_done", "thinking_done"},
+		{"t_events", "t_redacted", "redacted_thinking"},
+		{"t_events", "t_toolcall", "tool_call_done"},
+		{"t_events", "t_partial", "tool_call_partial"},
+		{"t_events", "t_overloaded", "overloaded"},
+		{"t_overloaded", "t_stream", "retry"},
+		{"t_events", "t_error", "error"},
+		{"t_events", "t_cut", "closed early"},
+		{"t_events", "r_cancelled", "cancelled"},
+		{"t_events", "t_done", "turn_done"},
+		{"t_error", "r_turn_err", ""},
+		{"t_cut", "r_turn_err", ""},
+		{"t_done", "t_limit", "max_tokens or length"},
+		{"t_done", "r_compact_q", ""},
+		{"r_turn_err", "r_done", ""},
+		{"r_cancelled", "r_done", ""},
+		{"r_compact_q", "r_compact", "yes"},
+		{"r_compact", "r_compact_skip", "not possible"},
+		{"r_compact", "r_compact_fail", "error"},
+		{"r_compact_q", "r_tools_q", "no"},
+		{"r_compact", "r_tools_q", ""},
+		{"r_tools_q", "d_each", "yes"},
+		{"r_tools_q", "r_steer_q", "no"},
+		{"r_steer_q", "r_sending", "yes"},
+		{"r_steer_q", "r_done", "no"},
+
+		{"d_each", "d_cancelled", "cancelled"},
+		{"d_each", "d_steered", "steer waiting"},
+		{"d_each", "d_invalid", "invalid input"},
+		{"d_each", "d_guard", ""},
+		{"d_guard", "g_check", ""},
+		{"g_classify_cancel", "d_guard_err", ""},
+		{"g_denylisted", "d_refused", ""},
+		{"g_refuse", "d_refused", ""},
+		{"g_denied_continue", "d_deny_info", ""},
+		{"g_sudo_result", "d_deny_info", "deny and continue"},
+		{"g_denied_steer", "d_deny_steer", ""},
+		{"g_denied", "d_denied", ""},
+		{"g_unknown", "d_denied", ""},
+		{"g_yolo", "d_exec", "allow"},
+		{"g_whitelist", "d_exec", "allow"},
+		{"g_auto_skip", "d_exec", "allow"},
+		{"g_auto_safe", "d_exec", "allow"},
+		{"g_sudo_result", "d_exec", "password given"},
+		{"g_once", "d_exec", "allow"},
+		{"g_always", "d_exec", "allow"},
+		{"g_always_once", "d_exec", "allow"},
+		{"d_exec", "d_unknown", "not registered"},
+		{"d_exec", "d_panic", "panic"},
+		{"d_exec", "d_result", "ok"},
+		{"d_exec", "d_result_err", "error"},
+		{"d_cancelled", "d_result", ""},
+		{"d_steered", "d_result", ""},
+		{"d_invalid", "d_result", ""},
+		{"d_guard_err", "d_result", ""},
+		{"d_refused", "d_result", ""},
+		{"d_deny_info", "d_result", ""},
+		{"d_deny_steer", "d_result", ""},
+		{"d_denied", "d_result", ""},
+		{"d_unknown", "d_result", ""},
+		{"d_panic", "d_result", ""},
+		{"d_result_err", "d_result", ""},
+		{"d_result", "d_each", "next call"},
+		{"d_result", "d_after", "last call"},
+		{"d_after", "r_done", "plain deny"},
+		{"d_after", "r_sending", "loop"},
+	}
+	return nodes, edges
+}
+
+// fcSelectLastExpanded selects the last timeline entry and expands it.
+type fcSelectLastExpanded struct{}
+
+// fcEvents returns a screen builder that adds a user prompt to the main
+// session, then sends each event as an agent event for "main". An
+// fcSelectLastExpanded value selects and expands the last entry.
+func fcEvents(evs ...any) func(*tui.Model) *tui.Model {
+	return func(m *tui.Model) *tui.Model {
+		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "fix the failing test in parser_test.go"})
+		for _, x := range evs {
+			switch x := x.(type) {
+			case agent.Event:
+				x.SessionID = "main"
+				m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: x})
+			case tea.KeyMsg:
+				m = apply(m, x)
+			case fcSelectLastExpanded:
+				m = apply(m, fcKeyUp)
+				m = apply(m, fcKeyEnter)
+			}
+		}
+		return m
+	}
+}

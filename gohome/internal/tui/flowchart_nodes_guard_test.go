@@ -170,10 +170,15 @@ func fcApproval(req guard.ApprovalRequest, more ...any) func(*tui.Model) *tui.Mo
 func fcCachedSudo(req guard.ApprovalRequest) func(*tui.Model) *tui.Model {
 	return func(m *tui.Model) *tui.Model {
 		m.SetSettings(config.Settings{CacheSudoPassword: true})
-		m = fcApproval(fcSudoReq, fcRunes("1"), fcRunes("hunter2"), tea.KeyMsg{Type: tea.KeyEnter})(m)
+		m = fcApproval(fcSudoReq, fcRunes("1"), fcRunes("hunter2"), fcKeyEnter)(m)
 		return fcApproval(req)(m)
 	}
 }
 
 // fcRunes is a key message typing s.
 func fcRunes(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
+
+var (
+	fcKeyUp    = tea.KeyMsg{Type: tea.KeyUp}
+	fcKeyEnter = tea.KeyMsg{Type: tea.KeyEnter}
+)
