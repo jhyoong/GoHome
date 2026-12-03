@@ -79,11 +79,14 @@ func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
 		w.mu.Lock()
 		patterns := w.shell
 		w.mu.Unlock()
-		if hasShellOperator(args.Command) || hasUnsafeForm(args.Command) {
+		// $'...' decodes escapes (\x64, \055, \') that the checks below do not
+		// see, so such commands are never whitelisted. An unbalanced quote
+		// is caught by hasUnsafeForm.
+		if hasShellOperator(args.Command) || strings.Contains(args.Command, "$'") || hasUnsafeForm(args.Command) {
 			return false
 		}
 		// A leading NAME=value word may only be allowed by a rule that names
-		// it, so a rule like "^ls.*" cannot match "ls=1 bash -c ...".
+		// it up to the "=", so a rule like "^ls.*" cannot match "ls=1 bash -c ...".
 		var assign string
 		if words, _ := splitWords(args.Command); len(words) > 0 && isAssignment(words[0]) {
 			assign = assignmentWord.FindString(words[0])

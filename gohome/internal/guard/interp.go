@@ -89,6 +89,15 @@ func ValidatePattern(pat string) (warning string, err error) {
 	if perr != nil {
 		return "", perr
 	}
+	// A regex part can hide a NAME=value word from the literal prefix: in
+	// "^FOO+=1 bash" the + is a repeat. So when the pattern read as plain text
+	// starts with an assignment, that reading must pass the check too.
+	raw, _ := splitWords(strings.ReplaceAll(strings.TrimPrefix(norm, "^"), `\`, ""))
+	if len(raw) > 0 && isAssignment(raw[0]) {
+		if _, err := (literalWords{words: raw, lastComplete: true}).check(0, pat); err != nil {
+			return "", err
+		}
+	}
 	// The pattern is anchored as a whole, so each top-level alternative is a
 	// separate rule.
 	branches := []*syntax.Regexp{parsed}
@@ -128,9 +137,10 @@ func (lw literalWords) isComplete(i int) bool {
 
 var numberOrDuration = regexp.MustCompile(`^[+]?[0-9]+(\.[0-9]+)?[smhd]?$`)
 
-var assignmentWord = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
+var assignmentWord = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=`)
 
-// isAssignment reports whether w (quotes removed) is a NAME=value word that
+// isAssignment reports whether w (quotes removed) is a NAME=value word (also
+// NAME+=value, NAME[i]=value or NAME[i]+=value, as bash allows) that
 // sets an environment variable for the command after it.
 func isAssignment(w string) bool {
 	return assignmentWord.MatchString(w)
@@ -334,7 +344,10 @@ var findUnsafe = wordSet("-fls -exec -execdir -ok -okdir -delete -fprint -fprint
 // every word that may be the command: the first word after leading NAME=value
 // words and after wrappers with their flags and values.
 func hasUnsafeForm(cmd string) bool {
-	words, _ := splitWords(cmd)
+	words, open := splitWords(cmd)
+	if open {
+		return true // an unbalanced quote leaves the words unknown
+	}
 	for _, i := range commandStarts(words) {
 		if unsafeAt(words, i) {
 			return true

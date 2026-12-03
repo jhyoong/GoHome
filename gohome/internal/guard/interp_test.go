@@ -260,3 +260,50 @@ func TestAllowsLeadingAssignmentNeedsNamedRule(t *testing.T) {
 		}
 	}
 }
+
+// $'...' can hide any text, and an unbalanced quote leaves the split
+// unknown, so such commands are never whitelisted.
+func TestAllowsRefusesAnsiCQuotesAndOpenQuotes(t *testing.T) {
+	wl, _ := Compile(WhitelistFile{Shell: []string{"^find", "^git", "^echo"}}, WhitelistFile{}, "")
+	for _, cmd := range []string{
+		`find . $'\'' -delete`, `find sub $'\'' -exec bash -c id {} +`, `find . $'-\x64elete'`,
+		`find . $'\055delete'`, `git $'\'' -c x log`, `echo 'unterminated`, `echo $'hi'`,
+	} {
+		if wl.Allows("shell", shellInput(cmd)) {
+			t.Errorf("Allows(%q) = true, want false", cmd)
+		}
+	}
+	if !wl.Allows("shell", shellInput(`echo 'a b' "c"`)) {
+		t.Error("balanced quotes should still be allowed")
+	}
+}
+
+// bash also treats NAME+=value, NAME[i]=value and NAME[i]+=value as
+// assignments.
+func TestOtherAssignmentSpellings(t *testing.T) {
+	for _, p := range []string{"^FOO+=1 bash", `^FOO\+=1 bash`, `^ls\[0\]=1 bash`, `^ls\[0\]\+=1 bash -c`, `^FOO\+=1`} {
+		if _, err := ValidatePattern(p); err == nil {
+			t.Errorf("ValidatePattern(%q): want error", p)
+		}
+	}
+	for cmd, want := range map[string]string{
+		"FOO+=1 bash run.sh": `^FOO\+=1 bash run\.sh$`,
+		"ls[0]=1 bash x":     `^ls\[0\]=1 bash x$`,
+		"FOO+=1 go test ./x": `^FOO\+=1 go test`,
+	} {
+		if got := Suggest("shell", bashInput(cmd)); got != want && got != "" {
+			t.Errorf("Suggest(%q) = %q, want %q or empty", cmd, got, want)
+		}
+	}
+	wl, _ := Compile(WhitelistFile{Shell: []string{"^ls.*", `^FOO\+=1 go test`}}, WhitelistFile{}, "")
+	for cmd, want := range map[string]bool{
+		"ls+=1 bash -c 'id'":    false,
+		"ls[0]=1 bash -c 'id'":  false,
+		"ls[0]+=1 bash -c 'id'": false,
+		"FOO+=1 go test ./x":    true,
+	} {
+		if got := wl.Allows("shell", shellInput(cmd)); got != want {
+			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
+		}
+	}
+}
