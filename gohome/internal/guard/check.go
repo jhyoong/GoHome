@@ -25,6 +25,7 @@ type Guard struct {
 	yolo       atomic.Bool
 	auto       atomic.Bool
 	classifier atomic.Pointer[classifierBox]
+	configDirs []string // set once at startup by SetConfigDirs
 }
 
 // NewGuard creates a Guard backed by the given Whitelist, Frontend, and Denylist.
@@ -38,7 +39,7 @@ func NewGuard(wl *Whitelist, fe Frontend, dl *Denylist) *Guard {
 }
 
 // Check decides whether the given tool call is allowed.
-// Order: denylist (hard reject) -> yolo -> whitelist -> auto (classifier) ->
+// Order: denylist (hard reject) -> config-dir write (always prompts) -> yolo -> whitelist -> auto (classifier) ->
 // prompt user. Sudo commands (whitelisted, yolo or auto-allowed) still ask the
 // frontend for the password.
 // Each decision is written to the debug log. The sudo password is never logged.
@@ -79,7 +80,14 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 		ToolUseID:         tools.ToolUseIDFrom(ctx),
 	}
 
-	// 2. Yolo: allow everything. Sudo commands still ask for the password.
+	// 2. Writes to the gohome config dirs always prompt, whatever the mode.
+	// The answer is allow once at most: no whitelist rule is saved.
+	if isConfigWrite(g.configDirs, tool, input) {
+		req.ConfigWrite = true
+		return g.promptFrontend(ctx, sessionID, req)
+	}
+
+	// 3. Yolo: allow everything. Sudo commands still ask for the password.
 	if g.yolo.Load() {
 		if !needsSudo {
 			return Decision{Allow: true, Reason: "yolo"}, nil
@@ -91,7 +99,7 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 		return dec, err
 	}
 
-	// 3. Whitelisted: allow. Sudo commands still need the password.
+	// 4. Whitelisted: allow. Sudo commands still need the password.
 	if g.whitelist.Allows(tool, input) {
 		if !needsSudo {
 			return Decision{Allow: true, Reason: "whitelisted"}, nil
@@ -99,7 +107,7 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 		return g.askSudoPassword(ctx, req)
 	}
 
-	// 4. Auto: the classifier allows safe calls. Dangerous calls and
+	// 5. Auto: the classifier allows safe calls. Dangerous calls and
 	// classifier failures fall through to the prompt with the reason.
 	if g.auto.Load() {
 		out, err := g.classify(ctx, sessionID, tool, input)
@@ -119,9 +127,15 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 		req.AutoReason = out.reason
 	}
 
-	// 5. Ask the frontend for approval.
+	// 6. Ask the frontend for approval.
 	req.SuggestedPattern = Suggest(tool, input)
-	slog.Debug("guard prompt", "session", sessionID, "tool", tool, "summary", summary)
+	return g.promptFrontend(ctx, sessionID, req)
+}
+
+// promptFrontend asks the frontend about req and maps the answer to a Decision.
+func (g *Guard) promptFrontend(ctx context.Context, sessionID string, req ApprovalRequest) (Decision, error) {
+	tool := req.Tool
+	slog.Debug("guard prompt", "session", sessionID, "tool", tool, "summary", req.Summary, "config_write", req.ConfigWrite)
 	dec, err := g.frontend.RequestApproval(ctx, req)
 	if err != nil {
 		return Decision{}, err

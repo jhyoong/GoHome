@@ -24,11 +24,11 @@ type classifierBox struct{ c Classifier }
 
 // autoSkipTools are allowed in auto mode without a classifier call: they
 // cannot destroy anything, or (subagent) their own tool calls are checked.
-// web_fetch is not skipped: a URL can carry data out of the machine.
+// web_search and web_fetch are not skipped: a query or URL can carry data out
+// of the machine.
 var autoSkipTools = map[string]bool{
-	"read":       true,
-	"web_search": true,
-	"subagent":   true,
+	"read":     true,
+	"subagent": true,
 }
 
 // SetClassifier sets the classifier used in auto mode. Safe for concurrent use.

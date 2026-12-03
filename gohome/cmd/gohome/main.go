@@ -531,6 +531,7 @@ func main() {
 		hfe.SetMainSession(sess.ID)
 
 		g := guard.NewGuard(wl, hfe, dl)
+		g.SetConfigDirs(home, filepath.Join(cwd, ".gohome"))
 		g.SetYolo(*yolo)
 
 		systemPrompt := defaultSystemPrompt
@@ -655,6 +656,7 @@ func main() {
 	// Build frontend and guard (TUI path).
 	fe := tui.NewFrontend()
 	g := guard.NewGuard(wl, fe, dl)
+	g.SetConfigDirs(home, filepath.Join(cwd, ".gohome"))
 	g.SetYolo(*yolo)
 
 	// Build TUI model.
