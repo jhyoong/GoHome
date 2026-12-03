@@ -390,14 +390,14 @@ func TestE2EAutoCompact(t *testing.T) {
 	// reasoning model can spend it all on thinking and return no text.
 	ms := a.State.ModelSettings()
 	ms.MaxTokens = 4096
+	ms.ContextWindow = 128000
 	a.State.SetModelSettings(ms)
 
 	// Enable auto-compact with a very low trigger threshold.
 	a.CompactCfg = agent.CompactConfig{
-		Enabled:       true,
-		Mode:          "percentage",
-		TriggerPct:    0.01, // trigger almost immediately
-		ContextWindow: 128000,
+		Enabled:    true,
+		Mode:       "percentage",
+		TriggerPct: 0.01, // trigger almost immediately
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
