@@ -168,13 +168,14 @@ func TestCheckConfigWritePrompts(t *testing.T) {
 }
 
 func TestIsConfigWriteCaseSensitiveOnLinux(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		// On a case-insensitive file system ".GOHOME" really is the config
+		// dir, and path resolution may return its on-disk name.
+		t.Skip("case-sensitive file systems only")
+	}
 	proj, home := configDirs(t)
 	dirs := resolvedDirs(t, proj, home)
 	withGOOS(t, "linux")
-	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
-		// Path lookups on this host are case-insensitive, but the guard rule is what is tested.
-		dirs = []string{filepath.Join(proj, ".gohome")}
-	}
 	if isConfigWrite(dirs, "write", pathInput(filepath.Join(proj, ".GOHOME", "x"))) {
 		t.Error("expected false on linux for upper-case config dir")
 	}

@@ -113,7 +113,27 @@ func resolvePath(p string) string {
 		}
 		cur = append(cur, c)
 	}
-	return vol + sep + strings.Join(cur, sep)
+	return canonicalPrefix(vol, cur)
+}
+
+// canonicalPrefix joins vol and parts into a path, then rewrites its longest
+// existing prefix with filepath.EvalSymlinks. Symlinks are already followed by
+// resolvePath; this step makes the path match SetConfigDirs, which also uses
+// EvalSymlinks. On Windows it expands 8.3 short names (C:\Users\RUNNER~1).
+func canonicalPrefix(vol string, parts []string) string {
+	sep := string(os.PathSeparator)
+	for i := len(parts); i >= 0; i-- {
+		prefix := vol + sep + strings.Join(parts[:i], sep)
+		if _, err := os.Lstat(prefix); err != nil {
+			continue
+		}
+		r, err := filepath.EvalSymlinks(prefix)
+		if err != nil {
+			break
+		}
+		return filepath.Join(append([]string{r}, parts[i:]...)...)
+	}
+	return vol + sep + strings.Join(parts, sep)
 }
 
 func within(dir, p string) bool {

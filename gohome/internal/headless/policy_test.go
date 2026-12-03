@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -286,6 +287,9 @@ func TestEmit_ToolRefused_Verbose(t *testing.T) {
 }
 
 func TestAsk_PasswordOnlyDenyContinues(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("gohome does not detect sudo on Windows")
+	}
 	var out bytes.Buffer
 	fe := askFrontend(`{"type":"approval_response","id":"tu1","decision":"deny"}`+"\n", &out, Options{})
 	wl, err := guard.Compile(guard.WhitelistFile{Shell: []string{"^sudo apt"}}, guard.WhitelistFile{}, "")
