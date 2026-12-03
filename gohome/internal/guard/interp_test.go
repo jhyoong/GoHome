@@ -9,7 +9,12 @@ func TestValidatePatternRefused(t *testing.T) {
 	for _, p := range []string{"^bash", "bash", "^bash ", "^python", "^python3?", "^env", "^(?:ba|z)sh", "^b.sh", "^.*",
 		"^/bin/bash", "^/usr/bin/env", `^\\bash`, `^"bash"`, "^BASH", "^Bash", "^PowerShell", `^python3\.12`, `^python\.exe`, `^bash\.exe`, `^cmd\.exe`, "^python3.12",
 		"^bash -lc", "^bash --login -c", "^sh -x", "^python -u", "^bash -l", "^nice -n 5", "^timeout 5", "^/bin/bash -c",
-		"^bash -c", "^python -c", "^node -e", "^perl -e", "^pwsh -Command", "^pwsh -command", "^powershell -EncodedCommand"} {
+		"^bash -euc", "^bash -ic", "^sh -exc", "^python -Bc", "^bash -o pipefail -c", "^bash -O extglob -c", "^python -I -c",
+		"^pwsh -NoProfile -Command", "^powershell -nop -c", "^perl -ne", "^ruby -ne", "^cmd /c", "^cmd /C",
+		"^timeout [0-9]+", `^timeout \d+`, "^timeout 5s?", "^(timeout) 5", "^nice -n [0-9]+", "^nice -n +5", "^env [A-Z]+=1", "^xargs -n ?1",
+		"^env sh", "^busybox sh", "^exec sh", "^timeout 5 sh", "^nohup python", "^env python3", "^xargs perl", "^nice node",
+		"^timeout -s KILL", "^env -u HOME", "^env -C /tmp", "^xargs -I {}", "^eval echo", "^time bash", "^sudo bash",
+		"^(git|go) test", "^python3?", "^g.*", "^python3.12 -m pytest" /* unescaped dot: refused by design */, "^bash -c", "^python -c", "^node -e", "^perl -e", "^pwsh -Command", "^pwsh -command", "^powershell -EncodedCommand"} {
 		if _, err := ValidatePattern(p); err == nil {
 			t.Errorf("ValidatePattern(%q): want error", p)
 		}
@@ -17,7 +22,7 @@ func TestValidatePatternRefused(t *testing.T) {
 }
 
 func TestValidatePatternWarns(t *testing.T) {
-	for _, p := range []string{"^python -m pytest", "^bash scripts/build.sh", "^timeout 5 go test"} {
+	for _, p := range []string{"^python -m pytest", "^bash scripts/build.sh", "^timeout 5 go test", "^env FOO=1 go test", "^node scripts/x.js", "^time go test"} {
 		w, err := ValidatePattern(p)
 		if err != nil || w == "" {
 			t.Errorf("ValidatePattern(%q) = %q, %v; want warning, nil", p, w, err)
@@ -26,7 +31,7 @@ func TestValidatePatternWarns(t *testing.T) {
 }
 
 func TestValidatePatternPlain(t *testing.T) {
-	for _, p := range []string{"^git status", "^ls", "^go test"} {
+	for _, p := range []string{"^git status", "^ls", "^go test", "^npm run build", "^make", "^cat", "^git", "^find", "^grep -r", "^sleep 5", "^envsubst", "^nodemon", "^printenv", "^ls.*", "^gi.*"} {
 		w, err := ValidatePattern(p)
 		if err != nil || w != "" {
 			t.Errorf("ValidatePattern(%q) = %q, %v; want empty, nil", p, w, err)

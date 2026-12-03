@@ -2,6 +2,8 @@ package guard
 
 import (
 	"fmt"
+	"regexp"
+	"regexp/syntax"
 	"sort"
 	"strings"
 )
@@ -24,12 +26,8 @@ var destructive = wordSet("rm rmdir mv dd chmod chown kill pkill killall shred t
 // codeFlags are the flags that make an interpreter run code given inline.
 var codeFlags = []string{"-c", "-e", "-E", "-r", "-p", "--eval", "--command", "-Command", "-command", "-EncodedCommand", "-encodedcommand"}
 
-// flagProbes are argument lists that end in running code, including combined
-// short flags and flags placed before the code flag.
-var flagProbes = []string{"-lc x", "-ec x", "-xc x", "-l -c x", "--login -c x", "-x -c x", "-u -c x", "-i -c x"}
-
 // wrappers run another command given in their arguments.
-var wrappers = wordSet("env xargs nice nohup timeout exec eval command busybox")
+var wrappers = wordSet("env xargs nice nohup timeout exec eval command busybox time stdbuf ionice setsid chrt taskset doas sudo")
 
 // stripQuotes removes the quote and backslash characters the shell would strip.
 func stripQuotes(s string) string {
@@ -68,8 +66,13 @@ func variants(name string) []string {
 
 // ValidatePattern checks a shell whitelist pattern. It returns an error for a
 // pattern that is invalid or would let an interpreter run any code, and a
-// warning for an allowed pattern that still lets an interpreter run code from
-// its arguments.
+// warning for an allowed pattern that still lets an interpreter or wrapper run
+// code from its arguments.
+//
+// Beyond a few direct probes, the decision uses the literal prefix of the
+// pattern: the command word, and for an interpreter or wrapper the words that
+// follow it. A rule that leaves the command or its first real argument open
+// (a regex part) is refused.
 func ValidatePattern(pat string) (warning string, err error) {
 	re, err := compileShellPattern(pat)
 	if err != nil {
@@ -78,29 +81,8 @@ func ValidatePattern(pat string) (warning string, err error) {
 	refuse := func(name string) (string, error) {
 		return "", fmt.Errorf("%q would let %s run any code", pat, name)
 	}
-	prefix, _ := re.LiteralPrefix()
-	fields := strings.Fields(prefix)
-	first := ""
-	if len(fields) > 0 {
-		first = fields[0]
-	}
-	firstInterp, firstIsInterp := interpreterName(first)
-
-	// A pattern whose literal prefix is just an interpreter name is open-ended
-	// (for example "^python3.12" or "^bash\\.exe").
-	if firstIsInterp && len(fields) == 1 && !strings.HasSuffix(prefix, " ") && !strings.HasSuffix(prefix, "\t") {
-		return refuse(firstInterp)
-	}
-
-	words := map[string][]string{}
 	for _, name := range sortedKeys(interpreters) {
-		words[name] = variants(name)
-	}
-	if firstIsInterp {
-		words[firstInterp] = append(words[firstInterp], first)
-	}
-	for _, name := range sortedKeys(interpreters) {
-		for _, w := range words[name] {
+		for _, w := range variants(name) {
 			if matchesWholeWord(re, w) {
 				return refuse(name)
 			}
@@ -109,37 +91,123 @@ func ValidatePattern(pat string) (warning string, err error) {
 					return refuse(name)
 				}
 			}
-			for _, f := range flagProbes {
-				if matchesWholeWord(re, w+" "+f) {
-					return refuse(name)
+		}
+	}
+
+	norm, _ := NormalizePattern(pat)
+	parsed, perr := syntax.Parse(norm, syntax.Perl)
+	if perr != nil {
+		return "", perr
+	}
+	// The pattern is anchored as a whole, so each top-level alternative is a
+	// separate rule.
+	branches := []*syntax.Regexp{parsed.Simplify()}
+	if branches[0].Op == syntax.OpAlternate {
+		branches = branches[0].Sub
+	}
+	for _, br := range branches {
+		prefix, complete := literalPrefix(br)
+		lw := literalWords{
+			words:        strings.Fields(prefix),
+			lastComplete: complete || strings.HasSuffix(prefix, " ") || strings.HasSuffix(prefix, "\t"),
+		}
+		w, err := lw.check(0, pat)
+		if err != nil {
+			return "", err
+		}
+		if warning == "" {
+			warning = w
+		}
+	}
+	return warning, nil
+}
+
+// literalWords is the literal prefix of a pattern split into words.
+type literalWords struct {
+	words        []string
+	lastComplete bool
+}
+
+func (lw literalWords) isComplete(i int) bool {
+	return i < len(lw.words)-1 || (i == len(lw.words)-1 && lw.lastComplete)
+}
+
+var numberOrDuration = regexp.MustCompile(`^[+]?[0-9]+(\.[0-9]+)?[smhd]?$`)
+
+// check applies the structural rule to the command word at index i.
+func (lw literalWords) check(i int, pat string) (string, error) {
+	refuse := func(name string) (string, error) {
+		return "", fmt.Errorf("%q would let %s run any code", pat, name)
+	}
+	if i >= len(lw.words) {
+		return refuse("any command")
+	}
+	word := lw.words[i]
+	name, base := normWord(word)
+	kind, cmd := commandKind(name, base)
+	if !lw.isComplete(i) {
+		// The command word is only partly known.
+		if kind != "" {
+			return refuse(cmd)
+		}
+		for _, set := range []map[string]struct{}{interpreters, wrappers} {
+			for k := range set {
+				if strings.HasPrefix(k, name) {
+					return refuse(k)
 				}
 			}
 		}
+		return "", nil
 	}
-
-	// A wrapper prefix lets any command run behind it. The rule is open-ended
-	// when it matches a shorter wrapper prefix plus "bash -c x", or when its
-	// last literal word is only a wrapper argument (a flag, number or NAME=value).
-	if _, ok := wrappers[firstInterp]; firstIsInterp && ok {
-		for k := 1; k <= len(fields); k++ {
-			if k == len(fields) && !isWrapperArg(fields[k-1]) {
-				break
+	switch kind {
+	case "interpreter":
+		for j := i + 1; j < len(lw.words); j++ {
+			w := lw.words[j] // a partly known non-flag word still names a script
+			isFlag := strings.HasPrefix(w, "-") ||
+				(strings.HasPrefix(w, "/") && (cmd == "cmd" || cmd == "pwsh" || cmd == "powershell"))
+			if !isFlag {
+				return runsCodeWarning(cmd), nil
 			}
-			if matchesWholeWord(re, strings.Join(fields[:k], " ")+" bash -c x") {
-				return refuse(firstInterp)
+			if w == "-m" && (cmd == "python" || cmd == "python3") {
+				continue
 			}
+			return refuse(cmd)
 		}
-	}
-
-	for _, name := range sortedKeys(interpreters) {
-		if matchesWholeWord(re, name+" x") {
-			return runsCodeWarning(name), nil
+		return refuse(cmd)
+	case "wrapper":
+		if cmd == "eval" {
+			return refuse(cmd)
 		}
-	}
-	if firstIsInterp {
-		return runsCodeWarning(firstInterp), nil
+		for j := i + 1; j < len(lw.words); j++ {
+			w := lw.words[j]
+			if strings.HasPrefix(w, "-") || strings.Contains(w, "=") || numberOrDuration.MatchString(w) {
+				continue
+			}
+			if p := lw.words[j-1]; j-1 > i && strings.HasPrefix(p, "-") && !strings.Contains(p, "=") {
+				continue // value of the previous flag
+			}
+			if _, err := lw.check(j, pat); err != nil {
+				return "", err
+			}
+			return runsCodeWarning(cmd), nil
+		}
+		return refuse(cmd)
 	}
 	return "", nil
+}
+
+// commandKind classifies a normalized command word as a wrapper or an
+// interpreter, and returns the name it matched.
+func commandKind(name, base string) (kind, matched string) {
+	for _, n := range []string{name, base} {
+		if _, ok := wrappers[n]; ok {
+			return "wrapper", n
+		}
+		if _, ok := interpreters[n]; ok {
+			return "interpreter", n
+		}
+	}
+	return "", ""
 }
 
 func runsCodeWarning(name string) string {
@@ -194,11 +262,24 @@ func hasUnsafeForm(cmd string) bool {
 	return false
 }
 
-// isWrapperArg reports whether w looks like an argument of a wrapper command
-// (a flag, a number or duration, or NAME=value) rather than the wrapped command.
-func isWrapperArg(w string) bool {
-	if strings.HasPrefix(w, "-") || strings.Contains(w, "=") {
-		return true
+// literalPrefix returns the literal text the pattern starts with and whether
+// the whole pattern is that literal. Case-insensitive parts, groups and
+// alternations end the prefix.
+func literalPrefix(parsed *syntax.Regexp) (prefix string, complete bool) {
+	subs := []*syntax.Regexp{parsed}
+	if parsed.Op == syntax.OpConcat {
+		subs = parsed.Sub
 	}
-	return w != "" && strings.Trim(w, "0123456789.smhd") == "" && strings.ContainsAny(w[:1], "0123456789")
+	var sb strings.Builder
+	for _, sub := range subs {
+		switch {
+		case sub.Op == syntax.OpBeginText || sub.Op == syntax.OpEndText ||
+			sub.Op == syntax.OpEmptyMatch || sub.Op == syntax.OpWordBoundary:
+		case sub.Op == syntax.OpLiteral && sub.Flags&syntax.FoldCase == 0:
+			sb.WriteString(string(sub.Rune))
+		default:
+			return sb.String(), false
+		}
+	}
+	return sb.String(), true
 }

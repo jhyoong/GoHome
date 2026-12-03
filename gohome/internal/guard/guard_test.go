@@ -400,7 +400,7 @@ func TestCheck_Denylist_Nil_NoEffect(t *testing.T) {
 func TestCheck_WhitelistedSudo_AsksPasswordOnly(t *testing.T) {
 	withGOOS(t, "linux")
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce, SudoPassword: "pw"}}
-	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo"}), fe)
+	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo apt"}), fe)
 
 	dec, err := g.Check(context.Background(), "sess1", "shell", bashCmd("sudo apt update"))
 	if err != nil {
@@ -425,7 +425,7 @@ func TestCheck_WhitelistedSudo_AsksPasswordOnly(t *testing.T) {
 func TestCheck_WhitelistedSudo_DenyBlocks(t *testing.T) {
 	withGOOS(t, "linux")
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}
-	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo"}), fe)
+	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo apt"}), fe)
 
 	dec, err := g.Check(context.Background(), "sess1", "shell", bashCmd("sudo apt update"))
 	if err != nil {
@@ -439,7 +439,7 @@ func TestCheck_WhitelistedSudo_DenyBlocks(t *testing.T) {
 func TestCheck_WhitelistedSudo_FrontendError(t *testing.T) {
 	withGOOS(t, "linux")
 	fe := &fakeFrontend{err: context.Canceled}
-	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo"}), fe)
+	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo apt"}), fe)
 
 	if _, err := g.Check(context.Background(), "sess1", "shell", bashCmd("sudo true")); err == nil {
 		t.Error("expected frontend error to propagate")
@@ -498,7 +498,7 @@ func TestCheck_YoloSudo_DenyBlocks(t *testing.T) {
 func TestCheck_WhitelistedSudo_AllowAlwaysAddsNothing(t *testing.T) {
 	withGOOS(t, "linux")
 	projPath := t.TempDir() + "/whitelist.json"
-	wl, err := Compile(WhitelistFile{Shell: []string{"^sudo"}}, WhitelistFile{}, projPath)
+	wl, err := Compile(WhitelistFile{Shell: []string{"^sudo apt"}}, WhitelistFile{}, projPath)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
@@ -522,7 +522,7 @@ func TestCheck_WhitelistedSudo_AllowAlwaysAddsNothing(t *testing.T) {
 func TestCheck_WhitelistedSudo_NoSuggestedPattern(t *testing.T) {
 	withGOOS(t, "linux")
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce, SudoPassword: "pw"}}
-	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo"}), fe)
+	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo apt"}), fe)
 
 	if _, err := g.Check(context.Background(), "sess1", "shell", bashCmd("sudo apt update")); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -574,7 +574,7 @@ func TestCheck_SudoOnWindows_NoPasswordPrompt(t *testing.T) {
 	}
 
 	fe2 := &fakeFrontend{}
-	g2 := newTestGuard(whitelistWith(t, nil, []string{"^sudo"}), fe2)
+	g2 := newTestGuard(whitelistWith(t, nil, []string{"^sudo ls"}), fe2)
 	if _, err := g2.Check(context.Background(), "sess1", "shell", bashCmd("sudo ls")); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -637,7 +637,7 @@ func TestCheckDenylistIsRefused(t *testing.T) {
 
 func TestCheckSudoPasswordOnlyRefuse(t *testing.T) {
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Refuse, Message: "no sudo"}}
-	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo"}), fe)
+	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo apt"}), fe)
 	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("sudo ls"))
 	if err != nil {
 		t.Fatal(err)
