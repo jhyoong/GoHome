@@ -195,49 +195,38 @@ func TestIsBlankFalse(t *testing.T) {
 	}
 }
 
-func TestCleanBlank(t *testing.T) {
+func TestRemoveIfBlank(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/test/project"
 	now := time.Now().UTC()
 
-	writeBlankJSONL(t, home, cwd, "blank1", now)
-	writeBlankJSONL(t, home, cwd, "blank2", now.Add(-time.Hour))
-	usedPath := writeTestJSONL(t, home, cwd, "used1", now, "hello")
+	own := writeBlankJSONL(t, home, cwd, "blank1", now)
+	other := writeBlankJSONL(t, home, cwd, "blank2", now.Add(-time.Hour))
+	used := writeTestJSONL(t, home, cwd, "used1", now, "hello")
 
-	removed, err := cleanBlank(home, cwd)
-	if err != nil {
-		t.Fatalf("cleanBlank: %v", err)
+	removed, err := RemoveIfBlank(own)
+	if err != nil || !removed {
+		t.Fatalf("RemoveIfBlank(own) = %v, %v; want true, nil", removed, err)
 	}
-	if removed != 2 {
-		t.Errorf("expected 2 removed, got %d", removed)
+	if _, err := os.Stat(own); !os.IsNotExist(err) {
+		t.Errorf("own blank session still exists: %v", err)
+	}
+	// Another instance's blank session is not touched.
+	if _, err := os.Stat(other); err != nil {
+		t.Errorf("other blank session was removed: %v", err)
 	}
 
-	// The used session should still exist.
-	if _, err := os.Stat(usedPath); err != nil {
-		t.Errorf("used session should still exist: %v", err)
+	removed, err = RemoveIfBlank(used)
+	if err != nil || removed {
+		t.Errorf("RemoveIfBlank(used) = %v, %v; want false, nil", removed, err)
+	}
+	if _, err := os.Stat(used); err != nil {
+		t.Errorf("used session was removed: %v", err)
 	}
 
-	// Listing should only show the used session.
-	listings, err := List(home, cwd)
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	if len(listings) != 1 {
-		t.Fatalf("expected 1 listing after cleanup, got %d", len(listings))
-	}
-	if listings[0].ID != "used1" {
-		t.Errorf("remaining listing ID = %q, want %q", listings[0].ID, "used1")
-	}
-}
-
-func TestCleanBlankNoDir(t *testing.T) {
-	home := t.TempDir()
-	removed, err := cleanBlank(home, "/nonexistent/project")
-	if err != nil {
-		t.Fatalf("cleanBlank should not error on missing dir: %v", err)
-	}
-	if removed != 0 {
-		t.Errorf("expected 0 removed, got %d", removed)
+	removed, err = RemoveIfBlank(own)
+	if err != nil || removed {
+		t.Errorf("RemoveIfBlank(missing) = %v, %v; want false, nil", removed, err)
 	}
 }
 

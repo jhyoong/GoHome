@@ -471,6 +471,16 @@ func main() {
 		writerPath = session.SessionPath(home, cwd, sess.ID, time.Now().UTC())
 	}
 
+	// createdPaths lists the session files this process created. On exit,
+	// the blank ones are removed. Files from other instances are not touched.
+	var (
+		createdMu    sync.Mutex
+		createdPaths []string
+	)
+	if !isResumed {
+		createdPaths = append(createdPaths, writerPath)
+	}
+
 	writer, err := session.OpenWriter(writerPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gohome: cannot open session writer: %v\n", err)
@@ -798,6 +808,9 @@ Be concise and precise. Ask for clarification when requirements are ambiguous.`
 				if err != nil {
 					return nil, nil, fmt.Errorf("open writer: %w", err)
 				}
+				createdMu.Lock()
+				createdPaths = append(createdPaths, wrPath)
+				createdMu.Unlock()
 				newWriter.Emit(session.SessionStart{
 					ID:          newSess.ID,
 					CWD:         cwd,
@@ -929,11 +942,15 @@ Be concise and precise. Ask for clarification when requirements are ambiguous.`
 	state.Writer().Emit(session.SessionEnd{Reason: "user_quit"})
 	_ = closeWriter(state.Writer(), os.Stderr)
 
-	if n, err := session.CleanBlankSessions(home, cwd); err != nil {
-		slog.Warn("blank session cleanup failed", "err", err)
-	} else if n > 0 {
-		slog.Info("removed blank sessions", "count", n)
+	createdMu.Lock()
+	for _, path := range createdPaths {
+		if removed, err := session.RemoveIfBlank(path); err != nil {
+			slog.Warn("blank session cleanup failed", "path", path, "err", err)
+		} else if removed {
+			slog.Info("removed blank session", "path", path)
+		}
 	}
+	createdMu.Unlock()
 
 	if logFile != nil {
 		slog.Info("gohome exiting")
