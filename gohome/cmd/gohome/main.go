@@ -549,6 +549,9 @@ func main() {
 			sess:         sess,
 			writer:       writer,
 			logFile:      logFile,
+			stdin:        os.Stdin,
+			stdout:       os.Stdout,
+			stderr:       os.Stderr,
 		}))
 	}
 

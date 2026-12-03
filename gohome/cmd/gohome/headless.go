@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -114,22 +115,37 @@ type headlessRun struct {
 	sess      *session.Session
 	writer    *session.Writer
 	logFile   *os.File
+
+	stdin          io.Reader
+	stdout, stderr io.Writer
 }
 
 // runHeadless runs the agent without the TUI for --prompt and returns the
 // process exit code.
 func runHeadless(r headlessRun) int {
+	jsonl := r.prompt == "-"
+	endReason := "exit"
+	if !jsonl {
+		endReason = "prompt_done"
+	}
+	defer func() {
+		r.writer.Emit(session.SessionEnd{Reason: endReason})
+		_ = closeWriter(r.writer, r.stderr)
+		if r.logFile != nil {
+			_ = r.logFile.Close()
+		}
+	}()
+
 	for _, w := range r.wl.Warnings() {
-		fmt.Fprintf(os.Stderr, "gohome: %s\n", w)
+		_, _ = fmt.Fprintf(r.stderr, "gohome: %s\n", w)
 	}
 
-	opts := headless.Options{Policy: r.policy, SudoPassword: r.sudoPassword, Stderr: os.Stderr}
-	jsonl := r.prompt == "-"
+	opts := headless.Options{Policy: r.policy, SudoPassword: r.sudoPassword, Stderr: r.stderr}
 	var hfe *headless.Frontend
 	if jsonl {
-		hfe = headless.NewInteractiveFrontend(os.Stdin, true, os.Stdout, opts)
+		hfe = headless.NewInteractiveFrontend(r.stdin, true, r.stdout, opts)
 	} else {
-		hfe = headless.NewFrontend(r.prompt, r.verbose, os.Stdout, opts)
+		hfe = headless.NewFrontend(r.prompt, r.verbose, r.stdout, opts)
 	}
 	hfe.SetMainSession(r.sess.ID)
 
@@ -138,7 +154,7 @@ func runHeadless(r headlessRun) int {
 
 	state := agent.NewSessionState(r.sess, r.writer, nil)
 	if _, err := applyModelConfig(state, r.cfgName, r.mc, r.client); err != nil {
-		fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
+		_, _ = fmt.Fprintf(r.stderr, "gohome: %v\n", err)
 		return exitError
 	}
 
@@ -147,7 +163,7 @@ func runHeadless(r headlessRun) int {
 		g.SetYolo(true)
 	case headless.PolicyAuto:
 		if err := setupClassifier(g, r.settings, state, r.cwd); err != nil {
-			fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
+			_, _ = fmt.Fprintf(r.stderr, "gohome: %v\n", err)
 			return exitError
 		}
 		g.SetAuto(true)
@@ -189,7 +205,6 @@ func runHeadless(r headlessRun) int {
 	}
 
 	hadErr := false
-	endReason := "exit"
 	if jsonl {
 		for {
 			text, err := hfe.AwaitUserInput(ctx)
@@ -202,43 +217,32 @@ func runHeadless(r headlessRun) int {
 			if ctx.Err() != nil {
 				break
 			}
+			// The agent has already emitted the error event; keep reading.
 			if isRunError(runErr) {
 				hadErr = true
 				slog.Error("agent run failed", "err", runErr)
-				hfe.Emit(r.sess.ID, agent.Event{
-					Kind:       agent.EventError,
-					SessionID:  r.sess.ID,
-					ErrMessage: runErr.Error(),
-				})
 			}
 		}
 	} else {
-		endReason = "prompt_done"
 		addUserMessage(r.prompt)
 		runErr := a.Run(ctx, r.sess)
 		if !r.verbose {
 			text := strings.TrimLeft(hfe.FinalText(), "\n")
 			if text != "" {
-				fmt.Print(text)
+				_, _ = fmt.Fprint(r.stdout, text)
 				if !strings.HasSuffix(text, "\n") {
-					fmt.Println()
+					_, _ = fmt.Fprintln(r.stdout)
 				}
 			}
 		}
 		if isRunError(runErr) {
 			hadErr = true
-			fmt.Fprintf(os.Stderr, "gohome: agent error: %v\n", runErr)
+			_, _ = fmt.Fprintf(r.stderr, "gohome: agent error: %v\n", runErr)
 		}
 	}
 
 	signal.Stop(sigCh)
 	close(sigCh)
 	cancel()
-
-	r.writer.Emit(session.SessionEnd{Reason: endReason})
-	_ = closeWriter(r.writer, os.Stderr)
-	if r.logFile != nil {
-		_ = r.logFile.Close()
-	}
 	return headlessExitCode(interrupted.Load(), hadErr, hfe.RefusedCount())
 }
