@@ -42,6 +42,10 @@ Minor items found while reviewing the D1-D9 fixes (plan: `docs/old/2026-10-17-da
 82. **Queued subagent entries show `running` before they start.** With three subagent calls in one message, all three entries show `└ running` while the first one runs. Show queued entries as waiting. Relates to the subagent UI refactor in `docs/TODO`.
 83. **The steer status stays after the run ends.** `Steer queued: delivered after the current step` is still shown after the steer was delivered and the run finished. Clear the status when the steer is read or the run ends.
 
+### Approval and guard (found in the approval/guard review)
+106. **`git --exec-path` and `git log --output` are not checked by the whitelist.** Like `git -c`, they can run other programs or write files, but a matching `^git` rule still allows them.
+107. **A loose partial first word can become a `NAME=value` word.** `^ls.*` is accepted and matches `ls=1 bash -c 'id'`. Refuse a loose rule whose first word is only partly known, or check leading assignments at match time.
+
 ## Design review (2026-12-02)
 
 Source: `docs/reviews/2026-12-02-past-design-decisions.md`. Section and item IDs in brackets refer to that file. Items that need design work say so.
