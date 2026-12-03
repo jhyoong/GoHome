@@ -26,10 +26,14 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			return apply(apply(m, fcRunes(cmd)), fcKeyEnter)
 		}
 	}
-	started := time.Date(2026, 12, 2, 14, 5, 0, 0, time.UTC)
-	listings := []session.Listing{
-		{ID: "20261202-140500-a1b2", Title: "fix the failing test in parser_test.go", StartedAt: started, LastActive: started.Add(20 * time.Minute)},
-		{ID: "20261201-091000-c3d4", Title: "add a /tokens overlay", StartedAt: started.Add(-29 * time.Hour), LastActive: started.Add(-28 * time.Hour)},
+	// Times are relative to now and mid-bucket ("2h ago", "3d ago"), so the
+	// rendered text does not change with the day the page is generated.
+	listings := func() []session.Listing {
+		now := time.Now()
+		return []session.Listing{
+			{ID: "20261202-140500-a1b2", Title: "fix the failing test in parser_test.go", StartedAt: now.Add(-3 * time.Hour), LastActive: now.Add(-150 * time.Minute)},
+			{ID: "20261201-091000-c3d4", Title: "add a /tokens overlay", StartedAt: now.Add(-84 * time.Hour), LastActive: now.Add(-84 * time.Hour)},
+		}
 	}
 	annotated := config.AnnotatedSettings{
 		Settings: fcSettings, GlobalPath: "~/.gohome/settings.json", ProjectPath: "./.gohome/settings.json",
@@ -91,7 +95,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "qwen3-coder", Build: slashScreen("/model", func(m *tui.Model) { m.SetSettings(fcSettings) })}},
 		{ID: "ui_resume", Area: "user_input", Label: "/resume: session browser (refused while running); can delete sessions", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/resume"},
 			Screen: &fcScreen{Marker: "add a /tokens overlay", Build: slashScreen("/resume", func(m *tui.Model) {
-				m.SetSlashCallbacks(tui.SlashCallbacks{ListSessions: func() ([]session.Listing, error) { return listings, nil }})
+				m.SetSlashCallbacks(tui.SlashCallbacks{ListSessions: func() ([]session.Listing, error) { return listings(), nil }})
 			})}},
 		{ID: "ui_new", Area: "user_input", Label: "/new: start a new session (refused while running)", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/new"}},
 		{ID: "ui_yolo", Area: "user_input", Label: "/yolo: toggle yolo mode", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/yolo"},

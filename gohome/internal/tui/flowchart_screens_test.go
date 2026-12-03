@@ -22,3 +22,23 @@ func TestFlowchartScreens(t *testing.T) {
 		})
 	}
 }
+
+// TestFlowchartResumeTimesStable checks the /resume screen shows the same
+// relative times whatever day it runs, so the generated page does not go
+// stale by itself.
+func TestFlowchartResumeTimesStable(t *testing.T) {
+	nodes, _ := fcAll()
+	for _, n := range nodes {
+		if n.ID != "ui_resume" {
+			continue
+		}
+		view := n.Screen.Build(fcModel(n.Screen.height())).View()
+		for _, want := range []string{"2h ago", "3d ago"} {
+			if !strings.Contains(view, want) {
+				t.Errorf("resume screen lacks %q:\n%s", want, view)
+			}
+		}
+		return
+	}
+	t.Fatal("no ui_resume node")
+}
