@@ -1,0 +1,144 @@
+package tui_test
+
+import (
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	"github.com/jhyoong/GoHome/gohome/internal/tui"
+)
+
+const fcChild = "main-sub-1"
+
+func fcSubagentNodes() ([]fcNode, []fcEdge) {
+	editIn := `{"path":"parser/parser.go","old_string":"\treturn lex(s)","new_string":"\tif s == \"\" {\n\t\treturn nil\n\t}\n\treturn lex(s)"}`
+	editCall := agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "edit", InputJSON: editIn}
+	childApproval := fcShellReq
+	childApproval.SessionID = fcChild
+
+	nodes := []fcNode{
+		// Tools.
+		{ID: "x_read", Area: "tools", Label: "read: returns file lines; marks the file as read", Anchor: "internal/tools.(ReadTool).Execute", Covers: []string{"tool:read"}},
+		{ID: "x_write", Area: "tools", Label: "write: parent dir must exist; marks the file as read", Anchor: "internal/tools.(WriteTool).Execute", Covers: []string{"tool:write"}},
+		{ID: "x_edit", Area: "tools", Label: "edit: diff preview shown while waiting for approval", Anchor: "internal/tools.(EditTool).Execute", Covers: []string{"tool:edit"},
+			Screen: &fcScreen{Marker: "return nil", Height: 30, Build: fcEvents(editCall)}},
+		{ID: "x_edit_unread", Area: "tools", Label: "edit on a file not read in this session: error", Anchor: "internal/tools.(EditTool).Execute",
+			Screen: &fcScreen{Marker: "edit: file must be read first", Height: 30, Build: fcEvents(editCall, agent.Event{Kind: agent.EventToolResult, ToolCallID: "t1",
+				Result: &agent.ToolResult{ToolUseID: "t1", Content: "edit: file must be read first", IsError: true, Duration: 2 * time.Millisecond}})}},
+		{ID: "x_shell", Area: "tools", Label: "shell: runs with a timeout (default and max from settings)", Anchor: "internal/tools.(ShellTool).Execute", Covers: []string{"tool:shell"}},
+		{ID: "x_shell_cap", Area: "tools", Label: "shell output keeps the head and tail when too long", Anchor: "internal/tools.newCappedBuffer"},
+		{ID: "x_shell_sudo", Area: "tools", Label: "sudo command: password checked first (sudo -v); wrong password clears the cached one", Anchor: "internal/tools.wrapSudoPreauth"},
+		{ID: "x_web", Area: "tools", Label: "web_search and web_fetch are registered only when webSearch is configured", Anchor: "cmd/gohome.main"},
+		{ID: "x_web_search", Area: "tools", Label: "web_search: SearXNG query", Anchor: "internal/tools.(WebSearchTool).Execute", Covers: []string{"tool:web_search"}},
+		{ID: "x_web_fetch", Area: "tools", Label: "web_fetch: private addresses blocked; page text truncated at the byte limit", Anchor: "internal/tools.(WebFetchTool).Execute", Covers: []string{"tool:web_fetch"}},
+		{ID: "x_subagent", Area: "tools", Label: "subagent: task required; runs a child agent", Anchor: "internal/tools.(*subagentTool).Execute", Covers: []string{"tool:subagent"}},
+
+		// Subagents.
+		{ID: "s_spawn", Area: "subagents", Label: "Spawn: a subagent cannot start another subagent", Anchor: "internal/agent.(*Agent).Spawn"},
+		{ID: "s_new", Area: "subagents", Label: "New child: next ID, own session file, parent system prompt unless one is given", Anchor: "internal/agent.(*Agent).spawnChild"},
+		{ID: "s_resume", Area: "subagents", Label: "resume_id given: load that child of this session and continue it", Anchor: "internal/agent.(*Agent).resumeChild"},
+		{ID: "s_resume_err", Area: "subagents", Label: "Not a child of this session, or load failed: spawn error", Anchor: "internal/agent.(*Agent).resumeChild"},
+		{ID: "s_run", Area: "subagents", Label: "Run the child: same tools except subagent, same guard", Anchor: "internal/agent.(*Agent).runChild",
+			Covers: []string{"agent-event:session_started"},
+			Screen: &fcScreen{Marker: "parser_test.go:42", Height: 30, Build: fcChildRunning()}},
+		{ID: "s_shadow", Area: "subagents", Label: "Child tool calls shown under the subagent entry in the parent (last 3)", Anchor: "internal/tui.(*Model).insertShadowEntry"},
+		{ID: "s_approval", Area: "subagents", Label: "Child approval prompts open in whichever view is focused", Anchor: "internal/tui.(*Model).handleApprovalReq",
+			Screen: &fcScreen{Marker: "[main-sub-1] shell:", Height: 30, Build: func(m *tui.Model) *tui.Model {
+				return fcApproval(childApproval)(fcChildRunning()(m))
+			}}},
+		{ID: "s_view", Area: "subagents", Label: "Ctrl+Right / Ctrl+Left: open the child's own view", Anchor: "internal/tui.(*Model).handleNormalKey",
+			Screen: &fcScreen{Marker: "shell go test ./parser/ · 900ms", Height: 30, Build: func(m *tui.Model) *tui.Model {
+				return apply(fcChildRunning()(m), tea.KeyMsg{Type: tea.KeyCtrlRight})
+			}}},
+		{ID: "s_steer", Area: "subagents", Label: "Typing in the running child's view steers the child (one message waits at a time)", Anchor: "internal/tui.(*Frontend).ChildSteerCh",
+			Screen: &fcScreen{Marker: "Steer queued", Height: 30, Build: fcChildSteer}},
+		{ID: "s_steer_late", Area: "subagents", Label: "Child finished before reading the steer: notice", Anchor: "internal/agent.(*Agent).runChild"},
+		{ID: "s_end", Area: "subagents", Label: "Child ends: done, cancelled, stopped (user denied) or error", Anchor: "internal/agent.(*Agent).runChild",
+			Covers: []string{"agent-event:session_ended"}},
+		{ID: "s_done", Area: "subagents", Label: "Done: last reply returned to the parent with a resume hint", Anchor: "internal/agent.lastTextIn",
+			Screen: &fcScreen{Marker: "Session complete", Height: 30, Build: fcChildDone}},
+		{ID: "s_stopped", Area: "subagents", Label: "Stopped or error: result says so, includes the last reply", Anchor: "internal/agent.lastReplyOrNone"},
+		{ID: "s_cancelled", Area: "subagents", Label: "Cancelled: the parent run is cancelled too", Anchor: "internal/agent.(*Agent).runChild"},
+	}
+	edges := []fcEdge{
+		{"d_exec", "x_read", "read"},
+		{"d_exec", "x_write", "write"},
+		{"d_exec", "x_edit", "edit"},
+		{"d_exec", "x_shell", "shell"},
+		{"d_exec", "x_web_search", "web_search"},
+		{"d_exec", "x_web_fetch", "web_fetch"},
+		{"d_exec", "x_subagent", "subagent"},
+		{"t_toolcall", "x_edit", "edit preview"},
+		{"x_edit", "x_edit_unread", "not read"},
+		{"x_shell", "x_shell_cap", ""},
+		{"x_shell", "x_shell_sudo", "sudo"},
+		{"x_web", "x_web_search", ""},
+		{"x_web", "x_web_fetch", ""},
+		{"x_subagent", "s_spawn", ""},
+
+		{"s_spawn", "s_new", "no resume_id"},
+		{"s_spawn", "s_resume", "resume_id"},
+		{"s_resume", "s_resume_err", "error"},
+		{"s_new", "s_run", ""},
+		{"s_resume", "s_run", ""},
+		{"s_run", "r_start", "child Run"},
+		{"s_run", "s_shadow", ""},
+		{"s_run", "s_approval", ""},
+		{"s_run", "s_view", ""},
+		{"s_view", "s_steer", "type and Enter"},
+		{"s_run", "s_steer_late", ""},
+		{"s_run", "s_end", ""},
+		{"s_end", "s_done", "done"},
+		{"s_end", "s_stopped", "stopped or error"},
+		{"s_end", "s_cancelled", "cancelled"},
+		{"s_done", "d_result", "tool result"},
+		{"s_stopped", "d_result", "tool result"},
+	}
+	return nodes, edges
+}
+
+// fcChildRunning starts a subagent call in main, starts the child, and gives
+// the child one finished and one running tool call.
+func fcChildRunning() func(*tui.Model) *tui.Model {
+	return func(m *tui.Model) *tui.Model {
+		m = fcEvents(agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "subagent",
+			InputJSON: `{"task":"find why TestParseEmpty fails"}`})(m)
+		child := func(ev agent.Event) {
+			ev.SessionID = fcChild
+			m = apply(m, tui.AgentEventMsg{SessionID: fcChild, Ev: ev})
+		}
+		child(agent.Event{Kind: agent.EventSessionStarted, ParentSessionID: "main", ToolCallID: "t1"})
+		child(agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "c1", ToolName: "shell", InputJSON: fcShellIn})
+		child(agent.Event{Kind: agent.EventToolResult, ToolCallID: "c1",
+			Result: &agent.ToolResult{ToolUseID: "c1", Content: fcShellOut, IsError: true, Duration: 900 * time.Millisecond}})
+		child(agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "c2", ToolName: "read", InputJSON: `{"path":"parser/parser.go"}`})
+		return m
+	}
+}
+
+// fcChildSteer types a message in the running child's view. It needs a real
+// Frontend for the child steer channel, so it builds its own model.
+func fcChildSteer(m *tui.Model) *tui.Model {
+	m = apply(tui.New(tui.NewFrontend(), ""), tea.WindowSizeMsg{Width: 80, Height: 30})
+	m = apply(fcChildRunning()(m), tea.KeyMsg{Type: tea.KeyCtrlRight})
+	return apply(apply(m, fcRunes("check lex.go too")), fcKeyEnter)
+}
+
+// fcChildDone ends the child and returns its result to the parent, then
+// tries to type in the finished child's view.
+func fcChildDone(m *tui.Model) *tui.Model {
+	m = fcChildRunning()(m)
+	child := func(ev agent.Event) {
+		ev.SessionID = fcChild
+		m = apply(m, tui.AgentEventMsg{SessionID: fcChild, Ev: ev})
+	}
+	child(agent.Event{Kind: agent.EventToolResult, ToolCallID: "c2",
+		Result: &agent.ToolResult{ToolUseID: "c2", Content: "41 func Parse(s string) []Token {", Duration: 3 * time.Millisecond}})
+	child(agent.Event{Kind: agent.EventTokenDelta, TextDelta: "Parse returns an EOF token for empty input."})
+	child(agent.Event{Kind: agent.EventRunDone})
+	child(agent.Event{Kind: agent.EventSessionEnded, EndReason: "done"})
+	m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventToolResult, SessionID: "main", ToolCallID: "t1",
+		Result: &agent.ToolResult{ToolUseID: "t1", Content: "Parse returns an EOF token for empty input.", Duration: 8 * time.Second}}})
+	m = apply(m, tea.KeyMsg{Type: tea.KeyCtrlRight})
+	return apply(apply(m, fcRunes("more")), fcKeyEnter)
+}
