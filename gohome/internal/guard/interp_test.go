@@ -7,6 +7,8 @@ import (
 
 func TestValidatePatternRefused(t *testing.T) {
 	for _, p := range []string{"^bash", "bash", "^bash ", "^python", "^python3?", "^env", "^(?:ba|z)sh", "^b.sh", "^.*",
+		"^/bin/bash", "^/usr/bin/env", `^\\bash`, `^"bash"`, "^BASH", "^Bash", "^PowerShell", `^python3\.12`, `^python\.exe`, `^bash\.exe`, `^cmd\.exe`, "^python3.12",
+		"^bash -lc", "^bash --login -c", "^sh -x", "^python -u", "^bash -l", "^nice -n 5", "^timeout 5", "^/bin/bash -c",
 		"^bash -c", "^python -c", "^node -e", "^perl -e", "^pwsh -Command", "^pwsh -command", "^powershell -EncodedCommand"} {
 		if _, err := ValidatePattern(p); err == nil {
 			t.Errorf("ValidatePattern(%q): want error", p)
@@ -15,7 +17,7 @@ func TestValidatePatternRefused(t *testing.T) {
 }
 
 func TestValidatePatternWarns(t *testing.T) {
-	for _, p := range []string{"^python -m pytest", "^bash scripts/build.sh"} {
+	for _, p := range []string{"^python -m pytest", "^bash scripts/build.sh", "^timeout 5 go test"} {
 		w, err := ValidatePattern(p)
 		if err != nil || w == "" {
 			t.Errorf("ValidatePattern(%q) = %q, %v; want warning, nil", p, w, err)
@@ -57,7 +59,7 @@ func TestAddProjectRefusesInterpreter(t *testing.T) {
 }
 
 func TestAllowsMatchTimeChecks(t *testing.T) {
-	wl, _ := Compile(WhitelistFile{Shell: []string{"^find", "^git"}}, WhitelistFile{}, "")
+	wl, _ := Compile(WhitelistFile{Shell: []string{"^find", "^git", "^/usr/bin/find", `^\\git`}}, WhitelistFile{}, "")
 	for cmd, want := range map[string]bool{
 		"find . -name x":             true,
 		"find . -delete":             false,
@@ -71,6 +73,19 @@ func TestAllowsMatchTimeChecks(t *testing.T) {
 		"git --config-env a=b log":   false,
 		"git -C x -c core.pager=x l": false,
 		"git log -c":                 true,
+		"find . -okdir x":            false,
+		"find . -fprint0 o":          false,
+		"find . -fprintf o x":        false,
+		"find . -fls o":              false,
+		"find . '-exec' rm {} +":     false,
+		`find . "-delete"`:           false,
+		`find . \-delete`:            false,
+		"find . -de''lete":           false,
+		"git '-c' core.pager=x log":  false,
+		`git "-c" x log`:             false,
+		`git \-c x log`:              false,
+		"/usr/bin/find . -delete":    false,
+		`\git -c x log`:              false,
 	} {
 		if got := wl.Allows("shell", shellInput(cmd)); got != want {
 			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
@@ -87,5 +102,11 @@ func TestAllowsParenOnWindows(t *testing.T) {
 	withGOOS(t, "linux")
 	if !wl.Allows("shell", shellInput("echo (Remove-Item x)")) {
 		t.Error("paren should be allowed on linux")
+	}
+}
+
+func TestValidatePatternKeepsWordBoundary(t *testing.T) {
+	if _, err := ValidatePattern(`^\bash`); err != nil {
+		t.Errorf("unexpected error: %v", err)
 	}
 }

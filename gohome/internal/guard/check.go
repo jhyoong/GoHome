@@ -151,6 +151,7 @@ func (g *Guard) promptFrontend(ctx context.Context, sessionID string, req Approv
 		}
 		if err := g.whitelist.AddProject(tool, dec.SavedPattern); err != nil {
 			slog.Warn("whitelist persist failed", "err", err)
+			return Decision{Allow: true, Reason: "user_once", SudoPassword: dec.SudoPassword}, nil
 		}
 		return Decision{Allow: true, Reason: "user_always", SavedPattern: dec.SavedPattern, SudoPassword: dec.SudoPassword}, nil
 

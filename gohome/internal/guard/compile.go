@@ -21,7 +21,8 @@ type Whitelist struct {
 // Compile merges global and project WhitelistFiles into a ready-to-use Whitelist.
 // project entries are additive (union) on top of global entries.
 // Every shell pattern is auto-anchored: a leading ^ is prepended when absent.
-// Invalid regex patterns are logged via slog.Warn and skipped; Compile never returns a
+// Invalid or refused patterns (see ValidatePattern) are logged via slog.Warn, skipped,
+// and reported by Warnings(); Compile never returns a
 // non-nil error (signature kept for forward-compatibility and clarity).
 func Compile(global, project WhitelistFile, projectPath string) (*Whitelist, error) {
 	wl := &Whitelist{

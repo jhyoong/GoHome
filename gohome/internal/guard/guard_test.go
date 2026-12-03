@@ -662,3 +662,15 @@ func TestCheckSetsSummaryAndToolUseID(t *testing.T) {
 		t.Errorf("ToolUseID = %q", fe.lastReq.ToolUseID)
 	}
 }
+
+func TestCheck_AllowAlways_RefusedPatternNotClaimedSaved(t *testing.T) {
+	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowAlways, SavedPattern: "^bash"}}
+	g := newTestGuard(emptyWhitelist(t), fe)
+	dec, err := g.Check(context.Background(), "s", "shell", shellInput("bash -c id"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !dec.Allow || dec.Reason != "user_once" || dec.SavedPattern != "" {
+		t.Errorf("got %+v", dec)
+	}
+}
