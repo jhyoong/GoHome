@@ -1,0 +1,12 @@
+Session:  main done 
+╭────────────────────────────────────────────────────────────────────────────╮
+│ write: /home/u/.gohome/settings.json                                       │
+│                                                                            │
+│ > [1] Allow once                                                           │
+│   [2] Allow always  (not for gohome config files)                          │
+│   [3] Deny and stop                                                        │
+│   [4] Deny and steer                                                       │
+│   [5] Deny and continue                                                    │
+│ Esc: deny | arrows to navigate                                             │
+╰────────────────────────────────────────────────────────────────────────────╯
+main · ? · ░░░░░░░░░░ 0/128.0k (0%)

@@ -110,6 +110,22 @@ func TestSnapshots(t *testing.T) {
 		golden.RequireEqual(t, []byte(m.View()))
 	})
 
+	// (d0) With a config-write approval prompt.
+	t.Run("config_write_approval_prompt", func(t *testing.T) {
+		m := newSized()
+		reply := make(chan guard.ApprovalDecision, 1)
+		m = apply(m, tui.ApprovalReqMsg{
+			Req: guard.ApprovalRequest{
+				SessionID:   "main",
+				Tool:        "write",
+				Input:       []byte(`{"path":"/home/u/.gohome/settings.json","content":"{}"}`),
+				ConfigWrite: true,
+			},
+			Reply: reply,
+		})
+		golden.RequireEqual(t, []byte(m.View()))
+	})
+
 	// (d1) With a web_fetch approval prompt (no pattern editing).
 	t.Run("web_fetch_approval_prompt", func(t *testing.T) {
 		m := newSized()

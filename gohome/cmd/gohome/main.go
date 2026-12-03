@@ -662,6 +662,9 @@ func main() {
 	// Build TUI model.
 	m := tui.New(fe, sess.ID)
 	m.SetYoloCallback(g.SetYolo)
+	for _, w := range wl.Warnings() {
+		m.AddTimelineEntry(sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: w})
+	}
 	m.SetModelName(mc.ModelName)
 	// A resumed session also takes the current model config.
 	state := agent.NewSessionState(sess, writer, nil)

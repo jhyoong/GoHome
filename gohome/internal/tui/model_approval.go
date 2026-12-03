@@ -78,6 +78,12 @@ func (m *Model) handleApprovalKey(msg tea.KeyMsg) tea.Cmd {
 					ap.patternErr = err.Error()
 					return nil
 				}
+				warn, err := guard.ValidatePattern(ap.patternInput.Value())
+				if err != nil {
+					ap.patternErr = err.Error()
+					return nil
+				}
+				ap.patternWarn = warn
 			}
 			ap.patternErr = ""
 			ap.pattern = ap.patternInput.Value()
@@ -113,7 +119,7 @@ func (m *Model) handleApprovalKey(msg tea.KeyMsg) tea.Cmd {
 		}
 	case msg.Type == tea.KeyDown:
 		ap.patternErr = ""
-		if ap.selected < 3 {
+		if ap.selected < 4 {
 			ap.selected++
 		}
 	case msg.Type == tea.KeyEnter:
@@ -127,6 +133,8 @@ func (m *Model) handleApprovalKey(msg tea.KeyMsg) tea.Cmd {
 		case 3:
 			ap.steering = true
 			ap.steerInput.Focus()
+		case 4:
+			cmds = append(cmds, m.resolveApproval(guard.ApprovalDecision{Outcome: guard.DenyContinue}))
 		}
 	case msg.Type == tea.KeyEsc:
 		cmds = append(cmds, m.resolveApproval(guard.ApprovalDecision{Outcome: guard.Deny}))
@@ -139,6 +147,8 @@ func (m *Model) handleApprovalKey(msg tea.KeyMsg) tea.Cmd {
 	case keyRune(msg) == '4':
 		ap.steering = true
 		ap.steerInput.Focus()
+	case keyRune(msg) == '5':
+		cmds = append(cmds, m.resolveApproval(guard.ApprovalDecision{Outcome: guard.DenyContinue}))
 	case keyRune(msg) == 'v' || keyRune(msg) == 'V':
 		ap.expandedSummary = !ap.expandedSummary
 	case keyRune(msg) == 'e' && !ap.needsSudo && ap.req.Tool == "shell":
@@ -195,12 +205,20 @@ func (m *Model) scrollApprovalPage(msg tea.KeyMsg) bool {
 // error and keeps the prompt open.
 func (m *Model) allowApproval(outcome guard.ApprovalOutcome) tea.Cmd {
 	ap := m.activeApproval
+	if outcome == guard.AllowAlways && ap.req.ConfigWrite {
+		ap.patternErr = "Allow always is " + allowAlwaysConfigWrite
+		return nil
+	}
 	if outcome == guard.AllowAlways && ap.req.Tool == "shell" {
 		if ap.needsSudo && ap.pattern == "" {
 			ap.patternErr = "Allow always is " + allowAlwaysUnavailable
 			return nil
 		}
 		if _, err := guard.NormalizePattern(ap.pattern); err != nil {
+			ap.patternErr = err.Error()
+			return nil
+		}
+		if _, err := guard.ValidatePattern(ap.pattern); err != nil {
 			ap.patternErr = err.Error()
 			return nil
 		}
