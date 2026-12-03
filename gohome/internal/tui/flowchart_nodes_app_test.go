@@ -1,0 +1,191 @@
+package tui_test
+
+import (
+	"time"
+
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	"github.com/jhyoong/GoHome/gohome/internal/config"
+	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/tui"
+)
+
+var fcSettings = config.Settings{
+	DefaultModel: "sonnet",
+	ModelConfig: map[string]config.ModelConfig{
+		"sonnet": {Wire: config.WireAnthropic, BaseURL: "http://192.168.1.20:8080", ModelName: "claude-sonnet-5-5", ContextWindow: 200000},
+		"local":  {Wire: config.WireOpenAI, BaseURL: "http://192.168.1.20:8000/v1", ModelName: "qwen3-coder", ContextWindow: 128000},
+	},
+}
+
+func fcAppNodes() ([]fcNode, []fcEdge) {
+	slashScreen := func(cmd string, setup func(*tui.Model)) func(*tui.Model) *tui.Model {
+		return func(m *tui.Model) *tui.Model {
+			if setup != nil {
+				setup(m)
+			}
+			return apply(apply(m, fcRunes(cmd)), fcKeyEnter)
+		}
+	}
+	started := time.Date(2026, 12, 2, 14, 5, 0, 0, time.UTC)
+	listings := []session.Listing{
+		{ID: "20261202-140500-a1b2", Title: "fix the failing test in parser_test.go", StartedAt: started, LastActive: started.Add(20 * time.Minute)},
+		{ID: "20261201-091000-c3d4", Title: "add a /tokens overlay", StartedAt: started.Add(-29 * time.Hour), LastActive: started.Add(-28 * time.Hour)},
+	}
+	annotated := config.AnnotatedSettings{
+		Settings: fcSettings, GlobalPath: "~/.gohome/settings.json", ProjectPath: "./.gohome/settings.json",
+		Sources:      map[string]config.Source{"defaultModel": config.SourceGlobal},
+		ModelSources: map[string]config.Source{"sonnet": config.SourceGlobal, "local": config.SourceProject},
+	}
+
+	nodes := []fcNode{
+		// Startup.
+		{ID: "st_flags", Area: "startup", Label: "Parse flags; --version and --config print and exit", Anchor: "cmd/gohome.main"},
+		{ID: "st_modes", Area: "startup", Label: "--auto with --yolo: usage error", Anchor: "cmd/gohome.validateModeFlags"},
+		{ID: "st_approve", Area: "startup", Label: "--approve only with --prompt; pick the headless policy", Anchor: "cmd/gohome.resolveApprove"},
+		{ID: "st_settings", Area: "startup", Label: "Load settings: global, then project on top", Anchor: "internal/config.Load"},
+		{ID: "st_model", Area: "startup", Label: "Pick the model config (--model or defaultModel)", Anchor: "cmd/gohome.main"},
+		{ID: "st_model_missing", Area: "startup", Label: "No model configs and interactive: run the wizard; otherwise exit with an error", Anchor: "cmd/gohome.main"},
+		{ID: "st_validate", Area: "startup", Label: "Check thinking and maxTokensField; build the client", Anchor: "internal/config.ResolveThinking"},
+		{ID: "st_guard", Area: "startup", Label: "Load whitelist and denylist; register tools", Anchor: "internal/guard.LoadDenylist"},
+		{ID: "st_resume", Area: "startup", Label: "--resume: newest session for this directory, else a new one", Anchor: "cmd/gohome.pickResume"},
+		{ID: "st_new", Area: "startup", Label: "New session and session file", Anchor: "internal/session.NewSession"},
+		{ID: "st_split", Area: "startup", Label: "--prompt set?", Anchor: "cmd/gohome.main"},
+		{ID: "st_classifier", Area: "startup", Label: "Set up the auto classifier; apply --yolo and --auto", Anchor: "cmd/gohome.setupClassifier"},
+		{ID: "st_children", Area: "startup", Label: "Resumed: show its history and its subagent sessions", Anchor: "cmd/gohome.loadChildren"},
+		{ID: "st_wizard", Area: "startup", Label: "First run: config wizard writes settings", Anchor: "internal/tui.(*Model).ShowStartupWizard",
+			Screen: &fcScreen{Marker: "Setup Wizard", Height: 30, Build: func(m *tui.Model) *tui.Model { m.ShowStartupWizard(func(string) {}); return m }}},
+		{ID: "st_loop", Area: "startup", Label: "Agent goroutine: wait for input, run, apply a queued session swap", Anchor: "cmd/gohome.runLoop"},
+		{ID: "st_exit", Area: "startup", Label: "Quit: close the session file; delete it if blank", Anchor: "internal/session.RemoveIfBlank"},
+
+		// User input.
+		{ID: "ui_editor", Area: "user_input", Label: "Type in the editor", Anchor: "internal/tui.(*Model).handleNormalKey",
+			Screen: &fcScreen{Marker: "fix the failing test", Build: func(m *tui.Model) *tui.Model { return apply(m, fcRunes("fix the failing test")) }}},
+		{ID: "ui_at", Area: "user_input", Label: "@query: file search popup; Tab or Enter inserts the path", Anchor: "internal/tui.(*Model).confirmFileSearch",
+			Screen: &fcScreen{Marker: "parser/parser_test.go", Build: func(m *tui.Model) *tui.Model {
+				m = apply(m, fcRunes("look at @pars"))
+				return apply(m, tui.FileSearchResultMsg{Query: "pars", Results: []tui.ScoredResult{
+					{Path: "parser/parser.go", Score: 90}, {Path: "parser/parser_test.go", Score: 80},
+				}})
+			}}},
+		{ID: "ui_ext", Area: "user_input", Label: "Ctrl+G: write the prompt in an external editor", Anchor: "internal/tui.(*Model).openExternalEditor"},
+		{ID: "ui_enter", Area: "user_input", Label: "Enter", Anchor: "internal/tui.(*Model).handleNormalKey"},
+		{ID: "ui_toggle", Area: "user_input", Label: "Empty editor: expand or collapse the selected tool or thinking entry", Anchor: "internal/tui.(*Model).handleNormalKey"},
+		{ID: "ui_readonly", Area: "user_input", Label: "Finished subagent view or replaced session: read-only", Anchor: "internal/tui.(*Model).handleNormalKey"},
+		{ID: "ui_child", Area: "user_input", Label: "Running subagent view: steer the subagent", Anchor: "internal/tui.(*Model).handleNormalKey"},
+		{ID: "ui_busy", Area: "user_input", Label: "Main run active: steer (one waits), else queue (max 10)", Anchor: "internal/tui.(*Model).handleNormalKey",
+			Screen: &fcScreen{Marker: "also run go vet", Build: fcEvents(agent.Event{Kind: agent.EventTokenDelta, TextDelta: "Looking at parser_test.go first."},
+				fcRunes("also run go vet"), fcKeyEnter)}},
+		{ID: "ui_send", Area: "user_input", Label: "Idle: send to the agent", Anchor: "internal/tui.(*Model).sendInputCmd"},
+		{ID: "ui_ctrlc", Area: "user_input", Label: "Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits", Anchor: "internal/tui.(*Model).handleCtrlC"},
+		{ID: "ui_escesc", Area: "user_input", Label: "Esc Esc while running: cancel the run", Anchor: "internal/tui.(*Model).cancelRunWith"},
+		{ID: "ui_slash", Area: "user_input", Label: "Slash command (Tab completes)", Anchor: "internal/tui.(*Model).handleSlashCommand"},
+		{ID: "ui_help", Area: "user_input", Label: "/help: key and command overlay", Anchor: "internal/tui.NewHelpOverlay", Covers: []string{"slash:/help"},
+			Screen: &fcScreen{Marker: "Keyboard shortcuts", Height: 40, Build: slashScreen("/help", nil)}},
+		{ID: "ui_tokens", Area: "user_input", Label: "/tokens: token usage overlay", Anchor: "internal/tui.NewTokensOverlay", Covers: []string{"slash:/tokens"},
+			Screen: &fcScreen{Marker: "Token usage", Build: slashScreen("/tokens", nil)}},
+		{ID: "ui_config", Area: "user_input", Label: "/config: settings overlay showing where each value comes from", Anchor: "internal/tui.(*Model).openConfigOverlayWith", Covers: []string{"slash:/config"},
+			Screen: &fcScreen{Marker: "qwen3-coder", Height: 40, Build: slashScreen("/config", func(m *tui.Model) {
+				m.SetSlashCallbacks(tui.SlashCallbacks{OpenConfig: func() (config.AnnotatedSettings, error) { return annotated, nil }})
+			})}},
+		{ID: "ui_model", Area: "user_input", Label: "/model: pick a model config (or /model <name>)", Anchor: "internal/tui.NewModelSelector", Covers: []string{"slash:/model"},
+			Screen: &fcScreen{Marker: "qwen3-coder", Build: slashScreen("/model", func(m *tui.Model) { m.SetSettings(fcSettings) })}},
+		{ID: "ui_resume", Area: "user_input", Label: "/resume: session browser (refused while running); can delete sessions", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/resume"},
+			Screen: &fcScreen{Marker: "add a /tokens overlay", Build: slashScreen("/resume", func(m *tui.Model) {
+				m.SetSlashCallbacks(tui.SlashCallbacks{ListSessions: func() ([]session.Listing, error) { return listings, nil }})
+			})}},
+		{ID: "ui_new", Area: "user_input", Label: "/new: start a new session (refused while running)", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/new"}},
+		{ID: "ui_yolo", Area: "user_input", Label: "/yolo: toggle yolo mode", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/yolo"},
+			Screen: &fcScreen{Marker: "YOLO mode ON", Build: slashScreen("/yolo", nil)}},
+		{ID: "ui_auto", Area: "user_input", Label: "/auto: toggle auto mode", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/auto"},
+			Screen: &fcScreen{Marker: "AUTO mode ON", Build: slashScreen("/auto", nil)}},
+		{ID: "ui_mouse", Area: "user_input", Label: "/mouse: toggle mouse capture", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/mouse"}},
+		{ID: "ui_cancel", Area: "user_input", Label: "/cancel: cancel the run (or 'Nothing to cancel')", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/cancel"}},
+		{ID: "ui_clear_queue", Area: "user_input", Label: "/clear-queue: drop queued messages", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/clear-queue"}},
+		{ID: "ui_quit", Area: "user_input", Label: "/quit: exit", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/quit"}},
+		{ID: "ui_unknown", Area: "user_input", Label: "Not a known command (e.g. /frob): sent to the model as a normal message", Anchor: "internal/tui.isSlashCommand",
+			Screen: &fcScreen{Marker: "> /frob", Build: slashScreen("/frob", nil)}},
+
+		// Session state.
+		{ID: "ss_swap", Area: "session_state", Label: "Swap the session: now if idle, else queued", Anchor: "internal/agent.(*SessionState).Swap"},
+		{ID: "ss_pending", Area: "session_state", Label: "Queued swap applied after the run", Anchor: "cmd/gohome.drainPendingSwap", Covers: []string{"agent-event:session_swapped"}},
+		{ID: "ss_swapped", Area: "session_state", Label: "TUI switches to the new session", Anchor: "internal/tui.(*Model).handleAgentEvent",
+			Screen: &fcScreen{Marker: "Switched to session: 20261203-101500-e5f6", Build: func(m *tui.Model) *tui.Model {
+				return apply(m, tui.AgentEventMsg{SessionID: "20261203-101500-e5f6", Ev: agent.Event{Kind: agent.EventSessionSwapped, SessionID: "20261203-101500-e5f6"}})
+			}}},
+		{ID: "ss_writer", Area: "session_state", Label: "Messages, approvals and results are written to the session JSONL", Anchor: "internal/session.(*Writer).Emit"},
+		{ID: "ss_write_fail", Area: "session_state", Label: "Write failed: 'session not saved' notice, once per session", Anchor: "cmd/gohome.runLoop"},
+		{ID: "ss_list", Area: "session_state", Label: "List sessions for this directory (subagents hidden)", Anchor: "internal/session.List"},
+		{ID: "ss_load", Area: "session_state", Label: "Load: replay the JSONL into history", Anchor: "internal/session.Load"},
+		{ID: "ss_model", Area: "session_state", Label: "Model switch: new client and settings for the next turn", Anchor: "cmd/gohome.applyModelConfig"},
+	}
+	edges := []fcEdge{
+		{"st_flags", "st_modes", ""},
+		{"st_modes", "st_approve", ""},
+		{"st_approve", "st_settings", ""},
+		{"st_settings", "st_model", ""},
+		{"st_model", "st_model_missing", "not found"},
+		{"st_model_missing", "st_wizard", "interactive"},
+		{"st_model", "st_validate", "found"},
+		{"st_validate", "st_guard", ""},
+		{"st_guard", "st_resume", ""},
+		{"st_resume", "ss_load", "found"},
+		{"st_resume", "st_new", "none"},
+		{"ss_load", "st_split", ""},
+		{"st_new", "st_split", ""},
+		{"st_split", "st_classifier", "no: TUI"},
+		{"st_classifier", "st_children", "resumed"},
+		{"st_classifier", "st_loop", ""},
+		{"st_children", "st_loop", ""},
+		{"st_wizard", "st_loop", "saved"},
+		{"st_loop", "r_start", "input"},
+		{"r_done", "st_loop", ""},
+		{"st_loop", "ss_pending", "after run"},
+		{"ui_quit", "st_exit", ""},
+
+		{"ui_editor", "ui_at", "@"},
+		{"ui_editor", "ui_ext", "Ctrl+G"},
+		{"ui_editor", "ui_enter", "Enter"},
+		{"ui_editor", "ui_ctrlc", "Ctrl+C"},
+		{"ui_editor", "ui_escesc", "Esc Esc"},
+		{"ui_enter", "ui_toggle", "empty"},
+		{"ui_enter", "ui_slash", "known /command"},
+		{"ui_enter", "ui_readonly", "finished view"},
+		{"ui_enter", "ui_child", "running subagent view"},
+		{"ui_enter", "ui_busy", "main run active"},
+		{"ui_enter", "ui_send", "idle"},
+		{"ui_send", "st_loop", ""},
+		{"ui_busy", "r_steer_q", "steer"},
+		{"ui_child", "s_steer", ""},
+		{"ui_ctrlc", "a_deny_all", "cancel"},
+		{"ui_ctrlc", "r_cancelled", "cancel"},
+		{"ui_escesc", "r_cancelled", ""},
+		{"ui_slash", "ui_help", ""},
+		{"ui_slash", "ui_tokens", ""},
+		{"ui_slash", "ui_config", ""},
+		{"ui_slash", "ui_model", ""},
+		{"ui_slash", "ui_resume", ""},
+		{"ui_slash", "ui_new", ""},
+		{"ui_slash", "ui_yolo", ""},
+		{"ui_slash", "ui_auto", ""},
+		{"ui_slash", "ui_mouse", ""},
+		{"ui_slash", "ui_cancel", ""},
+		{"ui_slash", "ui_clear_queue", ""},
+		{"ui_slash", "ui_quit", ""},
+		{"ui_enter", "ui_unknown", "unknown /word"},
+		{"ui_unknown", "ui_send", ""},
+		{"ui_cancel", "r_cancelled", ""},
+		{"ui_yolo", "g_yolo", "guard setting"},
+		{"ui_auto", "g_auto", "guard setting"},
+		{"ui_resume", "ss_list", ""},
+		{"ui_resume", "ss_swap", "pick"},
+		{"ui_new", "ss_swap", ""},
+		{"ui_model", "ss_model", ""},
+		{"ss_swap", "ss_load", "resume"},
+		{"ss_swap", "ss_pending", "busy"},
+		{"ss_swap", "ss_swapped", "idle"},
+		{"ss_pending", "ss_swapped", ""},
+		{"st_loop", "ss_writer", ""},
+		{"ss_writer", "ss_write_fail", "error"},
+	}
+	return nodes, edges
+}
