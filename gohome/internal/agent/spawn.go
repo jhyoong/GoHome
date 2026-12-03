@@ -94,10 +94,9 @@ func (a *Agent) spawnChild(ctx context.Context, parent *session.Session, task, s
 // resumeChild loads the earlier child resumeID of parent from disk, adds task
 // to its history and runs it again, appending to the same file.
 func (a *Agent) resumeChild(ctx context.Context, parent *session.Session, task, resumeID string) (string, bool, error) {
-	notChild := fmt.Errorf("subagent %q is not a subagent of this session", resumeID)
 	listings, err := session.ListChildren(a.Home, parent.CWD(), parent.ID)
 	if err != nil {
-		return "", true, notChild
+		return "", true, fmt.Errorf("resume subagent %q: %w", resumeID, err)
 	}
 	path := ""
 	for _, l := range listings {
@@ -106,7 +105,7 @@ func (a *Agent) resumeChild(ctx context.Context, parent *session.Session, task, 
 		}
 	}
 	if path == "" {
-		return "", true, notChild
+		return "", true, fmt.Errorf("subagent %q is not a subagent of this session", resumeID)
 	}
 
 	child, history, err := session.Load(path)
@@ -117,6 +116,7 @@ func (a *Agent) resumeChild(ctx context.Context, parent *session.Session, task, 
 	child.Depth = 1
 	child.ParentID = parent.ID
 	child.ParentToolUseID = tools.ToolUseIDFrom(ctx)
+	child.ParentToolUseIDs = append(child.ParentToolUseIDs, child.ParentToolUseID)
 
 	cw, err := session.OpenWriter(path)
 	if err != nil {
@@ -154,6 +154,9 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 	}
 	child.History = append(child.History, taskMsg)
 	cw.Emit(session.UserMessage{Content: taskMsg.Content})
+	// start marks where this run's messages begin, so the result text never
+	// quotes a reply from an earlier run of a resumed child.
+	start := len(child.History)
 
 	// Build the child Agent (shares Guard / Frontend with parent). The child
 	// never reads the parent's steer channel. If the frontend can steer
@@ -249,6 +252,12 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 	// Always close the child writer regardless of run outcome.
 	_ = cw.Close()
 
+	// A compaction during the run can shorten the history; then use all of it.
+	runHist := child.History
+	if start <= len(runHist) {
+		runHist = runHist[start:]
+	}
+
 	hint := fmt.Sprintf("To continue this subagent, call subagent with resume_id=%q and a new task.", childID)
 	switch endReason {
 	case "cancelled":
@@ -262,13 +271,13 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		return fmt.Sprintf("Subagent %s was stopped: the user denied %s %q. "+
 			"This was a user decision, do not retry the same call.\n"+
 			"Last reply from the subagent:\n%s\n%s",
-			childID, tool, summary, lastReplyOrNone(child), hint), false, nil
+			childID, tool, summary, lastReplyOrNone(runHist), hint), false, nil
 	case "error":
 		return fmt.Sprintf("Subagent %s failed: %v\nLast reply from the subagent:\n%s\n%s",
-			childID, runErr, lastReplyOrNone(child), hint), true, nil
+			childID, runErr, lastReplyOrNone(runHist), hint), true, nil
 	}
 
-	text := lastAssistantText(child)
+	text := lastTextIn(runHist)
 	if text == "" {
 		text = "(no text reply)"
 	}
@@ -276,10 +285,9 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		text, childID, childID), false, nil
 }
 
-// lastReplyOrNone returns the child's last assistant text from before a
+// lastReplyOrNone returns the last assistant text in hist from before a
 // failed run, or "(none)" when it has no text.
-func lastReplyOrNone(sess *session.Session) string {
-	hist := sess.History
+func lastReplyOrNone(hist []common.Message) string {
 	if n := len(hist); n > 0 {
 		last := hist[n-1]
 		if last.Role == common.RoleAssistant && len(last.Content) > 0 &&
@@ -312,13 +320,8 @@ type childSteerFrontend struct {
 // SteerCh returns the subagent steer channel.
 func (f childSteerFrontend) SteerCh() <-chan string { return f.steer }
 
-// lastAssistantText concatenates all BlockText blocks from the last assistant
-// message in sess.History. Returns an empty string if there is none.
-func lastAssistantText(sess *session.Session) string {
-	return lastTextIn(sess.History)
-}
-
-// lastTextIn is lastAssistantText over a bare history slice.
+// lastTextIn concatenates all BlockText blocks from the last assistant
+// message in history. Returns an empty string if there is none.
 func lastTextIn(history []common.Message) string {
 	for i := len(history) - 1; i >= 0; i-- {
 		msg := history[i]

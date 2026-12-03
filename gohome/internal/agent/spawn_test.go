@@ -1262,3 +1262,111 @@ func TestSpawnResumeSameModelNoModelChange(t *testing.T) {
 		}
 	}
 }
+
+// alwaysFailClient fails every Stream call.
+type alwaysFailClient struct{}
+
+func (alwaysFailClient) Stream(context.Context, common.Request) (<-chan common.StreamEvent, error) {
+	return nil, errors.New("boom")
+}
+
+func TestSpawnResumeFailureIgnoresEarlierRun(t *testing.T) {
+	cases := []struct {
+		name   string
+		client common.Client
+	}{
+		{"earlier run answered", &failSecondClient{first: []common.StreamEvent{
+			{Kind: common.EventTextDelta, TextDelta: "first answer"},
+			{Kind: common.EventTurnDone, StopReason: "end_turn"},
+		}}},
+		{"earlier run failed", alwaysFailClient{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a := spawnAgentWith(t, tc.client, &fakeRecorder{}, compileYoloGuard(t))
+			if _, _, err := a.Spawn(context.Background(), "t", "", ""); err != nil {
+				t.Fatalf("Spawn: %v", err)
+			}
+			text, isError, err := a.Spawn(context.Background(), "more", "", "parent-sub-1")
+			if err != nil || !isError {
+				t.Fatalf("resume: err=%v isError=%v", err, isError)
+			}
+			if !strings.Contains(text, "Last reply from the subagent:\n(none)\n") {
+				t.Errorf("text = %q, want last reply (none)", text)
+			}
+			if strings.Contains(text, "first answer") || strings.Contains(text, "[Run failed]") {
+				t.Errorf("text quotes the earlier run: %q", text)
+			}
+		})
+	}
+}
+
+func TestSpawnResumeEmptyReply(t *testing.T) {
+	client := &fakeClient{sequences: [][]common.StreamEvent{
+		{{Kind: common.EventTextDelta, TextDelta: "first answer"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
+		{{Kind: common.EventTurnDone, StopReason: "end_turn"}},
+	}}
+	a := buildSpawnParent(t, client, t.TempDir())
+	if _, _, err := a.Spawn(context.Background(), "t", "", ""); err != nil {
+		t.Fatalf("Spawn: %v", err)
+	}
+	text, isError, err := a.Spawn(context.Background(), "more", "", "parent-sess-sub-1")
+	if err != nil || isError {
+		t.Fatalf("resume: err=%v isError=%v", err, isError)
+	}
+	if !strings.HasPrefix(text, "(no text reply)\n\n[subagent parent-sess-sub-1.") {
+		t.Errorf("text = %q, want (no text reply)", text)
+	}
+}
+
+func TestSpawnResumeAfterStop(t *testing.T) {
+	var reqs []common.Request
+	client := &capturingClient{
+		fakeClient: &fakeClient{sequences: [][]common.StreamEvent{
+			shellCallTurn("working on it"),
+			{{Kind: common.EventTextDelta, TextDelta: "resumed reply"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
+		}},
+		onStream: func(r common.Request) { reqs = append(reqs, r) },
+	}
+	fe := &fakeRecorder{approval: guard.ApprovalDecision{Outcome: guard.Deny}}
+	a := spawnAgentWith(t, client, fe, compileDenyGuard(t, fe))
+	text, _, err := a.Spawn(context.Background(), "t", "", "")
+	if err != nil || !strings.Contains(text, "was stopped") {
+		t.Fatalf("first run: err=%v text=%q", err, text)
+	}
+
+	text, isError, err := a.Spawn(context.Background(), "more", "", "parent-sub-1")
+	if err != nil || isError {
+		t.Fatalf("resume: err=%v isError=%v text=%q", err, isError, text)
+	}
+	if !strings.HasPrefix(text, "resumed reply\n\n[subagent parent-sub-1.") {
+		t.Errorf("text = %q", text)
+	}
+	if len(reqs) != 2 {
+		t.Fatalf("requests = %d, want 2", len(reqs))
+	}
+	msgs := reqs[1].Messages
+	if len(msgs) != 4 {
+		t.Fatalf("resumed request has %d messages, want 4 (task, tool_use, tool result, more): %+v", len(msgs), msgs)
+	}
+	if msgs[1].Role != common.RoleAssistant || msgs[2].Role != common.RoleTool {
+		t.Errorf("roles = %v %v, want assistant then tool", msgs[1].Role, msgs[2].Role)
+	}
+	var useID, resultID string
+	for _, b := range msgs[1].Content {
+		if b.Kind == common.BlockToolUse {
+			useID = b.ToolUseID
+		}
+	}
+	for _, b := range msgs[2].Content {
+		if b.Kind == common.BlockToolResult {
+			resultID = b.ToolUseID
+		}
+	}
+	if useID == "" || useID != resultID {
+		t.Errorf("tool_use %q has no matching result (got %q)", useID, resultID)
+	}
+	if msgs[3].Role != common.RoleUser || msgs[3].Content[0].Text != "more" {
+		t.Errorf("last message = %+v, want user \"more\"", msgs[3])
+	}
+}
