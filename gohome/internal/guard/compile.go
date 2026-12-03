@@ -79,10 +79,12 @@ func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
 		w.mu.Lock()
 		patterns := w.shell
 		w.mu.Unlock()
-		// $'...' decodes escapes (\x64, \055, \') that the checks below do not
+		// $'...' decodes escapes (\x64, \055, \') and an unquoted { or [
+		// expands (braces, globs, subscripts) in ways the checks below do not
 		// see, so such commands are never whitelisted. An unbalanced quote
 		// is caught by hasUnsafeForm.
-		if hasShellOperator(args.Command) || strings.Contains(args.Command, "$'") || hasUnsafeForm(args.Command) {
+		if hasShellOperator(args.Command) || strings.Contains(args.Command, "$'") ||
+			unquotedBracket(args.Command) >= 0 || hasUnsafeForm(args.Command) {
 			return false
 		}
 		// A leading NAME=value word may only be allowed by a rule that names

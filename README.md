@@ -382,7 +382,7 @@ Some rules are refused, because they would let the model run any code:
 
 A refused rule is skipped when the whitelist loads. The TUI shows a notice, and headless mode prints a `gohome: ...` line on stderr.
 
-Even with a matching rule, a command is never auto-approved when it is a `find` with `-exec`, `-execdir`, `-ok`, `-okdir`, `-delete`, `-fprint`, `-fprint0`, `-fprintf` or `-fls`, or a `git` command with `-c` or `--config-env` before the subcommand. This also applies when the `find` or `git` comes after leading `NAME=value` words or a wrapper, for example `nice -n 5 find` or `timeout 60 git`. Quotes and backslashes are ignored when checking. A command that contains `$'...'` or an unbalanced quote is never auto-approved. On Windows, a command that contains `(` is never auto-approved.
+Even with a matching rule, a command is never auto-approved when it is a `find` with `-exec`, `-execdir`, `-ok`, `-okdir`, `-delete`, `-fprint`, `-fprint0`, `-fprintf` or `-fls`, or a `git` command with `-c` or `--config-env` before the subcommand. This also applies when the `find` or `git` comes after leading `NAME=value` words or a wrapper, for example `nice -n 5 find` or `timeout 60 git`. Quotes and backslashes are ignored when checking. A command that contains `$'...'`, an unbalanced quote, or a `{` or `[` outside quotes is never auto-approved and gets no suggested pattern, because bash expands braces, globs and subscripts in ways that can hide flags. On Windows, a command that contains `(` is never auto-approved.
 
 ### Denylist
 

@@ -307,3 +307,38 @@ func TestOtherAssignmentSpellings(t *testing.T) {
 		}
 	}
 }
+
+// Unquoted { and [ expand in bash (braces, globs, subscripts with blanks),
+// which can hide flags or assignments, so such commands are never
+// whitelisted.
+func TestUnquotedBracesAndBrackets(t *testing.T) {
+	wl, _ := Compile(WhitelistFile{Shell: []string{"^ls.*", "^find", "^git", "^echo"}}, WhitelistFile{}, "")
+	for cmd, want := range map[string]bool{
+		"ls[0 ]=1 bash -c id":            false,
+		"ls[ 0]=1 bash -c id":            false,
+		"find . -{delete,true}":          false,
+		"git {-c,core.pager=id} log":     false,
+		"find . -delet[e]":               false,
+		"git log --format='{%H}'":        true,
+		`echo "[x]"`:                     true,
+		`echo \[x\]`:                     true,
+		"git log --format=\"{%H} [%s]\"": true,
+	} {
+		if got := wl.Allows("shell", shellInput(cmd)); got != want {
+			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
+		}
+	}
+	for _, p := range []string{`^ls\[0 \]=1 bash`, `^ls\[ 0\]=1 bash`, "^FO[O]=1 bash"} {
+		if _, err := ValidatePattern(p); err == nil {
+			t.Errorf("ValidatePattern(%q): want error", p)
+		}
+	}
+	for _, cmd := range []string{"ls[0 ]=1 bash x", "find . -{delete,true}", "git {-c,core.pager=id} log", "ls [ab]"} {
+		if got := Suggest("shell", bashInput(cmd)); got != "" {
+			t.Errorf("Suggest(%q) = %q, want empty", cmd, got)
+		}
+	}
+	if got := Suggest("shell", bashInput("git log --format='{%H}'")); got != "^git log" {
+		t.Errorf("quoted brace suggestion = %q, want ^git log", got)
+	}
+}

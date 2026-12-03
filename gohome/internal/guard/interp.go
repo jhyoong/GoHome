@@ -92,7 +92,11 @@ func ValidatePattern(pat string) (warning string, err error) {
 	// A regex part can hide a NAME=value word from the literal prefix: in
 	// "^FOO+=1 bash" the + is a repeat. So when the pattern read as plain text
 	// starts with an assignment, that reading must pass the check too.
-	raw, _ := splitWords(strings.ReplaceAll(strings.TrimPrefix(norm, "^"), `\`, ""))
+	text := strings.ReplaceAll(strings.TrimPrefix(norm, "^"), `\`, "")
+	if hidesAssignment(text) {
+		return "", fmt.Errorf("%q would let any command run any code", pat)
+	}
+	raw, _ := splitWords(text)
 	if len(raw) > 0 && isAssignment(raw[0]) {
 		if _, err := (literalWords{words: raw, lastComplete: true}).check(0, pat); err != nil {
 			return "", err
@@ -467,4 +471,51 @@ func isLoose(re *syntax.Regexp) bool {
 		return false
 	}
 	return walk(re) || wildcards > maxWildcards
+}
+
+// unquotedBracket returns the index of the first { or [ in s that is outside
+// quotes and not escaped, or -1. Bash expands such characters (braces, globs,
+// array subscripts), which can hide flags or assignments from the checks.
+func unquotedBracket(s string) int {
+	var quote byte
+	escaped := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case escaped:
+			escaped = false
+		case quote == '\'':
+			if c == '\'' {
+				quote = 0
+			}
+		case quote == '"':
+			switch c {
+			case '\\':
+				escaped = true
+			case '"':
+				quote = 0
+			}
+		case c == '\\':
+			escaped = true
+		case c == '\'' || c == '"':
+			quote = c
+		case c == '{' || c == '[':
+			return i
+		}
+	}
+	return -1
+}
+
+var shellName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// hidesAssignment reports whether the plain text of a pattern starts with
+// NAME[ ... before its first "=": bash allows blanks inside the subscript, so
+// the word split would miss the assignment.
+func hidesAssignment(text string) bool {
+	eq := strings.Index(text, "=")
+	if eq < 0 {
+		return false
+	}
+	i := unquotedBracket(text[:eq])
+	return i > 0 && text[i] == '[' && shellName.MatchString(text[:i])
 }
