@@ -674,3 +674,20 @@ func TestCheck_AllowAlways_RefusedPatternNotClaimedSaved(t *testing.T) {
 		t.Errorf("got %+v", dec)
 	}
 }
+
+// A caller's "deny" on a password-only prompt (DenyContinue) refuses the call
+// and lets the run continue.
+func TestCheckSudoPasswordOnlyDenyContinue(t *testing.T) {
+	fe := &fakeFrontend{response: ApprovalDecision{Outcome: DenyContinue}}
+	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo apt"}), fe)
+	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("sudo apt install x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fe.lastReq.PasswordOnly {
+		t.Fatal("want a password-only request")
+	}
+	if dec.Allow || dec.Reason != "user_denied_continue" || dec.DenyInfo != DenyContinueMsg || dec.Refused || dec.Summary != "sudo apt install x" {
+		t.Errorf("unexpected decision: %+v", dec)
+	}
+}

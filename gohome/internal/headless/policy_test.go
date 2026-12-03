@@ -9,6 +9,7 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 const (
@@ -281,5 +282,30 @@ func TestEmit_ToolRefused_Verbose(t *testing.T) {
 	lines := outputLines(t, &out)
 	if len(lines) != 1 || lines[0]["kind"] != "tool_refused" {
 		t.Errorf("output = %s", out.String())
+	}
+}
+
+func TestAsk_PasswordOnlyDenyContinues(t *testing.T) {
+	var out bytes.Buffer
+	fe := askFrontend(`{"type":"approval_response","id":"tu1","decision":"deny"}`+"\n", &out, Options{})
+	wl, err := guard.Compile(guard.WhitelistFile{Shell: []string{"^sudo apt"}}, guard.WhitelistFile{}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := guard.NewGuard(wl, fe, nil)
+	ctx := tools.WithToolUseID(context.Background(), "tu1")
+	dec, err := g.Check(ctx, "s1", "shell", json.RawMessage(`{"command":"sudo apt install x"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := outputLines(t, &out)
+	if len(lines) != 1 || lines[0]["password_only"] != true {
+		t.Fatalf("want one password-only request, got %s", out.String())
+	}
+	if dec.Allow || dec.Reason != "user_denied_continue" || dec.DenyInfo != guard.DenyContinueMsg {
+		t.Errorf("got %+v, want user_denied_continue", dec)
+	}
+	if fe.RefusedCount() != 0 {
+		t.Errorf("RefusedCount = %d, want 0", fe.RefusedCount())
 	}
 }

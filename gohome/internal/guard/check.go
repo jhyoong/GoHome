@@ -184,8 +184,11 @@ func (g *Guard) askSudoPassword(ctx context.Context, req ApprovalRequest) (Decis
 	if dec.Outcome == AllowOnce || dec.Outcome == AllowAlways {
 		return Decision{Allow: true, Reason: "whitelisted", SudoPassword: dec.SudoPassword}, nil
 	}
-	if dec.Outcome == Refuse {
+	switch dec.Outcome {
+	case Refuse:
 		return refusedDecision(dec), nil
+	case DenyContinue:
+		return Decision{Allow: false, Reason: "user_denied_continue", DenyInfo: DenyContinueMsg}, nil
 	}
 	return Decision{Allow: false, Reason: "user_denied"}, nil
 }
