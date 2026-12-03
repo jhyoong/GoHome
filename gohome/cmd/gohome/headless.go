@@ -37,7 +37,9 @@ const (
 const sudoPasswordEnv = "GOHOME_SUDO_PASSWORD"
 
 // takeSudoPasswordEnv returns GOHOME_SUDO_PASSWORD and removes it from the
-// environment, so child processes cannot see it.
+// environment, so child processes do not inherit it. The value stays readable
+// by other processes of the same user through gohome's initial process
+// environment (ps eww, /proc/<pid>/environ).
 func takeSudoPasswordEnv() string {
 	pw := os.Getenv(sudoPasswordEnv)
 	_ = os.Unsetenv(sudoPasswordEnv)

@@ -224,7 +224,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
   - `yolo`: everything is allowed.
 - The denylist applies in every policy.
 - A refused call gets a tool error that tells the model to try another approach, and the run continues. The run still ends with a reply.
-- Sudo: gohome reads `GOHOME_SUDO_PASSWORD` at startup and removes it from its own environment before any tool runs. Without it, sudo calls are refused. In `ask` mode the caller is asked for the password instead.
+- Sudo: gohome reads `GOHOME_SUDO_PASSWORD` at startup and removes it from its own environment before any tool runs, so child processes do not inherit it. Without it, sudo calls are refused. In `ask` mode the caller is asked for the password instead.
 - Only policy refusals count as refused calls: the denylist, the `deny` and `auto` policies, a missing sudo password, and writes to `.gohome`. In `ask` mode, the caller's own deny answers do not count, because the caller already knows about them.
 - Refused calls are reported: one stderr line each in plain-text mode, one event each in JSONL mode.
 - Exit codes: 0 ok, 1 error, 2 bad flags, 3 finished with at least one refused call, 130 interrupted.
@@ -235,7 +235,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Headless runs are safe without extra flags. Callers that relied on `--yolo` keep working.
 - Callers must handle exit code 3. It means "finished, but some calls were refused by policy", not a failure.
-- The sudo password is not visible to commands the model runs.
+- The sudo password is still readable. Any process of the same user, including shell commands the model runs, can read it from gohome's process environment (`ps eww -p <pid>` on macOS, `/proc/<pid>/environ` on Linux), and from the calling process if that process exported it. The README warns about this and suggests `NOPASSWD` sudoers rules for the needed commands, or `--approve=ask` where the caller supplies the password, as safer options.
 
 ---
 

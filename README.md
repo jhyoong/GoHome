@@ -436,7 +436,9 @@ The caller answers on stdin with a line that has the same `id`:
 
 `decision` is `allow`, `deny` (refuse the call and continue) or `deny_stop` (refuse the call and end the run). For a sudo command, an `allow` response can carry `"sudo_password"`. `user_message` lines sent while a request is open are queued, and `exit` ends the run. There is no "allow always" in headless mode.
 
-**Sudo.** Set `GOHOME_SUDO_PASSWORD` to let sudo commands run. gohome reads it at startup and removes it from its own environment, so commands the model runs cannot see it. Without it, sudo calls are refused (in `ask` mode the caller is asked for the password). The TUI ignores this variable.
+**Sudo.** Set `GOHOME_SUDO_PASSWORD` to let sudo commands run. gohome reads it at startup and removes it from its own environment, so child processes do not inherit it. Without it, sudo calls are refused (in `ask` mode the caller is asked for the password). The TUI ignores this variable.
+
+**Warning:** removing the variable does not hide the value. Any process of the same user, including shell commands the model runs, can read it from gohome's process environment (for example `ps eww -p <pid>` on macOS or `/proc/<pid>/environ` on Linux), and from the calling process if that process exported it. Safer options: add `NOPASSWD` sudoers rules for only the commands the run needs, or use `--approve=ask` and let the caller supply the password.
 
 **Refused calls.** A call refused by policy (the denylist, the `deny` and `auto` policies, a missing sudo password, or a write to `.gohome`) is reported. Plain-text mode prints `gohome: denied <tool>: <summary>` on stderr. JSONL mode emits an event with `"kind":"tool_refused"`. In `ask` mode, the caller's own deny answers are not counted.
 
