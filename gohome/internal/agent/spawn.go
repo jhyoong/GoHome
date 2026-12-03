@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
@@ -150,6 +151,12 @@ func (a *Agent) Spawn(ctx context.Context, task, systemPrompt string) (string, b
 	endReason := "done"
 	if errors.Is(runErr, context.Canceled) || ctx.Err() != nil {
 		endReason = "cancelled"
+	} else if runErr != nil {
+		if errors.Is(runErr, ErrToolDenied) {
+			endReason = "stopped"
+		} else {
+			endReason = "error"
+		}
 	}
 
 	a.Frontend.Emit(childID, Event{
@@ -159,7 +166,7 @@ func (a *Agent) Spawn(ctx context.Context, task, systemPrompt string) (string, b
 	})
 
 	// Determine whether the run ended in error.
-	isError := runErr != nil
+	isError := runErr != nil && endReason != "stopped"
 
 	// Emit session_end on the child writer.
 	cw.Emit(session.SessionEnd{Reason: endReason})
@@ -175,13 +182,48 @@ func (a *Agent) Spawn(ctx context.Context, task, systemPrompt string) (string, b
 	// Always close the child writer regardless of run outcome.
 	_ = cw.Close()
 
-	if runErr != nil {
+	hint := fmt.Sprintf("To continue this subagent, call subagent with resume_id=%q and a new task.", childID)
+	switch endReason {
+	case "cancelled":
 		return "", true, runErr
+	case "stopped":
+		var de *DeniedError
+		tool, summary := "a tool", ""
+		if errors.As(runErr, &de) {
+			tool, summary = de.Tool, de.Summary
+		}
+		return fmt.Sprintf("Subagent %s was stopped: the user denied %s %q. "+
+			"This was a user decision, do not retry the same call.\n"+
+			"Last reply from the subagent:\n%s\n%s",
+			childID, tool, summary, lastReplyOrNone(child), hint), false, nil
+	case "error":
+		return fmt.Sprintf("Subagent %s failed: %v\nLast reply from the subagent:\n%s\n%s",
+			childID, runErr, lastReplyOrNone(child), hint), true, nil
 	}
 
-	// Extract the text of the last assistant message.
-	resultText := lastAssistantText(child)
-	return resultText, false, nil
+	text := lastAssistantText(child)
+	if text == "" {
+		text = "(no text reply)"
+	}
+	return fmt.Sprintf("%s\n\n[subagent %s. To continue it, call subagent with resume_id=%q and a new task.]",
+		text, childID, childID), false, nil
+}
+
+// lastReplyOrNone returns the child's last assistant text from before a
+// failed run, or "(none)" when it has no text.
+func lastReplyOrNone(sess *session.Session) string {
+	hist := sess.History
+	if n := len(hist); n > 0 {
+		last := hist[n-1]
+		if last.Role == common.RoleAssistant && len(last.Content) > 0 &&
+			strings.HasPrefix(last.Content[0].Text, runFailedPrefix) {
+			hist = hist[:n-1]
+		}
+	}
+	if text := lastTextIn(hist); text != "" {
+		return text
+	}
+	return "(none)"
 }
 
 // noSteerFrontend wraps a Frontend so SteerCh returns nil. Child agents use
@@ -206,8 +248,13 @@ func (f childSteerFrontend) SteerCh() <-chan string { return f.steer }
 // lastAssistantText concatenates all BlockText blocks from the last assistant
 // message in sess.History. Returns an empty string if there is none.
 func lastAssistantText(sess *session.Session) string {
-	for i := len(sess.History) - 1; i >= 0; i-- {
-		msg := sess.History[i]
+	return lastTextIn(sess.History)
+}
+
+// lastTextIn is lastAssistantText over a bare history slice.
+func lastTextIn(history []common.Message) string {
+	for i := len(history) - 1; i >= 0; i-- {
+		msg := history[i]
 		if msg.Role != common.RoleAssistant {
 			continue
 		}

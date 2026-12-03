@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
+	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"os"
 	"path/filepath"
 	"strings"
@@ -67,7 +69,7 @@ func TestSpawn_BasicChildAnswer(t *testing.T) {
 	if isError {
 		t.Errorf("Spawn: isError = true, want false")
 	}
-	if resultText != "child answer" {
+	if !strings.HasPrefix(resultText, "child answer"+"\n\n[subagent ") {
 		t.Errorf("Spawn: resultText = %q, want %q", resultText, "child answer")
 	}
 
@@ -124,7 +126,7 @@ func TestSpawn_CustomSystemPrompt(t *testing.T) {
 	if isError {
 		t.Errorf("isError: got true, want false")
 	}
-	if resultText != "custom system result" {
+	if !strings.HasPrefix(resultText, "custom system result"+"\n\n[subagent ") {
 		t.Errorf("resultText: got %q", resultText)
 	}
 }
@@ -151,10 +153,10 @@ func TestSpawn_IncrementingChildIDs(t *testing.T) {
 		t.Fatalf("Spawn 2: %v", err)
 	}
 
-	if r1 != "first" {
+	if !strings.HasPrefix(r1, "first\n\n[subagent ") {
 		t.Errorf("r1 = %q, want 'first'", r1)
 	}
-	if r2 != "second" {
+	if !strings.HasPrefix(r2, "second\n\n[subagent ") {
 		t.Errorf("r2 = %q, want 'second'", r2)
 	}
 
@@ -790,7 +792,7 @@ func TestSpawn_ChildReadsChildSteer(t *testing.T) {
 	if client.callCount != 2 {
 		t.Errorf("Stream call count = %d, want 2 (child must act on its steer)", client.callCount)
 	}
-	if got != "steered" {
+	if !strings.HasPrefix(got, "steered\n\n[subagent ") {
 		t.Errorf("result = %q, want %q", got, "steered")
 	}
 }
@@ -820,5 +822,193 @@ func TestSpawn_DropsLateChildSteer(t *testing.T) {
 	}
 	if !found {
 		t.Error("no notice about the undelivered steer")
+	}
+}
+
+// --- stop and error results --------------------------------------------------
+
+// failSecondClient replays the first sequence, then fails every later Stream call.
+type failSecondClient struct {
+	first []common.StreamEvent
+	calls int
+}
+
+func (c *failSecondClient) Stream(_ context.Context, _ common.Request) (<-chan common.StreamEvent, error) {
+	c.calls++
+	if c.calls > 1 {
+		return nil, errors.New("boom")
+	}
+	ch := make(chan common.StreamEvent, len(c.first))
+	for _, ev := range c.first {
+		ch <- ev
+	}
+	close(ch)
+	return ch, nil
+}
+
+func shellCallTurn(text string) []common.StreamEvent {
+	return []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: text},
+		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "shell", InputJSON: `{"command":"rm x"}`},
+		{Kind: common.EventTurnDone, StopReason: "tool_use"},
+	}
+}
+
+func spawnAgentWith(t *testing.T, client common.Client, fe *fakeRecorder, g *guard.Guard) *Agent {
+	t.Helper()
+	home := t.TempDir()
+	reg := tools.NewRegistry()
+	reg.Register(&fakeTool{name: "shell", content: "ran"})
+	parentSess := session.NewSession("parent", home, "model", "anthropic")
+	return &Agent{
+		Tools:        reg,
+		Guard:        g,
+		Frontend:     fe,
+		State:        NewSessionState(parentSess, nil, client),
+		System:       "system",
+		Home:         home,
+		RetryBackoff: []time.Duration{time.Millisecond},
+	}
+}
+
+const stoppedWant = "Subagent parent-sub-1 was stopped: the user denied shell \"rm x\". " +
+	"This was a user decision, do not retry the same call.\n" +
+	"Last reply from the subagent:\nworking on it\n" +
+	"To continue this subagent, call subagent with resume_id=\"parent-sub-1\" and a new task."
+
+func TestSpawnDenyStopEndsOnlyChild(t *testing.T) {
+	// Parent turn 1 calls subagent; the child asks to run shell and is denied;
+	// parent turn 2 must still happen.
+	parentTurn1 := []common.StreamEvent{
+		{Kind: common.EventToolCallDone, ToolCallID: "p1", ToolName: "subagent", InputJSON: `{"task":"go"}`},
+		{Kind: common.EventTurnDone, StopReason: "tool_use"},
+	}
+	parentTurn2 := []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "parent done"},
+		{Kind: common.EventTurnDone, StopReason: "end_turn"},
+	}
+	client := &fakeClient{sequences: [][]common.StreamEvent{parentTurn1, shellCallTurn("working on it"), parentTurn2}}
+	fe := &fakeRecorder{approvalFunc: func(_ context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
+		if req.Tool == "subagent" {
+			return guard.ApprovalDecision{Outcome: guard.AllowOnce}, nil
+		}
+		return guard.ApprovalDecision{Outcome: guard.Deny}, nil
+	}}
+	a := spawnAgentWith(t, client, fe, compileDenyGuard(t, fe))
+	a.Tools.Register(tools.NewSubagentTool(a))
+	sess := a.State.Session()
+	sess.History = []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}}
+
+	if err := a.Run(context.Background(), sess); err != nil {
+		t.Fatalf("parent Run: %v", err)
+	}
+	if client.callCount != 3 {
+		t.Errorf("Stream calls = %d, want 3 (parent continued)", client.callCount)
+	}
+	var got string
+	for _, m := range sess.History {
+		for _, b := range m.Content {
+			if m.Role == common.RoleTool && b.ToolUseID == "p1" {
+				got = b.ResultText
+				if b.IsError {
+					t.Errorf("subagent result IsError = true, want false")
+				}
+			}
+		}
+	}
+	if got != stoppedWant {
+		t.Errorf("result = %q\nwant %q", got, stoppedWant)
+	}
+}
+
+func TestSpawnErrorKeepsLastReply(t *testing.T) {
+	client := &failSecondClient{first: shellCallTurn("partial findings")}
+	a := spawnAgentWith(t, client, &fakeRecorder{}, compileYoloGuard(t))
+
+	text, isError, err := a.Spawn(context.Background(), "task", "")
+	if err != nil {
+		t.Fatalf("Spawn err = %v, want nil", err)
+	}
+	if !isError {
+		t.Error("isError = false, want true")
+	}
+	if !strings.HasPrefix(text, "Subagent parent-sub-1 failed: ") || !strings.Contains(text, "boom") {
+		t.Errorf("text = %q", text)
+	}
+	if !strings.Contains(text, "Last reply from the subagent:\npartial findings\n") {
+		t.Errorf("missing last reply: %q", text)
+	}
+	if strings.Contains(text, runFailedPrefix) {
+		t.Errorf("text leaks run-failed message: %q", text)
+	}
+	if !strings.HasSuffix(text, `To continue this subagent, call subagent with resume_id="parent-sub-1" and a new task.`) {
+		t.Errorf("missing resume hint: %q", text)
+	}
+}
+
+func TestSpawnDoneHasResumeHint(t *testing.T) {
+	a := buildSpawnParent(t, oneTextTurnClient("child answer"), t.TempDir())
+	text, isError, err := a.Spawn(context.Background(), "do thing", "")
+	if err != nil || isError {
+		t.Fatalf("err=%v isError=%v", err, isError)
+	}
+	want := "child answer\n\n[subagent parent-sess-sub-1. To continue it, call subagent with resume_id=\"parent-sess-sub-1\" and a new task.]"
+	if text != want {
+		t.Errorf("text = %q, want %q", text, want)
+	}
+}
+
+func TestSpawnEndReasons(t *testing.T) {
+	cases := []struct {
+		name   string
+		reason string
+		setup  func(t *testing.T) (*Agent, *fakeRecorder)
+	}{
+		{"stopped", "stopped", func(t *testing.T) (*Agent, *fakeRecorder) {
+			fe := &fakeRecorder{approval: guard.ApprovalDecision{Outcome: guard.Deny}}
+			client := &fakeClient{sequences: [][]common.StreamEvent{shellCallTurn("working on it")}}
+			return spawnAgentWith(t, client, fe, compileDenyGuard(t, fe)), fe
+		}},
+		{"error", "error", func(t *testing.T) (*Agent, *fakeRecorder) {
+			fe := &fakeRecorder{}
+			client := &failSecondClient{first: shellCallTurn("x")}
+			return spawnAgentWith(t, client, fe, compileYoloGuard(t)), fe
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a, fe := tc.setup(t)
+			if _, _, err := a.Spawn(context.Background(), "task", ""); err != nil {
+				t.Fatalf("Spawn: %v", err)
+			}
+			found := false
+			for _, ev := range fe.events {
+				if ev.Kind == EventSessionEnded {
+					found = true
+					if ev.EndReason != tc.reason {
+						t.Errorf("event EndReason = %q, want %q", ev.EndReason, tc.reason)
+					}
+				}
+			}
+			if !found {
+				t.Fatal("no EventSessionEnded")
+			}
+			var file string
+			_ = filepath.Walk(filepath.Join(a.Home, "sessions"), func(p string, info os.FileInfo, _ error) error {
+				if info != nil && strings.HasSuffix(p, ".jsonl") {
+					file = p
+				}
+				return nil
+			})
+			lines := readJSONLLines(t, file)
+			last := lines[len(lines)-1]
+			var reason string
+			var typ string
+			_ = json.Unmarshal(last["type"], &typ)
+			_ = json.Unmarshal(last["reason"], &reason)
+			if typ != "session_end" || reason != tc.reason {
+				t.Errorf("last line type=%q reason=%q, want session_end/%q (%v)", typ, reason, tc.reason, last)
+			}
+		})
 	}
 }
