@@ -16,9 +16,10 @@ func wordSet(words string) map[string]struct{} {
 	return m
 }
 
-// interpreters are programs that run arbitrary code from their arguments. A
+// interpreters are programs that run arbitrary code from their arguments
+// (names are lower case: normWord lowers the command word). A
 // whitelist rule must not let them run any code.
-var interpreters = wordSet("bash sh zsh dash ksh fish pwsh powershell cmd python python3 node deno bun perl ruby php lua awk gawk mawk env xargs nice nohup timeout exec eval command busybox")
+var interpreters = wordSet("bash sh zsh dash ksh fish pwsh powershell cmd python python3 node deno bun perl ruby php lua awk gawk mawk osascript rscript julia tclsh wish env xargs nice nohup timeout exec eval command busybox")
 
 // destructive are programs that delete, overwrite or kill.
 var destructive = wordSet("rm rmdir mv dd chmod chown kill pkill killall shred truncate mkfs")

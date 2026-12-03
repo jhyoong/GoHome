@@ -228,3 +228,14 @@ func TestAllowsMatchTimeChecksAfterWrappers(t *testing.T) {
 		}
 	}
 }
+
+func TestValidatePatternMoreInterpreters(t *testing.T) {
+	for _, p := range []string{"^osascript -e", "^osascript", "^Rscript -e", "^rscript -e", "^julia -e", "^tclsh", "^wish", "^env julia"} {
+		if _, err := ValidatePattern(p); err == nil {
+			t.Errorf("ValidatePattern(%q): want error", p)
+		}
+	}
+	if w, err := ValidatePattern(`^Rscript analysis\.R$`); err != nil || w == "" {
+		t.Errorf("Rscript script: got %q, %v; want warning, nil", w, err)
+	}
+}
