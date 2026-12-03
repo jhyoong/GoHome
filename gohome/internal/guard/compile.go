@@ -2,6 +2,7 @@ package guard
 
 import (
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"regexp"
 	"strings"
@@ -12,6 +13,7 @@ import (
 type Whitelist struct {
 	tools       map[string]struct{}
 	shell       []*regexp.Regexp
+	warnings    []string
 	projectPath string
 	mu          sync.Mutex
 }
@@ -41,9 +43,17 @@ func Compile(global, project WhitelistFile, projectPath string) (*Whitelist, err
 	allPatterns = append(allPatterns, project.Shell...)
 
 	for _, pat := range allPatterns {
+		warn, err := ValidatePattern(pat)
+		if err != nil {
+			slog.Warn("guard: skipping shell pattern", "pattern", pat, "error", err)
+			wl.warnings = append(wl.warnings, fmt.Sprintf("whitelist rule %q skipped: %v", pat, err))
+			continue
+		}
+		if warn != "" {
+			slog.Warn("guard: shell pattern is risky", "pattern", pat, "warning", warn)
+		}
 		re, err := compileShellPattern(pat)
 		if err != nil {
-			slog.Warn("guard: skipping invalid shell pattern", "pattern", pat, "error", err)
 			continue
 		}
 		wl.shell = append(wl.shell, re)
@@ -67,7 +77,7 @@ func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
 		w.mu.Lock()
 		patterns := w.shell
 		w.mu.Unlock()
-		if hasShellOperator(args.Command) {
+		if hasShellOperator(args.Command) || hasUnsafeForm(args.Command) {
 			return false
 		}
 		for _, re := range patterns {
@@ -87,6 +97,9 @@ func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
 // hasShellOperator reports whether cmd contains a character sequence that can
 // chain, substitute, or redirect commands. Such commands are never auto-approved.
 func hasShellOperator(cmd string) bool {
+	if hostGOOS == "windows" && strings.Contains(cmd, "(") {
+		return true
+	}
 	return strings.ContainsAny(cmd, ";&|\n\r`<>") || strings.Contains(cmd, "$(")
 }
 
@@ -105,4 +118,11 @@ func matchesWholeWord(re *regexp.Regexp, cmd string) bool {
 // isBlank reports whether b is a space or a tab.
 func isBlank(b byte) bool {
 	return b == ' ' || b == '\t'
+}
+
+// Warnings returns one line per whitelist pattern that was skipped.
+func (w *Whitelist) Warnings() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]string(nil), w.warnings...)
 }
