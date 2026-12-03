@@ -89,7 +89,7 @@ func TestFlowchartCoverage(t *testing.T) {
 
 // fcCoveredLists names the lists the coverage test enforces. Each area
 // task adds the lists its nodes cover.
-var fcCoveredLists = []string{}
+var fcCoveredLists = []string{"outcome", "reason"}
 
 // fcLists reads the fixed lists the flowchart must cover from source.
 func fcLists(root string) (map[string][]string, error) {

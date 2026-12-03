@@ -1,0 +1,179 @@
+package tui_test
+
+import (
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/jhyoong/GoHome/gohome/internal/config"
+	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/tui"
+)
+
+var (
+	fcShellReq = guard.ApprovalRequest{
+		SessionID: "main", Tool: "shell", Input: []byte(`{"command":"go test ./..."}`),
+		Summary: "go test ./...", SuggestedPattern: "go test*",
+	}
+	fcSudoReq = guard.ApprovalRequest{
+		SessionID: "main", Tool: "shell", Input: []byte(`{"command":"sudo apt update"}`),
+		Summary: "sudo apt update", SuggestedPattern: "sudo apt update", NeedsSudoPassword: true,
+	}
+	fcConfigReq = guard.ApprovalRequest{
+		SessionID: "main", Tool: "write", Input: []byte(`{"path":"/home/u/.gohome/settings.json","content":"{}"}`),
+		Summary: "/home/u/.gohome/settings.json", ConfigWrite: true,
+	}
+)
+
+func fcGuardNodes() ([]fcNode, []fcEdge) {
+	autoReq := fcShellReq
+	autoReq.Summary, autoReq.Input = "rm -rf build/", []byte(`{"command":"rm -rf build/"}`)
+	autoReq.SuggestedPattern = "rm*"
+	autoReq.AutoReason = "deletes a directory recursively"
+	pwOnly := fcSudoReq
+	pwOnly.PasswordOnly = true
+	second := fcShellReq
+	second.SessionID, second.Summary, second.Input = "sub-1", "ls -la", []byte(`{"command":"ls -la"}`)
+
+	nodes := []fcNode{
+		// Guard: Guard.check runs these steps in order.
+		{ID: "g_check", Area: "guard", Label: "Guard.Check: tool call arrives", Anchor: "internal/guard.(*Guard).Check"},
+		{ID: "g_denylist", Area: "guard", Label: "Denylist matches?", Anchor: "internal/guard.(*Denylist).Denies"},
+		{ID: "g_denylisted", Area: "guard", Label: "Refused: denylisted (no prompt, run continues)", Anchor: "internal/guard.(*Guard).check", Covers: []string{"reason:denylisted"}},
+		{ID: "g_config", Area: "guard", Label: "Write to a gohome config dir? (always prompts, any mode)", Anchor: "internal/guard.isConfigWrite",
+			Screen: &fcScreen{Marker: "(not for gohome config files)", Build: fcApproval(fcConfigReq)}},
+		{ID: "g_yolo", Area: "guard", Label: "Yolo mode on? allow", Anchor: "internal/guard.(*Guard).check", Covers: []string{"reason:yolo"}},
+		{ID: "g_whitelist", Area: "guard", Label: "Whitelist allows? allow", Anchor: "internal/guard.(*Whitelist).Allows", Covers: []string{"reason:whitelisted"}},
+		{ID: "g_auto", Area: "guard", Label: "Auto mode on?", Anchor: "internal/guard.(*Guard).Auto"},
+		{ID: "g_auto_skip", Area: "guard", Label: "Read-only tool: skip classifier, allow", Anchor: "internal/guard.autoSkipTools"},
+		{ID: "g_classify", Area: "guard", Label: "Classifier verdict", Anchor: "internal/guard.(*Guard).classify"},
+		{ID: "g_auto_safe", Area: "guard", Label: "Safe: allow", Anchor: "internal/guard.(*Guard).check", Covers: []string{"reason:auto_safe"}},
+		{ID: "g_auto_flagged", Area: "guard", Label: "Dangerous, no classifier, or classifier failed: prompt with the reason", Anchor: "internal/guard.(*Guard).classify",
+			Screen: &fcScreen{Marker: "deletes a directory recursively", Build: fcApproval(autoReq)}},
+		{ID: "g_classify_cancel", Area: "guard", Label: "Cancelled during classifier: guard error", Anchor: "internal/guard.(*Guard).classify"},
+		{ID: "g_sudo", Area: "guard", Label: "Allowed sudo command: ask for the password only", Anchor: "internal/guard.(*Guard).askSudoPassword"},
+		{ID: "g_sudo_result", Area: "guard", Label: "Password given: allow; else deny, deny and continue, or refuse", Anchor: "internal/guard.(*Guard).askSudoPassword"},
+		{ID: "g_suggest", Area: "guard", Label: "Suggest a whitelist pattern", Anchor: "internal/guard.Suggest"},
+		{ID: "g_prompt", Area: "guard", Label: "Ask the frontend (RequestApproval)", Anchor: "internal/guard.(*Guard).promptFrontend"},
+		{ID: "g_once", Area: "guard", Label: "Allow once", Anchor: "internal/guard.(*Guard).promptFrontend", Covers: []string{"reason:user_once"}},
+		{ID: "g_always", Area: "guard", Label: "Allow always: save pattern to the project whitelist", Anchor: "internal/guard.(*Whitelist).AddProject", Covers: []string{"reason:user_always"}},
+		{ID: "g_always_once", Area: "guard", Label: "Config write, or saving failed: treated as allow once", Anchor: "internal/guard.(*Guard).promptFrontend"},
+		{ID: "g_denied", Area: "guard", Label: "Deny: the run stops", Anchor: "internal/guard.(*Guard).promptFrontend", Covers: []string{"reason:user_denied"}},
+		{ID: "g_denied_steer", Area: "guard", Label: "Deny with message: message becomes the tool result", Anchor: "internal/guard.(*Guard).promptFrontend", Covers: []string{"reason:user_denied_steer"}},
+		{ID: "g_denied_continue", Area: "guard", Label: "Deny and continue: model told to try another way", Anchor: "internal/guard.DenyContinueMsg", Covers: []string{"reason:user_denied_continue"}},
+		{ID: "g_refuse", Area: "guard", Label: "Refuse (headless policy): refusal text is the tool result", Anchor: "internal/guard.refusedDecision", Covers: []string{"outcome:refuse", "reason:policy_refused"}},
+		{ID: "g_unknown", Area: "guard", Label: "Unknown outcome: not allowed", Anchor: "internal/guard.(*Guard).promptFrontend", Covers: []string{"reason:unknown_outcome"}},
+
+		// TUI approval handling.
+		{ID: "a_req", Area: "tui_approval", Label: "Approval request reaches the TUI", Anchor: "internal/tui.(*Model).handleApprovalReq"},
+		{ID: "a_cache", Area: "tui_approval", Label: "Password-only and a cached sudo password? answer at once", Anchor: "internal/tui.(*Model).replyFromCache",
+			Screen: &fcScreen{Marker: "Using cached sudo password", Build: fcCachedSudo(pwOnly)}},
+		{ID: "a_queued", Area: "tui_approval", Label: "Another prompt open? queue it (FIFO)", Anchor: "internal/tui.(*Model).handleApprovalReq",
+			Screen: &fcScreen{Marker: "1 more approval(s) queued", Build: fcApproval(fcShellReq, second)}},
+		{ID: "a_show", Area: "tui_approval", Label: "Prompt shown", Anchor: "internal/tui.renderApprovalOverlay",
+			Screen: &fcScreen{Marker: "Esc: deny and stop", Build: fcApproval(fcShellReq)}},
+		{ID: "a_menu", Area: "tui_approval", Label: "Menu: arrows and Enter, or keys 1-5", Anchor: "internal/tui.(*Model).handleApprovalKey"},
+		{ID: "a_view", Area: "tui_approval", Label: "v: show the full call; PgUp/PgDown scroll it", Anchor: "internal/tui.(*Model).scrollApprovalSummary"},
+		{ID: "a_edit", Area: "tui_approval", Label: "e: edit the allow-always pattern (shell, not sudo); invalid pattern keeps editing", Anchor: "internal/tui.(*Model).handleApprovalKey",
+			Screen: &fcScreen{Marker: "(Enter to confirm, Esc to cancel)", Build: fcApproval(fcShellReq, fcRunes("e"))}},
+		{ID: "a_allow_once", Area: "tui_approval", Label: "1: Allow once", Anchor: "internal/tui.(*Model).allowApproval", Covers: []string{"outcome:allow_once"}},
+		{ID: "a_allow_always", Area: "tui_approval", Label: "2: Allow always", Anchor: "internal/tui.(*Model).allowApproval", Covers: []string{"outcome:allow_always"}},
+		{ID: "a_always_blocked", Area: "tui_approval", Label: "Allow always not possible (config write, sudo without pattern, bad pattern): error, prompt stays", Anchor: "internal/tui.(*Model).allowApproval",
+			Screen: &fcScreen{Marker: "Allow always is", Build: fcApproval(fcConfigReq, fcRunes("2"))}},
+		{ID: "a_deny", Area: "tui_approval", Label: "3 or Esc: Deny", Anchor: "internal/tui.(*Model).handleApprovalKey", Covers: []string{"outcome:deny"}},
+		{ID: "a_steer", Area: "tui_approval", Label: "4: Deny and type a message for the model", Anchor: "internal/tui.(*Model).handleApprovalKey", Covers: []string{"outcome:deny_steer"},
+			Screen: &fcScreen{Marker: "use make test instead", Build: fcApproval(fcShellReq, fcRunes("4"), fcRunes("use make test instead"))}},
+		{ID: "a_deny_continue", Area: "tui_approval", Label: "5: Deny and continue", Anchor: "internal/tui.(*Model).handleApprovalKey", Covers: []string{"outcome:deny_continue"}},
+		{ID: "a_needs_sudo", Area: "tui_approval", Label: "Sudo command? cached password used, else password dialog", Anchor: "internal/tui.(*Model).allowApproval"},
+		{ID: "a_sudo", Area: "tui_approval", Label: "Password dialog: Enter submits (empty is rejected), Esc goes back or denies if password-only", Anchor: "internal/tui.(*Model).handleSudoPasswordKey",
+			Screen: &fcScreen{Marker: "SUDO PASSWORD REQUIRED", Build: fcApproval(pwOnly)}},
+		{ID: "a_resolve", Area: "tui_approval", Label: "Reply sent to the guard; spinner restarts on allow", Anchor: "internal/tui.(*Model).resolveApproval"},
+		{ID: "a_promote", Area: "tui_approval", Label: "Next queued prompt shown (cached sudo ones answered)", Anchor: "internal/tui.(*Model).promoteApproval"},
+		{ID: "a_deny_all", Area: "tui_approval", Label: "Run cancelled: deny every open and queued prompt", Anchor: "internal/tui.(*Model).denyAllApprovals"},
+	}
+	edges := []fcEdge{
+		{"g_check", "g_denylist", ""},
+		{"g_denylist", "g_denylisted", "yes"},
+		{"g_denylist", "g_config", "no"},
+		{"g_config", "g_prompt", "yes"},
+		{"g_config", "g_yolo", "no"},
+		{"g_yolo", "g_sudo", "sudo"},
+		{"g_yolo", "g_whitelist", "off"},
+		{"g_whitelist", "g_sudo", "sudo"},
+		{"g_whitelist", "g_auto", "no match"},
+		{"g_auto", "g_auto_skip", "read-only tool"},
+		{"g_auto", "g_classify", "on"},
+		{"g_auto", "g_suggest", "off"},
+		{"g_classify", "g_auto_safe", "safe"},
+		{"g_classify", "g_auto_flagged", "dangerous or failed"},
+		{"g_classify", "g_classify_cancel", "cancelled"},
+		{"g_auto_safe", "g_sudo", "sudo"},
+		{"g_auto_flagged", "g_suggest", ""},
+		{"g_suggest", "g_prompt", ""},
+		{"g_sudo", "a_req", "password only"},
+		{"g_sudo", "g_sudo_result", ""},
+		{"g_prompt", "a_req", ""},
+		{"g_prompt", "g_once", "allow_once"},
+		{"g_prompt", "g_always", "allow_always"},
+		{"g_always", "g_always_once", "config write or save failed"},
+		{"g_prompt", "g_denied", "deny"},
+		{"g_prompt", "g_denied_steer", "deny_steer"},
+		{"g_prompt", "g_denied_continue", "deny_continue"},
+		{"g_prompt", "g_refuse", "refuse"},
+		{"g_prompt", "g_unknown", "other"},
+
+		{"a_req", "a_cache", ""},
+		{"a_cache", "a_resolve", "cached"},
+		{"a_cache", "a_queued", "busy"},
+		{"a_cache", "a_show", "free"},
+		{"a_queued", "a_promote", "waits"},
+		{"a_show", "a_menu", ""},
+		{"a_menu", "a_view", "v"},
+		{"a_menu", "a_edit", "e"},
+		{"a_menu", "a_allow_once", "1"},
+		{"a_menu", "a_allow_always", "2"},
+		{"a_menu", "a_deny", "3 / Esc"},
+		{"a_menu", "a_steer", "4"},
+		{"a_menu", "a_deny_continue", "5"},
+		{"a_allow_always", "a_always_blocked", "not possible"},
+		{"a_allow_once", "a_needs_sudo", ""},
+		{"a_allow_always", "a_needs_sudo", ""},
+		{"a_needs_sudo", "a_sudo", "no cached password"},
+		{"a_needs_sudo", "a_resolve", "no sudo or cached"},
+		{"a_sudo", "a_resolve", "Enter"},
+		{"a_deny", "a_resolve", ""},
+		{"a_steer", "a_resolve", "Enter"},
+		{"a_deny_continue", "a_resolve", ""},
+		{"a_resolve", "a_promote", ""},
+		{"a_resolve", "g_prompt", "decision"},
+	}
+	return nodes, edges
+}
+
+// fcApproval returns a screen builder that sends req as an approval request,
+// then applies any further messages. A further ApprovalRequest is sent as its
+// own request.
+func fcApproval(req guard.ApprovalRequest, more ...any) func(*tui.Model) *tui.Model {
+	return func(m *tui.Model) *tui.Model {
+		m = apply(m, tui.ApprovalReqMsg{Req: req, Reply: make(chan guard.ApprovalDecision, 1)})
+		for _, x := range more {
+			switch x := x.(type) {
+			case guard.ApprovalRequest:
+				m = apply(m, tui.ApprovalReqMsg{Req: x, Reply: make(chan guard.ApprovalDecision, 1)})
+			case tea.Msg:
+				m = apply(m, x)
+			}
+		}
+		return m
+	}
+}
+
+// fcCachedSudo answers a sudo prompt with a password while caching is on,
+// then sends the password-only request req, which the cache answers.
+func fcCachedSudo(req guard.ApprovalRequest) func(*tui.Model) *tui.Model {
+	return func(m *tui.Model) *tui.Model {
+		m.SetSettings(config.Settings{CacheSudoPassword: true})
+		m = fcApproval(fcSudoReq, fcRunes("1"), fcRunes("hunter2"), tea.KeyMsg{Type: tea.KeyEnter})(m)
+		return fcApproval(req)(m)
+	}
+}
+
+// fcRunes is a key message typing s.
+func fcRunes(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
