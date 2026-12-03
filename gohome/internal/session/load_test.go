@@ -539,3 +539,52 @@ func TestLoadKeepsAssistantStopReason(t *testing.T) {
 		t.Errorf("StopReason = %q, want max_tokens", got)
 	}
 }
+
+func TestLoad_ChildSystemPromptAndResumes(t *testing.T) {
+	msg := func(s string) UserMessage {
+		return UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: s}}}
+	}
+	path := writeEvents(t,
+		SessionStart{ID: "c1", CWD: "/tmp", Model: "m", ModelConfig: "e", Depth: 1,
+			SystemPrompt: "be brief", ParentToolUseID: "tu1"},
+		msg("one"),
+		SubagentResumed{ParentToolUseID: "tu2"},
+		msg("two"),
+		SubagentResumed{ParentToolUseID: "tu3"},
+		msg("three"),
+	)
+	sess, history, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if sess.SystemPrompt != "be brief" {
+		t.Errorf("SystemPrompt = %q, want %q", sess.SystemPrompt, "be brief")
+	}
+	want := []string{"tu1", "tu2", "tu3"}
+	if strings.Join(sess.ParentToolUseIDs, ",") != strings.Join(want, ",") {
+		t.Errorf("ParentToolUseIDs = %v, want %v", sess.ParentToolUseIDs, want)
+	}
+	if sess.ParentToolUseID != "tu1" {
+		t.Errorf("ParentToolUseID = %q, want tu1", sess.ParentToolUseID)
+	}
+	if len(history) != 3 {
+		t.Errorf("history length = %d, want 3", len(history))
+	}
+}
+
+// TestLoad_ResumedSpawnNotCounted checks that a resumed spawn does not
+// advance child numbering.
+func TestLoad_ResumedSpawnNotCounted(t *testing.T) {
+	path := writeEvents(t,
+		SessionStart{ID: "p1", CWD: "/tmp", Model: "m", ModelConfig: "e"},
+		SubagentSpawn{ChildID: "p1-sub-1", Task: "a"},
+		SubagentSpawn{ChildID: "p1-sub-1", Task: "again", Resumed: true},
+	)
+	sess, _, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got := sess.NextSubagentID(); got != "p1-sub-2" {
+		t.Errorf("NextSubagentID = %q, want %q", got, "p1-sub-2")
+	}
+}

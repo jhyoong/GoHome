@@ -37,6 +37,14 @@ type Session struct {
 	// spawned this session. Empty for top-level sessions.
 	ParentToolUseID string
 
+	// ParentToolUseIDs lists the spawning tool_use ID first, then one per
+	// resume, in file order. Set by Load.
+	ParentToolUseIDs []string
+
+	// SystemPrompt is the custom system prompt recorded for a child
+	// session. Empty when the default prompt is used. Set by Load.
+	SystemPrompt string
+
 	cwd       string
 	mu        sync.RWMutex
 	readFiles map[string]struct{}

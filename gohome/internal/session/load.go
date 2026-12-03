@@ -19,6 +19,8 @@ import (
 //
 // Event types handled:
 //   - session_start  -> Session metadata (id, cwd, model, modelConfig, depth, parentId, startedAt)
+//   - session_start also records the child's systemPrompt and parentToolUseId
+//   - subagent_resumed -> appends its parentToolUseId to Session.ParentToolUseIDs
 //   - model_change   -> replaces the session's model and modelConfig
 //   - user_message   -> common.Message{Role: RoleUser}
 //   - assistant_message -> common.Message{Role: RoleAssistant}
@@ -27,8 +29,8 @@ import (
 //   - compaction     -> replaces the history so far
 //
 // Events approval, subagent_spawn, subagent_done, session_end are ignored for
-// history reconstruction. subagent_spawn events are counted so new child IDs
-// continue the numbering. After replay, any tool_use without a recorded
+// history reconstruction. subagent_spawn events are counted (except resumed ones) so
+// new child IDs continue the numbering. After replay, any tool_use without a recorded
 // result gets a synthetic error result so the history is valid to resend.
 func Load(path string) (*Session, []common.Message, error) {
 	f, err := os.Open(path)
@@ -63,6 +65,7 @@ func Load(path string) (*Session, []common.Message, error) {
 				TS          string    `json:"ts"`
 
 				ParentToolUseID string `json:"parentToolUseId"`
+				SystemPrompt    string `json:"systemPrompt"`
 			}
 			if err := json.Unmarshal(raw, &ev); err != nil {
 				return
@@ -70,6 +73,10 @@ func Load(path string) (*Session, []common.Message, error) {
 			sess = NewSession(ev.ID, ev.CWD, ev.Model, ev.ModelConfig)
 			sess.ParentID = ev.ParentID
 			sess.ParentToolUseID = ev.ParentToolUseID
+			sess.SystemPrompt = ev.SystemPrompt
+			if ev.ParentToolUseID != "" {
+				sess.ParentToolUseIDs = append(sess.ParentToolUseIDs, ev.ParentToolUseID)
+			}
 			sess.Depth = ev.Depth
 			// Prefer explicit StartedAt field; fall back to envelope ts.
 			if !ev.StartedAt.IsZero() {
@@ -138,7 +145,18 @@ func Load(path string) (*Session, []common.Message, error) {
 				})
 			}
 
+		case "subagent_resumed":
+			var ev SubagentResumed
+			if sess == nil || json.Unmarshal(raw, &ev) != nil {
+				return
+			}
+			sess.ParentToolUseIDs = append(sess.ParentToolUseIDs, ev.ParentToolUseID)
+
 		case "subagent_spawn":
+			var ev SubagentSpawn
+			if json.Unmarshal(raw, &ev) == nil && ev.Resumed {
+				return
+			}
 			spawned++
 
 		case "compaction":
