@@ -7,24 +7,12 @@ import (
 	"runtime"
 )
 
-// SkeletonJSON returns a template settings.json with all fields shown.
+// SkeletonJSON returns the content of a new settings.json. It sets nothing:
+// any key in a project file overrides the user value, even 0 or "", so a
+// template with every key would wipe the user settings. See README.md for
+// the keys.
 func SkeletonJSON() []byte {
-	return []byte(`{
-  "modelConfig": {},
-  "defaultModel": "",
-  "systemPrompt": "",
-  "shellTimeoutMs": 0,
-  "maxShellTimeoutMs": 0,
-  "contextWarnPct": 0.0,
-  "contextCritPct": 0.0,
-  "retryBackoffMs": [],
-  "renderThrottleMs": 0,
-  "autoCompactMode": "",
-  "autoCompactPct": 0.0,
-  "autoCompactLeftover": 0,
-  "autoCompactPrompt": ""
-}
-`)
+	return []byte("{\n  \"modelConfig\": {}\n}\n")
 }
 
 // ResolveEditor returns the user's preferred editor from VISUAL or EDITOR,

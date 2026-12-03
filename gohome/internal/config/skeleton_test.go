@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -17,33 +18,29 @@ func TestSkeletonJSON_ValidJSON(t *testing.T) {
 	}
 }
 
-func TestSkeletonJSON_ContainsAllTopLevelFields(t *testing.T) {
-	data := SkeletonJSON()
-	var raw map[string]any
-	if err := json.Unmarshal(data, &raw); err != nil {
-		t.Fatalf("unmarshal: %v", err)
+// A skeleton project file must not change the user settings.
+func TestSkeletonJSON_ProjectChangesNothing(t *testing.T) {
+	dir := t.TempDir()
+	g := filepath.Join(dir, "g.json")
+	body := `{"defaultModel": "a", "shellTimeoutMs": 5000, "systemPrompt": "x",
+		"modelConfig": {"a": {"wire": "openai", "baseURL": "http://g", "modelName": "m"}}}`
+	if err := os.WriteFile(g, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
 	}
-
-	required := []string{
-		"modelConfig", "defaultModel", "systemPrompt",
-		"shellTimeoutMs", "maxShellTimeoutMs",
-		"contextWarnPct", "contextCritPct",
-		"retryBackoffMs", "renderThrottleMs",
-		"autoCompactMode",
-		"autoCompactPct",
-		"autoCompactLeftover", "autoCompactPrompt",
+	p := filepath.Join(dir, "p.json")
+	if err := os.WriteFile(p, SkeletonJSON(), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	for _, key := range required {
-		if _, ok := raw[key]; !ok {
-			t.Errorf("missing top-level field %q", key)
-		}
+	want, err := Load(g, "")
+	if err != nil {
+		t.Fatal(err)
 	}
-	// These bool keys are left out: an explicit false in a project file would
-	// override a global true.
-	for _, key := range []string{"autoCompact", "cacheSudoPassword"} {
-		if _, ok := raw[key]; ok {
-			t.Errorf("skeleton must not set %q", key)
-		}
+	got, err := Load(g, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("skeleton project changed settings:\n got %+v\nwant %+v", got, want)
 	}
 }
 

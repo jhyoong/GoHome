@@ -239,7 +239,7 @@ Both tools time out after 30 seconds. `web_fetch` takes only `http` and `https` 
 
 **Auto mode settings (`autoMode`):**
 
-Optional. Used only by auto mode (`--auto` or `/auto`). A project block replaces the global one.
+Optional. Used only by auto mode (`--auto` or `/auto`). A project block overrides only the fields it sets.
 
 | Field | Default | Description |
 |---|---|---|
@@ -263,7 +263,7 @@ export GOHOME_API_KEY=<your-key>
 ./bin/gohome --model local-anthropic
 ```
 
-Project-level settings live in `./.gohome/settings.json` and are merged on top of global settings at startup.
+Project-level settings live in `./.gohome/settings.json` and are merged on top of global settings at startup. A project file overrides only the keys it sets. A key set to `0`, `""` or `false` still overrides the global value (a `0` or `""` then means the built-in default); a `null` value counts as not set. Objects are merged field by field: a project `modelConfig` entry with only `baseURL` keeps the other fields of the global entry with the same name, and the same applies to `webSearch`, `autoMode`, `theme` and `headers`. Lists such as `retryBackoffMs` are replaced, not merged.
 
 If `contextWarnPct` >= `contextCritPct`, or either value is outside the (0, 1] range, both are silently reset to their defaults (0.80 and 0.95).
 
@@ -369,7 +369,7 @@ Before every tool call, `gohome` checks the whitelist. If no rule covers the cal
 
 The shell denylist blocks dangerous commands (for example `rm -rf /` and `mkfs`) even in yolo mode. It is a safety net, not a sandbox: it catches common mistakes, not every way to write a harmful command. It only checks the shell tool. Runs of spaces and tabs are squeezed to one space before matching. Entries are plain substrings, or regexes with a `regex:` prefix. Existing `denylist.json` files keep working as written; only new setups get the current built-in patterns.
 
-The denylist lives in `~/.gohome/denylist.json` and `./.gohome/denylist.json`, with the format `{"shell": ["rm -rf /", "regex:^mkfs"]}`. If neither file exists, the built-in patterns are used. If either file exists, its entries replace the built-in patterns, and the two files are merged.
+The denylist lives in `~/.gohome/denylist.json` and `./.gohome/denylist.json`, with the format `{"shell": ["rm -rf /", "regex:^mkfs"]}`. A global file replaces the built-in patterns. Without a global file, the built-in patterns are used. A project file adds its entries to these and never removes any.
 
 ### Sudo commands
 

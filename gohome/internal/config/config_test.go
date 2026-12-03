@@ -516,7 +516,7 @@ func TestLoad_LegacyTargetPctKeyIgnored(t *testing.T) {
 	}
 }
 
-func TestLoad_WebSearchProjectReplacesGlobal(t *testing.T) {
+func TestLoad_WebSearchMergedFieldByField(t *testing.T) {
 	dir := t.TempDir()
 	gPath := writeJSON(t, dir, "global.json", map[string]any{"webSearch": map[string]any{
 		"backend": "searxng", "baseURL": "http://10.0.0.1:8080", "maxResults": 3}})
@@ -533,8 +533,8 @@ func TestLoad_WebSearchProjectReplacesGlobal(t *testing.T) {
 	if merged.WebSearch.BaseURL != "http://10.0.0.2:8080" {
 		t.Errorf("BaseURL: got %q", merged.WebSearch.BaseURL)
 	}
-	if merged.WebSearch.MaxResults != 0 {
-		t.Errorf("MaxResults: got %d, want 0", merged.WebSearch.MaxResults)
+	if merged.WebSearch.MaxResults != 3 {
+		t.Errorf("MaxResults: got %d, want 3 (kept from global)", merged.WebSearch.MaxResults)
 	}
 }
 
@@ -672,5 +672,103 @@ func TestLoad_ThemeAbsentIsEmpty(t *testing.T) {
 	}
 	if merged.Theme != (ThemeConfig{}) {
 		t.Errorf("Theme: got %+v, want empty", merged.Theme)
+	}
+}
+
+// writeRaw writes body to dir/name and returns the path.
+func writeRaw(t *testing.T, dir, name, body string) string {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatalf("write %s: %v", p, err)
+	}
+	return p
+}
+
+func TestLoad_ModelConfigMergedFieldByField(t *testing.T) {
+	dir := t.TempDir()
+	g := writeRaw(t, dir, "g.json", `{"modelConfig": {
+		"a": {"wire": "openai", "baseURL": "http://g", "modelName": "m", "apiKeyEnv": "K", "contextWindow": 32000,
+		      "headers": {"X-One": "1", "X-Two": "2"}},
+		"b": {"wire": "anthropic", "baseURL": "http://b", "modelName": "mb"}}}`)
+	p := writeRaw(t, dir, "p.json", `{"modelConfig": {
+		"a": {"baseURL": "http://p", "headers": {"X-Two": "two"}},
+		"c": {"wire": "openai", "baseURL": "http://c", "modelName": "mc"}}}`)
+
+	s, err := Load(g, p)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	a := s.ModelConfig["a"]
+	if a.BaseURL != "http://p" || a.Wire != WireOpenAI || a.ModelName != "m" || a.APIKeyEnv != "K" || a.ContextWindow != 32000 {
+		t.Errorf("entry a not merged field by field: %+v", a)
+	}
+	if a.Headers["X-One"] != "1" || a.Headers["X-Two"] != "two" {
+		t.Errorf("entry a headers: %v", a.Headers)
+	}
+	if s.ModelConfig["b"].BaseURL != "http://b" || s.ModelConfig["c"].BaseURL != "http://c" {
+		t.Errorf("entries b and c: %+v", s.ModelConfig)
+	}
+}
+
+func TestLoad_ProjectZeroAndEmptyOverride(t *testing.T) {
+	dir := t.TempDir()
+	g := writeRaw(t, dir, "g.json", `{"defaultModel": "a", "systemPrompt": "custom", "shellTimeoutMs": 5000,
+		"autoCompactPct": 0.9, "retryBackoffMs": [100], "cacheSudoPassword": true}`)
+	p := writeRaw(t, dir, "p.json", `{"systemPrompt": "", "shellTimeoutMs": 0, "autoCompactPct": 0,
+		"retryBackoffMs": [], "cacheSudoPassword": false}`)
+
+	s, err := Load(g, p)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if s.DefaultModel != "a" {
+		t.Errorf("DefaultModel = %q, want a (not set in project)", s.DefaultModel)
+	}
+	if s.SystemPrompt != "" || s.ShellTimeoutMs != 0 || s.AutoCompactPct != 0 || len(s.RetryBackoffMs) != 0 || s.CacheSudoPassword {
+		t.Errorf("project zero values did not override: %+v", s)
+	}
+}
+
+func TestLoad_ProjectNullIsNotSet(t *testing.T) {
+	dir := t.TempDir()
+	g := writeRaw(t, dir, "g.json", `{"defaultModel": "a", "webSearch": {"backend": "searxng", "baseURL": "http://s"}}`)
+	p := writeRaw(t, dir, "p.json", `{"defaultModel": null, "webSearch": null, "modelConfig": null}`)
+
+	s, err := Load(g, p)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if s.DefaultModel != "a" || s.WebSearch == nil || s.WebSearch.BaseURL != "http://s" {
+		t.Errorf("null project values changed settings: %+v", s)
+	}
+}
+
+func TestLoad_WrongTypeIsError(t *testing.T) {
+	dir := t.TempDir()
+	p := writeRaw(t, dir, "p.json", `{"shellTimeoutMs": "fast"}`)
+	_, err := Load("", p)
+	if err == nil || !strings.Contains(err.Error(), p) {
+		t.Errorf("err = %v, want an error naming %s", err, p)
+	}
+}
+
+func TestLoadAnnotated_PartialProjectBlock(t *testing.T) {
+	dir := t.TempDir()
+	g := writeRaw(t, dir, "g.json", `{"shellTimeoutMs": 5000, "modelConfig": {"a": {"wire": "openai", "baseURL": "http://g", "modelName": "m"}, "b": {"wire": "openai", "baseURL": "http://b", "modelName": "m"}}}`)
+	p := writeRaw(t, dir, "p.json", `{"shellTimeoutMs": 0, "modelConfig": {"a": {"baseURL": "http://p"}}}`)
+
+	a, err := LoadAnnotated(g, p)
+	if err != nil {
+		t.Fatalf("LoadAnnotated: %v", err)
+	}
+	if a.Sources["shellTimeoutMs"] != SourceProject {
+		t.Errorf("shellTimeoutMs source = %v, want project", a.Sources["shellTimeoutMs"])
+	}
+	if a.Sources["systemPrompt"] != SourceDefault {
+		t.Errorf("systemPrompt source = %v, want default", a.Sources["systemPrompt"])
+	}
+	if a.ModelSources["a"] != SourceProject || a.ModelSources["b"] != SourceGlobal {
+		t.Errorf("model sources = %v, want a=project b=global", a.ModelSources)
 	}
 }

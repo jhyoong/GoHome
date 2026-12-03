@@ -11,29 +11,20 @@ import (
 // returns a compiled Denylist.
 //
 // Rules:
-//   - If neither file exists (or both are malformed), built-in DefaultDenyPatterns are used.
-//   - If at least one valid file exists, defaults are fully replaced by user config.
-//   - When both files exist, their shell arrays are merged (union).
+//   - The user layer is the global file. When it is missing or malformed, the
+//     built-in DefaultDenyPatterns are the user layer.
+//   - A valid global file replaces the built-in defaults.
+//   - A project file adds its patterns to the user layer. It never replaces it.
 //   - A missing file is not an error; it is treated as absent.
 //   - A malformed JSON file is logged and treated as absent.
 func LoadDenylist(globalPath, projectPath string) (*Denylist, error) {
-	global, globalOK := loadDenylistFile(globalPath)
-	project, projectOK := loadDenylistFile(projectPath)
-
-	// If no valid user file exists, use built-in defaults.
-	if !globalOK && !projectOK {
-		return CompileDenylist(DenylistFile{Shell: DefaultDenyPatterns})
+	merged := DenylistFile{Shell: DefaultDenyPatterns}
+	if global, ok := loadDenylistFile(globalPath); ok {
+		merged.Shell = global.Shell
 	}
-
-	// Merge global + project (union).
-	merged := DenylistFile{}
-	if globalOK {
-		merged.Shell = append(merged.Shell, global.Shell...)
+	if project, ok := loadDenylistFile(projectPath); ok {
+		merged.Shell = append(append([]string(nil), merged.Shell...), project.Shell...)
 	}
-	if projectOK {
-		merged.Shell = append(merged.Shell, project.Shell...)
-	}
-
 	return CompileDenylist(merged)
 }
 

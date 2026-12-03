@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -58,7 +59,7 @@ func ValidateMaxTokensField(name string, cfg ModelConfig) error {
 // Settings is the top-level configuration structure.
 type Settings struct {
 	ModelConfig       map[string]ModelConfig `json:"modelConfig"`
-	DefaultModel      string                 `json:"defaultModel"`
+	DefaultModel      string                 `json:"defaultModel,omitempty"`
 	SystemPrompt      string                 `json:"systemPrompt,omitempty"`
 	ShellTimeoutMs    int                    `json:"shellTimeoutMs,omitempty"`
 	MaxShellTimeoutMs int                    `json:"maxShellTimeoutMs,omitempty"`
@@ -78,12 +79,13 @@ type Settings struct {
 	CacheSudoPassword bool `json:"cacheSudoPassword,omitempty"`
 
 	// WebSearch configures the web_search and web_fetch tools. Nil means
-	// the tools are not registered. A project block replaces the global one.
+	// the tools are not registered. A project block overrides only the
+	// fields it sets.
 	WebSearch *WebSearchConfig `json:"webSearch,omitempty"`
 
 	// AutoMode configures the auto approval mode classifier. Nil or an empty
 	// model means the classifier uses the active main model. A project block
-	// replaces the global one.
+	// overrides only the fields it sets.
 	AutoMode *AutoModeConfig `json:"autoMode,omitempty"`
 
 	// Theme sets TUI colours. Each key in a project block overrides the same
@@ -143,142 +145,103 @@ func (w WebSearchConfig) Validate() error {
 	return nil
 }
 
-// fileSettings is the on-disk shape of a settings file. The two bool fields
-// shadow the ones in Settings as pointers, so an explicit false can be told
-// apart from an absent key.
-type fileSettings struct {
-	Settings
-	AutoCompact       *bool `json:"autoCompact"`
-	CacheSudoPassword *bool `json:"cacheSudoPassword"`
+// layer is one settings file decoded as a JSON object. Nil means the file
+// is missing.
+type layer map[string]json.RawMessage
+
+// has reports whether the layer sets key to a non-null value.
+func (l layer) has(key string) bool {
+	raw, ok := l[key]
+	return ok && !isNull(raw)
 }
 
-// load reads and decodes a settings file at path.
-// A missing file returns empty settings and no error.
-// Any other read error, or malformed JSON, returns an error naming the path.
-func load(path string) (fileSettings, error) {
-	var f fileSettings
+// readLayer reads the settings file at path. A missing file (or an empty
+// path) returns a nil layer and no error. Any other read error, malformed
+// JSON, or a value of the wrong type returns an error naming the path.
+func readLayer(path string) (layer, error) {
 	if path == "" {
-		return f, nil
+		return nil, nil
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return f, nil
+			return nil, nil
 		}
-		return f, fmt.Errorf("read %s: %w", path, err)
+		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
-	if err := json.Unmarshal(data, &f); err != nil {
-		return fileSettings{}, fmt.Errorf("invalid JSON in %s: %w", path, err)
+	var l layer
+	if err := json.Unmarshal(data, &l); err != nil {
+		return nil, fmt.Errorf("invalid JSON in %s: %w", path, err)
 	}
-	if f.AutoCompact != nil {
-		f.Settings.AutoCompact = *f.AutoCompact
+	var check Settings
+	if err := json.Unmarshal(data, &check); err != nil {
+		return nil, fmt.Errorf("invalid JSON in %s: %w", path, err)
 	}
-	if f.CacheSudoPassword != nil {
-		f.Settings.CacheSudoPassword = *f.CacheSudoPassword
-	}
-	return f, nil
+	return l, nil
 }
 
-// Load reads globalPath and projectPath, merges them, and returns the result.
-// Project settings override global settings. Missing files are silently skipped.
+// mergeObjects returns base with the keys of over laid on top. When both
+// values are JSON objects they are merged the same way, key by key, so a
+// project file overrides only the fields it sets. Any other value in over
+// replaces the base value, including 0, "" and false. A null value in over
+// counts as not set.
+func mergeObjects(base, over map[string]json.RawMessage) map[string]json.RawMessage {
+	out := make(map[string]json.RawMessage, len(base)+len(over))
+	for k, v := range base {
+		out[k] = v
+	}
+	for k, v := range over {
+		if isNull(v) {
+			continue
+		}
+		if b, ok := out[k]; ok && isObject(b) && isObject(v) {
+			var bm, vm map[string]json.RawMessage
+			if json.Unmarshal(b, &bm) == nil && json.Unmarshal(v, &vm) == nil {
+				if merged, err := json.Marshal(mergeObjects(bm, vm)); err == nil {
+					out[k] = merged
+					continue
+				}
+			}
+		}
+		out[k] = v
+	}
+	return out
+}
+
+func isNull(raw json.RawMessage) bool {
+	return string(bytes.TrimSpace(raw)) == "null"
+}
+
+func isObject(raw json.RawMessage) bool {
+	t := bytes.TrimSpace(raw)
+	return len(t) > 0 && t[0] == '{'
+}
+
+// Load reads globalPath (the user layer) and projectPath (the project layer)
+// and merges them. A project file overrides only the keys it sets, including
+// keys set to 0, "" or false. Objects (modelConfig entries, webSearch,
+// autoMode, theme) are merged field by field. Missing files are skipped.
 func Load(globalPath, projectPath string) (Settings, error) {
-	gf, err := load(globalPath)
+	global, err := readLayer(globalPath)
 	if err != nil {
 		return Settings{}, err
 	}
-	pf, err := load(projectPath)
+	project, err := readLayer(projectPath)
 	if err != nil {
 		return Settings{}, err
 	}
-	global, project := gf.Settings, pf.Settings
-
-	merged := Settings{
-		ModelConfig:         make(map[string]ModelConfig),
-		DefaultModel:        global.DefaultModel,
-		ShellTimeoutMs:      global.ShellTimeoutMs,
-		MaxShellTimeoutMs:   global.MaxShellTimeoutMs,
-		ContextWarnPct:      global.ContextWarnPct,
-		ContextCritPct:      global.ContextCritPct,
-		RetryBackoffMs:      global.RetryBackoffMs,
-		RenderThrottleMs:    global.RenderThrottleMs,
-		AutoCompactMode:     global.AutoCompactMode,
-		AutoCompactPct:      global.AutoCompactPct,
-		AutoCompactLeftover: global.AutoCompactLeftover,
-		AutoCompactPrompt:   global.AutoCompactPrompt,
+	data, err := json.Marshal(mergeObjects(global, project))
+	if err != nil {
+		return Settings{}, err
 	}
-
-	merged.AutoCompact = global.AutoCompact
-	merged.CacheSudoPassword = global.CacheSudoPassword
-	merged.WebSearch = global.WebSearch
-	merged.AutoMode = global.AutoMode
-	merged.Theme = global.Theme
-
-	for k, v := range global.ModelConfig {
-		merged.ModelConfig[k] = v
+	var s Settings
+	if err := json.Unmarshal(data, &s); err != nil {
+		return Settings{}, fmt.Errorf("merge %s and %s: %w", globalPath, projectPath, err)
 	}
-	for k, v := range project.ModelConfig {
-		merged.ModelConfig[k] = v
+	if s.ModelConfig == nil {
+		s.ModelConfig = make(map[string]ModelConfig)
 	}
-
-	if project.DefaultModel != "" {
-		merged.DefaultModel = project.DefaultModel
-	}
-	if global.SystemPrompt != "" {
-		merged.SystemPrompt = global.SystemPrompt
-	}
-	if project.SystemPrompt != "" {
-		merged.SystemPrompt = project.SystemPrompt
-	}
-	if project.ShellTimeoutMs != 0 {
-		merged.ShellTimeoutMs = project.ShellTimeoutMs
-	}
-	if project.MaxShellTimeoutMs != 0 {
-		merged.MaxShellTimeoutMs = project.MaxShellTimeoutMs
-	}
-	if project.ContextWarnPct != 0 {
-		merged.ContextWarnPct = project.ContextWarnPct
-	}
-	if project.ContextCritPct != 0 {
-		merged.ContextCritPct = project.ContextCritPct
-	}
-	if len(project.RetryBackoffMs) > 0 {
-		merged.RetryBackoffMs = project.RetryBackoffMs
-	}
-	if project.RenderThrottleMs != 0 {
-		merged.RenderThrottleMs = project.RenderThrottleMs
-	}
-	if pf.AutoCompact != nil {
-		merged.AutoCompact = *pf.AutoCompact
-	}
-	if pf.CacheSudoPassword != nil {
-		merged.CacheSudoPassword = *pf.CacheSudoPassword
-	}
-	if project.AutoCompactMode != "" {
-		merged.AutoCompactMode = project.AutoCompactMode
-	}
-	if project.AutoCompactPct != 0 {
-		merged.AutoCompactPct = project.AutoCompactPct
-	}
-	if project.AutoCompactLeftover != 0 {
-		merged.AutoCompactLeftover = project.AutoCompactLeftover
-	}
-	if project.AutoCompactPrompt != "" {
-		merged.AutoCompactPrompt = project.AutoCompactPrompt
-	}
-	if project.WebSearch != nil {
-		merged.WebSearch = project.WebSearch
-	}
-	if project.AutoMode != nil {
-		merged.AutoMode = project.AutoMode
-	}
-	if project.Theme.Selection != "" {
-		merged.Theme.Selection = project.Theme.Selection
-	}
-	if project.Theme.InlineCodeHighlights != "" {
-		merged.Theme.InlineCodeHighlights = project.Theme.InlineCodeHighlights
-	}
-
-	return merged, nil
+	return s, nil
 }
 
 // ResolveAPIKey returns the API key for the given model config.
@@ -331,153 +294,53 @@ type AnnotatedSettings struct {
 	ModelSources map[string]Source
 }
 
+// annotatedKeys are the settings whose source LoadAnnotated reports.
+var annotatedKeys = []string{
+	"defaultModel", "systemPrompt", "shellTimeoutMs", "maxShellTimeoutMs",
+	"contextWarnPct", "contextCritPct", "retryBackoffMs", "renderThrottleMs",
+	"autoCompact", "autoCompactMode", "autoCompactPct", "autoCompactLeftover",
+	"autoCompactPrompt", "cacheSudoPassword", "webSearch", "autoMode",
+}
+
 // LoadAnnotated loads global and project settings, merges them, and returns
-// an AnnotatedSettings that records which source provided each value.
+// an AnnotatedSettings that records which source provided each value. A key
+// is from the project when the project file sets it, else from the global
+// file when that sets it, else a default. For webSearch, autoMode and model
+// configs, a project that sets some fields counts as the source.
 func LoadAnnotated(globalPath, projectPath string) (AnnotatedSettings, error) {
 	merged, err := Load(globalPath, projectPath)
 	if err != nil {
 		return AnnotatedSettings{}, err
 	}
-	gf, _ := load(globalPath)
-	pf, _ := load(projectPath)
-	global, project := gf.Settings, pf.Settings
+	global, _ := readLayer(globalPath)
+	project, _ := readLayer(projectPath)
 
-	sources := map[string]Source{
-		"defaultModel":        SourceDefault,
-		"systemPrompt":        SourceDefault,
-		"shellTimeoutMs":      SourceDefault,
-		"maxShellTimeoutMs":   SourceDefault,
-		"contextWarnPct":      SourceDefault,
-		"contextCritPct":      SourceDefault,
-		"retryBackoffMs":      SourceDefault,
-		"renderThrottleMs":    SourceDefault,
-		"autoCompact":         SourceDefault,
-		"autoCompactMode":     SourceDefault,
-		"autoCompactPct":      SourceDefault,
-		"autoCompactLeftover": SourceDefault,
-		"autoCompactPrompt":   SourceDefault,
-		"cacheSudoPassword":   SourceDefault,
-		"webSearch":           SourceDefault,
-		"autoMode":            SourceDefault,
+	sourceOf := func(has func(layer) bool) Source {
+		switch {
+		case has(project):
+			return SourceProject
+		case has(global):
+			return SourceGlobal
+		}
+		return SourceDefault
 	}
 
-	if global.DefaultModel != "" {
-		sources["defaultModel"] = SourceGlobal
-	}
-	if project.DefaultModel != "" {
-		sources["defaultModel"] = SourceProject
+	sources := make(map[string]Source, len(annotatedKeys))
+	for _, key := range annotatedKeys {
+		sources[key] = sourceOf(func(l layer) bool { return l.has(key) })
 	}
 
-	if global.SystemPrompt != "" {
-		sources["systemPrompt"] = SourceGlobal
+	// modelSet reports whether layer l sets model config name.
+	modelSet := func(l layer, name string) bool {
+		var m layer
+		if l.has("modelConfig") {
+			_ = json.Unmarshal(l["modelConfig"], &m)
+		}
+		return m.has(name)
 	}
-	if project.SystemPrompt != "" {
-		sources["systemPrompt"] = SourceProject
-	}
-
-	if global.ShellTimeoutMs != 0 {
-		sources["shellTimeoutMs"] = SourceGlobal
-	}
-	if project.ShellTimeoutMs != 0 {
-		sources["shellTimeoutMs"] = SourceProject
-	}
-
-	if global.MaxShellTimeoutMs != 0 {
-		sources["maxShellTimeoutMs"] = SourceGlobal
-	}
-	if project.MaxShellTimeoutMs != 0 {
-		sources["maxShellTimeoutMs"] = SourceProject
-	}
-
-	if global.ContextWarnPct != 0 {
-		sources["contextWarnPct"] = SourceGlobal
-	}
-	if project.ContextWarnPct != 0 {
-		sources["contextWarnPct"] = SourceProject
-	}
-
-	if global.ContextCritPct != 0 {
-		sources["contextCritPct"] = SourceGlobal
-	}
-	if project.ContextCritPct != 0 {
-		sources["contextCritPct"] = SourceProject
-	}
-
-	if len(global.RetryBackoffMs) > 0 {
-		sources["retryBackoffMs"] = SourceGlobal
-	}
-	if len(project.RetryBackoffMs) > 0 {
-		sources["retryBackoffMs"] = SourceProject
-	}
-
-	if global.RenderThrottleMs != 0 {
-		sources["renderThrottleMs"] = SourceGlobal
-	}
-	if project.RenderThrottleMs != 0 {
-		sources["renderThrottleMs"] = SourceProject
-	}
-
-	if gf.AutoCompact != nil {
-		sources["autoCompact"] = SourceGlobal
-	}
-	if pf.AutoCompact != nil {
-		sources["autoCompact"] = SourceProject
-	}
-
-	if global.AutoCompactMode != "" {
-		sources["autoCompactMode"] = SourceGlobal
-	}
-	if project.AutoCompactMode != "" {
-		sources["autoCompactMode"] = SourceProject
-	}
-
-	if global.AutoCompactPct != 0 {
-		sources["autoCompactPct"] = SourceGlobal
-	}
-	if project.AutoCompactPct != 0 {
-		sources["autoCompactPct"] = SourceProject
-	}
-
-	if global.AutoCompactLeftover != 0 {
-		sources["autoCompactLeftover"] = SourceGlobal
-	}
-	if project.AutoCompactLeftover != 0 {
-		sources["autoCompactLeftover"] = SourceProject
-	}
-
-	if global.AutoCompactPrompt != "" {
-		sources["autoCompactPrompt"] = SourceGlobal
-	}
-	if project.AutoCompactPrompt != "" {
-		sources["autoCompactPrompt"] = SourceProject
-	}
-
-	if gf.CacheSudoPassword != nil {
-		sources["cacheSudoPassword"] = SourceGlobal
-	}
-	if pf.CacheSudoPassword != nil {
-		sources["cacheSudoPassword"] = SourceProject
-	}
-
-	if global.WebSearch != nil {
-		sources["webSearch"] = SourceGlobal
-	}
-	if project.WebSearch != nil {
-		sources["webSearch"] = SourceProject
-	}
-	if global.AutoMode != nil {
-		sources["autoMode"] = SourceGlobal
-	}
-	if project.AutoMode != nil {
-		sources["autoMode"] = SourceProject
-	}
-
-	modelSources := make(map[string]Source)
-	for k := range global.ModelConfig {
-		modelSources[k] = SourceGlobal
-	}
-	for k := range project.ModelConfig {
-		modelSources[k] = SourceProject
+	modelSources := make(map[string]Source, len(merged.ModelConfig))
+	for name := range merged.ModelConfig {
+		modelSources[name] = sourceOf(func(l layer) bool { return modelSet(l, name) })
 	}
 
 	return AnnotatedSettings{
