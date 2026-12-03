@@ -712,3 +712,20 @@ func TestCloseWriter_NoErrorIsQuiet(t *testing.T) {
 		t.Errorf("stderr = %q, want empty", stderr.String())
 	}
 }
+
+func TestMaskAPIKeys(t *testing.T) {
+	in := config.Settings{ModelConfig: map[string]config.ModelConfig{
+		"lit": {APIKey: "sk-secret", ModelName: "m1"},
+		"env": {APIKeyEnv: "MY_KEY", ModelName: "m2"},
+	}}
+	out := maskAPIKeys(in)
+	if got := out.ModelConfig["lit"].APIKey; got != maskedAPIKey {
+		t.Errorf("lit apiKey = %q, want %q", got, maskedAPIKey)
+	}
+	if got := out.ModelConfig["env"]; got.APIKey != "" || got.APIKeyEnv != "MY_KEY" {
+		t.Errorf("env entry changed: %+v", got)
+	}
+	if in.ModelConfig["lit"].APIKey != "sk-secret" {
+		t.Error("input settings were modified")
+	}
+}

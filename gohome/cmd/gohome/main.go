@@ -257,6 +257,26 @@ func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelCo
 	return ctxWin, nil
 }
 
+// maskedAPIKey replaces a literal apiKey in --config output.
+const maskedAPIKey = "********"
+
+// maskAPIKeys returns a copy of s with every literal apiKey replaced by
+// maskedAPIKey, so --config output can be shared without leaking keys.
+func maskAPIKeys(s config.Settings) config.Settings {
+	if len(s.ModelConfig) == 0 {
+		return s
+	}
+	mcs := make(map[string]config.ModelConfig, len(s.ModelConfig))
+	for name, mc := range s.ModelConfig {
+		if mc.APIKey != "" {
+			mc.APIKey = maskedAPIKey
+		}
+		mcs[name] = mc
+	}
+	s.ModelConfig = mcs
+	return s
+}
+
 func main() {
 	flag.Parse()
 
@@ -290,7 +310,7 @@ func main() {
 		}
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
-		_ = enc.Encode(cfgSettings)
+		_ = enc.Encode(maskAPIKeys(cfgSettings))
 		os.Exit(0)
 	}
 
