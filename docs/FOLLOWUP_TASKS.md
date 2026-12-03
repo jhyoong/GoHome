@@ -113,5 +113,9 @@ Source: `docs/reviews/2026-12-02-past-design-decisions.md`. Section and item IDs
 
      [5.C2-C6]
 
+105. **`TestE2EShellTool` is flaky.** It failed once in a full E2E run on `fix/todo-batch` and once in three runs on `main`, against local-openai. Find out whether the model skips the tool or the check is too strict.
+
+     [2026-12-03-fix-todo-batch-live-test]
+
 ### Shelved
 - **chroma syntax highlighting.** Revisit later (decision 5). The per-render cost (5.B4) can be fixed on its own.

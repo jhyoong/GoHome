@@ -6,25 +6,27 @@ Investigation: `docs/reviews/2026-12-02-subagent-investigation.md`. Decisions: `
 
 - [x] 1. Live subagent linking is reversed when one message starts several subagents. The main view mixed up tool calls (sub1 calls showed under sub3). Fixed on `fix/subagent-linking` (ADR-001, finding 1).
 - [x] 2. Steering subagents. A steer sent from a running child view goes to that child; a steer from the main view goes to the main session (ADR-002). A main-view steer skips the remaining tool calls of the current message, with a clearer skip text and status (ADR-003). Branch `fix/subagent-steering`, finding 2.
-- [ ] 3. Compaction in subagents. `autoCompact` is off by default, so no compaction runs; the 80% / 95% notices are warnings only (finding 3). Confirm with `autoCompact: true`. Show compaction errors in the UI, not only in the log.
-- [ ] 4. Update `CompactCfg.ContextWindow` on a model switch. It keeps the startup value, and children copy it (finding 4).
-- [ ] 5. The default system prompt says subagents are for "parallel work", but they run one after another. Make the system prompt match the `subagent` tool description (finding 5).
+- [x] 3. Compaction in subagents. `autoCompact` is off by default, so no compaction runs; the 80% / 95% notices are warnings only (finding 3). Confirm with `autoCompact: true`. Show compaction errors in the UI, not only in the log.
+- [x] 4. Update `CompactCfg.ContextWindow` on a model switch. It keeps the startup value, and children copy it (finding 4).
+- [x] 5. The default system prompt says subagents are for "parallel work", but they run one after another. Make the system prompt match the `subagent` tool description (finding 5).
+
+Items 3-12 are done on branch `fix/todo-batch`. Live test: `docs/reviews/2026-12-03-fix-todo-batch-live-test.md`.
 
 ## Next: design review fixes
 
 Review and decisions: `docs/reviews/2026-12-02-past-design-decisions.md` (see "Decisions" at the end).
 
-- [ ] 6. The setup wizard overwrites the whole global `settings.json` when run from `/config`, and `scaffoldDenylist` overwrites `denylist.json` (`tui/config_wizard.go:210-267`). Merge into the existing file instead of replacing it (review 4.10.1).
-- [ ] 7. Blank-session cleanup on exit deletes every blank session file in the project, including another instance's live session (`session/list.go:232-270`). Only delete this process's own file. Collapse the wrapper chain (review 3.5.3).
-- [ ] 8. `--config` prints literal API keys (`cmd/gohome/main.go:283-295`). Mask `apiKey` before printing (review 5.A6).
-- [ ] 9. Settings layering: project settings override user settings only for the keys they set (decision 1).
+- [x] 6. The setup wizard overwrites the whole global `settings.json` when run from `/config`, and `scaffoldDenylist` overwrites `denylist.json` (`tui/config_wizard.go:210-267`). Merge into the existing file instead of replacing it (review 4.10.1).
+- [x] 7. Blank-session cleanup on exit deletes every blank session file in the project, including another instance's live session (`session/list.go:232-270`). Only delete this process's own file. Collapse the wrapper chain (review 3.5.3).
+- [x] 8. `--config` prints literal API keys (`cmd/gohome/main.go:283-295`). Mask `apiKey` before printing (review 5.A6).
+- [x] 9. Settings layering: project settings override user settings only for the keys they set (decision 1).
   - Merge `modelConfig` entries field by field.
   - Merge `webSearch` and `autoMode` field by field.
   - Tell "not set" apart from zero or empty values.
   - Built-in deny defaults count as the user layer when there is no user denylist file, so a project denylist never replaces them.
-- [ ] 10. Turn auto-compaction on by default, and require `contextWindow` for every model (decision 3). Check `autoCompactMode` when settings load, and move the compaction defaults out of `main.go` into `config` (review 2.D2, 2.D4). This covers part of item 3.
-- [ ] 11. Remove the old-version support code: resume linking tiers 2 and 3 (`tui/model_slash.go:290-376`), and the Anthropic old-session JSON check (`llm/anthropic/request.go:198-206`) (decision 6).
-- [ ] 12. Remove the unused `config.DefaultAutoCompactPrompt` (`config/defaults.go:31`), which duplicates `agent/compact.go` (review 1.B9).
+- [x] 10. Turn auto-compaction on by default, and require `contextWindow` for every model (decision 3). Check `autoCompactMode` when settings load, and move the compaction defaults out of `main.go` into `config` (review 2.D2, 2.D4). This covers part of item 3.
+- [x] 11. Remove the old-version support code: resume linking tiers 2 and 3 (`tui/model_slash.go:290-376`), and the Anthropic old-session JSON check (`llm/anthropic/request.go:198-206`) (decision 6).
+- [x] 12. Remove the unused `config.DefaultAutoCompactPrompt` (`config/defaults.go:31`), which duplicates `agent/compact.go` (review 1.B9).
 
 ## Then: UI refactor (GOAL.md item 8)
 
