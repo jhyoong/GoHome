@@ -94,4 +94,4 @@ Set `GOHOME_DEBUG=1` to enable debug-level structured JSON logging to `~/.gohome
 
 ## Ways of working
 
-Investigations, reviews and findings all go into docs/reviews. Subsequent work is then refined and added to either FOLLOWUP_TASKS for future work, or TODO for work to be done next. GOAL.md is for grounding the project direction and core features.
+Investigations, reviews and findings all go into docs/reviews. Subsequent work is then refined and added to either FOLLOWUP_TASKS for future work, or TODO for work to be done next. GOAL.md is for grounding the project direction and core features. Core decisions made are recorded in ADR.md, however, this can be modified as the project grows.
