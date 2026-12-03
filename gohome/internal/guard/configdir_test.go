@@ -39,28 +39,42 @@ func resolvedDirs(t *testing.T, proj, home string) []string {
 func TestIsConfigWrite(t *testing.T) {
 	proj, home := configDirs(t)
 	dirs := resolvedDirs(t, proj, home)
-	if err := os.Symlink(filepath.Join(proj, ".gohome"), filepath.Join(proj, "link")); err != nil {
-		t.Skipf("symlink unsupported: %v", err)
+	symOK := true
+	mk := func(target, link string) {
+		if err := os.Symlink(target, link); err != nil {
+			symOK = false
+		}
 	}
+	mk(filepath.Join(proj, ".gohome"), filepath.Join(proj, "link"))
+	mk(filepath.Join(proj, ".gohome", "whitelist.json"), filepath.Join(proj, "dangle"))
+	_ = os.MkdirAll(filepath.Join(proj, ".gohome", "sessions"), 0o755)
+	_ = os.MkdirAll(filepath.Join(proj, "sub"), 0o755)
+	mk(filepath.Join(proj, ".gohome", "sessions"), filepath.Join(proj, "sub", "lnk"))
 
 	tests := []struct {
 		name  string
 		tool  string
 		input json.RawMessage
 		want  bool
+		sym   bool
 	}{
-		{"write project whitelist", "write", pathInput(filepath.Join(proj, ".gohome", "whitelist.json")), true},
-		{"edit home settings", "edit", pathInput(filepath.Join(home, ".gohome", "settings.json")), true},
-		{"relative path", "write", pathInput(".gohome/x"), true},
-		{"dotdot path", "write", pathInput(filepath.Join(proj, "sub", "..", ".gohome", "x")), true},
-		{"symlink to config dir", "write", pathInput(filepath.Join(proj, "link", "new.json")), true},
-		{"read tool", "read", pathInput(filepath.Join(proj, ".gohome", "whitelist.json")), false},
-		{"shell tool", "shell", bashCmd("echo hi"), false},
-		{"similar name", "write", pathInput(filepath.Join(proj, ".gohomex", "a")), false},
-		{"source file", "write", pathInput(filepath.Join(proj, "src", "a.go")), false},
+		{"write project whitelist", "write", pathInput(filepath.Join(proj, ".gohome", "whitelist.json")), true, false},
+		{"edit home settings", "edit", pathInput(filepath.Join(home, ".gohome", "settings.json")), true, false},
+		{"relative path", "write", pathInput(".gohome/x"), true, false},
+		{"dotdot path", "write", pathInput(filepath.Join(proj, "sub", "..", ".gohome", "x")), true, false},
+		{"symlink to config dir", "write", pathInput(filepath.Join(proj, "link", "new.json")), true, true},
+		{"dangling symlink to config file", "write", pathInput(filepath.Join(proj, "dangle")), true, true},
+		{"dotdot after symlink", "write", pathInput(filepath.Join(proj, "sub", "lnk") + "/../settings.json"), true, true},
+		{"read tool", "read", pathInput(filepath.Join(proj, ".gohome", "whitelist.json")), false, false},
+		{"shell tool", "shell", bashCmd("echo hi"), false, false},
+		{"similar name", "write", pathInput(filepath.Join(proj, ".gohomex", "a")), false, false},
+		{"source file", "write", pathInput(filepath.Join(proj, "src", "a.go")), false, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			if tt.sym && !symOK {
+				t.Skip("symlinks unsupported")
+			}
 			if got := isConfigWrite(dirs, tt.tool, tt.input); got != tt.want {
 				t.Errorf("got %v, want %v", got, tt.want)
 			}
@@ -151,4 +165,17 @@ func TestCheckConfigWritePrompts(t *testing.T) {
 			t.Errorf("got allow=%v reason=%q called=%v", dec.Allow, dec.Reason, fe.called)
 		}
 	})
+}
+
+func TestIsConfigWriteCaseSensitiveOnLinux(t *testing.T) {
+	proj, home := configDirs(t)
+	dirs := resolvedDirs(t, proj, home)
+	withGOOS(t, "linux")
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		// Path lookups on this host are case-insensitive, but the guard rule is what is tested.
+		dirs = []string{filepath.Join(proj, ".gohome")}
+	}
+	if isConfigWrite(dirs, "write", pathInput(filepath.Join(proj, ".GOHOME", "x"))) {
+		t.Error("expected false on linux for upper-case config dir")
+	}
 }

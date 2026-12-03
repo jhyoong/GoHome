@@ -11,7 +11,7 @@ import (
 // Writes inside them always prompt the user. Each dir is stored absolute and
 // symlink-resolved; a dir that does not exist keeps its plain absolute path.
 func (g *Guard) SetConfigDirs(dirs ...string) {
-	g.configDirs = g.configDirs[:0:0]
+	g.configDirs = nil
 	for _, d := range dirs {
 		if d == "" {
 			continue
@@ -39,11 +39,15 @@ func isConfigWrite(dirs []string, tool string, input json.RawMessage) bool {
 	if err := json.Unmarshal(input, &args); err != nil || args.Path == "" {
 		return false
 	}
-	p, err := filepath.Abs(args.Path)
-	if err != nil {
-		return false
+	p := args.Path
+	if !filepath.IsAbs(p) {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return false
+		}
+		p = cwd + string(os.PathSeparator) + p
 	}
-	p = resolveExistingParent(p)
+	p = resolvePath(p)
 	for _, d := range dirs {
 		if within(d, p) {
 			return true
@@ -52,22 +56,64 @@ func isConfigWrite(dirs []string, tool string, input json.RawMessage) bool {
 	return false
 }
 
-// resolveExistingParent resolves symlinks of the nearest existing ancestor of
-// p and re-attaches the part that does not exist yet.
-func resolveExistingParent(p string) string {
-	rest := ""
-	cur := p
-	for {
-		if r, err := filepath.EvalSymlinks(cur); err == nil {
-			return filepath.Join(r, rest)
+const maxSymlinks = 40
+
+func splitPath(p string) []string {
+	return strings.FieldsFunc(p, func(r rune) bool { return r == '/' || r == os.PathSeparator })
+}
+
+// resolvePath resolves p the way the OS would: one component at a time from
+// the left, following symlinks (including dangling ones) before applying "..".
+// Components after the first one that does not exist are kept literally.
+// If too many links are followed, p is returned unchanged.
+func resolvePath(p string) string {
+	sep := string(os.PathSeparator)
+	vol := filepath.VolumeName(p)
+	parts := splitPath(p[len(vol):])
+	var cur []string
+	exists := true
+	links := 0
+	for len(parts) > 0 {
+		c := parts[0]
+		parts = parts[1:]
+		switch c {
+		case ".":
+			continue
+		case "..":
+			if len(cur) > 0 {
+				cur = cur[:len(cur)-1]
+			}
+			exists = true
+			continue
 		}
-		parent := filepath.Dir(cur)
-		if parent == cur {
-			return p
+		if exists {
+			next := vol + sep + strings.Join(append(append([]string{}, cur...), c), sep)
+			fi, err := os.Lstat(next)
+			switch {
+			case err != nil:
+				exists = false
+			case fi.Mode()&os.ModeSymlink != 0:
+				links++
+				if links > maxSymlinks {
+					return p
+				}
+				t, err := os.Readlink(next)
+				if err != nil {
+					exists = false
+					break
+				}
+				if filepath.IsAbs(t) {
+					vol = filepath.VolumeName(t)
+					t = t[len(vol):]
+					cur = nil
+				}
+				parts = append(splitPath(t), parts...)
+				continue
+			}
 		}
-		rest = filepath.Join(filepath.Base(cur), rest)
-		cur = parent
+		cur = append(cur, c)
 	}
+	return vol + sep + strings.Join(cur, sep)
 }
 
 func within(dir, p string) bool {
