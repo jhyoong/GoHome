@@ -11,7 +11,6 @@ import (
 	"sync"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
-	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
@@ -29,6 +28,14 @@ type Frontend struct {
 	// the next call waits on it instead of starting a second reader.
 	pending chan lineResult
 	mainID  string
+
+	opts Options
+	// queued holds user_message lines read while waiting for an approval
+	// response; AwaitUserInput returns them first.
+	queued        []string
+	exitRequested bool
+	cancel        context.CancelFunc
+	refused       int
 }
 
 type lineResult struct {
@@ -36,21 +43,46 @@ type lineResult struct {
 	err  error
 }
 
-func NewFrontend(prompt string, verbose bool, output io.Writer) *Frontend {
+func NewFrontend(prompt string, verbose bool, output io.Writer, opts Options) *Frontend {
 	return &Frontend{
 		prompt:  prompt,
 		verbose: verbose,
 		output:  output,
+		opts:    opts,
 	}
 }
 
-func NewInteractiveFrontend(input io.Reader, verbose bool, output io.Writer) *Frontend {
+func NewInteractiveFrontend(input io.Reader, verbose bool, output io.Writer, opts Options) *Frontend {
 	return &Frontend{
 		prompt:  "-",
 		verbose: verbose,
 		output:  output,
 		reader:  bufio.NewReader(input),
+		opts:    opts,
 	}
+}
+
+// SetCancel sets the func that cancels the current run. It is called when
+// the caller sends exit while an approval request is waiting.
+func (f *Frontend) SetCancel(cancel context.CancelFunc) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cancel = cancel
+}
+
+// ExitRequested reports whether the caller sent exit while an approval
+// request was waiting.
+func (f *Frontend) ExitRequested() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.exitRequested
+}
+
+// RefusedCount returns the number of tool calls refused by policy.
+func (f *Frontend) RefusedCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.refused
 }
 
 func (f *Frontend) AwaitUserInput(ctx context.Context) (string, error) {
@@ -69,10 +101,6 @@ func (f *Frontend) AwaitUserInput(ctx context.Context) (string, error) {
 	return "", ctx.Err()
 }
 
-func (f *Frontend) RequestApproval(_ context.Context, _ guard.ApprovalRequest) (guard.ApprovalDecision, error) {
-	return guard.ApprovalDecision{Outcome: guard.AllowOnce}, nil
-}
-
 // SetMainSession sets the depth-0 session whose reply is printed. If it is
 // never set, the first session to emit is taken as the main one.
 func (f *Frontend) SetMainSession(id string) {
@@ -84,6 +112,13 @@ func (f *Frontend) SetMainSession(id string) {
 func (f *Frontend) Emit(sessionID string, ev agent.Event) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
+	if ev.Kind == agent.EventToolRefused {
+		f.refused++
+		if !f.verbose && f.opts.Stderr != nil {
+			_, _ = fmt.Fprintf(f.opts.Stderr, "gohome: denied %s: %s\n", ev.ToolName, ev.Summary)
+		}
+	}
 
 	if f.verbose {
 		data, err := json.Marshal(ev)
@@ -130,44 +165,77 @@ func (f *Frontend) readLine(ctx context.Context) ([]byte, error) {
 	}
 }
 
-func (f *Frontend) readStdin(ctx context.Context) (string, error) {
+type inputMessage struct {
+	Type         string `json:"type"`
+	Content      string `json:"content"`
+	ID           string `json:"id"`
+	Decision     string `json:"decision"`
+	SudoPassword string `json:"sudo_password"`
+}
+
+// nextMessage reads the next valid JSONL message from stdin. Blank and
+// malformed lines are skipped (malformed ones with a warning). It returns
+// ErrExit for an exit message or end of input.
+func (f *Frontend) nextMessage(ctx context.Context) (inputMessage, error) {
 	for {
 		raw, rerr := f.readLine(ctx)
 		if rerr != nil && !errors.Is(rerr, io.EOF) {
 			if errors.Is(rerr, context.Canceled) || errors.Is(rerr, context.DeadlineExceeded) {
-				return "", rerr
+				return inputMessage{}, rerr
 			}
-			return "", fmt.Errorf("reading stdin: %w", rerr)
+			return inputMessage{}, fmt.Errorf("reading stdin: %w", rerr)
 		}
 		line := strings.TrimRight(string(raw), "\r\n")
 		if line == "" {
 			if rerr != nil {
-				return "", ErrExit
+				return inputMessage{}, ErrExit
 			}
 			continue
 		}
 
-		var envelope struct {
-			Type    string `json:"type"`
-			Content string `json:"content"`
-		}
-		if err := json.Unmarshal([]byte(line), &envelope); err != nil {
+		var msg inputMessage
+		if err := json.Unmarshal([]byte(line), &msg); err != nil {
 			f.emitWarning(fmt.Sprintf("invalid input: %v", err))
 			continue
 		}
-
-		switch envelope.Type {
-		case "user_message":
-			return envelope.Content, nil
-		case "exit":
-			return "", ErrExit
-		default:
-			f.emitWarning(fmt.Sprintf("unknown input type: %q", envelope.Type))
+		if msg.Type == "exit" {
+			return inputMessage{}, ErrExit
 		}
-		if rerr != nil {
-			return "", ErrExit
-		}
+		return msg, nil
 	}
+}
+
+func (f *Frontend) readStdin(ctx context.Context) (string, error) {
+	f.mu.Lock()
+	if f.exitRequested {
+		f.mu.Unlock()
+		return "", ErrExit
+	}
+	if len(f.queued) > 0 {
+		msg := f.queued[0]
+		f.queued = f.queued[1:]
+		f.mu.Unlock()
+		return msg, nil
+	}
+	f.mu.Unlock()
+
+	for {
+		msg, err := f.nextMessage(ctx)
+		if err != nil {
+			return "", err
+		}
+		if msg.Type == "user_message" {
+			return msg.Content, nil
+		}
+		f.emitWarning(fmt.Sprintf("unknown input type: %q", msg.Type))
+	}
+}
+
+func (f *Frontend) writeLine(data []byte) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_, _ = f.output.Write(data)
+	_, _ = f.output.Write([]byte("\n"))
 }
 
 func (f *Frontend) emitWarning(msg string) {
@@ -175,10 +243,7 @@ func (f *Frontend) emitWarning(msg string) {
 	if err != nil {
 		return
 	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	_, _ = f.output.Write(data)
-	_, _ = f.output.Write([]byte("\n"))
+	f.writeLine(data)
 }
 
 // SteerCh implements agent.Frontend. The headless frontend does not support

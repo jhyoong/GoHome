@@ -524,9 +524,9 @@ func main() {
 	if *prompt != "" {
 		var hfe *headless.Frontend
 		if *prompt == "-" {
-			hfe = headless.NewInteractiveFrontend(os.Stdin, true, os.Stdout)
+			hfe = headless.NewInteractiveFrontend(os.Stdin, true, os.Stdout, headless.Options{Policy: headless.PolicyYolo, Stderr: os.Stderr})
 		} else {
-			hfe = headless.NewFrontend(*prompt, *verbose, os.Stdout)
+			hfe = headless.NewFrontend(*prompt, *verbose, os.Stdout, headless.Options{Policy: headless.PolicyYolo, Stderr: os.Stderr})
 		}
 		hfe.SetMainSession(sess.ID)
 

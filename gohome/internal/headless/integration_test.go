@@ -31,7 +31,7 @@ func (c *fakeClient) Stream(_ context.Context, _ common.Request) (<-chan common.
 
 func TestHeadless_EndToEnd(t *testing.T) {
 	var buf bytes.Buffer
-	fe := headless.NewFrontend("say hello", false, &buf)
+	fe := headless.NewFrontend("say hello", false, &buf, headless.Options{Policy: headless.PolicyYolo})
 
 	client := &fakeClient{response: "Hello!"}
 	dir := t.TempDir()
@@ -81,7 +81,7 @@ func TestHeadless_Interactive_MultiTurn(t *testing.T) {
 			"{\"type\":\"exit\"}\n",
 	)
 	var buf bytes.Buffer
-	fe := headless.NewInteractiveFrontend(input, true, &buf)
+	fe := headless.NewInteractiveFrontend(input, true, &buf, headless.Options{Policy: headless.PolicyYolo})
 
 	client := &fakeClient{response: "Hello!"}
 	dir := t.TempDir()
