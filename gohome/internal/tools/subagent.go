@@ -27,7 +27,8 @@ func (t *subagentTool) Name() string { return "subagent" }
 
 func (t *subagentTool) Description() string {
 	return "Spawn an isolated subagent to execute a well-scoped task. " +
-		"The subagent runs sequentially, has access to the same tools (except subagent itself), " +
+		"Subagents run one at a time, not in parallel: several subagent calls in one message run one after another. " +
+		"The subagent has access to the same tools (except subagent itself), " +
 		"and its result is the text of its final assistant message. " +
 		"Use for tasks that benefit from a clean context and focused system prompt."
 }

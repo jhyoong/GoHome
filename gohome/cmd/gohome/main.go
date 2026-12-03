@@ -257,6 +257,13 @@ func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelCo
 	return ctxWin, nil
 }
 
+// defaultSystemPrompt is used when settings.systemPrompt is empty. What it
+// says about subagents must match the subagent tool description.
+const defaultSystemPrompt = `You are gohome, an AI coding assistant. You help users with software development tasks.
+You have access to tools for reading and writing files, running shell commands, and spawning subagents.
+A subagent runs a well-scoped task in a clean context. Subagents run one at a time, not in parallel: several subagent calls in one message run one after another.
+Be concise and precise. Ask for clarification when requirements are ambiguous.`
+
 // maskedAPIKey replaces a literal apiKey in --config output.
 const maskedAPIKey = "********"
 
@@ -513,9 +520,7 @@ func main() {
 		g := guard.NewGuard(wl, hfe, dl)
 		g.SetYolo(*yolo)
 
-		systemPrompt := `You are gohome, an AI coding assistant. You help users with software development tasks.
-You have access to tools for reading and writing files, running shell commands, and spawning subagents for parallel work.
-Be concise and precise. Ask for clarification when requirements are ambiguous.`
+		systemPrompt := defaultSystemPrompt
 		if settings.SystemPrompt != "" {
 			systemPrompt = settings.SystemPrompt
 		}
@@ -710,9 +715,7 @@ Be concise and precise. Ask for clarification when requirements are ambiguous.`
 	fe.SetProgram(p)
 
 	// Build agent.
-	systemPrompt := `You are gohome, an AI coding assistant. You help users with software development tasks.
-You have access to tools for reading and writing files, running shell commands, and spawning subagents for parallel work.
-Be concise and precise. Ask for clarification when requirements are ambiguous.`
+	systemPrompt := defaultSystemPrompt
 	if settings.SystemPrompt != "" {
 		systemPrompt = settings.SystemPrompt
 	}
