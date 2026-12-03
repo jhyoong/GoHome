@@ -132,10 +132,11 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		}
 
 	case agent.EventToolDenied:
-		sv.Timeline = append(sv.Timeline, TimelineEntry{
-			Kind: KindNotice,
-			Text: "Tool call denied. Waiting for your input.",
-		})
+		text := "Tool call denied. Waiting for your input."
+		if sv.Depth > 0 {
+			text = "Tool call denied. The subagent stopped; the main session continues."
+		}
+		sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindNotice, Text: text})
 		sv.InFlight = sv.Depth == 0 && m.mainRuns > 0
 
 	case agent.EventUsageUpdated:
