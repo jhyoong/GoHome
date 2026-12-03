@@ -37,7 +37,7 @@ Date: 2026-12-03. Branch `fix/todo-batch` (TODO items 3-12). Branch binary and `
 
 - The E2E tests failed to build after `ContextWindow` moved from `CompactConfig` to `ModelSettings`. Fixed on the branch. CI does not vet the `e2e` tag yet (follow-up 104).
 - `TestE2EShellTool` is flaky on `main` and the branch. Follow-up 105.
-- The `gohome-full-test` skill's `compact.sh` copies the model config from `--config`. With literal keys now masked, the copy gets `********` as the key. For this run, a scratch copy read the config from the `main` binary. The skill script needs a change (not a gohome bug).
+- The `gohome-full-test` skill's `compact.sh` copies the model config from `--config`. With literal keys now masked, the copy gets `********` as the key. For this run, a scratch copy read the config from the `main` binary. Fixed afterwards: `compact.sh` now reads the model from `~/.gohome/settings.json` directly, and a re-run with local-openai passed (4 compactions, all 4 files). Not a gohome bug.
 - In one anthropic compaction run, the model wrote `notes4.txt` before `notes3.txt` after a compaction, then wrote `notes3.txt` later. All files exist and the summaries match the log. One "Compaction skipped: the summary was not shorter" notice, as designed.
 
 ## Not tested
