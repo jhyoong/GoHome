@@ -389,10 +389,9 @@ func TestBuildAnthropicBody_MaxTokensNegative(t *testing.T) {
 	}
 }
 
-// TestBuildAnthropicBody_InvalidToolInput verifies that a history holding a
-// tool_use block with invalid (truncated) input JSON still encodes, with the
-// input replaced by {}.
-func TestBuildAnthropicBody_InvalidToolInput(t *testing.T) {
+// TestBuildAnthropicBody_EmptyToolInput verifies that a tool_use block with
+// empty input JSON encodes with the input set to {}.
+func TestBuildAnthropicBody_EmptyToolInput(t *testing.T) {
 	req := common.Request{
 		Model: "claude-3-5-haiku-20241022",
 		Messages: []common.Message{
@@ -401,7 +400,7 @@ func TestBuildAnthropicBody_InvalidToolInput(t *testing.T) {
 				Kind:      common.BlockToolUse,
 				ToolUseID: "toolu_01",
 				ToolName:  "shell",
-				InputJSON: `{"command": "rm -rf build`,
+				InputJSON: "",
 			}}},
 			{Role: common.RoleTool, Content: []common.Block{{
 				Kind:       common.BlockToolResult,

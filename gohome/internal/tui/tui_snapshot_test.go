@@ -329,6 +329,7 @@ func TestSnapshots(t *testing.T) {
 		child := session.NewSession("main-sub-1", "/tmp", "m", "e")
 		child.Depth = 1
 		child.ParentID = "main"
+		child.ParentToolUseID = "tu1"
 		child.History = []common.Message{
 			{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "investigate"}}},
 			{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "Subagent result text."}}},

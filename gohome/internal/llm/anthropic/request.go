@@ -196,12 +196,9 @@ func translateAssistantMessage(m common.Message) (anthropicMessage, error) {
 		case common.BlockRedactedThinking:
 			content = append(content, anthropicRedactedThinkingBlock{Type: "redacted_thinking", Data: b.Data})
 		case common.BlockToolUse:
-			// Invalid input (e.g. a truncated call saved by an older version)
-			// would fail to marshal and break every later request, so send {}.
-			var inputRaw json.RawMessage
-			if b.InputJSON != "" && json.Valid([]byte(b.InputJSON)) {
-				inputRaw = json.RawMessage(b.InputJSON)
-			} else {
+			// The agent stores invalid input as {}, but input can be empty.
+			inputRaw := json.RawMessage(b.InputJSON)
+			if b.InputJSON == "" {
 				inputRaw = json.RawMessage("{}")
 			}
 			content = append(content, anthropicToolUseBlock{
