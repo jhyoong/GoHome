@@ -239,3 +239,24 @@ func TestValidatePatternMoreInterpreters(t *testing.T) {
 		t.Errorf("Rscript script: got %q, %v; want warning, nil", w, err)
 	}
 }
+
+// A command that starts with NAME=value is allowed only by a rule that names
+// that assignment.
+func TestAllowsLeadingAssignmentNeedsNamedRule(t *testing.T) {
+	for _, tc := range []struct {
+		rule, cmd string
+		want      bool
+	}{
+		{"^ls.*", "ls=1 bash -c 'id'", false},
+		{"^ls.*", "FOO=1 ls", false},
+		{"^ls", "ls -la", true},
+		{"^GIT_PAGER=cat git", "GIT_PAGER=cat git log", true},
+		{`^PYTHONPATH=\. python script\.py$`, "PYTHONPATH=. python script.py", true},
+		{"^GIT_PAGER=cat git", "FOO=1 GIT_PAGER=cat git log", false},
+	} {
+		wl, _ := Compile(WhitelistFile{Shell: []string{tc.rule}}, WhitelistFile{}, "")
+		if got := wl.Allows("shell", shellInput(tc.cmd)); got != tc.want {
+			t.Errorf("rule %q: Allows(%q) = %v, want %v", tc.rule, tc.cmd, got, tc.want)
+		}
+	}
+}

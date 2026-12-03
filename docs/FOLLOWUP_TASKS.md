@@ -44,7 +44,6 @@ Minor items found while reviewing the D1-D9 fixes (plan: `docs/old/2026-10-17-da
 
 ### Approval and guard (found in the approval/guard review)
 106. **`git --exec-path` and `git log --output` are not checked by the whitelist.** Like `git -c`, they can run other programs or write files, but a matching `^git` rule still allows them.
-107. **A loose partial first word can become a `NAME=value` word.** `^ls.*` is accepted and matches `ls=1 bash -c 'id'`. Refuse a loose rule whose first word is only partly known, or check leading assignments at match time.
 
 ## Design review (2026-12-02)
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"regexp/syntax"
 	"strings"
 	"sync"
 )
@@ -81,7 +82,16 @@ func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
 		if hasShellOperator(args.Command) || hasUnsafeForm(args.Command) {
 			return false
 		}
+		// A leading NAME=value word may only be allowed by a rule that names
+		// it, so a rule like "^ls.*" cannot match "ls=1 bash -c ...".
+		var assign string
+		if words, _ := splitWords(args.Command); len(words) > 0 && isAssignment(words[0]) {
+			assign = assignmentWord.FindString(words[0])
+		}
 		for _, re := range patterns {
+			if assign != "" && !strings.HasPrefix(rulePrefix(re), assign) {
+				continue
+			}
 			if matchesWholeWord(re, args.Command) {
 				return true
 			}
@@ -126,4 +136,15 @@ func (w *Whitelist) Warnings() []string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return append([]string(nil), w.warnings...)
+}
+
+// rulePrefix returns the literal text a compiled shell rule starts with, or
+// "" when it starts with a regex part or a top-level alternation.
+func rulePrefix(re *regexp.Regexp) string {
+	parsed, err := syntax.Parse(re.String(), syntax.Perl)
+	if err != nil {
+		return ""
+	}
+	prefix, _ := literalPrefix(parsed.Simplify())
+	return prefix
 }
