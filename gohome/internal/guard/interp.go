@@ -162,14 +162,19 @@ func isFlagValue(words []string, i, j int, cmd string) bool {
 
 // splitWords splits s into words the way the shell would: blanks outside
 // quotes separate words, and quote characters and escaping backslashes are
-// removed. open reports whether s ends inside a quote or after a backslash.
+// removed ($'...' and $"..." count as quotes). open reports whether s ends
+// inside a quote or after a backslash.
 func splitWords(s string) (words []string, open bool) {
 	var sb strings.Builder
 	inWord := false
 	var quote rune
 	escaped := false
-	for _, r := range s {
+	rs := []rune(s)
+	for i, r := range rs {
 		switch {
+		case r == '$' && quote == 0 && !escaped && i+1 < len(rs) && (rs[i+1] == '\'' || rs[i+1] == '"'):
+			// $'...' and $"..." are quotes too; drop the $.
+			inWord = true
 		case escaped:
 			sb.WriteRune(r)
 			escaped = false
@@ -324,26 +329,68 @@ var findUnsafe = wordSet("-fls -exec -execdir -ok -okdir -delete -fprint -fprint
 
 // hasUnsafeForm reports whether a command that matched the whitelist uses a
 // form that runs other commands or writes files: find with an action flag, or
-// git with -c or --config-env before the subcommand.
+// git with -c or --config-env before the subcommand. The check applies to
+// every word that may be the command: the first word after leading NAME=value
+// words and after wrappers with their flags and values.
 func hasUnsafeForm(cmd string) bool {
-	fields := strings.Fields(cmd)
-	if len(fields) == 0 {
-		return false
+	words, _ := splitWords(cmd)
+	for _, i := range commandStarts(words) {
+		if unsafeAt(words, i) {
+			return true
+		}
 	}
-	for i := range fields {
-		fields[i] = stripQuotes(fields[i])
+	return false
+}
+
+// commandStarts returns the indexes of words that may be the command word:
+// leading NAME=value words are skipped, and for a wrapper the wrapped command
+// is followed. A word that may be either a flag value or the wrapped command
+// counts as both.
+func commandStarts(words []string) []int {
+	seen := make(map[int]bool)
+	var out []int
+	var walk func(i int)
+	walk = func(i int) {
+		for i < len(words) && isAssignment(words[i]) {
+			i++
+		}
+		if i >= len(words) || seen[i] {
+			return
+		}
+		seen[i] = true
+		out = append(out, i)
+		kind, cmd := commandKind(normWord(words[i]))
+		if kind != "wrapper" {
+			return
+		}
+		for j := i + 1; j < len(words); j++ {
+			if isWrapperArg(words[j]) {
+				continue
+			}
+			walk(j)
+			if !isFlagValue(words, i, j, cmd) {
+				return
+			}
+		}
 	}
-	cmdName, _ := normWord(fields[0])
-	switch cmdName {
+	walk(0)
+	return out
+}
+
+// unsafeAt reports whether the command starting at words[i] is a find with an
+// action flag or a git with -c or --config-env before the subcommand.
+func unsafeAt(words []string, i int) bool {
+	name, _ := normWord(words[i])
+	switch name {
 	case "find":
-		for _, f := range fields[1:] {
+		for _, f := range words[i+1:] {
 			if _, bad := findUnsafe[f]; bad {
 				return true
 			}
 		}
 	case "git":
-		for i := 1; i < len(fields); i++ {
-			f := fields[i]
+		for k := i + 1; k < len(words); k++ {
+			f := words[k]
 			if !strings.HasPrefix(f, "-") {
 				break
 			}
@@ -352,7 +399,7 @@ func hasUnsafeForm(cmd string) bool {
 			}
 			switch f {
 			case "-C", "--git-dir", "--work-tree", "--namespace":
-				i++ // these take a separate argument
+				k++ // these take a separate argument
 			}
 		}
 	}

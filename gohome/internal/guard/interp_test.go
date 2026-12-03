@@ -204,3 +204,27 @@ func TestAssignmentRulesDoNotWhitelistCode(t *testing.T) {
 		}
 	}
 }
+
+// The find and git checks apply to the command reached after NAME=value
+// words and wrappers.
+func TestAllowsMatchTimeChecksAfterWrappers(t *testing.T) {
+	wl, _ := Compile(WhitelistFile{Shell: []string{"^nice -n 5 find", "^timeout 60 git", "^GIT_PAGER=cat git", "^env FOO=1 find", "^GIT_PAGER='a b' git", "^xargs -0 find"}}, WhitelistFile{}, "")
+	for cmd, want := range map[string]bool{
+		"nice -n 5 find . -exec rm {} +":      false,
+		"nice -n 5 find . -name x":            true,
+		"timeout 60 git -c core.pager=id log": false,
+		"timeout 60 git log":                  true,
+		"GIT_PAGER=cat git -c alias.x=!id x":  false,
+		"GIT_PAGER=cat git log":               true,
+		"env FOO=1 find . -delete":            false,
+		"env FOO=1 find . -name x":            true,
+		"GIT_PAGER='a b' git -c x log":        false,
+		"xargs -0 find . -delete":             false,
+		"env FOO=1 find . $'-delete'":         false,
+		`timeout 60 git $"-c" x log`:          false,
+	} {
+		if got := wl.Allows("shell", shellInput(cmd)); got != want {
+			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
+		}
+	}
+}
