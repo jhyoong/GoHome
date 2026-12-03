@@ -13,21 +13,22 @@ import (
 //
 //  1. Non-shell tool -> "".
 //  2. Empty command -> "".
-//  3. Tokens[0] in {npm, pnpm, yarn} AND len>=2 AND tokens[1]=="run":
-//     take first 3 tokens (e.g. "npm run build").
-//     If tokens[1] != "run": take first 2 tokens (e.g. "npm install").
-//  4. Tokens[0] in {python, python3} AND len>=2 AND tokens[1]=="-m":
-//     take first 3 tokens (e.g. "python -m pytest").
-//     If tokens[1] != "-m": take first 2 tokens.
-//  5. Tokens[0] in {git, go, cargo, docker, kubectl, make, pip, pip3}:
-//     take first 2 tokens.
-//  6. Otherwise: take first 1 token only.
+//  3. The exact full command, ending with "$", for: sudo commands,
+//     interpreters and wrappers, destructive commands, python/python3 without
+//     -m, and one-word commands.
+//  4. Tokens[0] in {npm, pnpm, yarn} AND len>=3 AND tokens[1]=="run":
+//     first 3 tokens (e.g. "npm run build"); otherwise first 2 tokens.
+//  5. Tokens[0] in {python, python3} with -m: first 3 tokens
+//     (e.g. "python -m pytest").
+//  6. Tokens[0] in {git, go, cargo, docker, kubectl, make, pip, pip3}:
+//     first 2 tokens.
+//  7. Otherwise: first 2 tokens.
+//
+// The result is "" when ValidatePattern refuses it (for example an interpreter
+// run with a flag before the script word).
 //
 // Commands with a shell operator (see hasShellOperator) get no suggestion:
 // Allows never approves them, so the rule would never match.
-//
-// Sudo commands (any position) suggest the full command instead, ending
-// with "$" so extra arguments are not covered.
 //
 // Commands with control characters other than tab get no suggestion: the
 // TUI cannot show such a pattern faithfully.
@@ -50,14 +51,39 @@ func Suggest(tool string, inputJSON []byte) string {
 		return ""
 	}
 
-	// A sudo suggestion is the full command: a "^sudo" prefix would pre-approve
-	// every sudo command.
-	if IsSudoCommand(args.Command) {
-		return "^" + regexp.QuoteMeta(strings.TrimSpace(args.Command)) + "$"
+	// Some commands get the exact full command: a prefix rule would
+	// pre-approve far more than the user saw.
+	var pat string
+	if IsSudoCommand(args.Command) || needsFullCommand(tokens) {
+		pat = "^" + regexp.QuoteMeta(strings.TrimSpace(args.Command)) + "$"
+	} else {
+		pat = "^" + regexp.QuoteMeta(buildPrefix(tokens))
 	}
+	if _, err := ValidatePattern(pat); err != nil {
+		return ""
+	}
+	return pat
+}
 
-	prefix := buildPrefix(tokens)
-	return "^" + regexp.QuoteMeta(prefix)
+// needsFullCommand reports whether the suggestion must be the exact command.
+func needsFullCommand(tokens []string) bool {
+	if len(tokens) == 1 {
+		return true
+	}
+	name, base := normWord(tokens[0])
+	if (name == "python" || name == "python3") && len(tokens) >= 3 && tokens[1] == "-m" {
+		return false
+	}
+	if kind, _ := commandKind(name, base); kind != "" {
+		return true
+	}
+	if _, ok := destructive[name]; ok {
+		return true
+	}
+	if _, ok := destructive[base]; ok {
+		return true
+	}
+	return false
 }
 
 // hasControlChar reports whether s contains a C0 control other than tab,
@@ -87,16 +113,13 @@ func buildPrefix(tokens []string) string {
 		return join(tokens, 2)
 
 	case "python", "python3":
-		if len(tokens) >= 3 && tokens[1] == "-m" {
-			return join(tokens, 3)
-		}
-		return join(tokens, 2)
+		return join(tokens, 3) // only reached with -m
 
 	case "git", "go", "cargo", "docker", "kubectl", "make", "pip", "pip3":
 		return join(tokens, 2)
 
 	default:
-		return tokens[0]
+		return join(tokens, 2)
 	}
 }
 
