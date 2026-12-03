@@ -46,6 +46,12 @@ Minor items found while reviewing the D1-D9 fixes (plan: `docs/old/2026-10-17-da
 106. **`git --exec-path` and `git log --output` are not checked by the whitelist.** Like `git -c`, they can run other programs or write files, but a matching `^git` rule still allows them.
 107. **Match the whitelist on a parsed command.** Whitelist matching works on raw shell text, and review keeps finding expansion forms that hide banned flags or commands (ANSI-C quotes, assignments, brace expansion, globs such as `find . -delet[e]`). Consider matching on a parsed command (for example with mvdan.cc/sh) instead.
 
+### Approval and guard (found in the approval/guard live test)
+108. **The E2E suite does not compile on `feat/approval-guard`.** `gohome/test/e2e/smoke_test.go` calls `headless.NewInteractiveFrontend` with 3 arguments at two places (lines 276 and 960); it now needs a 4th `headless.Options`. Passing `headless.Options{Policy: headless.PolicyYolo}` makes all tests pass. `main` compiles. Item 104 (`go vet -tags e2e` in CI) would catch this.
+109. **Refused-call lines for file tools show no path.** Headless prints `gohome: denied read: read` and `gohome: denied write: write`. `summaryFor` only knows `shell`, `web_search` and `web_fetch`. Add the `path` for `read`, `write` and `edit`.
+110. **The approval menu footer says `Esc: deny`.** With three deny options, it should say `Esc: deny and stop`, as the README does.
+111. **The live subagent view does not show the task.** When a subagent runs, its view starts with the first thinking or tool line. A resumed task is also not shown. After `--resume`, each task is shown as a user message. Seen on `main` too.
+
 ## Design review (2026-12-02)
 
 Source: `docs/reviews/2026-12-02-past-design-decisions.md`. Section and item IDs in brackets refer to that file. Items that need design work say so.
