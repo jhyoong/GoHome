@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<!-- Hand-written landing page for GitHub Pages. flowchart.html and gallery.html are generated; this file is not. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gohome design docs</title>
+<style>
+  :root {
+    --bg: #15161a;
+    --term: #1a1b1e;
+    --text: #d4d4d4;
+    --bright: #eeeeee;
+    --dim: #7a7d85;
+    --blue: #5fafff;
+    --tan: #d7af87;
+    --green: #0dbc79;
+    --mono: "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.6 var(--sans);
+  }
+  main {
+    max-width: 46rem;
+    margin: 0 auto;
+    padding: 4rem 1.5rem 3rem;
+  }
+  .session {
+    font: 0.95rem/1.5 var(--mono);
+    color: var(--dim);
+    margin: 0 0 2.5rem;
+  }
+  .session b {
+    color: var(--blue);
+    background: #00005f;
+    padding: 0.1rem 0.5rem;
+    font-weight: 700;
+  }
+  h1 {
+    font: 700 clamp(1.5rem, 4vw, 2.1rem)/1.3 var(--mono);
+    color: var(--bright);
+    margin: 0 0 0.5rem;
+    padding: 0.9rem 1.1rem;
+    background: #303030;
+  }
+  h1 .prompt { color: var(--blue); margin-right: 0.6ch; }
+  h1 .cursor {
+    display: inline-block;
+    width: 0.55em;
+    height: 1.05em;
+    margin-left: 0.3ch;
+    vertical-align: -0.15em;
+    background: var(--text);
+    animation: blink 1.1s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { h1 .cursor { animation: none; } }
+
+  .reply { margin: 2rem 0 0; }
+  .entry { position: relative; padding-left: 1.6rem; margin: 0 0 2.25rem; }
+  .entry::before {
+    content: "\25CF";
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: var(--bright);
+    font-family: var(--mono);
+  }
+  .entry.page::before { color: var(--green); }
+  .entry > p { margin: 0; color: var(--bright); }
+
+  h2 {
+    font: 700 1.15rem/1.5 var(--mono);
+    color: var(--bright);
+    margin: 0;
+  }
+  h2 a { color: inherit; text-decoration: none; }
+  h2 a:hover { color: var(--blue); }
+  h2 .file { color: var(--dim); font-weight: 400; margin-left: 1ch; }
+
+  .detail {
+    margin: 0.5rem 0 0;
+    padding: 0 0 0 1.1rem;
+    border-left: 1px solid #3a3c42;
+  }
+  .detail p { margin: 0 0 0.75rem; max-width: 62ch; }
+  .detail ul { margin: 0 0 0.75rem; padding-left: 1.1rem; max-width: 62ch; }
+  .detail li { margin: 0.2rem 0; }
+  code {
+    font: 0.88em var(--mono);
+    color: var(--tan);
+    background: #262626;
+    padding: 0.05rem 0.3rem;
+  }
+  .open {
+    display: inline-block;
+    margin-top: 0.25rem;
+    padding: 0.35rem 0.9rem;
+    font: 600 0.95rem var(--mono);
+    color: var(--bg);
+    background: var(--blue);
+    text-decoration: none;
+  }
+  .open:hover { background: var(--bright); }
+  a:focus-visible { outline: 2px solid var(--tan); outline-offset: 3px; }
+
+  footer {
+    margin-top: 3rem;
+    padding-top: 1rem;
+    border-top: 1px solid #2a2c31;
+    font-size: 0.9rem;
+    color: var(--dim);
+  }
+  footer a { color: var(--blue); }
+  @media (max-width: 30rem) {
+    main { padding-top: 2.5rem; }
+    h2 .file { display: block; margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <p class="session">Session: <b>design docs</b></p>
+
+  <h1><span class="prompt">&gt;</span>how does gohome work?<span class="cursor" aria-hidden="true"></span></h1>
+
+  <div class="reply">
+    <div class="entry">
+      <p>gohome is a terminal coding agent written in Go. These two pages show how it decides what to do and what you see in the terminal while it works. Both are built from the code by tests, so they match the current version.</p>
+    </div>
+
+    <section class="entry page">
+      <h2><a href="flowchart.html">Event flow</a><span class="file">flowchart.html</span></h2>
+      <div class="detail">
+        <p>A map of every decision gohome makes, from startup to the end of a run: the agent loop, tool calls, the approval guard, approval prompts, subagents, slash commands, session changes and headless mode.</p>
+        <ul>
+          <li>Start at the overview and click an area to open its diagram.</li>
+          <li>Nodes with a blue border open the TUI screen for that state.</li>
+          <li>Dashed nodes jump to the area an arrow leads to.</li>
+          <li>Each node names the Go function it describes.</li>
+        </ul>
+        <p>The diagrams are drawn by Mermaid, so this page needs an internet connection.</p>
+        <a class="open" href="flowchart.html">Open the flowchart</a>
+      </div>
+    </section>
+
+    <section class="entry page">
+      <h2><a href="gallery.html">TUI gallery</a><span class="file">gallery.html</span></h2>
+      <div class="detail">
+        <p>How each kind of timeline entry looks in the terminal: prompts, replies, thinking, tool calls, edit diffs, subagents, notices and turn stats. Each one is shown at 80 and 120 columns, and tool and thinking entries are shown both collapsed and expanded.</p>
+        <p>Use it to review how the interface looks without running gohome.</p>
+        <a class="open" href="gallery.html">Open the gallery</a>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <p>Regenerate both pages with <code>go test ./gohome/internal/tui/ -run 'TestGallery|TestFlowchart' -gallery -flowchart</code>. CI fails if they are out of date. Source: <a href="https://github.com/jhyoong/GoHome">github.com/jhyoong/GoHome</a>.</p>
+  </footer>
+</main>
+</body>
+</html>

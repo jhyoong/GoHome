@@ -32,6 +32,10 @@ go test ./gohome/internal/tui/ -run TestSnapshots
 # Update golden snapshot files
 go test ./gohome/internal/tui/ -run TestSnapshots -update
 
+# Regenerate docs/design/gallery.html and docs/design/flowchart.html
+# (CI fails if the committed files are stale)
+go test ./gohome/internal/tui/ -run 'TestGallery|TestFlowchart' -gallery -flowchart
+
 # E2E tests (requires live LLM endpoint, never runs in CI)
 go test -tags e2e ./gohome/test/e2e/ \
   -run TestE2ESmokeRoundtrip
@@ -95,3 +99,5 @@ Set `GOHOME_DEBUG=1` to enable debug-level structured JSON logging to `~/.gohome
 ## Ways of working
 
 Investigations, reviews and findings all go into docs/reviews. Subsequent work is then refined and added to either FOLLOWUP_TASKS for future work, or TODO for work to be done next. GOAL.md is for grounding the project direction and core features. Core decisions made are recorded in ADR.md, however, this can be modified as the project grows.
+
+`docs/design/flowchart.html` maps every decision in the event flow, with links to TUI screens. When a change adds or changes a decision path (guard, agent loop, tool dispatch, approvals, subagents, slash commands), update the flowchart nodes in `gohome/internal/tui/flowchart_nodes_*_test.go` and regenerate `docs/design/`. Tests fail when a node's code anchor disappears or a fixed list (events, outcomes, reasons, tools, slash commands, policies) gains a value no node covers. CI fails if the generated pages are stale.

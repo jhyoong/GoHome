@@ -298,6 +298,7 @@ pre.term { background:#1a1b1e; color:#d4d4d4; font-family: "SF Mono", Menlo, Con
 
   <span style="color:#d787ff">●</span> <span style="font-weight:bold">subagent</span> <span style="color:#808080">review the parser change</span><span style="color:#808080"> · 41.0s</span>
     <span style="color:#585858">│</span> The change is correct. No other callers use the EOF token.
+    <span style="color:#585858">│</span> <span style="color:#808080">subagent sub-1</span>
     <span style="color:#585858">└</span> <span style="color:#808080">ctrl+→ to view</span>
 
       <span style="color:#87d787">●</span> <span style="color:#808080">read</span> <span style="color:#808080">parser/parser.go</span><span style="color:#808080"> · 3ms</span>
@@ -319,6 +320,7 @@ pre.term { background:#1a1b1e; color:#d4d4d4; font-family: "SF Mono", Menlo, Con
 
   <span style="color:#d787ff">●</span> <span style="font-weight:bold">subagent</span> <span style="color:#808080">review the parser change</span><span style="color:#808080"> · 41.0s</span>
     <span style="color:#585858">│</span> The change is correct. No other callers use the EOF token.
+    <span style="color:#585858">│</span> <span style="color:#808080">subagent sub-1</span>
     <span style="color:#585858">└</span> <span style="color:#808080">ctrl+→ to view</span>
 
       <span style="color:#87d787">●</span> <span style="color:#808080">read</span> <span style="color:#808080">parser/parser.go</span><span style="color:#808080"> · 3ms</span>
@@ -482,8 +484,7 @@ pre.term { background:#1a1b1e; color:#d4d4d4; font-family: "SF Mono", Menlo, Con
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section><h2>long session · 80 cols</h2>
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="opacity:0.6">    </span><span style="color:#585858;opacity:0.6">│</span> <span style="color:#6c6c6c">40</span>    
-    <span style="color:#585858">│</span> <span style="color:#6c6c6c">41</span>    func Parse(s string) []Token {
+<span style="opacity:0.6">    </span><span style="color:#585858;opacity:0.6">│</span> <span style="color:#6c6c6c">41</span>    func Parse(s string) []Token {
     <span style="color:#585858">│</span> <span style="color:#ffafaf;background:#5f0000">42  -     return lex(s)</span><span style="color:#ffafaf;background:#5f0000">                                                   </span>
     <span style="color:#585858">│</span> <span style="color:#afd7af;background:#005f00">42  +     if s == &quot;&quot; {</span><span style="color:#afd7af;background:#005f00">                                                    </span>
     <span style="color:#585858">│</span> <span style="color:#afd7af;background:#005f00">43  +         return nil</span><span style="color:#afd7af;background:#005f00">                                                  </span>
@@ -493,6 +494,7 @@ pre.term { background:#1a1b1e; color:#d4d4d4; font-family: "SF Mono", Menlo, Con
 
   <span style="color:#d787ff">●</span> <span style="font-weight:bold">subagent</span> <span style="color:#808080">review the parser change</span><span style="color:#808080"> · 41.0s</span>
     <span style="color:#585858">│</span> The change is correct. No other callers use the EOF token.
+    <span style="color:#585858">│</span> <span style="color:#808080">subagent sub-1</span>
     <span style="color:#585858">└</span> <span style="color:#808080">ctrl+→ to view</span>
 
       <span style="color:#87d787">●</span> <span style="color:#808080">read</span> <span style="color:#808080">parser/parser.go</span><span style="color:#808080"> · 3ms</span>
@@ -521,8 +523,7 @@ pre.term { background:#1a1b1e; color:#d4d4d4; font-family: "SF Mono", Menlo, Con
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section><h2>long session · 120 cols</h2>
 <pre class="term" style="width:120ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="opacity:0.6">    </span><span style="color:#585858;opacity:0.6">│</span> <span style="color:#6c6c6c">40</span>    
-    <span style="color:#585858">│</span> <span style="color:#6c6c6c">41</span>    func Parse(s string) []Token {
+<span style="opacity:0.6">    </span><span style="color:#585858;opacity:0.6">│</span> <span style="color:#6c6c6c">41</span>    func Parse(s string) []Token {
     <span style="color:#585858">│</span> <span style="color:#ffafaf;background:#5f0000">42  -     return lex(s)</span><span style="color:#ffafaf;background:#5f0000">                                                                                           </span>
     <span style="color:#585858">│</span> <span style="color:#afd7af;background:#005f00">42  +     if s == &quot;&quot; {</span><span style="color:#afd7af;background:#005f00">                                                                                            </span>
     <span style="color:#585858">│</span> <span style="color:#afd7af;background:#005f00">43  +         return nil</span><span style="color:#afd7af;background:#005f00">                                                                                          </span>
@@ -532,6 +533,7 @@ pre.term { background:#1a1b1e; color:#d4d4d4; font-family: "SF Mono", Menlo, Con
 
   <span style="color:#d787ff">●</span> <span style="font-weight:bold">subagent</span> <span style="color:#808080">review the parser change</span><span style="color:#808080"> · 41.0s</span>
     <span style="color:#585858">│</span> The change is correct. No other callers use the EOF token.
+    <span style="color:#585858">│</span> <span style="color:#808080">subagent sub-1</span>
     <span style="color:#585858">└</span> <span style="color:#808080">ctrl+→ to view</span>
 
       <span style="color:#87d787">●</span> <span style="color:#808080">read</span> <span style="color:#808080">parser/parser.go</span><span style="color:#808080"> · 3ms</span>
