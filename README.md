@@ -435,7 +435,7 @@ The caller answers on stdin with a line that has the same `id`:
 {"type":"approval_response","id":"<tool use id>","decision":"allow"}
 ```
 
-`decision` is `allow`, `deny` (refuse the call and continue) or `deny_stop` (refuse the call and end the run). For a sudo command, an `allow` response can carry `"sudo_password"`. `user_message` lines sent while a request is open are queued, and `exit` ends the run. There is no "allow always" in headless mode.
+`decision` is `allow`, `deny` (refuse the call and continue) or `deny_stop` (refuse the call and end the run). Inside a subagent, `deny_stop` ends only that subagent; the parent gets the result and continues. For a sudo command, an `allow` response can carry `"sudo_password"`. `user_message` lines sent while a request is open are queued, and `exit` ends the run. There is no "allow always" in headless mode.
 
 **Sudo.** Set `GOHOME_SUDO_PASSWORD` to let sudo commands run. gohome reads it at startup and removes it from its own environment, so child processes do not inherit it. Without it, sudo calls are refused (in `ask` mode the caller is asked for the password). The TUI ignores this variable.
 
