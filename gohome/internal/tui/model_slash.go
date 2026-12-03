@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -279,90 +278,28 @@ func (m *Model) slashPalette() string {
 
 // LoadResumedSession shows a resumed session in the focused view and adds a
 // view for each of its subagent children, the same way live subagents
-// appear. A child is first linked to the subagent tool entry whose tool_use
-// ID the child recorded, when exactly one unlinked entry has that ID. Other
-// children are linked to the entry whose raw task equals the child's first
-// user message (newest first, so a repeated task links newest child to newest
-// entry). Children with no match take the remaining unlinked entries from the
-// end of the timeline backward, as live linking does. Entries with no match
-// stay unlinked; unlinked children still get a view. All children are marked
-// completed, so they are read-only.
+// appear. A child is linked to the subagent tool entry whose tool_use ID the
+// child recorded (ParentToolUseID). Children with no matching entry, for
+// example after compaction removed it, still get a view but stay unlinked.
+// All children are marked completed, so they are read-only.
 func (m *Model) LoadResumedSession(id string, history []common.Message, children []*session.Session) {
 	sv := m.getOrCreateSession(id, 0)
 	sv.Timeline = historyToTimeline(history)
-
-	link := func(i int, childID string) {
-		sv.Timeline[i].ChildSessionID = childID
-		m.childToParent[childID] = id
-	}
-	unlinkedSubagent := func(i int) bool {
-		e := &sv.Timeline[i]
-		return e.Kind == KindTool && e.ToolName == "subagent" && e.ChildSessionID == ""
-	}
-
-	// Timeline text is sanitized, so read each task from the raw history.
-	rawTask := map[string]string{}
-	for _, msg := range history {
-		for _, b := range msg.Content {
-			if b.Kind == common.BlockToolUse && b.ToolUseID != "" {
-				rawTask[b.ToolUseID] = subagentTask(b.InputJSON)
-			}
-		}
-	}
-	entryTask := func(i int) string {
-		e := &sv.Timeline[i]
-		if e.ToolUseID != "" {
-			return rawTask[e.ToolUseID]
-		}
-		return subagentTask(e.Text)
-	}
 
 	for _, child := range children {
 		childSV := m.getOrCreateSession(child.ID, 1)
 		childSV.Timeline = historyToTimeline(child.History)
 		childSV.InFlight = false
 		childSV.Completed = true
-	}
 
-	var byTask []*session.Session
-	for _, child := range children {
-		found, hits := -1, 0
+		if child.ParentToolUseID == "" {
+			continue
+		}
 		for i := range sv.Timeline {
-			if child.ParentToolUseID != "" && unlinkedSubagent(i) && sv.Timeline[i].ToolUseID == child.ParentToolUseID {
-				found = i
-				hits++
-			}
-		}
-		if hits == 1 {
-			link(found, child.ID)
-		} else {
-			byTask = append(byTask, child)
-		}
-	}
-
-	var unmatched []*session.Session
-	for c := len(byTask) - 1; c >= 0; c-- {
-		child := byTask[c]
-		task := firstUserText(child.History)
-		matched := false
-		for i := len(sv.Timeline) - 1; task != "" && i >= 0; i-- {
-			if unlinkedSubagent(i) && entryTask(i) == task {
-				link(i, child.ID)
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			unmatched = append(unmatched, child) // newest first
-		}
-	}
-
-	next := len(sv.Timeline) - 1
-	for _, child := range unmatched {
-		for ; next >= 0; next-- {
-			if unlinkedSubagent(next) {
-				link(next, child.ID)
-				next--
+			e := &sv.Timeline[i]
+			if e.Kind == KindTool && e.ToolName == "subagent" && e.ChildSessionID == "" && e.ToolUseID == child.ParentToolUseID {
+				e.ChildSessionID = child.ID
+				m.childToParent[child.ID] = id
 				break
 			}
 		}
@@ -373,35 +310,6 @@ func (m *Model) LoadResumedSession(id string, history []common.Message, children
 	m.cursor = len(sv.Timeline) - 1
 	m.chat.ScrollToBottom()
 	m.rebuildViewport()
-}
-
-// firstUserText returns the text of the first user message in history.
-func firstUserText(history []common.Message) string {
-	for _, msg := range history {
-		if msg.Role != common.RoleUser {
-			continue
-		}
-		var parts []string
-		for _, b := range msg.Content {
-			if b.Kind == common.BlockText {
-				parts = append(parts, b.Text)
-			}
-		}
-		return strings.Join(parts, "\n")
-	}
-	return ""
-}
-
-// subagentTask returns the task field of a subagent call's input JSON, or ""
-// if the input is not valid JSON.
-func subagentTask(inputJSON string) string {
-	var in struct {
-		Task string `json:"task"`
-	}
-	if json.Unmarshal([]byte(inputJSON), &in) != nil {
-		return ""
-	}
-	return in.Task
 }
 
 // isSlashCommand reports whether text starts with a known slash command.

@@ -28,17 +28,6 @@ const (
 
 var DefaultRetryBackoff = []time.Duration{250 * time.Millisecond, time.Second, 2 * time.Second}
 
-const DefaultAutoCompactPrompt = `You are summarizing a coding assistant conversation for context compaction.
-Produce a concise summary that preserves:
-- The user's current goal and any sub-tasks
-- Key decisions made and their reasoning
-- File paths and code changes discussed or made
-- Any pending work or unresolved issues
-- Tool results that are still relevant
-
-Be factual and specific. Do not add commentary or analysis.
-Write the summary as a narrative, not a bulleted list.`
-
 // EffectiveRenderThrottleMs resolves the renderThrottleMs setting: 0 means
 // use DefaultRenderThrottleMs, a negative value disables throttling (0).
 func EffectiveRenderThrottleMs(ms int) int {

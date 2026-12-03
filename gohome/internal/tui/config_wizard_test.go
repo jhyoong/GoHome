@@ -76,11 +76,28 @@ func TestConfigWizard_FullFlow(t *testing.T) {
 		w.HandleInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
 	}
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
-	if w.step != wizardStepConfigName {
-		t.Fatalf("after model name: step = %d, want %d", w.step, wizardStepConfigName)
+	if w.step != wizardStepContextWindow {
+		t.Fatalf("after model name: step = %d, want %d", w.step, wizardStepContextWindow)
 	}
 
-	// Step 6: type config name + Enter
+	// Step 6: context window. Text is rejected; a number moves on.
+	for _, r := range "big" {
+		w.HandleInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
+	if w.step != wizardStepContextWindow || w.errMsg == "" {
+		t.Fatalf("non-number context window: step = %d errMsg = %q, want to stay with an error", w.step, w.errMsg)
+	}
+	w.textBuf = ""
+	for _, r := range "200000" {
+		w.HandleInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
+	if w.step != wizardStepConfigName {
+		t.Fatalf("after context window: step = %d, want %d", w.step, wizardStepConfigName)
+	}
+
+	// Step 7: type config name + Enter
 	for _, r := range "claude" {
 		w.HandleInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
 	}
@@ -121,6 +138,9 @@ func TestConfigWizard_FullFlow(t *testing.T) {
 	if mc.Wire != config.WireAnthropic {
 		t.Errorf("wire: got %q, want anthropic", mc.Wire)
 	}
+	if mc.ContextWindow != 200000 {
+		t.Errorf("contextWindow: got %d, want 200000", mc.ContextWindow)
+	}
 	if mc.APIKeyEnv != "ANTHROPIC_API_KEY" {
 		t.Errorf("apiKeyEnv: got %q, want ANTHROPIC_API_KEY", mc.APIKeyEnv)
 	}
@@ -138,7 +158,7 @@ func TestConfigWizard_SudoCacheYes(t *testing.T) {
 	w := NewConfigWizard(func() {}, func(string) {})
 	w.outputPath = outPath
 	w.wire, w.baseURL, w.keySource, w.keyValue = "anthropic", "http://x", "env", "K"
-	w.modelName, w.configName = "m", "c"
+	w.modelName, w.ctxWindow, w.configName = "m", 32000, "c"
 	w.step = wizardStepSudoCache
 	w.buildStep()
 
@@ -243,7 +263,7 @@ func wizardAtConfirm(outPath string) *ConfigWizard {
 	w := NewConfigWizard(func() {}, func(string) {})
 	w.outputPath = outPath
 	w.wire, w.baseURL, w.keySource, w.keyValue = "anthropic", "http://x", "literal", "secret"
-	w.modelName, w.configName = "m", "c"
+	w.modelName, w.ctxWindow, w.configName = "m", 32000, "c"
 	w.step = wizardStepConfirm
 	w.buildStep()
 	return w
@@ -305,7 +325,7 @@ func TestConfigWizard_SaveFailureStaysAndShowsError(t *testing.T) {
 	w := NewConfigWizard(func() {}, func(string) { saved = true })
 	w.outputPath = filepath.Join(blocker, "settings.json") // parent is a file
 	w.wire, w.baseURL, w.keySource, w.keyValue = "anthropic", "http://x", "env", "K"
-	w.modelName, w.configName = "m", "c"
+	w.modelName, w.ctxWindow, w.configName = "m", 32000, "c"
 	w.step = wizardStepConfirm
 	w.buildStep()
 
@@ -378,7 +398,7 @@ func TestStartupWizard_ShowsDenylistOfferAfterSave(t *testing.T) {
 		t.Fatalf("activeModal = %T, want *ConfigWizard", m.activeModal)
 	}
 	w.wire, w.baseURL, w.keySource, w.keyValue = "anthropic", "http://x", "literal", "secret"
-	w.modelName, w.configName = "m", "c"
+	w.modelName, w.ctxWindow, w.configName = "m", 32000, "c"
 	w.step = wizardStepConfirm
 	w.buildStep()
 
@@ -432,7 +452,7 @@ func TestConfigWizard_DenylistShowsConfirmation(t *testing.T) {
 	}
 	want := filepath.Join(filepath.Dir(outPath), "denylist.json")
 	joined := StripAnsi(strings.Join(w.Render(200), "\n"))
-	if !strings.Contains(joined, "step 10/10") || !strings.Contains(joined, "Wrote "+want) {
+	if !strings.Contains(joined, "step 11/11") || !strings.Contains(joined, "Wrote "+want) {
 		t.Errorf("render missing confirmation:\n%s", joined)
 	}
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
@@ -471,5 +491,98 @@ func TestConfigWizard_BackspaceRemovesRune(t *testing.T) {
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyBackspace})
 	if w.textBuf != "caf" {
 		t.Errorf("textBuf = %q, want %q", w.textBuf, "caf")
+	}
+}
+
+// TestConfigWizard_SaveMergesExistingFile checks that saving from /config
+// keeps other keys and model configs already in settings.json.
+func TestConfigWizard_SaveMergesExistingFile(t *testing.T) {
+	outPath := filepath.Join(t.TempDir(), "settings.json")
+	existing := `{
+  "modelConfig": {
+    "old": {"wire": "openai", "baseURL": "http://old", "modelName": "old-m", "contextWindow": 8000}
+  },
+  "defaultModel": "old",
+  "shellTimeoutMs": 5000,
+  "webSearch": {"backend": "searxng", "baseURL": "http://s"},
+  "futureKey": 7
+}`
+	if err := os.WriteFile(outPath, []byte(existing), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w := wizardAtConfirm(outPath)
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter}) // Save
+	if w.step != wizardStepDenylistOffer {
+		t.Fatalf("step = %d, want %d (errMsg %q)", w.step, wizardStepDenylistOffer, w.errMsg)
+	}
+
+	data, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s config.Settings
+	if err := json.Unmarshal(data, &s); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if old := s.ModelConfig["old"]; old.BaseURL != "http://old" || old.ContextWindow != 8000 {
+		t.Errorf("old model config changed: %+v", old)
+	}
+	if _, ok := s.ModelConfig[w.configName]; !ok {
+		t.Errorf("new model config %q missing: %v", w.configName, s.ModelConfig)
+	}
+	if s.DefaultModel != w.configName {
+		t.Errorf("defaultModel = %q, want %q", s.DefaultModel, w.configName)
+	}
+	if s.ShellTimeoutMs != 5000 || s.WebSearch == nil || s.WebSearch.BaseURL != "http://s" {
+		t.Errorf("other settings lost: shellTimeoutMs=%d webSearch=%+v", s.ShellTimeoutMs, s.WebSearch)
+	}
+	var raw map[string]json.RawMessage
+	_ = json.Unmarshal(data, &raw)
+	if string(raw["futureKey"]) != "7" {
+		t.Errorf("unknown key futureKey lost: %s", data)
+	}
+}
+
+func TestConfigWizard_SaveRefusesInvalidFile(t *testing.T) {
+	outPath := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(outPath, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w := wizardAtConfirm(outPath)
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter}) // Save
+	if w.step != wizardStepConfirm || !strings.Contains(w.errMsg, "Save failed") {
+		t.Fatalf("step = %d errMsg = %q, want to stay on confirm with an error", w.step, w.errMsg)
+	}
+	data, _ := os.ReadFile(outPath)
+	if string(data) != "{not json" {
+		t.Errorf("invalid file was overwritten: %q", data)
+	}
+}
+
+func TestConfigWizard_DenylistKeepsExistingPatterns(t *testing.T) {
+	outPath := filepath.Join(t.TempDir(), "settings.json")
+	dlPath := filepath.Join(filepath.Dir(outPath), "denylist.json")
+	custom := "my-dangerous-cmd"
+	seed, _ := json.Marshal(guard.DenylistFile{Shell: []string{custom, guard.DefaultDenyPatterns[0]}})
+	if err := os.WriteFile(dlPath, seed, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w := NewConfigWizard(func() {}, func(string) {})
+	w.outputPath = outPath
+	w.step = wizardStepDenylistOffer
+	w.buildStep()
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter}) // yes
+
+	data, err := os.ReadFile(dlPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var df guard.DenylistFile
+	if err := json.Unmarshal(data, &df); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	want := append([]string{custom}, guard.DefaultDenyPatterns...)
+	if !reflect.DeepEqual(df.Shell, want) {
+		t.Errorf("denylist = %v, want %v", df.Shell, want)
 	}
 }

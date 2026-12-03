@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -229,44 +230,21 @@ func blankReader(r io.Reader) (bool, error) {
 	return blank, nil
 }
 
-// cleanBlank removes all session JSONL files under home/sessions/<slug> that
-// contain no user_message events. Returns the number of files removed.
-func cleanBlank(home, cwd string) (int, error) {
-	dir := filepath.Join(home, "sessions", ProjectSlug(cwd))
-	entries, err := os.ReadDir(dir)
-	if os.IsNotExist(err) {
-		return 0, nil
+// RemoveIfBlank removes the session JSONL file at path if it contains no
+// user_message events. It reports whether the file was removed. A missing
+// file is not an error.
+func RemoveIfBlank(path string) (bool, error) {
+	blank, err := isBlank(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
 	}
-	if err != nil {
-		return 0, err
+	if err != nil || !blank {
+		return false, err
 	}
-
-	removed := 0
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		if filepath.Ext(entry.Name()) != ".jsonl" {
-			continue
-		}
-		path := filepath.Join(dir, entry.Name())
-		blank, err := isBlank(path)
-		if err != nil {
-			continue
-		}
-		if blank {
-			if err := os.Remove(path); err == nil {
-				removed++
-			}
-		}
+	if err := os.Remove(path); err != nil {
+		return false, err
 	}
-	return removed, nil
-}
-
-// CleanBlankSessions removes all session JSONL files under home/sessions/<slug>
-// that contain no user_message events. Returns the number of files removed.
-func CleanBlankSessions(home, cwd string) (int, error) {
-	return cleanBlank(home, cwd)
+	return true, nil
 }
 
 // truncate returns s truncated to at most n runes.

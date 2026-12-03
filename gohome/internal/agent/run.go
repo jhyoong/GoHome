@@ -50,9 +50,17 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 			return err
 		}
 
-		if usage != nil && a.CompactCfg.shouldCompact(*usage) {
+		if usage != nil && a.CompactCfg.shouldCompact(*usage, a.State.ModelSettings().ContextWindow) {
 			if compactErr := a.compact(tctx, sess); compactErr != nil {
 				slog.Warn("auto-compact failed, continuing with full history", "err", compactErr)
+				// A cancel is reported by the cancel path, not as a failure.
+				if tctx.Err() == nil {
+					a.Frontend.Emit(sess.ID, Event{
+						Kind:      EventNotice,
+						SessionID: sess.ID,
+						Notice:    "Compaction failed: " + compactErr.Error() + ". Keeping the full history.",
+					})
+				}
 			}
 		}
 

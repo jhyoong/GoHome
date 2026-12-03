@@ -28,10 +28,11 @@ func resumedParentHistory() []common.Message {
 	return h
 }
 
-func resumedChild(id, task string) *session.Session {
+func resumedChild(id, parentToolUseID, task string) *session.Session {
 	c := session.NewSession(id, "/tmp", "m", "e")
 	c.Depth = 1
 	c.ParentID = "p1"
+	c.ParentToolUseID = parentToolUseID
 	c.History = []common.Message{
 		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: task}}},
 		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: task + " answer"}}},
@@ -40,7 +41,7 @@ func resumedChild(id, task string) *session.Session {
 }
 
 func resumedChildren() []*session.Session {
-	return []*session.Session{resumedChild("p1-sub-1", "first"), resumedChild("p1-sub-2", "second")}
+	return []*session.Session{resumedChild("p1-sub-1", "tu1", "first"), resumedChild("p1-sub-2", "tu2", "second")}
 }
 
 // assertResumedChildren checks that both children have read-only views
@@ -188,9 +189,9 @@ func TestLoadResumedSession_CompactedParent(t *testing.T) {
 	}
 	h = append(h, subagentTurn("tu3", "third", "third done", false)...)
 	children := []*session.Session{
-		resumedChild("p1-sub-1", "first"),
-		resumedChild("p1-sub-2", "second"),
-		resumedChild("p1-sub-3", "third"),
+		resumedChild("p1-sub-1", "tu1", "first"),
+		resumedChild("p1-sub-2", "tu2", "second"),
+		resumedChild("p1-sub-3", "tu3", "third"),
 	}
 
 	m.LoadResumedSession("p1", h, children)
@@ -217,12 +218,9 @@ func TestLoadResumedSession_LinksByToolUseID(t *testing.T) {
 	h = append(h, subagentTurn("tu1", "same", "done", false)...)
 	h = append(h, subagentTurn("tu2", "same", "done", false)...)
 	h = append(h, subagentTurn("tu3", "unrelated", "done", false)...)
-	a := resumedChild("p1-sub-1", "same")
-	a.ParentToolUseID = "tu2"
-	b := resumedChild("p1-sub-2", "same")
-	b.ParentToolUseID = "tu1"
-	c := resumedChild("p1-sub-3", "no match")
-	c.ParentToolUseID = "tu3"
+	a := resumedChild("p1-sub-1", "tu2", "same")
+	b := resumedChild("p1-sub-2", "tu1", "same")
+	c := resumedChild("p1-sub-3", "tu3", "no match")
 
 	m.LoadResumedSession("p1", h, []*session.Session{a, b, c})
 
@@ -235,27 +233,6 @@ func TestLoadResumedSession_LinksByToolUseID(t *testing.T) {
 	}
 }
 
-// TestLoadResumedSession_MatchesRawTask reproduces item 32: a task with
-// invalid UTF-8 must still match its entry by task text. The child's task is
-// what the subagent tool decoded from the input JSON (invalid bytes become
-// U+FFFD), while the timeline entry text has them removed.
-func TestLoadResumedSession_MatchesRawTask(t *testing.T) {
-	m := New(nil, "p1")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	h := []common.Message{
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}},
-	}
-	h = append(h, subagentTurn("tu1", "fix \xff file", "done", false)...)
-	h = append(h, subagentTurn("tu2", "other", "done", false)...)
-
-	m.LoadResumedSession("p1", h, []*session.Session{resumedChild("p1-sub-1", "fix � file")})
-
-	got := subagentLinks(m, "p1")
-	if got["tu1"] != "p1-sub-1" || got["tu2"] != "" {
-		t.Errorf("links = %v, want tu1 -> p1-sub-1 and tu2 unlinked", got)
-	}
-}
-
 func TestLoadResumedSession_ChildWithoutEntry(t *testing.T) {
 	m := New(nil, "p1")
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
@@ -264,8 +241,8 @@ func TestLoadResumedSession_ChildWithoutEntry(t *testing.T) {
 	}
 	h = append(h, subagentTurn("tu1", "first", "first done", false)...)
 	children := []*session.Session{
-		resumedChild("p1-sub-1", "first"),
-		resumedChild("p1-sub-2", "orphan"),
+		resumedChild("p1-sub-1", "tu1", "first"),
+		resumedChild("p1-sub-2", "", "orphan"),
 	}
 
 	m.LoadResumedSession("p1", h, children)

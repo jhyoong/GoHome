@@ -94,7 +94,7 @@ Auto-compaction automatically summarizes your conversation history when the cont
 
 ```json
 {
-  "autoCompact": false,
+  "autoCompact": true,
   "autoCompactMode": "percentage",
   "autoCompactPct": 0.80,
   "autoCompactLeftover": 32000,
@@ -104,8 +104,8 @@ Auto-compaction automatically summarizes your conversation history when the cont
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `autoCompact` | `bool` | `false` | Enable automatic compaction |
-| `autoCompactMode` | `string` | `"percentage"` | Trigger mode: `"percentage"` or `"leftover"` |
+| `autoCompact` | `bool` | `true` | Enable automatic compaction. Set `false` to turn it off |
+| `autoCompactMode` | `string` | `"percentage"` | Trigger mode: `"percentage"` or `"leftover"`. Any other value stops `gohome` at startup |
 | `autoCompactPct` | `float64` | `0.80` | For percentage mode: compaction triggers when used tokens ≥ `contextWindow × autoCompactPct` |
 | `autoCompactLeftover` | `int` | `32000` | For leftover mode: compaction triggers when remaining tokens < `autoCompactLeftover` |
 | `autoCompactPrompt` | `string` | (built-in) | Custom prompt for the summarization LLM call. Empty uses the default prompt. |
@@ -159,7 +159,7 @@ Auto-compaction automatically summarizes your conversation history when the cont
   "contextCritPct": 0.95,
   "retryBackoffMs": [250, 1000, 2000],
   "renderThrottleMs": 0,
-  "autoCompact": false,
+  "autoCompact": true,
   "autoCompactMode": "percentage",
   "autoCompactPct": 0.80,
   "autoCompactLeftover": 32000,
@@ -192,7 +192,7 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | `apiKey` | — | Literal API key (use `apiKeyEnv` instead to avoid storing secrets) |
 | `apiKeyEnv` | — | Environment variable name whose value is used as the API key |
 | `modelName` | — | Model name sent to the LLM provider |
-| `contextWindow` | `128000` | Context window size in tokens. Used for the usage display and to decide when auto-compaction runs |
+| `contextWindow` | (required) | Context window size in tokens. Used for the usage display and to decide when auto-compaction runs. A model config without it stops `gohome` at startup |
 | `maxTokens` | `16384` | Max output tokens per LLM turn |
 | `maxTokensField` | `"max_tokens"` | OpenAI wire only: the request field that carries the output limit, `"max_tokens"` or `"max_completion_tokens"` (needed by newer OpenAI models). Any other value is a config error. Ignored on the Anthropic wire |
 | `promptCache` | `false` | Anthropic wire only: turn on prompt caching. gohome marks the system prompt (which also caches the tools) and the last message with `cache_control`, so each turn reads the previous turn's prefix at a lower cost. Prompts shorter than the model's minimum cacheable length (512 to 4096 tokens, depending on the model) are not cached. Cache reads and writes show in the turn stats and in `/tokens`. Ignored on the OpenAI wire |
@@ -239,7 +239,7 @@ Both tools time out after 30 seconds. `web_fetch` takes only `http` and `https` 
 
 **Auto mode settings (`autoMode`):**
 
-Optional. Used only by auto mode (`--auto` or `/auto`). A project block replaces the global one.
+Optional. Used only by auto mode (`--auto` or `/auto`). A project block overrides only the fields it sets.
 
 | Field | Default | Description |
 |---|---|---|
@@ -263,7 +263,7 @@ export GOHOME_API_KEY=<your-key>
 ./bin/gohome --model local-anthropic
 ```
 
-Project-level settings live in `./.gohome/settings.json` and are merged on top of global settings at startup.
+Project-level settings live in `./.gohome/settings.json` and are merged on top of global settings at startup. A project file overrides only the keys it sets. A key set to `0`, `""` or `false` still overrides the global value (a `0` or `""` then means the built-in default); a `null` value counts as not set. Objects are merged field by field: a project `modelConfig` entry with only `baseURL` keeps the other fields of the global entry with the same name, and the same applies to `webSearch`, `autoMode`, `theme` and `headers`. Lists such as `retryBackoffMs` are replaced, not merged.
 
 If `contextWarnPct` >= `contextCritPct`, or either value is outside the (0, 1] range, both are silently reset to their defaults (0.80 and 0.95).
 
@@ -369,7 +369,7 @@ Before every tool call, `gohome` checks the whitelist. If no rule covers the cal
 
 The shell denylist blocks dangerous commands (for example `rm -rf /` and `mkfs`) even in yolo mode. It is a safety net, not a sandbox: it catches common mistakes, not every way to write a harmful command. It only checks the shell tool. Runs of spaces and tabs are squeezed to one space before matching. Entries are plain substrings, or regexes with a `regex:` prefix. Existing `denylist.json` files keep working as written; only new setups get the current built-in patterns.
 
-The denylist lives in `~/.gohome/denylist.json` and `./.gohome/denylist.json`, with the format `{"shell": ["rm -rf /", "regex:^mkfs"]}`. If neither file exists, the built-in patterns are used. If either file exists, its entries replace the built-in patterns, and the two files are merged.
+The denylist lives in `~/.gohome/denylist.json` and `./.gohome/denylist.json`, with the format `{"shell": ["rm -rf /", "regex:^mkfs"]}`. A global file replaces the built-in patterns. Without a global file, the built-in patterns are used. A project file adds its entries to these and never removes any.
 
 ### Sudo commands
 

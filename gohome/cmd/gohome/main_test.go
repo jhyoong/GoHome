@@ -606,13 +606,16 @@ func TestApplyModelConfig_DefaultsAndCurrentModel(t *testing.T) {
 	state := agent.NewSessionState(sess, nil, nil)
 	client := &reqClient{}
 
-	ctxWin, err := applyModelConfig(state, "fast", config.ModelConfig{ModelName: "new-model"}, client)
+	ctxWin, err := applyModelConfig(state, "fast", config.ModelConfig{ModelName: "new-model", ContextWindow: 32000}, client)
 	if err != nil {
 		t.Fatalf("applyModelConfig: %v", err)
 	}
 
-	if ctxWin != config.DefaultContextWindow {
-		t.Errorf("context window = %d, want %d", ctxWin, config.DefaultContextWindow)
+	if ctxWin != 32000 {
+		t.Errorf("context window = %d, want 32000", ctxWin)
+	}
+	if got := state.ModelSettings().ContextWindow; got != 32000 {
+		t.Errorf("ModelSettings.ContextWindow = %d, want 32000 (used for compaction)", got)
 	}
 	ms := state.ModelSettings()
 	if ms.MaxTokens != config.DefaultMaxTokens {
@@ -642,7 +645,7 @@ func TestApplyModelConfig_DefaultsAndCurrentModel(t *testing.T) {
 func TestApplyModelConfig_BudgetMode(t *testing.T) {
 	sess := session.NewSession("s", t.TempDir(), "m", "c")
 	state := agent.NewSessionState(sess, nil, nil)
-	cfg := config.ModelConfig{ModelName: "m", MaxTokens: 8192, ThinkingBudget: 4096, ReasoningEffort: "high"}
+	cfg := config.ModelConfig{ModelName: "m", MaxTokens: 8192, ThinkingBudget: 4096, ReasoningEffort: "high", ContextWindow: 32000}
 
 	if _, err := applyModelConfig(state, "c", cfg, &reqClient{}); err != nil {
 		t.Fatalf("applyModelConfig: %v", err)
@@ -660,11 +663,11 @@ func TestApplyModelConfig_InvalidBudgetKeepsCurrentModel(t *testing.T) {
 	sess := session.NewSession("s", t.TempDir(), "old-model", "old")
 	state := agent.NewSessionState(sess, nil, nil)
 	oldClient := &reqClient{}
-	if _, err := applyModelConfig(state, "old", config.ModelConfig{ModelName: "old-model"}, oldClient); err != nil {
+	if _, err := applyModelConfig(state, "old", config.ModelConfig{ModelName: "old-model", ContextWindow: 32000}, oldClient); err != nil {
 		t.Fatalf("applyModelConfig old: %v", err)
 	}
 
-	bad := config.ModelConfig{Wire: config.WireAnthropic, ModelName: "new-model", Thinking: "budget", ThinkingBudget: 8192, MaxTokens: 4096}
+	bad := config.ModelConfig{Wire: config.WireAnthropic, ModelName: "new-model", Thinking: "budget", ThinkingBudget: 8192, MaxTokens: 4096, ContextWindow: 32000}
 	_, err := applyModelConfig(state, "bad", bad, &reqClient{})
 	if err == nil {
 		t.Fatal("expected error for budget >= maxTokens")
@@ -710,5 +713,40 @@ func TestCloseWriter_NoErrorIsQuiet(t *testing.T) {
 	}
 	if stderr.Len() != 0 {
 		t.Errorf("stderr = %q, want empty", stderr.String())
+	}
+}
+
+func TestMaskAPIKeys(t *testing.T) {
+	in := config.Settings{ModelConfig: map[string]config.ModelConfig{
+		"lit": {APIKey: "sk-secret", ModelName: "m1"},
+		"env": {APIKeyEnv: "MY_KEY", ModelName: "m2"},
+	}}
+	out := maskAPIKeys(in)
+	if got := out.ModelConfig["lit"].APIKey; got != maskedAPIKey {
+		t.Errorf("lit apiKey = %q, want %q", got, maskedAPIKey)
+	}
+	if got := out.ModelConfig["env"]; got.APIKey != "" || got.APIKeyEnv != "MY_KEY" {
+		t.Errorf("env entry changed: %+v", got)
+	}
+	if in.ModelConfig["lit"].APIKey != "sk-secret" {
+		t.Error("input settings were modified")
+	}
+}
+
+func TestApplyModelConfig_ContextWindowRequired(t *testing.T) {
+	sess := session.NewSession("s", t.TempDir(), "m", "c")
+	state := agent.NewSessionState(sess, nil, nil)
+	_, err := applyModelConfig(state, "c", config.ModelConfig{ModelName: "m"}, &reqClient{})
+	if err == nil || !strings.Contains(err.Error(), "contextWindow is required") {
+		t.Errorf("err = %v, want contextWindow required", err)
+	}
+}
+
+func TestCompactConfig_Defaults(t *testing.T) {
+	got := compactConfig(config.Settings{AutoCompact: true})
+	want := agent.CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: config.DefaultAutoCompactPct,
+		Leftover: config.DefaultAutoCompactLeftover}
+	if got != want {
+		t.Errorf("compactConfig = %+v, want %+v", got, want)
 	}
 }

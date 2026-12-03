@@ -58,7 +58,9 @@ func TestLoadDenylist_GlobalExists_NoDefaults(t *testing.T) {
 	}
 }
 
-func TestLoadDenylist_ProjectExists_NoDefaults(t *testing.T) {
+// A project denylist adds to the built-in defaults when there is no global
+// file. It must never replace them.
+func TestLoadDenylist_ProjectOnly_AddsToDefaults(t *testing.T) {
 	dir := t.TempDir()
 	projectPath := filepath.Join(dir, "denylist.json")
 	writeDenylistFile(t, projectPath, DenylistFile{Shell: []string{"project-danger"}})
@@ -73,10 +75,10 @@ func TestLoadDenylist_ProjectExists_NoDefaults(t *testing.T) {
 		t.Error("expected project pattern to deny")
 	}
 
-	// Defaults not active.
+	// Defaults stay active.
 	matched, _ = dl.Denies("shell", shellInput("rm -rf /"))
-	if matched {
-		t.Error("expected defaults to be replaced when project file exists")
+	if !matched {
+		t.Error("expected built-in defaults to stay active with a project file")
 	}
 }
 

@@ -227,8 +227,8 @@ func drainPendingSwap(a *agent.Agent, fe agent.Frontend) {
 // applyModelConfig makes cfg (named name) the active model: it sets the
 // client and the model settings on state. Unset maxTokens gets the startup
 // default; thinking is resolved and checked by config.ResolveThinking. On an
-// invalid config it returns an error and leaves state unchanged. It returns
-// the context window to show.
+// invalid config (including a missing contextWindow) it returns an error and
+// leaves state unchanged. It returns the context window.
 func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelConfig, client common.Client) (int, error) {
 	thinking, thinkingBudget, err := config.ResolveThinking(name, cfg)
 	if err != nil {
@@ -236,6 +236,9 @@ func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelCo
 	}
 	if err := config.ValidateMaxTokensField(name, cfg); err != nil {
 		return 0, err
+	}
+	if cfg.ContextWindow <= 0 {
+		return 0, fmt.Errorf("model config %q: contextWindow is required (the model's context window in tokens)", name)
 	}
 	maxTokens := cfg.MaxTokens
 	if maxTokens <= 0 {
@@ -249,12 +252,49 @@ func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelCo
 		Thinking:        thinking,
 		ThinkingBudget:  thinkingBudget,
 		ReasoningEffort: cfg.ReasoningEffort,
+		ContextWindow:   cfg.ContextWindow,
 	})
-	ctxWin := cfg.ContextWindow
-	if ctxWin <= 0 {
-		ctxWin = config.DefaultContextWindow
+	return cfg.ContextWindow, nil
+}
+
+// compactConfig builds the agent's auto-compaction settings. The context
+// window is not part of it: the agent reads it from the active model
+// settings, so /model updates it.
+func compactConfig(settings config.Settings) agent.CompactConfig {
+	c := settings.Compaction()
+	return agent.CompactConfig{
+		Enabled:    c.Enabled,
+		Mode:       c.Mode,
+		TriggerPct: c.TriggerPct,
+		Leftover:   c.Leftover,
 	}
-	return ctxWin, nil
+}
+
+// defaultSystemPrompt is used when settings.systemPrompt is empty. What it
+// says about subagents must match the subagent tool description.
+const defaultSystemPrompt = `You are gohome, an AI coding assistant. You help users with software development tasks.
+You have access to tools for reading and writing files, running shell commands, and spawning subagents.
+A subagent runs a well-scoped task in a clean context. Subagents run one at a time, not in parallel: several subagent calls in one message run one after another.
+Be concise and precise. Ask for clarification when requirements are ambiguous.`
+
+// maskedAPIKey replaces a literal apiKey in --config output.
+const maskedAPIKey = "********"
+
+// maskAPIKeys returns a copy of s with every literal apiKey replaced by
+// maskedAPIKey, so --config output can be shared without leaking keys.
+func maskAPIKeys(s config.Settings) config.Settings {
+	if len(s.ModelConfig) == 0 {
+		return s
+	}
+	mcs := make(map[string]config.ModelConfig, len(s.ModelConfig))
+	for name, mc := range s.ModelConfig {
+		if mc.APIKey != "" {
+			mc.APIKey = maskedAPIKey
+		}
+		mcs[name] = mc
+	}
+	s.ModelConfig = mcs
+	return s
 }
 
 func main() {
@@ -290,7 +330,7 @@ func main() {
 		}
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
-		_ = enc.Encode(cfgSettings)
+		_ = enc.Encode(maskAPIKeys(cfgSettings))
 		os.Exit(0)
 	}
 
@@ -451,6 +491,16 @@ func main() {
 		writerPath = session.SessionPath(home, cwd, sess.ID, time.Now().UTC())
 	}
 
+	// createdPaths lists the session files this process created. On exit,
+	// the blank ones are removed. Files from other instances are not touched.
+	var (
+		createdMu    sync.Mutex
+		createdPaths []string
+	)
+	if !isResumed {
+		createdPaths = append(createdPaths, writerPath)
+	}
+
 	writer, err := session.OpenWriter(writerPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gohome: cannot open session writer: %v\n", err)
@@ -483,34 +533,16 @@ func main() {
 		g := guard.NewGuard(wl, hfe, dl)
 		g.SetYolo(*yolo)
 
-		systemPrompt := `You are gohome, an AI coding assistant. You help users with software development tasks.
-You have access to tools for reading and writing files, running shell commands, and spawning subagents for parallel work.
-Be concise and precise. Ask for clarification when requirements are ambiguous.`
+		systemPrompt := defaultSystemPrompt
 		if settings.SystemPrompt != "" {
 			systemPrompt = settings.SystemPrompt
 		}
 
 		state := agent.NewSessionState(sess, writer, nil)
-		contextWindow, err := applyModelConfig(state, cfgName, mc, client)
+		_, err := applyModelConfig(state, cfgName, mc, client)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
 			os.Exit(1)
-		}
-		compactCfg := agent.CompactConfig{
-			Enabled:       settings.AutoCompact,
-			Mode:          settings.AutoCompactMode,
-			TriggerPct:    settings.AutoCompactPct,
-			Leftover:      settings.AutoCompactLeftover,
-			ContextWindow: contextWindow,
-		}
-		if compactCfg.Mode == "" {
-			compactCfg.Mode = "percentage"
-		}
-		if compactCfg.TriggerPct <= 0 {
-			compactCfg.TriggerPct = config.DefaultAutoCompactPct
-		}
-		if compactCfg.Leftover <= 0 {
-			compactCfg.Leftover = config.DefaultAutoCompactLeftover
 		}
 
 		a := &agent.Agent{
@@ -519,7 +551,7 @@ Be concise and precise. Ask for clarification when requirements are ambiguous.`
 			Frontend:      hfe,
 			State:         state,
 			System:        systemPrompt,
-			CompactCfg:    compactCfg,
+			CompactCfg:    compactConfig(settings),
 			CompactPrompt: settings.AutoCompactPrompt,
 			RetryBackoff:  llm.Backoff(settings.RetryBackoffMs),
 			Home:          home,
@@ -680,28 +712,9 @@ Be concise and precise. Ask for clarification when requirements are ambiguous.`
 	fe.SetProgram(p)
 
 	// Build agent.
-	systemPrompt := `You are gohome, an AI coding assistant. You help users with software development tasks.
-You have access to tools for reading and writing files, running shell commands, and spawning subagents for parallel work.
-Be concise and precise. Ask for clarification when requirements are ambiguous.`
+	systemPrompt := defaultSystemPrompt
 	if settings.SystemPrompt != "" {
 		systemPrompt = settings.SystemPrompt
-	}
-
-	compactCfg := agent.CompactConfig{
-		Enabled:       settings.AutoCompact,
-		Mode:          settings.AutoCompactMode,
-		TriggerPct:    settings.AutoCompactPct,
-		Leftover:      settings.AutoCompactLeftover,
-		ContextWindow: contextWindow,
-	}
-	if compactCfg.Mode == "" {
-		compactCfg.Mode = "percentage"
-	}
-	if compactCfg.TriggerPct <= 0 {
-		compactCfg.TriggerPct = config.DefaultAutoCompactPct
-	}
-	if compactCfg.Leftover <= 0 {
-		compactCfg.Leftover = config.DefaultAutoCompactLeftover
 	}
 
 	a := &agent.Agent{
@@ -710,7 +723,7 @@ Be concise and precise. Ask for clarification when requirements are ambiguous.`
 		Frontend:      fe,
 		State:         state,
 		System:        systemPrompt,
-		CompactCfg:    compactCfg,
+		CompactCfg:    compactConfig(settings),
 		CompactPrompt: settings.AutoCompactPrompt,
 		RetryBackoff:  llm.Backoff(settings.RetryBackoffMs),
 		Home:          home,
@@ -778,6 +791,9 @@ Be concise and precise. Ask for clarification when requirements are ambiguous.`
 				if err != nil {
 					return nil, nil, fmt.Errorf("open writer: %w", err)
 				}
+				createdMu.Lock()
+				createdPaths = append(createdPaths, wrPath)
+				createdMu.Unlock()
 				newWriter.Emit(session.SessionStart{
 					ID:          newSess.ID,
 					CWD:         cwd,
@@ -909,11 +925,15 @@ Be concise and precise. Ask for clarification when requirements are ambiguous.`
 	state.Writer().Emit(session.SessionEnd{Reason: "user_quit"})
 	_ = closeWriter(state.Writer(), os.Stderr)
 
-	if n, err := session.CleanBlankSessions(home, cwd); err != nil {
-		slog.Warn("blank session cleanup failed", "err", err)
-	} else if n > 0 {
-		slog.Info("removed blank sessions", "count", n)
+	createdMu.Lock()
+	for _, path := range createdPaths {
+		if removed, err := session.RemoveIfBlank(path); err != nil {
+			slog.Warn("blank session cleanup failed", "path", path, "err", err)
+		} else if removed {
+			slog.Info("removed blank session", "path", path)
+		}
 	}
+	createdMu.Unlock()
 
 	if logFile != nil {
 		slog.Info("gohome exiting")
