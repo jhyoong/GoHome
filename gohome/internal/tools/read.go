@@ -32,7 +32,7 @@ func (ReadTool) Description() string {
 var readSchema = json.RawMessage(`{
   "type": "object",
   "properties": {
-    "path":   {"type": "string", "description": "Path of the file to read"},
+    "path":   {"type": "string", "description": "Path of the file to read. A relative path is relative to the working directory."},
     "offset": {"type": "integer", "description": "1-indexed starting line (default 1)"},
     "limit":  {"type": "integer", "description": "Maximum number of lines to return (default 2000)"}
   },

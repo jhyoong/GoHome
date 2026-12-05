@@ -453,29 +453,28 @@ func TestBash_DescriptionAndSchemaUseTimeouts(t *testing.T) {
 	check(ShellTool{}, config.DefaultShellTimeoutMs, config.DefaultMaxShellTimeoutMs)
 }
 
-func TestBash_MissingCwdReportsCwd(t *testing.T) {
-	missing := filepath.Join(t.TempDir(), "nope")
-	res := execBash(t, map[string]any{"command": "echo hi", "cwd": missing})
+func TestBash_CwdFieldRejected(t *testing.T) {
+	res := execBash(t, map[string]any{"command": "echo hi", "cwd": t.TempDir()})
 	if !res.IsError {
 		t.Fatalf("expected IsError, got %q", res.Content)
 	}
-	want := "shell: cwd does not exist: " + missing
+	want := "shell: the cwd field is not supported; use cd <dir> && <command>"
 	if res.Content != want {
 		t.Errorf("content = %q, want %q", res.Content, want)
 	}
 }
 
-func TestBash_CwdIsFileReportsNotFolder(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "f.txt")
-	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
+func TestBash_SchemaHasNoCwd(t *testing.T) {
+	if strings.Contains(string(ShellTool{}.InputSchema()), "cwd") {
+		t.Errorf("schema still has cwd: %s", ShellTool{}.InputSchema())
 	}
-	res := execBash(t, map[string]any{"command": "echo hi", "cwd": file})
-	if !res.IsError {
-		t.Fatalf("expected IsError, got %q", res.Content)
-	}
-	want := "shell: cwd is not a folder: " + file
-	if res.Content != want {
-		t.Errorf("content = %q, want %q", res.Content, want)
+}
+
+func TestBash_DescriptionSaysCdDoesNotCarryOver(t *testing.T) {
+	d := ShellTool{}.Description()
+	for _, s := range []string{"new shell", "working directory", "does not carry over"} {
+		if !strings.Contains(d, s) {
+			t.Errorf("description missing %q: %q", s, d)
+		}
 	}
 }

@@ -8,11 +8,14 @@ import (
 // Agent drives a single agentic session: it owns the tools, guardrail,
 // frontend, and session state, and orchestrates the turn loop.
 type Agent struct {
-	Tools         *tools.Registry
-	Guard         *guard.Guard
-	Frontend      Frontend
-	State         *SessionState
-	System        string
+	Tools    *tools.Registry
+	Guard    *guard.Guard
+	Frontend Frontend
+	State    *SessionState
+	System   string
+	// Env is appended to System on every turn (see EnvBlock). It is kept
+	// apart so it also applies to a custom or model-supplied system prompt.
+	Env           string
 	CompactCfg    CompactConfig
 	CompactPrompt string
 

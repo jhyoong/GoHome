@@ -21,7 +21,7 @@ func (WriteTool) Description() string {
 var writeSchema = json.RawMessage(`{
   "type": "object",
   "properties": {
-    "path":    {"type": "string", "description": "Path of the file to write"},
+    "path":    {"type": "string", "description": "Path of the file to write. A relative path is relative to the working directory."},
     "content": {"type": "string", "description": "Content to write to the file"}
   },
   "required": ["path", "content"]

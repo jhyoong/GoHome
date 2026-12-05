@@ -180,6 +180,7 @@ func runHeadless(r headlessRun) int {
 		Frontend:      hfe,
 		State:         state,
 		System:        systemPrompt,
+		Env:           agent.EnvBlock(r.cwd),
 		CompactCfg:    compactConfig(r.settings),
 		CompactPrompt: r.settings.AutoCompactPrompt,
 		Home:          r.home,

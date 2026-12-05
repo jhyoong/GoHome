@@ -22,7 +22,7 @@ func (EditTool) Description() string {
 var editSchema = json.RawMessage(`{
   "type": "object",
   "properties": {
-    "path":        {"type": "string",  "description": "Path of the file to edit"},
+    "path":        {"type": "string",  "description": "Path of the file to edit. A relative path is relative to the working directory."},
     "old_string":  {"type": "string",  "description": "Exact text to replace"},
     "new_string":  {"type": "string",  "description": "Replacement text"},
     "replace_all": {"type": "boolean", "description": "Replace every occurrence (default false)"}

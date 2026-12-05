@@ -627,6 +627,7 @@ func main() {
 		Frontend:      fe,
 		State:         state,
 		System:        systemPrompt,
+		Env:           agent.EnvBlock(cwd),
 		CompactCfg:    compactConfig(settings),
 		CompactPrompt: settings.AutoCompactPrompt,
 		Home:          home,

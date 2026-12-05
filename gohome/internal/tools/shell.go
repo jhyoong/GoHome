@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"runtime"
@@ -50,6 +49,9 @@ func (s ShellTool) Description() string {
 		kind = "PowerShell"
 	}
 	return fmt.Sprintf("Execute a %s command. "+
+		"Each call runs in a new shell that starts in the working directory. "+
+		"A cd does not carry over to the next call; "+
+		"use cd <dir> && <command> only to run in a different folder. "+
 		"Default timeout is %d ms; max is %d ms. "+
 		"stdout and stderr are merged. "+
 		"Long output keeps the first and last %d KiB. "+
@@ -66,7 +68,6 @@ func (s ShellTool) InputSchema() json.RawMessage {
 			"command": map[string]any{"type": "string", "description": "Shell command to run"},
 			"timeout_ms": map[string]any{"type": "integer", "description": fmt.Sprintf(
 				"Timeout in milliseconds (default %d, max %d)", defaultMs, maxMs)},
-			"cwd": map[string]any{"type": "string", "description": "Working directory for the command"},
 		},
 		"required": []string{"command"},
 	}
@@ -78,9 +79,10 @@ func (s ShellTool) InputSchema() json.RawMessage {
 }
 
 type shellInput struct {
-	Command   string  `json:"command"`
-	TimeoutMs *int    `json:"timeout_ms"`
-	CWD       *string `json:"cwd"`
+	Command   string `json:"command"`
+	TimeoutMs *int   `json:"timeout_ms"`
+	// CWD is only read to reject it: the folder must be visible in command.
+	CWD json.RawMessage `json:"cwd"`
 }
 
 // SudoPreauthFailedMarker is printed when sudo -v fails before the command
@@ -125,6 +127,9 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage, sink Progres
 	if err := json.Unmarshal(in, &inp); err != nil {
 		return Result{IsError: true, Content: "shell: invalid input: " + err.Error()}, nil
 	}
+	if inp.CWD != nil {
+		return Result{IsError: true, Content: "shell: the cwd field is not supported; use cd <dir> && <command>"}, nil
+	}
 
 	defaultTimeout, maxTimeout := s.timeouts()
 
@@ -138,20 +143,6 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage, sink Progres
 	defer cancel()
 
 	script := inp.Command
-	// Check cwd first: otherwise exec reports "fork/exec /bin/sh: no such file
-	// or directory", which reads as if the shell is missing.
-	if inp.CWD != nil {
-		info, err := os.Stat(*inp.CWD)
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-			return Result{IsError: true, Content: "shell: cwd does not exist: " + *inp.CWD}, nil
-		case err != nil:
-			return Result{IsError: true, Content: "shell: cwd: " + err.Error()}, nil
-		case !info.IsDir():
-			return Result{IsError: true, Content: "shell: cwd is not a folder: " + *inp.CWD}, nil
-		}
-	}
-
 	var passwordFile *os.File
 	if pw := SudoPasswordFrom(ctx); pw != "" && runtime.GOOS != "windows" {
 		f, err := sudoPasswordPipe(pw)
@@ -173,10 +164,6 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage, sink Progres
 	// If a grandchild keeps the output pipe open after the shell exits or is
 	// killed, Wait returns after this delay instead of blocking.
 	cmd.WaitDelay = shellWaitDelay
-
-	if inp.CWD != nil {
-		cmd.Dir = *inp.CWD
-	}
 
 	// The password reaches the child as fd 3, never as stdin.
 	if passwordFile != nil {
