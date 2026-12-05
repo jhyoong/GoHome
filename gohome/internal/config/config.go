@@ -42,6 +42,13 @@ type ModelConfig struct {
 	// Retry overrides the global retry settings for this model. Only the
 	// fields it sets are overridden.
 	Retry *RetryConfig `json:"retry,omitempty"`
+
+	// HeaderTimeoutMs is the longest wait for response headers after a
+	// request is sent. IdleTimeoutMs is the longest gap between bytes of a
+	// streamed response. 0 means the default (5 minutes); negative values
+	// are a config error.
+	HeaderTimeoutMs int `json:"headerTimeoutMs,omitempty"`
+	IdleTimeoutMs   int `json:"idleTimeoutMs,omitempty"`
 }
 
 // Names for the maxTokensField setting: the request field that carries the
@@ -362,11 +369,20 @@ func (s Settings) validate() error {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		if s.ModelConfig[name].ContextWindow <= 0 {
+		mc := s.ModelConfig[name]
+		if mc.ContextWindow <= 0 {
 			return fmt.Errorf("model config %q: contextWindow is required (the model's context window in tokens)", name)
 		}
+		for _, t := range []struct {
+			field string
+			v     int
+		}{{"headerTimeoutMs", mc.HeaderTimeoutMs}, {"idleTimeoutMs", mc.IdleTimeoutMs}} {
+			if t.v < 0 {
+				return fmt.Errorf("model config %q: %s %d is not valid (use 0 for the default, or more)", name, t.field, t.v)
+			}
+		}
 		where := fmt.Sprintf("model config %q retry", name)
-		if err := EffectiveRetry(s.Retry, s.ModelConfig[name].Retry).Validate(where); err != nil {
+		if err := EffectiveRetry(s.Retry, mc.Retry).Validate(where); err != nil {
 			return err
 		}
 	}

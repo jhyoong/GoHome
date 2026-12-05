@@ -52,9 +52,9 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// retryableStatus reports whether a response status is worth retrying:
+// RetryableStatus reports whether a response status is worth retrying:
 // 408, 409, 429 and every 5xx (including 529 overloaded).
-func retryableStatus(code int) bool {
+func RetryableStatus(code int) bool {
 	switch code {
 	case http.StatusRequestTimeout, http.StatusConflict, http.StatusTooManyRequests:
 		return true
@@ -154,11 +154,12 @@ func RetryPolicyOf(c Client) RetryPolicy {
 
 // DoWithRetry performs an HTTP request with retry on transient errors.
 // It retries connection errors and 408, 409, 429 and 5xx responses, but not
-// other 4xx statuses or context cancellation. policy sets the number of
-// retries and the wait. Before each retry it calls onRetry (when not nil),
-// then waits for the Retry-After delay if the server sent one, otherwise for
-// the policy delay. Retry applies only to getting a response; a stream that
-// fails after the body is handed back is not retried.
+// other 4xx statuses, a response header timeout (ErrHeaderTimeout) or context
+// cancellation. policy sets the number of retries and the wait. Before each
+// retry it calls onRetry (when not nil), then waits for the Retry-After delay
+// if the server sent one, otherwise for the policy delay. Retry applies only
+// to getting a response; a stream that fails after the body is handed back is
+// not retried here (see RetryableStreamError).
 func DoWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRetry func(RetryInfo), buildReq func() (*http.Request, error)) (*http.Response, error) {
 	var lastErr error
 
@@ -180,11 +181,14 @@ func DoWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRet
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
+			if hte := headerTimeoutError(hc, err); hte != nil {
+				return nil, hte
+			}
 			lastErr = fmt.Errorf("attempt %d: %w", attempt+1, err)
 			if policy.Allows(attempt) {
 				delay = policy.Delay(attempt)
 			}
-		case retryableStatus(resp.StatusCode):
+		case RetryableStatus(resp.StatusCode):
 			// Drain a capped amount of the body and close it before retrying.
 			body, _ := io.ReadAll(io.LimitReader(resp.Body, MaxErrorBody))
 			_ = resp.Body.Close()

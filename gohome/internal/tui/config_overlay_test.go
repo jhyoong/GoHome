@@ -73,6 +73,21 @@ func TestConfigOverlay_Render_ModelRetryOverride(t *testing.T) {
 	}
 }
 
+func TestConfigOverlay_Render_ModelTimeouts(t *testing.T) {
+	ann := sampleAnnotated()
+	joined := strings.Join(NewConfigOverlay(ann, func() {}, nil).Render(80), "\n")
+	if strings.Contains(joined, "timeouts:") {
+		t.Errorf("timeouts line shown for a model with default timeouts:\n%s", joined)
+	}
+	mc := ann.ModelConfig["my-model"]
+	mc.HeaderTimeoutMs = 900000
+	ann.ModelConfig["my-model"] = mc
+	joined = strings.Join(NewConfigOverlay(ann, func() {}, nil).Render(80), "\n")
+	if !strings.Contains(joined, "timeouts: header 900000ms, idle 300000ms") {
+		t.Errorf("expected the model timeouts in render output:\n%s", joined)
+	}
+}
+
 func TestConfigOverlay_Render_ShowsActionItems(t *testing.T) {
 	co := NewConfigOverlay(sampleAnnotated(), func() {}, nil)
 	lines := co.Render(80)

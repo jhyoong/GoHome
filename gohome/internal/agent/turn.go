@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"time"
 
@@ -82,6 +81,20 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *commo
 		open = true
 	}
 
+	// retryEarly reports whether a stream failure in attempt should be
+	// retried: nothing was shown yet, the error is a retryable stream error
+	// and the policy allows another try. It shows a retry notice and waits
+	// before returning true. A non-nil error means the wait was cancelled.
+	retryEarly := func(attempt int, err error) (bool, error) {
+		if sent || !common.RetryableStreamError(err) || !policy.Allows(attempt) {
+			return false, nil
+		}
+		delay := policy.Delay(attempt)
+		slog.Debug("agent: retrying early stream failure", "attempt", attempt+1, "delay", delay, "err", err)
+		req.OnRetry(common.RetryInfo{Retry: attempt + 1, MaxRetries: policy.MaxRetries, Delay: delay, Err: err})
+		return true, common.Sleep(ctx, delay)
+	}
+
 retry:
 	for attempt := 0; ; attempt++ {
 		blocks, open, sent = nil, false, false
@@ -107,6 +120,13 @@ retry:
 						return "", nil, ctx.Err()
 					}
 					err := common.ErrStreamEndedEarly
+					again, serr := retryEarly(attempt, err)
+					if serr != nil {
+						return "", nil, serr
+					}
+					if again {
+						continue retry
+					}
 					a.emitTurnError(sess.ID, err)
 					return "", nil, err
 				}
@@ -182,14 +202,12 @@ retry:
 					goto done
 
 				case common.EventError:
-					// An overloaded server before any content is retried.
-					if errors.Is(ev.Err, common.ErrOverloaded) && !sent && policy.Allows(attempt) {
-						delay := policy.Delay(attempt)
-						slog.Debug("agent: retrying overloaded stream error", "attempt", attempt+1, "delay", delay)
-						req.OnRetry(common.RetryInfo{Retry: attempt + 1, MaxRetries: policy.MaxRetries, Delay: delay, Err: ev.Err})
-						if err := common.Sleep(ctx, delay); err != nil {
-							return "", nil, err
-						}
+					// An early stream failure before any content is retried.
+					again, serr := retryEarly(attempt, ev.Err)
+					if serr != nil {
+						return "", nil, serr
+					}
+					if again {
 						continue retry
 					}
 					a.Frontend.Emit(sess.ID, Event{

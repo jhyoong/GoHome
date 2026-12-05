@@ -71,7 +71,6 @@ Source: `docs/reviews/2026-12-02-past-design-decisions.md`. Section and item IDs
 102. **Split `main.go`.** Use `buildRuntime`, `headless.Run` and session swap helpers. Use one system prompt and one compaction config. Use one client builder. Use one `Settings.WithDefaults()`. Merge `Load` and `LoadAnnotated`. [5.A1-A3, 5.A7-A9, 2.D6, 2.D8, 1.D1]
 103. **Remove dead code:**
      - `EventToolCallPartial`
-     - `StreamConfig.IdleTimeout` (unless used by item 92)
      - `ProgressSink`/`NullSink`
      - `Result.Details`
      - `SessionState.CWD()`

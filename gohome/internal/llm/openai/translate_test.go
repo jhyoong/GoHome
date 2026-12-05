@@ -564,3 +564,29 @@ func TestTranslateEvents_NewIDAtUsedIndex(t *testing.T) {
 		t.Errorf("call 1: %+v", calls[1])
 	}
 }
+
+func TestTranslateEvents_TransientErrorChunks(t *testing.T) {
+	cases := []struct {
+		data string
+		want bool
+	}{
+		{`{"error":{"message":"m","type":"server_error"}}`, true},
+		{`{"error":{"message":"m","type":"overloaded_error"}}`, true},
+		{`{"error":{"message":"m","code":503}}`, true},
+		{`{"error":{"message":"m","code":"500"}}`, true},
+		{`{"error":{"message":"m","code":429}}`, true},
+		{`{"error":{"message":"m","code":"rate_limit_exceeded"}}`, true},
+		{`{"error":{"message":"m","type":"BadRequestError","code":400}}`, false},
+		{`{"error":{"message":"m","type":"invalid_request_error","code":"context_length_exceeded"}}`, false},
+		{`{"error":{"message":"m"}}`, false},
+	}
+	for _, c := range cases {
+		events := collectEvents(translateEvents(context.Background(), makeFrames([]sseFrame{{data: c.data}, {done: true}})))
+		if len(events) != 1 || events[0].Kind != common.EventError {
+			t.Fatalf("%s: want single EventError, got %+v", c.data, events)
+		}
+		if got := common.RetryableStreamError(events[0].Err); got != c.want {
+			t.Errorf("%s: retryable = %v, want %v", c.data, got, c.want)
+		}
+	}
+}

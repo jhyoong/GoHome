@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
 // ConfigOverlay displays the merged configuration and provides
@@ -81,6 +83,11 @@ func (co *ConfigOverlay) Render(width int) []string {
 			}
 			if mc.Retry != nil {
 				fmt.Fprintf(&sb, "    retry: %s\n", retrySummary(config.EffectiveRetry(co.ann.Retry, mc.Retry)))
+			}
+			if mc.HeaderTimeoutMs > 0 || mc.IdleTimeoutMs > 0 {
+				fmt.Fprintf(&sb, "    timeouts: header %dms, idle %dms\n",
+					timeoutMs(mc.HeaderTimeoutMs, common.DefaultResponseHeaderTimeout),
+					timeoutMs(mc.IdleTimeoutMs, common.DefaultIdleTimeout))
 			}
 		}
 	}
@@ -191,6 +198,14 @@ func (m *Model) openConfigOverlayWith(ann config.AnnotatedSettings) {
 	})
 	co.SetMaxH(m.approvalMaxHeight())
 	m.activeModal = co
+}
+
+// timeoutMs returns ms, or def in milliseconds when ms is 0 or less.
+func timeoutMs(ms int, def time.Duration) int64 {
+	if ms > 0 {
+		return int64(ms)
+	}
+	return def.Milliseconds()
 }
 
 // retrySummary formats effective retry settings on one line, for example

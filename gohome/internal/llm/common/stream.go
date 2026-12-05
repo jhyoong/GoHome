@@ -23,6 +23,29 @@ var ErrOverloaded = errors.New("server overloaded")
 // reported as complete.
 var ErrStreamEndedEarly = errors.New("stream ended early")
 
+// ErrTransient marks an error that the server reports inside the stream and
+// that is worth retrying, such as a rate limit or an internal server error.
+// Use Transient to mark an error.
+var ErrTransient = errors.New("transient server error")
+
+// transientError keeps the message of err and also matches ErrTransient.
+type transientError struct{ err error }
+
+func (e transientError) Error() string   { return e.err.Error() }
+func (e transientError) Unwrap() []error { return []error{e.err, ErrTransient} }
+
+// Transient marks err as a transient server error. The message is unchanged.
+func Transient(err error) error { return transientError{err} }
+
+// RetryableStreamError reports whether a stream error is worth retrying when
+// nothing from the stream has been shown yet: an overloaded or other
+// transient server error, or a stream that ended early. An idle timeout is
+// not retried, for the same reason as a header timeout: the server may still
+// be working on the prompt.
+func RetryableStreamError(err error) bool {
+	return errors.Is(err, ErrOverloaded) || errors.Is(err, ErrTransient) || errors.Is(err, ErrStreamEndedEarly)
+}
+
 // StreamConfig holds the shared configuration for streaming HTTP requests.
 type StreamConfig struct {
 	HTTPClient *http.Client
@@ -123,7 +146,7 @@ func StreamRequest(
 		return nil, fmt.Errorf("%s %d: %s", cfg.Prefix, resp.StatusCode, errBody)
 	}
 
-	idleErr := fmt.Errorf("%s: %w: no data received for %s", cfg.Prefix, ErrStreamIdle, idle)
+	idleErr := fmt.Errorf("%s: %w: no data received for %s; raise idleTimeoutMs in the model config", cfg.Prefix, ErrStreamIdle, idle)
 	timer := time.AfterFunc(idle, func() { cancel(idleErr) })
 
 	ir := &idleReader{r: resp.Body, ctx: reqCtx, timer: timer, timeout: idle}

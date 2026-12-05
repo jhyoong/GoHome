@@ -276,7 +276,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class r_sending hasScreen
   t_client[&quot;No model client configured: error&lt;br/&gt;&lt;small&gt;internal/agent.ErrNoClient&lt;/small&gt;&quot;]
   t_stream[&quot;Open the stream #40;HTTP with retries#41;&lt;br/&gt;&lt;small&gt;internal/llm/common.DoWithRetry&lt;/small&gt;&quot;]
-  t_retry[&quot;Connection error, 408, 409, 429 or 5xx: retry while the model's retry policy allows #40;maxRetries, -1 means no limit#41;; other 4xx: fail&lt;br/&gt;&lt;small&gt;internal/llm/common.retryableStatus&lt;/small&gt;&quot;]
+  t_retry[&quot;Connection error, 408, 409, 429 or 5xx: retry while the model's retry policy allows #40;maxRetries, -1 means no limit#41;; other 4xx: fail&lt;br/&gt;&lt;small&gt;internal/llm/common.RetryableStatus&lt;/small&gt;&quot;]
+  t_header_timeout[&quot;No response headers within headerTimeoutMs #40;default 5 min#41;: fail at once, never retried, because the server may still be working on the prompt&lt;br/&gt;&lt;small&gt;internal/llm/common.ErrHeaderTimeout&lt;/small&gt;&quot;]
   t_retry_notice[&quot;Show a retry notice, then wait #40;Retry-After, or the fixed or exponential delay#41;; Esc cancels the wait&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.retryNotice&lt;/small&gt;&quot;]
   click t_retry_notice &quot;#screen-t_retry_notice&quot;
   class t_retry_notice hasScreen
@@ -293,7 +294,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click t_toolcall &quot;#screen-t_toolcall&quot;
   class t_toolcall hasScreen
   t_partial[&quot;Partial tool call: defined but never sent; unknown kinds are ignored&lt;br/&gt;&lt;small&gt;internal/llm/common.EventToolCallPartial&lt;/small&gt;&quot;]
-  t_overloaded[&quot;Overloaded before anything was shown: retry the turn while the retry policy allows&lt;br/&gt;&lt;small&gt;internal/llm/common.ErrOverloaded&lt;/small&gt;&quot;]
+  t_early_retry[&quot;Overloaded or transient server error, or stream ended early, before anything was shown: retry the turn while the retry policy allows #40;both wires#41;&lt;br/&gt;&lt;small&gt;internal/llm/common.RetryableStreamError&lt;/small&gt;&quot;]
+  t_idle[&quot;No bytes for idleTimeoutMs #40;default 5 min#41;: idle timeout error, never retried&lt;br/&gt;&lt;small&gt;internal/llm/common.ErrStreamIdle&lt;/small&gt;&quot;]
   t_error[&quot;Stream error: shown, the run fails&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
   click t_error &quot;#screen-t_error&quot;
   class t_error hasScreen
@@ -348,6 +350,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   t_client --&gt;|none| r_turn_err
   t_client --&gt;|ok| t_stream
   t_stream --&gt;|failed attempt| t_retry
+  t_stream --&gt;|no headers in time| t_header_timeout
+  t_header_timeout --&gt; r_turn_err
   t_retry --&gt;|retries left| t_retry_notice
   t_retry_notice --&gt;|after the wait| t_stream
   t_retry --&gt;|no retries left| r_turn_err
@@ -358,15 +362,17 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   t_events --&gt;|redacted_thinking| t_redacted
   t_events --&gt;|tool_call_done| t_toolcall
   t_events --&gt;|tool_call_partial| t_partial
-  t_events --&gt;|overloaded| t_overloaded
-  t_overloaded --&gt;|retries left| t_retry_notice
-  t_overloaded --&gt;|no retries left| t_error
+  t_events --&gt;|overloaded or transient error| t_early_retry
+  t_early_retry --&gt;|nothing shown, retries left| t_retry_notice
+  t_early_retry --&gt;|content shown or no retries left| t_error
+  t_events --&gt;|idle timeout| t_idle
+  t_idle --&gt; t_error
   t_events --&gt;|error| t_error
   t_events --&gt;|closed early| t_cut
   t_events --&gt;|cancelled| r_cancelled
   t_events --&gt;|turn_done| t_done
   t_error --&gt; r_turn_err
-  t_cut --&gt; r_turn_err
+  t_cut --&gt; t_early_retry
   t_done --&gt;|max_tokens or length| t_limit
   t_done --&gt; r_compact_q
   r_turn_err --&gt; r_done

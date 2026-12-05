@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
@@ -19,6 +20,8 @@ type Client struct {
 	headers map[string]string
 	hc      *http.Client
 	retry   common.RetryPolicy
+	// idle is the stream idle timeout; zero means common.DefaultIdleTimeout.
+	idle time.Duration
 	// maxTokensField is the request field for the output limit; empty means max_tokens.
 	maxTokensField string
 }
@@ -30,8 +33,9 @@ func New(e config.ModelConfig, apiKey string, retry common.RetryPolicy) *Client 
 		apiKey:  apiKey,
 		model:   e.ModelName,
 		headers: e.Headers,
-		hc:      common.NewHTTPClient(common.DefaultResponseHeaderTimeout),
+		hc:      common.NewHTTPClient(time.Duration(e.HeaderTimeoutMs) * time.Millisecond),
 		retry:   retry,
+		idle:    time.Duration(e.IdleTimeoutMs) * time.Millisecond,
 
 		maxTokensField: e.MaxTokensField,
 	}
@@ -63,10 +67,11 @@ func (c *Client) Stream(ctx context.Context, req common.Request) (<-chan common.
 	}
 
 	return common.StreamRequest(ctx, common.StreamConfig{
-		HTTPClient: c.hc,
-		Retry:      c.policy(req),
-		OnRetry:    req.OnRetry,
-		Prefix:     "openai",
+		HTTPClient:  c.hc,
+		Retry:       c.policy(req),
+		OnRetry:     req.OnRetry,
+		IdleTimeout: c.idle,
+		Prefix:      "openai",
 	}, func() (*http.Request, error) {
 		r, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/chat/completions", bytes.NewReader(body))
 		if err != nil {

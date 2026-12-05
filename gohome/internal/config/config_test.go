@@ -893,3 +893,25 @@ func TestSettings_Compaction(t *testing.T) {
 		t.Errorf("set values: got %+v, want %+v", got, want)
 	}
 }
+
+func TestLoad_TimeoutValidation(t *testing.T) {
+	model := `{"modelConfig": {"m": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 1000%s}}}`
+	bad := []struct{ extra, wantErr string }{
+		{`, "headerTimeoutMs": -1`, `model config "m": headerTimeoutMs -1 is not valid (use 0 for the default, or more)`},
+		{`, "idleTimeoutMs": -5`, `model config "m": idleTimeoutMs -5 is not valid (use 0 for the default, or more)`},
+	}
+	for _, c := range bad {
+		g := writeRaw(t, t.TempDir(), "g.json", fmt.Sprintf(model, c.extra))
+		if _, err := Load(g, ""); err == nil || !strings.Contains(err.Error(), c.wantErr) {
+			t.Errorf("%s: err = %v, want it to contain %q", c.extra, err, c.wantErr)
+		}
+	}
+	g := writeRaw(t, t.TempDir(), "g.json", fmt.Sprintf(model, `, "headerTimeoutMs": 0, "idleTimeoutMs": 900000`))
+	s, err := Load(g, "")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if mc := s.ModelConfig["m"]; mc.HeaderTimeoutMs != 0 || mc.IdleTimeoutMs != 900000 {
+		t.Errorf("timeouts = %d, %d, want 0, 900000", mc.HeaderTimeoutMs, mc.IdleTimeoutMs)
+	}
+}

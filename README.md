@@ -208,6 +208,8 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | `reasoningEffort` | — | Reasoning effort level, passed through as-is: `reasoning_effort` on the OpenAI wire, `output_config.effort` on the Anthropic wire (e.g. `"low"`, `"medium"`, `"high"`). Omitted when unset |
 | `headers` | — | Custom HTTP headers added to every request to this endpoint. Map of header name to value |
 | `retry` | — | Retry settings for this model only. Same fields as the top-level [`retry`](#retry-settings) block. Fields set here override the top-level values; unset fields (or `0`, `""`) use the top-level values |
+| `headerTimeoutMs` | `300000` (5 min) | Longest wait in milliseconds for the response headers after a request is sent. `0` or unset uses the default; a negative value stops `gohome` at startup. A header timeout is never retried, because the server may still be working on the prompt and a retry would send it again. Raise it for slow local servers that send no headers until the prompt is processed. See [Timeouts](#timeouts) |
+| `idleTimeoutMs` | `300000` (5 min) | Longest gap in milliseconds between bytes of a streamed response, including the wait for the first byte after the headers. `0` or unset uses the default; a negative value stops `gohome` at startup. An idle timeout is never retried. See [Timeouts](#timeouts) |
 
 **Top-level fields:**
 
@@ -235,7 +237,7 @@ Sets how a failed LLM request is retried. A model config can have its own `retry
 
 An unset field, or `0` for `baseMs` and `maxDelayMs`, uses the default. Each wait gets a random 0-50% extra (capped at `maxDelayMs` in exponential mode) so that clients do not retry in step. A `Retry-After` header from the server (capped at 60 s) replaces the wait.
 
-Retried failures: connection errors, HTTP 408, 409, 429 and 5xx responses, and an overloaded error inside the stream before any content arrives. Other 4xx responses fail at once. Each retry shows a notice in the timeline, for example `Retry 2/3 in 500ms: http 503: ...` (or `Retry 7 in 30s: ...` with no limit).
+Retried failures: connection errors, HTTP 408, 409, 429 and 5xx responses, and these failures inside the stream before any content arrives, on both wires: an overloaded or other transient server error (Anthropic `overloaded_error`, `api_error` and `rate_limit_error`; on the OpenAI wire an error chunk with type `server_error`, `overloaded_error` or `rate_limit_error`, or a code that is 408, 409, 429 or 5xx, or `rate_limit_exceeded`), and a stream that ends before the response is complete. Other 4xx responses fail at once. A header timeout and an idle timeout are never retried (see [Timeouts](#timeouts)). Each retry shows a notice in the timeline, for example `Retry 2/3 in 500ms: http 503: ...` (or `Retry 7 in 30s: ...` with no limit).
 
 Example: a slow local server that should be retried every 5 seconds until it answers, while other models keep the global settings:
 
@@ -248,6 +250,26 @@ Example: a slow local server that should be retried every 5 seconds until it ans
     "contextWindow": 32768,
     "retry": { "mode": "fixed", "maxRetries": -1, "baseMs": 5000 }
   }
+}
+```
+
+<a id="timeouts"></a>**Timeouts:**
+
+Each model config has two timeouts. There is no limit on the total time of a request, because a long answer can stream for many minutes.
+
+- `headerTimeoutMs`: the wait for response headers after the request is sent. When it runs out, the turn fails with `response header timeout: the endpoint sent no response headers within 5m0s (it may be slow or still busy); raise headerTimeoutMs in the model config`.
+- `idleTimeoutMs`: the longest gap between bytes of the streamed response. When it runs out, the turn fails with `stream idle timeout: no data received for 5m0s; raise idleTimeoutMs in the model config`.
+
+Neither timeout is retried: the server may still be working on the prompt, and a retry would send the whole prompt again. Some servers send the headers only after the whole prompt is processed; others send them at once and then send nothing until the first token. For a slow local server, raise the timeout that matches how it behaves, or both:
+
+```json
+"local-qwen": {
+  "wire": "openai",
+  "baseURL": "http://192.168.1.20:8080/v1",
+  "modelName": "qwen",
+  "contextWindow": 32768,
+  "headerTimeoutMs": 900000,
+  "idleTimeoutMs": 900000
 }
 ```
 
