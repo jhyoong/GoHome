@@ -861,13 +861,12 @@ func spawnAgentWith(t *testing.T, client common.Client, fe *fakeRecorder, g *gua
 	reg.Register(&fakeTool{name: "shell", content: "ran"})
 	parentSess := session.NewSession("parent", home, "model", "anthropic")
 	return &Agent{
-		Tools:        reg,
-		Guard:        g,
-		Frontend:     fe,
-		State:        NewSessionState(parentSess, nil, client),
-		System:       "system",
-		Home:         home,
-		RetryBackoff: []time.Duration{time.Millisecond},
+		Tools:    reg,
+		Guard:    g,
+		Frontend: fe,
+		State:    NewSessionState(parentSess, nil, client),
+		System:   "system",
+		Home:     home,
 	}
 }
 

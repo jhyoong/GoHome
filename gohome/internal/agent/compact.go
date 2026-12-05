@@ -134,6 +134,7 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session) error {
 		System:    prompt,
 		Messages:  summaryRequestMessages(oldMessages),
 		MaxTokens: maxTokens,
+		OnRetry:   a.retryNotice(sess.ID),
 	}
 
 	client := a.State.Client()

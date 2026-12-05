@@ -276,7 +276,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class r_sending hasScreen
   t_client[&quot;No model client configured: error&lt;br/&gt;&lt;small&gt;internal/agent.ErrNoClient&lt;/small&gt;&quot;]
   t_stream[&quot;Open the stream #40;HTTP with retries#41;&lt;br/&gt;&lt;small&gt;internal/llm/common.DoWithRetry&lt;/small&gt;&quot;]
-  t_retry[&quot;Connection error, 408, 409, 429 or 5xx: wait #40;Retry-After or backoff#41; and retry; other 4xx: fail&lt;br/&gt;&lt;small&gt;internal/llm/common.retryableStatus&lt;/small&gt;&quot;]
+  t_retry[&quot;Connection error, 408, 409, 429 or 5xx: retry while the model's retry policy allows #40;maxRetries, -1 means no limit#41;; other 4xx: fail&lt;br/&gt;&lt;small&gt;internal/llm/common.retryableStatus&lt;/small&gt;&quot;]
+  t_retry_notice[&quot;Show a retry notice, then wait #40;Retry-After, or the fixed or exponential delay#41;; Esc cancels the wait&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.retryNotice&lt;/small&gt;&quot;]
+  click t_retry_notice &quot;#screen-t_retry_notice&quot;
+  class t_retry_notice hasScreen
   t_events[&quot;Read stream events&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
   t_text[&quot;Text delta: stream the reply&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
   click t_text &quot;#screen-t_text&quot;
@@ -290,7 +293,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click t_toolcall &quot;#screen-t_toolcall&quot;
   class t_toolcall hasScreen
   t_partial[&quot;Partial tool call: defined but never sent; unknown kinds are ignored&lt;br/&gt;&lt;small&gt;internal/llm/common.EventToolCallPartial&lt;/small&gt;&quot;]
-  t_overloaded[&quot;Overloaded before anything was shown: wait and retry the turn&lt;br/&gt;&lt;small&gt;internal/llm/common.ErrOverloaded&lt;/small&gt;&quot;]
+  t_overloaded[&quot;Overloaded before anything was shown: retry the turn while the retry policy allows&lt;br/&gt;&lt;small&gt;internal/llm/common.ErrOverloaded&lt;/small&gt;&quot;]
   t_error[&quot;Stream error: shown, the run fails&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
   click t_error &quot;#screen-t_error&quot;
   class t_error hasScreen
@@ -345,8 +348,9 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   t_client --&gt;|none| r_turn_err
   t_client --&gt;|ok| t_stream
   t_stream --&gt;|failed attempt| t_retry
-  t_retry --&gt;|retry| t_stream
-  t_retry --&gt;|gave up| r_turn_err
+  t_retry --&gt;|retries left| t_retry_notice
+  t_retry_notice --&gt;|after the wait| t_stream
+  t_retry --&gt;|no retries left| r_turn_err
   t_stream --&gt;|response| t_events
   t_events --&gt;|text_delta| t_text
   t_events --&gt;|thinking_delta| t_think
@@ -355,7 +359,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   t_events --&gt;|tool_call_done| t_toolcall
   t_events --&gt;|tool_call_partial| t_partial
   t_events --&gt;|overloaded| t_overloaded
-  t_overloaded --&gt;|retry| t_stream
+  t_overloaded --&gt;|retries left| t_retry_notice
+  t_overloaded --&gt;|no retries left| t_error
   t_events --&gt;|error| t_error
   t_events --&gt;|closed early| t_cut
   t_events --&gt;|cancelled| r_cancelled
@@ -584,7 +589,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_whitelist[&quot;Whitelist allows? allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Whitelist#41;.Allows&lt;/small&gt;&quot;]
   g_auto[&quot;Auto mode on?&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.Auto&lt;/small&gt;&quot;]
   g_auto_skip[&quot;Tool on the skip list #40;read-only tools and subagent#41;: allow as auto_safe without asking the classifier&lt;br/&gt;&lt;small&gt;internal/guard.autoSkipTools&lt;/small&gt;&quot;]
-  g_classify[&quot;Classifier verdict&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
+  g_classify[&quot;Classifier verdict #40;request retried at most autoMode.maxClassifierRetries times#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
   g_auto_safe[&quot;Safe: allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
   g_auto_flagged[&quot;Dangerous, no classifier, or classifier failed: prompt with the reason&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
   click g_auto_flagged &quot;#screen-g_auto_flagged&quot;
@@ -1147,7 +1152,8 @@ Settings:
   contextCritPct       0            [default]
   renderThrottleMs     0            [default]
   systemPrompt         (not set)    [default]
-  retryBackoffMs       []           [default]
+  retry                exponential, 3 retries, 250ms-30000ms [default]
+  maxClassifierRetries 1            [default]
 
 Actions:
 
@@ -1216,6 +1222,19 @@ Switched to session: 20261203-101500-e5f6
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 <span style="color:#11a8cd">⠋</span> Sending...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#1a1b1e;background:#d4d4d4"> </span>
+
+
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-t_retry_notice"><h2>Show a retry notice, then wait (Retry-After, or the fixed or exponential delay); Esc cancels the wait</h2>
+<p>Agent loop · <code>internal/agent.(*Agent).retryNotice</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
+<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+
+  <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Retry 2/3 in 500ms: attempt 2: dial tcp 127.0.0.1:8080: connect: connection</span>
+    <span style="color:#d7af5f">refused</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 

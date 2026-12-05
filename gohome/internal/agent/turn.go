@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
@@ -46,6 +45,7 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *commo
 		Thinking:        ms.Thinking,
 		ThinkingBudget:  ms.ThinkingBudget,
 		ReasoningEffort: ms.ReasoningEffort,
+		OnRetry:         a.retryNotice(sess.ID),
 	}
 
 	start := time.Now()
@@ -55,6 +55,7 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *commo
 		a.emitTurnError(sess.ID, err)
 		return "", nil, err
 	}
+	policy := common.RetryPolicyOf(client)
 	var (
 		// blocks holds content blocks in arrival order. Text and thinking
 		// deltas extend the last block while it is still open.
@@ -79,11 +80,6 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *commo
 		}
 		blocks = append(blocks, common.Block{Kind: kind, Text: text})
 		open = true
-	}
-
-	backoff := a.RetryBackoff
-	if backoff == nil {
-		backoff = config.DefaultRetryBackoff
 	}
 
 retry:
@@ -187,9 +183,10 @@ retry:
 
 				case common.EventError:
 					// An overloaded server before any content is retried.
-					if errors.Is(ev.Err, common.ErrOverloaded) && !sent && attempt < len(backoff) {
-						delay := common.RetryDelay(backoff, attempt)
+					if errors.Is(ev.Err, common.ErrOverloaded) && !sent && policy.Allows(attempt) {
+						delay := policy.Delay(attempt)
 						slog.Debug("agent: retrying overloaded stream error", "attempt", attempt+1, "delay", delay)
+						req.OnRetry(common.RetryInfo{Retry: attempt + 1, MaxRetries: policy.MaxRetries, Delay: delay, Err: ev.Err})
 						if err := common.Sleep(ctx, delay); err != nil {
 							return "", nil, err
 						}

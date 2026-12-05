@@ -79,6 +79,9 @@ func (co *ConfigOverlay) Render(width int) []string {
 			if mc.BaseURL != "" {
 				fmt.Fprintf(&sb, "    baseURL: %s\n", mc.BaseURL)
 			}
+			if mc.Retry != nil {
+				fmt.Fprintf(&sb, "    retry: %s\n", retrySummary(config.EffectiveRetry(co.ann.Retry, mc.Retry)))
+			}
 		}
 	}
 
@@ -104,11 +107,12 @@ func (co *ConfigOverlay) Render(width int) []string {
 		writeField("systemPrompt", "(not set)")
 	}
 
-	if len(co.ann.RetryBackoffMs) > 0 {
-		writeField("retryBackoffMs", fmt.Sprintf("%v", co.ann.RetryBackoffMs))
-	} else {
-		writeField("retryBackoffMs", "[]")
+	writeField("retry", retrySummary(config.EffectiveRetry(co.ann.Retry, nil)))
+	src := co.ann.Sources["autoMode"]
+	if src == "" {
+		src = config.SourceDefault
 	}
+	fmt.Fprintf(&sb, "  %-20s %-12v [%s]\n", "maxClassifierRetries", co.ann.MaxClassifierRetries(), src)
 
 	sb.WriteString("\nActions:\n")
 
@@ -187,4 +191,17 @@ func (m *Model) openConfigOverlayWith(ann config.AnnotatedSettings) {
 	})
 	co.SetMaxH(m.approvalMaxHeight())
 	m.activeModal = co
+}
+
+// retrySummary formats effective retry settings on one line, for example
+// "exponential, 3 retries, 250ms-30000ms".
+func retrySummary(r config.RetryConfig) string {
+	n := "no limit"
+	if r.MaxRetries != nil && *r.MaxRetries >= 0 {
+		n = fmt.Sprintf("%d retries", *r.MaxRetries)
+	}
+	if r.Mode == config.RetryModeFixed {
+		return fmt.Sprintf("fixed, %s, %dms", n, r.BaseMs)
+	}
+	return fmt.Sprintf("%s, %s, %dms-%dms", r.Mode, n, r.BaseMs, r.MaxDelayMs)
 }

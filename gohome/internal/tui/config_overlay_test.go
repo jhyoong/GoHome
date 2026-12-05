@@ -30,7 +30,7 @@ func sampleAnnotated() config.AnnotatedSettings {
 			"contextWarnPct":    config.SourceDefault,
 			"contextCritPct":    config.SourceDefault,
 			"systemPrompt":      config.SourceDefault,
-			"retryBackoffMs":    config.SourceDefault,
+			"retry":             config.SourceDefault,
 			"renderThrottleMs":  config.SourceDefault,
 		},
 		ModelSources: map[string]config.Source{
@@ -52,6 +52,24 @@ func TestConfigOverlay_Render_ShowsSettings(t *testing.T) {
 	}
 	if !strings.Contains(joined, "global") {
 		t.Error("expected source annotation in render output")
+	}
+	if !strings.Contains(joined, "exponential, 3 retries, 250ms-30000ms") {
+		t.Error("expected default retry summary in render output")
+	}
+	if !strings.Contains(joined, "maxClassifierRetries 1") {
+		t.Error("expected maxClassifierRetries in render output")
+	}
+}
+
+func TestConfigOverlay_Render_ModelRetryOverride(t *testing.T) {
+	ann := sampleAnnotated()
+	noLimit := -1
+	mc := ann.ModelConfig["my-model"]
+	mc.Retry = &config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &noLimit, BaseMs: 2000}
+	ann.ModelConfig["my-model"] = mc
+	joined := strings.Join(NewConfigOverlay(ann, func() {}, nil).Render(80), "\n")
+	if !strings.Contains(joined, "retry: fixed, no limit, 2000ms") {
+		t.Errorf("expected the model retry override in render output:\n%s", joined)
 	}
 }
 

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
@@ -19,23 +18,35 @@ type Client struct {
 	model   string
 	headers map[string]string
 	hc      *http.Client
-	backoff []time.Duration
+	retry   common.RetryPolicy
 	// maxTokensField is the request field for the output limit; empty means max_tokens.
 	maxTokensField string
 }
 
 // New creates a Client from a ModelConfig and resolved API key.
-func New(e config.ModelConfig, apiKey string, backoff []time.Duration) *Client {
+func New(e config.ModelConfig, apiKey string, retry common.RetryPolicy) *Client {
 	return &Client{
 		base:    e.BaseURL,
 		apiKey:  apiKey,
 		model:   e.ModelName,
 		headers: e.Headers,
 		hc:      common.NewHTTPClient(common.DefaultResponseHeaderTimeout),
-		backoff: backoff,
+		retry:   retry,
 
 		maxTokensField: e.MaxTokensField,
 	}
+}
+
+// RetryPolicy returns the client's retry policy.
+func (c *Client) RetryPolicy() common.RetryPolicy { return c.retry }
+
+// policy returns the retry policy for req: its own when set, else the
+// client's.
+func (c *Client) policy(req common.Request) common.RetryPolicy {
+	if req.Retry != nil {
+		return *req.Retry
+	}
+	return c.retry
 }
 
 // Stream sends req to the OpenAI chat completions endpoint and returns a
@@ -53,7 +64,8 @@ func (c *Client) Stream(ctx context.Context, req common.Request) (<-chan common.
 
 	return common.StreamRequest(ctx, common.StreamConfig{
 		HTTPClient: c.hc,
-		Backoff:    c.backoff,
+		Retry:      c.policy(req),
+		OnRetry:    req.OnRetry,
 		Prefix:     "openai",
 	}, func() (*http.Request, error) {
 		r, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/chat/completions", bytes.NewReader(body))

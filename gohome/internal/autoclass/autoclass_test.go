@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
@@ -105,7 +106,7 @@ func TestClassifyUsesCurrentClient(t *testing.T) {
 	c := New(func() (common.Client, string) {
 		calls++
 		return nil, "m"
-	}, "/r")
+	}, "/r", 0)
 	for range 2 {
 		if _, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"})); err == nil {
 			t.Error("expected error for nil client")
@@ -124,5 +125,34 @@ func TestBuildUserMessageEscapesFrame(t *testing.T) {
 	}
 	if strings.Count(out, "\n") > 7 {
 		t.Errorf("raw newlines from input leaked into message:\n%s", out)
+	}
+}
+
+// policyClient reports a retry policy and records the last request.
+type policyClient struct {
+	policy common.RetryPolicy
+	req    common.Request
+}
+
+func (c *policyClient) RetryPolicy() common.RetryPolicy { return c.policy }
+
+func (c *policyClient) Stream(_ context.Context, req common.Request) (<-chan common.StreamEvent, error) {
+	c.req = req
+	ch := make(chan common.StreamEvent, 1)
+	ch <- common.StreamEvent{Kind: common.EventTextDelta, TextDelta: `{"verdict":"safe","reason":"x"}`}
+	close(ch)
+	return ch, nil
+}
+
+func TestClassifyReplacesRetryLimit(t *testing.T) {
+	client := &policyClient{policy: common.RetryPolicy{Mode: common.RetryModeExponential, MaxRetries: -1, Base: 500 * time.Millisecond, MaxDelay: 4 * time.Second}}
+	c := New(func() (common.Client, string) { return client, "m" }, "/r", 2)
+	if _, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"})); err != nil {
+		t.Fatal(err)
+	}
+	want := client.policy
+	want.MaxRetries = 2
+	if client.req.Retry == nil || *client.req.Retry != want {
+		t.Errorf("request retry = %+v, want %+v", client.req.Retry, want)
 	}
 }

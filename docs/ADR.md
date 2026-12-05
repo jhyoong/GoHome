@@ -108,7 +108,7 @@ Options considered:
 
 ### Decision
 
-- `Load` reads each file as a JSON object and merges the two objects: a key in the project file overrides the global value. Objects (`modelConfig` entries, `webSearch`, `autoMode`, `theme`, `headers`) merge key by key. Lists such as `retryBackoffMs` are replaced.
+- `Load` reads each file as a JSON object and merges the two objects: a key in the project file overrides the global value. Objects (`modelConfig` entries, `webSearch`, `autoMode`, `retry`, `theme`, `headers`) merge key by key. Lists are replaced.
 - A key that is present overrides, even when it is `0`, `""` or `false`. For most fields, `0` or `""` then means the built-in default.
 - A `null` value counts as not set.
 - Values that no file sets keep the defaults set in `Load` (for example `autoCompact: true`, see ADR-005).

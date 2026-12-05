@@ -2,28 +2,18 @@
 
 Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details. Design review: `docs/reviews/2026-12-02-past-design-decisions.md` (see "Decisions" at the end).
 
-## 1. Approval and deny behavior (decisions 2 and 4)
-
-- [x] 84. Headless `--approve=deny|auto|ask|yolo`, with `deny` as the default. `--yolo` becomes shorthand for `--approve=yolo`. Includes how sudo works headless.
-- [x] 85. Distinct exit code for headless runs with denied calls. JSONL mode exits 0 after an agent error.
-- [x] 86. Three deny options: continue, stop, steer. In a subagent, "stop" ends only the child. Record as an ADR.
-- [x] 87. Resume a stopped subagent (`resume_id`). Needs design first.
-
-## 2. Guard security
-
-- [x] 88. Interpreters in shell whitelist patterns (`bash -c`, `awk`, `env`, ...) and the PowerShell `(` bypass.
-- [x] 89. Suggested patterns for unknown commands are only the first word (`^rm`).
-- [x] 90. The model can rewrite its own whitelist and settings under `.gohome`. Always prompt for those writes.
-- [x] 91. Auto mode: `read` then `web_search` skips the classifier. Classify `web_search` too.
-
 ## 3. Slow local LLMs
 
 - [ ] 92. Per-model timeouts. Do not retry header timeouts.
 - [ ] 94. "Thinking off" does nothing on the OpenAI wire. Make the classifier token limit and timeout settings.
 - [ ] 95. Allow an empty API key for local endpoints.
 - [ ] 96. Token estimate when the server sends no usage, a pre-turn size check, and a `/compact` command. (The compaction failure notice is done.)
-- [ ] 73-79. Auto-mode classifier fixes: retry delay, latency, `/auto` race, lock pairing, reason placement, broad "Allow always" pattern, case-sensitive verdict.
+- [x] 73. Classifier retry delay: `autoMode.maxClassifierRetries` (default 1).
+- [ ] 74-79. Auto-mode classifier fixes: latency, `/auto` race, lock pairing, reason placement, broad "Allow always" pattern, case-sensitive verdict.
 - [ ] 81. Compaction on local-openai is flaky.
+
+- [x] Extra: Backoff configuration on LLM endpoint failure. `retry` block (global and per model): `mode` fixed or exponential, `maxRetries` (-1 means no limit), `baseMs`, `maxDelayMs`. Replaces `retryBackoffMs`. Each retry shows a notice.
+- [ ] Headless `--prompt` (not `--verbose`) prints no notices, so an endless retry shows nothing on the terminal.
 
 ## 4. CPU and RAM (non-render)
 

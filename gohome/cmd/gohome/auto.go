@@ -28,7 +28,7 @@ func setupClassifier(g *guard.Guard, settings config.Settings, state *agent.Sess
 	if err != nil {
 		return err
 	}
-	g.SetClassifier(autoclass.New(fn, cwd))
+	g.SetClassifier(autoclass.New(fn, cwd, settings.MaxClassifierRetries()))
 	return nil
 }
 
@@ -50,7 +50,7 @@ func classifierClient(settings config.Settings, state *agent.SessionState) (auto
 	if err != nil {
 		return nil, fmt.Errorf("no API key for autoMode.model %q", name)
 	}
-	client, err := llm.New(mc, key, settings.RetryBackoffMs)
+	client, err := llm.New(mc, key, settings.Retry)
 	if err != nil {
 		return nil, fmt.Errorf("autoMode.model %q: %w", name, err)
 	}

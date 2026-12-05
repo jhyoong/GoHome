@@ -26,7 +26,17 @@ const (
 	DefaultAutoClassifierMaxFieldBytes = 4096
 )
 
-var DefaultRetryBackoff = []time.Duration{250 * time.Millisecond, time.Second, 2 * time.Second}
+// Retry defaults for failed LLM requests.
+const (
+	DefaultRetryMode       = RetryModeExponential
+	DefaultRetryMaxRetries = 3
+	DefaultRetryBaseMs     = 250
+	DefaultRetryMaxDelayMs = 30_000
+
+	// DefaultMaxClassifierRetries is the retry count for auto mode
+	// classifier requests.
+	DefaultMaxClassifierRetries = 1
+)
 
 // EffectiveRenderThrottleMs resolves the renderThrottleMs setting: 0 means
 // use DefaultRenderThrottleMs, a negative value disables throttling (0).

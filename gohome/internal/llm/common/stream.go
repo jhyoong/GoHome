@@ -26,8 +26,10 @@ var ErrStreamEndedEarly = errors.New("stream ended early")
 // StreamConfig holds the shared configuration for streaming HTTP requests.
 type StreamConfig struct {
 	HTTPClient *http.Client
-	Backoff    []time.Duration
-	Prefix     string
+	Retry      RetryPolicy
+	// OnRetry, when not nil, is called before each retry.
+	OnRetry func(RetryInfo)
+	Prefix  string
 	// IdleTimeout cancels the request when the response body sends no bytes
 	// for this long. Zero means DefaultIdleTimeout.
 	IdleTimeout time.Duration
@@ -102,7 +104,7 @@ func StreamRequest(
 	// reqCtx lets the idle watchdog cancel the request without cancelling
 	// the caller's context.
 	reqCtx, cancel := context.WithCancelCause(ctx)
-	resp, err := DoWithRetry(ctx, cfg.HTTPClient, cfg.Backoff, func() (*http.Request, error) {
+	resp, err := DoWithRetry(ctx, cfg.HTTPClient, cfg.Retry, cfg.OnRetry, func() (*http.Request, error) {
 		r, err := buildReq()
 		if err != nil {
 			return nil, err

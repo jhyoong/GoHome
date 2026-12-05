@@ -38,6 +38,10 @@ type ModelConfig struct {
 	ThinkingBudget  int               `json:"thinkingBudget,omitempty"`
 	ReasoningEffort string            `json:"reasoningEffort,omitempty"`
 	Headers         map[string]string `json:"headers,omitempty"`
+
+	// Retry overrides the global retry settings for this model. Only the
+	// fields it sets are overridden.
+	Retry *RetryConfig `json:"retry,omitempty"`
 }
 
 // Names for the maxTokensField setting: the request field that carries the
@@ -67,8 +71,11 @@ type Settings struct {
 	MaxShellTimeoutMs int                    `json:"maxShellTimeoutMs,omitempty"`
 	ContextWarnPct    float64                `json:"contextWarnPct,omitempty"`
 	ContextCritPct    float64                `json:"contextCritPct,omitempty"`
-	RetryBackoffMs    []int                  `json:"retryBackoffMs,omitempty"`
 	RenderThrottleMs  int                    `json:"renderThrottleMs,omitempty"`
+
+	// Retry sets how failed LLM requests are retried. A model config's own
+	// retry block overrides the fields it sets.
+	Retry *RetryConfig `json:"retry,omitempty"`
 
 	AutoCompact         bool    `json:"autoCompact,omitempty"`
 	AutoCompactMode     string  `json:"autoCompactMode,omitempty"`
@@ -106,6 +113,101 @@ type ThemeConfig struct {
 type AutoModeConfig struct {
 	// Model names a modelConfig entry for the classifier.
 	Model string `json:"model,omitempty"`
+	// MaxClassifierRetries is the number of retries for a classifier
+	// request. Nil means DefaultMaxClassifierRetries. It must be 0 or more.
+	MaxClassifierRetries *int `json:"maxClassifierRetries,omitempty"`
+}
+
+// MaxClassifierRetries returns the autoMode.maxClassifierRetries setting, or
+// its default.
+func (s Settings) MaxClassifierRetries() int {
+	if s.AutoMode == nil || s.AutoMode.MaxClassifierRetries == nil {
+		return DefaultMaxClassifierRetries
+	}
+	return *s.AutoMode.MaxClassifierRetries
+}
+
+// Retry modes.
+const (
+	RetryModeFixed       = "fixed"
+	RetryModeExponential = "exponential"
+)
+
+// RetryConfig is the retry settings block, used globally and per model.
+// An empty mode or a zero baseMs or maxDelayMs means the default (or the
+// global value, in a model block). A nil maxRetries means the same.
+type RetryConfig struct {
+	// Mode is "fixed" (wait baseMs every time) or "exponential" (double the
+	// wait each retry, up to maxDelayMs).
+	Mode string `json:"mode,omitempty"`
+	// MaxRetries is the number of retries: -1 means no limit, 0 means none.
+	MaxRetries *int `json:"maxRetries,omitempty"`
+	// BaseMs is the first wait in milliseconds.
+	BaseMs int `json:"baseMs,omitempty"`
+	// MaxDelayMs caps the wait in exponential mode.
+	MaxDelayMs int `json:"maxDelayMs,omitempty"`
+}
+
+// EffectiveRetry returns the retry settings for a model: the fields set in
+// model override those set in global, and the rest get their defaults.
+// MaxRetries in the result is never nil.
+func EffectiveRetry(global, model *RetryConfig) RetryConfig {
+	out := RetryConfig{}
+	for _, c := range []*RetryConfig{global, model} {
+		if c == nil {
+			continue
+		}
+		if c.Mode != "" {
+			out.Mode = c.Mode
+		}
+		if c.MaxRetries != nil {
+			n := *c.MaxRetries
+			out.MaxRetries = &n
+		}
+		if c.BaseMs != 0 {
+			out.BaseMs = c.BaseMs
+		}
+		if c.MaxDelayMs != 0 {
+			out.MaxDelayMs = c.MaxDelayMs
+		}
+	}
+	if out.Mode == "" {
+		out.Mode = DefaultRetryMode
+	}
+	if out.MaxRetries == nil {
+		n := DefaultRetryMaxRetries
+		out.MaxRetries = &n
+	}
+	if out.BaseMs == 0 {
+		out.BaseMs = DefaultRetryBaseMs
+	}
+	if out.MaxDelayMs == 0 {
+		out.MaxDelayMs = DefaultRetryMaxDelayMs
+	}
+	return out
+}
+
+// Validate checks effective retry settings (see EffectiveRetry). where names
+// the block in the error, for example "retry" or "model config \"x\" retry".
+func (r RetryConfig) Validate(where string) error {
+	switch r.Mode {
+	case RetryModeFixed, RetryModeExponential:
+	default:
+		return fmt.Errorf("%s: mode %q is not valid (use %q or %q)", where, r.Mode, RetryModeFixed, RetryModeExponential)
+	}
+	if r.MaxRetries != nil && *r.MaxRetries < -1 {
+		return fmt.Errorf("%s: maxRetries %d is not valid (use -1 for no limit, 0 for no retries, or a positive number)", where, *r.MaxRetries)
+	}
+	if r.BaseMs < 0 {
+		return fmt.Errorf("%s: baseMs %d is not valid (use 1 or more)", where, r.BaseMs)
+	}
+	if r.MaxDelayMs < 0 {
+		return fmt.Errorf("%s: maxDelayMs %d is not valid (use 1 or more)", where, r.MaxDelayMs)
+	}
+	if r.Mode == RetryModeExponential && r.MaxDelayMs < r.BaseMs {
+		return fmt.Errorf("%s: maxDelayMs %d is less than baseMs %d", where, r.MaxDelayMs, r.BaseMs)
+	}
+	return nil
 }
 
 // WebSearchConfig is the webSearch settings block.
@@ -251,7 +353,8 @@ func Load(globalPath, projectPath string) (Settings, error) {
 }
 
 // validate checks the merged settings: every model config needs a
-// contextWindow, and autoCompactMode must be a known mode.
+// contextWindow, autoCompactMode must be a known mode, and the retry
+// settings must be valid.
 func (s Settings) validate() error {
 	names := make([]string, 0, len(s.ModelConfig))
 	for name := range s.ModelConfig {
@@ -262,6 +365,16 @@ func (s Settings) validate() error {
 		if s.ModelConfig[name].ContextWindow <= 0 {
 			return fmt.Errorf("model config %q: contextWindow is required (the model's context window in tokens)", name)
 		}
+		where := fmt.Sprintf("model config %q retry", name)
+		if err := EffectiveRetry(s.Retry, s.ModelConfig[name].Retry).Validate(where); err != nil {
+			return err
+		}
+	}
+	if err := EffectiveRetry(s.Retry, nil).Validate("retry"); err != nil {
+		return err
+	}
+	if n := s.MaxClassifierRetries(); n < 0 {
+		return fmt.Errorf("autoMode.maxClassifierRetries %d is not valid (use 0 or more)", n)
 	}
 	switch s.AutoCompactMode {
 	case "", CompactModePercentage, CompactModeLeftover:
@@ -362,7 +475,7 @@ type AnnotatedSettings struct {
 // annotatedKeys are the settings whose source LoadAnnotated reports.
 var annotatedKeys = []string{
 	"defaultModel", "systemPrompt", "shellTimeoutMs", "maxShellTimeoutMs",
-	"contextWarnPct", "contextCritPct", "retryBackoffMs", "renderThrottleMs",
+	"contextWarnPct", "contextCritPct", "retry", "renderThrottleMs",
 	"autoCompact", "autoCompactMode", "autoCompactPct", "autoCompactLeftover",
 	"autoCompactPrompt", "cacheSudoPassword", "webSearch", "autoMode",
 }

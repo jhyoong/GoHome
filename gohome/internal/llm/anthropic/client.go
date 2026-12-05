@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
@@ -21,22 +20,34 @@ type Client struct {
 	model   string
 	headers map[string]string
 	hc      *http.Client
-	backoff []time.Duration
+	retry   common.RetryPolicy
 	// promptCache adds cache_control markers to the system prompt and last message.
 	promptCache bool
 }
 
 // New creates a Client from a ModelConfig and resolved API key.
-func New(e config.ModelConfig, apiKey string, backoff []time.Duration) *Client {
+func New(e config.ModelConfig, apiKey string, retry common.RetryPolicy) *Client {
 	return &Client{
 		base:        e.BaseURL,
 		apiKey:      apiKey,
 		model:       e.ModelName,
 		headers:     e.Headers,
 		hc:          common.NewHTTPClient(common.DefaultResponseHeaderTimeout),
-		backoff:     backoff,
+		retry:       retry,
 		promptCache: e.PromptCache,
 	}
+}
+
+// RetryPolicy returns the client's retry policy.
+func (c *Client) RetryPolicy() common.RetryPolicy { return c.retry }
+
+// policy returns the retry policy for req: its own when set, else the
+// client's.
+func (c *Client) policy(req common.Request) common.RetryPolicy {
+	if req.Retry != nil {
+		return *req.Retry
+	}
+	return c.retry
 }
 
 // Stream sends req to Anthropic and returns a channel of StreamEvent values.
@@ -54,7 +65,8 @@ func (c *Client) Stream(ctx context.Context, req common.Request) (<-chan common.
 
 	return common.StreamRequest(ctx, common.StreamConfig{
 		HTTPClient: c.hc,
-		Backoff:    c.backoff,
+		Retry:      c.policy(req),
+		OnRetry:    req.OnRetry,
 		Prefix:     "anthropic",
 	}, func() (*http.Request, error) {
 		r, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/v1/messages", bytes.NewReader(body))

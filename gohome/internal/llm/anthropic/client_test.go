@@ -38,7 +38,7 @@ func TestClientStream_TextFixture(t *testing.T) {
 		BaseURL:   srv.URL,
 		ModelName: "claude-3-5-haiku-20241022",
 	}
-	client := New(ep, "test-key", nil)
+	client := New(ep, "test-key", common.RetryPolicy{})
 
 	req := common.Request{
 		System:    "You are helpful.",
@@ -103,7 +103,7 @@ func TestClientStream_HTTPError(t *testing.T) {
 		BaseURL:   srv.URL,
 		ModelName: "claude-3-5-haiku-20241022",
 	}
-	client := New(ep, "bad-key", nil)
+	client := New(ep, "bad-key", common.RetryPolicy{})
 
 	req := common.Request{
 		Messages:  []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}},
@@ -123,7 +123,7 @@ func TestClientStream_PromptCacheSetting(t *testing.T) {
 			got, _ = io.ReadAll(r.Body)
 			http.Error(w, "stop", http.StatusBadRequest)
 		}))
-		client := New(config.ModelConfig{BaseURL: srv.URL, ModelName: "m", PromptCache: on}, "k", nil)
+		client := New(config.ModelConfig{BaseURL: srv.URL, ModelName: "m", PromptCache: on}, "k", common.RetryPolicy{})
 		req := common.Request{
 			System:    "sys",
 			Messages:  []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}},

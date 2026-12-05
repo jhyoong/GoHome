@@ -21,16 +21,18 @@ type ClientFunc func() (common.Client, string)
 
 // Classifier implements guard.Classifier with an LLM call.
 type Classifier struct {
-	get ClientFunc
-	cwd string
+	get        ClientFunc
+	cwd        string
+	maxRetries int
 }
 
 var _ guard.Classifier = (*Classifier)(nil)
 
 // New returns a Classifier that gets its client from get. cwd is shown to the
-// model as the working directory.
-func New(get ClientFunc, cwd string) *Classifier {
-	return &Classifier{get: get, cwd: cwd}
+// model as the working directory. maxRetries replaces the client's retry
+// limit for classifier requests; the client's wait settings still apply.
+func New(get ClientFunc, cwd string, maxRetries int) *Classifier {
+	return &Classifier{get: get, cwd: cwd, maxRetries: max(maxRetries, 0)}
 }
 
 // Classify sends the tool call to the model and parses its verdict. Any
@@ -42,6 +44,9 @@ func (c *Classifier) Classify(ctx context.Context, tool string, input json.RawMe
 	}
 	ctx, cancel := context.WithTimeout(ctx, config.DefaultAutoClassifierTimeout)
 	defer cancel()
+
+	retry := common.RetryPolicyOf(client)
+	retry.MaxRetries = c.maxRetries
 
 	req := common.Request{
 		Model:  model,
@@ -55,6 +60,7 @@ func (c *Classifier) Classify(ctx context.Context, tool string, input json.RawMe
 		}},
 		MaxTokens: config.DefaultAutoClassifierMaxTokens,
 		Thinking:  common.ThinkingModeOff,
+		Retry:     &retry,
 	}
 	events, err := client.Stream(ctx, req)
 	if err != nil {

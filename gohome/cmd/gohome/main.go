@@ -421,7 +421,7 @@ func main() {
 		}
 
 		// Build LLM client.
-		client, err = llm.New(mc, apiKey, settings.RetryBackoffMs)
+		client, err = llm.New(mc, apiKey, settings.Retry)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "gohome: cannot create LLM client: %v\n", err)
 			os.Exit(1)
@@ -630,7 +630,6 @@ func main() {
 		System:        systemPrompt,
 		CompactCfg:    compactConfig(settings),
 		CompactPrompt: settings.AutoCompactPrompt,
-		RetryBackoff:  llm.Backoff(settings.RetryBackoffMs),
 		Home:          home,
 	}
 	a.RegisterSubagentTool()
@@ -722,7 +721,7 @@ func main() {
 			if err != nil {
 				return "", 0, fmt.Errorf("no API key for model config %q", name)
 			}
-			newClient, err := llm.New(cfg, apiKey, settings.RetryBackoffMs)
+			newClient, err := llm.New(cfg, apiKey, settings.Retry)
 			if err != nil {
 				return "", 0, fmt.Errorf("create client for %q: %w", name, err)
 			}
@@ -792,7 +791,7 @@ func main() {
 				fail("Could not resolve API key", err)
 				return
 			}
-			newClient, err := llm.New(cfg, key, settings.RetryBackoffMs)
+			newClient, err := llm.New(cfg, key, settings.Retry)
 			if err != nil {
 				fail("Could not create model client", err)
 				return

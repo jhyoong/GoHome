@@ -43,7 +43,7 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{ID: "g_whitelist", Area: "guard", Label: "Whitelist allows? allow", Anchor: "internal/guard.(*Whitelist).Allows", Covers: []string{"reason:whitelisted"}},
 		{ID: "g_auto", Area: "guard", Label: "Auto mode on?", Anchor: "internal/guard.(*Guard).Auto"},
 		{ID: "g_auto_skip", Area: "guard", Label: "Tool on the skip list (read-only tools and subagent): allow as auto_safe without asking the classifier", Anchor: "internal/guard.autoSkipTools"},
-		{ID: "g_classify", Area: "guard", Label: "Classifier verdict", Anchor: "internal/guard.(*Guard).classify"},
+		{ID: "g_classify", Area: "guard", Label: "Classifier verdict (request retried at most autoMode.maxClassifierRetries times)", Anchor: "internal/guard.(*Guard).classify"},
 		{ID: "g_auto_safe", Area: "guard", Label: "Safe: allow", Anchor: "internal/guard.(*Guard).check", Covers: []string{"reason:auto_safe"}},
 		{ID: "g_auto_flagged", Area: "guard", Label: "Dangerous, no classifier, or classifier failed: prompt with the reason", Anchor: "internal/guard.(*Guard).classify",
 			Screen: &fcScreen{Marker: "deletes a directory recursively", Build: fcApproval(autoReq)}},

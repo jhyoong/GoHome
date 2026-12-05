@@ -158,7 +158,12 @@ Auto-compaction automatically summarizes your conversation history when the cont
   "maxShellTimeoutMs": 600000,
   "contextWarnPct": 0.80,
   "contextCritPct": 0.95,
-  "retryBackoffMs": [250, 1000, 2000],
+  "retry": {
+    "mode": "exponential",
+    "maxRetries": 3,
+    "baseMs": 250,
+    "maxDelayMs": 30000
+  },
   "renderThrottleMs": 0,
   "autoCompact": true,
   "autoCompactMode": "percentage",
@@ -173,7 +178,8 @@ Auto-compaction automatically summarizes your conversation history when the cont
     "fetchMaxBytes": 50000
   },
   "autoMode": {
-    "model": ""
+    "model": "",
+    "maxClassifierRetries": 1
   },
   "theme": {
     "selection": "navy",
@@ -201,6 +207,7 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | `thinkingBudget` | `10240` | Thinking token budget, used only in `"budget"` mode. Must be at least 1024 and below `maxTokens`; gohome refuses the config at startup or on `/model` otherwise |
 | `reasoningEffort` | — | Reasoning effort level, passed through as-is: `reasoning_effort` on the OpenAI wire, `output_config.effort` on the Anthropic wire (e.g. `"low"`, `"medium"`, `"high"`). Omitted when unset |
 | `headers` | — | Custom HTTP headers added to every request to this endpoint. Map of header name to value |
+| `retry` | — | Retry settings for this model only. Same fields as the top-level [`retry`](#retry-settings) block. Fields set here override the top-level values; unset fields (or `0`, `""`) use the top-level values |
 
 **Top-level fields:**
 
@@ -213,8 +220,36 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | `contextWarnPct` | `0.80` | Context window usage ratio at which a warning is shown (must be < `contextCritPct`) |
 | `contextCritPct` | `0.95` | Context window usage ratio at which a critical warning is shown (must be > `contextWarnPct` and <= 1.0) |
 | `renderThrottleMs` | `16` | Minimum interval in milliseconds between TUI redraws during token streaming. `0` uses the default (16 ms); a negative value redraws on every token. Higher values reduce CPU use and terminal flicker |
-| `retryBackoffMs` | `[250, 1000, 2000]` | Retry backoff schedule in milliseconds. The list length sets the number of retries (attempts = length + 1). A `Retry-After` header (capped at 60 s) replaces the listed delay. The same schedule also retries an overloaded error that arrives mid-stream before any content is received |
 | `cacheSudoPassword` | `false` | Keep the sudo password in memory after the first entry and reuse it until `gohome` exits. See [Sudo commands](#sudo-commands) |
+
+<a id="retry-settings"></a>**Retry settings (`retry`):**
+
+Sets how a failed LLM request is retried. A model config can have its own `retry` block; the fields it sets override these. A bad value stops `gohome` at startup.
+
+| Field | Default | Accepted values | Description |
+|---|---|---|---|
+| `mode` | `"exponential"` | `"fixed"`, `"exponential"` | `"fixed"` waits `baseMs` before every retry. `"exponential"` waits `baseMs`, then doubles the wait each retry, up to `maxDelayMs` |
+| `maxRetries` | `3` | `-1`, `0`, or a positive number | Retries after the first attempt. `-1` retries until the request works or you cancel it (Esc or Ctrl+C). `0` turns retries off |
+| `baseMs` | `250` | `1` or more | The first wait in milliseconds, and every wait in fixed mode |
+| `maxDelayMs` | `30000` | `1` or more, and not less than `baseMs` in exponential mode | The longest wait in exponential mode. Ignored in fixed mode |
+
+An unset field, or `0` for `baseMs` and `maxDelayMs`, uses the default. Each wait gets a random 0-50% extra (capped at `maxDelayMs` in exponential mode) so that clients do not retry in step. A `Retry-After` header from the server (capped at 60 s) replaces the wait.
+
+Retried failures: connection errors, HTTP 408, 409, 429 and 5xx responses, and an overloaded error inside the stream before any content arrives. Other 4xx responses fail at once. Each retry shows a notice in the timeline, for example `Retry 2/3 in 500ms: http 503: ...` (or `Retry 7 in 30s: ...` with no limit).
+
+Example: a slow local server that should be retried every 5 seconds until it answers, while other models keep the global settings:
+
+```json
+"modelConfig": {
+  "local-qwen": {
+    "wire": "openai",
+    "baseURL": "http://192.168.1.20:8080/v1",
+    "modelName": "qwen",
+    "contextWindow": 32768,
+    "retry": { "mode": "fixed", "maxRetries": -1, "baseMs": 5000 }
+  }
+}
+```
 
 **Web search settings (`webSearch`):**
 
@@ -245,6 +280,7 @@ Optional. Used only by auto mode (`--auto` or `/auto`). A project block override
 | Field | Default | Description |
 |---|---|---|
 | `model` | — | Name of a `modelConfig` entry for the auto mode classifier. When unset, the classifier uses the active main model and follows `/model` switches. An unknown name or a missing API key stops `gohome` at startup |
+| `maxClassifierRetries` | `1` | Retries for a classifier request: `0` or more. It replaces `maxRetries` of the classifier model's retry settings; the other retry fields still apply. `-1` is not accepted, because an endless retry would hold up every approval prompt. A failed classifier call sends the tool call to the approval prompt |
 
 **Theme settings (`theme`):**
 
@@ -264,7 +300,7 @@ export GOHOME_API_KEY=<your-key>
 ./bin/gohome --model local-anthropic
 ```
 
-Project-level settings live in `./.gohome/settings.json` and are merged on top of global settings at startup. A project file overrides only the keys it sets. A key set to `0`, `""` or `false` still overrides the global value (a `0` or `""` then means the built-in default); a `null` value counts as not set. Objects are merged field by field: a project `modelConfig` entry with only `baseURL` keeps the other fields of the global entry with the same name, and the same applies to `webSearch`, `autoMode`, `theme` and `headers`. Lists such as `retryBackoffMs` are replaced, not merged.
+Project-level settings live in `./.gohome/settings.json` and are merged on top of global settings at startup. A project file overrides only the keys it sets. A key set to `0`, `""` or `false` still overrides the global value (a `0` or `""` then means the built-in default); a `null` value counts as not set. Objects are merged field by field: a project `modelConfig` entry with only `baseURL` keeps the other fields of the global entry with the same name, and the same applies to `webSearch`, `autoMode`, `theme` and `headers`. The same applies to `retry`, both top-level and inside a model config. Lists are replaced, not merged.
 
 If `contextWarnPct` >= `contextCritPct`, or either value is outside the (0, 1] range, both are silently reset to their defaults (0.80 and 0.95).
 

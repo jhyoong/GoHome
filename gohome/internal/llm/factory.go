@@ -12,32 +12,28 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/openai"
 )
 
-// Backoff converts the retryBackoffMs setting to a retry schedule. It returns
-// config.DefaultRetryBackoff when the setting is empty or has a negative value.
-func Backoff(ms []int) []time.Duration {
-	if len(ms) == 0 {
-		return config.DefaultRetryBackoff
+// RetryPolicy returns the retry policy for model config e: its own retry
+// block laid over the global one, with defaults for unset fields.
+func RetryPolicy(global *config.RetryConfig, e config.ModelConfig) common.RetryPolicy {
+	r := config.EffectiveRetry(global, e.Retry)
+	return common.RetryPolicy{
+		Mode:       r.Mode,
+		MaxRetries: *r.MaxRetries,
+		Base:       time.Duration(r.BaseMs) * time.Millisecond,
+		MaxDelay:   time.Duration(r.MaxDelayMs) * time.Millisecond,
 	}
-	out := make([]time.Duration, len(ms))
-	for i, v := range ms {
-		if v < 0 {
-			return config.DefaultRetryBackoff
-		}
-		out[i] = time.Duration(v) * time.Millisecond
-	}
-	return out
 }
 
-// New returns a common.Client for the model config's wire format.
-// retryBackoffMs is the retry schedule in milliseconds; empty means the default.
+// New returns a common.Client for the model config's wire format. global is
+// the global retry block (nil means the defaults); e.Retry overrides it.
 // It returns an error for an unknown wire.
-func New(e config.ModelConfig, apiKey string, retryBackoffMs []int) (common.Client, error) {
-	backoff := Backoff(retryBackoffMs)
+func New(e config.ModelConfig, apiKey string, global *config.RetryConfig) (common.Client, error) {
+	policy := RetryPolicy(global, e)
 	switch e.Wire {
 	case config.WireAnthropic:
-		return anthropic.New(e, apiKey, backoff), nil
+		return anthropic.New(e, apiKey, policy), nil
 	case config.WireOpenAI:
-		return openai.New(e, apiKey, backoff), nil
+		return openai.New(e, apiKey, policy), nil
 	default:
 		return nil, fmt.Errorf("unknown wire: %q", e.Wire)
 	}
