@@ -3,7 +3,11 @@
 Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details. Design review: `docs/reviews/2026-12-02-past-design-decisions.md` (see "Decisions" at the end).
 
 ## Impt
-- [ ] Why does the model keep running `cd`? Not investigated yet. Likely cause: the default system prompt (`gohome/cmd/gohome/main.go`) does not state the working directory, and the `shell` tool description does not say that each call starts in the project directory and that `cd` does not carry over to the next call.
+- [ ] Stop the model running `cd` to the folder it is already in. Plan: `docs/reviews/2026-12-05-shell-cd-investigation.md`.
+  - [ ] Add `Agent.Env` (working directory, platform, shell), appended to the system prompt in `Turn()`. Set it in `main.go` and `headless.go`, and copy it to subagents.
+  - [ ] Shell description: each call is a new shell in the working directory; `cd` does not carry over.
+  - [ ] Remove the shell `cwd` field. Reject it with an error if sent.
+  - [ ] File tools: relative paths resolve against the working directory.
 
 ## 3. Slow local LLMs
 
