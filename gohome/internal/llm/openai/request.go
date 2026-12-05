@@ -77,11 +77,23 @@ type openaiBody struct {
 	Stream          bool                `json:"stream"`
 	StreamOptions   openaiStreamOptions `json:"stream_options"`
 	ReasoningEffort string              `json:"reasoning_effort,omitempty"`
+	// ChatTemplateKwargs is passed to the chat template by servers such as
+	// llama.cpp and vLLM. Sent only when the model config opts in.
+	ChatTemplateKwargs map[string]any `json:"chat_template_kwargs,omitempty"`
+}
+
+// bodyOptions are the model config settings that shape the request body.
+type bodyOptions struct {
+	// maxTokensField names the request field for the output limit; empty
+	// means max_tokens.
+	maxTokensField string
+	// thinkingOffFlag sends chat_template_kwargs.enable_thinking=false when
+	// the request has thinking off.
+	thinkingOffFlag bool
 }
 
 // buildOpenAIBody translates a common.Request to OpenAI chat completions wire-format JSON.
-// maxTokensField names the request field for the output limit; empty means max_tokens.
-func buildOpenAIBody(req common.Request, maxTokensField string) ([]byte, error) {
+func buildOpenAIBody(req common.Request, opts bodyOptions) ([]byte, error) {
 	if req.MaxTokens <= 0 {
 		return nil, fmt.Errorf("openai: max_tokens must be > 0")
 	}
@@ -122,13 +134,16 @@ func buildOpenAIBody(req common.Request, maxTokensField string) ([]byte, error) 
 			IncludeUsage: true,
 		},
 	}
-	if maxTokensField == config.MaxTokensFieldMaxCompletionTokens {
+	if opts.maxTokensField == config.MaxTokensFieldMaxCompletionTokens {
 		body.MaxCompletion = req.MaxTokens
 	} else {
 		body.MaxTokens = req.MaxTokens
 	}
 	if len(tools) > 0 {
 		body.Tools = tools
+	}
+	if opts.thinkingOffFlag && req.Thinking == common.ThinkingModeOff {
+		body.ChatTemplateKwargs = map[string]any{"enable_thinking": false}
 	}
 
 	return json.Marshal(body)

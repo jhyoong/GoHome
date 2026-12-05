@@ -275,3 +275,43 @@ func TestSlashConfig_SetsMaxHOnOpenAndResize(t *testing.T) {
 		t.Errorf("after resize: maxH = %d, want %d", co.maxH, m.approvalMaxHeight())
 	}
 }
+
+func TestConfigOverlay_Render_ClassifierLimits(t *testing.T) {
+	ann := sampleAnnotated()
+	joined := strings.Join(NewConfigOverlay(ann, func() {}, nil).Render(80), "\n")
+	for _, want := range []string{"autoMode.maxTokens   512", "autoMode.timeoutMs   30000"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("expected %q in render output:\n%s", want, joined)
+		}
+	}
+	ann.AutoMode = &config.AutoModeConfig{MaxTokens: 4096, TimeoutMs: 120000}
+	joined = strings.Join(NewConfigOverlay(ann, func() {}, nil).Render(80), "\n")
+	for _, want := range []string{"autoMode.maxTokens   4096", "autoMode.timeoutMs   120000"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("expected %q in render output:\n%s", want, joined)
+		}
+	}
+}
+
+func TestConfigOverlay_Render_KeyAndThinkingFlag(t *testing.T) {
+	ann := sampleAnnotated()
+	joined := strings.Join(NewConfigOverlay(ann, func() {}, nil).Render(80), "\n")
+	if !strings.Contains(joined, "apiKey: none (no auth header)") {
+		t.Errorf("expected the no-key line:\n%s", joined)
+	}
+	if strings.Contains(joined, "chatTemplateEnableThinking") {
+		t.Errorf("thinking flag shown when not set:\n%s", joined)
+	}
+	mc := ann.ModelConfig["my-model"]
+	mc.Wire = config.WireOpenAI
+	mc.APIKeyEnv = "KEY"
+	mc.ChatTemplateEnableThinking = true
+	ann.ModelConfig["my-model"] = mc
+	joined = strings.Join(NewConfigOverlay(ann, func() {}, nil).Render(80), "\n")
+	if strings.Contains(joined, "apiKey: none") {
+		t.Errorf("no-key line shown for a model with apiKeyEnv:\n%s", joined)
+	}
+	if !strings.Contains(joined, "chatTemplateEnableThinking: on") {
+		t.Errorf("expected the thinking flag line:\n%s", joined)
+	}
+}

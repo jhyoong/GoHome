@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Task 2.1: ModelConfig + Settings structs
@@ -175,10 +176,20 @@ func TestResolveAPIKey_LiteralTakesPrecedenceOverEnv(t *testing.T) {
 	}
 }
 
-func TestResolveAPIKey_NeitherReturnsError(t *testing.T) {
-	_, err := ResolveAPIKey(ModelConfig{})
-	if !errors.Is(err, ErrNoAPIKey) {
-		t.Errorf("got %v, want ErrNoAPIKey", err)
+func TestResolveAPIKey_NeitherReturnsEmptyKey(t *testing.T) {
+	key, err := ResolveAPIKey(ModelConfig{})
+	if err != nil || key != "" {
+		t.Errorf("got %q, %v; want empty key and no error", key, err)
+	}
+}
+
+func TestResolveAPIKey_EnvVarUnsetOrEmptyIsError(t *testing.T) {
+	t.Setenv("TEST_API_KEY_EMPTY", "")
+	for _, name := range []string{"TEST_API_KEY_EMPTY", "TEST_API_KEY_SURELY_UNSET_9F2C"} {
+		_, err := ResolveAPIKey(ModelConfig{APIKeyEnv: name})
+		if !errors.Is(err, ErrAPIKeyEnvNotSet) || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: got %v, want ErrAPIKeyEnvNotSet naming the variable", name, err)
+		}
 	}
 }
 
@@ -913,5 +924,54 @@ func TestLoad_TimeoutValidation(t *testing.T) {
 	}
 	if mc := s.ModelConfig["m"]; mc.HeaderTimeoutMs != 0 || mc.IdleTimeoutMs != 900000 {
 		t.Errorf("timeouts = %d, %d, want 0, 900000", mc.HeaderTimeoutMs, mc.IdleTimeoutMs)
+	}
+}
+
+func TestLoad_ClassifierLimitValidation(t *testing.T) {
+	bad := []struct{ json, wantErr string }{
+		{`{"autoMode": {"maxTokens": -1}}`, "autoMode.maxTokens -1 is not valid (use 0 for the default, or more)"},
+		{`{"autoMode": {"timeoutMs": -10}}`, "autoMode.timeoutMs -10 is not valid (use 0 for the default, or more)"},
+	}
+	for _, c := range bad {
+		g := writeRaw(t, t.TempDir(), "g.json", c.json)
+		if _, err := Load(g, ""); err == nil || !strings.Contains(err.Error(), c.wantErr) {
+			t.Errorf("%s: err = %v, want it to contain %q", c.json, err, c.wantErr)
+		}
+	}
+	g := writeRaw(t, t.TempDir(), "g.json", `{"autoMode": {"maxTokens": 4096, "timeoutMs": 120000}}`)
+	s, err := Load(g, "")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if s.ClassifierMaxTokens() != 4096 || s.ClassifierTimeout() != 120*time.Second {
+		t.Errorf("got %d, %v; want 4096, 2m0s", s.ClassifierMaxTokens(), s.ClassifierTimeout())
+	}
+}
+
+func TestClassifierLimitDefaults(t *testing.T) {
+	for _, s := range []Settings{{}, {AutoMode: &AutoModeConfig{}}} {
+		if got := s.ClassifierMaxTokens(); got != DefaultAutoClassifierMaxTokens {
+			t.Errorf("maxTokens default = %d, want %d", got, DefaultAutoClassifierMaxTokens)
+		}
+		if got := s.ClassifierTimeout(); got != DefaultAutoClassifierTimeout {
+			t.Errorf("timeout default = %v, want %v", got, DefaultAutoClassifierTimeout)
+		}
+	}
+}
+
+func TestLoad_ChatTemplateEnableThinkingWire(t *testing.T) {
+	model := `{"modelConfig": {"m": {"wire": %q, "baseURL": "http://x", "modelName": "m", "contextWindow": 1000, "chatTemplateEnableThinking": true}}}`
+	g := writeRaw(t, t.TempDir(), "g.json", fmt.Sprintf(model, "anthropic"))
+	want := `model config "m": chatTemplateEnableThinking applies only to the openai wire`
+	if _, err := Load(g, ""); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("anthropic wire: err = %v, want it to contain %q", err, want)
+	}
+	g = writeRaw(t, t.TempDir(), "g.json", fmt.Sprintf(model, "openai"))
+	s, err := Load(g, "")
+	if err != nil {
+		t.Fatalf("openai wire: %v", err)
+	}
+	if !s.ModelConfig["m"].ChatTemplateEnableThinking {
+		t.Error("chatTemplateEnableThinking not loaded")
 	}
 }

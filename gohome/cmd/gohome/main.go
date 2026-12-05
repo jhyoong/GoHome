@@ -243,8 +243,7 @@ func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelCo
 	if maxTokens <= 0 {
 		maxTokens = config.DefaultMaxTokens
 	}
-	state.SetClient(client)
-	state.SetModelSettings(agent.ModelSettings{
+	state.SetClientAndModel(client, agent.ModelSettings{
 		Name:            cfg.ModelName,
 		ConfigName:      name,
 		MaxTokens:       maxTokens,
@@ -415,8 +414,8 @@ func main() {
 		}
 		apiKey, err := config.ResolveAPIKey(mc)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "gohome: no API key for model config %q.\n", cfgName)
-			fmt.Fprintf(os.Stderr, "  Set apiKey in settings.json or the environment variable named by apiKeyEnv.\n")
+			fmt.Fprintf(os.Stderr, "gohome: model config %q: %v\n", cfgName, err)
+			fmt.Fprintf(os.Stderr, "  Set the variable, or remove apiKeyEnv if the server needs no key.\n")
 			os.Exit(1)
 		}
 
@@ -719,7 +718,7 @@ func main() {
 			}
 			apiKey, err := config.ResolveAPIKey(cfg)
 			if err != nil {
-				return "", 0, fmt.Errorf("no API key for model config %q", name)
+				return "", 0, fmt.Errorf("model config %q: %w", name, err)
 			}
 			newClient, err := llm.New(cfg, apiKey, settings.Retry)
 			if err != nil {

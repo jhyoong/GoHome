@@ -81,6 +81,12 @@ func (co *ConfigOverlay) Render(width int) []string {
 			if mc.BaseURL != "" {
 				fmt.Fprintf(&sb, "    baseURL: %s\n", mc.BaseURL)
 			}
+			if mc.APIKey == "" && mc.APIKeyEnv == "" {
+				sb.WriteString("    apiKey: none (no auth header)\n")
+			}
+			if mc.ChatTemplateEnableThinking {
+				sb.WriteString("    chatTemplateEnableThinking: on\n")
+			}
 			if mc.Retry != nil {
 				fmt.Fprintf(&sb, "    retry: %s\n", retrySummary(config.EffectiveRetry(co.ann.Retry, mc.Retry)))
 			}
@@ -120,6 +126,8 @@ func (co *ConfigOverlay) Render(width int) []string {
 		src = config.SourceDefault
 	}
 	fmt.Fprintf(&sb, "  %-20s %-12v [%s]\n", "maxClassifierRetries", co.ann.MaxClassifierRetries(), src)
+	fmt.Fprintf(&sb, "  %-20s %-12v [%s]\n", "autoMode.maxTokens", co.ann.ClassifierMaxTokens(), src)
+	fmt.Fprintf(&sb, "  %-20s %-12v [%s]\n", "autoMode.timeoutMs", co.ann.ClassifierTimeout().Milliseconds(), src)
 
 	sb.WriteString("\nActions:\n")
 

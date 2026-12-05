@@ -22,8 +22,8 @@ type Client struct {
 	retry   common.RetryPolicy
 	// idle is the stream idle timeout; zero means common.DefaultIdleTimeout.
 	idle time.Duration
-	// maxTokensField is the request field for the output limit; empty means max_tokens.
-	maxTokensField string
+	// body holds the model config settings that shape the request body.
+	body bodyOptions
 }
 
 // New creates a Client from a ModelConfig and resolved API key.
@@ -37,7 +37,10 @@ func New(e config.ModelConfig, apiKey string, retry common.RetryPolicy) *Client 
 		retry:   retry,
 		idle:    time.Duration(e.IdleTimeoutMs) * time.Millisecond,
 
-		maxTokensField: e.MaxTokensField,
+		body: bodyOptions{
+			maxTokensField:  e.MaxTokensField,
+			thinkingOffFlag: e.ChatTemplateEnableThinking,
+		},
 	}
 }
 
@@ -61,7 +64,7 @@ func (c *Client) Stream(ctx context.Context, req common.Request) (<-chan common.
 		req.Model = c.model
 	}
 
-	body, err := buildOpenAIBody(req, c.maxTokensField)
+	body, err := buildOpenAIBody(req, c.body)
 	if err != nil {
 		return nil, fmt.Errorf("openai: build body: %w", err)
 	}
@@ -78,7 +81,9 @@ func (c *Client) Stream(ctx context.Context, req common.Request) (<-chan common.
 			return nil, err
 		}
 		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Authorization", "Bearer "+c.apiKey)
+		if c.apiKey != "" {
+			r.Header.Set("Authorization", "Bearer "+c.apiKey)
+		}
 		for k, v := range c.headers {
 			r.Header.Set(k, v)
 		}

@@ -75,7 +75,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_settings[&quot;Load settings: global, then project on top&lt;br/&gt;&lt;small&gt;internal/config.Load&lt;/small&gt;&quot;]
   st_model[&quot;Pick the model config #40;--model or defaultModel#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_model_missing[&quot;No model configs and interactive: run the wizard; otherwise exit with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
-  st_validate[&quot;Check thinking and maxTokensField; build the client&lt;br/&gt;&lt;small&gt;internal/config.ResolveThinking&lt;/small&gt;&quot;]
+  st_validate[&quot;Check thinking and maxTokensField&lt;br/&gt;&lt;small&gt;internal/config.ResolveThinking&lt;/small&gt;&quot;]
+  st_key[&quot;Resolve the API key and build the client: no apiKey or apiKeyEnv sends no auth header; apiKeyEnv naming an unset or empty variable exits with an error&lt;br/&gt;&lt;small&gt;internal/config.ResolveAPIKey&lt;/small&gt;&quot;]
   st_guard[&quot;Load whitelist and denylist; register tools&lt;br/&gt;&lt;small&gt;internal/guard.LoadDenylist&lt;/small&gt;&quot;]
   st_resume[&quot;--resume: newest session for this directory, else a new one&lt;br/&gt;&lt;small&gt;cmd/gohome.pickResume&lt;/small&gt;&quot;]
   st_new[&quot;New session and session file&lt;br/&gt;&lt;small&gt;internal/session.NewSession&lt;/small&gt;&quot;]
@@ -94,7 +95,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_model --&gt;|not found| st_model_missing
   st_model_missing --&gt;|interactive| st_wizard
   st_model --&gt;|found| st_validate
-  st_validate --&gt; st_guard
+  st_validate --&gt; st_key
+  st_key --&gt; st_guard
   st_guard --&gt; st_resume
   ss_load__to[&quot;-#gt; Session state: Load: replay the JSONL into history&quot;]
   click ss_load__to &quot;#area-session_state&quot;
@@ -595,7 +597,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_whitelist[&quot;Whitelist allows? allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Whitelist#41;.Allows&lt;/small&gt;&quot;]
   g_auto[&quot;Auto mode on?&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.Auto&lt;/small&gt;&quot;]
   g_auto_skip[&quot;Tool on the skip list #40;read-only tools and subagent#41;: allow as auto_safe without asking the classifier&lt;br/&gt;&lt;small&gt;internal/guard.autoSkipTools&lt;/small&gt;&quot;]
-  g_classify[&quot;Classifier verdict #40;request retried at most autoMode.maxClassifierRetries times#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
+  g_classify[&quot;Classifier verdict #40;request retried at most autoMode.maxClassifierRetries times, limited by autoMode.maxTokens and autoMode.timeoutMs; verdict matched case-insensitively#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
+  g_auto_recheck[&quot;Auto mode still on after the classifier? If /auto turned it off, ignore the verdict and use the normal prompt&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
   g_auto_safe[&quot;Safe: allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
   g_auto_flagged[&quot;Dangerous, no classifier, or classifier failed: prompt with the reason&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
   click g_auto_flagged &quot;#screen-g_auto_flagged&quot;
@@ -672,8 +675,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_auto --&gt;|skip list| g_auto_skip
   g_auto --&gt;|on| g_classify
   g_auto --&gt;|off| g_suggest
-  g_classify --&gt;|safe| g_auto_safe
-  g_classify --&gt;|dangerous or failed| g_auto_flagged
+  g_classify --&gt;|verdict| g_auto_recheck
+  g_auto_recheck --&gt;|on, safe| g_auto_safe
+  g_auto_recheck --&gt;|on, dangerous or failed| g_auto_flagged
+  g_auto_recheck --&gt;|turned off| g_suggest
   g_classify --&gt;|cancelled| g_classify_cancel
   g_auto_safe --&gt;|sudo| g_sudo
   g_auto_flagged --&gt; g_suggest
@@ -1146,9 +1151,11 @@ Model Configs:
   local [project]
     wire: openai  model: qwen3-coder
     baseURL: http://192.168.1.20:8000/v1
+    apiKey: none (no auth header)
   sonnet [global]
     wire: anthropic  model: claude-sonnet-5-5
     baseURL: http://192.168.1.20:8080
+    apiKey: none (no auth header)
 
 Settings:
   defaultModel         sonnet       [global]
@@ -1160,6 +1167,8 @@ Settings:
   systemPrompt         (not set)    [default]
   retry                exponential, 3 retries, 250ms-30000ms [default]
   maxClassifierRetries 1            [default]
+  autoMode.maxTokens   512          [default]
+  autoMode.timeoutMs   30000        [default]
 
 Actions:
 

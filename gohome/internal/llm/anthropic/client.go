@@ -80,7 +80,9 @@ func (c *Client) Stream(ctx context.Context, req common.Request) (<-chan common.
 		}
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Anthropic-Version", anthropicVersion)
-		r.Header.Set("X-API-Key", c.apiKey)
+		if c.apiKey != "" {
+			r.Header.Set("X-API-Key", c.apiKey)
+		}
 		for k, v := range c.headers {
 			r.Header.Set(k, v)
 		}

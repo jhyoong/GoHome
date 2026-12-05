@@ -9,10 +9,12 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"time"
 )
 
-// ErrNoAPIKey is returned when a model config has no usable API key.
-var ErrNoAPIKey = errors.New("no API key configured")
+// ErrAPIKeyEnvNotSet is returned when apiKeyEnv names an environment
+// variable that is unset or empty.
+var ErrAPIKeyEnvNotSet = errors.New("API key environment variable is not set")
 
 // Wire identifies which LLM HTTP protocol a model config speaks.
 type Wire string
@@ -31,13 +33,21 @@ type ModelConfig struct {
 	ModelName     string `json:"modelName"`
 	ContextWindow int    `json:"contextWindow,omitempty"` // required
 
-	MaxTokens       int               `json:"maxTokens,omitempty"`
-	MaxTokensField  string            `json:"maxTokensField,omitempty"`
-	PromptCache     bool              `json:"promptCache,omitempty"`
-	Thinking        string            `json:"thinking,omitempty"`
-	ThinkingBudget  int               `json:"thinkingBudget,omitempty"`
-	ReasoningEffort string            `json:"reasoningEffort,omitempty"`
-	Headers         map[string]string `json:"headers,omitempty"`
+	MaxTokens       int    `json:"maxTokens,omitempty"`
+	MaxTokensField  string `json:"maxTokensField,omitempty"`
+	PromptCache     bool   `json:"promptCache,omitempty"`
+	Thinking        string `json:"thinking,omitempty"`
+	ThinkingBudget  int    `json:"thinkingBudget,omitempty"`
+	ReasoningEffort string `json:"reasoningEffort,omitempty"`
+
+	// ChatTemplateEnableThinking makes thinking "off" send
+	// chat_template_kwargs {"enable_thinking": false} on the openai wire.
+	// Local servers such as llama.cpp and vLLM pass it to the chat template
+	// of models like Qwen3. Off by default: other endpoints may reject the
+	// unknown field. Only valid on the openai wire.
+	ChatTemplateEnableThinking bool `json:"chatTemplateEnableThinking,omitempty"`
+
+	Headers map[string]string `json:"headers,omitempty"`
 
 	// Retry overrides the global retry settings for this model. Only the
 	// fields it sets are overridden.
@@ -123,6 +133,29 @@ type AutoModeConfig struct {
 	// MaxClassifierRetries is the number of retries for a classifier
 	// request. Nil means DefaultMaxClassifierRetries. It must be 0 or more.
 	MaxClassifierRetries *int `json:"maxClassifierRetries,omitempty"`
+	// MaxTokens is the output token limit of a classifier request. 0 means
+	// DefaultAutoClassifierMaxTokens; negative is a config error.
+	MaxTokens int `json:"maxTokens,omitempty"`
+	// TimeoutMs is the time limit of one classifier call in milliseconds,
+	// retries included. 0 means DefaultAutoClassifierTimeout; negative is a
+	// config error.
+	TimeoutMs int `json:"timeoutMs,omitempty"`
+}
+
+// ClassifierMaxTokens returns the autoMode.maxTokens setting, or its default.
+func (s Settings) ClassifierMaxTokens() int {
+	if s.AutoMode == nil || s.AutoMode.MaxTokens <= 0 {
+		return DefaultAutoClassifierMaxTokens
+	}
+	return s.AutoMode.MaxTokens
+}
+
+// ClassifierTimeout returns the autoMode.timeoutMs setting, or its default.
+func (s Settings) ClassifierTimeout() time.Duration {
+	if s.AutoMode == nil || s.AutoMode.TimeoutMs <= 0 {
+		return DefaultAutoClassifierTimeout
+	}
+	return time.Duration(s.AutoMode.TimeoutMs) * time.Millisecond
 }
 
 // MaxClassifierRetries returns the autoMode.maxClassifierRetries setting, or
@@ -360,8 +393,8 @@ func Load(globalPath, projectPath string) (Settings, error) {
 }
 
 // validate checks the merged settings: every model config needs a
-// contextWindow, autoCompactMode must be a known mode, and the retry
-// settings must be valid.
+// contextWindow, autoCompactMode must be a known mode, and the retry,
+// timeout and autoMode limits must be valid.
 func (s Settings) validate() error {
 	names := make([]string, 0, len(s.ModelConfig))
 	for name := range s.ModelConfig {
@@ -381,6 +414,9 @@ func (s Settings) validate() error {
 				return fmt.Errorf("model config %q: %s %d is not valid (use 0 for the default, or more)", name, t.field, t.v)
 			}
 		}
+		if mc.ChatTemplateEnableThinking && mc.Wire != WireOpenAI {
+			return fmt.Errorf("model config %q: chatTemplateEnableThinking applies only to the openai wire", name)
+		}
 		where := fmt.Sprintf("model config %q retry", name)
 		if err := EffectiveRetry(s.Retry, mc.Retry).Validate(where); err != nil {
 			return err
@@ -391,6 +427,16 @@ func (s Settings) validate() error {
 	}
 	if n := s.MaxClassifierRetries(); n < 0 {
 		return fmt.Errorf("autoMode.maxClassifierRetries %d is not valid (use 0 or more)", n)
+	}
+	if s.AutoMode != nil {
+		for _, f := range []struct {
+			field string
+			v     int
+		}{{"maxTokens", s.AutoMode.MaxTokens}, {"timeoutMs", s.AutoMode.TimeoutMs}} {
+			if f.v < 0 {
+				return fmt.Errorf("autoMode.%s %d is not valid (use 0 for the default, or more)", f.field, f.v)
+			}
+		}
 	}
 	switch s.AutoCompactMode {
 	case "", CompactModePercentage, CompactModeLeftover:
@@ -439,19 +485,22 @@ func (s Settings) Compaction() Compaction {
 }
 
 // ResolveAPIKey returns the API key for the given model config.
-// A literal APIKey field takes precedence over APIKeyEnv.
-// Returns ErrNoAPIKey when neither is configured.
+// A literal APIKey field takes precedence over APIKeyEnv. With neither set it
+// returns an empty key and no error: the client then sends no auth header,
+// which suits local servers. When APIKeyEnv names a variable that is unset or
+// empty, it returns ErrAPIKeyEnvNotSet, since that is most likely a typo or a
+// missing export.
 func ResolveAPIKey(e ModelConfig) (string, error) {
 	if e.APIKey != "" {
 		return e.APIKey, nil
 	}
-	if e.APIKeyEnv != "" {
-		val := os.Getenv(e.APIKeyEnv)
-		if val != "" {
-			return val, nil
-		}
+	if e.APIKeyEnv == "" {
+		return "", nil
 	}
-	return "", ErrNoAPIKey
+	if val := os.Getenv(e.APIKeyEnv); val != "" {
+		return val, nil
+	}
+	return "", fmt.Errorf("%w: %s (named by apiKeyEnv)", ErrAPIKeyEnvNotSet, e.APIKeyEnv)
 }
 
 // DefaultGlobalPath returns the canonical global settings path:
