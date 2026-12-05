@@ -975,3 +975,26 @@ func TestLoad_ChatTemplateEnableThinkingWire(t *testing.T) {
 		t.Error("chatTemplateEnableThinking not loaded")
 	}
 }
+
+func TestLoad_ShellAllowCdOutsideProject(t *testing.T) {
+	dir := t.TempDir()
+	g := filepath.Join(dir, "g.json")
+	p := filepath.Join(dir, "p.json")
+	_ = os.WriteFile(g, []byte(`{"shellAllowCdOutsideProject":true}`), 0o600)
+	_ = os.WriteFile(p, []byte(`{}`), 0o600)
+	s, err := Load(g, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.ShellAllowCdOutsideProject {
+		t.Error("global true not loaded")
+	}
+	_ = os.WriteFile(p, []byte(`{"shellAllowCdOutsideProject":false}`), 0o600)
+	a, err := LoadAnnotated(g, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.ShellAllowCdOutsideProject || a.Sources["shellAllowCdOutsideProject"] != SourceProject {
+		t.Errorf("project false: got %v from %q", a.ShellAllowCdOutsideProject, a.Sources["shellAllowCdOutsideProject"])
+	}
+}

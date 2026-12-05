@@ -1,5 +1,8 @@
 # Why the model keeps running `cd` to the same folder
 
+Update: telling the model its folder was not enough. The shell folder now
+carries over between calls. See `2026-12-06-shell-folder-persistence.md`.
+
 ## Finding
 
 The model is never told the working directory. The cwd is applied correctly at

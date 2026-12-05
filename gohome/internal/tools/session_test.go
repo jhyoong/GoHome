@@ -9,6 +9,7 @@ import (
 type fakeSession struct {
 	read map[string]bool
 	cwd  string
+	dir  string
 }
 
 func newFakeSession(cwd string) *fakeSession {
@@ -18,6 +19,13 @@ func newFakeSession(cwd string) *fakeSession {
 func (s *fakeSession) MarkRead(path string)     { s.read[path] = true }
 func (s *fakeSession) HasRead(path string) bool { return s.read[path] }
 func (s *fakeSession) CWD() string              { return s.cwd }
+func (s *fakeSession) SetDir(dir string)        { s.dir = dir }
+func (s *fakeSession) Dir() string {
+	if s.dir == "" {
+		return s.cwd
+	}
+	return s.dir
+}
 
 func TestSessionRoundTrip(t *testing.T) {
 	sess := newFakeSession("/tmp/work")

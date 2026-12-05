@@ -14,6 +14,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 // ClientFunc returns the client and the model name to use for one request.
@@ -68,6 +69,13 @@ func (c *Classifier) Classify(ctx context.Context, tool string, input json.RawMe
 	retry := common.RetryPolicyOf(client)
 	retry.MaxRetries = c.opts.MaxRetries
 
+	// The current shell folder, so relative paths and commands are judged
+	// where they run.
+	cwd := c.cwd
+	if s := tools.SessionFrom(ctx); s != nil && s.Dir() != "" {
+		cwd = s.Dir()
+	}
+
 	req := common.Request{
 		Model:  model,
 		System: systemPrompt,
@@ -75,7 +83,7 @@ func (c *Classifier) Classify(ctx context.Context, tool string, input json.RawMe
 			Role: common.RoleUser,
 			Content: []common.Block{{
 				Kind: common.BlockText,
-				Text: buildUserMessage(tool, input, c.cwd, config.DefaultAutoClassifierMaxFieldBytes),
+				Text: buildUserMessage(tool, input, cwd, config.DefaultAutoClassifierMaxFieldBytes),
 			}},
 		}},
 		MaxTokens: c.opts.MaxTokens,

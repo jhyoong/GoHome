@@ -2,11 +2,14 @@ package agent
 
 import (
 	"context"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 func TestEnvBlock(t *testing.T) {
@@ -64,5 +67,35 @@ func TestSpawnCopiesEnvToChild(t *testing.T) {
 	}
 	if !strings.HasSuffix(reqs[0].System, "\n\nWorking directory: /x") || !strings.HasPrefix(reqs[0].System, "be brief") {
 		t.Errorf("child system = %q", reqs[0].System)
+	}
+}
+
+func TestRun_ApprovalShowsShellDir(t *testing.T) {
+	turn1 := []common.StreamEvent{
+		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "fake", InputJSON: `{}`},
+		{Kind: common.EventTurnDone, StopReason: "tool_use"},
+	}
+	turn2 := []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "done"},
+		{Kind: common.EventTurnDone, StopReason: "end_turn"},
+	}
+	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
+	reg := tools.NewRegistry()
+	reg.Register(&fakeTool{name: "fake", content: "out"})
+
+	var got guard.ApprovalRequest
+	fe := &fakeRecorder{approvalFunc: func(_ context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
+		got = req
+		return guard.ApprovalDecision{Outcome: guard.AllowOnce}, nil
+	}}
+	a, sess := newTestAgentWithGuard(t, client, fe, compileDenyGuard(t, fe), reg)
+	sub := filepath.Join(sess.CWD(), "sub")
+	sess.SetDir(sub)
+
+	if err := a.Run(context.Background(), sess); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got.Dir != sub {
+		t.Errorf("ApprovalRequest.Dir = %q, want %q", got.Dir, sub)
 	}
 }

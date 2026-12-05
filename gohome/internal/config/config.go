@@ -86,9 +86,14 @@ type Settings struct {
 	SystemPrompt      string                 `json:"systemPrompt,omitempty"`
 	ShellTimeoutMs    int                    `json:"shellTimeoutMs,omitempty"`
 	MaxShellTimeoutMs int                    `json:"maxShellTimeoutMs,omitempty"`
-	ContextWarnPct    float64                `json:"contextWarnPct,omitempty"`
-	ContextCritPct    float64                `json:"contextCritPct,omitempty"`
-	RenderThrottleMs  int                    `json:"renderThrottleMs,omitempty"`
+
+	// ShellAllowCdOutsideProject lets the shell folder carry over between
+	// calls when it is outside the project folder. Off by default: a call
+	// that ends outside the project resets the next call to the project.
+	ShellAllowCdOutsideProject bool    `json:"shellAllowCdOutsideProject,omitempty"`
+	ContextWarnPct             float64 `json:"contextWarnPct,omitempty"`
+	ContextCritPct             float64 `json:"contextCritPct,omitempty"`
+	RenderThrottleMs           int     `json:"renderThrottleMs,omitempty"`
 
 	// Retry sets how failed LLM requests are retried. A model config's own
 	// retry block overrides the fields it sets.
@@ -540,6 +545,7 @@ type AnnotatedSettings struct {
 // annotatedKeys are the settings whose source LoadAnnotated reports.
 var annotatedKeys = []string{
 	"defaultModel", "systemPrompt", "shellTimeoutMs", "maxShellTimeoutMs",
+	"shellAllowCdOutsideProject",
 	"contextWarnPct", "contextCritPct", "retry", "renderThrottleMs",
 	"autoCompact", "autoCompactMode", "autoCompactPct", "autoCompactLeftover",
 	"autoCompactPrompt", "cacheSudoPassword", "webSearch", "autoMode",

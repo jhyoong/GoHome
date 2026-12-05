@@ -29,6 +29,8 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 	autoReq.AutoReason = "deletes a directory recursively"
 	pwOnly := fcSudoReq
 	pwOnly.PasswordOnly = true
+	dirReq := fcShellReq
+	dirReq.Dir = "/home/u/proj/gohome"
 	second := fcShellReq
 	second.SessionID, second.Summary, second.Input = "sub-1", "ls -la", []byte(`{"command":"ls -la"}`)
 
@@ -82,6 +84,8 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{ID: "a_steer", Area: "tui_approval", Label: "4: Deny and type a message for the model", Anchor: "internal/tui.(*Model).handleApprovalKey", Covers: []string{"outcome:deny_steer"},
 			Screen: &fcScreen{Marker: "use make test instead", Build: fcApproval(fcShellReq, fcRunes("4"), fcRunes("use make test instead"))}},
 		{ID: "a_deny_continue", Area: "tui_approval", Label: "5: Deny and continue", Anchor: "internal/tui.(*Model).handleApprovalKey", Covers: []string{"outcome:deny_continue"}},
+		{ID: "a_dir", Area: "tui_approval", Label: "Shell folder is not the project folder: prompt shows the folder", Anchor: "internal/tui.newApprovalPrompt",
+			Screen: &fcScreen{Marker: "in /home/u/proj/gohome", Build: fcApproval(dirReq)}},
 		{ID: "a_needs_sudo", Area: "tui_approval", Label: "Sudo command? cached password used, else password dialog", Anchor: "internal/tui.(*Model).allowApproval"},
 		{ID: "a_sudo", Area: "tui_approval", Label: "Password dialog: Enter submits (empty is rejected), Esc goes back or denies if password-only", Anchor: "internal/tui.(*Model).handleSudoPasswordKey",
 			Screen: &fcScreen{Marker: "SUDO PASSWORD REQUIRED", Build: fcApproval(pwOnly)}},
@@ -113,6 +117,7 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{"g_sudo", "a_req", "password only"},
 		{"g_sudo", "g_sudo_result", ""},
 		{"g_prompt", "a_req", ""},
+		{"a_req", "a_dir", "shell folder moved"},
 		{"g_prompt", "g_once", "allow_once"},
 		{"g_prompt", "g_always", "allow_always"},
 		{"g_always", "g_always_once", "config write or save failed"},

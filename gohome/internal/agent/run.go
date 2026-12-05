@@ -240,7 +240,7 @@ func (a *Agent) dispatchTool(
 	input := json.RawMessage(block.InputJSON)
 
 	// Guard check.
-	dec, err := a.Guard.Check(tools.WithToolUseID(ctx, block.ToolUseID), sess.ID, block.ToolName, input)
+	dec, err := a.Guard.Check(tools.WithToolUseID(tctx, block.ToolUseID), sess.ID, block.ToolName, input)
 	if err != nil {
 		return fmt.Sprintf("guard error: %v", err), true, 0, nil
 	}

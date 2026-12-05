@@ -79,10 +79,13 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 		NeedsSudoPassword: needsSudo,
 		ToolUseID:         tools.ToolUseIDFrom(ctx),
 	}
+	if s := tools.SessionFrom(ctx); s != nil && s.Dir() != s.CWD() {
+		req.Dir = s.Dir()
+	}
 
 	// 2. Writes to the gohome config dirs always prompt, whatever the mode.
 	// The answer is allow once at most: no whitelist rule is saved.
-	if isConfigWrite(g.configDirs, tool, input) {
+	if isConfigWrite(ctx, g.configDirs, tool, input) {
 		req.ConfigWrite = true
 		return g.promptFrontend(ctx, sessionID, req)
 	}

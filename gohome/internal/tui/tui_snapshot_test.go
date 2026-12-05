@@ -110,6 +110,23 @@ func TestSnapshots(t *testing.T) {
 		golden.RequireEqual(t, []byte(m.View()))
 	})
 
+	// (d00) With an approval prompt for a call outside the project folder.
+	t.Run("approval_prompt_with_dir", func(t *testing.T) {
+		m := newSized()
+		reply := make(chan guard.ApprovalDecision, 1)
+		m = apply(m, tui.ApprovalReqMsg{
+			Req: guard.ApprovalRequest{
+				SessionID:        "main",
+				Tool:             "shell",
+				Input:            []byte(`{"command":"go test ./..."}`),
+				SuggestedPattern: "go test*",
+				Dir:              "/home/u/proj/gohome",
+			},
+			Reply: reply,
+		})
+		golden.RequireEqual(t, []byte(m.View()))
+	})
+
 	// (d0) With a config-write approval prompt.
 	t.Run("config_write_approval_prompt", func(t *testing.T) {
 		m := newSized()

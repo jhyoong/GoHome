@@ -458,7 +458,7 @@ func TestBash_CwdFieldRejected(t *testing.T) {
 	if !res.IsError {
 		t.Fatalf("expected IsError, got %q", res.Content)
 	}
-	want := "shell: the cwd field is not supported; use cd <dir> && <command>"
+	want := "shell: the cwd field is not supported; run cd <dir> instead, and later calls start in that folder"
 	if res.Content != want {
 		t.Errorf("content = %q, want %q", res.Content, want)
 	}
@@ -470,11 +470,18 @@ func TestBash_SchemaHasNoCwd(t *testing.T) {
 	}
 }
 
-func TestBash_DescriptionSaysCdDoesNotCarryOver(t *testing.T) {
+func TestBash_DescriptionDirRule(t *testing.T) {
 	d := ShellTool{}.Description()
-	for _, s := range []string{"new shell", "working directory", "does not carry over"} {
+	for _, s := range []string{"new shell", "carries over to the next call if it is inside the working directory"} {
 		if !strings.Contains(d, s) {
 			t.Errorf("description missing %q: %q", s, d)
 		}
+	}
+	d = ShellTool{AllowCdOutsideProject: true}.Description()
+	if strings.Contains(d, "inside the working directory") || !strings.Contains(d, "carries over to the next call.") {
+		t.Errorf("description with AllowCdOutsideProject: %q", d)
+	}
+	if strings.Contains(d, "&&") {
+		t.Errorf("description shows a cd && pattern: %q", d)
 	}
 }

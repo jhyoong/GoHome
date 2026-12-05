@@ -5,9 +5,11 @@ Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details. 
 ## Impt
 - [x] Stop the model running `cd` to the folder it is already in. Plan: `docs/reviews/2026-12-05-shell-cd-investigation.md`.
   - [x] Add `Agent.Env` (working directory, platform, shell), appended to the system prompt in `Turn()`. Set it in `main.go` and `headless.go`, and copy it to subagents.
-  - [x] Shell description: each call is a new shell in the working directory; `cd` does not carry over.
+  - [x] Shell description: each call is a new shell in the working directory; `cd` does not carry over. (Replaced: the folder now carries over, see below.)
   - [x] Remove the shell `cwd` field. Reject it with an error if sent.
   - [x] File tools: relative paths resolve against the working directory.
+- [x] Keep the shell folder between calls, inside the project by default (`shellAllowCdOutsideProject` lifts the limit). Plan: `docs/reviews/2026-12-06-shell-folder-persistence.md`, ADR-011.
+- [ ] Whitelist matching for `cd X && cmd` (set aside).
 
 ## 3. Slow local LLMs
 

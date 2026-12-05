@@ -36,6 +36,10 @@ type approvalPrompt struct {
 	arg         string
 	hasControls bool
 
+	// dirLine is "in <folder>" when the call runs outside the project
+	// folder (req.Dir is set), and "" otherwise.
+	dirLine string
+
 	// selected is the currently highlighted menu item (0=Allow once, 1=Allow always,
 	// 2=Deny and stop, 3=Deny and steer, 4=Deny and continue). Zero-init gives
 	// us "Allow once" as the default.
@@ -86,6 +90,12 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 	if fallback {
 		arg = shortSummary(arg)
 	}
+	var dirLine string
+	if req.Dir != "" {
+		dir, dirCtl := showControls(req.Dir)
+		dirLine = "in " + dir
+		argCtl = argCtl || dirCtl
+	}
 
 	pi := textinput.New()
 	pi.Placeholder = "pattern"
@@ -104,6 +114,7 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 		pattern:       pattern,
 		toolLabel:     toolLabel,
 		arg:           arg,
+		dirLine:       dirLine,
 		hasControls:   toolCtl || argCtl,
 		patternInput:  pi,
 		steerInput:    si,
@@ -236,6 +247,9 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 		if ap.hasControls {
 			used++
 		}
+		if ap.dirLine != "" {
+			used++
+		}
 		avail = max(maxHeight-used, 1)
 	}
 
@@ -254,6 +268,9 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 		}
 	}
 	sb.WriteString("\n")
+	if ap.dirLine != "" {
+		sb.WriteString(TruncateText(ap.dirLine, contentW) + "\n")
+	}
 	if ap.hasControls {
 		sb.WriteString(sudoHeaderStyle.Render(controlCharWarning) + "\n")
 	}
@@ -313,6 +330,9 @@ func renderSudoDialog(ap *approvalPrompt, width, maxHeight int, focusedSessionID
 			if ap.hasControls {
 				used++
 			}
+			if ap.dirLine != "" {
+				used++
+			}
 			avail = max(maxHeight-used, 1)
 		}
 		cmdLines = []string{scrollWindow(ap, cmdLines, avail)}
@@ -329,6 +349,9 @@ func renderSudoDialog(ap *approvalPrompt, width, maxHeight int, focusedSessionID
 	sb.WriteString("\n")
 	sb.WriteString(strings.Join(cmdLines, "\n"))
 	sb.WriteString("\n")
+	if ap.dirLine != "" {
+		sb.WriteString(TruncateText(ap.dirLine, contentW) + "\n")
+	}
 	if ap.hasControls {
 		sb.WriteString(sudoHeaderStyle.Render(controlCharWarning) + "\n")
 	}

@@ -37,6 +37,9 @@ type ApprovalRequest struct {
 	// AutoReason is set in auto mode when the classifier flagged the call or
 	// failed: the classifier reason, or the failure text. Empty otherwise.
 	AutoReason string
+	// Dir is the session's shell folder when it is not the project folder,
+	// and "" otherwise. Shell calls and relative paths use it.
+	Dir string
 	// ToolUseID is the ID of the tool_use block being checked.
 	ToolUseID string
 	// ConfigWrite marks a write to gohome config; AllowAlways is treated as

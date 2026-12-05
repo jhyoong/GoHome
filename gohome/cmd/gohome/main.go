@@ -455,6 +455,8 @@ func main() {
 	registry.Register(tools.ShellTool{
 		DefaultTimeoutMs: settings.ShellTimeoutMs,
 		MaxTimeoutMs:     settings.MaxShellTimeoutMs,
+
+		AllowCdOutsideProject: settings.ShellAllowCdOutsideProject,
 	})
 	if ws := settings.WebSearch; ws != nil {
 		if err := ws.Validate(); err != nil {

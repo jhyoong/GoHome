@@ -138,3 +138,59 @@ func TestEdit_AfterWriteSucceeds(t *testing.T) {
 		t.Fatalf("unexpected edit error: %s", res.Content)
 	}
 }
+
+func TestResolvePath(t *testing.T) {
+	base := t.TempDir()
+	sess := newFakeSession(base)
+	sess.SetDir(filepath.Join(base, "sub"))
+	ctx := WithSession(context.Background(), sess)
+	abs := filepath.Join(base, "x.txt")
+	cases := []struct {
+		ctx      context.Context
+		in, want string
+	}{
+		{ctx, "a.txt", filepath.Join(base, "sub", "a.txt")},
+		{ctx, abs, abs},
+		{ctx, "", ""},
+		{context.Background(), "a.txt", "a.txt"},
+	}
+	for _, c := range cases {
+		if got := ResolvePath(c.ctx, c.in); got != c.want {
+			t.Errorf("ResolvePath(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestFileTools_RelativePathUsesShellDir(t *testing.T) {
+	base := t.TempDir()
+	sub := filepath.Join(base, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sess := newFakeSession(base)
+	sess.SetDir(sub)
+	ctx := WithSession(context.Background(), sess)
+
+	raw, _ := json.Marshal(map[string]any{"path": "a.txt", "content": "hello\n"})
+	res, err := WriteTool{}.Execute(ctx, raw, NullSink{})
+	if err != nil || res.IsError {
+		t.Fatalf("write: %v %s", err, res.Content)
+	}
+	if _, err := os.Stat(filepath.Join(sub, "a.txt")); err != nil {
+		t.Fatalf("file not written in shell folder: %v", err)
+	}
+
+	res = execReadWithCtx(t, ctx, map[string]any{"path": "a.txt"})
+	if res.IsError || !strings.Contains(res.Content, "hello") {
+		t.Fatalf("read: %s", res.Content)
+	}
+
+	res = execEditWithCtx(t, ctx, map[string]any{"path": "a.txt", "old_string": "hello", "new_string": "bye"})
+	if res.IsError {
+		t.Fatalf("edit: %s", res.Content)
+	}
+	data, _ := os.ReadFile(filepath.Join(sub, "a.txt"))
+	if string(data) != "bye\n" {
+		t.Errorf("content = %q, want %q", data, "bye\n")
+	}
+}

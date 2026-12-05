@@ -152,6 +152,7 @@ func TestAsk_WritesRequestAndReadsAllow(t *testing.T) {
 	fe := askFrontend(`{"type":"approval_response","id":"tu1","decision":"allow","sudo_password":"x"}`+"\n", &out, Options{})
 	req := plainReq()
 	req.AutoReason = "r"
+	req.Dir = "/p/sub"
 	dec := mustApprove(t, fe, req)
 	if dec.Outcome != guard.AllowOnce || dec.SudoPassword != "x" {
 		t.Errorf("got %+v, want AllowOnce with x", dec)
@@ -164,6 +165,7 @@ func TestAsk_WritesRequestAndReadsAllow(t *testing.T) {
 	want := map[string]any{
 		"type": "approval_request", "id": "tu1", "session_id": "s1", "tool": "shell",
 		"summary": "rm -rf build", "needs_sudo_password": false, "password_only": false, "auto_reason": "r",
+		"dir": "/p/sub",
 	}
 	for k, v := range want {
 		if l[k] != v {

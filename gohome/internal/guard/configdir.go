@@ -1,10 +1,13 @@
 package guard
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 // SetConfigDirs sets the gohome config directories (global and project).
@@ -28,8 +31,9 @@ func (g *Guard) SetConfigDirs(dirs ...string) {
 }
 
 // isConfigWrite reports whether a write or edit call targets a path inside
-// one of dirs. dirs must already be absolute and symlink-resolved.
-func isConfigWrite(dirs []string, tool string, input json.RawMessage) bool {
+// one of dirs. dirs must already be absolute and symlink-resolved. A relative
+// path resolves against the session's shell folder, as the file tools do.
+func isConfigWrite(ctx context.Context, dirs []string, tool string, input json.RawMessage) bool {
 	if len(dirs) == 0 || (tool != "write" && tool != "edit") {
 		return false
 	}
@@ -39,7 +43,7 @@ func isConfigWrite(dirs []string, tool string, input json.RawMessage) bool {
 	if err := json.Unmarshal(input, &args); err != nil || args.Path == "" {
 		return false
 	}
-	p := args.Path
+	p := tools.ResolvePath(ctx, args.Path)
 	if !filepath.IsAbs(p) {
 		cwd, err := os.Getwd()
 		if err != nil {

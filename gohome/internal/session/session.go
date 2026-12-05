@@ -46,6 +46,7 @@ type Session struct {
 	SystemPrompt string
 
 	cwd       string
+	dir       string // shell folder; empty means cwd
 	mu        sync.RWMutex
 	readFiles map[string]struct{}
 
@@ -134,7 +135,25 @@ func (s *Session) NoteSubagentID(id string) {
 	}
 }
 
-// CWD returns the working directory for this session.
+// CWD returns the folder gohome was launched in (the project folder).
 func (s *Session) CWD() string {
 	return s.cwd
+}
+
+// Dir returns the current shell folder. It starts at CWD and changes when a
+// shell call ends in another folder. Safe for concurrent use.
+func (s *Session) Dir() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.dir == "" {
+		return s.cwd
+	}
+	return s.dir
+}
+
+// SetDir sets the current shell folder. Safe for concurrent use.
+func (s *Session) SetDir(dir string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dir = dir
 }

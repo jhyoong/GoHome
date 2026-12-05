@@ -14,6 +14,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/openai"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 func TestParseVerdictSafe(t *testing.T) {
@@ -235,5 +236,33 @@ func TestClassifyOpenAIThinkingOffFlag(t *testing.T) {
 	}
 	if got := string(body["max_tokens"]); got != "2048" {
 		t.Errorf("max_tokens = %s, want 2048", got)
+	}
+}
+
+// dirSession is a tools.SessionState with a fixed shell folder.
+type dirSession struct{ dir string }
+
+func (s *dirSession) MarkRead(string)     {}
+func (s *dirSession) HasRead(string) bool { return false }
+func (s *dirSession) CWD() string         { return "/r" }
+func (s *dirSession) Dir() string         { return s.dir }
+func (s *dirSession) SetDir(dir string)   { s.dir = dir }
+
+func TestClassifyUsesShellDir(t *testing.T) {
+	for _, tc := range []struct {
+		ctx  context.Context
+		want string
+	}{
+		{context.Background(), "Working directory: /r\n"},
+		{tools.WithSession(context.Background(), &dirSession{dir: "/r/sub"}), "Working directory: /r/sub\n"},
+	} {
+		client := &policyClient{}
+		c := New(func() (common.Client, string) { return client, "m" }, "/r", Options{})
+		if _, err := c.Classify(tc.ctx, "shell", mustJSON(t, map[string]string{"command": "ls"})); err != nil {
+			t.Fatal(err)
+		}
+		if got := client.req.Messages[0].Content[0].Text; !strings.HasPrefix(got, tc.want) {
+			t.Errorf("message = %q, want prefix %q", got, tc.want)
+		}
 	}
 }

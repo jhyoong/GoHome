@@ -24,6 +24,9 @@ const shellWaitDelay = 2 * time.Second
 type ShellTool struct {
 	DefaultTimeoutMs int
 	MaxTimeoutMs     int
+	// AllowCdOutsideProject lets the shell folder carry over to the next
+	// call when it is outside the project folder.
+	AllowCdOutsideProject bool
 }
 
 func (s ShellTool) Name() string { return "shell" }
@@ -49,15 +52,24 @@ func (s ShellTool) Description() string {
 		kind = "PowerShell"
 	}
 	return fmt.Sprintf("Execute a %s command. "+
-		"Each call runs in a new shell that starts in the working directory. "+
-		"A cd does not carry over to the next call; "+
-		"use cd <dir> && <command> only to run in a different folder. "+
+		"Each call runs in a new shell. The first call starts in the working directory. "+
+		"%s"+
+		"Environment variables do not carry over. "+
 		"Default timeout is %d ms; max is %d ms. "+
 		"stdout and stderr are merged. "+
 		"Long output keeps the first and last %d KiB. "+
 		"Non-zero exit codes are reported as normal results, not errors. "+
 		"Timeout or kill failures return IsError.",
-		kind, defaultMs, maxMs, shellOutputKeep/1024)
+		kind, s.dirRule(), defaultMs, maxMs, shellOutputKeep/1024)
+}
+
+// dirRule describes when the shell folder carries over to the next call.
+func (s ShellTool) dirRule() string {
+	if s.AllowCdOutsideProject {
+		return "The folder the shell ends in carries over to the next call. "
+	}
+	return "The folder the shell ends in carries over to the next call if it is inside the working directory; " +
+		"otherwise the next call starts in the working directory again. "
 }
 
 func (s ShellTool) InputSchema() json.RawMessage {
@@ -122,13 +134,13 @@ func sudoPasswordPipe(password string) (*os.File, error) {
 	return r, nil
 }
 
-func (s ShellTool) Execute(ctx context.Context, in json.RawMessage, sink ProgressSink) (Result, error) {
+func (s ShellTool) Execute(ctx context.Context, in json.RawMessage, sink ProgressSink) (res Result, err error) {
 	var inp shellInput
 	if err := json.Unmarshal(in, &inp); err != nil {
 		return Result{IsError: true, Content: "shell: invalid input: " + err.Error()}, nil
 	}
 	if inp.CWD != nil {
-		return Result{IsError: true, Content: "shell: the cwd field is not supported; use cd <dir> && <command>"}, nil
+		return Result{IsError: true, Content: "shell: the cwd field is not supported; run cd <dir> instead, and later calls start in that folder"}, nil
 	}
 
 	defaultTimeout, maxTimeout := s.timeouts()
@@ -142,6 +154,22 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage, sink Progres
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeoutMs)*time.Millisecond)
 	defer cancel()
 
+	// With a session, the call starts in the session's shell folder and the
+	// folder it ends in is kept for the next call (see trackDir).
+	sess := SessionFrom(ctx)
+	var dir, notice, pwdFile string
+	if sess != nil {
+		dir, notice = startDir(sess)
+		f, err := os.CreateTemp("", "gohome-pwd-*")
+		if err != nil {
+			return Result{IsError: true, Content: "shell: folder tracking file: " + err.Error()}, nil
+		}
+		pwdFile = f.Name()
+		_ = f.Close()
+		defer func() { _ = os.Remove(pwdFile) }()
+		defer func() { res.Content = appendNotice(res.Content, notice) }()
+	}
+
 	script := inp.Command
 	var passwordFile *os.File
 	if pw := SudoPasswordFrom(ctx); pw != "" && runtime.GOOS != "windows" {
@@ -154,6 +182,10 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage, sink Progres
 		script = wrapSudoPreauth(inp.Command)
 	}
 
+	if pwdFile != "" {
+		script = trackDir(script)
+	}
+
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {
 		cmd = exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
@@ -164,6 +196,10 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage, sink Progres
 	// If a grandchild keeps the output pipe open after the shell exits or is
 	// killed, Wait returns after this delay instead of blocking.
 	cmd.WaitDelay = shellWaitDelay
+	cmd.Dir = dir
+	if pwdFile != "" {
+		cmd.Env = append(os.Environ(), pwdFileEnv+"="+pwdFile)
+	}
 
 	// The password reaches the child as fd 3, never as stdin.
 	if passwordFile != nil {
@@ -242,6 +278,12 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage, sink Progres
 		} else {
 			// Non-exit error (e.g., process killed for other reasons).
 			return Result{IsError: true, Content: fmt.Sprintf("shell: command error: %v", waitErr)}, nil
+		}
+	}
+
+	if sess != nil {
+		if n := s.updateDir(sess, pwdFile); n != "" {
+			notice = strings.TrimPrefix(notice+"\n"+n, "\n")
 		}
 	}
 
