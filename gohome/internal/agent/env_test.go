@@ -18,7 +18,7 @@ func TestEnvBlock(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		shell = "PowerShell"
 	}
-	want := "Working directory: /work/proj\nPlatform: " + runtime.GOOS + "\nShell: " + shell
+	want := "Working directory: /work/proj (shell commands already run here; do not cd to it)\nPlatform: " + runtime.GOOS + "\nShell: " + shell
 	if got != want {
 		t.Errorf("EnvBlock = %q, want %q", got, want)
 	}

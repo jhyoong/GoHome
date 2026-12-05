@@ -65,3 +65,7 @@ Related UI items:
 - 98, 99: avoidable full re-renders; state that is never trimmed.
 - 54-57: Windows paste, grapheme editing, streaming re-parse, Bubble Tea v2.
 - 70, 80: `/resume` delete line width; tool preview indentation.
+
+## Other impt
+1. system prompt configs: when manual system prompt provided, what about core instructions and tool usage etc? should this be split into different sections? how would the defautl system prompt be utilized? what gets replaced?
+2. config wizard - update / override existing project/global config when there are new versions?
