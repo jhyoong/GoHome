@@ -308,6 +308,11 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 ## ADR-011: The shell folder carries over between calls, inside the project by default
 
+- Date: 2026-12-06
+- Status: Implemented (commit `5a2f772`, PR #75)
+- Review: `docs/reviews/2026-12-05-shell-cd-investigation.md`, `docs/reviews/2026-12-06-shell-folder-persistence.md`, `docs/reviews/2026-12-06-fix-shell-cd-env-live-test.md`
+- Goal: `docs/GOAL.md` goal 4 (local LLMs)
+
 ### Context
 
 - Each shell call is a new `/bin/sh` or PowerShell process. Before this change, every call started in the launch folder and a `cd` ended with the call.
@@ -330,3 +335,29 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - A command that replaces the shell (`exec`) or sets its own `EXIT` trap leaves the folder unchanged. A timeout or kill also leaves it unchanged.
 - Subagents and resumed sessions start in the project folder.
 - `cd X && cmd` still does not match whitelist rules. That is left for later.
+
+## ADR-012: The system prompt names the working directory, with a note not to cd to it
+
+- Date: 2026-12-06
+- Status: Implemented (commit `5a2f772`, PR #75)
+- Review: `docs/reviews/2026-12-06-fix-shell-cd-env-live-test.md`
+- Goal: `docs/GOAL.md` goal 4 (local LLMs)
+
+### Context
+
+- The model was not told its working directory, platform or shell, so it guessed, and often ran `cd` first.
+- Live tests with two local models showed that adding `Working directory: <path>` to the system prompt made things worse: both models copied the path into `cd <path> && ...` on most shell calls (for example 5 of 5 and 4 of 4). The shell tool description had no effect on this.
+- Leaving out the path, or adding a note after it, brought the count to 0 in every run.
+
+### Decision
+
+- `agent.EnvBlock` builds a fixed block: `Working directory: <launch folder> (shell commands already run here; do not cd to it)`, then the platform and the shell.
+- `Turn()` appends the block to the system prompt on every turn. It is added to a custom `systemPrompt` too. Subagents get the same block.
+- The block holds only values that stay the same for the whole session. It names the launch folder, not the current shell folder (ADR-011), so the prompt prefix does not change and prompt caching keeps working.
+
+### Consequences
+
+- Models see the folder and are told not to `cd` to it. In the live test this gave 0 `cd` prefixes in all final runs.
+- After a `cd`, the prompt still names the launch folder. The model learns the new folder from the notice line in the shell result (ADR-011).
+- The note was tuned on two local models. Other models may react differently; re-check with a live test when changing the wording.
+- A custom `systemPrompt` cannot remove the block. How custom prompts and built-in sections combine is still open (see `docs/TODO`, "Other impt" 1).

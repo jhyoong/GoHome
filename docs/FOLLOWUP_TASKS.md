@@ -30,13 +30,9 @@ Minor items found while reviewing the D1-D9 fixes (plan: `docs/old/2026-10-17-da
 72. **`web_fetch` ignores the page charset.** Non-UTF-8 pages (Latin-1, Shift_JIS) lose their non-ASCII characters. Consider `golang.org/x/net/html/charset` to decode the body first.
 
 ### Auto mode (found in the auto mode live test)
-73. **A classifier connection failure waits through the full retry schedule before the prompt opens.** With an unreachable `autoMode.model` the prompt took about 3.5 seconds (4 attempts with the main `retryBackoffMs`). Consider no retries, or a shorter schedule, for the classifier request.
 74. **Auto mode adds about 2 seconds to each tool call that is not whitelisted.** Measured 1.8 to 2.5 seconds per classifier call on the local endpoint. Options: run the classifier only for `shell`, `write` and `edit` with a cheap pre-check, or cache verdicts for identical calls within a session.
-75. **Turning `/auto` off does not stop a classifier call already running.** The guard reads the auto flag once, so a "safe" verdict still allows that call. Re-check the flag after the classifier returns and prompt if auto is now off.
-76. **The classifier reads the client and the model name under separate locks.** A `/model` switch between the two reads can pair the new client with the old name, which causes one spurious prompt. Add a `SessionState` getter that returns both under one lock.
 77. **The classifier reason is shown above the command in header style.** Injected tool input could make the classifier echo misleading text as the top line. Consider a fixed label, or showing the reason after the command.
 78. **"Allow always" in an auto-mode prompt offers a broad pattern such as `rm*`.** Accepting it removes classifier review for every matching call, because the whitelist runs first. Consider no suggested pattern, or a warning, when the prompt came from the classifier.
-79. **Classifier verdict matching is case-sensitive.** `"Safe"` goes to the prompt. Lower-case and trim the verdict before matching.
 80. **Collapsed tool previews drop leading indentation.** A `cat main.go` preview shows `println("new")` without its tab indent, because `WrapText` trims leading spaces after `expandTabs`. Seen on `main` too, so it is not from the timeline redesign. Keep leading whitespace for preview and expanded tool output.
 81. **local-openai compaction is flaky.** In one of two runs on `fix/subagent-steering`, the model read the compaction prompt as a user instruction: summaries said "the user clarified to only summarize", and `notes1.txt` was never created. The second run and a `main` run passed. Compaction code was not changed on that branch. Consider wording the compaction request so it cannot be read as part of the task, and re-check with several runs.
 82. **Queued subagent entries show `running` before they start.** With three subagent calls in one message, all three entries show `└ running` while the first one runs. Show queued entries as waiting. Relates to the subagent UI refactor in `docs/TODO`.
@@ -58,11 +54,8 @@ Minor items found while reviewing the D1-D9 fixes (plan: `docs/old/2026-10-17-da
 Source: `docs/reviews/2026-12-02-past-design-decisions.md`. Section and item IDs in brackets refer to that file. Items that need design work say so.
 
 ### Slow local LLMs (goal 4)
-92. **Timeouts and retries.** The 5-minute header and idle timeouts are fixed. A header timeout is retried and re-sends the whole prompt. Add a per-model timeout setting. Do not retry header timeouts. Retry early stream failures on both wires. [2.A1-A3]
 93. **Spinner feedback.** Show elapsed time, live token count, retry state, compaction start and end, and "Running <tool>". Measure tok/s from the first token, and show the time to first token. [4.4.1, 1.C5]
-94. **"Thinking off" does nothing on the OpenAI wire.** Add an opt-in server flag, for example `chat_template_kwargs.enable_thinking=false`. Make the classifier's token limit and timeout settings. [2.B2, 2.C2]
-95. **API key is required for local endpoints.** Allow an empty key, and leave out the auth header when it is empty. [2.B13]
-96. **No usage on the OpenAI wire means no compaction.** Fall back to a token estimate. Add a pre-turn size check, a `/compact` command, and a notice on compaction failure. [2.B7, 1.B1-B3]
+96. **No usage on the OpenAI wire means no compaction.** Fall back to a token estimate. Add a pre-turn size check and a `/compact` command. (The compaction failure notice is done.) [2.B7, 1.B1-B3]
 
 ### CPU and RAM (goal 5)
 97. **Session file scans.** Each subagent spawn and `/resume` parses every session file. Find child IDs by file name. Stop listing reads early. On replay, decode only from the last compaction. [1.A4, 3.5.1, 3.5.2]
