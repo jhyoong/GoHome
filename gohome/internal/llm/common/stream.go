@@ -41,7 +41,7 @@ func Transient(err error) error { return transientError{err} }
 // nothing from the stream has been shown yet: an overloaded or other
 // transient server error, or a stream that ended early. An idle timeout is
 // not retried, for the same reason as a header timeout: the server may still
-// be working on the prompt.
+// be working on the prompt. See ADR-010 in docs/ADR.md before changing this.
 func RetryableStreamError(err error) bool {
 	return errors.Is(err, ErrOverloaded) || errors.Is(err, ErrTransient) || errors.Is(err, ErrStreamEndedEarly)
 }

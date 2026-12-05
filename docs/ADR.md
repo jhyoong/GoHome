@@ -271,3 +271,37 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - A parent model may retry a stopped child's work in another way. The result text tells it not to retry the same call.
 - One child session can link to several tool entries. The TUI and the session loader must handle that.
 - A child view the TUI marked completed becomes live again when the child is resumed.
+
+---
+
+## ADR-010: Never re-send a prompt the server may still be working on (idle and header timeouts are not retried)
+
+- Date: 2026-12-05
+- Status: Implemented (commit `8099897`, branch `feat/retry-config`)
+- Review: `docs/reviews/2026-12-02-past-design-decisions.md`, 2.A1, 2.A2, 2.A3
+- Goal: `docs/GOAL.md` goal 4 (local LLMs, slow responses) and goal 5 (low resource use)
+
+### Context
+
+- gohome is built for local LLM servers (llama.cpp, vLLM, Ollama, LM Studio and similar). These servers often have one slot, or a few. They work on one request at a time and queue the rest.
+- On slow local hardware, prefill of a large prompt can take minutes before the first token. During that time the server sends nothing.
+- When a client gives up on a request, most local servers keep working on it. They do not notice the closed connection until they try to write the next token.
+- Some servers (for example vLLM) send the response headers at once and then nothing until the first token. Others send no headers until the first token. So a slow prefill can show up as a header timeout or as an idle timeout, depending on the server.
+- Review 2.A3 recommended retrying idle timeouts before any content was shown, the same as other early stream failures. Review 2.A2 found that header timeouts were retried and could take about 20 minutes before an error was shown.
+
+### Decision
+
+- A response header timeout is never retried. It fails at once with `ErrHeaderTimeout`, and the message names `headerTimeoutMs`.
+- A stream idle timeout is never retried, even when nothing was shown yet. This goes against review 2.A3. The message names `idleTimeoutMs`.
+- Both timeouts are per-model settings (`headerTimeoutMs`, `idleTimeoutMs`, default 5 minutes). A user with slow hardware raises them for that model instead of relying on retries.
+- Failures that mean the server is not working on the request are still retried under the retry policy: connection errors, 408, 409, 429 and 5xx responses, and, before any content was shown, overloaded or transient in-stream errors and streams that end early.
+- General rule for future work: gohome must not re-send a prompt when the server may still be working on the earlier copy. A timeout means "slow", not "failed". New retry, timeout, cancel or fallback paths (for example compaction, the classifier, subagents or headless mode) must follow this rule.
+
+### Consequences
+
+- No double work on a single-slot server. A retried prompt would queue behind the abandoned one, so the user would wait for the full prefill twice or more, while the server uses CPU, GPU and memory on output nobody reads.
+- The worst-case wait before an error is about one timeout, not one timeout per retry. With the default 3 retries and a 5-minute timeout that was about 20 minutes.
+- A real network stall during a stream (rare on a local network) also fails at once instead of being retried. The user can send the message again.
+- Users with slow hardware must set `headerTimeoutMs` or `idleTimeoutMs` for the model. The error message tells them which one.
+- `maxRetries: -1` (no limit) cannot turn a slow server into an endless loop of re-sent prompts, because timeouts never enter the retry loop.
+- To change this decision, add a new ADR. Retrying idle timeouts is a one-line change in `common.RetryableStreamError`, so the rule above is what keeps it from being changed by accident.
