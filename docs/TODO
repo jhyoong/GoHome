@@ -3,11 +3,13 @@
 Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details. Design review: `docs/reviews/2026-12-02-past-design-decisions.md` (see "Decisions" at the end).
 
 ## Impt
-- [ ] Stop the model running `cd` to the folder it is already in. Plan: `docs/reviews/2026-12-05-shell-cd-investigation.md`.
-  - [ ] Add `Agent.Env` (working directory, platform, shell), appended to the system prompt in `Turn()`. Set it in `main.go` and `headless.go`, and copy it to subagents.
-  - [ ] Shell description: each call is a new shell in the working directory; `cd` does not carry over.
-  - [ ] Remove the shell `cwd` field. Reject it with an error if sent.
-  - [ ] File tools: relative paths resolve against the working directory.
+- [x] Stop the model running `cd` to the folder it is already in. Plan: `docs/reviews/2026-12-05-shell-cd-investigation.md`.
+  - [x] Add `Agent.Env` (working directory, platform, shell), appended to the system prompt in `Turn()`. Set it in `main.go` and `headless.go`, and copy it to subagents.
+  - [x] Shell description: each call is a new shell in the working directory; `cd` does not carry over. (Replaced: the folder now carries over, see below.)
+  - [x] Remove the shell `cwd` field. Reject it with an error if sent.
+  - [x] File tools: relative paths resolve against the working directory.
+- [x] Keep the shell folder between calls, inside the project by default (`shellAllowCdOutsideProject` lifts the limit). Plan: `docs/reviews/2026-12-06-shell-folder-persistence.md`, ADR-011.
+- [ ] Whitelist matching for `cd X && cmd` (set aside).
 
 ## 3. Slow local LLMs
 
@@ -63,3 +65,7 @@ Related UI items:
 - 98, 99: avoidable full re-renders; state that is never trimmed.
 - 54-57: Windows paste, grapheme editing, streaming re-parse, Bubble Tea v2.
 - 70, 80: `/resume` delete line width; tool preview indentation.
+
+## Other impt
+1. system prompt configs: when manual system prompt provided, what about core instructions and tool usage etc? should this be split into different sections? how would the defautl system prompt be utilized? what gets replaced?
+2. config wizard - update / override existing project/global config when there are new versions?

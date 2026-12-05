@@ -765,6 +765,9 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click a_steer &quot;#screen-a_steer&quot;
   class a_steer hasScreen
   a_deny_continue[&quot;5: Deny and continue&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
+  a_dir[&quot;Shell folder is not the project folder: prompt shows the folder&lt;br/&gt;&lt;small&gt;internal/tui.newApprovalPrompt&lt;/small&gt;&quot;]
+  click a_dir &quot;#screen-a_dir&quot;
+  class a_dir hasScreen
   a_needs_sudo[&quot;Sudo command? cached password used, else password dialog&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.allowApproval&lt;/small&gt;&quot;]
   a_sudo[&quot;Password dialog: Enter submits #40;empty is rejected#41;, Esc goes back or denies if password-only&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSudoPasswordKey&lt;/small&gt;&quot;]
   click a_sudo &quot;#screen-a_sudo&quot;
@@ -784,6 +787,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_prompt__from &quot;#area-guard&quot;
   class g_prompt__from ext
   g_prompt__from --&gt; a_req
+  a_req --&gt;|shell folder moved| a_dir
   a_req --&gt; a_cache
   a_cache --&gt;|cached| a_resolve
   a_cache --&gt;|busy| a_queued
@@ -826,6 +830,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click x_edit_unread &quot;#screen-x_edit_unread&quot;
   class x_edit_unread hasScreen
   x_shell[&quot;shell: runs with a timeout #40;default and max from settings#41;&lt;br/&gt;&lt;small&gt;internal/tools.#40;ShellTool#41;.Execute&lt;/small&gt;&quot;]
+  x_shell_dir[&quot;shell: starts in the session's shell folder; the folder it ends in carries over to the next call, with a notice in the result&lt;br/&gt;&lt;small&gt;internal/tools.#40;ShellTool#41;.updateDir&lt;/small&gt;&quot;]
+  x_shell_dir_reset[&quot;Ended outside the project and shellAllowCdOutsideProject is off: next call starts in the project folder&lt;br/&gt;&lt;small&gt;internal/tools.#40;ShellTool#41;.updateDir&lt;/small&gt;&quot;]
+  x_shell_dir_gone[&quot;Shell folder no longer exists: run in the project folder&lt;br/&gt;&lt;small&gt;internal/tools.startDir&lt;/small&gt;&quot;]
+  x_path[&quot;A relative path resolves against the current shell folder #40;the guard's config dir check uses the same#41;&lt;br/&gt;&lt;small&gt;internal/tools.ResolvePath&lt;/small&gt;&quot;]
   x_shell_cap[&quot;shell output keeps the head and tail when too long&lt;br/&gt;&lt;small&gt;internal/tools.newCappedBuffer&lt;/small&gt;&quot;]
   x_shell_sudo[&quot;sudo command: password checked first #40;sudo -v#41;; wrong password clears the cached one&lt;br/&gt;&lt;small&gt;internal/tools.wrapSudoPreauth&lt;/small&gt;&quot;]
   x_web[&quot;web_search and web_fetch are registered only when webSearch is configured&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
@@ -848,6 +856,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   t_toolcall__from --&gt;|edit preview| x_edit
   x_edit --&gt;|not read| x_edit_unread
   x_shell --&gt; x_shell_cap
+  x_shell --&gt; x_shell_dir
+  x_shell_dir --&gt;|outside the project| x_shell_dir_reset
+  x_shell --&gt;|folder deleted| x_shell_dir_gone
+  x_read --&gt;|relative path| x_path
+  x_write --&gt;|relative path| x_path
+  x_edit --&gt;|relative path| x_path
   x_shell --&gt;|sudo| x_shell_sudo
   x_web --&gt; x_web_search
   x_web --&gt; x_web_fetch
@@ -1161,6 +1175,7 @@ Settings:
   defaultModel         sonnet       [global]
   shellTimeoutMs       0            [default]
   maxShellTimeoutMs    0            [default]
+  shellAllowCdOutsideProject false        [default]
   contextWarnPct       0            [default]
   contextCritPct       0            [default]
   renderThrottleMs     0            [default]
@@ -1535,6 +1550,21 @@ Cancelled
 <span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> Steer message (Enter to send, Esc to cancel):                              <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> &gt; use make test instead<span style="color:#1a1b1e;background:#d4d4d4"> </span>                                                   <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-a_dir"><h2>Shell folder is not the project folder: prompt shows the folder</h2>
+<p>TUI approval handling · <code>internal/tui.newApprovalPrompt</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
+<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> in /home/u/proj/gohome                                                     <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [2] Allow always  go test*  (e edit)                                     <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_sudo"><h2>Password dialog: Enter submits (empty is rejected), Esc goes back or denies if password-only</h2>

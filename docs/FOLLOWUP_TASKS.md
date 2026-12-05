@@ -49,6 +49,10 @@ Minor items found while reviewing the D1-D9 fixes (plan: `docs/old/2026-10-17-da
 ### Approval and guard (found in the approval/guard live test)
 111. **The live subagent view does not show the task.** When a subagent runs, its view starts with the first thinking or tool line. A resumed task is also not shown. After `--resume`, each task is shown as a user message. Seen on `main` too.
 
+### Shell folder (found in the fix/shell-cd-env live test)
+112. **The shell folder resets on `--resume` without a notice.** The history still shows the earlier `cd`, so the model expects the old folder. Either restore the folder from the session log, or add a notice to the first shell result after a resume.
+113. **The folder notice mixes resolved and plain paths.** On macOS: `Working directory: /private/tmp/x/sub (was /tmp/x)`. Show a folder inside the project as the project path plus the relative part.
+
 ## Design review (2026-12-02)
 
 Source: `docs/reviews/2026-12-02-past-design-decisions.md`. Section and item IDs in brackets refer to that file. Items that need design work say so.

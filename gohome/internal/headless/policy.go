@@ -99,6 +99,8 @@ type approvalRequestLine struct {
 	NeedsSudoPassword bool            `json:"needs_sudo_password"`
 	PasswordOnly      bool            `json:"password_only"`
 	AutoReason        string          `json:"auto_reason"`
+	// Dir is the shell folder when it is not the project folder, else "".
+	Dir string `json:"dir"`
 }
 
 // askCaller writes an approval_request line and reads stdin until the
@@ -123,6 +125,7 @@ func (f *Frontend) askCaller(ctx context.Context, req guard.ApprovalRequest) (gu
 		NeedsSudoPassword: req.NeedsSudoPassword && pw == "",
 		PasswordOnly:      req.PasswordOnly,
 		AutoReason:        req.AutoReason,
+		Dir:               req.Dir,
 	})
 	if err != nil {
 		return guard.ApprovalDecision{}, fmt.Errorf("headless: encode approval request: %w", err)

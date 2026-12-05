@@ -75,7 +75,7 @@ func TestIsConfigWrite(t *testing.T) {
 			if tt.sym && !symOK {
 				t.Skip("symlinks unsupported")
 			}
-			if got := isConfigWrite(dirs, tt.tool, tt.input); got != tt.want {
+			if got := isConfigWrite(context.Background(), dirs, tt.tool, tt.input); got != tt.want {
 				t.Errorf("got %v, want %v", got, tt.want)
 			}
 		})
@@ -88,7 +88,7 @@ func TestIsConfigWriteCaseInsensitive(t *testing.T) {
 	}
 	proj, home := configDirs(t)
 	dirs := resolvedDirs(t, proj, home)
-	if !isConfigWrite(dirs, "write", pathInput(filepath.Join(proj, ".GOHOME", "whitelist.json"))) {
+	if !isConfigWrite(context.Background(), dirs, "write", pathInput(filepath.Join(proj, ".GOHOME", "whitelist.json"))) {
 		t.Error("expected true for upper-case config dir")
 	}
 }
@@ -176,7 +176,7 @@ func TestIsConfigWriteCaseSensitiveOnLinux(t *testing.T) {
 	proj, home := configDirs(t)
 	dirs := resolvedDirs(t, proj, home)
 	withGOOS(t, "linux")
-	if isConfigWrite(dirs, "write", pathInput(filepath.Join(proj, ".GOHOME", "x"))) {
+	if isConfigWrite(context.Background(), dirs, "write", pathInput(filepath.Join(proj, ".GOHOME", "x"))) {
 		t.Error("expected false on linux for upper-case config dir")
 	}
 }

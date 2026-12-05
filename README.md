@@ -156,6 +156,7 @@ Auto-compaction automatically summarizes your conversation history when the cont
   "systemPrompt": "You are a helpful coding assistant.",
   "shellTimeoutMs": 120000,
   "maxShellTimeoutMs": 600000,
+  "shellAllowCdOutsideProject": false,
   "contextWarnPct": 0.80,
   "contextCritPct": 0.95,
   "retry": {
@@ -222,6 +223,7 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | `systemPrompt` | — | Custom system prompt sent to the LLM. Overrides the built-in default when set |
 | `shellTimeoutMs` | `120000` | Default shell command timeout in milliseconds |
 | `maxShellTimeoutMs` | `600000` | Maximum shell command timeout in milliseconds |
+| `shellAllowCdOutsideProject` | `false` | The folder a shell call ends in carries over to the next call. By default this only happens inside the project folder; a call that ends outside resets the next call to the project folder. Set to `true` to let it carry over anywhere |
 | `contextWarnPct` | `0.80` | Context window usage ratio at which a warning is shown (must be < `contextCritPct`) |
 | `contextCritPct` | `0.95` | Context window usage ratio at which a critical warning is shown (must be > `contextWarnPct` and <= 1.0) |
 | `renderThrottleMs` | `16` | Minimum interval in milliseconds between TUI redraws during token streaming. `0` uses the default (16 ms); a negative value redraws on every token. Higher values reduce CPU use and terminal flicker |
@@ -489,8 +491,10 @@ The denylist applies in every policy. `--yolo` with a different `--approve` valu
 **Ask protocol.** gohome writes one line to stdout:
 
 ```json
-{"type":"approval_request","id":"<tool use id>","session_id":"...","tool":"shell","summary":"...","input":{},"needs_sudo_password":false,"password_only":false,"auto_reason":""}
+{"type":"approval_request","id":"<tool use id>","session_id":"...","tool":"shell","summary":"...","input":{},"needs_sudo_password":false,"password_only":false,"auto_reason":"","dir":""}
 ```
+
+`dir` is the shell folder when it is not the project folder, and empty otherwise. Shell commands and relative paths in the call use it.
 
 The caller answers on stdin with a line that has the same `id`:
 

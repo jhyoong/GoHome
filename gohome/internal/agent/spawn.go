@@ -175,6 +175,7 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		Frontend:      childFE,
 		State:         childState,
 		System:        sys,
+		Env:           a.Env,
 		CompactCfg:    a.CompactCfg,
 		CompactPrompt: a.CompactPrompt,
 		Home:          a.Home,

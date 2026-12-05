@@ -21,7 +21,7 @@ func (WriteTool) Description() string {
 var writeSchema = json.RawMessage(`{
   "type": "object",
   "properties": {
-    "path":    {"type": "string", "description": "Path of the file to write"},
+    "path":    {"type": "string", "description": "Path of the file to write. A relative path is relative to the current working directory."},
     "content": {"type": "string", "description": "Content to write to the file"}
   },
   "required": ["path", "content"]
@@ -39,6 +39,8 @@ func (WriteTool) Execute(ctx context.Context, in json.RawMessage, _ ProgressSink
 	if err := json.Unmarshal(in, &inp); err != nil {
 		return Result{IsError: true, Content: "write: invalid input: " + err.Error()}, nil
 	}
+	// A relative path is relative to the current shell folder.
+	inp.Path = ResolvePath(ctx, inp.Path)
 
 	// Verify parent directory exists.
 	parent := filepath.Dir(inp.Path)

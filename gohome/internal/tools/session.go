@@ -1,12 +1,20 @@
 package tools
 
-import "context"
+import (
+	"context"
+	"path/filepath"
+)
 
-// SessionState tracks file access within a single agent session.
+// SessionState tracks file access and the shell folder within a single
+// agent session.
 type SessionState interface {
 	MarkRead(path string)
 	HasRead(path string) bool
+	// CWD is the folder gohome was launched in (the project folder).
 	CWD() string
+	// Dir is the current shell folder. It starts at CWD.
+	Dir() string
+	SetDir(dir string)
 }
 
 type sessionKey struct{}
@@ -21,4 +29,17 @@ func WithSession(ctx context.Context, s SessionState) context.Context {
 func SessionFrom(ctx context.Context) SessionState {
 	s, _ := ctx.Value(sessionKey{}).(SessionState)
 	return s
+}
+
+// ResolvePath returns path joined to the session's current shell folder when
+// path is relative. File tools and the guard use it so both see the same
+// file. Without a session, path is returned unchanged.
+func ResolvePath(ctx context.Context, path string) string {
+	if path == "" || filepath.IsAbs(path) {
+		return path
+	}
+	if s := SessionFrom(ctx); s != nil && s.Dir() != "" {
+		return filepath.Join(s.Dir(), path)
+	}
+	return path
 }

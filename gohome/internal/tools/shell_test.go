@@ -453,29 +453,35 @@ func TestBash_DescriptionAndSchemaUseTimeouts(t *testing.T) {
 	check(ShellTool{}, config.DefaultShellTimeoutMs, config.DefaultMaxShellTimeoutMs)
 }
 
-func TestBash_MissingCwdReportsCwd(t *testing.T) {
-	missing := filepath.Join(t.TempDir(), "nope")
-	res := execBash(t, map[string]any{"command": "echo hi", "cwd": missing})
+func TestBash_CwdFieldRejected(t *testing.T) {
+	res := execBash(t, map[string]any{"command": "echo hi", "cwd": t.TempDir()})
 	if !res.IsError {
 		t.Fatalf("expected IsError, got %q", res.Content)
 	}
-	want := "shell: cwd does not exist: " + missing
+	want := "shell: the cwd field is not supported; run cd <dir> instead, and later calls start in that folder"
 	if res.Content != want {
 		t.Errorf("content = %q, want %q", res.Content, want)
 	}
 }
 
-func TestBash_CwdIsFileReportsNotFolder(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "f.txt")
-	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
+func TestBash_SchemaHasNoCwd(t *testing.T) {
+	if strings.Contains(string(ShellTool{}.InputSchema()), "cwd") {
+		t.Errorf("schema still has cwd: %s", ShellTool{}.InputSchema())
 	}
-	res := execBash(t, map[string]any{"command": "echo hi", "cwd": file})
-	if !res.IsError {
-		t.Fatalf("expected IsError, got %q", res.Content)
+}
+
+func TestBash_DescriptionDirRule(t *testing.T) {
+	d := ShellTool{}.Description()
+	for _, s := range []string{"new shell", "carries over to the next call if it is inside the working directory"} {
+		if !strings.Contains(d, s) {
+			t.Errorf("description missing %q: %q", s, d)
+		}
 	}
-	want := "shell: cwd is not a folder: " + file
-	if res.Content != want {
-		t.Errorf("content = %q, want %q", res.Content, want)
+	d = ShellTool{AllowCdOutsideProject: true}.Description()
+	if strings.Contains(d, "inside the working directory") || !strings.Contains(d, "carries over to the next call.") {
+		t.Errorf("description with AllowCdOutsideProject: %q", d)
+	}
+	if strings.Contains(d, "&&") {
+		t.Errorf("description shows a cd && pattern: %q", d)
 	}
 }

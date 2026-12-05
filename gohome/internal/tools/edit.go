@@ -22,7 +22,7 @@ func (EditTool) Description() string {
 var editSchema = json.RawMessage(`{
   "type": "object",
   "properties": {
-    "path":        {"type": "string",  "description": "Path of the file to edit"},
+    "path":        {"type": "string",  "description": "Path of the file to edit. A relative path is relative to the current working directory."},
     "old_string":  {"type": "string",  "description": "Exact text to replace"},
     "new_string":  {"type": "string",  "description": "Replacement text"},
     "replace_all": {"type": "boolean", "description": "Replace every occurrence (default false)"}
@@ -44,6 +44,8 @@ func (et EditTool) Execute(ctx context.Context, in json.RawMessage, _ ProgressSi
 	if err := json.Unmarshal(in, &inp); err != nil {
 		return Result{IsError: true, Content: "edit: invalid input: " + err.Error()}, nil
 	}
+	// A relative path is relative to the current shell folder.
+	inp.Path = ResolvePath(ctx, inp.Path)
 
 	if inp.OldString == "" {
 		return Result{IsError: true, Content: "edit: old_string must not be empty; use the write tool to create or overwrite a file"}, nil

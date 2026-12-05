@@ -305,3 +305,28 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Users with slow hardware must set `headerTimeoutMs` or `idleTimeoutMs` for the model. The error message tells them which one.
 - `maxRetries: -1` (no limit) cannot turn a slow server into an endless loop of re-sent prompts, because timeouts never enter the retry loop.
 - To change this decision, add a new ADR. Retrying idle timeouts is a one-line change in `common.RetryableStreamError`, so the rule above is what keeps it from being changed by accident.
+
+## ADR-011: The shell folder carries over between calls, inside the project by default
+
+### Context
+
+- Each shell call is a new `/bin/sh` or PowerShell process. Before this change, every call started in the launch folder and a `cd` ended with the call.
+- Telling the model its working directory (system prompt and tool descriptions) was not enough. A local model still started almost every command with `cd <the folder it was already in> && ...`. Such commands never match the whitelist (`&&`), so each one caused an approval prompt or a classifier call. See `docs/reviews/2026-12-05-shell-cd-investigation.md` and `docs/reviews/2026-12-06-shell-folder-persistence.md`.
+- A long-running shell process was rejected earlier: the guard could not tell the folder, and timeouts, kill and Windows get harder.
+
+### Decision
+
+- Each call is still a new process. gohome reads the folder the shell ended in (an `EXIT` trap on Unix, a `finally` block on Windows) and starts the next call there. Only the folder carries over, not environment variables.
+- By default the folder only carries over inside the project (the launch folder and its subfolders). A call that ends outside resets the next call to the project folder. The setting `shellAllowCdOutsideProject` lifts this limit.
+- A change or reset adds a notice line to the tool result. The system prompt does not change during a session, so prompt caching is not affected.
+- `read`, `write`, `edit`, read-before-edit tracking, and the guard's config folder check resolve relative paths against the current shell folder through one function (`tools.ResolvePath`).
+- The approval prompt (TUI and headless `ask`) and the auto mode classifier get the current folder.
+- The shell `cwd` input field stays removed. A call that sends it gets an error.
+
+### Consequences
+
+- gohome always knows the folder a call runs in, so the guard, the user and the classifier can see it.
+- A model that writes `cd X && cmd` gets what it expects, and later calls need no `cd`.
+- A command that replaces the shell (`exec`) or sets its own `EXIT` trap leaves the folder unchanged. A timeout or kill also leaves it unchanged.
+- Subagents and resumed sessions start in the project folder.
+- `cd X && cmd` still does not match whitelist rules. That is left for later.
