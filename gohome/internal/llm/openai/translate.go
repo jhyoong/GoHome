@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
@@ -55,6 +56,25 @@ type chunkError struct {
 	Message string `json:"message"`
 	Type    string `json:"type"`
 	Code    any    `json:"code"`
+}
+
+// transient reports whether the error is worth retrying: a server, overload
+// or rate limit error, or a code that is a retryable HTTP status.
+func (e *chunkError) transient() bool {
+	switch e.Type {
+	case "server_error", "overloaded_error", "rate_limit_error":
+		return true
+	}
+	switch c := e.Code.(type) {
+	case float64:
+		return common.RetryableStatus(int(c))
+	case string:
+		if n, err := strconv.Atoi(c); err == nil {
+			return common.RetryableStatus(n)
+		}
+		return c == "rate_limit_exceeded" || c == "server_error"
+	}
+	return false
 }
 
 // toolState accumulates state for an in-progress tool call keyed by index.
@@ -207,10 +227,11 @@ func translateEvents(ctx context.Context, frames <-chan sseFrame) <-chan common.
 				case c.Error.Code != nil:
 					detail = fmt.Sprintf(" (%v)", c.Error.Code)
 				}
-				send(common.StreamEvent{
-					Kind: common.EventError,
-					Err:  fmt.Errorf("openai: stream error%s: %s", detail, msg),
-				})
+				err := fmt.Errorf("openai: stream error%s: %s", detail, msg)
+				if c.Error.transient() {
+					err = common.Transient(err)
+				}
+				send(common.StreamEvent{Kind: common.EventError, Err: err})
 				return
 			}
 

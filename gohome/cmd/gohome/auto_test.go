@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -76,8 +77,22 @@ func TestClassifierClientOverrideNoKey(t *testing.T) {
 		ModelConfig: map[string]config.ModelConfig{"fast": {Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "small"}},
 		AutoMode:    &config.AutoModeConfig{Model: "fast"},
 	}
+	fn, err := classifierClient(s, agent.NewSessionState(nil, nil, nil))
+	if err != nil {
+		t.Fatalf("no key should be allowed: %v", err)
+	}
+	if c, name := fn(); c == nil || name != "small" {
+		t.Errorf("got %v %q", c, name)
+	}
+}
+
+func TestClassifierClientOverrideUnsetKeyEnv(t *testing.T) {
+	s := config.Settings{
+		ModelConfig: map[string]config.ModelConfig{"fast": {Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", APIKeyEnv: "GOHOME_TEST_UNSET_KEY_7A1", ModelName: "small"}},
+		AutoMode:    &config.AutoModeConfig{Model: "fast"},
+	}
 	_, err := classifierClient(s, agent.NewSessionState(nil, nil, nil))
-	if err == nil || !strings.Contains(err.Error(), "no API key") {
+	if !errors.Is(err, config.ErrAPIKeyEnvNotSet) || !strings.Contains(err.Error(), "GOHOME_TEST_UNSET_KEY_7A1") {
 		t.Errorf("got %v", err)
 	}
 }

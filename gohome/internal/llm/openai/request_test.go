@@ -51,7 +51,7 @@ func TestBuildOpenAIBody(t *testing.T) {
 		MaxTokens: 1024,
 	}
 
-	data, err := buildOpenAIBody(req, "")
+	data, err := buildOpenAIBody(req, bodyOptions{})
 	if err != nil {
 		t.Fatalf("buildOpenAIBody error: %v", err)
 	}
@@ -250,7 +250,7 @@ func TestTranslateAssistantMessage_ThinkingBlockDropped(t *testing.T) {
 		MaxTokens: 1024,
 	}
 
-	data, err := buildOpenAIBody(req, "")
+	data, err := buildOpenAIBody(req, bodyOptions{})
 	if err != nil {
 		t.Fatalf("buildOpenAIBody error: %v", err)
 	}
@@ -295,7 +295,7 @@ func TestBuildOpenAIBody_MaxTokensZero(t *testing.T) {
 		Messages:  []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}},
 		MaxTokens: 0,
 	}
-	_, err := buildOpenAIBody(req, "")
+	_, err := buildOpenAIBody(req, bodyOptions{})
 	if err == nil {
 		t.Fatal("expected error for MaxTokens=0")
 	}
@@ -307,7 +307,7 @@ func TestBuildOpenAIBody_MaxTokensNegative(t *testing.T) {
 		Messages:  []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}},
 		MaxTokens: -1,
 	}
-	_, err := buildOpenAIBody(req, "")
+	_, err := buildOpenAIBody(req, bodyOptions{})
 	if err == nil {
 		t.Fatal("expected error for MaxTokens=-1")
 	}
@@ -319,7 +319,7 @@ func TestBuildOpenAIBody_NoTools(t *testing.T) {
 		Messages:  []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}},
 		MaxTokens: 100,
 	}
-	data, err := buildOpenAIBody(req, "")
+	data, err := buildOpenAIBody(req, bodyOptions{})
 	if err != nil {
 		t.Fatalf("buildOpenAIBody error: %v", err)
 	}
@@ -389,7 +389,7 @@ func TestTranslateToolMessage_MultipleResults(t *testing.T) {
 		MaxTokens: 1024,
 	}
 
-	data, err := buildOpenAIBody(req, "")
+	data, err := buildOpenAIBody(req, bodyOptions{})
 	if err != nil {
 		t.Fatalf("buildOpenAIBody error: %v", err)
 	}
@@ -454,7 +454,7 @@ func TestBuildOpenAIBody_NoSystem(t *testing.T) {
 		Messages:  []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}},
 		MaxTokens: 100,
 	}
-	data, err := buildOpenAIBody(req, "")
+	data, err := buildOpenAIBody(req, bodyOptions{})
 	if err != nil {
 		t.Fatalf("buildOpenAIBody error: %v", err)
 	}
@@ -484,7 +484,7 @@ func TestTranslateAssistantMessage_RedactedThinkingDropped(t *testing.T) {
 		},
 		MaxTokens: 1024,
 	}
-	data, err := buildOpenAIBody(req, "")
+	data, err := buildOpenAIBody(req, bodyOptions{})
 	if err != nil {
 		t.Fatalf("buildOpenAIBody: %v", err)
 	}
@@ -506,7 +506,7 @@ func TestBuildOpenAIBody_ThinkingOnlyAssistantSendsEmptyContent(t *testing.T) {
 		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "a"}, {Kind: common.BlockText, Text: "b"}}},
 		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockThinking, Text: "hmm"}}},
 	}}
-	data, err := buildOpenAIBody(req, "")
+	data, err := buildOpenAIBody(req, bodyOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -543,7 +543,7 @@ func TestBuildOpenAIBody_MaxTokensField(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.field, func(t *testing.T) {
-			data, err := buildOpenAIBody(req, tt.field)
+			data, err := buildOpenAIBody(req, bodyOptions{maxTokensField: tt.field})
 			if err != nil {
 				t.Fatalf("buildOpenAIBody: %v", err)
 			}

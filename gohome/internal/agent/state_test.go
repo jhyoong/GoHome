@@ -335,3 +335,36 @@ func TestSetModelSettingsGuarded(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// TestClientAndModelPaired checks that a reader never sees the client of one
+// model with the model name of another while a /model switch runs.
+func TestClientAndModelPaired(t *testing.T) {
+	sess := session.NewSession("s1", t.TempDir(), "a", "ep")
+	st := NewSessionState(sess, nil, &fakeStateClient{name: "a"})
+	st.SetModelSettings(ModelSettings{Name: "a"})
+
+	ca := &fakeStateClient{name: "a"}
+	cb := &fakeStateClient{name: "b"}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := range 2000 {
+			if i%2 == 0 {
+				st.SetClientAndModel(cb, ModelSettings{Name: "b"})
+			} else {
+				st.SetClientAndModel(ca, ModelSettings{Name: "a"})
+			}
+		}
+	}()
+	for {
+		select {
+		case <-done:
+			return
+		default:
+		}
+		c, ms := st.ClientAndModel()
+		if c.(*fakeStateClient).name != ms.Name {
+			t.Fatalf("client %q paired with model %q", c.(*fakeStateClient).name, ms.Name)
+		}
+	}
+}

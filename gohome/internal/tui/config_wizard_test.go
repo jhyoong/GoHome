@@ -586,3 +586,62 @@ func TestConfigWizard_DenylistKeepsExistingPatterns(t *testing.T) {
 		t.Errorf("denylist = %v, want %v", df.Shell, want)
 	}
 }
+
+// TestConfigWizard_NoKey picks "No key" at the key source step: the key
+// value step is skipped, Esc goes back to the key source, and the saved
+// model config has neither apiKey nor apiKeyEnv.
+func TestConfigWizard_NoKey(t *testing.T) {
+	outPath := t.TempDir() + "/settings.json"
+	w := NewConfigWizard(func() {}, func(string) {})
+	w.outputPath = outPath
+	typeLine := func(s string) {
+		for _, r := range s {
+			w.HandleInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		}
+		w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
+	}
+
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyDown}) // openai
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
+	typeLine("http://127.0.0.1:8080/v1")
+	if w.step != wizardStepKeySource {
+		t.Fatalf("step = %d, want key source", w.step)
+	}
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyDown}) // no key
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
+	if w.step != wizardStepModelName {
+		t.Fatalf("after no key: step = %d, want model name", w.step)
+	}
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyEsc})
+	if w.step != wizardStepKeySource {
+		t.Fatalf("Esc from model name: step = %d, want key source", w.step)
+	}
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
+	typeLine("qwen3")
+	typeLine("32000")
+	typeLine("local")
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter}) // sudo cache: No
+	if !strings.Contains(w.summaryText(), "API key:      none") {
+		t.Errorf("summary does not say no key:\n%s", w.summaryText())
+	}
+	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter}) // Save
+
+	data, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s config.Settings
+	if err := json.Unmarshal(data, &s); err != nil {
+		t.Fatal(err)
+	}
+	mc := s.ModelConfig["local"]
+	if mc.ModelName != "qwen3" || mc.APIKey != "" || mc.APIKeyEnv != "" {
+		t.Errorf("saved model config = %+v, want no key fields", mc)
+	}
+	if strings.Contains(string(data), "apiKey") {
+		t.Errorf("settings file has a key field:\n%s", data)
+	}
+}

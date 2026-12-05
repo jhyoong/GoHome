@@ -7,6 +7,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/anthropic"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/openai"
 )
 
@@ -40,15 +41,30 @@ func TestNew_UnknownWire(t *testing.T) {
 	}
 }
 
-func TestNew_BackoffFromSettings(t *testing.T) {
-	got := llm.Backoff([]int{10, 20})
-	if len(got) != 2 || got[0] != 10*time.Millisecond || got[1] != 20*time.Millisecond {
-		t.Errorf("got %v", got)
+func TestRetryPolicy_ModelOverridesGlobal(t *testing.T) {
+	n, m := 5, -1
+	global := &config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &n, BaseMs: 2000}
+	model := config.ModelConfig{Retry: &config.RetryConfig{MaxRetries: &m}}
+
+	got := llm.RetryPolicy(global, model)
+	want := common.RetryPolicy{Mode: config.RetryModeFixed, MaxRetries: -1, Base: 2 * time.Second, MaxDelay: config.DefaultRetryMaxDelayMs * time.Millisecond}
+	if got != want {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
-	for _, in := range [][]int{nil, {}, {-1}} {
-		def := llm.Backoff(in)
-		if len(def) != len(config.DefaultRetryBackoff) || def[0] != config.DefaultRetryBackoff[0] {
-			t.Errorf("Backoff(%v) = %v, want default", in, def)
-		}
+
+	def := llm.RetryPolicy(nil, config.ModelConfig{})
+	if def.Mode != config.DefaultRetryMode || def.MaxRetries != config.DefaultRetryMaxRetries || def.Base != config.DefaultRetryBaseMs*time.Millisecond {
+		t.Errorf("defaults: got %+v", def)
+	}
+}
+
+func TestNew_ClientReportsPolicy(t *testing.T) {
+	n := 0
+	c, err := llm.New(config.ModelConfig{Wire: config.WireOpenAI, BaseURL: "http://x"}, "key", &config.RetryConfig{MaxRetries: &n})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := common.RetryPolicyOf(c); got.MaxRetries != 0 {
+		t.Errorf("MaxRetries = %d, want 0", got.MaxRetries)
 	}
 }

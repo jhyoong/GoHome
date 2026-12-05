@@ -253,3 +253,37 @@ func TestAutoClassifiesWebSearch(t *testing.T) {
 		t.Errorf("classifier calls: %d, want 1", fc.calls)
 	}
 }
+
+// offClassifier turns auto mode off while the classifier request runs, then
+// returns its verdict, like a user pressing /auto during the call.
+type offClassifier struct {
+	g       *Guard
+	verdict Verdict
+}
+
+func (o *offClassifier) Classify(context.Context, string, json.RawMessage) (Verdict, error) {
+	o.g.SetAuto(false)
+	return o.verdict, nil
+}
+
+func TestAutoTurnedOffDuringClassifierPrompts(t *testing.T) {
+	for _, v := range []Verdict{{Safe: true, Reason: "runs tests"}, {Safe: false, Reason: "drops the database"}} {
+		fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}
+		g := autoGuard(t, emptyWhitelist(t), nil, fe, nil)
+		g.SetClassifier(&offClassifier{g: g, verdict: v})
+
+		dec, err := g.Check(context.Background(), "s", "shell", bashCmd("make"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !fe.called {
+			t.Errorf("safe=%v: frontend not called; auto was turned off during the classifier call", v.Safe)
+		}
+		if fe.lastReq.AutoReason != "" {
+			t.Errorf("safe=%v: AutoReason=%q, want empty after auto was turned off", v.Safe, fe.lastReq.AutoReason)
+		}
+		if dec.Allow || dec.Reason != "user_denied" {
+			t.Errorf("safe=%v: got allow=%v reason=%q", v.Safe, dec.Allow, dec.Reason)
+		}
+	}
+}

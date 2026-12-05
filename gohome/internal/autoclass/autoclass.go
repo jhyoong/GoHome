@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
@@ -19,18 +20,39 @@ import (
 // It is called on every request, so a /model switch is picked up.
 type ClientFunc func() (common.Client, string)
 
+// Options are the classifier request limits.
+type Options struct {
+	// MaxRetries replaces the client's retry limit for classifier requests;
+	// the client's wait settings still apply. Negative counts as 0.
+	MaxRetries int
+	// MaxTokens is the output token limit. 0 or less means
+	// config.DefaultAutoClassifierMaxTokens.
+	MaxTokens int
+	// Timeout limits one Classify call, retries included. 0 or less means
+	// config.DefaultAutoClassifierTimeout.
+	Timeout time.Duration
+}
+
 // Classifier implements guard.Classifier with an LLM call.
 type Classifier struct {
-	get ClientFunc
-	cwd string
+	get  ClientFunc
+	cwd  string
+	opts Options
 }
 
 var _ guard.Classifier = (*Classifier)(nil)
 
 // New returns a Classifier that gets its client from get. cwd is shown to the
 // model as the working directory.
-func New(get ClientFunc, cwd string) *Classifier {
-	return &Classifier{get: get, cwd: cwd}
+func New(get ClientFunc, cwd string, opts Options) *Classifier {
+	opts.MaxRetries = max(opts.MaxRetries, 0)
+	if opts.MaxTokens <= 0 {
+		opts.MaxTokens = config.DefaultAutoClassifierMaxTokens
+	}
+	if opts.Timeout <= 0 {
+		opts.Timeout = config.DefaultAutoClassifierTimeout
+	}
+	return &Classifier{get: get, cwd: cwd, opts: opts}
 }
 
 // Classify sends the tool call to the model and parses its verdict. Any
@@ -40,8 +62,11 @@ func (c *Classifier) Classify(ctx context.Context, tool string, input json.RawMe
 	if client == nil {
 		return guard.Verdict{}, errors.New("no model client")
 	}
-	ctx, cancel := context.WithTimeout(ctx, config.DefaultAutoClassifierTimeout)
+	ctx, cancel := context.WithTimeout(ctx, c.opts.Timeout)
 	defer cancel()
+
+	retry := common.RetryPolicyOf(client)
+	retry.MaxRetries = c.opts.MaxRetries
 
 	req := common.Request{
 		Model:  model,
@@ -53,8 +78,9 @@ func (c *Classifier) Classify(ctx context.Context, tool string, input json.RawMe
 				Text: buildUserMessage(tool, input, c.cwd, config.DefaultAutoClassifierMaxFieldBytes),
 			}},
 		}},
-		MaxTokens: config.DefaultAutoClassifierMaxTokens,
+		MaxTokens: c.opts.MaxTokens,
 		Thinking:  common.ThinkingModeOff,
+		Retry:     &retry,
 	}
 	events, err := client.Stream(ctx, req)
 	if err != nil {
@@ -130,7 +156,8 @@ func cut(s string, limit int) string {
 }
 
 // parseVerdict reads the classifier reply. It accepts JSON wrapped in a code
-// fence or surrounded by text. Anything else is an error.
+// fence or surrounded by text. The verdict is matched after trimming spaces
+// and lower-casing, so "Safe" counts as "safe". Anything else is an error.
 func parseVerdict(text string) (guard.Verdict, error) {
 	start := strings.Index(text, "{")
 	end := strings.LastIndex(text, "}")
@@ -144,7 +171,7 @@ func parseVerdict(text string) (guard.Verdict, error) {
 	if err := json.Unmarshal([]byte(text[start:end+1]), &reply); err != nil {
 		return guard.Verdict{}, fmt.Errorf("bad classifier reply %q: %w", truncateForError(text), err)
 	}
-	switch reply.Verdict {
+	switch strings.ToLower(strings.TrimSpace(reply.Verdict)) {
 	case "safe":
 		return guard.Verdict{Safe: true, Reason: reply.Reason}, nil
 	case "dangerous":

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,6 +22,15 @@ type fakeClient struct {
 	// sequences is a list of event slices; each call to Stream pops from the front.
 	sequences [][]common.StreamEvent
 	callCount int
+	// retry is the policy reported by RetryPolicy.
+	retry common.RetryPolicy
+}
+
+func (c *fakeClient) RetryPolicy() common.RetryPolicy { return c.retry }
+
+// fixedRetry returns a fixed-mode policy with n retries and wait d.
+func fixedRetry(n int, d time.Duration) common.RetryPolicy {
+	return common.RetryPolicy{Mode: common.RetryModeFixed, MaxRetries: n, Base: d}
 }
 
 func (c *fakeClient) Stream(_ context.Context, _ common.Request) (<-chan common.StreamEvent, error) {
@@ -572,7 +582,7 @@ func TestTurn_OverloadedBeforeContentRetries(t *testing.T) {
 	}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
-	a.RetryBackoff = []time.Duration{time.Millisecond}
+	client.retry = fixedRetry(1, time.Millisecond)
 
 	stop, _, err := a.Turn(context.Background(), sess)
 	if err != nil {
@@ -583,6 +593,48 @@ func TestTurn_OverloadedBeforeContentRetries(t *testing.T) {
 	}
 	if n, _ := countErrorEvents(fe); n != 0 {
 		t.Errorf("retried error was shown to the frontend %d times", n)
+	}
+	var notices []string
+	for _, ev := range fe.events {
+		if ev.Kind == EventNotice {
+			notices = append(notices, ev.Notice)
+		}
+	}
+	if len(notices) != 1 || !strings.HasPrefix(notices[0], "Retry 1/1 in ") || !strings.Contains(notices[0], "busy") {
+		t.Errorf("retry notices = %q, want one \"Retry 1/1 in ...: ... busy\"", notices)
+	}
+}
+
+func TestTurn_OverloadedNoLimit(t *testing.T) {
+	overloaded := fmt.Errorf("%w: busy", common.ErrOverloaded)
+	var seqs [][]common.StreamEvent
+	for range 10 {
+		seqs = append(seqs, []common.StreamEvent{{Kind: common.EventError, Err: overloaded}})
+	}
+	seqs = append(seqs, []common.StreamEvent{{Kind: common.EventTurnDone, StopReason: "end_turn"}})
+	client := &fakeClient{sequences: seqs, retry: fixedRetry(-1, 0)}
+	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
+
+	stop, _, err := a.Turn(context.Background(), sess)
+	if err != nil || stop != "end_turn" || client.callCount != 11 {
+		t.Fatalf("stop=%q err=%v calls=%d, want end_turn after 11 calls", stop, err, client.callCount)
+	}
+}
+
+func TestRetryNoticeText(t *testing.T) {
+	long := strings.Repeat("x", 300)
+	cases := []struct {
+		info common.RetryInfo
+		want string
+	}{
+		{common.RetryInfo{Retry: 2, MaxRetries: 3, Delay: time.Second, Err: errors.New("connection refused")}, "Retry 2/3 in 1s: connection refused"},
+		{common.RetryInfo{Retry: 7, MaxRetries: -1, Delay: 30 * time.Second, Err: errors.New("http 503:\nbusy")}, "Retry 7 in 30s: http 503: busy"},
+		{common.RetryInfo{Retry: 1, MaxRetries: 1, Delay: 0, Err: errors.New(long)}, "Retry 1/1 in 0s: " + long[:maxRetryErrLen] + "..."},
+	}
+	for _, c := range cases {
+		if got := retryNoticeText(c.info); got != c.want {
+			t.Errorf("retryNoticeText(%+v) = %q, want %q", c.info, got, c.want)
+		}
 	}
 }
 
@@ -597,7 +649,7 @@ func TestTurn_OverloadedAfterContentFails(t *testing.T) {
 	}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
-	a.RetryBackoff = []time.Duration{time.Millisecond}
+	client.retry = fixedRetry(1, time.Millisecond)
 
 	_, _, err := a.Turn(context.Background(), sess)
 	if !errors.Is(err, common.ErrOverloaded) {
@@ -615,7 +667,7 @@ func TestTurn_OverloadedRetriesExhausted(t *testing.T) {
 		{{Kind: common.EventError, Err: overloaded}},
 	}}
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
-	a.RetryBackoff = []time.Duration{time.Millisecond}
+	client.retry = fixedRetry(1, time.Millisecond)
 
 	_, _, err := a.Turn(context.Background(), sess)
 	if !errors.Is(err, common.ErrOverloaded) || client.callCount != 2 {
@@ -629,7 +681,7 @@ func TestTurn_OverloadedRetryStopsOnCancel(t *testing.T) {
 		{{Kind: common.EventError, Err: overloaded}},
 	}}
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
-	a.RetryBackoff = []time.Duration{time.Hour}
+	client.retry = fixedRetry(1, time.Hour)
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(20*time.Millisecond, cancel)
 

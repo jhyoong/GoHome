@@ -3,10 +3,12 @@ package config
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Task 2.1: ModelConfig + Settings structs
@@ -174,10 +176,20 @@ func TestResolveAPIKey_LiteralTakesPrecedenceOverEnv(t *testing.T) {
 	}
 }
 
-func TestResolveAPIKey_NeitherReturnsError(t *testing.T) {
-	_, err := ResolveAPIKey(ModelConfig{})
-	if !errors.Is(err, ErrNoAPIKey) {
-		t.Errorf("got %v, want ErrNoAPIKey", err)
+func TestResolveAPIKey_NeitherReturnsEmptyKey(t *testing.T) {
+	key, err := ResolveAPIKey(ModelConfig{})
+	if err != nil || key != "" {
+		t.Errorf("got %q, %v; want empty key and no error", key, err)
+	}
+}
+
+func TestResolveAPIKey_EnvVarUnsetOrEmptyIsError(t *testing.T) {
+	t.Setenv("TEST_API_KEY_EMPTY", "")
+	for _, name := range []string{"TEST_API_KEY_EMPTY", "TEST_API_KEY_SURELY_UNSET_9F2C"} {
+		_, err := ResolveAPIKey(ModelConfig{APIKeyEnv: name})
+		if !errors.Is(err, ErrAPIKeyEnvNotSet) || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: got %v, want ErrAPIKeyEnvNotSet naming the variable", name, err)
+		}
 	}
 }
 
@@ -227,21 +239,84 @@ func TestLoad_MergesNewSettingsFields(t *testing.T) {
 	}
 }
 
-func TestLoad_ProjectOverridesRetryBackoff(t *testing.T) {
+func TestLoad_ProjectRetryMergesFieldByField(t *testing.T) {
 	dir := t.TempDir()
+	g := writeRaw(t, dir, "g.json", `{"retry": {"mode": "fixed", "maxRetries": 5, "baseMs": 1000}}`)
+	p := writeRaw(t, dir, "p.json", `{"retry": {"maxRetries": -1}}`)
 
-	global := Settings{RetryBackoffMs: []int{100, 200}}
-	project := Settings{RetryBackoffMs: []int{500}}
-
-	gPath := writeJSON(t, dir, "global.json", global)
-	pPath := writeJSON(t, dir, "project.json", project)
-
-	merged, err := Load(gPath, pPath)
+	s, err := Load(g, p)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if len(merged.RetryBackoffMs) != 1 || merged.RetryBackoffMs[0] != 500 {
-		t.Errorf("RetryBackoffMs: got %v, want [500]", merged.RetryBackoffMs)
+	r := EffectiveRetry(s.Retry, nil)
+	if r.Mode != RetryModeFixed || *r.MaxRetries != -1 || r.BaseMs != 1000 || r.MaxDelayMs != DefaultRetryMaxDelayMs {
+		t.Errorf("retry = %+v (maxRetries %d)", r, *r.MaxRetries)
+	}
+}
+
+func TestEffectiveRetry(t *testing.T) {
+	zero, three := 0, 3
+	def := EffectiveRetry(nil, nil)
+	if def.Mode != DefaultRetryMode || *def.MaxRetries != DefaultRetryMaxRetries || def.BaseMs != DefaultRetryBaseMs || def.MaxDelayMs != DefaultRetryMaxDelayMs {
+		t.Errorf("defaults = %+v", def)
+	}
+	global := &RetryConfig{Mode: RetryModeFixed, MaxRetries: &three, BaseMs: 100}
+	model := &RetryConfig{MaxRetries: &zero, MaxDelayMs: 900}
+	got := EffectiveRetry(global, model)
+	if got.Mode != RetryModeFixed || *got.MaxRetries != 0 || got.BaseMs != 100 || got.MaxDelayMs != 900 {
+		t.Errorf("merged = %+v (maxRetries %d)", got, *got.MaxRetries)
+	}
+	// The result must not alias the inputs.
+	*got.MaxRetries = 9
+	if zero != 0 {
+		t.Error("EffectiveRetry result aliases the model maxRetries")
+	}
+}
+
+func TestLoad_RetryValidation(t *testing.T) {
+	model := `"modelConfig": {"m": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 1000%s}}`
+	cases := []struct {
+		name, json, wantErr string
+	}{
+		{"bad mode", `{"retry": {"mode": "linear"}}`, `retry: mode "linear" is not valid`},
+		{"maxRetries below -1", `{"retry": {"maxRetries": -2}}`, "retry: maxRetries -2 is not valid"},
+		{"negative baseMs", `{"retry": {"baseMs": -5}}`, "retry: baseMs -5 is not valid"},
+		{"negative maxDelayMs", `{"retry": {"maxDelayMs": -1}}`, "retry: maxDelayMs -1 is not valid"},
+		{"maxDelay below base", `{"retry": {"baseMs": 5000, "maxDelayMs": 1000}}`, "maxDelayMs 1000 is less than baseMs 5000"},
+		{"model block", `{` + fmt.Sprintf(model, `, "retry": {"mode": "slow"}`) + `}`, `model config "m" retry: mode "slow" is not valid`},
+		{"model base above global cap", `{"retry": {"maxDelayMs": 1000}, ` + fmt.Sprintf(model, `, "retry": {"baseMs": 2000}`) + `}`, `model config "m" retry: maxDelayMs 1000 is less than baseMs 2000`},
+		{"classifier retries", `{"autoMode": {"maxClassifierRetries": -1}}`, "autoMode.maxClassifierRetries -1 is not valid"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			g := writeRaw(t, t.TempDir(), "g.json", c.json)
+			_, err := Load(g, "")
+			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				t.Errorf("err = %v, want it to contain %q", err, c.wantErr)
+			}
+		})
+	}
+
+	ok := []string{
+		`{"retry": {"mode": "fixed", "baseMs": 60000}}`,
+		`{"retry": {"mode": "exponential", "maxRetries": -1, "baseMs": 1, "maxDelayMs": 1}}`,
+		`{"retry": {"maxRetries": 0}, "autoMode": {"maxClassifierRetries": 0}}`,
+	}
+	for _, js := range ok {
+		g := writeRaw(t, t.TempDir(), "g.json", js)
+		if _, err := Load(g, ""); err != nil {
+			t.Errorf("Load(%s): %v", js, err)
+		}
+	}
+}
+
+func TestMaxClassifierRetries(t *testing.T) {
+	if got := (Settings{}).MaxClassifierRetries(); got != DefaultMaxClassifierRetries {
+		t.Errorf("default = %d", got)
+	}
+	n := 4
+	if got := (Settings{AutoMode: &AutoModeConfig{MaxClassifierRetries: &n}}).MaxClassifierRetries(); got != 4 {
+		t.Errorf("set = %d, want 4", got)
 	}
 }
 
@@ -715,9 +790,9 @@ func TestLoad_ModelConfigMergedFieldByField(t *testing.T) {
 func TestLoad_ProjectZeroAndEmptyOverride(t *testing.T) {
 	dir := t.TempDir()
 	g := writeRaw(t, dir, "g.json", `{"defaultModel": "a", "systemPrompt": "custom", "shellTimeoutMs": 5000,
-		"autoCompactPct": 0.9, "retryBackoffMs": [100], "cacheSudoPassword": true}`)
+		"autoCompactPct": 0.9, "cacheSudoPassword": true}`)
 	p := writeRaw(t, dir, "p.json", `{"systemPrompt": "", "shellTimeoutMs": 0, "autoCompactPct": 0,
-		"retryBackoffMs": [], "cacheSudoPassword": false}`)
+		"cacheSudoPassword": false}`)
 
 	s, err := Load(g, p)
 	if err != nil {
@@ -726,7 +801,7 @@ func TestLoad_ProjectZeroAndEmptyOverride(t *testing.T) {
 	if s.DefaultModel != "a" {
 		t.Errorf("DefaultModel = %q, want a (not set in project)", s.DefaultModel)
 	}
-	if s.SystemPrompt != "" || s.ShellTimeoutMs != 0 || s.AutoCompactPct != 0 || len(s.RetryBackoffMs) != 0 || s.CacheSudoPassword {
+	if s.SystemPrompt != "" || s.ShellTimeoutMs != 0 || s.AutoCompactPct != 0 || s.CacheSudoPassword {
 		t.Errorf("project zero values did not override: %+v", s)
 	}
 }
@@ -827,5 +902,76 @@ func TestSettings_Compaction(t *testing.T) {
 	want = Compaction{Mode: CompactModeLeftover, TriggerPct: 0.5, Leftover: 1000, Prompt: "p"}
 	if got != want {
 		t.Errorf("set values: got %+v, want %+v", got, want)
+	}
+}
+
+func TestLoad_TimeoutValidation(t *testing.T) {
+	model := `{"modelConfig": {"m": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 1000%s}}}`
+	bad := []struct{ extra, wantErr string }{
+		{`, "headerTimeoutMs": -1`, `model config "m": headerTimeoutMs -1 is not valid (use 0 for the default, or more)`},
+		{`, "idleTimeoutMs": -5`, `model config "m": idleTimeoutMs -5 is not valid (use 0 for the default, or more)`},
+	}
+	for _, c := range bad {
+		g := writeRaw(t, t.TempDir(), "g.json", fmt.Sprintf(model, c.extra))
+		if _, err := Load(g, ""); err == nil || !strings.Contains(err.Error(), c.wantErr) {
+			t.Errorf("%s: err = %v, want it to contain %q", c.extra, err, c.wantErr)
+		}
+	}
+	g := writeRaw(t, t.TempDir(), "g.json", fmt.Sprintf(model, `, "headerTimeoutMs": 0, "idleTimeoutMs": 900000`))
+	s, err := Load(g, "")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if mc := s.ModelConfig["m"]; mc.HeaderTimeoutMs != 0 || mc.IdleTimeoutMs != 900000 {
+		t.Errorf("timeouts = %d, %d, want 0, 900000", mc.HeaderTimeoutMs, mc.IdleTimeoutMs)
+	}
+}
+
+func TestLoad_ClassifierLimitValidation(t *testing.T) {
+	bad := []struct{ json, wantErr string }{
+		{`{"autoMode": {"maxTokens": -1}}`, "autoMode.maxTokens -1 is not valid (use 0 for the default, or more)"},
+		{`{"autoMode": {"timeoutMs": -10}}`, "autoMode.timeoutMs -10 is not valid (use 0 for the default, or more)"},
+	}
+	for _, c := range bad {
+		g := writeRaw(t, t.TempDir(), "g.json", c.json)
+		if _, err := Load(g, ""); err == nil || !strings.Contains(err.Error(), c.wantErr) {
+			t.Errorf("%s: err = %v, want it to contain %q", c.json, err, c.wantErr)
+		}
+	}
+	g := writeRaw(t, t.TempDir(), "g.json", `{"autoMode": {"maxTokens": 4096, "timeoutMs": 120000}}`)
+	s, err := Load(g, "")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if s.ClassifierMaxTokens() != 4096 || s.ClassifierTimeout() != 120*time.Second {
+		t.Errorf("got %d, %v; want 4096, 2m0s", s.ClassifierMaxTokens(), s.ClassifierTimeout())
+	}
+}
+
+func TestClassifierLimitDefaults(t *testing.T) {
+	for _, s := range []Settings{{}, {AutoMode: &AutoModeConfig{}}} {
+		if got := s.ClassifierMaxTokens(); got != DefaultAutoClassifierMaxTokens {
+			t.Errorf("maxTokens default = %d, want %d", got, DefaultAutoClassifierMaxTokens)
+		}
+		if got := s.ClassifierTimeout(); got != DefaultAutoClassifierTimeout {
+			t.Errorf("timeout default = %v, want %v", got, DefaultAutoClassifierTimeout)
+		}
+	}
+}
+
+func TestLoad_ChatTemplateEnableThinkingWire(t *testing.T) {
+	model := `{"modelConfig": {"m": {"wire": %q, "baseURL": "http://x", "modelName": "m", "contextWindow": 1000, "chatTemplateEnableThinking": true}}}`
+	g := writeRaw(t, t.TempDir(), "g.json", fmt.Sprintf(model, "anthropic"))
+	want := `model config "m": chatTemplateEnableThinking applies only to the openai wire`
+	if _, err := Load(g, ""); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("anthropic wire: err = %v, want it to contain %q", err, want)
+	}
+	g = writeRaw(t, t.TempDir(), "g.json", fmt.Sprintf(model, "openai"))
+	s, err := Load(g, "")
+	if err != nil {
+		t.Fatalf("openai wire: %v", err)
+	}
+	if !s.ModelConfig["m"].ChatTemplateEnableThinking {
+		t.Error("chatTemplateEnableThinking not loaded")
 	}
 }

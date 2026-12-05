@@ -158,7 +158,12 @@ Auto-compaction automatically summarizes your conversation history when the cont
   "maxShellTimeoutMs": 600000,
   "contextWarnPct": 0.80,
   "contextCritPct": 0.95,
-  "retryBackoffMs": [250, 1000, 2000],
+  "retry": {
+    "mode": "exponential",
+    "maxRetries": 3,
+    "baseMs": 250,
+    "maxDelayMs": 30000
+  },
   "renderThrottleMs": 0,
   "autoCompact": true,
   "autoCompactMode": "percentage",
@@ -173,7 +178,10 @@ Auto-compaction automatically summarizes your conversation history when the cont
     "fetchMaxBytes": 50000
   },
   "autoMode": {
-    "model": ""
+    "model": "",
+    "maxClassifierRetries": 1,
+    "maxTokens": 512,
+    "timeoutMs": 30000
   },
   "theme": {
     "selection": "navy",
@@ -182,7 +190,7 @@ Auto-compaction automatically summarizes your conversation history when the cont
 }
 ```
 
-Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a literal key or `apiKeyEnv` to read from an environment variable.
+Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a literal key or `apiKeyEnv` to read from an environment variable. Leave both out for a local server that needs no key: gohome then sends no auth header.
 
 **Model config fields:**
 
@@ -190,17 +198,21 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 |---|---|---|
 | `wire` | — | Wire protocol: `"anthropic"` or `"openai"` |
 | `baseURL` | — | Base URL of the LLM endpoint |
-| `apiKey` | — | Literal API key (use `apiKeyEnv` instead to avoid storing secrets) |
-| `apiKeyEnv` | — | Environment variable name whose value is used as the API key |
+| `apiKey` | — | Literal API key (use `apiKeyEnv` instead to avoid storing secrets). Takes precedence over `apiKeyEnv` |
+| `apiKeyEnv` | — | Environment variable name whose value is used as the API key. If the variable is unset or empty, `gohome` stops at startup (and `/model` refuses the config), since that is most likely a typo or a missing `export`. With neither `apiKey` nor `apiKeyEnv` set, no key is used and no auth header (`X-API-Key` or `Authorization`) is sent |
 | `modelName` | — | Model name sent to the LLM provider |
 | `contextWindow` | (required) | Context window size in tokens. Used for the usage display and to decide when auto-compaction runs. A model config without it stops `gohome` at startup |
 | `maxTokens` | `16384` | Max output tokens per LLM turn |
 | `maxTokensField` | `"max_tokens"` | OpenAI wire only: the request field that carries the output limit, `"max_tokens"` or `"max_completion_tokens"` (needed by newer OpenAI models). Any other value is a config error. Ignored on the Anthropic wire |
 | `promptCache` | `false` | Anthropic wire only: turn on prompt caching. gohome marks the system prompt (which also caches the tools) and the last message with `cache_control`, so each turn reads the previous turn's prefix at a lower cost. Prompts shorter than the model's minimum cacheable length (512 to 4096 tokens, depending on the model) are not cached. Cache reads and writes show in the turn stats and in `/tokens`. Ignored on the OpenAI wire |
-| `thinking` | — | Thinking mode (Anthropic wire only): `"off"` sends no thinking parameter, `"adaptive"` sends `{"type":"adaptive","display":"summarized"}`, `"budget"` sends `{"type":"enabled","budget_tokens":N}`. When unset: `"budget"` if `thinkingBudget > 0`, otherwise `"adaptive"` |
+| `thinking` | — | Thinking mode (Anthropic wire; on the OpenAI wire only `"off"` has an effect, and only with `chatTemplateEnableThinking`): `"off"` sends no thinking parameter, `"adaptive"` sends `{"type":"adaptive","display":"summarized"}`, `"budget"` sends `{"type":"enabled","budget_tokens":N}`. When unset: `"budget"` if `thinkingBudget > 0`, otherwise `"adaptive"` |
 | `thinkingBudget` | `10240` | Thinking token budget, used only in `"budget"` mode. Must be at least 1024 and below `maxTokens`; gohome refuses the config at startup or on `/model` otherwise |
+| `chatTemplateEnableThinking` | `false` | OpenAI wire only. When `true` and thinking is `"off"`, the request also sends `"chat_template_kwargs": {"enable_thinking": false}`. Local servers such as llama.cpp and vLLM pass this to the chat template, which turns thinking off for models like Qwen3. It also applies to the auto mode classifier, which always asks for thinking off. Off by default, because other endpoints may reject the unknown field. Setting it on an Anthropic wire model config stops `gohome` at startup |
 | `reasoningEffort` | — | Reasoning effort level, passed through as-is: `reasoning_effort` on the OpenAI wire, `output_config.effort` on the Anthropic wire (e.g. `"low"`, `"medium"`, `"high"`). Omitted when unset |
 | `headers` | — | Custom HTTP headers added to every request to this endpoint. Map of header name to value |
+| `retry` | — | Retry settings for this model only. Same fields as the top-level [`retry`](#retry-settings) block. Fields set here override the top-level values; unset fields (or `0`, `""`) use the top-level values |
+| `headerTimeoutMs` | `300000` (5 min) | Longest wait in milliseconds for the response headers after a request is sent. `0` or unset uses the default; a negative value stops `gohome` at startup. A header timeout is never retried, because the server may still be working on the prompt and a retry would send it again. Raise it for slow local servers that send no headers until the prompt is processed. See [Timeouts](#timeouts) |
+| `idleTimeoutMs` | `300000` (5 min) | Longest gap in milliseconds between bytes of a streamed response, including the wait for the first byte after the headers. `0` or unset uses the default; a negative value stops `gohome` at startup. An idle timeout is never retried. See [Timeouts](#timeouts) |
 
 **Top-level fields:**
 
@@ -213,8 +225,56 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | `contextWarnPct` | `0.80` | Context window usage ratio at which a warning is shown (must be < `contextCritPct`) |
 | `contextCritPct` | `0.95` | Context window usage ratio at which a critical warning is shown (must be > `contextWarnPct` and <= 1.0) |
 | `renderThrottleMs` | `16` | Minimum interval in milliseconds between TUI redraws during token streaming. `0` uses the default (16 ms); a negative value redraws on every token. Higher values reduce CPU use and terminal flicker |
-| `retryBackoffMs` | `[250, 1000, 2000]` | Retry backoff schedule in milliseconds. The list length sets the number of retries (attempts = length + 1). A `Retry-After` header (capped at 60 s) replaces the listed delay. The same schedule also retries an overloaded error that arrives mid-stream before any content is received |
 | `cacheSudoPassword` | `false` | Keep the sudo password in memory after the first entry and reuse it until `gohome` exits. See [Sudo commands](#sudo-commands) |
+
+<a id="retry-settings"></a>**Retry settings (`retry`):**
+
+Sets how a failed LLM request is retried. A model config can have its own `retry` block; the fields it sets override these. A bad value stops `gohome` at startup.
+
+| Field | Default | Accepted values | Description |
+|---|---|---|---|
+| `mode` | `"exponential"` | `"fixed"`, `"exponential"` | `"fixed"` waits `baseMs` before every retry. `"exponential"` waits `baseMs`, then doubles the wait each retry, up to `maxDelayMs` |
+| `maxRetries` | `3` | `-1`, `0`, or a positive number | Retries after the first attempt. `-1` retries until the request works or you cancel it (Esc or Ctrl+C). `0` turns retries off |
+| `baseMs` | `250` | `1` or more | The first wait in milliseconds, and every wait in fixed mode |
+| `maxDelayMs` | `30000` | `1` or more, and not less than `baseMs` in exponential mode | The longest wait in exponential mode. Ignored in fixed mode |
+
+An unset field, or `0` for `baseMs` and `maxDelayMs`, uses the default. Each wait gets a random 0-50% extra (capped at `maxDelayMs` in exponential mode) so that clients do not retry in step. A `Retry-After` header from the server (capped at 60 s) replaces the wait.
+
+Retried failures: connection errors, HTTP 408, 409, 429 and 5xx responses, and these failures inside the stream before any content arrives, on both wires: an overloaded or other transient server error (Anthropic `overloaded_error`, `api_error` and `rate_limit_error`; on the OpenAI wire an error chunk with type `server_error`, `overloaded_error` or `rate_limit_error`, or a code that is 408, 409, 429 or 5xx, or `rate_limit_exceeded`), and a stream that ends before the response is complete. Other 4xx responses fail at once. A header timeout and an idle timeout are never retried (see [Timeouts](#timeouts)). Each retry shows a notice in the timeline, for example `Retry 2/3 in 500ms: http 503: ...` (or `Retry 7 in 30s: ...` with no limit).
+
+Example: a slow local server that should be retried every 5 seconds until it answers, while other models keep the global settings:
+
+```json
+"modelConfig": {
+  "local-qwen": {
+    "wire": "openai",
+    "baseURL": "http://192.168.1.20:8080/v1",
+    "modelName": "qwen",
+    "contextWindow": 32768,
+    "retry": { "mode": "fixed", "maxRetries": -1, "baseMs": 5000 }
+  }
+}
+```
+
+<a id="timeouts"></a>**Timeouts:**
+
+Each model config has two timeouts. There is no limit on the total time of a request, because a long answer can stream for many minutes.
+
+- `headerTimeoutMs`: the wait for response headers after the request is sent. When it runs out, the turn fails with `response header timeout: the endpoint sent no response headers within 5m0s (it may be slow or still busy); raise headerTimeoutMs in the model config`.
+- `idleTimeoutMs`: the longest gap between bytes of the streamed response. When it runs out, the turn fails with `stream idle timeout: no data received for 5m0s; raise idleTimeoutMs in the model config`.
+
+Neither timeout is retried: the server may still be working on the prompt, and a retry would send the whole prompt again. Some servers send the headers only after the whole prompt is processed; others send them at once and then send nothing until the first token. For a slow local server, raise the timeout that matches how it behaves, or both:
+
+```json
+"local-qwen": {
+  "wire": "openai",
+  "baseURL": "http://192.168.1.20:8080/v1",
+  "modelName": "qwen",
+  "contextWindow": 32768,
+  "headerTimeoutMs": 900000,
+  "idleTimeoutMs": 900000
+}
+```
 
 **Web search settings (`webSearch`):**
 
@@ -244,7 +304,10 @@ Optional. Used only by auto mode (`--auto` or `/auto`). A project block override
 
 | Field | Default | Description |
 |---|---|---|
-| `model` | — | Name of a `modelConfig` entry for the auto mode classifier. When unset, the classifier uses the active main model and follows `/model` switches. An unknown name or a missing API key stops `gohome` at startup |
+| `model` | — | Name of a `modelConfig` entry for the auto mode classifier. When unset, the classifier uses the active main model and follows `/model` switches. An unknown name, or an `apiKeyEnv` naming an unset variable, stops `gohome` at startup |
+| `maxClassifierRetries` | `1` | Retries for a classifier request: `0` or more. It replaces `maxRetries` of the classifier model's retry settings; the other retry fields still apply. `-1` is not accepted, because an endless retry would hold up every approval prompt. A failed classifier call sends the tool call to the approval prompt |
+| `maxTokens` | `512` | Output token limit of a classifier request. `0` or unset uses the default; a negative value stops `gohome` at startup. Raise it for a reasoning model that spends tokens thinking before it answers, or set `chatTemplateEnableThinking` on the classifier model config |
+| `timeoutMs` | `30000` (30 s) | Time limit in milliseconds for one classifier call, retries included. `0` or unset uses the default; a negative value stops `gohome` at startup. When it runs out, the tool call goes to the approval prompt |
 
 **Theme settings (`theme`):**
 
@@ -264,7 +327,7 @@ export GOHOME_API_KEY=<your-key>
 ./bin/gohome --model local-anthropic
 ```
 
-Project-level settings live in `./.gohome/settings.json` and are merged on top of global settings at startup. A project file overrides only the keys it sets. A key set to `0`, `""` or `false` still overrides the global value (a `0` or `""` then means the built-in default); a `null` value counts as not set. Objects are merged field by field: a project `modelConfig` entry with only `baseURL` keeps the other fields of the global entry with the same name, and the same applies to `webSearch`, `autoMode`, `theme` and `headers`. Lists such as `retryBackoffMs` are replaced, not merged.
+Project-level settings live in `./.gohome/settings.json` and are merged on top of global settings at startup. A project file overrides only the keys it sets. A key set to `0`, `""` or `false` still overrides the global value (a `0` or `""` then means the built-in default); a `null` value counts as not set. Objects are merged field by field: a project `modelConfig` entry with only `baseURL` keeps the other fields of the global entry with the same name, and the same applies to `webSearch`, `autoMode`, `theme` and `headers`. The same applies to `retry`, both top-level and inside a model config. Lists are replaced, not merged.
 
 If `contextWarnPct` >= `contextCritPct`, or either value is outside the (0, 1] range, both are silently reset to their defaults (0.80 and 0.95).
 
@@ -357,7 +420,7 @@ The suggested pattern for **Allow always** is the exact full command (ending in 
 
 `/yolo` skips all approval prompts without writing whitelist entries. For `sudo` commands, yolo still opens the password dialog (password only, no approval menu). Writes to gohome config files still prompt in yolo mode.
 
-`/auto` (or `--auto`) sends each tool call that is not denylisted or whitelisted to a classifier: one extra LLM request that answers "safe" or "dangerous". Safe calls run with no prompt. Dangerous calls show the normal approval prompt with an `Auto mode:` line giving the reason. If the classifier fails (error, timeout, or a reply it cannot read), the call goes to the prompt; it is never allowed by default. `read` and `subagent` skip the classifier. `web_search` and `web_fetch` go to the classifier, because a query or URL can carry data out of the machine. Auto and yolo cannot both be on. The classifier uses the active model unless `autoMode.model` is set (see the `autoMode` settings under [Quickstart](#1-create-gohomesettingsjson)). Classifier tokens are not counted in `/tokens`. In headless mode, use `--approve=auto` instead of `--auto`.
+`/auto` (or `--auto`) sends each tool call that is not denylisted or whitelisted to a classifier: one extra LLM request that answers "safe" or "dangerous". Safe calls run with no prompt. Dangerous calls show the normal approval prompt with an `Auto mode:` line giving the reason. The verdict is matched without regard to case or surrounding spaces, so `"Safe"` counts as safe. If you turn auto mode off while a classifier call is running, its verdict is ignored and the call goes to the normal approval prompt. If the classifier fails (error, timeout, or a reply it cannot read), the call goes to the prompt; it is never allowed by default. `read` and `subagent` skip the classifier. `web_search` and `web_fetch` go to the classifier, because a query or URL can carry data out of the machine. Auto and yolo cannot both be on. The classifier uses the active model unless `autoMode.model` is set (see the `autoMode` settings under [Quickstart](#1-create-gohomesettingsjson)). Classifier tokens are not counted in `/tokens`. In headless mode, use `--approve=auto` instead of `--auto`.
 
 ### Whitelist file format
 

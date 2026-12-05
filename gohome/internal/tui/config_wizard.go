@@ -41,7 +41,7 @@ type ConfigWizard struct {
 
 	wire       string
 	baseURL    string
-	keySource  string // "env" or "literal"
+	keySource  string // "env", "literal" or "none"
 	keyValue   string
 	modelName  string
 	ctxWindow  int
@@ -95,10 +95,15 @@ func (w *ConfigWizard) buildStep() {
 		items := []SelectItem{
 			{Value: "env", Label: "Environment variable", Description: "read from an env var at runtime"},
 			{Value: "literal", Label: "Literal value", Description: "store the key directly in config"},
+			{Value: "none", Label: "No key", Description: "the server needs no key (local servers)"},
 		}
 		w.selectList = newWizardSelectList(items, func(item SelectItem) {
 			w.keySource = item.Value
+			w.keyValue = ""
 			w.step++
+			if w.keySource == "none" {
+				w.step = wizardStepModelName
+			}
 			w.buildStep()
 		})
 		w.selectList.onCancel = func() {
@@ -200,9 +205,12 @@ func (w *ConfigWizard) summaryText() string {
 	fmt.Fprintf(&sb, "  Config name:  %s\n", w.configName)
 	fmt.Fprintf(&sb, "  Wire format:  %s\n", w.wire)
 	fmt.Fprintf(&sb, "  Base URL:     %s\n", w.baseURL)
-	if w.keySource == "env" {
+	switch w.keySource {
+	case "env":
 		fmt.Fprintf(&sb, "  API key env:  %s\n", w.keyValue)
-	} else {
+	case "none":
+		sb.WriteString("  API key:      none\n")
+	default:
 		fmt.Fprintf(&sb, "  API key:      %s\n", w.keyValue)
 	}
 	fmt.Fprintf(&sb, "  Model name:   %s\n", w.modelName)
@@ -222,9 +230,10 @@ func (w *ConfigWizard) save() error {
 		ModelName:     w.modelName,
 		ContextWindow: w.ctxWindow,
 	}
-	if w.keySource == "env" {
+	switch w.keySource {
+	case "env":
 		mc.APIKeyEnv = w.keyValue
-	} else {
+	case "literal":
 		mc.APIKey = w.keyValue
 	}
 
@@ -397,9 +406,13 @@ func (w *ConfigWizard) HandleInput(msg tea.KeyMsg) tea.Cmd {
 		w.step++
 		w.buildStep()
 	case tea.KeyEsc:
-		if w.step == wizardStepWire {
+		switch {
+		case w.step == wizardStepWire:
 			w.onCancel()
-		} else {
+		case w.step == wizardStepModelName && w.keySource == "none":
+			w.step = wizardStepKeySource
+			w.buildStep()
+		default:
 			w.step--
 			w.buildStep()
 		}

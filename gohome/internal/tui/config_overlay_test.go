@@ -30,7 +30,7 @@ func sampleAnnotated() config.AnnotatedSettings {
 			"contextWarnPct":    config.SourceDefault,
 			"contextCritPct":    config.SourceDefault,
 			"systemPrompt":      config.SourceDefault,
-			"retryBackoffMs":    config.SourceDefault,
+			"retry":             config.SourceDefault,
 			"renderThrottleMs":  config.SourceDefault,
 		},
 		ModelSources: map[string]config.Source{
@@ -52,6 +52,39 @@ func TestConfigOverlay_Render_ShowsSettings(t *testing.T) {
 	}
 	if !strings.Contains(joined, "global") {
 		t.Error("expected source annotation in render output")
+	}
+	if !strings.Contains(joined, "exponential, 3 retries, 250ms-30000ms") {
+		t.Error("expected default retry summary in render output")
+	}
+	if !strings.Contains(joined, "maxClassifierRetries 1") {
+		t.Error("expected maxClassifierRetries in render output")
+	}
+}
+
+func TestConfigOverlay_Render_ModelRetryOverride(t *testing.T) {
+	ann := sampleAnnotated()
+	noLimit := -1
+	mc := ann.ModelConfig["my-model"]
+	mc.Retry = &config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &noLimit, BaseMs: 2000}
+	ann.ModelConfig["my-model"] = mc
+	joined := strings.Join(NewConfigOverlay(ann, func() {}, nil).Render(80), "\n")
+	if !strings.Contains(joined, "retry: fixed, no limit, 2000ms") {
+		t.Errorf("expected the model retry override in render output:\n%s", joined)
+	}
+}
+
+func TestConfigOverlay_Render_ModelTimeouts(t *testing.T) {
+	ann := sampleAnnotated()
+	joined := strings.Join(NewConfigOverlay(ann, func() {}, nil).Render(80), "\n")
+	if strings.Contains(joined, "timeouts:") {
+		t.Errorf("timeouts line shown for a model with default timeouts:\n%s", joined)
+	}
+	mc := ann.ModelConfig["my-model"]
+	mc.HeaderTimeoutMs = 900000
+	ann.ModelConfig["my-model"] = mc
+	joined = strings.Join(NewConfigOverlay(ann, func() {}, nil).Render(80), "\n")
+	if !strings.Contains(joined, "timeouts: header 900000ms, idle 300000ms") {
+		t.Errorf("expected the model timeouts in render output:\n%s", joined)
 	}
 }
 
@@ -240,5 +273,45 @@ func TestSlashConfig_SetsMaxHOnOpenAndResize(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 12})
 	if co.maxH != m.approvalMaxHeight() {
 		t.Errorf("after resize: maxH = %d, want %d", co.maxH, m.approvalMaxHeight())
+	}
+}
+
+func TestConfigOverlay_Render_ClassifierLimits(t *testing.T) {
+	ann := sampleAnnotated()
+	joined := strings.Join(NewConfigOverlay(ann, func() {}, nil).Render(80), "\n")
+	for _, want := range []string{"autoMode.maxTokens   512", "autoMode.timeoutMs   30000"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("expected %q in render output:\n%s", want, joined)
+		}
+	}
+	ann.AutoMode = &config.AutoModeConfig{MaxTokens: 4096, TimeoutMs: 120000}
+	joined = strings.Join(NewConfigOverlay(ann, func() {}, nil).Render(80), "\n")
+	for _, want := range []string{"autoMode.maxTokens   4096", "autoMode.timeoutMs   120000"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("expected %q in render output:\n%s", want, joined)
+		}
+	}
+}
+
+func TestConfigOverlay_Render_KeyAndThinkingFlag(t *testing.T) {
+	ann := sampleAnnotated()
+	joined := strings.Join(NewConfigOverlay(ann, func() {}, nil).Render(80), "\n")
+	if !strings.Contains(joined, "apiKey: none (no auth header)") {
+		t.Errorf("expected the no-key line:\n%s", joined)
+	}
+	if strings.Contains(joined, "chatTemplateEnableThinking") {
+		t.Errorf("thinking flag shown when not set:\n%s", joined)
+	}
+	mc := ann.ModelConfig["my-model"]
+	mc.Wire = config.WireOpenAI
+	mc.APIKeyEnv = "KEY"
+	mc.ChatTemplateEnableThinking = true
+	ann.ModelConfig["my-model"] = mc
+	joined = strings.Join(NewConfigOverlay(ann, func() {}, nil).Render(80), "\n")
+	if strings.Contains(joined, "apiKey: none") {
+		t.Errorf("no-key line shown for a model with apiKeyEnv:\n%s", joined)
+	}
+	if !strings.Contains(joined, "chatTemplateEnableThinking: on") {
+		t.Errorf("expected the thinking flag line:\n%s", joined)
 	}
 }

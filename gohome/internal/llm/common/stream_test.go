@@ -29,7 +29,7 @@ func TestStreamRequest_HappyPath(t *testing.T) {
 
 	ch, err := StreamRequest(context.Background(), StreamConfig{
 		HTTPClient: &http.Client{},
-		Backoff:    []time.Duration{0},
+		Retry:      RetryPolicy{MaxRetries: 1},
 		Prefix:     "test",
 	}, func() (*http.Request, error) {
 		return http.NewRequest(http.MethodPost, srv.URL, nil)
@@ -60,7 +60,7 @@ func TestStreamRequest_4xxError(t *testing.T) {
 
 	_, err := StreamRequest(context.Background(), StreamConfig{
 		HTTPClient: &http.Client{},
-		Backoff:    []time.Duration{0},
+		Retry:      RetryPolicy{MaxRetries: 1},
 		Prefix:     "test",
 	}, func() (*http.Request, error) {
 		return http.NewRequest(http.MethodPost, srv.URL, nil)
@@ -93,7 +93,7 @@ func TestStreamRequest_ContextCancel(t *testing.T) {
 
 	ch, err := StreamRequest(ctx, StreamConfig{
 		HTTPClient: &http.Client{},
-		Backoff:    []time.Duration{0},
+		Retry:      RetryPolicy{MaxRetries: 1},
 		Prefix:     "test",
 	}, func() (*http.Request, error) {
 		return http.NewRequestWithContext(ctx, http.MethodPost, srv.URL, nil)
@@ -140,7 +140,7 @@ func TestStreamRequest_IdleTimeout(t *testing.T) {
 
 	ch, err := StreamRequest(context.Background(), StreamConfig{
 		HTTPClient:  &http.Client{},
-		Backoff:     []time.Duration{0},
+		Retry:       RetryPolicy{MaxRetries: 1},
 		Prefix:      "test",
 		IdleTimeout: 100 * time.Millisecond,
 	}, func() (*http.Request, error) {
@@ -188,7 +188,7 @@ func TestStreamRequest_IdleTimerResetByData(t *testing.T) {
 
 	ch, err := StreamRequest(context.Background(), StreamConfig{
 		HTTPClient:  &http.Client{},
-		Backoff:     []time.Duration{0},
+		Retry:       RetryPolicy{MaxRetries: 1},
 		Prefix:      "test",
 		IdleTimeout: 150 * time.Millisecond,
 	}, func() (*http.Request, error) {
@@ -215,7 +215,7 @@ func TestStreamRequest_ErrorBodyCapped(t *testing.T) {
 
 	_, err := StreamRequest(context.Background(), StreamConfig{
 		HTTPClient: &http.Client{},
-		Backoff:    []time.Duration{0},
+		Retry:      RetryPolicy{MaxRetries: 1},
 		Prefix:     "test",
 	}, func() (*http.Request, error) {
 		return http.NewRequest(http.MethodPost, srv.URL, nil)
@@ -288,7 +288,7 @@ func TestStreamRequest_NoGoroutineLeak(t *testing.T) {
 	run := func(ctx context.Context, path string) <-chan StreamEvent {
 		ch, err := StreamRequest(ctx, StreamConfig{
 			HTTPClient:  hc,
-			Backoff:     []time.Duration{0},
+			Retry:       RetryPolicy{MaxRetries: 1},
 			Prefix:      "test",
 			IdleTimeout: time.Minute,
 		}, func() (*http.Request, error) {
@@ -357,7 +357,7 @@ func TestStreamRequest_SlowConsumerNotIdle(t *testing.T) {
 
 	ch, err := StreamRequest(context.Background(), StreamConfig{
 		HTTPClient:  &http.Client{},
-		Backoff:     []time.Duration{0},
+		Retry:       RetryPolicy{MaxRetries: 1},
 		Prefix:      "test",
 		IdleTimeout: 100 * time.Millisecond,
 	}, func() (*http.Request, error) {

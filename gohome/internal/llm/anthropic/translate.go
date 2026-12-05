@@ -257,15 +257,20 @@ func translateEvents(ctx context.Context, frames <-chan sseFrame) <-chan common.
 }
 
 // streamError builds the error for an SSE "error" frame. An overloaded_error
-// wraps common.ErrOverloaded so callers can retry it.
+// wraps common.ErrOverloaded; an api_error or rate_limit_error is marked
+// common.Transient. Callers can retry both before any content arrives.
 func streamError(data string) error {
 	var d struct {
 		Error struct {
 			Type string `json:"type"`
 		} `json:"error"`
 	}
-	if json.Unmarshal([]byte(data), &d) == nil && d.Error.Type == "overloaded_error" {
+	_ = json.Unmarshal([]byte(data), &d)
+	switch d.Error.Type {
+	case "overloaded_error":
 		return fmt.Errorf("%w: %s", common.ErrOverloaded, data)
+	case "api_error", "rate_limit_error":
+		return common.Transient(fmt.Errorf("%s", data))
 	}
 	return fmt.Errorf("%s", data)
 }

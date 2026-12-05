@@ -19,23 +19,41 @@ type Client struct {
 	model   string
 	headers map[string]string
 	hc      *http.Client
-	backoff []time.Duration
-	// maxTokensField is the request field for the output limit; empty means max_tokens.
-	maxTokensField string
+	retry   common.RetryPolicy
+	// idle is the stream idle timeout; zero means common.DefaultIdleTimeout.
+	idle time.Duration
+	// body holds the model config settings that shape the request body.
+	body bodyOptions
 }
 
 // New creates a Client from a ModelConfig and resolved API key.
-func New(e config.ModelConfig, apiKey string, backoff []time.Duration) *Client {
+func New(e config.ModelConfig, apiKey string, retry common.RetryPolicy) *Client {
 	return &Client{
 		base:    e.BaseURL,
 		apiKey:  apiKey,
 		model:   e.ModelName,
 		headers: e.Headers,
-		hc:      common.NewHTTPClient(common.DefaultResponseHeaderTimeout),
-		backoff: backoff,
+		hc:      common.NewHTTPClient(time.Duration(e.HeaderTimeoutMs) * time.Millisecond),
+		retry:   retry,
+		idle:    time.Duration(e.IdleTimeoutMs) * time.Millisecond,
 
-		maxTokensField: e.MaxTokensField,
+		body: bodyOptions{
+			maxTokensField:  e.MaxTokensField,
+			thinkingOffFlag: e.ChatTemplateEnableThinking,
+		},
 	}
+}
+
+// RetryPolicy returns the client's retry policy.
+func (c *Client) RetryPolicy() common.RetryPolicy { return c.retry }
+
+// policy returns the retry policy for req: its own when set, else the
+// client's.
+func (c *Client) policy(req common.Request) common.RetryPolicy {
+	if req.Retry != nil {
+		return *req.Retry
+	}
+	return c.retry
 }
 
 // Stream sends req to the OpenAI chat completions endpoint and returns a
@@ -46,22 +64,26 @@ func (c *Client) Stream(ctx context.Context, req common.Request) (<-chan common.
 		req.Model = c.model
 	}
 
-	body, err := buildOpenAIBody(req, c.maxTokensField)
+	body, err := buildOpenAIBody(req, c.body)
 	if err != nil {
 		return nil, fmt.Errorf("openai: build body: %w", err)
 	}
 
 	return common.StreamRequest(ctx, common.StreamConfig{
-		HTTPClient: c.hc,
-		Backoff:    c.backoff,
-		Prefix:     "openai",
+		HTTPClient:  c.hc,
+		Retry:       c.policy(req),
+		OnRetry:     req.OnRetry,
+		IdleTimeout: c.idle,
+		Prefix:      "openai",
 	}, func() (*http.Request, error) {
 		r, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/chat/completions", bytes.NewReader(body))
 		if err != nil {
 			return nil, err
 		}
 		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Authorization", "Bearer "+c.apiKey)
+		if c.apiKey != "" {
+			r.Header.Set("Authorization", "Bearer "+c.apiKey)
+		}
 		for k, v := range c.headers {
 			r.Header.Set(k, v)
 		}

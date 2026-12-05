@@ -3,6 +3,7 @@ package anthropic
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
@@ -371,5 +372,28 @@ func TestTranslateEvents_UsageRepeatedInMessageDeltaNotDoubled(t *testing.T) {
 		`{"input_tokens":10,"cache_read_input_tokens":2,"cache_creation_input_tokens":3,"output_tokens":15}`)
 	if u.InputTokens != 10 || u.CacheWriteTokens != 3 || u.CacheReadTokens != 2 || u.OutputTokens != 15 {
 		t.Errorf("got %+v, want input 10, write 3, read 2, output 15", *u)
+	}
+}
+
+func TestTranslateEvents_TransientErrors(t *testing.T) {
+	cases := map[string]bool{
+		"api_error":             true,
+		"rate_limit_error":      true,
+		"overloaded_error":      true,
+		"invalid_request_error": false,
+		"authentication_error":  false,
+	}
+	for typ, want := range cases {
+		data := `{"type":"error","error":{"type":"` + typ + `","message":"x"}}`
+		events := collectEvents(translateEvents(context.Background(), makeFrames([]sseFrame{{event: "error", data: data}})))
+		if len(events) != 1 || events[0].Kind != common.EventError {
+			t.Fatalf("%s: expected one error event, got %v", typ, events)
+		}
+		if got := common.RetryableStreamError(events[0].Err); got != want {
+			t.Errorf("%s: retryable = %v, want %v", typ, got, want)
+		}
+		if !strings.Contains(events[0].Err.Error(), data) {
+			t.Errorf("%s: error %q does not keep the server text", typ, events[0].Err)
+		}
 	}
 }

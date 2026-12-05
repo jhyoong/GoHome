@@ -3,10 +3,17 @@ package autoclass
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/openai"
 )
 
 func TestParseVerdictSafe(t *testing.T) {
@@ -34,6 +41,21 @@ func TestParseVerdictSurroundingText(t *testing.T) {
 	v, err := parseVerdict(`Here you go: {"verdict":"dangerous","reason":"x"} done`)
 	if err != nil || v.Safe {
 		t.Fatalf("got %+v, %v", v, err)
+	}
+}
+
+func TestParseVerdictCaseAndSpace(t *testing.T) {
+	for _, in := range []string{"Safe", "SAFE", " safe ", "\tSafe\n"} {
+		v, err := parseVerdict(`{"verdict":` + quote(in) + `,"reason":"x"}`)
+		if err != nil || !v.Safe {
+			t.Errorf("%q: got %+v, %v; want safe", in, v, err)
+		}
+	}
+	for _, in := range []string{"Dangerous", " DANGEROUS"} {
+		v, err := parseVerdict(`{"verdict":` + quote(in) + `,"reason":"x"}`)
+		if err != nil || v.Safe {
+			t.Errorf("%q: got %+v, %v; want dangerous", in, v, err)
+		}
 	}
 }
 
@@ -105,7 +127,7 @@ func TestClassifyUsesCurrentClient(t *testing.T) {
 	c := New(func() (common.Client, string) {
 		calls++
 		return nil, "m"
-	}, "/r")
+	}, "/r", Options{})
 	for range 2 {
 		if _, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"})); err == nil {
 			t.Error("expected error for nil client")
@@ -124,5 +146,94 @@ func TestBuildUserMessageEscapesFrame(t *testing.T) {
 	}
 	if strings.Count(out, "\n") > 7 {
 		t.Errorf("raw newlines from input leaked into message:\n%s", out)
+	}
+}
+
+// policyClient reports a retry policy and records the last request.
+type policyClient struct {
+	policy common.RetryPolicy
+	req    common.Request
+}
+
+func (c *policyClient) RetryPolicy() common.RetryPolicy { return c.policy }
+
+func (c *policyClient) Stream(_ context.Context, req common.Request) (<-chan common.StreamEvent, error) {
+	c.req = req
+	ch := make(chan common.StreamEvent, 1)
+	ch <- common.StreamEvent{Kind: common.EventTextDelta, TextDelta: `{"verdict":"safe","reason":"x"}`}
+	close(ch)
+	return ch, nil
+}
+
+func TestClassifyReplacesRetryLimit(t *testing.T) {
+	client := &policyClient{policy: common.RetryPolicy{Mode: common.RetryModeExponential, MaxRetries: -1, Base: 500 * time.Millisecond, MaxDelay: 4 * time.Second}}
+	c := New(func() (common.Client, string) { return client, "m" }, "/r", Options{MaxRetries: 2})
+	if _, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"})); err != nil {
+		t.Fatal(err)
+	}
+	want := client.policy
+	want.MaxRetries = 2
+	if client.req.Retry == nil || *client.req.Retry != want {
+		t.Errorf("request retry = %+v, want %+v", client.req.Retry, want)
+	}
+}
+
+func TestClassifyUsesMaxTokensOption(t *testing.T) {
+	for _, tc := range []struct{ set, want int }{{0, config.DefaultAutoClassifierMaxTokens}, {4096, 4096}} {
+		client := &policyClient{}
+		c := New(func() (common.Client, string) { return client, "m" }, "/r", Options{MaxTokens: tc.set})
+		if _, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"})); err != nil {
+			t.Fatal(err)
+		}
+		if client.req.MaxTokens != tc.want {
+			t.Errorf("MaxTokens option %d: request max tokens = %d, want %d", tc.set, client.req.MaxTokens, tc.want)
+		}
+	}
+}
+
+// slowClient waits for the context to end, like a server that never replies.
+type slowClient struct{}
+
+func (slowClient) Stream(ctx context.Context, _ common.Request) (<-chan common.StreamEvent, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestClassifyUsesTimeoutOption(t *testing.T) {
+	c := New(func() (common.Client, string) { return slowClient{}, "m" }, "/r", Options{Timeout: 50 * time.Millisecond})
+	start := time.Now()
+	_, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"}))
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want deadline exceeded", err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("Classify took %v with a 50ms timeout", d)
+	}
+}
+
+// TestClassifyOpenAIThinkingOffFlag runs the classifier against a real
+// OpenAI wire client and a test server: with chatTemplateEnableThinking set,
+// the request turns thinking off on the server and uses the max tokens option.
+func TestClassifyOpenAIThinkingOffFlag(t *testing.T) {
+	var body map[string]json.RawMessage
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, `data: {"choices":[{"index":0,"delta":{"content":"{\"verdict\":\"Safe\",\"reason\":\"ok\"}"},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	client := openai.New(config.ModelConfig{BaseURL: srv.URL, ModelName: "small", ChatTemplateEnableThinking: true}, "", common.RetryPolicy{})
+	c := New(func() (common.Client, string) { return client, "small" }, "/r", Options{MaxTokens: 2048})
+	v, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"}))
+	if err != nil || !v.Safe {
+		t.Fatalf("got %+v, %v; want safe", v, err)
+	}
+	if got := string(body["chat_template_kwargs"]); got != `{"enable_thinking":false}` {
+		t.Errorf("chat_template_kwargs = %s", got)
+	}
+	if got := string(body["max_tokens"]); got != "2048" {
+		t.Errorf("max_tokens = %s, want 2048", got)
 	}
 }

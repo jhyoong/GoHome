@@ -177,7 +177,6 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		System:        sys,
 		CompactCfg:    a.CompactCfg,
 		CompactPrompt: a.CompactPrompt,
-		RetryBackoff:  a.RetryBackoff,
 		Home:          a.Home,
 	}
 

@@ -185,3 +185,22 @@ func (s *SessionState) SetClient(c common.Client) {
 	defer s.mu.Unlock()
 	s.client = c
 }
+
+// ClientAndModel returns the current LLM client and the active model
+// settings under one lock, so the pair always belongs to the same model.
+func (s *SessionState) ClientAndModel() (common.Client, ModelSettings) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.client, s.model
+}
+
+// SetClientAndModel replaces the LLM client and the active model settings
+// under one lock, so ClientAndModel never sees one without the other. It
+// updates the current session's model and config name like SetModelSettings.
+func (s *SessionState) SetClientAndModel(c common.Client, ms ModelSettings) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.client = c
+	s.model = ms
+	s.syncSessionModel()
+}

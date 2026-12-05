@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
 // ConfigOverlay displays the merged configuration and provides
@@ -79,6 +81,20 @@ func (co *ConfigOverlay) Render(width int) []string {
 			if mc.BaseURL != "" {
 				fmt.Fprintf(&sb, "    baseURL: %s\n", mc.BaseURL)
 			}
+			if mc.APIKey == "" && mc.APIKeyEnv == "" {
+				sb.WriteString("    apiKey: none (no auth header)\n")
+			}
+			if mc.ChatTemplateEnableThinking {
+				sb.WriteString("    chatTemplateEnableThinking: on\n")
+			}
+			if mc.Retry != nil {
+				fmt.Fprintf(&sb, "    retry: %s\n", retrySummary(config.EffectiveRetry(co.ann.Retry, mc.Retry)))
+			}
+			if mc.HeaderTimeoutMs > 0 || mc.IdleTimeoutMs > 0 {
+				fmt.Fprintf(&sb, "    timeouts: header %dms, idle %dms\n",
+					timeoutMs(mc.HeaderTimeoutMs, common.DefaultResponseHeaderTimeout),
+					timeoutMs(mc.IdleTimeoutMs, common.DefaultIdleTimeout))
+			}
 		}
 	}
 
@@ -104,11 +120,14 @@ func (co *ConfigOverlay) Render(width int) []string {
 		writeField("systemPrompt", "(not set)")
 	}
 
-	if len(co.ann.RetryBackoffMs) > 0 {
-		writeField("retryBackoffMs", fmt.Sprintf("%v", co.ann.RetryBackoffMs))
-	} else {
-		writeField("retryBackoffMs", "[]")
+	writeField("retry", retrySummary(config.EffectiveRetry(co.ann.Retry, nil)))
+	src := co.ann.Sources["autoMode"]
+	if src == "" {
+		src = config.SourceDefault
 	}
+	fmt.Fprintf(&sb, "  %-20s %-12v [%s]\n", "maxClassifierRetries", co.ann.MaxClassifierRetries(), src)
+	fmt.Fprintf(&sb, "  %-20s %-12v [%s]\n", "autoMode.maxTokens", co.ann.ClassifierMaxTokens(), src)
+	fmt.Fprintf(&sb, "  %-20s %-12v [%s]\n", "autoMode.timeoutMs", co.ann.ClassifierTimeout().Milliseconds(), src)
 
 	sb.WriteString("\nActions:\n")
 
@@ -187,4 +206,25 @@ func (m *Model) openConfigOverlayWith(ann config.AnnotatedSettings) {
 	})
 	co.SetMaxH(m.approvalMaxHeight())
 	m.activeModal = co
+}
+
+// timeoutMs returns ms, or def in milliseconds when ms is 0 or less.
+func timeoutMs(ms int, def time.Duration) int64 {
+	if ms > 0 {
+		return int64(ms)
+	}
+	return def.Milliseconds()
+}
+
+// retrySummary formats effective retry settings on one line, for example
+// "exponential, 3 retries, 250ms-30000ms".
+func retrySummary(r config.RetryConfig) string {
+	n := "no limit"
+	if r.MaxRetries != nil && *r.MaxRetries >= 0 {
+		n = fmt.Sprintf("%d retries", *r.MaxRetries)
+	}
+	if r.Mode == config.RetryModeFixed {
+		return fmt.Sprintf("fixed, %s, %dms", n, r.BaseMs)
+	}
+	return fmt.Sprintf("%s, %s, %dms-%dms", r.Mode, n, r.BaseMs, r.MaxDelayMs)
 }

@@ -17,7 +17,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/headless"
-	"github.com/jhyoong/GoHome/gohome/internal/llm"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
@@ -183,7 +182,6 @@ func runHeadless(r headlessRun) int {
 		System:        systemPrompt,
 		CompactCfg:    compactConfig(r.settings),
 		CompactPrompt: r.settings.AutoCompactPrompt,
-		RetryBackoff:  llm.Backoff(r.settings.RetryBackoffMs),
 		Home:          r.home,
 	}
 	a.RegisterSubagentTool()

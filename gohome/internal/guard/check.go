@@ -114,6 +114,12 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 		if err != nil {
 			return Decision{}, err
 		}
+		// The user may have turned auto off while the classifier ran. Then
+		// its verdict no longer counts: use the normal prompt.
+		if !g.auto.Load() {
+			slog.Debug("guard auto off during classifier", "session", sessionID, "tool", tool)
+			out = autoOutcome{}
+		}
 		if out.allow {
 			if !needsSudo {
 				return Decision{Allow: true, Reason: "auto_safe"}, nil
