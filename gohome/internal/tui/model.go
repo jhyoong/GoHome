@@ -416,12 +416,9 @@ func (m *Model) SetContextWindow(size int) {
 }
 
 // SetContextThresholds sets the warn and critical context-fullness ratios.
+// The values come from config.Settings.WithDefaults, which keeps
+// 0 < warn < crit <= 1.
 func (m *Model) SetContextThresholds(warn, crit float64) {
-	if warn <= 0 || crit <= 0 || warn >= crit || warn > 1 || crit > 1 {
-		m.contextWarnPct = config.DefaultContextWarnPct
-		m.contextCritPct = config.DefaultContextCritPct
-		return
-	}
 	m.contextWarnPct = warn
 	m.contextCritPct = crit
 }

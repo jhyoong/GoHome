@@ -744,9 +744,9 @@ func TestApplyModelConfig_ContextWindowRequired(t *testing.T) {
 }
 
 func TestCompactConfig_Defaults(t *testing.T) {
-	got := compactConfig(config.Settings{AutoCompact: true})
+	got := compactConfig(config.Settings{AutoCompact: true, AutoCompactPrompt: "p"}.WithDefaults())
 	want := agent.CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: config.DefaultAutoCompactPct,
-		Leftover: config.DefaultAutoCompactLeftover}
+		Leftover: config.DefaultAutoCompactLeftover, Prompt: "p"}
 	if got != want {
 		t.Errorf("compactConfig = %+v, want %+v", got, want)
 	}

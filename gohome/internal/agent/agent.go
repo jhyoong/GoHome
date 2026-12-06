@@ -15,9 +15,8 @@ type Agent struct {
 	State    *SessionState
 	// Prompt is the system prompt, kept as sections so a subagent can
 	// replace only the identity (see sysprompt.Prompt).
-	Prompt        sysprompt.Prompt
-	CompactCfg    CompactConfig
-	CompactPrompt string
+	Prompt     sysprompt.Prompt
+	CompactCfg CompactConfig
 
 	// compactWait holds back compaction after a rejected summary.
 	compactWait compactWait

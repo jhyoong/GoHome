@@ -280,16 +280,17 @@ func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelCo
 	return cfg.ContextWindow, nil
 }
 
-// compactConfig builds the agent's auto-compaction settings. The context
+// compactConfig builds the agent's auto-compaction settings from s, which
+// has its defaults applied (config.Settings.WithDefaults). The context
 // window is not part of it: the agent reads it from the active model
 // settings, so /model updates it.
-func compactConfig(settings config.Settings) agent.CompactConfig {
-	c := settings.Compaction()
+func compactConfig(s config.Settings) agent.CompactConfig {
 	return agent.CompactConfig{
-		Enabled:    c.Enabled,
-		Mode:       c.Mode,
-		TriggerPct: c.TriggerPct,
-		Leftover:   c.Leftover,
+		Enabled:    s.AutoCompact,
+		Mode:       s.AutoCompactMode,
+		TriggerPct: s.AutoCompactPct,
+		Leftover:   s.AutoCompactLeftover,
+		Prompt:     s.AutoCompactPrompt,
 	}
 }
 
@@ -472,7 +473,7 @@ func main() {
 	if plan.ProjectErr != nil {
 		slog.Warn("project settings skipped", "err", plan.ProjectErr)
 	}
-	settings := plan.Settings
+	settings := plan.Settings.WithDefaults()
 	var repair *tui.WizardRepair
 	var repairCurrent map[string]json.RawMessage
 	if plan.Repair {
@@ -570,13 +571,12 @@ func main() {
 			fmt.Fprintf(os.Stderr, "gohome: webSearch config error: %v\n", err)
 			os.Exit(1)
 		}
-		eff := ws.Effective()
 		ua := "gohome/" + version
 		registry.Register(tools.WebSearchTool{
-			Backend:    tools.NewSearXNG(eff.BaseURL, ua, config.DefaultWebTimeout),
-			MaxResults: eff.MaxResults,
+			Backend:    tools.NewSearXNG(ws.BaseURL, ua, config.DefaultWebTimeout),
+			MaxResults: ws.MaxResults,
 		})
-		registry.Register(tools.WebFetchTool{MaxBytes: eff.FetchMaxBytes, UserAgent: ua, Timeout: config.DefaultWebTimeout})
+		registry.Register(tools.WebFetchTool{MaxBytes: ws.FetchMaxBytes, UserAgent: ua, Timeout: config.DefaultWebTimeout})
 	}
 
 	// Build or resume session.
@@ -703,20 +703,8 @@ func main() {
 	m.SetAuto(*auto)
 	m.SetAutoCallback(g.SetAuto)
 
-	warnPct := settings.ContextWarnPct
-	if warnPct <= 0 {
-		warnPct = config.DefaultContextWarnPct
-	}
-	critPct := settings.ContextCritPct
-	if critPct <= 0 {
-		critPct = config.DefaultContextCritPct
-	}
-	if warnPct >= critPct {
-		warnPct = config.DefaultContextWarnPct
-		critPct = config.DefaultContextCritPct
-	}
-	m.SetContextThresholds(warnPct, critPct)
-	m.SetRenderThrottleMs(config.EffectiveRenderThrottleMs(settings.RenderThrottleMs))
+	m.SetContextThresholds(settings.ContextWarnPct, settings.ContextCritPct)
+	m.SetRenderThrottleMs(settings.RenderThrottleMs)
 	m.SetSettings(settings)
 	m.SetTheme(settings.Theme)
 	m.SetGitBranch(gitBranch(cwd))
@@ -736,14 +724,13 @@ func main() {
 	// Build agent.
 	promptView := sysprompt.Describe(settings.SystemPrompt, agent.EnvBlock(cwd))
 	a := &agent.Agent{
-		Tools:         registry,
-		Guard:         g,
-		Frontend:      fe,
-		State:         state,
-		Prompt:        buildPrompt(settings, cwd),
-		CompactCfg:    compactConfig(settings),
-		CompactPrompt: settings.AutoCompactPrompt,
-		Home:          home,
+		Tools:      registry,
+		Guard:      g,
+		Frontend:   fe,
+		State:      state,
+		Prompt:     buildPrompt(settings, cwd),
+		CompactCfg: compactConfig(settings),
+		Home:       home,
 	}
 	a.RegisterSubagentTool()
 
@@ -904,6 +891,7 @@ func main() {
 				fail("Could not load saved config", err)
 				return
 			}
+			reloaded = reloaded.WithDefaults()
 			settings = reloaded
 			m.SetSettings(reloaded)
 			// No turn has run yet, so the new prompt and theme apply now.

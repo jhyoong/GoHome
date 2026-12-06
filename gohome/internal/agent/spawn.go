@@ -150,14 +150,13 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 	childState := NewSessionState(child, cw, a.State.Client())
 	childState.SetModelSettings(ms)
 	childAgent := &Agent{
-		Tools:         a.Tools.Without("subagent"),
-		Guard:         a.Guard,
-		Frontend:      childFE,
-		State:         childState,
-		Prompt:        prompt,
-		CompactCfg:    a.CompactCfg,
-		CompactPrompt: a.CompactPrompt,
-		Home:          a.Home,
+		Tools:      a.Tools.Without("subagent"),
+		Guard:      a.Guard,
+		Frontend:   childFE,
+		State:      childState,
+		Prompt:     prompt,
+		CompactCfg: a.CompactCfg,
+		Home:       a.Home,
 	}
 
 	// Add the task as the child's next user message. start marks where this

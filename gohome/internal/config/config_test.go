@@ -472,22 +472,6 @@ func TestLoad_AutoCompactZeroPreservesGlobal(t *testing.T) {
 	}
 }
 
-func TestEffectiveRenderThrottleMs(t *testing.T) {
-	cases := []struct {
-		in, want int
-	}{
-		{0, DefaultRenderThrottleMs},
-		{-1, 0},
-		{-100, 0},
-		{50, 50},
-	}
-	for _, c := range cases {
-		if got := EffectiveRenderThrottleMs(c.in); got != c.want {
-			t.Errorf("EffectiveRenderThrottleMs(%d) = %d, want %d", c.in, got, c.want)
-		}
-	}
-}
-
 func TestLoad_CacheSudoPasswordDefaultsFalse(t *testing.T) {
 	dir := t.TempDir()
 	gPath := writeJSON(t, dir, "global.json", Settings{})
@@ -624,17 +608,6 @@ func TestLoad_WebSearchAbsentIsNil(t *testing.T) {
 	}
 	if merged.WebSearch != nil {
 		t.Errorf("WebSearch: got %+v, want nil", merged.WebSearch)
-	}
-}
-
-func TestWebSearchConfig_Effective(t *testing.T) {
-	e := WebSearchConfig{}.Effective()
-	if e.MaxResults != 5 || e.FetchMaxBytes != 50000 {
-		t.Errorf("defaults: got %+v", e)
-	}
-	e = WebSearchConfig{MaxResults: 7, FetchMaxBytes: 100}.Effective()
-	if e.MaxResults != 7 || e.FetchMaxBytes != 100 {
-		t.Errorf("set values: got %+v", e)
 	}
 }
 
@@ -889,19 +862,6 @@ func TestLoad_AutoCompactModeChecked(t *testing.T) {
 		if _, err := Load(g, ""); err != nil {
 			t.Errorf("mode %q: %v", mode, err)
 		}
-	}
-}
-
-func TestSettings_Compaction(t *testing.T) {
-	got := Settings{AutoCompact: true}.Compaction()
-	want := Compaction{Enabled: true, Mode: CompactModePercentage, TriggerPct: DefaultAutoCompactPct, Leftover: DefaultAutoCompactLeftover}
-	if got != want {
-		t.Errorf("defaults: got %+v, want %+v", got, want)
-	}
-	got = Settings{AutoCompactMode: "leftover", AutoCompactPct: 0.5, AutoCompactLeftover: 1000, AutoCompactPrompt: "p"}.Compaction()
-	want = Compaction{Mode: CompactModeLeftover, TriggerPct: 0.5, Leftover: 1000, Prompt: "p"}
-	if got != want {
-		t.Errorf("set values: got %+v, want %+v", got, want)
 	}
 }
 

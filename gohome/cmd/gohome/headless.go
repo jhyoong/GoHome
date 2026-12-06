@@ -175,14 +175,13 @@ func runHeadless(r headlessRun) int {
 	}
 
 	a := &agent.Agent{
-		Tools:         r.registry,
-		Guard:         g,
-		Frontend:      hfe,
-		State:         state,
-		Prompt:        buildPrompt(r.settings, r.cwd),
-		CompactCfg:    compactConfig(r.settings),
-		CompactPrompt: r.settings.AutoCompactPrompt,
-		Home:          r.home,
+		Tools:      r.registry,
+		Guard:      g,
+		Frontend:   hfe,
+		State:      state,
+		Prompt:     buildPrompt(r.settings, r.cwd),
+		CompactCfg: compactConfig(r.settings),
+		Home:       r.home,
 	}
 	a.RegisterSubagentTool()
 
