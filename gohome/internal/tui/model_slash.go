@@ -108,10 +108,7 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 			if err != nil {
 				m.statusMsg = fmt.Sprintf("/new: %v", err)
 			} else {
-				m.getOrCreateSession(id, 0)
-				m.focused = id
-				m.mainID = id
-				m.cursor = 0
+				m.dropOtherSessions(id)
 				m.statusMsg = "New session: " + id
 			}
 		} else {
@@ -156,6 +153,9 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 					id = resolvedID
 				}
 			}
+			// Drop the old views first. LoadResumedSession then adds the
+			// loaded children to the one kept view.
+			m.dropOtherSessions(id)
 			m.LoadResumedSession(id, history, children)
 			m.statusMsg = "Resumed: " + id
 		})
@@ -345,6 +345,24 @@ func (m *Model) LoadResumedSession(id string, history []common.Message, children
 	m.cursor = len(sv.Timeline) - 1
 	m.chat.ScrollToBottom()
 	m.rebuildViewport()
+}
+
+// dropOtherSessions removes every session view except keep, which becomes the
+// focused main session. It creates the view for keep if there is none. The
+// kept view starts on its last entry, following the bottom. Used by /new and
+// /resume so views of earlier sessions do not pile up.
+func (m *Model) dropOtherSessions(keep string) {
+	sv := m.getOrCreateSession(keep, 0)
+	sv.Depth = 0
+	sv.viewSaved = false
+	m.sessions = map[string]*SessionView{keep: sv}
+	m.order = []string{keep}
+	m.childToParent = map[string]string{}
+	m.focused = keep
+	m.mainID = keep
+	m.cursor = len(sv.Timeline) - 1
+	m.rebuildViewport()
+	m.chat.SetScrollState(chatScroll{Auto: true})
 }
 
 // isSlashCommand reports whether text starts with a known slash command.

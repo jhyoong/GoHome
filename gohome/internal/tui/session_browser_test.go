@@ -178,3 +178,20 @@ func TestSessionBrowserKeepsFullAgeAtNarrowWidth(t *testing.T) {
 		}
 	}
 }
+
+// The delete confirm line is cut to the screen width (item 70).
+func TestDeleteConfirmFitsWidth(t *testing.T) {
+	listings := []session.Listing{{ID: "long01", Title: strings.Repeat("a", 40), LastActive: time.Now()}}
+	sb := NewSessionBrowser(listings)
+	sb.SetOnDelete(func(session.Listing) bool { return false })
+	sb.HandleInput(tea.KeyMsg{Type: tea.KeyCtrlD})
+	lines := sb.Render(50)
+	if !strings.Contains(StripAnsi(strings.Join(lines, "\n")), "delete?") {
+		t.Fatalf("no confirm line:\n%s", strings.Join(lines, "\n"))
+	}
+	for _, line := range lines {
+		if w := VisualWidth(line); w > 50 {
+			t.Errorf("line width %d > 50: %q", w, StripAnsi(line))
+		}
+	}
+}

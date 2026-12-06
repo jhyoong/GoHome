@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/jhyoong/GoHome/gohome/internal/tui/style"
@@ -490,7 +491,7 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 	if !e.Expanded {
 		if pv := previewLines(e.ToolResult, maxPreviewLines); len(pv) > 0 {
 			for _, pl := range pv {
-				for _, wl := range WrapText(pl, bodyW) {
+				for _, wl := range wrapKeepIndent(pl, bodyW) {
 					add(text(wl))
 				}
 			}
@@ -507,7 +508,7 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 		}
 		if e.ToolResult != "" {
 			add(tlTheme.Hint.Render("result:"))
-			for _, l := range WrapText(expandTabs(e.ToolResult, 4), max(bodyW-2, 1)) {
+			for _, l := range wrapKeepIndent(e.ToolResult, max(bodyW-2, 1)) {
 				add("  " + text(l))
 			}
 		}
@@ -783,4 +784,44 @@ func renderToolHeader(e TimelineEntry, maxWidth int) string {
 		line = TruncateText(line, maxWidth)
 	}
 	return line
+}
+
+// wrapKeepIndent wraps like WrapText but keeps the leading whitespace of each
+// line, also on its wrapped continuation lines. Tabs are expanded first. An
+// indent as wide as the width is dropped so the text still fits.
+func wrapKeepIndent(s string, width int) []string {
+	var out []string
+	for _, line := range strings.Split(expandTabs(s, 4), "\n") {
+		rest := strings.TrimLeft(line, " ")
+		indent := line[:len(line)-len(rest)]
+		if len(indent) >= width {
+			indent = ""
+		}
+		for _, l := range WrapText(rest, width-len(indent)) {
+			out = append(out, indent+l)
+		}
+	}
+	return out
+}
+
+// maxDisplayToolOutput is the most tool output kept in the timeline.
+const maxDisplayToolOutput = 64 * 1024
+
+// capToolOutput keeps the first and last half of maxDisplayToolOutput bytes
+// of s, with a line between them that tells how much was left out. Shorter
+// strings are returned unchanged. Cuts fall on UTF-8 boundaries.
+func capToolOutput(s string) string {
+	if len(s) <= maxDisplayToolOutput {
+		return s
+	}
+	half := maxDisplayToolOutput / 2
+	head := half
+	for head > 0 && !utf8.RuneStart(s[head]) {
+		head--
+	}
+	tail := len(s) - half
+	for tail < len(s) && !utf8.RuneStart(s[tail]) {
+		tail++
+	}
+	return fmt.Sprintf("%s\n… %d bytes not shown …\n%s", s[:head], tail-head, s[tail:])
 }

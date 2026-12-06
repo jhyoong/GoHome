@@ -314,3 +314,68 @@ func TestLoadResumedChildViewEntries(t *testing.T) {
 		t.Errorf("Task = %q, want first", sv.Task)
 	}
 }
+
+func TestNewDropsChildViews(t *testing.T) {
+	m := New(nil, "main0")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m.SetSlashCallbacks(SlashCallbacks{
+		NewSession: func() (string, error) { return "main1", nil },
+	})
+	m.getOrCreateSession("main0-sub-1", 1)
+	m.childToParent["main0-sub-1"] = "main0"
+	m.setFocus("main0-sub-1")
+
+	typeRunes(m, "/new")
+	pressKey(m, tea.KeyEnter)
+
+	assertOnlyMain(t, m, "main1")
+}
+
+func TestResumeDropsOldViews(t *testing.T) {
+	m := New(nil, "main0")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m.SetSlashCallbacks(SlashCallbacks{
+		ListSessions: func() ([]session.Listing, error) {
+			return []session.Listing{{ID: "p1", Title: "parent"}}, nil
+		},
+		ResumeSession: func(id string) (string, []common.Message, []*session.Session, error) {
+			return id, resumedParentHistory(), resumedChildren(), nil
+		},
+	})
+	m.getOrCreateSession("main0-sub-1", 1)
+	m.childToParent["main0-sub-1"] = "main0"
+	m.setFocus("main0-sub-1")
+
+	typeRunes(m, "/resume")
+	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyEnter)
+
+	if _, ok := m.sessions["main0"]; ok {
+		t.Error("old main view kept")
+	}
+	if _, ok := m.sessions["main0-sub-1"]; ok {
+		t.Error("old child view kept")
+	}
+	if m.focused != "p1" || m.mainID != "p1" {
+		t.Errorf("focused %q main %q", m.focused, m.mainID)
+	}
+	assertResumedChildren(t, m, "p1")
+	_ = m.View()
+}
+
+func assertOnlyMain(t *testing.T, m *Model, id string) {
+	t.Helper()
+	if len(m.sessions) != 1 || m.sessions[id] == nil {
+		t.Errorf("sessions = %v, want only %q", m.sessions, id)
+	}
+	if len(m.order) != 1 || m.order[0] != id {
+		t.Errorf("order = %v", m.order)
+	}
+	if len(m.childToParent) != 0 {
+		t.Errorf("childToParent = %v", m.childToParent)
+	}
+	if m.focused != id || m.mainID != id {
+		t.Errorf("focused %q main %q, want %q", m.focused, m.mainID, id)
+	}
+	_ = m.View()
+}

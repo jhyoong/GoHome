@@ -64,7 +64,7 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		isErr := false
 		toolUseID := ""
 		if ev.Result != nil {
-			content = sanitizeText(ev.Result.Content)
+			content = capToolOutput(sanitizeText(ev.Result.Content))
 			isErr = ev.Result.IsError
 			toolUseID = ev.Result.ToolUseID
 		}
@@ -255,10 +255,10 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		}
 
 	case agent.EventSessionSwapped:
-		m.focused = ev.SessionID
 		m.mainID = ev.SessionID
 		// The view may have been created above with the child default depth.
 		m.getOrCreateSession(ev.SessionID, 0).Depth = 0
+		m.setFocus(ev.SessionID)
 		m.statusMsg = "Switched to session: " + ev.SessionID
 
 	case agent.EventError:

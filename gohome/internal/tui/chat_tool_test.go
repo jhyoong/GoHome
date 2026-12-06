@@ -164,3 +164,49 @@ func TestChat_CountLinesMatchesRenderWithTools(t *testing.T) {
 		t.Errorf("countLines = %d, len(Render) = %d", got, want)
 	}
 }
+
+func TestPreviewKeepsIndent(t *testing.T) {
+	res := "func main() {\n\tprintln(\"new\")\n}"
+	e := TimelineEntry{Kind: KindTool, ToolName: "shell", Text: `{"command":"cat main.go"}`, ToolResult: res, Status: "success"}
+	want := "    println(\"new\")"
+	if got := strings.Join(stripAll(renderOne(e, 80)), "\n"); !strings.Contains(got, want) {
+		t.Errorf("collapsed lost indent:\n%s", got)
+	}
+	e.Expanded = true
+	if got := strings.Join(stripAll(renderOne(e, 80)), "\n"); !strings.Contains(got, want) {
+		t.Errorf("expanded lost indent:\n%s", got)
+	}
+}
+
+func TestWrapKeepIndentWraps(t *testing.T) {
+	for _, l := range wrapKeepIndent("    "+strings.Repeat("word ", 20), 20) {
+		if VisualWidth(l) > 20 {
+			t.Errorf("line too wide: %q", l)
+		}
+	}
+}
+
+func TestCapToolOutput(t *testing.T) {
+	small := strings.Repeat("x", 1024)
+	if capToolOutput(small) != small {
+		t.Error("small input changed")
+	}
+	var sb strings.Builder
+	for sb.Len() < 200*1024 {
+		sb.WriteString("line of output ")
+		sb.WriteString(strings.Repeat("y", sb.Len()%37))
+		sb.WriteString("\n")
+	}
+	in := sb.String()
+	out := capToolOutput(in)
+	if len(out) > maxDisplayToolOutput+100 {
+		t.Errorf("len = %d", len(out))
+	}
+	half := maxDisplayToolOutput / 2
+	if !strings.HasPrefix(out, in[:half]) || !strings.HasSuffix(out, in[len(in)-half:]) {
+		t.Error("head or tail not kept")
+	}
+	if !strings.Contains(out, "bytes not shown") {
+		t.Error("no marker")
+	}
+}
