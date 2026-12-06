@@ -270,3 +270,17 @@ func TestEnterOnSkippedSubagent(t *testing.T) {
 		t.Errorf("status = %q, want %q", got, "This subagent did not start")
 	}
 }
+
+// macOS keeps Ctrl+Left/Right for Spaces, so Ctrl+Shift+Left/Right also
+// switch views.
+func TestCtrlShiftArrowsSwitchViews(t *testing.T) {
+	m := longView(t, 80, 24)
+	pressKey(m, tea.KeyCtrlShiftRight)
+	if m.focused != "main-sub-1" {
+		t.Fatalf("after Ctrl+Shift+Right focused = %q, want main-sub-1", m.focused)
+	}
+	pressKey(m, tea.KeyCtrlShiftLeft)
+	if m.focused != "main" {
+		t.Fatalf("after Ctrl+Shift+Left focused = %q, want main", m.focused)
+	}
+}

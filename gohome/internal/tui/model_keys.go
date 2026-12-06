@@ -88,10 +88,15 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
 
 	switch msg.Type {
-	case tea.KeyCtrlRight:
+	// macOS keeps Ctrl+Left/Right for switching Spaces, so Ctrl+Shift+Left/Right
+	// does the same.
+	case tea.KeyCtrlRight, tea.KeyCtrlShiftRight:
 		m.focusNext()
-	case tea.KeyCtrlLeft:
+	case tea.KeyCtrlLeft, tea.KeyCtrlShiftLeft:
 		m.focusPrev()
+	case tea.KeyShiftTab:
+		m.toggleAuto()
+		return m, nil
 	case tea.KeyCtrlH:
 		helpH := m.winH - m.stripHeight() - statusHeight - 2
 		if helpH < 1 {

@@ -45,15 +45,7 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 	case "/quit":
 		return tea.Quit
 	case "/auto":
-		m.SetAuto(!m.auto)
-		if m.auto {
-			m.statusMsg = "AUTO mode ON"
-		} else {
-			m.statusMsg = "AUTO mode OFF"
-		}
-		if m.onAutoChange != nil {
-			m.onAutoChange(m.auto)
-		}
+		m.toggleAuto()
 	case "/yolo":
 		m.SetYolo(!m.yolo)
 		if m.yolo {
@@ -405,4 +397,18 @@ func lowerFirst(s string) string {
 		return s
 	}
 	return strings.ToLower(s[:1]) + s[1:]
+}
+
+// toggleAuto flips AUTO mode for /auto and Shift+Tab, shows the new state and
+// tells the guard.
+func (m *Model) toggleAuto() {
+	m.SetAuto(!m.auto)
+	if m.auto {
+		m.statusMsg = "AUTO mode ON"
+	} else {
+		m.statusMsg = "AUTO mode OFF"
+	}
+	if m.onAutoChange != nil {
+		m.onAutoChange(m.auto)
+	}
 }

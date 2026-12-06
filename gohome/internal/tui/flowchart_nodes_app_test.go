@@ -101,7 +101,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "ui_new", Area: "user_input", Label: "/new: start a new session (refused while running)", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/new"}},
 		{ID: "ui_yolo", Area: "user_input", Label: "/yolo: toggle yolo mode", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/yolo"},
 			Screen: &fcScreen{Marker: "YOLO mode ON", Build: slashScreen("/yolo", nil)}},
-		{ID: "ui_auto", Area: "user_input", Label: "/auto: toggle auto mode", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/auto"},
+		{ID: "ui_auto", Area: "user_input", Label: "/auto or Shift+Tab: toggle auto mode", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/auto"},
 			Screen: &fcScreen{Marker: "AUTO mode ON", Build: slashScreen("/auto", nil)}},
 		{ID: "ui_mouse", Area: "user_input", Label: "/mouse: toggle mouse capture", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/mouse"}},
 		{ID: "ui_cancel", Area: "user_input", Label: "/cancel: cancel the run (or 'Nothing to cancel')", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/cancel"}},

@@ -184,7 +184,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_yolo[&quot;/yolo: toggle yolo mode&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
   click ui_yolo &quot;#screen-ui_yolo&quot;
   class ui_yolo hasScreen
-  ui_auto[&quot;/auto: toggle auto mode&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
+  ui_auto[&quot;/auto or Shift+Tab: toggle auto mode&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
   click ui_auto &quot;#screen-ui_auto&quot;
   class ui_auto hasScreen
   ui_mouse[&quot;/mouse: toggle mouse capture&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
@@ -648,7 +648,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ui_yolo__from &quot;#area-user_input&quot;
   class ui_yolo__from ext
   ui_yolo__from --&gt;|guard setting| g_yolo
-  ui_auto__from[&quot;User input: /auto: toggle auto mode -#gt;&quot;]
+  ui_auto__from[&quot;User input: /auto or Shift+Tab: toggle auto mode -#gt;&quot;]
   click ui_auto__from &quot;#area-user_input&quot;
   class ui_auto__from ext
   ui_auto__from --&gt;|guard setting| g_auto
@@ -1177,8 +1177,9 @@ look at @pars<span style="color:#1a1b1e;background:#d4d4d4"> </span>
   Ctrl+A / E    Start / end of input line
   Ctrl+D        Pop last queued message
   Ctrl+H        Show this help
-  Ctrl+Right    Focus next session
-  Ctrl+Left     Focus prev session
+  Ctrl+Right    Focus next session (Mac: Ctrl+Shift+Right)
+  Ctrl+Left     Focus prev session (Mac: Ctrl+Shift+Left)
+  Shift+Tab     Toggle AUTO mode
   PgUp/PgDown   Scroll chat (or this help)
   Up/Down       Move timeline cursor / scroll this help
   Enter         Submit input / toggle tool detail / open subagent
@@ -1204,7 +1205,6 @@ Slash commands
   /auto         Toggle AUTO mode (classifier approves safe calls)
   /yolo         Toggle YOLO mode (skip approvals)
   /model        Switch model
-  /cancel       Cancel current turn
 Esc to close · Press down for more
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_tokens"><h2>/tokens: token usage overlay</h2>
@@ -1275,7 +1275,7 @@ Actions:
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%) · <span style="color:#cd3131;font-weight:bold">[YOLO]</span></pre></section>
-<section id="screen-ui_auto"><h2>/auto: toggle auto mode</h2>
+<section id="screen-ui_auto"><h2>/auto or Shift+Tab: toggle auto mode</h2>
 <p>User input · <code>internal/tui.(*Model).handleSlashCommand</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch">AUTO mode ON
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
