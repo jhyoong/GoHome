@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -164,5 +165,70 @@ func TestLayoutEntryAt(t *testing.T) {
 		if idx, off := l.entryAt(c.line); idx != c.idx || off != c.off {
 			t.Errorf("entryAt(%d) = %d,%d want %d,%d", c.line, idx, off, c.idx, c.off)
 		}
+	}
+}
+
+func scrollTestChat(n int) (*ChatComponent, *[]TimelineEntry) {
+	tl := make([]TimelineEntry, n)
+	for i := range tl {
+		tl[i] = TimelineEntry{Kind: KindAssistant, Text: fmt.Sprintf("entry%d ", i) + strings.Repeat("word ", 60)}
+	}
+	c := NewChat(&tl, 10)
+	return c, &tl
+}
+
+func topEntry(c *ChatComponent, width int) (int, int) {
+	c.Render(width)
+	return c.lay.entryAt(c.scrollTop)
+}
+
+func TestResizeKeepsTopEntry(t *testing.T) {
+	c, _ := scrollTestChat(50)
+	lay := c.layout(120)
+	c.Render(120)
+	target := lay.starts[20] + 1
+	c.ScrollUp(c.lay.total) // leave auto-scroll
+	c.ScrollDown(target)
+	if i, off := topEntry(c, 120); i != 20 || off != 1 {
+		t.Fatalf("before resize: entry %d line %d", i, off)
+	}
+	i, off := topEntry(c, 60)
+	want := 1
+	if n := c.lay.counts[20]; want > n-1 {
+		want = n - 1
+	}
+	if i != 20 || off != want {
+		t.Errorf("after resize: entry %d line %d, want 20 line %d", i, off, want)
+	}
+}
+
+func TestScrollStateRoundTrip(t *testing.T) {
+	c, _ := scrollTestChat(50)
+	lay := c.layout(120)
+	c.Render(120)
+	c.ScrollUp(c.lay.total)
+	c.ScrollDown(lay.starts[20])
+	c.Render(120)
+	s := c.ScrollState()
+	if s.Auto || s.Entry != 20 {
+		t.Fatalf("state = %+v", s)
+	}
+
+	d, _ := scrollTestChat(50)
+	d.SetScrollState(s)
+	if i, _ := topEntry(d, 60); i != 20 {
+		t.Errorf("restored top entry = %d, want 20", i)
+	}
+
+	d.SetScrollState(chatScroll{Entry: 999, Line: 999})
+	d.Render(60)
+	lay = d.lay
+	if got := lay.starts[49] + lay.counts[49] - 1; d.scrollTop != min(got, lay.total-10) {
+		t.Errorf("clamped scrollTop = %d", d.scrollTop)
+	}
+
+	d.SetScrollState(chatScroll{Entry: 5, Line: 999})
+	if i, off := topEntry(d, 60); i != 5 || off != d.lay.counts[5]-1 {
+		t.Errorf("line clamp: entry %d line %d", i, off)
 	}
 }

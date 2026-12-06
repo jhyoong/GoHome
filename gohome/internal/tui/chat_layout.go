@@ -103,3 +103,66 @@ func (l *chatLayout) entryAt(line int) (idx, offset int) {
 	}
 	return i, line - l.starts[i]
 }
+
+// chatScroll is a width-independent reading position. When Auto is false the
+// top visible line is line Line of entry Entry.
+type chatScroll struct {
+	Auto        bool
+	Entry, Line int
+}
+
+// ScrollState returns the current reading position, measured against the most
+// recent layout.
+func (c *ChatComponent) ScrollState() chatScroll {
+	if c.autoScroll {
+		return chatScroll{Auto: true}
+	}
+	if c.pending != nil {
+		return *c.pending
+	}
+	if c.lay == nil {
+		return chatScroll{}
+	}
+	idx, off := c.lay.entryAt(c.scrollTop)
+	if idx < 0 {
+		return chatScroll{}
+	}
+	if off >= c.lay.counts[idx] {
+		off = c.lay.counts[idx] - 1
+	}
+	return chatScroll{Entry: idx, Line: off}
+}
+
+// SetScrollState restores a reading position. It takes effect on the next
+// Render, at whatever width that render uses.
+func (c *ChatComponent) SetScrollState(s chatScroll) {
+	c.autoScroll = s.Auto
+	if s.Auto {
+		c.pending = nil
+		return
+	}
+	c.pending = &s
+}
+
+// lineOf returns the line for a saved position, clamping Entry to the last
+// entry and Line to the entry's last line.
+func (l *chatLayout) lineOf(s chatScroll) int {
+	i := s.Entry
+	if i >= len(l.counts) {
+		i = len(l.counts) - 1
+	}
+	for i >= 0 && l.counts[i] == 0 {
+		i--
+	}
+	if i < 0 {
+		return 0
+	}
+	line := s.Line
+	if line >= l.counts[i] {
+		line = l.counts[i] - 1
+	}
+	if line < 0 {
+		line = 0
+	}
+	return l.starts[i] + line
+}
