@@ -600,9 +600,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_classify[&quot;Classifier verdict #40;request retried at most autoMode.maxClassifierRetries times, limited by autoMode.maxTokens and autoMode.timeoutMs; verdict matched case-insensitively#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
   g_auto_recheck[&quot;Auto mode still on after the classifier? If /auto turned it off, ignore the verdict and use the normal prompt&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
   g_auto_safe[&quot;Safe: allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
-  g_auto_flagged[&quot;Dangerous, no classifier, or classifier failed: prompt with the reason&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
+  g_auto_flagged[&quot;Dangerous: prompt shows #quot;Classifier: #lt;reason#gt;#quot; below the command, with no suggested pattern&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
   click g_auto_flagged &quot;#screen-g_auto_flagged&quot;
   class g_auto_flagged hasScreen
+  g_auto_failed[&quot;No classifier, or classifier failed #40;timeout names autoMode.timeoutMs; other errors name the model and time#41;: prompt shows #quot;Classifier failed: #lt;why#gt;#quot;&lt;br/&gt;&lt;small&gt;internal/autoclass.#40;*Classifier#41;.Classify&lt;/small&gt;&quot;]
+  click g_auto_failed &quot;#screen-g_auto_failed&quot;
+  class g_auto_failed hasScreen
   g_classify_cancel[&quot;Cancelled during classifier: guard error&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
   g_sudo[&quot;Allowed sudo command: ask for the password only&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.askSudoPassword&lt;/small&gt;&quot;]
   g_sudo_result[&quot;Password given: allow; else deny, deny and continue, or refuse&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.askSudoPassword&lt;/small&gt;&quot;]
@@ -677,11 +680,13 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_auto --&gt;|off| g_suggest
   g_classify --&gt;|verdict| g_auto_recheck
   g_auto_recheck --&gt;|on, safe| g_auto_safe
-  g_auto_recheck --&gt;|on, dangerous or failed| g_auto_flagged
+  g_auto_recheck --&gt;|on, dangerous| g_auto_flagged
+  g_auto_recheck --&gt;|on, failed| g_auto_failed
   g_auto_recheck --&gt;|turned off| g_suggest
   g_classify --&gt;|cancelled| g_classify_cancel
   g_auto_safe --&gt;|sudo| g_sudo
-  g_auto_flagged --&gt; g_suggest
+  g_auto_flagged --&gt; g_prompt
+  g_auto_failed --&gt; g_suggest
   g_suggest --&gt; g_prompt
   a_req__to[&quot;-#gt; TUI approval handling: Approval request reaches the TUI&quot;]
   click a_req__to &quot;#area-tui_approval&quot;
@@ -1458,15 +1463,31 @@ Cancelled
 <span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-g_auto_flagged"><h2>Dangerous, no classifier, or classifier failed: prompt with the reason</h2>
-<p>Guard · <code>internal/guard.(*Guard).classify</code> · <a href="#area-guard">back to Guard</a></p>
+<section id="screen-g_auto_flagged"><h2>Dangerous: prompt shows &quot;Classifier: &lt;reason&gt;&quot; below the command, with no suggested pattern</h2>
+<p>Guard · <code>internal/guard.(*Guard).check</code> · <a href="#area-guard">back to Guard</a></p>
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
 <span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> <span style="color:#f14c4c;font-weight:bold">Auto mode: deletes a directory recursively</span>                                 <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> shell: rm -rf build/                                                       <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> <span style="font-weight:bold">Classifier:</span> deletes a directory recursively                                <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  rm*  (e edit)                                          <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [2] Allow always  (e edit)                                               <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-g_auto_failed"><h2>No classifier, or classifier failed (timeout names autoMode.timeoutMs; other errors name the model and time): prompt shows &quot;Classifier failed: &lt;why&gt;&quot;</h2>
+<p>Guard · <code>internal/autoclass.(*Classifier).Classify</code> · <a href="#area-guard">back to Guard</a></p>
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
+<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> <span style="font-weight:bold">Classifier failed:</span> no answer from local-model within 30s; raise            <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> autoMode.timeoutMs                                                         <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [2] Allow always  go test*  (e edit)                                     <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>

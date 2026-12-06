@@ -164,11 +164,27 @@ func TestSnapshots(t *testing.T) {
 		reply := make(chan guard.ApprovalDecision, 1)
 		m = apply(m, tui.ApprovalReqMsg{
 			Req: guard.ApprovalRequest{
+				SessionID:  "main",
+				Tool:       "shell",
+				Input:      []byte(`{"command":"rm -rf .git"}`),
+				AutoReason: "deletes the .git directory",
+			},
+			Reply: reply,
+		})
+		golden.RequireEqual(t, []byte(m.View()))
+	})
+
+	// (d4) Auto mode, but the classifier failed.
+	t.Run("auto_error_approval_prompt", func(t *testing.T) {
+		m := newSized()
+		reply := make(chan guard.ApprovalDecision, 1)
+		m = apply(m, tui.ApprovalReqMsg{
+			Req: guard.ApprovalRequest{
 				SessionID:        "main",
 				Tool:             "shell",
-				Input:            []byte(`{"command":"rm -rf .git"}`),
-				SuggestedPattern: "rm*",
-				AutoReason:       "deletes the .git directory",
+				Input:            []byte(`{"command":"make deploy"}`),
+				SuggestedPattern: "^make",
+				AutoError:        "no answer from local-openai within 30s; raise autoMode.timeoutMs",
 			},
 			Reply: reply,
 		})

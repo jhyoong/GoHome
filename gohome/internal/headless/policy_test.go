@@ -81,6 +81,14 @@ func TestPolicy_AutoRefusesWithReason(t *testing.T) {
 		"Refused: this call is not allowed by the headless approval policy (auto): deletes files. Try a different approach that does not need it.")
 }
 
+func TestPolicy_AutoRefusesWithClassifierError(t *testing.T) {
+	fe := NewFrontend("x", false, &bytes.Buffer{}, Options{Policy: PolicyAuto})
+	req := plainReq()
+	req.AutoError = "no answer from m within 30s; raise autoMode.timeoutMs"
+	wantRefuse(t, mustApprove(t, fe, req),
+		"Refused: this call is not allowed by the headless approval policy (auto): classifier failed: no answer from m within 30s; raise autoMode.timeoutMs. Try a different approach that does not need it.")
+}
+
 func TestPolicy_YoloAllows(t *testing.T) {
 	fe := NewFrontend("x", false, &bytes.Buffer{}, Options{Policy: PolicyYolo})
 	dec := mustApprove(t, fe, plainReq())
@@ -152,6 +160,7 @@ func TestAsk_WritesRequestAndReadsAllow(t *testing.T) {
 	fe := askFrontend(`{"type":"approval_response","id":"tu1","decision":"allow","sudo_password":"x"}`+"\n", &out, Options{})
 	req := plainReq()
 	req.AutoReason = "r"
+	req.AutoError = "e"
 	req.Dir = "/p/sub"
 	dec := mustApprove(t, fe, req)
 	if dec.Outcome != guard.AllowOnce || dec.SudoPassword != "x" {
@@ -165,7 +174,7 @@ func TestAsk_WritesRequestAndReadsAllow(t *testing.T) {
 	want := map[string]any{
 		"type": "approval_request", "id": "tu1", "session_id": "s1", "tool": "shell",
 		"summary": "rm -rf build", "needs_sudo_password": false, "password_only": false, "auto_reason": "r",
-		"dir": "/p/sub",
+		"auto_error": "e", "dir": "/p/sub",
 	}
 	for k, v := range want {
 		if l[k] != v {

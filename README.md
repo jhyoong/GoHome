@@ -422,7 +422,7 @@ The suggested pattern for **Allow always** is the exact full command (ending in 
 
 `/yolo` skips all approval prompts without writing whitelist entries. For `sudo` commands, yolo still opens the password dialog (password only, no approval menu). Writes to gohome config files still prompt in yolo mode.
 
-`/auto` (or `--auto`) sends each tool call that is not denylisted or whitelisted to a classifier: one extra LLM request that answers "safe" or "dangerous". Safe calls run with no prompt. Dangerous calls show the normal approval prompt with an `Auto mode:` line giving the reason. The verdict is matched without regard to case or surrounding spaces, so `"Safe"` counts as safe. If you turn auto mode off while a classifier call is running, its verdict is ignored and the call goes to the normal approval prompt. If the classifier fails (error, timeout, or a reply it cannot read), the call goes to the prompt; it is never allowed by default. `read` and `subagent` skip the classifier. `web_search` and `web_fetch` go to the classifier, because a query or URL can carry data out of the machine. Auto and yolo cannot both be on. The classifier uses the active model unless `autoMode.model` is set (see the `autoMode` settings under [Quickstart](#1-create-gohomesettingsjson)). Classifier tokens are not counted in `/tokens`. In headless mode, use `--approve=auto` instead of `--auto`.
+`/auto` (or `--auto`) sends each tool call that is not denylisted or whitelisted to a classifier: one extra LLM request that answers "safe" or "dangerous". Safe calls run with no prompt. Dangerous calls show the normal approval prompt with a `Classifier:` line below the command giving the reason. These prompts offer no suggested "Allow always" pattern, because a broad pattern such as `rm*` would skip the classifier for every matching call; press `e` to type one. The verdict is matched without regard to case or surrounding spaces, so `"Safe"` counts as safe. If you turn auto mode off while a classifier call is running, its verdict is ignored and the call goes to the normal approval prompt. If the classifier fails (error, timeout, or a reply it cannot read), the call goes to the prompt with a `Classifier failed:` line; it is never allowed by default. A timeout names `autoMode.timeoutMs`; other failures name the classifier model and how long it ran. `read` and `subagent` skip the classifier. `web_search` and `web_fetch` go to the classifier, because a query or URL can carry data out of the machine. Auto and yolo cannot both be on. The classifier uses the active model unless `autoMode.model` is set (see the `autoMode` settings under [Quickstart](#1-create-gohomesettingsjson)). Classifier tokens are not counted in `/tokens`. In headless mode, use `--approve=auto` instead of `--auto`.
 
 ### Whitelist file format
 
@@ -491,8 +491,10 @@ The denylist applies in every policy. `--yolo` with a different `--approve` valu
 **Ask protocol.** gohome writes one line to stdout:
 
 ```json
-{"type":"approval_request","id":"<tool use id>","session_id":"...","tool":"shell","summary":"...","input":{},"needs_sudo_password":false,"password_only":false,"auto_reason":"","dir":""}
+{"type":"approval_request","id":"<tool use id>","session_id":"...","tool":"shell","summary":"...","input":{},"needs_sudo_password":false,"password_only":false,"auto_reason":"","auto_error":"","dir":""}
 ```
+
+`auto_reason` is the classifier's reason when it flagged the call. `auto_error` says why auto mode could not judge the call (the classifier failed or none is configured). Both are empty otherwise.
 
 `dir` is the shell folder when it is not the project folder, and empty otherwise. Shell commands and relative paths in the call use it.
 

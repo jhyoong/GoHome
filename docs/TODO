@@ -10,7 +10,7 @@ Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details. 
 ## 3. Slow local LLMs
 
 - [ ] 96. Token estimate when the server sends no usage, a pre-turn size check, and a `/compact` command. (The compaction failure notice is done.)
-- [ ] 74, 77, 78. Auto-mode classifier fixes: latency, reason placement, broad "Allow always" pattern.
+- [ ] 74. Auto mode adds about 2 seconds to each tool call that is not whitelisted.
 - [ ] 81. Compaction on local-openai is flaky.
 - [ ] Headless `--prompt` (not `--verbose`) prints no notices, so an endless retry shows nothing on the terminal.
 

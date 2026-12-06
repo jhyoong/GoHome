@@ -25,8 +25,10 @@ var (
 func fcGuardNodes() ([]fcNode, []fcEdge) {
 	autoReq := fcShellReq
 	autoReq.Summary, autoReq.Input = "rm -rf build/", []byte(`{"command":"rm -rf build/"}`)
-	autoReq.SuggestedPattern = "rm*"
+	autoReq.SuggestedPattern = ""
 	autoReq.AutoReason = "deletes a directory recursively"
+	autoErrReq := fcShellReq
+	autoErrReq.AutoError = "no answer from local-model within 30s; raise autoMode.timeoutMs"
 	pwOnly := fcSudoReq
 	pwOnly.PasswordOnly = true
 	dirReq := fcShellReq
@@ -48,8 +50,10 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{ID: "g_classify", Area: "guard", Label: "Classifier verdict (request retried at most autoMode.maxClassifierRetries times, limited by autoMode.maxTokens and autoMode.timeoutMs; verdict matched case-insensitively)", Anchor: "internal/guard.(*Guard).classify"},
 		{ID: "g_auto_recheck", Area: "guard", Label: "Auto mode still on after the classifier? If /auto turned it off, ignore the verdict and use the normal prompt", Anchor: "internal/guard.(*Guard).check"},
 		{ID: "g_auto_safe", Area: "guard", Label: "Safe: allow", Anchor: "internal/guard.(*Guard).check", Covers: []string{"reason:auto_safe"}},
-		{ID: "g_auto_flagged", Area: "guard", Label: "Dangerous, no classifier, or classifier failed: prompt with the reason", Anchor: "internal/guard.(*Guard).classify",
+		{ID: "g_auto_flagged", Area: "guard", Label: "Dangerous: prompt shows \"Classifier: <reason>\" below the command, with no suggested pattern", Anchor: "internal/guard.(*Guard).check",
 			Screen: &fcScreen{Marker: "deletes a directory recursively", Build: fcApproval(autoReq)}},
+		{ID: "g_auto_failed", Area: "guard", Label: "No classifier, or classifier failed (timeout names autoMode.timeoutMs; other errors name the model and time): prompt shows \"Classifier failed: <why>\"", Anchor: "internal/autoclass.(*Classifier).Classify",
+			Screen: &fcScreen{Marker: "Classifier failed:", Build: fcApproval(autoErrReq)}},
 		{ID: "g_classify_cancel", Area: "guard", Label: "Cancelled during classifier: guard error", Anchor: "internal/guard.(*Guard).classify"},
 		{ID: "g_sudo", Area: "guard", Label: "Allowed sudo command: ask for the password only", Anchor: "internal/guard.(*Guard).askSudoPassword"},
 		{ID: "g_sudo_result", Area: "guard", Label: "Password given: allow; else deny, deny and continue, or refuse", Anchor: "internal/guard.(*Guard).askSudoPassword"},
@@ -108,11 +112,13 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{"g_auto", "g_suggest", "off"},
 		{"g_classify", "g_auto_recheck", "verdict"},
 		{"g_auto_recheck", "g_auto_safe", "on, safe"},
-		{"g_auto_recheck", "g_auto_flagged", "on, dangerous or failed"},
+		{"g_auto_recheck", "g_auto_flagged", "on, dangerous"},
+		{"g_auto_recheck", "g_auto_failed", "on, failed"},
 		{"g_auto_recheck", "g_suggest", "turned off"},
 		{"g_classify", "g_classify_cancel", "cancelled"},
 		{"g_auto_safe", "g_sudo", "sudo"},
-		{"g_auto_flagged", "g_suggest", ""},
+		{"g_auto_flagged", "g_prompt", ""},
+		{"g_auto_failed", "g_suggest", ""},
 		{"g_suggest", "g_prompt", ""},
 		{"g_sudo", "a_req", "password only"},
 		{"g_sudo", "g_sudo_result", ""},

@@ -83,7 +83,11 @@ func (f *Frontend) RequestApproval(ctx context.Context, req guard.ApprovalReques
 		}
 		return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: pw}, nil
 	case PolicyAuto:
-		return refuse(policyRefusedMsg(PolicyAuto, req.AutoReason)), nil
+		reason := req.AutoReason
+		if req.AutoError != "" {
+			reason = "classifier failed: " + req.AutoError
+		}
+		return refuse(policyRefusedMsg(PolicyAuto, reason)), nil
 	default:
 		return refuse(policyRefusedMsg(f.opts.Policy, "")), nil
 	}
@@ -99,6 +103,7 @@ type approvalRequestLine struct {
 	NeedsSudoPassword bool            `json:"needs_sudo_password"`
 	PasswordOnly      bool            `json:"password_only"`
 	AutoReason        string          `json:"auto_reason"`
+	AutoError         string          `json:"auto_error"`
 	// Dir is the shell folder when it is not the project folder, else "".
 	Dir string `json:"dir"`
 }
@@ -125,6 +130,7 @@ func (f *Frontend) askCaller(ctx context.Context, req guard.ApprovalRequest) (gu
 		NeedsSudoPassword: req.NeedsSudoPassword && pw == "",
 		PasswordOnly:      req.PasswordOnly,
 		AutoReason:        req.AutoReason,
+		AutoError:         req.AutoError,
 		Dir:               req.Dir,
 	})
 	if err != nil {
