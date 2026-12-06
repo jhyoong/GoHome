@@ -83,7 +83,7 @@ func TestShellDir_ExitKeepsCodeAndDir(t *testing.T) {
 	skipOnWindows(t)
 	_, sub, sess, ctx := dirFixture(t)
 	res := runShell(t, ctx, ShellTool{}, map[string]any{"command": "cd sub && exit 3"})
-	if !strings.HasPrefix(res.Content, "exit 3\n") {
+	if !strings.HasPrefix(res.Content, "[exit code 3]\n") {
 		t.Errorf("content = %q, want exit 3", res.Content)
 	}
 	if sess.Dir() != sub {
@@ -154,8 +154,8 @@ func TestShellDir_MissingDirResets(t *testing.T) {
 func TestShellDir_NoSessionNoTracking(t *testing.T) {
 	skipOnWindows(t)
 	res := runShell(t, context.Background(), ShellTool{}, map[string]any{"command": "cd /"})
-	if res.Content != "exit 0\n" {
-		t.Errorf("content = %q, want %q", res.Content, "exit 0\n")
+	if res.Content != "[exit code 0]\n" {
+		t.Errorf("content = %q, want %q", res.Content, "[exit code 0]\n")
 	}
 }
 
@@ -165,14 +165,14 @@ func TestShellDir_Windows(t *testing.T) {
 	}
 	_, sub, sess, ctx := dirFixture(t)
 	res := runShell(t, ctx, ShellTool{}, map[string]any{"command": "Set-Location sub; exit 3"})
-	if !strings.HasPrefix(res.Content, "exit 3") {
+	if !strings.HasPrefix(res.Content, "[exit code 3]") {
 		t.Errorf("content = %q, want exit 3", res.Content)
 	}
 	if !strings.EqualFold(realPath(t, sess.Dir()), sub) {
 		t.Errorf("Dir = %q, want %q", sess.Dir(), sub)
 	}
 	res = runShell(t, ctx, ShellTool{}, map[string]any{"command": "Write-Output 'ok'"})
-	if !strings.HasPrefix(res.Content, "exit 0") {
+	if !strings.HasPrefix(res.Content, "[exit code 0]") {
 		t.Errorf("content = %q, want exit 0", res.Content)
 	}
 	if !strings.EqualFold(realPath(t, sess.Dir()), sub) {

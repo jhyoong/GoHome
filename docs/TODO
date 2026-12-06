@@ -2,22 +2,6 @@
 
 Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details.
 
-## Impt
-
-- [x] Shortcut for auto mode: Shift+Tab toggles it (branch feat/auto-shortcut-view-keys).
-- [x] Ctrl+Left/Right on Mac: macOS keeps these for Spaces. Ctrl+Shift+Left/Right added. Needs a manual check in VS Code on Mac.
-
-## Other impt
-
-1. [x] system prompt configs: split into sections (identity, tools, style, environment, append), each optional; `/systemprompt` and `--show-system-prompt` show the result (ADR-019, branch feat/system-prompt-sections).
-2. [x] config wizard: repairs a global settings file that fails to load (backup, Keep current, carry-over), and has steps for model options, web search, system prompt and theme (ADR-020, branch feat/config-wizard-repair).
-
-## CPU and RAM (non-render)
-
-- [x] 97. Each subagent spawn and `/resume` parses every session file. Child files are found by name, listing stops after the title, and replay skips messages before the last compaction (branch perf/cpu-ram-scans).
-- [x] 100. File search starts a process on every keystroke. The `find` fallback fails on Windows. Search waits 150 ms after typing, `fd` gets `-F`, and the fallback is a Go folder walk (branch perf/cpu-ram-scans).
-- [x] 101. Remove the per-wire `sse.go` adapters. Translators read SSE frames directly; read errors keep their type (branch perf/cpu-ram-scans).
-
 ## Structure and CI
 
 - [ ] 102. Split `main.go`. One system prompt, one compaction config, one client builder, one `WithDefaults()`.
@@ -26,15 +10,15 @@ Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details.
 
 ## Smaller items
 
-- [ ] 41. Sudo detection matches inside quoted strings.
-- [ ] 71. Whitelist `web_fetch` by domain.
-- [ ] 72. `web_fetch` ignores the page charset.
+- [x] 41. Sudo detection matches inside quoted strings.
+- [x] 71. Whitelist `web_fetch` by domain.
+- [x] 72. `web_fetch` ignores the page charset.
 
 ## Testing gaps
 
-- [ ] 19. The approval-prompt control-character warning was not tested manually.
-- [ ] 20. Bare `rm -rf /` forms were not run live.
-- [ ] 105. `TestE2EShellTool` is flaky.
+- [ ] 19. The approval-prompt control-character warning was not tested manually. Blocked: the models send control characters as escaped text (2026-12-07).
+- [x] 20. Bare `rm -rf /` forms were not run live. `inference/denylist-test.sh` runs them with a small local model in throwaway containers: 11 of 12 forms refused; the model never sends `\rm -rf /` as written.
+- [x] 105. `TestE2EShellTool` is flaky. The `exit N` result line confused the model; it is now `[exit code N]`.
 
 ## UI: what is left (GOAL.md item 8)
 

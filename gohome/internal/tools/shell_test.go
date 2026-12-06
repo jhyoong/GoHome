@@ -36,8 +36,8 @@ func TestBash_EchoHello(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("unexpected IsError: %s", res.Content)
 	}
-	if !strings.Contains(res.Content, "exit 0") {
-		t.Errorf("expected 'exit 0' in content, got %q", res.Content)
+	if !strings.Contains(res.Content, "[exit code 0]") {
+		t.Errorf("expected exit 0 in content, got %q", res.Content)
 	}
 	if !strings.Contains(res.Content, "hello") {
 		t.Errorf("expected 'hello' in content, got %q", res.Content)
@@ -52,8 +52,8 @@ func TestBash_NonZeroExit(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("unexpected IsError for non-zero exit (should be normal result): %s", res.Content)
 	}
-	if !strings.Contains(res.Content, "exit 1") {
-		t.Errorf("expected 'exit 1' in content, got %q", res.Content)
+	if !strings.Contains(res.Content, "[exit code 1]") {
+		t.Errorf("expected exit 1 in content, got %q", res.Content)
 	}
 }
 
@@ -195,7 +195,7 @@ func TestBash_SudoPreauth_CorrectPasswordRunsCommand(t *testing.T) {
 	}
 	installFakeSudo(t)
 	res := execBashWithSudo(t, "goodpass", "sudo -n head -3 /etc/shadow")
-	if !strings.HasPrefix(res.Content, "exit 0\n") {
+	if !strings.HasPrefix(res.Content, "[exit code 0]\n") {
 		t.Errorf("want exit 0, got %q", res.Content)
 	}
 	if !strings.Contains(res.Content, "fake-sudo: -n head -3 /etc/shadow") {
@@ -209,7 +209,7 @@ func TestBash_SudoPreauth_WrongPasswordSkipsCommand(t *testing.T) {
 	}
 	installFakeSudo(t)
 	res := execBashWithSudo(t, "badpass", "echo ran")
-	if !strings.HasPrefix(res.Content, "exit 1\n") {
+	if !strings.HasPrefix(res.Content, "[exit code 1]\n") {
 		t.Errorf("want exit 1, got %q", res.Content)
 	}
 	if !strings.Contains(res.Content, SudoPreauthFailedMarker) {
@@ -252,7 +252,7 @@ func TestBash_SudoPreauth_ExitCodePreserved(t *testing.T) {
 	}
 	installFakeSudo(t)
 	res := execBashWithSudo(t, "goodpass", "echo a\nsh -c 'exit 7'")
-	if !strings.HasPrefix(res.Content, "exit 7\n") {
+	if !strings.HasPrefix(res.Content, "[exit code 7]\n") {
 		t.Errorf("want exit 7, got %q", res.Content)
 	}
 }
@@ -315,7 +315,7 @@ func TestBash_SudoPreauth_TrailingBackslash(t *testing.T) {
 	}
 	installFakeSudo(t)
 	res := execBashWithSudo(t, "goodpass", `echo a \`)
-	if !strings.HasPrefix(res.Content, "exit 0\n") {
+	if !strings.HasPrefix(res.Content, "[exit code 0]\n") {
 		t.Errorf("want exit 0, got %q", res.Content)
 	}
 	// A joined "exit $?" would be echoed as an argument.

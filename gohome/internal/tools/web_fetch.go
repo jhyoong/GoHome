@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"time"
 	"unicode/utf8"
+
+	"golang.org/x/net/html/charset"
 )
 
 const (
@@ -137,6 +139,21 @@ func (w WebFetchTool) client() *http.Client {
 	}
 }
 
+// decodeCharset converts body to UTF-8. The charset comes from the
+// Content-Type header, then a BOM or an HTML meta tag, then a guess. On
+// error the body is returned unchanged.
+func decodeCharset(body []byte, ctype string) []byte {
+	r, err := charset.NewReader(bytes.NewReader(body), ctype)
+	if err != nil {
+		return body
+	}
+	out, err := io.ReadAll(r)
+	if err != nil {
+		return body
+	}
+	return out
+}
+
 func fetchFail(format string, a ...any) (Result, error) {
 	return Result{IsError: true, Content: "web_fetch: " + fmt.Sprintf(format, a...)}, nil
 }
@@ -196,11 +213,13 @@ func (w WebFetchTool) Execute(ctx context.Context, in json.RawMessage, sink Prog
 	var title, text string
 	switch {
 	case mt == "text/html" || mt == "application/xhtml+xml":
-		title, text, err = htmlToText(bytes.NewReader(body))
+		title, text, err = htmlToText(bytes.NewReader(decodeCharset(body, ctype)))
 		if err != nil {
 			return fetchFail("parsing html: %v", err)
 		}
-	case strings.HasPrefix(mt, "text/") || mt == "application/json" || mt == "application/xml":
+	case strings.HasPrefix(mt, "text/"):
+		text = string(decodeCharset(body, ctype))
+	case mt == "application/json" || mt == "application/xml":
 		text = string(body)
 	default:
 		return fetchFail("unsupported content type %q", mt)

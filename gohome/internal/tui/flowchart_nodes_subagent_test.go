@@ -34,7 +34,7 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 		{ID: "x_shell_sudo", Area: "tools", Label: "sudo command: password checked first (sudo -v); wrong password clears the cached one", Anchor: "internal/tools.wrapSudoPreauth"},
 		{ID: "x_web", Area: "tools", Label: "web_search and web_fetch are registered only when webSearch is configured", Anchor: "cmd/gohome.main"},
 		{ID: "x_web_search", Area: "tools", Label: "web_search: SearXNG query", Anchor: "internal/tools.(WebSearchTool).Execute", Covers: []string{"tool:web_search"}},
-		{ID: "x_web_fetch", Area: "tools", Label: "web_fetch: private addresses blocked; page text truncated at the byte limit", Anchor: "internal/tools.(WebFetchTool).Execute", Covers: []string{"tool:web_fetch"}},
+		{ID: "x_web_fetch", Area: "tools", Label: "web_fetch: private addresses blocked; page decoded to UTF-8; text truncated at the byte limit", Anchor: "internal/tools.(WebFetchTool).Execute", Covers: []string{"tool:web_fetch"}},
 		{ID: "x_subagent", Area: "tools", Label: "subagent: task required; runs a child agent", Anchor: "internal/tools.(*subagentTool).Execute", Covers: []string{"tool:subagent"}},
 
 		// Subagents.

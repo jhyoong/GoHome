@@ -158,15 +158,16 @@ func TestSnapshots(t *testing.T) {
 		golden.RequireEqual(t, []byte(m.View()))
 	})
 
-	// (d1) With a web_fetch approval prompt (no pattern editing).
+	// (d1) With a web_fetch approval prompt (host to allow always).
 	t.Run("web_fetch_approval_prompt", func(t *testing.T) {
 		m := newSized()
 		reply := make(chan guard.ApprovalDecision, 1)
 		m = apply(m, tui.ApprovalReqMsg{
 			Req: guard.ApprovalRequest{
-				SessionID: "main",
-				Tool:      "web_fetch",
-				Input:     []byte(`{"url":"https://example.com/docs"}`),
+				SessionID:        "main",
+				Tool:             "web_fetch",
+				Input:            []byte(`{"url":"https://example.com/docs"}`),
+				SuggestedPattern: "example.com",
 			},
 			Reply: reply,
 		})

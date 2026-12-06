@@ -140,7 +140,9 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 	// 6. Ask the frontend for approval. A call the classifier flagged gets no
 	// suggested pattern: accepting a broad one such as rm* would skip the
 	// classifier for every matching call, since the whitelist runs first.
-	if req.AutoReason == "" {
+	// A web_fetch host is narrow, and an empty one would allow every URL, so
+	// web_fetch always gets its host.
+	if req.AutoReason == "" || tool == "web_fetch" {
 		req.SuggestedPattern = Suggest(tool, input)
 	}
 	return g.promptFrontend(ctx, sessionID, req)

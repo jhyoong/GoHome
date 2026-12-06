@@ -501,16 +501,18 @@ The suggested pattern for **Allow always** is the exact full command (ending in 
 
 ### Whitelist file format
 
-`whitelist.json` has two lists. The global and project files are merged.
+`whitelist.json` has three lists. The global and project files are merged.
 
 ```json
 {
   "tools": ["read"],
-  "shell": ["^git status$", "^ls"]
+  "shell": ["^git status$", "^ls"],
+  "webFetchHosts": ["docs.python.org", "*.github.com"]
 }
 ```
 
-- `tools` lists tool names that are always allowed (`read`, `write`, `edit`, `subagent`, `web_search`, `web_fetch`). For example, `{"tools": ["web_search"]}` allows web searches without a prompt. `web_fetch` cannot be limited by domain; allowing it allows every URL. The shell tool is checked through `shell` instead.
+- `tools` lists tool names that are always allowed (`read`, `write`, `edit`, `subagent`, `web_search`, `web_fetch`). For example, `{"tools": ["web_search"]}` allows web searches without a prompt. `"web_fetch"` here allows every URL; use `webFetchHosts` to allow only some hosts. The shell tool is checked through `shell` instead.
+- `webFetchHosts` lists hosts that `web_fetch` may fetch from without a prompt. A rule is an exact host (`docs.python.org`) or `*.` and a domain (`*.github.com`), which matches every subdomain but not the domain itself. Case, the port and a trailing dot are ignored. Rules with a scheme, path or port, and wildcards as broad as `*.com`, are refused. For a `web_fetch` call, **Allow always** saves the URL's host; press `e` to change it, or clear it to allow every URL. Only the requested URL is checked: if an allowed host redirects to another host, the redirect is followed without a prompt.
 - `shell` lists regexes matched against the shell command. A leading `^` is added when missing. A match must be followed by a space or the end of the command, so `^ls` allows `ls -la` but not `lsof`. Commands that contain `;`, `&`, `|`, `<`, `>`, a backtick, `$(` or a newline are never auto-approved. Invalid regexes are skipped with a log warning.
 
 Some rules are refused, because they would let the model run any code:

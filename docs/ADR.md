@@ -566,3 +566,26 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Moving to a new settings shape takes one wizard run, and the values that still work are offered.
 - Key order in the saved file can change (as in ADR-007).
 - Only the model, system prompt and theme are applied after a repair save. Other carried-over settings (shell, web search tools, auto mode, compaction) apply after a restart, and a notice says so.
+
+## ADR-021: web_fetch is whitelisted by host, and only the requested URL is checked
+
+- Date: 2026-12-06
+- Status: Implemented
+- Goal: `docs/GOAL.md` goal 6 (web search)
+
+### Context
+
+- The whitelist matched `web_fetch` by tool name only. **Allow always** on one URL allowed every URL, so the choice was a prompt for each fetch or no check at all (follow-up 71).
+
+### Decision
+
+- The whitelist file gets a `webFetchHosts` list. A rule is an exact host or `*.` and a domain of at least two labels, which matches subdomains only. Rules are stored lowercased with no trailing dot. Rules with a scheme, path, port or userinfo are refused at load (with a notice) and in the **Allow always** editor.
+- A call is allowed when `tools` lists `web_fetch` (every URL, as before) or when the URL's host matches a rule. The host is read with `url.Parse` and `Hostname()`, as the tool does, so `https://allowed.com@evil.com/` is checked as `evil.com`. The port is ignored.
+- **Allow always** on `web_fetch` suggests the URL's host. The user can edit it (`e`) or clear it, which saves `web_fetch` to `tools` (every URL). A call the auto classifier flagged still gets the host suggestion, because the empty fallback is broader.
+- Rejected: regex host rules like `shell` rules. Hosts are a closed format, and a plain list is easier to read and harder to get wrong.
+- Redirects are not checked against the rules. Rejected: refusing redirects to hosts outside the rules. It would need the guard decision passed into the tool.
+
+### Consequences
+
+- An allowed host with an open redirect can send a fetch to any public host without a prompt. Private and local addresses stay blocked by the tool on every hop.
+- `tools: ["web_fetch"]` keeps its old meaning, so existing whitelist files work as before.

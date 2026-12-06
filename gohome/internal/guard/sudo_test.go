@@ -53,6 +53,19 @@ func TestIsSudoCommand(t *testing.T) {
 		{"var assignment only", "FOO=sudo ls", false},
 		{"nice as argument", "echo nice sudoers", false},
 		{"path ending in sudo as argument", "ls /usr/bin/sudo", false},
+		{"sudo inside single quotes", "echo 'a; sudo b'", false},
+		{"sudo inside double quotes", `echo "a; sudo b"`, false},
+		{"sudo inside ansi-c quotes", `echo $'it\'s; sudo b'`, false},
+		{"escaped quote then sudo inside quotes", `echo \"x; echo "a; sudo b"`, false},
+		{"escaped quote inside double quotes", `echo "a \" ; sudo b"`, false},
+		{"sudo after quoted text", "echo 'a; b'; sudo ls", true},
+		{"quoted sudo word", "'sudo' ls", true},
+		{"double quoted sudo word", `"sudo" ls`, true},
+		{"sudo in substitution inside double quotes", `echo "$(sudo cat /etc/shadow)"`, true},
+		{"sudo in backticks inside double quotes", "echo \"`sudo id`\"", true},
+		{"quoted parens inside substitution", `echo "$(echo ')'; sudo id)"`, true},
+		{"var with sudo path", "SUDO=/usr/bin/sudo make install", false},
+		{"unbalanced quote", "echo 'a; sudo b", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -71,4 +84,14 @@ func TestIsSudoCommandOn_Windows(t *testing.T) {
 	if !isSudoCommandOn("linux", "sudo ls") || !isSudoCommandOn("darwin", "sudo ls") {
 		t.Error("unix: sudo must be detected")
 	}
+}
+
+// FuzzIsSudoCommand checks that the quote scanner never panics.
+func FuzzIsSudoCommand(f *testing.F) {
+	for _, s := range []string{"echo 'a; sudo b'", `echo "$(sudo id)"`, "echo \"`sudo id`\"", `$'\'`, `"$(`, "\"`", `'`, `\`} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		IsSudoCommand(s)
+	})
 }

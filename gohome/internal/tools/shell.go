@@ -57,6 +57,7 @@ func (s ShellTool) Description() string {
 		"Environment variables do not carry over. "+
 		"Default timeout is %d ms; max is %d ms. "+
 		"stdout and stderr are merged. "+
+		"The result starts with a line [exit code N] added by the tool; the command output follows it. "+
 		"Long output keeps the first and last %d KiB. "+
 		"Non-zero exit codes are reported as normal results, not errors. "+
 		"Timeout or kill failures return IsError.",
@@ -288,7 +289,7 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage, sink Progres
 	}
 
 	captured := strings.TrimRight(captureBuf.String(), "\n")
-	content := fmt.Sprintf("exit %d\n%s", exitCode, captured)
+	content := fmt.Sprintf("[exit code %d]\n%s", exitCode, captured)
 	if captured != "" {
 		content += "\n"
 	}

@@ -583,8 +583,20 @@ func TestE2EShellTool(t *testing.T) {
 	}
 	if !strings.Contains(lastText, "gohome-shell-test") {
 		t.Errorf("assistant reply should contain 'gohome-shell-test', got: %q", lastText)
+		logHistory(t, sess.History)
 	}
 	t.Logf("assistant replied: %q", lastText)
+}
+
+// logHistory logs every block of history, to show what the model did when a
+// check fails.
+func logHistory(t *testing.T, history []common.Message) {
+	t.Helper()
+	for i, msg := range history {
+		for _, b := range msg.Content {
+			t.Logf("history[%d] %s %s: text=%q input=%s result=%q", i, msg.Role, b.Kind, b.Text, b.InputJSON, b.ResultText)
+		}
+	}
 }
 
 func TestE2EWriteReadChain(t *testing.T) {

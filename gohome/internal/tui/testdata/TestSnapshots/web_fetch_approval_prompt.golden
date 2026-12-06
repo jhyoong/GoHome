@@ -2,7 +2,7 @@
 │ web_fetch: https://example.com/docs                                        │
 │                                                                            │
 │ > [1] Allow once                                                           │
-│   [2] Allow always  (every web_fetch call)                                 │
+│   [2] Allow always  example.com  (e edit)                                  │
 │   [3] Deny and stop                                                        │
 │   [4] Deny and steer                                                       │
 │   [5] Deny and continue                                                    │

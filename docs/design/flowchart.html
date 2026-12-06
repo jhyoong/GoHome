@@ -533,7 +533,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_yolo__from &quot;#area-guard&quot;
   class g_yolo__from ext
   g_yolo__from --&gt;|allow| d_exec
-  g_whitelist__from[&quot;Guard: Whitelist allows? allow -#gt;&quot;]
+  g_whitelist__from[&quot;Guard: Whitelist allows #40;shell rule, tool name or web_fetch host#41;? allow -#gt;&quot;]
   click g_whitelist__from &quot;#area-guard&quot;
   class g_whitelist__from ext
   g_whitelist__from --&gt;|allow| d_exec
@@ -550,7 +550,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_once__from &quot;#area-guard&quot;
   class g_once__from ext
   g_once__from --&gt;|allow| d_exec
-  g_always__from[&quot;Guard: Allow always: save pattern to the project whitelist -#gt;&quot;]
+  g_always__from[&quot;Guard: Allow always: save pattern or host to the project whitelist -#gt;&quot;]
   click g_always__from &quot;#area-guard&quot;
   class g_always__from ext
   g_always__from --&gt;|allow| d_exec
@@ -607,7 +607,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click x_web_search__to &quot;#area-tools&quot;
   class x_web_search__to ext
   d_exec --&gt;|web_search| x_web_search__to
-  x_web_fetch__to[&quot;-#gt; Tools: web_fetch: private addresses blocked; page text truncated at the byte limit&quot;]
+  x_web_fetch__to[&quot;-#gt; Tools: web_fetch: private addresses blocked; page decoded to UTF-8; text truncated at the byte limit&quot;]
   click x_web_fetch__to &quot;#area-tools&quot;
   class x_web_fetch__to ext
   d_exec --&gt;|web_fetch| x_web_fetch__to
@@ -636,7 +636,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_config &quot;#screen-g_config&quot;
   class g_config hasScreen
   g_yolo[&quot;Yolo mode on? allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
-  g_whitelist[&quot;Whitelist allows? allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Whitelist#41;.Allows&lt;/small&gt;&quot;]
+  g_whitelist[&quot;Whitelist allows #40;shell rule, tool name or web_fetch host#41;? allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Whitelist#41;.Allows&lt;/small&gt;&quot;]
   g_auto[&quot;Auto mode on?&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.Auto&lt;/small&gt;&quot;]
   g_auto_skip[&quot;Tool on the skip list #40;read-only tools and subagent#41;: allow as auto_safe without asking the classifier&lt;br/&gt;&lt;small&gt;internal/guard.autoSkipTools&lt;/small&gt;&quot;]
   g_classify[&quot;Classifier verdict #40;request retried at most autoMode.maxClassifierRetries times, limited by autoMode.maxTokens and autoMode.timeoutMs; verdict matched case-insensitively#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
@@ -651,10 +651,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_classify_cancel[&quot;Cancelled during classifier: guard error&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
   g_sudo[&quot;Allowed sudo command: ask for the password only&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.askSudoPassword&lt;/small&gt;&quot;]
   g_sudo_result[&quot;Password given: allow; else deny, deny and continue, or refuse&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.askSudoPassword&lt;/small&gt;&quot;]
-  g_suggest[&quot;Suggest a whitelist pattern&lt;br/&gt;&lt;small&gt;internal/guard.Suggest&lt;/small&gt;&quot;]
+  g_suggest[&quot;Suggest a whitelist pattern #40;shell#41; or host #40;web_fetch#41;&lt;br/&gt;&lt;small&gt;internal/guard.Suggest&lt;/small&gt;&quot;]
   g_prompt[&quot;Ask the frontend #40;RequestApproval#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   g_once[&quot;Allow once&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
-  g_always[&quot;Allow always: save pattern to the project whitelist&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Whitelist#41;.AddProject&lt;/small&gt;&quot;]
+  g_always[&quot;Allow always: save pattern or host to the project whitelist&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Whitelist#41;.AddProject&lt;/small&gt;&quot;]
   g_always_once[&quot;Config write, or saving failed: treated as allow once&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   g_denied[&quot;Deny: the run stops&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   g_denied_steer[&quot;Deny with message: message becomes the tool result&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
@@ -885,7 +885,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   x_shell_sudo[&quot;sudo command: password checked first #40;sudo -v#41;; wrong password clears the cached one&lt;br/&gt;&lt;small&gt;internal/tools.wrapSudoPreauth&lt;/small&gt;&quot;]
   x_web[&quot;web_search and web_fetch are registered only when webSearch is configured&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   x_web_search[&quot;web_search: SearXNG query&lt;br/&gt;&lt;small&gt;internal/tools.#40;WebSearchTool#41;.Execute&lt;/small&gt;&quot;]
-  x_web_fetch[&quot;web_fetch: private addresses blocked; page text truncated at the byte limit&lt;br/&gt;&lt;small&gt;internal/tools.#40;WebFetchTool#41;.Execute&lt;/small&gt;&quot;]
+  x_web_fetch[&quot;web_fetch: private addresses blocked; page decoded to UTF-8; text truncated at the byte limit&lt;br/&gt;&lt;small&gt;internal/tools.#40;WebFetchTool#41;.Execute&lt;/small&gt;&quot;]
   x_subagent[&quot;subagent: task required; runs a child agent&lt;br/&gt;&lt;small&gt;internal/tools.#40;*subagentTool#41;.Execute&lt;/small&gt;&quot;]
   d_exec__from[&quot;Tool dispatch: Emit tool_started #40;spinner: Running #lt;tool#gt;: #lt;arg#gt; · #lt;elapsed#gt;#41;, then execute the tool #40;sudo password passed in the context#41; -#gt;&quot;]
   click d_exec__from &quot;#area-tool_dispatch&quot;
