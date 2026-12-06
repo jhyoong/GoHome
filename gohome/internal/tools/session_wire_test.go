@@ -21,7 +21,7 @@ func execReadWithCtx(t *testing.T, ctx context.Context, input any) Result {
 	t.Helper()
 	raw, _ := json.Marshal(input)
 	rt := &ReadTool{}
-	res, err := rt.Execute(ctx, raw, NullSink{})
+	res, err := rt.Execute(ctx, raw)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -32,7 +32,7 @@ func execEditWithCtx(t *testing.T, ctx context.Context, input any) Result {
 	t.Helper()
 	raw, _ := json.Marshal(input)
 	et := &EditTool{}
-	res, err := et.Execute(ctx, raw, NullSink{})
+	res, err := et.Execute(ctx, raw)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -106,7 +106,7 @@ func TestEdit_NoSessionSkipsCheck(t *testing.T) {
 		"new_string": "goodbye",
 	})
 	et := &EditTool{}
-	res, err := et.Execute(context.Background(), raw, NullSink{})
+	res, err := et.Execute(context.Background(), raw)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -120,7 +120,7 @@ func TestEdit_AfterWriteSucceeds(t *testing.T) {
 	ctx, _ := makeSessionCtx()
 
 	raw, _ := json.Marshal(map[string]any{"path": path, "content": "hello world\n"})
-	res, err := (&WriteTool{}).Execute(ctx, raw, NullSink{})
+	res, err := (&WriteTool{}).Execute(ctx, raw)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -172,7 +172,7 @@ func TestFileTools_RelativePathUsesShellDir(t *testing.T) {
 	ctx := WithSession(context.Background(), sess)
 
 	raw, _ := json.Marshal(map[string]any{"path": "a.txt", "content": "hello\n"})
-	res, err := WriteTool{}.Execute(ctx, raw, NullSink{})
+	res, err := WriteTool{}.Execute(ctx, raw)
 	if err != nil || res.IsError {
 		t.Fatalf("write: %v %s", err, res.Content)
 	}

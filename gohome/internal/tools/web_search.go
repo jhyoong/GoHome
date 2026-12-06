@@ -40,7 +40,7 @@ type webSearchInput struct {
 	MaxResults *int   `json:"max_results"`
 }
 
-func (w WebSearchTool) Execute(ctx context.Context, in json.RawMessage, sink ProgressSink) (Result, error) {
+func (w WebSearchTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {
 	var inp webSearchInput
 	if err := json.Unmarshal(in, &inp); err != nil {
 		return Result{IsError: true, Content: "web_search: invalid input: " + err.Error()}, nil

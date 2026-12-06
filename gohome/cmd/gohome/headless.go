@@ -150,7 +150,7 @@ func runHeadless(r headlessRun) int {
 	if jsonl {
 		hfe = headless.NewInteractiveFrontend(r.stdin, true, r.stdout, opts)
 	} else {
-		hfe = headless.NewFrontend(r.prompt, r.verbose, r.stdout, opts)
+		hfe = headless.NewFrontend(r.verbose, r.stdout, opts)
 	}
 	hfe.SetMainSession(r.sess.ID)
 

@@ -289,7 +289,7 @@ func (a *Agent) dispatchTool(
 	})
 
 	start := time.Now()
-	res, execErr := safeExecute(execCtx, tool, input, tools.NullSink{})
+	res, execErr := safeExecute(execCtx, tool, input)
 	elapsed = time.Since(start)
 	if execErr != nil {
 		slog.Debug("tool execution error", "tool", block.ToolName, "err", execErr)
@@ -303,7 +303,6 @@ func safeExecute(
 	ctx context.Context,
 	tool tools.Tool,
 	input json.RawMessage,
-	sink tools.ProgressSink,
 ) (result tools.Result, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -319,7 +318,7 @@ func safeExecute(
 			err = nil
 		}
 	}()
-	return tool.Execute(ctx, input, sink)
+	return tool.Execute(ctx, input)
 }
 
 // recordToolResult persists a tool result, emits it to the frontend, and

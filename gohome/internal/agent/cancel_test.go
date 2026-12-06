@@ -114,7 +114,7 @@ type cancellingTool struct {
 func (c *cancellingTool) Name() string                 { return "write" }
 func (c *cancellingTool) Description() string          { return "cancelling tool" }
 func (c *cancellingTool) InputSchema() json.RawMessage { return json.RawMessage(`{}`) }
-func (c *cancellingTool) Execute(_ context.Context, _ json.RawMessage, _ tools.ProgressSink) (tools.Result, error) {
+func (c *cancellingTool) Execute(_ context.Context, _ json.RawMessage) (tools.Result, error) {
 	c.runs++
 	c.cancel()
 	return tools.Result{Content: "written"}, nil

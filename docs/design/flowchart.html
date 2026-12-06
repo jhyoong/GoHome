@@ -320,7 +320,6 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   t_toolcall[&quot;Tool call complete: shown as pending; invalid JSON is marked&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
   click t_toolcall &quot;#screen-t_toolcall&quot;
   class t_toolcall hasScreen
-  t_partial[&quot;Partial tool call: defined but never sent; unknown kinds are ignored&lt;br/&gt;&lt;small&gt;internal/llm/common.EventToolCallPartial&lt;/small&gt;&quot;]
   t_early_retry[&quot;Overloaded or transient server error, or stream ended early, before anything was shown: retry the turn while the retry policy allows #40;both wires#41;&lt;br/&gt;&lt;small&gt;internal/llm/common.RetryableStreamError&lt;/small&gt;&quot;]
   t_idle[&quot;No bytes for idleTimeoutMs #40;default 5 min#41;: idle timeout error, never retried&lt;br/&gt;&lt;small&gt;internal/llm/common.ErrStreamIdle&lt;/small&gt;&quot;]
   t_error[&quot;Stream error: shown, the run fails&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
@@ -397,7 +396,6 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   t_events --&gt;|thinking_done| t_think_done
   t_events --&gt;|redacted_thinking| t_redacted
   t_events --&gt;|tool_call_done| t_toolcall
-  t_events --&gt;|tool_call_partial| t_partial
   t_events --&gt;|overloaded or transient error| t_early_retry
   t_early_retry --&gt;|nothing shown, retries left| t_retry_notice
   t_early_retry --&gt;|content shown or no retries left| t_error

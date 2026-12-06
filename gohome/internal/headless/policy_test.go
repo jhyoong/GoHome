@@ -69,12 +69,12 @@ func TestParsePolicy(t *testing.T) {
 }
 
 func TestPolicy_DenyRefuses(t *testing.T) {
-	fe := NewFrontend("x", false, &bytes.Buffer{}, Options{Policy: PolicyDeny})
+	fe := NewFrontend(false, &bytes.Buffer{}, Options{Policy: PolicyDeny})
 	wantRefuse(t, mustApprove(t, fe, plainReq()), policyText("deny"))
 }
 
 func TestPolicy_AutoRefusesWithReason(t *testing.T) {
-	fe := NewFrontend("x", false, &bytes.Buffer{}, Options{Policy: PolicyAuto})
+	fe := NewFrontend(false, &bytes.Buffer{}, Options{Policy: PolicyAuto})
 	req := plainReq()
 	req.AutoReason = "deletes files"
 	wantRefuse(t, mustApprove(t, fe, req),
@@ -82,7 +82,7 @@ func TestPolicy_AutoRefusesWithReason(t *testing.T) {
 }
 
 func TestPolicy_AutoRefusesWithClassifierError(t *testing.T) {
-	fe := NewFrontend("x", false, &bytes.Buffer{}, Options{Policy: PolicyAuto})
+	fe := NewFrontend(false, &bytes.Buffer{}, Options{Policy: PolicyAuto})
 	req := plainReq()
 	req.AutoError = "no answer from m within 30s; raise autoMode.timeoutMs"
 	wantRefuse(t, mustApprove(t, fe, req),
@@ -90,7 +90,7 @@ func TestPolicy_AutoRefusesWithClassifierError(t *testing.T) {
 }
 
 func TestPolicy_YoloAllows(t *testing.T) {
-	fe := NewFrontend("x", false, &bytes.Buffer{}, Options{Policy: PolicyYolo})
+	fe := NewFrontend(false, &bytes.Buffer{}, Options{Policy: PolicyYolo})
 	dec := mustApprove(t, fe, plainReq())
 	if dec.Outcome != guard.AllowOnce {
 		t.Errorf("outcome = %v, want AllowOnce", dec.Outcome)
@@ -103,13 +103,13 @@ func TestPolicy_PasswordOnly(t *testing.T) {
 		req.NeedsSudoPassword = true
 		req.PasswordOnly = true
 
-		fe := NewFrontend("x", false, &bytes.Buffer{}, Options{Policy: p, SudoPassword: "pw"})
+		fe := NewFrontend(false, &bytes.Buffer{}, Options{Policy: p, SudoPassword: "pw"})
 		dec := mustApprove(t, fe, req)
 		if dec.Outcome != guard.AllowOnce || dec.SudoPassword != "pw" {
 			t.Errorf("%s with password: got %+v, want AllowOnce with pw", p, dec)
 		}
 
-		fe = NewFrontend("x", false, &bytes.Buffer{}, Options{Policy: p})
+		fe = NewFrontend(false, &bytes.Buffer{}, Options{Policy: p})
 		wantRefuse(t, mustApprove(t, fe, req), sudoText)
 	}
 }
@@ -119,7 +119,7 @@ func TestPolicy_ConfigWriteRefused(t *testing.T) {
 		req := plainReq()
 		req.Tool = "write"
 		req.ConfigWrite = true
-		fe := NewFrontend("x", false, &bytes.Buffer{}, Options{Policy: p})
+		fe := NewFrontend(false, &bytes.Buffer{}, Options{Policy: p})
 		wantRefuse(t, mustApprove(t, fe, req), configText)
 	}
 }
@@ -271,7 +271,7 @@ func refusedEvent() agent.Event {
 
 func TestEmit_ToolRefused_Plain(t *testing.T) {
 	var out, errOut bytes.Buffer
-	fe := NewFrontend("x", false, &out, Options{Policy: PolicyDeny, Stderr: &errOut})
+	fe := NewFrontend(false, &out, Options{Policy: PolicyDeny, Stderr: &errOut})
 	fe.Emit("s1", refusedEvent())
 	if fe.RefusedCount() != 1 {
 		t.Errorf("RefusedCount = %d, want 1", fe.RefusedCount())
@@ -283,7 +283,7 @@ func TestEmit_ToolRefused_Plain(t *testing.T) {
 
 func TestEmit_ToolRefused_Verbose(t *testing.T) {
 	var out, errOut bytes.Buffer
-	fe := NewFrontend("x", true, &out, Options{Policy: PolicyDeny, Stderr: &errOut})
+	fe := NewFrontend(true, &out, Options{Policy: PolicyDeny, Stderr: &errOut})
 	fe.Emit("s1", refusedEvent())
 	if fe.RefusedCount() != 1 {
 		t.Errorf("RefusedCount = %d, want 1", fe.RefusedCount())
@@ -327,7 +327,7 @@ func TestAsk_PasswordOnlyDenyContinues(t *testing.T) {
 
 func TestEmit_ToolRefused_MultiLineSummaryIsOneLine(t *testing.T) {
 	var out, errOut bytes.Buffer
-	fe := NewFrontend("x", false, &out, Options{Policy: PolicyDeny, Stderr: &errOut})
+	fe := NewFrontend(false, &out, Options{Policy: PolicyDeny, Stderr: &errOut})
 	ev := refusedEvent()
 	ev.Summary = "echo a\nrm -rf b\r\nls"
 	fe.Emit("s1", ev)
@@ -342,7 +342,7 @@ func noticeEvent(text string) agent.Event {
 
 func TestEmit_NoticePlainGoesToStderr(t *testing.T) {
 	var out, errOut bytes.Buffer
-	fe := NewFrontend("x", false, &out, Options{Stderr: &errOut})
+	fe := NewFrontend(false, &out, Options{Stderr: &errOut})
 	fe.SetMainSession("s1")
 	fe.Emit("s1", noticeEvent("Retrying in 4s (attempt 2): boom"))
 	fe.Emit("child", noticeEvent("line one\nline two"))
@@ -359,11 +359,11 @@ func TestEmit_NoticePlainGoesToStderr(t *testing.T) {
 func TestEmit_NoticeSilentOrVerbosePrintsNothing(t *testing.T) {
 	var out, errOut bytes.Buffer
 	// --silent passes no Stderr.
-	silent := NewFrontend("x", false, &out, Options{})
+	silent := NewFrontend(false, &out, Options{})
 	silent.Emit("s1", noticeEvent("n"))
 	silent.Emit("s1", refusedEvent())
 	// --verbose writes notices as JSON on stdout instead.
-	verbose := NewFrontend("x", true, &out, Options{Stderr: &errOut})
+	verbose := NewFrontend(true, &out, Options{Stderr: &errOut})
 	verbose.Emit("s1", noticeEvent("n"))
 	if errOut.Len() != 0 {
 		t.Errorf("stderr = %q, want empty", errOut.String())

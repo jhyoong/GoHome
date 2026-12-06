@@ -30,7 +30,7 @@ type fakeTool struct {
 func (f *fakeTool) Name() string                 { return f.name }
 func (f *fakeTool) Description() string          { return "fake tool" }
 func (f *fakeTool) InputSchema() json.RawMessage { return json.RawMessage(`{}`) }
-func (f *fakeTool) Execute(_ context.Context, _ json.RawMessage, _ tools.ProgressSink) (tools.Result, error) {
+func (f *fakeTool) Execute(_ context.Context, _ json.RawMessage) (tools.Result, error) {
 	if f.panics {
 		panic("intentional panic from fakeTool")
 	}
@@ -231,9 +231,9 @@ type trackingTool struct {
 	executed *bool
 }
 
-func (tr *trackingTool) Execute(ctx context.Context, in json.RawMessage, sink tools.ProgressSink) (tools.Result, error) {
+func (tr *trackingTool) Execute(ctx context.Context, in json.RawMessage) (tools.Result, error) {
 	*tr.executed = true
-	return tr.fakeTool.Execute(ctx, in, sink)
+	return tr.fakeTool.Execute(ctx, in)
 }
 
 // TestRun_DenySteer verifies that when the guard returns DenySteer:
@@ -408,7 +408,7 @@ type spyContextTool struct {
 func (s *spyContextTool) Name() string                 { return "spy" }
 func (s *spyContextTool) Description() string          { return "spy tool" }
 func (s *spyContextTool) InputSchema() json.RawMessage { return json.RawMessage(`{}`) }
-func (s *spyContextTool) Execute(ctx context.Context, in json.RawMessage, sink tools.ProgressSink) (tools.Result, error) {
+func (s *spyContextTool) Execute(ctx context.Context, in json.RawMessage) (tools.Result, error) {
 	if s.onExecute != nil {
 		s.onExecute(ctx)
 	}
@@ -708,9 +708,9 @@ type countingTool struct {
 	count *int
 }
 
-func (c *countingTool) Execute(ctx context.Context, in json.RawMessage, sink tools.ProgressSink) (tools.Result, error) {
+func (c *countingTool) Execute(ctx context.Context, in json.RawMessage) (tools.Result, error) {
 	*c.count++
-	return c.fakeTool.Execute(ctx, in, sink)
+	return c.fakeTool.Execute(ctx, in)
 }
 
 // TestRun_SteerInjection verifies that a mid-turn steer message is injected
@@ -1182,7 +1182,7 @@ type cdTool struct{ Sub string }
 func (cdTool) Name() string                 { return "cd" }
 func (cdTool) Description() string          { return "cd" }
 func (cdTool) InputSchema() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
-func (c cdTool) Execute(ctx context.Context, _ json.RawMessage, _ tools.ProgressSink) (tools.Result, error) {
+func (c cdTool) Execute(ctx context.Context, _ json.RawMessage) (tools.Result, error) {
 	s := tools.SessionFrom(ctx)
 	s.SetDir(filepath.Join(s.CWD(), c.Sub))
 	return tools.Result{Content: "ok"}, nil

@@ -466,7 +466,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ### Consequences
 
 - A swap function must never call a `SessionState` method that takes the lock (`Session()`, `Writer()`, `Model()` and others). That deadlocks the TUI.
-- A queued swap still runs after a cancelled run. `ClearPending` exists but has no caller (follow-up 103).
+- A queued swap still runs after a cancelled run. There is no way to drop a queued swap; the unused `ClearPending` was removed (follow-up 103).
 
 ## ADR-018: Mouse capture is always on, Enter opens a subagent, Left goes back, and Esc only cancels
 

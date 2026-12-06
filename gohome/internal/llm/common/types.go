@@ -60,13 +60,12 @@ func TokenLimitNotice(stopReason string) string {
 type EventKind string
 
 const (
-	EventTextDelta       EventKind = "text_delta"
-	EventToolCallPartial EventKind = "tool_call_partial"
-	EventToolCallDone    EventKind = "tool_call_done"
-	EventTurnDone        EventKind = "turn_done"
-	EventError           EventKind = "error"
-	EventThinkingDelta   EventKind = "thinking_delta"
-	EventThinkingDone    EventKind = "thinking_done"
+	EventTextDelta     EventKind = "text_delta"
+	EventToolCallDone  EventKind = "tool_call_done"
+	EventTurnDone      EventKind = "turn_done"
+	EventError         EventKind = "error"
+	EventThinkingDelta EventKind = "thinking_delta"
+	EventThinkingDone  EventKind = "thinking_done"
 	// EventRedactedThinking carries one whole redacted_thinking block in Data.
 	EventRedactedThinking EventKind = "redacted_thinking"
 )

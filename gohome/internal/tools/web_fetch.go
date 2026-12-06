@@ -158,7 +158,7 @@ func fetchFail(format string, a ...any) (Result, error) {
 	return Result{IsError: true, Content: "web_fetch: " + fmt.Sprintf(format, a...)}, nil
 }
 
-func (w WebFetchTool) Execute(ctx context.Context, in json.RawMessage, sink ProgressSink) (Result, error) {
+func (w WebFetchTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {
 	var inp webFetchInput
 	if err := json.Unmarshal(in, &inp); err != nil {
 		return fetchFail("invalid input: %v", err)

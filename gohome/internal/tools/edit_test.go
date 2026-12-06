@@ -27,7 +27,7 @@ func execEdit(t *testing.T, input any) Result {
 		t.Fatalf("marshal input: %v", err)
 	}
 	et := &EditTool{}
-	res, err := et.Execute(context.Background(), raw, NullSink{})
+	res, err := et.Execute(context.Background(), raw)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

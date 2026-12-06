@@ -53,7 +53,7 @@ type subagentInput struct {
 	ResumeID     string `json:"resume_id"`
 }
 
-func (t *subagentTool) Execute(ctx context.Context, in json.RawMessage, _ ProgressSink) (Result, error) {
+func (t *subagentTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {
 	var inp subagentInput
 	if err := json.Unmarshal(in, &inp); err != nil {
 		return Result{IsError: true, Content: fmt.Sprintf("subagent: invalid input: %v", err)}, nil

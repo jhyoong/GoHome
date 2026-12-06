@@ -39,7 +39,7 @@ type editInput struct {
 	ReplaceAll *bool  `json:"replace_all"`
 }
 
-func (et EditTool) Execute(ctx context.Context, in json.RawMessage, _ ProgressSink) (Result, error) {
+func (et EditTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {
 	var inp editInput
 	if err := json.Unmarshal(in, &inp); err != nil {
 		return Result{IsError: true, Content: "edit: invalid input: " + err.Error()}, nil

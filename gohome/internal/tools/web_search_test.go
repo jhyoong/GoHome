@@ -22,7 +22,7 @@ func (f *fakeBackend) Search(_ context.Context, q string, n int) ([]SearchHit, e
 
 func TestWebSearch_Format(t *testing.T) {
 	fb := &fakeBackend{hits: []SearchHit{{"T1", "https://a", "S1"}, {"T2", "https://b", ""}}}
-	res, err := WebSearchTool{Backend: fb, MaxResults: 5}.Execute(context.Background(), json.RawMessage(`{"query":"x"}`), nil)
+	res, err := WebSearchTool{Backend: fb, MaxResults: 5}.Execute(context.Background(), json.RawMessage(`{"query":"x"}`))
 	if err != nil || res.IsError {
 		t.Fatalf("unexpected: %v %+v", err, res)
 	}
@@ -49,7 +49,7 @@ func TestWebSearch_DefaultAndCapMaxResults(t *testing.T) {
 	for _, r := range rows {
 		t.Run(r.name, func(t *testing.T) {
 			fb := &fakeBackend{}
-			_, _ = WebSearchTool{Backend: fb, MaxResults: r.field}.Execute(context.Background(), json.RawMessage(r.in), nil)
+			_, _ = WebSearchTool{Backend: fb, MaxResults: r.field}.Execute(context.Background(), json.RawMessage(r.in))
 			if fb.n != r.want {
 				t.Fatalf("n=%d want %d", fb.n, r.want)
 			}
@@ -59,14 +59,14 @@ func TestWebSearch_DefaultAndCapMaxResults(t *testing.T) {
 
 func TestWebSearch_EmptyQuery(t *testing.T) {
 	fb := &fakeBackend{}
-	res, _ := WebSearchTool{Backend: fb, MaxResults: 5}.Execute(context.Background(), json.RawMessage(`{"query":"  "}`), nil)
+	res, _ := WebSearchTool{Backend: fb, MaxResults: 5}.Execute(context.Background(), json.RawMessage(`{"query":"  "}`))
 	if !res.IsError || !strings.Contains(res.Content, "query is required") {
 		t.Fatalf("got %+v", res)
 	}
 }
 
 func TestWebSearch_NoResults(t *testing.T) {
-	res, _ := WebSearchTool{Backend: &fakeBackend{}, MaxResults: 5}.Execute(context.Background(), json.RawMessage(`{"query":"x"}`), nil)
+	res, _ := WebSearchTool{Backend: &fakeBackend{}, MaxResults: 5}.Execute(context.Background(), json.RawMessage(`{"query":"x"}`))
 	if res.IsError || res.Content != `No results for "x".` {
 		t.Fatalf("got %+v", res)
 	}
@@ -74,7 +74,7 @@ func TestWebSearch_NoResults(t *testing.T) {
 
 func TestWebSearch_BackendError(t *testing.T) {
 	fb := &fakeBackend{err: errors.New("boom")}
-	res, _ := WebSearchTool{Backend: fb, MaxResults: 5}.Execute(context.Background(), json.RawMessage(`{"query":"x"}`), nil)
+	res, _ := WebSearchTool{Backend: fb, MaxResults: 5}.Execute(context.Background(), json.RawMessage(`{"query":"x"}`))
 	if !res.IsError || res.Content != "web_search: boom" {
 		t.Fatalf("got %+v", res)
 	}

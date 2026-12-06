@@ -34,7 +34,7 @@ type writeInput struct {
 	Content string `json:"content"`
 }
 
-func (WriteTool) Execute(ctx context.Context, in json.RawMessage, _ ProgressSink) (Result, error) {
+func (WriteTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {
 	var inp writeInput
 	if err := json.Unmarshal(in, &inp); err != nil {
 		return Result{IsError: true, Content: "write: invalid input: " + err.Error()}, nil

@@ -115,34 +115,6 @@ func TestDrainPendingNoop(t *testing.T) {
 	}
 }
 
-func TestClearPendingDiscardsSwap(t *testing.T) {
-	sess1 := session.NewSession("s1", t.TempDir(), "m", "ep")
-	w1 := openTestWriter(t)
-	st := NewSessionState(sess1, w1, nil)
-	st.MarkBusy()
-
-	sess2 := session.NewSession("s2", t.TempDir(), "m", "ep")
-	w2 := openTestWriter(t)
-
-	_ = st.Swap("new", func(_ *session.Session, _ *session.Writer) (*session.Session, *session.Writer, error) {
-		return sess2, w2, nil
-	})
-
-	st.ClearPending()
-	st.MarkIdle()
-
-	tag, err := st.DrainPending()
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if tag != "" {
-		t.Errorf("expected empty tag after clear, got %q", tag)
-	}
-	if st.Session().ID != "s1" {
-		t.Error("session should remain s1 after clear")
-	}
-}
-
 func TestSwapError(t *testing.T) {
 	sess1 := session.NewSession("s1", t.TempDir(), "m", "ep")
 	w1 := openTestWriter(t)

@@ -108,14 +108,6 @@ func (s *SessionState) DrainPending() (tag string, err error) {
 	return tag, nil
 }
 
-// ClearPending discards any pending swap without executing it.
-func (s *SessionState) ClearPending() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.pending = nil
-	s.pendingTag = ""
-}
-
 // ModelSettings is the active model and its per-request limits.
 type ModelSettings struct {
 	Name            string // model name sent to the LLM

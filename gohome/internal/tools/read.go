@@ -47,7 +47,7 @@ type readInput struct {
 	Limit  *int   `json:"limit"`
 }
 
-func (rt ReadTool) Execute(ctx context.Context, in json.RawMessage, sink ProgressSink) (Result, error) {
+func (rt ReadTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {
 	var inp readInput
 	if err := json.Unmarshal(in, &inp); err != nil {
 		return Result{IsError: true, Content: "read: invalid input: " + err.Error()}, nil
