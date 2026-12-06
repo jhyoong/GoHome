@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -28,7 +29,11 @@ type Listing struct {
 // Sessions are sorted by StartedAt descending (most recent first).
 // If the sessions directory does not exist, an empty slice is returned with no error.
 func List(home, cwd string) ([]Listing, error) {
-	all, err := listAll(home, cwd)
+	// Child IDs hold "-sub-"; top-level IDs never hold a "-". Skipping them
+	// by name avoids opening every subagent file.
+	all, err := listAll(home, cwd, func(id string) bool {
+		return !strings.Contains(id, "-sub-")
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +52,9 @@ func List(home, cwd string) ([]Listing, error) {
 // ListChildren returns the subagent sessions whose ParentID is parentID,
 // sorted by StartedAt ascending (the order they were spawned).
 func ListChildren(home, cwd, parentID string) ([]Listing, error) {
-	all, err := listAll(home, cwd)
+	all, err := listAll(home, cwd, func(id string) bool {
+		return isChildOf(id, parentID)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -82,8 +89,9 @@ func LoadChildren(home, cwd, parentID string) ([]*Session, error) {
 	return children, nil
 }
 
-// listAll parses every session file under home for cwd, unsorted.
-func listAll(home, cwd string) ([]Listing, error) {
+// listAll parses the session files under home for cwd whose ID (taken from
+// the file name) passes keep, unsorted.
+func listAll(home, cwd string, keep func(id string) bool) ([]Listing, error) {
 	dir := filepath.Join(home, "sessions", ProjectSlug(cwd))
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
@@ -98,7 +106,8 @@ func listAll(home, cwd string) ([]Listing, error) {
 		if entry.IsDir() {
 			continue
 		}
-		if filepath.Ext(entry.Name()) != ".jsonl" {
+		id, ok := fileSessionID(entry.Name())
+		if !ok || !keep(id) {
 			continue
 		}
 		path := filepath.Join(dir, entry.Name())
@@ -108,37 +117,70 @@ func listAll(home, cwd string) ([]Listing, error) {
 			slog.Warn("session: skipping unreadable file", "path", path, "err", err)
 			continue
 		}
+		// The writer appends every event, so the file's modification time
+		// is the time of the last event.
+		if info, err := entry.Info(); err == nil {
+			listing.LastActive = info.ModTime().UTC()
+		}
 		listings = append(listings, listing)
 	}
 	return listings, nil
 }
 
-// parseListing reads a JSONL file in a single pass to build a Listing.
-// session_start gives the metadata, the first user_message the title, and the
-// last timestamp seen on any line gives LastActive.
+// fileSessionID returns the session ID in a session file name of the form
+// "<YYYY-MM-DD>-<id>.jsonl" (see SessionPath). It reports false for other
+// names.
+func fileSessionID(name string) (string, bool) {
+	const datePrefix = len("2006-01-02-")
+	base, ok := strings.CutSuffix(name, ".jsonl")
+	if !ok || len(base) <= datePrefix || base[datePrefix-1] != '-' {
+		return "", false
+	}
+	return base[datePrefix:], true
+}
+
+// isChildOf reports whether id is "<parentID>-sub-N", the ID of a direct
+// subagent of parentID (see Session.NextSubagentID). Grandchildren, whose IDs
+// add another "-sub-M", do not match.
+func isChildOf(id, parentID string) bool {
+	n, ok := strings.CutPrefix(id, parentID+"-sub-")
+	if !ok || n == "" {
+		return false
+	}
+	for _, c := range n {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// parseListing reads the JSONL file at path to build a Listing. LastActive is
+// set by the caller.
 func parseListing(path string) (Listing, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return Listing{}, err
 	}
 	defer func() { _ = f.Close() }()
+	return listingReader(f, path)
+}
 
+// listingReader builds a Listing from JSONL in r. session_start gives the
+// metadata and the first user_message the title. Reading stops once both are
+// found, which is usually within the first few lines.
+func listingReader(r io.Reader, path string) (Listing, error) {
 	var listing Listing
 	listing.Path = path
 
-	var lastTS string
 	foundTitle := false
 
-	err = forEachLine(f, func(raw []byte) {
+	err := forEachLineUntil(r, func(raw []byte) bool {
 		var envelope struct {
 			Type string `json:"type"`
-			TS   string `json:"ts"`
 		}
 		if err := json.Unmarshal(raw, &envelope); err != nil {
-			return
-		}
-		if envelope.TS != "" {
-			lastTS = envelope.TS
+			return true
 		}
 
 		switch envelope.Type {
@@ -180,6 +222,7 @@ func parseListing(path string) (Listing, error) {
 				}
 			}
 		}
+		return listing.ID == "" || !foundTitle
 	})
 	if err != nil {
 		return Listing{}, err
@@ -188,13 +231,6 @@ func parseListing(path string) (Listing, error) {
 	if listing.ID == "" {
 		return Listing{}, fmt.Errorf("no session_start found in %s", path)
 	}
-
-	if lastTS != "" {
-		if t, err := time.Parse(time.RFC3339, lastTS); err == nil {
-			listing.LastActive = t
-		}
-	}
-
 	return listing, nil
 }
 

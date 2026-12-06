@@ -688,3 +688,77 @@ func TestLoadEndedAtZeroWithoutSessionEnd(t *testing.T) {
 		t.Fatalf("EndedAt = %v, want zero", sess.EndedAt)
 	}
 }
+
+// Messages before the last compaction are not decoded in full, but their
+// usage still counts and their shell folder is still restored.
+func TestLoad_BeforeCompactionKeepsUsageAndDir(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.jsonl")
+	w, err := OpenWriter(path)
+	if err != nil {
+		t.Fatalf("OpenWriter: %v", err)
+	}
+	w.Emit(SessionStart{ID: "s", CWD: "/tmp", Model: "m"})
+	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "old"}}})
+	w.Emit(AssistantMessage{
+		Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "shell", InputJSON: `{}`}},
+		Usage:   &common.Usage{InputTokens: 100, OutputTokens: 10},
+	})
+	w.Emit(ToolResult{ToolUseID: "t1", Content: "ok", Dir: "/tmp/sub"})
+	w.Emit(Compaction{Summary: "sum"})
+	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "new"}}})
+	w.Emit(AssistantMessage{
+		Content: []common.Block{{Kind: common.BlockText, Text: "reply"}},
+		Usage:   &common.Usage{InputTokens: 20, OutputTokens: 5},
+	})
+	if err := w.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	sess, history, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(history) != 3 {
+		t.Fatalf("len(history) = %d, want 3 (summary, new, reply)", len(history))
+	}
+	if sess.TotalTokens != 135 {
+		t.Errorf("TotalTokens = %d, want 135", sess.TotalTokens)
+	}
+	if sess.LastUsage.InputTokens != 20 {
+		t.Errorf("LastUsage.InputTokens = %d, want 20", sess.LastUsage.InputTokens)
+	}
+	if sess.Dir() != "/tmp/sub" {
+		t.Errorf("Dir = %q, want /tmp/sub", sess.Dir())
+	}
+}
+
+// lastCompactionLine finds compaction lines as the encoder writes them.
+func TestLastCompactionLine(t *testing.T) {
+	var buf strings.Builder
+	for _, ev := range []any{
+		SessionStart{ID: "s"},
+		Compaction{Summary: "a"},
+		UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: `{"type":"compaction"`}}},
+		Compaction{Summary: "b"},
+		UserMessage{},
+	} {
+		raw, err := EncodeEvent(ev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		buf.Write(raw)
+		buf.WriteString("\n\n") // blank lines are not counted
+	}
+	got, err := lastCompactionLine(strings.NewReader(buf.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != 3 {
+		t.Errorf("lastCompactionLine = %d, want 3", got)
+	}
+
+	got, _ = lastCompactionLine(strings.NewReader("{\"type\":\"user_message\"}\n"))
+	if got != -1 {
+		t.Errorf("no compaction: got %d, want -1", got)
+	}
+}

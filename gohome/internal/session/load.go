@@ -37,12 +37,24 @@ import (
 // history reconstruction. subagent_spawn events are counted (except resumed ones) so
 // new child IDs continue the numbering. After replay, any tool_use without a recorded
 // result gets a synthetic error result so the history is valid to resend.
+//
+// A compaction replaces all history before it, so messages before the last
+// compaction are not decoded in full: only their usage and shell folder are
+// read.
 func Load(path string) (*Session, []common.Message, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, nil, fmt.Errorf("session: load %s: %w", path, err)
 	}
 	defer func() { _ = f.Close() }()
+
+	lastCompaction, err := lastCompactionLine(f)
+	if err != nil {
+		return nil, nil, fmt.Errorf("session: scan %s: %w", path, err)
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return nil, nil, fmt.Errorf("session: scan %s: %w", path, err)
+	}
 
 	var sess *Session
 	var history []common.Message
@@ -51,7 +63,12 @@ func Load(path string) (*Session, []common.Message, error) {
 	// project folder).
 	shellDir := ""
 
+	line := -1
 	err = forEachLine(f, func(raw []byte) {
+		line++
+		// replaced is true for lines whose messages a later compaction drops.
+		replaced := line < lastCompaction
+
 		var envelope struct {
 			Type string `json:"type"`
 			TS   string `json:"ts"`
@@ -102,6 +119,9 @@ func Load(path string) (*Session, []common.Message, error) {
 			sess.ModelConfig = ev.ModelConfig
 
 		case "user_message":
+			if replaced {
+				return
+			}
 			var ev struct {
 				Content []common.Block `json:"content"`
 			}
@@ -114,6 +134,15 @@ func Load(path string) (*Session, []common.Message, error) {
 			})
 
 		case "assistant_message":
+			if replaced {
+				var ev struct {
+					Usage *common.Usage `json:"usage"`
+				}
+				if json.Unmarshal(raw, &ev) == nil && ev.Usage != nil && sess != nil {
+					addUsage(sess, *ev.Usage)
+				}
+				return
+			}
 			var ev struct {
 				Content    []common.Block `json:"content"`
 				StopReason string         `json:"stopReason"`
@@ -123,9 +152,7 @@ func Load(path string) (*Session, []common.Message, error) {
 				return
 			}
 			if ev.Usage != nil && sess != nil {
-				sess.LastUsage = *ev.Usage
-				sess.TotalTokens += ev.Usage.InputTokens + ev.Usage.OutputTokens +
-					ev.Usage.CacheReadTokens + ev.Usage.CacheWriteTokens
+				addUsage(sess, *ev.Usage)
 			}
 			history = append(history, common.Message{
 				Role:       common.RoleAssistant,
@@ -134,6 +161,15 @@ func Load(path string) (*Session, []common.Message, error) {
 			})
 
 		case "tool_result":
+			if replaced {
+				var ev struct {
+					Dir string `json:"dir"`
+				}
+				if json.Unmarshal(raw, &ev) == nil {
+					shellDir = ev.Dir
+				}
+				return
+			}
 			var ev struct {
 				ToolUseID string `json:"toolUseId"`
 				Content   string `json:"content"`
@@ -224,6 +260,29 @@ func Load(path string) (*Session, []common.Message, error) {
 	}
 	validateHistory(slog.Default(), sess.ID, history)
 	return sess, history, nil
+}
+
+// addUsage records the usage of one assistant message.
+func addUsage(sess *Session, u common.Usage) {
+	sess.LastUsage = u
+	sess.TotalTokens += u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWriteTokens
+}
+
+// compactionPrefix starts every compaction line: encode writes "type" first.
+var compactionPrefix = []byte(`{"type":"compaction"`)
+
+// lastCompactionLine returns the index of the last compaction line in r,
+// counting lines the way forEachLine does, or -1 if there is none. It does
+// not decode JSON.
+func lastCompactionLine(r io.Reader) (int, error) {
+	last, line := -1, -1
+	err := forEachLine(r, func(raw []byte) {
+		line++
+		if bytes.HasPrefix(raw, compactionPrefix) {
+			last = line
+		}
+	})
+	return last, err
 }
 
 // forEachLine calls fn for every non-empty line in r. Unlike bufio.Scanner it
