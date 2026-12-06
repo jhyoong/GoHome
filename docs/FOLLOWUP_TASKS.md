@@ -21,7 +21,6 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 121. **Subagent prompt and result limits.** A `system_prompt` from the model replaces the whole child base prompt (`agent/spawn.go`), so the child loses the built-in instructions. The child result returned to the parent has no size limit. Relates to TODO "Other impt" 1 (system prompt configs).
 111. **The live subagent view does not show the task.** When a subagent runs, its view starts with the first thinking or tool line. A resumed task is also not shown. After `--resume`, each task is shown as a user message. Seen on `main` too.
 82. **Queued subagent entries show `running` before they start.** With three subagent calls in one message, all three entries show `└ running` while the first one runs. Show queued entries as waiting. Relates to the subagent UI refactor in `docs/TODO`.
-83. **The steer status stays after the run ends.** `Steer queued: delivered after the current step` is still shown after the steer was delivered and the run finished. Clear the status when the steer is read or the run ends.
 
 ## LLM wire
 

@@ -32,7 +32,7 @@ func TestFlowchartLists(t *testing.T) {
 		n        int
 		includes string
 	}{
-		{"agent-event", 18, "compacting"},
+		{"agent-event", 19, "steer_delivered"},
 		{"llm-event", 8, "tool_call_partial"},
 		{"slash", 13, "/compact"},
 	}

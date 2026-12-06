@@ -29,6 +29,9 @@ const (
 	EventCompacted      EventKind = "compacted"
 	EventNotice         EventKind = "notice"
 	EventToolRefused    EventKind = "tool_refused"
+	// EventSteerDelivered is sent when a message the user typed during a run
+	// is added to the history. SteerText holds the message.
+	EventSteerDelivered EventKind = "steer_delivered"
 )
 
 type ToolResult struct {
@@ -66,6 +69,7 @@ type Event struct {
 	CompactAfter    int           `json:"compactAfter,omitempty"`
 	Notice          string        `json:"notice,omitempty"`
 	Summary         string        `json:"summary,omitempty"`
+	SteerText       string        `json:"steerText,omitempty"`
 }
 
 type Frontend interface {

@@ -83,6 +83,11 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "Keeping the full history", Build: fcEvents(agent.Event{Kind: agent.EventNotice, Notice: "Compaction failed: stream ended early. Keeping the full history."})}},
 		{ID: "r_tools_q", Area: "agent_loop", Label: "Tool calls in the reply?", Anchor: "internal/agent.(*Agent).Run"},
 		{ID: "r_steer_q", Area: "agent_loop", Label: "Steer message waiting? add it and loop", Anchor: "internal/agent.(*Agent).drainSteer"},
+		{ID: "r_steer_add", Area: "agent_loop", Label: "Message added to history; the TUI moves it from Pending into the chat at this point", Anchor: "internal/agent.(*Agent).deliverSteer",
+			Covers: []string{"agent-event:steer_delivered"},
+			Screen: &fcScreen{Marker: "also run go vet", Build: fcEvents(agent.Event{Kind: agent.EventTokenDelta, TextDelta: "The test now passes."},
+				agent.Event{Kind: agent.EventTurnDone, StopReason: "end_turn"},
+				agent.Event{Kind: agent.EventSteerDelivered, SteerText: "also run go vet"})}},
 		{ID: "r_done", Area: "agent_loop", Label: "Run done: session idle; queued messages are sent", Anchor: "internal/agent.(*Agent).Run", Covers: []string{"agent-event:run_done"}},
 
 		// Tool dispatch.
@@ -158,7 +163,8 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{"r_compact", "r_sending", ""},
 		{"r_tools_q", "d_each", "yes"},
 		{"r_tools_q", "r_steer_q", "no"},
-		{"r_steer_q", "r_estimate", "yes"},
+		{"r_steer_q", "r_steer_add", "yes"},
+		{"r_steer_add", "r_estimate", ""},
 		{"r_steer_q", "r_done", "no"},
 
 		{"d_each", "d_cancelled", "cancelled"},
@@ -202,6 +208,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{"d_result", "d_after", "last call"},
 		{"d_after", "r_done", "plain deny"},
 		{"d_after", "r_estimate", "loop"},
+		{"d_after", "r_steer_add", "steer waiting"},
 	}
 	return nodes, edges
 }

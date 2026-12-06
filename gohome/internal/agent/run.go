@@ -80,18 +80,8 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			steerText := a.drainSteer()
-			if steerText != "" {
-				steerMsg := common.Message{
-					Role:    common.RoleUser,
-					Content: []common.Block{{Kind: common.BlockText, Text: steerText}},
-				}
-				sess.History = append(sess.History, steerMsg)
-				if w := a.State.Writer(); w != nil {
-					w.Emit(session.UserMessage{
-						Content: []common.Block{{Kind: common.BlockText, Text: steerText}},
-					})
-				}
+			if steerText := a.drainSteer(); steerText != "" {
+				a.deliverSteer(sess, steerText)
 				continue
 			}
 			return nil
@@ -160,16 +150,7 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 			steerText = a.drainSteer()
 		}
 		if steerText != "" {
-			steerMsg := common.Message{
-				Role:    common.RoleUser,
-				Content: []common.Block{{Kind: common.BlockText, Text: steerText}},
-			}
-			sess.History = append(sess.History, steerMsg)
-			if w := a.State.Writer(); w != nil {
-				w.Emit(session.UserMessage{
-					Content: []common.Block{{Kind: common.BlockText, Text: steerText}},
-				})
-			}
+			a.deliverSteer(sess, steerText)
 		}
 
 		if firstDenied != nil {
@@ -220,6 +201,22 @@ func (a *Agent) drainSteer() string {
 	default:
 		return ""
 	}
+}
+
+// deliverSteer adds a message the user typed during the run to the history,
+// saves it, and tells the frontend, so the frontend shows the message at the
+// point the model reads it.
+func (a *Agent) deliverSteer(sess *session.Session, text string) {
+	content := []common.Block{{Kind: common.BlockText, Text: text}}
+	sess.History = append(sess.History, common.Message{Role: common.RoleUser, Content: content})
+	if w := a.State.Writer(); w != nil {
+		w.Emit(session.UserMessage{Content: content})
+	}
+	a.Frontend.Emit(sess.ID, Event{
+		Kind:      EventSteerDelivered,
+		SessionID: sess.ID,
+		SteerText: text,
+	})
 }
 
 // dispatchTool runs guard.Check, persists an Approval event, and either

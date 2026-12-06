@@ -12,9 +12,10 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
-// steerQueuedMsg is the status shown when a steer is accepted. The agent
-// reads it only after the current tool call or reply ends.
-const steerQueuedMsg = "Steer queued: delivered after the current step"
+// steerPendingMsg is the status shown when a message typed during a run is
+// accepted. The agent reads it only after the current tool call or reply
+// ends; until then it shows as pending below the chat, not in the chat.
+const steerPendingMsg = "Message pending: the model reads it after the current step"
 
 // handleKeyMsg is the top-level key dispatch. It implements a priority cascade:
 // Ctrl+C, approval mode, activeModal, then normal editing/navigation keys.
@@ -152,18 +153,22 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					m.editor.SetValue("")
 				} else if sv.Depth > 0 && sv.InFlight && m.childSteerCh != nil {
 					// The view of the running subagent steers that subagent
-					// (ADR-002). Only one steer waits at a time.
-					select {
-					case m.childSteerCh <- text:
-						sv.Timeline = append(sv.Timeline, TimelineEntry{
-							Kind: KindUser,
-							Text: text,
-						})
+					// (ADR-002). Only one steer waits at a time. It stays
+					// pending until the agent reports it delivered.
+					sent := false
+					if sv.PendingSteer == "" {
+						select {
+						case m.childSteerCh <- text:
+							sent = true
+						default:
+						}
+					}
+					if sent {
+						sv.PendingSteer = text
 						m.editor.SetValue("")
-						m.cursor = len(sv.Timeline) - 1
-						m.statusMsg = steerQueuedMsg
-					default:
-						m.statusMsg = "A steer message is already waiting for the subagent"
+						m.statusMsg = steerPendingMsg
+					} else {
+						m.statusMsg = "A message is already waiting for the subagent"
 					}
 				} else if sv.Depth > 0 || sv.ID != m.mainID {
 					// Finished subagent views and the main view of a replaced
@@ -172,7 +177,7 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					m.statusMsg = "switch to the main session to send"
 				} else if sv.InFlight {
 					sent := false
-					if m.steerCh != nil {
+					if m.steerCh != nil && sv.PendingSteer == "" {
 						select {
 						case m.steerCh <- text:
 							sent = true
@@ -180,13 +185,11 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 						}
 					}
 					if sent {
-						sv.Timeline = append(sv.Timeline, TimelineEntry{
-							Kind: KindUser,
-							Text: text,
-						})
+						// Shown below the chat until the agent reads it, so
+						// it does not split the reply that is streaming.
+						sv.PendingSteer = text
 						m.editor.SetValue("")
-						m.cursor = len(sv.Timeline) - 1
-						m.statusMsg = steerQueuedMsg
+						m.statusMsg = steerPendingMsg
 					} else if len(m.pendingMessages) >= 10 {
 						m.statusMsg = "Message queue full (10)"
 					} else {

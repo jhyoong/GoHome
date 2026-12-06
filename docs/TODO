@@ -4,9 +4,6 @@ Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details.
 
 ## Impt
 
-- Steering messages and messages sent while a response is in process
-  - E.g model is returning a rather long reply, and user typed in a message and sent. this message sent by the user should stay in a 'pending' state in the UI, and not immediately sent out into the chat, as this breaks the UI rendering response and is not actually sent to the model yet ( following turns ), and may be lost in the history as the current response continues to flow in.
-
 ## Other impt
 
 1. system prompt configs: when manual system prompt provided, what about core instructions and tool usage etc? should this be split into different sections? how would the defautl system prompt be utilized? what gets replaced? (See also 121: a subagent `system_prompt` replaces the child's whole base prompt.)
@@ -50,7 +47,7 @@ Related UI items:
   - The strip chips are raw 8-character IDs and are not cut to the screen width. Suggested: label each chip with the first line of the task and show "+N more".
   - The cursor and scroll position are shared by all views.
   - Shadow entries stay "running" after a child fails and are not rebuilt on resume.
-- 82, 83: queued subagents show `running`; the steer status is not cleared.
+- 82: queued subagents show `running`.
 - 111: the live subagent view does not show the task.
 - 93: spinner feedback (elapsed time, token count, retry and compaction state).
 - 98, 99: avoidable full re-renders; state that is never trimmed.

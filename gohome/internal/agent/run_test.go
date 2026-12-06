@@ -757,6 +757,50 @@ func TestRun_SteerInjection(t *testing.T) {
 	if !found {
 		t.Error("steer message not found in session history")
 	}
+	// The frontend is told after the tool result, at the point the model
+	// reads the message.
+	assertSteerDeliveredAfter(t, fe.events, "focus on error handling", EventToolResult)
+}
+
+// assertSteerDeliveredAfter checks that exactly one EventSteerDelivered with
+// text was emitted, that an event of kind after came before it, and that a
+// later turn's text came after it.
+func assertSteerDeliveredAfter(t *testing.T, events []Event, text string, after EventKind) {
+	t.Helper()
+	idx := -1
+	for i, ev := range events {
+		if ev.Kind != EventSteerDelivered {
+			continue
+		}
+		if idx != -1 {
+			t.Fatalf("more than one EventSteerDelivered")
+		}
+		if ev.SteerText != text {
+			t.Errorf("SteerText = %q, want %q", ev.SteerText, text)
+		}
+		idx = i
+	}
+	if idx == -1 {
+		t.Fatal("no EventSteerDelivered emitted")
+	}
+	sawAfter := false
+	for _, ev := range events[:idx] {
+		if ev.Kind == after {
+			sawAfter = true
+		}
+	}
+	if !sawAfter {
+		t.Errorf("EventSteerDelivered came before any %s event", after)
+	}
+	sawText := false
+	for _, ev := range events[idx+1:] {
+		if ev.Kind == EventTokenDelta {
+			sawText = true
+		}
+	}
+	if !sawText {
+		t.Error("no reply text after EventSteerDelivered")
+	}
 }
 
 // TestRun_SteerMultiToolCorruption verifies that when a steer arrives between
@@ -868,6 +912,9 @@ func TestRun_SteerDuringTextOnlyTurn(t *testing.T) {
 	if !found {
 		t.Error("steer message not found in session history")
 	}
+	// Read after the first reply ended: the frontend shows it as a follow-up
+	// after that reply, not inside it.
+	assertSteerDeliveredAfter(t, fe.events, "actually do Y instead", EventTurnDone)
 }
 
 // TestRun_SteerSkipPersistsToolResult verifies that tool calls skipped by a
