@@ -79,8 +79,9 @@ func Describe(cfg *config.SystemPromptConfig, env string) string {
 	if cfg.Environment != nil && !*cfg.Environment {
 		envState = "removed"
 	}
-	appendState := state(cfg.Append)
-	if cfg.Append == nil {
+	// Append has no default, so an empty value is the same as not set.
+	appendState := "custom"
+	if cfg.Append == nil || *cfg.Append == "" {
 		appendState = "not set"
 	}
 	sections := []struct{ name, state, text string }{

@@ -103,3 +103,10 @@ func TestDescribeRemovedEnvAndCustomAppend(t *testing.T) {
 		t.Errorf("removed environment text shown:\n%s", got)
 	}
 }
+
+func TestDescribeEmptyAppendIsNotSet(t *testing.T) {
+	got := Describe(&config.SystemPromptConfig{Append: str("")}, "E")
+	if !strings.Contains(got, "[append: not set]") {
+		t.Errorf("Describe:\n%s", got)
+	}
+}

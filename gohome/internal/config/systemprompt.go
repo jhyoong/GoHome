@@ -18,13 +18,19 @@ type SystemPromptConfig struct {
 	Append      *string `json:"append,omitempty"`
 }
 
-// errSystemPromptString is returned for the removed plain-string form.
-var errSystemPromptString = errors.New("systemPrompt must be an object with optional identity, tools, style, environment and append fields (the plain-string form was removed)")
+// systemPromptObjectMsg starts the error for a systemPrompt that is not an
+// object.
+const systemPromptObjectMsg = "systemPrompt must be an object with optional identity, tools, style, environment and append fields"
 
-// UnmarshalJSON rejects the old plain-string form with a clear message.
+// UnmarshalJSON rejects any value that is not an object, and names the
+// removed plain-string form when the value is a string.
 func (c *SystemPromptConfig) UnmarshalJSON(b []byte) error {
-	if t := bytes.TrimSpace(b); len(t) > 0 && t[0] == '"' {
-		return errSystemPromptString
+	t := bytes.TrimSpace(b)
+	switch {
+	case len(t) > 0 && t[0] == '"':
+		return errors.New(systemPromptObjectMsg + " (the plain-string form was removed)")
+	case len(t) == 0 || t[0] != '{' && !bytes.Equal(t, []byte("null")):
+		return errors.New(systemPromptObjectMsg)
 	}
 	type plain SystemPromptConfig
 	return json.Unmarshal(b, (*plain)(c))

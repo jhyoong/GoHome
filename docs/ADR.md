@@ -516,4 +516,4 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Users can add instructions with `append` and keep every default.
 - Settings files with a string `systemPrompt` stop loading until they are changed to the object form.
-- The default wording is unchanged, so prompts and prompt caching for users with no `systemPrompt` stay the same.
+- The default wording is unchanged, but identity, tools and style are now separated by blank lines. Users with no `systemPrompt` get one prompt cache miss after upgrading.
