@@ -1,4 +1,4 @@
-Session:  main done   main-sub-1 done   main-sub-2 done   main-sub-3 done 
+Session:  main  Subagent sessions (3) 
 › ✗ subagent  Fix the parser  failed · 3 tools · 2m10s · context limit reached
   ■ subagent  Refactor the confi…  stopped · 3 tools · 2m10s · you denied a call
   ■ subagent  Rename the session files  cancelled · 3 tools · 2m10s · ctx 31%

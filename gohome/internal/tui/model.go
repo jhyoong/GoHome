@@ -122,9 +122,6 @@ type SessionView struct {
 // statusHeight is the height reserved for the status bar.
 const statusHeight = 1
 
-// stripHeight is the height reserved for the session strip at the top.
-const stripHeight = 1
-
 // Model is the root Bubble Tea model for gohome.
 // wheelFlushInterval is how long wheel events are combined before scrolling.
 const wheelFlushInterval = 16 * time.Millisecond
@@ -448,7 +445,7 @@ func (m *Model) getOrCreateSession(id string, depth int) *SessionView {
 // dimensions and pushes it to the chat component. This ensures methods like
 // EnsureCursorVisible use the correct viewport size even before View() runs.
 func (m *Model) syncChatHeight() {
-	chatH := m.winH - editorMinHeight - 2 - stripHeight - statusHeight - 2
+	chatH := m.winH - editorMinHeight - 2 - m.stripHeight() - statusHeight - 2
 	if chatH < 1 {
 		chatH = 1
 	}
@@ -792,7 +789,9 @@ func (m *Model) render() string {
 
 	var sections []string
 
-	sections = append(sections, m.sessionStrip())
+	if m.stripHeight() > 0 {
+		sections = append(sections, m.sessionStrip(m.winW))
+	}
 
 	if nl := m.notificationLine(); nl != "" {
 		sections = append(sections, m.theme.Notification.Render(nl))
@@ -805,7 +804,7 @@ func (m *Model) render() string {
 	}
 
 	if ho, ok := m.activeModal.(*HelpOverlay); ok {
-		helpH := m.winH - stripHeight - statusHeight - 2
+		helpH := m.winH - m.stripHeight() - statusHeight - 2
 		if helpH < 1 {
 			helpH = 1
 		}
@@ -840,7 +839,7 @@ func (m *Model) render() string {
 	// Chat area: the usual height, capped so the frame fits the window.
 	// The status bar is always one line (statusHeight) and is rendered after
 	// the chat because its scroll hint reads chat state set by Render.
-	chatH := m.winH - editorMinHeight - 2 - stripHeight - statusHeight - 2
+	chatH := m.winH - editorMinHeight - 2 - m.stripHeight() - statusHeight - 2
 	if avail := m.winH - countLines(sections) - countLines(below) - statusHeight; avail < chatH {
 		chatH = avail
 	}
@@ -866,7 +865,7 @@ func (m *Model) approvalMaxHeight() int {
 	if m.winH <= 0 {
 		return 0
 	}
-	return max(m.winH-stripHeight-statusHeight-2, 1)
+	return max(m.winH-m.stripHeight()-statusHeight-2, 1)
 }
 
 // renderInputRegion renders the swappable input slot: approval prompt,
@@ -955,7 +954,7 @@ func (m *Model) ShowHelp() bool {
 // OpenHelpOverlay opens the help overlay. Used in tests to set this state
 // synchronously without going through the key input path.
 func (m *Model) OpenHelpOverlay() {
-	helpH := m.winH - stripHeight - statusHeight - 2
+	helpH := m.winH - m.stripHeight() - statusHeight - 2
 	if helpH < 1 {
 		helpH = 1
 	}

@@ -548,6 +548,8 @@ func TestViewFitsWindowWithApprovals(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			m := newSudoTestModel()
+			// A running subagent makes the strip visible.
+			m.getOrCreateSession("c1", 1).InFlight = true
 			// Fill the timeline so the chat wants all available height.
 			for i := 0; i < 50; i++ {
 				m.AddTimelineEntry("main", TimelineEntry{Kind: KindNotice, Text: "line"})

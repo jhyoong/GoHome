@@ -1,4 +1,4 @@
-Session:  main done   main-sub-1 done   main-sub-2 running 
+Session:  main  ◐ Review guard whitelist …  +1 more  Subagent sessions (1) 
 ! [main-sub-2] is running
 › ✓ subagent  Investigate the auth flow  done · 3 tools · 2m10s · ctx 31%
   ◐ subagent  Review guard whitelist rules  running · 3 tools · 38.0s · ctx 31%

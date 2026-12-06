@@ -1,4 +1,3 @@
-Session:  main done 
 ╭────────────────────────────────────────────────────────────────────────────╮
 │ shell: make deploy                                                         │
 │ Classifier failed: no answer from local-openai within 30s; raise           │

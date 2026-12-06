@@ -11,22 +11,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
-// TestSessionStripShowsFocused verifies the strip renders when there is only
-// the default "main" session.
-func TestSessionStripShowsFocused(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(120, 24))
-	t.Cleanup(func() {
-		_ = tm.Quit()
-	})
-
-	// The strip must show "Session:" and "main".
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("Session:")) &&
-			bytes.Contains(out, []byte("main"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-}
-
 // TestFocusCyclingCtrlRight verifies that Ctrl+Right moves focus to a
 // sub-session registered via an EventSessionStarted message.
 func TestFocusCyclingCtrlRight(t *testing.T) {

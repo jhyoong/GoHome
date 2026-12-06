@@ -1,4 +1,3 @@
-Session:  main done 
 ╭────────────────────────────────────────────────────────────────────────────╮
 │ shell: rm -rf .git                                                         │
 │ Classifier: deletes the .git directory                                     │

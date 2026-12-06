@@ -1112,8 +1112,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
 </pre></section>
 <section id="screen-st_wizard"><h2>First run: config wizard writes settings</h2>
 <p>Startup · <code>internal/tui.(*Model).ShowStartupWizard</code> · <a href="#area-startup">back to Startup</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-Setup Wizard (step 1/11)
+<pre class="term" style="width:80ch">Setup Wizard (step 1/11)
 
 Select wire format:
 &gt; <span style="color:#1a1b1e;background:#d4d4d4"> </span>
@@ -1122,8 +1121,7 @@ Select wire format:
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_editor"><h2>Type in the editor</h2>
 <p>User input · <code>internal/tui.(*Model).handleNormalKey</code> · <a href="#area-user_input">back to User input</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<pre class="term" style="width:80ch"><span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
 
@@ -1131,8 +1129,7 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_at"><h2>@query: file search popup; Tab or Enter inserts the path</h2>
 <p>User input · <code>internal/tui.(*Model).confirmFileSearch</code> · <a href="#area-user_input">back to User input</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<pre class="term" style="width:80ch"><span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> parser/parser.go                                                              </span>
   parser/parser_test.go
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
@@ -1144,8 +1141,7 @@ look at @pars<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_busy"><h2>Main run active: steer (one waits, shown as Pending until the model reads it), else queue (max 10)</h2>
 <p>User input · <code>internal/tui.(*Model).handleNormalKey</code> · <a href="#area-user_input">back to User input</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main running</span><span style="background:#00005f"> </span>
-<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#eeeeee">●</span> Looking at parser_test.go first.
 <span style="color:#11a8cd">⠋</span> Generating...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
@@ -1159,8 +1155,7 @@ look at @pars<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_help"><h2>/help: key and command overlay</h2>
 <p>User input · <code>internal/tui.NewHelpOverlay</code> · <a href="#area-user_input">back to User input</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-Keyboard shortcuts
+<pre class="term" style="width:80ch">Keyboard shortcuts
   Ctrl+C        Cancel turn / double-tap to quit
   Esc Esc       Cancel the current run
   Ctrl+G        Open external editor
@@ -1195,12 +1190,12 @@ Slash commands
   /auto         Toggle AUTO mode (classifier approves safe calls)
   /yolo         Toggle YOLO mode (skip approvals)
   /model        Switch model
+  /cancel       Cancel current turn
 Esc to close · Press down for more
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_tokens"><h2>/tokens: token usage overlay</h2>
 <p>User input · <code>internal/tui.NewTokensOverlay</code> · <a href="#area-user_input">back to User input</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-Token usage -- main -- ?
+<pre class="term" style="width:80ch">Token usage -- main -- ?
   Input tokens    0
   Output tokens   0
   Cache reads     0
@@ -1211,8 +1206,7 @@ Token usage -- main -- ?
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_config"><h2>/config: settings overlay showing where each value comes from</h2>
 <p>User input · <code>internal/tui.(*Model).openConfigOverlayWith</code> · <a href="#area-user_input">back to User input</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-Configuration
+<pre class="term" style="width:80ch">Configuration
 ----------------------------------------
 
 Model Configs:
@@ -1248,22 +1242,19 @@ Actions:
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_model"><h2>/model: pick a model config (or /model &lt;name&gt;)</h2>
 <p>User input · <code>internal/tui.NewModelSelector</code> · <a href="#area-user_input">back to User input</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-&gt; <span style="color:#1a1b1e;background:#d4d4d4"> </span>
+<pre class="term" style="width:80ch">&gt; <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f">  sonnet                                            claude-sonnet-5-5 (current)</span>
    local                                                             qwen3-coder
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_resume"><h2>/resume: session browser (refused while running); can delete sessions</h2>
 <p>User input · <code>internal/tui.(*Model).handleSlashCommand</code> · <a href="#area-user_input">back to User input</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-&gt; <span style="color:#1a1b1e;background:#d4d4d4"> </span>
+<pre class="term" style="width:80ch">&gt; <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f">  fix the failing test in parser_test.go                                 2h ago</span>
    add a /tokens overlay                                                  3d ago
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_yolo"><h2>/yolo: toggle yolo mode</h2>
 <p>User input · <code>internal/tui.(*Model).handleSlashCommand</code> · <a href="#area-user_input">back to User input</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-YOLO mode ON
+<pre class="term" style="width:80ch">YOLO mode ON
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
@@ -1272,8 +1263,7 @@ YOLO mode ON
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%) · <span style="color:#cd3131;font-weight:bold">[YOLO]</span></pre></section>
 <section id="screen-ui_auto"><h2>/auto: toggle auto mode</h2>
 <p>User input · <code>internal/tui.(*Model).handleSlashCommand</code> · <a href="#area-user_input">back to User input</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-AUTO mode ON
+<pre class="term" style="width:80ch">AUTO mode ON
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
@@ -1282,8 +1272,7 @@ AUTO mode ON
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%) · <span style="color:#e5e510;font-weight:bold">[AUTO]</span></pre></section>
 <section id="screen-ui_compact"><h2>/compact: compact the main session now, whatever its size (refused while running)</h2>
 <p>User input · <code>internal/agent.(*Agent).CompactNow</code> · <a href="#area-user_input">back to User input</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main running</span><span style="background:#00005f"> </span>
-<span style="color:#11a8cd">⠋</span> Compacting...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
+<pre class="term" style="width:80ch"><span style="color:#11a8cd">⠋</span> Compacting...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
@@ -1292,8 +1281,7 @@ AUTO mode ON
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_unknown"><h2>Not a known command (e.g. /frob): sent to the model as a normal message</h2>
 <p>User input · <code>internal/tui.isSlashCommand</code> · <a href="#area-user_input">back to User input</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main running</span><span style="background:#00005f"> </span>
-<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">/frob</span><span style="background:#303030">                                                                       </span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">/frob</span><span style="background:#303030">                                                                       </span>
 <span style="color:#11a8cd">⠋</span> Sending...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
@@ -1303,7 +1291,7 @@ AUTO mode ON
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ss_swapped"><h2>TUI switches to the new session</h2>
 <p>Session state · <code>internal/tui.(*Model).handleAgentEvent</code> · <a href="#area-session_state">back to Session state</a></p>
-<pre class="term" style="width:80ch">Session:  main done  <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">20261203-101500-e5f6 done</span><span style="background:#00005f"> </span>
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> Subagent sessions (1) 
 Switched to session: 20261203-101500-e5f6
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
@@ -1313,8 +1301,7 @@ Switched to session: 20261203-101500-e5f6
 <span style="color:#666666;background:#000000">20261203-101500-e5f6 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-r_sending"><h2>Emit sending, call Turn</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).Run</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 <span style="color:#11a8cd">⠋</span> Sending...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
@@ -1324,8 +1311,7 @@ Switched to session: 20261203-101500-e5f6
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-t_retry_notice"><h2>Show a retry notice, then wait (Retry-After, or the fixed or exponential delay); Esc cancels the wait</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).retryNotice</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Retry 2/3 in 500ms: attempt 2: dial tcp 127.0.0.1:8080: connect: connection</span>
     <span style="color:#d7af5f">refused</span>
@@ -1337,8 +1323,7 @@ Switched to session: 20261203-101500-e5f6
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-t_text"><h2>Text delta: stream the reply</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).Turn</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main running</span><span style="background:#00005f"> </span>
-<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#eeeeee">●</span> Looking at parser_test.go first.
 <span style="color:#11a8cd">⠋</span> Generating...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
@@ -1350,8 +1335,7 @@ Switched to session: 20261203-101500-e5f6
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-t_think"><h2>Thinking delta: stream the thinking</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).Turn</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main running</span><span style="background:#00005f"> </span>
-<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#585858">✻</span> <span style="color:#8a8a8a;font-style:italic">The empty input case probably returns an EOF token.</span>
 <span style="color:#11a8cd">⠋</span> Thinking...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
@@ -1363,8 +1347,7 @@ Switched to session: 20261203-101500-e5f6
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-t_toolcall"><h2>Tool call complete: shown as pending; invalid JSON is marked</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).Turn</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#d7af5f">●</span> <span style="font-weight:bold">shell</span> <span style="color:#808080">go test ./parser/</span>
     <span style="color:#585858">└</span> <span style="color:#d7af5f">running</span>
@@ -1376,8 +1359,7 @@ Switched to session: 20261203-101500-e5f6
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-t_error"><h2>Stream error: shown, the run fails</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).Turn</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">http 401: invalid api key</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
@@ -1388,8 +1370,7 @@ Switched to session: 20261203-101500-e5f6
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-t_done"><h2>Turn done: save the reply, emit usage and turn stats</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).Turn</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#eeeeee">●</span> The test passes now.
     <span style="color:#808080">103.0 TPS | 412 output, 9.8k input | 4.0s</span>
@@ -1401,8 +1382,7 @@ Switched to session: 20261203-101500-e5f6
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-t_limit"><h2>Stopped at the output token limit: notice</h2>
 <p>Agent loop · <code>internal/llm/common.TokenLimitNotice</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Response cut off: the model reached its output token limit (max_tokens).</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
@@ -1413,8 +1393,7 @@ Switched to session: 20261203-101500-e5f6
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-r_cancelled"><h2>Cancelled (Esc Esc, Ctrl+C, /cancel): TUI shows Cancelled. and denies open prompts; agent emits turn_done cancelled</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).Run</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#eeeeee">●</span> Let me check
 
@@ -1428,8 +1407,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-r_compact"><h2>Compact (spinner: Compacting...): summarize older messages, keep the first 2 and last 4</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).compact</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Context compacted: 120.0k -&gt; 30.0k tokens</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
@@ -1440,8 +1418,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-r_compact_fail"><h2>Compaction failed: notice, keep the full history</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).compactIfLarge</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Compaction failed: stream ended early. Keeping the full history.</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
@@ -1452,8 +1429,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-r_steer_add"><h2>Message added to history; the TUI moves it from Pending into the chat at this point</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).deliverSteer</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main running</span><span style="background:#00005f"> </span>
-  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+<pre class="term" style="width:80ch">  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#eeeeee">●</span> The test now passes.
 
@@ -1467,8 +1443,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-d_refused"><h2>Refused: emit tool_refused (TUI ignores it, headless counts it); refusal text is the result, run continues</h2>
 <p>Tool dispatch · <code>internal/agent.(*Agent).dispatchTool</code> · <a href="#area-tool_dispatch">back to Tool dispatch</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#ff5f5f">●</span> <span style="font-weight:bold">shell</span> <span style="color:#808080">rm -rf /</span>
     <span style="color:#585858">└</span> <span style="color:#ff5f5f">command denied by denylist: matched pattern 'rm -rf /*'</span>
@@ -1480,8 +1455,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-d_denied"><h2>Plain deny: result 'denied by user'; the run ends after this batch</h2>
 <p>Tool dispatch · <code>internal/agent.(*Agent).dispatchTool</code> · <a href="#area-tool_dispatch">back to Tool dispatch</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#ff5f5f">●</span> <span style="font-weight:bold">shell</span> <span style="color:#808080">go test ./parser/</span><span style="color:#808080"> · 1.2s</span>
     <span style="color:#585858">└</span> <span style="color:#ff5f5f">Tool call denied by user.</span>
@@ -1495,8 +1469,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-d_result"><h2>Record the result: save it, emit tool_result</h2>
 <p>Tool dispatch · <code>internal/agent.(*Agent).recordToolResult</code> · <a href="#area-tool_dispatch">back to Tool dispatch</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#87d787">●</span> <span style="font-weight:bold">shell</span> <span style="color:#808080">go test ./parser/</span><span style="color:#808080"> · 1.2s</span>
     <span style="color:#585858">│</span> --- FAIL: TestParseEmpty (0.00s)
@@ -1510,8 +1483,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-d_result_err"><h2>Tool returned an error result</h2>
 <p>Tool dispatch · <code>internal/agent.(*Agent).recordToolResult</code> · <a href="#area-tool_dispatch">back to Tool dispatch</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#ff5f5f">●</span> <span style="font-weight:bold">edit</span> <span style="color:#808080">parser/parser.go</span> <span style="color:#87d787">+1</span> <span style="color:#ff5f5f">-1</span><span style="color:#808080"> · 1.2s</span>
     <span style="color:#585858">│</span> <span style="color:#ff5f5f">edit: old_string not found in parser/parser.go</span>
@@ -1525,8 +1497,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-g_config"><h2>Write to a gohome config dir? (always prompts, any mode)</h2>
 <p>Guard · <code>internal/guard.isConfigWrite</code> · <a href="#area-guard">back to Guard</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
 <span style="color:#e5e510">│</span> write: /home/u/.gohome/settings.json                                       <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
@@ -1539,8 +1510,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-g_auto_flagged"><h2>Dangerous: prompt shows &quot;Classifier: &lt;reason&gt;&quot; below the command, with no suggested pattern</h2>
 <p>Guard · <code>internal/guard.(*Guard).check</code> · <a href="#area-guard">back to Guard</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
 <span style="color:#e5e510">│</span> shell: rm -rf build/                                                       <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> <span style="font-weight:bold">Classifier:</span> deletes a directory recursively                                <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
@@ -1554,8 +1524,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-g_auto_failed"><h2>No classifier, or classifier failed (timeout names autoMode.timeoutMs; other errors name the model and time): prompt shows &quot;Classifier failed: &lt;why&gt;&quot;</h2>
 <p>Guard · <code>internal/autoclass.(*Classifier).Classify</code> · <a href="#area-guard">back to Guard</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
 <span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> <span style="font-weight:bold">Classifier failed:</span> no answer from local-model within 30s; raise            <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> autoMode.timeoutMs                                                         <span style="color:#e5e510">│</span>
@@ -1570,8 +1539,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_cache"><h2>Password-only and a cached sudo password? answer at once</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).replyFromCache</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">!</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">Using cached sudo password</span><span style="background:#00005f">                                                  </span>
+<pre class="term" style="width:80ch"><span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">!</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">Using cached sudo password</span><span style="background:#00005f">                                                  </span>
 <span style="color:#11a8cd">⠋</span> Processing...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
@@ -1581,8 +1549,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_queued"><h2>Another prompt open? queue it (FIFO)</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).handleApprovalReq</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#f5f543">! 1 more approval(s) queued</span>
+<pre class="term" style="width:80ch"><span style="color:#f5f543">! 1 more approval(s) queued</span>
 <span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
 <span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
@@ -1596,8 +1563,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_show"><h2>Prompt shown</h2>
 <p>TUI approval handling · <code>internal/tui.renderApprovalOverlay</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
 <span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
@@ -1610,8 +1576,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_edit"><h2>e: edit the allow-always pattern (shell, not sudo); invalid pattern keeps editing</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).handleApprovalKey</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
 <span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>   [1] Allow once                                                           <span style="color:#e5e510">│</span>
@@ -1624,8 +1589,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_always_blocked"><h2>Allow always not possible (config write, sudo without pattern, bad pattern): error, prompt stays</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).allowApproval</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
 <span style="color:#e5e510">│</span> write: /home/u/.gohome/settings.json                                       <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
@@ -1639,8 +1603,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_steer"><h2>4: Deny and type a message for the model</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).handleApprovalKey</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
 <span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> Steer message (Enter to send, Esc to cancel):                              <span style="color:#e5e510">│</span>
@@ -1649,8 +1612,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_dir"><h2>Shell folder is not the project folder: prompt shows the folder</h2>
 <p>TUI approval handling · <code>internal/tui.newApprovalPrompt</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
 <span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> in /home/u/proj/gohome                                                     <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
@@ -1664,8 +1626,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_sudo"><h2>Password dialog: Enter submits (empty is rejected), Esc goes back or denies if password-only</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).handleSudoPasswordKey</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#f14c4c">╔════════════════════════════════════════════════════════════════════════════╗</span>
+<pre class="term" style="width:80ch"><span style="color:#f14c4c">╔════════════════════════════════════════════════════════════════════════════╗</span>
 <span style="color:#f14c4c">║</span> <span style="color:#f14c4c;font-weight:bold">SUDO PASSWORD REQUIRED</span>                                                     <span style="color:#f14c4c">║</span>
 <span style="color:#f14c4c">║</span> sudo apt update                                                            <span style="color:#f14c4c">║</span>
 <span style="color:#f14c4c">║</span>                                                                            <span style="color:#f14c4c">║</span>
@@ -1676,8 +1637,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                         sudo password needed</pre></section>
 <section id="screen-x_edit"><h2>edit: diff preview shown while waiting for approval</h2>
 <p>Tools · <code>internal/tools.(EditTool).Execute</code> · <a href="#area-tools">back to Tools</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#d7af5f">●</span> <span style="font-weight:bold">edit</span> <span style="color:#808080">parser/parser.go</span> <span style="color:#87d787">+4</span> <span style="color:#ff5f5f">-1</span>
     <span style="color:#585858">│</span> <span style="color:#ffafaf;background:#5f0000">1  -    return lex(s)</span><span style="color:#ffafaf;background:#5f0000">                                                     </span>
@@ -1694,8 +1654,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-x_edit_unread"><h2>edit on a file not read in this session: error</h2>
 <p>Tools · <code>internal/tools.(EditTool).Execute</code> · <a href="#area-tools">back to Tools</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#ff5f5f">●</span> <span style="font-weight:bold">edit</span> <span style="color:#808080">parser/parser.go</span> <span style="color:#87d787">+4</span> <span style="color:#ff5f5f">-1</span><span style="color:#808080"> · 2ms</span>
     <span style="color:#585858">│</span> <span style="color:#ff5f5f">edit: file must be read first</span>
@@ -1712,7 +1671,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_run"><h2>Run the child: same tools except subagent, same guard</h2>
 <p>Subagents · <code>internal/agent.(*Agent).runChild</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 running 
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ find why TestParseEmpty… 
 <span style="color:#f5f543">! [main-sub-1] is running</span>
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
@@ -1727,7 +1686,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_line"><h2>Parent shows each subagent call as one line: state mark, task, tools, elapsed, ctx %, total tokens, tok/s. Narrow screens drop tok/s, then total, then ctx, then cut the task</h2>
 <p>Subagents · <code>internal/tui.renderSubagentLine</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 done   main-sub-2 running 
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ Review guard whitelist …  +1 more  Subagent sessions (1) 
 <span style="color:#f5f543">! [main-sub-2] is running</span>
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#87d787;background:#00005f">✓</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Investigate the auth flow  </span><span style="color:#808080;background:#00005f">done · 3 tools · 2m10s · ctx 31%</span><span style="background:#00005f">       </span>
   <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  Review guard whitelist rules  <span style="color:#808080">running · 3 tools · 38.0s · ctx 31%</span>
@@ -1743,7 +1702,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_tail"><h2>Child running: its two latest tool calls show under the line; gone when it ends</h2>
 <p>Subagents · <code>internal/tui.(*Model).subagentInfoFor</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 running 
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ find why TestParseEmpty… 
 <span style="color:#f5f543">! [main-sub-1] is running</span>
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
@@ -1758,7 +1717,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_waiting"><h2>Call not started yet: ○ waiting</h2>
 <p>Subagents · <code>internal/tui.(*Model).subagentStateOf</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 done   main-sub-2 running 
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ Review guard whitelist …  +1 more  Subagent sessions (1) 
 <span style="color:#f5f543">! [main-sub-2] is running</span>
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#87d787;background:#00005f">✓</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Investigate the auth flow  </span><span style="color:#808080;background:#00005f">done · 3 tools · 2m10s · ctx 31%</span><span style="background:#00005f">       </span>
   <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  Review guard whitelist rules  <span style="color:#808080">running · 3 tools · 38.0s · ctx 31%</span>
@@ -1774,7 +1733,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_skipped"><h2>Call never started (steered, denied at approval, or cancelled while waiting): – skipped with a reason</h2>
 <p>Subagents · <code>internal/tui.skipReason</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 done   main-sub-2 running 
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ Review guard whitelist …  +1 more  Subagent sessions (1) 
 <span style="color:#f5f543">! [main-sub-2] is running</span>
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#87d787;background:#00005f">✓</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Investigate the auth flow  </span><span style="color:#808080;background:#00005f">done · 3 tools · 2m10s · ctx 31%</span><span style="background:#00005f">       </span>
   <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  Review guard whitelist rules  <span style="color:#808080">running · 3 tools · 38.0s · ctx 31%</span>
@@ -1790,7 +1749,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_line_end"><h2>Child ended: ✓ done, ✗ failed with a reason, ■ stopped (you denied a call), ■ cancelled</h2>
 <p>Subagents · <code>internal/tui.(*Model).subagentStateOf</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 done   main-sub-2 done   main-sub-3 done 
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> Subagent sessions (3) 
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">✗</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Fix the parser  </span><span style="color:#808080;background:#00005f">failed · 3 tools · 2m10s · context limit reached</span><span style="background:#00005f">  </span>
   ■ <span style="font-weight:bold">subagent</span>  Refactor the confi…  <span style="color:#808080">stopped · 3 tools · 2m10s · you denied a call</span>
   ■ <span style="font-weight:bold">subagent</span>  Rename the session files  <span style="color:#808080">cancelled · 3 tools · 2m10s · ctx 31%</span>
@@ -1802,7 +1761,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_approval"><h2>Child approval prompts open in whichever view is focused</h2>
 <p>Subagents · <code>internal/tui.(*Model).handleApprovalReq</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 running 
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ find why TestParseEmpty… 
 <span style="color:#f5f543">! [main-sub-1] is running</span>
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
@@ -1822,7 +1781,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_view"><h2>Enter on a subagent line (or Ctrl+Right / Ctrl+Left) opens the child's own view: session ID, task, its calls, and what it returned. Each view keeps its own cursor and scroll position</h2>
 <p>Subagents · <code>internal/tui.(*Model).setFocus</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session:  main done  <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main-sub-1 running</span><span style="background:#00005f"> </span>
+<pre class="term" style="width:80ch">Session:  main <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">◐ find why TestParseEmpty…</span><span style="background:#00005f"> </span>
   <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Subagent session main-sub-1</span>
 
   <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">find why TestParseEmpty fails</span><span style="background:#303030">                                               </span>
@@ -1842,7 +1801,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                 ← back</pre></section>
 <section id="screen-s_back"><h2>Left with empty input in a child view: back to the parent view (Esc only cancels)</h2>
 <p>Subagents · <code>internal/tui.(*Model).focusParent</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 running 
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ find why TestParseEmpty… 
 <span style="color:#f5f543">! [main-sub-1] is running</span>
   <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
@@ -1857,7 +1816,7 @@ Cancelled
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_steer"><h2>Typing in the running child's view steers the child (one message waits, shown as Pending)</h2>
 <p>Subagents · <code>internal/tui.(*Frontend).ChildSteerCh</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session:  main done  <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main-sub-1 running</span><span style="background:#00005f"> </span>
+<pre class="term" style="width:80ch">Session:  main <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">◐ find why TestParseEmpty…</span><span style="background:#00005f"> </span>
   <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Subagent session main-sub-1</span>
 
   <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">find why TestParseEmpty fails</span><span style="background:#303030">                                               </span>
@@ -1880,7 +1839,7 @@ Message pending: the model reads it after the current step
 <span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                 ← back</pre></section>
 <section id="screen-s_done"><h2>Done: last reply returned to the parent with a resume hint</h2>
 <p>Subagents · <code>internal/agent.lastTextIn</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session:  main done  <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main-sub-1 done</span><span style="background:#00005f"> </span>
+<pre class="term" style="width:80ch">Session:  main <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">Subagent sessions 1/1: find why TestParseEmpty fails</span><span style="background:#00005f"> </span>
   <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Subagent session main-sub-1</span>
 
   <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">find why TestParseEmpty fails</span><span style="background:#303030">                                               </span>

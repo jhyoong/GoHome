@@ -23,7 +23,7 @@ func TestTokensOverlayShowsUsage(t *testing.T) {
 
 	// Wait for initial render.
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("Session:"))
+		return bytes.Contains(out, []byte("main ·"))
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
 	// Inject usage via an event.

@@ -92,7 +92,7 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyCtrlLeft:
 		m.focusPrev()
 	case tea.KeyCtrlH:
-		helpH := m.winH - stripHeight - statusHeight - 2
+		helpH := m.winH - m.stripHeight() - statusHeight - 2
 		if helpH < 1 {
 			helpH = 1
 		}
