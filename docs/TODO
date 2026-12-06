@@ -14,9 +14,9 @@ Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details.
 
 ## CPU and RAM (non-render)
 
-- [ ] 97. Each subagent spawn and `/resume` parses every session file.
-- [ ] 100. File search starts a process on every keystroke. The `find` fallback fails on Windows.
-- [ ] 101. Remove the per-wire `sse.go` adapters.
+- [x] 97. Each subagent spawn and `/resume` parses every session file. Child files are found by name, listing stops after the title, and replay skips messages before the last compaction (branch perf/cpu-ram-scans).
+- [x] 100. File search starts a process on every keystroke. The `find` fallback fails on Windows. Search waits 150 ms after typing, `fd` gets `-F`, and the fallback is a Go folder walk (branch perf/cpu-ram-scans).
+- [x] 101. Remove the per-wire `sse.go` adapters. Translators read SSE frames directly; read errors keep their type (branch perf/cpu-ram-scans).
 
 ## Structure and CI
 
