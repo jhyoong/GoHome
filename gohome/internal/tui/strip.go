@@ -85,12 +85,16 @@ func (m *Model) sessionStrip(width int) string {
 	}
 
 	var items []string
+	pinned := -1 // index of the focused running chip, always shown
 	var finished []string
 	for _, id := range m.order {
 		if id == m.mainID || m.sessions[id] == nil {
 			continue
 		}
 		if m.childStripState(id) == stateRunning {
+			if id == m.focused {
+				pinned = len(items)
+			}
 			items = append(items, chip(id, "◐ "+m.childChipLabel(id, chipLabelWidth)))
 		} else {
 			finished = append(finished, id)
@@ -111,41 +115,73 @@ func (m *Model) sessionStrip(width int) string {
 	head := "Session: " + chip(m.mainID, "main")
 	tile := ""
 	if n := len(finished); n > 0 {
-		text := fmt.Sprintf("Subagent sessions (%d)", n)
+		tile = chipNormal.Render(fmt.Sprintf("Subagent sessions (%d)", n))
 		for i, id := range finished {
-			if id == m.focused {
-				text = fmt.Sprintf("Subagent sessions %d/%d: %s", i+1, n, m.childChipLabel(id, tileLabelWidth))
-				tile = chipFocused().Render(text)
+			if id != m.focused {
+				continue
 			}
-		}
-		if tile == "" {
-			tile = chipNormal.Render(text)
+			tile = chipFocused().Render(fmt.Sprintf("Subagent sessions %d/%d: %s", i+1, n, m.childChipLabel(id, tileLabelWidth)))
+			if VisualWidth(head)+VisualWidth(tile) > width {
+				tile = chipFocused().Render(fmt.Sprintf("Subagent sessions %d/%d", i+1, n))
+			}
+			break
 		}
 	}
 
 	used := VisualWidth(head) + VisualWidth(tile)
-	fit := 0
-	for fit < len(items) {
-		w := VisualWidth(items[fit])
-		if used+w > width {
-			break
-		}
-		used += w
-		fit++
+	keep := make([]bool, len(items))
+	if pinned >= 0 {
+		keep[pinned] = true
+		used += VisualWidth(items[pinned])
 	}
-	// Keep room for the "+N more" chip.
-	for fit < len(items) && fit > 0 {
-		more := chipNormal.Render(fmt.Sprintf("+%d more", len(items)-fit))
-		if used+VisualWidth(more) <= width {
+	for i, it := range items {
+		if keep[i] {
+			continue
+		}
+		if w := VisualWidth(it); used+w <= width {
+			keep[i] = true
+			used += w
+		} else {
 			break
 		}
-		fit--
-		used -= VisualWidth(items[fit])
+	}
+	hidden := func() int {
+		n := 0
+		for _, k := range keep {
+			if !k {
+				n++
+			}
+		}
+		return n
+	}
+	// Keep room for the "+N more" chip by dropping the last unpinned chip.
+	for n := hidden(); n > 0; n = hidden() {
+		if used+VisualWidth(chipNormal.Render(fmt.Sprintf("+%d more", n))) <= width {
+			break
+		}
+		dropped := false
+		for i := len(items) - 1; i >= 0; i-- {
+			if keep[i] && i != pinned {
+				keep[i] = false
+				used -= VisualWidth(items[i])
+				dropped = true
+				break
+			}
+		}
+		if !dropped {
+			break
+		}
 	}
 
-	out := head + strings.Join(items[:fit], "")
-	if fit < len(items) {
-		out += chipNormal.Render(fmt.Sprintf("+%d more", len(items)-fit))
+	var sb strings.Builder
+	sb.WriteString(head)
+	for i, it := range items {
+		if keep[i] {
+			sb.WriteString(it)
+		}
 	}
-	return TruncateText(out+tile, width)
+	if n := hidden(); n > 0 {
+		sb.WriteString(chipNormal.Render(fmt.Sprintf("+%d more", n)))
+	}
+	return TruncateText(sb.String()+tile, width)
 }

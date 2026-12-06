@@ -117,3 +117,34 @@ func TestChipLabel(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestStripFocusedTileKeepsPosition(t *testing.T) {
+	m := stripFixture()
+	m.setFocus("c3")
+	got := m.sessionStrip(50)
+	if !strings.Contains(got, "2/2") {
+		t.Errorf("lost position: %q", got)
+	}
+	if VisualWidth(got) > 50 {
+		t.Errorf("width %d: %q", VisualWidth(got), got)
+	}
+}
+
+func TestStripFocusedRunningChipPinned(t *testing.T) {
+	m := New(nil, "main")
+	for i := 0; i < 10; i++ {
+		addChild(m, fmt.Sprintf("r%d", i), fmt.Sprintf("running task %d", i), true, "")
+	}
+	m.setFocus("r9")
+	got := m.sessionStrip(60)
+	if !strings.Contains(got, "◐ running task 9") {
+		t.Errorf("focused chip hidden: %q", got)
+	}
+	if VisualWidth(got) > 60 {
+		t.Errorf("width %d: %q", VisualWidth(got), got)
+	}
+	shown := strings.Count(got, "◐")
+	if !strings.Contains(got, fmt.Sprintf("+%d more", 10-shown)) {
+		t.Errorf("wrong N (shown %d): %q", shown, got)
+	}
+}
