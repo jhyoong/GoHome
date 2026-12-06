@@ -15,10 +15,11 @@ Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details.
 
 Plan and findings: `docs/reviews/2026-12-07-cleanup-and-refactor.md` (branch `refactor/v1-cleanup`).
 
-- [ ] 102. Split `main.go`. One system prompt, one compaction config, one client builder, one `WithDefaults()`.
-- [ ] 103. Remove the dead code list.
-- [ ] 104. CI: `-race`, e2e compile check, `go mod tidy` check, `govulncheck`, tests in the release workflow, smaller size guard.
-- [ ] Small cleanups from the review: test-only TUI methods, one "add user message" helper, `session.Load` returns only the session, old aliases and unused parameters.
+- [x] 102. Split `main.go`. One system prompt, one compaction config, one client builder, one `WithDefaults()`.
+- [x] 103. Remove the dead code list.
+- [x] 104. CI: `-race`, e2e compile check, `go mod tidy` check, `govulncheck`, tests in the release workflow, smaller size guard.
+- [x] Small cleanups from the review: test-only TUI methods, one "add user message" helper, `session.Load` returns only the session, old aliases and unused parameters.
+- [ ] Live test of the branch (`gohome-full-test`) before merge.
 
 ## UI: what is left (GOAL.md item 8)
 
@@ -27,4 +28,5 @@ Plan and findings: `docs/reviews/2026-12-07-cleanup-and-refactor.md` (branch `re
 - 55: The editor works per rune, not per grapheme.
 - 56: Streaming re-parses the whole entry on every frame.
 - 98: Avoidable full re-renders.
+- 128: Split the long TUI key and event handlers as part of the v2 migration.
 - Manual check of the mouse selection hint in iTerm2, Windows Terminal and VS Code. Pending the live test of the UI refresh.

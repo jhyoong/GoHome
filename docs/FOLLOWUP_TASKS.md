@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to items by number. New items take the next free number (next: 128).
+Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to items by number. New items take the next free number (next: 129).
 
 ## Safety and guard
 
@@ -40,27 +40,10 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 55. **The editor works per rune, not per grapheme.** ZWJ emoji and combining marks are split by cursor movement and Backspace. Needs a rewrite of the editor's cursor model.
 127. **A pasted ESC byte cuts the paste short.** Pasting `echo a<ESC>b` into the editor leaves `echo a`; the rest is lost with no notice. Seen 2026-12-07 in tmux (`paste-buffer -p`) on Bubble Tea v1.3.10. Check again after the v2 migration (57).
 57. **Bubble Tea, Lip Gloss and Bubbles v2 are out at `charm.land/...`.** gohome is on Bubble Tea v1.3.10, Lip Gloss v1.1.0 and Bubbles v1.0.0. Moving to v2 is a migration with API changes. It may also fix item 54 (Windows paste) and allow Shift+Enter.
+128. **Split the long TUI key and event handlers during the v2 migration (57).** `handleNormalKey` (the Enter branch alone handles submit, steer, queue, subagent focus and expand), `handleAgentEvent` and `handleSlashCommand` are the most complex functions in the project. They were left alone in the 2026-12-07 cleanup because the v2 migration rewrites key handling. See `docs/reviews/2026-12-07-cleanup-and-refactor.md`.
 
 ## Structure and CI
 
-102. **Split `main.go`.** Use `buildRuntime`, `headless.Run` and session swap helpers. Use one system prompt and one compaction config. Use one client builder (client building is written 4 times today). Use one `Settings.WithDefaults()`. Merge `Load` and `LoadAnnotated`. The headless REPL has drifted from `runLoop`; share one loop.
-103. **Remove dead code:**
-     - `EventToolCallPartial`
-     - `ProgressSink`/`NullSink`
-     - `Result.Details`
-     - `SessionState.CWD()`
-     - `SessionState.ClearPending` (no caller; see ADR-017)
-     - the denylist `sources` map
-     - the editor submit path and `!` border
-     - the headless one-shot `AwaitUserInput` branch
-     - the unreachable "unknown command" branch
-     - `style.Theme.Timeline`
-104. **CI additions.**
-     - Run `go test -race`.
-     - Run `go vet -tags e2e` so the e2e tests still compile.
-     - Add a `go mod tidy` diff check and `govulncheck`.
-     - Run tests in the release workflow.
-     - Lower the binary size guard to about 20 MB.
 116. **Windows Defender: steps not yet taken.** The README covers the exclusion workaround and the no-strip rule. Not done: Authenticode code signing, and submitting the binary to Microsoft as a false positive. Switching the Windows shell to `cmd.exe` was also listed, but conflicts with ADR-016. Also: `cmd/gohome/versioninfo.json` holds the version, and nothing in the release steps says to bump it and regenerate `resource_windows.syso`.
 
 ## Testing gaps

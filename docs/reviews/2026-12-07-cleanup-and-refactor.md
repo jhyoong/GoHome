@@ -84,4 +84,58 @@ One branch (`refactor/v1-cleanup`), one commit per step. Each step must pass `go
 
 ## Results
 
-Filled in as each step is done.
+Steps 1 to 6 are on `refactor/v1-cleanup`, one commit each. Step 7 (the live test) is not done yet. Every step passed `go vet`, `go vet -tags e2e`, `golangci-lint`, `go test -race` (all packages, macOS) and the flowchart and gallery check.
+
+### Size and complexity
+
+- `main.go`: 1000 lines to 211. `main()` had a cognitive complexity of 136. The most complex function left in `cmd/gohome` is `runTUI` at 34.
+- Non-test Go code: 22300 lines to 22210. Most of `main.go` moved into smaller files, with doc comments added. The gain is structure, not line count.
+- Test code: 40316 lines to 40470 (new tests for `WithDefaults`, `newClient`, `pickModel`, the shared loop and headless blank-file cleanup; tests for removed code deleted).
+
+### Step 1: CI (104)
+
+- `gohome-ci.yml`: tests run with `-race` on ubuntu and macos. Windows runs without it, because the race detector needs cgo and a C compiler there.
+- New `checks` job: `go mod tidy -diff`, `go vet -tags e2e`, `govulncheck` and the generated docs check (moved from the test job).
+- `release.yml`: a test job (`go vet`, `go test` on all three systems) runs before the build. The CI workflow is not reused through `workflow_call`, because the release job downloads every artifact in the run and would pick up the CI binaries too.
+- `.github/scripts/size-guard.sh` replaces three copies of the size check. Limit 20 MB. Checked with the four current builds (largest 19124 KB) and a 21 MB file (fails).
+- Not run locally: `govulncheck` (downloading it was blocked in this session). The first CI run will show its result.
+
+### Step 2: dead code (103)
+
+- Removed: `ProgressSink` and `NullSink` (so `Tool.Execute` has no sink parameter), `Result.Details`, `SessionState.ClearPending`, `EventToolCallPartial` and its flowchart node, the denylist `sources` map, `style.Theme.Timeline`, the editor's submit path and `!` border, the headless one-shot `AwaitUserInput` branch, and the "unknown command" branch.
+- The shell output reader is now an `io.Copy` into the capped buffer, since nothing streams the output.
+- A one-shot headless frontend now returns `ErrExit` from `AwaitUserInput`. Nothing calls it in one-shot mode.
+
+### Step 3: small cleanups
+
+- Test-only accessors moved to `tui/export_test.go`. `ShowTokens` and `StatusBarForTest` were removed. Ctrl+H and `/help` share `openHelpOverlay`.
+- `Agent.AddUserMessage` replaces four copies. It gives the history and the saved event separate block slices, because the writer encodes on its own goroutine.
+- `session.Load` returns only the session and decodes into the named event types. The cheap partial decodes for lines a compaction replaces are kept.
+- Removed the `agentEventMsg` and `externalEditorMsg` aliases, `SessionState.SetClient` and production `headless.Frontend.ExitRequested` (both test-only), `dispatchTool`'s unused `ctx` and `handleApprovalReq`'s always-nil command.
+- Kept: `fetchFail` returning `(Result, error)`. Each failure stays a one-line return.
+
+### Step 4: config
+
+- `Settings.WithDefaults()` replaces `EffectiveRenderThrottleMs`, `WebSearchConfig.Effective`, `Settings.Compaction`, the threshold block in `main` and the check in `Model.SetContextThresholds`. It keeps the old rules, including "warn >= crit or either above 1 resets both". A negative `renderThrottleMs` is kept as "off".
+- The classifier limits keep their own methods, and a model's `maxTokens` default stays in `applyModelConfig`.
+- `agent.CompactConfig` carries the compaction prompt; `Agent.CompactPrompt` is gone.
+- `Load` and `LoadAnnotated` share one `load`, so each file is read once.
+
+### Step 5: `main.go` split (102)
+
+- `newClient` builds every LLM client: startup, `/model`, the setup wizard and `autoMode.model`.
+- The startup model checks are no longer repeated in `main`; `startupPlan` already runs them.
+- Headless JSONL mode uses the shared `inputLoop`. As decided, it now shows the "session not saved" notice, no longer writes `turn_done` to the session file, and removes a session file that never got input. A test checks the cleanup and fails without it.
+- Smoke test of the binary with a throwaway `HOME`: `--version`, `--config` (key masked, no runtime defaults shown), `--show-system-prompt`, a usage error (exit 2), an unknown model, an unset `apiKeyEnv` (with the hint), JSONL with no input (exit 0, no file left), and a one-shot run against a closed port (exit 1, session file kept).
+
+### User-facing text that changed
+
+- Three startup errors lost their final full stop (staticcheck ST1005). "model config "x" not found. Check ..." now reads "model config "x" not found: check ...", the same as `config.CheckModel`.
+- A client build failure reads `model config "x": cannot create LLM client: ...` at startup and for `/model`.
+- After the setup wizard, a failed client build or model check shows one notice, "Could not set up the model: ...", instead of three different labels. A missing default model keeps its own notice.
+- `autoMode.model` errors read `autoMode.model: model config "x" ...`.
+
+### Follow-ups
+
+- 128 (new): split the long TUI handlers as part of the v2 migration (57).
+- Live test with `gohome-full-test` before merge (step 7).
