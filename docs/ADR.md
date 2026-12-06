@@ -343,6 +343,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - `agent.EnvBlock` builds a fixed block: `Working directory: <launch folder> (shell commands already run here; do not cd to it)`, then the platform and the shell.
 - `Turn()` appends the block to the system prompt on every turn. It is added to a custom `systemPrompt` too. Subagents get the same block.
+- Later (ADR-019): the block is the `environment` section of the system prompt. It is still on by default, and `systemPrompt.environment: false` removes it.
 - The block holds only values that stay the same for the whole session. It names the launch folder, not the current shell folder (ADR-011), so the prompt prefix does not change and prompt caching keeps working.
 
 ### Consequences
@@ -489,3 +490,30 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - The wheel always works, but selecting text needs a modifier key. The hint for iTerm2, Windows Terminal and VS Code still needs a manual check (`docs/TODO`).
 - Left with an empty editor has a second meaning in subagent views. In the main view it does nothing.
 - Token totals can be higher than before, because cache tokens are now counted.
+
+## ADR-019: The system prompt is built from named sections
+
+- Date: 2026-12-06
+- Status: Implemented (branch feat/system-prompt-sections)
+- Goal: `docs/GOAL.md` goal 1 (core client) and goal 3 (subagents)
+
+### Context
+
+- `systemPrompt` was a plain string that replaced the whole built-in prompt. Users could not add a rule without copying and keeping the built-in text in sync.
+- Users could not see the exact prompt sent to the model.
+- A subagent `system_prompt` from the model replaced the whole child prompt, so the child lost the built-in tool notes (FOLLOWUP 121).
+
+### Decision
+
+- `systemPrompt` is an object with optional fields `identity`, `tools`, `style` (text), `environment` (true or false) and `append` (text). Package `internal/sysprompt` holds the defaults and builds the prompt.
+- Order: identity, tools, style, environment, append. Empty sections are left out. Sections are joined with a blank line.
+- A field left out keeps its default. `""` removes the section. `environment: false` removes the generated block (ADR-012). Project settings override global settings field by field.
+- The plain-string form is a config error. There is no migration.
+- A subagent `system_prompt` replaces only `identity`. The child keeps tools, style, environment and append. A resumed child keeps its saved identity override.
+- `/systemprompt` and `--show-system-prompt` print the prompt with a header per section that says `default`, `custom` or `removed`. The headers are not sent to the model. `/systemprompt` shows the prompt built at startup, which is what the agent uses.
+
+### Consequences
+
+- Users can add instructions with `append` and keep every default.
+- Settings files with a string `systemPrompt` stop loading until they are changed to the object form.
+- The default wording is unchanged, so prompts and prompt caching for users with no `systemPrompt` stay the same.

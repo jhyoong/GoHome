@@ -18,7 +18,7 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 
 ## Agent and subagents
 
-121. **Subagent prompt and result limits.** A `system_prompt` from the model replaces the whole child base prompt (`agent/spawn.go`), so the child loses the built-in instructions. The child result returned to the parent has no size limit. Relates to TODO "Other impt" 1 (system prompt configs).
+121. **Subagent result limit.** The child result returned to the parent has no size limit. (The prompt half is done: a `system_prompt` from the model now replaces only the identity section, ADR-019.)
 
 ## LLM wire
 

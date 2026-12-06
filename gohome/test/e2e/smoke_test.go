@@ -33,6 +33,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -159,7 +160,7 @@ func newE2EAgent(t *testing.T, cfg e2eConfig, fe agent.Frontend, history []commo
 		Guard:    g,
 		Frontend: fe,
 		State:    state,
-		System:   "You are a helpful assistant.",
+		Prompt:   sysprompt.Prompt{Identity: "You are a helpful assistant."},
 	}
 
 	return a, sess
@@ -313,7 +314,7 @@ func TestE2EHeadlessMultiTurn(t *testing.T) {
 		Guard:    g,
 		Frontend: hfe,
 		State:    state,
-		System:   "You are a helpful assistant.",
+		Prompt:   sysprompt.Prompt{Identity: "You are a helpful assistant."},
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -828,7 +829,7 @@ func TestE2ESubagentSpawn(t *testing.T) {
 		Guard:    g,
 		Frontend: fe,
 		State:    state,
-		System:   "You are a helpful assistant. When asked to delegate, use the subagent tool.",
+		Prompt:   sysprompt.Prompt{Identity: "You are a helpful assistant. When asked to delegate, use the subagent tool."},
 		Home:     tmpDir,
 	}
 
@@ -932,7 +933,7 @@ func TestE2ESessionResume(t *testing.T) {
 		Guard:    g1,
 		Frontend: fe1,
 		State:    state1,
-		System:   "You are a helpful assistant.",
+		Prompt:   sysprompt.Prompt{Identity: "You are a helpful assistant."},
 	}
 
 	ctx1, cancel1 := context.WithTimeout(context.Background(), 60*time.Second)
@@ -982,7 +983,7 @@ func TestE2ESessionResume(t *testing.T) {
 		Guard:    g2,
 		Frontend: fe2,
 		State:    state2,
-		System:   "You are a helpful assistant.",
+		Prompt:   sysprompt.Prompt{Identity: "You are a helpful assistant."},
 	}
 
 	ctx2, cancel2 := context.WithTimeout(context.Background(), 60*time.Second)
@@ -1068,7 +1069,7 @@ func TestE2EInteractiveWithTools(t *testing.T) {
 		Guard:    g,
 		Frontend: hfe,
 		State:    state,
-		System:   "You are a helpful assistant.",
+		Prompt:   sysprompt.Prompt{Identity: "You are a helpful assistant."},
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)

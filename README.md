@@ -74,6 +74,7 @@ go build -ldflags "-X main.version=v0.5.0" -o bin/gohome ./gohome/cmd/gohome
 | `--verbose` | Emit all agent events as JSON lines to stdout (for programmatic use with `--prompt -`) |
 | `--silent` | With `--prompt`, do not print notices or denied calls to stderr. Errors are still printed. Cannot be used with `--verbose` |
 | `--config` | Print merged configuration and exit |
+| `--show-system-prompt` | Print the final system prompt, with each section marked default, custom or removed, and exit |
 | `--version` | Print version and the git commit it was built from, then exit |
 
 ### Auto-Compaction
@@ -155,7 +156,9 @@ Auto-compaction automatically summarizes your conversation history when the cont
     }
   },
   "defaultModel": "local-anthropic",
-  "systemPrompt": "You are a helpful coding assistant.",
+  "systemPrompt": {
+    "append": "Run go vet before saying a change is done."
+  },
   "shellTimeoutMs": 120000,
   "maxShellTimeoutMs": 600000,
   "shellAllowCdOutsideProject": false,
@@ -222,7 +225,7 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | Field | Default | Description |
 |---|---|---|
 | `defaultModel` | — | Name of the model config used when `--model` is not passed |
-| `systemPrompt` | — | Custom system prompt sent to the LLM. Overrides the built-in default when set |
+| `systemPrompt` | — | Object that changes sections of the built-in system prompt (see below) |
 | `shellTimeoutMs` | `120000` | Default shell command timeout in milliseconds |
 | `maxShellTimeoutMs` | `600000` | Maximum shell command timeout in milliseconds |
 | `shellAllowCdOutsideProject` | `false` | The folder a shell call ends in carries over to the next call. By default this only happens inside the project folder; a call that ends outside resets the next call to the project folder. Set to `true` to let it carry over anywhere |
@@ -230,6 +233,20 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | `contextCritPct` | `0.95` | Context window usage ratio at which a critical warning is shown (must be > `contextWarnPct` and <= 1.0) |
 | `renderThrottleMs` | `16` | Minimum interval in milliseconds between TUI redraws during token streaming. `0` uses the default (16 ms); a negative value redraws on every token. Higher values reduce CPU use and terminal flicker |
 | `cacheSudoPassword` | `false` | Keep the sudo password in memory after the first entry and reuse it until `gohome` exits. See [Sudo commands](#sudo-commands) |
+
+**`systemPrompt` fields** (all optional):
+
+The system prompt is built from five sections, in this order: `identity`, `tools`, `style`, `environment`, `append`. Sections are separated by a blank line.
+
+| Field | Default | Description |
+|---|---|---|
+| `identity` | "You are gohome, an AI coding assistant..." | Who the agent is. A subagent `system_prompt` from the model replaces only this section |
+| `tools` | Notes on the tools and on subagents running one at a time | Tool usage notes |
+| `style` | "Be concise and precise. Ask for clarification when requirements are ambiguous." | How the agent answers |
+| `environment` | `true` | `false` removes the generated block with the working directory, platform and shell |
+| `append` | — | Text added after all other sections. Use this to add instructions without changing any default |
+
+A field you leave out keeps its default. A text field set to `""` removes that section. A project file overrides only the fields it sets. The old plain-string form (`"systemPrompt": "..."`) is an error. Run `gohome --show-system-prompt` or `/systemprompt` to see the result.
 
 <a id="retry-settings"></a>**Retry settings (`retry`):**
 
@@ -400,6 +417,7 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 | `/yolo` | Toggles yolo mode (skip all approval prompts). Turning it on turns auto off |
 | `/auto` | Toggles auto mode (an LLM classifier approves safe tool calls). Turning it on turns yolo off |
 | `/tokens` | Opens token usage detail overlay |
+| `/systemprompt` | Shows the system prompt sent to the model, with each section marked default, custom or removed |
 | `/compact` | Summarize older messages now (only when no run is active) |
 | `/quit` | Exits the process |
 | `/cancel` | Cancels the current LLM turn, clears pending message queue |
