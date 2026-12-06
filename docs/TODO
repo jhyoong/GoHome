@@ -7,10 +7,6 @@ Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details. 
 - [ ] 112. The shell folder resets on `--resume` without a notice.
 - [ ] 113. The folder notice mixes resolved and plain paths on macOS.
 
-## 3. Slow local LLMs
-
-- [ ] 81. Compaction on local-openai is flaky.
-
 ## 4. CPU and RAM (non-render)
 
 - [ ] 97. Each subagent spawn and `/resume` parses every session file.

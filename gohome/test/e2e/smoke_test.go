@@ -459,6 +459,75 @@ func TestE2EAutoCompact(t *testing.T) {
 	t.Logf("post-compaction reply length: %d chars", len(lastAssistantText))
 }
 
+// TestE2ECompactKeepsTask checks follow-up 81: after compaction, the model
+// still carries out a task that was only in the summarized part. Before the
+// fix, a local model sometimes read the summary request as a user message,
+// wrote "the user asked to only summarize", and never did the task.
+func TestE2ECompactKeepsTask(t *testing.T) {
+	cfg := loadE2EConfig(t)
+	fe := &recordingFrontend{}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "notes1.txt")
+
+	text := func(role common.Role, s string) common.Message {
+		return common.Message{Role: role, Content: []common.Block{{Kind: common.BlockText, Text: s}}}
+	}
+	// The first 2 messages are kept; the task is in the part that gets summarized.
+	history := []common.Message{
+		text(common.RoleUser, "Hi, we are starting a small notes project."),
+		text(common.RoleAssistant, "Great, I am ready to help with the notes project."),
+		text(common.RoleUser, fmt.Sprintf("Task list: (1) create the file %s containing exactly the word alpha. Do not do it yet; I will tell you when.", target)),
+		text(common.RoleAssistant, "Noted. I will create that file when you tell me to."),
+	}
+	for i := 0; i < 6; i++ {
+		history = append(history,
+			text(common.RoleUser, fmt.Sprintf("Tell me about note-taking method %d.", i)),
+			text(common.RoleAssistant, strings.Repeat(fmt.Sprintf("Method %d is a way to organise notes by topic. ", i), 40)),
+		)
+	}
+	history = append(history, text(common.RoleUser, "Now carry out item (1) from the task list, using the write tool. Then reply with done."))
+
+	a, sess := newE2EAgent(t, cfg, fe, history, tools.WriteTool{})
+	ms := a.State.ModelSettings()
+	ms.MaxTokens = 4096
+	ms.ContextWindow = 128000
+	a.State.SetModelSettings(ms)
+	a.CompactCfg = agent.CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.01}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
+	defer cancel()
+	if err := a.Run(ctx, sess); err != nil {
+		t.Fatalf("agent.Run: %v", err)
+	}
+
+	var summary string
+	for _, msg := range sess.History {
+		for _, b := range msg.Content {
+			if b.Kind == common.BlockText && strings.HasPrefix(b.Text, session.CompactSummaryPrefix) {
+				summary = strings.TrimPrefix(b.Text, session.CompactSummaryPrefix)
+			}
+		}
+	}
+	t.Logf("summary: %q", summary)
+	if summary == "" {
+		t.Fatal("no compaction summary in history")
+	}
+	lower := strings.ToLower(summary)
+	if strings.Contains(lower, "only summar") || strings.Contains(lower, "asked to summar") || strings.Contains(lower, "requested a summary") {
+		t.Errorf("summary reads the summary request as part of the task: %q", summary)
+	}
+	if !strings.Contains(summary, "notes1.txt") {
+		t.Errorf("summary does not keep the pending task (notes1.txt): %q", summary)
+	}
+	content, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatalf("task not done after compaction: %v", err)
+	}
+	if !strings.Contains(string(content), "alpha") {
+		t.Errorf("notes1.txt = %q, want alpha", content)
+	}
+}
+
 func TestE2EShellTool(t *testing.T) {
 	cfg := loadE2EConfig(t)
 	fe := &recordingFrontend{}

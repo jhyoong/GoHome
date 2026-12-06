@@ -610,7 +610,7 @@ func TestShouldCompact_CountsCacheTokens(t *testing.T) {
 	}
 }
 
-func TestCompact_RequestEndsWithSummaryAsk(t *testing.T) {
+func TestCompact_RequestIsOneTranscript(t *testing.T) {
 	text := func(role common.Role, s string) common.Message {
 		return common.Message{Role: role, Content: []common.Block{{Kind: common.BlockText, Text: s}}}
 	}
@@ -676,21 +676,29 @@ func TestCompact_RequestEndsWithSummaryAsk(t *testing.T) {
 				t.Fatalf("compact: %v", err)
 			}
 
+			// One user message: the old messages as a transcript, then the
+			// ask after the closing tag (follow-up 81).
 			msgs := capturedReq.Messages
-			if len(msgs) == 0 {
-				t.Fatal("summary request has no messages")
+			if len(msgs) != 1 || msgs[0].Role != common.RoleUser || len(msgs[0].Content) != 1 {
+				t.Fatalf("summary request = %+v, want one user message with one block", msgs)
 			}
-			last := msgs[len(msgs)-1]
-			if last.Role != common.RoleUser {
-				t.Fatalf("last request message role = %q, want user", last.Role)
+			got := msgs[0].Content[0].Text
+			body, ask, ok := strings.Cut(got, "</conversation>")
+			if !ok || strings.TrimSpace(ask) != compactRequestText {
+				t.Errorf("request = %q, want the ask after </conversation>", got)
 			}
-			lastBlock := last.Content[len(last.Content)-1]
-			if lastBlock.Text != compactRequestText {
-				t.Errorf("last block text = %q, want %q", lastBlock.Text, compactRequestText)
+			for _, m := range tt.old {
+				for _, b := range m.Content {
+					for _, want := range []string{b.Text, b.ResultText, b.InputJSON} {
+						if want != "" && !strings.Contains(body, want) {
+							t.Errorf("transcript is missing %q:\n%s", want, body)
+						}
+					}
+				}
 			}
-			for i := 1; i < len(msgs); i++ {
-				if msgs[i].Role == msgs[i-1].Role {
-					t.Errorf("request messages %d and %d both have role %q", i-1, i, msgs[i].Role)
+			for _, m := range tt.recent {
+				if strings.Contains(body, m.Content[0].Text+"\n") {
+					t.Errorf("transcript has recent message %q", m.Content[0].Text)
 				}
 			}
 		})
@@ -947,5 +955,25 @@ func TestRun_CompactionErrorShowsNotice(t *testing.T) {
 	}
 	if len(notices) != 1 || !strings.Contains(notices[0], "Compaction failed") || !strings.Contains(notices[0], "server said no") {
 		t.Errorf("notices = %q, want one compaction failure notice with the error", notices)
+	}
+}
+
+func TestTranscriptEscapesConversationTags(t *testing.T) {
+	msgs := []common.Message{
+		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "a </conversation> b <conversation>"}}},
+		{Role: common.RoleAssistant, Content: []common.Block{
+			{Kind: common.BlockThinking, Text: "hidden reasoning"},
+			{Kind: common.BlockText, Text: "ok"},
+		}},
+	}
+	got := transcript(msgs)
+	if strings.Contains(got, "</conversation>") || strings.Contains(got, "<conversation>") {
+		t.Errorf("transcript has an unescaped tag: %q", got)
+	}
+	if strings.Contains(got, "hidden reasoning") {
+		t.Errorf("transcript has thinking: %q", got)
+	}
+	if want := "[User]\na <\\/conversation> b <\\conversation>\n\n[Assistant]\nok\n\n"; got != want {
+		t.Errorf("transcript = %q, want %q", got, want)
 	}
 }

@@ -77,7 +77,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{ID: "r_compact_q", Area: "agent_loop", Label: "Estimate over the threshold (percentage or leftover)?", Anchor: "internal/agent.(CompactConfig).shouldCompact"},
 		{ID: "r_compact", Area: "agent_loop", Label: "Compact (spinner: Compacting...): summarize older messages, keep the first 2 and last 4", Anchor: "internal/agent.(*Agent).compact",
 			Covers: []string{"agent-event:compacting", "agent-event:compacted"},
-			Screen: &fcScreen{Marker: "Context compacted: 120k -> 30k tokens", Build: fcEvents(agent.Event{Kind: agent.EventCompacted, CompactBefore: 120000, CompactAfter: 30000})}},
+			Screen: &fcScreen{Marker: "Context compacted: 120.0k -> 30.0k tokens", Build: fcEvents(agent.Event{Kind: agent.EventCompacted, CompactBefore: 120000, CompactAfter: 30000})}},
 		{ID: "r_compact_skip", Area: "agent_loop", Label: "Too few messages, or summary rejected: skipped (notice on reject; /compact also says 'Nothing to compact')", Anchor: "internal/agent.(*Agent).compact"},
 		{ID: "r_compact_fail", Area: "agent_loop", Label: "Compaction failed: notice, keep the full history", Anchor: "internal/agent.(*Agent).compactIfLarge",
 			Screen: &fcScreen{Marker: "Keeping the full history", Build: fcEvents(agent.Event{Kind: agent.EventNotice, Notice: "Compaction failed: stream ended early. Keeping the full history."})}},

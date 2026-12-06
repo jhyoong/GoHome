@@ -146,11 +146,9 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		}
 
 	case agent.EventCompacted:
-		beforeK := ev.CompactBefore / 1000
-		afterK := ev.CompactAfter / 1000
 		sv.Timeline = append(sv.Timeline, TimelineEntry{
 			Kind: KindNotice,
-			Text: fmt.Sprintf("Context compacted: %dk -> %dk tokens", beforeK, afterK),
+			Text: fmt.Sprintf("Context compacted: %s -> %s tokens", formatTokens(ev.CompactBefore), formatTokens(ev.CompactAfter)),
 		})
 		sv.warned80 = false
 		sv.warned95 = false

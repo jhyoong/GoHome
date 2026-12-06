@@ -474,3 +474,15 @@ func TestCompactSlashCommand(t *testing.T) {
 		t.Errorf("after RunDone: runActive=%v spinner=%v, want both false", m.runActive(), m.spinner.Active())
 	}
 }
+
+// TestCompactedNoticeShowsSmallCounts checks that counts under 1000 tokens are
+// shown as numbers, not rounded down to "0k".
+func TestCompactedNoticeShowsSmallCounts(t *testing.T) {
+	m := New(nil, "main")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventCompacted, SessionID: "main", CompactBefore: 361, CompactAfter: 160}})
+	tl := m.sessions["main"].Timeline
+	if len(tl) == 0 || tl[len(tl)-1].Text != "Context compacted: 361 -> 160 tokens" {
+		t.Errorf("timeline = %+v, want the small counts", tl)
+	}
+}
