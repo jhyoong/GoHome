@@ -10,7 +10,6 @@ Status values: Proposed, Accepted (decided, not built yet), Implemented, Superse
 
 - Date: 2026-12-02
 - Status: Implemented (commit `42ccc6e`, branch `fix/subagent-linking`)
-- Review: `docs/reviews/2026-12-02-subagent-investigation.md`, finding 1
 
 ### Context
 
@@ -35,7 +34,6 @@ The agent already knew the correct link: `Spawn` stores the parent's tool_use ID
 
 - Date: 2026-12-02
 - Status: Implemented (branch `fix/subagent-steering`)
-- Review: `docs/reviews/2026-12-02-subagent-investigation.md`, finding 2
 
 ### Context
 
@@ -62,7 +60,7 @@ Today a subagent cannot be steered:
 
 - Date: 2026-12-02
 - Status: Implemented (branch `fix/subagent-steering`)
-- Review: `docs/reviews/2026-12-02-subagent-investigation.md`, finding 2. Resolves the open question in ADR-002.
+- Resolves the open question in ADR-002.
 
 ### Context
 
@@ -95,7 +93,6 @@ Options considered:
 
 - Date: 2026-12-03
 - Status: Implemented (branch `fix/todo-batch`)
-- Review: `docs/reviews/2026-12-02-past-design-decisions.md`, decision 1 (3.4.1, 2.D1, 2.D6)
 
 ### Context
 
@@ -129,7 +126,6 @@ Options considered:
 
 - Date: 2026-12-03
 - Status: Implemented (branch `fix/todo-batch`)
-- Review: `docs/reviews/2026-12-02-subagent-investigation.md`, finding 3; `docs/reviews/2026-12-02-past-design-decisions.md`, decision 3 (2.D2, 2.D4)
 
 ### Context
 
@@ -158,7 +154,6 @@ Options considered:
 
 - Date: 2026-12-03
 - Status: Implemented (branch `fix/todo-batch`)
-- Review: `docs/reviews/2026-12-02-subagent-investigation.md`, finding 4
 
 ### Context
 
@@ -181,7 +176,6 @@ Options considered:
 
 - Date: 2026-12-03
 - Status: Implemented (branch `fix/todo-batch`)
-- Review: `docs/reviews/2026-12-02-past-design-decisions.md`, 4.10.1
 
 ### Context
 
@@ -206,8 +200,6 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Date: 2026-12-03
 - Status: Implemented (branch feat/approval-guard)
-- Review: `docs/reviews/2026-12-02-past-design-decisions.md`, decision 2 (1.D2, 5.A3, 5.A4, 5.A5)
-- Design: `docs/superpowers/specs/2026-12-03-approval-and-guard-design.md`, Part A
 
 ### Context
 
@@ -243,8 +235,6 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Date: 2026-12-03
 - Status: Implemented (branch feat/approval-guard)
-- Review: `docs/reviews/2026-12-02-past-design-decisions.md`, decision 4 (1.A6, 1.A9, 1.A11)
-- Design: `docs/superpowers/specs/2026-12-03-approval-and-guard-design.md`, Parts B and C
 
 ### Context
 
@@ -278,7 +268,6 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Date: 2026-12-05
 - Status: Implemented (commit `8099897`, branch `feat/retry-config`)
-- Review: `docs/reviews/2026-12-02-past-design-decisions.md`, 2.A1, 2.A2, 2.A3
 - Goal: `docs/GOAL.md` goal 4 (local LLMs, slow responses) and goal 5 (low resource use)
 
 ### Context
@@ -310,13 +299,12 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Date: 2026-12-06
 - Status: Implemented (commit `5a2f772`, PR #75)
-- Review: `docs/reviews/2026-12-05-shell-cd-investigation.md`, `docs/reviews/2026-12-06-shell-folder-persistence.md`, `docs/reviews/2026-12-06-fix-shell-cd-env-live-test.md`
 - Goal: `docs/GOAL.md` goal 4 (local LLMs)
 
 ### Context
 
 - Each shell call is a new `/bin/sh` or PowerShell process. Before this change, every call started in the launch folder and a `cd` ended with the call.
-- Telling the model its working directory (system prompt and tool descriptions) was not enough. A local model still started almost every command with `cd <the folder it was already in> && ...`. Such commands never match the whitelist (`&&`), so each one caused an approval prompt or a classifier call. See `docs/reviews/2026-12-05-shell-cd-investigation.md` and `docs/reviews/2026-12-06-shell-folder-persistence.md`.
+- Telling the model its working directory (system prompt and tool descriptions) was not enough. A local model still started almost every command with `cd <the folder it was already in> && ...`. Such commands never match the whitelist (`&&`), so each one caused an approval prompt or a classifier call.
 - A long-running shell process was rejected earlier: the guard could not tell the folder, and timeouts, kill and Windows get harder.
 
 ### Decision
@@ -340,7 +328,6 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Date: 2026-12-06
 - Status: Implemented (commit `5a2f772`, PR #75)
-- Review: `docs/reviews/2026-12-06-fix-shell-cd-env-live-test.md`
 - Goal: `docs/GOAL.md` goal 4 (local LLMs)
 
 ### Context
@@ -366,7 +353,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Date: 2026-12-06
 - Status: Implemented (branch `feat/local-llm-fixes`)
-- Review: `docs/reviews/2026-12-02-past-design-decisions.md`, 1.B1, 1.B3; follow-ups 96 and 114
+- Follow-ups: 96 and 114
 - Goal: `docs/GOAL.md` goal 4 (local LLMs) and goal 7 (context management)
 
 ### Context
@@ -390,3 +377,88 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - bytes / 4 is rough (code is often closer to 3 bytes per token), but it only covers the bytes added since the last real count.
 - `/compact` is not available in headless mode.
 
+
+## ADR-014: gohome runs in one process, with no daemon
+
+- Date: 2026-07-10 (recorded 2026-12-06)
+- Status: Implemented (v0.4.0)
+
+### Context
+
+- v0.3.0 (PR #20) added a daemon: the agent ran in a background process and the TUI talked to it with JSON-RPC over a Unix socket (about 3,100 lines).
+- After release, 8 or more critical bugs were fixed that all came from this split: races, channel stalls, goroutine leaks and Ctrl+C hangs.
+- Unix sockets broke Windows.
+- The benefits (several clients, reconnecting the TUI) are not needed for a personal CLI.
+
+### Decision
+
+- v0.4.0 went back to the v0.2.5 in-process design and ported the non-daemon v0.3.x features forward.
+- One process: the TUI, and one agent goroutine that talks to it through channels (`agent.Frontend`). The guard's frontend is set once at startup, so it needs no mutex.
+
+### Consequences
+
+- Works the same on all platforms.
+- Closing the TUI ends the agent. There is no reconnecting to a running session; `--resume` replays the session file instead.
+- Do not add a daemon or client/server split again without a new ADR that answers the problems above.
+
+## ADR-015: Sudo authenticates first on fd 3, then runs the command unchanged
+
+- Date: 2026-10-03 (recorded 2026-12-06)
+- Status: Implemented
+
+### Context
+
+- Earlier, the shell tool piped the password into stdin and rewrote `sudo` to `sudo -S`. This failed when the model passed `-n` (`sudo -S -n` never reads a password), when data was piped into sudo (sudo read the pipe), and when `sudo` was on a later line.
+- With the password field inside the approval menu, typed digits and letters triggered menu shortcuts.
+
+### Decision
+
+- On Unix, when a sudo password is given, the shell tool runs `sudo -S -v -p '' <&3` with the password on fd 3 (`cmd.ExtraFiles`), closes fd 3 (`exec 3<&-`), then runs the command exactly as written, followed by `exit $?`. The `exit $?` stops the shell from exec-ing the last command, which would change sudo's parent process and miss the cached credentials.
+- Rejected: patching the `sudo -S` rewrite (pipes into sudo and nested sudo stay broken), and an askpass wrapper (`-n` still blocks it, and the password would sit in a temp file or env var the command could read).
+- The password is asked for in a second step after the approval menu, where all keys go to the password field. Esc returns to the menu.
+- Caching the password is off by default (`cacheSudoPassword`). When on, it is kept in memory only, never written to disk, and a notice says the cached password is used.
+
+### Consequences
+
+- `sudo -n`, pipes into sudo and stdin all work as the model wrote them.
+- The command cannot read the password: fd 3 is closed before it runs.
+- On Windows the password is not passed to the command.
+
+## ADR-016: The tool is named `shell`, and uses PowerShell on Windows
+
+- Date: 2026-07-11 (recorded 2026-12-06)
+- Status: Implemented
+
+### Context
+
+- The tool was named `bash`. On Windows the name made models write Unix commands.
+- On Windows it ran `cmd /c`. Models saw that `cmd` cannot script well and wrapped commands in `powershell -Command "..."`, which added a fragile extra layer and wasted tokens.
+
+### Decision
+
+- The tool is named `shell`. Unix runs `/bin/sh -c`. Windows runs `powershell.exe -NoProfile -NonInteractive -Command`.
+- This was a clean break with no compatibility for the old name (whitelist key, settings keys `shellTimeoutMs` and `maxShellTimeoutMs`).
+
+### Consequences
+
+- Antivirus tools may flag a binary that starts `powershell.exe`. The Windows Defender notes list switching to `cmd.exe` as a possible step (follow-up 116). That would bring back the problem above, so weigh it against this ADR first.
+
+## ADR-017: Session swaps wait for the run to end, and the swap function gets the old session as arguments
+
+- Date: 2026-06-14 (recorded 2026-12-06)
+- Status: Implemented
+
+### Context
+
+- `/new` and `/resume` replace the active session and its writer. During a run the agent is still using them.
+- `SessionState.Swap` and `DrainPending` run the swap function while holding `s.mu`. The first version of the swap functions in `main.go` called `state.Writer()`, which locks the same mutex. The TUI froze on `/new` and `/resume`.
+
+### Decision
+
+- When a run is active (`MarkBusy`), `Swap` stores the swap function and the agent runs it after the run returns (`DrainPending`).
+- The swap function receives the old session and writer as arguments: `func(oldSess *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error)`.
+
+### Consequences
+
+- A swap function must never call a `SessionState` method that takes the lock (`Session()`, `Writer()`, `Model()` and others). That deadlocks the TUI.
+- A queued swap still runs after a cancelled run. `ClearPending` exists but has no caller (follow-up 103).
