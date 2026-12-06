@@ -73,11 +73,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_modes[&quot;--auto with --yolo: usage error&lt;br/&gt;&lt;small&gt;cmd/gohome.validateModeFlags&lt;/small&gt;&quot;]
   st_approve[&quot;--approve only with --prompt; pick the headless policy&lt;br/&gt;&lt;small&gt;cmd/gohome.resolveApprove&lt;/small&gt;&quot;]
   st_settings[&quot;Load settings: global, then project on top; check the model to start&lt;br/&gt;&lt;small&gt;internal/config.DiagnoseStartup&lt;/small&gt;&quot;]
-  st_global_broken[&quot;Merged load or model checks fail: does the global file fail on its own? No: exit with the error&lt;br/&gt;&lt;small&gt;cmd/gohome.startupPlan&lt;/small&gt;&quot;]
+  st_global_broken[&quot;Merged load or model checks fail: does the global file fail on its own? No, and the project file is fine or headless: exit with the error&lt;br/&gt;&lt;small&gt;cmd/gohome.startupPlan&lt;/small&gt;&quot;]
   st_repair[&quot;Global file broken, interactive: back up settings.json, then run the wizard in repair mode #40;Esc exits with the error#41;&lt;br/&gt;&lt;small&gt;internal/config.Backup&lt;/small&gt;&quot;]
   click st_repair &quot;#screen-st_repair&quot;
   class st_repair hasScreen
   st_broken_headless[&quot;Global file broken, headless: exit with a hint to run gohome without --prompt&lt;br/&gt;&lt;small&gt;cmd/gohome.startupPlan&lt;/small&gt;&quot;]
+  st_project_skip[&quot;Project file at fault, interactive: start without it #40;file not changed#41;, notice in the timeline; plan again with the global file only&lt;br/&gt;&lt;small&gt;cmd/gohome.startupPlan&lt;/small&gt;&quot;]
   st_repair_save[&quot;Repair save: wizard values, then valid old settings one at a time; dropped ones are listed in a notice&lt;br/&gt;&lt;small&gt;internal/config.CarryOver&lt;/small&gt;&quot;]
   st_model[&quot;Pick the model config #40;--model or defaultModel#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_model_missing[&quot;No model configs and interactive: run the wizard; otherwise exit with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
@@ -101,6 +102,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_settings --&gt;|fails| st_global_broken
   st_global_broken --&gt;|yes, interactive| st_repair
   st_global_broken --&gt;|yes, headless| st_broken_headless
+  st_global_broken --&gt;|no, project at fault, interactive| st_project_skip
+  st_project_skip --&gt;|global only| st_settings
   st_repair --&gt;|save| st_repair_save
   st_repair_save --&gt; st_loop
   st_model --&gt;|not found| st_model_missing

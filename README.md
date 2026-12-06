@@ -381,7 +381,7 @@ How it saves:
   3. On save, the wizard's values are written first. Then every other setting from the broken file that still loads is carried over, one at a time, and a notice lists the ones that were dropped. The model, system prompt and theme apply at once. Other carried-over settings (shell, web search, auto mode, compaction) apply after a restart.
   4. Leaving without saving (Esc on the first step, Cancel on the summary, or Ctrl+C) exits with the original error and keeps the backup.
 - *Headless:* `--prompt` exits with the error and a hint to run gohome interactively.
-- *Project file:* a project file that fails to load is never changed. gohome exits with the error.
+- *Project file:* a project file is never changed. If it fails to load, or makes the startup checks fail while the global file passes them on its own, an interactive start skips it for that run and shows a notice with the error (the global file can still be repaired as above). Fix it with `/config` > Edit project config and restart. Headless runs exit with the error.
 
 ---
 

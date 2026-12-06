@@ -314,15 +314,27 @@ type startupDecision struct {
 	// the project file.
 	Repair  bool
 	LoadErr error // the error that made the global file count as broken
+	// ProjectPath is the project settings file in use. It is empty when
+	// the project file was skipped, and ProjectErr then holds the reason.
+	ProjectPath string
+	ProjectErr  error
 }
 
 // startupPlan loads the settings and decides how to start. A broken global
 // file means repair in interactive mode, and an error with a hint in
-// headless mode. Any other failure is returned as an error.
+// headless mode. In interactive mode a broken project file is skipped
+// (never changed) when the global file works, or can be repaired, without
+// it. Any other failure is returned as an error.
 func startupPlan(globalPath, projectPath, modelFlag string, headless bool) (startupDecision, error) {
 	s, broken, err := config.DiagnoseStartup(globalPath, projectPath, modelFlag)
 	if err == nil {
-		return startupDecision{Settings: s}, nil
+		return startupDecision{Settings: s, ProjectPath: projectPath}, nil
+	}
+	if !broken && !headless && projectPath != "" {
+		if d, gerr := startupPlan(globalPath, "", modelFlag, false); gerr == nil {
+			d.ProjectErr = err
+			return d, nil
+		}
 	}
 	if !broken {
 		return startupDecision{}, err
@@ -334,7 +346,7 @@ func startupPlan(globalPath, projectPath, modelFlag string, headless bool) (star
 	if perr != nil {
 		return startupDecision{}, err
 	}
-	return startupDecision{Settings: ps, Repair: true, LoadErr: err}, nil
+	return startupDecision{Settings: ps, Repair: true, LoadErr: err, ProjectPath: projectPath}, nil
 }
 
 // buildPrompt returns the system prompt for settings s, with the
@@ -464,6 +476,11 @@ func main() {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gohome: config error: %v\n", err)
 		os.Exit(1)
+	}
+	// A skipped project file is left out of every later load.
+	projectCfgPath = plan.ProjectPath
+	if plan.ProjectErr != nil {
+		slog.Warn("project settings skipped", "err", plan.ProjectErr)
 	}
 	settings := plan.Settings
 	var repair *tui.WizardRepair
@@ -669,6 +686,9 @@ func main() {
 	for _, w := range wl.Warnings() {
 		m.AddTimelineEntry(sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: w})
 	}
+	if plan.ProjectErr != nil {
+		m.AddTimelineEntry(sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: fmt.Sprintf("Project settings skipped for this run: %v. The file was not changed. Fix it and restart gohome.", plan.ProjectErr)})
+	}
 	m.SetModelName(mc.ModelName)
 	// A resumed session also takes the current model config.
 	state := agent.NewSessionState(sess, writer, nil)
@@ -830,7 +850,10 @@ func main() {
 		// the same settings.
 		SystemPrompt: func() string { return promptView },
 		OpenConfig: func() (config.AnnotatedSettings, error) {
-			return config.LoadAnnotated(globalCfgPath, config.DefaultProjectPath(cwd))
+			ann, err := config.LoadAnnotated(globalCfgPath, projectCfgPath)
+			// A skipped project file is still offered for editing.
+			ann.ProjectPath = config.DefaultProjectPath(cwd)
+			return ann, err
 		},
 		// CancelSession cancels the main run. Subagents run inside its
 		// context, so they stop with it. A queued session swap is kept:
@@ -886,7 +909,7 @@ func main() {
 				slog.Error("setup wizard apply failed", "msg", msg, "err", err)
 				m.ShowNotice(fmt.Sprintf("%s: %v", msg, err))
 			}
-			reloaded, err := config.Load(globalCfgPath, config.DefaultProjectPath(cwd))
+			reloaded, err := config.Load(globalCfgPath, projectCfgPath)
 			if err != nil {
 				fail("Could not load saved config", err)
 				return

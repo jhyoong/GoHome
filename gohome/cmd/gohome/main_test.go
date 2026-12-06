@@ -978,12 +978,66 @@ func TestStartupPlanBrokenHeadlessHint(t *testing.T) {
 	}
 }
 
-func TestStartupPlanProjectBrokenExits(t *testing.T) {
+const goodGlobal = `{"modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000}}, "defaultModel": "a"}`
+
+func TestStartupPlanProjectBrokenSkipped(t *testing.T) {
+	for name, proj := range map[string]string{
+		"bad JSON":         `{bad`,
+		"old systemPrompt": `{"systemPrompt": "old"}`,
+		"missing model":    `{"defaultModel": "nope"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			g := writeCfg(t, dir, "g.json", goodGlobal)
+			p := writeCfg(t, dir, "p.json", proj)
+			d, err := startupPlan(g, p, "", false)
+			if err != nil || d.Repair || d.ProjectErr == nil || d.ProjectPath != "" {
+				t.Fatalf("d = %+v err = %v, want project skipped", d, err)
+			}
+			if d.Settings.DefaultModel != "a" {
+				t.Errorf("settings should be global only: %+v", d.Settings)
+			}
+			if data, _ := os.ReadFile(p); string(data) != proj {
+				t.Errorf("project file changed: %s", data)
+			}
+		})
+	}
+}
+
+func TestStartupPlanProjectBrokenHeadlessExits(t *testing.T) {
 	dir := t.TempDir()
-	g := writeCfg(t, dir, "g.json", `{"modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000}}, "defaultModel": "a"}`)
+	g := writeCfg(t, dir, "g.json", goodGlobal)
+	p := writeCfg(t, dir, "p.json", `{bad`)
+	if _, err := startupPlan(g, p, "", true); err == nil {
+		t.Error("want an error in headless mode")
+	}
+}
+
+func TestStartupPlanProjectAndGlobalBrokenRepairs(t *testing.T) {
+	dir := t.TempDir()
+	g := writeCfg(t, dir, "g.json", brokenGlobal)
 	p := writeCfg(t, dir, "p.json", `{bad`)
 	d, err := startupPlan(g, p, "", false)
-	if err == nil || d.Repair {
-		t.Errorf("d = %+v err = %v, want an error and no repair", d, err)
+	if err != nil || !d.Repair || d.ProjectErr == nil || d.ProjectPath != "" {
+		t.Errorf("d = %+v err = %v, want global repair with project skipped", d, err)
+	}
+}
+
+func TestStartupPlanModelTypoStillExits(t *testing.T) {
+	dir := t.TempDir()
+	g := writeCfg(t, dir, "g.json", goodGlobal)
+	p := writeCfg(t, dir, "p.json", `{"shellTimeoutMs": 7}`)
+	if _, err := startupPlan(g, p, "typo", false); err == nil {
+		t.Error("want an error for an unknown --model")
+	}
+}
+
+func TestStartupPlanKeepsGoodProject(t *testing.T) {
+	dir := t.TempDir()
+	g := writeCfg(t, dir, "g.json", goodGlobal)
+	p := writeCfg(t, dir, "p.json", `{"shellTimeoutMs": 7}`)
+	d, err := startupPlan(g, p, "", false)
+	if err != nil || d.ProjectErr != nil || d.ProjectPath != p || d.Settings.ShellTimeoutMs != 7 {
+		t.Errorf("d = %+v err = %v", d, err)
 	}
 }

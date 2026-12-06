@@ -49,7 +49,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "st_modes", Area: "startup", Label: "--auto with --yolo: usage error", Anchor: "cmd/gohome.validateModeFlags"},
 		{ID: "st_approve", Area: "startup", Label: "--approve only with --prompt; pick the headless policy", Anchor: "cmd/gohome.resolveApprove"},
 		{ID: "st_settings", Area: "startup", Label: "Load settings: global, then project on top; check the model to start", Anchor: "internal/config.DiagnoseStartup"},
-		{ID: "st_global_broken", Area: "startup", Label: "Merged load or model checks fail: does the global file fail on its own? No: exit with the error", Anchor: "cmd/gohome.startupPlan"},
+		{ID: "st_global_broken", Area: "startup", Label: "Merged load or model checks fail: does the global file fail on its own? No, and the project file is fine or headless: exit with the error", Anchor: "cmd/gohome.startupPlan"},
 		{ID: "st_repair", Area: "startup", Label: "Global file broken, interactive: back up settings.json, then run the wizard in repair mode (Esc exits with the error)", Anchor: "internal/config.Backup",
 			Screen: &fcScreen{Marker: "Settings could not be loaded", Height: 30, Build: func(m *tui.Model) *tui.Model {
 				m.ShowStartupWizard(tui.WizardOptions{Path: "/home/user/.gohome/settings.json", Repair: &tui.WizardRepair{
@@ -59,6 +59,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 				return m
 			}}},
 		{ID: "st_broken_headless", Area: "startup", Label: "Global file broken, headless: exit with a hint to run gohome without --prompt", Anchor: "cmd/gohome.startupPlan"},
+		{ID: "st_project_skip", Area: "startup", Label: "Project file at fault, interactive: start without it (file not changed), notice in the timeline; plan again with the global file only", Anchor: "cmd/gohome.startupPlan"},
 		{ID: "st_repair_save", Area: "startup", Label: "Repair save: wizard values, then valid old settings one at a time; dropped ones are listed in a notice", Anchor: "internal/config.CarryOver"},
 		{ID: "st_model", Area: "startup", Label: "Pick the model config (--model or defaultModel)", Anchor: "cmd/gohome.main"},
 		{ID: "st_model_missing", Area: "startup", Label: "No model configs and interactive: run the wizard; otherwise exit with an error", Anchor: "cmd/gohome.main"},
@@ -153,6 +154,8 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{"st_settings", "st_global_broken", "fails"},
 		{"st_global_broken", "st_repair", "yes, interactive"},
 		{"st_global_broken", "st_broken_headless", "yes, headless"},
+		{"st_global_broken", "st_project_skip", "no, project at fault, interactive"},
+		{"st_project_skip", "st_settings", "global only"},
 		{"st_repair", "st_repair_save", "save"},
 		{"st_repair_save", "st_loop", ""},
 		{"st_model", "st_model_missing", "not found"},

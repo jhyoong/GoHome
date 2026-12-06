@@ -537,7 +537,8 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - **Which file is broken** (`config.DiagnoseStartup`):
   - The global file is tested on its own only when the merged check fails, so a setup that relies on the project file never starts a repair.
   - The global file counts as broken when it fails to load on its own, or when its own `defaultModel` fails the checks, and only if the project file loads on its own and its model fields pass the checks.
-  - A `--model` typo, or a fault in the project file, exits with the error. A broken project file is never changed.
+  - A `--model` typo exits with the error. A broken project file is never changed.
+  - **Project file at fault** (interactive only): when the merged check fails, the global file is not broken, and planning again with the global file alone works (or leads to a global repair), gohome starts without the project file for that run. The error is shown as a timeline notice, and `/config` still offers "Edit project config". Headless runs exit with the error. Before this, a project file left in an old shape (such as a plain-string `systemPrompt`) stopped gohome with no way in.
 - **Interactive repair:**
   1. Copy the global file to `settings.json.bak-YYYYMMDD-HHMMSS` (0600).
   2. Run the wizard in repair mode, with a banner that shows the error and the backup path.
