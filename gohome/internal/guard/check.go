@@ -134,10 +134,15 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 			return dec, err
 		}
 		req.AutoReason = out.reason
+		req.AutoError = out.errMsg
 	}
 
-	// 6. Ask the frontend for approval.
-	req.SuggestedPattern = Suggest(tool, input)
+	// 6. Ask the frontend for approval. A call the classifier flagged gets no
+	// suggested pattern: accepting a broad one such as rm* would skip the
+	// classifier for every matching call, since the whitelist runs first.
+	if req.AutoReason == "" {
+		req.SuggestedPattern = Suggest(tool, input)
+	}
 	return g.promptFrontend(ctx, sessionID, req)
 }
 

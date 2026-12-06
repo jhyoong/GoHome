@@ -102,6 +102,7 @@ func isRunError(err error) bool {
 type headlessRun struct {
 	prompt       string
 	verbose      bool
+	silent       bool // no notices or denied lines on stderr
 	policy       headless.Policy
 	sudoPassword string
 
@@ -142,6 +143,9 @@ func runHeadless(r headlessRun) int {
 	}
 
 	opts := headless.Options{Policy: r.policy, SudoPassword: r.sudoPassword, Stderr: r.stderr}
+	if r.silent {
+		opts.Stderr = nil
+	}
 	var hfe *headless.Frontend
 	if jsonl {
 		hfe = headless.NewInteractiveFrontend(r.stdin, true, r.stdout, opts)

@@ -32,6 +32,13 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 	}()
 
 	for {
+		// Compact before the request if it would pass the threshold. This
+		// also catches large tool results added since the last request.
+		a.compactIfLarge(tctx, sess)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+
 		a.Frontend.Emit(sess.ID, Event{
 			Kind:      EventSending,
 			SessionID: sess.ID,
@@ -50,18 +57,8 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 			return err
 		}
 
-		if usage != nil && a.CompactCfg.shouldCompact(*usage, a.State.ModelSettings().ContextWindow) {
-			if compactErr := a.compact(tctx, sess); compactErr != nil {
-				slog.Warn("auto-compact failed, continuing with full history", "err", compactErr)
-				// A cancel is reported by the cancel path, not as a failure.
-				if tctx.Err() == nil {
-					a.Frontend.Emit(sess.ID, Event{
-						Kind:      EventNotice,
-						SessionID: sess.ID,
-						Notice:    "Compaction failed: " + compactErr.Error() + ". Keeping the full history.",
-					})
-				}
-			}
+		if usage != nil {
+			a.markSize(sess, *usage)
 		}
 
 		// Find the last assistant message.

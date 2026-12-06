@@ -204,11 +204,43 @@ func TestClassifyUsesTimeoutOption(t *testing.T) {
 	c := New(func() (common.Client, string) { return slowClient{}, "m" }, "/r", Options{Timeout: 50 * time.Millisecond})
 	start := time.Now()
 	_, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"}))
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("err = %v, want deadline exceeded", err)
+	want := "no answer from m within 50ms; raise autoMode.timeoutMs"
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
 	}
 	if d := time.Since(start); d > 5*time.Second {
 		t.Errorf("Classify took %v with a 50ms timeout", d)
+	}
+}
+
+// TestClassifyCallerCancelKeepsContextError checks that a cancel from the
+// caller is passed on as is, not reported as a classifier timeout.
+func TestClassifyCallerCancelKeepsContextError(t *testing.T) {
+	c := New(func() (common.Client, string) { return slowClient{}, "m" }, "/r", Options{Timeout: time.Minute})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	_, err := c.Classify(ctx, "shell", mustJSON(t, map[string]string{"command": "ls"}))
+	if !errors.Is(err, context.DeadlineExceeded) || strings.Contains(err.Error(), "autoMode.timeoutMs") {
+		t.Fatalf("err = %v, want the caller's context error", err)
+	}
+}
+
+// errClient fails every request with err.
+type errClient struct{ err error }
+
+func (c errClient) Stream(context.Context, common.Request) (<-chan common.StreamEvent, error) {
+	return nil, c.err
+}
+
+func TestClassifyErrorNamesModel(t *testing.T) {
+	cause := errors.New("connection refused")
+	c := New(func() (common.Client, string) { return errClient{err: cause}, "local-x" }, "/r", Options{})
+	_, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"}))
+	if !errors.Is(err, cause) {
+		t.Fatalf("err = %v, want it to wrap the cause", err)
+	}
+	if !strings.HasPrefix(err.Error(), "local-x failed after ") || !strings.HasSuffix(err.Error(), ": connection refused") {
+		t.Errorf("err = %q, want the model name, elapsed time and cause", err)
 	}
 }
 

@@ -116,9 +116,7 @@ func (f *Frontend) Emit(sessionID string, ev agent.Event) {
 	if ev.Kind == agent.EventToolRefused {
 		f.refused++
 		if !f.verbose && f.opts.Stderr != nil {
-			// One line per refused call: escape line breaks in the summary.
-			summary := strings.NewReplacer("\r", `\r`, "\n", `\n`).Replace(ev.Summary)
-			_, _ = fmt.Fprintf(f.opts.Stderr, "gohome: denied %s: %s\n", ev.ToolName, summary)
+			_, _ = fmt.Fprintf(f.opts.Stderr, "gohome: denied %s: %s\n", ev.ToolName, oneLine(ev.Summary))
 		}
 	}
 
@@ -133,6 +131,15 @@ func (f *Frontend) Emit(sessionID string, ev agent.Event) {
 
 	if f.mainID == "" {
 		f.mainID = sessionID
+	}
+	// Notices (retries, compaction, token limits) go to stderr, so a long
+	// retry loop does not look like a hang.
+	if ev.Kind == agent.EventNotice && f.opts.Stderr != nil {
+		prefix := "gohome: "
+		if sessionID != f.mainID {
+			prefix += "subagent " + sessionID + ": "
+		}
+		_, _ = fmt.Fprintf(f.opts.Stderr, "%s%s\n", prefix, oneLine(ev.Notice))
 	}
 	if sessionID != f.mainID {
 		return
@@ -258,4 +265,9 @@ func (f *Frontend) FinalText() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.buf.String()
+}
+
+// oneLine escapes line breaks so a stderr message stays on one line.
+func oneLine(s string) string {
+	return strings.NewReplacer("\r", `\r`, "\n", `\n`).Replace(s)
 }

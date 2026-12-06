@@ -308,6 +308,11 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 ## ADR-011: The shell folder carries over between calls, inside the project by default
 
+- Date: 2026-12-06
+- Status: Implemented (commit `5a2f772`, PR #75)
+- Review: `docs/reviews/2026-12-05-shell-cd-investigation.md`, `docs/reviews/2026-12-06-shell-folder-persistence.md`, `docs/reviews/2026-12-06-fix-shell-cd-env-live-test.md`
+- Goal: `docs/GOAL.md` goal 4 (local LLMs)
+
 ### Context
 
 - Each shell call is a new `/bin/sh` or PowerShell process. Before this change, every call started in the launch folder and a `cd` ended with the call.
@@ -330,3 +335,58 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - A command that replaces the shell (`exec`) or sets its own `EXIT` trap leaves the folder unchanged. A timeout or kill also leaves it unchanged.
 - Subagents and resumed sessions start in the project folder.
 - `cd X && cmd` still does not match whitelist rules. That is left for later.
+
+## ADR-012: The system prompt names the working directory, with a note not to cd to it
+
+- Date: 2026-12-06
+- Status: Implemented (commit `5a2f772`, PR #75)
+- Review: `docs/reviews/2026-12-06-fix-shell-cd-env-live-test.md`
+- Goal: `docs/GOAL.md` goal 4 (local LLMs)
+
+### Context
+
+- The model was not told its working directory, platform or shell, so it guessed, and often ran `cd` first.
+- Live tests with two local models showed that adding `Working directory: <path>` to the system prompt made things worse: both models copied the path into `cd <path> && ...` on most shell calls (for example 5 of 5 and 4 of 4). The shell tool description had no effect on this.
+- Leaving out the path, or adding a note after it, brought the count to 0 in every run.
+
+### Decision
+
+- `agent.EnvBlock` builds a fixed block: `Working directory: <launch folder> (shell commands already run here; do not cd to it)`, then the platform and the shell.
+- `Turn()` appends the block to the system prompt on every turn. It is added to a custom `systemPrompt` too. Subagents get the same block.
+- The block holds only values that stay the same for the whole session. It names the launch folder, not the current shell folder (ADR-011), so the prompt prefix does not change and prompt caching keeps working.
+
+### Consequences
+
+- Models see the folder and are told not to `cd` to it. In the live test this gave 0 `cd` prefixes in all final runs.
+- After a `cd`, the prompt still names the launch folder. The model learns the new folder from the notice line in the shell result (ADR-011).
+- The note was tuned on two local models. Other models may react differently; re-check with a live test when changing the wording.
+- A custom `systemPrompt` cannot remove the block. How custom prompts and built-in sections combine is still open (see `docs/TODO`, "Other impt" 1).
+
+## ADR-013: Compaction is checked before each request, from the last reported usage plus new bytes
+
+- Date: 2026-12-06
+- Status: Implemented (branch `feat/local-llm-fixes`)
+- Review: `docs/reviews/2026-12-02-past-design-decisions.md`, 1.B1, 1.B3; follow-ups 96 and 114
+- Goal: `docs/GOAL.md` goal 4 (local LLMs) and goal 7 (context management)
+
+### Context
+
+- Compaction was checked only after a turn, from that turn's usage. Tool results are added after the turn, so one large result (a big file, long command output) could push the next request past the context window before any check ran. Local servers often fail or cut the prompt when that happens.
+- There was no way to compact on demand, and nothing on screen while a compaction ran.
+- The user's servers (LiteLLM in front of local models) return usage on every request, so the last reported usage is a good base.
+
+### Decision
+
+- There is one check, before each request (`compactIfLarge` at the top of the `Run` loop). The after-turn check is removed.
+- The size is estimated as the token count the server reported for the last request of this session, plus bytes / 4 for the messages added since. With no usable mark (after a compaction, a resume, or a session swap), the system prompt and the whole history are estimated as bytes / 4.
+- `/compact` (TUI only) runs `CompactNow` on the agent goroutine like a run: it ignores the threshold and the wait after a rejected summary, shows "Nothing to compact" when the history is too short, and is refused while a run is active. The TUI sends it as `agent.CompactRequest` on the input channel.
+- Every compaction emits `EventCompacting`; the TUI spinner shows `Compacting...`.
+- No bytes / 4 estimate for servers that send no usage (follow-up 114). No compact-and-retry after a context overflow error.
+
+### Consequences
+
+- A large tool result is caught before it is sent. If it is among the last 4 messages, compaction keeps it, so the request can still be large.
+- A run that ends with no tool calls no longer compacts at its end. The next message compacts first, so a session the user leaves is never compacted for nothing.
+- bytes / 4 is rough (code is often closer to 3 bytes per token), but it only covers the bytes added since the last real count.
+- `/compact` is not available in headless mode.
+

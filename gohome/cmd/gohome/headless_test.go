@@ -149,3 +149,67 @@ func TestRunHeadlessJSONLOneErrorEventPerFailedRun(t *testing.T) {
 		t.Errorf("got %d error lines, want 1; stdout:\n%s", errorLines, stdout.String())
 	}
 }
+
+// cutOffClient replies with text that hits the output token limit, which
+// makes the agent emit a notice.
+type cutOffClient struct{}
+
+func (cutOffClient) Stream(context.Context, common.Request) (<-chan common.StreamEvent, error) {
+	ch := make(chan common.StreamEvent, 2)
+	ch <- common.StreamEvent{Kind: common.EventTextDelta, TextDelta: "partial"}
+	ch <- common.StreamEvent{Kind: common.EventTurnDone, StopReason: "max_tokens"}
+	close(ch)
+	return ch, nil
+}
+
+// TestRunHeadlessPromptNotices checks that a plain --prompt run prints
+// notices to stderr, and that --silent hides them.
+func TestRunHeadlessPromptNotices(t *testing.T) {
+	const notice = "gohome: Response cut off: the model reached its output token limit (max_tokens).\n"
+	for _, silent := range []bool{false, true} {
+		dir := t.TempDir()
+		wl, err := guard.LoadWhitelist(filepath.Join(dir, "none1.json"), filepath.Join(dir, "none2.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		dl, err := guard.LoadDenylist(filepath.Join(dir, "none3.json"), filepath.Join(dir, "none4.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		writer, err := session.OpenWriter(filepath.Join(dir, "s.jsonl"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var stdout, stderr bytes.Buffer
+		code := runHeadless(headlessRun{
+			prompt:   "hi",
+			silent:   silent,
+			policy:   headless.PolicyDeny,
+			home:     dir,
+			cwd:      dir,
+			cfgName:  "m",
+			mc:       config.ModelConfig{ModelName: "m", ContextWindow: 32000},
+			client:   cutOffClient{},
+			wl:       wl,
+			dl:       dl,
+			registry: tools.NewRegistry(),
+			sess:     session.NewSession("s1", dir, "m", "m"),
+			writer:   writer,
+			stdout:   &stdout,
+			stderr:   &stderr,
+		})
+		if code != 0 {
+			t.Errorf("silent=%v: exit code = %d, want 0; stderr %q", silent, code, stderr.String())
+		}
+		if stdout.String() != "partial\n" {
+			t.Errorf("silent=%v: stdout = %q", silent, stdout.String())
+		}
+		want := notice
+		if silent {
+			want = ""
+		}
+		if stderr.String() != want {
+			t.Errorf("silent=%v: stderr = %q, want %q", silent, stderr.String(), want)
+		}
+	}
+}

@@ -3,29 +3,9 @@
 Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details. Design review: `docs/reviews/2026-12-02-past-design-decisions.md` (see "Decisions" at the end).
 
 ## Impt
-- [x] Stop the model running `cd` to the folder it is already in. Plan: `docs/reviews/2026-12-05-shell-cd-investigation.md`.
-  - [x] Add `Agent.Env` (working directory, platform, shell), appended to the system prompt in `Turn()`. Set it in `main.go` and `headless.go`, and copy it to subagents.
-  - [x] Shell description: each call is a new shell in the working directory; `cd` does not carry over. (Replaced: the folder now carries over, see below.)
-  - [x] Remove the shell `cwd` field. Reject it with an error if sent.
-  - [x] File tools: relative paths resolve against the working directory.
-- [x] Keep the shell folder between calls, inside the project by default (`shellAllowCdOutsideProject` lifts the limit). Plan: `docs/reviews/2026-12-06-shell-folder-persistence.md`, ADR-011.
-- [ ] Whitelist matching for `cd X && cmd` (set aside).
-
-## 3. Slow local LLMs
-
-- [x] 92. Per-model `headerTimeoutMs` and `idleTimeoutMs` (default 5 min). Header and idle timeouts are not retried and name the setting to raise. Transient in-stream errors and early stream ends are retried on both wires before any content.
-- [x] 94. Per-model `chatTemplateEnableThinking` (OpenAI wire, opt-in) sends `chat_template_kwargs.enable_thinking=false` when thinking is off, including for the classifier. New `autoMode.maxTokens` (default 512) and `autoMode.timeoutMs` (default 30000).
-- [x] 95. No `apiKey` or `apiKeyEnv` means no key and no auth header. An `apiKeyEnv` naming an unset or empty variable is still a startup error. The setup wizard has a "No key" option.
-- [ ] 96. Token estimate when the server sends no usage, a pre-turn size check, and a `/compact` command. (The compaction failure notice is done.)
-- [x] 73. Classifier retry delay: `autoMode.maxClassifierRetries` (default 1).
-- [ ] 74, 77, 78. Auto-mode classifier fixes: latency, reason placement, broad "Allow always" pattern.
-- [x] 75. The guard re-checks the auto flag after the classifier returns; if `/auto` turned it off, the call goes to the normal prompt.
-- [x] 76. `SessionState.ClientAndModel` and `SetClientAndModel` read and set the client and model settings under one lock; the classifier and `/model` use them.
-- [x] 79. The classifier verdict is trimmed and lower-cased before matching.
-- [ ] 81. Compaction on local-openai is flaky.
-
-- [x] Extra: Backoff configuration on LLM endpoint failure. `retry` block (global and per model): `mode` fixed or exponential, `maxRetries` (-1 means no limit), `baseMs`, `maxDelayMs`. Replaces `retryBackoffMs`. Each retry shows a notice.
-- [ ] Headless `--prompt` (not `--verbose`) prints no notices, so an endless retry shows nothing on the terminal.
+- [ ] Whitelist matching for `cd X && cmd` (set aside). See ADR-011.
+- [ ] 112. The shell folder resets on `--resume` without a notice.
+- [ ] 113. The folder notice mixes resolved and plain paths on macOS.
 
 ## 4. CPU and RAM (non-render)
 

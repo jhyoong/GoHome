@@ -53,7 +53,8 @@ func (g *Guard) Auto() bool {
 // autoOutcome is the result of the auto mode step.
 type autoOutcome struct {
 	allow  bool   // classifier (or skip list) allowed the call
-	reason string // AutoReason for the prompt when not allowed
+	reason string // AutoReason: the classifier flagged the call
+	errMsg string // AutoError: the classifier could not judge the call
 }
 
 // classify runs the auto mode step for one tool call. It returns ctx.Err()
@@ -67,7 +68,7 @@ func (g *Guard) classify(ctx context.Context, sessionID, tool string, input json
 		c = b.c
 	}
 	if c == nil {
-		return autoOutcome{reason: "no classifier configured"}, nil
+		return autoOutcome{errMsg: "no classifier configured"}, nil
 	}
 
 	start := time.Now()
@@ -79,7 +80,7 @@ func (g *Guard) classify(ctx context.Context, sessionID, tool string, input json
 	if err != nil {
 		slog.Debug("guard auto", "session", sessionID, "tool", tool,
 			"auto_verdict", "error", "auto_reason", err.Error(), "auto_ms", elapsed)
-		return autoOutcome{reason: "classifier failed: " + err.Error()}, nil
+		return autoOutcome{errMsg: err.Error()}, nil
 	}
 	verdict := "dangerous"
 	if v.Safe {

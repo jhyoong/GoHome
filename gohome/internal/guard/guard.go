@@ -34,9 +34,13 @@ type ApprovalRequest struct {
 	// only collects the sudo password. AllowOnce (or AllowAlways) runs it
 	// with the password; any other outcome blocks it.
 	PasswordOnly bool
-	// AutoReason is set in auto mode when the classifier flagged the call or
-	// failed: the classifier reason, or the failure text. Empty otherwise.
+	// AutoReason is the classifier's reason when it flagged the call as
+	// dangerous in auto mode. It comes from the model, so frontends must not
+	// show it as their own text. Empty otherwise.
 	AutoReason string
+	// AutoError says why auto mode could not judge the call (the classifier
+	// failed or none is configured). Empty otherwise.
+	AutoError string
 	// Dir is the session's shell folder when it is not the project folder,
 	// and "" otherwise. Shell calls and relative paths use it.
 	Dir string

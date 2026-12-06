@@ -184,11 +184,7 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 	contentW := boxW - 2
 
 	wrapped := WrapText(summary, contentW)
-	var autoLines []string
-	if ap.req.AutoReason != "" {
-		const maxAutoLines = 3
-		autoLines, _ = capLines(WrapText("Auto mode: "+sanitizeText(ap.req.AutoReason), contentW), maxAutoLines, contentW)
-	}
+	autoLines := autoModeLines(ap.req, contentW)
 	var tail strings.Builder
 	if ap.steering {
 		tail.WriteString("\nSteer message (Enter to send, Esc to cancel):\n")
@@ -253,9 +249,6 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 		avail = max(maxHeight-used, 1)
 	}
 
-	for _, l := range autoLines {
-		sb.WriteString(sudoHeaderStyle.Render(l) + "\n")
-	}
 	ap.scrollMax = 0
 	if ap.expandedSummary {
 		sb.WriteString(scrollWindow(ap, wrapped, avail))
@@ -271,6 +264,9 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 	if ap.dirLine != "" {
 		sb.WriteString(TruncateText(ap.dirLine, contentW) + "\n")
 	}
+	for _, l := range autoLines {
+		sb.WriteString(l + "\n")
+	}
 	if ap.hasControls {
 		sb.WriteString(sudoHeaderStyle.Render(controlCharWarning) + "\n")
 	}
@@ -278,6 +274,35 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 
 	inner := sb.String()
 	return approvalBoxStyle.Width(boxW).Render(inner)
+}
+
+// Labels for the auto mode line on the approval prompt.
+const (
+	autoReasonLabel = "Classifier:"
+	autoErrorLabel  = "Classifier failed:"
+)
+
+var autoLabelStyle = lipgloss.NewStyle().Bold(true)
+
+// autoModeLines returns the auto mode line for the prompt, wrapped to width
+// and capped at 3 lines: why the classifier flagged the call, or why it
+// could not judge it. The text follows a fixed label in plain style, below
+// the command, so text from the model or the tool input cannot pass as the
+// prompt's own header (follow-up 77).
+func autoModeLines(req guard.ApprovalRequest, width int) []string {
+	label, text := autoReasonLabel, req.AutoReason
+	if req.AutoError != "" {
+		label, text = autoErrorLabel, req.AutoError
+	}
+	if text == "" {
+		return nil
+	}
+	const maxAutoLines = 3
+	lines, _ := capLines(WrapText(label+" "+sanitizeText(text), width), maxAutoLines, width)
+	if rest, ok := strings.CutPrefix(lines[0], label); ok {
+		lines[0] = autoLabelStyle.Render(label) + rest
+	}
+	return lines
 }
 
 // scrollWindow returns the expanded lines that fit in avail lines (0 means no

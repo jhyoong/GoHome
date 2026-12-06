@@ -189,6 +189,9 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class ui_auto hasScreen
   ui_mouse[&quot;/mouse: toggle mouse capture&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
   ui_cancel[&quot;/cancel: cancel the run #40;or 'Nothing to cancel'#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
+  ui_compact[&quot;/compact: compact the main session now, whatever its size #40;refused while running#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.CompactNow&lt;/small&gt;&quot;]
+  click ui_compact &quot;#screen-ui_compact&quot;
+  class ui_compact hasScreen
   ui_clear_queue[&quot;/clear-queue: drop queued messages&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
   ui_quit[&quot;/quit: exit&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
   ui_unknown[&quot;Not a known command #40;e.g. /frob#41;: sent to the model as a normal message&lt;br/&gt;&lt;small&gt;internal/tui.isSlashCommand&lt;/small&gt;&quot;]
@@ -241,6 +244,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_slash --&gt; ui_mouse
   ui_slash --&gt; ui_cancel
   ui_slash --&gt; ui_clear_queue
+  ui_slash --&gt; ui_compact
+  r_compact__to[&quot;-#gt; Agent loop: Compact #40;spinner: Compacting...#41;: summarize older messages, keep the first 2 and last 4&quot;]
+  click r_compact__to &quot;#area-agent_loop&quot;
+  class r_compact__to ext
+  ui_compact --&gt; r_compact__to
   ui_slash --&gt; ui_quit
   ui_enter --&gt;|unknown /word| ui_unknown
   ui_unknown --&gt; ui_send
@@ -312,12 +320,13 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   r_cancelled[&quot;Cancelled #40;Esc Esc, Ctrl+C, /cancel#41;: TUI shows Cancelled. and denies open prompts; agent emits turn_done cancelled&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
   click r_cancelled &quot;#screen-r_cancelled&quot;
   class r_cancelled hasScreen
-  r_compact_q[&quot;Context over the threshold #40;percentage or leftover#41;?&lt;br/&gt;&lt;small&gt;internal/agent.#40;CompactConfig#41;.shouldCompact&lt;/small&gt;&quot;]
-  r_compact[&quot;Compact: summarize older messages, keep the first 2 and last 4&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
+  r_estimate[&quot;Before each request: estimate its size #40;last reported usage + new bytes / 4; whole history / 4 after a compaction or resume#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.estimateTokens&lt;/small&gt;&quot;]
+  r_compact_q[&quot;Estimate over the threshold #40;percentage or leftover#41;?&lt;br/&gt;&lt;small&gt;internal/agent.#40;CompactConfig#41;.shouldCompact&lt;/small&gt;&quot;]
+  r_compact[&quot;Compact #40;spinner: Compacting...#41;: summarize older messages, keep the first 2 and last 4&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
   click r_compact &quot;#screen-r_compact&quot;
   class r_compact hasScreen
-  r_compact_skip[&quot;Too few messages, or summary rejected: skipped #40;notice on reject#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
-  r_compact_fail[&quot;Compaction failed: notice, keep the full history&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  r_compact_skip[&quot;Too few messages, or summary rejected: skipped #40;notice on reject; /compact also says 'Nothing to compact'#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
+  r_compact_fail[&quot;Compaction failed: notice, keep the full history&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compactIfLarge&lt;/small&gt;&quot;]
   click r_compact_fail &quot;#screen-r_compact_fail&quot;
   class r_compact_fail hasScreen
   r_tools_q[&quot;Tool calls in the reply?&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
@@ -343,11 +352,16 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ui_escesc__from &quot;#area-user_input&quot;
   class ui_escesc__from ext
   ui_escesc__from --&gt; r_cancelled
+  ui_compact__from[&quot;User input: /compact: compact the main session now, whatever its size #40;refused while running#41; -#gt;&quot;]
+  click ui_compact__from &quot;#area-user_input&quot;
+  class ui_compact__from ext
+  ui_compact__from --&gt; r_compact
   ui_cancel__from[&quot;User input: /cancel: cancel the run #40;or 'Nothing to cancel'#41; -#gt;&quot;]
   click ui_cancel__from &quot;#area-user_input&quot;
   class ui_cancel__from ext
   ui_cancel__from --&gt; r_cancelled
-  r_start --&gt; r_sending
+  r_start --&gt; r_estimate
+  r_estimate --&gt; r_compact_q
   r_sending --&gt; t_client
   t_client --&gt;|none| r_turn_err
   t_client --&gt;|ok| t_stream
@@ -376,26 +390,26 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   t_error --&gt; r_turn_err
   t_cut --&gt; t_early_retry
   t_done --&gt;|max_tokens or length| t_limit
-  t_done --&gt; r_compact_q
+  t_done --&gt; r_tools_q
   r_turn_err --&gt; r_done
   r_cancelled --&gt; r_done
   r_compact_q --&gt;|yes| r_compact
   r_compact --&gt;|not possible| r_compact_skip
   r_compact --&gt;|error| r_compact_fail
-  r_compact_q --&gt;|no| r_tools_q
-  r_compact --&gt; r_tools_q
+  r_compact_q --&gt;|no| r_sending
+  r_compact --&gt; r_sending
   d_each__to[&quot;-#gt; Tool dispatch: For each tool call, in order&quot;]
   click d_each__to &quot;#area-tool_dispatch&quot;
   class d_each__to ext
   r_tools_q --&gt;|yes| d_each__to
   r_tools_q --&gt;|no| r_steer_q
-  r_steer_q --&gt;|yes| r_sending
+  r_steer_q --&gt;|yes| r_estimate
   r_steer_q --&gt;|no| r_done
   d_after__from[&quot;Tool dispatch: All results sent as one message; final steer check -#gt;&quot;]
   click d_after__from &quot;#area-tool_dispatch&quot;
   class d_after__from ext
   d_after__from --&gt;|plain deny| r_done
-  d_after__from --&gt;|loop| r_sending
+  d_after__from --&gt;|loop| r_estimate
   x_edit__to[&quot;-#gt; Tools: edit: diff preview shown while waiting for approval&quot;]
   click x_edit__to &quot;#area-tools&quot;
   class x_edit__to ext
@@ -412,7 +426,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click hl_jsonl__from &quot;#area-headless&quot;
   class hl_jsonl__from ext
   hl_jsonl__from --&gt;|user_message| r_start
-  hl_events__to[&quot;-#gt; Headless mode: Events written as JSON lines; tool_refused counted #40;stderr note when not verbose#41;&quot;]
+  hl_events__to[&quot;-#gt; Headless mode: Events written as JSON lines; tool_refused counted. Not verbose: denied calls and notices #40;retries, compaction#41; go to stderr unless --silent&quot;]
   click hl_events__to &quot;#area-headless&quot;
   class hl_events__to ext
   r_start --&gt;|events| hl_events__to
@@ -541,10 +555,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click r_done__to &quot;#area-agent_loop&quot;
   class r_done__to ext
   d_after --&gt;|plain deny| r_done__to
-  r_sending__to[&quot;-#gt; Agent loop: Emit sending, call Turn&quot;]
-  click r_sending__to &quot;#area-agent_loop&quot;
-  class r_sending__to ext
-  d_after --&gt;|loop| r_sending__to
+  r_estimate__to[&quot;-#gt; Agent loop: Before each request: estimate its size #40;last reported usage + new bytes / 4; whole history / 4 after a compaction or resume#41;&quot;]
+  click r_estimate__to &quot;#area-agent_loop&quot;
+  class r_estimate__to ext
+  d_after --&gt;|loop| r_estimate__to
   x_read__to[&quot;-#gt; Tools: read: returns file lines; marks the file as read&quot;]
   click x_read__to &quot;#area-tools&quot;
   class x_read__to ext
@@ -600,9 +614,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_classify[&quot;Classifier verdict #40;request retried at most autoMode.maxClassifierRetries times, limited by autoMode.maxTokens and autoMode.timeoutMs; verdict matched case-insensitively#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
   g_auto_recheck[&quot;Auto mode still on after the classifier? If /auto turned it off, ignore the verdict and use the normal prompt&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
   g_auto_safe[&quot;Safe: allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
-  g_auto_flagged[&quot;Dangerous, no classifier, or classifier failed: prompt with the reason&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
+  g_auto_flagged[&quot;Dangerous: prompt shows #quot;Classifier: #lt;reason#gt;#quot; below the command, with no suggested pattern&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
   click g_auto_flagged &quot;#screen-g_auto_flagged&quot;
   class g_auto_flagged hasScreen
+  g_auto_failed[&quot;No classifier, or classifier failed #40;timeout names autoMode.timeoutMs; other errors name the model and time#41;: prompt shows #quot;Classifier failed: #lt;why#gt;#quot;&lt;br/&gt;&lt;small&gt;internal/autoclass.#40;*Classifier#41;.Classify&lt;/small&gt;&quot;]
+  click g_auto_failed &quot;#screen-g_auto_failed&quot;
+  class g_auto_failed hasScreen
   g_classify_cancel[&quot;Cancelled during classifier: guard error&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
   g_sudo[&quot;Allowed sudo command: ask for the password only&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.askSudoPassword&lt;/small&gt;&quot;]
   g_sudo_result[&quot;Password given: allow; else deny, deny and continue, or refuse&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.askSudoPassword&lt;/small&gt;&quot;]
@@ -677,11 +694,13 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_auto --&gt;|off| g_suggest
   g_classify --&gt;|verdict| g_auto_recheck
   g_auto_recheck --&gt;|on, safe| g_auto_safe
-  g_auto_recheck --&gt;|on, dangerous or failed| g_auto_flagged
+  g_auto_recheck --&gt;|on, dangerous| g_auto_flagged
+  g_auto_recheck --&gt;|on, failed| g_auto_failed
   g_auto_recheck --&gt;|turned off| g_suggest
   g_classify --&gt;|cancelled| g_classify_cancel
   g_auto_safe --&gt;|sudo| g_sudo
-  g_auto_flagged --&gt; g_suggest
+  g_auto_flagged --&gt; g_prompt
+  g_auto_failed --&gt; g_suggest
   g_suggest --&gt; g_prompt
   a_req__to[&quot;-#gt; TUI approval handling: Approval request reaches the TUI&quot;]
   click a_req__to &quot;#area-tui_approval&quot;
@@ -988,7 +1007,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_mode[&quot;--prompt - ?&lt;br/&gt;&lt;small&gt;cmd/gohome.runHeadless&lt;/small&gt;&quot;]
   hl_single[&quot;Single prompt: run once, print the final reply #40;or every event with --verbose#41;&lt;br/&gt;&lt;small&gt;internal/headless.NewFrontend&lt;/small&gt;&quot;]
   hl_jsonl[&quot;JSONL over stdin/stdout: one run per user_message until EOF or exit&lt;br/&gt;&lt;small&gt;internal/headless.NewInteractiveFrontend&lt;/small&gt;&quot;]
-  hl_events[&quot;Events written as JSON lines; tool_refused counted #40;stderr note when not verbose#41;&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.Emit&lt;/small&gt;&quot;]
+  hl_events[&quot;Events written as JSON lines; tool_refused counted. Not verbose: denied calls and notices #40;retries, compaction#41; go to stderr unless --silent&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.Emit&lt;/small&gt;&quot;]
   hl_approval[&quot;Approval request from the guard&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
   hl_config[&quot;Config write and policy is not ask: refuse&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
   hl_sudo[&quot;Password-only: use GOHOME_SUDO_PASSWORD, else refuse #40;ask asks the caller#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.takeSudoPasswordEnv&lt;/small&gt;&quot;]
@@ -1226,6 +1245,16 @@ AUTO mode ON
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%) · <span style="color:#e5e510;font-weight:bold">[AUTO]</span></pre></section>
+<section id="screen-ui_compact"><h2>/compact: compact the main session now, whatever its size (refused while running)</h2>
+<p>User input · <code>internal/agent.(*Agent).CompactNow</code> · <a href="#area-user_input">back to User input</a></p>
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main running</span><span style="background:#00005f"> </span>
+<span style="color:#11a8cd">⠋</span> Compacting...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#1a1b1e;background:#d4d4d4"> </span>
+
+
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_unknown"><h2>Not a known command (e.g. /frob): sent to the model as a normal message</h2>
 <p>User input · <code>internal/tui.isSlashCommand</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main running</span><span style="background:#00005f"> </span>
@@ -1362,12 +1391,12 @@ Cancelled
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-r_compact"><h2>Compact: summarize older messages, keep the first 2 and last 4</h2>
+<section id="screen-r_compact"><h2>Compact (spinner: Compacting...): summarize older messages, keep the first 2 and last 4</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).compact</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
-  <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Context compacted: 120k -&gt; 30k tokens</span>
+  <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Context compacted: 120.0k -&gt; 30.0k tokens</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
@@ -1375,7 +1404,7 @@ Cancelled
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-r_compact_fail"><h2>Compaction failed: notice, keep the full history</h2>
-<p>Agent loop · <code>internal/agent.(*Agent).Run</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
+<p>Agent loop · <code>internal/agent.(*Agent).compactIfLarge</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
@@ -1458,15 +1487,31 @@ Cancelled
 <span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-g_auto_flagged"><h2>Dangerous, no classifier, or classifier failed: prompt with the reason</h2>
-<p>Guard · <code>internal/guard.(*Guard).classify</code> · <a href="#area-guard">back to Guard</a></p>
+<section id="screen-g_auto_flagged"><h2>Dangerous: prompt shows &quot;Classifier: &lt;reason&gt;&quot; below the command, with no suggested pattern</h2>
+<p>Guard · <code>internal/guard.(*Guard).check</code> · <a href="#area-guard">back to Guard</a></p>
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
 <span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> <span style="color:#f14c4c;font-weight:bold">Auto mode: deletes a directory recursively</span>                                 <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> shell: rm -rf build/                                                       <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> <span style="font-weight:bold">Classifier:</span> deletes a directory recursively                                <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  rm*  (e edit)                                          <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [2] Allow always  (e edit)                                               <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-g_auto_failed"><h2>No classifier, or classifier failed (timeout names autoMode.timeoutMs; other errors name the model and time): prompt shows &quot;Classifier failed: &lt;why&gt;&quot;</h2>
+<p>Guard · <code>internal/autoclass.(*Classifier).Classify</code> · <a href="#area-guard">back to Guard</a></p>
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
+<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> <span style="font-weight:bold">Classifier failed:</span> no answer from local-model within 30s; raise            <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> autoMode.timeoutMs                                                         <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [2] Allow always  go test*  (e edit)                                     <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>

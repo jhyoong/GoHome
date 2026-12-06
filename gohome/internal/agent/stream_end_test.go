@@ -219,7 +219,7 @@ func TestCompact_CancelMidStreamKeepsHistory(t *testing.T) {
 	orig := make([]common.Message, len(sess.History))
 	copy(orig, sess.History)
 
-	if err := a.compact(ctx, sess); err == nil {
+	if err := a.compact(ctx, sess, false); err == nil {
 		t.Fatal("expected error from cancelled compact, got nil")
 	}
 
@@ -271,7 +271,7 @@ func TestCompact_StreamEndsEarlyKeepsHistory(t *testing.T) {
 	orig := make([]common.Message, len(sess.History))
 	copy(orig, sess.History)
 
-	if err := a.compact(context.Background(), sess); !errors.Is(err, common.ErrStreamEndedEarly) {
+	if err := a.compact(context.Background(), sess, false); !errors.Is(err, common.ErrStreamEndedEarly) {
 		t.Fatalf("compact error = %v, want common.ErrStreamEndedEarly", err)
 	}
 

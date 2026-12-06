@@ -427,3 +427,62 @@ func TestToolDeniedNoticeInChildView(t *testing.T) {
 		t.Errorf("main notice = %q, want %q", got, want)
 	}
 }
+
+// TestCompactSlashCommand checks that /compact sends the compact request to
+// the agent when idle, and is refused while a run is active.
+func TestCompactSlashCommand(t *testing.T) {
+	m := New(nil, "main")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+
+	cmd := m.handleSlashCommand("/compact")
+	if cmd == nil {
+		t.Fatal("no command returned")
+	}
+	if m.mainRuns != 1 || !m.mainSession().InFlight || !m.spinner.Active() {
+		t.Errorf("mainRuns=%d InFlight=%v spinner=%v, want a run in flight", m.mainRuns, m.mainSession().InFlight, m.spinner.Active())
+	}
+	if batch, ok := cmd().(tea.BatchMsg); ok {
+		for _, c := range batch {
+			if c != nil {
+				c()
+			}
+		}
+	}
+	select {
+	case got := <-m.inputCh:
+		if got != agent.CompactRequest {
+			t.Errorf("input = %q, want the compact request", got)
+		}
+	default:
+		t.Fatal("no compact request sent")
+	}
+
+	// While it runs, a second /compact is refused.
+	if cmd := m.handleSlashCommand("/compact"); cmd != nil {
+		t.Error("second /compact returned a command")
+	}
+	if want := "/compact: wait for the run to finish, or /cancel it"; m.statusMsg != want {
+		t.Errorf("statusMsg = %q, want %q", m.statusMsg, want)
+	}
+	if m.mainRuns != 1 {
+		t.Errorf("mainRuns = %d, want 1", m.mainRuns)
+	}
+
+	// RunDone from CompactNow ends it.
+	sendEvent(m, "main", agent.EventRunDone)
+	if m.runActive() || m.spinner.Active() {
+		t.Errorf("after RunDone: runActive=%v spinner=%v, want both false", m.runActive(), m.spinner.Active())
+	}
+}
+
+// TestCompactedNoticeShowsSmallCounts checks that counts under 1000 tokens are
+// shown as numbers, not rounded down to "0k".
+func TestCompactedNoticeShowsSmallCounts(t *testing.T) {
+	m := New(nil, "main")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventCompacted, SessionID: "main", CompactBefore: 361, CompactAfter: 160}})
+	tl := m.sessions["main"].Timeline
+	if len(tl) == 0 || tl[len(tl)-1].Text != "Context compacted: 361 -> 160 tokens" {
+		t.Errorf("timeline = %+v, want the small counts", tl)
+	}
+}

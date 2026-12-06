@@ -119,8 +119,12 @@ func TestAutoDangerousPrompts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !fe.called || fe.lastReq.AutoReason != "drops the database" {
-		t.Errorf("frontend called=%v AutoReason=%q", fe.called, fe.lastReq.AutoReason)
+	if !fe.called || fe.lastReq.AutoReason != "drops the database" || fe.lastReq.AutoError != "" {
+		t.Errorf("frontend called=%v AutoReason=%q AutoError=%q", fe.called, fe.lastReq.AutoReason, fe.lastReq.AutoError)
+	}
+	// A flagged call gets no suggested pattern (follow-up 78).
+	if fe.lastReq.SuggestedPattern != "" {
+		t.Errorf("SuggestedPattern = %q, want empty for a flagged call", fe.lastReq.SuggestedPattern)
 	}
 	if dec.Allow || dec.Reason != "user_denied" {
 		t.Errorf("got allow=%v reason=%q", dec.Allow, dec.Reason)
@@ -136,8 +140,12 @@ func TestAutoClassifierErrorPrompts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !fe.called || fe.lastReq.AutoReason != "classifier failed: timeout" {
-		t.Errorf("frontend called=%v AutoReason=%q", fe.called, fe.lastReq.AutoReason)
+	if !fe.called || fe.lastReq.AutoError != "timeout" || fe.lastReq.AutoReason != "" {
+		t.Errorf("frontend called=%v AutoReason=%q AutoError=%q", fe.called, fe.lastReq.AutoReason, fe.lastReq.AutoError)
+	}
+	// A failed classifier did not judge the call, so the usual pattern stays.
+	if fe.lastReq.SuggestedPattern == "" {
+		t.Error("SuggestedPattern is empty, want the usual suggestion")
 	}
 	if !dec.Allow || dec.Reason != "user_once" {
 		t.Errorf("got allow=%v reason=%q", dec.Allow, dec.Reason)
@@ -151,8 +159,8 @@ func TestAutoNilClassifierPrompts(t *testing.T) {
 	if _, err := g.Check(context.Background(), "s", "shell", bashCmd("make")); err != nil {
 		t.Fatal(err)
 	}
-	if !fe.called || fe.lastReq.AutoReason != "no classifier configured" {
-		t.Errorf("frontend called=%v AutoReason=%q", fe.called, fe.lastReq.AutoReason)
+	if !fe.called || fe.lastReq.AutoError != "no classifier configured" {
+		t.Errorf("frontend called=%v AutoError=%q", fe.called, fe.lastReq.AutoError)
 	}
 }
 

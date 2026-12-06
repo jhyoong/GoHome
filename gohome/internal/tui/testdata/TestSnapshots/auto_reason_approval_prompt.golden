@@ -1,10 +1,10 @@
 Session:  main done 
 ╭────────────────────────────────────────────────────────────────────────────╮
-│ Auto mode: deletes the .git directory                                      │
 │ shell: rm -rf .git                                                         │
+│ Classifier: deletes the .git directory                                     │
 │                                                                            │
 │ > [1] Allow once                                                           │
-│   [2] Allow always  rm*  (e edit)                                          │
+│   [2] Allow always  (e edit)                                               │
 │   [3] Deny and stop                                                        │
 │   [4] Deny and steer                                                       │
 │   [5] Deny and continue                                                    │

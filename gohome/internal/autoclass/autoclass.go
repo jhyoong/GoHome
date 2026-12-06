@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -58,14 +59,32 @@ func New(get ClientFunc, cwd string, opts Options) *Classifier {
 
 // Classify sends the tool call to the model and parses its verdict. Any
 // failure returns an error; it never returns a safe verdict on failure.
+// Errors are short and say which model failed and, for a timeout, which
+// setting to raise: they are shown on the approval prompt.
 func (c *Classifier) Classify(ctx context.Context, tool string, input json.RawMessage) (guard.Verdict, error) {
 	client, model := c.get()
 	if client == nil {
 		return guard.Verdict{}, errors.New("no model client")
 	}
-	ctx, cancel := context.WithTimeout(ctx, c.opts.Timeout)
+	start := time.Now()
+	reqCtx, cancel := context.WithTimeout(ctx, c.opts.Timeout)
 	defer cancel()
+	v, err := c.classify(reqCtx, client, model, tool, input)
+	if err == nil {
+		return v, nil
+	}
+	slog.Debug("autoclass error", "model", model, "error", err.Error())
+	if ctx.Err() != nil {
+		return guard.Verdict{}, err
+	}
+	if errors.Is(reqCtx.Err(), context.DeadlineExceeded) {
+		return guard.Verdict{}, fmt.Errorf("no answer from %s within %s; raise autoMode.timeoutMs", model, c.opts.Timeout)
+	}
+	return guard.Verdict{}, fmt.Errorf("%s failed after %s: %w", model, time.Since(start).Round(100*time.Millisecond), err)
+}
 
+// classify sends one classifier request on ctx and parses the reply.
+func (c *Classifier) classify(ctx context.Context, client common.Client, model, tool string, input json.RawMessage) (guard.Verdict, error) {
 	retry := common.RetryPolicyOf(client)
 	retry.MaxRetries = c.opts.MaxRetries
 

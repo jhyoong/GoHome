@@ -8,13 +8,14 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
 // slashCommands is the static list of available slash commands.
 var slashCommands = []string{
-	"/auto", "/cancel", "/clear-queue", "/config", "/help", "/model", "/mouse", "/new", "/quit", "/resume", "/tokens", "/yolo",
+	"/auto", "/cancel", "/clear-queue", "/compact", "/config", "/help", "/model", "/mouse", "/new", "/quit", "/resume", "/tokens", "/yolo",
 }
 
 // slashComplete returns all commands in slashCommands that have prefix as a prefix.
@@ -76,6 +77,19 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 			m.activeModal = NewTokensOverlay(sv, m.modelName, m.contextWindow, func() { m.activeModal = nil })
 			m.statusMsg = ""
 		}
+	case "/compact":
+		// Compaction rewrites the history, so it waits for an idle session.
+		if m.runActive() {
+			m.statusMsg = "/compact: wait for the run to finish, or /cancel it"
+			break
+		}
+		sv := m.getOrCreateSession(m.mainID, 0)
+		sv.InFlight = true
+		m.mainRuns++
+		m.statusMsg = ""
+		m.spinner.Start("Compacting...")
+		m.spinner.SetOnCancel(m.cancelRun)
+		return tea.Batch(m.spinnerTickCmd(), m.sendInputCmd(agent.CompactRequest))
 	case "/cancel":
 		if !m.runActive() {
 			m.statusMsg = "Nothing to cancel"
