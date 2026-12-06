@@ -267,3 +267,25 @@ func TestHistoryToTimeline_TokenLimitNotice(t *testing.T) {
 		}
 	}
 }
+
+func TestHistoryToTimelineCapsToolOutput(t *testing.T) {
+	big := strings.Repeat("x", 200*1024)
+	msgs := []common.Message{
+		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "shell", InputJSON: `{}`}}},
+		{Role: common.RoleTool, Content: []common.Block{{Kind: common.BlockToolResult, ToolUseID: "t1", ResultText: big}}},
+		{Role: common.RoleTool, Content: []common.Block{{Kind: common.BlockToolResult, ToolUseID: "orphan", ResultText: big}}},
+	}
+	n := 0
+	for _, e := range historyToTimeline(msgs) {
+		if e.Kind != KindTool {
+			continue
+		}
+		n++
+		if len(e.ToolResult) > maxDisplayToolOutput+100 {
+			t.Errorf("ToolResult len = %d", len(e.ToolResult))
+		}
+	}
+	if n != 2 {
+		t.Errorf("tool entries = %d, want 2", n)
+	}
+}

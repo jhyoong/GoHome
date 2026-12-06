@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func stripAll(lines []string) []string {
@@ -208,5 +209,14 @@ func TestCapToolOutput(t *testing.T) {
 	}
 	if !strings.Contains(out, "bytes not shown") {
 		t.Error("no marker")
+	}
+}
+
+func TestCapToolOutputKeepsValidUTF8(t *testing.T) {
+	for off := 0; off < 4; off++ {
+		in := strings.Repeat("a", off) + strings.Repeat("世", 100*1024/3)
+		if out := capToolOutput(in); !utf8.ValidString(out) {
+			t.Errorf("offset %d: invalid UTF-8", off)
+		}
 	}
 }
