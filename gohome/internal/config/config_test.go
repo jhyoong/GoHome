@@ -789,9 +789,9 @@ func TestLoad_ModelConfigMergedFieldByField(t *testing.T) {
 
 func TestLoad_ProjectZeroAndEmptyOverride(t *testing.T) {
 	dir := t.TempDir()
-	g := writeRaw(t, dir, "g.json", `{"defaultModel": "a", "systemPrompt": "custom", "shellTimeoutMs": 5000,
+	g := writeRaw(t, dir, "g.json", `{"defaultModel": "a", "autoCompactPrompt": "custom", "shellTimeoutMs": 5000,
 		"autoCompactPct": 0.9, "cacheSudoPassword": true}`)
-	p := writeRaw(t, dir, "p.json", `{"systemPrompt": "", "shellTimeoutMs": 0, "autoCompactPct": 0,
+	p := writeRaw(t, dir, "p.json", `{"autoCompactPrompt": "", "shellTimeoutMs": 0, "autoCompactPct": 0,
 		"cacheSudoPassword": false}`)
 
 	s, err := Load(g, p)
@@ -801,7 +801,7 @@ func TestLoad_ProjectZeroAndEmptyOverride(t *testing.T) {
 	if s.DefaultModel != "a" {
 		t.Errorf("DefaultModel = %q, want a (not set in project)", s.DefaultModel)
 	}
-	if s.SystemPrompt != "" || s.ShellTimeoutMs != 0 || s.AutoCompactPct != 0 || s.CacheSudoPassword {
+	if s.AutoCompactPrompt != "" || s.ShellTimeoutMs != 0 || s.AutoCompactPct != 0 || s.CacheSudoPassword {
 		t.Errorf("project zero values did not override: %+v", s)
 	}
 }

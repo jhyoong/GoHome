@@ -83,7 +83,7 @@ func ValidateMaxTokensField(name string, cfg ModelConfig) error {
 type Settings struct {
 	ModelConfig       map[string]ModelConfig `json:"modelConfig"`
 	DefaultModel      string                 `json:"defaultModel,omitempty"`
-	SystemPrompt      string                 `json:"systemPrompt,omitempty"`
+	SystemPrompt      *SystemPromptConfig    `json:"systemPrompt,omitempty"`
 	ShellTimeoutMs    int                    `json:"shellTimeoutMs,omitempty"`
 	MaxShellTimeoutMs int                    `json:"maxShellTimeoutMs,omitempty"`
 
