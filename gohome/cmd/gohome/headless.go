@@ -174,17 +174,12 @@ func runHeadless(r headlessRun) int {
 		g.SetAuto(true)
 	}
 
-	systemPrompt := defaultSystemPrompt
-	if r.settings.SystemPrompt != "" {
-		systemPrompt = r.settings.SystemPrompt
-	}
 	a := &agent.Agent{
 		Tools:         r.registry,
 		Guard:         g,
 		Frontend:      hfe,
 		State:         state,
-		System:        systemPrompt,
-		Env:           agent.EnvBlock(r.cwd),
+		Prompt:        buildPrompt(r.settings, r.cwd),
 		CompactCfg:    compactConfig(r.settings),
 		CompactPrompt: r.settings.AutoCompactPrompt,
 		Home:          r.home,

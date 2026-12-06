@@ -15,6 +15,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -93,7 +94,7 @@ func TestRunLoop_CancelMidTurn(t *testing.T) {
 		Guard:    g,
 		Frontend: fe,
 		State:    state,
-		System:   "test",
+		Prompt:   sysprompt.Prompt{Identity: "test"},
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -208,7 +209,7 @@ func TestConcurrentSwapAndRun(t *testing.T) {
 		Guard:    g,
 		Frontend: fe,
 		State:    state,
-		System:   "test",
+		Prompt:   sysprompt.Prompt{Identity: "test"},
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -432,7 +433,7 @@ func TestRunLoop_WriteFailureIsNoticeOnce(t *testing.T) {
 		Guard:    g,
 		Frontend: fe,
 		State:    agent.NewSessionState(sess, writer, doneClient{}),
-		System:   "test",
+		Prompt:   sysprompt.Prompt{Identity: "test"},
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -547,7 +548,7 @@ func TestRunLoop_DeniedRunAppliesPendingSwap(t *testing.T) {
 		Guard:    guard.NewGuard(wl, fe, nil),
 		Frontend: fe,
 		State:    state,
-		System:   "test",
+		Prompt:   sysprompt.Prompt{Identity: "test"},
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -772,7 +773,7 @@ func TestRunLoop_CompactRequest(t *testing.T) {
 		Guard:    g,
 		Frontend: fe,
 		State:    agent.NewSessionState(sess, writer, &blockingClient{bgCtx: context.Background()}),
-		System:   "test",
+		Prompt:   sysprompt.Prompt{Identity: "test"},
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -923,5 +924,15 @@ func TestDrainPendingSwap_FailureNotice(t *testing.T) {
 	}
 	if !swappedBack || !notice {
 		t.Errorf("events = %+v, want swap back to current and a failure notice", fe.events)
+	}
+}
+
+func TestBuildPromptAppend(t *testing.T) {
+	extra := "Run go vet first."
+	s := config.Settings{SystemPrompt: &config.SystemPromptConfig{Append: &extra}}
+	got := buildPrompt(s, "/work").Text()
+	want := sysprompt.Build(nil, agent.EnvBlock("/work")).Text() + "\n\n" + extra
+	if got != want {
+		t.Errorf("buildPrompt = %q, want %q", got, want)
 	}
 }

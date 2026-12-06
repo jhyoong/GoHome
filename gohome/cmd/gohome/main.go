@@ -26,6 +26,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
@@ -39,6 +40,7 @@ var (
 	resume      = flag.Bool("resume", false, "resume a past session")
 	showVersion = flag.Bool("version", false, "print version and exit")
 	showConfig  = flag.Bool("config", false, "print merged configuration and exit")
+	showPrompt  = flag.Bool("show-system-prompt", false, "print the final system prompt and exit")
 	prompt      = flag.String("prompt", "", "run headless with this prompt; use - for interactive JSONL mode (requires --verbose)")
 	approve     = flag.String("approve", "", "headless approval policy: deny (default), auto, ask or yolo (requires --prompt)")
 	verbose     = flag.Bool("verbose", false, "emit all events as JSON lines (requires --prompt)")
@@ -301,12 +303,11 @@ func compactConfig(settings config.Settings) agent.CompactConfig {
 	}
 }
 
-// defaultSystemPrompt is used when settings.systemPrompt is empty. What it
-// says about subagents must match the subagent tool description.
-const defaultSystemPrompt = `You are gohome, an AI coding assistant. You help users with software development tasks.
-You have access to tools for reading and writing files, running shell commands, and spawning subagents.
-A subagent runs a well-scoped task in a clean context. Subagents run one at a time, not in parallel: several subagent calls in one message run one after another.
-Be concise and precise. Ask for clarification when requirements are ambiguous.`
+// buildPrompt returns the system prompt for settings s, with the
+// environment block for cwd.
+func buildPrompt(s config.Settings, cwd string) sysprompt.Prompt {
+	return sysprompt.Build(s.SystemPrompt, agent.EnvBlock(cwd))
+}
 
 // maskedAPIKey replaces a literal apiKey in --config output.
 const maskedAPIKey = "********"
@@ -366,6 +367,17 @@ func main() {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(maskAPIKeys(cfgSettings))
+		os.Exit(0)
+	}
+
+	if *showPrompt {
+		globalPath, _ := config.DefaultGlobalPath()
+		cfgSettings, err := config.Load(globalPath, config.DefaultProjectPath(cwd))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println(sysprompt.Describe(cfgSettings.SystemPrompt, agent.EnvBlock(cwd)))
 		os.Exit(0)
 	}
 
@@ -659,18 +671,12 @@ func main() {
 	fe.SetProgram(p)
 
 	// Build agent.
-	systemPrompt := defaultSystemPrompt
-	if settings.SystemPrompt != "" {
-		systemPrompt = settings.SystemPrompt
-	}
-
 	a := &agent.Agent{
 		Tools:         registry,
 		Guard:         g,
 		Frontend:      fe,
 		State:         state,
-		System:        systemPrompt,
-		Env:           agent.EnvBlock(cwd),
+		Prompt:        buildPrompt(settings, cwd),
 		CompactCfg:    compactConfig(settings),
 		CompactPrompt: settings.AutoCompactPrompt,
 		Home:          home,

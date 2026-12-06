@@ -115,11 +115,7 @@ func (co *ConfigOverlay) Render(width int) []string {
 	writeField("contextCritPct", co.ann.ContextCritPct)
 	writeField("renderThrottleMs", co.ann.RenderThrottleMs)
 
-	if co.ann.SystemPrompt != "" {
-		writeField("systemPrompt", "(set)")
-	} else {
-		writeField("systemPrompt", "(not set)")
-	}
+	writeField("systemPrompt", systemPromptSummary(co.ann.SystemPrompt))
 
 	writeField("retry", retrySummary(config.EffectiveRetry(co.ann.Retry, nil)))
 	src := co.ann.Sources["autoMode"]
@@ -228,4 +224,36 @@ func retrySummary(r config.RetryConfig) string {
 		return fmt.Sprintf("fixed, %s, %dms", n, r.BaseMs)
 	}
 	return fmt.Sprintf("%s, %s, %dms-%dms", r.Mode, n, r.BaseMs, r.MaxDelayMs)
+}
+
+// systemPromptSummary lists the system prompt sections that the settings
+// change, in prompt order, or "(defaults)" when none are changed.
+func systemPromptSummary(c *config.SystemPromptConfig) string {
+	if c == nil {
+		return "(defaults)"
+	}
+	var parts []string
+	for _, f := range []struct {
+		name string
+		v    *string
+	}{{"identity", c.Identity}, {"tools", c.Tools}, {"style", c.Style}} {
+		if f.v == nil {
+			continue
+		}
+		if *f.v == "" {
+			parts = append(parts, f.name+" (removed)")
+		} else {
+			parts = append(parts, f.name)
+		}
+	}
+	if c.Environment != nil && !*c.Environment {
+		parts = append(parts, "environment (removed)")
+	}
+	if c.Append != nil && *c.Append != "" {
+		parts = append(parts, "append")
+	}
+	if len(parts) == 0 {
+		return "(defaults)"
+	}
+	return strings.Join(parts, ", ")
 }
