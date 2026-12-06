@@ -6,6 +6,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
@@ -91,6 +92,12 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "ui_config", Area: "user_input", Label: "/config: settings overlay showing where each value comes from", Anchor: "internal/tui.(*Model).openConfigOverlayWith", Covers: []string{"slash:/config"},
 			Screen: &fcScreen{Marker: "qwen3-coder", Height: 40, Build: slashScreen("/config", func(m *tui.Model) {
 				m.SetSlashCallbacks(tui.SlashCallbacks{OpenConfig: func() (config.AnnotatedSettings, error) { return annotated, nil }})
+			})}},
+		{ID: "ui_systemprompt", Area: "user_input", Label: "/systemprompt: the system prompt sections, each marked default, custom or removed", Anchor: "internal/tui.NewTextOverlay", Covers: []string{"slash:/systemprompt"},
+			Screen: &fcScreen{Marker: "[identity: default]", Height: 40, Build: slashScreen("/systemprompt", func(m *tui.Model) {
+				m.SetSlashCallbacks(tui.SlashCallbacks{SystemPrompt: func() string {
+					return sysprompt.Describe(nil, "Working directory: /work/proj (shell commands already run here; do not cd to it)\nPlatform: linux\nShell: /bin/sh")
+				}})
 			})}},
 		{ID: "ui_model", Area: "user_input", Label: "/model: pick a model config (or /model <name>)", Anchor: "internal/tui.NewModelSelector", Covers: []string{"slash:/model"},
 			Screen: &fcScreen{Marker: "qwen3-coder", Build: slashScreen("/model", func(m *tui.Model) { m.SetSettings(fcSettings) })}},

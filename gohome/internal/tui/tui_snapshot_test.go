@@ -23,6 +23,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
@@ -336,6 +337,15 @@ func TestSnapshots(t *testing.T) {
 	t.Run("with_help_overlay", func(t *testing.T) {
 		m := newSized()
 		m.OpenHelpOverlay()
+		golden.RequireEqual(t, []byte(m.View()))
+	})
+
+	t.Run("with_systemprompt_overlay", func(t *testing.T) {
+		m := newSized()
+		m.SetSlashCallbacks(tui.SlashCallbacks{SystemPrompt: func() string {
+			return sysprompt.Describe(nil, "Working directory: /work/proj (shell commands already run here; do not cd to it)\nPlatform: linux\nShell: /bin/sh")
+		}})
+		m = apply(apply(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/systemprompt")}), tea.KeyMsg{Type: tea.KeyEnter})
 		golden.RequireEqual(t, []byte(m.View()))
 	})
 

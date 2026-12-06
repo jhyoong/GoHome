@@ -807,11 +807,7 @@ func (m *Model) render() string {
 	}
 
 	if ho, ok := m.activeModal.(*HelpOverlay); ok {
-		helpH := m.winH - m.stripHeight() - statusHeight - 2
-		if helpH < 1 {
-			helpH = 1
-		}
-		ho.SetMaxH(helpH)
+		ho.SetMaxH(m.overlayHeight())
 		sections = append(sections, strings.Join(ho.Render(m.winW), "\n"))
 		sections = append(sections, m.statusBar())
 		return strings.Join(sections, "\n")
@@ -960,9 +956,10 @@ func (m *Model) ShowHelp() bool {
 // OpenHelpOverlay opens the help overlay. Used in tests to set this state
 // synchronously without going through the key input path.
 func (m *Model) OpenHelpOverlay() {
-	helpH := m.winH - m.stripHeight() - statusHeight - 2
-	if helpH < 1 {
-		helpH = 1
-	}
-	m.activeModal = NewHelpOverlay(helpH, func() { m.activeModal = nil })
+	m.activeModal = NewHelpOverlay(m.overlayHeight(), func() { m.activeModal = nil })
+}
+
+// overlayHeight is the height of a text overlay (help, system prompt).
+func (m *Model) overlayHeight() int {
+	return max(m.winH-m.stripHeight()-statusHeight-2, 1)
 }

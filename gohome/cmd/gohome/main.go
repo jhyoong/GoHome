@@ -671,6 +671,7 @@ func main() {
 	fe.SetProgram(p)
 
 	// Build agent.
+	promptView := sysprompt.Describe(settings.SystemPrompt, agent.EnvBlock(cwd))
 	a := &agent.Agent{
 		Tools:         registry,
 		Guard:         g,
@@ -772,6 +773,9 @@ func main() {
 			}
 			return cfg.ModelName, ctxWin, nil
 		},
+		// The agent prompt is built once at startup, so /systemprompt shows
+		// the same settings.
+		SystemPrompt: func() string { return promptView },
 		OpenConfig: func() (config.AnnotatedSettings, error) {
 			return config.LoadAnnotated(globalCfgPath, config.DefaultProjectPath(cwd))
 		},

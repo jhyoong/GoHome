@@ -174,6 +174,9 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_config[&quot;/config: settings overlay showing where each value comes from&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.openConfigOverlayWith&lt;/small&gt;&quot;]
   click ui_config &quot;#screen-ui_config&quot;
   class ui_config hasScreen
+  ui_systemprompt[&quot;/systemprompt: the system prompt sections, each marked default, custom or removed&lt;br/&gt;&lt;small&gt;internal/tui.NewTextOverlay&lt;/small&gt;&quot;]
+  click ui_systemprompt &quot;#screen-ui_systemprompt&quot;
+  class ui_systemprompt hasScreen
   ui_model[&quot;/model: pick a model config #40;or /model #lt;name#gt;#41;&lt;br/&gt;&lt;small&gt;internal/tui.NewModelSelector&lt;/small&gt;&quot;]
   click ui_model &quot;#screen-ui_model&quot;
   class ui_model hasScreen
@@ -910,7 +913,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
   s_spawn[&quot;Spawn: a subagent cannot start another subagent&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Spawn&lt;/small&gt;&quot;]
-  s_new[&quot;New child: next ID, own session file, parent system prompt unless one is given&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.spawnChild&lt;/small&gt;&quot;]
+  s_new[&quot;New child: next ID, own session file, parent system prompt; a given system_prompt replaces only the identity section&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.spawnChild&lt;/small&gt;&quot;]
   s_resume[&quot;resume_id given: load that child of this session and continue it&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.resumeChild&lt;/small&gt;&quot;]
   s_resume_err[&quot;Not a child of this session, or load failed: spawn error&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.resumeChild&lt;/small&gt;&quot;]
   s_run[&quot;Run the child: same tools except subagent, same guard&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runChild&lt;/small&gt;&quot;]
@@ -1241,7 +1244,7 @@ Settings:
   contextWarnPct       0            [default]
   contextCritPct       0            [default]
   renderThrottleMs     0            [default]
-  systemPrompt         (not set)    [default]
+  systemPrompt         (defaults)   [default]
   retry                exponential, 3 retries, 250ms-30000ms [default]
   maxClassifierRetries 1            [default]
   autoMode.maxTokens   512          [default]
@@ -1253,6 +1256,30 @@ Actions:
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f">  Edit global config                                    ~/.gohome/settings.json</span>
    Edit project config                                   ./.gohome/settings.json
    Run setup wizard                                      guided first-time setup
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-ui_systemprompt"><h2>/systemprompt: the system prompt sections, each marked default, custom or removed</h2>
+<p>User input · <code>internal/tui.NewTextOverlay</code> · <a href="#area-user_input">back to User input</a></p>
+<pre class="term" style="width:80ch">[identity: default]
+You are gohome, an AI coding assistant. You help users with software development
+tasks.
+
+[tools: default]
+You have access to tools for reading and writing files, running shell commands,
+and spawning subagents.
+A subagent runs a well-scoped task in a clean context. Subagents run one at a
+time, not in parallel: several subagent calls in one message run one after
+another.
+
+[style: default]
+Be concise and precise. Ask for clarification when requirements are ambiguous.
+
+[environment: default]
+Working directory: /work/proj (shell commands already run here; do not cd to it)
+Platform: linux
+Shell: /bin/sh
+
+[append: not set]
+Esc to close · --END--
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_model"><h2>/model: pick a model config (or /model &lt;name&gt;)</h2>
 <p>User input · <code>internal/tui.NewModelSelector</code> · <a href="#area-user_input">back to User input</a></p>

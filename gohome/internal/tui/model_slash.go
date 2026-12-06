@@ -15,7 +15,7 @@ import (
 
 // slashCommands is the static list of available slash commands.
 var slashCommands = []string{
-	"/auto", "/cancel", "/clear-queue", "/compact", "/config", "/help", "/model", "/mouse", "/new", "/quit", "/resume", "/tokens", "/yolo",
+	"/auto", "/cancel", "/clear-queue", "/compact", "/config", "/help", "/model", "/mouse", "/new", "/quit", "/resume", "/systemprompt", "/tokens", "/yolo",
 }
 
 // slashComplete returns all commands in slashCommands that have prefix as a prefix.
@@ -57,11 +57,14 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 			m.onYoloChange(m.yolo)
 		}
 	case "/help":
-		helpH := m.winH - m.stripHeight() - statusHeight - 2
-		if helpH < 1 {
-			helpH = 1
+		m.activeModal = NewHelpOverlay(m.overlayHeight(), func() { m.activeModal = nil })
+		m.statusMsg = ""
+	case "/systemprompt":
+		if m.slashCB.SystemPrompt == nil {
+			m.statusMsg = "/systemprompt: not configured"
+			break
 		}
-		m.activeModal = NewHelpOverlay(helpH, func() { m.activeModal = nil })
+		m.activeModal = NewTextOverlay(m.slashCB.SystemPrompt(), m.overlayHeight(), func() { m.activeModal = nil })
 		m.statusMsg = ""
 	case "/tokens":
 		sv := m.sessions[m.focused]
