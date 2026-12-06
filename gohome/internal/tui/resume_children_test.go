@@ -70,8 +70,9 @@ func assertResumedChildren(t *testing.T, m *Model, parentID string) {
 		if sv.Depth != 1 || !sv.Completed || sv.InFlight {
 			t.Errorf("child %q: Depth=%d Completed=%v InFlight=%v, want 1/true/false", id, sv.Depth, sv.Completed, sv.InFlight)
 		}
-		if len(sv.Timeline) != 2 {
-			t.Errorf("child %q timeline len = %d, want 2", id, len(sv.Timeline))
+		// Notice, task, answer, returned.
+		if len(sv.Timeline) != 4 {
+			t.Errorf("child %q timeline len = %d, want 4", id, len(sv.Timeline))
 		}
 		if m.childToParent[id] != parentID {
 			t.Errorf("childToParent[%q] = %q, want %q", id, m.childToParent[id], parentID)
@@ -98,6 +99,7 @@ func TestLoadResumedSession_ChildIsReadOnly(t *testing.T) {
 
 	// Focus the first child and try to send a message.
 	pressKey(m, tea.KeyCtrlRight)
+	before := len(m.sessions["p1-sub-1"].Timeline)
 	if m.focused != "p1-sub-1" {
 		t.Fatalf("focused = %q, want p1-sub-1", m.focused)
 	}
@@ -105,7 +107,7 @@ func TestLoadResumedSession_ChildIsReadOnly(t *testing.T) {
 	pressKey(m, tea.KeyEnter)
 
 	sv := m.sessions["p1-sub-1"]
-	if len(sv.Timeline) != 2 || sv.InFlight {
+	if len(sv.Timeline) != before || sv.InFlight {
 		t.Errorf("read-only child accepted input: timeline len %d, InFlight %v", len(sv.Timeline), sv.InFlight)
 	}
 	select {
@@ -272,5 +274,43 @@ func TestLoadResumedSessionCopiesUsage(t *testing.T) {
 	sv := m.sessions["p1-sub-1"]
 	if sv.Usage != u || sv.TotalTokens != 1380 || sv.EndReason != "stopped" {
 		t.Fatalf("%+v", sv)
+	}
+}
+
+// TestLoadResumedChildViewEntries checks that a loaded child view starts
+// with its session ID and ends with what its last call returned.
+func TestLoadResumedChildViewEntries(t *testing.T) {
+	m := New(nil, "p1")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	h := []common.Message{
+		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}},
+	}
+	h = append(h, subagentTurn("tu1", "first", "first done", false)...)
+	h = append(h, subagentTurn("tu2", "again", "resumed failed", true)...)
+	child := resumedChild("p1-sub-1", "tu1", "first")
+	child.ParentToolUseIDs = []string{"tu1", "tu2"}
+
+	m.LoadResumedSession("p1", h, []*session.Session{child})
+
+	sv := m.sessions["p1-sub-1"]
+	tl := sv.Timeline
+	if e := tl[0]; e.Kind != KindNotice || e.Text != "Subagent session p1-sub-1" {
+		t.Errorf("timeline[0] = %s %q, want the session notice", e.Kind, e.Text)
+	}
+	if e := tl[1]; e.Kind != KindUser || e.Text != "first" {
+		t.Errorf("timeline[1] = %s %q, want user %q", e.Kind, e.Text, "first")
+	}
+	returned := 0
+	for _, e := range tl {
+		if e.ToolName == "returned" {
+			returned++
+		}
+	}
+	last := tl[len(tl)-1]
+	if returned != 1 || last.ToolName != "returned" || last.ToolResult != "resumed failed" || last.Status != "error" {
+		t.Errorf("returned entries = %d, last = %+v; want one, from the last call", returned, last)
+	}
+	if sv.Task != "first" {
+		t.Errorf("Task = %q, want first", sv.Task)
 	}
 }

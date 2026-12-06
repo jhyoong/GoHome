@@ -108,6 +108,12 @@ type SessionView struct {
 	// EventSteerDelivered, or back into the editor if the run ends first.
 	PendingSteer string
 
+	// view and viewCursor are the scroll position and cursor saved when
+	// another view was focused; viewSaved is false until then.
+	view       chatScroll
+	viewCursor int
+	viewSaved  bool
+
 	// Context-fullness warning sentinels (Task 11.16).
 	warned80 bool
 	warned95 bool

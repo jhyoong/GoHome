@@ -194,5 +194,6 @@ func fcRunes(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes:
 
 var (
 	fcKeyUp    = tea.KeyMsg{Type: tea.KeyUp}
+	fcKeyDown  = tea.KeyMsg{Type: tea.KeyDown}
 	fcKeyEnter = tea.KeyMsg{Type: tea.KeyEnter}
 )

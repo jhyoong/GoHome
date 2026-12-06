@@ -59,9 +59,14 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "[main-sub-1] shell:", Height: 30, Build: func(m *tui.Model) *tui.Model {
 				return fcApproval(childApproval)(fcChildRunning()(m))
 			}}},
-		{ID: "s_view", Area: "subagents", Label: "Ctrl+Right / Ctrl+Left: open the child's own view", Anchor: "internal/tui.(*Model).handleNormalKey",
-			Screen: &fcScreen{Marker: "shell go test ./parser/ · 900ms", Height: 30, Build: func(m *tui.Model) *tui.Model {
-				return apply(fcChildRunning()(m), tea.KeyMsg{Type: tea.KeyCtrlRight})
+		{ID: "s_view", Area: "subagents", Label: "Enter on a subagent line (or Ctrl+Right / Ctrl+Left) opens the child's own view: session ID, task, its calls, and what it returned. Each view keeps its own cursor and scroll position", Anchor: "internal/tui.(*Model).setFocus",
+			Screen: &fcScreen{Marker: "Subagent session main-sub-1", Height: 30, Build: func(m *tui.Model) *tui.Model {
+				return fcOpenChild(fcChildRunning()(m))
+			}}},
+		{ID: "s_view_none", Area: "subagents", Label: "Enter on a subagent line whose child never started: status says so", Anchor: "internal/tui.(*Model).handleNormalKey"},
+		{ID: "s_back", Area: "subagents", Label: "Left with empty input in a child view: back to the parent view (Esc only cancels)", Anchor: "internal/tui.(*Model).focusParent",
+			Screen: &fcScreen{Marker: "enter to open", Height: 30, Build: func(m *tui.Model) *tui.Model {
+				return apply(fcOpenChild(fcChildRunning()(m)), tea.KeyMsg{Type: tea.KeyLeft})
 			}}},
 		{ID: "s_steer", Area: "subagents", Label: "Typing in the running child's view steers the child (one message waits, shown as Pending)", Anchor: "internal/tui.(*Frontend).ChildSteerCh",
 			Screen: &fcScreen{Marker: "Pending:", Height: 30, Build: fcChildSteer}},
@@ -109,6 +114,8 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 		{"s_run", "s_approval", ""},
 		{"s_run", "s_view", ""},
 		{"s_view", "s_steer", "type and Enter"},
+		{"s_line", "s_view_none", "Enter, never started"},
+		{"s_view", "s_back", "Left"},
 		{"s_run", "s_steer_late", ""},
 		{"s_run", "s_end", ""},
 		{"s_end", "s_done", "done"},
@@ -142,6 +149,12 @@ func fcChildRunning() func(*tui.Model) *tui.Model {
 		child(agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "c2", ToolName: "read", InputJSON: `{"path":"parser/parser.go"}`})
 		return m
 	}
+}
+
+// fcOpenChild moves the cursor from the user message down to the subagent
+// line and presses Enter to open the child's view.
+func fcOpenChild(m *tui.Model) *tui.Model {
+	return apply(apply(m, fcKeyDown), fcKeyEnter)
 }
 
 // fcChildSteer types a message in the running child's view. It needs a real

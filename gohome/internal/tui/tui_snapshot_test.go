@@ -380,6 +380,7 @@ func TestSnapshots(t *testing.T) {
 		child.Depth = 1
 		child.ParentID = "main"
 		child.ParentToolUseID = "tu1"
+		child.ParentToolUseIDs = []string{"tu1"}
 		child.History = []common.Message{
 			{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "investigate"}}},
 			{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "Subagent result text."}}},
@@ -723,7 +724,8 @@ func TestCompletedSession_RejectsInput(t *testing.T) {
 	}
 	sv := m.Sessions()["sub-1"]
 	for _, e := range sv.Timeline {
-		if e.Kind == tui.KindUser {
+		// The task entry is the child's own; the typed text must not be added.
+		if e.Kind == tui.KindUser && e.Text == "hello" {
 			t.Fatal("user entry should not be added to completed session")
 		}
 	}

@@ -105,18 +105,23 @@ func (m *Model) statusBar() string {
 		right = "sudo password needed"
 	} else if !m.mouseHintUntil.IsZero() && time.Now().Before(m.mouseHintUntil) {
 		right = mouseHintText(m.termProgram, m.goos)
-	} else if !m.chat.IsAutoScroll() {
-		currentLine, totalLines := m.chat.ScrollInfo(m.winW)
-		scrollPct := 0
-		if totalLines > 0 {
-			scrollPct = int(float64(currentLine) / float64(totalLines) * 100)
+	} else {
+		var parts []string
+		if !m.chat.IsAutoScroll() {
+			currentLine, totalLines := m.chat.ScrollInfo(m.winW)
+			scrollPct := 0
+			if totalLines > 0 {
+				scrollPct = int(float64(currentLine) / float64(totalLines) * 100)
+			}
+			parts = append(parts, fmt.Sprintf("Ln %d/%d (%d%%)", currentLine, totalLines, scrollPct))
 		}
-		right = fmt.Sprintf("Ln %d/%d (%d%%)", currentLine, totalLines, scrollPct)
+		parts = append(parts, m.navHints(sv)...)
+		right = strings.Join(parts, " · ")
 	}
 
 	if right != "" {
 		leftW := VisualWidth(StripAnsi(line))
-		rightW := len(right)
+		rightW := VisualWidth(right)
 		gap := m.winW - leftW - rightW
 		if gap < 1 {
 			gap = 1
@@ -125,6 +130,22 @@ func (m *Model) statusBar() string {
 	}
 
 	return m.theme.StatusBar.Render(line)
+}
+
+// navHints returns the view navigation hints for the status bar: Enter on a
+// subagent line with a child, and Left in a child view.
+func (m *Model) navHints(sv *SessionView) []string {
+	var hints []string
+	if strings.TrimSpace(m.editor.Value()) == "" && m.cursor >= 0 && m.cursor < len(sv.Timeline) {
+		e := &sv.Timeline[m.cursor]
+		if e.Kind == KindTool && e.ToolName == "subagent" && m.sessions[e.ChildSessionID] != nil {
+			hints = append(hints, "enter to open")
+		}
+	}
+	if sv.Depth > 0 {
+		hints = append(hints, "← back")
+	}
+	return hints
 }
 
 // mouseHintText says which key to hold to select text while mouse capture is on.

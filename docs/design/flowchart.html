@@ -928,9 +928,13 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   s_approval[&quot;Child approval prompts open in whichever view is focused&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalReq&lt;/small&gt;&quot;]
   click s_approval &quot;#screen-s_approval&quot;
   class s_approval hasScreen
-  s_view[&quot;Ctrl+Right / Ctrl+Left: open the child's own view&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
+  s_view[&quot;Enter on a subagent line #40;or Ctrl+Right / Ctrl+Left#41; opens the child's own view: session ID, task, its calls, and what it returned. Each view keeps its own cursor and scroll position&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.setFocus&lt;/small&gt;&quot;]
   click s_view &quot;#screen-s_view&quot;
   class s_view hasScreen
+  s_view_none[&quot;Enter on a subagent line whose child never started: status says so&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
+  s_back[&quot;Left with empty input in a child view: back to the parent view #40;Esc only cancels#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.focusParent&lt;/small&gt;&quot;]
+  click s_back &quot;#screen-s_back&quot;
+  class s_back hasScreen
   s_steer[&quot;Typing in the running child's view steers the child #40;one message waits, shown as Pending#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.ChildSteerCh&lt;/small&gt;&quot;]
   click s_steer &quot;#screen-s_steer&quot;
   class s_steer hasScreen
@@ -966,6 +970,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   s_run --&gt; s_approval
   s_run --&gt; s_view
   s_view --&gt;|type and Enter| s_steer
+  s_line --&gt;|Enter, never started| s_view_none
+  s_view --&gt;|Left| s_back
   s_run --&gt; s_steer_late
   s_run --&gt; s_end
   s_end --&gt;|done| s_done
@@ -1166,7 +1172,8 @@ Keyboard shortcuts
   Ctrl+Left     Focus prev session
   PgUp/PgDown   Scroll chat (or this help)
   Up/Down       Move timeline cursor / scroll this help
-  Enter         Submit input / toggle tool detail
+  Enter         Submit input / toggle tool detail / open subagent
+  Left          Back to parent session (empty input)
   Ctrl+Y        Copy selected entry to clipboard
   Alt+Enter     Insert newline
   Tab           Autocomplete / confirm file search
@@ -1188,7 +1195,6 @@ Slash commands
   /auto         Toggle AUTO mode (classifier approves safe calls)
   /yolo         Toggle YOLO mode (skip approvals)
   /model        Switch model
-  /cancel       Cancel current turn
 Esc to close · Press down for more
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_tokens"><h2>/tokens: token usage overlay</h2>
@@ -1734,7 +1740,7 @@ Cancelled
 
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
-<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_tail"><h2>Child running: its two latest tool calls show under the line; gone when it ends</h2>
 <p>Subagents · <code>internal/tui.(*Model).subagentInfoFor</code> · <a href="#area-subagents">back to Subagents</a></p>
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 running 
@@ -1765,7 +1771,7 @@ Cancelled
 
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
-<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_skipped"><h2>Call never started (steered, denied at approval, or cancelled while waiting): – skipped with a reason</h2>
 <p>Subagents · <code>internal/tui.skipReason</code> · <a href="#area-subagents">back to Subagents</a></p>
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 done   main-sub-2 running 
@@ -1781,7 +1787,7 @@ Cancelled
 
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
-<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_line_end"><h2>Child ended: ✓ done, ✗ failed with a reason, ■ stopped (you denied a call), ■ cancelled</h2>
 <p>Subagents · <code>internal/tui.(*Model).subagentStateOf</code> · <a href="#area-subagents">back to Subagents</a></p>
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 done   main-sub-2 done   main-sub-3 done 
@@ -1793,7 +1799,7 @@ Cancelled
 
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
-<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_approval"><h2>Child approval prompts open in whichever view is focused</h2>
 <p>Subagents · <code>internal/tui.(*Model).handleApprovalReq</code> · <a href="#area-subagents">back to Subagents</a></p>
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 running 
@@ -1814,32 +1820,55 @@ Cancelled
 <span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-s_view"><h2>Ctrl+Right / Ctrl+Left: open the child's own view</h2>
-<p>Subagents · <code>internal/tui.(*Model).handleNormalKey</code> · <a href="#area-subagents">back to Subagents</a></p>
+<section id="screen-s_view"><h2>Enter on a subagent line (or Ctrl+Right / Ctrl+Left) opens the child's own view: session ID, task, its calls, and what it returned. Each view keeps its own cursor and scroll position</h2>
+<p>Subagents · <code>internal/tui.(*Model).setFocus</code> · <a href="#area-subagents">back to Subagents</a></p>
 <pre class="term" style="width:80ch">Session:  main done  <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main-sub-1 running</span><span style="background:#00005f"> </span>
-<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">go test ./parser/</span><span style="background:#00005f"></span><span style="color:#808080;background:#00005f"> · 900ms</span><span style="background:#00005f">                                             </span>
-<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">│</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">--- FAIL: TestParseEmpty (0.00s)</span><span style="background:#00005f">                                          </span>
-<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">│</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">parser_test.go:42: got 1 token, want 0</span><span style="background:#00005f">                                    </span>
-<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">FAIL</span><span style="background:#00005f">                                                                      </span>
+  <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Subagent session main-sub-1</span>
 
-  <span style="color:#d7af5f">●</span> <span style="font-weight:bold">read</span> <span style="color:#808080">parser/parser.go</span>
-    <span style="color:#585858">└</span> <span style="color:#d7af5f">running</span>
+  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">find why TestParseEmpty fails</span><span style="background:#303030">                                               </span>
+
+  <span style="color:#ff5f5f">●</span> <span style="font-weight:bold">shell</span> <span style="color:#808080">go test ./parser/</span><span style="color:#808080"> · 900ms</span>
+    <span style="color:#585858">│</span> <span style="color:#ff5f5f">--- FAIL: TestParseEmpty (0.00s)</span>
+    <span style="color:#585858">│</span> <span style="color:#ff5f5f">parser_test.go:42: got 1 token, want 0</span>
+    <span style="color:#585858">└</span> <span style="color:#ff5f5f">FAIL</span>
+
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">read</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">parser/parser.go</span><span style="background:#00005f">                                                       </span>
+<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">running</span><span style="background:#00005f">                                                                   </span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
-<span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                 ← back</pre></section>
+<section id="screen-s_back"><h2>Left with empty input in a child view: back to the parent view (Esc only cancels)</h2>
+<p>Subagents · <code>internal/tui.(*Model).focusParent</code> · <a href="#area-subagents">back to Subagents</a></p>
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 running 
+<span style="color:#f5f543">! [main-sub-1] is running</span>
+  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">◐</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  find why TestParseEmpty fails  </span><span style="color:#808080;background:#00005f">running · 2 tools · 12.0s</span><span style="background:#00005f">          </span>
+<span style="background:#00005f">      </span><span style="color:#585858;background:#00005f">│</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">shell go test ./parser/</span><span style="background:#00005f">                                                 </span>
+<span style="background:#00005f">      </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">read parser/parser.go</span><span style="background:#00005f">                                                   </span>
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#1a1b1e;background:#d4d4d4"> </span>
+
+
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_steer"><h2>Typing in the running child's view steers the child (one message waits, shown as Pending)</h2>
 <p>Subagents · <code>internal/tui.(*Frontend).ChildSteerCh</code> · <a href="#area-subagents">back to Subagents</a></p>
 <pre class="term" style="width:80ch">Session:  main done  <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main-sub-1 running</span><span style="background:#00005f"> </span>
-<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">go test ./parser/</span><span style="background:#00005f"></span><span style="color:#808080;background:#00005f"> · 900ms</span><span style="background:#00005f">                                             </span>
-<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">│</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">--- FAIL: TestParseEmpty (0.00s)</span><span style="background:#00005f">                                          </span>
-<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">│</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">parser_test.go:42: got 1 token, want 0</span><span style="background:#00005f">                                    </span>
-<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">FAIL</span><span style="background:#00005f">                                                                      </span>
+  <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Subagent session main-sub-1</span>
 
-  <span style="color:#d7af5f">●</span> <span style="font-weight:bold">read</span> <span style="color:#808080">parser/parser.go</span>
-    <span style="color:#585858">└</span> <span style="color:#d7af5f">running</span>
+  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">find why TestParseEmpty fails</span><span style="background:#303030">                                               </span>
+
+  <span style="color:#ff5f5f">●</span> <span style="font-weight:bold">shell</span> <span style="color:#808080">go test ./parser/</span><span style="color:#808080"> · 900ms</span>
+    <span style="color:#585858">│</span> <span style="color:#ff5f5f">--- FAIL: TestParseEmpty (0.00s)</span>
+    <span style="color:#585858">│</span> <span style="color:#ff5f5f">parser_test.go:42: got 1 token, want 0</span>
+    <span style="color:#585858">└</span> <span style="color:#ff5f5f">FAIL</span>
+
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">read</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">parser/parser.go</span><span style="background:#00005f">                                                       </span>
+<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">running</span><span style="background:#00005f">                                                                   </span>
 <span style="color:#666666;font-style:italic">Pending:</span>
 <span style="color:#666666;font-style:italic">  check lex.go too</span>
 Message pending: the model reads it after the current step
@@ -1848,21 +1877,28 @@ Message pending: the model reads it after the current step
 
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
-<span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                 ← back</pre></section>
 <section id="screen-s_done"><h2>Done: last reply returned to the parent with a resume hint</h2>
 <p>Subagents · <code>internal/agent.lastTextIn</code> · <a href="#area-subagents">back to Subagents</a></p>
 <pre class="term" style="width:80ch">Session:  main done  <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main-sub-1 done</span><span style="background:#00005f"> </span>
-<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">go test ./parser/</span><span style="background:#00005f"></span><span style="color:#808080;background:#00005f"> · 900ms</span><span style="background:#00005f">                                             </span>
-<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">│</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">--- FAIL: TestParseEmpty (0.00s)</span><span style="background:#00005f">                                          </span>
-<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">│</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">parser_test.go:42: got 1 token, want 0</span><span style="background:#00005f">                                    </span>
-<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">FAIL</span><span style="background:#00005f">                                                                      </span>
+  <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Subagent session main-sub-1</span>
+
+  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">find why TestParseEmpty fails</span><span style="background:#303030">                                               </span>
+
+  <span style="color:#ff5f5f">●</span> <span style="font-weight:bold">shell</span> <span style="color:#808080">go test ./parser/</span><span style="color:#808080"> · 900ms</span>
+    <span style="color:#585858">│</span> <span style="color:#ff5f5f">--- FAIL: TestParseEmpty (0.00s)</span>
+    <span style="color:#585858">│</span> <span style="color:#ff5f5f">parser_test.go:42: got 1 token, want 0</span>
+    <span style="color:#585858">└</span> <span style="color:#ff5f5f">FAIL</span>
 
   <span style="color:#87d787">●</span> <span style="font-weight:bold">read</span> <span style="color:#808080">parser/parser.go</span><span style="color:#808080"> · 3ms</span>
     <span style="color:#585858">└</span> 41 func Parse(s string) []Token {
 
   <span style="color:#eeeeee">●</span> Parse returns an EOF token for empty input.
+
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#87d787;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">returned</span><span style="background:#00005f">                                                                    </span>
+<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> Parse returns an EOF token for empty input.                               </span>
 <span style="color:#11a8cd">⠋</span> Generating...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
 Session complete
 <span style="color:#666666">[Session complete]</span>
-<span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                 ← back</pre></section>
 </body></html>

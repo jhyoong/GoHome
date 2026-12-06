@@ -95,6 +95,11 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		if matchedChildID != "" {
 			if childSV, ok := m.sessions[matchedChildID]; ok {
 				childSV.Completed = true
+				// The child view ends with what the parent received.
+				childSV.Timeline = append(childSV.Timeline, returnedEntry(content, isErr))
+				if matchedChildID == m.focused {
+					m.rebuildViewport()
+				}
 			}
 		}
 		if !set {
@@ -213,13 +218,28 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 	case agent.EventSessionStarted:
 		// Subagent session -- depth 1, add to order if not already present.
 		childSV := m.getOrCreateSession(ev.SessionID, 1)
+		// The view was created above for this event, so a resumed child is
+		// one whose view already has entries.
+		resumed := len(childSV.Timeline) > 0
 		childSV.InFlight = true
 		// A resumed child gets a live view again; its timeline is kept.
 		childSV.Completed = false
 		childSV.StartedAt = m.now()
 		childSV.EndedAt = time.Time{}
 		childSV.EndReason = ""
-		m.linkChild(ev)
+		task := ""
+		if e := m.linkChild(ev); e != nil {
+			task = subagentCallTask(e)
+		}
+		// A new view starts with its session ID and task; a resumed one
+		// gets only the new task.
+		if !resumed {
+			childSV.Timeline = append(childSV.Timeline, childNotice(ev.SessionID))
+		}
+		if task != "" {
+			childSV.Task = task
+			childSV.Timeline = append(childSV.Timeline, TimelineEntry{Kind: KindUser, Text: task})
+		}
 
 	case agent.EventSessionEnded:
 		sv.InFlight = false
@@ -357,25 +377,52 @@ func appendStreamText(e *TimelineEntry, delta string) {
 const maxStreamTail = 4096
 
 // linkChild links the child session in a started event to the parent's
-// subagent tool entry. It matches the entry by tool_use ID (ev.ToolCallID)
-// when set. Otherwise, or when no entry has that ID, it takes the oldest
-// unlinked subagent entry: the agent runs the subagent calls of one message
-// in order.
-func (m *Model) linkChild(ev agent.Event) {
+// subagent tool entry and returns that entry, or nil. It matches the entry
+// by tool_use ID (ev.ToolCallID) when set. Otherwise, or when no entry has
+// that ID, it takes the oldest unlinked subagent entry: the agent runs the
+// subagent calls of one message in order.
+func (m *Model) linkChild(ev agent.Event) *TimelineEntry {
 	parents := m.order
 	if ev.ParentSessionID != "" && m.sessions[ev.ParentSessionID] != nil {
 		parents = []string{ev.ParentSessionID}
 	}
-	if ev.ToolCallID != "" && m.linkChildTo(parents, ev.SessionID, ev.ToolCallID) {
-		return
+	if ev.ToolCallID != "" {
+		if e := m.linkChildTo(parents, ev.SessionID, ev.ToolCallID); e != nil {
+			return e
+		}
 	}
-	m.linkChildTo(parents, ev.SessionID, "")
+	return m.linkChildTo(parents, ev.SessionID, "")
+}
+
+// childNotice is the first entry of a child view: its session ID.
+func childNotice(id string) TimelineEntry {
+	return TimelineEntry{Kind: KindNotice, Text: "Subagent session " + id}
+}
+
+// subagentCallTask returns the task of subagent call e, safe for display,
+// or "" when the call has no task field.
+func subagentCallTask(e *TimelineEntry) string {
+	arg, fallback := rawToolArg("subagent", e.Text)
+	if fallback {
+		return ""
+	}
+	return sanitizeText(arg)
+}
+
+// returnedEntry is the last entry of a child view: the result its parent
+// received.
+func returnedEntry(content string, isErr bool) TimelineEntry {
+	status := "success"
+	if isErr {
+		status = "error"
+	}
+	return TimelineEntry{Kind: KindTool, ToolName: "returned", ToolResult: content, Status: status}
 }
 
 // linkChildTo links childID to the first unlinked subagent entry in parents
 // whose tool_use ID is toolUseID, or to the first one when toolUseID is "".
-// It reports whether an entry was linked.
-func (m *Model) linkChildTo(parents []string, childID, toolUseID string) bool {
+// It returns the linked entry, or nil.
+func (m *Model) linkChildTo(parents []string, childID, toolUseID string) *TimelineEntry {
 	for _, parentID := range parents {
 		ps := m.sessions[parentID]
 		if ps == nil {
@@ -391,10 +438,10 @@ func (m *Model) linkChildTo(parents []string, childID, toolUseID string) bool {
 			}
 			e.ChildSessionID = childID
 			m.childToParent[childID] = parentID
-			return true
+			return e
 		}
 	}
-	return false
+	return nil
 }
 
 // sendInputCmd returns a Cmd that delivers text to the input channel

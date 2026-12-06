@@ -299,10 +299,13 @@ func (m *Model) slashPalette() string {
 func (m *Model) LoadResumedSession(id string, history []common.Message, children []*session.Session) {
 	sv := m.getOrCreateSession(id, 0)
 	sv.Timeline = historyToTimeline(history)
+	sv.viewSaved = false
 
 	for _, child := range children {
 		childSV := m.getOrCreateSession(child.ID, 1)
-		childSV.Timeline = historyToTimeline(child.History)
+		// The first user message of the history is already the task.
+		childSV.Timeline = append([]TimelineEntry{childNotice(child.ID)}, historyToTimeline(child.History)...)
+		childSV.viewSaved = false
 		childSV.InFlight = false
 		childSV.Completed = true
 		childSV.Usage = child.LastUsage
@@ -311,6 +314,7 @@ func (m *Model) LoadResumedSession(id string, history []common.Message, children
 		childSV.StartedAt = child.StartedAt
 
 		// The first ID is the original call, the rest are resumes.
+		var last *TimelineEntry
 		for _, toolUseID := range child.ParentToolUseIDs {
 			if toolUseID == "" {
 				continue
@@ -320,9 +324,18 @@ func (m *Model) LoadResumedSession(id string, history []common.Message, children
 				if e.Kind == KindTool && e.ToolName == "subagent" && e.ChildSessionID == "" && e.ToolUseID == toolUseID {
 					e.ChildSessionID = child.ID
 					m.childToParent[child.ID] = id
+					if last == nil {
+						childSV.Task = subagentCallTask(e)
+					}
+					last = e
 					break
 				}
 			}
+		}
+		// The view ends with what the last linked call returned. A call
+		// with no saved result (the run stopped first) adds nothing.
+		if last != nil && last.ToolResult != "" {
+			childSV.Timeline = append(childSV.Timeline, returnedEntry(last.ToolResult, last.Status == "error"))
 		}
 	}
 
