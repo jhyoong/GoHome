@@ -230,7 +230,7 @@ func TestSetModelSettingsRecordsModelChange(t *testing.T) {
 	if n := strings.Count(string(data), `"type":"model_change"`); n != 1 {
 		t.Fatalf("model_change records = %d, want 1:\n%s", n, data)
 	}
-	sess, _, err := session.Load(path)
+	sess, err := session.Load(path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -251,10 +251,10 @@ func TestClientGetterSetter(t *testing.T) {
 	}
 
 	fakeC2 := &fakeStateClient{name: "swapped"}
-	st.SetClient(fakeC2)
+	st.SetClientAndModel(fakeC2, ModelSettings{})
 
 	if st.Client() != fakeC2 {
-		t.Error("Client() did not return swapped client after SetClient")
+		t.Error("Client() did not return swapped client after SetClientAndModel")
 	}
 }
 
@@ -271,7 +271,7 @@ func TestSetClientGuarded(t *testing.T) {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
-			st.SetClient(c1)
+			st.SetClientAndModel(c1, ModelSettings{})
 		}()
 		go func() {
 			defer wg.Done()

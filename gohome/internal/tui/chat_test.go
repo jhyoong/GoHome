@@ -300,7 +300,7 @@ func TestRenderThrottle_SkipsIntermediateRebuilds(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 
 	// Send first token delta -- should render immediately (lastRenderTime is zero).
-	model1, _ := m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+	model1, _ := m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind:      agent.EventTokenDelta,
 		SessionID: "main",
 		TextDelta: "Hello ",
@@ -309,7 +309,7 @@ func TestRenderThrottle_SkipsIntermediateRebuilds(t *testing.T) {
 
 	// Send second token delta immediately -- should be throttled because
 	// less than 100ms has elapsed since the first render.
-	model2, cmd2 := m1.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+	model2, cmd2 := m1.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind:      agent.EventTokenDelta,
 		SessionID: "main",
 		TextDelta: "world",
@@ -472,13 +472,13 @@ func TestSpinnerTick_SingleChain(t *testing.T) {
 	m := New(nil, "main")
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 
-	_, cmd := m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSending, SessionID: "main"}})
+	_, cmd := m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSending, SessionID: "main"}})
 	if cmd == nil {
 		t.Fatal("expected a spinner tick to be scheduled on first event")
 	}
 	// Further deltas while a tick is in flight must not start another chain.
 	for i := 0; i < 5; i++ {
-		_, cmd = m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+		_, cmd = m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 			Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "x",
 		}})
 		if cmd != nil {
@@ -497,7 +497,7 @@ func TestRenderThrottle_ReusesFrameUntilFlush(t *testing.T) {
 	m.SetRenderThrottleMs(100)
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 
-	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "Hello ",
 	}})
 	v1 := m.View()
@@ -505,7 +505,7 @@ func TestRenderThrottle_ReusesFrameUntilFlush(t *testing.T) {
 		t.Fatalf("first delta should render immediately, got:\n%s", v1)
 	}
 
-	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "world",
 	}})
 	if v2 := m.View(); v2 != v1 {
@@ -523,11 +523,11 @@ func TestRenderThrottle_NonDeltaMessageRendersImmediately(t *testing.T) {
 	m.SetRenderThrottleMs(100)
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 
-	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "Hello ",
 	}})
 	m.View()
-	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "world",
 	}})
 	if !m.renderPending {
@@ -544,10 +544,10 @@ func TestRenderThrottle_NonDeltaMessageRendersImmediately(t *testing.T) {
 	}
 
 	// The same holds for a non-delta agent event, such as a tool call.
-	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "!",
 	}})
-	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventToolCallDone, SessionID: "main", ToolName: "shell",
 		ToolCallID: "t1", InputJSON: `{"command":"ls"}`,
 	}})
@@ -560,7 +560,7 @@ func TestAgentNoticeEventAddsNoticeEntry(t *testing.T) {
 	m := New(nil, "main")
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 
-	model, _ := m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+	model, _ := m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind:      agent.EventNotice,
 		SessionID: "main",
 		Notice:    "Response cut off",

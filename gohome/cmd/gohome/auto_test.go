@@ -57,8 +57,7 @@ func TestClassifierClientDefaultUsesState(t *testing.T) {
 	}
 
 	b := &namedClient{"b"}
-	state.SetClient(b)
-	state.SetModelSettings(agent.ModelSettings{Name: "m2"})
+	state.SetClientAndModel(b, agent.ModelSettings{Name: "m2"})
 	if c, name := fn(); c != b || name != "m2" {
 		t.Errorf("after switch: got %v %q", c, name)
 	}

@@ -11,13 +11,12 @@ import (
 
 // handleApprovalReq processes an incoming approval request. If no approval is
 // currently active, it becomes the active prompt; otherwise it is appended to
-// the FIFO approval queue. It returns a command that re-enables mouse capture
-// if the idle timeout had turned it off. A password-only request is answered
+// the FIFO approval queue. A password-only request is answered
 // at once from the sudo password cache when caching is on and a password is
 // stored.
-func (m *Model) handleApprovalReq(msg approvalReqMsg) tea.Cmd {
+func (m *Model) handleApprovalReq(msg approvalReqMsg) {
 	if m.replyFromCache(msg.Req, msg.Reply) {
-		return nil
+		return
 	}
 	ap := newApprovalPrompt(msg.Req, msg.Reply)
 	if m.activeApproval == nil {
@@ -26,7 +25,6 @@ func (m *Model) handleApprovalReq(msg approvalReqMsg) tea.Cmd {
 		m.approvalQueue = append(m.approvalQueue, ap)
 	}
 	m.setActivity(msg.Req.SessionID, "Waiting for approval")
-	return nil
 }
 
 // handleApprovalKey routes a key press when an approval prompt is active.

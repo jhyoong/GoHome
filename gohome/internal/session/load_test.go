@@ -65,10 +65,11 @@ func TestLoad(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 
-	sess, history, err := Load(path)
+	sess, err := Load(path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
+	history := sess.History
 
 	// Check session metadata
 	if sess.ID != "sess-load" {
@@ -174,10 +175,11 @@ func TestLoad_WithCompaction(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 
-	sess, history, err := Load(path)
+	sess, err := Load(path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
+	history := sess.History
 	if sess.ID != "sess-compact" {
 		t.Errorf("sess.ID = %q", sess.ID)
 	}
@@ -220,10 +222,11 @@ func TestLoad_MultipleCompactions(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 
-	_, history, err := Load(path)
+	loadedSess, err := Load(path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
+	history := loadedSess.History
 
 	if len(history) != 2 {
 		t.Fatalf("len(history) = %d, want 2", len(history))
@@ -270,10 +273,11 @@ func TestLoad_CompactionRetainsFullHistory(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 
-	_, history, err := Load(path)
+	loadedSess, err := Load(path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
+	history := loadedSess.History
 
 	// History should be: 5 from compaction snapshot + 2 post-compaction = 7
 	if len(history) != 7 {
@@ -286,7 +290,7 @@ func TestLoad_CompactionRetainsFullHistory(t *testing.T) {
 }
 
 func TestLoadMissingFile(t *testing.T) {
-	_, _, err := Load("/nonexistent/path/session.jsonl")
+	_, err := Load("/nonexistent/path/session.jsonl")
 	if err == nil {
 		t.Error("expected error for missing file, got nil")
 	}
@@ -320,10 +324,11 @@ func TestLoad_LongLine(t *testing.T) {
 		ToolResult{ToolUseID: "tu1", Content: big},
 	)
 
-	_, history, err := Load(path)
+	loadedSess, err := Load(path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
+	history := loadedSess.History
 	if len(history) != 3 {
 		t.Fatalf("len(history) = %d, want 3", len(history))
 	}
@@ -345,10 +350,11 @@ func TestLoad_GroupsParallelToolResults(t *testing.T) {
 		UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "next"}}},
 	)
 
-	_, history, err := Load(path)
+	loadedSess, err := Load(path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
+	history := loadedSess.History
 	if len(history) != 4 {
 		t.Fatalf("len(history) = %d, want 4 (user, assistant, one tool, user)", len(history))
 	}
@@ -377,10 +383,11 @@ func TestLoad_RepairsMissingToolResults(t *testing.T) {
 		}},
 	)
 
-	_, history, err := Load(path)
+	loadedSess, err := Load(path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
+	history := loadedSess.History
 	// user, assistant, tool(tu1,tu2,tu3), user, assistant, tool(tu4)
 	if len(history) != 6 {
 		t.Fatalf("len(history) = %d, want 6: %+v", len(history), history)
@@ -435,10 +442,11 @@ func TestLoad_NonHistoryEventsBetweenToolUseAndResults(t *testing.T) {
 		UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "steer"}}},
 	)
 
-	_, history, err := Load(path)
+	loadedSess, err := Load(path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
+	history := loadedSess.History
 	// user, assistant, tool(tu1,tu2), user
 	if len(history) != 4 {
 		t.Fatalf("len(history) = %d, want 4: %+v", len(history), history)
@@ -465,7 +473,7 @@ func TestLoad_ContinuesSubagentNumbering(t *testing.T) {
 		SubagentSpawn{ChildID: "p1-sub-2", Task: "b"},
 		SubagentDone{ChildID: "p1-sub-2"},
 	)
-	sess, _, err := Load(path)
+	sess, err := Load(path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -493,10 +501,11 @@ func TestLoad_ThinkingAndRedactedRoundTrip(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 
-	_, history, err := Load(path)
+	loadedSess, err := Load(path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
+	history := loadedSess.History
 	if len(history) != 2 {
 		t.Fatalf("history len = %d, want 2", len(history))
 	}
@@ -529,10 +538,11 @@ func TestLoadKeepsAssistantStopReason(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 
-	_, history, err := Load(path)
+	loadedSess, err := Load(path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
+	history := loadedSess.History
 	if len(history) != 2 {
 		t.Fatalf("len(history) = %d, want 2", len(history))
 	}
@@ -554,10 +564,11 @@ func TestLoad_ChildSystemPromptAndResumes(t *testing.T) {
 		SubagentResumed{ParentToolUseID: "tu3"},
 		msg("three"),
 	)
-	sess, history, err := Load(path)
+	sess, err := Load(path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
+	history := sess.History
 	if sess.SystemPrompt != "be brief" {
 		t.Errorf("SystemPrompt = %q, want %q", sess.SystemPrompt, "be brief")
 	}
@@ -581,7 +592,7 @@ func TestLoad_ResumedSpawnNotCounted(t *testing.T) {
 		SubagentSpawn{ChildID: "p1-sub-1", Task: "a"},
 		SubagentSpawn{ChildID: "p1-sub-1", Task: "again", Resumed: true},
 	)
-	sess, _, err := Load(path)
+	sess, err := Load(path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -618,7 +629,7 @@ func TestLoad_RestoresShellDir(t *testing.T) {
 			if err := w.Close(); err != nil {
 				t.Fatal(err)
 			}
-			sess, _, err := Load(path)
+			sess, err := Load(path)
 			if err != nil {
 				t.Fatalf("Load: %v", err)
 			}
@@ -645,7 +656,7 @@ func TestLoadReadsUsageAndEndReason(t *testing.T) {
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
-	sess, _, err := Load(path)
+	sess, err := Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -664,7 +675,7 @@ func TestLoadSetsEndedAtFromLastSessionEnd(t *testing.T) {
 	if err := os.WriteFile(path, []byte(lines), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	sess, _, err := Load(path)
+	sess, err := Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -680,7 +691,7 @@ func TestLoadEndedAtZeroWithoutSessionEnd(t *testing.T) {
 	if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	sess, _, err := Load(path)
+	sess, err := Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -714,10 +725,11 @@ func TestLoad_BeforeCompactionKeepsUsageAndDir(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 
-	sess, history, err := Load(path)
+	sess, err := Load(path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
+	history := sess.History
 	if len(history) != 3 {
 		t.Fatalf("len(history) = %d, want 3 (summary, new, reply)", len(history))
 	}

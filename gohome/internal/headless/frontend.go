@@ -66,14 +66,6 @@ func (f *Frontend) SetCancel(cancel context.CancelFunc) {
 	f.cancel = cancel
 }
 
-// ExitRequested reports whether the caller sent exit while an approval
-// request was waiting.
-func (f *Frontend) ExitRequested() bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.exitRequested
-}
-
 // RefusedCount returns the number of tool calls refused by policy.
 func (f *Frontend) RefusedCount() int {
 	f.mu.Lock()

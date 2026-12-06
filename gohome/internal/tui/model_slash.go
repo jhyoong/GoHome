@@ -59,7 +59,7 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 			m.onYoloChange(m.yolo)
 		}
 	case "/help":
-		m.activeModal = NewHelpOverlay(m.overlayHeight(), func() { m.activeModal = nil })
+		m.openHelpOverlay()
 		m.statusMsg = ""
 	case "/systemprompt":
 		if m.slashCB.SystemPrompt == nil {

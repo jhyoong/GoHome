@@ -22,7 +22,7 @@ func TestStatusBarCountsCacheTokens(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
 	m.SetContextWindow(10000)
 	u := cacheUsage
-	m.handleAgentEvent(agentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventUsageUpdated, Usage: &u}})
+	m.handleAgentEvent(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventUsageUpdated, Usage: &u}})
 	if bar := m.statusBar(); !strings.Contains(bar, "1.2k/10.0k (11%)") {
 		t.Fatalf("status bar %q", bar)
 	}
@@ -33,7 +33,7 @@ func TestTotalTokensAccumulate(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
 	u := cacheUsage
 	for range 2 {
-		m.handleAgentEvent(agentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventUsageUpdated, Usage: &u}})
+		m.handleAgentEvent(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventUsageUpdated, Usage: &u}})
 	}
 	sv := m.sessions["main"]
 	if sv.TotalTokens != 2320 || sv.Usage != cacheUsage {
@@ -44,8 +44,8 @@ func TestTotalTokensAccumulate(t *testing.T) {
 func TestSessionStartEndTimes(t *testing.T) {
 	m := New(nil, "main")
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
-	m.handleAgentEvent(agentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSessionStarted, SessionID: "c1"}})
-	m.handleAgentEvent(agentEventMsg{SessionID: "c1", Ev: agent.Event{Kind: agent.EventSessionEnded, EndReason: "done"}})
+	m.handleAgentEvent(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSessionStarted, SessionID: "c1"}})
+	m.handleAgentEvent(AgentEventMsg{SessionID: "c1", Ev: agent.Event{Kind: agent.EventSessionEnded, EndReason: "done"}})
 	sv := m.sessions["c1"]
 	if sv.StartedAt.IsZero() || sv.EndedAt.IsZero() || sv.EndReason != "done" {
 		t.Fatalf("%+v", sv)

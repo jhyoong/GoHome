@@ -530,10 +530,11 @@ func TestCompact_ResumedParallelToolResults(t *testing.T) {
 	if err := w.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	_, history, err := session.Load(path)
+	loadedSess, err := session.Load(path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
+	history := loadedSess.History
 
 	client := &fakeClient{sequences: [][]common.StreamEvent{{
 		{Kind: common.EventTextDelta, TextDelta: "summary"},

@@ -17,7 +17,7 @@ func startThreeSubagentCalls(t *testing.T) *Model {
 	typeRunes(m, "go")
 	pressKey(m, tea.KeyEnter)
 	for _, id := range []string{"t1", "t2", "t3"} {
-		m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+		m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 			Kind: agent.EventToolCallDone, SessionID: "main",
 			ToolName: "subagent", ToolCallID: id, InputJSON: `{"task":"` + id + `"}`,
 		}})
@@ -27,7 +27,7 @@ func startThreeSubagentCalls(t *testing.T) *Model {
 
 // startChild sends EventSessionStarted for childID, linked to toolUseID.
 func startChild(m *Model, childID, toolUseID string) {
-	m.Update(agentEventMsg{SessionID: childID, Ev: agent.Event{
+	m.Update(AgentEventMsg{SessionID: childID, Ev: agent.Event{
 		Kind: agent.EventSessionStarted, SessionID: childID,
 		ParentSessionID: "main", ToolCallID: toolUseID,
 	}})
@@ -74,7 +74,7 @@ func TestSubagentTailUnderOwnEntry(t *testing.T) {
 	m := startThreeSubagentCalls(t)
 	startChild(m, "main-sub-1", "t1")
 	before := len(m.sessions["main"].Timeline)
-	m.Update(agentEventMsg{SessionID: "main-sub-1", Ev: agent.Event{
+	m.Update(AgentEventMsg{SessionID: "main-sub-1", Ev: agent.Event{
 		Kind: agent.EventToolCallDone, SessionID: "main-sub-1",
 		ToolName: "read", ToolCallID: "c1", InputJSON: `{"path":"a"}`,
 	}})
@@ -116,7 +116,7 @@ func TestChildViewStartsWithTask(t *testing.T) {
 // not reach the child view.
 func TestChildViewTaskSanitized(t *testing.T) {
 	m := startThreeSubagentCalls(t)
-	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventToolCallDone, SessionID: "main",
 		ToolName: "subagent", ToolCallID: "t4", InputJSON: `{"task":"a\u001b[31mred"}`,
 	}})
@@ -132,7 +132,7 @@ func TestChildViewTaskSanitized(t *testing.T) {
 func TestChildViewLiveResumeAddsTask(t *testing.T) {
 	m := startThreeSubagentCalls(t)
 	startChild(m, "main-sub-1", "t1")
-	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventToolCallDone, SessionID: "main",
 		ToolName: "subagent", ToolCallID: "t4", InputJSON: `{"task":"more","resume_id":"main-sub-1"}`,
 	}})
@@ -149,7 +149,7 @@ func TestChildViewLiveResumeAddsTask(t *testing.T) {
 func TestReturnedEntryAppended(t *testing.T) {
 	m := startThreeSubagentCalls(t)
 	startChild(m, "main-sub-1", "t1")
-	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventToolResult, SessionID: "main",
 		Result: &agent.ToolResult{ToolUseID: "t1", Content: "final answer"},
 	}})
@@ -160,7 +160,7 @@ func TestReturnedEntryAppended(t *testing.T) {
 	}
 
 	startChild(m, "main-sub-2", "t2")
-	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventToolResult, SessionID: "main",
 		Result: &agent.ToolResult{ToolUseID: "t2", Content: "failed", IsError: true},
 	}})

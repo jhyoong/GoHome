@@ -88,21 +88,21 @@ func setupLogging(home string) (*os.File, error) {
 // Returns nil session when no sessions exist (caller should start fresh).
 // The returned path is the JSONL file path so the caller can open the writer
 // in append mode to the same file.
-func pickResume(home, cwd string) (*session.Session, []common.Message, string, error) {
+func pickResume(home, cwd string) (*session.Session, string, error) {
 	listings, err := session.List(home, cwd)
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("pickResume: list: %w", err)
+		return nil, "", fmt.Errorf("pickResume: list: %w", err)
 	}
 	if len(listings) == 0 {
-		return nil, nil, "", nil
+		return nil, "", nil
 	}
 	// List returns sorted descending by StartedAt; index 0 is most recent.
 	listing := listings[0]
-	sess, history, err := session.Load(listing.Path)
+	sess, err := session.Load(listing.Path)
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("pickResume: load %s: %w", listing.Path, err)
+		return nil, "", fmt.Errorf("pickResume: load %s: %w", listing.Path, err)
 	}
-	return sess, history, listing.Path, nil
+	return sess, listing.Path, nil
 }
 
 // loadChildren loads the subagent sessions of parentID for display. A failure
@@ -142,17 +142,7 @@ func runLoop(
 
 		compactOnly := text == agent.CompactRequest
 		if !compactOnly {
-			sess.History = append(sess.History, common.Message{
-				Role: common.RoleUser,
-				Content: []common.Block{
-					{Kind: common.BlockText, Text: text},
-				},
-			})
-			writer.Emit(session.UserMessage{
-				Content: []common.Block{
-					{Kind: common.BlockText, Text: text},
-				},
-			})
+			a.AddUserMessage(sess, text)
 		}
 
 		turnCtx, cancel := context.WithCancel(ctx)
@@ -599,7 +589,7 @@ func main() {
 	)
 
 	if *resume {
-		loadedSess, _, resumePath, rerr := pickResume(home, cwd)
+		loadedSess, resumePath, rerr := pickResume(home, cwd)
 		if rerr != nil {
 			slog.Warn("resume: failed to load sessions, starting fresh", "err", rerr)
 		} else if loadedSess == nil {
@@ -781,7 +771,7 @@ func main() {
 			if path == "" {
 				return nil, nil, fmt.Errorf("session %q not found", id)
 			}
-			loaded, _, err := session.Load(path)
+			loaded, err := session.Load(path)
 			if err != nil {
 				return nil, nil, err
 			}

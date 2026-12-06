@@ -198,12 +198,6 @@ func runHeadless(r headlessRun) int {
 		}
 	}()
 
-	addUserMessage := func(text string) {
-		content := []common.Block{{Kind: common.BlockText, Text: text}}
-		r.sess.History = append(r.sess.History, common.Message{Role: common.RoleUser, Content: content})
-		r.writer.Emit(session.UserMessage{Content: content})
-	}
-
 	hadErr := false
 	if jsonl {
 		for {
@@ -211,7 +205,7 @@ func runHeadless(r headlessRun) int {
 			if err != nil {
 				break
 			}
-			addUserMessage(text)
+			a.AddUserMessage(r.sess, text)
 			runErr := a.Run(ctx, r.sess)
 			r.writer.Emit(session.TurnDone{SessionID: r.sess.ID})
 			if ctx.Err() != nil {
@@ -224,7 +218,7 @@ func runHeadless(r headlessRun) int {
 			}
 		}
 	} else {
-		addUserMessage(r.prompt)
+		a.AddUserMessage(r.sess, r.prompt)
 		runErr := a.Run(ctx, r.sess)
 		if !r.verbose {
 			text := strings.TrimLeft(hfe.FinalText(), "\n")

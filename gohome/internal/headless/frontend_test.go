@@ -260,3 +260,11 @@ func TestAwaitUserInput_Interactive_LongLine(t *testing.T) {
 		t.Errorf("got %d bytes, want %d", len(got), len(content))
 	}
 }
+
+// ExitRequested reports whether the caller sent exit while an approval
+// request was waiting.
+func (f *Frontend) ExitRequested() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.exitRequested
+}

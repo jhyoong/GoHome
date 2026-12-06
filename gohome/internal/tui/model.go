@@ -426,20 +426,6 @@ func (m *Model) SetContextThresholds(warn, crit float64) {
 	m.contextCritPct = crit
 }
 
-// StatusBarForTest returns the rendered status bar string. Exported for tests.
-func (m *Model) StatusBarForTest() string { return m.statusBar() }
-
-// Focused returns the ID of the currently focused session.
-// Exported for tests that need to inspect focus state.
-func (m *Model) Focused() string {
-	return m.focused
-}
-
-// Sessions returns the session views map. Exported for tests.
-func (m *Model) Sessions() map[string]*SessionView {
-	return m.sessions
-}
-
 // Init implements tea.Model.
 func (m *Model) Init() tea.Cmd {
 	return nil
@@ -585,7 +571,7 @@ func (m *Model) spinnerTickCmd() tea.Cmd {
 // isStreamDelta reports whether msg is a token or thinking delta, the only
 // messages whose redraws may be deferred by the render throttle.
 func isStreamDelta(msg tea.Msg) bool {
-	ev, ok := msg.(agentEventMsg)
+	ev, ok := msg.(AgentEventMsg)
 	return ok && (ev.Ev.Kind == agent.EventTokenDelta || ev.Ev.Kind == agent.EventThinkingDelta)
 }
 
@@ -617,9 +603,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case approvalReqMsg:
-		if cmd := m.handleApprovalReq(msg); cmd != nil {
-			return m, cmd
-		}
+		m.handleApprovalReq(msg)
 
 	case mouseHintExpiredMsg:
 		m.mouseHintUntil = time.Time{}
@@ -703,12 +687,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.lastRenderTime = time.Now()
 		m.rebuildViewport()
 
-	case agentEventMsg:
+	case AgentEventMsg:
 		if cmd := m.handleAgentEvent(msg); cmd != nil {
 			return m, cmd
 		}
 
-	case externalEditorMsg:
+	case ExternalEditorMsg:
 		m.handleExternalEditorResult(msg)
 
 	case ConfigEditMsg:
@@ -924,66 +908,12 @@ func countLines(sections []string) int {
 	return n
 }
 
-// Chat returns the chat component (exported for tests).
-func (m *Model) Chat() *ChatComponent { return m.chat }
-
-// MouseEnabled returns whether mouse tracking is currently enabled (exported for tests).
-func (m *Model) MouseEnabled() bool { return m.mouseEnabled }
-
-// Yolo returns current yolo mode state (exported for tests).
-func (m *Model) Yolo() bool {
-	return m.yolo
-}
-
-// Auto returns current auto mode state.
-func (m *Model) Auto() bool {
-	return m.auto
-}
-
-// StatusMsg returns the current transient status message (exported for tests).
-func (m *Model) StatusMsg() string {
-	return m.statusMsg
-}
-
-// ShowTokens returns whether the tokens overlay is displayed (exported for tests).
-func (m *Model) ShowTokens() bool {
-	_, ok := m.activeModal.(*TokensOverlay)
-	return ok
-}
-
-// OpenTokensOverlay opens the /tokens overlay. Used in tests to set this state
-// synchronously without going through the textarea input path.
-func (m *Model) OpenTokensOverlay() {
-	sv := m.sessions[m.focused]
-	if sv == nil {
-		return
-	}
-	m.activeModal = NewTokensOverlay(sv, m.modelName, m.contextWindow, func() { m.activeModal = nil })
-}
-
-// SetPendingMessages sets the pending message queue (exported for tests).
-func (m *Model) SetPendingMessages(msgs []string) {
-	m.pendingMessages = msgs
-}
-
-// GetPendingMessages returns the pending message queue (exported for tests).
-func (m *Model) GetPendingMessages() []string {
-	return m.pendingMessages
-}
-
-// ShowHelp returns whether the help overlay is displayed (exported for tests).
-func (m *Model) ShowHelp() bool {
-	_, ok := m.activeModal.(*HelpOverlay)
-	return ok
-}
-
-// OpenHelpOverlay opens the help overlay. Used in tests to set this state
-// synchronously without going through the key input path.
-func (m *Model) OpenHelpOverlay() {
-	m.activeModal = NewHelpOverlay(m.overlayHeight(), func() { m.activeModal = nil })
-}
-
 // overlayHeight is the height of a text overlay (help, system prompt).
 func (m *Model) overlayHeight() int {
 	return max(m.winH-m.stripHeight()-statusHeight-2, 1)
+}
+
+// openHelpOverlay opens the help overlay.
+func (m *Model) openHelpOverlay() {
+	m.activeModal = NewHelpOverlay(m.overlayHeight(), func() { m.activeModal = nil })
 }

@@ -1034,10 +1034,11 @@ func TestRun_FailedRunMarksHistory(t *testing.T) {
 			if err := a.State.Writer().Close(); err != nil {
 				t.Fatalf("Close: %v", err)
 			}
-			_, loaded, err := session.Load(filepath.Join(sess.CWD(), "session.jsonl"))
+			loadedSess, err := session.Load(filepath.Join(sess.CWD(), "session.jsonl"))
 			if err != nil {
 				t.Fatalf("Load: %v", err)
 			}
+			loaded := loadedSess.History
 			check("loaded", loaded)
 		})
 	}

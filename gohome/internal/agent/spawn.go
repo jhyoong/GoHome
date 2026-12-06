@@ -106,11 +106,10 @@ func (a *Agent) resumeChild(ctx context.Context, parent *session.Session, task, 
 		return "", true, fmt.Errorf("subagent %q is not a subagent of this session", resumeID)
 	}
 
-	child, history, err := session.Load(path)
+	child, err := session.Load(path)
 	if err != nil {
 		return "", true, fmt.Errorf("resume subagent %q: %w", resumeID, err)
 	}
-	child.History = history
 	child.Depth = 1
 	child.ParentID = parent.ID
 	child.ParentToolUseID = tools.ToolUseIDFrom(ctx)
@@ -139,19 +138,6 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 	ms ModelSettings, prompt sysprompt.Prompt, task string, resumed bool) (string, bool, error) {
 	childID := child.ID
 
-	// Add the task as the child's next user message.
-	taskMsg := common.Message{
-		Role: common.RoleUser,
-		Content: []common.Block{
-			{Kind: common.BlockText, Text: task},
-		},
-	}
-	child.History = append(child.History, taskMsg)
-	cw.Emit(session.UserMessage{Content: taskMsg.Content})
-	// start marks where this run's messages begin, so the result text never
-	// quotes a reply from an earlier run of a resumed child.
-	start := len(child.History)
-
 	// Build the child Agent (shares Guard / Frontend with parent). The child
 	// never reads the parent's steer channel. If the frontend can steer
 	// subagents (ChildSteerer), the child reads that channel instead.
@@ -173,6 +159,12 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		CompactPrompt: a.CompactPrompt,
 		Home:          a.Home,
 	}
+
+	// Add the task as the child's next user message. start marks where this
+	// run's messages begin, so the result text never quotes a reply from an
+	// earlier run of a resumed child.
+	childAgent.AddUserMessage(child, task)
+	start := len(child.History)
 
 	// Notify the frontend that a new child session has started. The parent
 	// session ID and tool_use ID let it link the child to the exact entry.

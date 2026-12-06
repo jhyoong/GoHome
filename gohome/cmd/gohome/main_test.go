@@ -376,7 +376,7 @@ func TestPickResume_SkipsChildAndLoadsChildren(t *testing.T) {
 	writeSession(t, home, cwd, session.SessionStart{ID: "p1", CWD: cwd, StartedAt: now.Add(-time.Minute)}, "parent")
 	writeSession(t, home, cwd, session.SessionStart{ID: "p1-sub-1", ParentID: "p1", CWD: cwd, Depth: 1, StartedAt: now}, "child")
 
-	sess, _, _, err := pickResume(home, cwd)
+	sess, _, err := pickResume(home, cwd)
 	if err != nil {
 		t.Fatalf("pickResume: %v", err)
 	}

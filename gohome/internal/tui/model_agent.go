@@ -11,7 +11,7 @@ import (
 
 // handleAgentEvent updates the relevant SessionView based on the event kind.
 // It returns a tea.Cmd (SpinnerTickCmd when the spinner starts, nil otherwise).
-func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
+func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 	ev := msg.Ev
 	sv := m.getOrCreateSession(msg.SessionID, 1)
 	var dequeuedCmd tea.Cmd
