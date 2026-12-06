@@ -1,4 +1,3 @@
-Session:  main done 
 › ● shell find . -name '*.go'
     │ internal/tui/chat.go
     │ internal/tools/shell.go

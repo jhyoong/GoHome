@@ -93,13 +93,16 @@ func TestSpinnerShowsWaitingForApproval(t *testing.T) {
 	m.spinner.Start("Generating...")
 
 	reply := make(chan guard.ApprovalDecision, 1)
+	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	m.now = func() time.Time { return now }
 	m.Update(ApprovalReqMsg{Req: guard.ApprovalRequest{SessionID: "main", Tool: "shell"}, Reply: reply})
-	if m.spinner.message != "Waiting for approval..." {
-		t.Errorf("spinner message with approval open = %q, want %q", m.spinner.message, "Waiting for approval...")
+	if got := m.spinnerText(now.Add(2 * time.Second)); got != "Waiting for approval · 2.0s" {
+		t.Errorf("spinner text with approval open = %q, want %q", got, "Waiting for approval · 2.0s")
 	}
 
+	now = now.Add(5 * time.Second)
 	m.resolveApproval(guard.ApprovalDecision{Outcome: guard.AllowOnce})
-	if m.spinner.message != "Processing..." {
-		t.Errorf("spinner message after allow = %q, want %q", m.spinner.message, "Processing...")
+	if got := m.spinnerText(now); got != "Processing · 0.0s" {
+		t.Errorf("spinner text after allow = %q, want %q", got, "Processing · 0.0s")
 	}
 }

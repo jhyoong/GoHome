@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
@@ -26,6 +28,13 @@ func resumedParentHistory() []common.Message {
 	h = append(h, subagentTurn("tu1", "first")...)
 	h = append(h, subagentTurn("tu2", "second")...)
 	return h
+}
+
+// resumedParent is a loaded parent session with resumedParentHistory.
+func resumedParent(id string) *session.Session {
+	p := session.NewSession(id, "/tmp", "m", "e")
+	p.History = resumedParentHistory()
+	return p
 }
 
 func resumedChild(id, parentToolUseID, task string) *session.Session {
@@ -70,8 +79,9 @@ func assertResumedChildren(t *testing.T, m *Model, parentID string) {
 		if sv.Depth != 1 || !sv.Completed || sv.InFlight {
 			t.Errorf("child %q: Depth=%d Completed=%v InFlight=%v, want 1/true/false", id, sv.Depth, sv.Completed, sv.InFlight)
 		}
-		if len(sv.Timeline) != 2 {
-			t.Errorf("child %q timeline len = %d, want 2", id, len(sv.Timeline))
+		// Notice, task, answer, returned.
+		if len(sv.Timeline) != 4 {
+			t.Errorf("child %q timeline len = %d, want 4", id, len(sv.Timeline))
 		}
 		if m.childToParent[id] != parentID {
 			t.Errorf("childToParent[%q] = %q, want %q", id, m.childToParent[id], parentID)
@@ -98,6 +108,7 @@ func TestLoadResumedSession_ChildIsReadOnly(t *testing.T) {
 
 	// Focus the first child and try to send a message.
 	pressKey(m, tea.KeyCtrlRight)
+	before := len(m.sessions["p1-sub-1"].Timeline)
 	if m.focused != "p1-sub-1" {
 		t.Fatalf("focused = %q, want p1-sub-1", m.focused)
 	}
@@ -105,7 +116,7 @@ func TestLoadResumedSession_ChildIsReadOnly(t *testing.T) {
 	pressKey(m, tea.KeyEnter)
 
 	sv := m.sessions["p1-sub-1"]
-	if len(sv.Timeline) != 2 || sv.InFlight {
+	if len(sv.Timeline) != before || sv.InFlight {
 		t.Errorf("read-only child accepted input: timeline len %d, InFlight %v", len(sv.Timeline), sv.InFlight)
 	}
 	select {
@@ -122,8 +133,8 @@ func TestSlashResumeLoadsChildren(t *testing.T) {
 		ListSessions: func() ([]session.Listing, error) {
 			return []session.Listing{{ID: "p1", Title: "parent"}}, nil
 		},
-		ResumeSession: func(id string) (string, []common.Message, []*session.Session, error) {
-			return id, resumedParentHistory(), resumedChildren(), nil
+		ResumeSession: func(id string) (*session.Session, []*session.Session, error) {
+			return resumedParent(id), resumedChildren(), nil
 		},
 	})
 
@@ -260,5 +271,195 @@ func TestLoadResumedSession_ChildWithoutEntry(t *testing.T) {
 	}
 	if p, ok := m.childToParent["p1-sub-2"]; ok {
 		t.Errorf("unlinked child has parent %q, want none", p)
+	}
+}
+
+func TestLoadResumedSessionCopiesUsage(t *testing.T) {
+	m := New(nil, "p1")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	u := common.Usage{InputTokens: 200, OutputTokens: 20}
+	child := &session.Session{ID: "p1-sub-1", LastUsage: u, TotalTokens: 1380, EndReason: "stopped"}
+	m.LoadResumedSession("p1", nil, []*session.Session{child})
+	sv := m.sessions["p1-sub-1"]
+	if sv.Usage != u || sv.TotalTokens != 1380 || sv.EndReason != "stopped" {
+		t.Fatalf("%+v", sv)
+	}
+}
+
+// TestLoadResumedChildViewEntries checks that a loaded child view starts
+// with its session ID and ends with what its last call returned.
+func TestLoadResumedChildViewEntries(t *testing.T) {
+	m := New(nil, "p1")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	h := []common.Message{
+		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}},
+	}
+	h = append(h, subagentTurn("tu1", "first", "first done", false)...)
+	h = append(h, subagentTurn("tu2", "again", "resumed failed", true)...)
+	child := resumedChild("p1-sub-1", "tu1", "first")
+	child.ParentToolUseIDs = []string{"tu1", "tu2"}
+
+	m.LoadResumedSession("p1", h, []*session.Session{child})
+
+	sv := m.sessions["p1-sub-1"]
+	tl := sv.Timeline
+	if e := tl[0]; e.Kind != KindNotice || e.Text != "Subagent session p1-sub-1" {
+		t.Errorf("timeline[0] = %s %q, want the session notice", e.Kind, e.Text)
+	}
+	if e := tl[1]; e.Kind != KindUser || e.Text != "first" {
+		t.Errorf("timeline[1] = %s %q, want user %q", e.Kind, e.Text, "first")
+	}
+	returned := 0
+	for _, e := range tl {
+		if e.ToolName == "returned" {
+			returned++
+		}
+	}
+	last := tl[len(tl)-1]
+	if returned != 1 || last.ToolName != "returned" || last.ToolResult != "resumed failed" || last.Status != "error" {
+		t.Errorf("returned entries = %d, last = %+v; want one, from the last call", returned, last)
+	}
+	if sv.Task != "first" {
+		t.Errorf("Task = %q, want first", sv.Task)
+	}
+}
+
+func TestNewDropsChildViews(t *testing.T) {
+	m := New(nil, "main0")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m.SetSlashCallbacks(SlashCallbacks{
+		NewSession: func() (string, error) { return "main1", nil },
+	})
+	m.getOrCreateSession("main0-sub-1", 1)
+	m.childToParent["main0-sub-1"] = "main0"
+	m.setFocus("main0-sub-1")
+
+	typeRunes(m, "/new")
+	pressKey(m, tea.KeyEnter)
+
+	assertOnlyMain(t, m, "main1")
+}
+
+func TestResumeDropsOldViews(t *testing.T) {
+	m := New(nil, "main0")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m.SetSlashCallbacks(SlashCallbacks{
+		ListSessions: func() ([]session.Listing, error) {
+			return []session.Listing{{ID: "p1", Title: "parent"}}, nil
+		},
+		ResumeSession: func(id string) (*session.Session, []*session.Session, error) {
+			return resumedParent(id), resumedChildren(), nil
+		},
+	})
+	m.getOrCreateSession("main0-sub-1", 1)
+	m.childToParent["main0-sub-1"] = "main0"
+	m.setFocus("main0-sub-1")
+
+	typeRunes(m, "/resume")
+	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyEnter)
+
+	if _, ok := m.sessions["main0"]; ok {
+		t.Error("old main view kept")
+	}
+	if _, ok := m.sessions["main0-sub-1"]; ok {
+		t.Error("old child view kept")
+	}
+	if m.focused != "p1" || m.mainID != "p1" {
+		t.Errorf("focused %q main %q", m.focused, m.mainID)
+	}
+	assertResumedChildren(t, m, "p1")
+	_ = m.View()
+}
+
+func assertOnlyMain(t *testing.T, m *Model, id string) {
+	t.Helper()
+	if len(m.sessions) != 1 || m.sessions[id] == nil {
+		t.Errorf("sessions = %v, want only %q", m.sessions, id)
+	}
+	if len(m.order) != 1 || m.order[0] != id {
+		t.Errorf("order = %v", m.order)
+	}
+	if len(m.childToParent) != 0 {
+		t.Errorf("childToParent = %v", m.childToParent)
+	}
+	if m.focused != id || m.mainID != id {
+		t.Errorf("focused %q main %q, want %q", m.focused, m.mainID, id)
+	}
+	_ = m.View()
+}
+
+// TestResumedChildLineShowsElapsed checks that a resumed child's subagent
+// line shows the time from its first start to its last end.
+func TestResumedChildLineShowsElapsed(t *testing.T) {
+	m := New(nil, "")
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
+	children := resumedChildren()
+	start := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	children[0].StartedAt = start
+	children[0].EndedAt = start.Add(2*time.Minute + 10*time.Second)
+	m.LoadResumedSession("p1", resumedParentHistory(), children)
+
+	var first *TimelineEntry
+	for i := range m.sessions["p1"].Timeline {
+		e := &m.sessions["p1"].Timeline[i]
+		if e.ToolUseID == "tu1" {
+			first = e
+		}
+	}
+	if first == nil {
+		t.Fatal("no tu1 entry")
+	}
+	info := m.subagentInfoFor("p1", first)
+	if info.Elapsed != 2*time.Minute+10*time.Second {
+		t.Fatalf("Elapsed = %v, want 2m10s", info.Elapsed)
+	}
+	if line := strings.Join(renderSubagentLine(info, 120), "\n"); !strings.Contains(line, "2m10s") {
+		t.Errorf("line %q has no 2m10s", line)
+	}
+}
+
+// TestResumedChildEndBeforeStart checks that an end time saved in whole
+// seconds, before the exact start, gives no negative elapsed time.
+func TestResumedChildEndBeforeStart(t *testing.T) {
+	m := New(nil, "")
+	children := resumedChildren()
+	start := time.Date(2026, 12, 6, 10, 0, 0, 700_000_000, time.UTC)
+	children[0].StartedAt = start
+	children[0].EndedAt = start.Truncate(time.Second)
+	m.LoadResumedSession("p1", resumedParentHistory(), children)
+	if sv := m.sessions["p1-sub-1"]; sv.EndedAt.Before(sv.StartedAt) {
+		t.Errorf("EndedAt %v before StartedAt %v", sv.EndedAt, sv.StartedAt)
+	}
+}
+
+// TestSlashResumeRestoresMainUsage checks that /resume shows the loaded
+// session's last usage and token total in the main view.
+func TestSlashResumeRestoresMainUsage(t *testing.T) {
+	m := New(nil, "")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	usage := common.Usage{InputTokens: 1200, OutputTokens: 300}
+	m.SetSlashCallbacks(SlashCallbacks{
+		ListSessions: func() ([]session.Listing, error) {
+			return []session.Listing{{ID: "p1", Title: "parent"}}, nil
+		},
+		ResumeSession: func(id string) (*session.Session, []*session.Session, error) {
+			p := resumedParent(id)
+			p.LastUsage = usage
+			p.TotalTokens = 4000
+			return p, nil, nil
+		},
+	})
+
+	typeRunes(m, "/resume")
+	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyEnter)
+
+	sv := m.sessions["p1"]
+	if sv == nil {
+		t.Fatal("no p1 view")
+	}
+	if sv.Usage != usage || sv.TotalTokens != 4000 {
+		t.Errorf("Usage = %+v, TotalTokens = %d; want %+v, 4000", sv.Usage, sv.TotalTokens, usage)
 	}
 }

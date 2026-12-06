@@ -1,0 +1,14 @@
+Session:  main  ◐ Review guard whitelist …  +1 more  Subagent sessions (1) 
+! [main-sub-2] is running
+› ✓ subagent  Investigate the a…  done · 3 tools · 2m10s · ctx 31% · 40.0k total
+  ◐ subagent  Review guard w…  running · 3 tools · 38.0s · ctx 31% · 40.0k total
+      │ shell git status
+      └ read gohome/internal/guard/guard.go
+  ○ subagent  Write tests for the new parser  waiting
+  – subagent  Update the README  skipped · steered before it started
+────────────────────────────────────────────────────────────────────────────────
+[7m [0m
+
+
+────────────────────────────────────────────────────────────────────────────────
+main · ? · ░░░░░░░░░░ 0/128.0k (0%)                                enter to open

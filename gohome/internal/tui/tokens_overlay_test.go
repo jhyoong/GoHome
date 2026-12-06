@@ -25,7 +25,7 @@ func TestTokensOverlay_Render(t *testing.T) {
 	if !strings.Contains(joined, "567") {
 		t.Fatal("expected output tokens in render output")
 	}
-	if !strings.Contains(joined, "1801") {
+	if !strings.Contains(joined, "1900") {
 		t.Fatal("expected total in render output")
 	}
 }

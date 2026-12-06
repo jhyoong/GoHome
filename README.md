@@ -82,7 +82,7 @@ Auto-compaction automatically summarizes your conversation history when the cont
 
 **How it works:**
 - Before each request, the agent estimates its size: the token count the server reported for the last request, plus the bytes added since (mostly tool results) divided by 4. Right after a compaction, or on a resumed session, it estimates the whole history as bytes / 4.
-- When the estimate passes the configured threshold, it compacts before sending, so one large tool result cannot push the request past the context window. Older messages are sent to the LLM for summarization; the first 2 and the last 4 are kept. The spinner shows `Compacting...` while this runs.
+- When the estimate passes the configured threshold, it compacts before sending, so one large tool result cannot push the request past the context window. Older messages are sent to the LLM for summarization; the first 2 and the last 4 are kept. The spinner shows `Compacting` while this runs.
 - `/compact` compacts the main session right away, whatever its size. It is refused while a run is active.
 - The history is replaced with a concise summary (prefixed with `[Auto-compact summary]`) that preserves:
   - Your current goal and sub-tasks
@@ -341,17 +341,18 @@ If `contextWarnPct` >= `contextCritPct`, or either value is outside the (0, 1] r
 
 | Key | Action |
 |---|---|
-| `Enter` | Submit input (or toggle expand/collapse on the selected entry when input is empty) |
+| `Enter` | Submit input. With an empty editor: on a subagent line, open that subagent's view; on another entry, expand or collapse it |
+| `Left` | With an empty editor, in a subagent view: go back to the main view |
 | `Up` / `Down` | Move the cursor through timeline entries when input is empty |
 | `Alt+Enter` | Insert newline |
-| `Esc` `Esc` | Cancel the current run (a single `Esc` shows "Press Esc again to cancel") |
+| `Esc` `Esc` | Cancel the current run (a single `Esc` shows "Press Esc again to cancel"). `Esc` only cancels; it does not leave a subagent view |
 | `Ctrl+C` (once) | Cancel current LLM turn or close approval prompt |
 | `Ctrl+C` (twice) | Quit |
 | `Ctrl+G` | Open current input in external editor (`$VISUAL` / `$EDITOR` / `vi`) |
 | `Ctrl+A` / `Ctrl+E` | Move to start / end of the input line |
 | `Ctrl+P` / `Ctrl+N` | Previous / next submitted prompt (saves and restores the draft) |
 | `Ctrl+H` | Open help overlay |
-| `Ctrl+Right` | Focus next session |
+| `Ctrl+Right` | Focus next session (main, then subagents) |
 | `Ctrl+Left` | Focus previous session |
 | `Ctrl+D` | Pop last queued pending message (in the `/resume` browser: delete the selected session) |
 | `PgUp` / `PgDn` | Scroll viewport |
@@ -368,6 +369,27 @@ If `contextWarnPct` >= `contextCritPct`, or either value is outside the (0, 1] r
 
 When the input editor is empty, `Up` and `Down` arrow keys move a `>` cursor through the conversation timeline. The cursor highlights the selected entry. Press `Enter` on a tool or thinking entry to expand or collapse its details. Thinking blocks are expanded by default, so reasoning content is visible as it streams in.
 
+### Spinner
+
+The spinner line shows what the agent is doing, with the elapsed time: `Sending`, `Thinking`, `Generating` (with the time to the first token), `Running <tool>: <arg>`, `Retrying (n/max) in <t>`, `Sending (retry n/max)`, `Compacting`, and `Subagent i/n: <task>`. There is no live token estimate. Token counts in the status bar, `/tokens` and warnings include cache read and write tokens.
+
+### Long tool output
+
+The timeline keeps at most 64 KiB of each tool's output for display: the first and last 32 KiB, with a line saying how many bytes were left out. This also applies to resumed sessions. The cap is for display only: the agent history is not changed.
+
+### Mouse and text selection
+
+Mouse capture stays on, so the wheel always scrolls the chat. To select text, hold a modifier key while you drag:
+
+| Terminal | Hold |
+|---|---|
+| iTerm2 | `Option` |
+| macOS Terminal.app | `Fn` |
+| VS Code terminal on macOS | `Option`, after you set `terminal.integrated.macOptionClickForcesSelection` to `true` |
+| Other terminals (Ghostty, WezTerm, Alacritty, kitty, Windows Terminal, VS Code on Windows, Linux terminals) | `Shift` |
+
+The status bar shows the right hint when you click. To turn capture off, run `/mouse`; it stays off until you run `/mouse` again. Then text selection is native but the wheel no longer scrolls the chat.
+
 ---
 
 ## Slash commands
@@ -383,7 +405,7 @@ When the input editor is empty, `Up` and `Down` arrow keys move a `>` cursor thr
 | `/new` | Starts a new session. Refused while a run is active |
 | `/resume [filter]` | Opens a session browser to resume a previous session. Refused while a run is active. The argument pre-fills the filter. Type to filter, `Enter` resumes, `Ctrl+D` then `y` (or `Ctrl+D` again) deletes the selected session. The active session cannot be deleted |
 | `/model <name>` | Switches the active model config (rebuilds the LLM client). Without arguments, opens a selector listing all configured model configs |
-| `/mouse` | Toggles mouse tracking on/off |
+| `/mouse` | Turns mouse capture on or off. Off gives native text selection but no wheel scrolling |
 | `/clear-queue` | Clears all pending queued messages |
 | `/config` | Opens the config overlay showing all settings with source annotations. Pick an action from the list: edit the global config, edit the project config (both open in the external editor), or run the setup wizard |
 | `/help` | Opens the help overlay (same as `Ctrl+H`) |
@@ -460,7 +482,7 @@ The denylist lives in `~/.gohome/denylist.json` and `./.gohome/denylist.json`, w
 
 ### Sudo commands
 
-When a shell command uses `sudo`, the approval menu works as normal. After you choose **Allow once** or **Allow always**, a password dialog opens. Every key goes to the password field. Enter runs the command, Esc goes back to the menu, and Ctrl+C denies. While an approval is open, the mouse wheel scrolls the chat; hold Shift to select text.
+When a shell command uses `sudo`, the approval menu works as normal. After you choose **Allow once** or **Allow always**, a password dialog opens. Every key goes to the password field. Enter runs the command, Esc goes back to the menu, and Ctrl+C denies. The mouse wheel scrolls the chat; to select text, hold the modifier key for your terminal (see [Mouse and text selection](#mouse-and-text-selection)).
 
 Sudo commands allowed by the whitelist (for example after **Allow always**) skip the menu but still open the password dialog; there, Esc denies the command. Shell commands run without a terminal, so programs that prompt on the terminal (for example sudo without a password, or an ssh password prompt) fail instead of taking over the screen.
 
@@ -533,11 +555,15 @@ If a run has both an error and a refused call, the exit code is `1`.
 
 ## Subagents
 
-The `subagent` tool spawns a fresh, isolated agent session from within the agent loop. The subagent shares the parent's guard and tool registry (but cannot itself spawn subagents), runs synchronously, and returns its final text as a tool result to the parent. The TUI shows each session in a strip at the top; `Ctrl+Right` / `Ctrl+Left` switches focus.
+The `subagent` tool spawns a fresh, isolated agent session from within the agent loop. The subagent shares the parent's guard and tool registry (but cannot itself spawn subagents), runs synchronously, and returns its final text as a tool result to the parent. In the main view each subagent call is one line: a mark (`○` waiting, `◐` running, `✓` done, `✗` failed, `■` stopped or cancelled, `–` skipped), the task, and stats (state, tool count, elapsed time, context %, total tokens, tokens per second of the latest finished reply, and the reason when it failed or stopped). A running subagent also shows its latest two tool calls under the line. Press `Enter` on the line to open the subagent's view; press `Left` with an empty editor to go back. `Ctrl+Right` / `Ctrl+Left` cycle through the sessions. Each view keeps its own cursor and scroll position.
+
+A subagent view starts with `Subagent session <id>` and the task, and ends with a "returned" entry that holds the result.
+
+The strip at the top is hidden until a subagent call is waiting or a subagent session exists. It shows a chip for each running or waiting subagent. Finished subagents fold into one chip, `Subagent sessions (N)`, or `Subagent sessions i/N: <name>` while one of them is focused.
 
 While a subagent runs, a message typed in its view steers that subagent: it reads the message after its current tool call or turn. A message typed in the main view goes to the main session: the running subagent finishes, the remaining tool calls of that model reply are not run, and the model reads your message and decides whether to call them again. Once a subagent finishes, its view is read-only. Cancel always stops the main run. Resuming a session also loads its subagent sessions as read-only views.
 
-If the user chooses **Deny and stop** inside a subagent, the parent gets a normal tool result with the denied call and the subagent's last reply, and the parent continues. If the subagent ends with an error, the parent gets an error tool result with the error and the subagent's last reply. Every subagent result ends with the subagent ID and a hint on how to resume it. The `subagent` tool takes an optional `resume_id`: with it, `task` is a new message for that earlier subagent of the current session, and the subagent continues from its saved history. The tool entry in the main view shows `subagent <id>`.
+If the user chooses **Deny and stop** inside a subagent, the parent gets a normal tool result with the denied call and the subagent's last reply, and the parent continues. If the subagent ends with an error, the parent gets an error tool result with the error and the subagent's last reply. Every subagent result ends with the subagent ID and a hint on how to resume it. The `subagent` tool takes an optional `resume_id`: with it, `task` is a new message for that earlier subagent of the current session, and the subagent continues from its saved history. The ID is in the tool result and in the subagent's view, not on the main view line.
 
 ---
 

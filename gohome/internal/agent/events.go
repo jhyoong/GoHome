@@ -29,6 +29,13 @@ const (
 	EventCompacted      EventKind = "compacted"
 	EventNotice         EventKind = "notice"
 	EventToolRefused    EventKind = "tool_refused"
+	// EventToolStarted is sent after the guard allows a call, right before the
+	// tool runs. It carries ToolCallID, ToolName and InputJSON.
+	EventToolStarted EventKind = "tool_started"
+	// EventRetrying is sent for each retry of an LLM request. RetryAttempt,
+	// RetryMax and RetryDelay mirror common.RetryInfo (RetryMax < 0 means no
+	// limit); ErrMessage holds the reason.
+	EventRetrying EventKind = "retrying"
 	// EventSteerDelivered is sent when a message the user typed during a run
 	// is added to the history. SteerText holds the message.
 	EventSteerDelivered EventKind = "steer_delivered"
@@ -70,6 +77,9 @@ type Event struct {
 	Notice          string        `json:"notice,omitempty"`
 	Summary         string        `json:"summary,omitempty"`
 	SteerText       string        `json:"steerText,omitempty"`
+	RetryAttempt    int           `json:"retryAttempt,omitempty"`
+	RetryMax        int           `json:"retryMax,omitempty"`
+	RetryDelay      time.Duration `json:"retryDelay,omitempty"`
 }
 
 type Frontend interface {

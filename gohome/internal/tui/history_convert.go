@@ -72,7 +72,7 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 					if b.ToolUseID != "" && e.ToolUseID != "" && e.ToolUseID != b.ToolUseID {
 						continue
 					}
-					e.ToolResult = sanitizeText(b.ResultText)
+					e.ToolResult = capToolOutput(sanitizeText(b.ResultText))
 					e.Status = status
 					merged = true
 					break
@@ -81,7 +81,7 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 					entries = append(entries, TimelineEntry{
 						Kind:       KindTool,
 						ToolUseID:  b.ToolUseID,
-						ToolResult: sanitizeText(b.ResultText),
+						ToolResult: capToolOutput(sanitizeText(b.ResultText)),
 						Status:     status,
 					})
 				}

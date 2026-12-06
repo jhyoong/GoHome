@@ -1,0 +1,12 @@
+Session:  main  +1 more  Subagent sessions (
+! [main-sub-2] is running
+› ✓ subagent  Investigate…  done · 3 tools
+  ◐ subagent  Review guar…  running
+      │ shell git status
+      └ read gohome/internal/guard/guard.go
+────────────────────────────────────────────
+[7m [0m
+
+
+────────────────────────────────────────────
+? · ░░░░░░░░░░ 0/128.0k (0%)   enter to open

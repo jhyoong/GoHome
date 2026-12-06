@@ -64,9 +64,18 @@ func (s *SpinnerComponent) Render(width int) []string {
 		return nil
 	}
 	frame := spinnerFrames[s.frame%len(spinnerFrames)]
-	line := spinnerStyle.Render(frame) + " " + s.message
+	hint := ""
 	if s.onCancel != nil {
-		line += "  " + lipgloss.NewStyle().Faint(true).Render("(Esc Esc to cancel)")
+		hint = "  " + lipgloss.NewStyle().Faint(true).Render("(Esc Esc to cancel)")
+	}
+	// A long message is cut so the line fits and the hint stays.
+	msg := s.message
+	if room := width - 2 - VisualWidth(hint); width > 0 && VisualWidth(msg) > room && room > 1 {
+		msg = TruncateText(msg, room-1) + "…"
+	}
+	line := spinnerStyle.Render(frame) + " " + msg + hint
+	if width > 0 {
+		line = TruncateText(line, width)
 	}
 	return []string{line}
 }

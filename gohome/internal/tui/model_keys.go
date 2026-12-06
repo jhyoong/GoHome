@@ -9,6 +9,7 @@ import (
 
 	"github.com/atotto/clipboard"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
@@ -92,7 +93,7 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyCtrlLeft:
 		m.focusPrev()
 	case tea.KeyCtrlH:
-		helpH := m.winH - stripHeight - statusHeight - 2
+		helpH := m.winH - m.stripHeight() - statusHeight - 2
 		if helpH < 1 {
 			helpH = 1
 		}
@@ -132,7 +133,16 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				sv, ok := m.sessions[m.focused]
 				if ok && m.cursor >= 0 && m.cursor < len(sv.Timeline) {
 					entry := &sv.Timeline[m.cursor]
-					if entry.Kind == KindTool || entry.Kind == KindThinking {
+					if entry.Kind == KindTool && entry.ToolName == "subagent" {
+						// A subagent line opens its child's view.
+						if _, ok := m.sessions[entry.ChildSessionID]; ok && entry.ChildSessionID != "" {
+							m.setFocus(entry.ChildSessionID)
+						} else if st, _ := m.subagentStateOf(m.focused, entry); st == stateWaiting {
+							m.statusMsg = "This subagent has not started yet"
+						} else {
+							m.statusMsg = "This subagent did not start"
+						}
+					} else if entry.Kind == KindTool || entry.Kind == KindThinking {
 						m.chat.DisableAutoScroll(m.winW)
 						entry.Expanded = !entry.Expanded
 						m.rebuildViewport()
@@ -208,6 +218,7 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					m.cursor = len(sv.Timeline) - 1
 					m.chat.ScrollToBottom()
 					m.rebuildViewport()
+					sv.activity.apply(agent.Event{Kind: agent.EventSending}, m.now())
 					m.spinner.Start("Sending...")
 					m.spinner.SetOnCancel(m.cancelRun)
 					cmds = append(cmds, m.spinnerTickCmd())
@@ -257,6 +268,14 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					} else {
 						m.statusMsg = "Copied to clipboard"
 					}
+					return m, nil
+				}
+			}
+			// Left goes back to the parent from a child view. The editor
+			// has nowhere to move on an empty line, so the key is free.
+			if msg.Type == tea.KeyLeft {
+				if sv, ok := m.sessions[m.focused]; ok && sv.Depth > 0 {
+					m.focusParent()
 					return m, nil
 				}
 			}

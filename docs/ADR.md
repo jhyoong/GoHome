@@ -254,7 +254,9 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - The `subagent` tool takes an optional `resume_id`. With it, `task` is the new message for that child. Any child of the current session can be resumed, not only stopped ones. There is still only one nesting level.
 - A resumed child loads its history from its session file and appends to the same file. It keeps its original custom system prompt, which is now saved in the child's `session_start` event. It uses the parent's current model settings.
 - Each resume gets a new tool entry in the parent. Every tool entry links to the same child, live and after `/resume` of the parent session. Each resume saves its tool_use ID so the loader can rebuild all the links.
-- The subagent tool entry in the main view shows the child session ID.
+- The subagent tool entry in the main view showed the child session ID. Changed 2026-12-06 (UI refresh): the main view shows each subagent call as one line without the session ID. The ID is in the tool result the parent model gets, and in the child view.
+- When several tool entries link to one resumed child, each line shows the child's current figures (tools, elapsed, ctx, total, tok/s), not its figures at the time that call ended. Keeping per-call figures would need a snapshot per call for little gain.
+- After `/resume` (or `--resume`), a subagent line shows no tok/s, because per-reply stats are not saved in the session file. Its elapsed time spans the child's first start to its last `session_end`, so for a child resumed several times it includes the time between runs.
 
 ### Consequences
 
@@ -368,7 +370,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - There is one check, before each request (`compactIfLarge` at the top of the `Run` loop). The after-turn check is removed.
 - The size is estimated as the token count the server reported for the last request of this session, plus bytes / 4 for the messages added since. With no usable mark (after a compaction, a resume, or a session swap), the system prompt and the whole history are estimated as bytes / 4.
 - `/compact` (TUI only) runs `CompactNow` on the agent goroutine like a run: it ignores the threshold and the wait after a rejected summary, shows "Nothing to compact" when the history is too short, and is refused while a run is active. The TUI sends it as `agent.CompactRequest` on the input channel.
-- Every compaction emits `EventCompacting`; the TUI spinner shows `Compacting...`.
+- Every compaction emits `EventCompacting`; the TUI spinner shows `Compacting · <elapsed>`.
 - No bytes / 4 estimate for servers that send no usage (follow-up 114). No compact-and-retry after a context overflow error.
 
 ### Consequences
@@ -463,3 +465,27 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - A swap function must never call a `SessionState` method that takes the lock (`Session()`, `Writer()`, `Model()` and others). That deadlocks the TUI.
 - A queued swap still runs after a cancelled run. `ClearPending` exists but has no caller (follow-up 103).
+
+## ADR-018: Mouse capture is always on, Enter opens a subagent, Left goes back, and Esc only cancels
+
+- Date: 2026-12-06
+- Status: Implemented (branch feat/ui-ux-refresh)
+
+### Context
+
+- Mouse capture used to turn off after an idle time so users could select text. The wheel then stopped scrolling until the next click, and the switch was hard to predict.
+- Subagent navigation only cycled through sessions. Enter on a subagent entry expanded it. Esc closed the file search popup or cancelled a run.
+- The spinner showed only the current step ("Sending...", "Generating..." and so on), with no elapsed time. Token counts left out cache read and write tokens.
+
+### Decision
+
+- Mouse capture is always on. There is no idle timeout. Text selection uses a modifier key that depends on the terminal (README, "Mouse and text selection"). `/mouse` turns capture off until you run `/mouse` again.
+- Enter on a subagent line opens its view. Left, with an empty editor, goes back. Ctrl+Left and Ctrl+Right cycle through sessions. Each view keeps its own cursor and scroll position.
+- Esc only cancels (a run, an approval prompt, an overlay). It never leaves a subagent view.
+- There are no live token estimates. The spinner shows the step and elapsed time. Token counts come from server usage and include cache read and write tokens, in the status bar, `/tokens` and warnings.
+
+### Consequences
+
+- The wheel always works, but selecting text needs a modifier key. The hint for iTerm2, Windows Terminal and VS Code still needs a manual check (`docs/TODO`).
+- Left with an empty editor has a second meaning in subagent views. In the main view it does nothing.
+- Token totals can be higher than before, because cache tokens are now counted.

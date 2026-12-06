@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/jhyoong/GoHome/gohome/internal/tui/style"
@@ -34,6 +35,9 @@ type ChatComponent struct {
 	maxHeight  int
 	autoScroll bool
 	cursor     int
+	lay        *chatLayout
+	pending    *chatScroll // saved position, resolved by the next layout
+	pendingAdj int         // scroll lines applied while pending is unresolved
 }
 
 // NewChat creates a new ChatComponent backed by the given timeline pointer.
@@ -53,10 +57,20 @@ func (c *ChatComponent) SetMaxHeight(h int) { c.maxHeight = h }
 func (c *ChatComponent) SetCursor(idx int) { c.cursor = idx }
 
 // SetTimeline updates the timeline pointer backing this component.
-func (c *ChatComponent) SetTimeline(t *[]TimelineEntry) { c.timeline = t }
+func (c *ChatComponent) SetTimeline(t *[]TimelineEntry) {
+	if c.timeline != t {
+		c.lay = nil
+	}
+	c.timeline = t
+}
 
 // ScrollUp scrolls up by n lines, disabling auto-scroll.
 func (c *ChatComponent) ScrollUp(n int) {
+	if c.pending != nil {
+		c.pendingAdj -= n
+		c.autoScroll = false
+		return
+	}
 	c.scrollTop -= n
 	if c.scrollTop < 0 {
 		c.scrollTop = 0
@@ -67,6 +81,11 @@ func (c *ChatComponent) ScrollUp(n int) {
 // ScrollDown scrolls down by n lines and disables auto-scroll.
 // Call ReEnableAutoScrollIfAtBottom afterwards to resume following new content.
 func (c *ChatComponent) ScrollDown(n int) {
+	if c.pending != nil {
+		c.pendingAdj += n
+		c.autoScroll = false
+		return
+	}
 	c.scrollTop += n
 	c.autoScroll = false
 }
@@ -109,21 +128,8 @@ func (c *ChatComponent) ScrollInfo(maxWidth int) (currentLine, totalLines int) {
 	}
 
 	if c.cursor >= 0 && c.cursor < len(*c.timeline) {
-		pos := 0
-		hasOutput := false
-		lastVisibleKind := ""
-		for i := 0; i <= c.cursor; i++ {
-			e := &(*c.timeline)[i]
-			n := c.entryLineCount(e, maxWidth)
-			if n > 0 {
-				if hasOutput && needsSeparator(e.Kind, lastVisibleKind) {
-					pos++
-				}
-				hasOutput = true
-				lastVisibleKind = e.Kind
-			}
-			pos += n
-		}
+		l := c.layout(maxWidth)
+		pos := l.starts[c.cursor] + l.counts[c.cursor]
 		return pos, totalLines
 	}
 
@@ -175,28 +181,11 @@ func (c *ChatComponent) EnsureCursorVisible(maxWidth int) {
 		return
 	}
 
-	cursorTop := 0
-	hasOutput := false
-	lastVisibleKind := ""
-	for i := 0; i < c.cursor; i++ {
-		e := &(*c.timeline)[i]
-		n := c.entryLineCount(e, maxWidth)
-		if n > 0 {
-			if hasOutput && needsSeparator(e.Kind, lastVisibleKind) {
-				cursorTop++ // separator
-			}
-			hasOutput = true
-			lastVisibleKind = e.Kind
-		}
-		cursorTop += n
-	}
-	cursorEntry := &(*c.timeline)[c.cursor]
-	cursorHeight := c.entryLineCount(cursorEntry, maxWidth)
-	if cursorHeight > 0 && hasOutput && needsSeparator(cursorEntry.Kind, lastVisibleKind) {
-		cursorTop++ // separator before cursor entry
-	}
+	l := c.layout(maxWidth)
+	cursorTop := l.starts[c.cursor]
+	cursorHeight := l.counts[c.cursor]
 
-	total := c.countLines(maxWidth)
+	total := l.total
 	if total <= c.maxHeight {
 		return
 	}
@@ -248,37 +237,39 @@ func (c *ChatComponent) entryLines(e *TimelineEntry, maxWidth int) []string {
 		e.cachedText = e.Text
 		e.cachedResult = e.ToolResult
 		e.cachedDiffStatus = e.Status
+		e.cachedSubagent = e.subagentOrZero()
 	}
 	return e.cachedLines
 }
 
+// sepSubagent is the separator kind of a subagent tool entry. Consecutive
+// subagent lines sit together with no blank line between them.
+const sepSubagent = "tool:subagent"
+
+// sepKind returns the kind of e as the separator rule sees it.
+func sepKind(e *TimelineEntry) string {
+	if e.Kind == KindTool && e.ToolName == "subagent" {
+		return sepSubagent
+	}
+	return e.Kind
+}
+
+// needsSeparator reports whether a blank line goes before an entry of
+// separator kind kind (see sepKind) after one of lastVisibleKind.
 func needsSeparator(kind, lastVisibleKind string) bool {
+	if kind == sepSubagent && lastVisibleKind == sepSubagent {
+		return false
+	}
 	return kind != KindStats && lastVisibleKind != KindThinking
 }
 
-// countLines returns the total number of rendered lines for all timeline entries
-// at the given maxWidth. Delegates entirely to entryLineCount to avoid
-// double-rendering.
+// countLines returns the total number of rendered lines for all timeline
+// entries at the given maxWidth, from the cached layout.
 func (c *ChatComponent) countLines(maxWidth int) int {
 	if c.timeline == nil {
 		return 0
 	}
-	count := 0
-	hasOutput := false
-	lastVisibleKind := ""
-	for i := range *c.timeline {
-		e := &(*c.timeline)[i]
-		n := c.entryLineCount(e, maxWidth)
-		if n > 0 {
-			if hasOutput && needsSeparator(e.Kind, lastVisibleKind) {
-				count++
-			}
-			count += n
-			hasOutput = true
-			lastVisibleKind = e.Kind
-		}
-	}
-	return count
+	return c.layout(maxWidth).total
 }
 
 // Render converts the current timeline to a slice of display lines, applying
@@ -294,32 +285,9 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 
 	tl := *c.timeline
 
-	// Pass 1: compute cumulative line offsets per entry.
-	type entryMeta struct {
-		startLine int
-		lineCount int
-		sepBefore bool
-	}
-	metas := make([]entryMeta, len(tl))
-	runningLine := 0
-	hasOutput := false
-	lastVisibleKind := ""
-	for i := range tl {
-		e := &tl[i]
-		n := c.entryLineCount(e, maxWidth)
-		sep := false
-		if n > 0 && hasOutput && needsSeparator(e.Kind, lastVisibleKind) {
-			sep = true
-			runningLine++
-		}
-		metas[i] = entryMeta{startLine: runningLine, lineCount: n, sepBefore: sep}
-		runningLine += n
-		if n > 0 {
-			hasOutput = true
-			lastVisibleKind = e.Kind
-		}
-	}
-	total := runningLine
+	// Pass 1: line offsets per entry come from the cached layout.
+	lay := c.layout(maxWidth)
+	total := lay.total
 
 	// Determine visible window.
 	viewStart, viewEnd := 0, total
@@ -347,22 +315,22 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 	allStartLine := -1 // line position of all[0] in the total line space
 	for i := range tl {
 		e := &tl[i]
-		em := metas[i]
-		entryEnd := em.startLine + em.lineCount
+		startLine := lay.starts[i]
+		entryEnd := startLine + lay.counts[i]
 
-		if entryEnd <= viewStart || em.startLine >= viewEnd {
+		if entryEnd <= viewStart || startLine >= viewEnd {
 			continue
 		}
 
-		if em.sepBefore {
+		if lay.sepBefore[i] {
 			if allStartLine < 0 {
-				allStartLine = em.startLine - 1
+				allStartLine = startLine - 1
 			}
 			all = append(all, "")
 		}
 
 		if allStartLine < 0 {
-			allStartLine = em.startLine
+			allStartLine = startLine
 		}
 
 		lines := c.entryLines(e, maxWidth)
@@ -476,6 +444,12 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 		withMarker(marker, wrapped)
 
 	case KindTool:
+		if e.ToolName == "subagent" && e.Subagent != nil {
+			for _, l := range renderSubagentLine(*e.Subagent, max(maxWidth-len(margin), 1)) {
+				lines = append(lines, margin+l)
+			}
+			break
+		}
 		lines = renderToolEntry(e, maxWidth)
 
 	case KindNotice:
@@ -500,18 +474,11 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 
 // renderToolEntry renders a tool call: a header line, then a gutter with
 // the output preview or full detail, any diff, and a final hint or status.
-// Shadow entries (child tool calls) are indented 4 more columns and dimmed.
 func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 	indent := margin
-	if e.Shadow {
-		indent += "    "
-	}
 	// bodyW is the width left after the indent, 2 columns, gutter and space.
 	bodyW := max(maxWidth-len(indent)-4, 1)
 	text := func(s string) string {
-		if e.Shadow {
-			return tlTheme.Shadow.Render(s)
-		}
 		if e.Status == "error" {
 			return tlTheme.ErrText.Render(s)
 		}
@@ -524,7 +491,7 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 	if !e.Expanded {
 		if pv := previewLines(e.ToolResult, maxPreviewLines); len(pv) > 0 {
 			for _, pl := range pv {
-				for _, wl := range WrapText(pl, bodyW) {
+				for _, wl := range wrapKeepIndent(pl, bodyW) {
 					add(text(wl))
 				}
 			}
@@ -541,7 +508,7 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 		}
 		if e.ToolResult != "" {
 			add(tlTheme.Hint.Render("result:"))
-			for _, l := range WrapText(expandTabs(e.ToolResult, 4), max(bodyW-2, 1)) {
+			for _, l := range wrapKeepIndent(e.ToolResult, max(bodyW-2, 1)) {
 				add("  " + text(l))
 			}
 		}
@@ -556,12 +523,6 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 		add(tlTheme.Hint.Render("enter to collapse"))
 	case trimmed != "" && total > maxPreviewLines:
 		add(tlTheme.Hint.Render(fmt.Sprintf("+%d earlier lines (enter to expand)", total-maxPreviewLines)))
-	}
-	if e.ToolName == "subagent" && e.ChildSessionID != "" {
-		add(tlTheme.Hint.Render("subagent " + e.ChildSessionID))
-		if e.Status == "success" {
-			add(tlTheme.Hint.Render("ctrl+→ to view"))
-		}
 	}
 
 	lines := []string{indent + renderToolHeader(*e, max(maxWidth-len(indent), 1))}
@@ -777,16 +738,22 @@ func rawToolArg(toolName, inputJSON string) (arg string, fallback bool) {
 	return inputJSON, true
 }
 
-// renderToolHeader builds the one-line header of a tool entry: a status
-// marker, the tool name, its main argument, diff counts for edits, and the
-// duration once finished. It has no margin; the caller adds it.
-func renderToolHeader(e TimelineEntry, maxWidth int) string {
+// toolHeaderArg returns the main argument of a tool call as shown in its
+// header: safe for display and kept to one line.
+func toolHeaderArg(e TimelineEntry) string {
 	arg := extractToolArg(e.ToolName, e.Text)
 	// Keep the header on one line: show only the first line of the arg.
 	if first, _, more := strings.Cut(strings.TrimSpace(arg), "\n"); more {
 		arg = first + "…"
 	}
-	arg = expandTabs(arg, 4)
+	return expandTabs(arg, 4)
+}
+
+// renderToolHeader builds the one-line header of a tool entry: a status
+// marker, the tool name, its main argument, diff counts for edits, and the
+// duration once finished. It has no margin; the caller adds it.
+func renderToolHeader(e TimelineEntry, maxWidth int) string {
+	arg := toolHeaderArg(e)
 
 	var marker lipgloss.Style
 	switch {
@@ -801,9 +768,6 @@ func renderToolHeader(e TimelineEntry, maxWidth int) string {
 	}
 
 	nameStyle, argStyle := tlTheme.ToolName, tlTheme.ToolArg
-	if e.Shadow {
-		nameStyle, argStyle = tlTheme.Shadow, tlTheme.Shadow
-	}
 	text := nameStyle.Render(e.ToolName)
 	if arg != "" {
 		text += " " + argStyle.Render(arg)
@@ -820,4 +784,44 @@ func renderToolHeader(e TimelineEntry, maxWidth int) string {
 		line = TruncateText(line, maxWidth)
 	}
 	return line
+}
+
+// wrapKeepIndent wraps like WrapText but keeps the leading whitespace of each
+// line, also on its wrapped continuation lines. Tabs are expanded first. An
+// indent as wide as the width is dropped so the text still fits.
+func wrapKeepIndent(s string, width int) []string {
+	var out []string
+	for _, line := range strings.Split(expandTabs(s, 4), "\n") {
+		rest := strings.TrimLeft(line, " ")
+		indent := line[:len(line)-len(rest)]
+		if len(indent) >= width {
+			indent = ""
+		}
+		for _, l := range WrapText(rest, width-len(indent)) {
+			out = append(out, indent+l)
+		}
+	}
+	return out
+}
+
+// maxDisplayToolOutput is the most tool output kept in the timeline.
+const maxDisplayToolOutput = 64 * 1024
+
+// capToolOutput keeps the first and last half of maxDisplayToolOutput bytes
+// of s, with a line between them that tells how much was left out. Shorter
+// strings are returned unchanged. Cuts fall on UTF-8 boundaries.
+func capToolOutput(s string) string {
+	if len(s) <= maxDisplayToolOutput {
+		return s
+	}
+	half := maxDisplayToolOutput / 2
+	head := half
+	for head > 0 && !utf8.RuneStart(s[head]) {
+		head--
+	}
+	tail := len(s) - half
+	for tail < len(s) && !utf8.RuneStart(s[tail]) {
+		tail++
+	}
+	return fmt.Sprintf("%s\n… %d bytes not shown …\n%s", s[:head], tail-head, s[tail:])
 }

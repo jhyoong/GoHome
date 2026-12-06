@@ -25,11 +25,10 @@ func formatTokens(n int) string {
 	return fmt.Sprintf("%.1fk", k)
 }
 
-// usedTokens returns the Input+Output token total for a session.
-// Cache reads/writes are excluded from the bar's "used" so the number
-// reflects new work sent to the model in this session.
-func usedTokens(u common.Usage) int {
-	return u.InputTokens + u.OutputTokens
+// contextTokens returns the tokens one request occupied: input, output and
+// cache reads and writes.
+func contextTokens(u common.Usage) int {
+	return u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWriteTokens
 }
 
 // shortenPath replaces a leading home directory prefix with "~".
@@ -58,7 +57,7 @@ func (m *Model) statusBar() string {
 		modelDisplay = m.configName + " (" + m.modelName + ")"
 	}
 
-	used := usedTokens(sv.Usage)
+	used := contextTokens(sv.Usage)
 	total := m.contextWindow
 
 	bar := progressBar(used, total, 10)
@@ -84,46 +83,122 @@ func (m *Model) statusBar() string {
 		cwdDisplay = shortenPath(m.cwd, m.homeDir)
 	}
 
-	var segments []string
-	segments = append(segments, project)
-	if cwdDisplay != "" {
-		segments = append(segments, cwdDisplay)
-	}
-	segments = append(segments, modelDisplay)
-	segments = append(segments, fmt.Sprintf("%s %s/%s (%d%%)", bar, formatTokens(used), formatTokens(total), pct))
-
-	line := strings.Join(segments, " · ")
-
+	tokens := fmt.Sprintf("%s %s/%s (%d%%)", bar, formatTokens(used), formatTokens(total), pct)
+	tags := ""
 	if m.yolo {
-		line += " · " + yoloStyle.Render("[YOLO]")
+		tags += " · " + yoloStyle.Render("[YOLO]")
 	}
 	if m.auto {
-		line += " · " + autoStyle.Render("[AUTO]")
+		tags += " · " + autoStyle.Render("[AUTO]")
 	}
 
 	var right string
 	if m.activeApproval != nil && m.activeApproval.sudoStage {
 		right = "sudo password needed"
 	} else if !m.mouseHintUntil.IsZero() && time.Now().Before(m.mouseHintUntil) {
-		right = "Hold Shift to select text"
-	} else if !m.chat.IsAutoScroll() {
-		currentLine, totalLines := m.chat.ScrollInfo(m.winW)
-		scrollPct := 0
-		if totalLines > 0 {
-			scrollPct = int(float64(currentLine) / float64(totalLines) * 100)
+		right = mouseHintText(m.termProgram, m.goos)
+	} else {
+		var parts []string
+		if !m.chat.IsAutoScroll() {
+			currentLine, totalLines := m.chat.ScrollInfo(m.winW)
+			scrollPct := 0
+			if totalLines > 0 {
+				scrollPct = int(float64(currentLine) / float64(totalLines) * 100)
+			}
+			parts = append(parts, fmt.Sprintf("Ln %d/%d (%d%%)", currentLine, totalLines, scrollPct))
 		}
-		right = fmt.Sprintf("Ln %d/%d (%d%%)", currentLine, totalLines, scrollPct)
+		parts = append(parts, m.navHints(sv)...)
+		right = strings.Join(parts, " · ")
 	}
 
+	// The right part is measured first; the left part is shortened to fit
+	// the rest of the line. A zero width (size not known yet) keeps it whole.
+	rightW := VisualWidth(right)
+	avail := m.winW
 	if right != "" {
-		leftW := VisualWidth(StripAnsi(line))
-		rightW := len(right)
-		gap := m.winW - leftW - rightW
+		avail = m.winW - rightW - 1
+	}
+	if m.winW <= 0 {
+		avail = math.MaxInt
+	}
+	line := fitStatusLeft(project, cwdDisplay, modelDisplay, tokens+tags, avail)
+
+	if right != "" {
+		gap := m.winW - VisualWidth(line) - rightW
 		if gap < 1 {
 			gap = 1
 		}
 		line += fmt.Sprintf("%*s%s", gap, "", right)
 	}
+	if m.winW > 0 {
+		line = TruncateText(line, m.winW)
+	}
 
 	return m.theme.StatusBar.Render(line)
+}
+
+// fitStatusLeft joins the left status bar segments so they fit in width
+// columns. It drops the cwd first, then shortens the project, then the
+// model, and cuts the token bar (with the mode tags) last.
+func fitStatusLeft(project, cwd, model, tokens string, width int) string {
+	join := func(parts ...string) string {
+		var kept []string
+		for _, p := range parts {
+			if p != "" {
+				kept = append(kept, p)
+			}
+		}
+		return strings.Join(kept, " · ")
+	}
+	line := join(project, cwd, model, tokens)
+	if VisualWidth(line) <= width {
+		return line
+	}
+	// Without the cwd.
+	line = join(project, model, tokens)
+	if VisualWidth(line) <= width {
+		return line
+	}
+	// Shorten the project, keeping at least one letter and the ellipsis.
+	if room := width - VisualWidth(join("x", model, tokens)) + 1; room >= 2 {
+		return join(TruncateText(project, room-1)+"…", model, tokens)
+	}
+	// Drop the project, then shorten the model.
+	line = join(model, tokens)
+	if VisualWidth(line) <= width {
+		return line
+	}
+	if room := width - VisualWidth(join("x", tokens)) + 1; room >= 2 {
+		return join(TruncateText(model, room-1)+"…", tokens)
+	}
+	return TruncateText(tokens, width)
+}
+
+// navHints returns the view navigation hints for the status bar: Enter on a
+// subagent line with a child, and Left in a child view.
+func (m *Model) navHints(sv *SessionView) []string {
+	var hints []string
+	if strings.TrimSpace(m.editor.Value()) == "" && m.cursor >= 0 && m.cursor < len(sv.Timeline) {
+		e := &sv.Timeline[m.cursor]
+		if e.Kind == KindTool && e.ToolName == "subagent" && m.sessions[e.ChildSessionID] != nil {
+			hints = append(hints, "enter to open")
+		}
+	}
+	if sv.Depth > 0 {
+		hints = append(hints, "← back")
+	}
+	return hints
+}
+
+// mouseHintText says which key to hold to select text while mouse capture is on.
+func mouseHintText(termProgram, goos string) string {
+	switch {
+	case termProgram == "vscode" && goos == "darwin":
+		return "Hold Option to select text (needs VS Code setting terminal.integrated.macOptionClickForcesSelection, or use /mouse)"
+	case termProgram == "Apple_Terminal":
+		return "Hold Fn to select text"
+	case termProgram == "iTerm.app":
+		return "Hold Option to select text"
+	}
+	return "Hold Shift to select text"
 }

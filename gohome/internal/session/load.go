@@ -28,8 +28,12 @@ import (
 //     one common.Message{Role: RoleTool}, matching the live agent loop;
 //     its dir field restores the shell folder (the last one wins)
 //   - compaction     -> replaces the history so far
+//   - session_end    -> sets EndReason and EndedAt (from the envelope ts);
+//     the last one wins
 //
-// Events approval, subagent_spawn, subagent_done, session_end are ignored for
+// The usage of each assistant_message sets LastUsage and adds to TotalTokens.
+//
+// Events approval, subagent_spawn, subagent_done are ignored for
 // history reconstruction. subagent_spawn events are counted (except resumed ones) so
 // new child IDs continue the numbering. After replay, any tool_use without a recorded
 // result gets a synthetic error result so the history is valid to resend.
@@ -113,9 +117,15 @@ func Load(path string) (*Session, []common.Message, error) {
 			var ev struct {
 				Content    []common.Block `json:"content"`
 				StopReason string         `json:"stopReason"`
+				Usage      *common.Usage  `json:"usage"`
 			}
 			if err := json.Unmarshal(raw, &ev); err != nil {
 				return
+			}
+			if ev.Usage != nil && sess != nil {
+				sess.LastUsage = *ev.Usage
+				sess.TotalTokens += ev.Usage.InputTokens + ev.Usage.OutputTokens +
+					ev.Usage.CacheReadTokens + ev.Usage.CacheWriteTokens
 			}
 			history = append(history, common.Message{
 				Role:       common.RoleAssistant,
@@ -149,6 +159,16 @@ func Load(path string) (*Session, []common.Message, error) {
 					Role:    common.RoleTool,
 					Content: []common.Block{blk},
 				})
+			}
+
+		case "session_end":
+			var ev SessionEnd
+			if sess == nil || json.Unmarshal(raw, &ev) != nil {
+				return
+			}
+			sess.EndReason = ev.Reason
+			if t, err := time.Parse(time.RFC3339Nano, envelope.TS); err == nil {
+				sess.EndedAt = t
 			}
 
 		case "subagent_resumed":

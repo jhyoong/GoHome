@@ -65,7 +65,7 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 			m.onYoloChange(m.yolo)
 		}
 	case "/help":
-		helpH := m.winH - stripHeight - statusHeight - 2
+		helpH := m.winH - m.stripHeight() - statusHeight - 2
 		if helpH < 1 {
 			helpH = 1
 		}
@@ -87,6 +87,7 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 		sv.InFlight = true
 		m.mainRuns++
 		m.statusMsg = ""
+		sv.activity.apply(agent.Event{Kind: agent.EventCompacting}, m.now())
 		m.spinner.Start("Compacting...")
 		m.spinner.SetOnCancel(m.cancelRun)
 		return tea.Batch(m.spinnerTickCmd(), m.sendInputCmd(agent.CompactRequest))
@@ -107,10 +108,7 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 			if err != nil {
 				m.statusMsg = fmt.Sprintf("/new: %v", err)
 			} else {
-				m.getOrCreateSession(id, 0)
-				m.focused = id
-				m.mainID = id
-				m.cursor = 0
+				m.dropOtherSessions(id)
 				m.statusMsg = "New session: " + id
 			}
 		} else {
@@ -138,24 +136,31 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 		sb.SetOnSelect(func(id string) {
 			m.activeModal = nil
 			var (
-				history  []common.Message
+				loaded   *session.Session
 				children []*session.Session
 			)
 			if m.slashCB.ResumeSession != nil {
-				var (
-					resolvedID string
-					err        error
-				)
-				resolvedID, history, children, err = m.slashCB.ResumeSession(id)
+				var err error
+				loaded, children, err = m.slashCB.ResumeSession(id)
 				if err != nil {
 					m.statusMsg = fmt.Sprintf("/resume: %v", err)
 					return
 				}
-				if resolvedID != "" {
-					id = resolvedID
-				}
 			}
+			var history []common.Message
+			if loaded != nil {
+				if loaded.ID != "" {
+					id = loaded.ID
+				}
+				history = loaded.History
+			}
+			// Drop the old views first. LoadResumedSession then adds the
+			// loaded children to the one kept view.
+			m.dropOtherSessions(id)
 			m.LoadResumedSession(id, history, children)
+			if loaded != nil {
+				m.SetSessionUsage(id, loaded.LastUsage, loaded.TotalTokens)
+			}
 			m.statusMsg = "Resumed: " + id
 		})
 		sb.SetOnCancel(func() {
@@ -230,7 +235,7 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 		m.mouseEnabled = !m.mouseEnabled
 		if m.mouseEnabled {
 			m.mouseActive = true
-			m.statusMsg = "Mouse tracking ON (scroll with mouse, auto-disables for text selection)"
+			m.statusMsg = "Mouse tracking ON (wheel scrolls; " + lowerFirst(mouseHintText(m.termProgram, m.goos)) + ")"
 			return func() tea.Msg { return tea.EnableMouseCellMotion() }
 		}
 		m.mouseActive = false
@@ -299,14 +304,28 @@ func (m *Model) slashPalette() string {
 func (m *Model) LoadResumedSession(id string, history []common.Message, children []*session.Session) {
 	sv := m.getOrCreateSession(id, 0)
 	sv.Timeline = historyToTimeline(history)
+	sv.viewSaved = false
 
 	for _, child := range children {
 		childSV := m.getOrCreateSession(child.ID, 1)
-		childSV.Timeline = historyToTimeline(child.History)
+		// The first user message of the history is already the task.
+		childSV.Timeline = append([]TimelineEntry{childNotice(child.ID)}, historyToTimeline(child.History)...)
+		childSV.viewSaved = false
 		childSV.InFlight = false
 		childSV.Completed = true
+		childSV.Usage = child.LastUsage
+		childSV.TotalTokens = child.TotalTokens
+		childSV.EndReason = child.EndReason
+		childSV.StartedAt = child.StartedAt
+		// Elapsed spans the first start to the last end. The end time is
+		// saved in whole seconds, so keep it from falling before the start.
+		childSV.EndedAt = child.EndedAt
+		if !child.EndedAt.IsZero() && child.EndedAt.Before(child.StartedAt) {
+			childSV.EndedAt = child.StartedAt
+		}
 
 		// The first ID is the original call, the rest are resumes.
+		var last *TimelineEntry
 		for _, toolUseID := range child.ParentToolUseIDs {
 			if toolUseID == "" {
 				continue
@@ -316,9 +335,18 @@ func (m *Model) LoadResumedSession(id string, history []common.Message, children
 				if e.Kind == KindTool && e.ToolName == "subagent" && e.ChildSessionID == "" && e.ToolUseID == toolUseID {
 					e.ChildSessionID = child.ID
 					m.childToParent[child.ID] = id
+					if last == nil {
+						childSV.Task = subagentCallTask(e)
+					}
+					last = e
 					break
 				}
 			}
+		}
+		// The view ends with what the last linked call returned. A call
+		// with no saved result (the run stopped first) adds nothing.
+		if last != nil && last.ToolResult != "" {
+			childSV.Timeline = append(childSV.Timeline, returnedEntry(last.ToolResult, last.Status == "error"))
 		}
 	}
 
@@ -327,6 +355,33 @@ func (m *Model) LoadResumedSession(id string, history []common.Message, children
 	m.cursor = len(sv.Timeline) - 1
 	m.chat.ScrollToBottom()
 	m.rebuildViewport()
+}
+
+// SetSessionUsage sets the context usage and token total of session id, for
+// a session loaded from a file. It does nothing if there is no such view.
+func (m *Model) SetSessionUsage(id string, usage common.Usage, total int) {
+	if sv := m.sessions[id]; sv != nil {
+		sv.Usage = usage
+		sv.TotalTokens = total
+	}
+}
+
+// dropOtherSessions removes every session view except keep, which becomes the
+// focused main session. It creates the view for keep if there is none. The
+// kept view starts on its last entry, following the bottom. Used by /new and
+// /resume so views of earlier sessions do not pile up.
+func (m *Model) dropOtherSessions(keep string) {
+	sv := m.getOrCreateSession(keep, 0)
+	sv.Depth = 0
+	sv.viewSaved = false
+	m.sessions = map[string]*SessionView{keep: sv}
+	m.order = []string{keep}
+	m.childToParent = map[string]string{}
+	m.focused = keep
+	m.mainID = keep
+	m.cursor = len(sv.Timeline) - 1
+	m.rebuildViewport()
+	m.chat.SetScrollState(chatScroll{Auto: true})
 }
 
 // isSlashCommand reports whether text starts with a known slash command.
@@ -342,4 +397,12 @@ func isSlashCommand(text string) bool {
 		}
 	}
 	return false
+}
+
+// lowerFirst lowercases the first letter of s.
+func lowerFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToLower(s[:1]) + s[1:]
 }

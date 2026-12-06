@@ -2,6 +2,8 @@ package tui
 
 import (
 	"fmt"
+	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -46,8 +48,10 @@ type TimelineEntry struct {
 	Duration  time.Duration  // tool execution wall-clock time
 	TurnStats *TurnStatsData // per-turn stats (KindStats entries only)
 
-	Shadow         bool   // true for shadow copies of child tool calls
 	ChildSessionID string // links subagent tool entry to child session
+	// Subagent is what the line of a subagent entry shows. rebuildViewport
+	// fills it for the focused session.
+	Subagent *subagentInfo
 
 	// streamTail holds an incomplete escape sequence or UTF-8 character from
 	// the end of the last streamed delta, until the next delta completes it.
@@ -59,6 +63,7 @@ type TimelineEntry struct {
 	cachedText       string
 	cachedResult     string
 	cachedDiffStatus string
+	cachedSubagent   subagentInfo
 }
 
 // cacheValid reports whether the cached render output is still usable
@@ -69,7 +74,16 @@ func (e *TimelineEntry) cacheValid(width int) bool {
 		e.cachedExpanded == e.Expanded &&
 		e.cachedText == e.Text &&
 		e.cachedResult == e.ToolResult &&
-		e.cachedDiffStatus == e.Status
+		e.cachedDiffStatus == e.Status &&
+		e.cachedSubagent == e.subagentOrZero()
+}
+
+// subagentOrZero returns the subagent line info, or the zero value.
+func (e *TimelineEntry) subagentOrZero() subagentInfo {
+	if e.Subagent == nil {
+		return subagentInfo{}
+	}
+	return *e.Subagent
 }
 
 // SessionView holds the display state for one agent session.
@@ -81,10 +95,27 @@ type SessionView struct {
 	InFlight  bool
 	Completed bool
 	Usage     common.Usage
+	// TotalTokens sums contextTokens over every usage update (or loaded
+	// assistant message), so it counts all requests, not just the last.
+	TotalTokens int
+	StartedAt   time.Time
+	EndedAt     time.Time
+	EndReason   string
+	// Task is the short task description of a subagent session.
+	Task string
 	// PendingSteer is a message typed during a run and sent on the steer
 	// channel that the agent has not read yet. It moves into the timeline on
 	// EventSteerDelivered, or back into the editor if the run ends first.
 	PendingSteer string
+
+	// activity is what the session is doing now, shown by the spinner.
+	activity activity
+
+	// view and viewCursor are the scroll position and cursor saved when
+	// another view was focused; viewSaved is false until then.
+	view       chatScroll
+	viewCursor int
+	viewSaved  bool
 
 	// Context-fullness warning sentinels (Task 11.16).
 	warned80 bool
@@ -94,8 +125,11 @@ type SessionView struct {
 // statusHeight is the height reserved for the status bar.
 const statusHeight = 1
 
-// stripHeight is the height reserved for the session strip at the top.
-const stripHeight = 1
+// wheelFlushInterval is how long wheel events are combined before scrolling.
+const wheelFlushInterval = 16 * time.Millisecond
+
+// wheelFlushMsg applies the accumulated wheel delta.
+type wheelFlushMsg struct{}
 
 // Model is the root Bubble Tea model for gohome.
 type Model struct {
@@ -190,12 +224,14 @@ type Model struct {
 
 	mouseEnabled   bool
 	mouseActive    bool // true when terminal is in mouse capture mode
-	mouseIdleSeq   int  // incremented on each new idle timer; stale timeouts are ignored
 	mouseHintUntil time.Time
-	// lastWheel is the time of the most recent wheel event. mouseIdlePending
-	// is true while an idle timer is scheduled; only one runs at a time.
-	lastWheel        time.Time
-	mouseIdlePending bool
+
+	// wheelDelta accumulates wheel lines (negative is up) until the next
+	// wheelFlushMsg; wheelPending is true while a flush tick is scheduled.
+	wheelDelta   int
+	wheelPending bool
+	termProgram  string // TERM_PROGRAM, for the text selection hint
+	goos         string // runtime.GOOS, for the text selection hint
 
 	// slashCB holds optional callbacks wired to slash commands (/new, /resume,
 	// /model, /cancel). Set via SetSlashCallbacks.
@@ -212,6 +248,10 @@ type Model struct {
 	// spinnerTicking is true while a spinner tick is scheduled. It ensures only
 	// one tick chain runs at a time.
 	spinnerTicking bool
+
+	// now is the clock for subagent start, end and elapsed times. Tests set
+	// a fixed clock so the lines are stable.
+	now func() time.Time
 }
 
 // renderThrottleMsg fires when a deferred render is due.
@@ -219,11 +259,6 @@ type renderThrottleMsg struct{}
 
 // mouseHintExpiredMsg fires when the mouse selection hint should be hidden.
 type mouseHintExpiredMsg struct{}
-
-// mouseIdleMsg fires after a period of no mouse wheel activity. When received,
-// mouse tracking is disabled so native text selection works. The next wheel
-// event re-enables it.
-type mouseIdleMsg struct{ seq int }
 
 // New creates and returns a new Model with an initial session whose ID matches
 // the agent session. fe may be nil (tests that do not need agent routing or
@@ -261,7 +296,10 @@ func New(fe *Frontend, sessionID string) *Model {
 		childSteerCh:   childSteerCh,
 		mouseEnabled:   true,
 		mouseActive:    true,
+		termProgram:    os.Getenv("TERM_PROGRAM"),
+		goos:           runtime.GOOS,
 		contextWindow:  config.DefaultContextWindow,
+		now:            time.Now,
 		contextWarnPct: config.DefaultContextWarnPct,
 		contextCritPct: config.DefaultContextCritPct,
 		editor:         NewEditor(80, 24),
@@ -410,7 +448,7 @@ func (m *Model) getOrCreateSession(id string, depth int) *SessionView {
 // dimensions and pushes it to the chat component. This ensures methods like
 // EnsureCursorVisible use the correct viewport size even before View() runs.
 func (m *Model) syncChatHeight() {
-	chatH := m.winH - editorMinHeight - 2 - stripHeight - statusHeight - 2
+	chatH := m.winH - editorMinHeight - 2 - m.stripHeight() - statusHeight - 2
 	if chatH < 1 {
 		chatH = 1
 	}
@@ -431,6 +469,7 @@ func (m *Model) rebuildViewport() {
 		m.clampCursor()
 		cur = m.cursor
 	}
+	m.refreshSubagentInfo()
 	m.chat.SetTimeline(&sv.Timeline)
 	m.chat.SetCursor(cur)
 }
@@ -559,6 +598,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.spinnerTicking = false
 		if m.spinner.Active() {
 			m.spinner.Tick()
+			if m.focusedChildRunning() {
+				m.refreshSubagentInfo()
+			}
 			return m, m.spinnerTickCmd()
 		}
 
@@ -570,39 +612,34 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case mouseHintExpiredMsg:
 		m.mouseHintUntil = time.Time{}
 
-	case mouseIdleMsg:
-		if msg.seq != m.mouseIdleSeq {
-			break
+	case wheelFlushMsg:
+		m.wheelPending = false
+		delta := m.wheelDelta
+		m.wheelDelta = 0
+		switch {
+		case delta < 0:
+			m.chat.DisableAutoScroll(m.winW)
+			m.chat.ScrollUp(-delta)
+		case delta > 0:
+			m.chat.DisableAutoScroll(m.winW)
+			m.chat.ScrollDown(delta)
+			m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
 		}
-		m.mouseIdlePending = false
-		if m.mouseEnabled && m.mouseActive && m.activeApproval == nil {
-			// The wheel was used since this timer started: wait out the rest.
-			if remaining := mouseIdleTimeout - time.Since(m.lastWheel); remaining > 0 {
-				return m, m.startMouseIdleTimer(remaining)
-			}
-			m.mouseActive = false
-			return m, func() tea.Msg { return tea.DisableMouse() }
-		}
+		return m, nil
 
 	case tea.MouseMsg:
 		switch msg.Button {
 		case tea.MouseButtonWheelUp, tea.MouseButtonWheelDown:
-			var cmds []tea.Cmd
-			// Re-enable mouse capture if it was disabled by the idle timeout.
-			if m.mouseEnabled && !m.mouseActive {
-				m.mouseActive = true
-				cmds = append(cmds, func() tea.Msg { return tea.EnableMouseCellMotion() })
-			}
-			m.chat.DisableAutoScroll(m.winW)
 			if msg.Button == tea.MouseButtonWheelUp {
-				m.chat.ScrollUp(3)
+				m.wheelDelta -= 3
 			} else {
-				m.chat.ScrollDown(3)
-				m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
+				m.wheelDelta += 3
 			}
-			// Schedule idle timeout: disable mouse capture after 2s of no wheel activity.
-			cmds = append(cmds, m.scheduleMouseIdle())
-			return m, tea.Batch(cmds...)
+			if m.wheelPending {
+				return m, nil
+			}
+			m.wheelPending = true
+			return m, tea.Tick(wheelFlushInterval, func(time.Time) tea.Msg { return wheelFlushMsg{} })
 		case tea.MouseButtonLeft:
 			m.mouseHintUntil = time.Now().Add(3 * time.Second)
 			return m, tea.Tick(3*time.Second, func(time.Time) tea.Msg {
@@ -755,7 +792,9 @@ func (m *Model) render() string {
 
 	var sections []string
 
-	sections = append(sections, m.sessionStrip())
+	if m.stripHeight() > 0 {
+		sections = append(sections, m.sessionStrip(m.winW))
+	}
 
 	if nl := m.notificationLine(); nl != "" {
 		sections = append(sections, m.theme.Notification.Render(nl))
@@ -768,7 +807,7 @@ func (m *Model) render() string {
 	}
 
 	if ho, ok := m.activeModal.(*HelpOverlay); ok {
-		helpH := m.winH - stripHeight - statusHeight - 2
+		helpH := m.winH - m.stripHeight() - statusHeight - 2
 		if helpH < 1 {
 			helpH = 1
 		}
@@ -780,6 +819,9 @@ func (m *Model) render() string {
 
 	// Sections below the chat, built first so the chat can be sized to fit.
 	var below []string
+	if t := m.spinnerText(m.now()); t != "" {
+		m.spinner.SetMessage(t)
+	}
 	if spinnerLines := m.spinner.Render(m.winW); len(spinnerLines) > 0 {
 		below = append(below, strings.Join(spinnerLines, "\n"))
 	}
@@ -803,7 +845,7 @@ func (m *Model) render() string {
 	// Chat area: the usual height, capped so the frame fits the window.
 	// The status bar is always one line (statusHeight) and is rendered after
 	// the chat because its scroll hint reads chat state set by Render.
-	chatH := m.winH - editorMinHeight - 2 - stripHeight - statusHeight - 2
+	chatH := m.winH - editorMinHeight - 2 - m.stripHeight() - statusHeight - 2
 	if avail := m.winH - countLines(sections) - countLines(below) - statusHeight; avail < chatH {
 		chatH = avail
 	}
@@ -829,7 +871,7 @@ func (m *Model) approvalMaxHeight() int {
 	if m.winH <= 0 {
 		return 0
 	}
-	return max(m.winH-stripHeight-statusHeight-2, 1)
+	return max(m.winH-m.stripHeight()-statusHeight-2, 1)
 }
 
 // renderInputRegion renders the swappable input slot: approval prompt,
@@ -864,30 +906,6 @@ func countLines(sections []string) int {
 
 // Chat returns the chat component (exported for tests).
 func (m *Model) Chat() *ChatComponent { return m.chat }
-
-// mouseIdleTimeout is how long the wheel must be idle before mouse capture
-// is turned off.
-const mouseIdleTimeout = 2 * time.Second
-
-// scheduleMouseIdle records wheel activity now and starts the idle timer if
-// none is pending. A pending timer reschedules itself when it fires early.
-func (m *Model) scheduleMouseIdle() tea.Cmd {
-	m.lastWheel = time.Now()
-	if m.mouseIdlePending {
-		return nil
-	}
-	return m.startMouseIdleTimer(mouseIdleTimeout)
-}
-
-// startMouseIdleTimer schedules an idle timer that fires after d.
-func (m *Model) startMouseIdleTimer(d time.Duration) tea.Cmd {
-	m.mouseIdlePending = true
-	m.mouseIdleSeq++
-	seq := m.mouseIdleSeq
-	return tea.Tick(d, func(time.Time) tea.Msg {
-		return mouseIdleMsg{seq: seq}
-	})
-}
 
 // MouseEnabled returns whether mouse tracking is currently enabled (exported for tests).
 func (m *Model) MouseEnabled() bool { return m.mouseEnabled }
@@ -942,7 +960,7 @@ func (m *Model) ShowHelp() bool {
 // OpenHelpOverlay opens the help overlay. Used in tests to set this state
 // synchronously without going through the key input path.
 func (m *Model) OpenHelpOverlay() {
-	helpH := m.winH - stripHeight - statusHeight - 2
+	helpH := m.winH - m.stripHeight() - statusHeight - 2
 	if helpH < 1 {
 		helpH = 1
 	}

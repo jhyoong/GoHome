@@ -1,6 +1,11 @@
-Session:  main done   main-sub-1 done 
+Session:  main  Subagent sessions 1/1: investigate 
+  ! Subagent session main-sub-1
+
   > investigate
 
-› ● Subagent result text.
+  ● Subagent result text.
+
+› ● returned
+    └ Subagent result text.
 [Session complete]
-main-sub-1 · ? · ░░░░░░░░░░ 0/128.0k (0%)
+main-sub-1 · ? · ░░░░░░░░░░ 0/128.0k (0%)                                 ← back

@@ -113,5 +113,5 @@ func validateFlowchart(nodes []fcNode, edges []fcEdge) []string {
 
 // fcModel returns a Model sized 80 x h.
 func fcModel(h int) *tui.Model {
-	return apply(tui.New(nil, ""), tea.WindowSizeMsg{Width: 80, Height: h})
+	return apply(newModel(nil), tea.WindowSizeMsg{Width: 80, Height: h})
 }

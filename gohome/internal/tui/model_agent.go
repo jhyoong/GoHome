@@ -58,24 +58,13 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 			entry.DiffPreview = buildDiffPreview(ev.InputJSON)
 		}
 		sv.Timeline = append(sv.Timeline, entry)
-		if sv.Depth > 0 {
-			shadow := TimelineEntry{
-				Kind:        KindTool,
-				ToolName:    toolName,
-				ToolUseID:   ev.ToolCallID,
-				Text:        inputText,
-				Status:      "pending",
-				DiffPreview: entry.DiffPreview,
-			}
-			m.insertShadowEntry(msg.SessionID, shadow)
-		}
 
 	case agent.EventToolResult:
 		content := ""
 		isErr := false
 		toolUseID := ""
 		if ev.Result != nil {
-			content = sanitizeText(ev.Result.Content)
+			content = capToolOutput(sanitizeText(ev.Result.Content))
 			isErr = ev.Result.IsError
 			toolUseID = ev.Result.ToolUseID
 		}
@@ -106,6 +95,11 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		if matchedChildID != "" {
 			if childSV, ok := m.sessions[matchedChildID]; ok {
 				childSV.Completed = true
+				// The child view ends with what the parent received.
+				childSV.Timeline = append(childSV.Timeline, returnedEntry(content, isErr))
+				if matchedChildID == m.focused {
+					m.rebuildViewport()
+				}
 			}
 		}
 		if !set {
@@ -118,9 +112,6 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 				ToolResult: content,
 				Status:     status,
 			})
-		}
-		if sv.Depth > 0 {
-			m.updateShadowResult(msg.SessionID, toolUseID, content, isErr)
 		}
 		if matchedTool == "shell" && m.sudoPasswordCache != "" && sudoRejected(content) {
 			m.sudoPasswordCache = ""
@@ -142,6 +133,7 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 	case agent.EventUsageUpdated:
 		if ev.Usage != nil {
 			sv.Usage = *ev.Usage
+			sv.TotalTokens += contextTokens(*ev.Usage)
 			m.checkContextWarnings(sv)
 		}
 
@@ -219,6 +211,7 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 				if msg.SessionID == m.focused {
 					m.cursor = len(sv.Timeline) - 1
 				}
+				sv.activity.apply(agent.Event{Kind: agent.EventSending}, m.now())
 				dequeuedCmd = m.sendInputCmd(combined)
 			}
 		}
@@ -226,13 +219,33 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 	case agent.EventSessionStarted:
 		// Subagent session -- depth 1, add to order if not already present.
 		childSV := m.getOrCreateSession(ev.SessionID, 1)
+		// The view was created above for this event, so a resumed child is
+		// one whose view already has entries.
+		resumed := len(childSV.Timeline) > 0
 		childSV.InFlight = true
 		// A resumed child gets a live view again; its timeline is kept.
 		childSV.Completed = false
-		m.linkChild(ev)
+		childSV.StartedAt = m.now()
+		childSV.EndedAt = time.Time{}
+		childSV.EndReason = ""
+		task := ""
+		if e := m.linkChild(ev); e != nil {
+			task = subagentCallTask(e)
+		}
+		// A new view starts with its session ID and task; a resumed one
+		// gets only the new task.
+		if !resumed {
+			childSV.Timeline = append(childSV.Timeline, childNotice(ev.SessionID))
+		}
+		if task != "" {
+			childSV.Task = task
+			childSV.Timeline = append(childSV.Timeline, TimelineEntry{Kind: KindUser, Text: task})
+		}
 
 	case agent.EventSessionEnded:
 		sv.InFlight = false
+		sv.EndedAt = m.now()
+		sv.EndReason = ev.EndReason
 		if sv.Depth > 0 {
 			// The subagent finished before it read the message.
 			m.takePendingSteer(sv, m.childSteerCh)
@@ -242,10 +255,10 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		}
 
 	case agent.EventSessionSwapped:
-		m.focused = ev.SessionID
 		m.mainID = ev.SessionID
 		// The view may have been created above with the child default depth.
 		m.getOrCreateSession(ev.SessionID, 0).Depth = 0
+		m.setFocus(ev.SessionID)
 		m.statusMsg = "Switched to session: " + ev.SessionID
 
 	case agent.EventError:
@@ -260,7 +273,7 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		// Tool calls that never got a result will not get one now.
 		for i := range sv.Timeline {
 			e := &sv.Timeline[i]
-			if e.Kind == KindTool && !e.Shadow && e.Status == "pending" {
+			if e.Kind == KindTool && e.Status == "pending" {
 				e.Status = "error"
 			}
 		}
@@ -268,35 +281,16 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		sv.InFlight = sv.Depth == 0 && m.mainRuns > 0
 	}
 
+	// Each session keeps its own activity; View turns the focused one into
+	// the spinner text, so child events never change the main view's text.
+	sv.activity.apply(ev, m.now())
+
 	// Spinner: start on sending/thinking/token delta, stop on completion/error.
 	switch ev.Kind {
-	case agent.EventSending:
+	case agent.EventSending, agent.EventCompacting, agent.EventThinkingDelta, agent.EventTokenDelta:
 		if !m.spinner.Active() {
-			m.spinner.Start("Sending...")
+			m.spinner.Start("")
 			m.spinner.SetOnCancel(m.cancelRun)
-		} else {
-			m.spinner.SetMessage("Sending...")
-		}
-	case agent.EventCompacting:
-		if !m.spinner.Active() {
-			m.spinner.Start("Compacting...")
-			m.spinner.SetOnCancel(m.cancelRun)
-		} else {
-			m.spinner.SetMessage("Compacting...")
-		}
-	case agent.EventThinkingDelta:
-		if !m.spinner.Active() {
-			m.spinner.Start("Thinking...")
-			m.spinner.SetOnCancel(m.cancelRun)
-		} else {
-			m.spinner.SetMessage("Thinking...")
-		}
-	case agent.EventTokenDelta:
-		if !m.spinner.Active() {
-			m.spinner.Start("Generating...")
-			m.spinner.SetOnCancel(m.cancelRun)
-		} else {
-			m.spinner.SetMessage("Generating...")
 		}
 	case agent.EventRunDone:
 		// The spinner follows the main run; child events never stop it.
@@ -315,6 +309,11 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		// Non-delta events and background-session deltas are shown on the
 		// next frame without throttling.
 		m.renderPending = false
+	}
+
+	if msg.SessionID != m.focused && !isDelta && m.childToParent[msg.SessionID] == m.focused {
+		// A child's event changes its line in the focused parent.
+		m.refreshSubagentInfo()
 	}
 
 	if msg.SessionID == m.focused {
@@ -360,25 +359,52 @@ func appendStreamText(e *TimelineEntry, delta string) {
 const maxStreamTail = 4096
 
 // linkChild links the child session in a started event to the parent's
-// subagent tool entry. It matches the entry by tool_use ID (ev.ToolCallID)
-// when set. Otherwise, or when no entry has that ID, it takes the oldest
-// unlinked subagent entry: the agent runs the subagent calls of one message
-// in order.
-func (m *Model) linkChild(ev agent.Event) {
+// subagent tool entry and returns that entry, or nil. It matches the entry
+// by tool_use ID (ev.ToolCallID) when set. Otherwise, or when no entry has
+// that ID, it takes the oldest unlinked subagent entry: the agent runs the
+// subagent calls of one message in order.
+func (m *Model) linkChild(ev agent.Event) *TimelineEntry {
 	parents := m.order
 	if ev.ParentSessionID != "" && m.sessions[ev.ParentSessionID] != nil {
 		parents = []string{ev.ParentSessionID}
 	}
-	if ev.ToolCallID != "" && m.linkChildTo(parents, ev.SessionID, ev.ToolCallID) {
-		return
+	if ev.ToolCallID != "" {
+		if e := m.linkChildTo(parents, ev.SessionID, ev.ToolCallID); e != nil {
+			return e
+		}
 	}
-	m.linkChildTo(parents, ev.SessionID, "")
+	return m.linkChildTo(parents, ev.SessionID, "")
+}
+
+// childNotice is the first entry of a child view: its session ID.
+func childNotice(id string) TimelineEntry {
+	return TimelineEntry{Kind: KindNotice, Text: "Subagent session " + id}
+}
+
+// subagentCallTask returns the task of subagent call e, safe for display,
+// or "" when the call has no task field.
+func subagentCallTask(e *TimelineEntry) string {
+	arg, fallback := rawToolArg("subagent", e.Text)
+	if fallback {
+		return ""
+	}
+	return sanitizeText(arg)
+}
+
+// returnedEntry is the last entry of a child view: the result its parent
+// received.
+func returnedEntry(content string, isErr bool) TimelineEntry {
+	status := "success"
+	if isErr {
+		status = "error"
+	}
+	return TimelineEntry{Kind: KindTool, ToolName: "returned", ToolResult: content, Status: status}
 }
 
 // linkChildTo links childID to the first unlinked subagent entry in parents
 // whose tool_use ID is toolUseID, or to the first one when toolUseID is "".
-// It reports whether an entry was linked.
-func (m *Model) linkChildTo(parents []string, childID, toolUseID string) bool {
+// It returns the linked entry, or nil.
+func (m *Model) linkChildTo(parents []string, childID, toolUseID string) *TimelineEntry {
 	for _, parentID := range parents {
 		ps := m.sessions[parentID]
 		if ps == nil {
@@ -386,7 +412,7 @@ func (m *Model) linkChildTo(parents []string, childID, toolUseID string) bool {
 		}
 		for i := range ps.Timeline {
 			e := &ps.Timeline[i]
-			if e.Kind != KindTool || e.Shadow || e.ToolName != "subagent" || e.ChildSessionID != "" {
+			if e.Kind != KindTool || e.ToolName != "subagent" || e.ChildSessionID != "" {
 				continue
 			}
 			if toolUseID != "" && e.ToolUseID != toolUseID {
@@ -394,95 +420,10 @@ func (m *Model) linkChildTo(parents []string, childID, toolUseID string) bool {
 			}
 			e.ChildSessionID = childID
 			m.childToParent[childID] = parentID
-			return true
+			return e
 		}
 	}
-	return false
-}
-
-// insertShadowEntry inserts a shadow tool entry into the parent session's
-// timeline after the subagent tool entry linked to childID. Maintains a
-// sliding window of maxShadow entries, removing the oldest if needed.
-func (m *Model) insertShadowEntry(childID string, entry TimelineEntry) {
-	parentID, ok := m.childToParent[childID]
-	if !ok {
-		return
-	}
-	ps, ok := m.sessions[parentID]
-	if !ok {
-		return
-	}
-
-	// A resumed child is linked to several entries; use the latest one.
-	anchorIdx := -1
-	for i := len(ps.Timeline) - 1; i >= 0; i-- {
-		e := &ps.Timeline[i]
-		if e.Kind == KindTool && !e.Shadow && e.ChildSessionID == childID {
-			anchorIdx = i
-			break
-		}
-	}
-	if anchorIdx < 0 {
-		return
-	}
-
-	const maxShadow = 3
-	shadowStart := anchorIdx + 1
-	shadowCount := 0
-	for j := shadowStart; j < len(ps.Timeline); j++ {
-		if ps.Timeline[j].Shadow && ps.Timeline[j].ChildSessionID == childID {
-			shadowCount++
-		} else {
-			break
-		}
-	}
-
-	if shadowCount >= maxShadow {
-		removeIdx := shadowStart
-		ps.Timeline = append(ps.Timeline[:removeIdx], ps.Timeline[removeIdx+1:]...)
-		if parentID == m.focused && m.cursor > removeIdx {
-			m.cursor--
-		}
-		shadowCount--
-	}
-
-	insertIdx := shadowStart + shadowCount
-	entry.Shadow = true
-	entry.ChildSessionID = childID
-	ps.Timeline = append(ps.Timeline[:insertIdx], append([]TimelineEntry{entry}, ps.Timeline[insertIdx:]...)...)
-	if parentID == m.focused && m.cursor >= insertIdx {
-		m.cursor++
-	}
-}
-
-// updateShadowResult updates the pending shadow entry for childID in the
-// parent's timeline that matches toolUseID. Falls back to the most recent
-// pending shadow entry when toolUseID is empty.
-func (m *Model) updateShadowResult(childID string, toolUseID string, content string, isError bool) {
-	parentID, ok := m.childToParent[childID]
-	if !ok {
-		return
-	}
-	ps, ok := m.sessions[parentID]
-	if !ok {
-		return
-	}
-	for i := len(ps.Timeline) - 1; i >= 0; i-- {
-		e := &ps.Timeline[i]
-		if !e.Shadow || e.ChildSessionID != childID || e.ToolResult != "" {
-			continue
-		}
-		if toolUseID != "" && e.ToolUseID != "" && e.ToolUseID != toolUseID {
-			continue
-		}
-		e.ToolResult = content
-		if isError {
-			e.Status = "error"
-		} else {
-			e.Status = "success"
-		}
-		return
-	}
+	return nil
 }
 
 // sendInputCmd returns a Cmd that delivers text to the input channel
@@ -501,7 +442,7 @@ func (m *Model) checkContextWarnings(sv *SessionView) {
 	if m.contextWindow <= 0 {
 		return
 	}
-	used := sv.Usage.InputTokens + sv.Usage.OutputTokens
+	used := contextTokens(sv.Usage)
 	ratio := float64(used) / float64(m.contextWindow)
 	if ratio >= m.contextCritPct && !sv.warned95 {
 		sv.warned95 = true

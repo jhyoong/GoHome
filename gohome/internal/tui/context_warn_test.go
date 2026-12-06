@@ -23,7 +23,7 @@ func TestContextWarning80(t *testing.T) {
 
 	// Wait for initial render.
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("Session:"))
+		return bytes.Contains(out, []byte("main ·"))
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
 	// Drive usage to 85% of 1000 = 850 tokens.
@@ -53,7 +53,7 @@ func TestContextWarning95(t *testing.T) {
 	t.Cleanup(func() { _ = tm.Quit() })
 
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("Session:"))
+		return bytes.Contains(out, []byte("main ·"))
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
 	// First drive past 80% so both warnings fire cleanly.

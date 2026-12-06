@@ -38,13 +38,18 @@ type galleryState struct {
 	entries []tui.TimelineEntry
 	// select, when >= 0, is the index of the entry to put the cursor on.
 	sel int
+	// build, when set, drives the model after the entries are added.
+	build func(*tui.Model) *tui.Model
 }
 
 func galleryModel(w, h int, st galleryState) *tui.Model {
-	m := tui.New(nil, "")
+	m := newModel(nil)
 	m = apply(m, tea.WindowSizeMsg{Width: w, Height: h})
 	for _, e := range st.entries {
 		m.AddTimelineEntry("main", e)
+	}
+	if st.build != nil {
+		m = st.build(m)
 	}
 	if st.sel >= 0 {
 		// The first Up puts the cursor on the last entry.
@@ -87,17 +92,11 @@ func galleryStates() []galleryState {
 	thinking := tui.TimelineEntry{Kind: tui.KindThinking, Text: gThinking}
 	thinkingExp := thinking
 	thinkingExp.Expanded = true
-	sub := gTool("subagent", `{"task":"review the parser change"}`, "The change is correct. No other callers use the EOF token.", "success", 41*time.Second)
-	sub.ChildSessionID = "sub-1"
-	shadow1 := gTool("read", `{"path":"parser/parser.go"}`, "package parser\n...", "success", 3*time.Millisecond)
-	shadow1.Shadow = true
-	shadow2 := gTool("shell", `{"command":"grep -rn Parse ."}`, "parser/parser.go:41:func Parse(s string) []Token {\ncmd/main.go:12:\ttoks := parser.Parse(src)", "success", 30*time.Millisecond)
-	shadow2.Shadow = true
 	notice := tui.TimelineEntry{Kind: tui.KindNotice, Text: "Context is 82% full. Consider /new."}
 	stats := tui.TimelineEntry{Kind: tui.KindStats, TurnStats: &tui.TurnStatsData{TPS: 42.5, OutputTokens: 812, InputTokens: 14200, CacheReadTokens: 12000, Elapsed: 19 * time.Second}}
 	intro := tui.TimelineEntry{Kind: tui.KindAssistant, Text: "I'll run the tests first."}
 
-	long := []tui.TimelineEntry{user, thinking, intro, shell, failed, edit("success"), sub, shadow1, shadow2, reply, stats,
+	long := []tui.TimelineEntry{user, thinking, intro, shell, failed, edit("success"), reply, stats,
 		{Kind: tui.KindUser, Text: "now run everything"}, pending}
 
 	return []galleryState{
@@ -109,7 +108,12 @@ func galleryStates() []galleryState {
 		{name: "failed tool", entries: []tui.TimelineEntry{user, failed}, sel: -1},
 		{name: "running tool", entries: []tui.TimelineEntry{user, pending}, sel: -1},
 		{name: "edit diff: success, pending, denied", entries: []tui.TimelineEntry{edit("success"), edit("pending"), edit("error")}, height: 40, sel: -1},
-		{name: "subagent with shadow calls", entries: []tui.TimelineEntry{user, sub, shadow1, shadow2}, sel: -1},
+		{name: "subagent lines: done, running with tail, waiting, skipped", entries: []tui.TimelineEntry{user}, sel: -1,
+			build: func(m *tui.Model) *tui.Model {
+				return subagentScene(m, []string{"done", "running", "waiting", "skipped"})
+			}},
+		{name: "subagent lines: failed, stopped, cancelled", entries: []tui.TimelineEntry{user}, sel: -1,
+			build: func(m *tui.Model) *tui.Model { return subagentScene(m, []string{"failed", "stopped", "cancelled"}) }},
 		{name: "notice", entries: []tui.TimelineEntry{user, intro, notice}, sel: -1},
 		{name: "turn stats", entries: []tui.TimelineEntry{user, reply, stats}, sel: -1},
 		{name: "selected tool, collapsed", entries: []tui.TimelineEntry{user, intro, shell, reply}, sel: 2},

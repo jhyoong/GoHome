@@ -33,23 +33,11 @@ Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details.
 - [ ] 20. Bare `rm -rf /` forms were not run live.
 - [ ] 105. `TestE2EShellTool` is flaky.
 
-## Set aside: UI (GOAL.md item 8)
+## UI: what is left (GOAL.md item 8)
 
-UI refactor:
-1. How subagents look on the main view.
-2. How to switch into a subagent view. Show subagent tokens/s and total tokens, context window % on the main view.
-3. A clearer indicator when a subagent completes.
-4. Mouse scrolling experience - right now it's with a selector, but can that be decoupled with mouse scrolling? so arrow up/down selection remains separate from normal mouse scrolling, or will that be too complex?
-
-Related UI items:
-- Subagent navigation, found in the 2026-12-02 design review:
-  - Navigation only cycles through sessions in order. There is no direct jump, Enter expands a subagent entry instead of opening the child, and the "ctrl+→ to view" hint only shows after the child succeeds.
-  - The strip chips are raw 8-character IDs and are not cut to the screen width. Suggested: label each chip with the first line of the task and show "+N more".
-  - The cursor and scroll position are shared by all views.
-  - Shadow entries stay "running" after a child fails and are not rebuilt on resume.
-- 82: queued subagents show `running`.
-- 111: the live subagent view does not show the task.
-- 93: spinner feedback (elapsed time, token count, retry and compaction state).
-- 98, 99: avoidable full re-renders; state that is never trimmed.
-- 54-57: Windows paste, grapheme editing, streaming re-parse, Bubble Tea v2.
-- 70, 80: `/resume` delete line width; tool preview indentation.
+- Next: Bubble Tea v2 migration (57). It may also fix Windows paste (54).
+- 54: Multi-line paste on Windows submits only the first line.
+- 55: The editor works per rune, not per grapheme.
+- 56: Streaming re-parses the whole entry on every frame.
+- 98: Avoidable full re-renders.
+- Manual check of the mouse selection hint in iTerm2, Windows Terminal and VS Code. Pending the live test of the UI refresh.

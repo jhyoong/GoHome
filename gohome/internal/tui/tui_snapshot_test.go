@@ -15,6 +15,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/exp/golden"
@@ -53,9 +54,20 @@ func apply(m *tui.Model, msg tea.Msg) *tui.Model {
 	return nm.(*tui.Model)
 }
 
+// sceneClock is the fixed time of snapshot, gallery and flowchart scenes,
+// so spinner and elapsed times do not depend on how fast a test runs.
+var sceneClock = time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+
+// newModel returns tui.New(fe, "") with the clock fixed at sceneClock.
+func newModel(fe *tui.Frontend) *tui.Model {
+	m := tui.New(fe, "")
+	m.SetNowForTest(func() time.Time { return sceneClock })
+	return m
+}
+
 // newSized builds a Model already sized to 80x24.
 func newSized() *tui.Model {
-	m := tui.New(nil, "")
+	m := newModel(nil)
 	m = apply(m, tea.WindowSizeMsg{Width: snapshotW, Height: snapshotH})
 	return m
 }
@@ -379,6 +391,7 @@ func TestSnapshots(t *testing.T) {
 		child.Depth = 1
 		child.ParentID = "main"
 		child.ParentToolUseID = "tu1"
+		child.ParentToolUseIDs = []string{"tu1"}
 		child.History = []common.Message{
 			{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "investigate"}}},
 			{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "Subagent result text."}}},
@@ -394,6 +407,51 @@ func TestSnapshots(t *testing.T) {
 		}, []*session.Session{child})
 		m = apply(m, tea.KeyMsg{Type: tea.KeyCtrlRight})
 		golden.RequireEqual(t, []byte(m.View()))
+	})
+
+	// Status bar at 80 columns in a child view with a realistic project,
+	// branch, cwd, model and token bar: the left part is shortened so the
+	// "← back" hint stays visible.
+	t.Run("status_bar_narrow_child", func(t *testing.T) {
+		m := newSized()
+		m.SetProjectDir("GoHome")
+		m.SetGitBranch("feat/ui-ux-refresh")
+		m.SetHomeDir("/Users/dev")
+		m.SetCWD("/Users/dev/projects/GoHome")
+		m.SetConfigName("local-coder")
+		m.SetModelName("qwen3-coder-30b-a3b-instruct")
+		m.SetContextWindow(200000)
+		child := session.NewSession("main-sub-1", "/tmp", "m", "e")
+		child.Depth = 1
+		child.ParentID = "main"
+		child.ParentToolUseIDs = []string{"tu1"}
+		child.LastUsage = common.Usage{InputTokens: 42000, OutputTokens: 1200}
+		child.History = []common.Message{
+			{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "investigate"}}},
+		}
+		m.LoadResumedSession("main", []common.Message{
+			{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "look into it"}}},
+			{Role: common.RoleAssistant, Content: []common.Block{
+				{Kind: common.BlockToolUse, ToolUseID: "tu1", ToolName: "subagent", InputJSON: `{"task":"investigate"}`},
+			}},
+		}, []*session.Session{child})
+		m = apply(m, tea.KeyMsg{Type: tea.KeyCtrlRight})
+		if m.Focused() != "main-sub-1" {
+			t.Fatalf("focused = %q, want main-sub-1", m.Focused())
+		}
+		view := m.View()
+		lines := strings.Split(view, "\n")
+		bar := lines[len(lines)-1]
+		if !strings.Contains(bar, "← back") {
+			t.Errorf("status bar has no \"← back\": %q", bar)
+		}
+		if w := tui.VisualWidth(bar); w > snapshotW {
+			t.Errorf("status bar is %d columns, want at most %d: %q", w, snapshotW, bar)
+		}
+		if !strings.Contains(bar, "local-coder") {
+			t.Errorf("status bar lost the model: %q", bar)
+		}
+		golden.RequireEqual(t, []byte(view))
 	})
 
 	// Tool output preview: multi-line result (6 lines) shows last 3 as dimmed preview.
@@ -419,28 +477,6 @@ func TestSnapshots(t *testing.T) {
 			Text:       `{"command":"echo hello"}`,
 			ToolResult: "hello",
 			Status:     "success",
-		})
-		golden.RequireEqual(t, []byte(m.View()))
-	})
-
-	// Tool output preview: shadow entry with multi-line result.
-	t.Run("tool_output_preview_shadow", func(t *testing.T) {
-		m := newSized()
-		m.AddTimelineEntry("main", tui.TimelineEntry{
-			Kind:           tui.KindTool,
-			ToolName:       "subagent",
-			Text:           `{"task":"investigate"}`,
-			Status:         "pending",
-			ChildSessionID: "sub-1",
-		})
-		m.AddTimelineEntry("main", tui.TimelineEntry{
-			Kind:           tui.KindTool,
-			ToolName:       "shell",
-			Text:           `{"command":"find . -name '*.go'"}`,
-			ToolResult:     "file1.go\nfile2.go\nfile3.go\nfile4.go\nfile5.go",
-			Status:         "success",
-			Shadow:         true,
-			ChildSessionID: "sub-1",
 		})
 		golden.RequireEqual(t, []byte(m.View()))
 	})
@@ -527,32 +563,19 @@ func TestSnapshots(t *testing.T) {
 		golden.RequireEqual(t, []byte(m.View()))
 	})
 
-	t.Run("subagent_shadow_entries", func(t *testing.T) {
-		m := newSized()
-		m.AddTimelineEntry("main", tui.TimelineEntry{
-			Kind:           tui.KindTool,
-			ToolName:       "subagent",
-			Text:           `{"task":"investigate"}`,
-			Status:         "pending",
-			ChildSessionID: "sub-1",
-		})
-		m.AddTimelineEntry("main", tui.TimelineEntry{
-			Kind:           tui.KindTool,
-			ToolName:       "shell",
-			Text:           `{"command":"ls"}`,
-			ToolResult:     "file1.go",
-			Status:         "success",
-			Shadow:         true,
-			ChildSessionID: "sub-1",
-		})
-		m.AddTimelineEntry("main", tui.TimelineEntry{
-			Kind:           tui.KindTool,
-			ToolName:       "read",
-			Text:           `{"path":"main.go"}`,
-			Status:         "pending",
-			Shadow:         true,
-			ChildSessionID: "sub-1",
-		})
+	t.Run("subagent_lines_states", func(t *testing.T) {
+		m := subagentScene(newSized(), []string{"done", "running", "waiting", "skipped"})
+		golden.RequireEqual(t, []byte(m.View()))
+	})
+
+	t.Run("subagent_lines_ended", func(t *testing.T) {
+		m := subagentScene(newSized(), []string{"failed", "stopped", "cancelled"})
+		golden.RequireEqual(t, []byte(m.View()))
+	})
+
+	t.Run("subagent_lines_narrow", func(t *testing.T) {
+		m := apply(newModel(nil), tea.WindowSizeMsg{Width: 44, Height: snapshotH})
+		m = subagentScene(m, []string{"done", "running"})
 		golden.RequireEqual(t, []byte(m.View()))
 	})
 
@@ -604,23 +627,6 @@ func TestCopyKey_ToolEntry_IncludesAllContent(t *testing.T) {
 	}
 }
 
-func TestShadowEntryFields(t *testing.T) {
-	e := tui.TimelineEntry{
-		Kind:           tui.KindTool,
-		ToolName:       "shell",
-		Text:           `{"command":"ls"}`,
-		Status:         "success",
-		Shadow:         true,
-		ChildSessionID: "sub-1",
-	}
-	if !e.Shadow {
-		t.Fatal("Shadow should be true")
-	}
-	if e.ChildSessionID != "sub-1" {
-		t.Fatalf("ChildSessionID = %q, want %q", e.ChildSessionID, "sub-1")
-	}
-}
-
 func TestChildToParentMapping(t *testing.T) {
 	m := newSized()
 	// Simulate subagent tool call in parent timeline first.
@@ -645,112 +651,6 @@ func TestChildToParentMapping(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("expected subagent tool entry to have ChildSessionID='sub-1'")
-	}
-}
-
-func TestShadowEntries_InsertedOnChildToolCall(t *testing.T) {
-	m := newSized()
-	m.AddTimelineEntry("main", tui.TimelineEntry{
-		Kind:     tui.KindTool,
-		ToolName: "subagent",
-		Text:     `{"task":"investigate"}`,
-		Status:   "pending",
-	})
-	m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-		Kind:      agent.EventSessionStarted,
-		SessionID: "sub-1",
-	}})
-	m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-		Kind:      agent.EventToolCallDone,
-		SessionID: "sub-1",
-		ToolName:  "shell",
-		InputJSON: `{"command":"ls"}`,
-	}})
-	sv := m.Sessions()["main"]
-	if len(sv.Timeline) < 2 {
-		t.Fatalf("expected at least 2 entries in parent timeline, got %d", len(sv.Timeline))
-	}
-	shadow := sv.Timeline[1]
-	if !shadow.Shadow {
-		t.Fatal("second entry should be a shadow entry")
-	}
-	if shadow.ToolName != "shell" {
-		t.Fatalf("shadow ToolName = %q, want %q", shadow.ToolName, "shell")
-	}
-}
-
-func TestShadowEntries_SlidingWindowMax3(t *testing.T) {
-	m := newSized()
-	m.AddTimelineEntry("main", tui.TimelineEntry{
-		Kind:     tui.KindTool,
-		ToolName: "subagent",
-		Text:     `{"task":"investigate"}`,
-		Status:   "pending",
-	})
-	m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-		Kind:      agent.EventSessionStarted,
-		SessionID: "sub-1",
-	}})
-	// Insert 4 tool calls -- only 3 shadows should remain.
-	for i := 0; i < 4; i++ {
-		m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-			Kind:      agent.EventToolCallDone,
-			SessionID: "sub-1",
-			ToolName:  "shell",
-			InputJSON: fmt.Sprintf(`{"command":"cmd%d"}`, i),
-		}})
-	}
-	sv := m.Sessions()["main"]
-	shadowCount := 0
-	for _, e := range sv.Timeline {
-		if e.Shadow {
-			shadowCount++
-		}
-	}
-	if shadowCount != 3 {
-		t.Fatalf("expected 3 shadow entries, got %d", shadowCount)
-	}
-	// The oldest shadow (cmd0) should have been evicted; first shadow should be cmd1.
-	firstShadow := sv.Timeline[1]
-	if firstShadow.Text != `{"command":"cmd1"}` {
-		t.Fatalf("first shadow Text = %q, want %q", firstShadow.Text, `{"command":"cmd1"}`)
-	}
-}
-
-func TestShadowEntries_UpdatedOnChildToolResult(t *testing.T) {
-	m := newSized()
-	m.AddTimelineEntry("main", tui.TimelineEntry{
-		Kind:     tui.KindTool,
-		ToolName: "subagent",
-		Text:     `{"task":"investigate"}`,
-		Status:   "pending",
-	})
-	m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-		Kind:      agent.EventSessionStarted,
-		SessionID: "sub-1",
-	}})
-	m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-		Kind:      agent.EventToolCallDone,
-		SessionID: "sub-1",
-		ToolName:  "shell",
-		InputJSON: `{"command":"ls"}`,
-	}})
-	m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-		Kind:      agent.EventToolResult,
-		SessionID: "sub-1",
-		Result: &agent.ToolResult{
-			Content: "file1.go\nfile2.go",
-			IsError: false,
-		},
-	}})
-
-	sv := m.Sessions()["main"]
-	shadow := sv.Timeline[1]
-	if shadow.Status != "success" {
-		t.Fatalf("shadow Status = %q, want %q", shadow.Status, "success")
-	}
-	if shadow.ToolResult != "file1.go\nfile2.go" {
-		t.Fatalf("shadow ToolResult = %q, want content", shadow.ToolResult)
 	}
 }
 
@@ -880,7 +780,8 @@ func TestCompletedSession_RejectsInput(t *testing.T) {
 	}
 	sv := m.Sessions()["sub-1"]
 	for _, e := range sv.Timeline {
-		if e.Kind == tui.KindUser {
+		// The task entry is the child's own; the typed text must not be added.
+		if e.Kind == tui.KindUser && e.Text == "hello" {
 			t.Fatal("user entry should not be added to completed session")
 		}
 	}
@@ -1101,4 +1002,78 @@ func TestApproval_NotificationLineShowsQueueDepth(t *testing.T) {
 	if !strings.Contains(view, "1 more approval(s) queued") {
 		t.Fatalf("expected queue depth notification, got:\n%s", view)
 	}
+}
+
+// subagentScene starts one subagent call in main per state and drives each
+// child to that state with agent events. A fixed clock keeps the elapsed
+// times stable: 2m10s for finished children, 38.0s for a running one.
+func subagentScene(m *tui.Model, states []string) *tui.Model {
+	main := func(ev agent.Event) {
+		ev.SessionID = "main"
+		m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: ev})
+	}
+	tasks := map[string]string{
+		"done": "Investigate the auth flow", "running": "Review guard whitelist rules",
+		"waiting": "Write tests for the new parser", "skipped": "Update the README",
+		"failed": "Fix the parser", "stopped": "Refactor the config loader", "cancelled": "Rename the session files",
+	}
+	for i, st := range states {
+		main(agent.Event{Kind: agent.EventToolCallDone, ToolCallID: fmt.Sprintf("t%d", i), ToolName: "subagent",
+			InputJSON: fmt.Sprintf(`{"task":%q}`, tasks[st])})
+	}
+	// Every child ends, or is seen running, at now.
+	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	clock := now
+	m.SetNowForTest(func() time.Time { return clock })
+	for i, st := range states {
+		id := fmt.Sprintf("t%d", i)
+		if st == "waiting" {
+			continue
+		}
+		if st == "skipped" {
+			main(agent.Event{Kind: agent.EventToolResult, ToolCallID: id,
+				Result: &agent.ToolResult{ToolUseID: id, Content: "not run: the user sent a new message"}})
+			continue
+		}
+		childID := fmt.Sprintf("main-sub-%d", i+1)
+		child := func(ev agent.Event) {
+			ev.SessionID = childID
+			m = apply(m, tui.AgentEventMsg{SessionID: childID, Ev: ev})
+		}
+		clock = now.Add(-130 * time.Second)
+		if st == "running" {
+			clock = now.Add(-38 * time.Second)
+		}
+		child(agent.Event{Kind: agent.EventSessionStarted, ParentSessionID: "main", ToolCallID: id})
+		calls := []string{`{"command":"go test ./gohome/internal/guard/"}`, `{"command":"git status"}`, `{"path":"gohome/internal/guard/guard.go"}`}
+		for j, in := range calls {
+			name := "shell"
+			if j == 2 {
+				name = "read"
+			}
+			cid := fmt.Sprintf("%s-c%d", childID, j)
+			child(agent.Event{Kind: agent.EventToolCallDone, ToolCallID: cid, ToolName: name, InputJSON: in})
+			if st != "running" || j < 2 {
+				child(agent.Event{Kind: agent.EventToolResult, ToolCallID: cid, Result: &agent.ToolResult{ToolUseID: cid, Content: "ok"}})
+			}
+		}
+		clock = now
+		child(agent.Event{Kind: agent.EventUsageUpdated, Usage: &common.Usage{InputTokens: 30000, CacheReadTokens: 9000, OutputTokens: 1000}})
+		child(agent.Event{Kind: agent.EventTurnDone, TurnStats: &agent.TurnStats{OutputTokens: 840, Elapsed: 20 * time.Second}})
+		if st == "running" {
+			continue
+		}
+		reason := map[string]string{"failed": "error"}[st]
+		if reason == "" {
+			reason = st
+		}
+		child(agent.Event{Kind: agent.EventRunDone})
+		child(agent.Event{Kind: agent.EventSessionEnded, EndReason: reason})
+		result := &agent.ToolResult{ToolUseID: id, Content: "The flow is fine."}
+		if st == "failed" {
+			result.Content, result.IsError = "context limit reached\nmore detail", true
+		}
+		main(agent.Event{Kind: agent.EventToolResult, ToolCallID: id, Result: result})
+	}
+	return m
 }

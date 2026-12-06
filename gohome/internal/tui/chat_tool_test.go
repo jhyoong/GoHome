@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func stripAll(lines []string) []string {
@@ -122,23 +123,15 @@ func TestDiffCounts(t *testing.T) {
 	}
 }
 
-func TestChat_ShadowIndent(t *testing.T) {
-	e := TimelineEntry{Kind: KindTool, ToolName: "read", Text: `{"path":"a.go"}`, ToolResult: "x", Status: "success", Shadow: true}
+func TestChat_SubagentEntryIsOneLine(t *testing.T) {
+	e := TimelineEntry{Kind: KindTool, ToolName: "subagent", Text: `{"task":"review"}`, ToolResult: "done", Status: "success", ChildSessionID: "sub-1",
+		Subagent: &subagentInfo{State: stateDone, Task: "review", Tools: 2}}
 	lines := stripAll(renderOne(e, 80))
-	if !strings.HasPrefix(lines[0], "      ● ") {
-		t.Errorf("line 0 = %q", lines[0])
+	if len(lines) != 1 || lines[0] != "  ✓ subagent  review  done · 2 tools" {
+		t.Errorf("lines = %q", lines)
 	}
-}
-
-func TestChat_SubagentDoneHint(t *testing.T) {
-	e := TimelineEntry{Kind: KindTool, ToolName: "subagent", Text: `{"task":"review"}`, ToolResult: "done", Status: "success", ChildSessionID: "sub-1"}
-	lines := stripAll(renderOne(e, 80))
-	if !strings.Contains(lines[len(lines)-1], "ctrl+→ to view") {
-		t.Errorf("last line = %q", lines[len(lines)-1])
-	}
-	e.Status, e.ToolResult = "pending", ""
-	if strings.Contains(strings.Join(stripAll(renderOne(e, 80)), "\n"), "ctrl+→") {
-		t.Error("hint shown while pending")
+	if j := strings.Join(lines, "\n"); strings.Contains(j, "ctrl+→") || strings.Contains(j, "sub-1") {
+		t.Errorf("old hint or session ID shown: %q", j)
 	}
 }
 
@@ -146,7 +139,7 @@ func TestChat_ToolTinyWidth(t *testing.T) {
 	entries := []TimelineEntry{
 		{Kind: KindTool, ToolName: "shell", Text: `{"command":"go test ./..."}`, ToolResult: fiveLines, Status: "success"},
 		{Kind: KindTool, ToolName: "edit", Text: `{"path":"a.go"}`, ToolResult: "ok", Status: "success", DiffPreview: testDiff},
-		{Kind: KindTool, ToolName: "read", Text: `{"path":"a.go"}`, ToolResult: "x\ny", Status: "success", Shadow: true},
+		{Kind: KindTool, ToolName: "read", Text: `{"path":"a.go"}`, ToolResult: "x\ny", Status: "success"},
 	}
 	for w := 5; w <= 10; w++ {
 		for _, e := range entries {
@@ -165,10 +158,65 @@ func TestChat_CountLinesMatchesRenderWithTools(t *testing.T) {
 		TimelineEntry{Kind: KindTool, ToolName: "shell", Text: `{"command":"ls"}`, ToolResult: fiveLines, Status: "success", Expanded: true},
 		TimelineEntry{Kind: KindTool, ToolName: "shell", Text: `{"command":"ls"}`, Status: "pending"},
 		TimelineEntry{Kind: KindTool, ToolName: "edit", Text: `{"path":"a.go"}`, Status: "success", DiffPreview: testDiff},
-		TimelineEntry{Kind: KindTool, ToolName: "read", Text: `{"path":"a.go"}`, ToolResult: "x\ny", Status: "success", Shadow: true},
+		TimelineEntry{Kind: KindTool, ToolName: "read", Text: `{"path":"a.go"}`, ToolResult: "x\ny", Status: "success"},
 	)
 	c := &ChatComponent{timeline: &tl, autoScroll: true, maxHeight: 0, cursor: -1}
 	if got, want := c.countLines(80), len(c.Render(80)); got != want {
 		t.Errorf("countLines = %d, len(Render) = %d", got, want)
+	}
+}
+
+func TestPreviewKeepsIndent(t *testing.T) {
+	res := "func main() {\n\tprintln(\"new\")\n}"
+	e := TimelineEntry{Kind: KindTool, ToolName: "shell", Text: `{"command":"cat main.go"}`, ToolResult: res, Status: "success"}
+	want := "    println(\"new\")"
+	if got := strings.Join(stripAll(renderOne(e, 80)), "\n"); !strings.Contains(got, want) {
+		t.Errorf("collapsed lost indent:\n%s", got)
+	}
+	e.Expanded = true
+	if got := strings.Join(stripAll(renderOne(e, 80)), "\n"); !strings.Contains(got, want) {
+		t.Errorf("expanded lost indent:\n%s", got)
+	}
+}
+
+func TestWrapKeepIndentWraps(t *testing.T) {
+	for _, l := range wrapKeepIndent("    "+strings.Repeat("word ", 20), 20) {
+		if VisualWidth(l) > 20 {
+			t.Errorf("line too wide: %q", l)
+		}
+	}
+}
+
+func TestCapToolOutput(t *testing.T) {
+	small := strings.Repeat("x", 1024)
+	if capToolOutput(small) != small {
+		t.Error("small input changed")
+	}
+	var sb strings.Builder
+	for sb.Len() < 200*1024 {
+		sb.WriteString("line of output ")
+		sb.WriteString(strings.Repeat("y", sb.Len()%37))
+		sb.WriteString("\n")
+	}
+	in := sb.String()
+	out := capToolOutput(in)
+	if len(out) > maxDisplayToolOutput+100 {
+		t.Errorf("len = %d", len(out))
+	}
+	half := maxDisplayToolOutput / 2
+	if !strings.HasPrefix(out, in[:half]) || !strings.HasSuffix(out, in[len(in)-half:]) {
+		t.Error("head or tail not kept")
+	}
+	if !strings.Contains(out, "bytes not shown") {
+		t.Error("no marker")
+	}
+}
+
+func TestCapToolOutputKeepsValidUTF8(t *testing.T) {
+	for off := 0; off < 4; off++ {
+		in := strings.Repeat("a", off) + strings.Repeat("世", 100*1024/3)
+		if out := capToolOutput(in); !utf8.ValidString(out) {
+			t.Errorf("offset %d: invalid UTF-8", off)
+		}
 	}
 }

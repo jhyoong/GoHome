@@ -130,7 +130,7 @@ func (sl *SelectListComponent) Render(width int) []string {
 		}
 
 		if sl.confirmDelete == i {
-			line = selectDeleteStyle.Render(prefix + label + "  delete? y to confirm")
+			line = selectDeleteStyle.Render(TruncateText(prefix+label+"  delete? y to confirm", width))
 			extra = nil
 		} else if i == sl.selected {
 			line = selectRow(line, width)
