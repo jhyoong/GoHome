@@ -2,23 +2,23 @@
 
 Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details.
 
+# Plan
+1. Large cleanup and refactor
+  - include the below structure and CI ( v1 dev )
+  - docs
+  - UI migration ( v1 dev 2 )
+  - Double check html gallery
+2. Add option for using the dockerfile as something to run alongside gohome ( never by default, always separated. run in docker, but probably a companion script or something to quickly setup gohome + llm endpoint locally to test )
+3. Prep for release
+
 ## Structure and CI
+
+Plan and findings: `docs/reviews/2026-12-07-cleanup-and-refactor.md` (branch `refactor/v1-cleanup`).
 
 - [ ] 102. Split `main.go`. One system prompt, one compaction config, one client builder, one `WithDefaults()`.
 - [ ] 103. Remove the dead code list.
 - [ ] 104. CI: `-race`, e2e compile check, `go mod tidy` check, `govulncheck`, tests in the release workflow, smaller size guard.
-
-## Smaller items
-
-- [x] 41. Sudo detection matches inside quoted strings.
-- [x] 71. Whitelist `web_fetch` by domain.
-- [x] 72. `web_fetch` ignores the page charset.
-
-## Testing gaps
-
-- [ ] 19. The approval-prompt control-character warning was not tested manually. Blocked: the models send control characters as escaped text (2026-12-07).
-- [x] 20. Bare `rm -rf /` forms were not run live. `inference/denylist-test.sh` runs them with a small local model in throwaway containers: 11 of 12 forms refused; the model never sends `\rm -rf /` as written.
-- [x] 105. `TestE2EShellTool` is flaky. The `exit N` result line confused the model; it is now `[exit code N]`.
+- [ ] Small cleanups from the review: test-only TUI methods, one "add user message" helper, `session.Load` returns only the session, old aliases and unused parameters.
 
 ## UI: what is left (GOAL.md item 8)
 

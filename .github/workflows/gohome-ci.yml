@@ -24,10 +24,32 @@ jobs:
         with:
           version: v2.15.0
           args: ./gohome/...
+      # The race detector needs cgo and a C compiler on Windows, so Windows
+      # runs the tests without it.
+      - name: go test -race
+        if: matrix.os != 'windows-latest'
+        run: go test -race ./gohome/...
       - name: go test
+        if: matrix.os == 'windows-latest'
         run: go test ./gohome/...
+
+  checks:
+    name: checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.26.9"
+      - name: go.mod and go.sum are tidy
+        run: go mod tidy -diff
+      - name: e2e tests compile
+        run: go vet -tags e2e ./gohome/test/e2e/
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./gohome/...
       - name: generated docs are up to date
-        if: matrix.os == 'ubuntu-latest'
         run: |
           go test ./gohome/internal/tui/ -run 'TestGallery|TestFlowchart' -gallery -flowchart
           git diff --exit-code docs/design/
@@ -57,16 +79,8 @@ jobs:
           GOOS: darwin
           GOARCH: amd64
         run: go build -ldflags "$LDFLAGS" -o dist/gohome-darwin-amd64 ./gohome/cmd/gohome
-      - name: binary size guard (<= 25 MB)
-        run: |
-          for f in dist/*; do
-            size=$(( $(wc -c < "$f") / 1024 ))
-            echo "$f size=${size}KB"
-            if [ "$size" -gt 25600 ]; then
-              echo "binary too large: $f ${size}KB > 25600KB"
-              exit 1
-            fi
-          done
+      - name: binary size guard
+        run: bash .github/scripts/size-guard.sh dist/*
       - name: upload binaries
         uses: actions/upload-artifact@v7
         with:
@@ -87,14 +101,8 @@ jobs:
           go-version: "1.26.9"
       - name: build windows/amd64
         run: go build -ldflags "-X main.version=ci-${{ github.sha }}" -o dist/gohome-windows-amd64.exe ./gohome/cmd/gohome
-      - name: binary size guard (<= 25 MB)
-        run: |
-          size=$(( $(wc -c < dist/gohome-windows-amd64.exe) / 1024 ))
-          echo "size=${size}KB"
-          if [ "$size" -gt 25600 ]; then
-            echo "binary too large: ${size}KB > 25600KB"
-            exit 1
-          fi
+      - name: binary size guard
+        run: bash .github/scripts/size-guard.sh dist/gohome-windows-amd64.exe
       - name: upload binary
         uses: actions/upload-artifact@v7
         with:
