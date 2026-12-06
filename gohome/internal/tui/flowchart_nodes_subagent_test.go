@@ -54,9 +54,9 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "shell go test ./parser/ · 900ms", Height: 30, Build: func(m *tui.Model) *tui.Model {
 				return apply(fcChildRunning()(m), tea.KeyMsg{Type: tea.KeyCtrlRight})
 			}}},
-		{ID: "s_steer", Area: "subagents", Label: "Typing in the running child's view steers the child (one message waits at a time)", Anchor: "internal/tui.(*Frontend).ChildSteerCh",
-			Screen: &fcScreen{Marker: "Steer queued", Height: 30, Build: fcChildSteer}},
-		{ID: "s_steer_late", Area: "subagents", Label: "Child finished before reading the steer: notice", Anchor: "internal/agent.(*Agent).runChild"},
+		{ID: "s_steer", Area: "subagents", Label: "Typing in the running child's view steers the child (one message waits, shown as Pending)", Anchor: "internal/tui.(*Frontend).ChildSteerCh",
+			Screen: &fcScreen{Marker: "Pending:", Height: 30, Build: fcChildSteer}},
+		{ID: "s_steer_late", Area: "subagents", Label: "Child finished before reading the steer: message goes back to the editor", Anchor: "internal/tui.(*Model).takePendingSteer"},
 		{ID: "s_end", Area: "subagents", Label: "Child ends: done, cancelled, stopped (user denied) or error", Anchor: "internal/agent.(*Agent).runChild",
 			Covers: []string{"agent-event:session_ended"}},
 		{ID: "s_done", Area: "subagents", Label: "Done: last reply returned to the parent with a resume hint", Anchor: "internal/agent.lastTextIn",

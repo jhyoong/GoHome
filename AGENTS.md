@@ -98,6 +98,6 @@ Set `GOHOME_DEBUG=1` to enable debug-level structured JSON logging to `~/.gohome
 
 ## Ways of working
 
-Investigations, reviews and findings all go into docs/reviews. Subsequent work is then refined and added to either FOLLOWUP_TASKS for future work, or TODO for work to be done next. GOAL.md is for grounding the project direction and core features. Core decisions made are recorded in ADR.md, however, this can be modified as the project grows.
+Investigations, reviews and findings all go into docs/reviews. Subsequent work is then refined and added to either FOLLOWUP_TASKS for future work, or TODO for work to be done next. GOAL.md is for grounding the project direction and core features. Core decisions made are recorded in ADR.md, however, this can be modified as the project grows. Before starting work on, always check against the ADR.md to see if there is any contradictions first.
 
 `docs/design/flowchart.html` maps every decision in the event flow, with links to TUI screens. When a change adds or changes a decision path (guard, agent loop, tool dispatch, approvals, subagents, slash commands), update the flowchart nodes in `gohome/internal/tui/flowchart_nodes_*_test.go` and regenerate `docs/design/`. Tests fail when a node's code anchor disappears or a fixed list (events, outcomes, reasons, tools, slash commands, policies) gains a value no node covers. CI fails if the generated pages are stale.

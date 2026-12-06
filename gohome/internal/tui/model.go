@@ -81,6 +81,10 @@ type SessionView struct {
 	InFlight  bool
 	Completed bool
 	Usage     common.Usage
+	// PendingSteer is a message typed during a run and sent on the steer
+	// channel that the agent has not read yet. It moves into the timeline on
+	// EventSteerDelivered, or back into the editor if the run ends first.
+	PendingSteer string
 
 	// Context-fullness warning sentinels (Task 11.16).
 	warned80 bool
@@ -461,7 +465,6 @@ func (m *Model) cancelRunWith(statusMsg string) {
 		}
 	}
 	m.denyAllApprovals()
-	m.pendingMessages = m.pendingMessages[:0]
 	// Drain any pending steer so it does not leak into the next Run call.
 	for _, ch := range []chan string{m.steerCh, m.childSteerCh} {
 		if ch != nil {
@@ -471,10 +474,51 @@ func (m *Model) cancelRunWith(statusMsg string) {
 			}
 		}
 	}
+	// Messages the model never read go back into the editor, not lost.
+	var unsent []string
+	for _, id := range m.order {
+		if sv := m.sessions[id]; sv != nil && sv.PendingSteer != "" {
+			unsent = append(unsent, sv.PendingSteer)
+			sv.PendingSteer = ""
+		}
+	}
+	unsent = append(unsent, m.pendingMessages...)
+	m.pendingMessages = m.pendingMessages[:0]
+	m.restoreToEditor(unsent...)
 	m.spinner.Stop()
 	m.statusMsg = statusMsg
 	m.chat.ScrollToBottom()
 	m.rebuildViewport()
+}
+
+// restoreToEditor puts messages that were never sent back into the editor,
+// ahead of any text already there, one per line.
+func (m *Model) restoreToEditor(texts ...string) {
+	if len(texts) == 0 {
+		return
+	}
+	if cur := m.editor.Value(); strings.TrimSpace(cur) != "" {
+		texts = append(texts, cur)
+	}
+	m.editor.SetValue(strings.Join(texts, "\n"))
+}
+
+// takePendingSteer clears the session's pending steer and returns it to the
+// editor, for when the session's run ends before the agent read it. It also
+// empties the steer channel so the text does not reach a later run.
+func (m *Model) takePendingSteer(sv *SessionView, ch chan string) {
+	if sv.PendingSteer == "" {
+		return
+	}
+	if ch != nil {
+		select {
+		case <-ch:
+		default:
+		}
+	}
+	m.restoreToEditor(sv.PendingSteer)
+	sv.PendingSteer = ""
+	m.statusMsg = "The model did not read your message; it is back in the editor"
 }
 
 // spinnerTickCmd schedules the next spinner tick unless one is already
@@ -744,7 +788,11 @@ func (m *Model) render() string {
 			below = append(below, strings.Join(popupLines, "\n"))
 		}
 	}
-	if pendingLines := m.pending.Render(m.winW); len(pendingLines) > 0 {
+	steer := ""
+	if sv := m.sessions[m.focused]; sv != nil {
+		steer = sv.PendingSteer
+	}
+	if pendingLines := m.pending.Render(m.winW, steer); len(pendingLines) > 0 {
 		below = append(below, strings.Join(pendingLines, "\n"))
 	}
 	if m.statusMsg != "" {

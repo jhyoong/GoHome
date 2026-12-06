@@ -73,15 +73,28 @@ func TestEnterInRunningChildViewSteersChild(t *testing.T) {
 		t.Errorf("main steer channel got %q", got)
 	default:
 	}
-	if m.statusMsg != "Steer queued: delivered after the current step" {
+	if m.statusMsg != "Message pending: the model reads it after the current step" {
 		t.Errorf("statusMsg = %q", m.statusMsg)
 	}
 	if got := m.editor.Value(); got != "" {
 		t.Errorf("editor = %q, want cleared", got)
 	}
+	// Pending until the agent reads it: not in the timeline yet.
+	if n := len(m.sessions[childID].Timeline); n != before {
+		t.Errorf("child timeline grew from %d to %d before delivery", before, n)
+	}
+	if got := m.sessions[childID].PendingSteer; got != "hello child" {
+		t.Errorf("PendingSteer = %q, want %q", got, "hello child")
+	}
+	m.Update(agentEventMsg{SessionID: childID, Ev: agent.Event{
+		Kind: agent.EventSteerDelivered, SessionID: childID, SteerText: "hello child",
+	}})
 	tl := m.sessions[childID].Timeline
 	if len(tl) != before+1 || tl[len(tl)-1].Kind != KindUser || tl[len(tl)-1].Text != "hello child" {
 		t.Errorf("child timeline does not end with the steer message: %+v", tl)
+	}
+	if got := m.sessions[childID].PendingSteer; got != "" {
+		t.Errorf("PendingSteer = %q after delivery, want empty", got)
 	}
 	if len(m.pendingMessages) != 0 {
 		t.Errorf("pending = %v, want empty", m.pendingMessages)
@@ -99,7 +112,7 @@ func TestEnterInChildViewSteerPending(t *testing.T) {
 	typeRunes(m, "second")
 	pressKey(m, tea.KeyEnter)
 
-	if want := "A steer message is already waiting for the subagent"; m.statusMsg != want {
+	if want := "A message is already waiting for the subagent"; m.statusMsg != want {
 		t.Errorf("statusMsg = %q, want %q", m.statusMsg, want)
 	}
 	if got := m.editor.Value(); got != "second" {

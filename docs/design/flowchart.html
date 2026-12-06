@@ -158,12 +158,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_toggle[&quot;Empty editor: expand or collapse the selected tool or thinking entry&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
   ui_readonly[&quot;Finished subagent view or replaced session: read-only&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
   ui_child[&quot;Running subagent view: steer the subagent&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
-  ui_busy[&quot;Main run active: steer #40;one waits#41;, else queue #40;max 10#41;; screen shows the queue&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
+  ui_busy[&quot;Main run active: steer #40;one waits, shown as Pending until the model reads it#41;, else queue #40;max 10#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
   click ui_busy &quot;#screen-ui_busy&quot;
   class ui_busy hasScreen
   ui_send[&quot;Idle: send to the agent&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.sendInputCmd&lt;/small&gt;&quot;]
   ui_ctrlc[&quot;Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleCtrlC&lt;/small&gt;&quot;]
-  ui_escesc[&quot;Esc Esc while running: cancel the run&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.cancelRunWith&lt;/small&gt;&quot;]
+  ui_escesc[&quot;Esc Esc while running: cancel the run; unread and queued messages go back to the editor&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.cancelRunWith&lt;/small&gt;&quot;]
   ui_slash[&quot;Slash command #40;Tab completes#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
   ui_help[&quot;/help: key and command overlay&lt;br/&gt;&lt;small&gt;internal/tui.NewHelpOverlay&lt;/small&gt;&quot;]
   click ui_help &quot;#screen-ui_help&quot;
@@ -220,7 +220,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click r_steer_q__to &quot;#area-agent_loop&quot;
   class r_steer_q__to ext
   ui_busy --&gt;|steer| r_steer_q__to
-  s_steer__to[&quot;-#gt; Subagents: Typing in the running child's view steers the child #40;one message waits at a time#41;&quot;]
+  s_steer__to[&quot;-#gt; Subagents: Typing in the running child's view steers the child #40;one message waits, shown as Pending#41;&quot;]
   click s_steer__to &quot;#area-subagents&quot;
   class s_steer__to ext
   ui_child --&gt; s_steer__to
@@ -331,6 +331,9 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class r_compact_fail hasScreen
   r_tools_q[&quot;Tool calls in the reply?&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
   r_steer_q[&quot;Steer message waiting? add it and loop&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.drainSteer&lt;/small&gt;&quot;]
+  r_steer_add[&quot;Message added to history; the TUI moves it from Pending into the chat at this point&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.deliverSteer&lt;/small&gt;&quot;]
+  click r_steer_add &quot;#screen-r_steer_add&quot;
+  class r_steer_add hasScreen
   r_done[&quot;Run done: session idle; queued messages are sent&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
   st_loop__from[&quot;Startup: Agent goroutine: wait for input, run, apply a queued session swap -#gt;&quot;]
   click st_loop__from &quot;#area-startup&quot;
@@ -340,7 +343,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click st_loop__to &quot;#area-startup&quot;
   class st_loop__to ext
   r_done --&gt; st_loop__to
-  ui_busy__from[&quot;User input: Main run active: steer #40;one waits#41;, else queue #40;max 10#41;; screen shows the queue -#gt;&quot;]
+  ui_busy__from[&quot;User input: Main run active: steer #40;one waits, shown as Pending until the model reads it#41;, else queue #40;max 10#41; -#gt;&quot;]
   click ui_busy__from &quot;#area-user_input&quot;
   class ui_busy__from ext
   ui_busy__from --&gt;|steer| r_steer_q
@@ -348,7 +351,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ui_ctrlc__from &quot;#area-user_input&quot;
   class ui_ctrlc__from ext
   ui_ctrlc__from --&gt;|cancel| r_cancelled
-  ui_escesc__from[&quot;User input: Esc Esc while running: cancel the run -#gt;&quot;]
+  ui_escesc__from[&quot;User input: Esc Esc while running: cancel the run; unread and queued messages go back to the editor -#gt;&quot;]
   click ui_escesc__from &quot;#area-user_input&quot;
   class ui_escesc__from ext
   ui_escesc__from --&gt; r_cancelled
@@ -403,13 +406,15 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class d_each__to ext
   r_tools_q --&gt;|yes| d_each__to
   r_tools_q --&gt;|no| r_steer_q
-  r_steer_q --&gt;|yes| r_estimate
+  r_steer_q --&gt;|yes| r_steer_add
+  r_steer_add --&gt; r_estimate
   r_steer_q --&gt;|no| r_done
   d_after__from[&quot;Tool dispatch: All results sent as one message; final steer check -#gt;&quot;]
   click d_after__from &quot;#area-tool_dispatch&quot;
   class d_after__from ext
   d_after__from --&gt;|plain deny| r_done
   d_after__from --&gt;|loop| r_estimate
+  d_after__from --&gt;|steer waiting| r_steer_add
   x_edit__to[&quot;-#gt; Tools: edit: diff preview shown while waiting for approval&quot;]
   click x_edit__to &quot;#area-tools&quot;
   class x_edit__to ext
@@ -559,6 +564,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click r_estimate__to &quot;#area-agent_loop&quot;
   class r_estimate__to ext
   d_after --&gt;|loop| r_estimate__to
+  r_steer_add__to[&quot;-#gt; Agent loop: Message added to history; the TUI moves it from Pending into the chat at this point&quot;]
+  click r_steer_add__to &quot;#area-agent_loop&quot;
+  class r_steer_add__to ext
+  d_after --&gt;|steer waiting| r_steer_add__to
   x_read__to[&quot;-#gt; Tools: read: returns file lines; marks the file as read&quot;]
   click x_read__to &quot;#area-tools&quot;
   class x_read__to ext
@@ -908,10 +917,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   s_view[&quot;Ctrl+Right / Ctrl+Left: open the child's own view&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
   click s_view &quot;#screen-s_view&quot;
   class s_view hasScreen
-  s_steer[&quot;Typing in the running child's view steers the child #40;one message waits at a time#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.ChildSteerCh&lt;/small&gt;&quot;]
+  s_steer[&quot;Typing in the running child's view steers the child #40;one message waits, shown as Pending#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.ChildSteerCh&lt;/small&gt;&quot;]
   click s_steer &quot;#screen-s_steer&quot;
   class s_steer hasScreen
-  s_steer_late[&quot;Child finished before reading the steer: notice&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runChild&lt;/small&gt;&quot;]
+  s_steer_late[&quot;Child finished before reading the steer: message goes back to the editor&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.takePendingSteer&lt;/small&gt;&quot;]
   s_end[&quot;Child ends: done, cancelled, stopped #40;user denied#41; or error&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runChild&lt;/small&gt;&quot;]
   s_done[&quot;Done: last reply returned to the parent with a resume hint&lt;br/&gt;&lt;small&gt;internal/agent.lastTextIn&lt;/small&gt;&quot;]
   click s_done &quot;#screen-s_done&quot;
@@ -1109,7 +1118,7 @@ look at @pars<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-ui_busy"><h2>Main run active: steer (one waits), else queue (max 10); screen shows the queue</h2>
+<section id="screen-ui_busy"><h2>Main run active: steer (one waits, shown as Pending until the model reads it), else queue (max 10)</h2>
 <p>User input · <code>internal/tui.(*Model).handleNormalKey</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main running</span><span style="background:#00005f"> </span>
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
@@ -1411,6 +1420,21 @@ Cancelled
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Compaction failed: stream ended early. Keeping the full history.</span>
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#1a1b1e;background:#d4d4d4"> </span>
+
+
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-r_steer_add"><h2>Message added to history; the TUI moves it from Pending into the chat at this point</h2>
+<p>Agent loop · <code>internal/agent.(*Agent).deliverSteer</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main running</span><span style="background:#00005f"> </span>
+  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+
+  <span style="color:#eeeeee">●</span> The test now passes.
+
+<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">also run go vet</span><span style="background:#303030">                                                             </span>
+<span style="color:#11a8cd">⠋</span> Generating...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
@@ -1729,7 +1753,7 @@ Cancelled
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-s_steer"><h2>Typing in the running child's view steers the child (one message waits at a time)</h2>
+<section id="screen-s_steer"><h2>Typing in the running child's view steers the child (one message waits, shown as Pending)</h2>
 <p>Subagents · <code>internal/tui.(*Frontend).ChildSteerCh</code> · <a href="#area-subagents">back to Subagents</a></p>
 <pre class="term" style="width:80ch">Session:  main done  <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main-sub-1 running</span><span style="background:#00005f"> </span>
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">go test ./parser/</span><span style="background:#00005f"></span><span style="color:#808080;background:#00005f"> · 900ms</span><span style="background:#00005f">                                             </span>
@@ -1739,9 +1763,9 @@ Cancelled
 
   <span style="color:#d7af5f">●</span> <span style="font-weight:bold">read</span> <span style="color:#808080">parser/parser.go</span>
     <span style="color:#585858">└</span> <span style="color:#d7af5f">running</span>
-
-  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">check lex.go too</span><span style="background:#303030">                                                            </span>
-Steer queued: delivered after the current step
+<span style="color:#666666;font-style:italic">Pending:</span>
+<span style="color:#666666;font-style:italic">  check lex.go too</span>
+Message pending: the model reads it after the current step
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 

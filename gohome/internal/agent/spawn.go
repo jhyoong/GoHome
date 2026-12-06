@@ -204,15 +204,11 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 	runErr := childAgent.Run(ctx, child)
 
 	// A steer sent after the child's last steer check must not reach the
-	// next child. Drop it and tell the user.
+	// next child. Drop it: the frontend still shows it as pending and gives
+	// it back to the user when the child's session ends.
 	if childSteer != nil {
 		select {
 		case <-childSteer:
-			a.Frontend.Emit(childID, Event{
-				Kind:      EventNotice,
-				SessionID: childID,
-				Notice:    "Steer message not delivered: the subagent had already finished.",
-			})
 		default:
 		}
 	}

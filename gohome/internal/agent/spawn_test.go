@@ -798,8 +798,8 @@ func TestSpawn_ChildReadsChildSteer(t *testing.T) {
 }
 
 // TestSpawn_DropsLateChildSteer checks that a steer that arrives after the
-// child's last steer check is not left for the next child. The child view
-// gets a notice that it was not delivered.
+// child's last steer check is not left for the next child. The agent sends
+// no delivered event for it; the frontend gives it back to the user.
 func TestSpawn_DropsLateChildSteer(t *testing.T) {
 	home := t.TempDir()
 	a := buildSpawnParent(t, oneTextTurnClient("ok"), home)
@@ -814,14 +814,10 @@ func TestSpawn_DropsLateChildSteer(t *testing.T) {
 		t.Errorf("late steer %q left in the child steer channel", s)
 	default:
 	}
-	found := false
 	for _, ev := range fe.events {
-		if ev.Kind == EventNotice && strings.Contains(ev.Notice, "not delivered") {
-			found = true
+		if ev.Kind == EventSteerDelivered {
+			t.Errorf("late steer reported as delivered: %q", ev.SteerText)
 		}
-	}
-	if !found {
-		t.Error("no notice about the undelivered steer")
 	}
 }
 

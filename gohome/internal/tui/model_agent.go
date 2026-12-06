@@ -153,6 +153,21 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		sv.warned80 = false
 		sv.warned95 = false
 
+	case agent.EventSteerDelivered:
+		// The agent added the message to the history now, so it goes into
+		// the timeline here: after the reply or tool results it followed.
+		sv.PendingSteer = ""
+		if m.statusMsg == steerPendingMsg {
+			m.statusMsg = ""
+		}
+		sv.Timeline = append(sv.Timeline, TimelineEntry{
+			Kind: KindUser,
+			Text: ev.SteerText,
+		})
+		if msg.SessionID == m.focused {
+			m.cursor = len(sv.Timeline) - 1
+		}
+
 	case agent.EventNotice:
 		sv.Timeline = append(sv.Timeline, TimelineEntry{
 			Kind: KindNotice,
@@ -187,6 +202,11 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 			}
 			// A late RunDone from a cancelled run: the next run is still going.
 			sv.InFlight = m.mainRuns > 0
+			if m.mainRuns == 0 {
+				// The run ended (for example on an error) before the agent
+				// read the message.
+				m.takePendingSteer(sv, m.steerCh)
+			}
 			if m.mainRuns == 0 && len(m.pendingMessages) > 0 {
 				combined := strings.Join(m.pendingMessages, "\n")
 				m.pendingMessages = m.pendingMessages[:0]
@@ -213,6 +233,10 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 
 	case agent.EventSessionEnded:
 		sv.InFlight = false
+		if sv.Depth > 0 {
+			// The subagent finished before it read the message.
+			m.takePendingSteer(sv, m.childSteerCh)
+		}
 		if ev.EndReason == "done" && sv.Depth == 0 {
 			sv.Completed = true
 		}

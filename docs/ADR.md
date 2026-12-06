@@ -80,7 +80,8 @@ Options considered:
 
 - Keep the current flow. A main-view steer only affects the main session. The running subagent is not interrupted. The steer is read after the current tool call ends, and every remaining tool call in that message (subagent or not) is not run.
 - The result for each skipped call is: `not run: the user sent a new message before this call started. Read it, then call this tool again if it is still needed.`
-- When the TUI accepts a steer (main view or running child view), the status reads `Steer queued: delivered after the current step`.
+- When the TUI accepts a steer (main view or running child view), the status reads `Message pending: the model reads it after the current step`. The message shows under "Pending:" below the chat, not in the chat. The agent sends `steer_delivered` when it adds the message to the history, and the TUI moves it into the chat at that point, so it never splits a reply that is still streaming. A message read after the final reply shows as a follow-up after that reply.
+- If the run is cancelled, or ends before the agent reads the message, the message goes back into the editor. On cancel, queued messages go back into the editor too.
 
 ### Consequences
 
