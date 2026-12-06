@@ -3,9 +3,9 @@ package common
 import (
 	"bufio"
 	"bytes"
-	"context"
 	"fmt"
 	"io"
+	"iter"
 	"strings"
 )
 
@@ -47,31 +47,23 @@ func splitSSELines(data []byte, atEOF bool) (int, []byte, error) {
 	return 0, nil, nil
 }
 
-// ParseSSE reads SSE from r and emits one SSEFrame per blank-line-terminated
+// SSEFrames reads SSE from r and yields one SSEFrame per blank-line-terminated
 // event. Comment lines (starting with ':') are skipped. Multiple data: lines
-// in one event are joined with "\n". The channel is closed at EOF or when ctx
-// is cancelled. On a read error, any partial event is dropped and a frame with
-// Err set is emitted last.
-func ParseSSE(ctx context.Context, r io.Reader) <-chan SSEFrame {
-	ch := make(chan SSEFrame, 16)
-	go func() {
-		defer close(ch)
-
+// in one event are joined with "\n". At EOF, a trailing event with no closing
+// blank line is yielded. On a read error, any partial event is dropped and a
+// frame with Err set is yielded last; Err wraps the read error, so errors.Is
+// still finds causes such as ErrStreamIdle.
+//
+// Frames are read only as the caller asks for them, in the caller's
+// goroutine. To stop a blocked read, close or cancel the body.
+func SSEFrames(r io.Reader) iter.Seq[SSEFrame] {
+	return func(yield func(SSEFrame) bool) {
 		scanner := bufio.NewScanner(r)
 		scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 		scanner.Split(splitSSELines)
 
 		var event string
 		var dataParts []string
-
-		send := func(f SSEFrame) bool {
-			select {
-			case ch <- f:
-				return true
-			case <-ctx.Done():
-				return false
-			}
-		}
 
 		emit := func() bool {
 			if event == "" && len(dataParts) == 0 {
@@ -80,7 +72,7 @@ func ParseSSE(ctx context.Context, r io.Reader) <-chan SSEFrame {
 			f := SSEFrame{Event: event, Data: strings.Join(dataParts, "\n")}
 			event = ""
 			dataParts = dataParts[:0]
-			return send(f)
+			return yield(f)
 		}
 
 		for scanner.Scan() {
@@ -103,12 +95,11 @@ func ParseSSE(ctx context.Context, r io.Reader) <-chan SSEFrame {
 		}
 
 		if err := scanner.Err(); err != nil {
-			send(SSEFrame{Err: fmt.Errorf("parseSSE: %w", err)})
+			yield(SSEFrame{Err: fmt.Errorf("sse: %w", err)})
 			return
 		}
 
 		// Clean EOF: emit any trailing event with no closing blank line.
 		emit()
-	}()
-	return ch
+	}
 }

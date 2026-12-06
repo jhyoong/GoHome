@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"iter"
 	"strconv"
+	"strings"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
@@ -84,7 +86,10 @@ type toolState struct {
 	argsBuf []byte
 }
 
-// translateEvents converts a channel of OpenAI sseFrames to common.StreamEvent values.
+// translateEvents reads OpenAI SSE frames and converts them to
+// common.StreamEvent values. Frames are read in the goroutine that sends the
+// events. Frames with no data are skipped, and the [DONE] sentinel ends the
+// stream.
 //
 // Text delta handling:
 //
@@ -102,7 +107,7 @@ type toolState struct {
 //	(choices empty, usage non-nil) captures token counts. On [DONE],
 //	EventTurnDone is emitted with StopReason and non-nil Usage only when
 //	a usage chunk was received.
-func translateEvents(ctx context.Context, frames <-chan sseFrame) <-chan common.StreamEvent {
+func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-chan common.StreamEvent {
 	ch := make(chan common.StreamEvent, 16)
 
 	go func() {
@@ -154,57 +159,42 @@ func translateEvents(ctx context.Context, frames <-chan sseFrame) <-chan common.
 			return true
 		}
 
-		for {
-			var frame sseFrame
-			var ok bool
-			select {
-			case frame, ok = <-frames:
-			case <-ctx.Done():
+		// turnDone emits the accumulated tool calls, then EventTurnDone.
+		turnDone := func() {
+			if !emitToolCalls() {
 				return
 			}
-			if !ok {
-				// frames channel closed without [DONE]. It counts as complete
-				// only if a finish_reason was received; otherwise the stream
-				// was cut off and any tool call arguments may be truncated.
-				if stopReason == "" {
-					if ctx.Err() == nil {
-						send(common.StreamEvent{Kind: common.EventError, Err: common.ErrStreamEndedEarly})
-					}
-					return
-				}
-				if !emitToolCalls() {
-					return
-				}
-				send(common.StreamEvent{
-					Kind:       common.EventTurnDone,
-					StopReason: stopReason,
-					Usage:      usage,
-				})
+			send(common.StreamEvent{
+				Kind:       common.EventTurnDone,
+				StopReason: stopReason,
+				Usage:      usage,
+			})
+		}
+
+		for frame := range frames {
+			if ctx.Err() != nil {
 				return
 			}
 
-			// Error frame from the parser.
-			if frame.err != nil {
-				send(common.StreamEvent{Kind: common.EventError, Err: frame.err})
+			// Read error. It keeps its type, so callers can match causes
+			// such as common.ErrStreamIdle.
+			if frame.Err != nil {
+				send(common.StreamEvent{Kind: common.EventError, Err: frame.Err})
 				return
+			}
+			if frame.Data == "" {
+				continue
 			}
 
 			// [DONE] sentinel: emit accumulated tool calls, then TurnDone.
-			if frame.done {
-				if !emitToolCalls() {
-					return
-				}
-				send(common.StreamEvent{
-					Kind:       common.EventTurnDone,
-					StopReason: stopReason,
-					Usage:      usage,
-				})
+			if strings.TrimSpace(frame.Data) == "[DONE]" {
+				turnDone()
 				return
 			}
 
 			// Parse the JSON chunk.
 			var c chunk
-			if err := json.Unmarshal([]byte(frame.data), &c); err != nil {
+			if err := json.Unmarshal([]byte(frame.Data), &c); err != nil {
 				send(common.StreamEvent{
 					Kind: common.EventError,
 					Err:  fmt.Errorf("openai: parse chunk: %w", err),
@@ -306,6 +296,18 @@ func translateEvents(ctx context.Context, frames <-chan sseFrame) <-chan common.
 				}
 			}
 		}
+
+		// The stream ended without [DONE]. It counts as complete only if a
+		// finish_reason was received; otherwise the stream was cut off and
+		// any tool call arguments may be truncated.
+		if ctx.Err() != nil {
+			return
+		}
+		if stopReason == "" {
+			send(common.StreamEvent{Kind: common.EventError, Err: common.ErrStreamEndedEarly})
+			return
+		}
+		turnDone()
 	}()
 
 	return ch

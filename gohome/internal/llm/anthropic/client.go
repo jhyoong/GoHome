@@ -90,8 +90,7 @@ func (c *Client) Stream(ctx context.Context, req common.Request) (<-chan common.
 	}, pumpEvents)
 }
 
-// pumpEvents wires parseSSE -> translateEvents for the Anthropic SSE stream.
+// pumpEvents reads the Anthropic SSE stream from body and translates it.
 func pumpEvents(ctx context.Context, body io.Reader) <-chan common.StreamEvent {
-	frames := parseSSE(ctx, body)
-	return translateEvents(ctx, frames)
+	return translateEvents(ctx, common.SSEFrames(body))
 }
