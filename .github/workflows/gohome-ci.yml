@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26.9"
+          go-version: "1.26.11"
       - name: go vet
         run: go vet ./gohome/...
       - name: golangci-lint
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26.9"
+          go-version: "1.26.11"
       - name: go.mod and go.sum are tidy
         run: go mod tidy -diff
       - name: e2e tests compile
@@ -63,7 +63,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26.9"
+          go-version: "1.26.11"
       - name: build linux/amd64
         env:
           GOOS: linux
@@ -98,7 +98,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26.9"
+          go-version: "1.26.11"
       - name: build windows/amd64
         run: go build -ldflags "-X main.version=ci-${{ github.sha }}" -o dist/gohome-windows-amd64.exe ./gohome/cmd/gohome
       - name: binary size guard
