@@ -1,0 +1,190 @@
+package agent
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
+)
+
+func textMsg(role common.Role, text string) common.Message {
+	return common.Message{Role: role, Content: []common.Block{{Kind: common.BlockText, Text: text}}}
+}
+
+// longRunHistory is enough history for a summary of "summary" to be accepted.
+func longRunHistory() []common.Message {
+	h := compactRunHistory()
+	for i := range h[:len(h)-1] {
+		h[i].Content[0].Text = strings.Repeat("w", 40)
+	}
+	return h
+}
+
+func TestEstimateTokens(t *testing.T) {
+	a, sess, _ := newTestAgent(t, &fakeClient{}, &fakeRecorder{})
+	a.System = strings.Repeat("s", 40)
+	a.Env = ""
+	sess.History = []common.Message{textMsg(common.RoleUser, strings.Repeat("u", 400))}
+
+	// No mark: system prompt and history as bytes / 4.
+	if got := a.estimateTokens(sess); got != 110 {
+		t.Errorf("no mark: got %d, want 110", got)
+	}
+
+	// Mark: the reported size plus bytes / 4 for messages added since.
+	a.markSize(sess, common.Usage{InputTokens: 500, CacheReadTokens: 100, OutputTokens: 50})
+	sess.History = append(sess.History, common.Message{Role: common.RoleTool, Content: []common.Block{
+		{Kind: common.BlockToolResult, ResultText: strings.Repeat("r", 800)},
+	}})
+	if got := a.estimateTokens(sess); got != 650+200 {
+		t.Errorf("mark: got %d, want 850", got)
+	}
+
+	// A mark from another session is ignored.
+	a.sizeMark.sessionID = "other"
+	if got := a.estimateTokens(sess); got != (40+400+800)/4 {
+		t.Errorf("other session's mark: got %d, want %d", got, (40+400+800)/4)
+	}
+
+	// A history shorter than the mark (replaced) is estimated in full.
+	a.markSize(sess, common.Usage{InputTokens: 5000})
+	sess.History = sess.History[:1]
+	if got := a.estimateTokens(sess); got != 110 {
+		t.Errorf("shorter history: got %d, want 110", got)
+	}
+}
+
+// TestRun_PreTurnCompactsAfterLargeToolResult checks that a large tool result
+// triggers compaction before the next request, even though the last reported
+// usage was small.
+func TestRun_PreTurnCompactsAfterLargeToolResult(t *testing.T) {
+	toolTurn := []common.StreamEvent{
+		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "big", InputJSON: `{}`},
+		{Kind: common.EventTurnDone, StopReason: "tool_use", Usage: &common.Usage{InputTokens: 100}},
+	}
+	summary := []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "summary"},
+		{Kind: common.EventTurnDone, StopReason: "end_turn"},
+	}
+	reply := []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "done"},
+		{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: &common.Usage{InputTokens: 200}},
+	}
+	client := &fakeClient{sequences: [][]common.StreamEvent{toolTurn, summary, reply}}
+	reg := tools.NewRegistry()
+	reg.Register(&fakeTool{name: "big", content: strings.Repeat("x", 4000)}) // about 1000 tokens
+	fe := &fakeRecorder{}
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), reg)
+	a.CompactCfg = CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.5}
+	ms := a.State.ModelSettings()
+	ms.ContextWindow = 1000
+	a.State.SetModelSettings(ms)
+	// Long enough to compact, short enough not to trigger before the first turn.
+	sess.History = longRunHistory()
+
+	if err := a.Run(context.Background(), sess); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if client.callCount != 3 {
+		t.Fatalf("Stream calls = %d, want 3 (turn, compaction, turn)", client.callCount)
+	}
+	var kinds []EventKind
+	for _, ev := range fe.events {
+		if ev.Kind == EventCompacting || ev.Kind == EventCompacted {
+			kinds = append(kinds, ev.Kind)
+		}
+	}
+	if len(kinds) != 2 || kinds[0] != EventCompacting || kinds[1] != EventCompacted {
+		t.Errorf("compaction events = %v, want [compacting compacted]", kinds)
+	}
+	// The mark was reset by the compaction and set again by the last turn.
+	if a.sizeMark.tokens != 200 || a.sizeMark.histLen != len(sess.History) {
+		t.Errorf("sizeMark = %+v, want 200 tokens at history length %d", a.sizeMark, len(sess.History))
+	}
+}
+
+func TestCompactNow(t *testing.T) {
+	summary := []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "summary"},
+		{Kind: common.EventTurnDone, StopReason: "end_turn"},
+	}
+
+	t.Run("compacts below the threshold and ignores the wait", func(t *testing.T) {
+		client := &fakeClient{sequences: [][]common.StreamEvent{summary}}
+		fe := &fakeRecorder{}
+		a, sess, _ := newTestAgent(t, client, fe)
+		sess.History = longRunHistory()
+		a.compactWait = compactWait{sessionID: sess.ID, minLen: 1000}
+
+		if err := a.CompactNow(context.Background(), sess); err != nil {
+			t.Fatalf("CompactNow: %v", err)
+		}
+		if client.callCount != 1 {
+			t.Errorf("Stream calls = %d, want 1", client.callCount)
+		}
+		last := fe.events[len(fe.events)-1]
+		if last.Kind != EventRunDone {
+			t.Errorf("last event = %s, want run_done", last.Kind)
+		}
+		if !hasEvent(fe, EventCompacted) {
+			t.Error("no compacted event")
+		}
+	})
+
+	t.Run("too short gives a notice", func(t *testing.T) {
+		client := &fakeClient{}
+		fe := &fakeRecorder{}
+		a, sess, _ := newTestAgent(t, client, fe)
+		sess.History = []common.Message{textMsg(common.RoleUser, "hi")}
+
+		if err := a.CompactNow(context.Background(), sess); err != nil {
+			t.Fatalf("CompactNow: %v", err)
+		}
+		if client.callCount != 0 {
+			t.Errorf("Stream calls = %d, want 0", client.callCount)
+		}
+		if n := noticeWith(fe, "Nothing to compact"); n != 1 {
+			t.Errorf("Nothing to compact notices = %d, want 1", n)
+		}
+	})
+
+	t.Run("failure gives a notice", func(t *testing.T) {
+		failed := []common.StreamEvent{{Kind: common.EventError, Err: errString("server said no")}}
+		client := &fakeClient{sequences: [][]common.StreamEvent{failed}}
+		fe := &fakeRecorder{}
+		a, sess, _ := newTestAgent(t, client, fe)
+		sess.History = compactRunHistory()
+
+		if err := a.CompactNow(context.Background(), sess); err != nil {
+			t.Fatalf("CompactNow: %v", err)
+		}
+		if n := noticeWith(fe, "Compaction failed: server said no"); n != 1 {
+			t.Errorf("failure notices = %d, want 1", n)
+		}
+	})
+}
+
+type errString string
+
+func (e errString) Error() string { return string(e) }
+
+func hasEvent(fe *fakeRecorder, kind EventKind) bool {
+	for _, ev := range fe.events {
+		if ev.Kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
+func noticeWith(fe *fakeRecorder, text string) int {
+	n := 0
+	for _, ev := range fe.events {
+		if ev.Kind == EventNotice && strings.Contains(ev.Notice, text) {
+			n++
+		}
+	}
+	return n
+}

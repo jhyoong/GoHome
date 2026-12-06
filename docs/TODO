@@ -9,7 +9,6 @@ Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details. 
 
 ## 3. Slow local LLMs
 
-- [ ] 96. A pre-turn size check and a `/compact` command. (The no-usage token estimate moved to follow-up 114.)
 - [ ] 81. Compaction on local-openai is flaky.
 
 ## 4. CPU and RAM (non-render)

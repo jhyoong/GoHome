@@ -25,6 +25,7 @@ const (
 	EventThinkingDone   EventKind = "thinking_done"
 	EventToolDenied     EventKind = "tool_denied"
 	EventRunDone        EventKind = "run_done"
+	EventCompacting     EventKind = "compacting"
 	EventCompacted      EventKind = "compacted"
 	EventNotice         EventKind = "notice"
 	EventToolRefused    EventKind = "tool_refused"

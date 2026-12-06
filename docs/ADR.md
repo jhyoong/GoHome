@@ -361,3 +361,32 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - After a `cd`, the prompt still names the launch folder. The model learns the new folder from the notice line in the shell result (ADR-011).
 - The note was tuned on two local models. Other models may react differently; re-check with a live test when changing the wording.
 - A custom `systemPrompt` cannot remove the block. How custom prompts and built-in sections combine is still open (see `docs/TODO`, "Other impt" 1).
+
+## ADR-013: Compaction is checked before each request, from the last reported usage plus new bytes
+
+- Date: 2026-12-06
+- Status: Implemented (branch `feat/local-llm-fixes`)
+- Review: `docs/reviews/2026-12-02-past-design-decisions.md`, 1.B1, 1.B3; follow-ups 96 and 114
+- Goal: `docs/GOAL.md` goal 4 (local LLMs) and goal 7 (context management)
+
+### Context
+
+- Compaction was checked only after a turn, from that turn's usage. Tool results are added after the turn, so one large result (a big file, long command output) could push the next request past the context window before any check ran. Local servers often fail or cut the prompt when that happens.
+- There was no way to compact on demand, and nothing on screen while a compaction ran.
+- The user's servers (LiteLLM in front of local models) return usage on every request, so the last reported usage is a good base.
+
+### Decision
+
+- There is one check, before each request (`compactIfLarge` at the top of the `Run` loop). The after-turn check is removed.
+- The size is estimated as the token count the server reported for the last request of this session, plus bytes / 4 for the messages added since. With no usable mark (after a compaction, a resume, or a session swap), the system prompt and the whole history are estimated as bytes / 4.
+- `/compact` (TUI only) runs `CompactNow` on the agent goroutine like a run: it ignores the threshold and the wait after a rejected summary, shows "Nothing to compact" when the history is too short, and is refused while a run is active. The TUI sends it as `agent.CompactRequest` on the input channel.
+- Every compaction emits `EventCompacting`; the TUI spinner shows `Compacting...`.
+- No bytes / 4 estimate for servers that send no usage (follow-up 114). No compact-and-retry after a context overflow error.
+
+### Consequences
+
+- A large tool result is caught before it is sent. If it is among the last 4 messages, compaction keeps it, so the request can still be large.
+- A run that ends with no tool calls no longer compacts at its end. The next message compacts first, so a session the user leaves is never compacted for nothing.
+- bytes / 4 is rough (code is often closer to 3 bytes per token), but it only covers the bytes added since the last real count.
+- `/compact` is not available in headless mode.
+

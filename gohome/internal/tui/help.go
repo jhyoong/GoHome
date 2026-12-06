@@ -40,6 +40,7 @@ var helpLines = []string{
 	"  /mouse        Toggle mouse tracking",
 	"  /config       Show config / edit / setup wizard",
 	"  /tokens       Show token usage",
+	"  /compact      Summarize older messages now",
 	"  /quit         Quit gohome",
 	"",
 	"CLI flags",

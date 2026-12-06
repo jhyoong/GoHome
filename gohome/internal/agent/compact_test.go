@@ -92,7 +92,7 @@ func TestCompact_KeepsRecentMessages(t *testing.T) {
 		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply4"}}},
 	}
 
-	if err := a.compact(context.Background(), sess); err != nil {
+	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact: %v", err)
 	}
 
@@ -162,7 +162,7 @@ func TestCompact_DoesNotSplitToolPair(t *testing.T) {
 		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "you're welcome"}}},
 	}
 
-	if err := a.compact(context.Background(), sess); err != nil {
+	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact: %v", err)
 	}
 
@@ -205,8 +205,8 @@ func TestCompact_TooShortNoop(t *testing.T) {
 		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}},
 	}
 
-	if err := a.compact(context.Background(), sess); err != nil {
-		t.Fatalf("compact: %v", err)
+	if err := a.compact(context.Background(), sess, false); !errors.Is(err, errNothingToCompact) {
+		t.Fatalf("compact: got %v, want errNothingToCompact", err)
 	}
 
 	// Should not have called the LLM at all.
@@ -241,7 +241,7 @@ func TestCompact_EmitsEvent(t *testing.T) {
 		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply4"}}},
 	}
 
-	if err := a.compact(context.Background(), sess); err != nil {
+	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact: %v", err)
 	}
 
@@ -280,7 +280,7 @@ func TestCompact_ErrorFromStream(t *testing.T) {
 	}
 	origLen := len(sess.History)
 
-	err := a.compact(context.Background(), sess)
+	err := a.compact(context.Background(), sess, false)
 	if err == nil {
 		t.Fatal("expected error from compact, got nil")
 	}
@@ -296,8 +296,8 @@ func TestCompact_EmptyHistoryNoop(t *testing.T) {
 	a, sess, _ := newTestAgent(t, client, fe)
 
 	sess.History = nil
-	if err := a.compact(context.Background(), sess); err != nil {
-		t.Fatalf("compact: %v", err)
+	if err := a.compact(context.Background(), sess, false); !errors.Is(err, errNothingToCompact) {
+		t.Fatalf("compact: got %v, want errNothingToCompact", err)
 	}
 
 	if len(fe.events) != 0 {
@@ -330,7 +330,7 @@ func TestCompact_PreservesStablePrefix(t *testing.T) {
 		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "recent a2"}}},
 	}
 
-	if err := a.compact(context.Background(), sess); err != nil {
+	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact: %v", err)
 	}
 
@@ -416,7 +416,7 @@ func TestCompact_StripsToolBlocks(t *testing.T) {
 		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "recent reply"}}},
 	}
 
-	if err := a.compact(context.Background(), sess); err != nil {
+	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact: %v", err)
 	}
 
@@ -461,7 +461,7 @@ func TestCompact_PrefixEndsWithToolUse(t *testing.T) {
 		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "a4"}}},
 	}
 
-	if err := a.compact(context.Background(), sess); err != nil {
+	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact: %v", err)
 	}
 
@@ -493,8 +493,8 @@ func TestCompact_TooFewForPrefix(t *testing.T) {
 		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply3"}}},
 	}
 
-	if err := a.compact(context.Background(), sess); err != nil {
-		t.Fatalf("compact: %v", err)
+	if err := a.compact(context.Background(), sess, false); !errors.Is(err, errNothingToCompact) {
+		t.Fatalf("compact: got %v, want errNothingToCompact", err)
 	}
 
 	if client.callCount != 0 {
@@ -542,7 +542,7 @@ func TestCompact_ResumedParallelToolResults(t *testing.T) {
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 	sess.History = history
 
-	if err := a.compact(context.Background(), sess); err != nil {
+	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact: %v", err)
 	}
 	assertNoOrphanToolResults(t, sess.History)
@@ -577,7 +577,7 @@ func TestCompact_SplitStepsBackOverAllToolMessages(t *testing.T) {
 		{Role: common.RoleAssistant, Content: text("welcome")},
 	}
 
-	if err := a.compact(context.Background(), sess); err != nil {
+	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact: %v", err)
 	}
 	assertNoOrphanToolResults(t, sess.History)
@@ -672,7 +672,7 @@ func TestCompact_RequestEndsWithSummaryAsk(t *testing.T) {
 			a.State = NewSessionState(sess, a.State.Writer(), client)
 
 			sess.History = append(append(append([]common.Message{}, prefix...), tt.old...), tt.recent...)
-			if err := a.compact(context.Background(), sess); err != nil {
+			if err := a.compact(context.Background(), sess, false); err != nil {
 				t.Fatalf("compact: %v", err)
 			}
 
@@ -750,7 +750,7 @@ func TestCompact_RejectsCutOffSummary(t *testing.T) {
 			a, sess, _ := newTestAgent(t, client, fe)
 			sess.History = longHistory()
 
-			if err := a.compact(context.Background(), sess); err != nil {
+			if err := a.compact(context.Background(), sess, false); err != nil {
 				t.Fatalf("compact: %v", err)
 			}
 			assertCompactRejected(t, fe, longHistory(), sess.History, "output token limit")
@@ -770,7 +770,7 @@ func TestCompact_RejectsSummaryNotShorter(t *testing.T) {
 	a, sess, _ := newTestAgent(t, client, fe)
 	sess.History = longHistory()
 
-	if err := a.compact(context.Background(), sess); err != nil {
+	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact: %v", err)
 	}
 	assertCompactRejected(t, fe, h, sess.History, "not shorter")
@@ -783,7 +783,7 @@ func TestCompact_RejectsEmptySummaryWithNotice(t *testing.T) {
 	a, sess, _ := newTestAgent(t, client, fe)
 	sess.History = longHistory()
 
-	if err := a.compact(context.Background(), sess); err != nil {
+	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact: %v", err)
 	}
 	assertCompactRejected(t, fe, longHistory(), sess.History, "empty")
@@ -801,7 +801,7 @@ func TestCompact_RejectedWaitsForNewMessages(t *testing.T) {
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 	sess.History = longHistory()
 
-	if err := a.compact(context.Background(), sess); err != nil {
+	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact 1: %v", err)
 	}
 	if client.callCount != 1 {
@@ -814,8 +814,8 @@ func TestCompact_RejectedWaitsForNewMessages(t *testing.T) {
 		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply5"}}},
 	}
 	sess.History = append(sess.History, more...)
-	if err := a.compact(context.Background(), sess); err != nil {
-		t.Fatalf("compact 2: %v", err)
+	if err := a.compact(context.Background(), sess, false); !errors.Is(err, errNothingToCompact) {
+		t.Fatalf("compact 2: got %v, want errNothingToCompact", err)
 	}
 	if client.callCount != 1 {
 		t.Fatalf("callCount = %d after 2 new messages, want 1", client.callCount)
@@ -824,7 +824,7 @@ func TestCompact_RejectedWaitsForNewMessages(t *testing.T) {
 	// Two more: the old recent messages are now in the summarized part, so
 	// compact tries again.
 	sess.History = append(sess.History, more...)
-	if err := a.compact(context.Background(), sess); err != nil {
+	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact 3: %v", err)
 	}
 	if client.callCount != 2 {
@@ -846,13 +846,13 @@ func TestCompact_RejectionIsPerSession(t *testing.T) {
 	client := &fakeClient{sequences: [][]common.StreamEvent{cutOff, good}}
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 	sess.History = longHistory()
-	if err := a.compact(context.Background(), sess); err != nil {
+	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact 1: %v", err)
 	}
 
 	other := session.NewSession("sess-other", t.TempDir(), "model", "anthropic")
 	other.History = longHistory()
-	if err := a.compact(context.Background(), other); err != nil {
+	if err := a.compact(context.Background(), other, false); err != nil {
 		t.Fatalf("compact 2: %v", err)
 	}
 	if client.callCount != 2 {
@@ -893,7 +893,11 @@ func TestRun_CompactionUsesCurrentContextWindow(t *testing.T) {
 		{"switched to small window, compaction", 1000, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			client := &fakeClient{sequences: [][]common.StreamEvent{reply, summary}}
+			seqs := [][]common.StreamEvent{reply}
+			if tc.wantCalls == 2 {
+				seqs = [][]common.StreamEvent{summary, reply}
+			}
+			client := &fakeClient{sequences: seqs}
 			a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), tools.NewRegistry())
 			a.CompactCfg = CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.5}
 			ms := a.State.ModelSettings()
@@ -902,6 +906,7 @@ func TestRun_CompactionUsesCurrentContextWindow(t *testing.T) {
 			ms.ContextWindow = tc.window // the /model switch
 			a.State.SetModelSettings(ms)
 			sess.History = compactRunHistory()
+			a.markSize(sess, common.Usage{InputTokens: 900})
 
 			if err := a.Run(context.Background(), sess); err != nil {
 				t.Fatalf("Run: %v", err)
@@ -921,7 +926,7 @@ func TestRun_CompactionErrorShowsNotice(t *testing.T) {
 		{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: &common.Usage{InputTokens: 900}},
 	}
 	failed := []common.StreamEvent{{Kind: common.EventError, Err: errors.New("server said no")}}
-	client := &fakeClient{sequences: [][]common.StreamEvent{reply, failed}}
+	client := &fakeClient{sequences: [][]common.StreamEvent{failed, reply}}
 	fe := &fakeRecorder{}
 	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
 	a.CompactCfg = CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.5}
@@ -929,6 +934,7 @@ func TestRun_CompactionErrorShowsNotice(t *testing.T) {
 	ms.ContextWindow = 1000
 	a.State.SetModelSettings(ms)
 	sess.History = compactRunHistory()
+	a.markSize(sess, common.Usage{InputTokens: 900})
 
 	if err := a.Run(context.Background(), sess); err != nil {
 		t.Fatalf("Run: %v", err)

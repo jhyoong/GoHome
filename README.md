@@ -81,8 +81,9 @@ go build -ldflags "-X main.version=v0.5.0" -o bin/gohome ./gohome/cmd/gohome
 Auto-compaction automatically summarizes your conversation history when the context window gets full, preventing the agent from hitting token limits during long sessions.
 
 **How it works:**
-- The agent monitors token usage during its run loop
-- When usage exceeds a configured threshold, it sends the full conversation history to the LLM for summarization
+- Before each request, the agent estimates its size: the token count the server reported for the last request, plus the bytes added since (mostly tool results) divided by 4. Right after a compaction, or on a resumed session, it estimates the whole history as bytes / 4.
+- When the estimate passes the configured threshold, it compacts before sending, so one large tool result cannot push the request past the context window. Older messages are sent to the LLM for summarization; the first 2 and the last 4 are kept. The spinner shows `Compacting...` while this runs.
+- `/compact` compacts the main session right away, whatever its size. It is refused while a run is active.
 - The history is replaced with a concise summary (prefixed with `[Auto-compact summary]`) that preserves:
   - Your current goal and sub-tasks
   - Key decisions and reasoning
@@ -376,6 +377,7 @@ When the input editor is empty, `Up` and `Down` arrow keys move a `>` cursor thr
 | `/yolo` | Toggles yolo mode (skip all approval prompts). Turning it on turns auto off |
 | `/auto` | Toggles auto mode (an LLM classifier approves safe tool calls). Turning it on turns yolo off |
 | `/tokens` | Opens token usage detail overlay |
+| `/compact` | Summarize older messages now (only when no run is active) |
 | `/quit` | Exits the process |
 | `/cancel` | Cancels the current LLM turn, clears pending message queue |
 | `/new` | Starts a new session. Refused while a run is active |

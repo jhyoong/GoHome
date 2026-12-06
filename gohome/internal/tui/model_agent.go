@@ -255,6 +255,13 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		} else {
 			m.spinner.SetMessage("Sending...")
 		}
+	case agent.EventCompacting:
+		if !m.spinner.Active() {
+			m.spinner.Start("Compacting...")
+			m.spinner.SetOnCancel(m.cancelRun)
+		} else {
+			m.spinner.SetMessage("Compacting...")
+		}
 	case agent.EventThinkingDelta:
 		if !m.spinner.Active() {
 			m.spinner.Start("Thinking...")

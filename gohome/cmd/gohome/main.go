@@ -138,24 +138,32 @@ func runLoop(
 		sess := a.State.Session()
 		writer := a.State.Writer()
 
-		sess.History = append(sess.History, common.Message{
-			Role: common.RoleUser,
-			Content: []common.Block{
-				{Kind: common.BlockText, Text: text},
-			},
-		})
-		writer.Emit(session.UserMessage{
-			Content: []common.Block{
-				{Kind: common.BlockText, Text: text},
-			},
-		})
+		compactOnly := text == agent.CompactRequest
+		if !compactOnly {
+			sess.History = append(sess.History, common.Message{
+				Role: common.RoleUser,
+				Content: []common.Block{
+					{Kind: common.BlockText, Text: text},
+				},
+			})
+			writer.Emit(session.UserMessage{
+				Content: []common.Block{
+					{Kind: common.BlockText, Text: text},
+				},
+			})
+		}
 
 		turnCtx, cancel := context.WithCancel(ctx)
 		turnMu.Lock()
 		*turnCancel = cancel
 		turnMu.Unlock()
 
-		runErr := a.Run(turnCtx, sess)
+		var runErr error
+		if compactOnly {
+			runErr = a.CompactNow(turnCtx, sess)
+		} else {
+			runErr = a.Run(turnCtx, sess)
+		}
 
 		turnMu.Lock()
 		*turnCancel = nil

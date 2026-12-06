@@ -2,12 +2,14 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 // CompactConfig controls automatic context compaction.
@@ -37,6 +39,108 @@ func (cfg CompactConfig) shouldCompact(usage common.Usage, contextWindow int) bo
 
 const minCompactMessages = 4
 
+// errNothingToCompact means the history is too short to summarize, or a
+// rejected summary is still holding compaction back.
+var errNothingToCompact = errors.New("the conversation is too short to compact")
+
+// sizeMark records the token count the server reported for the last request
+// of sessionID, and the history length right after that request.
+type sizeMark struct {
+	sessionID string
+	tokens    int
+	histLen   int
+}
+
+// markSize records usage as the size of sess after the turn that just ended.
+func (a *Agent) markSize(sess *session.Session, usage common.Usage) {
+	a.sizeMark = sizeMark{
+		sessionID: sess.ID,
+		tokens:    usage.InputTokens + usage.CacheReadTokens + usage.CacheWriteTokens + usage.OutputTokens,
+		histLen:   len(sess.History),
+	}
+}
+
+// estimateTokens estimates the size of the next request for sess: the last
+// reported size plus bytes / 4 for the messages added since (mostly tool
+// results). With no usable mark (after a compaction or a resume), the whole
+// history and the system prompt are estimated as bytes / 4.
+func (a *Agent) estimateTokens(sess *session.Session) int {
+	m := a.sizeMark
+	if m.sessionID == sess.ID && m.histLen > 0 && m.histLen <= len(sess.History) {
+		return m.tokens + messageBytes(sess.History[m.histLen:])/4
+	}
+	return (len(a.System) + len(a.Env) + messageBytes(sess.History)) / 4
+}
+
+// messageBytes counts the text, tool input and tool result bytes in msgs.
+func messageBytes(msgs []common.Message) int {
+	n := 0
+	for _, msg := range msgs {
+		for _, b := range msg.Content {
+			n += len(b.Text) + len(b.InputJSON) + len(b.ResultText)
+		}
+	}
+	return n
+}
+
+// compactIfLarge compacts sess before a request when the estimated request
+// size passes the compaction threshold. A failure is shown as a notice and
+// the run continues with the full history.
+func (a *Agent) compactIfLarge(ctx context.Context, sess *session.Session) {
+	est := a.estimateTokens(sess)
+	if !a.CompactCfg.shouldCompact(common.Usage{InputTokens: est}, a.State.ModelSettings().ContextWindow) {
+		return
+	}
+	err := a.compact(ctx, sess, false)
+	if err == nil || errors.Is(err, errNothingToCompact) {
+		return
+	}
+	slog.Warn("auto-compact failed, continuing with full history", "err", err)
+	// A cancel is reported by the cancel path, not as a failure.
+	if ctx.Err() == nil {
+		a.Frontend.Emit(sess.ID, Event{
+			Kind:      EventNotice,
+			SessionID: sess.ID,
+			Notice:    "Compaction failed: " + err.Error() + ". Keeping the full history.",
+		})
+	}
+}
+
+// CompactRequest is sent on the frontend input channel instead of user text
+// to ask the agent goroutine to run CompactNow (the TUI's /compact). The NUL
+// byte keeps it apart from anything a user can type.
+const CompactRequest = "\x00/compact"
+
+// CompactNow compacts sess at the user's request (/compact), whatever its
+// size. It runs like a turn: the frontend gets EventRunDone at the end.
+func (a *Agent) CompactNow(ctx context.Context, sess *session.Session) error {
+	a.State.MarkBusy()
+	defer a.State.MarkIdle()
+	defer a.Frontend.Emit(sess.ID, Event{Kind: EventRunDone, SessionID: sess.ID})
+
+	err := a.compact(tools.WithSession(ctx, sess), sess, true)
+	switch {
+	case err == nil:
+		return nil
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case errors.Is(err, errNothingToCompact):
+		a.Frontend.Emit(sess.ID, Event{
+			Kind:      EventNotice,
+			SessionID: sess.ID,
+			Notice:    "Nothing to compact: " + err.Error() + ".",
+		})
+		return nil
+	}
+	slog.Warn("compact failed", "err", err)
+	a.Frontend.Emit(sess.ID, Event{
+		Kind:      EventNotice,
+		SessionID: sess.ID,
+		Notice:    "Compaction failed: " + err.Error() + ". Keeping the full history.",
+	})
+	return nil
+}
+
 // compactWait records a rejected compaction: compact skips sessionID until its
 // history has at least minLen messages.
 type compactWait struct {
@@ -49,15 +153,17 @@ type compactWait struct {
 // last ~4 messages (recent turns) intact, summarizes everything in between,
 // and rebuilds History as: stablePrefix + summary + recentMessages.
 // Persists a Compaction event and emits an EventCompacted to the frontend.
-func (a *Agent) compact(ctx context.Context, sess *session.Session) error {
+// It returns errNothingToCompact when there is nothing to summarize. force
+// (from /compact) ignores the wait after a rejected summary.
+func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) error {
 	if len(sess.History) < minCompactMessages {
-		return nil
+		return errNothingToCompact
 	}
 	// After a rejected summary, wait until the messages kept as recent then
 	// are part of what gets summarized, so the same request is not repeated
 	// on every turn.
-	if w := a.compactWait; w.sessionID == sess.ID && len(sess.History) < w.minLen {
-		return nil
+	if w := a.compactWait; !force && w.sessionID == sess.ID && len(sess.History) < w.minLen {
+		return errNothingToCompact
 	}
 
 	prompt := a.CompactPrompt
@@ -89,7 +195,7 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session) error {
 	// Need at least: prefix + 1 message to summarize + keepCount recent
 	minRequired := prefixCount + 1 + keepCount
 	if len(sess.History) < minRequired {
-		return nil
+		return errNothingToCompact
 	}
 
 	splitIdx := len(sess.History) - keepCount
@@ -102,7 +208,7 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session) error {
 	}
 
 	if splitIdx <= prefixCount {
-		return nil
+		return errNothingToCompact
 	}
 
 	stablePrefix := make([]common.Message, prefixCount)
@@ -141,6 +247,7 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session) error {
 	if client == nil {
 		return ErrNoClient
 	}
+	a.Frontend.Emit(sess.ID, Event{Kind: EventCompacting, SessionID: sess.ID})
 	events, err := client.Stream(ctx, req)
 	if err != nil {
 		return err
@@ -203,6 +310,8 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session) error {
 	sess.History = append(sess.History, stablePrefix...)
 	sess.History = append(sess.History, summaryMsg)
 	sess.History = append(sess.History, recentMessages...)
+	// The last reported size no longer matches the history.
+	a.sizeMark = sizeMark{}
 
 	afterTokens := len(summary) / 4
 

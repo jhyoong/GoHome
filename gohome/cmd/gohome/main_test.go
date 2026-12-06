@@ -750,3 +750,74 @@ func TestCompactConfig_Defaults(t *testing.T) {
 		t.Errorf("compactConfig = %+v, want %+v", got, want)
 	}
 }
+
+// TestRunLoop_CompactRequest checks that the /compact request runs
+// CompactNow: it is not added to the history as a user message, and the
+// frontend gets a notice and RunDone.
+func TestRunLoop_CompactRequest(t *testing.T) {
+	fe := &recorderFrontend{input: make(chan string, 1)}
+	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
+	if err != nil {
+		t.Fatalf("guard compile: %v", err)
+	}
+	g := guard.NewGuard(wl, nil, nil)
+	sess := session.NewSession("test-compact", t.TempDir(), "model", "ep")
+	writer, err := session.OpenWriter(t.TempDir() + "/test.jsonl")
+	if err != nil {
+		t.Fatalf("open writer: %v", err)
+	}
+	t.Cleanup(func() { _ = writer.Close() })
+	a := &agent.Agent{
+		Tools:    tools.NewRegistry(),
+		Guard:    g,
+		Frontend: fe,
+		State:    agent.NewSessionState(sess, writer, &blockingClient{bgCtx: context.Background()}),
+		System:   "test",
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var (
+		turnMu     sync.Mutex
+		turnCancel context.CancelFunc
+	)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		runLoop(ctx, a, fe, &turnMu, &turnCancel)
+	}()
+
+	fe.input <- agent.CompactRequest
+
+	deadline := time.After(2 * time.Second)
+	for {
+		fe.mu.Lock()
+		var gotDone bool
+		var notices []string
+		for _, ev := range fe.events {
+			switch ev.Kind {
+			case agent.EventRunDone:
+				gotDone = true
+			case agent.EventNotice:
+				notices = append(notices, ev.Notice)
+			}
+		}
+		fe.mu.Unlock()
+		if gotDone {
+			if len(notices) != 1 || !strings.HasPrefix(notices[0], "Nothing to compact") {
+				t.Errorf("notices = %q, want one 'Nothing to compact' notice", notices)
+			}
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatal("timed out waiting for RunDone")
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	cancel()
+	<-done
+	if len(sess.History) != 0 {
+		t.Errorf("history = %+v, want empty (the request is not a user message)", sess.History)
+	}
+}

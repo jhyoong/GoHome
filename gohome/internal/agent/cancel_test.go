@@ -176,25 +176,15 @@ func TestRun_CancelBetweenToolCalls(t *testing.T) {
 	}
 }
 
-// cancelOnCompactClient returns turn1 on the first call. On the second call
-// (the compaction request) it cancels the run context and returns a closed
-// stream, as a cancelled HTTP stream would.
-type cancelOnCompactClient struct {
-	turn1     []common.StreamEvent
+// cancelOnStreamClient cancels the run context on every request and returns
+// a closed stream, as a cancelled HTTP stream would.
+type cancelOnStreamClient struct {
 	cancel    context.CancelFunc
 	callCount int
 }
 
-func (c *cancelOnCompactClient) Stream(_ context.Context, _ common.Request) (<-chan common.StreamEvent, error) {
+func (c *cancelOnStreamClient) Stream(_ context.Context, _ common.Request) (<-chan common.StreamEvent, error) {
 	c.callCount++
-	if c.callCount == 1 {
-		ch := make(chan common.StreamEvent, len(c.turn1))
-		for _, ev := range c.turn1 {
-			ch <- ev
-		}
-		close(ch)
-		return ch, nil
-	}
 	c.cancel()
 	ch := make(chan common.StreamEvent)
 	close(ch)
@@ -202,50 +192,34 @@ func (c *cancelOnCompactClient) Stream(_ context.Context, _ common.Request) (<-c
 }
 
 // TestRun_CancelDuringCompaction verifies that Run stops when the context is
-// cancelled during auto-compaction (FOLLOWUP #36): no tool runs, the pending
-// tool call gets a result, and Run returns context.Canceled.
+// cancelled during the pre-turn compaction (FOLLOWUP #36): no turn is sent,
+// the history is unchanged, and Run returns context.Canceled.
 func TestRun_CancelDuringCompaction(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	client := &cancelOnCompactClient{
-		turn1: []common.StreamEvent{
-			{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "write", InputJSON: `{}`},
-			{Kind: common.EventTurnDone, StopReason: "tool_use", Usage: &common.Usage{InputTokens: 900}},
-		},
-		cancel: cancel,
-	}
-
-	tool := &cancellingTool{cancel: cancel}
-	reg := tools.NewRegistry()
-	reg.Register(tool)
+	client := &cancelOnStreamClient{cancel: cancel}
 	fe := &fakeRecorder{}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), reg)
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
 	a.CompactCfg = CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.5}
 	ms := a.State.ModelSettings()
 	ms.ContextWindow = 1000
 	a.State.SetModelSettings(ms)
-
-	// Enough history for compact to send a summary request.
-	for i := 0; i < 4; i++ {
-		sess.History = append(sess.History,
-			common.Message{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "q"}}},
-			common.Message{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "a"}}},
-		)
-	}
-	sess.History = append(sess.History,
-		common.Message{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}})
+	sess.History = compactRunHistory()
+	a.markSize(sess, common.Usage{InputTokens: 900})
+	before := len(sess.History)
 
 	if err := a.Run(ctx, sess); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Run error: got %v, want context.Canceled", err)
 	}
-	if client.callCount != 2 {
-		t.Fatalf("Stream calls: got %d, want 2 (turn + compaction)", client.callCount)
+	if client.callCount != 1 {
+		t.Fatalf("Stream calls: got %d, want 1 (the compaction only)", client.callCount)
 	}
-	if tool.runs != 0 {
-		t.Errorf("tool runs: got %d, want 0", tool.runs)
+	if len(sess.History) != before {
+		t.Errorf("history length: got %d, want %d", len(sess.History), before)
 	}
-	last := sess.History[len(sess.History)-1]
-	if last.Role != common.RoleTool || len(last.Content) != 1 || last.Content[0].ResultText != "skipped: cancelled" {
-		t.Errorf("last message: %+v, want one skipped: cancelled tool result", last)
+	for _, ev := range fe.events {
+		if ev.Kind == EventNotice {
+			t.Errorf("unexpected notice %q: a cancel is not a compaction failure", ev.Notice)
+		}
 	}
 }

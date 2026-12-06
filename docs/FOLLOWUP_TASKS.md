@@ -56,7 +56,6 @@ Source: `docs/reviews/2026-12-02-past-design-decisions.md`. Section and item IDs
 
 ### Slow local LLMs (goal 4)
 93. **Spinner feedback.** Show elapsed time, live token count, retry state, compaction start and end, and "Running <tool>". Measure tok/s from the first token, and show the time to first token. [4.4.1, 1.C5]
-96. **Compaction runs only after a turn, and there is no `/compact` command.** Add a pre-turn size check and a `/compact` command. (The compaction failure notice is done. The no-usage estimate is item 114.) [1.B1-B3]
 
 ### CPU and RAM (goal 5)
 97. **Session file scans.** Each subagent spawn and `/resume` parses every session file. Find child IDs by file name. Stop listing reads early. On replay, decode only from the last compaction. [1.A4, 3.5.1, 3.5.2]

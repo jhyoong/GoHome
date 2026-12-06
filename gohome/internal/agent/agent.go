@@ -21,6 +21,8 @@ type Agent struct {
 
 	// compactWait holds back compaction after a rejected summary.
 	compactWait compactWait
+	// sizeMark is the last measured request size, for the pre-turn check.
+	sizeMark sizeMark
 
 	// Home is the gohome home directory used to compute subagent JSONL paths.
 	Home string
