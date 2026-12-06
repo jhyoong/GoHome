@@ -14,6 +14,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -46,7 +47,7 @@ func buildSpawnParent(t *testing.T, client common.Client, home string) *Agent {
 		Guard:    g,
 		Frontend: fe,
 		State:    NewSessionState(parentSess, nil, client), // no parent writer for basic Spawn test
-		System:   "parent system",
+		Prompt:   sysprompt.Prompt{Identity: "parent system"},
 		Home:     home,
 	}
 	return a
@@ -198,7 +199,7 @@ func TestSpawn_ParentWriterMarkers(t *testing.T) {
 		Guard:    g,
 		Frontend: fe,
 		State:    NewSessionState(parentSess, pw, client),
-		System:   "parent system",
+		Prompt:   sysprompt.Prompt{Identity: "parent system"},
 		Home:     home,
 	}
 
@@ -313,7 +314,7 @@ func TestSpawn_ChildJSONLHasUserMessage(t *testing.T) {
 		Guard:    g,
 		Frontend: fe,
 		State:    NewSessionState(parentSess, nil, client),
-		System:   "sys",
+		Prompt:   sysprompt.Prompt{Identity: "sys"},
 		Home:     home,
 	}
 
@@ -376,7 +377,7 @@ func TestSpawn_ChildJSONLHasSessionEnd(t *testing.T) {
 		Guard:    g,
 		Frontend: fe,
 		State:    NewSessionState(parentSess, nil, client),
-		System:   "sys",
+		Prompt:   sysprompt.Prompt{Identity: "sys"},
 		Home:     home,
 	}
 
@@ -472,7 +473,7 @@ func TestSpawn_EmitsSessionEndedOnCancel(t *testing.T) {
 		Guard:    g,
 		Frontend: fe,
 		State:    NewSessionState(parentSess, nil, client),
-		System:   "system",
+		Prompt:   sysprompt.Prompt{Identity: "system"},
 		Home:     home,
 	}
 
@@ -546,7 +547,7 @@ func TestSpawn_EndReasonCancelled(t *testing.T) {
 		Guard:    g,
 		Frontend: fe,
 		State:    NewSessionState(parentSess, nil, client),
-		System:   "system",
+		Prompt:   sysprompt.Prompt{Identity: "system"},
 		Home:     home,
 	}
 
@@ -861,7 +862,7 @@ func spawnAgentWith(t *testing.T, client common.Client, fe *fakeRecorder, g *gua
 		Guard:    g,
 		Frontend: fe,
 		State:    NewSessionState(parentSess, nil, client),
-		System:   "system",
+		Prompt:   sysprompt.Prompt{Identity: "system"},
 		Home:     home,
 	}
 }
@@ -1026,7 +1027,7 @@ func spawnParentWithWriter(t *testing.T, home string, client *capturingClient) (
 		Guard:    compileYoloGuard(t),
 		Frontend: &fakeRecorder{},
 		State:    NewSessionState(parentSess, pw, client),
-		System:   "parent system",
+		Prompt:   sysprompt.Prompt{Identity: "parent system"},
 		Home:     home,
 	}, parentPath
 }
@@ -1363,5 +1364,63 @@ func TestSpawnResumeAfterStop(t *testing.T) {
 	}
 	if msgs[3].Role != common.RoleUser || msgs[3].Content[0].Text != "more" {
 		t.Errorf("last message = %+v, want user \"more\"", msgs[3])
+	}
+}
+
+func TestSpawnOverrideReplacesIdentityOnly(t *testing.T) {
+	home := t.TempDir()
+	var reqs []common.Request
+	client := &capturingClient{
+		fakeClient: &fakeClient{sequences: textTurns("ok")},
+		onStream:   func(r common.Request) { reqs = append(reqs, r) },
+	}
+	a, _ := spawnParentWithWriter(t, home, client)
+	a.Prompt = sysprompt.Prompt{Identity: "parent id", Tools: "T", Append: "A"}
+	if _, _, err := a.Spawn(context.Background(), "task", "child id", ""); err != nil {
+		t.Fatalf("Spawn: %v", err)
+	}
+	if len(reqs) != 1 || reqs[0].System != "child id\n\nT\n\nA" {
+		t.Errorf("child system = %q, want %q", reqs[len(reqs)-1].System, "child id\n\nT\n\nA")
+	}
+}
+
+func TestResumeNoOverrideUsesParentPrompt(t *testing.T) {
+	home := t.TempDir()
+	var reqs []common.Request
+	client := &capturingClient{
+		fakeClient: &fakeClient{sequences: textTurns("a", "b")},
+		onStream:   func(r common.Request) { reqs = append(reqs, r) },
+	}
+	a, _ := spawnParentWithWriter(t, home, client)
+	if _, _, err := a.Spawn(context.Background(), "t", "", ""); err != nil {
+		t.Fatalf("Spawn: %v", err)
+	}
+	// The parent prompt changes between runs; the resumed child uses the current one.
+	a.Prompt = sysprompt.Prompt{Identity: "parent id", Append: "new rule"}
+	if _, _, err := a.Spawn(context.Background(), "more", "", "parent-sess-sub-1"); err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+	if len(reqs) != 2 || reqs[1].System != "parent id\n\nnew rule" {
+		t.Errorf("resumed system = %q, want %q", reqs[len(reqs)-1].System, "parent id\n\nnew rule")
+	}
+}
+
+func TestResumeKeepsSavedIdentityOverride(t *testing.T) {
+	home := t.TempDir()
+	var reqs []common.Request
+	client := &capturingClient{
+		fakeClient: &fakeClient{sequences: textTurns("a", "b")},
+		onStream:   func(r common.Request) { reqs = append(reqs, r) },
+	}
+	a, _ := spawnParentWithWriter(t, home, client)
+	a.Prompt = sysprompt.Prompt{Identity: "parent id", Append: "A"}
+	if _, _, err := a.Spawn(context.Background(), "t", "child id", ""); err != nil {
+		t.Fatalf("Spawn: %v", err)
+	}
+	if _, _, err := a.Spawn(context.Background(), "more", "", "parent-sess-sub-1"); err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+	if len(reqs) != 2 || reqs[1].System != "child id\n\nA" {
+		t.Errorf("resumed system = %q, want %q", reqs[len(reqs)-1].System, "child id\n\nA")
 	}
 }

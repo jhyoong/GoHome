@@ -8,7 +8,7 @@ import (
 )
 
 func str(s string) *string { return &s }
-func boolp(b bool) *bool    { return &b }
+func boolp(b bool) *bool   { return &b }
 
 // legacyDefault is the built-in prompt before it was split into sections.
 const legacyDefault = `You are gohome, an AI coding assistant. You help users with software development tasks.

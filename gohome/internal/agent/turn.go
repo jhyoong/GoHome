@@ -35,10 +35,7 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *commo
 	if ms.MaxTokens > 0 {
 		maxTokens = ms.MaxTokens
 	}
-	system := a.System
-	if a.Env != "" {
-		system += "\n\n" + a.Env
-	}
+	system := a.Prompt.Text()
 	req := common.Request{
 		Model:           ms.Name,
 		System:          system,

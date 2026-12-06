@@ -35,7 +35,7 @@ func TestTurnAppendsEnvToSystem(t *testing.T) {
 	if _, _, err := a.Turn(context.Background(), sess); err != nil {
 		t.Fatalf("Turn: %v", err)
 	}
-	a.Env = "Working directory: /x"
+	a.Prompt.Env = "Working directory: /x"
 	if _, _, err := a.Turn(context.Background(), sess); err != nil {
 		t.Fatalf("Turn: %v", err)
 	}
@@ -58,7 +58,7 @@ func TestSpawnCopiesEnvToChild(t *testing.T) {
 		onStream:   func(r common.Request) { reqs = append(reqs, r) },
 	}
 	a, _ := spawnParentWithWriter(t, home, client)
-	a.Env = "Working directory: /x"
+	a.Prompt.Env = "Working directory: /x"
 	if _, _, err := a.Spawn(context.Background(), "task", "be brief", ""); err != nil {
 		t.Fatalf("Spawn: %v", err)
 	}

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -24,9 +25,9 @@ func TestAgentStructFields(t *testing.T) {
 		Guard:    g,
 		Frontend: fe,
 		State:    NewSessionState(nil, nil, nil),
-		System:   "you are an assistant",
+		Prompt:   sysprompt.Prompt{Identity: "you are an assistant"},
 	}
-	if a.System != "you are an assistant" {
-		t.Errorf("System field: got %q", a.System)
+	if a.Prompt.Identity != "you are an assistant" {
+		t.Errorf("System field: got %q", a.Prompt.Identity)
 	}
 }

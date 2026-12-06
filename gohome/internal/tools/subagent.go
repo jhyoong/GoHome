@@ -39,7 +39,7 @@ var subagentSchema = json.RawMessage(`{
   "type": "object",
   "properties": {
     "task":          {"type": "string", "description": "The task to hand off to the subagent."},
-    "system_prompt": {"type": "string", "description": "Optional system prompt for the subagent. If omitted, the parent system prompt is inherited."},
+    "system_prompt": {"type": "string", "description": "Optional identity text for the subagent. It replaces only the identity section of the parent system prompt; tool notes, style, environment and appended instructions are kept."},
     "resume_id":     {"type": "string", "description": "ID of an earlier subagent of this session to continue. task is then the new message for it, and system_prompt is ignored."}
   },
   "required": ["task"]

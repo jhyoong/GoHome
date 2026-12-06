@@ -9,13 +9,15 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 // Spawn creates an isolated child agent for task, runs it to completion, and
 // returns the text of the child's final assistant message. When resumeID is
 // set, it continues that earlier child of this session instead: task becomes
-// the child's next user message and systemPrompt is ignored.
+// the child's next user message and systemPrompt is ignored. A
+// non-empty systemPrompt replaces only the identity section of a.Prompt.
 //
 // It satisfies the tools.SubagentSpawner interface.
 //
@@ -83,12 +85,8 @@ func (a *Agent) spawnChild(ctx context.Context, parent *session.Session, task, s
 		SystemPrompt:    systemPrompt,
 	})
 
-	// Resolve the system prompt.
-	sys := systemPrompt
-	if sys == "" {
-		sys = a.System
-	}
-	return a.runChild(ctx, parent, child, cw, ms, sys, task, false)
+	// A given system prompt replaces only the identity section.
+	return a.runChild(ctx, parent, child, cw, ms, a.Prompt.WithIdentity(systemPrompt), task, false)
 }
 
 // resumeChild loads the earlier child resumeID of parent from disk, adds task
@@ -131,18 +129,14 @@ func (a *Agent) resumeChild(ctx context.Context, parent *session.Session, task, 
 		cw.Emit(session.ModelChange{Model: ms.Name, ModelConfig: ms.ConfigName})
 	}
 
-	sys := child.SystemPrompt
-	if sys == "" {
-		sys = a.System
-	}
-	return a.runChild(ctx, parent, child, cw, ms, sys, task, true)
+	return a.runChild(ctx, parent, child, cw, ms, a.Prompt.WithIdentity(child.SystemPrompt), task, true)
 }
 
 // runChild appends task to the child's history, runs the child agent and
 // builds the result text. It closes cw. resumed marks the parent's
 // subagent_spawn line as a resume.
 func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw *session.Writer,
-	ms ModelSettings, sys, task string, resumed bool) (string, bool, error) {
+	ms ModelSettings, prompt sysprompt.Prompt, task string, resumed bool) (string, bool, error) {
 	childID := child.ID
 
 	// Add the task as the child's next user message.
@@ -174,8 +168,7 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		Guard:         a.Guard,
 		Frontend:      childFE,
 		State:         childState,
-		System:        sys,
-		Env:           a.Env,
+		Prompt:        prompt,
 		CompactCfg:    a.CompactCfg,
 		CompactPrompt: a.CompactPrompt,
 		Home:          a.Home,

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -12,10 +13,9 @@ type Agent struct {
 	Guard    *guard.Guard
 	Frontend Frontend
 	State    *SessionState
-	System   string
-	// Env is appended to System on every turn (see EnvBlock). It is kept
-	// apart so it also applies to a custom or model-supplied system prompt.
-	Env           string
+	// Prompt is the system prompt, kept as sections so a subagent can
+	// replace only the identity (see sysprompt.Prompt).
+	Prompt        sysprompt.Prompt
 	CompactCfg    CompactConfig
 	CompactPrompt string
 

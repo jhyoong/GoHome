@@ -13,6 +13,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -85,7 +86,7 @@ func newTestAgentWithGuard(t *testing.T, client common.Client, fe *fakeRecorder,
 		Guard:    g,
 		Frontend: fe,
 		State:    NewSessionState(sess, w, client),
-		System:   "system",
+		Prompt:   sysprompt.Prompt{Identity: "system"},
 	}
 	return a, sess
 }

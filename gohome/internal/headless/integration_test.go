@@ -13,6 +13,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/headless"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -55,7 +56,7 @@ func TestHeadless_EndToEnd(t *testing.T) {
 		Guard:    g,
 		Frontend: fe,
 		State:    state,
-		System:   "You are a test agent.",
+		Prompt:   sysprompt.Prompt{Identity: "You are a test agent."},
 	}
 
 	sess.History = append(sess.History, common.Message{
@@ -105,7 +106,7 @@ func TestHeadless_Interactive_MultiTurn(t *testing.T) {
 		Guard:    g,
 		Frontend: fe,
 		State:    state,
-		System:   "You are a test agent.",
+		Prompt:   sysprompt.Prompt{Identity: "You are a test agent."},
 	}
 
 	ctx := context.Background()
