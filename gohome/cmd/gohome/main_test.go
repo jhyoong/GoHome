@@ -100,16 +100,13 @@ func TestRunLoop_CancelMidTurn(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	var (
-		turnMu     sync.Mutex
-		turnCancel context.CancelFunc
-	)
+	loop := &inputLoop{a: a, fe: fe}
 
-	// Start runLoop in background.
+	// Start the input loop in background.
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runLoop(ctx, a, fe, &turnMu, &turnCancel)
+		loop.run(ctx)
 	}()
 
 	// Send user input to start a turn.
@@ -131,31 +128,30 @@ func TestRunLoop_CancelMidTurn(t *testing.T) {
 		}
 	}
 
-	// Verify turnCancel is set.
-	turnMu.Lock()
-	if turnCancel == nil {
-		t.Fatal("turnCancel should be set while turn is in flight")
+	// Verify the run has a cancel func.
+	loop.mu.Lock()
+	if loop.cancel == nil {
+		t.Fatal("cancel should be set while the run is in flight")
 	}
-	// Cancel the turn (simulating CancelSession callback).
-	turnCancel()
-	turnCancel = nil
-	turnMu.Unlock()
+	loop.mu.Unlock()
+	// Cancel the run (simulating the CancelSession callback).
+	loop.cancelRun()
 
-	// Wait for runLoop to process the cancellation and be ready for more input.
+	// Wait for the input loop to process the cancellation and be ready for more input.
 	// It should NOT exit — only the per-turn context was cancelled.
 	time.Sleep(50 * time.Millisecond)
 	select {
 	case <-done:
-		t.Fatal("runLoop exited — it should continue after a per-turn cancel")
+		t.Fatal("the input loop exited — it should continue after a per-turn cancel")
 	default:
 	}
 
-	// Verify turnCancel was cleared by runLoop.
-	turnMu.Lock()
-	if turnCancel != nil {
-		t.Error("turnCancel should be nil after turn completes")
+	// Verify the loop cleared the cancel func.
+	loop.mu.Lock()
+	if loop.cancel != nil {
+		t.Error("cancel should be nil after the run completes")
 	}
-	turnMu.Unlock()
+	loop.mu.Unlock()
 
 	// Verify frontend saw a cancelled turn_done.
 	fe.mu.Lock()
@@ -175,7 +171,7 @@ func TestRunLoop_CancelMidTurn(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(2 * time.Second):
-		t.Fatal("runLoop did not exit after process context cancel")
+		t.Fatal("the input loop did not exit after process context cancel")
 	}
 }
 
@@ -215,15 +211,12 @@ func TestConcurrentSwapAndRun(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	var (
-		turnMu     sync.Mutex
-		turnCancel context.CancelFunc
-	)
+	loop := &inputLoop{a: a, fe: fe}
 
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runLoop(ctx, a, fe, &turnMu, &turnCancel)
+		loop.run(ctx)
 	}()
 
 	// Start a turn.
@@ -266,11 +259,7 @@ func TestConcurrentSwapAndRun(t *testing.T) {
 	}
 
 	// Cancel the turn to let it finish.
-	turnMu.Lock()
-	if turnCancel != nil {
-		turnCancel()
-	}
-	turnMu.Unlock()
+	loop.cancelRun()
 
 	// Wait for DrainPending to execute.
 	time.Sleep(100 * time.Millisecond)
@@ -298,7 +287,7 @@ func TestConcurrentSwapAndRun(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(2 * time.Second):
-		t.Fatal("runLoop did not exit after process context cancel")
+		t.Fatal("the input loop did not exit after process context cancel")
 	}
 }
 
@@ -438,14 +427,11 @@ func TestRunLoop_WriteFailureIsNoticeOnce(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	var (
-		turnMu     sync.Mutex
-		turnCancel context.CancelFunc
-	)
+	loop := &inputLoop{a: a, fe: fe}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runLoop(ctx, a, fe, &turnMu, &turnCancel)
+		loop.run(ctx)
 	}()
 
 	// Two runs on the same writer: the notice must appear once.
@@ -553,14 +539,11 @@ func TestRunLoop_DeniedRunAppliesPendingSwap(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	var (
-		turnMu     sync.Mutex
-		turnCancel context.CancelFunc
-	)
+	loop := &inputLoop{a: a, fe: fe}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runLoop(ctx, a, fe, &turnMu, &turnCancel)
+		loop.run(ctx)
 	}()
 
 	fe.input <- "hello"
@@ -578,7 +561,7 @@ func TestRunLoop_DeniedRunAppliesPendingSwap(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(2 * time.Second):
-		t.Fatal("runLoop did not exit after process context cancel")
+		t.Fatal("the input loop did not exit after process context cancel")
 	}
 }
 
@@ -778,14 +761,11 @@ func TestRunLoop_CompactRequest(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	var (
-		turnMu     sync.Mutex
-		turnCancel context.CancelFunc
-	)
+	loop := &inputLoop{a: a, fe: fe}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runLoop(ctx, a, fe, &turnMu, &turnCancel)
+		loop.run(ctx)
 	}()
 
 	fe.input <- agent.CompactRequest
@@ -927,13 +907,14 @@ func TestDrainPendingSwap_FailureNotice(t *testing.T) {
 	}
 }
 
-func TestBuildPromptAppend(t *testing.T) {
+func TestSystemPromptAppend(t *testing.T) {
 	extra := "Run go vet first."
 	s := config.Settings{SystemPrompt: &config.SystemPromptConfig{Append: &extra}}
-	got := buildPrompt(s, "/work").Text()
+	prompt, _ := systemPrompt(s, "/work")
+	got := prompt.Text()
 	want := sysprompt.Build(nil, agent.EnvBlock("/work")).Text() + "\n\n" + extra
 	if got != want {
-		t.Errorf("buildPrompt = %q, want %q", got, want)
+		t.Errorf("systemPrompt = %q, want %q", got, want)
 	}
 }
 

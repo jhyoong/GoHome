@@ -80,12 +80,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_broken_headless[&quot;Global file broken, headless: exit with a hint to run gohome without --prompt&lt;br/&gt;&lt;small&gt;cmd/gohome.startupPlan&lt;/small&gt;&quot;]
   st_project_skip[&quot;Project file at fault, interactive: start without it #40;file not changed#41;, notice in the timeline; plan again with the global file only&lt;br/&gt;&lt;small&gt;cmd/gohome.startupPlan&lt;/small&gt;&quot;]
   st_repair_save[&quot;Repair save: wizard values, then valid old settings one at a time; dropped ones are listed in a notice&lt;br/&gt;&lt;small&gt;internal/config.CarryOver&lt;/small&gt;&quot;]
-  st_model[&quot;Pick the model config #40;--model or defaultModel#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
-  st_model_missing[&quot;No model configs and interactive: run the wizard; otherwise exit with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
+  st_model[&quot;Pick the model config #40;--model or defaultModel#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.pickModel&lt;/small&gt;&quot;]
+  st_model_missing[&quot;No model configs and interactive: run the wizard; otherwise exit with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.pickModel&lt;/small&gt;&quot;]
   st_validate[&quot;Check thinking and maxTokensField&lt;br/&gt;&lt;small&gt;internal/config.ResolveThinking&lt;/small&gt;&quot;]
   st_key[&quot;Resolve the API key and build the client: no apiKey or apiKeyEnv sends no auth header; apiKeyEnv naming an unset or empty variable exits with an error&lt;br/&gt;&lt;small&gt;internal/config.ResolveAPIKey&lt;/small&gt;&quot;]
   st_guard[&quot;Load whitelist and denylist; register tools&lt;br/&gt;&lt;small&gt;internal/guard.LoadDenylist&lt;/small&gt;&quot;]
-  st_resume[&quot;--resume: newest session for this directory, else a new one&lt;br/&gt;&lt;small&gt;cmd/gohome.pickResume&lt;/small&gt;&quot;]
+  st_resume[&quot;--resume: newest session for this directory, else a new one&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.openSession&lt;/small&gt;&quot;]
   st_new[&quot;New session and session file&lt;br/&gt;&lt;small&gt;internal/session.NewSession&lt;/small&gt;&quot;]
   st_split[&quot;--prompt set?&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_classifier[&quot;Set up the auto classifier; apply --yolo and --auto&lt;br/&gt;&lt;small&gt;cmd/gohome.setupClassifier&lt;/small&gt;&quot;]
@@ -93,7 +93,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_wizard[&quot;Config wizard writes settings; Keep current offers existing values; a save that would not load stays on Confirm&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.ShowStartupWizard&lt;/small&gt;&quot;]
   click st_wizard &quot;#screen-st_wizard&quot;
   class st_wizard hasScreen
-  st_loop[&quot;Agent goroutine: wait for input, run, apply a queued session swap&lt;br/&gt;&lt;small&gt;cmd/gohome.runLoop&lt;/small&gt;&quot;]
+  st_loop[&quot;Agent goroutine: wait for input, run, apply a queued session swap&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*inputLoop#41;.run&lt;/small&gt;&quot;]
   st_exit[&quot;Quit: close the session file; delete it if blank&lt;br/&gt;&lt;small&gt;internal/session.RemoveIfBlank&lt;/small&gt;&quot;]
   st_flags --&gt; st_modes
   st_modes --&gt; st_approve
@@ -442,7 +442,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click hl_single__from &quot;#area-headless&quot;
   class hl_single__from ext
   hl_single__from --&gt; r_start
-  hl_jsonl__from[&quot;Headless mode: JSONL over stdin/stdout: one run per user_message until EOF or exit -#gt;&quot;]
+  hl_jsonl__from[&quot;Headless mode: JSONL over stdin/stdout: one run per user_message until EOF or exit, with the same input loop as the TUI -#gt;&quot;]
   click hl_jsonl__from &quot;#area-headless&quot;
   class hl_jsonl__from ext
   hl_jsonl__from --&gt;|user_message| r_start
@@ -881,7 +881,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   x_path[&quot;A relative path resolves against the current shell folder #40;the guard's config dir check uses the same#41;&lt;br/&gt;&lt;small&gt;internal/tools.ResolvePath&lt;/small&gt;&quot;]
   x_shell_cap[&quot;shell output keeps the head and tail when too long&lt;br/&gt;&lt;small&gt;internal/tools.newCappedBuffer&lt;/small&gt;&quot;]
   x_shell_sudo[&quot;sudo command: password checked first #40;sudo -v#41;; wrong password clears the cached one&lt;br/&gt;&lt;small&gt;internal/tools.wrapSudoPreauth&lt;/small&gt;&quot;]
-  x_web[&quot;web_search and web_fetch are registered only when webSearch is configured&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
+  x_web[&quot;web_search and web_fetch are registered only when webSearch is configured&lt;br/&gt;&lt;small&gt;cmd/gohome.buildRegistry&lt;/small&gt;&quot;]
   x_web_search[&quot;web_search: SearXNG query&lt;br/&gt;&lt;small&gt;internal/tools.#40;WebSearchTool#41;.Execute&lt;/small&gt;&quot;]
   x_web_fetch[&quot;web_fetch: private addresses blocked; page decoded to UTF-8; text truncated at the byte limit&lt;br/&gt;&lt;small&gt;internal/tools.#40;WebFetchTool#41;.Execute&lt;/small&gt;&quot;]
   x_subagent[&quot;subagent: task required; runs a child agent&lt;br/&gt;&lt;small&gt;internal/tools.#40;*subagentTool#41;.Execute&lt;/small&gt;&quot;]
@@ -1024,7 +1024,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class ss_swapped hasScreen
   ss_swap_fail[&quot;Queued swap failed to open the new file: TUI goes back to the session still in use, with a notice #40;the old file stays open#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.drainPendingSwap&lt;/small&gt;&quot;]
   ss_writer[&quot;Messages, approvals and results are written to the session JSONL&lt;br/&gt;&lt;small&gt;internal/session.#40;*Writer#41;.Emit&lt;/small&gt;&quot;]
-  ss_write_fail[&quot;Write failed: 'session not saved' notice, once per session&lt;br/&gt;&lt;small&gt;cmd/gohome.runLoop&lt;/small&gt;&quot;]
+  ss_write_fail[&quot;Write failed: 'session not saved' notice, once per session&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*inputLoop#41;.run&lt;/small&gt;&quot;]
   ss_list[&quot;List sessions for this directory #40;subagents hidden#41;&lt;br/&gt;&lt;small&gt;internal/session.List&lt;/small&gt;&quot;]
   ss_load[&quot;Load: replay the JSONL into history; the last tool result restores the shell folder&lt;br/&gt;&lt;small&gt;internal/session.Load&lt;/small&gt;&quot;]
   ss_model[&quot;Model switch: new client and settings for the next turn&lt;br/&gt;&lt;small&gt;cmd/gohome.applyModelConfig&lt;/small&gt;&quot;]
@@ -1070,7 +1070,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_policy[&quot;Policy: deny by default, yolo with --yolo, or --approve; --auto not allowed; ask needs --prompt -&lt;br/&gt;&lt;small&gt;cmd/gohome.resolveApprove&lt;/small&gt;&quot;]
   hl_mode[&quot;--prompt - ?&lt;br/&gt;&lt;small&gt;cmd/gohome.runHeadless&lt;/small&gt;&quot;]
   hl_single[&quot;Single prompt: run once, print the final reply #40;or every event with --verbose#41;&lt;br/&gt;&lt;small&gt;internal/headless.NewFrontend&lt;/small&gt;&quot;]
-  hl_jsonl[&quot;JSONL over stdin/stdout: one run per user_message until EOF or exit&lt;br/&gt;&lt;small&gt;internal/headless.NewInteractiveFrontend&lt;/small&gt;&quot;]
+  hl_jsonl[&quot;JSONL over stdin/stdout: one run per user_message until EOF or exit, with the same input loop as the TUI&lt;br/&gt;&lt;small&gt;internal/headless.NewInteractiveFrontend&lt;/small&gt;&quot;]
   hl_events[&quot;Events written as JSON lines; tool_refused counted. Not verbose: denied calls and notices #40;retries, compaction#41; go to stderr unless --silent&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.Emit&lt;/small&gt;&quot;]
   hl_approval[&quot;Approval request from the guard&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
   hl_config[&quot;Config write and policy is not ask: refuse&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]

@@ -1,0 +1,405 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	"github.com/jhyoong/GoHome/gohome/internal/config"
+	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/llm"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
+	"github.com/jhyoong/GoHome/gohome/internal/tui"
+)
+
+// app is what the TUI and headless mode both start from: the settings, the
+// model client, the guard lists, the tools and the session.
+type app struct {
+	home     string // ~/.gohome
+	userHome string
+	cwd      string
+
+	// settings has its defaults applied (config.Settings.WithDefaults).
+	settings config.Settings
+	// globalPath and projectPath are the settings files. projectPath is ""
+	// when the project file was skipped; projectErr then says why.
+	globalPath  string
+	projectPath string
+	projectErr  error
+
+	// cfgName is the model config to start with, mc its settings and client
+	// its LLM client. client is nil when needsWizard is set.
+	cfgName string
+	mc      config.ModelConfig
+	client  common.Client
+	// needsWizard means the setup wizard runs before the first turn: there
+	// is no model config yet, or repair is set.
+	needsWizard bool
+	// repair is set when the global settings file is broken: it was backed
+	// up, and the wizard repairs it. repairCurrent holds its values.
+	repair        *tui.WizardRepair
+	repairCurrent map[string]json.RawMessage
+
+	wl       *guard.Whitelist
+	dl       *guard.Denylist
+	registry *tools.Registry
+
+	sess    *session.Session
+	writer  *session.Writer
+	resumed bool
+	// created lists the session files this process created, so blank ones
+	// are removed on exit.
+	created *createdFiles
+
+	logFile *os.File
+}
+
+// appOptions are the flags newApp needs.
+type appOptions struct {
+	userHome, cwd string
+	modelFlag     string
+	resume        bool
+	headless      bool // --prompt is set
+	logFile       *os.File
+}
+
+// newApp loads the settings and builds everything both frontends need, in
+// this order: settings, model client, whitelist, denylist, tools, session.
+// A returned error is printed after "gohome: " and ends the process.
+func newApp(o appOptions) (*app, error) {
+	a := &app{
+		home:     filepath.Join(o.userHome, ".gohome"),
+		userHome: o.userHome,
+		cwd:      o.cwd,
+		created:  &createdFiles{},
+		logFile:  o.logFile,
+	}
+
+	globalPath, err := config.DefaultGlobalPath()
+	if err != nil {
+		return nil, fmt.Errorf("cannot determine global config path: %w", err)
+	}
+	plan, err := startupPlan(globalPath, config.DefaultProjectPath(o.cwd), o.modelFlag, o.headless)
+	if err != nil {
+		return nil, fmt.Errorf("config error: %w", err)
+	}
+	a.globalPath = globalPath
+	// A skipped project file is left out of every later load.
+	a.projectPath = plan.ProjectPath
+	a.projectErr = plan.ProjectErr
+	if plan.ProjectErr != nil {
+		slog.Warn("project settings skipped", "err", plan.ProjectErr)
+	}
+	a.settings = plan.Settings.WithDefaults()
+	if plan.Repair {
+		backup, err := config.Backup(globalPath, time.Now())
+		if err != nil {
+			return nil, fmt.Errorf("config error: %v\ngohome: could not back up %s: %v", plan.LoadErr, globalPath, err)
+		}
+		a.repair = &tui.WizardRepair{LoadErr: plan.LoadErr, BackupPath: backup}
+		a.repairCurrent, _ = config.ReadObject(globalPath) // nil when not a JSON object
+		slog.Warn("settings failed to load; running the setup wizard", "err", plan.LoadErr, "backup", backup)
+	}
+
+	if err := a.pickModel(o.modelFlag, o.headless, plan.Repair); err != nil {
+		return nil, err
+	}
+
+	a.wl, err = guard.LoadWhitelist(
+		filepath.Join(a.home, "whitelist.json"),
+		filepath.Join(o.cwd, ".gohome", "whitelist.json"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("whitelist error: %w", err)
+	}
+	a.dl, err = guard.LoadDenylist(
+		filepath.Join(a.home, "denylist.json"),
+		filepath.Join(o.cwd, ".gohome", "denylist.json"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("denylist error: %w", err)
+	}
+
+	a.registry, err = buildRegistry(a.settings)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := a.openSession(o.resume); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// pickModel picks the model config to start with (--model, else
+// defaultModel) and builds its client. With no model configs in interactive
+// mode, or with repair set, the wizard runs first and no client is built.
+// startupPlan has already checked the model's thinking and maxTokensField.
+func (a *app) pickModel(modelFlag string, headless, repair bool) error {
+	a.cfgName = modelFlag
+	if a.cfgName == "" {
+		a.cfgName = a.settings.DefaultModel
+	}
+	a.needsWizard = repair
+	mc, ok := a.settings.ModelConfig[a.cfgName]
+	if !ok && !a.needsWizard {
+		switch {
+		case len(a.settings.ModelConfig) == 0 && !headless:
+			a.needsWizard = true
+		case a.cfgName == "":
+			return errors.New("no model configured. Set defaultModel in ~/.gohome/settings.json or use --model")
+		default:
+			return fmt.Errorf("model config %q not found: check ~/.gohome/settings.json", a.cfgName)
+		}
+	}
+	a.mc = mc
+	if a.needsWizard {
+		return nil
+	}
+	client, _, err := newClient(a.settings, a.cfgName)
+	if err != nil {
+		if errors.Is(err, config.ErrAPIKeyEnvNotSet) {
+			return fmt.Errorf("%w\n  Set the variable, or remove apiKeyEnv if the server needs no key", err)
+		}
+		return err
+	}
+	a.client = client
+	return nil
+}
+
+// openSession loads the newest session of this folder with --resume, or
+// starts a new one, and opens its file. A fresh session's file gets
+// session_start; a resumed one is appended to.
+func (a *app) openSession(resume bool) error {
+	var path string
+	if resume {
+		loaded, resumePath, err := pickResume(a.home, a.cwd)
+		switch {
+		case err != nil:
+			slog.Warn("resume: failed to load sessions, starting fresh", "err", err)
+		case loaded == nil:
+			slog.Info("resume: no previous sessions found, starting fresh")
+		default:
+			a.sess = loaded
+			path = resumePath
+			a.resumed = true
+			fmt.Fprintf(os.Stderr, "gohome: resuming session %s (%s)\n", loaded.ID, resumePath)
+			slog.Info("resuming session", "id", loaded.ID, "path", resumePath)
+		}
+	}
+	if a.sess == nil {
+		a.sess = session.NewSession(session.NewID(), a.cwd, a.mc.ModelName, a.cfgName)
+		path = session.SessionPath(a.home, a.cwd, a.sess.ID, time.Now().UTC())
+		a.created.add(path)
+	}
+
+	// OpenWriter uses O_APPEND, so a resumed session appends to its file.
+	w, err := session.OpenWriter(path)
+	if err != nil {
+		return fmt.Errorf("cannot open session writer: %w", err)
+	}
+	a.writer = w
+	if !a.resumed {
+		w.Emit(session.SessionStart{
+			ID:          a.sess.ID,
+			ParentID:    a.sess.ParentID,
+			CWD:         a.cwd,
+			Model:       a.mc.ModelName,
+			ModelConfig: a.cfgName,
+			Depth:       a.sess.Depth,
+			StartedAt:   a.sess.StartedAt,
+		})
+	}
+	return nil
+}
+
+// buildRegistry registers the tools for settings s. web_search and
+// web_fetch are registered only when webSearch is configured.
+func buildRegistry(s config.Settings) (*tools.Registry, error) {
+	registry := tools.NewRegistry()
+	registry.Register(tools.ReadTool{})
+	registry.Register(tools.WriteTool{})
+	registry.Register(tools.EditTool{})
+	registry.Register(tools.ShellTool{
+		DefaultTimeoutMs: s.ShellTimeoutMs,
+		MaxTimeoutMs:     s.MaxShellTimeoutMs,
+
+		AllowCdOutsideProject: s.ShellAllowCdOutsideProject,
+	})
+	if ws := s.WebSearch; ws != nil {
+		if err := ws.Validate(); err != nil {
+			return nil, fmt.Errorf("webSearch config error: %w", err)
+		}
+		ua := "gohome/" + version
+		registry.Register(tools.WebSearchTool{
+			Backend:    tools.NewSearXNG(ws.BaseURL, ua, config.DefaultWebTimeout),
+			MaxResults: ws.MaxResults,
+		})
+		registry.Register(tools.WebFetchTool{MaxBytes: ws.FetchMaxBytes, UserAgent: ua, Timeout: config.DefaultWebTimeout})
+	}
+	return registry, nil
+}
+
+// newClient builds the LLM client for model config name in s. It is the
+// only place a client is built: at startup, for /model, after the setup
+// wizard, and for autoMode.model.
+func newClient(s config.Settings, name string) (common.Client, config.ModelConfig, error) {
+	mc, ok := s.ModelConfig[name]
+	if !ok {
+		return nil, mc, fmt.Errorf("model config %q not found", name)
+	}
+	key, err := config.ResolveAPIKey(mc)
+	if err != nil {
+		return nil, mc, fmt.Errorf("model config %q: %w", name, err)
+	}
+	client, err := llm.New(mc, key, s.Retry)
+	if err != nil {
+		return nil, mc, fmt.Errorf("model config %q: cannot create LLM client: %w", name, err)
+	}
+	return client, mc, nil
+}
+
+// activateModel builds the client for model config name in s and makes it
+// the active model in state (/model, and after the setup wizard). It returns
+// the model config and its context window.
+func activateModel(state *agent.SessionState, s config.Settings, name string) (config.ModelConfig, int, error) {
+	client, mc, err := newClient(s, name)
+	if err != nil {
+		return mc, 0, err
+	}
+	ctxWin, err := applyModelConfig(state, name, mc, client)
+	return mc, ctxWin, err
+}
+
+// applyModelConfig makes cfg (named name) the active model: it sets the
+// client and the model settings on state. Unset maxTokens gets the startup
+// default; thinking is resolved and checked by config.ResolveThinking. On an
+// invalid config (including a missing contextWindow) it returns an error and
+// leaves state unchanged. It returns the context window.
+func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelConfig, client common.Client) (int, error) {
+	thinking, thinkingBudget, err := config.ResolveThinking(name, cfg)
+	if err != nil {
+		return 0, err
+	}
+	if err := config.ValidateMaxTokensField(name, cfg); err != nil {
+		return 0, err
+	}
+	if cfg.ContextWindow <= 0 {
+		return 0, fmt.Errorf("model config %q: contextWindow is required (the model's context window in tokens)", name)
+	}
+	maxTokens := cfg.MaxTokens
+	if maxTokens <= 0 {
+		maxTokens = config.DefaultMaxTokens
+	}
+	state.SetClientAndModel(client, agent.ModelSettings{
+		Name:            cfg.ModelName,
+		ConfigName:      name,
+		MaxTokens:       maxTokens,
+		Thinking:        thinking,
+		ThinkingBudget:  thinkingBudget,
+		ReasoningEffort: cfg.ReasoningEffort,
+		ContextWindow:   cfg.ContextWindow,
+	})
+	return cfg.ContextWindow, nil
+}
+
+// systemPrompt returns the system prompt for settings s with the
+// environment block for cwd, and its display text (/systemprompt and
+// --show-system-prompt).
+func systemPrompt(s config.Settings, cwd string) (sysprompt.Prompt, string) {
+	env := agent.EnvBlock(cwd)
+	return sysprompt.Build(s.SystemPrompt, env), sysprompt.Describe(s.SystemPrompt, env)
+}
+
+// compactConfig builds the agent's auto-compaction settings from s, which
+// has its defaults applied (config.Settings.WithDefaults). The context
+// window is not part of it: the agent reads it from the active model
+// settings, so /model updates it.
+func compactConfig(s config.Settings) agent.CompactConfig {
+	return agent.CompactConfig{
+		Enabled:    s.AutoCompact,
+		Mode:       s.AutoCompactMode,
+		TriggerPct: s.AutoCompactPct,
+		Leftover:   s.AutoCompactLeftover,
+		Prompt:     s.AutoCompactPrompt,
+	}
+}
+
+// newAgent builds the agent for frontend fe and guard g, with the subagent
+// tool registered. state holds the session and the active model.
+func (a *app) newAgent(fe agent.Frontend, g *guard.Guard, state *agent.SessionState) *agent.Agent {
+	prompt, _ := systemPrompt(a.settings, a.cwd)
+	ag := &agent.Agent{
+		Tools:      a.registry,
+		Guard:      g,
+		Frontend:   fe,
+		State:      state,
+		Prompt:     prompt,
+		CompactCfg: compactConfig(a.settings),
+		Home:       a.home,
+	}
+	ag.RegisterSubagentTool()
+	return ag
+}
+
+// newGuard builds the guard for frontend fe, with the config folders that
+// writes may not touch without a prompt.
+func (a *app) newGuard(fe guard.Frontend) *guard.Guard {
+	g := guard.NewGuard(a.wl, fe, a.dl)
+	g.SetConfigDirs(a.home, filepath.Join(a.cwd, ".gohome"))
+	return g
+}
+
+// repairHint is added to a broken-settings error in headless mode.
+const repairHint = "run gohome without --prompt to repair it with the setup wizard"
+
+// startupDecision is what main does with the settings at start.
+type startupDecision struct {
+	Settings config.Settings
+	// Repair is set when the global settings file is broken: main backs it
+	// up and runs the setup wizard. Settings then holds the defaults plus
+	// the project file.
+	Repair  bool
+	LoadErr error // the error that made the global file count as broken
+	// ProjectPath is the project settings file in use. It is empty when
+	// the project file was skipped, and ProjectErr then holds the reason.
+	ProjectPath string
+	ProjectErr  error
+}
+
+// startupPlan loads the settings and decides how to start. A broken global
+// file means repair in interactive mode, and an error with a hint in
+// headless mode. In interactive mode a broken project file is skipped
+// (never changed) when the global file works, or can be repaired, without
+// it. Any other failure is returned as an error.
+func startupPlan(globalPath, projectPath, modelFlag string, headless bool) (startupDecision, error) {
+	s, broken, err := config.DiagnoseStartup(globalPath, projectPath, modelFlag)
+	if err == nil {
+		return startupDecision{Settings: s, ProjectPath: projectPath}, nil
+	}
+	if !broken && !headless && projectPath != "" {
+		if d, gerr := startupPlan(globalPath, "", modelFlag, false); gerr == nil {
+			d.ProjectErr = err
+			return d, nil
+		}
+	}
+	if !broken {
+		return startupDecision{}, err
+	}
+	if headless {
+		return startupDecision{}, fmt.Errorf("%w\n  %s", err, repairHint)
+	}
+	ps, perr := config.Load("", projectPath)
+	if perr != nil {
+		return startupDecision{}, err
+	}
+	return startupDecision{Settings: ps, Repair: true, LoadErr: err, ProjectPath: projectPath}, nil
+}
