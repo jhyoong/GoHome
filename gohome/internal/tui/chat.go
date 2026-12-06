@@ -241,7 +241,24 @@ func (c *ChatComponent) entryLines(e *TimelineEntry, maxWidth int) []string {
 	return e.cachedLines
 }
 
+// sepSubagent is the separator kind of a subagent tool entry. Consecutive
+// subagent lines sit together with no blank line between them.
+const sepSubagent = "tool:subagent"
+
+// sepKind returns the kind of e as the separator rule sees it.
+func sepKind(e *TimelineEntry) string {
+	if e.Kind == KindTool && e.ToolName == "subagent" {
+		return sepSubagent
+	}
+	return e.Kind
+}
+
+// needsSeparator reports whether a blank line goes before an entry of
+// separator kind kind (see sepKind) after one of lastVisibleKind.
 func needsSeparator(kind, lastVisibleKind string) bool {
+	if kind == sepSubagent && lastVisibleKind == sepSubagent {
+		return false
+	}
 	return kind != KindStats && lastVisibleKind != KindThinking
 }
 

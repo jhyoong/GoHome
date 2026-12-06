@@ -11,7 +11,7 @@ type chatLayout struct {
 	sepBefore []bool
 	total     int
 
-	kinds []string // entry kinds the layout was built from
+	kinds []string // separator kinds (sepKind) the layout was built from
 	from  int      // first entry recounted by the last revalidation
 }
 
@@ -40,7 +40,7 @@ func (c *ChatComponent) layout(width int) *chatLayout {
 	from := 0
 	for from < len(l.counts) && from < len(tl) {
 		e := &tl[from]
-		if !e.cacheValid(width) || len(e.cachedLines) != l.counts[from] || e.Kind != l.kinds[from] {
+		if !e.cacheValid(width) || len(e.cachedLines) != l.counts[from] || sepKind(e) != l.kinds[from] {
 			break
 		}
 		from++
@@ -73,18 +73,18 @@ func (c *ChatComponent) layout(width int) *chatLayout {
 		e := &tl[i]
 		n := c.entryLineCount(e, width)
 		sep := false
-		if n > 0 && hasOutput && needsSeparator(e.Kind, last) {
+		if n > 0 && hasOutput && needsSeparator(sepKind(e), last) {
 			sep = true
 			line++
 		}
 		l.starts = append(l.starts, line)
 		l.counts = append(l.counts, n)
 		l.sepBefore = append(l.sepBefore, sep)
-		l.kinds = append(l.kinds, e.Kind)
+		l.kinds = append(l.kinds, sepKind(e))
 		line += n
 		if n > 0 {
 			hasOutput = true
-			last = e.Kind
+			last = sepKind(e)
 		}
 	}
 	l.total = line

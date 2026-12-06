@@ -242,6 +242,10 @@ type Model struct {
 	// spinnerTicking is true while a spinner tick is scheduled. It ensures only
 	// one tick chain runs at a time.
 	spinnerTicking bool
+
+	// now is the clock for subagent start, end and elapsed times. Tests set
+	// a fixed clock so the lines are stable.
+	now func() time.Time
 }
 
 // renderThrottleMsg fires when a deferred render is due.
@@ -289,6 +293,7 @@ func New(fe *Frontend, sessionID string) *Model {
 		termProgram:    os.Getenv("TERM_PROGRAM"),
 		goos:           runtime.GOOS,
 		contextWindow:  config.DefaultContextWindow,
+		now:            time.Now,
 		contextWarnPct: config.DefaultContextWarnPct,
 		contextCritPct: config.DefaultContextCritPct,
 		editor:         NewEditor(80, 24),

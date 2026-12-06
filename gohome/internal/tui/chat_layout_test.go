@@ -18,6 +18,10 @@ func TestChat_SeparatorRule(t *testing.T) {
 		{KindStats, KindTool, false},
 		{KindTool, KindAssistant, true},
 		{KindThinking, KindUser, true},
+		{sepSubagent, sepSubagent, false},
+		{sepSubagent, KindTool, true},
+		{KindTool, sepSubagent, true},
+		{KindStats, sepSubagent, false},
 	}
 	for _, c := range cases {
 		if got := needsSeparator(c.kind, c.last); got != c.want {
@@ -97,14 +101,14 @@ func manualLayout(c *ChatComponent, width int) (starts []int, total int) {
 	for i := range *c.timeline {
 		e := &(*c.timeline)[i]
 		n := len(c.renderEntry(e, width))
-		if n > 0 && hasOutput && needsSeparator(e.Kind, last) {
+		if n > 0 && hasOutput && needsSeparator(sepKind(e), last) {
 			total++
 		}
 		starts = append(starts, total)
 		total += n
 		if n > 0 {
 			hasOutput = true
-			last = e.Kind
+			last = sepKind(e)
 		}
 	}
 	return starts, total

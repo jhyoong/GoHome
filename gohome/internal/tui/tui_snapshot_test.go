@@ -947,8 +947,8 @@ func TestApproval_NotificationLineShowsQueueDepth(t *testing.T) {
 }
 
 // subagentScene starts one subagent call in main per state and drives each
-// child to that state with agent events. Finished children get fixed start
-// and end times so the elapsed time is stable.
+// child to that state with agent events. A fixed clock keeps the elapsed
+// times stable: 2m10s for finished children, 38.0s for a running one.
 func subagentScene(m *tui.Model, states []string) *tui.Model {
 	main := func(ev agent.Event) {
 		ev.SessionID = "main"
@@ -963,7 +963,10 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 		main(agent.Event{Kind: agent.EventToolCallDone, ToolCallID: fmt.Sprintf("t%d", i), ToolName: "subagent",
 			InputJSON: fmt.Sprintf(`{"task":%q}`, tasks[st])})
 	}
-	start := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	// Every child ends, or is seen running, at now.
+	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	clock := now
+	m.SetNowForTest(func() time.Time { return clock })
 	for i, st := range states {
 		id := fmt.Sprintf("t%d", i)
 		if st == "waiting" {
@@ -979,6 +982,10 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 			ev.SessionID = childID
 			m = apply(m, tui.AgentEventMsg{SessionID: childID, Ev: ev})
 		}
+		clock = now.Add(-130 * time.Second)
+		if st == "running" {
+			clock = now.Add(-38 * time.Second)
+		}
 		child(agent.Event{Kind: agent.EventSessionStarted, ParentSessionID: "main", ToolCallID: id})
 		calls := []string{`{"command":"go test ./gohome/internal/guard/"}`, `{"command":"git status"}`, `{"path":"gohome/internal/guard/guard.go"}`}
 		for j, in := range calls {
@@ -992,6 +999,7 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 				child(agent.Event{Kind: agent.EventToolResult, ToolCallID: cid, Result: &agent.ToolResult{ToolUseID: cid, Content: "ok"}})
 			}
 		}
+		clock = now
 		child(agent.Event{Kind: agent.EventUsageUpdated, Usage: &common.Usage{InputTokens: 30000, CacheReadTokens: 9000, OutputTokens: 1000}})
 		child(agent.Event{Kind: agent.EventTurnDone, TurnStats: &agent.TurnStats{OutputTokens: 840, Elapsed: 20 * time.Second}})
 		if st == "running" {
@@ -1003,8 +1011,6 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 		}
 		child(agent.Event{Kind: agent.EventRunDone})
 		child(agent.Event{Kind: agent.EventSessionEnded, EndReason: reason})
-		sv := m.Sessions()[childID]
-		sv.StartedAt, sv.EndedAt = start, start.Add(130*time.Second)
 		result := &agent.ToolResult{ToolUseID: id, Content: "The flow is fine."}
 		if st == "failed" {
 			result.Content, result.IsError = "context limit reached\nmore detail", true

@@ -216,14 +216,14 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		childSV.InFlight = true
 		// A resumed child gets a live view again; its timeline is kept.
 		childSV.Completed = false
-		childSV.StartedAt = time.Now()
+		childSV.StartedAt = m.now()
 		childSV.EndedAt = time.Time{}
 		childSV.EndReason = ""
 		m.linkChild(ev)
 
 	case agent.EventSessionEnded:
 		sv.InFlight = false
-		sv.EndedAt = time.Now()
+		sv.EndedAt = m.now()
 		sv.EndReason = ev.EndReason
 		if sv.Depth > 0 {
 			// The subagent finished before it read the message.

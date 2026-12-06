@@ -54,7 +54,7 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 		{ID: "s_skipped", Area: "subagents", Label: "Call never started (steered, denied at approval, or cancelled while waiting): – skipped with a reason", Anchor: "internal/tui.skipReason",
 			Screen: &fcScreen{Marker: "skipped · steered before it started", Height: 30, Build: fcSubagentScene("done", "running", "waiting", "skipped")}},
 		{ID: "s_line_end", Area: "subagents", Label: "Child ended: ✓ done, ✗ failed with a reason, ■ stopped (you denied a call), ■ cancelled", Anchor: "internal/tui.(*Model).subagentStateOf",
-			Screen: &fcScreen{Marker: "stopped · 3 tools · 130.0s · you denied a call", Height: 30, Build: fcSubagentScene("failed", "stopped", "cancelled")}},
+			Screen: &fcScreen{Marker: "stopped · 3 tools · 2m10s · you denied a call", Height: 30, Build: fcSubagentScene("failed", "stopped", "cancelled")}},
 		{ID: "s_approval", Area: "subagents", Label: "Child approval prompts open in whichever view is focused", Anchor: "internal/tui.(*Model).handleApprovalReq",
 			Screen: &fcScreen{Marker: "[main-sub-1] shell:", Height: 30, Build: func(m *tui.Model) *tui.Model {
 				return fcApproval(childApproval)(fcChildRunning()(m))
@@ -124,6 +124,10 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 // the child one finished and one running tool call.
 func fcChildRunning() func(*tui.Model) *tui.Model {
 	return func(m *tui.Model) *tui.Model {
+		// A fixed clock: the child started 12s before now, so its line is stable.
+		now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+		clock := now.Add(-12 * time.Second)
+		m.SetNowForTest(func() time.Time { return clock })
 		m = fcEvents(agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "subagent",
 			InputJSON: `{"task":"find why TestParseEmpty fails"}`})(m)
 		child := func(ev agent.Event) {
@@ -131,6 +135,7 @@ func fcChildRunning() func(*tui.Model) *tui.Model {
 			m = apply(m, tui.AgentEventMsg{SessionID: fcChild, Ev: ev})
 		}
 		child(agent.Event{Kind: agent.EventSessionStarted, ParentSessionID: "main", ToolCallID: "t1"})
+		clock = now
 		child(agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "c1", ToolName: "shell", InputJSON: fcShellIn})
 		child(agent.Event{Kind: agent.EventToolResult, ToolCallID: "c1",
 			Result: &agent.ToolResult{ToolUseID: "c1", Content: fcShellOut, IsError: true, Duration: 900 * time.Millisecond}})

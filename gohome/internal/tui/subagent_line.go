@@ -65,11 +65,14 @@ func (m *Model) subagentInfoFor(parentID string, e *TimelineEntry) subagentInfo 
 	}
 	info.Tools = len(tools)
 
-	switch {
-	case child.InFlight && !child.StartedAt.IsZero():
-		// Whole seconds: the line changes once a second, not every tick.
-		info.Elapsed = time.Since(child.StartedAt).Truncate(time.Second)
-	case !child.StartedAt.IsZero() && !child.EndedAt.IsZero():
+	// Only the running entry ticks. An older entry of a resumed child is done
+	// even while the child runs again.
+	if info.State == stateRunning {
+		if !child.StartedAt.IsZero() {
+			// Tenths of a second: the line changes no more often than it shows.
+			info.Elapsed = m.now().Sub(child.StartedAt).Truncate(100 * time.Millisecond)
+		}
+	} else if !child.StartedAt.IsZero() && !child.EndedAt.IsZero() {
 		info.Elapsed = child.EndedAt.Sub(child.StartedAt)
 	}
 
@@ -163,7 +166,7 @@ func subagentStats(info subagentInfo, drop int) []string {
 		stats = append(stats, fmt.Sprintf("%d tools", info.Tools))
 	}
 	if info.Elapsed > 0 {
-		stats = append(stats, formatDuration(info.Elapsed))
+		stats = append(stats, formatElapsed(info.Elapsed))
 	}
 	if info.HasCtx && drop < 3 {
 		stats = append(stats, fmt.Sprintf("ctx %d%%", info.CtxPct))
@@ -227,11 +230,30 @@ func renderSubagentLine(info subagentInfo, width int) []string {
 	case stateWaiting, stateSkipped:
 		markStyle, nameStyle, taskStyle = tlTheme.Hint, tlTheme.Hint, tlTheme.Hint
 	}
-	line := markStyle.Render(mark) + " " + nameStyle.Render(name) + "  "
+	// Last resort: drop whole stats pieces from the right to fit the room
+	// left, then cut the first piece, without a dangling separator.
+	room := width - prefixW
 	if task != "" {
-		line += taskStyle.Render(task) + "  "
+		room -= VisualWidth(task) + 2
 	}
-	line += statsStyle.Render(stats)
+	for VisualWidth(stats) > room {
+		i := strings.LastIndex(stats, " · ")
+		if i < 0 {
+			break
+		}
+		stats = stats[:i]
+	}
+	if VisualWidth(stats) > room {
+		stats = strings.TrimRight(TruncateText(stats, room), " ·")
+	}
+
+	line := markStyle.Render(mark) + " " + nameStyle.Render(name)
+	if task != "" {
+		line += "  " + taskStyle.Render(task)
+	}
+	if stats != "" {
+		line += "  " + statsStyle.Render(stats)
+	}
 	lines := []string{TruncateText(line, width)}
 
 	if info.State != stateRunning {
@@ -252,4 +274,17 @@ func renderSubagentLine(info subagentInfo, width int) []string {
 		lines = append(lines, TruncateText(l, width))
 	}
 	return lines
+}
+
+// formatElapsed formats a run time for display: tenths of a second under a
+// minute ("38.0s"), then minutes and seconds ("2m10s"), then hours and
+// minutes ("1h05m").
+func formatElapsed(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%.1fs", d.Truncate(100*time.Millisecond).Seconds())
+	case d < time.Hour:
+		return fmt.Sprintf("%dm%02ds", d/time.Minute, (d%time.Minute)/time.Second)
+	}
+	return fmt.Sprintf("%dh%02dm", d/time.Hour, (d%time.Hour)/time.Minute)
 }
