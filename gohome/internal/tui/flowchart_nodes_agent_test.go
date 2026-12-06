@@ -33,7 +33,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{ID: "t_stream", Area: "agent_loop", Label: "Open the stream (HTTP with retries)", Anchor: "internal/llm/common.DoWithRetry"},
 		{ID: "t_retry", Area: "agent_loop", Label: "Connection error, 408, 409, 429 or 5xx: retry while the model's retry policy allows (maxRetries, -1 means no limit); other 4xx: fail", Anchor: "internal/llm/common.RetryableStatus"},
 		{ID: "t_header_timeout", Area: "agent_loop", Label: "No response headers within headerTimeoutMs (default 5 min): fail at once, never retried, because the server may still be working on the prompt", Anchor: "internal/llm/common.ErrHeaderTimeout"},
-		{ID: "t_retry_notice", Area: "agent_loop", Label: "Show a retry notice and a spinner countdown (Retrying (n/max) in <time> · <reason>), then wait (Retry-After, or the fixed or exponential delay); Esc cancels the wait", Anchor: "internal/agent.(*Agent).retryNotice", Covers: []string{"agent-event:retrying"},
+		{ID: "t_retry_notice", Area: "agent_loop", Label: "Show a retry notice and a spinner countdown (Retrying (n/max) in <time> · <reason>, then Sending (retry n/max) · <elapsed>), then wait (Retry-After, or the fixed or exponential delay); Esc cancels the wait", Anchor: "internal/agent.(*Agent).retryNotice", Covers: []string{"agent-event:retrying"},
 			Screen: &fcScreen{Marker: "Retrying (2/3) in 0.5s · attempt 2: dial tcp", Build: fcEvents(
 				agent.Event{Kind: agent.EventSending},
 				agent.Event{Kind: agent.EventNotice, Notice: "Retry 2/3 in 500ms: attempt 2: dial tcp 127.0.0.1:8080: connect: connection refused"},

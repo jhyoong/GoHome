@@ -81,7 +81,12 @@ func formatActivity(a activity, now time.Time) string {
 		if a.RetryMax >= 0 {
 			n = fmt.Sprintf("%d/%d", a.RetryN, a.RetryMax)
 		}
-		s := fmt.Sprintf("Retrying (%s) in %s", n, formatElapsed(max(a.RetryAt.Sub(now), 0)))
+		// The wait is over and the request was sent again; no Sending
+		// event follows a retry, so the resend is shown from here.
+		if !now.Before(a.RetryAt) {
+			return fmt.Sprintf("Sending (retry %s) · %s", n, formatElapsed(now.Sub(a.RetryAt)))
+		}
+		s := fmt.Sprintf("Retrying (%s) in %s", n, formatElapsed(a.RetryAt.Sub(now)))
 		if e := firstLineReason(a.RetryErr); e != "" {
 			s += " · " + e
 		}

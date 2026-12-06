@@ -312,7 +312,7 @@ func (m *Model) resolveApproval(dec guard.ApprovalDecision) tea.Cmd {
 	var cmds []tea.Cmd
 	if m.activeApproval == nil && (dec.Outcome == guard.AllowOnce || dec.Outcome == guard.AllowAlways) {
 		m.setActivity(reqSession, "Processing")
-		m.spinner.Start("Processing...")
+		m.spinner.Start("") // the text comes from the activity
 		m.spinner.SetOnCancel(m.cancelRun)
 		cmds = append(cmds, m.spinnerTickCmd())
 	}
