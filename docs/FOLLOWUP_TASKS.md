@@ -46,6 +46,9 @@ Minor items found while reviewing the D1-D9 fixes (plan: `docs/old/2026-10-17-da
 112. **The shell folder resets on `--resume` without a notice.** The history still shows the earlier `cd`, so the model expects the old folder. Either restore the folder from the session log, or add a notice to the first shell result after a resume.
 113. **The folder notice mixes resolved and plain paths.** On macOS: `Working directory: /private/tmp/x/sub (was /tmp/x)`. Show a folder inside the project as the project path plus the relative part.
 
+### Auto mode (found in the feat/local-llm-fixes live test)
+115. **The classifier failure line names the server model, not the model config.** It says `no answer from Studio-General within 1ms`, while the user picked `local-openai`. Consider showing the config name, or both (`local-openai (Studio-General)`).
+
 ### Context size (split from item 96)
 114. **No usage from the server means no compaction.** If an OpenAI-wire server ignores `stream_options.include_usage`, the token bar does not move and auto-compaction never runs. Fall back to an estimate (bytes / 4). Decision (2026-12-06): not built for now. gohome always asks for usage, and the user's LiteLLM proxy returns it on every request (checked in the session logs of `local-openai` and `proj-example`). Build this only when a server without usage is in use. [2.B7]
 
@@ -88,7 +91,7 @@ Source: `docs/reviews/2026-12-02-past-design-decisions.md`. Section and item IDs
 
      [5.C2-C6]
 
-105. **`TestE2EShellTool` is flaky.** It failed once in a full E2E run on `fix/todo-batch` and once in three runs on `main`, against local-openai. Find out whether the model skips the tool or the check is too strict.
+105. **`TestE2EShellTool` is flaky.** It failed once in a full E2E run on `fix/todo-batch` and once in three runs on `main`, against local-openai. Find out whether the model skips the tool or the check is too strict. On 2026-12-06 a `main` failure had an empty reply (`"\n\n"`) after the tool ran.
 
      [2026-12-03-fix-todo-batch-live-test]
 
