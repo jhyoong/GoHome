@@ -28,12 +28,6 @@ func (m *Model) handleApprovalReq(msg approvalReqMsg) tea.Cmd {
 	if m.spinner.Active() {
 		m.spinner.SetMessage("Waiting for approval...")
 	}
-	// Keep wheel events as mouse events so they cannot move the menu.
-	// With capture off, many terminals send wheel scrolls as Up/Down keys.
-	if m.mouseEnabled && !m.mouseActive {
-		m.mouseActive = true
-		return func() tea.Msg { return tea.EnableMouseCellMotion() }
-	}
 	return nil
 }
 
@@ -317,10 +311,6 @@ func (m *Model) resolveApproval(dec guard.ApprovalDecision) tea.Cmd {
 	m.promoteApproval()
 
 	var cmds []tea.Cmd
-	// The last approval closed: resume the normal mouse idle timeout.
-	if m.activeApproval == nil && m.mouseEnabled && m.mouseActive {
-		cmds = append(cmds, m.scheduleMouseIdle())
-	}
 	if m.activeApproval == nil && (dec.Outcome == guard.AllowOnce || dec.Outcome == guard.AllowAlways) {
 		m.spinner.Start("Processing...")
 		m.spinner.SetOnCancel(m.cancelRun)

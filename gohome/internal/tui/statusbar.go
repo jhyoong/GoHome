@@ -105,7 +105,7 @@ func (m *Model) statusBar() string {
 	if m.activeApproval != nil && m.activeApproval.sudoStage {
 		right = "sudo password needed"
 	} else if !m.mouseHintUntil.IsZero() && time.Now().Before(m.mouseHintUntil) {
-		right = "Hold Shift to select text"
+		right = mouseHintText(m.termProgram, m.goos)
 	} else if !m.chat.IsAutoScroll() {
 		currentLine, totalLines := m.chat.ScrollInfo(m.winW)
 		scrollPct := 0
@@ -126,4 +126,17 @@ func (m *Model) statusBar() string {
 	}
 
 	return m.theme.StatusBar.Render(line)
+}
+
+// mouseHintText says which key to hold to select text while mouse capture is on.
+func mouseHintText(termProgram, goos string) string {
+	switch {
+	case termProgram == "vscode" && goos == "darwin":
+		return "Hold Option to select text (needs VS Code setting terminal.integrated.macOptionClickForcesSelection, or use /mouse)"
+	case termProgram == "Apple_Terminal":
+		return "Hold Fn to select text"
+	case goos == "darwin":
+		return "Hold Option to select text"
+	}
+	return "Hold Shift to select text"
 }

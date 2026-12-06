@@ -368,6 +368,19 @@ If `contextWarnPct` >= `contextCritPct`, or either value is outside the (0, 1] r
 
 When the input editor is empty, `Up` and `Down` arrow keys move a `>` cursor through the conversation timeline. The cursor highlights the selected entry. Press `Enter` on a tool or thinking entry to expand or collapse its details. Thinking blocks are expanded by default, so reasoning content is visible as it streams in.
 
+### Mouse and text selection
+
+Mouse capture stays on, so the wheel always scrolls the chat. To select text, hold a modifier key while you drag:
+
+| Terminal | Hold |
+|---|---|
+| iTerm2, Ghostty, WezTerm and most macOS terminals | `Option` |
+| macOS Terminal.app | `Fn` |
+| VS Code terminal on macOS | `Option`, after you set `terminal.integrated.macOptionClickForcesSelection` to `true` |
+| Windows Terminal, VS Code on Windows, Linux terminals | `Shift` |
+
+The status bar shows the right hint when you click. To turn capture off for good, run `/mouse`. Then text selection is native but the wheel no longer scrolls the chat.
+
 ---
 
 ## Slash commands
@@ -383,7 +396,7 @@ When the input editor is empty, `Up` and `Down` arrow keys move a `>` cursor thr
 | `/new` | Starts a new session. Refused while a run is active |
 | `/resume [filter]` | Opens a session browser to resume a previous session. Refused while a run is active. The argument pre-fills the filter. Type to filter, `Enter` resumes, `Ctrl+D` then `y` (or `Ctrl+D` again) deletes the selected session. The active session cannot be deleted |
 | `/model <name>` | Switches the active model config (rebuilds the LLM client). Without arguments, opens a selector listing all configured model configs |
-| `/mouse` | Toggles mouse tracking on/off |
+| `/mouse` | Turns mouse capture on or off. Off gives native text selection but no wheel scrolling |
 | `/clear-queue` | Clears all pending queued messages |
 | `/config` | Opens the config overlay showing all settings with source annotations. Pick an action from the list: edit the global config, edit the project config (both open in the external editor), or run the setup wizard |
 | `/help` | Opens the help overlay (same as `Ctrl+H`) |
@@ -460,7 +473,7 @@ The denylist lives in `~/.gohome/denylist.json` and `./.gohome/denylist.json`, w
 
 ### Sudo commands
 
-When a shell command uses `sudo`, the approval menu works as normal. After you choose **Allow once** or **Allow always**, a password dialog opens. Every key goes to the password field. Enter runs the command, Esc goes back to the menu, and Ctrl+C denies. While an approval is open, the mouse wheel scrolls the chat; hold Shift to select text.
+When a shell command uses `sudo`, the approval menu works as normal. After you choose **Allow once** or **Allow always**, a password dialog opens. Every key goes to the password field. Enter runs the command, Esc goes back to the menu, and Ctrl+C denies. The mouse wheel scrolls the chat; to select text, hold the modifier key for your terminal (see [Mouse and text selection](#mouse-and-text-selection)).
 
 Sudo commands allowed by the whitelist (for example after **Allow always**) skip the menu but still open the password dialog; there, Esc denies the command. Shell commands run without a terminal, so programs that prompt on the terminal (for example sudo without a password, or an ssh password prompt) fail instead of taking over the screen.
 

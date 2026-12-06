@@ -2,6 +2,8 @@ package tui
 
 import (
 	"fmt"
+	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -190,12 +192,9 @@ type Model struct {
 
 	mouseEnabled   bool
 	mouseActive    bool // true when terminal is in mouse capture mode
-	mouseIdleSeq   int  // incremented on each new idle timer; stale timeouts are ignored
 	mouseHintUntil time.Time
-	// lastWheel is the time of the most recent wheel event. mouseIdlePending
-	// is true while an idle timer is scheduled; only one runs at a time.
-	lastWheel        time.Time
-	mouseIdlePending bool
+	termProgram    string // TERM_PROGRAM, for the text selection hint
+	goos           string // runtime.GOOS, for the text selection hint
 
 	// slashCB holds optional callbacks wired to slash commands (/new, /resume,
 	// /model, /cancel). Set via SetSlashCallbacks.
@@ -219,11 +218,6 @@ type renderThrottleMsg struct{}
 
 // mouseHintExpiredMsg fires when the mouse selection hint should be hidden.
 type mouseHintExpiredMsg struct{}
-
-// mouseIdleMsg fires after a period of no mouse wheel activity. When received,
-// mouse tracking is disabled so native text selection works. The next wheel
-// event re-enables it.
-type mouseIdleMsg struct{ seq int }
 
 // New creates and returns a new Model with an initial session whose ID matches
 // the agent session. fe may be nil (tests that do not need agent routing or
@@ -261,6 +255,8 @@ func New(fe *Frontend, sessionID string) *Model {
 		childSteerCh:   childSteerCh,
 		mouseEnabled:   true,
 		mouseActive:    true,
+		termProgram:    os.Getenv("TERM_PROGRAM"),
+		goos:           runtime.GOOS,
 		contextWindow:  config.DefaultContextWindow,
 		contextWarnPct: config.DefaultContextWarnPct,
 		contextCritPct: config.DefaultContextCritPct,
@@ -570,29 +566,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case mouseHintExpiredMsg:
 		m.mouseHintUntil = time.Time{}
 
-	case mouseIdleMsg:
-		if msg.seq != m.mouseIdleSeq {
-			break
-		}
-		m.mouseIdlePending = false
-		if m.mouseEnabled && m.mouseActive && m.activeApproval == nil {
-			// The wheel was used since this timer started: wait out the rest.
-			if remaining := mouseIdleTimeout - time.Since(m.lastWheel); remaining > 0 {
-				return m, m.startMouseIdleTimer(remaining)
-			}
-			m.mouseActive = false
-			return m, func() tea.Msg { return tea.DisableMouse() }
-		}
-
 	case tea.MouseMsg:
 		switch msg.Button {
 		case tea.MouseButtonWheelUp, tea.MouseButtonWheelDown:
-			var cmds []tea.Cmd
-			// Re-enable mouse capture if it was disabled by the idle timeout.
-			if m.mouseEnabled && !m.mouseActive {
-				m.mouseActive = true
-				cmds = append(cmds, func() tea.Msg { return tea.EnableMouseCellMotion() })
-			}
 			m.chat.DisableAutoScroll(m.winW)
 			if msg.Button == tea.MouseButtonWheelUp {
 				m.chat.ScrollUp(3)
@@ -600,9 +576,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.chat.ScrollDown(3)
 				m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
 			}
-			// Schedule idle timeout: disable mouse capture after 2s of no wheel activity.
-			cmds = append(cmds, m.scheduleMouseIdle())
-			return m, tea.Batch(cmds...)
+			return m, nil
 		case tea.MouseButtonLeft:
 			m.mouseHintUntil = time.Now().Add(3 * time.Second)
 			return m, tea.Tick(3*time.Second, func(time.Time) tea.Msg {
@@ -864,30 +838,6 @@ func countLines(sections []string) int {
 
 // Chat returns the chat component (exported for tests).
 func (m *Model) Chat() *ChatComponent { return m.chat }
-
-// mouseIdleTimeout is how long the wheel must be idle before mouse capture
-// is turned off.
-const mouseIdleTimeout = 2 * time.Second
-
-// scheduleMouseIdle records wheel activity now and starts the idle timer if
-// none is pending. A pending timer reschedules itself when it fires early.
-func (m *Model) scheduleMouseIdle() tea.Cmd {
-	m.lastWheel = time.Now()
-	if m.mouseIdlePending {
-		return nil
-	}
-	return m.startMouseIdleTimer(mouseIdleTimeout)
-}
-
-// startMouseIdleTimer schedules an idle timer that fires after d.
-func (m *Model) startMouseIdleTimer(d time.Duration) tea.Cmd {
-	m.mouseIdlePending = true
-	m.mouseIdleSeq++
-	seq := m.mouseIdleSeq
-	return tea.Tick(d, func(time.Time) tea.Msg {
-		return mouseIdleMsg{seq: seq}
-	})
-}
 
 // MouseEnabled returns whether mouse tracking is currently enabled (exported for tests).
 func (m *Model) MouseEnabled() bool { return m.mouseEnabled }

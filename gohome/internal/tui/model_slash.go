@@ -230,7 +230,7 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 		m.mouseEnabled = !m.mouseEnabled
 		if m.mouseEnabled {
 			m.mouseActive = true
-			m.statusMsg = "Mouse tracking ON (scroll with mouse, auto-disables for text selection)"
+			m.statusMsg = "Mouse tracking ON (wheel scrolls; " + lowerFirst(mouseHintText(m.termProgram, m.goos)) + ")"
 			return func() tea.Msg { return tea.EnableMouseCellMotion() }
 		}
 		m.mouseActive = false
@@ -342,4 +342,12 @@ func isSlashCommand(text string) bool {
 		}
 	}
 	return false
+}
+
+// lowerFirst lowercases the first letter of s.
+func lowerFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToLower(s[:1]) + s[1:]
 }
