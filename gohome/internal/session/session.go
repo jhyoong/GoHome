@@ -35,10 +35,12 @@ type Session struct {
 
 	// LastUsage is the usage of the last assistant message, TotalTokens the
 	// sum of all input, output and cache tokens across them, and EndReason
-	// the reason of the last session_end. Set by Load.
+	// the reason of the last session_end. EndedAt is the time of the last
+	// session_end (zero if none). Set by Load.
 	LastUsage   common.Usage
 	TotalTokens int
 	EndReason   string
+	EndedAt     time.Time
 
 	// ParentToolUseID is the ID of the parent's subagent tool_use block that
 	// spawned this session. Empty for top-level sessions.

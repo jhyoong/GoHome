@@ -83,21 +83,13 @@ func (m *Model) statusBar() string {
 		cwdDisplay = shortenPath(m.cwd, m.homeDir)
 	}
 
-	var segments []string
-	segments = append(segments, project)
-	if cwdDisplay != "" {
-		segments = append(segments, cwdDisplay)
-	}
-	segments = append(segments, modelDisplay)
-	segments = append(segments, fmt.Sprintf("%s %s/%s (%d%%)", bar, formatTokens(used), formatTokens(total), pct))
-
-	line := strings.Join(segments, " · ")
-
+	tokens := fmt.Sprintf("%s %s/%s (%d%%)", bar, formatTokens(used), formatTokens(total), pct)
+	tags := ""
 	if m.yolo {
-		line += " · " + yoloStyle.Render("[YOLO]")
+		tags += " · " + yoloStyle.Render("[YOLO]")
 	}
 	if m.auto {
-		line += " · " + autoStyle.Render("[AUTO]")
+		tags += " · " + autoStyle.Render("[AUTO]")
 	}
 
 	var right string
@@ -119,17 +111,67 @@ func (m *Model) statusBar() string {
 		right = strings.Join(parts, " · ")
 	}
 
+	// The right part is measured first; the left part is shortened to fit
+	// the rest of the line. A zero width (size not known yet) keeps it whole.
+	rightW := VisualWidth(right)
+	avail := m.winW
 	if right != "" {
-		leftW := VisualWidth(StripAnsi(line))
-		rightW := VisualWidth(right)
-		gap := m.winW - leftW - rightW
+		avail = m.winW - rightW - 1
+	}
+	if m.winW <= 0 {
+		avail = math.MaxInt
+	}
+	line := fitStatusLeft(project, cwdDisplay, modelDisplay, tokens+tags, avail)
+
+	if right != "" {
+		gap := m.winW - VisualWidth(line) - rightW
 		if gap < 1 {
 			gap = 1
 		}
 		line += fmt.Sprintf("%*s%s", gap, "", right)
 	}
+	if m.winW > 0 {
+		line = TruncateText(line, m.winW)
+	}
 
 	return m.theme.StatusBar.Render(line)
+}
+
+// fitStatusLeft joins the left status bar segments so they fit in width
+// columns. It drops the cwd first, then shortens the project, then the
+// model, and cuts the token bar (with the mode tags) last.
+func fitStatusLeft(project, cwd, model, tokens string, width int) string {
+	join := func(parts ...string) string {
+		var kept []string
+		for _, p := range parts {
+			if p != "" {
+				kept = append(kept, p)
+			}
+		}
+		return strings.Join(kept, " · ")
+	}
+	line := join(project, cwd, model, tokens)
+	if VisualWidth(line) <= width {
+		return line
+	}
+	// Without the cwd.
+	line = join(project, model, tokens)
+	if VisualWidth(line) <= width {
+		return line
+	}
+	// Shorten the project, keeping at least one letter and the ellipsis.
+	if room := width - VisualWidth(join("x", model, tokens)) + 1; room >= 2 {
+		return join(TruncateText(project, room-1)+"…", model, tokens)
+	}
+	// Drop the project, then shorten the model.
+	line = join(model, tokens)
+	if VisualWidth(line) <= width {
+		return line
+	}
+	if room := width - VisualWidth(join("x", tokens)) + 1; room >= 2 {
+		return join(TruncateText(model, room-1)+"…", tokens)
+	}
+	return TruncateText(tokens, width)
 }
 
 // navHints returns the view navigation hints for the status bar: Enter on a

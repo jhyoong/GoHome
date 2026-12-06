@@ -84,15 +84,17 @@ func TestSlashResumeLoadsHistory(t *testing.T) {
 				{ID: "s1", Title: "test session"},
 			}, nil
 		},
-		ResumeSession: func(id string) (string, []common.Message, []*session.Session, error) {
-			return id, []common.Message{
+		ResumeSession: func(id string) (*session.Session, []*session.Session, error) {
+			s := session.NewSession(id, "/tmp", "m", "e")
+			s.History = []common.Message{
 				{Role: common.RoleUser, Content: []common.Block{
 					{Kind: common.BlockText, Text: "previous question"},
 				}},
 				{Role: common.RoleAssistant, Content: []common.Block{
 					{Kind: common.BlockText, Text: "previous answer"},
 				}},
-			}, nil, nil
+			}
+			return s, nil, nil
 		},
 	})
 
@@ -129,8 +131,8 @@ func TestStatusMsgClearedOnSend(t *testing.T) {
 				{ID: "s1", Title: "test session"},
 			}, nil
 		},
-		ResumeSession: func(id string) (string, []common.Message, []*session.Session, error) {
-			return id, nil, nil, nil
+		ResumeSession: func(id string) (*session.Session, []*session.Session, error) {
+			return session.NewSession(id, "/tmp", "m", "e"), nil, nil
 		},
 	})
 

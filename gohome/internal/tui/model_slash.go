@@ -136,27 +136,31 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 		sb.SetOnSelect(func(id string) {
 			m.activeModal = nil
 			var (
-				history  []common.Message
+				loaded   *session.Session
 				children []*session.Session
 			)
 			if m.slashCB.ResumeSession != nil {
-				var (
-					resolvedID string
-					err        error
-				)
-				resolvedID, history, children, err = m.slashCB.ResumeSession(id)
+				var err error
+				loaded, children, err = m.slashCB.ResumeSession(id)
 				if err != nil {
 					m.statusMsg = fmt.Sprintf("/resume: %v", err)
 					return
 				}
-				if resolvedID != "" {
-					id = resolvedID
+			}
+			var history []common.Message
+			if loaded != nil {
+				if loaded.ID != "" {
+					id = loaded.ID
 				}
+				history = loaded.History
 			}
 			// Drop the old views first. LoadResumedSession then adds the
 			// loaded children to the one kept view.
 			m.dropOtherSessions(id)
 			m.LoadResumedSession(id, history, children)
+			if loaded != nil {
+				m.SetSessionUsage(id, loaded.LastUsage, loaded.TotalTokens)
+			}
 			m.statusMsg = "Resumed: " + id
 		})
 		sb.SetOnCancel(func() {
@@ -313,6 +317,12 @@ func (m *Model) LoadResumedSession(id string, history []common.Message, children
 		childSV.TotalTokens = child.TotalTokens
 		childSV.EndReason = child.EndReason
 		childSV.StartedAt = child.StartedAt
+		// Elapsed spans the first start to the last end. The end time is
+		// saved in whole seconds, so keep it from falling before the start.
+		childSV.EndedAt = child.EndedAt
+		if !child.EndedAt.IsZero() && child.EndedAt.Before(child.StartedAt) {
+			childSV.EndedAt = child.StartedAt
+		}
 
 		// The first ID is the original call, the rest are resumes.
 		var last *TimelineEntry
@@ -345,6 +355,15 @@ func (m *Model) LoadResumedSession(id string, history []common.Message, children
 	m.cursor = len(sv.Timeline) - 1
 	m.chat.ScrollToBottom()
 	m.rebuildViewport()
+}
+
+// SetSessionUsage sets the context usage and token total of session id, for
+// a session loaded from a file. It does nothing if there is no such view.
+func (m *Model) SetSessionUsage(id string, usage common.Usage, total int) {
+	if sv := m.sessions[id]; sv != nil {
+		sv.Usage = usage
+		sv.TotalTokens = total
+	}
 }
 
 // dropOtherSessions removes every session view except keep, which becomes the

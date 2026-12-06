@@ -38,12 +38,31 @@ func cutLabel(task string, width int) string {
 }
 
 // stripHeight is the height of the session strip: 0 until a subagent
-// session exists.
+// session exists or the main timeline has a subagent call waiting to start.
 func (m *Model) stripHeight() int {
-	if len(m.order) <= 1 {
-		return 0
+	if len(m.order) > 1 || m.hasWaitingSubagent() {
+		return 1
 	}
-	return 1
+	return 0
+}
+
+// hasWaitingSubagent reports whether the main timeline has a subagent call
+// that has not started yet.
+func (m *Model) hasWaitingSubagent() bool {
+	main := m.sessions[m.mainID]
+	if main == nil {
+		return false
+	}
+	for i := range main.Timeline {
+		e := &main.Timeline[i]
+		if e.Kind != KindTool || e.ToolName != "subagent" {
+			continue
+		}
+		if st, _ := m.subagentStateOf(m.mainID, e); st == stateWaiting {
+			return true
+		}
+	}
+	return false
 }
 
 // childStripState returns the state of child session id, taken from the

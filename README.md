@@ -373,6 +373,10 @@ When the input editor is empty, `Up` and `Down` arrow keys move a `>` cursor thr
 
 The spinner line shows what the agent is doing, with the elapsed time: `Sending`, `Thinking`, `Generating` (with the time to the first token), `Running <tool>: <arg>`, `Retrying (n/max) in <t>`, `Sending (retry n/max)`, `Compacting`, and `Subagent i/n: <task>`. There is no live token estimate. Token counts in the status bar, `/tokens` and warnings include cache read and write tokens.
 
+### Long tool output
+
+The timeline keeps at most 64 KiB of each tool's output for display: the first and last 32 KiB, with a line saying how many bytes were left out. This also applies to resumed sessions. The cap is for display only: the agent history is not changed.
+
 ### Mouse and text selection
 
 Mouse capture stays on, so the wheel always scrolls the chat. To select text, hold a modifier key while you drag:
@@ -384,7 +388,7 @@ Mouse capture stays on, so the wheel always scrolls the chat. To select text, ho
 | VS Code terminal on macOS | `Option`, after you set `terminal.integrated.macOptionClickForcesSelection` to `true` |
 | Other terminals (Ghostty, WezTerm, Alacritty, kitty, Windows Terminal, VS Code on Windows, Linux terminals) | `Shift` |
 
-The status bar shows the right hint when you click. To turn capture off for good, run `/mouse`. Then text selection is native but the wheel no longer scrolls the chat.
+The status bar shows the right hint when you click. To turn capture off, run `/mouse`; it stays off until you run `/mouse` again. Then text selection is native but the wheel no longer scrolls the chat.
 
 ---
 
@@ -551,11 +555,11 @@ If a run has both an error and a refused call, the exit code is `1`.
 
 ## Subagents
 
-The `subagent` tool spawns a fresh, isolated agent session from within the agent loop. The subagent shares the parent's guard and tool registry (but cannot itself spawn subagents), runs synchronously, and returns its final text as a tool result to the parent. In the main view each subagent call is one line: a mark (`○` waiting, `◐` running, `✓` done, `✗` failed, `■` stopped or cancelled, `–` skipped), the task, and stats (state, tool count, elapsed time, context %, total tokens, tokens per second of the latest finished reply, and the reason when it failed or stopped). A running subagent also shows a two-line tail of its latest output. Press `Enter` on the line to open the subagent's view; press `Left` with an empty editor to go back. `Ctrl+Right` / `Ctrl+Left` cycle through the sessions. Each view keeps its own cursor and scroll position.
+The `subagent` tool spawns a fresh, isolated agent session from within the agent loop. The subagent shares the parent's guard and tool registry (but cannot itself spawn subagents), runs synchronously, and returns its final text as a tool result to the parent. In the main view each subagent call is one line: a mark (`○` waiting, `◐` running, `✓` done, `✗` failed, `■` stopped or cancelled, `–` skipped), the task, and stats (state, tool count, elapsed time, context %, total tokens, tokens per second of the latest finished reply, and the reason when it failed or stopped). A running subagent also shows its latest two tool calls under the line. Press `Enter` on the line to open the subagent's view; press `Left` with an empty editor to go back. `Ctrl+Right` / `Ctrl+Left` cycle through the sessions. Each view keeps its own cursor and scroll position.
 
 A subagent view starts with `Subagent session <id>` and the task, and ends with a "returned" entry that holds the result.
 
-The strip at the top is hidden when there are no subagents. It shows a chip for each running or waiting subagent. Finished subagents fold into one chip, `Subagent sessions (N)`, or `Subagent sessions i/N: <name>` while one of them is focused.
+The strip at the top is hidden until a subagent call is waiting or a subagent session exists. It shows a chip for each running or waiting subagent. Finished subagents fold into one chip, `Subagent sessions (N)`, or `Subagent sessions i/N: <name>` while one of them is focused.
 
 While a subagent runs, a message typed in its view steers that subagent: it reads the message after its current tool call or turn. A message typed in the main view goes to the main session: the running subagent finishes, the remaining tool calls of that model reply are not run, and the model reads your message and decides whether to call them again. Once a subagent finishes, its view is read-only. Cancel always stops the main run. Resuming a session also loads its subagent sessions as read-only views.
 

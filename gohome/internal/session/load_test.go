@@ -1,6 +1,7 @@
 package session
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -650,5 +651,40 @@ func TestLoadReadsUsageAndEndReason(t *testing.T) {
 	}
 	if sess.LastUsage != second || sess.TotalTokens != 1380 || sess.EndReason != "stopped" {
 		t.Fatalf("%+v %d %q", sess.LastUsage, sess.TotalTokens, sess.EndReason)
+	}
+}
+
+func TestLoadSetsEndedAtFromLastSessionEnd(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "e.jsonl")
+	lines := `{"type":"session_start","ts":"2026-12-06T10:00:00Z","id":"s","cwd":"/tmp","model":"m","startedAt":"2026-12-06T10:00:00Z"}
+{"type":"session_end","ts":"2026-12-06T10:01:30Z","reason":"done"}
+{"type":"subagent_resumed","ts":"2026-12-06T10:05:00Z","parentToolUseId":"tu2"}
+{"type":"session_end","ts":"2026-12-06T10:06:10Z","reason":"done"}
+`
+	if err := os.WriteFile(path, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sess, _, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := time.Date(2026, 12, 6, 10, 6, 10, 0, time.UTC)
+	if !sess.EndedAt.Equal(want) {
+		t.Fatalf("EndedAt = %v, want %v", sess.EndedAt, want)
+	}
+}
+
+func TestLoadEndedAtZeroWithoutSessionEnd(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "n.jsonl")
+	line := `{"type":"session_start","ts":"2026-12-06T10:00:00Z","id":"s","cwd":"/tmp","model":"m"}` + "\n"
+	if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sess, _, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sess.EndedAt.IsZero() {
+		t.Fatalf("EndedAt = %v, want zero", sess.EndedAt)
 	}
 }

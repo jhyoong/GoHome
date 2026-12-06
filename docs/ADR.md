@@ -256,6 +256,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Each resume gets a new tool entry in the parent. Every tool entry links to the same child, live and after `/resume` of the parent session. Each resume saves its tool_use ID so the loader can rebuild all the links.
 - The subagent tool entry in the main view showed the child session ID. Changed 2026-12-06 (UI refresh): the main view shows each subagent call as one line without the session ID. The ID is in the tool result the parent model gets, and in the child view.
 - When several tool entries link to one resumed child, each line shows the child's current figures (tools, elapsed, ctx, total, tok/s), not its figures at the time that call ended. Keeping per-call figures would need a snapshot per call for little gain.
+- After `/resume` (or `--resume`), a subagent line shows no tok/s, because per-reply stats are not saved in the session file. Its elapsed time spans the child's first start to its last `session_end`, so for a child resumed several times it includes the time between runs.
 
 ### Consequences
 
@@ -473,12 +474,12 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ### Context
 
 - Mouse capture used to turn off after an idle time so users could select text. The wheel then stopped scrolling until the next click, and the switch was hard to predict.
-- Subagent navigation only cycled through sessions. Enter on a subagent entry expanded it, and Esc did several things (cancel, leave a view, close overlays).
-- The spinner showed a live token estimate that did not match the server's numbers. Token counts left out cache read and write tokens.
+- Subagent navigation only cycled through sessions. Enter on a subagent entry expanded it. Esc closed the file search popup or cancelled a run.
+- The spinner showed only the current step ("Sending...", "Generating..." and so on), with no elapsed time. Token counts left out cache read and write tokens.
 
 ### Decision
 
-- Mouse capture is always on. There is no idle timeout. Text selection uses a modifier key that depends on the terminal (README, "Mouse and text selection"). `/mouse` turns capture off for good.
+- Mouse capture is always on. There is no idle timeout. Text selection uses a modifier key that depends on the terminal (README, "Mouse and text selection"). `/mouse` turns capture off until you run `/mouse` again.
 - Enter on a subagent line opens its view. Left, with an empty editor, goes back. Ctrl+Left and Ctrl+Right cycle through sessions. Each view keeps its own cursor and scroll position.
 - Esc only cancels (a run, an approval prompt, an overlay). It never leaves a subagent view.
 - There are no live token estimates. The spinner shows the step and elapsed time. Token counts come from server usage and include cache read and write tokens, in the status bar, `/tokens` and warnings.

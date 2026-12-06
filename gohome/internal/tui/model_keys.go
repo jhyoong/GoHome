@@ -137,6 +137,8 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 						// A subagent line opens its child's view.
 						if _, ok := m.sessions[entry.ChildSessionID]; ok && entry.ChildSessionID != "" {
 							m.setFocus(entry.ChildSessionID)
+						} else if st, _ := m.subagentStateOf(m.focused, entry); st == stateWaiting {
+							m.statusMsg = "This subagent has not started yet"
 						} else {
 							m.statusMsg = "This subagent did not start"
 						}

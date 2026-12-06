@@ -43,6 +43,29 @@ func TestStripHiddenWithoutSubagents(t *testing.T) {
 	}
 }
 
+// TestStripShownForWaitingSubagent checks that the strip shows while the
+// first subagent call waits to start, before any child view exists.
+func TestStripShownForWaitingSubagent(t *testing.T) {
+	m := New(nil, "main")
+	m.winW, m.winH = 100, 30
+	addWaiting(m, "Write tests")
+	if len(m.order) != 1 {
+		t.Fatalf("order = %v, want only main", m.order)
+	}
+	if m.stripHeight() != 1 {
+		t.Fatalf("stripHeight = %d, want 1", m.stripHeight())
+	}
+	if v := m.View(); !strings.Contains(v, "Session:") || !strings.Contains(v, "○ Write tests") {
+		t.Errorf("view has no strip with the waiting chip:\n%s", v)
+	}
+	// Once the call ends without starting, the strip goes away again.
+	main := m.sessions["main"]
+	main.Timeline[len(main.Timeline)-1].Status = "error"
+	if m.stripHeight() != 0 {
+		t.Errorf("stripHeight = %d after skip, want 0", m.stripHeight())
+	}
+}
+
 func stripFixture() *Model {
 	m := New(nil, "main")
 	m.winW, m.winH = 120, 30

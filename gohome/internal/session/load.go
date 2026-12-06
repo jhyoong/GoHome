@@ -28,6 +28,10 @@ import (
 //     one common.Message{Role: RoleTool}, matching the live agent loop;
 //     its dir field restores the shell folder (the last one wins)
 //   - compaction     -> replaces the history so far
+//   - session_end    -> sets EndReason and EndedAt (from the envelope ts);
+//     the last one wins
+//
+// The usage of each assistant_message sets LastUsage and adds to TotalTokens.
 //
 // Events approval, subagent_spawn, subagent_done are ignored for
 // history reconstruction. subagent_spawn events are counted (except resumed ones) so
@@ -163,6 +167,9 @@ func Load(path string) (*Session, []common.Message, error) {
 				return
 			}
 			sess.EndReason = ev.Reason
+			if t, err := time.Parse(time.RFC3339Nano, envelope.TS); err == nil {
+				sess.EndedAt = t
+			}
 
 		case "subagent_resumed":
 			var ev SubagentResumed

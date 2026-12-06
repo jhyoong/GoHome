@@ -899,6 +899,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_spawn__to &quot;#area-subagents&quot;
   class s_spawn__to ext
   x_subagent --&gt; s_spawn__to
+  s_strip__to[&quot;-#gt; Subagents: Session strip shows at the top once a child view exists or a subagent call in the main view is waiting: main chip, ◐ running and ○ waiting chips, a tile for the finished ones&quot;]
+  click s_strip__to &quot;#area-subagents&quot;
+  class s_strip__to ext
+  x_subagent --&gt; s_strip__to
 </pre></section>
 <section id="area-subagents"><h2>Subagents</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -936,7 +940,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   s_view[&quot;Enter on a subagent line #40;or Ctrl+Right / Ctrl+Left#41; opens the child's own view: session ID, task, its calls, and what it returned. Each view keeps its own cursor and scroll position&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.setFocus&lt;/small&gt;&quot;]
   click s_view &quot;#screen-s_view&quot;
   class s_view hasScreen
-  s_view_none[&quot;Enter on a subagent line whose child never started: status says so&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
+  s_view_none[&quot;Enter on a subagent line with no child view: status says #quot;This subagent has not started yet#quot; while waiting, #quot;This subagent did not start#quot; when skipped&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
+  s_strip[&quot;Session strip shows at the top once a child view exists or a subagent call in the main view is waiting: main chip, ◐ running and ○ waiting chips, a tile for the finished ones&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.stripHeight&lt;/small&gt;&quot;]
+  click s_strip &quot;#screen-s_strip&quot;
+  class s_strip hasScreen
   s_back[&quot;Left with empty input in a child view: back to the parent view #40;Esc only cancels#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.focusParent&lt;/small&gt;&quot;]
   click s_back &quot;#screen-s_back&quot;
   class s_back hasScreen
@@ -976,7 +983,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   s_run --&gt; s_spinner
   s_run --&gt; s_view
   s_view --&gt;|type and Enter| s_steer
-  s_line --&gt;|Enter, never started| s_view_none
+  s_line --&gt;|Enter, not started| s_view_none
+  x_subagent__from --&gt; s_strip
   s_view --&gt;|Left| s_back
   s_run --&gt; s_steer_late
   s_run --&gt; s_end
@@ -1835,6 +1843,16 @@ Cancelled
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                 ← back</pre></section>
+<section id="screen-s_strip"><h2>Session strip shows at the top once a child view exists or a subagent call in the main view is waiting: main chip, ◐ running and ○ waiting chips, a tile for the finished ones</h2>
+<p>Subagents · <code>internal/tui.(*Model).stripHeight</code> · <a href="#area-subagents">back to Subagents</a></p>
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ○ Write tests for the new… 
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">○</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">subagent</span><span style="background:#00005f">  </span><span style="color:#808080;background:#00005f">Write tests for the new parser</span><span style="background:#00005f">  </span><span style="color:#808080;background:#00005f">waiting</span><span style="background:#00005f">                           </span>
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#1a1b1e;background:#d4d4d4"> </span>
+
+
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_back"><h2>Left with empty input in a child view: back to the parent view (Esc only cancels)</h2>
 <p>Subagents · <code>internal/tui.(*Model).focusParent</code> · <a href="#area-subagents">back to Subagents</a></p>
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ find why TestParseEmpty… 

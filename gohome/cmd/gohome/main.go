@@ -651,6 +651,7 @@ func main() {
 	m.SetConfigName(cfgName)
 	if isResumed {
 		m.LoadResumedSession(sess.ID, sess.History, loadChildren(home, cwd, sess.ID))
+		m.SetSessionUsage(sess.ID, sess.LastUsage, sess.TotalTokens)
 	}
 
 	// Build tea program and wire frontend.
@@ -685,10 +686,10 @@ func main() {
 		ListSessions: func() ([]session.Listing, error) {
 			return session.List(home, cwd)
 		},
-		ResumeSession: func(id string) (string, []common.Message, []*session.Session, error) {
+		ResumeSession: func(id string) (*session.Session, []*session.Session, error) {
 			listings, err := session.List(home, cwd)
 			if err != nil {
-				return "", nil, nil, err
+				return nil, nil, err
 			}
 			var path string
 			for _, l := range listings {
@@ -698,14 +699,12 @@ func main() {
 				}
 			}
 			if path == "" {
-				return "", nil, nil, fmt.Errorf("session %q not found", id)
+				return nil, nil, fmt.Errorf("session %q not found", id)
 			}
-			loaded, history, err := session.Load(path)
+			loaded, _, err := session.Load(path)
 			if err != nil {
-				return "", nil, nil, err
+				return nil, nil, err
 			}
-
-			resolvedID := loaded.ID
 
 			err = state.Swap("resume "+id, func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
 				newWriter, err := switchWriter(oldWriter, path)
@@ -715,9 +714,9 @@ func main() {
 				return loaded, newWriter, nil
 			})
 			if err != nil {
-				return "", nil, nil, err
+				return nil, nil, err
 			}
-			return resolvedID, history, loadChildren(home, cwd, resolvedID), nil
+			return loaded, loadChildren(home, cwd, loaded.ID), nil
 		},
 		NewSession: func() (string, error) {
 			id := session.NewID()

@@ -43,8 +43,8 @@ func TestEnterOnSubagentWithoutChild(t *testing.T) {
 	if m.focused != "main" {
 		t.Fatalf("focused = %q, want main", m.focused)
 	}
-	if got := m.StatusMsg(); got != "This subagent did not start" {
-		t.Errorf("status = %q, want %q", got, "This subagent did not start")
+	if got := m.StatusMsg(); got != "This subagent has not started yet" {
+		t.Errorf("status = %q, want %q", got, "This subagent has not started yet")
 	}
 	for _, e := range m.sessions["main"].Timeline {
 		if e.ToolUseID == "t2" && e.Expanded {
@@ -250,5 +250,23 @@ func TestStatusBarNavigationHints(t *testing.T) {
 	m.mouseHintUntil = time.Now().Add(time.Minute)
 	if bar := m.statusBar(); strings.Contains(bar, "← back") {
 		t.Errorf("mouse hint did not win: %q", bar)
+	}
+}
+
+// TestEnterOnSkippedSubagent checks the message for a subagent call that
+// ended without starting.
+func TestEnterOnSkippedSubagent(t *testing.T) {
+	m := startThreeSubagentCalls(t)
+	for i := range m.sessions["main"].Timeline {
+		e := &m.sessions["main"].Timeline[i]
+		if e.ToolUseID == "t2" {
+			e.Status = "error"
+			e.ToolResult = "Tool call denied by user."
+		}
+	}
+	cursorOnTool(t, m, "t2")
+	pressKey(m, tea.KeyEnter)
+	if got := m.StatusMsg(); got != "This subagent did not start" {
+		t.Errorf("status = %q, want %q", got, "This subagent did not start")
 	}
 }

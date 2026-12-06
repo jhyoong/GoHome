@@ -35,7 +35,7 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 ## CPU, RAM and responsiveness
 
 97. **Session file scans.** Each subagent spawn and `/resume` parses every session file. Find child IDs by file name. Stop listing reads early. On replay, decode only from the last compaction.
-98. **Avoidable full re-renders.** These happen on background subagent deltas and on every 80 ms spinner tick, and each frame walks the whole timeline several times. Cache line offsets. `Frontend.Emit` blocks the agent on every token, although its comment says it does not (`tui/frontend.go`): fix the comment, and merge deltas in `Frontend` (for example every 16 ms).
+98. **Avoidable re-renders.** Line offsets are now cached (UI refresh). Still left: token deltas from a background subagent re-render the focused view even though nothing on screen changed; merge deltas in `Frontend` (for example every 16 ms); and `Frontend.Emit` blocks the agent on every token, although its comment says it does not (`tui/frontend.go`), so fix the comment.
 100. **File search starts a process on every keystroke.** Pass `-F` to `fd`, debounce the search, and replace the `find` fallback with `WalkDir`, which also fixes Windows.
 56. **Streaming re-parses the whole entry on every frame.** The render cache is keyed on the full text, so a streaming assistant entry is parsed and wrapped again for each delta. Needs incremental markdown rendering. Related: streamed text is built with `+=` (`agent/turn.go`, `tui/model_agent.go`), so long replies copy more and more text; use a `strings.Builder`.
 

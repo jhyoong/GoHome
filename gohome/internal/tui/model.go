@@ -125,13 +125,13 @@ type SessionView struct {
 // statusHeight is the height reserved for the status bar.
 const statusHeight = 1
 
-// Model is the root Bubble Tea model for gohome.
 // wheelFlushInterval is how long wheel events are combined before scrolling.
 const wheelFlushInterval = 16 * time.Millisecond
 
 // wheelFlushMsg applies the accumulated wheel delta.
 type wheelFlushMsg struct{}
 
+// Model is the root Bubble Tea model for gohome.
 type Model struct {
 	theme         style.Theme
 	sessions      map[string]*SessionView

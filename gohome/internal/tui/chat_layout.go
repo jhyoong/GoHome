@@ -12,7 +12,9 @@ type chatLayout struct {
 	total     int
 
 	kinds []string // separator kinds (sepKind) the layout was built from
-	from  int      // first entry recounted by the last revalidation
+	// from is the first entry recounted by the last revalidation. Only tests
+	// read it (a test hook to check how much was recounted).
+	from int
 }
 
 // layout revalidates and returns the cached line layout for width. It walks

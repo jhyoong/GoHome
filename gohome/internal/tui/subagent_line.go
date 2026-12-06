@@ -16,7 +16,7 @@ type subagentInfo struct {
 	Reason      string
 	Task        string        // first line, sanitized
 	Tools       int           // KindTool entries in the child timeline, excluding the "returned" entry
-	Elapsed     time.Duration // 0 = unknown (resumed from file)
+	Elapsed     time.Duration // 0 = unknown (no end time saved)
 	CtxPct      int
 	HasCtx      bool // false when the child has no usage yet
 	TotalTokens int

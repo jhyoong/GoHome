@@ -409,6 +409,51 @@ func TestSnapshots(t *testing.T) {
 		golden.RequireEqual(t, []byte(m.View()))
 	})
 
+	// Status bar at 80 columns in a child view with a realistic project,
+	// branch, cwd, model and token bar: the left part is shortened so the
+	// "← back" hint stays visible.
+	t.Run("status_bar_narrow_child", func(t *testing.T) {
+		m := newSized()
+		m.SetProjectDir("GoHome")
+		m.SetGitBranch("feat/ui-ux-refresh")
+		m.SetHomeDir("/Users/dev")
+		m.SetCWD("/Users/dev/projects/GoHome")
+		m.SetConfigName("local-coder")
+		m.SetModelName("qwen3-coder-30b-a3b-instruct")
+		m.SetContextWindow(200000)
+		child := session.NewSession("main-sub-1", "/tmp", "m", "e")
+		child.Depth = 1
+		child.ParentID = "main"
+		child.ParentToolUseIDs = []string{"tu1"}
+		child.LastUsage = common.Usage{InputTokens: 42000, OutputTokens: 1200}
+		child.History = []common.Message{
+			{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "investigate"}}},
+		}
+		m.LoadResumedSession("main", []common.Message{
+			{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "look into it"}}},
+			{Role: common.RoleAssistant, Content: []common.Block{
+				{Kind: common.BlockToolUse, ToolUseID: "tu1", ToolName: "subagent", InputJSON: `{"task":"investigate"}`},
+			}},
+		}, []*session.Session{child})
+		m = apply(m, tea.KeyMsg{Type: tea.KeyCtrlRight})
+		if m.Focused() != "main-sub-1" {
+			t.Fatalf("focused = %q, want main-sub-1", m.Focused())
+		}
+		view := m.View()
+		lines := strings.Split(view, "\n")
+		bar := lines[len(lines)-1]
+		if !strings.Contains(bar, "← back") {
+			t.Errorf("status bar has no \"← back\": %q", bar)
+		}
+		if w := tui.VisualWidth(bar); w > snapshotW {
+			t.Errorf("status bar is %d columns, want at most %d: %q", w, snapshotW, bar)
+		}
+		if !strings.Contains(bar, "local-coder") {
+			t.Errorf("status bar lost the model: %q", bar)
+		}
+		golden.RequireEqual(t, []byte(view))
+	})
+
 	// Tool output preview: multi-line result (6 lines) shows last 3 as dimmed preview.
 	t.Run("tool_output_preview", func(t *testing.T) {
 		m := newSized()
