@@ -50,8 +50,9 @@ type Session struct {
 	// resume, in file order. Set by Load.
 	ParentToolUseIDs []string
 
-	// SystemPrompt is the custom system prompt recorded for a child
-	// session. Empty when the default prompt is used. Set by Load.
+	// SystemPrompt is the identity override recorded for a child session.
+	// It replaces only the identity section of the system prompt. Empty when
+	// the parent identity is used. Set by Load.
 	SystemPrompt string
 
 	cwd       string

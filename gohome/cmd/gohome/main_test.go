@@ -15,6 +15,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -93,7 +94,7 @@ func TestRunLoop_CancelMidTurn(t *testing.T) {
 		Guard:    g,
 		Frontend: fe,
 		State:    state,
-		System:   "test",
+		Prompt:   sysprompt.Prompt{Identity: "test"},
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -208,7 +209,7 @@ func TestConcurrentSwapAndRun(t *testing.T) {
 		Guard:    g,
 		Frontend: fe,
 		State:    state,
-		System:   "test",
+		Prompt:   sysprompt.Prompt{Identity: "test"},
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -432,7 +433,7 @@ func TestRunLoop_WriteFailureIsNoticeOnce(t *testing.T) {
 		Guard:    g,
 		Frontend: fe,
 		State:    agent.NewSessionState(sess, writer, doneClient{}),
-		System:   "test",
+		Prompt:   sysprompt.Prompt{Identity: "test"},
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -547,7 +548,7 @@ func TestRunLoop_DeniedRunAppliesPendingSwap(t *testing.T) {
 		Guard:    guard.NewGuard(wl, fe, nil),
 		Frontend: fe,
 		State:    state,
-		System:   "test",
+		Prompt:   sysprompt.Prompt{Identity: "test"},
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -772,7 +773,7 @@ func TestRunLoop_CompactRequest(t *testing.T) {
 		Guard:    g,
 		Frontend: fe,
 		State:    agent.NewSessionState(sess, writer, &blockingClient{bgCtx: context.Background()}),
-		System:   "test",
+		Prompt:   sysprompt.Prompt{Identity: "test"},
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -923,5 +924,120 @@ func TestDrainPendingSwap_FailureNotice(t *testing.T) {
 	}
 	if !swappedBack || !notice {
 		t.Errorf("events = %+v, want swap back to current and a failure notice", fe.events)
+	}
+}
+
+func TestBuildPromptAppend(t *testing.T) {
+	extra := "Run go vet first."
+	s := config.Settings{SystemPrompt: &config.SystemPromptConfig{Append: &extra}}
+	got := buildPrompt(s, "/work").Text()
+	want := sysprompt.Build(nil, agent.EnvBlock("/work")).Text() + "\n\n" + extra
+	if got != want {
+		t.Errorf("buildPrompt = %q, want %q", got, want)
+	}
+}
+
+func writeCfg(t *testing.T, dir, name, body string) string {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+const brokenGlobal = `{"systemPrompt": "old", "modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000}}, "defaultModel": "a"}`
+
+func TestStartupPlanOK(t *testing.T) {
+	dir := t.TempDir()
+	g := writeCfg(t, dir, "g.json", `{"modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000}}, "defaultModel": "a"}`)
+	d, err := startupPlan(g, "", "", false)
+	if err != nil || d.Repair || d.Settings.DefaultModel != "a" {
+		t.Errorf("d = %+v err = %v", d, err)
+	}
+}
+
+func TestStartupPlanRepairInteractive(t *testing.T) {
+	dir := t.TempDir()
+	g := writeCfg(t, dir, "g.json", brokenGlobal)
+	p := writeCfg(t, dir, "p.json", `{"shellTimeoutMs": 7}`)
+	d, err := startupPlan(g, p, "", false)
+	if err != nil || !d.Repair || d.LoadErr == nil {
+		t.Fatalf("d = %+v err = %v", d, err)
+	}
+	if d.Settings.ShellTimeoutMs != 7 || len(d.Settings.ModelConfig) != 0 {
+		t.Errorf("repair settings should be defaults plus project: %+v", d.Settings)
+	}
+}
+
+func TestStartupPlanBrokenHeadlessHint(t *testing.T) {
+	g := writeCfg(t, t.TempDir(), "g.json", brokenGlobal)
+	_, err := startupPlan(g, "", "", true)
+	if err == nil || !strings.Contains(err.Error(), "run gohome without --prompt to repair it with the setup wizard") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+const goodGlobal = `{"modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000}}, "defaultModel": "a"}`
+
+func TestStartupPlanProjectBrokenSkipped(t *testing.T) {
+	for name, proj := range map[string]string{
+		"bad JSON":         `{bad`,
+		"old systemPrompt": `{"systemPrompt": "old"}`,
+		"missing model":    `{"defaultModel": "nope"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			g := writeCfg(t, dir, "g.json", goodGlobal)
+			p := writeCfg(t, dir, "p.json", proj)
+			d, err := startupPlan(g, p, "", false)
+			if err != nil || d.Repair || d.ProjectErr == nil || d.ProjectPath != "" {
+				t.Fatalf("d = %+v err = %v, want project skipped", d, err)
+			}
+			if d.Settings.DefaultModel != "a" {
+				t.Errorf("settings should be global only: %+v", d.Settings)
+			}
+			if data, _ := os.ReadFile(p); string(data) != proj {
+				t.Errorf("project file changed: %s", data)
+			}
+		})
+	}
+}
+
+func TestStartupPlanProjectBrokenHeadlessExits(t *testing.T) {
+	dir := t.TempDir()
+	g := writeCfg(t, dir, "g.json", goodGlobal)
+	p := writeCfg(t, dir, "p.json", `{bad`)
+	if _, err := startupPlan(g, p, "", true); err == nil {
+		t.Error("want an error in headless mode")
+	}
+}
+
+func TestStartupPlanProjectAndGlobalBrokenRepairs(t *testing.T) {
+	dir := t.TempDir()
+	g := writeCfg(t, dir, "g.json", brokenGlobal)
+	p := writeCfg(t, dir, "p.json", `{bad`)
+	d, err := startupPlan(g, p, "", false)
+	if err != nil || !d.Repair || d.ProjectErr == nil || d.ProjectPath != "" {
+		t.Errorf("d = %+v err = %v, want global repair with project skipped", d, err)
+	}
+}
+
+func TestStartupPlanModelTypoStillExits(t *testing.T) {
+	dir := t.TempDir()
+	g := writeCfg(t, dir, "g.json", goodGlobal)
+	p := writeCfg(t, dir, "p.json", `{"shellTimeoutMs": 7}`)
+	if _, err := startupPlan(g, p, "typo", false); err == nil {
+		t.Error("want an error for an unknown --model")
+	}
+}
+
+func TestStartupPlanKeepsGoodProject(t *testing.T) {
+	dir := t.TempDir()
+	g := writeCfg(t, dir, "g.json", goodGlobal)
+	p := writeCfg(t, dir, "p.json", `{"shellTimeoutMs": 7}`)
+	d, err := startupPlan(g, p, "", false)
+	if err != nil || d.ProjectErr != nil || d.ProjectPath != p || d.Settings.ShellTimeoutMs != 7 {
+		t.Errorf("d = %+v err = %v", d, err)
 	}
 }

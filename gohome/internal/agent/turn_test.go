@@ -14,6 +14,7 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -68,7 +69,7 @@ func newTestAgent(t *testing.T, client common.Client, fe Frontend) (*Agent, *ses
 		Tools:    tools.NewRegistry(),
 		Frontend: fe,
 		State:    NewSessionState(sess, w, client),
-		System:   "you are a test assistant",
+		Prompt:   sysprompt.Prompt{Identity: "you are a test assistant"},
 	}
 	return a, sess, w
 }
@@ -129,7 +130,7 @@ func TestTurn_TextDeltaAndTurnDone(t *testing.T) {
 		Tools:    tools.NewRegistry(),
 		Frontend: fe,
 		State:    NewSessionState(sess, w, client),
-		System:   "system prompt",
+		Prompt:   sysprompt.Prompt{Identity: "system prompt"},
 	}
 
 	stopReason, _, err := a.Turn(context.Background(), sess)

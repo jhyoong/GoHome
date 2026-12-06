@@ -39,7 +39,7 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 
 		// Subagents.
 		{ID: "s_spawn", Area: "subagents", Label: "Spawn: a subagent cannot start another subagent", Anchor: "internal/agent.(*Agent).Spawn"},
-		{ID: "s_new", Area: "subagents", Label: "New child: next ID, own session file, parent system prompt unless one is given", Anchor: "internal/agent.(*Agent).spawnChild"},
+		{ID: "s_new", Area: "subagents", Label: "New child: next ID, own session file, parent system prompt; a given system_prompt replaces only the identity section", Anchor: "internal/agent.(*Agent).spawnChild"},
 		{ID: "s_resume", Area: "subagents", Label: "resume_id given: load that child of this session and continue it", Anchor: "internal/agent.(*Agent).resumeChild"},
 		{ID: "s_resume_err", Area: "subagents", Label: "Not a child of this session, or load failed: spawn error", Anchor: "internal/agent.(*Agent).resumeChild"},
 		{ID: "s_run", Area: "subagents", Label: "Run the child: same tools except subagent, same guard", Anchor: "internal/agent.(*Agent).runChild",

@@ -3,6 +3,7 @@ package agent
 import (
 	"testing"
 
+	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -18,7 +19,7 @@ func TestRegisterSubagentTool(t *testing.T) {
 		Guard:    g,
 		Frontend: fe,
 		State:    NewSessionState(nil, nil, nil),
-		System:   "sys",
+		Prompt:   sysprompt.Prompt{Identity: "sys"},
 	}
 
 	// Before registration, "subagent" must not exist.

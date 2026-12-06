@@ -1,0 +1,13 @@
+Setup Wizard (step 1/17) · Model: wire format
+Settings could not be loaded: invalid JSON in /home/user/.gohome/settings.json:
+systemPrompt must be an object with optional identity, tools, style, environment
+and append fields (the plain-string form was removed)
+Backup saved to /home/user/.gohome/settings.json.bak-20261206-171205. Valid
+settings will be kept.
+
+Select wire format:
+> [7m [0m
+›  Keep current: openai
+   anthropic                                                Anthropic API format
+   openai                                               OpenAI-compatible format
+main · ? · ░░░░░░░░░░ 0/128.0k (0%)

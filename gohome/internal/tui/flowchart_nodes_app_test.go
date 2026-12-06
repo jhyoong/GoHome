@@ -1,11 +1,13 @@
 package tui_test
 
 import (
+	"errors"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
@@ -46,7 +48,19 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "st_flags", Area: "startup", Label: "Parse flags; --version and --config print and exit", Anchor: "cmd/gohome.main"},
 		{ID: "st_modes", Area: "startup", Label: "--auto with --yolo: usage error", Anchor: "cmd/gohome.validateModeFlags"},
 		{ID: "st_approve", Area: "startup", Label: "--approve only with --prompt; pick the headless policy", Anchor: "cmd/gohome.resolveApprove"},
-		{ID: "st_settings", Area: "startup", Label: "Load settings: global, then project on top", Anchor: "internal/config.Load"},
+		{ID: "st_settings", Area: "startup", Label: "Load settings: global, then project on top; check the model to start", Anchor: "internal/config.DiagnoseStartup"},
+		{ID: "st_global_broken", Area: "startup", Label: "Merged load or model checks fail: does the global file fail on its own? No, and the project file is fine or headless: exit with the error", Anchor: "cmd/gohome.startupPlan"},
+		{ID: "st_repair", Area: "startup", Label: "Global file broken, interactive: back up settings.json, then run the wizard in repair mode (Esc exits with the error)", Anchor: "internal/config.Backup",
+			Screen: &fcScreen{Marker: "Settings could not be loaded", Height: 30, Build: func(m *tui.Model) *tui.Model {
+				m.ShowStartupWizard(tui.WizardOptions{Path: "/home/user/.gohome/settings.json", Repair: &tui.WizardRepair{
+					LoadErr:    errors.New("invalid JSON in /home/user/.gohome/settings.json: systemPrompt must be an object with optional identity, tools, style, environment and append fields (the plain-string form was removed)"),
+					BackupPath: "/home/user/.gohome/settings.json.bak-20261206-171205",
+				}}, nil, nil)
+				return m
+			}}},
+		{ID: "st_broken_headless", Area: "startup", Label: "Global file broken, headless: exit with a hint to run gohome without --prompt", Anchor: "cmd/gohome.startupPlan"},
+		{ID: "st_project_skip", Area: "startup", Label: "Project file at fault, interactive: start without it (file not changed), notice in the timeline; plan again with the global file only", Anchor: "cmd/gohome.startupPlan"},
+		{ID: "st_repair_save", Area: "startup", Label: "Repair save: wizard values, then valid old settings one at a time; dropped ones are listed in a notice", Anchor: "internal/config.CarryOver"},
 		{ID: "st_model", Area: "startup", Label: "Pick the model config (--model or defaultModel)", Anchor: "cmd/gohome.main"},
 		{ID: "st_model_missing", Area: "startup", Label: "No model configs and interactive: run the wizard; otherwise exit with an error", Anchor: "cmd/gohome.main"},
 		{ID: "st_validate", Area: "startup", Label: "Check thinking and maxTokensField", Anchor: "internal/config.ResolveThinking"},
@@ -57,8 +71,8 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "st_split", Area: "startup", Label: "--prompt set?", Anchor: "cmd/gohome.main"},
 		{ID: "st_classifier", Area: "startup", Label: "Set up the auto classifier; apply --yolo and --auto", Anchor: "cmd/gohome.setupClassifier"},
 		{ID: "st_children", Area: "startup", Label: "Resumed: show its history and its subagent sessions", Anchor: "cmd/gohome.loadChildren"},
-		{ID: "st_wizard", Area: "startup", Label: "First run: config wizard writes settings", Anchor: "internal/tui.(*Model).ShowStartupWizard",
-			Screen: &fcScreen{Marker: "Setup Wizard", Height: 30, Build: func(m *tui.Model) *tui.Model { m.ShowStartupWizard(func(string) {}); return m }}},
+		{ID: "st_wizard", Area: "startup", Label: "Config wizard writes settings; Keep current offers existing values; a save that would not load stays on Confirm", Anchor: "internal/tui.(*Model).ShowStartupWizard",
+			Screen: &fcScreen{Marker: "Setup Wizard", Height: 30, Build: func(m *tui.Model) *tui.Model { m.ShowStartupWizard(tui.WizardOptions{}, nil, nil); return m }}},
 		{ID: "st_loop", Area: "startup", Label: "Agent goroutine: wait for input, run, apply a queued session swap", Anchor: "cmd/gohome.runLoop"},
 		{ID: "st_exit", Area: "startup", Label: "Quit: close the session file; delete it if blank", Anchor: "internal/session.RemoveIfBlank"},
 
@@ -91,6 +105,12 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "ui_config", Area: "user_input", Label: "/config: settings overlay showing where each value comes from", Anchor: "internal/tui.(*Model).openConfigOverlayWith", Covers: []string{"slash:/config"},
 			Screen: &fcScreen{Marker: "qwen3-coder", Height: 40, Build: slashScreen("/config", func(m *tui.Model) {
 				m.SetSlashCallbacks(tui.SlashCallbacks{OpenConfig: func() (config.AnnotatedSettings, error) { return annotated, nil }})
+			})}},
+		{ID: "ui_systemprompt", Area: "user_input", Label: "/systemprompt: the system prompt sections, each marked default, custom or removed", Anchor: "internal/tui.NewTextOverlay", Covers: []string{"slash:/systemprompt"},
+			Screen: &fcScreen{Marker: "[identity: default]", Height: 40, Build: slashScreen("/systemprompt", func(m *tui.Model) {
+				m.SetSlashCallbacks(tui.SlashCallbacks{SystemPrompt: func() string {
+					return sysprompt.Describe(nil, "Working directory: /work/proj (shell commands already run here; do not cd to it)\nPlatform: linux\nShell: /bin/sh")
+				}})
 			})}},
 		{ID: "ui_model", Area: "user_input", Label: "/model: pick a model config (or /model <name>)", Anchor: "internal/tui.NewModelSelector", Covers: []string{"slash:/model"},
 			Screen: &fcScreen{Marker: "qwen3-coder", Build: slashScreen("/model", func(m *tui.Model) { m.SetSettings(fcSettings) })}},
@@ -130,7 +150,14 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{"st_flags", "st_modes", ""},
 		{"st_modes", "st_approve", ""},
 		{"st_approve", "st_settings", ""},
-		{"st_settings", "st_model", ""},
+		{"st_settings", "st_model", "ok"},
+		{"st_settings", "st_global_broken", "fails"},
+		{"st_global_broken", "st_repair", "yes, interactive"},
+		{"st_global_broken", "st_broken_headless", "yes, headless"},
+		{"st_global_broken", "st_project_skip", "no, project at fault, interactive"},
+		{"st_project_skip", "st_settings", "global only"},
+		{"st_repair", "st_repair_save", "save"},
+		{"st_repair_save", "st_loop", ""},
 		{"st_model", "st_model_missing", "not found"},
 		{"st_model_missing", "st_wizard", "interactive"},
 		{"st_model", "st_validate", "found"},

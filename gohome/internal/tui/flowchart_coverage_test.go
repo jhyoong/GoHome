@@ -34,7 +34,7 @@ func TestFlowchartLists(t *testing.T) {
 	}{
 		{"agent-event", 21, "steer_delivered"},
 		{"llm-event", 8, "tool_call_partial"},
-		{"slash", 13, "/compact"},
+		{"slash", 14, "/systemprompt"},
 	}
 	for _, s := range sized {
 		if len(lists[s.name]) != s.n || !slices.Contains(lists[s.name], s.includes) {

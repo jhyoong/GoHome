@@ -72,7 +72,14 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_flags[&quot;Parse flags; --version and --config print and exit&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_modes[&quot;--auto with --yolo: usage error&lt;br/&gt;&lt;small&gt;cmd/gohome.validateModeFlags&lt;/small&gt;&quot;]
   st_approve[&quot;--approve only with --prompt; pick the headless policy&lt;br/&gt;&lt;small&gt;cmd/gohome.resolveApprove&lt;/small&gt;&quot;]
-  st_settings[&quot;Load settings: global, then project on top&lt;br/&gt;&lt;small&gt;internal/config.Load&lt;/small&gt;&quot;]
+  st_settings[&quot;Load settings: global, then project on top; check the model to start&lt;br/&gt;&lt;small&gt;internal/config.DiagnoseStartup&lt;/small&gt;&quot;]
+  st_global_broken[&quot;Merged load or model checks fail: does the global file fail on its own? No, and the project file is fine or headless: exit with the error&lt;br/&gt;&lt;small&gt;cmd/gohome.startupPlan&lt;/small&gt;&quot;]
+  st_repair[&quot;Global file broken, interactive: back up settings.json, then run the wizard in repair mode #40;Esc exits with the error#41;&lt;br/&gt;&lt;small&gt;internal/config.Backup&lt;/small&gt;&quot;]
+  click st_repair &quot;#screen-st_repair&quot;
+  class st_repair hasScreen
+  st_broken_headless[&quot;Global file broken, headless: exit with a hint to run gohome without --prompt&lt;br/&gt;&lt;small&gt;cmd/gohome.startupPlan&lt;/small&gt;&quot;]
+  st_project_skip[&quot;Project file at fault, interactive: start without it #40;file not changed#41;, notice in the timeline; plan again with the global file only&lt;br/&gt;&lt;small&gt;cmd/gohome.startupPlan&lt;/small&gt;&quot;]
+  st_repair_save[&quot;Repair save: wizard values, then valid old settings one at a time; dropped ones are listed in a notice&lt;br/&gt;&lt;small&gt;internal/config.CarryOver&lt;/small&gt;&quot;]
   st_model[&quot;Pick the model config #40;--model or defaultModel#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_model_missing[&quot;No model configs and interactive: run the wizard; otherwise exit with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_validate[&quot;Check thinking and maxTokensField&lt;br/&gt;&lt;small&gt;internal/config.ResolveThinking&lt;/small&gt;&quot;]
@@ -83,7 +90,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_split[&quot;--prompt set?&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_classifier[&quot;Set up the auto classifier; apply --yolo and --auto&lt;br/&gt;&lt;small&gt;cmd/gohome.setupClassifier&lt;/small&gt;&quot;]
   st_children[&quot;Resumed: show its history and its subagent sessions&lt;br/&gt;&lt;small&gt;cmd/gohome.loadChildren&lt;/small&gt;&quot;]
-  st_wizard[&quot;First run: config wizard writes settings&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.ShowStartupWizard&lt;/small&gt;&quot;]
+  st_wizard[&quot;Config wizard writes settings; Keep current offers existing values; a save that would not load stays on Confirm&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.ShowStartupWizard&lt;/small&gt;&quot;]
   click st_wizard &quot;#screen-st_wizard&quot;
   class st_wizard hasScreen
   st_loop[&quot;Agent goroutine: wait for input, run, apply a queued session swap&lt;br/&gt;&lt;small&gt;cmd/gohome.runLoop&lt;/small&gt;&quot;]
@@ -91,7 +98,14 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_flags --&gt; st_modes
   st_modes --&gt; st_approve
   st_approve --&gt; st_settings
-  st_settings --&gt; st_model
+  st_settings --&gt;|ok| st_model
+  st_settings --&gt;|fails| st_global_broken
+  st_global_broken --&gt;|yes, interactive| st_repair
+  st_global_broken --&gt;|yes, headless| st_broken_headless
+  st_global_broken --&gt;|no, project at fault, interactive| st_project_skip
+  st_project_skip --&gt;|global only| st_settings
+  st_repair --&gt;|save| st_repair_save
+  st_repair_save --&gt; st_loop
   st_model --&gt;|not found| st_model_missing
   st_model_missing --&gt;|interactive| st_wizard
   st_model --&gt;|found| st_validate
@@ -174,6 +188,9 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_config[&quot;/config: settings overlay showing where each value comes from&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.openConfigOverlayWith&lt;/small&gt;&quot;]
   click ui_config &quot;#screen-ui_config&quot;
   class ui_config hasScreen
+  ui_systemprompt[&quot;/systemprompt: the system prompt sections, each marked default, custom or removed&lt;br/&gt;&lt;small&gt;internal/tui.NewTextOverlay&lt;/small&gt;&quot;]
+  click ui_systemprompt &quot;#screen-ui_systemprompt&quot;
+  class ui_systemprompt hasScreen
   ui_model[&quot;/model: pick a model config #40;or /model #lt;name#gt;#41;&lt;br/&gt;&lt;small&gt;internal/tui.NewModelSelector&lt;/small&gt;&quot;]
   click ui_model &quot;#screen-ui_model&quot;
   class ui_model hasScreen
@@ -910,7 +927,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
   s_spawn[&quot;Spawn: a subagent cannot start another subagent&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Spawn&lt;/small&gt;&quot;]
-  s_new[&quot;New child: next ID, own session file, parent system prompt unless one is given&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.spawnChild&lt;/small&gt;&quot;]
+  s_new[&quot;New child: next ID, own session file, parent system prompt; a given system_prompt replaces only the identity section&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.spawnChild&lt;/small&gt;&quot;]
   s_resume[&quot;resume_id given: load that child of this session and continue it&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.resumeChild&lt;/small&gt;&quot;]
   s_resume_err[&quot;Not a child of this session, or load failed: spawn error&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.resumeChild&lt;/small&gt;&quot;]
   s_run[&quot;Run the child: same tools except subagent, same guard&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runChild&lt;/small&gt;&quot;]
@@ -1124,9 +1141,23 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_single --&gt;|run done| hl_exit
   hl_jsonl --&gt;|EOF or exit| hl_exit
 </pre></section>
-<section id="screen-st_wizard"><h2>First run: config wizard writes settings</h2>
+<section id="screen-st_repair"><h2>Global file broken, interactive: back up settings.json, then run the wizard in repair mode (Esc exits with the error)</h2>
+<p>Startup · <code>internal/config.Backup</code> · <a href="#area-startup">back to Startup</a></p>
+<pre class="term" style="width:80ch">Setup Wizard (step 1/17) · Model: wire format
+Settings could not be loaded: invalid JSON in /home/user/.gohome/settings.json:
+systemPrompt must be an object with optional identity, tools, style, environment
+and append fields (the plain-string form was removed)
+Backup saved to /home/user/.gohome/settings.json.bak-20261206-171205. Valid
+settings will be kept.
+
+Select wire format:
+&gt; <span style="color:#1a1b1e;background:#d4d4d4"> </span>
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f">  anthropic                                                Anthropic API format</span>
+   openai                                               OpenAI-compatible format
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-st_wizard"><h2>Config wizard writes settings; Keep current offers existing values; a save that would not load stays on Confirm</h2>
 <p>Startup · <code>internal/tui.(*Model).ShowStartupWizard</code> · <a href="#area-startup">back to Startup</a></p>
-<pre class="term" style="width:80ch">Setup Wizard (step 1/11)
+<pre class="term" style="width:80ch">Setup Wizard (step 1/17) · Model: wire format
 
 Select wire format:
 &gt; <span style="color:#1a1b1e;background:#d4d4d4"> </span>
@@ -1241,7 +1272,7 @@ Settings:
   contextWarnPct       0            [default]
   contextCritPct       0            [default]
   renderThrottleMs     0            [default]
-  systemPrompt         (not set)    [default]
+  systemPrompt         (defaults)   [default]
   retry                exponential, 3 retries, 250ms-30000ms [default]
   maxClassifierRetries 1            [default]
   autoMode.maxTokens   512          [default]
@@ -1253,6 +1284,30 @@ Actions:
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f">  Edit global config                                    ~/.gohome/settings.json</span>
    Edit project config                                   ./.gohome/settings.json
    Run setup wizard                                      guided first-time setup
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-ui_systemprompt"><h2>/systemprompt: the system prompt sections, each marked default, custom or removed</h2>
+<p>User input · <code>internal/tui.NewTextOverlay</code> · <a href="#area-user_input">back to User input</a></p>
+<pre class="term" style="width:80ch">[identity: default]
+You are gohome, an AI coding assistant. You help users with software development
+tasks.
+
+[tools: default]
+You have access to tools for reading and writing files, running shell commands,
+and spawning subagents.
+A subagent runs a well-scoped task in a clean context. Subagents run one at a
+time, not in parallel: several subagent calls in one message run one after
+another.
+
+[style: default]
+Be concise and precise. Ask for clarification when requirements are ambiguous.
+
+[environment: default]
+Working directory: /work/proj (shell commands already run here; do not cd to it)
+Platform: linux
+Shell: /bin/sh
+
+[append: not set]
+Esc to close · --END--
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_model"><h2>/model: pick a model config (or /model &lt;name&gt;)</h2>
 <p>User input · <code>internal/tui.NewModelSelector</code> · <a href="#area-user_input">back to User input</a></p>

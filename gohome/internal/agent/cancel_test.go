@@ -12,6 +12,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -64,7 +65,7 @@ func TestRun_CancelMidTurn(t *testing.T) {
 		Guard:    g,
 		Frontend: fe,
 		State:    NewSessionState(sess, nil, client), // Run never emits session_end; no writer needed here
-		System:   "system",
+		Prompt:   sysprompt.Prompt{Identity: "system"},
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())

@@ -42,6 +42,7 @@ var helpLines = []string{
 	"  /mouse        Toggle mouse tracking",
 	"  /config       Show config / edit / setup wizard",
 	"  /tokens       Show token usage",
+	"  /systemprompt Show the system prompt sent to the model",
 	"  /compact      Summarize older messages now",
 	"  /quit         Quit gohome",
 	"",
@@ -53,5 +54,6 @@ var helpLines = []string{
 	"  --prompt      Run headless (needs --yolo; - for JSONL)",
 	"  --verbose     JSON event output (with --prompt)",
 	"  --config      Print merged config and exit",
+	"  --show-system-prompt  Print the system prompt and exit",
 	"  --version     Print version and exit",
 }

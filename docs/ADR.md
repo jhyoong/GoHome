@@ -193,6 +193,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ### Consequences
 
 - Running the wizard from `/config` adds or replaces one model config and makes it the default. It is safe to run on a working setup.
+- Later (ADR-020): the wizard owns more keys (web search, `systemPrompt.append`, theme and more model fields), offers current values, and repairs a global file that fails to load.
 - Key order in the saved file can change, because the file is written back from a parsed object.
 
 ---
@@ -343,6 +344,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - `agent.EnvBlock` builds a fixed block: `Working directory: <launch folder> (shell commands already run here; do not cd to it)`, then the platform and the shell.
 - `Turn()` appends the block to the system prompt on every turn. It is added to a custom `systemPrompt` too. Subagents get the same block.
+- Later (ADR-019): the block is the `environment` section of the system prompt. It is still on by default, and `systemPrompt.environment: false` removes it.
 - The block holds only values that stay the same for the whole session. It names the launch folder, not the current shell folder (ADR-011), so the prompt prefix does not change and prompt caching keeps working.
 
 ### Consequences
@@ -489,3 +491,78 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - The wheel always works, but selecting text needs a modifier key. The hint for iTerm2, Windows Terminal and VS Code still needs a manual check (`docs/TODO`).
 - Left with an empty editor has a second meaning in subagent views. In the main view it does nothing.
 - Token totals can be higher than before, because cache tokens are now counted.
+
+## ADR-019: The system prompt is built from named sections
+
+- Date: 2026-12-06
+- Status: Implemented (branch feat/system-prompt-sections)
+- Goal: `docs/GOAL.md` goal 1 (core client) and goal 3 (subagents)
+
+### Context
+
+- `systemPrompt` was a plain string that replaced the whole built-in prompt. Users could not add a rule without copying and keeping the built-in text in sync.
+- Users could not see the exact prompt sent to the model.
+- A subagent `system_prompt` from the model replaced the whole child prompt, so the child lost the built-in tool notes (FOLLOWUP 121).
+
+### Decision
+
+- `systemPrompt` is an object with optional fields `identity`, `tools`, `style` (text), `environment` (true or false) and `append` (text). Package `internal/sysprompt` holds the defaults and builds the prompt.
+- Order: identity, tools, style, environment, append. Empty sections are left out. Sections are joined with a blank line.
+- A field left out keeps its default. `""` removes the section. `environment: false` removes the generated block (ADR-012). Project settings override global settings field by field.
+- The plain-string form is a config error. There is no migration.
+- A subagent `system_prompt` replaces only `identity`. The child keeps tools, style, environment and append. A resumed child keeps its saved identity override.
+- `/systemprompt` and `--show-system-prompt` print the prompt with a header per section that says `default`, `custom` or `removed`. The headers are not sent to the model. `/systemprompt` shows the prompt built at startup, which is what the agent uses.
+
+### Consequences
+
+- Users can add instructions with `append` and keep every default.
+- Settings files with a string `systemPrompt` stop loading until they are changed to the object form.
+- The default wording is unchanged, but identity, tools and style are now separated by blank lines. Users with no `systemPrompt` get one prompt cache miss after upgrading.
+
+## ADR-020: The setup wizard repairs a broken settings file and offers current values
+
+- Date: 2026-12-06
+- Status: Implemented (branch feat/config-wizard-repair)
+- Goal: `docs/GOAL.md` goal 1 (core client)
+
+### Context
+
+- Settings change shape between versions (for example, `systemPrompt` became an object in ADR-019). A file that failed to load made gohome exit, and the user had to fix the JSON by hand.
+- The wizard asked only for one model's basics and the sudo cache. It did not show existing values.
+- The first-run wizard never opened: startup applied the empty model config before the wizard, and the `contextWindow` check exited.
+
+### Decision
+
+- **Incompatible** means anything that stops startup because of the settings: the `config.Load` error, `ResolveThinking`, `ValidateMaxTokensField`, a missing default model, or no model configured. There is no config version number. A file that loads is used as is, and unknown keys are ignored.
+- **Which file is broken** (`config.DiagnoseStartup`):
+  - The global file is tested on its own only when the merged check fails, so a setup that relies on the project file never starts a repair.
+  - The global file counts as broken when it fails to load on its own, or when its own `defaultModel` fails the checks, and only if the project file loads on its own and its model fields pass the checks.
+  - A `--model` typo exits with the error. A broken project file is never changed.
+  - **Project file at fault** (interactive only): when the merged check fails, the global file is not broken, and planning again with the global file alone works (or leads to a global repair), gohome starts without the project file for that run. The error is shown as a timeline notice, and `/config` still offers "Edit project config". Headless runs exit with the error. Before this, a project file left in an old shape (such as a plain-string `systemPrompt`) stopped gohome with no way in.
+- **Interactive repair:**
+  1. Copy the global file to `settings.json.bak-YYYYMMDD-HHMMSS` (0600).
+  2. Run the wizard in repair mode, with a banner that shows the error and the backup path.
+  3. On save, build the file from the wizard's values, then add each setting from the broken file one at a time (`config.CarryOver`), keeping it only if the file still loads. Settings the wizard owns are never added back. Dropped settings are listed in a notice.
+  4. Leaving without a save (Esc, Cancel or Ctrl+C) exits with the original error.
+- **Headless repair:** headless runs exit with a hint.
+- **Current values:**
+  - The wizard shows "Keep current: <value>" as the first item of each step that has a valid value in the global file, for the `defaultModel` entry (or the only entry).
+  - Literal keys are masked.
+  - Values for the other wire are not offered after a wire change.
+- **Wizard-owned keys:**
+  - the model fields it asks about, including the other wire's fields, which it removes
+  - `defaultModel` and `cacheSudoPassword`
+  - `webSearch.backend` and `webSearch.baseURL` (all of `webSearch` when off)
+  - `systemPrompt.append`
+  - `theme.selection` and `theme.inlineCodeHighlights`
+
+  Everything else is kept.
+- **Save check:** the wizard does not write a file that fails `config.LoadGlobalObject` with the project file plus `config.CheckModel`.
+- **After the startup wizard saves:** the system prompt and theme are rebuilt before the first run. After a `/config` save, changes apply on restart.
+- **First run:** startup skips `applyModelConfig` while the wizard is pending.
+
+### Consequences
+
+- Moving to a new settings shape takes one wizard run, and the values that still work are offered.
+- Key order in the saved file can change (as in ADR-007).
+- Only the model, system prompt and theme are applied after a repair save. Other carried-over settings (shell, web search tools, auto mode, compaction) apply after a restart, and a notice says so.

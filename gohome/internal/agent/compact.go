@@ -69,7 +69,7 @@ func (a *Agent) estimateTokens(sess *session.Session) int {
 	if m.sessionID == sess.ID && m.histLen > 0 && m.histLen <= len(sess.History) {
 		return m.tokens + messageBytes(sess.History[m.histLen:])/4
 	}
-	return (len(a.System) + len(a.Env) + messageBytes(sess.History)) / 4
+	return (len(a.Prompt.Text()) + messageBytes(sess.History)) / 4
 }
 
 // messageBytes counts the text, tool input and tool result bytes in msgs.

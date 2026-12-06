@@ -15,14 +15,14 @@ import (
 )
 
 func TestConfigWizard_InitialStep(t *testing.T) {
-	w := NewConfigWizard(func() {}, func(string) {})
+	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
 	if w.step != wizardStepWire {
-		t.Errorf("initial step: got %d, want %d", w.step, wizardStepWire)
+		t.Errorf("initial step: got %s, want %s", w.step, wizardStepWire)
 	}
 }
 
 func TestConfigWizard_Render_ShowsWireOptions(t *testing.T) {
-	w := NewConfigWizard(func() {}, func(string) {})
+	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
 	lines := w.Render(80)
 	joined := StripAnsi(strings.Join(lines, "\n"))
 	if !strings.Contains(joined, "anthropic") {
@@ -38,13 +38,13 @@ func TestConfigWizard_FullFlow(t *testing.T) {
 	outPath := dir + "/settings.json"
 
 	var savedPath string
-	w := NewConfigWizard(func() {}, func(path string) { savedPath = path })
+	w := NewConfigWizard(WizardOptions{}, func() {}, func(path string) { savedPath = path })
 	w.outputPath = outPath
 
 	// Step 1: select wire = anthropic (first item, press Enter)
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
 	if w.step != wizardStepBaseURL {
-		t.Fatalf("after wire select: step = %d, want %d", w.step, wizardStepBaseURL)
+		t.Fatalf("after wire select: step = %s, want %s", w.step, wizardStepBaseURL)
 	}
 
 	// Step 2: type base URL + Enter
@@ -53,13 +53,13 @@ func TestConfigWizard_FullFlow(t *testing.T) {
 	}
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
 	if w.step != wizardStepKeySource {
-		t.Fatalf("after base URL: step = %d, want %d", w.step, wizardStepKeySource)
+		t.Fatalf("after base URL: step = %s, want %s", w.step, wizardStepKeySource)
 	}
 
 	// Step 3: select "Environment variable" (first item)
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
 	if w.step != wizardStepKeyValue {
-		t.Fatalf("after key source: step = %d, want %d", w.step, wizardStepKeyValue)
+		t.Fatalf("after key source: step = %s, want %s", w.step, wizardStepKeyValue)
 	}
 
 	// Step 4: type env var name + Enter
@@ -68,7 +68,7 @@ func TestConfigWizard_FullFlow(t *testing.T) {
 	}
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
 	if w.step != wizardStepModelName {
-		t.Fatalf("after key value: step = %d, want %d", w.step, wizardStepModelName)
+		t.Fatalf("after key value: step = %s, want %s", w.step, wizardStepModelName)
 	}
 
 	// Step 5: type model name + Enter
@@ -77,7 +77,7 @@ func TestConfigWizard_FullFlow(t *testing.T) {
 	}
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
 	if w.step != wizardStepContextWindow {
-		t.Fatalf("after model name: step = %d, want %d", w.step, wizardStepContextWindow)
+		t.Fatalf("after model name: step = %s, want %s", w.step, wizardStepContextWindow)
 	}
 
 	// Step 6: context window. Text is rejected; a number moves on.
@@ -86,15 +86,20 @@ func TestConfigWizard_FullFlow(t *testing.T) {
 	}
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
 	if w.step != wizardStepContextWindow || w.errMsg == "" {
-		t.Fatalf("non-number context window: step = %d errMsg = %q, want to stay with an error", w.step, w.errMsg)
+		t.Fatalf("non-number context window: step = %s errMsg = %q, want to stay with an error", w.step, w.errMsg)
 	}
 	w.textBuf = ""
 	for _, r := range "200000" {
 		w.HandleInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
 	}
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
+	if w.step != wizardStepMaxTokens {
+		t.Fatalf("after context window: step = %s, want %s", w.step, wizardStepMaxTokens)
+	}
+	// Max tokens default, thinking adaptive, reasoning not set, prompt cache off.
+	pressEnter(w, 4)
 	if w.step != wizardStepConfigName {
-		t.Fatalf("after context window: step = %d, want %d", w.step, wizardStepConfigName)
+		t.Fatalf("after model options: step = %s, want %s", w.step, wizardStepConfigName)
 	}
 
 	// Step 7: type config name + Enter
@@ -103,13 +108,13 @@ func TestConfigWizard_FullFlow(t *testing.T) {
 	}
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
 	if w.step != wizardStepSudoCache {
-		t.Fatalf("after config name: step = %d, want %d", w.step, wizardStepSudoCache)
+		t.Fatalf("after config name: step = %s, want %s", w.step, wizardStepSudoCache)
 	}
 
-	// Step 7: sudo cache -- default "No" (first item)
-	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
+	// Sudo cache No, web search off, no extra prompt, both theme defaults.
+	pressEnter(w, 5)
 	if w.step != wizardStepConfirm {
-		t.Fatalf("after sudo cache: step = %d, want %d", w.step, wizardStepConfirm)
+		t.Fatalf("after sudo cache: step = %s, want %s", w.step, wizardStepConfirm)
 	}
 	if !strings.Contains(w.summaryText(), "Sudo cache:   off") {
 		t.Errorf("summary missing default sudo cache line:\n%s", w.summaryText())
@@ -155,7 +160,7 @@ func TestConfigWizard_FullFlow(t *testing.T) {
 func TestConfigWizard_SudoCacheYes(t *testing.T) {
 	dir := t.TempDir()
 	outPath := dir + "/settings.json"
-	w := NewConfigWizard(func() {}, func(string) {})
+	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
 	w.outputPath = outPath
 	w.wire, w.baseURL, w.keySource, w.keyValue = "anthropic", "http://x", "env", "K"
 	w.modelName, w.ctxWindow, w.configName = "m", 32000, "c"
@@ -168,6 +173,7 @@ func TestConfigWizard_SudoCacheYes(t *testing.T) {
 
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyDown})  // move to "Yes"
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter}) // select
+	pressEnter(w, 4)                              // web search, prompt, theme x2
 	if !strings.Contains(w.summaryText(), "Sudo cache:   on") {
 		t.Errorf("summary missing sudo cache line:\n%s", w.summaryText())
 	}
@@ -187,44 +193,44 @@ func TestConfigWizard_SudoCacheYes(t *testing.T) {
 }
 
 func TestConfigWizard_SudoCacheEscGoesBackToConfigName(t *testing.T) {
-	w := NewConfigWizard(func() {}, func(string) {})
+	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
 	w.outputPath = t.TempDir() + "/settings.json"
 	w.step = wizardStepSudoCache
 	w.buildStep()
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEsc})
 	if w.step != wizardStepConfigName {
-		t.Errorf("step = %d, want %d", w.step, wizardStepConfigName)
+		t.Errorf("step = %s, want %s", w.step, wizardStepConfigName)
 	}
 }
 
-func TestConfigWizard_ConfirmEscGoesBackToSudoCache(t *testing.T) {
-	w := NewConfigWizard(func() {}, func(string) {})
+func TestConfigWizard_ConfirmEscGoesBackToTheme(t *testing.T) {
+	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
 	w.outputPath = t.TempDir() + "/settings.json"
 	w.step = wizardStepConfirm
 	w.buildStep()
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEsc})
-	if w.step != wizardStepSudoCache {
-		t.Errorf("step = %d, want %d", w.step, wizardStepSudoCache)
+	if w.step != wizardStepThemeInlineCode {
+		t.Errorf("step = %s, want %s", w.step, wizardStepThemeInlineCode)
 	}
 }
 
 func TestConfigWizard_EscGoesBack(t *testing.T) {
-	w := NewConfigWizard(func() {}, func(string) {})
+	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
 	// Advance to step 2
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
 	if w.step != wizardStepBaseURL {
-		t.Fatalf("expected step %d, got %d", wizardStepBaseURL, w.step)
+		t.Fatalf("expected step %s, got %s", wizardStepBaseURL, w.step)
 	}
 	// Press Esc to go back
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEsc})
 	if w.step != wizardStepWire {
-		t.Errorf("expected step %d after Esc, got %d", wizardStepWire, w.step)
+		t.Errorf("expected step %s after Esc, got %s", wizardStepWire, w.step)
 	}
 }
 
 func TestConfigWizard_EscOnFirstStepCancels(t *testing.T) {
 	cancelled := false
-	w := NewConfigWizard(func() { cancelled = true }, func(string) {})
+	w := NewConfigWizard(WizardOptions{}, func() { cancelled = true }, func(string) {})
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEsc})
 	if !cancelled {
 		t.Fatal("expected Esc on first step to cancel wizard")
@@ -232,11 +238,11 @@ func TestConfigWizard_EscOnFirstStepCancels(t *testing.T) {
 }
 
 func TestConfigWizard_NullBytesStripped(t *testing.T) {
-	w := NewConfigWizard(func() {}, func(string) {})
+	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
 	// Advance past wire selection to a text input step
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
 	if w.step != wizardStepBaseURL {
-		t.Fatalf("expected step %d, got %d", wizardStepBaseURL, w.step)
+		t.Fatalf("expected step %s, got %s", wizardStepBaseURL, w.step)
 	}
 	// Simulate a Windows paste with null bytes interleaved (UTF-16LE artifact)
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{0, 0, 0, 'h', 't', 't', 'p'}})
@@ -247,7 +253,7 @@ func TestConfigWizard_NullBytesStripped(t *testing.T) {
 
 func TestConfigWizard_CancelOnConfirmStep(t *testing.T) {
 	cancelled := false
-	w := NewConfigWizard(func() { cancelled = true }, func(string) {})
+	w := NewConfigWizard(WizardOptions{}, func() { cancelled = true }, func(string) {})
 	// Fast-forward to confirm step
 	w.step = wizardStepConfirm
 	w.rebuildConfirmStep()
@@ -260,7 +266,7 @@ func TestConfigWizard_CancelOnConfirmStep(t *testing.T) {
 }
 
 func wizardAtConfirm(outPath string) *ConfigWizard {
-	w := NewConfigWizard(func() {}, func(string) {})
+	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
 	w.outputPath = outPath
 	w.wire, w.baseURL, w.keySource, w.keyValue = "anthropic", "http://x", "literal", "secret"
 	w.modelName, w.ctxWindow, w.configName = "m", 32000, "c"
@@ -277,7 +283,7 @@ func TestConfigWizard_SaveWritesOwnerOnly(t *testing.T) {
 	w := wizardAtConfirm(outPath)
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter}) // Save
 	if w.step != wizardStepDenylistOffer {
-		t.Fatalf("step = %d, want %d", w.step, wizardStepDenylistOffer)
+		t.Fatalf("step = %s, want %s", w.step, wizardStepDenylistOffer)
 	}
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter}) // denylist yes
 
@@ -322,7 +328,7 @@ func TestConfigWizard_SaveFailureStaysAndShowsError(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved := false
-	w := NewConfigWizard(func() {}, func(string) { saved = true })
+	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) { saved = true })
 	w.outputPath = filepath.Join(blocker, "settings.json") // parent is a file
 	w.wire, w.baseURL, w.keySource, w.keyValue = "anthropic", "http://x", "env", "K"
 	w.modelName, w.ctxWindow, w.configName = "m", 32000, "c"
@@ -331,7 +337,7 @@ func TestConfigWizard_SaveFailureStaysAndShowsError(t *testing.T) {
 
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter}) // Save
 	if w.step != wizardStepConfirm {
-		t.Fatalf("step = %d, want to stay on %d", w.step, wizardStepConfirm)
+		t.Fatalf("step = %s, want to stay on %s", w.step, wizardStepConfirm)
 	}
 	if saved {
 		t.Error("onSave called despite failed save")
@@ -348,14 +354,14 @@ func TestConfigWizard_DenylistFailureStaysAndShowsError(t *testing.T) {
 	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w := NewConfigWizard(func() {}, func(string) {})
+	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
 	w.outputPath = filepath.Join(blocker, "settings.json")
 	w.step = wizardStepDenylistOffer
 	w.buildStep()
 
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter}) // yes
 	if w.step != wizardStepDenylistOffer {
-		t.Fatalf("step = %d, want to stay on %d", w.step, wizardStepDenylistOffer)
+		t.Fatalf("step = %s, want to stay on %s", w.step, wizardStepDenylistOffer)
 	}
 	joined := StripAnsi(strings.Join(w.Render(80), "\n"))
 	if !strings.Contains(joined, "Denylist setup failed") {
@@ -392,7 +398,7 @@ func TestStartupWizard_ShowsDenylistOfferAfterSave(t *testing.T) {
 
 	m := New(NewFrontend(), "sess")
 	var savedPath string
-	m.ShowStartupWizard(func(p string) { savedPath = p })
+	m.ShowStartupWizard(WizardOptions{}, func(p string, _ []string) { savedPath = p }, nil)
 	w, ok := m.activeModal.(*ConfigWizard)
 	if !ok {
 		t.Fatalf("activeModal = %T, want *ConfigWizard", m.activeModal)
@@ -411,7 +417,7 @@ func TestStartupWizard_ShowsDenylistOfferAfterSave(t *testing.T) {
 		t.Fatal("modal closed after save; denylist offer never shown")
 	}
 	if w.step != wizardStepDenylistOffer {
-		t.Fatalf("step = %d, want denylist offer", w.step)
+		t.Fatalf("step = %s, want denylist offer", w.step)
 	}
 	if !strings.Contains(strings.Join(w.Render(80), "\n"), "denylist") {
 		t.Error("render does not show the denylist offer")
@@ -441,7 +447,7 @@ func TestStartupWizard_ShowsDenylistOfferAfterSave(t *testing.T) {
 func TestConfigWizard_DenylistShowsConfirmation(t *testing.T) {
 	outPath := filepath.Join(t.TempDir(), "settings.json")
 	closed := false
-	w := NewConfigWizard(func() { closed = true }, func(string) {})
+	w := NewConfigWizard(WizardOptions{}, func() { closed = true }, func(string) {})
 	w.outputPath = outPath
 	w.step = wizardStepDenylistOffer
 	w.buildStep()
@@ -452,7 +458,7 @@ func TestConfigWizard_DenylistShowsConfirmation(t *testing.T) {
 	}
 	want := filepath.Join(filepath.Dir(outPath), "denylist.json")
 	joined := StripAnsi(strings.Join(w.Render(200), "\n"))
-	if !strings.Contains(joined, "step 11/11") || !strings.Contains(joined, "Wrote "+want) {
+	if !strings.Contains(joined, "Setup Wizard · Denylist") || !strings.Contains(joined, "Wrote "+want) {
 		t.Errorf("render missing confirmation:\n%s", joined)
 	}
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
@@ -463,7 +469,7 @@ func TestConfigWizard_DenylistShowsConfirmation(t *testing.T) {
 
 func TestConfigWizard_DenylistNoClosesWithoutConfirmation(t *testing.T) {
 	closed := false
-	w := NewConfigWizard(func() { closed = true }, func(string) {})
+	w := NewConfigWizard(WizardOptions{}, func() { closed = true }, func(string) {})
 	w.outputPath = filepath.Join(t.TempDir(), "settings.json")
 	w.step = wizardStepDenylistOffer
 	w.buildStep()
@@ -475,7 +481,7 @@ func TestConfigWizard_DenylistNoClosesWithoutConfirmation(t *testing.T) {
 }
 
 func TestConfigWizard_ErrorLineWraps(t *testing.T) {
-	w := NewConfigWizard(func() {}, func(string) {})
+	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
 	w.errMsg = "Save failed: open /a/very/long/path/that/does/not/fit/in/a/narrow/terminal/settings.json: not a directory"
 	for _, line := range w.Render(30) {
 		if VisualWidth(line) > 30 {
@@ -485,7 +491,7 @@ func TestConfigWizard_ErrorLineWraps(t *testing.T) {
 }
 
 func TestConfigWizard_BackspaceRemovesRune(t *testing.T) {
-	w := NewConfigWizard(func() {}, func(string) {})
+	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("café")})
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyBackspace})
@@ -511,9 +517,11 @@ func TestConfigWizard_SaveMergesExistingFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := wizardAtConfirm(outPath)
+	w.webSearch, w.webSearchURL = true, "http://s" // keep web search on
+	w.buildStep()
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter}) // Save
 	if w.step != wizardStepDenylistOffer {
-		t.Fatalf("step = %d, want %d (errMsg %q)", w.step, wizardStepDenylistOffer, w.errMsg)
+		t.Fatalf("step = %s, want %s (errMsg %q)", w.step, wizardStepDenylistOffer, w.errMsg)
 	}
 
 	data, err := os.ReadFile(outPath)
@@ -551,7 +559,7 @@ func TestConfigWizard_SaveRefusesInvalidFile(t *testing.T) {
 	w := wizardAtConfirm(outPath)
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter}) // Save
 	if w.step != wizardStepConfirm || !strings.Contains(w.errMsg, "Save failed") {
-		t.Fatalf("step = %d errMsg = %q, want to stay on confirm with an error", w.step, w.errMsg)
+		t.Fatalf("step = %s errMsg = %q, want to stay on confirm with an error", w.step, w.errMsg)
 	}
 	data, _ := os.ReadFile(outPath)
 	if string(data) != "{not json" {
@@ -567,7 +575,7 @@ func TestConfigWizard_DenylistKeepsExistingPatterns(t *testing.T) {
 	if err := os.WriteFile(dlPath, seed, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w := NewConfigWizard(func() {}, func(string) {})
+	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
 	w.outputPath = outPath
 	w.step = wizardStepDenylistOffer
 	w.buildStep()
@@ -592,7 +600,7 @@ func TestConfigWizard_DenylistKeepsExistingPatterns(t *testing.T) {
 // model config has neither apiKey nor apiKeyEnv.
 func TestConfigWizard_NoKey(t *testing.T) {
 	outPath := t.TempDir() + "/settings.json"
-	w := NewConfigWizard(func() {}, func(string) {})
+	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
 	w.outputPath = outPath
 	typeLine := func(s string) {
 		for _, r := range s {
@@ -605,25 +613,26 @@ func TestConfigWizard_NoKey(t *testing.T) {
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
 	typeLine("http://127.0.0.1:8080/v1")
 	if w.step != wizardStepKeySource {
-		t.Fatalf("step = %d, want key source", w.step)
+		t.Fatalf("step = %s, want key source", w.step)
 	}
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyDown}) // no key
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
 	if w.step != wizardStepModelName {
-		t.Fatalf("after no key: step = %d, want model name", w.step)
+		t.Fatalf("after no key: step = %s, want model name", w.step)
 	}
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEsc})
 	if w.step != wizardStepKeySource {
-		t.Fatalf("Esc from model name: step = %d, want key source", w.step)
+		t.Fatalf("Esc from model name: step = %s, want key source", w.step)
 	}
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
 	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
 	typeLine("qwen3")
 	typeLine("32000")
+	pressEnter(w, 3) // max tokens, reasoning effort, limit field
 	typeLine("local")
-	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter}) // sudo cache: No
+	pressEnter(w, 5) // sudo, web search, prompt, theme x2
 	if !strings.Contains(w.summaryText(), "API key:      none") {
 		t.Errorf("summary does not say no key:\n%s", w.summaryText())
 	}
@@ -643,5 +652,12 @@ func TestConfigWizard_NoKey(t *testing.T) {
 	}
 	if strings.Contains(string(data), "apiKey") {
 		t.Errorf("settings file has a key field:\n%s", data)
+	}
+}
+
+// pressEnter presses Enter n times, taking the first item of each list.
+func pressEnter(w *ConfigWizard, n int) {
+	for range n {
+		w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
 	}
 }

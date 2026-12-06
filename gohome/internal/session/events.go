@@ -22,8 +22,9 @@ type SessionStart struct {
 	// ParentToolUseID is the parent's subagent tool_use ID (children only).
 	ParentToolUseID string `json:"parentToolUseId,omitempty"`
 
-	// SystemPrompt is the custom system prompt of a child session, so a
-	// resume can reuse it. Empty when the default prompt is used.
+	// SystemPrompt is the identity override of a child session, so a resume
+	// can reuse it. It replaces only the identity section. Empty when the
+	// parent identity is used.
 	SystemPrompt string `json:"systemPrompt,omitempty"`
 }
 

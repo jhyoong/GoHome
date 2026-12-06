@@ -74,6 +74,7 @@ go build -ldflags "-X main.version=v0.5.0" -o bin/gohome ./gohome/cmd/gohome
 | `--verbose` | Emit all agent events as JSON lines to stdout (for programmatic use with `--prompt -`) |
 | `--silent` | With `--prompt`, do not print notices or denied calls to stderr. Errors are still printed. Cannot be used with `--verbose` |
 | `--config` | Print merged configuration and exit |
+| `--show-system-prompt` | Print the final system prompt, with each section marked default, custom or removed, and exit |
 | `--version` | Print version and the git commit it was built from, then exit |
 
 ### Auto-Compaction
@@ -126,6 +127,8 @@ Auto-compaction automatically summarizes your conversation history when the cont
 
 ## Quickstart
 
+The easy way is to run `gohome` with no settings file. The setup wizard starts and writes `~/.gohome/settings.json` for you (see [Setup wizard](#setup-wizard)). To write the file by hand instead:
+
 ### 1. Create `~/.gohome/settings.json`
 
 ```json
@@ -155,7 +158,9 @@ Auto-compaction automatically summarizes your conversation history when the cont
     }
   },
   "defaultModel": "local-anthropic",
-  "systemPrompt": "You are a helpful coding assistant.",
+  "systemPrompt": {
+    "append": "Run go vet before saying a change is done."
+  },
   "shellTimeoutMs": 120000,
   "maxShellTimeoutMs": 600000,
   "shellAllowCdOutsideProject": false,
@@ -222,7 +227,7 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | Field | Default | Description |
 |---|---|---|
 | `defaultModel` | — | Name of the model config used when `--model` is not passed |
-| `systemPrompt` | — | Custom system prompt sent to the LLM. Overrides the built-in default when set |
+| `systemPrompt` | — | Object that changes sections of the built-in system prompt (see below) |
 | `shellTimeoutMs` | `120000` | Default shell command timeout in milliseconds |
 | `maxShellTimeoutMs` | `600000` | Maximum shell command timeout in milliseconds |
 | `shellAllowCdOutsideProject` | `false` | The folder a shell call ends in carries over to the next call. By default this only happens inside the project folder; a call that ends outside resets the next call to the project folder. Set to `true` to let it carry over anywhere |
@@ -230,6 +235,20 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | `contextCritPct` | `0.95` | Context window usage ratio at which a critical warning is shown (must be > `contextWarnPct` and <= 1.0) |
 | `renderThrottleMs` | `16` | Minimum interval in milliseconds between TUI redraws during token streaming. `0` uses the default (16 ms); a negative value redraws on every token. Higher values reduce CPU use and terminal flicker |
 | `cacheSudoPassword` | `false` | Keep the sudo password in memory after the first entry and reuse it until `gohome` exits. See [Sudo commands](#sudo-commands) |
+
+**`systemPrompt` fields** (all optional):
+
+The system prompt is built from five sections, in this order: `identity`, `tools`, `style`, `environment`, `append`. Sections are separated by a blank line.
+
+| Field | Default | Description |
+|---|---|---|
+| `identity` | "You are gohome, an AI coding assistant..." | Who the agent is. A subagent `system_prompt` from the model replaces only this section |
+| `tools` | Notes on the tools and on subagents running one at a time | Tool usage notes |
+| `style` | "Be concise and precise. Ask for clarification when requirements are ambiguous." | How the agent answers |
+| `environment` | `true` | `false` removes the generated block with the working directory, platform and shell |
+| `append` | — | Text added after all other sections. Use this to add instructions without changing any default |
+
+A field you leave out keeps its default. A text field set to `""` removes that section. A project file overrides only the fields it sets. The old plain-string form (`"systemPrompt": "..."`) is an error. Run `gohome --show-system-prompt` or `/systemprompt` to see the result.
 
 <a id="retry-settings"></a>**Retry settings (`retry`):**
 
@@ -335,6 +354,35 @@ Project-level settings live in `./.gohome/settings.json` and are merged on top o
 
 If `contextWarnPct` >= `contextCritPct`, or either value is outside the (0, 1] range, both are silently reset to their defaults (0.80 and 0.95).
 
+### Setup wizard
+
+The wizard runs at first start (no model configured) and from `/config`. It asks for:
+
+- **Model:**
+  - wire, base URL, API key source and value, model name, context window, max output tokens
+  - OpenAI wire: reasoning effort and `maxTokensField`
+  - Anthropic wire: thinking (and a budget in budget mode), reasoning effort and prompt caching
+  - the config name
+- **Sudo password cache.**
+- **Web search:** off, or SearXNG with a base URL.
+- **System prompt:** extra instructions, saved as `systemPrompt.append`.
+- **Theme:** selection and inline code colours.
+
+How it saves:
+- Every other setting keeps its current value, or its default.
+- When a step has a valid value in your global settings file, the first list item is `Keep current: <value>`. A literal API key is shown as `****` plus its last 4 characters.
+- The wizard writes only the global file. It sets its own keys and keeps every other key.
+- It does not save a file that would fail to load together with your project file.
+
+**A settings file that fails to load:**
+- *Interactive start:* if the global `~/.gohome/settings.json` fails to load on its own, or its own `defaultModel` fails the startup checks (an unknown `thinking` or `maxTokensField` value, or a missing entry), and the project file is fine on its own:
+  1. gohome copies it to `settings.json.bak-YYYYMMDD-HHMMSS` and opens the wizard in repair mode.
+  2. Keep current offers the values from the broken file that are still valid.
+  3. On save, the wizard's values are written first. Then every other setting from the broken file that still loads is carried over, one at a time, and a notice lists the ones that were dropped. The model, system prompt and theme apply at once. Other carried-over settings (shell, web search, auto mode, compaction) apply after a restart.
+  4. Leaving without saving (Esc on the first step, Cancel on the summary, or Ctrl+C) exits with the original error and keeps the backup.
+- *Headless:* `--prompt` exits with the error and a hint to run gohome interactively.
+- *Project file:* a project file is never changed. If it fails to load, or makes the startup checks fail while the global file passes them on its own, an interactive start skips it for that run and shows a notice with the error (the global file can still be repaired as above). Fix it with `/config` > Edit project config and restart. Headless runs exit with the error.
+
 ---
 
 ## Keybindings
@@ -400,6 +448,7 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 | `/yolo` | Toggles yolo mode (skip all approval prompts). Turning it on turns auto off |
 | `/auto` | Toggles auto mode (an LLM classifier approves safe tool calls). Turning it on turns yolo off |
 | `/tokens` | Opens token usage detail overlay |
+| `/systemprompt` | Shows the system prompt sent to the model, with each section marked default, custom or removed |
 | `/compact` | Summarize older messages now (only when no run is active) |
 | `/quit` | Exits the process |
 | `/cancel` | Cancels the current LLM turn, clears pending message queue |

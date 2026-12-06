@@ -16,4 +16,6 @@ type SlashCallbacks struct {
 	SetModel      func(name string) (model string, contextWindow int, err error)
 	ListSessions  func() ([]session.Listing, error)
 	OpenConfig    func() (config.AnnotatedSettings, error)
+	// SystemPrompt returns the system prompt text shown by /systemprompt.
+	SystemPrompt func() string
 }

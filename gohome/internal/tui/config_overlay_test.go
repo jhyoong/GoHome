@@ -315,3 +315,16 @@ func TestConfigOverlay_Render_KeyAndThinkingFlag(t *testing.T) {
 		t.Errorf("expected the thinking flag line:\n%s", joined)
 	}
 }
+
+func TestConfigOverlay_Render_SystemPromptSections(t *testing.T) {
+	ann := sampleAnnotated()
+	if joined := strings.Join(NewConfigOverlay(ann, func() {}, nil).Render(80), "\n"); !strings.Contains(joined, "systemPrompt         (defaults)") {
+		t.Errorf("expected (defaults) for an unset systemPrompt:\n%s", joined)
+	}
+	empty, extra, off := "", "x", false
+	ann.SystemPrompt = &config.SystemPromptConfig{Style: &empty, Environment: &off, Append: &extra}
+	joined := strings.Join(NewConfigOverlay(ann, func() {}, nil).Render(80), "\n")
+	if !strings.Contains(joined, "systemPrompt         style (removed), environment (removed), append") {
+		t.Errorf("expected the changed sections listed:\n%s", joined)
+	}
+}

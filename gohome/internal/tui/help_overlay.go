@@ -6,8 +6,10 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// HelpOverlay is a standalone scrollable help panel implementing Interactive.
+// HelpOverlay is a standalone scrollable text panel implementing Interactive.
+// It shows the help text, or any text given to NewTextOverlay.
 type HelpOverlay struct {
+	text    string
 	scroll  int
 	maxH    int
 	onClose func()
@@ -16,15 +18,25 @@ type HelpOverlay struct {
 // NewHelpOverlay creates a HelpOverlay with the given viewport height and close
 // callback. The callback is invoked when the user presses Esc.
 func NewHelpOverlay(maxH int, onClose func()) *HelpOverlay {
-	return &HelpOverlay{maxH: maxH, onClose: onClose}
+	return NewTextOverlay(strings.Join(helpLines, "\n"), maxH, onClose)
+}
+
+// NewTextOverlay creates a scrollable overlay that shows text, wrapped to the
+// render width.
+func NewTextOverlay(text string, maxH int, onClose func()) *HelpOverlay {
+	return &HelpOverlay{text: text, maxH: maxH, onClose: onClose}
 }
 
 // SetMaxH updates the viewport height (called when the window resizes).
 func (o *HelpOverlay) SetMaxH(h int) { o.maxH = h }
 
-// Render returns the visible slice of helpLines plus a footer hint.
+// Render returns the visible slice of the wrapped text plus a footer hint.
 func (o *HelpOverlay) Render(width int) []string {
-	total := len(helpLines)
+	lines := strings.Split(o.text, "\n")
+	if width > 0 {
+		lines = wrapKeepIndent(o.text, width)
+	}
+	total := len(lines)
 
 	// Reserve one line for the footer.
 	viewH := o.maxH - 1
@@ -45,7 +57,7 @@ func (o *HelpOverlay) Render(width int) []string {
 	if end > total {
 		end = total
 	}
-	visible := helpLines[o.scroll:end]
+	visible := lines[o.scroll:end]
 
 	var sb strings.Builder
 	sb.WriteString(strings.Join(visible, "\n"))

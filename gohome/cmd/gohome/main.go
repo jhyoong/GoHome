@@ -26,6 +26,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
@@ -39,6 +40,7 @@ var (
 	resume      = flag.Bool("resume", false, "resume a past session")
 	showVersion = flag.Bool("version", false, "print version and exit")
 	showConfig  = flag.Bool("config", false, "print merged configuration and exit")
+	showPrompt  = flag.Bool("show-system-prompt", false, "print the final system prompt and exit")
 	prompt      = flag.String("prompt", "", "run headless with this prompt; use - for interactive JSONL mode (requires --verbose)")
 	approve     = flag.String("approve", "", "headless approval policy: deny (default), auto, ask or yolo (requires --prompt)")
 	verbose     = flag.Bool("verbose", false, "emit all events as JSON lines (requires --prompt)")
@@ -301,12 +303,57 @@ func compactConfig(settings config.Settings) agent.CompactConfig {
 	}
 }
 
-// defaultSystemPrompt is used when settings.systemPrompt is empty. What it
-// says about subagents must match the subagent tool description.
-const defaultSystemPrompt = `You are gohome, an AI coding assistant. You help users with software development tasks.
-You have access to tools for reading and writing files, running shell commands, and spawning subagents.
-A subagent runs a well-scoped task in a clean context. Subagents run one at a time, not in parallel: several subagent calls in one message run one after another.
-Be concise and precise. Ask for clarification when requirements are ambiguous.`
+// repairHint is added to a broken-settings error in headless mode.
+const repairHint = "run gohome without --prompt to repair it with the setup wizard"
+
+// startupDecision is what main does with the settings at start.
+type startupDecision struct {
+	Settings config.Settings
+	// Repair is set when the global settings file is broken: main backs it
+	// up and runs the setup wizard. Settings then holds the defaults plus
+	// the project file.
+	Repair  bool
+	LoadErr error // the error that made the global file count as broken
+	// ProjectPath is the project settings file in use. It is empty when
+	// the project file was skipped, and ProjectErr then holds the reason.
+	ProjectPath string
+	ProjectErr  error
+}
+
+// startupPlan loads the settings and decides how to start. A broken global
+// file means repair in interactive mode, and an error with a hint in
+// headless mode. In interactive mode a broken project file is skipped
+// (never changed) when the global file works, or can be repaired, without
+// it. Any other failure is returned as an error.
+func startupPlan(globalPath, projectPath, modelFlag string, headless bool) (startupDecision, error) {
+	s, broken, err := config.DiagnoseStartup(globalPath, projectPath, modelFlag)
+	if err == nil {
+		return startupDecision{Settings: s, ProjectPath: projectPath}, nil
+	}
+	if !broken && !headless && projectPath != "" {
+		if d, gerr := startupPlan(globalPath, "", modelFlag, false); gerr == nil {
+			d.ProjectErr = err
+			return d, nil
+		}
+	}
+	if !broken {
+		return startupDecision{}, err
+	}
+	if headless {
+		return startupDecision{}, fmt.Errorf("%w\n  %s", err, repairHint)
+	}
+	ps, perr := config.Load("", projectPath)
+	if perr != nil {
+		return startupDecision{}, err
+	}
+	return startupDecision{Settings: ps, Repair: true, LoadErr: err, ProjectPath: projectPath}, nil
+}
+
+// buildPrompt returns the system prompt for settings s, with the
+// environment block for cwd.
+func buildPrompt(s config.Settings, cwd string) sysprompt.Prompt {
+	return sysprompt.Build(s.SystemPrompt, agent.EnvBlock(cwd))
+}
 
 // maskedAPIKey replaces a literal apiKey in --config output.
 const maskedAPIKey = "********"
@@ -369,6 +416,17 @@ func main() {
 		os.Exit(0)
 	}
 
+	if *showPrompt {
+		globalPath, _ := config.DefaultGlobalPath()
+		cfgSettings, err := config.Load(globalPath, config.DefaultProjectPath(cwd))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println(sysprompt.Describe(cfgSettings.SystemPrompt, agent.EnvBlock(cwd)))
+		os.Exit(0)
+	}
+
 	usageErr := func(msg string) {
 		fmt.Fprintf(os.Stderr, "gohome: %s\n", msg)
 		os.Exit(exitUsage)
@@ -413,10 +471,30 @@ func main() {
 		fmt.Fprintf(os.Stderr, "gohome: cannot determine global config path: %v\n", err)
 		os.Exit(1)
 	}
-	settings, err := config.Load(globalCfgPath, config.DefaultProjectPath(cwd))
+	projectCfgPath := config.DefaultProjectPath(cwd)
+	plan, err := startupPlan(globalCfgPath, projectCfgPath, *modelFlag, *prompt != "")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "gohome: config load error: %v\n", err)
+		fmt.Fprintf(os.Stderr, "gohome: config error: %v\n", err)
 		os.Exit(1)
+	}
+	// A skipped project file is left out of every later load.
+	projectCfgPath = plan.ProjectPath
+	if plan.ProjectErr != nil {
+		slog.Warn("project settings skipped", "err", plan.ProjectErr)
+	}
+	settings := plan.Settings
+	var repair *tui.WizardRepair
+	var repairCurrent map[string]json.RawMessage
+	if plan.Repair {
+		backup, err := config.Backup(globalCfgPath, time.Now())
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "gohome: config error: %v\n", plan.LoadErr)
+			fmt.Fprintf(os.Stderr, "gohome: could not back up %s: %v\n", globalCfgPath, err)
+			os.Exit(1)
+		}
+		repair = &tui.WizardRepair{LoadErr: plan.LoadErr, BackupPath: backup}
+		repairCurrent, _ = config.ReadObject(globalCfgPath) // nil when not a JSON object
+		slog.Warn("settings failed to load; running the setup wizard", "err", plan.LoadErr, "backup", backup)
 	}
 
 	// Resolve model config.
@@ -426,11 +504,11 @@ func main() {
 	if cfgName == "" {
 		cfgName = settings.DefaultModel
 	}
-	needsWizard := false
+	needsWizard := plan.Repair
 	var mc config.ModelConfig
 	var client common.Client
 	mc, ok := settings.ModelConfig[cfgName]
-	if !ok {
+	if !ok && !needsWizard {
 		if len(settings.ModelConfig) == 0 && *prompt == "" {
 			needsWizard = true
 		} else if cfgName == "" {
@@ -608,15 +686,22 @@ func main() {
 	for _, w := range wl.Warnings() {
 		m.AddTimelineEntry(sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: w})
 	}
+	if plan.ProjectErr != nil {
+		m.AddTimelineEntry(sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: fmt.Sprintf("Project settings skipped for this run: %v. The file was not changed. Fix it and restart gohome.", plan.ProjectErr)})
+	}
 	m.SetModelName(mc.ModelName)
 	// A resumed session also takes the current model config.
 	state := agent.NewSessionState(sess, writer, nil)
-	contextWindow, err := applyModelConfig(state, cfgName, mc, client)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
-		os.Exit(1)
+	// With the wizard pending there is no model yet; its save callback
+	// applies the saved model.
+	if !needsWizard {
+		contextWindow, err := applyModelConfig(state, cfgName, mc, client)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
+			os.Exit(1)
+		}
+		m.SetContextWindow(contextWindow)
 	}
-	m.SetContextWindow(contextWindow)
 	m.SetYolo(*yolo)
 
 	// Auto mode classifier. Set even when --auto is off, so /auto works.
@@ -659,18 +744,13 @@ func main() {
 	fe.SetProgram(p)
 
 	// Build agent.
-	systemPrompt := defaultSystemPrompt
-	if settings.SystemPrompt != "" {
-		systemPrompt = settings.SystemPrompt
-	}
-
+	promptView := sysprompt.Describe(settings.SystemPrompt, agent.EnvBlock(cwd))
 	a := &agent.Agent{
 		Tools:         registry,
 		Guard:         g,
 		Frontend:      fe,
 		State:         state,
-		System:        systemPrompt,
-		Env:           agent.EnvBlock(cwd),
+		Prompt:        buildPrompt(settings, cwd),
 		CompactCfg:    compactConfig(settings),
 		CompactPrompt: settings.AutoCompactPrompt,
 		Home:          home,
@@ -766,8 +846,14 @@ func main() {
 			}
 			return cfg.ModelName, ctxWin, nil
 		},
+		// The agent prompt is built once at startup, so /systemprompt shows
+		// the same settings.
+		SystemPrompt: func() string { return promptView },
 		OpenConfig: func() (config.AnnotatedSettings, error) {
-			return config.LoadAnnotated(globalCfgPath, config.DefaultProjectPath(cwd))
+			ann, err := config.LoadAnnotated(globalCfgPath, projectCfgPath)
+			// A skipped project file is still offered for editing.
+			ann.ProjectPath = config.DefaultProjectPath(cwd)
+			return ann, err
 		},
 		// CancelSession cancels the main run. Subagents run inside its
 		// context, so they stop with it. A queued session swap is kept:
@@ -801,20 +887,46 @@ func main() {
 		p.Quit()
 	}()
 
-	// If no model configs exist, show the setup wizard before starting the agent loop.
+	// If no model configs exist, or the global settings file is broken, show
+	// the setup wizard before starting the agent loop.
+	repairSaved := false
 	if needsWizard {
-		m.ShowStartupWizard(func(path string) {
+		opts := tui.WizardOptions{Path: globalCfgPath, ProjectPath: projectCfgPath, Current: repairCurrent, Repair: repair}
+		if repair == nil {
+			opts.Current, _ = config.ReadObject(globalCfgPath)
+		}
+		var onCancel func()
+		if repair != nil {
+			// Cancelling a repair exits with the load error, as before.
+			onCancel = func() {
+				// This runs inside the update loop, and Quit sends to that
+				// loop, so it must not block here.
+				go p.Quit()
+			}
+		}
+		m.ShowStartupWizard(opts, func(path string, dropped []string) {
 			fail := func(msg string, err error) {
 				slog.Error("setup wizard apply failed", "msg", msg, "err", err)
 				m.ShowNotice(fmt.Sprintf("%s: %v", msg, err))
 			}
-			reloaded, err := config.Load(globalCfgPath, config.DefaultProjectPath(cwd))
+			reloaded, err := config.Load(globalCfgPath, projectCfgPath)
 			if err != nil {
 				fail("Could not load saved config", err)
 				return
 			}
 			settings = reloaded
 			m.SetSettings(reloaded)
+			// No turn has run yet, so the new prompt and theme apply now.
+			a.Prompt = buildPrompt(reloaded, cwd)
+			promptView = sysprompt.Describe(reloaded.SystemPrompt, agent.EnvBlock(cwd))
+			m.SetTheme(reloaded.Theme)
+			if repair != nil {
+				repairSaved = true
+				if len(dropped) > 0 {
+					m.ShowNotice(fmt.Sprintf("Dropped settings that did not load: %s (see %s)", strings.Join(dropped, ", "), repair.BackupPath))
+				}
+				m.ShowNotice("Settings repaired. The model, system prompt and theme apply now; other settings (shell, web search, auto mode, compaction) apply after a restart.")
+			}
 			name := reloaded.DefaultModel
 			cfg, ok := reloaded.ModelConfig[name]
 			if !ok {
@@ -839,7 +951,7 @@ func main() {
 			m.SetModelName(cfg.ModelName)
 			m.SetConfigName(name)
 			m.SetContextWindow(ctxWin)
-		})
+		}, onCancel)
 	}
 
 	// Agent driver goroutine: REPL loop awaiting user input.
@@ -877,5 +989,12 @@ func main() {
 	if logFile != nil {
 		slog.Info("gohome exiting")
 		_ = logFile.Close()
+	}
+	// Leaving a repair without saving (Esc, Cancel or Ctrl+C) exits with the
+	// load error.
+	if repair != nil && !repairSaved {
+		fmt.Fprintf(os.Stderr, "gohome: config error: %v\n", repair.LoadErr)
+		fmt.Fprintf(os.Stderr, "gohome: backup kept at %s\n", repair.BackupPath)
+		os.Exit(1)
 	}
 }

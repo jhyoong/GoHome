@@ -24,8 +24,8 @@ func longRunHistory() []common.Message {
 
 func TestEstimateTokens(t *testing.T) {
 	a, sess, _ := newTestAgent(t, &fakeClient{}, &fakeRecorder{})
-	a.System = strings.Repeat("s", 40)
-	a.Env = ""
+	a.Prompt.Identity = strings.Repeat("s", 40)
+	a.Prompt.Env = ""
 	sess.History = []common.Message{textMsg(common.RoleUser, strings.Repeat("u", 400))}
 
 	// No mark: system prompt and history as bytes / 4.
