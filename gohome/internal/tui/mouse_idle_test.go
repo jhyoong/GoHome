@@ -13,6 +13,8 @@ func TestMouseHintText(t *testing.T) {
 		{"vscode", "windows", "Hold Shift to select text"},
 		{"Apple_Terminal", "darwin", "Hold Fn to select text"},
 		{"", "windows", "Hold Shift to select text"},
+		{"ghostty", "darwin", "Hold Shift to select text"},
+		{"", "darwin", "Hold Shift to select text"},
 		{"WezTerm", "linux", "Hold Shift to select text"},
 	}
 	for _, c := range cases {

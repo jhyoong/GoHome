@@ -135,7 +135,7 @@ func mouseHintText(termProgram, goos string) string {
 		return "Hold Option to select text (needs VS Code setting terminal.integrated.macOptionClickForcesSelection, or use /mouse)"
 	case termProgram == "Apple_Terminal":
 		return "Hold Fn to select text"
-	case goos == "darwin":
+	case termProgram == "iTerm.app":
 		return "Hold Option to select text"
 	}
 	return "Hold Shift to select text"

@@ -374,10 +374,10 @@ Mouse capture stays on, so the wheel always scrolls the chat. To select text, ho
 
 | Terminal | Hold |
 |---|---|
-| iTerm2, Ghostty, WezTerm and most macOS terminals | `Option` |
+| iTerm2 | `Option` |
 | macOS Terminal.app | `Fn` |
 | VS Code terminal on macOS | `Option`, after you set `terminal.integrated.macOptionClickForcesSelection` to `true` |
-| Windows Terminal, VS Code on Windows, Linux terminals | `Shift` |
+| Other terminals (Ghostty, WezTerm, Alacritty, kitty, Windows Terminal, VS Code on Windows, Linux terminals) | `Shift` |
 
 The status bar shows the right hint when you click. To turn capture off for good, run `/mouse`. Then text selection is native but the wheel no longer scrolls the chat.
 
