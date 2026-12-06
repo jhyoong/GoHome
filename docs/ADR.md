@@ -464,3 +464,27 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - A swap function must never call a `SessionState` method that takes the lock (`Session()`, `Writer()`, `Model()` and others). That deadlocks the TUI.
 - A queued swap still runs after a cancelled run. `ClearPending` exists but has no caller (follow-up 103).
+
+## ADR-018: Mouse capture is always on, Enter opens a subagent, Left goes back, and Esc only cancels
+
+- Date: 2026-12-06
+- Status: Implemented (branch feat/ui-ux-refresh)
+
+### Context
+
+- Mouse capture used to turn off after an idle time so users could select text. The wheel then stopped scrolling until the next click, and the switch was hard to predict.
+- Subagent navigation only cycled through sessions. Enter on a subagent entry expanded it, and Esc did several things (cancel, leave a view, close overlays).
+- The spinner showed a live token estimate that did not match the server's numbers. Token counts left out cache read and write tokens.
+
+### Decision
+
+- Mouse capture is always on. There is no idle timeout. Text selection uses a modifier key that depends on the terminal (README, "Mouse and text selection"). `/mouse` turns capture off for good.
+- Enter on a subagent line opens its view. Left, with an empty editor, goes back. Ctrl+Left and Ctrl+Right cycle through sessions. Each view keeps its own cursor and scroll position.
+- Esc only cancels (a run, an approval prompt, an overlay). It never leaves a subagent view.
+- There are no live token estimates. The spinner shows the step and elapsed time. Token counts come from server usage and include cache read and write tokens, in the status bar, `/tokens` and warnings.
+
+### Consequences
+
+- The wheel always works, but selecting text needs a modifier key. The hint for iTerm2, Windows Terminal and VS Code still needs a manual check (`docs/TODO`).
+- Left with an empty editor has a second meaning in subagent views. In the main view it does nothing.
+- Token totals can be higher than before, because cache tokens are now counted.

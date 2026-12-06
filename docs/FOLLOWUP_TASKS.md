@@ -19,8 +19,6 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 ## Agent and subagents
 
 121. **Subagent prompt and result limits.** A `system_prompt` from the model replaces the whole child base prompt (`agent/spawn.go`), so the child loses the built-in instructions. The child result returned to the parent has no size limit. Relates to TODO "Other impt" 1 (system prompt configs).
-111. **The live subagent view does not show the task.** When a subagent runs, its view starts with the first thinking or tool line. A resumed task is also not shown. After `--resume`, each task is shown as a user message. Seen on `main` too.
-82. **Queued subagent entries show `running` before they start.** With three subagent calls in one message, all three entries show `└ running` while the first one runs. Show queued entries as waiting. Relates to the subagent UI refactor in `docs/TODO`.
 
 ## LLM wire
 
@@ -36,17 +34,13 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 
 ## CPU, RAM and responsiveness
 
-93. **Spinner feedback.** Show elapsed time, live token count, retry state, compaction start and end, and "Running <tool>". Measure tok/s from the first token, and show the time to first token. Today a long shell call shows "Generating...", and child (subagent) events change the shared spinner text with no label saying which session it is.
 97. **Session file scans.** Each subagent spawn and `/resume` parses every session file. Find child IDs by file name. Stop listing reads early. On replay, decode only from the last compaction.
 98. **Avoidable full re-renders.** These happen on background subagent deltas and on every 80 ms spinner tick, and each frame walks the whole timeline several times. Cache line offsets. `Frontend.Emit` blocks the agent on every token, although its comment says it does not (`tui/frontend.go`): fix the comment, and merge deltas in `Frontend` (for example every 16 ms).
-99. **Never-trimmed state.** Drop old session views on `/new` and `/resume`. Cap the tool output kept for display.
 100. **File search starts a process on every keystroke.** Pass `-F` to `fd`, debounce the search, and replace the `find` fallback with `WalkDir`, which also fixes Windows.
 56. **Streaming re-parses the whole entry on every frame.** The render cache is keyed on the full text, so a streaming assistant entry is parsed and wrapped again for each delta. Needs incremental markdown rendering. Related: streamed text is built with `+=` (`agent/turn.go`, `tui/model_agent.go`), so long replies copy more and more text; use a `strings.Builder`.
 
 ## TUI
 
-80. **Collapsed tool previews drop leading indentation.** A `cat main.go` preview shows `println("new")` without its tab indent, because `WrapText` trims leading spaces after `expandTabs`. Keep leading whitespace for preview and expanded tool output.
-70. **The `/resume` delete confirm line is not cut to the screen width.** With a 40-column title the line is 62 columns wide, so it is wider than a 50-column screen. Minor.
 54. **Multi-line paste on Windows submits only the first line.** Bubble Tea v1.3.10's Windows console input never sets `Paste`, so each pasted Enter submits. Fix with Bubble Tea v2 or a timing heuristic. Needs testing on Windows.
 55. **The editor works per rune, not per grapheme.** ZWJ emoji and combining marks are split by cursor movement and Backspace. Needs a rewrite of the editor's cursor model.
 57. **Bubble Tea, Lip Gloss and Bubbles v2 are out at `charm.land/...`.** gohome is on Bubble Tea v1.3.10, Lip Gloss v1.1.0 and Bubbles v1.0.0. Moving to v2 is a migration with API changes. It may also fix item 54 (Windows paste) and allow Shift+Enter.
