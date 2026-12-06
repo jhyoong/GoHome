@@ -47,13 +47,16 @@ Minor items found while reviewing the D1-D9 fixes (plan: `docs/old/2026-10-17-da
 112. **The shell folder resets on `--resume` without a notice.** The history still shows the earlier `cd`, so the model expects the old folder. Either restore the folder from the session log, or add a notice to the first shell result after a resume.
 113. **The folder notice mixes resolved and plain paths.** On macOS: `Working directory: /private/tmp/x/sub (was /tmp/x)`. Show a folder inside the project as the project path plus the relative part.
 
+### Context size (split from item 96)
+114. **No usage from the server means no compaction.** If an OpenAI-wire server ignores `stream_options.include_usage`, the token bar does not move and auto-compaction never runs. Fall back to an estimate (bytes / 4). Decision (2026-12-06): not built for now. gohome always asks for usage, and the user's LiteLLM proxy returns it on every request (checked in the session logs of `local-openai` and `proj-example`). Build this only when a server without usage is in use. [2.B7]
+
 ## Design review (2026-12-02)
 
 Source: `docs/reviews/2026-12-02-past-design-decisions.md`. Section and item IDs in brackets refer to that file. Items that need design work say so.
 
 ### Slow local LLMs (goal 4)
 93. **Spinner feedback.** Show elapsed time, live token count, retry state, compaction start and end, and "Running <tool>". Measure tok/s from the first token, and show the time to first token. [4.4.1, 1.C5]
-96. **No usage on the OpenAI wire means no compaction.** Fall back to a token estimate. Add a pre-turn size check and a `/compact` command. (The compaction failure notice is done.) [2.B7, 1.B1-B3]
+96. **Compaction runs only after a turn, and there is no `/compact` command.** Add a pre-turn size check and a `/compact` command. (The compaction failure notice is done. The no-usage estimate is item 114.) [1.B1-B3]
 
 ### CPU and RAM (goal 5)
 97. **Session file scans.** Each subagent spawn and `/resume` parses every session file. Find child IDs by file name. Stop listing reads early. On replay, decode only from the last compaction. [1.A4, 3.5.1, 3.5.2]
