@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 func TestChat_SeparatorRule(t *testing.T) {
@@ -230,5 +232,58 @@ func TestScrollStateRoundTrip(t *testing.T) {
 	d.SetScrollState(chatScroll{Entry: 5, Line: 999})
 	if i, off := topEntry(d, 60); i != 5 || off != d.lay.counts[5]-1 {
 		t.Errorf("line clamp: entry %d line %d", i, off)
+	}
+}
+
+func TestScrollAfterSetScrollState(t *testing.T) {
+	c, _ := scrollTestChat(50)
+	c.Render(120)
+	lay := c.lay
+	c.SetScrollState(chatScroll{Entry: 20, Line: 0})
+	c.ScrollUp(3)
+	c.Render(120)
+	if want := lay.starts[20] - 3; c.scrollTop != want {
+		t.Errorf("scrollTop = %d, want %d", c.scrollTop, want)
+	}
+
+	// No layout yet (fresh timeline pointer): scrolling still counts.
+	d, _ := scrollTestChat(50)
+	d.SetScrollState(chatScroll{Entry: 20})
+	d.ScrollUp(3)
+	d.Render(120)
+	if want := lay.starts[20] - 3; d.scrollTop != want {
+		t.Errorf("no-layout scrollTop = %d, want %d", d.scrollTop, want)
+	}
+}
+
+func TestModelResizeKeepsTopEntry(t *testing.T) {
+	m := New(nil, "main")
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
+	sv := m.Sessions()["main"]
+	for i := 0; i < 50; i++ {
+		sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindAssistant, Text: fmt.Sprintf("entry%d ", i) + strings.Repeat("word ", 60)})
+	}
+	m.View()
+	for i := 0; i < 5; i++ {
+		m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp})
+		m.Update(wheelFlushMsg{})
+	}
+	m.View()
+	if m.Chat().IsAutoScroll() {
+		t.Fatal("still auto-scrolling")
+	}
+	lay := m.Chat().lay
+	before, _ := lay.entryAt(m.Chat().scrollTop)
+
+	m.View() // plain re-render must not rebuild the layout
+	if m.Chat().lay != lay || m.Chat().lay.from != len(sv.Timeline) {
+		t.Errorf("layout rebuilt on same-width render (from=%d)", m.Chat().lay.from)
+	}
+
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 24})
+	m.View()
+	after, _ := m.Chat().lay.entryAt(m.Chat().scrollTop)
+	if after != before {
+		t.Errorf("top entry %d -> %d after resize", before, after)
 	}
 }

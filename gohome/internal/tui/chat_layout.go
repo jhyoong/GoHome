@@ -20,6 +20,12 @@ type chatLayout struct {
 // there. A width change rebuilds everything.
 func (c *ChatComponent) layout(width int) *chatLayout {
 	l := c.lay
+	if l != nil && l.width != width && !c.autoScroll && c.pending == nil {
+		// Width changed: remember the top entry so it stays on top.
+		st := c.ScrollState()
+		c.pending = &st
+		c.pendingAdj = 0
+	}
 	if l == nil || l.width != width {
 		l = &chatLayout{width: width}
 		c.lay = l
@@ -29,6 +35,7 @@ func (c *ChatComponent) layout(width int) *chatLayout {
 		return l
 	}
 	tl := *c.timeline
+	defer c.resolvePending(l)
 
 	from := 0
 	for from < len(l.counts) && from < len(tl) {
@@ -142,6 +149,25 @@ func (c *ChatComponent) SetScrollState(s chatScroll) {
 		return
 	}
 	c.pending = &s
+	c.pendingAdj = 0
+	if c.lay != nil && c.timeline != nil {
+		c.layout(c.lay.width) // resolves the position now
+	}
+}
+
+// resolvePending turns a saved position into scrollTop against l.
+func (c *ChatComponent) resolvePending(l *chatLayout) {
+	if c.pending == nil {
+		return
+	}
+	if !c.autoScroll {
+		c.scrollTop = l.lineOf(*c.pending) + c.pendingAdj
+		if c.scrollTop < 0 {
+			c.scrollTop = 0
+		}
+	}
+	c.pending = nil
+	c.pendingAdj = 0
 }
 
 // lineOf returns the line for a saved position, clamping Entry to the last

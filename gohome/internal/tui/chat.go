@@ -35,7 +35,8 @@ type ChatComponent struct {
 	autoScroll bool
 	cursor     int
 	lay        *chatLayout
-	pending    *chatScroll // position to apply on the next Render
+	pending    *chatScroll // saved position, resolved by the next layout
+	pendingAdj int         // scroll lines applied while pending is unresolved
 }
 
 // NewChat creates a new ChatComponent backed by the given timeline pointer.
@@ -56,12 +57,19 @@ func (c *ChatComponent) SetCursor(idx int) { c.cursor = idx }
 
 // SetTimeline updates the timeline pointer backing this component.
 func (c *ChatComponent) SetTimeline(t *[]TimelineEntry) {
+	if c.timeline != t {
+		c.lay = nil
+	}
 	c.timeline = t
-	c.lay = nil
 }
 
 // ScrollUp scrolls up by n lines, disabling auto-scroll.
 func (c *ChatComponent) ScrollUp(n int) {
+	if c.pending != nil {
+		c.pendingAdj -= n
+		c.autoScroll = false
+		return
+	}
 	c.scrollTop -= n
 	if c.scrollTop < 0 {
 		c.scrollTop = 0
@@ -72,6 +80,11 @@ func (c *ChatComponent) ScrollUp(n int) {
 // ScrollDown scrolls down by n lines and disables auto-scroll.
 // Call ReEnableAutoScrollIfAtBottom afterwards to resume following new content.
 func (c *ChatComponent) ScrollDown(n int) {
+	if c.pending != nil {
+		c.pendingAdj += n
+		c.autoScroll = false
+		return
+	}
 	c.scrollTop += n
 	c.autoScroll = false
 }
@@ -254,19 +267,8 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 	tl := *c.timeline
 
 	// Pass 1: line offsets per entry come from the cached layout.
-	if !c.autoScroll && c.pending == nil && c.lay != nil && c.lay.width != maxWidth {
-		// Width changed: remember the top entry so it stays on top.
-		st := c.ScrollState()
-		c.pending = &st
-	}
 	lay := c.layout(maxWidth)
 	total := lay.total
-	if c.pending != nil {
-		if !c.autoScroll {
-			c.scrollTop = lay.lineOf(*c.pending)
-		}
-		c.pending = nil
-	}
 
 	// Determine visible window.
 	viewStart, viewEnd := 0, total
