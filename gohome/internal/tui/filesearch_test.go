@@ -1,7 +1,11 @@
 package tui
 
 import (
+	"context"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -236,22 +240,86 @@ func TestRankFileResults_ScoresBeforeCap(t *testing.T) {
 	}
 }
 
-func TestFileSearchArgs(t *testing.T) {
-	name, args := fileSearchArgs("-x", true)
-	if name != "fd" {
-		t.Fatalf("name = %q", name)
-	}
+func TestFdArgs(t *testing.T) {
+	args := fdArgs("-x")
 	if len(args) < 2 || args[len(args)-2] != "--" || args[len(args)-1] != "-x" {
 		t.Errorf("fd args must end with -- query: %v", args)
 	}
-
-	name, args = fileSearchArgs("foo", false)
-	if name != "find" {
-		t.Fatalf("name = %q", name)
+	if !slices.Contains(args, "-F") {
+		t.Errorf("fd args must match the query as plain text (-F): %v", args)
 	}
-	joined := strings.Join(args, " ")
-	if !strings.Contains(joined, "-not -path */.git/*") {
-		t.Errorf("find args must exclude .git: %v", args)
+}
+
+// walkFiles matches names without regard to case, treats regex characters as
+// plain text, and skips .git folders.
+func TestWalkFiles(t *testing.T) {
+	root := t.TempDir()
+	for _, f := range []string{
+		"Main.go",
+		"sub/main_test.go",
+		"sub/other.txt",
+		"a.b/main(1).go",
+		".git/main.go",
+	} {
+		p := filepath.Join(root, filepath.FromSlash(f))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got := walkFiles(context.Background(), root, "main")
+	for i, p := range got {
+		rel, _ := filepath.Rel(root, p)
+		got[i] = filepath.ToSlash(rel)
+	}
+	slices.Sort(got)
+	want := []string{"Main.go", "a.b/main(1).go", "sub/main_test.go"}
+	if !slices.Equal(got, want) {
+		t.Errorf("walkFiles(main) = %v, want %v", got, want)
+	}
+
+	got = walkFiles(context.Background(), root, "(1)")
+	if len(got) != 1 {
+		t.Errorf("walkFiles((1)) = %v, want one match", got)
+	}
+}
+
+// A cancelled context stops the walk.
+func TestWalkFiles_Cancelled(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "main.go"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got := walkFiles(ctx, root, "main"); len(got) != 0 {
+		t.Errorf("walkFiles after cancel = %v, want none", got)
+	}
+}
+
+// Typing starts a delayed search. The search runs only if the query has not
+// changed since.
+func TestFileSearchDebounce(t *testing.T) {
+	m := New(nil, "")
+	m.fileSearching = true
+	m.fileSearch.query = "mai"
+
+	_, cmd := m.Update(fileSearchDebounceMsg{query: "ma"})
+	if cmd != nil {
+		t.Error("an old query must not start a search")
+	}
+	_, cmd = m.Update(fileSearchDebounceMsg{query: "mai"})
+	if cmd == nil {
+		t.Error("the current query must start a search")
+	}
+
+	m.fileSearching = false
+	_, cmd = m.Update(fileSearchDebounceMsg{query: "mai"})
+	if cmd != nil {
+		t.Error("no search may start after file search closed")
 	}
 }
 
