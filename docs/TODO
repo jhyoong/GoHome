@@ -3,9 +3,10 @@
 Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details. Design review: `docs/reviews/2026-12-02-past-design-decisions.md` (see "Decisions" at the end).
 
 ## Impt
-- [ ] Whitelist matching for `cd X && cmd` (set aside). See ADR-011.
 - [ ] 112. The shell folder resets on `--resume` without a notice.
 - [ ] 113. The folder notice mixes resolved and plain paths on macOS.
+- Steering messages and messages sent while a response is in process
+  - E.g model is returning a rather long reply, and user typed in a message and sent. this message sent by the user should stay in a 'pending' state in the UI, and not immediately sent out into the chat, as this breaks the UI rendering response and is not actually sent to the model yet ( following turns ), and may be lost in the history as the current response continues to flow in.
 
 ## 4. CPU and RAM (non-render)
 
@@ -35,8 +36,9 @@ Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details. 
 
 UI refactor:
 1. How subagents look on the main view.
-2. How to switch into a subagent view. Show subagent tokens/s and total tokens on the main view.
+2. How to switch into a subagent view. Show subagent tokens/s and total tokens, context window % on the main view.
 3. A clearer indicator when a subagent completes.
+4. Mouse scrolling experience - right now it's with a selector, but can that be decoupled with mouse scrolling? so arrow up/down selection remains separate from normal mouse scrolling, or will that be too complex?
 
 Related UI items:
 - Review P5 #24: subagent navigation (cycling order, raw ID chips, shared cursor, stale "running" entries).
