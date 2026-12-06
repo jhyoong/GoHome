@@ -17,7 +17,7 @@ Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details.
 ## Testing gaps
 
 - [ ] 19. The approval-prompt control-character warning was not tested manually. Blocked: the models send control characters as escaped text (2026-12-07).
-- [ ] 20. Bare `rm -rf /` forms were not run live. Blocked: both local models refuse the call, even in a container (2026-12-07).
+- [x] 20. Bare `rm -rf /` forms were not run live. `inference/denylist-test.sh` runs them with a small local model in throwaway containers: 11 of 12 forms refused; the model never sends `\rm -rf /` as written.
 - [x] 105. `TestE2EShellTool` is flaky. The `exit N` result line confused the model; it is now `[exit code N]`.
 
 ## UI: what is left (GOAL.md item 8)

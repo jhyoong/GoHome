@@ -40,6 +40,10 @@ go test ./gohome/internal/tui/ -run 'TestGallery|TestFlowchart' -gallery -flowch
 go test -tags e2e ./gohome/test/e2e/ \
   -run TestE2ESmokeRoundtrip
 
+# Live denylist test: bare rm -rf / forms in throwaway containers, with the
+# small model from inference/Dockerfile (needs Docker, never runs in CI)
+bash inference/denylist-test.sh
+
 # Lint
 golangci-lint run ./gohome/...
 

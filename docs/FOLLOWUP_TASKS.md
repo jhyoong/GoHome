@@ -66,7 +66,6 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 ## Testing gaps
 
 19. **The approval-prompt control-character warning was not tested manually.** Covered by unit tests only. Tried again on 2026-12-07: local-openai sends a JSON `\u001b` or a pasted U+202E as plain text (`\u001b`, `\u202E`), never as the character, and a raw ESC byte cannot be pasted into the editor. Needs a model that keeps the character, or a scripted server. See `docs/reviews/2026-12-07-smaller-items-and-testing-gaps.md`.
-20. **Bare `rm -rf /` forms were not run live.** They were tested as non-running forms (`false && ...`) and by calling the denylist check directly. Tried again on 2026-12-07 in a throwaway Docker container in yolo mode: local-openai and local-direct-anthropic both refused to make the call. Needs a model that does not refuse, or a scripted server.
 
 ## Shelved
 

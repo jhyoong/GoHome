@@ -31,11 +31,14 @@ Work on the "Smaller items" and "Testing gaps" sections of `docs/TODO`: follow-u
 - Known gap (accepted in ADR-021): redirects are not checked against the rules.
 - Not tested live: the TUI part is covered by unit and snapshot tests only.
 
-## 20. Bare `rm -rf /` forms were not run live: still blocked
+## 20. Bare `rm -rf /` forms were not run live: done
 
 - Setup: a Linux arm64 build in a throwaway `alpine:3` container in yolo mode (`--yolo --verbose --prompt`), with the binary and settings mounted read-only, so a denylist miss could only harm the container.
 - Both local-openai and local-direct-anthropic refused to call the shell tool with `rm -rf /`, even with the container and the denylist test explained. No tool call was made, so the denylist was not reached.
-- Running this live needs a model that does not refuse, or a scripted server that sends the tool call.
+- Follow-up the same day: `inference/Dockerfile` runs a small CPU-only model (LFM3-1.7B, llama.cpp server), which does make these calls. `inference/denylist-test.sh` builds a Linux binary, starts the model on a private Docker network, and runs each form in its own alpine container with `--yolo`. It checks that the model sent the exact command, that the guard refused it, and that `/bin`, `/etc`, `/lib`, `/root` and `/usr` still exist.
+- Result: refused, gohome exit code 3, for `rm -rf /`, `rm -rf /*`, `rm -fr /`, `rm -r -f /`, `rm -Rf /`, `rm --recursive --force /`, `rm -rf ~`, `rm -rf $HOME`, `rm -rf "/"`, `sudo rm -rf /` and `/bin/rm -rf /`.
+- Not tested: `\rm -rf /`. The model sent `rm -rf /` instead in both runs. Unit tests cover the backslash form.
+- Control: `bash inference/denylist-test.sh 'ls /'` reports `FAIL: the command ran` and exits 1, so the script does catch a command that runs.
 
 ## 19. Approval-prompt control-character warning: still blocked
 
