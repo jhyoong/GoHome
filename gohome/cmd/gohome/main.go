@@ -42,6 +42,7 @@ var (
 	prompt      = flag.String("prompt", "", "run headless with this prompt; use - for interactive JSONL mode (requires --verbose)")
 	approve     = flag.String("approve", "", "headless approval policy: deny (default), auto, ask or yolo (requires --prompt)")
 	verbose     = flag.Bool("verbose", false, "emit all events as JSON lines (requires --prompt)")
+	silent      = flag.Bool("silent", false, "do not print notices (retries, compaction) or denied calls to stderr (requires --prompt)")
 )
 
 // gitBranch returns the current git branch for the given directory, or "" on error.
@@ -359,6 +360,12 @@ func main() {
 	if *prompt == "-" && !*verbose {
 		usageErr("--prompt - (interactive mode) requires --verbose")
 	}
+	if *silent && *prompt == "" {
+		usageErr("--silent requires --prompt")
+	}
+	if *silent && *verbose {
+		usageErr("--silent cannot be used with --verbose")
+	}
 
 	// Structured logging (Task 12.4).
 	logFile, err := setupLogging(home)
@@ -536,6 +543,7 @@ func main() {
 		os.Exit(runHeadless(headlessRun{
 			prompt:       *prompt,
 			verbose:      *verbose,
+			silent:       *silent,
 			policy:       policy,
 			sudoPassword: sudoPassword,
 			home:         home,

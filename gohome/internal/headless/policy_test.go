@@ -335,3 +335,37 @@ func TestEmit_ToolRefused_MultiLineSummaryIsOneLine(t *testing.T) {
 		t.Errorf("stderr = %q, want %q", errOut.String(), want)
 	}
 }
+
+func noticeEvent(text string) agent.Event {
+	return agent.Event{Kind: agent.EventNotice, Notice: text}
+}
+
+func TestEmit_NoticePlainGoesToStderr(t *testing.T) {
+	var out, errOut bytes.Buffer
+	fe := NewFrontend("x", false, &out, Options{Stderr: &errOut})
+	fe.SetMainSession("s1")
+	fe.Emit("s1", noticeEvent("Retrying in 4s (attempt 2): boom"))
+	fe.Emit("child", noticeEvent("line one\nline two"))
+	want := "gohome: Retrying in 4s (attempt 2): boom\n" +
+		"gohome: subagent child: line one\\nline two\n"
+	if errOut.String() != want {
+		t.Errorf("stderr = %q, want %q", errOut.String(), want)
+	}
+	if out.Len() != 0 {
+		t.Errorf("stdout = %q, want empty", out.String())
+	}
+}
+
+func TestEmit_NoticeSilentOrVerbosePrintsNothing(t *testing.T) {
+	var out, errOut bytes.Buffer
+	// --silent passes no Stderr.
+	silent := NewFrontend("x", false, &out, Options{})
+	silent.Emit("s1", noticeEvent("n"))
+	silent.Emit("s1", refusedEvent())
+	// --verbose writes notices as JSON on stdout instead.
+	verbose := NewFrontend("x", true, &out, Options{Stderr: &errOut})
+	verbose.Emit("s1", noticeEvent("n"))
+	if errOut.Len() != 0 {
+		t.Errorf("stderr = %q, want empty", errOut.String())
+	}
+}

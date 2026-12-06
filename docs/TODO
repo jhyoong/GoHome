@@ -12,7 +12,6 @@ Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details. 
 - [ ] 96. Token estimate when the server sends no usage, a pre-turn size check, and a `/compact` command. (The compaction failure notice is done.)
 - [ ] 74. Auto mode adds about 2 seconds to each tool call that is not whitelisted.
 - [ ] 81. Compaction on local-openai is flaky.
-- [ ] Headless `--prompt` (not `--verbose`) prints no notices, so an endless retry shows nothing on the terminal.
 
 ## 4. CPU and RAM (non-render)
 

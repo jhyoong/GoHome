@@ -412,7 +412,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click hl_jsonl__from &quot;#area-headless&quot;
   class hl_jsonl__from ext
   hl_jsonl__from --&gt;|user_message| r_start
-  hl_events__to[&quot;-#gt; Headless mode: Events written as JSON lines; tool_refused counted #40;stderr note when not verbose#41;&quot;]
+  hl_events__to[&quot;-#gt; Headless mode: Events written as JSON lines; tool_refused counted. Not verbose: denied calls and notices #40;retries, compaction#41; go to stderr unless --silent&quot;]
   click hl_events__to &quot;#area-headless&quot;
   class hl_events__to ext
   r_start --&gt;|events| hl_events__to
@@ -993,7 +993,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_mode[&quot;--prompt - ?&lt;br/&gt;&lt;small&gt;cmd/gohome.runHeadless&lt;/small&gt;&quot;]
   hl_single[&quot;Single prompt: run once, print the final reply #40;or every event with --verbose#41;&lt;br/&gt;&lt;small&gt;internal/headless.NewFrontend&lt;/small&gt;&quot;]
   hl_jsonl[&quot;JSONL over stdin/stdout: one run per user_message until EOF or exit&lt;br/&gt;&lt;small&gt;internal/headless.NewInteractiveFrontend&lt;/small&gt;&quot;]
-  hl_events[&quot;Events written as JSON lines; tool_refused counted #40;stderr note when not verbose#41;&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.Emit&lt;/small&gt;&quot;]
+  hl_events[&quot;Events written as JSON lines; tool_refused counted. Not verbose: denied calls and notices #40;retries, compaction#41; go to stderr unless --silent&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.Emit&lt;/small&gt;&quot;]
   hl_approval[&quot;Approval request from the guard&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
   hl_config[&quot;Config write and policy is not ask: refuse&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
   hl_sudo[&quot;Password-only: use GOHOME_SUDO_PASSWORD, else refuse #40;ask asks the caller#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.takeSudoPasswordEnv&lt;/small&gt;&quot;]

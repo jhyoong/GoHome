@@ -36,7 +36,8 @@ type Options struct {
 	// SudoPassword is the value of GOHOME_SUDO_PASSWORD, used for any
 	// command that needs the sudo password.
 	SudoPassword string
-	// Stderr receives one line per refused call in plain-text mode.
+	// Stderr receives one line per refused call and per notice in
+	// plain-text mode. nil (for --silent) prints neither.
 	Stderr io.Writer
 }
 

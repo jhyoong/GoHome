@@ -8,7 +8,7 @@ func fcHeadlessNodes() ([]fcNode, []fcEdge) {
 		{ID: "hl_mode", Area: "headless", Label: "--prompt - ?", Anchor: "cmd/gohome.runHeadless"},
 		{ID: "hl_single", Area: "headless", Label: "Single prompt: run once, print the final reply (or every event with --verbose)", Anchor: "internal/headless.NewFrontend"},
 		{ID: "hl_jsonl", Area: "headless", Label: "JSONL over stdin/stdout: one run per user_message until EOF or exit", Anchor: "internal/headless.NewInteractiveFrontend"},
-		{ID: "hl_events", Area: "headless", Label: "Events written as JSON lines; tool_refused counted (stderr note when not verbose)", Anchor: "internal/headless.(*Frontend).Emit"},
+		{ID: "hl_events", Area: "headless", Label: "Events written as JSON lines; tool_refused counted. Not verbose: denied calls and notices (retries, compaction) go to stderr unless --silent", Anchor: "internal/headless.(*Frontend).Emit"},
 		{ID: "hl_approval", Area: "headless", Label: "Approval request from the guard", Anchor: "internal/headless.(*Frontend).RequestApproval"},
 		{ID: "hl_config", Area: "headless", Label: "Config write and policy is not ask: refuse", Anchor: "internal/headless.(*Frontend).RequestApproval"},
 		{ID: "hl_sudo", Area: "headless", Label: "Password-only: use GOHOME_SUDO_PASSWORD, else refuse (ask asks the caller)", Anchor: "cmd/gohome.takeSudoPasswordEnv"},
