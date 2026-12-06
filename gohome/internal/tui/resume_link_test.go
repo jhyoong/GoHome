@@ -43,12 +43,18 @@ func TestResumedChildRelinksToNewEntry(t *testing.T) {
 		t.Errorf("timeline len = %d, want %d (kept)", len(c.Timeline), before)
 	}
 
-	// Shadow entries of the resumed run land after the new entry.
-	sendEv(m, "c1", agent.Event{Kind: agent.EventToolCallDone, ToolName: "read", ToolCallID: "r2", InputJSON: `{}`})
+	// The resumed run shows on the new entry; child calls stay in the child.
+	sendEv(m, "c1", agent.Event{Kind: agent.EventToolCallDone, ToolName: "read", ToolCallID: "r2", InputJSON: `{"path":"b.go"}`})
 	tl := m.sessions["main"].Timeline
 	last := len(tl) - 1
-	if !tl[last].Shadow || tl[last].ToolUseID != "r2" || tl[last-1].ToolUseID != "tu2" {
-		t.Errorf("shadow not placed after the new entry: %+v", tl)
+	if tl[last].ToolUseID != "tu2" {
+		t.Fatalf("child call added to the main timeline: %+v", tl)
+	}
+	if info := m.subagentInfoFor("main", &tl[last]); info.State != stateRunning || info.Tail[1] != "read b.go" {
+		t.Errorf("new entry info = %+v, want running with read b.go last", info)
+	}
+	if info := m.subagentInfoFor("main", &tl[last-1]); info.State != stateDone || info.Tail != ([2]string{}) {
+		t.Errorf("old entry info = %+v, want done without tail", info)
 	}
 }
 
@@ -71,14 +77,29 @@ func TestLoadResumedSession_LinksAllParentToolUseIDs(t *testing.T) {
 	}
 }
 
-func TestChat_SubagentIDHint(t *testing.T) {
-	for _, st := range []string{"pending", "success", "error"} {
-		e := TimelineEntry{Kind: KindTool, ToolName: "subagent", Text: `{"task":"x"}`, Status: st, ChildSessionID: "sub-1"}
-		if st != "pending" {
-			e.ToolResult = "r"
-		}
-		if !strings.Contains(strings.Join(stripAll(renderOne(e, 80)), "\n"), "subagent sub-1") {
-			t.Errorf("%s: no id hint", st)
+// TestChat_SubagentLineHasNoSessionID checks that the main view no longer
+// shows the child session ID on the subagent line, in any state (ADR-009).
+func TestChat_SubagentLineHasNoSessionID(t *testing.T) {
+	m := New(nil, "main")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	sendEv(m, "main", agent.Event{Kind: agent.EventToolCallDone, ToolName: "subagent", ToolCallID: "tu1", InputJSON: `{"task":"x"}`})
+	sendEv(m, "sub-1", agent.Event{Kind: agent.EventSessionStarted, ParentSessionID: "main", ToolCallID: "tu1"})
+	if v := subagentViewLine(m); v == "" || strings.Contains(v, "sub-1") {
+		t.Errorf("running: session ID shown:\n%s", v)
+	}
+	sendEv(m, "sub-1", agent.Event{Kind: agent.EventSessionEnded, EndReason: "done"})
+	sendEv(m, "main", agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{ToolUseID: "tu1", Content: "r"}})
+	if v := subagentViewLine(m); strings.Contains(v, "sub-1") || !strings.Contains(v, "✓ subagent  x  done") {
+		t.Errorf("done: session ID shown or line missing:\n%s", v)
+	}
+}
+
+// subagentViewLine returns the first view line with a subagent line, or "".
+func subagentViewLine(m *Model) string {
+	for _, l := range strings.Split(StripAnsi(m.View()), "\n") {
+		if strings.Contains(l, " subagent  ") {
+			return l
 		}
 	}
+	return ""
 }

@@ -38,17 +38,3 @@ func TestChat_ToolErrorMultiLineIsRed(t *testing.T) {
 		}
 	}
 }
-
-func TestChat_ShadowHeaderDimmed(t *testing.T) {
-	withTrueColor(t)
-	e := TimelineEntry{Kind: KindTool, ToolName: "shell", Text: `{"command":"ls"}`, ToolResult: "x", Status: "success", Shadow: true}
-	header := renderOne(e, 80)[0]
-	bold, _, _ := strings.Cut(tlTheme.ToolName.Render("x"), "x")
-	if strings.Contains(header, bold) {
-		t.Errorf("shadow header keeps bold tool name: %q", header)
-	}
-	shadow, _, _ := strings.Cut(tlTheme.Shadow.Render("x"), "x")
-	if !strings.Contains(header, shadow+"shell") {
-		t.Errorf("shadow tool name not dimmed: %q", header)
-	}
-}

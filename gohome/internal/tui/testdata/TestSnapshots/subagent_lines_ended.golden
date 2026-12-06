@@ -1,13 +1,9 @@
-Session:  main done 
-› ● subagent investigate
-    │ running
-    └ subagent sub-1
+Session:  main done   main-sub-1 done   main-sub-2 done   main-sub-3 done 
+› ✗ subagent  Fix the parser  failed · 3 tools · 130.0s · context limit reached
 
-      ● shell find . -name '*.go'
-        │ file3.go
-        │ file4.go
-        │ file5.go
-        └ +2 earlier lines (enter to expand)
+  ■ subagent  Refactor the conf…  stopped · 3 tools · 130.0s · you denied a call
+
+  ■ subagent  Rename the session files  cancelled · 3 tools · 130.0s · ctx 31%
 ────────────────────────────────────────────────────────────────────────────────
 [7m [0m
 

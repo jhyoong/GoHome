@@ -666,25 +666,22 @@ func TestExpandTabsDisplayColumns(t *testing.T) {
 }
 
 func TestToolRenderExpandsTabs(t *testing.T) {
-	for _, shadow := range []bool{false, true} {
-		for _, expanded := range []bool{false, true} {
-			entries := []TimelineEntry{{
-				Kind:       KindTool,
-				ToolName:   "shell",
-				Text:       "{\"command\":\"ls\"}\tx",
-				ToolResult: "a\tb\nc\td\ne\tf",
-				Status:     "success",
-				Shadow:     shadow,
-				Expanded:   expanded,
-			}}
-			c := NewChat(&entries, 40)
-			joined := strings.Join(c.Render(80), "\n")
-			if strings.Contains(joined, "\t") {
-				t.Errorf("shadow=%v expanded=%v: output has raw tab: %q", shadow, expanded, joined)
-			}
-			if !strings.Contains(StripAnsi(joined), "a   b") {
-				t.Errorf("shadow=%v expanded=%v: tab not expanded: %q", shadow, expanded, StripAnsi(joined))
-			}
+	for _, expanded := range []bool{false, true} {
+		entries := []TimelineEntry{{
+			Kind:       KindTool,
+			ToolName:   "shell",
+			Text:       "{\"command\":\"ls\"}\tx",
+			ToolResult: "a\tb\nc\td\ne\tf",
+			Status:     "success",
+			Expanded:   expanded,
+		}}
+		c := NewChat(&entries, 40)
+		joined := strings.Join(c.Render(80), "\n")
+		if strings.Contains(joined, "\t") {
+			t.Errorf("expanded=%v: output has raw tab: %q", expanded, joined)
+		}
+		if !strings.Contains(StripAnsi(joined), "a   b") {
+			t.Errorf("expanded=%v: tab not expanded: %q", expanded, StripAnsi(joined))
 		}
 	}
 }

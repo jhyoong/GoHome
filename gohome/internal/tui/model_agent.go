@@ -58,17 +58,6 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 			entry.DiffPreview = buildDiffPreview(ev.InputJSON)
 		}
 		sv.Timeline = append(sv.Timeline, entry)
-		if sv.Depth > 0 {
-			shadow := TimelineEntry{
-				Kind:        KindTool,
-				ToolName:    toolName,
-				ToolUseID:   ev.ToolCallID,
-				Text:        inputText,
-				Status:      "pending",
-				DiffPreview: entry.DiffPreview,
-			}
-			m.insertShadowEntry(msg.SessionID, shadow)
-		}
 
 	case agent.EventToolResult:
 		content := ""
@@ -118,9 +107,6 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 				ToolResult: content,
 				Status:     status,
 			})
-		}
-		if sv.Depth > 0 {
-			m.updateShadowResult(msg.SessionID, toolUseID, content, isErr)
 		}
 		if matchedTool == "shell" && m.sudoPasswordCache != "" && sudoRejected(content) {
 			m.sudoPasswordCache = ""
@@ -266,7 +252,7 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		// Tool calls that never got a result will not get one now.
 		for i := range sv.Timeline {
 			e := &sv.Timeline[i]
-			if e.Kind == KindTool && !e.Shadow && e.Status == "pending" {
+			if e.Kind == KindTool && e.Status == "pending" {
 				e.Status = "error"
 			}
 		}
@@ -321,6 +307,11 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		// Non-delta events and background-session deltas are shown on the
 		// next frame without throttling.
 		m.renderPending = false
+	}
+
+	if msg.SessionID != m.focused && !isDelta && m.childToParent[msg.SessionID] == m.focused {
+		// A child's event changes its line in the focused parent.
+		m.refreshSubagentInfo()
 	}
 
 	if msg.SessionID == m.focused {
@@ -392,7 +383,7 @@ func (m *Model) linkChildTo(parents []string, childID, toolUseID string) bool {
 		}
 		for i := range ps.Timeline {
 			e := &ps.Timeline[i]
-			if e.Kind != KindTool || e.Shadow || e.ToolName != "subagent" || e.ChildSessionID != "" {
+			if e.Kind != KindTool || e.ToolName != "subagent" || e.ChildSessionID != "" {
 				continue
 			}
 			if toolUseID != "" && e.ToolUseID != toolUseID {
@@ -404,91 +395,6 @@ func (m *Model) linkChildTo(parents []string, childID, toolUseID string) bool {
 		}
 	}
 	return false
-}
-
-// insertShadowEntry inserts a shadow tool entry into the parent session's
-// timeline after the subagent tool entry linked to childID. Maintains a
-// sliding window of maxShadow entries, removing the oldest if needed.
-func (m *Model) insertShadowEntry(childID string, entry TimelineEntry) {
-	parentID, ok := m.childToParent[childID]
-	if !ok {
-		return
-	}
-	ps, ok := m.sessions[parentID]
-	if !ok {
-		return
-	}
-
-	// A resumed child is linked to several entries; use the latest one.
-	anchorIdx := -1
-	for i := len(ps.Timeline) - 1; i >= 0; i-- {
-		e := &ps.Timeline[i]
-		if e.Kind == KindTool && !e.Shadow && e.ChildSessionID == childID {
-			anchorIdx = i
-			break
-		}
-	}
-	if anchorIdx < 0 {
-		return
-	}
-
-	const maxShadow = 3
-	shadowStart := anchorIdx + 1
-	shadowCount := 0
-	for j := shadowStart; j < len(ps.Timeline); j++ {
-		if ps.Timeline[j].Shadow && ps.Timeline[j].ChildSessionID == childID {
-			shadowCount++
-		} else {
-			break
-		}
-	}
-
-	if shadowCount >= maxShadow {
-		removeIdx := shadowStart
-		ps.Timeline = append(ps.Timeline[:removeIdx], ps.Timeline[removeIdx+1:]...)
-		if parentID == m.focused && m.cursor > removeIdx {
-			m.cursor--
-		}
-		shadowCount--
-	}
-
-	insertIdx := shadowStart + shadowCount
-	entry.Shadow = true
-	entry.ChildSessionID = childID
-	ps.Timeline = append(ps.Timeline[:insertIdx], append([]TimelineEntry{entry}, ps.Timeline[insertIdx:]...)...)
-	if parentID == m.focused && m.cursor >= insertIdx {
-		m.cursor++
-	}
-}
-
-// updateShadowResult updates the pending shadow entry for childID in the
-// parent's timeline that matches toolUseID. Falls back to the most recent
-// pending shadow entry when toolUseID is empty.
-func (m *Model) updateShadowResult(childID string, toolUseID string, content string, isError bool) {
-	parentID, ok := m.childToParent[childID]
-	if !ok {
-		return
-	}
-	ps, ok := m.sessions[parentID]
-	if !ok {
-		return
-	}
-	for i := len(ps.Timeline) - 1; i >= 0; i-- {
-		e := &ps.Timeline[i]
-		if !e.Shadow || e.ChildSessionID != childID || e.ToolResult != "" {
-			continue
-		}
-		if toolUseID != "" && e.ToolUseID != "" && e.ToolUseID != toolUseID {
-			continue
-		}
-		e.ToolResult = content
-		if isError {
-			e.Status = "error"
-		} else {
-			e.Status = "success"
-		}
-		return
-	}
 }
 
 // sendInputCmd returns a Cmd that delivers text to the input channel

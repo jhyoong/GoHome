@@ -1,0 +1,13 @@
+Session:  main done   main-sub-1 done   main-sub-2 running 
+! [main-sub-2] is running
+› ✓ subagent  Investigate…  done · 3 tools ·
+
+  ◐ subagent  Review guar…  running · 3 tool
+      │ shell git status
+      └ read gohome/internal/guard/guard.go
+────────────────────────────────────────────
+[7m [0m
+
+
+────────────────────────────────────────────
+main · ? · ░░░░░░░░░░ 0/128.0k (0%)

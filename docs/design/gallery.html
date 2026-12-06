@@ -292,44 +292,70 @@ pre.term { background:#1a1b1e; color:#d4d4d4; font-family: "SF Mono", Menlo, Con
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section><h2>subagent with shadow calls · 80 cols</h2>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
+<section><h2>subagent lines: done, running with tail, waiting, skipped · 80 cols</h2>
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 done   main-sub-2 running 
+<span style="color:#f5f543">! [main-sub-2] is running</span>
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
-  <span style="color:#d787ff">●</span> <span style="font-weight:bold">subagent</span> <span style="color:#808080">review the parser change</span><span style="color:#808080"> · 41.0s</span>
-    <span style="color:#585858">│</span> The change is correct. No other callers use the EOF token.
-    <span style="color:#585858">│</span> <span style="color:#808080">subagent sub-1</span>
-    <span style="color:#585858">└</span> <span style="color:#808080">ctrl+→ to view</span>
+  <span style="color:#87d787">✓</span> <span style="font-weight:bold">subagent</span>  Investigate the auth flow  <span style="color:#808080">done · 3 tools · 130.0s · ctx 31%</span>
 
-      <span style="color:#87d787">●</span> <span style="color:#808080">read</span> <span style="color:#808080">parser/parser.go</span><span style="color:#808080"> · 3ms</span>
-        <span style="color:#585858">│</span> <span style="color:#808080">package parser</span>
-        <span style="color:#585858">└</span> <span style="color:#808080">...</span>
+  <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  Review guard whitelist rules  <span style="color:#808080">running · 3 tools · ctx 31%</span>
+      <span style="color:#585858">│</span> <span style="color:#808080">shell git status</span>
+      <span style="color:#585858">└</span> <span style="color:#808080">read gohome/internal/guard/guard.go</span>
 
-      <span style="color:#87d787">●</span> <span style="color:#808080">shell</span> <span style="color:#808080">grep -rn Parse .</span><span style="color:#808080"> · 30ms</span>
-        <span style="color:#585858">│</span> <span style="color:#808080">parser/parser.go:41:func Parse(s string) []Token {</span>
-        <span style="color:#585858">└</span> <span style="color:#808080">cmd/main.go:12: toks := parser.Parse(src)</span>
+  <span style="color:#808080">○</span> <span style="color:#808080">subagent</span>  <span style="color:#808080">Write tests for the new parser</span>  <span style="color:#808080">waiting</span>
+
+  <span style="color:#808080">–</span> <span style="color:#808080">subagent</span>  <span style="color:#808080">Update the README</span>  <span style="color:#808080">skipped · steered before it started</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section><h2>subagent with shadow calls · 120 cols</h2>
-<pre class="term" style="width:120ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
+<section><h2>subagent lines: done, running with tail, waiting, skipped · 120 cols</h2>
+<pre class="term" style="width:120ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 done   main-sub-2 running 
+<span style="color:#f5f543">! [main-sub-2] is running</span>
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                                                              </span>
 
-  <span style="color:#d787ff">●</span> <span style="font-weight:bold">subagent</span> <span style="color:#808080">review the parser change</span><span style="color:#808080"> · 41.0s</span>
-    <span style="color:#585858">│</span> The change is correct. No other callers use the EOF token.
-    <span style="color:#585858">│</span> <span style="color:#808080">subagent sub-1</span>
-    <span style="color:#585858">└</span> <span style="color:#808080">ctrl+→ to view</span>
+  <span style="color:#87d787">✓</span> <span style="font-weight:bold">subagent</span>  Investigate the auth flow  <span style="color:#808080">done · 3 tools · 130.0s · ctx 31% · 40.0k total · 42 tok/s</span>
 
-      <span style="color:#87d787">●</span> <span style="color:#808080">read</span> <span style="color:#808080">parser/parser.go</span><span style="color:#808080"> · 3ms</span>
-        <span style="color:#585858">│</span> <span style="color:#808080">package parser</span>
-        <span style="color:#585858">└</span> <span style="color:#808080">...</span>
+  <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  Review guard whitelist rules  <span style="color:#808080">running · 3 tools · ctx 31% · 40.0k total · 42 tok/s</span>
+      <span style="color:#585858">│</span> <span style="color:#808080">shell git status</span>
+      <span style="color:#585858">└</span> <span style="color:#808080">read gohome/internal/guard/guard.go</span>
 
-      <span style="color:#87d787">●</span> <span style="color:#808080">shell</span> <span style="color:#808080">grep -rn Parse .</span><span style="color:#808080"> · 30ms</span>
-        <span style="color:#585858">│</span> <span style="color:#808080">parser/parser.go:41:func Parse(s string) []Token {</span>
-        <span style="color:#585858">└</span> <span style="color:#808080">cmd/main.go:12: toks := parser.Parse(src)</span>
+  <span style="color:#808080">○</span> <span style="color:#808080">subagent</span>  <span style="color:#808080">Write tests for the new parser</span>  <span style="color:#808080">waiting</span>
+
+  <span style="color:#808080">–</span> <span style="color:#808080">subagent</span>  <span style="color:#808080">Update the README</span>  <span style="color:#808080">skipped · steered before it started</span>
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#1a1b1e;background:#d4d4d4"> </span>
+
+
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section><h2>subagent lines: failed, stopped, cancelled · 80 cols</h2>
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 done   main-sub-2 done   main-sub-3 done 
+<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+
+  <span style="color:#ff5f5f">✗</span> <span style="font-weight:bold">subagent</span>  Fix the parser  <span style="color:#808080">failed · 3 tools · 130.0s · context limit reached</span>
+
+  ■ <span style="font-weight:bold">subagent</span>  Refactor the conf…  <span style="color:#808080">stopped · 3 tools · 130.0s · you denied a call</span>
+
+  ■ <span style="font-weight:bold">subagent</span>  Rename the session files  <span style="color:#808080">cancelled · 3 tools · 130.0s · ctx 31%</span>
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#1a1b1e;background:#d4d4d4"> </span>
+
+
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section><h2>subagent lines: failed, stopped, cancelled · 120 cols</h2>
+<pre class="term" style="width:120ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 done   main-sub-2 done   main-sub-3 done 
+<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                                                              </span>
+
+  <span style="color:#ff5f5f">✗</span> <span style="font-weight:bold">subagent</span>  Fix the parser  <span style="color:#808080">failed · 3 tools · 130.0s · ctx 31% · 40.0k total · 42 tok/s · context limit reached</span>
+
+  ■ <span style="font-weight:bold">subagent</span>  Refactor the config loader  <span style="color:#808080">stopped · 3 tools · 130.0s · ctx 31% · 40.0k total · you denied a call</span>
+
+  ■ <span style="font-weight:bold">subagent</span>  Rename the session files  <span style="color:#808080">cancelled · 3 tools · 130.0s · ctx 31% · 40.0k total · 42 tok/s</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
@@ -484,26 +510,26 @@ pre.term { background:#1a1b1e; color:#d4d4d4; font-family: "SF Mono", Menlo, Con
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section><h2>long session · 80 cols</h2>
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="opacity:0.6">    </span><span style="color:#585858;opacity:0.6">│</span> <span style="color:#6c6c6c">41</span>    func Parse(s string) []Token {
+<span style="opacity:0.6"></span>
+  <span style="color:#87d787">●</span> <span style="font-weight:bold">shell</span> <span style="color:#808080">go test ./parser/</span><span style="color:#808080"> · 1.2s</span>
+    <span style="color:#585858">│</span> FAIL
+    <span style="color:#585858">│</span> FAIL    example.com/parser  0.004s
+    <span style="color:#585858">│</span> ok      example.com/lexer   0.002s
+    <span style="color:#585858">└</span> <span style="color:#808080">+2 earlier lines (enter to expand)</span>
+
+  <span style="color:#ff5f5f">●</span> <span style="font-weight:bold">edit</span> <span style="color:#808080">parser/parser.go</span><span style="color:#808080"> · 15ms</span>
+    <span style="color:#585858">└</span> <span style="color:#ff5f5f">edit: old_string not found in parser/parser.go</span>
+
+  <span style="color:#87d787">●</span> <span style="font-weight:bold">edit</span> <span style="color:#808080">parser/parser.go</span> <span style="color:#87d787">+4</span> <span style="color:#ff5f5f">-1</span><span style="color:#808080"> · 20ms</span>
+    <span style="color:#585858">│</span> edit: replaced 1 occurrence(s) in &quot;parser/parser.go&quot;
+    <span style="color:#585858">│</span> <span style="color:#6c6c6c">40</span>    
+    <span style="color:#585858">│</span> <span style="color:#6c6c6c">41</span>    func Parse(s string) []Token {
     <span style="color:#585858">│</span> <span style="color:#ffafaf;background:#5f0000">42  -     return lex(s)</span><span style="color:#ffafaf;background:#5f0000">                                                   </span>
     <span style="color:#585858">│</span> <span style="color:#afd7af;background:#005f00">42  +     if s == &quot;&quot; {</span><span style="color:#afd7af;background:#005f00">                                                    </span>
     <span style="color:#585858">│</span> <span style="color:#afd7af;background:#005f00">43  +         return nil</span><span style="color:#afd7af;background:#005f00">                                                  </span>
     <span style="color:#585858">│</span> <span style="color:#afd7af;background:#005f00">44  +     }</span><span style="color:#afd7af;background:#005f00">                                                               </span>
     <span style="color:#585858">│</span> <span style="color:#afd7af;background:#005f00">45  +     return lex(s)</span><span style="color:#afd7af;background:#005f00">                                                   </span>
     <span style="color:#585858">└</span> <span style="color:#6c6c6c">46</span>    }
-
-  <span style="color:#d787ff">●</span> <span style="font-weight:bold">subagent</span> <span style="color:#808080">review the parser change</span><span style="color:#808080"> · 41.0s</span>
-    <span style="color:#585858">│</span> The change is correct. No other callers use the EOF token.
-    <span style="color:#585858">│</span> <span style="color:#808080">subagent sub-1</span>
-    <span style="color:#585858">└</span> <span style="color:#808080">ctrl+→ to view</span>
-
-      <span style="color:#87d787">●</span> <span style="color:#808080">read</span> <span style="color:#808080">parser/parser.go</span><span style="color:#808080"> · 3ms</span>
-        <span style="color:#585858">│</span> <span style="color:#808080">package parser</span>
-        <span style="color:#585858">└</span> <span style="color:#808080">...</span>
-
-      <span style="color:#87d787">●</span> <span style="color:#808080">shell</span> <span style="color:#808080">grep -rn Parse .</span><span style="color:#808080"> · 30ms</span>
-        <span style="color:#585858">│</span> <span style="color:#808080">parser/parser.go:41:func Parse(s string) []Token {</span>
-        <span style="color:#585858">└</span> <span style="color:#808080">cmd/main.go:12: toks := parser.Parse(src)</span>
 
   <span style="color:#eeeeee">●</span> The test passes now. Summary:
     
@@ -523,26 +549,26 @@ pre.term { background:#1a1b1e; color:#d4d4d4; font-family: "SF Mono", Menlo, Con
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section><h2>long session · 120 cols</h2>
 <pre class="term" style="width:120ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>
-<span style="opacity:0.6">    </span><span style="color:#585858;opacity:0.6">│</span> <span style="color:#6c6c6c">41</span>    func Parse(s string) []Token {
+<span style="opacity:0.6"></span>
+  <span style="color:#87d787">●</span> <span style="font-weight:bold">shell</span> <span style="color:#808080">go test ./parser/</span><span style="color:#808080"> · 1.2s</span>
+    <span style="color:#585858">│</span> FAIL
+    <span style="color:#585858">│</span> FAIL    example.com/parser  0.004s
+    <span style="color:#585858">│</span> ok      example.com/lexer   0.002s
+    <span style="color:#585858">└</span> <span style="color:#808080">+2 earlier lines (enter to expand)</span>
+
+  <span style="color:#ff5f5f">●</span> <span style="font-weight:bold">edit</span> <span style="color:#808080">parser/parser.go</span><span style="color:#808080"> · 15ms</span>
+    <span style="color:#585858">└</span> <span style="color:#ff5f5f">edit: old_string not found in parser/parser.go</span>
+
+  <span style="color:#87d787">●</span> <span style="font-weight:bold">edit</span> <span style="color:#808080">parser/parser.go</span> <span style="color:#87d787">+4</span> <span style="color:#ff5f5f">-1</span><span style="color:#808080"> · 20ms</span>
+    <span style="color:#585858">│</span> edit: replaced 1 occurrence(s) in &quot;parser/parser.go&quot;
+    <span style="color:#585858">│</span> <span style="color:#6c6c6c">40</span>    
+    <span style="color:#585858">│</span> <span style="color:#6c6c6c">41</span>    func Parse(s string) []Token {
     <span style="color:#585858">│</span> <span style="color:#ffafaf;background:#5f0000">42  -     return lex(s)</span><span style="color:#ffafaf;background:#5f0000">                                                                                           </span>
     <span style="color:#585858">│</span> <span style="color:#afd7af;background:#005f00">42  +     if s == &quot;&quot; {</span><span style="color:#afd7af;background:#005f00">                                                                                            </span>
     <span style="color:#585858">│</span> <span style="color:#afd7af;background:#005f00">43  +         return nil</span><span style="color:#afd7af;background:#005f00">                                                                                          </span>
     <span style="color:#585858">│</span> <span style="color:#afd7af;background:#005f00">44  +     }</span><span style="color:#afd7af;background:#005f00">                                                                                                       </span>
     <span style="color:#585858">│</span> <span style="color:#afd7af;background:#005f00">45  +     return lex(s)</span><span style="color:#afd7af;background:#005f00">                                                                                           </span>
     <span style="color:#585858">└</span> <span style="color:#6c6c6c">46</span>    }
-
-  <span style="color:#d787ff">●</span> <span style="font-weight:bold">subagent</span> <span style="color:#808080">review the parser change</span><span style="color:#808080"> · 41.0s</span>
-    <span style="color:#585858">│</span> The change is correct. No other callers use the EOF token.
-    <span style="color:#585858">│</span> <span style="color:#808080">subagent sub-1</span>
-    <span style="color:#585858">└</span> <span style="color:#808080">ctrl+→ to view</span>
-
-      <span style="color:#87d787">●</span> <span style="color:#808080">read</span> <span style="color:#808080">parser/parser.go</span><span style="color:#808080"> · 3ms</span>
-        <span style="color:#585858">│</span> <span style="color:#808080">package parser</span>
-        <span style="color:#585858">└</span> <span style="color:#808080">...</span>
-
-      <span style="color:#87d787">●</span> <span style="color:#808080">shell</span> <span style="color:#808080">grep -rn Parse .</span><span style="color:#808080"> · 30ms</span>
-        <span style="color:#585858">│</span> <span style="color:#808080">parser/parser.go:41:func Parse(s string) []Token {</span>
-        <span style="color:#585858">└</span> <span style="color:#808080">cmd/main.go:12: toks := parser.Parse(src)</span>
 
   <span style="color:#eeeeee">●</span> The test passes now. Summary:
     

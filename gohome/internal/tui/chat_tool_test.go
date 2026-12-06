@@ -122,23 +122,15 @@ func TestDiffCounts(t *testing.T) {
 	}
 }
 
-func TestChat_ShadowIndent(t *testing.T) {
-	e := TimelineEntry{Kind: KindTool, ToolName: "read", Text: `{"path":"a.go"}`, ToolResult: "x", Status: "success", Shadow: true}
+func TestChat_SubagentEntryIsOneLine(t *testing.T) {
+	e := TimelineEntry{Kind: KindTool, ToolName: "subagent", Text: `{"task":"review"}`, ToolResult: "done", Status: "success", ChildSessionID: "sub-1",
+		Subagent: &subagentInfo{State: stateDone, Task: "review", Tools: 2}}
 	lines := stripAll(renderOne(e, 80))
-	if !strings.HasPrefix(lines[0], "      ● ") {
-		t.Errorf("line 0 = %q", lines[0])
+	if len(lines) != 1 || lines[0] != "  ✓ subagent  review  done · 2 tools" {
+		t.Errorf("lines = %q", lines)
 	}
-}
-
-func TestChat_SubagentDoneHint(t *testing.T) {
-	e := TimelineEntry{Kind: KindTool, ToolName: "subagent", Text: `{"task":"review"}`, ToolResult: "done", Status: "success", ChildSessionID: "sub-1"}
-	lines := stripAll(renderOne(e, 80))
-	if !strings.Contains(lines[len(lines)-1], "ctrl+→ to view") {
-		t.Errorf("last line = %q", lines[len(lines)-1])
-	}
-	e.Status, e.ToolResult = "pending", ""
-	if strings.Contains(strings.Join(stripAll(renderOne(e, 80)), "\n"), "ctrl+→") {
-		t.Error("hint shown while pending")
+	if j := strings.Join(lines, "\n"); strings.Contains(j, "ctrl+→") || strings.Contains(j, "sub-1") {
+		t.Errorf("old hint or session ID shown: %q", j)
 	}
 }
 
@@ -146,7 +138,7 @@ func TestChat_ToolTinyWidth(t *testing.T) {
 	entries := []TimelineEntry{
 		{Kind: KindTool, ToolName: "shell", Text: `{"command":"go test ./..."}`, ToolResult: fiveLines, Status: "success"},
 		{Kind: KindTool, ToolName: "edit", Text: `{"path":"a.go"}`, ToolResult: "ok", Status: "success", DiffPreview: testDiff},
-		{Kind: KindTool, ToolName: "read", Text: `{"path":"a.go"}`, ToolResult: "x\ny", Status: "success", Shadow: true},
+		{Kind: KindTool, ToolName: "read", Text: `{"path":"a.go"}`, ToolResult: "x\ny", Status: "success"},
 	}
 	for w := 5; w <= 10; w++ {
 		for _, e := range entries {
@@ -165,7 +157,7 @@ func TestChat_CountLinesMatchesRenderWithTools(t *testing.T) {
 		TimelineEntry{Kind: KindTool, ToolName: "shell", Text: `{"command":"ls"}`, ToolResult: fiveLines, Status: "success", Expanded: true},
 		TimelineEntry{Kind: KindTool, ToolName: "shell", Text: `{"command":"ls"}`, Status: "pending"},
 		TimelineEntry{Kind: KindTool, ToolName: "edit", Text: `{"path":"a.go"}`, Status: "success", DiffPreview: testDiff},
-		TimelineEntry{Kind: KindTool, ToolName: "read", Text: `{"path":"a.go"}`, ToolResult: "x\ny", Status: "success", Shadow: true},
+		TimelineEntry{Kind: KindTool, ToolName: "read", Text: `{"path":"a.go"}`, ToolResult: "x\ny", Status: "success"},
 	)
 	c := &ChatComponent{timeline: &tl, autoScroll: true, maxHeight: 0, cursor: -1}
 	if got, want := c.countLines(80), len(c.Render(80)); got != want {

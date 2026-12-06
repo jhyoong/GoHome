@@ -74,7 +74,7 @@ func (m *Model) subagentStateOf(parentID string, e *TimelineEntry) (subagentStat
 	return stateDone, ""
 }
 
-// isLatestLinkedEntry reports whether e is the last non-shadow timeline entry
+// isLatestLinkedEntry reports whether e is the last timeline entry
 // of session parentID linked to e's child. A resumed child links to several.
 func (m *Model) isLatestLinkedEntry(parentID string, e *TimelineEntry) bool {
 	ps, ok := m.sessions[parentID]
@@ -83,7 +83,7 @@ func (m *Model) isLatestLinkedEntry(parentID string, e *TimelineEntry) bool {
 	}
 	for i := len(ps.Timeline) - 1; i >= 0; i-- {
 		c := &ps.Timeline[i]
-		if c.Kind == KindTool && !c.Shadow && c.ChildSessionID == e.ChildSessionID {
+		if c.Kind == KindTool && c.ChildSessionID == e.ChildSessionID {
 			return c == e || c.ToolUseID == e.ToolUseID
 		}
 	}

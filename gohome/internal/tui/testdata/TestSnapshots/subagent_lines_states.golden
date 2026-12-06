@@ -1,13 +1,14 @@
-Session:  main done 
-› ● subagent investigate
-    │ running
-    └ subagent sub-1
+Session:  main done   main-sub-1 done   main-sub-2 running 
+! [main-sub-2] is running
+› ✓ subagent  Investigate the auth flow  done · 3 tools · 130.0s · ctx 31%
 
-      ● shell ls
-        └ file1.go
+  ◐ subagent  Review guard whitelist rules  running · 3 tools · ctx 31%
+      │ shell git status
+      └ read gohome/internal/guard/guard.go
 
-      ● read main.go
-        └ running
+  ○ subagent  Write tests for the new parser  waiting
+
+  – subagent  Update the README  skipped · steered before it started
 ────────────────────────────────────────────────────────────────────────────────
 [7m [0m
 

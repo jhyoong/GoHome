@@ -44,8 +44,17 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 		{ID: "s_resume_err", Area: "subagents", Label: "Not a child of this session, or load failed: spawn error", Anchor: "internal/agent.(*Agent).resumeChild"},
 		{ID: "s_run", Area: "subagents", Label: "Run the child: same tools except subagent, same guard", Anchor: "internal/agent.(*Agent).runChild",
 			Covers: []string{"agent-event:session_started"},
-			Screen: &fcScreen{Marker: "parser_test.go:42", Height: 30, Build: fcChildRunning()}},
-		{ID: "s_shadow", Area: "subagents", Label: "Child tool calls shown under the subagent entry in the parent (last 3)", Anchor: "internal/tui.(*Model).insertShadowEntry"},
+			Screen: &fcScreen{Marker: "◐ subagent  find why TestParseEmpty fails  running", Height: 30, Build: fcChildRunning()}},
+		{ID: "s_line", Area: "subagents", Label: "Parent shows each subagent call as one line: state mark, task, tools, elapsed, ctx %, total tokens, tok/s. Narrow screens drop tok/s, then total, then ctx, then cut the task", Anchor: "internal/tui.renderSubagentLine",
+			Screen: &fcScreen{Marker: "✓ subagent  Investigate the auth flow  done", Height: 30, Build: fcSubagentScene("done", "running", "waiting", "skipped")}},
+		{ID: "s_tail", Area: "subagents", Label: "Child running: its two latest tool calls show under the line; gone when it ends", Anchor: "internal/tui.(*Model).subagentInfoFor",
+			Screen: &fcScreen{Marker: "└ read parser/parser.go", Height: 30, Build: fcChildRunning()}},
+		{ID: "s_waiting", Area: "subagents", Label: "Call not started yet: ○ waiting", Anchor: "internal/tui.(*Model).subagentStateOf",
+			Screen: &fcScreen{Marker: "○ subagent  Write tests for the new parser  waiting", Height: 30, Build: fcSubagentScene("done", "running", "waiting", "skipped")}},
+		{ID: "s_skipped", Area: "subagents", Label: "Call never started (steered, denied at approval, or cancelled while waiting): – skipped with a reason", Anchor: "internal/tui.skipReason",
+			Screen: &fcScreen{Marker: "skipped · steered before it started", Height: 30, Build: fcSubagentScene("done", "running", "waiting", "skipped")}},
+		{ID: "s_line_end", Area: "subagents", Label: "Child ended: ✓ done, ✗ failed with a reason, ■ stopped (you denied a call), ■ cancelled", Anchor: "internal/tui.(*Model).subagentStateOf",
+			Screen: &fcScreen{Marker: "stopped · 3 tools · 130.0s · you denied a call", Height: 30, Build: fcSubagentScene("failed", "stopped", "cancelled")}},
 		{ID: "s_approval", Area: "subagents", Label: "Child approval prompts open in whichever view is focused", Anchor: "internal/tui.(*Model).handleApprovalReq",
 			Screen: &fcScreen{Marker: "[main-sub-1] shell:", Height: 30, Build: func(m *tui.Model) *tui.Model {
 				return fcApproval(childApproval)(fcChildRunning()(m))
@@ -92,7 +101,11 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 		{"s_new", "s_run", ""},
 		{"s_resume", "s_run", ""},
 		{"s_run", "r_start", "child Run"},
-		{"s_run", "s_shadow", ""},
+		{"s_run", "s_line", ""},
+		{"s_line", "s_tail", "running"},
+		{"s_line", "s_waiting", "not started"},
+		{"s_line", "s_skipped", "never started"},
+		{"s_end", "s_line_end", ""},
 		{"s_run", "s_approval", ""},
 		{"s_run", "s_view", ""},
 		{"s_view", "s_steer", "type and Enter"},
@@ -151,4 +164,9 @@ func fcChildDone(m *tui.Model) *tui.Model {
 		Result: &agent.ToolResult{ToolUseID: "t1", Content: "Parse returns an EOF token for empty input.", Duration: 8 * time.Second}}})
 	m = apply(m, tea.KeyMsg{Type: tea.KeyCtrlRight})
 	return apply(apply(m, fcRunes("more")), fcKeyEnter)
+}
+
+// fcSubagentScene shows one subagent line per state in main.
+func fcSubagentScene(states ...string) func(*tui.Model) *tui.Model {
+	return func(m *tui.Model) *tui.Model { return subagentScene(m, states) }
 }

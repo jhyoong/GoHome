@@ -36,7 +36,7 @@ func startChild(m *Model, childID, toolUseID string) {
 func childOf(t *testing.T, m *Model, toolUseID string) string {
 	t.Helper()
 	for _, e := range m.sessions["main"].Timeline {
-		if e.Kind == KindTool && !e.Shadow && e.ToolUseID == toolUseID {
+		if e.Kind == KindTool && e.ToolUseID == toolUseID {
 			return e.ChildSessionID
 		}
 	}
@@ -67,33 +67,28 @@ func TestSubagentLinkByToolUseID(t *testing.T) {
 	}
 }
 
-// TestSubagentShadowsUnderOwnEntry checks that a child's tool calls appear
-// as shadow entries directly under its own subagent entry.
-func TestSubagentShadowsUnderOwnEntry(t *testing.T) {
+// TestSubagentTailUnderOwnEntry checks that a child's tool calls show in
+// the tail of its own subagent entry only, and add no main timeline entries.
+func TestSubagentTailUnderOwnEntry(t *testing.T) {
 	m := startThreeSubagentCalls(t)
 	startChild(m, "main-sub-1", "t1")
+	before := len(m.sessions["main"].Timeline)
 	m.Update(agentEventMsg{SessionID: "main-sub-1", Ev: agent.Event{
 		Kind: agent.EventToolCallDone, SessionID: "main-sub-1",
 		ToolName: "read", ToolCallID: "c1", InputJSON: `{"path":"a"}`,
 	}})
 	tl := m.sessions["main"].Timeline
-	for i, e := range tl {
-		if e.Shadow && e.ToolUseID == "c1" {
-			if i == 0 || tl[i-1].ToolUseID != "t1" {
-				t.Fatalf("shadow c1 at %d not directly under t1 (prev = %q)", i, tl[i-1].ToolUseID)
-			}
-			return
-		}
+	if len(tl) != before {
+		t.Fatalf("main timeline grew from %d to %d", before, len(tl))
 	}
-	t.Fatal("no shadow entry for c1")
-}
-
-// TestSubagentLinkFallbackOldestFirst checks that without a tool_use ID the
-// child links to the oldest unlinked subagent entry, since calls run in order.
-func TestSubagentLinkFallbackOldestFirst(t *testing.T) {
-	m := startThreeSubagentCalls(t)
-	sendEvent(m, "main-sub-1", agent.EventSessionStarted)
-	if got := childOf(t, m, "t1"); got != "main-sub-1" {
-		t.Fatalf("t1 child = %q, want main-sub-1", got)
+	for i := range tl {
+		e := &tl[i]
+		if e.ToolName != "subagent" {
+			continue
+		}
+		tail := m.subagentInfoFor("main", e).Tail
+		if want := e.ToolUseID == "t1"; (tail[0] == "read a") != want {
+			t.Errorf("%s tail = %q", e.ToolUseID, tail)
+		}
 	}
 }

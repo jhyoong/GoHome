@@ -236,6 +236,7 @@ func (c *ChatComponent) entryLines(e *TimelineEntry, maxWidth int) []string {
 		e.cachedText = e.Text
 		e.cachedResult = e.ToolResult
 		e.cachedDiffStatus = e.Status
+		e.cachedSubagent = e.subagentOrZero()
 	}
 	return e.cachedLines
 }
@@ -425,6 +426,12 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 		withMarker(marker, wrapped)
 
 	case KindTool:
+		if e.ToolName == "subagent" && e.Subagent != nil {
+			for _, l := range renderSubagentLine(*e.Subagent, max(maxWidth-len(margin), 1)) {
+				lines = append(lines, margin+l)
+			}
+			break
+		}
 		lines = renderToolEntry(e, maxWidth)
 
 	case KindNotice:
@@ -449,18 +456,11 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 
 // renderToolEntry renders a tool call: a header line, then a gutter with
 // the output preview or full detail, any diff, and a final hint or status.
-// Shadow entries (child tool calls) are indented 4 more columns and dimmed.
 func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 	indent := margin
-	if e.Shadow {
-		indent += "    "
-	}
 	// bodyW is the width left after the indent, 2 columns, gutter and space.
 	bodyW := max(maxWidth-len(indent)-4, 1)
 	text := func(s string) string {
-		if e.Shadow {
-			return tlTheme.Shadow.Render(s)
-		}
 		if e.Status == "error" {
 			return tlTheme.ErrText.Render(s)
 		}
@@ -505,12 +505,6 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 		add(tlTheme.Hint.Render("enter to collapse"))
 	case trimmed != "" && total > maxPreviewLines:
 		add(tlTheme.Hint.Render(fmt.Sprintf("+%d earlier lines (enter to expand)", total-maxPreviewLines)))
-	}
-	if e.ToolName == "subagent" && e.ChildSessionID != "" {
-		add(tlTheme.Hint.Render("subagent " + e.ChildSessionID))
-		if e.Status == "success" {
-			add(tlTheme.Hint.Render("ctrl+→ to view"))
-		}
 	}
 
 	lines := []string{indent + renderToolHeader(*e, max(maxWidth-len(indent), 1))}
@@ -726,16 +720,22 @@ func rawToolArg(toolName, inputJSON string) (arg string, fallback bool) {
 	return inputJSON, true
 }
 
-// renderToolHeader builds the one-line header of a tool entry: a status
-// marker, the tool name, its main argument, diff counts for edits, and the
-// duration once finished. It has no margin; the caller adds it.
-func renderToolHeader(e TimelineEntry, maxWidth int) string {
+// toolHeaderArg returns the main argument of a tool call as shown in its
+// header: safe for display and kept to one line.
+func toolHeaderArg(e TimelineEntry) string {
 	arg := extractToolArg(e.ToolName, e.Text)
 	// Keep the header on one line: show only the first line of the arg.
 	if first, _, more := strings.Cut(strings.TrimSpace(arg), "\n"); more {
 		arg = first + "…"
 	}
-	arg = expandTabs(arg, 4)
+	return expandTabs(arg, 4)
+}
+
+// renderToolHeader builds the one-line header of a tool entry: a status
+// marker, the tool name, its main argument, diff counts for edits, and the
+// duration once finished. It has no margin; the caller adds it.
+func renderToolHeader(e TimelineEntry, maxWidth int) string {
+	arg := toolHeaderArg(e)
 
 	var marker lipgloss.Style
 	switch {
@@ -750,9 +750,6 @@ func renderToolHeader(e TimelineEntry, maxWidth int) string {
 	}
 
 	nameStyle, argStyle := tlTheme.ToolName, tlTheme.ToolArg
-	if e.Shadow {
-		nameStyle, argStyle = tlTheme.Shadow, tlTheme.Shadow
-	}
 	text := nameStyle.Render(e.ToolName)
 	if arg != "" {
 		text += " " + argStyle.Render(arg)

@@ -48,8 +48,10 @@ type TimelineEntry struct {
 	Duration  time.Duration  // tool execution wall-clock time
 	TurnStats *TurnStatsData // per-turn stats (KindStats entries only)
 
-	Shadow         bool   // true for shadow copies of child tool calls
 	ChildSessionID string // links subagent tool entry to child session
+	// Subagent is what the line of a subagent entry shows. rebuildViewport
+	// fills it for the focused session.
+	Subagent *subagentInfo
 
 	// streamTail holds an incomplete escape sequence or UTF-8 character from
 	// the end of the last streamed delta, until the next delta completes it.
@@ -61,6 +63,7 @@ type TimelineEntry struct {
 	cachedText       string
 	cachedResult     string
 	cachedDiffStatus string
+	cachedSubagent   subagentInfo
 }
 
 // cacheValid reports whether the cached render output is still usable
@@ -71,7 +74,16 @@ func (e *TimelineEntry) cacheValid(width int) bool {
 		e.cachedExpanded == e.Expanded &&
 		e.cachedText == e.Text &&
 		e.cachedResult == e.ToolResult &&
-		e.cachedDiffStatus == e.Status
+		e.cachedDiffStatus == e.Status &&
+		e.cachedSubagent == e.subagentOrZero()
+}
+
+// subagentOrZero returns the subagent line info, or the zero value.
+func (e *TimelineEntry) subagentOrZero() subagentInfo {
+	if e.Subagent == nil {
+		return subagentInfo{}
+	}
+	return *e.Subagent
 }
 
 // SessionView holds the display state for one agent session.
@@ -446,6 +458,7 @@ func (m *Model) rebuildViewport() {
 		m.clampCursor()
 		cur = m.cursor
 	}
+	m.refreshSubagentInfo()
 	m.chat.SetTimeline(&sv.Timeline)
 	m.chat.SetCursor(cur)
 }
@@ -574,6 +587,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.spinnerTicking = false
 		if m.spinner.Active() {
 			m.spinner.Tick()
+			if m.focusedChildRunning() {
+				m.refreshSubagentInfo()
+			}
 			return m, m.spinnerTickCmd()
 		}
 

@@ -49,8 +49,6 @@ func TestSubagentStateTable(t *testing.T) {
 			tl = append(tl, tc.entry)
 			if tc.later {
 				tl = append(tl, TimelineEntry{Kind: KindTool, ToolName: "subagent", ToolUseID: "tu2", ChildSessionID: "c1", Status: "pending"})
-				// A shadow entry after the latest must be ignored.
-				tl = append(tl, TimelineEntry{Kind: KindTool, Shadow: true, ChildSessionID: "c1"})
 			}
 			m.sessions["main"].Timeline = tl
 			got, reason := m.subagentStateOf("main", &m.sessions["main"].Timeline[0])
@@ -79,7 +77,7 @@ func TestCancelWhileQueuedLeavesNoWaiting(t *testing.T) {
 	n := 0
 	for i := range tl {
 		e := &tl[i]
-		if e.Kind != KindTool || e.ToolName != "subagent" || e.Shadow {
+		if e.Kind != KindTool || e.ToolName != "subagent" {
 			continue
 		}
 		n++

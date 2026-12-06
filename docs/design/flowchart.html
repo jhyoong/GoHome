@@ -910,7 +910,21 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   s_run[&quot;Run the child: same tools except subagent, same guard&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runChild&lt;/small&gt;&quot;]
   click s_run &quot;#screen-s_run&quot;
   class s_run hasScreen
-  s_shadow[&quot;Child tool calls shown under the subagent entry in the parent #40;last 3#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.insertShadowEntry&lt;/small&gt;&quot;]
+  s_line[&quot;Parent shows each subagent call as one line: state mark, task, tools, elapsed, ctx %, total tokens, tok/s. Narrow screens drop tok/s, then total, then ctx, then cut the task&lt;br/&gt;&lt;small&gt;internal/tui.renderSubagentLine&lt;/small&gt;&quot;]
+  click s_line &quot;#screen-s_line&quot;
+  class s_line hasScreen
+  s_tail[&quot;Child running: its two latest tool calls show under the line; gone when it ends&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.subagentInfoFor&lt;/small&gt;&quot;]
+  click s_tail &quot;#screen-s_tail&quot;
+  class s_tail hasScreen
+  s_waiting[&quot;Call not started yet: ○ waiting&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.subagentStateOf&lt;/small&gt;&quot;]
+  click s_waiting &quot;#screen-s_waiting&quot;
+  class s_waiting hasScreen
+  s_skipped[&quot;Call never started #40;steered, denied at approval, or cancelled while waiting#41;: – skipped with a reason&lt;br/&gt;&lt;small&gt;internal/tui.skipReason&lt;/small&gt;&quot;]
+  click s_skipped &quot;#screen-s_skipped&quot;
+  class s_skipped hasScreen
+  s_line_end[&quot;Child ended: ✓ done, ✗ failed with a reason, ■ stopped #40;you denied a call#41;, ■ cancelled&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.subagentStateOf&lt;/small&gt;&quot;]
+  click s_line_end &quot;#screen-s_line_end&quot;
+  class s_line_end hasScreen
   s_approval[&quot;Child approval prompts open in whichever view is focused&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalReq&lt;/small&gt;&quot;]
   click s_approval &quot;#screen-s_approval&quot;
   class s_approval hasScreen
@@ -944,7 +958,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click r_start__to &quot;#area-agent_loop&quot;
   class r_start__to ext
   s_run --&gt;|child Run| r_start__to
-  s_run --&gt; s_shadow
+  s_run --&gt; s_line
+  s_line --&gt;|running| s_tail
+  s_line --&gt;|not started| s_waiting
+  s_line --&gt;|never started| s_skipped
+  s_end --&gt; s_line_end
   s_run --&gt; s_approval
   s_run --&gt; s_view
   s_view --&gt;|type and Enter| s_steer
@@ -1692,17 +1710,95 @@ Cancelled
 <span style="color:#f5f543">! [main-sub-1] is running</span>
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
-  <span style="color:#d787ff">●</span> <span style="font-weight:bold">subagent</span> <span style="color:#808080">find why TestParseEmpty fails</span>
-    <span style="color:#585858">│</span> <span style="color:#d7af5f">running</span>
-    <span style="color:#585858">└</span> <span style="color:#808080">subagent main-sub-1</span>
+  <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  find why TestParseEmpty fails  <span style="color:#808080">running · 2 tools</span>
+      <span style="color:#585858">│</span> <span style="color:#808080">shell go test ./parser/</span>
+      <span style="color:#585858">└</span> <span style="color:#808080">read parser/parser.go</span>
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
-      <span style="color:#ff5f5f">●</span> <span style="color:#808080">shell</span> <span style="color:#808080">go test ./parser/</span>
-        <span style="color:#585858">│</span> <span style="color:#808080">--- FAIL: TestParseEmpty (0.00s)</span>
-        <span style="color:#585858">│</span> <span style="color:#808080">parser_test.go:42: got 1 token, want 0</span>
-        <span style="color:#585858">└</span> <span style="color:#808080">FAIL</span>
 
-      <span style="color:#d7af5f">●</span> <span style="color:#808080">read</span> <span style="color:#808080">parser/parser.go</span>
-        <span style="color:#585858">└</span> <span style="color:#d7af5f">running</span>
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-s_line"><h2>Parent shows each subagent call as one line: state mark, task, tools, elapsed, ctx %, total tokens, tok/s. Narrow screens drop tok/s, then total, then ctx, then cut the task</h2>
+<p>Subagents · <code>internal/tui.renderSubagentLine</code> · <a href="#area-subagents">back to Subagents</a></p>
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 done   main-sub-2 running 
+<span style="color:#f5f543">! [main-sub-2] is running</span>
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#87d787;background:#00005f">✓</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Investigate the auth flow  </span><span style="color:#808080;background:#00005f">done · 3 tools · 130.0s · ctx 31%</span><span style="background:#00005f">      </span>
+
+  <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  Review guard whitelist rules  <span style="color:#808080">running · 3 tools · ctx 31%</span>
+      <span style="color:#585858">│</span> <span style="color:#808080">shell git status</span>
+      <span style="color:#585858">└</span> <span style="color:#808080">read gohome/internal/guard/guard.go</span>
+
+  <span style="color:#808080">○</span> <span style="color:#808080">subagent</span>  <span style="color:#808080">Write tests for the new parser</span>  <span style="color:#808080">waiting</span>
+
+  <span style="color:#808080">–</span> <span style="color:#808080">subagent</span>  <span style="color:#808080">Update the README</span>  <span style="color:#808080">skipped · steered before it started</span>
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#1a1b1e;background:#d4d4d4"> </span>
+
+
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-s_tail"><h2>Child running: its two latest tool calls show under the line; gone when it ends</h2>
+<p>Subagents · <code>internal/tui.(*Model).subagentInfoFor</code> · <a href="#area-subagents">back to Subagents</a></p>
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 running 
+<span style="color:#f5f543">! [main-sub-1] is running</span>
+<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+
+  <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  find why TestParseEmpty fails  <span style="color:#808080">running · 2 tools</span>
+      <span style="color:#585858">│</span> <span style="color:#808080">shell go test ./parser/</span>
+      <span style="color:#585858">└</span> <span style="color:#808080">read parser/parser.go</span>
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#1a1b1e;background:#d4d4d4"> </span>
+
+
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-s_waiting"><h2>Call not started yet: ○ waiting</h2>
+<p>Subagents · <code>internal/tui.(*Model).subagentStateOf</code> · <a href="#area-subagents">back to Subagents</a></p>
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 done   main-sub-2 running 
+<span style="color:#f5f543">! [main-sub-2] is running</span>
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#87d787;background:#00005f">✓</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Investigate the auth flow  </span><span style="color:#808080;background:#00005f">done · 3 tools · 130.0s · ctx 31%</span><span style="background:#00005f">      </span>
+
+  <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  Review guard whitelist rules  <span style="color:#808080">running · 3 tools · ctx 31%</span>
+      <span style="color:#585858">│</span> <span style="color:#808080">shell git status</span>
+      <span style="color:#585858">└</span> <span style="color:#808080">read gohome/internal/guard/guard.go</span>
+
+  <span style="color:#808080">○</span> <span style="color:#808080">subagent</span>  <span style="color:#808080">Write tests for the new parser</span>  <span style="color:#808080">waiting</span>
+
+  <span style="color:#808080">–</span> <span style="color:#808080">subagent</span>  <span style="color:#808080">Update the README</span>  <span style="color:#808080">skipped · steered before it started</span>
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#1a1b1e;background:#d4d4d4"> </span>
+
+
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-s_skipped"><h2>Call never started (steered, denied at approval, or cancelled while waiting): – skipped with a reason</h2>
+<p>Subagents · <code>internal/tui.skipReason</code> · <a href="#area-subagents">back to Subagents</a></p>
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 done   main-sub-2 running 
+<span style="color:#f5f543">! [main-sub-2] is running</span>
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#87d787;background:#00005f">✓</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Investigate the auth flow  </span><span style="color:#808080;background:#00005f">done · 3 tools · 130.0s · ctx 31%</span><span style="background:#00005f">      </span>
+
+  <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  Review guard whitelist rules  <span style="color:#808080">running · 3 tools · ctx 31%</span>
+      <span style="color:#585858">│</span> <span style="color:#808080">shell git status</span>
+      <span style="color:#585858">└</span> <span style="color:#808080">read gohome/internal/guard/guard.go</span>
+
+  <span style="color:#808080">○</span> <span style="color:#808080">subagent</span>  <span style="color:#808080">Write tests for the new parser</span>  <span style="color:#808080">waiting</span>
+
+  <span style="color:#808080">–</span> <span style="color:#808080">subagent</span>  <span style="color:#808080">Update the README</span>  <span style="color:#808080">skipped · steered before it started</span>
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#1a1b1e;background:#d4d4d4"> </span>
+
+
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-s_line_end"><h2>Child ended: ✓ done, ✗ failed with a reason, ■ stopped (you denied a call), ■ cancelled</h2>
+<p>Subagents · <code>internal/tui.(*Model).subagentStateOf</code> · <a href="#area-subagents">back to Subagents</a></p>
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main done</span><span style="background:#00005f"> </span>  main-sub-1 done   main-sub-2 done   main-sub-3 done 
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">✗</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Fix the parser  </span><span style="color:#808080;background:#00005f">failed · 3 tools · 130.0s · context limit reached</span><span style="background:#00005f"> </span>
+
+  ■ <span style="font-weight:bold">subagent</span>  Refactor the conf…  <span style="color:#808080">stopped · 3 tools · 130.0s · you denied a call</span>
+
+  ■ <span style="font-weight:bold">subagent</span>  Rename the session files  <span style="color:#808080">cancelled · 3 tools · 130.0s · ctx 31%</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
@@ -1715,17 +1811,9 @@ Cancelled
 <span style="color:#f5f543">! [main-sub-1] is running</span>
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
-  <span style="color:#d787ff">●</span> <span style="font-weight:bold">subagent</span> <span style="color:#808080">find why TestParseEmpty fails</span>
-    <span style="color:#585858">│</span> <span style="color:#d7af5f">running</span>
-    <span style="color:#585858">└</span> <span style="color:#808080">subagent main-sub-1</span>
-
-      <span style="color:#ff5f5f">●</span> <span style="color:#808080">shell</span> <span style="color:#808080">go test ./parser/</span>
-        <span style="color:#585858">│</span> <span style="color:#808080">--- FAIL: TestParseEmpty (0.00s)</span>
-        <span style="color:#585858">│</span> <span style="color:#808080">parser_test.go:42: got 1 token, want 0</span>
-        <span style="color:#585858">└</span> <span style="color:#808080">FAIL</span>
-
-      <span style="color:#d7af5f">●</span> <span style="color:#808080">read</span> <span style="color:#808080">parser/parser.go</span>
-        <span style="color:#585858">└</span> <span style="color:#d7af5f">running</span>
+  <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  find why TestParseEmpty fails  <span style="color:#808080">running · 2 tools</span>
+      <span style="color:#585858">│</span> <span style="color:#808080">shell go test ./parser/</span>
+      <span style="color:#585858">└</span> <span style="color:#808080">read parser/parser.go</span>
 <span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
 <span style="color:#e5e510">│</span> [main-sub-1] shell: go test ./...                                          <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
