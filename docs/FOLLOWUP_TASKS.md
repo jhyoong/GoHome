@@ -41,6 +41,7 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 
 ## TUI
 
+126. **The timeline cursor can stop on an entry that draws no lines.** When a model sends an empty text block before its tool calls, Up and Down stop on that empty entry: no `›` marker shows and Enter does nothing. Seen live on 2026-12-06 with `local-openai`, on this branch and on `main`. Skip entries with zero lines when moving the cursor.
 54. **Multi-line paste on Windows submits only the first line.** Bubble Tea v1.3.10's Windows console input never sets `Paste`, so each pasted Enter submits. Fix with Bubble Tea v2 or a timing heuristic. Needs testing on Windows.
 55. **The editor works per rune, not per grapheme.** ZWJ emoji and combining marks are split by cursor movement and Backspace. Needs a rewrite of the editor's cursor model.
 57. **Bubble Tea, Lip Gloss and Bubbles v2 are out at `charm.land/...`.** gohome is on Bubble Tea v1.3.10, Lip Gloss v1.1.0 and Bubbles v1.0.0. Moving to v2 is a migration with API changes. It may also fix item 54 (Windows paste) and allow Shift+Enter.
