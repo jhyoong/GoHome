@@ -197,24 +197,27 @@ func renderSubagentLine(info subagentInfo, width int) []string {
 	mark := subagentMarks[info.State]
 	prefixW := VisualWidth(mark) + 1 + len(name) + 2
 
+	// The stats matter more than the task: cut the task first, down to
+	// minTaskWidth, and drop optional stats only when that is not enough.
 	task := info.Task
-	fits := func(task, stats string) bool {
+	taskW := VisualWidth(task)
+	fits := func(taskW int, stats string) bool {
 		w := prefixW + VisualWidth(stats)
 		if task != "" {
-			w += VisualWidth(task) + 2
+			w += taskW + 2
 		}
 		return w <= width
 	}
 	var stats string
 	for drop := 0; drop <= 3; drop++ {
 		stats = strings.Join(subagentStats(info, drop), " · ")
-		if fits(task, stats) {
+		if fits(min(taskW, minTaskWidth), stats) {
 			break
 		}
 	}
-	if !fits(task, stats) && task != "" {
+	if !fits(taskW, stats) && task != "" {
 		room := max(width-prefixW-2-VisualWidth(stats), minTaskWidth)
-		if VisualWidth(task) > room {
+		if taskW > room {
 			task = TruncateText(task, room-1) + "…"
 		}
 	}

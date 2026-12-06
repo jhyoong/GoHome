@@ -98,7 +98,7 @@ GOAL.md item 8 asks for a clean, minimal UI that shows the core information at a
 - While running, the two latest child actions show under the line. They are removed when the child finishes.
 - The per-call shadow entries (today's nested tool list) are no longer shown on the main view. The child view has the full detail.
 - tok/s is the rate of the child's latest finished reply, from real usage. There are no live estimates (see Part 3).
-- The stats line drops pieces from the right when the screen is narrow: tok/s first, then total, then ctx.
+- When the line is too long, the task label is cut first, down to 12 columns. Only then does the stats line drop pieces from the right: tok/s first, then total, then ctx.
 - The child session ID is no longer on the main line. It shows at the top of the child view (2.3). Update ADR-009.
 
 ### 2.2 Token numbers

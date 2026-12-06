@@ -68,22 +68,31 @@ func TestRenderSubagentLineNarrow(t *testing.T) {
 		CtxPct: 12, HasCtx: true, TotalTokens: 38000, TPS: 42,
 		Tail: [2]string{"shell go test ./gohome/internal/guard/ -run TestSomethingLong", "read gohome/internal/guard/guard.go"}}
 
-	// At 80 columns tok/s and total go first; ctx and the full task stay.
-	line := StripAnsi(renderSubagentLine(info, 80)[0])
-	if strings.Contains(line, "tok/s") || strings.Contains(line, "total") {
-		t.Errorf("width 80: tok/s or total kept: %q", line)
-	}
-	if !strings.Contains(line, "ctx 12%") || !strings.Contains(line, "Investigate the auth flow") {
-		t.Errorf("width 80: ctx or task dropped: %q", line)
+	// At 90 columns the task is cut and every stat stays.
+	full := "running · 5 tools · 38.0s · ctx 12% · 38.0k total · 42 tok/s"
+	line := StripAnsi(renderSubagentLine(info, 90)[0])
+	if !strings.HasSuffix(line, "  "+full) || strings.Contains(line, "Investigate the auth flow") {
+		t.Errorf("width 90: stats dropped or task not cut: %q", line)
 	}
 
-	// At 60 columns ctx goes too, and the task is cut.
-	line = StripAnsi(renderSubagentLine(info, 60)[0])
-	if strings.Contains(line, "ctx") || strings.Contains(line, "Investigate the auth flow") {
-		t.Errorf("width 60: ctx kept or task not cut: %q", line)
+	// At 80 columns the task is at its minimum, so tok/s goes.
+	line = StripAnsi(renderSubagentLine(info, 80)[0])
+	if strings.Contains(line, "tok/s") || !strings.Contains(line, "ctx 12% · 38.0k total") {
+		t.Errorf("width 80: tok/s kept or total dropped: %q", line)
 	}
-	if !strings.Contains(line, "running · 5 tools · 38.0s") {
-		t.Errorf("width 60: base stats missing: %q", line)
+
+	// At 60 columns ctx and total go too; the base stats stay.
+	line = StripAnsi(renderSubagentLine(info, 60)[0])
+	if strings.Contains(line, "ctx") || !strings.Contains(line, "running · 5 tools · 38.0s") {
+		t.Errorf("width 60: ctx kept or base stats missing: %q", line)
+	}
+
+	// A long task on a wide screen is cut; the stats stay whole.
+	long := info
+	long.Task = "Read-only code audit (DO NOT edit any file). Scope: agent event pipeline, retry, token accounting and persistence on branch feat/ui-ux-refresh in this Go repo."
+	line = StripAnsi(renderSubagentLine(long, 160)[0])
+	if !strings.HasSuffix(line, "…  "+full) || VisualWidth(line) != 160 {
+		t.Errorf("width 160 long task: %q", line)
 	}
 
 	// A cut never leaves a dangling separator.
