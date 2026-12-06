@@ -25,9 +25,7 @@ func (m *Model) handleApprovalReq(msg approvalReqMsg) tea.Cmd {
 	} else {
 		m.approvalQueue = append(m.approvalQueue, ap)
 	}
-	if m.spinner.Active() {
-		m.spinner.SetMessage("Waiting for approval...")
-	}
+	m.setActivity(msg.Req.SessionID, "Waiting for approval")
 	return nil
 }
 
@@ -306,12 +304,14 @@ func (m *Model) resolveApproval(dec guard.ApprovalDecision) tea.Cmd {
 	if m.settings.CacheSudoPassword && m.activeApproval.needsSudo && dec.SudoPassword != "" {
 		m.sudoPasswordCache = dec.SudoPassword
 	}
+	reqSession := m.activeApproval.req.SessionID
 	m.activeApproval.reply <- dec
 	m.activeApproval = nil
 	m.promoteApproval()
 
 	var cmds []tea.Cmd
 	if m.activeApproval == nil && (dec.Outcome == guard.AllowOnce || dec.Outcome == guard.AllowAlways) {
+		m.setActivity(reqSession, "Processing")
 		m.spinner.Start("Processing...")
 		m.spinner.SetOnCancel(m.cancelRun)
 		cmds = append(cmds, m.spinnerTickCmd())

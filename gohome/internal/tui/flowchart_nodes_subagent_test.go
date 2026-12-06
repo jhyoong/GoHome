@@ -55,6 +55,11 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "skipped · steered before it started", Height: 30, Build: fcSubagentScene("done", "running", "waiting", "skipped")}},
 		{ID: "s_line_end", Area: "subagents", Label: "Child ended: ✓ done, ✗ failed with a reason, ■ stopped (you denied a call), ■ cancelled", Anchor: "internal/tui.(*Model).subagentStateOf",
 			Screen: &fcScreen{Marker: "stopped · 3 tools · 2m10s · you denied a call", Height: 30, Build: fcSubagentScene("failed", "stopped", "cancelled")}},
+		{ID: "s_spinner", Area: "subagents", Label: "While a child runs, the main view's spinner shows only Subagent i/n: <task> · <elapsed> (n = subagent calls in that message); the child's own view shows the child's step", Anchor: "internal/tui.(*Model).spinnerText",
+			Screen: &fcScreen{Marker: "Subagent 1/1: find why TestParseEmpty… · 12.0s", Height: 30, Build: func(m *tui.Model) *tui.Model {
+				m = fcChildRunning()(m)
+				return apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSending, SessionID: "main"}})
+			}}},
 		{ID: "s_approval", Area: "subagents", Label: "Child approval prompts open in whichever view is focused", Anchor: "internal/tui.(*Model).handleApprovalReq",
 			Screen: &fcScreen{Marker: "[main-sub-1] shell:", Height: 30, Build: func(m *tui.Model) *tui.Model {
 				return fcApproval(childApproval)(fcChildRunning()(m))
@@ -112,6 +117,7 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 		{"s_line", "s_skipped", "never started"},
 		{"s_end", "s_line_end", ""},
 		{"s_run", "s_approval", ""},
+		{"s_run", "s_spinner", ""},
 		{"s_run", "s_view", ""},
 		{"s_view", "s_steer", "type and Enter"},
 		{"s_line", "s_view_none", "Enter, never started"},
@@ -160,7 +166,7 @@ func fcOpenChild(m *tui.Model) *tui.Model {
 // fcChildSteer types a message in the running child's view. It needs a real
 // Frontend for the child steer channel, so it builds its own model.
 func fcChildSteer(_ *tui.Model) *tui.Model {
-	m := apply(tui.New(tui.NewFrontend(), ""), tea.WindowSizeMsg{Width: 80, Height: 30})
+	m := apply(newModel(tui.NewFrontend()), tea.WindowSizeMsg{Width: 80, Height: 30})
 	m = apply(fcChildRunning()(m), tea.KeyMsg{Type: tea.KeyCtrlRight})
 	return apply(apply(m, fcRunes("check lex.go too")), fcKeyEnter)
 }

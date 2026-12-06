@@ -106,7 +106,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "ui_mouse", Area: "user_input", Label: "/mouse: toggle mouse capture", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/mouse"}},
 		{ID: "ui_cancel", Area: "user_input", Label: "/cancel: cancel the run (or 'Nothing to cancel')", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/cancel"}},
 		{ID: "ui_compact", Area: "user_input", Label: "/compact: compact the main session now, whatever its size (refused while running)", Anchor: "internal/agent.(*Agent).CompactNow", Covers: []string{"slash:/compact"},
-			Screen: &fcScreen{Marker: "Compacting...", Build: slashScreen("/compact", nil)}},
+			Screen: &fcScreen{Marker: "Compacting · 0.0s", Build: slashScreen("/compact", nil)}},
 		{ID: "ui_clear_queue", Area: "user_input", Label: "/clear-queue: drop queued messages", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/clear-queue"}},
 		{ID: "ui_quit", Area: "user_input", Label: "/quit: exit", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/quit"}},
 		{ID: "ui_unknown", Area: "user_input", Label: "Not a known command (e.g. /frob): sent to the model as a normal message", Anchor: "internal/tui.isSlashCommand",

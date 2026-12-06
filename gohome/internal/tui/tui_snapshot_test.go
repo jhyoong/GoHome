@@ -54,9 +54,20 @@ func apply(m *tui.Model, msg tea.Msg) *tui.Model {
 	return nm.(*tui.Model)
 }
 
+// sceneClock is the fixed time of snapshot, gallery and flowchart scenes,
+// so spinner and elapsed times do not depend on how fast a test runs.
+var sceneClock = time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+
+// newModel returns tui.New(fe, "") with the clock fixed at sceneClock.
+func newModel(fe *tui.Frontend) *tui.Model {
+	m := tui.New(fe, "")
+	m.SetNowForTest(func() time.Time { return sceneClock })
+	return m
+}
+
 // newSized builds a Model already sized to 80x24.
 func newSized() *tui.Model {
-	m := tui.New(nil, "")
+	m := newModel(nil)
 	m = apply(m, tea.WindowSizeMsg{Width: snapshotW, Height: snapshotH})
 	return m
 }
@@ -518,7 +529,7 @@ func TestSnapshots(t *testing.T) {
 	})
 
 	t.Run("subagent_lines_narrow", func(t *testing.T) {
-		m := apply(tui.New(nil, ""), tea.WindowSizeMsg{Width: 44, Height: snapshotH})
+		m := apply(newModel(nil), tea.WindowSizeMsg{Width: 44, Height: snapshotH})
 		m = subagentScene(m, []string{"done", "running"})
 		golden.RequireEqual(t, []byte(m.View()))
 	})

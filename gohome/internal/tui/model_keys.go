@@ -9,6 +9,7 @@ import (
 
 	"github.com/atotto/clipboard"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
@@ -215,6 +216,7 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					m.cursor = len(sv.Timeline) - 1
 					m.chat.ScrollToBottom()
 					m.rebuildViewport()
+					sv.activity.apply(agent.Event{Kind: agent.EventSending}, m.now())
 					m.spinner.Start("Sending...")
 					m.spinner.SetOnCancel(m.cancelRun)
 					cmds = append(cmds, m.spinnerTickCmd())

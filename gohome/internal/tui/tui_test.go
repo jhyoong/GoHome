@@ -106,7 +106,7 @@ func TestAgentEventThinkingDelta(t *testing.T) {
 	}})
 
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("Thinking..."))
+		return bytes.Contains(out, []byte("Thinking ·"))
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 }
 
@@ -215,7 +215,7 @@ func TestPendingQueue_DequeueOnRunDone(t *testing.T) {
 	}
 }
 
-// TestSpinnerStartsOnSend verifies the spinner shows "Sending..." immediately
+// TestSpinnerStartsOnSend verifies the spinner shows "Sending" immediately
 // after submitting a message, before any streaming events arrive.
 func TestSpinnerStartsOnSend(t *testing.T) {
 	fe := tui.NewFrontend()
@@ -235,9 +235,9 @@ func TestSpinnerStartsOnSend(t *testing.T) {
 	tm.Type("hello")
 	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
 
-	// The spinner should appear with "Sending..." before any streaming events.
+	// The spinner should appear with "Sending" before any streaming events.
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("Sending..."))
+		return bytes.Contains(out, []byte("Sending ·"))
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 }
 

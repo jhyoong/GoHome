@@ -108,6 +108,9 @@ type SessionView struct {
 	// EventSteerDelivered, or back into the editor if the run ends first.
 	PendingSteer string
 
+	// activity is what the session is doing now, shown by the spinner.
+	activity activity
+
 	// view and viewCursor are the scroll position and cursor saved when
 	// another view was focused; viewSaved is false until then.
 	view       chatScroll
@@ -816,6 +819,9 @@ func (m *Model) render() string {
 
 	// Sections below the chat, built first so the chat can be sized to fit.
 	var below []string
+	if t := m.spinnerText(m.now()); t != "" {
+		m.spinner.SetMessage(t)
+	}
 	if spinnerLines := m.spinner.Render(m.winW); len(spinnerLines) > 0 {
 		below = append(below, strings.Join(spinnerLines, "\n"))
 	}

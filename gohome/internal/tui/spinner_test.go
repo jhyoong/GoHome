@@ -114,3 +114,13 @@ func TestSpinnerRenderNoCancelHintWithoutCallback(t *testing.T) {
 		t.Errorf("should not show cancel hint when onCancel is nil: %q", plain)
 	}
 }
+
+func TestSpinnerRenderFitsWidth(t *testing.T) {
+	s := NewSpinner()
+	s.Start("Running shell: " + strings.Repeat("x", 100) + " · 1.0s")
+	s.SetOnCancel(func() {})
+	line := s.Render(40)[0]
+	if w := VisualWidth(line); w > 40 {
+		t.Errorf("width = %d, want <= 40: %q", w, StripAnsi(line))
+	}
+}

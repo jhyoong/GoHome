@@ -93,7 +93,7 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{ID: "a_needs_sudo", Area: "tui_approval", Label: "Sudo command? cached password used, else password dialog", Anchor: "internal/tui.(*Model).allowApproval"},
 		{ID: "a_sudo", Area: "tui_approval", Label: "Password dialog: Enter submits (empty is rejected), Esc goes back or denies if password-only", Anchor: "internal/tui.(*Model).handleSudoPasswordKey",
 			Screen: &fcScreen{Marker: "SUDO PASSWORD REQUIRED", Build: fcApproval(pwOnly)}},
-		{ID: "a_resolve", Area: "tui_approval", Label: "Reply sent to the guard; spinner restarts on allow", Anchor: "internal/tui.(*Model).resolveApproval"},
+		{ID: "a_resolve", Area: "tui_approval", Label: "Reply sent to the guard; spinner restarts on allow (Processing, then Running <tool>)", Anchor: "internal/tui.(*Model).resolveApproval"},
 		{ID: "a_promote", Area: "tui_approval", Label: "Next queued prompt shown (cached sudo ones answered)", Anchor: "internal/tui.(*Model).promoteApproval"},
 		{ID: "a_deny_all", Area: "tui_approval", Label: "Run cancelled: deny every open and queued prompt", Anchor: "internal/tui.(*Model).denyAllApprovals"},
 	}

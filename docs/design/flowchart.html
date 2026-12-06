@@ -245,7 +245,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_slash --&gt; ui_cancel
   ui_slash --&gt; ui_clear_queue
   ui_slash --&gt; ui_compact
-  r_compact__to[&quot;-#gt; Agent loop: Compact #40;spinner: Compacting...#41;: summarize older messages, keep the first 2 and last 4&quot;]
+  r_compact__to[&quot;-#gt; Agent loop: Compact #40;spinner: Compacting · #lt;elapsed#gt;#41;: summarize older messages, keep the first 2 and last 4&quot;]
   click r_compact__to &quot;#area-agent_loop&quot;
   class r_compact__to ext
   ui_compact --&gt; r_compact__to
@@ -281,21 +281,21 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
   r_start[&quot;Run starts: session marked busy&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
-  r_sending[&quot;Emit sending, call Turn&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  r_sending[&quot;Emit sending, call Turn #40;spinner: Sending · #lt;elapsed#gt;; each step's time counts from its start#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
   click r_sending &quot;#screen-r_sending&quot;
   class r_sending hasScreen
   t_client[&quot;No model client configured: error&lt;br/&gt;&lt;small&gt;internal/agent.ErrNoClient&lt;/small&gt;&quot;]
   t_stream[&quot;Open the stream #40;HTTP with retries#41;&lt;br/&gt;&lt;small&gt;internal/llm/common.DoWithRetry&lt;/small&gt;&quot;]
   t_retry[&quot;Connection error, 408, 409, 429 or 5xx: retry while the model's retry policy allows #40;maxRetries, -1 means no limit#41;; other 4xx: fail&lt;br/&gt;&lt;small&gt;internal/llm/common.RetryableStatus&lt;/small&gt;&quot;]
   t_header_timeout[&quot;No response headers within headerTimeoutMs #40;default 5 min#41;: fail at once, never retried, because the server may still be working on the prompt&lt;br/&gt;&lt;small&gt;internal/llm/common.ErrHeaderTimeout&lt;/small&gt;&quot;]
-  t_retry_notice[&quot;Show a retry notice, then wait #40;Retry-After, or the fixed or exponential delay#41;; Esc cancels the wait&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.retryNotice&lt;/small&gt;&quot;]
+  t_retry_notice[&quot;Show a retry notice and a spinner countdown #40;Retrying #40;n/max#41; in #lt;time#gt; · #lt;reason#gt;#41;, then wait #40;Retry-After, or the fixed or exponential delay#41;; Esc cancels the wait&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.retryNotice&lt;/small&gt;&quot;]
   click t_retry_notice &quot;#screen-t_retry_notice&quot;
   class t_retry_notice hasScreen
   t_events[&quot;Read stream events&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
-  t_text[&quot;Text delta: stream the reply&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
+  t_text[&quot;Text delta: stream the reply #40;spinner: Generating · #lt;elapsed#gt; · first token #lt;time since sending#gt;#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
   click t_text &quot;#screen-t_text&quot;
   class t_text hasScreen
-  t_think[&quot;Thinking delta: stream the thinking&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
+  t_think[&quot;Thinking delta: stream the thinking #40;spinner: Thinking · #lt;elapsed#gt;#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
   click t_think &quot;#screen-t_think&quot;
   class t_think hasScreen
   t_think_done[&quot;Thinking done: keep the signature&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
@@ -322,7 +322,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class r_cancelled hasScreen
   r_estimate[&quot;Before each request: estimate its size #40;last reported usage + new bytes / 4; whole history / 4 after a compaction or resume#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.estimateTokens&lt;/small&gt;&quot;]
   r_compact_q[&quot;Estimate over the threshold #40;percentage or leftover#41;?&lt;br/&gt;&lt;small&gt;internal/agent.#40;CompactConfig#41;.shouldCompact&lt;/small&gt;&quot;]
-  r_compact[&quot;Compact #40;spinner: Compacting...#41;: summarize older messages, keep the first 2 and last 4&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
+  r_compact[&quot;Compact #40;spinner: Compacting · #lt;elapsed#gt;#41;: summarize older messages, keep the first 2 and last 4&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
   click r_compact &quot;#screen-r_compact&quot;
   class r_compact hasScreen
   r_compact_skip[&quot;Too few messages, or summary rejected: skipped #40;notice on reject; /compact also says 'Nothing to compact'#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
@@ -456,7 +456,9 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click d_denied &quot;#screen-d_denied&quot;
   class d_denied hasScreen
   d_unknown[&quot;Unknown tool: error result&lt;br/&gt;&lt;small&gt;internal/tools.#40;*Registry#41;.Get&lt;/small&gt;&quot;]
-  d_exec[&quot;Emit tool_started, then execute the tool #40;sudo password passed in the context#41;&lt;br/&gt;&lt;small&gt;internal/agent.safeExecute&lt;/small&gt;&quot;]
+  d_exec[&quot;Emit tool_started #40;spinner: Running #lt;tool#gt;: #lt;arg#gt; · #lt;elapsed#gt;#41;, then execute the tool #40;sudo password passed in the context#41;&lt;br/&gt;&lt;small&gt;internal/agent.safeExecute&lt;/small&gt;&quot;]
+  click d_exec &quot;#screen-d_exec&quot;
+  class d_exec hasScreen
   d_panic[&quot;Tool panicked: error result, loop keeps going&lt;br/&gt;&lt;small&gt;internal/agent.safeExecute&lt;/small&gt;&quot;]
   d_result[&quot;Record the result: save it, emit tool_result&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.recordToolResult&lt;/small&gt;&quot;]
   click d_result &quot;#screen-d_result&quot;
@@ -678,7 +680,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_denied_steer --&gt;|empty message| d_denied__to
   g_denied --&gt; d_denied__to
   g_unknown --&gt; d_denied__to
-  d_exec__to[&quot;-#gt; Tool dispatch: Emit tool_started, then execute the tool #40;sudo password passed in the context#41;&quot;]
+  d_exec__to[&quot;-#gt; Tool dispatch: Emit tool_started #40;spinner: Running #lt;tool#gt;: #lt;arg#gt; · #lt;elapsed#gt;#41;, then execute the tool #40;sudo password passed in the context#41;&quot;]
   click d_exec__to &quot;#area-tool_dispatch&quot;
   class d_exec__to ext
   g_yolo --&gt;|allow| d_exec__to
@@ -725,7 +727,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_prompt --&gt;|deny_continue| g_denied_continue
   g_prompt --&gt;|refuse| g_refuse
   g_prompt --&gt;|other| g_unknown
-  a_resolve__from[&quot;TUI approval handling: Reply sent to the guard; spinner restarts on allow -#gt;&quot;]
+  a_resolve__from[&quot;TUI approval handling: Reply sent to the guard; spinner restarts on allow #40;Processing, then Running #lt;tool#gt;#41; -#gt;&quot;]
   click a_resolve__from &quot;#area-tui_approval&quot;
   class a_resolve__from ext
   a_resolve__from --&gt;|decision| g_prompt
@@ -800,7 +802,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   a_sudo[&quot;Password dialog: Enter submits #40;empty is rejected#41;, Esc goes back or denies if password-only&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSudoPasswordKey&lt;/small&gt;&quot;]
   click a_sudo &quot;#screen-a_sudo&quot;
   class a_sudo hasScreen
-  a_resolve[&quot;Reply sent to the guard; spinner restarts on allow&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.resolveApproval&lt;/small&gt;&quot;]
+  a_resolve[&quot;Reply sent to the guard; spinner restarts on allow #40;Processing, then Running #lt;tool#gt;#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.resolveApproval&lt;/small&gt;&quot;]
   a_promote[&quot;Next queued prompt shown #40;cached sudo ones answered#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.promoteApproval&lt;/small&gt;&quot;]
   a_deny_all[&quot;Run cancelled: deny every open and queued prompt&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.denyAllApprovals&lt;/small&gt;&quot;]
   ui_ctrlc__from[&quot;User input: Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits -#gt;&quot;]
@@ -868,7 +870,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   x_web_search[&quot;web_search: SearXNG query&lt;br/&gt;&lt;small&gt;internal/tools.#40;WebSearchTool#41;.Execute&lt;/small&gt;&quot;]
   x_web_fetch[&quot;web_fetch: private addresses blocked; page text truncated at the byte limit&lt;br/&gt;&lt;small&gt;internal/tools.#40;WebFetchTool#41;.Execute&lt;/small&gt;&quot;]
   x_subagent[&quot;subagent: task required; runs a child agent&lt;br/&gt;&lt;small&gt;internal/tools.#40;*subagentTool#41;.Execute&lt;/small&gt;&quot;]
-  d_exec__from[&quot;Tool dispatch: Emit tool_started, then execute the tool #40;sudo password passed in the context#41; -#gt;&quot;]
+  d_exec__from[&quot;Tool dispatch: Emit tool_started #40;spinner: Running #lt;tool#gt;: #lt;arg#gt; · #lt;elapsed#gt;#41;, then execute the tool #40;sudo password passed in the context#41; -#gt;&quot;]
   click d_exec__from &quot;#area-tool_dispatch&quot;
   class d_exec__from ext
   d_exec__from --&gt;|read| x_read
@@ -925,6 +927,9 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   s_line_end[&quot;Child ended: ✓ done, ✗ failed with a reason, ■ stopped #40;you denied a call#41;, ■ cancelled&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.subagentStateOf&lt;/small&gt;&quot;]
   click s_line_end &quot;#screen-s_line_end&quot;
   class s_line_end hasScreen
+  s_spinner[&quot;While a child runs, the main view's spinner shows only Subagent i/n: #lt;task#gt; · #lt;elapsed#gt; #40;n = subagent calls in that message#41;; the child's own view shows the child's step&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.spinnerText&lt;/small&gt;&quot;]
+  click s_spinner &quot;#screen-s_spinner&quot;
+  class s_spinner hasScreen
   s_approval[&quot;Child approval prompts open in whichever view is focused&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalReq&lt;/small&gt;&quot;]
   click s_approval &quot;#screen-s_approval&quot;
   class s_approval hasScreen
@@ -968,6 +973,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   s_line --&gt;|never started| s_skipped
   s_end --&gt; s_line_end
   s_run --&gt; s_approval
+  s_run --&gt; s_spinner
   s_run --&gt; s_view
   s_view --&gt;|type and Enter| s_steer
   s_line --&gt;|Enter, never started| s_view_none
@@ -1144,7 +1150,7 @@ look at @pars<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#eeeeee">●</span> Looking at parser_test.go first.
-<span style="color:#11a8cd">⠋</span> Generating...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
+<span style="color:#11a8cd">⠋</span> Generating · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
 <span style="color:#666666;font-style:italic">Queued:</span>
 <span style="color:#666666;font-style:italic">  [1] also run go vet</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
@@ -1272,7 +1278,7 @@ Actions:
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%) · <span style="color:#e5e510;font-weight:bold">[AUTO]</span></pre></section>
 <section id="screen-ui_compact"><h2>/compact: compact the main session now, whatever its size (refused while running)</h2>
 <p>User input · <code>internal/agent.(*Agent).CompactNow</code> · <a href="#area-user_input">back to User input</a></p>
-<pre class="term" style="width:80ch"><span style="color:#11a8cd">⠋</span> Compacting...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
+<pre class="term" style="width:80ch"><span style="color:#11a8cd">⠋</span> Compacting · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
@@ -1282,7 +1288,7 @@ Actions:
 <section id="screen-ui_unknown"><h2>Not a known command (e.g. /frob): sent to the model as a normal message</h2>
 <p>User input · <code>internal/tui.isSlashCommand</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">/frob</span><span style="background:#303030">                                                                       </span>
-<span style="color:#11a8cd">⠋</span> Sending...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
+<span style="color:#11a8cd">⠋</span> Sending · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
@@ -1299,46 +1305,47 @@ Switched to session: 20261203-101500-e5f6
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">20261203-101500-e5f6 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-r_sending"><h2>Emit sending, call Turn</h2>
+<section id="screen-r_sending"><h2>Emit sending, call Turn (spinner: Sending · &lt;elapsed&gt;; each step's time counts from its start)</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).Run</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
-<span style="color:#11a8cd">⠋</span> Sending...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
+<span style="color:#11a8cd">⠋</span> Sending · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-t_retry_notice"><h2>Show a retry notice, then wait (Retry-After, or the fixed or exponential delay); Esc cancels the wait</h2>
+<section id="screen-t_retry_notice"><h2>Show a retry notice and a spinner countdown (Retrying (n/max) in &lt;time&gt; · &lt;reason&gt;), then wait (Retry-After, or the fixed or exponential delay); Esc cancels the wait</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).retryNotice</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Retry 2/3 in 500ms: attempt 2: dial tcp 127.0.0.1:8080: connect: connection</span>
     <span style="color:#d7af5f">refused</span>
+<span style="color:#11a8cd">⠋</span> Retrying (2/3) in 0.5s · attempt 2: dial tcp 127.0.0.1:8…  <span style="opacity:0.6">(Esc Esc to cancel)</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-t_text"><h2>Text delta: stream the reply</h2>
+<section id="screen-t_text"><h2>Text delta: stream the reply (spinner: Generating · &lt;elapsed&gt; · first token &lt;time since sending&gt;)</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).Turn</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#eeeeee">●</span> Looking at parser_test.go first.
-<span style="color:#11a8cd">⠋</span> Generating...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
+<span style="color:#11a8cd">⠋</span> Generating · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-t_think"><h2>Thinking delta: stream the thinking</h2>
+<section id="screen-t_think"><h2>Thinking delta: stream the thinking (spinner: Thinking · &lt;elapsed&gt;)</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).Turn</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#585858">✻</span> <span style="color:#8a8a8a;font-style:italic">The empty input case probably returns an EOF token.</span>
-<span style="color:#11a8cd">⠋</span> Thinking...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
+<span style="color:#11a8cd">⠋</span> Thinking · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
@@ -1405,7 +1412,7 @@ Cancelled
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-r_compact"><h2>Compact (spinner: Compacting...): summarize older messages, keep the first 2 and last 4</h2>
+<section id="screen-r_compact"><h2>Compact (spinner: Compacting · &lt;elapsed&gt;): summarize older messages, keep the first 2 and last 4</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).compact</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
@@ -1434,7 +1441,7 @@ Cancelled
   <span style="color:#eeeeee">●</span> The test now passes.
 
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">also run go vet</span><span style="background:#303030">                                                             </span>
-<span style="color:#11a8cd">⠋</span> Generating...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
+<span style="color:#11a8cd">⠋</span> Generating · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
@@ -1461,6 +1468,19 @@ Cancelled
     <span style="color:#585858">└</span> <span style="color:#ff5f5f">Tool call denied by user.</span>
 
   <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Tool call denied. Waiting for your input.</span>
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#1a1b1e;background:#d4d4d4"> </span>
+
+
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-d_exec"><h2>Emit tool_started (spinner: Running &lt;tool&gt;: &lt;arg&gt; · &lt;elapsed&gt;), then execute the tool (sudo password passed in the context)</h2>
+<p>Tool dispatch · <code>internal/agent.safeExecute</code> · <a href="#area-tool_dispatch">back to Tool dispatch</a></p>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+
+  <span style="color:#d7af5f">●</span> <span style="font-weight:bold">shell</span> <span style="color:#808080">go test ./parser/</span>
+    <span style="color:#585858">└</span> <span style="color:#d7af5f">running</span>
+<span style="color:#11a8cd">⠋</span> Running shell: go test ./parser/ · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
@@ -1540,7 +1560,7 @@ Cancelled
 <section id="screen-a_cache"><h2>Password-only and a cached sudo password? answer at once</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).replyFromCache</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
 <pre class="term" style="width:80ch"><span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">!</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">Using cached sudo password</span><span style="background:#00005f">                                                  </span>
-<span style="color:#11a8cd">⠋</span> Processing...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
+<span style="color:#11a8cd">⠋</span> Processing · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
@@ -1759,6 +1779,22 @@ Cancelled
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
+<section id="screen-s_spinner"><h2>While a child runs, the main view's spinner shows only Subagent i/n: &lt;task&gt; · &lt;elapsed&gt; (n = subagent calls in that message); the child's own view shows the child's step</h2>
+<p>Subagents · <code>internal/tui.(*Model).spinnerText</code> · <a href="#area-subagents">back to Subagents</a></p>
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ find why TestParseEmpty… 
+<span style="color:#f5f543">! [main-sub-1] is running</span>
+<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+
+  <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  find why TestParseEmpty fails  <span style="color:#808080">running · 2 tools · 12.0s</span>
+      <span style="color:#585858">│</span> <span style="color:#808080">shell go test ./parser/</span>
+      <span style="color:#585858">└</span> <span style="color:#808080">read parser/parser.go</span>
+<span style="color:#11a8cd">⠋</span> Subagent 1/1: find why TestParseEmpty… · 12.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#1a1b1e;background:#d4d4d4"> </span>
+
+
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_approval"><h2>Child approval prompts open in whichever view is focused</h2>
 <p>Subagents · <code>internal/tui.(*Model).handleApprovalReq</code> · <a href="#area-subagents">back to Subagents</a></p>
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ find why TestParseEmpty… 
@@ -1856,7 +1892,7 @@ Message pending: the model reads it after the current step
 
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#87d787;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">returned</span><span style="background:#00005f">                                                                    </span>
 <span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> Parse returns an EOF token for empty input.                               </span>
-<span style="color:#11a8cd">⠋</span> Generating...  <span style="opacity:0.6">(Esc Esc to cancel)</span>
+<span style="color:#11a8cd">⠋</span>   <span style="opacity:0.6">(Esc Esc to cancel)</span>
 Session complete
 <span style="color:#666666">[Session complete]</span>
 <span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                 ← back</pre></section>

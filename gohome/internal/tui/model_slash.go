@@ -87,6 +87,7 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 		sv.InFlight = true
 		m.mainRuns++
 		m.statusMsg = ""
+		sv.activity.apply(agent.Event{Kind: agent.EventCompacting}, m.now())
 		m.spinner.Start("Compacting...")
 		m.spinner.SetOnCancel(m.cancelRun)
 		return tea.Batch(m.spinnerTickCmd(), m.sendInputCmd(agent.CompactRequest))

@@ -211,6 +211,7 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 				if msg.SessionID == m.focused {
 					m.cursor = len(sv.Timeline) - 1
 				}
+				sv.activity.apply(agent.Event{Kind: agent.EventSending}, m.now())
 				dequeuedCmd = m.sendInputCmd(combined)
 			}
 		}
@@ -280,35 +281,16 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		sv.InFlight = sv.Depth == 0 && m.mainRuns > 0
 	}
 
+	// Each session keeps its own activity; View turns the focused one into
+	// the spinner text, so child events never change the main view's text.
+	sv.activity.apply(ev, m.now())
+
 	// Spinner: start on sending/thinking/token delta, stop on completion/error.
 	switch ev.Kind {
-	case agent.EventSending:
+	case agent.EventSending, agent.EventCompacting, agent.EventThinkingDelta, agent.EventTokenDelta:
 		if !m.spinner.Active() {
-			m.spinner.Start("Sending...")
+			m.spinner.Start("")
 			m.spinner.SetOnCancel(m.cancelRun)
-		} else {
-			m.spinner.SetMessage("Sending...")
-		}
-	case agent.EventCompacting:
-		if !m.spinner.Active() {
-			m.spinner.Start("Compacting...")
-			m.spinner.SetOnCancel(m.cancelRun)
-		} else {
-			m.spinner.SetMessage("Compacting...")
-		}
-	case agent.EventThinkingDelta:
-		if !m.spinner.Active() {
-			m.spinner.Start("Thinking...")
-			m.spinner.SetOnCancel(m.cancelRun)
-		} else {
-			m.spinner.SetMessage("Thinking...")
-		}
-	case agent.EventTokenDelta:
-		if !m.spinner.Active() {
-			m.spinner.Start("Generating...")
-			m.spinner.SetOnCancel(m.cancelRun)
-		} else {
-			m.spinner.SetMessage("Generating...")
 		}
 	case agent.EventRunDone:
 		// The spinner follows the main run; child events never stop it.

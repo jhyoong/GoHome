@@ -43,7 +43,7 @@ type galleryState struct {
 }
 
 func galleryModel(w, h int, st galleryState) *tui.Model {
-	m := tui.New(nil, "")
+	m := newModel(nil)
 	m = apply(m, tea.WindowSizeMsg{Width: w, Height: h})
 	for _, e := range st.entries {
 		m.AddTimelineEntry("main", e)
