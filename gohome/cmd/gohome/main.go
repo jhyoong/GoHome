@@ -214,6 +214,18 @@ func closeWriter(w *session.Writer, stderr io.Writer) error {
 	return err
 }
 
+// switchWriter opens the writer at path, then ends and closes old. If the
+// open fails, old stays open so the current session keeps being saved.
+func switchWriter(old *session.Writer, path string) (*session.Writer, error) {
+	w, err := session.OpenWriter(path)
+	if err != nil {
+		return nil, fmt.Errorf("open writer: %w", err)
+	}
+	old.Emit(session.SessionEnd{Reason: "switch"})
+	_ = old.Close()
+	return w, nil
+}
+
 // drainPendingSwap applies a session swap queued while the agent was busy
 // and tells the frontend about the new session.
 func drainPendingSwap(a *agent.Agent, fe agent.Frontend) {
@@ -223,6 +235,18 @@ func drainPendingSwap(a *agent.Agent, fe agent.Frontend) {
 	}
 	if drainErr != nil {
 		slog.Error("session swap failed", "tag", tag, "err", drainErr)
+		// The TUI already shows the new session. Send it back to the
+		// session that is still in use, and say why.
+		cur := a.State.Session()
+		fe.Emit(cur.ID, agent.Event{
+			Kind:      agent.EventSessionSwapped,
+			SessionID: cur.ID,
+		})
+		fe.Emit(cur.ID, agent.Event{
+			Kind:      agent.EventNotice,
+			SessionID: cur.ID,
+			Notice:    "session switch (" + tag + ") failed: " + drainErr.Error() + "; still in session " + cur.ID,
+		})
 		return
 	}
 	newSess := a.State.Session()
@@ -684,12 +708,9 @@ func main() {
 			resolvedID := loaded.ID
 
 			err = state.Swap("resume "+id, func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
-				oldWriter.Emit(session.SessionEnd{Reason: "switch"})
-				_ = oldWriter.Close()
-
-				newWriter, err := session.OpenWriter(path)
+				newWriter, err := switchWriter(oldWriter, path)
 				if err != nil {
-					return nil, nil, fmt.Errorf("open writer: %w", err)
+					return nil, nil, err
 				}
 				return loaded, newWriter, nil
 			})
@@ -706,12 +727,9 @@ func main() {
 			wrPath := session.SessionPath(home, cwd, id, time.Now().UTC())
 
 			err := state.Swap("new "+id, func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
-				oldWriter.Emit(session.SessionEnd{Reason: "switch"})
-				_ = oldWriter.Close()
-
-				newWriter, err := session.OpenWriter(wrPath)
+				newWriter, err := switchWriter(oldWriter, wrPath)
 				if err != nil {
-					return nil, nil, fmt.Errorf("open writer: %w", err)
+					return nil, nil, err
 				}
 				createdMu.Lock()
 				createdPaths = append(createdPaths, wrPath)

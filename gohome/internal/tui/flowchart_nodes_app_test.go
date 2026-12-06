@@ -119,10 +119,11 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "Switched to session: 20261203-101500-e5f6", Build: func(m *tui.Model) *tui.Model {
 				return apply(m, tui.AgentEventMsg{SessionID: "20261203-101500-e5f6", Ev: agent.Event{Kind: agent.EventSessionSwapped, SessionID: "20261203-101500-e5f6"}})
 			}}},
+		{ID: "ss_swap_fail", Area: "session_state", Label: "Queued swap failed to open the new file: TUI goes back to the session still in use, with a notice (the old file stays open)", Anchor: "cmd/gohome.drainPendingSwap"},
 		{ID: "ss_writer", Area: "session_state", Label: "Messages, approvals and results are written to the session JSONL", Anchor: "internal/session.(*Writer).Emit"},
 		{ID: "ss_write_fail", Area: "session_state", Label: "Write failed: 'session not saved' notice, once per session", Anchor: "cmd/gohome.runLoop"},
 		{ID: "ss_list", Area: "session_state", Label: "List sessions for this directory (subagents hidden)", Anchor: "internal/session.List"},
-		{ID: "ss_load", Area: "session_state", Label: "Load: replay the JSONL into history", Anchor: "internal/session.Load"},
+		{ID: "ss_load", Area: "session_state", Label: "Load: replay the JSONL into history; the last tool result restores the shell folder", Anchor: "internal/session.Load"},
 		{ID: "ss_model", Area: "session_state", Label: "Model switch: new client and settings for the next turn", Anchor: "cmd/gohome.applyModelConfig"},
 	}
 	edges := []fcEdge{
@@ -194,6 +195,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{"ss_swap", "ss_pending", "busy"},
 		{"ss_swap", "ss_swapped", "idle"},
 		{"ss_pending", "ss_swapped", ""},
+		{"ss_pending", "ss_swap_fail", "open failed"},
 		{"st_loop", "ss_writer", ""},
 		{"ss_writer", "ss_write_fail", "error"},
 	}

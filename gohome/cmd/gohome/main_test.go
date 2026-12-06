@@ -821,3 +821,107 @@ func TestRunLoop_CompactRequest(t *testing.T) {
 		t.Errorf("history = %+v, want empty (the request is not a user message)", sess.History)
 	}
 }
+
+// badWriterPath returns a path whose parent is a file, so OpenWriter fails.
+func badWriterPath(t *testing.T) string {
+	t.Helper()
+	blocker := filepath.Join(t.TempDir(), "blocker")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(blocker, "s.jsonl")
+}
+
+// A failed switch must leave the old writer open, so the current session
+// keeps being saved (follow-up 117).
+func TestSwitchWriter_OpenFailKeepsOldWriter(t *testing.T) {
+	oldPath := filepath.Join(t.TempDir(), "old.jsonl")
+	old, err := session.OpenWriter(oldPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := switchWriter(old, badWriterPath(t)); err == nil {
+		t.Fatal("switchWriter: want error for a bad path")
+	}
+
+	old.Emit(session.UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "still saved"}}})
+	if err := old.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	data, err := os.ReadFile(oldPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "still saved") {
+		t.Errorf("old writer dropped the event after a failed switch:\n%s", data)
+	}
+	if strings.Contains(string(data), "session_end") {
+		t.Errorf("old writer got session_end although the switch failed:\n%s", data)
+	}
+}
+
+func TestSwitchWriter_EndsAndClosesOld(t *testing.T) {
+	dir := t.TempDir()
+	oldPath := filepath.Join(dir, "old.jsonl")
+	old, err := session.OpenWriter(oldPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := switchWriter(old, filepath.Join(dir, "new.jsonl"))
+	if err != nil {
+		t.Fatalf("switchWriter: %v", err)
+	}
+	t.Cleanup(func() { _ = w.Close() })
+	data, err := os.ReadFile(oldPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"reason":"switch"`) {
+		t.Errorf("old file has no session_end switch:\n%s", data)
+	}
+}
+
+// A queued swap that fails must tell the user and point the TUI back at the
+// session still in use.
+func TestDrainPendingSwap_FailureNotice(t *testing.T) {
+	sess := session.NewSession("current", t.TempDir(), "model", "ep")
+	writer, err := session.OpenWriter(filepath.Join(t.TempDir(), "s.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = writer.Close() })
+	state := agent.NewSessionState(sess, writer, nil)
+	fe := &recorderFrontend{}
+	a := &agent.Agent{State: state, Frontend: fe}
+
+	state.MarkBusy()
+	bad := badWriterPath(t)
+	if err := state.Swap("new other", func(_ *session.Session, old *session.Writer) (*session.Session, *session.Writer, error) {
+		w, err := switchWriter(old, bad)
+		if err != nil {
+			return nil, nil, err
+		}
+		return session.NewSession("other", t.TempDir(), "model", "ep"), w, nil
+	}); err != nil {
+		t.Fatalf("Swap: %v", err)
+	}
+	state.MarkIdle()
+	drainPendingSwap(a, fe)
+
+	if got := state.Session().ID; got != "current" {
+		t.Fatalf("session = %q, want current", got)
+	}
+	var swappedBack, notice bool
+	for _, ev := range fe.events {
+		if ev.Kind == agent.EventSessionSwapped && ev.SessionID == "current" {
+			swappedBack = true
+		}
+		if ev.Kind == agent.EventNotice && strings.Contains(ev.Notice, "session switch (new other) failed") {
+			notice = true
+		}
+	}
+	if !swappedBack || !notice {
+		t.Errorf("events = %+v, want swap back to current and a failure notice", fe.events)
+	}
+}

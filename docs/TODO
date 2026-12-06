@@ -4,9 +4,6 @@ Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details.
 
 ## Impt
 
-- [ ] 117. A failed `/new` or `/resume` leaves a closed session writer, so the session stops being saved with no notice.
-- [ ] 112. The shell folder resets on `--resume` without a notice.
-- [ ] 113. The folder notice mixes resolved and plain paths on macOS.
 - Steering messages and messages sent while a response is in process
   - E.g model is returning a rather long reply, and user typed in a message and sent. this message sent by the user should stay in a 'pending' state in the UI, and not immediately sent out into the chat, as this breaks the UI rendering response and is not actually sent to the model yet ( following turns ), and may be lost in the history as the current response continues to flow in.
 

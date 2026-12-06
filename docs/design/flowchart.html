@@ -98,12 +98,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_validate --&gt; st_key
   st_key --&gt; st_guard
   st_guard --&gt; st_resume
-  ss_load__to[&quot;-#gt; Session state: Load: replay the JSONL into history&quot;]
+  ss_load__to[&quot;-#gt; Session state: Load: replay the JSONL into history; the last tool result restores the shell folder&quot;]
   click ss_load__to &quot;#area-session_state&quot;
   class ss_load__to ext
   st_resume --&gt;|found| ss_load__to
   st_resume --&gt;|none| st_new
-  ss_load__from[&quot;Session state: Load: replay the JSONL into history -#gt;&quot;]
+  ss_load__from[&quot;Session state: Load: replay the JSONL into history; the last tool result restores the shell folder -#gt;&quot;]
   click ss_load__from &quot;#area-session_state&quot;
   class ss_load__from ext
   ss_load__from --&gt; st_split
@@ -960,10 +960,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ss_swapped[&quot;TUI switches to the new session&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleAgentEvent&lt;/small&gt;&quot;]
   click ss_swapped &quot;#screen-ss_swapped&quot;
   class ss_swapped hasScreen
+  ss_swap_fail[&quot;Queued swap failed to open the new file: TUI goes back to the session still in use, with a notice #40;the old file stays open#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.drainPendingSwap&lt;/small&gt;&quot;]
   ss_writer[&quot;Messages, approvals and results are written to the session JSONL&lt;br/&gt;&lt;small&gt;internal/session.#40;*Writer#41;.Emit&lt;/small&gt;&quot;]
   ss_write_fail[&quot;Write failed: 'session not saved' notice, once per session&lt;br/&gt;&lt;small&gt;cmd/gohome.runLoop&lt;/small&gt;&quot;]
   ss_list[&quot;List sessions for this directory #40;subagents hidden#41;&lt;br/&gt;&lt;small&gt;internal/session.List&lt;/small&gt;&quot;]
-  ss_load[&quot;Load: replay the JSONL into history&lt;br/&gt;&lt;small&gt;internal/session.Load&lt;/small&gt;&quot;]
+  ss_load[&quot;Load: replay the JSONL into history; the last tool result restores the shell folder&lt;br/&gt;&lt;small&gt;internal/session.Load&lt;/small&gt;&quot;]
   ss_model[&quot;Model switch: new client and settings for the next turn&lt;br/&gt;&lt;small&gt;cmd/gohome.applyModelConfig&lt;/small&gt;&quot;]
   st_resume__from[&quot;Startup: --resume: newest session for this directory, else a new one -#gt;&quot;]
   click st_resume__from &quot;#area-startup&quot;
@@ -994,6 +995,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ss_swap --&gt;|busy| ss_pending
   ss_swap --&gt;|idle| ss_swapped
   ss_pending --&gt; ss_swapped
+  ss_pending --&gt;|open failed| ss_swap_fail
   st_loop__from --&gt; ss_writer
   ss_writer --&gt;|error| ss_write_fail
 </pre></section>

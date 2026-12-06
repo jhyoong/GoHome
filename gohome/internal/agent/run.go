@@ -325,6 +325,7 @@ func (a *Agent) recordToolResult(sess *session.Session, toolUseID, content strin
 			ToolUseID: toolUseID,
 			Content:   content,
 			IsError:   isError,
+			Dir:       shellDir(sess),
 		})
 	}
 
@@ -346,4 +347,13 @@ func (a *Agent) recordToolResult(sess *session.Session, toolUseID, content strin
 		ResultText: content,
 		IsError:    isError,
 	}
+}
+
+// shellDir returns the session's shell folder for the session log, or ""
+// when it is the project folder.
+func shellDir(sess *session.Session) string {
+	if d := sess.Dir(); d != sess.CWD() {
+		return d
+	}
+	return ""
 }

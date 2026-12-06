@@ -25,7 +25,8 @@ import (
 //   - user_message   -> common.Message{Role: RoleUser}
 //   - assistant_message -> common.Message{Role: RoleAssistant}
 //   - tool_result    -> BlockToolResult; consecutive results are merged into
-//     one common.Message{Role: RoleTool}, matching the live agent loop
+//     one common.Message{Role: RoleTool}, matching the live agent loop;
+//     its dir field restores the shell folder (the last one wins)
 //   - compaction     -> replaces the history so far
 //
 // Events approval, subagent_spawn, subagent_done, session_end are ignored for
@@ -42,6 +43,9 @@ func Load(path string) (*Session, []common.Message, error) {
 	var sess *Session
 	var history []common.Message
 	spawned := 0
+	// shellDir is the shell folder from the last tool result ("" is the
+	// project folder).
+	shellDir := ""
 
 	err = forEachLine(f, func(raw []byte) {
 		var envelope struct {
@@ -124,10 +128,12 @@ func Load(path string) (*Session, []common.Message, error) {
 				ToolUseID string `json:"toolUseId"`
 				Content   string `json:"content"`
 				IsError   bool   `json:"isError"`
+				Dir       string `json:"dir"`
 			}
 			if err := json.Unmarshal(raw, &ev); err != nil {
 				return
 			}
+			shellDir = ev.Dir
 			blk := common.Block{
 				Kind:       common.BlockToolResult,
 				ToolUseID:  ev.ToolUseID,
@@ -193,6 +199,9 @@ func Load(path string) (*Session, []common.Message, error) {
 	history = repairToolResults(slog.Default(), sess.ID, history)
 	sess.History = history
 	sess.subagents = spawned
+	if shellDir != "" {
+		sess.SetDir(shellDir)
+	}
 	validateHistory(slog.Default(), sess.ID, history)
 	return sess, history, nil
 }
