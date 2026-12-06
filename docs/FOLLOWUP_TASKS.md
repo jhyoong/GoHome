@@ -23,7 +23,6 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 ## LLM wire
 
 119. **OpenAI wire: missing tool call IDs and error flags.** Tool calls without an `id` are not given one (`llm/openai/translate.go`), which breaks result matching and ADR-001 linking on some local servers. Tool results also drop `IsError` (`openai/request.go`). The second part is minor.
-101. **Stream pipeline.** Delete the per-wire `sse.go` adapters, which removes 2 goroutines per stream and fixes the lost `ErrStreamIdle` type.
 115. **The classifier failure line names the server model, not the model config.** It says `no answer from Studio-General within 1ms`, while the user picked `local-openai`. Consider showing the config name, or both (`local-openai (Studio-General)`).
 
 ## Tools
@@ -34,9 +33,7 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 
 ## CPU, RAM and responsiveness
 
-97. **Session file scans.** Each subagent spawn and `/resume` parses every session file. Find child IDs by file name. Stop listing reads early. On replay, decode only from the last compaction.
 98. **Avoidable re-renders.** Line offsets are now cached (UI refresh). Still left: token deltas from a background subagent re-render the focused view even though nothing on screen changed; merge deltas in `Frontend` (for example every 16 ms); and `Frontend.Emit` blocks the agent on every token, although its comment says it does not (`tui/frontend.go`), so fix the comment.
-100. **File search starts a process on every keystroke.** Pass `-F` to `fd`, debounce the search, and replace the `find` fallback with `WalkDir`, which also fixes Windows.
 56. **Streaming re-parses the whole entry on every frame.** The render cache is keyed on the full text, so a streaming assistant entry is parsed and wrapped again for each delta. Needs incremental markdown rendering. Related: streamed text is built with `+=` (`agent/turn.go`, `tui/model_agent.go`), so long replies copy more and more text; use a `strings.Builder`.
 
 ## TUI

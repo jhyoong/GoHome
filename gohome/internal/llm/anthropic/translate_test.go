@@ -3,20 +3,34 @@ package anthropic
 import (
 	"context"
 	"errors"
+	"iter"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// makeFrames is a helper that sends frames into translateEvents via a channel.
-func makeFrames(frames []sseFrame) <-chan sseFrame {
-	ch := make(chan sseFrame, len(frames))
-	for _, f := range frames {
-		ch <- f
+// makeFrames yields frames in order, as common.SSEFrames would.
+func makeFrames(frames []common.SSEFrame) iter.Seq[common.SSEFrame] {
+	return slices.Values(frames)
+}
+
+// chanFrames yields frames from ch until ctx ends, like a body read that
+// blocks until the request is cancelled.
+func chanFrames(ctx context.Context, ch <-chan common.SSEFrame) iter.Seq[common.SSEFrame] {
+	return func(yield func(common.SSEFrame) bool) {
+		for {
+			select {
+			case f := <-ch:
+				if !yield(f) {
+					return
+				}
+			case <-ctx.Done():
+				return
+			}
+		}
 	}
-	close(ch)
-	return ch
 }
 
 func collectEvents(ch <-chan common.StreamEvent) []common.StreamEvent {
@@ -28,13 +42,13 @@ func collectEvents(ch <-chan common.StreamEvent) []common.StreamEvent {
 }
 
 func TestTranslateEvents_TextDeltas(t *testing.T) {
-	frames := []sseFrame{
-		{event: "content_block_start", data: `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`},
-		{event: "content_block_delta", data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello"}}`},
-		{event: "content_block_delta", data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":", world"}}`},
-		{event: "content_block_delta", data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"!"}}`},
-		{event: "content_block_stop", data: `{"type":"content_block_stop","index":0}`},
-		{event: "message_stop", data: `{"type":"message_stop"}`},
+	frames := []common.SSEFrame{
+		{Event: "content_block_start", Data: `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`},
+		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello"}}`},
+		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":", world"}}`},
+		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"!"}}`},
+		{Event: "content_block_stop", Data: `{"type":"content_block_stop","index":0}`},
+		{Event: "message_stop", Data: `{"type":"message_stop"}`},
 	}
 
 	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
@@ -60,12 +74,12 @@ func TestTranslateEvents_TextDeltas(t *testing.T) {
 }
 
 func TestTranslateEvents_ToolUseAccumulation(t *testing.T) {
-	frames := []sseFrame{
-		{event: "content_block_start", data: `{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_01","name":"read_file","input":{}}}`},
-		{event: "content_block_delta", data: `{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"path\""}}`},
-		{event: "content_block_delta", data: `{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":":{\"sub\":\"foo\"}}"}}`},
-		{event: "content_block_stop", data: `{"type":"content_block_stop","index":0}`},
-		{event: "message_stop", data: `{"type":"message_stop"}`},
+	frames := []common.SSEFrame{
+		{Event: "content_block_start", Data: `{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_01","name":"read_file","input":{}}}`},
+		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"path\""}}`},
+		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":":{\"sub\":\"foo\"}}"}}`},
+		{Event: "content_block_stop", Data: `{"type":"content_block_stop","index":0}`},
+		{Event: "message_stop", Data: `{"type":"message_stop"}`},
 	}
 
 	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
@@ -105,10 +119,10 @@ func TestTranslateEvents_ToolUseAccumulation(t *testing.T) {
 }
 
 func TestTranslateEvents_UsageOnTurnDone(t *testing.T) {
-	frames := []sseFrame{
-		{event: "message_start", data: `{"type":"message_start","message":{"id":"msg_01","role":"assistant","model":"claude-3-5-haiku-20241022","content":[],"stop_reason":null,"usage":{"input_tokens":10,"output_tokens":1,"cache_read_input_tokens":2,"cache_creation_input_tokens":3}}}`},
-		{event: "message_delta", data: `{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":15}}`},
-		{event: "message_stop", data: `{"type":"message_stop"}`},
+	frames := []common.SSEFrame{
+		{Event: "message_start", Data: `{"type":"message_start","message":{"id":"msg_01","role":"assistant","model":"claude-3-5-haiku-20241022","content":[],"stop_reason":null,"usage":{"input_tokens":10,"output_tokens":1,"cache_read_input_tokens":2,"cache_creation_input_tokens":3}}}`},
+		{Event: "message_delta", Data: `{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":15}}`},
+		{Event: "message_stop", Data: `{"type":"message_stop"}`},
 	}
 
 	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
@@ -146,20 +160,20 @@ func TestTranslateEvents_UsageOnTurnDone(t *testing.T) {
 func TestTranslateEvents_CtxCancellationNoLeak(t *testing.T) {
 	// Use a buffered frames channel; leave it open so the goroutine would
 	// otherwise block waiting for more frames.
-	framesCh := make(chan sseFrame, 8)
+	framesCh := make(chan common.SSEFrame, 8)
 
 	// Send two text_delta frames that each produce exactly one StreamEvent.
-	framesCh <- sseFrame{event: "content_block_delta", data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"A"}}`}
-	framesCh <- sseFrame{event: "content_block_delta", data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"B"}}`}
+	framesCh <- common.SSEFrame{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"A"}}`}
+	framesCh <- common.SSEFrame{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"B"}}`}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	out := translateEvents(ctx, framesCh)
+	out := translateEvents(ctx, chanFrames(ctx, framesCh))
 
 	// Drain the two events produced by the two frames.
 	<-out
 	<-out
 
-	// Now cancel. The goroutine is blocked on select {frames | ctx.Done()}.
+	// Now cancel. The goroutine is blocked reading the next frame.
 	cancel()
 
 	// Drain whatever remains until the channel closes.
@@ -171,9 +185,9 @@ func TestTranslateEvents_CtxCancellationNoLeak(t *testing.T) {
 // TestTranslateEvents_UnknownEventIgnored verifies that an unknown event type
 // (e.g. "ping") produces no StreamEvent.
 func TestTranslateEvents_UnknownEventIgnored(t *testing.T) {
-	frames := []sseFrame{
-		{event: "ping", data: `{}`},
-		{event: "message_stop", data: `{"type":"message_stop"}`},
+	frames := []common.SSEFrame{
+		{Event: "ping", Data: `{}`},
+		{Event: "message_stop", Data: `{"type":"message_stop"}`},
 	}
 
 	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
@@ -188,16 +202,16 @@ func TestTranslateEvents_UnknownEventIgnored(t *testing.T) {
 }
 
 func TestTranslateEvents_ThinkingBlock(t *testing.T) {
-	frames := []sseFrame{
-		{event: "content_block_start", data: `{"type":"content_block_start","index":0,"content_block":{"type":"thinking"}}`},
-		{event: "content_block_delta", data: `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Let me reason about this"}}`},
-		{event: "content_block_delta", data: `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":" step by step."}}`},
-		{event: "content_block_stop", data: `{"type":"content_block_stop","index":0}`},
-		{event: "content_block_start", data: `{"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}`},
-		{event: "content_block_delta", data: `{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"The answer is 42."}}`},
-		{event: "content_block_stop", data: `{"type":"content_block_stop","index":1}`},
-		{event: "message_delta", data: `{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":20}}`},
-		{event: "message_stop", data: `{"type":"message_stop"}`},
+	frames := []common.SSEFrame{
+		{Event: "content_block_start", Data: `{"type":"content_block_start","index":0,"content_block":{"type":"thinking"}}`},
+		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Let me reason about this"}}`},
+		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":" step by step."}}`},
+		{Event: "content_block_stop", Data: `{"type":"content_block_stop","index":0}`},
+		{Event: "content_block_start", Data: `{"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}`},
+		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"The answer is 42."}}`},
+		{Event: "content_block_stop", Data: `{"type":"content_block_stop","index":1}`},
+		{Event: "message_delta", Data: `{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":20}}`},
+		{Event: "message_stop", Data: `{"type":"message_stop"}`},
 	}
 
 	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
@@ -243,8 +257,8 @@ func TestTranslateEvents_ThinkingBlock(t *testing.T) {
 // with no preceding message_delta still emits exactly one EventTurnDone with a
 // non-nil Usage (zero-valued tokens are acceptable).
 func TestTranslateEvents_MessageStopWithoutMessageDelta(t *testing.T) {
-	frames := []sseFrame{
-		{event: "message_stop", data: `{"type":"message_stop"}`},
+	frames := []common.SSEFrame{
+		{Event: "message_stop", Data: `{"type":"message_stop"}`},
 	}
 
 	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
@@ -264,10 +278,10 @@ func TestTranslateEvents_MessageStopWithoutMessageDelta(t *testing.T) {
 // TestTranslateEvents_EOFWithoutMessageStop verifies that a stream that ends
 // before message_stop emits an EventError instead of ending silently.
 func TestTranslateEvents_EOFWithoutMessageStop(t *testing.T) {
-	frames := []sseFrame{
-		{event: "message_start", data: `{"type":"message_start","message":{"usage":{"input_tokens":10}}}`},
-		{event: "content_block_start", data: `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`},
-		{event: "content_block_delta", data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"partial"}}`},
+	frames := []common.SSEFrame{
+		{Event: "message_start", Data: `{"type":"message_start","message":{"usage":{"input_tokens":10}}}`},
+		{Event: "content_block_start", Data: `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`},
+		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"partial"}}`},
 	}
 
 	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
@@ -290,13 +304,13 @@ func TestTranslateEvents_EOFWithoutMessageStop(t *testing.T) {
 }
 
 func TestTranslateEvents_RedactedThinking(t *testing.T) {
-	frames := []sseFrame{
-		{event: "content_block_start", data: `{"type":"content_block_start","index":0,"content_block":{"type":"redacted_thinking","data":"opaque=="}}`},
-		{event: "content_block_stop", data: `{"type":"content_block_stop","index":0}`},
-		{event: "content_block_start", data: `{"type":"content_block_start","index":1,"content_block":{"type":"thinking","thinking":""}}`},
-		{event: "content_block_delta", data: `{"type":"content_block_delta","index":1,"delta":{"type":"signature_delta","signature":"sig-x"}}`},
-		{event: "content_block_stop", data: `{"type":"content_block_stop","index":1}`},
-		{event: "message_stop", data: `{"type":"message_stop"}`},
+	frames := []common.SSEFrame{
+		{Event: "content_block_start", Data: `{"type":"content_block_start","index":0,"content_block":{"type":"redacted_thinking","data":"opaque=="}}`},
+		{Event: "content_block_stop", Data: `{"type":"content_block_stop","index":0}`},
+		{Event: "content_block_start", Data: `{"type":"content_block_start","index":1,"content_block":{"type":"thinking","thinking":""}}`},
+		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":1,"delta":{"type":"signature_delta","signature":"sig-x"}}`},
+		{Event: "content_block_stop", Data: `{"type":"content_block_stop","index":1}`},
+		{Event: "message_stop", Data: `{"type":"message_stop"}`},
 	}
 
 	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
@@ -316,8 +330,8 @@ func TestTranslateEvents_RedactedThinking(t *testing.T) {
 }
 
 func TestTranslateEvents_OverloadedError(t *testing.T) {
-	frames := []sseFrame{
-		{event: "error", data: `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`},
+	frames := []common.SSEFrame{
+		{Event: "error", Data: `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`},
 	}
 	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
 	if len(events) != 1 || events[0].Kind != common.EventError {
@@ -329,8 +343,8 @@ func TestTranslateEvents_OverloadedError(t *testing.T) {
 }
 
 func TestTranslateEvents_OtherErrorNotOverloaded(t *testing.T) {
-	frames := []sseFrame{
-		{event: "error", data: `{"type":"error","error":{"type":"api_error","message":"boom"}}`},
+	frames := []common.SSEFrame{
+		{Event: "error", Data: `{"type":"error","error":{"type":"api_error","message":"boom"}}`},
 	}
 	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
 	if len(events) != 1 || events[0].Kind != common.EventError {
@@ -343,10 +357,10 @@ func TestTranslateEvents_OtherErrorNotOverloaded(t *testing.T) {
 
 func usageFromFrames(t *testing.T, start, delta string) *common.Usage {
 	t.Helper()
-	frames := []sseFrame{
-		{event: "message_start", data: `{"type":"message_start","message":{"id":"msg_01","role":"assistant","content":[],"usage":` + start + `}}`},
-		{event: "message_delta", data: `{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":` + delta + `}`},
-		{event: "message_stop", data: `{"type":"message_stop"}`},
+	frames := []common.SSEFrame{
+		{Event: "message_start", Data: `{"type":"message_start","message":{"id":"msg_01","role":"assistant","content":[],"usage":` + start + `}}`},
+		{Event: "message_delta", Data: `{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":` + delta + `}`},
+		{Event: "message_stop", Data: `{"type":"message_stop"}`},
 	}
 	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
 	if len(events) != 1 || events[0].Usage == nil {
@@ -385,7 +399,7 @@ func TestTranslateEvents_TransientErrors(t *testing.T) {
 	}
 	for typ, want := range cases {
 		data := `{"type":"error","error":{"type":"` + typ + `","message":"x"}}`
-		events := collectEvents(translateEvents(context.Background(), makeFrames([]sseFrame{{event: "error", data: data}})))
+		events := collectEvents(translateEvents(context.Background(), makeFrames([]common.SSEFrame{{Event: "error", Data: data}})))
 		if len(events) != 1 || events[0].Kind != common.EventError {
 			t.Fatalf("%s: expected one error event, got %v", typ, events)
 		}

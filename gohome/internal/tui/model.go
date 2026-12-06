@@ -687,6 +687,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return mdl, cmd
 
+	case fileSearchDebounceMsg:
+		// Search only if typing has paused on this query.
+		if m.fileSearching && msg.query == m.fileSearch.query {
+			return m, searchFilesCmd(msg.query)
+		}
+		return m, nil
+
 	case FileSearchResultMsg:
 		if m.fileSearching {
 			m.fileSearch.SetResults(msg.Query, msg.Results)

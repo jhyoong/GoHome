@@ -1,7 +1,6 @@
 package common
 
 import (
-	"context"
 	"errors"
 	"io"
 	"os"
@@ -13,13 +12,13 @@ import (
 func collect(t *testing.T, in string) []SSEFrame {
 	t.Helper()
 	var out []SSEFrame
-	for f := range ParseSSE(context.Background(), strings.NewReader(in)) {
+	for f := range SSEFrames(strings.NewReader(in)) {
 		out = append(out, f)
 	}
 	return out
 }
 
-func TestParseSSE_LineEndings(t *testing.T) {
+func TestSSEFrames_LineEndings(t *testing.T) {
 	want := []SSEFrame{{Event: "a", Data: "1"}, {Event: "b", Data: "2"}}
 	for name, in := range map[string]string{
 		"LF":    "event: a\ndata: 1\n\nevent: b\ndata: 2\n\n",
@@ -41,34 +40,39 @@ func TestParseSSE_LineEndings(t *testing.T) {
 	}
 }
 
-func TestParseSSE_MultiLineData(t *testing.T) {
+func TestSSEFrames_MultiLineData(t *testing.T) {
 	got := collect(t, "data: line1\ndata: line2\n\n")
 	if len(got) != 1 || got[0].Data != "line1\nline2" {
 		t.Fatalf("got %+v", got)
 	}
 }
 
-func TestParseSSE_CommentsAndTrailingEvent(t *testing.T) {
+func TestSSEFrames_CommentsAndTrailingEvent(t *testing.T) {
 	got := collect(t, ": hi\n\ndata: x\n\ndata: tail")
 	if len(got) != 2 || got[0].Data != "x" || got[1].Data != "tail" {
 		t.Fatalf("got %+v", got)
 	}
 }
 
-func TestParseSSE_CtxCancel(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	ch := ParseSSE(ctx, strings.NewReader("data: a\n\ndata: b\n\n"))
-	<-ch
-	cancel()
-	for range ch {
+// A caller that stops early stops the reading: the reader fails after the
+// first frame, and that error is never read.
+func TestSSEFrames_StopEarly(t *testing.T) {
+	r := io.MultiReader(strings.NewReader("data: a\n\n"), iotest.ErrReader(errors.New("read too far")))
+	var got []SSEFrame
+	for f := range SSEFrames(r) {
+		got = append(got, f)
+		break
+	}
+	if len(got) != 1 || got[0].Data != "a" {
+		t.Fatalf("got %+v", got)
 	}
 }
 
-func TestParseSSE_CRLFSplitAcrossReads(t *testing.T) {
+func TestSSEFrames_CRLFSplitAcrossReads(t *testing.T) {
 	in := "event: a\r\ndata: 1\r\n\r\nevent: b\r\ndata: 2\r\n\r\n"
 	want := collect(t, in)
 	var got []SSEFrame
-	for f := range ParseSSE(context.Background(), iotest.OneByteReader(strings.NewReader(in))) {
+	for f := range SSEFrames(iotest.OneByteReader(strings.NewReader(in))) {
 		got = append(got, f)
 	}
 	if len(want) != 2 || len(got) != len(want) {
@@ -81,14 +85,14 @@ func TestParseSSE_CRLFSplitAcrossReads(t *testing.T) {
 	}
 }
 
-func TestParseSSE_BlankLinesAndComments(t *testing.T) {
+func TestSSEFrames_BlankLinesAndComments(t *testing.T) {
 	got := collect(t, ": comment\n\n\n\ndata: {\"choices\":[]}\n\ndata: [DONE]\n\n")
 	if len(got) != 2 || got[0].Data != `{"choices":[]}` || got[1].Data != "[DONE]" {
 		t.Fatalf("got %+v", got)
 	}
 }
 
-func TestParseSSE_ReadError(t *testing.T) {
+func TestSSEFrames_ReadError(t *testing.T) {
 	boom := errors.New("boom")
 	r := io.MultiReader(strings.NewReader("data: partial"), iotest.ErrReader(boom))
 	got := collect2(r)
@@ -99,13 +103,13 @@ func TestParseSSE_ReadError(t *testing.T) {
 
 func collect2(r io.Reader) []SSEFrame {
 	var out []SSEFrame
-	for f := range ParseSSE(context.Background(), r) {
+	for f := range SSEFrames(r) {
 		out = append(out, f)
 	}
 	return out
 }
 
-func TestParseSSE_AnthropicFixture(t *testing.T) {
+func TestSSEFrames_AnthropicFixture(t *testing.T) {
 	f, err := os.Open("../anthropic/testdata/simple_text.sse")
 	if err != nil {
 		t.Fatalf("open fixture: %v", err)
@@ -126,7 +130,7 @@ func TestParseSSE_AnthropicFixture(t *testing.T) {
 	}
 }
 
-func TestParseSSE_OpenAIFixture(t *testing.T) {
+func TestSSEFrames_OpenAIFixture(t *testing.T) {
 	f, err := os.Open("../openai/testdata/simple_text.sse")
 	if err != nil {
 		t.Fatalf("open fixture: %v", err)

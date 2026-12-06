@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os/exec"
 	"path/filepath"
 	"sort"
@@ -27,7 +28,7 @@ type ScoredResult struct {
 	Score int
 }
 
-// FileSearchResultMsg is sent when fd/find results arrive.
+// FileSearchResultMsg is sent when file search results arrive.
 // Exported so tui_test (external package) can construct it for Task 7 tests.
 type FileSearchResultMsg struct {
 	Query   string
@@ -140,35 +141,85 @@ func (p *FileSearchPopup) Render(width int) []string {
 	return lines
 }
 
+// fileSearchDelay is how long typing must pause before a search starts, so
+// a fast typist does not start one search per key.
+const fileSearchDelay = 150 * time.Millisecond
+
+// fileSearchDebounceMsg fires fileSearchDelay after the query changed. The
+// search runs only if the query is still the same.
+type fileSearchDebounceMsg struct{ query string }
+
+func debounceFileSearch(query string) tea.Cmd {
+	return tea.Tick(fileSearchDelay, func(time.Time) tea.Msg {
+		return fileSearchDebounceMsg{query: query}
+	})
+}
+
 func searchFilesCmd(query string) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 
-		_, lookErr := exec.LookPath("fd")
-		name, args := fileSearchArgs(query, lookErr == nil)
-		cmd := exec.CommandContext(ctx, name, args...)
-
-		out, err := cmd.Output()
-		if err != nil {
+		var paths []string
+		if _, err := exec.LookPath("fd"); err == nil {
+			paths = searchWithFd(ctx, query)
+		} else {
+			paths = walkFiles(ctx, ".", query)
+		}
+		if len(paths) == 0 {
 			return FileSearchResultMsg{Query: query, Results: nil}
 		}
-
-		rawLines := strings.Split(strings.TrimSpace(string(out)), "\n")
-		if len(rawLines) == 1 && rawLines[0] == "" {
-			return FileSearchResultMsg{Query: query, Results: nil}
-		}
-		return FileSearchResultMsg{Query: query, Results: rankFileResults(query, rawLines)}
+		return FileSearchResultMsg{Query: query, Results: rankFileResults(query, paths)}
 	}
 }
 
-// fileSearchArgs returns the command and arguments for a file search.
-// "--" stops fd from reading a query that starts with "-" as a flag.
-func fileSearchArgs(query string, haveFd bool) (string, []string) {
-	if haveFd {
-		return "fd", []string{"--type", "f", "--color", "never", "--", query}
+// searchWithFd lists files whose name contains query, using fd. fd skips
+// files ignored by git.
+func searchWithFd(ctx context.Context, query string) []string {
+	out, err := exec.CommandContext(ctx, "fd", fdArgs(query)...).Output()
+	if err != nil {
+		return nil
 	}
-	return "find", []string{".", "-type", "f", "-not", "-path", "*/.git/*", "-name", "*" + query + "*"}
+	text := strings.TrimSpace(string(out))
+	if text == "" {
+		return nil
+	}
+	return strings.Split(text, "\n")
+}
+
+// fdArgs returns the fd arguments for a search. -F matches the query as plain
+// text, not a regex. "--" stops fd from reading a query that starts with "-"
+// as a flag.
+func fdArgs(query string) []string {
+	return []string{"--type", "f", "--color", "never", "-F", "--", query}
+}
+
+// walkFiles lists the regular files under root whose name contains query,
+// ignoring case. It is used when fd is not installed, and works on every
+// platform. .git folders are skipped. The walk stops when ctx ends, and
+// returns what it found so far.
+func walkFiles(ctx context.Context, root, query string) []string {
+	q := strings.ToLower(query)
+	var paths []string
+	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if ctx.Err() != nil {
+			return fs.SkipAll
+		}
+		if err != nil {
+			return nil // skip folders that cannot be read
+		}
+		if d.IsDir() {
+			if d.Name() == ".git" {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if d.Type().IsRegular() && strings.Contains(strings.ToLower(d.Name()), q) {
+			paths = append(paths, path)
+		}
+		return nil
+	})
+	return paths
 }
 
 // rankFileResults scores all paths, then keeps the best maxFileResults.

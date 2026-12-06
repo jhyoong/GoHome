@@ -365,3 +365,97 @@ func TestBlankReader_StopsAtFirstUserMessage(t *testing.T) {
 		t.Error("blank = true, want false")
 	}
 }
+
+func TestFileSessionID(t *testing.T) {
+	cases := []struct {
+		name, id string
+		ok       bool
+	}{
+		{"2026-12-06-abcd1234.jsonl", "abcd1234", true},
+		{"2026-12-06-abcd1234-sub-2.jsonl", "abcd1234-sub-2", true},
+		{"2026-12-06-.jsonl", "", false},
+		{"2026-12-06-abcd1234.json", "", false},
+		{"notes.jsonl", "", false},
+	}
+	for _, c := range cases {
+		id, ok := fileSessionID(c.name)
+		if id != c.id || ok != c.ok {
+			t.Errorf("fileSessionID(%q) = %q, %v; want %q, %v", c.name, id, ok, c.id, c.ok)
+		}
+	}
+}
+
+func TestIsChildOf(t *testing.T) {
+	cases := []struct {
+		id, parent string
+		want       bool
+	}{
+		{"p1-sub-1", "p1", true},
+		{"p1-sub-12", "p1", true},
+		{"p1-sub-1-sub-1", "p1", false}, // grandchild
+		{"p1-sub-", "p1", false},
+		{"p1-sub-x", "p1", false},
+		{"p10-sub-1", "p1", false},
+		{"p1", "p1", false},
+	}
+	for _, c := range cases {
+		if got := isChildOf(c.id, c.parent); got != c.want {
+			t.Errorf("isChildOf(%q, %q) = %v, want %v", c.id, c.parent, got, c.want)
+		}
+	}
+}
+
+// ListChildren returns direct children only, not grandchildren.
+func TestListChildrenSkipsGrandchildren(t *testing.T) {
+	home := t.TempDir()
+	cwd := "/home/user/myproject"
+	now := time.Now().UTC()
+
+	writeTestJSONL(t, home, cwd, "p1", now.Add(-time.Hour), "parent")
+	writeChildJSONL(t, home, cwd, "p1-sub-1", "p1", now.Add(-20*time.Minute), "child")
+	writeChildJSONL(t, home, cwd, "p1-sub-1-sub-1", "p1-sub-1", now.Add(-10*time.Minute), "grandchild")
+
+	children, err := ListChildren(home, cwd, "p1")
+	if err != nil {
+		t.Fatalf("ListChildren: %v", err)
+	}
+	if len(children) != 1 || children[0].ID != "p1-sub-1" {
+		t.Fatalf("ListChildren = %+v, want only p1-sub-1", children)
+	}
+}
+
+// LastActive is the file's modification time.
+func TestListLastActiveIsModTime(t *testing.T) {
+	home := t.TempDir()
+	cwd := "/home/user/myproject"
+	path := writeTestJSONL(t, home, cwd, "s1", time.Now().UTC().Add(-time.Hour), "hello")
+
+	mtime := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	if err := os.Chtimes(path, mtime, mtime); err != nil {
+		t.Fatal(err)
+	}
+	listings, err := List(home, cwd)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(listings) != 1 || !listings[0].LastActive.Equal(mtime) {
+		t.Fatalf("LastActive = %v, want %v", listings[0].LastActive, mtime)
+	}
+}
+
+// listingReader stops after session_start and the first user_message: the
+// reader fails after those lines.
+func TestListingReader_StopsAfterTitle(t *testing.T) {
+	start, _ := EncodeEvent(SessionStart{ID: "s1", Model: "m"})
+	user, _ := EncodeEvent(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "the title"}}})
+	head := string(start) + "\n" + string(user) + "\n"
+	r := io.MultiReader(strings.NewReader(head), iotest.ErrReader(errors.New("read past the title")))
+
+	l, err := listingReader(r, "p")
+	if err != nil {
+		t.Fatalf("listingReader: %v", err)
+	}
+	if l.ID != "s1" || l.Title != "the title" {
+		t.Errorf("listing = %+v, want ID s1 and title", l)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"iter"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
@@ -69,10 +70,11 @@ type toolBlock struct {
 	inputBuf []byte
 }
 
-// translateEvents converts a channel of SSE frames to common.StreamEvent.
-// It maintains a state machine tracking open content blocks by index.
-// When ctx is cancelled, the goroutine exits promptly.
-func translateEvents(ctx context.Context, frames <-chan sseFrame) <-chan common.StreamEvent {
+// translateEvents reads SSE frames and converts them to common.StreamEvent.
+// It maintains a state machine tracking open content blocks by index. Frames
+// are read in the goroutine that sends the events. When ctx is cancelled, the
+// goroutine exits at its next send or frame.
+func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-chan common.StreamEvent {
 	ch := make(chan common.StreamEvent, 16)
 
 	go func() {
@@ -99,31 +101,25 @@ func translateEvents(ctx context.Context, frames <-chan sseFrame) <-chan common.
 			}
 		}
 
-		for {
-			var frame sseFrame
-			var ok bool
-			select {
-			case frame, ok = <-frames:
-			case <-ctx.Done():
+		for frame := range frames {
+			if ctx.Err() != nil {
 				return
 			}
-			if !ok {
-				// EOF before message_stop means the stream was cut off
-				// (unless it was cancelled).
-				if !gotStop && ctx.Err() == nil {
-					send(common.StreamEvent{Kind: common.EventError, Err: common.ErrStreamEndedEarly})
-				}
+			// A read error keeps its type, so callers can match causes
+			// such as common.ErrStreamIdle.
+			if frame.Err != nil {
+				send(common.StreamEvent{Kind: common.EventError, Err: frame.Err})
 				return
 			}
 
-			switch frame.event {
+			switch frame.Event {
 			case "error":
-				send(common.StreamEvent{Kind: common.EventError, Err: streamError(frame.data)})
+				send(common.StreamEvent{Kind: common.EventError, Err: streamError(frame.Data)})
 				return
 
 			case "message_start":
 				var d msgStartData
-				if err := json.Unmarshal([]byte(frame.data), &d); err != nil {
+				if err := json.Unmarshal([]byte(frame.Data), &d); err != nil {
 					send(common.StreamEvent{Kind: common.EventError, Err: err})
 					return
 				}
@@ -133,7 +129,7 @@ func translateEvents(ctx context.Context, frames <-chan sseFrame) <-chan common.
 
 			case "content_block_start":
 				var d contentBlockStartData
-				if err := json.Unmarshal([]byte(frame.data), &d); err != nil {
+				if err := json.Unmarshal([]byte(frame.Data), &d); err != nil {
 					send(common.StreamEvent{Kind: common.EventError, Err: err})
 					return
 				}
@@ -156,7 +152,7 @@ func translateEvents(ctx context.Context, frames <-chan sseFrame) <-chan common.
 
 			case "content_block_delta":
 				var d contentBlockDeltaData
-				if err := json.Unmarshal([]byte(frame.data), &d); err != nil {
+				if err := json.Unmarshal([]byte(frame.Data), &d); err != nil {
 					send(common.StreamEvent{Kind: common.EventError, Err: err})
 					return
 				}
@@ -188,7 +184,7 @@ func translateEvents(ctx context.Context, frames <-chan sseFrame) <-chan common.
 				var raw struct {
 					Index int `json:"index"`
 				}
-				if err := json.Unmarshal([]byte(frame.data), &raw); err != nil {
+				if err := json.Unmarshal([]byte(frame.Data), &raw); err != nil {
 					send(common.StreamEvent{Kind: common.EventError, Err: err})
 					return
 				}
@@ -219,7 +215,7 @@ func translateEvents(ctx context.Context, frames <-chan sseFrame) <-chan common.
 
 			case "message_delta":
 				var d msgDeltaData
-				if err := json.Unmarshal([]byte(frame.data), &d); err != nil {
+				if err := json.Unmarshal([]byte(frame.Data), &d); err != nil {
 					send(common.StreamEvent{Kind: common.EventError, Err: err})
 					return
 				}
@@ -250,6 +246,12 @@ func translateEvents(ctx context.Context, frames <-chan sseFrame) <-chan common.
 			// Unknown event types (e.g. "ping") are silently ignored.
 			default:
 			}
+		}
+
+		// EOF before message_stop means the stream was cut off (unless it
+		// was cancelled).
+		if !gotStop && ctx.Err() == nil {
+			send(common.StreamEvent{Kind: common.EventError, Err: common.ErrStreamEndedEarly})
 		}
 	}()
 

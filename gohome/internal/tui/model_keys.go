@@ -328,7 +328,7 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.fileSearch.query = q
 			m.fileSearch.selected = 0
 			m.fileSearch.offset = 0
-			cmds = append(cmds, searchFilesCmd(q))
+			cmds = append(cmds, debounceFileSearch(q))
 		} else if !ok && m.fileSearching {
 			m.fileSearching = false
 			m.fileSearch.Hide()
