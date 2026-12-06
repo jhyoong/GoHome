@@ -14,7 +14,9 @@ import (
 // and updates the in-memory Whitelist atomically.
 //
 // For tool == "shell": pattern is appended to the shell list (no-op if already present).
-// For any other tool: tool is appended to the tools list (no-op if already present).
+// For tool == "web_fetch" with a pattern: the host is appended to webFetchHosts.
+// For any other tool, or web_fetch with no pattern: tool is appended to the
+// tools list (no-op if already present).
 //
 // The in-process sync.Mutex (w.mu) guards the whole read-modify-write together with
 // an OS-level file lock so concurrent processes also stay consistent.
@@ -31,6 +33,13 @@ func (w *Whitelist) AddProject(tool, pattern string) error {
 			return err
 		}
 		if _, err := ValidatePattern(pattern); err != nil {
+			return err
+		}
+	}
+	isHost := tool == "web_fetch" && pattern != ""
+	if isHost {
+		var err error
+		if pattern, err = NormalizeHost(pattern); err != nil {
 			return err
 		}
 	}
@@ -54,6 +63,10 @@ func (w *Whitelist) AddProject(tool, pattern string) error {
 		}
 		if !alreadyPresent {
 			w.shell = append(w.shell, re)
+		}
+	} else if isHost {
+		if !containsStr(w.hosts, pattern) {
+			w.hosts = append(w.hosts, pattern)
 		}
 	} else {
 		w.tools[tool] = struct{}{}
@@ -105,6 +118,10 @@ func (w *Whitelist) persistToFile(tool, pattern string) error {
 	if tool == "shell" {
 		if !containsPattern(wf.Shell, pattern) {
 			wf.Shell = append(wf.Shell, pattern)
+		}
+	} else if tool == "web_fetch" && pattern != "" {
+		if !containsStr(wf.WebFetchHosts, pattern) {
+			wf.WebFetchHosts = append(wf.WebFetchHosts, pattern)
 		}
 	} else {
 		if !containsStr(wf.Tools, tool) {

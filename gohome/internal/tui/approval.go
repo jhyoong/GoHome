@@ -99,6 +99,9 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 
 	pi := textinput.New()
 	pi.Placeholder = "pattern"
+	if req.Tool == "web_fetch" {
+		pi.Placeholder = "host, or empty for every URL"
+	}
 	pi.SetValue(pattern)
 
 	si := textinput.New()
@@ -215,7 +218,9 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 			fmt.Fprintf(&tail, "%s[2] Allow always  (%s)\n", marker(1), allowAlwaysUnavailable)
 		case ap.needsSudo:
 			fmt.Fprintf(&tail, "%s[2] Allow always  %s\n", marker(1), ap.pattern)
-		case ap.req.Tool != "shell":
+		case ap.req.Tool == "web_fetch" && ap.pattern == "":
+			fmt.Fprintf(&tail, "%s[2] Allow always  (every web_fetch call)  (e edit)\n", marker(1))
+		case ap.req.Tool != "shell" && ap.req.Tool != "web_fetch":
 			fmt.Fprintf(&tail, "%s[2] Allow always  (every %s call)\n", marker(1), ap.toolLabel)
 		case ap.pattern == "":
 			fmt.Fprintf(&tail, "%s[2] Allow always  (e edit)\n", marker(1))

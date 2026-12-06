@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to items by number. New items take the next free number (next: 126).
+Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to items by number. New items take the next free number (next: 128).
 
 ## Safety and guard
 
@@ -8,8 +8,6 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 107. **Match the whitelist on a parsed command.** Whitelist matching works on raw shell text, and review keeps finding expansion forms that hide banned flags or commands (ANSI-C quotes, assignments, brace expansion, globs such as `find . -delet[e]`). Consider matching on a parsed command (for example with mvdan.cc/sh) instead.
 125. **`cd X && cmd` does not match whitelist rules.** Set aside in ADR-011. A model that writes `cd sub && go test ./...` gets an approval prompt even when `^go test` is whitelisted. Item 107 may solve this.
 122. **Shell commands that write into `.gohome` are not guarded.** The guard's config folder check covers only `write` and `edit`. A shell command such as `echo ... > .gohome/whitelist.json` can change the whitelist or settings. Known gap, listed as a non-goal in the approval/guard design.
-41. **Sudo detection matches inside quoted strings.** `echo 'a; sudo b'` is treated as sudo. `VAR=/path/sudo cmd` (for example `SUDO=/usr/bin/sudo make install`) is also detected as sudo. The worst case is an extra password prompt. Fixing this needs a shell parser (`guard/sudo.go`).
-71. **Whitelist `web_fetch` by domain.** The whitelist only matches tool names, so allowing `web_fetch` allows every URL. Add host patterns to the whitelist file, write one on **Allow always**, and suggest a host pattern in the approval prompt.
 124. **The whitelist file lock does nothing on Windows.** `guard/flock_windows.go` has no-op `lockFile` and `unlockFile`. Two gohome processes choosing **Allow always** at the same time can lose a rule. Low impact.
 
 ## Sessions and shell folder
@@ -29,7 +27,6 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 
 120. **`write` and `edit` are not atomic, and read-before-edit has no mtime check.** Both use a plain `os.WriteFile` (`tools/write.go`, `tools/edit.go`), so a crash mid-write can leave a partial file. Read-before-edit does not check whether the file changed on disk since it was read. Write to a temp file and rename; store the mtime on read and compare before edit.
 118. **`$EDITOR` or `$VISUAL` with arguments does not work.** Values such as `code --wait` or `emacs -nw` fail, because the whole value is passed as the program name (`tui/model_keys.go` and `tui/config_editor.go`, `exec.Command(editor, path)`). This breaks the external editor and `/config` editing. Split the value into words.
-72. **`web_fetch` ignores the page charset.** Non-UTF-8 pages (Latin-1, Shift_JIS) lose their non-ASCII characters. Consider `golang.org/x/net/html/charset` to decode the body first.
 
 ## CPU, RAM and responsiveness
 
@@ -41,6 +38,7 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 126. **The timeline cursor can stop on an entry that draws no lines.** When a model sends an empty text block before its tool calls, Up and Down stop on that empty entry: no `›` marker shows and Enter does nothing. Seen live on 2026-12-06 with `local-openai`, on this branch and on `main`. Skip entries with zero lines when moving the cursor.
 54. **Multi-line paste on Windows submits only the first line.** Bubble Tea v1.3.10's Windows console input never sets `Paste`, so each pasted Enter submits. Fix with Bubble Tea v2 or a timing heuristic. Needs testing on Windows.
 55. **The editor works per rune, not per grapheme.** ZWJ emoji and combining marks are split by cursor movement and Backspace. Needs a rewrite of the editor's cursor model.
+127. **A pasted ESC byte cuts the paste short.** Pasting `echo a<ESC>b` into the editor leaves `echo a`; the rest is lost with no notice. Seen 2026-12-07 in tmux (`paste-buffer -p`) on Bubble Tea v1.3.10. Check again after the v2 migration (57).
 57. **Bubble Tea, Lip Gloss and Bubbles v2 are out at `charm.land/...`.** gohome is on Bubble Tea v1.3.10, Lip Gloss v1.1.0 and Bubbles v1.0.0. Moving to v2 is a migration with API changes. It may also fix item 54 (Windows paste) and allow Shift+Enter.
 
 ## Structure and CI
@@ -67,9 +65,8 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 
 ## Testing gaps
 
-105. **`TestE2EShellTool` is flaky.** It failed once in a full E2E run on `fix/todo-batch` and once in three runs on `main`, against local-openai. Find out whether the model skips the tool or the check is too strict. On 2026-12-06 a `main` failure had an empty reply (`"\n\n"`) after the tool ran.
-19. **The approval-prompt control-character warning was not tested manually.** The model removed raw ESC bytes from its tool calls. Covered by unit tests only.
-20. **Bare `rm -rf /` forms were not run live.** The model refused them. They were tested as non-running forms (`false && ...`) and by calling the denylist check directly.
+19. **The approval-prompt control-character warning was not tested manually.** Covered by unit tests only. Tried again on 2026-12-07: local-openai sends a JSON `\u001b` or a pasted U+202E as plain text (`\u001b`, `\u202E`), never as the character, and a raw ESC byte cannot be pasted into the editor. Needs a model that keeps the character, or a scripted server. See `docs/reviews/2026-12-07-smaller-items-and-testing-gaps.md`.
+20. **Bare `rm -rf /` forms were not run live.** They were tested as non-running forms (`false && ...`) and by calling the denylist check directly. Tried again on 2026-12-07 in a throwaway Docker container in yolo mode: local-openai and local-direct-anthropic both refused to make the call. Needs a model that does not refuse, or a scripted server.
 
 ## Shelved
 

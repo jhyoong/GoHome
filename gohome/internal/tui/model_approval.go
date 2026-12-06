@@ -77,6 +77,14 @@ func (m *Model) handleApprovalKey(msg tea.KeyMsg) tea.Cmd {
 				}
 				ap.patternWarn = warn
 			}
+			if ap.req.Tool == "web_fetch" && ap.patternInput.Value() != "" {
+				host, err := guard.NormalizeHost(ap.patternInput.Value())
+				if err != nil {
+					ap.patternErr = err.Error()
+					return nil
+				}
+				ap.patternInput.SetValue(host)
+			}
 			ap.patternErr = ""
 			ap.pattern = ap.patternInput.Value()
 			ap.editing = false
@@ -143,7 +151,7 @@ func (m *Model) handleApprovalKey(msg tea.KeyMsg) tea.Cmd {
 		cmds = append(cmds, m.resolveApproval(guard.ApprovalDecision{Outcome: guard.DenyContinue}))
 	case keyRune(msg) == 'v' || keyRune(msg) == 'V':
 		ap.expandedSummary = !ap.expandedSummary
-	case keyRune(msg) == 'e' && !ap.needsSudo && ap.req.Tool == "shell":
+	case keyRune(msg) == 'e' && !ap.needsSudo && (ap.req.Tool == "shell" || ap.req.Tool == "web_fetch"):
 		ap.editing = true
 		ap.patternInput.SetValue(ap.pattern)
 		ap.patternInput.Focus()

@@ -109,7 +109,7 @@ func TestBash_BackgroundJobHoldingPipeKeepsOutput(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("unexpected IsError: %s", res.Content)
 	}
-	if !strings.Contains(res.Content, "exit 0") || !strings.Contains(res.Content, "bg") {
+	if !strings.Contains(res.Content, "[exit code 0]") || !strings.Contains(res.Content, "bg") {
 		t.Errorf("expected exit 0 and bg, got %q", res.Content)
 	}
 	if dur > 4*time.Second {

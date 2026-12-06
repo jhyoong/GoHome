@@ -14,6 +14,7 @@ import (
 type Whitelist struct {
 	tools       map[string]struct{}
 	shell       []*regexp.Regexp
+	hosts       []string // normalized web_fetch host rules
 	warnings    []string
 	projectPath string
 	mu          sync.Mutex
@@ -61,12 +62,23 @@ func Compile(global, project WhitelistFile, projectPath string) (*Whitelist, err
 		wl.shell = append(wl.shell, re)
 	}
 
+	for _, rule := range append(append([]string(nil), global.WebFetchHosts...), project.WebFetchHosts...) {
+		host, err := NormalizeHost(rule)
+		if err != nil {
+			slog.Warn("guard: skipping web_fetch host", "host", rule, "error", err)
+			wl.warnings = append(wl.warnings, fmt.Sprintf("whitelist web_fetch host %q skipped: %v", rule, err))
+			continue
+		}
+		wl.hosts = append(wl.hosts, host)
+	}
+
 	return wl, nil
 }
 
 // Allows reports whether the given tool call is permitted by the whitelist.
 // For tool == "shell", inputJSON must contain {"command": "..."} and the command is
 // matched against compiled shell regexes.
+// For tool == "web_fetch", the tool name or the URL's host must be listed.
 // For any other tool, the tool name is looked up in the tools set.
 func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
 	if tool == "shell" {
@@ -106,8 +118,19 @@ func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
 
 	w.mu.Lock()
 	_, ok := w.tools[tool]
+	hosts := w.hosts
 	w.mu.Unlock()
-	return ok
+	if ok || tool != "web_fetch" {
+		return ok
+	}
+	if host := webFetchHost(inputJSON); host != "" {
+		for _, rule := range hosts {
+			if hostMatches(rule, host) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // hasShellOperator reports whether cmd contains a character sequence that can

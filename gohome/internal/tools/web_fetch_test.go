@@ -234,3 +234,28 @@ func TestWebFetch_NoGoroutineLeak(t *testing.T) {
 	}
 	t.Errorf("goroutines grew from %d to %d after 20 fetches", before, after)
 }
+
+func TestWebFetch_Charset(t *testing.T) {
+	cases := []struct {
+		name, ctype, body, want string
+	}{
+		// "café" in Latin-1: é is 0xE9.
+		{"html header charset", "text/html; charset=iso-8859-1", "<html><body><p>caf\xe9</p></body></html>", "café"},
+		{"text header charset", "text/plain; charset=ISO-8859-1", "caf\xe9", "café"},
+		// "日本" in Shift_JIS, charset given only in a meta tag.
+		{"html meta charset", "text/html", `<html><head><meta charset="shift_jis"></head><body><p>` + "\x93\xfa\x96\x7b" + `</p></body></html>`, "日本"},
+		{"utf-8 unchanged", "text/html; charset=utf-8", "<p>café 日本</p>", "café 日本"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			srv := serve(t, c.ctype, c.body)
+			res, err := newFetch().Execute(context.Background(), fetchArgs(srv.URL), nil)
+			if err != nil || res.IsError {
+				t.Fatalf("got %+v, %v", res, err)
+			}
+			if !strings.Contains(res.Content, c.want) {
+				t.Errorf("content = %q, want it to contain %q", res.Content, c.want)
+			}
+		})
+	}
+}

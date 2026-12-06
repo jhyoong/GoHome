@@ -131,6 +131,21 @@ func TestAutoDangerousPrompts(t *testing.T) {
 	}
 }
 
+// A flagged web_fetch call keeps its host suggestion: an empty pattern would
+// mean "every web_fetch call", which is broader than the host.
+func TestAutoDangerousWebFetchKeepsHost(t *testing.T) {
+	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}
+	fc := &fakeClassifier{verdict: Verdict{Safe: false, Reason: "sends data out"}}
+	g := autoGuard(t, emptyWhitelist(t), nil, fe, fc)
+
+	if _, err := g.Check(context.Background(), "s", "web_fetch", fetchInput("https://example.com/?q=1")); err != nil {
+		t.Fatal(err)
+	}
+	if fe.lastReq.SuggestedPattern != "example.com" {
+		t.Errorf("SuggestedPattern = %q, want example.com", fe.lastReq.SuggestedPattern)
+	}
+}
+
 func TestAutoClassifierErrorPrompts(t *testing.T) {
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce}}
 	fc := &fakeClassifier{err: errors.New("timeout")}

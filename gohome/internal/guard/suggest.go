@@ -7,11 +7,12 @@ import (
 )
 
 // Suggest returns a suggested whitelist shell pattern for a given tool call,
-// or "" for non-shell tools or unparseable input.
+// or "" for other tools or unparseable input. For web_fetch it returns the
+// URL's host instead (see NormalizeHost).
 //
 // Pattern construction rule (applied after tokenizing the command on whitespace):
 //
-//  1. Non-shell tool -> "".
+//  1. Other tool -> "".
 //  2. Empty command -> "".
 //  3. The exact full command, ending with "$", for: sudo commands,
 //     interpreters and wrappers, destructive commands, python/python3 without
@@ -40,6 +41,9 @@ import (
 //
 // The result is regex-escaped and always prefixed with "^".
 func Suggest(tool string, inputJSON []byte) string {
+	if tool == "web_fetch" {
+		return webFetchHost(inputJSON)
+	}
 	if tool != "shell" {
 		return ""
 	}
