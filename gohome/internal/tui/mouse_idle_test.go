@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -32,13 +33,12 @@ func TestWheelAfterPauseStillScrolls(t *testing.T) {
 	cursor := m.cursor
 
 	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp})
+	m.Update(wheelFlushMsg{})
 	if m.chat.IsAutoScroll() {
 		t.Fatal("wheel up should stop auto-scroll")
 	}
-	_, cmd := m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp})
-	if cmd != nil {
-		t.Error("wheel event must not schedule any command")
-	}
+	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp})
+	m.Update(wheelFlushMsg{})
 	if !m.mouseActive || !m.mouseEnabled {
 		t.Error("mouse capture must stay on")
 	}
@@ -55,5 +55,47 @@ func TestMouseSlashStatusText(t *testing.T) {
 	want := "Mouse tracking ON (wheel scrolls; hold Option to select text)"
 	if m.statusMsg != want {
 		t.Errorf("got %q want %q", m.statusMsg, want)
+	}
+}
+
+func TestWheelEventsCombined(t *testing.T) {
+	m := New(nil, "main")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	sv := m.Sessions()["main"]
+	for i := 0; i < 80; i++ {
+		sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindUser, Text: fmt.Sprintf("msg %d", i)})
+	}
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m.chat.DisableAutoScroll(m.winW)
+	m.chat.ScrollUp(30)
+	start := m.chat.ScrollTop()
+
+	up := tea.MouseMsg{Button: tea.MouseButtonWheelUp}
+	_, cmd := m.Update(up)
+	if cmd == nil {
+		t.Fatal("first wheel event should schedule a flush")
+	}
+	for i := 0; i < 2; i++ {
+		if _, cmd := m.Update(up); cmd != nil {
+			t.Errorf("event %d should not schedule another flush", i+2)
+		}
+	}
+	if m.chat.ScrollTop() != start {
+		t.Fatal("scroll must wait for the flush")
+	}
+	m.Update(wheelFlushMsg{})
+	if got := m.chat.ScrollTop(); got != start-9 {
+		t.Errorf("ScrollTop = %d, want %d", got, start-9)
+	}
+	if m.wheelDelta != 0 || m.wheelPending {
+		t.Error("flush must clear delta and pending")
+	}
+
+	before := m.chat.ScrollTop()
+	m.Update(up)
+	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
+	m.Update(wheelFlushMsg{})
+	if got := m.chat.ScrollTop(); got != before {
+		t.Errorf("up+down moved ScrollTop %d -> %d", before, got)
 	}
 }

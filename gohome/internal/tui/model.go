@@ -100,6 +100,12 @@ const statusHeight = 1
 const stripHeight = 1
 
 // Model is the root Bubble Tea model for gohome.
+// wheelFlushInterval is how long wheel events are combined before scrolling.
+const wheelFlushInterval = 16 * time.Millisecond
+
+// wheelFlushMsg applies the accumulated wheel delta.
+type wheelFlushMsg struct{}
+
 type Model struct {
 	theme         style.Theme
 	sessions      map[string]*SessionView
@@ -193,8 +199,13 @@ type Model struct {
 	mouseEnabled   bool
 	mouseActive    bool // true when terminal is in mouse capture mode
 	mouseHintUntil time.Time
-	termProgram    string // TERM_PROGRAM, for the text selection hint
-	goos           string // runtime.GOOS, for the text selection hint
+
+	// wheelDelta accumulates wheel lines (negative is up) until the next
+	// wheelFlushMsg; wheelPending is true while a flush tick is scheduled.
+	wheelDelta   int
+	wheelPending bool
+	termProgram  string // TERM_PROGRAM, for the text selection hint
+	goos         string // runtime.GOOS, for the text selection hint
 
 	// slashCB holds optional callbacks wired to slash commands (/new, /resume,
 	// /model, /cancel). Set via SetSlashCallbacks.
@@ -566,17 +577,34 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case mouseHintExpiredMsg:
 		m.mouseHintUntil = time.Time{}
 
+	case wheelFlushMsg:
+		m.wheelPending = false
+		delta := m.wheelDelta
+		m.wheelDelta = 0
+		switch {
+		case delta < 0:
+			m.chat.DisableAutoScroll(m.winW)
+			m.chat.ScrollUp(-delta)
+		case delta > 0:
+			m.chat.DisableAutoScroll(m.winW)
+			m.chat.ScrollDown(delta)
+			m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
+		}
+		return m, nil
+
 	case tea.MouseMsg:
 		switch msg.Button {
 		case tea.MouseButtonWheelUp, tea.MouseButtonWheelDown:
-			m.chat.DisableAutoScroll(m.winW)
 			if msg.Button == tea.MouseButtonWheelUp {
-				m.chat.ScrollUp(3)
+				m.wheelDelta -= 3
 			} else {
-				m.chat.ScrollDown(3)
-				m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
+				m.wheelDelta += 3
 			}
-			return m, nil
+			if m.wheelPending {
+				return m, nil
+			}
+			m.wheelPending = true
+			return m, tea.Tick(wheelFlushInterval, func(time.Time) tea.Msg { return wheelFlushMsg{} })
 		case tea.MouseButtonLeft:
 			m.mouseHintUntil = time.Now().Add(3 * time.Second)
 			return m, tea.Tick(3*time.Second, func(time.Time) tea.Msg {
