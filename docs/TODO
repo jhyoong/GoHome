@@ -4,8 +4,6 @@ Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details.
 
 ## Impt
 
-1. New changes to subagent view - the total token count section ( runnning / tools / ctx / etc ) it gets truncated/cut off when the subagent description is too long. this should be the core part that must stay, the subagent description/title can be truncated instead.
-
 ## Other impt
 
 1. system prompt configs: when manual system prompt provided, what about core instructions and tool usage etc? should this be split into different sections? how would the defautl system prompt be utilized? what gets replaced? (See also 121: a subagent `system_prompt` replaces the child's whole base prompt.)
