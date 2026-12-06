@@ -588,3 +588,42 @@ func TestLoad_ResumedSpawnNotCounted(t *testing.T) {
 		t.Errorf("NextSubagentID = %q, want %q", got, "p1-sub-2")
 	}
 }
+
+// Load restores the shell folder from the last tool result, so a resumed
+// session runs in the folder its history shows (follow-up 112).
+func TestLoad_RestoresShellDir(t *testing.T) {
+	cases := []struct {
+		name string
+		dirs []string
+		want string
+	}{
+		{"no cd", []string{""}, "/tmp/proj"},
+		{"cd sub", []string{"", "/tmp/proj/sub"}, "/tmp/proj/sub"},
+		{"cd back", []string{"/tmp/proj/sub", ""}, "/tmp/proj"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "s.jsonl")
+			w, err := OpenWriter(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			w.Emit(SessionStart{ID: "s", CWD: "/tmp/proj", StartedAt: time.Now().UTC()})
+			for i, d := range tc.dirs {
+				id := "t" + string(rune('0'+i))
+				w.Emit(AssistantMessage{Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: id, ToolName: "shell"}}})
+				w.Emit(ToolResult{ToolUseID: id, Content: "ok", Dir: d})
+			}
+			if err := w.Close(); err != nil {
+				t.Fatal(err)
+			}
+			sess, _, err := Load(path)
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if got := sess.Dir(); got != tc.want {
+				t.Errorf("Dir = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

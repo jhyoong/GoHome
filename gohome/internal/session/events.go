@@ -55,6 +55,9 @@ type ToolResult struct {
 	ToolUseID string `json:"toolUseId"`
 	Content   string `json:"content"`
 	IsError   bool   `json:"isError"`
+	// Dir is the shell folder after the call, set when it is not the
+	// project folder. Load restores the folder from the last result.
+	Dir string `json:"dir,omitempty"`
 }
 
 type Approval struct {

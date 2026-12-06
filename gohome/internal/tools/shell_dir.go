@@ -86,8 +86,23 @@ func (s ShellTool) updateDir(sess SessionState, pwdFile string) string {
 		sess.SetDir(project)
 		return fmt.Sprintf("Working directory reset to %s: %s is outside the project", project, endReal)
 	}
-	sess.SetDir(endReal)
-	return fmt.Sprintf("Working directory: %s (was %s)", endReal, old)
+	dir := projectPath(project, projectReal, endReal)
+	sess.SetDir(dir)
+	return fmt.Sprintf("Working directory: %s (was %s)", dir, old)
+}
+
+// projectPath returns real as the project path plus the relative part when
+// real is inside the project, so paths keep the form the user knows (on
+// macOS /tmp/x/sub, not /private/tmp/x/sub). Otherwise it returns real.
+func projectPath(project, projectReal, real string) string {
+	if !withinDir(projectReal, real) {
+		return real
+	}
+	rel, err := filepath.Rel(projectReal, real)
+	if err != nil {
+		return real
+	}
+	return filepath.Join(project, rel)
 }
 
 // appendNotice adds notice on its own line at the end of content.

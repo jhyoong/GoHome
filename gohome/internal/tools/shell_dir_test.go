@@ -179,3 +179,31 @@ func TestShellDir_Windows(t *testing.T) {
 		t.Errorf("Dir after second call = %q, want %q", sess.Dir(), sub)
 	}
 }
+
+// A project reached through a symlink (macOS /tmp is /private/tmp) keeps its
+// plain path: the notice and the stored folder are the project path plus the
+// relative part (follow-up 113).
+func TestShellDir_SymlinkedProjectKeepsPlainPath(t *testing.T) {
+	skipOnWindows(t)
+	base := realPath(t, t.TempDir())
+	real := filepath.Join(base, "real")
+	if err := os.MkdirAll(filepath.Join(real, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	project := filepath.Join(base, "link")
+	if err := os.Symlink(real, project); err != nil {
+		t.Fatal(err)
+	}
+	sess := newFakeSession(project)
+	ctx := WithSession(context.Background(), sess)
+
+	res := runShell(t, ctx, ShellTool{}, map[string]any{"command": "cd sub"})
+	sub := filepath.Join(project, "sub")
+	want := "Working directory: " + sub + " (was " + project + ")"
+	if !strings.Contains(res.Content, want) {
+		t.Errorf("content = %q, want notice %q", res.Content, want)
+	}
+	if sess.Dir() != sub {
+		t.Errorf("Dir = %q, want %q", sess.Dir(), sub)
+	}
+}

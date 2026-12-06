@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -1124,5 +1125,49 @@ func TestRunEmitsToolRefused(t *testing.T) {
 	}
 	if client.callCount != 2 {
 		t.Errorf("Stream calls = %d, want 2", client.callCount)
+	}
+}
+
+// cdTool moves the session's shell folder to Sub.
+type cdTool struct{ Sub string }
+
+func (cdTool) Name() string                 { return "cd" }
+func (cdTool) Description() string          { return "cd" }
+func (cdTool) InputSchema() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
+func (c cdTool) Execute(ctx context.Context, _ json.RawMessage, _ tools.ProgressSink) (tools.Result, error) {
+	s := tools.SessionFrom(ctx)
+	s.SetDir(filepath.Join(s.CWD(), c.Sub))
+	return tools.Result{Content: "ok"}, nil
+}
+
+// The shell folder is written with the tool result, so a resumed session
+// starts in it (follow-up 112).
+func TestRun_ToolResultRecordsShellDir(t *testing.T) {
+	turn1 := []common.StreamEvent{
+		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "cd", InputJSON: `{}`},
+		{Kind: common.EventTurnDone, StopReason: "tool_use"},
+	}
+	turn2 := []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "done"},
+		{Kind: common.EventTurnDone, StopReason: "end_turn"},
+	}
+	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
+	reg := tools.NewRegistry()
+	reg.Register(cdTool{Sub: "sub"})
+	a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), reg)
+
+	if err := a.Run(context.Background(), sess); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if err := a.State.Writer().Close(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(sess.CWD(), "session.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `"dir":` + strconv.Quote(filepath.Join(sess.CWD(), "sub"))
+	if !strings.Contains(string(data), want) {
+		t.Errorf("session log has no %s:\n%s", want, data)
 	}
 }

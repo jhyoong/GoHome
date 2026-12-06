@@ -14,9 +14,6 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 
 ## Sessions and shell folder
 
-117. **A failed session swap leaves a closed writer, so nothing more is saved.** The `/new` and `/resume` swap functions in `cmd/gohome/main.go` close the old writer before `session.OpenWriter`. If the open fails, `SessionState` keeps the closed writer, and `Writer.Emit` drops every later event with only a `slog.Warn` (`session/writer.go`). Fix: open the new writer first, then close the old one. See ADR-017 for the lock rule these functions must follow.
-112. **The shell folder resets on `--resume` without a notice.** The history still shows the earlier `cd`, so the model expects the old folder. Either restore the folder from the session log, or add a notice to the first shell result after a resume.
-113. **The folder notice mixes resolved and plain paths.** On macOS: `Working directory: /private/tmp/x/sub (was /tmp/x)`. Show a folder inside the project as the project path plus the relative part.
 123. **CLI session options (goal 2).** There is no `--resume <id>` and no `--cwd`. Positional arguments are dropped without an error. A failed `--resume` starts a new session with only a log line (`main.go`); it should fail or show a notice.
 
 ## Agent and subagents
