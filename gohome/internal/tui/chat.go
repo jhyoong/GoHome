@@ -34,6 +34,7 @@ type ChatComponent struct {
 	maxHeight  int
 	autoScroll bool
 	cursor     int
+	lay        *chatLayout
 }
 
 // NewChat creates a new ChatComponent backed by the given timeline pointer.
@@ -53,7 +54,10 @@ func (c *ChatComponent) SetMaxHeight(h int) { c.maxHeight = h }
 func (c *ChatComponent) SetCursor(idx int) { c.cursor = idx }
 
 // SetTimeline updates the timeline pointer backing this component.
-func (c *ChatComponent) SetTimeline(t *[]TimelineEntry) { c.timeline = t }
+func (c *ChatComponent) SetTimeline(t *[]TimelineEntry) {
+	c.timeline = t
+	c.lay = nil
+}
 
 // ScrollUp scrolls up by n lines, disabling auto-scroll.
 func (c *ChatComponent) ScrollUp(n int) {
@@ -109,21 +113,8 @@ func (c *ChatComponent) ScrollInfo(maxWidth int) (currentLine, totalLines int) {
 	}
 
 	if c.cursor >= 0 && c.cursor < len(*c.timeline) {
-		pos := 0
-		hasOutput := false
-		lastVisibleKind := ""
-		for i := 0; i <= c.cursor; i++ {
-			e := &(*c.timeline)[i]
-			n := c.entryLineCount(e, maxWidth)
-			if n > 0 {
-				if hasOutput && needsSeparator(e.Kind, lastVisibleKind) {
-					pos++
-				}
-				hasOutput = true
-				lastVisibleKind = e.Kind
-			}
-			pos += n
-		}
+		l := c.layout(maxWidth)
+		pos := l.starts[c.cursor] + l.counts[c.cursor]
 		return pos, totalLines
 	}
 
@@ -175,28 +166,11 @@ func (c *ChatComponent) EnsureCursorVisible(maxWidth int) {
 		return
 	}
 
-	cursorTop := 0
-	hasOutput := false
-	lastVisibleKind := ""
-	for i := 0; i < c.cursor; i++ {
-		e := &(*c.timeline)[i]
-		n := c.entryLineCount(e, maxWidth)
-		if n > 0 {
-			if hasOutput && needsSeparator(e.Kind, lastVisibleKind) {
-				cursorTop++ // separator
-			}
-			hasOutput = true
-			lastVisibleKind = e.Kind
-		}
-		cursorTop += n
-	}
-	cursorEntry := &(*c.timeline)[c.cursor]
-	cursorHeight := c.entryLineCount(cursorEntry, maxWidth)
-	if cursorHeight > 0 && hasOutput && needsSeparator(cursorEntry.Kind, lastVisibleKind) {
-		cursorTop++ // separator before cursor entry
-	}
+	l := c.layout(maxWidth)
+	cursorTop := l.starts[c.cursor]
+	cursorHeight := l.counts[c.cursor]
 
-	total := c.countLines(maxWidth)
+	total := l.total
 	if total <= c.maxHeight {
 		return
 	}
@@ -256,29 +230,13 @@ func needsSeparator(kind, lastVisibleKind string) bool {
 	return kind != KindStats && lastVisibleKind != KindThinking
 }
 
-// countLines returns the total number of rendered lines for all timeline entries
-// at the given maxWidth. Delegates entirely to entryLineCount to avoid
-// double-rendering.
+// countLines returns the total number of rendered lines for all timeline
+// entries at the given maxWidth, from the cached layout.
 func (c *ChatComponent) countLines(maxWidth int) int {
 	if c.timeline == nil {
 		return 0
 	}
-	count := 0
-	hasOutput := false
-	lastVisibleKind := ""
-	for i := range *c.timeline {
-		e := &(*c.timeline)[i]
-		n := c.entryLineCount(e, maxWidth)
-		if n > 0 {
-			if hasOutput && needsSeparator(e.Kind, lastVisibleKind) {
-				count++
-			}
-			count += n
-			hasOutput = true
-			lastVisibleKind = e.Kind
-		}
-	}
-	return count
+	return c.layout(maxWidth).total
 }
 
 // Render converts the current timeline to a slice of display lines, applying
@@ -294,32 +252,9 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 
 	tl := *c.timeline
 
-	// Pass 1: compute cumulative line offsets per entry.
-	type entryMeta struct {
-		startLine int
-		lineCount int
-		sepBefore bool
-	}
-	metas := make([]entryMeta, len(tl))
-	runningLine := 0
-	hasOutput := false
-	lastVisibleKind := ""
-	for i := range tl {
-		e := &tl[i]
-		n := c.entryLineCount(e, maxWidth)
-		sep := false
-		if n > 0 && hasOutput && needsSeparator(e.Kind, lastVisibleKind) {
-			sep = true
-			runningLine++
-		}
-		metas[i] = entryMeta{startLine: runningLine, lineCount: n, sepBefore: sep}
-		runningLine += n
-		if n > 0 {
-			hasOutput = true
-			lastVisibleKind = e.Kind
-		}
-	}
-	total := runningLine
+	// Pass 1: line offsets per entry come from the cached layout.
+	lay := c.layout(maxWidth)
+	total := lay.total
 
 	// Determine visible window.
 	viewStart, viewEnd := 0, total
@@ -347,22 +282,22 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 	allStartLine := -1 // line position of all[0] in the total line space
 	for i := range tl {
 		e := &tl[i]
-		em := metas[i]
-		entryEnd := em.startLine + em.lineCount
+		startLine := lay.starts[i]
+		entryEnd := startLine + lay.counts[i]
 
-		if entryEnd <= viewStart || em.startLine >= viewEnd {
+		if entryEnd <= viewStart || startLine >= viewEnd {
 			continue
 		}
 
-		if em.sepBefore {
+		if lay.sepBefore[i] {
 			if allStartLine < 0 {
-				allStartLine = em.startLine - 1
+				allStartLine = startLine - 1
 			}
 			all = append(all, "")
 		}
 
 		if allStartLine < 0 {
-			allStartLine = em.startLine
+			allStartLine = startLine
 		}
 
 		lines := c.entryLines(e, maxWidth)
