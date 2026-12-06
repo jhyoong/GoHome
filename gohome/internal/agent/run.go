@@ -280,6 +280,14 @@ func (a *Agent) dispatchTool(
 		execCtx = tools.WithSudoPassword(execCtx, dec.SudoPassword)
 	}
 
+	a.Frontend.Emit(sess.ID, Event{
+		Kind:       EventToolStarted,
+		SessionID:  sess.ID,
+		ToolCallID: block.ToolUseID,
+		ToolName:   block.ToolName,
+		InputJSON:  block.InputJSON,
+	})
+
 	start := time.Now()
 	res, execErr := safeExecute(execCtx, tool, input, tools.NullSink{})
 	elapsed = time.Since(start)

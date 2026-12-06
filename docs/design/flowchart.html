@@ -456,7 +456,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click d_denied &quot;#screen-d_denied&quot;
   class d_denied hasScreen
   d_unknown[&quot;Unknown tool: error result&lt;br/&gt;&lt;small&gt;internal/tools.#40;*Registry#41;.Get&lt;/small&gt;&quot;]
-  d_exec[&quot;Execute the tool #40;sudo password passed in the context#41;&lt;br/&gt;&lt;small&gt;internal/agent.safeExecute&lt;/small&gt;&quot;]
+  d_exec[&quot;Emit tool_started, then execute the tool #40;sudo password passed in the context#41;&lt;br/&gt;&lt;small&gt;internal/agent.safeExecute&lt;/small&gt;&quot;]
   d_panic[&quot;Tool panicked: error result, loop keeps going&lt;br/&gt;&lt;small&gt;internal/agent.safeExecute&lt;/small&gt;&quot;]
   d_result[&quot;Record the result: save it, emit tool_result&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.recordToolResult&lt;/small&gt;&quot;]
   click d_result &quot;#screen-d_result&quot;
@@ -678,7 +678,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_denied_steer --&gt;|empty message| d_denied__to
   g_denied --&gt; d_denied__to
   g_unknown --&gt; d_denied__to
-  d_exec__to[&quot;-#gt; Tool dispatch: Execute the tool #40;sudo password passed in the context#41;&quot;]
+  d_exec__to[&quot;-#gt; Tool dispatch: Emit tool_started, then execute the tool #40;sudo password passed in the context#41;&quot;]
   click d_exec__to &quot;#area-tool_dispatch&quot;
   class d_exec__to ext
   g_yolo --&gt;|allow| d_exec__to
@@ -868,7 +868,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   x_web_search[&quot;web_search: SearXNG query&lt;br/&gt;&lt;small&gt;internal/tools.#40;WebSearchTool#41;.Execute&lt;/small&gt;&quot;]
   x_web_fetch[&quot;web_fetch: private addresses blocked; page text truncated at the byte limit&lt;br/&gt;&lt;small&gt;internal/tools.#40;WebFetchTool#41;.Execute&lt;/small&gt;&quot;]
   x_subagent[&quot;subagent: task required; runs a child agent&lt;br/&gt;&lt;small&gt;internal/tools.#40;*subagentTool#41;.Execute&lt;/small&gt;&quot;]
-  d_exec__from[&quot;Tool dispatch: Execute the tool #40;sudo password passed in the context#41; -#gt;&quot;]
+  d_exec__from[&quot;Tool dispatch: Emit tool_started, then execute the tool #40;sudo password passed in the context#41; -#gt;&quot;]
   click d_exec__from &quot;#area-tool_dispatch&quot;
   class d_exec__from ext
   d_exec__from --&gt;|read| x_read
