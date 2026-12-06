@@ -305,6 +305,10 @@ func (m *Model) LoadResumedSession(id string, history []common.Message, children
 		childSV.Timeline = historyToTimeline(child.History)
 		childSV.InFlight = false
 		childSV.Completed = true
+		childSV.Usage = child.LastUsage
+		childSV.TotalTokens = child.TotalTokens
+		childSV.EndReason = child.EndReason
+		childSV.StartedAt = child.StartedAt
 
 		// The first ID is the original call, the rest are resumes.
 		for _, toolUseID := range child.ParentToolUseIDs {

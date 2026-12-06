@@ -262,3 +262,15 @@ func TestLoadResumedSession_ChildWithoutEntry(t *testing.T) {
 		t.Errorf("unlinked child has parent %q, want none", p)
 	}
 }
+
+func TestLoadResumedSessionCopiesUsage(t *testing.T) {
+	m := New(nil, "p1")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	u := common.Usage{InputTokens: 200, OutputTokens: 20}
+	child := &session.Session{ID: "p1-sub-1", LastUsage: u, TotalTokens: 1380, EndReason: "stopped"}
+	m.LoadResumedSession("p1", nil, []*session.Session{child})
+	sv := m.sessions["p1-sub-1"]
+	if sv.Usage != u || sv.TotalTokens != 1380 || sv.EndReason != "stopped" {
+		t.Fatalf("%+v", sv)
+	}
+}

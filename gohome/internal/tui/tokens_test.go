@@ -42,13 +42,13 @@ func TestTokensOverlayShowsUsage(t *testing.T) {
 	tm.Type("/tokens")
 	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
 
-	// Assert overlay shows "Input tokens" AND the total (1234+567=1801) in one pass.
+	// Assert overlay shows "Input tokens" AND the total (1234+567+89+10=1900) in one pass.
 	// A single WaitFor accumulates from where the previous one left off.
 	var accumOut []byte
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
 		accumOut = append(accumOut, out...)
 		return bytes.Contains(accumOut, []byte("Input tokens")) &&
-			bytes.Contains(accumOut, []byte("1801"))
+			bytes.Contains(accumOut, []byte("1900"))
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
 	// Press Esc to close overlay.

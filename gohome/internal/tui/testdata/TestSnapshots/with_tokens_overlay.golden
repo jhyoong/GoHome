@@ -5,6 +5,6 @@ Token usage -- main -- claude-3-5-sonnet
   Cache reads     200
   Cache writes    50
   --------------------
-  Total           6000 / 100000 (6%)
+  Total           6250 / 100000 (6%)
   Esc to close
-main · claude-3-5-sonnet · ░░░░░░░░░░ 6.0k/100.0k (6%)
+main · claude-3-5-sonnet · ░░░░░░░░░░ 6.3k/100.0k (6%)

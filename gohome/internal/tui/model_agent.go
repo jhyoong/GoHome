@@ -142,6 +142,7 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 	case agent.EventUsageUpdated:
 		if ev.Usage != nil {
 			sv.Usage = *ev.Usage
+			sv.TotalTokens += contextTokens(*ev.Usage)
 			m.checkContextWarnings(sv)
 		}
 
@@ -229,10 +230,15 @@ func (m *Model) handleAgentEvent(msg agentEventMsg) tea.Cmd {
 		childSV.InFlight = true
 		// A resumed child gets a live view again; its timeline is kept.
 		childSV.Completed = false
+		childSV.StartedAt = time.Now()
+		childSV.EndedAt = time.Time{}
+		childSV.EndReason = ""
 		m.linkChild(ev)
 
 	case agent.EventSessionEnded:
 		sv.InFlight = false
+		sv.EndedAt = time.Now()
+		sv.EndReason = ev.EndReason
 		if sv.Depth > 0 {
 			// The subagent finished before it read the message.
 			m.takePendingSteer(sv, m.childSteerCh)
@@ -501,7 +507,7 @@ func (m *Model) checkContextWarnings(sv *SessionView) {
 	if m.contextWindow <= 0 {
 		return
 	}
-	used := sv.Usage.InputTokens + sv.Usage.OutputTokens
+	used := contextTokens(sv.Usage)
 	ratio := float64(used) / float64(m.contextWindow)
 	if ratio >= m.contextCritPct && !sv.warned95 {
 		sv.warned95 = true

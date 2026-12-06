@@ -25,11 +25,10 @@ func formatTokens(n int) string {
 	return fmt.Sprintf("%.1fk", k)
 }
 
-// usedTokens returns the Input+Output token total for a session.
-// Cache reads/writes are excluded from the bar's "used" so the number
-// reflects new work sent to the model in this session.
-func usedTokens(u common.Usage) int {
-	return u.InputTokens + u.OutputTokens
+// contextTokens returns the tokens one request occupied: input, output and
+// cache reads and writes.
+func contextTokens(u common.Usage) int {
+	return u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWriteTokens
 }
 
 // shortenPath replaces a leading home directory prefix with "~".
@@ -58,7 +57,7 @@ func (m *Model) statusBar() string {
 		modelDisplay = m.configName + " (" + m.modelName + ")"
 	}
 
-	used := usedTokens(sv.Usage)
+	used := contextTokens(sv.Usage)
 	total := m.contextWindow
 
 	bar := progressBar(used, total, 10)

@@ -627,3 +627,28 @@ func TestLoad_RestoresShellDir(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadReadsUsageAndEndReason(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "u.jsonl")
+	w, err := OpenWriter(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Emit(SessionStart{ID: "s", CWD: "/tmp", Model: "m", StartedAt: time.Now().UTC()})
+	first := common.Usage{InputTokens: 100, OutputTokens: 50, CacheReadTokens: 1000, CacheWriteTokens: 10}
+	second := common.Usage{InputTokens: 200, OutputTokens: 20}
+	blk := []common.Block{{Kind: common.BlockText, Text: "x"}}
+	w.Emit(AssistantMessage{Content: blk, Usage: &first})
+	w.Emit(AssistantMessage{Content: blk, Usage: &second})
+	w.Emit(SessionEnd{Reason: "stopped"})
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	sess, _, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sess.LastUsage != second || sess.TotalTokens != 1380 || sess.EndReason != "stopped" {
+		t.Fatalf("%+v %d %q", sess.LastUsage, sess.TotalTokens, sess.EndReason)
+	}
+}

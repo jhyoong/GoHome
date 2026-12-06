@@ -29,7 +29,7 @@ import (
 //     its dir field restores the shell folder (the last one wins)
 //   - compaction     -> replaces the history so far
 //
-// Events approval, subagent_spawn, subagent_done, session_end are ignored for
+// Events approval, subagent_spawn, subagent_done are ignored for
 // history reconstruction. subagent_spawn events are counted (except resumed ones) so
 // new child IDs continue the numbering. After replay, any tool_use without a recorded
 // result gets a synthetic error result so the history is valid to resend.
@@ -113,9 +113,15 @@ func Load(path string) (*Session, []common.Message, error) {
 			var ev struct {
 				Content    []common.Block `json:"content"`
 				StopReason string         `json:"stopReason"`
+				Usage      *common.Usage  `json:"usage"`
 			}
 			if err := json.Unmarshal(raw, &ev); err != nil {
 				return
+			}
+			if ev.Usage != nil && sess != nil {
+				sess.LastUsage = *ev.Usage
+				sess.TotalTokens += ev.Usage.InputTokens + ev.Usage.OutputTokens +
+					ev.Usage.CacheReadTokens + ev.Usage.CacheWriteTokens
 			}
 			history = append(history, common.Message{
 				Role:       common.RoleAssistant,
@@ -150,6 +156,13 @@ func Load(path string) (*Session, []common.Message, error) {
 					Content: []common.Block{blk},
 				})
 			}
+
+		case "session_end":
+			var ev SessionEnd
+			if sess == nil || json.Unmarshal(raw, &ev) != nil {
+				return
+			}
+			sess.EndReason = ev.Reason
 
 		case "subagent_resumed":
 			var ev SubagentResumed
