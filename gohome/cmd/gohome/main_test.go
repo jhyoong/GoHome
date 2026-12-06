@@ -936,3 +936,54 @@ func TestBuildPromptAppend(t *testing.T) {
 		t.Errorf("buildPrompt = %q, want %q", got, want)
 	}
 }
+
+func writeCfg(t *testing.T, dir, name, body string) string {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+const brokenGlobal = `{"systemPrompt": "old", "modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000}}, "defaultModel": "a"}`
+
+func TestStartupPlanOK(t *testing.T) {
+	dir := t.TempDir()
+	g := writeCfg(t, dir, "g.json", `{"modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000}}, "defaultModel": "a"}`)
+	d, err := startupPlan(g, "", "", false)
+	if err != nil || d.Repair || d.Settings.DefaultModel != "a" {
+		t.Errorf("d = %+v err = %v", d, err)
+	}
+}
+
+func TestStartupPlanRepairInteractive(t *testing.T) {
+	dir := t.TempDir()
+	g := writeCfg(t, dir, "g.json", brokenGlobal)
+	p := writeCfg(t, dir, "p.json", `{"shellTimeoutMs": 7}`)
+	d, err := startupPlan(g, p, "", false)
+	if err != nil || !d.Repair || d.LoadErr == nil {
+		t.Fatalf("d = %+v err = %v", d, err)
+	}
+	if d.Settings.ShellTimeoutMs != 7 || len(d.Settings.ModelConfig) != 0 {
+		t.Errorf("repair settings should be defaults plus project: %+v", d.Settings)
+	}
+}
+
+func TestStartupPlanBrokenHeadlessHint(t *testing.T) {
+	g := writeCfg(t, t.TempDir(), "g.json", brokenGlobal)
+	_, err := startupPlan(g, "", "", true)
+	if err == nil || !strings.Contains(err.Error(), "run gohome without --prompt to repair it with the setup wizard") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestStartupPlanProjectBrokenExits(t *testing.T) {
+	dir := t.TempDir()
+	g := writeCfg(t, dir, "g.json", `{"modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000}}, "defaultModel": "a"}`)
+	p := writeCfg(t, dir, "p.json", `{bad`)
+	d, err := startupPlan(g, p, "", false)
+	if err == nil || d.Repair {
+		t.Errorf("d = %+v err = %v, want an error and no repair", d, err)
+	}
+}

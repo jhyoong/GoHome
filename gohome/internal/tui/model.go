@@ -374,18 +374,30 @@ func (m *Model) SetSettings(s config.Settings) { m.settings = s }
 func (m *Model) SetRenderThrottleMs(ms int)    { m.renderThrottleMs = ms }
 
 // ShowStartupWizard opens the config wizard as a modal overlay. Called from
-// main.go when no model configs exist and the user needs guided setup.
-func (m *Model) ShowStartupWizard(onSave func(path string)) {
-	m.activeModal = NewConfigWizard(
-		func() { m.activeModal = nil },
+// main.go when no model configs exist, or to repair a settings file that
+// failed to load. onSave gets the saved path and the settings a repair
+// could not keep. onCancel (may be nil) runs after the wizard closes
+// without saving.
+func (m *Model) ShowStartupWizard(opts WizardOptions, onSave func(path string, dropped []string), onCancel func()) {
+	var w *ConfigWizard
+	saved := false
+	w = NewConfigWizard(opts,
+		func() {
+			m.activeModal = nil
+			if !saved && onCancel != nil {
+				onCancel()
+			}
+		},
 		func(path string) {
 			// Keep the modal open: the wizard shows the denylist offer next
 			// and closes itself through onCancel.
+			saved = true
 			if onSave != nil {
-				onSave(path)
+				onSave(path, w.Dropped())
 			}
 		},
 	)
+	m.activeModal = w
 }
 
 // ShowNotice appends a notice to the focused session's timeline. It must be
@@ -658,7 +670,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "project":
 				return mdl, openConfigEditor(m.configProjectPath, scope)
 			case "wizard":
-				m.activeModal = NewConfigWizard(
+				current, _ := config.ReadObject(m.configGlobalPath)
+				m.activeModal = NewConfigWizard(WizardOptions{
+					Path:        m.configGlobalPath,
+					ProjectPath: m.configProjectPath,
+					Current:     current,
+				},
 					func() { m.activeModal = nil },
 					func(path string) {
 						// Modal stays open for the denylist offer.

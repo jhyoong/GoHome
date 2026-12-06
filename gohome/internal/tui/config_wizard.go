@@ -1,12 +1,11 @@
 package tui
 
 import (
-	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -14,145 +13,452 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/tui/style"
 )
 
-type wizardStep int
+// wizardStep names one wizard step.
+type wizardStep string
 
 const (
-	wizardStepWire wizardStep = iota
-	wizardStepBaseURL
-	wizardStepKeySource
-	wizardStepKeyValue
-	wizardStepModelName
-	wizardStepContextWindow
-	wizardStepConfigName
-	wizardStepSudoCache
-	wizardStepConfirm
-	wizardStepDenylistOffer
-	wizardStepDenylistDone
+	wizardStepWire               wizardStep = "wire"
+	wizardStepBaseURL            wizardStep = "baseURL"
+	wizardStepKeySource          wizardStep = "keySource"
+	wizardStepKeyValue           wizardStep = "keyValue"
+	wizardStepModelName          wizardStep = "modelName"
+	wizardStepContextWindow      wizardStep = "contextWindow"
+	wizardStepMaxTokens          wizardStep = "maxTokens"
+	wizardStepReasoningEffort    wizardStep = "reasoningEffort"
+	wizardStepMaxTokensField     wizardStep = "maxTokensField"
+	wizardStepThinking           wizardStep = "thinking"
+	wizardStepThinkingBudget     wizardStep = "thinkingBudget"
+	wizardStepPromptCache        wizardStep = "promptCache"
+	wizardStepConfigName         wizardStep = "configName"
+	wizardStepSudoCache          wizardStep = "sudoCache"
+	wizardStepWebSearch          wizardStep = "webSearch"
+	wizardStepWebSearchURL       wizardStep = "webSearchURL"
+	wizardStepSystemPromptAppend wizardStep = "systemPromptAppend"
+	wizardStepThemeSelection     wizardStep = "themeSelection"
+	wizardStepThemeInlineCode    wizardStep = "themeInlineCode"
+	wizardStepConfirm            wizardStep = "confirm"
+	wizardStepDenylistOffer      wizardStep = "denylistOffer"
+	wizardStepDenylistDone       wizardStep = "denylistDone"
 )
 
-// ConfigWizard walks the user through creating a new model configuration.
+// Select item values with a special meaning.
+const (
+	wizardInput = "__input" // switch the step to typed input
+	wizardUnset = "__unset" // leave the setting out (use the default)
+)
+
+// WizardOptions configures a ConfigWizard.
+type WizardOptions struct {
+	// Path is the settings file to write. Empty means ~/.gohome/settings.json.
+	Path string
+	// ProjectPath is the project settings file, used to check that the
+	// saved file loads together with it.
+	ProjectPath string
+	// Current is the global settings file read as a JSON object, the source
+	// of "Keep current" values. Nil means none.
+	Current map[string]json.RawMessage
+	// Repair is set when the settings file failed to load.
+	Repair *WizardRepair
+}
+
+// WizardRepair describes a settings file that failed to load.
+type WizardRepair struct {
+	LoadErr    error
+	BackupPath string
+}
+
+// ConfigWizard walks the user through creating a model configuration and
+// the common settings.
 type ConfigWizard struct {
+	opts       WizardOptions
 	step       wizardStep
 	onCancel   func()
 	onSave     func(path string)
 	outputPath string
 
-	wire       string
-	baseURL    string
-	keySource  string // "env", "literal" or "none"
-	keyValue   string
-	modelName  string
-	ctxWindow  int
-	configName string
-	sudoCache  bool
+	wire            string
+	baseURL         string
+	keySource       string // "env", "literal" or "none"
+	keyValue        string
+	modelName       string
+	ctxWindow       int
+	maxTokens       int    // 0 means the default
+	reasoningEffort string // "" means not set
+	maxTokensField  string // "" means the default (max_tokens)
+	thinking        string // "" means adaptive (the default)
+	thinkingBudget  int    // 0 means the default
+	promptCache     bool
+	configName      string
+	sudoCache       bool
+	webSearch       bool
+	webSearchURL    string
+	appendText      string // "" means no extra instructions
+	themeSelection  string // "" means the default preset
+	themeInlineCode string // "" means the default preset
 
 	selectList *SelectListComponent
 	textBuf    string
+	textApply  func(string) error // set while the step takes typed input
+	fromList   bool               // typed input was opened from the step's list
+	group      string
+	title      string
 	prompt     string
-	errMsg     string // shown under the prompt when a write fails
+	errMsg     string // shown under the prompt when a check or write fails
+	dropped    []string
 }
 
+// Dropped returns the settings from a broken file that the last save could
+// not keep, as dotted paths.
+func (w *ConfigWizard) Dropped() []string { return w.dropped }
+
 // NewConfigWizard creates a wizard starting at the wire-format selection step.
-func NewConfigWizard(onCancel func(), onSave func(path string)) *ConfigWizard {
+func NewConfigWizard(opts WizardOptions, onCancel func(), onSave func(path string)) *ConfigWizard {
 	w := &ConfigWizard{
-		onCancel: onCancel,
-		onSave:   onSave,
+		opts:       opts,
+		onCancel:   onCancel,
+		onSave:     onSave,
+		outputPath: opts.Path,
+		step:       wizardStepWire,
 	}
-	home, err := os.UserHomeDir()
-	if err == nil {
-		w.outputPath = filepath.Join(home, ".gohome", "settings.json")
+	if w.outputPath == "" {
+		if home, err := os.UserHomeDir(); err == nil {
+			w.outputPath = filepath.Join(home, ".gohome", "settings.json")
+		}
 	}
 	w.buildStep()
 	return w
 }
 
-func (w *ConfigWizard) buildStep() {
+// path returns the steps for the current choices, in order.
+func (w *ConfigWizard) path() []wizardStep {
+	p := []wizardStep{wizardStepWire, wizardStepBaseURL, wizardStepKeySource}
+	if w.keySource != "none" {
+		p = append(p, wizardStepKeyValue)
+	}
+	p = append(p, wizardStepModelName, wizardStepContextWindow, wizardStepMaxTokens)
+	if w.wire == string(config.WireOpenAI) {
+		p = append(p, wizardStepReasoningEffort, wizardStepMaxTokensField)
+	} else {
+		p = append(p, wizardStepThinking)
+		if w.thinking == "budget" {
+			p = append(p, wizardStepThinkingBudget)
+		}
+		p = append(p, wizardStepReasoningEffort, wizardStepPromptCache)
+	}
+	p = append(p, wizardStepConfigName, wizardStepSudoCache, wizardStepWebSearch)
+	if w.webSearch {
+		p = append(p, wizardStepWebSearchURL)
+	}
+	return append(p, wizardStepSystemPromptAppend, wizardStepThemeSelection, wizardStepThemeInlineCode,
+		wizardStepConfirm, wizardStepDenylistOffer, wizardStepDenylistDone)
+}
+
+// stepIndex returns the index of s in the current path, or -1.
+func (w *ConfigWizard) stepIndex(s wizardStep) int {
+	for i, p := range w.path() {
+		if p == s {
+			return i
+		}
+	}
+	return -1
+}
+
+// advance moves to the next step on the path.
+func (w *ConfigWizard) advance() {
+	p := w.path()
+	if i := w.stepIndex(w.step); i >= 0 && i+1 < len(p) {
+		w.step = p[i+1]
+	}
+	w.buildStep()
+}
+
+// back moves to the previous step, or cancels on the first step.
+func (w *ConfigWizard) back() {
+	i := w.stepIndex(w.step)
+	if i <= 0 {
+		w.onCancel()
+		return
+	}
+	w.step = w.path()[i-1]
+	w.buildStep()
+}
+
+// selectStep shows items. When the step has a current value, a "Keep
+// current" item comes first. Picking wizardInput opens typed input with
+// textPrompt and textApply. Any other item runs apply, which may return an
+// error to stay on the step, and moves on.
+func (w *ConfigWizard) selectStep(items []SelectItem, apply func(string) error, textPrompt string, textApply func(string) error) {
+	display, keep, hasKeep := w.keepFor(w.step)
+	if hasKeep {
+		items = append([]SelectItem{{Value: wizardKeep, Label: "Keep current: " + display}}, items...)
+	}
+	w.selectList = newWizardSelectList(items, func(item SelectItem) {
+		if item.Value == wizardKeep {
+			keep()
+			w.advance()
+			return
+		}
+		if item.Value == wizardInput {
+			w.openInput(textPrompt, textApply, true)
+			return
+		}
+		if err := apply(item.Value); err != nil {
+			w.errMsg = err.Error()
+			return
+		}
+		w.advance()
+	})
+	w.selectList.onCancel = w.back
+}
+
+// openInput switches the current step to typed input.
+func (w *ConfigWizard) openInput(prompt string, apply func(string) error, fromList bool) {
 	w.selectList = nil
 	w.textBuf = ""
 	w.errMsg = ""
+	w.prompt = prompt
+	w.textApply = apply
+	w.fromList = fromList
+}
+
+// unsetOr returns "" for wizardUnset, else v.
+func unsetOr(v string) string {
+	if v == wizardUnset {
+		return ""
+	}
+	return v
+}
+
+// positiveInt parses a whole number greater than 0. Underscores are allowed.
+func positiveInt(v string) (int, error) {
+	n, err := strconv.Atoi(strings.ReplaceAll(v, "_", ""))
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("enter a whole number greater than 0")
+	}
+	return n, nil
+}
+
+// effectiveMaxTokens is the max output tokens the saved model will use.
+func (w *ConfigWizard) effectiveMaxTokens() int {
+	if w.maxTokens > 0 {
+		return w.maxTokens
+	}
+	return config.DefaultMaxTokens
+}
+
+// checkBudget checks a thinking budget with the rules of
+// config.ResolveThinking.
+func (w *ConfigWizard) checkBudget(n int) error {
+	if n < config.MinThinkingBudget {
+		return fmt.Errorf("the budget must be at least %d", config.MinThinkingBudget)
+	}
+	if max := w.effectiveMaxTokens(); n >= max {
+		return fmt.Errorf("the budget must be below max output tokens (%d)", max)
+	}
+	return nil
+}
+
+// presetItems lists the theme presets, the default first.
+func presetItems(def string) []SelectItem {
+	names := make([]string, 0, len(style.Presets))
+	for name := range style.Presets {
+		if name != def {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	items := []SelectItem{{Value: wizardUnset, Label: def + " (default)", Description: string(style.Presets[def])}}
+	for _, n := range names {
+		items = append(items, SelectItem{Value: n, Label: n, Description: string(style.Presets[n])})
+	}
+	return items
+}
+
+// textOnly makes a typed-input step that stores v with set. When the step
+// has a current value, it shows a list with "Keep current" and "Enter a new
+// value" first.
+func (w *ConfigWizard) textOnly(prompt string, set func(string) error) {
+	if _, _, ok := w.keepFor(w.step); ok {
+		w.prompt = prompt
+		w.selectStep([]SelectItem{{Value: wizardInput, Label: "Enter a new value"}}, nil, prompt, set)
+		return
+	}
+	w.openInput(prompt, set, false)
+}
+
+func (w *ConfigWizard) buildStep() {
+	w.selectList = nil
+	w.textBuf = ""
+	w.textApply = nil
+	w.fromList = false
+	w.errMsg = ""
+	w.group, w.title = stepTitle(w.step)
 
 	switch w.step {
 	case wizardStepWire:
 		w.prompt = "Select wire format:"
-		items := []SelectItem{
+		w.selectStep([]SelectItem{
 			{Value: "anthropic", Label: "anthropic", Description: "Anthropic API format"},
 			{Value: "openai", Label: "openai", Description: "OpenAI-compatible format"},
-		}
-		w.selectList = newWizardSelectList(items, func(item SelectItem) {
-			w.wire = item.Value
-			w.step++
-			w.buildStep()
-		})
-		w.selectList.onCancel = w.onCancel
+		}, func(v string) error { w.wire = v; return nil }, "", nil)
 
 	case wizardStepBaseURL:
-		w.prompt = "Enter base URL (e.g. https://api.anthropic.com):"
+		w.textOnly("Enter base URL (e.g. https://api.anthropic.com):", func(v string) error { w.baseURL = v; return nil })
 
 	case wizardStepKeySource:
 		w.prompt = "How is your API key provided?"
-		items := []SelectItem{
+		w.selectStep([]SelectItem{
 			{Value: "env", Label: "Environment variable", Description: "read from an env var at runtime"},
 			{Value: "literal", Label: "Literal value", Description: "store the key directly in config"},
 			{Value: "none", Label: "No key", Description: "the server needs no key (local servers)"},
-		}
-		w.selectList = newWizardSelectList(items, func(item SelectItem) {
-			w.keySource = item.Value
-			w.keyValue = ""
-			w.step++
-			if w.keySource == "none" {
-				w.step = wizardStepModelName
-			}
-			w.buildStep()
-		})
-		w.selectList.onCancel = func() {
-			w.step--
-			w.buildStep()
-		}
+		}, func(v string) error { w.keySource, w.keyValue = v, ""; return nil }, "", nil)
 
 	case wizardStepKeyValue:
+		prompt := "Enter API key:"
 		if w.keySource == "env" {
-			w.prompt = "Enter environment variable name (e.g. ANTHROPIC_API_KEY):"
-		} else {
-			w.prompt = "Enter API key:"
+			prompt = "Enter environment variable name (e.g. ANTHROPIC_API_KEY):"
 		}
+		w.textOnly(prompt, func(v string) error { w.keyValue = v; return nil })
 
 	case wizardStepModelName:
-		w.prompt = "Enter model name (e.g. claude-sonnet-4-20250514):"
+		w.textOnly("Enter model name (e.g. claude-sonnet-4-20250514):", func(v string) error { w.modelName = v; return nil })
 
 	case wizardStepContextWindow:
-		w.prompt = "Enter the model's context window in tokens (e.g. 128000):"
+		w.textOnly("Enter the model's context window in tokens (e.g. 128000):", func(v string) error {
+			n, err := positiveInt(v)
+			if err != nil {
+				return fmt.Errorf("enter a whole number of tokens greater than 0")
+			}
+			w.ctxWindow = n
+			return nil
+		})
+
+	case wizardStepMaxTokens:
+		w.prompt = "Max output tokens per turn:"
+		w.selectStep([]SelectItem{
+			{Value: wizardUnset, Label: fmt.Sprintf("Default (%d)", config.DefaultMaxTokens), Description: "leave maxTokens unset"},
+			{Value: wizardInput, Label: "Enter a number"},
+		}, func(string) error { w.maxTokens = 0; return nil },
+			"Enter max output tokens (a whole number greater than 0):", func(v string) error {
+				n, err := positiveInt(v)
+				if err != nil {
+					return err
+				}
+				w.maxTokens = n
+				return nil
+			})
+
+	case wizardStepReasoningEffort:
+		w.prompt = "Reasoning effort (sent as output_config.effort):"
+		if w.wire == string(config.WireOpenAI) {
+			w.prompt = "Reasoning effort (sent as reasoning_effort):"
+		}
+		w.selectStep([]SelectItem{
+			{Value: wizardUnset, Label: "Not set", Description: "use the server default"},
+			{Value: "low", Label: "low"},
+			{Value: "medium", Label: "medium"},
+			{Value: "high", Label: "high"},
+		}, func(v string) error { w.reasoningEffort = unsetOr(v); return nil }, "", nil)
+
+	case wizardStepMaxTokensField:
+		w.prompt = "Request field for the output limit:"
+		w.selectStep([]SelectItem{
+			{Value: wizardUnset, Label: "max_tokens (default)", Description: "most OpenAI-compatible servers"},
+			{Value: config.MaxTokensFieldMaxCompletionTokens, Label: config.MaxTokensFieldMaxCompletionTokens, Description: "newer OpenAI models"},
+		}, func(v string) error { w.maxTokensField = unsetOr(v); return nil }, "", nil)
+
+	case wizardStepThinking:
+		w.prompt = "Thinking mode:"
+		w.selectStep([]SelectItem{
+			{Value: wizardUnset, Label: "adaptive (default)", Description: "the model decides how much to think"},
+			{Value: "budget", Label: "budget", Description: "a fixed thinking token budget"},
+			{Value: "off", Label: "off", Description: "no thinking"},
+		}, func(v string) error { w.thinking = unsetOr(v); return nil }, "", nil)
+
+	case wizardStepThinkingBudget:
+		w.prompt = "Thinking token budget:"
+		w.selectStep([]SelectItem{
+			{Value: wizardUnset, Label: fmt.Sprintf("Default (%d)", config.DefaultThinkingBudget), Description: "leave thinkingBudget unset"},
+			{Value: wizardInput, Label: "Enter a number"},
+		}, func(string) error {
+			if err := w.checkBudget(config.DefaultThinkingBudget); err != nil {
+				return err
+			}
+			w.thinkingBudget = 0
+			return nil
+		}, fmt.Sprintf("Enter the thinking budget (at least %d, below max output tokens):", config.MinThinkingBudget), func(v string) error {
+			n, err := positiveInt(v)
+			if err != nil {
+				return err
+			}
+			if err := w.checkBudget(n); err != nil {
+				return err
+			}
+			w.thinkingBudget = n
+			return nil
+		})
+
+	case wizardStepPromptCache:
+		w.prompt = "Prompt caching:"
+		w.selectStep([]SelectItem{
+			{Value: "off", Label: "Off (default)"},
+			{Value: "on", Label: "On", Description: "cache the system prompt and history between turns"},
+		}, func(v string) error { w.promptCache = v == "on"; return nil }, "", nil)
 
 	case wizardStepConfigName:
-		w.prompt = "Enter config name (key in modelConfig map, e.g. claude):"
+		w.textOnly("Enter config name (key in modelConfig map, e.g. claude):", func(v string) error { w.configName = v; return nil })
 
 	case wizardStepSudoCache:
 		w.prompt = "Cache sudo password in memory for the session?"
-		items := []SelectItem{
+		w.selectStep([]SelectItem{
 			{Value: "no", Label: "No", Description: "ask for the password on every sudo command"},
 			{Value: "yes", Label: "Yes", Description: "ask once, reuse until gohome exits"},
-		}
-		w.selectList = newWizardSelectList(items, func(item SelectItem) {
-			w.sudoCache = item.Value == "yes"
-			w.step++
-			w.buildStep()
+		}, func(v string) error { w.sudoCache = v == "yes"; return nil }, "", nil)
+
+	case wizardStepWebSearch:
+		w.prompt = "Web search:"
+		w.selectStep([]SelectItem{
+			{Value: "off", Label: "Off (default)", Description: "no web_search or web_fetch tools"},
+			{Value: "searxng", Label: "SearXNG", Description: "use your SearXNG instance"},
+		}, func(v string) error { w.webSearch = v == "searxng"; return nil }, "", nil)
+
+	case wizardStepWebSearchURL:
+		w.textOnly("Enter the SearXNG base URL (e.g. http://localhost:8080):", func(v string) error {
+			if err := (config.WebSearchConfig{Backend: "searxng", BaseURL: v}).Validate(); err != nil {
+				return err
+			}
+			w.webSearchURL = v
+			return nil
 		})
-		w.selectList.onCancel = func() {
-			w.step--
-			w.buildStep()
-		}
+
+	case wizardStepSystemPromptAppend:
+		w.prompt = "Extra instructions added to the end of the system prompt:"
+		w.selectStep([]SelectItem{
+			{Value: wizardUnset, Label: "No extra instructions"},
+			{Value: wizardInput, Label: "Add instructions", Description: "one line, saved as systemPrompt.append"},
+		}, func(string) error { w.appendText = ""; return nil },
+			"Enter the instructions (one line):", func(v string) error { w.appendText = v; return nil })
+
+	case wizardStepThemeSelection:
+		w.prompt = "Selection colour (selected entries and list rows):"
+		w.selectStep(presetItems(style.DefaultSelection), func(v string) error { w.themeSelection = unsetOr(v); return nil }, "", nil)
+
+	case wizardStepThemeInlineCode:
+		w.prompt = "Inline code colour:"
+		w.selectStep(presetItems(style.DefaultInlineCodeHighlights), func(v string) error { w.themeInlineCode = unsetOr(v); return nil }, "", nil)
 
 	case wizardStepConfirm:
 		w.rebuildConfirmStep()
 
 	case wizardStepDenylistOffer:
 		w.prompt = "Would you like to configure a shell command denylist?"
-		items := []SelectItem{
+		w.selectList = newWizardSelectList([]SelectItem{
 			{Value: "yes", Label: "Yes", Description: "add the default patterns to ~/.gohome/denylist.json"},
 			{Value: "no", Label: "No", Description: "skip denylist setup"},
-		}
-		w.selectList = newWizardSelectList(items, func(item SelectItem) {
+		}, func(item SelectItem) {
 			if item.Value == "yes" {
 				if err := w.scaffoldDenylist(); err != nil {
 					w.errMsg = "Denylist setup failed: " + err.Error()
@@ -175,6 +481,38 @@ func (w *ConfigWizard) buildStep() {
 	}
 }
 
+// stepTitles holds the header group and title of each step.
+var stepTitles = map[wizardStep][2]string{
+	wizardStepWire:               {"Model", "wire format"},
+	wizardStepBaseURL:            {"Model", "base URL"},
+	wizardStepKeySource:          {"Model", "API key"},
+	wizardStepKeyValue:           {"Model", "API key value"},
+	wizardStepModelName:          {"Model", "model name"},
+	wizardStepContextWindow:      {"Model", "context window"},
+	wizardStepMaxTokens:          {"Model", "max output tokens"},
+	wizardStepReasoningEffort:    {"Model", "reasoning effort"},
+	wizardStepMaxTokensField:     {"Model", "output limit field"},
+	wizardStepThinking:           {"Model", "thinking"},
+	wizardStepThinkingBudget:     {"Model", "thinking budget"},
+	wizardStepPromptCache:        {"Model", "prompt caching"},
+	wizardStepConfigName:         {"Model", "config name"},
+	wizardStepSudoCache:          {"Sudo", "password cache"},
+	wizardStepWebSearch:          {"Web search", "backend"},
+	wizardStepWebSearchURL:       {"Web search", "SearXNG URL"},
+	wizardStepSystemPromptAppend: {"System prompt", "extra instructions"},
+	wizardStepThemeSelection:     {"Theme", "selection colour"},
+	wizardStepThemeInlineCode:    {"Theme", "inline code colour"},
+	wizardStepConfirm:            {"Confirm", "summary"},
+	wizardStepDenylistOffer:      {"Denylist", "shell commands"},
+	wizardStepDenylistDone:       {"Denylist", "shell commands"},
+}
+
+// stepTitle returns the group and title shown in the header.
+func stepTitle(s wizardStep) (group, title string) {
+	t := stepTitles[s]
+	return t[0], t[1]
+}
+
 func (w *ConfigWizard) rebuildConfirmStep() {
 	w.prompt = w.summaryText()
 	items := []SelectItem{
@@ -193,81 +531,85 @@ func (w *ConfigWizard) rebuildConfirmStep() {
 			w.onCancel()
 		}
 	})
-	w.selectList.onCancel = func() {
-		w.step--
-		w.buildStep()
+	w.selectList.onCancel = w.back
+}
+
+// orDefault returns v, or "default" when v is empty.
+func orDefault(v string) string {
+	if v == "" {
+		return "default"
 	}
+	return v
+}
+
+func onOff(b bool) string {
+	if b {
+		return "on"
+	}
+	return "off"
 }
 
 func (w *ConfigWizard) summaryText() string {
 	var sb strings.Builder
+	line := func(label, value string) { fmt.Fprintf(&sb, "  %-13s %s\n", label+":", value) }
 	sb.WriteString("Setup summary:\n")
-	fmt.Fprintf(&sb, "  Config name:  %s\n", w.configName)
-	fmt.Fprintf(&sb, "  Wire format:  %s\n", w.wire)
-	fmt.Fprintf(&sb, "  Base URL:     %s\n", w.baseURL)
+	line("Config name", w.configName)
+	line("Wire format", w.wire)
+	line("Base URL", w.baseURL)
 	switch w.keySource {
 	case "env":
-		fmt.Fprintf(&sb, "  API key env:  %s\n", w.keyValue)
+		line("API key env", w.keyValue)
 	case "none":
-		sb.WriteString("  API key:      none\n")
+		line("API key", "none")
 	default:
-		fmt.Fprintf(&sb, "  API key:      %s\n", w.keyValue)
+		line("API key", maskKey(w.keyValue))
 	}
-	fmt.Fprintf(&sb, "  Model name:   %s\n", w.modelName)
-	fmt.Fprintf(&sb, "  Context:      %d tokens\n", w.ctxWindow)
-	sudo := "off"
-	if w.sudoCache {
-		sudo = "on"
+	line("Model name", w.modelName)
+	line("Context", fmt.Sprintf("%d tokens", w.ctxWindow))
+	maxTok := fmt.Sprintf("default (%d)", config.DefaultMaxTokens)
+	if w.maxTokens > 0 {
+		maxTok = strconv.Itoa(w.maxTokens)
 	}
-	fmt.Fprintf(&sb, "  Sudo cache:   %s\n", sudo)
+	line("Max output", maxTok)
+	if w.wire == string(config.WireOpenAI) {
+		line("Reasoning", orDefault(w.reasoningEffort))
+		line("Limit field", orDefault(w.maxTokensField))
+	} else {
+		thinking := orDefault(w.thinking)
+		if w.thinking == "budget" {
+			budget := config.DefaultThinkingBudget
+			if w.thinkingBudget > 0 {
+				budget = w.thinkingBudget
+			}
+			thinking = fmt.Sprintf("budget (%d)", budget)
+		}
+		line("Thinking", thinking)
+		line("Reasoning", orDefault(w.reasoningEffort))
+		line("Prompt cache", onOff(w.promptCache))
+	}
+	line("Sudo cache", onOff(w.sudoCache))
+	web := "off"
+	if w.webSearch {
+		web = "SearXNG at " + w.webSearchURL
+	}
+	line("Web search", web)
+	extra := "none"
+	if w.appendText != "" {
+		extra = w.appendText
+	}
+	line("Extra prompt", extra)
+	line("Selection", orDefault(w.themeSelection))
+	line("Inline code", orDefault(w.themeInlineCode))
 	return sb.String()
 }
 
-func (w *ConfigWizard) save() error {
-	mc := config.ModelConfig{
-		Wire:          config.Wire(w.wire),
-		BaseURL:       w.baseURL,
-		ModelName:     w.modelName,
-		ContextWindow: w.ctxWindow,
+// maskKey hides a literal API key except its last 4 characters.
+func maskKey(k string) string {
+	r := []rune(k)
+	if len(r) <= 4 {
+		return "****"
 	}
-	switch w.keySource {
-	case "env":
-		mc.APIKeyEnv = w.keyValue
-	case "literal":
-		mc.APIKey = w.keyValue
-	}
-
-	// Merge into the existing file: keep every other key and model config.
-	obj, err := readJSONObject(w.outputPath)
-	if err != nil {
-		return err
-	}
-	models := map[string]json.RawMessage{}
-	if raw, ok := obj["modelConfig"]; ok {
-		if err := json.Unmarshal(raw, &models); err != nil {
-			return fmt.Errorf("modelConfig in %s is not an object: %w", w.outputPath, err)
-		}
-	}
-	if models[w.configName], err = json.Marshal(mc); err != nil {
-		return err
-	}
-	if obj["modelConfig"], err = json.Marshal(models); err != nil {
-		return err
-	}
-	if obj["defaultModel"], err = json.Marshal(w.configName); err != nil {
-		return err
-	}
-	if obj["cacheSudoPassword"], err = json.Marshal(w.sudoCache); err != nil {
-		return err
-	}
-
-	if err := writeJSONObject(w.outputPath, obj); err != nil {
-		return err
-	}
-	if w.onSave != nil {
-		w.onSave(w.outputPath)
-	}
-	return nil
+	return "****" + string(r[len(r)-4:])
 }
 
 func (w *ConfigWizard) denylistPath() string {
@@ -278,7 +620,7 @@ func (w *ConfigWizard) denylistPath() string {
 // and other keys already in the file are kept.
 func (w *ConfigWizard) scaffoldDenylist() error {
 	path := w.denylistPath()
-	obj, err := readJSONObject(path)
+	obj, err := config.ReadObject(path)
 	if err != nil {
 		return err
 	}
@@ -297,68 +639,24 @@ func (w *ConfigWizard) scaffoldDenylist() error {
 			shell = append(shell, p)
 		}
 	}
-	if obj["shell"], err = marshalNoEscape(shell); err != nil {
+	if obj["shell"], err = config.MarshalNoEscape(shell); err != nil {
 		return err
 	}
-	return writeJSONObject(path, obj)
-}
-
-// readJSONObject reads the JSON object in the file at path. A missing file
-// gives an empty object. A file that is not a JSON object is an error, so the
-// caller does not overwrite it.
-func readJSONObject(path string) (map[string]json.RawMessage, error) {
-	obj := map[string]json.RawMessage{}
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return obj, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if len(bytes.TrimSpace(data)) == 0 {
-		return obj, nil
-	}
-	if err := json.Unmarshal(data, &obj); err != nil {
-		return nil, fmt.Errorf("%s is not a valid JSON object, not changed: %w", path, err)
-	}
-	if obj == nil { // the file held "null"
-		obj = map[string]json.RawMessage{}
-	}
-	return obj, nil
-}
-
-// writeJSONObject writes obj to path as indented JSON. New files and folders
-// are owner-only, since the file may hold a literal API key. Existing ones
-// keep their mode.
-func writeJSONObject(path string, obj map[string]json.RawMessage) error {
-	data, err := marshalNoEscape(obj)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	return os.WriteFile(path, data, 0o600)
-}
-
-// marshalNoEscape encodes v as indented JSON without HTML escaping, so "&"
-// stays readable in the file.
-func marshalNoEscape(v any) ([]byte, error) {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(v); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	return config.WriteObject(path, obj)
 }
 
 // Render returns the wizard UI as lines of text.
 func (w *ConfigWizard) Render(width int) []string {
 	var lines []string
-	stepNum := int(w.step) + 1
-	lines = append(lines, fmt.Sprintf("Setup Wizard (step %d/11)", stepNum))
+	if confirm, i := w.stepIndex(wizardStepConfirm), w.stepIndex(w.step); i >= 0 && i <= confirm {
+		lines = append(lines, WrapText(fmt.Sprintf("Setup Wizard (step %d/%d) · %s: %s", i+1, confirm+1, w.group, w.title), width)...)
+	} else {
+		lines = append(lines, WrapText("Setup Wizard · "+w.group, width)...)
+	}
+	if r := w.opts.Repair; r != nil {
+		lines = append(lines, WrapText(fmt.Sprintf("Settings could not be loaded: %v", r.LoadErr), width)...)
+		lines = append(lines, WrapText("Backup saved to "+r.BackupPath+". Valid settings will be kept.", width)...)
+	}
 	lines = append(lines, "")
 	lines = append(lines, WrapText(w.prompt, width)...)
 	if w.errMsg != "" {
@@ -383,39 +681,20 @@ func (w *ConfigWizard) HandleInput(msg tea.KeyMsg) tea.Cmd {
 	switch msg.Type {
 	case tea.KeyEnter:
 		val := strings.TrimSpace(w.textBuf)
-		if val == "" {
+		if val == "" || w.textApply == nil {
 			return nil
 		}
-		switch w.step {
-		case wizardStepBaseURL:
-			w.baseURL = val
-		case wizardStepKeyValue:
-			w.keyValue = val
-		case wizardStepModelName:
-			w.modelName = val
-		case wizardStepContextWindow:
-			n, err := strconv.Atoi(strings.ReplaceAll(val, "_", ""))
-			if err != nil || n <= 0 {
-				w.errMsg = "Enter a whole number of tokens greater than 0."
-				return nil
-			}
-			w.ctxWindow = n
-		case wizardStepConfigName:
-			w.configName = val
+		if err := w.textApply(val); err != nil {
+			w.errMsg = err.Error()
+			return nil
 		}
-		w.step++
-		w.buildStep()
+		w.advance()
 	case tea.KeyEsc:
-		switch {
-		case w.step == wizardStepWire:
-			w.onCancel()
-		case w.step == wizardStepModelName && w.keySource == "none":
-			w.step = wizardStepKeySource
-			w.buildStep()
-		default:
-			w.step--
-			w.buildStep()
+		if w.fromList {
+			w.buildStep() // back to the step's list
+			return nil
 		}
+		w.back()
 	case tea.KeyBackspace:
 		if len(w.textBuf) > 0 {
 			_, size := utf8.DecodeLastRuneInString(w.textBuf)

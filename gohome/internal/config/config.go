@@ -318,13 +318,18 @@ func readLayer(path string) (layer, error) {
 		}
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
+	return parseLayer(data, path)
+}
+
+// parseLayer decodes data as a settings layer. name is used in errors.
+func parseLayer(data []byte, name string) (layer, error) {
 	var l layer
 	if err := json.Unmarshal(data, &l); err != nil {
-		return nil, fmt.Errorf("invalid JSON in %s: %w", path, err)
+		return nil, fmt.Errorf("invalid JSON in %s: %w", name, err)
 	}
 	var check Settings
 	if err := json.Unmarshal(data, &check); err != nil {
-		return nil, fmt.Errorf("invalid JSON in %s: %w", path, err)
+		return nil, fmt.Errorf("invalid JSON in %s: %w", name, err)
 	}
 	return l, nil
 }
@@ -375,6 +380,12 @@ func Load(globalPath, projectPath string) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
+	return loadWithGlobal(global, globalPath, projectPath)
+}
+
+// loadWithGlobal merges the global layer (named globalName in errors) with
+// the project file at projectPath, then decodes and checks the result.
+func loadWithGlobal(global layer, globalName, projectPath string) (Settings, error) {
 	project, err := readLayer(projectPath)
 	if err != nil {
 		return Settings{}, err
@@ -386,7 +397,7 @@ func Load(globalPath, projectPath string) (Settings, error) {
 	// Keys that neither file sets keep these values.
 	s := Settings{AutoCompact: true}
 	if err := json.Unmarshal(data, &s); err != nil {
-		return Settings{}, fmt.Errorf("merge %s and %s: %w", globalPath, projectPath, err)
+		return Settings{}, fmt.Errorf("merge %s and %s: %w", globalName, projectPath, err)
 	}
 	if s.ModelConfig == nil {
 		s.ModelConfig = make(map[string]ModelConfig)

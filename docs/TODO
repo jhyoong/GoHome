@@ -10,7 +10,7 @@ Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details.
 ## Other impt
 
 1. [x] system prompt configs: split into sections (identity, tools, style, environment, append), each optional; `/systemprompt` and `--show-system-prompt` show the result (ADR-019, branch feat/system-prompt-sections).
-2. config wizard - update / override existing project/global config when there are new versions?
+2. [x] config wizard: repairs a global settings file that fails to load (backup, Keep current, carry-over), and has steps for model options, web search, system prompt and theme (ADR-020, branch feat/config-wizard-repair).
 
 ## CPU and RAM (non-render)
 

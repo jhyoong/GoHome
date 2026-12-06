@@ -303,6 +303,40 @@ func compactConfig(settings config.Settings) agent.CompactConfig {
 	}
 }
 
+// repairHint is added to a broken-settings error in headless mode.
+const repairHint = "run gohome without --prompt to repair it with the setup wizard"
+
+// startupDecision is what main does with the settings at start.
+type startupDecision struct {
+	Settings config.Settings
+	// Repair is set when the global settings file is broken: main backs it
+	// up and runs the setup wizard. Settings then holds the defaults plus
+	// the project file.
+	Repair  bool
+	LoadErr error // the error that made the global file count as broken
+}
+
+// startupPlan loads the settings and decides how to start. A broken global
+// file means repair in interactive mode, and an error with a hint in
+// headless mode. Any other failure is returned as an error.
+func startupPlan(globalPath, projectPath, modelFlag string, headless bool) (startupDecision, error) {
+	s, broken, err := config.DiagnoseStartup(globalPath, projectPath, modelFlag)
+	if err == nil {
+		return startupDecision{Settings: s}, nil
+	}
+	if !broken {
+		return startupDecision{}, err
+	}
+	if headless {
+		return startupDecision{}, fmt.Errorf("%w\n  %s", err, repairHint)
+	}
+	ps, perr := config.Load("", projectPath)
+	if perr != nil {
+		return startupDecision{}, err
+	}
+	return startupDecision{Settings: ps, Repair: true, LoadErr: err}, nil
+}
+
 // buildPrompt returns the system prompt for settings s, with the
 // environment block for cwd.
 func buildPrompt(s config.Settings, cwd string) sysprompt.Prompt {
@@ -425,10 +459,25 @@ func main() {
 		fmt.Fprintf(os.Stderr, "gohome: cannot determine global config path: %v\n", err)
 		os.Exit(1)
 	}
-	settings, err := config.Load(globalCfgPath, config.DefaultProjectPath(cwd))
+	projectCfgPath := config.DefaultProjectPath(cwd)
+	plan, err := startupPlan(globalCfgPath, projectCfgPath, *modelFlag, *prompt != "")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "gohome: config load error: %v\n", err)
+		fmt.Fprintf(os.Stderr, "gohome: config error: %v\n", err)
 		os.Exit(1)
+	}
+	settings := plan.Settings
+	var repair *tui.WizardRepair
+	var repairCurrent map[string]json.RawMessage
+	if plan.Repair {
+		backup, err := config.Backup(globalCfgPath, time.Now())
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "gohome: config error: %v\n", plan.LoadErr)
+			fmt.Fprintf(os.Stderr, "gohome: could not back up %s: %v\n", globalCfgPath, err)
+			os.Exit(1)
+		}
+		repair = &tui.WizardRepair{LoadErr: plan.LoadErr, BackupPath: backup}
+		repairCurrent, _ = config.ReadObject(globalCfgPath) // nil when not a JSON object
+		slog.Warn("settings failed to load; running the setup wizard", "err", plan.LoadErr, "backup", backup)
 	}
 
 	// Resolve model config.
@@ -438,11 +487,11 @@ func main() {
 	if cfgName == "" {
 		cfgName = settings.DefaultModel
 	}
-	needsWizard := false
+	needsWizard := plan.Repair
 	var mc config.ModelConfig
 	var client common.Client
 	mc, ok := settings.ModelConfig[cfgName]
-	if !ok {
+	if !ok && !needsWizard {
 		if len(settings.ModelConfig) == 0 && *prompt == "" {
 			needsWizard = true
 		} else if cfgName == "" {
@@ -623,12 +672,16 @@ func main() {
 	m.SetModelName(mc.ModelName)
 	// A resumed session also takes the current model config.
 	state := agent.NewSessionState(sess, writer, nil)
-	contextWindow, err := applyModelConfig(state, cfgName, mc, client)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
-		os.Exit(1)
+	// With the wizard pending there is no model yet; its save callback
+	// applies the saved model.
+	if !needsWizard {
+		contextWindow, err := applyModelConfig(state, cfgName, mc, client)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
+			os.Exit(1)
+		}
+		m.SetContextWindow(contextWindow)
 	}
-	m.SetContextWindow(contextWindow)
 	m.SetYolo(*yolo)
 
 	// Auto mode classifier. Set even when --auto is off, so /auto works.
@@ -811,9 +864,24 @@ func main() {
 		p.Quit()
 	}()
 
-	// If no model configs exist, show the setup wizard before starting the agent loop.
+	// If no model configs exist, or the global settings file is broken, show
+	// the setup wizard before starting the agent loop.
+	repairSaved := false
 	if needsWizard {
-		m.ShowStartupWizard(func(path string) {
+		opts := tui.WizardOptions{Path: globalCfgPath, ProjectPath: projectCfgPath, Current: repairCurrent, Repair: repair}
+		if repair == nil {
+			opts.Current, _ = config.ReadObject(globalCfgPath)
+		}
+		var onCancel func()
+		if repair != nil {
+			// Cancelling a repair exits with the load error, as before.
+			onCancel = func() {
+				// This runs inside the update loop, and Quit sends to that
+				// loop, so it must not block here.
+				go p.Quit()
+			}
+		}
+		m.ShowStartupWizard(opts, func(path string, dropped []string) {
 			fail := func(msg string, err error) {
 				slog.Error("setup wizard apply failed", "msg", msg, "err", err)
 				m.ShowNotice(fmt.Sprintf("%s: %v", msg, err))
@@ -825,6 +893,17 @@ func main() {
 			}
 			settings = reloaded
 			m.SetSettings(reloaded)
+			// No turn has run yet, so the new prompt and theme apply now.
+			a.Prompt = buildPrompt(reloaded, cwd)
+			promptView = sysprompt.Describe(reloaded.SystemPrompt, agent.EnvBlock(cwd))
+			m.SetTheme(reloaded.Theme)
+			if repair != nil {
+				repairSaved = true
+				if len(dropped) > 0 {
+					m.ShowNotice(fmt.Sprintf("Dropped settings that did not load: %s (see %s)", strings.Join(dropped, ", "), repair.BackupPath))
+				}
+				m.ShowNotice("Settings repaired. The model, system prompt and theme apply now; other settings (shell, web search, auto mode, compaction) apply after a restart.")
+			}
 			name := reloaded.DefaultModel
 			cfg, ok := reloaded.ModelConfig[name]
 			if !ok {
@@ -849,7 +928,7 @@ func main() {
 			m.SetModelName(cfg.ModelName)
 			m.SetConfigName(name)
 			m.SetContextWindow(ctxWin)
-		})
+		}, onCancel)
 	}
 
 	// Agent driver goroutine: REPL loop awaiting user input.
@@ -887,5 +966,12 @@ func main() {
 	if logFile != nil {
 		slog.Info("gohome exiting")
 		_ = logFile.Close()
+	}
+	// Leaving a repair without saving (Esc, Cancel or Ctrl+C) exits with the
+	// load error.
+	if repair != nil && !repairSaved {
+		fmt.Fprintf(os.Stderr, "gohome: config error: %v\n", repair.LoadErr)
+		fmt.Fprintf(os.Stderr, "gohome: backup kept at %s\n", repair.BackupPath)
+		os.Exit(1)
 	}
 }

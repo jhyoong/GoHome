@@ -193,6 +193,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ### Consequences
 
 - Running the wizard from `/config` adds or replaces one model config and makes it the default. It is safe to run on a working setup.
+- Later (ADR-020): the wizard owns more keys (web search, `systemPrompt.append`, theme and more model fields), offers current values, and repairs a global file that fails to load.
 - Key order in the saved file can change, because the file is written back from a parsed object.
 
 ---
@@ -517,3 +518,50 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Users can add instructions with `append` and keep every default.
 - Settings files with a string `systemPrompt` stop loading until they are changed to the object form.
 - The default wording is unchanged, but identity, tools and style are now separated by blank lines. Users with no `systemPrompt` get one prompt cache miss after upgrading.
+
+## ADR-020: The setup wizard repairs a broken settings file and offers current values
+
+- Date: 2026-12-06
+- Status: Implemented (branch feat/config-wizard-repair)
+- Goal: `docs/GOAL.md` goal 1 (core client)
+
+### Context
+
+- Settings change shape between versions (for example, `systemPrompt` became an object in ADR-019). A file that failed to load made gohome exit, and the user had to fix the JSON by hand.
+- The wizard asked only for one model's basics and the sudo cache. It did not show existing values.
+- The first-run wizard never opened: startup applied the empty model config before the wizard, and the `contextWindow` check exited.
+
+### Decision
+
+- **Incompatible** means anything that stops startup because of the settings: the `config.Load` error, `ResolveThinking`, `ValidateMaxTokensField`, a missing default model, or no model configured. There is no config version number. A file that loads is used as is, and unknown keys are ignored.
+- **Which file is broken** (`config.DiagnoseStartup`):
+  - The global file is tested on its own only when the merged check fails, so a setup that relies on the project file never starts a repair.
+  - The global file counts as broken when it fails to load on its own, or when its own `defaultModel` fails the checks, and only if the project file loads on its own and its model fields pass the checks.
+  - A `--model` typo, or a fault in the project file, exits with the error. A broken project file is never changed.
+- **Interactive repair:**
+  1. Copy the global file to `settings.json.bak-YYYYMMDD-HHMMSS` (0600).
+  2. Run the wizard in repair mode, with a banner that shows the error and the backup path.
+  3. On save, build the file from the wizard's values, then add each setting from the broken file one at a time (`config.CarryOver`), keeping it only if the file still loads. Settings the wizard owns are never added back. Dropped settings are listed in a notice.
+  4. Leaving without a save (Esc, Cancel or Ctrl+C) exits with the original error.
+- **Headless repair:** headless runs exit with a hint.
+- **Current values:**
+  - The wizard shows "Keep current: <value>" as the first item of each step that has a valid value in the global file, for the `defaultModel` entry (or the only entry).
+  - Literal keys are masked.
+  - Values for the other wire are not offered after a wire change.
+- **Wizard-owned keys:**
+  - the model fields it asks about, including the other wire's fields, which it removes
+  - `defaultModel` and `cacheSudoPassword`
+  - `webSearch.backend` and `webSearch.baseURL` (all of `webSearch` when off)
+  - `systemPrompt.append`
+  - `theme.selection` and `theme.inlineCodeHighlights`
+
+  Everything else is kept.
+- **Save check:** the wizard does not write a file that fails `config.LoadGlobalObject` with the project file plus `config.CheckModel`.
+- **After the startup wizard saves:** the system prompt and theme are rebuilt before the first run. After a `/config` save, changes apply on restart.
+- **First run:** startup skips `applyModelConfig` while the wizard is pending.
+
+### Consequences
+
+- Moving to a new settings shape takes one wizard run, and the values that still work are offered.
+- Key order in the saved file can change (as in ADR-007).
+- Only the model, system prompt and theme are applied after a repair save. Other carried-over settings (shell, web search tools, auto mode, compaction) apply after a restart, and a notice says so.

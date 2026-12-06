@@ -127,6 +127,8 @@ Auto-compaction automatically summarizes your conversation history when the cont
 
 ## Quickstart
 
+The easy way is to run `gohome` with no settings file. The setup wizard starts and writes `~/.gohome/settings.json` for you (see [Setup wizard](#setup-wizard)). To write the file by hand instead:
+
 ### 1. Create `~/.gohome/settings.json`
 
 ```json
@@ -351,6 +353,35 @@ export GOHOME_API_KEY=<your-key>
 Project-level settings live in `./.gohome/settings.json` and are merged on top of global settings at startup. A project file overrides only the keys it sets. A key set to `0`, `""` or `false` still overrides the global value (a `0` or `""` then means the built-in default); a `null` value counts as not set. Objects are merged field by field: a project `modelConfig` entry with only `baseURL` keeps the other fields of the global entry with the same name, and the same applies to `webSearch`, `autoMode`, `theme` and `headers`. The same applies to `retry`, both top-level and inside a model config. Lists are replaced, not merged.
 
 If `contextWarnPct` >= `contextCritPct`, or either value is outside the (0, 1] range, both are silently reset to their defaults (0.80 and 0.95).
+
+### Setup wizard
+
+The wizard runs at first start (no model configured) and from `/config`. It asks for:
+
+- **Model:**
+  - wire, base URL, API key source and value, model name, context window, max output tokens
+  - OpenAI wire: reasoning effort and `maxTokensField`
+  - Anthropic wire: thinking (and a budget in budget mode), reasoning effort and prompt caching
+  - the config name
+- **Sudo password cache.**
+- **Web search:** off, or SearXNG with a base URL.
+- **System prompt:** extra instructions, saved as `systemPrompt.append`.
+- **Theme:** selection and inline code colours.
+
+How it saves:
+- Every other setting keeps its current value, or its default.
+- When a step has a valid value in your global settings file, the first list item is `Keep current: <value>`. A literal API key is shown as `****` plus its last 4 characters.
+- The wizard writes only the global file. It sets its own keys and keeps every other key.
+- It does not save a file that would fail to load together with your project file.
+
+**A settings file that fails to load:**
+- *Interactive start:* if the global `~/.gohome/settings.json` fails to load on its own, or its own `defaultModel` fails the startup checks (an unknown `thinking` or `maxTokensField` value, or a missing entry), and the project file is fine on its own:
+  1. gohome copies it to `settings.json.bak-YYYYMMDD-HHMMSS` and opens the wizard in repair mode.
+  2. Keep current offers the values from the broken file that are still valid.
+  3. On save, the wizard's values are written first. Then every other setting from the broken file that still loads is carried over, one at a time, and a notice lists the ones that were dropped. The model, system prompt and theme apply at once. Other carried-over settings (shell, web search, auto mode, compaction) apply after a restart.
+  4. Leaving without saving (Esc on the first step, Cancel on the summary, or Ctrl+C) exits with the original error and keeps the backup.
+- *Headless:* `--prompt` exits with the error and a hint to run gohome interactively.
+- *Project file:* a project file that fails to load is never changed. gohome exits with the error.
 
 ---
 

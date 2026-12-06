@@ -72,7 +72,13 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_flags[&quot;Parse flags; --version and --config print and exit&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_modes[&quot;--auto with --yolo: usage error&lt;br/&gt;&lt;small&gt;cmd/gohome.validateModeFlags&lt;/small&gt;&quot;]
   st_approve[&quot;--approve only with --prompt; pick the headless policy&lt;br/&gt;&lt;small&gt;cmd/gohome.resolveApprove&lt;/small&gt;&quot;]
-  st_settings[&quot;Load settings: global, then project on top&lt;br/&gt;&lt;small&gt;internal/config.Load&lt;/small&gt;&quot;]
+  st_settings[&quot;Load settings: global, then project on top; check the model to start&lt;br/&gt;&lt;small&gt;internal/config.DiagnoseStartup&lt;/small&gt;&quot;]
+  st_global_broken[&quot;Merged load or model checks fail: does the global file fail on its own? No: exit with the error&lt;br/&gt;&lt;small&gt;cmd/gohome.startupPlan&lt;/small&gt;&quot;]
+  st_repair[&quot;Global file broken, interactive: back up settings.json, then run the wizard in repair mode #40;Esc exits with the error#41;&lt;br/&gt;&lt;small&gt;internal/config.Backup&lt;/small&gt;&quot;]
+  click st_repair &quot;#screen-st_repair&quot;
+  class st_repair hasScreen
+  st_broken_headless[&quot;Global file broken, headless: exit with a hint to run gohome without --prompt&lt;br/&gt;&lt;small&gt;cmd/gohome.startupPlan&lt;/small&gt;&quot;]
+  st_repair_save[&quot;Repair save: wizard values, then valid old settings one at a time; dropped ones are listed in a notice&lt;br/&gt;&lt;small&gt;internal/config.CarryOver&lt;/small&gt;&quot;]
   st_model[&quot;Pick the model config #40;--model or defaultModel#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_model_missing[&quot;No model configs and interactive: run the wizard; otherwise exit with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_validate[&quot;Check thinking and maxTokensField&lt;br/&gt;&lt;small&gt;internal/config.ResolveThinking&lt;/small&gt;&quot;]
@@ -83,7 +89,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_split[&quot;--prompt set?&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_classifier[&quot;Set up the auto classifier; apply --yolo and --auto&lt;br/&gt;&lt;small&gt;cmd/gohome.setupClassifier&lt;/small&gt;&quot;]
   st_children[&quot;Resumed: show its history and its subagent sessions&lt;br/&gt;&lt;small&gt;cmd/gohome.loadChildren&lt;/small&gt;&quot;]
-  st_wizard[&quot;First run: config wizard writes settings&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.ShowStartupWizard&lt;/small&gt;&quot;]
+  st_wizard[&quot;Config wizard writes settings; Keep current offers existing values; a save that would not load stays on Confirm&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.ShowStartupWizard&lt;/small&gt;&quot;]
   click st_wizard &quot;#screen-st_wizard&quot;
   class st_wizard hasScreen
   st_loop[&quot;Agent goroutine: wait for input, run, apply a queued session swap&lt;br/&gt;&lt;small&gt;cmd/gohome.runLoop&lt;/small&gt;&quot;]
@@ -91,7 +97,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_flags --&gt; st_modes
   st_modes --&gt; st_approve
   st_approve --&gt; st_settings
-  st_settings --&gt; st_model
+  st_settings --&gt;|ok| st_model
+  st_settings --&gt;|fails| st_global_broken
+  st_global_broken --&gt;|yes, interactive| st_repair
+  st_global_broken --&gt;|yes, headless| st_broken_headless
+  st_repair --&gt;|save| st_repair_save
+  st_repair_save --&gt; st_loop
   st_model --&gt;|not found| st_model_missing
   st_model_missing --&gt;|interactive| st_wizard
   st_model --&gt;|found| st_validate
@@ -1127,9 +1138,23 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_single --&gt;|run done| hl_exit
   hl_jsonl --&gt;|EOF or exit| hl_exit
 </pre></section>
-<section id="screen-st_wizard"><h2>First run: config wizard writes settings</h2>
+<section id="screen-st_repair"><h2>Global file broken, interactive: back up settings.json, then run the wizard in repair mode (Esc exits with the error)</h2>
+<p>Startup · <code>internal/config.Backup</code> · <a href="#area-startup">back to Startup</a></p>
+<pre class="term" style="width:80ch">Setup Wizard (step 1/17) · Model: wire format
+Settings could not be loaded: invalid JSON in /home/user/.gohome/settings.json:
+systemPrompt must be an object with optional identity, tools, style, environment
+and append fields (the plain-string form was removed)
+Backup saved to /home/user/.gohome/settings.json.bak-20261206-171205. Valid
+settings will be kept.
+
+Select wire format:
+&gt; <span style="color:#1a1b1e;background:#d4d4d4"> </span>
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f">  anthropic                                                Anthropic API format</span>
+   openai                                               OpenAI-compatible format
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-st_wizard"><h2>Config wizard writes settings; Keep current offers existing values; a save that would not load stays on Confirm</h2>
 <p>Startup · <code>internal/tui.(*Model).ShowStartupWizard</code> · <a href="#area-startup">back to Startup</a></p>
-<pre class="term" style="width:80ch">Setup Wizard (step 1/11)
+<pre class="term" style="width:80ch">Setup Wizard (step 1/17) · Model: wire format
 
 Select wire format:
 &gt; <span style="color:#1a1b1e;background:#d4d4d4"> </span>

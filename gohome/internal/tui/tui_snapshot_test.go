@@ -11,6 +11,8 @@ package tui_test
 // machines and colour profiles. No goroutines, no sleeps, no teatest.
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -337,6 +339,55 @@ func TestSnapshots(t *testing.T) {
 	t.Run("with_help_overlay", func(t *testing.T) {
 		m := newSized()
 		m.OpenHelpOverlay()
+		golden.RequireEqual(t, []byte(m.View()))
+	})
+
+	wizardCurrent := func(t *testing.T) map[string]json.RawMessage {
+		var cur map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(`{"defaultModel": "local", "modelConfig": {"local": {"wire": "openai",
+			"baseURL": "http://192.168.1.20:8000/v1", "modelName": "qwen3", "contextWindow": 128000, "reasoningEffort": "high"}},
+			"theme": {"selection": "teal"}}`), &cur); err != nil {
+			t.Fatal(err)
+		}
+		return cur
+	}
+	enter := tea.KeyMsg{Type: tea.KeyEnter}
+
+	t.Run("wizard_keep_current", func(t *testing.T) {
+		m := newSized()
+		m.ShowStartupWizard(tui.WizardOptions{Path: t.TempDir() + "/s.json", Current: wizardCurrent(t)}, nil, nil)
+		m = apply(m, enter) // keep openai
+		golden.RequireEqual(t, []byte(m.View()))
+	})
+
+	t.Run("wizard_openai_reasoning", func(t *testing.T) {
+		m := newSized()
+		m.ShowStartupWizard(tui.WizardOptions{Path: t.TempDir() + "/s.json", Current: wizardCurrent(t)}, nil, nil)
+		for range 6 { // wire, base URL, key source, model name, context window, max tokens
+			m = apply(m, enter)
+		}
+		golden.RequireEqual(t, []byte(m.View()))
+	})
+
+	t.Run("wizard_theme", func(t *testing.T) {
+		m := newSized()
+		m.ShowStartupWizard(tui.WizardOptions{Path: t.TempDir() + "/s.json", Current: wizardCurrent(t)}, nil, nil)
+		for range 12 { // up to the selection colour step
+			m = apply(m, enter)
+		}
+		golden.RequireEqual(t, []byte(m.View()))
+	})
+
+	t.Run("wizard_repair_banner", func(t *testing.T) {
+		m := newSized()
+		m.ShowStartupWizard(tui.WizardOptions{
+			Path:    "/home/user/.gohome/settings.json",
+			Current: wizardCurrent(t),
+			Repair: &tui.WizardRepair{
+				LoadErr:    errors.New("invalid JSON in /home/user/.gohome/settings.json: systemPrompt must be an object with optional identity, tools, style, environment and append fields (the plain-string form was removed)"),
+				BackupPath: "/home/user/.gohome/settings.json.bak-20261206-171205",
+			},
+		}, nil, nil)
 		golden.RequireEqual(t, []byte(m.View()))
 	})
 
