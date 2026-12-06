@@ -1225,16 +1225,21 @@ func TestSpawnResumeModelChange(t *testing.T) {
 		t.Fatalf("children = %v", children)
 	}
 	var model, cfg string
+	changes := 0
 	for _, l := range readJSONLLines(t, children[0].Path) {
 		var typ string
 		_ = json.Unmarshal(l["type"], &typ)
 		if typ == "model_change" {
+			changes++
 			_ = json.Unmarshal(l["model"], &model)
 			_ = json.Unmarshal(l["modelConfig"], &cfg)
 		}
 	}
 	if model != "model-2" || cfg != "openai" {
 		t.Errorf("model_change = %q/%q, want model-2/openai", model, cfg)
+	}
+	if changes != 1 {
+		t.Errorf("%d model_change lines, want 1", changes)
 	}
 	child, _ := session.Load(children[0].Path)
 	if child.Model != "model-2" {

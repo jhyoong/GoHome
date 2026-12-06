@@ -113,6 +113,7 @@ Steps 1 to 6 are on `refactor/v1-cleanup`, one commit each. Step 7 (the live tes
 - `session.Load` returns only the session and decodes into the named event types. The cheap partial decodes for lines a compaction replaces are kept.
 - Removed the `agentEventMsg` and `externalEditorMsg` aliases, `SessionState.SetClient` and production `headless.Frontend.ExitRequested` (both test-only), `dispatchTool`'s unused `ctx` and `handleApprovalReq`'s always-nil command.
 - Kept: `fetchFail` returning `(Result, error)`. Each failure stays a one-line return.
+- Found while checking `runChild`: resuming a subagent on a different model wrote two identical `model_change` lines, one from `resumeChild` and one from `SetModelSettings`. The `resumeChild` one is removed; a test now checks for exactly one. The task message is now saved after the model switch, not before. `Load` gives the same session either way.
 
 ### Step 4: config
 

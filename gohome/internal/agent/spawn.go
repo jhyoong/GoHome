@@ -121,12 +121,10 @@ func (a *Agent) resumeChild(ctx context.Context, parent *session.Session, task, 
 	}
 	cw.Emit(session.SubagentResumed{ParentToolUseID: child.ParentToolUseID})
 
-	// The child runs on the parent's current model. Record a switch so a
-	// later load of the child file shows the model it last used.
+	// The child runs on the parent's current model. runChild records a
+	// switch (SetModelSettings writes model_change), so a later load of the
+	// child file shows the model it last used.
 	ms := a.State.ModelSettings()
-	if child.Model != ms.Name || child.ModelConfig != ms.ConfigName {
-		cw.Emit(session.ModelChange{Model: ms.Name, ModelConfig: ms.ConfigName})
-	}
 
 	return a.runChild(ctx, parent, child, cw, ms, a.Prompt.WithIdentity(child.SystemPrompt), task, true)
 }
