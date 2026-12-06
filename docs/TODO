@@ -4,6 +4,9 @@ Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details.
 
 ## Impt
 
+- [x] Shortcut for auto mode: Shift+Tab toggles it (branch feat/auto-shortcut-view-keys).
+- [x] Ctrl+Left/Right on Mac: macOS keeps these for Spaces. Ctrl+Shift+Left/Right added. Needs a manual check in VS Code on Mac.
+
 ## Other impt
 
 1. system prompt configs: when manual system prompt provided, what about core instructions and tool usage etc? should this be split into different sections? how would the defautl system prompt be utilized? what gets replaced? (See also 121: a subagent `system_prompt` replaces the child's whole base prompt.)

@@ -480,7 +480,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ### Decision
 
 - Mouse capture is always on. There is no idle timeout. Text selection uses a modifier key that depends on the terminal (README, "Mouse and text selection"). `/mouse` turns capture off until you run `/mouse` again.
-- Enter on a subagent line opens its view. Left, with an empty editor, goes back. Ctrl+Left and Ctrl+Right cycle through sessions. Each view keeps its own cursor and scroll position.
+- Enter on a subagent line opens its view. Left, with an empty editor, goes back. Ctrl+Left and Ctrl+Right cycle through sessions. Ctrl+Shift+Left and Ctrl+Shift+Right do the same, because macOS keeps Ctrl+Left/Right for switching Spaces (added later). Each view keeps its own cursor and scroll position.
 - Esc only cancels (a run, an approval prompt, an overlay). It never leaves a subagent view.
 - There are no live token estimates. The spinner shows the step and elapsed time. Token counts come from server usage and include cache read and write tokens, in the status bar, `/tokens` and warnings.
 

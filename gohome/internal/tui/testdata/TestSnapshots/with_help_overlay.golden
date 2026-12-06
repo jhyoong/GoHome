@@ -6,8 +6,9 @@ Keyboard shortcuts
   Ctrl+A / E    Start / end of input line
   Ctrl+D        Pop last queued message
   Ctrl+H        Show this help
-  Ctrl+Right    Focus next session
-  Ctrl+Left     Focus prev session
+  Ctrl+Right    Focus next session (Mac: Ctrl+Shift+Right)
+  Ctrl+Left     Focus prev session (Mac: Ctrl+Shift+Left)
+  Shift+Tab     Toggle AUTO mode
   PgUp/PgDown   Scroll chat (or this help)
   Up/Down       Move timeline cursor / scroll this help
   Enter         Submit input / toggle tool detail / open subagent
@@ -17,6 +18,5 @@ Keyboard shortcuts
   Tab           Autocomplete / confirm file search
   Esc           Close overlay / dismiss file search
   @             File search
-
 Esc to close · Press down for more
 main · ? · ░░░░░░░░░░ 0/128.0k (0%)
