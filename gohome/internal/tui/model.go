@@ -58,6 +58,11 @@ type TimelineEntry struct {
 	// the end of the last streamed delta, until the next delta completes it.
 	streamTail string
 
+	// stream builds Text while it streams. It is a pointer because entries
+	// are copied by value. appendStreamText rebuilds it whenever it no
+	// longer matches Text.
+	stream *strings.Builder
+
 	cachedLines      []string
 	cachedWidth      int
 	cachedExpanded   bool

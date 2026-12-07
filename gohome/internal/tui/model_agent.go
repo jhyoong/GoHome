@@ -393,7 +393,15 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 // dropped instead of held, so it cannot grow and be rescanned without bound.
 func appendStreamText(e *TimelineEntry, delta string) {
 	clean, rest := sanitizeStream(e.streamTail + delta)
-	e.Text += clean
+	// e.Text is copied by value and may be replaced, so the builder is
+	// trusted only while it still holds exactly e.Text. The comparison is
+	// cheap in the common case: both strings share one data pointer.
+	if e.stream == nil || e.stream.String() != e.Text {
+		e.stream = new(strings.Builder)
+		e.stream.WriteString(e.Text)
+	}
+	e.stream.WriteString(clean)
+	e.Text = e.stream.String()
 	if len(rest) > maxStreamTail {
 		rest = ""
 	}
