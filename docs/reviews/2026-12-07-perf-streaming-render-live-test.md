@@ -42,7 +42,11 @@ BenchmarkStreamingRender/incremental-10  	     100	  10595693 ns/op
 BenchmarkAppendStreamText-10             	12487257	        93.93 ns/op	     137 B/op	       1 allocs/op
 ```
 
-The AppendStreamText numbers differ from the Task 9 line because the iteration count is much higher, so the builder growth is averaged over many more appends. Both are far below the 51194 ns/op before.
+Like-for-like with Task 9 (`-benchtime 2000x`, HEAD): 458.1 ns/op, 1210 B/op, 1 allocs/op, against 417.1 ns/op for the Task 9 run and 51194 ns/op before. The default-benchtime AppendStreamText line above is a different workload: the benchmark never resets the entry, so at 12.5 million iterations it grows by about 250 MB. Do not compare it with the 2000x lines.
+
+```
+BenchmarkAppendStreamText-10    	    2000	       458.1 ns/op	    1210 B/op	       1 allocs/op
+```
 
 ## Static checks
 
@@ -57,10 +61,10 @@ The AppendStreamText numbers differ from the Task 9 line because the iteration c
 
 | Run | Result |
 |---|---|
-| First run, alone with headless runs in parallel | Timed out at 600 s (panic is the test timeout dump in the SSE reader). Not repeated on the base: it was my load, see below. |
+| First run, in parallel with headless runs | Timed out at 600 s (panic is the test timeout dump in the SSE reader). Not repeated on the base. Cause inferred, not measured: it passed when re-run alone. |
 | Second run, nothing else running | Pass, 305 s. All tests pass; `TestE2EWebSearchSearXNG` skipped (no SearXNG configured). |
 
-The first run shared the single local endpoint with the headless script. The same run passed alone, so I count this as load on the endpoint, not a branch bug.
+The first run shared the single local endpoint with the headless script. The same run passed alone, so the likely cause is load on the endpoint (inferred, not measured).
 
 ## Headless
 
@@ -87,7 +91,7 @@ Main view. Prompt asked for a guide of at least 25000 characters with Go code bl
 - Flicker or blank frames: every capture had the status bar and a filled body; none was blank or partial.
 - Stuck frame: with the spinner line removed, all 95 consecutive captures were different. No frame repeated while the model was generating.
 - Final screen against the JSONL: the last visible text of the screen matches the end of the reply (`## 24. Pattern Reference`, table row `| Pattern | Shape | Terminates via | Failure`).
-- Fresh redraw: `--resume` in the same dir shows the same tail. The only differences are the live TPS footer line, the cursor marker on the last entry, and one line of scroll offset.
+- Fresh redraw: `--resume` in the same dir shows the same tail. The only differences are the live TPS footer line, the cursor marker on the last entry, and the top line differs by one (the screen scroll position was not controlled).
 
 Subagent view. Prompt asked the model to call the subagent tool once for a long answer (approved with `1`, then Ctrl+Right to focus the subagent).
 
@@ -98,10 +102,10 @@ Subagent view. Prompt asked the model to call the subagent tool once for a long 
 
 Not a full-scrollback comparison: tmux only captures the visible screen, so I compared the visible tail and the resume redraw, not every line of the reply. Flicker at frame level cannot be seen through `capture-pane`; it shows only as blank or partial captures, and there were none.
 
+## Item 98 comment fix
+
+The `Frontend.Emit` doc comment fix named in item 98 was done in Task 12 (`gohome/internal/tui/frontend.go`).
+
 ## Bugs found
 
 None in this branch. Not tested here: the approval, model switch and mouse selection checks from the skill (not changed by this branch), the Windows Terminal and iTerm2 checks, a base-binary comparison of the streaming run (not needed, nothing failed).
-
-## Scratch
-
-`/tmp/gh-bin.BptU`, `/tmp/gh-tui.rncJ` (sessions in `~/.gohome/sessions/gh-tui.rncJ-7c2d54`), `/tmp/gh-work.*`, `/tmp/gh-proj.QAn4`, `/tmp/gh-proj.5WAn`, `/tmp/t13-cap` (captures). The base worktree is removed and the tmux sessions are killed.
