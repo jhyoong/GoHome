@@ -19,7 +19,7 @@ Plan and findings: `docs/reviews/2026-12-07-cleanup-and-refactor.md` (branch `re
 - [x] 103. Remove the dead code list.
 - [x] 104. CI: `-race`, e2e compile check, `go mod tidy` check, `govulncheck`, tests in the release workflow, smaller size guard.
 - [x] Small cleanups from the review: test-only TUI methods, one "add user message" helper, `session.Load` returns only the session, old aliases and unused parameters.
-- [ ] Live test of the branch (`gohome-full-test`) before merge.
+- [x] Live test of the branch: `docs/reviews/2026-12-07-refactor-v1-cleanup-live-test.md`. Go raised to 1.26.11 for two govulncheck findings.
 
 ## UI: what is left (GOAL.md item 8)
 

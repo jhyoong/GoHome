@@ -84,7 +84,7 @@ One branch (`refactor/v1-cleanup`), one commit per step. Each step must pass `go
 
 ## Results
 
-Steps 1 to 6 are on `refactor/v1-cleanup`, one commit each. Step 7 (the live test) is not done yet. Every step passed `go vet`, `go vet -tags e2e`, `golangci-lint`, `go test -race` (all packages, macOS) and the flowchart and gallery check.
+Steps 1 to 6 are on `refactor/v1-cleanup`, one commit each. Step 7, the live test, passed: `docs/reviews/2026-12-07-refactor-v1-cleanup-live-test.md`. It also raised Go to 1.26.11, because govulncheck found two reachable standard library vulnerabilities on 1.26.9 (on `main` too). Every step passed `go vet`, `go vet -tags e2e`, `golangci-lint`, `go test -race` (all packages, macOS) and the flowchart and gallery check.
 
 ### Size and complexity
 
@@ -98,7 +98,7 @@ Steps 1 to 6 are on `refactor/v1-cleanup`, one commit each. Step 7 (the live tes
 - New `checks` job: `go mod tidy -diff`, `go vet -tags e2e`, `govulncheck` and the generated docs check (moved from the test job).
 - `release.yml`: a test job (`go vet`, `go test` on all three systems) runs before the build. The CI workflow is not reused through `workflow_call`, because the release job downloads every artifact in the run and would pick up the CI binaries too.
 - `.github/scripts/size-guard.sh` replaces three copies of the size check. Limit 20 MB. Checked with the four current builds (largest 19124 KB) and a 21 MB file (fails).
-- Not run locally: `govulncheck` (downloading it was blocked in this session). The first CI run will show its result.
+- `govulncheck` found two standard library vulnerabilities on Go 1.26.9 (GO-2026-6859, GO-2026-6809). Go is now 1.26.11, and govulncheck finds none.
 
 ### Step 2: dead code (103)
 
@@ -139,4 +139,3 @@ Steps 1 to 6 are on `refactor/v1-cleanup`, one commit each. Step 7 (the live tes
 ### Follow-ups
 
 - 128 (new): split the long TUI handlers as part of the v2 migration (57).
-- Live test with `gohome-full-test` before merge (step 7).
