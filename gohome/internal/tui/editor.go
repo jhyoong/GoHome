@@ -462,7 +462,7 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	case "left":
 		e.desiredCol = -1
 		if e.cursorCol > 0 {
-			e.cursorCol--
+			e.cursorCol = prevGrapheme(e.lines[e.cursorLine], e.cursorCol)
 		} else if e.cursorLine > 0 {
 			e.cursorLine--
 			e.cursorCol = utf8.RuneCountInString(e.lines[e.cursorLine])
@@ -474,7 +474,7 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		e.desiredCol = -1
 		lineLen := utf8.RuneCountInString(e.lines[e.cursorLine])
 		if e.cursorCol < lineLen {
-			e.cursorCol++
+			e.cursorCol = nextGrapheme(e.lines[e.cursorLine], e.cursorCol)
 		} else if e.cursorLine < len(e.lines)-1 {
 			e.cursorLine++
 			e.cursorCol = 0
@@ -509,11 +509,12 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		e.desiredCol = -1
 		if e.cursorCol > 0 {
 			line := []rune(e.lines[e.cursorLine])
-			newLine := make([]rune, 0, len(line)-1)
-			newLine = append(newLine, line[:e.cursorCol-1]...)
+			start := prevGrapheme(e.lines[e.cursorLine], e.cursorCol)
+			newLine := make([]rune, 0, len(line))
+			newLine = append(newLine, line[:start]...)
 			newLine = append(newLine, line[e.cursorCol:]...)
 			e.lines[e.cursorLine] = string(newLine)
-			e.cursorCol--
+			e.cursorCol = start
 		} else if e.cursorLine > 0 {
 			// Join with previous line.
 			prev := e.lines[e.cursorLine-1]
@@ -530,9 +531,10 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		e.desiredCol = -1
 		line := []rune(e.lines[e.cursorLine])
 		if e.cursorCol < len(line) {
-			newLine := make([]rune, 0, len(line)-1)
+			end := nextGrapheme(e.lines[e.cursorLine], e.cursorCol)
+			newLine := make([]rune, 0, len(line))
 			newLine = append(newLine, line[:e.cursorCol]...)
-			newLine = append(newLine, line[e.cursorCol+1:]...)
+			newLine = append(newLine, line[end:]...)
 			e.lines[e.cursorLine] = string(newLine)
 		} else if e.cursorLine < len(e.lines)-1 {
 			// Join with next line.
