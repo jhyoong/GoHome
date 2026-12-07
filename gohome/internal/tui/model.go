@@ -250,6 +250,8 @@ type Model struct {
 	renderThrottleMs int
 	lastRenderTime   time.Time
 	renderPending    bool
+	// throttleArmed is true while a renderThrottleMsg tick is scheduled.
+	throttleArmed bool
 
 	// lastView is the most recent View output. While renderPending is set,
 	// View returns it instead of re-rendering so throttled deltas cost nothing.
@@ -696,6 +698,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case renderThrottleMsg:
+		m.throttleArmed = false
 		m.lastRenderTime = time.Now()
 		m.rebuildViewport()
 

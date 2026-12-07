@@ -357,9 +357,9 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 	case msg.SessionID != m.focused:
 		// The focused view shows nothing that changes with another
 		// session's streamed text (subagent lines use tool counts, usage and
-		// stats), so View keeps the last frame. The spinner tick, which a
-		// delta always schedules while the spinner runs, or any other
-		// message clears this.
+		// stats), so View keeps the last frame. A delta starts the spinner,
+		// so the spinner tick it schedules clears this; any other message
+		// does too.
 		m.renderPending = true
 	}
 
@@ -375,8 +375,11 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 			if elapsed < threshold {
 				// Defer the redraw: View reuses the last frame until the
 				// throttle tick (or any other message) clears renderPending.
-				if !m.renderPending {
-					m.renderPending = true
+				// The tick is tracked apart from renderPending, which a
+				// background delta also sets.
+				m.renderPending = true
+				if !m.throttleArmed {
+					m.throttleArmed = true
 					remaining := threshold - elapsed
 					return tea.Batch(dequeued, spinnerCmd, tea.Tick(remaining, func(time.Time) tea.Msg {
 						return renderThrottleMsg{}
