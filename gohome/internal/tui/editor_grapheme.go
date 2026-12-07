@@ -36,3 +36,22 @@ func nextGrapheme(line string, col int) int {
 	}
 	return pos
 }
+
+// cluster is one grapheme cluster with its rune count and terminal width.
+type cluster struct {
+	runes int
+	width int
+	space bool // the cluster is a single space
+}
+
+// graphemeClusters splits line into grapheme clusters.
+func graphemeClusters(line string) []cluster {
+	var out []cluster
+	rest := line
+	for rest != "" {
+		c, r, w, _ := uniseg.FirstGraphemeClusterInString(rest, -1)
+		out = append(out, cluster{runes: utf8.RuneCountInString(c), width: w, space: c == " "})
+		rest = r
+	}
+	return out
+}

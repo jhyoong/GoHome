@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to items by number. New items take the next free number (next: 131).
+Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to items by number. New items take the next free number (next: 132).
 
 ## Safety and guard
 
@@ -36,10 +36,10 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 ## TUI
 
 54. **Multi-line paste on Windows submits only the first line.** Bubble Tea v1's Windows console input never set `Paste`, so each pasted Enter submitted. The branch is now on Bubble Tea v2. Still needs a check on Windows Terminal: pending in `docs/reviews/2026-12-07-feat-bubbletea-v2-live-test.md`.
-55. **The editor works per rune, not per grapheme.** ZWJ emoji and combining marks are split by cursor movement and Backspace. Needs a rewrite of the editor's cursor model.
 127. **The editor hides the character after a pasted ESC.** On Bubble Tea v2 the paste arrives complete and the editor value keeps it, but `sanitizeText` (editor draw path) drops the ESC and the next character as if they were a 2-byte escape sequence: `X<ESC>QQ Y` shows as `XQ Y`, `echo a<ESC>b tail` as `echo a tail`. Seen 2026-12-07 in tmux. Drop only the ESC, or show it as visible text like `showControls` (`\x1b`). Still to check on Windows Terminal. See `docs/reviews/2026-12-07-feat-bubbletea-v2-live-test.md`.
 129. **The windows/amd64 binary is close to the size guard.** It is about 20250 KB against the 20480 KB guard in `.github/scripts/size-guard.sh`. The Bubble Tea v2 port added about 1144 KB. Any new dependency needs a decision first.
 130. **Ctrl+Backspace on Windows Terminal opens help.** It sends 0x08, which Bubble Tea v2 reads as ctrl+h and the editor treats as help. Bubble Tea v1 treated it as Backspace.
+131. **A skin-tone emoji can vanish in tmux at a narrow width.** In tmux (50 columns wide, resized to 14), the editor line `abcd`+family+`ef `+thumbs-up with skin tone+` `+flag showed no thumbs-up, though `Editor.Render` returns it. The border stayed straight. Likely the Bubble Tea v2 renderer or tmux measures the cluster differently from `uniseg`. Check in iTerm2 and with the renderer.
 
 ## Structure and CI
 

@@ -1,9 +1,12 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/rivo/uniseg"
 
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
@@ -75,5 +78,61 @@ func TestEditorCombiningMarkTyped(t *testing.T) {
 	e.HandleInput(tea.KeyPressMsg{Code: tea.KeyLeft})
 	if e.cursorCol != 0 {
 		t.Errorf("cursorCol = %d, want 0", e.cursorCol)
+	}
+}
+
+func TestWrapLineKeepsGraphemesWhole(t *testing.T) {
+	line := strings.Repeat(testFamily, 10)
+	rows := wrapLine(line, 0, 5)
+	runes := []rune(line)
+	total := 0
+	for _, r := range rows {
+		if r.runeLen%5 != 0 || r.startCol%5 != 0 {
+			t.Errorf("row splits a cluster: %+v", r)
+		}
+		if w := uniseg.StringWidth(string(runes[r.startCol : r.startCol+r.runeLen])); w > 5 {
+			t.Errorf("row width %d > 5", w)
+		}
+		total += r.runeLen
+	}
+	if total != len(runes) {
+		t.Errorf("rows cover %d runes, want %d", total, len(runes))
+	}
+}
+
+func TestWrapNarrowWithEmojiAtBoundary(t *testing.T) {
+	e := NewEditor(6, 24)
+	e.SetValue("abcd" + testFamily + "ef")
+	for _, l := range e.Render(6) {
+		if strings.Contains(l, "\u200d") && !strings.Contains(l, testFamily) {
+			t.Errorf("row splits family: %q", l)
+		}
+		if w := ansi.StringWidth(l); w > 6 {
+			t.Errorf("row width %d > 6: %q", w, l)
+		}
+	}
+}
+
+func TestRenderCursorCoversWholeGrapheme(t *testing.T) {
+	got := renderCursorInRow("a"+testFamily+"b", 1)
+	want := "a\x1b[7m" + testFamily + "\x1b[0m" + "b"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestUpDownLandOnGraphemeBoundary(t *testing.T) {
+	e := NewEditor(7, 24)
+	e.SetValue(strings.Repeat(testFamily, 6))
+	e.Render(7) // wrap width 6: three clusters per row
+	e.HandleInput(tea.KeyPressMsg{Code: tea.KeyHome})
+	e.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
+	if e.cursorCol != 15 {
+		t.Fatalf("after Down cursorCol = %d, want 15", e.cursorCol)
+	}
+	e.HandleInput(tea.KeyPressMsg{Code: tea.KeyRight})
+	e.HandleInput(tea.KeyPressMsg{Code: tea.KeyUp})
+	if e.cursorCol%5 != 0 {
+		t.Errorf("after Up cursorCol = %d, not a cluster boundary", e.cursorCol)
 	}
 }
