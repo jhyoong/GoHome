@@ -63,3 +63,6 @@ func (ms *ModelSelectorComponent) Render(width int) []string {
 func (ms *ModelSelectorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	return ms.list.HandleInput(msg)
 }
+
+// HandlePaste adds pasted text to the filter, as if it were typed.
+func (ms *ModelSelectorComponent) HandlePaste(text string) { ms.list.HandlePaste(text) }

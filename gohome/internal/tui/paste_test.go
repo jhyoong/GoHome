@@ -190,3 +190,38 @@ func TestPasteIntoWizardAndSelectList(t *testing.T) {
 		t.Errorf("select list selection: typed %d, pasted %d", typedList.selected, pastedList.selected)
 	}
 }
+
+// A paste into the /resume and /model filters filters the list like typing.
+func TestPasteIntoResumeAndModelFilters(t *testing.T) {
+	t.Run("resume", func(t *testing.T) {
+		typed, pasted := NewSessionBrowser(sampleListings()), NewSessionBrowser(sampleListings())
+		for _, r := range "login" {
+			typed.HandleInput(tuitest.Text(string(r)))
+		}
+		m := pasteModel()
+		m.activeModal = pasted
+		paste(m, "login")
+		if pasted.list.query != "login" || pasted.list.query != typed.list.query {
+			t.Fatalf("typed %q, pasted %q", typed.list.query, pasted.list.query)
+		}
+		if len(pasted.list.filtered) != 1 || len(typed.list.filtered) != 1 {
+			t.Fatalf("filtered: typed %d, pasted %d", len(typed.list.filtered), len(pasted.list.filtered))
+		}
+	})
+	t.Run("model", func(t *testing.T) {
+		typed := NewModelSelector(sampleModelConfigs(), "none")
+		pasted := NewModelSelector(sampleModelConfigs(), "none")
+		for _, r := range "gpt" {
+			typed.HandleInput(tuitest.Text(string(r)))
+		}
+		m := pasteModel()
+		m.activeModal = pasted
+		paste(m, "gpt")
+		if pasted.list.query != "gpt" || pasted.list.query != typed.list.query {
+			t.Fatalf("typed %q, pasted %q", typed.list.query, pasted.list.query)
+		}
+		if len(pasted.list.filtered) != 1 || len(typed.list.filtered) != 1 {
+			t.Fatalf("filtered: typed %d, pasted %d", len(typed.list.filtered), len(pasted.list.filtered))
+		}
+	})
+}

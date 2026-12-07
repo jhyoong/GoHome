@@ -111,3 +111,6 @@ func relativeTime(t time.Time) string {
 		return fmt.Sprintf("%dw ago", int(d.Hours()/(24*7)))
 	}
 }
+
+// HandlePaste adds pasted text to the filter, as if it were typed.
+func (sb *SessionBrowserComponent) HandlePaste(text string) { sb.list.HandlePaste(text) }
