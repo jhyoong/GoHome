@@ -37,7 +37,7 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 
 54. **Multi-line paste on Windows submits only the first line.** Bubble Tea v1's Windows console input never set `Paste`, so each pasted Enter submitted. The branch is now on Bubble Tea v2. Still needs a check on Windows Terminal: pending in `docs/reviews/2026-12-07-feat-bubbletea-v2-live-test.md`.
 55. **The editor works per rune, not per grapheme.** ZWJ emoji and combining marks are split by cursor movement and Backspace. Needs a rewrite of the editor's cursor model.
-127. **A pasted ESC byte is drawn raw in the editor.** On Bubble Tea v2 the paste arrives complete (`X<ESC>QQ Y` reaches the editor intact), but the editor draws the raw ESC, so the terminal swallows the next character and a raw ESC can change the terminal. Seen 2026-12-07 in tmux. Strip or escape control characters on draw. Still to check on Windows Terminal. See `docs/reviews/2026-12-07-feat-bubbletea-v2-live-test.md`.
+127. **The editor hides the character after a pasted ESC.** On Bubble Tea v2 the paste arrives complete and the editor value keeps it, but `sanitizeText` (editor draw path) drops the ESC and the next character as if they were a 2-byte escape sequence: `X<ESC>QQ Y` shows as `XQ Y`, `echo a<ESC>b tail` as `echo a tail`. Seen 2026-12-07 in tmux. Drop only the ESC, or show it as visible text like `showControls` (`\x1b`). Still to check on Windows Terminal. See `docs/reviews/2026-12-07-feat-bubbletea-v2-live-test.md`.
 
 ## Structure and CI
 
