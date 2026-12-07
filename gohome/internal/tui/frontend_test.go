@@ -311,26 +311,68 @@ func TestApprovalComesAfterEarlierDeltas(t *testing.T) {
 }
 
 // TestDeltaEmitDoesNotBlock verifies that delta Emits return while the TUI
-// is stuck in Update.
+// is stuck in Update and a timer flush is stuck in Send.
 func TestDeltaEmitDoesNotBlock(t *testing.T) {
 	block := make(chan struct{})
 	spy := msgSpy{got: make(chan tea.Msg, 1024), block: block}
 	f, _, _ := startSpy(t, spy)
 	defer close(block)
 
+	// Two sessions give two messages: the spy blocks in Update on the
+	// first, so the flush is stuck in Send on the second.
+	f.Emit("a", tokenDelta("a", "1"))
+	f.Emit("b", tokenDelta("b", "2"))
+	time.Sleep(3 * deltaFlushInterval)
+
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		for range 1000 {
 			f.Emit("main", tokenDelta("main", "a"))
-			time.Sleep(10 * time.Microsecond)
 		}
 	}()
 	select {
 	case <-done:
-	case <-time.After(time.Second):
-		t.Fatal("1000 delta Emits did not return within 1 s")
+	case <-time.After(5 * time.Second):
+		t.Fatal("1000 delta Emits did not return within 5 s")
 	}
+}
+
+// TestApprovalAfterDeltaWhileFlushBlocked verifies the order rule when a
+// timer flush holds sendMu: a delta emitted before RequestApproval still
+// reaches the TUI first.
+func TestApprovalAfterDeltaWhileFlushBlocked(t *testing.T) {
+	block := make(chan struct{})
+	spy := msgSpy{got: make(chan tea.Msg, 16), block: block}
+	f, _, _ := startSpy(t, spy)
+
+	// The spy blocks on "1", so the flush holds sendMu in Send of "2".
+	f.Emit("a", tokenDelta("a", "1"))
+	f.Emit("b", tokenDelta("b", "2"))
+	time.Sleep(3 * deltaFlushInterval)
+
+	f.Emit("main", tokenDelta("main", "x"))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = f.RequestApproval(ctx, guard.ApprovalRequest{SessionID: "main", Tool: "shell"})
+	}()
+	time.Sleep(3 * deltaFlushInterval)
+	close(block)
+
+	for _, want := range []string{"1", "2", "x"} {
+		if msg, ok := nextMsg(t, spy.got).(AgentEventMsg); !ok || msg.Ev.TextDelta != want {
+			t.Fatalf("got %+v, want the delta %q", msg, want)
+		}
+	}
+	req, ok := nextMsg(t, spy.got).(ApprovalReqMsg)
+	if !ok {
+		t.Fatalf("got %T, want ApprovalReqMsg", req)
+	}
+	req.Reply <- guard.ApprovalDecision{Outcome: guard.AllowOnce}
+	<-done
 }
 
 // TestEmitAfterQuit verifies that Emit returns without a panic once the
@@ -357,5 +399,32 @@ func TestEmitAfterQuit(t *testing.T) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatal("Emit blocked after quit")
+	}
+
+	// The armed flush must run and return: flushArmed goes false when it
+	// takes pending, and sendMu is free once its Send calls have returned.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		f.mu.Lock()
+		armed := f.flushArmed
+		f.mu.Unlock()
+		if !armed {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("flush timer did not run after quit")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	locked := make(chan struct{})
+	go func() {
+		f.sendMu.Lock()
+		defer f.sendMu.Unlock()
+		close(locked)
+	}()
+	select {
+	case <-locked:
+	case <-time.After(2 * time.Second):
+		t.Fatal("flush still holds sendMu after quit")
 	}
 }

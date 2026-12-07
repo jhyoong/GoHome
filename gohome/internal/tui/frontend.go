@@ -86,8 +86,10 @@ func (f *Frontend) SetProgram(p *tea.Program) {
 // Emit implements agent.Frontend. It is safe to call concurrently. Token and
 // thinking deltas are merged and sent every 16 ms, so they do not wait for
 // the TUI. Any other event first sends the waiting deltas, then waits until
-// the TUI takes it. After the program has quit, tea.Program.Send returns at
-// once, so Emit never blocks then.
+// the TUI takes it. Once Run has cancelled the program's context (on its way
+// out, after the event loop ends), tea.Program.Send returns at once, so after
+// Run returns Emit does not block. In the short gap between the end of the
+// event loop and that cancel, a non-delta Emit can wait until the cancel.
 func (f *Frontend) Emit(sessionID string, ev agent.Event) {
 	if f.prog == nil {
 		return
