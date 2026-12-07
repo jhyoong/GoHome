@@ -168,11 +168,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ui_at &quot;#screen-ui_at&quot;
   class ui_at hasScreen
   ui_ext[&quot;Ctrl+G: write the prompt in an external editor&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.openExternalEditor&lt;/small&gt;&quot;]
-  ui_enter[&quot;Enter&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
-  ui_toggle[&quot;Empty editor: expand or collapse the selected tool or thinking entry&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
-  ui_readonly[&quot;Finished subagent view or replaced session: read-only&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
-  ui_child[&quot;Running subagent view: steer the subagent&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
-  ui_busy[&quot;Main run active: steer #40;one waits, shown as Pending until the model reads it#41;, else queue #40;max 10#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
+  ui_enter[&quot;Enter&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleEnter&lt;/small&gt;&quot;]
+  ui_toggle[&quot;Empty editor: expand or collapse the selected tool or thinking entry&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.activateSelectedEntry&lt;/small&gt;&quot;]
+  ui_readonly[&quot;Finished subagent view or replaced session: read-only&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.submitText&lt;/small&gt;&quot;]
+  ui_child[&quot;Running subagent view: steer the subagent&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.steerChild&lt;/small&gt;&quot;]
+  ui_busy[&quot;Main run active: steer #40;one waits, shown as Pending until the model reads it#41;, else queue #40;max 10#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.steerOrQueue&lt;/small&gt;&quot;]
   click ui_busy &quot;#screen-ui_busy&quot;
   class ui_busy hasScreen
   ui_send[&quot;Idle: send to the agent&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.sendInputCmd&lt;/small&gt;&quot;]
@@ -955,7 +955,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   s_view[&quot;Enter on a subagent line #40;or Ctrl+Right / Ctrl+Left#41; opens the child's own view: session ID, task, its calls, and what it returned. Each view keeps its own cursor and scroll position&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.setFocus&lt;/small&gt;&quot;]
   click s_view &quot;#screen-s_view&quot;
   class s_view hasScreen
-  s_view_none[&quot;Enter on a subagent line with no child view: status says #quot;This subagent has not started yet#quot; while waiting, #quot;This subagent did not start#quot; when skipped&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
+  s_view_none[&quot;Enter on a subagent line with no child view: status says #quot;This subagent has not started yet#quot; while waiting, #quot;This subagent did not start#quot; when skipped&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.activateSelectedEntry&lt;/small&gt;&quot;]
   s_strip[&quot;Session strip shows at the top once a child view exists or a subagent call in the main view is waiting: main chip, ◐ running and ○ waiting chips, a tile for the finished ones&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.stripHeight&lt;/small&gt;&quot;]
   click s_strip &quot;#screen-s_strip&quot;
   class s_strip hasScreen
@@ -1183,7 +1183,7 @@ look at @pars<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_busy"><h2>Main run active: steer (one waits, shown as Pending until the model reads it), else queue (max 10)</h2>
-<p>User input · <code>internal/tui.(*Model).handleNormalKey</code> · <a href="#area-user_input">back to User input</a></p>
+<p>User input · <code>internal/tui.(*Model).steerOrQueue</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#eeeeee">●</span> Looking at parser_test.go first.

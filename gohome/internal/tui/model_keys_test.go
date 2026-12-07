@@ -88,3 +88,36 @@ func TestCtrlHOpensHelpBackspaceDoesNot(t *testing.T) {
 		t.Fatalf("help=%v editor=%q", m.ShowHelp(), m.EditorValue())
 	}
 }
+
+// Timeline: user "hi", assistant "" (draws no lines), tool "shell".
+func cursorTestModel(withTool bool) *tui.Model {
+	m := newSized()
+	m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "hi"})
+	m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindAssistant, Text: ""})
+	if withTool {
+		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindTool, ToolName: "shell"})
+	}
+	return m
+}
+
+func TestTimelineCursorSkipsEmptyEntries(t *testing.T) {
+	m := cursorTestModel(true)
+	m.SetCursor(2)
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyUp})
+	if got := m.Cursor(); got != 0 {
+		t.Fatalf("after Up cursor = %d, want 0", got)
+	}
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	if got := m.Cursor(); got != 2 {
+		t.Fatalf("after Down cursor = %d, want 2", got)
+	}
+}
+
+func TestTimelineCursorStaysWhenOnlyEmptyEntriesAhead(t *testing.T) {
+	m := cursorTestModel(false)
+	m.SetCursor(0)
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	if got := m.Cursor(); got != 0 {
+		t.Fatalf("after Down cursor = %d, want 0", got)
+	}
+}
