@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 const brokenFile = `{
@@ -116,7 +116,7 @@ func TestRepairCancelCallsOnCancel(t *testing.T) {
 	m := New(NewFrontend(), "sess")
 	cancelled := false
 	m.ShowStartupWizard(WizardOptions{Path: filepath.Join(t.TempDir(), "s.json")}, nil, func() { cancelled = true })
-	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if !cancelled {
 		t.Error("onCancel not called")
 	}
@@ -140,7 +140,7 @@ func TestStartupWizardPassesDropped(t *testing.T) {
 	w.wire, w.baseURL, w.keySource, w.modelName, w.ctxWindow, w.configName = "anthropic", "http://x", "none", "m", 8000, "c"
 	w.step = wizardStepConfirm
 	w.buildStep()
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if gotPath != out || strings.Join(gotDropped, ",") != "autoCompactMode" {
 		t.Errorf("onSave(%q, %v)", gotPath, gotDropped)
 	}

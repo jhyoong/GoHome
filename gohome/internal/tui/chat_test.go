@@ -6,9 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
 func TestChatRenderUserMessage(t *testing.T) {
@@ -346,7 +347,7 @@ func TestMouseWheelUpScrollsTimeline(t *testing.T) {
 	}
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 
-	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp})
+	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
 	m.Update(wheelFlushMsg{})
 
 	if m.Chat().IsAutoScroll() {
@@ -370,7 +371,7 @@ func TestMouseWheelScrollsDuringApproval(t *testing.T) {
 		Reply: ch,
 	})
 
-	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp})
+	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
 	m.Update(wheelFlushMsg{})
 
 	if m.Chat().IsAutoScroll() {
@@ -397,7 +398,7 @@ func TestApprovalPgUpScrollsTimeline(t *testing.T) {
 	})
 
 	// PgUp should scroll the timeline, not be ignored.
-	m.Update(tea.KeyMsg{Type: tea.KeyPgUp})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
 
 	if m.Chat().IsAutoScroll() {
 		t.Error("expected autoScroll to be false after PgUp during approval")
@@ -500,7 +501,7 @@ func TestRenderThrottle_ReusesFrameUntilFlush(t *testing.T) {
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "Hello ",
 	}})
-	v1 := m.View()
+	v1 := m.View().Content
 	if !strings.Contains(v1, "Hello") {
 		t.Fatalf("first delta should render immediately, got:\n%s", v1)
 	}
@@ -508,12 +509,12 @@ func TestRenderThrottle_ReusesFrameUntilFlush(t *testing.T) {
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "world",
 	}})
-	if v2 := m.View(); v2 != v1 {
+	if v2 := m.View().Content; v2 != v1 {
 		t.Fatal("throttled delta should reuse the previous frame")
 	}
 
 	m.Update(renderThrottleMsg{})
-	if v3 := m.View(); !strings.Contains(v3, "Hello world") {
+	if v3 := m.View().Content; !strings.Contains(v3, "Hello world") {
 		t.Fatalf("throttle flush should show all text, got:\n%s", v3)
 	}
 }
@@ -535,11 +536,11 @@ func TestRenderThrottle_NonDeltaMessageRendersImmediately(t *testing.T) {
 	}
 
 	// A key press arriving while a redraw is deferred must show current text.
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
+	m.Update(tuitest.Text("a"))
 	if m.renderPending {
 		t.Error("expected non-delta message to clear renderPending")
 	}
-	if v := m.View(); !strings.Contains(v, "Hello world") {
+	if v := m.View().Content; !strings.Contains(v, "Hello world") {
 		t.Fatalf("expected fresh frame with all text, got:\n%s", v)
 	}
 
@@ -551,7 +552,7 @@ func TestRenderThrottle_NonDeltaMessageRendersImmediately(t *testing.T) {
 		Kind: agent.EventToolCallDone, SessionID: "main", ToolName: "shell",
 		ToolCallID: "t1", InputJSON: `{"command":"ls"}`,
 	}})
-	if v := m.View(); !strings.Contains(v, "Hello world!") || !strings.Contains(v, "shell ls") {
+	if v := StripAnsi(m.View().Content); !strings.Contains(v, "Hello world!") || !strings.Contains(v, "shell ls") {
 		t.Fatalf("expected fresh frame after tool event, got:\n%s", v)
 	}
 }
@@ -589,7 +590,6 @@ func TestChatRenderThinkingCollapsed(t *testing.T) {
 	if strings.Contains(plain, "about this") {
 		t.Errorf("collapsed summary shows later lines: %q", plain)
 	}
-	withTrueColor(t)
 	entries[0].cachedLines = nil
 	lines = c.Render(80)
 	seq, _, _ := strings.Cut(tlTheme.Thinking.Render("x"), "x")

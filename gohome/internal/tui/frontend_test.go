@@ -7,15 +7,15 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
 // approvalSpy is a minimal tea.Model that reports each ApprovalReqMsg it gets.
 type approvalSpy struct{ got chan ApprovalReqMsg }
 
-func (s approvalSpy) Init() tea.Cmd { return nil }
-func (s approvalSpy) View() string  { return "" }
+func (s approvalSpy) Init() tea.Cmd  { return nil }
+func (s approvalSpy) View() tea.View { return tea.NewView("") }
 func (s approvalSpy) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if req, ok := msg.(ApprovalReqMsg); ok {
 		s.got <- req

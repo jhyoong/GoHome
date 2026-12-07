@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 )
 
@@ -57,7 +57,7 @@ func TestView_TinyWidthAndNestedQuotesFinish(t *testing.T) {
 			m.handleAgentEvent(AgentEventMsg{SessionID: "s1", Ev: agent.Event{
 				Kind: agent.EventTokenDelta, TextDelta: "\n",
 			}})
-			_ = m.View()
+			_ = m.View().Content
 		})
 	}
 }

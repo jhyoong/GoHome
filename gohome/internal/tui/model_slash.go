@@ -5,8 +5,8 @@ import (
 	"os"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
@@ -230,14 +230,13 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 		m.activeModal = ms
 	case "/mouse":
 		m.mouseEnabled = !m.mouseEnabled
+		// View applies mouseEnabled to the terminal.
 		if m.mouseEnabled {
-			m.mouseActive = true
 			m.statusMsg = "Mouse tracking ON (wheel scrolls; " + lowerFirst(mouseHintText(m.termProgram, m.goos)) + ")"
-			return func() tea.Msg { return tea.EnableMouseCellMotion() }
+			return nil
 		}
-		m.mouseActive = false
 		m.statusMsg = "Mouse tracking OFF (native text selection, no mouse scroll)"
-		return func() tea.Msg { return tea.DisableMouse() }
+		return nil
 	case "/config":
 		if m.slashCB.OpenConfig == nil {
 			m.statusMsg = "/config: not configured"

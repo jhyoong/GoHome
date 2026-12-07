@@ -129,7 +129,7 @@ func TestChildEventsDoNotChangeMainSpinner(t *testing.T) {
 	if strings.Contains(got, "go vet") {
 		t.Errorf("main spinner shows the child's tool: %q", got)
 	}
-	if v := m.View(); !strings.Contains(v, "Subagent 1/1: Review guard rules · 38.0s") {
+	if v := m.View().Content; !strings.Contains(v, "Subagent 1/1: Review guard rules · 38.0s") {
 		t.Errorf("view does not show the main spinner text:\n%s", v)
 	}
 
@@ -164,7 +164,7 @@ func TestSpinnerTextMainActivity(t *testing.T) {
 	if got := m.spinnerText(activityNow.Add(3200 * time.Millisecond)); got != "Sending · 3.2s" {
 		t.Errorf("got %q", got)
 	}
-	if v := m.View(); !strings.Contains(v, "Sending · 0.0s") || !strings.Contains(v, "(Esc Esc to cancel)") {
+	if v := m.View().Content; !strings.Contains(v, "Sending · 0.0s") || !strings.Contains(v, "(Esc Esc to cancel)") {
 		t.Errorf("view:\n%s", v)
 	}
 }

@@ -13,7 +13,6 @@ func bandSeq() string {
 }
 
 func TestMarkdown_InlineCodeUsesChip(t *testing.T) {
-	withTrueColor(t)
 	out := strings.Join(RenderMarkdown("use `Parse` here", 80), "\n")
 	if strings.Contains(out, reverseSeq) {
 		t.Errorf("inline code uses reverse video: %q", out)
@@ -25,7 +24,6 @@ func TestMarkdown_InlineCodeUsesChip(t *testing.T) {
 }
 
 func TestSelectList_SelectedUsesBand(t *testing.T) {
-	withTrueColor(t)
 	sl := NewSelectList(threeItems(), nil)
 	lines := sl.Render(60)
 	var sel string
@@ -46,7 +44,6 @@ func TestSelectList_SelectedUsesBand(t *testing.T) {
 }
 
 func TestFileSearch_SelectedUsesBand(t *testing.T) {
-	withTrueColor(t)
 	p := NewFileSearchPopup()
 	p.SetResults("", []ScoredResult{{Path: "a.go"}, {Path: "b.go"}})
 	var sel string
@@ -61,7 +58,6 @@ func TestFileSearch_SelectedUsesBand(t *testing.T) {
 }
 
 func TestSessionStrip_FocusedChipUsesBand(t *testing.T) {
-	withTrueColor(t)
 	out := chipFocused().Render("main done")
 	if strings.Contains(out, reverseSeq) || !strings.Contains(out, bandSeq()) {
 		t.Errorf("focused chip = %q", out)

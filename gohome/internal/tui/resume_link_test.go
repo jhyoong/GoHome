@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -96,7 +96,7 @@ func TestChat_SubagentLineHasNoSessionID(t *testing.T) {
 
 // subagentViewLine returns the first view line with a subagent line, or "".
 func subagentViewLine(m *Model) string {
-	for _, l := range strings.Split(StripAnsi(m.View()), "\n") {
+	for _, l := range strings.Split(StripAnsi(m.View().Content), "\n") {
 		if strings.Contains(l, " subagent  ") {
 			return l
 		}

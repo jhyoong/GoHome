@@ -14,10 +14,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
-	"github.com/muesli/termenv"
 )
 
 var galleryFlag = flag.Bool("gallery", false, "write docs/design/gallery.html")
@@ -54,7 +52,7 @@ func galleryModel(w, h int, st galleryState) *tui.Model {
 	if st.sel >= 0 {
 		// The first Up puts the cursor on the last entry.
 		for i := 0; i < len(st.entries)-st.sel; i++ {
-			m = apply(m, tea.KeyMsg{Type: tea.KeyUp})
+			m = apply(m, tea.KeyPressMsg{Code: tea.KeyUp})
 		}
 	}
 	return m
@@ -126,9 +124,6 @@ func TestGallery(t *testing.T) {
 	if !*galleryFlag {
 		t.Skip("run with -gallery to write docs/design/gallery.html")
 	}
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
-
 	var sb strings.Builder
 	sb.WriteString(`<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>gohome TUI gallery</title>
@@ -145,7 +140,7 @@ func TestGallery(t *testing.T) {
 		for _, w := range []int{80, 120} {
 			m := galleryModel(w, h, st)
 			fmt.Fprintf(&sb, "<section><h2>%s · %d cols</h2>\n<pre class=\"term\" style=\"width:%dch\">%s</pre></section>\n",
-				htmlEscape(st.name), w, w, ansiToHTML(m.View()))
+				htmlEscape(st.name), w, w, ansiToHTML(m.View().Content))
 		}
 	}
 	sb.WriteString("</body></html>\n")

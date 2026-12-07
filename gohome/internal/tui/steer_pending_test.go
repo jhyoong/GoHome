@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 )
 
@@ -16,7 +16,7 @@ func startStreaming(t *testing.T) *Model {
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	m.steerCh = make(chan string, 1)
 	typeRunes(m, "do the task")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "part one",
 	}})
@@ -37,7 +37,7 @@ func lastEntry(t *testing.T, sv *SessionView) TimelineEntry {
 func TestSteerStaysPendingWhileStreaming(t *testing.T) {
 	m := startStreaming(t)
 	typeRunes(m, "also run go vet")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	select {
 	case got := <-m.steerCh:
@@ -51,7 +51,7 @@ func TestSteerStaysPendingWhileStreaming(t *testing.T) {
 	if main.PendingSteer != "also run go vet" {
 		t.Errorf("PendingSteer = %q", main.PendingSteer)
 	}
-	if out := StripAnsi(m.View()); !strings.Contains(out, "Pending:") || !strings.Contains(out, "also run go vet") {
+	if out := StripAnsi(m.View().Content); !strings.Contains(out, "Pending:") || !strings.Contains(out, "also run go vet") {
 		t.Errorf("view does not show the pending message:\n%s", out)
 	}
 
@@ -76,7 +76,7 @@ func TestSteerStaysPendingWhileStreaming(t *testing.T) {
 	if m.statusMsg != "" {
 		t.Errorf("statusMsg = %q after delivery, want cleared", m.statusMsg)
 	}
-	if out := StripAnsi(m.View()); strings.Contains(out, "Pending:") {
+	if out := StripAnsi(m.View().Content); strings.Contains(out, "Pending:") {
 		t.Errorf("view still shows Pending after delivery:\n%s", out)
 	}
 }
@@ -86,9 +86,9 @@ func TestSteerStaysPendingWhileStreaming(t *testing.T) {
 func TestCancelRestoresUnsentMessages(t *testing.T) {
 	m := startStreaming(t)
 	typeRunes(m, "steer one")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	typeRunes(m, "queued two")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	typeRunes(m, "draft")
 
 	m.cancelRun()
@@ -111,7 +111,7 @@ func TestCancelRestoresUnsentMessages(t *testing.T) {
 func TestRunDoneRestoresUnreadSteer(t *testing.T) {
 	m := startStreaming(t)
 	typeRunes(m, "steer one")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	sendEvent(m, "main", agent.EventRunDone)
 
@@ -135,7 +135,7 @@ func TestChildEndRestoresUnreadSteer(t *testing.T) {
 	m.childSteerCh = make(chan string, 1)
 	focusSession(t, m, childID)
 	typeRunes(m, "hello child")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	sendEvent(m, childID, agent.EventRunDone)
 	sendEvent(m, childID, agent.EventSessionEnded)

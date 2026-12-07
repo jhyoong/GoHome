@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestSpinnerRenderInactive(t *testing.T) {
@@ -68,7 +68,7 @@ func TestSpinnerHandleInputEscCallsCancel(t *testing.T) {
 	s.Start("Working...")
 	called := false
 	s.SetOnCancel(func() { called = true })
-	s.HandleInput(tea.KeyMsg{Type: tea.KeyEsc})
+	s.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if !called {
 		t.Error("Escape should call onCancel")
 	}
@@ -77,7 +77,7 @@ func TestSpinnerHandleInputEscCallsCancel(t *testing.T) {
 func TestSpinnerHandleInputEscNoopWithoutCallback(t *testing.T) {
 	s := NewSpinner()
 	s.Start("Working...")
-	s.HandleInput(tea.KeyMsg{Type: tea.KeyEsc})
+	s.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
 }
 
 func TestSpinnerHandleInputIgnoresOtherKeys(t *testing.T) {
@@ -85,7 +85,7 @@ func TestSpinnerHandleInputIgnoresOtherKeys(t *testing.T) {
 	s.Start("Working...")
 	called := false
 	s.SetOnCancel(func() { called = true })
-	s.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
+	s.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if called {
 		t.Error("non-Escape keys should not trigger onCancel")
 	}

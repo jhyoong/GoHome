@@ -6,7 +6,6 @@ import (
 )
 
 func TestChat_SelectionBand(t *testing.T) {
-	withTrueColor(t)
 	tl := []TimelineEntry{
 		{Kind: KindAssistant, Text: "intro"},
 		{Kind: KindTool, ToolName: "shell", Text: `{"command":"ls"}`, ToolResult: fiveLines, Status: "success"},
@@ -36,7 +35,6 @@ func TestChat_SelectionBand(t *testing.T) {
 }
 
 func TestChat_SelectionUserPrompt(t *testing.T) {
-	withTrueColor(t)
 	tl := []TimelineEntry{{Kind: KindUser, Text: "hello"}}
 	c := &ChatComponent{timeline: &tl, autoScroll: true, maxHeight: 0, cursor: 0}
 	seq, _, _ := strings.Cut(tlTheme.SelectionBand.Render("x"), "x")

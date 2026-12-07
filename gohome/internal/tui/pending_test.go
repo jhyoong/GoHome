@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 )
 
@@ -12,8 +12,8 @@ func windowSizeMsg(w, h int) tea.WindowSizeMsg {
 	return tea.WindowSizeMsg{Width: w, Height: h}
 }
 
-func ctrlDMsg() tea.KeyMsg {
-	return tea.KeyMsg{Type: tea.KeyCtrlD}
+func ctrlDMsg() tea.KeyPressMsg {
+	return tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}
 }
 
 func TestPendingMessages_RenderEmpty(t *testing.T) {

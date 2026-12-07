@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/atotto/clipboard"
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
@@ -20,8 +20,8 @@ const steerPendingMsg = "Message pending: the model reads it after the current s
 
 // handleKeyMsg is the top-level key dispatch. It implements a priority cascade:
 // Ctrl+C, approval mode, activeModal, then normal editing/navigation keys.
-func (m *Model) handleKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	if msg.Type == tea.KeyCtrlC {
+func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if msg.String() == "ctrl+c" {
 		return m.handleCtrlC()
 	}
 	if m.activeApproval != nil {
@@ -65,14 +65,15 @@ func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
 // This covers session focus switching, page scrolling, tab completion,
 // enter/submit, external editor, file search navigation, timeline cursor,
 // clipboard copy, and editor text input with @-query file search.
-func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	key := msg.String()
 	// Esc closes the file popup before it can count towards cancelling a run.
-	if msg.Type == tea.KeyEsc && m.fileSearching && m.fileSearch.visible {
+	if key == "esc" && m.fileSearching && m.fileSearch.visible {
 		m.fileSearching = false
 		m.fileSearch.Hide()
 		return m, nil
 	}
-	if msg.Type == tea.KeyEsc && m.spinner.Active() {
+	if key == "esc" && m.spinner.Active() {
 		// Cancelling needs two presses within 500ms to avoid accidents.
 		now := time.Now()
 		if now.Sub(m.lastEsc) < 500*time.Millisecond {
@@ -87,27 +88,27 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	var cmds []tea.Cmd
 
-	switch msg.Type {
+	switch key {
 	// macOS keeps Ctrl+Left/Right for switching Spaces, so Ctrl+Shift+Left/Right
 	// does the same.
-	case tea.KeyCtrlRight, tea.KeyCtrlShiftRight:
+	case "ctrl+right", "ctrl+shift+right":
 		m.focusNext()
-	case tea.KeyCtrlLeft, tea.KeyCtrlShiftLeft:
+	case "ctrl+left", "ctrl+shift+left":
 		m.focusPrev()
-	case tea.KeyShiftTab:
+	case "shift+tab":
 		m.toggleAuto()
 		return m, nil
-	case tea.KeyCtrlH:
+	case "ctrl+h":
 		m.openHelpOverlay()
 		return m, nil
-	case tea.KeyPgUp:
+	case "pgup":
 		scrollAmt := m.chat.maxHeight / 2
 		if scrollAmt < 1 {
 			scrollAmt = 1
 		}
 		m.chat.DisableAutoScroll(m.winW)
 		m.chat.ScrollUp(scrollAmt)
-	case tea.KeyPgDown:
+	case "pgdown":
 		scrollAmt := m.chat.maxHeight / 2
 		if scrollAmt < 1 {
 			scrollAmt = 1
@@ -115,15 +116,15 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.chat.DisableAutoScroll(m.winW)
 		m.chat.ScrollDown(scrollAmt)
 		m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
-	case tea.KeyTab:
+	case "tab":
 		if m.completeSlash() {
 			return m, nil
 		}
 		if m.confirmFileSearch() {
 			return m, nil
 		}
-	case tea.KeyEnter:
-		if msg.Alt {
+	case "enter", "alt+enter":
+		if key == "alt+enter" {
 			m.editor.InsertNewline()
 		} else {
 			if m.confirmFileSearch() {
@@ -232,35 +233,35 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 		}
 		return m, tea.Batch(cmds...)
-	case tea.KeyCtrlD:
+	case "ctrl+d":
 		if len(m.pendingMessages) > 0 {
 			m.pendingMessages = m.pendingMessages[:len(m.pendingMessages)-1]
 			m.statusMsg = fmt.Sprintf("Removed last queued message (%d remaining)", len(m.pendingMessages))
 		}
 		return m, nil
-	case tea.KeyCtrlG:
+	case "ctrl+g":
 		return m, m.openExternalEditor()
-	case tea.KeyCtrlP:
+	case "ctrl+p":
 		m.editor.HistoryPrev()
 		return m, nil
-	case tea.KeyCtrlN:
+	case "ctrl+n":
 		m.editor.HistoryNext()
 		return m, nil
 	default:
 		// File search navigation intercepts arrow keys.
 		if m.fileSearching && m.fileSearch.visible {
-			if msg.Type == tea.KeyUp {
+			if key == "up" {
 				m.fileSearch.MoveUp()
 				return m, nil
 			}
-			if msg.Type == tea.KeyDown {
+			if key == "down" {
 				m.fileSearch.MoveDown()
 				return m, nil
 			}
 		}
 		// Timeline cursor navigation when editor is empty.
 		if strings.TrimSpace(m.editor.Value()) == "" {
-			if msg.Type == tea.KeyCtrlY {
+			if key == "ctrl+y" {
 				sv, ok := m.sessions[m.focused]
 				if ok && m.cursor >= 0 && m.cursor < len(sv.Timeline) {
 					text := timelineEntryText(sv.Timeline[m.cursor])
@@ -274,13 +275,13 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			// Left goes back to the parent from a child view. The editor
 			// has nowhere to move on an empty line, so the key is free.
-			if msg.Type == tea.KeyLeft {
+			if key == "left" {
 				if sv, ok := m.sessions[m.focused]; ok && sv.Depth > 0 {
 					m.focusParent()
 					return m, nil
 				}
 			}
-			if msg.Type == tea.KeyUp {
+			if key == "up" {
 				if m.cursor > 0 {
 					m.cursor--
 					m.rebuildViewport()
@@ -294,7 +295,7 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				}
 				return m, nil
 			}
-			if msg.Type == tea.KeyDown {
+			if key == "down" {
 				sv, ok := m.sessions[m.focused]
 				if ok && m.cursor < len(sv.Timeline)-1 {
 					m.cursor++
@@ -318,20 +319,58 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if cmd != nil {
 			cmds = append(cmds, cmd)
 		}
-		// Check for @-prefix file search.
-		if q, ok := m.extractAtQuery(); ok && q != m.fileSearch.query {
-			m.fileSearching = true
-			m.fileSearch.query = q
-			m.fileSearch.selected = 0
-			m.fileSearch.offset = 0
-			cmds = append(cmds, debounceFileSearch(q))
-		} else if !ok && m.fileSearching {
-			m.fileSearching = false
-			m.fileSearch.Hide()
+		if cmd := m.updateFileSearch(); cmd != nil {
+			cmds = append(cmds, cmd)
 		}
 	}
 
 	return m, tea.Batch(cmds...)
+}
+
+// updateFileSearch checks the editor for an @-prefix file search query after
+// the text changed. It starts a search when the query is new and closes the
+// popup when there is no query.
+func (m *Model) updateFileSearch() tea.Cmd {
+	if q, ok := m.extractAtQuery(); ok && q != m.fileSearch.query {
+		m.fileSearching = true
+		m.fileSearch.query = q
+		m.fileSearch.selected = 0
+		m.fileSearch.offset = 0
+		return debounceFileSearch(q)
+	} else if !ok && m.fileSearching {
+		m.fileSearching = false
+		m.fileSearch.Hide()
+	}
+	return nil
+}
+
+// handlePaste routes pasted text. While the approval prompt is open, it goes
+// to the focused text field, or is dropped when no field is focused. An open
+// modal gets it if it accepts pastes. Otherwise it goes to the editor.
+func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
+	if ap := m.activeApproval; ap != nil {
+		var cmd tea.Cmd
+		// Same order as handleApprovalKey.
+		switch {
+		case ap.sudoStage:
+			ap.sudoErr = ""
+			ap.passwordInput, cmd = ap.passwordInput.Update(msg)
+		case ap.steering:
+			ap.steerInput, cmd = ap.steerInput.Update(msg)
+		case ap.editing:
+			ap.patternErr = ""
+			ap.patternInput, cmd = ap.patternInput.Update(msg)
+		}
+		return cmd
+	}
+	if m.activeModal != nil {
+		if p, ok := m.activeModal.(Paster); ok {
+			p.HandlePaste(msg.Content)
+		}
+		return nil
+	}
+	m.editor.HandlePaste(msg.Content)
+	return m.updateFileSearch()
 }
 
 // confirmFileSearch applies the selected file search result to the editor

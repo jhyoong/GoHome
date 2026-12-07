@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // rawInput holds an SGR color, an OSC title and a bidi override, as from a
@@ -36,7 +36,7 @@ func TestEditorRenderSanitizesWithCursorInside(t *testing.T) {
 	e := NewEditor(80, 40)
 	e.InsertText(rawInput)
 	for i := 0; i < len([]rune(rawInput)); i++ {
-		e.HandleInput(tea.KeyMsg{Type: tea.KeyLeft})
+		e.HandleInput(tea.KeyPressMsg{Code: tea.KeyLeft})
 		assertNoRawInput(t, strings.Join(e.Render(80), "\n"))
 	}
 }

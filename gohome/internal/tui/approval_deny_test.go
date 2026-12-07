@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
@@ -32,12 +32,12 @@ func TestApproval_DownToFifthThenEnter(t *testing.T) {
 	m := newSudoTestModel()
 	ch := sendShellReq(m, "git status; echo x", "", false)
 	for range 6 {
-		pressKey(m, tea.KeyDown)
+		pressKey(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 	if m.activeApproval.selected != 4 {
 		t.Fatalf("selected = %d, want 4", m.activeApproval.selected)
 	}
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if d := recvDecision(t, ch); d.Outcome != guard.DenyContinue {
 		t.Errorf("outcome = %v, want DenyContinue", d.Outcome)
 	}
@@ -46,7 +46,7 @@ func TestApproval_DownToFifthThenEnter(t *testing.T) {
 func TestApproval_EscAndKeys3And4(t *testing.T) {
 	m := newSudoTestModel()
 	ch := sendShellReq(m, "git status; echo x", "", false)
-	pressKey(m, tea.KeyEsc)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEsc})
 	if d := recvDecision(t, ch); d.Outcome != guard.Deny {
 		t.Errorf("esc outcome = %v, want Deny", d.Outcome)
 	}
@@ -100,8 +100,8 @@ func TestApproval_ConfigWrite(t *testing.T) {
 	}
 	typeRunes(m, "2")
 	requireNoReply(t, ch)
-	pressKey(m, tea.KeyDown)
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	requireNoReply(t, ch)
 }
 
@@ -110,13 +110,13 @@ func TestApproval_PatternEditValidates(t *testing.T) {
 	sendShellReq(m, "python -m pytest", "", false)
 	typeRunes(m, "e")
 	m.activeApproval.patternInput.SetValue("^bash")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !m.activeApproval.editing || m.activeApproval.patternErr == "" {
 		t.Fatalf("^bash should stay in edit mode with an error: editing=%v err=%q",
 			m.activeApproval.editing, m.activeApproval.patternErr)
 	}
 	m.activeApproval.patternInput.SetValue("^python -m pytest")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.activeApproval.editing {
 		t.Fatalf("pattern should be accepted, err=%q", m.activeApproval.patternErr)
 	}

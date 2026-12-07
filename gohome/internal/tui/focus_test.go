@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // cursorOnTool puts the timeline cursor on the main tool entry toolUseID.
@@ -27,7 +27,7 @@ func TestEnterOpensChild(t *testing.T) {
 	startChild(m, "main-sub-1", "t1")
 
 	cursorOnTool(t, m, "t1")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.focused != "main-sub-1" {
 		t.Fatalf("focused = %q, want main-sub-1", m.focused)
 	}
@@ -39,7 +39,7 @@ func TestEnterOpensChild(t *testing.T) {
 func TestEnterOnSubagentWithoutChild(t *testing.T) {
 	m := startThreeSubagentCalls(t)
 	cursorOnTool(t, m, "t2")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.focused != "main" {
 		t.Fatalf("focused = %q, want main", m.focused)
 	}
@@ -57,30 +57,30 @@ func TestLeftGoesBack(t *testing.T) {
 	m := startThreeSubagentCalls(t)
 	startChild(m, "main-sub-1", "t1")
 	cursorOnTool(t, m, "t1")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.focused != "main-sub-1" {
 		t.Fatalf("focused = %q, want main-sub-1", m.focused)
 	}
 
-	pressKey(m, tea.KeyLeft)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyLeft})
 	if m.focused != "main" {
 		t.Fatalf("after Left focused = %q, want main", m.focused)
 	}
 
 	// Left in the main view does nothing.
-	pressKey(m, tea.KeyLeft)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyLeft})
 	if m.focused != "main" {
 		t.Fatalf("Left in main moved focus to %q", m.focused)
 	}
 
 	// With text in the editor, Left moves the editor cursor.
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.focused != "main-sub-1" {
 		t.Fatalf("focused = %q, want main-sub-1", m.focused)
 	}
 	typeRunes(m, "ab")
 	col := m.editor.cursorCol
-	pressKey(m, tea.KeyLeft)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyLeft})
 	if m.focused != "main-sub-1" {
 		t.Errorf("Left with text moved focus to %q", m.focused)
 	}
@@ -96,7 +96,7 @@ func TestLeftGoesBackToMainWithoutParent(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	m.AddTimelineEntry("orphan", TimelineEntry{Kind: KindNotice, Text: "x"})
 	m.setFocus("orphan")
-	pressKey(m, tea.KeyLeft)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyLeft})
 	if m.focused != "main" {
 		t.Errorf("focused = %q, want main", m.focused)
 	}
@@ -106,11 +106,11 @@ func TestEscInChildDoesNotNavigate(t *testing.T) {
 	m := startThreeSubagentCalls(t)
 	startChild(m, "main-sub-1", "t1")
 	cursorOnTool(t, m, "t1")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.focused != "main-sub-1" {
 		t.Fatalf("focused = %q, want main-sub-1", m.focused)
 	}
-	pressKey(m, tea.KeyEsc)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEsc})
 	if m.focused != "main-sub-1" {
 		t.Errorf("Esc moved focus to %q", m.focused)
 	}
@@ -141,17 +141,17 @@ func TestViewsKeepOwnPosition(t *testing.T) {
 	m := longView(t, 80, 24)
 
 	for i := 0; i < 3; i++ {
-		pressKey(m, tea.KeyUp)
+		pressKey(m, tea.KeyPressMsg{Code: tea.KeyUp})
 	}
-	pressKey(m, tea.KeyPgUp)
-	pressKey(m, tea.KeyPgUp)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyPgUp})
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyPgUp})
 	m.View()
 	mainScroll, mainCursor := m.chat.ScrollState(), m.cursor
 	if mainScroll.Auto {
 		t.Fatal("main view still follows the bottom after PgUp")
 	}
 
-	pressKey(m, tea.KeyCtrlRight)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 	if m.focused != "main-sub-1" {
 		t.Fatalf("focused = %q, want main-sub-1", m.focused)
 	}
@@ -162,12 +162,12 @@ func TestViewsKeepOwnPosition(t *testing.T) {
 	if want := len(m.sessions["main-sub-1"].Timeline) - 1; m.cursor != want {
 		t.Errorf("child cursor = %d, want last entry %d", m.cursor, want)
 	}
-	pressKey(m, tea.KeyUp)
-	pressKey(m, tea.KeyPgUp)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyUp})
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyPgUp})
 	m.View()
 	childScroll, childCursor := m.chat.ScrollState(), m.cursor
 
-	pressKey(m, tea.KeyLeft)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyLeft})
 	if m.focused != "main" {
 		t.Fatalf("focused = %q, want main", m.focused)
 	}
@@ -179,7 +179,7 @@ func TestViewsKeepOwnPosition(t *testing.T) {
 		t.Errorf("main cursor = %d, want %d", m.cursor, mainCursor)
 	}
 
-	pressKey(m, tea.KeyCtrlRight)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 	m.View()
 	if got := m.chat.ScrollState(); got != childScroll {
 		t.Errorf("child scroll = %+v, want %+v", got, childScroll)
@@ -191,20 +191,20 @@ func TestViewsKeepOwnPosition(t *testing.T) {
 
 func TestRestoreAfterResizeElsewhere(t *testing.T) {
 	m := longView(t, 120, 30)
-	pressKey(m, tea.KeyPgUp)
-	pressKey(m, tea.KeyPgUp)
-	pressKey(m, tea.KeyPgUp)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyPgUp})
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyPgUp})
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyPgUp})
 	m.View()
 	saved := m.chat.ScrollState()
 	if saved.Auto {
 		t.Fatal("main view still follows the bottom after PgUp")
 	}
 
-	pressKey(m, tea.KeyCtrlRight)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 	m.View()
 	m.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
 	m.View()
-	pressKey(m, tea.KeyLeft)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyLeft})
 	if m.focused != "main" {
 		t.Fatalf("focused = %q, want main", m.focused)
 	}
@@ -235,7 +235,7 @@ func TestStatusBarNavigationHints(t *testing.T) {
 	}
 
 	cursorOnTool(t, m, "t1")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if bar := m.statusBar(); !strings.Contains(bar, "← back") {
 		t.Errorf("child view status bar lacks the back hint: %q", bar)
 	}
@@ -265,7 +265,7 @@ func TestEnterOnSkippedSubagent(t *testing.T) {
 		}
 	}
 	cursorOnTool(t, m, "t2")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if got := m.StatusMsg(); got != "This subagent did not start" {
 		t.Errorf("status = %q, want %q", got, "This subagent did not start")
 	}
@@ -275,11 +275,11 @@ func TestEnterOnSkippedSubagent(t *testing.T) {
 // switch views.
 func TestCtrlShiftArrowsSwitchViews(t *testing.T) {
 	m := longView(t, 80, 24)
-	pressKey(m, tea.KeyCtrlShiftRight)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl | tea.ModShift})
 	if m.focused != "main-sub-1" {
 		t.Fatalf("after Ctrl+Shift+Right focused = %q, want main-sub-1", m.focused)
 	}
-	pressKey(m, tea.KeyCtrlShiftLeft)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModCtrl | tea.ModShift})
 	if m.focused != "main" {
 		t.Fatalf("after Ctrl+Shift+Left focused = %q, want main", m.focused)
 	}

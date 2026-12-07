@@ -152,6 +152,12 @@ func HardWrapText(s string, maxWidth int) []string {
 
 const ansiResetSeq = "\x1b[0m"
 
+// reapplyAfterReset turns seq back on after every reset in s. Lip Gloss ends
+// styled text with "\x1b[m", and the hand-written codes use "\x1b[0m".
+func reapplyAfterReset(s, seq string) string {
+	return strings.NewReplacer(ansiResetSeq, ansiResetSeq+seq, "\x1b[m", ansiResetSeq+seq).Replace(s)
+}
+
 // wrapSingleLine wraps a single line (no newlines) at word boundaries so each
 // output line fits within maxWidth display columns. state is the SGR state
 // active at the start of the line. Returns the wrapped lines and the final

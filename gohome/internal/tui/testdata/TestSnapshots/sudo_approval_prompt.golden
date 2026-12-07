@@ -1,11 +1,11 @@
-╭────────────────────────────────────────────────────────────────────────────╮
-│ shell: sudo apt install vim                                                │
-│                                                                            │
-│ > [1] Allow once                                                           │
-│   [2] Allow always  ^sudo                                                  │
-│   [3] Deny and stop                                                        │
-│   [4] Deny and steer                                                       │
-│   [5] Deny and continue                                                    │
-│ Esc: deny and stop | arrows to navigate                                    │
-╰────────────────────────────────────────────────────────────────────────────╯
-main · ? · ░░░░░░░░░░ 0/128.0k (0%)
+[m╭────────────────────────────────────────────────────────────────────────────╮[m
+[m│[m shell: sudo apt install vim                                                [m│[m
+[m│[m                                                                            [m│[m
+[m│[m > [1] Allow once                                                           [m│[m
+[m│[m   [2] Allow always  ^sudo                                                  [m│[m
+[m│[m   [3] Deny and stop                                                        [m│[m
+[m│[m   [4] Deny and steer                                                       [m│[m
+[m│[m   [5] Deny and continue                                                    [m│[m
+[m│[m Esc: deny and stop | arrows to navigate                                    [m│[m
+[m╰────────────────────────────────────────────────────────────────────────────╯[m
+[mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

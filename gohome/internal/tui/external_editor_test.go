@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestExternalEditorMsgSetsContent(t *testing.T) {
@@ -57,7 +57,7 @@ func TestCtrlGOpensExternalEditor(t *testing.T) {
 	m := New(nil, "")
 	t.Setenv("VISUAL", "")
 	t.Setenv("EDITOR", "true")
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlG})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
 	if cmd == nil {
 		t.Fatal("Ctrl+G should return the external editor command")
 	}
@@ -68,8 +68,8 @@ func TestCtrlEReachesEditorEndOfLine(t *testing.T) {
 	t.Setenv("VISUAL", "")
 	t.Setenv("EDITOR", "true")
 	m.editor.InsertText("abc")
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	m.Update(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	if cmd != nil {
 		t.Errorf("Ctrl+E should not open the external editor")
 	}

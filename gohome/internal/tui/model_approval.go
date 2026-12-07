@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
@@ -29,7 +29,7 @@ func (m *Model) handleApprovalReq(msg approvalReqMsg) {
 
 // handleApprovalKey routes a key press when an approval prompt is active.
 // It returns a Cmd (may be nil).
-func (m *Model) handleApprovalKey(msg tea.KeyMsg) tea.Cmd {
+func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 	ap := m.activeApproval
 	if ap.sudoStage {
 		return m.handleSudoPasswordKey(msg)
@@ -38,14 +38,14 @@ func (m *Model) handleApprovalKey(msg tea.KeyMsg) tea.Cmd {
 
 	// --- steer sub-mode ---
 	if ap.steering {
-		switch msg.Type {
-		case tea.KeyEnter:
+		switch msg.String() {
+		case "enter":
 			steer := strings.TrimSpace(ap.steerInput.Value())
 			cmds = append(cmds, m.resolveApproval(guard.ApprovalDecision{
 				Outcome:      guard.DenySteer,
 				SteerMessage: steer,
 			}))
-		case tea.KeyEsc:
+		case "esc":
 			// Cancel steer, return to approval menu.
 			ap.steering = false
 			ap.steerInput.SetValue("")
@@ -60,8 +60,8 @@ func (m *Model) handleApprovalKey(msg tea.KeyMsg) tea.Cmd {
 
 	// --- pattern edit sub-mode ---
 	if ap.editing {
-		switch msg.Type {
-		case tea.KeyEnter:
+		switch msg.String() {
+		case "enter":
 			// Confirm the edited pattern; keep editing if it is invalid.
 			if ap.req.Tool == "shell" {
 				if _, err := guard.NormalizePattern(ap.patternInput.Value()); err != nil {
@@ -87,7 +87,7 @@ func (m *Model) handleApprovalKey(msg tea.KeyMsg) tea.Cmd {
 			ap.pattern = ap.patternInput.Value()
 			ap.editing = false
 			ap.patternInput.Blur()
-		case tea.KeyEsc:
+		case "esc":
 			// Revert: restore original pattern, exit edit mode.
 			ap.patternInput.SetValue(ap.pattern)
 			ap.patternErr = ""
@@ -109,18 +109,18 @@ func (m *Model) handleApprovalKey(msg tea.KeyMsg) tea.Cmd {
 	}
 
 	// --- top-level approval menu ---
-	switch {
-	case msg.Type == tea.KeyUp:
+	switch key := msg.String(); {
+	case key == "up":
 		ap.patternErr = ""
 		if ap.selected > 0 {
 			ap.selected--
 		}
-	case msg.Type == tea.KeyDown:
+	case key == "down":
 		ap.patternErr = ""
 		if ap.selected < 4 {
 			ap.selected++
 		}
-	case msg.Type == tea.KeyEnter:
+	case key == "enter":
 		switch ap.selected {
 		case 0:
 			cmds = append(cmds, m.allowApproval(guard.AllowOnce))
@@ -134,7 +134,7 @@ func (m *Model) handleApprovalKey(msg tea.KeyMsg) tea.Cmd {
 		case 4:
 			cmds = append(cmds, m.resolveApproval(guard.ApprovalDecision{Outcome: guard.DenyContinue}))
 		}
-	case msg.Type == tea.KeyEsc:
+	case key == "esc":
 		cmds = append(cmds, m.resolveApproval(guard.ApprovalDecision{Outcome: guard.Deny}))
 	case keyRune(msg) == '1':
 		cmds = append(cmds, m.allowApproval(guard.AllowOnce))
@@ -160,16 +160,16 @@ func (m *Model) handleApprovalKey(msg tea.KeyMsg) tea.Cmd {
 
 // scrollApprovalSummary scrolls an expanded summary that is taller than the
 // prompt box on PgUp/PgDown. It reports whether the key was handled.
-func (m *Model) scrollApprovalSummary(msg tea.KeyMsg) bool {
+func (m *Model) scrollApprovalSummary(msg tea.KeyPressMsg) bool {
 	ap := m.activeApproval
 	if !ap.expandedSummary || ap.scrollMax == 0 {
 		return false
 	}
 	step := max(ap.scrollWin-1, 1)
-	switch msg.Type {
-	case tea.KeyPgUp:
+	switch msg.String() {
+	case "pgup":
 		ap.scroll = max(ap.scroll-step, 0)
-	case tea.KeyPgDown:
+	case "pgdown":
 		ap.scroll = min(ap.scroll+step, ap.scrollMax)
 	default:
 		return false
@@ -179,8 +179,9 @@ func (m *Model) scrollApprovalSummary(msg tea.KeyMsg) bool {
 
 // scrollApprovalPage scrolls the timeline on PgUp/PgDown while an approval is
 // active. It reports whether the key was handled.
-func (m *Model) scrollApprovalPage(msg tea.KeyMsg) bool {
-	if msg.Type != tea.KeyPgUp && msg.Type != tea.KeyPgDown {
+func (m *Model) scrollApprovalPage(msg tea.KeyPressMsg) bool {
+	key := msg.String()
+	if key != "pgup" && key != "pgdown" {
 		return false
 	}
 	scrollAmt := m.chat.maxHeight / 2
@@ -188,7 +189,7 @@ func (m *Model) scrollApprovalPage(msg tea.KeyMsg) bool {
 		scrollAmt = 1
 	}
 	m.chat.DisableAutoScroll(m.winW)
-	if msg.Type == tea.KeyPgUp {
+	if key == "pgup" {
 		m.chat.ScrollUp(scrollAmt)
 	} else {
 		m.chat.ScrollDown(scrollAmt)
@@ -256,22 +257,22 @@ func sudoRejected(output string) bool {
 // handleSudoPasswordKey routes keys while the password stage is open. Every
 // key except Enter, Esc, Tab and PgUp/PgDown goes to the password field. Tab
 // toggles the full command, since 'v' would be typed into the password.
-func (m *Model) handleSudoPasswordKey(msg tea.KeyMsg) tea.Cmd {
+func (m *Model) handleSudoPasswordKey(msg tea.KeyPressMsg) tea.Cmd {
 	ap := m.activeApproval
 	if m.scrollApprovalSummary(msg) || m.scrollApprovalPage(msg) {
 		return nil
 	}
-	switch msg.Type {
-	case tea.KeyTab:
+	switch msg.String() {
+	case "tab":
 		ap.expandedSummary = !ap.expandedSummary
 		return nil
-	case tea.KeyEnter:
+	case "enter":
 		if ap.passwordInput.Value() == "" {
 			ap.sudoErr = "Password required"
 			return nil
 		}
 		return m.resolveApproval(m.buildApprovalDecision(ap.sudoOutcome))
-	case tea.KeyEsc:
+	case "esc":
 		// A password-only prompt has no menu to return to.
 		if ap.req.PasswordOnly {
 			return m.resolveApproval(guard.ApprovalDecision{Outcome: guard.Deny})

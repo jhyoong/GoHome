@@ -8,13 +8,12 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/x/exp/teatest"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/exp/teatest/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
-	"github.com/muesli/termenv"
+	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
 // TestSlashYoloTogglesYolo types "/yolo" then Enter and asserts yolo toggled.
@@ -32,7 +31,7 @@ func TestSlashYoloTogglesYolo(t *testing.T) {
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
 	tm.Type("/yolo")
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	// Assert YOLO appears in the rendered output (status bar shows [YOLO]).
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
@@ -50,32 +49,17 @@ func TestSlashYoloCallbackFires(t *testing.T) {
 
 	var recorded []bool
 	m.SetYoloCallback(func(v bool) { recorded = append(recorded, v) })
-
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("─"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	m = apply(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 
 	// First toggle: off -> on
-	tm.Type("/yolo")
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("YOLO mode ON"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	m = typeKeys(m, "/yolo")
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	requireView(t, m, "YOLO mode ON")
 
 	// Second toggle: on -> off
-	tm.Type("/yolo")
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("YOLO mode OFF"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	// Give the test model time to process.
-	_ = tm.Quit()
+	m = typeKeys(m, "/yolo")
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	requireView(t, m, "YOLO mode OFF")
 
 	if len(recorded) < 2 {
 		t.Fatalf("callback called %d times, want at least 2; recorded: %v", len(recorded), recorded)
@@ -100,7 +84,7 @@ func TestSlashNewNotConfigured(t *testing.T) {
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
 	tm.Type("/new")
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
 		return bytes.Contains(out, []byte("not configured"))
@@ -136,7 +120,7 @@ func TestTabCompletesSlashCommand(t *testing.T) {
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
 	tm.Type("/mo")
-	tm.Send(tea.KeyMsg{Type: tea.KeyTab})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
 	tm.Type("x")
 
 	// If Tab completed, editor is "/model x". If not, editor is "/mox".
@@ -155,7 +139,7 @@ func TestTabNoMatchDoesNothing(t *testing.T) {
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
 	tm.Type("/xyz")
-	tm.Send(tea.KeyMsg{Type: tea.KeyTab})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
 
 	// Editor should still show "/xyz" — no completion happened.
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
@@ -174,7 +158,7 @@ func TestTabAlreadyCompleteDoesNothing(t *testing.T) {
 
 	// Type a complete command followed by a space.
 	tm.Type("/model ")
-	tm.Send(tea.KeyMsg{Type: tea.KeyTab})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
 
 	// Editor should still show "/model " — no change.
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
@@ -183,26 +167,21 @@ func TestTabAlreadyCompleteDoesNothing(t *testing.T) {
 }
 
 func TestSlashPaletteHighlightsFirstMatch(t *testing.T) {
-	// Force ANSI color output so lipgloss emits bold escape sequences even in
-	// a non-TTY test environment.
-	lipgloss.SetColorProfile(termenv.ANSI)
-	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
-
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("─"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	m := newSyncModel()
 
 	// Type "/re" to narrow to "/resume".
-	tm.Type("/re")
+	m = typeKeys(m, "/re")
 
-	// The palette should render /resume with bold ANSI (ESC[1m).
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("\x1b[1m")) && bytes.Contains(out, []byte("/resume"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	// The palette should render /resume in bold (ESC[1m).
+	for _, line := range strings.Split(tuitest.NoColor(m.View().Content), "\n") {
+		if strings.Contains(line, "/resume") {
+			if !strings.Contains(line, "\x1b[1m") {
+				t.Errorf("/resume is not bold: %q", line)
+			}
+			return
+		}
+	}
+	t.Fatal("palette lacks /resume")
 }
 
 func TestTabCompletesFirstMatchFromSlash(t *testing.T) {
@@ -216,7 +195,7 @@ func TestTabCompletesFirstMatchFromSlash(t *testing.T) {
 
 	// "/" matches all commands; first in list is "/auto"
 	tm.Type("/")
-	tm.Send(tea.KeyMsg{Type: tea.KeyTab})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
 	tm.Type("x")
 
 	// If Tab completed, editor is "/auto x". If not, editor is "/x".
@@ -235,7 +214,7 @@ func TestSlashModelNoConfigs(t *testing.T) {
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
 	tm.Type("/model")
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
 		return bytes.Contains(out, []byte("Current model:"))
@@ -248,27 +227,21 @@ func TestSlashMouseTogglesMouseTracking(t *testing.T) {
 	if !m.MouseEnabled() {
 		t.Fatal("mouseEnabled should be true initially")
 	}
+	m = apply(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
+	m = typeKeys(m, "/mouse")
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	requireView(t, m, "Mouse tracking OFF")
+	if mode := m.View().MouseMode; mode != tea.MouseModeNone {
+		t.Errorf("mouse mode after OFF = %v, want none", mode)
+	}
 
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("─"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	tm.Type("/mouse")
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("Mouse tracking OFF"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	tm.Type("/mouse")
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("Mouse tracking ON"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	m = typeKeys(m, "/mouse")
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	requireView(t, m, "Mouse tracking ON")
+	if mode := m.View().MouseMode; mode != tea.MouseModeCellMotion {
+		t.Errorf("mouse mode after ON = %v, want cell motion", mode)
+	}
 }
 
 func TestSlashModelCallsCallback(t *testing.T) {
@@ -297,7 +270,7 @@ func TestSlashModelCallsCallback(t *testing.T) {
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
 	tm.Type("/model")
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	// Wait for the selector to appear (it should show config names).
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
@@ -305,7 +278,7 @@ func TestSlashModelCallsCallback(t *testing.T) {
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
 	// Press Enter to select the first item (ep1, since it's the current/default).
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
 		return bytes.Contains(out, []byte("Model set to"))
@@ -328,7 +301,7 @@ func TestSlashClearQueue(t *testing.T) {
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
 	tm.Type("/clear-queue")
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
 		return bytes.Contains(out, []byte("Cleared 3 queued message(s)"))
@@ -344,10 +317,10 @@ func resumeAndDelete(t *testing.T, mainID string, listings []session.Listing) *t
 	m.SetSlashCallbacks(tui.SlashCallbacks{
 		ListSessions: func() ([]session.Listing, error) { return listings, nil },
 	})
-	m = apply(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/resume")})
-	m = apply(m, tea.KeyMsg{Type: tea.KeyEnter})
-	m = apply(m, tea.KeyMsg{Type: tea.KeyCtrlD})
-	m = apply(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+	m = apply(m, tuitest.Text("/resume"))
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = apply(m, tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
+	m = apply(m, tuitest.Text("y"))
 	return m
 }
 

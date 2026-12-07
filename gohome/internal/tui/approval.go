@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	"charm.land/lipgloss/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
@@ -98,6 +98,7 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 	}
 
 	pi := textinput.New()
+	pi.SetStyles(inputStyles())
 	pi.Placeholder = "pattern"
 	if req.Tool == "web_fetch" {
 		pi.Placeholder = "host, or empty for every URL"
@@ -105,9 +106,11 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 	pi.SetValue(pattern)
 
 	si := textinput.New()
+	si.SetStyles(inputStyles())
 	si.Placeholder = "steer message"
 
 	pwi := textinput.New()
+	pwi.SetStyles(inputStyles())
 	pwi.Prompt = ""
 	pwi.EchoMode = textinput.EchoPassword
 
@@ -161,6 +164,17 @@ func capLines(lines []string, maxLines, width int) ([]string, bool) {
 	out := append([]string(nil), lines[:maxLines]...)
 	out[maxLines-1] = TruncateText(out[maxLines-1], width-4) + " ..."
 	return out, true
+}
+
+// inputStyles returns the text field styles: no colour on the prompt, the
+// text or the cursor, as the fields looked before Bubbles v2.
+func inputStyles() textinput.Styles {
+	s := textinput.DefaultDarkStyles()
+	s.Focused.Prompt = lipgloss.NewStyle()
+	s.Blurred.Prompt = lipgloss.NewStyle()
+	s.Blurred.Text = lipgloss.NewStyle()
+	s.Cursor.Color = nil
+	return s
 }
 
 var approvalBoxStyle = lipgloss.NewStyle().
@@ -278,7 +292,8 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 	sb.WriteString(tail.String())
 
 	inner := sb.String()
-	return approvalBoxStyle.Width(boxW).Render(inner)
+	// Style.Width includes the border.
+	return approvalBoxStyle.Width(boxW + approvalBoxStyle.GetHorizontalBorderSize()).Render(inner)
 }
 
 // Labels for the auto mode line on the approval prompt.
@@ -372,7 +387,7 @@ func renderSudoDialog(ap *approvalPrompt, width, maxHeight int, focusedSessionID
 
 	const pwLabel = "Password: "
 	// Keep the field on one line so long passwords scroll instead of wrapping.
-	ap.passwordInput.Width = max(contentW-len(pwLabel)-1, 1)
+	ap.passwordInput.SetWidth(max(contentW-len(pwLabel)-1, 1))
 
 	var sb strings.Builder
 	sb.WriteString(sudoHeaderStyle.Render(header))
@@ -402,7 +417,8 @@ func renderSudoDialog(ap *approvalPrompt, width, maxHeight int, focusedSessionID
 		sb.WriteString(" | Tab: full command")
 	}
 
-	return sudoBoxStyle.Width(boxW).Render(sb.String())
+	// Style.Width includes the border.
+	return sudoBoxStyle.Width(boxW + sudoBoxStyle.GetHorizontalBorderSize()).Render(sb.String())
 }
 
 // controlCharWarning is shown in the approval prompt and sudo dialog when the

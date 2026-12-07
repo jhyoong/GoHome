@@ -61,7 +61,6 @@ func TestChat_ToolExpanded(t *testing.T) {
 }
 
 func TestChat_ToolError(t *testing.T) {
-	withTrueColor(t)
 	e := TimelineEntry{Kind: KindTool, ToolName: "edit", Text: `{"path":"a.go"}`, ToolResult: "old_string not found", Status: "error"}
 	lines := renderOne(e, 80)
 	if !strings.Contains(lines[0], tlTheme.ErrMarker.Render(markerDot)) {
@@ -103,7 +102,6 @@ func TestChat_EditDiffInGutter(t *testing.T) {
 }
 
 func TestRenderDiffLines_Tints(t *testing.T) {
-	withTrueColor(t)
 	del, _, _ := strings.Cut(tlTheme.DiffDel.Render("x"), "x")
 	out := renderDiffLines(generateEditDiff("x  - y\nold\n", "old", "new"), 40)
 	for _, l := range out {

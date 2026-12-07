@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
@@ -107,13 +107,13 @@ func TestLoadResumedSession_ChildIsReadOnly(t *testing.T) {
 	m.LoadResumedSession("p1", resumedParentHistory(), resumedChildren())
 
 	// Focus the first child and try to send a message.
-	pressKey(m, tea.KeyCtrlRight)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 	before := len(m.sessions["p1-sub-1"].Timeline)
 	if m.focused != "p1-sub-1" {
 		t.Fatalf("focused = %q, want p1-sub-1", m.focused)
 	}
 	typeRunes(m, "hello child")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	sv := m.sessions["p1-sub-1"]
 	if len(sv.Timeline) != before || sv.InFlight {
@@ -139,8 +139,8 @@ func TestSlashResumeLoadsChildren(t *testing.T) {
 	})
 
 	typeRunes(m, "/resume")
-	pressKey(m, tea.KeyEnter)
-	pressKey(m, tea.KeyEnter) // select the only session
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter}) // select the only session
 
 	if m.focused != "p1" {
 		t.Fatalf("focused = %q, want p1", m.focused)
@@ -335,7 +335,7 @@ func TestNewDropsChildViews(t *testing.T) {
 	m.setFocus("main0-sub-1")
 
 	typeRunes(m, "/new")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	assertOnlyMain(t, m, "main1")
 }
@@ -356,8 +356,8 @@ func TestResumeDropsOldViews(t *testing.T) {
 	m.setFocus("main0-sub-1")
 
 	typeRunes(m, "/resume")
-	pressKey(m, tea.KeyEnter)
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	if _, ok := m.sessions["main0"]; ok {
 		t.Error("old main view kept")
@@ -369,7 +369,7 @@ func TestResumeDropsOldViews(t *testing.T) {
 		t.Errorf("focused %q main %q", m.focused, m.mainID)
 	}
 	assertResumedChildren(t, m, "p1")
-	_ = m.View()
+	_ = m.View().Content
 }
 
 func assertOnlyMain(t *testing.T, m *Model, id string) {
@@ -386,7 +386,7 @@ func assertOnlyMain(t *testing.T, m *Model, id string) {
 	if m.focused != id || m.mainID != id {
 		t.Errorf("focused %q main %q, want %q", m.focused, m.mainID, id)
 	}
-	_ = m.View()
+	_ = m.View().Content
 }
 
 // TestResumedChildLineShowsElapsed checks that a resumed child's subagent
@@ -452,8 +452,8 @@ func TestSlashResumeRestoresMainUsage(t *testing.T) {
 	})
 
 	typeRunes(m, "/resume")
-	pressKey(m, tea.KeyEnter)
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	sv := m.sessions["p1"]
 	if sv == nil {

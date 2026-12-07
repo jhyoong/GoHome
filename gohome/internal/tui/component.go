@@ -1,6 +1,6 @@
 package tui
 
-import tea "github.com/charmbracelet/bubbletea"
+import tea "charm.land/bubbletea/v2"
 
 // Component is the rendering contract for all TUI elements.
 // Render returns terminal lines for the given available width.
@@ -12,5 +12,10 @@ type Component interface {
 // Interactive is a Component that can also receive keyboard input.
 type Interactive interface {
 	Component
-	HandleInput(msg tea.KeyMsg) tea.Cmd
+	HandleInput(msg tea.KeyPressMsg) tea.Cmd
+}
+
+// Paster is a component that accepts pasted text.
+type Paster interface {
+	HandlePaste(text string)
 }

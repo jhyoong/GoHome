@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
@@ -229,7 +229,7 @@ func fcEvents(evs ...any) func(*tui.Model) *tui.Model {
 			case agent.Event:
 				x.SessionID = "main"
 				m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: x})
-			case tea.KeyMsg:
+			case tea.KeyPressMsg:
 				m = apply(m, x)
 			case fcSelectLastExpanded:
 				m = apply(m, fcKeyUp)

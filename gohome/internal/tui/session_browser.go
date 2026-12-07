@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
@@ -85,7 +85,7 @@ func (sb *SessionBrowserComponent) Render(width int) []string {
 	return sb.list.Render(width)
 }
 
-func (sb *SessionBrowserComponent) HandleInput(msg tea.KeyMsg) tea.Cmd {
+func (sb *SessionBrowserComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	return sb.list.HandleInput(msg)
 }
 

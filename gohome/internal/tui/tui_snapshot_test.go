@@ -6,9 +6,10 @@ package tui_test
 //	go test ./gohome/internal/tui/ -run TestSnapshots -update
 //
 // Determinism: all state transitions are driven synchronously through
-// Model.Update, and lipgloss.SetColorProfile(termenv.Ascii) is called in
-// TestMain (see tui_test_main_test.go), so View() output is stable across
-// machines and colour profiles. No goroutines, no sleeps, no teatest.
+// Model.Update, and snapshotView drops the colours from View() output, so the
+// golden files are stable across machines and colour profiles. Text
+// attributes such as bold and reverse video stay. No goroutines, no sleeps,
+// no teatest.
 
 import (
 	"encoding/json"
@@ -19,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/exp/golden"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
@@ -27,6 +28,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
+	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
 const snapshotW = 80
@@ -49,6 +51,16 @@ func enterDir(t *testing.T, dir string) func() {
 			t.Fatal(err)
 		}
 	}
+}
+
+// snapshotView renders m without colours, as the golden files store it.
+func snapshotView(m *tui.Model) string {
+	return tuitest.NoColor(m.View().Content)
+}
+
+// plainView renders m as plain text, for checks on the text alone.
+func plainView(m *tui.Model) string {
+	return tui.StripAnsi(m.View().Content)
 }
 
 // apply sends msg to m synchronously and returns the updated *Model.
@@ -79,14 +91,14 @@ func TestSnapshots(t *testing.T) {
 	// (a) Empty initial view.
 	t.Run("empty_initial_view", func(t *testing.T) {
 		m := newSized()
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	// (b) After a single user message.
 	t.Run("after_user_message", func(t *testing.T) {
 		m := newSized()
 		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "hello world"})
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	// (c) After one assistant turn (token deltas + turn done).
@@ -106,7 +118,7 @@ func TestSnapshots(t *testing.T) {
 			Kind:      agent.EventRunDone,
 			SessionID: "main",
 		}})
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	// (d) With an approval prompt active.
@@ -122,7 +134,7 @@ func TestSnapshots(t *testing.T) {
 			},
 			Reply: reply,
 		})
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	// (d00) With an approval prompt for a call outside the project folder.
@@ -139,7 +151,7 @@ func TestSnapshots(t *testing.T) {
 			},
 			Reply: reply,
 		})
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	// (d0) With a config-write approval prompt.
@@ -155,7 +167,7 @@ func TestSnapshots(t *testing.T) {
 			},
 			Reply: reply,
 		})
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	// (d1) With a web_fetch approval prompt (host to allow always).
@@ -171,7 +183,7 @@ func TestSnapshots(t *testing.T) {
 			},
 			Reply: reply,
 		})
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	// (d3) With an auto mode reason line.
@@ -187,7 +199,7 @@ func TestSnapshots(t *testing.T) {
 			},
 			Reply: reply,
 		})
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	// (d4) Auto mode, but the classifier failed.
@@ -204,7 +216,7 @@ func TestSnapshots(t *testing.T) {
 			},
 			Reply: reply,
 		})
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	// (d2) With a sudo approval prompt active (shows password field).
@@ -221,7 +233,7 @@ func TestSnapshots(t *testing.T) {
 			},
 			Reply: reply,
 		})
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	// (d3) Sudo password dialog after choosing Allow once.
@@ -238,9 +250,9 @@ func TestSnapshots(t *testing.T) {
 			},
 			Reply: reply,
 		})
-		m = apply(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'1'}})
-		m = apply(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("pw")})
-		golden.RequireEqual(t, []byte(m.View()))
+		m = apply(m, tuitest.Text("1"))
+		m = apply(m, tuitest.Text("pw"))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	// (d4) Sudo password dialog from a subagent.
@@ -257,8 +269,8 @@ func TestSnapshots(t *testing.T) {
 			},
 			Reply: reply,
 		})
-		m = apply(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'1'}})
-		golden.RequireEqual(t, []byte(m.View()))
+		m = apply(m, tuitest.Text("1"))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	// (e) With a subagent in the session strip.
@@ -268,7 +280,7 @@ func TestSnapshots(t *testing.T) {
 			Kind:      agent.EventSessionStarted,
 			SessionID: "sub1",
 		}})
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	// (e2) Full subagent lifecycle: start -> thinking -> text -> session_ended.
@@ -312,7 +324,7 @@ func TestSnapshots(t *testing.T) {
 			Kind:      agent.EventRunDone,
 			SessionID: "main",
 		}})
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	// (f) With the /tokens overlay open.
@@ -334,13 +346,13 @@ func TestSnapshots(t *testing.T) {
 		// The slash command path goes through the textarea (async); using the
 		// exported bool is the cleanest synchronous equivalent.
 		m.OpenTokensOverlay()
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	t.Run("with_help_overlay", func(t *testing.T) {
 		m := newSized()
 		m.OpenHelpOverlay()
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	wizardCurrent := func(t *testing.T) map[string]json.RawMessage {
@@ -352,13 +364,13 @@ func TestSnapshots(t *testing.T) {
 		}
 		return cur
 	}
-	enter := tea.KeyMsg{Type: tea.KeyEnter}
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
 
 	t.Run("wizard_keep_current", func(t *testing.T) {
 		m := newSized()
 		m.ShowStartupWizard(tui.WizardOptions{Path: t.TempDir() + "/s.json", Current: wizardCurrent(t)}, nil, nil)
 		m = apply(m, enter) // keep openai
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	t.Run("wizard_openai_reasoning", func(t *testing.T) {
@@ -367,7 +379,7 @@ func TestSnapshots(t *testing.T) {
 		for range 6 { // wire, base URL, key source, model name, context window, max tokens
 			m = apply(m, enter)
 		}
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	t.Run("wizard_theme", func(t *testing.T) {
@@ -376,7 +388,7 @@ func TestSnapshots(t *testing.T) {
 		for range 12 { // up to the selection colour step
 			m = apply(m, enter)
 		}
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	t.Run("wizard_repair_banner", func(t *testing.T) {
@@ -389,7 +401,7 @@ func TestSnapshots(t *testing.T) {
 				BackupPath: "/home/user/.gohome/settings.json.bak-20261206-171205",
 			},
 		}, nil, nil)
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	t.Run("with_systemprompt_overlay", func(t *testing.T) {
@@ -397,8 +409,8 @@ func TestSnapshots(t *testing.T) {
 		m.SetSlashCallbacks(tui.SlashCallbacks{SystemPrompt: func() string {
 			return sysprompt.Describe(nil, "Working directory: /work/proj (shell commands already run here; do not cd to it)\nPlatform: linux\nShell: /bin/sh")
 		}})
-		m = apply(apply(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/systemprompt")}), tea.KeyMsg{Type: tea.KeyEnter})
-		golden.RequireEqual(t, []byte(m.View()))
+		m = apply(apply(m, tuitest.Text("/systemprompt")), tea.KeyPressMsg{Code: tea.KeyEnter})
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	t.Run("completed_subagent_view", func(t *testing.T) {
@@ -442,8 +454,8 @@ func TestSnapshots(t *testing.T) {
 			SessionID: "main",
 		}})
 		// Focus the completed session.
-		m = apply(m, tea.KeyMsg{Type: tea.KeyCtrlRight})
-		golden.RequireEqual(t, []byte(m.View()))
+		m = apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	// Resumed subagent child: read-only view loaded from disk with the parent.
@@ -467,8 +479,8 @@ func TestSnapshots(t *testing.T) {
 				{Kind: common.BlockToolResult, ToolUseID: "tu1", ResultText: "Subagent result text."},
 			}},
 		}, []*session.Session{child})
-		m = apply(m, tea.KeyMsg{Type: tea.KeyCtrlRight})
-		golden.RequireEqual(t, []byte(m.View()))
+		m = apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	// Status bar at 80 columns in a child view with a realistic project,
@@ -497,11 +509,11 @@ func TestSnapshots(t *testing.T) {
 				{Kind: common.BlockToolUse, ToolUseID: "tu1", ToolName: "subagent", InputJSON: `{"task":"investigate"}`},
 			}},
 		}, []*session.Session{child})
-		m = apply(m, tea.KeyMsg{Type: tea.KeyCtrlRight})
+		m = apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 		if m.Focused() != "main-sub-1" {
 			t.Fatalf("focused = %q, want main-sub-1", m.Focused())
 		}
-		view := m.View()
+		view := snapshotView(m)
 		lines := strings.Split(view, "\n")
 		bar := lines[len(lines)-1]
 		if !strings.Contains(bar, "← back") {
@@ -527,7 +539,7 @@ func TestSnapshots(t *testing.T) {
 				"internal/tui/chat.go\ninternal/tools/shell.go\ninternal/guard/guard.go",
 			Status: "success",
 		})
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	// Tool output preview: single-line result produces NO preview lines.
@@ -540,7 +552,7 @@ func TestSnapshots(t *testing.T) {
 			ToolResult: "hello",
 			Status:     "success",
 		})
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	// Edit tool diff box: pending state (no result yet).
@@ -557,7 +569,7 @@ func TestSnapshots(t *testing.T) {
 			ToolName:  "edit",
 			InputJSON: fmt.Sprintf(`{"path":%q,"old_string":"func Old() {","new_string":"func New() {"}`, tmpFile),
 		}})
-		view := m.View()
+		view := snapshotView(m)
 		leave()
 		golden.RequireEqual(t, []byte(view))
 	})
@@ -581,7 +593,7 @@ func TestSnapshots(t *testing.T) {
 			SessionID: "main",
 			Result:    &agent.ToolResult{Content: fmt.Sprintf(`edit: replaced 1 occurrence(s) in %q`, tmpFile)},
 		}})
-		view := m.View()
+		view := snapshotView(m)
 		leave()
 		golden.RequireEqual(t, []byte(view))
 	})
@@ -605,7 +617,7 @@ func TestSnapshots(t *testing.T) {
 			SessionID: "main",
 			Result:    &agent.ToolResult{Content: "denied", IsError: true},
 		}})
-		view := m.View()
+		view := snapshotView(m)
 		leave()
 		golden.RequireEqual(t, []byte(view))
 	})
@@ -622,23 +634,23 @@ func TestSnapshots(t *testing.T) {
 			},
 			Reply: reply,
 		})
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	t.Run("subagent_lines_states", func(t *testing.T) {
 		m := subagentScene(newSized(), []string{"done", "running", "waiting", "skipped"})
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	t.Run("subagent_lines_ended", func(t *testing.T) {
 		m := subagentScene(newSized(), []string{"failed", "stopped", "cancelled"})
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	t.Run("subagent_lines_narrow", func(t *testing.T) {
 		m := apply(newModel(nil), tea.WindowSizeMsg{Width: 44, Height: snapshotH})
 		m = subagentScene(m, []string{"done", "running"})
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
 	// Tab-indented code must render as spaces, not raw tabs.
@@ -648,7 +660,7 @@ func TestSnapshots(t *testing.T) {
 			Kind: tui.KindAssistant,
 			Text: "```go\nfunc main() {\n\tif true {\n\t\tfmt.Println(\"hi\")\n\t}\n}\n```",
 		})
-		golden.RequireEqual(t, []byte(m.View()))
+		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 }
 
@@ -658,10 +670,10 @@ func TestCopyKey_SetsStatusMessage(t *testing.T) {
 	m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindAssistant, Text: "response text"})
 
 	// Move cursor to the assistant entry.
-	m = apply(m, tea.KeyMsg{Type: tea.KeyDown})
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 
 	// Press Ctrl+Y to copy.
-	m = apply(m, tea.KeyMsg{Type: tea.KeyCtrlY})
+	m = apply(m, tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl})
 
 	// Should show a status message (either success or failure is fine in test env).
 	msg := m.StatusMsg()
@@ -681,7 +693,7 @@ func TestCopyKey_ToolEntry_IncludesAllContent(t *testing.T) {
 	})
 
 	// Press Ctrl+Y to copy (cursor starts at 0).
-	m = apply(m, tea.KeyMsg{Type: tea.KeyCtrlY})
+	m = apply(m, tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl})
 
 	msg := m.StatusMsg()
 	if msg == "" {
@@ -722,9 +734,9 @@ func TestEnsureCursorVisible_ScrollsDown(t *testing.T) {
 		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: fmt.Sprintf("msg %d", i)})
 	}
 	for i := 0; i < 19; i++ {
-		m = apply(m, tea.KeyMsg{Type: tea.KeyDown})
+		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "msg 19") {
 		t.Fatalf("expected 'msg 19' to be visible after scrolling down, got:\n%s", view)
 	}
@@ -736,12 +748,12 @@ func TestEnsureCursorVisible_ScrollsUp(t *testing.T) {
 		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: fmt.Sprintf("msg %d", i)})
 	}
 	for i := 0; i < 19; i++ {
-		m = apply(m, tea.KeyMsg{Type: tea.KeyDown})
+		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 	for i := 0; i < 19; i++ {
-		m = apply(m, tea.KeyMsg{Type: tea.KeyUp})
+		m = apply(m, tea.KeyPressMsg{Code: tea.KeyUp})
 	}
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "msg 0") {
 		t.Fatalf("expected 'msg 0' to be visible after scrolling up, got:\n%s", view)
 	}
@@ -828,13 +840,13 @@ func TestCompletedSession_RejectsInput(t *testing.T) {
 		},
 	}})
 	// Focus the completed session.
-	m = apply(m, tea.KeyMsg{Type: tea.KeyCtrlRight})
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 
 	// Type something into the editor.
 	for _, r := range "hello" {
-		m = apply(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		m = apply(m, tuitest.Text(string(r)))
 	}
-	m = apply(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	// Should show "Session complete" status, not add a user entry.
 	if m.StatusMsg() != "Session complete" {
@@ -881,10 +893,10 @@ func TestCompletedSession_AllowsNavigation(t *testing.T) {
 		},
 	}})
 	// Focus the completed session.
-	m = apply(m, tea.KeyMsg{Type: tea.KeyCtrlRight})
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 
 	// Arrow down should work (not panic or be blocked).
-	_ = apply(m, tea.KeyMsg{Type: tea.KeyDown})
+	_ = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	// No crash = pass.
 }
 
@@ -905,15 +917,15 @@ func TestEnsureCursorVisible_TallEntry_NoFlicker(t *testing.T) {
 
 	// Navigate to the tall entry.
 	for i := 0; i < 3; i++ {
-		m = apply(m, tea.KeyMsg{Type: tea.KeyDown})
+		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 
 	// Pressing down repeatedly should produce stable output (no oscillation).
-	view1 := m.View()
-	m = apply(m, tea.KeyMsg{Type: tea.KeyDown})
-	view2 := m.View()
-	m = apply(m, tea.KeyMsg{Type: tea.KeyDown})
-	view3 := m.View()
+	view1 := plainView(m)
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	view2 := plainView(m)
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	view3 := plainView(m)
 
 	if view2 != view3 {
 		t.Fatalf("view oscillated between successive down presses on tall entry:\nview2:\n%s\nview3:\n%s", view2, view3)
@@ -939,13 +951,13 @@ func TestToggleExpansion_PreservesScrollPosition(t *testing.T) {
 
 	// Move cursor to the tool entry (last entry).
 	for i := 0; i < 16; i++ {
-		m = apply(m, tea.KeyMsg{Type: tea.KeyDown})
+		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 
 	// Record scroll state, then toggle expansion.
-	viewBefore := m.View()
-	m = apply(m, tea.KeyMsg{Type: tea.KeyEnter})
-	viewAfter := m.View()
+	viewBefore := plainView(m)
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	viewAfter := plainView(m)
 
 	// The tool entry should still be visible after expansion (not scrolled away).
 	if !strings.Contains(viewAfter, "shell ls") {
@@ -965,7 +977,7 @@ func TestApproval_SubagentShowsImmediately(t *testing.T) {
 		},
 		Reply: reply,
 	})
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "[sub-1]") {
 		t.Fatalf("expected [sub-1] label in approval overlay, got:\n%s", view)
 	}
@@ -993,19 +1005,19 @@ func TestApproval_FIFOQueueOrder(t *testing.T) {
 		Reply: reply3,
 	})
 
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "cmd1") {
 		t.Fatalf("expected cmd1 in active approval, got:\n%s", view)
 	}
 
-	m = apply(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'1'}})
-	view = m.View()
+	m = apply(m, tuitest.Text("1"))
+	view = plainView(m)
 	if !strings.Contains(view, "read: file.go") {
 		t.Fatalf("expected read: file.go after resolving first approval, got:\n%s", view)
 	}
 
-	m = apply(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'1'}})
-	view = m.View()
+	m = apply(m, tuitest.Text("1"))
+	view = plainView(m)
 	if !strings.Contains(view, "cmd3") {
 		t.Fatalf("expected cmd3 after resolving second approval, got:\n%s", view)
 	}
@@ -1028,16 +1040,16 @@ func TestApproval_SessionSwitchPreservesActive(t *testing.T) {
 		Reply: reply,
 	})
 
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "[sub-1]") {
 		t.Fatalf("expected [sub-1] label, got:\n%s", view)
 	}
 
 	// Ctrl+Right is absorbed by the approval handler (cannot switch sessions
 	// while an approval overlay is active). The approval must remain visible.
-	m = apply(m, tea.KeyMsg{Type: tea.KeyCtrlRight})
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 
-	view = m.View()
+	view = plainView(m)
 	if !strings.Contains(view, "shell: ls") {
 		t.Fatalf("expected approval still active after Ctrl+Right, got:\n%s", view)
 	}
@@ -1060,7 +1072,7 @@ func TestApproval_NotificationLineShowsQueueDepth(t *testing.T) {
 		Reply: reply2,
 	})
 
-	view := m.View()
+	view := plainView(m)
 	if !strings.Contains(view, "1 more approval(s) queued") {
 		t.Fatalf("expected queue depth notification, got:\n%s", view)
 	}

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
@@ -177,16 +177,16 @@ func (co *ConfigOverlay) clip(lines []string) []string {
 
 // HandleInput scrolls on PgUp/PgDn and delegates other keys to the embedded
 // select list. Up/Down move the selection and keep it in view.
-func (co *ConfigOverlay) HandleInput(msg tea.KeyMsg) tea.Cmd {
+func (co *ConfigOverlay) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	step := max(co.maxH-2, 1)
-	switch msg.Type {
-	case tea.KeyPgUp:
+	switch msg.String() {
+	case "pgup":
 		co.scroll = max(co.scroll-step, 0)
 		return nil
-	case tea.KeyPgDown:
+	case "pgdown":
 		co.scroll = min(co.scroll+step, co.maxScroll)
 		return nil
-	case tea.KeyUp, tea.KeyDown:
+	case "up", "down":
 		co.followSel = true
 	}
 	return co.actions.HandleInput(msg)

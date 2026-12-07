@@ -6,8 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
 func newLongCommandModel(t *testing.T) *Model {
@@ -23,14 +24,14 @@ func newLongCommandModel(t *testing.T) *Model {
 		Req:   guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: input},
 		Reply: make(chan guard.ApprovalDecision, 1),
 	})
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'v'}})
+	m.Update(tuitest.Text("v"))
 	return m
 }
 
 func TestApprovalExpandedLongCommandIsCappedAndScrolls(t *testing.T) {
 	m := newLongCommandModel(t)
 
-	view := StripAnsi(m.View())
+	view := StripAnsi(m.View().Content)
 	if !strings.Contains(view, "LINE_00") {
 		t.Fatalf("expected LINE_00 in expanded view:\n%s", view)
 	}
@@ -44,16 +45,16 @@ func TestApprovalExpandedLongCommandIsCappedAndScrolls(t *testing.T) {
 		t.Fatalf("expected position hint:\n%s", view)
 	}
 
-	m.Update(tea.KeyMsg{Type: tea.KeyPgDown})
-	view = StripAnsi(m.View())
+	m.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
+	view = StripAnsi(m.View().Content)
 	if strings.Contains(view, "LINE_00") {
 		t.Fatalf("expected LINE_00 scrolled out after PgDn:\n%s", view)
 	}
 
 	for i := 0; i < 10; i++ {
-		m.Update(tea.KeyMsg{Type: tea.KeyPgDown})
+		m.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
 	}
-	view = StripAnsi(m.View())
+	view = StripAnsi(m.View().Content)
 	if !strings.Contains(view, "LINE_41") {
 		t.Fatalf("expected LINE_41 at the end:\n%s", view)
 	}
@@ -62,9 +63,9 @@ func TestApprovalExpandedLongCommandIsCappedAndScrolls(t *testing.T) {
 	}
 
 	for i := 0; i < 10; i++ {
-		m.Update(tea.KeyMsg{Type: tea.KeyPgUp})
+		m.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
 	}
-	if !strings.Contains(StripAnsi(m.View()), "LINE_00") {
+	if !strings.Contains(StripAnsi(m.View().Content), "LINE_00") {
 		t.Fatal("expected LINE_00 after PgUp to the top")
 	}
 }
@@ -74,14 +75,14 @@ func TestApprovalPagesDoNotSkipLines(t *testing.T) {
 	seen := map[int]bool{}
 	mark := func() {
 		for i := 0; i < 42; i++ {
-			if strings.Contains(StripAnsi(m.View()), fmt.Sprintf("LINE_%02d", i)) {
+			if strings.Contains(StripAnsi(m.View().Content), fmt.Sprintf("LINE_%02d", i)) {
 				seen[i] = true
 			}
 		}
 	}
 	mark()
 	for i := 0; i < 30; i++ {
-		m.Update(tea.KeyMsg{Type: tea.KeyPgDown})
+		m.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
 		mark()
 	}
 	for i := 0; i < 42; i++ {
@@ -107,9 +108,9 @@ func TestSudoExpandedLongCommandIsCappedAndScrolls(t *testing.T) {
 		lines = append(lines, fmt.Sprintf("LINE_%02d", i))
 	}
 	sendPasswordOnlyReq(m, "main", "sudo true\n"+strings.Join(lines, "\n"))
-	pressKey(m, tea.KeyTab)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyTab})
 
-	view := StripAnsi(m.View())
+	view := StripAnsi(m.View().Content)
 	if !strings.Contains(view, "LINE_00") || strings.Contains(view, "LINE_41") {
 		t.Fatalf("expected a capped window from the top:\n%s", view)
 	}
@@ -121,9 +122,9 @@ func TestSudoExpandedLongCommandIsCappedAndScrolls(t *testing.T) {
 	}
 
 	for i := 0; i < 10; i++ {
-		pressKey(m, tea.KeyPgDown)
+		pressKey(m, tea.KeyPressMsg{Code: tea.KeyPgDown})
 	}
-	view = StripAnsi(m.View())
+	view = StripAnsi(m.View().Content)
 	if !strings.Contains(view, "LINE_41") || strings.Contains(view, "LINE_00") {
 		t.Fatalf("expected the end of the command after PgDn:\n%s", view)
 	}

@@ -1,9 +1,10 @@
 package tui
 
 import (
+	"image/color"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
 
 const (
@@ -53,16 +54,16 @@ func progressBar(used, total, width int) string {
 		}
 	}
 
-	var color lipgloss.Color
+	var c color.Color
 	switch {
 	case ratio < 0.80:
-		color = lipgloss.Color("2") // green
+		c = lipgloss.Color("2") // green
 	case ratio <= 0.95:
-		color = lipgloss.Color("3") // yellow
+		c = lipgloss.Color("3") // yellow
 	default:
-		color = lipgloss.Color("1") // red
+		c = lipgloss.Color("1") // red
 	}
 
 	bar := strings.Repeat(charFilled, filled) + strings.Repeat(charEmpty, empty)
-	return lipgloss.NewStyle().Foreground(color).Render(bar)
+	return lipgloss.NewStyle().Foreground(c).Render(bar)
 }

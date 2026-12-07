@@ -34,7 +34,7 @@ func TestStripHiddenWithoutSubagents(t *testing.T) {
 	if m.stripHeight() != 0 {
 		t.Fatalf("stripHeight = %d, want 0", m.stripHeight())
 	}
-	if strings.Contains(m.View(), "Session:") {
+	if strings.Contains(m.View().Content, "Session:") {
 		t.Error("view has a Session: line")
 	}
 	addChild(m, "c1", "x", true, "")
@@ -55,7 +55,7 @@ func TestStripShownForWaitingSubagent(t *testing.T) {
 	if m.stripHeight() != 1 {
 		t.Fatalf("stripHeight = %d, want 1", m.stripHeight())
 	}
-	if v := m.View(); !strings.Contains(v, "Session:") || !strings.Contains(v, "○ Write tests") {
+	if v := m.View().Content; !strings.Contains(v, "Session:") || !strings.Contains(v, "○ Write tests") {
 		t.Errorf("view has no strip with the waiting chip:\n%s", v)
 	}
 	// Once the call ends without starting, the strip goes away again.

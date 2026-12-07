@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestChat_SeparatorRule(t *testing.T) {
@@ -269,7 +269,7 @@ func TestModelResizeKeepsTopEntry(t *testing.T) {
 	}
 	m.View()
 	for i := 0; i < 5; i++ {
-		m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp})
+		m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
 		m.Update(wheelFlushMsg{})
 	}
 	m.View()

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestMouseHintText(t *testing.T) {
@@ -32,14 +32,14 @@ func TestWheelAfterPauseStillScrolls(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	cursor := m.cursor
 
-	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp})
+	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
 	m.Update(wheelFlushMsg{})
 	if m.chat.IsAutoScroll() {
 		t.Fatal("wheel up should stop auto-scroll")
 	}
-	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp})
+	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
 	m.Update(wheelFlushMsg{})
-	if !m.mouseActive || !m.mouseEnabled {
+	if !m.mouseEnabled || m.View().MouseMode != tea.MouseModeCellMotion {
 		t.Error("mouse capture must stay on")
 	}
 	if m.cursor != cursor {
@@ -70,7 +70,7 @@ func TestWheelEventsCombined(t *testing.T) {
 	m.chat.ScrollUp(30)
 	start := m.chat.ScrollTop()
 
-	up := tea.MouseMsg{Button: tea.MouseButtonWheelUp}
+	up := tea.MouseWheelMsg{Button: tea.MouseWheelUp}
 	_, cmd := m.Update(up)
 	if cmd == nil {
 		t.Fatal("first wheel event should schedule a flush")
@@ -93,7 +93,7 @@ func TestWheelEventsCombined(t *testing.T) {
 
 	before := m.chat.ScrollTop()
 	m.Update(up)
-	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
+	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
 	m.Update(wheelFlushMsg{})
 	if got := m.chat.ScrollTop(); got != before {
 		t.Errorf("up+down moved ScrollTop %d -> %d", before, got)
