@@ -3,6 +3,8 @@ package tui
 import (
 	"context"
 	"fmt"
+	"sync"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
@@ -30,12 +32,26 @@ type ExternalEditorMsg struct {
 	Err     error
 }
 
+// deltaFlushInterval is how long token and thinking deltas wait in Frontend
+// before they go to the TUI as one message.
+const deltaFlushInterval = 16 * time.Millisecond
+
 // Frontend bridges the agent layer and the Bubble Tea program.
 // It implements agent.Frontend.
 type Frontend struct {
-	prog  *tea.Program
-	input chan string
-	steer chan string
+	prog *tea.Program
+	// sendMu is held while sending, so messages keep their order. Lock it
+	// before mu.
+	sendMu sync.Mutex
+	// mu guards pending and flushArmed.
+	mu sync.Mutex
+	// pending holds merged deltas not yet sent, in emit order.
+	pending []AgentEventMsg
+	// flushArmed is true while a flush timer is set and has not yet taken
+	// pending.
+	flushArmed bool
+	input      chan string
+	steer      chan string
 	// childSteer carries steers typed in the view of the running subagent.
 	childSteer chan string
 }
@@ -67,12 +83,77 @@ func (f *Frontend) SetProgram(p *tea.Program) {
 	f.prog = p
 }
 
-// Emit implements agent.Frontend. It is safe to call concurrently and does
-// not block the caller: Send is non-blocking when the program is ready.
+// Emit implements agent.Frontend. It is safe to call concurrently. Token and
+// thinking deltas are merged and sent every 16 ms, so they do not wait for
+// the TUI. Any other event first sends the waiting deltas, then waits until
+// the TUI takes it. After the program has quit, tea.Program.Send returns at
+// once, so Emit never blocks then.
 func (f *Frontend) Emit(sessionID string, ev agent.Event) {
-	if f.prog != nil {
-		f.prog.Send(AgentEventMsg{SessionID: sessionID, Ev: ev})
+	if f.prog == nil {
+		return
 	}
+	msg := AgentEventMsg{SessionID: sessionID, Ev: ev}
+	if ev.Kind != agent.EventTokenDelta && ev.Kind != agent.EventThinkingDelta {
+		f.send(msg)
+		return
+	}
+	f.mu.Lock()
+	f.pending = mergeDelta(f.pending, msg)
+	if !f.flushArmed {
+		f.flushArmed = true
+		time.AfterFunc(deltaFlushInterval, f.flush)
+	}
+	f.mu.Unlock()
+}
+
+// send sends the waiting deltas in order, then msg. It blocks until the
+// TUI takes msg or the program has quit.
+func (f *Frontend) send(msg tea.Msg) {
+	f.sendMu.Lock()
+	defer f.sendMu.Unlock()
+	f.mu.Lock()
+	pending := f.pending
+	f.pending = nil
+	f.mu.Unlock()
+	for _, m := range pending {
+		f.prog.Send(m)
+	}
+	f.prog.Send(msg)
+}
+
+// flush sends the waiting deltas. It runs from the timer that Emit arms.
+// It takes pending under sendMu, so a send that started first has already
+// sent its deltas, and one that starts later finds pending empty.
+func (f *Frontend) flush() {
+	f.sendMu.Lock()
+	defer f.sendMu.Unlock()
+	f.mu.Lock()
+	pending := f.pending
+	f.pending = nil
+	f.flushArmed = false
+	f.mu.Unlock()
+	for _, m := range pending {
+		f.prog.Send(m)
+	}
+}
+
+// mergeDelta adds the delta msg to pending. It joins the text into the last
+// message when that has the same session and kind; otherwise it appends.
+func mergeDelta(pending []AgentEventMsg, msg AgentEventMsg) []AgentEventMsg {
+	if n := len(pending); n > 0 {
+		last := &pending[n-1]
+		if last.SessionID == msg.SessionID && last.Ev.Kind == msg.Ev.Kind {
+			switch msg.Ev.Kind {
+			case agent.EventTokenDelta:
+				last.Ev.TextDelta += msg.Ev.TextDelta
+				return pending
+			case agent.EventThinkingDelta:
+				last.Ev.ThinkingDelta += msg.Ev.ThinkingDelta
+				return pending
+			}
+		}
+	}
+	return append(pending, msg)
 }
 
 // RequestApproval implements agent.Frontend and guard.Frontend.
@@ -89,7 +170,7 @@ func (f *Frontend) RequestApproval(ctx context.Context, req guard.ApprovalReques
 		return guard.ApprovalDecision{Outcome: guard.Deny}, err
 	}
 	reply := make(chan guard.ApprovalDecision, 1)
-	f.prog.Send(ApprovalReqMsg{Req: req, Reply: reply})
+	f.send(ApprovalReqMsg{Req: req, Reply: reply})
 	select {
 	case dec := <-reply:
 		return dec, nil
