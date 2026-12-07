@@ -350,10 +350,17 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 	}
 
 	isDelta := ev.Kind == agent.EventTokenDelta || ev.Kind == agent.EventThinkingDelta
-	if !isDelta || msg.SessionID != m.focused {
-		// Non-delta events and background-session deltas are shown on the
-		// next frame without throttling.
+	switch {
+	case !isDelta:
+		// Non-delta events are shown on the next frame without throttling.
 		m.renderPending = false
+	case msg.SessionID != m.focused:
+		// The focused view shows nothing that changes with another
+		// session's streamed text (subagent lines use tool counts, usage and
+		// stats), so View keeps the last frame. The spinner tick, which a
+		// delta always schedules while the spinner runs, or any other
+		// message clears this.
+		m.renderPending = true
 	}
 
 	if msg.SessionID != m.focused && !isDelta && m.childToParent[msg.SessionID] == m.focused {
