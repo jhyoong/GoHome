@@ -136,3 +136,32 @@ func TestUpDownLandOnGraphemeBoundary(t *testing.T) {
 		t.Errorf("after Up cursorCol = %d, not a cluster boundary", e.cursorCol)
 	}
 }
+
+func TestInsertJoinerKeepsCursorOutsideCluster(t *testing.T) {
+	e := NewEditor(40, 24)
+	e.SetValue("\U0001F468\U0001F469")
+	e.cursorLine, e.cursorCol = 0, 2
+	e.HandleInput(tea.KeyPressMsg{Code: tea.KeyLeft})
+	if e.cursorCol != 1 {
+		t.Fatalf("cursorCol after Left = %d, want 1", e.cursorCol)
+	}
+	e.InsertRune('\u200d')
+
+	if got := e.Value(); got != "\U0001F468\u200d\U0001F469" {
+		t.Fatalf("value = %q", got)
+	}
+	if e.cursorCol != 3 {
+		t.Errorf("cursorCol = %d, want 3 (end of the joined cluster)", e.cursorCol)
+	}
+}
+
+func TestInsertTextJoinerKeepsCursorOutsideCluster(t *testing.T) {
+	e := NewEditor(40, 24)
+	e.SetValue("\U0001F468\U0001F469")
+	e.cursorLine, e.cursorCol = 0, 1
+	e.InsertText("\u200d")
+
+	if e.cursorCol != 3 {
+		t.Errorf("cursorCol = %d, want 3", e.cursorCol)
+	}
+}

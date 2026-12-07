@@ -229,7 +229,16 @@ func (e *EditorComponent) InsertRune(r rune) {
 	newLine = append(newLine, r)
 	newLine = append(newLine, line[col:]...)
 	e.lines[e.cursorLine] = string(newLine)
-	e.cursorCol = col + 1
+	e.cursorCol = e.snapToCluster(col + 1)
+}
+
+// snapToCluster moves col to the end of the grapheme cluster that contains
+// it on the cursor line, so an insert never leaves the cursor inside a cluster.
+func (e *EditorComponent) snapToCluster(col int) int {
+	if col <= 0 {
+		return col
+	}
+	return nextGrapheme(e.lines[e.cursorLine], col-1)
 }
 
 // InsertNewline splits the current line at the cursor position.
@@ -287,7 +296,7 @@ func (e *EditorComponent) InsertText(s string) {
 
 	if len(parts) == 1 {
 		e.lines[e.cursorLine] = before + parts[0] + after
-		e.cursorCol = col + utf8.RuneCountInString(parts[0])
+		e.cursorCol = e.snapToCluster(col + utf8.RuneCountInString(parts[0]))
 		return
 	}
 
@@ -306,7 +315,7 @@ func (e *EditorComponent) InsertText(s string) {
 
 	e.lines = newLines
 	e.cursorLine = e.cursorLine + len(parts) - 1
-	e.cursorCol = utf8.RuneCountInString(lastPart)
+	e.cursorCol = e.snapToCluster(utf8.RuneCountInString(lastPart))
 	e.clampScroll()
 }
 
