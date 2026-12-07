@@ -123,8 +123,8 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.confirmFileSearch() {
 			return m, nil
 		}
-	case "enter", "alt+enter":
-		if key == "alt+enter" {
+	case "enter", "alt+enter", "shift+enter":
+		if key == "alt+enter" || key == "shift+enter" {
 			m.editor.InsertNewline()
 		} else {
 			if m.confirmFileSearch() {

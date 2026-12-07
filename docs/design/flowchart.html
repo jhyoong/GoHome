@@ -161,7 +161,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
 <pre class="mermaid">flowchart TD
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
-  ui_editor[&quot;Type in the editor&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
+  ui_editor[&quot;Type in the editor; Shift+Enter or Alt+Enter adds a line&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
   click ui_editor &quot;#screen-ui_editor&quot;
   class ui_editor hasScreen
   ui_at[&quot;@query: file search popup; Tab or Enter inserts the path&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.confirmFileSearch&lt;/small&gt;&quot;]
@@ -1162,7 +1162,7 @@ Select wire format:
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f">  anthropic                                                Anthropic API format</span>
    openai                                               OpenAI-compatible format
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-ui_editor"><h2>Type in the editor</h2>
+<section id="screen-ui_editor"><h2>Type in the editor; Shift+Enter or Alt+Enter adds a line</h2>
 <p>User input · <code>internal/tui.(*Model).handleNormalKey</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch"><span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
@@ -1214,7 +1214,7 @@ look at @pars<span style="color:#1a1b1e;background:#d4d4d4"> </span>
   Enter         Submit input / toggle tool detail / open subagent
   Left          Back to parent session (empty input)
   Ctrl+Y        Copy selected entry to clipboard
-  Alt+Enter     Insert newline
+  Shift+Enter   Insert newline (Alt+Enter in every terminal)
   Tab           Autocomplete / confirm file search
   Esc           Close overlay / dismiss file search
   @             File search

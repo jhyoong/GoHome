@@ -392,7 +392,7 @@ How it saves:
 | `Enter` | Submit input. With an empty editor: on a subagent line, open that subagent's view; on another entry, expand or collapse it |
 | `Left` | With an empty editor, in a subagent view: go back to the main view |
 | `Up` / `Down` | Move the cursor through timeline entries when input is empty |
-| `Alt+Enter` | Insert newline |
+| `Shift+Enter` or `Alt+Enter` | Insert newline. Shift+Enter needs a terminal that reports it (iTerm2, Ghostty, WezTerm, kitty, Windows Terminal) |
 | `Esc` `Esc` | Cancel the current run (a single `Esc` shows "Press Esc again to cancel"). `Esc` only cancels; it does not leave a subagent view |
 | `Ctrl+C` (once) | Cancel current LLM turn or close approval prompt |
 | `Ctrl+C` (twice) | Quit |

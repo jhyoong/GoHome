@@ -77,7 +77,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "st_exit", Area: "startup", Label: "Quit: close the session file; delete it if blank", Anchor: "internal/session.RemoveIfBlank"},
 
 		// User input.
-		{ID: "ui_editor", Area: "user_input", Label: "Type in the editor", Anchor: "internal/tui.(*Model).handleNormalKey",
+		{ID: "ui_editor", Area: "user_input", Label: "Type in the editor; Shift+Enter or Alt+Enter adds a line", Anchor: "internal/tui.(*Model).handleNormalKey",
 			Screen: &fcScreen{Marker: "fix the failing test", Build: func(m *tui.Model) *tui.Model { return apply(m, fcRunes("fix the failing test")) }}},
 		{ID: "ui_at", Area: "user_input", Label: "@query: file search popup; Tab or Enter inserts the path", Anchor: "internal/tui.(*Model).confirmFileSearch",
 			Screen: &fcScreen{Marker: "parser/parser_test.go", Build: func(m *tui.Model) *tui.Model {

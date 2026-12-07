@@ -59,3 +59,6 @@ func (f *Frontend) InputCh() chan string { return f.input }
 
 // ScrollTop returns the scroll offset (the top visible line).
 func (c *ChatComponent) ScrollTop() int { return c.scrollTop }
+
+// EditorValue returns the text in the editor.
+func (m *Model) EditorValue() string { return m.editor.Value() }
