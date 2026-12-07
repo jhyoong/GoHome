@@ -207,12 +207,22 @@ func (m *Model) moveCursor(delta int) bool {
 		m.rebuildViewport()
 		m.syncChatHeight()
 		m.chat.EnsureCursorVisible(m.winW)
-		if delta > 0 && i == len(sv.Timeline)-1 {
+		if delta > 0 && m.noneDrawAfter(sv, i) {
 			m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
 		}
 		return true
 	}
 	return false
+}
+
+// noneDrawAfter reports whether no entry after index i draws a line.
+func (m *Model) noneDrawAfter(sv *SessionView, i int) bool {
+	for j := i + 1; j < len(sv.Timeline); j++ {
+		if m.chat.entryLineCount(&sv.Timeline[j], m.winW) > 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // scrollPage scrolls the chat by half a page.

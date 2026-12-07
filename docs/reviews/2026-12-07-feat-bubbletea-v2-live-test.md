@@ -48,7 +48,7 @@ Not run in tmux: Escape on the approval menu, markdown and code colour check, `-
 ## Findings
 
 1. The editor hides the character after a pasted ESC (127). The value keeps the full text, but `sanitizeText` (used by the editor draw path in `editor.go`) removes the ESC plus the next character, as if it were a 2-byte escape sequence, so `X<ESC>QQ Y` shows as `XQ Y`. No raw ESC reaches the terminal. Fix: drop only the ESC, or show it as visible text like `showControls` does (`\x1b`). Not fixed here. Item 127 stays open in `docs/FOLLOWUP_TASKS.md`.
-2. `InsertText` removes every CR. A paste that uses CR alone for line breaks joins its lines. Bracketed paste on Linux and macOS terminals normally keeps LF, and Windows pastes use CRLF, so this is only seen with tmux without `-r`. Not a regression: the old code did the same.
+2. `InsertText` removes every CR. A paste that uses CR alone for line breaks joins its lines. VTE terminals, xterm and probably Windows Terminal paste lines separated by CR only, and tmux without `-r` does the same. Fixed: `HandlePaste` now turns CRLF and bare CR into LF before it inserts the text.
 
 No other bug was found. Nothing here blocked the branch.
 
@@ -60,7 +60,7 @@ Windows Terminal:
 - [ ] Paste three lines of text copied from an editor into the gohome input. Expect one editor value with three lines, and no submit (54).
 - [ ] Press Shift+Enter after typing a word. Expect a new line in the editor, no submit.
 - [ ] Type with AltGr, for example AltGr+Q for `@` on a German layout. Expect the character to appear in the editor.
-- [ ] Paste `echo a`, then a literal ESC byte, then `b` if you can (for example from a file with `cat`). Expect the editor value to keep all the text, and the display to hide the ESC and the `b` until 127 is fixed (127).
+- [ ] Paste `echo a`, then a literal ESC byte, then `b` if you can (for example from a file with `cat`). Expect the text after the ESC to show minus one character (the `b` is missing) until 127 is fixed (127).
 
 iTerm2, Windows Terminal and VS Code (run in each, record the result per terminal):
 - [ ] Click in the timeline. Expect the selection hint to show.

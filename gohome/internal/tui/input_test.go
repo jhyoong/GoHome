@@ -200,3 +200,22 @@ func TestCtrlPCtrlNPromptHistory(t *testing.T) {
 		t.Errorf("Ctrl+N past newest = %q, want draft", got)
 	}
 }
+
+func TestDownResumesAutoScrollWithTrailingEmptyEntry(t *testing.T) {
+	m := New(nil, "main")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	for i := 0; i < 5; i++ {
+		m.AddTimelineEntry("main", TimelineEntry{Kind: KindNotice, Text: "n"})
+	}
+	m.AddTimelineEntry("main", TimelineEntry{Kind: KindAssistant, Text: ""})
+	m.cursor = 3
+	m.chat.DisableAutoScroll(m.winW)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyDown})
+
+	if m.cursor != 4 {
+		t.Fatalf("cursor = %d, want 4 (last entry that draws)", m.cursor)
+	}
+	if !m.chat.autoScroll {
+		t.Errorf("auto-scroll not re-enabled, cursor = %d", m.cursor)
+	}
+}

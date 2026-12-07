@@ -328,3 +328,15 @@ func TestConfigOverlay_Render_SystemPromptSections(t *testing.T) {
 		t.Errorf("expected the changed sections listed:\n%s", joined)
 	}
 }
+
+func TestConfigOverlay_HandlePasteFiltersList(t *testing.T) {
+	co := NewConfigOverlay(sampleAnnotated(), func() {}, nil)
+	co.HandlePaste("wizard")
+
+	if got := len(co.actions.filtered); got != 1 {
+		t.Fatalf("filtered = %d items, want 1", got)
+	}
+	if co.actions.filtered[0].Value != "wizard" {
+		t.Errorf("filtered item = %q, want wizard", co.actions.filtered[0].Value)
+	}
+}

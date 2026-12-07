@@ -225,3 +225,22 @@ func TestPasteIntoResumeAndModelFilters(t *testing.T) {
 		}
 	})
 }
+
+func TestPasteBareCRJoinsNoLines(t *testing.T) {
+	m := pasteModel()
+	paste(m, "l1\rl2\rl3")
+
+	if got := m.editor.Value(); got != "l1\nl2\nl3" {
+		t.Errorf("editor value = %q, want %q", got, "l1\nl2\nl3")
+	}
+	requireNothingSent(t, m)
+}
+
+func TestPasteMixedLineEnds(t *testing.T) {
+	m := pasteModel()
+	paste(m, "a\r\nb\rc\nd")
+
+	if got := m.editor.Value(); got != "a\nb\nc\nd" {
+		t.Errorf("editor value = %q, want %q", got, "a\nb\nc\nd")
+	}
+}

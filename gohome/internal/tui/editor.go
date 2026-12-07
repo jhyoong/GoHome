@@ -552,6 +552,9 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 
 // HandlePaste inserts pasted text at the cursor. Every line is kept.
 func (e *EditorComponent) HandlePaste(text string) {
+	// Some terminals separate pasted lines with a bare CR.
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = strings.ReplaceAll(text, "\r", "\n")
 	e.InsertText(text)
 }
 

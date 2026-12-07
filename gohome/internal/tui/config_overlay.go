@@ -51,6 +51,9 @@ func NewConfigOverlay(ann config.AnnotatedSettings, onClose func(), onEdit func(
 	return co
 }
 
+// HandlePaste adds pasted text to the filter, as if it were typed.
+func (co *ConfigOverlay) HandlePaste(text string) { co.actions.HandlePaste(text) }
+
 // SetMaxH sets the maximum height for scrollable content.
 func (co *ConfigOverlay) SetMaxH(h int) { co.maxH = h }
 
