@@ -107,6 +107,10 @@ The release workflow (`.github/workflows/release.yml`) runs `go vet` and `go tes
 
 The project uses Go 1.26.11 (set in `go.mod` and both workflows).
 
+## Release version
+
+The binary version comes from the tag through `-ldflags "-X main.version=..."`. The Windows file version is separate: before tagging, set it in `gohome/cmd/gohome/versioninfo.json` (`FixedFileInfo` and `StringFileInfo`; a dev release N goes in the build field, so `v1.0.0-dev1` is `1.0.0.1`) and run `go generate ./gohome/cmd/gohome/` (needs `goversioninfo` on the PATH) to rebuild `resource_windows.syso`. The release workflow takes the release notes from the `## <tag>` section of `CHANGELOG.md`.
+
 ## Configuration
 
 Settings file: `~/.gohome/settings.json` (global), `./.gohome/settings.json` (project override). Whitelist files follow the same pattern. See README.md for the full schema.

@@ -44,7 +44,7 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 
 ## Structure and CI
 
-116. **Windows Defender: steps not yet taken.** The README covers the exclusion workaround and the no-strip rule. Not done: Authenticode code signing, and submitting the binary to Microsoft as a false positive. Switching the Windows shell to `cmd.exe` was also listed, but conflicts with ADR-016. Also: `cmd/gohome/versioninfo.json` holds the version, and nothing in the release steps says to bump it and regenerate `resource_windows.syso`.
+116. **Windows Defender: steps not yet taken.** The README covers the exclusion workaround and the no-strip rule. Not done: Authenticode code signing, and submitting the binary to Microsoft as a false positive. Switching the Windows shell to `cmd.exe` was also listed, but conflicts with ADR-016. (The `versioninfo.json` bump is now a documented release step in AGENTS.md.)
 
 ## Testing gaps
 
