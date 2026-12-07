@@ -30,6 +30,5 @@ Plan: `docs/reviews/2026-12-07-ui-remaining-work-plan.md` (Part A `feat/bubblete
 - 127: The editor hides the character after a pasted ESC.
 - Done on `feat/editor-graphemes`: editor works per grapheme (55). Pending, run by the user: check the four test strings in iTerm2.
 - 131: A skin-tone emoji can vanish in tmux at a narrow width.
-- 56: Streaming re-parses the whole entry on every frame.
-- 98: Avoidable full re-renders.
+- Done on `perf/streaming-render`: 56 (incremental markdown, `strings.Builder`) and 98 (background deltas reuse the frame, `Frontend` merges deltas every 16 ms). Numbers and live test: `docs/reviews/2026-12-07-perf-streaming-render-live-test.md`.
 - Manual check of the mouse selection hint in iTerm2, Windows Terminal and VS Code. Pending, run by the user. Steps are in the Bubble Tea v2 live test file. Also check AltGr typing and Shift+Enter on Windows Terminal.
