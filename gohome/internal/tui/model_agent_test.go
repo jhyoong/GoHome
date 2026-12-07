@@ -93,3 +93,22 @@ func TestBackgroundDeltaKeepsFocusedThrottleTick(t *testing.T) {
 		t.Fatalf("focused text hidden after the tick:\n%s", v)
 	}
 }
+
+func TestFocusedDeltaRedrawsAfterBackgroundDelta(t *testing.T) {
+	m := New(nil, "main")
+	m.SetRenderThrottleMs(0)
+	m.winW, m.winH = 80, 24
+	addChild(m, "c1", "task", true, "")
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventTokenDelta, TextDelta: "first "}})
+	m.View()
+
+	m.Update(AgentEventMsg{SessionID: "c1", Ev: agent.Event{Kind: agent.EventTokenDelta, TextDelta: "x"}})
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventTokenDelta, TextDelta: "second"}})
+
+	if m.renderPending {
+		t.Fatal("a focused delta that redraws must clear renderPending")
+	}
+	if v := m.View().Content; !strings.Contains(v, "first second") {
+		t.Fatalf("focused text not drawn:\n%s", v)
+	}
+}

@@ -390,6 +390,7 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 			m.lastRenderTime = time.Now()
 		}
 		m.rebuildViewport()
+		m.renderPending = false
 	}
 
 	return tea.Batch(dequeued, spinnerCmd)

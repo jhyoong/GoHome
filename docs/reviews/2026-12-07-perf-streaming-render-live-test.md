@@ -5,7 +5,7 @@ Branch `perf/streaming-render` (starts from the Bubble Tea v2 branch, head 90490
 ## What changed in the binary
 
 - Task 9: streamed text is built with `strings.Builder` (`agent/turn.go`, `TimelineEntry.stream`).
-- Task 10: `mdStream` renders assistant markdown one top-level block at a time. A reply containing `]:`, `\r` or ESC falls back to a full render.
+- Task 10: `mdStream` renders assistant markdown one top-level block at a time. A reply containing `]:`, `\r` or ESC falls back to a full render. In practice only `]:` triggers the fallback, because `sanitizeStream` strips `\r` and ESC from assistant text before it reaches `mdStream`.
 - Task 11: deltas for an unfocused session reuse the last frame. The focused throttle tick has its own armed flag.
 - Task 12: `Frontend` merges token and thinking deltas and sends them every 16 ms. Other events flush pending deltas first.
 
@@ -32,7 +32,7 @@ BenchmarkStreamingRender/full-10         	       2	 647890166 ns/op
 BenchmarkStreamingRender/incremental-10  	     100	  10425502 ns/op
 ```
 
-Incremental is about 62 times faster than a full render.
+Incremental is about 62 times faster than a full render. `BenchmarkStreamingRender/incremental` creates a new `mdStream` per iteration, so each iteration includes one full parse of the first 28 KB. The number understates the gain per delta.
 
 Re-run on HEAD (default benchtime, goos darwin, goarch arm64, cpu Apple M4):
 

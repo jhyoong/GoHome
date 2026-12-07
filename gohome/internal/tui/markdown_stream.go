@@ -8,9 +8,10 @@ import (
 	"github.com/yuin/goldmark/text"
 )
 
-// mdStream renders markdown that only grows, such as a streaming reply. Every
-// top-level block before the last one is finished, so its lines are kept and
-// only the text from the last block on is parsed again.
+// mdStream renders markdown that only grows, such as a streaming reply. A
+// top-level block is finished when a later block starts on a later line and
+// that line is complete (see finishedChildren). Finished blocks keep their
+// lines and only the text from the first unfinished block on is parsed again.
 type mdStream struct {
 	width   int
 	doneRaw int      // byte offset in the raw source where the unfinished tail starts

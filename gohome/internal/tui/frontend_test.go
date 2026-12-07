@@ -255,13 +255,9 @@ func TestEmitFlushesLoneDelta(t *testing.T) {
 	f, _, _ := startSpy(t, spy)
 
 	f.Emit("main", tokenDelta("main", "hi"))
-	select {
-	case msg := <-spy.got:
-		if ev, ok := msg.(AgentEventMsg); !ok || ev.Ev.TextDelta != "hi" {
-			t.Errorf("got %+v, want the delta %q", msg, "hi")
-		}
-	case <-time.After(200 * time.Millisecond):
-		t.Fatal("lone delta not sent within 200 ms")
+	msg := nextMsg(t, spy.got)
+	if ev, ok := msg.(AgentEventMsg); !ok || ev.Ev.TextDelta != "hi" {
+		t.Errorf("got %+v, want the delta %q", msg, "hi")
 	}
 }
 

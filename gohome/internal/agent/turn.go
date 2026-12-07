@@ -71,9 +71,6 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *commo
 		sent   bool
 		events <-chan common.StreamEvent
 	)
-	// appendDelta adds text to the open block of the given kind, or starts a
-	// new block if the last block is closed or of another kind.
-	// Empty deltas are ignored so no empty block is created.
 	// closeOpen stores the collected text in the open block and closes it.
 	closeOpen := func() {
 		if open {
@@ -82,6 +79,9 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *commo
 		openText.Reset()
 		open = false
 	}
+	// appendDelta adds text to the open block of the given kind, or starts a
+	// new block if the last block is closed or of another kind.
+	// Empty deltas are ignored so no empty block is created.
 	appendDelta := func(kind common.BlockKind, text string) {
 		if text == "" {
 			return
