@@ -23,6 +23,8 @@ Plan and findings: `docs/reviews/2026-12-07-cleanup-and-refactor.md` (branch `re
 
 ## UI: what is left (GOAL.md item 8)
 
+Plan: `docs/reviews/2026-12-07-ui-remaining-work-plan.md` (Part A `feat/bubbletea-v2`, Part B `feat/editor-graphemes`, Part C `perf/streaming-render`).
+
 - Next: Bubble Tea v2 migration (57). It may also fix Windows paste (54).
 - 54: Multi-line paste on Windows submits only the first line.
 - 55: The editor works per rune, not per grapheme.
