@@ -65,7 +65,7 @@ func TestRun_PanicTool(t *testing.T) {
 // TestSafeExecute_Panic verifies the safeExecute helper directly.
 func TestSafeExecute_Panic(t *testing.T) {
 	tool := &fakeTool{name: "panicky", panics: true}
-	res, err := safeExecute(context.Background(), tool, nil, tools.NullSink{})
+	res, err := safeExecute(context.Background(), tool, nil)
 	if err != nil {
 		t.Errorf("safeExecute: unexpected err %v", err)
 	}

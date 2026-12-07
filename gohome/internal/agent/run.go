@@ -122,7 +122,7 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 				continue
 			}
 
-			content, isError, elapsed, denied := a.dispatchTool(ctx, tctx, sess, block)
+			content, isError, elapsed, denied := a.dispatchTool(tctx, sess, block)
 
 			if denied != nil && firstDenied == nil {
 				firstDenied = denied
@@ -203,15 +203,25 @@ func (a *Agent) drainSteer() string {
 	}
 }
 
+// AddUserMessage appends text to the history of sess as a user message and
+// saves it to the current session file.
+func (a *Agent) AddUserMessage(sess *session.Session, text string) {
+	sess.History = append(sess.History, common.Message{
+		Role:    common.RoleUser,
+		Content: []common.Block{{Kind: common.BlockText, Text: text}},
+	})
+	// The writer encodes later, on its own goroutine, so it gets its own
+	// copy of the blocks.
+	if w := a.State.Writer(); w != nil {
+		w.Emit(session.UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: text}}})
+	}
+}
+
 // deliverSteer adds a message the user typed during the run to the history,
 // saves it, and tells the frontend, so the frontend shows the message at the
 // point the model reads it.
 func (a *Agent) deliverSteer(sess *session.Session, text string) {
-	content := []common.Block{{Kind: common.BlockText, Text: text}}
-	sess.History = append(sess.History, common.Message{Role: common.RoleUser, Content: content})
-	if w := a.State.Writer(); w != nil {
-		w.Emit(session.UserMessage{Content: content})
-	}
+	a.AddUserMessage(sess, text)
 	a.Frontend.Emit(sess.ID, Event{
 		Kind:      EventSteerDelivered,
 		SessionID: sess.ID,
@@ -227,14 +237,13 @@ func (a *Agent) deliverSteer(sess *session.Session, text string) {
 // return it. A refused call emits EventToolRefused and lets the run continue.
 func (a *Agent) dispatchTool(
 	ctx context.Context,
-	tctx context.Context,
 	sess *session.Session,
 	block common.Block,
 ) (content string, isError bool, elapsed time.Duration, denied *DeniedError) {
 	input := json.RawMessage(block.InputJSON)
 
 	// Guard check.
-	dec, err := a.Guard.Check(tools.WithToolUseID(tctx, block.ToolUseID), sess.ID, block.ToolName, input)
+	dec, err := a.Guard.Check(tools.WithToolUseID(ctx, block.ToolUseID), sess.ID, block.ToolName, input)
 	if err != nil {
 		return fmt.Sprintf("guard error: %v", err), true, 0, nil
 	}
@@ -275,7 +284,7 @@ func (a *Agent) dispatchTool(
 		return fmt.Sprintf("unknown tool: %s", block.ToolName), true, 0, nil
 	}
 
-	execCtx := tools.WithToolUseID(tctx, block.ToolUseID)
+	execCtx := tools.WithToolUseID(ctx, block.ToolUseID)
 	if dec.SudoPassword != "" {
 		execCtx = tools.WithSudoPassword(execCtx, dec.SudoPassword)
 	}
@@ -289,7 +298,7 @@ func (a *Agent) dispatchTool(
 	})
 
 	start := time.Now()
-	res, execErr := safeExecute(execCtx, tool, input, tools.NullSink{})
+	res, execErr := safeExecute(execCtx, tool, input)
 	elapsed = time.Since(start)
 	if execErr != nil {
 		slog.Debug("tool execution error", "tool", block.ToolName, "err", execErr)
@@ -303,7 +312,6 @@ func safeExecute(
 	ctx context.Context,
 	tool tools.Tool,
 	input json.RawMessage,
-	sink tools.ProgressSink,
 ) (result tools.Result, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -319,7 +327,7 @@ func safeExecute(
 			err = nil
 		}
 	}()
-	return tool.Execute(ctx, input, sink)
+	return tool.Execute(ctx, input)
 }
 
 // recordToolResult persists a tool result, emits it to the frontend, and

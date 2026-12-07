@@ -21,7 +21,7 @@ func execBash(t *testing.T, input any) Result {
 		t.Fatalf("marshal input: %v", err)
 	}
 	bt := &ShellTool{}
-	res, err := bt.Execute(context.Background(), raw, NullSink{})
+	res, err := bt.Execute(context.Background(), raw)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -74,32 +74,6 @@ func TestBash_Timeout(t *testing.T) {
 	}
 }
 
-func TestBash_SinkReceivesLines(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("unix shell command")
-	}
-
-	var received []string
-	sp := &spySink{onUpdate: func(s string) { received = append(received, s) }}
-
-	raw, _ := json.Marshal(map[string]any{"command": "printf 'line1\\nline2\\nline3\\n'"})
-	bt := &ShellTool{}
-	res, err := bt.Execute(context.Background(), raw, sp)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if res.IsError {
-		t.Fatalf("unexpected IsError: %s", res.Content)
-	}
-	if len(received) == 0 {
-		t.Error("expected sink to receive at least one line")
-	}
-	combined := strings.Join(received, "")
-	if !strings.Contains(combined, "line1") {
-		t.Errorf("expected 'line1' in sink output, got %q", combined)
-	}
-}
-
 func TestBash_ContextCancelled(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("unix shell command")
@@ -118,7 +92,7 @@ func TestBash_ContextCancelled(t *testing.T) {
 	}
 	ch := make(chan outcome, 1)
 	go func() {
-		res, err := bt.Execute(ctx, raw, NullSink{})
+		res, err := bt.Execute(ctx, raw)
 		ch <- outcome{res, err}
 	}()
 
@@ -136,12 +110,6 @@ func TestBash_ContextCancelled(t *testing.T) {
 		t.Errorf("expected 'cancelled' in content, got %q", got.res.Content)
 	}
 }
-
-type spySink struct {
-	onUpdate func(string)
-}
-
-func (s *spySink) Update(chunk string) { s.onUpdate(chunk) }
 
 func TestBash_ToolMeta(t *testing.T) {
 	bt := &ShellTool{}
@@ -182,7 +150,7 @@ func execBashWithSudo(t *testing.T, password, command string) Result {
 	t.Helper()
 	ctx := WithSudoPassword(context.Background(), password)
 	raw, _ := json.Marshal(map[string]any{"command": command})
-	res, err := (&ShellTool{}).Execute(ctx, raw, NullSink{})
+	res, err := (&ShellTool{}).Execute(ctx, raw)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

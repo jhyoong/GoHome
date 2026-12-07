@@ -8,7 +8,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/autoclass"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
-	"github.com/jhyoong/GoHome/gohome/internal/llm"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
@@ -46,18 +45,9 @@ func classifierClient(settings config.Settings, state *agent.SessionState) (auto
 			return client, ms.Name
 		}, nil
 	}
-	name := settings.AutoMode.Model
-	mc, ok := settings.ModelConfig[name]
-	if !ok {
-		return nil, fmt.Errorf("model config %q for autoMode.model not found", name)
-	}
-	key, err := config.ResolveAPIKey(mc)
+	client, mc, err := newClient(settings, settings.AutoMode.Model)
 	if err != nil {
-		return nil, fmt.Errorf("autoMode.model %q: %w", name, err)
-	}
-	client, err := llm.New(mc, key, settings.Retry)
-	if err != nil {
-		return nil, fmt.Errorf("autoMode.model %q: %w", name, err)
+		return nil, fmt.Errorf("autoMode.model: %w", err)
 	}
 	return func() (common.Client, string) { return client, mc.ModelName }, nil
 }

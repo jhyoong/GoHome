@@ -957,10 +957,11 @@ func TestE2ESessionResume(t *testing.T) {
 	_ = w1.Close()
 
 	// --- Phase 2: Load the session and continue. ---
-	loaded, loadedHistory, err := session.Load(sessionPath)
+	loaded, err := session.Load(sessionPath)
 	if err != nil {
 		t.Fatalf("session.Load: %v", err)
 	}
+	loadedHistory := loaded.History
 
 	if loaded.ID != "resume-test" {
 		t.Errorf("loaded session ID = %q, want 'resume-test'", loaded.ID)

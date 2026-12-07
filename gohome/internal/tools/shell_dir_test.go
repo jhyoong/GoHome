@@ -37,7 +37,7 @@ func dirFixture(t *testing.T) (project, sub string, sess *fakeSession, ctx conte
 func runShell(t *testing.T, ctx context.Context, tool ShellTool, input map[string]any) Result {
 	t.Helper()
 	raw, _ := json.Marshal(input)
-	res, err := tool.Execute(ctx, raw, NullSink{})
+	res, err := tool.Execute(ctx, raw)
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
 	}

@@ -2,11 +2,11 @@ package style
 
 import "github.com/charmbracelet/lipgloss"
 
-// Theme holds lipgloss styles for the TUI.
+// Theme holds the status bar and notification styles. The timeline styles
+// are a Timeline, built by DefaultTimeline.
 type Theme struct {
 	StatusBar    lipgloss.Style
 	Notification lipgloss.Style
-	Timeline     Timeline
 }
 
 // Timeline holds the styles for the main chat timeline. Colors are
@@ -32,7 +32,6 @@ func Default() Theme {
 			Background(lipgloss.Color("0")),
 		Notification: lipgloss.NewStyle().
 			Foreground(lipgloss.Color("11")),
-		Timeline: DefaultTimeline(),
 	}
 }
 

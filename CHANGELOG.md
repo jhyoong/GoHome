@@ -1,5 +1,82 @@
 # Changelog
 
+## v1.0.0-dev1
+
+First 1.0 development release. Covers #68 to #85: headless approval policies, subagent steering and resume, a shell folder that carries over between calls, retry and timeout settings for local servers, system prompt sections, setup wizard repair, a redesigned TUI timeline with one-line subagents, and a cleanup of the code and CI.
+
+### Upgrading from v0.5.0
+
+- **`systemPrompt` is an object** -- A plain string is now an error. Use `{"append": "..."}` to add text, or the `identity`, `tools`, `style` and `environment` sections. In the TUI, the setup wizard backs up a settings file that fails to load and repairs it (#82).
+- **`contextWindow` is required** -- Every model config needs it, and the 128k fallback is gone (#71).
+- **Auto-compaction is on by default** -- Set `"autoCompact": false` to turn it off (#71).
+- **Project settings override only the keys they set** -- A key set to `0`, `""` or `false` in the project file now overrides the global value. Objects merge field by field (#71).
+- **`retryBackoffMs` is replaced by `retry`** -- See Added (#74).
+
+### Added
+
+- **Headless approval policies** -- `--approve=deny|auto|ask|yolo` with `--prompt`. The default is `deny`: calls that are not whitelisted are refused and the run continues. `ask` (JSONL mode) writes `approval_request` lines and reads `approval_response`. Exit codes: 0 ok, 1 error, 2 bad flags, 3 finished with refused calls, 130 interrupted. `GOHOME_SUDO_PASSWORD` supplies the sudo password (ADR-008, #72).
+- **Deny and continue** -- A third deny option tells the model the user said no and to try another approach, and the run continues. A denial inside a subagent stops only that subagent (ADR-009, #72).
+- **Subagent resume** -- The subagent tool takes `resume_id` to continue an earlier subagent of the session (#72).
+- **Steer a running subagent** -- A message typed in a running subagent's view goes to that subagent (ADR-002, #70).
+- **Shell folder carries over** -- Each shell call starts in the folder the previous call ended in, inside the project unless `shellAllowCdOutsideProject` is set. `read`, `write` and `edit` resolve relative paths against it, and `--resume` restores it. The system prompt names the working directory (ADR-011, ADR-012, #75, #78).
+- **`retry` setting** -- Global and per model: `mode` (`fixed` or `exponential`), `maxRetries` (`-1` no limit), `baseMs` and `maxDelayMs`. A notice shows before each retry (#74).
+- **`headerTimeoutMs` and `idleTimeoutMs` model settings** -- Default 5 minutes. Neither timeout is retried, so a slow local server never gets the same prompt twice (ADR-010, #74).
+- **Local server options** -- A model config with no `apiKey` or `apiKeyEnv` sends no auth header. `chatTemplateEnableThinking` turns thinking off on OpenAI-wire servers such as llama.cpp and vLLM (#74).
+- **Classifier settings** -- `autoMode.maxClassifierRetries`, `autoMode.maxTokens` and `autoMode.timeoutMs` (#74).
+- **`/compact` and compaction before each request** -- `/compact` compacts the main session now. Auto-compaction is checked before each request from the last reported usage plus the new messages, so one large tool result no longer overflows the window (ADR-013, #76).
+- **`--silent` and headless notices** -- Plain `--prompt` runs print notices (retries, compaction, token limit) to stderr; `--silent` hides them (#76).
+- **System prompt sections** -- `--show-system-prompt` and `/systemprompt` show the final prompt with the state of each section. A subagent's `system_prompt` replaces only the identity section (ADR-019, #82).
+- **Setup wizard repair and more steps** -- Steps offer "Keep current" values. New steps: max output tokens, wire-specific options, web search, system prompt append and theme (ADR-020, #82).
+- **`theme` setting** -- `selection` and `inlineCodeHighlights` take a preset name or a hex code (#68).
+- **One-line subagents** -- Each subagent call is one line with its state, task, tool count, elapsed time, context use, tokens and speed. The two latest tool calls of a running subagent show under it. Enter opens its view and Left goes back (ADR-018, #80).
+- **Spinner detail** -- The spinner shows the current step (Sending, Thinking, Generating, Running a tool, Retrying, Compacting) and its elapsed time (#80).
+- **Shift+Tab and Ctrl+Shift+Left/Right** -- Shift+Tab toggles auto mode. Ctrl+Shift+Left/Right switch views, for macOS where Ctrl+Left/Right switch Spaces (#81).
+- **`webFetchHosts` whitelist** -- `web_fetch` can be allowed per host. Allow always suggests the URL's host (ADR-021, #84).
+- **Design docs** -- A TUI design gallery and an event flowchart in `docs/design/`, checked in CI and published to GitHub Pages (#68, #73).
+- **Live denylist test** -- `inference/denylist-test.sh` sends bare `rm -rf /` forms through the binary with a small local model, each in a throwaway container (#84).
+- **CI checks** -- Tests run with `-race` (Linux and macOS), plus `go mod tidy`, e2e compile and `govulncheck` checks. The release workflow runs the tests before it builds. The binary size limit is 20 MB (#85).
+
+### Changed
+
+- **Timeline redesign** -- New markers and gutters, a selection band instead of reverse video, and red multi-line errors (#68).
+- **Mouse** -- Mouse capture stays on, the wheel scrolls once per frame, and the reading position is kept across resizes. The text selection hint depends on the terminal (#80).
+- **Messages sent during a run** -- They stay under "Pending:" until the model reads them, instead of splitting the streaming reply. On cancel they go back to the editor (#79).
+- **Compaction follows the active model** -- `/model` changes the context window compaction uses (ADR-006, #71).
+- **Compaction request** -- Old messages are sent as one quoted transcript, so a local model does not read the request as part of the task (#76).
+- **Setup wizard merges** -- It changes only its own keys in `settings.json` and adds missing patterns to `denylist.json` (ADR-007, #71).
+- **Auto mode prompts** -- The approval prompt says whether the classifier flagged the call or failed. Timeouts name the setting to raise (#76).
+- **Broken project settings file** -- An interactive start skips it with a notice instead of exiting. The file is not changed (#82).
+- **Shell results** -- They start with `[exit code N]` (#84).
+- **Faster file search, session scans and stream reading** -- File search is debounced, session listing stops reading early, and both wires read SSE frames directly (#83).
+- **Headless JSONL mode** -- It uses the same input loop as the TUI: it shows the "session not saved" notice, removes a session file that never got input, and no longer writes `turn_done` to the session file (#85).
+- **Go 1.26.11** -- From Go 1.26.9 (#85).
+- **Code cleanup** -- `main.go` is split into smaller files, settings defaults are applied in one place (`Settings.WithDefaults`), and every LLM client is built by one function (#85).
+
+### Fixed
+
+- **Standard library vulnerabilities** -- Go 1.26.11 fixes GO-2026-6859 (`net/http`) and GO-2026-6809 (`crypto/x509`), which govulncheck reported as reachable (#85).
+- **Whitelist bypasses** -- Interpreter and wrapper rules, `find` and `git` forms that run programs or write files, leading `NAME=value` words, `$'...'` quoting, brace expansion and globs can no longer get a command past a whitelist rule (#72).
+- **Writes to gohome config** -- `write` and `edit` calls into `~/.gohome` and `./.gohome` always prompt, in every mode, including through symlinks and Windows short names (#72).
+- **Subagent links** -- Several subagents started in one message are linked to their own tool entries (#69).
+- **Blank session cleanup** -- Exit removes only the blank session files this process created, not another instance's live session (#71).
+- **API keys in `--config`** -- Literal keys are masked (#71).
+- **Subagents described as parallel** -- The system prompt and tool description say subagents run one at a time (#71).
+- **Compaction failures** -- They show a notice instead of only a log line (#71).
+- **Failed session switch** -- `/new` and `/resume` open the new file before closing the old one. A failed switch keeps the current session and says so (#78).
+- **First-run setup wizard** -- It opens again on a first run (#82).
+- **Anthropic idle timeout** -- The error keeps its type (#83).
+- **`web_fetch` charset** -- Pages are decoded to UTF-8 using their charset (#84).
+- **Sudo detection** -- Quoted text and `SUDO=/usr/bin/sudo` no longer count as sudo (#84).
+- **Subagent resume on another model** -- The child's session file gets one `model_change` line, not two (#85).
+
+### Removed
+
+- **`retryBackoffMs`** -- Replaced by `retry` (#74).
+- **The shell tool's `cwd` field** -- The folder carries over between calls instead (#75).
+- **Old session compatibility** -- `/resume` links subagents only by tool call ID, and old Anthropic tool input is no longer checked (#71).
+- **Per-call subagent shadow entries** -- Replaced by the one-line subagent entries (#80).
+- **Yellow editor border for `!` input** -- It suggested a shell mode that does not exist (#85).
+
 ## v0.5.0
 
 Adds auto mode (#66) and the `web_search` and `web_fetch` tools (#65). This release also includes all changes from v0.4.4-dev1 and v0.4.4-dev2 (see CHANGELOG.md).

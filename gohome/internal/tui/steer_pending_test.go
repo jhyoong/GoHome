@@ -17,7 +17,7 @@ func startStreaming(t *testing.T) *Model {
 	m.steerCh = make(chan string, 1)
 	typeRunes(m, "do the task")
 	pressKey(m, tea.KeyEnter)
-	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "part one",
 	}})
 	return m
@@ -56,15 +56,15 @@ func TestSteerStaysPendingWhileStreaming(t *testing.T) {
 	}
 
 	// The rest of the reply joins the same assistant entry.
-	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: " part two",
 	}})
 	if e := lastEntry(t, main); e.Kind != KindAssistant || e.Text != "part one part two" {
 		t.Errorf("last entry = %+v, want one assistant entry with the whole reply", e)
 	}
 
-	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventTurnDone, SessionID: "main"}})
-	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventTurnDone, SessionID: "main"}})
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventSteerDelivered, SessionID: "main", SteerText: "also run go vet",
 	}})
 	if e := lastEntry(t, main); e.Kind != KindUser || e.Text != "also run go vet" {

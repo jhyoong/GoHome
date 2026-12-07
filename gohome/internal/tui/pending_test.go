@@ -55,7 +55,7 @@ func TestPendingMessages_DrainCombines(t *testing.T) {
 	sv.InFlight = true
 	m.SetPendingMessages([]string{"fix tests", "update docs", "run lint"})
 
-	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind:      agent.EventRunDone,
 		SessionID: "main",
 	}})

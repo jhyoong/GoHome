@@ -38,15 +38,64 @@ const (
 	DefaultMaxClassifierRetries = 1
 )
 
-// EffectiveRenderThrottleMs resolves the renderThrottleMs setting: 0 means
-// use DefaultRenderThrottleMs, a negative value disables throttling (0).
-func EffectiveRenderThrottleMs(ms int) int {
-	switch {
-	case ms == 0:
-		return DefaultRenderThrottleMs
-	case ms < 0:
-		return 0
-	default:
-		return ms
+// WithDefaults returns a copy of s with unset values replaced by their
+// defaults. It is for the settings in use at runtime: the settings files,
+// --config output and /config show the values as written.
+//
+//   - shellTimeoutMs and maxShellTimeoutMs: 0 or less means the default.
+//   - contextWarnPct and contextCritPct: 0 or less means the default. If the
+//     result has warn >= crit, or either is above 1, both get their defaults.
+//   - renderThrottleMs: 0 means the default. A negative value turns
+//     throttling off and is kept.
+//   - autoCompactMode, autoCompactPct and autoCompactLeftover: empty, 0 or
+//     less means the default.
+//   - webSearch maxResults and fetchMaxBytes: 0 means the default.
+//
+// The auto mode classifier limits have their own methods
+// (ClassifierMaxTokens, ClassifierTimeout, MaxClassifierRetries), and a
+// model's maxTokens is resolved when the model is made active.
+func (s Settings) WithDefaults() Settings {
+	if s.ShellTimeoutMs <= 0 {
+		s.ShellTimeoutMs = DefaultShellTimeoutMs
 	}
+	if s.MaxShellTimeoutMs <= 0 {
+		s.MaxShellTimeoutMs = DefaultMaxShellTimeoutMs
+	}
+
+	if s.ContextWarnPct <= 0 {
+		s.ContextWarnPct = DefaultContextWarnPct
+	}
+	if s.ContextCritPct <= 0 {
+		s.ContextCritPct = DefaultContextCritPct
+	}
+	if s.ContextWarnPct >= s.ContextCritPct || s.ContextWarnPct > 1 || s.ContextCritPct > 1 {
+		s.ContextWarnPct = DefaultContextWarnPct
+		s.ContextCritPct = DefaultContextCritPct
+	}
+
+	if s.RenderThrottleMs == 0 {
+		s.RenderThrottleMs = DefaultRenderThrottleMs
+	}
+
+	if s.AutoCompactMode == "" {
+		s.AutoCompactMode = CompactModePercentage
+	}
+	if s.AutoCompactPct <= 0 {
+		s.AutoCompactPct = DefaultAutoCompactPct
+	}
+	if s.AutoCompactLeftover <= 0 {
+		s.AutoCompactLeftover = DefaultAutoCompactLeftover
+	}
+
+	if s.WebSearch != nil {
+		ws := *s.WebSearch // copy: s shares the pointer with the caller
+		if ws.MaxResults == 0 {
+			ws.MaxResults = DefaultWebMaxResults
+		}
+		if ws.FetchMaxBytes == 0 {
+			ws.FetchMaxBytes = DefaultWebFetchMaxBytes
+		}
+		s.WebSearch = &ws
+	}
+	return s
 }

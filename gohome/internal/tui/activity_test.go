@@ -115,11 +115,11 @@ func spinnerFixture() *Model {
 
 func TestChildEventsDoNotChangeMainSpinner(t *testing.T) {
 	m := spinnerFixture()
-	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSending}})
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSending}})
 	addChild(m, "c1", "Review guard rules", true, "")
 	m.sessions["c1"].StartedAt = activityNow.Add(-38 * time.Second)
 	m.sessions["main"].Timeline[len(m.sessions["main"].Timeline)-1].Status = "pending"
-	m.Update(agentEventMsg{SessionID: "c1", Ev: agent.Event{Kind: agent.EventToolStarted,
+	m.Update(AgentEventMsg{SessionID: "c1", Ev: agent.Event{Kind: agent.EventToolStarted,
 		ToolName: "shell", InputJSON: `{"command":"go vet ./..."}`}})
 
 	got := m.spinnerText(activityNow)
@@ -160,7 +160,7 @@ func TestSpinnerShowsSubagentIndex(t *testing.T) {
 
 func TestSpinnerTextMainActivity(t *testing.T) {
 	m := spinnerFixture()
-	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSending}})
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSending}})
 	if got := m.spinnerText(activityNow.Add(3200 * time.Millisecond)); got != "Sending · 3.2s" {
 		t.Errorf("got %q", got)
 	}

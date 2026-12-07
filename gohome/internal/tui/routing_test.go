@@ -11,7 +11,7 @@ import (
 
 // sendEvent delivers an agent event for sessionID through Model.Update.
 func sendEvent(m *Model, sessionID string, kind agent.EventKind) {
-	m.Update(agentEventMsg{SessionID: sessionID, Ev: agent.Event{Kind: kind, SessionID: sessionID}})
+	m.Update(AgentEventMsg{SessionID: sessionID, Ev: agent.Event{Kind: kind, SessionID: sessionID}})
 }
 
 // startRunWithChild submits a message on the main session and starts a
@@ -23,7 +23,7 @@ func startRunWithChild(t *testing.T) (*Model, string) {
 	typeRunes(m, "do the task")
 	pressKey(m, tea.KeyEnter)
 
-	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventToolCallDone, SessionID: "main",
 		ToolName: "subagent", ToolCallID: "t1", InputJSON: `{"task":"sub"}`,
 	}})
@@ -86,7 +86,7 @@ func TestEnterInRunningChildViewSteersChild(t *testing.T) {
 	if got := m.sessions[childID].PendingSteer; got != "hello child" {
 		t.Errorf("PendingSteer = %q, want %q", got, "hello child")
 	}
-	m.Update(agentEventMsg{SessionID: childID, Ev: agent.Event{
+	m.Update(AgentEventMsg{SessionID: childID, Ev: agent.Event{
 		Kind: agent.EventSteerDelivered, SessionID: childID, SteerText: "hello child",
 	}})
 	tl := m.sessions[childID].Timeline
@@ -201,7 +201,7 @@ func TestQueueFollowsMainRun(t *testing.T) {
 	focusSession(t, m, childID)
 
 	sendEvent(m, childID, agent.EventRunDone)
-	m.Update(agentEventMsg{SessionID: childID, Ev: agent.Event{
+	m.Update(AgentEventMsg{SessionID: childID, Ev: agent.Event{
 		Kind: agent.EventSessionEnded, SessionID: childID, EndReason: "done",
 	}})
 
@@ -486,7 +486,7 @@ func TestCompactSlashCommand(t *testing.T) {
 func TestCompactedNoticeShowsSmallCounts(t *testing.T) {
 	m := New(nil, "main")
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	m.Update(agentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventCompacted, SessionID: "main", CompactBefore: 361, CompactAfter: 160}})
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventCompacted, SessionID: "main", CompactBefore: 361, CompactAfter: 160}})
 	tl := m.sessions["main"].Timeline
 	if len(tl) == 0 || tl[len(tl)-1].Text != "Context compacted: 361 -> 160 tokens" {
 		t.Errorf("timeline = %+v, want the small counts", tl)

@@ -79,7 +79,7 @@ func LoadChildren(home, cwd, parentID string) ([]*Session, error) {
 	}
 	var children []*Session
 	for _, l := range listings {
-		child, _, err := Load(l.Path)
+		child, err := Load(l.Path)
 		if err != nil {
 			slog.Warn("session: skipping unloadable subagent session", "path", l.Path, "err", err)
 			continue

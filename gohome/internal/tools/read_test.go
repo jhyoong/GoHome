@@ -31,7 +31,7 @@ func execRead(t *testing.T, input any) Result {
 		t.Fatalf("marshal input: %v", err)
 	}
 	rt := &ReadTool{}
-	res, err := rt.Execute(context.Background(), raw, NullSink{})
+	res, err := rt.Execute(context.Background(), raw)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

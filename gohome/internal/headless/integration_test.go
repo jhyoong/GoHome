@@ -32,7 +32,7 @@ func (c *fakeClient) Stream(_ context.Context, _ common.Request) (<-chan common.
 
 func TestHeadless_EndToEnd(t *testing.T) {
 	var buf bytes.Buffer
-	fe := headless.NewFrontend("say hello", false, &buf, headless.Options{Policy: headless.PolicyYolo})
+	fe := headless.NewFrontend(false, &buf, headless.Options{Policy: headless.PolicyYolo})
 
 	client := &fakeClient{response: "Hello!"}
 	dir := t.TempDir()

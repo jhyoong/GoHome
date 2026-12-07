@@ -17,10 +17,8 @@ import (
 var ErrExit = errors.New("headless: exit requested")
 
 type Frontend struct {
-	prompt  string
 	verbose bool
 	output  io.Writer
-	sent    bool
 	buf     strings.Builder
 	mu      sync.Mutex
 	reader  *bufio.Reader
@@ -43,9 +41,8 @@ type lineResult struct {
 	err  error
 }
 
-func NewFrontend(prompt string, verbose bool, output io.Writer, opts Options) *Frontend {
+func NewFrontend(verbose bool, output io.Writer, opts Options) *Frontend {
 	return &Frontend{
-		prompt:  prompt,
 		verbose: verbose,
 		output:  output,
 		opts:    opts,
@@ -54,7 +51,6 @@ func NewFrontend(prompt string, verbose bool, output io.Writer, opts Options) *F
 
 func NewInteractiveFrontend(input io.Reader, verbose bool, output io.Writer, opts Options) *Frontend {
 	return &Frontend{
-		prompt:  "-",
 		verbose: verbose,
 		output:  output,
 		reader:  bufio.NewReader(input),
@@ -70,14 +66,6 @@ func (f *Frontend) SetCancel(cancel context.CancelFunc) {
 	f.cancel = cancel
 }
 
-// ExitRequested reports whether the caller sent exit while an approval
-// request was waiting.
-func (f *Frontend) ExitRequested() bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.exitRequested
-}
-
 // RefusedCount returns the number of tool calls refused by policy.
 func (f *Frontend) RefusedCount() int {
 	f.mu.Lock()
@@ -85,20 +73,14 @@ func (f *Frontend) RefusedCount() int {
 	return f.refused
 }
 
+// AwaitUserInput implements agent.Frontend. In JSONL mode it reads the next
+// user_message from stdin. A one-shot frontend has no input: the prompt is
+// added by the caller, so it returns ErrExit.
 func (f *Frontend) AwaitUserInput(ctx context.Context) (string, error) {
-	if f.reader != nil {
-		return f.readStdin(ctx)
+	if f.reader == nil {
+		return "", ErrExit
 	}
-
-	f.mu.Lock()
-	if !f.sent {
-		f.sent = true
-		f.mu.Unlock()
-		return f.prompt, nil
-	}
-	f.mu.Unlock()
-	<-ctx.Done()
-	return "", ctx.Err()
+	return f.readStdin(ctx)
 }
 
 // SetMainSession sets the depth-0 session whose reply is printed. If it is

@@ -18,6 +18,7 @@ type CompactConfig struct {
 	Mode       string  // "percentage" or "leftover"
 	TriggerPct float64 // fraction (0..1) of context window that triggers compaction
 	Leftover   int     // minimum remaining tokens before triggering (leftover mode)
+	Prompt     string  // summary request; empty means the built-in prompt
 }
 
 // shouldCompact returns true when the given usage indicates the context
@@ -166,7 +167,7 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 		return errNothingToCompact
 	}
 
-	prompt := a.CompactPrompt
+	prompt := a.CompactCfg.Prompt
 	if prompt == "" {
 		prompt = defaultCompactPrompt
 	}

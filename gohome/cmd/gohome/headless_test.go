@@ -109,22 +109,24 @@ func TestRunHeadlessJSONLOneErrorEventPerFailedRun(t *testing.T) {
 	}
 	var stdout, stderr bytes.Buffer
 	code := runHeadless(headlessRun{
-		prompt:   "-",
-		verbose:  true,
-		policy:   headless.PolicyDeny,
-		home:     dir,
-		cwd:      dir,
-		cfgName:  "m",
-		mc:       config.ModelConfig{ModelName: "m", ContextWindow: 32000},
-		client:   failingClient{},
-		wl:       wl,
-		dl:       dl,
-		registry: tools.NewRegistry(),
-		sess:     session.NewSession("s1", dir, "m", "m"),
-		writer:   writer,
-		stdin:    strings.NewReader(`{"type":"user_message","content":"hi"}` + "\n"),
-		stdout:   &stdout,
-		stderr:   &stderr,
+		prompt:  "-",
+		verbose: true,
+		policy:  headless.PolicyDeny,
+		app: &app{
+			home:     dir,
+			cwd:      dir,
+			cfgName:  "m",
+			mc:       config.ModelConfig{ModelName: "m", ContextWindow: 32000},
+			client:   failingClient{},
+			wl:       wl,
+			dl:       dl,
+			registry: tools.NewRegistry(),
+			sess:     session.NewSession("s1", dir, "m", "m"),
+			writer:   writer,
+		},
+		stdin:  strings.NewReader(`{"type":"user_message","content":"hi"}` + "\n"),
+		stdout: &stdout,
+		stderr: &stderr,
 	})
 	if code != exitError {
 		t.Errorf("exit code = %d, want %d", code, exitError)
@@ -182,21 +184,23 @@ func TestRunHeadlessPromptNotices(t *testing.T) {
 		}
 		var stdout, stderr bytes.Buffer
 		code := runHeadless(headlessRun{
-			prompt:   "hi",
-			silent:   silent,
-			policy:   headless.PolicyDeny,
-			home:     dir,
-			cwd:      dir,
-			cfgName:  "m",
-			mc:       config.ModelConfig{ModelName: "m", ContextWindow: 32000},
-			client:   cutOffClient{},
-			wl:       wl,
-			dl:       dl,
-			registry: tools.NewRegistry(),
-			sess:     session.NewSession("s1", dir, "m", "m"),
-			writer:   writer,
-			stdout:   &stdout,
-			stderr:   &stderr,
+			prompt: "hi",
+			silent: silent,
+			policy: headless.PolicyDeny,
+			app: &app{
+				home:     dir,
+				cwd:      dir,
+				cfgName:  "m",
+				mc:       config.ModelConfig{ModelName: "m", ContextWindow: 32000},
+				client:   cutOffClient{},
+				wl:       wl,
+				dl:       dl,
+				registry: tools.NewRegistry(),
+				sess:     session.NewSession("s1", dir, "m", "m"),
+				writer:   writer,
+			},
+			stdout: &stdout,
+			stderr: &stderr,
 		})
 		if code != 0 {
 			t.Errorf("silent=%v: exit code = %d, want 0; stderr %q", silent, code, stderr.String())

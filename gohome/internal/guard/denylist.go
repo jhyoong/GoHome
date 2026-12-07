@@ -17,8 +17,6 @@ type DenylistFile struct {
 type Denylist struct {
 	substring []substringEntry
 	regex     []*regexp.Regexp
-	// sources maps each compiled pattern back to its original string for error messages.
-	sources map[int]string
 }
 
 // substringEntry is a plain denylist entry. squeezed is the form used for
@@ -39,9 +37,7 @@ func squeeze(s string) string {
 // CompileDenylist builds a Denylist from a DenylistFile. Invalid regex patterns
 // are logged and skipped. CompileDenylist never returns a non-nil error.
 func CompileDenylist(file DenylistFile) (*Denylist, error) {
-	dl := &Denylist{
-		sources: make(map[int]string),
-	}
+	dl := &Denylist{}
 
 	for _, entry := range file.Shell {
 		if strings.HasPrefix(entry, "regex:") {
@@ -51,12 +47,8 @@ func CompileDenylist(file DenylistFile) (*Denylist, error) {
 				slog.Warn("guard: skipping invalid denylist regex", "pattern", entry, "error", err)
 				continue
 			}
-			idx := len(dl.substring) + len(dl.regex)
-			dl.sources[idx] = entry
 			dl.regex = append(dl.regex, re)
 		} else {
-			idx := len(dl.substring) + len(dl.regex)
-			dl.sources[idx] = entry
 			dl.substring = append(dl.substring, substringEntry{original: entry, squeezed: squeeze(entry)})
 		}
 	}

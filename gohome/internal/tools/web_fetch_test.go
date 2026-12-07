@@ -42,7 +42,7 @@ func TestWebFetch_BlocksLoopback(t *testing.T) {
 	defer srv.Close()
 	tool := newFetch()
 	tool.allowPrivate = false
-	res, err := tool.Execute(context.Background(), fetchArgs(srv.URL), nil)
+	res, err := tool.Execute(context.Background(), fetchArgs(srv.URL))
 	if err != nil || !res.IsError || !strings.Contains(res.Content, "blocked") {
 		t.Fatalf("got %+v, %v", res, err)
 	}
@@ -60,7 +60,7 @@ func serve(t *testing.T, ctype, body string) *httptest.Server {
 
 func TestWebFetch_HTML(t *testing.T) {
 	srv := serve(t, "text/html; charset=utf-8", "<html><head><title>T</title></head><body><p>hello</p></body></html>")
-	res, err := newFetch().Execute(context.Background(), fetchArgs(srv.URL+"/page"), nil)
+	res, err := newFetch().Execute(context.Background(), fetchArgs(srv.URL+"/page"))
 	if err != nil || res.IsError {
 		t.Fatalf("got %+v, %v", res, err)
 	}
@@ -71,7 +71,7 @@ func TestWebFetch_HTML(t *testing.T) {
 
 func TestWebFetch_PlainText(t *testing.T) {
 	srv := serve(t, "text/plain", "a\nb")
-	res, _ := newFetch().Execute(context.Background(), fetchArgs(srv.URL), nil)
+	res, _ := newFetch().Execute(context.Background(), fetchArgs(srv.URL))
 	if want := "URL: " + srv.URL + "\n\na\nb"; res.IsError || res.Content != want {
 		t.Fatalf("got %+v want %q", res, want)
 	}
@@ -86,7 +86,7 @@ func TestWebFetch_FinalURLAfterRedirect(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	res, _ := newFetch().Execute(context.Background(), fetchArgs(srv.URL+"/a"), nil)
+	res, _ := newFetch().Execute(context.Background(), fetchArgs(srv.URL+"/a"))
 	if res.IsError || !strings.HasPrefix(res.Content, "URL: "+srv.URL+"/b") {
 		t.Fatalf("got %+v", res)
 	}
@@ -94,7 +94,7 @@ func TestWebFetch_FinalURLAfterRedirect(t *testing.T) {
 
 func TestWebFetch_RejectsScheme(t *testing.T) {
 	for _, u := range []string{"file:///etc/passwd", "ftp://x"} {
-		res, _ := newFetch().Execute(context.Background(), fetchArgs(u), nil)
+		res, _ := newFetch().Execute(context.Background(), fetchArgs(u))
 		if !res.IsError || !strings.Contains(res.Content, "only http and https") {
 			t.Errorf("%s: got %+v", u, res)
 		}
@@ -103,7 +103,7 @@ func TestWebFetch_RejectsScheme(t *testing.T) {
 		http.Redirect(w, r, "file:///etc/passwd", http.StatusFound)
 	}))
 	defer srv.Close()
-	res, _ := newFetch().Execute(context.Background(), fetchArgs(srv.URL), nil)
+	res, _ := newFetch().Execute(context.Background(), fetchArgs(srv.URL))
 	if !res.IsError {
 		t.Fatalf("redirect to file: should fail, got %+v", res)
 	}
@@ -111,7 +111,7 @@ func TestWebFetch_RejectsScheme(t *testing.T) {
 
 func TestWebFetch_UnsupportedType(t *testing.T) {
 	srv := serve(t, "application/pdf", "%PDF")
-	res, _ := newFetch().Execute(context.Background(), fetchArgs(srv.URL), nil)
+	res, _ := newFetch().Execute(context.Background(), fetchArgs(srv.URL))
 	if !res.IsError || !strings.Contains(res.Content, "unsupported content type") {
 		t.Fatalf("got %+v", res)
 	}
@@ -120,7 +120,7 @@ func TestWebFetch_UnsupportedType(t *testing.T) {
 func TestWebFetch_HTTPError(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	defer srv.Close()
-	res, _ := newFetch().Execute(context.Background(), fetchArgs(srv.URL), nil)
+	res, _ := newFetch().Execute(context.Background(), fetchArgs(srv.URL))
 	if !res.IsError || !strings.Contains(res.Content, "404") {
 		t.Fatalf("got %+v", res)
 	}
@@ -139,7 +139,7 @@ func TestWebFetch_LargeBodyCut(t *testing.T) {
 	defer srv.Close()
 	tool := newFetch()
 	tool.MaxBytes = 1000
-	res, _ := tool.Execute(context.Background(), fetchArgs(srv.URL), nil)
+	res, _ := tool.Execute(context.Background(), fetchArgs(srv.URL))
 	marker := "\n\n[truncated: page text is longer than 1000 bytes]"
 	if res.IsError || !strings.HasSuffix(res.Content, "[truncated: page text is longer than 1000 bytes]") {
 		t.Fatalf("got error=%v len=%d", res.IsError, len(res.Content))
@@ -153,7 +153,7 @@ func TestWebFetch_DefaultMaxBytes(t *testing.T) {
 	srv := serve(t, "text/plain", strings.Repeat("x", 60000))
 	tool := newFetch()
 	tool.MaxBytes = 0
-	res, _ := tool.Execute(context.Background(), fetchArgs(srv.URL), nil)
+	res, _ := tool.Execute(context.Background(), fetchArgs(srv.URL))
 	if res.IsError || !strings.Contains(res.Content, "longer than 50000 bytes") {
 		t.Fatalf("got error=%v len=%d", res.IsError, len(res.Content))
 	}
@@ -161,7 +161,7 @@ func TestWebFetch_DefaultMaxBytes(t *testing.T) {
 
 func TestWebFetch_StripsControls(t *testing.T) {
 	srv := serve(t, "text/html", "<p>a\x1b[31mb\u202ec</p>")
-	res, _ := newFetch().Execute(context.Background(), fetchArgs(srv.URL), nil)
+	res, _ := newFetch().Execute(context.Background(), fetchArgs(srv.URL))
 	if want := "URL: " + srv.URL + "\n\nabc"; res.IsError || res.Content != want {
 		t.Fatalf("got %q want %q", res.Content, want)
 	}
@@ -178,7 +178,7 @@ func TestWebFetch_ContextCancel(t *testing.T) {
 	defer cancel()
 	time.AfterFunc(100*time.Millisecond, cancel)
 	start := time.Now()
-	res, _ := newFetch().Execute(ctx, fetchArgs(srv.URL), nil)
+	res, _ := newFetch().Execute(ctx, fetchArgs(srv.URL))
 	if !res.IsError || time.Since(start) > 2*time.Second {
 		t.Fatalf("got %+v after %v", res, time.Since(start))
 	}
@@ -192,7 +192,7 @@ func TestWebFetch_SetsUserAgent(t *testing.T) {
 		_, _ = w.Write([]byte("x"))
 	}))
 	defer srv.Close()
-	_, _ = newFetch().Execute(context.Background(), fetchArgs(srv.URL), nil)
+	_, _ = newFetch().Execute(context.Background(), fetchArgs(srv.URL))
 	if got != "gohome/test" {
 		t.Fatalf("UA %q", got)
 	}
@@ -220,7 +220,7 @@ func TestWebFetch_NoGoroutineLeak(t *testing.T) {
 	tool := newFetch()
 	before := runtime.NumGoroutine()
 	for i := 0; i < 20; i++ {
-		if _, err := tool.Execute(context.Background(), fetchArgs(srv.URL), nil); err != nil {
+		if _, err := tool.Execute(context.Background(), fetchArgs(srv.URL)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -249,7 +249,7 @@ func TestWebFetch_Charset(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			srv := serve(t, c.ctype, c.body)
-			res, err := newFetch().Execute(context.Background(), fetchArgs(srv.URL), nil)
+			res, err := newFetch().Execute(context.Background(), fetchArgs(srv.URL))
 			if err != nil || res.IsError {
 				t.Fatalf("got %+v, %v", res, err)
 			}

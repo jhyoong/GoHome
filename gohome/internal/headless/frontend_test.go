@@ -18,45 +18,24 @@ var _ agent.Frontend = (*Frontend)(nil)
 
 func TestNewFrontend(t *testing.T) {
 	var buf bytes.Buffer
-	fe := NewFrontend("hello", false, &buf, Options{Policy: PolicyYolo})
+	fe := NewFrontend(false, &buf, Options{Policy: PolicyYolo})
 	if fe == nil {
 		t.Fatal("NewFrontend returned nil")
 	}
 }
 
-func TestAwaitUserInput_FirstCall(t *testing.T) {
+func TestAwaitUserInput_OneShotHasNoInput(t *testing.T) {
 	var buf bytes.Buffer
-	fe := NewFrontend("do something", false, &buf, Options{Policy: PolicyYolo})
+	fe := NewFrontend(false, &buf, Options{Policy: PolicyYolo})
 
-	ctx := context.Background()
-	text, err := fe.AwaitUserInput(ctx)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if text != "do something" {
-		t.Errorf("got %q, want %q", text, "do something")
-	}
-}
-
-func TestAwaitUserInput_SecondCall_Blocks(t *testing.T) {
-	var buf bytes.Buffer
-	fe := NewFrontend("hello", false, &buf, Options{Policy: PolicyYolo})
-
-	ctx := context.Background()
-	_, _ = fe.AwaitUserInput(ctx) // consume first call
-
-	ctx2, cancel := context.WithCancel(context.Background())
-	cancel() // cancel immediately
-
-	_, err := fe.AwaitUserInput(ctx2)
-	if err != context.Canceled {
-		t.Errorf("expected context.Canceled, got %v", err)
+	if _, err := fe.AwaitUserInput(context.Background()); !errors.Is(err, ErrExit) {
+		t.Errorf("err = %v, want ErrExit", err)
 	}
 }
 
 func TestEmit_PlainText_AccumulatesTokenDeltas(t *testing.T) {
 	var buf bytes.Buffer
-	fe := NewFrontend("x", false, &buf, Options{Policy: PolicyYolo})
+	fe := NewFrontend(false, &buf, Options{Policy: PolicyYolo})
 
 	fe.Emit("s1", agent.Event{Kind: agent.EventSending})
 	fe.Emit("s1", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "Hello"})
@@ -75,7 +54,7 @@ func TestEmit_PlainText_AccumulatesTokenDeltas(t *testing.T) {
 
 func TestEmit_Verbose_WritesJSONLines(t *testing.T) {
 	var buf bytes.Buffer
-	fe := NewFrontend("x", true, &buf, Options{Policy: PolicyYolo})
+	fe := NewFrontend(true, &buf, Options{Policy: PolicyYolo})
 
 	fe.Emit("s1", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "hi"})
 	fe.Emit("s1", agent.Event{Kind: agent.EventTurnDone, StopReason: "end_turn"})
@@ -96,7 +75,7 @@ func TestEmit_Verbose_WritesJSONLines(t *testing.T) {
 
 func TestRequestApproval_ReturnsAllowOnce(t *testing.T) {
 	var buf bytes.Buffer
-	fe := NewFrontend("x", false, &buf, Options{Policy: PolicyYolo})
+	fe := NewFrontend(false, &buf, Options{Policy: PolicyYolo})
 
 	dec, err := fe.RequestApproval(context.Background(), guard.ApprovalRequest{
 		Tool:    "shell",
@@ -229,7 +208,7 @@ func TestAwaitUserInput_Interactive_UnknownTypeWarning(t *testing.T) {
 
 func TestEmit_PlainText_OnlyFinalMainReply(t *testing.T) {
 	var buf bytes.Buffer
-	fe := NewFrontend("x", false, &buf, Options{Policy: PolicyYolo})
+	fe := NewFrontend(false, &buf, Options{Policy: PolicyYolo})
 	fe.SetMainSession("main")
 
 	fe.Emit("main", agent.Event{Kind: agent.EventSending})
@@ -280,4 +259,12 @@ func TestAwaitUserInput_Interactive_LongLine(t *testing.T) {
 	if got != content {
 		t.Errorf("got %d bytes, want %d", len(got), len(content))
 	}
+}
+
+// ExitRequested reports whether the caller sent exit while an approval
+// request was waiting.
+func (f *Frontend) ExitRequested() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.exitRequested
 }

@@ -46,7 +46,7 @@ func TestE2EWebSearchSearXNG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := fetch.Execute(ctx, input, tools.NullSink{})
+	res, err := fetch.Execute(ctx, input)
 	if err != nil {
 		t.Fatalf("web_fetch %s: %v", hits[0].URL, err)
 	}

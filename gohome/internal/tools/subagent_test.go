@@ -53,7 +53,7 @@ func TestSubagentTool_ForwardsTaskAndSystemPrompt(t *testing.T) {
 		"system_prompt": "you are a specialist",
 	})
 
-	res, err := tool.Execute(context.Background(), in, NullSink{})
+	res, err := tool.Execute(context.Background(), in)
 	if err != nil {
 		t.Fatalf("Execute: unexpected error: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestSubagentTool_EmptySystemPrompt(t *testing.T) {
 	tool := NewSubagentTool(spawner)
 
 	in := mustJSON(t, map[string]any{"task": "a task"})
-	res, err := tool.Execute(context.Background(), in, NullSink{})
+	res, err := tool.Execute(context.Background(), in)
 	if err != nil {
 		t.Fatalf("Execute: unexpected error: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestSubagentTool_SpawnerIsError(t *testing.T) {
 	tool := NewSubagentTool(spawner)
 
 	in := mustJSON(t, map[string]any{"task": "fail task"})
-	res, err := tool.Execute(context.Background(), in, NullSink{})
+	res, err := tool.Execute(context.Background(), in)
 	if err != nil {
 		t.Fatalf("Execute: unexpected error: %v", err)
 	}
@@ -110,7 +110,7 @@ func TestSubagentTool_SpawnerReturnsErr(t *testing.T) {
 	tool := NewSubagentTool(spawner)
 
 	in := mustJSON(t, map[string]any{"task": "crash task"})
-	res, err := tool.Execute(context.Background(), in, NullSink{})
+	res, err := tool.Execute(context.Background(), in)
 	if err != nil {
 		t.Fatalf("Execute: unexpected error: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestSubagentTool_SpawnerReturnsErr(t *testing.T) {
 
 func TestSubagentTool_InvalidJSON(t *testing.T) {
 	tool := NewSubagentTool(&fakeSpawner{})
-	res, err := tool.Execute(context.Background(), []byte(`not-json`), NullSink{})
+	res, err := tool.Execute(context.Background(), []byte(`not-json`))
 	if err != nil {
 		t.Fatalf("Execute: unexpected error: %v", err)
 	}
@@ -135,7 +135,7 @@ func TestSubagentTool_ForwardsResumeID(t *testing.T) {
 	tool := NewSubagentTool(spawner)
 
 	in := mustJSON(t, map[string]any{"task": "more", "resume_id": "p-sub-1"})
-	res, err := tool.Execute(context.Background(), in, NullSink{})
+	res, err := tool.Execute(context.Background(), in)
 	if err != nil || res.IsError {
 		t.Fatalf("Execute: err=%v res=%+v", err, res)
 	}
@@ -152,7 +152,7 @@ func TestSubagentTool_ResumeNeedsTask(t *testing.T) {
 	tool := NewSubagentTool(spawner)
 
 	in := mustJSON(t, map[string]any{"resume_id": "p-sub-1"})
-	res, err := tool.Execute(context.Background(), in, NullSink{})
+	res, err := tool.Execute(context.Background(), in)
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
 	}

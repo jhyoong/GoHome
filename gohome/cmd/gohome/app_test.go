@@ -1,0 +1,157 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	"github.com/jhyoong/GoHome/gohome/internal/config"
+	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/headless"
+	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
+)
+
+func TestNewClientErrors(t *testing.T) {
+	t.Setenv("GOHOME_TEST_UNSET_KEY", "")
+	s := config.Settings{ModelConfig: map[string]config.ModelConfig{
+		"nokey": {Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "m", APIKeyEnv: "GOHOME_TEST_UNSET_KEY"},
+		"wire":  {Wire: "bogus", BaseURL: "http://127.0.0.1:1", ModelName: "m"},
+		"ok":    {Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "small"},
+	}}
+
+	if _, _, err := newClient(s, "missing"); err == nil || err.Error() != `model config "missing" not found` {
+		t.Errorf("missing: err = %v", err)
+	}
+	if _, _, err := newClient(s, "nokey"); !errors.Is(err, config.ErrAPIKeyEnvNotSet) || !strings.HasPrefix(err.Error(), `model config "nokey": `) {
+		t.Errorf("nokey: err = %v", err)
+	}
+	if _, _, err := newClient(s, "wire"); err == nil || !strings.Contains(err.Error(), `model config "wire": cannot create LLM client: unknown wire`) {
+		t.Errorf("wire: err = %v", err)
+	}
+	client, mc, err := newClient(s, "ok")
+	if err != nil || client == nil || mc.ModelName != "small" {
+		t.Errorf("ok: client %v, mc %+v, err %v", client, mc, err)
+	}
+}
+
+func TestPickModelKeyHint(t *testing.T) {
+	t.Setenv("GOHOME_TEST_UNSET_KEY", "")
+	a := &app{settings: config.Settings{
+		DefaultModel: "m",
+		ModelConfig: map[string]config.ModelConfig{
+			"m": {Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "m", APIKeyEnv: "GOHOME_TEST_UNSET_KEY", ContextWindow: 1000},
+		},
+	}}
+	err := a.pickModel("", false, false)
+	if err == nil || !strings.HasSuffix(err.Error(), "\n  Set the variable, or remove apiKeyEnv if the server needs no key") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestPickModelFirstRun(t *testing.T) {
+	a := &app{settings: config.Settings{ModelConfig: map[string]config.ModelConfig{}}}
+	if err := a.pickModel("", false, false); err != nil || !a.needsWizard {
+		t.Errorf("interactive: err %v, needsWizard %v", err, a.needsWizard)
+	}
+	a = &app{settings: config.Settings{ModelConfig: map[string]config.ModelConfig{}}}
+	if err := a.pickModel("", true, false); err == nil || !strings.HasPrefix(err.Error(), "no model configured") {
+		t.Errorf("headless: err = %v", err)
+	}
+}
+
+// TestRunHeadlessJSONLRemovesBlankSession checks that a JSONL run that never
+// gets a user message leaves no session file, and that a run that does keeps
+// it.
+func TestRunHeadlessJSONLRemovesBlankSession(t *testing.T) {
+	for _, c := range []struct {
+		stdin    string
+		wantFile bool
+	}{
+		{`{"type":"exit"}` + "\n", false},
+		{`{"type":"user_message","content":"hi"}` + "\n", true},
+	} {
+		dir := t.TempDir()
+		wl, _ := guard.LoadWhitelist("", "")
+		dl, _ := guard.LoadDenylist("", "")
+		path := filepath.Join(dir, "s.jsonl")
+		writer, err := session.OpenWriter(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sess := session.NewSession("s1", dir, "m", "m")
+		writer.Emit(session.SessionStart{ID: sess.ID, CWD: dir, Model: "m", ModelConfig: "m", StartedAt: sess.StartedAt})
+		created := &createdFiles{}
+		created.add(path)
+
+		var stdout, stderr bytes.Buffer
+		runHeadless(headlessRun{
+			app: &app{
+				home: dir, cwd: dir, cfgName: "m",
+				mc:     config.ModelConfig{ModelName: "m", ContextWindow: 32000},
+				client: failingClient{},
+				wl:     wl, dl: dl, registry: tools.NewRegistry(),
+				sess: sess, writer: writer, created: created,
+			},
+			prompt: "-", verbose: true, policy: headless.PolicyDeny,
+			stdin: strings.NewReader(c.stdin), stdout: &stdout, stderr: &stderr,
+		})
+
+		_, err = os.Stat(path)
+		if got := err == nil; got != c.wantFile {
+			t.Errorf("stdin %q: file exists = %v, want %v", c.stdin, got, c.wantFile)
+		}
+		if c.wantFile {
+			data, _ := os.ReadFile(path)
+			if strings.Contains(string(data), `"turn_done"`) {
+				t.Errorf("session file has a turn_done line:\n%s", data)
+			}
+		}
+	}
+}
+
+// TestInputLoopOnRunEnd checks that onRunEnd gets the error of each run.
+func TestInputLoopOnRunEnd(t *testing.T) {
+	dir := t.TempDir()
+	writer, err := session.OpenWriter(filepath.Join(dir, "s.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = writer.Close() })
+	sess := session.NewSession("s1", dir, "m", "m")
+	state := agent.NewSessionState(sess, writer, failingClient{})
+	state.SetModelSettings(agent.ModelSettings{Name: "m", ContextWindow: 32000})
+	wl, _ := guard.LoadWhitelist("", "")
+	fe := headless.NewInteractiveFrontend(strings.NewReader(
+		`{"type":"user_message","content":"a"}`+"\n"+`{"type":"user_message","content":"b"}`+"\n"),
+		true, &bytes.Buffer{}, headless.Options{Policy: headless.PolicyDeny})
+	a := &agent.Agent{
+		Tools:    tools.NewRegistry(),
+		Guard:    guard.NewGuard(wl, fe, nil),
+		Frontend: fe,
+		State:    state,
+		Prompt:   sysprompt.Prompt{Identity: "test"},
+	}
+
+	var errs []error
+	loop := &inputLoop{a: a, fe: fe, onRunEnd: func(err error) { errs = append(errs, err) }}
+	loop.run(context.Background())
+
+	if len(errs) != 2 {
+		t.Fatalf("onRunEnd called %d times, want 2", len(errs))
+	}
+	for i, err := range errs {
+		if err == nil || !strings.Contains(err.Error(), "boom") {
+			t.Errorf("run %d: err = %v, want boom", i, err)
+		}
+	}
+	if n := len(sess.History); n < 2 {
+		t.Errorf("history has %d messages, want both user messages", n)
+	}
+}

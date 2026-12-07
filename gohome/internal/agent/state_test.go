@@ -115,34 +115,6 @@ func TestDrainPendingNoop(t *testing.T) {
 	}
 }
 
-func TestClearPendingDiscardsSwap(t *testing.T) {
-	sess1 := session.NewSession("s1", t.TempDir(), "m", "ep")
-	w1 := openTestWriter(t)
-	st := NewSessionState(sess1, w1, nil)
-	st.MarkBusy()
-
-	sess2 := session.NewSession("s2", t.TempDir(), "m", "ep")
-	w2 := openTestWriter(t)
-
-	_ = st.Swap("new", func(_ *session.Session, _ *session.Writer) (*session.Session, *session.Writer, error) {
-		return sess2, w2, nil
-	})
-
-	st.ClearPending()
-	st.MarkIdle()
-
-	tag, err := st.DrainPending()
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if tag != "" {
-		t.Errorf("expected empty tag after clear, got %q", tag)
-	}
-	if st.Session().ID != "s1" {
-		t.Error("session should remain s1 after clear")
-	}
-}
-
 func TestSwapError(t *testing.T) {
 	sess1 := session.NewSession("s1", t.TempDir(), "m", "ep")
 	w1 := openTestWriter(t)
@@ -258,7 +230,7 @@ func TestSetModelSettingsRecordsModelChange(t *testing.T) {
 	if n := strings.Count(string(data), `"type":"model_change"`); n != 1 {
 		t.Fatalf("model_change records = %d, want 1:\n%s", n, data)
 	}
-	sess, _, err := session.Load(path)
+	sess, err := session.Load(path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -279,10 +251,10 @@ func TestClientGetterSetter(t *testing.T) {
 	}
 
 	fakeC2 := &fakeStateClient{name: "swapped"}
-	st.SetClient(fakeC2)
+	st.SetClientAndModel(fakeC2, ModelSettings{})
 
 	if st.Client() != fakeC2 {
-		t.Error("Client() did not return swapped client after SetClient")
+		t.Error("Client() did not return swapped client after SetClientAndModel")
 	}
 }
 
@@ -299,7 +271,7 @@ func TestSetClientGuarded(t *testing.T) {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
-			st.SetClient(c1)
+			st.SetClientAndModel(c1, ModelSettings{})
 		}()
 		go func() {
 			defer wg.Done()

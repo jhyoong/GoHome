@@ -10,7 +10,7 @@ import (
 
 func TestExternalEditorMsgSetsContent(t *testing.T) {
 	m := New(nil, "")
-	// Simulate receiving an externalEditorMsg with content.
+	// Simulate receiving an ExternalEditorMsg with content.
 	msg := ExternalEditorMsg{Content: "edited content", Err: nil}
 	m.Update(msg)
 	if m.editor.Value() != "edited content" {

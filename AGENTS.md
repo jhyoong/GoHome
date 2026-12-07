@@ -55,15 +55,24 @@ go vet ./gohome/...
 
 All source lives under `gohome/`. Entry point: `gohome/cmd/gohome/main.go`.
 
+### `cmd/gohome`
+
+- `main.go` -- flags, `--version`, `--config` and `--show-system-prompt`, then the choice of frontend.
+- `app.go` -- `newApp` loads the settings (with `Settings.WithDefaults()`) and builds what both frontends need: the model client, whitelist, denylist, tools and session. `newClient` is the only place an LLM client is built. `newAgent`, `newGuard` and `systemPrompt` are shared by both frontends.
+- `tui.go` -- `runTUI`: the TUI setup, slash command callbacks, setup wizard and shutdown.
+- `headless.go` -- `runHeadless` for `--prompt`.
+- `loop.go` -- `inputLoop`, the input loop for the TUI and headless JSONL mode: wait for input, add it to the session, run the agent, apply a queued session swap.
+- `sessions.go` -- `/new` and `/resume` swaps, and removal of blank session files on exit.
+
 ### Key packages and their roles
 
 - **`internal/agent`** -- Drives the agentic loop. `Agent.Run()` repeatedly calls `Turn()` (one LLM request), dispatches tool calls through the guard, and feeds results back. Owns the `Frontend` interface that the TUI implements. Spawns child subagents via `Spawn()`.
-- **`internal/tui`** -- Bubble Tea TUI. `Model` is the root `tea.Model`. Receives events from the agent via `agentEventMsg` and renders timeline entries (user, assistant, thinking, tool, notice). Handles approval prompts, slash commands, file search, session browsing, and overlays.
+- **`internal/tui`** -- Bubble Tea TUI. `Model` is the root `tea.Model`. Receives events from the agent via `AgentEventMsg` and renders timeline entries (user, assistant, thinking, tool, notice). Handles approval prompts, slash commands, file search, session browsing, and overlays.
 - **`internal/tools`** -- Tool interface and registry. Each tool (shell, read, write, edit, subagent, web_search, web_fetch) implements `tools.Tool`. `session.go` is not a tool: it carries per-session file-read state through the context for read-before-edit. The registry provides JSON schemas to the LLM and dispatches calls.
 - **`internal/guard`** -- Whitelist-based approval system. `Guard.Check()` matches tool calls against compiled whitelist rules; if no rule matches, it calls `Frontend.RequestApproval()` to pause for user input. Also checks the shell denylist first, and supports yolo mode (skip all prompts) and auto mode (an LLM classifier allows safe calls).
 - **`internal/autoclass`** -- Auto mode classifier. Sends one tool call to an LLM and returns a safe or dangerous verdict with a reason.
 - **`internal/llm`** -- LLM client factory. `llm.New()` returns a `common.Client` for either Anthropic or OpenAI wire format. Each wire adapter lives in its own subpackage (`anthropic/`, `openai/`).
-- **`internal/config`** -- Settings loading and merging. Global (`~/.gohome/settings.json`) is merged with project-level (`./.gohome/settings.json`). Defaults live in `defaults.go`.
+- **`internal/config`** -- Settings loading and merging. Global (`~/.gohome/settings.json`) is merged with project-level (`./.gohome/settings.json`). Defaults live in `defaults.go`; `Settings.WithDefaults()` applies them to the settings used at runtime.
 - **`internal/session`** -- Session persistence as JSONL files. Handles session creation, listing, loading (replay from JSONL), and writing events.
 - **`internal/headless`** -- Headless mode for `--prompt`: runs one prompt, or JSONL over stdin/stdout with `--prompt -`.
 
@@ -75,8 +84,8 @@ All source lives under `gohome/`. Entry point: `gohome/cmd/gohome/main.go`.
 
 ### Data flow
 
-1. User types in the TUI editor, text goes through `Frontend.input` channel to the agent goroutine in main.go.
-2. Agent calls `Turn()` which streams tokens via `Frontend.Emit()`. The TUI receives these as `agentEventMsg` and appends to the session's `Timeline`.
+1. User types in the TUI editor, text goes through the `Frontend.input` channel to the input loop (`cmd/gohome/loop.go`), which runs on its own goroutine.
+2. Agent calls `Turn()` which streams tokens via `Frontend.Emit()`. The TUI receives these as `AgentEventMsg` and appends to the session's `Timeline`.
 3. When the LLM returns tool_use blocks, `Agent.Run` calls `Guard.Check()` for each. If not whitelisted, the guard calls `Frontend.RequestApproval()` which blocks until the TUI resolves the approval prompt.
 4. Tool results feed back into `sess.History` and the loop continues until the LLM stops requesting tools.
 
@@ -86,11 +95,21 @@ Golden-file tests in `tui_snapshot_test.go` use `charmbracelet/x/exp/golden`. Al
 
 ## CI
 
-GitHub Actions workflow (`.github/workflows/gohome-ci.yml`): runs `go vet`, `golangci-lint`, and `go test` on ubuntu/macos/windows. Cross-builds for linux/amd64, darwin/arm64, darwin/amd64, windows/amd64 with a 25 MB binary size guard.
+GitHub Actions workflow (`.github/workflows/gohome-ci.yml`):
+
+- `go vet`, `golangci-lint` and `go test` on ubuntu/macos/windows. Tests run with `-race` on ubuntu and macos.
+- A checks job: `go mod tidy -diff`, `go vet -tags e2e` (the e2e tests must compile), `govulncheck`, and the generated docs check.
+- Cross-builds for linux/amd64, darwin/arm64, darwin/amd64, windows/amd64 with a 20 MB binary size guard (`.github/scripts/size-guard.sh`).
+
+The release workflow (`.github/workflows/release.yml`) runs `go vet` and `go test` on all three systems before it builds.
 
 ## Go version
 
-The project uses Go 1.26.9 (set in `go.mod` and both workflows).
+The project uses Go 1.26.11 (set in `go.mod` and both workflows).
+
+## Release version
+
+The binary version comes from the tag through `-ldflags "-X main.version=..."`. The Windows file version is separate: before tagging, set it in `gohome/cmd/gohome/versioninfo.json` (`FixedFileInfo` and `StringFileInfo`; a dev release N goes in the build field, so `v1.0.0-dev1` is `1.0.0.1`) and run `go generate ./gohome/cmd/gohome/` (needs `goversioninfo` on the PATH) to rebuild `resource_windows.syso`. The release workflow takes the release notes from the `## <tag>` section of `CHANGELOG.md`.
 
 ## Configuration
 

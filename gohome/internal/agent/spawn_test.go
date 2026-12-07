@@ -718,7 +718,7 @@ func TestSpawn_RecordsParentToolUseID(t *testing.T) {
 	if err != nil || len(children) != 1 {
 		t.Fatalf("ListChildren = %v, %v; want one child", children, err)
 	}
-	child, _, err := session.Load(children[0].Path)
+	child, err := session.Load(children[0].Path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -1107,10 +1107,11 @@ func TestSpawnResume(t *testing.T) {
 	if !found {
 		t.Errorf("no subagent_resumed line with tu2; types = %v", lineTypes(lines))
 	}
-	child, hist, err := session.Load(children[0].Path)
+	child, err := session.Load(children[0].Path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
+	hist := child.History
 	if child.SystemPrompt != "be brief" {
 		t.Errorf("saved system prompt = %q", child.SystemPrompt)
 	}
@@ -1224,10 +1225,12 @@ func TestSpawnResumeModelChange(t *testing.T) {
 		t.Fatalf("children = %v", children)
 	}
 	var model, cfg string
+	changes := 0
 	for _, l := range readJSONLLines(t, children[0].Path) {
 		var typ string
 		_ = json.Unmarshal(l["type"], &typ)
 		if typ == "model_change" {
+			changes++
 			_ = json.Unmarshal(l["model"], &model)
 			_ = json.Unmarshal(l["modelConfig"], &cfg)
 		}
@@ -1235,7 +1238,10 @@ func TestSpawnResumeModelChange(t *testing.T) {
 	if model != "model-2" || cfg != "openai" {
 		t.Errorf("model_change = %q/%q, want model-2/openai", model, cfg)
 	}
-	child, _, _ := session.Load(children[0].Path)
+	if changes != 1 {
+		t.Errorf("%d model_change lines, want 1", changes)
+	}
+	child, _ := session.Load(children[0].Path)
 	if child.Model != "model-2" {
 		t.Errorf("loaded child model = %q", child.Model)
 	}

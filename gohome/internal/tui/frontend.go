@@ -24,18 +24,11 @@ type AgentEventMsg struct {
 	Ev        agent.Event
 }
 
-// agentEventMsg is an internal alias kept so existing code compiles.
-// We use AgentEventMsg everywhere; this line ensures the switch in Update works.
-type agentEventMsg = AgentEventMsg
-
 // ExternalEditorMsg is sent when the external editor process exits.
 type ExternalEditorMsg struct {
 	Content string
 	Err     error
 }
-
-// externalEditorMsg is an internal alias.
-type externalEditorMsg = ExternalEditorMsg
 
 // Frontend bridges the agent layer and the Bubble Tea program.
 // It implements agent.Frontend.
@@ -72,12 +65,6 @@ func (f *Frontend) ChildSteerCh() <-chan string {
 // SetProgram wires the tea.Program so that Emit can send messages to it.
 func (f *Frontend) SetProgram(p *tea.Program) {
 	f.prog = p
-}
-
-// InputCh returns the channel that delivers user-submitted text. The Model
-// sends on this channel when the user presses Enter; AwaitUserInput reads it.
-func (f *Frontend) InputCh() chan string {
-	return f.input
 }
 
 // Emit implements agent.Frontend. It is safe to call concurrently and does

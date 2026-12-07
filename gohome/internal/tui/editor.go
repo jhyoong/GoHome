@@ -14,10 +14,7 @@ const (
 	editorMaxRatio  = 0.3
 )
 
-var (
-	editorBorder     = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
-	editorBashBorder = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
-)
+var editorBorder = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
 
 // visualRow represents one screen line produced by soft-wrapping a logical line.
 type visualRow struct {
@@ -37,7 +34,6 @@ type EditorComponent struct {
 	desiredCol int // sticky visual column for Up/Down; -1 means unset
 	history    *History
 	browsing   bool
-	onSubmit   func(string)
 }
 
 // NewEditor creates a new EditorComponent with the given dimensions.
@@ -175,11 +171,6 @@ func logColFromVisualCol(line string, vr visualRow, targetVisualCol int) int {
 	return end
 }
 
-// SetSubmitHandler sets the callback invoked when the user submits text.
-func (e *EditorComponent) SetSubmitHandler(fn func(string)) {
-	e.onSubmit = fn
-}
-
 // SetTermHeight updates the terminal height (for resize events).
 func (e *EditorComponent) SetTermHeight(h int) {
 	e.termHeight = h
@@ -313,32 +304,15 @@ func (e *EditorComponent) InsertText(s string) {
 	e.clampScroll()
 }
 
-// Submit returns the trimmed content and true if non-empty, clears the editor,
-// and adds the text to history. Returns ("", false) if the content is empty.
-func (e *EditorComponent) Submit() (string, bool) {
-	text := strings.TrimSpace(e.Value())
-	if text == "" {
-		return "", false
-	}
-	e.history.Add(text)
-	e.SetValue("")
-	return text, true
-}
-
 // Render returns terminal lines for the editor at the given width.
 // It includes a top border, content lines (scrolled), and a bottom border.
 func (e *EditorComponent) Render(width int) []string {
 	e.width = width
 	maxH := e.maxHeight()
 
-	borderStyle := editorBorder
-	if len(e.lines) > 0 && strings.HasPrefix(strings.TrimSpace(e.lines[0]), "!") {
-		borderStyle = editorBashBorder
-	}
-
 	borderLine := func(indicator string) string {
 		base := strings.Repeat("─", max(width-len(indicator), 1))
-		return borderStyle.Render(base + indicator)
+		return editorBorder.Render(base + indicator)
 	}
 
 	rows := e.buildVisualLayout(width)
@@ -439,18 +413,6 @@ func (e *EditorComponent) HandleInput(msg tea.KeyMsg) tea.Cmd {
 	}
 
 	switch msg.Type {
-	case tea.KeyEnter:
-		if msg.Alt {
-			e.InsertNewline()
-			return nil
-		}
-		// Normal Enter: submit.
-		text, ok := e.Submit()
-		if ok && e.onSubmit != nil {
-			e.onSubmit(text)
-		}
-		return nil
-
 	case tea.KeyShiftDown:
 		e.InsertNewline()
 		return nil

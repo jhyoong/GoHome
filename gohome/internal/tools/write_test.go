@@ -15,7 +15,7 @@ func execWrite(t *testing.T, input any) Result {
 		t.Fatalf("marshal input: %v", err)
 	}
 	wt := &WriteTool{}
-	res, err := wt.Execute(context.Background(), raw, NullSink{})
+	res, err := wt.Execute(context.Background(), raw)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

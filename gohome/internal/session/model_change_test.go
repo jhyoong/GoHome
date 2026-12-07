@@ -18,7 +18,7 @@ func TestLoad_ModelChangeUpdatesModel(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sess, _, err := Load(path)
+	sess, err := Load(path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}

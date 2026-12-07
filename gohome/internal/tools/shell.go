@@ -135,7 +135,7 @@ func sudoPasswordPipe(password string) (*os.File, error) {
 	return r, nil
 }
 
-func (s ShellTool) Execute(ctx context.Context, in json.RawMessage, sink ProgressSink) (res Result, err error) {
+func (s ShellTool) Execute(ctx context.Context, in json.RawMessage) (res Result, err error) {
 	var inp shellInput
 	if err := json.Unmarshal(in, &inp); err != nil {
 		return Result{IsError: true, Content: "shell: invalid input: " + err.Error()}, nil
@@ -207,7 +207,7 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage, sink Progres
 		cmd.ExtraFiles = []*os.File{passwordFile}
 	}
 
-	// Pipe stdout+stderr through a reader that fans out to: sink + capture buffer.
+	// Pipe stdout+stderr into the capture buffer.
 	pr, pw := io.Pipe()
 
 	cmd.Stdout = pw
@@ -215,25 +215,15 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage, sink Progres
 
 	// Only the first and last shellOutputKeep bytes are kept. The pipe is
 	// read in chunks until EOF, so the command never blocks on a full pipe
-	// and lines of any length are fine. Chunks sent to the sink may split
-	// a line or a multi-byte rune.
+	// and lines of any length are fine.
 	captureBuf := newCappedBuffer(shellOutputKeep, shellOutputKeep)
 	var wg sync.WaitGroup
 
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		buf := make([]byte, 32*1024)
-		for {
-			n, err := pr.Read(buf)
-			if n > 0 {
-				_, _ = captureBuf.Write(buf[:n])
-				sink.Update(string(buf[:n]))
-			}
-			if err != nil {
-				return
-			}
-		}
+		// captureBuf.Write never fails, so this reads until EOF.
+		_, _ = io.Copy(captureBuf, pr)
 	}()
 
 	startErr := cmd.Start()

@@ -15,7 +15,7 @@ import (
 )
 
 // Load reads a JSONL session file and reconstructs the Session metadata and
-// conversation history.
+// conversation history (Session.History).
 //
 // Event types handled:
 //   - session_start  -> Session metadata (id, cwd, model, modelConfig, depth, parentId, startedAt)
@@ -41,19 +41,19 @@ import (
 // A compaction replaces all history before it, so messages before the last
 // compaction are not decoded in full: only their usage and shell folder are
 // read.
-func Load(path string) (*Session, []common.Message, error) {
+func Load(path string) (*Session, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, nil, fmt.Errorf("session: load %s: %w", path, err)
+		return nil, fmt.Errorf("session: load %s: %w", path, err)
 	}
 	defer func() { _ = f.Close() }()
 
 	lastCompaction, err := lastCompactionLine(f)
 	if err != nil {
-		return nil, nil, fmt.Errorf("session: scan %s: %w", path, err)
+		return nil, fmt.Errorf("session: scan %s: %w", path, err)
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return nil, nil, fmt.Errorf("session: scan %s: %w", path, err)
+		return nil, fmt.Errorf("session: scan %s: %w", path, err)
 	}
 
 	var sess *Session
@@ -79,19 +79,7 @@ func Load(path string) (*Session, []common.Message, error) {
 
 		switch envelope.Type {
 		case "session_start":
-			var ev struct {
-				ID          string    `json:"id"`
-				ParentID    string    `json:"parentId"`
-				CWD         string    `json:"cwd"`
-				Model       string    `json:"model"`
-				ModelConfig string    `json:"modelConfig"`
-				Depth       int       `json:"depth"`
-				StartedAt   time.Time `json:"startedAt"`
-				TS          string    `json:"ts"`
-
-				ParentToolUseID string `json:"parentToolUseId"`
-				SystemPrompt    string `json:"systemPrompt"`
-			}
+			var ev SessionStart
 			if err := json.Unmarshal(raw, &ev); err != nil {
 				return
 			}
@@ -106,7 +94,7 @@ func Load(path string) (*Session, []common.Message, error) {
 			// Prefer explicit StartedAt field; fall back to envelope ts.
 			if !ev.StartedAt.IsZero() {
 				sess.StartedAt = ev.StartedAt
-			} else if t, err := time.Parse(time.RFC3339, ev.TS); err == nil {
+			} else if t, err := time.Parse(time.RFC3339, envelope.TS); err == nil {
 				sess.StartedAt = t
 			}
 
@@ -122,9 +110,7 @@ func Load(path string) (*Session, []common.Message, error) {
 			if replaced {
 				return
 			}
-			var ev struct {
-				Content []common.Block `json:"content"`
-			}
+			var ev UserMessage
 			if err := json.Unmarshal(raw, &ev); err != nil {
 				return
 			}
@@ -143,11 +129,7 @@ func Load(path string) (*Session, []common.Message, error) {
 				}
 				return
 			}
-			var ev struct {
-				Content    []common.Block `json:"content"`
-				StopReason string         `json:"stopReason"`
-				Usage      *common.Usage  `json:"usage"`
-			}
+			var ev AssistantMessage
 			if err := json.Unmarshal(raw, &ev); err != nil {
 				return
 			}
@@ -170,12 +152,7 @@ func Load(path string) (*Session, []common.Message, error) {
 				}
 				return
 			}
-			var ev struct {
-				ToolUseID string `json:"toolUseId"`
-				Content   string `json:"content"`
-				IsError   bool   `json:"isError"`
-				Dir       string `json:"dir"`
-			}
+			var ev ToolResult
 			if err := json.Unmarshal(raw, &ev); err != nil {
 				return
 			}
@@ -222,10 +199,7 @@ func Load(path string) (*Session, []common.Message, error) {
 			spawned++
 
 		case "compaction":
-			var ev struct {
-				Summary string           `json:"summary"`
-				History []common.Message `json:"history"`
-			}
+			var ev Compaction
 			if err := json.Unmarshal(raw, &ev); err != nil {
 				return
 			}
@@ -246,10 +220,10 @@ func Load(path string) (*Session, []common.Message, error) {
 		}
 	})
 	if err != nil {
-		return nil, nil, fmt.Errorf("session: scan %s: %w", path, err)
+		return nil, fmt.Errorf("session: scan %s: %w", path, err)
 	}
 	if sess == nil {
-		return nil, nil, fmt.Errorf("session: no session_start found in %s", path)
+		return nil, fmt.Errorf("session: no session_start found in %s", path)
 	}
 
 	history = repairToolResults(slog.Default(), sess.ID, history)
@@ -259,7 +233,7 @@ func Load(path string) (*Session, []common.Message, error) {
 		sess.SetDir(shellDir)
 	}
 	validateHistory(slog.Default(), sess.ID, history)
-	return sess, history, nil
+	return sess, nil
 }
 
 // addUsage records the usage of one assistant message.

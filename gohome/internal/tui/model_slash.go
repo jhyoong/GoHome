@@ -29,8 +29,10 @@ func slashComplete(prefix string) []string {
 	return out
 }
 
-// handleSlashCommand parses and executes a slash command string.
-// It returns a tea.Cmd when an action requires one (e.g. tea.Quit), or nil.
+// handleSlashCommand parses and executes a slash command string. The caller
+// checks it with isSlashCommand first, so the switch has a case for every
+// command in slashCommands. It returns a tea.Cmd when an action requires one
+// (e.g. tea.Quit), or nil.
 func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 	fields := strings.Fields(raw)
 	if len(fields) == 0 {
@@ -57,7 +59,7 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 			m.onYoloChange(m.yolo)
 		}
 	case "/help":
-		m.activeModal = NewHelpOverlay(m.overlayHeight(), func() { m.activeModal = nil })
+		m.openHelpOverlay()
 		m.statusMsg = ""
 	case "/systemprompt":
 		if m.slashCB.SystemPrompt == nil {
@@ -248,8 +250,6 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 		}
 		m.openConfigOverlayWith(ann)
 		m.statusMsg = ""
-	default:
-		m.statusMsg = cmd + ": unknown command"
 	}
 	return nil
 }

@@ -140,7 +140,7 @@ Options considered:
 - `autoCompact` is `true` when no settings file sets it. Set `false` to turn it off.
 - `contextWindow` is required for every model config. `config.Load` and `applyModelConfig` refuse a config without it. The 128k fallback is removed.
 - `config.Load` checks `autoCompactMode`: empty, `percentage` or `leftover`. Any other value stops startup.
-- `config.Settings.Compaction()` applies the defaults for mode, trigger percentage and leftover. `main.go` uses it for both the TUI and headless paths.
+- `config.Settings.WithDefaults()` applies the defaults for mode, trigger percentage and leftover, with the other runtime defaults (follow-up 102). The TUI and headless paths both use it.
 - A failed compaction shows a notice in the session's view: `Compaction failed: <error>. Keeping the full history.` A cancel during compaction shows no notice.
 
 ### Consequences
@@ -466,7 +466,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ### Consequences
 
 - A swap function must never call a `SessionState` method that takes the lock (`Session()`, `Writer()`, `Model()` and others). That deadlocks the TUI.
-- A queued swap still runs after a cancelled run. `ClearPending` exists but has no caller (follow-up 103).
+- A queued swap still runs after a cancelled run. There is no way to drop a queued swap; the unused `ClearPending` was removed (follow-up 103).
 
 ## ADR-018: Mouse capture is always on, Enter opens a subagent, Left goes back, and Esc only cancels
 

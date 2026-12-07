@@ -5,21 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"syscall"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
-	"github.com/jhyoong/GoHome/gohome/internal/config"
-	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/headless"
-	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
-	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 // Process exit codes.
@@ -98,25 +92,15 @@ func isRunError(err error) bool {
 	return err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, agent.ErrToolDenied)
 }
 
-// headlessRun holds what runHeadless needs from main.
+// headlessRun holds what runHeadless needs: the app and the headless flags.
 type headlessRun struct {
+	*app
+
 	prompt       string
 	verbose      bool
 	silent       bool // no notices or denied lines on stderr
 	policy       headless.Policy
 	sudoPassword string
-
-	home, cwd string
-	settings  config.Settings
-	cfgName   string
-	mc        config.ModelConfig
-	client    common.Client
-	wl        *guard.Whitelist
-	dl        *guard.Denylist
-	registry  *tools.Registry
-	sess      *session.Session
-	writer    *session.Writer
-	logFile   *os.File
 
 	stdin          io.Reader
 	stdout, stderr io.Writer
@@ -133,6 +117,8 @@ func runHeadless(r headlessRun) int {
 	defer func() {
 		r.writer.Emit(session.SessionEnd{Reason: endReason})
 		_ = closeWriter(r.writer, r.stderr)
+		// A JSONL session that never got input is left blank.
+		r.created.removeBlank()
 		if r.logFile != nil {
 			_ = r.logFile.Close()
 		}
@@ -150,12 +136,11 @@ func runHeadless(r headlessRun) int {
 	if jsonl {
 		hfe = headless.NewInteractiveFrontend(r.stdin, true, r.stdout, opts)
 	} else {
-		hfe = headless.NewFrontend(r.prompt, r.verbose, r.stdout, opts)
+		hfe = headless.NewFrontend(r.verbose, r.stdout, opts)
 	}
 	hfe.SetMainSession(r.sess.ID)
 
-	g := guard.NewGuard(r.wl, hfe, r.dl)
-	g.SetConfigDirs(r.home, filepath.Join(r.cwd, ".gohome"))
+	g := r.newGuard(hfe)
 
 	state := agent.NewSessionState(r.sess, r.writer, nil)
 	if _, err := applyModelConfig(state, r.cfgName, r.mc, r.client); err != nil {
@@ -174,17 +159,7 @@ func runHeadless(r headlessRun) int {
 		g.SetAuto(true)
 	}
 
-	a := &agent.Agent{
-		Tools:         r.registry,
-		Guard:         g,
-		Frontend:      hfe,
-		State:         state,
-		Prompt:        buildPrompt(r.settings, r.cwd),
-		CompactCfg:    compactConfig(r.settings),
-		CompactPrompt: r.settings.AutoCompactPrompt,
-		Home:          r.home,
-	}
-	a.RegisterSubagentTool()
+	a := r.newAgent(hfe, g, state)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	hfe.SetCancel(cancel)
@@ -198,33 +173,18 @@ func runHeadless(r headlessRun) int {
 		}
 	}()
 
-	addUserMessage := func(text string) {
-		content := []common.Block{{Kind: common.BlockText, Text: text}}
-		r.sess.History = append(r.sess.History, common.Message{Role: common.RoleUser, Content: content})
-		r.writer.Emit(session.UserMessage{Content: content})
-	}
-
 	hadErr := false
 	if jsonl {
-		for {
-			text, err := hfe.AwaitUserInput(ctx)
-			if err != nil {
-				break
-			}
-			addUserMessage(text)
-			runErr := a.Run(ctx, r.sess)
-			r.writer.Emit(session.TurnDone{SessionID: r.sess.ID})
-			if ctx.Err() != nil {
-				break
-			}
-			// The agent has already emitted the error event; keep reading.
-			if isRunError(runErr) {
+		// The same input loop as the TUI. After an error the agent has
+		// already emitted the error event, so the loop keeps reading.
+		loop := &inputLoop{a: a, fe: hfe, onRunEnd: func(err error) {
+			if isRunError(err) {
 				hadErr = true
-				slog.Error("agent run failed", "err", runErr)
 			}
-		}
+		}}
+		loop.run(ctx)
 	} else {
-		addUserMessage(r.prompt)
+		a.AddUserMessage(r.sess, r.prompt)
 		runErr := a.Run(ctx, r.sess)
 		if !r.verbose {
 			text := strings.TrimLeft(hfe.FinalText(), "\n")

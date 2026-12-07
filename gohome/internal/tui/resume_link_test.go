@@ -12,7 +12,7 @@ import (
 
 func sendEv(m *Model, sid string, ev agent.Event) {
 	ev.SessionID = sid
-	m.Update(agentEventMsg{SessionID: sid, Ev: ev})
+	m.Update(AgentEventMsg{SessionID: sid, Ev: ev})
 }
 
 func TestResumedChildRelinksToNewEntry(t *testing.T) {

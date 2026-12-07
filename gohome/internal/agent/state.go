@@ -108,14 +108,6 @@ func (s *SessionState) DrainPending() (tag string, err error) {
 	return tag, nil
 }
 
-// ClearPending discards any pending swap without executing it.
-func (s *SessionState) ClearPending() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.pending = nil
-	s.pendingTag = ""
-}
-
 // ModelSettings is the active model and its per-request limits.
 type ModelSettings struct {
 	Name            string // model name sent to the LLM
@@ -177,13 +169,6 @@ func (s *SessionState) Client() common.Client {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.client
-}
-
-// SetClient replaces the current LLM client.
-func (s *SessionState) SetClient(c common.Client) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.client = c
 }
 
 // ClientAndModel returns the current LLM client and the active model

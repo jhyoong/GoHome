@@ -30,24 +30,6 @@ func TestEditorRenderWithContent(t *testing.T) {
 	}
 }
 
-func TestEditorSubmit(t *testing.T) {
-	e := NewEditor(80, 24)
-	e.InsertRune('t')
-	e.InsertRune('e')
-	e.InsertRune('s')
-	e.InsertRune('t')
-	text, ok := e.Submit()
-	if !ok {
-		t.Fatal("Submit() returned ok=false")
-	}
-	if text != "test" {
-		t.Errorf("Submit() = %q, want %q", text, "test")
-	}
-	if e.Value() != "" {
-		t.Errorf("after submit, Value() = %q, want empty", e.Value())
-	}
-}
-
 func TestEditorNewline(t *testing.T) {
 	e := NewEditor(80, 24)
 	e.InsertRune('a')
@@ -71,14 +53,6 @@ func TestEditorDynamicHeight(t *testing.T) {
 	maxH := 9
 	if len(lines) > maxH+2 {
 		t.Errorf("editor rendered %d lines, expected <= %d (maxH=%d + 2 borders)", len(lines), maxH+2, maxH)
-	}
-}
-
-func TestEditorEmptySubmitReturnsNotOk(t *testing.T) {
-	e := NewEditor(80, 24)
-	_, ok := e.Submit()
-	if ok {
-		t.Error("Submit() on empty editor should return ok=false")
 	}
 }
 

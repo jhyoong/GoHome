@@ -220,8 +220,8 @@ retry:
 					return "", nil, ev.Err
 
 				default:
-					// Log unknown/future event kinds so they are visible rather than
-					// silently dropped (e.g. EventToolCallPartial will land here).
+					// Log unknown event kinds so they are visible rather than
+					// silently dropped.
 					slog.Debug("agent: unhandled stream event", "kind", ev.Kind)
 				}
 			}

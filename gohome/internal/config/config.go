@@ -263,18 +263,6 @@ type WebSearchConfig struct {
 	FetchMaxBytes int    `json:"fetchMaxBytes,omitempty"`
 }
 
-// Effective returns a copy with zero MaxResults and FetchMaxBytes replaced
-// by their defaults.
-func (w WebSearchConfig) Effective() WebSearchConfig {
-	if w.MaxResults == 0 {
-		w.MaxResults = DefaultWebMaxResults
-	}
-	if w.FetchMaxBytes == 0 {
-		w.FetchMaxBytes = DefaultWebFetchMaxBytes
-	}
-	return w
-}
-
 // Validate checks that the backend is supported and baseURL is an http(s) URL
 // with a host.
 func (w WebSearchConfig) Validate() error {
@@ -376,11 +364,23 @@ func isObject(raw json.RawMessage) bool {
 // keys set to 0, "" or false. Objects (modelConfig entries, webSearch,
 // autoMode, theme) are merged field by field. Missing files are skipped.
 func Load(globalPath, projectPath string) (Settings, error) {
+	s, _, _, err := load(globalPath, projectPath)
+	return s, err
+}
+
+// load is Load, and also returns the two layers it read (nil for a missing
+// file), so LoadAnnotated reads each file once.
+func load(globalPath, projectPath string) (Settings, layer, layer, error) {
 	global, err := readLayer(globalPath)
 	if err != nil {
-		return Settings{}, err
+		return Settings{}, nil, nil, err
 	}
-	return loadWithGlobal(global, globalPath, projectPath)
+	project, err := readLayer(projectPath)
+	if err != nil {
+		return Settings{}, nil, nil, err
+	}
+	s, err := merge(global, globalPath, project, projectPath)
+	return s, global, project, err
 }
 
 // loadWithGlobal merges the global layer (named globalName in errors) with
@@ -390,6 +390,12 @@ func loadWithGlobal(global layer, globalName, projectPath string) (Settings, err
 	if err != nil {
 		return Settings{}, err
 	}
+	return merge(global, globalName, project, projectPath)
+}
+
+// merge lays the project layer over the global layer, then decodes and checks
+// the result. The names are used in errors.
+func merge(global layer, globalName string, project layer, projectName string) (Settings, error) {
 	data, err := json.Marshal(mergeObjects(global, project))
 	if err != nil {
 		return Settings{}, err
@@ -397,7 +403,7 @@ func loadWithGlobal(global layer, globalName, projectPath string) (Settings, err
 	// Keys that neither file sets keep these values.
 	s := Settings{AutoCompact: true}
 	if err := json.Unmarshal(data, &s); err != nil {
-		return Settings{}, fmt.Errorf("merge %s and %s: %w", globalName, projectPath, err)
+		return Settings{}, fmt.Errorf("merge %s and %s: %w", globalName, projectName, err)
 	}
 	if s.ModelConfig == nil {
 		s.ModelConfig = make(map[string]ModelConfig)
@@ -469,37 +475,6 @@ const (
 	CompactModeLeftover   = "leftover"
 )
 
-// Compaction holds the auto-compaction settings with defaults applied.
-type Compaction struct {
-	Enabled    bool
-	Mode       string
-	TriggerPct float64
-	Leftover   int
-	Prompt     string // empty means the built-in prompt
-}
-
-// Compaction returns the auto-compaction settings of s. An empty mode and
-// a zero or negative pct or leftover get their defaults.
-func (s Settings) Compaction() Compaction {
-	c := Compaction{
-		Enabled:    s.AutoCompact,
-		Mode:       s.AutoCompactMode,
-		TriggerPct: s.AutoCompactPct,
-		Leftover:   s.AutoCompactLeftover,
-		Prompt:     s.AutoCompactPrompt,
-	}
-	if c.Mode == "" {
-		c.Mode = CompactModePercentage
-	}
-	if c.TriggerPct <= 0 {
-		c.TriggerPct = DefaultAutoCompactPct
-	}
-	if c.Leftover <= 0 {
-		c.Leftover = DefaultAutoCompactLeftover
-	}
-	return c
-}
-
 // ResolveAPIKey returns the API key for the given model config.
 // A literal APIKey field takes precedence over APIKeyEnv. With neither set it
 // returns an empty key and no error: the client then sends no auth header,
@@ -568,12 +543,10 @@ var annotatedKeys = []string{
 // file when that sets it, else a default. For webSearch, autoMode and model
 // configs, a project that sets some fields counts as the source.
 func LoadAnnotated(globalPath, projectPath string) (AnnotatedSettings, error) {
-	merged, err := Load(globalPath, projectPath)
+	merged, global, project, err := load(globalPath, projectPath)
 	if err != nil {
 		return AnnotatedSettings{}, err
 	}
-	global, _ := readLayer(globalPath)
-	project, _ := readLayer(projectPath)
 
 	sourceOf := func(has func(layer) bool) Source {
 		switch {
