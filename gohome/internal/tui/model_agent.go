@@ -18,109 +18,19 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 
 	switch ev.Kind {
 	case agent.EventThinkingDelta:
-		sv.InFlight = true
-		n := len(sv.Timeline)
-		if n > 0 && sv.Timeline[n-1].Kind == KindThinking {
-			appendStreamText(&sv.Timeline[n-1], ev.ThinkingDelta)
-		} else {
-			entry := TimelineEntry{Kind: KindThinking, Expanded: true}
-			appendStreamText(&entry, ev.ThinkingDelta)
-			sv.Timeline = append(sv.Timeline, entry)
-		}
+		m.appendDelta(sv, KindThinking, ev.ThinkingDelta)
 
 	case agent.EventThinkingDone:
 		// No-op: thinking entries remain visible inline.
 
 	case agent.EventTokenDelta:
-		// Append to the last assistant entry if it is in-progress, else add new.
-		sv.InFlight = true
-		n := len(sv.Timeline)
-		if n > 0 && sv.Timeline[n-1].Kind == KindAssistant {
-			appendStreamText(&sv.Timeline[n-1], ev.TextDelta)
-		} else {
-			entry := TimelineEntry{Kind: KindAssistant}
-			appendStreamText(&entry, ev.TextDelta)
-			sv.Timeline = append(sv.Timeline, entry)
-		}
+		m.appendDelta(sv, KindAssistant, ev.TextDelta)
 
 	case agent.EventToolCallDone:
-		// The tool name comes from the model and may be any string.
-		toolName := sanitizeText(ev.ToolName)
-		inputText := sanitizeText(ev.InputJSON)
-		entry := TimelineEntry{
-			Kind:      KindTool,
-			ToolName:  toolName,
-			ToolUseID: ev.ToolCallID,
-			Text:      inputText,
-			Status:    "pending",
-		}
-		if toolName == "edit" {
-			entry.DiffPreview = buildDiffPreview(ev.InputJSON)
-		}
-		sv.Timeline = append(sv.Timeline, entry)
+		m.onToolCallDone(sv, ev)
 
 	case agent.EventToolResult:
-		content := ""
-		isErr := false
-		toolUseID := ""
-		if ev.Result != nil {
-			content = capToolOutput(sanitizeText(ev.Result.Content))
-			isErr = ev.Result.IsError
-			toolUseID = ev.Result.ToolUseID
-		}
-		set := false
-		var matchedChildID, matchedTool string
-		for i := len(sv.Timeline) - 1; i >= 0; i-- {
-			e := &sv.Timeline[i]
-			if e.Kind != KindTool || e.ToolResult != "" {
-				continue
-			}
-			if toolUseID != "" && e.ToolUseID != "" && e.ToolUseID != toolUseID {
-				continue
-			}
-			e.ToolResult = content
-			if isErr {
-				e.Status = "error"
-			} else {
-				e.Status = "success"
-			}
-			if ev.Result != nil {
-				e.Duration = ev.Result.Duration
-			}
-			matchedChildID = e.ChildSessionID
-			matchedTool = e.ToolName
-			set = true
-			break
-		}
-		if matchedChildID != "" {
-			if childSV, ok := m.sessions[matchedChildID]; ok {
-				childSV.Completed = true
-				// The child view ends with what the parent received.
-				childSV.Timeline = append(childSV.Timeline, returnedEntry(content, isErr))
-				if matchedChildID == m.focused {
-					m.rebuildViewport()
-				}
-			}
-		}
-		if !set {
-			status := "success"
-			if isErr {
-				status = "error"
-			}
-			sv.Timeline = append(sv.Timeline, TimelineEntry{
-				Kind:       KindTool,
-				ToolResult: content,
-				Status:     status,
-			})
-		}
-		if matchedTool == "shell" && m.sudoPasswordCache != "" && sudoRejected(content) {
-			m.sudoPasswordCache = ""
-			// Append directly: AddTimelineEntry would force a scroll to the bottom.
-			sv.Timeline = append(sv.Timeline, TimelineEntry{
-				Kind: KindNotice,
-				Text: "Cached sudo password was rejected and cleared",
-			})
-		}
+		m.onToolResult(sv, ev)
 
 	case agent.EventToolDenied:
 		text := "Tool call denied. Waiting for your input."
@@ -167,92 +77,16 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 		})
 
 	case agent.EventTurnDone:
-		if ev.TurnStats != nil && ev.TurnStats.Elapsed > 0 {
-			tps := float64(ev.TurnStats.OutputTokens) / ev.TurnStats.Elapsed.Seconds()
-			sv.Timeline = append(sv.Timeline, TimelineEntry{
-				Kind: KindStats,
-				TurnStats: &TurnStatsData{
-					TPS:              tps,
-					OutputTokens:     ev.TurnStats.OutputTokens,
-					InputTokens:      ev.TurnStats.InputTokens,
-					CacheReadTokens:  ev.TurnStats.CacheReadTokens,
-					CacheWriteTokens: ev.TurnStats.CacheWriteTokens,
-					Elapsed:          ev.TurnStats.Elapsed,
-				},
-			})
-		}
-		// InFlight stays true: the agent may still be dispatching tools.
-		// It is cleared by EventRunDone when the entire Run() exits.
+		m.onTurnDone(sv, ev)
 
 	case agent.EventRunDone:
-		sv.InFlight = false
-		// Only the main run's RunDone ends the run and drains the queue,
-		// whatever view is focused. A child's RunDone only ends the child.
-		if sv.Depth == 0 {
-			if m.mainRuns > 0 {
-				m.mainRuns--
-			}
-			// A late RunDone from a cancelled run: the next run is still going.
-			sv.InFlight = m.mainRuns > 0
-			if m.mainRuns == 0 {
-				// The run ended (for example on an error) before the agent
-				// read the message.
-				m.takePendingSteer(sv, m.steerCh)
-			}
-			if m.mainRuns == 0 && len(m.pendingMessages) > 0 {
-				combined := strings.Join(m.pendingMessages, "\n")
-				m.pendingMessages = m.pendingMessages[:0]
-				sv.Timeline = append(sv.Timeline, TimelineEntry{
-					Kind: KindUser,
-					Text: combined,
-				})
-				sv.InFlight = true
-				m.mainRuns++
-				if msg.SessionID == m.focused {
-					m.cursor = len(sv.Timeline) - 1
-				}
-				sv.activity.apply(agent.Event{Kind: agent.EventSending}, m.now())
-				dequeuedCmd = m.sendInputCmd(combined)
-			}
-		}
+		dequeuedCmd = m.onRunDone(sv, msg.SessionID)
 
 	case agent.EventSessionStarted:
-		// Subagent session -- depth 1, add to order if not already present.
-		childSV := m.getOrCreateSession(ev.SessionID, 1)
-		// The view was created above for this event, so a resumed child is
-		// one whose view already has entries.
-		resumed := len(childSV.Timeline) > 0
-		childSV.InFlight = true
-		// A resumed child gets a live view again; its timeline is kept.
-		childSV.Completed = false
-		childSV.StartedAt = m.now()
-		childSV.EndedAt = time.Time{}
-		childSV.EndReason = ""
-		task := ""
-		if e := m.linkChild(ev); e != nil {
-			task = subagentCallTask(e)
-		}
-		// A new view starts with its session ID and task; a resumed one
-		// gets only the new task.
-		if !resumed {
-			childSV.Timeline = append(childSV.Timeline, childNotice(ev.SessionID))
-		}
-		if task != "" {
-			childSV.Task = task
-			childSV.Timeline = append(childSV.Timeline, TimelineEntry{Kind: KindUser, Text: task})
-		}
+		m.onSessionStarted(ev)
 
 	case agent.EventSessionEnded:
-		sv.InFlight = false
-		sv.EndedAt = m.now()
-		sv.EndReason = ev.EndReason
-		if sv.Depth > 0 {
-			// The subagent finished before it read the message.
-			m.takePendingSteer(sv, m.childSteerCh)
-		}
-		if ev.EndReason == "done" && sv.Depth == 0 {
-			sv.Completed = true
-		}
+		m.onSessionEnded(sv, ev)
 
 	case agent.EventSessionSwapped:
 		m.mainID = ev.SessionID
@@ -262,25 +96,236 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 		m.statusMsg = "Switched to session: " + ev.SessionID
 
 	case agent.EventError:
-		errText := ""
-		if ev.Err != nil {
-			errText = sanitizeText(ev.Err.Error())
-		}
-		sv.Timeline = append(sv.Timeline, TimelineEntry{
-			Kind: KindNotice,
-			Text: errText,
-		})
-		// Tool calls that never got a result will not get one now.
-		for i := range sv.Timeline {
-			e := &sv.Timeline[i]
-			if e.Kind == KindTool && e.Status == "pending" {
-				e.Status = "error"
-			}
-		}
-		// The main run's RunDone is still coming while mainRuns > 0.
-		sv.InFlight = sv.Depth == 0 && m.mainRuns > 0
+		m.onError(sv, ev)
 	}
 
+	return m.afterAgentEvent(msg, sv, dequeuedCmd)
+}
+
+// appendDelta adds a streamed delta to the last timeline entry when it has
+// the given kind, else starts a new entry. Thinking entries start expanded.
+func (m *Model) appendDelta(sv *SessionView, kind string, text string) {
+	sv.InFlight = true
+	n := len(sv.Timeline)
+	if n > 0 && sv.Timeline[n-1].Kind == kind {
+		appendStreamText(&sv.Timeline[n-1], text)
+		return
+	}
+	entry := TimelineEntry{Kind: kind, Expanded: kind == KindThinking}
+	appendStreamText(&entry, text)
+	sv.Timeline = append(sv.Timeline, entry)
+}
+
+// onToolCallDone adds a pending tool entry to the timeline.
+func (m *Model) onToolCallDone(sv *SessionView, ev agent.Event) {
+	// The tool name comes from the model and may be any string.
+	toolName := sanitizeText(ev.ToolName)
+	inputText := sanitizeText(ev.InputJSON)
+	entry := TimelineEntry{
+		Kind:      KindTool,
+		ToolName:  toolName,
+		ToolUseID: ev.ToolCallID,
+		Text:      inputText,
+		Status:    "pending",
+	}
+	if toolName == "edit" {
+		entry.DiffPreview = buildDiffPreview(ev.InputJSON)
+	}
+	sv.Timeline = append(sv.Timeline, entry)
+}
+
+// onToolResult fills in the matching tool entry with its result, closes the
+// child view of a subagent call and clears a rejected cached sudo password.
+func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
+	content := ""
+	isErr := false
+	toolUseID := ""
+	if ev.Result != nil {
+		content = capToolOutput(sanitizeText(ev.Result.Content))
+		isErr = ev.Result.IsError
+		toolUseID = ev.Result.ToolUseID
+	}
+	set := false
+	var matchedChildID, matchedTool string
+	for i := len(sv.Timeline) - 1; i >= 0; i-- {
+		e := &sv.Timeline[i]
+		if e.Kind != KindTool || e.ToolResult != "" {
+			continue
+		}
+		if toolUseID != "" && e.ToolUseID != "" && e.ToolUseID != toolUseID {
+			continue
+		}
+		e.ToolResult = content
+		if isErr {
+			e.Status = "error"
+		} else {
+			e.Status = "success"
+		}
+		if ev.Result != nil {
+			e.Duration = ev.Result.Duration
+		}
+		matchedChildID = e.ChildSessionID
+		matchedTool = e.ToolName
+		set = true
+		break
+	}
+	if matchedChildID != "" {
+		if childSV, ok := m.sessions[matchedChildID]; ok {
+			childSV.Completed = true
+			// The child view ends with what the parent received.
+			childSV.Timeline = append(childSV.Timeline, returnedEntry(content, isErr))
+			if matchedChildID == m.focused {
+				m.rebuildViewport()
+			}
+		}
+	}
+	if !set {
+		status := "success"
+		if isErr {
+			status = "error"
+		}
+		sv.Timeline = append(sv.Timeline, TimelineEntry{
+			Kind:       KindTool,
+			ToolResult: content,
+			Status:     status,
+		})
+	}
+	if matchedTool == "shell" && m.sudoPasswordCache != "" && sudoRejected(content) {
+		m.sudoPasswordCache = ""
+		// Append directly: AddTimelineEntry would force a scroll to the bottom.
+		sv.Timeline = append(sv.Timeline, TimelineEntry{
+			Kind: KindNotice,
+			Text: "Cached sudo password was rejected and cleared",
+		})
+	}
+}
+
+// onTurnDone adds the stats line for a finished turn.
+func (m *Model) onTurnDone(sv *SessionView, ev agent.Event) {
+	if ev.TurnStats != nil && ev.TurnStats.Elapsed > 0 {
+		tps := float64(ev.TurnStats.OutputTokens) / ev.TurnStats.Elapsed.Seconds()
+		sv.Timeline = append(sv.Timeline, TimelineEntry{
+			Kind: KindStats,
+			TurnStats: &TurnStatsData{
+				TPS:              tps,
+				OutputTokens:     ev.TurnStats.OutputTokens,
+				InputTokens:      ev.TurnStats.InputTokens,
+				CacheReadTokens:  ev.TurnStats.CacheReadTokens,
+				CacheWriteTokens: ev.TurnStats.CacheWriteTokens,
+				Elapsed:          ev.TurnStats.Elapsed,
+			},
+		})
+	}
+	// InFlight stays true: the agent may still be dispatching tools.
+	// It is cleared by EventRunDone when the entire Run() exits.
+}
+
+// onRunDone ends a run. For the main run it also drains the queued messages
+// and returns the command that sends them, or nil.
+func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
+	sv.InFlight = false
+	// Only the main run's RunDone ends the run and drains the queue,
+	// whatever view is focused. A child's RunDone only ends the child.
+	if sv.Depth != 0 {
+		return nil
+	}
+	if m.mainRuns > 0 {
+		m.mainRuns--
+	}
+	// A late RunDone from a cancelled run: the next run is still going.
+	sv.InFlight = m.mainRuns > 0
+	if m.mainRuns == 0 {
+		// The run ended (for example on an error) before the agent
+		// read the message.
+		m.takePendingSteer(sv, m.steerCh)
+	}
+	if m.mainRuns != 0 || len(m.pendingMessages) == 0 {
+		return nil
+	}
+	combined := strings.Join(m.pendingMessages, "\n")
+	m.pendingMessages = m.pendingMessages[:0]
+	sv.Timeline = append(sv.Timeline, TimelineEntry{
+		Kind: KindUser,
+		Text: combined,
+	})
+	sv.InFlight = true
+	m.mainRuns++
+	if sessionID == m.focused {
+		m.cursor = len(sv.Timeline) - 1
+	}
+	sv.activity.apply(agent.Event{Kind: agent.EventSending}, m.now())
+	return m.sendInputCmd(combined)
+}
+
+// onSessionStarted creates or revives the view of a subagent session and
+// links it to the parent's subagent call.
+func (m *Model) onSessionStarted(ev agent.Event) {
+	// Subagent session -- depth 1, add to order if not already present.
+	childSV := m.getOrCreateSession(ev.SessionID, 1)
+	// The view was created above for this event, so a resumed child is
+	// one whose view already has entries.
+	resumed := len(childSV.Timeline) > 0
+	childSV.InFlight = true
+	// A resumed child gets a live view again; its timeline is kept.
+	childSV.Completed = false
+	childSV.StartedAt = m.now()
+	childSV.EndedAt = time.Time{}
+	childSV.EndReason = ""
+	task := ""
+	if e := m.linkChild(ev); e != nil {
+		task = subagentCallTask(e)
+	}
+	// A new view starts with its session ID and task; a resumed one
+	// gets only the new task.
+	if !resumed {
+		childSV.Timeline = append(childSV.Timeline, childNotice(ev.SessionID))
+	}
+	if task != "" {
+		childSV.Task = task
+		childSV.Timeline = append(childSV.Timeline, TimelineEntry{Kind: KindUser, Text: task})
+	}
+}
+
+// onSessionEnded marks a session as ended.
+func (m *Model) onSessionEnded(sv *SessionView, ev agent.Event) {
+	sv.InFlight = false
+	sv.EndedAt = m.now()
+	sv.EndReason = ev.EndReason
+	if sv.Depth > 0 {
+		// The subagent finished before it read the message.
+		m.takePendingSteer(sv, m.childSteerCh)
+	}
+	if ev.EndReason == "done" && sv.Depth == 0 {
+		sv.Completed = true
+	}
+}
+
+// onError shows the error and fails tool calls that never got a result.
+func (m *Model) onError(sv *SessionView, ev agent.Event) {
+	errText := ""
+	if ev.Err != nil {
+		errText = sanitizeText(ev.Err.Error())
+	}
+	sv.Timeline = append(sv.Timeline, TimelineEntry{
+		Kind: KindNotice,
+		Text: errText,
+	})
+	// Tool calls that never got a result will not get one now.
+	for i := range sv.Timeline {
+		e := &sv.Timeline[i]
+		if e.Kind == KindTool && e.Status == "pending" {
+			e.Status = "error"
+		}
+	}
+	// The main run's RunDone is still coming while mainRuns > 0.
+	sv.InFlight = sv.Depth == 0 && m.mainRuns > 0
+}
+
+// afterAgentEvent runs after every event: it updates the session's activity
+// and the spinner, then applies the redraw and throttle rules. dequeued is
+// the command from onRunDone, or nil.
+func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea.Cmd) tea.Cmd {
+	ev := msg.Ev
 	// Each session keeps its own activity; View turns the focused one into
 	// the spinner text, so child events never change the main view's text.
 	sv.activity.apply(ev, m.now())
@@ -326,18 +371,18 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 				if !m.renderPending {
 					m.renderPending = true
 					remaining := threshold - elapsed
-					return tea.Batch(dequeuedCmd, spinnerCmd, tea.Tick(remaining, func(time.Time) tea.Msg {
+					return tea.Batch(dequeued, spinnerCmd, tea.Tick(remaining, func(time.Time) tea.Msg {
 						return renderThrottleMsg{}
 					}))
 				}
-				return tea.Batch(dequeuedCmd, spinnerCmd)
+				return tea.Batch(dequeued, spinnerCmd)
 			}
 			m.lastRenderTime = time.Now()
 		}
 		m.rebuildViewport()
 	}
 
-	return tea.Batch(dequeuedCmd, spinnerCmd)
+	return tea.Batch(dequeued, spinnerCmd)
 }
 
 // appendStreamText sanitizes a streamed delta and appends it to e.Text. An
