@@ -63,6 +63,11 @@ type TimelineEntry struct {
 	// longer matches Text.
 	stream *strings.Builder
 
+	// md renders Text one markdown block at a time while it streams. Copies
+	// of an entry share it; Render starts over when the text or width no
+	// longer matches what it saw last.
+	md *mdStream
+
 	cachedLines      []string
 	cachedWidth      int
 	cachedExpanded   bool
