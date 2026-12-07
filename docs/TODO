@@ -25,10 +25,10 @@ Plan and findings: `docs/reviews/2026-12-07-cleanup-and-refactor.md` (branch `re
 
 Plan: `docs/reviews/2026-12-07-ui-remaining-work-plan.md` (Part A `feat/bubbletea-v2`, Part B `feat/editor-graphemes`, Part C `perf/streaming-render`).
 
-- Next: Bubble Tea v2 migration (57). It may also fix Windows paste (54).
-- 54: Multi-line paste on Windows submits only the first line.
+- Done on `feat/bubbletea-v2`: Bubble Tea v2 migration (57), handler split (128), cursor skips empty entries (126). Live test: `docs/reviews/2026-12-07-feat-bubbletea-v2-live-test.md`.
+- 54: Check multi-line paste on Windows Terminal (pending, run by the user).
+- 127: Pasted ESC byte is drawn raw in the editor.
 - 55: The editor works per rune, not per grapheme.
 - 56: Streaming re-parses the whole entry on every frame.
 - 98: Avoidable full re-renders.
-- 128: Split the long TUI key and event handlers as part of the v2 migration.
-- Manual check of the mouse selection hint in iTerm2, Windows Terminal and VS Code. Pending the live test of the UI refresh.
+- Manual check of the mouse selection hint in iTerm2, Windows Terminal and VS Code. Pending, run by the user. Steps are in the Bubble Tea v2 live test file. Also check AltGr typing and Shift+Enter on Windows Terminal.

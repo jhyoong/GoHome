@@ -35,12 +35,9 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 
 ## TUI
 
-126. **The timeline cursor can stop on an entry that draws no lines.** When a model sends an empty text block before its tool calls, Up and Down stop on that empty entry: no `›` marker shows and Enter does nothing. Seen live on 2026-12-06 with `local-openai`, on this branch and on `main`. Skip entries with zero lines when moving the cursor.
-54. **Multi-line paste on Windows submits only the first line.** Bubble Tea v1.3.10's Windows console input never sets `Paste`, so each pasted Enter submits. Fix with Bubble Tea v2 or a timing heuristic. Needs testing on Windows.
+54. **Multi-line paste on Windows submits only the first line.** Bubble Tea v1's Windows console input never set `Paste`, so each pasted Enter submitted. The branch is now on Bubble Tea v2. Still needs a check on Windows Terminal: pending in `docs/reviews/2026-12-07-feat-bubbletea-v2-live-test.md`.
 55. **The editor works per rune, not per grapheme.** ZWJ emoji and combining marks are split by cursor movement and Backspace. Needs a rewrite of the editor's cursor model.
-127. **A pasted ESC byte cuts the paste short.** Pasting `echo a<ESC>b` into the editor leaves `echo a`; the rest is lost with no notice. Seen 2026-12-07 in tmux (`paste-buffer -p`) on Bubble Tea v1.3.10. Check again after the v2 migration (57).
-57. **Bubble Tea, Lip Gloss and Bubbles v2 are out at `charm.land/...`.** gohome is on Bubble Tea v1.3.10, Lip Gloss v1.1.0 and Bubbles v1.0.0. Moving to v2 is a migration with API changes. It may also fix item 54 (Windows paste) and allow Shift+Enter.
-128. **Split the long TUI key and event handlers during the v2 migration (57).** `handleNormalKey` (the Enter branch alone handles submit, steer, queue, subagent focus and expand), `handleAgentEvent` and `handleSlashCommand` are the most complex functions in the project. They were left alone in the 2026-12-07 cleanup because the v2 migration rewrites key handling. See `docs/reviews/2026-12-07-cleanup-and-refactor.md`.
+127. **A pasted ESC byte is drawn raw in the editor.** On Bubble Tea v2 the paste arrives complete (`X<ESC>QQ Y` reaches the editor intact), but the editor draws the raw ESC, so the terminal swallows the next character and a raw ESC can change the terminal. Seen 2026-12-07 in tmux. Strip or escape control characters on draw. Still to check on Windows Terminal. See `docs/reviews/2026-12-07-feat-bubbletea-v2-live-test.md`.
 
 ## Structure and CI
 
