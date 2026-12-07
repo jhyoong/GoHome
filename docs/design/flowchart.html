@@ -194,17 +194,17 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_model[&quot;/model: pick a model config #40;or /model #lt;name#gt;#41;&lt;br/&gt;&lt;small&gt;internal/tui.NewModelSelector&lt;/small&gt;&quot;]
   click ui_model &quot;#screen-ui_model&quot;
   class ui_model hasScreen
-  ui_resume[&quot;/resume: session browser #40;refused while running#41;; can delete sessions&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
+  ui_resume[&quot;/resume: session browser #40;refused while running#41;; can delete sessions&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.slashResume&lt;/small&gt;&quot;]
   click ui_resume &quot;#screen-ui_resume&quot;
   class ui_resume hasScreen
-  ui_new[&quot;/new: start a new session #40;refused while running#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
-  ui_yolo[&quot;/yolo: toggle yolo mode&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
+  ui_new[&quot;/new: start a new session #40;refused while running#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.slashNew&lt;/small&gt;&quot;]
+  ui_yolo[&quot;/yolo: toggle yolo mode&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.slashYolo&lt;/small&gt;&quot;]
   click ui_yolo &quot;#screen-ui_yolo&quot;
   class ui_yolo hasScreen
   ui_auto[&quot;/auto or Shift+Tab: toggle auto mode&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
   click ui_auto &quot;#screen-ui_auto&quot;
   class ui_auto hasScreen
-  ui_mouse[&quot;/mouse: toggle mouse capture&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
+  ui_mouse[&quot;/mouse: toggle mouse capture&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.slashMouse&lt;/small&gt;&quot;]
   ui_cancel[&quot;/cancel: cancel the run #40;or 'Nothing to cancel'#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
   ui_compact[&quot;/compact: compact the main session now, whatever its size #40;refused while running#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.CompactNow&lt;/small&gt;&quot;]
   click ui_compact &quot;#screen-ui_compact&quot;
@@ -1314,13 +1314,13 @@ Esc to close · --END--
    local                                                             qwen3-coder
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_resume"><h2>/resume: session browser (refused while running); can delete sessions</h2>
-<p>User input · <code>internal/tui.(*Model).handleSlashCommand</code> · <a href="#area-user_input">back to User input</a></p>
+<p>User input · <code>internal/tui.(*Model).slashResume</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch">&gt; <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f">  fix the failing test in parser_test.go                                 2h ago</span>
    add a /tokens overlay                                                  3d ago
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_yolo"><h2>/yolo: toggle yolo mode</h2>
-<p>User input · <code>internal/tui.(*Model).handleSlashCommand</code> · <a href="#area-user_input">back to User input</a></p>
+<p>User input · <code>internal/tui.(*Model).slashYolo</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch">YOLO mode ON
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>

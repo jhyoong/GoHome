@@ -49,25 +49,12 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 	case "/auto":
 		m.toggleAuto()
 	case "/yolo":
-		m.SetYolo(!m.yolo)
-		if m.yolo {
-			m.statusMsg = "YOLO mode ON"
-		} else {
-			m.statusMsg = "YOLO mode OFF"
-		}
-		if m.onYoloChange != nil {
-			m.onYoloChange(m.yolo)
-		}
+		return m.slashYolo()
 	case "/help":
 		m.openHelpOverlay()
 		m.statusMsg = ""
 	case "/systemprompt":
-		if m.slashCB.SystemPrompt == nil {
-			m.statusMsg = "/systemprompt: not configured"
-			break
-		}
-		m.activeModal = NewTextOverlay(m.slashCB.SystemPrompt(), m.overlayHeight(), func() { m.activeModal = nil })
-		m.statusMsg = ""
+		return m.slashSystemPrompt()
 	case "/tokens":
 		sv := m.sessions[m.focused]
 		if sv != nil {
@@ -75,19 +62,7 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 			m.statusMsg = ""
 		}
 	case "/compact":
-		// Compaction rewrites the history, so it waits for an idle session.
-		if m.runActive() {
-			m.statusMsg = "/compact: wait for the run to finish, or /cancel it"
-			break
-		}
-		sv := m.getOrCreateSession(m.mainID, 0)
-		sv.InFlight = true
-		m.mainRuns++
-		m.statusMsg = ""
-		sv.activity.apply(agent.Event{Kind: agent.EventCompacting}, m.now())
-		m.spinner.Start("Compacting...")
-		m.spinner.SetOnCancel(m.cancelRun)
-		return tea.Batch(m.spinnerTickCmd(), m.sendInputCmd(agent.CompactRequest))
+		return m.slashCompact()
 	case "/cancel":
 		if !m.runActive() {
 			m.statusMsg = "Nothing to cancel"
@@ -95,161 +70,234 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 		}
 		m.cancelRun()
 	case "/new":
-		// A swap during a run would move the run's output to the new view.
-		if m.runActive() {
-			m.statusMsg = "/new: cancel the run first"
-			break
-		}
-		if m.slashCB.NewSession != nil {
-			id, err := m.slashCB.NewSession()
-			if err != nil {
-				m.statusMsg = fmt.Sprintf("/new: %v", err)
-			} else {
-				m.dropOtherSessions(id)
-				m.statusMsg = "New session: " + id
-			}
-		} else {
-			m.statusMsg = "/new: not configured"
-		}
+		return m.slashNew()
 	case "/resume":
-		if m.runActive() {
-			m.statusMsg = "/resume: cancel the run first"
-			break
-		}
-		if m.slashCB.ListSessions == nil {
-			m.statusMsg = "/resume: not configured"
-			break
-		}
-		listings, err := m.slashCB.ListSessions()
-		if err != nil {
-			m.statusMsg = fmt.Sprintf("/resume: %v", err)
-			break
-		}
-		if len(listings) == 0 {
-			m.statusMsg = "No sessions found"
-			break
-		}
-		sb := NewSessionBrowser(listings)
-		sb.SetOnSelect(func(id string) {
-			m.activeModal = nil
-			var (
-				loaded   *session.Session
-				children []*session.Session
-			)
-			if m.slashCB.ResumeSession != nil {
-				var err error
-				loaded, children, err = m.slashCB.ResumeSession(id)
-				if err != nil {
-					m.statusMsg = fmt.Sprintf("/resume: %v", err)
-					return
-				}
-			}
-			var history []common.Message
-			if loaded != nil {
-				if loaded.ID != "" {
-					id = loaded.ID
-				}
-				history = loaded.History
-			}
-			// Drop the old views first. LoadResumedSession then adds the
-			// loaded children to the one kept view.
-			m.dropOtherSessions(id)
-			m.LoadResumedSession(id, history, children)
-			if loaded != nil {
-				m.SetSessionUsage(id, loaded.LastUsage, loaded.TotalTokens)
-			}
-			m.statusMsg = "Resumed: " + id
-		})
-		sb.SetOnCancel(func() {
-			m.activeModal = nil
-		})
-		sb.SetOnDelete(func(l session.Listing) bool {
-			if l.ID == m.mainID || l.ID == m.focused {
-				m.statusMsg = "Cannot delete the active session: " + l.ID
-				return false
-			}
-			if err := os.Remove(l.Path); err != nil {
-				m.statusMsg = fmt.Sprintf("Failed to delete session %s: %v", l.ID, err)
-				return false
-			}
-			m.statusMsg = "Deleted session: " + l.ID
-			return true
-		})
-		if len(fields) >= 2 {
-			sb.SetFilter(fields[1])
-		}
-		m.activeModal = sb
+		return m.slashResume(fields[1:])
 	case "/model":
-		if len(fields) >= 2 {
-			name := fields[1]
-			if m.slashCB.SetModel != nil {
-				model, ctxWin, err := m.slashCB.SetModel(name)
-				if err != nil {
-					m.statusMsg = fmt.Sprintf("/model: %v", err)
-				} else {
-					m.modelName = model
-					m.configName = name
-					if ctxWin > 0 {
-						m.contextWindow = ctxWin
-					}
-					m.settings.DefaultModel = name
-					m.statusMsg = "Model set to " + name
-				}
-			} else {
-				m.statusMsg = "/model: not configured"
-			}
-			break
-		}
-		if len(m.settings.ModelConfig) == 0 {
-			m.statusMsg = fmt.Sprintf("Current model: %s", m.modelName)
-			break
-		}
-		ms := NewModelSelector(m.settings.ModelConfig, m.settings.DefaultModel)
-		ms.SetOnSelect(func(configName, _ string) {
-			m.activeModal = nil
-			if m.slashCB.SetModel == nil {
-				m.statusMsg = "/model: not configured"
-				return
-			}
-			model, ctxWin, err := m.slashCB.SetModel(configName)
-			if err != nil {
-				m.statusMsg = fmt.Sprintf("/model: %v", err)
-				return
-			}
-			m.modelName = model
-			m.configName = configName
-			if ctxWin > 0 {
-				m.contextWindow = ctxWin
-			}
-			m.settings.DefaultModel = configName
-			m.statusMsg = "Model set to " + configName
-		})
-		ms.SetOnCancel(func() {
-			m.activeModal = nil
-		})
-		m.activeModal = ms
+		return m.slashModel(fields[1:])
 	case "/mouse":
-		m.mouseEnabled = !m.mouseEnabled
-		// View applies mouseEnabled to the terminal.
-		if m.mouseEnabled {
-			m.statusMsg = "Mouse tracking ON (wheel scrolls; " + lowerFirst(mouseHintText(m.termProgram, m.goos)) + ")"
+		return m.slashMouse()
+	case "/config":
+		return m.slashConfig(fields[1:])
+	}
+	return nil
+}
+
+// slashYolo toggles yolo mode.
+func (m *Model) slashYolo() tea.Cmd {
+	m.SetYolo(!m.yolo)
+	if m.yolo {
+		m.statusMsg = "YOLO mode ON"
+	} else {
+		m.statusMsg = "YOLO mode OFF"
+	}
+	if m.onYoloChange != nil {
+		m.onYoloChange(m.yolo)
+	}
+	return nil
+}
+
+// slashSystemPrompt opens the system prompt overlay.
+func (m *Model) slashSystemPrompt() tea.Cmd {
+	if m.slashCB.SystemPrompt == nil {
+		m.statusMsg = "/systemprompt: not configured"
+		return nil
+	}
+	m.activeModal = NewTextOverlay(m.slashCB.SystemPrompt(), m.overlayHeight(), func() { m.activeModal = nil })
+	m.statusMsg = ""
+	return nil
+}
+
+// slashCompact starts a compaction of the main session.
+func (m *Model) slashCompact() tea.Cmd {
+	// Compaction rewrites the history, so it waits for an idle session.
+	if m.runActive() {
+		m.statusMsg = "/compact: wait for the run to finish, or /cancel it"
+		return nil
+	}
+	sv := m.getOrCreateSession(m.mainID, 0)
+	sv.InFlight = true
+	m.mainRuns++
+	m.statusMsg = ""
+	sv.activity.apply(agent.Event{Kind: agent.EventCompacting}, m.now())
+	m.spinner.Start("Compacting...")
+	m.spinner.SetOnCancel(m.cancelRun)
+	return tea.Batch(m.spinnerTickCmd(), m.sendInputCmd(agent.CompactRequest))
+}
+
+// slashNew starts a new session.
+func (m *Model) slashNew() tea.Cmd {
+	// A swap during a run would move the run's output to the new view.
+	if m.runActive() {
+		m.statusMsg = "/new: cancel the run first"
+		return nil
+	}
+	if m.slashCB.NewSession == nil {
+		m.statusMsg = "/new: not configured"
+		return nil
+	}
+	id, err := m.slashCB.NewSession()
+	if err != nil {
+		m.statusMsg = fmt.Sprintf("/new: %v", err)
+		return nil
+	}
+	m.dropOtherSessions(id)
+	m.statusMsg = "New session: " + id
+	return nil
+}
+
+// slashResume opens the session browser. args is what follows the command;
+// the first word pre-fills the filter.
+func (m *Model) slashResume(args []string) tea.Cmd {
+	if m.runActive() {
+		m.statusMsg = "/resume: cancel the run first"
+		return nil
+	}
+	if m.slashCB.ListSessions == nil {
+		m.statusMsg = "/resume: not configured"
+		return nil
+	}
+	listings, err := m.slashCB.ListSessions()
+	if err != nil {
+		m.statusMsg = fmt.Sprintf("/resume: %v", err)
+		return nil
+	}
+	if len(listings) == 0 {
+		m.statusMsg = "No sessions found"
+		return nil
+	}
+	sb := NewSessionBrowser(listings)
+	sb.SetOnSelect(func(id string) {
+		m.activeModal = nil
+		var (
+			loaded   *session.Session
+			children []*session.Session
+		)
+		if m.slashCB.ResumeSession != nil {
+			var err error
+			loaded, children, err = m.slashCB.ResumeSession(id)
+			if err != nil {
+				m.statusMsg = fmt.Sprintf("/resume: %v", err)
+				return
+			}
+		}
+		var history []common.Message
+		if loaded != nil {
+			if loaded.ID != "" {
+				id = loaded.ID
+			}
+			history = loaded.History
+		}
+		// Drop the old views first. LoadResumedSession then adds the
+		// loaded children to the one kept view.
+		m.dropOtherSessions(id)
+		m.LoadResumedSession(id, history, children)
+		if loaded != nil {
+			m.SetSessionUsage(id, loaded.LastUsage, loaded.TotalTokens)
+		}
+		m.statusMsg = "Resumed: " + id
+	})
+	sb.SetOnCancel(func() {
+		m.activeModal = nil
+	})
+	sb.SetOnDelete(func(l session.Listing) bool {
+		if l.ID == m.mainID || l.ID == m.focused {
+			m.statusMsg = "Cannot delete the active session: " + l.ID
+			return false
+		}
+		if err := os.Remove(l.Path); err != nil {
+			m.statusMsg = fmt.Sprintf("Failed to delete session %s: %v", l.ID, err)
+			return false
+		}
+		m.statusMsg = "Deleted session: " + l.ID
+		return true
+	})
+	if len(args) >= 1 {
+		sb.SetFilter(args[0])
+	}
+	m.activeModal = sb
+	return nil
+}
+
+// slashModel switches the model by name, or opens the model selector when
+// args is empty.
+func (m *Model) slashModel(args []string) tea.Cmd {
+	if len(args) >= 1 {
+		name := args[0]
+		if m.slashCB.SetModel == nil {
+			m.statusMsg = "/model: not configured"
 			return nil
 		}
-		m.statusMsg = "Mouse tracking OFF (native text selection, no mouse scroll)"
-		return nil
-	case "/config":
-		if m.slashCB.OpenConfig == nil {
-			m.statusMsg = "/config: not configured"
-			break
-		}
-		ann, err := m.slashCB.OpenConfig()
+		model, ctxWin, err := m.slashCB.SetModel(name)
 		if err != nil {
-			m.statusMsg = fmt.Sprintf("/config: %v", err)
-			break
+			m.statusMsg = fmt.Sprintf("/model: %v", err)
+			return nil
 		}
-		m.openConfigOverlayWith(ann)
-		m.statusMsg = ""
+		m.modelName = model
+		m.configName = name
+		if ctxWin > 0 {
+			m.contextWindow = ctxWin
+		}
+		m.settings.DefaultModel = name
+		m.statusMsg = "Model set to " + name
+		return nil
 	}
+	if len(m.settings.ModelConfig) == 0 {
+		m.statusMsg = fmt.Sprintf("Current model: %s", m.modelName)
+		return nil
+	}
+	ms := NewModelSelector(m.settings.ModelConfig, m.settings.DefaultModel)
+	ms.SetOnSelect(func(configName, _ string) {
+		m.activeModal = nil
+		if m.slashCB.SetModel == nil {
+			m.statusMsg = "/model: not configured"
+			return
+		}
+		model, ctxWin, err := m.slashCB.SetModel(configName)
+		if err != nil {
+			m.statusMsg = fmt.Sprintf("/model: %v", err)
+			return
+		}
+		m.modelName = model
+		m.configName = configName
+		if ctxWin > 0 {
+			m.contextWindow = ctxWin
+		}
+		m.settings.DefaultModel = configName
+		m.statusMsg = "Model set to " + configName
+	})
+	ms.SetOnCancel(func() {
+		m.activeModal = nil
+	})
+	m.activeModal = ms
+	return nil
+}
+
+// slashMouse toggles mouse capture.
+func (m *Model) slashMouse() tea.Cmd {
+	m.mouseEnabled = !m.mouseEnabled
+	// View applies mouseEnabled to the terminal.
+	if m.mouseEnabled {
+		m.statusMsg = "Mouse tracking ON (wheel scrolls; " + lowerFirst(mouseHintText(m.termProgram, m.goos)) + ")"
+		return nil
+	}
+	m.statusMsg = "Mouse tracking OFF (native text selection, no mouse scroll)"
+	return nil
+}
+
+// slashConfig opens the settings overlay.
+func (m *Model) slashConfig(args []string) tea.Cmd {
+	if m.slashCB.OpenConfig == nil {
+		m.statusMsg = "/config: not configured"
+		return nil
+	}
+	ann, err := m.slashCB.OpenConfig()
+	if err != nil {
+		m.statusMsg = fmt.Sprintf("/config: %v", err)
+		return nil
+	}
+	m.openConfigOverlayWith(ann)
+	m.statusMsg = ""
 	return nil
 }
 
