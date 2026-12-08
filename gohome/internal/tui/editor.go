@@ -55,45 +55,50 @@ func wrapLine(line string, logicalIdx int, width int) []visualRow {
 	if width < 1 {
 		width = 1
 	}
-	runes := []rune(line)
-	if len(runes) == 0 {
+	clusters := graphemeClusters(line)
+	if len(clusters) == 0 {
 		return []visualRow{{logicalLine: logicalIdx, startCol: 0, runeLen: 0}}
 	}
 
 	var rows []visualRow
-	start := 0
+	start := 0 // cluster index
+	// runeAt[i] is the rune offset where cluster i starts.
+	runeAt := make([]int, len(clusters)+1)
+	for i, c := range clusters {
+		runeAt[i+1] = runeAt[i] + c.runes
+	}
 
-	for start < len(runes) {
+	for start < len(clusters) {
 		visualW := 0
 		end := start
 		lastSpace := -1
 
-		for end < len(runes) {
-			rw := uniseg.StringWidth(string(runes[end : end+1]))
-			if visualW+rw > width {
+		for end < len(clusters) {
+			c := clusters[end]
+			if visualW+c.width > width {
 				break
 			}
-			if runes[end] == ' ' {
+			if c.space {
 				lastSpace = end
 			}
-			visualW += rw
+			visualW += c.width
 			end++
 		}
 
-		if end == len(runes) {
-			rows = append(rows, visualRow{logicalLine: logicalIdx, startCol: start, runeLen: end - start})
+		if end == len(clusters) {
+			rows = append(rows, visualRow{logicalLine: logicalIdx, startCol: runeAt[start], runeLen: runeAt[end] - runeAt[start]})
 			break
 		}
 
 		if lastSpace > start {
 			breakAt := lastSpace + 1
-			rows = append(rows, visualRow{logicalLine: logicalIdx, startCol: start, runeLen: breakAt - start})
+			rows = append(rows, visualRow{logicalLine: logicalIdx, startCol: runeAt[start], runeLen: runeAt[breakAt] - runeAt[start]})
 			start = breakAt
 		} else {
 			if end == start {
 				end = start + 1
 			}
-			rows = append(rows, visualRow{logicalLine: logicalIdx, startCol: start, runeLen: end - start})
+			rows = append(rows, visualRow{logicalLine: logicalIdx, startCol: runeAt[start], runeLen: runeAt[end] - runeAt[start]})
 			start = end
 		}
 	}
@@ -161,12 +166,13 @@ func logColFromVisualCol(line string, vr visualRow, targetVisualCol int) int {
 		end = len(runes)
 	}
 	w := 0
-	for i := vr.startCol; i < end; i++ {
-		rw := uniseg.StringWidth(string(runes[i : i+1]))
-		if w+rw > targetVisualCol {
-			return i
+	pos := vr.startCol
+	for _, c := range graphemeClusters(string(runes[vr.startCol:end])) {
+		if w+c.width > targetVisualCol {
+			return pos
 		}
-		w += rw
+		w += c.width
+		pos += c.runes
 	}
 	return end
 }
@@ -223,7 +229,16 @@ func (e *EditorComponent) InsertRune(r rune) {
 	newLine = append(newLine, r)
 	newLine = append(newLine, line[col:]...)
 	e.lines[e.cursorLine] = string(newLine)
-	e.cursorCol = col + 1
+	e.cursorCol = e.snapToCluster(col + 1)
+}
+
+// snapToCluster moves col to the end of the grapheme cluster that contains
+// it on the cursor line, so an insert never leaves the cursor inside a cluster.
+func (e *EditorComponent) snapToCluster(col int) int {
+	if col <= 0 {
+		return col
+	}
+	return nextGrapheme(e.lines[e.cursorLine], col-1)
 }
 
 // InsertNewline splits the current line at the cursor position.
@@ -281,7 +296,7 @@ func (e *EditorComponent) InsertText(s string) {
 
 	if len(parts) == 1 {
 		e.lines[e.cursorLine] = before + parts[0] + after
-		e.cursorCol = col + utf8.RuneCountInString(parts[0])
+		e.cursorCol = e.snapToCluster(col + utf8.RuneCountInString(parts[0]))
 		return
 	}
 
@@ -300,7 +315,7 @@ func (e *EditorComponent) InsertText(s string) {
 
 	e.lines = newLines
 	e.cursorLine = e.cursorLine + len(parts) - 1
-	e.cursorCol = utf8.RuneCountInString(lastPart)
+	e.cursorCol = e.snapToCluster(utf8.RuneCountInString(lastPart))
 	e.clampScroll()
 }
 
@@ -373,11 +388,12 @@ func renderCursorInRow(text string, localCol int) string {
 
 	before := sanitizeText(string(runes[:localCol]))
 	if localCol < len(runes) {
-		cursorChar := sanitizeText(string(runes[localCol]))
+		next := nextGrapheme(text, localCol)
+		cursorChar := sanitizeText(string(runes[localCol:next]))
 		if cursorChar == "" {
 			cursorChar = " "
 		}
-		after := sanitizeText(string(runes[localCol+1:]))
+		after := sanitizeText(string(runes[next:]))
 		return before + "\x1b[7m" + cursorChar + "\x1b[0m" + after
 	}
 	return before + "\x1b[7m \x1b[0m"
@@ -462,7 +478,7 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	case "left":
 		e.desiredCol = -1
 		if e.cursorCol > 0 {
-			e.cursorCol--
+			e.cursorCol = prevGrapheme(e.lines[e.cursorLine], e.cursorCol)
 		} else if e.cursorLine > 0 {
 			e.cursorLine--
 			e.cursorCol = utf8.RuneCountInString(e.lines[e.cursorLine])
@@ -474,7 +490,7 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		e.desiredCol = -1
 		lineLen := utf8.RuneCountInString(e.lines[e.cursorLine])
 		if e.cursorCol < lineLen {
-			e.cursorCol++
+			e.cursorCol = nextGrapheme(e.lines[e.cursorLine], e.cursorCol)
 		} else if e.cursorLine < len(e.lines)-1 {
 			e.cursorLine++
 			e.cursorCol = 0
@@ -509,11 +525,12 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		e.desiredCol = -1
 		if e.cursorCol > 0 {
 			line := []rune(e.lines[e.cursorLine])
-			newLine := make([]rune, 0, len(line)-1)
-			newLine = append(newLine, line[:e.cursorCol-1]...)
+			start := prevGrapheme(e.lines[e.cursorLine], e.cursorCol)
+			newLine := make([]rune, 0, len(line))
+			newLine = append(newLine, line[:start]...)
 			newLine = append(newLine, line[e.cursorCol:]...)
 			e.lines[e.cursorLine] = string(newLine)
-			e.cursorCol--
+			e.cursorCol = start
 		} else if e.cursorLine > 0 {
 			// Join with previous line.
 			prev := e.lines[e.cursorLine-1]
@@ -530,9 +547,10 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		e.desiredCol = -1
 		line := []rune(e.lines[e.cursorLine])
 		if e.cursorCol < len(line) {
-			newLine := make([]rune, 0, len(line)-1)
+			end := nextGrapheme(e.lines[e.cursorLine], e.cursorCol)
+			newLine := make([]rune, 0, len(line))
 			newLine = append(newLine, line[:e.cursorCol]...)
-			newLine = append(newLine, line[e.cursorCol+1:]...)
+			newLine = append(newLine, line[end:]...)
 			e.lines[e.cursorLine] = string(newLine)
 		} else if e.cursorLine < len(e.lines)-1 {
 			// Join with next line.

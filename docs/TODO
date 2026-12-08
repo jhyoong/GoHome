@@ -28,7 +28,8 @@ Plan: `docs/reviews/2026-12-07-ui-remaining-work-plan.md` (Part A `feat/bubblete
 - Done on `feat/bubbletea-v2`: Bubble Tea v2 migration (57), handler split (128), cursor skips empty entries (126). Live test: `docs/reviews/2026-12-07-feat-bubbletea-v2-live-test.md`.
 - 54: Check multi-line paste on Windows Terminal (pending, run by the user).
 - 127: The editor hides the character after a pasted ESC.
-- 55: The editor works per rune, not per grapheme.
+- Done on `feat/editor-graphemes`: editor works per grapheme (55). Pending, run by the user: check the four test strings in iTerm2.
+- 131: A skin-tone emoji can vanish in tmux at a narrow width.
 - 56: Streaming re-parses the whole entry on every frame.
 - 98: Avoidable full re-renders.
 - Manual check of the mouse selection hint in iTerm2, Windows Terminal and VS Code. Pending, run by the user. Steps are in the Bubble Tea v2 live test file. Also check AltGr typing and Shift+Enter on Windows Terminal.
