@@ -5,8 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
 // sendShellReq sends a shell approval request with the given suggested
@@ -55,12 +56,12 @@ func TestApproval_ArrowClearsPatternError(t *testing.T) {
 		t.Fatal("expected a pattern error after Allow always with no pattern")
 	}
 
-	pressKey(m, tea.KeyDown)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	if m.activeApproval.patternErr != "" {
 		t.Errorf("patternErr after Down: got %q, want empty", m.activeApproval.patternErr)
 	}
 	typeRunes(m, "2")
-	pressKey(m, tea.KeyUp)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyUp})
 	if m.activeApproval.patternErr != "" {
 		t.Errorf("patternErr after Up: got %q, want empty", m.activeApproval.patternErr)
 	}
@@ -124,7 +125,7 @@ func TestApproval_NonShellHasNoPatternEdit(t *testing.T) {
 		t.Errorf("allow always label missing:\n%s", out)
 	}
 
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
+	m.Update(tuitest.Text("e"))
 	if m.activeApproval == nil || m.activeApproval.editing {
 		t.Errorf("e opened the pattern editor on a non-shell prompt")
 	}
@@ -151,7 +152,7 @@ func TestApproval_WebFetchSavesHost(t *testing.T) {
 	if !strings.Contains(out, "[2] Allow always  docs.python.org  (e edit)") {
 		t.Errorf("host not shown:\n%s", out)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'2'}})
+	m.Update(tuitest.Text("2"))
 	dec := <-ch
 	if dec.Outcome != guard.AllowAlways || dec.SavedPattern != "docs.python.org" {
 		t.Errorf("decision = %+v, want AllowAlways with docs.python.org", dec)
@@ -163,21 +164,21 @@ func TestApproval_WebFetchEditHost(t *testing.T) {
 	m := newSudoTestModel()
 	ch := sendFetchReq(m, "https://api.github.com/x", "api.github.com")
 
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
+	m.Update(tuitest.Text("e"))
 	if !m.activeApproval.editing {
 		t.Fatal("e did not open the host editor")
 	}
 	m.activeApproval.patternInput.SetValue("https://github.com/x")
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !m.activeApproval.editing || m.activeApproval.patternErr == "" {
 		t.Fatalf("invalid host accepted: editing=%v err=%q", m.activeApproval.editing, m.activeApproval.patternErr)
 	}
 	m.activeApproval.patternInput.SetValue("*.GitHub.com")
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.activeApproval.editing {
 		t.Fatalf("valid host rejected: %q", m.activeApproval.patternErr)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'2'}})
+	m.Update(tuitest.Text("2"))
 	if dec := <-ch; dec.SavedPattern != "*.github.com" {
 		t.Errorf("SavedPattern = %q, want *.github.com", dec.SavedPattern)
 	}
@@ -188,13 +189,13 @@ func TestApproval_WebFetchEmptyHostAllowsTool(t *testing.T) {
 	m := newSudoTestModel()
 	ch := sendFetchReq(m, "https://example.com/", "example.com")
 
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
+	m.Update(tuitest.Text("e"))
 	m.activeApproval.patternInput.SetValue("")
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if out := renderActiveApproval(m); !strings.Contains(out, "[2] Allow always  (every web_fetch call)  (e edit)") {
 		t.Errorf("empty host label missing:\n%s", out)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'2'}})
+	m.Update(tuitest.Text("2"))
 	if dec := <-ch; dec.Outcome != guard.AllowAlways || dec.SavedPattern != "" {
 		t.Errorf("decision = %+v, want AllowAlways with no host", dec)
 	}

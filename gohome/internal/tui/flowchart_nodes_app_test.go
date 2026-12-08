@@ -77,7 +77,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "st_exit", Area: "startup", Label: "Quit: close the session file; delete it if blank", Anchor: "internal/session.RemoveIfBlank"},
 
 		// User input.
-		{ID: "ui_editor", Area: "user_input", Label: "Type in the editor", Anchor: "internal/tui.(*Model).handleNormalKey",
+		{ID: "ui_editor", Area: "user_input", Label: "Type in the editor; Shift+Enter or Alt+Enter adds a line", Anchor: "internal/tui.(*Model).handleNormalKey",
 			Screen: &fcScreen{Marker: "fix the failing test", Build: func(m *tui.Model) *tui.Model { return apply(m, fcRunes("fix the failing test")) }}},
 		{ID: "ui_at", Area: "user_input", Label: "@query: file search popup; Tab or Enter inserts the path", Anchor: "internal/tui.(*Model).confirmFileSearch",
 			Screen: &fcScreen{Marker: "parser/parser_test.go", Build: func(m *tui.Model) *tui.Model {
@@ -87,11 +87,11 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 				}})
 			}}},
 		{ID: "ui_ext", Area: "user_input", Label: "Ctrl+G: write the prompt in an external editor", Anchor: "internal/tui.(*Model).openExternalEditor"},
-		{ID: "ui_enter", Area: "user_input", Label: "Enter", Anchor: "internal/tui.(*Model).handleNormalKey"},
-		{ID: "ui_toggle", Area: "user_input", Label: "Empty editor: expand or collapse the selected tool or thinking entry", Anchor: "internal/tui.(*Model).handleNormalKey"},
-		{ID: "ui_readonly", Area: "user_input", Label: "Finished subagent view or replaced session: read-only", Anchor: "internal/tui.(*Model).handleNormalKey"},
-		{ID: "ui_child", Area: "user_input", Label: "Running subagent view: steer the subagent", Anchor: "internal/tui.(*Model).handleNormalKey"},
-		{ID: "ui_busy", Area: "user_input", Label: "Main run active: steer (one waits, shown as Pending until the model reads it), else queue (max 10)", Anchor: "internal/tui.(*Model).handleNormalKey",
+		{ID: "ui_enter", Area: "user_input", Label: "Enter", Anchor: "internal/tui.(*Model).handleEnter"},
+		{ID: "ui_toggle", Area: "user_input", Label: "Empty editor: expand or collapse the selected tool or thinking entry", Anchor: "internal/tui.(*Model).activateSelectedEntry"},
+		{ID: "ui_readonly", Area: "user_input", Label: "Finished subagent view or replaced session: read-only", Anchor: "internal/tui.(*Model).submitText"},
+		{ID: "ui_child", Area: "user_input", Label: "Running subagent view: steer the subagent", Anchor: "internal/tui.(*Model).steerChild"},
+		{ID: "ui_busy", Area: "user_input", Label: "Main run active: steer (one waits, shown as Pending until the model reads it), else queue (max 10)", Anchor: "internal/tui.(*Model).steerOrQueue",
 			Screen: &fcScreen{Marker: "Queued:", Build: fcEvents(agent.Event{Kind: agent.EventTokenDelta, TextDelta: "Looking at parser_test.go first."},
 				fcRunes("also run go vet"), fcKeyEnter)}},
 		{ID: "ui_send", Area: "user_input", Label: "Idle: send to the agent", Anchor: "internal/tui.(*Model).sendInputCmd"},
@@ -114,16 +114,16 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			})}},
 		{ID: "ui_model", Area: "user_input", Label: "/model: pick a model config (or /model <name>)", Anchor: "internal/tui.NewModelSelector", Covers: []string{"slash:/model"},
 			Screen: &fcScreen{Marker: "qwen3-coder", Build: slashScreen("/model", func(m *tui.Model) { m.SetSettings(fcSettings) })}},
-		{ID: "ui_resume", Area: "user_input", Label: "/resume: session browser (refused while running); can delete sessions", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/resume"},
+		{ID: "ui_resume", Area: "user_input", Label: "/resume: session browser (refused while running); can delete sessions", Anchor: "internal/tui.(*Model).slashResume", Covers: []string{"slash:/resume"},
 			Screen: &fcScreen{Marker: "add a /tokens overlay", Build: slashScreen("/resume", func(m *tui.Model) {
 				m.SetSlashCallbacks(tui.SlashCallbacks{ListSessions: func() ([]session.Listing, error) { return listings(), nil }})
 			})}},
-		{ID: "ui_new", Area: "user_input", Label: "/new: start a new session (refused while running)", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/new"}},
-		{ID: "ui_yolo", Area: "user_input", Label: "/yolo: toggle yolo mode", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/yolo"},
+		{ID: "ui_new", Area: "user_input", Label: "/new: start a new session (refused while running)", Anchor: "internal/tui.(*Model).slashNew", Covers: []string{"slash:/new"}},
+		{ID: "ui_yolo", Area: "user_input", Label: "/yolo: toggle yolo mode", Anchor: "internal/tui.(*Model).slashYolo", Covers: []string{"slash:/yolo"},
 			Screen: &fcScreen{Marker: "YOLO mode ON", Build: slashScreen("/yolo", nil)}},
 		{ID: "ui_auto", Area: "user_input", Label: "/auto or Shift+Tab: toggle auto mode", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/auto"},
 			Screen: &fcScreen{Marker: "AUTO mode ON", Build: slashScreen("/auto", nil)}},
-		{ID: "ui_mouse", Area: "user_input", Label: "/mouse: toggle mouse capture", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/mouse"}},
+		{ID: "ui_mouse", Area: "user_input", Label: "/mouse: toggle mouse capture", Anchor: "internal/tui.(*Model).slashMouse", Covers: []string{"slash:/mouse"}},
 		{ID: "ui_cancel", Area: "user_input", Label: "/cancel: cancel the run (or 'Nothing to cancel')", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/cancel"}},
 		{ID: "ui_compact", Area: "user_input", Label: "/compact: compact the main session now, whatever its size (refused while running)", Anchor: "internal/agent.(*Agent).CompactNow", Covers: []string{"slash:/compact"},
 			Screen: &fcScreen{Marker: "Compacting · 0.0s", Build: slashScreen("/compact", nil)}},

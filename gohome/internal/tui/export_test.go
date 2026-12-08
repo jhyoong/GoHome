@@ -59,3 +59,12 @@ func (f *Frontend) InputCh() chan string { return f.input }
 
 // ScrollTop returns the scroll offset (the top visible line).
 func (c *ChatComponent) ScrollTop() int { return c.scrollTop }
+
+// EditorValue returns the text in the editor.
+func (m *Model) EditorValue() string { return m.editor.Value() }
+
+// Cursor returns the timeline cursor.
+func (m *Model) Cursor() int { return m.cursor }
+
+// SetCursor sets the timeline cursor.
+func (m *Model) SetCursor(i int) { m.cursor = i }

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 var selectDeleteStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
@@ -150,11 +150,10 @@ func (sl *SelectListComponent) Render(width int) []string {
 	return lines
 }
 
-func (sl *SelectListComponent) HandleInput(msg tea.KeyMsg) tea.Cmd {
+func (sl *SelectListComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	if sl.confirmDelete >= 0 {
 		// y or a second Ctrl+D confirms; any other key cancels.
-		confirmed := msg.Type == tea.KeyCtrlD ||
-			(msg.Type == tea.KeyRunes && len(msg.Runes) == 1 && msg.Runes[0] == 'y')
+		confirmed := msg.String() == "ctrl+d" || typedText(msg) == "y"
 		if confirmed {
 			if sl.onDelete != nil && sl.confirmDelete < len(sl.filtered) {
 				sl.onDelete(sl.filtered[sl.confirmDelete])
@@ -164,8 +163,8 @@ func (sl *SelectListComponent) HandleInput(msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 
-	switch msg.Type {
-	case tea.KeyUp:
+	switch msg.String() {
+	case "up":
 		sl.selected--
 		if sl.selected < 0 {
 			sl.selected = len(sl.filtered) - 1
@@ -173,33 +172,48 @@ func (sl *SelectListComponent) HandleInput(msg tea.KeyMsg) tea.Cmd {
 		if sl.selected < 0 {
 			sl.selected = 0
 		}
-	case tea.KeyDown:
+	case "down":
 		if len(sl.filtered) > 0 {
 			sl.selected = (sl.selected + 1) % len(sl.filtered)
 		}
-	case tea.KeyEnter:
+	case "enter":
 		if sl.onSelect != nil && sl.selected < len(sl.filtered) {
 			sl.onSelect(sl.filtered[sl.selected])
 		}
-	case tea.KeyEsc:
+	case "esc":
 		if sl.onCancel != nil {
 			sl.onCancel()
 		}
-	case tea.KeyBackspace:
+	case "backspace":
 		if len(sl.query) > 0 {
 			_, size := utf8.DecodeLastRuneInString(sl.query)
 			sl.query = sl.query[:len(sl.query)-size]
 			sl.applyFilter()
 		}
-	case tea.KeyCtrlD:
+	case "ctrl+d":
 		if sl.onDelete != nil && sl.selected < len(sl.filtered) {
 			sl.confirmDelete = sl.selected
 		}
-	case tea.KeyRunes:
-		sl.query += string(msg.Runes)
-		sl.applyFilter()
+	default:
+		if text := typedText(msg); text != "" {
+			sl.query += text
+			sl.applyFilter()
+		}
 	}
 	return nil
+}
+
+// HandlePaste adds pasted text to the filter query, as if it were typed. Like
+// any other key, a paste cancels a pending delete.
+func (sl *SelectListComponent) HandlePaste(text string) {
+	if sl.confirmDelete >= 0 {
+		sl.confirmDelete = -1
+		return
+	}
+	if text != "" {
+		sl.query += text
+		sl.applyFilter()
+	}
 }
 
 func (sl *SelectListComponent) applyFilter() {

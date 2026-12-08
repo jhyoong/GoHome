@@ -4,8 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
 func TestTokensOverlay_Render(t *testing.T) {
@@ -34,7 +35,7 @@ func TestTokensOverlay_EscCloses(t *testing.T) {
 	closed := false
 	sv := &SessionView{ID: "main"}
 	overlay := NewTokensOverlay(sv, "test", 10000, func() { closed = true })
-	overlay.HandleInput(tea.KeyMsg{Type: tea.KeyEsc})
+	overlay.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if !closed {
 		t.Fatal("expected Esc to trigger close callback")
 	}
@@ -44,7 +45,7 @@ func TestTokensOverlay_OtherKeysIgnored(t *testing.T) {
 	closed := false
 	sv := &SessionView{ID: "main"}
 	overlay := NewTokensOverlay(sv, "test", 10000, func() { closed = true })
-	overlay.HandleInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")})
+	overlay.HandleInput(tuitest.Text("x"))
 	if closed {
 		t.Fatal("expected non-Esc key to not trigger close")
 	}

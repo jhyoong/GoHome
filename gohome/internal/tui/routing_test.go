@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
@@ -21,7 +21,7 @@ func startRunWithChild(t *testing.T) (*Model, string) {
 	m := New(nil, "main")
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	typeRunes(m, "do the task")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventToolCallDone, SessionID: "main",
@@ -40,7 +40,7 @@ func startRunWithChild(t *testing.T) (*Model, string) {
 func focusSession(t *testing.T, m *Model, id string) {
 	t.Helper()
 	for i := 0; i < len(m.order) && m.focused != id; i++ {
-		pressKey(m, tea.KeyCtrlRight)
+		pressKey(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 	}
 	if m.focused != id {
 		t.Fatalf("focused = %q, want %q", m.focused, id)
@@ -58,7 +58,7 @@ func TestEnterInRunningChildViewSteersChild(t *testing.T) {
 	before := len(m.sessions[childID].Timeline)
 
 	typeRunes(m, "hello child")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	select {
 	case got := <-m.childSteerCh:
@@ -110,7 +110,7 @@ func TestEnterInChildViewSteerPending(t *testing.T) {
 	focusSession(t, m, childID)
 
 	typeRunes(m, "second")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	if want := "A message is already waiting for the subagent"; m.statusMsg != want {
 		t.Errorf("statusMsg = %q, want %q", m.statusMsg, want)
@@ -131,7 +131,7 @@ func TestEnterInChildViewIsRefused(t *testing.T) {
 	before := len(m.sessions[childID].Timeline)
 
 	typeRunes(m, "hello child")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	if m.statusMsg != "switch to the main session to send" {
 		t.Errorf("statusMsg = %q", m.statusMsg)
@@ -166,7 +166,7 @@ func TestCancelWithChildFocused(t *testing.T) {
 	m.SetSlashCallbacks(SlashCallbacks{CancelSession: func(id string) { cancelled = append(cancelled, id) }})
 	focusSession(t, m, childID)
 
-	pressKey(m, tea.KeyCtrlC)
+	pressKey(m, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 
 	main, child := m.sessions["main"], m.sessions[childID]
 	if main.InFlight || child.InFlight {
@@ -194,7 +194,7 @@ func TestCancelWithChildFocused(t *testing.T) {
 func TestQueueFollowsMainRun(t *testing.T) {
 	m, childID := startRunWithChild(t)
 	typeRunes(m, "queued msg")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if len(m.pendingMessages) != 1 {
 		t.Fatalf("setup: pending = %v", m.pendingMessages)
 	}
@@ -246,22 +246,22 @@ func TestStaleRunDoneKeepsNextRunInFlight(t *testing.T) {
 	m := New(nil, "main")
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	typeRunes(m, "first")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	pressKey(m, tea.KeyCtrlC)
+	pressKey(m, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	main := m.sessions["main"]
 	if main.InFlight {
 		t.Fatal("main still in flight right after cancel")
 	}
 
 	typeRunes(m, "second")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !main.InFlight {
 		t.Fatal("second message did not start a run")
 	}
 	// A steer is not possible without a frontend, so this goes to the queue.
 	typeRunes(m, "third")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	// The cancelled run's RunDone arrives late.
 	sendEvent(m, "main", agent.EventRunDone)
@@ -303,11 +303,11 @@ func TestSessionSwitchRefusedWhileInFlight(t *testing.T) {
 		ListSessions: func() ([]session.Listing, error) { calls++; return []session.Listing{{ID: "old"}}, nil },
 	})
 	typeRunes(m, "work")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	for _, cmd := range []string{"/new", "/resume"} {
 		typeRunes(m, cmd)
-		pressKey(m, tea.KeyEnter)
+		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 		if m.focused != "main" {
 			t.Errorf("%s: focused = %q, want main", cmd, m.focused)
 		}
@@ -332,14 +332,14 @@ func TestOldMainViewReadOnlyAfterNew(t *testing.T) {
 		NewSession: func() (string, error) { return "fresh", nil },
 	})
 	typeRunes(m, "/new")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.mainID != "fresh" {
 		t.Fatalf("mainID = %q, want fresh", m.mainID)
 	}
 
 	m.focused = "main"
 	typeRunes(m, "hello")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	if m.sessions["main"].InFlight {
 		t.Error("old view is in flight")
@@ -362,7 +362,7 @@ func TestMainErrorKeepsRunInFlightWhileRunsOutstanding(t *testing.T) {
 		m := New(nil, "main")
 		m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 		typeRunes(m, "work")
-		pressKey(m, tea.KeyEnter)
+		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 		if m.mainRuns != 1 {
 			t.Fatalf("mainRuns = %d, want 1", m.mainRuns)
 		}
@@ -371,7 +371,7 @@ func TestMainErrorKeepsRunInFlightWhileRunsOutstanding(t *testing.T) {
 		if !m.mainSession().InFlight {
 			t.Errorf("kind %v: main not in flight with a run outstanding", kind)
 		}
-		pressKey(m, tea.KeyCtrlC)
+		pressKey(m, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 		if m.mainSession().InFlight {
 			t.Errorf("kind %v: Ctrl+C did not cancel the run", kind)
 		}

@@ -1,6 +1,6 @@
-Session:  main  Subagent sessions 1/1: investigate 
-  ! Subagent session main-sub-1
+Session:  main [m [m[1mSubagent sessions 1/1: investigate[m[m [m
+  [m![m [mSubagent session main-sub-1[m
 
-› > investigate
-[Session complete]
-local-coder (qwen3-coder-30b-a3b-instruc… · ▓▓░░░░░░░░ 43.2k/200.0k (21%) ← back
+[1m›[m [m[1m>[m[m [minvestigate[m[m                                                                 [m
+[m[Session complete][m
+[mlocal-coder (qwen3-coder-30b-a3b-instruc… · [m▓▓░░░░░░░░[m 43.2k/200.0k (21%) ← back[m

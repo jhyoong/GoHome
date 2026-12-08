@@ -4,8 +4,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/rivo/uniseg"
 )
 
@@ -405,19 +405,13 @@ func (e *EditorComponent) clampScrollVisual(rows []visualRow, maxH int) {
 }
 
 // HandleInput handles keyboard input and returns a tea.Cmd.
-func (e *EditorComponent) HandleInput(msg tea.KeyMsg) tea.Cmd {
-	// Bracketed paste: insert all runes as text block.
-	if msg.Paste {
-		e.InsertText(string(msg.Runes))
-		return nil
-	}
-
-	switch msg.Type {
-	case tea.KeyShiftDown:
+func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
+	switch msg.String() {
+	case "shift+down":
 		e.InsertNewline()
 		return nil
 
-	case tea.KeyUp:
+	case "up":
 		rows := e.buildVisualLayout(e.width)
 		vrIdx := findVisualRow(rows, e.cursorLine, e.cursorCol)
 		if vrIdx == 0 {
@@ -442,7 +436,7 @@ func (e *EditorComponent) HandleInput(msg tea.KeyMsg) tea.Cmd {
 		}
 		return nil
 
-	case tea.KeyDown:
+	case "down":
 		rows := e.buildVisualLayout(e.width)
 		vrIdx := findVisualRow(rows, e.cursorLine, e.cursorCol)
 		if vrIdx >= len(rows)-1 {
@@ -465,7 +459,7 @@ func (e *EditorComponent) HandleInput(msg tea.KeyMsg) tea.Cmd {
 		}
 		return nil
 
-	case tea.KeyLeft:
+	case "left":
 		e.desiredCol = -1
 		if e.cursorCol > 0 {
 			e.cursorCol--
@@ -476,7 +470,7 @@ func (e *EditorComponent) HandleInput(msg tea.KeyMsg) tea.Cmd {
 		}
 		return nil
 
-	case tea.KeyRight:
+	case "right":
 		e.desiredCol = -1
 		lineLen := utf8.RuneCountInString(e.lines[e.cursorLine])
 		if e.cursorCol < lineLen {
@@ -488,30 +482,30 @@ func (e *EditorComponent) HandleInput(msg tea.KeyMsg) tea.Cmd {
 		}
 		return nil
 
-	case tea.KeyCtrlA, tea.KeyHome:
+	case "ctrl+a", "home":
 		e.desiredCol = -1
 		e.cursorCol = 0
 		return nil
 
-	case tea.KeyCtrlE, tea.KeyEnd:
+	case "ctrl+e", "end":
 		e.desiredCol = -1
 		e.cursorCol = utf8.RuneCountInString(e.lines[e.cursorLine])
 		return nil
 
-	case tea.KeyCtrlK:
+	case "ctrl+k":
 		e.desiredCol = -1
 		line := []rune(e.lines[e.cursorLine])
 		e.lines[e.cursorLine] = string(line[:e.cursorCol])
 		return nil
 
-	case tea.KeyCtrlU:
+	case "ctrl+u":
 		e.desiredCol = -1
 		line := []rune(e.lines[e.cursorLine])
 		e.lines[e.cursorLine] = string(line[e.cursorCol:])
 		e.cursorCol = 0
 		return nil
 
-	case tea.KeyBackspace:
+	case "backspace":
 		e.desiredCol = -1
 		if e.cursorCol > 0 {
 			line := []rune(e.lines[e.cursorLine])
@@ -532,7 +526,7 @@ func (e *EditorComponent) HandleInput(msg tea.KeyMsg) tea.Cmd {
 		}
 		return nil
 
-	case tea.KeyDelete:
+	case "delete":
 		e.desiredCol = -1
 		line := []rune(e.lines[e.cursorLine])
 		if e.cursorCol < len(line) {
@@ -548,18 +542,20 @@ func (e *EditorComponent) HandleInput(msg tea.KeyMsg) tea.Cmd {
 		}
 		return nil
 
-	case tea.KeySpace:
-		e.InsertRune(' ')
-		return nil
-
-	case tea.KeyRunes:
-		for _, r := range msg.Runes {
-			e.InsertRune(r)
-		}
-		return nil
 	}
 
+	if text := typedText(msg); text != "" {
+		e.InsertText(text)
+	}
 	return nil
+}
+
+// HandlePaste inserts pasted text at the cursor. Every line is kept.
+func (e *EditorComponent) HandlePaste(text string) {
+	// Some terminals separate pasted lines with a bare CR.
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = strings.ReplaceAll(text, "\r", "\n")
+	e.InsertText(text)
 }
 
 // AddHistory records submitted text for Up recall and ends any browsing.

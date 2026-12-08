@@ -3,8 +3,8 @@ package tui
 import (
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
@@ -40,8 +40,8 @@ func (s *SpinnerComponent) Stop() {
 func (s *SpinnerComponent) SetOnCancel(fn func()) { s.onCancel = fn }
 func (s *SpinnerComponent) ClearOnCancel()        { s.onCancel = nil }
 
-func (s *SpinnerComponent) HandleInput(msg tea.KeyMsg) tea.Cmd {
-	if msg.Type == tea.KeyEsc && s.onCancel != nil {
+func (s *SpinnerComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
+	if msg.String() == "esc" && s.onCancel != nil {
 		s.onCancel()
 	}
 	return nil

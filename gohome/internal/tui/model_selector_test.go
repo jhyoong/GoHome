@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
@@ -58,8 +58,8 @@ func TestModelSelectorSelectReturnsModelName(t *testing.T) {
 		gotEndpoint = endpoint
 		gotModel = model
 	})
-	ms.list.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
-	ms.list.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
+	ms.list.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
+	ms.list.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if gotEndpoint == "" || gotModel == "" {
 		t.Errorf("expected endpoint and model, got endpoint=%q model=%q", gotEndpoint, gotModel)
 	}
@@ -69,7 +69,7 @@ func TestModelSelectorCancel(t *testing.T) {
 	cancelled := false
 	ms := NewModelSelector(sampleModelConfigs(), "anthropic")
 	ms.SetOnCancel(func() { cancelled = true })
-	ms.list.HandleInput(tea.KeyMsg{Type: tea.KeyEsc})
+	ms.list.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if !cancelled {
 		t.Error("Escape should call onCancel")
 	}

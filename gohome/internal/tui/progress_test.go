@@ -3,9 +3,6 @@ package tui
 import (
 	"strings"
 	"testing"
-
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
 )
 
 // TestBarCells exercises the cell-count math at several key ratios.
@@ -75,11 +72,8 @@ func TestProgressBarZeroWidth(t *testing.T) {
 }
 
 func TestProgressBarColorThresholds(t *testing.T) {
-	// Force ANSI color output so lipgloss emits escape sequences even in
-	// a non-TTY test environment. With termenv.ANSI, terminal colors 1/2/3
-	// render as \x1b[31m / \x1b[32m / \x1b[33m (basic 3x/4x codes).
-	lipgloss.SetColorProfile(termenv.ANSI)
-	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+	// Terminal colors 1/2/3 render as \x1b[31m / \x1b[32m / \x1b[33m
+	// (basic 3x codes).
 
 	tests := []struct {
 		name    string

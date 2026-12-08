@@ -1,6 +1,6 @@
 ## What is gohome
 
-A single-binary terminal coding agent written in Go. It targets custom LLM endpoints (Anthropic and OpenAI wire formats) and provides tool-call guardrails with human approval, plus built-in sequential subagents. The TUI is built with Bubble Tea (charmbracelet/bubbletea). Read docs/GOAL.md.
+A single-binary terminal coding agent written in Go. It targets custom LLM endpoints (Anthropic and OpenAI wire formats) and provides tool-call guardrails with human approval, plus built-in sequential subagents. The TUI is built with Bubble Tea v2 (`charm.land/bubbletea/v2`). Read docs/GOAL.md.
 
 ## Build and run
 
@@ -67,7 +67,7 @@ All source lives under `gohome/`. Entry point: `gohome/cmd/gohome/main.go`.
 ### Key packages and their roles
 
 - **`internal/agent`** -- Drives the agentic loop. `Agent.Run()` repeatedly calls `Turn()` (one LLM request), dispatches tool calls through the guard, and feeds results back. Owns the `Frontend` interface that the TUI implements. Spawns child subagents via `Spawn()`.
-- **`internal/tui`** -- Bubble Tea TUI. `Model` is the root `tea.Model`. Receives events from the agent via `AgentEventMsg` and renders timeline entries (user, assistant, thinking, tool, notice). Handles approval prompts, slash commands, file search, session browsing, and overlays.
+- **`internal/tui`** -- Bubble Tea v2 TUI. `Model` is the root `tea.Model`. Receives events from the agent via `AgentEventMsg` and renders timeline entries (user, assistant, thinking, tool, notice). Handles approval prompts, slash commands, file search, session browsing, and overlays.
 - **`internal/tools`** -- Tool interface and registry. Each tool (shell, read, write, edit, subagent, web_search, web_fetch) implements `tools.Tool`. `session.go` is not a tool: it carries per-session file-read state through the context for read-before-edit. The registry provides JSON schemas to the LLM and dispatches calls.
 - **`internal/guard`** -- Whitelist-based approval system. `Guard.Check()` matches tool calls against compiled whitelist rules; if no rule matches, it calls `Frontend.RequestApproval()` to pause for user input. Also checks the shell denylist first, and supports yolo mode (skip all prompts) and auto mode (an LLM classifier allows safe calls).
 - **`internal/autoclass`** -- Auto mode classifier. Sends one tool call to an LLM and returns a safe or dangerous verdict with a reason.
@@ -91,7 +91,7 @@ All source lives under `gohome/`. Entry point: `gohome/cmd/gohome/main.go`.
 
 ### TUI snapshot tests
 
-Golden-file tests in `tui_snapshot_test.go` use `charmbracelet/x/exp/golden`. All state transitions are synchronous through `Model.Update` -- no goroutines or teatest. Color profile is forced to ASCII in `tui_test_main_test.go` for deterministic output. Run with `-update` to regenerate.
+Golden-file tests in `tui_snapshot_test.go` use `charmbracelet/x/exp/golden`. All state transitions are synchronous through `Model.Update` -- no goroutines or teatest. Snapshots compare `tuitest.NoColor(m.View().Content)`, which drops colours and keeps text attributes, so the output is the same on every machine. Run with `-update` to regenerate.
 
 ## CI
 

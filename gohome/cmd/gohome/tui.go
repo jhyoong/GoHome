@@ -12,7 +12,7 @@ import (
 	"sync"
 	"syscall"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -83,7 +83,7 @@ func runTUI(a *app, yolo, auto bool) int {
 		m.SetSessionUsage(a.sess.ID, a.sess.LastUsage, a.sess.TotalTokens)
 	}
 
-	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion())
+	p := tea.NewProgram(m)
 	fe.SetProgram(p)
 
 	ag := a.newAgent(fe, g, state)

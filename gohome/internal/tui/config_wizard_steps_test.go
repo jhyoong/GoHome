@@ -7,19 +7,20 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
+	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
 // typeText types s into the wizard and presses Enter.
 func typeText(w *ConfigWizard, s string) {
-	w.HandleInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)})
-	w.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
+	w.HandleInput(tuitest.Text(s))
+	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
 }
 
 func down(w *ConfigWizard, n int) {
 	for range n {
-		w.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
+		w.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 }
 
@@ -103,8 +104,8 @@ func TestWizardAnthropicBudgetPath(t *testing.T) {
 		t.Fatalf("step = %s, want prompt cache", w.step)
 	}
 	// Esc from prompt cache goes back through reasoning to the budget.
-	w.HandleInput(tea.KeyMsg{Type: tea.KeyEsc})
-	w.HandleInput(tea.KeyMsg{Type: tea.KeyEsc})
+	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
+	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if w.step != wizardStepThinkingBudget {
 		t.Errorf("after two Esc: step = %s, want thinking budget", w.step)
 	}
@@ -136,7 +137,7 @@ func TestWizardTypedInputEscReturnsToList(t *testing.T) {
 	if w.selectList != nil {
 		t.Fatal("expected typed input")
 	}
-	w.HandleInput(tea.KeyMsg{Type: tea.KeyEsc})
+	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if w.step != wizardStepMaxTokens || w.selectList == nil {
 		t.Errorf("Esc from typed input: step = %s list = %v", w.step, w.selectList != nil)
 	}

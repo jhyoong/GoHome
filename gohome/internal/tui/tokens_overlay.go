@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // TokensOverlay displays token usage statistics for a session.
@@ -58,8 +58,8 @@ func (o *TokensOverlay) Render(width int) []string {
 
 // HandleInput implements Interactive. Esc dismisses the overlay; all other keys
 // are ignored.
-func (o *TokensOverlay) HandleInput(msg tea.KeyMsg) tea.Cmd {
-	if msg.Type == tea.KeyEsc {
+func (o *TokensOverlay) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
+	if msg.String() == "esc" {
 		o.onClose()
 	}
 	return nil

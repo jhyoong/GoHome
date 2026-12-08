@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/tui/style"
 	"github.com/rivo/uniseg"
 )

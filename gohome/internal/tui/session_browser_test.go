@@ -5,8 +5,9 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
 func sampleListings() []session.Listing {
@@ -62,8 +63,8 @@ func TestSessionBrowserSelectReturnsID(t *testing.T) {
 	var selectedID string
 	sb := NewSessionBrowser(sampleListings())
 	sb.SetOnSelect(func(id string) { selectedID = id })
-	sb.list.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
-	sb.list.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
+	sb.list.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
+	sb.list.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if selectedID != "def456" {
 		t.Errorf("expected 'def456', got %q", selectedID)
 	}
@@ -73,7 +74,7 @@ func TestSessionBrowserCancel(t *testing.T) {
 	cancelled := false
 	sb := NewSessionBrowser(sampleListings())
 	sb.SetOnCancel(func() { cancelled = true })
-	sb.list.HandleInput(tea.KeyMsg{Type: tea.KeyEsc})
+	sb.list.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if !cancelled {
 		t.Error("Escape should call onCancel")
 	}
@@ -124,8 +125,8 @@ func TestRelativeTime(t *testing.T) {
 func TestSessionBrowserDeleteKeepsItemOnFailure(t *testing.T) {
 	sb := NewSessionBrowser(sampleListings())
 	sb.SetOnDelete(func(session.Listing) bool { return false })
-	sb.HandleInput(tea.KeyMsg{Type: tea.KeyCtrlD})
-	sb.HandleInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+	sb.HandleInput(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
+	sb.HandleInput(tuitest.Text("y"))
 	if len(sb.listings) != len(sampleListings()) {
 		t.Errorf("listings = %d, want %d", len(sb.listings), len(sampleListings()))
 	}
@@ -135,8 +136,8 @@ func TestSessionBrowserDeleteRemovesItemOnSuccess(t *testing.T) {
 	var got string
 	sb := NewSessionBrowser(sampleListings())
 	sb.SetOnDelete(func(l session.Listing) bool { got = l.ID; return true })
-	sb.HandleInput(tea.KeyMsg{Type: tea.KeyCtrlD})
-	sb.HandleInput(tea.KeyMsg{Type: tea.KeyCtrlD})
+	sb.HandleInput(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
+	sb.HandleInput(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 	first := sampleListings()[0].ID
 	if got != first {
 		t.Fatalf("deleted %q, want %q", got, first)
@@ -184,7 +185,7 @@ func TestDeleteConfirmFitsWidth(t *testing.T) {
 	listings := []session.Listing{{ID: "long01", Title: strings.Repeat("a", 40), LastActive: time.Now()}}
 	sb := NewSessionBrowser(listings)
 	sb.SetOnDelete(func(session.Listing) bool { return false })
-	sb.HandleInput(tea.KeyMsg{Type: tea.KeyCtrlD})
+	sb.HandleInput(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 	lines := sb.Render(50)
 	if !strings.Contains(StripAnsi(strings.Join(lines, "\n")), "delete?") {
 		t.Fatalf("no confirm line:\n%s", strings.Join(lines, "\n"))

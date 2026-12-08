@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestEditorRenderEmpty(t *testing.T) {
@@ -190,7 +190,7 @@ func TestEditorVisualRowNavigation(t *testing.T) {
 	}
 
 	// Press Up to move to the previous visual row (same logical line).
-	e.HandleInput(tea.KeyMsg{Type: tea.KeyUp})
+	e.HandleInput(tea.KeyPressMsg{Code: tea.KeyUp})
 	// Should still be on logical line 0 but at an earlier column.
 	if e.cursorLine != 0 {
 		t.Errorf("after Up: cursorLine = %d, want 0", e.cursorLine)
@@ -200,7 +200,7 @@ func TestEditorVisualRowNavigation(t *testing.T) {
 	}
 
 	// Press Down to go back.
-	e.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
+	e.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
 	if e.cursorLine != 0 {
 		t.Errorf("after Down: cursorLine = %d, want 0", e.cursorLine)
 	}

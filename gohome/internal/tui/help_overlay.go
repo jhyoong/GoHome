@@ -3,7 +3,7 @@ package tui
 import (
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // HelpOverlay is a standalone scrollable text panel implementing Interactive.
@@ -73,22 +73,22 @@ func (o *HelpOverlay) Render(width int) []string {
 }
 
 // HandleInput processes key events for scrolling and closing.
-func (o *HelpOverlay) HandleInput(msg tea.KeyMsg) tea.Cmd {
-	switch msg.Type {
-	case tea.KeyEsc:
+func (o *HelpOverlay) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
+	switch msg.String() {
+	case "esc":
 		o.onClose()
-	case tea.KeyUp, tea.KeyLeft:
+	case "up", "left":
 		if o.scroll > 0 {
 			o.scroll--
 		}
-	case tea.KeyDown, tea.KeyRight:
+	case "down", "right":
 		o.scroll++
-	case tea.KeyPgUp:
+	case "pgup":
 		o.scroll -= 5
 		if o.scroll < 0 {
 			o.scroll = 0
 		}
-	case tea.KeyPgDown:
+	case "pgdown":
 		o.scroll += 5
 	}
 	return nil

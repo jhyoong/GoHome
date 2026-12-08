@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/exp/teatest"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/exp/teatest/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
@@ -131,7 +131,7 @@ func TestToolCallExpansionToggle(t *testing.T) {
 
 	// With empty input, Up moves cursor to the tool entry; then Enter expands it.
 	// (Cursor starts at 0 for the first entry.)
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	// After Enter, the expanded result should appear.
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {

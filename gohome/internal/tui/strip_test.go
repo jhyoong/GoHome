@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/exp/teatest"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/exp/teatest/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
@@ -35,7 +35,7 @@ func TestFocusCyclingCtrlRight(t *testing.T) {
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
 	// Send Ctrl+Right to cycle focus forward (main -> sub-1).
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlRight})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 
 	// After focus changes, the focused session should be "sub-1".
 	// The strip marks the focused chip with reverse style; we also expose
@@ -83,7 +83,7 @@ func TestFocusCyclingCtrlLeft(t *testing.T) {
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
 	// Ctrl+Left from "main" wraps around to "sub-2" (last in order).
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlLeft})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModCtrl})
 
 	// Quit and assert focus is "sub-2".
 	if err := tm.Quit(); err != nil {

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/exp/teatest"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/exp/teatest/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
@@ -78,7 +78,7 @@ func TestInputTextareaSubmit(t *testing.T) {
 
 	// Type "world" then Enter.
 	tm.Type("world")
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	// Assert the input channel received the text.
 	got := <-received
@@ -147,7 +147,7 @@ func TestPendingQueue_EnterWhileStreaming(t *testing.T) {
 
 	// First message fills the steer channel (buffer 1).
 	tm.Type("steer msg")
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
 		return bytes.Contains(out, []byte("Message pending: the model reads it after the current step"))
@@ -155,7 +155,7 @@ func TestPendingQueue_EnterWhileStreaming(t *testing.T) {
 
 	// Second message: steer channel is full, so falls back to pending queue.
 	tm.Type("fix the tests")
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	// The message should appear in the pending queue.
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
@@ -188,7 +188,7 @@ func TestPendingQueue_DequeueOnRunDone(t *testing.T) {
 
 	// First message fills the steer channel (buffer 1).
 	tm.Type("steer msg")
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
 		return bytes.Contains(out, []byte("Message pending: the model reads it after the current step"))
@@ -196,7 +196,7 @@ func TestPendingQueue_DequeueOnRunDone(t *testing.T) {
 
 	// Second message: steer channel full, goes to pending queue.
 	tm.Type("queued msg")
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	// End the run -- should auto-dequeue pending messages.
 	tm.Send(tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
@@ -233,7 +233,7 @@ func TestSpinnerStartsOnSend(t *testing.T) {
 
 	// Type a message and press Enter.
 	tm.Type("hello")
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	// The spinner should appear with "Sending" before any streaming events.
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
@@ -258,8 +258,8 @@ func TestViewportScrollback(t *testing.T) {
 			TextDelta: text + "\n",
 		}})
 	}
-	tm.Send(tea.KeyMsg{Type: tea.KeyPgUp})
-	tm.Send(tea.KeyMsg{Type: tea.KeyPgDown})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyPgUp})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyPgDown})
 
 	// The latest content should appear in the accumulated output.
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {

@@ -14,9 +14,9 @@ Keyboard shortcuts
   Enter         Submit input / toggle tool detail / open subagent
   Left          Back to parent session (empty input)
   Ctrl+Y        Copy selected entry to clipboard
-  Alt+Enter     Insert newline
+  Shift+Enter   Insert newline (Alt+Enter in every terminal)
   Tab           Autocomplete / confirm file search
   Esc           Close overlay / dismiss file search
   @             File search
 Esc to close · Press down for more
-main · ? · ░░░░░░░░░░ 0/128.0k (0%)
+[mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
@@ -121,7 +121,7 @@ func TestSubagentTaskSanitized(t *testing.T) {
 		t.Errorf("Task = %q, want %q", info.Task, "fix parser")
 	}
 	line := strings.Join(renderSubagentLine(info, 120), "\n")
-	if strings.Contains(line, "\x1b") || strings.Contains(line, "second") {
+	if strings.Contains(sgrSequence.ReplaceAllString(line, ""), "\x1b") || strings.Contains(line, "second") {
 		t.Errorf("line has escape bytes or a second line: %q", line)
 	}
 	if !strings.Contains(line, "fix parser") {
@@ -164,7 +164,7 @@ func TestRunningTailTwoLines(t *testing.T) {
 	if e.Subagent == nil || e.Subagent.Tail != info.Tail {
 		t.Fatalf("rebuildViewport did not fill Subagent: %+v", e.Subagent)
 	}
-	view := StripAnsi(m.View())
+	view := StripAnsi(m.View().Content)
 	if !strings.Contains(view, "└ shell cmd3") || !strings.Contains(view, "│ shell cmd2") {
 		t.Errorf("view misses the tail:\n%s", view)
 	}
@@ -181,7 +181,7 @@ func TestRunningTailTwoLines(t *testing.T) {
 	if e.Subagent == nil || e.Subagent.State != stateDone {
 		t.Errorf("entry info not refreshed on child end: %+v", e.Subagent)
 	}
-	if strings.Contains(StripAnsi(m.View()), "└ shell cmd3") {
+	if strings.Contains(StripAnsi(m.View().Content), "└ shell cmd3") {
 		t.Error("tail still shown after the child ended")
 	}
 }

@@ -6,9 +6,10 @@ import (
 	"runtime"
 	"strings"
 	"time"
+	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
@@ -223,7 +224,6 @@ type Model struct {
 	sudoPasswordCache string
 
 	mouseEnabled   bool
-	mouseActive    bool // true when terminal is in mouse capture mode
 	mouseHintUntil time.Time
 
 	// wheelDelta accumulates wheel lines (negative is up) until the next
@@ -295,7 +295,6 @@ func New(fe *Frontend, sessionID string) *Model {
 		steerCh:        steerCh,
 		childSteerCh:   childSteerCh,
 		mouseEnabled:   true,
-		mouseActive:    true,
 		termProgram:    os.Getenv("TERM_PROGRAM"),
 		goos:           runtime.GOOS,
 		contextWindow:  config.DefaultContextWindow,
@@ -620,10 +619,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case tea.MouseMsg:
+	case tea.MouseWheelMsg:
 		switch msg.Button {
-		case tea.MouseButtonWheelUp, tea.MouseButtonWheelDown:
-			if msg.Button == tea.MouseButtonWheelUp {
+		case tea.MouseWheelUp, tea.MouseWheelDown:
+			if msg.Button == tea.MouseWheelUp {
 				m.wheelDelta -= 3
 			} else {
 				m.wheelDelta += 3
@@ -633,14 +632,20 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.wheelPending = true
 			return m, tea.Tick(wheelFlushInterval, func(time.Time) tea.Msg { return wheelFlushMsg{} })
-		case tea.MouseButtonLeft:
+		}
+
+	case tea.MouseClickMsg:
+		if msg.Button == tea.MouseLeft {
 			m.mouseHintUntil = time.Now().Add(3 * time.Second)
 			return m, tea.Tick(3*time.Second, func(time.Time) tea.Msg {
 				return mouseHintExpiredMsg{}
 			})
 		}
 
-	case tea.KeyMsg:
+	case tea.PasteMsg:
+		return m, m.handlePaste(msg)
+
+	case tea.KeyPressMsg:
 		mdl, cmd := m.handleKeyMsg(msg)
 		if m.configEditScope != "" {
 			scope := m.configEditScope
@@ -724,13 +729,22 @@ func timelineEntryText(e TimelineEntry) string {
 	}
 }
 
-// keyRune returns the single rune for a KeyRunes message, or 0 if the message
-// carries zero or more than one rune.
-func keyRune(msg tea.KeyMsg) rune {
-	if msg.Type == tea.KeyRunes && len(msg.Runes) == 1 {
-		return msg.Runes[0]
+// keyRune returns the rune when the key press carries exactly one rune of
+// text, or 0 otherwise.
+func keyRune(msg tea.KeyPressMsg) rune {
+	if r, n := utf8.DecodeRuneInString(msg.Text); n > 0 && n == len(msg.Text) {
+		return r
 	}
 	return 0
+}
+
+// typedText returns the text a key press types, or "" when it types none or
+// Ctrl or Alt is held.
+func typedText(msg tea.KeyPressMsg) string {
+	if msg.Mod&(tea.ModCtrl|tea.ModAlt) != 0 {
+		return ""
+	}
+	return msg.Text
 }
 
 // AddTimelineEntry appends an entry to the named session's timeline.
@@ -778,18 +792,26 @@ func (m *Model) clampCursor() {
 	}
 }
 
-// View implements tea.Model.
-func (m *Model) View() string {
+// View implements tea.Model. The frame always uses the alternate screen, and
+// mouse capture follows mouseEnabled.
+func (m *Model) View() tea.View {
 	// Guard against zero-size window (no WindowSizeMsg received yet).
 	if m.winW <= 0 {
-		return "gohome"
+		v := tea.NewView("gohome")
+		v.AltScreen = true
+		return v
 	}
 	// A throttled delta is pending: reuse the last frame.
-	if m.renderPending && m.lastView != "" {
-		return m.lastView
+	if !m.renderPending || m.lastView == "" {
+		m.lastView = m.render()
 	}
-	m.lastView = m.render()
-	return m.lastView
+	v := tea.NewView(m.lastView)
+	v.AltScreen = true
+	v.MouseMode = tea.MouseModeNone
+	if m.mouseEnabled {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
+	return v
 }
 
 // render builds the full screen. Called by View.

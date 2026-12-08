@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/exp/teatest"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/exp/teatest/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
@@ -40,7 +40,7 @@ func TestTokensOverlayShowsUsage(t *testing.T) {
 
 	// Open the /tokens overlay.
 	tm.Type("/tokens")
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	// Assert overlay shows "Input tokens" AND the total (1234+567+89+10=1900) in one pass.
 	// A single WaitFor accumulates from where the previous one left off.
@@ -52,7 +52,7 @@ func TestTokensOverlayShowsUsage(t *testing.T) {
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
 	// Press Esc to close overlay.
-	tm.Send(tea.KeyMsg{Type: tea.KeyEsc})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 
 	// After Esc, the editor border must reappear in new output.
 	var accumOut2 []byte

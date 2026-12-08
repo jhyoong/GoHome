@@ -6,9 +6,10 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/exp/teatest"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/exp/teatest/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
+	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
 func TestHelpOverlay_CtrlH_Opens(t *testing.T) {
@@ -18,7 +19,7 @@ func TestHelpOverlay_CtrlH_Opens(t *testing.T) {
 		_ = tm.Quit()
 	})
 
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlH})
+	tm.Send(tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl})
 
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
 		return bytes.Contains(out, []byte("Keyboard shortcuts")) &&
@@ -34,7 +35,7 @@ func TestHelpOverlay_Esc_Closes(t *testing.T) {
 		t.Fatal("expected ShowHelp to be true after OpenHelpOverlay")
 	}
 
-	m = apply(m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEsc})
 
 	if m.ShowHelp() {
 		t.Fatal("expected ShowHelp to be false after Esc")
@@ -45,7 +46,7 @@ func TestHelpOverlay_BlocksOtherKeys(t *testing.T) {
 	m := newSized()
 	m.OpenHelpOverlay()
 
-	m = apply(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("hello")})
+	m = apply(m, tuitest.Text("hello"))
 
 	if !m.ShowHelp() {
 		t.Fatal("expected help overlay to remain open after non-Esc keys")
@@ -58,17 +59,17 @@ func TestHelpOverlay_ScrollDown(t *testing.T) {
 	m = apply(m, tea.WindowSizeMsg{Width: 80, Height: 10})
 	m.OpenHelpOverlay()
 
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "Keyboard shortcuts") {
 		t.Fatal("expected top of help content before scrolling")
 	}
 
 	// Scroll down past the first section.
 	for i := 0; i < 8; i++ {
-		m = apply(m, tea.KeyMsg{Type: tea.KeyDown})
+		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 
-	view = m.View()
+	view = m.View().Content
 	if strings.Contains(view, "Keyboard shortcuts") {
 		t.Fatal("expected 'Keyboard shortcuts' to be scrolled out of view")
 	}
@@ -81,13 +82,13 @@ func TestHelpOverlay_ScrollUp(t *testing.T) {
 
 	// Scroll down then back up.
 	for i := 0; i < 5; i++ {
-		m = apply(m, tea.KeyMsg{Type: tea.KeyDown})
+		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 	for i := 0; i < 5; i++ {
-		m = apply(m, tea.KeyMsg{Type: tea.KeyUp})
+		m = apply(m, tea.KeyPressMsg{Code: tea.KeyUp})
 	}
 
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "Keyboard shortcuts") {
 		t.Fatal("expected to scroll back to top")
 	}
@@ -98,16 +99,16 @@ func TestHelpOverlay_PgDownPgUp(t *testing.T) {
 	m = apply(m, tea.WindowSizeMsg{Width: 80, Height: 10})
 	m.OpenHelpOverlay()
 
-	m = apply(m, tea.KeyMsg{Type: tea.KeyPgDown})
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyPgDown})
 
-	view := m.View()
+	view := m.View().Content
 	if strings.Contains(view, "Keyboard shortcuts") {
 		t.Fatal("expected PgDown to scroll past top")
 	}
 
-	m = apply(m, tea.KeyMsg{Type: tea.KeyPgUp})
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyPgUp})
 
-	view = m.View()
+	view = m.View().Content
 	if !strings.Contains(view, "Keyboard shortcuts") {
 		t.Fatal("expected PgUp to scroll back to top")
 	}
@@ -119,7 +120,7 @@ func TestHelpOverlay_EndIndicator_WhenFits(t *testing.T) {
 	m = apply(m, tea.WindowSizeMsg{Width: 80, Height: 60})
 	m.OpenHelpOverlay()
 
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "--END--") {
 		t.Fatal("expected --END-- when all content fits")
 	}
@@ -129,7 +130,7 @@ func TestHelpOverlay_ShowsCopyKeybinding(t *testing.T) {
 	m := newSized()
 	m.OpenHelpOverlay()
 
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "Ctrl+Y        Copy selected entry to clipboard") {
 		t.Fatal("expected copy keybinding in help overlay")
 	}
@@ -142,10 +143,10 @@ func TestHelpOverlay_EndIndicator_WhenScrolledToBottom(t *testing.T) {
 
 	// Scroll to the very bottom.
 	for i := 0; i < 50; i++ {
-		m = apply(m, tea.KeyMsg{Type: tea.KeyDown})
+		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "--END--") {
 		t.Fatal("expected --END-- when scrolled to bottom")
 	}
@@ -154,7 +155,7 @@ func TestHelpOverlay_EndIndicator_WhenScrolledToBottom(t *testing.T) {
 func TestHelpOverlay_ListsExternalEditorOnCtrlG(t *testing.T) {
 	m := newSized()
 	m.OpenHelpOverlay()
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "Ctrl+G        Open external editor") {
 		t.Errorf("help should list Ctrl+G for the external editor:\n%s", view)
 	}

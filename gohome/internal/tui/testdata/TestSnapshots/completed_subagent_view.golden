@@ -1,11 +1,11 @@
-Session:  main  Subagent sessions 1/1: investigate 
-  ! Subagent session sub-1
+Session:  main [m [m[1mSubagent sessions 1/1: investigate[m[m [m
+  [m![m [mSubagent session sub-1[m
 
-  > investigate
+  [m[1m>[m[m [minvestigate[m[m                                                                 [m
 
-  ● Subagent result text.
+  [m●[m Subagent result text.
 
-› ● returned
-    └ Subagent result text.
-[Session complete]
-sub-1 · ? · ░░░░░░░░░░ 0/128.0k (0%)                                      ← back
+[m[1m›[m[m [m●[m[m [1mreturned[m[m                                                                    [m
+[m    [m└[m[m Subagent result text.                                                     [m
+[m[Session complete][m
+[msub-1 · ? · [m░░░░░░░░░░[m 0/128.0k (0%)                                      ← back[m

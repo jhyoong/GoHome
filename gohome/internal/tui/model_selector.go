@@ -3,7 +3,7 @@ package tui
 import (
 	"sort"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
@@ -60,6 +60,9 @@ func (ms *ModelSelectorComponent) Render(width int) []string {
 	return ms.list.Render(width)
 }
 
-func (ms *ModelSelectorComponent) HandleInput(msg tea.KeyMsg) tea.Cmd {
+func (ms *ModelSelectorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	return ms.list.HandleInput(msg)
 }
+
+// HandlePaste adds pasted text to the filter, as if it were typed.
+func (ms *ModelSelectorComponent) HandlePaste(text string) { ms.list.HandlePaste(text) }

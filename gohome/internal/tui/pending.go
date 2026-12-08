@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
 
 var pendingStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Italic(true)

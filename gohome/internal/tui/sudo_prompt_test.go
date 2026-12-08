@@ -6,11 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
+	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
 func newSudoTestModel() *Model {
@@ -35,11 +36,11 @@ func sendSudoReq(m *Model, sessionID, command string) chan guard.ApprovalDecisio
 	return ch
 }
 
-func pressKey(m *Model, k tea.KeyType) { m.Update(tea.KeyMsg{Type: k}) }
+func pressKey(m *Model, k tea.KeyPressMsg) { m.Update(k) }
 
 func typeRunes(m *Model, s string) {
 	for _, r := range s {
-		m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		m.Update(tuitest.Text(string(r)))
 	}
 }
 
@@ -81,12 +82,12 @@ func TestSudo_PasswordStageAcceptsAllKeys(t *testing.T) {
 	typeRunes(m, "1")
 
 	typeRunes(m, "1v4e")
-	pressKey(m, tea.KeyUp)
-	pressKey(m, tea.KeyDown)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyUp})
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	typeRunes(m, "23")
 	requireNoReply(t, ch)
 
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	dec := requireReply(t, ch)
 	if dec.Outcome != guard.AllowOnce {
 		t.Errorf("outcome: got %q, want AllowOnce", dec.Outcome)
@@ -101,8 +102,8 @@ func TestSudo_PasswordStagePaste(t *testing.T) {
 	ch := sendSudoReq(m, "main", "sudo true")
 	typeRunes(m, "1")
 
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("pa55word"), Paste: true})
-	pressKey(m, tea.KeyEnter)
+	m.Update(tea.PasteMsg{Content: "pa55word"})
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	if dec := requireReply(t, ch); dec.SudoPassword != "pa55word" {
 		t.Errorf("password: got %q, want pa55word", dec.SudoPassword)
@@ -115,7 +116,7 @@ func TestSudo_EscReturnsToMenu(t *testing.T) {
 	typeRunes(m, "1")
 	typeRunes(m, "abc")
 
-	pressKey(m, tea.KeyEsc)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEsc})
 
 	requireNoReply(t, ch)
 	if m.activeApproval == nil || m.activeApproval.sudoStage {
@@ -138,7 +139,7 @@ func TestSudo_CtrlCDeniesInPasswordStage(t *testing.T) {
 	typeRunes(m, "1")
 	typeRunes(m, "secret")
 
-	pressKey(m, tea.KeyCtrlC)
+	pressKey(m, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 
 	dec := requireReply(t, ch)
 	if dec.Outcome != guard.Deny {
@@ -154,7 +155,7 @@ func TestSudo_EmptyPasswordShowsError(t *testing.T) {
 	ch := sendSudoReq(m, "main", "sudo true")
 	typeRunes(m, "1")
 
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	requireNoReply(t, ch)
 	if m.activeApproval.sudoErr != "Password required" {
@@ -171,7 +172,7 @@ func TestSudo_AllowAlwaysKeepsPattern(t *testing.T) {
 	ch := sendSudoReq(m, "main", "sudo true")
 	typeRunes(m, "2")
 	typeRunes(m, "pw")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	dec := requireReply(t, ch)
 	if dec.Outcome != guard.AllowAlways {
@@ -189,7 +190,7 @@ func TestSudo_ArrowEnterOpensPasswordStage(t *testing.T) {
 	m := newSudoTestModel()
 	ch := sendSudoReq(m, "main", "sudo true")
 
-	pressKey(m, tea.KeyEnter) // default selection is Allow once
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter}) // default selection is Allow once
 
 	requireNoReply(t, ch)
 	if !m.activeApproval.sudoStage {
@@ -203,8 +204,8 @@ func TestSudo_PgUpInPasswordStageDoesNotTouchField(t *testing.T) {
 	typeRunes(m, "1")
 	typeRunes(m, "ab")
 
-	pressKey(m, tea.KeyPgUp)
-	pressKey(m, tea.KeyPgDown)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyPgUp})
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyPgDown})
 
 	if v := m.activeApproval.passwordInput.Value(); v != "ab" {
 		t.Errorf("password: got %q, want ab", v)
@@ -215,14 +216,14 @@ func TestSudo_DialogRender(t *testing.T) {
 	m := newSudoTestModel()
 	sendSudoReq(m, "main", "sudo apt install vim")
 
-	menu := StripAnsi(m.View())
+	menu := StripAnsi(m.View().Content)
 	if strings.Contains(menu, "Password:") {
 		t.Error("menu stage should not show the password field")
 	}
 
 	typeRunes(m, "1")
 	typeRunes(m, "abc")
-	view := StripAnsi(m.View())
+	view := StripAnsi(m.View().Content)
 	for _, want := range []string{
 		"SUDO PASSWORD REQUIRED",
 		"sudo apt install vim",
@@ -244,7 +245,7 @@ func TestSudo_DialogShowsSubagentLabel(t *testing.T) {
 	sendSudoReq(m, "sub-1", "sudo true")
 	typeRunes(m, "1")
 
-	if view := StripAnsi(m.View()); !strings.Contains(view, "[sub-1] SUDO PASSWORD REQUIRED") {
+	if view := StripAnsi(m.View().Content); !strings.Contains(view, "[sub-1] SUDO PASSWORD REQUIRED") {
 		t.Errorf("missing subagent label:\n%s", view)
 	}
 }
@@ -253,9 +254,9 @@ func TestSudo_DialogShowsError(t *testing.T) {
 	m := newSudoTestModel()
 	sendSudoReq(m, "main", "sudo true")
 	typeRunes(m, "1")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if view := StripAnsi(m.View()); !strings.Contains(view, "Password required") {
+	if view := StripAnsi(m.View().Content); !strings.Contains(view, "Password required") {
 		t.Errorf("missing error line:\n%s", view)
 	}
 }
@@ -299,7 +300,7 @@ func TestSudo_LongCommandWrapsToContentWidth(t *testing.T) {
 	sendSudoReq(m, "main", short)
 	typeRunes(m, "1")
 	// Short command: header + 1 cmd line + blank + password + err + hint + 2 borders.
-	if h := dialogHeight(t, StripAnsi(m.View())); h != 8 {
+	if h := dialogHeight(t, StripAnsi(m.View().Content)); h != 8 {
 		t.Fatalf("short command dialog height = %d, want 8", h)
 	}
 
@@ -307,14 +308,14 @@ func TestSudo_LongCommandWrapsToContentWidth(t *testing.T) {
 		m := newSudoTestModel()
 		sendSudoReq(m, "main", cmd)
 
-		menu := StripAnsi(m.View())
+		menu := StripAnsi(m.View().Content)
 		requireMaxWidth(t, menu, 80)
 		if !strings.Contains(menu, "(v to expand)") {
 			t.Errorf("menu stage should be truncated:\n%s", menu)
 		}
 
 		typeRunes(m, "1")
-		view := StripAnsi(m.View())
+		view := StripAnsi(m.View().Content)
 		requireMaxWidth(t, view, 80)
 		// Command capped at 3 lines: 2 more than the short command.
 		if h := dialogHeight(t, view); h != 10 {
@@ -330,9 +331,9 @@ func TestSudo_LongPasswordStaysOnOneLine(t *testing.T) {
 	m := newSudoTestModel()
 	sendSudoReq(m, "main", "sudo true")
 	typeRunes(m, "1")
-	before := dialogHeight(t, StripAnsi(m.View()))
+	before := dialogHeight(t, StripAnsi(m.View().Content))
 	typeRunes(m, strings.Repeat("p", 200))
-	view := StripAnsi(m.View())
+	view := StripAnsi(m.View().Content)
 	requireMaxWidth(t, view, 80)
 	if h := dialogHeight(t, view); h != before {
 		t.Errorf("dialog height changed from %d to %d with a long password", before, h)
@@ -344,7 +345,7 @@ func enterSudoPassword(t *testing.T, m *Model, command, password string) guard.A
 	ch := sendSudoReq(m, "main", command)
 	typeRunes(m, "1")
 	typeRunes(m, password)
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	return requireReply(t, ch)
 }
 
@@ -524,7 +525,7 @@ func TestSudo_QueuedApprovalStartsFresh(t *testing.T) {
 
 	typeRunes(m, "1")
 	typeRunes(m, "pw")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	requireReply(t, ch1)
 
 	requireNoReply(t, ch2)
@@ -561,7 +562,7 @@ func TestViewFitsWindowWithApprovals(t *testing.T) {
 
 				check := func(stage string) {
 					t.Helper()
-					view := m.View()
+					view := m.View().Content
 					lines := strings.Count(view, "\n") + 1
 					if lines > 24 {
 						t.Errorf("%s: view has %d lines, window is 24", stage, lines)
@@ -616,7 +617,7 @@ func TestSudoPasswordOnly_EnterReplies(t *testing.T) {
 	ch := sendPasswordOnlyReq(m, "main", "sudo apt update")
 
 	typeRunes(m, "secret")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	dec := requireReply(t, ch)
 	if dec.Outcome != guard.AllowOnce || dec.SudoPassword != "secret" {
@@ -632,7 +633,7 @@ func TestSudoPasswordOnly_EscDenies(t *testing.T) {
 	ch := sendPasswordOnlyReq(m, "main", "sudo apt update")
 	typeRunes(m, "abc")
 
-	pressKey(m, tea.KeyEsc)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEsc})
 
 	dec := requireReply(t, ch)
 	if dec.Outcome != guard.Deny {
@@ -676,7 +677,7 @@ func TestSudoPasswordOnly_CacheOnEmptyAsksAndCaches(t *testing.T) {
 	}
 
 	typeRunes(m, "pw")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	requireReply(t, ch)
 	if m.sudoPasswordCache != "pw" {
 		t.Errorf("cache: got %q, want pw", m.sudoPasswordCache)
@@ -686,7 +687,7 @@ func TestSudoPasswordOnly_CacheOnEmptyAsksAndCaches(t *testing.T) {
 func TestSudoPasswordOnly_DialogHint(t *testing.T) {
 	m := newSudoTestModel()
 	sendPasswordOnlyReq(m, "main", "sudo apt update")
-	view := StripAnsi(m.View())
+	view := StripAnsi(m.View().Content)
 	if !strings.Contains(view, "Enter: run | Esc: deny") {
 		t.Errorf("password-only hint missing:\n%s", view)
 	}
@@ -697,7 +698,7 @@ func TestSudoPasswordOnly_DialogHint(t *testing.T) {
 	m2 := newSudoTestModel()
 	sendSudoReq(m2, "main", "sudo apt update")
 	typeRunes(m2, "1")
-	if view := StripAnsi(m2.View()); !strings.Contains(view, "Enter: run | Esc: back | Ctrl+C: deny") {
+	if view := StripAnsi(m2.View().Content); !strings.Contains(view, "Enter: run | Esc: back | Ctrl+C: deny") {
 		t.Errorf("normal hint missing:\n%s", view)
 	}
 }
@@ -716,7 +717,7 @@ func TestSudoPasswordOnly_QueuedOpensInPasswordStage(t *testing.T) {
 		t.Fatal("expected queued password-only request in password stage")
 	}
 	typeRunes(m, "pw")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if dec := requireReply(t, ch2); dec.Outcome != guard.AllowOnce || dec.SudoPassword != "pw" {
 		t.Errorf("got %+v, want AllowOnce with pw", dec)
 	}
@@ -731,7 +732,7 @@ func TestSudoPasswordOnly_QueuedUsesCacheFilledWhileWaiting(t *testing.T) {
 
 	typeRunes(m, "1")
 	typeRunes(m, "pw")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	requireReply(t, chA)
 
 	dec := requireReply(t, chB)
@@ -755,7 +756,7 @@ func TestSudoPasswordOnly_TabExpandsFullCommand(t *testing.T) {
 	if strings.Contains(collapsed, "echo three") {
 		t.Fatal("collapsed dialog should cap the command")
 	}
-	pressKey(m, tea.KeyTab)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyTab})
 	expanded := renderSudoDialog(m.activeApproval, 80, 0, "main")
 	if !strings.Contains(expanded, "echo three") {
 		t.Errorf("expanded dialog should show every line:\n%s", expanded)

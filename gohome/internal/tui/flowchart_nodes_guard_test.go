@@ -1,10 +1,11 @@
 package tui_test
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
+	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
 var (
@@ -190,10 +191,10 @@ func fcCachedSudo(req guard.ApprovalRequest) func(*tui.Model) *tui.Model {
 }
 
 // fcRunes is a key message typing s.
-func fcRunes(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
+func fcRunes(s string) tea.KeyPressMsg { return tuitest.Text(s) }
 
 var (
-	fcKeyUp    = tea.KeyMsg{Type: tea.KeyUp}
-	fcKeyDown  = tea.KeyMsg{Type: tea.KeyDown}
-	fcKeyEnter = tea.KeyMsg{Type: tea.KeyEnter}
+	fcKeyUp    = tea.KeyPressMsg{Code: tea.KeyUp}
+	fcKeyDown  = tea.KeyPressMsg{Code: tea.KeyDown}
+	fcKeyEnter = tea.KeyPressMsg{Code: tea.KeyEnter}
 )

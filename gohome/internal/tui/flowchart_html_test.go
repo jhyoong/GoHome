@@ -8,9 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
-	"github.com/muesli/termenv"
 )
 
 func TestMermaidLabelEscaping(t *testing.T) {
@@ -207,9 +205,6 @@ func areaMermaid(area string, nodes []fcNode, edges []fcEdge) string {
 // flowchartHTML renders the whole page: overview, one diagram per area, then
 // every screen in full color.
 func flowchartHTML(nodes []fcNode, edges []fcEdge) string {
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	defer lipgloss.SetColorProfile(termenv.Ascii)
-
 	var sb strings.Builder
 	sb.WriteString(`<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>gohome event flow</title>
@@ -235,7 +230,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
 		if n.Screen == nil {
 			continue
 		}
-		view := n.Screen.Build(fcModel(n.Screen.height())).View()
+		view := n.Screen.Build(fcModel(n.Screen.height())).View().Content
 		anchor := ""
 		if n.Anchor != "" {
 			anchor = " · <code>" + htmlEscape(n.Anchor) + "</code>"

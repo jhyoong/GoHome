@@ -5,7 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
+	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
 func threeItems() []SelectItem {
@@ -55,7 +56,7 @@ func TestSelectListDescriptionHiddenWhenNarrow(t *testing.T) {
 
 func TestSelectListMoveDown(t *testing.T) {
 	sl := NewSelectList(threeItems(), nil)
-	sl.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
+	sl.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
 	if sl.selected != 1 {
 		t.Errorf("after down, selected=%d, want 1", sl.selected)
 	}
@@ -63,7 +64,7 @@ func TestSelectListMoveDown(t *testing.T) {
 
 func TestSelectListMoveUpWraps(t *testing.T) {
 	sl := NewSelectList(threeItems(), nil)
-	sl.HandleInput(tea.KeyMsg{Type: tea.KeyUp})
+	sl.HandleInput(tea.KeyPressMsg{Code: tea.KeyUp})
 	if sl.selected != 2 {
 		t.Errorf("after up from 0, selected=%d, want 2 (wrap)", sl.selected)
 	}
@@ -72,7 +73,7 @@ func TestSelectListMoveUpWraps(t *testing.T) {
 func TestSelectListMoveDownWraps(t *testing.T) {
 	sl := NewSelectList(threeItems(), nil)
 	sl.selected = 2
-	sl.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
+	sl.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
 	if sl.selected != 0 {
 		t.Errorf("after down from last, selected=%d, want 0 (wrap)", sl.selected)
 	}
@@ -82,8 +83,8 @@ func TestSelectListEnterCallsOnSelect(t *testing.T) {
 	var got SelectItem
 	sl := NewSelectList(threeItems(), nil)
 	sl.onSelect = func(item SelectItem) { got = item }
-	sl.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
-	sl.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
+	sl.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
+	sl.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if got.Value != "b" {
 		t.Errorf("onSelect got %q, want 'b'", got.Value)
 	}
@@ -93,7 +94,7 @@ func TestSelectListEscapeCallsOnCancel(t *testing.T) {
 	called := false
 	sl := NewSelectList(threeItems(), nil)
 	sl.onCancel = func() { called = true }
-	sl.HandleInput(tea.KeyMsg{Type: tea.KeyEsc})
+	sl.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if !called {
 		t.Error("onCancel should have been called")
 	}
@@ -101,8 +102,8 @@ func TestSelectListEscapeCallsOnCancel(t *testing.T) {
 
 func TestSelectListFilterByQuery(t *testing.T) {
 	sl := NewSelectList(threeItems(), nil)
-	sl.HandleInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'b'}})
-	sl.HandleInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
+	sl.HandleInput(tuitest.Text("b"))
+	sl.HandleInput(tuitest.Text("e"))
 	if len(sl.filtered) != 1 {
 		t.Fatalf("filter 'be' should match 1 item, got %d", len(sl.filtered))
 	}
@@ -113,11 +114,11 @@ func TestSelectListFilterByQuery(t *testing.T) {
 
 func TestSelectListBackspaceClearsFilter(t *testing.T) {
 	sl := NewSelectList(threeItems(), nil)
-	sl.HandleInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'z'}})
+	sl.HandleInput(tuitest.Text("z"))
 	if len(sl.filtered) != 0 {
 		t.Fatalf("filter 'z' should match 0 items, got %d", len(sl.filtered))
 	}
-	sl.HandleInput(tea.KeyMsg{Type: tea.KeyBackspace})
+	sl.HandleInput(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	if len(sl.filtered) != 3 {
 		t.Errorf("after backspace, should show all 3 items, got %d", len(sl.filtered))
 	}
@@ -137,9 +138,9 @@ func TestSelectListScrollIndicator(t *testing.T) {
 	}
 }
 
-var ctrlD = tea.KeyMsg{Type: tea.KeyCtrlD}
+var ctrlD = tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}
 
-func runeKey(r rune) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}} }
+func runeKey(r rune) tea.KeyPressMsg { return tuitest.Text(string(r)) }
 
 func TestSelectListDeleteConfirmation(t *testing.T) {
 	deleted := ""
@@ -215,7 +216,7 @@ func TestSelectListDFiltersWithEmptyQuery(t *testing.T) {
 func TestSelectListBackspaceRemovesRune(t *testing.T) {
 	sl := NewSelectList(threeItems(), nil)
 	sl.SetQuery("caf\u00e9")
-	sl.HandleInput(tea.KeyMsg{Type: tea.KeyBackspace})
+	sl.HandleInput(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	if sl.query != "caf" {
 		t.Errorf("query = %q, want %q", sl.query, "caf")
 	}

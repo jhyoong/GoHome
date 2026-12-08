@@ -7,9 +7,8 @@ import (
 	"strings"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/atotto/clipboard"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
@@ -20,8 +19,8 @@ const steerPendingMsg = "Message pending: the model reads it after the current s
 
 // handleKeyMsg is the top-level key dispatch. It implements a priority cascade:
 // Ctrl+C, approval mode, activeModal, then normal editing/navigation keys.
-func (m *Model) handleKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	if msg.Type == tea.KeyCtrlC {
+func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if msg.String() == "ctrl+c" {
 		return m.handleCtrlC()
 	}
 	if m.activeApproval != nil {
@@ -62,17 +61,16 @@ func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
 }
 
 // handleNormalKey handles key presses in normal (non-modal) editing mode.
-// This covers session focus switching, page scrolling, tab completion,
-// enter/submit, external editor, file search navigation, timeline cursor,
-// clipboard copy, and editor text input with @-query file search.
-func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+// The Esc rules come first. Every other key goes to one function.
+func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	key := msg.String()
 	// Esc closes the file popup before it can count towards cancelling a run.
-	if msg.Type == tea.KeyEsc && m.fileSearching && m.fileSearch.visible {
+	if key == "esc" && m.fileSearching && m.fileSearch.visible {
 		m.fileSearching = false
 		m.fileSearch.Hide()
 		return m, nil
 	}
-	if msg.Type == tea.KeyEsc && m.spinner.Active() {
+	if key == "esc" && m.spinner.Active() {
 		// Cancelling needs two presses within 500ms to avoid accidents.
 		now := time.Now()
 		if now.Sub(m.lastEsc) < 500*time.Millisecond {
@@ -85,253 +83,207 @@ func (m *Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	var cmds []tea.Cmd
-
-	switch msg.Type {
+	var cmd tea.Cmd
+	switch key {
 	// macOS keeps Ctrl+Left/Right for switching Spaces, so Ctrl+Shift+Left/Right
 	// does the same.
-	case tea.KeyCtrlRight, tea.KeyCtrlShiftRight:
+	case "ctrl+right", "ctrl+shift+right":
 		m.focusNext()
-	case tea.KeyCtrlLeft, tea.KeyCtrlShiftLeft:
+	case "ctrl+left", "ctrl+shift+left":
 		m.focusPrev()
-	case tea.KeyShiftTab:
+	case "shift+tab":
 		m.toggleAuto()
-		return m, nil
-	case tea.KeyCtrlH:
+	case "ctrl+h":
 		m.openHelpOverlay()
-		return m, nil
-	case tea.KeyPgUp:
-		scrollAmt := m.chat.maxHeight / 2
-		if scrollAmt < 1 {
-			scrollAmt = 1
+	case "pgup":
+		m.scrollPage(false)
+	case "pgdown":
+		m.scrollPage(true)
+	case "tab":
+		if !m.completeSlash() {
+			m.confirmFileSearch()
 		}
-		m.chat.DisableAutoScroll(m.winW)
-		m.chat.ScrollUp(scrollAmt)
-	case tea.KeyPgDown:
-		scrollAmt := m.chat.maxHeight / 2
-		if scrollAmt < 1 {
-			scrollAmt = 1
-		}
-		m.chat.DisableAutoScroll(m.winW)
-		m.chat.ScrollDown(scrollAmt)
-		m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
-	case tea.KeyTab:
-		if m.completeSlash() {
-			return m, nil
-		}
-		if m.confirmFileSearch() {
-			return m, nil
-		}
-	case tea.KeyEnter:
-		if msg.Alt {
-			m.editor.InsertNewline()
-		} else {
-			if m.confirmFileSearch() {
-				return m, nil
-			}
-			text := strings.TrimSpace(m.editor.Value())
-			if text == "" {
-				sv, ok := m.sessions[m.focused]
-				if ok && m.cursor >= 0 && m.cursor < len(sv.Timeline) {
-					entry := &sv.Timeline[m.cursor]
-					if entry.Kind == KindTool && entry.ToolName == "subagent" {
-						// A subagent line opens its child's view.
-						if _, ok := m.sessions[entry.ChildSessionID]; ok && entry.ChildSessionID != "" {
-							m.setFocus(entry.ChildSessionID)
-						} else if st, _ := m.subagentStateOf(m.focused, entry); st == stateWaiting {
-							m.statusMsg = "This subagent has not started yet"
-						} else {
-							m.statusMsg = "This subagent did not start"
-						}
-					} else if entry.Kind == KindTool || entry.Kind == KindThinking {
-						m.chat.DisableAutoScroll(m.winW)
-						entry.Expanded = !entry.Expanded
-						m.rebuildViewport()
-					}
-				}
-			} else if isSlashCommand(text) {
-				cmd := m.handleSlashCommand(text)
-				m.editor.SetValue("")
-				m.chat.ScrollToBottom()
-				m.rebuildViewport()
-				if cmd != nil {
-					cmds = append(cmds, cmd)
-				}
-			} else {
-				sv := m.getOrCreateSession(m.focused, 0)
-				if sv.Completed {
-					m.statusMsg = "Session complete"
-					m.editor.SetValue("")
-				} else if sv.Depth > 0 && sv.InFlight && m.childSteerCh != nil {
-					// The view of the running subagent steers that subagent
-					// (ADR-002). Only one steer waits at a time. It stays
-					// pending until the agent reports it delivered.
-					sent := false
-					if sv.PendingSteer == "" {
-						select {
-						case m.childSteerCh <- text:
-							sent = true
-						default:
-						}
-					}
-					if sent {
-						sv.PendingSteer = text
-						m.editor.SetValue("")
-						m.statusMsg = steerPendingMsg
-					} else {
-						m.statusMsg = "A message is already waiting for the subagent"
-					}
-				} else if sv.Depth > 0 || sv.ID != m.mainID {
-					// Finished subagent views and the main view of a replaced
-					// session are read-only; keep the text so the user can
-					// send it from the current main session.
-					m.statusMsg = "switch to the main session to send"
-				} else if sv.InFlight {
-					sent := false
-					if m.steerCh != nil && sv.PendingSteer == "" {
-						select {
-						case m.steerCh <- text:
-							sent = true
-						default:
-						}
-					}
-					if sent {
-						// Shown below the chat until the agent reads it, so
-						// it does not split the reply that is streaming.
-						sv.PendingSteer = text
-						m.editor.SetValue("")
-						m.statusMsg = steerPendingMsg
-					} else if len(m.pendingMessages) >= 10 {
-						m.statusMsg = "Message queue full (10)"
-					} else {
-						m.pendingMessages = append(m.pendingMessages, text)
-						m.editor.SetValue("")
-					}
-				} else {
-					sv.Timeline = append(sv.Timeline, TimelineEntry{
-						Kind: KindUser,
-						Text: text,
-					})
-					sv.InFlight = true
-					m.mainRuns++
-					m.editor.SetValue("")
-					m.statusMsg = ""
-					m.cursor = len(sv.Timeline) - 1
-					m.chat.ScrollToBottom()
-					m.rebuildViewport()
-					sv.activity.apply(agent.Event{Kind: agent.EventSending}, m.now())
-					m.spinner.Start("Sending...")
-					m.spinner.SetOnCancel(m.cancelRun)
-					cmds = append(cmds, m.spinnerTickCmd())
-					cmds = append(cmds, m.sendInputCmd(text))
-				}
-			}
-			// The editor is cleared only when the text was taken.
-			if text != "" && m.editor.Value() == "" {
-				m.editor.AddHistory(text)
-			}
-		}
-		return m, tea.Batch(cmds...)
-	case tea.KeyCtrlD:
-		if len(m.pendingMessages) > 0 {
-			m.pendingMessages = m.pendingMessages[:len(m.pendingMessages)-1]
-			m.statusMsg = fmt.Sprintf("Removed last queued message (%d remaining)", len(m.pendingMessages))
-		}
-		return m, nil
-	case tea.KeyCtrlG:
-		return m, m.openExternalEditor()
-	case tea.KeyCtrlP:
+	case "enter", "alt+enter", "shift+enter":
+		cmd = m.handleEnter(msg)
+	case "ctrl+d":
+		m.removeLastQueued()
+	case "ctrl+g":
+		cmd = m.openExternalEditor()
+	case "ctrl+p":
 		m.editor.HistoryPrev()
-		return m, nil
-	case tea.KeyCtrlN:
+	case "ctrl+n":
 		m.editor.HistoryNext()
-		return m, nil
 	default:
-		// File search navigation intercepts arrow keys.
-		if m.fileSearching && m.fileSearch.visible {
-			if msg.Type == tea.KeyUp {
-				m.fileSearch.MoveUp()
-				return m, nil
-			}
-			if msg.Type == tea.KeyDown {
-				m.fileSearch.MoveDown()
-				return m, nil
-			}
-		}
-		// Timeline cursor navigation when editor is empty.
-		if strings.TrimSpace(m.editor.Value()) == "" {
-			if msg.Type == tea.KeyCtrlY {
-				sv, ok := m.sessions[m.focused]
-				if ok && m.cursor >= 0 && m.cursor < len(sv.Timeline) {
-					text := timelineEntryText(sv.Timeline[m.cursor])
-					if err := clipboard.WriteAll(text); err != nil {
-						m.statusMsg = fmt.Sprintf("Copy failed: %v", err)
-					} else {
-						m.statusMsg = "Copied to clipboard"
-					}
-					return m, nil
-				}
-			}
-			// Left goes back to the parent from a child view. The editor
-			// has nowhere to move on an empty line, so the key is free.
-			if msg.Type == tea.KeyLeft {
-				if sv, ok := m.sessions[m.focused]; ok && sv.Depth > 0 {
-					m.focusParent()
-					return m, nil
-				}
-			}
-			if msg.Type == tea.KeyUp {
-				if m.cursor > 0 {
-					m.cursor--
-					m.rebuildViewport()
-					m.syncChatHeight()
-					m.chat.EnsureCursorVisible(m.winW)
-				} else if m.cursor == 0 {
-					sv, ok := m.sessions[m.focused]
-					if ok && len(sv.Timeline) > 0 && m.chat.entryLineCount(&sv.Timeline[0], m.winW) > m.chat.maxHeight {
-						m.chat.ScrollUp(1)
-					}
-				}
-				return m, nil
-			}
-			if msg.Type == tea.KeyDown {
-				sv, ok := m.sessions[m.focused]
-				if ok && m.cursor < len(sv.Timeline)-1 {
-					m.cursor++
-					m.rebuildViewport()
-					m.syncChatHeight()
-					m.chat.EnsureCursorVisible(m.winW)
-					if m.cursor == len(sv.Timeline)-1 {
-						m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
-					}
-				} else if ok && m.cursor >= 0 && m.cursor < len(sv.Timeline) {
-					if m.chat.entryLineCount(&sv.Timeline[m.cursor], m.winW) > m.chat.maxHeight {
-						m.chat.DisableAutoScroll(m.winW)
-						m.chat.ScrollDown(1)
-						m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
-					}
-				}
-				return m, nil
-			}
-		}
-		cmd := m.editor.HandleInput(msg)
-		if cmd != nil {
-			cmds = append(cmds, cmd)
-		}
-		// Check for @-prefix file search.
-		if q, ok := m.extractAtQuery(); ok && q != m.fileSearch.query {
-			m.fileSearching = true
-			m.fileSearch.query = q
-			m.fileSearch.selected = 0
-			m.fileSearch.offset = 0
-			cmds = append(cmds, debounceFileSearch(q))
-		} else if !ok && m.fileSearching {
-			m.fileSearching = false
-			m.fileSearch.Hide()
+		cmd = m.handleEditorKey(msg)
+	}
+	return m, cmd
+}
+
+// removeLastQueued drops the newest queued message.
+func (m *Model) removeLastQueued() {
+	if len(m.pendingMessages) > 0 {
+		m.pendingMessages = m.pendingMessages[:len(m.pendingMessages)-1]
+		m.statusMsg = fmt.Sprintf("Removed last queued message (%d remaining)", len(m.pendingMessages))
+	}
+}
+
+// handleEditorKey handles keys that no shortcut took: file search arrows,
+// timeline keys while the editor is empty, and editor text input.
+func (m *Model) handleEditorKey(msg tea.KeyPressMsg) tea.Cmd {
+	if m.fileSearching && m.fileSearch.visible {
+		switch msg.String() {
+		case "up":
+			m.fileSearch.MoveUp()
+			return nil
+		case "down":
+			m.fileSearch.MoveDown()
+			return nil
 		}
 	}
+	if m.handleTimelineKey(msg) {
+		return nil
+	}
+	cmds := []tea.Cmd{m.editor.HandleInput(msg), m.updateFileSearch()}
+	return tea.Batch(cmds...)
+}
 
-	return m, tea.Batch(cmds...)
+// handleTimelineKey handles Ctrl+Y (copy), Left (back to the parent view) and
+// Up/Down (move the cursor) while the editor is empty. It returns true when
+// it used the key.
+func (m *Model) handleTimelineKey(msg tea.KeyPressMsg) bool {
+	if strings.TrimSpace(m.editor.Value()) != "" {
+		return false
+	}
+	sv, ok := m.sessions[m.focused]
+	switch msg.String() {
+	case "ctrl+y":
+		if !ok || m.cursor < 0 || m.cursor >= len(sv.Timeline) {
+			return false
+		}
+		if err := clipboard.WriteAll(timelineEntryText(sv.Timeline[m.cursor])); err != nil {
+			m.statusMsg = fmt.Sprintf("Copy failed: %v", err)
+		} else {
+			m.statusMsg = "Copied to clipboard"
+		}
+		return true
+	case "left":
+		// The editor has nowhere to move on an empty line, so the key is free.
+		if !ok || sv.Depth == 0 {
+			return false
+		}
+		m.focusParent()
+		return true
+	case "up":
+		if !m.moveCursor(-1) && ok && m.cursor >= 0 && m.cursor < len(sv.Timeline) &&
+			m.chat.entryLineCount(&sv.Timeline[m.cursor], m.winW) > m.chat.maxHeight {
+			m.chat.ScrollUp(1)
+		}
+		return true
+	case "down":
+		if !m.moveCursor(1) && ok && m.cursor >= 0 && m.cursor < len(sv.Timeline) &&
+			m.chat.entryLineCount(&sv.Timeline[m.cursor], m.winW) > m.chat.maxHeight {
+			m.chat.DisableAutoScroll(m.winW)
+			m.chat.ScrollDown(1)
+			m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
+		}
+		return true
+	}
+	return false
+}
+
+// moveCursor moves the cursor to the nearest entry in the direction of delta
+// (-1 up, 1 down) that draws at least one line. It returns false and leaves
+// the cursor in place when there is none.
+func (m *Model) moveCursor(delta int) bool {
+	sv, ok := m.sessions[m.focused]
+	if !ok {
+		return false
+	}
+	for i := m.cursor + delta; i >= 0 && i < len(sv.Timeline); i += delta {
+		if m.chat.entryLineCount(&sv.Timeline[i], m.winW) == 0 {
+			continue
+		}
+		m.cursor = i
+		m.rebuildViewport()
+		m.syncChatHeight()
+		m.chat.EnsureCursorVisible(m.winW)
+		if delta > 0 && m.noneDrawAfter(sv, i) {
+			m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
+		}
+		return true
+	}
+	return false
+}
+
+// noneDrawAfter reports whether no entry after index i draws a line.
+func (m *Model) noneDrawAfter(sv *SessionView, i int) bool {
+	for j := i + 1; j < len(sv.Timeline); j++ {
+		if m.chat.entryLineCount(&sv.Timeline[j], m.winW) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// scrollPage scrolls the chat by half a page.
+func (m *Model) scrollPage(down bool) {
+	amt := m.chat.maxHeight / 2
+	if amt < 1 {
+		amt = 1
+	}
+	m.chat.DisableAutoScroll(m.winW)
+	if !down {
+		m.chat.ScrollUp(amt)
+		return
+	}
+	m.chat.ScrollDown(amt)
+	m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
+}
+
+// updateFileSearch checks the editor for an @-prefix file search query after
+// the text changed. It starts a search when the query is new and closes the
+// popup when there is no query.
+func (m *Model) updateFileSearch() tea.Cmd {
+	if q, ok := m.extractAtQuery(); ok && q != m.fileSearch.query {
+		m.fileSearching = true
+		m.fileSearch.query = q
+		m.fileSearch.selected = 0
+		m.fileSearch.offset = 0
+		return debounceFileSearch(q)
+	} else if !ok && m.fileSearching {
+		m.fileSearching = false
+		m.fileSearch.Hide()
+	}
+	return nil
+}
+
+// handlePaste routes pasted text. While the approval prompt is open, it goes
+// to the focused text field, or is dropped when no field is focused. An open
+// modal gets it if it accepts pastes. Otherwise it goes to the editor.
+func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
+	if ap := m.activeApproval; ap != nil {
+		var cmd tea.Cmd
+		// Same order as handleApprovalKey.
+		switch {
+		case ap.sudoStage:
+			ap.sudoErr = ""
+			ap.passwordInput, cmd = ap.passwordInput.Update(msg)
+		case ap.steering:
+			ap.steerInput, cmd = ap.steerInput.Update(msg)
+		case ap.editing:
+			ap.patternErr = ""
+			ap.patternInput, cmd = ap.patternInput.Update(msg)
+		}
+		return cmd
+	}
+	if m.activeModal != nil {
+		if p, ok := m.activeModal.(Paster); ok {
+			p.HandlePaste(msg.Content)
+		}
+		return nil
+	}
+	m.editor.HandlePaste(msg.Content)
+	return m.updateFileSearch()
 }
 
 // confirmFileSearch applies the selected file search result to the editor

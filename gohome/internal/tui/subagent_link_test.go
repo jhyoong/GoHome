@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 )
 
@@ -15,7 +15,7 @@ func startThreeSubagentCalls(t *testing.T) *Model {
 	m := New(nil, "main")
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	typeRunes(m, "go")
-	pressKey(m, tea.KeyEnter)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	for _, id := range []string{"t1", "t2", "t3"} {
 		m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 			Kind: agent.EventToolCallDone, SessionID: "main",

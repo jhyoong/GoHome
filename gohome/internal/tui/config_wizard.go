@@ -3,6 +3,7 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
+	"image/color"
 	"os"
 	"path/filepath"
 	"sort"
@@ -10,7 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/tui/style"
@@ -270,11 +271,17 @@ func presetItems(def string) []SelectItem {
 		}
 	}
 	sort.Strings(names)
-	items := []SelectItem{{Value: wizardUnset, Label: def + " (default)", Description: string(style.Presets[def])}}
+	items := []SelectItem{{Value: wizardUnset, Label: def + " (default)", Description: hexColor(style.Presets[def])}}
 	for _, n := range names {
-		items = append(items, SelectItem{Value: n, Label: n, Description: string(style.Presets[n])})
+		items = append(items, SelectItem{Value: n, Label: n, Description: hexColor(style.Presets[n])})
 	}
 	return items
+}
+
+// hexColor returns c as a lower-case #rrggbb code.
+func hexColor(c color.Color) string {
+	r, g, b, _ := c.RGBA()
+	return fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
 }
 
 // textOnly makes a typed-input step that stores v with set. When the step
@@ -673,13 +680,13 @@ func (w *ConfigWizard) Render(width int) []string {
 }
 
 // HandleInput processes a key event for the current wizard step.
-func (w *ConfigWizard) HandleInput(msg tea.KeyMsg) tea.Cmd {
+func (w *ConfigWizard) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	if w.selectList != nil {
 		return w.selectList.HandleInput(msg)
 	}
 
-	switch msg.Type {
-	case tea.KeyEnter:
+	switch msg.String() {
+	case "enter":
 		val := strings.TrimSpace(w.textBuf)
 		if val == "" || w.textApply == nil {
 			return nil
@@ -689,25 +696,35 @@ func (w *ConfigWizard) HandleInput(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		w.advance()
-	case tea.KeyEsc:
+	case "esc":
 		if w.fromList {
 			w.buildStep() // back to the step's list
 			return nil
 		}
 		w.back()
-	case tea.KeyBackspace:
+	case "backspace":
 		if len(w.textBuf) > 0 {
 			_, size := utf8.DecodeLastRuneInString(w.textBuf)
 			w.textBuf = w.textBuf[:len(w.textBuf)-size]
 		}
-	case tea.KeyRunes:
-		for _, r := range msg.Runes {
-			if r != 0 {
-				w.textBuf += string(r)
-			}
-		}
+	default:
+		w.addText(typedText(msg))
 	}
 	return nil
+}
+
+// HandlePaste adds pasted text to the current step, as if it were typed.
+func (w *ConfigWizard) HandlePaste(text string) {
+	if w.selectList != nil {
+		w.selectList.HandlePaste(text)
+		return
+	}
+	w.addText(text)
+}
+
+// addText adds s to the typed-input buffer, without NUL runes.
+func (w *ConfigWizard) addText(s string) {
+	w.textBuf += strings.ReplaceAll(s, "\x00", "")
 }
 
 // newWizardSelectList builds a select list that wraps long descriptions.

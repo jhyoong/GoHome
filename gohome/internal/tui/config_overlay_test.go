@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
@@ -107,7 +107,7 @@ func TestConfigOverlay_Render_ShowsActionItems(t *testing.T) {
 func TestConfigOverlay_EscCloses(t *testing.T) {
 	closed := false
 	co := NewConfigOverlay(sampleAnnotated(), func() { closed = true }, nil)
-	co.HandleInput(tea.KeyMsg{Type: tea.KeyEsc})
+	co.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if !closed {
 		t.Fatal("expected Esc to trigger close callback")
 	}
@@ -118,11 +118,11 @@ func TestConfigOverlay_ArrowNavigation(t *testing.T) {
 	if co.actions.selected != 0 {
 		t.Fatalf("initial selection: got %d, want 0", co.actions.selected)
 	}
-	co.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
+	co.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
 	if co.actions.selected != 1 {
 		t.Errorf("after down: got %d, want 1", co.actions.selected)
 	}
-	co.HandleInput(tea.KeyMsg{Type: tea.KeyUp})
+	co.HandleInput(tea.KeyPressMsg{Code: tea.KeyUp})
 	if co.actions.selected != 0 {
 		t.Errorf("after up: got %d, want 0", co.actions.selected)
 	}
@@ -135,7 +135,7 @@ func TestConfigOverlay_EnterSelectsAction(t *testing.T) {
 	}
 	co := NewConfigOverlay(sampleAnnotated(), func() {}, onEdit)
 	// First item is "Edit global config"
-	co.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
+	co.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if selectedAction != "global" {
 		t.Errorf("expected global action, got %q", selectedAction)
 	}
@@ -173,9 +173,9 @@ func TestConfigOverlay_WizardAction(t *testing.T) {
 		editScope = scope
 	})
 	// Navigate to "Run setup wizard" (third item)
-	co.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
-	co.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
-	co.HandleInput(tea.KeyMsg{Type: tea.KeyEnter})
+	co.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
+	co.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
+	co.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if editScope != "wizard" {
 		t.Errorf("expected wizard scope, got %q", editScope)
 	}
@@ -230,13 +230,13 @@ func TestConfigOverlay_PgDownPgUpScroll(t *testing.T) {
 	co := NewConfigOverlay(sampleAnnotated(), func() {}, nil)
 	co.SetMaxH(6)
 	top := renderedLines(co)[0]
-	co.HandleInput(tea.KeyMsg{Type: tea.KeyPgDown})
+	co.HandleInput(tea.KeyPressMsg{Code: tea.KeyPgDown})
 	scrolled := renderedLines(co)[0]
 	if scrolled == top {
 		t.Fatalf("expected PgDown to scroll, first line still %q", scrolled)
 	}
 	for range 10 {
-		co.HandleInput(tea.KeyMsg{Type: tea.KeyPgUp})
+		co.HandleInput(tea.KeyPressMsg{Code: tea.KeyPgUp})
 	}
 	if got := renderedLines(co)[0]; got != top {
 		t.Errorf("after PgUp: got first line %q, want %q", got, top)
@@ -246,14 +246,14 @@ func TestConfigOverlay_PgDownPgUpScroll(t *testing.T) {
 func TestConfigOverlay_SelectionStaysVisible(t *testing.T) {
 	co := NewConfigOverlay(sampleAnnotated(), func() {}, nil)
 	co.SetMaxH(6)
-	co.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
-	co.HandleInput(tea.KeyMsg{Type: tea.KeyDown})
-	joined := strings.Join(renderedLines(co), "\n")
+	co.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
+	co.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
+	joined := StripAnsi(strings.Join(renderedLines(co), "\n"))
 	if !strings.Contains(joined, "›  Run setup wizard") {
 		t.Errorf("expected selected action visible after Down, got:\n%s", joined)
 	}
-	co.HandleInput(tea.KeyMsg{Type: tea.KeyUp})
-	joined = strings.Join(renderedLines(co), "\n")
+	co.HandleInput(tea.KeyPressMsg{Code: tea.KeyUp})
+	joined = StripAnsi(strings.Join(renderedLines(co), "\n"))
 	if !strings.Contains(joined, "›  Edit project config") {
 		t.Errorf("expected selected action visible after Up, got:\n%s", joined)
 	}
@@ -326,5 +326,17 @@ func TestConfigOverlay_Render_SystemPromptSections(t *testing.T) {
 	joined := strings.Join(NewConfigOverlay(ann, func() {}, nil).Render(80), "\n")
 	if !strings.Contains(joined, "systemPrompt         style (removed), environment (removed), append") {
 		t.Errorf("expected the changed sections listed:\n%s", joined)
+	}
+}
+
+func TestConfigOverlay_HandlePasteFiltersList(t *testing.T) {
+	co := NewConfigOverlay(sampleAnnotated(), func() {}, nil)
+	co.HandlePaste("wizard")
+
+	if got := len(co.actions.filtered); got != 1 {
+		t.Fatalf("filtered = %d items, want 1", got)
+	}
+	if co.actions.filtered[0].Value != "wizard" {
+		t.Errorf("filtered item = %q, want wizard", co.actions.filtered[0].Value)
 	}
 }

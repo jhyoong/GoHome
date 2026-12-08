@@ -3,7 +3,7 @@ package style
 import (
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
 
 func TestDefaultTimeline_DistinctBands(t *testing.T) {
@@ -34,8 +34,8 @@ func TestParseColor_Presets(t *testing.T) {
 	}
 	for in, want := range cases {
 		got, err := ParseColor(in)
-		if err != nil || string(got) != want {
-			t.Errorf("ParseColor(%q) = %q, %v; want %q", in, got, err, want)
+		if err != nil || got != lipgloss.Color(want) {
+			t.Errorf("ParseColor(%q) = %v, %v; want %q", in, got, err, want)
 		}
 	}
 }
@@ -44,8 +44,8 @@ func TestParseColor_Hex(t *testing.T) {
 	cases := map[string]string{"#2a3550": "#2a3550", "#ABC": "#aabbcc", "#AbCdEf": "#abcdef"}
 	for in, want := range cases {
 		got, err := ParseColor(in)
-		if err != nil || string(got) != want {
-			t.Errorf("ParseColor(%q) = %q, %v; want %q", in, got, err, want)
+		if err != nil || got != lipgloss.Color(want) {
+			t.Errorf("ParseColor(%q) = %v, %v; want %q", in, got, err, want)
 		}
 	}
 }

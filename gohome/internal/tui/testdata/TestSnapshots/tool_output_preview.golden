@@ -1,11 +1,11 @@
-› ● shell find . -name '*.go'
-    │ internal/tui/chat.go
-    │ internal/tools/shell.go
-    │ internal/guard/guard.go
-    └ +3 earlier lines (enter to expand)
-────────────────────────────────────────────────────────────────────────────────
-[7m [0m
+[m[1m›[m[m [m●[m[m [1mshell[m[m [mfind . -name '*.go'[m[m                                                   [m
+[m    [m│[m[m internal/tui/chat.go                                                      [m
+[m    [m│[m[m internal/tools/shell.go                                                   [m
+[m    [m│[m[m internal/guard/guard.go                                                   [m
+[m    [m└[m[m [m+3 earlier lines (enter to expand)[m[m                                        [m
+[m────────────────────────────────────────────────────────────────────────────────[m
+[7m [m
 
 
-────────────────────────────────────────────────────────────────────────────────
-main · ? · ░░░░░░░░░░ 0/128.0k (0%)
+[m────────────────────────────────────────────────────────────────────────────────[m
+[mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

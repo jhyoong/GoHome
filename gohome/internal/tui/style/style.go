@@ -1,6 +1,6 @@
 package style
 
-import "github.com/charmbracelet/lipgloss"
+import "charm.land/lipgloss/v2"
 
 // Theme holds the status bar and notification styles. The timeline styles
 // are a Timeline, built by DefaultTimeline.

@@ -77,7 +77,7 @@ func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]
 		}
 		text := extractInline(n, src, bold, italic)
 		// Inline styles end with a reset; turn the heading style back on.
-		text = strings.ReplaceAll(text, ansiReset, ansiReset+style)
+		text = reapplyAfterReset(text, style)
 		*out = append(*out, WrapText(style+prefix+text+ansiReset, width)...)
 		// blank line after heading
 		*out = append(*out, "")
