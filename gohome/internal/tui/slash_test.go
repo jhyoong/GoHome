@@ -111,59 +111,27 @@ func TestSlashPaletteSuggestsCommands(t *testing.T) {
 }
 
 func TestTabCompletesSlashCommand(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("─"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	tm.Type("/mo")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
-	tm.Type("x")
-
-	// If Tab completed, editor is "/model x". If not, editor is "/mox".
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("/model x"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	m := typeKeys(newSyncModel(), "/mo")
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyTab})
+	if got := m.EditorValue(); got != "/model " {
+		t.Fatalf("editor = %q, want %q", got, "/model ")
+	}
 }
 
 func TestTabNoMatchDoesNothing(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("─"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	tm.Type("/xyz")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
-
-	// Editor should still show "/xyz" — no completion happened.
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("/xyz"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	m := typeKeys(newSyncModel(), "/xyz")
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyTab})
+	if got := m.EditorValue(); got != "/xyz" {
+		t.Fatalf("editor = %q, want %q", got, "/xyz")
+	}
 }
 
 func TestTabAlreadyCompleteDoesNothing(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("─"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	// Type a complete command followed by a space.
-	tm.Type("/model ")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
-
-	// Editor should still show "/model " — no change.
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("/model"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	m := typeKeys(newSyncModel(), "/model ")
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyTab})
+	if got := m.EditorValue(); got != "/model " {
+		t.Fatalf("editor = %q, want %q", got, "/model ")
+	}
 }
 
 func TestSlashPaletteHighlightsFirstMatch(t *testing.T) {
@@ -185,23 +153,12 @@ func TestSlashPaletteHighlightsFirstMatch(t *testing.T) {
 }
 
 func TestTabCompletesFirstMatchFromSlash(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("─"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	// "/" matches all commands; first in list is "/auto"
-	tm.Type("/")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
-	tm.Type("x")
-
-	// If Tab completed, editor is "/auto x". If not, editor is "/x".
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("/auto x"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	// "/" matches all commands; the first in the list is "/auto".
+	m := typeKeys(newSyncModel(), "/")
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyTab})
+	if got := m.EditorValue(); got != "/auto " {
+		t.Fatalf("editor = %q, want %q", got, "/auto ")
+	}
 }
 
 func TestSlashModelNoConfigs(t *testing.T) {
