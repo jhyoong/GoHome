@@ -30,8 +30,6 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 
 ## CPU, RAM and responsiveness
 
-98. **Avoidable re-renders.** Line offsets are now cached (UI refresh). Still left: token deltas from a background subagent re-render the focused view even though nothing on screen changed; merge deltas in `Frontend` (for example every 16 ms); and `Frontend.Emit` blocks the agent on every token, although its comment says it does not (`tui/frontend.go`), so fix the comment.
-56. **Streaming re-parses the whole entry on every frame.** The render cache is keyed on the full text, so a streaming assistant entry is parsed and wrapped again for each delta. Needs incremental markdown rendering. Related: streamed text is built with `+=` (`agent/turn.go`, `tui/model_agent.go`), so long replies copy more and more text; use a `strings.Builder`.
 
 ## TUI
 

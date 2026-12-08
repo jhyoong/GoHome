@@ -350,10 +350,17 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 	}
 
 	isDelta := ev.Kind == agent.EventTokenDelta || ev.Kind == agent.EventThinkingDelta
-	if !isDelta || msg.SessionID != m.focused {
-		// Non-delta events and background-session deltas are shown on the
-		// next frame without throttling.
+	switch {
+	case !isDelta:
+		// Non-delta events are shown on the next frame without throttling.
 		m.renderPending = false
+	case msg.SessionID != m.focused:
+		// The focused view shows nothing that changes with another
+		// session's streamed text (subagent lines use tool counts, usage and
+		// stats), so View keeps the last frame. A delta starts the spinner,
+		// so the spinner tick it schedules clears this; any other message
+		// does too.
+		m.renderPending = true
 	}
 
 	if msg.SessionID != m.focused && !isDelta && m.childToParent[msg.SessionID] == m.focused {
@@ -368,8 +375,11 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 			if elapsed < threshold {
 				// Defer the redraw: View reuses the last frame until the
 				// throttle tick (or any other message) clears renderPending.
-				if !m.renderPending {
-					m.renderPending = true
+				// The tick is tracked apart from renderPending, which a
+				// background delta also sets.
+				m.renderPending = true
+				if !m.throttleArmed {
+					m.throttleArmed = true
 					remaining := threshold - elapsed
 					return tea.Batch(dequeued, spinnerCmd, tea.Tick(remaining, func(time.Time) tea.Msg {
 						return renderThrottleMsg{}
@@ -380,6 +390,7 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 			m.lastRenderTime = time.Now()
 		}
 		m.rebuildViewport()
+		m.renderPending = false
 	}
 
 	return tea.Batch(dequeued, spinnerCmd)
@@ -393,7 +404,15 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 // dropped instead of held, so it cannot grow and be rescanned without bound.
 func appendStreamText(e *TimelineEntry, delta string) {
 	clean, rest := sanitizeStream(e.streamTail + delta)
-	e.Text += clean
+	// e.Text is copied by value and may be replaced, so the builder is
+	// trusted only while it still holds exactly e.Text. The comparison is
+	// cheap in the common case: both strings share one data pointer.
+	if e.stream == nil || e.stream.String() != e.Text {
+		e.stream = new(strings.Builder)
+		e.stream.WriteString(e.Text)
+	}
+	e.stream.WriteString(clean)
+	e.Text = e.stream.String()
 	if len(rest) > maxStreamTail {
 		rest = ""
 	}

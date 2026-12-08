@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
@@ -59,14 +60,25 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *commo
 	var (
 		// blocks holds content blocks in arrival order. Text and thinking
 		// deltas extend the last block while it is still open.
-		blocks     []common.Block
-		open       bool // last block is a text or thinking block still receiving deltas
+		blocks []common.Block
+		open   bool // last block is a text or thinking block still receiving deltas
+		// openText collects the text of the open block. closeOpen copies it
+		// into the block, so each delta costs O(len(delta)).
+		openText   strings.Builder
 		stopReason string
 		usage      *common.Usage
 		// sent is set once anything for this attempt reached the frontend.
 		sent   bool
 		events <-chan common.StreamEvent
 	)
+	// closeOpen stores the collected text in the open block and closes it.
+	closeOpen := func() {
+		if open {
+			blocks[len(blocks)-1].Text = openText.String()
+		}
+		openText.Reset()
+		open = false
+	}
 	// appendDelta adds text to the open block of the given kind, or starts a
 	// new block if the last block is closed or of another kind.
 	// Empty deltas are ignored so no empty block is created.
@@ -75,10 +87,12 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *commo
 			return
 		}
 		if open && blocks[len(blocks)-1].Kind == kind {
-			blocks[len(blocks)-1].Text += text
+			openText.WriteString(text)
 			return
 		}
-		blocks = append(blocks, common.Block{Kind: kind, Text: text})
+		closeOpen()
+		blocks = append(blocks, common.Block{Kind: kind})
+		openText.WriteString(text)
 		open = true
 	}
 
@@ -99,6 +113,7 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *commo
 retry:
 	for attempt := 0; ; attempt++ {
 		blocks, open, sent = nil, false, false
+		openText.Reset()
 		var err error
 		events, err = client.Stream(ctx, req)
 		if err != nil {
@@ -159,9 +174,10 @@ retry:
 					if open && blocks[len(blocks)-1].Kind == common.BlockThinking {
 						blocks[len(blocks)-1].Signature = ev.Signature
 					} else if ev.Signature != "" {
+						closeOpen() // an open text block must not take the new block's place
 						blocks = append(blocks, common.Block{Kind: common.BlockThinking, Signature: ev.Signature})
 					}
-					open = false
+					closeOpen()
 					a.Frontend.Emit(sess.ID, Event{
 						Kind:      EventThinkingDone,
 						SessionID: sess.ID,
@@ -169,8 +185,8 @@ retry:
 
 				case common.EventRedactedThinking:
 					sent = true
+					closeOpen()
 					blocks = append(blocks, common.Block{Kind: common.BlockRedactedThinking, Data: ev.Data})
-					open = false
 
 				case common.EventToolCallDone:
 					sent = true
@@ -181,7 +197,7 @@ retry:
 					if invalid {
 						input = "{}"
 					}
-					open = false
+					closeOpen()
 					blocks = append(blocks, common.Block{
 						Kind:         common.BlockToolUse,
 						ToolUseID:    ev.ToolCallID,
@@ -229,6 +245,7 @@ retry:
 	}
 
 done:
+	closeOpen()
 	elapsed := time.Since(start)
 
 	// Only persist and append when the assistant message has content.

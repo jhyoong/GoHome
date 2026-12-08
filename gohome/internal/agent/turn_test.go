@@ -691,3 +691,58 @@ func TestTurn_OverloadedRetryStopsOnCancel(t *testing.T) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
 }
+
+func TestTurn_ManyDeltasThenToolThenText(t *testing.T) {
+	var events []common.StreamEvent
+	for i := 0; i < 1000; i++ {
+		events = append(events, common.StreamEvent{Kind: common.EventTextDelta, TextDelta: "x"})
+	}
+	events = append(events,
+		common.StreamEvent{Kind: common.EventToolCallDone, ToolCallID: "t1", ToolName: "read", InputJSON: `{}`},
+		common.StreamEvent{Kind: common.EventTextDelta, TextDelta: "y"},
+		common.StreamEvent{Kind: common.EventTurnDone, StopReason: "end_turn"},
+	)
+	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
+	if _, _, err := a.Turn(context.Background(), sess); err != nil {
+		t.Fatalf("Turn: %v", err)
+	}
+	blocks := sess.History[0].Content
+	if len(blocks) != 3 {
+		t.Fatalf("blocks: got %d, want 3", len(blocks))
+	}
+	if blocks[0].Text != strings.Repeat("x", 1000) {
+		t.Errorf("blocks[0].Text length %d, want 1000", len(blocks[0].Text))
+	}
+	if blocks[1].Kind != common.BlockToolUse {
+		t.Errorf("blocks[1].Kind: got %v, want tool use", blocks[1].Kind)
+	}
+	if blocks[2].Text != "y" {
+		t.Errorf("blocks[2].Text: got %q, want y", blocks[2].Text)
+	}
+}
+
+func TestTurn_ThinkingSignatureClosesBlock(t *testing.T) {
+	events := []common.StreamEvent{
+		{Kind: common.EventThinkingDelta, ThinkingDelta: "a"},
+		{Kind: common.EventThinkingDelta, ThinkingDelta: "b"},
+		{Kind: common.EventThinkingDone, Signature: "sig"},
+		{Kind: common.EventTextDelta, TextDelta: "c"},
+		{Kind: common.EventTurnDone, StopReason: "end_turn"},
+	}
+	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
+	if _, _, err := a.Turn(context.Background(), sess); err != nil {
+		t.Fatalf("Turn: %v", err)
+	}
+	blocks := sess.History[0].Content
+	if len(blocks) != 2 {
+		t.Fatalf("blocks: got %d, want 2", len(blocks))
+	}
+	if blocks[0].Kind != common.BlockThinking || blocks[0].Text != "ab" || blocks[0].Signature != "sig" {
+		t.Errorf("blocks[0]: got %+v", blocks[0])
+	}
+	if blocks[1].Kind != common.BlockText || blocks[1].Text != "c" {
+		t.Errorf("blocks[1]: got %+v", blocks[1])
+	}
+}

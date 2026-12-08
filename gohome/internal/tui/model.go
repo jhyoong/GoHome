@@ -58,6 +58,16 @@ type TimelineEntry struct {
 	// the end of the last streamed delta, until the next delta completes it.
 	streamTail string
 
+	// stream builds Text while it streams. It is a pointer because entries
+	// are copied by value. appendStreamText rebuilds it whenever it no
+	// longer matches Text.
+	stream *strings.Builder
+
+	// md renders Text one markdown block at a time while it streams. Copies
+	// of an entry share it; Render starts over when the text or width no
+	// longer matches what it saw last.
+	md *mdStream
+
 	cachedLines      []string
 	cachedWidth      int
 	cachedExpanded   bool
@@ -240,6 +250,8 @@ type Model struct {
 	renderThrottleMs int
 	lastRenderTime   time.Time
 	renderPending    bool
+	// throttleArmed is true while a renderThrottleMsg tick is scheduled.
+	throttleArmed bool
 
 	// lastView is the most recent View output. While renderPending is set,
 	// View returns it instead of re-rendering so throttled deltas cost nothing.
@@ -686,6 +698,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case renderThrottleMsg:
+		m.throttleArmed = false
 		m.lastRenderTime = time.Now()
 		m.rebuildViewport()
 

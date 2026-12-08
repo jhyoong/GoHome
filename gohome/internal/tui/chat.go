@@ -408,7 +408,10 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 		}
 
 	case KindAssistant:
-		mdLines := RenderMarkdown(e.Text, contentW)
+		if e.md == nil {
+			e.md = &mdStream{}
+		}
+		mdLines := e.md.Render(e.Text, contentW)
 		if len(mdLines) == 0 {
 			if strings.TrimSpace(e.Text) == "" {
 				break
