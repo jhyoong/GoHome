@@ -46,7 +46,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 	nodes := []fcNode{
 		// Startup.
 		{ID: "st_flags", Area: "startup", Label: "Parse flags; --version and --config print and exit", Anchor: "cmd/gohome.main"},
-		{ID: "st_modes", Area: "startup", Label: "--auto with --yolo: usage error", Anchor: "cmd/gohome.validateModeFlags"},
+		{ID: "st_modes", Area: "startup", Label: "--auto with --yolo: usage error", Anchor: "cmd/gohome.resolveApprove"},
 		{ID: "st_approve", Area: "startup", Label: "--approve only with --prompt; pick the headless policy", Anchor: "cmd/gohome.resolveApprove"},
 		{ID: "st_settings", Area: "startup", Label: "Load settings: global, then project on top; check the model to start", Anchor: "internal/config.DiagnoseStartup"},
 		{ID: "st_global_broken", Area: "startup", Label: "Merged load or model checks fail: does the global file fail on its own? No, and the project file is fine or headless: exit with the error", Anchor: "cmd/gohome.startupPlan"},

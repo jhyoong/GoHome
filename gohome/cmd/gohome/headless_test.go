@@ -38,6 +38,9 @@ func TestResolveApprove(t *testing.T) {
 		{"approve yolo alone", "yolo", true, false, false, "x", headless.PolicyYolo, ""},
 		{"ask jsonl", "ask", true, false, false, "-", headless.PolicyAsk, ""},
 		{"auto with prompt", "", false, false, true, "x", "", "--approve=auto"},
+		{"auto with yolo", "", false, true, true, "", "", "--auto and --yolo cannot be used together"},
+		{"auto with yolo and prompt", "", false, true, true, "x", "", "--auto and --yolo cannot be used together"},
+		{"auto without yolo", "", false, false, true, "", "", ""},
 		{"unknown policy", "maybe", true, false, false, "x", "", "maybe"},
 	}
 	for _, c := range cases {

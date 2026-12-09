@@ -89,8 +89,9 @@ func main() {
 		os.Exit(exitError)
 	}
 
+	var code int
 	if *prompt != "" {
-		os.Exit(runHeadless(headlessRun{
+		code = runHeadless(headlessRun{
 			app:          a,
 			prompt:       *prompt,
 			verbose:      *verbose,
@@ -100,17 +101,19 @@ func main() {
 			stdin:        os.Stdin,
 			stdout:       os.Stdout,
 			stderr:       os.Stderr,
-		}))
+		})
+	} else {
+		code = runTUI(a, *yolo, *auto)
 	}
-	os.Exit(runTUI(a, *yolo, *auto))
+	if logFile != nil {
+		_ = logFile.Close()
+	}
+	os.Exit(code)
 }
 
 // checkFlags rejects flag combinations that do not work together and
 // returns the headless approval policy ("" without --prompt).
 func checkFlags() (headless.Policy, error) {
-	if err := validateModeFlags(*auto, *yolo); err != nil {
-		return "", err
-	}
 	approveSet := false
 	flag.Visit(func(f *flag.Flag) {
 		if f.Name == "approve" {
@@ -134,11 +137,17 @@ func checkFlags() (headless.Policy, error) {
 	return policy, nil
 }
 
+// loadMerged loads the global settings merged with the project settings of
+// cwd, for --config and --show-system-prompt.
+func loadMerged(cwd string) (config.Settings, error) {
+	globalPath, _ := config.DefaultGlobalPath()
+	return config.Load(globalPath, config.DefaultProjectPath(cwd))
+}
+
 // printConfig prints the merged settings for --config, with API keys
 // masked, and returns the exit code.
 func printConfig(cwd string) int {
-	globalPath, _ := config.DefaultGlobalPath()
-	s, err := config.Load(globalPath, config.DefaultProjectPath(cwd))
+	s, err := loadMerged(cwd)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
 		return exitError
@@ -152,8 +161,7 @@ func printConfig(cwd string) int {
 // printSystemPrompt prints the system prompt with its section headers for
 // --show-system-prompt and returns the exit code.
 func printSystemPrompt(cwd string) int {
-	globalPath, _ := config.DefaultGlobalPath()
-	s, err := config.Load(globalPath, config.DefaultProjectPath(cwd))
+	s, err := loadMerged(cwd)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
 		return exitError

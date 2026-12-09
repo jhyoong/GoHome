@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -44,9 +43,8 @@ type app struct {
 	// is no model config yet, or repair is set.
 	needsWizard bool
 	// repair is set when the global settings file is broken: it was backed
-	// up, and the wizard repairs it. repairCurrent holds its values.
-	repair        *tui.WizardRepair
-	repairCurrent map[string]json.RawMessage
+	// up, and the wizard repairs it.
+	repair *tui.WizardRepair
 
 	wl       *guard.Whitelist
 	dl       *guard.Denylist
@@ -105,7 +103,6 @@ func newApp(o appOptions) (*app, error) {
 			return nil, fmt.Errorf("config error: %v\ngohome: could not back up %s: %v", plan.LoadErr, globalPath, err)
 		}
 		a.repair = &tui.WizardRepair{LoadErr: plan.LoadErr, BackupPath: backup}
-		a.repairCurrent, _ = config.ReadObject(globalPath) // nil when not a JSON object
 		slog.Warn("settings failed to load; running the setup wizard", "err", plan.LoadErr, "backup", backup)
 	}
 

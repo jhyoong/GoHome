@@ -20,29 +20,6 @@ func (c *namedClient) Stream(context.Context, common.Request) (<-chan common.Str
 	return nil, nil
 }
 
-func TestValidateModeFlags(t *testing.T) {
-	cases := []struct {
-		auto, yolo bool
-		wantErr    string
-	}{
-		{true, true, "--yolo"},
-		{true, false, ""},
-		{false, true, ""},
-	}
-	for _, c := range cases {
-		err := validateModeFlags(c.auto, c.yolo)
-		if c.wantErr == "" {
-			if err != nil {
-				t.Errorf("%+v: unexpected error %v", c, err)
-			}
-			continue
-		}
-		if err == nil || !strings.Contains(err.Error(), c.wantErr) {
-			t.Errorf("%+v: got %v, want error containing %q", c, err, c.wantErr)
-		}
-	}
-}
-
 func TestClassifierClientDefaultUsesState(t *testing.T) {
 	a := &namedClient{"a"}
 	state := agent.NewSessionState(session.NewSession("s", "/r", "m1", "c1"), nil, a)

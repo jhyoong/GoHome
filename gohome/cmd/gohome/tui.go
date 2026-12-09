@@ -143,10 +143,8 @@ func runTUI(a *app, yolo, auto bool) int {
 	// the setup wizard before starting the agent loop.
 	repairSaved := false
 	if a.needsWizard {
-		opts := tui.WizardOptions{Path: a.globalPath, ProjectPath: a.projectPath, Current: a.repairCurrent, Repair: a.repair}
-		if a.repair == nil {
-			opts.Current, _ = config.ReadObject(a.globalPath)
-		}
+		current, _ := config.ReadObject(a.globalPath) // nil when not a JSON object
+		opts := tui.WizardOptions{Path: a.globalPath, ProjectPath: a.projectPath, Current: current, Repair: a.repair}
 		var onCancel func()
 		if a.repair != nil {
 			// Cancelling a repair exits with the load error, as before.
@@ -215,7 +213,6 @@ func runTUI(a *app, yolo, auto bool) int {
 
 	if a.logFile != nil {
 		slog.Info("gohome exiting")
-		_ = a.logFile.Close()
 	}
 	// Leaving a repair without saving (Esc, Cancel or Ctrl+C) exits with the
 	// load error.

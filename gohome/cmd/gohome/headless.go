@@ -41,8 +41,12 @@ func takeSudoPasswordEnv() string {
 
 // resolveApprove returns the headless approval policy for the flags.
 // approveSet reports whether --approve was given. Without --prompt the
-// policy is unused and "" is returned.
+// policy is unused and "" is returned. It also rejects --auto with --yolo,
+// before any other check.
 func resolveApprove(approve string, approveSet, yolo, auto bool, prompt string) (headless.Policy, error) {
+	if auto && yolo {
+		return "", errors.New("--auto and --yolo cannot be used together")
+	}
 	if prompt == "" {
 		if approveSet {
 			return "", errors.New("--approve requires --prompt")
@@ -119,9 +123,6 @@ func runHeadless(r headlessRun) int {
 		closeWriter(r.writer, r.stderr)
 		// A JSONL session that never got input is left blank.
 		r.created.removeBlank()
-		if r.logFile != nil {
-			_ = r.logFile.Close()
-		}
 	}()
 
 	for _, w := range r.wl.Warnings() {
