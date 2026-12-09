@@ -78,9 +78,7 @@ func TestIsSudoCommand(t *testing.T) {
 
 func TestNeedsSudoPassword_Windows(t *testing.T) {
 	// The shell tool ignores the sudo password on Windows, so no prompt.
-	old := hostGOOS
-	t.Cleanup(func() { hostGOOS = old })
-	hostGOOS = "windows"
+	withGOOS(t, "windows")
 	if needsSudoPassword("sudo ls") {
 		t.Error("windows: sudo must not be detected")
 	}

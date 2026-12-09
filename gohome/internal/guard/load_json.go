@@ -8,8 +8,9 @@ import (
 )
 
 // loadJSONFile reads and decodes a JSON file of kind (such as "denylist") at
-// path. The malformed-JSON log line says the file is treated as treatedAs. It returns (value, true) on success and (zero, false) when the file is
-// missing, unreadable or malformed. Only a missing file is silent.
+// path. It returns (value, true) on success and (zero, false) when the file
+// is missing, unreadable or malformed. Only a missing file is silent. The
+// malformed-JSON log line says the file is treated as treatedAs.
 func loadJSONFile[T any](path, kind, treatedAs string) (T, bool) {
 	var v T
 	data, err := os.ReadFile(path)

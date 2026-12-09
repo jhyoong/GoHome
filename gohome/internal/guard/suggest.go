@@ -140,7 +140,7 @@ func buildPrefix(tokens []string) string {
 		return strings.Join(tokens[:min(2, len(tokens))], " ")
 
 	case "python", "python3":
-		return strings.Join(tokens[:3], " ") // only reached with -m
+		return strings.Join(tokens[:min(3, len(tokens))], " ") // only reached with -m
 
 	default:
 		return strings.Join(tokens[:min(2, len(tokens))], " ")
