@@ -65,7 +65,7 @@ func TestRequestApproval_CancelledCtxSendsNoPrompt(t *testing.T) {
 // TestCancelClearsApprovals verifies that cancelling the run
 // denies the active and queued approval prompts and clears both.
 func TestCancelClearsApprovals(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	active := make(chan guard.ApprovalDecision, 1)
 	queued := make(chan guard.ApprovalDecision, 1)
 	m.Update(ApprovalReqMsg{Req: guard.ApprovalRequest{SessionID: "main", Tool: "shell"}, Reply: active})
@@ -93,7 +93,7 @@ func TestCancelClearsApprovals(t *testing.T) {
 // TestSpinnerShowsWaitingForApproval verifies that the spinner says it is
 // waiting while an approval prompt is open, and moves on once it is resolved.
 func TestSpinnerShowsWaitingForApproval(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	m.spinner.Start("Generating...")
 
 	reply := make(chan guard.ApprovalDecision, 1)

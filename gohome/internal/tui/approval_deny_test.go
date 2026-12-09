@@ -8,28 +8,17 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
-func recvDecision(t *testing.T, ch chan guard.ApprovalDecision) guard.ApprovalDecision {
-	t.Helper()
-	select {
-	case d := <-ch:
-		return d
-	default:
-		t.Fatal("no decision sent")
-		return guard.ApprovalDecision{}
-	}
-}
-
 func TestApproval_Key5DenyContinue(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	ch := sendShellReq(m, "git status; echo x", "", false)
 	typeRunes(m, "5")
-	if d := recvDecision(t, ch); d.Outcome != guard.DenyContinue {
+	if d := requireReply(t, ch); d.Outcome != guard.DenyContinue {
 		t.Errorf("outcome = %v, want DenyContinue", d.Outcome)
 	}
 }
 
 func TestApproval_DownToFifthThenEnter(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	ch := sendShellReq(m, "git status; echo x", "", false)
 	for range 6 {
 		pressKey(m, tea.KeyPressMsg{Code: tea.KeyDown})
@@ -38,21 +27,21 @@ func TestApproval_DownToFifthThenEnter(t *testing.T) {
 		t.Fatalf("selected = %d, want 4", m.activeApproval.selected)
 	}
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-	if d := recvDecision(t, ch); d.Outcome != guard.DenyContinue {
+	if d := requireReply(t, ch); d.Outcome != guard.DenyContinue {
 		t.Errorf("outcome = %v, want DenyContinue", d.Outcome)
 	}
 }
 
 func TestApproval_EscAndKeys3And4(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	ch := sendShellReq(m, "git status; echo x", "", false)
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEsc})
-	if d := recvDecision(t, ch); d.Outcome != guard.Deny {
+	if d := requireReply(t, ch); d.Outcome != guard.Deny {
 		t.Errorf("esc outcome = %v, want Deny", d.Outcome)
 	}
 	ch = sendShellReq(m, "git status; echo x", "", false)
 	typeRunes(m, "3")
-	if d := recvDecision(t, ch); d.Outcome != guard.Deny {
+	if d := requireReply(t, ch); d.Outcome != guard.Deny {
 		t.Errorf("3 outcome = %v, want Deny", d.Outcome)
 	}
 	ch = sendShellReq(m, "git status; echo x", "", false)
@@ -64,7 +53,7 @@ func TestApproval_EscAndKeys3And4(t *testing.T) {
 }
 
 func TestApproval_MenuLabels(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	sendShellReq(m, "git status; echo x", "", false)
 	checkOrder := func(out string) {
 		t.Helper()
@@ -83,7 +72,7 @@ func TestApproval_MenuLabels(t *testing.T) {
 }
 
 func TestApproval_ConfigWrite(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	ch := make(chan guard.ApprovalDecision, 1)
 	m.Update(ApprovalReqMsg{
 		Req: guard.ApprovalRequest{
@@ -106,7 +95,7 @@ func TestApproval_ConfigWrite(t *testing.T) {
 }
 
 func TestApproval_PatternEditValidates(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	sendShellReq(m, "python -m pytest", "", false)
 	typeRunes(m, "e")
 	m.activeApproval.patternInput.SetValue("^bash")

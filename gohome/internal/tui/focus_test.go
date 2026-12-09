@@ -92,8 +92,7 @@ func TestLeftGoesBack(t *testing.T) {
 // TestLeftGoesBackToMainWithoutParent checks the fallback when a child has
 // no recorded parent.
 func TestLeftGoesBackToMainWithoutParent(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	m.AddTimelineEntry("orphan", TimelineEntry{Kind: KindNotice, Text: "x"})
 	m.setFocus("orphan")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyLeft})

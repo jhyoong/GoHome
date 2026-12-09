@@ -80,278 +80,139 @@ func newModel(fe *tui.Frontend) *tui.Model {
 	return m
 }
 
+// sizedModel builds a Model with a w x h window.
+func sizedModel(w, h int) *tui.Model {
+	return apply(newModel(nil), tea.WindowSizeMsg{Width: w, Height: h})
+}
+
 // newSized builds a Model already sized to 80x24.
-func newSized() *tui.Model {
-	m := newModel(nil)
-	m = apply(m, tea.WindowSizeMsg{Width: snapshotW, Height: snapshotH})
+func newSized() *tui.Model { return sizedModel(snapshotW, snapshotH) }
+
+// sendEv sends events to m as coming from session sid. It sets each event's
+// SessionID to sid.
+func sendEv(m *tui.Model, sid string, evs ...agent.Event) *tui.Model {
+	for _, ev := range evs {
+		ev.SessionID = sid
+		m = apply(m, tui.AgentEventMsg{SessionID: sid, Ev: ev})
+	}
 	return m
 }
 
-func TestSnapshots(t *testing.T) {
-	// (a) Empty initial view.
-	t.Run("empty_initial_view", func(t *testing.T) {
-		m := newSized()
-		golden.RequireEqual(t, []byte(snapshotView(m)))
-	})
+// sendReq sends an approval request with a buffered reply channel, and
+// returns the model and the channel.
+func sendReq(m *tui.Model, req guard.ApprovalRequest) (*tui.Model, chan guard.ApprovalDecision) {
+	reply := make(chan guard.ApprovalDecision, 1)
+	return apply(m, tui.ApprovalReqMsg{Req: req, Reply: reply}), reply
+}
 
-	// (b) After a single user message.
-	t.Run("after_user_message", func(t *testing.T) {
+// completedChild runs a subagent call in "main" and its child "sub-1" to the
+// end: the child says text and ends, then the parent gets the tool result,
+// which marks the child as completed.
+func completedChild(m *tui.Model, task, text string) *tui.Model {
+	m = sendEv(m, "main", agent.Event{Kind: agent.EventToolCallDone, ToolName: "subagent", InputJSON: fmt.Sprintf(`{"task":%q}`, task)})
+	m = sendEv(m, "sub-1",
+		agent.Event{Kind: agent.EventSessionStarted},
+		agent.Event{Kind: agent.EventTokenDelta, TextDelta: text},
+		agent.Event{Kind: agent.EventTurnDone},
+		agent.Event{Kind: agent.EventSessionEnded, EndReason: "done"})
+	return sendEv(m, "main", agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{Content: text}})
+}
+
+func TestSnapshots(t *testing.T) {
+	snap := func(name string, build func(t *testing.T) *tui.Model) {
+		t.Run(name, func(t *testing.T) {
+			golden.RequireEqual(t, []byte(snapshotView(build(t))))
+		})
+	}
+
+	snap("empty_initial_view", func(t *testing.T) *tui.Model { return newSized() })
+
+	snap("after_user_message", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "hello world"})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
+		return m
 	})
 
-	// (c) After one assistant turn (token deltas + turn done).
-	t.Run("after_assistant_turn", func(t *testing.T) {
+	snap("after_assistant_turn", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "what is 2+2?"})
-		m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-			Kind:      agent.EventTokenDelta,
-			SessionID: "main",
-			TextDelta: "The answer is 4.",
-		}})
-		m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-			Kind:      agent.EventTurnDone,
-			SessionID: "main",
-		}})
-		m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-			Kind:      agent.EventRunDone,
-			SessionID: "main",
-		}})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
+		return sendEv(m, "main",
+			agent.Event{Kind: agent.EventTokenDelta, TextDelta: "The answer is 4."},
+			agent.Event{Kind: agent.EventTurnDone},
+			agent.Event{Kind: agent.EventRunDone})
 	})
 
-	// (d) With an approval prompt active.
-	t.Run("with_approval_prompt", func(t *testing.T) {
-		m := newSized()
-		reply := make(chan guard.ApprovalDecision, 1)
-		m = apply(m, tui.ApprovalReqMsg{
-			Req: guard.ApprovalRequest{
-				SessionID:        "main",
-				Tool:             "shell",
-				Input:            []byte(`{"command":"ls -la"}`),
-				SuggestedPattern: "ls*",
-			},
-			Reply: reply,
-		})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
+	// The ten approval prompt screens. Each row sends the request, then the
+	// extra messages.
+	for _, c := range []struct {
+		name string
+		req  guard.ApprovalRequest
+		more []any
+	}{
+		{"with_approval_prompt", guard.ApprovalRequest{
+			SessionID: "main", Tool: "shell", Input: []byte(`{"command":"ls -la"}`), SuggestedPattern: "ls*"}, nil},
+		{"approval_prompt_with_dir", guard.ApprovalRequest{
+			SessionID: "main", Tool: "shell", Input: []byte(`{"command":"go test ./..."}`),
+			SuggestedPattern: "go test*", Dir: "/home/u/proj/gohome"}, nil},
+		{"config_write_approval_prompt", guard.ApprovalRequest{
+			SessionID: "main", Tool: "write", Input: []byte(`{"path":"/home/u/.gohome/settings.json","content":"{}"}`),
+			ConfigWrite: true}, nil},
+		{"web_fetch_approval_prompt", guard.ApprovalRequest{
+			SessionID: "main", Tool: "web_fetch", Input: []byte(`{"url":"https://example.com/docs"}`),
+			SuggestedPattern: "example.com"}, nil},
+		{"auto_reason_approval_prompt", guard.ApprovalRequest{
+			SessionID: "main", Tool: "shell", Input: []byte(`{"command":"rm -rf .git"}`),
+			AutoReason: "deletes the .git directory"}, nil},
+		{"auto_error_approval_prompt", guard.ApprovalRequest{
+			SessionID: "main", Tool: "shell", Input: []byte(`{"command":"make deploy"}`), SuggestedPattern: "^make",
+			AutoError: "no answer from local-openai within 30s; raise autoMode.timeoutMs"}, nil},
+		{"sudo_approval_prompt", guard.ApprovalRequest{
+			SessionID: "main", Tool: "shell", Input: []byte(`{"command":"sudo apt install vim"}`),
+			SuggestedPattern: "^sudo", NeedsSudoPassword: true}, nil},
+		{"sudo_password_dialog", guard.ApprovalRequest{
+			SessionID: "main", Tool: "shell", Input: []byte(`{"command":"sudo apt install vim"}`),
+			SuggestedPattern: "^sudo", NeedsSudoPassword: true}, []any{tuitest.Text("1"), tuitest.Text("pw")}},
+		{"sudo_password_dialog_subagent", guard.ApprovalRequest{
+			SessionID: "sub-1", Tool: "shell", Input: []byte(`{"command":"sudo systemctl restart nginx"}`),
+			SuggestedPattern: "^sudo", NeedsSudoPassword: true}, []any{tuitest.Text("1")}},
+		{"with_cross_session_approval", guard.ApprovalRequest{
+			SessionID: "sub-1", Tool: "shell", Input: []byte(`{"command":"git status"}`), SuggestedPattern: "git*"}, nil},
+	} {
+		snap(c.name, func(t *testing.T) *tui.Model { return fcApproval(c.req, c.more...)(newSized()) })
+	}
+
+	snap("with_subagent_strip", func(t *testing.T) *tui.Model {
+		return sendEv(newSized(), "sub1", agent.Event{Kind: agent.EventSessionStarted})
 	})
 
-	// (d00) With an approval prompt for a call outside the project folder.
-	t.Run("approval_prompt_with_dir", func(t *testing.T) {
-		m := newSized()
-		reply := make(chan guard.ApprovalDecision, 1)
-		m = apply(m, tui.ApprovalReqMsg{
-			Req: guard.ApprovalRequest{
-				SessionID:        "main",
-				Tool:             "shell",
-				Input:            []byte(`{"command":"go test ./..."}`),
-				SuggestedPattern: "go test*",
-				Dir:              "/home/u/proj/gohome",
-			},
-			Reply: reply,
-		})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
+	// Full subagent lifecycle: start, thinking, text, session ended.
+	snap("subagent_lifecycle", func(t *testing.T) *tui.Model {
+		m := sendEv(newSized(), "sub-1",
+			agent.Event{Kind: agent.EventSessionStarted},
+			agent.Event{Kind: agent.EventThinkingDelta, ThinkingDelta: "Let me investigate..."},
+			agent.Event{Kind: agent.EventThinkingDone},
+			agent.Event{Kind: agent.EventTokenDelta, TextDelta: "This is a Go project."},
+			agent.Event{Kind: agent.EventTurnDone, StopReason: "end_turn"},
+			agent.Event{Kind: agent.EventSessionEnded})
+		return sendEv(m, "main", agent.Event{Kind: agent.EventRunDone})
 	})
 
-	// With a config-write approval prompt.
-	t.Run("config_write_approval_prompt", func(t *testing.T) {
-		m := newSized()
-		reply := make(chan guard.ApprovalDecision, 1)
-		m = apply(m, tui.ApprovalReqMsg{
-			Req: guard.ApprovalRequest{
-				SessionID:   "main",
-				Tool:        "write",
-				Input:       []byte(`{"path":"/home/u/.gohome/settings.json","content":"{}"}`),
-				ConfigWrite: true,
-			},
-			Reply: reply,
-		})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
-	})
-
-	// With a web_fetch approval prompt (host to allow always).
-	t.Run("web_fetch_approval_prompt", func(t *testing.T) {
-		m := newSized()
-		reply := make(chan guard.ApprovalDecision, 1)
-		m = apply(m, tui.ApprovalReqMsg{
-			Req: guard.ApprovalRequest{
-				SessionID:        "main",
-				Tool:             "web_fetch",
-				Input:            []byte(`{"url":"https://example.com/docs"}`),
-				SuggestedPattern: "example.com",
-			},
-			Reply: reply,
-		})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
-	})
-
-	// With an auto mode reason line.
-	t.Run("auto_reason_approval_prompt", func(t *testing.T) {
-		m := newSized()
-		reply := make(chan guard.ApprovalDecision, 1)
-		m = apply(m, tui.ApprovalReqMsg{
-			Req: guard.ApprovalRequest{
-				SessionID:  "main",
-				Tool:       "shell",
-				Input:      []byte(`{"command":"rm -rf .git"}`),
-				AutoReason: "deletes the .git directory",
-			},
-			Reply: reply,
-		})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
-	})
-
-	// Auto mode, but the classifier failed.
-	t.Run("auto_error_approval_prompt", func(t *testing.T) {
-		m := newSized()
-		reply := make(chan guard.ApprovalDecision, 1)
-		m = apply(m, tui.ApprovalReqMsg{
-			Req: guard.ApprovalRequest{
-				SessionID:        "main",
-				Tool:             "shell",
-				Input:            []byte(`{"command":"make deploy"}`),
-				SuggestedPattern: "^make",
-				AutoError:        "no answer from local-openai within 30s; raise autoMode.timeoutMs",
-			},
-			Reply: reply,
-		})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
-	})
-
-	// With a sudo approval prompt active (shows password field).
-	t.Run("sudo_approval_prompt", func(t *testing.T) {
-		m := newSized()
-		reply := make(chan guard.ApprovalDecision, 1)
-		m = apply(m, tui.ApprovalReqMsg{
-			Req: guard.ApprovalRequest{
-				SessionID:         "main",
-				Tool:              "shell",
-				Input:             []byte(`{"command":"sudo apt install vim"}`),
-				SuggestedPattern:  "^sudo",
-				NeedsSudoPassword: true,
-			},
-			Reply: reply,
-		})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
-	})
-
-	// Sudo password dialog after choosing Allow once.
-	t.Run("sudo_password_dialog", func(t *testing.T) {
-		m := newSized()
-		reply := make(chan guard.ApprovalDecision, 1)
-		m = apply(m, tui.ApprovalReqMsg{
-			Req: guard.ApprovalRequest{
-				SessionID:         "main",
-				Tool:              "shell",
-				Input:             []byte(`{"command":"sudo apt install vim"}`),
-				SuggestedPattern:  "^sudo",
-				NeedsSudoPassword: true,
-			},
-			Reply: reply,
-		})
-		m = apply(m, tuitest.Text("1"))
-		m = apply(m, tuitest.Text("pw"))
-		golden.RequireEqual(t, []byte(snapshotView(m)))
-	})
-
-	// Sudo password dialog from a subagent.
-	t.Run("sudo_password_dialog_subagent", func(t *testing.T) {
-		m := newSized()
-		reply := make(chan guard.ApprovalDecision, 1)
-		m = apply(m, tui.ApprovalReqMsg{
-			Req: guard.ApprovalRequest{
-				SessionID:         "sub-1",
-				Tool:              "shell",
-				Input:             []byte(`{"command":"sudo systemctl restart nginx"}`),
-				SuggestedPattern:  "^sudo",
-				NeedsSudoPassword: true,
-			},
-			Reply: reply,
-		})
-		m = apply(m, tuitest.Text("1"))
-		golden.RequireEqual(t, []byte(snapshotView(m)))
-	})
-
-	// (e) With a subagent in the session strip.
-	t.Run("with_subagent_strip", func(t *testing.T) {
-		m := newSized()
-		m = apply(m, tui.AgentEventMsg{SessionID: "sub1", Ev: agent.Event{
-			Kind:      agent.EventSessionStarted,
-			SessionID: "sub1",
-		}})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
-	})
-
-	// (e2) Full subagent lifecycle: start -> thinking -> text -> session_ended.
-	t.Run("subagent_lifecycle", func(t *testing.T) {
-		m := newSized()
-		// Start the subagent session.
-		m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-			Kind:      agent.EventSessionStarted,
-			SessionID: "sub-1",
-		}})
-		// Thinking begins (sets InFlight=true → "running").
-		m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-			Kind:          agent.EventThinkingDelta,
-			SessionID:     "sub-1",
-			ThinkingDelta: "Let me investigate...",
-		}})
-		// Thinking ends (collapses block).
-		m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-			Kind:      agent.EventThinkingDone,
-			SessionID: "sub-1",
-		}})
-		// Assistant text arrives.
-		m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-			Kind:      agent.EventTokenDelta,
-			SessionID: "sub-1",
-			TextDelta: "This is a Go project.",
-		}})
-		// Turn ends.
-		m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-			Kind:       agent.EventTurnDone,
-			SessionID:  "sub-1",
-			StopReason: "end_turn",
-		}})
-		// Session ends.
-		m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-			Kind:      agent.EventSessionEnded,
-			SessionID: "sub-1",
-		}})
-		// The main run finishes.
-		m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-			Kind:      agent.EventRunDone,
-			SessionID: "main",
-		}})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
-	})
-
-	// (f) With the /tokens overlay open.
-	t.Run("with_tokens_overlay", func(t *testing.T) {
+	snap("with_tokens_overlay", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.SetModelName("claude-3-5-sonnet")
 		m.SetContextWindow(100000)
-		m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-			Kind:      agent.EventUsageUpdated,
-			SessionID: "main",
-			Usage: &common.Usage{
-				InputTokens:      5000,
-				OutputTokens:     1000,
-				CacheReadTokens:  200,
-				CacheWriteTokens: 50,
-			},
+		m = sendEv(m, "main", agent.Event{Kind: agent.EventUsageUpdated, Usage: &common.Usage{
+			InputTokens: 5000, OutputTokens: 1000, CacheReadTokens: 200, CacheWriteTokens: 50,
 		}})
-		// Open the /tokens overlay with the test helper, so no editor input
-		// is needed.
+		// Open the overlay with the test helper, so no editor input is needed.
 		m.OpenTokensOverlay()
-		golden.RequireEqual(t, []byte(snapshotView(m)))
+		return m
 	})
 
-	t.Run("with_help_overlay", func(t *testing.T) {
+	snap("with_help_overlay", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.OpenHelpOverlay()
-		golden.RequireEqual(t, []byte(snapshotView(m)))
+		return m
 	})
 
 	wizardCurrent := func(t *testing.T) map[string]json.RawMessage {
@@ -363,34 +224,25 @@ func TestSnapshots(t *testing.T) {
 		}
 		return cur
 	}
-	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	for _, c := range []struct {
+		name   string
+		enters int
+	}{
+		{"wizard_keep_current", 1},     // keep openai
+		{"wizard_openai_reasoning", 6}, // wire, base URL, key source, model name, context window, max tokens
+		{"wizard_theme", 12},           // up to the selection colour step
+	} {
+		snap(c.name, func(t *testing.T) *tui.Model {
+			m := newSized()
+			m.ShowStartupWizard(tui.WizardOptions{Path: t.TempDir() + "/s.json", Current: wizardCurrent(t)}, nil, nil)
+			for range c.enters {
+				m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+			}
+			return m
+		})
+	}
 
-	t.Run("wizard_keep_current", func(t *testing.T) {
-		m := newSized()
-		m.ShowStartupWizard(tui.WizardOptions{Path: t.TempDir() + "/s.json", Current: wizardCurrent(t)}, nil, nil)
-		m = apply(m, enter) // keep openai
-		golden.RequireEqual(t, []byte(snapshotView(m)))
-	})
-
-	t.Run("wizard_openai_reasoning", func(t *testing.T) {
-		m := newSized()
-		m.ShowStartupWizard(tui.WizardOptions{Path: t.TempDir() + "/s.json", Current: wizardCurrent(t)}, nil, nil)
-		for range 6 { // wire, base URL, key source, model name, context window, max tokens
-			m = apply(m, enter)
-		}
-		golden.RequireEqual(t, []byte(snapshotView(m)))
-	})
-
-	t.Run("wizard_theme", func(t *testing.T) {
-		m := newSized()
-		m.ShowStartupWizard(tui.WizardOptions{Path: t.TempDir() + "/s.json", Current: wizardCurrent(t)}, nil, nil)
-		for range 12 { // up to the selection colour step
-			m = apply(m, enter)
-		}
-		golden.RequireEqual(t, []byte(snapshotView(m)))
-	})
-
-	t.Run("wizard_repair_banner", func(t *testing.T) {
+	snap("wizard_repair_banner", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.ShowStartupWizard(tui.WizardOptions{
 			Path:    "/home/user/.gohome/settings.json",
@@ -400,65 +252,25 @@ func TestSnapshots(t *testing.T) {
 				BackupPath: "/home/user/.gohome/settings.json.bak-20261206-171205",
 			},
 		}, nil, nil)
-		golden.RequireEqual(t, []byte(snapshotView(m)))
+		return m
 	})
 
-	t.Run("with_systemprompt_overlay", func(t *testing.T) {
+	snap("with_systemprompt_overlay", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.SetSlashCallbacks(tui.SlashCallbacks{SystemPrompt: func() string {
 			return sysprompt.Describe(nil, "Working directory: /work/proj (shell commands already run here; do not cd to it)\nPlatform: linux\nShell: /bin/sh")
 		}})
-		m = apply(apply(m, tuitest.Text("/systemprompt")), tea.KeyPressMsg{Code: tea.KeyEnter})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
+		return apply(apply(m, tuitest.Text("/systemprompt")), tea.KeyPressMsg{Code: tea.KeyEnter})
 	})
 
-	t.Run("completed_subagent_view", func(t *testing.T) {
-		m := newSized()
-		// Parent has a pending subagent tool entry.
-		m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-			Kind:      agent.EventToolCallDone,
-			SessionID: "main",
-			ToolName:  "subagent",
-			InputJSON: `{"task":"investigate"}`,
-		}})
-		m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-			Kind:      agent.EventSessionStarted,
-			SessionID: "sub-1",
-		}})
-		m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-			Kind:      agent.EventTokenDelta,
-			SessionID: "sub-1",
-			TextDelta: "Subagent result text.",
-		}})
-		m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-			Kind:      agent.EventTurnDone,
-			SessionID: "sub-1",
-		}})
-		m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-			Kind:      agent.EventSessionEnded,
-			SessionID: "sub-1",
-			EndReason: "done",
-		}})
-		// Parent receives the subagent result, completing the child.
-		m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-			Kind:      agent.EventToolResult,
-			SessionID: "main",
-			Result: &agent.ToolResult{
-				Content: "Subagent result text.",
-			},
-		}})
-		// The main run finishes.
-		m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-			Kind:      agent.EventRunDone,
-			SessionID: "main",
-		}})
-		// Focus the completed session.
-		m = apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
+	snap("completed_subagent_view", func(t *testing.T) *tui.Model {
+		m := completedChild(newSized(), "investigate", "Subagent result text.")
+		m = sendEv(m, "main", agent.Event{Kind: agent.EventRunDone})
+		return apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 	})
 
 	// Resumed subagent child: read-only view loaded from disk with the parent.
-	t.Run("resumed_subagent_view", func(t *testing.T) {
+	snap("resumed_subagent_view", func(t *testing.T) *tui.Model {
 		m := newSized()
 		child := session.NewSession("main-sub-1", "/tmp", "m", "e")
 		child.Depth = 1
@@ -478,8 +290,7 @@ func TestSnapshots(t *testing.T) {
 				{Kind: common.BlockToolResult, ToolUseID: "tu1", ResultText: "Subagent result text."},
 			}},
 		}, []*session.Session{child})
-		m = apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
+		return apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 	})
 
 	// Status bar at 80 columns in a child view with a realistic project,
@@ -527,8 +338,8 @@ func TestSnapshots(t *testing.T) {
 		golden.RequireEqual(t, []byte(view))
 	})
 
-	// Tool output preview: multi-line result (6 lines) shows last 3 as dimmed preview.
-	t.Run("tool_output_preview", func(t *testing.T) {
+	// Multi-line tool output shows the last 3 lines as a dimmed preview.
+	snap("tool_output_preview", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.AddTimelineEntry("main", tui.TimelineEntry{
 			Kind:     tui.KindTool,
@@ -538,11 +349,11 @@ func TestSnapshots(t *testing.T) {
 				"internal/tui/chat.go\ninternal/tools/shell.go\ninternal/guard/guard.go",
 			Status: "success",
 		})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
+		return m
 	})
 
-	// Tool output preview: single-line result produces NO preview lines.
-	t.Run("tool_output_preview_single_line", func(t *testing.T) {
+	// A single-line result produces no preview lines.
+	snap("tool_output_preview_single_line", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.AddTimelineEntry("main", tui.TimelineEntry{
 			Kind:       tui.KindTool,
@@ -551,115 +362,57 @@ func TestSnapshots(t *testing.T) {
 			ToolResult: "hello",
 			Status:     "success",
 		})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
+		return m
 	})
 
-	// Edit tool diff box: pending state (no result yet).
-	t.Run("edit_tool_diff_pending", func(t *testing.T) {
-		m := newSized()
-		leave := enterDir(t, t.TempDir())
-		tmpFile := "test.go"
-		if err := os.WriteFile(tmpFile, []byte("line1\nline2\nfunc Old() {\nline4\nline5\n"), 0644); err != nil {
-			t.Fatal(err)
-		}
-		m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-			Kind:      agent.EventToolCallDone,
-			SessionID: "main",
-			ToolName:  "edit",
-			InputJSON: fmt.Sprintf(`{"path":%q,"old_string":"func Old() {","new_string":"func New() {"}`, tmpFile),
-		}})
-		view := snapshotView(m)
-		leave()
-		golden.RequireEqual(t, []byte(view))
-	})
-
-	// Edit tool diff box: success state (completed successfully).
-	t.Run("edit_tool_diff_success", func(t *testing.T) {
-		m := newSized()
-		leave := enterDir(t, t.TempDir())
-		tmpFile := "test.go"
-		if err := os.WriteFile(tmpFile, []byte("line1\nline2\nfunc Old() {\nline4\nline5\n"), 0644); err != nil {
-			t.Fatal(err)
-		}
-		m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-			Kind:      agent.EventToolCallDone,
-			SessionID: "main",
-			ToolName:  "edit",
-			InputJSON: fmt.Sprintf(`{"path":%q,"old_string":"func Old() {","new_string":"func New() {"}`, tmpFile),
-		}})
-		m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-			Kind:      agent.EventToolResult,
-			SessionID: "main",
-			Result:    &agent.ToolResult{Content: fmt.Sprintf(`edit: replaced 1 occurrence(s) in %q`, tmpFile)},
-		}})
-		view := snapshotView(m)
-		leave()
-		golden.RequireEqual(t, []byte(view))
-	})
-
-	// Edit tool diff box: denied/error state (red border, dimmed text).
-	t.Run("edit_tool_diff_denied", func(t *testing.T) {
-		m := newSized()
-		leave := enterDir(t, t.TempDir())
-		tmpFile := "test.go"
-		if err := os.WriteFile(tmpFile, []byte("line1\nline2\nfunc Old() {\nline4\nline5\n"), 0644); err != nil {
-			t.Fatal(err)
-		}
-		m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-			Kind:      agent.EventToolCallDone,
-			SessionID: "main",
-			ToolName:  "edit",
-			InputJSON: fmt.Sprintf(`{"path":%q,"old_string":"func Old() {","new_string":"func New() {"}`, tmpFile),
-		}})
-		m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-			Kind:      agent.EventToolResult,
-			SessionID: "main",
-			Result:    &agent.ToolResult{Content: "denied", IsError: true},
-		}})
-		view := snapshotView(m)
-		leave()
-		golden.RequireEqual(t, []byte(view))
-	})
-
-	t.Run("with_cross_session_approval", func(t *testing.T) {
-		m := newSized()
-		reply := make(chan guard.ApprovalDecision, 1)
-		m = apply(m, tui.ApprovalReqMsg{
-			Req: guard.ApprovalRequest{
-				SessionID:        "sub-1",
-				Tool:             "shell",
-				Input:            []byte(`{"command":"git status"}`),
-				SuggestedPattern: "git*",
-			},
-			Reply: reply,
+	// Edit tool diff box: no result yet, success, and denied.
+	for _, c := range []struct {
+		name   string
+		result *agent.ToolResult
+	}{
+		{"edit_tool_diff_pending", nil},
+		{"edit_tool_diff_success", &agent.ToolResult{Content: `edit: replaced 1 occurrence(s) in "test.go"`}},
+		{"edit_tool_diff_denied", &agent.ToolResult{Content: "denied", IsError: true}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := newSized()
+			leave := enterDir(t, t.TempDir())
+			defer leave()
+			if err := os.WriteFile("test.go", []byte("line1\nline2\nfunc Old() {\nline4\nline5\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			m = sendEv(m, "main", agent.Event{Kind: agent.EventToolCallDone, ToolName: "edit",
+				InputJSON: `{"path":"test.go","old_string":"func Old() {","new_string":"func New() {"}`})
+			if c.result != nil {
+				m = sendEv(m, "main", agent.Event{Kind: agent.EventToolResult, Result: c.result})
+			}
+			view := snapshotView(m)
+			leave()
+			golden.RequireEqual(t, []byte(view))
 		})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
+	}
+
+	snap("subagent_lines_states", func(t *testing.T) *tui.Model {
+		return subagentScene(newSized(), []string{"done", "running", "waiting", "skipped"})
 	})
 
-	t.Run("subagent_lines_states", func(t *testing.T) {
-		m := subagentScene(newSized(), []string{"done", "running", "waiting", "skipped"})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
+	snap("subagent_lines_ended", func(t *testing.T) *tui.Model {
+		return subagentScene(newSized(), []string{"failed", "stopped", "cancelled"})
 	})
 
-	t.Run("subagent_lines_ended", func(t *testing.T) {
-		m := subagentScene(newSized(), []string{"failed", "stopped", "cancelled"})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
-	})
-
-	t.Run("subagent_lines_narrow", func(t *testing.T) {
+	snap("subagent_lines_narrow", func(t *testing.T) *tui.Model {
 		m := apply(newModel(nil), tea.WindowSizeMsg{Width: 44, Height: snapshotH})
-		m = subagentScene(m, []string{"done", "running"})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
+		return subagentScene(m, []string{"done", "running"})
 	})
 
 	// Tab-indented code must render as spaces, not raw tabs.
-	t.Run("assistant_tab_indented_code", func(t *testing.T) {
+	snap("assistant_tab_indented_code", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.AddTimelineEntry("main", tui.TimelineEntry{
 			Kind: tui.KindAssistant,
 			Text: "```go\nfunc main() {\n\tif true {\n\t\tfmt.Println(\"hi\")\n\t}\n}\n```",
 		})
-		golden.RequireEqual(t, []byte(snapshotView(m)))
+		return m
 	})
 }
 
@@ -702,19 +455,14 @@ func TestCopyKey_ToolEntry_IncludesAllContent(t *testing.T) {
 
 func TestChildToParentMapping(t *testing.T) {
 	m := newSized()
-	// Simulate subagent tool call in parent timeline first.
+	// The parent's subagent tool entry is pending before the child starts.
 	m.AddTimelineEntry("main", tui.TimelineEntry{
 		Kind:     tui.KindTool,
 		ToolName: "subagent",
 		Text:     `{"task":"do stuff"}`,
 		Status:   "pending",
 	})
-	// Start child session.
-	m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-		Kind:      agent.EventSessionStarted,
-		SessionID: "sub-1",
-	}})
-	// The parent's subagent tool entry should now have ChildSessionID set.
+	m = sendEv(m, "sub-1", agent.Event{Kind: agent.EventSessionStarted})
 	sv := m.Sessions()["main"]
 	found := false
 	for _, e := range sv.Timeline {
@@ -760,88 +508,33 @@ func TestEnsureCursorVisible_ScrollsUp(t *testing.T) {
 
 func TestSubagentCompleted_OnDone(t *testing.T) {
 	m := newSized()
-	// Parent has a pending subagent tool entry.
-	m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind:      agent.EventToolCallDone,
-		SessionID: "main",
-		ToolName:  "subagent",
-		InputJSON: `{"task":"do stuff"}`,
-	}})
-	m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-		Kind:      agent.EventSessionStarted,
-		SessionID: "sub-1",
-	}})
-	m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-		Kind:      agent.EventSessionEnded,
-		SessionID: "sub-1",
-		EndReason: "done",
-	}})
-	sv := m.Sessions()["sub-1"]
-	if sv.Completed {
+	m = sendEv(m, "main", agent.Event{Kind: agent.EventToolCallDone, ToolName: "subagent", InputJSON: `{"task":"do stuff"}`})
+	m = sendEv(m, "sub-1",
+		agent.Event{Kind: agent.EventSessionStarted},
+		agent.Event{Kind: agent.EventSessionEnded, EndReason: "done"})
+	if m.Sessions()["sub-1"].Completed {
 		t.Fatal("expected Completed=false after EventSessionEnded before parent receives tool result")
 	}
-	// Parent receives the subagent tool result.
-	m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind:      agent.EventToolResult,
-		SessionID: "main",
-		Result: &agent.ToolResult{
-			Content: "result",
-		},
-	}})
-	sv = m.Sessions()["sub-1"]
-	if !sv.Completed {
+	m = sendEv(m, "main", agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{Content: "result"}})
+	if !m.Sessions()["sub-1"].Completed {
 		t.Fatal("expected Completed=true after parent receives subagent tool result")
 	}
 }
 
 func TestSubagentNotCompleted_OnCancel(t *testing.T) {
 	m := newSized()
-	m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-		Kind:      agent.EventSessionStarted,
-		SessionID: "sub-1",
-	}})
-	m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-		Kind:      agent.EventSessionEnded,
-		SessionID: "sub-1",
-		EndReason: "cancelled",
-	}})
-	sv := m.Sessions()["sub-1"]
-	if sv.Completed {
+	m = sendEv(m, "sub-1",
+		agent.Event{Kind: agent.EventSessionStarted},
+		agent.Event{Kind: agent.EventSessionEnded, EndReason: "cancelled"})
+	if m.Sessions()["sub-1"].Completed {
 		t.Fatal("expected Completed=false after EventSessionEnded with EndReason='cancelled'")
 	}
 }
 
 func TestCompletedSession_RejectsInput(t *testing.T) {
-	m := newSized()
-	// Parent has a pending subagent tool entry.
-	m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind:      agent.EventToolCallDone,
-		SessionID: "main",
-		ToolName:  "subagent",
-		InputJSON: `{"task":"do stuff"}`,
-	}})
-	// Create and complete a subagent session.
-	m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-		Kind:      agent.EventSessionStarted,
-		SessionID: "sub-1",
-	}})
-	m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-		Kind:      agent.EventSessionEnded,
-		SessionID: "sub-1",
-		EndReason: "done",
-	}})
-	// Parent receives the subagent tool result, completing the child.
-	m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind:      agent.EventToolResult,
-		SessionID: "main",
-		Result: &agent.ToolResult{
-			Content: "result",
-		},
-	}})
-	// Focus the completed session.
+	m := completedChild(newSized(), "do stuff", "result")
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 
-	// Type something into the editor.
 	for _, r := range "hello" {
 		m = apply(m, tuitest.Text(string(r)))
 	}
@@ -851,8 +544,7 @@ func TestCompletedSession_RejectsInput(t *testing.T) {
 	if m.StatusMsg() != "Session complete" {
 		t.Errorf("StatusMsg = %q, want %q", m.StatusMsg(), "Session complete")
 	}
-	sv := m.Sessions()["sub-1"]
-	for _, e := range sv.Timeline {
+	for _, e := range m.Sessions()["sub-1"].Timeline {
 		// The task entry is the child's own; the typed text must not be added.
 		if e.Kind == tui.KindUser && e.Text == "hello" {
 			t.Fatal("user entry should not be added to completed session")
@@ -861,42 +553,14 @@ func TestCompletedSession_RejectsInput(t *testing.T) {
 }
 
 func TestCompletedSession_AllowsNavigation(t *testing.T) {
-	m := newSized()
-	// Parent has a pending subagent tool entry.
-	m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind:      agent.EventToolCallDone,
-		SessionID: "main",
-		ToolName:  "subagent",
-		InputJSON: `{"task":"do stuff"}`,
-	}})
-	m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-		Kind:      agent.EventSessionStarted,
-		SessionID: "sub-1",
-	}})
-	m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-		Kind:      agent.EventTokenDelta,
-		SessionID: "sub-1",
-		TextDelta: "Hello from subagent",
-	}})
-	m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-		Kind:      agent.EventSessionEnded,
-		SessionID: "sub-1",
-		EndReason: "done",
-	}})
-	// Parent receives the subagent tool result, completing the child.
-	m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind:      agent.EventToolResult,
-		SessionID: "main",
-		Result: &agent.ToolResult{
-			Content: "Hello from subagent",
-		},
-	}})
-	// Focus the completed session.
+	m := completedChild(newSized(), "do stuff", "Hello from subagent")
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
+	if m.Focused() != "sub-1" {
+		t.Fatalf("focused = %q, want sub-1", m.Focused())
+	}
 
-	// Arrow down should work (not panic or be blocked).
+	// Arrow down must not panic or be blocked.
 	_ = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
-	// No crash = pass.
 }
 
 func TestEnsureCursorVisible_TallEntry_NoFlicker(t *testing.T) {
@@ -920,7 +584,6 @@ func TestEnsureCursorVisible_TallEntry_NoFlicker(t *testing.T) {
 	}
 
 	// Pressing down repeatedly should produce stable output (no oscillation).
-	view1 := plainView(m)
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	view2 := plainView(m)
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
@@ -929,7 +592,6 @@ func TestEnsureCursorVisible_TallEntry_NoFlicker(t *testing.T) {
 	if view2 != view3 {
 		t.Fatalf("view oscillated between successive down presses on tall entry:\nview2:\n%s\nview3:\n%s", view2, view3)
 	}
-	_ = view1
 }
 
 func TestToggleExpansion_PreservesScrollPosition(t *testing.T) {
@@ -965,16 +627,8 @@ func TestToggleExpansion_PreservesScrollPosition(t *testing.T) {
 }
 
 func TestApproval_SubagentShowsImmediately(t *testing.T) {
-	m := newSized()
-	reply := make(chan guard.ApprovalDecision, 1)
-	m = apply(m, tui.ApprovalReqMsg{
-		Req: guard.ApprovalRequest{
-			SessionID:        "sub-1",
-			Tool:             "shell",
-			Input:            []byte(`{"command":"git status"}`),
-			SuggestedPattern: "git*",
-		},
-		Reply: reply,
+	m, _ := sendReq(newSized(), guard.ApprovalRequest{
+		SessionID: "sub-1", Tool: "shell", Input: []byte(`{"command":"git status"}`), SuggestedPattern: "git*",
 	})
 	view := plainView(m)
 	if !strings.Contains(view, "[sub-1]") {
@@ -987,22 +641,9 @@ func TestApproval_SubagentShowsImmediately(t *testing.T) {
 
 func TestApproval_FIFOQueueOrder(t *testing.T) {
 	m := newSized()
-	reply1 := make(chan guard.ApprovalDecision, 1)
-	reply2 := make(chan guard.ApprovalDecision, 1)
-	reply3 := make(chan guard.ApprovalDecision, 1)
-
-	m = apply(m, tui.ApprovalReqMsg{
-		Req:   guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: []byte(`{"command":"cmd1"}`)},
-		Reply: reply1,
-	})
-	m = apply(m, tui.ApprovalReqMsg{
-		Req:   guard.ApprovalRequest{SessionID: "sub-1", Tool: "read", Input: []byte(`{"path":"file.go"}`)},
-		Reply: reply2,
-	})
-	m = apply(m, tui.ApprovalReqMsg{
-		Req:   guard.ApprovalRequest{SessionID: "sub-1", Tool: "shell", Input: []byte(`{"command":"cmd3"}`)},
-		Reply: reply3,
-	})
+	m, _ = sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: []byte(`{"command":"cmd1"}`)})
+	m, _ = sendReq(m, guard.ApprovalRequest{SessionID: "sub-1", Tool: "read", Input: []byte(`{"path":"file.go"}`)})
+	m, _ = sendReq(m, guard.ApprovalRequest{SessionID: "sub-1", Tool: "shell", Input: []byte(`{"command":"cmd3"}`)})
 
 	view := plainView(m)
 	if !strings.Contains(view, "cmd1") {
@@ -1023,21 +664,8 @@ func TestApproval_FIFOQueueOrder(t *testing.T) {
 }
 
 func TestApproval_SessionSwitchPreservesActive(t *testing.T) {
-	m := newSized()
-	m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-		Kind:      agent.EventSessionStarted,
-		SessionID: "sub-1",
-	}})
-
-	reply := make(chan guard.ApprovalDecision, 1)
-	m = apply(m, tui.ApprovalReqMsg{
-		Req: guard.ApprovalRequest{
-			SessionID: "sub-1",
-			Tool:      "shell",
-			Input:     []byte(`{"command":"ls"}`),
-		},
-		Reply: reply,
-	})
+	m := sendEv(newSized(), "sub-1", agent.Event{Kind: agent.EventSessionStarted})
+	m, _ = sendReq(m, guard.ApprovalRequest{SessionID: "sub-1", Tool: "shell", Input: []byte(`{"command":"ls"}`)})
 
 	view := plainView(m)
 	if !strings.Contains(view, "[sub-1]") {
@@ -1059,17 +687,8 @@ func TestApproval_SessionSwitchPreservesActive(t *testing.T) {
 
 func TestApproval_NotificationLineShowsQueueDepth(t *testing.T) {
 	m := newSized()
-	reply1 := make(chan guard.ApprovalDecision, 1)
-	reply2 := make(chan guard.ApprovalDecision, 1)
-
-	m = apply(m, tui.ApprovalReqMsg{
-		Req:   guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: []byte(`{"command":"a"}`)},
-		Reply: reply1,
-	})
-	m = apply(m, tui.ApprovalReqMsg{
-		Req:   guard.ApprovalRequest{SessionID: "sub-1", Tool: "shell", Input: []byte(`{"command":"b"}`)},
-		Reply: reply2,
-	})
+	m, _ = sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: []byte(`{"command":"a"}`)})
+	m, _ = sendReq(m, guard.ApprovalRequest{SessionID: "sub-1", Tool: "shell", Input: []byte(`{"command":"b"}`)})
 
 	view := plainView(m)
 	if !strings.Contains(view, "1 more approval(s) queued") {
@@ -1081,10 +700,7 @@ func TestApproval_NotificationLineShowsQueueDepth(t *testing.T) {
 // child to that state with agent events. A fixed clock keeps the elapsed
 // times stable: 2m10s for finished children, 38.0s for a running one.
 func subagentScene(m *tui.Model, states []string) *tui.Model {
-	main := func(ev agent.Event) {
-		ev.SessionID = "main"
-		m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: ev})
-	}
+	main := func(ev agent.Event) { m = sendEv(m, "main", ev) }
 	tasks := map[string]string{
 		"done": "Investigate the auth flow", "running": "Review guard whitelist rules",
 		"waiting": "Write tests for the new parser", "skipped": "Update the README",
@@ -1109,10 +725,7 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 			continue
 		}
 		childID := fmt.Sprintf("main-sub-%d", i+1)
-		child := func(ev agent.Event) {
-			ev.SessionID = childID
-			m = apply(m, tui.AgentEventMsg{SessionID: childID, Ev: ev})
-		}
+		child := func(ev agent.Event) { m = sendEv(m, childID, ev) }
 		clock = now.Add(-130 * time.Second)
 		if st == "running" {
 			clock = now.Add(-38 * time.Second)

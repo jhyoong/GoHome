@@ -262,8 +262,7 @@ func TestScrollAfterSetScrollState(t *testing.T) {
 }
 
 func TestModelResizeKeepsTopEntry(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
+	m := sizedModel(120, 24)
 	sv := m.Sessions()["main"]
 	for i := 0; i < 50; i++ {
 		sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindAssistant, Text: fmt.Sprintf("entry%d ", i) + strings.Repeat("word ", 60)})

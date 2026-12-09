@@ -28,8 +28,7 @@ func TestMouseHintText(t *testing.T) {
 // Wheel events keep scrolling the chat after a pause: there is no idle timer
 // that turns capture off any more.
 func TestWheelAfterPauseStillScrolls(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	cursor := m.cursor
 
 	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
@@ -59,8 +58,7 @@ func TestMouseSlashStatusText(t *testing.T) {
 }
 
 func TestWheelEventsCombined(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	sv := m.Sessions()["main"]
 	for i := 0; i < 80; i++ {
 		sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindUser, Text: fmt.Sprintf("msg %d", i)})

@@ -12,8 +12,7 @@ import (
 // steer channel and streams the first part of a reply.
 func startStreaming(t *testing.T) *Model {
 	t.Helper()
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	m.steerCh = make(chan string, 1)
 	typeRunes(m, "do the task")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})

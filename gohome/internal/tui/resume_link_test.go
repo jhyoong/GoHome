@@ -16,8 +16,7 @@ func sendEv(m *Model, sid string, ev agent.Event) {
 }
 
 func TestResumedChildRelinksToNewEntry(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 
 	sendEv(m, "main", agent.Event{Kind: agent.EventToolCallDone, ToolName: "subagent", ToolCallID: "tu1", InputJSON: `{"task":"a"}`})
 	sendEv(m, "c1", agent.Event{Kind: agent.EventSessionStarted, ParentSessionID: "main", ToolCallID: "tu1"})
@@ -80,8 +79,7 @@ func TestLoadResumedSession_LinksAllParentToolUseIDs(t *testing.T) {
 // TestChat_SubagentLineHasNoSessionID checks that the main view no longer
 // shows the child session ID on the subagent line, in any state (ADR-009).
 func TestChat_SubagentLineHasNoSessionID(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	sendEv(m, "main", agent.Event{Kind: agent.EventToolCallDone, ToolName: "subagent", ToolCallID: "tu1", InputJSON: `{"task":"x"}`})
 	sendEv(m, "sub-1", agent.Event{Kind: agent.EventSessionStarted, ParentSessionID: "main", ToolCallID: "tu1"})
 	if v := subagentViewLine(m); v == "" || strings.Contains(v, "sub-1") {

@@ -260,8 +260,7 @@ func TestConfigOverlay_SelectionStaysVisible(t *testing.T) {
 }
 
 func TestSlashConfig_SetsMaxHOnOpenAndResize(t *testing.T) {
-	m := New(nil, "")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 20})
+	m := sizedModel(80, 20)
 	m.openConfigOverlayWith(sampleAnnotated())
 	co, ok := m.activeModal.(*ConfigOverlay)
 	if !ok {

@@ -338,8 +338,7 @@ func TestRenderThrottle_SkipsIntermediateRebuilds(t *testing.T) {
 }
 
 func TestMouseWheelUpScrollsTimeline(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 
 	sv := m.Sessions()["main"]
 	for i := 0; i < 50; i++ {
@@ -356,8 +355,7 @@ func TestMouseWheelUpScrollsTimeline(t *testing.T) {
 }
 
 func TestMouseWheelScrollsDuringApproval(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 
 	sv := m.Sessions()["main"]
 	for i := 0; i < 50; i++ {
@@ -380,8 +378,7 @@ func TestMouseWheelScrollsDuringApproval(t *testing.T) {
 }
 
 func TestApprovalPgUpScrollsTimeline(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 
 	// Populate timeline with enough entries to need scrolling.
 	sv := m.Sessions()["main"]
@@ -470,8 +467,7 @@ func TestRender_ReusesCachedEntries(t *testing.T) {
 }
 
 func TestSpinnerTick_SingleChain(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 
 	_, cmd := m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSending, SessionID: "main"}})
 	if cmd == nil {
@@ -558,8 +554,7 @@ func TestRenderThrottle_NonDeltaMessageRendersImmediately(t *testing.T) {
 }
 
 func TestAgentNoticeEventAddsNoticeEntry(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 
 	model, _ := m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind:      agent.EventNotice,

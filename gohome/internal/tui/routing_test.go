@@ -18,8 +18,7 @@ func sendEvent(m *Model, sessionID string, kind agent.EventKind) {
 // subagent child linked to it. It returns the model and the child ID.
 func startRunWithChild(t *testing.T) (*Model, string) {
 	t.Helper()
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	typeRunes(m, "do the task")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
@@ -243,8 +242,7 @@ func TestQueueFollowsMainRun(t *testing.T) {
 // TestStaleRunDoneKeepsNextRunInFlight verifies that a RunDone from a
 // cancelled run does not end the run the user started after the cancel.
 func TestStaleRunDoneKeepsNextRunInFlight(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	typeRunes(m, "first")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
@@ -295,8 +293,7 @@ func TestStaleRunDoneKeepsNextRunInFlight(t *testing.T) {
 // TestSessionSwitchRefusedWhileInFlight verifies that /new and /resume are
 // refused while the main run is in flight.
 func TestSessionSwitchRefusedWhileInFlight(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	var calls int
 	m.SetSlashCallbacks(SlashCallbacks{
 		NewSession:   func() (string, error) { calls++; return "other", nil },
@@ -326,8 +323,7 @@ func TestSessionSwitchRefusedWhileInFlight(t *testing.T) {
 // TestOldMainViewReadOnlyAfterNew verifies that after /new the previous main
 // view refuses Enter instead of sending a run nobody will finish.
 func TestOldMainViewReadOnlyAfterNew(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	m.SetSlashCallbacks(SlashCallbacks{
 		NewSession: func() (string, error) { return "fresh", nil },
 	})
@@ -359,8 +355,7 @@ func TestOldMainViewReadOnlyAfterNew(t *testing.T) {
 // event does not end the run while a RunDone is still expected.
 func TestMainErrorKeepsRunInFlightWhileRunsOutstanding(t *testing.T) {
 	for _, kind := range []agent.EventKind{agent.EventError, agent.EventToolDenied} {
-		m := New(nil, "main")
-		m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+		m := sizedModel(80, 24)
 		typeRunes(m, "work")
 		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 		if m.mainRuns != 1 {
@@ -382,8 +377,7 @@ func TestMainErrorKeepsRunInFlightWhileRunsOutstanding(t *testing.T) {
 // tool entries that never got a result from pending to error, and leaves
 // finished entries alone.
 func TestEventErrorMarksPendingToolsFailed(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	m.handleAgentEvent(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "shell",
 		InputJSON: `{"command":"ls"}`,
@@ -437,8 +431,7 @@ func TestToolDeniedNoticeInChildView(t *testing.T) {
 // TestCompactSlashCommand checks that /compact sends the compact request to
 // the agent when idle, and is refused while a run is active.
 func TestCompactSlashCommand(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 
 	cmd := m.handleSlashCommand("/compact")
 	if cmd == nil {
@@ -484,8 +477,7 @@ func TestCompactSlashCommand(t *testing.T) {
 // TestCompactedNoticeShowsSmallCounts checks that counts under 1000 tokens are
 // shown as numbers, not rounded down to "0k".
 func TestCompactedNoticeShowsSmallCounts(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventCompacted, SessionID: "main", CompactBefore: 361, CompactAfter: 160}})
 	tl := m.sessions["main"].Timeline
 	if len(tl) == 0 || tl[len(tl)-1].Text != "Context compacted: 361 -> 160 tokens" {

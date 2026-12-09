@@ -127,8 +127,7 @@ func TestLoadResumedSession_ChildIsReadOnly(t *testing.T) {
 }
 
 func TestSlashResumeLoadsChildren(t *testing.T) {
-	m := New(nil, "")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	m.SetSlashCallbacks(SlashCallbacks{
 		ListSessions: func() ([]session.Listing, error) {
 			return []session.Listing{{ID: "p1", Title: "parent"}}, nil
@@ -392,8 +391,7 @@ func assertOnlyMain(t *testing.T, m *Model, id string) {
 // TestResumedChildLineShowsElapsed checks that a resumed child's subagent
 // line shows the time from its first start to its last end.
 func TestResumedChildLineShowsElapsed(t *testing.T) {
-	m := New(nil, "")
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
+	m := sizedModel(120, 24)
 	children := resumedChildren()
 	start := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 	children[0].StartedAt = start
@@ -436,8 +434,7 @@ func TestResumedChildEndBeforeStart(t *testing.T) {
 // TestSlashResumeRestoresMainUsage checks that /resume shows the loaded
 // session's last usage and token total in the main view.
 func TestSlashResumeRestoresMainUsage(t *testing.T) {
-	m := New(nil, "")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	usage := common.Usage{InputTokens: 1200, OutputTokens: 300}
 	m.SetSlashCallbacks(SlashCallbacks{
 		ListSessions: func() ([]session.Listing, error) {

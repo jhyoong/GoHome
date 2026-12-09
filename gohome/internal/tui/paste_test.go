@@ -11,7 +11,7 @@ import (
 // pasteModel returns a sized model with a buffered input channel, so a test
 // can check that a paste never submits.
 func pasteModel() *Model {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	m.inputCh = make(chan string, 1)
 	return m
 }

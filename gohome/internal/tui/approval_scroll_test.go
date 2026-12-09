@@ -13,8 +13,7 @@ import (
 
 func newLongCommandModel(t *testing.T) *Model {
 	t.Helper()
-	m := New(nil, "")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 20})
+	m := sizedModel(80, 20)
 	var lines []string
 	for i := 0; i < 42; i++ {
 		lines = append(lines, fmt.Sprintf("LINE_%02d", i))
@@ -101,8 +100,7 @@ func TestApprovalTinyTerminalStillCapsHeight(t *testing.T) {
 }
 
 func TestSudoExpandedLongCommandIsCappedAndScrolls(t *testing.T) {
-	m := New(nil, "")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 20})
+	m := sizedModel(80, 20)
 	var lines []string
 	for i := 0; i < 42; i++ {
 		lines = append(lines, fmt.Sprintf("LINE_%02d", i))
