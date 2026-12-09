@@ -37,48 +37,36 @@ func TestNewSession(t *testing.T) {
 	}
 }
 
-func TestMarkReadHasRead(t *testing.T) {
-	s := NewSession("id2", "/tmp/x", "m", "e")
-
-	if s.HasRead("/tmp/x/foo.go") {
-		t.Error("HasRead returned true before MarkRead")
-	}
-	s.MarkRead("/tmp/x/foo.go")
-	if !s.HasRead("/tmp/x/foo.go") {
-		t.Error("HasRead returned false after MarkRead")
-	}
-	if s.HasRead("/tmp/x/bar.go") {
-		t.Error("HasRead returned true for unread path")
-	}
-}
-
-func TestMarkReadNormalizesPath(t *testing.T) {
-	s := NewSession("id4", "/tmp/x", "m", "e")
-	s.MarkRead("foo.go")
-
+func TestMarkRead(t *testing.T) {
 	abs, err := filepath.Abs("foo.go")
 	if err != nil {
 		t.Fatalf("filepath.Abs: %v", err)
 	}
-	for _, p := range []string{"foo.go", "./foo.go", abs, "dir/../foo.go"} {
-		if !s.HasRead(p) {
-			t.Errorf("HasRead(%q) = false, want true", p)
-		}
+	cases := []struct {
+		name   string
+		marked string
+		read   map[string]bool // path -> HasRead after marking
+	}{
+		{"absolute", "/tmp/x/foo.go", map[string]bool{"/tmp/x/foo.go": true, "/tmp/x/bar.go": false}},
+		{"relative path is normalized", "foo.go",
+			map[string]bool{"foo.go": true, "./foo.go": true, abs: true, "dir/../foo.go": true, "bar.go": false}},
+		{"absolute then relative", abs, map[string]bool{"./foo.go": true}},
 	}
-	if s.HasRead("bar.go") {
-		t.Error("HasRead(\"bar.go\") = true, want false")
-	}
-}
-
-func TestMarkReadAbsoluteThenRelative(t *testing.T) {
-	s := NewSession("id5", "/tmp/x", "m", "e")
-	abs, err := filepath.Abs("foo.go")
-	if err != nil {
-		t.Fatalf("filepath.Abs: %v", err)
-	}
-	s.MarkRead(abs)
-	if !s.HasRead("./foo.go") {
-		t.Error("HasRead(\"./foo.go\") = false after MarkRead(abs), want true")
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := NewSession("id", "/tmp/x", "m", "e")
+			for p := range c.read {
+				if s.HasRead(p) {
+					t.Errorf("HasRead(%q) = true before MarkRead", p)
+				}
+			}
+			s.MarkRead(c.marked)
+			for p, want := range c.read {
+				if got := s.HasRead(p); got != want {
+					t.Errorf("HasRead(%q) = %v after MarkRead(%q), want %v", p, got, c.marked, want)
+				}
+			}
+		})
 	}
 }
 
@@ -146,28 +134,23 @@ func TestMarkReadFollowsSymlinks(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(real, "a.txt"), []byte("x"), 0o644); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-
-	s := NewSession("id6", "/tmp/x", "m", "e")
-	s.MarkRead(filepath.Join(link, "a.txt"))
-	if !s.HasRead(filepath.Join(real, "a.txt")) {
-		t.Error("HasRead(real) = false after MarkRead(link), want true")
+	cases := []struct {
+		name         string
+		marked, read string
+	}{
+		{"mark link, read real", filepath.Join(link, "a.txt"), filepath.Join(real, "a.txt")},
+		{"mark real, read link", filepath.Join(real, "a.txt"), filepath.Join(link, "a.txt")},
+		// The file does not exist, so only the parent folder can be resolved.
+		{"missing file under link", filepath.Join(link, "missing.txt"), filepath.Join(real, "missing.txt")},
 	}
-
-	s = NewSession("id7", "/tmp/x", "m", "e")
-	s.MarkRead(filepath.Join(real, "a.txt"))
-	if !s.HasRead(filepath.Join(link, "a.txt")) {
-		t.Error("HasRead(link) = false after MarkRead(real), want true")
-	}
-}
-
-func TestMarkReadMissingFileUnderSymlink(t *testing.T) {
-	real, link := symlinkDir(t)
-
-	// The file does not exist, so only the parent folder can be resolved.
-	s := NewSession("id8", "/tmp/x", "m", "e")
-	s.MarkRead(filepath.Join(link, "missing.txt"))
-	if !s.HasRead(filepath.Join(real, "missing.txt")) {
-		t.Error("HasRead(real/missing.txt) = false after MarkRead(link/missing.txt), want true")
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := NewSession("id6", "/tmp/x", "m", "e")
+			s.MarkRead(c.marked)
+			if !s.HasRead(c.read) {
+				t.Errorf("HasRead(%q) = false after MarkRead(%q), want true", c.read, c.marked)
+			}
+		})
 	}
 }
 

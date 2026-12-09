@@ -17,8 +17,8 @@ import (
 )
 
 func TestWriter(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "test.jsonl")
+	// A nested folder that does not exist yet: OpenWriter creates it.
+	path := filepath.Join(t.TempDir(), "nested", "deep", "test.jsonl")
 
 	w, err := OpenWriter(path)
 	if err != nil {
@@ -31,6 +31,10 @@ func TestWriter(t *testing.T) {
 
 	if err := w.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
+	}
+	// A second Close must not panic and must return nil.
+	if err := w.Close(); err != nil {
+		t.Errorf("second Close: got %v, want nil", err)
 	}
 
 	f, err := os.Open(path)
@@ -67,45 +71,6 @@ func TestWriter(t *testing.T) {
 		if gotType != wantTypes[i] {
 			t.Errorf("line %d: type = %q, want %q", i, gotType, wantTypes[i])
 		}
-	}
-}
-
-func TestWriterCloseIdempotent(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "idempotent.jsonl")
-
-	w, err := OpenWriter(path)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
-
-	w.Emit(SessionEnd{Reason: "test"})
-
-	// First close should succeed.
-	if err := w.Close(); err != nil {
-		t.Fatalf("first Close: %v", err)
-	}
-
-	// Second close must not panic and must return nil.
-	if err := w.Close(); err != nil {
-		t.Errorf("second Close: got %v, want nil", err)
-	}
-}
-
-func TestWriterMkdirAll(t *testing.T) {
-	dir := t.TempDir()
-	// Use a nested directory that doesn't exist yet
-	path := filepath.Join(dir, "nested", "deep", "session.jsonl")
-	w, err := OpenWriter(path)
-	if err != nil {
-		t.Fatalf("OpenWriter with nested dirs: %v", err)
-	}
-	w.Emit(SessionEnd{Reason: "test"})
-	if err := w.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	if _, err := os.Stat(path); err != nil {
-		t.Errorf("file not created: %v", err)
 	}
 }
 
@@ -149,7 +114,10 @@ func (f *failWriter) Write(p []byte) (int, error) {
 	return 0, errors.New("disk full")
 }
 
-func TestWriterErrReportsWriteFailure(t *testing.T) {
+// A failing disk is reported by Err, and each event is written in one call
+// that includes the newline, so a failed line write is not followed by a
+// lone newline.
+func TestWriterWriteFailure(t *testing.T) {
 	w, err := OpenWriter(filepath.Join(t.TempDir(), "test.jsonl"))
 	if err != nil {
 		t.Fatalf("OpenWriter: %v", err)
@@ -158,30 +126,15 @@ func TestWriterErrReportsWriteFailure(t *testing.T) {
 		t.Fatalf("Err before failure = %v, want nil", w.Err())
 	}
 	// Set before the first Emit, so the write goroutine sees it.
-	w.out = &failWriter{}
-	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}})
-	if err := w.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	if w.Err() == nil {
-		t.Fatal("Err() = nil after failed write, want error")
-	}
-}
-
-// TestWriterNoNewlineAfterFailedWrite checks that each event is written in
-// one call that includes the newline, so a failed line write is not followed
-// by a lone newline.
-func TestWriterNoNewlineAfterFailedWrite(t *testing.T) {
-	w, err := OpenWriter(filepath.Join(t.TempDir(), "test.jsonl"))
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
 	fw := &failWriter{}
 	w.out = fw
 	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "a"}}})
 	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "b"}}})
 	if err := w.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
+	}
+	if w.Err() == nil {
+		t.Error("Err() = nil after failed write, want error")
 	}
 	if len(fw.calls) != 2 {
 		t.Fatalf("write calls = %d, want 2 (one per event): %q", len(fw.calls), fw.calls)
@@ -193,8 +146,8 @@ func TestWriterNoNewlineAfterFailedWrite(t *testing.T) {
 	}
 }
 
-// TestWriterEmitAfterCloseWarns checks that a dropped late event is logged at
-// Warn level, so it is visible without debug logging.
+// A dropped late event does not panic and is logged at Warn level, so it is
+// visible without debug logging.
 func TestWriterEmitAfterCloseWarns(t *testing.T) {
 	var buf bytes.Buffer
 	prev := slog.Default()
@@ -212,15 +165,4 @@ func TestWriterEmitAfterCloseWarns(t *testing.T) {
 	if out := buf.String(); !strings.Contains(out, "level=WARN") || !strings.Contains(out, "after close") {
 		t.Errorf("log = %q, want a WARN about the dropped event", out)
 	}
-}
-
-func TestWriterEmitAfterCloseDoesNotPanic(t *testing.T) {
-	w, err := OpenWriter(filepath.Join(t.TempDir(), "test.jsonl"))
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
-	if err := w.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	w.Emit(SessionEnd{Reason: "late"})
 }
