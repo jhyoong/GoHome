@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"slices"
 )
 
 // LoadDenylist reads global and project denylist files, merges them, and
@@ -23,7 +24,7 @@ func LoadDenylist(globalPath, projectPath string) (*Denylist, error) {
 		merged.Shell = global.Shell
 	}
 	if project, ok := loadDenylistFile(projectPath); ok {
-		merged.Shell = append(append([]string(nil), merged.Shell...), project.Shell...)
+		merged.Shell = slices.Concat(merged.Shell, project.Shell)
 	}
 	return CompileDenylist(merged)
 }

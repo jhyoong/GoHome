@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -54,18 +55,14 @@ func (w *Whitelist) AddProject(tool, pattern string) error {
 			return err
 		}
 		// Only add if not already present.
-		alreadyPresent := false
-		for _, have := range w.shell {
-			if have.String() == re.String() {
-				alreadyPresent = true
-				break
-			}
-		}
+		alreadyPresent := slices.ContainsFunc(w.shell, func(have *regexp.Regexp) bool {
+			return have.String() == re.String()
+		})
 		if !alreadyPresent {
 			w.shell = append(w.shell, re)
 		}
 	} else if isHost {
-		if !containsStr(w.hosts, pattern) {
+		if !slices.Contains(w.hosts, pattern) {
 			w.hosts = append(w.hosts, pattern)
 		}
 	} else {
@@ -120,11 +117,11 @@ func (w *Whitelist) persistToFile(tool, pattern string) error {
 			wf.Shell = append(wf.Shell, pattern)
 		}
 	} else if tool == "web_fetch" && pattern != "" {
-		if !containsStr(wf.WebFetchHosts, pattern) {
+		if !slices.Contains(wf.WebFetchHosts, pattern) {
 			wf.WebFetchHosts = append(wf.WebFetchHosts, pattern)
 		}
 	} else {
-		if !containsStr(wf.Tools, tool) {
+		if !slices.Contains(wf.Tools, tool) {
 			wf.Tools = append(wf.Tools, tool)
 		}
 	}
@@ -174,19 +171,8 @@ func compileShellPattern(pattern string) (*regexp.Regexp, error) {
 // containsPattern reports whether slice already holds pattern, comparing the
 // normalized forms so "ls" and "^ls" count as the same rule.
 func containsPattern(slice []string, pattern string) bool {
-	for _, v := range slice {
-		if n, err := NormalizePattern(v); err == nil && n == pattern {
-			return true
-		}
-	}
-	return false
-}
-
-func containsStr(slice []string, s string) bool {
-	for _, v := range slice {
-		if v == s {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(slice, func(v string) bool {
+		n, err := NormalizePattern(v)
+		return err == nil && n == pattern
+	})
 }

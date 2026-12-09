@@ -2,7 +2,6 @@ package guard
 
 import (
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"regexp"
 	"strings"
@@ -40,8 +39,7 @@ func CompileDenylist(file DenylistFile) (*Denylist, error) {
 	dl := &Denylist{}
 
 	for _, entry := range file.Shell {
-		if strings.HasPrefix(entry, "regex:") {
-			pattern := strings.TrimPrefix(entry, "regex:")
+		if pattern, ok := strings.CutPrefix(entry, "regex:"); ok {
 			re, err := regexp.Compile(pattern)
 			if err != nil {
 				slog.Warn("guard: skipping invalid denylist regex", "pattern", entry, "error", err)
@@ -82,7 +80,7 @@ func (d *Denylist) Denies(tool string, inputJSON []byte) (bool, string) {
 
 	for _, re := range d.regex {
 		if re.MatchString(cmd) {
-			return true, fmt.Sprintf("regex:%s", re.String())
+			return true, "regex:" + re.String()
 		}
 	}
 

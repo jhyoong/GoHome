@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sync"
 	"testing"
 )
@@ -38,7 +39,7 @@ func TestAddProject_BashPattern(t *testing.T) {
 	if err := json.Unmarshal(data, &wf); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}
-	if !containsStr(wf.Shell, "^git status") {
+	if !slices.Contains(wf.Shell, "^git status") {
 		t.Errorf("disk: expected ^git status in shell list, got %v", wf.Shell)
 	}
 }
@@ -70,7 +71,7 @@ func TestAddProject_Tool(t *testing.T) {
 	if err := json.Unmarshal(data, &wf); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}
-	if !containsStr(wf.Tools, "read") {
+	if !slices.Contains(wf.Tools, "read") {
 		t.Errorf("disk: expected 'read' in tools list, got %v", wf.Tools)
 	}
 }
