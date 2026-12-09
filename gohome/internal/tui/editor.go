@@ -204,29 +204,6 @@ func (e *EditorComponent) snapToCluster(col int) int {
 	return nextGrapheme(e.lines[e.cursorLine], col-1)
 }
 
-// InsertNewline splits the current line at the cursor position.
-func (e *EditorComponent) InsertNewline() {
-	e.desiredCol = -1
-	e.history.StopBrowsing()
-	line := []rune(e.lines[e.cursorLine])
-	col := e.cursorCol
-	if col > len(line) {
-		col = len(line)
-	}
-	before := string(line[:col])
-	after := string(line[col:])
-	e.lines[e.cursorLine] = before
-	// Insert the new line after current.
-	newLines := make([]string, 0, len(e.lines)+1)
-	newLines = append(newLines, e.lines[:e.cursorLine+1]...)
-	newLines = append(newLines, after)
-	newLines = append(newLines, e.lines[e.cursorLine+1:]...)
-	e.lines = newLines
-	e.cursorLine++
-	e.cursorCol = 0
-	e.clampScroll()
-}
-
 // InsertText inserts a block of text at the current cursor position.
 // It strips carriage returns, replaces tabs with four spaces, and splits on
 // newlines so multi-line pastes are handled correctly.
@@ -366,11 +343,23 @@ func (e *EditorComponent) clampScrollVisual(rows []visualRow, maxH int) {
 	}
 }
 
+// moveToRow moves the cursor from visual row from to visual row to, keeping
+// the desired column.
+func (e *EditorComponent) moveToRow(rows []visualRow, from, to int) {
+	if e.desiredCol < 0 {
+		e.desiredCol = visualColForCursor(rows, e.lines[e.cursorLine], from, e.cursorCol)
+	}
+	target := rows[to]
+	e.cursorLine = target.logicalLine
+	e.cursorCol = logColFromVisualCol(e.lines[target.logicalLine], target, e.desiredCol)
+	e.clampScroll()
+}
+
 // HandleInput handles keyboard input and returns a tea.Cmd.
 func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "shift+down":
-		e.InsertNewline()
+		e.InsertText("\n")
 		return nil
 
 	case "up":
@@ -387,13 +376,7 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 			}
 			e.desiredCol = -1
 		} else {
-			if e.desiredCol < 0 {
-				e.desiredCol = visualColForCursor(rows, e.lines[e.cursorLine], vrIdx, e.cursorCol)
-			}
-			target := rows[vrIdx-1]
-			e.cursorLine = target.logicalLine
-			e.cursorCol = logColFromVisualCol(e.lines[target.logicalLine], target, e.desiredCol)
-			e.clampScroll()
+			e.moveToRow(rows, vrIdx, vrIdx-1)
 		}
 		return nil
 
@@ -406,13 +389,7 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 			}
 			e.desiredCol = -1
 		} else {
-			if e.desiredCol < 0 {
-				e.desiredCol = visualColForCursor(rows, e.lines[e.cursorLine], vrIdx, e.cursorCol)
-			}
-			target := rows[vrIdx+1]
-			e.cursorLine = target.logicalLine
-			e.cursorCol = logColFromVisualCol(e.lines[target.logicalLine], target, e.desiredCol)
-			e.clampScroll()
+			e.moveToRow(rows, vrIdx, vrIdx+1)
 		}
 		return nil
 

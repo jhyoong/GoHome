@@ -13,7 +13,7 @@ import (
 func (m *Model) handleEnter(msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "alt+enter", "shift+enter":
-		m.editor.InsertNewline()
+		m.editor.InsertText("\n")
 		return nil
 	}
 	if m.confirmFileSearch() {

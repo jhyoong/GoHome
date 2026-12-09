@@ -33,7 +33,7 @@ func TestEditorRenderWithContent(t *testing.T) {
 func TestEditorNewline(t *testing.T) {
 	e := NewEditor(80, 24)
 	e.InsertText("a")
-	e.InsertNewline()
+	e.InsertText("\n")
 	e.InsertText("b")
 	val := e.Value()
 	if val != "a\nb" {
@@ -45,7 +45,7 @@ func TestEditorDynamicHeight(t *testing.T) {
 	e := NewEditor(80, 30)
 	for i := 0; i < 10; i++ {
 		if i > 0 {
-			e.InsertNewline()
+			e.InsertText("\n")
 		}
 		e.InsertText("x")
 	}
@@ -211,7 +211,7 @@ func TestEditorWrappedScrolling(t *testing.T) {
 	// Insert enough text to create many visual rows.
 	for i := 0; i < 5; i++ {
 		if i > 0 {
-			e.InsertNewline()
+			e.InsertText("\n")
 		}
 		for _, r := range "abcdefghijklmno" {
 			e.InsertText(string(r))
