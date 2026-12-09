@@ -40,9 +40,9 @@ func writeTestJSONL(t *testing.T, home, cwd, id string, startedAt time.Time, use
 }
 
 // writeChildJSONL writes a depth-1 subagent session linked to parentID.
-func writeChildJSONL(t *testing.T, home, cwd, id, parentID string, startedAt time.Time, task string) string {
+func writeChildJSONL(t *testing.T, home, cwd, id, parentID string, startedAt time.Time, task string) {
 	t.Helper()
-	return writeSession(t, home, cwd, SessionStart{ID: id, ParentID: parentID, Depth: 1, StartedAt: startedAt},
+	writeSession(t, home, cwd, SessionStart{ID: id, ParentID: parentID, Depth: 1, StartedAt: startedAt},
 		userEv(task), SessionEnd{Reason: "done"})
 }
 

@@ -79,7 +79,7 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 	case "/mouse":
 		m.slashMouse()
 	case "/config":
-		m.slashConfig(fields[1:])
+		m.slashConfig()
 	}
 	return nil
 }
@@ -271,7 +271,7 @@ func (m *Model) slashMouse() {
 }
 
 // slashConfig opens the settings overlay.
-func (m *Model) slashConfig(args []string) {
+func (m *Model) slashConfig() {
 	if m.slashCB.OpenConfig == nil {
 		m.statusMsg = "/config: not configured"
 		return

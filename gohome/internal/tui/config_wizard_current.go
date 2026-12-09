@@ -166,7 +166,7 @@ func (w *ConfigWizard) keepFor(s wizardStep) (display string, apply func(), ok b
 		if !ok || (config.WebSearchConfig{Backend: "searxng", BaseURL: u}).Validate() != nil {
 			break
 		}
-		if w.step == wizardStepWebSearch {
+		if s == wizardStepWebSearch {
 			return "SearXNG", func() { w.webSearch = true }, true
 		}
 		return u, func() { w.webSearchURL = u }, true

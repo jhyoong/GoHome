@@ -195,7 +195,7 @@ func (g *Guard) askSudoPassword(ctx context.Context, req ApprovalRequest) (Decis
 	}
 	switch dec.Outcome {
 	case AllowOnce, AllowAlways:
-		return Decision{Allow: true, Reason: "whitelisted", SudoPassword: dec.SudoPassword}, nil
+		return Decision{Allow: true, SudoPassword: dec.SudoPassword}, nil
 	case Refuse:
 		return refusedDecision(dec), nil
 	case DenyContinue:
