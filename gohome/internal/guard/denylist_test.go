@@ -1,14 +1,6 @@
 package guard
 
-import (
-	"encoding/json"
-	"testing"
-)
-
-func shellInput(cmd string) []byte {
-	b, _ := json.Marshal(map[string]string{"command": cmd})
-	return b
-}
+import "testing"
 
 func TestCompileDenylist_SubstringMatch(t *testing.T) {
 	dl, err := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})

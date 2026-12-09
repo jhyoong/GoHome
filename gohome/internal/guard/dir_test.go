@@ -37,7 +37,7 @@ func TestCheckApprovalDir(t *testing.T) {
 		fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce}}
 		g := NewGuard(emptyWhitelist(t), fe, nil)
 		ctx := tools.WithSession(context.Background(), &dirSession{cwd: proj, dir: tc.dir})
-		if _, err := g.Check(ctx, "s", "shell", bashCmd("ls")); err != nil {
+		if _, err := g.Check(ctx, "s", "shell", shellInput("ls")); err != nil {
 			t.Fatal(err)
 		}
 		if fe.lastReq.Dir != tc.want {

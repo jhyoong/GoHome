@@ -2,6 +2,7 @@ package guard
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,7 +19,70 @@ func writeDenylistFile(t *testing.T, path string, df DenylistFile) {
 	}
 }
 
-func TestLoadDenylist_BothMissing_UsesDefaults(t *testing.T) {
+func TestLoadDenylist(t *testing.T) {
+	type check struct {
+		cmd    string
+		denied bool
+		why    string
+	}
+	cases := []struct {
+		name string
+		// global and project are file contents; nil means the file is missing,
+		// a string is written as raw (malformed) content.
+		global, project any
+		checks          []check
+	}{
+		{"both missing uses defaults", nil, nil, []check{
+			{"rm -rf /", true, "defaults deny rm -rf /"},
+		}},
+		{"global exists replaces defaults", DenylistFile{Shell: []string{"custom-danger"}}, nil, []check{
+			{"run custom-danger now", true, "user pattern denies"},
+			{"mkfs", false, "defaults are replaced when a user file exists"},
+		}},
+		// A project denylist adds to the built-in defaults when there is no
+		// global file. It must never replace them.
+		{"project only adds to defaults", nil, DenylistFile{Shell: []string{"project-danger"}}, []check{
+			{"project-danger", true, "project pattern denies"},
+			{"rm -rf /", true, "built-in defaults stay active with a project file"},
+		}},
+		{"both exist merged", DenylistFile{Shell: []string{"global-bad"}}, DenylistFile{Shell: []string{"project-bad"}}, []check{
+			{"global-bad", true, "global pattern denies"},
+			{"project-bad", true, "project pattern denies"},
+		}},
+		{"malformed json treated as absent", "{bad json", nil, []check{
+			{"rm -rf /", true, "defaults apply when the file is malformed"},
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			paths := make([]string, 2)
+			for i, content := range []any{tc.global, tc.project} {
+				paths[i] = filepath.Join(dir, fmt.Sprintf("file%d.json", i))
+				switch v := content.(type) {
+				case DenylistFile:
+					writeDenylistFile(t, paths[i], v)
+				case string:
+					if err := os.WriteFile(paths[i], []byte(v), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			dl, err := LoadDenylist(paths[0], paths[1])
+			if err != nil {
+				t.Fatalf("LoadDenylist: %v", err)
+			}
+			for _, c := range tc.checks {
+				if matched, _ := dl.Denies("shell", shellInput(c.cmd)); matched != c.denied {
+					t.Errorf("Denies(%q) = %v, want %v (%s)", c.cmd, matched, c.denied, c.why)
+				}
+			}
+		})
+	}
+}
+
+// Missing files in missing directories are not an error.
+func TestLoadDenylist_MissingDirs(t *testing.T) {
 	dir := t.TempDir()
 	dl, err := LoadDenylist(
 		filepath.Join(dir, "global", "denylist.json"),
@@ -27,100 +91,7 @@ func TestLoadDenylist_BothMissing_UsesDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDenylist: %v", err)
 	}
-
-	// Default patterns should block "rm -rf /"
-	matched, _ := dl.Denies("shell", shellInput("rm -rf /"))
-	if !matched {
+	if matched, _ := dl.Denies("shell", shellInput("rm -rf /")); !matched {
 		t.Error("expected defaults to deny 'rm -rf /'")
-	}
-}
-
-func TestLoadDenylist_GlobalExists_NoDefaults(t *testing.T) {
-	dir := t.TempDir()
-	globalPath := filepath.Join(dir, "denylist.json")
-	writeDenylistFile(t, globalPath, DenylistFile{Shell: []string{"custom-danger"}})
-
-	dl, err := LoadDenylist(globalPath, filepath.Join(dir, "missing.json"))
-	if err != nil {
-		t.Fatalf("LoadDenylist: %v", err)
-	}
-
-	// User pattern works.
-	matched, _ := dl.Denies("shell", shellInput("run custom-danger now"))
-	if !matched {
-		t.Error("expected user pattern to deny")
-	}
-
-	// Default pattern should NOT be active (user file replaces defaults).
-	matched, _ = dl.Denies("shell", shellInput("mkfs"))
-	if matched {
-		t.Error("expected defaults to be replaced when user file exists")
-	}
-}
-
-// A project denylist adds to the built-in defaults when there is no global
-// file. It must never replace them.
-func TestLoadDenylist_ProjectOnly_AddsToDefaults(t *testing.T) {
-	dir := t.TempDir()
-	projectPath := filepath.Join(dir, "denylist.json")
-	writeDenylistFile(t, projectPath, DenylistFile{Shell: []string{"project-danger"}})
-
-	dl, err := LoadDenylist(filepath.Join(dir, "missing.json"), projectPath)
-	if err != nil {
-		t.Fatalf("LoadDenylist: %v", err)
-	}
-
-	matched, _ := dl.Denies("shell", shellInput("project-danger"))
-	if !matched {
-		t.Error("expected project pattern to deny")
-	}
-
-	// Defaults stay active.
-	matched, _ = dl.Denies("shell", shellInput("rm -rf /"))
-	if !matched {
-		t.Error("expected built-in defaults to stay active with a project file")
-	}
-}
-
-func TestLoadDenylist_BothExist_Merged(t *testing.T) {
-	dir := t.TempDir()
-	globalPath := filepath.Join(dir, "global.json")
-	projectPath := filepath.Join(dir, "project.json")
-
-	writeDenylistFile(t, globalPath, DenylistFile{Shell: []string{"global-bad"}})
-	writeDenylistFile(t, projectPath, DenylistFile{Shell: []string{"project-bad"}})
-
-	dl, err := LoadDenylist(globalPath, projectPath)
-	if err != nil {
-		t.Fatalf("LoadDenylist: %v", err)
-	}
-
-	// Both patterns active (union).
-	matched, _ := dl.Denies("shell", shellInput("global-bad"))
-	if !matched {
-		t.Error("expected global pattern to deny")
-	}
-	matched, _ = dl.Denies("shell", shellInput("project-bad"))
-	if !matched {
-		t.Error("expected project pattern to deny")
-	}
-}
-
-func TestLoadDenylist_MalformedJSON_TreatedAsEmpty(t *testing.T) {
-	dir := t.TempDir()
-	globalPath := filepath.Join(dir, "denylist.json")
-	if err := os.WriteFile(globalPath, []byte("{bad json"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	// Malformed file treated as absent; defaults should apply.
-	dl, err := LoadDenylist(globalPath, filepath.Join(dir, "missing.json"))
-	if err != nil {
-		t.Fatalf("LoadDenylist: %v", err)
-	}
-
-	matched, _ := dl.Denies("shell", shellInput("rm -rf /"))
-	if !matched {
-		t.Error("expected defaults when file is malformed")
 	}
 }

@@ -41,11 +41,6 @@ func TestCompileAllows_Bash(t *testing.T) {
 		t.Fatalf("Compile: %v", err)
 	}
 
-	bashInput := func(cmd string) []byte {
-		b, _ := json.Marshal(map[string]string{"command": cmd})
-		return b
-	}
-
 	cases := []struct {
 		cmd  string
 		want bool
@@ -56,7 +51,7 @@ func TestCompileAllows_Bash(t *testing.T) {
 		{"git log --oneline", false}, // doesn't match ^git status
 	}
 	for _, c := range cases {
-		got := wl.Allows("shell", bashInput(c.cmd))
+		got := wl.Allows("shell", shellInput(c.cmd))
 		if got != c.want {
 			t.Errorf("Allows(bash, %q) = %v, want %v", c.cmd, got, c.want)
 		}
@@ -71,15 +66,10 @@ func TestCompileAutoAnchor(t *testing.T) {
 		t.Fatalf("Compile: %v", err)
 	}
 
-	bashInput := func(cmd string) []byte {
-		b, _ := json.Marshal(map[string]string{"command": cmd})
-		return b
-	}
-
-	if !wl.Allows("shell", bashInput("ls -la")) {
+	if !wl.Allows("shell", shellInput("ls -la")) {
 		t.Error("expected 'ls -la' to be allowed by auto-anchored 'ls' pattern")
 	}
-	if wl.Allows("shell", bashInput("pls")) {
+	if wl.Allows("shell", shellInput("pls")) {
 		t.Error("expected 'pls' to be denied by auto-anchored 'ls' pattern")
 	}
 }
@@ -92,13 +82,8 @@ func TestCompileBadRegex(t *testing.T) {
 		t.Fatalf("Compile should not return error for bad regex, got: %v", err)
 	}
 
-	bashInput := func(cmd string) []byte {
-		b, _ := json.Marshal(map[string]string{"command": cmd})
-		return b
-	}
-
 	// Good pattern still works
-	if !wl.Allows("shell", bashInput("git status")) {
+	if !wl.Allows("shell", shellInput("git status")) {
 		t.Error("expected valid pattern to still work after bad regex is skipped")
 	}
 }
