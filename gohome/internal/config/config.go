@@ -382,16 +382,6 @@ func load(globalPath, projectPath string) (Settings, layer, layer, error) {
 	return s, global, project, err
 }
 
-// loadWithGlobal merges the global layer (named globalName in errors) with
-// the project file at projectPath, then decodes and checks the result.
-func loadWithGlobal(global layer, globalName, projectPath string) (Settings, error) {
-	project, err := readLayer(projectPath)
-	if err != nil {
-		return Settings{}, err
-	}
-	return merge(global, globalName, project, projectPath)
-}
-
 // merge lays the project layer over the global layer, then decodes and checks
 // the result. The names are used in errors.
 func merge(global layer, globalName string, project layer, projectName string) (Settings, error) {

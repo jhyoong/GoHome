@@ -75,7 +75,11 @@ func LoadGlobalObject(global map[string]json.RawMessage, projectPath string) (Se
 	if err != nil {
 		return Settings{}, err
 	}
-	return loadWithGlobal(l, "the new settings", projectPath)
+	project, err := readLayer(projectPath)
+	if err != nil {
+		return Settings{}, err
+	}
+	return merge(l, "the new settings", project, projectPath)
 }
 
 // Backup copies the file at path to path.bak-YYYYMMDD-HHMMSS (owner-only)
