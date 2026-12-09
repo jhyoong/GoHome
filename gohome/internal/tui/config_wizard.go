@@ -1,11 +1,13 @@
 package tui
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"image/color"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -159,12 +161,7 @@ func (w *ConfigWizard) path() []wizardStep {
 
 // stepIndex returns the index of s in the current path, or -1.
 func (w *ConfigWizard) stepIndex(s wizardStep) int {
-	for i, p := range w.path() {
-		if p == s {
-			return i
-		}
-	}
-	return -1
+	return slices.Index(w.path(), s)
 }
 
 // advance moves to the next step on the path.
@@ -541,14 +538,6 @@ func (w *ConfigWizard) rebuildConfirmStep() {
 	w.selectList.onCancel = w.back
 }
 
-// orDefault returns v, or "default" when v is empty.
-func orDefault(v string) string {
-	if v == "" {
-		return "default"
-	}
-	return v
-}
-
 func onOff(b bool) string {
 	if b {
 		return "on"
@@ -579,10 +568,10 @@ func (w *ConfigWizard) summaryText() string {
 	}
 	line("Max output", maxTok)
 	if w.wire == string(config.WireOpenAI) {
-		line("Reasoning", orDefault(w.reasoningEffort))
-		line("Limit field", orDefault(w.maxTokensField))
+		line("Reasoning", cmp.Or(w.reasoningEffort, "default"))
+		line("Limit field", cmp.Or(w.maxTokensField, "default"))
 	} else {
-		thinking := orDefault(w.thinking)
+		thinking := cmp.Or(w.thinking, "default")
 		if w.thinking == "budget" {
 			budget := config.DefaultThinkingBudget
 			if w.thinkingBudget > 0 {
@@ -591,7 +580,7 @@ func (w *ConfigWizard) summaryText() string {
 			thinking = fmt.Sprintf("budget (%d)", budget)
 		}
 		line("Thinking", thinking)
-		line("Reasoning", orDefault(w.reasoningEffort))
+		line("Reasoning", cmp.Or(w.reasoningEffort, "default"))
 		line("Prompt cache", onOff(w.promptCache))
 	}
 	line("Sudo cache", onOff(w.sudoCache))
@@ -600,13 +589,9 @@ func (w *ConfigWizard) summaryText() string {
 		web = "SearXNG at " + w.webSearchURL
 	}
 	line("Web search", web)
-	extra := "none"
-	if w.appendText != "" {
-		extra = w.appendText
-	}
-	line("Extra prompt", extra)
-	line("Selection", orDefault(w.themeSelection))
-	line("Inline code", orDefault(w.themeInlineCode))
+	line("Extra prompt", cmp.Or(w.appendText, "none"))
+	line("Selection", cmp.Or(w.themeSelection, "default"))
+	line("Inline code", cmp.Or(w.themeInlineCode, "default"))
 	return sb.String()
 }
 

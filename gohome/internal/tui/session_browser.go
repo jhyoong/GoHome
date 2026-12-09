@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -60,22 +61,11 @@ func (sb *SessionBrowserComponent) SetOnCancel(fn func()) {
 
 func (sb *SessionBrowserComponent) SetOnDelete(fn func(listing session.Listing) bool) {
 	sb.list.onDelete = func(item SelectItem) {
-		deleted := false
-		for _, l := range sb.listings {
-			if l.ID == item.Value {
-				deleted = fn(l)
-				break
-			}
-		}
-		if !deleted {
+		i := slices.IndexFunc(sb.listings, func(l session.Listing) bool { return l.ID == item.Value })
+		if i < 0 || !fn(sb.listings[i]) {
 			return
 		}
-		var remaining []session.Listing
-		for _, l := range sb.listings {
-			if l.ID != item.Value {
-				remaining = append(remaining, l)
-			}
-		}
+		remaining := slices.DeleteFunc(slices.Clone(sb.listings), func(l session.Listing) bool { return l.ID == item.Value })
 		sb.listings = remaining
 		sb.list.SetItems(listingsToItems(remaining))
 	}

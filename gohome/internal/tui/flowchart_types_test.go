@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"testing"
@@ -38,10 +39,7 @@ type fcScreen struct {
 }
 
 func (s *fcScreen) height() int {
-	if s.Height == 0 {
-		return 24
-	}
-	return s.Height
+	return cmp.Or(s.Height, 24)
 }
 
 // fcNode is one decision or step in the event flow.

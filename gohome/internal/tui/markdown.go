@@ -14,7 +14,6 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	east "github.com/yuin/goldmark/extension/ast"
-	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
 )
 
@@ -27,12 +26,7 @@ const (
 	ansiCyan      = "\x1b[36m"
 )
 
-var mdParser parser.Parser
-
-func init() {
-	md := goldmark.New(goldmark.WithExtensions(extension.Table))
-	mdParser = md.Parser()
-}
+var mdParser = goldmark.New(goldmark.WithExtensions(extension.Table)).Parser()
 
 // RenderMarkdown parses markdown source and returns terminal-ready lines
 // styled with ANSI escape sequences, wrapped to fit within width columns.

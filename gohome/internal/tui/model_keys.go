@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"os/exec"
@@ -359,13 +360,7 @@ func (m *Model) openExternalEditor() tea.Cmd {
 	}
 	_ = tmpFile.Close()
 
-	editorCmd := os.Getenv("VISUAL")
-	if editorCmd == "" {
-		editorCmd = os.Getenv("EDITOR")
-	}
-	if editorCmd == "" {
-		editorCmd = "vi"
-	}
+	editorCmd := cmp.Or(os.Getenv("VISUAL"), os.Getenv("EDITOR"), "vi")
 
 	c := exec.Command(editorCmd, tmpPath)
 	return tea.ExecProcess(c, func(err error) tea.Msg {

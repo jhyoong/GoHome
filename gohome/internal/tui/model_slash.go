@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -329,11 +330,8 @@ func (m *Model) slashPalette() string {
 	if len(matches) == 0 {
 		return ""
 	}
-	parts := make([]string, len(matches))
+	parts := slices.Clone(matches)
 	parts[0] = slashHighlight.Render(matches[0])
-	for i := 1; i < len(matches); i++ {
-		parts[i] = matches[i]
-	}
 	return strings.Join(parts, "  ")
 }
 
@@ -433,12 +431,7 @@ func isSlashCommand(text string) bool {
 	if len(fields) == 0 {
 		return false
 	}
-	for _, cmd := range slashCommands {
-		if fields[0] == cmd {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(slashCommands, fields[0])
 }
 
 // lowerFirst lowercases the first letter of s.

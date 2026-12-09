@@ -491,10 +491,7 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		if e.cursorCol > 0 {
 			line := []rune(e.lines[e.cursorLine])
 			start := prevGrapheme(e.lines[e.cursorLine], e.cursorCol)
-			newLine := make([]rune, 0, len(line))
-			newLine = append(newLine, line[:start]...)
-			newLine = append(newLine, line[e.cursorCol:]...)
-			e.lines[e.cursorLine] = string(newLine)
+			e.lines[e.cursorLine] = string(line[:start]) + string(line[e.cursorCol:])
 			e.cursorCol = start
 		} else if e.cursorLine > 0 {
 			// Join with previous line.
@@ -513,10 +510,7 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		line := []rune(e.lines[e.cursorLine])
 		if e.cursorCol < len(line) {
 			end := nextGrapheme(e.lines[e.cursorLine], e.cursorCol)
-			newLine := make([]rune, 0, len(line))
-			newLine = append(newLine, line[:e.cursorCol]...)
-			newLine = append(newLine, line[end:]...)
-			e.lines[e.cursorLine] = string(newLine)
+			e.lines[e.cursorLine] = string(line[:e.cursorCol]) + string(line[end:])
 		} else if e.cursorLine < len(e.lines)-1 {
 			// Join with next line.
 			cur := e.lines[e.cursorLine]
