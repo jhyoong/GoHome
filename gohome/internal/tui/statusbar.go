@@ -113,10 +113,7 @@ func (m *Model) statusBar() string {
 	line := fitStatusLeft(project, cwdDisplay, modelDisplay, tokens+tags, avail)
 
 	if right != "" {
-		gap := m.winW - VisualWidth(line) - rightW
-		if gap < 1 {
-			gap = 1
-		}
+		gap := max(m.winW-VisualWidth(line)-rightW, 1)
 		line += fmt.Sprintf("%*s%s", gap, "", right)
 	}
 	if m.winW > 0 {

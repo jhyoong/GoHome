@@ -71,10 +71,7 @@ func (c *ChatComponent) ScrollUp(n int) {
 		c.autoScroll = false
 		return
 	}
-	c.scrollTop -= n
-	if c.scrollTop < 0 {
-		c.scrollTop = 0
-	}
+	c.scrollTop = max(c.scrollTop-n, 0)
 	c.autoScroll = false
 }
 
@@ -133,16 +130,11 @@ func (c *ChatComponent) ScrollInfo(maxWidth int) (currentLine, totalLines int) {
 	scrollTop := c.scrollTop
 	if c.autoScroll {
 		scrollTop = totalLines - c.maxHeight
-	} else if scrollTop > totalLines-c.maxHeight {
-		scrollTop = totalLines - c.maxHeight
+	} else {
+		scrollTop = min(scrollTop, totalLines-c.maxHeight)
 	}
-	if scrollTop < 0 {
-		scrollTop = 0
-	}
-	viewportBottom := scrollTop + c.maxHeight
-	if viewportBottom > totalLines {
-		viewportBottom = totalLines
-	}
+	scrollTop = max(scrollTop, 0)
+	viewportBottom := min(scrollTop+c.maxHeight, totalLines)
 	return viewportBottom, totalLines
 }
 
@@ -160,11 +152,7 @@ func (c *ChatComponent) DisableAutoScroll(maxWidth int) {
 		return
 	}
 	total := c.countLines(maxWidth)
-	if total > c.maxHeight {
-		c.scrollTop = total - c.maxHeight
-	} else {
-		c.scrollTop = 0
-	}
+	c.scrollTop = max(total-c.maxHeight, 0)
 	c.autoScroll = false
 }
 
@@ -293,18 +281,11 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 			viewStart = total - c.maxHeight
 		} else {
 			maxScroll := total - c.maxHeight
-			if c.scrollTop > maxScroll {
-				c.scrollTop = maxScroll
-			}
-			if c.scrollTop < 0 {
-				c.scrollTop = 0
-			}
+			c.scrollTop = min(c.scrollTop, maxScroll)
+			c.scrollTop = max(c.scrollTop, 0)
 			viewStart = c.scrollTop
 		}
-		viewEnd = viewStart + c.maxHeight
-		if viewEnd > total {
-			viewEnd = total
-		}
+		viewEnd = min(viewStart+c.maxHeight, total)
 	}
 
 	// Pass 2: render only entries that overlap the visible window.
@@ -345,17 +326,9 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 		if allStartLine < 0 {
 			allStartLine = viewStart
 		}
-		skip := viewStart - allStartLine
-		if skip < 0 {
-			skip = 0
-		}
-		end := skip + c.maxHeight
-		if end > len(all) {
-			end = len(all)
-		}
-		if skip > len(all) {
-			skip = len(all)
-		}
+		skip := max(viewStart-allStartLine, 0)
+		end := min(skip+c.maxHeight, len(all))
+		skip = min(skip, len(all))
 		all = all[skip:end]
 	}
 

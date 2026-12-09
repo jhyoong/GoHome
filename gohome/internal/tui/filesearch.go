@@ -107,10 +107,7 @@ func (p *FileSearchPopup) Render(width int) []string {
 		return nil
 	}
 
-	end := p.offset + maxVisibleFiles
-	if end > len(p.results) {
-		end = len(p.results)
-	}
+	end := min(p.offset+maxVisibleFiles, len(p.results))
 	visible := p.results[p.offset:end]
 
 	topBorder := fileSearchBorder.Render(strings.Repeat("─", width))

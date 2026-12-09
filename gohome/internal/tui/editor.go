@@ -107,10 +107,7 @@ func wrapLine(line string, logicalIdx int, width int) []visualRow {
 
 // buildVisualLayout wraps all logical lines and returns the full visual row list.
 func (e *EditorComponent) buildVisualLayout(width int) []visualRow {
-	wrapW := width - 1
-	if wrapW < 1 {
-		wrapW = 1
-	}
+	wrapW := max(width-1, 1)
 	var rows []visualRow
 	for i, line := range e.lines {
 		rows = append(rows, wrapLine(line, i, wrapW)...)
@@ -144,15 +141,9 @@ func findVisualRow(rows []visualRow, logLine, logCol int) int {
 // visualColForCursor returns the visual column of the cursor within its visual row.
 func visualColForCursor(rows []visualRow, line string, vrIdx int, logCol int) int {
 	vr := rows[vrIdx]
-	localCol := logCol - vr.startCol
-	if localCol < 0 {
-		localCol = 0
-	}
+	localCol := max(logCol-vr.startCol, 0)
 	runes := []rune(line)
-	end := vr.startCol + localCol
-	if end > len(runes) {
-		end = len(runes)
-	}
+	end := min(vr.startCol+localCol, len(runes))
 	return uniseg.StringWidth(string(runes[vr.startCol:end]))
 }
 
@@ -160,10 +151,7 @@ func visualColForCursor(rows []visualRow, line string, vrIdx int, logCol int) in
 // a visual row, used when moving the cursor vertically between rows.
 func logColFromVisualCol(line string, vr visualRow, targetVisualCol int) int {
 	runes := []rune(line)
-	end := vr.startCol + vr.runeLen
-	if end > len(runes) {
-		end = len(runes)
-	}
+	end := min(vr.startCol+vr.runeLen, len(runes))
 	w := 0
 	pos := vr.startCol
 	for _, c := range graphemeClusters(string(runes[vr.startCol:end])) {
@@ -183,11 +171,7 @@ func (e *EditorComponent) SetTermHeight(h int) {
 
 // maxHeight returns the maximum number of content lines to display.
 func (e *EditorComponent) maxHeight() int {
-	h := int(float64(e.termHeight) * editorMaxRatio)
-	if h < editorMinHeight {
-		h = editorMinHeight
-	}
-	return h
+	return max(int(float64(e.termHeight)*editorMaxRatio), editorMinHeight)
 }
 
 // Value returns the editor content as a single string with newlines.
@@ -305,10 +289,7 @@ func (e *EditorComponent) Render(width int) []string {
 
 	e.clampScrollVisual(rows, maxH)
 
-	end := e.scrollTop + maxH
-	if end > totalRows {
-		end = totalRows
-	}
+	end := min(e.scrollTop+maxH, totalRows)
 	visible := rows[e.scrollTop:end]
 
 	topIndicator := ""
@@ -324,10 +305,7 @@ func (e *EditorComponent) Render(width int) []string {
 	out := []string{borderLine(topIndicator)}
 	for _, vr := range visible {
 		runes := []rune(e.lines[vr.logicalLine])
-		endCol := vr.startCol + vr.runeLen
-		if endCol > len(runes) {
-			endCol = len(runes)
-		}
+		endCol := min(vr.startCol+vr.runeLen, len(runes))
 		text := string(runes[vr.startCol:endCol])
 
 		if vr.logicalLine == e.cursorLine &&
@@ -352,9 +330,7 @@ func (e *EditorComponent) Render(width int) []string {
 // value keeps them. A cursor on a removed character is shown as a space.
 func renderCursorInRow(text string, localCol int) string {
 	runes := []rune(text)
-	if localCol > len(runes) {
-		localCol = len(runes)
-	}
+	localCol = min(localCol, len(runes))
 
 	before := sanitizeText(string(runes[:localCol]))
 	if localCol < len(runes) {

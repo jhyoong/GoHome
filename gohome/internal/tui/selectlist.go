@@ -69,20 +69,10 @@ func (sl *SelectListComponent) Render(width int) []string {
 	}
 
 	total := len(sl.filtered)
-	vis := sl.maxVisible
-	if vis > total {
-		vis = total
-	}
-	start := sl.selected - vis/2
-	if start < 0 {
-		start = 0
-	}
-	if start+vis > total {
-		start = total - vis
-	}
-	if start < 0 {
-		start = 0
-	}
+	vis := min(sl.maxVisible, total)
+	start := max(sl.selected-vis/2, 0)
+	start = min(start, total-vis)
+	start = max(start, 0)
 	end := start + vis
 
 	showDesc := width > 40
@@ -112,10 +102,7 @@ func (sl *SelectListComponent) Render(width int) []string {
 					if VisualWidth(desc) > descMaxW {
 						desc = TruncateText(desc, descMaxW)
 					}
-					padding := width - VisualWidth(line) - VisualWidth(desc)
-					if padding < 1 {
-						padding = 1
-					}
+					padding := max(width-VisualWidth(line)-VisualWidth(desc), 1)
 					line = line + strings.Repeat(" ", padding) + desc
 				} else {
 					// Wrap under the description column.

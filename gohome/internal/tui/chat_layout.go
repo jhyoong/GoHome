@@ -163,10 +163,7 @@ func (c *ChatComponent) resolvePending(l *chatLayout) {
 		return
 	}
 	if !c.autoScroll {
-		c.scrollTop = l.lineOf(*c.pending) + c.pendingAdj
-		if c.scrollTop < 0 {
-			c.scrollTop = 0
-		}
+		c.scrollTop = max(l.lineOf(*c.pending)+c.pendingAdj, 0)
 	}
 	c.pending = nil
 	c.pendingAdj = 0
@@ -175,22 +172,14 @@ func (c *ChatComponent) resolvePending(l *chatLayout) {
 // lineOf returns the line for a saved position, clamping Entry to the last
 // entry and Line to the entry's last line.
 func (l *chatLayout) lineOf(s chatScroll) int {
-	i := s.Entry
-	if i >= len(l.counts) {
-		i = len(l.counts) - 1
-	}
+	i := min(s.Entry, len(l.counts)-1)
 	for i >= 0 && l.counts[i] == 0 {
 		i--
 	}
 	if i < 0 {
 		return 0
 	}
-	line := s.Line
-	if line >= l.counts[i] {
-		line = l.counts[i] - 1
-	}
-	if line < 0 {
-		line = 0
-	}
+	line := min(s.Line, l.counts[i]-1)
+	line = max(line, 0)
 	return l.starts[i] + line
 }
