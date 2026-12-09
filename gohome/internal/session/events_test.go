@@ -69,7 +69,7 @@ func assertTSPresent(t *testing.T, m map[string]json.RawMessage) {
 
 func TestEncodeSessionStart(t *testing.T) {
 	ev := SessionStart{ID: "s1", ParentID: "p1", CWD: "/home", Model: "gpt-4o", ModelConfig: "https://x", Depth: 2}
-	b, err := encode(ev)
+	b, err := EncodeEvent(ev)
 	if err != nil {
 		t.Fatalf("Encode: %v", err)
 	}
@@ -84,7 +84,7 @@ func TestEncodeSessionStart(t *testing.T) {
 
 func TestEncodeUserMessage(t *testing.T) {
 	ev := UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "hello"}}}
-	b, err := encode(ev)
+	b, err := EncodeEvent(ev)
 	if err != nil {
 		t.Fatalf("Encode: %v", err)
 	}
@@ -103,7 +103,7 @@ func TestEncodeAssistantMessage(t *testing.T) {
 		StopReason: "end_turn",
 		Usage:      u,
 	}
-	b, err := encode(ev)
+	b, err := EncodeEvent(ev)
 	if err != nil {
 		t.Fatalf("Encode: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestEncodeAssistantMessage(t *testing.T) {
 
 func TestEncodeToolResult(t *testing.T) {
 	ev := ToolResult{ToolUseID: "tu1", Content: "output", IsError: false}
-	b, err := encode(ev)
+	b, err := EncodeEvent(ev)
 	if err != nil {
 		t.Fatalf("Encode: %v", err)
 	}
@@ -127,7 +127,7 @@ func TestEncodeToolResult(t *testing.T) {
 
 func TestEncodeApproval(t *testing.T) {
 	ev := Approval{ToolUseID: "tu2", Outcome: "allow", SavedPattern: "", SteerMessage: ""}
-	b, err := encode(ev)
+	b, err := EncodeEvent(ev)
 	if err != nil {
 		t.Fatalf("Encode: %v", err)
 	}
@@ -142,7 +142,7 @@ func TestApprovalEvent_NoPasswordField(t *testing.T) {
 		ToolUseID: "tu1",
 		Outcome:   "user_once",
 	}
-	data, err := encode(ev)
+	data, err := EncodeEvent(ev)
 	if err != nil {
 		t.Fatalf("encode: %v", err)
 	}
@@ -154,7 +154,7 @@ func TestApprovalEvent_NoPasswordField(t *testing.T) {
 
 func TestEncodeSubagentSpawn(t *testing.T) {
 	ev := SubagentSpawn{ChildID: "child1", Task: "do something"}
-	b, err := encode(ev)
+	b, err := EncodeEvent(ev)
 	if err != nil {
 		t.Fatalf("Encode: %v", err)
 	}
@@ -166,7 +166,7 @@ func TestEncodeSubagentSpawn(t *testing.T) {
 
 func TestEncodeSubagentDone(t *testing.T) {
 	ev := SubagentDone{ChildID: "child1", IsError: true}
-	b, err := encode(ev)
+	b, err := EncodeEvent(ev)
 	if err != nil {
 		t.Fatalf("Encode: %v", err)
 	}
@@ -177,7 +177,7 @@ func TestEncodeSubagentDone(t *testing.T) {
 
 func TestEncodeSessionEnd(t *testing.T) {
 	ev := SessionEnd{Reason: "done"}
-	b, err := encode(ev)
+	b, err := EncodeEvent(ev)
 	if err != nil {
 		t.Fatalf("Encode: %v", err)
 	}
@@ -192,7 +192,7 @@ func TestEncodeCompaction(t *testing.T) {
 		AfterTokens:  40000,
 		Summary:      "The user was working on...",
 	}
-	b, err := encode(ev)
+	b, err := EncodeEvent(ev)
 	if err != nil {
 		t.Fatalf("encode: %v", err)
 	}
@@ -221,7 +221,7 @@ func TestEncodeCompaction(t *testing.T) {
 
 func TestEncodeWarning(t *testing.T) {
 	ev := Warning{Message: "bad input"}
-	b, err := encode(ev)
+	b, err := EncodeEvent(ev)
 	if err != nil {
 		t.Fatalf("Encode: %v", err)
 	}
@@ -243,7 +243,7 @@ func TestEncodeEvent_PublicWrapper(t *testing.T) {
 }
 
 func TestEncodeUnknownType(t *testing.T) {
-	_, err := encode(struct{ X string }{X: "??"})
+	_, err := EncodeEvent(struct{ X string }{X: "??"})
 	if err == nil {
 		t.Error("expected error for unknown type, got nil")
 	}
