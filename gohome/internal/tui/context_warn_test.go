@@ -36,7 +36,6 @@ func TestContextWarning80(t *testing.T) {
 		},
 	}})
 
-	// Assert the 80% warning appears in the notification line.
 	var accum []byte
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
 		accum = append(accum, out...)

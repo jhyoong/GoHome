@@ -71,7 +71,6 @@ func TestLoad(t *testing.T) {
 	}
 	history := sess.History
 
-	// Check session metadata
 	if sess.ID != "sess-load" {
 		t.Errorf("sess.ID = %q, want %q", sess.ID, "sess-load")
 	}

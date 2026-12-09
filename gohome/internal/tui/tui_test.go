@@ -80,13 +80,11 @@ func TestInputTextareaSubmit(t *testing.T) {
 	tm.Type("world")
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	// Assert the input channel received the text.
 	got := <-received
 	if got != "world" {
 		t.Fatalf("expected input channel to receive %q, got %q", "world", got)
 	}
 
-	// Assert the user entry appears in the rendered view.
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
 		return bytes.Contains(out, []byte("world"))
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))

@@ -54,7 +54,6 @@ func (w *Whitelist) AddProject(tool, pattern string) error {
 		if err != nil {
 			return err
 		}
-		// Only add if not already present.
 		alreadyPresent := slices.ContainsFunc(w.shell, func(have *regexp.Regexp) bool {
 			return have.String() == re.String()
 		})
@@ -69,7 +68,6 @@ func (w *Whitelist) AddProject(tool, pattern string) error {
 		w.tools[tool] = struct{}{}
 	}
 
-	// --- persist to file if a path is configured ---
 	if w.projectPath == "" {
 		return nil
 	}
@@ -80,12 +78,10 @@ func (w *Whitelist) AddProject(tool, pattern string) error {
 // persistToFile reads the project whitelist file, merges the new entry, and writes it back.
 // Must be called with w.mu already held.
 func (w *Whitelist) persistToFile(tool, pattern string) error {
-	// Ensure parent directories exist.
 	if err := os.MkdirAll(filepath.Dir(w.projectPath), 0o700); err != nil {
 		return err
 	}
 
-	// Open (or create) the file for read+write.
 	f, err := os.OpenFile(w.projectPath, os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		return err
@@ -98,7 +94,6 @@ func (w *Whitelist) persistToFile(tool, pattern string) error {
 	}
 	defer unlockFile(f) //nolint:errcheck
 
-	// Read existing content.
 	var wf WhitelistFile
 	info, _ := f.Stat()
 	if info != nil && info.Size() > 0 {
@@ -108,7 +103,6 @@ func (w *Whitelist) persistToFile(tool, pattern string) error {
 		}
 	}
 
-	// Merge new entry (idempotent).
 	if tool == "shell" {
 		if !containsPattern(wf.Shell, pattern) {
 			wf.Shell = append(wf.Shell, pattern)
@@ -123,7 +117,6 @@ func (w *Whitelist) persistToFile(tool, pattern string) error {
 		}
 	}
 
-	// Truncate and rewrite.
 	if err := f.Truncate(0); err != nil {
 		return err
 	}

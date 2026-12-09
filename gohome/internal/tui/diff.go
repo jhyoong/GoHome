@@ -56,22 +56,18 @@ func generateEditDiff(fileContent, oldStr, newStr string) string {
 
 	var sb strings.Builder
 
-	// Context lines above.
 	for i := ctxStart; i < startLine; i++ {
 		fmt.Fprintf(&sb, "%*d    %s\n", numWidth, i+1, fileLines[i])
 	}
 
-	// Removed lines (old_string).
 	for j, l := range oldLines {
 		fmt.Fprintf(&sb, "%*d  - %s\n", numWidth, startLine+j+1, l)
 	}
 
-	// Added lines (new_string).
 	for j, l := range newLines {
 		fmt.Fprintf(&sb, "%*d  + %s\n", numWidth, startLine+j+1, l)
 	}
 
-	// Context lines below.
 	afterLine := startLine + len(oldLines)
 	for i := afterLine; i < ctxEnd; i++ {
 		fmt.Fprintf(&sb, "%*d    %s\n", numWidth, i+1, fileLines[i])

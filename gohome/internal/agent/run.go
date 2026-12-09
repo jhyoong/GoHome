@@ -58,7 +58,6 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 			a.markSize(sess, *usage)
 		}
 
-		// Find the last assistant message.
 		var toolUseBlocks []common.Block
 		if len(sess.History) > 0 {
 			last := sess.History[len(sess.History)-1]
@@ -105,7 +104,6 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 				continue
 			}
 
-			// If steered, synthesise a skip result instead of executing.
 			if steerText != "" {
 				resultBlocks = append(resultBlocks,
 					a.recordToolResult(sess, block.ToolUseID, steerSkipMsg, true, 0))
@@ -233,13 +231,11 @@ func (a *Agent) dispatchTool(
 ) (content string, isError bool, elapsed time.Duration, denied *DeniedError) {
 	input := json.RawMessage(block.InputJSON)
 
-	// Guard check.
 	dec, err := a.Guard.Check(tools.WithToolUseID(ctx, block.ToolUseID), sess.ID, block.ToolName, input)
 	if err != nil {
 		return fmt.Sprintf("guard error: %v", err), true, 0, nil
 	}
 
-	// Persist approval event.
 	if w := a.State.Writer(); w != nil {
 		w.Emit(session.Approval{
 			ToolUseID:    block.ToolUseID,
@@ -268,7 +264,6 @@ func (a *Agent) dispatchTool(
 		return "Tool call denied by user.", true, 0, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
 	}
 
-	// Allowed: look up and execute.
 	tool, ok := a.Tools.Get(block.ToolName)
 	if !ok {
 		return fmt.Sprintf("unknown tool: %s", block.ToolName), true, 0, nil

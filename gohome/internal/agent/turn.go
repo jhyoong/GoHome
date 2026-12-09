@@ -245,7 +245,6 @@ done:
 		}
 		sess.History = append(sess.History, assistantMsg)
 
-		// Persist to writer.
 		if w := a.State.Writer(); w != nil {
 			w.Emit(session.AssistantMessage{
 				Content:    blocks,

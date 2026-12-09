@@ -69,14 +69,12 @@ func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]
 		// Inline styles end with a reset; turn the heading style back on.
 		text = reapplyAfterReset(text, style)
 		*out = append(*out, WrapText(style+prefix+text+ansiReset, width)...)
-		// blank line after heading
 		*out = append(*out, "")
 
 	case *ast.Paragraph:
 		text := extractInline(n, src, bold, italic)
 		wrapped := WrapText(text, width)
 		*out = append(*out, wrapped...)
-		// blank line after paragraph
 		*out = append(*out, "")
 
 	case *ast.FencedCodeBlock:
@@ -127,7 +125,6 @@ func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]
 			renderTable(node, src, width, bold, italic, out)
 			break
 		}
-		// For unrecognized block nodes, recurse into children
 		renderChildren(node, src, width, bold, italic, out)
 	}
 }
@@ -162,7 +159,6 @@ func renderList(list *ast.List, src []byte, width int, bold, italic bool, out *[
 			innerWidth = 10
 		}
 
-		// Collect lines for this item's content
 		var itemLines []string
 		for sub := item.FirstChild(); sub != nil; sub = sub.NextSibling() {
 			switch sn := sub.(type) {
@@ -181,7 +177,6 @@ func renderList(list *ast.List, src []byte, width int, bold, italic bool, out *[
 			}
 		}
 
-		// Emit: first line gets the prefix, continuation lines get indentation
 		contIndent := strings.Repeat(" ", len(prefix))
 		for i, l := range itemLines {
 			if i == 0 {
@@ -191,7 +186,6 @@ func renderList(list *ast.List, src []byte, width int, bold, italic bool, out *[
 			}
 		}
 	}
-	// blank line after list
 	*out = append(*out, "")
 }
 
@@ -235,7 +229,6 @@ func renderTable(node ast.Node, src []byte, width int, bold, italic bool, out *[
 
 	fitColumns(colWidths, width)
 
-	// Build separator line.
 	var sepParts []string
 	for _, w := range colWidths {
 		sepParts = append(sepParts, strings.Repeat("─", w+2))
@@ -346,7 +339,6 @@ func extractInlineAppend(node ast.Node, src []byte, bold, italic bool, buf *stri
 			applyInlineStyle(raw, bold, italic, buf)
 
 		case *ast.CodeSpan:
-			// Extract raw bytes from code span children
 			var code strings.Builder
 			for cc := n.FirstChild(); cc != nil; cc = cc.NextSibling() {
 				if t, ok := cc.(*ast.Text); ok {
@@ -357,11 +349,9 @@ func extractInlineAppend(node ast.Node, src []byte, bold, italic bool, buf *stri
 
 		case *ast.Emphasis:
 			if n.Level == 2 {
-				// bold
 				buf.WriteString(ansiBold)
 				extractInlineAppend(n, src, true, italic, buf)
 			} else {
-				// italic
 				buf.WriteString(ansiItalic)
 				extractInlineAppend(n, src, bold, true, buf)
 			}
@@ -395,7 +385,6 @@ func extractInlineAppend(node ast.Node, src []byte, bold, italic bool, buf *stri
 			applyInlineStyle(string(n.Value), bold, italic, buf)
 
 		default:
-			// Recurse for unknown inline nodes
 			extractInlineAppend(child, src, bold, italic, buf)
 		}
 	}

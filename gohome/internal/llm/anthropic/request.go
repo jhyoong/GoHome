@@ -7,28 +7,24 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// anthropicTool is the Anthropic wire shape for a tool definition.
 type anthropicTool struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
 	InputSchema json.RawMessage `json:"input_schema"`
 }
 
-// anthropicCacheControl is the Anthropic wire shape for a prompt cache breakpoint.
 type anthropicCacheControl struct {
 	Type string `json:"type"`
 }
 
 func ephemeral() *anthropicCacheControl { return &anthropicCacheControl{Type: "ephemeral"} }
 
-// anthropicTextBlock is the Anthropic wire shape for a text content block.
 type anthropicTextBlock struct {
 	Type         string                 `json:"type"`
 	Text         string                 `json:"text"`
 	CacheControl *anthropicCacheControl `json:"cache_control,omitempty"`
 }
 
-// anthropicToolUseBlock is the Anthropic wire shape for a tool_use content block.
 type anthropicToolUseBlock struct {
 	Type         string                 `json:"type"`
 	ID           string                 `json:"id"`
@@ -37,7 +33,6 @@ type anthropicToolUseBlock struct {
 	CacheControl *anthropicCacheControl `json:"cache_control,omitempty"`
 }
 
-// anthropicToolResultBlock is the Anthropic wire shape for a tool_result content block.
 type anthropicToolResultBlock struct {
 	Type         string                 `json:"type"`
 	ToolUseID    string                 `json:"tool_use_id"`
@@ -46,13 +41,11 @@ type anthropicToolResultBlock struct {
 	CacheControl *anthropicCacheControl `json:"cache_control,omitempty"`
 }
 
-// anthropicMessage is the Anthropic wire shape for a single message.
 type anthropicMessage struct {
 	Role    string `json:"role"`
 	Content []any  `json:"content"`
 }
 
-// anthropicThinking is the Anthropic wire shape for the thinking parameter.
 // Budget mode sets BudgetTokens; adaptive mode sets Display.
 type anthropicThinking struct {
 	Type         string `json:"type"`
@@ -60,26 +53,22 @@ type anthropicThinking struct {
 	Display      string `json:"display,omitempty"`
 }
 
-// anthropicOutputConfig is the Anthropic wire shape for output_config.
 type anthropicOutputConfig struct {
 	Effort string `json:"effort"`
 }
 
-// anthropicThinkingBlock is the Anthropic wire shape for a thinking content block.
 type anthropicThinkingBlock struct {
 	Type      string `json:"type"`
 	Thinking  string `json:"thinking"`
 	Signature string `json:"signature"`
 }
 
-// anthropicRedactedThinkingBlock is the Anthropic wire shape for a
-// redacted_thinking content block. Data is sent back unchanged.
+// Data of a redacted_thinking block is sent back unchanged.
 type anthropicRedactedThinkingBlock struct {
 	Type string `json:"type"`
 	Data string `json:"data"`
 }
 
-// anthropicBody is the Anthropic wire shape for a messages request body.
 type anthropicBody struct {
 	Model     string             `json:"model"`
 	System    any                `json:"system,omitempty"`

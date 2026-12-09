@@ -105,7 +105,6 @@ func wrapLine(line string, logicalIdx int, width int) []visualRow {
 	return rows
 }
 
-// buildVisualLayout wraps all logical lines and returns the full visual row list.
 func (e *EditorComponent) buildVisualLayout(width int) []visualRow {
 	wrapW := max(width-1, 1)
 	var rows []visualRow
@@ -169,7 +168,6 @@ func (e *EditorComponent) SetTermHeight(h int) {
 	e.termHeight = h
 }
 
-// maxHeight returns the maximum number of content lines to display.
 func (e *EditorComponent) maxHeight() int {
 	return max(int(float64(e.termHeight)*editorMaxRatio), editorMinHeight)
 }
@@ -231,15 +229,12 @@ func (e *EditorComponent) InsertText(s string) {
 		return
 	}
 
-	// First part appends to current line's prefix.
 	e.lines[e.cursorLine] = before + parts[0]
 
-	// Middle parts are new lines.
 	newLines := make([]string, 0, len(e.lines)+len(parts)-1)
 	newLines = append(newLines, e.lines[:e.cursorLine+1]...)
 	newLines = append(newLines, parts[1:len(parts)-1]...)
 
-	// Last part gets the suffix from the original line.
 	lastPart := parts[len(parts)-1]
 	newLines = append(newLines, lastPart+after)
 	newLines = append(newLines, e.lines[e.cursorLine+1:]...)
@@ -447,7 +442,6 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 			e.lines[e.cursorLine] = string(line[:start]) + string(line[e.cursorCol:])
 			e.cursorCol = start
 		} else if e.cursorLine > 0 {
-			// Join with previous line.
 			prev := e.lines[e.cursorLine-1]
 			cur := e.lines[e.cursorLine]
 			newCol := utf8.RuneCountInString(prev)
@@ -465,7 +459,6 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 			end := nextGrapheme(e.lines[e.cursorLine], e.cursorCol)
 			e.lines[e.cursorLine] = string(line[:e.cursorCol]) + string(line[end:])
 		} else if e.cursorLine < len(e.lines)-1 {
-			// Join with next line.
 			cur := e.lines[e.cursorLine]
 			next := e.lines[e.cursorLine+1]
 			e.lines = append(e.lines[:e.cursorLine], append([]string{cur + next}, e.lines[e.cursorLine+2:]...)...)

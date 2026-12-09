@@ -52,7 +52,6 @@ func (rt ReadTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 	if err := json.Unmarshal(in, &inp); err != nil {
 		return Result{IsError: true, Content: "read: invalid input: " + err.Error()}, nil
 	}
-	// A relative path is relative to the current shell folder.
 	inp.Path = ResolvePath(ctx, inp.Path)
 
 	offset := 1

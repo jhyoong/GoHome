@@ -207,7 +207,6 @@ func TestE2EHeadlessToolCall(t *testing.T) {
 	cfg := loadE2EConfig(t)
 	fe := &recordingFrontend{}
 
-	// Create a temp file with known content.
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "test.txt")
 	if err := os.WriteFile(testFile, []byte("hello-gohome"), 0644); err != nil {
@@ -231,7 +230,6 @@ func TestE2EHeadlessToolCall(t *testing.T) {
 		t.Fatalf("agent.Run: %v", err)
 	}
 
-	// Verify a tool was called.
 	fe.mu.Lock()
 	var sawToolResult bool
 	for _, ev := range fe.events {
@@ -244,7 +242,6 @@ func TestE2EHeadlessToolCall(t *testing.T) {
 		t.Error("expected at least one EventToolResult (tool call)")
 	}
 
-	// Verify the assistant response contains the file content.
 	var lastAssistantText string
 	for _, msg := range sess.History {
 		if msg.Role == common.RoleAssistant {
@@ -340,7 +337,6 @@ func TestE2EHeadlessMultiTurn(t *testing.T) {
 		}
 	}
 
-	// Verify the agent responded with something containing "4".
 	var lastAssistantText string
 	for _, msg := range sess.History {
 		if msg.Role == common.RoleAssistant {
@@ -409,7 +405,6 @@ func TestE2EAutoCompact(t *testing.T) {
 		t.Fatalf("agent.Run: %v", err)
 	}
 
-	// Verify compaction fired.
 	fe.mu.Lock()
 	var sawCompacted bool
 	for _, ev := range fe.events {
@@ -443,7 +438,6 @@ func TestE2EAutoCompact(t *testing.T) {
 		t.Errorf("summary does not mention the conversation's topics: %q", summary)
 	}
 
-	// Verify the agent still produced a response after compaction.
 	var lastAssistantText string
 	for _, msg := range sess.History {
 		if msg.Role == common.RoleAssistant {

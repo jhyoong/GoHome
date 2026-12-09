@@ -44,16 +44,12 @@ func TruncateText(s string, maxWidth int) string {
 	i := 0
 
 	for i < len(s) {
-		// Check for an escape sequence at position i.
 		if s[i] == '\x1b' {
-			// Try to find how long this escape sequence is.
 			loc := ansiEscape.FindStringIndex(s[i:])
 			if loc != nil && loc[0] == 0 {
 				seq := s[i : i+loc[1]]
 				out.WriteString(seq)
-				// Track whether an SGR sequence is active.
 				if sgrSequence.MatchString(seq) {
-					// A reset sequence turns off SGR.
 					if seq == "\x1b[0m" || seq == "\x1b[m" {
 						sgrActive = false
 					} else {
@@ -65,7 +61,6 @@ func TruncateText(s string, maxWidth int) string {
 			}
 		}
 
-		// Get the next grapheme cluster.
 		cluster, rest, _, _ := uniseg.FirstGraphemeClusterInString(s[i:], -1)
 		w := uniseg.StringWidth(cluster)
 
@@ -289,7 +284,6 @@ func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState)
 				remaining = maxWidth
 			}
 
-			// Does the whole word fit on the remaining space?
 			if wordWidth <= remaining {
 				currentLine.WriteString(wordText)
 				currentWidth += wordWidth

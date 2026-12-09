@@ -74,12 +74,10 @@ func TestListMultiple(t *testing.T) {
 		t.Errorf("listings[0].Title = %q, want %q", listings[0].Title, "What is newer?")
 	}
 
-	// Check path is set and exists
 	if listings[0].Path == "" {
 		t.Error("listings[0].Path is empty")
 	}
 
-	// Check Depth
 	if listings[0].Depth != 0 {
 		t.Errorf("listings[0].Depth = %d, want 0", listings[0].Depth)
 	}

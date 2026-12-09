@@ -26,7 +26,6 @@ import (
 // session's ParentID and ParentToolUseID (read from ctx, see
 // tools.ToolUseIDFrom) and the ChildID field.
 func (a *Agent) Spawn(ctx context.Context, task, systemPrompt, resumeID string) (string, bool, error) {
-	// Fetch the parent session from State.
 	parent := a.State.Session()
 
 	// Defensive depth check: subagents may not spawn further subagents.
@@ -65,7 +64,6 @@ func (a *Agent) spawnChild(ctx context.Context, parent *session.Session, task, s
 	child.ParentToolUseID = tools.ToolUseIDFrom(ctx)
 	child.SystemPrompt = systemPrompt
 
-	// Open a JSONL writer for the child session.
 	path := session.SessionPath(a.Home, parent.CWD(), childID, time.Now().UTC())
 	cw, err := session.OpenWriter(path)
 	if err != nil {
@@ -172,7 +170,6 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		})
 	}
 
-	// Run the child agent.
 	runErr := childAgent.Run(ctx, child)
 
 	// A steer sent after the child's last steer check must not reach the
@@ -183,7 +180,6 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 	default:
 	}
 
-	// Determine end reason before emitting.
 	endReason := "done"
 	switch {
 	case errors.Is(runErr, context.Canceled) || ctx.Err() != nil:
@@ -199,13 +195,10 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		EndReason: endReason,
 	})
 
-	// Determine whether the run ended in error.
 	isError := runErr != nil && endReason != "stopped"
 
-	// Emit session_end on the child writer.
 	cw.Emit(session.SessionEnd{Reason: endReason})
 
-	// Persist done marker on the PARENT writer.
 	if w := a.State.Writer(); w != nil {
 		w.Emit(session.SubagentDone{
 			ChildID: childID,

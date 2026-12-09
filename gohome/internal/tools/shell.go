@@ -207,7 +207,6 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage) (res Result,
 		cmd.ExtraFiles = []*os.File{passwordFile}
 	}
 
-	// Pipe stdout+stderr into the capture buffer.
 	pr, pw := io.Pipe()
 
 	cmd.Stdout = pw
@@ -247,7 +246,6 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage) (res Result,
 		return Result{IsError: true, Content: fmt.Sprintf("shell: failed to start: %v", startErr)}, nil
 	}
 
-	// Determine exit code.
 	exitCode := 0
 	bgNote := false
 	if errors.Is(waitErr, exec.ErrWaitDelay) {

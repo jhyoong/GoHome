@@ -35,7 +35,6 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.handleSudoPasswordKey(msg)
 	}
 
-	// --- steer sub-mode ---
 	if ap.steering {
 		switch msg.String() {
 		case "enter":
@@ -56,7 +55,6 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 		return cmd
 	}
 
-	// --- pattern edit sub-mode ---
 	if ap.editing {
 		switch msg.String() {
 		case "enter":
@@ -106,7 +104,6 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 
-	// --- top-level approval menu ---
 	switch key, r := msg.String(), keyRune(msg); {
 	case key == "up":
 		ap.patternErr = ""
