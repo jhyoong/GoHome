@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
@@ -31,9 +32,14 @@ func TestStatusBarNoYolo(t *testing.T) {
 	requireNoView(t, m, "YOLO")
 }
 
-// "?" is shown when no model name is set.
+// "?" is shown as the model name when no model name is set. Check the status
+// line (the last line of the view) so a "?" elsewhere does not pass the test.
 func TestStatusBarModelUnknown(t *testing.T) {
-	requireView(t, sizedModel(120, 24), "?")
+	lines := strings.Split(plainView(sizedModel(120, 24)), "\n")
+	status := lines[len(lines)-1]
+	if !strings.Contains(status, "main · ? · ") {
+		t.Errorf("status line lacks the unknown model marker: %q", status)
+	}
 }
 
 func TestStatusBarShowsCWD(t *testing.T) {

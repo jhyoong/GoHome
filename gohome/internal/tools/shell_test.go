@@ -196,18 +196,14 @@ func TestBash_NoSudoPassword_CommandUnchanged(t *testing.T) {
 }
 
 func TestBash_DefaultTimeoutCapApplied(t *testing.T) {
-	// Use a timeout larger than the cap (600000ms); the command must still run.
+	// A timeout_ms above MaxTimeoutMs is capped, so the sleep is cut short.
 	skipOnWindows(t)
-	// This only checks that the command runs; it does not check the cap value.
-	res := runTool(t, context.Background(), &ShellTool{}, map[string]any{
-		"command":    "echo cap-test",
+	res := runTool(t, context.Background(), &ShellTool{MaxTimeoutMs: 200}, map[string]any{
+		"command":    "sleep 5",
 		"timeout_ms": 9999999,
 	})
-	if res.IsError {
-		t.Fatalf("unexpected IsError: %s", res.Content)
-	}
-	if !strings.Contains(res.Content, "cap-test") {
-		t.Errorf("expected 'cap-test' in output, got %q", res.Content)
+	if !res.IsError || !strings.Contains(res.Content, "timed out after 200ms") {
+		t.Errorf("want timeout at the 200ms cap, got IsError=%v %q", res.IsError, res.Content)
 	}
 }
 

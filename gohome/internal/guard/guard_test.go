@@ -418,7 +418,7 @@ func TestCheck_WhitelistedSudo_FrontendError(t *testing.T) {
 	fe := &fakeFrontend{err: context.Canceled}
 	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo apt"}), fe)
 
-	if _, err := g.Check(context.Background(), "sess1", "shell", shellInput("sudo true")); err == nil {
+	if _, err := g.Check(context.Background(), "sess1", "shell", shellInput("sudo apt update")); err == nil {
 		t.Error("expected frontend error to propagate")
 	}
 }
@@ -615,7 +615,7 @@ func TestCheckDenylistIsRefused(t *testing.T) {
 func TestCheckSudoPasswordOnlyRefuse(t *testing.T) {
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Refuse, Message: "no sudo"}}
 	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo apt"}), fe)
-	dec, err := g.Check(context.Background(), "s", "shell", shellInput("sudo ls"))
+	dec, err := g.Check(context.Background(), "s", "shell", shellInput("sudo apt update"))
 	if err != nil {
 		t.Fatal(err)
 	}

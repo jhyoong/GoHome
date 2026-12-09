@@ -76,6 +76,9 @@ func TestHistoryNoDuplicates(t *testing.T) {
 	h := NewHistory(100)
 	h.Add("same")
 	h.Add("same")
+	if len(h.entries) != 1 {
+		t.Fatalf("len(entries) = %d, want 1", len(h.entries))
+	}
 	h.StartBrowsing("")
 	h.Prev()
 	got := h.Prev()
