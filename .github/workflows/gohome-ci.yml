@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26.11"
+          go-version-file: go.mod
       - name: go vet
         run: go vet ./gohome/...
       - name: golangci-lint
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26.11"
+          go-version-file: go.mod
       - name: go.mod and go.sum are tidy
         run: go mod tidy -diff
       - name: e2e tests compile
@@ -63,22 +63,13 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26.11"
-      - name: build linux/amd64
-        env:
-          GOOS: linux
-          GOARCH: amd64
-        run: go build -ldflags "$LDFLAGS" -o dist/gohome-linux-amd64 ./gohome/cmd/gohome
-      - name: build darwin/arm64
-        env:
-          GOOS: darwin
-          GOARCH: arm64
-        run: go build -ldflags "$LDFLAGS" -o dist/gohome-darwin-arm64 ./gohome/cmd/gohome
-      - name: build darwin/amd64
-        env:
-          GOOS: darwin
-          GOARCH: amd64
-        run: go build -ldflags "$LDFLAGS" -o dist/gohome-darwin-amd64 ./gohome/cmd/gohome
+          go-version-file: go.mod
+      - name: build linux/amd64, darwin/arm64 and darwin/amd64
+        run: |
+          for target in linux/amd64 darwin/arm64 darwin/amd64; do
+            GOOS=${target%/*} GOARCH=${target#*/} go build -ldflags "$LDFLAGS" \
+              -o "dist/gohome-${target%/*}-${target#*/}" ./gohome/cmd/gohome
+          done
       - name: binary size guard
         run: bash .github/scripts/size-guard.sh dist/*
       - name: upload binaries
@@ -98,7 +89,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26.11"
+          go-version-file: go.mod
       - name: build windows/amd64
         run: go build -ldflags "-X main.version=ci-${{ github.sha }}" -o dist/gohome-windows-amd64.exe ./gohome/cmd/gohome
       - name: binary size guard

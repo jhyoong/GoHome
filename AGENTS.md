@@ -105,7 +105,7 @@ The release workflow (`.github/workflows/release.yml`) runs `go vet` and `go tes
 
 ## Go version
 
-The project uses Go 1.26.11 (set in `go.mod` and both workflows).
+The project uses Go 1.26.11. The version is set once, in the `go` line of `go.mod`. Both workflows read it with `go-version-file: go.mod`.
 
 ## Release version
 
