@@ -56,13 +56,9 @@ func (l *inputLoop) run(ctx context.Context) {
 			})
 		}
 
-		if errors.Is(runErr, agent.ErrToolDenied) {
-			// Safety net: a swap queued during the run still applies.
-			drainPendingSwap(l.a, l.fe)
-			continue
-		}
-
-		if runErr != nil {
+		// A denied call is not a failure. Either way, a swap queued during
+		// the run applies now.
+		if runErr != nil && !errors.Is(runErr, agent.ErrToolDenied) {
 			slog.Error("agent run failed", "err", runErr)
 			if ctx.Err() != nil {
 				return
@@ -119,25 +115,21 @@ func drainPendingSwap(a *agent.Agent, fe agent.Frontend) {
 	if tag == "" {
 		return
 	}
+	// After a failed swap this is the session still in use: the TUI already
+	// shows the new one, so it is sent back to this one.
+	cur := a.State.Session()
 	if drainErr != nil {
 		slog.Error("session swap failed", "tag", tag, "err", drainErr)
-		// The TUI already shows the new session. Send it back to the
-		// session that is still in use, and say why.
-		cur := a.State.Session()
-		fe.Emit(cur.ID, agent.Event{
-			Kind:      agent.EventSessionSwapped,
-			SessionID: cur.ID,
-		})
+	}
+	fe.Emit(cur.ID, agent.Event{
+		Kind:      agent.EventSessionSwapped,
+		SessionID: cur.ID,
+	})
+	if drainErr != nil {
 		fe.Emit(cur.ID, agent.Event{
 			Kind:      agent.EventNotice,
 			SessionID: cur.ID,
 			Notice:    "session switch (" + tag + ") failed: " + drainErr.Error() + "; still in session " + cur.ID,
 		})
-		return
 	}
-	newSess := a.State.Session()
-	fe.Emit(newSess.ID, agent.Event{
-		Kind:      agent.EventSessionSwapped,
-		SessionID: newSess.ID,
-	})
 }

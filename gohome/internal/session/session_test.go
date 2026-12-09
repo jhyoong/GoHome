@@ -170,3 +170,18 @@ func TestMarkReadMissingFileUnderSymlink(t *testing.T) {
 		t.Error("HasRead(real/missing.txt) = false after MarkRead(link/missing.txt), want true")
 	}
 }
+
+func TestStartEventCoversSessionFields(t *testing.T) {
+	s := NewSession("c1", "/proj", "m", "cfg")
+	s.Depth = 1
+	s.ParentID = "p"
+	s.ParentToolUseID = "tu"
+	s.SystemPrompt = "sp"
+	want := SessionStart{
+		ID: "c1", ParentID: "p", ParentToolUseID: "tu", CWD: "/proj", Model: "m",
+		ModelConfig: "cfg", Depth: 1, StartedAt: s.StartedAt, SystemPrompt: "sp",
+	}
+	if got := s.StartEvent(); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}

@@ -63,6 +63,7 @@ func (a *Agent) spawnChild(ctx context.Context, parent *session.Session, task, s
 	child.Depth = 1
 	child.ParentID = parent.ID
 	child.ParentToolUseID = tools.ToolUseIDFrom(ctx)
+	child.SystemPrompt = systemPrompt
 
 	// Open a JSONL writer for the child session.
 	path := session.SessionPath(a.Home, parent.CWD(), childID, time.Now().UTC())
@@ -73,17 +74,7 @@ func (a *Agent) spawnChild(ctx context.Context, parent *session.Session, task, s
 
 	// Write the child session start event. The system prompt is saved only
 	// when the model supplied one, so a resume can reuse it.
-	cw.Emit(session.SessionStart{
-		ID:              childID,
-		ParentID:        parent.ID,
-		ParentToolUseID: child.ParentToolUseID,
-		CWD:             parent.CWD(),
-		Model:           ms.Name,
-		ModelConfig:     ms.ConfigName,
-		Depth:           1,
-		StartedAt:       child.StartedAt,
-		SystemPrompt:    systemPrompt,
-	})
+	cw.Emit(child.StartEvent())
 
 	// A given system prompt replaces only the identity section.
 	return a.runChild(ctx, parent, child, cw, ms, a.Prompt.WithIdentity(systemPrompt), task, false)

@@ -76,6 +76,22 @@ func NewSession(id, cwd, model, modelConfig string) *Session {
 	}
 }
 
+// StartEvent returns the session_start event that records s at the top of its
+// file.
+func (s *Session) StartEvent() SessionStart {
+	return SessionStart{
+		ID:              s.ID,
+		ParentID:        s.ParentID,
+		ParentToolUseID: s.ParentToolUseID,
+		CWD:             s.cwd,
+		Model:           s.Model,
+		ModelConfig:     s.ModelConfig,
+		Depth:           s.Depth,
+		StartedAt:       s.StartedAt,
+		SystemPrompt:    s.SystemPrompt,
+	}
+}
+
 // normalizeReadPath returns a clean absolute form of path so that
 // "foo.go", "./foo.go" and an absolute path to the same file match.
 // Relative paths resolve against the process working directory.

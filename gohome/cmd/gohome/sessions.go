@@ -147,13 +147,7 @@ func newSession(state *agent.SessionState, home, cwd string, created *createdFil
 			return nil, nil, err
 		}
 		created.add(path)
-		newWriter.Emit(session.SessionStart{
-			ID:          newSess.ID,
-			CWD:         cwd,
-			Model:       currentModel,
-			ModelConfig: currentCfg,
-			StartedAt:   newSess.StartedAt,
-		})
+		newWriter.Emit(newSess.StartEvent())
 		return newSess, newWriter, nil
 	})
 	if err != nil {

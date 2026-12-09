@@ -208,15 +208,7 @@ func (a *app) openSession(resume bool) error {
 	}
 	a.writer = w
 	if !a.resumed {
-		w.Emit(session.SessionStart{
-			ID:          a.sess.ID,
-			ParentID:    a.sess.ParentID,
-			CWD:         a.cwd,
-			Model:       a.mc.ModelName,
-			ModelConfig: a.cfgName,
-			Depth:       a.sess.Depth,
-			StartedAt:   a.sess.StartedAt,
-		})
+		w.Emit(a.sess.StartEvent())
 	}
 	return nil
 }
