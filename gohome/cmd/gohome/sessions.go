@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -105,11 +106,8 @@ func resumeSession(state *agent.SessionState, home, cwd, id string) (*session.Se
 		return nil, nil, err
 	}
 	var path string
-	for _, l := range listings {
-		if l.ID == id {
-			path = l.Path
-			break
-		}
+	if i := slices.IndexFunc(listings, func(l session.Listing) bool { return l.ID == id }); i >= 0 {
+		path = listings[i].Path
 	}
 	if path == "" {
 		return nil, nil, fmt.Errorf("session %q not found", id)

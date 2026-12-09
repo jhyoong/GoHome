@@ -196,11 +196,7 @@ func runTUI(a *app, yolo, auto bool) int {
 
 	// Agent driver goroutine: waits for user input and runs the agent.
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		loop.run(ctx)
-	}()
+	wg.Go(func() { loop.run(ctx) })
 
 	// Run TUI in the main goroutine (blocks until user quits or signal).
 	if _, err := p.Run(); err != nil {
