@@ -16,6 +16,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
@@ -127,11 +128,7 @@ func startLoop(t *testing.T, fe interface {
 		t.Fatalf("guard compile: %v", err)
 	}
 	sess := session.NewSession("current", t.TempDir(), "model", "ep")
-	writer, err := session.OpenWriter(filepath.Join(t.TempDir(), "test.jsonl"))
-	if err != nil {
-		t.Fatalf("open writer: %v", err)
-	}
-	t.Cleanup(func() { _ = writer.Close() })
+	writer := sessiontest.OpenWriter(t, filepath.Join(t.TempDir(), "test.jsonl"))
 	state := agent.NewSessionState(sess, writer, client)
 	a := &agent.Agent{
 		Tools:    tools.NewRegistry(),
@@ -316,10 +313,7 @@ func TestSetupLogging_KeepsExistingDirPerms(t *testing.T) {
 // writeSession writes a minimal session file with one user message.
 func writeSession(t *testing.T, home, cwd string, start session.SessionStart, text string) {
 	t.Helper()
-	w, err := session.OpenWriter(session.SessionPath(home, cwd, start.ID, start.StartedAt))
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
+	w := sessiontest.OpenWriter(t, session.SessionPath(home, cwd, start.ID, start.StartedAt))
 	w.Emit(start)
 	w.Emit(session.UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: text}}})
 	if err := w.Close(); err != nil {
@@ -525,10 +519,7 @@ func TestCloseWriter(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			w, err := session.OpenWriter(filepath.Join(t.TempDir(), "s.jsonl"))
-			if err != nil {
-				t.Fatalf("open writer: %v", err)
-			}
+			w := sessiontest.OpenWriter(t, filepath.Join(t.TempDir(), "s.jsonl"))
 			w.Emit(c.ev)
 			var stderr strings.Builder
 			closeWriter(w, &stderr)
@@ -618,10 +609,7 @@ func badWriterPath(t *testing.T) string {
 // keeps being saved.
 func TestSwitchWriter_OpenFailKeepsOldWriter(t *testing.T) {
 	oldPath := filepath.Join(t.TempDir(), "old.jsonl")
-	old, err := session.OpenWriter(oldPath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	old := sessiontest.OpenWriter(t, oldPath)
 
 	if _, err := switchWriter(old, badWriterPath(t)); err == nil {
 		t.Fatal("switchWriter: want error for a bad path")
@@ -646,10 +634,7 @@ func TestSwitchWriter_OpenFailKeepsOldWriter(t *testing.T) {
 func TestSwitchWriter_EndsAndClosesOld(t *testing.T) {
 	dir := t.TempDir()
 	oldPath := filepath.Join(dir, "old.jsonl")
-	old, err := session.OpenWriter(oldPath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	old := sessiontest.OpenWriter(t, oldPath)
 	w, err := switchWriter(old, filepath.Join(dir, "new.jsonl"))
 	if err != nil {
 		t.Fatalf("switchWriter: %v", err)
@@ -668,11 +653,7 @@ func TestSwitchWriter_EndsAndClosesOld(t *testing.T) {
 // session still in use.
 func TestDrainPendingSwap_FailureNotice(t *testing.T) {
 	sess := session.NewSession("current", t.TempDir(), "model", "ep")
-	writer, err := session.OpenWriter(filepath.Join(t.TempDir(), "s.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = writer.Close() })
+	writer := sessiontest.OpenWriter(t, filepath.Join(t.TempDir(), "s.jsonl"))
 	state := agent.NewSessionState(sess, writer, nil)
 	fe := &recorderFrontend{}
 	a := &agent.Agent{State: state, Frontend: fe}

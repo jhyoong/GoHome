@@ -14,6 +14,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
@@ -24,11 +25,7 @@ func newTestAgent(t *testing.T, fe *headless.Frontend, id string) (*agent.Agent,
 	t.Helper()
 	dir := t.TempDir()
 	sess := session.NewSession(id, dir, "fake-model", "fake")
-	writer, err := session.OpenWriter(filepath.Join(dir, "test.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = writer.Close() })
+	writer := sessiontest.OpenWriter(t, filepath.Join(dir, "test.jsonl"))
 
 	wl, _ := guard.LoadWhitelist("", "")
 	g := guard.NewGuard(wl, fe, nil)

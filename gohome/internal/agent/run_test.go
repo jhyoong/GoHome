@@ -14,6 +14,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
@@ -75,11 +76,7 @@ func newTestAgentWithGuard(t *testing.T, client common.Client, fe *fakeRecorder,
 	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "session.jsonl")
-	w, err := session.OpenWriter(path)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
-	t.Cleanup(func() { _ = w.Close() })
+	w := sessiontest.OpenWriter(t, path)
 
 	sess := session.NewSession("sess-run", dir, "model", "anthropic")
 	a := &Agent{

@@ -15,6 +15,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/headless"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
@@ -100,10 +101,7 @@ func TestRunHeadlessJSONLRemovesBlankSession(t *testing.T) {
 		wl, _ := guard.LoadWhitelist("", "")
 		dl, _ := guard.LoadDenylist("", "")
 		path := filepath.Join(dir, "s.jsonl")
-		writer, err := session.OpenWriter(path)
-		if err != nil {
-			t.Fatal(err)
-		}
+		writer := sessiontest.OpenWriter(t, path)
 		sess := session.NewSession("s1", dir, "m", "m")
 		writer.Emit(session.SessionStart{ID: sess.ID, CWD: dir, Model: "m", ModelConfig: "m", StartedAt: sess.StartedAt})
 		created := &createdFiles{}
@@ -122,7 +120,7 @@ func TestRunHeadlessJSONLRemovesBlankSession(t *testing.T) {
 			stdin: strings.NewReader(c.stdin), stdout: &stdout, stderr: &stderr,
 		})
 
-		_, err = os.Stat(path)
+		_, err := os.Stat(path)
 		if got := err == nil; got != c.wantFile {
 			t.Errorf("stdin %q: file exists = %v, want %v", c.stdin, got, c.wantFile)
 		}
@@ -138,11 +136,7 @@ func TestRunHeadlessJSONLRemovesBlankSession(t *testing.T) {
 // TestInputLoopOnRunEnd checks that onRunEnd gets the error of each run.
 func TestInputLoopOnRunEnd(t *testing.T) {
 	dir := t.TempDir()
-	writer, err := session.OpenWriter(filepath.Join(dir, "s.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = writer.Close() })
+	writer := sessiontest.OpenWriter(t, filepath.Join(dir, "s.jsonl"))
 	sess := session.NewSession("s1", dir, "m", "m")
 	state := agent.NewSessionState(sess, writer, &llmtest.Client{Err: errors.New("boom")})
 	state.SetModelSettings(agent.ModelSettings{Name: "m", ContextWindow: 32000})

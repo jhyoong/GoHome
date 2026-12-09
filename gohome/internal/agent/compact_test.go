@@ -11,6 +11,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -347,10 +348,7 @@ func TestCompact_PrefixEndsWithToolUse(t *testing.T) {
 // session file: 2 parallel tool calls must not leave orphaned tool results.
 func TestCompact_ResumedParallelToolResults(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "s.jsonl")
-	w, err := session.OpenWriter(path)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
+	w := sessiontest.OpenWriter(t, path)
 	text := func(s string) []common.Block { return []common.Block{{Kind: common.BlockText, Text: s}} }
 	w.Emit(session.SessionStart{ID: "resumed", CWD: "/tmp", Model: "m", ModelConfig: "e", StartedAt: time.Now().UTC()})
 	w.Emit(session.UserMessage{Content: text("old")})

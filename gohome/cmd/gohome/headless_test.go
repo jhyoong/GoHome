@@ -15,6 +15,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -101,10 +102,7 @@ func headlessApp(t *testing.T, dir string, client common.Client) *app {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writer, err := session.OpenWriter(filepath.Join(dir, "s.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	writer := sessiontest.OpenWriter(t, filepath.Join(dir, "s.jsonl"))
 	return &app{
 		home:     dir,
 		cwd:      dir,

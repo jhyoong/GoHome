@@ -11,6 +11,7 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
 )
 
 type fakeStateClient struct {
@@ -25,12 +26,7 @@ func (c *fakeStateClient) Stream(_ context.Context, _ common.Request) (<-chan co
 
 func openTestWriter(t *testing.T) *session.Writer {
 	t.Helper()
-	w, err := session.OpenWriter(t.TempDir() + "/test.jsonl")
-	if err != nil {
-		t.Fatalf("open writer: %v", err)
-	}
-	t.Cleanup(func() { _ = w.Close() })
-	return w
+	return sessiontest.OpenWriter(t, t.TempDir()+"/test.jsonl")
 }
 
 func TestSwapWhileIdle(t *testing.T) {
@@ -169,10 +165,7 @@ func TestSetModelSettingsUpdatesSession(t *testing.T) {
 // loading the file again gives the current model.
 func TestSetModelSettingsRecordsModelChange(t *testing.T) {
 	path := t.TempDir() + "/s.jsonl"
-	w, err := session.OpenWriter(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	w := sessiontest.OpenWriter(t, path)
 	w.Emit(session.SessionStart{ID: "s1", CWD: "/tmp", Model: "old", ModelConfig: "old-cfg", StartedAt: time.Now()})
 	st := NewSessionState(session.NewSession("s1", "/tmp", "old", "old-cfg"), w, nil)
 

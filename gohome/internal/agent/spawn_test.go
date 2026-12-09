@@ -15,6 +15,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
@@ -338,10 +339,7 @@ func TestSpawn_ChildDoesNotReadParentSteer(t *testing.T) {
 func TestSpawn_SkipsChildIDOnDisk(t *testing.T) {
 	home := t.TempDir()
 	path := session.SessionPath(home, home, "parent-sess-sub-1", time.Now().UTC())
-	w, err := session.OpenWriter(path)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
+	w := sessiontest.OpenWriter(t, path)
 	w.Emit(session.SessionStart{ID: "parent-sess-sub-1", ParentID: "parent-sess", CWD: home, Depth: 1, StartedAt: time.Now().UTC()})
 	if err := w.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
@@ -673,11 +671,7 @@ func TestSpawnEndReasons(t *testing.T) {
 func spawnParentWithWriter(t *testing.T, home string, client *llmtest.Client) (*Agent, string) {
 	t.Helper()
 	parentPath := filepath.Join(home, "parent.jsonl")
-	pw, err := session.OpenWriter(parentPath)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
-	t.Cleanup(func() { _ = pw.Close() })
+	pw := sessiontest.OpenWriter(t, parentPath)
 	parentSess := session.NewSession("parent-sess", home, "model", "anthropic")
 	return &Agent{
 		Tools:    tools.NewRegistry(),

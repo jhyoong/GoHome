@@ -33,6 +33,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
@@ -186,11 +187,7 @@ func newE2EAgent(t *testing.T, cfg e2eConfig, fe agent.Frontend, maxTokens int, 
 
 	tmpDir := t.TempDir()
 	writerPath := filepath.Join(tmpDir, "e2e.jsonl")
-	w, err := session.OpenWriter(writerPath)
-	if err != nil {
-		t.Fatalf("session.OpenWriter: %v", err)
-	}
-	t.Cleanup(func() { _ = w.Close() })
+	w := sessiontest.OpenWriter(t, writerPath)
 
 	sess := session.NewSession("e2e-test", tmpDir, cfg.model, string(cfg.wire))
 	sess.History = history
@@ -308,11 +305,7 @@ func TestE2EHeadlessMultiTurn(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	writerPath := filepath.Join(tmpDir, "e2e-multi.jsonl")
-	w, err := session.OpenWriter(writerPath)
-	if err != nil {
-		t.Fatalf("session.OpenWriter: %v", err)
-	}
-	t.Cleanup(func() { _ = w.Close() })
+	w := sessiontest.OpenWriter(t, writerPath)
 
 	sess := session.NewSession("e2e-multi", tmpDir, cfg.model, string(cfg.wire))
 
@@ -707,11 +700,7 @@ func TestE2ESubagentSpawn(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	writerPath := filepath.Join(tmpDir, "e2e-subagent.jsonl")
-	w, err := session.OpenWriter(writerPath)
-	if err != nil {
-		t.Fatalf("session.OpenWriter: %v", err)
-	}
-	t.Cleanup(func() { _ = w.Close() })
+	w := sessiontest.OpenWriter(t, writerPath)
 
 	wl, werr := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	if werr != nil {
@@ -789,10 +778,7 @@ func TestE2ESessionResume(t *testing.T) {
 	sessionPath := filepath.Join(tmpDir, "resume-test.jsonl")
 
 	// --- Phase 1: Run a conversation and persist it. ---
-	w1, err := session.OpenWriter(sessionPath)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
+	w1 := sessiontest.OpenWriter(t, sessionPath)
 
 	fe1 := &recordingFrontend{}
 	wl, werr := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
@@ -852,11 +838,7 @@ func TestE2ESessionResume(t *testing.T) {
 	loaded.History = append(loadedHistory, text(common.RoleUser, "What was the code word I asked you to remember? Reply with just the code word."))
 
 	resumePath := filepath.Join(tmpDir, "resume-test-continued.jsonl")
-	w2, err := session.OpenWriter(resumePath)
-	if err != nil {
-		t.Fatalf("OpenWriter (resume): %v", err)
-	}
-	t.Cleanup(func() { _ = w2.Close() })
+	w2 := sessiontest.OpenWriter(t, resumePath)
 
 	fe2 := &recordingFrontend{}
 	g2 := guard.NewGuard(wl, fe2, nil)
