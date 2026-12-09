@@ -221,11 +221,11 @@ func TestAutoYoloMutuallyExclusive(t *testing.T) {
 		t.Error("SetYolo(true) should clear auto")
 	}
 	g.SetAuto(true)
-	if g.Yolo() {
+	if g.yolo.Load() {
 		t.Error("SetAuto(true) should clear yolo")
 	}
 	g.SetAuto(false)
-	if g.Auto() || g.Yolo() {
+	if g.Auto() || g.yolo.Load() {
 		t.Error("both should be off")
 	}
 }

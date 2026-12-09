@@ -8,17 +8,17 @@ import (
 func TestYolo_BasicToggle(t *testing.T) {
 	g := NewGuard(emptyWhitelist(t), &fakeFrontend{}, nil)
 
-	if g.Yolo() {
+	if g.yolo.Load() {
 		t.Error("expected yolo=false initially")
 	}
 
 	g.SetYolo(true)
-	if !g.Yolo() {
+	if !g.yolo.Load() {
 		t.Error("expected yolo=true after SetYolo(true)")
 	}
 
 	g.SetYolo(false)
-	if g.Yolo() {
+	if g.yolo.Load() {
 		t.Error("expected yolo=false after SetYolo(false)")
 	}
 }
@@ -35,7 +35,7 @@ func TestYolo_ConcurrentAccess(t *testing.T) {
 			defer wg.Done()
 			// Alternate set/get in parallel; just exercising the race detector.
 			g.SetYolo(n%2 == 0)
-			_ = g.Yolo()
+			_ = g.yolo.Load()
 		}(i)
 	}
 
