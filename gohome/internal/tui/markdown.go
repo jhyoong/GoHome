@@ -38,7 +38,7 @@ func RenderMarkdown(source string, width int) []string {
 	// Expand tabs first: a raw tab reaching the terminal skips cells without
 	// clearing them. CommonMark also reads tabs as stops of 4, so the parse
 	// does not change.
-	src := []byte(expandTabs(source, 4))
+	src := []byte(expandTabs(source))
 	reader := text.NewReader(src)
 	doc := mdParser.Parse(reader)
 
@@ -81,12 +81,7 @@ func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]
 
 	case *ast.FencedCodeBlock:
 		lang := string(n.Language(src))
-		var codeLines []string
-		for i := 0; i < n.Lines().Len(); i++ {
-			line := n.Lines().At(i)
-			codeLines = append(codeLines, string(line.Value(src)))
-		}
-		code := strings.Join(codeLines, "")
+		code := blockText(n, src)
 		// A block without its closing fence is still streaming; caching it
 		// would fill the cache with one entry per token.
 		var highlighted string
@@ -99,27 +94,18 @@ func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]
 		*out = append(*out, "")
 
 	case *ast.CodeBlock:
-		var codeLines []string
-		for i := 0; i < n.Lines().Len(); i++ {
-			line := n.Lines().At(i)
-			codeLines = append(codeLines, string(line.Value(src)))
-		}
-		code := strings.Join(codeLines, "")
+		code := blockText(n, src)
 		highlighted := highlightCode(code, "")
 		*out = append(*out, HardWrapText(strings.TrimRight(highlighted, "\n"), width)...)
 		*out = append(*out, "")
 
 	case *ast.HTMLBlock:
 		// Shown as plain text.
-		var html strings.Builder
-		for i := 0; i < n.Lines().Len(); i++ {
-			line := n.Lines().At(i)
-			html.Write(line.Value(src))
-		}
+		html := blockText(n, src)
 		if n.HasClosure() {
-			html.Write(n.ClosureLine.Value(src))
+			html += string(n.ClosureLine.Value(src))
 		}
-		*out = append(*out, WrapText(strings.TrimRight(html.String(), "\n"), width)...)
+		*out = append(*out, WrapText(strings.TrimRight(html, "\n"), width)...)
 		*out = append(*out, "")
 
 	case *ast.Blockquote:
@@ -374,13 +360,12 @@ func extractInlineAppend(node ast.Node, src []byte, bold, italic bool, buf *stri
 				// bold
 				buf.WriteString(ansiBold)
 				extractInlineAppend(n, src, true, italic, buf)
-				buf.WriteString(ansiReset)
 			} else {
 				// italic
 				buf.WriteString(ansiItalic)
 				extractInlineAppend(n, src, bold, true, buf)
-				buf.WriteString(ansiReset)
 			}
+			buf.WriteString(ansiReset)
 
 		case *ast.Link:
 			url := string(n.Destination)
@@ -490,4 +475,15 @@ func highlightUncached(code, lang string) string {
 		return code
 	}
 	return buf.String()
+}
+
+// blockText joins the source lines of a block node.
+func blockText(n ast.Node, src []byte) string {
+	var b strings.Builder
+	lines := n.Lines()
+	for i := 0; i < lines.Len(); i++ {
+		line := lines.At(i)
+		b.Write(line.Value(src))
+	}
+	return b.String()
 }

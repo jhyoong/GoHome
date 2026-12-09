@@ -37,7 +37,7 @@ func (s *mdStream) Render(source string, width int) []string {
 
 	// The tail starts at a line start, so its tabs expand to the same
 	// columns as they do in the whole source.
-	src := []byte(expandTabs(tail, 4))
+	src := []byte(expandTabs(tail))
 	doc := mdParser.Parse(text.NewReader(src))
 	var children []ast.Node
 	for c := doc.FirstChild(); c != nil; c = c.NextSibling() {

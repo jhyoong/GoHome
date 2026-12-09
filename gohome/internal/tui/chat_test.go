@@ -659,7 +659,7 @@ func TestExpandTabsDisplayColumns(t *testing.T) {
 		{"\x1b[1mab\x1b[0m\tc", "\x1b[1mab\x1b[0m  c"},
 	}
 	for _, tt := range tests {
-		if got := expandTabs(tt.in, 4); got != tt.want {
+		if got := expandTabs(tt.in); got != tt.want {
 			t.Errorf("expandTabs(%q) = %q, want %q", tt.in, got, tt.want)
 		}
 	}

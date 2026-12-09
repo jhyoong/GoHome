@@ -149,8 +149,10 @@ func (m *Model) sessionStrip(width int) string {
 
 	used := VisualWidth(head) + VisualWidth(tile)
 	keep := make([]bool, len(items))
+	hidden := len(items)
 	if pinned >= 0 {
 		keep[pinned] = true
+		hidden--
 		used += VisualWidth(items[pinned])
 	}
 	for i, it := range items {
@@ -159,29 +161,22 @@ func (m *Model) sessionStrip(width int) string {
 		}
 		if w := VisualWidth(it); used+w <= width {
 			keep[i] = true
+			hidden--
 			used += w
 		} else {
 			break
 		}
 	}
-	hidden := func() int {
-		n := 0
-		for _, k := range keep {
-			if !k {
-				n++
-			}
-		}
-		return n
-	}
 	// Keep room for the "+N more" chip by dropping the last unpinned chip.
-	for n := hidden(); n > 0; n = hidden() {
-		if used+VisualWidth(chipNormal.Render(fmt.Sprintf("+%d more", n))) <= width {
+	for hidden > 0 {
+		if used+VisualWidth(chipNormal.Render(fmt.Sprintf("+%d more", hidden))) <= width {
 			break
 		}
 		dropped := false
 		for i := len(items) - 1; i >= 0; i-- {
 			if keep[i] && i != pinned {
 				keep[i] = false
+				hidden++
 				used -= VisualWidth(items[i])
 				dropped = true
 				break
@@ -199,8 +194,8 @@ func (m *Model) sessionStrip(width int) string {
 			sb.WriteString(it)
 		}
 	}
-	if n := hidden(); n > 0 {
-		sb.WriteString(chipNormal.Render(fmt.Sprintf("+%d more", n)))
+	if hidden > 0 {
+		sb.WriteString(chipNormal.Render(fmt.Sprintf("+%d more", hidden)))
 	}
 	return TruncateText(sb.String()+tile, width)
 }

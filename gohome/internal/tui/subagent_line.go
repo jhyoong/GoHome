@@ -34,7 +34,7 @@ func subagentTask(s string) string {
 	if first, _, ok := strings.Cut(s, "\n"); ok {
 		s = first
 	}
-	return strings.TrimSpace(expandTabs(s, 4))
+	return strings.TrimSpace(expandTabs(s))
 }
 
 // subagentInfoFor collects what the line for subagent entry e in session

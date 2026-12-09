@@ -386,7 +386,7 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 			if strings.TrimSpace(e.Text) == "" {
 				break
 			}
-			mdLines = WrapText(expandTabs(e.Text, 4), contentW)
+			mdLines = WrapText(expandTabs(e.Text), contentW)
 		}
 		withMarker(tlTheme.AssistantMarker.Render(markerDot), mdLines)
 
@@ -398,7 +398,7 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 		marker := tlTheme.ThinkingMarker.Render(markerThinking)
 		if !e.Expanded {
 			// Collapsed: one summary line with the first line of text.
-			first, _, more := strings.Cut(expandTabs(trimmed, 4), "\n")
+			first, _, more := strings.Cut(expandTabs(trimmed), "\n")
 			hint := " (enter to expand)"
 			if more {
 				first += " …"
@@ -407,7 +407,7 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 			withMarker(marker, []string{tlTheme.Thinking.Render(summary)})
 			break
 		}
-		wrapped := WrapText(expandTabs(trimmed, 4), contentW)
+		wrapped := WrapText(expandTabs(trimmed), contentW)
 		for i, l := range wrapped {
 			wrapped[i] = tlTheme.Thinking.Render(l)
 		}
@@ -467,12 +467,12 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 			}
 		} else if trimmed != "" {
 			// A single-line result is shown in full instead of as a preview.
-			line := TruncateText(expandTabs(trimmed, 4), bodyW)
+			line := TruncateText(expandTabs(trimmed), bodyW)
 			add(text(line))
 		}
 	} else {
 		if e.Text != "" {
-			for _, l := range WrapText(expandTabs("args: "+e.Text, 4), bodyW) {
+			for _, l := range WrapText(expandTabs("args: "+e.Text), bodyW) {
 				add(tlTheme.Hint.Render(l))
 			}
 		}
@@ -522,7 +522,7 @@ func renderDiffLines(diff string, width int) []string {
 	width = max(width, 1)
 	var out []string
 	for _, line := range strings.Split(strings.TrimRight(diff, "\n"), "\n") {
-		line = TruncateText(expandTabs(line, 4), width)
+		line = TruncateText(expandTabs(line), width)
 		switch diffLineMarker(line) {
 		case '-':
 			out = append(out, fillBackground(tlTheme.DiffDel.Render(line), width, tlTheme.DiffDel))
@@ -584,7 +584,7 @@ func previewLines(s string, maxLines int) []string {
 		lines = lines[len(lines)-maxLines:]
 	}
 	for i, l := range lines {
-		lines[i] = expandTabs(l, 4)
+		lines[i] = expandTabs(l)
 	}
 	return lines
 }
@@ -592,10 +592,8 @@ func previewLines(s string, maxLines int) []string {
 // expandTabs replaces each tab with spaces to align to the next tabStop boundary.
 // Columns are counted in display width (grapheme clusters), and ANSI escape
 // sequences are skipped.
-func expandTabs(s string, tabStop int) string {
-	if tabStop <= 0 {
-		tabStop = 4
-	}
+func expandTabs(s string) string {
+	const tabStop = 4
 	if !strings.ContainsRune(s, '\t') {
 		return s
 	}
@@ -716,7 +714,7 @@ func toolHeaderArg(e TimelineEntry) string {
 	if first, _, more := strings.Cut(strings.TrimSpace(arg), "\n"); more {
 		arg = first + "…"
 	}
-	return expandTabs(arg, 4)
+	return expandTabs(arg)
 }
 
 // renderToolHeader builds the one-line header of a tool entry: a status
@@ -761,7 +759,7 @@ func renderToolHeader(e TimelineEntry, maxWidth int) string {
 // indent as wide as the width is dropped so the text still fits.
 func wrapKeepIndent(s string, width int) []string {
 	var out []string
-	for _, line := range strings.Split(expandTabs(s, 4), "\n") {
+	for _, line := range strings.Split(expandTabs(s), "\n") {
 		rest := strings.TrimLeft(line, " ")
 		indent := line[:len(line)-len(rest)]
 		if len(indent) >= width {
