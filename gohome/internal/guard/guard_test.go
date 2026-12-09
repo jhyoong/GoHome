@@ -613,6 +613,7 @@ func TestCheckDenylistIsRefused(t *testing.T) {
 }
 
 func TestCheckSudoPasswordOnlyRefuse(t *testing.T) {
+	withGOOS(t, "linux")
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Refuse, Message: "no sudo"}}
 	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo apt"}), fe)
 	dec, err := g.Check(context.Background(), "s", "shell", shellInput("sudo apt update"))
