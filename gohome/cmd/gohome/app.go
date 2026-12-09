@@ -269,31 +269,30 @@ func newClient(s config.Settings, name string) (common.Client, config.ModelConfi
 
 // activateModel builds the client for model config name in s and makes it
 // the active model in state (/model, and after the setup wizard). It returns
-// the model config and its context window.
-func activateModel(state *agent.SessionState, s config.Settings, name string) (config.ModelConfig, int, error) {
+// the model config.
+func activateModel(state *agent.SessionState, s config.Settings, name string) (config.ModelConfig, error) {
 	client, mc, err := newClient(s, name)
 	if err != nil {
-		return mc, 0, err
+		return mc, err
 	}
-	ctxWin, err := applyModelConfig(state, name, mc, client)
-	return mc, ctxWin, err
+	return mc, applyModelConfig(state, name, mc, client)
 }
 
 // applyModelConfig makes cfg (named name) the active model: it sets the
 // client and the model settings on state. Unset maxTokens gets the startup
 // default; thinking is resolved and checked by config.ResolveThinking. On an
 // invalid config (including a missing contextWindow) it returns an error and
-// leaves state unchanged. It returns the context window.
-func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelConfig, client common.Client) (int, error) {
+// leaves state unchanged.
+func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelConfig, client common.Client) error {
 	thinking, thinkingBudget, err := config.ResolveThinking(name, cfg)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	if err := config.ValidateMaxTokensField(name, cfg); err != nil {
-		return 0, err
+		return err
 	}
 	if cfg.ContextWindow <= 0 {
-		return 0, fmt.Errorf("model config %q: contextWindow is required (the model's context window in tokens)", name)
+		return fmt.Errorf("model config %q: contextWindow is required (the model's context window in tokens)", name)
 	}
 	maxTokens := cfg.MaxTokens
 	if maxTokens <= 0 {
@@ -308,7 +307,7 @@ func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelCo
 		ReasoningEffort: cfg.ReasoningEffort,
 		ContextWindow:   cfg.ContextWindow,
 	})
-	return cfg.ContextWindow, nil
+	return nil
 }
 
 // systemPrompt returns the system prompt for settings s with the
@@ -346,7 +345,7 @@ func (a *app) newAgent(fe agent.Frontend, g *guard.Guard, state *agent.SessionSt
 		CompactCfg: compactConfig(a.settings),
 		Home:       a.home,
 	}
-	ag.RegisterSubagentTool()
+	ag.Tools.Register(tools.NewSubagentTool(ag))
 	return ag
 }
 

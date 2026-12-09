@@ -58,7 +58,7 @@ func TestModelSwitchDuringTurn_NoRace(t *testing.T) {
 func TestResumeSwap_UsesCurrentModel(t *testing.T) {
 	client := &doneClient{}
 	a, _, _ := newTestAgent(t, client, &fakeRecorder{})
-	current := a.State.Model()
+	current := a.State.ModelSettings().Name
 
 	resumed := session.NewSession("old-sess", t.TempDir(), "old-model", "old-cfg")
 	err := a.State.Swap("resume old-sess", func(_ *session.Session, w *session.Writer) (*session.Session, *session.Writer, error) {

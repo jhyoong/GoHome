@@ -41,6 +41,24 @@ func TestNewClientErrors(t *testing.T) {
 	}
 }
 
+func TestActivateModel(t *testing.T) {
+	s := config.Settings{ModelConfig: map[string]config.ModelConfig{
+		"ok": {Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "small", ContextWindow: 8000},
+	}}
+	state := agent.NewSessionState(session.NewSession("s", t.TempDir(), "old", "old-cfg"), nil, nil)
+
+	if _, err := activateModel(state, s, "missing"); err == nil {
+		t.Error("missing config: err = nil")
+	}
+	mc, err := activateModel(state, s, "ok")
+	if err != nil {
+		t.Fatalf("activateModel: %v", err)
+	}
+	if ms := state.ModelSettings(); mc.ContextWindow != 8000 || ms.Name != "small" || ms.ConfigName != "ok" {
+		t.Errorf("mc = %+v, settings = %+v", mc, ms)
+	}
+}
+
 func TestPickModelKeyHint(t *testing.T) {
 	t.Setenv("GOHOME_TEST_UNSET_KEY", "")
 	a := &app{settings: config.Settings{

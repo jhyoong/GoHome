@@ -684,7 +684,7 @@ func TestSpawn_SkipsChildIDOnDisk(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenWriter: %v", err)
 	}
-	w.Emit(session.SessionStart{ID: "parent-sess-sub-1", ParentID: "parent-sess", CWD: home, Depth: 1})
+	w.Emit(session.SessionStart{ID: "parent-sess-sub-1", ParentID: "parent-sess", CWD: home, Depth: 1, StartedAt: time.Now().UTC()})
 	if err := w.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}

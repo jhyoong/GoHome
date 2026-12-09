@@ -116,7 +116,7 @@ func runHeadless(r headlessRun) int {
 	}
 	defer func() {
 		r.writer.Emit(session.SessionEnd{Reason: endReason})
-		_ = closeWriter(r.writer, r.stderr)
+		closeWriter(r.writer, r.stderr)
 		// A JSONL session that never got input is left blank.
 		r.created.removeBlank()
 		if r.logFile != nil {
@@ -143,7 +143,7 @@ func runHeadless(r headlessRun) int {
 	g := r.newGuard(hfe)
 
 	state := agent.NewSessionState(r.sess, r.writer, nil)
-	if _, err := applyModelConfig(state, r.cfgName, r.mc, r.client); err != nil {
+	if err := applyModelConfig(state, r.cfgName, r.mc, r.client); err != nil {
 		_, _ = fmt.Fprintf(r.stderr, "gohome: %v\n", err)
 		return exitError
 	}

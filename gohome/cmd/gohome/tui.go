@@ -50,12 +50,11 @@ func runTUI(a *app, yolo, auto bool) int {
 	// With the wizard pending there is no model yet; its save callback
 	// applies the saved model.
 	if !a.needsWizard {
-		contextWindow, err := applyModelConfig(state, a.cfgName, a.mc, a.client)
-		if err != nil {
+		if err := applyModelConfig(state, a.cfgName, a.mc, a.client); err != nil {
 			fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
 			return exitError
 		}
-		m.SetContextWindow(contextWindow)
+		m.SetContextWindow(a.mc.ContextWindow)
 	}
 	m.SetYolo(yolo)
 
@@ -103,11 +102,11 @@ func runTUI(a *app, yolo, auto bool) int {
 			return newSession(state, a.home, a.cwd, a.created)
 		},
 		SetModel: func(name string) (string, int, error) {
-			mc, ctxWin, err := activateModel(state, settings, name)
+			mc, err := activateModel(state, settings, name)
 			if err != nil {
 				return "", 0, err
 			}
-			return mc.ModelName, ctxWin, nil
+			return mc.ModelName, mc.ContextWindow, nil
 		},
 		SystemPrompt: func() string { return promptView },
 		OpenConfig: func() (config.AnnotatedSettings, error) {
@@ -184,14 +183,14 @@ func runTUI(a *app, yolo, auto bool) int {
 				fail("Saved config is unusable", fmt.Errorf("model %q not found; run /config, then restart gohome", name))
 				return
 			}
-			mc, ctxWin, err := activateModel(state, settings, name)
+			mc, err := activateModel(state, settings, name)
 			if err != nil {
 				fail("Could not set up the model", err)
 				return
 			}
 			m.SetModelName(mc.ModelName)
 			m.SetConfigName(name)
-			m.SetContextWindow(ctxWin)
+			m.SetContextWindow(mc.ContextWindow)
 		}, onCancel)
 	}
 
@@ -215,7 +214,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	wg.Wait()
 
 	state.Writer().Emit(session.SessionEnd{Reason: "user_quit"})
-	_ = closeWriter(state.Writer(), os.Stderr)
+	closeWriter(state.Writer(), os.Stderr)
 	a.created.removeBlank()
 
 	if a.logFile != nil {

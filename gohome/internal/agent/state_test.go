@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -214,7 +215,7 @@ func TestSetModelSettingsRecordsModelChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.Emit(session.SessionStart{ID: "s1", CWD: "/tmp", Model: "old", ModelConfig: "old-cfg"})
+	w.Emit(session.SessionStart{ID: "s1", CWD: "/tmp", Model: "old", ModelConfig: "old-cfg", StartedAt: time.Now()})
 	st := NewSessionState(session.NewSession("s1", "/tmp", "old", "old-cfg"), w, nil)
 
 	st.SetModelSettings(ModelSettings{Name: "old", ConfigName: "old-cfg"}) // unchanged
@@ -302,7 +303,7 @@ func TestSetModelSettingsGuarded(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_ = st.Model()
+			_ = st.ModelSettings()
 		}()
 	}
 	wg.Wait()

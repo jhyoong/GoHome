@@ -46,7 +46,7 @@ func loadChildren(home, cwd, parentID string) []*session.Session {
 // closeWriter flushes and closes w at shutdown and reports a write or close
 // error on stderr. The input loop checks Err before the write queue drains,
 // so a failure on the last turn is only seen here.
-func closeWriter(w *session.Writer, stderr io.Writer) error {
+func closeWriter(w *session.Writer, stderr io.Writer) {
 	err := w.Close()
 	if werr := w.Err(); werr != nil {
 		err = werr
@@ -55,7 +55,6 @@ func closeWriter(w *session.Writer, stderr io.Writer) error {
 		slog.Error("session write failed", "err", err)
 		_, _ = fmt.Fprintf(stderr, "gohome: session not saved: %v\n", err)
 	}
-	return err
 }
 
 // switchWriter opens the writer at path, then ends and closes old. If the
@@ -84,12 +83,8 @@ func (c *createdFiles) add(path string) {
 	c.paths = append(c.paths, path)
 }
 
-// removeBlank deletes the recorded files that have no user message. A nil
-// c has none.
+// removeBlank deletes the recorded files that have no user message.
 func (c *createdFiles) removeBlank() {
-	if c == nil {
-		return
-	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, path := range c.paths {
@@ -143,8 +138,8 @@ func resumeSession(state *agent.SessionState, home, cwd, id string) (*session.Se
 func newSession(state *agent.SessionState, home, cwd string, created *createdFiles) (string, error) {
 	id := session.NewID()
 	// Read the model before Swap: the swap function must not call state.
-	currentModel := state.Model()
-	currentCfg := state.ModelConfig()
+	ms := state.ModelSettings()
+	currentModel, currentCfg := ms.Name, ms.ConfigName
 	newSess := session.NewSession(id, cwd, currentModel, currentCfg)
 	path := session.SessionPath(home, cwd, id, time.Now().UTC())
 

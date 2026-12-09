@@ -590,14 +590,11 @@ func TestApplyModelConfig_DefaultsAndCurrentModel(t *testing.T) {
 	state := agent.NewSessionState(sess, nil, nil)
 	client := &reqClient{}
 
-	ctxWin, err := applyModelConfig(state, "fast", config.ModelConfig{ModelName: "new-model", ContextWindow: 32000}, client)
+	err := applyModelConfig(state, "fast", config.ModelConfig{ModelName: "new-model", ContextWindow: 32000}, client)
 	if err != nil {
 		t.Fatalf("applyModelConfig: %v", err)
 	}
 
-	if ctxWin != 32000 {
-		t.Errorf("context window = %d, want 32000", ctxWin)
-	}
 	if got := state.ModelSettings().ContextWindow; got != 32000 {
 		t.Errorf("ModelSettings.ContextWindow = %d, want 32000 (used for compaction)", got)
 	}
@@ -631,7 +628,7 @@ func TestApplyModelConfig_BudgetMode(t *testing.T) {
 	state := agent.NewSessionState(sess, nil, nil)
 	cfg := config.ModelConfig{ModelName: "m", MaxTokens: 8192, ThinkingBudget: 4096, ReasoningEffort: "high", ContextWindow: 32000}
 
-	if _, err := applyModelConfig(state, "c", cfg, &reqClient{}); err != nil {
+	if err := applyModelConfig(state, "c", cfg, &reqClient{}); err != nil {
 		t.Fatalf("applyModelConfig: %v", err)
 	}
 	ms := state.ModelSettings()
@@ -647,12 +644,12 @@ func TestApplyModelConfig_InvalidBudgetKeepsCurrentModel(t *testing.T) {
 	sess := session.NewSession("s", t.TempDir(), "old-model", "old")
 	state := agent.NewSessionState(sess, nil, nil)
 	oldClient := &reqClient{}
-	if _, err := applyModelConfig(state, "old", config.ModelConfig{ModelName: "old-model", ContextWindow: 32000}, oldClient); err != nil {
+	if err := applyModelConfig(state, "old", config.ModelConfig{ModelName: "old-model", ContextWindow: 32000}, oldClient); err != nil {
 		t.Fatalf("applyModelConfig old: %v", err)
 	}
 
 	bad := config.ModelConfig{Wire: config.WireAnthropic, ModelName: "new-model", Thinking: "budget", ThinkingBudget: 8192, MaxTokens: 4096, ContextWindow: 32000}
-	_, err := applyModelConfig(state, "bad", bad, &reqClient{})
+	err := applyModelConfig(state, "bad", bad, &reqClient{})
 	if err == nil {
 		t.Fatal("expected error for budget >= maxTokens")
 	}
@@ -677,9 +674,7 @@ func TestCloseWriter_ReportsWriteFailure(t *testing.T) {
 	// An unknown event type makes the background writer record an error.
 	w.Emit(42)
 	var stderr strings.Builder
-	if err := closeWriter(w, &stderr); err == nil {
-		t.Error("closeWriter = nil, want the write error")
-	}
+	closeWriter(w, &stderr)
 	if !strings.Contains(stderr.String(), "session not saved") {
 		t.Errorf("stderr = %q, want a session not saved message", stderr.String())
 	}
@@ -692,9 +687,7 @@ func TestCloseWriter_NoErrorIsQuiet(t *testing.T) {
 	}
 	w.Emit(session.SessionEnd{Reason: "test"})
 	var stderr strings.Builder
-	if err := closeWriter(w, &stderr); err != nil {
-		t.Errorf("closeWriter = %v, want nil", err)
-	}
+	closeWriter(w, &stderr)
 	if stderr.Len() != 0 {
 		t.Errorf("stderr = %q, want empty", stderr.String())
 	}
@@ -720,7 +713,7 @@ func TestMaskAPIKeys(t *testing.T) {
 func TestApplyModelConfig_ContextWindowRequired(t *testing.T) {
 	sess := session.NewSession("s", t.TempDir(), "m", "c")
 	state := agent.NewSessionState(sess, nil, nil)
-	_, err := applyModelConfig(state, "c", config.ModelConfig{ModelName: "m"}, &reqClient{})
+	err := applyModelConfig(state, "c", config.ModelConfig{ModelName: "m"}, &reqClient{})
 	if err == nil || !strings.Contains(err.Error(), "contextWindow is required") {
 		t.Errorf("err = %v, want contextWindow required", err)
 	}

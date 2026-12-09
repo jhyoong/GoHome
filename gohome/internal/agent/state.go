@@ -150,20 +150,6 @@ func (s *SessionState) syncSessionModel() {
 	s.sess.ModelConfig = s.model.ConfigName
 }
 
-// Model returns the active model name.
-func (s *SessionState) Model() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.model.Name
-}
-
-// ModelConfig returns the active model config name.
-func (s *SessionState) ModelConfig() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.model.ConfigName
-}
-
 // Client returns the current LLM client.
 func (s *SessionState) Client() common.Client {
 	s.mu.Lock()
