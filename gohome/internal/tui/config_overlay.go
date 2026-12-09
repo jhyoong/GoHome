@@ -123,9 +123,7 @@ func (co *ConfigOverlay) Render(width int) []string {
 
 	sb.WriteString("\nActions:\n")
 
-	var lines []string
-	lines = append(lines, sb.String())
-	lines = append(lines, co.actions.Render(width)...)
+	lines := append([]string{sb.String()}, co.actions.Render(width)...)
 
 	if co.maxH <= 0 {
 		return lines
