@@ -201,11 +201,11 @@ func TestPasteIntoResumeAndModelFilters(t *testing.T) {
 		m := pasteModel()
 		m.activeModal = pasted
 		paste(m, "login")
-		if pasted.list.query != "login" || pasted.list.query != typed.list.query {
-			t.Fatalf("typed %q, pasted %q", typed.list.query, pasted.list.query)
+		if pasted.query != "login" || pasted.query != typed.query {
+			t.Fatalf("typed %q, pasted %q", typed.query, pasted.query)
 		}
-		if len(pasted.list.filtered) != 1 || len(typed.list.filtered) != 1 {
-			t.Fatalf("filtered: typed %d, pasted %d", len(typed.list.filtered), len(pasted.list.filtered))
+		if len(pasted.filtered) != 1 || len(typed.filtered) != 1 {
+			t.Fatalf("filtered: typed %d, pasted %d", len(typed.filtered), len(pasted.filtered))
 		}
 	})
 	t.Run("model", func(t *testing.T) {
@@ -217,11 +217,11 @@ func TestPasteIntoResumeAndModelFilters(t *testing.T) {
 		m := pasteModel()
 		m.activeModal = pasted
 		paste(m, "gpt")
-		if pasted.list.query != "gpt" || pasted.list.query != typed.list.query {
-			t.Fatalf("typed %q, pasted %q", typed.list.query, pasted.list.query)
+		if pasted.query != "gpt" || pasted.query != typed.query {
+			t.Fatalf("typed %q, pasted %q", typed.query, pasted.query)
 		}
-		if len(pasted.list.filtered) != 1 || len(typed.list.filtered) != 1 {
-			t.Fatalf("filtered: typed %d, pasted %d", len(typed.list.filtered), len(pasted.list.filtered))
+		if len(pasted.filtered) != 1 || len(typed.filtered) != 1 {
+			t.Fatalf("filtered: typed %d, pasted %d", len(typed.filtered), len(pasted.filtered))
 		}
 	})
 }

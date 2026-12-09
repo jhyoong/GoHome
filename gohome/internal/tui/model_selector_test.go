@@ -51,17 +51,14 @@ func TestModelSelectorCurrentMarked(t *testing.T) {
 	}
 }
 
-func TestModelSelectorSelectReturnsModelName(t *testing.T) {
-	var gotEndpoint, gotModel string
+func TestModelSelectorSelectReturnsConfigName(t *testing.T) {
+	var got string
 	ms := NewModelSelector(sampleModelConfigs(), "anthropic")
-	ms.SetOnSelect(func(endpoint, model string) {
-		gotEndpoint = endpoint
-		gotModel = model
-	})
-	ms.list.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
-	ms.list.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if gotEndpoint == "" || gotModel == "" {
-		t.Errorf("expected endpoint and model, got endpoint=%q model=%q", gotEndpoint, gotModel)
+	ms.SetOnSelect(func(configName string) { got = configName })
+	ms.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
+	ms.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if got == "" {
+		t.Errorf("expected a config name, got %q", got)
 	}
 }
 
@@ -69,7 +66,7 @@ func TestModelSelectorCancel(t *testing.T) {
 	cancelled := false
 	ms := NewModelSelector(sampleModelConfigs(), "anthropic")
 	ms.SetOnCancel(func() { cancelled = true })
-	ms.list.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
+	ms.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if !cancelled {
 		t.Error("Escape should call onCancel")
 	}

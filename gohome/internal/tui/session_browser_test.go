@@ -63,8 +63,8 @@ func TestSessionBrowserSelectReturnsID(t *testing.T) {
 	var selectedID string
 	sb := NewSessionBrowser(sampleListings())
 	sb.SetOnSelect(func(id string) { selectedID = id })
-	sb.list.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
-	sb.list.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
+	sb.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
+	sb.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if selectedID != "def456" {
 		t.Errorf("expected 'def456', got %q", selectedID)
 	}
@@ -74,7 +74,7 @@ func TestSessionBrowserCancel(t *testing.T) {
 	cancelled := false
 	sb := NewSessionBrowser(sampleListings())
 	sb.SetOnCancel(func() { cancelled = true })
-	sb.list.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
+	sb.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if !cancelled {
 		t.Error("Escape should call onCancel")
 	}
@@ -89,9 +89,9 @@ func TestSessionBrowserRelativeTime(t *testing.T) {
 	}
 }
 
-func TestSessionBrowserSetFilter(t *testing.T) {
+func TestSessionBrowserSetQuery(t *testing.T) {
 	sb := NewSessionBrowser(sampleListings())
-	sb.SetFilter("login")
+	sb.SetQuery("login")
 	lines := sb.Render(80)
 	joined := StripAnsi(strings.Join(lines, "\n"))
 	if !strings.Contains(joined, "fix the login bug") {
