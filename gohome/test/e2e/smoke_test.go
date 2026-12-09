@@ -116,8 +116,50 @@ func (r *recordingFrontend) SteerCh() <-chan string {
 	return nil
 }
 
-// newE2EAgent creates an Agent wired up for E2E testing.
-func newE2EAgent(t *testing.T, cfg e2eConfig, fe agent.Frontend, history []common.Message, extraTools ...tools.Tool) (*agent.Agent, *session.Session) {
+// text builds a message with one text block.
+func text(role common.Role, s string) common.Message {
+	return common.Message{Role: role, Content: []common.Block{{Kind: common.BlockText, Text: s}}}
+}
+
+// lastAssistantReply returns the last text block of any assistant message.
+func lastAssistantReply(history []common.Message) string {
+	var last string
+	for _, msg := range history {
+		if msg.Role == common.RoleAssistant {
+			for _, b := range msg.Content {
+				if b.Kind == common.BlockText {
+					last = b.Text
+				}
+			}
+		}
+	}
+	return last
+}
+
+// runJSONL reads user messages from hfe and runs the agent on each until the
+// input says exit. It returns the number of turns run.
+func runJSONL(ctx context.Context, t *testing.T, a *agent.Agent, hfe *headless.Frontend, sess *session.Session) int {
+	t.Helper()
+	turns := 0
+	for {
+		userText, inputErr := hfe.AwaitUserInput(ctx)
+		if inputErr != nil {
+			if errors.Is(inputErr, headless.ErrExit) {
+				return turns
+			}
+			t.Fatalf("AwaitUserInput: %v", inputErr)
+		}
+		sess.History = append(sess.History, text(common.RoleUser, userText))
+		if runErr := a.Run(ctx, sess); runErr != nil {
+			t.Fatalf("agent.Run (turn %d): %v", turns, runErr)
+		}
+		turns++
+	}
+}
+
+// newE2EAgent creates an Agent wired up for E2E testing. maxTokens is the
+// output limit of each request.
+func newE2EAgent(t *testing.T, cfg e2eConfig, fe agent.Frontend, maxTokens int, history []common.Message, extraTools ...tools.Tool) (*agent.Agent, *session.Session) {
 	t.Helper()
 	ep := config.ModelConfig{
 		Wire:      cfg.wire,
@@ -154,7 +196,7 @@ func newE2EAgent(t *testing.T, cfg e2eConfig, fe agent.Frontend, history []commo
 	sess.History = history
 
 	state := agent.NewSessionState(sess, w, client)
-	state.SetModelSettings(agent.ModelSettings{Name: sess.Model, ConfigName: sess.ModelConfig, MaxTokens: 256})
+	state.SetModelSettings(agent.ModelSettings{Name: sess.Model, ConfigName: sess.ModelConfig, MaxTokens: maxTokens})
 	a := &agent.Agent{
 		Tools:    reg,
 		Guard:    g,
@@ -169,16 +211,9 @@ func newE2EAgent(t *testing.T, cfg e2eConfig, fe agent.Frontend, history []commo
 func TestE2ESmokeRoundtrip(t *testing.T) {
 	cfg := loadE2EConfig(t)
 	fe := &recordingFrontend{}
-	history := []common.Message{
-		{
-			Role: common.RoleUser,
-			Content: []common.Block{
-				{Kind: common.BlockText, Text: "Reply with the single word: pong."},
-			},
-		},
-	}
+	history := []common.Message{text(common.RoleUser, "Reply with the single word: pong.")}
 
-	a, sess := newE2EAgent(t, cfg, fe, history)
+	a, sess := newE2EAgent(t, cfg, fe, 256, history)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -187,16 +222,7 @@ func TestE2ESmokeRoundtrip(t *testing.T) {
 		t.Fatalf("agent.Run: %v", err)
 	}
 
-	var lastAssistantText string
-	for _, msg := range sess.History {
-		if msg.Role == common.RoleAssistant {
-			for _, b := range msg.Content {
-				if b.Kind == common.BlockText {
-					lastAssistantText = b.Text
-				}
-			}
-		}
-	}
+	lastAssistantText := lastAssistantReply(sess.History)
 	if lastAssistantText == "" {
 		t.Error("last assistant message text is empty")
 	}
@@ -214,14 +240,9 @@ func TestE2EHeadlessToolCall(t *testing.T) {
 	}
 
 	prompt := fmt.Sprintf("Read the file at %s and tell me its exact content. Reply with just the content, nothing else.", testFile)
-	history := []common.Message{
-		{
-			Role:    common.RoleUser,
-			Content: []common.Block{{Kind: common.BlockText, Text: prompt}},
-		},
-	}
+	history := []common.Message{text(common.RoleUser, prompt)}
 
-	a, sess := newE2EAgent(t, cfg, fe, history)
+	a, sess := newE2EAgent(t, cfg, fe, 256, history)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
@@ -242,16 +263,7 @@ func TestE2EHeadlessToolCall(t *testing.T) {
 		t.Error("expected at least one EventToolResult (tool call)")
 	}
 
-	var lastAssistantText string
-	for _, msg := range sess.History {
-		if msg.Role == common.RoleAssistant {
-			for _, b := range msg.Content {
-				if b.Kind == common.BlockText {
-					lastAssistantText = b.Text
-				}
-			}
-		}
-	}
+	lastAssistantText := lastAssistantReply(sess.History)
 	if !strings.Contains(lastAssistantText, "hello-gohome") {
 		t.Errorf("assistant reply should contain 'hello-gohome', got: %q", lastAssistantText)
 	}
@@ -318,35 +330,9 @@ func TestE2EHeadlessMultiTurn(t *testing.T) {
 	defer cancel()
 
 	// Run the interactive loop: read input, run agent, repeat until exit.
-	for {
-		userText, inputErr := hfe.AwaitUserInput(ctx)
-		if inputErr != nil {
-			if errors.Is(inputErr, headless.ErrExit) {
-				break
-			}
-			t.Fatalf("AwaitUserInput: %v", inputErr)
-		}
+	runJSONL(ctx, t, a, hfe, sess)
 
-		sess.History = append(sess.History, common.Message{
-			Role:    common.RoleUser,
-			Content: []common.Block{{Kind: common.BlockText, Text: userText}},
-		})
-
-		if runErr := a.Run(ctx, sess); runErr != nil {
-			t.Fatalf("agent.Run: %v", runErr)
-		}
-	}
-
-	var lastAssistantText string
-	for _, msg := range sess.History {
-		if msg.Role == common.RoleAssistant {
-			for _, b := range msg.Content {
-				if b.Kind == common.BlockText {
-					lastAssistantText = b.Text
-				}
-			}
-		}
-	}
+	lastAssistantText := lastAssistantReply(sess.History)
 	if !strings.Contains(lastAssistantText, "4") {
 		t.Errorf("assistant should have responded with '4', got: %q", lastAssistantText)
 	}
@@ -367,27 +353,17 @@ func TestE2EAutoCompact(t *testing.T) {
 	var history []common.Message
 	for i := 0; i < 10; i++ {
 		history = append(history,
-			common.Message{
-				Role:    common.RoleUser,
-				Content: []common.Block{{Kind: common.BlockText, Text: fmt.Sprintf("Tell me about topic %d in detail.", i)}},
-			},
-			common.Message{
-				Role:    common.RoleAssistant,
-				Content: []common.Block{{Kind: common.BlockText, Text: strings.Repeat(fmt.Sprintf("Here is a detailed explanation about topic %d. ", i), 50)}},
-			},
+			text(common.RoleUser, fmt.Sprintf("Tell me about topic %d in detail.", i)),
+			text(common.RoleAssistant, strings.Repeat(fmt.Sprintf("Here is a detailed explanation about topic %d. ", i), 50)),
 		)
 	}
 	// Final prompt.
-	history = append(history, common.Message{
-		Role:    common.RoleUser,
-		Content: []common.Block{{Kind: common.BlockText, Text: "Summarize everything we discussed. Reply briefly."}},
-	})
+	history = append(history, text(common.RoleUser, "Summarize everything we discussed. Reply briefly."))
 
-	a, sess := newE2EAgent(t, cfg, fe, history)
-	// The summary request uses the model's MaxTokens. With the default 256, a
-	// reasoning model can spend it all on thinking and return no text.
+	// The summary request uses the model's MaxTokens. With 256, a reasoning
+	// model can spend it all on thinking and return no text.
+	a, sess := newE2EAgent(t, cfg, fe, 4096, history)
 	ms := a.State.ModelSettings()
-	ms.MaxTokens = 4096
 	ms.ContextWindow = 128000
 	a.State.SetModelSettings(ms)
 
@@ -438,16 +414,7 @@ func TestE2EAutoCompact(t *testing.T) {
 		t.Errorf("summary does not mention the conversation's topics: %q", summary)
 	}
 
-	var lastAssistantText string
-	for _, msg := range sess.History {
-		if msg.Role == common.RoleAssistant {
-			for _, b := range msg.Content {
-				if b.Kind == common.BlockText {
-					lastAssistantText = b.Text
-				}
-			}
-		}
-	}
+	lastAssistantText := lastAssistantReply(sess.History)
 	if lastAssistantText == "" {
 		t.Error("no assistant response after compaction")
 	}
@@ -464,9 +431,6 @@ func TestE2ECompactKeepsTask(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "notes1.txt")
 
-	text := func(role common.Role, s string) common.Message {
-		return common.Message{Role: role, Content: []common.Block{{Kind: common.BlockText, Text: s}}}
-	}
 	// The first 2 messages are kept; the task is in the part that gets summarized.
 	history := []common.Message{
 		text(common.RoleUser, "Hi, we are starting a small notes project."),
@@ -482,9 +446,8 @@ func TestE2ECompactKeepsTask(t *testing.T) {
 	}
 	history = append(history, text(common.RoleUser, "Now carry out item (1) from the task list, using the write tool. Then reply with done."))
 
-	a, sess := newE2EAgent(t, cfg, fe, history, tools.WriteTool{})
+	a, sess := newE2EAgent(t, cfg, fe, 4096, history, tools.WriteTool{})
 	ms := a.State.ModelSettings()
-	ms.MaxTokens = 4096
 	ms.ContextWindow = 128000
 	a.State.SetModelSettings(ms)
 	a.CompactCfg = agent.CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.01}
@@ -537,14 +500,9 @@ func TestE2EShellTool(t *testing.T) {
 		"Run the shell command: cat %s\nTell me exactly what the command output. Reply with just the output, nothing else.",
 		markerFile,
 	)
-	history := []common.Message{
-		{
-			Role:    common.RoleUser,
-			Content: []common.Block{{Kind: common.BlockText, Text: prompt}},
-		},
-	}
+	history := []common.Message{text(common.RoleUser, prompt)}
 
-	a, sess := newE2EAgent(t, cfg, fe, history, tools.ShellTool{})
+	a, sess := newE2EAgent(t, cfg, fe, 256, history, tools.ShellTool{})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
@@ -565,16 +523,7 @@ func TestE2EShellTool(t *testing.T) {
 		t.Error("expected a successful EventToolResult from shell tool")
 	}
 
-	var lastText string
-	for _, msg := range sess.History {
-		if msg.Role == common.RoleAssistant {
-			for _, b := range msg.Content {
-				if b.Kind == common.BlockText {
-					lastText = b.Text
-				}
-			}
-		}
-	}
+	lastText := lastAssistantReply(sess.History)
 	if !strings.Contains(lastText, "gohome-shell-test") {
 		t.Errorf("assistant reply should contain 'gohome-shell-test', got: %q", lastText)
 		logHistory(t, sess.History)
@@ -606,17 +555,9 @@ func TestE2EWriteReadChain(t *testing.T) {
 			"Tell me exactly what you read. Reply with just the file content, nothing else.",
 		targetFile,
 	)
-	history := []common.Message{
-		{
-			Role:    common.RoleUser,
-			Content: []common.Block{{Kind: common.BlockText, Text: prompt}},
-		},
-	}
+	history := []common.Message{text(common.RoleUser, prompt)}
 
-	a, sess := newE2EAgent(t, cfg, fe, history, tools.WriteTool{})
-	ms := a.State.ModelSettings()
-	ms.MaxTokens = 1024
-	a.State.SetModelSettings(ms)
+	a, sess := newE2EAgent(t, cfg, fe, 1024, history, tools.WriteTool{})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
@@ -633,16 +574,7 @@ func TestE2EWriteReadChain(t *testing.T) {
 		t.Errorf("file content should contain 'gohome-chain-test', got: %q", string(content))
 	}
 
-	var lastText string
-	for _, msg := range sess.History {
-		if msg.Role == common.RoleAssistant {
-			for _, b := range msg.Content {
-				if b.Kind == common.BlockText {
-					lastText = b.Text
-				}
-			}
-		}
-	}
+	lastText := lastAssistantReply(sess.History)
 	if !strings.Contains(lastText, "gohome-chain-test") {
 		t.Errorf("assistant reply should contain 'gohome-chain-test', got: %q", lastText)
 	}
@@ -664,14 +596,9 @@ func TestE2EEditTool(t *testing.T) {
 			"After editing, read it again and tell me the new content. Reply with just the final content.",
 		targetFile,
 	)
-	history := []common.Message{
-		{
-			Role:    common.RoleUser,
-			Content: []common.Block{{Kind: common.BlockText, Text: prompt}},
-		},
-	}
+	history := []common.Message{text(common.RoleUser, prompt)}
 
-	a, sess := newE2EAgent(t, cfg, fe, history, tools.EditTool{})
+	a, sess := newE2EAgent(t, cfg, fe, 256, history, tools.EditTool{})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
@@ -703,16 +630,7 @@ func TestE2EEditTool(t *testing.T) {
 		t.Errorf("expected at least 3 tool results (read, edit, read), got %d", toolResultCount)
 	}
 
-	var lastText string
-	for _, msg := range sess.History {
-		if msg.Role == common.RoleAssistant {
-			for _, b := range msg.Content {
-				if b.Kind == common.BlockText {
-					lastText = b.Text
-				}
-			}
-		}
-	}
+	lastText := lastAssistantReply(sess.History)
 	if !strings.Contains(lastText, "goodbye") {
 		t.Errorf("assistant reply should contain 'goodbye', got: %q", lastText)
 	}
@@ -736,14 +654,9 @@ func TestE2EToolErrorRecovery(t *testing.T) {
 			"Reply with just the content of the file you successfully read.",
 		badPath, goodPath,
 	)
-	history := []common.Message{
-		{
-			Role:    common.RoleUser,
-			Content: []common.Block{{Kind: common.BlockText, Text: prompt}},
-		},
-	}
+	history := []common.Message{text(common.RoleUser, prompt)}
 
-	a, sess := newE2EAgent(t, cfg, fe, history)
+	a, sess := newE2EAgent(t, cfg, fe, 256, history)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
@@ -771,16 +684,7 @@ func TestE2EToolErrorRecovery(t *testing.T) {
 		t.Error("expected at least one successful tool result (recovery read)")
 	}
 
-	var lastText string
-	for _, msg := range sess.History {
-		if msg.Role == common.RoleAssistant {
-			for _, b := range msg.Content {
-				if b.Kind == common.BlockText {
-					lastText = b.Text
-				}
-			}
-		}
-	}
+	lastText := lastAssistantReply(sess.History)
 	if !strings.Contains(lastText, "gohome-recovery-ok") {
 		t.Errorf("assistant reply should contain 'gohome-recovery-ok', got: %q", lastText)
 	}
@@ -817,12 +721,7 @@ func TestE2ESubagentSpawn(t *testing.T) {
 	g.SetYolo(true)
 
 	sess := session.NewSession("e2e-subagent", tmpDir, cfg.model, string(cfg.wire))
-	sess.History = []common.Message{
-		{
-			Role:    common.RoleUser,
-			Content: []common.Block{{Kind: common.BlockText, Text: "Use the subagent tool to delegate this task: 'What is 3 + 7? Reply with just the number.' Then tell me the subagent's answer."}},
-		},
-	}
+	sess.History = []common.Message{text(common.RoleUser, "Use the subagent tool to delegate this task: 'What is 3 + 7? Reply with just the number.' Then tell me the subagent's answer.")}
 
 	state := agent.NewSessionState(sess, w, client)
 	state.SetModelSettings(agent.ModelSettings{Name: sess.Model, ConfigName: sess.ModelConfig, MaxTokens: 256})
@@ -866,16 +765,7 @@ func TestE2ESubagentSpawn(t *testing.T) {
 		t.Error("expected EventSessionEnded for a child subagent")
 	}
 
-	var lastText string
-	for _, msg := range sess.History {
-		if msg.Role == common.RoleAssistant {
-			for _, b := range msg.Content {
-				if b.Kind == common.BlockText {
-					lastText = b.Text
-				}
-			}
-		}
-	}
+	lastText := lastAssistantReply(sess.History)
 	if !strings.Contains(lastText, "10") {
 		t.Errorf("assistant reply should contain '10', got: %q", lastText)
 	}
@@ -913,12 +803,7 @@ func TestE2ESessionResume(t *testing.T) {
 	g1.SetYolo(true)
 
 	sess1 := session.NewSession("resume-test", tmpDir, cfg.model, string(cfg.wire))
-	sess1.History = []common.Message{
-		{
-			Role:    common.RoleUser,
-			Content: []common.Block{{Kind: common.BlockText, Text: "Remember this code word: gohome-persist-7743. Confirm you have memorized it."}},
-		},
-	}
+	sess1.History = []common.Message{text(common.RoleUser, "Remember this code word: gohome-persist-7743. Confirm you have memorized it.")}
 
 	reg1 := tools.NewRegistry()
 	reg1.Register(tools.ReadTool{})
@@ -964,10 +849,7 @@ func TestE2ESessionResume(t *testing.T) {
 		t.Fatalf("loaded history too short: %d messages (want >= 2: user + assistant)", len(loadedHistory))
 	}
 
-	loaded.History = append(loadedHistory, common.Message{
-		Role:    common.RoleUser,
-		Content: []common.Block{{Kind: common.BlockText, Text: "What was the code word I asked you to remember? Reply with just the code word."}},
-	})
+	loaded.History = append(loadedHistory, text(common.RoleUser, "What was the code word I asked you to remember? Reply with just the code word."))
 
 	resumePath := filepath.Join(tmpDir, "resume-test-continued.jsonl")
 	w2, err := session.OpenWriter(resumePath)
@@ -1000,16 +882,7 @@ func TestE2ESessionResume(t *testing.T) {
 		t.Fatalf("phase 2 agent.Run: %v", err)
 	}
 
-	var lastText string
-	for _, msg := range loaded.History {
-		if msg.Role == common.RoleAssistant {
-			for _, b := range msg.Content {
-				if b.Kind == common.BlockText {
-					lastText = b.Text
-				}
-			}
-		}
-	}
+	lastText := lastAssistantReply(loaded.History)
 	if !strings.Contains(lastText, "gohome-persist-7743") {
 		t.Errorf("resumed agent should recall 'gohome-persist-7743', got: %q", lastText)
 	}
@@ -1039,69 +912,12 @@ func TestE2EInteractiveWithTools(t *testing.T) {
 		headless.Options{Policy: headless.PolicyYolo, Stderr: os.Stderr},
 	)
 
-	ep := config.ModelConfig{
-		Wire:      cfg.wire,
-		BaseURL:   cfg.baseURL,
-		ModelName: cfg.model,
-	}
-	client, err := llm.New(ep, cfg.apiKey, nil)
-	if err != nil {
-		t.Fatalf("llm.New: %v", err)
-	}
-
-	reg := tools.NewRegistry()
-	reg.Register(tools.ReadTool{})
-	reg.Register(tools.WriteTool{})
-
-	wl, werr := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if werr != nil {
-		t.Fatalf("guard.Compile: %v", werr)
-	}
-	g := guard.NewGuard(wl, hfe, nil)
-	g.SetYolo(true)
-
-	writerPath := filepath.Join(tmpDir, "e2e-interactive-tools.jsonl")
-	w, err := session.OpenWriter(writerPath)
-	if err != nil {
-		t.Fatalf("session.OpenWriter: %v", err)
-	}
-	t.Cleanup(func() { _ = w.Close() })
-
-	sess := session.NewSession("e2e-interactive-tools", tmpDir, cfg.model, string(cfg.wire))
-
-	state := agent.NewSessionState(sess, w, client)
-	state.SetModelSettings(agent.ModelSettings{Name: sess.Model, ConfigName: sess.ModelConfig, MaxTokens: 256})
-	a := &agent.Agent{
-		Tools:    reg,
-		Guard:    g,
-		Frontend: hfe,
-		State:    state,
-		Prompt:   sysprompt.Prompt{Identity: "You are a helpful assistant."},
-	}
+	a, sess := newE2EAgent(t, cfg, hfe, 256, nil, tools.WriteTool{})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 
-	turnCount := 0
-	for {
-		userText, inputErr := hfe.AwaitUserInput(ctx)
-		if inputErr != nil {
-			if errors.Is(inputErr, headless.ErrExit) {
-				break
-			}
-			t.Fatalf("AwaitUserInput: %v", inputErr)
-		}
-
-		sess.History = append(sess.History, common.Message{
-			Role:    common.RoleUser,
-			Content: []common.Block{{Kind: common.BlockText, Text: userText}},
-		})
-
-		if runErr := a.Run(ctx, sess); runErr != nil {
-			t.Fatalf("agent.Run (turn %d): %v", turnCount, runErr)
-		}
-		turnCount++
-	}
+	turnCount := runJSONL(ctx, t, a, hfe, sess)
 
 	if turnCount < 2 {
 		t.Errorf("expected at least 2 turns, got %d", turnCount)
