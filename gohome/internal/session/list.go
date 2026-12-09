@@ -188,7 +188,6 @@ func listingReader(r io.Reader, path string) (Listing, error) {
 			var ev struct {
 				ID        string    `json:"id"`
 				Depth     int       `json:"depth"`
-				TS        string    `json:"ts"`
 				ParentID  string    `json:"parentId"`
 				StartedAt time.Time `json:"startedAt"`
 			}
@@ -196,11 +195,7 @@ func listingReader(r io.Reader, path string) (Listing, error) {
 				listing.ID = ev.ID
 				listing.Depth = ev.Depth
 				listing.ParentID = ev.ParentID
-				if !ev.StartedAt.IsZero() {
-					listing.StartedAt = ev.StartedAt
-				} else if t, err := time.Parse(time.RFC3339, ev.TS); err == nil {
-					listing.StartedAt = t
-				}
+				listing.StartedAt = ev.StartedAt
 			}
 
 		case "user_message":
@@ -230,6 +225,9 @@ func listingReader(r io.Reader, path string) (Listing, error) {
 
 	if listing.ID == "" {
 		return Listing{}, fmt.Errorf("no session_start found in %s", path)
+	}
+	if listing.StartedAt.IsZero() {
+		return Listing{}, fmt.Errorf("session_start has no startedAt in %s (file from an older gohome version)", path)
 	}
 	return listing, nil
 }

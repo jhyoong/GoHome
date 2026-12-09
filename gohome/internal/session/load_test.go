@@ -160,7 +160,7 @@ func TestLoad_WithCompaction(t *testing.T) {
 		t.Fatalf("OpenWriter: %v", err)
 	}
 
-	w.Emit(SessionStart{ID: "sess-compact", CWD: "/tmp", Model: "m"})
+	w.Emit(SessionStart{ID: "sess-compact", CWD: "/tmp", Model: "m", StartedAt: time.Now().UTC()})
 	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "old message 1"}}})
 	w.Emit(AssistantMessage{Content: []common.Block{{Kind: common.BlockText, Text: "old reply 1"}}})
 	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "old message 2"}}})
@@ -211,7 +211,7 @@ func TestLoad_MultipleCompactions(t *testing.T) {
 		t.Fatalf("OpenWriter: %v", err)
 	}
 
-	w.Emit(SessionStart{ID: "sess-multi", CWD: "/tmp", Model: "m"})
+	w.Emit(SessionStart{ID: "sess-multi", CWD: "/tmp", Model: "m", StartedAt: time.Now().UTC()})
 	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "old"}}})
 	w.Emit(Compaction{BeforeTokens: 50000, AfterTokens: 10000, Summary: "first summary"})
 	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "middle"}}})
@@ -248,7 +248,7 @@ func TestLoad_CompactionRetainsFullHistory(t *testing.T) {
 		t.Fatalf("OpenWriter: %v", err)
 	}
 
-	w.Emit(SessionStart{ID: "sess-h5", CWD: "/tmp", Model: "m"})
+	w.Emit(SessionStart{ID: "sess-h5", CWD: "/tmp", Model: "m", StartedAt: time.Now().UTC()})
 
 	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "old"}}})
 	w.Emit(AssistantMessage{Content: []common.Block{{Kind: common.BlockText, Text: "old reply"}}})
@@ -466,7 +466,7 @@ func TestLoad_NonHistoryEventsBetweenToolUseAndResults(t *testing.T) {
 // reuse child IDs already recorded by subagent_spawn markers.
 func TestLoad_ContinuesSubagentNumbering(t *testing.T) {
 	path := writeEvents(t,
-		SessionStart{ID: "p1", CWD: "/tmp", Model: "m", ModelConfig: "e"},
+		SessionStart{ID: "p1", CWD: "/tmp", Model: "m", ModelConfig: "e", StartedAt: time.Now().UTC()},
 		UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}},
 		SubagentSpawn{ChildID: "p1-sub-1", Task: "a"},
 		SubagentDone{ChildID: "p1-sub-1"},
@@ -528,7 +528,7 @@ func TestLoadKeepsAssistantStopReason(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenWriter: %v", err)
 	}
-	w.Emit(SessionStart{ID: "sess-stop", CWD: "/tmp", Model: "m"})
+	w.Emit(SessionStart{ID: "sess-stop", CWD: "/tmp", Model: "m", StartedAt: time.Now().UTC()})
 	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}})
 	w.Emit(AssistantMessage{
 		Content:    []common.Block{{Kind: common.BlockText, Text: "cut"}},
@@ -557,7 +557,7 @@ func TestLoad_ChildSystemPromptAndResumes(t *testing.T) {
 	}
 	path := writeEvents(t,
 		SessionStart{ID: "c1", CWD: "/tmp", Model: "m", ModelConfig: "e", Depth: 1,
-			SystemPrompt: "be brief", ParentToolUseID: "tu1"},
+			SystemPrompt: "be brief", ParentToolUseID: "tu1", StartedAt: time.Now().UTC()},
 		msg("one"),
 		SubagentResumed{ParentToolUseID: "tu2"},
 		msg("two"),
@@ -588,7 +588,7 @@ func TestLoad_ChildSystemPromptAndResumes(t *testing.T) {
 // advance child numbering.
 func TestLoad_ResumedSpawnNotCounted(t *testing.T) {
 	path := writeEvents(t,
-		SessionStart{ID: "p1", CWD: "/tmp", Model: "m", ModelConfig: "e"},
+		SessionStart{ID: "p1", CWD: "/tmp", Model: "m", ModelConfig: "e", StartedAt: time.Now().UTC()},
 		SubagentSpawn{ChildID: "p1-sub-1", Task: "a"},
 		SubagentSpawn{ChildID: "p1-sub-1", Task: "again", Resumed: true},
 	)
@@ -687,7 +687,7 @@ func TestLoadSetsEndedAtFromLastSessionEnd(t *testing.T) {
 
 func TestLoadEndedAtZeroWithoutSessionEnd(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "n.jsonl")
-	line := `{"type":"session_start","ts":"2026-12-06T10:00:00Z","id":"s","cwd":"/tmp","model":"m"}` + "\n"
+	line := `{"type":"session_start","ts":"2026-12-06T10:00:00Z","id":"s","cwd":"/tmp","model":"m","startedAt":"2026-12-06T10:00:00Z"}` + "\n"
 	if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -708,7 +708,7 @@ func TestLoad_BeforeCompactionKeepsUsageAndDir(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenWriter: %v", err)
 	}
-	w.Emit(SessionStart{ID: "s", CWD: "/tmp", Model: "m"})
+	w.Emit(SessionStart{ID: "s", CWD: "/tmp", Model: "m", StartedAt: time.Now().UTC()})
 	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "old"}}})
 	w.Emit(AssistantMessage{
 		Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "shell", InputJSON: `{}`}},
@@ -748,7 +748,7 @@ func TestLoad_BeforeCompactionKeepsUsageAndDir(t *testing.T) {
 func TestLastCompactionLine(t *testing.T) {
 	var buf strings.Builder
 	for _, ev := range []any{
-		SessionStart{ID: "s"},
+		SessionStart{ID: "s", StartedAt: time.Now().UTC()},
 		Compaction{Summary: "a"},
 		UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: `{"type":"compaction"`}}},
 		Compaction{Summary: "b"},
@@ -772,5 +772,17 @@ func TestLastCompactionLine(t *testing.T) {
 	got, _ = lastCompactionLine(strings.NewReader("{\"type\":\"user_message\"}\n"))
 	if got != -1 {
 		t.Errorf("no compaction: got %d, want -1", got)
+	}
+}
+
+func TestLoadRejectsOldVersionFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.jsonl")
+	line := `{"type":"session_start","ts":"2026-12-06T10:00:00Z","id":"s","cwd":"/tmp","model":"m"}` + "\n"
+	if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Load(path)
+	if err == nil || !strings.Contains(err.Error(), "older gohome version") {
+		t.Fatalf("Load error = %v, want one about an older gohome version", err)
 	}
 }

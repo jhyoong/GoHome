@@ -91,12 +91,9 @@ func Load(path string) (*Session, error) {
 				sess.ParentToolUseIDs = append(sess.ParentToolUseIDs, ev.ParentToolUseID)
 			}
 			sess.Depth = ev.Depth
-			// Prefer explicit StartedAt field; fall back to envelope ts.
-			if !ev.StartedAt.IsZero() {
-				sess.StartedAt = ev.StartedAt
-			} else if t, err := time.Parse(time.RFC3339, envelope.TS); err == nil {
-				sess.StartedAt = t
-			}
+			// A zero StartedAt means a file from an older gohome version;
+			// Load rejects it after the replay.
+			sess.StartedAt = ev.StartedAt
 
 		case "model_change":
 			var ev ModelChange
@@ -224,6 +221,9 @@ func Load(path string) (*Session, error) {
 	}
 	if sess == nil {
 		return nil, fmt.Errorf("session: no session_start found in %s", path)
+	}
+	if sess.StartedAt.IsZero() {
+		return nil, fmt.Errorf("session: %s is from an older gohome version (session_start has no startedAt) and cannot be loaded", path)
 	}
 
 	history = repairToolResults(slog.Default(), sess.ID, history)

@@ -126,7 +126,6 @@ func TestHeadless_Interactive_MultiTurn(t *testing.T) {
 			Content: []common.Block{{Kind: common.BlockText, Text: text}},
 		})
 		runErr := a.Run(ctx, sess)
-		writer.Emit(session.TurnDone{SessionID: sess.ID})
 		if runErr != nil {
 			t.Fatalf("agent.Run failed on turn %d: %v", turnCount+1, runErr)
 		}

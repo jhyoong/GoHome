@@ -84,10 +84,6 @@ type SessionEnd struct {
 	Reason string `json:"reason"`
 }
 
-type TurnDone struct {
-	SessionID string `json:"sessionId"`
-}
-
 type Warning struct {
 	Message string `json:"message"`
 }
@@ -128,8 +124,6 @@ func encode(ev any) ([]byte, error) {
 		typeName = "session_end"
 	case Compaction:
 		typeName = "compaction"
-	case TurnDone:
-		typeName = "turn_done"
 	case Warning:
 		typeName = "warning"
 	default:

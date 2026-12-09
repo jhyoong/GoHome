@@ -446,7 +446,7 @@ func TestListLastActiveIsModTime(t *testing.T) {
 // listingReader stops after session_start and the first user_message: the
 // reader fails after those lines.
 func TestListingReader_StopsAfterTitle(t *testing.T) {
-	start, _ := EncodeEvent(SessionStart{ID: "s1", Model: "m"})
+	start, _ := EncodeEvent(SessionStart{ID: "s1", Model: "m", StartedAt: time.Now().UTC()})
 	user, _ := EncodeEvent(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "the title"}}})
 	head := string(start) + "\n" + string(user) + "\n"
 	r := io.MultiReader(strings.NewReader(head), iotest.ErrReader(errors.New("read past the title")))
@@ -457,5 +457,29 @@ func TestListingReader_StopsAfterTitle(t *testing.T) {
 	}
 	if l.ID != "s1" || l.Title != "the title" {
 		t.Errorf("listing = %+v, want ID s1 and title", l)
+	}
+}
+
+// A file whose session_start has no startedAt comes from an older gohome
+// version: List skips it and still lists the other files.
+func TestListSkipsOldVersionFile(t *testing.T) {
+	home := t.TempDir()
+	cwd := "/home/user/myproject"
+	now := time.Now().UTC()
+	writeTestJSONL(t, home, cwd, "newone", now, "hello")
+
+	oldPath := SessionPath(home, cwd, "oldone", now)
+	old := `{"type":"session_start","ts":"2026-12-06T10:00:00Z","id":"oldone","cwd":"/tmp","model":"m"}` + "\n" +
+		`{"type":"user_message","content":[{"kind":"text","text":"hi"}]}` + "\n"
+	if err := os.WriteFile(oldPath, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	listings, err := List(home, cwd)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(listings) != 1 || listings[0].ID != "newone" {
+		t.Fatalf("listings = %+v, want only newone", listings)
 	}
 }
