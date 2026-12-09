@@ -59,32 +59,18 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 				if b.Kind != common.BlockToolResult {
 					continue
 				}
-				status := "success"
-				if b.IsError {
-					status = "error"
+				result := capToolOutput(sanitizeText(b.ResultText))
+				if e := pendingToolEntry(entries, b.ToolUseID); e != nil {
+					e.ToolResult = result
+					e.Status = toolStatus(b.IsError)
+					continue
 				}
-				merged := false
-				for i := len(entries) - 1; i >= 0; i-- {
-					e := &entries[i]
-					if e.Kind != KindTool || e.ToolResult != "" {
-						continue
-					}
-					if b.ToolUseID != "" && e.ToolUseID != "" && e.ToolUseID != b.ToolUseID {
-						continue
-					}
-					e.ToolResult = capToolOutput(sanitizeText(b.ResultText))
-					e.Status = status
-					merged = true
-					break
-				}
-				if !merged {
-					entries = append(entries, TimelineEntry{
-						Kind:       KindTool,
-						ToolUseID:  b.ToolUseID,
-						ToolResult: capToolOutput(sanitizeText(b.ResultText)),
-						Status:     status,
-					})
-				}
+				entries = append(entries, TimelineEntry{
+					Kind:       KindTool,
+					ToolUseID:  b.ToolUseID,
+					ToolResult: result,
+					Status:     toolStatus(b.IsError),
+				})
 			}
 		}
 	}

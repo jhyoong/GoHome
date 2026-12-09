@@ -48,25 +48,22 @@ func (m *Model) subagentStateOf(parentID string, e *TimelineEntry) (subagentStat
 		}
 		return stateSkipped, skipReason(e.ToolResult)
 	}
-
-	if !m.isLatestLinkedEntry(parentID, e) {
-		if e.Status == "error" {
-			return stateFailed, firstLineReason(e.ToolResult)
+	// Only the latest entry linked to a resumed child follows the child's
+	// state; earlier ones show their own result.
+	if m.isLatestLinkedEntry(parentID, e) {
+		if child.InFlight {
+			return stateRunning, ""
 		}
-		return stateDone, ""
-	}
-	if child.InFlight {
-		return stateRunning, ""
-	}
-	switch child.EndReason {
-	case "done":
-		return stateDone, ""
-	case "error":
-		return stateFailed, firstLineReason(e.ToolResult)
-	case "stopped":
-		return stateStopped, ""
-	case "cancelled":
-		return stateCancelled, ""
+		switch child.EndReason {
+		case "done":
+			return stateDone, ""
+		case "error":
+			return stateFailed, firstLineReason(e.ToolResult)
+		case "stopped":
+			return stateStopped, ""
+		case "cancelled":
+			return stateCancelled, ""
+		}
 	}
 	if e.Status == "error" {
 		return stateFailed, firstLineReason(e.ToolResult)

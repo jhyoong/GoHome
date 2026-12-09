@@ -11,12 +11,12 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
-// Compile-time assertions: Frontend must satisfy both agent.Frontend and
-// guard.Frontend. If either interface changes incompatibly, this file will
-// fail to compile, surfacing the mismatch immediately.
+// Compile-time assertions: Frontend implements agent.Frontend and
+// guard.Frontend, and can steer subagents.
 var (
-	_ agent.Frontend = (*Frontend)(nil)
-	_ guard.Frontend = (*Frontend)(nil)
+	_ agent.Frontend     = (*Frontend)(nil)
+	_ guard.Frontend     = (*Frontend)(nil)
+	_ agent.ChildSteerer = (*Frontend)(nil)
 )
 
 // AgentEventMsg wraps an agent.Event for delivery to the Bubble Tea update loop.
@@ -55,9 +55,6 @@ type Frontend struct {
 	// childSteer carries steers typed in the view of the running subagent.
 	childSteer chan string
 }
-
-// Compile-time assertion: the TUI can steer subagents.
-var _ agent.ChildSteerer = (*Frontend)(nil)
 
 // NewFrontend creates a Frontend ready to be wired to a tea.Program.
 func NewFrontend() *Frontend {

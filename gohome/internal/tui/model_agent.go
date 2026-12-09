@@ -142,52 +142,31 @@ func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
 		isErr = ev.Result.IsError
 		toolUseID = ev.Result.ToolUseID
 	}
-	set := false
-	var matchedChildID, matchedTool string
-	for i := len(sv.Timeline) - 1; i >= 0; i-- {
-		e := &sv.Timeline[i]
-		if e.Kind != KindTool || e.ToolResult != "" {
-			continue
-		}
-		if toolUseID != "" && e.ToolUseID != "" && e.ToolUseID != toolUseID {
-			continue
-		}
-		e.ToolResult = content
-		if isErr {
-			e.Status = "error"
-		} else {
-			e.Status = "success"
-		}
-		if ev.Result != nil {
-			e.Duration = ev.Result.Duration
-		}
-		matchedChildID = e.ChildSessionID
-		matchedTool = e.ToolName
-		set = true
-		break
-	}
-	if matchedChildID != "" {
-		if childSV, ok := m.sessions[matchedChildID]; ok {
-			childSV.Completed = true
-			// The child view ends with what the parent received.
-			childSV.Timeline = append(childSV.Timeline, returnedEntry(content, isErr))
-			if matchedChildID == m.focused {
-				m.rebuildViewport()
-			}
-		}
-	}
-	if !set {
-		status := "success"
-		if isErr {
-			status = "error"
-		}
+	e := pendingToolEntry(sv.Timeline, toolUseID)
+	if e == nil {
 		sv.Timeline = append(sv.Timeline, TimelineEntry{
 			Kind:       KindTool,
 			ToolResult: content,
-			Status:     status,
+			Status:     toolStatus(isErr),
 		})
+		return
 	}
-	if matchedTool == "shell" && m.sudoPasswordCache != "" && sudoRejected(content) {
+	e.ToolResult = content
+	e.Status = toolStatus(isErr)
+	if ev.Result != nil {
+		e.Duration = ev.Result.Duration
+	}
+	// Read e before the appends below, which may move the timeline.
+	childID, toolName := e.ChildSessionID, e.ToolName
+	if childSV, ok := m.sessions[childID]; ok && childID != "" {
+		childSV.Completed = true
+		// The child view ends with what the parent received.
+		childSV.Timeline = append(childSV.Timeline, returnedEntry(content, isErr))
+		if childID == m.focused {
+			m.rebuildViewport()
+		}
+	}
+	if toolName == "shell" && m.sudoPasswordCache != "" && sudoRejected(content) {
 		m.sudoPasswordCache = ""
 		// Append directly: AddTimelineEntry would force a scroll to the bottom.
 		sv.Timeline = append(sv.Timeline, TimelineEntry{
@@ -197,20 +176,38 @@ func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
 	}
 }
 
+// pendingToolEntry returns the newest tool entry in entries that has no
+// result yet and whose tool_use ID matches id, or nil. An empty ID on either
+// side matches any entry.
+func pendingToolEntry(entries []TimelineEntry, id string) *TimelineEntry {
+	for i := len(entries) - 1; i >= 0; i-- {
+		e := &entries[i]
+		if e.Kind != KindTool || e.ToolResult != "" {
+			continue
+		}
+		if id != "" && e.ToolUseID != "" && e.ToolUseID != id {
+			continue
+		}
+		return e
+	}
+	return nil
+}
+
+// toolStatus is the Status of a tool entry that got its result.
+func toolStatus(isErr bool) string {
+	if isErr {
+		return "error"
+	}
+	return "success"
+}
+
 // onTurnDone adds the stats line for a finished turn.
 func (m *Model) onTurnDone(sv *SessionView, ev agent.Event) {
 	if ev.TurnStats != nil && ev.TurnStats.Elapsed > 0 {
 		tps := float64(ev.TurnStats.OutputTokens) / ev.TurnStats.Elapsed.Seconds()
 		sv.Timeline = append(sv.Timeline, TimelineEntry{
-			Kind: KindStats,
-			TurnStats: &TurnStatsData{
-				TPS:              tps,
-				OutputTokens:     ev.TurnStats.OutputTokens,
-				InputTokens:      ev.TurnStats.InputTokens,
-				CacheReadTokens:  ev.TurnStats.CacheReadTokens,
-				CacheWriteTokens: ev.TurnStats.CacheWriteTokens,
-				Elapsed:          ev.TurnStats.Elapsed,
-			},
+			Kind:      KindStats,
+			TurnStats: &TurnStatsData{TurnStats: *ev.TurnStats, TPS: tps},
 		})
 	}
 	// InFlight stays true: the agent may still be dispatching tools.
@@ -455,11 +452,7 @@ func subagentCallTask(e *TimelineEntry) string {
 // returnedEntry is the last entry of a child view: the result its parent
 // received.
 func returnedEntry(content string, isErr bool) TimelineEntry {
-	status := "success"
-	if isErr {
-		status = "error"
-	}
-	return TimelineEntry{Kind: KindTool, ToolName: "returned", ToolResult: content, Status: status}
+	return TimelineEntry{Kind: KindTool, ToolName: "returned", ToolResult: content, Status: toolStatus(isErr)}
 }
 
 // linkChildTo links childID to the first unlinked subagent entry in parents

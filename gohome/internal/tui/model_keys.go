@@ -380,3 +380,13 @@ func (m *Model) openExternalEditor() tea.Cmd {
 		return ExternalEditorMsg{Content: string(data)}
 	})
 }
+
+// handleExternalEditorResult processes the result of an external editor invocation.
+func (m *Model) handleExternalEditorResult(msg ExternalEditorMsg) {
+	if msg.Err != nil {
+		m.statusMsg = fmt.Sprintf("editor: %v", msg.Err)
+	} else {
+		// Drop \r so CRLF files do not leave stray carriage returns.
+		m.editor.SetValue(strings.ReplaceAll(msg.Content, "\r", ""))
+	}
+}

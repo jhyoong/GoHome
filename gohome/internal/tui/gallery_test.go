@@ -16,6 +16,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
@@ -92,7 +93,7 @@ func galleryStates() []galleryState {
 	thinkingExp := thinking
 	thinkingExp.Expanded = true
 	notice := tui.TimelineEntry{Kind: tui.KindNotice, Text: "Context is 82% full. Consider /new."}
-	stats := tui.TimelineEntry{Kind: tui.KindStats, TurnStats: &tui.TurnStatsData{TPS: 42.5, OutputTokens: 812, InputTokens: 14200, CacheReadTokens: 12000, Elapsed: 19 * time.Second}}
+	stats := tui.TimelineEntry{Kind: tui.KindStats, TurnStats: &tui.TurnStatsData{TPS: 42.5, TurnStats: agent.TurnStats{OutputTokens: 812, InputTokens: 14200, CacheReadTokens: 12000, Elapsed: 19 * time.Second}}}
 	intro := tui.TimelineEntry{Kind: tui.KindAssistant, Text: "I'll run the tests first."}
 
 	long := []tui.TimelineEntry{user, thinking, intro, shell, failed, edit("success"), reply, stats,

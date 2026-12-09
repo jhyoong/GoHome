@@ -27,12 +27,8 @@ const (
 
 // TurnStatsData holds per-turn performance metrics for display.
 type TurnStatsData struct {
-	TPS              float64
-	OutputTokens     int
-	InputTokens      int
-	CacheReadTokens  int
-	CacheWriteTokens int
-	Elapsed          time.Duration
+	agent.TurnStats
+	TPS float64
 }
 
 // TimelineEntry is a single item in a session's conversation history.

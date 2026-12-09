@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
 )
 
 func TestChat_SeparatorRule(t *testing.T) {
@@ -90,7 +91,7 @@ func mixedTimeline() []TimelineEntry {
 		{Kind: KindAssistant, Text: "First part."},
 		{Kind: KindAssistant, Text: "Second part."},
 		{Kind: KindNotice, Text: "a notice"},
-		{Kind: KindStats, TurnStats: &TurnStatsData{TPS: 10, OutputTokens: 100, InputTokens: 1000}},
+		{Kind: KindStats, TurnStats: &TurnStatsData{TPS: 10, TurnStats: agent.TurnStats{OutputTokens: 100, InputTokens: 1000}}},
 	}
 }
 
