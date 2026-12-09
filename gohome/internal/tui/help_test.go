@@ -1,30 +1,17 @@
 package tui_test
 
 import (
-	"bytes"
 	"strings"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/exp/teatest/v2"
-	"github.com/jhyoong/GoHome/gohome/internal/tui"
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
 func TestHelpOverlay_CtrlH_Opens(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() {
-		_ = tm.Quit()
-	})
-
-	tm.Send(tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl})
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("Keyboard shortcuts")) &&
-			bytes.Contains(out, []byte("Ctrl+H"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	m := apply(newSized(), tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl})
+	requireView(t, m, "Keyboard shortcuts")
+	requireView(t, m, "Ctrl+H")
 }
 
 func TestHelpOverlay_Esc_Closes(t *testing.T) {
@@ -55,8 +42,7 @@ func TestHelpOverlay_BlocksOtherKeys(t *testing.T) {
 
 func TestHelpOverlay_ScrollDown(t *testing.T) {
 	// Use a small terminal so scrolling is needed.
-	m := tui.New(nil, "")
-	m = apply(m, tea.WindowSizeMsg{Width: 80, Height: 10})
+	m := sizedModel(80, 10)
 	m.OpenHelpOverlay()
 
 	view := m.View().Content
@@ -76,8 +62,7 @@ func TestHelpOverlay_ScrollDown(t *testing.T) {
 }
 
 func TestHelpOverlay_ScrollUp(t *testing.T) {
-	m := tui.New(nil, "")
-	m = apply(m, tea.WindowSizeMsg{Width: 80, Height: 10})
+	m := sizedModel(80, 10)
 	m.OpenHelpOverlay()
 
 	// Scroll down then back up.
@@ -95,8 +80,7 @@ func TestHelpOverlay_ScrollUp(t *testing.T) {
 }
 
 func TestHelpOverlay_PgDownPgUp(t *testing.T) {
-	m := tui.New(nil, "")
-	m = apply(m, tea.WindowSizeMsg{Width: 80, Height: 10})
+	m := sizedModel(80, 10)
 	m.OpenHelpOverlay()
 
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyPgDown})
@@ -116,8 +100,7 @@ func TestHelpOverlay_PgDownPgUp(t *testing.T) {
 
 func TestHelpOverlay_EndIndicator_WhenFits(t *testing.T) {
 	// Large terminal where all content fits.
-	m := tui.New(nil, "")
-	m = apply(m, tea.WindowSizeMsg{Width: 80, Height: 60})
+	m := sizedModel(80, 60)
 	m.OpenHelpOverlay()
 
 	view := m.View().Content
@@ -137,8 +120,7 @@ func TestHelpOverlay_ShowsCopyKeybinding(t *testing.T) {
 }
 
 func TestHelpOverlay_EndIndicator_WhenScrolledToBottom(t *testing.T) {
-	m := tui.New(nil, "")
-	m = apply(m, tea.WindowSizeMsg{Width: 80, Height: 10})
+	m := sizedModel(80, 10)
 	m.OpenHelpOverlay()
 
 	// Scroll to the very bottom.

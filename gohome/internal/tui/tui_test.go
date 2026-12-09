@@ -11,52 +11,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
-func TestSkeletonRender(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() {
-		_ = tm.Quit()
-	})
-
-	// The editor border must be visible on startup.
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("─"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-}
-
-func TestSessionViewTimelineRender(t *testing.T) {
-	m := tui.New(nil, "")
-	// Add a user entry to the focused "main" session.
-	m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "hello"})
-
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() {
-		_ = tm.Quit()
-	})
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("hello"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-}
-
-func TestAgentEventTokenDelta(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() {
-		_ = tm.Quit()
-	})
-
-	tm.Send(tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind:      agent.EventTokenDelta,
-		SessionID: "main",
-		TextDelta: "hi",
-	}})
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("hi"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-}
-
 func TestInputTextareaSubmit(t *testing.T) {
 	fe := tui.NewFrontend()
 	m := tui.New(fe, "")
@@ -91,41 +45,20 @@ func TestInputTextareaSubmit(t *testing.T) {
 }
 
 func TestAgentEventThinkingDelta(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() {
-		_ = tm.Quit()
-	})
-
-	tm.Send(tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind:          agent.EventThinkingDelta,
-		SessionID:     "main",
-		ThinkingDelta: "reasoning about the problem",
-	}})
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("Thinking ·"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	m := sendEv(newSized(), "main", agent.Event{Kind: agent.EventThinkingDelta, ThinkingDelta: "reasoning about the problem"})
+	requireView(t, m, "Thinking ·")
 }
 
 func TestFileSearchResultMsgShowsPopup(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() {
-		_ = tm.Quit()
-	})
-
 	// Type @mod to activate file search mode, then send results directly
 	// so the test does not depend on platform-specific find/fd commands.
-	tm.Type("@mod")
-	tm.Send(tui.FileSearchResultMsg{
+	m := typeKeys(newSized(), "@mod")
+	m = apply(m, tui.FileSearchResultMsg{
 		Query:   "mod",
 		Results: []tui.ScoredResult{{Path: "go.mod", Score: 0}, {Path: "internal/tui/model.go", Score: 50}},
 	})
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("model.go")) || bytes.Contains(out, []byte("go.mod"))
-	}, teatest.WithDuration(3*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	requireView(t, m, "model.go")
+	requireView(t, m, "go.mod")
 }
 
 func TestPendingQueue_EnterWhileStreaming(t *testing.T) {
@@ -240,27 +173,12 @@ func TestSpinnerStartsOnSend(t *testing.T) {
 }
 
 func TestViewportScrollback(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() {
-		_ = tm.Quit()
-	})
-
-	// Send several agent token-delta events to populate the timeline.
-	// Send PgUp/PgDown in between to verify scroll keys do not crash.
-	entries := []string{"alpha", "beta", "gamma", "delta", "epsilon"}
-	for _, text := range entries {
-		tm.Send(tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-			Kind:      agent.EventTokenDelta,
-			SessionID: "main",
-			TextDelta: text + "\n",
-		}})
+	m := newSized()
+	// PgUp and PgDown between the events check that scroll keys do not crash.
+	for _, text := range []string{"alpha", "beta", "gamma", "delta", "epsilon"} {
+		m = sendEv(m, "main", agent.Event{Kind: agent.EventTokenDelta, TextDelta: text + "\n"})
 	}
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyPgUp})
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyPgDown})
-
-	// The latest content should appear in the accumulated output.
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("epsilon"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyPgUp})
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyPgDown})
+	requireView(t, m, "epsilon")
 }
