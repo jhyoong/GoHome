@@ -9,28 +9,20 @@ import (
 
 var pendingStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Italic(true)
 
-type PendingMessagesComponent struct {
-	messages *[]string
-}
-
-func NewPendingMessages(messages *[]string) *PendingMessagesComponent {
-	return &PendingMessagesComponent{messages: messages}
-}
-
-// Render shows the pending steer (sent to the agent, not read yet) and the
-// queue (sent as a new prompt when the run ends). Both are left out of the
-// chat until the model actually gets them.
-func (p *PendingMessagesComponent) Render(width int, steer string) []string {
+// renderPending shows the pending steer (sent to the agent, not read yet) and
+// the queue (sent as a new prompt when the run ends). Both are left out of
+// the chat until the model actually gets them.
+func renderPending(width int, steer string, queued []string) []string {
 	var lines []string
 	if steer != "" {
 		lines = append(lines, pendingStyle.Render("Pending:"))
 		lines = append(lines, pendingStyle.Render(pendingLine("  ", steer, width)))
 	}
-	if p.messages == nil || len(*p.messages) == 0 {
+	if len(queued) == 0 {
 		return lines
 	}
 	lines = append(lines, pendingStyle.Render("Queued:"))
-	for i, msg := range *p.messages {
+	for i, msg := range queued {
 		lines = append(lines, pendingStyle.Render(pendingLine(fmt.Sprintf("  [%d] ", i+1), msg, width)))
 	}
 	return lines

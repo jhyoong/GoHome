@@ -55,7 +55,7 @@ func TestChatUserEntrySanitized(t *testing.T) {
 
 func TestPendingMessagesSanitized(t *testing.T) {
 	msgs := []string{rawInput}
-	out := strings.Join(NewPendingMessages(&msgs).Render(80, ""), "\n")
+	out := strings.Join(renderPending(80, "", msgs), "\n")
 	if strings.Contains(out, "\x1b[31m") || strings.Contains(out, "\x1b]") || strings.ContainsRune(out, 0x202e) {
 		t.Errorf("queued message holds raw control characters: %q", out)
 	}

@@ -342,13 +342,13 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 	}
 
 	var spinnerCmd tea.Cmd
-	if (ev.Kind == agent.EventSending || ev.Kind == agent.EventTokenDelta || ev.Kind == agent.EventThinkingDelta) && m.spinner.Active() {
+	delta := isDelta(ev.Kind)
+	if (ev.Kind == agent.EventSending || delta) && m.spinner.Active() {
 		spinnerCmd = m.spinnerTickCmd()
 	}
 
-	isDelta := ev.Kind == agent.EventTokenDelta || ev.Kind == agent.EventThinkingDelta
 	switch {
-	case !isDelta:
+	case !delta:
 		// Non-delta events are shown on the next frame without throttling.
 		m.renderPending = false
 	case msg.SessionID != m.focused:
@@ -360,13 +360,13 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 		m.renderPending = true
 	}
 
-	if msg.SessionID != m.focused && !isDelta && m.childToParent[msg.SessionID] == m.focused {
+	if msg.SessionID != m.focused && !delta && m.childToParent[msg.SessionID] == m.focused {
 		// A child's event changes its line in the focused parent.
 		m.refreshSubagentInfo()
 	}
 
 	if msg.SessionID == m.focused {
-		if m.renderThrottleMs > 0 && isDelta {
+		if m.renderThrottleMs > 0 && delta {
 			elapsed := time.Since(m.lastRenderTime)
 			threshold := time.Duration(m.renderThrottleMs) * time.Millisecond
 			if elapsed < threshold {

@@ -178,7 +178,6 @@ type Model struct {
 	settings config.Settings
 
 	pendingMessages []string
-	pending         *PendingMessagesComponent
 
 	// cursor indexes the focused session's Timeline. When input is empty,
 	// Up/Down move the cursor; Enter on a tool entry toggles expansion.
@@ -318,7 +317,6 @@ func New(fe *Frontend, sessionID string) *Model {
 		fileSearch:     NewFileSearchPopup(),
 	}
 	m.chat = NewChat(&main.Timeline, 20)
-	m.pending = NewPendingMessages(&m.pendingMessages)
 	return m
 }
 
@@ -513,14 +511,8 @@ func (m *Model) cancelRunWith(statusMsg string) {
 	}
 	m.denyAllApprovals()
 	// Drain any pending steer so it does not leak into the next Run call.
-	for _, ch := range []chan string{m.steerCh, m.childSteerCh} {
-		if ch != nil {
-			select {
-			case <-ch:
-			default:
-			}
-		}
-	}
+	drainSteer(m.steerCh)
+	drainSteer(m.childSteerCh)
 	// Messages the model never read go back into the editor, not lost.
 	var unsent []string
 	for _, id := range m.order {
@@ -557,15 +549,19 @@ func (m *Model) takePendingSteer(sv *SessionView, ch chan string) {
 	if sv.PendingSteer == "" {
 		return
 	}
-	if ch != nil {
-		select {
-		case <-ch:
-		default:
-		}
-	}
+	drainSteer(ch)
 	m.restoreToEditor(sv.PendingSteer)
 	sv.PendingSteer = ""
 	m.statusMsg = "The model did not read your message; it is back in the editor"
+}
+
+// drainSteer takes a waiting message off the steer channel ch, if there is
+// one. A nil ch has nothing to take.
+func drainSteer(ch chan string) {
+	select {
+	case <-ch:
+	default:
+	}
 }
 
 // spinnerTickCmd schedules the next spinner tick unless one is already
@@ -582,7 +578,12 @@ func (m *Model) spinnerTickCmd() tea.Cmd {
 // messages whose redraws may be deferred by the render throttle.
 func isStreamDelta(msg tea.Msg) bool {
 	ev, ok := msg.(AgentEventMsg)
-	return ok && (ev.Ev.Kind == agent.EventTokenDelta || ev.Ev.Kind == agent.EventThinkingDelta)
+	return ok && isDelta(ev.Ev.Kind)
+}
+
+// isDelta reports whether kind is a token or thinking delta.
+func isDelta(kind agent.EventKind) bool {
+	return kind == agent.EventTokenDelta || kind == agent.EventThinkingDelta
 }
 
 // Update implements tea.Model.
@@ -858,7 +859,7 @@ func (m *Model) render() string {
 	if sv := m.sessions[m.focused]; sv != nil {
 		steer = sv.PendingSteer
 	}
-	if pendingLines := m.pending.Render(m.winW, steer); len(pendingLines) > 0 {
+	if pendingLines := renderPending(m.winW, steer, m.pendingMessages); len(pendingLines) > 0 {
 		below = append(below, strings.Join(pendingLines, "\n"))
 	}
 	if m.statusMsg != "" {

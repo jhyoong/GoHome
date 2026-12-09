@@ -95,7 +95,7 @@ func (f *Frontend) Emit(sessionID string, ev agent.Event) {
 		return
 	}
 	msg := AgentEventMsg{SessionID: sessionID, Ev: ev}
-	if ev.Kind != agent.EventTokenDelta && ev.Kind != agent.EventThinkingDelta {
+	if !isDelta(ev.Kind) {
 		f.send(msg)
 		return
 	}

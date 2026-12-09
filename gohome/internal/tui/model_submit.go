@@ -96,33 +96,16 @@ func (m *Model) submitText(text string) tea.Cmd {
 // steerChild sends text to the running subagent (ADR-002). Only one steer
 // waits at a time. It stays pending until the agent reports it delivered.
 func (m *Model) steerChild(sv *SessionView, text string) {
-	if sv.PendingSteer == "" {
-		select {
-		case m.childSteerCh <- text:
-			sv.PendingSteer = text
-			m.editor.SetValue("")
-			m.statusMsg = steerPendingMsg
-			return
-		default:
-		}
+	if !m.trySteer(sv, m.childSteerCh, text) {
+		m.statusMsg = "A message is already waiting for the subagent"
 	}
-	m.statusMsg = "A message is already waiting for the subagent"
 }
 
 // steerOrQueue sends text to the running main agent. When a steer is already
 // waiting it queues the text instead, up to 10 messages.
 func (m *Model) steerOrQueue(sv *SessionView, text string) {
-	if m.steerCh != nil && sv.PendingSteer == "" {
-		select {
-		case m.steerCh <- text:
-			// Shown below the chat until the agent reads it, so it does not
-			// split the reply that is streaming.
-			sv.PendingSteer = text
-			m.editor.SetValue("")
-			m.statusMsg = steerPendingMsg
-			return
-		default:
-		}
+	if m.trySteer(sv, m.steerCh, text) {
+		return
 	}
 	if len(m.pendingMessages) >= 10 {
 		m.statusMsg = "Message queue full (10)"
@@ -130,6 +113,25 @@ func (m *Model) steerOrQueue(sv *SessionView, text string) {
 	}
 	m.pendingMessages = append(m.pendingMessages, text)
 	m.editor.SetValue("")
+}
+
+// trySteer sends text on the steer channel ch when no steer of sv is waiting
+// and ch has room. The text then shows as pending below the chat until the
+// agent reads it, so it does not split the reply that is streaming. It
+// reports whether the text was sent. A nil ch takes nothing.
+func (m *Model) trySteer(sv *SessionView, ch chan string, text string) bool {
+	if sv.PendingSteer != "" {
+		return false
+	}
+	select {
+	case ch <- text:
+		sv.PendingSteer = text
+		m.editor.SetValue("")
+		m.statusMsg = steerPendingMsg
+		return true
+	default:
+		return false
+	}
 }
 
 // startRun adds text to the timeline and starts a new main run.
