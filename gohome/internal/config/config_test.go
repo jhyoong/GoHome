@@ -11,7 +11,6 @@ import (
 	"time"
 )
 
-// Task 2.1: ModelConfig + Settings structs
 func TestSettings_ParseModelConfig(t *testing.T) {
 	raw := `{"modelConfig":{"e1":{"wire":"anthropic","baseURL":"http://x","apiKeyEnv":"K","modelName":"m","contextWindow":200000}},"defaultModel":"e1"}`
 
@@ -35,7 +34,6 @@ func TestSettings_ParseModelConfig(t *testing.T) {
 	}
 }
 
-// Task 2.2: Load + merge global and project settings
 func writeJSON(t *testing.T, dir, name string, v any) string {
 	t.Helper()
 	data, err := json.Marshal(v)
@@ -143,7 +141,6 @@ func TestLoad_MissingFilesNotError(t *testing.T) {
 	}
 }
 
-// Task 2.3: API key resolution
 func TestResolveAPIKey_LiteralKey(t *testing.T) {
 	key, err := ResolveAPIKey(ModelConfig{APIKey: "literal-key"})
 	if err != nil {
@@ -193,7 +190,6 @@ func TestResolveAPIKey_EnvVarUnsetOrEmptyIsError(t *testing.T) {
 	}
 }
 
-// Task 2.4: Default paths
 func TestDefaultGlobalPath(t *testing.T) {
 	p, err := DefaultGlobalPath()
 	if err != nil {

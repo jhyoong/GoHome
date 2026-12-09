@@ -678,7 +678,7 @@ func TestCompact_RequestIsOneTranscript(t *testing.T) {
 			}
 
 			// One user message: the old messages as a transcript, then the
-			// ask after the closing tag (follow-up 81).
+			// ask after the closing tag.
 			msgs := capturedReq.Messages
 			if len(msgs) != 1 || msgs[0].Role != common.RoleUser || len(msgs[0].Content) != 1 {
 				t.Fatalf("summary request = %+v, want one user message with one block", msgs)
@@ -883,7 +883,7 @@ func compactRunHistory() []common.Message {
 
 // TestRun_CompactionUsesCurrentContextWindow checks that compaction reads the
 // context window from the active model settings, so a /model switch to a
-// smaller window takes effect (TODO item 4).
+// smaller window takes effect.
 func TestRun_CompactionUsesCurrentContextWindow(t *testing.T) {
 	reply := []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "done"},
@@ -928,7 +928,7 @@ func TestRun_CompactionUsesCurrentContextWindow(t *testing.T) {
 }
 
 // TestRun_CompactionErrorShowsNotice checks that a failed compaction is shown
-// to the user as a notice, not only written to the log (TODO item 3).
+// to the user as a notice, not only written to the log.
 func TestRun_CompactionErrorShowsNotice(t *testing.T) {
 	reply := []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "done"},

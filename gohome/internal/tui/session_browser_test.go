@@ -180,7 +180,7 @@ func TestSessionBrowserKeepsFullAgeAtNarrowWidth(t *testing.T) {
 	}
 }
 
-// The delete confirm line is cut to the screen width (item 70).
+// The delete confirm line is cut to the screen width.
 func TestDeleteConfirmFitsWidth(t *testing.T) {
 	listings := []session.Listing{{ID: "long01", Title: strings.Repeat("a", 40), LastActive: time.Now()}}
 	sb := NewSessionBrowser(listings)

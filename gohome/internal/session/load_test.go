@@ -602,7 +602,7 @@ func TestLoad_ResumedSpawnNotCounted(t *testing.T) {
 }
 
 // Load restores the shell folder from the last tool result, so a resumed
-// session runs in the folder its history shows (follow-up 112).
+// session runs in the folder its history shows.
 func TestLoad_RestoresShellDir(t *testing.T) {
 	cases := []struct {
 		name string

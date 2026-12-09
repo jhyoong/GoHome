@@ -218,7 +218,7 @@ func TestLoadResumedSession_CompactedParent(t *testing.T) {
 	}
 }
 
-// TestLoadResumedSession_LinksByToolUseID reproduces item 31: children whose
+// TestLoadResumedSession_LinksByToolUseID checks that children whose
 // session_start records the parent's tool_use ID link to that entry, even
 // when two subagents share the same task text.
 func TestLoadResumedSession_LinksByToolUseID(t *testing.T) {

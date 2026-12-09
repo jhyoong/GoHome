@@ -41,7 +41,7 @@ func collectEvents(ch <-chan common.StreamEvent) []common.StreamEvent {
 	return events
 }
 
-// --- Task 4.4: text deltas ---
+// --- text deltas ---
 
 func TestTranslateEvents_TextDeltas(t *testing.T) {
 	frames := []common.SSEFrame{
@@ -101,7 +101,7 @@ func TestTranslateEvents_EmptyContentDeltaSkipped(t *testing.T) {
 	}
 }
 
-// --- Task 4.5: tool_calls accumulation ---
+// --- tool_calls accumulation ---
 
 func TestTranslateEvents_ToolCallsAccumulation(t *testing.T) {
 	frames := []common.SSEFrame{
@@ -184,7 +184,7 @@ func TestTranslateEvents_MultipleToolCalls(t *testing.T) {
 	}
 }
 
-// --- Task 4.6: usage + turn done ---
+// --- usage + turn done ---
 
 func TestTranslateEvents_UsageOnTurnDone(t *testing.T) {
 	frames := []common.SSEFrame{

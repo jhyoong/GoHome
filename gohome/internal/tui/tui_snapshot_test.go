@@ -314,7 +314,7 @@ func TestSnapshots(t *testing.T) {
 			SessionID:  "sub-1",
 			StopReason: "end_turn",
 		}})
-		// Session ends (the fix we're testing).
+		// Session ends.
 		m = apply(m, tui.AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
 			Kind:      agent.EventSessionEnded,
 			SessionID: "sub-1",

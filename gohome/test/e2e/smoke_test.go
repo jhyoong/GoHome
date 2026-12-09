@@ -460,10 +460,10 @@ func TestE2EAutoCompact(t *testing.T) {
 	t.Logf("post-compaction reply length: %d chars", len(lastAssistantText))
 }
 
-// TestE2ECompactKeepsTask checks follow-up 81: after compaction, the model
-// still carries out a task that was only in the summarized part. Before the
-// fix, a local model sometimes read the summary request as a user message,
-// wrote "the user asked to only summarize", and never did the task.
+// TestE2ECompactKeepsTask checks that after compaction the model
+// still carries out a task that was only in the summarized part. A local
+// model can read the summary request as a user message, write "the user
+// asked to only summarize", and never do the task.
 func TestE2ECompactKeepsTask(t *testing.T) {
 	cfg := loadE2EConfig(t)
 	fe := &recordingFrontend{}

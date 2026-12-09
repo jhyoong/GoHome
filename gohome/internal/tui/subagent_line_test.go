@@ -139,7 +139,7 @@ func TestRunningTailTwoLines(t *testing.T) {
 		sendEv(m, "c1", agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{ToolUseID: id, Content: "ok"}})
 	}
 	sendEv(m, "c1", agent.Event{Kind: agent.EventUsageUpdated, Usage: &common.Usage{InputTokens: 1000, CacheReadTokens: 500, OutputTokens: 100}})
-	// The child's "returned" entry (Task 8) is not a tool call.
+	// The child's "returned" entry is not a tool call.
 	child := m.sessions["c1"]
 	child.Timeline = append(child.Timeline, TimelineEntry{Kind: KindTool, ToolName: "returned"})
 

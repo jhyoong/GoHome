@@ -53,8 +53,6 @@ func buildSpawnParent(t *testing.T, client common.Client, home string) *Agent {
 	return a
 }
 
-// --- Task 10.2 tests --------------------------------------------------------
-
 // TestSpawn_BasicChildAnswer verifies the happy path:
 //   - Spawn returns (resultText == "child answer", isError false, err nil).
 //   - A child JSONL file was created under a.Home.
@@ -173,8 +171,6 @@ func TestSpawn_IncrementingChildIDs(t *testing.T) {
 		t.Errorf("expected 2 child JSONL files, got %d: %v", len(files), files)
 	}
 }
-
-// --- Task 10.3 tests --------------------------------------------------------
 
 // TestSpawn_ParentWriterMarkers verifies that after a successful Spawn, the
 // PARENT writer's JSONL contains both a subagent_spawn and a subagent_done line
@@ -604,7 +600,7 @@ func readJSONLLines(t *testing.T, path string) []map[string]json.RawMessage {
 	return out
 }
 
-// TestSpawn_ChildIDsUniqueAcrossAgents reproduces audit item D2: two agents
+// TestSpawn_ChildIDsUniqueAcrossAgents checks that two agents
 // (two runs) spawning on the same day must not write to the same child file.
 func TestSpawn_ChildIDsUniqueAcrossAgents(t *testing.T) {
 	home := t.TempDir()
@@ -675,7 +671,7 @@ func TestSpawn_ChildDoesNotReadParentSteer(t *testing.T) {
 	}
 }
 
-// TestSpawn_SkipsChildIDOnDisk reproduces item 30: a child file written before
+// TestSpawn_SkipsChildIDOnDisk checks that a child file written before
 // a crash, with no subagent_spawn marker in the parent, must not be reused.
 func TestSpawn_SkipsChildIDOnDisk(t *testing.T) {
 	home := t.TempDir()

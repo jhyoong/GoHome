@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Tests for Task 6.7: read-before-edit enforcement via SessionState.
+// Tests for read-before-edit enforcement via SessionState.
 
 func makeSessionCtx() (context.Context, *fakeSession) {
 	sess := newFakeSession("/tmp")

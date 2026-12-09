@@ -32,7 +32,7 @@ func makeApprovalReq(sessionID, tool, suggestedPattern string, inputJSON json.Ra
 	return msg, ch
 }
 
-// --- Task 11.9: approval prompt overlay basics ---
+// --- approval prompt overlay basics ---
 
 func TestApprovalOverlayShowsAndAllowOnce(t *testing.T) {
 	m := tui.New(nil, "")
@@ -109,7 +109,7 @@ func TestApprovalOverlayKey3Denies(t *testing.T) {
 	}
 }
 
-// --- Task 11.10: editable allow-always pattern ---
+// --- editable allow-always pattern ---
 
 func TestApprovalAllowAlwaysDefaultPattern(t *testing.T) {
 	m := tui.New(nil, "")
@@ -206,7 +206,7 @@ func TestApprovalEditPatternEscReverts(t *testing.T) {
 	}
 }
 
-// --- Task 11.11: deny + steer ---
+// --- deny + steer ---
 
 func TestApprovalDenySteer(t *testing.T) {
 	m := tui.New(nil, "")
@@ -415,9 +415,7 @@ func TestApprovalArrowToSteerEntersSteerMode(t *testing.T) {
 	}
 }
 
-// --- Task 11.12: cross-session approval shows label ---
-
-// --- Task 6: sudo password field ---
+// --- sudo password field ---
 
 func TestApprovalNonSudoNoPasswordField(t *testing.T) {
 	m := tui.New(nil, "")

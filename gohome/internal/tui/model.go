@@ -203,7 +203,7 @@ type Model struct {
 	activeApproval *approvalPrompt
 	approvalQueue  []*approvalPrompt
 
-	// statusMsg is a transient message shown near the status bar (Task 11.14).
+	// statusMsg is a transient message shown near the status bar.
 	statusMsg string
 
 	// onYoloChange is called whenever the /yolo command toggles the YOLO flag.

@@ -50,8 +50,6 @@ func bashCmd(cmd string) json.RawMessage {
 	return b
 }
 
-// Task 7.5 tests
-
 func TestCheck_Yolo_NoFrontendCall(t *testing.T) {
 	fe := &fakeFrontend{}
 	g := newTestGuard(emptyWhitelist(t), fe)

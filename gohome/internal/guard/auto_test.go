@@ -122,7 +122,7 @@ func TestAutoDangerousPrompts(t *testing.T) {
 	if !fe.called || fe.lastReq.AutoReason != "drops the database" || fe.lastReq.AutoError != "" {
 		t.Errorf("frontend called=%v AutoReason=%q AutoError=%q", fe.called, fe.lastReq.AutoReason, fe.lastReq.AutoError)
 	}
-	// A flagged call gets no suggested pattern (follow-up 78).
+	// A flagged call gets no suggested pattern.
 	if fe.lastReq.SuggestedPattern != "" {
 		t.Errorf("SuggestedPattern = %q, want empty for a flagged call", fe.lastReq.SuggestedPattern)
 	}

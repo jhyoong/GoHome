@@ -147,7 +147,7 @@ func runTUI(a *app, yolo, auto bool) int {
 		opts := tui.WizardOptions{Path: a.globalPath, ProjectPath: a.projectPath, Current: current, Repair: a.repair}
 		var onCancel func()
 		if a.repair != nil {
-			// Cancelling a repair exits with the load error, as before.
+			// Cancelling a repair exits with the load error.
 			onCancel = func() {
 				// This runs inside the update loop, and Quit sends to that
 				// loop, so it must not block here.

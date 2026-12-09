@@ -306,7 +306,7 @@ var autoLabelStyle = lipgloss.NewStyle().Bold(true)
 // and capped at 3 lines: why the classifier flagged the call, or why it
 // could not judge it. The text follows a fixed label in plain style, below
 // the command, so text from the model or the tool input cannot pass as the
-// prompt's own header (follow-up 77).
+// prompt's own header.
 func autoModeLines(req guard.ApprovalRequest, width int) []string {
 	label, text := autoReasonLabel, req.AutoReason
 	if req.AutoError != "" {

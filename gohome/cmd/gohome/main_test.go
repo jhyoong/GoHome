@@ -355,7 +355,7 @@ func writeSession(t *testing.T, home, cwd string, start session.SessionStart, te
 	}
 }
 
-// TestPickResume_SkipsChildAndLoadsChildren reproduces audit item D2: the
+// TestPickResume_SkipsChildAndLoadsChildren checks that the
 // child starts after its parent, but --resume must pick the parent, and the
 // parent's children must load for display.
 func TestPickResume_SkipsChildAndLoadsChildren(t *testing.T) {
@@ -807,7 +807,7 @@ func badWriterPath(t *testing.T) string {
 }
 
 // A failed switch must leave the old writer open, so the current session
-// keeps being saved (follow-up 117).
+// keeps being saved.
 func TestSwitchWriter_OpenFailKeepsOldWriter(t *testing.T) {
 	oldPath := filepath.Join(t.TempDir(), "old.jsonl")
 	old, err := session.OpenWriter(oldPath)

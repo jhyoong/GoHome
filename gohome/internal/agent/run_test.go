@@ -1190,7 +1190,7 @@ func (c cdTool) Execute(ctx context.Context, _ json.RawMessage) (tools.Result, e
 }
 
 // The shell folder is written with the tool result, so a resumed session
-// starts in it (follow-up 112).
+// starts in it.
 func TestRun_ToolResultRecordsShellDir(t *testing.T) {
 	turn1 := []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "cd", InputJSON: `{}`},

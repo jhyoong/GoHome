@@ -29,7 +29,7 @@ type ScoredResult struct {
 }
 
 // FileSearchResultMsg is sent when file search results arrive.
-// Exported so tui_test (external package) can construct it for Task 7 tests.
+// Exported so tui_test (external package) can construct it.
 type FileSearchResultMsg struct {
 	Query   string
 	Results []ScoredResult

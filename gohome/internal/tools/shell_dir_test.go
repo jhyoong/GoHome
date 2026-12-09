@@ -182,7 +182,7 @@ func TestShellDir_Windows(t *testing.T) {
 
 // A project reached through a symlink (macOS /tmp is /private/tmp) keeps its
 // plain path: the notice and the stored folder are the project path plus the
-// relative part (follow-up 113).
+// relative part.
 func TestShellDir_SymlinkedProjectKeepsPlainPath(t *testing.T) {
 	skipOnWindows(t)
 	base := realPath(t, t.TempDir())
