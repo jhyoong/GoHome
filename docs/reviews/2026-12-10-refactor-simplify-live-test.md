@@ -77,3 +77,44 @@ Result: 12 passed, 0 failed, 1 skipped. Total 76.2s.
 Skip reason: TestE2EWebSearchSearXNG skips because GOHOME_E2E_SEARXNG is not set.
 
 Failure analysis: none. No test failed, so no flake re-run or main comparison was needed.
+
+## Follow-up: SearXNG, approval options, headless and compaction (2026-12-10)
+
+Binary built from HEAD f2e3fe7 (`/tmp/gh-bin-simplify/gohome`). All endpoints are local IPs.
+
+### SearXNG setting
+
+- `~/.gohome/settings.json` has `webSearch` with `backend: "searxng"`, `baseURL: "http://192.168.50.210:8081"`, `maxResults: 5`, `fetchMaxBytes: 50000`.
+- This matches the README schema (key `webSearch`, `backend` must be `searxng`, valid http URL with a host). `gohome --config` shows the same values.
+- `GET <url>/search?q=test&format=json` returns HTTP 200, so JSON output is enabled.
+
+### SearXNG tests
+
+| Test | Result |
+|---|---|
+| E2E TestE2EWebSearchSearXNG | pass on re-run (2 of 3 runs). The first run failed: web_fetch of a public stackoverflow page returned HTTP 403. The search part worked. This is the public site refusing the fetch, not gohome. |
+| Headless web_search, local-openai | pass: web_search call, non-error result. The model also tried a non-existent tool `WebSearch` once (result "unknown tool", model recovered). |
+| Headless web_search, local-direct-anthropic | pass: web_search call, non-error result |
+
+### Approval options (TUI, local-openai, scratch dir)
+
+The menu now has five items: [1] Allow once, [2] Allow always, [3] Deny and stop, [4] Deny and steer, [5] Deny and continue ([5] not tested).
+
+| Option | Result |
+|---|---|
+| [1] Allow once | pass: a.txt created; a similar command prompted again |
+| [2] Allow always | pass: with `touch e.txt`, file created, `./.gohome/whitelist.json` in the scratch dir got `^touch e\.txt`, a repeat ran with no prompt. The global whitelist was not touched (shasum unchanged, restore not needed). `echo hi > x` style commands (shell operator) get no suggested pattern, as the README says; pressing 2 then opens the pattern editor. |
+| [3] Deny and stop | pass: nothing written |
+| [4] Deny and steer | pass: model received the steer text and the command did not run |
+| Escape | pass: denied, nothing written |
+
+`/quit` left no gohome process.
+
+### Headless and compaction
+
+| Model | headless.sh (T1, T2, T3) | compact.sh |
+|---|---|---|
+| local-openai | pass, pass, pass | pass: 7 summaries, all describe the earlier turns, no tool errors |
+| local-direct-anthropic | pass, pass, pass | pass: 8 summaries, all describe the earlier turns, no tool errors |
+
+No bugs found, so no main comparison was needed.
