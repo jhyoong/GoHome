@@ -216,7 +216,7 @@ func TestRunLoop_CancelMidTurn(t *testing.T) {
 	select {
 	case <-l.done:
 		t.Fatal("the input loop exited — it should continue after a per-turn cancel")
-	default:
+	case <-time.After(50 * time.Millisecond):
 	}
 
 	l.loop.mu.Lock()
