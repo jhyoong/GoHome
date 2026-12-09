@@ -1,84 +1,34 @@
 package tui_test
 
 import (
-	"bytes"
 	"testing"
-	"time"
 
-	"github.com/charmbracelet/x/exp/teatest/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
-	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
-// TestContextWarning80 drives a usage event above 80% of a small context window
-// and asserts the 80% warning text appears.
-func TestContextWarning80(t *testing.T) {
-	m := tui.New(nil, "")
-	// Set a small context window so we can easily exceed 80%.
-	m.SetContextWindow(1000)
-
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	// Wait for initial render.
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("main ·"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	// Drive usage to 85% of 1000 = 850 tokens.
-	tm.Send(tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind:      agent.EventUsageUpdated,
-		SessionID: "main",
-		Usage: &common.Usage{
-			InputTokens:  600,
-			OutputTokens: 250, // total = 850, 85% of 1000
-		},
-	}})
-
-	var accum []byte
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		accum = append(accum, out...)
-		return bytes.Contains(accum, []byte("80%"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-}
-
-// TestContextWarning95 drives usage above 95% and asserts the 95% warning.
-func TestContextWarning95(t *testing.T) {
-	m := tui.New(nil, "")
-	m.SetContextWindow(1000)
-
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("main ·"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	// First drive past 80% so both warnings fire cleanly.
-	tm.Send(tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind:      agent.EventUsageUpdated,
-		SessionID: "main",
-		Usage: &common.Usage{
-			InputTokens:  600,
-			OutputTokens: 250, // 85%
-		},
-	}})
-
-	// Now drive past 95% (960 tokens).
-	tm.Send(tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind:      agent.EventUsageUpdated,
-		SessionID: "main",
-		Usage: &common.Usage{
-			InputTokens:  700,
-			OutputTokens: 260, // total = 960, 96%
-		},
-	}})
-
-	// The 95% warning should supersede the 80% warning.
-	var accum []byte
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		accum = append(accum, out...)
-		return bytes.Contains(accum, []byte("near limit"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+// Usage events on a small context window show the 80% warning, and the 95%
+// warning once usage passes it.
+func TestContextWarnings(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		totals [][2]int // input and output tokens of each usage event
+		want   string
+	}{
+		{"80 percent", [][2]int{{600, 250}}, "80%"},
+		// The first event passes 80% so both warnings fire cleanly.
+		{"95 percent supersedes 80 percent", [][2]int{{600, 250}, {700, 260}}, "near limit"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := newSized()
+			m.SetContextWindow(1000)
+			for _, u := range c.totals {
+				m = sendEv(m, "main", agent.Event{
+					Kind:  agent.EventUsageUpdated,
+					Usage: &common.Usage{InputTokens: u[0], OutputTokens: u[1]},
+				})
+			}
+			requireView(t, m, c.want)
+		})
+	}
 }
