@@ -53,44 +53,6 @@ func buildSpawnParent(t *testing.T, client common.Client, home string) *Agent {
 	return a
 }
 
-// TestSpawn_BasicChildAnswer verifies the happy path:
-//   - Spawn returns (resultText == "child answer", isError false, err nil).
-//   - A child JSONL file was created under a.Home.
-func TestSpawn_BasicChildAnswer(t *testing.T) {
-	home := t.TempDir()
-	client := oneTextTurnClient("child answer")
-	a := buildSpawnParent(t, client, home)
-
-	resultText, isError, err := a.Spawn(context.Background(), "do thing", "", "")
-	if err != nil {
-		t.Fatalf("Spawn: unexpected error: %v", err)
-	}
-	if isError {
-		t.Errorf("Spawn: isError = true, want false")
-	}
-	if !strings.HasPrefix(resultText, "child answer"+"\n\n[subagent ") {
-		t.Errorf("Spawn: resultText = %q, want %q", resultText, "child answer")
-	}
-
-	// Verify a child JSONL exists somewhere under home/sessions.
-	var found []string
-	err = filepath.Walk(filepath.Join(home, "sessions"), func(p string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-		if !info.IsDir() && strings.HasSuffix(p, ".jsonl") {
-			found = append(found, p)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walk sessions: %v", err)
-	}
-	if len(found) == 0 {
-		t.Errorf("expected at least one child JSONL under %s/sessions", home)
-	}
-}
-
 // TestSpawn_DepthCheck verifies that a subagent (depth >= 1) cannot spawn.
 func TestSpawn_DepthCheck(t *testing.T) {
 	home := t.TempDir()
@@ -109,25 +71,124 @@ func TestSpawn_DepthCheck(t *testing.T) {
 	}
 }
 
-// TestSpawn_CustomSystemPrompt verifies that a non-empty systemPrompt overrides
-// the parent's System when building the child agent.
-func TestSpawn_CustomSystemPrompt(t *testing.T) {
-	home := t.TempDir()
-	// The child client doesn't know what system prompt was used, but we can
-	// confirm Spawn doesn't error and uses the override — it's a structural test.
-	client := oneTextTurnClient("custom system result")
-	a := buildSpawnParent(t, client, home)
+// childJSONLFiles returns every child session file under home/sessions.
+func childJSONLFiles(home string) []string {
+	var files []string
+	_ = filepath.Walk(filepath.Join(home, "sessions"), func(p string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() && strings.HasSuffix(p, ".jsonl") {
+			files = append(files, p)
+		}
+		return nil
+	})
+	return files
+}
 
-	resultText, isError, err := a.Spawn(context.Background(), "task", "specialist system", "")
+// childJSONL returns the only child session file under home/sessions.
+func childJSONL(t *testing.T, home string) string {
+	t.Helper()
+	files := childJSONLFiles(home)
+	if len(files) != 1 {
+		t.Fatalf("child JSONL files under %s/sessions = %v, want exactly one", home, files)
+	}
+	return files[0]
+}
+
+// jsonString decodes the string field key of a JSONL line.
+func jsonString(m map[string]json.RawMessage, key string) string {
+	var s string
+	_ = json.Unmarshal(m[key], &s)
+	return s
+}
+
+// TestSpawn_Files verifies the happy path: the result text, the markers in
+// the parent JSONL, and the events in the child JSONL.
+func TestSpawn_Files(t *testing.T) {
+	home := t.TempDir()
+	a, parentPath := spawnParentWithWriter(t, home, oneTextTurnClient("child answer"))
+
+	resultText, isError, err := a.Spawn(context.Background(), "the task", "", "")
 	if err != nil {
-		t.Fatalf("Spawn: %v", err)
+		t.Fatalf("Spawn: unexpected error: %v", err)
 	}
 	if isError {
-		t.Errorf("isError: got true, want false")
+		t.Errorf("Spawn: isError = true, want false")
 	}
-	if !strings.HasPrefix(resultText, "custom system result"+"\n\n[subagent ") {
-		t.Errorf("resultText: got %q", resultText)
+	if !strings.HasPrefix(resultText, "child answer"+"\n\n[subagent ") {
+		t.Errorf("Spawn: resultText = %q, want %q", resultText, "child answer")
 	}
+
+	// Close the parent writer to flush all events before reading.
+	if err := a.State.Writer().Close(); err != nil {
+		t.Fatalf("writer Close: %v", err)
+	}
+
+	t.Run("parent markers", func(t *testing.T) {
+		var foundSpawn, foundDone bool
+		var spawnChildID, doneChildID string
+		for _, m := range readJSONLLines(t, parentPath) {
+			switch jsonString(m, "type") {
+			case "subagent_spawn":
+				foundSpawn = true
+				spawnChildID = jsonString(m, "childId")
+				if task := jsonString(m, "task"); task != "the task" {
+					t.Errorf("subagent_spawn task: got %q, want %q", task, "the task")
+				}
+			case "subagent_done":
+				foundDone = true
+				doneChildID = jsonString(m, "childId")
+				var isErr bool
+				if err := json.Unmarshal(m["isError"], &isErr); err != nil {
+					t.Errorf("subagent_done isError unmarshal: %v", err)
+				}
+				if isErr {
+					t.Errorf("subagent_done isError: got true, want false")
+				}
+			}
+		}
+		if !foundSpawn {
+			t.Errorf("no subagent_spawn event found in parent JSONL")
+		}
+		if !foundDone {
+			t.Errorf("no subagent_done event found in parent JSONL")
+		}
+		if spawnChildID != doneChildID {
+			t.Errorf("childId mismatch: spawn=%q done=%q", spawnChildID, doneChildID)
+		}
+		if spawnChildID == "" {
+			t.Errorf("childId is empty")
+		}
+	})
+
+	t.Run("child events", func(t *testing.T) {
+		counts := map[string]int{}
+		var endReason string
+		for _, m := range readJSONLLines(t, childJSONL(t, home)) {
+			typ := jsonString(m, "type")
+			counts[typ]++
+			switch typ {
+			case "user_message":
+				raw, ok := m["content"]
+				if !ok {
+					t.Errorf("user_message missing content field")
+				} else if !strings.Contains(string(raw), "the task") {
+					t.Errorf("user_message content does not contain task text %q; got %s", "the task", string(raw))
+				}
+			case "session_end":
+				endReason = jsonString(m, "reason")
+			}
+		}
+		for _, typ := range []string{"session_start", "assistant_message", "user_message"} {
+			if counts[typ] == 0 {
+				t.Errorf("child JSONL missing %s", typ)
+			}
+		}
+		if counts["session_end"] != 1 {
+			t.Errorf("child JSONL: got %d session_end events, want exactly 1", counts["session_end"])
+		}
+		if endReason != "done" {
+			t.Errorf("child JSONL: session_end reason = %q, want %q", endReason, "done")
+		}
+	})
 }
 
 // TestSpawn_IncrementingChildIDs verifies that successive Spawn calls generate
@@ -160,410 +221,10 @@ func TestSpawn_IncrementingChildIDs(t *testing.T) {
 	}
 
 	// Two JSONL files under sessions.
-	var files []string
-	_ = filepath.Walk(filepath.Join(home, "sessions"), func(p string, info os.FileInfo, err error) error {
-		if err == nil && !info.IsDir() && strings.HasSuffix(p, ".jsonl") {
-			files = append(files, p)
-		}
-		return nil
-	})
+	files := childJSONLFiles(home)
 	if len(files) != 2 {
 		t.Errorf("expected 2 child JSONL files, got %d: %v", len(files), files)
 	}
-}
-
-// TestSpawn_ParentWriterMarkers verifies that after a successful Spawn, the
-// PARENT writer's JSONL contains both a subagent_spawn and a subagent_done line
-// with the right childId, and that the child's own JSONL exists with its messages.
-func TestSpawn_ParentWriterMarkers(t *testing.T) {
-	home := t.TempDir()
-	client := oneTextTurnClient("child reply")
-
-	g := compileYoloGuard(t)
-	fe := &fakeRecorder{}
-
-	// Open a real parent writer.
-	parentPath := filepath.Join(home, "parent.jsonl")
-	pw, err := session.OpenWriter(parentPath)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
-
-	parentSess := session.NewSession("parent-sess", home, "model", "anthropic")
-	a := &Agent{
-		Tools:    tools.NewRegistry(),
-		Guard:    g,
-		Frontend: fe,
-		State:    NewSessionState(parentSess, pw, client),
-		Prompt:   sysprompt.Prompt{Identity: "parent system"},
-		Home:     home,
-	}
-
-	_, _, err = a.Spawn(context.Background(), "the task", "", "")
-	if err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
-
-	// Close the parent writer to flush all events before reading.
-	if err := pw.Close(); err != nil {
-		t.Fatalf("pw.Close: %v", err)
-	}
-
-	// Read parent JSONL.
-	lines := readJSONLLines(t, parentPath)
-
-	var foundSpawn, foundDone bool
-	var spawnChildID, doneChildID string
-	for _, m := range lines {
-		var typ string
-		if err := json.Unmarshal(m["type"], &typ); err != nil {
-			continue
-		}
-		switch typ {
-		case "subagent_spawn":
-			foundSpawn = true
-			if err := json.Unmarshal(m["childId"], &spawnChildID); err != nil {
-				t.Errorf("subagent_spawn childId unmarshal: %v", err)
-			}
-			var task string
-			if err := json.Unmarshal(m["task"], &task); err != nil {
-				t.Errorf("subagent_spawn task unmarshal: %v", err)
-			}
-			if task != "the task" {
-				t.Errorf("subagent_spawn task: got %q, want %q", task, "the task")
-			}
-		case "subagent_done":
-			foundDone = true
-			if err := json.Unmarshal(m["childId"], &doneChildID); err != nil {
-				t.Errorf("subagent_done childId unmarshal: %v", err)
-			}
-			var isErr bool
-			if err := json.Unmarshal(m["isError"], &isErr); err != nil {
-				t.Errorf("subagent_done isError unmarshal: %v", err)
-			}
-			if isErr {
-				t.Errorf("subagent_done isError: got true, want false")
-			}
-		}
-	}
-
-	if !foundSpawn {
-		t.Errorf("no subagent_spawn event found in parent JSONL")
-	}
-	if !foundDone {
-		t.Errorf("no subagent_done event found in parent JSONL")
-	}
-	if spawnChildID != doneChildID {
-		t.Errorf("childId mismatch: spawn=%q done=%q", spawnChildID, doneChildID)
-	}
-	if spawnChildID == "" {
-		t.Errorf("childId is empty")
-	}
-
-	// Verify the child JSONL exists and contains a session_start and assistant_message.
-	var childFiles []string
-	_ = filepath.Walk(filepath.Join(home, "sessions"), func(p string, info os.FileInfo, err error) error {
-		if err == nil && !info.IsDir() && strings.HasSuffix(p, ".jsonl") {
-			childFiles = append(childFiles, p)
-		}
-		return nil
-	})
-	if len(childFiles) == 0 {
-		t.Fatalf("no child JSONL found under %s/sessions", home)
-	}
-
-	childLines := readJSONLLines(t, childFiles[0])
-	var foundSessionStart, foundAssistant bool
-	for _, m := range childLines {
-		var typ string
-		if err := json.Unmarshal(m["type"], &typ); err != nil {
-			continue
-		}
-		switch typ {
-		case "session_start":
-			foundSessionStart = true
-		case "assistant_message":
-			foundAssistant = true
-		}
-	}
-	if !foundSessionStart {
-		t.Errorf("child JSONL missing session_start")
-	}
-	if !foundAssistant {
-		t.Errorf("child JSONL missing assistant_message")
-	}
-}
-
-// TestSpawn_ChildJSONLHasUserMessage verifies that the child JSONL contains a
-// user_message event whose content matches the task string passed to Spawn.
-// This is the child-side complement of TestSpawn_ParentWriterMarkers.
-func TestSpawn_ChildJSONLHasUserMessage(t *testing.T) {
-	home := t.TempDir()
-	client := oneTextTurnClient("done")
-
-	g := compileYoloGuard(t)
-	fe := &fakeRecorder{}
-
-	parentSess := session.NewSession("parent", home, "model", "anthropic")
-	a := &Agent{
-		Tools:    tools.NewRegistry(),
-		Guard:    g,
-		Frontend: fe,
-		State:    NewSessionState(parentSess, nil, client),
-		Prompt:   sysprompt.Prompt{Identity: "sys"},
-		Home:     home,
-	}
-
-	const wantTask = "specific task text"
-	_, _, err := a.Spawn(context.Background(), wantTask, "", "")
-	if err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
-
-	// Find the child JSONL.
-	var childPath string
-	_ = filepath.Walk(filepath.Join(home, "sessions"), func(p string, info os.FileInfo, werr error) error {
-		if werr == nil && !info.IsDir() && strings.HasSuffix(p, ".jsonl") {
-			childPath = p
-		}
-		return nil
-	})
-	if childPath == "" {
-		t.Fatalf("no child JSONL found")
-	}
-
-	lines := readJSONLLines(t, childPath)
-	var foundUserMsg bool
-	for _, m := range lines {
-		var typ string
-		if err := json.Unmarshal(m["type"], &typ); err != nil {
-			continue
-		}
-		if typ != "user_message" {
-			continue
-		}
-		foundUserMsg = true
-		// Verify the content contains the task text.
-		raw, ok := m["content"]
-		if !ok {
-			t.Errorf("user_message missing content field")
-			continue
-		}
-		if !strings.Contains(string(raw), wantTask) {
-			t.Errorf("user_message content does not contain task text %q; got %s", wantTask, string(raw))
-		}
-	}
-	if !foundUserMsg {
-		t.Errorf("child JSONL missing user_message event")
-	}
-}
-
-// TestSpawn_ChildJSONLHasSessionEnd verifies that the child's JSONL file
-// contains exactly one session_end event (emitted by Spawn, not by Run).
-func TestSpawn_ChildJSONLHasSessionEnd(t *testing.T) {
-	home := t.TempDir()
-	client := oneTextTurnClient("result")
-
-	g := compileYoloGuard(t)
-	fe := &fakeRecorder{}
-
-	parentSess := session.NewSession("parent", home, "model", "anthropic")
-	a := &Agent{
-		Tools:    tools.NewRegistry(),
-		Guard:    g,
-		Frontend: fe,
-		State:    NewSessionState(parentSess, nil, client),
-		Prompt:   sysprompt.Prompt{Identity: "sys"},
-		Home:     home,
-	}
-
-	_, _, err := a.Spawn(context.Background(), "task", "", "")
-	if err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
-
-	// Find the child JSONL.
-	var childPath string
-	_ = filepath.Walk(filepath.Join(home, "sessions"), func(p string, info os.FileInfo, werr error) error {
-		if werr == nil && !info.IsDir() && strings.HasSuffix(p, ".jsonl") {
-			childPath = p
-		}
-		return nil
-	})
-	if childPath == "" {
-		t.Fatalf("no child JSONL found under %s/sessions", home)
-	}
-
-	lines := readJSONLLines(t, childPath)
-	var sessionEndCount int
-	var sessionEndReason string
-	for _, m := range lines {
-		var typ string
-		if err := json.Unmarshal(m["type"], &typ); err != nil {
-			continue
-		}
-		if typ == "session_end" {
-			sessionEndCount++
-			if r, ok := m["reason"]; ok {
-				_ = json.Unmarshal(r, &sessionEndReason)
-			}
-		}
-	}
-	if sessionEndCount != 1 {
-		t.Errorf("child JSONL: got %d session_end events, want exactly 1", sessionEndCount)
-	}
-	if sessionEndReason != "done" {
-		t.Errorf("child JSONL: session_end reason = %q, want %q", sessionEndReason, "done")
-	}
-}
-
-// TestSpawn_EmitsSessionEndedEvent verifies that after Spawn returns, the
-// frontend has received an EventSessionEnded for the child session ID.
-func TestSpawn_EmitsSessionEndedEvent(t *testing.T) {
-	home := t.TempDir()
-	client := oneTextTurnClient("done")
-	a := buildSpawnParent(t, client, home)
-	fe := a.Frontend.(*fakeRecorder)
-
-	_, _, err := a.Spawn(context.Background(), "task", "", "")
-	if err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
-
-	var found bool
-	var sessionID string
-	for _, ev := range fe.events {
-		if ev.Kind == EventSessionEnded {
-			found = true
-			sessionID = ev.SessionID
-			break
-		}
-	}
-	if !found {
-		t.Fatalf("no EventSessionEnded found in frontend events; got kinds: %v", eventKinds(fe.events))
-	}
-	if sessionID != "parent-sess-sub-1" {
-		t.Errorf("EventSessionEnded.SessionID = %q, want %q", sessionID, "parent-sess-sub-1")
-	}
-}
-
-// TestSpawn_EmitsSessionEndedOnCancel verifies that EventSessionEnded fires
-// for the child session even when the context is cancelled mid-run.
-func TestSpawn_EmitsSessionEndedOnCancel(t *testing.T) {
-	home := t.TempDir()
-
-	bgCtx, bgCancel := context.WithCancel(context.Background())
-	t.Cleanup(bgCancel)
-	client := &blockingClient{firstDelta: "partial", bgCtx: bgCtx}
-
-	wl, err := guardCompileEmpty(t)
-	if err != nil {
-		t.Fatalf("guard compile: %v", err)
-	}
-	g := guardNewYolo(wl)
-	fe := &fakeRecorder{}
-
-	parentSess := session.NewSession("parent", home, "model", "anthropic")
-	a := &Agent{
-		Tools:    tools.NewRegistry(),
-		Guard:    g,
-		Frontend: fe,
-		State:    NewSessionState(parentSess, nil, client),
-		Prompt:   sysprompt.Prompt{Identity: "system"},
-		Home:     home,
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		time.Sleep(20 * time.Millisecond)
-		cancel()
-	}()
-
-	_, _, err = a.Spawn(ctx, "task that hangs", "", "")
-	if err == nil {
-		t.Fatal("Spawn: expected error from cancelled context, got nil")
-	}
-
-	var found bool
-	for _, ev := range fe.events {
-		if ev.Kind == EventSessionEnded && ev.SessionID == "parent-sub-1" {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Errorf("no EventSessionEnded for parent-sub-1 after cancel; got kinds: %v", eventKinds(fe.events))
-	}
-}
-
-// --- EndReason tests ---------------------------------------------------------
-
-// TestSpawn_EndReasonDone verifies that EventSessionEnded carries EndReason
-// "done" when the child agent completes normally.
-func TestSpawn_EndReasonDone(t *testing.T) {
-	home := t.TempDir()
-	client := oneTextTurnClient("answer")
-	a := buildSpawnParent(t, client, home)
-	fe := a.Frontend.(*fakeRecorder)
-
-	_, _, err := a.Spawn(context.Background(), "task", "", "")
-	if err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
-
-	for _, ev := range fe.events {
-		if ev.Kind == EventSessionEnded {
-			if ev.EndReason != "done" {
-				t.Errorf("EndReason = %q, want %q", ev.EndReason, "done")
-			}
-			return
-		}
-	}
-	t.Fatal("no EventSessionEnded found")
-}
-
-// TestSpawn_EndReasonCancelled verifies that EventSessionEnded carries
-// EndReason "cancelled" when the context is cancelled during the child run.
-func TestSpawn_EndReasonCancelled(t *testing.T) {
-	home := t.TempDir()
-	bgCtx, bgCancel := context.WithCancel(context.Background())
-	t.Cleanup(bgCancel)
-	client := &blockingClient{firstDelta: "partial", bgCtx: bgCtx}
-
-	wl, err := guardCompileEmpty(t)
-	if err != nil {
-		t.Fatalf("guard compile: %v", err)
-	}
-	g := guardNewYolo(wl)
-	fe := &fakeRecorder{}
-
-	parentSess := session.NewSession("parent", home, "model", "anthropic")
-	a := &Agent{
-		Tools:    tools.NewRegistry(),
-		Guard:    g,
-		Frontend: fe,
-		State:    NewSessionState(parentSess, nil, client),
-		Prompt:   sysprompt.Prompt{Identity: "system"},
-		Home:     home,
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		time.Sleep(20 * time.Millisecond)
-		cancel()
-	}()
-
-	_, _, _ = a.Spawn(ctx, "task", "", "")
-
-	for _, ev := range fe.events {
-		if ev.Kind == EventSessionEnded && ev.SessionID == "parent-sub-1" {
-			if ev.EndReason != "cancelled" {
-				t.Errorf("EndReason = %q, want %q", ev.EndReason, "cancelled")
-			}
-			return
-		}
-	}
-	t.Fatal("no EventSessionEnded found for parent-sub-1")
 }
 
 // eventKinds returns a slice of EventKind strings for test diagnostics.
@@ -811,10 +472,8 @@ func TestSpawn_DropsLateChildSteer(t *testing.T) {
 		t.Errorf("late steer %q left in the child steer channel", s)
 	default:
 	}
-	for _, ev := range fe.events {
-		if ev.Kind == EventSteerDelivered {
-			t.Errorf("late steer reported as delivered: %q", ev.SteerText)
-		}
+	if ev, ok := fe.first(EventSteerDelivered); ok {
+		t.Errorf("late steer reported as delivered: %q", ev.SteerText)
 	}
 }
 
@@ -952,53 +611,68 @@ func TestSpawnDoneHasResumeHint(t *testing.T) {
 
 func TestSpawnEndReasons(t *testing.T) {
 	cases := []struct {
-		name   string
-		reason string
-		setup  func(t *testing.T) (*Agent, *fakeRecorder)
+		name      string
+		reason    string
+		sessionID string
+		wantErr   bool
+		cancel    bool
+		setup     func(t *testing.T) (*Agent, *fakeRecorder)
 	}{
-		{"stopped", "stopped", func(t *testing.T) (*Agent, *fakeRecorder) {
+		{name: "done", reason: "done", sessionID: "parent-sess-sub-1", setup: func(t *testing.T) (*Agent, *fakeRecorder) {
+			a := buildSpawnParent(t, oneTextTurnClient("done"), t.TempDir())
+			return a, a.Frontend.(*fakeRecorder)
+		}},
+		{name: "stopped", reason: "stopped", sessionID: "parent-sub-1", setup: func(t *testing.T) (*Agent, *fakeRecorder) {
 			fe := &fakeRecorder{approval: guard.ApprovalDecision{Outcome: guard.Deny}}
 			client := &fakeClient{sequences: [][]common.StreamEvent{shellCallTurn("working on it")}}
 			return spawnAgentWith(t, client, fe, compileDenyGuard(t, fe)), fe
 		}},
-		{"error", "error", func(t *testing.T) (*Agent, *fakeRecorder) {
+		{name: "error", reason: "error", sessionID: "parent-sub-1", setup: func(t *testing.T) (*Agent, *fakeRecorder) {
 			fe := &fakeRecorder{}
 			client := &failSecondClient{first: shellCallTurn("x")}
+			return spawnAgentWith(t, client, fe, compileYoloGuard(t)), fe
+		}},
+		{name: "cancelled", reason: "cancelled", sessionID: "parent-sub-1", wantErr: true, cancel: true, setup: func(t *testing.T) (*Agent, *fakeRecorder) {
+			bgCtx, bgCancel := context.WithCancel(context.Background())
+			t.Cleanup(bgCancel)
+			fe := &fakeRecorder{}
+			client := &blockingClient{firstDelta: "partial", bgCtx: bgCtx}
 			return spawnAgentWith(t, client, fe, compileYoloGuard(t)), fe
 		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			a, fe := tc.setup(t)
-			if _, _, err := a.Spawn(context.Background(), "task", "", ""); err != nil {
-				t.Fatalf("Spawn: %v", err)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tc.cancel {
+				go func() {
+					time.Sleep(20 * time.Millisecond)
+					cancel()
+				}()
+			}
+			_, _, err := a.Spawn(ctx, "task", "", "")
+			if tc.wantErr != (err != nil) {
+				t.Fatalf("Spawn error = %v, wantErr %v", err, tc.wantErr)
 			}
 			found := false
 			for _, ev := range fe.events {
 				if ev.Kind == EventSessionEnded {
 					found = true
+					if ev.SessionID != tc.sessionID {
+						t.Errorf("EventSessionEnded.SessionID = %q, want %q", ev.SessionID, tc.sessionID)
+					}
 					if ev.EndReason != tc.reason {
 						t.Errorf("event EndReason = %q, want %q", ev.EndReason, tc.reason)
 					}
 				}
 			}
 			if !found {
-				t.Fatal("no EventSessionEnded")
+				t.Fatalf("no EventSessionEnded; got kinds: %v", eventKinds(fe.events))
 			}
-			var file string
-			_ = filepath.Walk(filepath.Join(a.Home, "sessions"), func(p string, info os.FileInfo, _ error) error {
-				if info != nil && strings.HasSuffix(p, ".jsonl") {
-					file = p
-				}
-				return nil
-			})
-			lines := readJSONLLines(t, file)
+			lines := readJSONLLines(t, childJSONL(t, a.Home))
 			last := lines[len(lines)-1]
-			var reason string
-			var typ string
-			_ = json.Unmarshal(last["type"], &typ)
-			_ = json.Unmarshal(last["reason"], &reason)
-			if typ != "session_end" || reason != tc.reason {
+			if typ, reason := jsonString(last, "type"), jsonString(last, "reason"); typ != "session_end" || reason != tc.reason {
 				t.Errorf("last line type=%q reason=%q, want session_end/%q (%v)", typ, reason, tc.reason, last)
 			}
 		})
@@ -1009,7 +683,7 @@ func TestSpawnEndReasons(t *testing.T) {
 
 // spawnParentWithWriter builds a parent agent with a real parent writer and
 // a client that records the system prompt and messages of every request.
-func spawnParentWithWriter(t *testing.T, home string, client *capturingClient) (*Agent, string) {
+func spawnParentWithWriter(t *testing.T, home string, client *fakeClient) (*Agent, string) {
 	t.Helper()
 	parentPath := filepath.Join(home, "parent.jsonl")
 	pw, err := session.OpenWriter(parentPath)
@@ -1051,11 +725,7 @@ func lineTypes(lines []map[string]json.RawMessage) []string {
 
 func TestSpawnResume(t *testing.T) {
 	home := t.TempDir()
-	var reqs []common.Request
-	client := &capturingClient{
-		fakeClient: &fakeClient{sequences: textTurns("first answer", "second answer")},
-		onStream:   func(r common.Request) { reqs = append(reqs, r) },
-	}
+	client := &fakeClient{sequences: textTurns("first answer", "second answer")}
 	a, parentPath := spawnParentWithWriter(t, home, client)
 
 	ctx1 := tools.WithToolUseID(context.Background(), "tu1")
@@ -1071,13 +741,13 @@ func TestSpawnResume(t *testing.T) {
 		t.Errorf("text = %q", text)
 	}
 
-	if len(reqs) != 2 {
-		t.Fatalf("requests = %d, want 2", len(reqs))
+	if len(client.requests) != 2 {
+		t.Fatalf("requests = %d, want 2", len(client.requests))
 	}
-	if reqs[1].System != "be brief" {
-		t.Errorf("resumed system prompt = %q, want %q", reqs[1].System, "be brief")
+	if client.requests[1].System != "be brief" {
+		t.Errorf("resumed system prompt = %q, want %q", client.requests[1].System, "be brief")
 	}
-	msgs := reqs[1].Messages
+	msgs := client.requests[1].Messages
 	if len(msgs) != 3 {
 		t.Fatalf("resumed request has %d messages, want 3: %+v", len(msgs), msgs)
 	}
@@ -1159,25 +829,6 @@ func TestSpawnNewWithoutSystemPromptOmitsIt(t *testing.T) {
 	}
 }
 
-func TestSpawnResumeDefaultSystemPrompt(t *testing.T) {
-	home := t.TempDir()
-	var reqs []common.Request
-	client := &capturingClient{
-		fakeClient: &fakeClient{sequences: textTurns("a", "b")},
-		onStream:   func(r common.Request) { reqs = append(reqs, r) },
-	}
-	a, _ := spawnParentWithWriter(t, home, client)
-	if _, _, err := a.Spawn(context.Background(), "t", "", ""); err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
-	if _, _, err := a.Spawn(context.Background(), "more", "", "parent-sess-sub-1"); err != nil {
-		t.Fatalf("resume: %v", err)
-	}
-	if len(reqs) != 2 || reqs[1].System != "parent system" {
-		t.Errorf("resumed system = %q, want parent system", reqs[len(reqs)-1].System)
-	}
-}
-
 func TestSpawnResumeUnknownID(t *testing.T) {
 	home := t.TempDir()
 	client := &fakeClient{sequences: textTurns("other child")}
@@ -1205,7 +856,7 @@ func TestSpawnResumeUnknownID(t *testing.T) {
 
 func TestSpawnResumeModelChange(t *testing.T) {
 	home := t.TempDir()
-	client := &capturingClient{fakeClient: &fakeClient{sequences: textTurns("a", "b")}}
+	client := &fakeClient{sequences: textTurns("a", "b")}
 	a, _ := spawnParentWithWriter(t, home, client)
 	if _, _, err := a.Spawn(context.Background(), "t", "", ""); err != nil {
 		t.Fatalf("Spawn: %v", err)
@@ -1245,7 +896,7 @@ func TestSpawnResumeModelChange(t *testing.T) {
 
 func TestSpawnResumeSameModelNoModelChange(t *testing.T) {
 	home := t.TempDir()
-	client := &capturingClient{fakeClient: &fakeClient{sequences: textTurns("a", "b")}}
+	client := &fakeClient{sequences: textTurns("a", "b")}
 	a, _ := spawnParentWithWriter(t, home, client)
 	if _, _, err := a.Spawn(context.Background(), "t", "", ""); err != nil {
 		t.Fatalf("Spawn: %v", err)
@@ -1318,14 +969,10 @@ func TestSpawnResumeEmptyReply(t *testing.T) {
 }
 
 func TestSpawnResumeAfterStop(t *testing.T) {
-	var reqs []common.Request
-	client := &capturingClient{
-		fakeClient: &fakeClient{sequences: [][]common.StreamEvent{
-			shellCallTurn("working on it"),
-			{{Kind: common.EventTextDelta, TextDelta: "resumed reply"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
-		}},
-		onStream: func(r common.Request) { reqs = append(reqs, r) },
-	}
+	client := &fakeClient{sequences: [][]common.StreamEvent{
+		shellCallTurn("working on it"),
+		{{Kind: common.EventTextDelta, TextDelta: "resumed reply"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
+	}}
 	fe := &fakeRecorder{approval: guard.ApprovalDecision{Outcome: guard.Deny}}
 	a := spawnAgentWith(t, client, fe, compileDenyGuard(t, fe))
 	text, _, err := a.Spawn(context.Background(), "t", "", "")
@@ -1340,10 +987,10 @@ func TestSpawnResumeAfterStop(t *testing.T) {
 	if !strings.HasPrefix(text, "resumed reply\n\n[subagent parent-sub-1.") {
 		t.Errorf("text = %q", text)
 	}
-	if len(reqs) != 2 {
-		t.Fatalf("requests = %d, want 2", len(reqs))
+	if len(client.requests) != 2 {
+		t.Fatalf("requests = %d, want 2", len(client.requests))
 	}
-	msgs := reqs[1].Messages
+	msgs := client.requests[1].Messages
 	if len(msgs) != 4 {
 		t.Fatalf("resumed request has %d messages, want 4 (task, tool_use, tool result, more): %+v", len(msgs), msgs)
 	}
@@ -1371,28 +1018,20 @@ func TestSpawnResumeAfterStop(t *testing.T) {
 
 func TestSpawnOverrideReplacesIdentityOnly(t *testing.T) {
 	home := t.TempDir()
-	var reqs []common.Request
-	client := &capturingClient{
-		fakeClient: &fakeClient{sequences: textTurns("ok")},
-		onStream:   func(r common.Request) { reqs = append(reqs, r) },
-	}
+	client := &fakeClient{sequences: textTurns("ok")}
 	a, _ := spawnParentWithWriter(t, home, client)
 	a.Prompt = sysprompt.Prompt{Identity: "parent id", Tools: "T", Append: "A"}
 	if _, _, err := a.Spawn(context.Background(), "task", "child id", ""); err != nil {
 		t.Fatalf("Spawn: %v", err)
 	}
-	if len(reqs) != 1 || reqs[0].System != "child id\n\nT\n\nA" {
-		t.Errorf("child system = %q, want %q", reqs[len(reqs)-1].System, "child id\n\nT\n\nA")
+	if len(client.requests) != 1 || client.requests[0].System != "child id\n\nT\n\nA" {
+		t.Errorf("child system = %q, want %q", client.requests[len(client.requests)-1].System, "child id\n\nT\n\nA")
 	}
 }
 
 func TestResumeNoOverrideUsesParentPrompt(t *testing.T) {
 	home := t.TempDir()
-	var reqs []common.Request
-	client := &capturingClient{
-		fakeClient: &fakeClient{sequences: textTurns("a", "b")},
-		onStream:   func(r common.Request) { reqs = append(reqs, r) },
-	}
+	client := &fakeClient{sequences: textTurns("a", "b")}
 	a, _ := spawnParentWithWriter(t, home, client)
 	if _, _, err := a.Spawn(context.Background(), "t", "", ""); err != nil {
 		t.Fatalf("Spawn: %v", err)
@@ -1402,18 +1041,14 @@ func TestResumeNoOverrideUsesParentPrompt(t *testing.T) {
 	if _, _, err := a.Spawn(context.Background(), "more", "", "parent-sess-sub-1"); err != nil {
 		t.Fatalf("resume: %v", err)
 	}
-	if len(reqs) != 2 || reqs[1].System != "parent id\n\nnew rule" {
-		t.Errorf("resumed system = %q, want %q", reqs[len(reqs)-1].System, "parent id\n\nnew rule")
+	if len(client.requests) != 2 || client.requests[1].System != "parent id\n\nnew rule" {
+		t.Errorf("resumed system = %q, want %q", client.requests[len(client.requests)-1].System, "parent id\n\nnew rule")
 	}
 }
 
 func TestResumeKeepsSavedIdentityOverride(t *testing.T) {
 	home := t.TempDir()
-	var reqs []common.Request
-	client := &capturingClient{
-		fakeClient: &fakeClient{sequences: textTurns("a", "b")},
-		onStream:   func(r common.Request) { reqs = append(reqs, r) },
-	}
+	client := &fakeClient{sequences: textTurns("a", "b")}
 	a, _ := spawnParentWithWriter(t, home, client)
 	a.Prompt = sysprompt.Prompt{Identity: "parent id", Append: "A"}
 	if _, _, err := a.Spawn(context.Background(), "t", "child id", ""); err != nil {
@@ -1422,7 +1057,7 @@ func TestResumeKeepsSavedIdentityOverride(t *testing.T) {
 	if _, _, err := a.Spawn(context.Background(), "more", "", "parent-sess-sub-1"); err != nil {
 		t.Fatalf("resume: %v", err)
 	}
-	if len(reqs) != 2 || reqs[1].System != "child id\n\nA" {
-		t.Errorf("resumed system = %q, want %q", reqs[len(reqs)-1].System, "child id\n\nA")
+	if len(client.requests) != 2 || client.requests[1].System != "child id\n\nA" {
+		t.Errorf("resumed system = %q, want %q", client.requests[len(client.requests)-1].System, "child id\n\nA")
 	}
 }

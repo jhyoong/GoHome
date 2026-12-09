@@ -13,6 +13,19 @@ func textMsg(role common.Role, text string) common.Message {
 	return common.Message{Role: role, Content: []common.Block{{Kind: common.BlockText, Text: text}}}
 }
 
+// chat returns text messages that alternate user, assistant, starting with user.
+func chat(texts ...string) []common.Message {
+	msgs := make([]common.Message, len(texts))
+	for i, text := range texts {
+		role := common.RoleUser
+		if i%2 == 1 {
+			role = common.RoleAssistant
+		}
+		msgs[i] = textMsg(role, text)
+	}
+	return msgs
+}
+
 // longRunHistory is enough history for a summary of "summary" to be accepted.
 func longRunHistory() []common.Message {
 	h := compactRunHistory()
@@ -128,7 +141,7 @@ func TestCompactNow(t *testing.T) {
 		if last.Kind != EventRunDone {
 			t.Errorf("last event = %s, want run_done", last.Kind)
 		}
-		if !hasEvent(fe, EventCompacted) {
+		if fe.count(EventCompacted) == 0 {
 			t.Error("no compacted event")
 		}
 	})
@@ -169,15 +182,6 @@ func TestCompactNow(t *testing.T) {
 type errString string
 
 func (e errString) Error() string { return string(e) }
-
-func hasEvent(fe *fakeRecorder, kind EventKind) bool {
-	for _, ev := range fe.events {
-		if ev.Kind == kind {
-			return true
-		}
-	}
-	return false
-}
 
 func noticeWith(fe *fakeRecorder, text string) int {
 	n := 0

@@ -30,12 +30,10 @@ func TestTurn_ChannelClosedWithoutTurnDone(t *testing.T) {
 	if len(sess.History) != 0 {
 		t.Errorf("sess.History length: got %d, want 0", len(sess.History))
 	}
-	for _, ev := range fe.events {
-		if ev.Kind == EventTurnDone {
-			t.Error("unexpected EventTurnDone for a stream that ended early")
-		}
+	if fe.count(EventTurnDone) > 0 {
+		t.Error("unexpected EventTurnDone for a stream that ended early")
 	}
-	if n, _ := countErrorEvents(fe); n != 1 {
+	if n := fe.count(EventError); n != 1 {
 		t.Errorf("EventError count: got %d, want 1", n)
 	}
 }
@@ -110,11 +108,7 @@ func TestRun_InvalidToolJSONNotExecuted(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "retrying"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	var requests []common.Request
-	client := &capturingClient{
-		fakeClient: &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}},
-		onStream:   func(r common.Request) { requests = append(requests, r) },
-	}
+	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
 
 	count := 0
 	reg := tools.NewRegistry()
@@ -154,10 +148,10 @@ func TestRun_InvalidToolJSONNotExecuted(t *testing.T) {
 		t.Error("no EventToolResult for tc1")
 	}
 
-	if len(requests) != 2 {
-		t.Fatalf("requests: got %d, want 2", len(requests))
+	if len(client.requests) != 2 {
+		t.Fatalf("requests: got %d, want 2", len(client.requests))
 	}
-	for _, m := range requests[1].Messages {
+	for _, m := range client.requests[1].Messages {
 		for _, b := range m.Content {
 			if b.Kind == common.BlockToolUse && !json.Valid([]byte(b.InputJSON)) {
 				t.Errorf("next request holds invalid tool input %q", b.InputJSON)
@@ -197,104 +191,63 @@ func (c *cancelMidStreamClient) Stream(ctx context.Context, _ common.Request) (<
 	return ch, nil
 }
 
-// TestCompact_CancelMidStreamKeepsHistory verifies that cancelling during
-// compaction leaves the history unchanged and writes no Compaction event.
-func TestCompact_CancelMidStreamKeepsHistory(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	client := &cancelMidStreamClient{cancel: cancel}
-	fe := &fakeRecorder{}
-	a, sess, w := newTestAgent(t, client, fe)
+// TestCompact_StreamErrorKeepsHistory verifies that a compaction whose stream
+// is cancelled mid-way, or closes without EventTurnDone while ctx is still
+// live, is an error, leaves the history unchanged and writes no Compaction
+// event.
+func TestCompact_StreamErrorKeepsHistory(t *testing.T) {
+	tests := []struct {
+		name    string
+		client  func(cancel context.CancelFunc) common.Client
+		wantErr func(error) bool
+	}{
+		{
+			name:    "cancel mid stream",
+			client:  func(cancel context.CancelFunc) common.Client { return &cancelMidStreamClient{cancel: cancel} },
+			wantErr: func(err error) bool { return err != nil },
+		},
+		{
+			name: "stream ends early",
+			client: func(context.CancelFunc) common.Client {
+				events := []common.StreamEvent{{Kind: common.EventTextDelta, TextDelta: "partial summary"}}
+				return &fakeClient{sequences: [][]common.StreamEvent{events}}
+			},
+			wantErr: func(err error) bool { return errors.Is(err, common.ErrStreamEndedEarly) },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			fe := &fakeRecorder{}
+			a, sess, w := newTestAgent(t, tt.client(cancel), fe)
 
-	sess.History = []common.Message{
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "first"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "second"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply2"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "third"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply3"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "fourth"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply4"}}},
-	}
-	orig := make([]common.Message, len(sess.History))
-	copy(orig, sess.History)
+			sess.History = chat("first", "reply", "second", "reply2", "third", "reply3", "fourth", "reply4")
+			orig := make([]common.Message, len(sess.History))
+			copy(orig, sess.History)
 
-	if err := a.compact(ctx, sess, false); err == nil {
-		t.Fatal("expected error from cancelled compact, got nil")
-	}
+			if err := a.compact(ctx, sess, false); !tt.wantErr(err) {
+				t.Fatalf("compact error = %v, not the expected error", err)
+			}
 
-	if len(sess.History) != len(orig) {
-		t.Fatalf("history length: got %d, want %d", len(sess.History), len(orig))
-	}
-	for i := range orig {
-		if sess.History[i].Content[0].Text != orig[i].Content[0].Text {
-			t.Errorf("History[%d] = %q, want %q", i, sess.History[i].Content[0].Text, orig[i].Content[0].Text)
-		}
-	}
-	for _, ev := range fe.events {
-		if ev.Kind == EventCompacted {
-			t.Error("unexpected EventCompacted")
-		}
-	}
+			if len(sess.History) != len(orig) {
+				t.Fatalf("history length: got %d, want %d", len(sess.History), len(orig))
+			}
+			for i := range orig {
+				if sess.History[i].Content[0].Text != orig[i].Content[0].Text {
+					t.Errorf("History[%d] = %q, want %q", i, sess.History[i].Content[0].Text, orig[i].Content[0].Text)
+				}
+			}
+			if fe.count(EventCompacted) > 0 {
+				t.Error("unexpected EventCompacted")
+			}
 
-	path := filepath.Join(sess.CWD(), "session.jsonl")
-	for _, m := range readJSONLEvents(t, w, path) {
-		var typ string
-		_ = json.Unmarshal(m["type"], &typ)
-		if typ == "compaction" {
-			t.Error("Compaction event was written")
-		}
-	}
-}
-
-// TestCompact_StreamEndsEarlyKeepsHistory verifies that a compaction stream
-// that closes without EventTurnDone, while ctx is still live, is an error,
-// leaves the history unchanged and writes no Compaction event.
-func TestCompact_StreamEndsEarlyKeepsHistory(t *testing.T) {
-	events := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "partial summary"},
-	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
-	fe := &fakeRecorder{}
-	a, sess, w := newTestAgent(t, client, fe)
-
-	sess.History = []common.Message{
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "first"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "second"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply2"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "third"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply3"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "fourth"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply4"}}},
-	}
-	orig := make([]common.Message, len(sess.History))
-	copy(orig, sess.History)
-
-	if err := a.compact(context.Background(), sess, false); !errors.Is(err, common.ErrStreamEndedEarly) {
-		t.Fatalf("compact error = %v, want common.ErrStreamEndedEarly", err)
-	}
-
-	if len(sess.History) != len(orig) {
-		t.Fatalf("history length: got %d, want %d", len(sess.History), len(orig))
-	}
-	for i := range orig {
-		if sess.History[i].Content[0].Text != orig[i].Content[0].Text {
-			t.Errorf("History[%d] = %q, want %q", i, sess.History[i].Content[0].Text, orig[i].Content[0].Text)
-		}
-	}
-	for _, ev := range fe.events {
-		if ev.Kind == EventCompacted {
-			t.Error("unexpected EventCompacted")
-		}
-	}
-
-	path := filepath.Join(sess.CWD(), "session.jsonl")
-	for _, m := range readJSONLEvents(t, w, path) {
-		var typ string
-		_ = json.Unmarshal(m["type"], &typ)
-		if typ == "compaction" {
-			t.Error("Compaction event was written")
-		}
+			path := filepath.Join(sess.CWD(), "session.jsonl")
+			for _, m := range readJSONLEvents(t, w, path) {
+				if jsonString(m, "type") == "compaction" {
+					t.Error("Compaction event was written")
+				}
+			}
+		})
 	}
 }

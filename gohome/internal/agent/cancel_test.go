@@ -54,11 +54,7 @@ func TestRun_CancelMidTurn(t *testing.T) {
 	sess := session.NewSession("sess-cancel", t.TempDir(), "model", "anthropic")
 	fe := &fakeRecorder{}
 
-	wl, err := guardCompileEmpty(t)
-	if err != nil {
-		t.Fatalf("guard compile: %v", err)
-	}
-	g := guardNewYolo(wl)
+	g := compileYoloGuard(t)
 
 	a := &Agent{
 		Tools:    tools.NewRegistry(),
@@ -76,7 +72,7 @@ func TestRun_CancelMidTurn(t *testing.T) {
 		cancel()
 	}()
 
-	err = a.Run(ctx, sess)
+	err := a.Run(ctx, sess)
 	if err != context.Canceled {
 		t.Errorf("Run error: got %v, want context.Canceled", err)
 	}
@@ -91,18 +87,6 @@ func TestRun_CancelMidTurn(t *testing.T) {
 	if !sawCancelledTurnDone {
 		t.Errorf("frontend did not receive EventTurnDone{StopReason:'cancelled'}; events: %+v", fe.events)
 	}
-}
-
-// guardCompileEmpty is a local helper to avoid importing guard test helpers.
-func guardCompileEmpty(t *testing.T) (*guard.Whitelist, error) {
-	t.Helper()
-	return guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-}
-
-func guardNewYolo(wl *guard.Whitelist) *guard.Guard {
-	g := guard.NewGuard(wl, nil, nil)
-	g.SetYolo(true)
-	return g
 }
 
 // cancellingTool cancels the run context when executed and counts its runs.
@@ -218,9 +202,7 @@ func TestRun_CancelDuringCompaction(t *testing.T) {
 	if len(sess.History) != before {
 		t.Errorf("history length: got %d, want %d", len(sess.History), before)
 	}
-	for _, ev := range fe.events {
-		if ev.Kind == EventNotice {
-			t.Errorf("unexpected notice %q: a cancel is not a compaction failure", ev.Notice)
-		}
+	if ev, ok := fe.first(EventNotice); ok {
+		t.Errorf("unexpected notice %q: a cancel is not a compaction failure", ev.Notice)
 	}
 }

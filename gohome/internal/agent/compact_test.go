@@ -13,59 +13,31 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-func TestShouldCompact_Disabled(t *testing.T) {
-	cfg := CompactConfig{Enabled: false, Mode: "percentage", TriggerPct: 0.80}
-	usage := common.Usage{InputTokens: 90000, OutputTokens: 5000}
-	if cfg.shouldCompact(usage, 100000) {
-		t.Error("shouldCompact returned true when disabled")
+func TestShouldCompact(t *testing.T) {
+	pct := CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.80}
+	leftover := CompactConfig{Enabled: true, Mode: "leftover", Leftover: 32000}
+	tests := []struct {
+		name   string
+		cfg    CompactConfig
+		usage  common.Usage
+		window int
+		want   bool
+	}{
+		{"disabled", CompactConfig{Enabled: false, Mode: "percentage", TriggerPct: 0.80}, common.Usage{InputTokens: 90000, OutputTokens: 5000}, 100000, false},
+		{"percentage below", pct, common.Usage{InputTokens: 70000, OutputTokens: 5000}, 100000, false},
+		{"percentage above", pct, common.Usage{InputTokens: 75000, OutputTokens: 10000}, 100000, true},
+		{"percentage exact", pct, common.Usage{InputTokens: 75000, OutputTokens: 5000}, 100000, true},
+		{"leftover enough remains", leftover, common.Usage{InputTokens: 80000, OutputTokens: 10000}, 128000, false},
+		{"leftover below", leftover, common.Usage{InputTokens: 90000, OutputTokens: 10000}, 128000, true},
+		{"zero context window", pct, common.Usage{InputTokens: 90000, OutputTokens: 5000}, 0, false},
+		{"counts cache tokens", pct, common.Usage{InputTokens: 1000, OutputTokens: 1000, CacheReadTokens: 70000, CacheWriteTokens: 10000}, 100000, true},
 	}
-}
-
-func TestShouldCompact_Percentage_Below(t *testing.T) {
-	cfg := CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.80}
-	usage := common.Usage{InputTokens: 70000, OutputTokens: 5000}
-	if cfg.shouldCompact(usage, 100000) {
-		t.Error("shouldCompact returned true below threshold")
-	}
-}
-
-func TestShouldCompact_Percentage_Above(t *testing.T) {
-	cfg := CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.80}
-	usage := common.Usage{InputTokens: 75000, OutputTokens: 10000}
-	if !cfg.shouldCompact(usage, 100000) {
-		t.Error("shouldCompact returned false above threshold")
-	}
-}
-
-func TestShouldCompact_Percentage_Exact(t *testing.T) {
-	cfg := CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.80}
-	usage := common.Usage{InputTokens: 75000, OutputTokens: 5000}
-	if !cfg.shouldCompact(usage, 100000) {
-		t.Error("shouldCompact returned false at exact threshold")
-	}
-}
-
-func TestShouldCompact_Leftover_Above(t *testing.T) {
-	cfg := CompactConfig{Enabled: true, Mode: "leftover", Leftover: 32000}
-	usage := common.Usage{InputTokens: 80000, OutputTokens: 10000}
-	if cfg.shouldCompact(usage, 128000) {
-		t.Error("shouldCompact returned true when enough tokens remain")
-	}
-}
-
-func TestShouldCompact_Leftover_Below(t *testing.T) {
-	cfg := CompactConfig{Enabled: true, Mode: "leftover", Leftover: 32000}
-	usage := common.Usage{InputTokens: 90000, OutputTokens: 10000}
-	if !cfg.shouldCompact(usage, 128000) {
-		t.Error("shouldCompact returned false when tokens below leftover")
-	}
-}
-
-func TestShouldCompact_ZeroContextWindow(t *testing.T) {
-	cfg := CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.80}
-	usage := common.Usage{InputTokens: 90000, OutputTokens: 5000}
-	if cfg.shouldCompact(usage, 0) {
-		t.Error("shouldCompact returned true with zero context window")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.cfg.shouldCompact(tt.usage, tt.window); got != tt.want {
+				t.Errorf("shouldCompact = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -81,16 +53,7 @@ func TestCompact_KeepsRecentMessages(t *testing.T) {
 
 	// 8 messages: 2 prefix + 2 to summarize + 4 recent. The summarized
 	// messages are longer than the summary, so it is applied.
-	sess.History = []common.Message{
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "first"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "second message with some detail"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply2 with some detail"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "third"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply3"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "fourth"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply4"}}},
-	}
+	sess.History = chat("first", "reply", "second message with some detail", "reply2 with some detail", "third", "reply3", "fourth", "reply4")
 
 	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact: %v", err)
@@ -195,28 +158,38 @@ func TestCompact_DoesNotSplitToolPair(t *testing.T) {
 	}
 }
 
-func TestCompact_TooShortNoop(t *testing.T) {
-	client := &fakeClient{}
-	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, client, fe)
-
-	sess.History = []common.Message{
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hello"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}},
+// TestCompact_NothingToCompact covers histories too short to compact: the LLM
+// is not called and the history and events stay unchanged.
+func TestCompact_NothingToCompact(t *testing.T) {
+	tests := []struct {
+		name    string
+		history []common.Message
+	}{
+		{"too short", chat("hello", "hi")},
+		{"empty history", nil},
+		// 6 messages is below minRequired (7).
+		{"too few for prefix", chat("first", "reply", "second", "reply2", "third", "reply3")},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := &fakeClient{}
+			fe := &fakeRecorder{}
+			a, sess, _ := newTestAgent(t, client, fe)
+			sess.History = tt.history
 
-	if err := a.compact(context.Background(), sess, false); !errors.Is(err, errNothingToCompact) {
-		t.Fatalf("compact: got %v, want errNothingToCompact", err)
-	}
-
-	// Should not have called the LLM at all.
-	if client.callCount != 0 {
-		t.Errorf("client called %d times, want 0 (too short to compact)", client.callCount)
-	}
-
-	// History should be unchanged.
-	if len(sess.History) != 2 {
-		t.Errorf("history length changed: got %d, want 2", len(sess.History))
+			if err := a.compact(context.Background(), sess, false); !errors.Is(err, errNothingToCompact) {
+				t.Fatalf("compact: got %v, want errNothingToCompact", err)
+			}
+			if client.callCount != 0 {
+				t.Errorf("client called %d times, want 0", client.callCount)
+			}
+			if len(sess.History) != len(tt.history) {
+				t.Errorf("history length changed: got %d, want %d", len(sess.History), len(tt.history))
+			}
+			if len(fe.events) != 0 {
+				t.Errorf("expected no events, got %d", len(fe.events))
+			}
+		})
 	}
 }
 
@@ -230,16 +203,7 @@ func TestCompact_EmitsEvent(t *testing.T) {
 	a, sess, _ := newTestAgent(t, client, fe)
 
 	// 8 messages: 2 prefix + 2 to summarize + 4 recent
-	sess.History = []common.Message{
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "first"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "second"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply2"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "third"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply3"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "fourth"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply4"}}},
-	}
+	sess.History = chat("first", "reply", "second", "reply2", "third", "reply3", "fourth", "reply4")
 
 	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact: %v", err)
@@ -268,16 +232,7 @@ func TestCompact_ErrorFromStream(t *testing.T) {
 	a, sess, _ := newTestAgent(t, client, fe)
 
 	// 8 messages: 2 prefix + 2 to summarize + 4 recent
-	sess.History = []common.Message{
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "first"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "second"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply2"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "third"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply3"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "fourth"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply4"}}},
-	}
+	sess.History = chat("first", "reply", "second", "reply2", "third", "reply3", "fourth", "reply4")
 	origLen := len(sess.History)
 
 	err := a.compact(context.Background(), sess, false)
@@ -287,24 +242,6 @@ func TestCompact_ErrorFromStream(t *testing.T) {
 
 	if len(sess.History) != origLen {
 		t.Errorf("history length changed: got %d, want %d", len(sess.History), origLen)
-	}
-}
-
-func TestCompact_EmptyHistoryNoop(t *testing.T) {
-	fe := &fakeRecorder{}
-	client := &fakeClient{}
-	a, sess, _ := newTestAgent(t, client, fe)
-
-	sess.History = nil
-	if err := a.compact(context.Background(), sess, false); !errors.Is(err, errNothingToCompact) {
-		t.Fatalf("compact: got %v, want errNothingToCompact", err)
-	}
-
-	if len(fe.events) != 0 {
-		t.Errorf("expected no events, got %d", len(fe.events))
-	}
-	if client.callCount != 0 {
-		t.Errorf("client called %d times, want 0", client.callCount)
 	}
 }
 
@@ -319,16 +256,7 @@ func TestCompact_PreservesStablePrefix(t *testing.T) {
 	a, sess, _ := newTestAgent(t, client, fe)
 
 	// 8 messages: 2 prefix + 2 to summarize + 4 recent
-	sess.History = []common.Message{
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "initial prompt"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "initial response"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "middle question"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "middle answer"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "recent q1"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "recent a1"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "recent q2"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "recent a2"}}},
-	}
+	sess.History = chat("initial prompt", "initial response", "middle question", "middle answer", "recent q1", "recent a1", "recent q2", "recent a2")
 
 	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact: %v", err)
@@ -367,70 +295,6 @@ func TestCompact_PreservesStablePrefix(t *testing.T) {
 		got := sess.History[3+i].Content[0].Text
 		if got != want {
 			t.Errorf("recent[%d] = %q, want %q", i, got, want)
-		}
-	}
-}
-
-// capturingClient wraps fakeClient to capture the request sent to Stream.
-type capturingClient struct {
-	*fakeClient
-	onStream func(common.Request)
-}
-
-func (c *capturingClient) Stream(ctx context.Context, req common.Request) (<-chan common.StreamEvent, error) {
-	if c.onStream != nil {
-		c.onStream(req)
-	}
-	return c.fakeClient.Stream(ctx, req)
-}
-
-func TestCompact_StripsToolBlocks(t *testing.T) {
-	summaryText := "summary with tools"
-	events := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: summaryText},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
-
-	var capturedReq common.Request
-	client := &capturingClient{
-		fakeClient: &fakeClient{sequences: [][]common.StreamEvent{events}},
-		onStream:   func(req common.Request) { capturedReq = req },
-	}
-	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, client, fe)
-	a.State = NewSessionState(sess, a.State.Writer(), client)
-
-	sess.History = []common.Message{
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "first"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "run ls"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{
-			{Kind: common.BlockText, Text: "calling tool"},
-			{Kind: common.BlockToolUse, ToolUseID: "tc1", ToolName: "shell", InputJSON: `{"command":"ls"}`},
-		}},
-		{Role: common.RoleTool, Content: []common.Block{
-			{Kind: common.BlockToolResult, ToolUseID: "tc1", ResultText: "file1.go"},
-		}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "done"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "recent"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "recent reply"}}},
-	}
-
-	if err := a.compact(context.Background(), sess, false); err != nil {
-		t.Fatalf("compact: %v", err)
-	}
-
-	for i, msg := range capturedReq.Messages {
-		for j, block := range msg.Content {
-			if block.Kind == common.BlockToolUse {
-				t.Errorf("request message[%d].block[%d] is tool_use, should be stripped", i, j)
-			}
-			if block.Kind == common.BlockToolResult {
-				t.Errorf("request message[%d].block[%d] is tool_result, should be stripped", i, j)
-			}
-		}
-		if msg.Role == common.RoleTool {
-			t.Errorf("request message[%d] has RoleTool, should be converted", i)
 		}
 	}
 }
@@ -475,33 +339,6 @@ func TestCompact_PrefixEndsWithToolUse(t *testing.T) {
 				}
 			}
 		}
-	}
-}
-
-func TestCompact_TooFewForPrefix(t *testing.T) {
-	// 6 messages is below minRequired (7), so compact should be a no-op.
-	client := &fakeClient{}
-	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, client, fe)
-
-	sess.History = []common.Message{
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "first"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "second"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply2"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "third"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply3"}}},
-	}
-
-	if err := a.compact(context.Background(), sess, false); !errors.Is(err, errNothingToCompact) {
-		t.Fatalf("compact: got %v, want errNothingToCompact", err)
-	}
-
-	if client.callCount != 0 {
-		t.Errorf("client called %d times, want 0 (too few messages for prefix-aware compact)", client.callCount)
-	}
-	if len(sess.History) != 6 {
-		t.Errorf("history length changed: got %d, want 6", len(sess.History))
 	}
 }
 
@@ -603,14 +440,6 @@ func assertNoOrphanToolResults(t *testing.T, history []common.Message) {
 	}
 }
 
-func TestShouldCompact_CountsCacheTokens(t *testing.T) {
-	cfg := CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.80}
-	usage := common.Usage{InputTokens: 1000, OutputTokens: 1000, CacheReadTokens: 70000, CacheWriteTokens: 10000}
-	if !cfg.shouldCompact(usage, 100000) {
-		t.Error("shouldCompact ignored cache tokens")
-	}
-}
-
 func TestCompact_RequestIsOneTranscript(t *testing.T) {
 	text := func(role common.Role, s string) common.Message {
 		return common.Message{Role: role, Content: []common.Block{{Kind: common.BlockText, Text: s}}}
@@ -664,11 +493,7 @@ func TestCompact_RequestIsOneTranscript(t *testing.T) {
 				{Kind: common.EventTextDelta, TextDelta: "summary"},
 				{Kind: common.EventTurnDone, StopReason: "end_turn"},
 			}
-			var capturedReq common.Request
-			client := &capturingClient{
-				fakeClient: &fakeClient{sequences: [][]common.StreamEvent{events}},
-				onStream:   func(req common.Request) { capturedReq = req },
-			}
+			client := &fakeClient{sequences: [][]common.StreamEvent{events}}
 			a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 			a.State = NewSessionState(sess, a.State.Writer(), client)
 
@@ -679,7 +504,7 @@ func TestCompact_RequestIsOneTranscript(t *testing.T) {
 
 			// One user message: the old messages as a transcript, then the
 			// ask after the closing tag.
-			msgs := capturedReq.Messages
+			msgs := client.last().Messages
 			if len(msgs) != 1 || msgs[0].Role != common.RoleUser || len(msgs[0].Content) != 1 {
 				t.Fatalf("summary request = %+v, want one user message with one block", msgs)
 			}
@@ -948,12 +773,7 @@ func TestRun_CompactionErrorShowsNotice(t *testing.T) {
 	if err := a.Run(context.Background(), sess); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	var notices []string
-	for _, ev := range fe.events {
-		if ev.Kind == EventNotice {
-			notices = append(notices, ev.Notice)
-		}
-	}
+	notices := fe.notices()
 	if len(notices) != 1 || !strings.Contains(notices[0], "Compaction failed") || !strings.Contains(notices[0], "server said no") {
 		t.Errorf("notices = %q, want one compaction failure notice with the error", notices)
 	}

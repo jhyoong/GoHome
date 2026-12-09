@@ -61,18 +61,3 @@ func TestRun_PanicTool(t *testing.T) {
 		t.Errorf("frontend did not receive IsError EventToolResult for panicking tool")
 	}
 }
-
-// TestSafeExecute_Panic verifies the safeExecute helper directly.
-func TestSafeExecute_Panic(t *testing.T) {
-	tool := &fakeTool{name: "panicky", panics: true}
-	res, err := safeExecute(context.Background(), tool, nil)
-	if err != nil {
-		t.Errorf("safeExecute: unexpected err %v", err)
-	}
-	if !res.IsError {
-		t.Errorf("expected IsError=true")
-	}
-	if !strings.Contains(res.Content, "tool panicked") {
-		t.Errorf("expected 'tool panicked' in content, got %q", res.Content)
-	}
-}

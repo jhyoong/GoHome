@@ -159,69 +159,94 @@ func TestRun_ToolDispatch(t *testing.T) {
 	}
 }
 
-// TestRun_DeniedTool verifies that when the guard denies, the tool is NOT
-// executed, an IsError tool result is appended, and Run returns ErrToolDenied.
-func TestRun_DeniedTool(t *testing.T) {
-	turn1 := []common.StreamEvent{
-		{Kind: common.EventToolCallDone, ToolCallID: "tc-deny", ToolName: "fake", InputJSON: `{}`},
-		{Kind: common.EventTurnDone, StopReason: "tool_use"},
+// TestRun_Denied verifies each way the guard refuses a tool call: the tool is
+// NOT executed, an IsError tool result is appended, and Run either returns
+// ErrToolDenied (plain deny) or goes on to a second turn (steer, continue).
+func TestRun_Denied(t *testing.T) {
+	const steerMsg = "use X instead"
+	cases := []struct {
+		name       string
+		decision   guard.ApprovalDecision
+		stops      bool   // Run returns ErrToolDenied after one turn
+		wantResult string // expected tool result text, "" to skip the check
+	}{
+		{"unknown outcome", guard.ApprovalDecision{Outcome: ""}, true, ""},
+		{"deny", guard.ApprovalDecision{Outcome: guard.Deny}, true, ""},
+		{"deny steer", guard.ApprovalDecision{Outcome: guard.DenySteer, SteerMessage: steerMsg}, false, steerMsg},
+		{"deny continue", guard.ApprovalDecision{Outcome: guard.DenyContinue}, false, guard.DenyContinueMsg},
 	}
-	// No turn2 needed: Run should return ErrToolDenied before calling Stream again.
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1}}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// No second turn is needed for a plain deny: Run returns
+			// ErrToolDenied before calling Stream again.
+			client := shellCallClient("rm x")
+			executed := false
+			reg := tools.NewRegistry()
+			reg.Register(&trackingTool{
+				fakeTool: &fakeTool{name: "shell", content: "should-not-run"},
+				executed: &executed,
+			})
+			fe := &fakeRecorder{approval: tc.decision}
+			a, sess := newTestAgentWithGuard(t, client, fe, compileDenyGuard(t, fe), reg)
 
-	executed := false
-	tracked := &trackingTool{
-		fakeTool: &fakeTool{name: "fake", content: "should-not-run"},
-		executed: &executed,
-	}
-	reg := tools.NewRegistry()
-	reg.Register(tracked)
+			err := a.Run(context.Background(), sess)
+			if tc.stops {
+				if !errors.Is(err, ErrToolDenied) {
+					t.Fatalf("Run: got %v, want ErrToolDenied", err)
+				}
+				var de *DeniedError
+				if !errors.As(err, &de) {
+					t.Fatalf("errors.As DeniedError failed: %v", err)
+				}
+				if de.Tool != "shell" || de.Summary != "rm x" {
+					t.Errorf("DeniedError = %+v", de)
+				}
+				want := `tool call denied by user: shell "rm x"`
+				if err.Error() != want {
+					t.Errorf("Error() = %q, want %q", err.Error(), want)
+				}
+			} else if err != nil {
+				t.Fatalf("Run: got %v, want nil", err)
+			}
 
-	fe := &fakeRecorder{
-		approval: guard.ApprovalDecision{Outcome: ""},
-	}
-	g := compileDenyGuard(t, fe)
-	a, sess := newTestAgentWithGuard(t, client, fe, g, reg)
+			if executed {
+				t.Error("tool was executed despite being denied")
+			}
 
-	err := a.Run(context.Background(), sess)
-	if !errors.Is(err, ErrToolDenied) {
-		t.Fatalf("Run: got %v, want ErrToolDenied", err)
-	}
-
-	if executed {
-		t.Error("tool was executed despite being denied")
-	}
-
-	// The tool-result message must exist and be IsError.
-	var foundToolMsg bool
-	for _, msg := range sess.History {
-		if msg.Role == common.RoleTool {
-			foundToolMsg = true
-			for _, b := range msg.Content {
-				if !b.IsError {
-					t.Errorf("denied tool result block should have IsError=true")
+			// The tool-result message must exist and be IsError.
+			var found bool
+			for _, msg := range sess.History {
+				if msg.Role != common.RoleTool {
+					continue
+				}
+				for _, b := range msg.Content {
+					if b.ToolUseID != "tc1" {
+						continue
+					}
+					found = true
+					if !b.IsError {
+						t.Errorf("denied tool result block should have IsError=true")
+					}
+					if tc.wantResult != "" && b.ResultText != tc.wantResult {
+						t.Errorf("result = %q, want %q", b.ResultText, tc.wantResult)
+					}
 				}
 			}
-		}
-	}
-	if !foundToolMsg {
-		t.Errorf("no RoleTool message in history after denial")
-	}
+			if !found {
+				t.Errorf("no tool result block for tc1 in history after denial")
+			}
 
-	// Verify Run only called Stream once (did not proceed to a second turn).
-	if client.callCount != 1 {
-		t.Errorf("Stream call count: got %d, want 1", client.callCount)
-	}
-
-	// Frontend should have seen EventToolDenied.
-	var sawDenied bool
-	for _, ev := range fe.events {
-		if ev.Kind == EventToolDenied {
-			sawDenied = true
-		}
-	}
-	if !sawDenied {
-		t.Errorf("no EventToolDenied in frontend events")
+			wantCalls := 2
+			if tc.stops {
+				wantCalls = 1
+			}
+			if client.callCount != wantCalls {
+				t.Errorf("Stream call count: got %d, want %d", client.callCount, wantCalls)
+			}
+			if tc.stops && fe.count(EventToolDenied) == 0 {
+				t.Errorf("no EventToolDenied in frontend events")
+			}
+		})
 	}
 }
 
@@ -234,82 +259,6 @@ type trackingTool struct {
 func (tr *trackingTool) Execute(ctx context.Context, in json.RawMessage) (tools.Result, error) {
 	*tr.executed = true
 	return tr.fakeTool.Execute(ctx, in)
-}
-
-// TestRun_DenySteer verifies that when the guard returns DenySteer:
-//   - the tool is NOT executed
-//   - the synthesised tool_result has the steer message as content and IsError true
-//   - Run drives a second Turn (the fake client ends with end_turn on turn 2)
-func TestRun_DenySteer(t *testing.T) {
-	turn1 := []common.StreamEvent{
-		{Kind: common.EventToolCallDone, ToolCallID: "tc-steer", ToolName: "fake", InputJSON: `{}`},
-		{Kind: common.EventTurnDone, StopReason: "tool_use"},
-	}
-	turn2 := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "ok"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
-
-	executed := false
-	tracked := &trackingTool{
-		fakeTool: &fakeTool{name: "fake", content: "should-not-run"},
-		executed: &executed,
-	}
-	reg := tools.NewRegistry()
-	reg.Register(tracked)
-
-	const steerMsg = "use X instead"
-	fe := &fakeRecorder{
-		approval: guard.ApprovalDecision{
-			Outcome:      guard.DenySteer,
-			SteerMessage: steerMsg,
-		},
-	}
-	// Real (non-yolo) guard backed by the fakeRecorder as the guard frontend.
-	gfe := &guardFE{fe: fe}
-	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("guard.Compile: %v", err)
-	}
-	g := guard.NewGuard(wl, gfe, nil)
-
-	a, sess := newTestAgentWithGuard(t, client, fe, g, reg)
-
-	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-
-	if executed {
-		t.Error("tool was executed despite DenySteer")
-	}
-
-	// Find the RoleTool message and verify steer content + IsError.
-	var foundSteer bool
-	for _, msg := range sess.History {
-		if msg.Role != common.RoleTool {
-			continue
-		}
-		for _, b := range msg.Content {
-			if b.ToolUseID == "tc-steer" {
-				foundSteer = true
-				if !b.IsError {
-					t.Errorf("DenySteer result: IsError want true, got false")
-				}
-				if b.ResultText != steerMsg {
-					t.Errorf("DenySteer result: content = %q, want %q", b.ResultText, steerMsg)
-				}
-			}
-		}
-	}
-	if !foundSteer {
-		t.Errorf("no tool result block for tc-steer found in history")
-	}
-
-	// Verify Run called Stream twice (second turn end_turn).
-	if client.callCount != 2 {
-		t.Errorf("Stream call count: got %d, want 2", client.callCount)
-	}
 }
 
 // TestRun_MixedBatch verifies that when a batch has one approved and one
@@ -546,159 +495,114 @@ func compileDenylistGuard(t *testing.T, patterns []string) *guard.Guard {
 	return g
 }
 
-// TestRun_DenylistBlocksShellCommand verifies that when the denylist blocks a
-// shell command:
-//   - the tool is NOT executed
-//   - the tool result contains the DenyInfo message (not "denied by user")
-//   - Run does NOT return ErrToolDenied (agent can self-correct)
-//   - the agent continues to a second turn
-func TestRun_DenylistBlocksShellCommand(t *testing.T) {
-	turn1 := []common.StreamEvent{
-		{Kind: common.EventToolCallDone, ToolCallID: "tc-deny", ToolName: "shell", InputJSON: `{"command":"rm -rf /tmp/foo"}`},
+func toolUseTurn(id, tool, input string) []common.StreamEvent {
+	return []common.StreamEvent{
+		{Kind: common.EventToolCallDone, ToolCallID: id, ToolName: tool, InputJSON: input},
 		{Kind: common.EventTurnDone, StopReason: "tool_use"},
 	}
-	turn2 := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "ok I will not do that"},
+}
+
+func finalTurn(text string) []common.StreamEvent {
+	return []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: text},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
+}
 
-	executed := false
-	tracked := &trackingTool{
-		fakeTool: &fakeTool{name: "shell", content: "should-not-run"},
-		executed: &executed,
+// TestRun_Denylist verifies how the denylist treats tool calls:
+//   - a blocked shell command is NOT executed, its tool result carries the
+//     DenyInfo message (not "denied by user"), Run does NOT return
+//     ErrToolDenied and the agent continues to a second turn
+//   - a non-shell tool passes through even if a pattern would match its input
+//   - the agent self-corrects: a blocked command, then a safe one, then done
+func TestRun_Denylist(t *testing.T) {
+	cases := []struct {
+		name      string
+		tool      string
+		turns     [][]common.StreamEvent
+		blockedID string // tool call that must come back as a denylist refusal, "" for none
+		wantExec  int
+	}{
+		{
+			name:      "blocks shell command",
+			tool:      "shell",
+			turns:     [][]common.StreamEvent{toolUseTurn("tc-deny", "shell", `{"command":"rm -rf /tmp/foo"}`), finalTurn("ok I will not do that")},
+			blockedID: "tc-deny",
+			wantExec:  0,
+		},
+		{
+			name:     "non-shell passthrough",
+			tool:     "fake",
+			turns:    [][]common.StreamEvent{toolUseTurn("tc-ok", "fake", `{}`), finalTurn("done")},
+			wantExec: 1,
+		},
+		{
+			name: "agent self corrects",
+			tool: "shell",
+			turns: [][]common.StreamEvent{
+				toolUseTurn("tc-bad", "shell", `{"command":"rm -rf /tmp"}`),
+				toolUseTurn("tc-good", "shell", `{"command":"ls /tmp"}`),
+				finalTurn("here are the files"),
+			},
+			blockedID: "tc-bad",
+			wantExec:  1,
+		},
 	}
-	reg := tools.NewRegistry()
-	reg.Register(tracked)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &fakeClient{sequences: tc.turns}
+			execCount := 0
+			reg := tools.NewRegistry()
+			reg.Register(&countingTool{
+				fakeTool: &fakeTool{name: tc.tool, content: "tool ran"},
+				count:    &execCount,
+			})
+			fe := &fakeRecorder{}
+			g := compileDenylistGuard(t, []string{"rm -rf"})
+			a, sess := newTestAgentWithGuard(t, client, fe, g, reg)
 
-	fe := &fakeRecorder{}
-	g := compileDenylistGuard(t, []string{"rm -rf"})
-	a, sess := newTestAgentWithGuard(t, client, fe, g, reg)
+			if err := a.Run(context.Background(), sess); err != nil {
+				t.Fatalf("Run should succeed (denylist should not halt agent): %v", err)
+			}
 
-	err := a.Run(context.Background(), sess)
-	if err != nil {
-		t.Fatalf("Run should succeed (denylist should not halt agent): %v", err)
-	}
+			if execCount != tc.wantExec {
+				t.Errorf("tool execution count: got %d, want %d", execCount, tc.wantExec)
+			}
+			if client.callCount != len(tc.turns) {
+				t.Errorf("Stream call count: got %d, want %d", client.callCount, len(tc.turns))
+			}
 
-	if executed {
-		t.Error("shell tool was executed despite being denylisted")
-	}
-
-	// The tool result should contain the denylist info, not "denied by user".
-	var foundToolResult bool
-	for _, msg := range sess.History {
-		if msg.Role != common.RoleTool {
-			continue
-		}
-		for _, b := range msg.Content {
-			if b.ToolUseID == "tc-deny" {
-				foundToolResult = true
-				if !b.IsError {
-					t.Error("denylist result should have IsError=true")
+			if tc.blockedID != "" {
+				// The tool result should contain the denylist info, not "denied by user".
+				var found bool
+				for _, msg := range sess.History {
+					if msg.Role != common.RoleTool {
+						continue
+					}
+					for _, b := range msg.Content {
+						if b.ToolUseID != tc.blockedID {
+							continue
+						}
+						found = true
+						if !b.IsError {
+							t.Error("denylist result should have IsError=true")
+						}
+						if !strings.Contains(b.ResultText, "denylist") {
+							t.Errorf("result text should mention denylist, got: %q", b.ResultText)
+						}
+						if strings.Contains(b.ResultText, "denied by user") {
+							t.Errorf("result text should NOT say 'denied by user', got: %q", b.ResultText)
+						}
+					}
 				}
-				if !strings.Contains(b.ResultText, "denylist") {
-					t.Errorf("result text should mention denylist, got: %q", b.ResultText)
+				if !found {
+					t.Errorf("no tool result found for %s", tc.blockedID)
 				}
-				if strings.Contains(b.ResultText, "denied by user") {
-					t.Errorf("result text should NOT say 'denied by user', got: %q", b.ResultText)
+				if fe.count(EventToolDenied) > 0 {
+					t.Error("EventToolDenied should not be emitted for denylist rejections")
 				}
 			}
-		}
-	}
-	if !foundToolResult {
-		t.Error("no tool result found for tc-deny")
-	}
-
-	// Run should have called Stream twice (agent continued to turn 2).
-	if client.callCount != 2 {
-		t.Errorf("Stream call count: got %d, want 2", client.callCount)
-	}
-
-	// Frontend should NOT have seen EventToolDenied.
-	for _, ev := range fe.events {
-		if ev.Kind == EventToolDenied {
-			t.Error("EventToolDenied should not be emitted for denylist rejections")
-		}
-	}
-}
-
-// TestRun_DenylistNonShellPassthrough verifies that the denylist only checks
-// shell tool calls. A non-shell tool should pass through even if the denylist
-// has patterns that would match its input.
-func TestRun_DenylistNonShellPassthrough(t *testing.T) {
-	turn1 := []common.StreamEvent{
-		{Kind: common.EventToolCallDone, ToolCallID: "tc-ok", ToolName: "fake", InputJSON: `{}`},
-		{Kind: common.EventTurnDone, StopReason: "tool_use"},
-	}
-	turn2 := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "done"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
-
-	executed := false
-	tracked := &trackingTool{
-		fakeTool: &fakeTool{name: "fake", content: "tool ran"},
-		executed: &executed,
-	}
-	reg := tools.NewRegistry()
-	reg.Register(tracked)
-
-	fe := &fakeRecorder{}
-	g := compileDenylistGuard(t, []string{"rm -rf"})
-	a, sess := newTestAgentWithGuard(t, client, fe, g, reg)
-
-	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-
-	if !executed {
-		t.Error("non-shell tool should have been executed despite denylist")
-	}
-}
-
-// TestRun_DenylistAgentSelfCorrects verifies the full self-correction flow:
-// turn 1 requests a denylisted command (blocked), turn 2 requests a safe
-// command (allowed), turn 3 ends. The agent completes successfully.
-func TestRun_DenylistAgentSelfCorrects(t *testing.T) {
-	turn1 := []common.StreamEvent{
-		{Kind: common.EventToolCallDone, ToolCallID: "tc-bad", ToolName: "shell", InputJSON: `{"command":"rm -rf /tmp"}`},
-		{Kind: common.EventTurnDone, StopReason: "tool_use"},
-	}
-	turn2 := []common.StreamEvent{
-		{Kind: common.EventToolCallDone, ToolCallID: "tc-good", ToolName: "shell", InputJSON: `{"command":"ls /tmp"}`},
-		{Kind: common.EventTurnDone, StopReason: "tool_use"},
-	}
-	turn3 := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "here are the files"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2, turn3}}
-
-	execCount := 0
-	shellTool := &fakeTool{name: "shell", content: "file1.txt\nfile2.txt"}
-	reg := tools.NewRegistry()
-	reg.Register(&countingTool{
-		fakeTool: shellTool,
-		count:    &execCount,
-	})
-
-	fe := &fakeRecorder{}
-	g := compileDenylistGuard(t, []string{"rm -rf"})
-	a, sess := newTestAgentWithGuard(t, client, fe, g, reg)
-
-	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-
-	// The shell tool should have been executed exactly once (the safe command).
-	if execCount != 1 {
-		t.Errorf("shell tool execution count: got %d, want 1", execCount)
-	}
-
-	// Stream should have been called 3 times.
-	if client.callCount != 3 {
-		t.Errorf("Stream call count: got %d, want 3", client.callCount)
+		})
 	}
 }
 
@@ -804,20 +708,20 @@ func assertSteerDeliveredAfter(t *testing.T, events []Event, text string, after 
 	}
 }
 
-// TestRun_SteerMultiToolCorruption verifies that when a steer arrives between
-// two tool calls in a single turn, skip-results are synthesised for remaining
-// tools and the steer user message appears AFTER the complete RoleTool message.
-func TestRun_SteerMultiToolCorruption(t *testing.T) {
+// TestRun_SteerSkipsRemainingTools verifies that when a steer arrives between
+// two tool calls in a single turn:
+//   - skip-results are synthesised for the remaining tools and the steer user
+//     message appears AFTER the complete RoleTool message
+//   - the skipped call gets an EventToolResult and a persisted tool_result, so
+//     the JSONL has one tool_result per tool_use and the TUI clears the
+//     pending entry
+func TestRun_SteerSkipsRemainingTools(t *testing.T) {
 	turn1 := []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "fake", InputJSON: `{}`},
 		{Kind: common.EventToolCallDone, ToolCallID: "tc2", ToolName: "fake", InputJSON: `{}`},
 		{Kind: common.EventTurnDone, StopReason: "tool_use"},
 	}
-	turn2 := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "steered"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
+	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, finalTurn("steered")}}
 	steerCh := make(chan string, 1)
 	steerCh <- "stop and do X instead"
 
@@ -867,6 +771,30 @@ func TestRun_SteerMultiToolCorruption(t *testing.T) {
 	}
 	if sess.History[2].Content[0].Text != "stop and do X instead" {
 		t.Errorf("steer text = %q", sess.History[2].Content[0].Text)
+	}
+
+	skipEvents := 0
+	for _, ev := range fe.events {
+		if ev.Kind == EventToolResult && ev.ToolCallID == "tc2" {
+			skipEvents++
+			if ev.Result == nil || !ev.Result.IsError || ev.Result.Content != "not run: the user sent a new message before this call started. Read it, then call this tool again if it is still needed." {
+				t.Errorf("skip event result = %+v", ev.Result)
+			}
+		}
+	}
+	if skipEvents != 1 {
+		t.Errorf("EventToolResult for tc2 count = %d, want 1", skipEvents)
+	}
+
+	if err := a.State.Writer().Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(sess.CWD(), "session.jsonl"))
+	if err != nil {
+		t.Fatalf("read jsonl: %v", err)
+	}
+	if got := countToolResultLines(t, string(raw), "tc2"); got != 1 {
+		t.Errorf("tool_result lines for tc2 = %d, want 1\n%s", got, raw)
 	}
 }
 
@@ -918,58 +846,6 @@ func TestRun_SteerDuringTextOnlyTurn(t *testing.T) {
 	assertSteerDeliveredAfter(t, fe.events, "actually do Y instead", EventTurnDone)
 }
 
-// TestRun_SteerSkipPersistsToolResult verifies that tool calls skipped by a
-// steer get a persisted tool_result and an EventToolResult, so the JSONL has
-// one tool_result per tool_use and the TUI clears the pending entry.
-func TestRun_SteerSkipPersistsToolResult(t *testing.T) {
-	turn1 := []common.StreamEvent{
-		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "fake", InputJSON: `{}`},
-		{Kind: common.EventToolCallDone, ToolCallID: "tc2", ToolName: "fake", InputJSON: `{}`},
-		{Kind: common.EventTurnDone, StopReason: "tool_use"},
-	}
-	turn2 := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "ok"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
-	steerCh := make(chan string, 1)
-	steerCh <- "stop"
-
-	fe := &fakeRecorder{steerCh: steerCh}
-	reg := tools.NewRegistry()
-	reg.Register(&fakeTool{name: "fake", content: "ok"})
-	g := compileYoloGuard(t)
-	a, sess := newTestAgentWithGuard(t, client, fe, g, reg)
-
-	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-
-	skipEvents := 0
-	for _, ev := range fe.events {
-		if ev.Kind == EventToolResult && ev.ToolCallID == "tc2" {
-			skipEvents++
-			if ev.Result == nil || !ev.Result.IsError || ev.Result.Content != "not run: the user sent a new message before this call started. Read it, then call this tool again if it is still needed." {
-				t.Errorf("skip event result = %+v", ev.Result)
-			}
-		}
-	}
-	if skipEvents != 1 {
-		t.Errorf("EventToolResult for tc2 count = %d, want 1", skipEvents)
-	}
-
-	if err := a.State.Writer().Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	raw, err := os.ReadFile(filepath.Join(sess.CWD(), "session.jsonl"))
-	if err != nil {
-		t.Fatalf("read jsonl: %v", err)
-	}
-	if got := countToolResultLines(t, string(raw), "tc2"); got != 1 {
-		t.Errorf("tool_result lines for tc2 = %d, want 1\n%s", got, raw)
-	}
-}
-
 // A failed run adds an assistant marker after the unanswered message, keeps
 // it in history and persists it, so resume shows it and roles still alternate.
 func TestRun_FailedRunMarksHistory(t *testing.T) {
@@ -1002,9 +878,7 @@ func TestRun_FailedRunMarksHistory(t *testing.T) {
 			reg := tools.NewRegistry()
 			reg.Register(&fakeTool{name: "fake", content: "ok"})
 			a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), reg)
-			sess.History = []common.Message{
-				{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hello"}}},
-			}
+			sess.History = chat("hello")
 			a.State.Writer().Emit(session.SessionStart{ID: sess.ID, StartedAt: sess.StartedAt})
 			a.State.Writer().Emit(session.UserMessage{Content: sess.History[0].Content})
 
@@ -1048,9 +922,7 @@ func TestRun_FailedRunMarksHistory(t *testing.T) {
 func TestRun_CancelledRunNoMarker(t *testing.T) {
 	client := &fakeClient{sequences: [][]common.StreamEvent{{{Kind: common.EventTextDelta, TextDelta: "x"}}}}
 	a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), tools.NewRegistry())
-	sess.History = []common.Message{
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hello"}}},
-	}
+	sess.History = chat("hello")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := a.Run(ctx, sess); !errors.Is(err, context.Canceled) {
@@ -1094,59 +966,6 @@ func shellCallClient(cmd string) *fakeClient {
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
 	return &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
-}
-
-func TestRunDenyContinue(t *testing.T) {
-	client := shellCallClient("rm x")
-	reg := tools.NewRegistry()
-	reg.Register(&fakeTool{name: "shell", content: "should-not-run"})
-	fe := &fakeRecorder{approval: guard.ApprovalDecision{Outcome: guard.DenyContinue}}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileDenyGuard(t, fe), reg)
-
-	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatalf("Run: got %v, want nil", err)
-	}
-	var found bool
-	for _, msg := range sess.History {
-		for _, b := range msg.Content {
-			if msg.Role == common.RoleTool && b.ToolUseID == "tc1" {
-				found = true
-				if b.ResultText != guard.DenyContinueMsg || !b.IsError {
-					t.Errorf("result = %q isError=%v", b.ResultText, b.IsError)
-				}
-			}
-		}
-	}
-	if !found {
-		t.Error("no tool result found")
-	}
-	if client.callCount != 2 {
-		t.Errorf("Stream calls = %d, want 2", client.callCount)
-	}
-}
-
-func TestRunDenyStopReturnsDeniedError(t *testing.T) {
-	client := shellCallClient("rm x")
-	reg := tools.NewRegistry()
-	reg.Register(&fakeTool{name: "shell", content: "should-not-run"})
-	fe := &fakeRecorder{approval: guard.ApprovalDecision{Outcome: guard.Deny}}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileDenyGuard(t, fe), reg)
-
-	err := a.Run(context.Background(), sess)
-	if !errors.Is(err, ErrToolDenied) {
-		t.Fatalf("Run: got %v, want ErrToolDenied", err)
-	}
-	var de *DeniedError
-	if !errors.As(err, &de) {
-		t.Fatalf("errors.As DeniedError failed: %v", err)
-	}
-	if de.Tool != "shell" || de.Summary != "rm x" {
-		t.Errorf("DeniedError = %+v", de)
-	}
-	want := `tool call denied by user: shell "rm x"`
-	if err.Error() != want {
-		t.Errorf("Error() = %q, want %q", err.Error(), want)
-	}
 }
 
 func TestRunEmitsToolRefused(t *testing.T) {

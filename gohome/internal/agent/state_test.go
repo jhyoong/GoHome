@@ -41,7 +41,10 @@ func TestSwapWhileIdle(t *testing.T) {
 	sess2 := session.NewSession("s2", t.TempDir(), "m", "ep")
 	w2 := openTestWriter(t)
 
-	err := st.Swap("resume s2", func(_ *session.Session, _ *session.Writer) (*session.Session, *session.Writer, error) {
+	var capturedWriter *session.Writer
+	err := st.Swap("resume s2", func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
+		capturedWriter = oldWriter
+		oldWriter.Emit(session.SessionEnd{Reason: "switch"})
 		return sess2, w2, nil
 	})
 	if err != nil {
@@ -49,6 +52,9 @@ func TestSwapWhileIdle(t *testing.T) {
 	}
 	if st.Session().ID != "s2" {
 		t.Errorf("session = %q, want s2", st.Session().ID)
+	}
+	if capturedWriter != w1 {
+		t.Error("closure did not receive the old writer")
 	}
 	if st.Writer() != w2 {
 		t.Error("writer not updated")
@@ -84,7 +90,10 @@ func TestDrainPendingExecutesSwap(t *testing.T) {
 	sess2 := session.NewSession("s2", t.TempDir(), "m", "ep")
 	w2 := openTestWriter(t)
 
-	_ = st.Swap("resume s2", func(_ *session.Session, _ *session.Writer) (*session.Session, *session.Writer, error) {
+	var capturedWriter *session.Writer
+	_ = st.Swap("resume s2", func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
+		capturedWriter = oldWriter
+		oldWriter.Emit(session.SessionEnd{Reason: "switch"})
 		return sess2, w2, nil
 	})
 
@@ -99,6 +108,12 @@ func TestDrainPendingExecutesSwap(t *testing.T) {
 	}
 	if st.Session().ID != "s2" {
 		t.Errorf("session = %q, want s2", st.Session().ID)
+	}
+	if capturedWriter != w1 {
+		t.Error("closure did not receive the old writer via DrainPending")
+	}
+	if st.Writer() != w2 {
+		t.Error("writer not updated after drain")
 	}
 }
 
@@ -129,63 +144,6 @@ func TestSwapError(t *testing.T) {
 	}
 	if st.Session().ID != "s1" {
 		t.Error("session should remain s1 on swap error")
-	}
-}
-
-func TestSwapClosureUsesOldWriter(t *testing.T) {
-	sess1 := session.NewSession("s1", t.TempDir(), "m", "ep")
-	w1 := openTestWriter(t)
-	st := NewSessionState(sess1, w1, nil)
-
-	sess2 := session.NewSession("s2", t.TempDir(), "m", "ep")
-	w2 := openTestWriter(t)
-
-	var capturedWriter *session.Writer
-	err := st.Swap("new s2", func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
-		capturedWriter = oldWriter
-		oldWriter.Emit(session.SessionEnd{Reason: "switch"})
-		return sess2, w2, nil
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if capturedWriter != w1 {
-		t.Error("closure did not receive the old writer")
-	}
-	if st.Writer() != w2 {
-		t.Error("writer not updated after swap")
-	}
-}
-
-func TestDrainPendingClosureUsesOldWriter(t *testing.T) {
-	sess1 := session.NewSession("s1", t.TempDir(), "m", "ep")
-	w1 := openTestWriter(t)
-	st := NewSessionState(sess1, w1, nil)
-	st.MarkBusy()
-
-	sess2 := session.NewSession("s2", t.TempDir(), "m", "ep")
-	w2 := openTestWriter(t)
-
-	var capturedWriter *session.Writer
-	_ = st.Swap("new s2", func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
-		capturedWriter = oldWriter
-		oldWriter.Emit(session.SessionEnd{Reason: "switch"})
-		return sess2, w2, nil
-	})
-
-	st.MarkIdle()
-	tag, err := st.DrainPending()
-	if err != nil {
-		t.Fatalf("drain error: %v", err)
-	}
-	if tag != "new s2" {
-		t.Errorf("tag = %q, want %q", tag, "new s2")
-	}
-	if capturedWriter != w1 {
-		t.Error("closure did not receive the old writer via DrainPending")
-	}
-	if st.Writer() != w2 {
-		t.Error("writer not updated after drain")
 	}
 }
 
@@ -238,54 +196,6 @@ func TestSetModelSettingsRecordsModelChange(t *testing.T) {
 	if sess.Model != "new" || sess.ModelConfig != "new-cfg" {
 		t.Errorf("loaded model = %q/%q, want new/new-cfg", sess.Model, sess.ModelConfig)
 	}
-}
-
-func TestClientGetterSetter(t *testing.T) {
-	sess := session.NewSession("s1", t.TempDir(), "m", "ep")
-	w := openTestWriter(t)
-
-	fakeC := &fakeStateClient{name: "initial"}
-	st := NewSessionState(sess, w, fakeC)
-
-	if st.Client() != fakeC {
-		t.Error("Client() did not return initial client")
-	}
-
-	fakeC2 := &fakeStateClient{name: "swapped"}
-	st.SetClientAndModel(fakeC2, ModelSettings{})
-
-	if st.Client() != fakeC2 {
-		t.Error("Client() did not return swapped client after SetClientAndModel")
-	}
-}
-
-func TestSetClientGuarded(t *testing.T) {
-	sess := session.NewSession("s1", t.TempDir(), "m", "ep")
-	w := openTestWriter(t)
-	st := NewSessionState(sess, w, nil)
-
-	c1 := &fakeStateClient{name: "c1"}
-	c2 := &fakeStateClient{name: "c2"}
-
-	var wg sync.WaitGroup
-	for i := 0; i < 100; i++ {
-		wg.Add(2)
-		go func() {
-			defer wg.Done()
-			st.SetClientAndModel(c1, ModelSettings{})
-		}()
-		go func() {
-			defer wg.Done()
-			_ = st.Client()
-		}()
-	}
-	wg.Wait()
-
-	got := st.Client()
-	if got != c1 && got != c2 {
-		t.Error("Client() returned unexpected value after concurrent access")
-	}
-	_ = c2
 }
 
 func TestSetModelSettingsGuarded(t *testing.T) {
