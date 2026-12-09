@@ -45,21 +45,17 @@ func New(e config.ModelConfig, apiKey string, retry common.RetryPolicy) *Client 
 // RetryPolicy returns the client's retry policy.
 func (c *Client) RetryPolicy() common.RetryPolicy { return c.retry }
 
-// policy returns the retry policy for req: its own when set, else the
-// client's.
-func (c *Client) policy(req common.Request) common.RetryPolicy {
-	if req.Retry != nil {
-		return *req.Retry
-	}
-	return c.retry
-}
-
 // Stream sends req to Anthropic and returns a channel of StreamEvent values.
 // It delegates to common.StreamRequest for retry, error handling, and goroutine
 // management.
 func (c *Client) Stream(ctx context.Context, req common.Request) (<-chan common.StreamEvent, error) {
 	if req.Model == "" {
 		req.Model = c.model
+	}
+
+	retry := c.retry
+	if req.Retry != nil {
+		retry = *req.Retry
 	}
 
 	body, err := buildAnthropicBody(req, c.promptCache)
@@ -69,7 +65,7 @@ func (c *Client) Stream(ctx context.Context, req common.Request) (<-chan common.
 
 	return common.StreamRequest(ctx, common.StreamConfig{
 		HTTPClient:  c.hc,
-		Retry:       c.policy(req),
+		Retry:       retry,
 		OnRetry:     req.OnRetry,
 		IdleTimeout: c.idle,
 		Prefix:      "anthropic",

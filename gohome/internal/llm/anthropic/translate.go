@@ -13,12 +13,15 @@ import (
 
 type msgStartData struct {
 	Message struct {
-		Usage msgStartUsage `json:"usage"`
+		Usage usageData `json:"usage"`
 	} `json:"message"`
 }
 
-type msgStartUsage struct {
+// usageData is the usage object in message_start and message_delta. The
+// message_start parser does not read OutputTokens.
+type usageData struct {
 	InputTokens              int `json:"input_tokens"`
+	OutputTokens             int `json:"output_tokens"`
 	CacheReadInputTokens     int `json:"cache_read_input_tokens"`
 	CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
 }
@@ -27,12 +30,7 @@ type msgDeltaData struct {
 	Delta struct {
 		StopReason string `json:"stop_reason"`
 	} `json:"delta"`
-	Usage struct {
-		InputTokens              int `json:"input_tokens"`
-		OutputTokens             int `json:"output_tokens"`
-		CacheReadInputTokens     int `json:"cache_read_input_tokens"`
-		CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
-	} `json:"usage"`
+	Usage usageData `json:"usage"`
 }
 
 type contentBlockStartData struct {

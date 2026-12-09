@@ -103,7 +103,7 @@ func buildAnthropicBody(req common.Request, promptCache bool) ([]byte, error) {
 		return nil, err
 	}
 
-	tools := make([]anthropicTool, 0, len(req.Tools))
+	var tools []anthropicTool
 	for _, t := range req.Tools {
 		tools = append(tools, anthropicTool{
 			Name:        t.Name,
@@ -115,6 +115,7 @@ func buildAnthropicBody(req common.Request, promptCache bool) ([]byte, error) {
 	body := anthropicBody{
 		Model:     req.Model,
 		Messages:  msgs,
+		Tools:     tools,
 		MaxTokens: req.MaxTokens,
 		Stream:    true,
 	}
@@ -127,9 +128,6 @@ func buildAnthropicBody(req common.Request, promptCache bool) ([]byte, error) {
 		} else {
 			body.System = req.System
 		}
-	}
-	if len(tools) > 0 {
-		body.Tools = tools
 	}
 	switch req.Thinking {
 	case common.ThinkingModeAdaptive:
@@ -152,24 +150,22 @@ func buildAnthropicBody(req common.Request, promptCache bool) ([]byte, error) {
 func translateMessages(msgs []common.Message) ([]anthropicMessage, error) {
 	result := make([]anthropicMessage, 0, len(msgs))
 	for _, m := range msgs {
-		am, err := translateMessage(m)
+		var am anthropicMessage
+		var err error
+		switch m.Role {
+		case common.RoleTool:
+			am, err = translateToolMessage(m)
+		case common.RoleAssistant:
+			am, err = translateAssistantMessage(m)
+		default:
+			am, err = translateUserMessage(m)
+		}
 		if err != nil {
 			return nil, err
 		}
 		result = append(result, am)
 	}
 	return result, nil
-}
-
-func translateMessage(m common.Message) (anthropicMessage, error) {
-	switch m.Role {
-	case common.RoleTool:
-		return translateToolMessage(m)
-	case common.RoleAssistant:
-		return translateAssistantMessage(m)
-	default:
-		return translateUserMessage(m)
-	}
 }
 
 func translateUserMessage(m common.Message) (anthropicMessage, error) {
