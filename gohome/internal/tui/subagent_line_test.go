@@ -11,14 +11,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-func stripLines(lines []string) []string {
-	out := make([]string, len(lines))
-	for i, l := range lines {
-		out[i] = StripAnsi(l)
-	}
-	return out
-}
-
 func TestRenderSubagentLine(t *testing.T) {
 	cases := []struct {
 		name string
@@ -55,7 +47,7 @@ func TestRenderSubagentLine(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := stripLines(renderSubagentLine(tc.info, 120))
+			got := stripAll(renderSubagentLine(tc.info, 120))
 			if strings.Join(got, "\n") != strings.Join(tc.want, "\n") {
 				t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(tc.want, "\n"))
 			}

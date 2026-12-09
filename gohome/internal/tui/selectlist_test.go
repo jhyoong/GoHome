@@ -36,46 +36,39 @@ func TestSelectListRenderShowsItems(t *testing.T) {
 	}
 }
 
-func TestSelectListDescriptionShownWhenWide(t *testing.T) {
-	sl := NewSelectList(threeItems(), nil)
-	lines := sl.Render(80)
-	plain := StripAnsi(lines[1])
-	if !strings.Contains(plain, "first") {
-		t.Errorf("description should appear at width=80: %q", plain)
+func TestSelectListDescriptionByWidth(t *testing.T) {
+	for _, c := range []struct {
+		width int
+		shown bool
+	}{{80, true}, {30, false}} {
+		sl := NewSelectList(threeItems(), nil)
+		plain := StripAnsi(sl.Render(c.width)[1])
+		if got := strings.Contains(plain, "first"); got != c.shown {
+			t.Errorf("width=%d: description shown = %v, want %v: %q", c.width, got, c.shown, plain)
+		}
 	}
 }
 
-func TestSelectListDescriptionHiddenWhenNarrow(t *testing.T) {
-	sl := NewSelectList(threeItems(), nil)
-	lines := sl.Render(30)
-	plain := StripAnsi(lines[1])
-	if strings.Contains(plain, "first") {
-		t.Errorf("description should be hidden at width=30: %q", plain)
-	}
-}
-
-func TestSelectListMoveDown(t *testing.T) {
-	sl := NewSelectList(threeItems(), nil)
-	sl.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
-	if sl.selected != 1 {
-		t.Errorf("after down, selected=%d, want 1", sl.selected)
-	}
-}
-
-func TestSelectListMoveUpWraps(t *testing.T) {
-	sl := NewSelectList(threeItems(), nil)
-	sl.HandleInput(tea.KeyPressMsg{Code: tea.KeyUp})
-	if sl.selected != 2 {
-		t.Errorf("after up from 0, selected=%d, want 2 (wrap)", sl.selected)
-	}
-}
-
-func TestSelectListMoveDownWraps(t *testing.T) {
-	sl := NewSelectList(threeItems(), nil)
-	sl.selected = 2
-	sl.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
-	if sl.selected != 0 {
-		t.Errorf("after down from last, selected=%d, want 0 (wrap)", sl.selected)
+// Up and Down move the selection, and wrap at both ends.
+func TestSelectListMove(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		start int
+		key   tea.KeyPressMsg
+		want  int
+	}{
+		{"down", 0, tea.KeyPressMsg{Code: tea.KeyDown}, 1},
+		{"up from the first wraps", 0, tea.KeyPressMsg{Code: tea.KeyUp}, 2},
+		{"down from the last wraps", 2, tea.KeyPressMsg{Code: tea.KeyDown}, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sl := NewSelectList(threeItems(), nil)
+			sl.selected = c.start
+			sl.HandleInput(c.key)
+			if sl.selected != c.want {
+				t.Errorf("selected = %d, want %d", sl.selected, c.want)
+			}
+		})
 	}
 }
 

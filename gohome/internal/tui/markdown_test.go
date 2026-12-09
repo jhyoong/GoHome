@@ -127,14 +127,6 @@ func TestHighlightCodeCacheBounded(t *testing.T) {
 	}
 }
 
-func plainLines(lines []string) []string {
-	out := make([]string, len(lines))
-	for i, l := range lines {
-		out[i] = StripAnsi(l)
-	}
-	return out
-}
-
 func assertMaxWidth(t *testing.T, lines []string, width int) {
 	t.Helper()
 	for _, l := range lines {
@@ -152,7 +144,7 @@ func TestRenderMarkdownRawHTML(t *testing.T) {
 }
 
 func TestRenderMarkdownHTMLBlock(t *testing.T) {
-	plain := plainLines(RenderMarkdown("<div>\nhello\n</div>\n\nafter", 80))
+	plain := stripAll(RenderMarkdown("<div>\nhello\n</div>\n\nafter", 80))
 	joined := strings.Join(plain, "\n")
 	for _, want := range []string{"<div>", "hello", "</div>", "after"} {
 		if !strings.Contains(joined, want) {
@@ -168,7 +160,7 @@ func TestRenderMarkdownCodeBlockWrapped(t *testing.T) {
 	} {
 		lines := RenderMarkdown(md, 10)
 		assertMaxWidth(t, lines, 10)
-		plain := plainLines(lines)
+		plain := stripAll(lines)
 		if len(plain) < 2 {
 			t.Fatalf("expected wrapped code, got %q", plain)
 		}
@@ -184,7 +176,7 @@ func TestRenderMarkdownCodeBlockWrapped(t *testing.T) {
 func TestRenderMarkdownHeadingWrapped(t *testing.T) {
 	lines := RenderMarkdown("# A heading that is much longer than the width", 20)
 	assertMaxWidth(t, lines, 20)
-	plain := strings.Join(plainLines(lines), " ")
+	plain := strings.Join(stripAll(lines), " ")
 	if !strings.Contains(plain, "much longer") {
 		t.Errorf("heading text lost: %q", plain)
 	}
@@ -213,7 +205,7 @@ func TestRenderMarkdownHeadingStyleAfterEmphasis(t *testing.T) {
 }
 
 func TestRenderMarkdownNestedListIndent(t *testing.T) {
-	lines := plainLines(RenderMarkdown("- a\n  - b\n    - c", 80))
+	lines := stripAll(RenderMarkdown("- a\n  - b\n    - c", 80))
 	want := []string{"- a", "  - b", "    - c"}
 	var got []string
 	for _, l := range lines {
@@ -230,7 +222,7 @@ func TestRenderMarkdownTableTooWide(t *testing.T) {
 	md := "| Name | Description |\n|---|---|\n| foo | a long description that does not fit in the width |\n| bar | short |"
 	lines := RenderMarkdown(md, 30)
 	assertMaxWidth(t, lines, 30)
-	plain := plainLines(lines)
+	plain := stripAll(lines)
 	joined := strings.Join(plain, " ")
 	for _, word := range []string{"foo", "bar", "long", "description", "width", "short"} {
 		if !strings.Contains(joined, word) {
@@ -255,7 +247,7 @@ func TestRenderMarkdownTableTooWide(t *testing.T) {
 
 func TestRenderMarkdownTableFitsUnchanged(t *testing.T) {
 	md := "| Name | Status |\n|---|---|\n| foo | ok |"
-	plain := plainLines(RenderMarkdown(md, 80))
+	plain := stripAll(RenderMarkdown(md, 80))
 	want := []string{
 		"┌──────┬────────┐",
 		"│ Name │ Status │",

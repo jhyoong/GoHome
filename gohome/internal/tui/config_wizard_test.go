@@ -49,10 +49,7 @@ func TestConfigWizard_FullFlow(t *testing.T) {
 	}
 
 	// Step 2: type base URL + Enter
-	for _, r := range "https://api.anthropic.com" {
-		w.HandleInput(tuitest.Text(string(r)))
-	}
-	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
+	typeText(w, "https://api.anthropic.com")
 	if w.step != wizardStepKeySource {
 		t.Fatalf("after base URL: step = %s, want %s", w.step, wizardStepKeySource)
 	}
@@ -64,36 +61,24 @@ func TestConfigWizard_FullFlow(t *testing.T) {
 	}
 
 	// Step 4: type env var name + Enter
-	for _, r := range "ANTHROPIC_API_KEY" {
-		w.HandleInput(tuitest.Text(string(r)))
-	}
-	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
+	typeText(w, "ANTHROPIC_API_KEY")
 	if w.step != wizardStepModelName {
 		t.Fatalf("after key value: step = %s, want %s", w.step, wizardStepModelName)
 	}
 
 	// Step 5: type model name + Enter
-	for _, r := range "claude-sonnet-4-20250514" {
-		w.HandleInput(tuitest.Text(string(r)))
-	}
-	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
+	typeText(w, "claude-sonnet-4-20250514")
 	if w.step != wizardStepContextWindow {
 		t.Fatalf("after model name: step = %s, want %s", w.step, wizardStepContextWindow)
 	}
 
 	// Step 6: context window. Text is rejected; a number moves on.
-	for _, r := range "big" {
-		w.HandleInput(tuitest.Text(string(r)))
-	}
-	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
+	typeText(w, "big")
 	if w.step != wizardStepContextWindow || w.errMsg == "" {
 		t.Fatalf("non-number context window: step = %s errMsg = %q, want to stay with an error", w.step, w.errMsg)
 	}
 	w.textBuf = ""
-	for _, r := range "200000" {
-		w.HandleInput(tuitest.Text(string(r)))
-	}
-	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
+	typeText(w, "200000")
 	if w.step != wizardStepMaxTokens {
 		t.Fatalf("after context window: step = %s, want %s", w.step, wizardStepMaxTokens)
 	}
@@ -104,10 +89,7 @@ func TestConfigWizard_FullFlow(t *testing.T) {
 	}
 
 	// Step 7: type config name + Enter
-	for _, r := range "claude" {
-		w.HandleInput(tuitest.Text(string(r)))
-	}
-	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
+	typeText(w, "claude")
 	if w.step != wizardStepSudoCache {
 		t.Fatalf("after config name: step = %s, want %s", w.step, wizardStepSudoCache)
 	}
@@ -603,21 +585,14 @@ func TestConfigWizard_NoKey(t *testing.T) {
 	outPath := t.TempDir() + "/settings.json"
 	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
 	w.outputPath = outPath
-	typeLine := func(s string) {
-		for _, r := range s {
-			w.HandleInput(tuitest.Text(string(r)))
-		}
-		w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
-	}
 
-	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown}) // openai
-	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
-	typeLine("http://127.0.0.1:8080/v1")
+	down(w, 1) // openai
+	pressEnter(w, 1)
+	typeText(w, "http://127.0.0.1:8080/v1")
 	if w.step != wizardStepKeySource {
 		t.Fatalf("step = %s, want key source", w.step)
 	}
-	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
-	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown}) // no key
+	down(w, 2) // no key
 	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if w.step != wizardStepModelName {
 		t.Fatalf("after no key: step = %s, want model name", w.step)
@@ -626,13 +601,12 @@ func TestConfigWizard_NoKey(t *testing.T) {
 	if w.step != wizardStepKeySource {
 		t.Fatalf("Esc from model name: step = %s, want key source", w.step)
 	}
-	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
-	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
+	down(w, 2)
 	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
-	typeLine("qwen3")
-	typeLine("32000")
+	typeText(w, "qwen3")
+	typeText(w, "32000")
 	pressEnter(w, 3) // max tokens, reasoning effort, limit field
-	typeLine("local")
+	typeText(w, "local")
 	pressEnter(w, 5) // sudo, web search, prompt, theme x2
 	if !strings.Contains(w.summaryText(), "API key:      none") {
 		t.Errorf("summary does not say no key:\n%s", w.summaryText())

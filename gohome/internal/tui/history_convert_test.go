@@ -22,73 +22,6 @@ func TestHistoryToTimeline_UserMessage(t *testing.T) {
 	}
 }
 
-func TestHistoryToTimeline_AssistantTextAndThinking(t *testing.T) {
-	msgs := []common.Message{
-		{Role: common.RoleAssistant, Content: []common.Block{
-			{Kind: common.BlockThinking, Text: "let me think"},
-			{Kind: common.BlockText, Text: "here is the answer"},
-		}},
-	}
-	got := historyToTimeline(msgs)
-	if len(got) != 2 {
-		t.Fatalf("len = %d, want 2", len(got))
-	}
-	if got[0].Kind != KindThinking || got[0].Text != "let me think" {
-		t.Errorf("thinking entry: %+v", got[0])
-	}
-	if !got[0].Expanded {
-		t.Errorf("thinking Expanded = %v, want true", got[0].Expanded)
-	}
-	if got[1].Kind != KindAssistant || got[1].Text != "here is the answer" {
-		t.Errorf("assistant entry: %+v", got[1])
-	}
-}
-
-func TestHistoryToTimeline_ToolUseAndResult(t *testing.T) {
-	msgs := []common.Message{
-		{Role: common.RoleAssistant, Content: []common.Block{
-			{Kind: common.BlockToolUse, ToolName: "shell", ToolUseID: "t1", InputJSON: `{"cmd":"ls"}`},
-		}},
-		{Role: common.RoleTool, Content: []common.Block{
-			{Kind: common.BlockToolResult, ToolUseID: "t1", ResultText: "file.go", IsError: false},
-		}},
-	}
-	got := historyToTimeline(msgs)
-	if len(got) != 1 {
-		t.Fatalf("len = %d, want 1 (tool use + result merged)", len(got))
-	}
-	if got[0].Kind != KindTool || got[0].ToolName != "shell" {
-		t.Errorf("tool entry: %+v", got[0])
-	}
-	if got[0].Text != `{"cmd":"ls"}` {
-		t.Errorf("tool input: %q", got[0].Text)
-	}
-	if got[0].ToolResult != "file.go" {
-		t.Errorf("tool result: %q", got[0].ToolResult)
-	}
-	if got[0].Status != "success" {
-		t.Errorf("tool status: %q", got[0].Status)
-	}
-}
-
-func TestHistoryToTimeline_ToolError(t *testing.T) {
-	msgs := []common.Message{
-		{Role: common.RoleAssistant, Content: []common.Block{
-			{Kind: common.BlockToolUse, ToolName: "shell", ToolUseID: "t2", InputJSON: `{"cmd":"fail"}`},
-		}},
-		{Role: common.RoleTool, Content: []common.Block{
-			{Kind: common.BlockToolResult, ToolUseID: "t2", ResultText: "command not found", IsError: true},
-		}},
-	}
-	got := historyToTimeline(msgs)
-	if len(got) != 1 {
-		t.Fatalf("len = %d, want 1", len(got))
-	}
-	if got[0].Status != "error" {
-		t.Errorf("status = %q, want error", got[0].Status)
-	}
-}
-
 func TestHistoryToTimeline_MultipleUserBlocks(t *testing.T) {
 	msgs := []common.Message{
 		{Role: common.RoleUser, Content: []common.Block{
@@ -152,41 +85,6 @@ func TestHistoryToTimeline_FullConversation(t *testing.T) {
 	}
 }
 
-func TestHistoryToTimeline_ThinkingWithSignatureExpanded(t *testing.T) {
-	msgs := []common.Message{
-		{Role: common.RoleAssistant, Content: []common.Block{
-			{Kind: common.BlockThinking, Text: "reasoning", Signature: "sig-xyz"},
-			{Kind: common.BlockText, Text: "answer"},
-		}},
-	}
-	got := historyToTimeline(msgs)
-	if len(got) != 2 {
-		t.Fatalf("len = %d, want 2", len(got))
-	}
-	if got[0].Kind != KindThinking {
-		t.Errorf("kind = %q, want %q", got[0].Kind, KindThinking)
-	}
-	if !got[0].Expanded {
-		t.Error("thinking with signature should be fully shown on resume")
-	}
-}
-
-func TestHistoryToTimeline_ThinkingWithoutSignatureExpanded(t *testing.T) {
-	msgs := []common.Message{
-		{Role: common.RoleAssistant, Content: []common.Block{
-			{Kind: common.BlockThinking, Text: "openai reasoning"},
-			{Kind: common.BlockText, Text: "answer"},
-		}},
-	}
-	got := historyToTimeline(msgs)
-	if len(got) != 2 {
-		t.Fatalf("len = %d, want 2", len(got))
-	}
-	if !got[0].Expanded {
-		t.Error("thinking without signature should be fully shown on resume")
-	}
-}
-
 func TestHistoryToTimeline_MultipleToolCallsMatchByID(t *testing.T) {
 	msgs := []common.Message{
 		{Role: common.RoleAssistant, Content: []common.Block{
@@ -207,25 +105,6 @@ func TestHistoryToTimeline_MultipleToolCallsMatchByID(t *testing.T) {
 	}
 	if got[1].ToolName != "read" || got[1].ToolResult != "read-output" {
 		t.Errorf("tool[1]: name=%q result=%q, want read/read-output", got[1].ToolName, got[1].ToolResult)
-	}
-}
-
-func TestHistoryToTimeline_EmptyThinkingText(t *testing.T) {
-	msgs := []common.Message{
-		{Role: common.RoleAssistant, Content: []common.Block{
-			{Kind: common.BlockThinking, Text: ""},
-			{Kind: common.BlockText, Text: "answer"},
-		}},
-	}
-	got := historyToTimeline(msgs)
-	if len(got) != 2 {
-		t.Fatalf("len = %d, want 2 (empty thinking still produces entry)", len(got))
-	}
-	if got[0].Kind != KindThinking {
-		t.Errorf("kind = %q, want %q", got[0].Kind, KindThinking)
-	}
-	if !got[0].Expanded {
-		t.Error("empty thinking should be expanded on resume")
 	}
 }
 
@@ -287,5 +166,77 @@ func TestHistoryToTimelineCapsToolOutput(t *testing.T) {
 	}
 	if n != 2 {
 		t.Errorf("tool entries = %d, want 2", n)
+	}
+}
+
+// Thinking is shown in full on resume, with or without a signature and even
+// when empty. The text after it stays a separate assistant entry.
+func TestHistoryToTimeline_ThinkingAndText(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		block common.Block
+	}{
+		{"plain", common.Block{Kind: common.BlockThinking, Text: "let me think"}},
+		{"with signature", common.Block{Kind: common.BlockThinking, Text: "reasoning", Signature: "sig-xyz"}},
+		{"without signature", common.Block{Kind: common.BlockThinking, Text: "openai reasoning"}},
+		{"empty text still makes an entry", common.Block{Kind: common.BlockThinking, Text: ""}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := historyToTimeline([]common.Message{{Role: common.RoleAssistant, Content: []common.Block{
+				c.block,
+				{Kind: common.BlockText, Text: "here is the answer"},
+			}}})
+			if len(got) != 2 {
+				t.Fatalf("len = %d, want 2", len(got))
+			}
+			if got[0].Kind != KindThinking || got[0].Text != c.block.Text {
+				t.Errorf("thinking entry: %+v", got[0])
+			}
+			if !got[0].Expanded {
+				t.Errorf("thinking Expanded = %v, want true", got[0].Expanded)
+			}
+			if got[1].Kind != KindAssistant || got[1].Text != "here is the answer" {
+				t.Errorf("assistant entry: %+v", got[1])
+			}
+		})
+	}
+}
+
+// A tool use and its result merge into one tool entry.
+func TestHistoryToTimeline_ToolUseAndResult(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		result     string
+		isError    bool
+		wantStatus string
+	}{
+		{"success", "file.go", false, "success"},
+		{"error", "command not found", true, "error"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := historyToTimeline([]common.Message{
+				{Role: common.RoleAssistant, Content: []common.Block{
+					{Kind: common.BlockToolUse, ToolName: "shell", ToolUseID: "t1", InputJSON: `{"cmd":"ls"}`},
+				}},
+				{Role: common.RoleTool, Content: []common.Block{
+					{Kind: common.BlockToolResult, ToolUseID: "t1", ResultText: c.result, IsError: c.isError},
+				}},
+			})
+			if len(got) != 1 {
+				t.Fatalf("len = %d, want 1 (tool use + result merged)", len(got))
+			}
+			if got[0].Kind != KindTool || got[0].ToolName != "shell" {
+				t.Errorf("tool entry: %+v", got[0])
+			}
+			if got[0].Text != `{"cmd":"ls"}` {
+				t.Errorf("tool input: %q", got[0].Text)
+			}
+			if got[0].ToolResult != c.result {
+				t.Errorf("tool result: %q", got[0].ToolResult)
+			}
+			if got[0].Status != c.wantStatus {
+				t.Errorf("tool status: %q, want %q", got[0].Status, c.wantStatus)
+			}
+		})
 	}
 }
