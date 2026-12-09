@@ -12,7 +12,6 @@ import (
 // --- JSON shapes for SSE data payloads ---
 
 type msgStartData struct {
-	Type    string `json:"type"`
 	Message struct {
 		Usage msgStartUsage `json:"usage"`
 	} `json:"message"`
@@ -20,13 +19,11 @@ type msgStartData struct {
 
 type msgStartUsage struct {
 	InputTokens              int `json:"input_tokens"`
-	OutputTokens             int `json:"output_tokens"`
 	CacheReadInputTokens     int `json:"cache_read_input_tokens"`
 	CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
 }
 
 type msgDeltaData struct {
-	Type  string `json:"type"`
 	Delta struct {
 		StopReason string `json:"stop_reason"`
 	} `json:"delta"`
@@ -39,8 +36,7 @@ type msgDeltaData struct {
 }
 
 type contentBlockStartData struct {
-	Type         string `json:"type"`
-	Index        int    `json:"index"`
+	Index        int `json:"index"`
 	ContentBlock struct {
 		Type string `json:"type"`
 		// for tool_use
@@ -52,8 +48,7 @@ type contentBlockStartData struct {
 }
 
 type contentBlockDeltaData struct {
-	Type  string `json:"type"`
-	Index int    `json:"index"`
+	Index int `json:"index"`
 	Delta struct {
 		Type        string `json:"type"`
 		Text        string `json:"text"`         // for text_delta

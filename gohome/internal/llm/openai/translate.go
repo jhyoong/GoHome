@@ -15,7 +15,6 @@ import (
 
 // chunkDelta is the delta object inside a choice.
 type chunkDelta struct {
-	Role             string          `json:"role"`
 	Content          *string         `json:"content"`
 	ReasoningContent *string         `json:"reasoning_content"`
 	Reasoning        *string         `json:"reasoning"`
@@ -26,7 +25,6 @@ type chunkDelta struct {
 type chunkToolCall struct {
 	Index    int    `json:"index"`
 	ID       string `json:"id"`
-	Type     string `json:"type"`
 	Function struct {
 		Name      string `json:"name"`
 		Arguments string `json:"arguments"`
@@ -35,7 +33,6 @@ type chunkToolCall struct {
 
 // chunkChoice is one element of the choices array.
 type chunkChoice struct {
-	Index        int        `json:"index"`
 	Delta        chunkDelta `json:"delta"`
 	FinishReason *string    `json:"finish_reason"`
 }
