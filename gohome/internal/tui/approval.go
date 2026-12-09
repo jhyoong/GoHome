@@ -190,32 +190,20 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 	var sb strings.Builder
 
 	summary := approvalSummaryLine(ap, focusedSessionID)
-	boxW := width - 4
-	if boxW < 20 {
-		boxW = 20
-	}
+	boxW := approvalBoxWidth(width)
 	// Style.Width includes the horizontal padding (1 each side).
 	contentW := boxW - 2
 
 	wrapped := WrapText(summary, contentW)
-	autoLines := autoModeLines(ap.req, contentW)
+	info := infoLines(ap, contentW, autoModeLines(ap.req, contentW))
 	var tail strings.Builder
 	if ap.steering {
 		tail.WriteString("\nSteer message (Enter to send, Esc to cancel):\n")
 		tail.WriteString(ap.steerInput.View())
-	} else if ap.editing {
-		tail.WriteString("\n  [1] Allow once\n")
-		fmt.Fprintf(&tail, "  [2] Allow always  %s\n", ap.patternInput.View())
-		tail.WriteString("  [3] Deny and stop\n")
-		tail.WriteString("  [4] Deny and steer\n")
-		tail.WriteString("  [5] Deny and continue\n")
-		if ap.patternErr != "" {
-			fmt.Fprintf(&tail, "Error: %s\n", ap.patternErr)
-		}
-		tail.WriteString("(Enter to confirm, Esc to cancel)")
 	} else {
+		// While the pattern is edited, no option is marked.
 		marker := func(i int) string {
-			if ap.selected == i {
+			if ap.selected == i && !ap.editing {
 				return "> "
 			}
 			return "  "
@@ -223,6 +211,8 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 		fmt.Fprintf(&tail, "\n%s[1] Allow once\n", marker(0))
 		// Editing is disabled for sudo, so sudo prompts get no edit hint.
 		switch {
+		case ap.editing:
+			fmt.Fprintf(&tail, "%s[2] Allow always  %s\n", marker(1), ap.patternInput.View())
 		case ap.req.ConfigWrite:
 			fmt.Fprintf(&tail, "%s[2] Allow always  (%s)\n", marker(1), allowAlwaysConfigWrite)
 		case ap.needsSudo && ap.pattern == "":
@@ -241,27 +231,24 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 		fmt.Fprintf(&tail, "%s[3] Deny and stop\n", marker(2))
 		fmt.Fprintf(&tail, "%s[4] Deny and steer\n", marker(3))
 		fmt.Fprintf(&tail, "%s[5] Deny and continue\n", marker(4))
-		if ap.patternWarn != "" && ap.pattern != "" {
+		if ap.patternWarn != "" && ap.pattern != "" && !ap.editing {
 			fmt.Fprintf(&tail, "Warning: %s\n", sanitizeText(ap.patternWarn))
 		}
 		if ap.patternErr != "" {
 			fmt.Fprintf(&tail, "Error: %s\n", ap.patternErr)
 		}
-		tail.WriteString("Esc: deny and stop | arrows to navigate")
+		if ap.editing {
+			tail.WriteString("(Enter to confirm, Esc to cancel)")
+		} else {
+			tail.WriteString("Esc: deny and stop | arrows to navigate")
+		}
 	}
 
 	// Lines left for the summary: the box minus its border, the blank line
-	// before the options, the options and the control warning.
+	// before the options, the options and the info lines.
 	avail := 0
 	if maxHeight > 0 {
-		used := 2 + 1 + strings.Count(tail.String(), "\n") + 1
-		used += len(autoLines)
-		if ap.hasControls {
-			used++
-		}
-		if ap.dirLine != "" {
-			used++
-		}
+		used := 2 + 1 + strings.Count(tail.String(), "\n") + 1 + len(info)
 		avail = max(maxHeight-used, 1)
 	}
 
@@ -277,20 +264,34 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 		}
 	}
 	sb.WriteString("\n")
-	if ap.dirLine != "" {
-		sb.WriteString(TruncateText(ap.dirLine, contentW) + "\n")
-	}
-	for _, l := range autoLines {
+	for _, l := range info {
 		sb.WriteString(l + "\n")
-	}
-	if ap.hasControls {
-		sb.WriteString(sudoHeaderStyle.Render(controlCharWarning) + "\n")
 	}
 	sb.WriteString(tail.String())
 
 	inner := sb.String()
 	// Style.Width includes the border.
 	return approvalBoxStyle.Width(boxW + approvalBoxStyle.GetHorizontalBorderSize()).Render(inner)
+}
+
+// approvalBoxWidth is the width of the approval and sudo boxes, without the
+// border.
+func approvalBoxWidth(width int) int {
+	return max(width-4, 20)
+}
+
+// infoLines are the lines shown below the command: the folder it runs in,
+// the extra lines (the auto mode reason) and the control character warning.
+func infoLines(ap *approvalPrompt, contentW int, extra []string) []string {
+	var lines []string
+	if ap.dirLine != "" {
+		lines = append(lines, TruncateText(ap.dirLine, contentW))
+	}
+	lines = append(lines, extra...)
+	if ap.hasControls {
+		lines = append(lines, sudoHeaderStyle.Render(controlCharWarning))
+	}
+	return lines
 }
 
 // Labels for the auto mode line on the approval prompt.
@@ -349,15 +350,12 @@ var (
 // renderSudoDialog renders the password stage of a sudo approval. maxHeight
 // caps the box the same way as in renderApprovalOverlay.
 func renderSudoDialog(ap *approvalPrompt, width, maxHeight int, focusedSessionID string) string {
-	boxW := width - 4
-	if boxW < 20 {
-		boxW = 20
-	}
-
+	boxW := approvalBoxWidth(width)
 	// Style.Width includes the horizontal padding (1 each side).
 	contentW := boxW - 2
 
 	header := sessionPrefix(ap, focusedSessionID) + "SUDO PASSWORD REQUIRED"
+	info := infoLines(ap, contentW, nil)
 
 	const maxCmdLines = 3
 	cmdLines := WrapText(ap.arg, contentW)
@@ -365,17 +363,11 @@ func renderSudoDialog(ap *approvalPrompt, width, maxHeight int, focusedSessionID
 	ap.scrollMax = 0
 	if ap.expandedSummary {
 		// Lines left for the command: the box minus its border, the header,
-		// the blank line, the password, error and hint lines and the warning.
+		// the blank line, the password, error and hint lines and the info
+		// lines.
 		avail := 0
 		if maxHeight > 0 {
-			used := 2 + 5
-			if ap.hasControls {
-				used++
-			}
-			if ap.dirLine != "" {
-				used++
-			}
-			avail = max(maxHeight-used, 1)
+			avail = max(maxHeight-2-5-len(info), 1)
 		}
 		cmdLines = []string{scrollWindow(ap, cmdLines, avail)}
 	} else {
@@ -391,11 +383,8 @@ func renderSudoDialog(ap *approvalPrompt, width, maxHeight int, focusedSessionID
 	sb.WriteString("\n")
 	sb.WriteString(strings.Join(cmdLines, "\n"))
 	sb.WriteString("\n")
-	if ap.dirLine != "" {
-		sb.WriteString(TruncateText(ap.dirLine, contentW) + "\n")
-	}
-	if ap.hasControls {
-		sb.WriteString(sudoHeaderStyle.Render(controlCharWarning) + "\n")
+	for _, l := range info {
+		sb.WriteString(l + "\n")
 	}
 	sb.WriteString("\n")
 	sb.WriteString(pwLabel)
