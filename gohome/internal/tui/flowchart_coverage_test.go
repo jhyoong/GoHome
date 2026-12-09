@@ -11,10 +11,7 @@ import (
 )
 
 func TestFlowchartLists(t *testing.T) {
-	lists, err := fcLists("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	lists := mustFcLists(t)
 	exact := map[string]string{
 		"outcome": "allow_always allow_once deny deny_continue deny_steer refuse",
 		"reason":  "auto_safe denylisted policy_refused unknown_outcome user_always user_denied user_denied_continue user_denied_steer user_once whitelisted yolo",
@@ -47,10 +44,7 @@ func TestFlowchartLists(t *testing.T) {
 }
 
 func TestFlowchartCoversKnown(t *testing.T) {
-	lists, err := fcLists("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	lists := mustFcLists(t)
 	nodes, _ := fcAll()
 	for _, p := range unknownCovers(nodes, lists) {
 		t.Error(p)
@@ -62,10 +56,7 @@ func TestFlowchartCoversKnown(t *testing.T) {
 }
 
 func TestFlowchartCoverage(t *testing.T) {
-	lists, err := fcLists("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	lists := mustFcLists(t)
 	nodes, _ := fcAll()
 	covered := map[string]bool{}
 	for _, n := range nodes {
@@ -73,12 +64,7 @@ func TestFlowchartCoverage(t *testing.T) {
 			covered[c] = true
 		}
 	}
-	for _, name := range fcCoveredLists {
-		vals, ok := lists[name]
-		if !ok {
-			t.Errorf("fcCoveredLists names unknown list %q", name)
-			continue
-		}
+	for name, vals := range lists {
 		for _, v := range vals {
 			if !covered[name+":"+v] {
 				t.Errorf("no node covers %s:%s", name, v)
@@ -87,9 +73,15 @@ func TestFlowchartCoverage(t *testing.T) {
 	}
 }
 
-// fcCoveredLists names the lists the coverage test enforces. Each area
-// task adds the lists its nodes cover.
-var fcCoveredLists = []string{"outcome", "reason", "llm-event", "block", "tool", "slash", "agent-event", "policy"}
+// mustFcLists returns the fixed lists, and fails the test when they cannot be read.
+func mustFcLists(t *testing.T) map[string][]string {
+	t.Helper()
+	lists, err := fcLists("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return lists
+}
 
 // fcLists reads the fixed lists the flowchart must cover from source.
 func fcLists(root string) (map[string][]string, error) {
@@ -247,21 +239,7 @@ func unknownCovers(nodes []fcNode, lists map[string][]string) []string {
 	return probs
 }
 
-func TestFlowchartCoveredListsComplete(t *testing.T) {
-	lists, err := fcLists("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var all []string
-	for name := range lists {
-		all = append(all, name)
-	}
-	slices.Sort(all)
-	got := slices.Clone(fcCoveredLists)
-	slices.Sort(got)
-	if !slices.Equal(got, all) {
-		t.Errorf("fcCoveredLists = %q, want every list %q", got, all)
-	}
+func TestFlowchartAreasHaveNodes(t *testing.T) {
 	nodes, _ := fcAll()
 	used := map[string]bool{}
 	for _, n := range nodes {
