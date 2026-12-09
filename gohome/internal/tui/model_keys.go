@@ -89,9 +89,9 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	// macOS keeps Ctrl+Left/Right for switching Spaces, so Ctrl+Shift+Left/Right
 	// does the same.
 	case "ctrl+right", "ctrl+shift+right":
-		m.focusNext()
+		m.focusStep(1)
 	case "ctrl+left", "ctrl+shift+left":
-		m.focusPrev()
+		m.focusStep(-1)
 	case "shift+tab":
 		m.toggleAuto()
 	case "ctrl+h":
@@ -183,9 +183,7 @@ func (m *Model) handleTimelineKey(msg tea.KeyPressMsg) bool {
 	case "down":
 		if !m.moveCursor(1) && ok && m.cursor >= 0 && m.cursor < len(sv.Timeline) &&
 			m.chat.entryLineCount(&sv.Timeline[m.cursor], m.winW) > m.chat.maxHeight {
-			m.chat.DisableAutoScroll(m.winW)
-			m.chat.ScrollDown(1)
-			m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
+			m.scrollBy(1)
 		}
 		return true
 	}
@@ -228,16 +226,23 @@ func (m *Model) noneDrawAfter(sv *SessionView, i int) bool {
 
 // scrollPage scrolls the chat by half a page.
 func (m *Model) scrollPage(down bool) {
-	amt := m.chat.maxHeight / 2
-	if amt < 1 {
-		amt = 1
-	}
-	m.chat.DisableAutoScroll(m.winW)
+	amt := max(m.chat.maxHeight/2, 1)
 	if !down {
-		m.chat.ScrollUp(amt)
+		amt = -amt
+	}
+	m.scrollBy(amt)
+}
+
+// scrollBy scrolls the chat by delta lines; a negative delta scrolls up.
+// The chat stops following the bottom, and follows it again when a scroll
+// down reaches it.
+func (m *Model) scrollBy(delta int) {
+	m.chat.DisableAutoScroll(m.winW)
+	if delta < 0 {
+		m.chat.ScrollUp(-delta)
 		return
 	}
-	m.chat.ScrollDown(amt)
+	m.chat.ScrollDown(delta)
 	m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
 }
 

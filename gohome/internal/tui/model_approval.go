@@ -184,17 +184,7 @@ func (m *Model) scrollApprovalPage(msg tea.KeyPressMsg) bool {
 	if key != "pgup" && key != "pgdown" {
 		return false
 	}
-	scrollAmt := m.chat.maxHeight / 2
-	if scrollAmt < 1 {
-		scrollAmt = 1
-	}
-	m.chat.DisableAutoScroll(m.winW)
-	if key == "pgup" {
-		m.chat.ScrollUp(scrollAmt)
-	} else {
-		m.chat.ScrollDown(scrollAmt)
-		m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
-	}
+	m.scrollPage(key == "pgdown")
 	return true
 }
 

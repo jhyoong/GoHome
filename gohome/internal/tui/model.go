@@ -454,11 +454,13 @@ func (m *Model) getOrCreateSession(id string, depth int) *SessionView {
 // dimensions and pushes it to the chat component. This ensures methods like
 // EnsureCursorVisible use the correct viewport size even before View() runs.
 func (m *Model) syncChatHeight() {
-	chatH := m.winH - editorMinHeight - 2 - m.stripHeight() - statusHeight - 2
-	if chatH < 1 {
-		chatH = 1
-	}
-	m.chat.SetMaxHeight(chatH)
+	m.chat.SetMaxHeight(max(m.baseChatHeight(), 1))
+}
+
+// baseChatHeight is the usual chat height: the window minus the editor at
+// its smallest, the session strip, the status bar and the lines around them.
+func (m *Model) baseChatHeight() int {
+	return m.winH - editorMinHeight - 2 - m.stripHeight() - statusHeight - 2
 }
 
 // rebuildViewport refreshes the chat component state from the focused session.
@@ -618,17 +620,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case wheelFlushMsg:
 		m.wheelPending = false
-		delta := m.wheelDelta
-		m.wheelDelta = 0
-		switch {
-		case delta < 0:
-			m.chat.DisableAutoScroll(m.winW)
-			m.chat.ScrollUp(-delta)
-		case delta > 0:
-			m.chat.DisableAutoScroll(m.winW)
-			m.chat.ScrollDown(delta)
-			m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
+		if m.wheelDelta != 0 {
+			m.scrollBy(m.wheelDelta)
 		}
+		m.wheelDelta = 0
 		return m, nil
 
 	case tea.MouseWheelMsg:
@@ -681,7 +676,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					},
 				)
 			}
-			return mdl, cmd
 		}
 		return mdl, cmd
 
@@ -724,22 +718,18 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // timelineEntryText returns the plain-text content of a TimelineEntry for
 // clipboard purposes.
 func timelineEntryText(e TimelineEntry) string {
-	switch e.Kind {
-	case KindUser, KindAssistant, KindThinking, KindNotice:
-		return e.Text
-	case KindTool:
-		var sb strings.Builder
-		fmt.Fprintf(&sb, "[tool] %s", e.ToolName)
-		if e.Text != "" {
-			fmt.Fprintf(&sb, "\nargs: %s", e.Text)
-		}
-		if e.ToolResult != "" {
-			fmt.Fprintf(&sb, "\nresult: %s", e.ToolResult)
-		}
-		return sb.String()
-	default:
+	if e.Kind != KindTool {
 		return e.Text
 	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "[tool] %s", e.ToolName)
+	if e.Text != "" {
+		fmt.Fprintf(&sb, "\nargs: %s", e.Text)
+	}
+	if e.ToolResult != "" {
+		fmt.Fprintf(&sb, "\nresult: %s", e.ToolResult)
+	}
+	return sb.String()
 }
 
 // keyRune returns the rune when the key press carries exactly one rune of
@@ -840,16 +830,14 @@ func (m *Model) render() string {
 		sections = append(sections, m.theme.Notification.Render(nl))
 	}
 
-	if to, ok := m.activeModal.(*TokensOverlay); ok {
-		sections = append(sections, strings.Join(to.Render(m.winW), "\n"))
-		sections = append(sections, m.statusBar())
-		return strings.Join(sections, "\n")
-	}
-
+	// The tokens and help overlays take the whole space between the
+	// notification line and the status bar.
 	if ho, ok := m.activeModal.(*HelpOverlay); ok {
 		ho.SetMaxH(m.overlayHeight())
-		sections = append(sections, strings.Join(ho.Render(m.winW), "\n"))
-		sections = append(sections, m.statusBar())
+	}
+	switch m.activeModal.(type) {
+	case *TokensOverlay, *HelpOverlay:
+		sections = append(sections, strings.Join(m.activeModal.Render(m.winW), "\n"), m.statusBar())
 		return strings.Join(sections, "\n")
 	}
 
@@ -881,14 +869,8 @@ func (m *Model) render() string {
 	// Chat area: the usual height, capped so the frame fits the window.
 	// The status bar is always one line (statusHeight) and is rendered after
 	// the chat because its scroll hint reads chat state set by Render.
-	chatH := m.winH - editorMinHeight - 2 - m.stripHeight() - statusHeight - 2
-	if avail := m.winH - countLines(sections) - countLines(below) - statusHeight; avail < chatH {
-		chatH = avail
-	}
-	if chatH < 1 {
-		chatH = 1
-	}
-	m.chat.SetMaxHeight(chatH)
+	avail := m.winH - countLines(sections) - countLines(below) - statusHeight
+	m.chat.SetMaxHeight(max(min(m.baseChatHeight(), avail), 1))
 	if sv, ok := m.sessions[m.focused]; ok {
 		m.chat.SetTimeline(&sv.Timeline)
 	}
@@ -907,7 +889,7 @@ func (m *Model) approvalMaxHeight() int {
 	if m.winH <= 0 {
 		return 0
 	}
-	return max(m.winH-m.stripHeight()-statusHeight-2, 1)
+	return m.overlayHeight()
 }
 
 // renderInputRegion renders the swappable input slot: approval prompt,
