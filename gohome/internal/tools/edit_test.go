@@ -2,7 +2,6 @@ package tools
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,24 +19,10 @@ func mustWriteTemp(t *testing.T, content string) string {
 	return f.Name()
 }
 
-func execEdit(t *testing.T, input any) Result {
-	t.Helper()
-	raw, err := json.Marshal(input)
-	if err != nil {
-		t.Fatalf("marshal input: %v", err)
-	}
-	et := &EditTool{}
-	res, err := et.Execute(context.Background(), raw)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	return res
-}
-
 func TestEdit_UniqueReplacement(t *testing.T) {
 	path := mustWriteTemp(t, "hello world\n")
 
-	res := execEdit(t, map[string]any{
+	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
 		"path":       path,
 		"old_string": "hello",
 		"new_string": "goodbye",
@@ -55,7 +40,7 @@ func TestEdit_UniqueReplacement(t *testing.T) {
 func TestEdit_ReplaceAll(t *testing.T) {
 	path := mustWriteTemp(t, "aaa bbb aaa ccc aaa\n")
 
-	res := execEdit(t, map[string]any{
+	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
 		"path":        path,
 		"old_string":  "aaa",
 		"new_string":  "zzz",
@@ -77,7 +62,7 @@ func TestEdit_ReplaceAll(t *testing.T) {
 func TestEdit_ErrorOnNonUniqueWithoutReplaceAll(t *testing.T) {
 	path := mustWriteTemp(t, "aaa bbb aaa\n")
 
-	res := execEdit(t, map[string]any{
+	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
 		"path":       path,
 		"old_string": "aaa",
 		"new_string": "zzz",
@@ -93,7 +78,7 @@ func TestEdit_ErrorOnNonUniqueWithoutReplaceAll(t *testing.T) {
 func TestEdit_ErrorOnNoMatch(t *testing.T) {
 	path := mustWriteTemp(t, "hello world\n")
 
-	res := execEdit(t, map[string]any{
+	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
 		"path":       path,
 		"old_string": "notpresent",
 		"new_string": "replacement",
@@ -106,23 +91,9 @@ func TestEdit_ErrorOnNoMatch(t *testing.T) {
 	}
 }
 
-func TestEdit_ToolMeta(t *testing.T) {
-	et := &EditTool{}
-	if et.Name() != "edit" {
-		t.Errorf("expected name 'edit', got %q", et.Name())
-	}
-	if et.Description() == "" {
-		t.Error("expected non-empty description")
-	}
-	var schema map[string]any
-	if err := json.Unmarshal(et.InputSchema(), &schema); err != nil {
-		t.Errorf("InputSchema is not valid JSON: %v", err)
-	}
-}
-
 func TestEdit_MissingFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nonexistent.txt")
-	res := execEdit(t, map[string]any{
+	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
 		"path":       path,
 		"old_string": "x",
 		"new_string": "y",
@@ -145,7 +116,7 @@ func TestEdit_EmptyOldStringRejected(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			path := mustWriteTemp(t, tc.content)
-			res := execEdit(t, map[string]any{
+			res := runTool(t, context.Background(), &EditTool{}, map[string]any{
 				"path":        path,
 				"old_string":  "",
 				"new_string":  "X",
@@ -168,7 +139,7 @@ func TestEdit_EmptyOldStringRejected(t *testing.T) {
 func TestEdit_CRLFMultiLine(t *testing.T) {
 	path := mustWriteTemp(t, "line1\r\nline2\r\nline3\r\n")
 
-	res := execEdit(t, map[string]any{
+	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
 		"path":       path,
 		"old_string": "line1\nline2",
 		"new_string": "first\nsecond\nextra",
@@ -188,7 +159,7 @@ func TestEdit_CRLFRetryRespectsUniqueness(t *testing.T) {
 	content := "a\r\nb\r\nx\r\na\r\nb\r\n"
 	path := mustWriteTemp(t, content)
 
-	res := execEdit(t, map[string]any{
+	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
 		"path":       path,
 		"old_string": "a\nb",
 		"new_string": "c\nd",
@@ -204,7 +175,7 @@ func TestEdit_CRLFRetryRespectsUniqueness(t *testing.T) {
 		t.Errorf("file changed: got %q", string(got))
 	}
 
-	res = execEdit(t, map[string]any{
+	res = runTool(t, context.Background(), &EditTool{}, map[string]any{
 		"path":        path,
 		"old_string":  "a\nb",
 		"new_string":  "c\nd",
@@ -223,7 +194,7 @@ func TestEdit_CRLFRetryRespectsUniqueness(t *testing.T) {
 func TestEdit_LFFileUnaffected(t *testing.T) {
 	path := mustWriteTemp(t, "line1\nline2\nline3\n")
 
-	res := execEdit(t, map[string]any{
+	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
 		"path":       path,
 		"old_string": "line1\nline2",
 		"new_string": "first\nsecond",

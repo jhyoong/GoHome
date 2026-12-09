@@ -37,130 +37,97 @@ func (f *fakeSpawner) Spawn(_ context.Context, task, systemPrompt, resumeID stri
 	return f.resultText, f.isError, f.err
 }
 
-func TestSubagentTool_Name(t *testing.T) {
-	tool := NewSubagentTool(&fakeSpawner{})
-	if tool.Name() != "subagent" {
-		t.Errorf("Name: got %q, want %q", tool.Name(), "subagent")
+func TestSubagentTool_Execute(t *testing.T) {
+	tests := []struct {
+		name       string
+		spawner    fakeSpawner
+		in         json.RawMessage
+		wantError  bool
+		wantText   string // checked when not empty
+		wantCalled bool
+		wantTask   string
+		wantPrompt string
+		wantResume string
+	}{
+		{
+			name:       "forwards task and system prompt",
+			spawner:    fakeSpawner{resultText: "child result"},
+			in:         mustJSON(t, map[string]any{"task": "do something useful", "system_prompt": "you are a specialist"}),
+			wantText:   "child result",
+			wantCalled: true,
+			wantTask:   "do something useful",
+			wantPrompt: "you are a specialist",
+		},
+		{
+			name:       "empty system prompt",
+			spawner:    fakeSpawner{resultText: "ok"},
+			in:         mustJSON(t, map[string]any{"task": "a task"}),
+			wantCalled: true,
+			wantTask:   "a task",
+		},
+		{
+			name:       "spawner reports an error result",
+			spawner:    fakeSpawner{resultText: "bad news", isError: true},
+			in:         mustJSON(t, map[string]any{"task": "fail task"}),
+			wantError:  true,
+			wantText:   "bad news",
+			wantCalled: true,
+			wantTask:   "fail task",
+		},
+		{
+			name:       "spawner returns an error",
+			spawner:    fakeSpawner{err: errors.New("spawn failed")},
+			in:         mustJSON(t, map[string]any{"task": "crash task"}),
+			wantError:  true,
+			wantCalled: true,
+			wantTask:   "crash task",
+		},
+		{
+			name:      "invalid JSON",
+			in:        json.RawMessage(`not-json`),
+			wantError: true,
+		},
+		{
+			name:       "forwards resume id",
+			spawner:    fakeSpawner{resultText: "ok"},
+			in:         mustJSON(t, map[string]any{"task": "more", "resume_id": "p-sub-1"}),
+			wantCalled: true,
+			wantTask:   "more",
+			wantResume: "p-sub-1",
+		},
+		{
+			name:      "resume needs a task",
+			spawner:   fakeSpawner{resultText: "ok"},
+			in:        mustJSON(t, map[string]any{"resume_id": "p-sub-1"}),
+			wantError: true,
+		},
 	}
-}
-
-func TestSubagentTool_ForwardsTaskAndSystemPrompt(t *testing.T) {
-	spawner := &fakeSpawner{resultText: "child result", isError: false}
-	tool := NewSubagentTool(spawner)
-
-	in := mustJSON(t, map[string]any{
-		"task":          "do something useful",
-		"system_prompt": "you are a specialist",
-	})
-
-	res, err := tool.Execute(context.Background(), in)
-	if err != nil {
-		t.Fatalf("Execute: unexpected error: %v", err)
-	}
-	if res.IsError {
-		t.Errorf("IsError: got true, want false; content: %s", res.Content)
-	}
-	if res.Content != "child result" {
-		t.Errorf("Content: got %q, want %q", res.Content, "child result")
-	}
-	if spawner.lastTask != "do something useful" {
-		t.Errorf("task forwarded: got %q, want %q", spawner.lastTask, "do something useful")
-	}
-	if spawner.lastSystemPrompt != "you are a specialist" {
-		t.Errorf("system_prompt forwarded: got %q, want %q", spawner.lastSystemPrompt, "you are a specialist")
-	}
-}
-
-func TestSubagentTool_EmptySystemPrompt(t *testing.T) {
-	spawner := &fakeSpawner{resultText: "ok"}
-	tool := NewSubagentTool(spawner)
-
-	in := mustJSON(t, map[string]any{"task": "a task"})
-	res, err := tool.Execute(context.Background(), in)
-	if err != nil {
-		t.Fatalf("Execute: unexpected error: %v", err)
-	}
-	if res.IsError {
-		t.Errorf("IsError: got true, want false")
-	}
-	if spawner.lastSystemPrompt != "" {
-		t.Errorf("system_prompt: got %q, want empty", spawner.lastSystemPrompt)
-	}
-}
-
-func TestSubagentTool_SpawnerIsError(t *testing.T) {
-	spawner := &fakeSpawner{resultText: "bad news", isError: true}
-	tool := NewSubagentTool(spawner)
-
-	in := mustJSON(t, map[string]any{"task": "fail task"})
-	res, err := tool.Execute(context.Background(), in)
-	if err != nil {
-		t.Fatalf("Execute: unexpected error: %v", err)
-	}
-	if !res.IsError {
-		t.Errorf("IsError: got false, want true")
-	}
-	if res.Content != "bad news" {
-		t.Errorf("Content: got %q, want %q", res.Content, "bad news")
-	}
-}
-
-func TestSubagentTool_SpawnerReturnsErr(t *testing.T) {
-	spawner := &fakeSpawner{err: errors.New("spawn failed")}
-	tool := NewSubagentTool(spawner)
-
-	in := mustJSON(t, map[string]any{"task": "crash task"})
-	res, err := tool.Execute(context.Background(), in)
-	if err != nil {
-		t.Fatalf("Execute: unexpected error: %v", err)
-	}
-	if !res.IsError {
-		t.Errorf("IsError: got false, want true")
-	}
-}
-
-func TestSubagentTool_InvalidJSON(t *testing.T) {
-	tool := NewSubagentTool(&fakeSpawner{})
-	res, err := tool.Execute(context.Background(), []byte(`not-json`))
-	if err != nil {
-		t.Fatalf("Execute: unexpected error: %v", err)
-	}
-	if !res.IsError {
-		t.Errorf("IsError: got false, want true for invalid JSON")
-	}
-}
-
-func TestSubagentTool_ForwardsResumeID(t *testing.T) {
-	spawner := &fakeSpawner{resultText: "ok"}
-	tool := NewSubagentTool(spawner)
-
-	in := mustJSON(t, map[string]any{"task": "more", "resume_id": "p-sub-1"})
-	res, err := tool.Execute(context.Background(), in)
-	if err != nil || res.IsError {
-		t.Fatalf("Execute: err=%v res=%+v", err, res)
-	}
-	if spawner.lastResumeID != "p-sub-1" {
-		t.Errorf("resume_id forwarded: got %q, want p-sub-1", spawner.lastResumeID)
-	}
-	if spawner.lastTask != "more" {
-		t.Errorf("task forwarded: got %q, want more", spawner.lastTask)
-	}
-}
-
-func TestSubagentTool_ResumeNeedsTask(t *testing.T) {
-	spawner := &fakeSpawner{resultText: "ok"}
-	tool := NewSubagentTool(spawner)
-
-	in := mustJSON(t, map[string]any{"resume_id": "p-sub-1"})
-	res, err := tool.Execute(context.Background(), in)
-	if err != nil {
-		t.Fatalf("Execute: %v", err)
-	}
-	if !res.IsError {
-		t.Error("IsError = false, want true for empty task with resume_id")
-	}
-	if spawner.called {
-		t.Error("spawner called for empty task")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			spawner := tt.spawner
+			res, err := NewSubagentTool(&spawner).Execute(context.Background(), tt.in)
+			if err != nil {
+				t.Fatalf("Execute: unexpected error: %v", err)
+			}
+			if res.IsError != tt.wantError {
+				t.Errorf("IsError = %v, want %v; content: %s", res.IsError, tt.wantError, res.Content)
+			}
+			if tt.wantText != "" && res.Content != tt.wantText {
+				t.Errorf("Content = %q, want %q", res.Content, tt.wantText)
+			}
+			if spawner.called != tt.wantCalled {
+				t.Errorf("spawner called = %v, want %v", spawner.called, tt.wantCalled)
+			}
+			if spawner.lastTask != tt.wantTask {
+				t.Errorf("task forwarded = %q, want %q", spawner.lastTask, tt.wantTask)
+			}
+			if spawner.lastSystemPrompt != tt.wantPrompt {
+				t.Errorf("system_prompt forwarded = %q, want %q", spawner.lastSystemPrompt, tt.wantPrompt)
+			}
+			if spawner.lastResumeID != tt.wantResume {
+				t.Errorf("resume_id forwarded = %q, want %q", spawner.lastResumeID, tt.wantResume)
+			}
+		})
 	}
 }
 

@@ -6,17 +6,35 @@ import (
 	"time"
 )
 
-func TestHTMLToText_Basic(t *testing.T) {
-	in := `<html><head><title>My Page</title><style>p{}</style></head><body><h1>Head</h1><p>One <b>two</b></p><p>Three</p></body></html>`
-	title, text, err := htmlToText(strings.NewReader(in))
-	if err != nil {
-		t.Fatal(err)
+func TestHTMLToText(t *testing.T) {
+	tests := []struct {
+		name, in, wantTitle, want string
+	}{
+		{"basic", `<html><head><title>My Page</title><style>p{}</style></head><body><h1>Head</h1><p>One <b>two</b></p><p>Three</p></body></html>`, "My Page", "Head\n\nOne two\n\nThree"},
+		{"whitespace", "<p>a\n   b\t c</p>", "", "a b c"},
+		{"br run", "a<br><br><br><br>b", "", "a\n\nb"},
+		{"pre", "<pre>  x\n    y</pre>", "", "  x\n    y"},
+		{"list items", "<ul><li>a</li><li>b</li></ul>", "", "- a\n- b"},
+		{"entities", "<p>a &amp; b &lt;c&gt;</p>", "", "a & b <c>"},
+		{"list item with div", "<ul><li><div>text</div></li></ul>", "", "- text"},
+		{"list item with p", "<ul><li><p>text</p></li></ul>", "", "- text"},
+		{"two list items with blocks", "<ul><li><p>a</p></li><li><div>b</div></li></ul>", "", "- a\n- b"},
+		{"unclosed list items reset at list end", "<ul><li>a<li>b</ul><p>x</p><p>y</p>", "", "- a\n- b\n\nx\n\ny"},
+		{"unclosed list items do not tighten later blocks", "<ul><li>a<li>b</ul><p>x</p>y", "", "- a\n- b\n\nx\n\ny"},
 	}
-	if title != "My Page" {
-		t.Errorf("title = %q", title)
-	}
-	if want := "Head\n\nOne two\n\nThree"; text != want {
-		t.Errorf("text = %q, want %q", text, want)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			title, text, err := htmlToText(strings.NewReader(tt.in))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if title != tt.wantTitle {
+				t.Errorf("title = %q, want %q", title, tt.wantTitle)
+			}
+			if text != tt.want {
+				t.Errorf("text = %q, want %q", text, tt.want)
+			}
+		})
 	}
 }
 
@@ -36,54 +54,6 @@ func TestHTMLToText_DropsHiddenElements(t *testing.T) {
 	}
 }
 
-func TestHTMLToText_Whitespace(t *testing.T) {
-	_, text, _ := htmlToText(strings.NewReader("<p>a\n   b\t c</p>"))
-	if text != "a b c" {
-		t.Errorf("text = %q", text)
-	}
-	_, text, _ = htmlToText(strings.NewReader("a<br><br><br><br>b"))
-	if text != "a\n\nb" {
-		t.Errorf("br text = %q", text)
-	}
-}
-
-func TestHTMLToText_Pre(t *testing.T) {
-	_, text, _ := htmlToText(strings.NewReader("<pre>  x\n    y</pre>"))
-	if text != "  x\n    y" {
-		t.Errorf("text = %q", text)
-	}
-}
-
-func TestHTMLToText_ListItems(t *testing.T) {
-	_, text, _ := htmlToText(strings.NewReader("<ul><li>a</li><li>b</li></ul>"))
-	if text != "- a\n- b" {
-		t.Errorf("text = %q", text)
-	}
-}
-
-func TestHTMLToText_Entities(t *testing.T) {
-	_, text, _ := htmlToText(strings.NewReader("<p>a &amp; b &lt;c&gt;</p>"))
-	if text != "a & b <c>" {
-		t.Errorf("text = %q", text)
-	}
-}
-
-func TestHTMLToText_ListItemWithBlock(t *testing.T) {
-	for _, in := range []string{
-		"<ul><li><div>text</div></li></ul>",
-		"<ul><li><p>text</p></li></ul>",
-	} {
-		_, text, _ := htmlToText(strings.NewReader(in))
-		if text != "- text" {
-			t.Errorf("%s: text = %q", in, text)
-		}
-	}
-	_, text, _ := htmlToText(strings.NewReader("<ul><li><p>a</p></li><li><div>b</div></li></ul>"))
-	if text != "- a\n- b" {
-		t.Errorf("two items: text = %q", text)
-	}
-}
-
 func TestHTMLToText_ManyBlocks(t *testing.T) {
 	const n = 20000
 	in := "<body>" + strings.Repeat("<p>x <b>y</b> </p>", n) + "</body>"
@@ -98,25 +68,5 @@ func TestHTMLToText_ManyBlocks(t *testing.T) {
 	want := strings.TrimSuffix(strings.Repeat("x y\n\n", n), "\n\n")
 	if text != want {
 		t.Errorf("unexpected output (len %d, want %d)", len(text), len(want))
-	}
-}
-
-func TestHTMLToText_UnclosedListItemsResetAtListEnd(t *testing.T) {
-	_, text, err := htmlToText(strings.NewReader("<ul><li>a<li>b</ul><p>x</p><p>y</p>"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := text, "- a\n- b\n\nx\n\ny"; got != want {
-		t.Errorf("got %q want %q", got, want)
-	}
-}
-
-func TestHTMLToText_UnclosedListItemsDoNotTightenLaterBlocks(t *testing.T) {
-	_, text, err := htmlToText(strings.NewReader("<ul><li>a<li>b</ul><p>x</p>y"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := text, "- a\n- b\n\nx\n\ny"; got != want {
-		t.Errorf("got %q want %q", got, want)
 	}
 }

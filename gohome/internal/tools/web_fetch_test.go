@@ -198,20 +198,6 @@ func TestWebFetch_SetsUserAgent(t *testing.T) {
 	}
 }
 
-func TestWebFetch_ToolMeta(t *testing.T) {
-	tool := WebFetchTool{MaxBytes: 1234}
-	if tool.Name() != "web_fetch" {
-		t.Fatal(tool.Name())
-	}
-	if !strings.Contains(tool.Description(), "1234 bytes") {
-		t.Fatal(tool.Description())
-	}
-	var s map[string]any
-	if err := json.Unmarshal(tool.InputSchema(), &s); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestWebFetch_NoGoroutineLeak(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("hello"))

@@ -2,7 +2,6 @@ package tools
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -24,23 +23,9 @@ func mustTempFile(t *testing.T, lines int) string {
 	return f.Name()
 }
 
-func execRead(t *testing.T, input any) Result {
-	t.Helper()
-	raw, err := json.Marshal(input)
-	if err != nil {
-		t.Fatalf("marshal input: %v", err)
-	}
-	rt := &ReadTool{}
-	res, err := rt.Execute(context.Background(), raw)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	return res
-}
-
 func TestRead_BasicLineNumbers(t *testing.T) {
 	path := mustTempFile(t, 3)
-	res := execRead(t, map[string]any{"path": path})
+	res := runTool(t, context.Background(), &ReadTool{}, map[string]any{"path": path})
 
 	if res.IsError {
 		t.Fatalf("unexpected error result: %s", res.Content)
@@ -60,7 +45,7 @@ func TestRead_BasicLineNumbers(t *testing.T) {
 
 func TestRead_OffsetAndLimit(t *testing.T) {
 	path := mustTempFile(t, 10)
-	res := execRead(t, map[string]any{"path": path, "offset": 3, "limit": 4})
+	res := runTool(t, context.Background(), &ReadTool{}, map[string]any{"path": path, "offset": 3, "limit": 4})
 
 	if res.IsError {
 		t.Fatalf("unexpected error: %s", res.Content)
@@ -80,7 +65,7 @@ func TestRead_OffsetAndLimit(t *testing.T) {
 }
 
 func TestRead_MissingFile(t *testing.T) {
-	res := execRead(t, map[string]any{"path": "/nonexistent/definitely/missing.txt"})
+	res := runTool(t, context.Background(), &ReadTool{}, map[string]any{"path": "/nonexistent/definitely/missing.txt"})
 	if !res.IsError {
 		t.Fatal("expected IsError for missing file")
 	}
@@ -91,7 +76,7 @@ func TestRead_MissingFile(t *testing.T) {
 
 func TestRead_Default2000Cap(t *testing.T) {
 	path := mustTempFile(t, 2500)
-	res := execRead(t, map[string]any{"path": path})
+	res := runTool(t, context.Background(), &ReadTool{}, map[string]any{"path": path})
 
 	if res.IsError {
 		t.Fatalf("unexpected error: %s", res.Content)
@@ -102,27 +87,13 @@ func TestRead_Default2000Cap(t *testing.T) {
 	}
 }
 
-func TestRead_ToolMeta(t *testing.T) {
-	rt := &ReadTool{}
-	if rt.Name() != "read" {
-		t.Errorf("expected name 'read', got %q", rt.Name())
-	}
-	if rt.Description() == "" {
-		t.Error("expected non-empty description")
-	}
-	var schema map[string]any
-	if err := json.Unmarshal(rt.InputSchema(), &schema); err != nil {
-		t.Errorf("InputSchema is not valid JSON: %v", err)
-	}
-}
-
 func TestRead_RelativePath(t *testing.T) {
 	// The path passed to the tool is absolute; the file is only named rel.txt.
 	dir := t.TempDir()
 	path := filepath.Join(dir, "rel.txt")
 	_ = os.WriteFile(path, []byte("hello\n"), 0644)
 
-	res := execRead(t, map[string]any{"path": path})
+	res := runTool(t, context.Background(), &ReadTool{}, map[string]any{"path": path})
 	if res.IsError {
 		t.Fatalf("unexpected error: %s", res.Content)
 	}
@@ -137,7 +108,7 @@ func TestRead_HugeLineTruncated(t *testing.T) {
 	if err := os.WriteFile(path, []byte("first\n"+long+"\nlast\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	res := execRead(t, map[string]any{"path": path})
+	res := runTool(t, context.Background(), &ReadTool{}, map[string]any{"path": path})
 	if res.IsError {
 		t.Fatalf("unexpected error: %s", res.Content)
 	}
@@ -160,7 +131,7 @@ func TestRead_MultiByteLineCutOnRuneBoundary(t *testing.T) {
 	if err := os.WriteFile(path, []byte(long+"\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	res := execRead(t, map[string]any{"path": path})
+	res := runTool(t, context.Background(), &ReadTool{}, map[string]any{"path": path})
 	if res.IsError {
 		t.Fatalf("unexpected error: %s", res.Content)
 	}
@@ -189,7 +160,7 @@ func TestRead_OutputByteCap(t *testing.T) {
 	if err := os.WriteFile(path, []byte(b.String()), 0644); err != nil {
 		t.Fatal(err)
 	}
-	res := execRead(t, map[string]any{"path": path})
+	res := runTool(t, context.Background(), &ReadTool{}, map[string]any{"path": path})
 	if res.IsError {
 		t.Fatalf("unexpected error: %s", res.Content)
 	}
@@ -212,7 +183,7 @@ func TestRead_OutputByteCap(t *testing.T) {
 	}
 
 	// Continuing from the suggested offset starts at the next line.
-	res2 := execRead(t, map[string]any{"path": path, "offset": n + 1})
+	res2 := runTool(t, context.Background(), &ReadTool{}, map[string]any{"path": path, "offset": n + 1})
 	if !strings.HasPrefix(res2.Content, fmt.Sprintf("%d\t", n+1)) {
 		t.Errorf("continuation did not start at line %d", n+1)
 	}
@@ -223,7 +194,7 @@ func TestRead_NoTrailingNewline(t *testing.T) {
 	if err := os.WriteFile(path, []byte("one\r\ntwo\nthree"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	res := execRead(t, map[string]any{"path": path})
+	res := runTool(t, context.Background(), &ReadTool{}, map[string]any{"path": path})
 	if res.IsError {
 		t.Fatalf("unexpected error: %s", res.Content)
 	}

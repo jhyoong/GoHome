@@ -17,33 +17,11 @@ func makeSessionCtx() (context.Context, *fakeSession) {
 	return ctx, sess
 }
 
-func execReadWithCtx(t *testing.T, ctx context.Context, input any) Result {
-	t.Helper()
-	raw, _ := json.Marshal(input)
-	rt := &ReadTool{}
-	res, err := rt.Execute(ctx, raw)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	return res
-}
-
-func execEditWithCtx(t *testing.T, ctx context.Context, input any) Result {
-	t.Helper()
-	raw, _ := json.Marshal(input)
-	et := &EditTool{}
-	res, err := et.Execute(ctx, raw)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	return res
-}
-
 func TestRead_MarksPathInSession(t *testing.T) {
 	path := mustTempFile(t, 3)
 	ctx, sess := makeSessionCtx()
 
-	res := execReadWithCtx(t, ctx, map[string]any{"path": path})
+	res := runTool(t, ctx, &ReadTool{}, map[string]any{"path": path})
 	if res.IsError {
 		t.Fatalf("unexpected error: %s", res.Content)
 	}
@@ -57,7 +35,7 @@ func TestEdit_UnreadFileReturnsMustReadFirst(t *testing.T) {
 	ctx, _ := makeSessionCtx()
 	// Do NOT read the file first.
 
-	res := execEditWithCtx(t, ctx, map[string]any{
+	res := runTool(t, ctx, &EditTool{}, map[string]any{
 		"path":       path,
 		"old_string": "hello",
 		"new_string": "goodbye",
@@ -75,13 +53,13 @@ func TestEdit_AfterReadSucceeds(t *testing.T) {
 	ctx, _ := makeSessionCtx()
 
 	// Read first.
-	res := execReadWithCtx(t, ctx, map[string]any{"path": path})
+	res := runTool(t, ctx, &ReadTool{}, map[string]any{"path": path})
 	if res.IsError {
 		t.Fatalf("unexpected read error: %s", res.Content)
 	}
 
 	// Now edit should succeed.
-	res = execEditWithCtx(t, ctx, map[string]any{
+	res = runTool(t, ctx, &EditTool{}, map[string]any{
 		"path":       path,
 		"old_string": "hello",
 		"new_string": "goodbye",
@@ -129,7 +107,7 @@ func TestEdit_AfterWriteSucceeds(t *testing.T) {
 	}
 
 	// No read: the write alone should satisfy read-before-edit.
-	res = execEditWithCtx(t, ctx, map[string]any{
+	res = runTool(t, ctx, &EditTool{}, map[string]any{
 		"path":       path,
 		"old_string": "hello",
 		"new_string": "goodbye",
@@ -180,12 +158,12 @@ func TestFileTools_RelativePathUsesShellDir(t *testing.T) {
 		t.Fatalf("file not written in shell folder: %v", err)
 	}
 
-	res = execReadWithCtx(t, ctx, map[string]any{"path": "a.txt"})
+	res = runTool(t, ctx, &ReadTool{}, map[string]any{"path": "a.txt"})
 	if res.IsError || !strings.Contains(res.Content, "hello") {
 		t.Fatalf("read: %s", res.Content)
 	}
 
-	res = execEditWithCtx(t, ctx, map[string]any{"path": "a.txt", "old_string": "hello", "new_string": "bye"})
+	res = runTool(t, ctx, &EditTool{}, map[string]any{"path": "a.txt", "old_string": "hello", "new_string": "bye"})
 	if res.IsError {
 		t.Fatalf("edit: %s", res.Content)
 	}

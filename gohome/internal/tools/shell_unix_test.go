@@ -3,12 +3,13 @@
 package tools
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
 )
 
-// execBashGuarded runs execBash but fails instead of hanging if it does not
+// execBashGuarded runs the shell tool but fails instead of hanging if it does not
 // return within guard.
 func execBashGuarded(t *testing.T, guard time.Duration, input any) (Result, time.Duration) {
 	t.Helper()
@@ -19,7 +20,7 @@ func execBashGuarded(t *testing.T, guard time.Duration, input any) (Result, time
 	ch := make(chan out, 1)
 	go func() {
 		start := time.Now()
-		r := execBash(t, input)
+		r := runTool(t, context.Background(), &ShellTool{}, input)
 		ch <- out{r, time.Since(start)}
 	}()
 	select {
@@ -88,7 +89,7 @@ func TestBash_TimeoutWithBackgroundJob(t *testing.T) {
 // inherited group would not) and cannot open /dev/tty, so programs like sudo
 // cannot prompt over the TUI.
 func TestBash_RunsWithoutControllingTerminal(t *testing.T) {
-	res := execBash(t, map[string]any{
+	res := runTool(t, context.Background(), &ShellTool{}, map[string]any{
 		"command": `[ "$(ps -o pgid= -p $$ | tr -d ' ')" = "$$" ] && echo GROUP_LEADER; ( : < /dev/tty ) 2>/dev/null || echo NO_TTY`,
 	})
 	if res.IsError {
