@@ -7,12 +7,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/jhyoong/GoHome/gohome/internal/tools/toolstest"
 )
 
 // Tests for read-before-edit enforcement via SessionState.
 
-func makeSessionCtx() (context.Context, *fakeSession) {
-	sess := newFakeSession("/tmp")
+func makeSessionCtx() (context.Context, *toolstest.Session) {
+	sess := toolstest.NewSession("/tmp", "")
 	ctx := WithSession(context.Background(), sess)
 	return ctx, sess
 }
@@ -119,7 +121,7 @@ func TestEdit_AfterWriteSucceeds(t *testing.T) {
 
 func TestResolvePath(t *testing.T) {
 	base := t.TempDir()
-	sess := newFakeSession(base)
+	sess := toolstest.NewSession(base, "")
 	sess.SetDir(filepath.Join(base, "sub"))
 	ctx := WithSession(context.Background(), sess)
 	abs := filepath.Join(base, "x.txt")
@@ -145,7 +147,7 @@ func TestFileTools_RelativePathUsesShellDir(t *testing.T) {
 	if err := os.Mkdir(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	sess := newFakeSession(base)
+	sess := toolstest.NewSession(base, "")
 	sess.SetDir(sub)
 	ctx := WithSession(context.Background(), sess)
 

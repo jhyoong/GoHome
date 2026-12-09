@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/jhyoong/GoHome/gohome/internal/tools/toolstest"
 )
 
 // realPath resolves symlinks so paths compare equal to what the shell
@@ -22,14 +24,14 @@ func realPath(t *testing.T, p string) string {
 
 // dirFixture returns a project folder with a "sub" folder, and a session
 // context whose project is that folder.
-func dirFixture(t *testing.T) (project, sub string, sess *fakeSession, ctx context.Context) {
+func dirFixture(t *testing.T) (project, sub string, sess *toolstest.Session, ctx context.Context) {
 	t.Helper()
 	project = realPath(t, t.TempDir())
 	sub = filepath.Join(project, "sub")
 	if err := os.Mkdir(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	sess = newFakeSession(project)
+	sess = toolstest.NewSession(project, "")
 	return project, sub, sess, WithSession(context.Background(), sess)
 }
 
@@ -176,7 +178,7 @@ func TestShellDir_SymlinkedProjectKeepsPlainPath(t *testing.T) {
 	if err := os.Symlink(real, project); err != nil {
 		t.Fatal(err)
 	}
-	sess := newFakeSession(project)
+	sess := toolstest.NewSession(project, "")
 	ctx := WithSession(context.Background(), sess)
 
 	res := runTool(t, ctx, &ShellTool{}, map[string]any{"command": "cd sub"})
