@@ -5,10 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"time"
 )
 
@@ -329,9 +330,7 @@ func parseLayer(data []byte, name string) (layer, error) {
 // counts as not set.
 func mergeObjects(base, over map[string]json.RawMessage) map[string]json.RawMessage {
 	out := make(map[string]json.RawMessage, len(base)+len(over))
-	for k, v := range base {
-		out[k] = v
-	}
+	maps.Copy(out, base)
 	for k, v := range over {
 		if isNull(v) {
 			continue
@@ -418,12 +417,7 @@ func merge(global layer, globalName string, project layer, projectName string) (
 // contextWindow, autoCompactMode must be a known mode, and the retry,
 // timeout and autoMode limits must be valid.
 func (s Settings) validate() error {
-	names := make([]string, 0, len(s.ModelConfig))
-	for name := range s.ModelConfig {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
+	for _, name := range slices.Sorted(maps.Keys(s.ModelConfig)) {
 		mc := s.ModelConfig[name]
 		if mc.ContextWindow <= 0 {
 			return fmt.Errorf("model config %q: contextWindow is required (the model's context window in tokens)", name)
