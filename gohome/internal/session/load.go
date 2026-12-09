@@ -24,7 +24,7 @@ import (
 //   - A compaction replaces the history before it. Messages before the last
 //     compaction are not decoded in full: only their usage and shell folder
 //     are read.
-//   - Usage of each assistant_message sets LastUsage and adds to TotalTokens.
+//   - Usage of each assistant_message sets LastUsage.
 //   - session_end sets EndReason and EndedAt (from the envelope ts); the
 //     last one wins. subagent_resumed adds to ParentToolUseIDs.
 //   - subagent_spawn events, except resumed ones, are counted so new child
@@ -115,7 +115,7 @@ func Load(path string) (*Session, error) {
 					Usage *common.Usage `json:"usage"`
 				}
 				if json.Unmarshal(raw, &ev) == nil && ev.Usage != nil && sess != nil {
-					addUsage(sess, *ev.Usage)
+					sess.LastUsage = *ev.Usage
 				}
 				return true
 			}
@@ -124,7 +124,7 @@ func Load(path string) (*Session, error) {
 				return true
 			}
 			if ev.Usage != nil && sess != nil {
-				addUsage(sess, *ev.Usage)
+				sess.LastUsage = *ev.Usage
 			}
 			history = append(history, common.Message{
 				Role:       common.RoleAssistant,
@@ -226,12 +226,6 @@ func Load(path string) (*Session, error) {
 	}
 	validateHistory(slog.Default(), sess.ID, history)
 	return sess, nil
-}
-
-// addUsage records the usage of one assistant message.
-func addUsage(sess *Session, u common.Usage) {
-	sess.LastUsage = u
-	sess.TotalTokens += u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWriteTokens
 }
 
 // compactionPrefix starts every compaction line: EncodeEvent writes "type" first.

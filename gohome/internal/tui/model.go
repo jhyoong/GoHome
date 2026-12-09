@@ -102,12 +102,9 @@ type SessionView struct {
 	InFlight  bool
 	Completed bool
 	Usage     common.Usage
-	// TotalTokens sums contextTokens over every usage update (or loaded
-	// assistant message), so it counts all requests, not just the last.
-	TotalTokens int
-	StartedAt   time.Time
-	EndedAt     time.Time
-	EndReason   string
+	StartedAt time.Time
+	EndedAt   time.Time
+	EndReason string
 	// Task is the short task description of a subagent session.
 	Task string
 	// PendingSteer is a message typed during a run and sent on the steer

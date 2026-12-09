@@ -26,15 +26,17 @@ func TestStatusBarCountsCacheTokens(t *testing.T) {
 	}
 }
 
-func TestTotalTokensAccumulate(t *testing.T) {
+// Each request re-sends the whole history, so the latest usage replaces the
+// earlier one instead of adding to it.
+func TestUsageUpdateKeepsLatest(t *testing.T) {
 	m := sizedModel(120, 24)
-	u := cacheUsage
-	for range 2 {
-		m.handleAgentEvent(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventUsageUpdated, Usage: &u}})
+	first := common.Usage{InputTokens: 5000, OutputTokens: 100}
+	second := cacheUsage
+	for _, u := range []*common.Usage{&first, &second} {
+		m.handleAgentEvent(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventUsageUpdated, Usage: u}})
 	}
-	sv := m.sessions["main"]
-	if sv.TotalTokens != 2320 || sv.Usage != cacheUsage {
-		t.Fatalf("total %d usage %+v", sv.TotalTokens, sv.Usage)
+	if sv := m.sessions["main"]; sv.Usage != cacheUsage {
+		t.Fatalf("usage %+v, want %+v", sv.Usage, cacheUsage)
 	}
 }
 

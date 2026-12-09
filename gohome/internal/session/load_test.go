@@ -374,8 +374,8 @@ func TestLoadReadsUsageAndEndReason(t *testing.T) {
 		AssistantMessage{Content: text("x"), Usage: &second},
 		SessionEnd{Reason: "stopped"},
 	)
-	if sess.LastUsage != second || sess.TotalTokens != 1380 || sess.EndReason != "stopped" {
-		t.Fatalf("%+v %d %q", sess.LastUsage, sess.TotalTokens, sess.EndReason)
+	if sess.LastUsage != second || sess.EndReason != "stopped" {
+		t.Fatalf("%+v %q", sess.LastUsage, sess.EndReason)
 	}
 }
 
@@ -406,7 +406,7 @@ func TestLoad_EndedAt(t *testing.T) {
 }
 
 // Messages before the last compaction are not decoded in full, but their
-// usage still counts and their shell folder is still restored.
+// usage is still read and their shell folder is still restored.
 func TestLoad_BeforeCompactionKeepsUsageAndDir(t *testing.T) {
 	sess := loadEvents(t,
 		start("s"),
@@ -424,9 +424,6 @@ func TestLoad_BeforeCompactionKeepsUsageAndDir(t *testing.T) {
 		},
 	)
 	assertHistory(t, sess.History, []common.Message{userMsg(CompactSummaryPrefix + "sum"), userMsg("new"), asstMsg("reply")})
-	if sess.TotalTokens != 135 {
-		t.Errorf("TotalTokens = %d, want 135", sess.TotalTokens)
-	}
 	if sess.LastUsage.InputTokens != 20 {
 		t.Errorf("LastUsage.InputTokens = %d, want 20", sess.LastUsage.InputTokens)
 	}

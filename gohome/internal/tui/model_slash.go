@@ -191,7 +191,7 @@ func (m *Model) slashResume(args []string) {
 		m.dropOtherSessions(id)
 		m.LoadResumedSession(id, history, children)
 		if loaded != nil {
-			m.SetSessionUsage(id, loaded.LastUsage, loaded.TotalTokens)
+			m.SetSessionUsage(id, loaded.LastUsage)
 		}
 		m.statusMsg = "Resumed: " + id
 	})
@@ -337,7 +337,6 @@ func (m *Model) LoadResumedSession(id string, history []common.Message, children
 		childSV.InFlight = false
 		childSV.Completed = true
 		childSV.Usage = child.LastUsage
-		childSV.TotalTokens = child.TotalTokens
 		childSV.EndReason = child.EndReason
 		childSV.StartedAt = child.StartedAt
 		// Elapsed spans the first start to the last end. The end time is
@@ -380,12 +379,11 @@ func (m *Model) LoadResumedSession(id string, history []common.Message, children
 	m.rebuildViewport()
 }
 
-// SetSessionUsage sets the context usage and token total of session id, for
-// a session loaded from a file. It does nothing if there is no such view.
-func (m *Model) SetSessionUsage(id string, usage common.Usage, total int) {
+// SetSessionUsage sets the context usage of session id, for a session loaded
+// from a file. It does nothing if there is no such view.
+func (m *Model) SetSessionUsage(id string, usage common.Usage) {
 	if sv := m.sessions[id]; sv != nil {
 		sv.Usage = usage
-		sv.TotalTokens = total
 	}
 }
 

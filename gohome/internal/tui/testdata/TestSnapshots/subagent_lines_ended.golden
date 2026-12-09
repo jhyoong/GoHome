@@ -1,7 +1,7 @@
 Session: [m [m[1mmain[m[m [m Subagent sessions (3) 
 [m[1m›[m[m [m✗[m[m [1msubagent[m[m  Fix the parser  [mfailed · 3 tools · 2m10s · context limit reached[m[m  [m
   ■ [1msubagent[m  Refactor the confi…  [mstopped · 3 tools · 2m10s · you denied a call[m
-  ■ [1msubagent[m  Rename the s…  [mcancelled · 3 tools · 2m10s · ctx 31% · 40.0k total[m
+  ■ [1msubagent[m  Rename the session…  [mcancelled · 3 tools · 2m10s · ctx 40.0k (31%)[m
 [m────────────────────────────────────────────────────────────────────────────────[m
 [7m [m
 

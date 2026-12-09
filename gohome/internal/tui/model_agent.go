@@ -41,7 +41,6 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 	case agent.EventUsageUpdated:
 		if ev.Usage != nil {
 			sv.Usage = *ev.Usage
-			sv.TotalTokens += contextTokens(*ev.Usage)
 			m.checkContextWarnings(sv)
 		}
 

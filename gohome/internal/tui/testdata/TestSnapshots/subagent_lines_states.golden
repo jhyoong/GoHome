@@ -1,7 +1,7 @@
 Session: [m [m[1mmain[m[m [m ◐ Review guard whitelist …  +1 more  Subagent sessions (1) 
 [m! [main-sub-2] is running[m
-[m[1m›[m[m [m✓[m[m [1msubagent[m[m  Investigate the a…  [mdone · 3 tools · 2m10s · ctx 31% · 40.0k total[m[m[m
-  [m◐[m [1msubagent[m  Review guard w…  [mrunning · 3 tools · 38.0s · ctx 31% · 40.0k total[m
+[m[1m›[m[m [m✓[m[m [1msubagent[m[m  Investigate …  [mdone · 3 tools · 2m10s · ctx 40.0k (31%) · 42 tok/s[m[m[m
+  [m◐[m [1msubagent[m  Review guard whiteli…  [mrunning · 3 tools · 38.0s · ctx 40.0k (31%)[m
       [m│[m [mshell git status[m
       [m└[m [mread gohome/internal/guard/guard.go[m
   [m○[m [msubagent[m  [mWrite tests for the new parser[m  [mwaiting[m

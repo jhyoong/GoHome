@@ -12,16 +12,15 @@ import (
 // subagentInfo is what one subagent line shows. It is comparable, so the
 // render cache can tell when it changed.
 type subagentInfo struct {
-	State       subagentState
-	Reason      string
-	Task        string        // first line, sanitized
-	Tools       int           // KindTool entries in the child timeline, excluding the "returned" entry
-	Elapsed     time.Duration // 0 = unknown (no end time saved)
-	CtxPct      int
-	HasCtx      bool // false when the child has no usage yet
-	TotalTokens int
-	TPS         float64   // latest KindStats entry in the child; 0 = unknown
-	Tail        [2]string // running only: latest two child tool headers, oldest first
+	State     subagentState
+	Reason    string
+	Task      string        // first line, sanitized
+	Tools     int           // KindTool entries in the child timeline, excluding the "returned" entry
+	Elapsed   time.Duration // 0 = unknown (no end time saved)
+	CtxPct    int
+	CtxTokens int       // tokens of the child's latest request; 0 = no usage yet
+	TPS       float64   // latest KindStats entry in the child; 0 = unknown
+	Tail      [2]string // running only: latest two child tool headers, oldest first
 }
 
 // minTaskWidth is the narrowest the task label is cut to before the whole
@@ -76,13 +75,10 @@ func (m *Model) subagentInfoFor(parentID string, e *TimelineEntry) subagentInfo 
 		info.Elapsed = child.EndedAt.Sub(child.StartedAt)
 	}
 
-	if used := contextTokens(child.Usage); used > 0 {
-		info.HasCtx = true
-		if m.contextWindow > 0 {
-			info.CtxPct = int(math.Round(float64(used) * 100 / float64(m.contextWindow)))
-		}
+	info.CtxTokens = contextTokens(child.Usage)
+	if info.CtxTokens > 0 && m.contextWindow > 0 {
+		info.CtxPct = int(math.Round(float64(info.CtxTokens) * 100 / float64(m.contextWindow)))
 	}
-	info.TotalTokens = child.TotalTokens
 
 	if info.State == stateRunning {
 		if len(tools) > 2 {
@@ -147,8 +143,9 @@ var subagentMarks = map[subagentState]string{
 	stateSkipped:   "–",
 }
 
-// subagentStats returns the stats pieces of a line. drop removes the
-// optional pieces from the right: 1 drops tok/s, 2 also total, 3 also ctx.
+// subagentStats returns the stats pieces of a line. drop shortens the
+// optional pieces from the right: 1 drops tok/s, 2 also the ctx token count
+// (leaving the percent), 3 also ctx.
 func subagentStats(info subagentInfo, drop int) []string {
 	stats := []string{string(info.State)}
 	switch info.State {
@@ -168,11 +165,12 @@ func subagentStats(info subagentInfo, drop int) []string {
 	if info.Elapsed > 0 {
 		stats = append(stats, formatElapsed(info.Elapsed))
 	}
-	if info.HasCtx && drop < 3 {
+	switch {
+	case info.CtxTokens == 0 || drop >= 3:
+	case drop == 2:
 		stats = append(stats, fmt.Sprintf("ctx %d%%", info.CtxPct))
-	}
-	if info.TotalTokens > 0 && drop < 2 {
-		stats = append(stats, formatTokens(info.TotalTokens)+" total")
+	default:
+		stats = append(stats, fmt.Sprintf("ctx %s (%d%%)", formatTokens(info.CtxTokens), info.CtxPct))
 	}
 	if info.TPS > 0 && drop < 1 {
 		stats = append(stats, fmt.Sprintf("%d tok/s", int(math.Round(info.TPS))))

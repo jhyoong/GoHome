@@ -79,7 +79,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	m.SetConfigName(a.cfgName)
 	if a.resumed {
 		m.LoadResumedSession(a.sess.ID, a.sess.History, loadChildren(a.home, a.cwd, a.sess.ID))
-		m.SetSessionUsage(a.sess.ID, a.sess.LastUsage, a.sess.TotalTokens)
+		m.SetSessionUsage(a.sess.ID, a.sess.LastUsage)
 	}
 
 	p := tea.NewProgram(m)

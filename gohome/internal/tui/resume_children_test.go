@@ -277,10 +277,10 @@ func TestLoadResumedSessionCopiesUsage(t *testing.T) {
 	m := New(nil, "p1")
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	u := common.Usage{InputTokens: 200, OutputTokens: 20}
-	child := &session.Session{ID: "p1-sub-1", LastUsage: u, TotalTokens: 1380, EndReason: "stopped"}
+	child := &session.Session{ID: "p1-sub-1", LastUsage: u, EndReason: "stopped"}
 	m.LoadResumedSession("p1", nil, []*session.Session{child})
 	sv := m.sessions["p1-sub-1"]
-	if sv.Usage != u || sv.TotalTokens != 1380 || sv.EndReason != "stopped" {
+	if sv.Usage != u || sv.EndReason != "stopped" {
 		t.Fatalf("%+v", sv)
 	}
 }
@@ -443,7 +443,6 @@ func TestSlashResumeRestoresMainUsage(t *testing.T) {
 		ResumeSession: func(id string) (*session.Session, []*session.Session, error) {
 			p := resumedParent(id)
 			p.LastUsage = usage
-			p.TotalTokens = 4000
 			return p, nil, nil
 		},
 	})
@@ -456,7 +455,7 @@ func TestSlashResumeRestoresMainUsage(t *testing.T) {
 	if sv == nil {
 		t.Fatal("no p1 view")
 	}
-	if sv.Usage != usage || sv.TotalTokens != 4000 {
-		t.Errorf("Usage = %+v, TotalTokens = %d; want %+v, 4000", sv.Usage, sv.TotalTokens, usage)
+	if sv.Usage != usage {
+		t.Errorf("Usage = %+v, want %+v", sv.Usage, usage)
 	}
 }
