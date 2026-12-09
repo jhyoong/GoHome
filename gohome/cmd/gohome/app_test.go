@@ -13,6 +13,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/headless"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
@@ -113,7 +114,7 @@ func TestRunHeadlessJSONLRemovesBlankSession(t *testing.T) {
 			app: &app{
 				home: dir, cwd: dir, cfgName: "m",
 				mc:     config.ModelConfig{ModelName: "m", ContextWindow: 32000},
-				client: &scriptClient{err: errors.New("boom")},
+				client: &llmtest.Client{Err: errors.New("boom")},
 				wl:     wl, dl: dl, registry: tools.NewRegistry(),
 				sess: sess, writer: writer, created: created,
 			},
@@ -143,7 +144,7 @@ func TestInputLoopOnRunEnd(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = writer.Close() })
 	sess := session.NewSession("s1", dir, "m", "m")
-	state := agent.NewSessionState(sess, writer, &scriptClient{err: errors.New("boom")})
+	state := agent.NewSessionState(sess, writer, &llmtest.Client{Err: errors.New("boom")})
 	state.SetModelSettings(agent.ModelSettings{Name: "m", ContextWindow: 32000})
 	wl, _ := guard.LoadWhitelist("", "")
 	fe := headless.NewInteractiveFrontend(strings.NewReader(

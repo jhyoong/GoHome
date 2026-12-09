@@ -12,23 +12,11 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/headless"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
-
-// fakeClient is a minimal common.Client that returns a canned response.
-type fakeClient struct {
-	response string
-}
-
-func (c *fakeClient) Stream(_ context.Context, _ common.Request) (<-chan common.StreamEvent, error) {
-	ch := make(chan common.StreamEvent, 3)
-	ch <- common.StreamEvent{Kind: common.EventTextDelta, TextDelta: c.response}
-	ch <- common.StreamEvent{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: &common.Usage{InputTokens: 10, OutputTokens: 5}}
-	close(ch)
-	return ch, nil
-}
 
 // newTestAgent builds an agent that answers "Hello!" to every message, with
 // yolo on and a session file in a temp dir.
@@ -46,11 +34,15 @@ func newTestAgent(t *testing.T, fe *headless.Frontend, id string) (*agent.Agent,
 	g := guard.NewGuard(wl, fe, nil)
 	g.SetYolo(true)
 
+	client := &llmtest.Client{Events: []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "Hello!"},
+		{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: &common.Usage{InputTokens: 10, OutputTokens: 5}},
+	}}
 	return &agent.Agent{
 		Tools:    tools.NewRegistry(),
 		Guard:    g,
 		Frontend: fe,
-		State:    agent.NewSessionState(sess, writer, &fakeClient{response: "Hello!"}),
+		State:    agent.NewSessionState(sess, writer, client),
 		Prompt:   sysprompt.Prompt{Identity: "You are a test agent."},
 	}, sess
 }

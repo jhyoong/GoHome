@@ -13,6 +13,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/headless"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
@@ -125,7 +126,7 @@ func TestRunHeadlessJSONLOneErrorEventPerFailedRun(t *testing.T) {
 		prompt:  "-",
 		verbose: true,
 		policy:  headless.PolicyDeny,
-		app:     headlessApp(t, t.TempDir(), &scriptClient{err: errors.New("boom")}),
+		app:     headlessApp(t, t.TempDir(), &llmtest.Client{Err: errors.New("boom")}),
 		stdin:   strings.NewReader(`{"type":"user_message","content":"hi"}` + "\n"),
 		stdout:  &stdout,
 		stderr:  &stderr,
@@ -161,7 +162,7 @@ func TestRunHeadlessPromptNotices(t *testing.T) {
 	const notice = "gohome: Response cut off: the model reached its output token limit (max_tokens).\n"
 	for _, silent := range []bool{false, true} {
 		var stdout, stderr bytes.Buffer
-		client := &scriptClient{events: []common.StreamEvent{
+		client := &llmtest.Client{Events: []common.StreamEvent{
 			{Kind: common.EventTextDelta, TextDelta: "partial"}, turnEnd("max_tokens"),
 		}}
 		code := runHeadless(headlessRun{

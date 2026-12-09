@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -19,7 +20,7 @@ func TestTurn_ChannelClosedWithoutTurnDone(t *testing.T) {
 	events := []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "partial"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
@@ -47,7 +48,7 @@ func TestTurn_TokenLimitStopReasonEmitsNotice(t *testing.T) {
 				{Kind: common.EventTextDelta, TextDelta: "cut"},
 				{Kind: common.EventTurnDone, StopReason: reason},
 			}
-			client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 			fe := &fakeRecorder{}
 			a, sess, _ := newTestAgent(t, client, fe)
 
@@ -77,7 +78,7 @@ func TestTurn_InvalidToolJSONStoredAsEmptyObject(t *testing.T) {
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "shell", InputJSON: `{"command": "rm -rf build`},
 		{Kind: common.EventTurnDone, StopReason: "max_tokens"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
@@ -108,7 +109,7 @@ func TestRun_InvalidToolJSONNotExecuted(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "retrying"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1, turn2}}
 
 	count := 0
 	reg := tools.NewRegistry()
@@ -148,10 +149,10 @@ func TestRun_InvalidToolJSONNotExecuted(t *testing.T) {
 		t.Error("no EventToolResult for tc1")
 	}
 
-	if len(client.requests) != 2 {
-		t.Fatalf("requests: got %d, want 2", len(client.requests))
+	if len(client.Requests()) != 2 {
+		t.Fatalf("requests: got %d, want 2", len(client.Requests()))
 	}
-	for _, m := range client.requests[1].Messages {
+	for _, m := range client.Requests()[1].Messages {
 		for _, b := range m.Content {
 			if b.Kind == common.BlockToolUse && !json.Valid([]byte(b.InputJSON)) {
 				t.Errorf("next request holds invalid tool input %q", b.InputJSON)
@@ -210,7 +211,7 @@ func TestCompact_StreamErrorKeepsHistory(t *testing.T) {
 			name: "stream ends early",
 			client: func(context.CancelFunc) common.Client {
 				events := []common.StreamEvent{{Kind: common.EventTextDelta, TextDelta: "partial summary"}}
-				return &fakeClient{sequences: [][]common.StreamEvent{events}}
+				return &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 			},
 			wantErr: func(err error) bool { return errors.Is(err, common.ErrStreamEndedEarly) },
 		},

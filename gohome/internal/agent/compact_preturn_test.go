@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -36,7 +37,7 @@ func longRunHistory() []common.Message {
 }
 
 func TestEstimateTokens(t *testing.T) {
-	a, sess, _ := newTestAgent(t, &fakeClient{}, &fakeRecorder{})
+	a, sess, _ := newTestAgent(t, &llmtest.Client{}, &fakeRecorder{})
 	a.Prompt.Identity = strings.Repeat("s", 40)
 	a.Prompt.Env = ""
 	sess.History = []common.Message{textMsg(common.RoleUser, strings.Repeat("u", 400))}
@@ -85,7 +86,7 @@ func TestRun_PreTurnCompactsAfterLargeToolResult(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "done"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: &common.Usage{InputTokens: 200}},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{toolTurn, summary, reply}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{toolTurn, summary, reply}}
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "big", content: strings.Repeat("x", 4000)}) // about 1000 tokens
 	fe := &fakeRecorder{}
@@ -100,8 +101,8 @@ func TestRun_PreTurnCompactsAfterLargeToolResult(t *testing.T) {
 	if err := a.Run(context.Background(), sess); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if client.callCount != 3 {
-		t.Fatalf("Stream calls = %d, want 3 (turn, compaction, turn)", client.callCount)
+	if len(client.Requests()) != 3 {
+		t.Fatalf("Stream calls = %d, want 3 (turn, compaction, turn)", len(client.Requests()))
 	}
 	var kinds []EventKind
 	for _, ev := range fe.events {
@@ -125,7 +126,7 @@ func TestCompactNow(t *testing.T) {
 	}
 
 	t.Run("compacts below the threshold and ignores the wait", func(t *testing.T) {
-		client := &fakeClient{sequences: [][]common.StreamEvent{summary}}
+		client := &llmtest.Client{Turns: [][]common.StreamEvent{summary}}
 		fe := &fakeRecorder{}
 		a, sess, _ := newTestAgent(t, client, fe)
 		sess.History = longRunHistory()
@@ -134,8 +135,8 @@ func TestCompactNow(t *testing.T) {
 		if err := a.CompactNow(context.Background(), sess); err != nil {
 			t.Fatalf("CompactNow: %v", err)
 		}
-		if client.callCount != 1 {
-			t.Errorf("Stream calls = %d, want 1", client.callCount)
+		if len(client.Requests()) != 1 {
+			t.Errorf("Stream calls = %d, want 1", len(client.Requests()))
 		}
 		last := fe.events[len(fe.events)-1]
 		if last.Kind != EventRunDone {
@@ -147,7 +148,7 @@ func TestCompactNow(t *testing.T) {
 	})
 
 	t.Run("too short gives a notice", func(t *testing.T) {
-		client := &fakeClient{}
+		client := &llmtest.Client{}
 		fe := &fakeRecorder{}
 		a, sess, _ := newTestAgent(t, client, fe)
 		sess.History = []common.Message{textMsg(common.RoleUser, "hi")}
@@ -155,8 +156,8 @@ func TestCompactNow(t *testing.T) {
 		if err := a.CompactNow(context.Background(), sess); err != nil {
 			t.Fatalf("CompactNow: %v", err)
 		}
-		if client.callCount != 0 {
-			t.Errorf("Stream calls = %d, want 0", client.callCount)
+		if len(client.Requests()) != 0 {
+			t.Errorf("Stream calls = %d, want 0", len(client.Requests()))
 		}
 		if n := noticeWith(fe, "Nothing to compact"); n != 1 {
 			t.Errorf("Nothing to compact notices = %d, want 1", n)
@@ -165,7 +166,7 @@ func TestCompactNow(t *testing.T) {
 
 	t.Run("failure gives a notice", func(t *testing.T) {
 		failed := []common.StreamEvent{{Kind: common.EventError, Err: errString("server said no")}}
-		client := &fakeClient{sequences: [][]common.StreamEvent{failed}}
+		client := &llmtest.Client{Turns: [][]common.StreamEvent{failed}}
 		fe := &fakeRecorder{}
 		a, sess, _ := newTestAgent(t, client, fe)
 		sess.History = compactRunHistory()

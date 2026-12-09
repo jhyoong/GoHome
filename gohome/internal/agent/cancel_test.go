@@ -11,6 +11,7 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
@@ -113,7 +114,7 @@ func TestRun_CancelBetweenToolCalls(t *testing.T) {
 		{Kind: common.EventToolCallDone, ToolCallID: "tc2", ToolName: "write", InputJSON: `{}`},
 		{Kind: common.EventTurnDone, StopReason: "tool_use"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1}}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -134,8 +135,8 @@ func TestRun_CancelBetweenToolCalls(t *testing.T) {
 	if tool.runs != 1 {
 		t.Errorf("tool runs: got %d, want 1", tool.runs)
 	}
-	if client.callCount != 1 {
-		t.Errorf("Stream calls: got %d, want 1", client.callCount)
+	if len(client.Requests()) != 1 {
+		t.Errorf("Stream calls: got %d, want 1", len(client.Requests()))
 	}
 
 	last := sess.History[len(sess.History)-1]

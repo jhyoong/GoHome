@@ -13,6 +13,7 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/openai"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
@@ -135,44 +136,34 @@ func TestBuildUserMessageEscapesFrame(t *testing.T) {
 	}
 }
 
-// policyClient reports a retry policy and records the last request.
-type policyClient struct {
-	policy common.RetryPolicy
-	req    common.Request
-}
-
-func (c *policyClient) RetryPolicy() common.RetryPolicy { return c.policy }
-
-func (c *policyClient) Stream(_ context.Context, req common.Request) (<-chan common.StreamEvent, error) {
-	c.req = req
-	ch := make(chan common.StreamEvent, 1)
-	ch <- common.StreamEvent{Kind: common.EventTextDelta, TextDelta: `{"verdict":"safe","reason":"x"}`}
-	close(ch)
-	return ch, nil
+// safeClient answers every request with a safe verdict.
+func safeClient() *llmtest.Client {
+	return &llmtest.Client{Events: []common.StreamEvent{{Kind: common.EventTextDelta, TextDelta: `{"verdict":"safe","reason":"x"}`}}}
 }
 
 func TestClassifyReplacesRetryLimit(t *testing.T) {
-	client := &policyClient{policy: common.RetryPolicy{Mode: common.RetryModeExponential, MaxRetries: -1, Base: 500 * time.Millisecond, MaxDelay: 4 * time.Second}}
+	client := safeClient()
+	client.Retry = common.RetryPolicy{Mode: common.RetryModeExponential, MaxRetries: -1, Base: 500 * time.Millisecond, MaxDelay: 4 * time.Second}
 	c := New(func() (common.Client, string) { return client, "m" }, "/r", Options{MaxRetries: 2})
 	if _, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"})); err != nil {
 		t.Fatal(err)
 	}
-	want := client.policy
+	want := client.Retry
 	want.MaxRetries = 2
-	if client.req.Retry == nil || *client.req.Retry != want {
-		t.Errorf("request retry = %+v, want %+v", client.req.Retry, want)
+	if req := client.Last(); req.Retry == nil || *req.Retry != want {
+		t.Errorf("request retry = %+v, want %+v", req.Retry, want)
 	}
 }
 
 func TestClassifyUsesMaxTokensOption(t *testing.T) {
 	for _, tc := range []struct{ set, want int }{{0, config.DefaultAutoClassifierMaxTokens}, {4096, 4096}} {
-		client := &policyClient{}
+		client := safeClient()
 		c := New(func() (common.Client, string) { return client, "m" }, "/r", Options{MaxTokens: tc.set})
 		if _, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"})); err != nil {
 			t.Fatal(err)
 		}
-		if client.req.MaxTokens != tc.want {
-			t.Errorf("MaxTokens option %d: request max tokens = %d, want %d", tc.set, client.req.MaxTokens, tc.want)
+		if got := client.Last().MaxTokens; got != tc.want {
+			t.Errorf("MaxTokens option %d: request max tokens = %d, want %d", tc.set, got, tc.want)
 		}
 	}
 }
@@ -210,16 +201,9 @@ func TestClassifyCallerCancelKeepsContextError(t *testing.T) {
 	}
 }
 
-// errClient fails every request with err.
-type errClient struct{ err error }
-
-func (c errClient) Stream(context.Context, common.Request) (<-chan common.StreamEvent, error) {
-	return nil, c.err
-}
-
 func TestClassifyErrorNamesModel(t *testing.T) {
 	cause := errors.New("connection refused")
-	c := New(func() (common.Client, string) { return errClient{err: cause}, "local-x" }, "/r", Options{})
+	c := New(func() (common.Client, string) { return &llmtest.Client{Err: cause}, "local-x" }, "/r", Options{})
 	_, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"}))
 	if !errors.Is(err, cause) {
 		t.Fatalf("err = %v, want it to wrap the cause", err)
@@ -273,12 +257,12 @@ func TestClassifyUsesShellDir(t *testing.T) {
 		{context.Background(), "Working directory: /r\n"},
 		{tools.WithSession(context.Background(), &dirSession{dir: "/r/sub"}), "Working directory: /r/sub\n"},
 	} {
-		client := &policyClient{}
+		client := safeClient()
 		c := New(func() (common.Client, string) { return client, "m" }, "/r", Options{})
 		if _, err := c.Classify(tc.ctx, "shell", mustJSON(t, map[string]string{"command": "ls"})); err != nil {
 			t.Fatal(err)
 		}
-		if got := client.req.Messages[0].Content[0].Text; !strings.HasPrefix(got, tc.want) {
+		if got := client.Last().Messages[0].Content[0].Text; !strings.HasPrefix(got, tc.want) {
 			t.Errorf("message = %q, want prefix %q", got, tc.want)
 		}
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
@@ -45,37 +46,6 @@ func (c *blockingClient) Stream(_ context.Context, _ common.Request) (<-chan com
 		close(ch)
 	}()
 	return ch, nil
-}
-
-// scriptClient answers every request with the same events, or fails the
-// request with err when err is set. It records the last request.
-type scriptClient struct {
-	events []common.StreamEvent
-	err    error
-
-	mu  sync.Mutex
-	req common.Request
-}
-
-func (c *scriptClient) Stream(_ context.Context, req common.Request) (<-chan common.StreamEvent, error) {
-	c.mu.Lock()
-	c.req = req
-	c.mu.Unlock()
-	if c.err != nil {
-		return nil, c.err
-	}
-	ch := make(chan common.StreamEvent, len(c.events))
-	for _, ev := range c.events {
-		ch <- ev
-	}
-	close(ch)
-	return ch, nil
-}
-
-func (c *scriptClient) lastRequest() common.Request {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.req
 }
 
 // turnEnd is a stream event that ends a turn with the given stop reason.
@@ -382,7 +352,7 @@ func TestPickResume_SkipsChildAndLoadsChildren(t *testing.T) {
 
 func TestRunLoop_WriteFailureIsNoticeOnce(t *testing.T) {
 	fe := &recorderFrontend{input: make(chan string, 1)}
-	l := startLoop(t, fe, &scriptClient{events: []common.StreamEvent{
+	l := startLoop(t, fe, &llmtest.Client{Events: []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
 	}})
 
@@ -443,7 +413,7 @@ func TestRunLoop_DeniedRunAppliesPendingSwap(t *testing.T) {
 		})
 	}
 	// Every request asks for one shell call, which the frontend denies.
-	l = startLoop(t, fe, &scriptClient{events: []common.StreamEvent{
+	l = startLoop(t, fe, &llmtest.Client{Events: []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "shell", InputJSON: `{}`}, turnEnd("tool_use"),
 	}})
 	t.Cleanup(func() { _ = l.state.Writer().Close() })
@@ -454,8 +424,8 @@ func TestRunLoop_DeniedRunAppliesPendingSwap(t *testing.T) {
 }
 
 // newTurnEndClient answers each request with a clean turn end.
-func newTurnEndClient() *scriptClient {
-	return &scriptClient{events: []common.StreamEvent{turnEnd("end_turn")}}
+func newTurnEndClient() *llmtest.Client {
+	return &llmtest.Client{Events: []common.StreamEvent{turnEnd("end_turn")}}
 }
 
 // TestApplyModelConfig_DefaultsAndCurrentModel applies a config with no
@@ -490,7 +460,7 @@ func TestApplyModelConfig_DefaultsAndCurrentModel(t *testing.T) {
 	if _, _, err := a.Turn(context.Background(), sess); err != nil {
 		t.Fatalf("Turn: %v", err)
 	}
-	req := client.lastRequest()
+	req := client.Last()
 	if req.Model != "new-model" {
 		t.Errorf("request model = %q, want new-model", req.Model)
 	}

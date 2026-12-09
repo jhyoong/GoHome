@@ -8,11 +8,12 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
 func TestClassifierClientDefaultUsesState(t *testing.T) {
-	a := &scriptClient{}
+	a := &llmtest.Client{}
 	state := agent.NewSessionState(session.NewSession("s", "/r", "m1", "c1"), nil, a)
 	state.SetModelSettings(agent.ModelSettings{Name: "m1"})
 
@@ -24,7 +25,7 @@ func TestClassifierClientDefaultUsesState(t *testing.T) {
 		t.Errorf("got %v %q", c, name)
 	}
 
-	b := &scriptClient{}
+	b := &llmtest.Client{}
 	state.SetClientAndModel(b, agent.ModelSettings{Name: "m2"})
 	if c, name := fn(); c != b || name != "m2" {
 		t.Errorf("after switch: got %v %q", c, name)
@@ -53,7 +54,7 @@ func TestClassifierClientOverrides(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			main := &scriptClient{}
+			main := &llmtest.Client{}
 			fn, err := classifierClient(c.s, agent.NewSessionState(nil, nil, main))
 			if c.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), c.wantErr) {

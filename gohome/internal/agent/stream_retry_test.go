@@ -15,6 +15,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/anthropic"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/openai"
 )
 
@@ -39,13 +40,13 @@ func TestTurn_EarlyStreamFailuresRetried(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			client := &fakeClient{sequences: [][]common.StreamEvent{tc.first, okEvents}, retry: fixedRetry(1, 0)}
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{tc.first, okEvents}, Retry: fixedRetry(1, 0)}
 			fe := &fakeRecorder{}
 			a, sess, _ := newTestAgent(t, client, fe)
 
 			stop, _, err := a.Turn(context.Background(), sess)
-			if err != nil || stop != "end_turn" || client.callCount != 2 {
-				t.Fatalf("stop=%q err=%v calls=%d, want end_turn after 2 calls", stop, err, client.callCount)
+			if err != nil || stop != "end_turn" || len(client.Requests()) != 2 {
+				t.Fatalf("stop=%q err=%v calls=%d, want end_turn after 2 calls", stop, err, len(client.Requests()))
 			}
 			if n := fe.count(EventError); n != 0 {
 				t.Errorf("retried error was shown %d times", n)
@@ -81,11 +82,11 @@ func TestTurn_NotRetried(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			client := &fakeClient{sequences: [][]common.StreamEvent{tc.first, okEvents}, retry: fixedRetry(tc.retries, 0)}
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{tc.first, okEvents}, Retry: fixedRetry(tc.retries, 0)}
 			a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 
-			if _, _, err := a.Turn(context.Background(), sess); !errors.Is(err, tc.wantErr) || client.callCount != 1 {
-				t.Fatalf("err=%v calls=%d, want %v after 1 call", err, client.callCount, tc.wantErr)
+			if _, _, err := a.Turn(context.Background(), sess); !errors.Is(err, tc.wantErr) || len(client.Requests()) != 1 {
+				t.Fatalf("err=%v calls=%d, want %v after 1 call", err, len(client.Requests()), tc.wantErr)
 			}
 		})
 	}
@@ -102,12 +103,12 @@ func TestTurn_RetriesExhausted(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			client := &fakeClient{sequences: [][]common.StreamEvent{tc.events, tc.events}, retry: fixedRetry(1, 0)}
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{tc.events, tc.events}, Retry: fixedRetry(1, 0)}
 			fe := &fakeRecorder{}
 			a, sess, _ := newTestAgent(t, client, fe)
 
-			if _, _, err := a.Turn(context.Background(), sess); !errors.Is(err, tc.wantErr) || client.callCount != 2 {
-				t.Fatalf("err=%v calls=%d, want %v after 2 calls", err, client.callCount, tc.wantErr)
+			if _, _, err := a.Turn(context.Background(), sess); !errors.Is(err, tc.wantErr) || len(client.Requests()) != 2 {
+				t.Fatalf("err=%v calls=%d, want %v after 2 calls", err, len(client.Requests()), tc.wantErr)
 			}
 			if n := fe.count(EventError); n != 1 {
 				t.Errorf("error events = %d, want 1", n)

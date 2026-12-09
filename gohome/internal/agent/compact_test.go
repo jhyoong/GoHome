@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
@@ -47,7 +48,7 @@ func TestCompact_KeepsRecentMessages(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: summaryText},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
@@ -91,7 +92,7 @@ func TestCompact_DoesNotSplitToolPair(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: summaryText},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
@@ -172,7 +173,7 @@ func TestCompact_NothingToCompact(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			client := &fakeClient{}
+			client := &llmtest.Client{}
 			fe := &fakeRecorder{}
 			a, sess, _ := newTestAgent(t, client, fe)
 			sess.History = tt.history
@@ -180,8 +181,8 @@ func TestCompact_NothingToCompact(t *testing.T) {
 			if err := a.compact(context.Background(), sess, false); !errors.Is(err, errNothingToCompact) {
 				t.Fatalf("compact: got %v, want errNothingToCompact", err)
 			}
-			if client.callCount != 0 {
-				t.Errorf("client called %d times, want 0", client.callCount)
+			if len(client.Requests()) != 0 {
+				t.Errorf("client called %d times, want 0", len(client.Requests()))
 			}
 			if len(sess.History) != len(tt.history) {
 				t.Errorf("history length changed: got %d, want %d", len(sess.History), len(tt.history))
@@ -198,7 +199,7 @@ func TestCompact_EmitsEvent(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "summary"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
@@ -227,7 +228,7 @@ func TestCompact_ErrorFromStream(t *testing.T) {
 	events := []common.StreamEvent{
 		{Kind: common.EventError, Err: context.DeadlineExceeded},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
@@ -251,7 +252,7 @@ func TestCompact_PreservesStablePrefix(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: summaryText},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
@@ -305,7 +306,7 @@ func TestCompact_PrefixEndsWithToolUse(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: summaryText},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
@@ -373,7 +374,7 @@ func TestCompact_ResumedParallelToolResults(t *testing.T) {
 	}
 	history := loadedSess.History
 
-	client := &fakeClient{sequences: [][]common.StreamEvent{{
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{{
 		{Kind: common.EventTextDelta, TextDelta: "summary"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}}}
@@ -395,7 +396,7 @@ func TestCompact_SplitStepsBackOverAllToolMessages(t *testing.T) {
 			{Kind: common.BlockToolResult, ToolUseID: id, ResultText: id},
 		}}
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{{
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{{
 		{Kind: common.EventTextDelta, TextDelta: "summary"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}}}
@@ -493,7 +494,7 @@ func TestCompact_RequestIsOneTranscript(t *testing.T) {
 				{Kind: common.EventTextDelta, TextDelta: "summary"},
 				{Kind: common.EventTurnDone, StopReason: "end_turn"},
 			}
-			client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 			a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 			a.State = NewSessionState(sess, a.State.Writer(), client)
 
@@ -504,7 +505,7 @@ func TestCompact_RequestIsOneTranscript(t *testing.T) {
 
 			// One user message: the old messages as a transcript, then the
 			// ask after the closing tag.
-			msgs := client.last().Messages
+			msgs := client.Last().Messages
 			if len(msgs) != 1 || msgs[0].Role != common.RoleUser || len(msgs[0].Content) != 1 {
 				t.Fatalf("summary request = %+v, want one user message with one block", msgs)
 			}
@@ -579,7 +580,7 @@ func TestCompact_RejectsCutOffSummary(t *testing.T) {
 				{Kind: common.EventTextDelta, TextDelta: "partial"},
 				{Kind: common.EventTurnDone, StopReason: stop},
 			}
-			client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 			fe := &fakeRecorder{}
 			a, sess, _ := newTestAgent(t, client, fe)
 			sess.History = longHistory()
@@ -599,7 +600,7 @@ func TestCompact_RejectsSummaryNotShorter(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: strings.Repeat("x", oldLen)},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 	sess.History = longHistory()
@@ -612,7 +613,7 @@ func TestCompact_RejectsSummaryNotShorter(t *testing.T) {
 
 func TestCompact_RejectsEmptySummaryWithNotice(t *testing.T) {
 	events := []common.StreamEvent{{Kind: common.EventTurnDone, StopReason: "end_turn"}}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 	sess.History = longHistory()
@@ -631,15 +632,15 @@ func TestCompact_RejectedWaitsForNewMessages(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "short summary"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{cutOff, good}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{cutOff, good}}
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 	sess.History = longHistory()
 
 	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact 1: %v", err)
 	}
-	if client.callCount != 1 {
-		t.Fatalf("callCount = %d, want 1", client.callCount)
+	if len(client.Requests()) != 1 {
+		t.Fatalf("callCount = %d, want 1", len(client.Requests()))
 	}
 
 	// Two new messages: not enough, no new request.
@@ -651,8 +652,8 @@ func TestCompact_RejectedWaitsForNewMessages(t *testing.T) {
 	if err := a.compact(context.Background(), sess, false); !errors.Is(err, errNothingToCompact) {
 		t.Fatalf("compact 2: got %v, want errNothingToCompact", err)
 	}
-	if client.callCount != 1 {
-		t.Fatalf("callCount = %d after 2 new messages, want 1", client.callCount)
+	if len(client.Requests()) != 1 {
+		t.Fatalf("callCount = %d after 2 new messages, want 1", len(client.Requests()))
 	}
 
 	// Two more: the old recent messages are now in the summarized part, so
@@ -661,8 +662,8 @@ func TestCompact_RejectedWaitsForNewMessages(t *testing.T) {
 	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact 3: %v", err)
 	}
-	if client.callCount != 2 {
-		t.Fatalf("callCount = %d after 4 new messages, want 2", client.callCount)
+	if len(client.Requests()) != 2 {
+		t.Fatalf("callCount = %d after 4 new messages, want 2", len(client.Requests()))
 	}
 	if !strings.HasPrefix(sess.History[2].Content[0].Text, session.CompactSummaryPrefix) {
 		t.Errorf("history[2] = %q, want the summary", sess.History[2].Content[0].Text)
@@ -677,7 +678,7 @@ func TestCompact_RejectionIsPerSession(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "short summary"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{cutOff, good}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{cutOff, good}}
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 	sess.History = longHistory()
 	if err := a.compact(context.Background(), sess, false); err != nil {
@@ -689,8 +690,8 @@ func TestCompact_RejectionIsPerSession(t *testing.T) {
 	if err := a.compact(context.Background(), other, false); err != nil {
 		t.Fatalf("compact 2: %v", err)
 	}
-	if client.callCount != 2 {
-		t.Fatalf("callCount = %d, want 2", client.callCount)
+	if len(client.Requests()) != 2 {
+		t.Fatalf("callCount = %d, want 2", len(client.Requests()))
 	}
 }
 
@@ -731,7 +732,7 @@ func TestRun_CompactionUsesCurrentContextWindow(t *testing.T) {
 			if tc.wantCalls == 2 {
 				seqs = [][]common.StreamEvent{summary, reply}
 			}
-			client := &fakeClient{sequences: seqs}
+			client := &llmtest.Client{Turns: seqs}
 			a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), tools.NewRegistry())
 			a.CompactCfg = CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.5}
 			ms := a.State.ModelSettings()
@@ -745,8 +746,8 @@ func TestRun_CompactionUsesCurrentContextWindow(t *testing.T) {
 			if err := a.Run(context.Background(), sess); err != nil {
 				t.Fatalf("Run: %v", err)
 			}
-			if client.callCount != tc.wantCalls {
-				t.Errorf("Stream calls = %d, want %d", client.callCount, tc.wantCalls)
+			if len(client.Requests()) != tc.wantCalls {
+				t.Errorf("Stream calls = %d, want %d", len(client.Requests()), tc.wantCalls)
 			}
 		})
 	}
@@ -760,7 +761,7 @@ func TestRun_CompactionErrorShowsNotice(t *testing.T) {
 		{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: &common.Usage{InputTokens: 900}},
 	}
 	failed := []common.StreamEvent{{Kind: common.EventError, Err: errors.New("server said no")}}
-	client := &fakeClient{sequences: [][]common.StreamEvent{failed, reply}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{failed, reply}}
 	fe := &fakeRecorder{}
 	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
 	a.CompactCfg = CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.5}

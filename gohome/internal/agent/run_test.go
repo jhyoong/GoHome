@@ -12,6 +12,7 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
@@ -106,7 +107,7 @@ func TestRun_ToolDispatch(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "done"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1, turn2}}
 
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "fake", content: "tool output"})
@@ -240,8 +241,8 @@ func TestRun_Denied(t *testing.T) {
 			if tc.stops {
 				wantCalls = 1
 			}
-			if client.callCount != wantCalls {
-				t.Errorf("Stream call count: got %d, want %d", client.callCount, wantCalls)
+			if len(client.Requests()) != wantCalls {
+				t.Errorf("Stream call count: got %d, want %d", len(client.Requests()), wantCalls)
 			}
 			if tc.stops && fe.count(EventToolDenied) == 0 {
 				t.Errorf("no EventToolDenied in frontend events")
@@ -270,7 +271,7 @@ func TestRun_MixedBatch(t *testing.T) {
 		{Kind: common.EventToolCallDone, ToolCallID: "tc-no", ToolName: "denied", InputJSON: `{}`},
 		{Kind: common.EventTurnDone, StopReason: "tool_use"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1}}
 
 	executedAllowed := false
 	executedDenied := false
@@ -343,8 +344,8 @@ func TestRun_MixedBatch(t *testing.T) {
 	}
 
 	// Run should NOT have called Stream a second time.
-	if client.callCount != 1 {
-		t.Errorf("Stream call count: got %d, want 1", client.callCount)
+	if len(client.Requests()) != 1 {
+		t.Errorf("Stream call count: got %d, want 1", len(client.Requests()))
 	}
 }
 
@@ -401,7 +402,7 @@ func TestDispatchTool_SudoPasswordInContext(t *testing.T) {
 	turn2 := []common.StreamEvent{
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1, turn2}}
 
 	a, sess := newTestAgentWithGuard(t, client, fe, g, reg)
 
@@ -430,7 +431,7 @@ func TestDispatchTool_ToolUseIDInContext(t *testing.T) {
 		{Kind: common.EventTurnDone, StopReason: "tool_use"},
 	}
 	turn2 := []common.StreamEvent{{Kind: common.EventTurnDone, StopReason: "end_turn"}}
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1, turn2}}
 	fe := &fakeRecorder{}
 	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), reg)
 
@@ -452,7 +453,7 @@ func TestRun_UnknownTool(t *testing.T) {
 	turn2 := []common.StreamEvent{
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1, turn2}}
 
 	reg := tools.NewRegistry() // empty — nonexistent is not registered
 	fe := &fakeRecorder{}
@@ -550,7 +551,7 @@ func TestRun_Denylist(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			client := &fakeClient{sequences: tc.turns}
+			client := &llmtest.Client{Turns: tc.turns}
 			execCount := 0
 			reg := tools.NewRegistry()
 			reg.Register(&countingTool{
@@ -568,8 +569,8 @@ func TestRun_Denylist(t *testing.T) {
 			if execCount != tc.wantExec {
 				t.Errorf("tool execution count: got %d, want %d", execCount, tc.wantExec)
 			}
-			if client.callCount != len(tc.turns) {
-				t.Errorf("Stream call count: got %d, want %d", client.callCount, len(tc.turns))
+			if len(client.Requests()) != len(tc.turns) {
+				t.Errorf("Stream call count: got %d, want %d", len(client.Requests()), len(tc.turns))
 			}
 
 			if tc.blockedID != "" {
@@ -632,7 +633,7 @@ func TestRun_SteerInjection(t *testing.T) {
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
 
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1, turn2}}
 	steerCh := make(chan string, 1)
 	steerCh <- "focus on error handling" // pre-load the steer message
 
@@ -721,7 +722,7 @@ func TestRun_SteerSkipsRemainingTools(t *testing.T) {
 		{Kind: common.EventToolCallDone, ToolCallID: "tc2", ToolName: "fake", InputJSON: `{}`},
 		{Kind: common.EventTurnDone, StopReason: "tool_use"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, finalTurn("steered")}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1, finalTurn("steered")}}
 	steerCh := make(chan string, 1)
 	steerCh <- "stop and do X instead"
 
@@ -810,7 +811,7 @@ func TestRun_SteerDuringTextOnlyTurn(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "ok redirecting"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1, turn2}}
 
 	steerCh := make(chan string, 1)
 	steerCh <- "actually do Y instead"
@@ -824,8 +825,8 @@ func TestRun_SteerDuringTextOnlyTurn(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 
-	if client.callCount != 2 {
-		t.Errorf("Stream call count = %d, want 2 (steer should trigger second turn)", client.callCount)
+	if len(client.Requests()) != 2 {
+		t.Errorf("Stream call count = %d, want 2 (steer should trigger second turn)", len(client.Requests()))
 	}
 
 	var found bool
@@ -874,7 +875,7 @@ func TestRun_FailedRunMarksHistory(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			client := &fakeClient{sequences: tt.turns}
+			client := &llmtest.Client{Turns: tt.turns}
 			reg := tools.NewRegistry()
 			reg.Register(&fakeTool{name: "fake", content: "ok"})
 			a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), reg)
@@ -920,7 +921,7 @@ func TestRun_FailedRunMarksHistory(t *testing.T) {
 
 // A cancelled run is not a failure: no marker is added.
 func TestRun_CancelledRunNoMarker(t *testing.T) {
-	client := &fakeClient{sequences: [][]common.StreamEvent{{{Kind: common.EventTextDelta, TextDelta: "x"}}}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{{{Kind: common.EventTextDelta, TextDelta: "x"}}}}
 	a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), tools.NewRegistry())
 	sess.History = chat("hello")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -955,7 +956,7 @@ func countToolResultLines(t *testing.T, raw, id string) int {
 	return n
 }
 
-func shellCallClient(cmd string) *fakeClient {
+func shellCallClient(cmd string) *llmtest.Client {
 	in, _ := json.Marshal(map[string]string{"command": cmd})
 	turn1 := []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "shell", InputJSON: string(in)},
@@ -965,7 +966,7 @@ func shellCallClient(cmd string) *fakeClient {
 		{Kind: common.EventTextDelta, TextDelta: "ok"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	return &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
+	return &llmtest.Client{Turns: [][]common.StreamEvent{turn1, turn2}}
 }
 
 func TestRunEmitsToolRefused(t *testing.T) {
@@ -991,8 +992,8 @@ func TestRunEmitsToolRefused(t *testing.T) {
 	if ev.ToolName != "shell" || ev.Summary != "rm -rf /tmp/foo" || ev.ToolCallID != "tc1" || ev.ErrMessage == "" {
 		t.Errorf("event = %+v", ev)
 	}
-	if client.callCount != 2 {
-		t.Errorf("Stream calls = %d, want 2", client.callCount)
+	if len(client.Requests()) != 2 {
+		t.Errorf("Stream calls = %d, want 2", len(client.Requests()))
 	}
 }
 
@@ -1019,7 +1020,7 @@ func TestRun_ToolResultRecordsShellDir(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "done"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1, turn2}}
 	reg := tools.NewRegistry()
 	reg.Register(cdTool{Sub: "sub"})
 	a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), reg)

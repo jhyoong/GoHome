@@ -9,6 +9,7 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -25,7 +26,7 @@ func TestEnvBlock(t *testing.T) {
 }
 
 func TestTurnAppendsEnvToSystem(t *testing.T) {
-	client := &fakeClient{sequences: textTurns("a", "b")}
+	client := &llmtest.Client{Turns: textTurns("a", "b")}
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 
 	if _, _, err := a.Turn(context.Background(), sess); err != nil {
@@ -35,30 +36,30 @@ func TestTurnAppendsEnvToSystem(t *testing.T) {
 	if _, _, err := a.Turn(context.Background(), sess); err != nil {
 		t.Fatalf("Turn: %v", err)
 	}
-	if len(client.requests) != 2 {
-		t.Fatalf("requests = %d, want 2", len(client.requests))
+	if len(client.Requests()) != 2 {
+		t.Fatalf("requests = %d, want 2", len(client.Requests()))
 	}
-	if client.requests[0].System != "you are a test assistant" {
-		t.Errorf("system without env = %q", client.requests[0].System)
+	if client.Requests()[0].System != "you are a test assistant" {
+		t.Errorf("system without env = %q", client.Requests()[0].System)
 	}
-	if want := "you are a test assistant\n\nWorking directory: /x"; client.requests[1].System != want {
-		t.Errorf("system with env = %q, want %q", client.requests[1].System, want)
+	if want := "you are a test assistant\n\nWorking directory: /x"; client.Requests()[1].System != want {
+		t.Errorf("system with env = %q, want %q", client.Requests()[1].System, want)
 	}
 }
 
 func TestSpawnCopiesEnvToChild(t *testing.T) {
 	home := t.TempDir()
-	client := &fakeClient{sequences: textTurns("ok")}
+	client := &llmtest.Client{Turns: textTurns("ok")}
 	a, _ := spawnParentWithWriter(t, home, client)
 	a.Prompt.Env = "Working directory: /x"
 	if _, _, err := a.Spawn(context.Background(), "task", "be brief", ""); err != nil {
 		t.Fatalf("Spawn: %v", err)
 	}
-	if len(client.requests) != 1 {
-		t.Fatalf("requests = %d, want 1", len(client.requests))
+	if len(client.Requests()) != 1 {
+		t.Fatalf("requests = %d, want 1", len(client.Requests()))
 	}
-	if !strings.HasSuffix(client.requests[0].System, "\n\nWorking directory: /x") || !strings.HasPrefix(client.requests[0].System, "be brief") {
-		t.Errorf("child system = %q", client.requests[0].System)
+	if !strings.HasSuffix(client.Requests()[0].System, "\n\nWorking directory: /x") || !strings.HasPrefix(client.Requests()[0].System, "be brief") {
+		t.Errorf("child system = %q", client.Requests()[0].System)
 	}
 }
 
@@ -71,7 +72,7 @@ func TestRun_ApprovalShowsShellDir(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "done"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1, turn2}}
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "fake", content: "out"})
 

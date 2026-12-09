@@ -13,6 +13,7 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
@@ -22,9 +23,9 @@ import (
 
 // oneTextTurnClient returns a fake client that responds with a single text
 // message and end_turn. It is used to simulate the child agent completing.
-func oneTextTurnClient(text string) *fakeClient {
-	return &fakeClient{
-		sequences: [][]common.StreamEvent{
+func oneTextTurnClient(text string) *llmtest.Client {
+	return &llmtest.Client{
+		Turns: [][]common.StreamEvent{
 			{
 				{Kind: common.EventTextDelta, TextDelta: text},
 				{Kind: common.EventTurnDone, StopReason: "end_turn"},
@@ -196,8 +197,8 @@ func TestSpawn_Files(t *testing.T) {
 func TestSpawn_IncrementingChildIDs(t *testing.T) {
 	home := t.TempDir()
 	// Two sequential turns for two spawns.
-	client := &fakeClient{
-		sequences: [][]common.StreamEvent{
+	client := &llmtest.Client{
+		Turns: [][]common.StreamEvent{
 			{{Kind: common.EventTextDelta, TextDelta: "first"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
 			{{Kind: common.EventTextDelta, TextDelta: "second"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
 		},
@@ -319,8 +320,8 @@ func TestSpawn_ChildDoesNotReadParentSteer(t *testing.T) {
 		t.Fatalf("Spawn: unexpected error: %v", err)
 	}
 
-	if client.callCount != 1 {
-		t.Errorf("Stream call count = %d, want 1 (child must not act on the steer)", client.callCount)
+	if len(client.Requests()) != 1 {
+		t.Errorf("Stream call count = %d, want 1 (child must not act on the steer)", len(client.Requests()))
 	}
 	select {
 	case got := <-steerCh:
@@ -434,7 +435,7 @@ func (f *childSteerRecorder) Emit(id string, ev Event) {
 // child reaches the child agent, which starts another turn with it.
 func TestSpawn_ChildReadsChildSteer(t *testing.T) {
 	home := t.TempDir()
-	client := &fakeClient{sequences: [][]common.StreamEvent{
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{
 		{{Kind: common.EventTextDelta, TextDelta: "first"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
 		{{Kind: common.EventTextDelta, TextDelta: "steered"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
 	}}
@@ -447,8 +448,8 @@ func TestSpawn_ChildReadsChildSteer(t *testing.T) {
 	if err != nil || isErr {
 		t.Fatalf("Spawn: isErr=%v err=%v", isErr, err)
 	}
-	if client.callCount != 2 {
-		t.Errorf("Stream call count = %d, want 2 (child must act on its steer)", client.callCount)
+	if len(client.Requests()) != 2 {
+		t.Errorf("Stream call count = %d, want 2 (child must act on its steer)", len(client.Requests()))
 	}
 	if !strings.HasPrefix(got, "steered\n\n[subagent ") {
 		t.Errorf("result = %q, want %q", got, "steered")
@@ -479,23 +480,9 @@ func TestSpawn_DropsLateChildSteer(t *testing.T) {
 
 // --- stop and error results --------------------------------------------------
 
-// failSecondClient replays the first sequence, then fails every later Stream call.
-type failSecondClient struct {
-	first []common.StreamEvent
-	calls int
-}
-
-func (c *failSecondClient) Stream(_ context.Context, _ common.Request) (<-chan common.StreamEvent, error) {
-	c.calls++
-	if c.calls > 1 {
-		return nil, errors.New("boom")
-	}
-	ch := make(chan common.StreamEvent, len(c.first))
-	for _, ev := range c.first {
-		ch <- ev
-	}
-	close(ch)
-	return ch, nil
+// failSecondClient replays first, then fails every later Stream call.
+func failSecondClient(first []common.StreamEvent) *llmtest.Client {
+	return &llmtest.Client{Turns: [][]common.StreamEvent{first}, Err: errors.New("boom")}
 }
 
 func shellCallTurn(text string) []common.StreamEvent {
@@ -538,7 +525,7 @@ func TestSpawnDenyStopEndsOnlyChild(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "parent done"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{parentTurn1, shellCallTurn("working on it"), parentTurn2}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{parentTurn1, shellCallTurn("working on it"), parentTurn2}}
 	fe := &fakeRecorder{approvalFunc: func(_ context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
 		if req.Tool == "subagent" {
 			return guard.ApprovalDecision{Outcome: guard.AllowOnce}, nil
@@ -553,8 +540,8 @@ func TestSpawnDenyStopEndsOnlyChild(t *testing.T) {
 	if err := a.Run(context.Background(), sess); err != nil {
 		t.Fatalf("parent Run: %v", err)
 	}
-	if client.callCount != 3 {
-		t.Errorf("Stream calls = %d, want 3 (parent continued)", client.callCount)
+	if len(client.Requests()) != 3 {
+		t.Errorf("Stream calls = %d, want 3 (parent continued)", len(client.Requests()))
 	}
 	var got string
 	for _, m := range sess.History {
@@ -573,7 +560,7 @@ func TestSpawnDenyStopEndsOnlyChild(t *testing.T) {
 }
 
 func TestSpawnErrorKeepsLastReply(t *testing.T) {
-	client := &failSecondClient{first: shellCallTurn("partial findings")}
+	client := failSecondClient(shellCallTurn("partial findings"))
 	a := spawnAgentWith(t, client, &fakeRecorder{}, compileYoloGuard(t))
 
 	text, isError, err := a.Spawn(context.Background(), "task", "", "")
@@ -624,12 +611,12 @@ func TestSpawnEndReasons(t *testing.T) {
 		}},
 		{name: "stopped", reason: "stopped", sessionID: "parent-sub-1", setup: func(t *testing.T) (*Agent, *fakeRecorder) {
 			fe := &fakeRecorder{approval: guard.ApprovalDecision{Outcome: guard.Deny}}
-			client := &fakeClient{sequences: [][]common.StreamEvent{shellCallTurn("working on it")}}
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{shellCallTurn("working on it")}}
 			return spawnAgentWith(t, client, fe, compileDenyGuard(t, fe)), fe
 		}},
 		{name: "error", reason: "error", sessionID: "parent-sub-1", setup: func(t *testing.T) (*Agent, *fakeRecorder) {
 			fe := &fakeRecorder{}
-			client := &failSecondClient{first: shellCallTurn("x")}
+			client := failSecondClient(shellCallTurn("x"))
 			return spawnAgentWith(t, client, fe, compileYoloGuard(t)), fe
 		}},
 		{name: "cancelled", reason: "cancelled", sessionID: "parent-sub-1", wantErr: true, cancel: true, setup: func(t *testing.T) (*Agent, *fakeRecorder) {
@@ -683,7 +670,7 @@ func TestSpawnEndReasons(t *testing.T) {
 
 // spawnParentWithWriter builds a parent agent with a real parent writer and
 // a client that records the system prompt and messages of every request.
-func spawnParentWithWriter(t *testing.T, home string, client *fakeClient) (*Agent, string) {
+func spawnParentWithWriter(t *testing.T, home string, client *llmtest.Client) (*Agent, string) {
 	t.Helper()
 	parentPath := filepath.Join(home, "parent.jsonl")
 	pw, err := session.OpenWriter(parentPath)
@@ -725,7 +712,7 @@ func lineTypes(lines []map[string]json.RawMessage) []string {
 
 func TestSpawnResume(t *testing.T) {
 	home := t.TempDir()
-	client := &fakeClient{sequences: textTurns("first answer", "second answer")}
+	client := &llmtest.Client{Turns: textTurns("first answer", "second answer")}
 	a, parentPath := spawnParentWithWriter(t, home, client)
 
 	ctx1 := tools.WithToolUseID(context.Background(), "tu1")
@@ -741,13 +728,13 @@ func TestSpawnResume(t *testing.T) {
 		t.Errorf("text = %q", text)
 	}
 
-	if len(client.requests) != 2 {
-		t.Fatalf("requests = %d, want 2", len(client.requests))
+	if len(client.Requests()) != 2 {
+		t.Fatalf("requests = %d, want 2", len(client.Requests()))
 	}
-	if client.requests[1].System != "be brief" {
-		t.Errorf("resumed system prompt = %q, want %q", client.requests[1].System, "be brief")
+	if client.Requests()[1].System != "be brief" {
+		t.Errorf("resumed system prompt = %q, want %q", client.Requests()[1].System, "be brief")
 	}
-	msgs := client.requests[1].Messages
+	msgs := client.Requests()[1].Messages
 	if len(msgs) != 3 {
 		t.Fatalf("resumed request has %d messages, want 3: %+v", len(msgs), msgs)
 	}
@@ -831,7 +818,7 @@ func TestSpawnNewWithoutSystemPromptOmitsIt(t *testing.T) {
 
 func TestSpawnResumeUnknownID(t *testing.T) {
 	home := t.TempDir()
-	client := &fakeClient{sequences: textTurns("other child")}
+	client := &llmtest.Client{Turns: textTurns("other child")}
 	a := buildSpawnParent(t, client, home)
 
 	_, isError, err := a.Spawn(context.Background(), "more", "", "nope")
@@ -856,7 +843,7 @@ func TestSpawnResumeUnknownID(t *testing.T) {
 
 func TestSpawnResumeModelChange(t *testing.T) {
 	home := t.TempDir()
-	client := &fakeClient{sequences: textTurns("a", "b")}
+	client := &llmtest.Client{Turns: textTurns("a", "b")}
 	a, _ := spawnParentWithWriter(t, home, client)
 	if _, _, err := a.Spawn(context.Background(), "t", "", ""); err != nil {
 		t.Fatalf("Spawn: %v", err)
@@ -896,7 +883,7 @@ func TestSpawnResumeModelChange(t *testing.T) {
 
 func TestSpawnResumeSameModelNoModelChange(t *testing.T) {
 	home := t.TempDir()
-	client := &fakeClient{sequences: textTurns("a", "b")}
+	client := &llmtest.Client{Turns: textTurns("a", "b")}
 	a, _ := spawnParentWithWriter(t, home, client)
 	if _, _, err := a.Spawn(context.Background(), "t", "", ""); err != nil {
 		t.Fatalf("Spawn: %v", err)
@@ -912,23 +899,16 @@ func TestSpawnResumeSameModelNoModelChange(t *testing.T) {
 	}
 }
 
-// alwaysFailClient fails every Stream call.
-type alwaysFailClient struct{}
-
-func (alwaysFailClient) Stream(context.Context, common.Request) (<-chan common.StreamEvent, error) {
-	return nil, errors.New("boom")
-}
-
 func TestSpawnResumeFailureIgnoresEarlierRun(t *testing.T) {
 	cases := []struct {
 		name   string
 		client common.Client
 	}{
-		{"earlier run answered", &failSecondClient{first: []common.StreamEvent{
+		{"earlier run answered", failSecondClient([]common.StreamEvent{
 			{Kind: common.EventTextDelta, TextDelta: "first answer"},
 			{Kind: common.EventTurnDone, StopReason: "end_turn"},
-		}}},
-		{"earlier run failed", alwaysFailClient{}},
+		})},
+		{"earlier run failed", &llmtest.Client{Err: errors.New("boom")}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -951,7 +931,7 @@ func TestSpawnResumeFailureIgnoresEarlierRun(t *testing.T) {
 }
 
 func TestSpawnResumeEmptyReply(t *testing.T) {
-	client := &fakeClient{sequences: [][]common.StreamEvent{
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{
 		{{Kind: common.EventTextDelta, TextDelta: "first answer"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
 		{{Kind: common.EventTurnDone, StopReason: "end_turn"}},
 	}}
@@ -969,7 +949,7 @@ func TestSpawnResumeEmptyReply(t *testing.T) {
 }
 
 func TestSpawnResumeAfterStop(t *testing.T) {
-	client := &fakeClient{sequences: [][]common.StreamEvent{
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{
 		shellCallTurn("working on it"),
 		{{Kind: common.EventTextDelta, TextDelta: "resumed reply"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
 	}}
@@ -987,10 +967,10 @@ func TestSpawnResumeAfterStop(t *testing.T) {
 	if !strings.HasPrefix(text, "resumed reply\n\n[subagent parent-sub-1.") {
 		t.Errorf("text = %q", text)
 	}
-	if len(client.requests) != 2 {
-		t.Fatalf("requests = %d, want 2", len(client.requests))
+	if len(client.Requests()) != 2 {
+		t.Fatalf("requests = %d, want 2", len(client.Requests()))
 	}
-	msgs := client.requests[1].Messages
+	msgs := client.Requests()[1].Messages
 	if len(msgs) != 4 {
 		t.Fatalf("resumed request has %d messages, want 4 (task, tool_use, tool result, more): %+v", len(msgs), msgs)
 	}
@@ -1018,20 +998,20 @@ func TestSpawnResumeAfterStop(t *testing.T) {
 
 func TestSpawnOverrideReplacesIdentityOnly(t *testing.T) {
 	home := t.TempDir()
-	client := &fakeClient{sequences: textTurns("ok")}
+	client := &llmtest.Client{Turns: textTurns("ok")}
 	a, _ := spawnParentWithWriter(t, home, client)
 	a.Prompt = sysprompt.Prompt{Identity: "parent id", Tools: "T", Append: "A"}
 	if _, _, err := a.Spawn(context.Background(), "task", "child id", ""); err != nil {
 		t.Fatalf("Spawn: %v", err)
 	}
-	if len(client.requests) != 1 || client.requests[0].System != "child id\n\nT\n\nA" {
-		t.Errorf("child system = %q, want %q", client.requests[len(client.requests)-1].System, "child id\n\nT\n\nA")
+	if len(client.Requests()) != 1 || client.Requests()[0].System != "child id\n\nT\n\nA" {
+		t.Errorf("child system = %q, want %q", client.Requests()[len(client.Requests())-1].System, "child id\n\nT\n\nA")
 	}
 }
 
 func TestResumeNoOverrideUsesParentPrompt(t *testing.T) {
 	home := t.TempDir()
-	client := &fakeClient{sequences: textTurns("a", "b")}
+	client := &llmtest.Client{Turns: textTurns("a", "b")}
 	a, _ := spawnParentWithWriter(t, home, client)
 	if _, _, err := a.Spawn(context.Background(), "t", "", ""); err != nil {
 		t.Fatalf("Spawn: %v", err)
@@ -1041,14 +1021,14 @@ func TestResumeNoOverrideUsesParentPrompt(t *testing.T) {
 	if _, _, err := a.Spawn(context.Background(), "more", "", "parent-sess-sub-1"); err != nil {
 		t.Fatalf("resume: %v", err)
 	}
-	if len(client.requests) != 2 || client.requests[1].System != "parent id\n\nnew rule" {
-		t.Errorf("resumed system = %q, want %q", client.requests[len(client.requests)-1].System, "parent id\n\nnew rule")
+	if len(client.Requests()) != 2 || client.Requests()[1].System != "parent id\n\nnew rule" {
+		t.Errorf("resumed system = %q, want %q", client.Requests()[len(client.Requests())-1].System, "parent id\n\nnew rule")
 	}
 }
 
 func TestResumeKeepsSavedIdentityOverride(t *testing.T) {
 	home := t.TempDir()
-	client := &fakeClient{sequences: textTurns("a", "b")}
+	client := &llmtest.Client{Turns: textTurns("a", "b")}
 	a, _ := spawnParentWithWriter(t, home, client)
 	a.Prompt = sysprompt.Prompt{Identity: "parent id", Append: "A"}
 	if _, _, err := a.Spawn(context.Background(), "t", "child id", ""); err != nil {
@@ -1057,7 +1037,7 @@ func TestResumeKeepsSavedIdentityOverride(t *testing.T) {
 	if _, _, err := a.Spawn(context.Background(), "more", "", "parent-sess-sub-1"); err != nil {
 		t.Fatalf("resume: %v", err)
 	}
-	if len(client.requests) != 2 || client.requests[1].System != "child id\n\nA" {
-		t.Errorf("resumed system = %q, want %q", client.requests[len(client.requests)-1].System, "child id\n\nA")
+	if len(client.Requests()) != 2 || client.Requests()[1].System != "child id\n\nA" {
+		t.Errorf("resumed system = %q, want %q", client.Requests()[len(client.Requests())-1].System, "child id\n\nA")
 	}
 }

@@ -10,53 +10,15 @@ import (
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// fakeClient is a fake common.Client that replays a scripted sequence of events.
-type fakeClient struct {
-	// sequences is a list of event slices; each call to Stream pops from the front.
-	sequences [][]common.StreamEvent
-	callCount int
-	// retry is the policy reported by RetryPolicy.
-	retry common.RetryPolicy
-	// requests records every request passed to Stream.
-	requests []common.Request
-}
-
-// last returns the most recent request, or the zero Request if none.
-func (c *fakeClient) last() common.Request {
-	if len(c.requests) == 0 {
-		return common.Request{}
-	}
-	return c.requests[len(c.requests)-1]
-}
-
-func (c *fakeClient) RetryPolicy() common.RetryPolicy { return c.retry }
-
 // fixedRetry returns a fixed-mode policy with n retries and wait d.
 func fixedRetry(n int, d time.Duration) common.RetryPolicy {
 	return common.RetryPolicy{Mode: common.RetryModeFixed, MaxRetries: n, Base: d}
-}
-
-func (c *fakeClient) Stream(_ context.Context, req common.Request) (<-chan common.StreamEvent, error) {
-	c.requests = append(c.requests, req)
-	if c.callCount >= len(c.sequences) {
-		// Return an empty channel that is already closed.
-		ch := make(chan common.StreamEvent)
-		close(ch)
-		return ch, nil
-	}
-	events := c.sequences[c.callCount]
-	c.callCount++
-	ch := make(chan common.StreamEvent, len(events))
-	for _, ev := range events {
-		ch <- ev
-	}
-	close(ch)
-	return ch, nil
 }
 
 // newTestAgent creates a minimal Agent wired to a temp session file.
@@ -104,7 +66,7 @@ func TestTurn_TextDeltaAndTurnDone(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: ", world"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: usage},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 
 	dir := t.TempDir()
@@ -202,7 +164,7 @@ func TestTurn_ToolUseBlock(t *testing.T) {
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "read", InputJSON: `{"path":"/tmp/x"}`},
 		{Kind: common.EventTurnDone, StopReason: "tool_use"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
@@ -258,7 +220,7 @@ func TestTurn_StreamError(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "partial"},
 		{Kind: common.EventError, Err: streamErr},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
@@ -288,7 +250,7 @@ func TestTurn_ThinkingThenText(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "The answer"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: usage},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
@@ -344,7 +306,7 @@ func TestTurn_ThinkingWithoutSignature(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "Result"},
 		{Kind: common.EventTurnDone, StopReason: "stop", Usage: usage},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
@@ -368,12 +330,6 @@ func TestTurn_ThinkingWithoutSignature(t *testing.T) {
 	}
 }
 
-type errClient struct{ err error }
-
-func (c *errClient) Stream(_ context.Context, _ common.Request) (<-chan common.StreamEvent, error) {
-	return nil, c.err
-}
-
 func TestTurn_NilClientReturnsError(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, nil, fe)
@@ -393,7 +349,7 @@ func TestTurn_NilClientReturnsError(t *testing.T) {
 
 func TestTurn_StreamErrorEmitsEventError(t *testing.T) {
 	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, &errClient{err: errors.New("boom")}, fe)
+	a, sess, _ := newTestAgent(t, &llmtest.Client{Err: errors.New("boom")}, fe)
 
 	_, _, err := a.Turn(context.Background(), sess)
 	if err == nil {
@@ -410,7 +366,7 @@ func TestTurn_StreamErrorEmitsEventError(t *testing.T) {
 
 func TestTurn_StreamErrorOnCancelNotEmitted(t *testing.T) {
 	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, &errClient{err: context.Canceled}, fe)
+	a, sess, _ := newTestAgent(t, &llmtest.Client{Err: context.Canceled}, fe)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -440,7 +396,7 @@ func TestTurn_BlocksInArrivalOrder(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "Done."},
 		{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: usage},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
@@ -479,7 +435,7 @@ func TestTurn_EmptyThinkingWithoutSignatureSkipped(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "Result"},
 		{Kind: common.EventTurnDone, StopReason: "stop", Usage: &common.Usage{}},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 
 	if _, _, err := a.Turn(context.Background(), sess); err != nil {
@@ -497,12 +453,12 @@ func TestTurn_OverloadedNoLimit(t *testing.T) {
 		seqs = append(seqs, []common.StreamEvent{{Kind: common.EventError, Err: errOverloadedBusy}})
 	}
 	seqs = append(seqs, []common.StreamEvent{{Kind: common.EventTurnDone, StopReason: "end_turn"}})
-	client := &fakeClient{sequences: seqs, retry: fixedRetry(-1, 0)}
+	client := &llmtest.Client{Turns: seqs, Retry: fixedRetry(-1, 0)}
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 
 	stop, _, err := a.Turn(context.Background(), sess)
-	if err != nil || stop != "end_turn" || client.callCount != 11 {
-		t.Fatalf("stop=%q err=%v calls=%d, want end_turn after 11 calls", stop, err, client.callCount)
+	if err != nil || stop != "end_turn" || len(client.Requests()) != 11 {
+		t.Fatalf("stop=%q err=%v calls=%d, want end_turn after 11 calls", stop, err, len(client.Requests()))
 	}
 }
 
@@ -524,11 +480,11 @@ func TestRetryNoticeText(t *testing.T) {
 }
 
 func TestTurn_OverloadedRetryStopsOnCancel(t *testing.T) {
-	client := &fakeClient{sequences: [][]common.StreamEvent{
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{
 		{{Kind: common.EventError, Err: errOverloadedBusy}},
 	}}
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
-	client.retry = fixedRetry(1, time.Hour)
+	client.Retry = fixedRetry(1, time.Hour)
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(20*time.Millisecond, cancel)
 

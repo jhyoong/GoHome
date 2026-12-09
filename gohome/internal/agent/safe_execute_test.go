@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -20,7 +21,7 @@ func TestRun_PanicTool(t *testing.T) {
 	turn2 := []common.StreamEvent{
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1, turn2}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1, turn2}}
 
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "panicktool", panics: true})
