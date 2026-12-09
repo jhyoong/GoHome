@@ -19,6 +19,19 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
+// waitFor polls cond every few milliseconds until it is true. It fails the
+// test with "timed out waiting for <what>" after five seconds.
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
 // blockingClient sends one delta then blocks until its background context ends.
 type blockingClient struct {
 	bgCtx context.Context
@@ -34,6 +47,42 @@ func (c *blockingClient) Stream(_ context.Context, _ common.Request) (<-chan com
 	return ch, nil
 }
 
+// scriptClient answers every request with the same events, or fails the
+// request with err when err is set. It records the last request.
+type scriptClient struct {
+	events []common.StreamEvent
+	err    error
+
+	mu  sync.Mutex
+	req common.Request
+}
+
+func (c *scriptClient) Stream(_ context.Context, req common.Request) (<-chan common.StreamEvent, error) {
+	c.mu.Lock()
+	c.req = req
+	c.mu.Unlock()
+	if c.err != nil {
+		return nil, c.err
+	}
+	ch := make(chan common.StreamEvent, len(c.events))
+	for _, ev := range c.events {
+		ch <- ev
+	}
+	close(ch)
+	return ch, nil
+}
+
+func (c *scriptClient) lastRequest() common.Request {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.req
+}
+
+// turnEnd is a stream event that ends a turn with the given stop reason.
+func turnEnd(stop string) common.StreamEvent {
+	return common.StreamEvent{Kind: common.EventTurnDone, StopReason: stop}
+}
+
 // recorderFrontend captures events and delivers input from a channel.
 type recorderFrontend struct {
 	mu     sync.Mutex
@@ -45,6 +94,26 @@ func (r *recorderFrontend) Emit(_ string, ev agent.Event) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.events = append(r.events, ev)
+}
+
+// count returns how many events of the given kind were emitted.
+func (r *recorderFrontend) count(kind agent.EventKind) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := 0
+	for _, ev := range r.events {
+		if ev.Kind == kind {
+			n++
+		}
+	}
+	return n
+}
+
+// total returns how many events were emitted.
+func (r *recorderFrontend) total() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.events)
 }
 
 func (r *recorderFrontend) RequestApproval(ctx context.Context, _ guard.ApprovalRequest) (guard.ApprovalDecision, error) {
@@ -65,93 +134,96 @@ func (r *recorderFrontend) SteerCh() <-chan string {
 	return nil
 }
 
-func TestRunLoop_CancelMidTurn(t *testing.T) {
-	bgCtx, bgCancel := context.WithCancel(context.Background())
-	t.Cleanup(bgCancel)
+// testLoop is an input loop running on its own goroutine over a fresh session
+// "current" with a real writer in a temp dir.
+type testLoop struct {
+	state  *agent.SessionState
+	sess   *session.Session
+	writer *session.Writer
+	loop   *inputLoop
+	cancel context.CancelFunc
+	done   chan struct{}
+}
 
-	fe := &recorderFrontend{input: make(chan string, 1)}
-
+// startLoop starts the input loop for fe and client. The loop is stopped and
+// the writer closed when the test ends.
+func startLoop(t *testing.T, fe interface {
+	agent.Frontend
+	guard.Frontend
+}, client common.Client) *testLoop {
+	t.Helper()
 	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	if err != nil {
 		t.Fatalf("guard compile: %v", err)
 	}
-	g := guard.NewGuard(wl, nil, nil)
-	g.SetYolo(true)
-
-	sess := session.NewSession("test-cancel", t.TempDir(), "model", "ep")
-	writerPath := t.TempDir() + "/test.jsonl"
-	writer, err := session.OpenWriter(writerPath)
+	sess := session.NewSession("current", t.TempDir(), "model", "ep")
+	writer, err := session.OpenWriter(filepath.Join(t.TempDir(), "test.jsonl"))
 	if err != nil {
 		t.Fatalf("open writer: %v", err)
 	}
 	t.Cleanup(func() { _ = writer.Close() })
-
-	client := &blockingClient{bgCtx: bgCtx}
 	state := agent.NewSessionState(sess, writer, client)
-
 	a := &agent.Agent{
 		Tools:    tools.NewRegistry(),
-		Guard:    g,
+		Guard:    guard.NewGuard(wl, fe, nil),
 		Frontend: fe,
 		State:    state,
 		Prompt:   sysprompt.Prompt{Identity: "test"},
 	}
-
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	loop := &inputLoop{a: a, fe: fe}
-
-	// Start the input loop in background.
-	done := make(chan struct{})
+	l := &testLoop{state: state, sess: sess, writer: writer, loop: &inputLoop{a: a, fe: fe}, cancel: cancel, done: make(chan struct{})}
 	go func() {
-		defer close(done)
-		loop.run(ctx)
+		defer close(l.done)
+		l.loop.run(ctx)
 	}()
+	t.Cleanup(func() {
+		cancel()
+		<-l.done
+	})
+	return l
+}
+
+// stop cancels the process context and waits for the loop to exit.
+func (l *testLoop) stop(t *testing.T) {
+	t.Helper()
+	l.cancel()
+	select {
+	case <-l.done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the input loop did not exit after process context cancel")
+	}
+}
+
+func TestRunLoop_CancelMidTurn(t *testing.T) {
+	fe := &recorderFrontend{input: make(chan string, 1)}
+	l := startLoop(t, fe, &blockingClient{bgCtx: t.Context()})
 
 	// Send user input to start a turn.
 	fe.input <- "hello"
-
-	// Wait for the blocking client to emit a delta (turn is in flight).
-	deadline := time.After(2 * time.Second)
-	for {
-		fe.mu.Lock()
-		n := len(fe.events)
-		fe.mu.Unlock()
-		if n > 0 {
-			break
-		}
-		select {
-		case <-deadline:
-			t.Fatal("timed out waiting for first event")
-		case <-time.After(5 * time.Millisecond):
-		}
-	}
+	waitFor(t, "the first event", func() bool { return fe.total() > 0 })
 
 	// Verify the run has a cancel func.
-	loop.mu.Lock()
-	if loop.cancel == nil {
+	l.loop.mu.Lock()
+	if l.loop.cancel == nil {
 		t.Fatal("cancel should be set while the run is in flight")
 	}
-	loop.mu.Unlock()
+	l.loop.mu.Unlock()
 	// Cancel the run (simulating the CancelSession callback).
-	loop.cancelRun()
+	l.loop.cancelRun()
 
-	// Wait for the input loop to process the cancellation and be ready for more input.
-	// It should NOT exit — only the per-turn context was cancelled.
-	time.Sleep(50 * time.Millisecond)
+	// The input loop must not exit: only the per-turn context was cancelled.
+	waitFor(t, "the cancelled run to finish", func() bool { return fe.count(agent.EventRunDone) == 1 })
 	select {
-	case <-done:
+	case <-l.done:
 		t.Fatal("the input loop exited — it should continue after a per-turn cancel")
 	default:
 	}
 
-	// Verify the loop cleared the cancel func.
-	loop.mu.Lock()
-	if loop.cancel != nil {
+	l.loop.mu.Lock()
+	if l.loop.cancel != nil {
 		t.Error("cancel should be nil after the run completes")
 	}
-	loop.mu.Unlock()
+	l.loop.mu.Unlock()
 
 	// Verify frontend saw a cancelled turn_done.
 	fe.mu.Lock()
@@ -166,83 +238,22 @@ func TestRunLoop_CancelMidTurn(t *testing.T) {
 		t.Error("frontend did not receive EventTurnDone with StopReason 'cancelled'")
 	}
 
-	// Clean shutdown.
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("the input loop did not exit after process context cancel")
-	}
+	l.stop(t)
 }
 
 func TestConcurrentSwapAndRun(t *testing.T) {
-	bgCtx, bgCancel := context.WithCancel(context.Background())
-	t.Cleanup(bgCancel)
-
 	fe := &recorderFrontend{input: make(chan string, 1)}
+	l := startLoop(t, fe, &blockingClient{bgCtx: t.Context()})
 
-	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("guard compile: %v", err)
-	}
-	g := guard.NewGuard(wl, nil, nil)
-	g.SetYolo(true)
-
-	sess := session.NewSession("test-race", t.TempDir(), "model", "ep")
-	writerPath := t.TempDir() + "/test.jsonl"
-	writer, err := session.OpenWriter(writerPath)
-	if err != nil {
-		t.Fatalf("open writer: %v", err)
-	}
-	t.Cleanup(func() { _ = writer.Close() })
-
-	client := &blockingClient{bgCtx: bgCtx}
-	state := agent.NewSessionState(sess, writer, client)
-	t.Cleanup(func() { _ = state.Writer().Close() })
-
-	a := &agent.Agent{
-		Tools:    tools.NewRegistry(),
-		Guard:    g,
-		Frontend: fe,
-		State:    state,
-		Prompt:   sysprompt.Prompt{Identity: "test"},
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	loop := &inputLoop{a: a, fe: fe}
-
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		loop.run(ctx)
-	}()
-
-	// Start a turn.
+	// Start a turn and wait for it to be in flight.
 	fe.input <- "hello"
-
-	// Wait for turn to be in flight.
-	deadline := time.After(2 * time.Second)
-	for {
-		fe.mu.Lock()
-		n := len(fe.events)
-		fe.mu.Unlock()
-		if n > 0 {
-			break
-		}
-		select {
-		case <-deadline:
-			t.Fatal("timed out waiting for first event")
-		case <-time.After(5 * time.Millisecond):
-		}
-	}
+	waitFor(t, "the first event", func() bool { return fe.total() > 0 })
 
 	// Queue a swap while the turn is in flight.
 	newSess := session.NewSession("swapped", t.TempDir(), "model", "ep")
-	newWriterPath := t.TempDir() + "/swapped.jsonl"
+	newWriterPath := filepath.Join(t.TempDir(), "swapped.jsonl")
 
-	err = state.Swap("new swapped", func(_ *session.Session, _ *session.Writer) (*session.Session, *session.Writer, error) {
+	err := l.state.Swap("new swapped", func(_ *session.Session, _ *session.Writer) (*session.Session, *session.Writer, error) {
 		newW, err := session.OpenWriter(newWriterPath)
 		if err != nil {
 			return nil, nil, err
@@ -254,22 +265,19 @@ func TestConcurrentSwapAndRun(t *testing.T) {
 	}
 
 	// Session should still be the original while turn is in flight.
-	if state.Session().ID != "test-race" {
-		t.Errorf("session = %q, want test-race (swap is queued)", state.Session().ID)
+	if l.state.Session().ID != "current" {
+		t.Errorf("session = %q, want current (swap is queued)", l.state.Session().ID)
 	}
 
-	// Cancel the turn to let it finish.
-	loop.cancelRun()
+	// Cancel the turn to let it finish. DrainPending then runs the swap and
+	// the frontend gets EventSessionSwapped.
+	l.loop.cancelRun()
+	waitFor(t, "EventSessionSwapped", func() bool { return fe.count(agent.EventSessionSwapped) == 1 })
+	t.Cleanup(func() { _ = l.state.Writer().Close() })
 
-	// Wait for DrainPending to execute.
-	time.Sleep(100 * time.Millisecond)
-
-	// After the turn ends, DrainPending should have executed the swap.
-	if state.Session().ID != "swapped" {
-		t.Errorf("session = %q, want swapped (drain should have run)", state.Session().ID)
+	if l.state.Session().ID != "swapped" {
+		t.Errorf("session = %q, want swapped (drain should have run)", l.state.Session().ID)
 	}
-
-	// Check that EventSessionSwapped was emitted.
 	fe.mu.Lock()
 	var sawSwapped bool
 	for _, ev := range fe.events {
@@ -279,16 +287,10 @@ func TestConcurrentSwapAndRun(t *testing.T) {
 	}
 	fe.mu.Unlock()
 	if !sawSwapped {
-		t.Error("frontend did not receive EventSessionSwapped")
+		t.Error("frontend did not receive EventSessionSwapped for the swapped session")
 	}
 
-	// Clean shutdown.
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("the input loop did not exit after process context cancel")
-	}
+	l.stop(t)
 }
 
 func TestSetupLogging_OwnerOnlyPerms(t *testing.T) {
@@ -378,87 +380,22 @@ func TestPickResume_SkipsChildAndLoadsChildren(t *testing.T) {
 	}
 }
 
-// doneClient answers each request with one text delta and a clean turn end.
-type doneClient struct{}
-
-func (doneClient) Stream(_ context.Context, _ common.Request) (<-chan common.StreamEvent, error) {
-	ch := make(chan common.StreamEvent, 2)
-	ch <- common.StreamEvent{Kind: common.EventTextDelta, TextDelta: "ok"}
-	ch <- common.StreamEvent{Kind: common.EventTurnDone, StopReason: "end_turn"}
-	close(ch)
-	return ch, nil
-}
-
 func TestRunLoop_WriteFailureIsNoticeOnce(t *testing.T) {
 	fe := &recorderFrontend{input: make(chan string, 1)}
-
-	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("guard compile: %v", err)
-	}
-	g := guard.NewGuard(wl, nil, nil)
-	g.SetYolo(true)
-
-	sess := session.NewSession("test-write-fail", t.TempDir(), "model", "ep")
-	writer, err := session.OpenWriter(t.TempDir() + "/test.jsonl")
-	if err != nil {
-		t.Fatalf("open writer: %v", err)
-	}
-	t.Cleanup(func() { _ = writer.Close() })
+	l := startLoop(t, fe, &scriptClient{events: []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
+	}})
 
 	// An unknown event type makes the background writer record an error.
-	writer.Emit(42)
-	deadline := time.After(2 * time.Second)
-	for writer.Err() == nil {
-		select {
-		case <-deadline:
-			t.Fatal("writer error was not recorded")
-		case <-time.After(5 * time.Millisecond):
-		}
-	}
-
-	a := &agent.Agent{
-		Tools:    tools.NewRegistry(),
-		Guard:    g,
-		Frontend: fe,
-		State:    agent.NewSessionState(sess, writer, doneClient{}),
-		Prompt:   sysprompt.Prompt{Identity: "test"},
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	loop := &inputLoop{a: a, fe: fe}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		loop.run(ctx)
-	}()
+	l.writer.Emit(42)
+	waitFor(t, "the writer error", func() bool { return l.writer.Err() != nil })
 
 	// Two runs on the same writer: the notice must appear once.
-	countRunDone := func() int {
-		fe.mu.Lock()
-		defer fe.mu.Unlock()
-		n := 0
-		for _, ev := range fe.events {
-			if ev.Kind == agent.EventRunDone {
-				n++
-			}
-		}
-		return n
-	}
 	for run := 1; run <= 2; run++ {
 		fe.input <- "hello"
-		deadline := time.After(2 * time.Second)
-		for countRunDone() < run {
-			select {
-			case <-deadline:
-				t.Fatalf("run %d did not finish", run)
-			case <-time.After(5 * time.Millisecond):
-			}
-		}
+		waitFor(t, "the run to finish", func() bool { return fe.count(agent.EventRunDone) >= run })
 	}
-	cancel()
-	<-done
+	l.stop(t)
 
 	fe.mu.Lock()
 	defer fe.mu.Unlock()
@@ -476,17 +413,6 @@ func TestRunLoop_WriteFailureIsNoticeOnce(t *testing.T) {
 	}
 }
 
-// toolCallClient answers each request with one tool call.
-type toolCallClient struct{}
-
-func (toolCallClient) Stream(_ context.Context, _ common.Request) (<-chan common.StreamEvent, error) {
-	ch := make(chan common.StreamEvent, 2)
-	ch <- common.StreamEvent{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "shell", InputJSON: `{}`}
-	ch <- common.StreamEvent{Kind: common.EventTurnDone, StopReason: "tool_use"}
-	close(ch)
-	return ch, nil
-}
-
 // denyFrontend denies every approval after calling onApproval.
 type denyFrontend struct {
 	recorderFrontend
@@ -501,25 +427,13 @@ func (d *denyFrontend) RequestApproval(_ context.Context, _ guard.ApprovalReques
 // TestRunLoop_DeniedRunAppliesPendingSwap verifies that a session swap
 // queued during a run is applied when the run ends with a tool denial.
 func TestRunLoop_DeniedRunAppliesPendingSwap(t *testing.T) {
-	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("guard compile: %v", err)
-	}
-
-	sess := session.NewSession("test-deny", t.TempDir(), "model", "ep")
-	writer, err := session.OpenWriter(t.TempDir() + "/test.jsonl")
-	if err != nil {
-		t.Fatalf("open writer: %v", err)
-	}
-	state := agent.NewSessionState(sess, writer, toolCallClient{})
-	t.Cleanup(func() { _ = state.Writer().Close() })
-
 	newSess := session.NewSession("swapped", t.TempDir(), "model", "ep")
-	newWriterPath := t.TempDir() + "/swapped.jsonl"
+	newWriterPath := filepath.Join(t.TempDir(), "swapped.jsonl")
 	fe := &denyFrontend{recorderFrontend: recorderFrontend{input: make(chan string, 1)}}
+	var l *testLoop
 	fe.onApproval = func() {
 		// The agent is busy here, so the swap is queued.
-		_ = state.Swap("new swapped", func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
+		_ = l.state.Swap("new swapped", func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
 			_ = oldWriter.Close()
 			newW, err := session.OpenWriter(newWriterPath)
 			if err != nil {
@@ -528,57 +442,20 @@ func TestRunLoop_DeniedRunAppliesPendingSwap(t *testing.T) {
 			return newSess, newW, nil
 		})
 	}
-
-	a := &agent.Agent{
-		Tools:    tools.NewRegistry(),
-		Guard:    guard.NewGuard(wl, fe, nil),
-		Frontend: fe,
-		State:    state,
-		Prompt:   sysprompt.Prompt{Identity: "test"},
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	loop := &inputLoop{a: a, fe: fe}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		loop.run(ctx)
-	}()
+	// Every request asks for one shell call, which the frontend denies.
+	l = startLoop(t, fe, &scriptClient{events: []common.StreamEvent{
+		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "shell", InputJSON: `{}`}, turnEnd("tool_use"),
+	}})
+	t.Cleanup(func() { _ = l.state.Writer().Close() })
 
 	fe.input <- "hello"
-
-	deadline := time.After(2 * time.Second)
-	for state.Session().ID != "swapped" {
-		select {
-		case <-deadline:
-			t.Fatalf("session = %q, want swapped (denied run must drain the pending swap)", state.Session().ID)
-		case <-time.After(5 * time.Millisecond):
-		}
-	}
-
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("the input loop did not exit after process context cancel")
-	}
+	waitFor(t, "the pending swap to apply after a denied run", func() bool { return l.state.Session().ID == "swapped" })
+	l.stop(t)
 }
 
-// reqClient records the last request and answers with a clean turn end.
-type reqClient struct {
-	mu  sync.Mutex
-	req common.Request
-}
-
-func (c *reqClient) Stream(_ context.Context, req common.Request) (<-chan common.StreamEvent, error) {
-	c.mu.Lock()
-	c.req = req
-	c.mu.Unlock()
-	ch := make(chan common.StreamEvent, 1)
-	ch <- common.StreamEvent{Kind: common.EventTurnDone, StopReason: "end_turn"}
-	close(ch)
-	return ch, nil
+// newTurnEndClient answers each request with a clean turn end.
+func newTurnEndClient() *scriptClient {
+	return &scriptClient{events: []common.StreamEvent{turnEnd("end_turn")}}
 }
 
 // TestApplyModelConfig_DefaultsAndCurrentModel applies a config with no
@@ -588,7 +465,7 @@ func (c *reqClient) Stream(_ context.Context, req common.Request) (<-chan common
 func TestApplyModelConfig_DefaultsAndCurrentModel(t *testing.T) {
 	sess := session.NewSession("resumed", t.TempDir(), "old-model", "old-cfg")
 	state := agent.NewSessionState(sess, nil, nil)
-	client := &reqClient{}
+	client := newTurnEndClient()
 
 	err := applyModelConfig(state, "fast", config.ModelConfig{ModelName: "new-model", ContextWindow: 32000}, client)
 	if err != nil {
@@ -613,11 +490,12 @@ func TestApplyModelConfig_DefaultsAndCurrentModel(t *testing.T) {
 	if _, _, err := a.Turn(context.Background(), sess); err != nil {
 		t.Fatalf("Turn: %v", err)
 	}
-	if client.req.Model != "new-model" {
-		t.Errorf("request model = %q, want new-model", client.req.Model)
+	req := client.lastRequest()
+	if req.Model != "new-model" {
+		t.Errorf("request model = %q, want new-model", req.Model)
 	}
-	if client.req.MaxTokens != config.DefaultMaxTokens || client.req.Thinking != common.ThinkingModeAdaptive {
-		t.Errorf("request limits = %d/%q, want %d/adaptive", client.req.MaxTokens, client.req.Thinking,
+	if req.MaxTokens != config.DefaultMaxTokens || req.Thinking != common.ThinkingModeAdaptive {
+		t.Errorf("request limits = %d/%q, want %d/adaptive", req.MaxTokens, req.Thinking,
 			config.DefaultMaxTokens)
 	}
 }
@@ -628,7 +506,7 @@ func TestApplyModelConfig_BudgetMode(t *testing.T) {
 	state := agent.NewSessionState(sess, nil, nil)
 	cfg := config.ModelConfig{ModelName: "m", MaxTokens: 8192, ThinkingBudget: 4096, ReasoningEffort: "high", ContextWindow: 32000}
 
-	if err := applyModelConfig(state, "c", cfg, &reqClient{}); err != nil {
+	if err := applyModelConfig(state, "c", cfg, newTurnEndClient()); err != nil {
 		t.Fatalf("applyModelConfig: %v", err)
 	}
 	ms := state.ModelSettings()
@@ -643,13 +521,13 @@ func TestApplyModelConfig_BudgetMode(t *testing.T) {
 func TestApplyModelConfig_InvalidBudgetKeepsCurrentModel(t *testing.T) {
 	sess := session.NewSession("s", t.TempDir(), "old-model", "old")
 	state := agent.NewSessionState(sess, nil, nil)
-	oldClient := &reqClient{}
+	oldClient := newTurnEndClient()
 	if err := applyModelConfig(state, "old", config.ModelConfig{ModelName: "old-model", ContextWindow: 32000}, oldClient); err != nil {
 		t.Fatalf("applyModelConfig old: %v", err)
 	}
 
 	bad := config.ModelConfig{Wire: config.WireAnthropic, ModelName: "new-model", Thinking: "budget", ThinkingBudget: 8192, MaxTokens: 4096, ContextWindow: 32000}
-	err := applyModelConfig(state, "bad", bad, &reqClient{})
+	err := applyModelConfig(state, "bad", bad, newTurnEndClient())
 	if err == nil {
 		t.Fatal("expected error for budget >= maxTokens")
 	}
@@ -664,32 +542,33 @@ func TestApplyModelConfig_InvalidBudgetKeepsCurrentModel(t *testing.T) {
 	}
 }
 
-// TestCloseWriter_ReportsWriteFailure checks that a write failure still queued
-// at shutdown is reported, not lost.
-func TestCloseWriter_ReportsWriteFailure(t *testing.T) {
-	w, err := session.OpenWriter(filepath.Join(t.TempDir(), "s.jsonl"))
-	if err != nil {
-		t.Fatalf("open writer: %v", err)
+// TestCloseWriter checks that a write failure still queued at shutdown is
+// reported, not lost, and that a clean close prints nothing.
+func TestCloseWriter(t *testing.T) {
+	cases := []struct {
+		name string
+		ev   any // an unknown event type makes the background writer record an error
+		want string
+	}{
+		{"write failure", 42, "session not saved"},
+		{"clean close", session.SessionEnd{Reason: "test"}, ""},
 	}
-	// An unknown event type makes the background writer record an error.
-	w.Emit(42)
-	var stderr strings.Builder
-	closeWriter(w, &stderr)
-	if !strings.Contains(stderr.String(), "session not saved") {
-		t.Errorf("stderr = %q, want a session not saved message", stderr.String())
-	}
-}
-
-func TestCloseWriter_NoErrorIsQuiet(t *testing.T) {
-	w, err := session.OpenWriter(filepath.Join(t.TempDir(), "s.jsonl"))
-	if err != nil {
-		t.Fatalf("open writer: %v", err)
-	}
-	w.Emit(session.SessionEnd{Reason: "test"})
-	var stderr strings.Builder
-	closeWriter(w, &stderr)
-	if stderr.Len() != 0 {
-		t.Errorf("stderr = %q, want empty", stderr.String())
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w, err := session.OpenWriter(filepath.Join(t.TempDir(), "s.jsonl"))
+			if err != nil {
+				t.Fatalf("open writer: %v", err)
+			}
+			w.Emit(c.ev)
+			var stderr strings.Builder
+			closeWriter(w, &stderr)
+			if c.want == "" && stderr.Len() != 0 {
+				t.Errorf("stderr = %q, want empty", stderr.String())
+			}
+			if !strings.Contains(stderr.String(), c.want) {
+				t.Errorf("stderr = %q, want %q", stderr.String(), c.want)
+			}
+		})
 	}
 }
 
@@ -713,7 +592,7 @@ func TestMaskAPIKeys(t *testing.T) {
 func TestApplyModelConfig_ContextWindowRequired(t *testing.T) {
 	sess := session.NewSession("s", t.TempDir(), "m", "c")
 	state := agent.NewSessionState(sess, nil, nil)
-	err := applyModelConfig(state, "c", config.ModelConfig{ModelName: "m"}, &reqClient{})
+	err := applyModelConfig(state, "c", config.ModelConfig{ModelName: "m"}, newTurnEndClient())
 	if err == nil || !strings.Contains(err.Error(), "contextWindow is required") {
 		t.Errorf("err = %v, want contextWindow required", err)
 	}
@@ -733,66 +612,25 @@ func TestCompactConfig_Defaults(t *testing.T) {
 // frontend gets a notice and RunDone.
 func TestRunLoop_CompactRequest(t *testing.T) {
 	fe := &recorderFrontend{input: make(chan string, 1)}
-	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("guard compile: %v", err)
-	}
-	g := guard.NewGuard(wl, nil, nil)
-	sess := session.NewSession("test-compact", t.TempDir(), "model", "ep")
-	writer, err := session.OpenWriter(t.TempDir() + "/test.jsonl")
-	if err != nil {
-		t.Fatalf("open writer: %v", err)
-	}
-	t.Cleanup(func() { _ = writer.Close() })
-	a := &agent.Agent{
-		Tools:    tools.NewRegistry(),
-		Guard:    g,
-		Frontend: fe,
-		State:    agent.NewSessionState(sess, writer, &blockingClient{bgCtx: context.Background()}),
-		Prompt:   sysprompt.Prompt{Identity: "test"},
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	loop := &inputLoop{a: a, fe: fe}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		loop.run(ctx)
-	}()
+	l := startLoop(t, fe, &blockingClient{bgCtx: t.Context()})
 
 	fe.input <- agent.CompactRequest
+	waitFor(t, "RunDone", func() bool { return fe.count(agent.EventRunDone) == 1 })
+	l.stop(t)
 
-	deadline := time.After(2 * time.Second)
-	for {
-		fe.mu.Lock()
-		var gotDone bool
-		var notices []string
-		for _, ev := range fe.events {
-			switch ev.Kind {
-			case agent.EventRunDone:
-				gotDone = true
-			case agent.EventNotice:
-				notices = append(notices, ev.Notice)
-			}
-		}
-		fe.mu.Unlock()
-		if gotDone {
-			if len(notices) != 1 || !strings.HasPrefix(notices[0], "Nothing to compact") {
-				t.Errorf("notices = %q, want one 'Nothing to compact' notice", notices)
-			}
-			break
-		}
-		select {
-		case <-deadline:
-			t.Fatal("timed out waiting for RunDone")
-		case <-time.After(5 * time.Millisecond):
+	var notices []string
+	fe.mu.Lock()
+	for _, ev := range fe.events {
+		if ev.Kind == agent.EventNotice {
+			notices = append(notices, ev.Notice)
 		}
 	}
-	cancel()
-	<-done
-	if len(sess.History) != 0 {
-		t.Errorf("history = %+v, want empty (the request is not a user message)", sess.History)
+	fe.mu.Unlock()
+	if len(notices) != 1 || !strings.HasPrefix(notices[0], "Nothing to compact") {
+		t.Errorf("notices = %q, want one 'Nothing to compact' notice", notices)
+	}
+	if len(l.sess.History) != 0 {
+		t.Errorf("history = %+v, want empty (the request is not a user message)", l.sess.History)
 	}
 }
 
@@ -920,98 +758,83 @@ func writeCfg(t *testing.T, dir, name, body string) string {
 	return p
 }
 
-const brokenGlobal = `{"systemPrompt": "old", "modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000}}, "defaultModel": "a"}`
+const (
+	brokenGlobal = `{"systemPrompt": "old", "modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000}}, "defaultModel": "a"}`
+	goodGlobal   = `{"modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000}}, "defaultModel": "a"}`
+)
 
-func TestStartupPlanOK(t *testing.T) {
-	dir := t.TempDir()
-	g := writeCfg(t, dir, "g.json", `{"modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000}}, "defaultModel": "a"}`)
-	d, err := startupPlan(g, "", "", false)
-	if err != nil || d.Repair || d.Settings.DefaultModel != "a" {
-		t.Errorf("d = %+v err = %v", d, err)
+func TestStartupPlan(t *testing.T) {
+	cases := []struct {
+		name     string
+		global   string
+		project  string // "" means no project file
+		model    string
+		headless bool
+
+		// wantErr is a substring of the error; "" with fails set means any error.
+		fails   bool
+		wantErr string
+
+		repair         bool // the global file is broken and needs the wizard
+		projectSkipped bool // the project file is broken and was skipped
+		shellTimeout   int  // 0 means not checked
+	}{
+		{name: "ok", global: goodGlobal},
+		{name: "repair interactive", global: brokenGlobal, project: `{"shellTimeoutMs": 7}`, repair: true, shellTimeout: 7},
+		{name: "broken global headless hint", global: brokenGlobal, headless: true, fails: true,
+			wantErr: "run gohome without --prompt to repair it with the setup wizard"},
+		{name: "project bad JSON skipped", global: goodGlobal, project: `{bad`, projectSkipped: true},
+		{name: "project old systemPrompt skipped", global: goodGlobal, project: `{"systemPrompt": "old"}`, projectSkipped: true},
+		{name: "project missing model skipped", global: goodGlobal, project: `{"defaultModel": "nope"}`, projectSkipped: true},
+		{name: "broken project headless exits", global: goodGlobal, project: `{bad`, headless: true, fails: true},
+		{name: "broken project and global repairs", global: brokenGlobal, project: `{bad`, repair: true, projectSkipped: true},
+		{name: "model typo still exits", global: goodGlobal, project: `{"shellTimeoutMs": 7}`, model: "typo", fails: true},
+		{name: "keeps good project", global: goodGlobal, project: `{"shellTimeoutMs": 7}`, shellTimeout: 7},
 	}
-}
-
-func TestStartupPlanRepairInteractive(t *testing.T) {
-	dir := t.TempDir()
-	g := writeCfg(t, dir, "g.json", brokenGlobal)
-	p := writeCfg(t, dir, "p.json", `{"shellTimeoutMs": 7}`)
-	d, err := startupPlan(g, p, "", false)
-	if err != nil || !d.Repair || d.LoadErr == nil {
-		t.Fatalf("d = %+v err = %v", d, err)
-	}
-	if d.Settings.ShellTimeoutMs != 7 || len(d.Settings.ModelConfig) != 0 {
-		t.Errorf("repair settings should be defaults plus project: %+v", d.Settings)
-	}
-}
-
-func TestStartupPlanBrokenHeadlessHint(t *testing.T) {
-	g := writeCfg(t, t.TempDir(), "g.json", brokenGlobal)
-	_, err := startupPlan(g, "", "", true)
-	if err == nil || !strings.Contains(err.Error(), "run gohome without --prompt to repair it with the setup wizard") {
-		t.Errorf("err = %v", err)
-	}
-}
-
-const goodGlobal = `{"modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000}}, "defaultModel": "a"}`
-
-func TestStartupPlanProjectBrokenSkipped(t *testing.T) {
-	for name, proj := range map[string]string{
-		"bad JSON":         `{bad`,
-		"old systemPrompt": `{"systemPrompt": "old"}`,
-		"missing model":    `{"defaultModel": "nope"}`,
-	} {
-		t.Run(name, func(t *testing.T) {
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
-			g := writeCfg(t, dir, "g.json", goodGlobal)
-			p := writeCfg(t, dir, "p.json", proj)
-			d, err := startupPlan(g, p, "", false)
-			if err != nil || d.Repair || d.ProjectErr == nil || d.ProjectPath != "" {
-				t.Fatalf("d = %+v err = %v, want project skipped", d, err)
+			g := writeCfg(t, dir, "g.json", c.global)
+			p := ""
+			if c.project != "" {
+				p = writeCfg(t, dir, "p.json", c.project)
 			}
-			if d.Settings.DefaultModel != "a" {
-				t.Errorf("settings should be global only: %+v", d.Settings)
+			d, err := startupPlan(g, p, c.model, c.headless)
+			if c.fails {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+					t.Fatalf("err = %v, want error containing %q", err, c.wantErr)
+				}
+				return
 			}
-			if data, _ := os.ReadFile(p); string(data) != proj {
-				t.Errorf("project file changed: %s", data)
+			if err != nil {
+				t.Fatalf("d = %+v err = %v", d, err)
+			}
+			if d.Repair != c.repair {
+				t.Errorf("Repair = %v, want %v", d.Repair, c.repair)
+			}
+			if c.repair {
+				if d.LoadErr == nil {
+					t.Error("LoadErr = nil, want the global load error")
+				}
+				if len(d.Settings.ModelConfig) != 0 {
+					t.Errorf("repair settings should be defaults plus project: %+v", d.Settings)
+				}
+			} else if d.Settings.DefaultModel != "a" {
+				t.Errorf("settings should come from the global file: %+v", d.Settings)
+			}
+			if c.shellTimeout != 0 && d.Settings.ShellTimeoutMs != c.shellTimeout {
+				t.Errorf("ShellTimeoutMs = %d, want %d", d.Settings.ShellTimeoutMs, c.shellTimeout)
+			}
+			if c.projectSkipped {
+				if d.ProjectErr == nil || d.ProjectPath != "" {
+					t.Errorf("want project skipped: ProjectErr = %v, ProjectPath = %q", d.ProjectErr, d.ProjectPath)
+				}
+				if data, _ := os.ReadFile(p); string(data) != c.project {
+					t.Errorf("project file changed: %s", data)
+				}
+			} else if d.ProjectErr != nil || d.ProjectPath != p {
+				t.Errorf("want project kept: ProjectErr = %v, ProjectPath = %q, want path %q", d.ProjectErr, d.ProjectPath, p)
 			}
 		})
-	}
-}
-
-func TestStartupPlanProjectBrokenHeadlessExits(t *testing.T) {
-	dir := t.TempDir()
-	g := writeCfg(t, dir, "g.json", goodGlobal)
-	p := writeCfg(t, dir, "p.json", `{bad`)
-	if _, err := startupPlan(g, p, "", true); err == nil {
-		t.Error("want an error in headless mode")
-	}
-}
-
-func TestStartupPlanProjectAndGlobalBrokenRepairs(t *testing.T) {
-	dir := t.TempDir()
-	g := writeCfg(t, dir, "g.json", brokenGlobal)
-	p := writeCfg(t, dir, "p.json", `{bad`)
-	d, err := startupPlan(g, p, "", false)
-	if err != nil || !d.Repair || d.ProjectErr == nil || d.ProjectPath != "" {
-		t.Errorf("d = %+v err = %v, want global repair with project skipped", d, err)
-	}
-}
-
-func TestStartupPlanModelTypoStillExits(t *testing.T) {
-	dir := t.TempDir()
-	g := writeCfg(t, dir, "g.json", goodGlobal)
-	p := writeCfg(t, dir, "p.json", `{"shellTimeoutMs": 7}`)
-	if _, err := startupPlan(g, p, "typo", false); err == nil {
-		t.Error("want an error for an unknown --model")
-	}
-}
-
-func TestStartupPlanKeepsGoodProject(t *testing.T) {
-	dir := t.TempDir()
-	g := writeCfg(t, dir, "g.json", goodGlobal)
-	p := writeCfg(t, dir, "p.json", `{"shellTimeoutMs": 7}`)
-	d, err := startupPlan(g, p, "", false)
-	if err != nil || d.ProjectErr != nil || d.ProjectPath != p || d.Settings.ShellTimeoutMs != 7 {
-		t.Errorf("d = %+v err = %v", d, err)
 	}
 }

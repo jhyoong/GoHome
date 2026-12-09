@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -89,15 +88,10 @@ func TestHeadlessExitCode(t *testing.T) {
 	}
 }
 
-// failingClient fails every request when the stream is opened.
-type failingClient struct{}
-
-func (failingClient) Stream(context.Context, common.Request) (<-chan common.StreamEvent, error) {
-	return nil, errors.New("boom")
-}
-
-func TestRunHeadlessJSONLOneErrorEventPerFailedRun(t *testing.T) {
-	dir := t.TempDir()
+// headlessApp builds the app that runHeadless needs, with a fake client, no
+// whitelist or denylist rules and a real session writer in dir.
+func headlessApp(t *testing.T, dir string, client common.Client) *app {
+	t.Helper()
 	wl, err := guard.LoadWhitelist(filepath.Join(dir, "none1.json"), filepath.Join(dir, "none2.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -110,27 +104,31 @@ func TestRunHeadlessJSONLOneErrorEventPerFailedRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return &app{
+		home:     dir,
+		cwd:      dir,
+		cfgName:  "m",
+		mc:       config.ModelConfig{ModelName: "m", ContextWindow: 32000},
+		client:   client,
+		wl:       wl,
+		dl:       dl,
+		registry: tools.NewRegistry(),
+		sess:     session.NewSession("s1", dir, "m", "m"),
+		writer:   writer,
+		created:  &createdFiles{},
+	}
+}
+
+func TestRunHeadlessJSONLOneErrorEventPerFailedRun(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := runHeadless(headlessRun{
 		prompt:  "-",
 		verbose: true,
 		policy:  headless.PolicyDeny,
-		app: &app{
-			home:     dir,
-			cwd:      dir,
-			cfgName:  "m",
-			mc:       config.ModelConfig{ModelName: "m", ContextWindow: 32000},
-			client:   failingClient{},
-			wl:       wl,
-			dl:       dl,
-			registry: tools.NewRegistry(),
-			sess:     session.NewSession("s1", dir, "m", "m"),
-			writer:   writer,
-			created:  &createdFiles{},
-		},
-		stdin:  strings.NewReader(`{"type":"user_message","content":"hi"}` + "\n"),
-		stdout: &stdout,
-		stderr: &stderr,
+		app:     headlessApp(t, t.TempDir(), &scriptClient{err: errors.New("boom")}),
+		stdin:   strings.NewReader(`{"type":"user_message","content":"hi"}` + "\n"),
+		stdout:  &stdout,
+		stderr:  &stderr,
 	})
 	if code != exitError {
 		t.Errorf("exit code = %d, want %d", code, exitError)
@@ -156,54 +154,21 @@ func TestRunHeadlessJSONLOneErrorEventPerFailedRun(t *testing.T) {
 	}
 }
 
-// cutOffClient replies with text that hits the output token limit, which
-// makes the agent emit a notice.
-type cutOffClient struct{}
-
-func (cutOffClient) Stream(context.Context, common.Request) (<-chan common.StreamEvent, error) {
-	ch := make(chan common.StreamEvent, 2)
-	ch <- common.StreamEvent{Kind: common.EventTextDelta, TextDelta: "partial"}
-	ch <- common.StreamEvent{Kind: common.EventTurnDone, StopReason: "max_tokens"}
-	close(ch)
-	return ch, nil
-}
-
 // TestRunHeadlessPromptNotices checks that a plain --prompt run prints
-// notices to stderr, and that --silent hides them.
+// notices to stderr, and that --silent hides them. The model reply hits the
+// output token limit, which makes the agent emit a notice.
 func TestRunHeadlessPromptNotices(t *testing.T) {
 	const notice = "gohome: Response cut off: the model reached its output token limit (max_tokens).\n"
 	for _, silent := range []bool{false, true} {
-		dir := t.TempDir()
-		wl, err := guard.LoadWhitelist(filepath.Join(dir, "none1.json"), filepath.Join(dir, "none2.json"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		dl, err := guard.LoadDenylist(filepath.Join(dir, "none3.json"), filepath.Join(dir, "none4.json"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		writer, err := session.OpenWriter(filepath.Join(dir, "s.jsonl"))
-		if err != nil {
-			t.Fatal(err)
-		}
 		var stdout, stderr bytes.Buffer
+		client := &scriptClient{events: []common.StreamEvent{
+			{Kind: common.EventTextDelta, TextDelta: "partial"}, turnEnd("max_tokens"),
+		}}
 		code := runHeadless(headlessRun{
 			prompt: "hi",
 			silent: silent,
 			policy: headless.PolicyDeny,
-			app: &app{
-				home:     dir,
-				cwd:      dir,
-				cfgName:  "m",
-				mc:       config.ModelConfig{ModelName: "m", ContextWindow: 32000},
-				client:   cutOffClient{},
-				wl:       wl,
-				dl:       dl,
-				registry: tools.NewRegistry(),
-				sess:     session.NewSession("s1", dir, "m", "m"),
-				writer:   writer,
-				created:  &createdFiles{},
-			},
+			app:    headlessApp(t, t.TempDir(), client),
 			stdout: &stdout,
 			stderr: &stderr,
 		})

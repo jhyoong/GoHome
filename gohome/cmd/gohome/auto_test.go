@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -12,16 +11,8 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
-// namedClient is a distinct common.Client value for identity checks. It is
-// never asked to stream.
-type namedClient struct{ name string }
-
-func (c *namedClient) Stream(context.Context, common.Request) (<-chan common.StreamEvent, error) {
-	return nil, nil
-}
-
 func TestClassifierClientDefaultUsesState(t *testing.T) {
-	a := &namedClient{"a"}
+	a := &scriptClient{}
 	state := agent.NewSessionState(session.NewSession("s", "/r", "m1", "c1"), nil, a)
 	state.SetModelSettings(agent.ModelSettings{Name: "m1"})
 
@@ -33,58 +24,53 @@ func TestClassifierClientDefaultUsesState(t *testing.T) {
 		t.Errorf("got %v %q", c, name)
 	}
 
-	b := &namedClient{"b"}
+	b := &scriptClient{}
 	state.SetClientAndModel(b, agent.ModelSettings{Name: "m2"})
 	if c, name := fn(); c != b || name != "m2" {
 		t.Errorf("after switch: got %v %q", c, name)
 	}
 }
 
-func TestClassifierClientUnknownModel(t *testing.T) {
-	s := config.Settings{AutoMode: &config.AutoModeConfig{Model: "nope"}}
-	_, err := classifierClient(s, agent.NewSessionState(nil, nil, nil))
-	if err == nil || !strings.Contains(err.Error(), "nope") {
-		t.Errorf("got %v", err)
+func TestClassifierClientOverrides(t *testing.T) {
+	fast := func(mc config.ModelConfig) config.Settings {
+		mc.Wire, mc.BaseURL, mc.ModelName = config.WireOpenAI, "http://127.0.0.1:1", "small"
+		return config.Settings{
+			ModelConfig: map[string]config.ModelConfig{"fast": mc},
+			AutoMode:    &config.AutoModeConfig{Model: "fast"},
+		}
 	}
-}
-
-func TestClassifierClientOverrideNoKey(t *testing.T) {
-	s := config.Settings{
-		ModelConfig: map[string]config.ModelConfig{"fast": {Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "small"}},
-		AutoMode:    &config.AutoModeConfig{Model: "fast"},
+	cases := []struct {
+		name    string
+		s       config.Settings
+		wantErr string
+		errIs   error
+	}{
+		{name: "unknown model", s: config.Settings{AutoMode: &config.AutoModeConfig{Model: "nope"}}, wantErr: "nope"},
+		{name: "no key is allowed", s: fast(config.ModelConfig{})},
+		{name: "unset key env", s: fast(config.ModelConfig{APIKeyEnv: "GOHOME_TEST_UNSET_KEY_7A1"}),
+			wantErr: "GOHOME_TEST_UNSET_KEY_7A1", errIs: config.ErrAPIKeyEnvNotSet},
+		{name: "with key", s: fast(config.ModelConfig{APIKey: "k"})},
 	}
-	fn, err := classifierClient(s, agent.NewSessionState(nil, nil, nil))
-	if err != nil {
-		t.Fatalf("no key should be allowed: %v", err)
-	}
-	if c, name := fn(); c == nil || name != "small" {
-		t.Errorf("got %v %q", c, name)
-	}
-}
-
-func TestClassifierClientOverrideUnsetKeyEnv(t *testing.T) {
-	s := config.Settings{
-		ModelConfig: map[string]config.ModelConfig{"fast": {Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", APIKeyEnv: "GOHOME_TEST_UNSET_KEY_7A1", ModelName: "small"}},
-		AutoMode:    &config.AutoModeConfig{Model: "fast"},
-	}
-	_, err := classifierClient(s, agent.NewSessionState(nil, nil, nil))
-	if !errors.Is(err, config.ErrAPIKeyEnvNotSet) || !strings.Contains(err.Error(), "GOHOME_TEST_UNSET_KEY_7A1") {
-		t.Errorf("got %v", err)
-	}
-}
-
-func TestClassifierClientOverride(t *testing.T) {
-	s := config.Settings{
-		ModelConfig: map[string]config.ModelConfig{"fast": {Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", APIKey: "k", ModelName: "small"}},
-		AutoMode:    &config.AutoModeConfig{Model: "fast"},
-	}
-	main := &namedClient{"main"}
-	fn, err := classifierClient(s, agent.NewSessionState(nil, nil, main))
-	if err != nil {
-		t.Fatal(err)
-	}
-	c, name := fn()
-	if c == nil || c == common.Client(main) || name != "small" {
-		t.Errorf("got %v %q", c, name)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			main := &scriptClient{}
+			fn, err := classifierClient(c.s, agent.NewSessionState(nil, nil, main))
+			if c.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+					t.Fatalf("err = %v, want error containing %q", err, c.wantErr)
+				}
+				if c.errIs != nil && !errors.Is(err, c.errIs) {
+					t.Errorf("err = %v, want %v", err, c.errIs)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The override builds its own client, not the main one.
+			if cl, name := fn(); cl == nil || cl == common.Client(main) || name != "small" {
+				t.Errorf("got %v %q", cl, name)
+			}
+		})
 	}
 }
