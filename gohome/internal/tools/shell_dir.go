@@ -35,13 +35,14 @@ func realDir(dir string) string {
 	return filepath.Clean(dir)
 }
 
-// withinDir reports whether p is base or inside it. Both must be resolved.
-func withinDir(base, p string) bool {
+// withinDir reports whether p is base or inside it, and gives p relative to
+// base. Both must be resolved.
+func withinDir(base, p string) (rel string, ok bool) {
 	rel, err := filepath.Rel(base, p)
 	if err != nil {
-		return false
+		return "", false
 	}
-	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+	return rel, rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
 
 // startDir returns the folder the next call runs in. If the session folder
@@ -78,31 +79,23 @@ func (s ShellTool) updateDir(sess SessionState, pwdFile string) string {
 	if endReal == realDir(old) {
 		return ""
 	}
-	switch {
-	case endReal == projectReal:
+	if endReal == projectReal {
 		sess.SetDir(project)
 		return fmt.Sprintf("Working directory: %s (was %s)", project, old)
-	case !s.AllowCdOutsideProject && !withinDir(projectReal, endReal):
+	}
+	// Inside the project the folder keeps the form the user knows (on macOS
+	// /tmp/x/sub, not /private/tmp/x/sub).
+	rel, inside := withinDir(projectReal, endReal)
+	if !inside && !s.AllowCdOutsideProject {
 		sess.SetDir(project)
 		return fmt.Sprintf("Working directory reset to %s: %s is outside the project", project, endReal)
 	}
-	dir := projectPath(project, projectReal, endReal)
+	dir := endReal
+	if inside {
+		dir = filepath.Join(project, rel)
+	}
 	sess.SetDir(dir)
 	return fmt.Sprintf("Working directory: %s (was %s)", dir, old)
-}
-
-// projectPath returns real as the project path plus the relative part when
-// real is inside the project, so paths keep the form the user knows (on
-// macOS /tmp/x/sub, not /private/tmp/x/sub). Otherwise it returns real.
-func projectPath(project, projectReal, real string) string {
-	if !withinDir(projectReal, real) {
-		return real
-	}
-	rel, err := filepath.Rel(projectReal, real)
-	if err != nil {
-		return real
-	}
-	return filepath.Join(project, rel)
 }
 
 // appendNotice adds notice on its own line at the end of content.
