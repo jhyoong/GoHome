@@ -30,42 +30,40 @@ func (c *fakeClient) Stream(_ context.Context, _ common.Request) (<-chan common.
 	return ch, nil
 }
 
-func TestHeadless_EndToEnd(t *testing.T) {
-	var buf bytes.Buffer
-	fe := headless.NewFrontend(false, &buf, headless.Options{Policy: headless.PolicyYolo})
-
-	client := &fakeClient{response: "Hello!"}
+// newTestAgent builds an agent that answers "Hello!" to every message, with
+// yolo on and a session file in a temp dir.
+func newTestAgent(t *testing.T, fe *headless.Frontend, id string) (*agent.Agent, *session.Session) {
+	t.Helper()
 	dir := t.TempDir()
-	sess := session.NewSession("test-id", dir, "fake-model", "fake")
-	writerPath := filepath.Join(dir, "test.jsonl")
-	writer, err := session.OpenWriter(writerPath)
+	sess := session.NewSession(id, dir, "fake-model", "fake")
+	writer, err := session.OpenWriter(filepath.Join(dir, "test.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = writer.Close() }()
+	t.Cleanup(func() { _ = writer.Close() })
 
 	wl, _ := guard.LoadWhitelist("", "")
 	g := guard.NewGuard(wl, fe, nil)
 	g.SetYolo(true)
 
-	registry := tools.NewRegistry()
-	state := agent.NewSessionState(sess, writer, client)
-
-	a := &agent.Agent{
-		Tools:    registry,
+	return &agent.Agent{
+		Tools:    tools.NewRegistry(),
 		Guard:    g,
 		Frontend: fe,
-		State:    state,
+		State:    agent.NewSessionState(sess, writer, &fakeClient{response: "Hello!"}),
 		Prompt:   sysprompt.Prompt{Identity: "You are a test agent."},
-	}
+	}, sess
+}
 
-	sess.History = append(sess.History, common.Message{
-		Role:    common.RoleUser,
-		Content: []common.Block{{Kind: common.BlockText, Text: "say hello"}},
-	})
+func TestHeadless_EndToEnd(t *testing.T) {
+	var buf bytes.Buffer
+	fe := headless.NewFrontend(false, &buf, headless.Options{Policy: headless.PolicyYolo})
 
-	err = a.Run(context.Background(), sess)
-	if err != nil {
+	a, sess := newTestAgent(t, fe, "test-id")
+
+	a.AddUserMessage(sess, "say hello")
+
+	if err := a.Run(context.Background(), sess); err != nil {
 		t.Fatalf("agent.Run failed: %v", err)
 	}
 
@@ -84,30 +82,7 @@ func TestHeadless_Interactive_MultiTurn(t *testing.T) {
 	var buf bytes.Buffer
 	fe := headless.NewInteractiveFrontend(input, true, &buf, headless.Options{Policy: headless.PolicyYolo})
 
-	client := &fakeClient{response: "Hello!"}
-	dir := t.TempDir()
-	sess := session.NewSession("test-interactive", dir, "fake-model", "fake")
-	writerPath := filepath.Join(dir, "test.jsonl")
-	writer, err := session.OpenWriter(writerPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = writer.Close() }()
-
-	wl, _ := guard.LoadWhitelist("", "")
-	g := guard.NewGuard(wl, fe, nil)
-	g.SetYolo(true)
-
-	registry := tools.NewRegistry()
-	state := agent.NewSessionState(sess, writer, client)
-
-	a := &agent.Agent{
-		Tools:    registry,
-		Guard:    g,
-		Frontend: fe,
-		State:    state,
-		Prompt:   sysprompt.Prompt{Identity: "You are a test agent."},
-	}
+	a, sess := newTestAgent(t, fe, "test-interactive")
 
 	ctx := context.Background()
 	turnCount := 0
@@ -118,13 +93,7 @@ func TestHeadless_Interactive_MultiTurn(t *testing.T) {
 			loopErr = inputErr
 			break
 		}
-		sess.History = append(sess.History, common.Message{
-			Role:    common.RoleUser,
-			Content: []common.Block{{Kind: common.BlockText, Text: text}},
-		})
-		writer.Emit(session.UserMessage{
-			Content: []common.Block{{Kind: common.BlockText, Text: text}},
-		})
+		a.AddUserMessage(sess, text)
 		runErr := a.Run(ctx, sess)
 		if runErr != nil {
 			t.Fatalf("agent.Run failed on turn %d: %v", turnCount+1, runErr)
