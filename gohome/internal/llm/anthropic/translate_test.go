@@ -11,9 +11,33 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// makeFrames yields frames in order, as common.SSEFrames would.
-func makeFrames(frames []common.SSEFrame) iter.Seq[common.SSEFrame] {
-	return slices.Values(frames)
+// ev builds an SSE frame.
+func ev(event, data string) common.SSEFrame {
+	return common.SSEFrame{Event: event, Data: data}
+}
+
+// translate runs frames through translateEvents and returns all the events.
+func translate(frames ...common.SSEFrame) []common.StreamEvent {
+	return collectEvents(translateEvents(context.Background(), slices.Values(frames)))
+}
+
+// turnDone returns the EventTurnDone in events. It fails the test on any
+// EventError or if there is no EventTurnDone.
+func turnDone(t *testing.T, events []common.StreamEvent) common.StreamEvent {
+	t.Helper()
+	var done *common.StreamEvent
+	for _, e := range events {
+		switch e.Kind {
+		case common.EventError:
+			t.Fatalf("unexpected error event: %v", e.Err)
+		case common.EventTurnDone:
+			done = &e
+		}
+	}
+	if done == nil {
+		t.Fatal("no EventTurnDone received")
+	}
+	return *done
 }
 
 // chanFrames yields frames from ch until ctx ends, like a body read that
@@ -42,16 +66,14 @@ func collectEvents(ch <-chan common.StreamEvent) []common.StreamEvent {
 }
 
 func TestTranslateEvents_TextDeltas(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Event: "content_block_start", Data: `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`},
-		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello"}}`},
-		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":", world"}}`},
-		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"!"}}`},
-		{Event: "content_block_stop", Data: `{"type":"content_block_stop","index":0}`},
-		{Event: "message_stop", Data: `{"type":"message_stop"}`},
-	}
-
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
+	events := translate(
+		ev("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`),
+		ev("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello"}}`),
+		ev("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":", world"}}`),
+		ev("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"!"}}`),
+		ev("content_block_stop", `{"type":"content_block_stop","index":0}`),
+		ev("message_stop", `{"type":"message_stop"}`),
+	)
 
 	// expect 3 EventTextDelta then 1 EventTurnDone
 	if len(events) != 4 {
@@ -74,15 +96,13 @@ func TestTranslateEvents_TextDeltas(t *testing.T) {
 }
 
 func TestTranslateEvents_ToolUseAccumulation(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Event: "content_block_start", Data: `{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_01","name":"read_file","input":{}}}`},
-		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"path\""}}`},
-		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":":{\"sub\":\"foo\"}}"}}`},
-		{Event: "content_block_stop", Data: `{"type":"content_block_stop","index":0}`},
-		{Event: "message_stop", Data: `{"type":"message_stop"}`},
-	}
-
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
+	events := translate(
+		ev("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_01","name":"read_file","input":{}}}`),
+		ev("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"path\""}}`),
+		ev("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":":{\"sub\":\"foo\"}}"}}`),
+		ev("content_block_stop", `{"type":"content_block_stop","index":0}`),
+		ev("message_stop", `{"type":"message_stop"}`),
+	)
 
 	// expect zero EventTextDelta, one EventToolCallDone, one EventTurnDone
 	var textDeltas, toolDones, turnDones int
@@ -118,43 +138,6 @@ func TestTranslateEvents_ToolUseAccumulation(t *testing.T) {
 	}
 }
 
-func TestTranslateEvents_UsageOnTurnDone(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Event: "message_start", Data: `{"type":"message_start","message":{"id":"msg_01","role":"assistant","model":"claude-3-5-haiku-20241022","content":[],"stop_reason":null,"usage":{"input_tokens":10,"output_tokens":1,"cache_read_input_tokens":2,"cache_creation_input_tokens":3}}}`},
-		{Event: "message_delta", Data: `{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":15}}`},
-		{Event: "message_stop", Data: `{"type":"message_stop"}`},
-	}
-
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
-
-	if len(events) != 1 {
-		t.Fatalf("expected 1 event, got %d", len(events))
-	}
-
-	e := events[0]
-	if e.Kind != common.EventTurnDone {
-		t.Fatalf("event kind: got %q, want EventTurnDone", e.Kind)
-	}
-	if e.StopReason != "end_turn" {
-		t.Errorf("StopReason: got %q, want %q", e.StopReason, "end_turn")
-	}
-	if e.Usage == nil {
-		t.Fatal("Usage is nil")
-	}
-	if e.Usage.InputTokens != 10 {
-		t.Errorf("InputTokens: got %d, want 10", e.Usage.InputTokens)
-	}
-	if e.Usage.OutputTokens != 15 {
-		t.Errorf("OutputTokens: got %d, want 15", e.Usage.OutputTokens)
-	}
-	if e.Usage.CacheReadTokens != 2 {
-		t.Errorf("CacheReadTokens: got %d, want 2", e.Usage.CacheReadTokens)
-	}
-	if e.Usage.CacheWriteTokens != 3 {
-		t.Errorf("CacheWriteTokens: got %d, want 3", e.Usage.CacheWriteTokens)
-	}
-}
-
 // TestTranslateEvents_CtxCancellationNoLeak verifies that cancelling the context
 // causes the output channel to close promptly without hanging.
 func TestTranslateEvents_CtxCancellationNoLeak(t *testing.T) {
@@ -185,12 +168,10 @@ func TestTranslateEvents_CtxCancellationNoLeak(t *testing.T) {
 // TestTranslateEvents_UnknownEventIgnored verifies that an unknown event type
 // (e.g. "ping") produces no StreamEvent.
 func TestTranslateEvents_UnknownEventIgnored(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Event: "ping", Data: `{}`},
-		{Event: "message_stop", Data: `{"type":"message_stop"}`},
-	}
-
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
+	events := translate(
+		ev("ping", `{}`),
+		ev("message_stop", `{"type":"message_stop"}`),
+	)
 
 	// Only EventTurnDone should be emitted; ping must be ignored.
 	if len(events) != 1 {
@@ -202,19 +183,17 @@ func TestTranslateEvents_UnknownEventIgnored(t *testing.T) {
 }
 
 func TestTranslateEvents_ThinkingBlock(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Event: "content_block_start", Data: `{"type":"content_block_start","index":0,"content_block":{"type":"thinking"}}`},
-		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Let me reason about this"}}`},
-		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":" step by step."}}`},
-		{Event: "content_block_stop", Data: `{"type":"content_block_stop","index":0}`},
-		{Event: "content_block_start", Data: `{"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}`},
-		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"The answer is 42."}}`},
-		{Event: "content_block_stop", Data: `{"type":"content_block_stop","index":1}`},
-		{Event: "message_delta", Data: `{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":20}}`},
-		{Event: "message_stop", Data: `{"type":"message_stop"}`},
-	}
-
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
+	events := translate(
+		ev("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"thinking"}}`),
+		ev("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Let me reason about this"}}`),
+		ev("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":" step by step."}}`),
+		ev("content_block_stop", `{"type":"content_block_stop","index":0}`),
+		ev("content_block_start", `{"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}`),
+		ev("content_block_delta", `{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"The answer is 42."}}`),
+		ev("content_block_stop", `{"type":"content_block_stop","index":1}`),
+		ev("message_delta", `{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":20}}`),
+		ev("message_stop", `{"type":"message_stop"}`),
+	)
 
 	var thinkingDeltas, textDeltas, thinkingDones, turnDones int
 	var thinkingText, textText string
@@ -257,11 +236,9 @@ func TestTranslateEvents_ThinkingBlock(t *testing.T) {
 // with no preceding message_delta still emits exactly one EventTurnDone with a
 // non-nil Usage (zero-valued tokens are acceptable).
 func TestTranslateEvents_MessageStopWithoutMessageDelta(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Event: "message_stop", Data: `{"type":"message_stop"}`},
-	}
-
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
+	events := translate(
+		ev("message_stop", `{"type":"message_stop"}`),
+	)
 
 	if len(events) != 1 {
 		t.Fatalf("expected 1 event, got %d: %v", len(events), events)
@@ -278,13 +255,11 @@ func TestTranslateEvents_MessageStopWithoutMessageDelta(t *testing.T) {
 // TestTranslateEvents_EOFWithoutMessageStop verifies that a stream that ends
 // before message_stop emits an EventError instead of ending silently.
 func TestTranslateEvents_EOFWithoutMessageStop(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Event: "message_start", Data: `{"type":"message_start","message":{"usage":{"input_tokens":10}}}`},
-		{Event: "content_block_start", Data: `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`},
-		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"partial"}}`},
-	}
-
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
+	events := translate(
+		ev("message_start", `{"type":"message_start","message":{"usage":{"input_tokens":10}}}`),
+		ev("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`),
+		ev("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"partial"}}`),
+	)
 
 	if len(events) == 0 {
 		t.Fatal("expected events, got none")
@@ -304,16 +279,14 @@ func TestTranslateEvents_EOFWithoutMessageStop(t *testing.T) {
 }
 
 func TestTranslateEvents_RedactedThinking(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Event: "content_block_start", Data: `{"type":"content_block_start","index":0,"content_block":{"type":"redacted_thinking","data":"opaque=="}}`},
-		{Event: "content_block_stop", Data: `{"type":"content_block_stop","index":0}`},
-		{Event: "content_block_start", Data: `{"type":"content_block_start","index":1,"content_block":{"type":"thinking","thinking":""}}`},
-		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":1,"delta":{"type":"signature_delta","signature":"sig-x"}}`},
-		{Event: "content_block_stop", Data: `{"type":"content_block_stop","index":1}`},
-		{Event: "message_stop", Data: `{"type":"message_stop"}`},
-	}
-
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
+	events := translate(
+		ev("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"redacted_thinking","data":"opaque=="}}`),
+		ev("content_block_stop", `{"type":"content_block_stop","index":0}`),
+		ev("content_block_start", `{"type":"content_block_start","index":1,"content_block":{"type":"thinking","thinking":""}}`),
+		ev("content_block_delta", `{"type":"content_block_delta","index":1,"delta":{"type":"signature_delta","signature":"sig-x"}}`),
+		ev("content_block_stop", `{"type":"content_block_stop","index":1}`),
+		ev("message_stop", `{"type":"message_stop"}`),
+	)
 
 	if len(events) != 3 {
 		t.Fatalf("expected 3 events, got %d: %v", len(events), events)
@@ -330,10 +303,9 @@ func TestTranslateEvents_RedactedThinking(t *testing.T) {
 }
 
 func TestTranslateEvents_OverloadedError(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Event: "error", Data: `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`},
-	}
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
+	events := translate(
+		ev("error", `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`),
+	)
 	if len(events) != 1 || events[0].Kind != common.EventError {
 		t.Fatalf("expected one error event, got %v", events)
 	}
@@ -343,10 +315,9 @@ func TestTranslateEvents_OverloadedError(t *testing.T) {
 }
 
 func TestTranslateEvents_OtherErrorNotOverloaded(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Event: "error", Data: `{"type":"error","error":{"type":"api_error","message":"boom"}}`},
-	}
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
+	events := translate(
+		ev("error", `{"type":"error","error":{"type":"api_error","message":"boom"}}`),
+	)
 	if len(events) != 1 || events[0].Kind != common.EventError {
 		t.Fatalf("expected one error event, got %v", events)
 	}
@@ -355,37 +326,51 @@ func TestTranslateEvents_OtherErrorNotOverloaded(t *testing.T) {
 	}
 }
 
-func usageFromFrames(t *testing.T, start, delta string) *common.Usage {
-	t.Helper()
-	frames := []common.SSEFrame{
-		{Event: "message_start", Data: `{"type":"message_start","message":{"id":"msg_01","role":"assistant","content":[],"usage":` + start + `}}`},
-		{Event: "message_delta", Data: `{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":` + delta + `}`},
-		{Event: "message_stop", Data: `{"type":"message_stop"}`},
+func TestTranslateEvents_Usage(t *testing.T) {
+	tests := []struct {
+		name         string
+		start, delta string // usage objects in message_start and message_delta
+		want         common.Usage
+	}{
+		{
+			name:  "counts from message_start, output from message_delta",
+			start: `{"input_tokens":10,"output_tokens":1,"cache_read_input_tokens":2,"cache_creation_input_tokens":3}`,
+			delta: `{"output_tokens":15}`,
+			want:  common.Usage{InputTokens: 10, OutputTokens: 15, CacheReadTokens: 2, CacheWriteTokens: 3},
+		},
+		{
+			// Local endpoints send zero input in message_start and the counts in message_delta.
+			name:  "counts in message_delta",
+			start: `{"input_tokens":0,"output_tokens":1}`,
+			delta: `{"input_tokens":100,"cache_creation_input_tokens":30,"cache_read_input_tokens":20,"output_tokens":15}`,
+			want:  common.Usage{InputTokens: 100, OutputTokens: 15, CacheReadTokens: 20, CacheWriteTokens: 30},
+		},
+		{
+			// The real API may repeat cumulative counts in message_delta; they must not be added.
+			name:  "repeated in message_delta not doubled",
+			start: `{"input_tokens":10,"output_tokens":1,"cache_read_input_tokens":2,"cache_creation_input_tokens":3}`,
+			delta: `{"input_tokens":10,"cache_read_input_tokens":2,"cache_creation_input_tokens":3,"output_tokens":15}`,
+			want:  common.Usage{InputTokens: 10, OutputTokens: 15, CacheReadTokens: 2, CacheWriteTokens: 3},
+		},
 	}
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
-	if len(events) != 1 || events[0].Usage == nil {
-		t.Fatalf("expected 1 event with usage, got %+v", events)
-	}
-	return events[0].Usage
-}
-
-// Local endpoints send zero input in message_start and the counts in message_delta.
-func TestTranslateEvents_UsageCountsInMessageDelta(t *testing.T) {
-	u := usageFromFrames(t,
-		`{"input_tokens":0,"output_tokens":1}`,
-		`{"input_tokens":100,"cache_creation_input_tokens":30,"cache_read_input_tokens":20,"output_tokens":15}`)
-	if u.InputTokens != 100 || u.CacheWriteTokens != 30 || u.CacheReadTokens != 20 || u.OutputTokens != 15 {
-		t.Errorf("got %+v, want input 100, write 30, read 20, output 15", *u)
-	}
-}
-
-// The real API may repeat cumulative counts in message_delta; they must not be added.
-func TestTranslateEvents_UsageRepeatedInMessageDeltaNotDoubled(t *testing.T) {
-	u := usageFromFrames(t,
-		`{"input_tokens":10,"output_tokens":1,"cache_read_input_tokens":2,"cache_creation_input_tokens":3}`,
-		`{"input_tokens":10,"cache_read_input_tokens":2,"cache_creation_input_tokens":3,"output_tokens":15}`)
-	if u.InputTokens != 10 || u.CacheWriteTokens != 3 || u.CacheReadTokens != 2 || u.OutputTokens != 15 {
-		t.Errorf("got %+v, want input 10, write 3, read 2, output 15", *u)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			events := translate(
+				ev("message_start", `{"type":"message_start","message":{"id":"msg_01","role":"assistant","content":[],"usage":`+tt.start+`}}`),
+				ev("message_delta", `{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":`+tt.delta+`}`),
+				ev("message_stop", `{"type":"message_stop"}`),
+			)
+			if len(events) != 1 {
+				t.Fatalf("expected 1 event, got %d: %+v", len(events), events)
+			}
+			done := turnDone(t, events)
+			if done.StopReason != "end_turn" {
+				t.Errorf("StopReason: got %q, want end_turn", done.StopReason)
+			}
+			if done.Usage == nil || *done.Usage != tt.want {
+				t.Errorf("Usage = %+v, want %+v", done.Usage, tt.want)
+			}
+		})
 	}
 }
 
@@ -399,7 +384,7 @@ func TestTranslateEvents_TransientErrors(t *testing.T) {
 	}
 	for typ, want := range cases {
 		data := `{"type":"error","error":{"type":"` + typ + `","message":"x"}}`
-		events := collectEvents(translateEvents(context.Background(), makeFrames([]common.SSEFrame{{Event: "error", Data: data}})))
+		events := translate(ev("error", data))
 		if len(events) != 1 || events[0].Kind != common.EventError {
 			t.Fatalf("%s: expected one error event, got %v", typ, events)
 		}

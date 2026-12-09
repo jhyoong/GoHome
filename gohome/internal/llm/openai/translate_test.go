@@ -4,15 +4,40 @@ import (
 	"context"
 	"errors"
 	"iter"
+	"maps"
 	"slices"
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// makeFrames yields frames in order, as common.SSEFrames would.
-func makeFrames(frames []common.SSEFrame) iter.Seq[common.SSEFrame] {
-	return slices.Values(frames)
+// translate runs the data of SSE frames through translateEvents and returns
+// all the events.
+func translate(data ...string) []common.StreamEvent {
+	frames := make([]common.SSEFrame, len(data))
+	for i, d := range data {
+		frames[i] = common.SSEFrame{Data: d}
+	}
+	return collectEvents(translateEvents(context.Background(), slices.Values(frames)))
+}
+
+// turnDone returns the EventTurnDone in events. It fails the test on any
+// EventError or if there is no EventTurnDone.
+func turnDone(t *testing.T, events []common.StreamEvent) common.StreamEvent {
+	t.Helper()
+	var done *common.StreamEvent
+	for _, e := range events {
+		switch e.Kind {
+		case common.EventError:
+			t.Fatalf("unexpected error event: %v", e.Err)
+		case common.EventTurnDone:
+			done = &e
+		}
+	}
+	if done == nil {
+		t.Fatal("no EventTurnDone received")
+	}
+	return *done
 }
 
 // chanFrames yields frames from ch until ctx ends, like a body read that
@@ -44,127 +69,70 @@ func collectEvents(ch <-chan common.StreamEvent) []common.StreamEvent {
 // --- text deltas ---
 
 func TestTranslateEvents_TextDeltas(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Data: `{"id":"c1","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}`},
-		{Data: `{"id":"c1","choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":null}]}`},
-		{Data: `{"id":"c1","choices":[{"index":0,"delta":{"content":", world"},"finish_reason":null}]}`},
-		{Data: `{"id":"c1","choices":[{"index":0,"delta":{"content":"!"},"finish_reason":null}]}`},
-		{Data: `{"id":"c1","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`},
-		{Data: `{"id":"c1","choices":[],"usage":{"prompt_tokens":10,"completion_tokens":15,"total_tokens":25}}`},
-		{Data: "[DONE]"},
-	}
+	events := translate(
+		`{"id":"c1","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}`,
+		`{"id":"c1","choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":null}]}`,
+		`{"id":"c1","choices":[{"index":0,"delta":{"content":", world"},"finish_reason":null}]}`,
+		`{"id":"c1","choices":[{"index":0,"delta":{"content":"!"},"finish_reason":null}]}`,
+		`{"id":"c1","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`,
+		`{"id":"c1","choices":[],"usage":{"prompt_tokens":10,"completion_tokens":15,"total_tokens":25}}`,
+		"[DONE]",
+	)
 
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
-
-	// expect 3 EventTextDelta + 1 EventTurnDone
+	// The empty-content role delta emits nothing: 3 text deltas, then TurnDone.
 	var textDeltas []string
-	var turnDone *common.StreamEvent
-	for _, e := range events {
-		switch e.Kind {
-		case common.EventTextDelta:
-			textDeltas = append(textDeltas, e.TextDelta)
-		case common.EventTurnDone:
-			cp := e
-			turnDone = &cp
-		case common.EventError:
-			t.Fatalf("unexpected error event: %v", e.Err)
-		}
-	}
-
-	expectedDeltas := []string{"Hello", ", world", "!"}
-	if len(textDeltas) != len(expectedDeltas) {
-		t.Fatalf("expected %d text deltas, got %d: %v", len(expectedDeltas), len(textDeltas), textDeltas)
-	}
-	for i, want := range expectedDeltas {
-		if textDeltas[i] != want {
-			t.Errorf("delta %d: got %q, want %q", i, textDeltas[i], want)
-		}
-	}
-
-	if turnDone == nil {
-		t.Fatal("no EventTurnDone received")
-	}
-}
-
-func TestTranslateEvents_EmptyContentDeltaSkipped(t *testing.T) {
-	// The role-announcement delta with content="" must not emit an EventTextDelta.
-	frames := []common.SSEFrame{
-		{Data: `{"choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}`},
-		{Data: "[DONE]"},
-	}
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
-
 	for _, e := range events {
 		if e.Kind == common.EventTextDelta {
-			t.Errorf("expected no EventTextDelta for empty content, got one: %q", e.TextDelta)
+			textDeltas = append(textDeltas, e.TextDelta)
 		}
 	}
+	if want := []string{"Hello", ", world", "!"}; !slices.Equal(textDeltas, want) {
+		t.Errorf("text deltas = %q, want %q", textDeltas, want)
+	}
+	turnDone(t, events)
 }
 
 // --- tool_calls accumulation ---
 
 func TestTranslateEvents_ToolCallsAccumulation(t *testing.T) {
-	frames := []common.SSEFrame{
+	events := translate(
 		// first delta: id and name arrive
-		{Data: `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_01","type":"function","function":{"name":"read_file","arguments":""}}]},"finish_reason":null}]}`},
+		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_01","type":"function","function":{"name":"read_file","arguments":""}}]},"finish_reason":null}]}`,
 		// subsequent deltas: arguments stream in
-		{Data: `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"path\":"}}]},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"/tmp\"}"}}]},"finish_reason":null}]}`},
+		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"path\":"}}]},"finish_reason":null}]}`,
+		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"/tmp\"}"}}]},"finish_reason":null}]}`,
 		// finish_reason: tool_calls
-		{Data: `{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`},
-		{Data: `{"choices":[],"usage":{"prompt_tokens":20,"completion_tokens":30,"total_tokens":50}}`},
-		{Data: "[DONE]"},
-	}
-
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
+		`{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`,
+		`{"choices":[],"usage":{"prompt_tokens":20,"completion_tokens":30,"total_tokens":50}}`,
+		"[DONE]",
+	)
 
 	var toolDones []common.StreamEvent
-	var turnDone *common.StreamEvent
 	for _, e := range events {
-		switch e.Kind {
-		case common.EventToolCallDone:
+		if e.Kind == common.EventToolCallDone {
 			toolDones = append(toolDones, e)
-		case common.EventTurnDone:
-			cp := e
-			turnDone = &cp
-		case common.EventError:
-			t.Fatalf("unexpected error event: %v", e.Err)
 		}
 	}
-
 	if len(toolDones) != 1 {
 		t.Fatalf("expected 1 EventToolCallDone, got %d", len(toolDones))
 	}
 	td := toolDones[0]
-	if td.ToolCallID != "call_01" {
-		t.Errorf("ToolCallID: got %q, want call_01", td.ToolCallID)
+	if td.ToolCallID != "call_01" || td.ToolName != "read_file" || td.InputJSON != `{"path":"/tmp"}` {
+		t.Errorf("tool call = %+v, want call_01 read_file {\"path\":\"/tmp\"}", td)
 	}
-	if td.ToolName != "read_file" {
-		t.Errorf("ToolName: got %q, want read_file", td.ToolName)
-	}
-	wantArgs := `{"path":"/tmp"}`
-	if td.InputJSON != wantArgs {
-		t.Errorf("InputJSON: got %q, want %q", td.InputJSON, wantArgs)
-	}
-
-	if turnDone == nil {
-		t.Fatal("no EventTurnDone received")
-	}
-	if turnDone.StopReason != "tool_calls" {
-		t.Errorf("StopReason: got %q, want tool_calls", turnDone.StopReason)
+	if got := turnDone(t, events).StopReason; got != "tool_calls" {
+		t.Errorf("StopReason: got %q, want tool_calls", got)
 	}
 }
 
 func TestTranslateEvents_MultipleToolCalls(t *testing.T) {
 	// Two tool calls with different indices.
-	frames := []common.SSEFrame{
-		{Data: `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_A","type":"function","function":{"name":"tool_a","arguments":"{\"x\":1}"}}]},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"id":"call_B","type":"function","function":{"name":"tool_b","arguments":"{\"y\":2}"}}]},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`},
-		{Data: "[DONE]"},
-	}
-
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
+	events := translate(
+		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_A","type":"function","function":{"name":"tool_a","arguments":"{\"x\":1}"}}]},"finish_reason":null}]}`,
+		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"id":"call_B","type":"function","function":{"name":"tool_b","arguments":"{\"y\":2}"}}]},"finish_reason":null}]}`,
+		`{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`,
+		"[DONE]",
+	)
 
 	ids := map[string]string{}
 	for _, e := range events {
@@ -172,138 +140,70 @@ func TestTranslateEvents_MultipleToolCalls(t *testing.T) {
 			ids[e.ToolCallID] = e.ToolName
 		}
 	}
-
-	if ids["call_A"] != "tool_a" {
-		t.Errorf("call_A -> tool_a: got %q", ids["call_A"])
-	}
-	if ids["call_B"] != "tool_b" {
-		t.Errorf("call_B -> tool_b: got %q", ids["call_B"])
-	}
-	if len(ids) != 2 {
-		t.Errorf("expected 2 tool calls, got %d", len(ids))
+	if want := map[string]string{"call_A": "tool_a", "call_B": "tool_b"}; !maps.Equal(ids, want) {
+		t.Errorf("tool calls = %v, want %v", ids, want)
 	}
 }
 
 // --- usage + turn done ---
 
-func TestTranslateEvents_UsageOnTurnDone(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Data: `{"choices":[{"index":0,"delta":{"content":"Hi"},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`},
-		{Data: `{"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":15,"total_tokens":25}}`},
-		{Data: "[DONE]"},
+func TestTranslateEvents_Usage(t *testing.T) {
+	tests := []struct {
+		name  string
+		extra []string // frames after the stop frame, before [DONE]
+		want  *common.Usage
+	}{
+		{
+			name:  "usage chunk with empty choices",
+			extra: []string{`{"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":15,"total_tokens":25}}`},
+			// OpenAI gives no cache counts, so they stay 0.
+			want: &common.Usage{InputTokens: 10, OutputTokens: 15},
+		},
+		{
+			// Servers such as LiteLLM send usage with a non-empty choices array.
+			name:  "usage with non-empty choices",
+			extra: []string{`{"choices":[{"index":0,"delta":{}}],"usage":{"prompt_tokens":18,"completion_tokens":50,"total_tokens":68}}`},
+			want:  &common.Usage{InputTokens: 18, OutputTokens: 50},
+		},
+		{name: "no usage chunk", want: nil},
 	}
-
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
-
-	var turnDone *common.StreamEvent
-	for _, e := range events {
-		if e.Kind == common.EventTurnDone {
-			cp := e
-			turnDone = &cp
-		}
-	}
-
-	if turnDone == nil {
-		t.Fatal("no EventTurnDone")
-	}
-	if turnDone.StopReason != "stop" {
-		t.Errorf("StopReason: got %q, want stop", turnDone.StopReason)
-	}
-	if turnDone.Usage == nil {
-		t.Fatal("Usage is nil on TurnDone")
-	}
-	if turnDone.Usage.InputTokens != 10 {
-		t.Errorf("InputTokens: got %d, want 10", turnDone.Usage.InputTokens)
-	}
-	if turnDone.Usage.OutputTokens != 15 {
-		t.Errorf("OutputTokens: got %d, want 15", turnDone.Usage.OutputTokens)
-	}
-	// Cache tokens not provided by OpenAI; must be 0.
-	if turnDone.Usage.CacheReadTokens != 0 || turnDone.Usage.CacheWriteTokens != 0 {
-		t.Error("expected zero cache tokens for OpenAI")
-	}
-}
-
-func TestTranslateEvents_TurnDoneWithoutUsageChunk(t *testing.T) {
-	// If no usage chunk arrives before [DONE], TurnDone.Usage should be nil.
-	frames := []common.SSEFrame{
-		{Data: `{"choices":[{"index":0,"delta":{"content":"Hi"},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`},
-		{Data: "[DONE]"},
-	}
-
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
-
-	var turnDone *common.StreamEvent
-	for _, e := range events {
-		if e.Kind == common.EventTurnDone {
-			cp := e
-			turnDone = &cp
-		}
-	}
-
-	if turnDone == nil {
-		t.Fatal("no EventTurnDone")
-	}
-	if turnDone.Usage != nil {
-		t.Error("expected nil Usage when no usage chunk received")
-	}
-}
-
-// TestTranslateEvents_UsageWithNonEmptyChoices covers servers (e.g. LiteLLM)
-// that send usage alongside a non-empty choices array in the final chunk.
-func TestTranslateEvents_UsageWithNonEmptyChoices(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Data: `{"choices":[{"index":0,"delta":{"content":"Hi"},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{}}],"usage":{"prompt_tokens":18,"completion_tokens":50,"total_tokens":68}}`},
-		{Data: "[DONE]"},
-	}
-
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
-
-	var turnDone *common.StreamEvent
-	for _, e := range events {
-		if e.Kind == common.EventTurnDone {
-			cp := e
-			turnDone = &cp
-		}
-	}
-
-	if turnDone == nil {
-		t.Fatal("no EventTurnDone")
-	}
-	if turnDone.Usage == nil {
-		t.Fatal("Usage is nil -- server sent usage with non-empty choices and it was not captured")
-	}
-	if turnDone.Usage.InputTokens != 18 {
-		t.Errorf("InputTokens: got %d, want 18", turnDone.Usage.InputTokens)
-	}
-	if turnDone.Usage.OutputTokens != 50 {
-		t.Errorf("OutputTokens: got %d, want 50", turnDone.Usage.OutputTokens)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data := []string{
+				`{"choices":[{"index":0,"delta":{"content":"Hi"},"finish_reason":null}]}`,
+				`{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`,
+			}
+			data = append(append(data, tt.extra...), "[DONE]")
+			done := turnDone(t, translate(data...))
+			if done.StopReason != "stop" {
+				t.Errorf("StopReason: got %q, want stop", done.StopReason)
+			}
+			switch {
+			case tt.want == nil && done.Usage != nil:
+				t.Errorf("Usage = %+v, want nil", *done.Usage)
+			case tt.want != nil && done.Usage == nil:
+				t.Error("Usage is nil, want the server's counts")
+			case tt.want != nil && *done.Usage != *tt.want:
+				t.Errorf("Usage = %+v, want %+v", *done.Usage, *tt.want)
+			}
+		})
 	}
 }
 
 // --- Reasoning content (thinking) ---
 
 func TestTranslateEvents_ReasoningThenContent(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Data: `{"choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{"reasoning_content":"Let me"},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{"reasoning_content":" think"},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{"content":"Hello!"},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`},
-		{Data: "[DONE]"},
-	}
+	events := translate(
+		`{"choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}]}`,
+		`{"choices":[{"index":0,"delta":{"reasoning_content":"Let me"},"finish_reason":null}]}`,
+		`{"choices":[{"index":0,"delta":{"reasoning_content":" think"},"finish_reason":null}]}`,
+		`{"choices":[{"index":0,"delta":{"content":"Hello!"},"finish_reason":null}]}`,
+		`{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`,
+		"[DONE]",
+	)
 
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
-
-	var thinkingDeltas []string
+	var thinkingDeltas, textDeltas []string
 	var thinkingDoneCount int
-	var textDeltas []string
-	var turnDone bool
-
 	for _, e := range events {
 		switch e.Kind {
 		case common.EventThinkingDelta:
@@ -312,44 +212,31 @@ func TestTranslateEvents_ReasoningThenContent(t *testing.T) {
 			thinkingDoneCount++
 		case common.EventTextDelta:
 			textDeltas = append(textDeltas, e.TextDelta)
-		case common.EventTurnDone:
-			turnDone = true
-		case common.EventError:
-			t.Fatalf("unexpected error: %v", e.Err)
 		}
 	}
-
-	if len(thinkingDeltas) != 2 {
-		t.Fatalf("expected 2 thinking deltas, got %d: %v", len(thinkingDeltas), thinkingDeltas)
-	}
-	if thinkingDeltas[0] != "Let me" || thinkingDeltas[1] != " think" {
-		t.Errorf("thinking deltas: got %v", thinkingDeltas)
+	if want := []string{"Let me", " think"}; !slices.Equal(thinkingDeltas, want) {
+		t.Errorf("thinking deltas = %q, want %q", thinkingDeltas, want)
 	}
 	if thinkingDoneCount != 1 {
 		t.Errorf("expected 1 EventThinkingDone, got %d", thinkingDoneCount)
 	}
-	if len(textDeltas) != 1 || textDeltas[0] != "Hello!" {
-		t.Errorf("text deltas: got %v", textDeltas)
+	if want := []string{"Hello!"}; !slices.Equal(textDeltas, want) {
+		t.Errorf("text deltas = %q, want %q", textDeltas, want)
 	}
-	if !turnDone {
-		t.Error("no EventTurnDone received")
-	}
+	turnDone(t, events)
 }
 
 func TestTranslateEvents_ReasoningThenToolCalls(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Data: `{"choices":[{"index":0,"delta":{"reasoning_content":"I should read the file"},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_01","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"/tmp\"}"}}]},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`},
-		{Data: "[DONE]"},
-	}
-
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
+	events := translate(
+		`{"choices":[{"index":0,"delta":{"reasoning_content":"I should read the file"},"finish_reason":null}]}`,
+		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_01","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"/tmp\"}"}}]},"finish_reason":null}]}`,
+		`{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`,
+		"[DONE]",
+	)
 
 	var thinkingDeltas []string
 	var thinkingDoneCount int
 	var toolDones []common.StreamEvent
-
 	for _, e := range events {
 		switch e.Kind {
 		case common.EventThinkingDelta:
@@ -358,13 +245,10 @@ func TestTranslateEvents_ReasoningThenToolCalls(t *testing.T) {
 			thinkingDoneCount++
 		case common.EventToolCallDone:
 			toolDones = append(toolDones, e)
-		case common.EventError:
-			t.Fatalf("unexpected error: %v", e.Err)
 		}
 	}
-
-	if len(thinkingDeltas) != 1 || thinkingDeltas[0] != "I should read the file" {
-		t.Errorf("thinking deltas: got %v", thinkingDeltas)
+	if want := []string{"I should read the file"}; !slices.Equal(thinkingDeltas, want) {
+		t.Errorf("thinking deltas = %q, want %q", thinkingDeltas, want)
 	}
 	if thinkingDoneCount != 1 {
 		t.Errorf("expected 1 EventThinkingDone, got %d", thinkingDoneCount)
@@ -379,50 +263,34 @@ func TestTranslateEvents_ReasoningThenToolCalls(t *testing.T) {
 
 func TestTranslateEvents_ReasoningOnlyNoContent(t *testing.T) {
 	// Stream ends with reasoning but no text content (e.g. hit token limit during reasoning).
-	frames := []common.SSEFrame{
-		{Data: `{"choices":[{"index":0,"delta":{"reasoning_content":"Still thinking..."},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{},"finish_reason":"length"}]}`},
-		{Data: "[DONE]"},
-	}
-
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
+	events := translate(
+		`{"choices":[{"index":0,"delta":{"reasoning_content":"Still thinking..."},"finish_reason":null}]}`,
+		`{"choices":[{"index":0,"delta":{},"finish_reason":"length"}]}`,
+		"[DONE]",
+	)
 
 	var thinkingDoneCount int
-	var turnDone *common.StreamEvent
-
 	for _, e := range events {
-		switch e.Kind {
-		case common.EventThinkingDone:
+		if e.Kind == common.EventThinkingDone {
 			thinkingDoneCount++
-		case common.EventTurnDone:
-			cp := e
-			turnDone = &cp
-		case common.EventError:
-			t.Fatalf("unexpected error: %v", e.Err)
 		}
 	}
-
 	if thinkingDoneCount != 1 {
 		t.Errorf("expected 1 EventThinkingDone, got %d", thinkingDoneCount)
 	}
-	if turnDone == nil {
-		t.Fatal("no EventTurnDone received")
-	}
-	if turnDone.StopReason != "length" {
-		t.Errorf("stop reason: got %q, want length", turnDone.StopReason)
+	if got := turnDone(t, events).StopReason; got != "length" {
+		t.Errorf("stop reason: got %q, want length", got)
 	}
 }
 
 func TestTranslateEvents_EmptyReasoningContentSkipped(t *testing.T) {
 	// Empty reasoning_content should not emit an EventThinkingDelta.
-	frames := []common.SSEFrame{
-		{Data: `{"choices":[{"index":0,"delta":{"reasoning_content":""},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`},
-		{Data: "[DONE]"},
-	}
-
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
+	events := translate(
+		`{"choices":[{"index":0,"delta":{"reasoning_content":""},"finish_reason":null}]}`,
+		`{"choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":null}]}`,
+		`{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`,
+		"[DONE]",
+	)
 
 	for _, e := range events {
 		if e.Kind == common.EventThinkingDelta {
@@ -453,12 +321,10 @@ func TestTranslateEvents_CtxCancellationNoLeak(t *testing.T) {
 // call: the stream ends with no finish_reason and no [DONE]. It must emit an
 // error and must not emit the partial tool call as complete.
 func TestTranslateEvents_EOFWithoutDoneOrFinishReason(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Data: `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_01","type":"function","function":{"name":"shell","arguments":""}}]},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"command\": \"rm -rf build"}}]},"finish_reason":null}]}`},
-	}
-
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
+	events := translate(
+		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_01","type":"function","function":{"name":"shell","arguments":""}}]},"finish_reason":null}]}`,
+		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"command\": \"rm -rf build"}}]},"finish_reason":null}]}`,
+	)
 
 	var gotErr bool
 	for _, e := range events {
@@ -482,37 +348,20 @@ func TestTranslateEvents_EOFWithoutDoneOrFinishReason(t *testing.T) {
 // TestTranslateEvents_EOFWithFinishReasonNoDone verifies that a stream that
 // sent a finish_reason but no [DONE] still counts as complete.
 func TestTranslateEvents_EOFWithFinishReasonNoDone(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Data: `{"choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`},
-	}
-
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
-
-	var turnDone *common.StreamEvent
-	for _, e := range events {
-		switch e.Kind {
-		case common.EventTurnDone:
-			cp := e
-			turnDone = &cp
-		case common.EventError:
-			t.Fatalf("unexpected error event: %v", e.Err)
-		}
-	}
-	if turnDone == nil {
-		t.Fatal("no EventTurnDone received")
-	}
-	if turnDone.StopReason != "stop" {
-		t.Errorf("StopReason: got %q, want stop", turnDone.StopReason)
+	events := translate(
+		`{"choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":null}]}`,
+		`{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`,
+	)
+	if got := turnDone(t, events).StopReason; got != "stop" {
+		t.Errorf("StopReason: got %q, want stop", got)
 	}
 }
 
 func TestTranslateEvents_ErrorChunk(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Data: `{"error":{"message":"rate limited upstream","type":"server_error","code":429}}`},
-		{Data: "[DONE]"},
-	}
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
+	events := translate(
+		`{"error":{"message":"rate limited upstream","type":"server_error","code":429}}`,
+		"[DONE]",
+	)
 	if len(events) != 1 || events[0].Kind != common.EventError {
 		t.Fatalf("want single EventError, got %+v", events)
 	}
@@ -522,24 +371,22 @@ func TestTranslateEvents_ErrorChunk(t *testing.T) {
 }
 
 func TestTranslateEvents_ErrorChunkNoTypeOrCode(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Data: `{"error":{"message":"boom"}}`},
-		{Data: "[DONE]"},
-	}
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
+	events := translate(
+		`{"error":{"message":"boom"}}`,
+		"[DONE]",
+	)
 	if len(events) != 1 || events[0].Err == nil || events[0].Err.Error() != "openai: stream error: boom" {
 		t.Fatalf("unexpected events: %+v", events)
 	}
 }
 
 func TestTranslateEvents_DeltaReasoning(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Data: `{"choices":[{"index":0,"delta":{"reasoning":"think"}}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{"reasoning":"A","reasoning_content":"A"}}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`},
-		{Data: "[DONE]"},
-	}
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
+	events := translate(
+		`{"choices":[{"index":0,"delta":{"reasoning":"think"}}]}`,
+		`{"choices":[{"index":0,"delta":{"reasoning":"A","reasoning_content":"A"}}]}`,
+		`{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`,
+		"[DONE]",
+	)
 	var got string
 	for _, e := range events {
 		if e.Kind == common.EventThinkingDelta {
@@ -552,15 +399,13 @@ func TestTranslateEvents_DeltaReasoning(t *testing.T) {
 }
 
 func TestTranslateEvents_NewIDAtUsedIndex(t *testing.T) {
-	frames := []common.SSEFrame{
-		{Data: `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_A","type":"function","function":{"name":"tool_a","arguments":"{\"x\":"}}]},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"1}"}}]},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_B","type":"function","function":{"name":"tool_b","arguments":"{\"y\":2}"}}]},"finish_reason":null}]}`},
-		{Data: `{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`},
-		{Data: "[DONE]"},
-	}
-
-	events := collectEvents(translateEvents(context.Background(), makeFrames(frames)))
+	events := translate(
+		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_A","type":"function","function":{"name":"tool_a","arguments":"{\"x\":"}}]},"finish_reason":null}]}`,
+		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"1}"}}]},"finish_reason":null}]}`,
+		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_B","type":"function","function":{"name":"tool_b","arguments":"{\"y\":2}"}}]},"finish_reason":null}]}`,
+		`{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`,
+		"[DONE]",
+	)
 
 	var calls []common.StreamEvent
 	for _, e := range events {
@@ -595,7 +440,7 @@ func TestTranslateEvents_TransientErrorChunks(t *testing.T) {
 		{`{"error":{"message":"m"}}`, false},
 	}
 	for _, c := range cases {
-		events := collectEvents(translateEvents(context.Background(), makeFrames([]common.SSEFrame{{Data: c.data}, {Data: "[DONE]"}})))
+		events := translate(c.data, "[DONE]")
 		if len(events) != 1 || events[0].Kind != common.EventError {
 			t.Fatalf("%s: want single EventError, got %+v", c.data, events)
 		}

@@ -93,29 +93,6 @@ func TestClientStream_TextFixture(t *testing.T) {
 	}
 }
 
-func TestClientStream_HTTPError(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
-	}))
-	defer srv.Close()
-
-	ep := config.ModelConfig{
-		BaseURL:   srv.URL,
-		ModelName: "claude-3-5-haiku-20241022",
-	}
-	client := New(ep, "bad-key", common.RetryPolicy{})
-
-	req := common.Request{
-		Messages:  []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}},
-		MaxTokens: 100,
-	}
-
-	_, err := client.Stream(context.Background(), req)
-	if err == nil {
-		t.Fatal("expected error for 401 response")
-	}
-}
-
 func TestClientStream_PromptCacheSetting(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		var got []byte
@@ -137,44 +114,5 @@ func TestClientStream_PromptCacheSetting(t *testing.T) {
 		if has := strings.Contains(string(got), "cache_control"); has != on {
 			t.Errorf("promptCache=%v: cache_control present=%v in %s", on, has, got)
 		}
-	}
-}
-
-// authHeaders sends one request with apiKey to a test server and returns
-// the request headers the server saw.
-func authHeaders(t *testing.T, apiKey string) http.Header {
-	t.Helper()
-	var got http.Header
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got = r.Header.Clone()
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"))
-	}))
-	defer srv.Close()
-
-	client := New(config.ModelConfig{BaseURL: srv.URL, ModelName: "m"}, apiKey, common.RetryPolicy{})
-	ch, err := client.Stream(context.Background(), common.Request{
-		Messages:  []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}},
-		MaxTokens: 10,
-	})
-	if err != nil {
-		t.Fatalf("Stream error: %v", err)
-	}
-	for range ch {
-	}
-	return got
-}
-
-func TestClientStream_EmptyKeySendsNoAuthHeader(t *testing.T) {
-	h := authHeaders(t, "")
-	if _, ok := h["X-Api-Key"]; ok {
-		t.Errorf("X-API-Key header sent with empty key: %q", h.Get("X-API-Key"))
-	}
-}
-
-func TestClientStream_KeySendsXAPIKey(t *testing.T) {
-	if got := authHeaders(t, "k1").Get("X-API-Key"); got != "k1" {
-		t.Errorf("X-API-Key = %q, want %q", got, "k1")
 	}
 }

@@ -245,33 +245,6 @@ func TestNewHTTPClient_Timeouts(t *testing.T) {
 	}
 }
 
-func TestNewHTTPClient_HeaderTimeout(t *testing.T) {
-	release := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-r.Context().Done():
-		case <-release:
-		}
-	}))
-	defer srv.Close()
-	defer close(release)
-
-	// The context deadline stops the test from hanging if the header
-	// timeout is missing; the assertion below then fails instead.
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	hc := NewHTTPClient(50 * time.Millisecond)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, nil)
-	resp, err := hc.Do(req)
-	if err == nil {
-		_ = resp.Body.Close()
-		t.Fatal("expected response header timeout error")
-	}
-	if !strings.Contains(err.Error(), "timeout awaiting response headers") {
-		t.Errorf("unexpected error: %v", err)
-	}
-}
-
 func TestStreamRequest_NoGoroutineLeak(t *testing.T) {
 	before := runtime.NumGoroutine()
 

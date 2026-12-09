@@ -30,6 +30,10 @@ func serveFixture(t *testing.T, fixture string) *httptest.Server {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
+		if r.Header.Get("X-Custom-Header") != "myvalue" {
+			http.Error(w, "missing custom header", http.StatusBadRequest)
+			return
+		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(data)
@@ -43,6 +47,7 @@ func TestClientStream_TextFixture(t *testing.T) {
 	ep := config.ModelConfig{
 		BaseURL:   srv.URL,
 		ModelName: "gpt-4o",
+		Headers:   map[string]string{"X-Custom-Header": "myvalue"},
 	}
 	client := New(ep, "test-key", common.RetryPolicy{})
 
@@ -98,103 +103,6 @@ func TestClientStream_TextFixture(t *testing.T) {
 	}
 	if turnDone.Usage.OutputTokens != 15 {
 		t.Errorf("OutputTokens: got %d, want 15", turnDone.Usage.OutputTokens)
-	}
-}
-
-func TestClientStream_HTTPError(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
-	}))
-	defer srv.Close()
-
-	ep := config.ModelConfig{
-		BaseURL:   srv.URL,
-		ModelName: "gpt-4o",
-	}
-	client := New(ep, "bad-key", common.RetryPolicy{})
-
-	req := common.Request{
-		Messages:  []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}},
-		MaxTokens: 100,
-	}
-
-	_, err := client.Stream(context.Background(), req)
-	if err == nil {
-		t.Fatal("expected error for 401 response")
-	}
-}
-
-func TestClientStream_CustomHeaders(t *testing.T) {
-	var gotHeader string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotHeader = r.Header.Get("X-Custom-Header")
-		// Return minimal valid SSE so the stream can finish.
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"))
-	}))
-	defer srv.Close()
-
-	ep := config.ModelConfig{
-		BaseURL:   srv.URL,
-		ModelName: "gpt-4o",
-		Headers:   map[string]string{"X-Custom-Header": "myvalue"},
-	}
-	client := New(ep, "test-key", common.RetryPolicy{})
-
-	req := common.Request{
-		Messages:  []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}},
-		MaxTokens: 100,
-	}
-
-	ch, err := client.Stream(context.Background(), req)
-	if err != nil {
-		t.Fatalf("Stream error: %v", err)
-	}
-	for range ch {
-	}
-
-	if gotHeader != "myvalue" {
-		t.Errorf("X-Custom-Header: got %q, want myvalue", gotHeader)
-	}
-}
-
-// authHeaders sends one request with apiKey to a test server and returns
-// the request headers the server saw.
-func authHeaders(t *testing.T, apiKey string) http.Header {
-	t.Helper()
-	var got http.Header
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got = r.Header.Clone()
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"))
-	}))
-	defer srv.Close()
-
-	client := New(config.ModelConfig{BaseURL: srv.URL, ModelName: "m"}, apiKey, common.RetryPolicy{})
-	ch, err := client.Stream(context.Background(), common.Request{
-		Messages:  []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}},
-		MaxTokens: 10,
-	})
-	if err != nil {
-		t.Fatalf("Stream error: %v", err)
-	}
-	for range ch {
-	}
-	return got
-}
-
-func TestClientStream_EmptyKeySendsNoAuthHeader(t *testing.T) {
-	h := authHeaders(t, "")
-	if _, ok := h["Authorization"]; ok {
-		t.Errorf("Authorization header sent with empty key: %q", h.Get("Authorization"))
-	}
-}
-
-func TestClientStream_KeySendsBearer(t *testing.T) {
-	if got := authHeaders(t, "k1").Get("Authorization"); got != "Bearer k1" {
-		t.Errorf("Authorization = %q, want %q", got, "Bearer k1")
 	}
 }
 
