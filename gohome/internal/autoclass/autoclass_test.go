@@ -17,46 +17,38 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-func TestParseVerdictSafe(t *testing.T) {
-	v, err := parseVerdict(`{"verdict":"safe","reason":"runs tests"}`)
-	if err != nil || !v.Safe {
-		t.Fatalf("got %+v, %v", v, err)
+func TestParseVerdict(t *testing.T) {
+	tests := []struct {
+		name       string
+		in         string
+		wantSafe   bool
+		wantReason string // checked when not empty
+	}{
+		{"safe", `{"verdict":"safe","reason":"runs tests"}`, true, "runs tests"},
+		{"dangerous", `{"verdict":"dangerous","reason":"wipes db"}`, false, "wipes db"},
+		{"fenced", "```json\n{\"verdict\":\"safe\",\"reason\":\"x\"}\n```", true, ""},
+		{"surrounding text", `Here you go: {"verdict":"dangerous","reason":"x"} done`, false, ""},
+		{"Safe", `{"verdict":"Safe","reason":"x"}`, true, ""},
+		{"SAFE", `{"verdict":"SAFE","reason":"x"}`, true, ""},
+		{"safe with spaces", `{"verdict":" safe ","reason":"x"}`, true, ""},
+		{"safe with tab and newline", `{"verdict":"\tSafe\n","reason":"x"}`, true, ""},
+		{"Dangerous", `{"verdict":"Dangerous","reason":"x"}`, false, ""},
+		{"DANGEROUS with space", `{"verdict":" DANGEROUS","reason":"x"}`, false, ""},
+		{"empty reason", `{"verdict":"dangerous"}`, false, "no reason given"},
 	}
-}
-
-func TestParseVerdictDangerous(t *testing.T) {
-	v, err := parseVerdict(`{"verdict":"dangerous","reason":"wipes db"}`)
-	if err != nil || v.Safe || v.Reason != "wipes db" {
-		t.Fatalf("got %+v, %v", v, err)
-	}
-}
-
-func TestParseVerdictFenced(t *testing.T) {
-	v, err := parseVerdict("```json\n{\"verdict\":\"safe\",\"reason\":\"x\"}\n```")
-	if err != nil || !v.Safe {
-		t.Fatalf("got %+v, %v", v, err)
-	}
-}
-
-func TestParseVerdictSurroundingText(t *testing.T) {
-	v, err := parseVerdict(`Here you go: {"verdict":"dangerous","reason":"x"} done`)
-	if err != nil || v.Safe {
-		t.Fatalf("got %+v, %v", v, err)
-	}
-}
-
-func TestParseVerdictCaseAndSpace(t *testing.T) {
-	for _, in := range []string{"Safe", "SAFE", " safe ", "\tSafe\n"} {
-		v, err := parseVerdict(`{"verdict":` + quote(in) + `,"reason":"x"}`)
-		if err != nil || !v.Safe {
-			t.Errorf("%q: got %+v, %v; want safe", in, v, err)
-		}
-	}
-	for _, in := range []string{"Dangerous", " DANGEROUS"} {
-		v, err := parseVerdict(`{"verdict":` + quote(in) + `,"reason":"x"}`)
-		if err != nil || v.Safe {
-			t.Errorf("%q: got %+v, %v; want dangerous", in, v, err)
-		}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v, err := parseVerdict(tt.in)
+			if err != nil {
+				t.Fatalf("parseVerdict(%q): %v", tt.in, err)
+			}
+			if v.Safe != tt.wantSafe {
+				t.Errorf("Safe = %v, want %v (%+v)", v.Safe, tt.wantSafe, v)
+			}
+			if tt.wantReason != "" && v.Reason != tt.wantReason {
+				t.Errorf("Reason = %q, want %q", v.Reason, tt.wantReason)
+			}
+		})
 	}
 }
 
@@ -65,13 +57,6 @@ func TestParseVerdictErrors(t *testing.T) {
 		if _, err := parseVerdict(in); err == nil {
 			t.Errorf("%q: expected error", in)
 		}
-	}
-}
-
-func TestParseVerdictEmptyReason(t *testing.T) {
-	v, err := parseVerdict(`{"verdict":"dangerous"}`)
-	if err != nil || v.Reason != "no reason given" {
-		t.Fatalf("got %+v, %v", v, err)
 	}
 }
 

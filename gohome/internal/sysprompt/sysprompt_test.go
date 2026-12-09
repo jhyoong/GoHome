@@ -7,9 +7,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
-func str(s string) *string { return &s }
-func boolp(b bool) *bool   { return &b }
-
 // legacyDefault is the built-in prompt before it was split into sections.
 const legacyDefault = `You are gohome, an AI coding assistant. You help users with software development tasks.
 You have access to tools for reading and writing files, running shell commands, and spawning subagents.
@@ -28,33 +25,41 @@ func TestBuildNilConfigKeepsDefaultText(t *testing.T) {
 	}
 }
 
-func TestBuildOrderAndEnv(t *testing.T) {
-	cfg := &config.SystemPromptConfig{Identity: str("I"), Tools: str("T"), Style: str("S"), Append: str("A")}
-	if got, want := Build(cfg, "E").Text(), "I\n\nT\n\nS\n\nE\n\nA"; got != want {
-		t.Errorf("Text() = %q, want %q", got, want)
+func TestBuild(t *testing.T) {
+	tests := []struct {
+		name string
+		cfg  *config.SystemPromptConfig
+		want string
+	}{
+		{
+			"order and environment",
+			&config.SystemPromptConfig{Identity: new("I"), Tools: new("T"), Style: new("S"), Append: new("A")},
+			"I\n\nT\n\nS\n\nE\n\nA",
+		},
+		{
+			"empty removes a section",
+			&config.SystemPromptConfig{Tools: new(""), Environment: new(false)},
+			DefaultIdentity + "\n\n" + DefaultStyle,
+		},
+		{
+			"all removed is empty",
+			&config.SystemPromptConfig{Identity: new(""), Tools: new(""), Style: new(""), Environment: new(false), Append: new("")},
+			"",
+		},
 	}
-}
-
-func TestBuildEmptyRemovesSection(t *testing.T) {
-	cfg := &config.SystemPromptConfig{Tools: str(""), Environment: boolp(false)}
-	got := Build(cfg, "E").Text()
-	want := DefaultIdentity + "\n\n" + DefaultStyle
-	if got != want {
-		t.Errorf("Text() = %q, want %q", got, want)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Build(tt.cfg, "E").Text(); got != tt.want {
+				t.Errorf("Text() = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
 func TestBuildEnvironmentTrueKeepsEnv(t *testing.T) {
-	cfg := &config.SystemPromptConfig{Environment: boolp(true)}
+	cfg := &config.SystemPromptConfig{Environment: new(true)}
 	if p := Build(cfg, "E"); p.Env != "E" {
 		t.Errorf("Env = %q, want E", p.Env)
-	}
-}
-
-func TestBuildAllRemovedIsEmpty(t *testing.T) {
-	cfg := &config.SystemPromptConfig{Identity: str(""), Tools: str(""), Style: str(""), Environment: boolp(false), Append: str("")}
-	if got := Build(cfg, "E").Text(); got != "" {
-		t.Errorf("Text() = %q, want empty", got)
 	}
 }
 
@@ -69,7 +74,7 @@ func TestWithIdentityKeepsRest(t *testing.T) {
 }
 
 func TestDescribeLabels(t *testing.T) {
-	cfg := &config.SystemPromptConfig{Tools: str("T"), Style: str(""), Environment: boolp(true)}
+	cfg := &config.SystemPromptConfig{Tools: new("T"), Style: new(""), Environment: new(true)}
 	got := Describe(cfg, "E")
 	for _, want := range []string{
 		"[identity: default]\n" + DefaultIdentity,
@@ -93,20 +98,39 @@ func TestDescribeLabels(t *testing.T) {
 	}
 }
 
-func TestDescribeRemovedEnvAndCustomAppend(t *testing.T) {
-	cfg := &config.SystemPromptConfig{Environment: boolp(false), Append: str("A")}
-	got := Describe(cfg, "E")
-	if !strings.Contains(got, "[environment: removed]") || !strings.Contains(got, "[append: custom]\nA") {
-		t.Errorf("Describe:\n%s", got)
+func TestDescribeRemovedAndCustom(t *testing.T) {
+	tests := []struct {
+		name        string
+		cfg         *config.SystemPromptConfig
+		contains    []string
+		notContains []string
+	}{
+		{
+			"removed environment and custom append",
+			&config.SystemPromptConfig{Environment: new(false), Append: new("A")},
+			[]string{"[environment: removed]", "[append: custom]\nA"},
+			[]string{"\nE\n"},
+		},
+		{
+			"empty append is not set",
+			&config.SystemPromptConfig{Append: new("")},
+			[]string{"[append: not set]"},
+			nil,
+		},
 	}
-	if strings.Contains(got, "\nE\n") || strings.HasSuffix(got, "\nE") {
-		t.Errorf("removed environment text shown:\n%s", got)
-	}
-}
-
-func TestDescribeEmptyAppendIsNotSet(t *testing.T) {
-	got := Describe(&config.SystemPromptConfig{Append: str("")}, "E")
-	if !strings.Contains(got, "[append: not set]") {
-		t.Errorf("Describe:\n%s", got)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := Describe(tt.cfg, "E")
+			for _, want := range tt.contains {
+				if !strings.Contains(got, want) {
+					t.Errorf("Describe missing %q:\n%s", want, got)
+				}
+			}
+			for _, bad := range tt.notContains {
+				if strings.Contains(got, bad) || strings.HasSuffix(got, "\nE") {
+					t.Errorf("removed environment text shown:\n%s", got)
+				}
+			}
+		})
 	}
 }
