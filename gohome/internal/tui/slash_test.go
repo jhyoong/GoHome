@@ -65,6 +65,8 @@ func TestTabCompletesSlashCommand(t *testing.T) {
 
 func TestTabNoMatchDoesNothing(t *testing.T) {
 	m := typeKeys(newSized(), "/xyz")
+	// No command matches, so the palette is not drawn.
+	requireNoView(t, m, "/auto")
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyTab})
 	if got := m.EditorValue(); got != "/xyz" {
 		t.Fatalf("editor = %q, want %q", got, "/xyz")
