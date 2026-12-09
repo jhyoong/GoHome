@@ -76,13 +76,19 @@ func TestIsSudoCommand(t *testing.T) {
 	}
 }
 
-func TestIsSudoCommandOn_Windows(t *testing.T) {
+func TestNeedsSudoPassword_Windows(t *testing.T) {
 	// The shell tool ignores the sudo password on Windows, so no prompt.
-	if isSudoCommandOn("windows", "sudo ls") {
+	old := hostGOOS
+	t.Cleanup(func() { hostGOOS = old })
+	hostGOOS = "windows"
+	if needsSudoPassword("sudo ls") {
 		t.Error("windows: sudo must not be detected")
 	}
-	if !isSudoCommandOn("linux", "sudo ls") || !isSudoCommandOn("darwin", "sudo ls") {
-		t.Error("unix: sudo must be detected")
+	for _, goos := range []string{"linux", "darwin"} {
+		hostGOOS = goos
+		if !needsSudoPassword("sudo ls") {
+			t.Errorf("%s: sudo must be detected", goos)
+		}
 	}
 }
 

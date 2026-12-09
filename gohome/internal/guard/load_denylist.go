@@ -1,12 +1,6 @@
 package guard
 
-import (
-	"encoding/json"
-	"errors"
-	"log/slog"
-	"os"
-	"slices"
-)
+import "slices"
 
 // LoadDenylist reads global and project denylist files, merges them, and
 // returns a compiled Denylist.
@@ -20,29 +14,11 @@ import (
 //   - A malformed JSON file is logged and treated as absent.
 func LoadDenylist(globalPath, projectPath string) (*Denylist, error) {
 	merged := DenylistFile{Shell: DefaultDenyPatterns}
-	if global, ok := loadDenylistFile(globalPath); ok {
+	if global, ok := loadJSONFile[DenylistFile](globalPath, "denylist", "absent"); ok {
 		merged.Shell = global.Shell
 	}
-	if project, ok := loadDenylistFile(projectPath); ok {
+	if project, ok := loadJSONFile[DenylistFile](projectPath, "denylist", "absent"); ok {
 		merged.Shell = slices.Concat(merged.Shell, project.Shell)
 	}
 	return CompileDenylist(merged)
-}
-
-// loadDenylistFile reads and decodes a DenylistFile at path.
-// Returns (file, true) on success. Returns (empty, false) if missing or malformed.
-func loadDenylistFile(path string) (DenylistFile, bool) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			slog.Warn("guard: cannot read denylist file", "path", path, "err", err)
-		}
-		return DenylistFile{}, false
-	}
-	var df DenylistFile
-	if err := json.Unmarshal(data, &df); err != nil {
-		slog.Warn("guard: malformed denylist JSON, treating as absent", "path", path, "err", err)
-		return DenylistFile{}, false
-	}
-	return df, true
 }

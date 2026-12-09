@@ -70,13 +70,12 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 	}
 
 	summary := summaryFor(tool, input)
-	needsSudo := tool == "shell" && needsSudoPassword(summary)
 	req := ApprovalRequest{
 		SessionID:         sessionID,
 		Tool:              tool,
 		Input:             input,
 		Summary:           summary,
-		NeedsSudoPassword: needsSudo,
+		NeedsSudoPassword: tool == "shell" && needsSudoPassword(summary),
 		ToolUseID:         tools.ToolUseIDFrom(ctx),
 	}
 	if s := tools.SessionFrom(ctx); s != nil && s.Dir() != s.CWD() {
@@ -92,22 +91,12 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 
 	// 3. Yolo: allow everything. Sudo commands still ask for the password.
 	if g.yolo.Load() {
-		if !needsSudo {
-			return Decision{Allow: true, Reason: "yolo"}, nil
-		}
-		dec, err := g.askSudoPassword(ctx, req)
-		if dec.Allow {
-			dec.Reason = "yolo"
-		}
-		return dec, err
+		return g.allowOrAskSudo(ctx, req, Decision{Allow: true, Reason: "yolo"})
 	}
 
 	// 4. Whitelisted: allow. Sudo commands still need the password.
 	if g.whitelist.Allows(tool, input) {
-		if !needsSudo {
-			return Decision{Allow: true, Reason: "whitelisted"}, nil
-		}
-		return g.askSudoPassword(ctx, req)
+		return g.allowOrAskSudo(ctx, req, Decision{Allow: true, Reason: "whitelisted"})
 	}
 
 	// 5. Auto: the classifier allows safe calls. Dangerous calls and
@@ -124,14 +113,7 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 			out = autoOutcome{}
 		}
 		if out.allow {
-			if !needsSudo {
-				return Decision{Allow: true, Reason: "auto_safe"}, nil
-			}
-			dec, err := g.askSudoPassword(ctx, req)
-			if dec.Allow {
-				dec.Reason = "auto_safe"
-			}
-			return dec, err
+			return g.allowOrAskSudo(ctx, req, Decision{Allow: true, Reason: "auto_safe"})
 		}
 		req.AutoReason = out.reason
 		req.AutoError = out.errMsg
@@ -188,8 +170,22 @@ func (g *Guard) promptFrontend(ctx context.Context, sessionID string, req Approv
 	}
 }
 
-// askSudoPassword asks the frontend only for the sudo password of a
-// whitelisted command. No whitelist entry is added.
+// allowOrAskSudo returns allowed. For a sudo command it first asks the
+// frontend for the password, and returns allowed (with the password) only if
+// the user agrees. The caller sets the Reason in allowed.
+func (g *Guard) allowOrAskSudo(ctx context.Context, req ApprovalRequest, allowed Decision) (Decision, error) {
+	if !req.NeedsSudoPassword {
+		return allowed, nil
+	}
+	dec, err := g.askSudoPassword(ctx, req)
+	if dec.Allow {
+		dec.Reason = allowed.Reason
+	}
+	return dec, err
+}
+
+// askSudoPassword asks the frontend only for the sudo password of an
+// allowed command. No whitelist entry is added.
 func (g *Guard) askSudoPassword(ctx context.Context, req ApprovalRequest) (Decision, error) {
 	req.PasswordOnly = true
 	slog.Debug("guard sudo password prompt", "session", req.SessionID, "tool", req.Tool, "summary", req.Summary)
@@ -197,10 +193,9 @@ func (g *Guard) askSudoPassword(ctx context.Context, req ApprovalRequest) (Decis
 	if err != nil {
 		return Decision{}, err
 	}
-	if dec.Outcome == AllowOnce || dec.Outcome == AllowAlways {
-		return Decision{Allow: true, Reason: "whitelisted", SudoPassword: dec.SudoPassword}, nil
-	}
 	switch dec.Outcome {
+	case AllowOnce, AllowAlways:
+		return Decision{Allow: true, Reason: "whitelisted", SudoPassword: dec.SudoPassword}, nil
 	case Refuse:
 		return refusedDecision(dec), nil
 	case DenyContinue:

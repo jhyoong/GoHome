@@ -81,11 +81,8 @@ func (w *Whitelist) AddProject(tool, pattern string) error {
 // Must be called with w.mu already held.
 func (w *Whitelist) persistToFile(tool, pattern string) error {
 	// Ensure parent directories exist.
-	dir := filepath.Dir(w.projectPath)
-	if dir != "" {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return err
-		}
+	if err := os.MkdirAll(filepath.Dir(w.projectPath), 0o700); err != nil {
+		return err
 	}
 
 	// Open (or create) the file for read+write.
