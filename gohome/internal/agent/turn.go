@@ -13,9 +13,8 @@ import (
 
 // emitTurnError reports a turn failure to the frontend so the user sees it.
 func (a *Agent) emitTurnError(sessionID string, err error) {
-	a.Frontend.Emit(sessionID, Event{
+	a.emit(sessionID, Event{
 		Kind:       EventError,
-		SessionID:  sessionID,
 		Err:        err,
 		ErrMessage: err.Error(),
 	})
@@ -32,17 +31,13 @@ func (a *Agent) emitTurnError(sessionID string, err error) {
 // Run is responsible for wrapping that into the appropriate events/errors.
 func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *common.Usage, error) {
 	ms := a.State.ModelSettings()
-	maxTokens := 4096
-	if ms.MaxTokens > 0 {
-		maxTokens = ms.MaxTokens
-	}
 	system := a.Prompt.Text()
 	req := common.Request{
 		Model:           ms.Name,
 		System:          system,
 		Messages:        sess.History,
 		Tools:           a.Tools.Schemas(),
-		MaxTokens:       maxTokens,
+		MaxTokens:       ms.requestMaxTokens(),
 		Thinking:        ms.Thinking,
 		ThinkingBudget:  ms.ThinkingBudget,
 		ReasoningEffort: ms.ReasoningEffort,
@@ -151,18 +146,16 @@ retry:
 				case common.EventTextDelta:
 					sent = true
 					appendDelta(common.BlockText, ev.TextDelta)
-					a.Frontend.Emit(sess.ID, Event{
+					a.emit(sess.ID, Event{
 						Kind:      EventTokenDelta,
-						SessionID: sess.ID,
 						TextDelta: ev.TextDelta,
 					})
 
 				case common.EventThinkingDelta:
 					sent = true
 					appendDelta(common.BlockThinking, ev.ThinkingDelta)
-					a.Frontend.Emit(sess.ID, Event{
+					a.emit(sess.ID, Event{
 						Kind:          EventThinkingDelta,
-						SessionID:     sess.ID,
 						ThinkingDelta: ev.ThinkingDelta,
 					})
 
@@ -178,9 +171,8 @@ retry:
 						blocks = append(blocks, common.Block{Kind: common.BlockThinking, Signature: ev.Signature})
 					}
 					closeOpen()
-					a.Frontend.Emit(sess.ID, Event{
-						Kind:      EventThinkingDone,
-						SessionID: sess.ID,
+					a.emit(sess.ID, Event{
+						Kind: EventThinkingDone,
 					})
 
 				case common.EventRedactedThinking:
@@ -205,9 +197,8 @@ retry:
 						InputJSON:    input,
 						InvalidInput: invalid,
 					})
-					a.Frontend.Emit(sess.ID, Event{
+					a.emit(sess.ID, Event{
 						Kind:       EventToolCallDone,
-						SessionID:  sess.ID,
 						ToolCallID: ev.ToolCallID,
 						ToolName:   ev.ToolName,
 						InputJSON:  input,
@@ -227,12 +218,7 @@ retry:
 					if again {
 						continue retry
 					}
-					a.Frontend.Emit(sess.ID, Event{
-						Kind:       EventError,
-						SessionID:  sess.ID,
-						Err:        ev.Err,
-						ErrMessage: ev.Err.Error(),
-					})
+					a.emitTurnError(sess.ID, ev.Err)
 					return "", nil, ev.Err
 
 				default:
@@ -269,7 +255,9 @@ done:
 		}
 	}
 
-	// Build turn stats from usage and elapsed time.
+	// Build turn stats from usage and elapsed time. Forward usage and
+	// turn_done events regardless of content — the Run loop must always see
+	// EventTurnDone to know when to proceed.
 	var stats *TurnStats
 	if usage != nil {
 		stats = &TurnStats{
@@ -279,27 +267,16 @@ done:
 			CacheWriteTokens: usage.CacheWriteTokens,
 			Elapsed:          elapsed,
 		}
-	}
-
-	// Forward usage and turn_done events regardless of content — the Run loop
-	// must always see EventTurnDone to know when to proceed.
-	if usage != nil {
-		a.Frontend.Emit(sess.ID, Event{
-			Kind:      EventUsageUpdated,
-			SessionID: sess.ID,
-			Usage:     usage,
+		a.emit(sess.ID, Event{
+			Kind:  EventUsageUpdated,
+			Usage: usage,
 		})
 	}
 	if notice := common.TokenLimitNotice(stopReason); notice != "" {
-		a.Frontend.Emit(sess.ID, Event{
-			Kind:      EventNotice,
-			SessionID: sess.ID,
-			Notice:    notice,
-		})
+		a.notice(sess.ID, notice)
 	}
-	a.Frontend.Emit(sess.ID, Event{
+	a.emit(sess.ID, Event{
 		Kind:       EventTurnDone,
-		SessionID:  sess.ID,
 		StopReason: stopReason,
 		TurnStats:  stats,
 	})

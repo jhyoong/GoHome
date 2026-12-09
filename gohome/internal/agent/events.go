@@ -95,3 +95,14 @@ type Frontend interface {
 type ChildSteerer interface {
 	ChildSteerCh() <-chan string
 }
+
+// emit sends ev to the frontend as an event of session id.
+func (a *Agent) emit(id string, ev Event) {
+	ev.SessionID = id
+	a.Frontend.Emit(id, ev)
+}
+
+// notice shows text to the user as a notice in session id.
+func (a *Agent) notice(id, text string) {
+	a.emit(id, Event{Kind: EventNotice, Notice: text})
+}

@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
-	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 // CompactConfig controls automatic context compaction.
@@ -99,11 +99,7 @@ func (a *Agent) compactIfLarge(ctx context.Context, sess *session.Session) {
 	slog.Warn("auto-compact failed, continuing with full history", "err", err)
 	// A cancel is reported by the cancel path, not as a failure.
 	if ctx.Err() == nil {
-		a.Frontend.Emit(sess.ID, Event{
-			Kind:      EventNotice,
-			SessionID: sess.ID,
-			Notice:    "Compaction failed: " + err.Error() + ". Keeping the full history.",
-		})
+		a.notice(sess.ID, "Compaction failed: "+err.Error()+". Keeping the full history.")
 	}
 }
 
@@ -117,28 +113,20 @@ const CompactRequest = "\x00/compact"
 func (a *Agent) CompactNow(ctx context.Context, sess *session.Session) error {
 	a.State.MarkBusy()
 	defer a.State.MarkIdle()
-	defer a.Frontend.Emit(sess.ID, Event{Kind: EventRunDone, SessionID: sess.ID})
+	defer a.emit(sess.ID, Event{Kind: EventRunDone})
 
-	err := a.compact(tools.WithSession(ctx, sess), sess, true)
+	err := a.compact(ctx, sess, true)
 	switch {
 	case err == nil:
 		return nil
 	case ctx.Err() != nil:
 		return ctx.Err()
 	case errors.Is(err, errNothingToCompact):
-		a.Frontend.Emit(sess.ID, Event{
-			Kind:      EventNotice,
-			SessionID: sess.ID,
-			Notice:    "Nothing to compact: " + err.Error() + ".",
-		})
+		a.notice(sess.ID, "Nothing to compact: "+err.Error()+".")
 		return nil
 	}
 	slog.Warn("compact failed", "err", err)
-	a.Frontend.Emit(sess.ID, Event{
-		Kind:      EventNotice,
-		SessionID: sess.ID,
-		Notice:    "Compaction failed: " + err.Error() + ". Keeping the full history.",
-	})
+	a.notice(sess.ID, "Compaction failed: "+err.Error()+". Keeping the full history.")
 	return nil
 }
 
@@ -177,26 +165,9 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 
 	// If the last message of the prefix is an assistant with tool_use blocks,
 	// shrink the prefix so it doesn't orphan the tool_use.
-	if prefixCount > 0 && prefixCount < len(sess.History) {
-		last := sess.History[prefixCount-1]
-		if last.Role == common.RoleAssistant {
-			hasToolUse := false
-			for _, b := range last.Content {
-				if b.Kind == common.BlockToolUse {
-					hasToolUse = true
-					break
-				}
-			}
-			if hasToolUse {
-				prefixCount = 0
-			}
-		}
-	}
-
-	// Need at least: prefix + 1 message to summarize + keepCount recent
-	minRequired := prefixCount + 1 + keepCount
-	if len(sess.History) < minRequired {
-		return errNothingToCompact
+	if last := sess.History[prefixCount-1]; last.Role == common.RoleAssistant &&
+		slices.ContainsFunc(last.Content, func(b common.Block) bool { return b.Kind == common.BlockToolUse }) {
+		prefixCount = 0
 	}
 
 	splitIdx := len(sess.History) - keepCount
@@ -208,39 +179,28 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 		splitIdx--
 	}
 
+	// Nothing between the prefix and the recent messages to summarize.
 	if splitIdx <= prefixCount {
 		return errNothingToCompact
 	}
 
-	stablePrefix := make([]common.Message, prefixCount)
-	copy(stablePrefix, sess.History[:prefixCount])
-
 	oldMessages := sess.History[prefixCount:splitIdx]
-	recentMessages := make([]common.Message, len(sess.History[splitIdx:]))
-	copy(recentMessages, sess.History[splitIdx:])
-
+	beforeChars := messageBytes(oldMessages)
 	beforeTokens := 0
-	beforeChars := 0
 	for _, msg := range oldMessages {
 		for _, b := range msg.Content {
 			beforeTokens += len(b.Text) / 4
 			beforeTokens += len(b.InputJSON) / 4
 			beforeTokens += len(b.ResultText) / 4
-			beforeChars += len(b.Text) + len(b.InputJSON) + len(b.ResultText)
 		}
 	}
 
 	ms := a.State.ModelSettings()
-	maxTokens := 4096
-	if ms.MaxTokens > 0 {
-		maxTokens = ms.MaxTokens
-	}
-
 	req := common.Request{
 		Model:     ms.Name,
 		System:    prompt,
 		Messages:  summaryRequestMessages(oldMessages),
-		MaxTokens: maxTokens,
+		MaxTokens: ms.requestMaxTokens(),
 		OnRetry:   a.retryNotice(sess.ID),
 	}
 
@@ -248,7 +208,7 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 	if client == nil {
 		return ErrNoClient
 	}
-	a.Frontend.Emit(sess.ID, Event{Kind: EventCompacting, SessionID: sess.ID})
+	a.emit(sess.ID, Event{Kind: EventCompacting})
 	events, err := client.Stream(ctx, req)
 	if err != nil {
 		return err
@@ -290,12 +250,8 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 	}
 	if reject != "" {
 		slog.Warn("compact: summary rejected, keeping full history", "reason", reject)
-		a.compactWait = compactWait{sessionID: sess.ID, minLen: len(sess.History) + len(recentMessages)}
-		a.Frontend.Emit(sess.ID, Event{
-			Kind:      EventNotice,
-			SessionID: sess.ID,
-			Notice:    "Compaction skipped: " + reject + ". Keeping the full history.",
-		})
+		a.compactWait = compactWait{sessionID: sess.ID, minLen: len(sess.History) + len(sess.History[splitIdx:])}
+		a.notice(sess.ID, "Compaction skipped: "+reject+". Keeping the full history.")
 		return nil
 	}
 	a.compactWait = compactWait{}
@@ -307,10 +263,7 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 		},
 	}
 
-	sess.History = make([]common.Message, 0, len(stablePrefix)+1+len(recentMessages))
-	sess.History = append(sess.History, stablePrefix...)
-	sess.History = append(sess.History, summaryMsg)
-	sess.History = append(sess.History, recentMessages...)
+	sess.History = slices.Concat(sess.History[:prefixCount], []common.Message{summaryMsg}, sess.History[splitIdx:])
 	// The last reported size no longer matches the history.
 	a.sizeMark = sizeMark{}
 
@@ -325,9 +278,8 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 		})
 	}
 
-	a.Frontend.Emit(sess.ID, Event{
+	a.emit(sess.ID, Event{
 		Kind:          EventCompacted,
-		SessionID:     sess.ID,
 		CompactBefore: beforeTokens,
 		CompactAfter:  afterTokens,
 	})

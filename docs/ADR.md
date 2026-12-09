@@ -40,7 +40,7 @@ The agent already knew the correct link: `Spawn` stores the parent's tool_use ID
 Today a subagent cannot be steered:
 
 - Child views are read-only. Enter shows "switch to the main session to send".
-- The child agent gets no steer channel (`noSteerFrontend` in `internal/agent/spawn.go`).
+- The child agent gets no steer channel (`childSteerFrontend` with a nil channel in `internal/agent/spawn.go`).
 - A steer sent from the main view while a child runs waits in the main steer channel. When the parent loop resumes, it skips every remaining tool call in that message with `skipped: user steered`. With three subagent calls, a steer sent during child 1 cancels children 2 and 3.
 
 ### Decision

@@ -138,13 +138,13 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 
 	// Build the child Agent (shares Guard / Frontend with parent). The child
 	// never reads the parent's steer channel. If the frontend can steer
-	// subagents (ChildSteerer), the child reads that channel instead.
-	var childFE Frontend = noSteerFrontend{a.Frontend}
+	// subagents (ChildSteerer), the child reads that channel instead;
+	// otherwise its steer channel is nil.
 	var childSteer <-chan string
 	if cs, ok := a.Frontend.(ChildSteerer); ok {
 		childSteer = cs.ChildSteerCh()
-		childFE = childSteerFrontend{Frontend: a.Frontend, steer: childSteer}
 	}
+	childFE := childSteerFrontend{Frontend: a.Frontend, steer: childSteer}
 	childState := NewSessionState(child, cw, a.State.Client())
 	childState.SetModelSettings(ms)
 	childAgent := &Agent{
@@ -165,9 +165,8 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 
 	// Notify the frontend that a new child session has started. The parent
 	// session ID and tool_use ID let it link the child to the exact entry.
-	a.Frontend.Emit(childID, Event{
+	a.emit(childID, Event{
 		Kind:            EventSessionStarted,
-		SessionID:       childID,
 		ParentSessionID: parent.ID,
 		ToolCallID:      child.ParentToolUseID,
 	})
@@ -188,28 +187,24 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 	// A steer sent after the child's last steer check must not reach the
 	// next child. Drop it: the frontend still shows it as pending and gives
 	// it back to the user when the child's session ends.
-	if childSteer != nil {
-		select {
-		case <-childSteer:
-		default:
-		}
+	select {
+	case <-childSteer:
+	default:
 	}
 
 	// Determine end reason before emitting.
 	endReason := "done"
-	if errors.Is(runErr, context.Canceled) || ctx.Err() != nil {
+	switch {
+	case errors.Is(runErr, context.Canceled) || ctx.Err() != nil:
 		endReason = "cancelled"
-	} else if runErr != nil {
-		if errors.Is(runErr, ErrToolDenied) {
-			endReason = "stopped"
-		} else {
-			endReason = "error"
-		}
+	case errors.Is(runErr, ErrToolDenied):
+		endReason = "stopped"
+	case runErr != nil:
+		endReason = "error"
 	}
 
-	a.Frontend.Emit(childID, Event{
+	a.emit(childID, Event{
 		Kind:      EventSessionEnded,
-		SessionID: childID,
 		EndReason: endReason,
 	})
 
@@ -279,17 +274,9 @@ func lastReplyOrNone(hist []common.Message) string {
 	return "(none)"
 }
 
-// noSteerFrontend wraps a Frontend so SteerCh returns nil. Child agents use
-// it so they never read steers meant for the parent.
-type noSteerFrontend struct {
-	Frontend
-}
-
-// SteerCh returns nil: a child agent has no steer channel.
-func (noSteerFrontend) SteerCh() <-chan string { return nil }
-
 // childSteerFrontend wraps a Frontend so SteerCh returns the subagent
-// steer channel instead of the parent's.
+// steer channel instead of the parent's. A nil channel means the child has
+// no steer channel, so it never reads steers meant for the parent.
 type childSteerFrontend struct {
 	Frontend
 	steer <-chan string
