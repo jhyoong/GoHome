@@ -17,30 +17,23 @@ import (
 // Load reads a JSONL session file and reconstructs the Session metadata and
 // conversation history (Session.History).
 //
-// Event types handled:
-//   - session_start  -> Session metadata (id, cwd, model, modelConfig, depth, parentId, startedAt)
-//   - session_start also records the child's systemPrompt and parentToolUseId
-//   - subagent_resumed -> appends its parentToolUseId to Session.ParentToolUseIDs
-//   - model_change   -> replaces the session's model and modelConfig
-//   - user_message   -> common.Message{Role: RoleUser}
-//   - assistant_message -> common.Message{Role: RoleAssistant}
-//   - tool_result    -> BlockToolResult; consecutive results are merged into
-//     one common.Message{Role: RoleTool}, matching the live agent loop;
-//     its dir field restores the shell folder (the last one wins)
-//   - compaction     -> replaces the history so far
-//   - session_end    -> sets EndReason and EndedAt (from the envelope ts);
-//     the last one wins
-//
-// The usage of each assistant_message sets LastUsage and adds to TotalTokens.
-//
-// Events approval, subagent_spawn, subagent_done are ignored for
-// history reconstruction. subagent_spawn events are counted (except resumed ones) so
-// new child IDs continue the numbering. After replay, any tool_use without a recorded
-// result gets a synthetic error result so the history is valid to resend.
-//
-// A compaction replaces all history before it, so messages before the last
-// compaction are not decoded in full: only their usage and shell folder are
-// read.
+// Rules that are not obvious:
+//   - Consecutive tool_result events are merged into one RoleTool message,
+//     as the live agent loop sends them. The last tool_result dir restores
+//     the shell folder.
+//   - A compaction replaces the history before it. Messages before the last
+//     compaction are not decoded in full: only their usage and shell folder
+//     are read.
+//   - Usage of each assistant_message sets LastUsage and adds to TotalTokens.
+//   - session_end sets EndReason and EndedAt (from the envelope ts); the
+//     last one wins. subagent_resumed adds to ParentToolUseIDs.
+//   - subagent_spawn events, except resumed ones, are counted so new child
+//     IDs continue the numbering.
+//   - After replay, a tool_use with no recorded result gets a synthetic
+//     error result so the history is valid to resend.
+//   - A file whose session_start has no startedAt is from an older gohome
+//     version and returns an error.
+//   - Approval and subagent_done events are ignored.
 func Load(path string) (*Session, error) {
 	f, err := os.Open(path)
 	if err != nil {

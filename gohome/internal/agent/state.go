@@ -47,7 +47,7 @@ func (s *SessionState) Writer() *session.Writer {
 	return s.writer
 }
 
-// MarkBusy marks the agent as busy (inside a turn). While busy, Swap
+// MarkBusy marks the agent as busy (inside Run). While busy, Swap
 // calls queue the swap instead of executing it immediately.
 func (s *SessionState) MarkBusy() {
 	s.mu.Lock()
@@ -55,7 +55,7 @@ func (s *SessionState) MarkBusy() {
 	s.busy = true
 }
 
-// MarkIdle marks the agent as idle (between turns).
+// MarkIdle marks the agent as idle (between runs).
 func (s *SessionState) MarkIdle() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -154,7 +154,7 @@ func TestSnapshots(t *testing.T) {
 		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
-	// (d0) With a config-write approval prompt.
+	// With a config-write approval prompt.
 	t.Run("config_write_approval_prompt", func(t *testing.T) {
 		m := newSized()
 		reply := make(chan guard.ApprovalDecision, 1)
@@ -170,7 +170,7 @@ func TestSnapshots(t *testing.T) {
 		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
-	// (d1) With a web_fetch approval prompt (host to allow always).
+	// With a web_fetch approval prompt (host to allow always).
 	t.Run("web_fetch_approval_prompt", func(t *testing.T) {
 		m := newSized()
 		reply := make(chan guard.ApprovalDecision, 1)
@@ -186,7 +186,7 @@ func TestSnapshots(t *testing.T) {
 		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
-	// (d3) With an auto mode reason line.
+	// With an auto mode reason line.
 	t.Run("auto_reason_approval_prompt", func(t *testing.T) {
 		m := newSized()
 		reply := make(chan guard.ApprovalDecision, 1)
@@ -202,7 +202,7 @@ func TestSnapshots(t *testing.T) {
 		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
-	// (d4) Auto mode, but the classifier failed.
+	// Auto mode, but the classifier failed.
 	t.Run("auto_error_approval_prompt", func(t *testing.T) {
 		m := newSized()
 		reply := make(chan guard.ApprovalDecision, 1)
@@ -219,7 +219,7 @@ func TestSnapshots(t *testing.T) {
 		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
-	// (d2) With a sudo approval prompt active (shows password field).
+	// With a sudo approval prompt active (shows password field).
 	t.Run("sudo_approval_prompt", func(t *testing.T) {
 		m := newSized()
 		reply := make(chan guard.ApprovalDecision, 1)
@@ -236,7 +236,7 @@ func TestSnapshots(t *testing.T) {
 		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
-	// (d3) Sudo password dialog after choosing Allow once.
+	// Sudo password dialog after choosing Allow once.
 	t.Run("sudo_password_dialog", func(t *testing.T) {
 		m := newSized()
 		reply := make(chan guard.ApprovalDecision, 1)
@@ -255,7 +255,7 @@ func TestSnapshots(t *testing.T) {
 		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})
 
-	// (d4) Sudo password dialog from a subagent.
+	// Sudo password dialog from a subagent.
 	t.Run("sudo_password_dialog_subagent", func(t *testing.T) {
 		m := newSized()
 		reply := make(chan guard.ApprovalDecision, 1)
@@ -342,9 +342,8 @@ func TestSnapshots(t *testing.T) {
 				CacheWriteTokens: 50,
 			},
 		}})
-		// Open the /tokens overlay by setting state directly via the exported setter.
-		// The slash command path goes through the textarea (async); using the
-		// exported bool is the cleanest synchronous equivalent.
+		// Open the /tokens overlay with the test helper, so no editor input
+		// is needed.
 		m.OpenTokensOverlay()
 		golden.RequireEqual(t, []byte(snapshotView(m)))
 	})

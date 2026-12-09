@@ -84,8 +84,7 @@ func TestBash_ContextCancelled(t *testing.T) {
 	bt := &ShellTool{}
 	raw, _ := json.Marshal(map[string]any{"command": "sleep 10"})
 
-	// Cancel the context immediately after launching Execute in a goroutine.
-	// We cancel after a brief delay so the process has time to start.
+	// Run Execute in a goroutine, then cancel the context at once.
 	type outcome struct {
 		res Result
 		err error
@@ -96,7 +95,6 @@ func TestBash_ContextCancelled(t *testing.T) {
 		ch <- outcome{res, err}
 	}()
 
-	// Give the process a moment to start, then cancel.
 	cancel()
 
 	got := <-ch
@@ -260,11 +258,11 @@ func TestBash_NoSudoPassword_CommandUnchanged(t *testing.T) {
 }
 
 func TestBash_DefaultTimeoutCapApplied(t *testing.T) {
-	// Provide a timeout larger than the cap (600000ms) and verify the tool doesn't error on construction.
+	// Use a timeout larger than the cap (600000ms); the command must still run.
 	if runtime.GOOS == "windows" {
 		t.Skip("unix shell command")
 	}
-	// Just verify it runs normally; actual cap logic tested internally.
+	// This only checks that the command runs; it does not check the cap value.
 	res := execBash(t, map[string]any{
 		"command":    "echo cap-test",
 		"timeout_ms": 9999999,

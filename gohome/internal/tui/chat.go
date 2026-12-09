@@ -259,10 +259,10 @@ func (c *ChatComponent) countLines(maxWidth int) int {
 
 // Render converts the current timeline to a slice of display lines, applying
 // scroll and height constraints. maxWidth is the terminal column width.
-// Uses a two-pass approach: pass 1 computes line offsets via entryLineCount,
-// which renders and caches every entry whose cache is stale (cached entries
-// cost nothing). Pass 2 only assembles entries overlapping the visible window,
-// reading their lines from the cache.
+// Uses a two-pass approach: pass 1 takes the cached layout (line offsets per
+// entry), which renders every entry whose cache is stale via entryLineCount;
+// cached entries cost nothing. Pass 2 only assembles entries overlapping the
+// visible window, reading their lines from the cache.
 func (c *ChatComponent) Render(maxWidth int) []string {
 	if c.timeline == nil || len(*c.timeline) == 0 {
 		return nil
@@ -567,10 +567,9 @@ func diffLineMarker(line string) byte {
 }
 
 // previewLines returns the last maxLines lines from s for use as a dimmed
-// preview below collapsed tool entries. If s has 0 or 1 lines, it returns nil
-// (single-line results are already shown in the arrow summary). If s has 2-3
-// lines, all lines are returned. If more than maxLines, only the last maxLines
-// are returned.
+// preview below collapsed tool entries, with tabs expanded. It returns nil
+// when s is empty or has one line (a single-line result is already shown in
+// the arrow summary).
 func previewLines(s string, maxLines int) []string {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -653,7 +652,9 @@ func formatTurnStats(s *TurnStatsData) string {
 
 // extractToolArg parses the JSON input for a tool call and returns the most
 // relevant argument for display, with control characters removed. Known
-// fields: "command" (shell), "path" (read/write/edit), "task" (subagent). Falls back to shortSummary on parse failure or unknown tools.
+// fields: "command" (shell), "path" (read/write/edit), "task" (subagent),
+// "query" (web_search), "url" (web_fetch). Falls back to shortSummary on
+// parse failure or unknown tools.
 func extractToolArg(toolName, inputJSON string) string {
 	// JSON escapes such as \u001b decode to real control characters, so the
 	// decoded value is sanitized.

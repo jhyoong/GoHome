@@ -10,7 +10,8 @@ import (
 )
 
 // handleAgentEvent updates the relevant SessionView based on the event kind.
-// It returns a tea.Cmd (SpinnerTickCmd when the spinner starts, nil otherwise).
+// It returns the command to run next: the spinner tick, a delayed render
+// tick for throttled deltas, and the send of a dequeued message.
 func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 	ev := msg.Ev
 	sv := m.getOrCreateSession(msg.SessionID, 1)
@@ -324,7 +325,7 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 	// the spinner text, so child events never change the main view's text.
 	sv.activity.apply(ev, m.now())
 
-	// Spinner: start on sending/thinking/token delta, stop on completion/error.
+	// Spinner: start on sending/compacting/thinking/token delta, stop on run done.
 	switch ev.Kind {
 	case agent.EventSending, agent.EventCompacting, agent.EventThinkingDelta, agent.EventTokenDelta:
 		if !m.spinner.Active() {

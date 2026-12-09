@@ -39,8 +39,8 @@ func main() {
 
 	flag.Parse()
 
-	// Resolve home and cwd before any flag checks so they are available for
-	// both --version (trivial) and --config (needs cwd for project settings).
+	// Resolve home and cwd first. --version needs neither; --config and
+	// --show-system-prompt need cwd for the project settings.
 	userHome, err := os.UserHomeDir()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gohome: cannot determine home directory: %v\n", err)
@@ -192,7 +192,7 @@ func maskAPIKeys(s config.Settings) config.Settings {
 }
 
 // setupLogging configures the global slog logger to write JSON to
-// <home>/.gohome/logs/<YYYY-MM-DD>.log. Returns the open log file so the
+// <home>/logs/<YYYY-MM-DD>.log (home is ~/.gohome). Returns the open log file so the
 // caller can close it on shutdown. If GOHOME_DEBUG=1 the level is Debug.
 func setupLogging(home string) (*os.File, error) {
 	logDir := filepath.Join(home, "logs")

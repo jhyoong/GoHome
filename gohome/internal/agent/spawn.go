@@ -162,8 +162,8 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		ToolCallID:      child.ParentToolUseID,
 	})
 
-	// Persist spawn marker on the PARENT writer (ToolUseID left empty for v1;
-	// linkage is via ChildID + child.ParentID).
+	// Persist the spawn marker on the parent writer. The child file links
+	// back to the parent through its own ParentID.
 	if w := a.State.Writer(); w != nil {
 		w.Emit(session.SubagentSpawn{
 			ChildID: childID,

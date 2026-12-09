@@ -48,8 +48,8 @@ func NewEditor(width, termHeight int) *EditorComponent {
 
 // wrapLine splits a single logical line into visual rows that fit within width
 // terminal columns. It wraps at word boundaries (spaces) when possible, falling
-// back to character-boundary breaks for words wider than width. Uses
-// uniseg.StringWidth for correct wide-character handling.
+// back to character-boundary breaks for words wider than width. It works on
+// grapheme clusters, so wide characters count by their display width.
 func wrapLine(line string, logicalIdx int, width int) []visualRow {
 	if width < 1 {
 		width = 1
@@ -322,8 +322,8 @@ func renderCursorInRow(text string, localCol int) string {
 	return before + "\x1b[7m \x1b[0m"
 }
 
-// clampScroll is a legacy helper for callers that don't have the visual layout.
-// It builds the layout and delegates to clampScrollVisual.
+// clampScroll builds the visual layout for the current width and calls
+// clampScrollVisual with it.
 func (e *EditorComponent) clampScroll() {
 	rows := e.buildVisualLayout(e.width)
 	e.clampScrollVisual(rows, e.maxHeight())

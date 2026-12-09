@@ -93,7 +93,7 @@ func TestLoad_MergesGlobalAndProject(t *testing.T) {
 		t.Error("expected only-project model config to be present")
 	}
 
-	// Project defaultModel wins
+	// DefaultModel is kept (both files set the same value)
 	if merged.DefaultModel != "shared" {
 		t.Errorf("DefaultModel: got %q, want shared", merged.DefaultModel)
 	}

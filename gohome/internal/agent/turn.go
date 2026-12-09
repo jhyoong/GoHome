@@ -255,9 +255,9 @@ done:
 		}
 	}
 
-	// Build turn stats from usage and elapsed time. Forward usage and
-	// turn_done events regardless of content — the Run loop must always see
-	// EventTurnDone to know when to proceed.
+	// Build turn stats from usage and elapsed time. EventTurnDone is sent
+	// even when the assistant message was empty, so the frontend always
+	// sees the turn end.
 	var stats *TurnStats
 	if usage != nil {
 		stats = &TurnStats{

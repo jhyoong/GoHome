@@ -51,4 +51,5 @@ GOHOME_E2E_SEARXNG=http://<local-ip>:<port> go test -tags e2e ./gohome/test/e2e/
 | `TestE2EHeadlessMultiTurn` | Interactive headless -- JSONL input drives multi-turn conversation, verifies output |
 | `TestE2EInteractiveWithTools` | Interactive + tools -- multi-turn headless with read and write tools across turns |
 | `TestE2EAutoCompact` | Auto-compaction -- seeds long history, triggers compaction, verifies agent still responds |
+| `TestE2ECompactKeepsTask` | Compaction keeps the task -- a task given only before compaction is still carried out afterwards |
 | `TestE2EWebSearchSearXNG` | Web tools -- searches a local SearXNG for 1 to 3 hits, then fetches the first hit with web_fetch |

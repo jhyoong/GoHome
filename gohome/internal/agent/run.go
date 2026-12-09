@@ -73,7 +73,7 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 
 		// No tool calls: check for a pending steer before exiting.
 		if len(toolUseBlocks) == 0 {
-			// A cancel during compaction must not start another turn.
+			// A cancel after the turn ended must not start another turn.
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
@@ -97,7 +97,7 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 				steerText = a.drainSteer()
 			}
 
-			// Cancelled (during compaction or an earlier call): record a
+			// Cancelled (during the turn or an earlier call): record a
 			// skip result for each remaining call so history stays valid.
 			if ctx.Err() != nil {
 				resultBlocks = append(resultBlocks,

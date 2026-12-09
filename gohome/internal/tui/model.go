@@ -33,7 +33,7 @@ type TurnStatsData struct {
 
 // TimelineEntry is a single item in a session's conversation history.
 type TimelineEntry struct {
-	Kind        string // KindUser | KindAssistant | KindTool | KindNotice | KindStats
+	Kind        string // KindUser | KindAssistant | KindThinking | KindTool | KindNotice | KindStats
 	Text        string
 	ToolName    string
 	ToolUseID   string // LLM-assigned tool_use ID for matching results to calls
@@ -124,7 +124,7 @@ type SessionView struct {
 	viewCursor int
 	viewSaved  bool
 
-	// Context-fullness warning sentinels (Task 11.16).
+	// Set by checkContextWarnings so each context warning fires once per session.
 	warned80 bool
 	warned95 bool
 }
@@ -214,8 +214,8 @@ type Model struct {
 	// onAutoChange is called whenever the /auto command toggles AUTO mode.
 	onAutoChange func(bool)
 
-	// Context warning tracking per session (Task 11.16).
-	// warned80/warned95 are set in handleAgentEvent to fire once per session.
+	// contextNotice is the most recent context warning, shown on the
+	// notification line.
 	contextNotice string // most recent context warning for the notification line
 
 	// lastCtrlC records the time of the most recent Ctrl+C press.
@@ -379,7 +379,7 @@ func (m *Model) SetSettings(s config.Settings) { m.settings = s }
 func (m *Model) SetRenderThrottleMs(ms int)    { m.renderThrottleMs = ms }
 
 // ShowStartupWizard opens the config wizard as a modal overlay. Called from
-// main.go when no model configs exist, or to repair a settings file that
+// runTUI when no model configs exist, or to repair a settings file that
 // failed to load. onSave gets the saved path and the settings a repair
 // could not keep. onCancel (may be nil) runs after the wizard closes
 // without saving.
@@ -748,7 +748,7 @@ func typedText(msg tea.KeyPressMsg) string {
 }
 
 // AddTimelineEntry appends an entry to the named session's timeline.
-// It creates the session if it does not exist. Used in tests and by Update.
+// It creates the session if it does not exist.
 func (m *Model) AddTimelineEntry(sessionID string, e TimelineEntry) {
 	sv := m.getOrCreateSession(sessionID, 1)
 	sv.Timeline = append(sv.Timeline, e)

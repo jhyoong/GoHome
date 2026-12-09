@@ -117,7 +117,7 @@ func TestRead_ToolMeta(t *testing.T) {
 }
 
 func TestRead_RelativePath(t *testing.T) {
-	// Write a temp file in the temp dir, then verify we can reach it via absolute path.
+	// The path passed to the tool is absolute; the file is only named rel.txt.
 	dir := t.TempDir()
 	path := filepath.Join(dir, "rel.txt")
 	_ = os.WriteFile(path, []byte("hello\n"), 0644)

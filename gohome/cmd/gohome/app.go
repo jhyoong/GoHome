@@ -349,10 +349,10 @@ func (a *app) newGuard(fe guard.Frontend) *guard.Guard {
 // repairHint is added to a broken-settings error in headless mode.
 const repairHint = "run gohome without --prompt to repair it with the setup wizard"
 
-// startupDecision is what main does with the settings at start.
+// startupDecision is what newApp does with the settings at start.
 type startupDecision struct {
 	Settings config.Settings
-	// Repair is set when the global settings file is broken: main backs it
+	// Repair is set when the global settings file is broken: newApp backs it
 	// up and runs the setup wizard. Settings then holds the defaults plus
 	// the project file.
 	Repair  bool

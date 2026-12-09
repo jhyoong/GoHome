@@ -264,7 +264,7 @@ func TestE2EHeadlessToolCall(t *testing.T) {
 func TestE2EHeadlessMultiTurn(t *testing.T) {
 	cfg := loadE2EConfig(t)
 
-	// Prepare JSONL input: two user messages then exit.
+	// Prepare JSONL input: one user message then exit.
 	input := strings.Join([]string{
 		`{"type":"user_message","content":"What is 2+2? Reply with just the number."}`,
 		`{"type":"exit"}`,

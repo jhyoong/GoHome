@@ -6,7 +6,8 @@
 # API:    http://localhost:8080/v1/chat/completions
 
 # LFM3 needs llama.cpp build b11960 or newer. ":server" tracks the latest
-# CPU build; pin a specific build tag for reproducible CI.
+# CPU build; pin a specific build tag for reproducible runs. CI does not use
+# this image: the e2e tests and inference/denylist-test.sh run by hand.
 ARG LLAMA_IMAGE=ghcr.io/ggml-org/llama.cpp:server
 FROM ${LLAMA_IMAGE}
 
