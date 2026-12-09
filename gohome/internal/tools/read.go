@@ -97,14 +97,12 @@ func (rt ReadTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 		written++
 	}
 
-	content := sb.String()
-
 	// Mark the file as read in the session if one is present.
 	if s := SessionFrom(ctx); s != nil {
 		s.MarkRead(inp.Path)
 	}
 
-	return Result{Content: content}, nil
+	return Result{Content: sb.String()}, nil
 }
 
 // readLineCapped reads one line from r. The trailing "\n" and a trailing "\r"

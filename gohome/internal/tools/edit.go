@@ -88,12 +88,8 @@ func (et EditTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 		}, nil
 	}
 
-	var updated string
-	if replaceAll {
-		updated = strings.ReplaceAll(content, oldStr, newStr)
-	} else {
-		updated = strings.Replace(content, oldStr, newStr, 1)
-	}
+	// With one match, replacing all and replacing the first are the same.
+	updated := strings.ReplaceAll(content, oldStr, newStr)
 
 	if err := os.WriteFile(inp.Path, []byte(updated), 0644); err != nil {
 		return Result{IsError: true, Content: fmt.Sprintf("edit: cannot write %q: %v", inp.Path, err)}, nil
