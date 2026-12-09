@@ -106,8 +106,6 @@ type ConfigWizard struct {
 	textBuf    string
 	textApply  func(string) error // set while the step takes typed input
 	fromList   bool               // typed input was opened from the step's list
-	group      string
-	title      string
 	prompt     string
 	errMsg     string // shown under the prompt when a check or write fails
 	dropped    []string
@@ -188,7 +186,8 @@ func (w *ConfigWizard) back() {
 // current" item comes first. Picking wizardInput opens typed input with
 // textPrompt and textApply. Any other item runs apply, which may return an
 // error to stay on the step, and moves on.
-func (w *ConfigWizard) selectStep(items []SelectItem, apply func(string) error, textPrompt string, textApply func(string) error) {
+func (w *ConfigWizard) selectStep(prompt string, items []SelectItem, apply func(string) error, textPrompt string, textApply func(string) error) {
+	w.prompt = prompt
 	display, keep, hasKeep := w.keepFor(w.step)
 	if hasKeep {
 		items = append([]SelectItem{{Value: wizardKeep, Label: "Keep current: " + display}}, items...)
@@ -286,8 +285,7 @@ func hexColor(c color.Color) string {
 // value" first.
 func (w *ConfigWizard) textOnly(prompt string, set func(string) error) {
 	if _, _, ok := w.keepFor(w.step); ok {
-		w.prompt = prompt
-		w.selectStep([]SelectItem{{Value: wizardInput, Label: "Enter a new value"}}, nil, prompt, set)
+		w.selectStep(prompt, []SelectItem{{Value: wizardInput, Label: "Enter a new value"}}, nil, prompt, set)
 		return
 	}
 	w.openInput(prompt, set, false)
@@ -299,12 +297,10 @@ func (w *ConfigWizard) buildStep() {
 	w.textApply = nil
 	w.fromList = false
 	w.errMsg = ""
-	w.group, w.title = stepTitle(w.step)
 
 	switch w.step {
 	case wizardStepWire:
-		w.prompt = "Select wire format:"
-		w.selectStep([]SelectItem{
+		w.selectStep("Select wire format:", []SelectItem{
 			{Value: "anthropic", Label: "anthropic", Description: "Anthropic API format"},
 			{Value: "openai", Label: "openai", Description: "OpenAI-compatible format"},
 		}, func(v string) error { w.wire = v; return nil }, "", nil)
@@ -313,8 +309,7 @@ func (w *ConfigWizard) buildStep() {
 		w.textOnly("Enter base URL (e.g. https://api.anthropic.com):", func(v string) error { w.baseURL = v; return nil })
 
 	case wizardStepKeySource:
-		w.prompt = "How is your API key provided?"
-		w.selectStep([]SelectItem{
+		w.selectStep("How is your API key provided?", []SelectItem{
 			{Value: "env", Label: "Environment variable", Description: "read from an env var at runtime"},
 			{Value: "literal", Label: "Literal value", Description: "store the key directly in config"},
 			{Value: "none", Label: "No key", Description: "the server needs no key (local servers)"},
@@ -341,8 +336,7 @@ func (w *ConfigWizard) buildStep() {
 		})
 
 	case wizardStepMaxTokens:
-		w.prompt = "Max output tokens per turn:"
-		w.selectStep([]SelectItem{
+		w.selectStep("Max output tokens per turn:", []SelectItem{
 			{Value: wizardUnset, Label: fmt.Sprintf("Default (%d)", config.DefaultMaxTokens), Description: "leave maxTokens unset"},
 			{Value: wizardInput, Label: "Enter a number"},
 		}, func(string) error { w.maxTokens = 0; return nil },
@@ -356,11 +350,11 @@ func (w *ConfigWizard) buildStep() {
 			})
 
 	case wizardStepReasoningEffort:
-		w.prompt = "Reasoning effort (sent as output_config.effort):"
+		field := "output_config.effort"
 		if w.wire == string(config.WireOpenAI) {
-			w.prompt = "Reasoning effort (sent as reasoning_effort):"
+			field = "reasoning_effort"
 		}
-		w.selectStep([]SelectItem{
+		w.selectStep("Reasoning effort (sent as "+field+"):", []SelectItem{
 			{Value: wizardUnset, Label: "Not set", Description: "use the server default"},
 			{Value: "low", Label: "low"},
 			{Value: "medium", Label: "medium"},
@@ -368,23 +362,20 @@ func (w *ConfigWizard) buildStep() {
 		}, func(v string) error { w.reasoningEffort = unsetOr(v); return nil }, "", nil)
 
 	case wizardStepMaxTokensField:
-		w.prompt = "Request field for the output limit:"
-		w.selectStep([]SelectItem{
+		w.selectStep("Request field for the output limit:", []SelectItem{
 			{Value: wizardUnset, Label: "max_tokens (default)", Description: "most OpenAI-compatible servers"},
 			{Value: config.MaxTokensFieldMaxCompletionTokens, Label: config.MaxTokensFieldMaxCompletionTokens, Description: "newer OpenAI models"},
 		}, func(v string) error { w.maxTokensField = unsetOr(v); return nil }, "", nil)
 
 	case wizardStepThinking:
-		w.prompt = "Thinking mode:"
-		w.selectStep([]SelectItem{
+		w.selectStep("Thinking mode:", []SelectItem{
 			{Value: wizardUnset, Label: "adaptive (default)", Description: "the model decides how much to think"},
 			{Value: "budget", Label: "budget", Description: "a fixed thinking token budget"},
 			{Value: "off", Label: "off", Description: "no thinking"},
 		}, func(v string) error { w.thinking = unsetOr(v); return nil }, "", nil)
 
 	case wizardStepThinkingBudget:
-		w.prompt = "Thinking token budget:"
-		w.selectStep([]SelectItem{
+		w.selectStep("Thinking token budget:", []SelectItem{
 			{Value: wizardUnset, Label: fmt.Sprintf("Default (%d)", config.DefaultThinkingBudget), Description: "leave thinkingBudget unset"},
 			{Value: wizardInput, Label: "Enter a number"},
 		}, func(string) error {
@@ -406,8 +397,7 @@ func (w *ConfigWizard) buildStep() {
 		})
 
 	case wizardStepPromptCache:
-		w.prompt = "Prompt caching:"
-		w.selectStep([]SelectItem{
+		w.selectStep("Prompt caching:", []SelectItem{
 			{Value: "off", Label: "Off (default)"},
 			{Value: "on", Label: "On", Description: "cache the system prompt and history between turns"},
 		}, func(v string) error { w.promptCache = v == "on"; return nil }, "", nil)
@@ -416,15 +406,13 @@ func (w *ConfigWizard) buildStep() {
 		w.textOnly("Enter config name (key in modelConfig map, e.g. claude):", func(v string) error { w.configName = v; return nil })
 
 	case wizardStepSudoCache:
-		w.prompt = "Cache sudo password in memory for the session?"
-		w.selectStep([]SelectItem{
+		w.selectStep("Cache sudo password in memory for the session?", []SelectItem{
 			{Value: "no", Label: "No", Description: "ask for the password on every sudo command"},
 			{Value: "yes", Label: "Yes", Description: "ask once, reuse until gohome exits"},
 		}, func(v string) error { w.sudoCache = v == "yes"; return nil }, "", nil)
 
 	case wizardStepWebSearch:
-		w.prompt = "Web search:"
-		w.selectStep([]SelectItem{
+		w.selectStep("Web search:", []SelectItem{
 			{Value: "off", Label: "Off (default)", Description: "no web_search or web_fetch tools"},
 			{Value: "searxng", Label: "SearXNG", Description: "use your SearXNG instance"},
 		}, func(v string) error { w.webSearch = v == "searxng"; return nil }, "", nil)
@@ -439,20 +427,17 @@ func (w *ConfigWizard) buildStep() {
 		})
 
 	case wizardStepSystemPromptAppend:
-		w.prompt = "Extra instructions added to the end of the system prompt:"
-		w.selectStep([]SelectItem{
+		w.selectStep("Extra instructions added to the end of the system prompt:", []SelectItem{
 			{Value: wizardUnset, Label: "No extra instructions"},
 			{Value: wizardInput, Label: "Add instructions", Description: "one line, saved as systemPrompt.append"},
 		}, func(string) error { w.appendText = ""; return nil },
 			"Enter the instructions (one line):", func(v string) error { w.appendText = v; return nil })
 
 	case wizardStepThemeSelection:
-		w.prompt = "Selection colour (selected entries and list rows):"
-		w.selectStep(presetItems(style.DefaultSelection), func(v string) error { w.themeSelection = unsetOr(v); return nil }, "", nil)
+		w.selectStep("Selection colour (selected entries and list rows):", presetItems(style.DefaultSelection), func(v string) error { w.themeSelection = unsetOr(v); return nil }, "", nil)
 
 	case wizardStepThemeInlineCode:
-		w.prompt = "Inline code colour:"
-		w.selectStep(presetItems(style.DefaultInlineCodeHighlights), func(v string) error { w.themeInlineCode = unsetOr(v); return nil }, "", nil)
+		w.selectStep("Inline code colour:", presetItems(style.DefaultInlineCodeHighlights), func(v string) error { w.themeInlineCode = unsetOr(v); return nil }, "", nil)
 
 	case wizardStepConfirm:
 		w.rebuildConfirmStep()
@@ -509,12 +494,6 @@ var stepTitles = map[wizardStep][2]string{
 	wizardStepConfirm:            {"Confirm", "summary"},
 	wizardStepDenylistOffer:      {"Denylist", "shell commands"},
 	wizardStepDenylistDone:       {"Denylist", "shell commands"},
-}
-
-// stepTitle returns the group and title shown in the header.
-func stepTitle(s wizardStep) (group, title string) {
-	t := stepTitles[s]
-	return t[0], t[1]
 }
 
 func (w *ConfigWizard) rebuildConfirmStep() {
@@ -641,9 +620,10 @@ func (w *ConfigWizard) scaffoldDenylist() error {
 func (w *ConfigWizard) Render(width int) []string {
 	var lines []string
 	if confirm, i := w.stepIndex(wizardStepConfirm), w.stepIndex(w.step); i >= 0 && i <= confirm {
-		lines = append(lines, WrapText(fmt.Sprintf("Setup Wizard (step %d/%d) · %s: %s", i+1, confirm+1, w.group, w.title), width)...)
+		t := stepTitles[w.step]
+		lines = append(lines, WrapText(fmt.Sprintf("Setup Wizard (step %d/%d) · %s: %s", i+1, confirm+1, t[0], t[1]), width)...)
 	} else {
-		lines = append(lines, WrapText("Setup Wizard · "+w.group, width)...)
+		lines = append(lines, WrapText("Setup Wizard · "+stepTitles[w.step][0], width)...)
 	}
 	if r := w.opts.Repair; r != nil {
 		lines = append(lines, WrapText(fmt.Sprintf("Settings could not be loaded: %v", r.LoadErr), width)...)
