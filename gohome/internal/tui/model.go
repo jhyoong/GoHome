@@ -610,7 +610,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.spinnerTickCmd()
 		}
 
-	case approvalReqMsg:
+	case ApprovalReqMsg:
 		m.handleApprovalReq(msg)
 
 	case mouseHintExpiredMsg:

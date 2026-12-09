@@ -14,7 +14,7 @@ import (
 // the FIFO approval queue. A password-only request is answered
 // at once from the sudo password cache when caching is on and a password is
 // stored.
-func (m *Model) handleApprovalReq(msg approvalReqMsg) {
+func (m *Model) handleApprovalReq(msg ApprovalReqMsg) {
 	if m.replyFromCache(msg.Req, msg.Reply) {
 		return
 	}
@@ -293,10 +293,10 @@ func (m *Model) handleSudoPasswordKey(msg tea.KeyPressMsg) tea.Cmd {
 // attaching sudo password and pattern as appropriate.
 func (m *Model) buildApprovalDecision(outcome guard.ApprovalOutcome) guard.ApprovalDecision {
 	dec := guard.ApprovalDecision{Outcome: outcome}
-	if m.activeApproval != nil && m.activeApproval.needsSudo {
+	if m.activeApproval.needsSudo {
 		dec.SudoPassword = m.activeApproval.passwordInput.Value()
 	}
-	if outcome == guard.AllowAlways && m.activeApproval != nil {
+	if outcome == guard.AllowAlways {
 		dec.SavedPattern = m.activeApproval.pattern
 	}
 	return dec

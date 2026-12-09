@@ -215,7 +215,7 @@ func TestRestoreAfterResizeElsewhere(t *testing.T) {
 		t.Errorf("top entry after resize = %+v, want entry %d", got, saved.Entry)
 	}
 	total := m.chat.countLines(60)
-	if top := m.chat.ScrollTop(); top < 0 || top > total-m.chat.maxHeight {
+	if top := m.chat.scrollTop; top < 0 || top > total-m.chat.maxHeight {
 		t.Errorf("scrollTop %d out of bounds (total %d, height %d)", top, total, m.chat.maxHeight)
 	}
 }

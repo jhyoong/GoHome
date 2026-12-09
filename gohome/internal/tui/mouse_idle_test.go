@@ -68,7 +68,7 @@ func TestWheelEventsCombined(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	m.chat.DisableAutoScroll(m.winW)
 	m.chat.ScrollUp(30)
-	start := m.chat.ScrollTop()
+	start := m.chat.scrollTop
 
 	up := tea.MouseWheelMsg{Button: tea.MouseWheelUp}
 	_, cmd := m.Update(up)
@@ -80,22 +80,22 @@ func TestWheelEventsCombined(t *testing.T) {
 			t.Errorf("event %d should not schedule another flush", i+2)
 		}
 	}
-	if m.chat.ScrollTop() != start {
+	if m.chat.scrollTop != start {
 		t.Fatal("scroll must wait for the flush")
 	}
 	m.Update(wheelFlushMsg{})
-	if got := m.chat.ScrollTop(); got != start-9 {
+	if got := m.chat.scrollTop; got != start-9 {
 		t.Errorf("ScrollTop = %d, want %d", got, start-9)
 	}
 	if m.wheelDelta != 0 || m.wheelPending {
 		t.Error("flush must clear delta and pending")
 	}
 
-	before := m.chat.ScrollTop()
+	before := m.chat.scrollTop
 	m.Update(up)
 	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
 	m.Update(wheelFlushMsg{})
-	if got := m.chat.ScrollTop(); got != before {
+	if got := m.chat.scrollTop; got != before {
 		t.Errorf("up+down moved ScrollTop %d -> %d", before, got)
 	}
 }

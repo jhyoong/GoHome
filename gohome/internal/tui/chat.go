@@ -395,9 +395,6 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 	case KindUser:
 		// Live entries hold the raw typed or pasted text, so clean it here.
 		text := WrapText(sanitizeText(e.Text), contentW)
-		if len(text) == 0 {
-			text = []string{""}
-		}
 		for j, l := range text {
 			prefix := "  "
 			if j == 0 {

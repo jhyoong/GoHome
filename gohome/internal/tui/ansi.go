@@ -137,7 +137,7 @@ func HardWrapText(s string, maxWidth int) []string {
 			state.applyAll(chunk)
 			line := prefix + chunk
 			if state.active() {
-				line += ansiResetSeq
+				line += ansiReset
 			}
 			lines = append(lines, line)
 			if next == "" {
@@ -150,12 +150,10 @@ func HardWrapText(s string, maxWidth int) []string {
 	return lines
 }
 
-const ansiResetSeq = "\x1b[0m"
-
 // reapplyAfterReset turns seq back on after every reset in s. Lip Gloss ends
 // styled text with "\x1b[m", and the hand-written codes use "\x1b[0m".
 func reapplyAfterReset(s, seq string) string {
-	return strings.NewReplacer(ansiResetSeq, ansiResetSeq+seq, "\x1b[m", ansiResetSeq+seq).Replace(s)
+	return strings.NewReplacer(ansiReset, ansiReset+seq, "\x1b[m", ansiReset+seq).Replace(s)
 }
 
 // wrapSingleLine wraps a single line (no newlines) at word boundaries so each
@@ -220,7 +218,7 @@ func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState)
 	// new one with the active SGR state re-emitted.
 	flushLine := func() {
 		if state.active() {
-			currentLine.WriteString(ansiResetSeq)
+			currentLine.WriteString(ansiReset)
 		}
 		lines = append(lines, currentLine.String())
 		currentLine.Reset()
@@ -319,7 +317,7 @@ func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState)
 	// Flush the last line. Only reset if there's actual content (not just
 	// the SGR prefix).
 	if state.active() && len(StripAnsi(currentLine.String())) > 0 {
-		currentLine.WriteString(ansiResetSeq)
+		currentLine.WriteString(ansiReset)
 	}
 	lines = append(lines, currentLine.String())
 

@@ -273,20 +273,20 @@ func TestModelResizeKeepsTopEntry(t *testing.T) {
 		m.Update(wheelFlushMsg{})
 	}
 	m.View()
-	if m.Chat().IsAutoScroll() {
+	if m.chat.IsAutoScroll() {
 		t.Fatal("still auto-scrolling")
 	}
-	lay := m.Chat().lay
-	before, _ := lay.entryAt(m.Chat().scrollTop)
+	lay := m.chat.lay
+	before, _ := lay.entryAt(m.chat.scrollTop)
 
 	m.View() // plain re-render must not rebuild the layout
-	if m.Chat().lay != lay || m.Chat().lay.from != len(sv.Timeline) {
-		t.Errorf("layout rebuilt on same-width render (from=%d)", m.Chat().lay.from)
+	if m.chat.lay != lay || m.chat.lay.from != len(sv.Timeline) {
+		t.Errorf("layout rebuilt on same-width render (from=%d)", m.chat.lay.from)
 	}
 
 	m.Update(tea.WindowSizeMsg{Width: 60, Height: 24})
 	m.View()
-	after, _ := m.Chat().lay.entryAt(m.Chat().scrollTop)
+	after, _ := m.chat.lay.entryAt(m.chat.scrollTop)
 	if after != before {
 		t.Errorf("top entry %d -> %d after resize", before, after)
 	}

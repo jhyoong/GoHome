@@ -71,8 +71,8 @@ func TestPendingMessages_DrainCombines(t *testing.T) {
 	if last.Text != "fix tests\nupdate docs\nrun lint" {
 		t.Errorf("expected combined text, got %q", last.Text)
 	}
-	if len(m.GetPendingMessages()) != 0 {
-		t.Errorf("pending queue should be empty, got %d", len(m.GetPendingMessages()))
+	if len(m.pendingMessages) != 0 {
+		t.Errorf("pending queue should be empty, got %d", len(m.pendingMessages))
 	}
 }
 
@@ -84,7 +84,7 @@ func TestPendingMessages_CtrlD_PopsLast(t *testing.T) {
 
 	m.Update(ctrlDMsg())
 
-	got := m.GetPendingMessages()
+	got := m.pendingMessages
 	if len(got) != 2 {
 		t.Fatalf("expected 2 pending, got %d", len(got))
 	}

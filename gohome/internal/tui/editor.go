@@ -33,7 +33,6 @@ type EditorComponent struct {
 	termHeight int
 	desiredCol int // sticky visual column for Up/Down; -1 means unset
 	history    *History
-	browsing   bool
 }
 
 // NewEditor creates a new EditorComponent with the given dimensions.
@@ -212,26 +211,6 @@ func (e *EditorComponent) SetValue(s string) {
 	e.clampScroll()
 }
 
-// InsertRune inserts a rune at the current cursor position.
-func (e *EditorComponent) InsertRune(r rune) {
-	e.desiredCol = -1
-	if e.browsing {
-		e.history.StopBrowsing()
-		e.browsing = false
-	}
-	line := []rune(e.lines[e.cursorLine])
-	col := e.cursorCol
-	if col > len(line) {
-		col = len(line)
-	}
-	newLine := make([]rune, 0, len(line)+1)
-	newLine = append(newLine, line[:col]...)
-	newLine = append(newLine, r)
-	newLine = append(newLine, line[col:]...)
-	e.lines[e.cursorLine] = string(newLine)
-	e.cursorCol = e.snapToCluster(col + 1)
-}
-
 // snapToCluster moves col to the end of the grapheme cluster that contains
 // it on the cursor line, so an insert never leaves the cursor inside a cluster.
 func (e *EditorComponent) snapToCluster(col int) int {
@@ -244,10 +223,7 @@ func (e *EditorComponent) snapToCluster(col int) int {
 // InsertNewline splits the current line at the cursor position.
 func (e *EditorComponent) InsertNewline() {
 	e.desiredCol = -1
-	if e.browsing {
-		e.history.StopBrowsing()
-		e.browsing = false
-	}
+	e.history.StopBrowsing()
 	line := []rune(e.lines[e.cursorLine])
 	col := e.cursorCol
 	if col > len(line) {
@@ -272,18 +248,12 @@ func (e *EditorComponent) InsertNewline() {
 // newlines so multi-line pastes are handled correctly.
 func (e *EditorComponent) InsertText(s string) {
 	e.desiredCol = -1
-	if e.browsing {
-		e.history.StopBrowsing()
-		e.browsing = false
-	}
+	e.history.StopBrowsing()
 
 	s = strings.ReplaceAll(s, "\r", "")
 	s = strings.ReplaceAll(s, "\t", "    ")
 
 	parts := strings.Split(s, "\n")
-	if len(parts) == 0 {
-		return
-	}
 
 	line := []rune(e.lines[e.cursorLine])
 	col := e.cursorCol
@@ -433,10 +403,9 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		if vrIdx == 0 {
 			// History opens only from an empty editor or while browsing, so a
 			// draft keeps its cursor.
-			if e.browsing || e.Value() == "" {
-				if !e.browsing {
+			if e.history.Browsing() || e.Value() == "" {
+				if !e.history.Browsing() {
 					e.history.StartBrowsing(e.Value())
-					e.browsing = true
 				}
 				e.SetValue(e.history.Prev())
 			}
@@ -456,12 +425,8 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		rows := e.buildVisualLayout(e.width)
 		vrIdx := findVisualRow(rows, e.cursorLine, e.cursorCol)
 		if vrIdx >= len(rows)-1 {
-			if e.browsing {
-				next := e.history.Next()
-				e.SetValue(next)
-				if !e.history.Browsing() {
-					e.browsing = false
-				}
+			if e.history.Browsing() {
+				e.SetValue(e.history.Next())
 			}
 			e.desiredCol = -1
 		} else {
@@ -579,22 +544,21 @@ func (e *EditorComponent) HandlePaste(text string) {
 // AddHistory records submitted text for Up recall and ends any browsing.
 func (e *EditorComponent) AddHistory(text string) {
 	e.history.Add(text)
-	e.browsing = false
+	e.history.StopBrowsing()
 }
 
 // HistoryPrev recalls the previous submitted text. The first call saves the
 // current draft so HistoryNext can restore it.
 func (e *EditorComponent) HistoryPrev() {
-	if !e.browsing {
+	if !e.history.Browsing() {
 		e.history.StartBrowsing(e.Value())
-		e.browsing = true
 	}
 	e.SetValue(e.history.Prev())
 }
 
 // HistoryNext moves towards newer entries; past the newest it restores the draft.
 func (e *EditorComponent) HistoryNext() {
-	if e.browsing {
+	if e.history.Browsing() {
 		e.SetValue(e.history.Next())
 	}
 }

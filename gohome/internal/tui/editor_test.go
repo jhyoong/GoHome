@@ -20,8 +20,8 @@ func TestEditorRenderEmpty(t *testing.T) {
 
 func TestEditorRenderWithContent(t *testing.T) {
 	e := NewEditor(80, 24)
-	e.InsertRune('h')
-	e.InsertRune('i')
+	e.InsertText("h")
+	e.InsertText("i")
 	lines := e.Render(80)
 	joined := strings.Join(lines, "\n")
 	plain := StripAnsi(joined)
@@ -32,9 +32,9 @@ func TestEditorRenderWithContent(t *testing.T) {
 
 func TestEditorNewline(t *testing.T) {
 	e := NewEditor(80, 24)
-	e.InsertRune('a')
+	e.InsertText("a")
 	e.InsertNewline()
-	e.InsertRune('b')
+	e.InsertText("b")
 	val := e.Value()
 	if val != "a\nb" {
 		t.Errorf("Value() = %q, want %q", val, "a\nb")
@@ -47,7 +47,7 @@ func TestEditorDynamicHeight(t *testing.T) {
 		if i > 0 {
 			e.InsertNewline()
 		}
-		e.InsertRune('x')
+		e.InsertText("x")
 	}
 	lines := e.Render(80)
 	maxH := 9
@@ -74,8 +74,8 @@ func TestEditorInsertTextMultiLine(t *testing.T) {
 
 func TestEditorInsertTextAtCursor(t *testing.T) {
 	e := NewEditor(80, 24)
-	e.InsertRune('a')
-	e.InsertRune('b')
+	e.InsertText("a")
+	e.InsertText("b")
 	// cursor is after 'b', col=2
 	e.InsertText("X\nY")
 	// expected: "abX\nY"
@@ -157,7 +157,7 @@ func TestWrapLineEmpty(t *testing.T) {
 func TestEditorRenderWrapsLongLine(t *testing.T) {
 	e := NewEditor(20, 24)
 	for _, r := range "the quick brown fox jumps" {
-		e.InsertRune(r)
+		e.InsertText(string(r))
 	}
 	lines := e.Render(20)
 	// The text should be wrapped across multiple visual lines.
@@ -182,7 +182,7 @@ func TestEditorVisualRowNavigation(t *testing.T) {
 	e := NewEditor(15, 24)
 	// Type a line longer than width to trigger wrapping.
 	for _, r := range "hello world abcde" {
-		e.InsertRune(r)
+		e.InsertText(string(r))
 	}
 	// Cursor is at end of the text (logical line 0, col 17).
 	if e.cursorLine != 0 {
@@ -214,7 +214,7 @@ func TestEditorWrappedScrolling(t *testing.T) {
 			e.InsertNewline()
 		}
 		for _, r := range "abcdefghijklmno" {
-			e.InsertRune(r)
+			e.InsertText(string(r))
 		}
 	}
 	lines := e.Render(10)

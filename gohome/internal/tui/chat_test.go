@@ -274,7 +274,7 @@ func TestSmartAutoScroll_PreservesManualScroll(t *testing.T) {
 	// Simulate manual scroll up
 	c.DisableAutoScroll(80)
 	c.ScrollUp(5)
-	savedTop := c.ScrollTop()
+	savedTop := c.scrollTop
 
 	// Simulate what rebuildViewport does: SetTimeline + SetCursor
 	// In the new behavior, this should NOT reset scroll position
@@ -290,8 +290,8 @@ func TestSmartAutoScroll_PreservesManualScroll(t *testing.T) {
 		t.Errorf("expected max 10 lines, got %d", len(lines))
 	}
 	// scrollTop should be unchanged
-	if c.ScrollTop() != savedTop {
-		t.Errorf("scrollTop changed: got %d, want %d", c.ScrollTop(), savedTop)
+	if c.scrollTop != savedTop {
+		t.Errorf("scrollTop changed: got %d, want %d", c.scrollTop, savedTop)
 	}
 }
 
@@ -350,7 +350,7 @@ func TestMouseWheelUpScrollsTimeline(t *testing.T) {
 	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
 	m.Update(wheelFlushMsg{})
 
-	if m.Chat().IsAutoScroll() {
+	if m.chat.IsAutoScroll() {
 		t.Error("expected autoScroll to be false after mouse wheel up")
 	}
 }
@@ -374,7 +374,7 @@ func TestMouseWheelScrollsDuringApproval(t *testing.T) {
 	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
 	m.Update(wheelFlushMsg{})
 
-	if m.Chat().IsAutoScroll() {
+	if m.chat.IsAutoScroll() {
 		t.Error("expected autoScroll to be false after mouse wheel up during approval")
 	}
 }
@@ -400,7 +400,7 @@ func TestApprovalPgUpScrollsTimeline(t *testing.T) {
 	// PgUp should scroll the timeline, not be ignored.
 	m.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
 
-	if m.Chat().IsAutoScroll() {
+	if m.chat.IsAutoScroll() {
 		t.Error("expected autoScroll to be false after PgUp during approval")
 	}
 }

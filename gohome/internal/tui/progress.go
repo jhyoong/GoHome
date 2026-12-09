@@ -26,11 +26,7 @@ func barCells(used, total, width int) int {
 	if ratio > 1 {
 		ratio = 1
 	}
-	filled := int(ratio * float64(width))
-	if filled > width {
-		filled = width
-	}
-	return filled
+	return int(ratio * float64(width))
 }
 
 // progressBar renders a width-cell bar using filled/empty Unicode block chars.

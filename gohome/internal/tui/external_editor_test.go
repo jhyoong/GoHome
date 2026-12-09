@@ -20,7 +20,7 @@ func TestExternalEditorMsgSetsContent(t *testing.T) {
 
 func TestExternalEditorMsgWithError(t *testing.T) {
 	m := New(nil, "")
-	m.editor.InsertRune('x')
+	m.editor.InsertText("x")
 	// Simulate an error from the external editor.
 	msg := ExternalEditorMsg{Err: fmt.Errorf("editor crashed")}
 	m.Update(msg)
@@ -73,7 +73,7 @@ func TestCtrlEReachesEditorEndOfLine(t *testing.T) {
 	if cmd != nil {
 		t.Errorf("Ctrl+E should not open the external editor")
 	}
-	m.editor.InsertRune('x')
+	m.editor.InsertText("x")
 	if got := m.editor.Value(); got != "abcx" {
 		t.Errorf("editor value = %q, want %q", got, "abcx")
 	}

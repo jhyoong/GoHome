@@ -21,7 +21,7 @@ func fillBackground(line string, width int, bg lipgloss.Style) string {
 	if pad < 0 {
 		pad = 0
 	}
-	return seq + reapplyAfterReset(line, seq) + strings.Repeat(" ", pad) + ansiResetSeq
+	return seq + reapplyAfterReset(line, seq) + strings.Repeat(" ", pad) + ansiReset
 }
 
 // selectLines returns a copy of an entry's cached lines marked as selected:

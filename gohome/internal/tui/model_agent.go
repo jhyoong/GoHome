@@ -20,9 +20,6 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 	case agent.EventThinkingDelta:
 		m.appendDelta(sv, KindThinking, ev.ThinkingDelta)
 
-	case agent.EventThinkingDone:
-		// No-op: thinking entries remain visible inline.
-
 	case agent.EventTokenDelta:
 		m.appendDelta(sv, KindAssistant, ev.TextDelta)
 

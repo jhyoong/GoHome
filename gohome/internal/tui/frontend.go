@@ -159,7 +159,7 @@ func mergeDelta(pending []AgentEventMsg, msg AgentEventMsg) []AgentEventMsg {
 }
 
 // RequestApproval implements agent.Frontend and guard.Frontend.
-// It sends an approvalReqMsg to the Bubble Tea loop and blocks until the UI
+// It sends an ApprovalReqMsg to the Bubble Tea loop and blocks until the UI
 // resolves the prompt or ctx is cancelled.
 // If no program has been wired (f.prog == nil) it returns Deny immediately
 // rather than blocking until context cancellation.

@@ -23,7 +23,6 @@ const (
 	ansiItalic    = "\x1b[3m"
 	ansiUnderline = "\x1b[4m"
 	ansiDim       = "\x1b[2m"
-	ansiReverse   = "\x1b[7m"
 	ansiReset     = "\x1b[0m"
 	ansiCyan      = "\x1b[36m"
 )
@@ -62,9 +61,6 @@ func RenderMarkdown(source string, width int) []string {
 // renderNode walks an AST node and appends rendered lines to out.
 func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]string) {
 	switch n := node.(type) {
-
-	case *ast.Document:
-		renderChildren(n, src, width, bold, italic, out)
 
 	case *ast.Heading:
 		style := ansiCyan + ansiBold
@@ -141,10 +137,6 @@ func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]
 
 	case *ast.List:
 		renderList(n, src, width, bold, italic, out)
-
-	case *ast.ListItem:
-		// ListItem rendering is handled inside renderList
-		renderChildren(n, src, width, bold, italic, out)
 
 	case *ast.ThematicBreak:
 		*out = append(*out, ansiDim+strings.Repeat("─", max(width, 1))+ansiReset)
@@ -456,15 +448,6 @@ var (
 	highlightCache = make(map[string]string)
 	highlightKeys  []string // insertion order, oldest first
 )
-
-func init() {
-	if highlightStyle == nil {
-		highlightStyle = chromastyles.Fallback
-	}
-	if highlightFormatter == nil {
-		highlightFormatter = formatters.Fallback
-	}
-}
 
 // highlightCode applies chroma syntax highlighting to code, returning ANSI output.
 // Falls back to plain code if highlighting fails. Results are cached by
