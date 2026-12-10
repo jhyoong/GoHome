@@ -71,19 +71,20 @@ func (l *inputLoop) run(ctx context.Context) {
 
 // runOnce adds in to sess and runs the agent, or compacts sess for
 // agent.CompactRequest. The run gets its own context, which cancelRun
-// cancels.
+// cancels. It is set before the message is added, so a cancel while images
+// are attached also cancels the run; the message stays in the history.
 func (l *inputLoop) runOnce(ctx context.Context, sess *session.Session, in agent.UserInput) error {
-	compactOnly := in.Text == agent.CompactRequest
-	if !compactOnly {
-		l.a.AddUserMessage(sess, in)
-	}
-
 	runCtx, cancel := context.WithCancel(ctx)
 	l.setCancel(cancel)
 	defer func() {
 		l.setCancel(nil)
 		cancel()
 	}()
+
+	compactOnly := in.Text == agent.CompactRequest
+	if !compactOnly {
+		l.a.AddUserMessage(sess, in)
+	}
 
 	if compactOnly {
 		return l.a.CompactNow(runCtx, sess)

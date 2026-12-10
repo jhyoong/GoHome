@@ -87,6 +87,13 @@ func imageTokens(msgs []common.Message) int {
 	return n
 }
 
+// messageChars is the size of msgs in characters for the summary length
+// check: the text bytes plus 4 characters per image token, so a summary may
+// replace images.
+func messageChars(msgs []common.Message) int {
+	return messageBytes(msgs) + 4*imageTokens(msgs)
+}
+
 // blockImageTokens estimates the tokens of the images in b.
 func blockImageTokens(b common.Block) int {
 	n := 0
@@ -211,7 +218,7 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 	}
 
 	oldMessages := sess.History[prefixCount:splitIdx]
-	beforeChars := messageBytes(oldMessages)
+	beforeChars := messageChars(oldMessages)
 	beforeTokens := 0
 	for _, msg := range oldMessages {
 		for _, b := range msg.Content {

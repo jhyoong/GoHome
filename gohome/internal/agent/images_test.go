@@ -336,3 +336,29 @@ func TestSpawn_TaskImagePathStaysText(t *testing.T) {
 		t.Errorf("EventUserImages count = %d, want 0", n)
 	}
 }
+
+// TestCompact_ImageStretchAccepted checks that images count in the "summary
+// not shorter" check: a few hundred characters may replace a short text with
+// a large image.
+func TestCompact_ImageStretchAccepted(t *testing.T) {
+	summary := strings.Repeat("s", 300)
+	events := []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: summary},
+		{Kind: common.EventTurnDone, StopReason: "end_turn"},
+	}
+	fe := &fakeRecorder{}
+	a, sess, _ := newTestAgent(t, &llmtest.Client{Turns: [][]common.StreamEvent{events}}, fe)
+	ref := common.ImageRef{Path: "/s/x-images/0123456789abcdef.jpg", MediaType: "image/jpeg", Width: 1500, Height: 750, Source: "a.png"}
+	sess.History = chat("first", "reply", "see a.png", "ok", "third", "reply3", "fourth", "reply4")
+	sess.History[2].Content = append(sess.History[2].Content, common.Block{Kind: common.BlockImage, Image: &ref})
+
+	if err := a.compact(context.Background(), sess, false); err != nil {
+		t.Fatalf("compact: %v", err)
+	}
+	if n := fe.count(EventCompacted); n != 1 {
+		t.Fatalf("EventCompacted count = %d, want 1 (notices %q)", n, fe.notices())
+	}
+	if got := sess.History[2].Content[0].Text; got != session.CompactSummaryPrefix+summary {
+		t.Errorf("history[2] = %q, want the summary", got)
+	}
+}
