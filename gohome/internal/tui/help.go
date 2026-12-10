@@ -17,6 +17,7 @@ var helpLines = []string{
 	"  Enter         Submit input / toggle tool detail / open subagent",
 	"  Left          Back to parent session (empty input)",
 	"  Ctrl+Y        Copy selected entry to clipboard",
+	"  Ctrl+V/Alt+V  Paste image or copied files from clipboard",
 	"  Shift+Enter   Insert newline (Alt+Enter in every terminal)",
 	"  Tab           Autocomplete / confirm file search",
 	"  Esc           Close overlay / dismiss file search",

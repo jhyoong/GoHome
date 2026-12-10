@@ -1,0 +1,202 @@
+# Manual testing: PRs 86, 87 and 88
+
+Manual checks for `main` at `ac88e21`, which includes:
+
+- **#86** `refactor: move the TUI to Bubble Tea v2; paste, Shift+Enter, handler split` (items 57, 126, 128)
+- **#87** `fix: editor moves, deletes, wraps and draws the cursor by grapheme` (item 55)
+- **#88** `perf: incremental streaming render and merged deltas` (items 56, 98)
+
+The automated tests and the tmux live tests already passed on each branch. See `docs/reviews/2026-12-07-feat-bubbletea-v2-live-test.md` and `docs/reviews/2026-12-07-perf-streaming-render-live-test.md`. This file lists the checks that need a real terminal: Windows Terminal, iTerm2 and VS Code. It also includes a short check of the merged `main`, because #87 and #88 were tested only on their own branches.
+
+Numbers refer to items in `docs/FOLLOWUP_TASKS.md`.
+
+## Setup
+
+Build from `main` and run against a local endpoint (not a public cloud API):
+
+```sh
+git checkout main && git pull
+go build -ldflags "-X main.version=dev" -o bin/gohome ./gohome/cmd/gohome
+./bin/gohome --version      # expect "gohome dev (ac88e21)" or later, without "-dirty"
+./bin/gohome --model <local model>
+```
+
+On Windows, build `bin/gohome.exe` on the Windows machine with the same command. Do not use `-ldflags "-s -w"` (see AGENTS.md).
+
+Run each test in a throwaway project folder.
+
+## What changed
+
+### #86: Bubble Tea v2
+
+- The TUI uses `charm.land/bubbletea/v2`, `lipgloss/v2` and `bubbles/v2`. Keys are matched by name. The view now sets the alt screen and mouse mode.
+- Paste arrives as one paste event:
+  - In the approval prompt, paste goes to the focused field (shell pattern, steer text or sudo password). If no field is focused, the paste is dropped. It never reaches the editor and never submits.
+  - The `/resume`, `/model` and `/config` filters accept paste.
+  - Otherwise paste goes to the editor, and file search runs after it.
+  - CRLF and bare CR line endings become newlines.
+- Shift+Enter inserts a newline in terminals that report it. Alt+Enter still works everywhere.
+- The timeline cursor (Up/Down) skips entries that draw nothing (126).
+- `handleNormalKey`, `handleAgentEvent` and `handleSlashCommand` were split into smaller functions. This should not change behaviour.
+
+### #87: Editor graphemes
+
+- Left, Right, Backspace and Delete move over or delete one whole grapheme cluster: ZWJ emoji, skin tones, flags and combining marks.
+- Wrapping never splits a cluster across rows, and no row is wider than the editor.
+- The cursor covers the whole cluster. Up and Down land on a cluster boundary.
+
+### #88: Streaming render
+
+- Streamed text is built with `strings.Builder`.
+- Assistant markdown is rendered one top-level block at a time. A reply containing `]:` falls back to a full render.
+- Deltas for a session that is not focused reuse the last frame.
+- `Frontend` merges token and thinking deltas and sends them every 16 ms. Other events, including approval requests, send any waiting deltas first, so the order is kept.
+
+## Known issues (expected results, do not report as new)
+
+- **127:** after a pasted ESC, the editor hides the next character. `X<ESC>QQ Y` shows as `XQ Y`. The value sent to the model is complete.
+- **130:** Ctrl+Backspace on Windows Terminal opens help instead of deleting a word.
+- **131:** a skin-tone emoji can disappear from the screen in tmux at a narrow width (about 14 columns).
+- **129:** the windows/amd64 binary is about 230 KB below the 20 MB size guard. This is not a manual check, but keep it in mind before adding a dependency.
+
+## Test strings
+
+Use these for the paste and grapheme checks. Copy them to the clipboard with the commands below. Typing them by hand does not give the exact code points.
+
+| Name | Code points | Runes | Width |
+|---|---|---|---|
+| family | U+1F468 U+200D U+1F469 U+200D U+1F467 | 5 | 2 |
+| thumbs | U+1F44D U+1F3FD | 2 | 2 |
+| flag | U+1F1F8 U+1F1EC | 2 | 2 |
+| acute | `e` U+0301 | 2 | 1 |
+
+macOS (iTerm2, VS Code):
+
+```sh
+# The four test strings, space separated
+perl -CS -e 'print "ab\x{1F468}\x{200D}\x{1F469}\x{200D}\x{1F467}cd \x{1F44D}\x{1F3FD} \x{1F1F8}\x{1F1EC} e\x{301}f"' | pbcopy
+
+# Three lines, LF line endings
+printf 'line1\nline2\nline3' | pbcopy
+```
+
+Windows (PowerShell):
+
+```powershell
+# The four test strings, space separated
+$f = [char]::ConvertFromUtf32(0x1F468) + [char]0x200D + [char]::ConvertFromUtf32(0x1F469) + [char]0x200D + [char]::ConvertFromUtf32(0x1F467)
+$t = [char]::ConvertFromUtf32(0x1F44D) + [char]::ConvertFromUtf32(0x1F3FD)
+$g = [char]::ConvertFromUtf32(0x1F1F8) + [char]::ConvertFromUtf32(0x1F1EC)
+Set-Clipboard ("ab" + $f + "cd " + $t + " " + $g + " e" + [char]0x301 + "f")
+
+# Three lines, CRLF line endings
+Set-Clipboard "line1`r`nline2`r`nline3"
+
+# Text with an ESC byte (127)
+Set-Clipboard ("echo a" + [char]27 + "b tail")
+```
+
+## 1. Windows Terminal
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| W1 | Copy three lines from an editor (or use the CRLF command above) and paste into the gohome input. | One editor value with three lines. No submit. Closes 54. | |
+| W2 | Type a word, press Shift+Enter, type another word. | A new line in the editor. No submit. | |
+| W3 | Type with AltGr, for example AltGr+Q for `@` on a German layout. | The character appears in the editor. | |
+| W4 | Paste the ESC text from the PowerShell command. | The editor shows `echo a tail` (the `b` is missing, 127). No raw escape reaches the terminal and the screen is not corrupted. | |
+| W5 | Type a few words, then press Ctrl+Backspace. | Help opens (130). Record it if the result is different. | |
+| W6 | Paste the four test strings. Do G1 to G5 below. | Same as G1 to G5. | |
+
+## 2. Selection hint and mouse (iTerm2, Windows Terminal, VS Code)
+
+Run in each terminal and record the result per terminal.
+
+| # | Step | Expected |
+|---|---|---|
+| M1 | After one reply, click in the timeline. | The selection hint shows. |
+| M2 | Hold the modifier the hint names (Option on iTerm2, Shift on Windows Terminal and VS Code) and drag over text. | Text is selected and can be copied. |
+| M3 | Scroll the wheel up and down over the timeline. | The timeline scrolls. |
+| M4 | Run `/mouse` twice. | First notice: "Mouse tracking OFF (native text selection, no mouse scroll)". Second: "ON (wheel scrolls; hold Shift to select text)". With tracking off, a plain drag selects text. |
+
+| Check | iTerm2 | Windows Terminal | VS Code |
+|---|---|---|---|
+| M1 Selection hint on click | | | |
+| M2 Modifier plus drag selects | | | |
+| M3 Wheel scrolls | | | |
+| M4 `/mouse` off and on | | | |
+
+## 3. Editor graphemes (iTerm2, plus Windows Terminal as W6)
+
+Paste the four test strings into an empty editor.
+
+| # | Step | Expected | iTerm2 | Windows Terminal |
+|---|---|---|---|---|
+| G1 | Look at the editor line. | All four clusters are visible. The editor border is straight. | | |
+| G2 | Press Home or Ctrl+A, then Right one key at a time to the end. | Each press moves over one character or one whole cluster. The cursor never stops inside the family, thumbs or flag cluster, or between `e` and the accent. The cursor covers the whole cluster. | | |
+| G3 | From the end, press Backspace one key at a time. | Each press deletes one whole cluster. No half emoji, lone skin tone or single regional indicator letter is left behind. | | |
+| G4 | Paste again. Press Ctrl+A, then Delete one key at a time. | Same as G3, from the front. | | |
+| G5 | Make the window narrow (about 20 columns) and type `abcd` before the strings so a cluster lands at the wrap point. | No cluster is split across two rows. No row goes past the border. Note whether the thumbs emoji disappears (131). | | |
+| G6 | Type enough text to fill three rows. Move with Up and Down across rows with emoji. | The cursor lands on a cluster boundary on each row. | | |
+| G7 | Submit the strings as a prompt. | The user entry in the timeline shows the same text. | | |
+
+## 4. Paste routing (any terminal, iTerm2 preferred)
+
+| # | Step | Expected |
+|---|---|---|
+| P1 | Paste three lines into the editor. | One value with three lines. No submit. |
+| P2 | Ask the model to run a shell command that is not whitelisted (for example `ls -la`). At the approval prompt, paste text without focusing a field. | Nothing changes. The editor stays empty. Nothing is submitted. |
+| P3 | At the approval prompt, press `e` to edit the shell pattern, then paste. | The text goes into the pattern field only. |
+| P4 | At the approval prompt, press `4` (Deny and steer), then paste. | The text goes into the steer field only. |
+| P5 | Open `/resume`, paste part of a session name. Repeat with `/model` and `/config`. | The paste goes into the filter and the list is filtered. |
+| P6 | Paste `@gohome` into the editor (if the project has a `gohome` folder). | File search opens with results. |
+
+## 5. Keys and timeline (any terminal)
+
+| # | Step | Expected |
+|---|---|---|
+| K1 | Alt+Enter in the editor. | Newline, no submit. |
+| K2 | After a turn with tool calls, press Up and Down through the timeline. | The cursor never stops on an entry that shows nothing (126). |
+| K3 | On a tool entry press Enter. On a subagent entry press Enter, then Left with an empty editor. | Tool detail toggles. The subagent session opens, and Left returns to the parent. |
+| K4 | Ctrl+H, Esc. Ctrl+P and Ctrl+N. Ctrl+G. | Help opens and closes. Prompt history moves. The external editor opens and its text returns to the editor. |
+| K5 | Approval prompt: `1` (Allow once), `2` (Allow always, check the rule is saved), `3` (Deny and stop), `5` (Deny and continue), Esc, `v` on a long command. | Each works as the help says. |
+| K6 | During a turn: Ctrl+C once, then Esc Esc on a later turn. Shift+Tab. | The turn is cancelled. AUTO mode toggles in the status bar. |
+| K7 | `/model <other model>`, `/new`, `/resume`, `/tokens`, `/compact`, `/quit`. | Each works. After `/quit` no gohome process is left. |
+
+## 6. Streaming (iTerm2 preferred, then Windows Terminal)
+
+| # | Step | Expected |
+|---|---|---|
+| S1 | Ask for a long answer with no tools, for example "Write a guide of at least 20000 characters on Go error handling with code blocks, lists and tables." Watch it stream. | Text appears smoothly. No blank frames, no flicker, no frame that stops updating while text is still coming. Code blocks, lists and tables render correctly while streaming. |
+| S2 | When it finishes, compare the end of the screen with the end of the reply. Then quit and run `./bin/gohome --resume`. | The screen after `--resume` shows the same text and layout as the live view. |
+| S3 | Ask for a reply that uses reference-style links, for example "Use reference-style markdown links like `[Go][1]` with `[1]: https://go.dev` at the end." | The links render the same while streaming and after `--resume` (this reply uses the full render). |
+| S4 | Ask the model to call the subagent tool for a long answer. Approve it. Watch the main view, then press Ctrl+Right (Mac: Ctrl+Shift+Right) to focus the subagent. Switch back with Ctrl+Left. | The main view stays steady while the subagent streams in the background. The subagent view streams with no lost text. Switching views shows the latest text at once. |
+| S5 | Ask for a reply that streams some text and then runs a non-whitelisted shell command. | All streamed text before the tool call shows before the approval prompt. Nothing appears after the prompt that belongs before it. |
+| S6 | Use a model with thinking. Ask a question that needs reasoning. | The thinking entry streams, then the reply. Both are complete. |
+| S7 | During a long stream, press Ctrl+C twice to quit. | gohome exits at once. It does not hang or panic, and the terminal is restored. |
+
+## Results
+
+Record failures as new items in `docs/FOLLOWUP_TASKS.md`, or as notes on 54, 127, 130 and 131. When W1 passes, close 54. When the tables in sections 2 and 3 are filled in, remove the pending lines for them from `docs/TODO`.
+
+## 7. Clipboard paste (iTerm2 and Windows Terminal with PowerShell)
+
+Follow-up 163 and ADR-023. The key is Ctrl+V (macOS, Linux) or Alt+V (Windows, because Windows Terminal uses Ctrl+V itself). Records go in the two result columns.
+
+| # | Step | Expected | iTerm2 | Windows Terminal |
+|---|---|---|---|---|
+| C1 | Take a screenshot, then press Cmd+V (iTerm2) or Ctrl+V (Windows Terminal). | Record whether the terminal sends an empty paste (the path appears) or nothing happens. | | |
+| C2 | Take a screenshot, then press Ctrl+V (macOS) or Alt+V (Windows). | A path under `~/.gohome/clipboard/` appears at the cursor, ending in `.png`. | | |
+| C3 | Copy one file in Finder or Explorer, then press the gohome key. | The file's path appears, not an icon. | | |
+| C4 | Copy three files, one with a space in its name, then press the gohome key. | Three paths separated by spaces. The one with a space is quoted. | | |
+| C5 | Copy some text, then paste normally and press the gohome key. | Normal paste is unchanged. The gohome key shows `No image or file in clipboard`. | | |
+| C6 | Paste a screenshot, type a question, and send. | The chat shows `[image: <hash>.png WxH]`. | | |
+| C7 | (iTerm2) Take a screenshot, press Ctrl+V, then send. | The editor shows `~/.gohome/clipboard/<hash>.png`. After sending, the chat shows `[image: <hash>.png WxH]`. | | n/a |
+| C8 | After a paste, run `ls -ld ~/.gohome/clipboard`. Later, make a file in it older than 24 hours (`touch -t 202601010000 <file>`), then start gohome. | The folder exists with mode 0700. The old file is gone after the start. | | n/a |
+| C9 | (Windows) Capture the three DIB samples with the capture command: a Snipping Tool screenshot, a Print Screen capture, and an image with transparency. See `gohome/internal/clipboard/testdata/README.md`. | The sample files are saved in `testdata/`, and the skipped DIB tests then run. | n/a | |
+
+Linux (any terminal):
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| L1 | With `wl-paste` (Wayland) or `xclip` (X11) installed, copy an image, then press Ctrl+V. | A path under `~/.gohome/clipboard/` appears. | |
+| L2 | With neither `wl-paste` nor `xclip` installed, press Ctrl+V. | The status line shows `Clipboard needs wl-paste or xclip`. | |
