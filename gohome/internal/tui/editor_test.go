@@ -20,8 +20,8 @@ func TestEditorRenderEmpty(t *testing.T) {
 
 func TestEditorRenderWithContent(t *testing.T) {
 	e := NewEditor(80, 24)
-	e.InsertRune('h')
-	e.InsertRune('i')
+	e.InsertText("h")
+	e.InsertText("i")
 	lines := e.Render(80)
 	joined := strings.Join(lines, "\n")
 	plain := StripAnsi(joined)
@@ -30,14 +30,29 @@ func TestEditorRenderWithContent(t *testing.T) {
 	}
 }
 
-func TestEditorNewline(t *testing.T) {
-	e := NewEditor(80, 24)
-	e.InsertRune('a')
-	e.InsertNewline()
-	e.InsertRune('b')
-	val := e.Value()
-	if val != "a\nb" {
-		t.Errorf("Value() = %q, want %q", val, "a\nb")
+// Each row inserts the texts one after the other and checks the value.
+func TestEditorInsertText(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		inserts []string
+		want    string
+	}{
+		{"typed newline", []string{"a", "\n", "b"}, "a\nb"},
+		{"single line", []string{"hello"}, "hello"},
+		{"multi line", []string{"line1\nline2\nline3"}, "line1\nline2\nline3"},
+		{"at the cursor", []string{"a", "b", "X\nY"}, "abX\nY"},
+		{"strips carriage returns", []string{"line1\r\nline2\r\n"}, "line1\nline2\n"},
+		{"replaces a tab", []string{"a\tb"}, "a    b"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := NewEditor(80, 24)
+			for _, s := range c.inserts {
+				e.InsertText(s)
+			}
+			if got := e.Value(); got != c.want {
+				t.Errorf("Value() = %q, want %q", got, c.want)
+			}
+		})
 	}
 }
 
@@ -45,9 +60,9 @@ func TestEditorDynamicHeight(t *testing.T) {
 	e := NewEditor(80, 30)
 	for i := 0; i < 10; i++ {
 		if i > 0 {
-			e.InsertNewline()
+			e.InsertText("\n")
 		}
-		e.InsertRune('x')
+		e.InsertText("x")
 	}
 	lines := e.Render(80)
 	maxH := 9
@@ -56,108 +71,43 @@ func TestEditorDynamicHeight(t *testing.T) {
 	}
 }
 
-func TestEditorInsertTextSingleLine(t *testing.T) {
-	e := NewEditor(80, 24)
-	e.InsertText("hello")
-	if e.Value() != "hello" {
-		t.Errorf("Value() = %q, want %q", e.Value(), "hello")
-	}
-}
-
-func TestEditorInsertTextMultiLine(t *testing.T) {
-	e := NewEditor(80, 24)
-	e.InsertText("line1\nline2\nline3")
-	if e.Value() != "line1\nline2\nline3" {
-		t.Errorf("Value() = %q, want %q", e.Value(), "line1\nline2\nline3")
-	}
-}
-
-func TestEditorInsertTextAtCursor(t *testing.T) {
-	e := NewEditor(80, 24)
-	e.InsertRune('a')
-	e.InsertRune('b')
-	// cursor is after 'b', col=2
-	e.InsertText("X\nY")
-	// expected: "abX\nY"
-	want := "abX\nY"
-	if e.Value() != want {
-		t.Errorf("Value() = %q, want %q", e.Value(), want)
-	}
-}
-
-func TestEditorInsertTextStripsCarriageReturn(t *testing.T) {
-	e := NewEditor(80, 24)
-	e.InsertText("line1\r\nline2\r\n")
-	want := "line1\nline2\n"
-	if e.Value() != want {
-		t.Errorf("Value() = %q, want %q", e.Value(), want)
-	}
-}
-
-func TestEditorInsertTextReplacesTab(t *testing.T) {
-	e := NewEditor(80, 24)
-	e.InsertText("a\tb")
-	want := "a    b"
-	if e.Value() != want {
-		t.Errorf("Value() = %q, want %q", e.Value(), want)
-	}
-}
-
-func TestWrapLineShort(t *testing.T) {
-	rows := wrapLine("hello", 0, 20)
-	if len(rows) != 1 {
-		t.Fatalf("expected 1 row, got %d", len(rows))
-	}
-	if rows[0].runeLen != 5 {
-		t.Errorf("runeLen = %d, want 5", rows[0].runeLen)
-	}
-}
-
-func TestWrapLineExactWidth(t *testing.T) {
-	rows := wrapLine("12345", 0, 5)
-	if len(rows) != 1 {
-		t.Fatalf("expected 1 row, got %d", len(rows))
-	}
-}
-
-func TestWrapLineLongWord(t *testing.T) {
-	rows := wrapLine("abcdefghij", 0, 5)
-	if len(rows) != 2 {
-		t.Fatalf("expected 2 rows, got %d", len(rows))
-	}
-	if rows[0].runeLen != 5 {
-		t.Errorf("row 0 runeLen = %d, want 5", rows[0].runeLen)
-	}
-	if rows[1].startCol != 5 {
-		t.Errorf("row 1 startCol = %d, want 5", rows[1].startCol)
-	}
-}
-
-func TestWrapLineWordBoundary(t *testing.T) {
-	rows := wrapLine("hello world foo", 0, 12)
-	if len(rows) != 2 {
-		t.Fatalf("expected 2 rows, got %d", len(rows))
-	}
-	// "hello world " fits in 12, then "foo" on next row
-	if rows[0].runeLen != 12 {
-		t.Errorf("row 0 runeLen = %d, want 12", rows[0].runeLen)
-	}
-}
-
-func TestWrapLineEmpty(t *testing.T) {
-	rows := wrapLine("", 0, 20)
-	if len(rows) != 1 {
-		t.Fatalf("expected 1 row, got %d", len(rows))
-	}
-	if rows[0].runeLen != 0 {
-		t.Errorf("runeLen = %d, want 0", rows[0].runeLen)
+// Each row wraps one line and checks the row count, the rune length of row 0
+// and, when set, the start column of row 1.
+func TestWrapLine(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		text        string
+		width       int
+		rows        int
+		row0RuneLen int
+		row1Start   int // 0 means not checked
+	}{
+		{"short", "hello", 20, 1, 5, 0},
+		{"exact width", "12345", 5, 1, 5, 0},
+		{"long word", "abcdefghij", 5, 2, 5, 5},
+		// "hello world " fits in 12, then "foo" goes on the next row.
+		{"word boundary", "hello world foo", 12, 2, 12, 0},
+		{"empty", "", 20, 1, 0, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			rows := wrapLine(c.text, 0, c.width)
+			if len(rows) != c.rows {
+				t.Fatalf("expected %d rows, got %d", c.rows, len(rows))
+			}
+			if c.row0RuneLen != rows[0].runeLen {
+				t.Errorf("row 0 runeLen = %d, want %d", rows[0].runeLen, c.row0RuneLen)
+			}
+			if c.row1Start != 0 && rows[1].startCol != c.row1Start {
+				t.Errorf("row 1 startCol = %d, want %d", rows[1].startCol, c.row1Start)
+			}
+		})
 	}
 }
 
 func TestEditorRenderWrapsLongLine(t *testing.T) {
 	e := NewEditor(20, 24)
 	for _, r := range "the quick brown fox jumps" {
-		e.InsertRune(r)
+		e.InsertText(string(r))
 	}
 	lines := e.Render(20)
 	// The text should be wrapped across multiple visual lines.
@@ -182,7 +132,7 @@ func TestEditorVisualRowNavigation(t *testing.T) {
 	e := NewEditor(15, 24)
 	// Type a line longer than width to trigger wrapping.
 	for _, r := range "hello world abcde" {
-		e.InsertRune(r)
+		e.InsertText(string(r))
 	}
 	// Cursor is at end of the text (logical line 0, col 17).
 	if e.cursorLine != 0 {
@@ -211,10 +161,10 @@ func TestEditorWrappedScrolling(t *testing.T) {
 	// Insert enough text to create many visual rows.
 	for i := 0; i < 5; i++ {
 		if i > 0 {
-			e.InsertNewline()
+			e.InsertText("\n")
 		}
 		for _, r := range "abcdefghijklmno" {
-			e.InsertRune(r)
+			e.InsertText(string(r))
 		}
 	}
 	lines := e.Render(10)

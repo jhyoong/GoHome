@@ -50,12 +50,11 @@ func runTUI(a *app, yolo, auto bool) int {
 	// With the wizard pending there is no model yet; its save callback
 	// applies the saved model.
 	if !a.needsWizard {
-		contextWindow, err := applyModelConfig(state, a.cfgName, a.mc, a.client)
-		if err != nil {
+		if err := applyModelConfig(state, a.cfgName, a.mc, a.client); err != nil {
 			fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
 			return exitError
 		}
-		m.SetContextWindow(contextWindow)
+		m.SetContextWindow(a.mc.ContextWindow)
 	}
 	m.SetYolo(yolo)
 
@@ -80,7 +79,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	m.SetConfigName(a.cfgName)
 	if a.resumed {
 		m.LoadResumedSession(a.sess.ID, a.sess.History, loadChildren(a.home, a.cwd, a.sess.ID))
-		m.SetSessionUsage(a.sess.ID, a.sess.LastUsage, a.sess.TotalTokens)
+		m.SetSessionUsage(a.sess.ID, a.sess.LastUsage)
 	}
 
 	p := tea.NewProgram(m)
@@ -103,11 +102,11 @@ func runTUI(a *app, yolo, auto bool) int {
 			return newSession(state, a.home, a.cwd, a.created)
 		},
 		SetModel: func(name string) (string, int, error) {
-			mc, ctxWin, err := activateModel(state, settings, name)
+			mc, err := activateModel(state, settings, name)
 			if err != nil {
 				return "", 0, err
 			}
-			return mc.ModelName, ctxWin, nil
+			return mc.ModelName, mc.ContextWindow, nil
 		},
 		SystemPrompt: func() string { return promptView },
 		OpenConfig: func() (config.AnnotatedSettings, error) {
@@ -144,13 +143,11 @@ func runTUI(a *app, yolo, auto bool) int {
 	// the setup wizard before starting the agent loop.
 	repairSaved := false
 	if a.needsWizard {
-		opts := tui.WizardOptions{Path: a.globalPath, ProjectPath: a.projectPath, Current: a.repairCurrent, Repair: a.repair}
-		if a.repair == nil {
-			opts.Current, _ = config.ReadObject(a.globalPath)
-		}
+		current, _ := config.ReadObject(a.globalPath) // nil when not a JSON object
+		opts := tui.WizardOptions{Path: a.globalPath, ProjectPath: a.projectPath, Current: current, Repair: a.repair}
 		var onCancel func()
 		if a.repair != nil {
-			// Cancelling a repair exits with the load error, as before.
+			// Cancelling a repair exits with the load error.
 			onCancel = func() {
 				// This runs inside the update loop, and Quit sends to that
 				// loop, so it must not block here.
@@ -184,24 +181,20 @@ func runTUI(a *app, yolo, auto bool) int {
 				fail("Saved config is unusable", fmt.Errorf("model %q not found; run /config, then restart gohome", name))
 				return
 			}
-			mc, ctxWin, err := activateModel(state, settings, name)
+			mc, err := activateModel(state, settings, name)
 			if err != nil {
 				fail("Could not set up the model", err)
 				return
 			}
 			m.SetModelName(mc.ModelName)
 			m.SetConfigName(name)
-			m.SetContextWindow(ctxWin)
+			m.SetContextWindow(mc.ContextWindow)
 		}, onCancel)
 	}
 
 	// Agent driver goroutine: waits for user input and runs the agent.
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		loop.run(ctx)
-	}()
+	wg.Go(func() { loop.run(ctx) })
 
 	// Run TUI in the main goroutine (blocks until user quits or signal).
 	if _, err := p.Run(); err != nil {
@@ -215,12 +208,11 @@ func runTUI(a *app, yolo, auto bool) int {
 	wg.Wait()
 
 	state.Writer().Emit(session.SessionEnd{Reason: "user_quit"})
-	_ = closeWriter(state.Writer(), os.Stderr)
+	closeWriter(state.Writer(), os.Stderr)
 	a.created.removeBlank()
 
 	if a.logFile != nil {
 		slog.Info("gohome exiting")
-		_ = a.logFile.Close()
 	}
 	// Leaving a repair without saving (Esc, Cancel or Ctrl+C) exits with the
 	// load error.

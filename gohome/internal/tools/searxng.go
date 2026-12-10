@@ -72,11 +72,9 @@ func (s *SearXNG) Search(ctx context.Context, query string, n int) ([]SearchHit,
 		return nil, fmt.Errorf("searxng: decode response: %w", err)
 	}
 
-	hits := make([]SearchHit, 0, max(0, min(n, len(out.Results))))
-	for _, r := range out.Results {
-		if len(hits) >= n {
-			break
-		}
+	results := out.Results[:max(0, min(n, len(out.Results)))]
+	hits := make([]SearchHit, 0, len(results))
+	for _, r := range results {
 		hits = append(hits, SearchHit{
 			Title:   cleanText(r.Title),
 			URL:     cleanText(r.URL),

@@ -13,50 +13,44 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/openai"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
+	"github.com/jhyoong/GoHome/gohome/internal/tools/toolstest"
 )
 
-func TestParseVerdictSafe(t *testing.T) {
-	v, err := parseVerdict(`{"verdict":"safe","reason":"runs tests"}`)
-	if err != nil || !v.Safe {
-		t.Fatalf("got %+v, %v", v, err)
+func TestParseVerdict(t *testing.T) {
+	tests := []struct {
+		name       string
+		in         string
+		wantSafe   bool
+		wantReason string // checked when not empty
+	}{
+		{"safe", `{"verdict":"safe","reason":"runs tests"}`, true, "runs tests"},
+		{"dangerous", `{"verdict":"dangerous","reason":"wipes db"}`, false, "wipes db"},
+		{"fenced", "```json\n{\"verdict\":\"safe\",\"reason\":\"x\"}\n```", true, ""},
+		{"surrounding text", `Here you go: {"verdict":"dangerous","reason":"x"} done`, false, ""},
+		{"Safe", `{"verdict":"Safe","reason":"x"}`, true, ""},
+		{"SAFE", `{"verdict":"SAFE","reason":"x"}`, true, ""},
+		{"safe with spaces", `{"verdict":" safe ","reason":"x"}`, true, ""},
+		{"safe with tab and newline", `{"verdict":"\tSafe\n","reason":"x"}`, true, ""},
+		{"Dangerous", `{"verdict":"Dangerous","reason":"x"}`, false, ""},
+		{"DANGEROUS with space", `{"verdict":" DANGEROUS","reason":"x"}`, false, ""},
+		{"empty reason", `{"verdict":"dangerous"}`, false, "no reason given"},
 	}
-}
-
-func TestParseVerdictDangerous(t *testing.T) {
-	v, err := parseVerdict(`{"verdict":"dangerous","reason":"wipes db"}`)
-	if err != nil || v.Safe || v.Reason != "wipes db" {
-		t.Fatalf("got %+v, %v", v, err)
-	}
-}
-
-func TestParseVerdictFenced(t *testing.T) {
-	v, err := parseVerdict("```json\n{\"verdict\":\"safe\",\"reason\":\"x\"}\n```")
-	if err != nil || !v.Safe {
-		t.Fatalf("got %+v, %v", v, err)
-	}
-}
-
-func TestParseVerdictSurroundingText(t *testing.T) {
-	v, err := parseVerdict(`Here you go: {"verdict":"dangerous","reason":"x"} done`)
-	if err != nil || v.Safe {
-		t.Fatalf("got %+v, %v", v, err)
-	}
-}
-
-func TestParseVerdictCaseAndSpace(t *testing.T) {
-	for _, in := range []string{"Safe", "SAFE", " safe ", "\tSafe\n"} {
-		v, err := parseVerdict(`{"verdict":` + quote(in) + `,"reason":"x"}`)
-		if err != nil || !v.Safe {
-			t.Errorf("%q: got %+v, %v; want safe", in, v, err)
-		}
-	}
-	for _, in := range []string{"Dangerous", " DANGEROUS"} {
-		v, err := parseVerdict(`{"verdict":` + quote(in) + `,"reason":"x"}`)
-		if err != nil || v.Safe {
-			t.Errorf("%q: got %+v, %v; want dangerous", in, v, err)
-		}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v, err := parseVerdict(tt.in)
+			if err != nil {
+				t.Fatalf("parseVerdict(%q): %v", tt.in, err)
+			}
+			if v.Safe != tt.wantSafe {
+				t.Errorf("Safe = %v, want %v (%+v)", v.Safe, tt.wantSafe, v)
+			}
+			if tt.wantReason != "" && v.Reason != tt.wantReason {
+				t.Errorf("Reason = %q, want %q", v.Reason, tt.wantReason)
+			}
+		})
 	}
 }
 
@@ -65,13 +59,6 @@ func TestParseVerdictErrors(t *testing.T) {
 		if _, err := parseVerdict(in); err == nil {
 			t.Errorf("%q: expected error", in)
 		}
-	}
-}
-
-func TestParseVerdictEmptyReason(t *testing.T) {
-	v, err := parseVerdict(`{"verdict":"dangerous"}`)
-	if err != nil || v.Reason != "no reason given" {
-		t.Fatalf("got %+v, %v", v, err)
 	}
 }
 
@@ -150,44 +137,34 @@ func TestBuildUserMessageEscapesFrame(t *testing.T) {
 	}
 }
 
-// policyClient reports a retry policy and records the last request.
-type policyClient struct {
-	policy common.RetryPolicy
-	req    common.Request
-}
-
-func (c *policyClient) RetryPolicy() common.RetryPolicy { return c.policy }
-
-func (c *policyClient) Stream(_ context.Context, req common.Request) (<-chan common.StreamEvent, error) {
-	c.req = req
-	ch := make(chan common.StreamEvent, 1)
-	ch <- common.StreamEvent{Kind: common.EventTextDelta, TextDelta: `{"verdict":"safe","reason":"x"}`}
-	close(ch)
-	return ch, nil
+// safeClient answers every request with a safe verdict.
+func safeClient() *llmtest.Client {
+	return &llmtest.Client{Events: []common.StreamEvent{{Kind: common.EventTextDelta, TextDelta: `{"verdict":"safe","reason":"x"}`}}}
 }
 
 func TestClassifyReplacesRetryLimit(t *testing.T) {
-	client := &policyClient{policy: common.RetryPolicy{Mode: common.RetryModeExponential, MaxRetries: -1, Base: 500 * time.Millisecond, MaxDelay: 4 * time.Second}}
+	client := safeClient()
+	client.Retry = common.RetryPolicy{Mode: common.RetryModeExponential, MaxRetries: -1, Base: 500 * time.Millisecond, MaxDelay: 4 * time.Second}
 	c := New(func() (common.Client, string) { return client, "m" }, "/r", Options{MaxRetries: 2})
 	if _, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"})); err != nil {
 		t.Fatal(err)
 	}
-	want := client.policy
+	want := client.Retry
 	want.MaxRetries = 2
-	if client.req.Retry == nil || *client.req.Retry != want {
-		t.Errorf("request retry = %+v, want %+v", client.req.Retry, want)
+	if req := client.Last(); req.Retry == nil || *req.Retry != want {
+		t.Errorf("request retry = %+v, want %+v", req.Retry, want)
 	}
 }
 
 func TestClassifyUsesMaxTokensOption(t *testing.T) {
 	for _, tc := range []struct{ set, want int }{{0, config.DefaultAutoClassifierMaxTokens}, {4096, 4096}} {
-		client := &policyClient{}
+		client := safeClient()
 		c := New(func() (common.Client, string) { return client, "m" }, "/r", Options{MaxTokens: tc.set})
 		if _, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"})); err != nil {
 			t.Fatal(err)
 		}
-		if client.req.MaxTokens != tc.want {
-			t.Errorf("MaxTokens option %d: request max tokens = %d, want %d", tc.set, client.req.MaxTokens, tc.want)
+		if got := client.Last().MaxTokens; got != tc.want {
+			t.Errorf("MaxTokens option %d: request max tokens = %d, want %d", tc.set, got, tc.want)
 		}
 	}
 }
@@ -225,16 +202,9 @@ func TestClassifyCallerCancelKeepsContextError(t *testing.T) {
 	}
 }
 
-// errClient fails every request with err.
-type errClient struct{ err error }
-
-func (c errClient) Stream(context.Context, common.Request) (<-chan common.StreamEvent, error) {
-	return nil, c.err
-}
-
 func TestClassifyErrorNamesModel(t *testing.T) {
 	cause := errors.New("connection refused")
-	c := New(func() (common.Client, string) { return errClient{err: cause}, "local-x" }, "/r", Options{})
+	c := New(func() (common.Client, string) { return &llmtest.Client{Err: cause}, "local-x" }, "/r", Options{})
 	_, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"}))
 	if !errors.Is(err, cause) {
 		t.Fatalf("err = %v, want it to wrap the cause", err)
@@ -271,29 +241,20 @@ func TestClassifyOpenAIThinkingOffFlag(t *testing.T) {
 	}
 }
 
-// dirSession is a tools.SessionState with a fixed shell folder.
-type dirSession struct{ dir string }
-
-func (s *dirSession) MarkRead(string)     {}
-func (s *dirSession) HasRead(string) bool { return false }
-func (s *dirSession) CWD() string         { return "/r" }
-func (s *dirSession) Dir() string         { return s.dir }
-func (s *dirSession) SetDir(dir string)   { s.dir = dir }
-
 func TestClassifyUsesShellDir(t *testing.T) {
 	for _, tc := range []struct {
 		ctx  context.Context
 		want string
 	}{
 		{context.Background(), "Working directory: /r\n"},
-		{tools.WithSession(context.Background(), &dirSession{dir: "/r/sub"}), "Working directory: /r/sub\n"},
+		{tools.WithSession(context.Background(), toolstest.NewSession("/r", "/r/sub")), "Working directory: /r/sub\n"},
 	} {
-		client := &policyClient{}
+		client := safeClient()
 		c := New(func() (common.Client, string) { return client, "m" }, "/r", Options{})
 		if _, err := c.Classify(tc.ctx, "shell", mustJSON(t, map[string]string{"command": "ls"})); err != nil {
 			t.Fatal(err)
 		}
-		if got := client.req.Messages[0].Content[0].Text; !strings.HasPrefix(got, tc.want) {
+		if got := client.Last().Messages[0].Content[0].Text; !strings.HasPrefix(got, tc.want) {
 			t.Errorf("message = %q, want prefix %q", got, tc.want)
 		}
 	}

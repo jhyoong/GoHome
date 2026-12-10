@@ -42,7 +42,7 @@ func TestAutoDenylistWins(t *testing.T) {
 	fc := &fakeClassifier{verdict: Verdict{Safe: true}}
 	g := autoGuard(t, emptyWhitelist(t), dl, fe, fc)
 
-	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("rm -rf /"))
+	dec, err := g.Check(context.Background(), "s", "shell", shellInput("rm -rf /"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestAutoWhitelistSkipsClassifier(t *testing.T) {
 	fc := &fakeClassifier{verdict: Verdict{Safe: false, Reason: "x"}}
 	g := autoGuard(t, whitelistWith(t, nil, []string{"^ls"}), nil, fe, fc)
 
-	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("ls -la"))
+	dec, err := g.Check(context.Background(), "s", "shell", shellInput("ls -la"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestAutoSafeAllows(t *testing.T) {
 	fc := &fakeClassifier{verdict: Verdict{Safe: true, Reason: "runs tests"}}
 	g := autoGuard(t, emptyWhitelist(t), nil, fe, fc)
 
-	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("go test ./..."))
+	dec, err := g.Check(context.Background(), "s", "shell", shellInput("go test ./..."))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,14 +115,14 @@ func TestAutoDangerousPrompts(t *testing.T) {
 	fc := &fakeClassifier{verdict: Verdict{Safe: false, Reason: "drops the database"}}
 	g := autoGuard(t, emptyWhitelist(t), nil, fe, fc)
 
-	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("dropdb prod"))
+	dec, err := g.Check(context.Background(), "s", "shell", shellInput("dropdb prod"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !fe.called || fe.lastReq.AutoReason != "drops the database" || fe.lastReq.AutoError != "" {
 		t.Errorf("frontend called=%v AutoReason=%q AutoError=%q", fe.called, fe.lastReq.AutoReason, fe.lastReq.AutoError)
 	}
-	// A flagged call gets no suggested pattern (follow-up 78).
+	// A flagged call gets no suggested pattern.
 	if fe.lastReq.SuggestedPattern != "" {
 		t.Errorf("SuggestedPattern = %q, want empty for a flagged call", fe.lastReq.SuggestedPattern)
 	}
@@ -151,7 +151,7 @@ func TestAutoClassifierErrorPrompts(t *testing.T) {
 	fc := &fakeClassifier{err: errors.New("timeout")}
 	g := autoGuard(t, emptyWhitelist(t), nil, fe, fc)
 
-	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("make deploy"))
+	dec, err := g.Check(context.Background(), "s", "shell", shellInput("make deploy"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestAutoNilClassifierPrompts(t *testing.T) {
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}
 	g := autoGuard(t, emptyWhitelist(t), nil, fe, nil)
 
-	if _, err := g.Check(context.Background(), "s", "shell", bashCmd("make")); err != nil {
+	if _, err := g.Check(context.Background(), "s", "shell", shellInput("make")); err != nil {
 		t.Fatal(err)
 	}
 	if !fe.called || fe.lastReq.AutoError != "no classifier configured" {
@@ -185,7 +185,7 @@ func TestAutoSafeSudoAsksPassword(t *testing.T) {
 	fc := &fakeClassifier{verdict: Verdict{Safe: true}}
 	g := autoGuard(t, emptyWhitelist(t), nil, fe, fc)
 
-	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("sudo apt update"))
+	dec, err := g.Check(context.Background(), "s", "shell", shellInput("sudo apt update"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +204,7 @@ func TestAutoCancelledContextNoPrompt(t *testing.T) {
 	fc := &fakeClassifier{cancel: cancel}
 	g := autoGuard(t, emptyWhitelist(t), nil, fe, fc)
 
-	_, err := g.Check(ctx, "s", "shell", bashCmd("make"))
+	_, err := g.Check(ctx, "s", "shell", shellInput("make"))
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("err: got %v, want context.Canceled", err)
 	}
@@ -216,16 +216,23 @@ func TestAutoCancelledContextNoPrompt(t *testing.T) {
 func TestAutoYoloMutuallyExclusive(t *testing.T) {
 	g := NewGuard(emptyWhitelist(t), &fakeFrontend{}, nil)
 	g.SetAuto(true)
+	if g.yolo.Load() {
+		t.Error("yolo should be off initially")
+	}
 	g.SetYolo(true)
+	if !g.yolo.Load() {
+		t.Error("SetYolo(true) should set yolo")
+	}
 	if g.Auto() {
 		t.Error("SetYolo(true) should clear auto")
 	}
 	g.SetAuto(true)
-	if g.Yolo() {
+	if g.yolo.Load() {
 		t.Error("SetAuto(true) should clear yolo")
 	}
+	g.SetYolo(false)
 	g.SetAuto(false)
-	if g.Auto() || g.Yolo() {
+	if g.Auto() || g.yolo.Load() {
 		t.Error("both should be off")
 	}
 }
@@ -236,7 +243,7 @@ func TestAutoOffNoClassifier(t *testing.T) {
 	g := NewGuard(emptyWhitelist(t), fe, nil)
 	g.SetClassifier(fc)
 
-	if _, err := g.Check(context.Background(), "s", "shell", bashCmd("make")); err != nil {
+	if _, err := g.Check(context.Background(), "s", "shell", shellInput("make")); err != nil {
 		t.Fatal(err)
 	}
 	if fc.calls != 0 {
@@ -295,7 +302,7 @@ func TestAutoTurnedOffDuringClassifierPrompts(t *testing.T) {
 		g := autoGuard(t, emptyWhitelist(t), nil, fe, nil)
 		g.SetClassifier(&offClassifier{g: g, verdict: v})
 
-		dec, err := g.Check(context.Background(), "s", "shell", bashCmd("make"))
+		dec, err := g.Check(context.Background(), "s", "shell", shellInput("make"))
 		if err != nil {
 			t.Fatal(err)
 		}

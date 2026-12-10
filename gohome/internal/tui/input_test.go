@@ -11,8 +11,7 @@ import (
 // startRun submits a message so the main run is in flight.
 func startRun(t *testing.T) *Model {
 	t.Helper()
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	typeRunes(m, "go")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !m.runActive() {
@@ -81,8 +80,7 @@ func TestSpinnerHintMentionsDoubleEsc(t *testing.T) {
 }
 
 func TestUnknownSlashInputIsSentAsMessage(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	typeRunes(m, "/usr/bin/python3 crashes, why?")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
@@ -96,8 +94,7 @@ func TestUnknownSlashInputIsSentAsMessage(t *testing.T) {
 }
 
 func TestDownToLastEntryResumesAutoScroll(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	for i := 0; i < 5; i++ {
 		m.AddTimelineEntry("main", TimelineEntry{Kind: KindNotice, Text: "n"})
 	}
@@ -117,8 +114,7 @@ func TestDownToLastEntryResumesAutoScroll(t *testing.T) {
 }
 
 func TestPromptHistoryRecall(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	for _, s := range []string{"first", "second"} {
 		typeRunes(m, s)
 		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -159,8 +155,7 @@ func TestHistoryPrevWithoutBrowsingReturnsDraft(t *testing.T) {
 }
 
 func TestCancelWhenIdle(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	before := len(m.mainSession().Timeline)
 	typeRunes(m, "/cancel")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -174,8 +169,7 @@ func TestCancelWhenIdle(t *testing.T) {
 }
 
 func TestCtrlPCtrlNPromptHistory(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	for _, s := range []string{"first", "second"} {
 		typeRunes(m, s)
 		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -202,8 +196,7 @@ func TestCtrlPCtrlNPromptHistory(t *testing.T) {
 }
 
 func TestDownResumesAutoScrollWithTrailingEmptyEntry(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	for i := 0; i < 5; i++ {
 		m.AddTimelineEntry("main", TimelineEntry{Kind: KindNotice, Text: "n"})
 	}

@@ -2,6 +2,8 @@ package tui
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
@@ -62,9 +64,7 @@ func (w *ConfigWizard) entryValues() map[string]any {
 // fields the wizard does not own are kept.
 func (w *ConfigWizard) buildObject(base map[string]json.RawMessage) map[string]json.RawMessage {
 	obj := make(map[string]json.RawMessage, len(base))
-	for k, v := range base {
-		obj[k] = v
-	}
+	maps.Copy(obj, base)
 	editObject(obj, "modelConfig", func(models map[string]json.RawMessage) {
 		editObject(models, w.configName, func(e map[string]json.RawMessage) {
 			for _, k := range w.entryOwned() {
@@ -143,11 +143,7 @@ func (w *ConfigWizard) ownedPath(p []string) bool {
 		}
 	case 3:
 		if p[0] == "modelConfig" && p[1] == w.configName {
-			for _, f := range w.entryOwned() {
-				if p[2] == f {
-					return true
-				}
-			}
+			return slices.Contains(w.entryOwned(), p[2])
 		}
 	}
 	return false

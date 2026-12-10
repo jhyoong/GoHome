@@ -14,7 +14,7 @@ import (
 // the FIFO approval queue. A password-only request is answered
 // at once from the sudo password cache when caching is on and a password is
 // stored.
-func (m *Model) handleApprovalReq(msg approvalReqMsg) {
+func (m *Model) handleApprovalReq(msg ApprovalReqMsg) {
 	if m.replyFromCache(msg.Req, msg.Reply) {
 		return
 	}
@@ -34,31 +34,27 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 	if ap.sudoStage {
 		return m.handleSudoPasswordKey(msg)
 	}
-	var cmds []tea.Cmd
 
-	// --- steer sub-mode ---
 	if ap.steering {
 		switch msg.String() {
 		case "enter":
 			steer := strings.TrimSpace(ap.steerInput.Value())
-			cmds = append(cmds, m.resolveApproval(guard.ApprovalDecision{
+			return m.resolveApproval(guard.ApprovalDecision{
 				Outcome:      guard.DenySteer,
 				SteerMessage: steer,
-			}))
+			})
 		case "esc":
 			// Cancel steer, return to approval menu.
 			ap.steering = false
 			ap.steerInput.SetValue("")
 			ap.steerInput.Blur()
-		default:
-			var tiCmd tea.Cmd
-			ap.steerInput, tiCmd = ap.steerInput.Update(msg)
-			cmds = append(cmds, tiCmd)
+			return nil
 		}
-		return tea.Batch(cmds...)
+		var cmd tea.Cmd
+		ap.steerInput, cmd = ap.steerInput.Update(msg)
+		return cmd
 	}
 
-	// --- pattern edit sub-mode ---
 	if ap.editing {
 		switch msg.String() {
 		case "enter":
@@ -87,29 +83,28 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 			ap.pattern = ap.patternInput.Value()
 			ap.editing = false
 			ap.patternInput.Blur()
+			return nil
 		case "esc":
 			// Revert: restore original pattern, exit edit mode.
 			ap.patternInput.SetValue(ap.pattern)
 			ap.patternErr = ""
 			ap.editing = false
 			ap.patternInput.Blur()
-		default:
-			ap.patternErr = ""
-			var tiCmd tea.Cmd
-			ap.patternInput, tiCmd = ap.patternInput.Update(msg)
-			cmds = append(cmds, tiCmd)
+			return nil
 		}
-		return tea.Batch(cmds...)
+		ap.patternErr = ""
+		var cmd tea.Cmd
+		ap.patternInput, cmd = ap.patternInput.Update(msg)
+		return cmd
 	}
 
 	// PgUp/PgDown scroll an expanded summary that does not fit, otherwise
 	// the timeline.
 	if m.scrollApprovalSummary(msg) || m.scrollApprovalPage(msg) {
-		return tea.Batch(cmds...)
+		return nil
 	}
 
-	// --- top-level approval menu ---
-	switch key := msg.String(); {
+	switch key, r := msg.String(), keyRune(msg); {
 	case key == "up":
 		ap.patternErr = ""
 		if ap.selected > 0 {
@@ -121,41 +116,41 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 			ap.selected++
 		}
 	case key == "enter":
-		switch ap.selected {
-		case 0:
-			cmds = append(cmds, m.allowApproval(guard.AllowOnce))
-		case 1:
-			cmds = append(cmds, m.allowApproval(guard.AllowAlways))
-		case 2:
-			cmds = append(cmds, m.resolveApproval(guard.ApprovalDecision{Outcome: guard.Deny}))
-		case 3:
-			ap.steering = true
-			ap.steerInput.Focus()
-		case 4:
-			cmds = append(cmds, m.resolveApproval(guard.ApprovalDecision{Outcome: guard.DenyContinue}))
-		}
+		return m.chooseApprovalOption(ap.selected)
 	case key == "esc":
-		cmds = append(cmds, m.resolveApproval(guard.ApprovalDecision{Outcome: guard.Deny}))
-	case keyRune(msg) == '1':
-		cmds = append(cmds, m.allowApproval(guard.AllowOnce))
-	case keyRune(msg) == '2':
-		cmds = append(cmds, m.allowApproval(guard.AllowAlways))
-	case keyRune(msg) == '3':
-		cmds = append(cmds, m.resolveApproval(guard.ApprovalDecision{Outcome: guard.Deny}))
-	case keyRune(msg) == '4':
-		ap.steering = true
-		ap.steerInput.Focus()
-	case keyRune(msg) == '5':
-		cmds = append(cmds, m.resolveApproval(guard.ApprovalDecision{Outcome: guard.DenyContinue}))
-	case keyRune(msg) == 'v' || keyRune(msg) == 'V':
+		return m.resolveApproval(guard.ApprovalDecision{Outcome: guard.Deny})
+	case r >= '1' && r <= '5':
+		return m.chooseApprovalOption(int(r - '1'))
+	case r == 'v' || r == 'V':
 		ap.expandedSummary = !ap.expandedSummary
-	case keyRune(msg) == 'e' && !ap.needsSudo && (ap.req.Tool == "shell" || ap.req.Tool == "web_fetch"):
+	case r == 'e' && !ap.needsSudo && (ap.req.Tool == "shell" || ap.req.Tool == "web_fetch"):
 		ap.editing = true
 		ap.patternInput.SetValue(ap.pattern)
 		ap.patternInput.Focus()
 		ap.patternInput.CursorEnd()
 	}
-	return tea.Batch(cmds...)
+	return nil
+}
+
+// chooseApprovalOption acts on menu option i: 0 Allow once, 1 Allow always,
+// 2 Deny and stop, 3 Deny and steer (opens the steer field), 4 Deny and
+// continue.
+func (m *Model) chooseApprovalOption(i int) tea.Cmd {
+	ap := m.activeApproval
+	switch i {
+	case 0:
+		return m.allowApproval(guard.AllowOnce)
+	case 1:
+		return m.allowApproval(guard.AllowAlways)
+	case 2:
+		return m.resolveApproval(guard.ApprovalDecision{Outcome: guard.Deny})
+	case 3:
+		ap.steering = true
+		ap.steerInput.Focus()
+	case 4:
+		return m.resolveApproval(guard.ApprovalDecision{Outcome: guard.DenyContinue})
+	}
+	return nil
 }
 
 // scrollApprovalSummary scrolls an expanded summary that is taller than the
@@ -184,17 +179,7 @@ func (m *Model) scrollApprovalPage(msg tea.KeyPressMsg) bool {
 	if key != "pgup" && key != "pgdown" {
 		return false
 	}
-	scrollAmt := m.chat.maxHeight / 2
-	if scrollAmt < 1 {
-		scrollAmt = 1
-	}
-	m.chat.DisableAutoScroll(m.winW)
-	if key == "pgup" {
-		m.chat.ScrollUp(scrollAmt)
-	} else {
-		m.chat.ScrollDown(scrollAmt)
-		m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
-	}
+	m.scrollPage(key == "pgdown")
 	return true
 }
 
@@ -293,10 +278,10 @@ func (m *Model) handleSudoPasswordKey(msg tea.KeyPressMsg) tea.Cmd {
 // attaching sudo password and pattern as appropriate.
 func (m *Model) buildApprovalDecision(outcome guard.ApprovalOutcome) guard.ApprovalDecision {
 	dec := guard.ApprovalDecision{Outcome: outcome}
-	if m.activeApproval != nil && m.activeApproval.needsSudo {
+	if m.activeApproval.needsSudo {
 		dec.SudoPassword = m.activeApproval.passwordInput.Value()
 	}
-	if outcome == guard.AllowAlways && m.activeApproval != nil {
+	if outcome == guard.AllowAlways {
 		dec.SavedPattern = m.activeApproval.pattern
 	}
 	return dec
@@ -316,14 +301,13 @@ func (m *Model) resolveApproval(dec guard.ApprovalDecision) tea.Cmd {
 	m.activeApproval = nil
 	m.promoteApproval()
 
-	var cmds []tea.Cmd
-	if m.activeApproval == nil && (dec.Outcome == guard.AllowOnce || dec.Outcome == guard.AllowAlways) {
-		m.setActivity(reqSession, "Processing")
-		m.spinner.Start("") // the text comes from the activity
-		m.spinner.SetOnCancel(m.cancelRun)
-		cmds = append(cmds, m.spinnerTickCmd())
+	if m.activeApproval != nil || (dec.Outcome != guard.AllowOnce && dec.Outcome != guard.AllowAlways) {
+		return nil
 	}
-	return tea.Batch(cmds...)
+	m.setActivity(reqSession, "Processing")
+	m.spinner.Start("") // the text comes from the activity
+	m.spinner.SetOnCancel(m.cancelRun)
+	return m.spinnerTickCmd()
 }
 
 // denyAllApprovals replies Deny to the active approval and every queued one,

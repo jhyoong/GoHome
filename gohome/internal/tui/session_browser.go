@@ -2,14 +2,14 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
 type SessionBrowserComponent struct {
-	list     *SelectListComponent
+	*SelectListComponent
 	listings []session.Listing
 }
 
@@ -41,56 +41,33 @@ func listingsToItems(listings []session.Listing) []SelectItem {
 
 func NewSessionBrowser(listings []session.Listing) *SessionBrowserComponent {
 	sb := &SessionBrowserComponent{
-		list:     NewSelectList(listingsToItems(listings), nil),
-		listings: listings,
+		SelectListComponent: NewSelectList(listingsToItems(listings), nil),
+		listings:            listings,
 	}
-	sb.list.FitLabel = true
+	sb.FitLabel = true
 	return sb
 }
 
 func (sb *SessionBrowserComponent) SetOnSelect(fn func(id string)) {
-	sb.list.onSelect = func(item SelectItem) {
+	sb.onSelect = func(item SelectItem) {
 		fn(item.Value)
 	}
 }
 
 func (sb *SessionBrowserComponent) SetOnCancel(fn func()) {
-	sb.list.onCancel = fn
+	sb.onCancel = fn
 }
 
 func (sb *SessionBrowserComponent) SetOnDelete(fn func(listing session.Listing) bool) {
-	sb.list.onDelete = func(item SelectItem) {
-		deleted := false
-		for _, l := range sb.listings {
-			if l.ID == item.Value {
-				deleted = fn(l)
-				break
-			}
-		}
-		if !deleted {
+	sb.onDelete = func(item SelectItem) {
+		i := slices.IndexFunc(sb.listings, func(l session.Listing) bool { return l.ID == item.Value })
+		if i < 0 || !fn(sb.listings[i]) {
 			return
 		}
-		var remaining []session.Listing
-		for _, l := range sb.listings {
-			if l.ID != item.Value {
-				remaining = append(remaining, l)
-			}
-		}
+		remaining := slices.DeleteFunc(slices.Clone(sb.listings), func(l session.Listing) bool { return l.ID == item.Value })
 		sb.listings = remaining
-		sb.list.SetItems(listingsToItems(remaining))
+		sb.SetItems(listingsToItems(remaining))
 	}
-}
-
-func (sb *SessionBrowserComponent) Render(width int) []string {
-	return sb.list.Render(width)
-}
-
-func (sb *SessionBrowserComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
-	return sb.list.HandleInput(msg)
-}
-
-func (sb *SessionBrowserComponent) SetFilter(q string) {
-	sb.list.SetQuery(q)
 }
 
 func relativeTime(t time.Time) string {
@@ -111,6 +88,3 @@ func relativeTime(t time.Time) string {
 		return fmt.Sprintf("%dw ago", int(d.Hours()/(24*7)))
 	}
 }
-
-// HandlePaste adds pasted text to the filter, as if it were typed.
-func (sb *SessionBrowserComponent) HandlePaste(text string) { sb.list.HandlePaste(text) }

@@ -71,10 +71,7 @@ func (c *ChatComponent) ScrollUp(n int) {
 		c.autoScroll = false
 		return
 	}
-	c.scrollTop -= n
-	if c.scrollTop < 0 {
-		c.scrollTop = 0
-	}
+	c.scrollTop = max(c.scrollTop-n, 0)
 	c.autoScroll = false
 }
 
@@ -133,16 +130,11 @@ func (c *ChatComponent) ScrollInfo(maxWidth int) (currentLine, totalLines int) {
 	scrollTop := c.scrollTop
 	if c.autoScroll {
 		scrollTop = totalLines - c.maxHeight
-	} else if scrollTop > totalLines-c.maxHeight {
-		scrollTop = totalLines - c.maxHeight
+	} else {
+		scrollTop = min(scrollTop, totalLines-c.maxHeight)
 	}
-	if scrollTop < 0 {
-		scrollTop = 0
-	}
-	viewportBottom := scrollTop + c.maxHeight
-	if viewportBottom > totalLines {
-		viewportBottom = totalLines
-	}
+	scrollTop = max(scrollTop, 0)
+	viewportBottom := min(scrollTop+c.maxHeight, totalLines)
 	return viewportBottom, totalLines
 }
 
@@ -160,11 +152,7 @@ func (c *ChatComponent) DisableAutoScroll(maxWidth int) {
 		return
 	}
 	total := c.countLines(maxWidth)
-	if total > c.maxHeight {
-		c.scrollTop = total - c.maxHeight
-	} else {
-		c.scrollTop = 0
-	}
+	c.scrollTop = max(total-c.maxHeight, 0)
 	c.autoScroll = false
 }
 
@@ -271,10 +259,10 @@ func (c *ChatComponent) countLines(maxWidth int) int {
 
 // Render converts the current timeline to a slice of display lines, applying
 // scroll and height constraints. maxWidth is the terminal column width.
-// Uses a two-pass approach: pass 1 computes line offsets via entryLineCount,
-// which renders and caches every entry whose cache is stale (cached entries
-// cost nothing). Pass 2 only assembles entries overlapping the visible window,
-// reading their lines from the cache.
+// Uses a two-pass approach: pass 1 takes the cached layout (line offsets per
+// entry), which renders every entry whose cache is stale via entryLineCount;
+// cached entries cost nothing. Pass 2 only assembles entries overlapping the
+// visible window, reading their lines from the cache.
 func (c *ChatComponent) Render(maxWidth int) []string {
 	if c.timeline == nil || len(*c.timeline) == 0 {
 		return nil
@@ -293,18 +281,11 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 			viewStart = total - c.maxHeight
 		} else {
 			maxScroll := total - c.maxHeight
-			if c.scrollTop > maxScroll {
-				c.scrollTop = maxScroll
-			}
-			if c.scrollTop < 0 {
-				c.scrollTop = 0
-			}
+			c.scrollTop = min(c.scrollTop, maxScroll)
+			c.scrollTop = max(c.scrollTop, 0)
 			viewStart = c.scrollTop
 		}
-		viewEnd = viewStart + c.maxHeight
-		if viewEnd > total {
-			viewEnd = total
-		}
+		viewEnd = min(viewStart+c.maxHeight, total)
 	}
 
 	// Pass 2: render only entries that overlap the visible window.
@@ -345,17 +326,9 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 		if allStartLine < 0 {
 			allStartLine = viewStart
 		}
-		skip := viewStart - allStartLine
-		if skip < 0 {
-			skip = 0
-		}
-		end := skip + c.maxHeight
-		if end > len(all) {
-			end = len(all)
-		}
-		if skip > len(all) {
-			skip = len(all)
-		}
+		skip := max(viewStart-allStartLine, 0)
+		end := min(skip+c.maxHeight, len(all))
+		skip = min(skip, len(all))
 		all = all[skip:end]
 	}
 
@@ -395,9 +368,6 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 	case KindUser:
 		// Live entries hold the raw typed or pasted text, so clean it here.
 		text := WrapText(sanitizeText(e.Text), contentW)
-		if len(text) == 0 {
-			text = []string{""}
-		}
 		for j, l := range text {
 			prefix := "  "
 			if j == 0 {
@@ -416,7 +386,7 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 			if strings.TrimSpace(e.Text) == "" {
 				break
 			}
-			mdLines = WrapText(expandTabs(e.Text, 4), contentW)
+			mdLines = WrapText(expandTabs(e.Text), contentW)
 		}
 		withMarker(tlTheme.AssistantMarker.Render(markerDot), mdLines)
 
@@ -428,7 +398,7 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 		marker := tlTheme.ThinkingMarker.Render(markerThinking)
 		if !e.Expanded {
 			// Collapsed: one summary line with the first line of text.
-			first, _, more := strings.Cut(expandTabs(trimmed, 4), "\n")
+			first, _, more := strings.Cut(expandTabs(trimmed), "\n")
 			hint := " (enter to expand)"
 			if more {
 				first += " …"
@@ -437,7 +407,7 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 			withMarker(marker, []string{tlTheme.Thinking.Render(summary)})
 			break
 		}
-		wrapped := WrapText(expandTabs(trimmed, 4), contentW)
+		wrapped := WrapText(expandTabs(trimmed), contentW)
 		for i, l := range wrapped {
 			wrapped[i] = tlTheme.Thinking.Render(l)
 		}
@@ -497,12 +467,12 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 			}
 		} else if trimmed != "" {
 			// A single-line result is shown in full instead of as a preview.
-			line := TruncateText(expandTabs(trimmed, 4), bodyW)
+			line := TruncateText(expandTabs(trimmed), bodyW)
 			add(text(line))
 		}
 	} else {
 		if e.Text != "" {
-			for _, l := range WrapText(expandTabs("args: "+e.Text, 4), bodyW) {
+			for _, l := range WrapText(expandTabs("args: "+e.Text), bodyW) {
 				add(tlTheme.Hint.Render(l))
 			}
 		}
@@ -552,7 +522,7 @@ func renderDiffLines(diff string, width int) []string {
 	width = max(width, 1)
 	var out []string
 	for _, line := range strings.Split(strings.TrimRight(diff, "\n"), "\n") {
-		line = TruncateText(expandTabs(line, 4), width)
+		line = TruncateText(expandTabs(line), width)
 		switch diffLineMarker(line) {
 		case '-':
 			out = append(out, fillBackground(tlTheme.DiffDel.Render(line), width, tlTheme.DiffDel))
@@ -597,10 +567,9 @@ func diffLineMarker(line string) byte {
 }
 
 // previewLines returns the last maxLines lines from s for use as a dimmed
-// preview below collapsed tool entries. If s has 0 or 1 lines, it returns nil
-// (single-line results are already shown in the arrow summary). If s has 2-3
-// lines, all lines are returned. If more than maxLines, only the last maxLines
-// are returned.
+// preview below collapsed tool entries, with tabs expanded. It returns nil
+// when s is empty or has one line (a single-line result is already shown in
+// the arrow summary).
 func previewLines(s string, maxLines int) []string {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -614,7 +583,7 @@ func previewLines(s string, maxLines int) []string {
 		lines = lines[len(lines)-maxLines:]
 	}
 	for i, l := range lines {
-		lines[i] = expandTabs(l, 4)
+		lines[i] = expandTabs(l)
 	}
 	return lines
 }
@@ -622,10 +591,8 @@ func previewLines(s string, maxLines int) []string {
 // expandTabs replaces each tab with spaces to align to the next tabStop boundary.
 // Columns are counted in display width (grapheme clusters), and ANSI escape
 // sequences are skipped.
-func expandTabs(s string, tabStop int) string {
-	if tabStop <= 0 {
-		tabStop = 4
-	}
+func expandTabs(s string) string {
+	const tabStop = 4
 	if !strings.ContainsRune(s, '\t') {
 		return s
 	}
@@ -685,7 +652,9 @@ func formatTurnStats(s *TurnStatsData) string {
 
 // extractToolArg parses the JSON input for a tool call and returns the most
 // relevant argument for display, with control characters removed. Known
-// fields: "command" (shell), "path" (read/write/edit), "task" (subagent). Falls back to shortSummary on parse failure or unknown tools.
+// fields: "command" (shell), "path" (read/write/edit), "task" (subagent),
+// "query" (web_search), "url" (web_fetch). Falls back to shortSummary on
+// parse failure or unknown tools.
 func extractToolArg(toolName, inputJSON string) string {
 	// JSON escapes such as \u001b decode to real control characters, so the
 	// decoded value is sanitized.
@@ -746,7 +715,7 @@ func toolHeaderArg(e TimelineEntry) string {
 	if first, _, more := strings.Cut(strings.TrimSpace(arg), "\n"); more {
 		arg = first + "…"
 	}
-	return expandTabs(arg, 4)
+	return expandTabs(arg)
 }
 
 // renderToolHeader builds the one-line header of a tool entry: a status
@@ -791,7 +760,7 @@ func renderToolHeader(e TimelineEntry, maxWidth int) string {
 // indent as wide as the width is dropped so the text still fits.
 func wrapKeepIndent(s string, width int) []string {
 	var out []string
-	for _, line := range strings.Split(expandTabs(s, 4), "\n") {
+	for _, line := range strings.Split(expandTabs(s), "\n") {
 		rest := strings.TrimLeft(line, " ")
 		indent := line[:len(line)-len(rest)]
 		if len(indent) >= width {

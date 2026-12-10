@@ -161,18 +161,15 @@ func (w *ConfigWizard) keepFor(s wizardStep) (display string, apply func(), ok b
 			}
 			return label, func() { w.sudoCache = b }, true
 		}
-	case wizardStepWebSearch:
-		ws := rawObject(c.obj, "webSearch")
-		if u, ok := rawString(ws, "baseURL"); ok &&
-			(config.WebSearchConfig{Backend: "searxng", BaseURL: u}).Validate() == nil {
+	case wizardStepWebSearch, wizardStepWebSearchURL:
+		u, ok := rawString(rawObject(c.obj, "webSearch"), "baseURL")
+		if !ok || (config.WebSearchConfig{Backend: "searxng", BaseURL: u}).Validate() != nil {
+			break
+		}
+		if s == wizardStepWebSearch {
 			return "SearXNG", func() { w.webSearch = true }, true
 		}
-	case wizardStepWebSearchURL:
-		ws := rawObject(c.obj, "webSearch")
-		if u, ok := rawString(ws, "baseURL"); ok &&
-			(config.WebSearchConfig{Backend: "searxng", BaseURL: u}).Validate() == nil {
-			return u, func() { w.webSearchURL = u }, true
-		}
+		return u, func() { w.webSearchURL = u }, true
 	case wizardStepSystemPromptAppend:
 		return keepStr(rawObject(c.obj, "systemPrompt"), "append", &w.appendText)
 	case wizardStepThemeSelection:

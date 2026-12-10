@@ -174,7 +174,9 @@ func DoWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRet
 		}
 
 		resp, err := hc.Do(req)
-		var delay time.Duration
+		// retryAfter is the server's Retry-After delay, when it sent one.
+		var retryAfter time.Duration
+		var hasRetryAfter bool
 		switch {
 		case err != nil:
 			// Connection-level error: retry unless the context is done.
@@ -185,19 +187,12 @@ func DoWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRet
 				return nil, hte
 			}
 			lastErr = fmt.Errorf("attempt %d: %w", attempt+1, err)
-			if policy.Allows(attempt) {
-				delay = policy.Delay(attempt)
-			}
 		case RetryableStatus(resp.StatusCode):
 			// Drain a capped amount of the body and close it before retrying.
 			body, _ := io.ReadAll(io.LimitReader(resp.Body, MaxErrorBody))
 			_ = resp.Body.Close()
 			lastErr = fmt.Errorf("http %d: %s", resp.StatusCode, body)
-			if ra, ok := parseRetryAfter(resp.Header.Get("Retry-After"), time.Now()); ok {
-				delay = ra
-			} else if policy.Allows(attempt) {
-				delay = policy.Delay(attempt)
-			}
+			retryAfter, hasRetryAfter = parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())
 		default:
 			// 2xx or a non-retryable 4xx: the caller handles it.
 			return resp, nil
@@ -205,6 +200,10 @@ func DoWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRet
 
 		if !policy.Allows(attempt) {
 			return nil, lastErr
+		}
+		delay := retryAfter
+		if !hasRetryAfter {
+			delay = policy.Delay(attempt)
 		}
 		if onRetry != nil {
 			onRetry(RetryInfo{Retry: attempt + 1, MaxRetries: policy.MaxRetries, Delay: delay, Err: lastErr})

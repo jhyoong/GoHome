@@ -11,6 +11,7 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
@@ -54,11 +55,7 @@ func TestRun_CancelMidTurn(t *testing.T) {
 	sess := session.NewSession("sess-cancel", t.TempDir(), "model", "anthropic")
 	fe := &fakeRecorder{}
 
-	wl, err := guardCompileEmpty(t)
-	if err != nil {
-		t.Fatalf("guard compile: %v", err)
-	}
-	g := guardNewYolo(wl)
+	g := compileYoloGuard(t)
 
 	a := &Agent{
 		Tools:    tools.NewRegistry(),
@@ -76,7 +73,7 @@ func TestRun_CancelMidTurn(t *testing.T) {
 		cancel()
 	}()
 
-	err = a.Run(ctx, sess)
+	err := a.Run(ctx, sess)
 	if err != context.Canceled {
 		t.Errorf("Run error: got %v, want context.Canceled", err)
 	}
@@ -91,18 +88,6 @@ func TestRun_CancelMidTurn(t *testing.T) {
 	if !sawCancelledTurnDone {
 		t.Errorf("frontend did not receive EventTurnDone{StopReason:'cancelled'}; events: %+v", fe.events)
 	}
-}
-
-// guardCompileEmpty is a local helper to avoid importing guard test helpers.
-func guardCompileEmpty(t *testing.T) (*guard.Whitelist, error) {
-	t.Helper()
-	return guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-}
-
-func guardNewYolo(wl *guard.Whitelist) *guard.Guard {
-	g := guard.NewGuard(wl, nil, nil)
-	g.SetYolo(true)
-	return g
 }
 
 // cancellingTool cancels the run context when executed and counts its runs.
@@ -129,7 +114,7 @@ func TestRun_CancelBetweenToolCalls(t *testing.T) {
 		{Kind: common.EventToolCallDone, ToolCallID: "tc2", ToolName: "write", InputJSON: `{}`},
 		{Kind: common.EventTurnDone, StopReason: "tool_use"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{turn1}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1}}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -150,8 +135,8 @@ func TestRun_CancelBetweenToolCalls(t *testing.T) {
 	if tool.runs != 1 {
 		t.Errorf("tool runs: got %d, want 1", tool.runs)
 	}
-	if client.callCount != 1 {
-		t.Errorf("Stream calls: got %d, want 1", client.callCount)
+	if len(client.Requests()) != 1 {
+		t.Errorf("Stream calls: got %d, want 1", len(client.Requests()))
 	}
 
 	last := sess.History[len(sess.History)-1]
@@ -218,9 +203,7 @@ func TestRun_CancelDuringCompaction(t *testing.T) {
 	if len(sess.History) != before {
 		t.Errorf("history length: got %d, want %d", len(sess.History), before)
 	}
-	for _, ev := range fe.events {
-		if ev.Kind == EventNotice {
-			t.Errorf("unexpected notice %q: a cancel is not a compaction failure", ev.Notice)
-		}
+	if ev, ok := fe.first(EventNotice); ok {
+		t.Errorf("unexpected notice %q: a cancel is not a compaction failure", ev.Notice)
 	}
 }

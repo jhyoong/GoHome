@@ -39,24 +39,13 @@ func (o *HelpOverlay) Render(width int) []string {
 	total := len(lines)
 
 	// Reserve one line for the footer.
-	viewH := o.maxH - 1
-	if viewH < 1 {
-		viewH = 1
-	}
+	viewH := max(o.maxH-1, 1)
 
 	// Clamp scroll offset.
-	maxScroll := total - viewH
-	if maxScroll < 0 {
-		maxScroll = 0
-	}
-	if o.scroll > maxScroll {
-		o.scroll = maxScroll
-	}
+	maxScroll := max(total-viewH, 0)
+	o.scroll = min(o.scroll, maxScroll)
 
-	end := o.scroll + viewH
-	if end > total {
-		end = total
-	}
+	end := min(o.scroll+viewH, total)
 	visible := lines[o.scroll:end]
 
 	var sb strings.Builder
@@ -84,10 +73,7 @@ func (o *HelpOverlay) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	case "down", "right":
 		o.scroll++
 	case "pgup":
-		o.scroll -= 5
-		if o.scroll < 0 {
-			o.scroll = 0
-		}
+		o.scroll = max(o.scroll-5, 0)
 	case "pgdown":
 		o.scroll += 5
 	}

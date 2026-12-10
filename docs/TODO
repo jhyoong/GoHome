@@ -7,6 +7,7 @@ Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details.
   - include the below structure and CI ( v1 dev )
   - docs
   - UI migration ( v1 dev 2 )
+  - Simplify pass: less code, no behavior change ( see "Simplify" below )
   - Double check html gallery
 2. Add option for using the dockerfile as something to run alongside gohome ( never by default, always separated. run in docker, but probably a companion script or something to quickly setup gohome + llm endpoint locally to test )
 3. Prep for release
@@ -32,3 +33,17 @@ Plan: `docs/reviews/2026-12-07-ui-remaining-work-plan.md` (Part A `feat/bubblete
 - 131: A skin-tone emoji can vanish in tmux at a narrow width.
 - Done on `perf/streaming-render`: 56 (incremental markdown, `strings.Builder`) and 98 (background deltas reuse the frame, `Frontend` merges deltas every 16 ms). Numbers and live test: `docs/reviews/2026-12-07-perf-streaming-render-live-test.md`.
 - Manual check of the mouse selection hint in iTerm2, Windows Terminal and VS Code. Pending, run by the user. Steps are in the Bubble Tea v2 live test file. Also check AltGr typing and Shift+Enter on Windows Terminal.
+
+## Simplify
+
+Plan and findings: `docs/reviews/2026-12-09-simplify-review.md` (branch `refactor/simplify`). No behavior change except decision 1 (old-version session files are not loaded) and decision 4 (a wrong JSON type in an unused stream field no longer fails the turn). Problems that need a behavior change are follow-ups 132 to 157.
+
+- [ ] Step 0: baseline of coverage per package and the two render benchmarks.
+- [ ] Step 1: dead code, including the old-version session file fallback and the unused SSE decode fields.
+- [ ] Step 2: standard library replacements (`slices`, `maps`, `cmp.Or`, `min`/`max`).
+- [ ] Step 3: repeated logic inside packages. Moves the flowchart anchor `st_modes`.
+- [ ] Step 4: comments that are wrong, history notes, comments that repeat the code.
+- [ ] Step 5: tests, one package per commit, then the four weak tests.
+- [ ] Step 6 (optional): shared test helpers across packages.
+- [ ] Step 7: CI build loop and `go-version-file`.
+- [ ] Live test of the branch with the `gohome-full-test` skill.

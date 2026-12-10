@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"sort"
 	"strings"
@@ -75,10 +76,7 @@ func (co *ConfigOverlay) Render(width int) []string {
 		sort.Strings(names)
 		for _, name := range names {
 			mc := co.ann.ModelConfig[name]
-			src := co.ann.ModelSources[name]
-			if src == "" {
-				src = config.SourceDefault
-			}
+			src := cmp.Or(co.ann.ModelSources[name], config.SourceDefault)
 			fmt.Fprintf(&sb, "  %s [%s]\n", name, src)
 			fmt.Fprintf(&sb, "    wire: %s  model: %s\n", mc.Wire, mc.ModelName)
 			if mc.BaseURL != "" {
@@ -103,10 +101,7 @@ func (co *ConfigOverlay) Render(width int) []string {
 
 	sb.WriteString("\nSettings:\n")
 	writeField := func(name string, value any) {
-		src := co.ann.Sources[name]
-		if src == "" {
-			src = config.SourceDefault
-		}
+		src := cmp.Or(co.ann.Sources[name], config.SourceDefault)
 		fmt.Fprintf(&sb, "  %-20s %-12v [%s]\n", name, value, src)
 	}
 
@@ -121,19 +116,14 @@ func (co *ConfigOverlay) Render(width int) []string {
 	writeField("systemPrompt", systemPromptSummary(co.ann.SystemPrompt))
 
 	writeField("retry", retrySummary(config.EffectiveRetry(co.ann.Retry, nil)))
-	src := co.ann.Sources["autoMode"]
-	if src == "" {
-		src = config.SourceDefault
-	}
+	src := cmp.Or(co.ann.Sources["autoMode"], config.SourceDefault)
 	fmt.Fprintf(&sb, "  %-20s %-12v [%s]\n", "maxClassifierRetries", co.ann.MaxClassifierRetries(), src)
 	fmt.Fprintf(&sb, "  %-20s %-12v [%s]\n", "autoMode.maxTokens", co.ann.ClassifierMaxTokens(), src)
 	fmt.Fprintf(&sb, "  %-20s %-12v [%s]\n", "autoMode.timeoutMs", co.ann.ClassifierTimeout().Milliseconds(), src)
 
 	sb.WriteString("\nActions:\n")
 
-	var lines []string
-	lines = append(lines, sb.String())
-	lines = append(lines, co.actions.Render(width)...)
+	lines := append([]string{sb.String()}, co.actions.Render(width)...)
 
 	if co.maxH <= 0 {
 		return lines

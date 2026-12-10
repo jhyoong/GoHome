@@ -50,12 +50,9 @@ func NewFrontend(verbose bool, output io.Writer, opts Options) *Frontend {
 }
 
 func NewInteractiveFrontend(input io.Reader, verbose bool, output io.Writer, opts Options) *Frontend {
-	return &Frontend{
-		verbose: verbose,
-		output:  output,
-		reader:  bufio.NewReader(input),
-		opts:    opts,
-	}
+	f := NewFrontend(verbose, output, opts)
+	f.reader = bufio.NewReader(input)
+	return f
 }
 
 // SetCancel sets the func that cancels the current run. It is called when

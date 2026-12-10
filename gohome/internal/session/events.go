@@ -84,10 +84,6 @@ type SessionEnd struct {
 	Reason string `json:"reason"`
 }
 
-type TurnDone struct {
-	SessionID string `json:"sessionId"`
-}
-
 type Warning struct {
 	Message string `json:"message"`
 }
@@ -101,9 +97,9 @@ type Compaction struct {
 	History      []common.Message `json:"history,omitempty"`
 }
 
-// encode serialises ev as a flat single-line JSON object with "type" and "ts" fields.
+// EncodeEvent serialises ev as a flat single-line JSON object with "type" and "ts" fields.
 // Returns an error for unknown event types.
-func encode(ev any) ([]byte, error) {
+func EncodeEvent(ev any) ([]byte, error) {
 	var typeName string
 	switch ev.(type) {
 	case SessionStart:
@@ -128,8 +124,6 @@ func encode(ev any) ([]byte, error) {
 		typeName = "session_end"
 	case Compaction:
 		typeName = "compaction"
-	case TurnDone:
-		typeName = "turn_done"
 	case Warning:
 		typeName = "warning"
 	default:
@@ -147,8 +141,4 @@ func encode(ev any) ([]byte, error) {
 		return append([]byte(header+","), raw[1:]...), nil
 	}
 	return []byte(header + "}"), nil
-}
-
-func EncodeEvent(ev any) ([]byte, error) {
-	return encode(ev)
 }

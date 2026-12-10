@@ -1,7 +1,7 @@
 package session
 
 import (
-	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -9,253 +9,81 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-func decodeMap(t *testing.T, b []byte) map[string]json.RawMessage {
+var tsField = regexp.MustCompile(`"ts":"([^"]*)"`)
+
+// encodeFixedTS encodes ev and replaces the timestamp with "TS", after
+// checking that it is RFC3339. That leaves the whole line to compare.
+func encodeFixedTS(t *testing.T, ev any) string {
 	t.Helper()
-	var m map[string]json.RawMessage
-	if err := json.Unmarshal(b, &m); err != nil {
-		t.Fatalf("json.Unmarshal: %v\nraw: %s", err, b)
-	}
-	return m
-}
-
-func assertStringField(t *testing.T, m map[string]json.RawMessage, key, want string) {
-	t.Helper()
-	raw, ok := m[key]
-	if !ok {
-		t.Errorf("key %q missing", key)
-		return
-	}
-	var got string
-	if err := json.Unmarshal(raw, &got); err != nil {
-		t.Errorf("key %q unmarshal: %v", key, err)
-		return
-	}
-	if got != want {
-		t.Errorf("key %q: got %q, want %q", key, got, want)
-	}
-}
-
-func assertBoolField(t *testing.T, m map[string]json.RawMessage, key string, want bool) {
-	t.Helper()
-	raw, ok := m[key]
-	if !ok {
-		t.Errorf("key %q missing", key)
-		return
-	}
-	var got bool
-	if err := json.Unmarshal(raw, &got); err != nil {
-		t.Errorf("key %q unmarshal: %v", key, err)
-		return
-	}
-	if got != want {
-		t.Errorf("key %q: got %v, want %v", key, got, want)
-	}
-}
-
-func assertTSPresent(t *testing.T, m map[string]json.RawMessage) {
-	t.Helper()
-	raw, ok := m["ts"]
-	if !ok {
-		t.Fatal("ts field missing")
-	}
-	var tsStr string
-	if err := json.Unmarshal(raw, &tsStr); err != nil {
-		t.Fatalf("ts unmarshal: %v", err)
-	}
-	if _, err := time.Parse(time.RFC3339, tsStr); err != nil {
-		t.Errorf("ts %q is not RFC3339: %v", tsStr, err)
-	}
-}
-
-func TestEncodeSessionStart(t *testing.T) {
-	ev := SessionStart{ID: "s1", ParentID: "p1", CWD: "/home", Model: "gpt-4o", ModelConfig: "https://x", Depth: 2}
-	b, err := encode(ev)
+	b, err := EncodeEvent(ev)
 	if err != nil {
-		t.Fatalf("Encode: %v", err)
+		t.Fatalf("EncodeEvent(%T): %v", ev, err)
 	}
-	m := decodeMap(t, b)
-	assertStringField(t, m, "type", "session_start")
-	assertTSPresent(t, m)
-	assertStringField(t, m, "id", "s1")
-	assertStringField(t, m, "parentId", "p1")
-	assertStringField(t, m, "cwd", "/home")
-	assertStringField(t, m, "model", "gpt-4o")
+	m := tsField.FindSubmatch(b)
+	if m == nil {
+		t.Fatalf("no ts field in %s", b)
+	}
+	if _, err := time.Parse(time.RFC3339, string(m[1])); err != nil {
+		t.Errorf("ts %q is not RFC3339: %v", m[1], err)
+	}
+	return tsField.ReplaceAllString(string(b), `"ts":"TS"`)
 }
 
-func TestEncodeUserMessage(t *testing.T) {
-	ev := UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "hello"}}}
-	b, err := encode(ev)
-	if err != nil {
-		t.Fatalf("Encode: %v", err)
+func TestEncodeEvent(t *testing.T) {
+	text := []common.Block{{Kind: common.BlockText, Text: "hello"}}
+	cases := []struct {
+		name string
+		ev   any
+		want string
+	}{
+		{"session_start",
+			SessionStart{ID: "s1", ParentID: "p1", CWD: "/home", Model: "gpt-4o", ModelConfig: "https://x", Depth: 2},
+			`{"type":"session_start","ts":"TS","id":"s1","parentId":"p1","cwd":"/home","model":"gpt-4o","modelConfig":"https://x","depth":2,"startedAt":"0001-01-01T00:00:00Z"}`},
+		{"model_change", ModelChange{Model: "m", ModelConfig: "c"},
+			`{"type":"model_change","ts":"TS","model":"m","modelConfig":"c"}`},
+		{"user_message", UserMessage{Content: text},
+			`{"type":"user_message","ts":"TS","content":[{"kind":"text","text":"hello"}]}`},
+		{"assistant_message",
+			AssistantMessage{Content: text, StopReason: "end_turn", Usage: &common.Usage{InputTokens: 10, OutputTokens: 5}},
+			`{"type":"assistant_message","ts":"TS","content":[{"kind":"text","text":"hello"}],"stopReason":"end_turn","usage":{"inputTokens":10,"outputTokens":5}}`},
+		{"tool_result", ToolResult{ToolUseID: "tu1", Content: "output"},
+			`{"type":"tool_result","ts":"TS","toolUseId":"tu1","content":"output","isError":false}`},
+		{"approval", Approval{ToolUseID: "tu2", Outcome: "allow"},
+			`{"type":"approval","ts":"TS","toolUseId":"tu2","outcome":"allow"}`},
+		{"subagent_resumed", SubagentResumed{ParentToolUseID: "tu3"},
+			`{"type":"subagent_resumed","ts":"TS","parentToolUseId":"tu3"}`},
+		{"subagent_spawn", SubagentSpawn{ChildID: "child1", Task: "do something"},
+			`{"type":"subagent_spawn","ts":"TS","childId":"child1","task":"do something"}`},
+		{"subagent_done", SubagentDone{ChildID: "child1", IsError: true},
+			`{"type":"subagent_done","ts":"TS","childId":"child1","isError":true}`},
+		{"session_end", SessionEnd{Reason: "done"},
+			`{"type":"session_end","ts":"TS","reason":"done"}`},
+		{"compaction", Compaction{BeforeTokens: 95000, AfterTokens: 40000, Summary: "The user was working on..."},
+			`{"type":"compaction","ts":"TS","beforeTokens":95000,"afterTokens":40000,"summary":"The user was working on..."}`},
+		{"warning", Warning{Message: "bad input"},
+			`{"type":"warning","ts":"TS","message":"bad input"}`},
 	}
-	m := decodeMap(t, b)
-	assertStringField(t, m, "type", "user_message")
-	assertTSPresent(t, m)
-	if _, ok := m["content"]; !ok {
-		t.Error("content field missing")
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := encodeFixedTS(t, c.ev); got != c.want {
+				t.Errorf("got  %s\nwant %s", got, c.want)
+			}
+		})
 	}
-}
-
-func TestEncodeAssistantMessage(t *testing.T) {
-	u := &common.Usage{InputTokens: 10, OutputTokens: 5}
-	ev := AssistantMessage{
-		Content:    []common.Block{{Kind: common.BlockText, Text: "hi"}},
-		StopReason: "end_turn",
-		Usage:      u,
-	}
-	b, err := encode(ev)
-	if err != nil {
-		t.Fatalf("Encode: %v", err)
-	}
-	m := decodeMap(t, b)
-	assertStringField(t, m, "type", "assistant_message")
-	assertStringField(t, m, "stopReason", "end_turn")
-	assertTSPresent(t, m)
-}
-
-func TestEncodeToolResult(t *testing.T) {
-	ev := ToolResult{ToolUseID: "tu1", Content: "output", IsError: false}
-	b, err := encode(ev)
-	if err != nil {
-		t.Fatalf("Encode: %v", err)
-	}
-	m := decodeMap(t, b)
-	assertStringField(t, m, "type", "tool_result")
-	assertStringField(t, m, "toolUseId", "tu1")
-	assertStringField(t, m, "content", "output")
-}
-
-func TestEncodeApproval(t *testing.T) {
-	ev := Approval{ToolUseID: "tu2", Outcome: "allow", SavedPattern: "", SteerMessage: ""}
-	b, err := encode(ev)
-	if err != nil {
-		t.Fatalf("Encode: %v", err)
-	}
-	m := decodeMap(t, b)
-	assertStringField(t, m, "type", "approval")
-	assertStringField(t, m, "outcome", "allow")
-	// savedPattern is omitempty — may be absent
 }
 
 func TestApprovalEvent_NoPasswordField(t *testing.T) {
-	ev := Approval{
-		ToolUseID: "tu1",
-		Outcome:   "user_once",
-	}
-	data, err := encode(ev)
+	data, err := EncodeEvent(Approval{ToolUseID: "tu1", Outcome: "user_once"})
 	if err != nil {
 		t.Fatalf("encode: %v", err)
 	}
-	lower := strings.ToLower(string(data))
-	if strings.Contains(lower, "password") {
+	if strings.Contains(strings.ToLower(string(data)), "password") {
 		t.Errorf("approval event JSON must not contain password field: %s", data)
 	}
 }
 
-func TestEncodeSubagentSpawn(t *testing.T) {
-	ev := SubagentSpawn{ChildID: "child1", Task: "do something"}
-	b, err := encode(ev)
-	if err != nil {
-		t.Fatalf("Encode: %v", err)
-	}
-	m := decodeMap(t, b)
-	assertStringField(t, m, "type", "subagent_spawn")
-	assertStringField(t, m, "childId", "child1")
-	assertStringField(t, m, "task", "do something")
-}
-
-func TestEncodeSubagentDone(t *testing.T) {
-	ev := SubagentDone{ChildID: "child1", IsError: true}
-	b, err := encode(ev)
-	if err != nil {
-		t.Fatalf("Encode: %v", err)
-	}
-	m := decodeMap(t, b)
-	assertStringField(t, m, "type", "subagent_done")
-	assertBoolField(t, m, "isError", true)
-}
-
-func TestEncodeSessionEnd(t *testing.T) {
-	ev := SessionEnd{Reason: "done"}
-	b, err := encode(ev)
-	if err != nil {
-		t.Fatalf("Encode: %v", err)
-	}
-	m := decodeMap(t, b)
-	assertStringField(t, m, "type", "session_end")
-	assertStringField(t, m, "reason", "done")
-}
-
-func TestEncodeCompaction(t *testing.T) {
-	ev := Compaction{
-		BeforeTokens: 95000,
-		AfterTokens:  40000,
-		Summary:      "The user was working on...",
-	}
-	b, err := encode(ev)
-	if err != nil {
-		t.Fatalf("encode: %v", err)
-	}
-	m := decodeMap(t, b)
-	assertStringField(t, m, "type", "compaction")
-	assertTSPresent(t, m)
-
-	var beforeTokens int
-	if err := json.Unmarshal(m["beforeTokens"], &beforeTokens); err != nil {
-		t.Fatalf("beforeTokens unmarshal: %v", err)
-	}
-	if beforeTokens != 95000 {
-		t.Errorf("beforeTokens: got %d, want 95000", beforeTokens)
-	}
-
-	var afterTokens int
-	if err := json.Unmarshal(m["afterTokens"], &afterTokens); err != nil {
-		t.Fatalf("afterTokens unmarshal: %v", err)
-	}
-	if afterTokens != 40000 {
-		t.Errorf("afterTokens: got %d, want 40000", afterTokens)
-	}
-
-	assertStringField(t, m, "summary", "The user was working on...")
-}
-
-func TestEncodeTurnDone(t *testing.T) {
-	ev := TurnDone{SessionID: "s1"}
-	b, err := encode(ev)
-	if err != nil {
-		t.Fatalf("Encode: %v", err)
-	}
-	m := decodeMap(t, b)
-	assertStringField(t, m, "type", "turn_done")
-	assertTSPresent(t, m)
-	assertStringField(t, m, "sessionId", "s1")
-}
-
-func TestEncodeWarning(t *testing.T) {
-	ev := Warning{Message: "bad input"}
-	b, err := encode(ev)
-	if err != nil {
-		t.Fatalf("Encode: %v", err)
-	}
-	m := decodeMap(t, b)
-	assertStringField(t, m, "type", "warning")
-	assertTSPresent(t, m)
-	assertStringField(t, m, "message", "bad input")
-}
-
-func TestEncodeEvent_PublicWrapper(t *testing.T) {
-	ev := TurnDone{SessionID: "s1"}
-	b, err := EncodeEvent(ev)
-	if err != nil {
-		t.Fatalf("EncodeEvent: %v", err)
-	}
-	m := decodeMap(t, b)
-	assertStringField(t, m, "type", "turn_done")
-	assertStringField(t, m, "sessionId", "s1")
-}
-
 func TestEncodeUnknownType(t *testing.T) {
-	_, err := encode(struct{ X string }{X: "??"})
+	_, err := EncodeEvent(struct{ X string }{X: "??"})
 	if err == nil {
 		t.Error("expected error for unknown type, got nil")
 	}

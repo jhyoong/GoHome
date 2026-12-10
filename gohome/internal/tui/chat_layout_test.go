@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
 )
 
 func TestChat_SeparatorRule(t *testing.T) {
@@ -90,7 +91,7 @@ func mixedTimeline() []TimelineEntry {
 		{Kind: KindAssistant, Text: "First part."},
 		{Kind: KindAssistant, Text: "Second part."},
 		{Kind: KindNotice, Text: "a notice"},
-		{Kind: KindStats, TurnStats: &TurnStatsData{TPS: 10, OutputTokens: 100, InputTokens: 1000}},
+		{Kind: KindStats, TurnStats: &TurnStatsData{TPS: 10, TurnStats: agent.TurnStats{OutputTokens: 100, InputTokens: 1000}}},
 	}
 }
 
@@ -261,8 +262,7 @@ func TestScrollAfterSetScrollState(t *testing.T) {
 }
 
 func TestModelResizeKeepsTopEntry(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
+	m := sizedModel(120, 24)
 	sv := m.Sessions()["main"]
 	for i := 0; i < 50; i++ {
 		sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindAssistant, Text: fmt.Sprintf("entry%d ", i) + strings.Repeat("word ", 60)})
@@ -273,20 +273,20 @@ func TestModelResizeKeepsTopEntry(t *testing.T) {
 		m.Update(wheelFlushMsg{})
 	}
 	m.View()
-	if m.Chat().IsAutoScroll() {
+	if m.chat.IsAutoScroll() {
 		t.Fatal("still auto-scrolling")
 	}
-	lay := m.Chat().lay
-	before, _ := lay.entryAt(m.Chat().scrollTop)
+	lay := m.chat.lay
+	before, _ := lay.entryAt(m.chat.scrollTop)
 
 	m.View() // plain re-render must not rebuild the layout
-	if m.Chat().lay != lay || m.Chat().lay.from != len(sv.Timeline) {
-		t.Errorf("layout rebuilt on same-width render (from=%d)", m.Chat().lay.from)
+	if m.chat.lay != lay || m.chat.lay.from != len(sv.Timeline) {
+		t.Errorf("layout rebuilt on same-width render (from=%d)", m.chat.lay.from)
 	}
 
 	m.Update(tea.WindowSizeMsg{Width: 60, Height: 24})
 	m.View()
-	after, _ := m.Chat().lay.entryAt(m.Chat().scrollTop)
+	after, _ := m.chat.lay.entryAt(m.chat.scrollTop)
 	if after != before {
 		t.Errorf("top entry %d -> %d after resize", before, after)
 	}

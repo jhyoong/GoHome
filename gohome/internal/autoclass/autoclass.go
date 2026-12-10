@@ -8,7 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -146,12 +147,7 @@ func buildUserMessage(tool string, input json.RawMessage, cwd string, maxFieldBy
 		sb.WriteString("\n</tool_input>\n")
 		return sb.String()
 	}
-	keys := make([]string, 0, len(fields))
-	for k := range fields {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
+	for _, k := range slices.Sorted(maps.Keys(fields)) {
 		raw := fields[k]
 		var s string
 		val := string(raw)

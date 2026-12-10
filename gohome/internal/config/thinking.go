@@ -28,15 +28,12 @@ func ResolveThinking(name string, cfg ModelConfig) (common.ThinkingMode, int, er
 	default:
 		return "", 0, fmt.Errorf("model config %q: unknown thinking value %q (use \"off\", \"adaptive\" or \"budget\")", name, cfg.Thinking)
 	}
-	// Only the Anthropic wire sends the budget, so other wires skip the checks.
-	if cfg.Wire != WireAnthropic {
-		if mode == common.ThinkingModeBudget {
-			return mode, cfg.ThinkingBudget, nil
-		}
-		return mode, 0, nil
-	}
 	if mode != common.ThinkingModeBudget {
 		return mode, 0, nil
+	}
+	// Only the Anthropic wire sends the budget, so other wires skip the checks.
+	if cfg.Wire != WireAnthropic {
+		return mode, cfg.ThinkingBudget, nil
 	}
 
 	budget := cfg.ThinkingBudget

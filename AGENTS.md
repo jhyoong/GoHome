@@ -75,6 +75,7 @@ All source lives under `gohome/`. Entry point: `gohome/cmd/gohome/main.go`.
 - **`internal/config`** -- Settings loading and merging. Global (`~/.gohome/settings.json`) is merged with project-level (`./.gohome/settings.json`). Defaults live in `defaults.go`; `Settings.WithDefaults()` applies them to the settings used at runtime.
 - **`internal/session`** -- Session persistence as JSONL files. Handles session creation, listing, loading (replay from JSONL), and writing events.
 - **`internal/headless`** -- Headless mode for `--prompt`: runs one prompt, or JSONL over stdin/stdout with `--prompt -`.
+- **Test-only helpers** -- `internal/llm/llmtest`, `internal/session/sessiontest` and `internal/tools/toolstest` hold shared test helpers. Production code must not import them.
 
 ### Key interfaces
 
@@ -105,7 +106,7 @@ The release workflow (`.github/workflows/release.yml`) runs `go vet` and `go tes
 
 ## Go version
 
-The project uses Go 1.26.11 (set in `go.mod` and both workflows).
+The project uses Go 1.26.11. The version is set once, in the `go` line of `go.mod`. Both workflows read it with `go-version-file: go.mod`.
 
 ## Release version
 

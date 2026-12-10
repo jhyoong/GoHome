@@ -1,54 +1,25 @@
 package agent
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// fakeClient is a fake common.Client that replays a scripted sequence of events.
-type fakeClient struct {
-	// sequences is a list of event slices; each call to Stream pops from the front.
-	sequences [][]common.StreamEvent
-	callCount int
-	// retry is the policy reported by RetryPolicy.
-	retry common.RetryPolicy
-}
-
-func (c *fakeClient) RetryPolicy() common.RetryPolicy { return c.retry }
-
 // fixedRetry returns a fixed-mode policy with n retries and wait d.
 func fixedRetry(n int, d time.Duration) common.RetryPolicy {
 	return common.RetryPolicy{Mode: common.RetryModeFixed, MaxRetries: n, Base: d}
-}
-
-func (c *fakeClient) Stream(_ context.Context, _ common.Request) (<-chan common.StreamEvent, error) {
-	if c.callCount >= len(c.sequences) {
-		// Return an empty channel that is already closed.
-		ch := make(chan common.StreamEvent)
-		close(ch)
-		return ch, nil
-	}
-	events := c.sequences[c.callCount]
-	c.callCount++
-	ch := make(chan common.StreamEvent, len(events))
-	for _, ev := range events {
-		ch <- ev
-	}
-	close(ch)
-	return ch, nil
 }
 
 // newTestAgent creates a minimal Agent wired to a temp session file.
@@ -58,11 +29,7 @@ func newTestAgent(t *testing.T, client common.Client, fe Frontend) (*Agent, *ses
 	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "session.jsonl")
-	w, err := session.OpenWriter(path)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
-	t.Cleanup(func() { _ = w.Close() })
+	w := sessiontest.OpenWriter(t, path)
 
 	sess := session.NewSession("sess-test", dir, "claude-3-5-haiku", "anthropic")
 	a := &Agent{
@@ -81,26 +48,7 @@ func readJSONLEvents(t *testing.T, w *session.Writer, path string) []map[string]
 	if err := w.Close(); err != nil {
 		t.Fatalf("writer Close: %v", err)
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		t.Fatalf("open session file: %v", err)
-	}
-	defer func() { _ = f.Close() }()
-
-	var out []map[string]json.RawMessage
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		line := scanner.Text()
-		if line == "" {
-			continue
-		}
-		var m map[string]json.RawMessage
-		if err := json.Unmarshal([]byte(line), &m); err != nil {
-			t.Fatalf("unmarshal JSONL line: %v\nraw: %s", err, line)
-		}
-		out = append(out, m)
-	}
-	return out
+	return readJSONLLines(t, path)
 }
 
 // TestTurn_TextDeltaAndTurnDone verifies:
@@ -115,15 +63,12 @@ func TestTurn_TextDeltaAndTurnDone(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: ", world"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: usage},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "session.jsonl")
-	w, err := session.OpenWriter(path)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
+	w := sessiontest.OpenWriter(t, path)
 
 	sess := session.NewSession("sess-test", dir, "claude-3-5-haiku", "anthropic")
 	a := &Agent{
@@ -213,7 +158,7 @@ func TestTurn_ToolUseBlock(t *testing.T) {
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "read", InputJSON: `{"path":"/tmp/x"}`},
 		{Kind: common.EventTurnDone, StopReason: "tool_use"},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
@@ -269,7 +214,7 @@ func TestTurn_StreamError(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "partial"},
 		{Kind: common.EventError, Err: streamErr},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
@@ -299,7 +244,7 @@ func TestTurn_ThinkingThenText(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "The answer"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: usage},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
@@ -347,66 +292,6 @@ func TestTurn_ThinkingThenText(t *testing.T) {
 	}
 }
 
-// TestTurn_TextOnlyNoToolUse verifies no tool_use block produces a pure-text assistant message.
-func TestTurn_TextOnlyNoToolUse(t *testing.T) {
-	events := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "pure text"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
-	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, client, fe)
-
-	_, _, err := a.Turn(context.Background(), sess)
-	if err != nil {
-		t.Fatalf("Turn: %v", err)
-	}
-	if len(sess.History) != 1 {
-		t.Fatalf("history length: got %d", len(sess.History))
-	}
-	if len(sess.History[0].Content) != 1 {
-		t.Errorf("expected 1 block (text only), got %d", len(sess.History[0].Content))
-	}
-}
-
-func TestTurn_ThinkingWithSignature(t *testing.T) {
-	usage := &common.Usage{InputTokens: 5, OutputTokens: 3}
-	events := []common.StreamEvent{
-		{Kind: common.EventThinkingDelta, ThinkingDelta: "deep thought"},
-		{Kind: common.EventThinkingDone, Signature: "sig-abc-123"},
-		{Kind: common.EventTextDelta, TextDelta: "The answer is 42"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: usage},
-	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
-	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, client, fe)
-
-	_, _, err := a.Turn(context.Background(), sess)
-	if err != nil {
-		t.Fatalf("Turn: %v", err)
-	}
-
-	if len(sess.History) != 1 {
-		t.Fatalf("history len = %d, want 1", len(sess.History))
-	}
-	blocks := sess.History[0].Content
-	if len(blocks) != 2 {
-		t.Fatalf("blocks len = %d, want 2", len(blocks))
-	}
-	if blocks[0].Kind != common.BlockThinking {
-		t.Errorf("blocks[0].Kind = %v, want BlockThinking", blocks[0].Kind)
-	}
-	if blocks[0].Text != "deep thought" {
-		t.Errorf("thinking text = %q, want %q", blocks[0].Text, "deep thought")
-	}
-	if blocks[0].Signature != "sig-abc-123" {
-		t.Errorf("thinking signature = %q, want %q", blocks[0].Signature, "sig-abc-123")
-	}
-	if blocks[1].Kind != common.BlockText {
-		t.Errorf("blocks[1].Kind = %v, want BlockText", blocks[1].Kind)
-	}
-}
-
 func TestTurn_ThinkingWithoutSignature(t *testing.T) {
 	usage := &common.Usage{InputTokens: 5, OutputTokens: 3}
 	events := []common.StreamEvent{
@@ -415,7 +300,7 @@ func TestTurn_ThinkingWithoutSignature(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "Result"},
 		{Kind: common.EventTurnDone, StopReason: "stop", Usage: usage},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
@@ -439,22 +324,6 @@ func TestTurn_ThinkingWithoutSignature(t *testing.T) {
 	}
 }
 
-type errClient struct{ err error }
-
-func (c *errClient) Stream(_ context.Context, _ common.Request) (<-chan common.StreamEvent, error) {
-	return nil, c.err
-}
-
-func countErrorEvents(fe *fakeRecorder) (n int, last Event) {
-	for _, ev := range fe.events {
-		if ev.Kind == EventError {
-			n++
-			last = ev
-		}
-	}
-	return n, last
-}
-
 func TestTurn_NilClientReturnsError(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, nil, fe)
@@ -463,10 +332,10 @@ func TestTurn_NilClientReturnsError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for nil client")
 	}
-	n, ev := countErrorEvents(fe)
-	if n != 1 {
+	if n := fe.count(EventError); n != 1 {
 		t.Fatalf("EventError count: got %d, want 1", n)
 	}
+	ev, _ := fe.first(EventError)
 	if ev.SessionID != sess.ID || ev.ErrMessage == "" {
 		t.Errorf("bad EventError: %+v", ev)
 	}
@@ -474,16 +343,16 @@ func TestTurn_NilClientReturnsError(t *testing.T) {
 
 func TestTurn_StreamErrorEmitsEventError(t *testing.T) {
 	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, &errClient{err: errors.New("boom")}, fe)
+	a, sess, _ := newTestAgent(t, &llmtest.Client{Err: errors.New("boom")}, fe)
 
 	_, _, err := a.Turn(context.Background(), sess)
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	n, ev := countErrorEvents(fe)
-	if n != 1 {
+	if n := fe.count(EventError); n != 1 {
 		t.Fatalf("EventError count: got %d, want 1", n)
 	}
+	ev, _ := fe.first(EventError)
 	if ev.ErrMessage != "boom" || ev.Err == nil {
 		t.Errorf("bad EventError: %+v", ev)
 	}
@@ -491,14 +360,14 @@ func TestTurn_StreamErrorEmitsEventError(t *testing.T) {
 
 func TestTurn_StreamErrorOnCancelNotEmitted(t *testing.T) {
 	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, &errClient{err: context.Canceled}, fe)
+	a, sess, _ := newTestAgent(t, &llmtest.Client{Err: context.Canceled}, fe)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
 	if _, _, err := a.Turn(ctx, sess); err == nil {
 		t.Fatal("expected error")
 	}
-	if n, _ := countErrorEvents(fe); n != 0 {
+	if n := fe.count(EventError); n != 0 {
 		t.Errorf("EventError count: got %d, want 0", n)
 	}
 }
@@ -521,7 +390,7 @@ func TestTurn_BlocksInArrivalOrder(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "Done."},
 		{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: usage},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
@@ -560,7 +429,7 @@ func TestTurn_EmptyThinkingWithoutSignatureSkipped(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "Result"},
 		{Kind: common.EventTurnDone, StopReason: "stop", Usage: &common.Usage{}},
 	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 
 	if _, _, err := a.Turn(context.Background(), sess); err != nil {
@@ -572,53 +441,18 @@ func TestTurn_EmptyThinkingWithoutSignatureSkipped(t *testing.T) {
 	}
 }
 
-func TestTurn_OverloadedBeforeContentRetries(t *testing.T) {
-	overloaded := fmt.Errorf("%w: busy", common.ErrOverloaded)
-	client := &fakeClient{sequences: [][]common.StreamEvent{
-		{{Kind: common.EventError, Err: overloaded}},
-		{
-			{Kind: common.EventTextDelta, TextDelta: "ok"},
-			{Kind: common.EventTurnDone, StopReason: "end_turn"},
-		},
-	}}
-	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, client, fe)
-	client.retry = fixedRetry(1, time.Millisecond)
-
-	stop, _, err := a.Turn(context.Background(), sess)
-	if err != nil {
-		t.Fatalf("Turn: %v", err)
-	}
-	if stop != "end_turn" || client.callCount != 2 {
-		t.Errorf("stop=%q calls=%d, want end_turn and 2", stop, client.callCount)
-	}
-	if n, _ := countErrorEvents(fe); n != 0 {
-		t.Errorf("retried error was shown to the frontend %d times", n)
-	}
-	var notices []string
-	for _, ev := range fe.events {
-		if ev.Kind == EventNotice {
-			notices = append(notices, ev.Notice)
-		}
-	}
-	if len(notices) != 1 || !strings.HasPrefix(notices[0], "Retry 1/1 in ") || !strings.Contains(notices[0], "busy") {
-		t.Errorf("retry notices = %q, want one \"Retry 1/1 in ...: ... busy\"", notices)
-	}
-}
-
 func TestTurn_OverloadedNoLimit(t *testing.T) {
-	overloaded := fmt.Errorf("%w: busy", common.ErrOverloaded)
 	var seqs [][]common.StreamEvent
 	for range 10 {
-		seqs = append(seqs, []common.StreamEvent{{Kind: common.EventError, Err: overloaded}})
+		seqs = append(seqs, []common.StreamEvent{{Kind: common.EventError, Err: errOverloadedBusy}})
 	}
 	seqs = append(seqs, []common.StreamEvent{{Kind: common.EventTurnDone, StopReason: "end_turn"}})
-	client := &fakeClient{sequences: seqs, retry: fixedRetry(-1, 0)}
+	client := &llmtest.Client{Turns: seqs, Retry: fixedRetry(-1, 0)}
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 
 	stop, _, err := a.Turn(context.Background(), sess)
-	if err != nil || stop != "end_turn" || client.callCount != 11 {
-		t.Fatalf("stop=%q err=%v calls=%d, want end_turn after 11 calls", stop, err, client.callCount)
+	if err != nil || stop != "end_turn" || len(client.Requests()) != 11 {
+		t.Fatalf("stop=%q err=%v calls=%d, want end_turn after 11 calls", stop, err, len(client.Requests()))
 	}
 }
 
@@ -639,110 +473,17 @@ func TestRetryNoticeText(t *testing.T) {
 	}
 }
 
-func TestTurn_OverloadedAfterContentFails(t *testing.T) {
-	overloaded := fmt.Errorf("%w: busy", common.ErrOverloaded)
-	client := &fakeClient{sequences: [][]common.StreamEvent{
-		{
-			{Kind: common.EventTextDelta, TextDelta: "partial"},
-			{Kind: common.EventError, Err: overloaded},
-		},
-		{{Kind: common.EventTurnDone, StopReason: "end_turn"}},
-	}}
-	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, client, fe)
-	client.retry = fixedRetry(1, time.Millisecond)
-
-	_, _, err := a.Turn(context.Background(), sess)
-	if !errors.Is(err, common.ErrOverloaded) {
-		t.Fatalf("err = %v, want ErrOverloaded", err)
-	}
-	if client.callCount != 1 {
-		t.Errorf("calls = %d, want 1 (no retry after content)", client.callCount)
-	}
-}
-
-func TestTurn_OverloadedRetriesExhausted(t *testing.T) {
-	overloaded := fmt.Errorf("%w: busy", common.ErrOverloaded)
-	client := &fakeClient{sequences: [][]common.StreamEvent{
-		{{Kind: common.EventError, Err: overloaded}},
-		{{Kind: common.EventError, Err: overloaded}},
-	}}
-	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
-	client.retry = fixedRetry(1, time.Millisecond)
-
-	_, _, err := a.Turn(context.Background(), sess)
-	if !errors.Is(err, common.ErrOverloaded) || client.callCount != 2 {
-		t.Fatalf("err=%v calls=%d, want ErrOverloaded after 2 calls", err, client.callCount)
-	}
-}
-
 func TestTurn_OverloadedRetryStopsOnCancel(t *testing.T) {
-	overloaded := fmt.Errorf("%w: busy", common.ErrOverloaded)
-	client := &fakeClient{sequences: [][]common.StreamEvent{
-		{{Kind: common.EventError, Err: overloaded}},
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{
+		{{Kind: common.EventError, Err: errOverloadedBusy}},
 	}}
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
-	client.retry = fixedRetry(1, time.Hour)
+	client.Retry = fixedRetry(1, time.Hour)
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(20*time.Millisecond, cancel)
 
 	_, _, err := a.Turn(ctx, sess)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
-	}
-}
-
-func TestTurn_ManyDeltasThenToolThenText(t *testing.T) {
-	var events []common.StreamEvent
-	for i := 0; i < 1000; i++ {
-		events = append(events, common.StreamEvent{Kind: common.EventTextDelta, TextDelta: "x"})
-	}
-	events = append(events,
-		common.StreamEvent{Kind: common.EventToolCallDone, ToolCallID: "t1", ToolName: "read", InputJSON: `{}`},
-		common.StreamEvent{Kind: common.EventTextDelta, TextDelta: "y"},
-		common.StreamEvent{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	)
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
-	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
-	if _, _, err := a.Turn(context.Background(), sess); err != nil {
-		t.Fatalf("Turn: %v", err)
-	}
-	blocks := sess.History[0].Content
-	if len(blocks) != 3 {
-		t.Fatalf("blocks: got %d, want 3", len(blocks))
-	}
-	if blocks[0].Text != strings.Repeat("x", 1000) {
-		t.Errorf("blocks[0].Text length %d, want 1000", len(blocks[0].Text))
-	}
-	if blocks[1].Kind != common.BlockToolUse {
-		t.Errorf("blocks[1].Kind: got %v, want tool use", blocks[1].Kind)
-	}
-	if blocks[2].Text != "y" {
-		t.Errorf("blocks[2].Text: got %q, want y", blocks[2].Text)
-	}
-}
-
-func TestTurn_ThinkingSignatureClosesBlock(t *testing.T) {
-	events := []common.StreamEvent{
-		{Kind: common.EventThinkingDelta, ThinkingDelta: "a"},
-		{Kind: common.EventThinkingDelta, ThinkingDelta: "b"},
-		{Kind: common.EventThinkingDone, Signature: "sig"},
-		{Kind: common.EventTextDelta, TextDelta: "c"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
-	client := &fakeClient{sequences: [][]common.StreamEvent{events}}
-	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
-	if _, _, err := a.Turn(context.Background(), sess); err != nil {
-		t.Fatalf("Turn: %v", err)
-	}
-	blocks := sess.History[0].Content
-	if len(blocks) != 2 {
-		t.Fatalf("blocks: got %d, want 2", len(blocks))
-	}
-	if blocks[0].Kind != common.BlockThinking || blocks[0].Text != "ab" || blocks[0].Signature != "sig" {
-		t.Errorf("blocks[0]: got %+v", blocks[0])
-	}
-	if blocks[1].Kind != common.BlockText || blocks[1].Text != "c" {
-		t.Errorf("blocks[1]: got %+v", blocks[1])
 	}
 }

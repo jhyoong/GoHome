@@ -35,14 +35,8 @@ type openaiToolCall struct {
 	Function openaiToolCallFunction `json:"function"`
 }
 
-// openaiSystemMessage is an OpenAI system-role message.
-type openaiSystemMessage struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
-}
-
-// openaiUserMessage is an OpenAI user-role message.
-type openaiUserMessage struct {
+// openaiTextMessage is an OpenAI system-role or user-role message.
+type openaiTextMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
 }
@@ -102,7 +96,7 @@ func buildOpenAIBody(req common.Request, opts bodyOptions) ([]byte, error) {
 
 	// Prepend system message if present.
 	if req.System != "" {
-		msgs = append(msgs, openaiSystemMessage{Role: "system", Content: req.System})
+		msgs = append(msgs, openaiTextMessage{Role: "system", Content: req.System})
 	}
 
 	for _, m := range req.Messages {
@@ -113,7 +107,7 @@ func buildOpenAIBody(req common.Request, opts bodyOptions) ([]byte, error) {
 		msgs = append(msgs, translated...)
 	}
 
-	tools := make([]openaiTool, 0, len(req.Tools))
+	var tools []openaiTool
 	for _, t := range req.Tools {
 		tools = append(tools, openaiTool{
 			Type: "function",
@@ -128,6 +122,7 @@ func buildOpenAIBody(req common.Request, opts bodyOptions) ([]byte, error) {
 	body := openaiBody{
 		Model:           req.Model,
 		Messages:        msgs,
+		Tools:           tools,
 		Stream:          true,
 		ReasoningEffort: req.ReasoningEffort,
 		StreamOptions: openaiStreamOptions{
@@ -138,9 +133,6 @@ func buildOpenAIBody(req common.Request, opts bodyOptions) ([]byte, error) {
 		body.MaxCompletion = req.MaxTokens
 	} else {
 		body.MaxTokens = req.MaxTokens
-	}
-	if len(tools) > 0 {
-		body.Tools = tools
 	}
 	if opts.thinkingOffFlag && req.Thinking == common.ThinkingModeOff {
 		body.ChatTemplateKwargs = map[string]any{"enable_thinking": false}
@@ -170,7 +162,7 @@ func translateUserMessage(m common.Message) ([]any, error) {
 		}
 		parts = append(parts, b.Text)
 	}
-	return []any{openaiUserMessage{Role: "user", Content: strings.Join(parts, "\n")}}, nil
+	return []any{openaiTextMessage{Role: "user", Content: strings.Join(parts, "\n")}}, nil
 }
 
 func translateAssistantMessage(m common.Message) ([]any, error) {
@@ -206,16 +198,12 @@ func translateAssistantMessage(m common.Message) ([]any, error) {
 		Role:      "assistant",
 		ToolCalls: toolCalls,
 	}
-	if len(textParts) > 0 {
+	// content stays nil (null in JSON) when only tool_calls are present.
+	// A thinking-only turn sends "" rather than null.
+	if len(textParts) > 0 || len(toolCalls) == 0 {
 		s := strings.Join(textParts, "")
 		msg.Content = &s
 	}
-	if msg.Content == nil && len(toolCalls) == 0 {
-		// Thinking-only turn: send "" rather than null.
-		empty := ""
-		msg.Content = &empty
-	}
-	// content is nil (null in JSON) when only tool_calls present
 	return []any{msg}, nil
 }
 

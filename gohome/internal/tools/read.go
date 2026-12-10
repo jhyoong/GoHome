@@ -52,7 +52,6 @@ func (rt ReadTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 	if err := json.Unmarshal(in, &inp); err != nil {
 		return Result{IsError: true, Content: "read: invalid input: " + err.Error()}, nil
 	}
-	// A relative path is relative to the current shell folder.
 	inp.Path = ResolvePath(ctx, inp.Path)
 
 	offset := 1
@@ -97,14 +96,12 @@ func (rt ReadTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 		written++
 	}
 
-	content := sb.String()
-
 	// Mark the file as read in the session if one is present.
 	if s := SessionFrom(ctx); s != nil {
 		s.MarkRead(inp.Path)
 	}
 
-	return Result{Content: content}, nil
+	return Result{Content: sb.String()}, nil
 }
 
 // readLineCapped reads one line from r. The trailing "\n" and a trailing "\r"

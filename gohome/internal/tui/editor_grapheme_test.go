@@ -145,7 +145,7 @@ func TestInsertJoinerKeepsCursorOutsideCluster(t *testing.T) {
 	if e.cursorCol != 1 {
 		t.Fatalf("cursorCol after Left = %d, want 1", e.cursorCol)
 	}
-	e.InsertRune('\u200d')
+	e.InsertText("\u200d")
 
 	if got := e.Value(); got != "\U0001F468\u200d\U0001F469" {
 		t.Fatalf("value = %q", got)

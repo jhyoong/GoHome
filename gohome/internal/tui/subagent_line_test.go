@@ -11,14 +11,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-func stripLines(lines []string) []string {
-	out := make([]string, len(lines))
-	for i, l := range lines {
-		out[i] = StripAnsi(l)
-	}
-	return out
-}
-
 func TestRenderSubagentLine(t *testing.T) {
 	cases := []struct {
 		name string
@@ -26,13 +18,13 @@ func TestRenderSubagentLine(t *testing.T) {
 		want []string
 	}{
 		{"done", subagentInfo{State: stateDone, Task: "Investigate the auth flow", Tools: 14, Elapsed: 130 * time.Second,
-			CtxPct: 31, HasCtx: true, TotalTokens: 120000, TPS: 42.4},
-			[]string{"✓ subagent  Investigate the auth flow  done · 14 tools · 2m10s · ctx 31% · 120.0k total · 42 tok/s"}},
+			CtxPct: 31, CtxTokens: 40000, TPS: 42.4},
+			[]string{"✓ subagent  Investigate the auth flow  done · 14 tools · 2m10s · ctx 40.0k (31%) · 42 tok/s"}},
 		{"running", subagentInfo{State: stateRunning, Task: "Review guard whitelist rules", Tools: 5, Elapsed: 38 * time.Second,
-			CtxPct: 12, HasCtx: true, TotalTokens: 38000, TPS: 41.6,
+			CtxPct: 12, CtxTokens: 15000, TPS: 41.6,
 			Tail: [2]string{"shell go test ./gohome/internal/guard/", "read gohome/internal/guard/guard.go"}},
 			[]string{
-				"◐ subagent  Review guard whitelist rules  running · 5 tools · 38.0s · ctx 12% · 38.0k total · 42 tok/s",
+				"◐ subagent  Review guard whitelist rules  running · 5 tools · 38.0s · ctx 15.0k (12%) · 42 tok/s",
 				"    │ shell go test ./gohome/internal/guard/",
 				"    └ read gohome/internal/guard/guard.go",
 			}},
@@ -41,11 +33,11 @@ func TestRenderSubagentLine(t *testing.T) {
 		{"waiting", subagentInfo{State: stateWaiting, Task: "Write tests for the new parser"},
 			[]string{"○ subagent  Write tests for the new parser  waiting"}},
 		{"failed", subagentInfo{State: stateFailed, Reason: "context limit reached", Task: "Fix the parser", Tools: 5,
-			Elapsed: 38 * time.Second, CtxPct: 12, HasCtx: true, TotalTokens: 38000},
-			[]string{"✗ subagent  Fix the parser  failed · 5 tools · 38.0s · ctx 12% · 38.0k total · context limit reached"}},
+			Elapsed: 38 * time.Second, CtxPct: 12, CtxTokens: 15000},
+			[]string{"✗ subagent  Fix the parser  failed · 5 tools · 38.0s · ctx 15.0k (12%) · context limit reached"}},
 		{"stopped", subagentInfo{State: stateStopped, Task: "Refactor the config loader", Tools: 3, Elapsed: 20 * time.Second,
-			CtxPct: 8, HasCtx: true, TotalTokens: 12000},
-			[]string{"■ subagent  Refactor the config loader  stopped · 3 tools · 20.0s · ctx 8% · 12.0k total · you denied a call"}},
+			CtxPct: 8, CtxTokens: 10000},
+			[]string{"■ subagent  Refactor the config loader  stopped · 3 tools · 20.0s · ctx 10.0k (8%) · you denied a call"}},
 		{"cancelled unknown elapsed", subagentInfo{State: stateCancelled, Task: "Look around", Tools: 2},
 			[]string{"■ subagent  Look around  cancelled · 2 tools"}},
 		{"skipped", subagentInfo{State: stateSkipped, Reason: "steered before it started", Task: "Update the README"},
@@ -55,7 +47,7 @@ func TestRenderSubagentLine(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := stripLines(renderSubagentLine(tc.info, 120))
+			got := stripAll(renderSubagentLine(tc.info, 120))
 			if strings.Join(got, "\n") != strings.Join(tc.want, "\n") {
 				t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(tc.want, "\n"))
 			}
@@ -65,23 +57,29 @@ func TestRenderSubagentLine(t *testing.T) {
 
 func TestRenderSubagentLineNarrow(t *testing.T) {
 	info := subagentInfo{State: stateRunning, Task: "Investigate the auth flow", Tools: 5, Elapsed: 38 * time.Second,
-		CtxPct: 12, HasCtx: true, TotalTokens: 38000, TPS: 42,
+		CtxPct: 12, CtxTokens: 15000, TPS: 42,
 		Tail: [2]string{"shell go test ./gohome/internal/guard/ -run TestSomethingLong", "read gohome/internal/guard/guard.go"}}
 
 	// At 90 columns the task is cut and every stat stays.
-	full := "running · 5 tools · 38.0s · ctx 12% · 38.0k total · 42 tok/s"
+	full := "running · 5 tools · 38.0s · ctx 15.0k (12%) · 42 tok/s"
 	line := StripAnsi(renderSubagentLine(info, 90)[0])
 	if !strings.HasSuffix(line, "  "+full) || strings.Contains(line, "Investigate the auth flow") {
 		t.Errorf("width 90: stats dropped or task not cut: %q", line)
 	}
 
-	// At 80 columns the task is at its minimum, so tok/s goes.
-	line = StripAnsi(renderSubagentLine(info, 80)[0])
-	if strings.Contains(line, "tok/s") || !strings.Contains(line, "ctx 12% · 38.0k total") {
-		t.Errorf("width 80: tok/s kept or total dropped: %q", line)
+	// At 75 columns the task is at its minimum, so tok/s goes.
+	line = StripAnsi(renderSubagentLine(info, 75)[0])
+	if strings.Contains(line, "tok/s") || !strings.HasSuffix(line, "ctx 15.0k (12%)") {
+		t.Errorf("width 75: tok/s kept or ctx tokens dropped: %q", line)
 	}
 
-	// At 60 columns ctx and total go too; the base stats stay.
+	// At 65 columns the ctx token count goes; the percent stays.
+	line = StripAnsi(renderSubagentLine(info, 65)[0])
+	if !strings.HasSuffix(line, "38.0s · ctx 12%") {
+		t.Errorf("width 65: want ctx percent only: %q", line)
+	}
+
+	// At 60 columns ctx goes too; the base stats stay.
 	line = StripAnsi(renderSubagentLine(info, 60)[0])
 	if strings.Contains(line, "ctx") || !strings.Contains(line, "running · 5 tools · 38.0s") {
 		t.Errorf("width 60: ctx kept or base stats missing: %q", line)
@@ -139,7 +137,7 @@ func TestRunningTailTwoLines(t *testing.T) {
 		sendEv(m, "c1", agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{ToolUseID: id, Content: "ok"}})
 	}
 	sendEv(m, "c1", agent.Event{Kind: agent.EventUsageUpdated, Usage: &common.Usage{InputTokens: 1000, CacheReadTokens: 500, OutputTokens: 100}})
-	// The child's "returned" entry (Task 8) is not a tool call.
+	// The child's "returned" entry is not a tool call.
 	child := m.sessions["c1"]
 	child.Timeline = append(child.Timeline, TimelineEntry{Kind: KindTool, ToolName: "returned"})
 
@@ -151,8 +149,8 @@ func TestRunningTailTwoLines(t *testing.T) {
 	if info.Tail != [2]string{"shell cmd2", "shell cmd3"} {
 		t.Errorf("Tail = %q, want the latest two, oldest first", info.Tail)
 	}
-	if !info.HasCtx || info.TotalTokens != 1600 {
-		t.Errorf("HasCtx %v total %d, want true 1600", info.HasCtx, info.TotalTokens)
+	if info.CtxTokens != 1600 {
+		t.Errorf("CtxTokens %d, want 1600", info.CtxTokens)
 	}
 	if n := len(renderSubagentLine(info, 120)); n != 3 {
 		t.Errorf("running renders %d lines, want 3", n)

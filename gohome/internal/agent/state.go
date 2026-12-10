@@ -47,7 +47,7 @@ func (s *SessionState) Writer() *session.Writer {
 	return s.writer
 }
 
-// MarkBusy marks the agent as busy (inside a turn). While busy, Swap
+// MarkBusy marks the agent as busy (inside Run). While busy, Swap
 // calls queue the swap instead of executing it immediately.
 func (s *SessionState) MarkBusy() {
 	s.mu.Lock()
@@ -55,7 +55,7 @@ func (s *SessionState) MarkBusy() {
 	s.busy = true
 }
 
-// MarkIdle marks the agent as idle (between turns).
+// MarkIdle marks the agent as idle (between runs).
 func (s *SessionState) MarkIdle() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -76,6 +76,12 @@ func (s *SessionState) Swap(tag string, fn func(oldSess *session.Session, oldWri
 		s.pendingTag = tag
 		return nil
 	}
+	return s.applySwap(fn)
+}
+
+// applySwap runs fn and, on success, replaces the session and writer. The
+// new session takes the active model. Callers must hold s.mu.
+func (s *SessionState) applySwap(fn func(oldSess *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error)) error {
 	newSess, newWriter, err := fn(s.sess, s.writer)
 	if err != nil {
 		return err
@@ -98,14 +104,7 @@ func (s *SessionState) DrainPending() (tag string, err error) {
 	tag = s.pendingTag
 	s.pending = nil
 	s.pendingTag = ""
-	newSess, newWriter, err := fn(s.sess, s.writer)
-	if err != nil {
-		return tag, err
-	}
-	s.sess = newSess
-	s.writer = newWriter
-	s.syncSessionModel()
-	return tag, nil
+	return tag, s.applySwap(fn)
 }
 
 // ModelSettings is the active model and its per-request limits.
@@ -117,6 +116,15 @@ type ModelSettings struct {
 	ThinkingBudget  int // token budget, used only in budget mode
 	ReasoningEffort string
 	ContextWindow   int // context window of the model in tokens; used for compaction
+}
+
+// requestMaxTokens is the per-turn output token limit: MaxTokens, or 4096
+// when it is not set.
+func (ms ModelSettings) requestMaxTokens() int {
+	if ms.MaxTokens > 0 {
+		return ms.MaxTokens
+	}
+	return 4096
 }
 
 // ModelSettings returns the active model settings.
@@ -148,20 +156,6 @@ func (s *SessionState) syncSessionModel() {
 	}
 	s.sess.Model = s.model.Name
 	s.sess.ModelConfig = s.model.ConfigName
-}
-
-// Model returns the active model name.
-func (s *SessionState) Model() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.model.Name
-}
-
-// ModelConfig returns the active model config name.
-func (s *SessionState) ModelConfig() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.model.ConfigName
 }
 
 // Client returns the current LLM client.

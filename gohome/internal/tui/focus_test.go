@@ -92,8 +92,7 @@ func TestLeftGoesBack(t *testing.T) {
 // TestLeftGoesBackToMainWithoutParent checks the fallback when a child has
 // no recorded parent.
 func TestLeftGoesBackToMainWithoutParent(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	m.AddTimelineEntry("orphan", TimelineEntry{Kind: KindNotice, Text: "x"})
 	m.setFocus("orphan")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyLeft})
@@ -215,7 +214,7 @@ func TestRestoreAfterResizeElsewhere(t *testing.T) {
 		t.Errorf("top entry after resize = %+v, want entry %d", got, saved.Entry)
 	}
 	total := m.chat.countLines(60)
-	if top := m.chat.ScrollTop(); top < 0 || top > total-m.chat.maxHeight {
+	if top := m.chat.scrollTop; top < 0 || top > total-m.chat.maxHeight {
 		t.Errorf("scrollTop %d out of bounds (total %d, height %d)", top, total, m.chat.maxHeight)
 	}
 }

@@ -1,133 +1,89 @@
 package config
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
-func TestCheckModelFirstRunOK(t *testing.T) {
-	if err := CheckModel(Settings{}, ""); err != nil {
-		t.Errorf("first run: %v", err)
+func TestCheckModel(t *testing.T) {
+	one := Settings{ModelConfig: map[string]ModelConfig{"a": {ContextWindow: 1}}}
+	cases := []struct {
+		name    string
+		s       Settings
+		model   string
+		wantErr string // empty means no error
+	}{
+		{"first run", Settings{}, "", ""},
+		{"no default", one, "", "no model configured"},
+		{"not found", one, "b", `model config "b" not found`},
+		{"bad thinking", Settings{ModelConfig: map[string]ModelConfig{"a": {Wire: WireAnthropic, ContextWindow: 1, Thinking: "sometimes"}}},
+			"a", "unknown thinking value"},
+		{"bad maxTokensField", Settings{ModelConfig: map[string]ModelConfig{"a": {Wire: WireOpenAI, ContextWindow: 1, MaxTokensField: "x"}}},
+			"a", "maxTokensField"},
 	}
-}
-
-func TestCheckModelNoDefault(t *testing.T) {
-	s := Settings{ModelConfig: map[string]ModelConfig{"a": {ContextWindow: 1}}}
-	if err := CheckModel(s, ""); err == nil || !strings.Contains(err.Error(), "no model configured") {
-		t.Errorf("err = %v", err)
-	}
-}
-
-func TestCheckModelNotFound(t *testing.T) {
-	s := Settings{ModelConfig: map[string]ModelConfig{"a": {ContextWindow: 1}}}
-	if err := CheckModel(s, "b"); err == nil || !strings.Contains(err.Error(), `model config "b" not found`) {
-		t.Errorf("err = %v", err)
-	}
-}
-
-func TestCheckModelBadThinking(t *testing.T) {
-	s := Settings{ModelConfig: map[string]ModelConfig{"a": {Wire: WireAnthropic, ContextWindow: 1, Thinking: "sometimes"}}}
-	if err := CheckModel(s, "a"); err == nil || !strings.Contains(err.Error(), "unknown thinking value") {
-		t.Errorf("err = %v", err)
-	}
-}
-
-func TestCheckModelBadMaxTokensField(t *testing.T) {
-	s := Settings{ModelConfig: map[string]ModelConfig{"a": {Wire: WireOpenAI, ContextWindow: 1, MaxTokensField: "x"}}}
-	if err := CheckModel(s, "a"); err == nil || !strings.Contains(err.Error(), "maxTokensField") {
-		t.Errorf("err = %v", err)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := CheckModel(c.s, c.model)
+			if c.wantErr == "" {
+				if err != nil {
+					t.Errorf("err = %v, want none", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				t.Errorf("err = %v, want it to contain %q", err, c.wantErr)
+			}
+		})
 	}
 }
 
 const goodModel = `"modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000}}, "defaultModel": "a"`
 
-func TestDiagnoseOK(t *testing.T) {
-	g := writeRaw(t, t.TempDir(), "g.json", `{`+goodModel+`}`)
-	s, broken, err := DiagnoseStartup(g, "", "")
-	if err != nil || broken || s.DefaultModel != "a" {
-		t.Errorf("s=%+v broken=%v err=%v", s.DefaultModel, broken, err)
-	}
-}
-
-func TestDiagnoseGlobalBroken(t *testing.T) {
-	g := writeRaw(t, t.TempDir(), "g.json", `{`+goodModel+`, "systemPrompt": "old"}`)
-	_, broken, err := DiagnoseStartup(g, "", "")
-	if err == nil || !broken {
-		t.Errorf("broken=%v err=%v, want global broken", broken, err)
-	}
-}
-
-func TestDiagnoseGlobalBadThinking(t *testing.T) {
-	g := writeRaw(t, t.TempDir(), "g.json", `{"modelConfig": {"a": {"wire": "anthropic", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000, "thinking": "x"}}, "defaultModel": "a"}`)
-	_, broken, err := DiagnoseStartup(g, "", "")
-	if err == nil || !broken {
-		t.Errorf("broken=%v err=%v, want global broken", broken, err)
-	}
-}
-
-func TestDiagnoseProjectBroken(t *testing.T) {
-	dir := t.TempDir()
-	g := writeRaw(t, dir, "g.json", `{`+goodModel+`}`)
-	p := writeRaw(t, dir, "p.json", `{not json`)
-	_, broken, err := DiagnoseStartup(g, p, "")
-	if err == nil || broken {
-		t.Errorf("broken=%v err=%v, want project error, global fine", broken, err)
-	}
-}
-
-func TestDiagnoseProjectSuppliesField(t *testing.T) {
-	dir := t.TempDir()
-	g := writeRaw(t, dir, "g.json", `{"modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m"}}, "defaultModel": "a"}`)
-	p := writeRaw(t, dir, "p.json", `{"modelConfig": {"a": {"contextWindow": 8000}}}`)
-	if _, broken, err := DiagnoseStartup(g, p, ""); err != nil || broken {
-		t.Errorf("broken=%v err=%v, want a clean start", broken, err)
-	}
-}
-
-func TestDiagnoseModelFlagNotFoundIsNotGlobal(t *testing.T) {
-	g := writeRaw(t, t.TempDir(), "g.json", `{`+goodModel+`}`)
-	_, broken, err := DiagnoseStartup(g, "", "nope")
-	if err == nil || broken {
-		t.Errorf("broken=%v err=%v, want error but global fine", broken, err)
-	}
-}
-
-func TestDiagnoseMissingGlobalFirstRun(t *testing.T) {
-	_, broken, err := DiagnoseStartup(t.TempDir()+"/none.json", "", "")
-	if err != nil || broken {
-		t.Errorf("broken=%v err=%v", broken, err)
-	}
-}
-
 const twoModelsNoDefault = `{"modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000},
 	"b": {"wire": "openai", "baseURL": "http://y", "modelName": "n", "contextWindow": 8000}}}`
 
-func TestDiagnoseNoDefaultFlagTypoIsNotGlobal(t *testing.T) {
-	g := writeRaw(t, t.TempDir(), "g.json", twoModelsNoDefault)
-	_, broken, err := DiagnoseStartup(g, "", "typo")
-	if err == nil || broken {
-		t.Errorf("broken=%v err=%v, want an error but global fine", broken, err)
+func TestDiagnoseStartup(t *testing.T) {
+	cases := []struct {
+		name            string
+		global, project string // raw JSON; empty means no file
+		flag            string
+		wantErr         bool
+		wantBroken      bool // the global file is the fault
+		wantDefault     string
+	}{
+		{"ok", `{` + goodModel + `}`, ``, "", false, false, "a"},
+		{"global broken", `{` + goodModel + `, "systemPrompt": "old"}`, ``, "", true, true, ""},
+		{"global bad thinking",
+			`{"modelConfig": {"a": {"wire": "anthropic", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000, "thinking": "x"}}, "defaultModel": "a"}`,
+			``, "", true, true, ""},
+		{"project broken", `{` + goodModel + `}`, `{not json`, "", true, false, ""},
+		{"project supplies a field",
+			`{"modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m"}}, "defaultModel": "a"}`,
+			`{"modelConfig": {"a": {"contextWindow": 8000}}}`, "", false, false, ""},
+		{"model flag not found is not the global file", `{` + goodModel + `}`, ``, "nope", true, false, ""},
+		{"missing global file is a first run", ``, ``, "", false, false, ""},
+		{"no default and a flag typo is not the global file", twoModelsNoDefault, ``, "typo", true, false, ""},
+		{"no default and a project typo is not the global file", twoModelsNoDefault, `{"defaultModel": "typo"}`, "", true, false, ""},
+		// The global entry relies on the project for contextWindow, and the
+		// project also sets a bad thinking value.
+		{"project model fault is not the global file",
+			`{"modelConfig": {"a": {"wire": "anthropic", "baseURL": "http://x", "modelName": "m"}}, "defaultModel": "a"}`,
+			`{"modelConfig": {"a": {"contextWindow": 8000, "thinking": "x"}}}`, "", true, false, ""},
 	}
-}
-
-func TestDiagnoseNoDefaultProjectTypoIsNotGlobal(t *testing.T) {
-	dir := t.TempDir()
-	g := writeRaw(t, dir, "g.json", twoModelsNoDefault)
-	p := writeRaw(t, dir, "p.json", `{"defaultModel": "typo"}`)
-	_, broken, err := DiagnoseStartup(g, p, "")
-	if err == nil || broken {
-		t.Errorf("broken=%v err=%v, want an error but global fine", broken, err)
-	}
-}
-
-func TestDiagnoseProjectModelFaultIsNotGlobal(t *testing.T) {
-	dir := t.TempDir()
-	// The global entry relies on the project for contextWindow, and the
-	// project also sets a bad thinking value.
-	g := writeRaw(t, dir, "g.json", `{"modelConfig": {"a": {"wire": "anthropic", "baseURL": "http://x", "modelName": "m"}}, "defaultModel": "a"}`)
-	p := writeRaw(t, dir, "p.json", `{"modelConfig": {"a": {"contextWindow": 8000, "thinking": "x"}}}`)
-	_, broken, err := DiagnoseStartup(g, p, "")
-	if err == nil || broken {
-		t.Errorf("broken=%v err=%v, want an error but global fine", broken, err)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			g, p := writeLayers(t, c.global, c.project)
+			if g == "" {
+				g = filepath.Join(t.TempDir(), "none.json")
+			}
+			s, broken, err := DiagnoseStartup(g, p, c.flag)
+			if (err != nil) != c.wantErr || broken != c.wantBroken {
+				t.Errorf("broken=%v err=%v, want broken=%v error=%v", broken, err, c.wantBroken, c.wantErr)
+			}
+			if c.wantDefault != "" && s.DefaultModel != c.wantDefault {
+				t.Errorf("DefaultModel = %q, want %q", s.DefaultModel, c.wantDefault)
+			}
+		})
 	}
 }

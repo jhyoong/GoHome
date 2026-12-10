@@ -1,51 +1,41 @@
 package tui_test
 
 import (
-	"bytes"
+	"strings"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/exp/teatest/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
+// requireNoView fails when the rendered view, as plain text, has unwanted.
+func requireNoView(t *testing.T, m *tui.Model, unwanted string) {
+	t.Helper()
+	if view := plainView(m); strings.Contains(view, unwanted) {
+		t.Fatalf("view has %q:\n%s", unwanted, view)
+	}
+}
+
 func TestSlashResumeOpensAndCloses(t *testing.T) {
-	m := tui.New(nil, "")
+	m := newSized()
 	m.SetSlashCallbacks(tui.SlashCallbacks{
 		ListSessions: func() ([]session.Listing, error) {
-			return []session.Listing{
-				{ID: "s1", Title: "test session"},
-			}, nil
+			return []session.Listing{{ID: "s1", Title: "test session"}}, nil
 		},
 	})
 
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
+	m = typeAndEnter(m, "/resume")
+	requireView(t, m, "test session")
 
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("─"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	tm.Type("/resume")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("test session"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("─"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEsc})
+	requireNoView(t, m, "test session")
 }
 
 func TestSlashResumeWithFilterPreFills(t *testing.T) {
-	m := tui.New(nil, "")
+	m := newSized()
 	m.SetSlashCallbacks(tui.SlashCallbacks{
 		ListSessions: func() ([]session.Listing, error) {
 			return []session.Listing{
@@ -55,34 +45,19 @@ func TestSlashResumeWithFilterPreFills(t *testing.T) {
 		},
 	})
 
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
+	m = typeAndEnter(m, "/resume login")
+	requireView(t, m, "fix login bug")
+	requireNoView(t, m, "refactor renderer")
 
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("─"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	tm.Type("/resume login")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("fix login bug"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("─"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEsc})
+	requireNoView(t, m, "fix login bug")
 }
 
 func TestSlashResumeLoadsHistory(t *testing.T) {
-	m := tui.New(nil, "")
+	m := newSized()
 	m.SetSlashCallbacks(tui.SlashCallbacks{
 		ListSessions: func() ([]session.Listing, error) {
-			return []session.Listing{
-				{ID: "s1", Title: "test session"},
-			}, nil
+			return []session.Listing{{ID: "s1", Title: "test session"}}, nil
 		},
 		ResumeSession: func(id string) (*session.Session, []*session.Session, error) {
 			s := session.NewSession(id, "/tmp", "m", "e")
@@ -98,46 +73,27 @@ func TestSlashResumeLoadsHistory(t *testing.T) {
 		},
 	})
 
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("─"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	tm.Type("/resume")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("test session"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	m = typeAndEnter(m, "/resume")
+	requireView(t, m, "test session")
 
 	// Select the session (Enter on the first item).
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	// Historical messages should appear in the rendered output.
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("previous question")) &&
-			bytes.Contains(out, []byte("previous answer"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	requireView(t, m, "previous question")
+	requireView(t, m, "previous answer")
 }
 
 func TestStatusMsgClearedOnSend(t *testing.T) {
 	fe := tui.NewFrontend()
-	m := tui.New(fe, "")
+	m := newModel(fe)
+	m = apply(m, tea.WindowSizeMsg{Width: snapshotW, Height: snapshotH})
 	m.SetSlashCallbacks(tui.SlashCallbacks{
 		ListSessions: func() ([]session.Listing, error) {
-			return []session.Listing{
-				{ID: "s1", Title: "test session"},
-			}, nil
+			return []session.Listing{{ID: "s1", Title: "test session"}}, nil
 		},
 		ResumeSession: func(id string) (*session.Session, []*session.Session, error) {
 			return session.NewSession(id, "/tmp", "m", "e"), nil, nil
 		},
 	})
-
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
 
 	// Drain input channel so sends don't block.
 	go func() {
@@ -145,39 +101,19 @@ func TestStatusMsgClearedOnSend(t *testing.T) {
 		}
 	}()
 
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("─"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	m = typeAndEnter(m, "/resume")
+	requireView(t, m, "test session")
 
-	// Open resume browser.
-	tm.Type("/resume")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	requireView(t, m, "Resumed:")
 
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("test session"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	// Select the session.
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	// "Resumed:" should appear.
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("Resumed:"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	// Type and send a message.
-	tm.Type("hello")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	// "Resumed:" should no longer appear — verify by waiting for the user
-	// message to render and checking that "Resumed:" is absent.
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("hello")) && !bytes.Contains(out, []byte("Resumed:"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	m = typeAndEnter(m, "hello")
+	requireView(t, m, "hello")
+	requireNoView(t, m, "Resumed:")
 }
 
 func TestSlashModelOpensSelector(t *testing.T) {
-	m := tui.New(nil, "")
+	m := newSized()
 	m.SetSettings(config.Settings{
 		ModelConfig: map[string]config.ModelConfig{
 			"anthropic": {ModelName: "claude-sonnet-4-20250514"},
@@ -186,23 +122,10 @@ func TestSlashModelOpensSelector(t *testing.T) {
 		DefaultModel: "anthropic",
 	})
 
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
+	m = typeAndEnter(m, "/model")
+	requireView(t, m, "anthropic")
+	requireView(t, m, "openai")
 
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("─"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	tm.Type("/model")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("anthropic"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("─"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEsc})
+	requireNoView(t, m, "gpt-4o")
 }

@@ -13,94 +13,122 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// writeTestJSONL uses the Writer to write a synthetic JSONL file in home/sessions/<slug>/<filename>.
-func writeTestJSONL(t *testing.T, home, cwd, id string, startedAt time.Time, userText string) string {
+// writeSession writes a session file for ss in home/sessions/<slug>/ and
+// returns its path. It fills in the cwd, model and model config of ss.
+func writeSession(t *testing.T, home, cwd string, ss SessionStart, events ...any) string {
 	t.Helper()
-	path := SessionPath(home, cwd, id, startedAt)
+	ss.CWD, ss.Model, ss.ModelConfig = cwd, "m", "e"
+	path := SessionPath(home, cwd, ss.ID, ss.StartedAt)
 	w, err := OpenWriter(path)
 	if err != nil {
 		t.Fatalf("OpenWriter: %v", err)
 	}
-	w.Emit(SessionStart{ID: id, CWD: cwd, Model: "m", ModelConfig: "e", Depth: 0, StartedAt: startedAt})
-	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: userText}}})
-	w.Emit(SessionEnd{Reason: "done"})
+	w.Emit(ss)
+	for _, ev := range events {
+		w.Emit(ev)
+	}
 	if err := w.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
 	return path
 }
 
-func TestListEmpty(t *testing.T) {
+// writeTestJSONL writes a top-level session with one user message.
+func writeTestJSONL(t *testing.T, home, cwd, id string, startedAt time.Time, userText string) string {
+	t.Helper()
+	return writeSession(t, home, cwd, SessionStart{ID: id, StartedAt: startedAt}, userEv(userText), SessionEnd{Reason: "done"})
+}
+
+// writeChildJSONL writes a depth-1 subagent session linked to parentID.
+func writeChildJSONL(t *testing.T, home, cwd, id, parentID string, startedAt time.Time, task string) {
+	t.Helper()
+	writeSession(t, home, cwd, SessionStart{ID: id, ParentID: parentID, Depth: 1, StartedAt: startedAt},
+		userEv(task), SessionEnd{Reason: "done"})
+}
+
+// writeBlankJSONL writes a session with no user_message events.
+func writeBlankJSONL(t *testing.T, home, cwd, id string, startedAt time.Time) string {
+	t.Helper()
+	return writeSession(t, home, cwd, SessionStart{ID: id, StartedAt: startedAt}, SessionEnd{Reason: "user_quit"})
+}
+
+// writeFamily writes parents p1 and p2, children of p1 (out of start order),
+// a child of p2 and a grandchild of p1-sub-1. Every child starts after its
+// parent.
+func writeFamily(t *testing.T, home, cwd string, now time.Time) {
+	t.Helper()
+	writeTestJSONL(t, home, cwd, "p1", now.Add(-time.Hour), "parent one")
+	writeTestJSONL(t, home, cwd, "p2", now.Add(-time.Hour), "parent two")
+	writeChildJSONL(t, home, cwd, "p1-sub-2", "p1", now.Add(-10*time.Minute), "second")
+	writeChildJSONL(t, home, cwd, "p1-sub-1", "p1", now.Add(-20*time.Minute), "first")
+	writeChildJSONL(t, home, cwd, "p2-sub-1", "p2", now.Add(-15*time.Minute), "other parent")
+	writeChildJSONL(t, home, cwd, "p1-sub-1-sub-1", "p1-sub-1", now.Add(-5*time.Minute), "grandchild")
+}
+
+func TestListMissingDir(t *testing.T) {
 	home := t.TempDir()
-	cwd := "/no/such/project"
-	listings, err := List(home, cwd)
+	listings, err := List(home, "/no/such/project")
 	if err != nil {
 		t.Fatalf("List with missing dir: %v", err)
 	}
 	if len(listings) != 0 {
 		t.Errorf("expected empty slice, got %d entries", len(listings))
 	}
+	children, err := ListChildren(home, "/no/such/project", "p1")
+	if err != nil {
+		t.Fatalf("ListChildren: %v", err)
+	}
+	if len(children) != 0 {
+		t.Errorf("expected no children, got %d", len(children))
+	}
 }
 
-func TestListMultiple(t *testing.T) {
+func TestList(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/home/user/myproject"
-
 	now := time.Now().UTC()
-	older := now.Add(-24 * time.Hour)
+	longText := "This is a very long user message that exceeds sixty characters for sure yes it does"
 
-	// Write two sessions: one older, one newer
-	writeTestJSONL(t, home, cwd, "sess-old", older, "What is older?")
-	writeTestJSONL(t, home, cwd, "sess-new", now, "What is newer?")
+	writeTestJSONL(t, home, cwd, "sess-old", now.Add(-24*time.Hour), "What is older?")
+	newPath := writeTestJSONL(t, home, cwd, "sess-new", now, "What is newer?")
+	writeTestJSONL(t, home, cwd, "sess-long", now.Add(-48*time.Hour), longText)
+
+	mtime := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	if err := os.Chtimes(newPath, mtime, mtime); err != nil {
+		t.Fatal(err)
+	}
 
 	listings, err := List(home, cwd)
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	if len(listings) != 2 {
-		t.Fatalf("expected 2 listings, got %d", len(listings))
+	if len(listings) != 3 {
+		t.Fatalf("expected 3 listings, got %d: %+v", len(listings), listings)
 	}
 
-	// Should be sorted by StartedAt descending (most recent first)
-	if listings[0].ID != "sess-new" {
-		t.Errorf("listings[0].ID = %q, want %q", listings[0].ID, "sess-new")
+	// Most recent first.
+	for i, id := range []string{"sess-new", "sess-old", "sess-long"} {
+		if listings[i].ID != id {
+			t.Errorf("listings[%d].ID = %q, want %q", i, listings[i].ID, id)
+		}
 	}
-	if listings[1].ID != "sess-old" {
-		t.Errorf("listings[1].ID = %q, want %q", listings[1].ID, "sess-old")
-	}
-
-	// Check Title comes from first user_message text (truncated to <=60 chars)
 	if listings[0].Title != "What is newer?" {
 		t.Errorf("listings[0].Title = %q, want %q", listings[0].Title, "What is newer?")
 	}
-
-	// Check path is set and exists
-	if listings[0].Path == "" {
-		t.Error("listings[0].Path is empty")
+	if n := len([]rune(listings[2].Title)); n == 0 || n > 60 {
+		t.Errorf("long Title length %d, want 1 to 60: %q", n, listings[2].Title)
 	}
-
-	// Check Depth
 	if listings[0].Depth != 0 {
 		t.Errorf("listings[0].Depth = %d, want 0", listings[0].Depth)
 	}
-}
-
-func TestListTitleTruncation(t *testing.T) {
-	home := t.TempDir()
-	cwd := "/home/user/proj"
-	now := time.Now().UTC()
-	longText := "This is a very long user message that exceeds sixty characters for sure yes it does"
-	writeTestJSONL(t, home, cwd, "sess-long", now, longText)
-
-	listings, err := List(home, cwd)
-	if err != nil {
-		t.Fatalf("List: %v", err)
+	gotAbs, _ := filepath.Abs(listings[0].Path)
+	wantAbs, _ := filepath.Abs(newPath)
+	if gotAbs != wantAbs {
+		t.Errorf("listings[0].Path = %q, want %q", listings[0].Path, newPath)
 	}
-	if len(listings) != 1 {
-		t.Fatalf("expected 1 listing, got %d", len(listings))
-	}
-	if len([]rune(listings[0].Title)) > 60 {
-		t.Errorf("Title length %d > 60: %q", len([]rune(listings[0].Title)), listings[0].Title)
+	// LastActive is the file's modification time.
+	if !listings[0].LastActive.Equal(mtime) {
+		t.Errorf("LastActive = %v, want %v", listings[0].LastActive, mtime)
 	}
 }
 
@@ -130,68 +158,28 @@ func TestListDifferentCWD(t *testing.T) {
 	}
 }
 
-func TestListPath(t *testing.T) {
-	home := t.TempDir()
-	cwd := "/home/user/myproject"
-	now := time.Now().UTC()
-	expectedPath := writeTestJSONL(t, home, cwd, "sess-abc", now, "hello")
-
-	listings, err := List(home, cwd)
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	if len(listings) != 1 {
-		t.Fatalf("expected 1 listing, got %d", len(listings))
-	}
-	// Normalize both paths before comparing
-	gotAbs, _ := filepath.Abs(listings[0].Path)
-	wantAbs, _ := filepath.Abs(expectedPath)
-	if gotAbs != wantAbs {
-		t.Errorf("listings[0].Path = %q, want %q", listings[0].Path, expectedPath)
-	}
-}
-
-// writeBlankJSONL writes a JSONL session file with no user_message events.
-func writeBlankJSONL(t *testing.T, home, cwd, id string, startedAt time.Time) string {
-	t.Helper()
-	path := SessionPath(home, cwd, id, startedAt)
-	w, err := OpenWriter(path)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
-	w.Emit(SessionStart{ID: id, CWD: cwd, Model: "m", ModelConfig: "e", Depth: 0, StartedAt: startedAt})
-	w.Emit(SessionEnd{Reason: "user_quit"})
-	if err := w.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	return path
-}
-
-func TestIsBlankTrue(t *testing.T) {
+func TestIsBlank(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/test/project"
 	now := time.Now().UTC()
-	path := writeBlankJSONL(t, home, cwd, "blank1", now)
-	blank, err := isBlank(path)
-	if err != nil {
-		t.Fatalf("isBlank: %v", err)
+	cases := []struct {
+		name string
+		path string
+		want bool
+	}{
+		{"no user_message", writeBlankJSONL(t, home, cwd, "blank1", now), true},
+		{"with user_message", writeTestJSONL(t, home, cwd, "used1", now, "hello world"), false},
 	}
-	if !blank {
-		t.Error("expected blank session to be blank")
-	}
-}
-
-func TestIsBlankFalse(t *testing.T) {
-	home := t.TempDir()
-	cwd := "/test/project"
-	now := time.Now().UTC()
-	path := writeTestJSONL(t, home, cwd, "used1", now, "hello world")
-	blank, err := isBlank(path)
-	if err != nil {
-		t.Fatalf("isBlank: %v", err)
-	}
-	if blank {
-		t.Error("expected session with user_message to not be blank")
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			blank, err := isBlank(c.path)
+			if err != nil {
+				t.Fatalf("isBlank: %v", err)
+			}
+			if blank != c.want {
+				t.Errorf("isBlank = %v, want %v", blank, c.want)
+			}
+		})
 	}
 }
 
@@ -233,17 +221,8 @@ func TestRemoveIfBlank(t *testing.T) {
 func TestListLongLine(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/tmp/proj"
-	path := SessionPath(home, cwd, "big", time.Now().UTC())
-	w, err := OpenWriter(path)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
-	w.Emit(SessionStart{ID: "big", CWD: cwd, Model: "m", ModelConfig: "e", StartedAt: time.Now().UTC()})
-	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "hello"}}})
-	w.Emit(ToolResult{ToolUseID: "tu1", Content: strings.Repeat("x", 70*1024)})
-	if err := w.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
+	writeSession(t, home, cwd, SessionStart{ID: "big", StartedAt: time.Now().UTC()},
+		userEv("hello"), ToolResult{ToolUseID: "tu1", Content: strings.Repeat("x", 70*1024)})
 
 	got, err := List(home, cwd)
 	if err != nil {
@@ -254,52 +233,32 @@ func TestListLongLine(t *testing.T) {
 	}
 }
 
-// writeChildJSONL writes a depth-1 subagent session file linked to parentID.
-func writeChildJSONL(t *testing.T, home, cwd, id, parentID string, startedAt time.Time, task string) string {
-	t.Helper()
-	path := SessionPath(home, cwd, id, startedAt)
-	w, err := OpenWriter(path)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
-	w.Emit(SessionStart{ID: id, ParentID: parentID, CWD: cwd, Model: "m", ModelConfig: "e", Depth: 1, StartedAt: startedAt})
-	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: task}}})
-	w.Emit(SessionEnd{Reason: "done"})
-	if err := w.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	return path
-}
-
 func TestListExcludesChildren(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/home/user/myproject"
-	now := time.Now().UTC()
-
-	writeTestJSONL(t, home, cwd, "parent", now.Add(-time.Minute), "parent task")
-	// The child starts after its parent, so without filtering it sorts first.
-	writeChildJSONL(t, home, cwd, "parent-sub-1", "parent", now, "child task")
+	// The children start after their parents, so without filtering they sort first.
+	writeFamily(t, home, cwd, time.Now().UTC())
 
 	listings, err := List(home, cwd)
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	if len(listings) != 1 || listings[0].ID != "parent" {
-		t.Fatalf("List = %+v, want only the parent session", listings)
+	if len(listings) != 2 {
+		t.Fatalf("List = %+v, want only the two parent sessions", listings)
+	}
+	for _, l := range listings {
+		if l.ID != "p1" && l.ID != "p2" {
+			t.Errorf("List has non-parent session %q", l.ID)
+		}
 	}
 }
 
+// ListChildren returns direct children only, in start order: not the
+// children of other parents and not grandchildren.
 func TestListChildren(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/home/user/myproject"
-	now := time.Now().UTC()
-
-	writeTestJSONL(t, home, cwd, "p1", now.Add(-time.Hour), "parent one")
-	writeTestJSONL(t, home, cwd, "p2", now.Add(-time.Hour), "parent two")
-	// Written out of order to check sorting by StartedAt ascending.
-	writeChildJSONL(t, home, cwd, "p1-sub-2", "p1", now.Add(-10*time.Minute), "second")
-	writeChildJSONL(t, home, cwd, "p1-sub-1", "p1", now.Add(-20*time.Minute), "first")
-	writeChildJSONL(t, home, cwd, "p2-sub-1", "p2", now.Add(-15*time.Minute), "other parent")
+	writeFamily(t, home, cwd, time.Now().UTC())
 
 	children, err := ListChildren(home, cwd, "p1")
 	if err != nil {
@@ -316,24 +275,10 @@ func TestListChildren(t *testing.T) {
 	}
 }
 
-func TestListChildrenNoDir(t *testing.T) {
-	children, err := ListChildren(t.TempDir(), "/no/such/project", "p1")
-	if err != nil {
-		t.Fatalf("ListChildren: %v", err)
-	}
-	if len(children) != 0 {
-		t.Errorf("expected no children, got %d", len(children))
-	}
-}
-
 func TestLoadChildren(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/home/user/myproject"
-	now := time.Now().UTC()
-
-	writeTestJSONL(t, home, cwd, "p1", now.Add(-time.Hour), "parent")
-	writeChildJSONL(t, home, cwd, "p1-sub-2", "p1", now.Add(-10*time.Minute), "second")
-	writeChildJSONL(t, home, cwd, "p1-sub-1", "p1", now.Add(-20*time.Minute), "first")
+	writeFamily(t, home, cwd, time.Now().UTC())
 
 	children, err := LoadChildren(home, cwd, "p1")
 	if err != nil {
@@ -345,9 +290,7 @@ func TestLoadChildren(t *testing.T) {
 	if children[0].ID != "p1-sub-1" || children[1].ID != "p1-sub-2" {
 		t.Errorf("LoadChildren order = [%s %s], want [p1-sub-1 p1-sub-2]", children[0].ID, children[1].ID)
 	}
-	if len(children[0].History) != 1 || children[0].History[0].Content[0].Text != "first" {
-		t.Errorf("child history = %+v, want the task message", children[0].History)
-	}
+	assertHistory(t, children[0].History, []common.Message{userMsg("first")})
 }
 
 // TestBlankReader_StopsAtFirstUserMessage checks that blankReader does not
@@ -405,48 +348,10 @@ func TestIsChildOf(t *testing.T) {
 	}
 }
 
-// ListChildren returns direct children only, not grandchildren.
-func TestListChildrenSkipsGrandchildren(t *testing.T) {
-	home := t.TempDir()
-	cwd := "/home/user/myproject"
-	now := time.Now().UTC()
-
-	writeTestJSONL(t, home, cwd, "p1", now.Add(-time.Hour), "parent")
-	writeChildJSONL(t, home, cwd, "p1-sub-1", "p1", now.Add(-20*time.Minute), "child")
-	writeChildJSONL(t, home, cwd, "p1-sub-1-sub-1", "p1-sub-1", now.Add(-10*time.Minute), "grandchild")
-
-	children, err := ListChildren(home, cwd, "p1")
-	if err != nil {
-		t.Fatalf("ListChildren: %v", err)
-	}
-	if len(children) != 1 || children[0].ID != "p1-sub-1" {
-		t.Fatalf("ListChildren = %+v, want only p1-sub-1", children)
-	}
-}
-
-// LastActive is the file's modification time.
-func TestListLastActiveIsModTime(t *testing.T) {
-	home := t.TempDir()
-	cwd := "/home/user/myproject"
-	path := writeTestJSONL(t, home, cwd, "s1", time.Now().UTC().Add(-time.Hour), "hello")
-
-	mtime := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	if err := os.Chtimes(path, mtime, mtime); err != nil {
-		t.Fatal(err)
-	}
-	listings, err := List(home, cwd)
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	if len(listings) != 1 || !listings[0].LastActive.Equal(mtime) {
-		t.Fatalf("LastActive = %v, want %v", listings[0].LastActive, mtime)
-	}
-}
-
 // listingReader stops after session_start and the first user_message: the
 // reader fails after those lines.
 func TestListingReader_StopsAfterTitle(t *testing.T) {
-	start, _ := EncodeEvent(SessionStart{ID: "s1", Model: "m"})
+	start, _ := EncodeEvent(SessionStart{ID: "s1", Model: "m", StartedAt: time.Now().UTC()})
 	user, _ := EncodeEvent(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "the title"}}})
 	head := string(start) + "\n" + string(user) + "\n"
 	r := io.MultiReader(strings.NewReader(head), iotest.ErrReader(errors.New("read past the title")))
@@ -457,5 +362,29 @@ func TestListingReader_StopsAfterTitle(t *testing.T) {
 	}
 	if l.ID != "s1" || l.Title != "the title" {
 		t.Errorf("listing = %+v, want ID s1 and title", l)
+	}
+}
+
+// A file whose session_start has no startedAt comes from an older gohome
+// version: List skips it and still lists the other files.
+func TestListSkipsOldVersionFile(t *testing.T) {
+	home := t.TempDir()
+	cwd := "/home/user/myproject"
+	now := time.Now().UTC()
+	writeTestJSONL(t, home, cwd, "newone", now, "hello")
+
+	oldPath := SessionPath(home, cwd, "oldone", now)
+	old := `{"type":"session_start","ts":"2026-12-06T10:00:00Z","id":"oldone","cwd":"/tmp","model":"m"}` + "\n" +
+		`{"type":"user_message","content":[{"kind":"text","text":"hi"}]}` + "\n"
+	if err := os.WriteFile(oldPath, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	listings, err := List(home, cwd)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(listings) != 1 || listings[0].ID != "newone" {
+		t.Fatalf("listings = %+v, want only newone", listings)
 	}
 }

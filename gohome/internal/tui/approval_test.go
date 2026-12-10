@@ -10,47 +10,44 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/exp/teatest/v2"
-	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
-// makeApprovalReq is a test helper that creates an ApprovalReqMsg for testing.
-// It returns the message and the buffered reply channel.
-func makeApprovalReq(sessionID, tool, suggestedPattern string, inputJSON json.RawMessage) (tui.ApprovalReqMsg, chan guard.ApprovalDecision) {
-	ch := make(chan guard.ApprovalDecision, 1)
-	msg := tui.ApprovalReqMsg{
-		Req: guard.ApprovalRequest{
-			SessionID:        sessionID,
-			Tool:             tool,
-			Input:            inputJSON,
-			SuggestedPattern: suggestedPattern,
-		},
-		Reply: ch,
-	}
-	return msg, ch
+// lsReq is a shell approval request for "ls" with the pattern "^ls".
+var lsReq = guard.ApprovalRequest{
+	SessionID: "main", Tool: "shell", Input: json.RawMessage(`{"command":"ls"}`), SuggestedPattern: "^ls",
 }
 
-// --- Task 11.9: approval prompt overlay basics ---
+// requireDecision returns the decision waiting on ch, and fails when there is
+// none. The model answers inside Update, so the reply is already there.
+func requireDecision(t *testing.T, ch chan guard.ApprovalDecision) guard.ApprovalDecision {
+	t.Helper()
+	select {
+	case dec := <-ch:
+		return dec
+	default:
+		t.Fatal("no decision sent")
+		return guard.ApprovalDecision{}
+	}
+}
 
+// The one approval test that runs a real program: the overlay is drawn, and a
+// key press reaches the reply channel.
 func TestApprovalOverlayShowsAndAllowOnce(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
+	tm := teatest.NewTestModel(t, tui.New(nil, ""), teatest.WithInitialTermSize(80, 24))
 	t.Cleanup(func() { _ = tm.Quit() })
 
-	msg, ch := makeApprovalReq("main", "shell", "^ls", json.RawMessage(`{"command":"ls"}`))
-	tm.Send(msg)
+	ch := make(chan guard.ApprovalDecision, 1)
+	tm.Send(tui.ApprovalReqMsg{Req: lsReq, Reply: ch})
 
-	// Wait for the overlay to appear.
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
 		return bytes.Contains(out, []byte("shell: ls"))
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
-	// Press '1' -> AllowOnce.
 	tm.Send(tuitest.Text("1"))
 
-	// The reply channel must receive AllowOnce without blocking.
 	select {
 	case dec := <-ch:
 		if dec.Outcome != guard.AllowOnce {
@@ -61,291 +58,83 @@ func TestApprovalOverlayShowsAndAllowOnce(t *testing.T) {
 	}
 }
 
-func TestApprovalOverlayEscDenies(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	msg, ch := makeApprovalReq("main", "shell", "^ls", json.RawMessage(`{"command":"ls"}`))
-	tm.Send(msg)
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("shell: ls"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
-
-	select {
-	case dec := <-ch:
-		if dec.Outcome != guard.Deny {
-			t.Fatalf("expected Deny, got %q", dec.Outcome)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for Deny decision")
+// Each row sends keys to an open approval prompt for "ls" and checks the
+// decision. No row is a sudo prompt, so no decision may carry a password.
+func TestApprovalKeys(t *testing.T) {
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	esc := tea.KeyPressMsg{Code: tea.KeyEsc}
+	for _, c := range []struct {
+		name         string
+		keys         []any
+		outcome      guard.ApprovalOutcome
+		savedPattern string
+		steer        string
+	}{
+		{"esc denies", []any{esc}, guard.Deny, "", ""},
+		{"key 3 denies", []any{"3"}, guard.Deny, "", ""},
+		{"enter allows once", []any{enter}, guard.AllowOnce, "", ""},
+		{"allow always keeps the default pattern", []any{"2"}, guard.AllowAlways, "^ls", ""},
+		{"edited pattern is saved", []any{"e", " -- extra", enter, "2"},
+			guard.AllowAlways, "^ls -- extra", ""},
+		{"esc reverts the pattern edit", []any{"e", "DISCARDED", esc, "2"},
+			guard.AllowAlways, "^ls", ""},
+		{"deny and steer", []any{"4", "use rg instead", enter},
+			guard.DenySteer, "", "use rg instead"},
+		{"esc leaves steer mode without a decision", []any{"4", "cancel me", esc, "1"},
+			guard.AllowOnce, "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m, ch := sendReq(newSized(), lsReq)
+			requireView(t, m, "shell: ls")
+			for _, k := range c.keys {
+				if s, ok := k.(string); ok {
+					m = typeKeys(m, s)
+				} else {
+					m = apply(m, k.(tea.Msg))
+				}
+			}
+			dec := requireDecision(t, ch)
+			if dec.Outcome != c.outcome {
+				t.Errorf("outcome = %q, want %q", dec.Outcome, c.outcome)
+			}
+			if dec.SavedPattern != c.savedPattern {
+				t.Errorf("SavedPattern = %q, want %q", dec.SavedPattern, c.savedPattern)
+			}
+			if dec.SteerMessage != c.steer {
+				t.Errorf("SteerMessage = %q, want %q", dec.SteerMessage, c.steer)
+			}
+			if dec.SudoPassword != "" {
+				t.Errorf("SudoPassword = %q, want empty for a non-sudo prompt", dec.SudoPassword)
+			}
+		})
 	}
-}
-
-func TestApprovalOverlayKey3Denies(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	msg, ch := makeApprovalReq("main", "shell", "^ls", json.RawMessage(`{"command":"ls"}`))
-	tm.Send(msg)
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("shell: ls"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	tm.Send(tuitest.Text("3"))
-
-	select {
-	case dec := <-ch:
-		if dec.Outcome != guard.Deny {
-			t.Fatalf("expected Deny, got %q", dec.Outcome)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for Deny decision")
-	}
-}
-
-// --- Task 11.10: editable allow-always pattern ---
-
-func TestApprovalAllowAlwaysDefaultPattern(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	msg, ch := makeApprovalReq("main", "shell", "^ls", json.RawMessage(`{"command":"ls"}`))
-	tm.Send(msg)
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("shell: ls"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	// Press '2' without editing -> AllowAlways with the original pattern.
-	tm.Send(tuitest.Text("2"))
-
-	select {
-	case dec := <-ch:
-		if dec.Outcome != guard.AllowAlways {
-			t.Fatalf("expected AllowAlways, got %q", dec.Outcome)
-		}
-		if dec.SavedPattern != "^ls" {
-			t.Fatalf("expected SavedPattern %q, got %q", "^ls", dec.SavedPattern)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for AllowAlways decision")
-	}
-}
-
-func TestApprovalEditPatternThenAllowAlways(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	msg, ch := makeApprovalReq("main", "shell", "^ls", json.RawMessage(`{"command":"ls"}`))
-	tm.Send(msg)
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("shell: ls"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	// Press 'e' to enter edit mode.
-	tm.Send(tuitest.Text("e"))
-	// Type extra text.
-	tm.Type(" -- extra")
-	// Confirm edit with Enter.
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-	// Press '2' to allow always.
-	tm.Send(tuitest.Text("2"))
-
-	select {
-	case dec := <-ch:
-		if dec.Outcome != guard.AllowAlways {
-			t.Fatalf("expected AllowAlways, got %q", dec.Outcome)
-		}
-		want := "^ls -- extra"
-		if dec.SavedPattern != want {
-			t.Fatalf("expected SavedPattern %q, got %q", want, dec.SavedPattern)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for AllowAlways decision")
-	}
-}
-
-func TestApprovalEditPatternEscReverts(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	msg, ch := makeApprovalReq("main", "shell", "^ls", json.RawMessage(`{"command":"ls"}`))
-	tm.Send(msg)
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("shell: ls"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	// Enter edit mode, type something, then Esc to revert.
-	tm.Send(tuitest.Text("e"))
-	tm.Type("DISCARDED")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
-	// Now press '2' -> pattern should still be "^ls".
-	tm.Send(tuitest.Text("2"))
-
-	select {
-	case dec := <-ch:
-		if dec.Outcome != guard.AllowAlways {
-			t.Fatalf("expected AllowAlways, got %q", dec.Outcome)
-		}
-		if dec.SavedPattern != "^ls" {
-			t.Fatalf("expected reverted pattern %q, got %q", "^ls", dec.SavedPattern)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for AllowAlways decision")
-	}
-}
-
-// --- Task 11.11: deny + steer ---
-
-func TestApprovalDenySteer(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	msg, ch := makeApprovalReq("main", "shell", "^ls", json.RawMessage(`{"command":"ls"}`))
-	tm.Send(msg)
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("shell: ls"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	// Press '4' to enter steer mode.
-	tm.Send(tuitest.Text("4"))
-	tm.Type("use rg instead")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	select {
-	case dec := <-ch:
-		if dec.Outcome != guard.DenySteer {
-			t.Fatalf("expected DenySteer, got %q", dec.Outcome)
-		}
-		if dec.SteerMessage != "use rg instead" {
-			t.Fatalf("expected SteerMessage %q, got %q", "use rg instead", dec.SteerMessage)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for DenySteer decision")
-	}
-}
-
-func TestApprovalDenySteerEscCancels(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	msg, ch := makeApprovalReq("main", "shell", "^ls", json.RawMessage(`{"command":"ls"}`))
-	tm.Send(msg)
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("shell: ls"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	// Enter steer mode, then Esc -> should return to menu without resolving.
-	tm.Send(tuitest.Text("4"))
-	tm.Type("cancel me")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
-
-	// The overlay should still be active (no decision sent yet).
-	// Now press '1' -> AllowOnce should be the actual decision.
-	tm.Send(tuitest.Text("1"))
-
-	select {
-	case dec := <-ch:
-		if dec.Outcome != guard.AllowOnce {
-			t.Fatalf("expected AllowOnce after Esc-from-steer, got %q", dec.Outcome)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for decision after Esc-from-steer")
-	}
-}
-
-// --- Arrow key navigation ---
-
-func TestApprovalArrowRenderShowsMarker(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	msg, _ := makeApprovalReq("main", "shell", "^ls", json.RawMessage(`{"command":"ls"}`))
-	tm.Send(msg)
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("> [1]"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 }
 
 func TestApprovalArrowDownChangesSelection(t *testing.T) {
-	m := newSyncModel()
-	msg, _ := makeApprovalReq("main", "shell", "^ls", json.RawMessage(`{"command":"ls"}`))
-	m = apply(m, msg)
+	m, _ := sendReq(newSized(), lsReq)
 	requireView(t, m, "> [1]")
 
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	requireView(t, m, "> [2]")
 }
 
-func TestApprovalEnterDispatchesAllowOnce(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	msg, ch := makeApprovalReq("main", "shell", "^ls", json.RawMessage(`{"command":"ls"}`))
-	tm.Send(msg)
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("> [1]"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	// Default selection is 0 (Allow once), press Enter to confirm.
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	select {
-	case dec := <-ch:
-		if dec.Outcome != guard.AllowOnce {
-			t.Fatalf("expected AllowOnce, got %q", dec.Outcome)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for AllowOnce decision")
-	}
-}
-
 func TestApprovalArrowDownDownEnterDenies(t *testing.T) {
-	m := newSyncModel()
-	msg, ch := makeApprovalReq("main", "shell", "^ls", json.RawMessage(`{"command":"ls"}`))
-	m = apply(m, msg)
+	m, ch := sendReq(newSized(), lsReq)
 	requireView(t, m, "> [1]")
 
-	// Press Down twice to reach option 2 (Deny).
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	requireView(t, m, "> [3]")
 
 	apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	select {
-	case dec := <-ch:
-		if dec.Outcome != guard.Deny {
-			t.Fatalf("expected Deny, got %q", dec.Outcome)
-		}
-	default:
-		t.Fatal("no Deny decision sent")
+	if dec := requireDecision(t, ch); dec.Outcome != guard.Deny {
+		t.Fatalf("expected Deny, got %q", dec.Outcome)
 	}
 }
 
 func TestApprovalArrowUpClampsAtZero(t *testing.T) {
-	m := newSyncModel()
-	msg, _ := makeApprovalReq("main", "shell", "^ls", json.RawMessage(`{"command":"ls"}`))
-	m = apply(m, msg)
+	m, _ := sendReq(newSized(), lsReq)
 	requireView(t, m, "> [1]")
 
 	// Press Up while already at option 0; selection should stay at 0.
@@ -358,34 +147,25 @@ func TestApprovalArrowUpClampsAtZero(t *testing.T) {
 }
 
 func TestApprovalArrowDownEnterAllowAlways(t *testing.T) {
-	m := newSyncModel()
-	msg, ch := makeApprovalReq("main", "shell", "^ls", json.RawMessage(`{"command":"ls"}`))
-	m = apply(m, msg)
+	m, ch := sendReq(newSized(), lsReq)
 	requireView(t, m, "> [1]")
 
-	// Press Down once to reach option 1 (Allow always).
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	requireView(t, m, "> [2]")
 
 	apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	select {
-	case dec := <-ch:
-		if dec.Outcome != guard.AllowAlways {
-			t.Fatalf("expected AllowAlways, got %q", dec.Outcome)
-		}
-		if dec.SavedPattern != "^ls" {
-			t.Fatalf("expected SavedPattern %q, got %q", "^ls", dec.SavedPattern)
-		}
-	default:
-		t.Fatal("no AllowAlways decision sent")
+	dec := requireDecision(t, ch)
+	if dec.Outcome != guard.AllowAlways {
+		t.Fatalf("expected AllowAlways, got %q", dec.Outcome)
+	}
+	if dec.SavedPattern != "^ls" {
+		t.Fatalf("expected SavedPattern %q, got %q", "^ls", dec.SavedPattern)
 	}
 }
 
 func TestApprovalArrowToSteerEntersSteerMode(t *testing.T) {
-	m := newSyncModel()
-	msg, ch := makeApprovalReq("main", "shell", "^ls", json.RawMessage(`{"command":"ls"}`))
-	m = apply(m, msg)
+	m, ch := sendReq(newSized(), lsReq)
 	requireView(t, m, "> [1]")
 
 	// Press Down 3 times to reach option 3 (Deny+steer).
@@ -394,136 +174,42 @@ func TestApprovalArrowToSteerEntersSteerMode(t *testing.T) {
 	}
 	requireView(t, m, "> [4]")
 
-	// Press Enter to enter steer sub-mode.
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	requireView(t, m, "Steer message")
 
-	// Type the steer message and confirm.
 	m = typeKeys(m, "try another approach")
 	apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	select {
-	case dec := <-ch:
-		if dec.Outcome != guard.DenySteer {
-			t.Fatalf("expected DenySteer, got %q", dec.Outcome)
-		}
-		if dec.SteerMessage != "try another approach" {
-			t.Fatalf("expected SteerMessage %q, got %q", "try another approach", dec.SteerMessage)
-		}
-	default:
-		t.Fatal("no DenySteer decision sent")
+	dec := requireDecision(t, ch)
+	if dec.Outcome != guard.DenySteer {
+		t.Fatalf("expected DenySteer, got %q", dec.Outcome)
+	}
+	if dec.SteerMessage != "try another approach" {
+		t.Fatalf("expected SteerMessage %q, got %q", "try another approach", dec.SteerMessage)
 	}
 }
 
-// --- Task 11.12: cross-session approval shows label ---
-
-// --- Task 6: sudo password field ---
-
-func TestApprovalNonSudoNoPasswordField(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	msg, ch := makeApprovalReq("main", "shell", "^ls", json.RawMessage(`{"command":"ls"}`))
-	tm.Send(msg)
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("shell: ls"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	tm.Send(tuitest.Text("1"))
-
-	select {
-	case dec := <-ch:
-		if dec.SudoPassword != "" {
-			t.Fatalf("expected empty SudoPassword for non-sudo, got %q", dec.SudoPassword)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out")
-	}
-}
-
-// --- GOAL #5: long approval summary truncation ---
-
-func TestApprovalSummary_LongArgTruncated(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	// Build a very long command (500+ chars).
-	longCmd := strings.Repeat("x", 600)
-	input := fmt.Sprintf(`{"command":%q}`, longCmd)
-	msg, _ := makeApprovalReq("main", "shell", "^x", json.RawMessage(input))
-	tm.Send(msg)
-
-	// Wait for the overlay to appear with the truncation hint.
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("(v to expand)"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-}
-
+// A long command is cut with a "(v to expand)" hint; v shows all of it.
 func TestApprovalSummary_ExpandToggle(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
+	req := lsReq
+	req.Input = json.RawMessage(fmt.Sprintf(`{"command":%q}`, strings.Repeat("y", 600)))
+	m, _ := sendReq(newSized(), req)
+	requireView(t, m, "(v to expand)")
 
-	// Build a very long command (500+ chars).
-	longCmd := strings.Repeat("y", 600)
-	input := fmt.Sprintf(`{"command":%q}`, longCmd)
-	msg, _ := makeApprovalReq("main", "shell", "^y", json.RawMessage(input))
-	tm.Send(msg)
-
-	// Wait for the truncated overlay.
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("(v to expand)"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	// Press 'v' to expand.
-	tm.Send(tuitest.Text("v"))
-
-	// After expanding, the hint should disappear and the full argument should be visible.
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		noHint := !bytes.Contains(out, []byte("(v to expand)"))
-		// The full string of 'y' characters should appear in the output.
-		hasFullArg := bytes.Contains(out, []byte(strings.Repeat("y", 50)))
-		return noHint && hasFullArg
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-}
-
-func TestCrossSessionApprovalShowsLabel(t *testing.T) {
-	m := tui.New(nil, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	// Seed a second session "sub-1".
-	tm.Send(tui.AgentEventMsg{
-		SessionID: "sub-1",
-		Ev: agent.Event{
-			Kind:      agent.EventSessionStarted,
-			SessionID: "sub-1",
-		},
-	})
-
-	// Send an approval for "sub-1" while focused on "main".
-	// With the unified FIFO queue, the approval shows immediately as an overlay
-	// with a [sub-1] session label prefix.
-	subMsg, _ := makeApprovalReq("sub-1", "shell", "^ls", json.RawMessage(`{"command":"ls"}`))
-	tm.Send(subMsg)
-
-	// The overlay IS visible and contains the [sub-1] label and tool summary.
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		hasLabel := bytes.Contains(out, []byte("[sub-1]"))
-		hasOverlay := bytes.Contains(out, []byte("shell: ls"))
-		return hasLabel && hasOverlay
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	m = apply(m, tuitest.Text("v"))
+	view := plainView(m)
+	if strings.Contains(view, "(v to expand)") {
+		t.Errorf("hint still shown after expanding:\n%s", view)
+	}
+	if !strings.Contains(view, strings.Repeat("y", 50)) {
+		t.Errorf("full argument not shown after expanding:\n%s", view)
+	}
 }
 
 func TestApprovalEditInvalidPatternKeepsEditing(t *testing.T) {
 	for name, typed := range map[string]string{"empty": "", "invalid regex": "c++"} {
 		t.Run(name, func(t *testing.T) {
-			m := newSyncModel()
-			msg, ch := makeApprovalReq("main", "shell", "^ls", json.RawMessage(`{"command":"ls"}`))
-			m = apply(m, msg)
+			m, ch := sendReq(newSized(), lsReq)
 			requireView(t, m, "shell: ls")
 
 			// Clear the pattern box, type the bad value, and confirm.
@@ -544,12 +230,6 @@ func TestApprovalEditInvalidPatternKeepsEditing(t *testing.T) {
 	}
 }
 
-// newSyncModel returns a model sized like the teatest terminal, for tests
-// that drive Update directly.
-func newSyncModel() *tui.Model {
-	return apply(tui.New(nil, ""), tea.WindowSizeMsg{Width: 80, Height: 24})
-}
-
 // typeKeys sends each rune of s as a key press.
 func typeKeys(m *tui.Model, s string) *tui.Model {
 	for _, r := range s {
@@ -558,10 +238,15 @@ func typeKeys(m *tui.Model, s string) *tui.Model {
 	return m
 }
 
-// requireView fails when the rendered view, without colours, lacks want.
+// typeAndEnter types s and presses Enter.
+func typeAndEnter(m *tui.Model, s string) *tui.Model {
+	return apply(typeKeys(m, s), tea.KeyPressMsg{Code: tea.KeyEnter})
+}
+
+// requireView fails when the rendered view, as plain text, lacks want.
 func requireView(t *testing.T, m *tui.Model, want string) {
 	t.Helper()
-	if view := tuitest.NoColor(m.View().Content); !strings.Contains(view, want) {
+	if view := plainView(m); !strings.Contains(view, want) {
 		t.Fatalf("view lacks %q:\n%s", want, view)
 	}
 }

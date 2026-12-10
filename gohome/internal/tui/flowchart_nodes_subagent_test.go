@@ -46,7 +46,7 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 			Covers: []string{"agent-event:session_started"},
 			Screen: &fcScreen{Marker: "◐ subagent  find why TestParseEmpty fails  running", Height: 30, Build: fcChildRunning()}},
 		{ID: "s_line", Area: "subagents", Label: "Parent shows each subagent call as one line: state mark, task, tools, elapsed, ctx %, total tokens, tok/s. Narrow screens drop tok/s, then total, then ctx, then cut the task", Anchor: "internal/tui.renderSubagentLine",
-			Screen: &fcScreen{Marker: "✓ subagent  Investigate the a…  done", Height: 30, Build: fcSubagentScene("done", "running", "waiting", "skipped")}},
+			Screen: &fcScreen{Marker: "✓ subagent  Investigate …  done", Height: 30, Build: fcSubagentScene("done", "running", "waiting", "skipped")}},
 		{ID: "s_tail", Area: "subagents", Label: "Child running: its two latest tool calls show under the line; gone when it ends", Anchor: "internal/tui.(*Model).subagentInfoFor",
 			Screen: &fcScreen{Marker: "└ read parser/parser.go", Height: 30, Build: fcChildRunning()}},
 		{ID: "s_waiting", Area: "subagents", Label: "Call not started yet: ○ waiting", Anchor: "internal/tui.(*Model).subagentStateOf",

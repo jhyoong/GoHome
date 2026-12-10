@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
 // Listing holds metadata about a previously persisted session.
@@ -175,7 +177,7 @@ func listingReader(r io.Reader, path string) (Listing, error) {
 
 	foundTitle := false
 
-	err := forEachLineUntil(r, func(raw []byte) bool {
+	err := forEachLine(r, func(raw []byte) bool {
 		var envelope struct {
 			Type string `json:"type"`
 		}
@@ -185,35 +187,20 @@ func listingReader(r io.Reader, path string) (Listing, error) {
 
 		switch envelope.Type {
 		case "session_start":
-			var ev struct {
-				ID        string    `json:"id"`
-				Depth     int       `json:"depth"`
-				TS        string    `json:"ts"`
-				ParentID  string    `json:"parentId"`
-				StartedAt time.Time `json:"startedAt"`
-			}
+			var ev SessionStart
 			if err := json.Unmarshal(raw, &ev); err == nil {
 				listing.ID = ev.ID
 				listing.Depth = ev.Depth
 				listing.ParentID = ev.ParentID
-				if !ev.StartedAt.IsZero() {
-					listing.StartedAt = ev.StartedAt
-				} else if t, err := time.Parse(time.RFC3339, ev.TS); err == nil {
-					listing.StartedAt = t
-				}
+				listing.StartedAt = ev.StartedAt
 			}
 
 		case "user_message":
 			if !foundTitle {
-				var ev struct {
-					Content []struct {
-						Kind string `json:"kind"`
-						Text string `json:"text"`
-					} `json:"content"`
-				}
+				var ev UserMessage
 				if err := json.Unmarshal(raw, &ev); err == nil {
 					for _, blk := range ev.Content {
-						if blk.Kind == "text" && blk.Text != "" {
+						if blk.Kind == common.BlockText && blk.Text != "" {
 							listing.Title = truncate(blk.Text, 60)
 							foundTitle = true
 							break
@@ -230,6 +217,9 @@ func listingReader(r io.Reader, path string) (Listing, error) {
 
 	if listing.ID == "" {
 		return Listing{}, fmt.Errorf("no session_start found in %s", path)
+	}
+	if listing.StartedAt.IsZero() {
+		return Listing{}, fmt.Errorf("session_start has no startedAt in %s (file from an older gohome version)", path)
 	}
 	return listing, nil
 }
@@ -248,7 +238,7 @@ func isBlank(path string) (bool, error) {
 // reading at the first one.
 func blankReader(r io.Reader) (bool, error) {
 	blank := true
-	err := forEachLineUntil(r, func(raw []byte) bool {
+	err := forEachLine(r, func(raw []byte) bool {
 		var envelope struct {
 			Type string `json:"type"`
 		}

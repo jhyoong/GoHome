@@ -27,17 +27,13 @@ const (
 
 // TurnStatsData holds per-turn performance metrics for display.
 type TurnStatsData struct {
-	TPS              float64
-	OutputTokens     int
-	InputTokens      int
-	CacheReadTokens  int
-	CacheWriteTokens int
-	Elapsed          time.Duration
+	agent.TurnStats
+	TPS float64
 }
 
 // TimelineEntry is a single item in a session's conversation history.
 type TimelineEntry struct {
-	Kind        string // KindUser | KindAssistant | KindTool | KindNotice | KindStats
+	Kind        string // KindUser | KindAssistant | KindThinking | KindTool | KindNotice | KindStats
 	Text        string
 	ToolName    string
 	ToolUseID   string // LLM-assigned tool_use ID for matching results to calls
@@ -106,12 +102,9 @@ type SessionView struct {
 	InFlight  bool
 	Completed bool
 	Usage     common.Usage
-	// TotalTokens sums contextTokens over every usage update (or loaded
-	// assistant message), so it counts all requests, not just the last.
-	TotalTokens int
-	StartedAt   time.Time
-	EndedAt     time.Time
-	EndReason   string
+	StartedAt time.Time
+	EndedAt   time.Time
+	EndReason string
 	// Task is the short task description of a subagent session.
 	Task string
 	// PendingSteer is a message typed during a run and sent on the steer
@@ -128,7 +121,7 @@ type SessionView struct {
 	viewCursor int
 	viewSaved  bool
 
-	// Context-fullness warning sentinels (Task 11.16).
+	// Set by checkContextWarnings so each context warning fires once per session.
 	warned80 bool
 	warned95 bool
 }
@@ -178,7 +171,6 @@ type Model struct {
 	settings config.Settings
 
 	pendingMessages []string
-	pending         *PendingMessagesComponent
 
 	// cursor indexes the focused session's Timeline. When input is empty,
 	// Up/Down move the cursor; Enter on a tool entry toggles expansion.
@@ -208,7 +200,7 @@ type Model struct {
 	activeApproval *approvalPrompt
 	approvalQueue  []*approvalPrompt
 
-	// statusMsg is a transient message shown near the status bar (Task 11.14).
+	// statusMsg is a transient message shown near the status bar.
 	statusMsg string
 
 	// onYoloChange is called whenever the /yolo command toggles the YOLO flag.
@@ -219,8 +211,8 @@ type Model struct {
 	// onAutoChange is called whenever the /auto command toggles AUTO mode.
 	onAutoChange func(bool)
 
-	// Context warning tracking per session (Task 11.16).
-	// warned80/warned95 are set in handleAgentEvent to fire once per session.
+	// contextNotice is the most recent context warning, shown on the
+	// notification line.
 	contextNotice string // most recent context warning for the notification line
 
 	// lastCtrlC records the time of the most recent Ctrl+C press.
@@ -318,7 +310,6 @@ func New(fe *Frontend, sessionID string) *Model {
 		fileSearch:     NewFileSearchPopup(),
 	}
 	m.chat = NewChat(&main.Timeline, 20)
-	m.pending = NewPendingMessages(&m.pendingMessages)
 	return m
 }
 
@@ -385,7 +376,7 @@ func (m *Model) SetSettings(s config.Settings) { m.settings = s }
 func (m *Model) SetRenderThrottleMs(ms int)    { m.renderThrottleMs = ms }
 
 // ShowStartupWizard opens the config wizard as a modal overlay. Called from
-// main.go when no model configs exist, or to repair a settings file that
+// runTUI when no model configs exist, or to repair a settings file that
 // failed to load. onSave gets the saved path and the settings a repair
 // could not keep. onCancel (may be nil) runs after the wizard closes
 // without saving.
@@ -454,11 +445,13 @@ func (m *Model) getOrCreateSession(id string, depth int) *SessionView {
 // dimensions and pushes it to the chat component. This ensures methods like
 // EnsureCursorVisible use the correct viewport size even before View() runs.
 func (m *Model) syncChatHeight() {
-	chatH := m.winH - editorMinHeight - 2 - m.stripHeight() - statusHeight - 2
-	if chatH < 1 {
-		chatH = 1
-	}
-	m.chat.SetMaxHeight(chatH)
+	m.chat.SetMaxHeight(max(m.baseChatHeight(), 1))
+}
+
+// baseChatHeight is the usual chat height: the window minus the editor at
+// its smallest, the session strip, the status bar and the lines around them.
+func (m *Model) baseChatHeight() int {
+	return m.winH - editorMinHeight - 2 - m.stripHeight() - statusHeight - 2
 }
 
 // rebuildViewport refreshes the chat component state from the focused session.
@@ -511,14 +504,8 @@ func (m *Model) cancelRunWith(statusMsg string) {
 	}
 	m.denyAllApprovals()
 	// Drain any pending steer so it does not leak into the next Run call.
-	for _, ch := range []chan string{m.steerCh, m.childSteerCh} {
-		if ch != nil {
-			select {
-			case <-ch:
-			default:
-			}
-		}
-	}
+	drainSteer(m.steerCh)
+	drainSteer(m.childSteerCh)
 	// Messages the model never read go back into the editor, not lost.
 	var unsent []string
 	for _, id := range m.order {
@@ -555,15 +542,19 @@ func (m *Model) takePendingSteer(sv *SessionView, ch chan string) {
 	if sv.PendingSteer == "" {
 		return
 	}
-	if ch != nil {
-		select {
-		case <-ch:
-		default:
-		}
-	}
+	drainSteer(ch)
 	m.restoreToEditor(sv.PendingSteer)
 	sv.PendingSteer = ""
 	m.statusMsg = "The model did not read your message; it is back in the editor"
+}
+
+// drainSteer takes a waiting message off the steer channel ch, if there is
+// one. A nil ch has nothing to take.
+func drainSteer(ch chan string) {
+	select {
+	case <-ch:
+	default:
+	}
 }
 
 // spinnerTickCmd schedules the next spinner tick unless one is already
@@ -580,7 +571,12 @@ func (m *Model) spinnerTickCmd() tea.Cmd {
 // messages whose redraws may be deferred by the render throttle.
 func isStreamDelta(msg tea.Msg) bool {
 	ev, ok := msg.(AgentEventMsg)
-	return ok && (ev.Ev.Kind == agent.EventTokenDelta || ev.Ev.Kind == agent.EventThinkingDelta)
+	return ok && isDelta(ev.Ev.Kind)
+}
+
+// isDelta reports whether kind is a token or thinking delta.
+func isDelta(kind agent.EventKind) bool {
+	return kind == agent.EventTokenDelta || kind == agent.EventThinkingDelta
 }
 
 // Update implements tea.Model.
@@ -610,7 +606,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.spinnerTickCmd()
 		}
 
-	case approvalReqMsg:
+	case ApprovalReqMsg:
 		m.handleApprovalReq(msg)
 
 	case mouseHintExpiredMsg:
@@ -618,17 +614,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case wheelFlushMsg:
 		m.wheelPending = false
-		delta := m.wheelDelta
-		m.wheelDelta = 0
-		switch {
-		case delta < 0:
-			m.chat.DisableAutoScroll(m.winW)
-			m.chat.ScrollUp(-delta)
-		case delta > 0:
-			m.chat.DisableAutoScroll(m.winW)
-			m.chat.ScrollDown(delta)
-			m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
+		if m.wheelDelta != 0 {
+			m.scrollBy(m.wheelDelta)
 		}
+		m.wheelDelta = 0
 		return m, nil
 
 	case tea.MouseWheelMsg:
@@ -681,7 +670,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					},
 				)
 			}
-			return mdl, cmd
 		}
 		return mdl, cmd
 
@@ -724,22 +712,18 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // timelineEntryText returns the plain-text content of a TimelineEntry for
 // clipboard purposes.
 func timelineEntryText(e TimelineEntry) string {
-	switch e.Kind {
-	case KindUser, KindAssistant, KindThinking, KindNotice:
-		return e.Text
-	case KindTool:
-		var sb strings.Builder
-		fmt.Fprintf(&sb, "[tool] %s", e.ToolName)
-		if e.Text != "" {
-			fmt.Fprintf(&sb, "\nargs: %s", e.Text)
-		}
-		if e.ToolResult != "" {
-			fmt.Fprintf(&sb, "\nresult: %s", e.ToolResult)
-		}
-		return sb.String()
-	default:
+	if e.Kind != KindTool {
 		return e.Text
 	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "[tool] %s", e.ToolName)
+	if e.Text != "" {
+		fmt.Fprintf(&sb, "\nargs: %s", e.Text)
+	}
+	if e.ToolResult != "" {
+		fmt.Fprintf(&sb, "\nresult: %s", e.ToolResult)
+	}
+	return sb.String()
 }
 
 // keyRune returns the rune when the key press carries exactly one rune of
@@ -761,7 +745,7 @@ func typedText(msg tea.KeyPressMsg) string {
 }
 
 // AddTimelineEntry appends an entry to the named session's timeline.
-// It creates the session if it does not exist. Used in tests and by Update.
+// It creates the session if it does not exist.
 func (m *Model) AddTimelineEntry(sessionID string, e TimelineEntry) {
 	sv := m.getOrCreateSession(sessionID, 1)
 	sv.Timeline = append(sv.Timeline, e)
@@ -840,16 +824,14 @@ func (m *Model) render() string {
 		sections = append(sections, m.theme.Notification.Render(nl))
 	}
 
-	if to, ok := m.activeModal.(*TokensOverlay); ok {
-		sections = append(sections, strings.Join(to.Render(m.winW), "\n"))
-		sections = append(sections, m.statusBar())
-		return strings.Join(sections, "\n")
-	}
-
+	// The tokens and help overlays take the whole space between the
+	// notification line and the status bar.
 	if ho, ok := m.activeModal.(*HelpOverlay); ok {
 		ho.SetMaxH(m.overlayHeight())
-		sections = append(sections, strings.Join(ho.Render(m.winW), "\n"))
-		sections = append(sections, m.statusBar())
+	}
+	switch m.activeModal.(type) {
+	case *TokensOverlay, *HelpOverlay:
+		sections = append(sections, strings.Join(m.activeModal.Render(m.winW), "\n"), m.statusBar())
 		return strings.Join(sections, "\n")
 	}
 
@@ -870,7 +852,7 @@ func (m *Model) render() string {
 	if sv := m.sessions[m.focused]; sv != nil {
 		steer = sv.PendingSteer
 	}
-	if pendingLines := m.pending.Render(m.winW, steer); len(pendingLines) > 0 {
+	if pendingLines := renderPending(m.winW, steer, m.pendingMessages); len(pendingLines) > 0 {
 		below = append(below, strings.Join(pendingLines, "\n"))
 	}
 	if m.statusMsg != "" {
@@ -881,14 +863,8 @@ func (m *Model) render() string {
 	// Chat area: the usual height, capped so the frame fits the window.
 	// The status bar is always one line (statusHeight) and is rendered after
 	// the chat because its scroll hint reads chat state set by Render.
-	chatH := m.winH - editorMinHeight - 2 - m.stripHeight() - statusHeight - 2
-	if avail := m.winH - countLines(sections) - countLines(below) - statusHeight; avail < chatH {
-		chatH = avail
-	}
-	if chatH < 1 {
-		chatH = 1
-	}
-	m.chat.SetMaxHeight(chatH)
+	avail := m.winH - countLines(sections) - countLines(below) - statusHeight
+	m.chat.SetMaxHeight(max(min(m.baseChatHeight(), avail), 1))
 	if sv, ok := m.sessions[m.focused]; ok {
 		m.chat.SetTimeline(&sv.Timeline)
 	}
@@ -907,7 +883,7 @@ func (m *Model) approvalMaxHeight() int {
 	if m.winH <= 0 {
 		return 0
 	}
-	return max(m.winH-m.stripHeight()-statusHeight-2, 1)
+	return m.overlayHeight()
 }
 
 // renderInputRegion renders the swappable input slot: approval prompt,

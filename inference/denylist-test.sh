@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Live denylist test (follow-up 20): a real model sends bare "rm -rf /" forms
+# Live denylist test: a real model sends bare "rm -rf /" forms
 # through the gohome binary in yolo mode, and each one must be refused.
 #
 # Each form runs in its own throwaway alpine container, so a denylist miss can

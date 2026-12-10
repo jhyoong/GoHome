@@ -33,7 +33,6 @@ type EditorComponent struct {
 	termHeight int
 	desiredCol int // sticky visual column for Up/Down; -1 means unset
 	history    *History
-	browsing   bool
 }
 
 // NewEditor creates a new EditorComponent with the given dimensions.
@@ -49,8 +48,8 @@ func NewEditor(width, termHeight int) *EditorComponent {
 
 // wrapLine splits a single logical line into visual rows that fit within width
 // terminal columns. It wraps at word boundaries (spaces) when possible, falling
-// back to character-boundary breaks for words wider than width. Uses
-// uniseg.StringWidth for correct wide-character handling.
+// back to character-boundary breaks for words wider than width. It works on
+// grapheme clusters, so wide characters count by their display width.
 func wrapLine(line string, logicalIdx int, width int) []visualRow {
 	if width < 1 {
 		width = 1
@@ -106,12 +105,8 @@ func wrapLine(line string, logicalIdx int, width int) []visualRow {
 	return rows
 }
 
-// buildVisualLayout wraps all logical lines and returns the full visual row list.
 func (e *EditorComponent) buildVisualLayout(width int) []visualRow {
-	wrapW := width - 1
-	if wrapW < 1 {
-		wrapW = 1
-	}
+	wrapW := max(width-1, 1)
 	var rows []visualRow
 	for i, line := range e.lines {
 		rows = append(rows, wrapLine(line, i, wrapW)...)
@@ -145,15 +140,9 @@ func findVisualRow(rows []visualRow, logLine, logCol int) int {
 // visualColForCursor returns the visual column of the cursor within its visual row.
 func visualColForCursor(rows []visualRow, line string, vrIdx int, logCol int) int {
 	vr := rows[vrIdx]
-	localCol := logCol - vr.startCol
-	if localCol < 0 {
-		localCol = 0
-	}
+	localCol := max(logCol-vr.startCol, 0)
 	runes := []rune(line)
-	end := vr.startCol + localCol
-	if end > len(runes) {
-		end = len(runes)
-	}
+	end := min(vr.startCol+localCol, len(runes))
 	return uniseg.StringWidth(string(runes[vr.startCol:end]))
 }
 
@@ -161,10 +150,7 @@ func visualColForCursor(rows []visualRow, line string, vrIdx int, logCol int) in
 // a visual row, used when moving the cursor vertically between rows.
 func logColFromVisualCol(line string, vr visualRow, targetVisualCol int) int {
 	runes := []rune(line)
-	end := vr.startCol + vr.runeLen
-	if end > len(runes) {
-		end = len(runes)
-	}
+	end := min(vr.startCol+vr.runeLen, len(runes))
 	w := 0
 	pos := vr.startCol
 	for _, c := range graphemeClusters(string(runes[vr.startCol:end])) {
@@ -182,13 +168,8 @@ func (e *EditorComponent) SetTermHeight(h int) {
 	e.termHeight = h
 }
 
-// maxHeight returns the maximum number of content lines to display.
 func (e *EditorComponent) maxHeight() int {
-	h := int(float64(e.termHeight) * editorMaxRatio)
-	if h < editorMinHeight {
-		h = editorMinHeight
-	}
-	return h
+	return max(int(float64(e.termHeight)*editorMaxRatio), editorMinHeight)
 }
 
 // Value returns the editor content as a single string with newlines.
@@ -212,26 +193,6 @@ func (e *EditorComponent) SetValue(s string) {
 	e.clampScroll()
 }
 
-// InsertRune inserts a rune at the current cursor position.
-func (e *EditorComponent) InsertRune(r rune) {
-	e.desiredCol = -1
-	if e.browsing {
-		e.history.StopBrowsing()
-		e.browsing = false
-	}
-	line := []rune(e.lines[e.cursorLine])
-	col := e.cursorCol
-	if col > len(line) {
-		col = len(line)
-	}
-	newLine := make([]rune, 0, len(line)+1)
-	newLine = append(newLine, line[:col]...)
-	newLine = append(newLine, r)
-	newLine = append(newLine, line[col:]...)
-	e.lines[e.cursorLine] = string(newLine)
-	e.cursorCol = e.snapToCluster(col + 1)
-}
-
 // snapToCluster moves col to the end of the grapheme cluster that contains
 // it on the cursor line, so an insert never leaves the cursor inside a cluster.
 func (e *EditorComponent) snapToCluster(col int) int {
@@ -241,49 +202,17 @@ func (e *EditorComponent) snapToCluster(col int) int {
 	return nextGrapheme(e.lines[e.cursorLine], col-1)
 }
 
-// InsertNewline splits the current line at the cursor position.
-func (e *EditorComponent) InsertNewline() {
-	e.desiredCol = -1
-	if e.browsing {
-		e.history.StopBrowsing()
-		e.browsing = false
-	}
-	line := []rune(e.lines[e.cursorLine])
-	col := e.cursorCol
-	if col > len(line) {
-		col = len(line)
-	}
-	before := string(line[:col])
-	after := string(line[col:])
-	e.lines[e.cursorLine] = before
-	// Insert the new line after current.
-	newLines := make([]string, 0, len(e.lines)+1)
-	newLines = append(newLines, e.lines[:e.cursorLine+1]...)
-	newLines = append(newLines, after)
-	newLines = append(newLines, e.lines[e.cursorLine+1:]...)
-	e.lines = newLines
-	e.cursorLine++
-	e.cursorCol = 0
-	e.clampScroll()
-}
-
 // InsertText inserts a block of text at the current cursor position.
 // It strips carriage returns, replaces tabs with four spaces, and splits on
 // newlines so multi-line pastes are handled correctly.
 func (e *EditorComponent) InsertText(s string) {
 	e.desiredCol = -1
-	if e.browsing {
-		e.history.StopBrowsing()
-		e.browsing = false
-	}
+	e.history.StopBrowsing()
 
 	s = strings.ReplaceAll(s, "\r", "")
 	s = strings.ReplaceAll(s, "\t", "    ")
 
 	parts := strings.Split(s, "\n")
-	if len(parts) == 0 {
-		return
-	}
 
 	line := []rune(e.lines[e.cursorLine])
 	col := e.cursorCol
@@ -300,15 +229,12 @@ func (e *EditorComponent) InsertText(s string) {
 		return
 	}
 
-	// First part appends to current line's prefix.
 	e.lines[e.cursorLine] = before + parts[0]
 
-	// Middle parts are new lines.
 	newLines := make([]string, 0, len(e.lines)+len(parts)-1)
 	newLines = append(newLines, e.lines[:e.cursorLine+1]...)
 	newLines = append(newLines, parts[1:len(parts)-1]...)
 
-	// Last part gets the suffix from the original line.
 	lastPart := parts[len(parts)-1]
 	newLines = append(newLines, lastPart+after)
 	newLines = append(newLines, e.lines[e.cursorLine+1:]...)
@@ -335,10 +261,7 @@ func (e *EditorComponent) Render(width int) []string {
 
 	e.clampScrollVisual(rows, maxH)
 
-	end := e.scrollTop + maxH
-	if end > totalRows {
-		end = totalRows
-	}
+	end := min(e.scrollTop+maxH, totalRows)
 	visible := rows[e.scrollTop:end]
 
 	topIndicator := ""
@@ -354,10 +277,7 @@ func (e *EditorComponent) Render(width int) []string {
 	out := []string{borderLine(topIndicator)}
 	for _, vr := range visible {
 		runes := []rune(e.lines[vr.logicalLine])
-		endCol := vr.startCol + vr.runeLen
-		if endCol > len(runes) {
-			endCol = len(runes)
-		}
+		endCol := min(vr.startCol+vr.runeLen, len(runes))
 		text := string(runes[vr.startCol:endCol])
 
 		if vr.logicalLine == e.cursorLine &&
@@ -382,9 +302,7 @@ func (e *EditorComponent) Render(width int) []string {
 // value keeps them. A cursor on a removed character is shown as a space.
 func renderCursorInRow(text string, localCol int) string {
 	runes := []rune(text)
-	if localCol > len(runes) {
-		localCol = len(runes)
-	}
+	localCol = min(localCol, len(runes))
 
 	before := sanitizeText(string(runes[:localCol]))
 	if localCol < len(runes) {
@@ -399,8 +317,8 @@ func renderCursorInRow(text string, localCol int) string {
 	return before + "\x1b[7m \x1b[0m"
 }
 
-// clampScroll is a legacy helper for callers that don't have the visual layout.
-// It builds the layout and delegates to clampScrollVisual.
+// clampScroll builds the visual layout for the current width and calls
+// clampScrollVisual with it.
 func (e *EditorComponent) clampScroll() {
 	rows := e.buildVisualLayout(e.width)
 	e.clampScrollVisual(rows, e.maxHeight())
@@ -420,11 +338,23 @@ func (e *EditorComponent) clampScrollVisual(rows []visualRow, maxH int) {
 	}
 }
 
+// moveToRow moves the cursor from visual row from to visual row to, keeping
+// the desired column.
+func (e *EditorComponent) moveToRow(rows []visualRow, from, to int) {
+	if e.desiredCol < 0 {
+		e.desiredCol = visualColForCursor(rows, e.lines[e.cursorLine], from, e.cursorCol)
+	}
+	target := rows[to]
+	e.cursorLine = target.logicalLine
+	e.cursorCol = logColFromVisualCol(e.lines[target.logicalLine], target, e.desiredCol)
+	e.clampScroll()
+}
+
 // HandleInput handles keyboard input and returns a tea.Cmd.
 func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "shift+down":
-		e.InsertNewline()
+		e.InsertText("\n")
 		return nil
 
 	case "up":
@@ -433,22 +363,15 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		if vrIdx == 0 {
 			// History opens only from an empty editor or while browsing, so a
 			// draft keeps its cursor.
-			if e.browsing || e.Value() == "" {
-				if !e.browsing {
+			if e.history.Browsing() || e.Value() == "" {
+				if !e.history.Browsing() {
 					e.history.StartBrowsing(e.Value())
-					e.browsing = true
 				}
 				e.SetValue(e.history.Prev())
 			}
 			e.desiredCol = -1
 		} else {
-			if e.desiredCol < 0 {
-				e.desiredCol = visualColForCursor(rows, e.lines[e.cursorLine], vrIdx, e.cursorCol)
-			}
-			target := rows[vrIdx-1]
-			e.cursorLine = target.logicalLine
-			e.cursorCol = logColFromVisualCol(e.lines[target.logicalLine], target, e.desiredCol)
-			e.clampScroll()
+			e.moveToRow(rows, vrIdx, vrIdx-1)
 		}
 		return nil
 
@@ -456,22 +379,12 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		rows := e.buildVisualLayout(e.width)
 		vrIdx := findVisualRow(rows, e.cursorLine, e.cursorCol)
 		if vrIdx >= len(rows)-1 {
-			if e.browsing {
-				next := e.history.Next()
-				e.SetValue(next)
-				if !e.history.Browsing() {
-					e.browsing = false
-				}
+			if e.history.Browsing() {
+				e.SetValue(e.history.Next())
 			}
 			e.desiredCol = -1
 		} else {
-			if e.desiredCol < 0 {
-				e.desiredCol = visualColForCursor(rows, e.lines[e.cursorLine], vrIdx, e.cursorCol)
-			}
-			target := rows[vrIdx+1]
-			e.cursorLine = target.logicalLine
-			e.cursorCol = logColFromVisualCol(e.lines[target.logicalLine], target, e.desiredCol)
-			e.clampScroll()
+			e.moveToRow(rows, vrIdx, vrIdx+1)
 		}
 		return nil
 
@@ -526,13 +439,9 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		if e.cursorCol > 0 {
 			line := []rune(e.lines[e.cursorLine])
 			start := prevGrapheme(e.lines[e.cursorLine], e.cursorCol)
-			newLine := make([]rune, 0, len(line))
-			newLine = append(newLine, line[:start]...)
-			newLine = append(newLine, line[e.cursorCol:]...)
-			e.lines[e.cursorLine] = string(newLine)
+			e.lines[e.cursorLine] = string(line[:start]) + string(line[e.cursorCol:])
 			e.cursorCol = start
 		} else if e.cursorLine > 0 {
-			// Join with previous line.
 			prev := e.lines[e.cursorLine-1]
 			cur := e.lines[e.cursorLine]
 			newCol := utf8.RuneCountInString(prev)
@@ -548,12 +457,8 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		line := []rune(e.lines[e.cursorLine])
 		if e.cursorCol < len(line) {
 			end := nextGrapheme(e.lines[e.cursorLine], e.cursorCol)
-			newLine := make([]rune, 0, len(line))
-			newLine = append(newLine, line[:e.cursorCol]...)
-			newLine = append(newLine, line[end:]...)
-			e.lines[e.cursorLine] = string(newLine)
+			e.lines[e.cursorLine] = string(line[:e.cursorCol]) + string(line[end:])
 		} else if e.cursorLine < len(e.lines)-1 {
-			// Join with next line.
 			cur := e.lines[e.cursorLine]
 			next := e.lines[e.cursorLine+1]
 			e.lines = append(e.lines[:e.cursorLine], append([]string{cur + next}, e.lines[e.cursorLine+2:]...)...)
@@ -579,22 +484,21 @@ func (e *EditorComponent) HandlePaste(text string) {
 // AddHistory records submitted text for Up recall and ends any browsing.
 func (e *EditorComponent) AddHistory(text string) {
 	e.history.Add(text)
-	e.browsing = false
+	e.history.StopBrowsing()
 }
 
 // HistoryPrev recalls the previous submitted text. The first call saves the
 // current draft so HistoryNext can restore it.
 func (e *EditorComponent) HistoryPrev() {
-	if !e.browsing {
+	if !e.history.Browsing() {
 		e.history.StartBrowsing(e.Value())
-		e.browsing = true
 	}
 	e.SetValue(e.history.Prev())
 }
 
 // HistoryNext moves towards newer entries; past the newest it restores the draft.
 func (e *EditorComponent) HistoryNext() {
-	if e.browsing {
+	if e.history.Browsing() {
 		e.SetValue(e.history.Next())
 	}
 }

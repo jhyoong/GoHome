@@ -66,7 +66,7 @@ func TestIsConfigWrite(t *testing.T) {
 		{"dangling symlink to config file", "write", pathInput(filepath.Join(proj, "dangle")), true, true},
 		{"dotdot after symlink", "write", pathInput(filepath.Join(proj, "sub", "lnk") + "/../settings.json"), true, true},
 		{"read tool", "read", pathInput(filepath.Join(proj, ".gohome", "whitelist.json")), false, false},
-		{"shell tool", "shell", bashCmd("echo hi"), false, false},
+		{"shell tool", "shell", shellInput("echo hi"), false, false},
 		{"similar name", "write", pathInput(filepath.Join(proj, ".gohomex", "a")), false, false},
 		{"source file", "write", pathInput(filepath.Join(proj, "src", "a.go")), false, false},
 	}
@@ -157,7 +157,7 @@ func TestCheckConfigWritePrompts(t *testing.T) {
 		dl, _ := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
 		g := NewGuard(emptyWhitelist(t), fe, dl)
 		g.SetConfigDirs(filepath.Join(home, ".gohome"))
-		dec, err := g.Check(context.Background(), "s", "shell", bashCmd("rm -rf /"))
+		dec, err := g.Check(context.Background(), "s", "shell", shellInput("rm -rf /"))
 		if err != nil {
 			t.Fatal(err)
 		}

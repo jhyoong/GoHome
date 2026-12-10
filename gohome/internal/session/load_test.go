@@ -3,298 +3,13 @@ package session
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
-
-func TestLoad(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "test.jsonl")
-	startedAt := time.Now().UTC().Add(-time.Hour)
-
-	w, err := OpenWriter(path)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
-
-	// SessionStart
-	w.Emit(SessionStart{
-		ID:          "sess-load",
-		ParentID:    "parent-1",
-		CWD:         "/tmp/proj",
-		Model:       "gpt-4o",
-		ModelConfig: "https://api.example.com",
-		Depth:       1,
-		StartedAt:   startedAt,
-	})
-
-	// UserMessage
-	w.Emit(UserMessage{
-		Content: []common.Block{
-			{Kind: common.BlockText, Text: "Hello agent"},
-		},
-	})
-
-	// AssistantMessage with a tool_use block
-	w.Emit(AssistantMessage{
-		Content: []common.Block{
-			{Kind: common.BlockText, Text: "I will call a tool"},
-			{Kind: common.BlockToolUse, ToolUseID: "tu1", ToolName: "shell", InputJSON: `{"cmd":"ls"}`},
-		},
-		StopReason: "tool_use",
-		Usage:      &common.Usage{InputTokens: 10, OutputTokens: 5},
-	})
-
-	// ToolResult
-	w.Emit(ToolResult{
-		ToolUseID: "tu1",
-		Content:   "file1.go\nfile2.go",
-		IsError:   false,
-	})
-
-	// Approval (should be ignored for history)
-	w.Emit(Approval{ToolUseID: "tu1", Outcome: "allow"})
-
-	// SessionEnd (should be ignored for history)
-	w.Emit(SessionEnd{Reason: "done"})
-
-	if err := w.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-
-	sess, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	history := sess.History
-
-	// Check session metadata
-	if sess.ID != "sess-load" {
-		t.Errorf("sess.ID = %q, want %q", sess.ID, "sess-load")
-	}
-	if sess.ParentID != "parent-1" {
-		t.Errorf("sess.ParentID = %q, want %q", sess.ParentID, "parent-1")
-	}
-	if sess.CWD() != "/tmp/proj" {
-		t.Errorf("sess.CWD() = %q, want %q", sess.CWD(), "/tmp/proj")
-	}
-	if sess.Model != "gpt-4o" {
-		t.Errorf("sess.Model = %q, want %q", sess.Model, "gpt-4o")
-	}
-	if sess.ModelConfig != "https://api.example.com" {
-		t.Errorf("sess.ModelConfig = %q, want %q", sess.ModelConfig, "https://api.example.com")
-	}
-	if sess.Depth != 1 {
-		t.Errorf("sess.Depth = %d, want 1", sess.Depth)
-	}
-	if sess.StartedAt.IsZero() {
-		t.Error("sess.StartedAt is zero")
-	}
-
-	// History should have exactly 3 turns: user, assistant, tool_result
-	if len(history) != 3 {
-		t.Fatalf("len(history) = %d, want 3", len(history))
-	}
-
-	// Turn 0: user message
-	if history[0].Role != common.RoleUser {
-		t.Errorf("history[0].Role = %q, want %q", history[0].Role, common.RoleUser)
-	}
-	if len(history[0].Content) != 1 || history[0].Content[0].Kind != common.BlockText {
-		t.Errorf("history[0].Content unexpected: %+v", history[0].Content)
-	}
-	if history[0].Content[0].Text != "Hello agent" {
-		t.Errorf("history[0].Content[0].Text = %q, want %q", history[0].Content[0].Text, "Hello agent")
-	}
-
-	// Turn 1: assistant message (with tool_use block)
-	if history[1].Role != common.RoleAssistant {
-		t.Errorf("history[1].Role = %q, want %q", history[1].Role, common.RoleAssistant)
-	}
-	if len(history[1].Content) != 2 {
-		t.Fatalf("history[1].Content len = %d, want 2", len(history[1].Content))
-	}
-	if history[1].Content[1].Kind != common.BlockToolUse {
-		t.Errorf("history[1].Content[1].Kind = %q, want tool_use", history[1].Content[1].Kind)
-	}
-	if history[1].Content[1].ToolUseID != "tu1" {
-		t.Errorf("history[1].Content[1].ToolUseID = %q, want %q", history[1].Content[1].ToolUseID, "tu1")
-	}
-
-	// Turn 2: tool result
-	if history[2].Role != common.RoleTool {
-		t.Errorf("history[2].Role = %q, want %q", history[2].Role, common.RoleTool)
-	}
-	if len(history[2].Content) != 1 {
-		t.Fatalf("history[2].Content len = %d, want 1", len(history[2].Content))
-	}
-	toolBlk := history[2].Content[0]
-	if toolBlk.Kind != common.BlockToolResult {
-		t.Errorf("toolBlk.Kind = %q, want tool_result", toolBlk.Kind)
-	}
-	if toolBlk.ToolUseID != "tu1" {
-		t.Errorf("toolBlk.ToolUseID = %q, want %q", toolBlk.ToolUseID, "tu1")
-	}
-	if toolBlk.ResultText != "file1.go\nfile2.go" {
-		t.Errorf("toolBlk.ResultText = %q, want %q", toolBlk.ResultText, "file1.go\nfile2.go")
-	}
-	if toolBlk.IsError {
-		t.Error("toolBlk.IsError = true, want false")
-	}
-
-	// Session.History should also be set
-	if len(sess.History) != 3 {
-		t.Errorf("sess.History len = %d, want 3", len(sess.History))
-	}
-}
-
-func TestLoad_WithCompaction(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "test.jsonl")
-
-	w, err := OpenWriter(path)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
-
-	w.Emit(SessionStart{ID: "sess-compact", CWD: "/tmp", Model: "m"})
-	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "old message 1"}}})
-	w.Emit(AssistantMessage{Content: []common.Block{{Kind: common.BlockText, Text: "old reply 1"}}})
-	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "old message 2"}}})
-	w.Emit(AssistantMessage{Content: []common.Block{{Kind: common.BlockText, Text: "old reply 2"}}})
-
-	w.Emit(Compaction{BeforeTokens: 50000, AfterTokens: 10000, Summary: "Summary of conversation so far."})
-
-	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "new message"}}})
-	w.Emit(AssistantMessage{Content: []common.Block{{Kind: common.BlockText, Text: "new reply"}}})
-
-	if err := w.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-
-	sess, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	history := sess.History
-	if sess.ID != "sess-compact" {
-		t.Errorf("sess.ID = %q", sess.ID)
-	}
-
-	// History should be: summary + new user + new assistant = 3
-	if len(history) != 3 {
-		t.Fatalf("len(history) = %d, want 3", len(history))
-	}
-	if history[0].Role != common.RoleUser {
-		t.Errorf("history[0].Role = %q, want user", history[0].Role)
-	}
-	if history[0].Content[0].Text != "[Auto-compact summary]\n\nSummary of conversation so far." {
-		t.Errorf("history[0] text = %q", history[0].Content[0].Text)
-	}
-	if history[1].Content[0].Text != "new message" {
-		t.Errorf("history[1] text = %q", history[1].Content[0].Text)
-	}
-	if history[2].Content[0].Text != "new reply" {
-		t.Errorf("history[2] text = %q", history[2].Content[0].Text)
-	}
-}
-
-func TestLoad_MultipleCompactions(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "test.jsonl")
-
-	w, err := OpenWriter(path)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
-
-	w.Emit(SessionStart{ID: "sess-multi", CWD: "/tmp", Model: "m"})
-	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "old"}}})
-	w.Emit(Compaction{BeforeTokens: 50000, AfterTokens: 10000, Summary: "first summary"})
-	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "middle"}}})
-	w.Emit(Compaction{BeforeTokens: 40000, AfterTokens: 8000, Summary: "second summary"})
-	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "final"}}})
-
-	if err := w.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-
-	loadedSess, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	history := loadedSess.History
-
-	if len(history) != 2 {
-		t.Fatalf("len(history) = %d, want 2", len(history))
-	}
-	if history[0].Content[0].Text != "[Auto-compact summary]\n\nsecond summary" {
-		t.Errorf("history[0] text = %q", history[0].Content[0].Text)
-	}
-	if history[1].Content[0].Text != "final" {
-		t.Errorf("history[1] text = %q", history[1].Content[0].Text)
-	}
-}
-
-func TestLoad_CompactionRetainsFullHistory(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "test.jsonl")
-
-	w, err := OpenWriter(path)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
-
-	w.Emit(SessionStart{ID: "sess-h5", CWD: "/tmp", Model: "m"})
-
-	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "old"}}})
-	w.Emit(AssistantMessage{Content: []common.Block{{Kind: common.BlockText, Text: "old reply"}}})
-
-	w.Emit(Compaction{
-		BeforeTokens: 50000,
-		AfterTokens:  10000,
-		Summary:      "conversation summary",
-		History: []common.Message{
-			{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "first prompt"}}},
-			{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "first reply"}}},
-			{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: CompactSummaryPrefix + "conversation summary"}}},
-			{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "recent q"}}},
-			{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "recent a"}}},
-		},
-	})
-
-	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "new"}}})
-	w.Emit(AssistantMessage{Content: []common.Block{{Kind: common.BlockText, Text: "new reply"}}})
-
-	if err := w.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-
-	loadedSess, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	history := loadedSess.History
-
-	// History should be: 5 from compaction snapshot + 2 post-compaction = 7
-	if len(history) != 7 {
-		t.Fatalf("len(history) = %d, want 7", len(history))
-	}
-
-	if history[0].Content[0].Text != "first prompt" {
-		t.Errorf("history[0] = %q, want 'first prompt'", history[0].Content[0].Text)
-	}
-}
-
-func TestLoadMissingFile(t *testing.T) {
-	_, err := Load("/nonexistent/path/session.jsonl")
-	if err == nil {
-		t.Error("expected error for missing file, got nil")
-	}
-}
 
 // writeEvents writes the given events to a new JSONL file and returns its path.
 func writeEvents(t *testing.T, events ...any) string {
@@ -313,22 +28,170 @@ func writeEvents(t *testing.T, events ...any) string {
 	return path
 }
 
-func TestLoad_LongLine(t *testing.T) {
-	big := strings.Repeat("x", 70*1024)
-	path := writeEvents(t,
-		SessionStart{ID: "long", CWD: "/tmp", Model: "m", ModelConfig: "e", StartedAt: time.Now().UTC()},
-		UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}},
-		AssistantMessage{Content: []common.Block{
-			{Kind: common.BlockToolUse, ToolUseID: "tu1", ToolName: "shell", InputJSON: `{}`},
-		}},
-		ToolResult{ToolUseID: "tu1", Content: big},
-	)
-
-	loadedSess, err := Load(path)
+// loadEvents writes the events to a session file and loads it back.
+func loadEvents(t *testing.T, events ...any) *Session {
+	t.Helper()
+	sess, err := Load(writeEvents(t, events...))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	history := loadedSess.History
+	return sess
+}
+
+// writeLines writes raw JSONL text to a new file and returns its path.
+func writeLines(t *testing.T, lines string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	if err := os.WriteFile(path, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func start(id string) SessionStart {
+	return SessionStart{ID: id, CWD: "/tmp", Model: "m", ModelConfig: "e", StartedAt: time.Now().UTC()}
+}
+
+func text(s string) []common.Block { return []common.Block{{Kind: common.BlockText, Text: s}} }
+
+func userEv(s string) UserMessage { return UserMessage{Content: text(s)} }
+
+func asstEv(s string) AssistantMessage { return AssistantMessage{Content: text(s)} }
+
+func userMsg(s string) common.Message { return common.Message{Role: common.RoleUser, Content: text(s)} }
+
+func asstMsg(s string) common.Message {
+	return common.Message{Role: common.RoleAssistant, Content: text(s)}
+}
+
+func toolUse(id string) common.Block {
+	return common.Block{Kind: common.BlockToolUse, ToolUseID: id, ToolName: "shell", InputJSON: `{}`}
+}
+
+func toolResult(id, result string, isError bool) common.Block {
+	return common.Block{Kind: common.BlockToolResult, ToolUseID: id, ResultText: result, IsError: isError}
+}
+
+// skipped is the result Load adds for a tool_use that has none.
+func skipped(id string) common.Block { return toolResult(id, "skipped: no result recorded", true) }
+
+func toolMsg(blocks ...common.Block) common.Message {
+	return common.Message{Role: common.RoleTool, Content: blocks}
+}
+
+func assertHistory(t *testing.T, got, want []common.Message) {
+	t.Helper()
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("history differs:\n got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestLoad(t *testing.T) {
+	startedAt := time.Now().UTC().Add(-time.Hour)
+	sess := loadEvents(t,
+		SessionStart{
+			ID:          "sess-load",
+			ParentID:    "parent-1",
+			CWD:         "/tmp/proj",
+			Model:       "gpt-4o",
+			ModelConfig: "https://api.example.com",
+			Depth:       1,
+			StartedAt:   startedAt,
+		},
+		userEv("Hello agent"),
+		AssistantMessage{
+			Content: []common.Block{
+				{Kind: common.BlockText, Text: "I will call a tool"},
+				{Kind: common.BlockToolUse, ToolUseID: "tu1", ToolName: "shell", InputJSON: `{"cmd":"ls"}`},
+			},
+			StopReason: "tool_use",
+			Usage:      &common.Usage{InputTokens: 10, OutputTokens: 5},
+		},
+		ToolResult{ToolUseID: "tu1", Content: "file1.go\nfile2.go"},
+		Approval{ToolUseID: "tu1", Outcome: "allow"}, // not part of the history
+		SessionEnd{Reason: "done"},                   // not part of the history
+	)
+
+	if sess.ID != "sess-load" || sess.ParentID != "parent-1" || sess.CWD() != "/tmp/proj" ||
+		sess.Model != "gpt-4o" || sess.ModelConfig != "https://api.example.com" || sess.Depth != 1 {
+		t.Errorf("session metadata = %q %q %q %q %q %d", sess.ID, sess.ParentID, sess.CWD(), sess.Model, sess.ModelConfig, sess.Depth)
+	}
+	if !sess.StartedAt.Equal(startedAt) {
+		t.Errorf("StartedAt = %v, want %v", sess.StartedAt, startedAt)
+	}
+	assertHistory(t, sess.History, []common.Message{
+		userMsg("Hello agent"),
+		{Role: common.RoleAssistant, StopReason: "tool_use", Content: []common.Block{
+			{Kind: common.BlockText, Text: "I will call a tool"},
+			{Kind: common.BlockToolUse, ToolUseID: "tu1", ToolName: "shell", InputJSON: `{"cmd":"ls"}`},
+		}},
+		toolMsg(toolResult("tu1", "file1.go\nfile2.go", false)),
+	})
+}
+
+func TestLoad_ModelChangeUpdatesModel(t *testing.T) {
+	sess := loadEvents(t,
+		SessionStart{ID: "s1", CWD: "/tmp", Model: "old", ModelConfig: "old-cfg", StartedAt: time.Now()},
+		ModelChange{Model: "new", ModelConfig: "new-cfg"},
+	)
+	if sess.Model != "new" || sess.ModelConfig != "new-cfg" {
+		t.Errorf("model = %q/%q, want new/new-cfg", sess.Model, sess.ModelConfig)
+	}
+}
+
+func TestLoad_Compaction(t *testing.T) {
+	summary := func(s string) common.Message { return userMsg(CompactSummaryPrefix + s) }
+	snapshot := []common.Message{
+		userMsg("first prompt"),
+		asstMsg("first reply"),
+		summary("conversation summary"),
+		userMsg("recent q"),
+		asstMsg("recent a"),
+	}
+	cases := []struct {
+		name   string
+		events []any
+		want   []common.Message
+	}{
+		{"summary replaces earlier history",
+			[]any{userEv("old message 1"), asstEv("old reply 1"), userEv("old message 2"), asstEv("old reply 2"),
+				Compaction{BeforeTokens: 50000, AfterTokens: 10000, Summary: "Summary of conversation so far."},
+				userEv("new message"), asstEv("new reply")},
+			[]common.Message{summary("Summary of conversation so far."), userMsg("new message"), asstMsg("new reply")}},
+		{"the last compaction wins",
+			[]any{userEv("old"), Compaction{Summary: "first summary"}, userEv("middle"),
+				Compaction{Summary: "second summary"}, userEv("final")},
+			[]common.Message{summary("second summary"), userMsg("final")}},
+		{"a compaction snapshot is the full history",
+			[]any{userEv("old"), asstEv("old reply"),
+				Compaction{BeforeTokens: 50000, AfterTokens: 10000, Summary: "conversation summary", History: snapshot},
+				userEv("new"), asstEv("new reply")},
+			append(append([]common.Message{}, snapshot...), userMsg("new"), asstMsg("new reply"))},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			sess := loadEvents(t, append([]any{start("s")}, c.events...)...)
+			assertHistory(t, sess.History, c.want)
+		})
+	}
+}
+
+func TestLoadMissingFile(t *testing.T) {
+	_, err := Load("/nonexistent/path/session.jsonl")
+	if err == nil {
+		t.Error("expected error for missing file, got nil")
+	}
+}
+
+func TestLoad_LongLine(t *testing.T) {
+	big := strings.Repeat("x", 70*1024)
+	sess := loadEvents(t,
+		start("long"),
+		userEv("hi"),
+		AssistantMessage{Content: []common.Block{toolUse("tu1")}},
+		ToolResult{ToolUseID: "tu1", Content: big},
+	)
+	history := sess.History
 	if len(history) != 3 {
 		t.Fatalf("len(history) = %d, want 3", len(history))
 	}
@@ -337,272 +200,145 @@ func TestLoad_LongLine(t *testing.T) {
 	}
 }
 
-func TestLoad_GroupsParallelToolResults(t *testing.T) {
-	path := writeEvents(t,
-		SessionStart{ID: "grp", CWD: "/tmp", Model: "m", ModelConfig: "e", StartedAt: time.Now().UTC()},
-		UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}},
-		AssistantMessage{Content: []common.Block{
-			{Kind: common.BlockToolUse, ToolUseID: "tu1", ToolName: "shell", InputJSON: `{}`},
-			{Kind: common.BlockToolUse, ToolUseID: "tu2", ToolName: "shell", InputJSON: `{}`},
-		}},
-		ToolResult{ToolUseID: "tu1", Content: "one"},
-		ToolResult{ToolUseID: "tu2", Content: "two"},
-		UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "next"}}},
-	)
-
-	loadedSess, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
+func TestLoad_ToolResults(t *testing.T) {
+	tools := func(ids ...string) AssistantMessage {
+		var blocks []common.Block
+		for _, id := range ids {
+			blocks = append(blocks, toolUse(id))
+		}
+		return AssistantMessage{Content: blocks}
 	}
-	history := loadedSess.History
-	if len(history) != 4 {
-		t.Fatalf("len(history) = %d, want 4 (user, assistant, one tool, user)", len(history))
+	asst := func(ids ...string) common.Message {
+		m := common.Message{Role: common.RoleAssistant}
+		for _, id := range ids {
+			m.Content = append(m.Content, toolUse(id))
+		}
+		return m
 	}
-	tool := history[2]
-	if tool.Role != common.RoleTool || len(tool.Content) != 2 {
-		t.Fatalf("history[2] = %+v, want one RoleTool message with 2 blocks", tool)
+	cases := []struct {
+		name   string
+		events []any
+		want   []common.Message
+	}{
+		{"parallel results are grouped in one message",
+			[]any{userEv("hi"), tools("tu1", "tu2"),
+				ToolResult{ToolUseID: "tu1", Content: "one"}, ToolResult{ToolUseID: "tu2", Content: "two"},
+				userEv("next")},
+			[]common.Message{userMsg("hi"), asst("tu1", "tu2"),
+				toolMsg(toolResult("tu1", "one", false), toolResult("tu2", "two", false)), userMsg("next")}},
+		{"missing results are repaired in tool_use order",
+			[]any{userEv("hi"), tools("tu1", "tu2", "tu3"), ToolResult{ToolUseID: "tu2", Content: "two"},
+				userEv("steer"), tools("tu4")},
+			[]common.Message{userMsg("hi"), asst("tu1", "tu2", "tu3"),
+				toolMsg(skipped("tu1"), toolResult("tu2", "two", false), skipped("tu3")),
+				userMsg("steer"), asst("tu4"), toolMsg(skipped("tu4"))}},
 	}
-	if tool.Content[0].ToolUseID != "tu1" || tool.Content[1].ToolUseID != "tu2" {
-		t.Errorf("tool result order = %q, %q", tool.Content[0].ToolUseID, tool.Content[1].ToolUseID)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			sess := loadEvents(t, append([]any{start("s")}, c.events...)...)
+			assertHistory(t, sess.History, c.want)
+		})
 	}
 }
 
-func TestLoad_RepairsMissingToolResults(t *testing.T) {
-	path := writeEvents(t,
-		SessionStart{ID: "rep", CWD: "/tmp", Model: "m", ModelConfig: "e", StartedAt: time.Now().UTC()},
-		UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}},
-		AssistantMessage{Content: []common.Block{
-			{Kind: common.BlockToolUse, ToolUseID: "tu1", ToolName: "shell", InputJSON: `{}`},
-			{Kind: common.BlockToolUse, ToolUseID: "tu2", ToolName: "shell", InputJSON: `{}`},
-			{Kind: common.BlockToolUse, ToolUseID: "tu3", ToolName: "shell", InputJSON: `{}`},
-		}},
-		ToolResult{ToolUseID: "tu2", Content: "two"},
-		UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "steer"}}},
-		AssistantMessage{Content: []common.Block{
-			{Kind: common.BlockToolUse, ToolUseID: "tu4", ToolName: "shell", InputJSON: `{}`},
-		}},
-	)
-
-	loadedSess, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	history := loadedSess.History
-	// user, assistant, tool(tu1,tu2,tu3), user, assistant, tool(tu4)
-	if len(history) != 6 {
-		t.Fatalf("len(history) = %d, want 6: %+v", len(history), history)
-	}
-	tool := history[2]
-	if tool.Role != common.RoleTool || len(tool.Content) != 3 {
-		t.Fatalf("history[2] = %+v, want RoleTool with 3 blocks", tool)
-	}
-	// Results must follow the tool_use order, synthetic ones included.
-	for i, want := range []string{"tu1", "tu2", "tu3"} {
-		if got := tool.Content[i].ToolUseID; got != want {
-			t.Errorf("tool.Content[%d].ToolUseID = %q, want %q", i, got, want)
-		}
-	}
-	byID := map[string]common.Block{}
-	for _, b := range tool.Content {
-		byID[b.ToolUseID] = b
-	}
-	if b := byID["tu2"]; b.ResultText != "two" || b.IsError {
-		t.Errorf("recorded result altered: %+v", b)
-	}
-	for _, id := range []string{"tu1", "tu3"} {
-		b, ok := byID[id]
-		if !ok || b.ResultText != "skipped: no result recorded" || !b.IsError {
-			t.Errorf("%s not a synthetic skipped result: %+v", id, b)
-		}
-	}
-	last := history[5]
-	if last.Role != common.RoleTool || len(last.Content) != 1 || last.Content[0].ToolUseID != "tu4" {
-		t.Errorf("trailing tool_use not repaired: %+v", last)
-	}
-}
-
-// TestLoad_NonHistoryEventsBetweenToolUseAndResults shows why repair only
-// needs to look at the message right after each assistant turn: the agent
-// writes an assistant turn, then only non-history events (approval, subagent)
-// before its results, and any steer user_message after them. Non-history
-// events do not create messages, so the results stay next to their tool_use.
+// Repair only needs to look at the message right after each assistant turn:
+// the agent writes an assistant turn, then only non-history events (approval,
+// subagent) before its results, and any steer user_message after them.
+// Non-history events create no messages, so the results stay next to their
+// tool_use. repairToolResults refers to this test by name.
 func TestLoad_NonHistoryEventsBetweenToolUseAndResults(t *testing.T) {
-	path := writeEvents(t,
-		SessionStart{ID: "adj", CWD: "/tmp", Model: "m", ModelConfig: "e", StartedAt: time.Now().UTC()},
-		UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}},
-		AssistantMessage{Content: []common.Block{
-			{Kind: common.BlockToolUse, ToolUseID: "tu1", ToolName: "shell", InputJSON: `{}`},
-			{Kind: common.BlockToolUse, ToolUseID: "tu2", ToolName: "subagent", InputJSON: `{}`},
-		}},
+	sess := loadEvents(t,
+		start("s"),
+		userEv("hi"),
+		AssistantMessage{Content: []common.Block{toolUse("tu1"), toolUse("tu2")}},
 		Approval{ToolUseID: "tu1", Outcome: "allow"},
 		ToolResult{ToolUseID: "tu1", Content: "one"},
 		SubagentSpawn{ChildID: "c1", Task: "t"},
 		SubagentDone{ChildID: "c1"},
 		ToolResult{ToolUseID: "tu2", Content: "two"},
-		UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "steer"}}},
+		userEv("steer"),
 	)
+	assertHistory(t, sess.History, []common.Message{
+		userMsg("hi"),
+		{Role: common.RoleAssistant, Content: []common.Block{toolUse("tu1"), toolUse("tu2")}},
+		toolMsg(toolResult("tu1", "one", false), toolResult("tu2", "two", false)),
+		userMsg("steer"),
+	})
+}
 
-	loadedSess, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
+func TestLoad_SubagentNumbering(t *testing.T) {
+	cases := []struct {
+		name   string
+		events []any
+		want   string
+	}{
+		{"continues after recorded spawns",
+			[]any{userEv("hi"),
+				SubagentSpawn{ChildID: "p1-sub-1", Task: "a"}, SubagentDone{ChildID: "p1-sub-1"},
+				SubagentSpawn{ChildID: "p1-sub-2", Task: "b"}, SubagentDone{ChildID: "p1-sub-2"}},
+			"p1-sub-3"},
+		{"a resumed spawn is not counted",
+			[]any{SubagentSpawn{ChildID: "p1-sub-1", Task: "a"},
+				SubagentSpawn{ChildID: "p1-sub-1", Task: "again", Resumed: true}},
+			"p1-sub-2"},
 	}
-	history := loadedSess.History
-	// user, assistant, tool(tu1,tu2), user
-	if len(history) != 4 {
-		t.Fatalf("len(history) = %d, want 4: %+v", len(history), history)
-	}
-	tool := history[2]
-	if tool.Role != common.RoleTool || len(tool.Content) != 2 {
-		t.Fatalf("history[2] = %+v, want RoleTool with 2 blocks", tool)
-	}
-	for i, want := range []string{"one", "two"} {
-		if b := tool.Content[i]; b.ResultText != want || b.IsError {
-			t.Errorf("tool.Content[%d] = %+v, want recorded result %q", i, b, want)
-		}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			sess := loadEvents(t, append([]any{start("p1")}, c.events...)...)
+			if got := sess.NextSubagentID(); got != c.want {
+				t.Errorf("NextSubagentID = %q, want %q", got, c.want)
+			}
+		})
 	}
 }
 
-// TestLoad_ContinuesSubagentNumbering checks that a resumed parent does not
-// reuse child IDs already recorded by subagent_spawn markers.
-func TestLoad_ContinuesSubagentNumbering(t *testing.T) {
-	path := writeEvents(t,
-		SessionStart{ID: "p1", CWD: "/tmp", Model: "m", ModelConfig: "e"},
-		UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}},
-		SubagentSpawn{ChildID: "p1-sub-1", Task: "a"},
-		SubagentDone{ChildID: "p1-sub-1"},
-		SubagentSpawn{ChildID: "p1-sub-2", Task: "b"},
-		SubagentDone{ChildID: "p1-sub-2"},
-	)
-	sess, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	if got := sess.NextSubagentID(); got != "p1-sub-3" {
-		t.Errorf("NextSubagentID = %q, want %q", got, "p1-sub-3")
-	}
-}
-
-func TestLoad_ThinkingAndRedactedRoundTrip(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "s.jsonl")
-	w, err := OpenWriter(path)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
-	w.Emit(SessionStart{ID: "s1", CWD: "/tmp", Model: "m", StartedAt: time.Now()})
-	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}})
-	want := []common.Block{
+// Thinking, redacted thinking and the stop reason survive a save and load.
+func TestLoad_AssistantBlocksRoundTrip(t *testing.T) {
+	blocks := []common.Block{
 		{Kind: common.BlockThinking, Text: "a", Signature: "sig-1"},
 		{Kind: common.BlockRedactedThinking, Data: "opaque=="},
 		{Kind: common.BlockThinking, Signature: "sig-2"},
 		{Kind: common.BlockText, Text: "hello"},
 	}
-	w.Emit(AssistantMessage{Content: want, StopReason: "end_turn"})
-	if err := w.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-
-	loadedSess, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	history := loadedSess.History
-	if len(history) != 2 {
-		t.Fatalf("history len = %d, want 2", len(history))
-	}
-	got := history[1].Content
-	if len(got) != len(want) {
-		t.Fatalf("blocks = %+v, want %+v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("block %d = %+v, want %+v", i, got[i], want[i])
-		}
-	}
-}
-
-// TestLoadKeepsAssistantStopReason verifies that the stop reason saved with an
-// assistant message is restored on the loaded history.
-func TestLoadKeepsAssistantStopReason(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "stop.jsonl")
-	w, err := OpenWriter(path)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
-	w.Emit(SessionStart{ID: "sess-stop", CWD: "/tmp", Model: "m"})
-	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}})
-	w.Emit(AssistantMessage{
-		Content:    []common.Block{{Kind: common.BlockText, Text: "cut"}},
-		StopReason: "max_tokens",
+	sess := loadEvents(t,
+		start("s1"),
+		userEv("hi"),
+		AssistantMessage{Content: blocks, StopReason: "end_turn"},
+		AssistantMessage{Content: text("cut"), StopReason: "max_tokens"},
+	)
+	assertHistory(t, sess.History, []common.Message{
+		userMsg("hi"),
+		{Role: common.RoleAssistant, Content: blocks, StopReason: "end_turn"},
+		{Role: common.RoleAssistant, Content: text("cut"), StopReason: "max_tokens"},
 	})
-	if err := w.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-
-	loadedSess, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	history := loadedSess.History
-	if len(history) != 2 {
-		t.Fatalf("len(history) = %d, want 2", len(history))
-	}
-	if got := history[1].StopReason; got != "max_tokens" {
-		t.Errorf("StopReason = %q, want max_tokens", got)
-	}
 }
 
 func TestLoad_ChildSystemPromptAndResumes(t *testing.T) {
-	msg := func(s string) UserMessage {
-		return UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: s}}}
-	}
-	path := writeEvents(t,
+	sess := loadEvents(t,
 		SessionStart{ID: "c1", CWD: "/tmp", Model: "m", ModelConfig: "e", Depth: 1,
-			SystemPrompt: "be brief", ParentToolUseID: "tu1"},
-		msg("one"),
+			SystemPrompt: "be brief", ParentToolUseID: "tu1", StartedAt: time.Now().UTC()},
+		userEv("one"),
 		SubagentResumed{ParentToolUseID: "tu2"},
-		msg("two"),
+		userEv("two"),
 		SubagentResumed{ParentToolUseID: "tu3"},
-		msg("three"),
+		userEv("three"),
 	)
-	sess, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	history := sess.History
 	if sess.SystemPrompt != "be brief" {
 		t.Errorf("SystemPrompt = %q, want %q", sess.SystemPrompt, "be brief")
 	}
-	want := []string{"tu1", "tu2", "tu3"}
-	if strings.Join(sess.ParentToolUseIDs, ",") != strings.Join(want, ",") {
+	if want := []string{"tu1", "tu2", "tu3"}; !reflect.DeepEqual(sess.ParentToolUseIDs, want) {
 		t.Errorf("ParentToolUseIDs = %v, want %v", sess.ParentToolUseIDs, want)
 	}
 	if sess.ParentToolUseID != "tu1" {
 		t.Errorf("ParentToolUseID = %q, want tu1", sess.ParentToolUseID)
 	}
-	if len(history) != 3 {
-		t.Errorf("history length = %d, want 3", len(history))
-	}
-}
-
-// TestLoad_ResumedSpawnNotCounted checks that a resumed spawn does not
-// advance child numbering.
-func TestLoad_ResumedSpawnNotCounted(t *testing.T) {
-	path := writeEvents(t,
-		SessionStart{ID: "p1", CWD: "/tmp", Model: "m", ModelConfig: "e"},
-		SubagentSpawn{ChildID: "p1-sub-1", Task: "a"},
-		SubagentSpawn{ChildID: "p1-sub-1", Task: "again", Resumed: true},
-	)
-	sess, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	if got := sess.NextSubagentID(); got != "p1-sub-2" {
-		t.Errorf("NextSubagentID = %q, want %q", got, "p1-sub-2")
+	if len(sess.History) != 3 {
+		t.Errorf("history length = %d, want 3", len(sess.History))
 	}
 }
 
 // Load restores the shell folder from the last tool result, so a resumed
-// session runs in the folder its history shows (follow-up 112).
+// session runs in the folder its history shows.
 func TestLoad_RestoresShellDir(t *testing.T) {
 	cases := []struct {
 		name string
@@ -615,25 +351,14 @@ func TestLoad_RestoresShellDir(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "s.jsonl")
-			w, err := OpenWriter(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			w.Emit(SessionStart{ID: "s", CWD: "/tmp/proj", StartedAt: time.Now().UTC()})
+			events := []any{SessionStart{ID: "s", CWD: "/tmp/proj", StartedAt: time.Now().UTC()}}
 			for i, d := range tc.dirs {
 				id := "t" + string(rune('0'+i))
-				w.Emit(AssistantMessage{Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: id, ToolName: "shell"}}})
-				w.Emit(ToolResult{ToolUseID: id, Content: "ok", Dir: d})
+				events = append(events,
+					AssistantMessage{Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: id, ToolName: "shell"}}},
+					ToolResult{ToolUseID: id, Content: "ok", Dir: d})
 			}
-			if err := w.Close(); err != nil {
-				t.Fatal(err)
-			}
-			sess, err := Load(path)
-			if err != nil {
-				t.Fatalf("Load: %v", err)
-			}
-			if got := sess.Dir(); got != tc.want {
+			if got := loadEvents(t, events...).Dir(); got != tc.want {
 				t.Errorf("Dir = %q, want %q", got, tc.want)
 			}
 		})
@@ -641,101 +366,64 @@ func TestLoad_RestoresShellDir(t *testing.T) {
 }
 
 func TestLoadReadsUsageAndEndReason(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "u.jsonl")
-	w, err := OpenWriter(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.Emit(SessionStart{ID: "s", CWD: "/tmp", Model: "m", StartedAt: time.Now().UTC()})
 	first := common.Usage{InputTokens: 100, OutputTokens: 50, CacheReadTokens: 1000, CacheWriteTokens: 10}
 	second := common.Usage{InputTokens: 200, OutputTokens: 20}
-	blk := []common.Block{{Kind: common.BlockText, Text: "x"}}
-	w.Emit(AssistantMessage{Content: blk, Usage: &first})
-	w.Emit(AssistantMessage{Content: blk, Usage: &second})
-	w.Emit(SessionEnd{Reason: "stopped"})
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	sess, err := Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if sess.LastUsage != second || sess.TotalTokens != 1380 || sess.EndReason != "stopped" {
-		t.Fatalf("%+v %d %q", sess.LastUsage, sess.TotalTokens, sess.EndReason)
+	sess := loadEvents(t,
+		start("s"),
+		AssistantMessage{Content: text("x"), Usage: &first},
+		AssistantMessage{Content: text("x"), Usage: &second},
+		SessionEnd{Reason: "stopped"},
+	)
+	if sess.LastUsage != second || sess.EndReason != "stopped" {
+		t.Fatalf("%+v %q", sess.LastUsage, sess.EndReason)
 	}
 }
 
-func TestLoadSetsEndedAtFromLastSessionEnd(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "e.jsonl")
-	lines := `{"type":"session_start","ts":"2026-12-06T10:00:00Z","id":"s","cwd":"/tmp","model":"m","startedAt":"2026-12-06T10:00:00Z"}
-{"type":"session_end","ts":"2026-12-06T10:01:30Z","reason":"done"}
+func TestLoad_EndedAt(t *testing.T) {
+	startLine := `{"type":"session_start","ts":"2026-12-06T10:00:00Z","id":"s","cwd":"/tmp","model":"m","startedAt":"2026-12-06T10:00:00Z"}` + "\n"
+	cases := []struct {
+		name  string
+		lines string
+		want  time.Time
+	}{
+		{"last session_end wins", startLine + `{"type":"session_end","ts":"2026-12-06T10:01:30Z","reason":"done"}
 {"type":"subagent_resumed","ts":"2026-12-06T10:05:00Z","parentToolUseId":"tu2"}
 {"type":"session_end","ts":"2026-12-06T10:06:10Z","reason":"done"}
-`
-	if err := os.WriteFile(path, []byte(lines), 0o600); err != nil {
-		t.Fatal(err)
+`, time.Date(2026, 12, 6, 10, 6, 10, 0, time.UTC)},
+		{"zero without session_end", startLine, time.Time{}},
 	}
-	sess, err := Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := time.Date(2026, 12, 6, 10, 6, 10, 0, time.UTC)
-	if !sess.EndedAt.Equal(want) {
-		t.Fatalf("EndedAt = %v, want %v", sess.EndedAt, want)
-	}
-}
-
-func TestLoadEndedAtZeroWithoutSessionEnd(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "n.jsonl")
-	line := `{"type":"session_start","ts":"2026-12-06T10:00:00Z","id":"s","cwd":"/tmp","model":"m"}` + "\n"
-	if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	sess, err := Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !sess.EndedAt.IsZero() {
-		t.Fatalf("EndedAt = %v, want zero", sess.EndedAt)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			sess, err := Load(writeLines(t, c.lines))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !sess.EndedAt.Equal(c.want) {
+				t.Fatalf("EndedAt = %v, want %v", sess.EndedAt, c.want)
+			}
+		})
 	}
 }
 
 // Messages before the last compaction are not decoded in full, but their
-// usage still counts and their shell folder is still restored.
+// usage is still read and their shell folder is still restored.
 func TestLoad_BeforeCompactionKeepsUsageAndDir(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "test.jsonl")
-	w, err := OpenWriter(path)
-	if err != nil {
-		t.Fatalf("OpenWriter: %v", err)
-	}
-	w.Emit(SessionStart{ID: "s", CWD: "/tmp", Model: "m"})
-	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "old"}}})
-	w.Emit(AssistantMessage{
-		Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "shell", InputJSON: `{}`}},
-		Usage:   &common.Usage{InputTokens: 100, OutputTokens: 10},
-	})
-	w.Emit(ToolResult{ToolUseID: "t1", Content: "ok", Dir: "/tmp/sub"})
-	w.Emit(Compaction{Summary: "sum"})
-	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "new"}}})
-	w.Emit(AssistantMessage{
-		Content: []common.Block{{Kind: common.BlockText, Text: "reply"}},
-		Usage:   &common.Usage{InputTokens: 20, OutputTokens: 5},
-	})
-	if err := w.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-
-	sess, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	history := sess.History
-	if len(history) != 3 {
-		t.Fatalf("len(history) = %d, want 3 (summary, new, reply)", len(history))
-	}
-	if sess.TotalTokens != 135 {
-		t.Errorf("TotalTokens = %d, want 135", sess.TotalTokens)
-	}
+	sess := loadEvents(t,
+		start("s"),
+		userEv("old"),
+		AssistantMessage{
+			Content: []common.Block{toolUse("t1")},
+			Usage:   &common.Usage{InputTokens: 100, OutputTokens: 10},
+		},
+		ToolResult{ToolUseID: "t1", Content: "ok", Dir: "/tmp/sub"},
+		Compaction{Summary: "sum"},
+		userEv("new"),
+		AssistantMessage{
+			Content: text("reply"),
+			Usage:   &common.Usage{InputTokens: 20, OutputTokens: 5},
+		},
+	)
+	assertHistory(t, sess.History, []common.Message{userMsg(CompactSummaryPrefix + "sum"), userMsg("new"), asstMsg("reply")})
 	if sess.LastUsage.InputTokens != 20 {
 		t.Errorf("LastUsage.InputTokens = %d, want 20", sess.LastUsage.InputTokens)
 	}
@@ -748,7 +436,7 @@ func TestLoad_BeforeCompactionKeepsUsageAndDir(t *testing.T) {
 func TestLastCompactionLine(t *testing.T) {
 	var buf strings.Builder
 	for _, ev := range []any{
-		SessionStart{ID: "s"},
+		SessionStart{ID: "s", StartedAt: time.Now().UTC()},
 		Compaction{Summary: "a"},
 		UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: `{"type":"compaction"`}}},
 		Compaction{Summary: "b"},
@@ -772,5 +460,13 @@ func TestLastCompactionLine(t *testing.T) {
 	got, _ = lastCompactionLine(strings.NewReader("{\"type\":\"user_message\"}\n"))
 	if got != -1 {
 		t.Errorf("no compaction: got %d, want -1", got)
+	}
+}
+
+func TestLoadRejectsOldVersionFile(t *testing.T) {
+	path := writeLines(t, `{"type":"session_start","ts":"2026-12-06T10:00:00Z","id":"s","cwd":"/tmp","model":"m"}`+"\n")
+	_, err := Load(path)
+	if err == nil || !strings.Contains(err.Error(), "older gohome version") {
+		t.Fatalf("Load error = %v, want one about an older gohome version", err)
 	}
 }

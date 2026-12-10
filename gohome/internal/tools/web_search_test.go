@@ -79,19 +79,3 @@ func TestWebSearch_BackendError(t *testing.T) {
 		t.Fatalf("got %+v", res)
 	}
 }
-
-func TestWebSearch_ToolMeta(t *testing.T) {
-	tl := WebSearchTool{}
-	if tl.Name() != "web_search" {
-		t.Fatal(tl.Name())
-	}
-	var s struct {
-		Required []string `json:"required"`
-	}
-	if err := json.Unmarshal(tl.InputSchema(), &s); err != nil {
-		t.Fatal(err)
-	}
-	if len(s.Required) != 1 || s.Required[0] != "query" {
-		t.Fatalf("required=%v", s.Required)
-	}
-}

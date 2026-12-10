@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -35,15 +36,9 @@ func (o *TokensOverlay) Render(width int) []string {
 	total := o.contextWindow
 	pct := 0
 	if total > 0 {
-		pct = int(float64(used) / float64(total) * 100)
-		if pct > 100 {
-			pct = 100
-		}
+		pct = min(int(float64(used)/float64(total)*100), 100)
 	}
-	modelName := o.modelName
-	if modelName == "" {
-		modelName = "?"
-	}
+	modelName := cmp.Or(o.modelName, "?")
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Token usage -- %s -- %s\n", o.sv.ID, modelName)
 	fmt.Fprintf(&sb, "  Input tokens    %d\n", u.InputTokens)

@@ -4,6 +4,7 @@
 package sysprompt
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -59,12 +60,8 @@ func (p Prompt) WithIdentity(id string) Prompt {
 // Text returns the prompt sent to the model: the non-empty sections in
 // order, separated by blank lines.
 func (p Prompt) Text() string {
-	var parts []string
-	for _, s := range []string{p.Identity, p.Tools, p.Style, p.Env, p.Append} {
-		if s != "" {
-			parts = append(parts, s)
-		}
-	}
+	parts := []string{p.Identity, p.Tools, p.Style, p.Env, p.Append}
+	parts = slices.DeleteFunc(parts, func(s string) bool { return s == "" })
 	return strings.Join(parts, "\n\n")
 }
 

@@ -16,14 +16,6 @@ import (
 
 var _ agent.Frontend = (*Frontend)(nil)
 
-func TestNewFrontend(t *testing.T) {
-	var buf bytes.Buffer
-	fe := NewFrontend(false, &buf, Options{Policy: PolicyYolo})
-	if fe == nil {
-		t.Fatal("NewFrontend returned nil")
-	}
-}
-
 func TestAwaitUserInput_OneShotHasNoInput(t *testing.T) {
 	var buf bytes.Buffer
 	fe := NewFrontend(false, &buf, Options{Policy: PolicyYolo})
@@ -89,81 +81,59 @@ func TestRequestApproval_ReturnsAllowOnce(t *testing.T) {
 	}
 }
 
-func TestAwaitUserInput_Interactive_ReadsUserMessage(t *testing.T) {
-	input := strings.NewReader("{\"type\":\"user_message\",\"content\":\"hello world\"}\n")
-	var buf bytes.Buffer
-	fe := NewInteractiveFrontend(input, true, &buf, Options{Policy: PolicyYolo})
-
-	text, err := fe.AwaitUserInput(context.Background())
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+func TestAwaitUserInput_Interactive(t *testing.T) {
+	tests := []struct {
+		name  string
+		input io.Reader
+		texts []string // texts returned by successive calls
+		// wantErr is checked after the texts: nil means no further call is made.
+		wantErr     func(error) bool
+		errDesc     string
+		wantOutputs []string // substrings the output must contain
+	}{
+		{name: "reads user message", input: strings.NewReader("{\"type\":\"user_message\",\"content\":\"hello world\"}\n"),
+			texts: []string{"hello world"}},
+		{name: "multi turn", input: strings.NewReader(
+			"{\"type\":\"user_message\",\"content\":\"first\"}\n" +
+				"{\"type\":\"user_message\",\"content\":\"second\"}\n"),
+			texts: []string{"first", "second"}},
+		{name: "skips malformed json", input: strings.NewReader("not json\n{\"type\":\"user_message\",\"content\":\"valid\"}\n"),
+			texts: []string{"valid"}, wantOutputs: []string{"warning"}},
+		{name: "unknown type warning", input: strings.NewReader("{\"type\":\"foo\"}\n{\"type\":\"user_message\",\"content\":\"ok\"}\n"),
+			texts: []string{"ok"}, wantOutputs: []string{"unknown input type"}},
+		{name: "exit message", input: strings.NewReader("{\"type\":\"exit\"}\n"),
+			wantErr: func(err error) bool { return errors.Is(err, ErrExit) }, errDesc: "ErrExit"},
+		{name: "eof", input: strings.NewReader(""),
+			wantErr: func(err error) bool { return errors.Is(err, ErrExit) }, errDesc: "ErrExit"},
+		{name: "reader error", input: errReader{},
+			wantErr: func(err error) bool {
+				return err != nil && !errors.Is(err, ErrExit) && strings.Contains(err.Error(), "reading stdin")
+			}, errDesc: "an IO error containing 'reading stdin', not ErrExit"},
 	}
-	if text != "hello world" {
-		t.Errorf("got %q, want %q", text, "hello world")
-	}
-}
-
-func TestAwaitUserInput_Interactive_ExitMessage(t *testing.T) {
-	input := strings.NewReader("{\"type\":\"exit\"}\n")
-	var buf bytes.Buffer
-	fe := NewInteractiveFrontend(input, true, &buf, Options{Policy: PolicyYolo})
-
-	_, err := fe.AwaitUserInput(context.Background())
-	if !errors.Is(err, ErrExit) {
-		t.Errorf("expected ErrExit, got %v", err)
-	}
-}
-
-func TestAwaitUserInput_Interactive_EOF(t *testing.T) {
-	input := strings.NewReader("")
-	var buf bytes.Buffer
-	fe := NewInteractiveFrontend(input, true, &buf, Options{Policy: PolicyYolo})
-
-	_, err := fe.AwaitUserInput(context.Background())
-	if !errors.Is(err, ErrExit) {
-		t.Errorf("expected ErrExit on EOF, got %v", err)
-	}
-}
-
-func TestAwaitUserInput_Interactive_SkipsMalformedJSON(t *testing.T) {
-	input := strings.NewReader("not json\n{\"type\":\"user_message\",\"content\":\"valid\"}\n")
-	var buf bytes.Buffer
-	fe := NewInteractiveFrontend(input, true, &buf, Options{Policy: PolicyYolo})
-
-	text, err := fe.AwaitUserInput(context.Background())
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if text != "valid" {
-		t.Errorf("got %q, want %q", text, "valid")
-	}
-	if !strings.Contains(buf.String(), "warning") {
-		t.Errorf("expected warning in output, got %q", buf.String())
-	}
-}
-
-func TestAwaitUserInput_Interactive_MultiTurn(t *testing.T) {
-	input := strings.NewReader(
-		"{\"type\":\"user_message\",\"content\":\"first\"}\n" +
-			"{\"type\":\"user_message\",\"content\":\"second\"}\n",
-	)
-	var buf bytes.Buffer
-	fe := NewInteractiveFrontend(input, true, &buf, Options{Policy: PolicyYolo})
-
-	text1, err := fe.AwaitUserInput(context.Background())
-	if err != nil {
-		t.Fatalf("turn 1: unexpected error: %v", err)
-	}
-	if text1 != "first" {
-		t.Errorf("turn 1: got %q, want %q", text1, "first")
-	}
-
-	text2, err := fe.AwaitUserInput(context.Background())
-	if err != nil {
-		t.Fatalf("turn 2: unexpected error: %v", err)
-	}
-	if text2 != "second" {
-		t.Errorf("turn 2: got %q, want %q", text2, "second")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			fe := NewInteractiveFrontend(tt.input, true, &buf, Options{Policy: PolicyYolo})
+			for i, want := range tt.texts {
+				got, err := fe.AwaitUserInput(context.Background())
+				if err != nil {
+					t.Fatalf("turn %d: unexpected error: %v", i+1, err)
+				}
+				if got != want {
+					t.Errorf("turn %d: got %q, want %q", i+1, got, want)
+				}
+			}
+			if tt.wantErr != nil {
+				if _, err := fe.AwaitUserInput(context.Background()); !tt.wantErr(err) {
+					t.Errorf("err = %v, want %s", err, tt.errDesc)
+				}
+			}
+			for _, sub := range tt.wantOutputs {
+				if !strings.Contains(buf.String(), sub) {
+					t.Errorf("expected %q in output, got %q", sub, buf.String())
+				}
+			}
+		})
 	}
 }
 
@@ -171,39 +141,6 @@ type errReader struct{}
 
 func (errReader) Read([]byte) (int, error) {
 	return 0, io.ErrClosedPipe
-}
-
-func TestAwaitUserInput_Interactive_ReaderError(t *testing.T) {
-	var buf bytes.Buffer
-	fe := NewInteractiveFrontend(errReader{}, true, &buf, Options{Policy: PolicyYolo})
-
-	_, err := fe.AwaitUserInput(context.Background())
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	if errors.Is(err, ErrExit) {
-		t.Error("expected IO error, not ErrExit")
-	}
-	if !strings.Contains(err.Error(), "reading stdin") {
-		t.Errorf("expected 'reading stdin' in error, got %q", err.Error())
-	}
-}
-
-func TestAwaitUserInput_Interactive_UnknownTypeWarning(t *testing.T) {
-	input := strings.NewReader("{\"type\":\"foo\"}\n{\"type\":\"user_message\",\"content\":\"ok\"}\n")
-	var buf bytes.Buffer
-	fe := NewInteractiveFrontend(input, true, &buf, Options{Policy: PolicyYolo})
-
-	text, err := fe.AwaitUserInput(context.Background())
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if text != "ok" {
-		t.Errorf("got %q, want %q", text, "ok")
-	}
-	if !strings.Contains(buf.String(), "unknown input type") {
-		t.Errorf("expected unknown type warning in output, got %q", buf.String())
-	}
 }
 
 func TestEmit_PlainText_OnlyFinalMainReply(t *testing.T) {

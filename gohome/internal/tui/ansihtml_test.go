@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 	"strings"
@@ -274,12 +275,8 @@ func xterm256(n int) string {
 func (s htmlSGR) css() string {
 	fg, bg := s.fg, s.bg
 	if s.reverse {
-		if fg == "" {
-			fg = galleryFg
-		}
-		if bg == "" {
-			bg = galleryBg
-		}
+		fg = cmp.Or(fg, galleryFg)
+		bg = cmp.Or(bg, galleryBg)
 		fg, bg = bg, fg
 	}
 	var parts []string

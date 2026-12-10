@@ -2,697 +2,230 @@ package anthropic
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-func TestBuildAnthropicBody(t *testing.T) {
-	req := common.Request{
-		Model:  "claude-3-5-haiku-20241022",
-		System: "You are a helpful assistant.",
-		Messages: []common.Message{
-			{
-				Role: common.RoleUser,
-				Content: []common.Block{
-					{Kind: common.BlockText, Text: "What files are in /tmp?"},
-				},
-			},
-			{
-				Role: common.RoleAssistant,
-				Content: []common.Block{
-					{
-						Kind:      common.BlockToolUse,
-						ToolUseID: "toolu_01",
-						ToolName:  "read_file",
-						InputJSON: `{"path":"/tmp"}`,
-					},
-				},
-			},
-			{
-				Role: common.RoleTool,
-				Content: []common.Block{
-					{
-						Kind:       common.BlockToolResult,
-						ToolUseID:  "toolu_01",
-						ResultText: "file1.txt\nfile2.txt",
-						IsError:    false,
-					},
-				},
-			},
-		},
-		Tools: []common.ToolDef{
-			{
-				Name:        "read_file",
-				Description: "Reads a file from disk.",
-				InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}`),
-			},
-		},
-		MaxTokens: 1024,
-	}
-
-	data, err := buildAnthropicBody(req, false)
-	if err != nil {
-		t.Fatalf("buildAnthropicBody error: %v", err)
-	}
-
-	var body map[string]json.RawMessage
-	if err := json.Unmarshal(data, &body); err != nil {
-		t.Fatalf("unmarshal error: %v", err)
-	}
-
-	// model
-	var model string
-	if err := json.Unmarshal(body["model"], &model); err != nil {
-		t.Fatalf("unmarshal model: %v", err)
-	}
-	if model != "claude-3-5-haiku-20241022" {
-		t.Errorf("model: got %q", model)
-	}
-
-	// system
-	var system string
-	if err := json.Unmarshal(body["system"], &system); err != nil {
-		t.Fatalf("unmarshal system: %v", err)
-	}
-	if system != "You are a helpful assistant." {
-		t.Errorf("system: got %q", system)
-	}
-
-	// stream
-	var stream bool
-	if err := json.Unmarshal(body["stream"], &stream); err != nil {
-		t.Fatalf("unmarshal stream: %v", err)
-	}
-	if !stream {
-		t.Error("expected stream:true")
-	}
-
-	// max_tokens
-	var maxTokens int
-	if err := json.Unmarshal(body["max_tokens"], &maxTokens); err != nil {
-		t.Fatalf("unmarshal max_tokens: %v", err)
-	}
-	if maxTokens != 1024 {
-		t.Errorf("max_tokens: got %d", maxTokens)
-	}
-
-	// messages: expect 3 Anthropic messages (user, assistant, user wrapping tool_result)
-	var messages []json.RawMessage
-	if err := json.Unmarshal(body["messages"], &messages); err != nil {
-		t.Fatalf("messages unmarshal: %v", err)
-	}
-	if len(messages) != 3 {
-		t.Fatalf("expected 3 messages, got %d", len(messages))
-	}
-
-	// message 0: user with text block
-	var msg0 struct {
-		Role    string            `json:"role"`
-		Content []json.RawMessage `json:"content"`
-	}
-	if err := json.Unmarshal(messages[0], &msg0); err != nil {
-		t.Fatalf("unmarshal msg0: %v", err)
-	}
-	if msg0.Role != "user" {
-		t.Errorf("msg0 role: %q", msg0.Role)
-	}
-	if len(msg0.Content) != 1 {
-		t.Fatalf("msg0 content len: %d", len(msg0.Content))
-	}
-	var block0 struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	}
-	if err := json.Unmarshal(msg0.Content[0], &block0); err != nil {
-		t.Fatalf("unmarshal block0: %v", err)
-	}
-	if block0.Type != "text" || block0.Text != "What files are in /tmp?" {
-		t.Errorf("msg0 block: type=%q text=%q", block0.Type, block0.Text)
-	}
-
-	// message 1: assistant with tool_use block
-	var msg1 struct {
-		Role    string            `json:"role"`
-		Content []json.RawMessage `json:"content"`
-	}
-	if err := json.Unmarshal(messages[1], &msg1); err != nil {
-		t.Fatalf("unmarshal msg1: %v", err)
-	}
-	if msg1.Role != "assistant" {
-		t.Errorf("msg1 role: %q", msg1.Role)
-	}
-	var block1 struct {
-		Type  string          `json:"type"`
-		ID    string          `json:"id"`
-		Name  string          `json:"name"`
-		Input json.RawMessage `json:"input"`
-	}
-	if err := json.Unmarshal(msg1.Content[0], &block1); err != nil {
-		t.Fatalf("unmarshal block1: %v", err)
-	}
-	if block1.Type != "tool_use" || block1.ID != "toolu_01" || block1.Name != "read_file" {
-		t.Errorf("msg1 tool_use block: type=%q id=%q name=%q", block1.Type, block1.ID, block1.Name)
-	}
-	var input map[string]string
-	if err := json.Unmarshal(block1.Input, &input); err != nil {
-		t.Fatalf("unmarshal block1 input: %v", err)
-	}
-	if input["path"] != "/tmp" {
-		t.Errorf("msg1 tool_use input path: %q", input["path"])
-	}
-
-	// message 2: user wrapping tool_result
-	var msg2 struct {
-		Role    string            `json:"role"`
-		Content []json.RawMessage `json:"content"`
-	}
-	if err := json.Unmarshal(messages[2], &msg2); err != nil {
-		t.Fatalf("unmarshal msg2: %v", err)
-	}
-	if msg2.Role != "user" {
-		t.Errorf("msg2 role: %q", msg2.Role)
-	}
-	var block2 struct {
-		Type      string `json:"type"`
-		ToolUseID string `json:"tool_use_id"`
-		Content   string `json:"content"`
-		IsError   bool   `json:"is_error"`
-	}
-	if err := json.Unmarshal(msg2.Content[0], &block2); err != nil {
-		t.Fatalf("unmarshal block2: %v", err)
-	}
-	if block2.Type != "tool_result" || block2.ToolUseID != "toolu_01" || block2.Content != "file1.txt\nfile2.txt" {
-		t.Errorf("msg2 tool_result: type=%q id=%q content=%q", block2.Type, block2.ToolUseID, block2.Content)
-	}
-
-	// tools
-	var tools []json.RawMessage
-	if err := json.Unmarshal(body["tools"], &tools); err != nil {
-		t.Fatalf("tools unmarshal: %v", err)
-	}
-	if len(tools) != 1 {
-		t.Fatalf("expected 1 tool, got %d", len(tools))
-	}
-	var tool0 struct {
-		Name        string          `json:"name"`
-		Description string          `json:"description"`
-		InputSchema json.RawMessage `json:"input_schema"`
-	}
-	if err := json.Unmarshal(tools[0], &tool0); err != nil {
-		t.Fatalf("unmarshal tool0: %v", err)
-	}
-	if tool0.Name != "read_file" || tool0.Description != "Reads a file from disk." {
-		t.Errorf("tool0: name=%q desc=%q", tool0.Name, tool0.Description)
-	}
-	if string(tool0.InputSchema) == "" {
-		t.Error("tool0 input_schema empty")
-	}
-}
-
-func TestBuildAnthropicBody_Thinking(t *testing.T) {
-	req := common.Request{
-		Model:          "claude-sonnet-4-20250514",
-		Messages:       []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}},
-		MaxTokens:      16384,
-		Thinking:       common.ThinkingModeBudget,
-		ThinkingBudget: 10240,
-	}
-
-	data, err := buildAnthropicBody(req, false)
-	if err != nil {
-		t.Fatalf("buildAnthropicBody error: %v", err)
-	}
-
-	var body map[string]json.RawMessage
-	if err := json.Unmarshal(data, &body); err != nil {
-		t.Fatalf("unmarshal error: %v", err)
-	}
-
-	raw, ok := body["thinking"]
-	if !ok {
-		t.Fatal("thinking field missing from request body")
-	}
-	var thinking struct {
-		Type         string `json:"type"`
-		BudgetTokens int    `json:"budget_tokens"`
-	}
-	if err := json.Unmarshal(raw, &thinking); err != nil {
-		t.Fatalf("unmarshal thinking: %v", err)
-	}
-	if thinking.Type != "enabled" {
-		t.Errorf("thinking.type: got %q, want %q", thinking.Type, "enabled")
-	}
-	if thinking.BudgetTokens != 10240 {
-		t.Errorf("thinking.budget_tokens: got %d, want %d", thinking.BudgetTokens, 10240)
-	}
-}
-
-func TestBuildAnthropicBody_NoThinkingWhenOff(t *testing.T) {
-	req := common.Request{
-		Model:          "claude-sonnet-4-20250514",
-		Messages:       []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}},
-		MaxTokens:      4096,
-		Thinking:       common.ThinkingModeOff,
-		ThinkingBudget: 2048,
-	}
-
-	data, err := buildAnthropicBody(req, false)
-	if err != nil {
-		t.Fatalf("buildAnthropicBody error: %v", err)
-	}
-
-	var body map[string]json.RawMessage
-	if err := json.Unmarshal(data, &body); err != nil {
-		t.Fatalf("unmarshal error: %v", err)
-	}
-
-	if _, ok := body["thinking"]; ok {
-		t.Error("thinking field should be omitted when thinking is off")
-	}
-}
-
-func TestTranslateAssistantMessage_ThinkingBlock(t *testing.T) {
-	// A session-resume scenario: assistant message contains a thinking block
-	// followed by a text block. The Anthropic adapter must emit both as content
-	// blocks in the correct order.
-	req := common.Request{
-		Model: "claude-sonnet-4-20250514",
-		Messages: []common.Message{
-			{
-				Role: common.RoleUser,
-				Content: []common.Block{
-					{Kind: common.BlockText, Text: "Think about it."},
-				},
-			},
-			{
-				Role: common.RoleAssistant,
-				Content: []common.Block{
-					{Kind: common.BlockThinking, Text: "internal reasoning here", Signature: "sig-abc123"},
-					{Kind: common.BlockText, Text: "The answer is 42."},
-				},
-			},
-		},
-		MaxTokens: 1024,
-	}
-
-	data, err := buildAnthropicBody(req, false)
-	if err != nil {
-		t.Fatalf("buildAnthropicBody error: %v", err)
-	}
-
-	var body map[string]json.RawMessage
-	if err := json.Unmarshal(data, &body); err != nil {
-		t.Fatalf("unmarshal error: %v", err)
-	}
-
-	var messages []json.RawMessage
-	if err := json.Unmarshal(body["messages"], &messages); err != nil {
-		t.Fatalf("messages unmarshal: %v", err)
-	}
-	if len(messages) != 2 {
-		t.Fatalf("expected 2 messages, got %d", len(messages))
-	}
-
-	// message 1: assistant, should have 2 content blocks: thinking then text
-	var msg1 struct {
-		Role    string            `json:"role"`
-		Content []json.RawMessage `json:"content"`
-	}
-	if err := json.Unmarshal(messages[1], &msg1); err != nil {
-		t.Fatalf("unmarshal msg1: %v", err)
-	}
-	if msg1.Role != "assistant" {
-		t.Errorf("msg1 role: got %q, want assistant", msg1.Role)
-	}
-	if len(msg1.Content) != 2 {
-		t.Fatalf("msg1 content blocks: got %d, want 2", len(msg1.Content))
-	}
-
-	// first block: thinking
-	var thinkBlock struct {
-		Type      string `json:"type"`
-		Thinking  string `json:"thinking"`
-		Signature string `json:"signature"`
-	}
-	if err := json.Unmarshal(msg1.Content[0], &thinkBlock); err != nil {
-		t.Fatalf("unmarshal thinking block: %v", err)
-	}
-	if thinkBlock.Type != "thinking" {
-		t.Errorf("thinking block type: got %q, want thinking", thinkBlock.Type)
-	}
-	if thinkBlock.Thinking != "internal reasoning here" {
-		t.Errorf("thinking block content: got %q", thinkBlock.Thinking)
-	}
-	if thinkBlock.Signature != "sig-abc123" {
-		t.Errorf("thinking block signature: got %q, want %q", thinkBlock.Signature, "sig-abc123")
-	}
-
-	// second block: text
-	var textBlock struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	}
-	if err := json.Unmarshal(msg1.Content[1], &textBlock); err != nil {
-		t.Fatalf("unmarshal text block: %v", err)
-	}
-	if textBlock.Type != "text" {
-		t.Errorf("text block type: got %q, want text", textBlock.Type)
-	}
-	if textBlock.Text != "The answer is 42." {
-		t.Errorf("text block content: got %q", textBlock.Text)
-	}
-}
-
-func TestBuildAnthropicBody_MaxTokensZero(t *testing.T) {
-	req := common.Request{
-		Model:     "claude-3-5-haiku-20241022",
-		Messages:  []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}},
-		MaxTokens: 0,
-	}
-	_, err := buildAnthropicBody(req, false)
-	if err == nil {
-		t.Fatal("expected error for MaxTokens=0")
-	}
-}
-
-func TestBuildAnthropicBody_MaxTokensNegative(t *testing.T) {
-	req := common.Request{
-		Model:     "claude-3-5-haiku-20241022",
-		Messages:  []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}},
-		MaxTokens: -1,
-	}
-	_, err := buildAnthropicBody(req, false)
-	if err == nil {
-		t.Fatal("expected error for MaxTokens=-1")
-	}
-}
-
-// TestBuildAnthropicBody_EmptyToolInput verifies that a tool_use block with
-// empty input JSON encodes with the input set to {}.
-func TestBuildAnthropicBody_EmptyToolInput(t *testing.T) {
-	req := common.Request{
-		Model: "claude-3-5-haiku-20241022",
-		Messages: []common.Message{
-			{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "clean up"}}},
-			{Role: common.RoleAssistant, Content: []common.Block{{
-				Kind:      common.BlockToolUse,
-				ToolUseID: "toolu_01",
-				ToolName:  "shell",
-				InputJSON: "",
-			}}},
-			{Role: common.RoleTool, Content: []common.Block{{
-				Kind:       common.BlockToolResult,
-				ToolUseID:  "toolu_01",
-				ResultText: "error",
-				IsError:    true,
-			}}},
-		},
-		MaxTokens: 1024,
-	}
-
-	data, err := buildAnthropicBody(req, false)
-	if err != nil {
-		t.Fatalf("buildAnthropicBody error: %v", err)
-	}
-
-	var body struct {
-		Messages []struct {
-			Content []map[string]json.RawMessage `json:"content"`
-		} `json:"messages"`
-	}
-	if err := json.Unmarshal(data, &body); err != nil {
-		t.Fatalf("unmarshal body: %v", err)
-	}
-	got := string(body.Messages[1].Content[0]["input"])
-	if got != "{}" {
-		t.Errorf("tool_use input: got %s, want {}", got)
-	}
-}
-
-// TestBuildAnthropicBody_AdaptiveThinking checks adaptive mode sends
-// {type:"adaptive", display:"summarized"} with no budget_tokens.
-func TestBuildAnthropicBody_AdaptiveThinking(t *testing.T) {
-	req := common.Request{
-		Model:          "claude-opus-4-7",
-		Messages:       []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}},
-		MaxTokens:      16384,
-		Thinking:       common.ThinkingModeAdaptive,
-		ThinkingBudget: 10240,
-	}
-
-	data, err := buildAnthropicBody(req, false)
-	if err != nil {
-		t.Fatalf("buildAnthropicBody error: %v", err)
-	}
-	var body map[string]json.RawMessage
-	if err := json.Unmarshal(data, &body); err != nil {
-		t.Fatalf("unmarshal error: %v", err)
-	}
-	raw, ok := body["thinking"]
-	if !ok {
-		t.Fatal("thinking field missing from request body")
-	}
-	var thinking map[string]any
-	if err := json.Unmarshal(raw, &thinking); err != nil {
-		t.Fatalf("unmarshal thinking: %v", err)
-	}
-	want := map[string]any{"type": "adaptive", "display": "summarized"}
-	if len(thinking) != len(want) || thinking["type"] != want["type"] || thinking["display"] != want["display"] {
-		t.Errorf("thinking = %v, want %v", thinking, want)
-	}
-}
-
-// TestBuildAnthropicBody_OutputConfigEffort checks reasoningEffort is sent
-// unchanged as output_config.effort, and output_config is omitted when empty.
-func TestBuildAnthropicBody_OutputConfigEffort(t *testing.T) {
-	base := common.Request{
-		Model:     "claude-opus-4-7",
-		Messages:  []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}},
-		MaxTokens: 4096,
-		Thinking:  common.ThinkingModeAdaptive,
-	}
-
-	withEffort := base
-	withEffort.ReasoningEffort = "xhigh"
-	data, err := buildAnthropicBody(withEffort, false)
-	if err != nil {
-		t.Fatalf("buildAnthropicBody error: %v", err)
-	}
-	var body map[string]json.RawMessage
-	if err := json.Unmarshal(data, &body); err != nil {
-		t.Fatalf("unmarshal error: %v", err)
-	}
-	raw, ok := body["output_config"]
-	if !ok {
-		t.Fatal("output_config missing when reasoningEffort is set")
-	}
-	var oc map[string]any
-	if err := json.Unmarshal(raw, &oc); err != nil {
-		t.Fatalf("unmarshal output_config: %v", err)
-	}
-	if len(oc) != 1 || oc["effort"] != "xhigh" {
-		t.Errorf("output_config = %v, want {effort: xhigh}", oc)
-	}
-
-	data, err = buildAnthropicBody(base, false)
-	if err != nil {
-		t.Fatalf("buildAnthropicBody error: %v", err)
-	}
-	body = nil
-	if err := json.Unmarshal(data, &body); err != nil {
-		t.Fatalf("unmarshal error: %v", err)
-	}
-	if _, ok := body["output_config"]; ok {
-		t.Error("output_config should be omitted when reasoningEffort is empty")
-	}
-}
-
-func TestTranslateAssistantMessage_RedactedThinking(t *testing.T) {
-	req := common.Request{
-		Model: "claude-x",
-		Messages: []common.Message{
-			{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}},
-			{Role: common.RoleAssistant, Content: []common.Block{
-				{Kind: common.BlockRedactedThinking, Data: "opaque=="},
-				{Kind: common.BlockThinking, Signature: "sig-1"},
-				{Kind: common.BlockText, Text: "hello"},
-			}},
-		},
-		MaxTokens: 1024,
-	}
-	data, err := buildAnthropicBody(req, false)
-	if err != nil {
-		t.Fatalf("buildAnthropicBody: %v", err)
-	}
-	var body struct {
-		Messages []struct {
-			Content []json.RawMessage `json:"content"`
-		} `json:"messages"`
-	}
-	if err := json.Unmarshal(data, &body); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-	content := body.Messages[1].Content
-	if len(content) != 3 {
-		t.Fatalf("content len = %d, want 3", len(content))
-	}
-	if got := string(content[0]); got != `{"type":"redacted_thinking","data":"opaque=="}` {
-		t.Errorf("redacted block = %s", got)
-	}
-	if got := string(content[1]); got != `{"type":"thinking","thinking":"","signature":"sig-1"}` {
-		t.Errorf("thinking block = %s", got)
-	}
-}
-
-func promptCacheReq(msgs ...common.Message) common.Request {
-	return common.Request{
-		Model:     "claude-sonnet-4-20250514",
-		System:    "sys prompt",
-		Messages:  msgs,
-		MaxTokens: 1024,
-	}
-}
-
 func userMsg(text string) common.Message {
 	return common.Message{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: text}}}
 }
 
-func TestBuildAnthropicBody_PromptCacheOff(t *testing.T) {
-	data, err := buildAnthropicBody(promptCacheReq(userMsg("hi")), false)
-	if err != nil {
-		t.Fatalf("buildAnthropicBody error: %v", err)
+func assistantMsg(blocks ...common.Block) common.Message {
+	return common.Message{Role: common.RoleAssistant, Content: blocks}
+}
+
+func toolMsg(blocks ...common.Block) common.Message {
+	return common.Message{Role: common.RoleTool, Content: blocks}
+}
+
+func TestBuildAnthropicBody(t *testing.T) {
+	readFile := common.ToolDef{
+		Name:        "read_file",
+		Description: "Reads a file from disk.",
+		InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}`),
 	}
-	if strings.Contains(string(data), "cache_control") {
-		t.Errorf("cache_control should be absent: %s", data)
+	toolUse := func(id, name, input string) common.Block {
+		return common.Block{Kind: common.BlockToolUse, ToolUseID: id, ToolName: name, InputJSON: input}
 	}
-	var body struct {
-		System string `json:"system"`
+	toolResult := func(id, text string) common.Block {
+		return common.Block{Kind: common.BlockToolResult, ToolUseID: id, ResultText: text}
 	}
-	if err := json.Unmarshal(data, &body); err != nil {
-		t.Fatalf("system should stay a string: %v", err)
+
+	tests := []struct {
+		name        string
+		req         common.Request
+		promptCache bool
+		want        string
+	}{
+		{
+			name: "whole request",
+			req: common.Request{
+				Model:  "claude-3-5-haiku-20241022",
+				System: "You are a helpful assistant.",
+				Messages: []common.Message{
+					userMsg("What files are in /tmp?"),
+					assistantMsg(toolUse("toolu_01", "read_file", `{"path":"/tmp"}`)),
+					toolMsg(toolResult("toolu_01", "file1.txt\nfile2.txt")),
+				},
+				Tools:     []common.ToolDef{readFile},
+				MaxTokens: 1024,
+			},
+			want: `{"model":"claude-3-5-haiku-20241022","system":"You are a helpful assistant.",` +
+				`"messages":[{"role":"user","content":[{"type":"text","text":"What files are in /tmp?"}]},` +
+				`{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01","name":"read_file","input":{"path":"/tmp"}}]},` +
+				`{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01","content":"file1.txt\nfile2.txt"}]}],` +
+				`"tools":[{"name":"read_file","description":"Reads a file from disk.","input_schema":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}],` +
+				`"max_tokens":1024,"stream":true}`,
+		},
+		{
+			name: "no system and no tools are omitted",
+			req:  common.Request{Model: "m", Messages: []common.Message{userMsg("hi")}, MaxTokens: 100},
+			want: `{"model":"m","messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],"max_tokens":100,"stream":true}`,
+		},
+		{
+			name: "budget thinking",
+			req: common.Request{
+				Model: "m", Messages: []common.Message{userMsg("hi")}, MaxTokens: 16384,
+				Thinking: common.ThinkingModeBudget, ThinkingBudget: 10240,
+			},
+			want: `{"model":"m","messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],"max_tokens":16384,"stream":true,` +
+				`"thinking":{"type":"enabled","budget_tokens":10240}}`,
+		},
+		{
+			name: "thinking off omits thinking",
+			req: common.Request{
+				Model: "m", Messages: []common.Message{userMsg("hi")}, MaxTokens: 4096,
+				Thinking: common.ThinkingModeOff, ThinkingBudget: 2048,
+			},
+			want: `{"model":"m","messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],"max_tokens":4096,"stream":true}`,
+		},
+		{
+			name: "adaptive thinking has no budget",
+			req: common.Request{
+				Model: "m", Messages: []common.Message{userMsg("hi")}, MaxTokens: 16384,
+				Thinking: common.ThinkingModeAdaptive, ThinkingBudget: 10240,
+			},
+			want: `{"model":"m","messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],"max_tokens":16384,"stream":true,` +
+				`"thinking":{"type":"adaptive","display":"summarized"}}`,
+		},
+		{
+			name: "reasoning effort is sent unchanged",
+			req: common.Request{
+				Model: "m", Messages: []common.Message{userMsg("hi")}, MaxTokens: 4096,
+				Thinking: common.ThinkingModeAdaptive, ReasoningEffort: "xhigh",
+			},
+			want: `{"model":"m","messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],"max_tokens":4096,"stream":true,` +
+				`"thinking":{"type":"adaptive","display":"summarized"},"output_config":{"effort":"xhigh"}}`,
+		},
+		{
+			name: "no reasoning effort omits output_config",
+			req: common.Request{
+				Model: "m", Messages: []common.Message{userMsg("hi")}, MaxTokens: 4096,
+				Thinking: common.ThinkingModeAdaptive,
+			},
+			want: `{"model":"m","messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],"max_tokens":4096,"stream":true,` +
+				`"thinking":{"type":"adaptive","display":"summarized"}}`,
+		},
+		{
+			// Session resume: the thinking block and its signature go back before the text.
+			name: "thinking block kept in order",
+			req: common.Request{
+				Model: "m", MaxTokens: 1024,
+				Messages: []common.Message{
+					userMsg("Think about it."),
+					assistantMsg(
+						common.Block{Kind: common.BlockThinking, Text: "internal reasoning here", Signature: "sig-abc123"},
+						common.Block{Kind: common.BlockText, Text: "The answer is 42."},
+					),
+				},
+			},
+			want: `{"model":"m","messages":[{"role":"user","content":[{"type":"text","text":"Think about it."}]},` +
+				`{"role":"assistant","content":[{"type":"thinking","thinking":"internal reasoning here","signature":"sig-abc123"},` +
+				`{"type":"text","text":"The answer is 42."}]}],"max_tokens":1024,"stream":true}`,
+		},
+		{
+			name: "redacted thinking and empty thinking",
+			req: common.Request{
+				Model: "m", MaxTokens: 1024,
+				Messages: []common.Message{
+					userMsg("hi"),
+					assistantMsg(
+						common.Block{Kind: common.BlockRedactedThinking, Data: "opaque=="},
+						common.Block{Kind: common.BlockThinking, Signature: "sig-1"},
+						common.Block{Kind: common.BlockText, Text: "hello"},
+					),
+				},
+			},
+			want: `{"model":"m","messages":[{"role":"user","content":[{"type":"text","text":"hi"}]},` +
+				`{"role":"assistant","content":[{"type":"redacted_thinking","data":"opaque=="},` +
+				`{"type":"thinking","thinking":"","signature":"sig-1"},{"type":"text","text":"hello"}]}],"max_tokens":1024,"stream":true}`,
+		},
+		{
+			name: "empty tool input becomes {} and error result is flagged",
+			req: common.Request{
+				Model: "m", MaxTokens: 1024,
+				Messages: []common.Message{
+					userMsg("clean up"),
+					assistantMsg(toolUse("toolu_01", "shell", "")),
+					toolMsg(common.Block{Kind: common.BlockToolResult, ToolUseID: "toolu_01", ResultText: "error", IsError: true}),
+				},
+			},
+			want: `{"model":"m","messages":[{"role":"user","content":[{"type":"text","text":"clean up"}]},` +
+				`{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01","name":"shell","input":{}}]},` +
+				`{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01","content":"error","is_error":true}]}],"max_tokens":1024,"stream":true}`,
+		},
+		{
+			name: "prompt cache off keeps system a string",
+			req:  common.Request{Model: "m", System: "sys prompt", Messages: []common.Message{userMsg("hi")}, MaxTokens: 1024},
+			want: `{"model":"m","system":"sys prompt","messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],"max_tokens":1024,"stream":true}`,
+		},
+		{
+			name:        "prompt cache marks system and last block",
+			req:         common.Request{Model: "m", System: "sys prompt", Messages: []common.Message{userMsg("hi")}, MaxTokens: 1024},
+			promptCache: true,
+			want: `{"model":"m","system":[{"type":"text","text":"sys prompt","cache_control":{"type":"ephemeral"}}],` +
+				`"messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"ephemeral"}}]}],"max_tokens":1024,"stream":true}`,
+		},
+		{
+			name:        "prompt cache with empty system marks only the last block",
+			req:         common.Request{Model: "m", Messages: []common.Message{userMsg("hi")}, MaxTokens: 1024},
+			promptCache: true,
+			want:        `{"model":"m","messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"ephemeral"}}]}],"max_tokens":1024,"stream":true}`,
+		},
+		{
+			name: "prompt cache marks only the last tool result",
+			req: common.Request{
+				Model: "m", MaxTokens: 1024,
+				Messages: []common.Message{
+					userMsg("list"),
+					assistantMsg(toolUse("t1", "a", `{}`), toolUse("t2", "b", `{}`)),
+					toolMsg(toolResult("t1", "r1"), toolResult("t2", "r2")),
+				},
+			},
+			promptCache: true,
+			want: `{"model":"m","messages":[{"role":"user","content":[{"type":"text","text":"list"}]},` +
+				`{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"a","input":{}},{"type":"tool_use","id":"t2","name":"b","input":{}}]},` +
+				`{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"r1"},` +
+				`{"type":"tool_result","tool_use_id":"t2","content":"r2","cache_control":{"type":"ephemeral"}}]}],"max_tokens":1024,"stream":true}`,
+		},
+		{
+			name: "prompt cache skips thinking blocks",
+			req: common.Request{
+				Model: "m", MaxTokens: 1024,
+				Messages: []common.Message{
+					userMsg("hi"),
+					assistantMsg(
+						common.Block{Kind: common.BlockText, Text: "answer"},
+						common.Block{Kind: common.BlockThinking, Text: "hmm", Signature: "sig"},
+						common.Block{Kind: common.BlockRedactedThinking, Data: "xyz"},
+					),
+				},
+			},
+			promptCache: true,
+			want: `{"model":"m","messages":[{"role":"user","content":[{"type":"text","text":"hi"}]},` +
+				`{"role":"assistant","content":[{"type":"text","text":"answer","cache_control":{"type":"ephemeral"}},` +
+				`{"type":"thinking","thinking":"hmm","signature":"sig"},{"type":"redacted_thinking","data":"xyz"}]}],"max_tokens":1024,"stream":true}`,
+		},
 	}
-	if body.System != "sys prompt" {
-		t.Errorf("system: got %q", body.System)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data, err := buildAnthropicBody(tt.req, tt.promptCache)
+			if err != nil {
+				t.Fatalf("buildAnthropicBody error: %v", err)
+			}
+			if got := string(data); got != tt.want {
+				t.Errorf("body mismatch\n got: %s\nwant: %s", got, tt.want)
+			}
+		})
 	}
 }
 
-func TestBuildAnthropicBody_PromptCacheOn(t *testing.T) {
-	data, err := buildAnthropicBody(promptCacheReq(userMsg("hi")), true)
-	if err != nil {
-		t.Fatalf("buildAnthropicBody error: %v", err)
-	}
-	var body struct {
-		System []struct {
-			Type         string            `json:"type"`
-			Text         string            `json:"text"`
-			CacheControl map[string]string `json:"cache_control"`
-		} `json:"system"`
-		Messages []struct {
-			Content []struct {
-				CacheControl map[string]string `json:"cache_control"`
-			} `json:"content"`
-		} `json:"messages"`
-	}
-	if err := json.Unmarshal(data, &body); err != nil {
-		t.Fatalf("unmarshal error: %v", err)
-	}
-	if len(body.System) != 1 || body.System[0].Type != "text" || body.System[0].Text != "sys prompt" ||
-		body.System[0].CacheControl["type"] != "ephemeral" {
-		t.Errorf("system block: %+v", body.System)
-	}
-	if got := body.Messages[0].Content[0].CacheControl["type"]; got != "ephemeral" {
-		t.Errorf("last block cache_control: got %q", got)
-	}
-	if n := strings.Count(string(data), "cache_control"); n != 2 {
-		t.Errorf("cache_control count: got %d, want 2", n)
-	}
-}
-
-func TestBuildAnthropicBody_PromptCacheEmptySystem(t *testing.T) {
-	req := promptCacheReq(userMsg("hi"))
-	req.System = ""
-	data, err := buildAnthropicBody(req, true)
-	if err != nil {
-		t.Fatalf("buildAnthropicBody error: %v", err)
-	}
-	var body map[string]json.RawMessage
-	if err := json.Unmarshal(data, &body); err != nil {
-		t.Fatalf("unmarshal error: %v", err)
-	}
-	if _, ok := body["system"]; ok {
-		t.Error("system should be omitted when empty")
-	}
-	if n := strings.Count(string(data), "cache_control"); n != 1 {
-		t.Errorf("cache_control count: got %d, want 1", n)
-	}
-}
-
-func TestBuildAnthropicBody_PromptCacheToolResult(t *testing.T) {
-	req := promptCacheReq(
-		userMsg("list"),
-		common.Message{Role: common.RoleAssistant, Content: []common.Block{
-			{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "a", InputJSON: `{}`},
-			{Kind: common.BlockToolUse, ToolUseID: "t2", ToolName: "b", InputJSON: `{}`},
-		}},
-		common.Message{Role: common.RoleTool, Content: []common.Block{
-			{Kind: common.BlockToolResult, ToolUseID: "t1", ResultText: "r1"},
-			{Kind: common.BlockToolResult, ToolUseID: "t2", ResultText: "r2"},
-		}},
-	)
-	data, err := buildAnthropicBody(req, true)
-	if err != nil {
-		t.Fatalf("buildAnthropicBody error: %v", err)
-	}
-	var body struct {
-		Messages []struct {
-			Content []map[string]any `json:"content"`
-		} `json:"messages"`
-	}
-	if err := json.Unmarshal(data, &body); err != nil {
-		t.Fatalf("unmarshal error: %v", err)
-	}
-	last := body.Messages[2].Content
-	if _, ok := last[0]["cache_control"]; ok {
-		t.Error("first tool_result should not be marked")
-	}
-	if last[1]["type"] != "tool_result" || last[1]["cache_control"] == nil {
-		t.Errorf("last tool_result should be marked: %v", last[1])
-	}
-	if n := strings.Count(string(data), "cache_control"); n != 2 {
-		t.Errorf("cache_control count: got %d, want 2", n)
-	}
-}
-
-func TestBuildAnthropicBody_PromptCacheSkipsThinking(t *testing.T) {
-	req := promptCacheReq(
-		userMsg("hi"),
-		common.Message{Role: common.RoleAssistant, Content: []common.Block{
-			{Kind: common.BlockText, Text: "answer"},
-			{Kind: common.BlockThinking, Text: "hmm", Signature: "sig"},
-			{Kind: common.BlockRedactedThinking, Data: "xyz"},
-		}},
-	)
-	data, err := buildAnthropicBody(req, true)
-	if err != nil {
-		t.Fatalf("buildAnthropicBody error: %v", err)
-	}
-	var body struct {
-		Messages []struct {
-			Content []map[string]any `json:"content"`
-		} `json:"messages"`
-	}
-	if err := json.Unmarshal(data, &body); err != nil {
-		t.Fatalf("unmarshal error: %v", err)
-	}
-	last := body.Messages[1].Content
-	if last[0]["cache_control"] == nil {
-		t.Errorf("text block should be marked: %v", last[0])
-	}
-	for _, b := range last[1:] {
-		if b["cache_control"] != nil {
-			t.Errorf("%v block must not be marked", b["type"])
+func TestBuildAnthropicBody_MaxTokensNotPositive(t *testing.T) {
+	for _, n := range []int{0, -1} {
+		req := common.Request{Model: "m", Messages: []common.Message{userMsg("hi")}, MaxTokens: n}
+		if _, err := buildAnthropicBody(req, false); err == nil {
+			t.Errorf("MaxTokens=%d: expected an error", n)
 		}
 	}
 }

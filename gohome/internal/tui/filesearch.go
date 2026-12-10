@@ -29,7 +29,7 @@ type ScoredResult struct {
 }
 
 // FileSearchResultMsg is sent when file search results arrive.
-// Exported so tui_test (external package) can construct it for Task 7 tests.
+// Exported so tui_test (external package) can construct it.
 type FileSearchResultMsg struct {
 	Query   string
 	Results []ScoredResult
@@ -107,15 +107,11 @@ func (p *FileSearchPopup) Render(width int) []string {
 		return nil
 	}
 
-	end := p.offset + maxVisibleFiles
-	if end > len(p.results) {
-		end = len(p.results)
-	}
+	end := min(p.offset+maxVisibleFiles, len(p.results))
 	visible := p.results[p.offset:end]
 
-	topBorder := fileSearchBorder.Render(strings.Repeat("─", width))
-	var lines []string
-	lines = append(lines, topBorder)
+	border := fileSearchBorder.Render(strings.Repeat("─", width))
+	lines := []string{border}
 	for j, r := range visible {
 		i := p.offset + j
 		prefix := "  "
@@ -136,9 +132,7 @@ func (p *FileSearchPopup) Render(width int) []string {
 	if len(p.results) > maxVisibleFiles {
 		lines = append(lines, fmt.Sprintf("  ... %d more", len(p.results)-maxVisibleFiles))
 	}
-	botBorder := fileSearchBorder.Render(strings.Repeat("─", width))
-	lines = append(lines, botBorder)
-	return lines
+	return append(lines, border)
 }
 
 // fileSearchDelay is how long typing must pause before a search starts, so
@@ -165,9 +159,6 @@ func searchFilesCmd(query string) tea.Cmd {
 			paths = searchWithFd(ctx, query)
 		} else {
 			paths = walkFiles(ctx, ".", query)
-		}
-		if len(paths) == 0 {
-			return FileSearchResultMsg{Query: query, Results: nil}
 		}
 		return FileSearchResultMsg{Query: query, Results: rankFileResults(query, paths)}
 	}

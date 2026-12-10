@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -46,7 +47,7 @@ func loadChildren(home, cwd, parentID string) []*session.Session {
 // closeWriter flushes and closes w at shutdown and reports a write or close
 // error on stderr. The input loop checks Err before the write queue drains,
 // so a failure on the last turn is only seen here.
-func closeWriter(w *session.Writer, stderr io.Writer) error {
+func closeWriter(w *session.Writer, stderr io.Writer) {
 	err := w.Close()
 	if werr := w.Err(); werr != nil {
 		err = werr
@@ -55,7 +56,6 @@ func closeWriter(w *session.Writer, stderr io.Writer) error {
 		slog.Error("session write failed", "err", err)
 		_, _ = fmt.Fprintf(stderr, "gohome: session not saved: %v\n", err)
 	}
-	return err
 }
 
 // switchWriter opens the writer at path, then ends and closes old. If the
@@ -84,12 +84,8 @@ func (c *createdFiles) add(path string) {
 	c.paths = append(c.paths, path)
 }
 
-// removeBlank deletes the recorded files that have no user message. A nil
-// c has none.
+// removeBlank deletes the recorded files that have no user message.
 func (c *createdFiles) removeBlank() {
-	if c == nil {
-		return
-	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, path := range c.paths {
@@ -110,11 +106,8 @@ func resumeSession(state *agent.SessionState, home, cwd, id string) (*session.Se
 		return nil, nil, err
 	}
 	var path string
-	for _, l := range listings {
-		if l.ID == id {
-			path = l.Path
-			break
-		}
+	if i := slices.IndexFunc(listings, func(l session.Listing) bool { return l.ID == id }); i >= 0 {
+		path = listings[i].Path
 	}
 	if path == "" {
 		return nil, nil, fmt.Errorf("session %q not found", id)
@@ -143,8 +136,8 @@ func resumeSession(state *agent.SessionState, home, cwd, id string) (*session.Se
 func newSession(state *agent.SessionState, home, cwd string, created *createdFiles) (string, error) {
 	id := session.NewID()
 	// Read the model before Swap: the swap function must not call state.
-	currentModel := state.Model()
-	currentCfg := state.ModelConfig()
+	ms := state.ModelSettings()
+	currentModel, currentCfg := ms.Name, ms.ConfigName
 	newSess := session.NewSession(id, cwd, currentModel, currentCfg)
 	path := session.SessionPath(home, cwd, id, time.Now().UTC())
 
@@ -154,13 +147,7 @@ func newSession(state *agent.SessionState, home, cwd string, created *createdFil
 			return nil, nil, err
 		}
 		created.add(path)
-		newWriter.Emit(session.SessionStart{
-			ID:          newSess.ID,
-			CWD:         cwd,
-			Model:       currentModel,
-			ModelConfig: currentCfg,
-			StartedAt:   newSess.StartedAt,
-		})
+		newWriter.Emit(newSess.StartEvent())
 		return newSess, newWriter, nil
 	})
 	if err != nil {

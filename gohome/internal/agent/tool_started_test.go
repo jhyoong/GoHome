@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -33,7 +34,7 @@ func indexOfKind(evs []Event, kind EventKind) int {
 }
 
 func TestToolStartedEmittedAfterApproval(t *testing.T) {
-	client := &fakeClient{sequences: toolRunSequences("tc1")}
+	client := &llmtest.Client{Turns: toolRunSequences("tc1")}
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "shell", content: "out"})
 	fe := &fakeRecorder{}
@@ -52,7 +53,7 @@ func TestToolStartedEmittedAfterApproval(t *testing.T) {
 }
 
 func TestToolStartedNotEmittedWhenDenied(t *testing.T) {
-	client := &fakeClient{sequences: toolRunSequences("tc2")}
+	client := &llmtest.Client{Turns: toolRunSequences("tc2")}
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "shell", content: "out"})
 	fe := &fakeRecorder{}

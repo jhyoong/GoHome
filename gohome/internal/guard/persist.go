@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -53,26 +54,20 @@ func (w *Whitelist) AddProject(tool, pattern string) error {
 		if err != nil {
 			return err
 		}
-		// Only add if not already present.
-		alreadyPresent := false
-		for _, have := range w.shell {
-			if have.String() == re.String() {
-				alreadyPresent = true
-				break
-			}
-		}
+		alreadyPresent := slices.ContainsFunc(w.shell, func(have *regexp.Regexp) bool {
+			return have.String() == re.String()
+		})
 		if !alreadyPresent {
 			w.shell = append(w.shell, re)
 		}
 	} else if isHost {
-		if !containsStr(w.hosts, pattern) {
+		if !slices.Contains(w.hosts, pattern) {
 			w.hosts = append(w.hosts, pattern)
 		}
 	} else {
 		w.tools[tool] = struct{}{}
 	}
 
-	// --- persist to file if a path is configured ---
 	if w.projectPath == "" {
 		return nil
 	}
@@ -83,15 +78,10 @@ func (w *Whitelist) AddProject(tool, pattern string) error {
 // persistToFile reads the project whitelist file, merges the new entry, and writes it back.
 // Must be called with w.mu already held.
 func (w *Whitelist) persistToFile(tool, pattern string) error {
-	// Ensure parent directories exist.
-	dir := filepath.Dir(w.projectPath)
-	if dir != "" {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return err
-		}
+	if err := os.MkdirAll(filepath.Dir(w.projectPath), 0o700); err != nil {
+		return err
 	}
 
-	// Open (or create) the file for read+write.
 	f, err := os.OpenFile(w.projectPath, os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		return err
@@ -104,7 +94,6 @@ func (w *Whitelist) persistToFile(tool, pattern string) error {
 	}
 	defer unlockFile(f) //nolint:errcheck
 
-	// Read existing content.
 	var wf WhitelistFile
 	info, _ := f.Stat()
 	if info != nil && info.Size() > 0 {
@@ -114,22 +103,20 @@ func (w *Whitelist) persistToFile(tool, pattern string) error {
 		}
 	}
 
-	// Merge new entry (idempotent).
 	if tool == "shell" {
 		if !containsPattern(wf.Shell, pattern) {
 			wf.Shell = append(wf.Shell, pattern)
 		}
 	} else if tool == "web_fetch" && pattern != "" {
-		if !containsStr(wf.WebFetchHosts, pattern) {
+		if !slices.Contains(wf.WebFetchHosts, pattern) {
 			wf.WebFetchHosts = append(wf.WebFetchHosts, pattern)
 		}
 	} else {
-		if !containsStr(wf.Tools, tool) {
+		if !slices.Contains(wf.Tools, tool) {
 			wf.Tools = append(wf.Tools, tool)
 		}
 	}
 
-	// Truncate and rewrite.
 	if err := f.Truncate(0); err != nil {
 		return err
 	}
@@ -174,19 +161,8 @@ func compileShellPattern(pattern string) (*regexp.Regexp, error) {
 // containsPattern reports whether slice already holds pattern, comparing the
 // normalized forms so "ls" and "^ls" count as the same rule.
 func containsPattern(slice []string, pattern string) bool {
-	for _, v := range slice {
-		if n, err := NormalizePattern(v); err == nil && n == pattern {
-			return true
-		}
-	}
-	return false
-}
-
-func containsStr(slice []string, s string) bool {
-	for _, v := range slice {
-		if v == s {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(slice, func(v string) bool {
+		n, err := NormalizePattern(v)
+		return err == nil && n == pattern
+	})
 }

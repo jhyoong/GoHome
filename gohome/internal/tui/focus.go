@@ -1,5 +1,7 @@
 package tui
 
+import "slices"
+
 // setFocus shows the view of session id. It saves the cursor and scroll
 // position of the view being left and restores those of the view shown. A
 // view never shown before starts on its last entry, following the bottom.
@@ -36,30 +38,13 @@ func (m *Model) focusParent() {
 	m.setFocus(parent)
 }
 
-// focusNext moves focus to the next session in order (wraps around).
-func (m *Model) focusNext() {
-	if len(m.order) <= 1 {
+// focusStep moves focus d sessions along m.order, wrapping around. The focused
+// session counts as index 0 when it is not in m.order.
+func (m *Model) focusStep(d int) {
+	n := len(m.order)
+	if n <= 1 {
 		return
 	}
-	idx := m.focusedIndex()
-	m.setFocus(m.order[(idx+1)%len(m.order)])
-}
-
-// focusPrev moves focus to the previous session in order (wraps around).
-func (m *Model) focusPrev() {
-	if len(m.order) <= 1 {
-		return
-	}
-	idx := m.focusedIndex()
-	m.setFocus(m.order[(idx-1+len(m.order))%len(m.order)])
-}
-
-// focusedIndex returns the index of m.focused in m.order, or 0 if not found.
-func (m *Model) focusedIndex() int {
-	for i, id := range m.order {
-		if id == m.focused {
-			return i
-		}
-	}
-	return 0
+	idx := max(slices.Index(m.order, m.focused), 0)
+	m.setFocus(m.order[(idx+d+n)%n])
 }

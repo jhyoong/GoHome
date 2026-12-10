@@ -13,7 +13,9 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/headless"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
@@ -38,6 +40,24 @@ func TestNewClientErrors(t *testing.T) {
 	client, mc, err := newClient(s, "ok")
 	if err != nil || client == nil || mc.ModelName != "small" {
 		t.Errorf("ok: client %v, mc %+v, err %v", client, mc, err)
+	}
+}
+
+func TestActivateModel(t *testing.T) {
+	s := config.Settings{ModelConfig: map[string]config.ModelConfig{
+		"ok": {Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "small", ContextWindow: 8000},
+	}}
+	state := agent.NewSessionState(session.NewSession("s", t.TempDir(), "old", "old-cfg"), nil, nil)
+
+	if _, err := activateModel(state, s, "missing"); err == nil {
+		t.Error("missing config: err = nil")
+	}
+	mc, err := activateModel(state, s, "ok")
+	if err != nil {
+		t.Fatalf("activateModel: %v", err)
+	}
+	if ms := state.ModelSettings(); mc.ContextWindow != 8000 || ms.Name != "small" || ms.ConfigName != "ok" {
+		t.Errorf("mc = %+v, settings = %+v", mc, ms)
 	}
 }
 
@@ -81,10 +101,7 @@ func TestRunHeadlessJSONLRemovesBlankSession(t *testing.T) {
 		wl, _ := guard.LoadWhitelist("", "")
 		dl, _ := guard.LoadDenylist("", "")
 		path := filepath.Join(dir, "s.jsonl")
-		writer, err := session.OpenWriter(path)
-		if err != nil {
-			t.Fatal(err)
-		}
+		writer := sessiontest.OpenWriter(t, path)
 		sess := session.NewSession("s1", dir, "m", "m")
 		writer.Emit(session.SessionStart{ID: sess.ID, CWD: dir, Model: "m", ModelConfig: "m", StartedAt: sess.StartedAt})
 		created := &createdFiles{}
@@ -95,7 +112,7 @@ func TestRunHeadlessJSONLRemovesBlankSession(t *testing.T) {
 			app: &app{
 				home: dir, cwd: dir, cfgName: "m",
 				mc:     config.ModelConfig{ModelName: "m", ContextWindow: 32000},
-				client: failingClient{},
+				client: &llmtest.Client{Err: errors.New("boom")},
 				wl:     wl, dl: dl, registry: tools.NewRegistry(),
 				sess: sess, writer: writer, created: created,
 			},
@@ -103,7 +120,7 @@ func TestRunHeadlessJSONLRemovesBlankSession(t *testing.T) {
 			stdin: strings.NewReader(c.stdin), stdout: &stdout, stderr: &stderr,
 		})
 
-		_, err = os.Stat(path)
+		_, err := os.Stat(path)
 		if got := err == nil; got != c.wantFile {
 			t.Errorf("stdin %q: file exists = %v, want %v", c.stdin, got, c.wantFile)
 		}
@@ -119,13 +136,9 @@ func TestRunHeadlessJSONLRemovesBlankSession(t *testing.T) {
 // TestInputLoopOnRunEnd checks that onRunEnd gets the error of each run.
 func TestInputLoopOnRunEnd(t *testing.T) {
 	dir := t.TempDir()
-	writer, err := session.OpenWriter(filepath.Join(dir, "s.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = writer.Close() })
+	writer := sessiontest.OpenWriter(t, filepath.Join(dir, "s.jsonl"))
 	sess := session.NewSession("s1", dir, "m", "m")
-	state := agent.NewSessionState(sess, writer, failingClient{})
+	state := agent.NewSessionState(sess, writer, &llmtest.Client{Err: errors.New("boom")})
 	state.SetModelSettings(agent.ModelSettings{Name: "m", ContextWindow: 32000})
 	wl, _ := guard.LoadWhitelist("", "")
 	fe := headless.NewInteractiveFrontend(strings.NewReader(

@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 )
 
+// stripAll returns lines without ANSI escape codes.
 func stripAll(lines []string) []string {
 	out := make([]string, len(lines))
 	for i, l := range lines {
@@ -75,6 +76,9 @@ func TestChat_ToolError(t *testing.T) {
 func TestChat_PendingToolNoOutput(t *testing.T) {
 	e := TimelineEntry{Kind: KindTool, ToolName: "shell", Text: `{"command":"go test ./..."}`, Status: "pending"}
 	lines := stripAll(renderOne(e, 80))
+	if !strings.HasPrefix(lines[0], "  ● shell go test ./...") {
+		t.Errorf("header = %q", lines[0])
+	}
 	if len(lines) != 2 || lines[1] != "    └ running" {
 		t.Errorf("got %q", lines)
 	}

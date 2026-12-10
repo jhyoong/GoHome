@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
 )
 
 // benchTimeline builds n mixed entries: user, markdown assistant, tool with a
@@ -17,7 +19,7 @@ func benchTimeline(n int) []TimelineEntry {
 			TimelineEntry{Kind: KindAssistant, Text: "## Plan\n\n- first **item** with `code`\n- second item that is long enough to wrap around the line " + strings.Repeat("word ", 30)},
 			TimelineEntry{Kind: KindTool, ToolName: "shell", Text: "ls -la", Status: "success",
 				ToolResult: strings.Repeat("line of tool output\n", 12)},
-			TimelineEntry{Kind: KindStats, TurnStats: &TurnStatsData{TPS: 10, OutputTokens: 100, InputTokens: 1000}},
+			TimelineEntry{Kind: KindStats, TurnStats: &TurnStatsData{TPS: 10, TurnStats: agent.TurnStats{OutputTokens: 100, InputTokens: 1000}}},
 		)
 	}
 	return tl[:n]

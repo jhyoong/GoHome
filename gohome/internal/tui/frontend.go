@@ -11,12 +11,12 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
-// Compile-time assertions: Frontend must satisfy both agent.Frontend and
-// guard.Frontend. If either interface changes incompatibly, this file will
-// fail to compile, surfacing the mismatch immediately.
+// Compile-time assertions: Frontend implements agent.Frontend and
+// guard.Frontend, and can steer subagents.
 var (
-	_ agent.Frontend = (*Frontend)(nil)
-	_ guard.Frontend = (*Frontend)(nil)
+	_ agent.Frontend     = (*Frontend)(nil)
+	_ guard.Frontend     = (*Frontend)(nil)
+	_ agent.ChildSteerer = (*Frontend)(nil)
 )
 
 // AgentEventMsg wraps an agent.Event for delivery to the Bubble Tea update loop.
@@ -56,9 +56,6 @@ type Frontend struct {
 	childSteer chan string
 }
 
-// Compile-time assertion: the TUI can steer subagents.
-var _ agent.ChildSteerer = (*Frontend)(nil)
-
 // NewFrontend creates a Frontend ready to be wired to a tea.Program.
 func NewFrontend() *Frontend {
 	return &Frontend{
@@ -95,7 +92,7 @@ func (f *Frontend) Emit(sessionID string, ev agent.Event) {
 		return
 	}
 	msg := AgentEventMsg{SessionID: sessionID, Ev: ev}
-	if ev.Kind != agent.EventTokenDelta && ev.Kind != agent.EventThinkingDelta {
+	if !isDelta(ev.Kind) {
 		f.send(msg)
 		return
 	}
@@ -159,7 +156,7 @@ func mergeDelta(pending []AgentEventMsg, msg AgentEventMsg) []AgentEventMsg {
 }
 
 // RequestApproval implements agent.Frontend and guard.Frontend.
-// It sends an approvalReqMsg to the Bubble Tea loop and blocks until the UI
+// It sends an ApprovalReqMsg to the Bubble Tea loop and blocks until the UI
 // resolves the prompt or ctx is cancelled.
 // If no program has been wired (f.prog == nil) it returns Deny immediately
 // rather than blocking until context cancellation.

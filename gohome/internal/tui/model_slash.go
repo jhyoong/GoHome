@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -49,12 +50,12 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 	case "/auto":
 		m.toggleAuto()
 	case "/yolo":
-		return m.slashYolo()
+		m.slashYolo()
 	case "/help":
 		m.openHelpOverlay()
 		m.statusMsg = ""
 	case "/systemprompt":
-		return m.slashSystemPrompt()
+		m.slashSystemPrompt()
 	case "/tokens":
 		sv := m.sessions[m.focused]
 		if sv != nil {
@@ -70,21 +71,21 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 		}
 		m.cancelRun()
 	case "/new":
-		return m.slashNew()
+		m.slashNew()
 	case "/resume":
-		return m.slashResume(fields[1:])
+		m.slashResume(fields[1:])
 	case "/model":
-		return m.slashModel(fields[1:])
+		m.slashModel(fields[1:])
 	case "/mouse":
-		return m.slashMouse()
+		m.slashMouse()
 	case "/config":
-		return m.slashConfig(fields[1:])
+		m.slashConfig()
 	}
 	return nil
 }
 
 // slashYolo toggles yolo mode.
-func (m *Model) slashYolo() tea.Cmd {
+func (m *Model) slashYolo() {
 	m.SetYolo(!m.yolo)
 	if m.yolo {
 		m.statusMsg = "YOLO mode ON"
@@ -94,18 +95,16 @@ func (m *Model) slashYolo() tea.Cmd {
 	if m.onYoloChange != nil {
 		m.onYoloChange(m.yolo)
 	}
-	return nil
 }
 
 // slashSystemPrompt opens the system prompt overlay.
-func (m *Model) slashSystemPrompt() tea.Cmd {
+func (m *Model) slashSystemPrompt() {
 	if m.slashCB.SystemPrompt == nil {
 		m.statusMsg = "/systemprompt: not configured"
-		return nil
+		return
 	}
 	m.activeModal = NewTextOverlay(m.slashCB.SystemPrompt(), m.overlayHeight(), func() { m.activeModal = nil })
 	m.statusMsg = ""
-	return nil
 }
 
 // slashCompact starts a compaction of the main session.
@@ -126,45 +125,44 @@ func (m *Model) slashCompact() tea.Cmd {
 }
 
 // slashNew starts a new session.
-func (m *Model) slashNew() tea.Cmd {
+func (m *Model) slashNew() {
 	// A swap during a run would move the run's output to the new view.
 	if m.runActive() {
 		m.statusMsg = "/new: cancel the run first"
-		return nil
+		return
 	}
 	if m.slashCB.NewSession == nil {
 		m.statusMsg = "/new: not configured"
-		return nil
+		return
 	}
 	id, err := m.slashCB.NewSession()
 	if err != nil {
 		m.statusMsg = fmt.Sprintf("/new: %v", err)
-		return nil
+		return
 	}
 	m.dropOtherSessions(id)
 	m.statusMsg = "New session: " + id
-	return nil
 }
 
 // slashResume opens the session browser. args is what follows the command;
 // the first word pre-fills the filter.
-func (m *Model) slashResume(args []string) tea.Cmd {
+func (m *Model) slashResume(args []string) {
 	if m.runActive() {
 		m.statusMsg = "/resume: cancel the run first"
-		return nil
+		return
 	}
 	if m.slashCB.ListSessions == nil {
 		m.statusMsg = "/resume: not configured"
-		return nil
+		return
 	}
 	listings, err := m.slashCB.ListSessions()
 	if err != nil {
 		m.statusMsg = fmt.Sprintf("/resume: %v", err)
-		return nil
+		return
 	}
 	if len(listings) == 0 {
 		m.statusMsg = "No sessions found"
-		return nil
+		return
 	}
 	sb := NewSessionBrowser(listings)
 	sb.SetOnSelect(func(id string) {
@@ -193,7 +191,7 @@ func (m *Model) slashResume(args []string) tea.Cmd {
 		m.dropOtherSessions(id)
 		m.LoadResumedSession(id, history, children)
 		if loaded != nil {
-			m.SetSessionUsage(id, loaded.LastUsage, loaded.TotalTokens)
+			m.SetSessionUsage(id, loaded.LastUsage)
 		}
 		m.statusMsg = "Resumed: " + id
 	})
@@ -213,92 +211,78 @@ func (m *Model) slashResume(args []string) tea.Cmd {
 		return true
 	})
 	if len(args) >= 1 {
-		sb.SetFilter(args[0])
+		sb.SetQuery(args[0])
 	}
 	m.activeModal = sb
-	return nil
 }
 
 // slashModel switches the model by name, or opens the model selector when
 // args is empty.
-func (m *Model) slashModel(args []string) tea.Cmd {
+func (m *Model) slashModel(args []string) {
 	if len(args) >= 1 {
-		name := args[0]
-		if m.slashCB.SetModel == nil {
-			m.statusMsg = "/model: not configured"
-			return nil
-		}
-		model, ctxWin, err := m.slashCB.SetModel(name)
-		if err != nil {
-			m.statusMsg = fmt.Sprintf("/model: %v", err)
-			return nil
-		}
-		m.modelName = model
-		m.configName = name
-		if ctxWin > 0 {
-			m.contextWindow = ctxWin
-		}
-		m.settings.DefaultModel = name
-		m.statusMsg = "Model set to " + name
-		return nil
+		m.setModel(args[0])
+		return
 	}
 	if len(m.settings.ModelConfig) == 0 {
 		m.statusMsg = fmt.Sprintf("Current model: %s", m.modelName)
-		return nil
+		return
 	}
 	ms := NewModelSelector(m.settings.ModelConfig, m.settings.DefaultModel)
-	ms.SetOnSelect(func(configName, _ string) {
+	ms.SetOnSelect(func(configName string) {
 		m.activeModal = nil
-		if m.slashCB.SetModel == nil {
-			m.statusMsg = "/model: not configured"
-			return
-		}
-		model, ctxWin, err := m.slashCB.SetModel(configName)
-		if err != nil {
-			m.statusMsg = fmt.Sprintf("/model: %v", err)
-			return
-		}
-		m.modelName = model
-		m.configName = configName
-		if ctxWin > 0 {
-			m.contextWindow = ctxWin
-		}
-		m.settings.DefaultModel = configName
-		m.statusMsg = "Model set to " + configName
+		m.setModel(configName)
 	})
 	ms.SetOnCancel(func() {
 		m.activeModal = nil
 	})
 	m.activeModal = ms
-	return nil
+}
+
+// setModel switches to the model config called name and reports the result
+// in the status line.
+func (m *Model) setModel(name string) {
+	if m.slashCB.SetModel == nil {
+		m.statusMsg = "/model: not configured"
+		return
+	}
+	model, ctxWin, err := m.slashCB.SetModel(name)
+	if err != nil {
+		m.statusMsg = fmt.Sprintf("/model: %v", err)
+		return
+	}
+	m.modelName = model
+	m.configName = name
+	if ctxWin > 0 {
+		m.contextWindow = ctxWin
+	}
+	m.settings.DefaultModel = name
+	m.statusMsg = "Model set to " + name
 }
 
 // slashMouse toggles mouse capture.
-func (m *Model) slashMouse() tea.Cmd {
+func (m *Model) slashMouse() {
 	m.mouseEnabled = !m.mouseEnabled
 	// View applies mouseEnabled to the terminal.
 	if m.mouseEnabled {
 		m.statusMsg = "Mouse tracking ON (wheel scrolls; " + lowerFirst(mouseHintText(m.termProgram, m.goos)) + ")"
-		return nil
+		return
 	}
 	m.statusMsg = "Mouse tracking OFF (native text selection, no mouse scroll)"
-	return nil
 }
 
 // slashConfig opens the settings overlay.
-func (m *Model) slashConfig(args []string) tea.Cmd {
+func (m *Model) slashConfig() {
 	if m.slashCB.OpenConfig == nil {
 		m.statusMsg = "/config: not configured"
-		return nil
+		return
 	}
 	ann, err := m.slashCB.OpenConfig()
 	if err != nil {
 		m.statusMsg = fmt.Sprintf("/config: %v", err)
-		return nil
+		return
 	}
 	m.openConfigOverlayWith(ann)
 	m.statusMsg = ""
-	return nil
 }
 
 // completeSlash fills the editor with the first matching slash command + space.
@@ -329,11 +313,8 @@ func (m *Model) slashPalette() string {
 	if len(matches) == 0 {
 		return ""
 	}
-	parts := make([]string, len(matches))
+	parts := slices.Clone(matches)
 	parts[0] = slashHighlight.Render(matches[0])
-	for i := 1; i < len(matches); i++ {
-		parts[i] = matches[i]
-	}
 	return strings.Join(parts, "  ")
 }
 
@@ -356,7 +337,6 @@ func (m *Model) LoadResumedSession(id string, history []common.Message, children
 		childSV.InFlight = false
 		childSV.Completed = true
 		childSV.Usage = child.LastUsage
-		childSV.TotalTokens = child.TotalTokens
 		childSV.EndReason = child.EndReason
 		childSV.StartedAt = child.StartedAt
 		// Elapsed spans the first start to the last end. The end time is
@@ -399,12 +379,11 @@ func (m *Model) LoadResumedSession(id string, history []common.Message, children
 	m.rebuildViewport()
 }
 
-// SetSessionUsage sets the context usage and token total of session id, for
-// a session loaded from a file. It does nothing if there is no such view.
-func (m *Model) SetSessionUsage(id string, usage common.Usage, total int) {
+// SetSessionUsage sets the context usage of session id, for a session loaded
+// from a file. It does nothing if there is no such view.
+func (m *Model) SetSessionUsage(id string, usage common.Usage) {
 	if sv := m.sessions[id]; sv != nil {
 		sv.Usage = usage
-		sv.TotalTokens = total
 	}
 }
 
@@ -433,12 +412,7 @@ func isSlashCommand(text string) bool {
 	if len(fields) == 0 {
 		return false
 	}
-	for _, cmd := range slashCommands {
-		if fields[0] == cmd {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(slashCommands, fields[0])
 }
 
 // lowerFirst lowercases the first letter of s.

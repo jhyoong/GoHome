@@ -10,7 +10,8 @@ import (
 )
 
 // handleAgentEvent updates the relevant SessionView based on the event kind.
-// It returns a tea.Cmd (SpinnerTickCmd when the spinner starts, nil otherwise).
+// It returns the command to run next: the spinner tick, a delayed render
+// tick for throttled deltas, and the send of a dequeued message.
 func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 	ev := msg.Ev
 	sv := m.getOrCreateSession(msg.SessionID, 1)
@@ -19,9 +20,6 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 	switch ev.Kind {
 	case agent.EventThinkingDelta:
 		m.appendDelta(sv, KindThinking, ev.ThinkingDelta)
-
-	case agent.EventThinkingDone:
-		// No-op: thinking entries remain visible inline.
 
 	case agent.EventTokenDelta:
 		m.appendDelta(sv, KindAssistant, ev.TextDelta)
@@ -43,7 +41,6 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 	case agent.EventUsageUpdated:
 		if ev.Usage != nil {
 			sv.Usage = *ev.Usage
-			sv.TotalTokens += contextTokens(*ev.Usage)
 			m.checkContextWarnings(sv)
 		}
 
@@ -145,52 +142,31 @@ func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
 		isErr = ev.Result.IsError
 		toolUseID = ev.Result.ToolUseID
 	}
-	set := false
-	var matchedChildID, matchedTool string
-	for i := len(sv.Timeline) - 1; i >= 0; i-- {
-		e := &sv.Timeline[i]
-		if e.Kind != KindTool || e.ToolResult != "" {
-			continue
-		}
-		if toolUseID != "" && e.ToolUseID != "" && e.ToolUseID != toolUseID {
-			continue
-		}
-		e.ToolResult = content
-		if isErr {
-			e.Status = "error"
-		} else {
-			e.Status = "success"
-		}
-		if ev.Result != nil {
-			e.Duration = ev.Result.Duration
-		}
-		matchedChildID = e.ChildSessionID
-		matchedTool = e.ToolName
-		set = true
-		break
-	}
-	if matchedChildID != "" {
-		if childSV, ok := m.sessions[matchedChildID]; ok {
-			childSV.Completed = true
-			// The child view ends with what the parent received.
-			childSV.Timeline = append(childSV.Timeline, returnedEntry(content, isErr))
-			if matchedChildID == m.focused {
-				m.rebuildViewport()
-			}
-		}
-	}
-	if !set {
-		status := "success"
-		if isErr {
-			status = "error"
-		}
+	e := pendingToolEntry(sv.Timeline, toolUseID)
+	if e == nil {
 		sv.Timeline = append(sv.Timeline, TimelineEntry{
 			Kind:       KindTool,
 			ToolResult: content,
-			Status:     status,
+			Status:     toolStatus(isErr),
 		})
+		return
 	}
-	if matchedTool == "shell" && m.sudoPasswordCache != "" && sudoRejected(content) {
+	e.ToolResult = content
+	e.Status = toolStatus(isErr)
+	if ev.Result != nil {
+		e.Duration = ev.Result.Duration
+	}
+	// Read e before the appends below, which may move the timeline.
+	childID, toolName := e.ChildSessionID, e.ToolName
+	if childSV, ok := m.sessions[childID]; ok && childID != "" {
+		childSV.Completed = true
+		// The child view ends with what the parent received.
+		childSV.Timeline = append(childSV.Timeline, returnedEntry(content, isErr))
+		if childID == m.focused {
+			m.rebuildViewport()
+		}
+	}
+	if toolName == "shell" && m.sudoPasswordCache != "" && sudoRejected(content) {
 		m.sudoPasswordCache = ""
 		// Append directly: AddTimelineEntry would force a scroll to the bottom.
 		sv.Timeline = append(sv.Timeline, TimelineEntry{
@@ -200,20 +176,38 @@ func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
 	}
 }
 
+// pendingToolEntry returns the newest tool entry in entries that has no
+// result yet and whose tool_use ID matches id, or nil. An empty ID on either
+// side matches any entry.
+func pendingToolEntry(entries []TimelineEntry, id string) *TimelineEntry {
+	for i := len(entries) - 1; i >= 0; i-- {
+		e := &entries[i]
+		if e.Kind != KindTool || e.ToolResult != "" {
+			continue
+		}
+		if id != "" && e.ToolUseID != "" && e.ToolUseID != id {
+			continue
+		}
+		return e
+	}
+	return nil
+}
+
+// toolStatus is the Status of a tool entry that got its result.
+func toolStatus(isErr bool) string {
+	if isErr {
+		return "error"
+	}
+	return "success"
+}
+
 // onTurnDone adds the stats line for a finished turn.
 func (m *Model) onTurnDone(sv *SessionView, ev agent.Event) {
 	if ev.TurnStats != nil && ev.TurnStats.Elapsed > 0 {
 		tps := float64(ev.TurnStats.OutputTokens) / ev.TurnStats.Elapsed.Seconds()
 		sv.Timeline = append(sv.Timeline, TimelineEntry{
-			Kind: KindStats,
-			TurnStats: &TurnStatsData{
-				TPS:              tps,
-				OutputTokens:     ev.TurnStats.OutputTokens,
-				InputTokens:      ev.TurnStats.InputTokens,
-				CacheReadTokens:  ev.TurnStats.CacheReadTokens,
-				CacheWriteTokens: ev.TurnStats.CacheWriteTokens,
-				Elapsed:          ev.TurnStats.Elapsed,
-			},
+			Kind:      KindStats,
+			TurnStats: &TurnStatsData{TurnStats: *ev.TurnStats, TPS: tps},
 		})
 	}
 	// InFlight stays true: the agent may still be dispatching tools.
@@ -330,7 +324,7 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 	// the spinner text, so child events never change the main view's text.
 	sv.activity.apply(ev, m.now())
 
-	// Spinner: start on sending/thinking/token delta, stop on completion/error.
+	// Spinner: start on sending/compacting/thinking/token delta, stop on run done.
 	switch ev.Kind {
 	case agent.EventSending, agent.EventCompacting, agent.EventThinkingDelta, agent.EventTokenDelta:
 		if !m.spinner.Active() {
@@ -345,13 +339,13 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 	}
 
 	var spinnerCmd tea.Cmd
-	if (ev.Kind == agent.EventSending || ev.Kind == agent.EventTokenDelta || ev.Kind == agent.EventThinkingDelta) && m.spinner.Active() {
+	delta := isDelta(ev.Kind)
+	if (ev.Kind == agent.EventSending || delta) && m.spinner.Active() {
 		spinnerCmd = m.spinnerTickCmd()
 	}
 
-	isDelta := ev.Kind == agent.EventTokenDelta || ev.Kind == agent.EventThinkingDelta
 	switch {
-	case !isDelta:
+	case !delta:
 		// Non-delta events are shown on the next frame without throttling.
 		m.renderPending = false
 	case msg.SessionID != m.focused:
@@ -363,13 +357,13 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 		m.renderPending = true
 	}
 
-	if msg.SessionID != m.focused && !isDelta && m.childToParent[msg.SessionID] == m.focused {
+	if msg.SessionID != m.focused && !delta && m.childToParent[msg.SessionID] == m.focused {
 		// A child's event changes its line in the focused parent.
 		m.refreshSubagentInfo()
 	}
 
 	if msg.SessionID == m.focused {
-		if m.renderThrottleMs > 0 && isDelta {
+		if m.renderThrottleMs > 0 && delta {
 			elapsed := time.Since(m.lastRenderTime)
 			threshold := time.Duration(m.renderThrottleMs) * time.Millisecond
 			if elapsed < threshold {
@@ -458,11 +452,7 @@ func subagentCallTask(e *TimelineEntry) string {
 // returnedEntry is the last entry of a child view: the result its parent
 // received.
 func returnedEntry(content string, isErr bool) TimelineEntry {
-	status := "success"
-	if isErr {
-		status = "error"
-	}
-	return TimelineEntry{Kind: KindTool, ToolName: "returned", ToolResult: content, Status: status}
+	return TimelineEntry{Kind: KindTool, ToolName: "returned", ToolResult: content, Status: toolStatus(isErr)}
 }
 
 // linkChildTo links childID to the first unlinked subagent entry in parents

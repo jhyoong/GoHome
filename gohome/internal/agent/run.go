@@ -25,9 +25,8 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 	tctx := tools.WithSession(ctx, sess)
 
 	defer func() {
-		a.Frontend.Emit(sess.ID, Event{
-			Kind:      EventRunDone,
-			SessionID: sess.ID,
+		a.emit(sess.ID, Event{
+			Kind: EventRunDone,
 		})
 	}()
 
@@ -39,16 +38,14 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 			return ctx.Err()
 		}
 
-		a.Frontend.Emit(sess.ID, Event{
-			Kind:      EventSending,
-			SessionID: sess.ID,
+		a.emit(sess.ID, Event{
+			Kind: EventSending,
 		})
 		_, usage, err := a.Turn(tctx, sess)
 		if err != nil {
 			if ctx.Err() != nil {
-				a.Frontend.Emit(sess.ID, Event{
+				a.emit(sess.ID, Event{
 					Kind:       EventTurnDone,
-					SessionID:  sess.ID,
 					StopReason: "cancelled",
 				})
 				return ctx.Err()
@@ -61,7 +58,6 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 			a.markSize(sess, *usage)
 		}
 
-		// Find the last assistant message.
 		var toolUseBlocks []common.Block
 		if len(sess.History) > 0 {
 			last := sess.History[len(sess.History)-1]
@@ -76,7 +72,7 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 
 		// No tool calls: check for a pending steer before exiting.
 		if len(toolUseBlocks) == 0 {
-			// A cancel during compaction must not start another turn.
+			// A cancel after the turn ended must not start another turn.
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
@@ -100,7 +96,7 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 				steerText = a.drainSteer()
 			}
 
-			// Cancelled (during compaction or an earlier call): record a
+			// Cancelled (during the turn or an earlier call): record a
 			// skip result for each remaining call so history stays valid.
 			if ctx.Err() != nil {
 				resultBlocks = append(resultBlocks,
@@ -108,7 +104,6 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 				continue
 			}
 
-			// If steered, synthesise a skip result instead of executing.
 			if steerText != "" {
 				resultBlocks = append(resultBlocks,
 					a.recordToolResult(sess, block.ToolUseID, steerSkipMsg, true, 0))
@@ -154,9 +149,8 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 		}
 
 		if firstDenied != nil {
-			a.Frontend.Emit(sess.ID, Event{
-				Kind:      EventToolDenied,
-				SessionID: sess.ID,
+			a.emit(sess.ID, Event{
+				Kind: EventToolDenied,
 			})
 			return firstDenied
 		}
@@ -191,12 +185,8 @@ const steerSkipMsg = "not run: the user sent a new message before this call star
 // available it returns the text. Returns "" when nothing was available.
 // Callers are responsible for appending the steer to session history.
 func (a *Agent) drainSteer() string {
-	ch := a.Frontend.SteerCh()
-	if ch == nil {
-		return ""
-	}
 	select {
-	case steer := <-ch:
+	case steer := <-a.Frontend.SteerCh():
 		return steer
 	default:
 		return ""
@@ -222,9 +212,8 @@ func (a *Agent) AddUserMessage(sess *session.Session, text string) {
 // point the model reads it.
 func (a *Agent) deliverSteer(sess *session.Session, text string) {
 	a.AddUserMessage(sess, text)
-	a.Frontend.Emit(sess.ID, Event{
+	a.emit(sess.ID, Event{
 		Kind:      EventSteerDelivered,
-		SessionID: sess.ID,
 		SteerText: text,
 	})
 }
@@ -242,13 +231,11 @@ func (a *Agent) dispatchTool(
 ) (content string, isError bool, elapsed time.Duration, denied *DeniedError) {
 	input := json.RawMessage(block.InputJSON)
 
-	// Guard check.
 	dec, err := a.Guard.Check(tools.WithToolUseID(ctx, block.ToolUseID), sess.ID, block.ToolName, input)
 	if err != nil {
 		return fmt.Sprintf("guard error: %v", err), true, 0, nil
 	}
 
-	// Persist approval event.
 	if w := a.State.Writer(); w != nil {
 		w.Emit(session.Approval{
 			ToolUseID:    block.ToolUseID,
@@ -260,9 +247,8 @@ func (a *Agent) dispatchTool(
 
 	if !dec.Allow {
 		if dec.Refused {
-			a.Frontend.Emit(sess.ID, Event{
+			a.emit(sess.ID, Event{
 				Kind:       EventToolRefused,
-				SessionID:  sess.ID,
 				ToolCallID: block.ToolUseID,
 				ToolName:   block.ToolName,
 				Summary:    dec.Summary,
@@ -278,7 +264,6 @@ func (a *Agent) dispatchTool(
 		return "Tool call denied by user.", true, 0, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
 	}
 
-	// Allowed: look up and execute.
 	tool, ok := a.Tools.Get(block.ToolName)
 	if !ok {
 		return fmt.Sprintf("unknown tool: %s", block.ToolName), true, 0, nil
@@ -289,9 +274,8 @@ func (a *Agent) dispatchTool(
 		execCtx = tools.WithSudoPassword(execCtx, dec.SudoPassword)
 	}
 
-	a.Frontend.Emit(sess.ID, Event{
+	a.emit(sess.ID, Event{
 		Kind:       EventToolStarted,
-		SessionID:  sess.ID,
 		ToolCallID: block.ToolUseID,
 		ToolName:   block.ToolName,
 		InputJSON:  block.InputJSON,
@@ -342,9 +326,8 @@ func (a *Agent) recordToolResult(sess *session.Session, toolUseID, content strin
 		})
 	}
 
-	a.Frontend.Emit(sess.ID, Event{
+	a.emit(sess.ID, Event{
 		Kind:       EventToolResult,
-		SessionID:  sess.ID,
 		ToolCallID: toolUseID,
 		Result: &ToolResult{
 			ToolUseID: toolUseID,

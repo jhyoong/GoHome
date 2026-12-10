@@ -8,9 +8,6 @@ type History struct {
 }
 
 func NewHistory(maxSize int) *History {
-	if maxSize <= 0 {
-		maxSize = 100
-	}
 	return &History{
 		maxSize: maxSize,
 		pos:     -1,

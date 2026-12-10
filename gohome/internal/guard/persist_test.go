@@ -6,9 +6,24 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sync"
 	"testing"
 )
+
+// readWhitelistFile reads a whitelist file back from disk.
+func readWhitelistFile(t *testing.T, path string) WhitelistFile {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	var wf WhitelistFile
+	if err := json.Unmarshal(data, &wf); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	return wf
+}
 
 func TestAddProject_BashPattern(t *testing.T) {
 	tmpDir := t.TempDir()
@@ -24,21 +39,13 @@ func TestAddProject_BashPattern(t *testing.T) {
 	}
 
 	// In-memory: should now allow "git status"
-	input, _ := json.Marshal(map[string]string{"command": "git status"})
-	if !wl.Allows("shell", input) {
+	if !wl.Allows("shell", shellInput("git status")) {
 		t.Error("expected in-memory to allow 'git status' after AddProject")
 	}
 
 	// On disk: read back and verify
-	data, err := os.ReadFile(projPath)
-	if err != nil {
-		t.Fatalf("ReadFile: %v", err)
-	}
-	var wf WhitelistFile
-	if err := json.Unmarshal(data, &wf); err != nil {
-		t.Fatalf("Unmarshal: %v", err)
-	}
-	if !containsStr(wf.Shell, "^git status") {
+	wf := readWhitelistFile(t, projPath)
+	if !slices.Contains(wf.Shell, "^git status") {
 		t.Errorf("disk: expected ^git status in shell list, got %v", wf.Shell)
 	}
 }
@@ -62,15 +69,8 @@ func TestAddProject_Tool(t *testing.T) {
 	}
 
 	// On disk
-	data, err := os.ReadFile(projPath)
-	if err != nil {
-		t.Fatalf("ReadFile: %v", err)
-	}
-	var wf WhitelistFile
-	if err := json.Unmarshal(data, &wf); err != nil {
-		t.Fatalf("Unmarshal: %v", err)
-	}
-	if !containsStr(wf.Tools, "read") {
+	wf := readWhitelistFile(t, projPath)
+	if !slices.Contains(wf.Tools, "read") {
 		t.Errorf("disk: expected 'read' in tools list, got %v", wf.Tools)
 	}
 }
@@ -88,14 +88,7 @@ func TestAddProject_Idempotent(t *testing.T) {
 	_ = wl.AddProject("shell", "^ls")
 	_ = wl.AddProject("shell", "^ls")
 
-	data, err := os.ReadFile(projPath)
-	if err != nil {
-		t.Fatalf("ReadFile: %v", err)
-	}
-	var wf WhitelistFile
-	if err := json.Unmarshal(data, &wf); err != nil {
-		t.Fatalf("Unmarshal: %v", err)
-	}
+	wf := readWhitelistFile(t, projPath)
 
 	count := 0
 	for _, p := range wf.Shell {
@@ -154,14 +147,7 @@ func TestAddProject_ConcurrentBashPatterns(t *testing.T) {
 	}
 	wg.Wait()
 
-	data, err := os.ReadFile(projPath)
-	if err != nil {
-		t.Fatalf("ReadFile after concurrent writes: %v", err)
-	}
-	var wf WhitelistFile
-	if err := json.Unmarshal(data, &wf); err != nil {
-		t.Fatalf("Unmarshal: %v", err)
-	}
+	wf := readWhitelistFile(t, projPath)
 
 	if len(wf.Shell) != N {
 		t.Errorf("expected %d shell patterns on disk, got %d: %v", N, len(wf.Shell), wf.Shell)
@@ -191,8 +177,7 @@ func TestAddProject_NoPath_InMemoryOnly(t *testing.T) {
 		t.Fatalf("AddProject with no path: %v", err)
 	}
 
-	input, _ := json.Marshal(map[string]string{"command": "echo hello"})
-	if !wl.Allows("shell", input) {
+	if !wl.Allows("shell", shellInput("echo hello")) {
 		t.Error("expected 'echo hello' to be allowed in-memory when no projectPath set")
 	}
 }
@@ -227,11 +212,7 @@ func TestAddProject_NoDuplicateForms(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	data, _ := os.ReadFile(projPath)
-	var wf WhitelistFile
-	if err := json.Unmarshal(data, &wf); err != nil {
-		t.Fatal(err)
-	}
+	wf := readWhitelistFile(t, projPath)
 	if len(wf.Shell) != 1 || wf.Shell[0] != "^ls" {
 		t.Errorf("shell = %v, want [^ls]", wf.Shell)
 	}
@@ -252,9 +233,7 @@ func TestAddProject_DedupAgainstLegacyUnanchoredEntry(t *testing.T) {
 	if err := wl.AddProject("shell", "^ls"); err != nil {
 		t.Fatal(err)
 	}
-	data, _ := os.ReadFile(projPath)
-	var wf WhitelistFile
-	_ = json.Unmarshal(data, &wf)
+	wf := readWhitelistFile(t, projPath)
 	if len(wf.Shell) != 1 {
 		t.Errorf("shell = %v, want one entry", wf.Shell)
 	}
@@ -272,12 +251,12 @@ func TestAlternationStaysAnchored(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, cmd := range []string{"cat x --norm", "chmod 777 /etc/passwd --norm", "echo git diff", "ls-evil"} {
-		if wl.Allows("shell", bashInput(cmd)) {
+		if wl.Allows("shell", shellInput(cmd)) {
 			t.Errorf("%q should not be allowed", cmd)
 		}
 	}
 	for _, cmd := range []string{"ls -la", "rm -rf x", "git diff", "git status"} {
-		if !wl.Allows("shell", bashInput(cmd)) {
+		if !wl.Allows("shell", shellInput(cmd)) {
 			t.Errorf("%q should be allowed", cmd)
 		}
 	}

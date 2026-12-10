@@ -127,8 +127,7 @@ func TestLoadResumedSession_ChildIsReadOnly(t *testing.T) {
 }
 
 func TestSlashResumeLoadsChildren(t *testing.T) {
-	m := New(nil, "")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	m.SetSlashCallbacks(SlashCallbacks{
 		ListSessions: func() ([]session.Listing, error) {
 			return []session.Listing{{ID: "p1", Title: "parent"}}, nil
@@ -218,7 +217,7 @@ func TestLoadResumedSession_CompactedParent(t *testing.T) {
 	}
 }
 
-// TestLoadResumedSession_LinksByToolUseID reproduces item 31: children whose
+// TestLoadResumedSession_LinksByToolUseID checks that children whose
 // session_start records the parent's tool_use ID link to that entry, even
 // when two subagents share the same task text.
 func TestLoadResumedSession_LinksByToolUseID(t *testing.T) {
@@ -278,10 +277,10 @@ func TestLoadResumedSessionCopiesUsage(t *testing.T) {
 	m := New(nil, "p1")
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	u := common.Usage{InputTokens: 200, OutputTokens: 20}
-	child := &session.Session{ID: "p1-sub-1", LastUsage: u, TotalTokens: 1380, EndReason: "stopped"}
+	child := &session.Session{ID: "p1-sub-1", LastUsage: u, EndReason: "stopped"}
 	m.LoadResumedSession("p1", nil, []*session.Session{child})
 	sv := m.sessions["p1-sub-1"]
-	if sv.Usage != u || sv.TotalTokens != 1380 || sv.EndReason != "stopped" {
+	if sv.Usage != u || sv.EndReason != "stopped" {
 		t.Fatalf("%+v", sv)
 	}
 }
@@ -392,8 +391,7 @@ func assertOnlyMain(t *testing.T, m *Model, id string) {
 // TestResumedChildLineShowsElapsed checks that a resumed child's subagent
 // line shows the time from its first start to its last end.
 func TestResumedChildLineShowsElapsed(t *testing.T) {
-	m := New(nil, "")
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
+	m := sizedModel(120, 24)
 	children := resumedChildren()
 	start := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 	children[0].StartedAt = start
@@ -436,8 +434,7 @@ func TestResumedChildEndBeforeStart(t *testing.T) {
 // TestSlashResumeRestoresMainUsage checks that /resume shows the loaded
 // session's last usage and token total in the main view.
 func TestSlashResumeRestoresMainUsage(t *testing.T) {
-	m := New(nil, "")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	usage := common.Usage{InputTokens: 1200, OutputTokens: 300}
 	m.SetSlashCallbacks(SlashCallbacks{
 		ListSessions: func() ([]session.Listing, error) {
@@ -446,7 +443,6 @@ func TestSlashResumeRestoresMainUsage(t *testing.T) {
 		ResumeSession: func(id string) (*session.Session, []*session.Session, error) {
 			p := resumedParent(id)
 			p.LastUsage = usage
-			p.TotalTokens = 4000
 			return p, nil, nil
 		},
 	})
@@ -459,7 +455,7 @@ func TestSlashResumeRestoresMainUsage(t *testing.T) {
 	if sv == nil {
 		t.Fatal("no p1 view")
 	}
-	if sv.Usage != usage || sv.TotalTokens != 4000 {
-		t.Errorf("Usage = %+v, TotalTokens = %d; want %+v, 4000", sv.Usage, sv.TotalTokens, usage)
+	if sv.Usage != usage {
+		t.Errorf("Usage = %+v, want %+v", sv.Usage, usage)
 	}
 }

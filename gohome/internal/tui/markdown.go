@@ -14,7 +14,6 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	east "github.com/yuin/goldmark/extension/ast"
-	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
 )
 
@@ -23,17 +22,11 @@ const (
 	ansiItalic    = "\x1b[3m"
 	ansiUnderline = "\x1b[4m"
 	ansiDim       = "\x1b[2m"
-	ansiReverse   = "\x1b[7m"
 	ansiReset     = "\x1b[0m"
 	ansiCyan      = "\x1b[36m"
 )
 
-var mdParser parser.Parser
-
-func init() {
-	md := goldmark.New(goldmark.WithExtensions(extension.Table))
-	mdParser = md.Parser()
-}
+var mdParser = goldmark.New(goldmark.WithExtensions(extension.Table)).Parser()
 
 // RenderMarkdown parses markdown source and returns terminal-ready lines
 // styled with ANSI escape sequences, wrapped to fit within width columns.
@@ -45,7 +38,7 @@ func RenderMarkdown(source string, width int) []string {
 	// Expand tabs first: a raw tab reaching the terminal skips cells without
 	// clearing them. CommonMark also reads tabs as stops of 4, so the parse
 	// does not change.
-	src := []byte(expandTabs(source, 4))
+	src := []byte(expandTabs(source))
 	reader := text.NewReader(src)
 	doc := mdParser.Parse(reader)
 
@@ -63,9 +56,6 @@ func RenderMarkdown(source string, width int) []string {
 func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]string) {
 	switch n := node.(type) {
 
-	case *ast.Document:
-		renderChildren(n, src, width, bold, italic, out)
-
 	case *ast.Heading:
 		style := ansiCyan + ansiBold
 		if n.Level == 1 {
@@ -79,24 +69,17 @@ func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]
 		// Inline styles end with a reset; turn the heading style back on.
 		text = reapplyAfterReset(text, style)
 		*out = append(*out, WrapText(style+prefix+text+ansiReset, width)...)
-		// blank line after heading
 		*out = append(*out, "")
 
 	case *ast.Paragraph:
 		text := extractInline(n, src, bold, italic)
 		wrapped := WrapText(text, width)
 		*out = append(*out, wrapped...)
-		// blank line after paragraph
 		*out = append(*out, "")
 
 	case *ast.FencedCodeBlock:
 		lang := string(n.Language(src))
-		var codeLines []string
-		for i := 0; i < n.Lines().Len(); i++ {
-			line := n.Lines().At(i)
-			codeLines = append(codeLines, string(line.Value(src)))
-		}
-		code := strings.Join(codeLines, "")
+		code := blockText(n, src)
 		// A block without its closing fence is still streaming; caching it
 		// would fill the cache with one entry per token.
 		var highlighted string
@@ -109,27 +92,18 @@ func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]
 		*out = append(*out, "")
 
 	case *ast.CodeBlock:
-		var codeLines []string
-		for i := 0; i < n.Lines().Len(); i++ {
-			line := n.Lines().At(i)
-			codeLines = append(codeLines, string(line.Value(src)))
-		}
-		code := strings.Join(codeLines, "")
+		code := blockText(n, src)
 		highlighted := highlightCode(code, "")
 		*out = append(*out, HardWrapText(strings.TrimRight(highlighted, "\n"), width)...)
 		*out = append(*out, "")
 
 	case *ast.HTMLBlock:
 		// Shown as plain text.
-		var html strings.Builder
-		for i := 0; i < n.Lines().Len(); i++ {
-			line := n.Lines().At(i)
-			html.Write(line.Value(src))
-		}
+		html := blockText(n, src)
 		if n.HasClosure() {
-			html.Write(n.ClosureLine.Value(src))
+			html += string(n.ClosureLine.Value(src))
 		}
-		*out = append(*out, WrapText(strings.TrimRight(html.String(), "\n"), width)...)
+		*out = append(*out, WrapText(strings.TrimRight(html, "\n"), width)...)
 		*out = append(*out, "")
 
 	case *ast.Blockquote:
@@ -142,10 +116,6 @@ func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]
 	case *ast.List:
 		renderList(n, src, width, bold, italic, out)
 
-	case *ast.ListItem:
-		// ListItem rendering is handled inside renderList
-		renderChildren(n, src, width, bold, italic, out)
-
 	case *ast.ThematicBreak:
 		*out = append(*out, ansiDim+strings.Repeat("─", max(width, 1))+ansiReset)
 		*out = append(*out, "")
@@ -155,7 +125,6 @@ func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]
 			renderTable(node, src, width, bold, italic, out)
 			break
 		}
-		// For unrecognized block nodes, recurse into children
 		renderChildren(node, src, width, bold, italic, out)
 	}
 }
@@ -190,7 +159,6 @@ func renderList(list *ast.List, src []byte, width int, bold, italic bool, out *[
 			innerWidth = 10
 		}
 
-		// Collect lines for this item's content
 		var itemLines []string
 		for sub := item.FirstChild(); sub != nil; sub = sub.NextSibling() {
 			switch sn := sub.(type) {
@@ -209,7 +177,6 @@ func renderList(list *ast.List, src []byte, width int, bold, italic bool, out *[
 			}
 		}
 
-		// Emit: first line gets the prefix, continuation lines get indentation
 		contIndent := strings.Repeat(" ", len(prefix))
 		for i, l := range itemLines {
 			if i == 0 {
@@ -219,7 +186,6 @@ func renderList(list *ast.List, src []byte, width int, bold, italic bool, out *[
 			}
 		}
 	}
-	// blank line after list
 	*out = append(*out, "")
 }
 
@@ -263,7 +229,6 @@ func renderTable(node ast.Node, src []byte, width int, bold, italic bool, out *[
 
 	fitColumns(colWidths, width)
 
-	// Build separator line.
 	var sepParts []string
 	for _, w := range colWidths {
 		sepParts = append(sepParts, strings.Repeat("─", w+2))
@@ -374,7 +339,6 @@ func extractInlineAppend(node ast.Node, src []byte, bold, italic bool, buf *stri
 			applyInlineStyle(raw, bold, italic, buf)
 
 		case *ast.CodeSpan:
-			// Extract raw bytes from code span children
 			var code strings.Builder
 			for cc := n.FirstChild(); cc != nil; cc = cc.NextSibling() {
 				if t, ok := cc.(*ast.Text); ok {
@@ -385,16 +349,13 @@ func extractInlineAppend(node ast.Node, src []byte, bold, italic bool, buf *stri
 
 		case *ast.Emphasis:
 			if n.Level == 2 {
-				// bold
 				buf.WriteString(ansiBold)
 				extractInlineAppend(n, src, true, italic, buf)
-				buf.WriteString(ansiReset)
 			} else {
-				// italic
 				buf.WriteString(ansiItalic)
 				extractInlineAppend(n, src, bold, true, buf)
-				buf.WriteString(ansiReset)
 			}
+			buf.WriteString(ansiReset)
 
 		case *ast.Link:
 			url := string(n.Destination)
@@ -424,7 +385,6 @@ func extractInlineAppend(node ast.Node, src []byte, bold, italic bool, buf *stri
 			applyInlineStyle(string(n.Value), bold, italic, buf)
 
 		default:
-			// Recurse for unknown inline nodes
 			extractInlineAppend(child, src, bold, italic, buf)
 		}
 	}
@@ -456,15 +416,6 @@ var (
 	highlightCache = make(map[string]string)
 	highlightKeys  []string // insertion order, oldest first
 )
-
-func init() {
-	if highlightStyle == nil {
-		highlightStyle = chromastyles.Fallback
-	}
-	if highlightFormatter == nil {
-		highlightFormatter = formatters.Fallback
-	}
-}
 
 // highlightCode applies chroma syntax highlighting to code, returning ANSI output.
 // Falls back to plain code if highlighting fails. Results are cached by
@@ -513,4 +464,15 @@ func highlightUncached(code, lang string) string {
 		return code
 	}
 	return buf.String()
+}
+
+// blockText joins the source lines of a block node.
+func blockText(n ast.Node, src []byte) string {
+	var b strings.Builder
+	lines := n.Lines()
+	for i := 0; i < lines.Len(); i++ {
+		line := lines.At(i)
+		b.Write(line.Value(src))
+	}
+	return b.String()
 }

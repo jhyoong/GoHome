@@ -7,9 +7,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
 )
 
 type fakeStateClient struct {
@@ -24,12 +26,7 @@ func (c *fakeStateClient) Stream(_ context.Context, _ common.Request) (<-chan co
 
 func openTestWriter(t *testing.T) *session.Writer {
 	t.Helper()
-	w, err := session.OpenWriter(t.TempDir() + "/test.jsonl")
-	if err != nil {
-		t.Fatalf("open writer: %v", err)
-	}
-	t.Cleanup(func() { _ = w.Close() })
-	return w
+	return sessiontest.OpenWriter(t, t.TempDir()+"/test.jsonl")
 }
 
 func TestSwapWhileIdle(t *testing.T) {
@@ -40,7 +37,10 @@ func TestSwapWhileIdle(t *testing.T) {
 	sess2 := session.NewSession("s2", t.TempDir(), "m", "ep")
 	w2 := openTestWriter(t)
 
-	err := st.Swap("resume s2", func(_ *session.Session, _ *session.Writer) (*session.Session, *session.Writer, error) {
+	var capturedWriter *session.Writer
+	err := st.Swap("resume s2", func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
+		capturedWriter = oldWriter
+		oldWriter.Emit(session.SessionEnd{Reason: "switch"})
 		return sess2, w2, nil
 	})
 	if err != nil {
@@ -48,6 +48,9 @@ func TestSwapWhileIdle(t *testing.T) {
 	}
 	if st.Session().ID != "s2" {
 		t.Errorf("session = %q, want s2", st.Session().ID)
+	}
+	if capturedWriter != w1 {
+		t.Error("closure did not receive the old writer")
 	}
 	if st.Writer() != w2 {
 		t.Error("writer not updated")
@@ -83,7 +86,10 @@ func TestDrainPendingExecutesSwap(t *testing.T) {
 	sess2 := session.NewSession("s2", t.TempDir(), "m", "ep")
 	w2 := openTestWriter(t)
 
-	_ = st.Swap("resume s2", func(_ *session.Session, _ *session.Writer) (*session.Session, *session.Writer, error) {
+	var capturedWriter *session.Writer
+	_ = st.Swap("resume s2", func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
+		capturedWriter = oldWriter
+		oldWriter.Emit(session.SessionEnd{Reason: "switch"})
 		return sess2, w2, nil
 	})
 
@@ -98,6 +104,12 @@ func TestDrainPendingExecutesSwap(t *testing.T) {
 	}
 	if st.Session().ID != "s2" {
 		t.Errorf("session = %q, want s2", st.Session().ID)
+	}
+	if capturedWriter != w1 {
+		t.Error("closure did not receive the old writer via DrainPending")
+	}
+	if st.Writer() != w2 {
+		t.Error("writer not updated after drain")
 	}
 }
 
@@ -131,63 +143,6 @@ func TestSwapError(t *testing.T) {
 	}
 }
 
-func TestSwapClosureUsesOldWriter(t *testing.T) {
-	sess1 := session.NewSession("s1", t.TempDir(), "m", "ep")
-	w1 := openTestWriter(t)
-	st := NewSessionState(sess1, w1, nil)
-
-	sess2 := session.NewSession("s2", t.TempDir(), "m", "ep")
-	w2 := openTestWriter(t)
-
-	var capturedWriter *session.Writer
-	err := st.Swap("new s2", func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
-		capturedWriter = oldWriter
-		oldWriter.Emit(session.SessionEnd{Reason: "switch"})
-		return sess2, w2, nil
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if capturedWriter != w1 {
-		t.Error("closure did not receive the old writer")
-	}
-	if st.Writer() != w2 {
-		t.Error("writer not updated after swap")
-	}
-}
-
-func TestDrainPendingClosureUsesOldWriter(t *testing.T) {
-	sess1 := session.NewSession("s1", t.TempDir(), "m", "ep")
-	w1 := openTestWriter(t)
-	st := NewSessionState(sess1, w1, nil)
-	st.MarkBusy()
-
-	sess2 := session.NewSession("s2", t.TempDir(), "m", "ep")
-	w2 := openTestWriter(t)
-
-	var capturedWriter *session.Writer
-	_ = st.Swap("new s2", func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
-		capturedWriter = oldWriter
-		oldWriter.Emit(session.SessionEnd{Reason: "switch"})
-		return sess2, w2, nil
-	})
-
-	st.MarkIdle()
-	tag, err := st.DrainPending()
-	if err != nil {
-		t.Fatalf("drain error: %v", err)
-	}
-	if tag != "new s2" {
-		t.Errorf("tag = %q, want %q", tag, "new s2")
-	}
-	if capturedWriter != w1 {
-		t.Error("closure did not receive the old writer via DrainPending")
-	}
-	if st.Writer() != w2 {
-		t.Error("writer not updated after drain")
-	}
-}
-
 func TestSetModelSettingsUpdatesSession(t *testing.T) {
 	sess := session.NewSession("s1", t.TempDir(), "m", "ep")
 	w := openTestWriter(t)
@@ -210,11 +165,8 @@ func TestSetModelSettingsUpdatesSession(t *testing.T) {
 // loading the file again gives the current model.
 func TestSetModelSettingsRecordsModelChange(t *testing.T) {
 	path := t.TempDir() + "/s.jsonl"
-	w, err := session.OpenWriter(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.Emit(session.SessionStart{ID: "s1", CWD: "/tmp", Model: "old", ModelConfig: "old-cfg"})
+	w := sessiontest.OpenWriter(t, path)
+	w.Emit(session.SessionStart{ID: "s1", CWD: "/tmp", Model: "old", ModelConfig: "old-cfg", StartedAt: time.Now()})
 	st := NewSessionState(session.NewSession("s1", "/tmp", "old", "old-cfg"), w, nil)
 
 	st.SetModelSettings(ModelSettings{Name: "old", ConfigName: "old-cfg"}) // unchanged
@@ -239,54 +191,6 @@ func TestSetModelSettingsRecordsModelChange(t *testing.T) {
 	}
 }
 
-func TestClientGetterSetter(t *testing.T) {
-	sess := session.NewSession("s1", t.TempDir(), "m", "ep")
-	w := openTestWriter(t)
-
-	fakeC := &fakeStateClient{name: "initial"}
-	st := NewSessionState(sess, w, fakeC)
-
-	if st.Client() != fakeC {
-		t.Error("Client() did not return initial client")
-	}
-
-	fakeC2 := &fakeStateClient{name: "swapped"}
-	st.SetClientAndModel(fakeC2, ModelSettings{})
-
-	if st.Client() != fakeC2 {
-		t.Error("Client() did not return swapped client after SetClientAndModel")
-	}
-}
-
-func TestSetClientGuarded(t *testing.T) {
-	sess := session.NewSession("s1", t.TempDir(), "m", "ep")
-	w := openTestWriter(t)
-	st := NewSessionState(sess, w, nil)
-
-	c1 := &fakeStateClient{name: "c1"}
-	c2 := &fakeStateClient{name: "c2"}
-
-	var wg sync.WaitGroup
-	for i := 0; i < 100; i++ {
-		wg.Add(2)
-		go func() {
-			defer wg.Done()
-			st.SetClientAndModel(c1, ModelSettings{})
-		}()
-		go func() {
-			defer wg.Done()
-			_ = st.Client()
-		}()
-	}
-	wg.Wait()
-
-	got := st.Client()
-	if got != c1 && got != c2 {
-		t.Error("Client() returned unexpected value after concurrent access")
-	}
-	_ = c2
-}
-
 func TestSetModelSettingsGuarded(t *testing.T) {
 	sess1 := session.NewSession("s1", t.TempDir(), "m", "ep")
 	w1 := openTestWriter(t)
@@ -302,7 +206,7 @@ func TestSetModelSettingsGuarded(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_ = st.Model()
+			_ = st.ModelSettings()
 		}()
 	}
 	wg.Wait()

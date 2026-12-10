@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -44,9 +43,8 @@ type app struct {
 	// is no model config yet, or repair is set.
 	needsWizard bool
 	// repair is set when the global settings file is broken: it was backed
-	// up, and the wizard repairs it. repairCurrent holds its values.
-	repair        *tui.WizardRepair
-	repairCurrent map[string]json.RawMessage
+	// up, and the wizard repairs it.
+	repair *tui.WizardRepair
 
 	wl       *guard.Whitelist
 	dl       *guard.Denylist
@@ -105,7 +103,6 @@ func newApp(o appOptions) (*app, error) {
 			return nil, fmt.Errorf("config error: %v\ngohome: could not back up %s: %v", plan.LoadErr, globalPath, err)
 		}
 		a.repair = &tui.WizardRepair{LoadErr: plan.LoadErr, BackupPath: backup}
-		a.repairCurrent, _ = config.ReadObject(globalPath) // nil when not a JSON object
 		slog.Warn("settings failed to load; running the setup wizard", "err", plan.LoadErr, "backup", backup)
 	}
 
@@ -208,15 +205,7 @@ func (a *app) openSession(resume bool) error {
 	}
 	a.writer = w
 	if !a.resumed {
-		w.Emit(session.SessionStart{
-			ID:          a.sess.ID,
-			ParentID:    a.sess.ParentID,
-			CWD:         a.cwd,
-			Model:       a.mc.ModelName,
-			ModelConfig: a.cfgName,
-			Depth:       a.sess.Depth,
-			StartedAt:   a.sess.StartedAt,
-		})
+		w.Emit(a.sess.StartEvent())
 	}
 	return nil
 }
@@ -269,31 +258,30 @@ func newClient(s config.Settings, name string) (common.Client, config.ModelConfi
 
 // activateModel builds the client for model config name in s and makes it
 // the active model in state (/model, and after the setup wizard). It returns
-// the model config and its context window.
-func activateModel(state *agent.SessionState, s config.Settings, name string) (config.ModelConfig, int, error) {
+// the model config.
+func activateModel(state *agent.SessionState, s config.Settings, name string) (config.ModelConfig, error) {
 	client, mc, err := newClient(s, name)
 	if err != nil {
-		return mc, 0, err
+		return mc, err
 	}
-	ctxWin, err := applyModelConfig(state, name, mc, client)
-	return mc, ctxWin, err
+	return mc, applyModelConfig(state, name, mc, client)
 }
 
 // applyModelConfig makes cfg (named name) the active model: it sets the
 // client and the model settings on state. Unset maxTokens gets the startup
 // default; thinking is resolved and checked by config.ResolveThinking. On an
 // invalid config (including a missing contextWindow) it returns an error and
-// leaves state unchanged. It returns the context window.
-func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelConfig, client common.Client) (int, error) {
+// leaves state unchanged.
+func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelConfig, client common.Client) error {
 	thinking, thinkingBudget, err := config.ResolveThinking(name, cfg)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	if err := config.ValidateMaxTokensField(name, cfg); err != nil {
-		return 0, err
+		return err
 	}
 	if cfg.ContextWindow <= 0 {
-		return 0, fmt.Errorf("model config %q: contextWindow is required (the model's context window in tokens)", name)
+		return fmt.Errorf("model config %q: contextWindow is required (the model's context window in tokens)", name)
 	}
 	maxTokens := cfg.MaxTokens
 	if maxTokens <= 0 {
@@ -308,7 +296,7 @@ func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelCo
 		ReasoningEffort: cfg.ReasoningEffort,
 		ContextWindow:   cfg.ContextWindow,
 	})
-	return cfg.ContextWindow, nil
+	return nil
 }
 
 // systemPrompt returns the system prompt for settings s with the
@@ -346,7 +334,7 @@ func (a *app) newAgent(fe agent.Frontend, g *guard.Guard, state *agent.SessionSt
 		CompactCfg: compactConfig(a.settings),
 		Home:       a.home,
 	}
-	ag.RegisterSubagentTool()
+	ag.Tools.Register(tools.NewSubagentTool(ag))
 	return ag
 }
 
@@ -361,10 +349,10 @@ func (a *app) newGuard(fe guard.Frontend) *guard.Guard {
 // repairHint is added to a broken-settings error in headless mode.
 const repairHint = "run gohome without --prompt to repair it with the setup wizard"
 
-// startupDecision is what main does with the settings at start.
+// startupDecision is what newApp does with the settings at start.
 type startupDecision struct {
 	Settings config.Settings
-	// Repair is set when the global settings file is broken: main backs it
+	// Repair is set when the global settings file is broken: newApp backs it
 	// up and runs the setup wizard. Settings then holds the defaults plus
 	// the project file.
 	Repair  bool

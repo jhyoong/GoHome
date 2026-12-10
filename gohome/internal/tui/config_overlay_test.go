@@ -160,13 +160,6 @@ func TestSlashConfig_OpensOverlay(t *testing.T) {
 	}
 }
 
-func TestConfigEditMsg_Type(t *testing.T) {
-	msg := ConfigEditMsg{Scope: "global", Err: nil}
-	if msg.Scope != "global" {
-		t.Errorf("got scope %q, want global", msg.Scope)
-	}
-}
-
 func TestConfigOverlay_WizardAction(t *testing.T) {
 	var editScope string
 	co := NewConfigOverlay(sampleAnnotated(), func() {}, func(scope string) {
@@ -260,8 +253,7 @@ func TestConfigOverlay_SelectionStaysVisible(t *testing.T) {
 }
 
 func TestSlashConfig_SetsMaxHOnOpenAndResize(t *testing.T) {
-	m := New(nil, "")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 20})
+	m := sizedModel(80, 20)
 	m.openConfigOverlayWith(sampleAnnotated())
 	co, ok := m.activeModal.(*ConfigOverlay)
 	if !ok {

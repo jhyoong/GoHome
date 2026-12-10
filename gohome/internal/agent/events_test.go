@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
-	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
 // Compile-time check: Frontend interface is satisfied by fakeFrontend.
@@ -16,10 +15,39 @@ type fakeRecorder struct {
 	events       []Event
 	approval     guard.ApprovalDecision
 	approvalFunc func(context.Context, guard.ApprovalRequest) (guard.ApprovalDecision, error)
-	approvalErr  error
-	userInput    string
-	userInputErr error
 	steerCh      chan string
+}
+
+// count returns how many recorded events have the given kind.
+func (f *fakeRecorder) count(kind EventKind) int {
+	n := 0
+	for _, ev := range f.events {
+		if ev.Kind == kind {
+			n++
+		}
+	}
+	return n
+}
+
+// first returns the first recorded event of the given kind.
+func (f *fakeRecorder) first(kind EventKind) (Event, bool) {
+	for _, ev := range f.events {
+		if ev.Kind == kind {
+			return ev, true
+		}
+	}
+	return Event{}, false
+}
+
+// notices returns the text of every recorded EventNotice.
+func (f *fakeRecorder) notices() []string {
+	var out []string
+	for _, ev := range f.events {
+		if ev.Kind == EventNotice {
+			out = append(out, ev.Notice)
+		}
+	}
+	return out
 }
 
 func (f *fakeRecorder) Emit(_ string, ev Event) {
@@ -30,11 +58,11 @@ func (f *fakeRecorder) RequestApproval(ctx context.Context, req guard.ApprovalRe
 	if f.approvalFunc != nil {
 		return f.approvalFunc(ctx, req)
 	}
-	return f.approval, f.approvalErr
+	return f.approval, nil
 }
 
 func (f *fakeRecorder) AwaitUserInput(_ context.Context) (string, error) {
-	return f.userInput, f.userInputErr
+	return "", nil
 }
 
 func (f *fakeRecorder) SteerCh() <-chan string {
@@ -70,32 +98,5 @@ func TestEventKindConstants(t *testing.T) {
 		if string(tc.kind) != tc.want {
 			t.Errorf("EventKind %v: got %q, want %q", tc.kind, string(tc.kind), tc.want)
 		}
-	}
-}
-
-// TestEventStruct verifies that Event carries the right fields.
-func TestEventStruct(t *testing.T) {
-	usage := &common.Usage{InputTokens: 1, OutputTokens: 2}
-	result := &ToolResult{ToolUseID: "id1", Content: "ok", IsError: false}
-	ev := Event{
-		Kind:       EventTokenDelta,
-		SessionID:  "sess1",
-		TextDelta:  "hello",
-		ToolCallID: "tc1",
-		ToolName:   "read",
-		InputJSON:  `{"path":"/tmp/x"}`,
-		Result:     result,
-		Usage:      usage,
-		StopReason: "end_turn",
-		Err:        nil,
-	}
-	if ev.Kind != EventTokenDelta {
-		t.Errorf("Kind: got %v", ev.Kind)
-	}
-	if ev.Usage != usage {
-		t.Errorf("Usage pointer mismatch")
-	}
-	if ev.Result != result {
-		t.Errorf("Result pointer mismatch")
 	}
 }

@@ -16,9 +16,7 @@ import (
 // NewID returns a random 8-character lowercase base32 session identifier.
 func NewID() string {
 	buf := make([]byte, 5)
-	if _, err := rand.Read(buf); err != nil {
-		panic("session.NewID: crypto/rand failed: " + err.Error())
-	}
+	_, _ = rand.Read(buf) // cannot fail since Go 1.24
 	enc := base32.StdEncoding.WithPadding(base32.NoPadding)
 	return strings.ToLower(enc.EncodeToString(buf))
 }
@@ -33,14 +31,12 @@ type Session struct {
 	History     []common.Message
 	StartedAt   time.Time
 
-	// LastUsage is the usage of the last assistant message, TotalTokens the
-	// sum of all input, output and cache tokens across them, and EndReason
+	// LastUsage is the usage of the last assistant message and EndReason
 	// the reason of the last session_end. EndedAt is the time of the last
 	// session_end (zero if none). Set by Load.
-	LastUsage   common.Usage
-	TotalTokens int
-	EndReason   string
-	EndedAt     time.Time
+	LastUsage common.Usage
+	EndReason string
+	EndedAt   time.Time
 
 	// ParentToolUseID is the ID of the parent's subagent tool_use block that
 	// spawned this session. Empty for top-level sessions.
@@ -75,6 +71,22 @@ func NewSession(id, cwd, model, modelConfig string) *Session {
 		ModelConfig: modelConfig,
 		StartedAt:   time.Now().UTC(),
 		readFiles:   make(map[string]struct{}),
+	}
+}
+
+// StartEvent returns the session_start event that records s at the top of its
+// file.
+func (s *Session) StartEvent() SessionStart {
+	return SessionStart{
+		ID:              s.ID,
+		ParentID:        s.ParentID,
+		ParentToolUseID: s.ParentToolUseID,
+		CWD:             s.cwd,
+		Model:           s.Model,
+		ModelConfig:     s.ModelConfig,
+		Depth:           s.Depth,
+		StartedAt:       s.StartedAt,
+		SystemPrompt:    s.SystemPrompt,
 	}
 }
 

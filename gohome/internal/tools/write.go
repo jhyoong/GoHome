@@ -39,7 +39,6 @@ func (WriteTool) Execute(ctx context.Context, in json.RawMessage) (Result, error
 	if err := json.Unmarshal(in, &inp); err != nil {
 		return Result{IsError: true, Content: "write: invalid input: " + err.Error()}, nil
 	}
-	// A relative path is relative to the current shell folder.
 	inp.Path = ResolvePath(ctx, inp.Path)
 
 	// Verify parent directory exists.

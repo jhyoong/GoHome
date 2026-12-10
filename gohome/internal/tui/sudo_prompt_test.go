@@ -14,26 +14,31 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
-func newSudoTestModel() *Model {
+// sizedModel returns a new Model with a w x h window.
+func sizedModel(w, h int) *Model {
 	m := New(nil, "")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	return m
 }
 
-func sendSudoReq(m *Model, sessionID, command string) chan guard.ApprovalDecision {
+// sendReq sends req to m with a buffered reply channel and returns the channel.
+func sendReq(m *Model, req guard.ApprovalRequest) chan guard.ApprovalDecision {
 	ch := make(chan guard.ApprovalDecision, 1)
-	input, _ := json.Marshal(map[string]string{"command": command})
-	m.Update(ApprovalReqMsg{
-		Req: guard.ApprovalRequest{
-			SessionID:         sessionID,
-			Tool:              "shell",
-			Input:             input,
-			SuggestedPattern:  "^sudo",
-			NeedsSudoPassword: true,
-		},
-		Reply: ch,
-	})
+	m.Update(ApprovalReqMsg{Req: req, Reply: ch})
 	return ch
+}
+
+// jsonInput builds a one-key JSON tool input.
+func jsonInput(key, value string) json.RawMessage {
+	input, _ := json.Marshal(map[string]string{key: value})
+	return input
+}
+
+func sendSudoReq(m *Model, sessionID, command string) chan guard.ApprovalDecision {
+	return sendReq(m, guard.ApprovalRequest{
+		SessionID: sessionID, Tool: "shell", Input: jsonInput("command", command),
+		SuggestedPattern: "^sudo", NeedsSudoPassword: true,
+	})
 }
 
 func pressKey(m *Model, k tea.KeyPressMsg) { m.Update(k) }
@@ -65,7 +70,7 @@ func requireReply(t *testing.T, ch chan guard.ApprovalDecision) guard.ApprovalDe
 }
 
 func TestSudo_AllowOpensPasswordStage(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	ch := sendSudoReq(m, "main", "sudo apt install vim")
 
 	typeRunes(m, "1")
@@ -77,7 +82,7 @@ func TestSudo_AllowOpensPasswordStage(t *testing.T) {
 }
 
 func TestSudo_PasswordStageAcceptsAllKeys(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	ch := sendSudoReq(m, "main", "sudo apt install vim")
 	typeRunes(m, "1")
 
@@ -98,7 +103,7 @@ func TestSudo_PasswordStageAcceptsAllKeys(t *testing.T) {
 }
 
 func TestSudo_PasswordStagePaste(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	ch := sendSudoReq(m, "main", "sudo true")
 	typeRunes(m, "1")
 
@@ -111,7 +116,7 @@ func TestSudo_PasswordStagePaste(t *testing.T) {
 }
 
 func TestSudo_EscReturnsToMenu(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	ch := sendSudoReq(m, "main", "sudo true")
 	typeRunes(m, "1")
 	typeRunes(m, "abc")
@@ -134,7 +139,7 @@ func TestSudo_EscReturnsToMenu(t *testing.T) {
 }
 
 func TestSudo_CtrlCDeniesInPasswordStage(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	ch := sendSudoReq(m, "main", "sudo true")
 	typeRunes(m, "1")
 	typeRunes(m, "secret")
@@ -151,7 +156,7 @@ func TestSudo_CtrlCDeniesInPasswordStage(t *testing.T) {
 }
 
 func TestSudo_EmptyPasswordShowsError(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	ch := sendSudoReq(m, "main", "sudo true")
 	typeRunes(m, "1")
 
@@ -168,7 +173,7 @@ func TestSudo_EmptyPasswordShowsError(t *testing.T) {
 }
 
 func TestSudo_AllowAlwaysKeepsPattern(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	ch := sendSudoReq(m, "main", "sudo true")
 	typeRunes(m, "2")
 	typeRunes(m, "pw")
@@ -187,7 +192,7 @@ func TestSudo_AllowAlwaysKeepsPattern(t *testing.T) {
 }
 
 func TestSudo_ArrowEnterOpensPasswordStage(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	ch := sendSudoReq(m, "main", "sudo true")
 
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter}) // default selection is Allow once
@@ -199,7 +204,7 @@ func TestSudo_ArrowEnterOpensPasswordStage(t *testing.T) {
 }
 
 func TestSudo_PgUpInPasswordStageDoesNotTouchField(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	sendSudoReq(m, "main", "sudo true")
 	typeRunes(m, "1")
 	typeRunes(m, "ab")
@@ -213,7 +218,7 @@ func TestSudo_PgUpInPasswordStageDoesNotTouchField(t *testing.T) {
 }
 
 func TestSudo_DialogRender(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	sendSudoReq(m, "main", "sudo apt install vim")
 
 	menu := StripAnsi(m.View().Content)
@@ -241,7 +246,7 @@ func TestSudo_DialogRender(t *testing.T) {
 }
 
 func TestSudo_DialogShowsSubagentLabel(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	sendSudoReq(m, "sub-1", "sudo true")
 	typeRunes(m, "1")
 
@@ -251,7 +256,7 @@ func TestSudo_DialogShowsSubagentLabel(t *testing.T) {
 }
 
 func TestSudo_DialogShowsError(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	sendSudoReq(m, "main", "sudo true")
 	typeRunes(m, "1")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -296,7 +301,7 @@ func TestSudo_LongCommandWrapsToContentWidth(t *testing.T) {
 	longWords := "sudo echo " + strings.Repeat("abcdefghi ", 40)
 	longSolid := "sudo " + strings.Repeat("x", 400)
 
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	sendSudoReq(m, "main", short)
 	typeRunes(m, "1")
 	// Short command: header + 1 cmd line + blank + password + err + hint + 2 borders.
@@ -305,7 +310,7 @@ func TestSudo_LongCommandWrapsToContentWidth(t *testing.T) {
 	}
 
 	for _, cmd := range []string{longWords, longSolid} {
-		m := newSudoTestModel()
+		m := sizedModel(80, 24)
 		sendSudoReq(m, "main", cmd)
 
 		menu := StripAnsi(m.View().Content)
@@ -328,7 +333,7 @@ func TestSudo_LongCommandWrapsToContentWidth(t *testing.T) {
 }
 
 func TestSudo_LongPasswordStaysOnOneLine(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	sendSudoReq(m, "main", "sudo true")
 	typeRunes(m, "1")
 	before := dialogHeight(t, StripAnsi(m.View().Content))
@@ -377,7 +382,7 @@ func sendToolRoundtrip(m *Model, sessionID, tool, callID, result string) {
 }
 
 func TestSudo_CacheOffAlwaysAsks(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	enterSudoPassword(t, m, "sudo true", "pw")
 
 	ch := sendSudoReq(m, "main", "sudo ls")
@@ -392,7 +397,7 @@ func TestSudo_CacheOffAlwaysAsks(t *testing.T) {
 }
 
 func TestSudo_CacheOnSkipsDialog(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	m.SetSettings(config.Settings{CacheSudoPassword: true})
 	enterSudoPassword(t, m, "sudo true", "pw")
 
@@ -412,7 +417,7 @@ func TestSudo_CacheOnSkipsDialog(t *testing.T) {
 }
 
 func TestSudo_CacheOnAllowAlways(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	m.SetSettings(config.Settings{CacheSudoPassword: true})
 	enterSudoPassword(t, m, "sudo true", "pw")
 
@@ -435,7 +440,7 @@ func TestSudo_CacheOnAllowAlways(t *testing.T) {
 }
 
 func TestSudo_SubagentRejectionClearsCache(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	m.SetSettings(config.Settings{CacheSudoPassword: true})
 	enterSudoPassword(t, m, "sudo true", "pw")
 	m.Update(AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
@@ -460,7 +465,7 @@ func TestSudo_SubagentRejectionClearsCache(t *testing.T) {
 }
 
 func TestSudo_RejectedPasswordClearsCache(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	m.SetSettings(config.Settings{CacheSudoPassword: true})
 	enterSudoPassword(t, m, "sudo true", "wrong")
 
@@ -482,7 +487,7 @@ func TestSudo_RejectedPasswordClearsCache(t *testing.T) {
 }
 
 func TestSudo_NonShellResultKeepsCache(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	m.SetSettings(config.Settings{CacheSudoPassword: true})
 	enterSudoPassword(t, m, "sudo true", "pw")
 
@@ -519,7 +524,7 @@ func TestSudoRejected(t *testing.T) {
 
 // A queued sudo approval must start fresh after the first is resolved.
 func TestSudo_QueuedApprovalStartsFresh(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	ch1 := sendSudoReq(m, "main", "sudo true")
 	ch2 := sendSudoReq(m, "main", "sudo ls")
 
@@ -550,7 +555,7 @@ func TestViewFitsWindowWithApprovals(t *testing.T) {
 	for _, withStrip := range []bool{true, false} {
 		for _, tc := range cases {
 			t.Run(fmt.Sprintf("%s/strip=%v", tc.name, withStrip), func(t *testing.T) {
-				m := newSudoTestModel()
+				m := sizedModel(80, 24)
 				if withStrip {
 					// A running subagent makes the strip visible.
 					m.getOrCreateSession("c1", 1).InFlight = true
@@ -586,24 +591,14 @@ func TestViewFitsWindowWithApprovals(t *testing.T) {
 // sendPasswordOnlyReq sends a request for a whitelisted sudo command, which
 // only needs the password.
 func sendPasswordOnlyReq(m *Model, sessionID, command string) chan guard.ApprovalDecision {
-	ch := make(chan guard.ApprovalDecision, 1)
-	input, _ := json.Marshal(map[string]string{"command": command})
-	m.Update(ApprovalReqMsg{
-		Req: guard.ApprovalRequest{
-			SessionID:         sessionID,
-			Tool:              "shell",
-			Input:             input,
-			Summary:           command,
-			NeedsSudoPassword: true,
-			PasswordOnly:      true,
-		},
-		Reply: ch,
+	return sendReq(m, guard.ApprovalRequest{
+		SessionID: sessionID, Tool: "shell", Input: jsonInput("command", command),
+		Summary: command, NeedsSudoPassword: true, PasswordOnly: true,
 	})
-	return ch
 }
 
 func TestSudoPasswordOnly_OpensDialogAtOnce(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	ch := sendPasswordOnlyReq(m, "main", "sudo apt update")
 
 	requireNoReply(t, ch)
@@ -613,7 +608,7 @@ func TestSudoPasswordOnly_OpensDialogAtOnce(t *testing.T) {
 }
 
 func TestSudoPasswordOnly_EnterReplies(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	ch := sendPasswordOnlyReq(m, "main", "sudo apt update")
 
 	typeRunes(m, "secret")
@@ -629,7 +624,7 @@ func TestSudoPasswordOnly_EnterReplies(t *testing.T) {
 }
 
 func TestSudoPasswordOnly_EscDenies(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	ch := sendPasswordOnlyReq(m, "main", "sudo apt update")
 	typeRunes(m, "abc")
 
@@ -648,7 +643,7 @@ func TestSudoPasswordOnly_EscDenies(t *testing.T) {
 }
 
 func TestSudoPasswordOnly_CacheOnUsesCache(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	m.SetSettings(config.Settings{CacheSudoPassword: true})
 	m.sudoPasswordCache = "pw"
 
@@ -667,7 +662,7 @@ func TestSudoPasswordOnly_CacheOnUsesCache(t *testing.T) {
 }
 
 func TestSudoPasswordOnly_CacheOnEmptyAsksAndCaches(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	m.SetSettings(config.Settings{CacheSudoPassword: true})
 
 	ch := sendPasswordOnlyReq(m, "main", "sudo apt update")
@@ -685,7 +680,7 @@ func TestSudoPasswordOnly_CacheOnEmptyAsksAndCaches(t *testing.T) {
 }
 
 func TestSudoPasswordOnly_DialogHint(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	sendPasswordOnlyReq(m, "main", "sudo apt update")
 	view := StripAnsi(m.View().Content)
 	if !strings.Contains(view, "Enter: run | Esc: deny") {
@@ -695,7 +690,7 @@ func TestSudoPasswordOnly_DialogHint(t *testing.T) {
 		t.Errorf("password-only dialog must not offer Esc: back:\n%s", view)
 	}
 
-	m2 := newSudoTestModel()
+	m2 := sizedModel(80, 24)
 	sendSudoReq(m2, "main", "sudo apt update")
 	typeRunes(m2, "1")
 	if view := StripAnsi(m2.View().Content); !strings.Contains(view, "Enter: run | Esc: back | Ctrl+C: deny") {
@@ -704,7 +699,7 @@ func TestSudoPasswordOnly_DialogHint(t *testing.T) {
 }
 
 func TestSudoPasswordOnly_QueuedOpensInPasswordStage(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	ch1 := sendSudoReq(m, "main", "sudo true")
 	ch2 := sendPasswordOnlyReq(m, "main", "sudo ls")
 
@@ -724,7 +719,7 @@ func TestSudoPasswordOnly_QueuedOpensInPasswordStage(t *testing.T) {
 }
 
 func TestSudoPasswordOnly_QueuedUsesCacheFilledWhileWaiting(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	m.SetSettings(config.Settings{CacheSudoPassword: true})
 	chA := sendSudoReq(m, "main", "sudo true")
 	chB := sendPasswordOnlyReq(m, "main", "sudo ls")
@@ -748,7 +743,7 @@ func TestSudoPasswordOnly_QueuedUsesCacheFilledWhileWaiting(t *testing.T) {
 }
 
 func TestSudoPasswordOnly_TabExpandsFullCommand(t *testing.T) {
-	m := newSudoTestModel()
+	m := sizedModel(80, 24)
 	cmd := "git status;\nsudo chown nobody /etc/passwd\necho one\necho two\necho three"
 	sendPasswordOnlyReq(m, "main", cmd)
 

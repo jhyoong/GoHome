@@ -17,30 +17,23 @@ import (
 // Load reads a JSONL session file and reconstructs the Session metadata and
 // conversation history (Session.History).
 //
-// Event types handled:
-//   - session_start  -> Session metadata (id, cwd, model, modelConfig, depth, parentId, startedAt)
-//   - session_start also records the child's systemPrompt and parentToolUseId
-//   - subagent_resumed -> appends its parentToolUseId to Session.ParentToolUseIDs
-//   - model_change   -> replaces the session's model and modelConfig
-//   - user_message   -> common.Message{Role: RoleUser}
-//   - assistant_message -> common.Message{Role: RoleAssistant}
-//   - tool_result    -> BlockToolResult; consecutive results are merged into
-//     one common.Message{Role: RoleTool}, matching the live agent loop;
-//     its dir field restores the shell folder (the last one wins)
-//   - compaction     -> replaces the history so far
-//   - session_end    -> sets EndReason and EndedAt (from the envelope ts);
-//     the last one wins
-//
-// The usage of each assistant_message sets LastUsage and adds to TotalTokens.
-//
-// Events approval, subagent_spawn, subagent_done are ignored for
-// history reconstruction. subagent_spawn events are counted (except resumed ones) so
-// new child IDs continue the numbering. After replay, any tool_use without a recorded
-// result gets a synthetic error result so the history is valid to resend.
-//
-// A compaction replaces all history before it, so messages before the last
-// compaction are not decoded in full: only their usage and shell folder are
-// read.
+// Rules that are not obvious:
+//   - Consecutive tool_result events are merged into one RoleTool message,
+//     as the live agent loop sends them. The last tool_result dir restores
+//     the shell folder.
+//   - A compaction replaces the history before it. Messages before the last
+//     compaction are not decoded in full: only their usage and shell folder
+//     are read.
+//   - Usage of each assistant_message sets LastUsage.
+//   - session_end sets EndReason and EndedAt (from the envelope ts); the
+//     last one wins. subagent_resumed adds to ParentToolUseIDs.
+//   - subagent_spawn events, except resumed ones, are counted so new child
+//     IDs continue the numbering.
+//   - After replay, a tool_use with no recorded result gets a synthetic
+//     error result so the history is valid to resend.
+//   - A file whose session_start has no startedAt is from an older gohome
+//     version and returns an error.
+//   - Approval and subagent_done events are ignored.
 func Load(path string) (*Session, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -64,7 +57,7 @@ func Load(path string) (*Session, error) {
 	shellDir := ""
 
 	line := -1
-	err = forEachLine(f, func(raw []byte) {
+	err = forEachLine(f, func(raw []byte) bool {
 		line++
 		// replaced is true for lines whose messages a later compaction drops.
 		replaced := line < lastCompaction
@@ -74,14 +67,14 @@ func Load(path string) (*Session, error) {
 			TS   string `json:"ts"`
 		}
 		if err := json.Unmarshal(raw, &envelope); err != nil {
-			return
+			return true
 		}
 
 		switch envelope.Type {
 		case "session_start":
 			var ev SessionStart
 			if err := json.Unmarshal(raw, &ev); err != nil {
-				return
+				return true
 			}
 			sess = NewSession(ev.ID, ev.CWD, ev.Model, ev.ModelConfig)
 			sess.ParentID = ev.ParentID
@@ -91,28 +84,25 @@ func Load(path string) (*Session, error) {
 				sess.ParentToolUseIDs = append(sess.ParentToolUseIDs, ev.ParentToolUseID)
 			}
 			sess.Depth = ev.Depth
-			// Prefer explicit StartedAt field; fall back to envelope ts.
-			if !ev.StartedAt.IsZero() {
-				sess.StartedAt = ev.StartedAt
-			} else if t, err := time.Parse(time.RFC3339, envelope.TS); err == nil {
-				sess.StartedAt = t
-			}
+			// A zero StartedAt means a file from an older gohome version;
+			// Load rejects it after the replay.
+			sess.StartedAt = ev.StartedAt
 
 		case "model_change":
 			var ev ModelChange
 			if sess == nil || json.Unmarshal(raw, &ev) != nil {
-				return
+				return true
 			}
 			sess.Model = ev.Model
 			sess.ModelConfig = ev.ModelConfig
 
 		case "user_message":
 			if replaced {
-				return
+				return true
 			}
 			var ev UserMessage
 			if err := json.Unmarshal(raw, &ev); err != nil {
-				return
+				return true
 			}
 			history = append(history, common.Message{
 				Role:    common.RoleUser,
@@ -125,16 +115,16 @@ func Load(path string) (*Session, error) {
 					Usage *common.Usage `json:"usage"`
 				}
 				if json.Unmarshal(raw, &ev) == nil && ev.Usage != nil && sess != nil {
-					addUsage(sess, *ev.Usage)
+					sess.LastUsage = *ev.Usage
 				}
-				return
+				return true
 			}
 			var ev AssistantMessage
 			if err := json.Unmarshal(raw, &ev); err != nil {
-				return
+				return true
 			}
 			if ev.Usage != nil && sess != nil {
-				addUsage(sess, *ev.Usage)
+				sess.LastUsage = *ev.Usage
 			}
 			history = append(history, common.Message{
 				Role:       common.RoleAssistant,
@@ -150,11 +140,11 @@ func Load(path string) (*Session, error) {
 				if json.Unmarshal(raw, &ev) == nil {
 					shellDir = ev.Dir
 				}
-				return
+				return true
 			}
 			var ev ToolResult
 			if err := json.Unmarshal(raw, &ev); err != nil {
-				return
+				return true
 			}
 			shellDir = ev.Dir
 			blk := common.Block{
@@ -177,7 +167,7 @@ func Load(path string) (*Session, error) {
 		case "session_end":
 			var ev SessionEnd
 			if sess == nil || json.Unmarshal(raw, &ev) != nil {
-				return
+				return true
 			}
 			sess.EndReason = ev.Reason
 			if t, err := time.Parse(time.RFC3339Nano, envelope.TS); err == nil {
@@ -187,25 +177,24 @@ func Load(path string) (*Session, error) {
 		case "subagent_resumed":
 			var ev SubagentResumed
 			if sess == nil || json.Unmarshal(raw, &ev) != nil {
-				return
+				return true
 			}
 			sess.ParentToolUseIDs = append(sess.ParentToolUseIDs, ev.ParentToolUseID)
 
 		case "subagent_spawn":
 			var ev SubagentSpawn
 			if json.Unmarshal(raw, &ev) == nil && ev.Resumed {
-				return
+				return true
 			}
 			spawned++
 
 		case "compaction":
 			var ev Compaction
 			if err := json.Unmarshal(raw, &ev); err != nil {
-				return
+				return true
 			}
 			if len(ev.History) > 0 {
-				history = make([]common.Message, len(ev.History))
-				copy(history, ev.History)
+				history = ev.History
 			} else {
 				history = []common.Message{
 					{
@@ -216,14 +205,17 @@ func Load(path string) (*Session, error) {
 					},
 				}
 			}
-
 		}
+		return true
 	})
 	if err != nil {
 		return nil, fmt.Errorf("session: scan %s: %w", path, err)
 	}
 	if sess == nil {
 		return nil, fmt.Errorf("session: no session_start found in %s", path)
+	}
+	if sess.StartedAt.IsZero() {
+		return nil, fmt.Errorf("session: %s is from an older gohome version (session_start has no startedAt) and cannot be loaded", path)
 	}
 
 	history = repairToolResults(slog.Default(), sess.ID, history)
@@ -236,13 +228,7 @@ func Load(path string) (*Session, error) {
 	return sess, nil
 }
 
-// addUsage records the usage of one assistant message.
-func addUsage(sess *Session, u common.Usage) {
-	sess.LastUsage = u
-	sess.TotalTokens += u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWriteTokens
-}
-
-// compactionPrefix starts every compaction line: encode writes "type" first.
+// compactionPrefix starts every compaction line: EncodeEvent writes "type" first.
 var compactionPrefix = []byte(`{"type":"compaction"`)
 
 // lastCompactionLine returns the index of the last compaction line in r,
@@ -250,28 +236,21 @@ var compactionPrefix = []byte(`{"type":"compaction"`)
 // not decode JSON.
 func lastCompactionLine(r io.Reader) (int, error) {
 	last, line := -1, -1
-	err := forEachLine(r, func(raw []byte) {
+	err := forEachLine(r, func(raw []byte) bool {
 		line++
 		if bytes.HasPrefix(raw, compactionPrefix) {
 			last = line
 		}
+		return true
 	})
 	return last, err
 }
 
-// forEachLine calls fn for every non-empty line in r. Unlike bufio.Scanner it
-// has no line length limit, so large tool results and compaction events are
-// read intact. The slice passed to fn is only valid during the call.
-func forEachLine(r io.Reader, fn func(line []byte)) error {
-	return forEachLineUntil(r, func(line []byte) bool {
-		fn(line)
-		return true
-	})
-}
-
-// forEachLineUntil is forEachLine, but stops reading as soon as fn returns
-// false.
-func forEachLineUntil(r io.Reader, fn func(line []byte) bool) error {
+// forEachLine calls fn for every non-empty line in r, and stops reading as
+// soon as fn returns false. Unlike bufio.Scanner it has no line length limit,
+// so large tool results and compaction events are read intact. The slice
+// passed to fn is only valid during the call.
+func forEachLine(r io.Reader, fn func(line []byte) bool) error {
 	br := bufio.NewReader(r)
 	for {
 		line, err := br.ReadBytes('\n')

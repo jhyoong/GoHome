@@ -150,18 +150,12 @@ func backtickEnd(cmd string, start int) int {
 	return len(cmd)
 }
 
-// isSudoCommandOn is IsSudoCommand for the given GOOS. The shell tool does
-// not feed the sudo password to PowerShell, so nothing counts as sudo on
-// Windows and no password is asked for.
-func isSudoCommandOn(goos, command string) bool {
-	return goos != "windows" && IsSudoCommand(command)
-}
-
 // hostGOOS is the OS the guard decides for; tests override it.
 var hostGOOS = runtime.GOOS
 
 // needsSudoPassword reports whether command needs the sudo password prompt
-// on the current OS.
+// on the current OS. The shell tool does not feed the sudo password to
+// PowerShell, so nothing counts as sudo on Windows and no password is asked for.
 func needsSudoPassword(command string) bool {
-	return isSudoCommandOn(hostGOOS, command)
+	return hostGOOS != "windows" && IsSudoCommand(command)
 }

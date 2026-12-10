@@ -15,7 +15,6 @@ import (
 
 // chunkDelta is the delta object inside a choice.
 type chunkDelta struct {
-	Role             string          `json:"role"`
 	Content          *string         `json:"content"`
 	ReasoningContent *string         `json:"reasoning_content"`
 	Reasoning        *string         `json:"reasoning"`
@@ -26,7 +25,6 @@ type chunkDelta struct {
 type chunkToolCall struct {
 	Index    int    `json:"index"`
 	ID       string `json:"id"`
-	Type     string `json:"type"`
 	Function struct {
 		Name      string `json:"name"`
 		Arguments string `json:"arguments"`
@@ -35,7 +33,6 @@ type chunkToolCall struct {
 
 // chunkChoice is one element of the choices array.
 type chunkChoice struct {
-	Index        int        `json:"index"`
 	Delta        chunkDelta `json:"delta"`
 	FinishReason *string    `json:"finish_reason"`
 }
@@ -98,8 +95,9 @@ type toolState struct {
 // Tool call accumulation:
 //
 //	delta.tool_calls elements are keyed by index; arguments strings are
-//	concatenated. A different non-empty id at a used index starts a new call. When [DONE] is received (or finish_reason=="tool_calls"),
-//	one EventToolCallDone is emitted per accumulated tool call.
+//	concatenated. A different non-empty id at a used index starts a new call.
+//	When [DONE] is received (or the stream ends after a finish_reason), one
+//	EventToolCallDone is emitted per accumulated tool call, in start order.
 //
 // Usage + turn done:
 //
@@ -141,10 +139,11 @@ func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-ch
 			return true
 		}
 
-		// emitToolCalls drains accumulated tool calls in index order.
-		emitToolCalls := func() bool {
+		// turnDone emits the accumulated tool calls in start order, then
+		// EventTurnDone.
+		turnDone := func() {
 			if !finishReasoning() {
-				return false
+				return
 			}
 			for _, ts := range toolOrder {
 				if !send(common.StreamEvent{
@@ -153,16 +152,8 @@ func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-ch
 					ToolName:   ts.name,
 					InputJSON:  string(ts.argsBuf),
 				}) {
-					return false
+					return
 				}
-			}
-			return true
-		}
-
-		// turnDone emits the accumulated tool calls, then EventTurnDone.
-		turnDone := func() {
-			if !emitToolCalls() {
-				return
 			}
 			send(common.StreamEvent{
 				Kind:       common.EventTurnDone,
@@ -263,11 +254,8 @@ func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-ch
 
 				// Text delta: emit only when content is non-nil and non-empty.
 				if delta.Content != nil && *delta.Content != "" {
-					if inReasoning {
-						inReasoning = false
-						if !send(common.StreamEvent{Kind: common.EventThinkingDone}) {
-							return
-						}
+					if !finishReasoning() {
+						return
 					}
 					if !send(common.StreamEvent{
 						Kind:      common.EventTextDelta,

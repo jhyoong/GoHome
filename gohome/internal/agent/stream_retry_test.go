@@ -15,6 +15,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/anthropic"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/openai"
 )
 
@@ -24,79 +25,95 @@ var okEvents = []common.StreamEvent{
 	{Kind: common.EventTurnDone, StopReason: "end_turn"},
 }
 
+var errOverloadedBusy = fmt.Errorf("%w: busy", common.ErrOverloaded)
+
 func TestTurn_EarlyStreamFailuresRetried(t *testing.T) {
-	cases := map[string][]common.StreamEvent{
-		"ended early event":     {{Kind: common.EventError, Err: common.ErrStreamEndedEarly}},
-		"closed with no events": {},
-		"transient error":       {{Kind: common.EventError, Err: common.Transient(errors.New("api_error"))}},
+	cases := []struct {
+		name      string
+		first     []common.StreamEvent
+		noticeHas string
+	}{
+		{"ended early event", []common.StreamEvent{{Kind: common.EventError, Err: common.ErrStreamEndedEarly}}, ""},
+		{"closed with no events", []common.StreamEvent{}, ""},
+		{"transient error", []common.StreamEvent{{Kind: common.EventError, Err: common.Transient(errors.New("api_error"))}}, ""},
+		{"overloaded", []common.StreamEvent{{Kind: common.EventError, Err: errOverloadedBusy}}, "busy"},
 	}
-	for name, first := range cases {
-		t.Run(name, func(t *testing.T) {
-			client := &fakeClient{sequences: [][]common.StreamEvent{first, okEvents}, retry: fixedRetry(1, 0)}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{tc.first, okEvents}, Retry: fixedRetry(1, 0)}
 			fe := &fakeRecorder{}
 			a, sess, _ := newTestAgent(t, client, fe)
 
 			stop, _, err := a.Turn(context.Background(), sess)
-			if err != nil || stop != "end_turn" || client.callCount != 2 {
-				t.Fatalf("stop=%q err=%v calls=%d, want end_turn after 2 calls", stop, err, client.callCount)
+			if err != nil || stop != "end_turn" || len(client.Requests()) != 2 {
+				t.Fatalf("stop=%q err=%v calls=%d, want end_turn after 2 calls", stop, err, len(client.Requests()))
 			}
-			if n, _ := countErrorEvents(fe); n != 0 {
+			if n := fe.count(EventError); n != 0 {
 				t.Errorf("retried error was shown %d times", n)
+			}
+			if tc.noticeHas != "" {
+				notices := fe.notices()
+				if len(notices) != 1 || !strings.HasPrefix(notices[0], "Retry 1/1 in ") || !strings.Contains(notices[0], tc.noticeHas) {
+					t.Errorf("retry notices = %q, want one \"Retry 1/1 in ...: ... %s\"", notices, tc.noticeHas)
+				}
 			}
 		})
 	}
 }
 
-func TestTurn_EarlyStreamFailureAfterContentNotRetried(t *testing.T) {
-	client := &fakeClient{sequences: [][]common.StreamEvent{
-		{
+func TestTurn_NotRetried(t *testing.T) {
+	idle := fmt.Errorf("anthropic: %w: no data received for 5m0s", common.ErrStreamIdle)
+	cases := []struct {
+		name    string
+		first   []common.StreamEvent
+		retries int
+		wantErr error
+	}{
+		{"transient error after content", []common.StreamEvent{
 			{Kind: common.EventTextDelta, TextDelta: "partial"},
 			{Kind: common.EventError, Err: common.Transient(errors.New("api_error"))},
-		},
-		okEvents,
-	}, retry: fixedRetry(1, 0)}
-	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
+		}, 1, common.ErrTransient},
+		{"closed after content", []common.StreamEvent{{Kind: common.EventTextDelta, TextDelta: "partial"}}, 1, common.ErrStreamEndedEarly},
+		{"idle timeout", []common.StreamEvent{{Kind: common.EventError, Err: idle}}, 3, common.ErrStreamIdle},
+		{"overloaded after content", []common.StreamEvent{
+			{Kind: common.EventTextDelta, TextDelta: "partial"},
+			{Kind: common.EventError, Err: errOverloadedBusy},
+		}, 1, common.ErrOverloaded},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{tc.first, okEvents}, Retry: fixedRetry(tc.retries, 0)}
+			a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 
-	if _, _, err := a.Turn(context.Background(), sess); !errors.Is(err, common.ErrTransient) || client.callCount != 1 {
-		t.Fatalf("err=%v calls=%d, want ErrTransient after 1 call", err, client.callCount)
+			if _, _, err := a.Turn(context.Background(), sess); !errors.Is(err, tc.wantErr) || len(client.Requests()) != 1 {
+				t.Fatalf("err=%v calls=%d, want %v after 1 call", err, len(client.Requests()), tc.wantErr)
+			}
+		})
 	}
 }
 
-func TestTurn_ClosedAfterContentNotRetried(t *testing.T) {
-	client := &fakeClient{sequences: [][]common.StreamEvent{
-		{{Kind: common.EventTextDelta, TextDelta: "partial"}},
-		okEvents,
-	}, retry: fixedRetry(1, 0)}
-	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
-
-	if _, _, err := a.Turn(context.Background(), sess); !errors.Is(err, common.ErrStreamEndedEarly) || client.callCount != 1 {
-		t.Fatalf("err=%v calls=%d, want ErrStreamEndedEarly after 1 call", err, client.callCount)
+func TestTurn_RetriesExhausted(t *testing.T) {
+	cases := []struct {
+		name    string
+		events  []common.StreamEvent
+		wantErr error
+	}{
+		{"closed early", []common.StreamEvent{}, common.ErrStreamEndedEarly},
+		{"overloaded", []common.StreamEvent{{Kind: common.EventError, Err: errOverloadedBusy}}, common.ErrOverloaded},
 	}
-}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{tc.events, tc.events}, Retry: fixedRetry(1, 0)}
+			fe := &fakeRecorder{}
+			a, sess, _ := newTestAgent(t, client, fe)
 
-func TestTurn_IdleTimeoutNotRetried(t *testing.T) {
-	idle := fmt.Errorf("anthropic: %w: no data received for 5m0s", common.ErrStreamIdle)
-	client := &fakeClient{sequences: [][]common.StreamEvent{
-		{{Kind: common.EventError, Err: idle}},
-		okEvents,
-	}, retry: fixedRetry(3, 0)}
-	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
-
-	if _, _, err := a.Turn(context.Background(), sess); !errors.Is(err, common.ErrStreamIdle) || client.callCount != 1 {
-		t.Fatalf("err=%v calls=%d, want ErrStreamIdle after 1 call", err, client.callCount)
-	}
-}
-
-func TestTurn_ClosedEarlyRetriesExhausted(t *testing.T) {
-	client := &fakeClient{sequences: [][]common.StreamEvent{{}, {}}, retry: fixedRetry(1, 0)}
-	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, client, fe)
-
-	if _, _, err := a.Turn(context.Background(), sess); !errors.Is(err, common.ErrStreamEndedEarly) || client.callCount != 2 {
-		t.Fatalf("err=%v calls=%d, want ErrStreamEndedEarly after 2 calls", err, client.callCount)
-	}
-	if n, _ := countErrorEvents(fe); n != 1 {
-		t.Errorf("error events = %d, want 1", n)
+			if _, _, err := a.Turn(context.Background(), sess); !errors.Is(err, tc.wantErr) || len(client.Requests()) != 2 {
+				t.Fatalf("err=%v calls=%d, want %v after 2 calls", err, len(client.Requests()), tc.wantErr)
+			}
+			if n := fe.count(EventError); n != 1 {
+				t.Errorf("error events = %d, want 1", n)
+			}
+		})
 	}
 }
 
@@ -175,12 +192,7 @@ func TestTurn_EarlyStreamFailureRetriedOnBothWires(t *testing.T) {
 			if n := atomic.LoadInt32(&count); n != 2 {
 				t.Errorf("requests = %d, want 2", n)
 			}
-			var notices []string
-			for _, ev := range fe.events {
-				if ev.Kind == EventNotice {
-					notices = append(notices, ev.Notice)
-				}
-			}
+			notices := fe.notices()
 			if len(notices) != 1 || !strings.HasPrefix(notices[0], "Retry 1/1 in ") {
 				t.Errorf("notices = %q, want one retry notice", notices)
 			}

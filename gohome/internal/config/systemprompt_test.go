@@ -11,8 +11,8 @@ func TestSystemPromptStringRejected(t *testing.T) {
 	if err == nil {
 		t.Fatal("Load accepted a plain-string systemPrompt")
 	}
-	if !strings.Contains(err.Error(), "plain-string form was removed") {
-		t.Errorf("error = %v, want it to name the removed plain-string form", err)
+	if !strings.Contains(err.Error(), "systemPrompt must be an object") {
+		t.Errorf("error = %v, want the general object error", err)
 	}
 }
 

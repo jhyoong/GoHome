@@ -1,7 +1,8 @@
 package tools
 
 import (
-	"sort"
+	"maps"
+	"slices"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
@@ -29,12 +30,7 @@ func (r *Registry) Get(name string) (Tool, bool) {
 
 // Names returns the sorted list of registered tool names.
 func (r *Registry) Names() []string {
-	names := make([]string, 0, len(r.m))
-	for n := range r.m {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	return names
+	return slices.Sorted(maps.Keys(r.m))
 }
 
 // Schemas returns a common.ToolDef for each registered tool, in sorted name order.
@@ -56,10 +52,7 @@ func (r *Registry) Schemas() []common.ToolDef {
 // The original Registry is not modified.
 func (r *Registry) Without(name string) *Registry {
 	r2 := NewRegistry()
-	for k, v := range r.m {
-		if k != name {
-			r2.m[k] = v
-		}
-	}
+	maps.Copy(r2.m, r.m)
+	delete(r2.m, name)
 	return r2
 }

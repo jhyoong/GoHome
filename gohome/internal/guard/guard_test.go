@@ -45,19 +45,18 @@ func whitelistWith(t *testing.T, tools []string, shell []string) *Whitelist {
 	return wl
 }
 
-func bashCmd(cmd string) json.RawMessage {
+// shellInput builds the JSON input of a shell tool call.
+func shellInput(cmd string) json.RawMessage {
 	b, _ := json.Marshal(map[string]string{"command": cmd})
 	return b
 }
-
-// Task 7.5 tests
 
 func TestCheck_Yolo_NoFrontendCall(t *testing.T) {
 	fe := &fakeFrontend{}
 	g := newTestGuard(emptyWhitelist(t), fe)
 	g.SetYolo(true)
 
-	dec, err := g.Check(context.Background(), "sess1", "shell", bashCmd("rm -rf /"))
+	dec, err := g.Check(context.Background(), "sess1", "shell", shellInput("rm -rf /"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -128,7 +127,7 @@ func TestCheck_AllowAlways(t *testing.T) {
 	}
 	g := NewGuard(wl, fe, nil)
 
-	dec, err := g.Check(context.Background(), "sess1", "shell", bashCmd("git status"))
+	dec, err := g.Check(context.Background(), "sess1", "shell", shellInput("git status"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -142,7 +141,7 @@ func TestCheck_AllowAlways(t *testing.T) {
 	// Pattern should now be persisted; a second call should be whitelisted.
 	fe2 := &fakeFrontend{}
 	g2 := NewGuard(wl, fe2, nil)
-	dec2, err := g2.Check(context.Background(), "sess1", "shell", bashCmd("git status"))
+	dec2, err := g2.Check(context.Background(), "sess1", "shell", shellInput("git status"))
 	if err != nil {
 		t.Fatalf("unexpected error on second call: %v", err)
 	}
@@ -179,7 +178,7 @@ func TestCheck_AllowAlways_SavedPattern(t *testing.T) {
 	}
 	g := NewGuard(wl, fe, nil)
 
-	dec, err := g.Check(context.Background(), "sess1", "shell", bashCmd("git log"))
+	dec, err := g.Check(context.Background(), "sess1", "shell", shellInput("git log"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -200,7 +199,7 @@ func TestCheck_Deny(t *testing.T) {
 	}
 	g := newTestGuard(emptyWhitelist(t), fe)
 
-	dec, err := g.Check(context.Background(), "sess1", "shell", bashCmd("rm -rf /"))
+	dec, err := g.Check(context.Background(), "sess1", "shell", shellInput("rm -rf /"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -221,7 +220,7 @@ func TestCheck_DenySteer(t *testing.T) {
 	}
 	g := newTestGuard(emptyWhitelist(t), fe)
 
-	dec, err := g.Check(context.Background(), "sess1", "shell", bashCmd("rm -rf /"))
+	dec, err := g.Check(context.Background(), "sess1", "shell", shellInput("rm -rf /"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -243,7 +242,7 @@ func TestCheck_SudoCommand_SetsNeedsSudoPassword(t *testing.T) {
 	}
 	g := newTestGuard(emptyWhitelist(t), fe)
 
-	_, _ = g.Check(context.Background(), "sess1", "shell", bashCmd("sudo apt install vim"))
+	_, _ = g.Check(context.Background(), "sess1", "shell", shellInput("sudo apt install vim"))
 	if !fe.lastReq.NeedsSudoPassword {
 		t.Error("expected NeedsSudoPassword=true for sudo command")
 	}
@@ -255,7 +254,7 @@ func TestCheck_NonSudoCommand_DoesNotSetNeedsSudoPassword(t *testing.T) {
 	}
 	g := newTestGuard(emptyWhitelist(t), fe)
 
-	_, _ = g.Check(context.Background(), "sess1", "shell", bashCmd("ls -la"))
+	_, _ = g.Check(context.Background(), "sess1", "shell", shellInput("ls -la"))
 	if fe.lastReq.NeedsSudoPassword {
 		t.Error("expected NeedsSudoPassword=false for non-sudo command")
 	}
@@ -268,7 +267,7 @@ func TestCheck_SudoPassword_ThreadedToDecision(t *testing.T) {
 	}
 	g := newTestGuard(emptyWhitelist(t), fe)
 
-	dec, err := g.Check(context.Background(), "sess1", "shell", bashCmd("sudo apt install vim"))
+	dec, err := g.Check(context.Background(), "sess1", "shell", shellInput("sudo apt install vim"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -288,28 +287,6 @@ func TestDecision_DenyInfo_Field(t *testing.T) {
 	}
 }
 
-func TestCheck_ApprovalRequest_Summary(t *testing.T) {
-	fe := &fakeFrontend{
-		response: ApprovalDecision{Outcome: AllowOnce},
-	}
-	g := newTestGuard(emptyWhitelist(t), fe)
-
-	// For shell, summary should be the command.
-	_, _ = g.Check(context.Background(), "sess1", "shell", bashCmd("git status"))
-	if fe.lastReq.Summary != "git status" {
-		t.Errorf("shell summary: got %q, want %q", fe.lastReq.Summary, "git status")
-	}
-
-	fe2 := &fakeFrontend{
-		response: ApprovalDecision{Outcome: AllowOnce},
-	}
-	g2 := newTestGuard(emptyWhitelist(t), fe2)
-	_, _ = g2.Check(context.Background(), "sess1", "write", json.RawMessage(`{}`))
-	if fe2.lastReq.Summary != "write" {
-		t.Errorf("non-shell summary: got %q, want %q", fe2.lastReq.Summary, "write")
-	}
-}
-
 func TestCheck_Denylist_BlocksBeforeYolo(t *testing.T) {
 	fe := &fakeFrontend{}
 	dl, _ := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
@@ -317,7 +294,7 @@ func TestCheck_Denylist_BlocksBeforeYolo(t *testing.T) {
 	g := NewGuard(wl, fe, dl)
 	g.SetYolo(true)
 
-	dec, err := g.Check(context.Background(), "sess1", "shell", bashCmd("rm -rf /"))
+	dec, err := g.Check(context.Background(), "sess1", "shell", shellInput("rm -rf /"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -341,7 +318,7 @@ func TestCheck_Denylist_BlocksBeforeWhitelist(t *testing.T) {
 	wl := whitelistWith(t, nil, []string{"^rm"})
 	g := NewGuard(wl, fe, dl)
 
-	dec, err := g.Check(context.Background(), "sess1", "shell", bashCmd("rm -rf /"))
+	dec, err := g.Check(context.Background(), "sess1", "shell", shellInput("rm -rf /"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -359,7 +336,7 @@ func TestCheck_Denylist_NonMatchingCommand_PassesThrough(t *testing.T) {
 	wl := emptyWhitelist(t)
 	g := NewGuard(wl, fe, dl)
 
-	dec, err := g.Check(context.Background(), "sess1", "shell", bashCmd("ls -la"))
+	dec, err := g.Check(context.Background(), "sess1", "shell", shellInput("ls -la"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -388,7 +365,7 @@ func TestCheck_Denylist_Nil_NoEffect(t *testing.T) {
 	wl := emptyWhitelist(t)
 	g := NewGuard(wl, fe, nil)
 
-	dec, err := g.Check(context.Background(), "sess1", "shell", bashCmd("rm -rf /"))
+	dec, err := g.Check(context.Background(), "sess1", "shell", shellInput("rm -rf /"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -402,7 +379,7 @@ func TestCheck_WhitelistedSudo_AsksPasswordOnly(t *testing.T) {
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce, SudoPassword: "pw"}}
 	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo apt"}), fe)
 
-	dec, err := g.Check(context.Background(), "sess1", "shell", bashCmd("sudo apt update"))
+	dec, err := g.Check(context.Background(), "sess1", "shell", shellInput("sudo apt update"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -427,7 +404,7 @@ func TestCheck_WhitelistedSudo_DenyBlocks(t *testing.T) {
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}
 	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo apt"}), fe)
 
-	dec, err := g.Check(context.Background(), "sess1", "shell", bashCmd("sudo apt update"))
+	dec, err := g.Check(context.Background(), "sess1", "shell", shellInput("sudo apt update"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -441,7 +418,7 @@ func TestCheck_WhitelistedSudo_FrontendError(t *testing.T) {
 	fe := &fakeFrontend{err: context.Canceled}
 	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo apt"}), fe)
 
-	if _, err := g.Check(context.Background(), "sess1", "shell", bashCmd("sudo true")); err == nil {
+	if _, err := g.Check(context.Background(), "sess1", "shell", shellInput("sudo apt update")); err == nil {
 		t.Error("expected frontend error to propagate")
 	}
 }
@@ -450,7 +427,7 @@ func TestCheck_WhitelistedShellNonSudo_NoFrontendCall(t *testing.T) {
 	fe := &fakeFrontend{}
 	g := newTestGuard(whitelistWith(t, nil, []string{"^ls"}), fe)
 
-	dec, err := g.Check(context.Background(), "sess1", "shell", bashCmd("ls -la"))
+	dec, err := g.Check(context.Background(), "sess1", "shell", shellInput("ls -la"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -468,7 +445,7 @@ func TestCheck_YoloSudo_AsksPasswordOnly(t *testing.T) {
 	g := newTestGuard(emptyWhitelist(t), fe)
 	g.SetYolo(true)
 
-	dec, err := g.Check(context.Background(), "sess1", "shell", bashCmd("sudo ls"))
+	dec, err := g.Check(context.Background(), "sess1", "shell", shellInput("sudo ls"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -486,7 +463,7 @@ func TestCheck_YoloSudo_DenyBlocks(t *testing.T) {
 	g := newTestGuard(emptyWhitelist(t), fe)
 	g.SetYolo(true)
 
-	dec, err := g.Check(context.Background(), "sess1", "shell", bashCmd("sudo ls"))
+	dec, err := g.Check(context.Background(), "sess1", "shell", shellInput("sudo ls"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -507,7 +484,7 @@ func TestCheck_WhitelistedSudo_AllowAlwaysAddsNothing(t *testing.T) {
 	}}
 	g := NewGuard(wl, fe, nil)
 
-	dec, err := g.Check(context.Background(), "sess1", "shell", bashCmd("sudo apt update"))
+	dec, err := g.Check(context.Background(), "sess1", "shell", shellInput("sudo apt update"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -524,7 +501,7 @@ func TestCheck_WhitelistedSudo_NoSuggestedPattern(t *testing.T) {
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce, SudoPassword: "pw"}}
 	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo apt"}), fe)
 
-	if _, err := g.Check(context.Background(), "sess1", "shell", bashCmd("sudo apt update")); err != nil {
+	if _, err := g.Check(context.Background(), "sess1", "shell", shellInput("sudo apt update")); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if fe.lastReq.SuggestedPattern != "" {
@@ -540,7 +517,7 @@ func TestCheck_ChainedSudoAfterWhitelisted_FullPrompt(t *testing.T) {
 	g := newTestGuard(whitelistWith(t, nil, []string{"^git status"}), fe)
 
 	dec, err := g.Check(context.Background(), "sess1", "shell",
-		bashCmd("git status; sudo chown nobody /etc/passwd"))
+		shellInput("git status; sudo chown nobody /etc/passwd"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -568,14 +545,14 @@ func TestCheck_SudoOnWindows_NoPasswordPrompt(t *testing.T) {
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce}}
 	g := newTestGuard(emptyWhitelist(t), fe)
 
-	_, _ = g.Check(context.Background(), "sess1", "shell", bashCmd("sudo ls"))
+	_, _ = g.Check(context.Background(), "sess1", "shell", shellInput("sudo ls"))
 	if fe.lastReq.NeedsSudoPassword {
 		t.Error("NeedsSudoPassword must be false on Windows")
 	}
 
 	fe2 := &fakeFrontend{}
 	g2 := newTestGuard(whitelistWith(t, nil, []string{"^sudo ls"}), fe2)
-	if _, err := g2.Check(context.Background(), "sess1", "shell", bashCmd("sudo ls")); err != nil {
+	if _, err := g2.Check(context.Background(), "sess1", "shell", shellInput("sudo ls")); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if fe2.called {
@@ -602,7 +579,7 @@ func TestSummaryFor_WebTools(t *testing.T) {
 func TestCheckDenyContinue(t *testing.T) {
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: DenyContinue}}
 	g := newTestGuard(emptyWhitelist(t), fe)
-	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("ls"))
+	dec, err := g.Check(context.Background(), "s", "shell", shellInput("ls"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -614,7 +591,7 @@ func TestCheckDenyContinue(t *testing.T) {
 func TestCheckRefuse(t *testing.T) {
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Refuse, Message: "nope"}}
 	g := newTestGuard(emptyWhitelist(t), fe)
-	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("ls"))
+	dec, err := g.Check(context.Background(), "s", "shell", shellInput("ls"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -626,7 +603,7 @@ func TestCheckRefuse(t *testing.T) {
 func TestCheckDenylistIsRefused(t *testing.T) {
 	dl, _ := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
 	g := NewGuard(emptyWhitelist(t), &fakeFrontend{}, dl)
-	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("rm -rf /"))
+	dec, err := g.Check(context.Background(), "s", "shell", shellInput("rm -rf /"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -636,9 +613,10 @@ func TestCheckDenylistIsRefused(t *testing.T) {
 }
 
 func TestCheckSudoPasswordOnlyRefuse(t *testing.T) {
+	withGOOS(t, "linux")
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Refuse, Message: "no sudo"}}
 	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo apt"}), fe)
-	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("sudo ls"))
+	dec, err := g.Check(context.Background(), "s", "shell", shellInput("sudo apt update"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -651,7 +629,7 @@ func TestCheckSetsSummaryAndToolUseID(t *testing.T) {
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce}}
 	g := newTestGuard(emptyWhitelist(t), fe)
 	ctx := tools.WithToolUseID(context.Background(), "tu1")
-	dec, err := g.Check(ctx, "s", "shell", bashCmd("ls -la"))
+	dec, err := g.Check(ctx, "s", "shell", shellInput("ls -la"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -681,7 +659,7 @@ func TestCheckSudoPasswordOnlyDenyContinue(t *testing.T) {
 	withGOOS(t, "linux")
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: DenyContinue}}
 	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo apt"}), fe)
-	dec, err := g.Check(context.Background(), "s", "shell", bashCmd("sudo apt install x"))
+	dec, err := g.Check(context.Background(), "s", "shell", shellInput("sudo apt install x"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -693,16 +671,27 @@ func TestCheckSudoPasswordOnlyDenyContinue(t *testing.T) {
 	}
 }
 
-func TestCheck_Summary_FileToolsUsePath(t *testing.T) {
-	for _, tool := range []string{"read", "write", "edit"} {
+func TestCheck_Summary(t *testing.T) {
+	tests := []struct {
+		tool  string
+		input json.RawMessage
+		want  string
+	}{
+		{"shell", shellInput("git status"), "git status"},
+		{"write", json.RawMessage(`{}`), "write"},
+		{"read", json.RawMessage(`{"path":"a/b.txt"}`), "a/b.txt"},
+		{"write", json.RawMessage(`{"path":"a/b.txt"}`), "a/b.txt"},
+		{"edit", json.RawMessage(`{"path":"a/b.txt"}`), "a/b.txt"},
+	}
+	for _, tt := range tests {
 		fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}
 		g := newTestGuard(emptyWhitelist(t), fe)
-		dec, _ := g.Check(context.Background(), "sess1", tool, json.RawMessage(`{"path":"a/b.txt"}`))
-		if dec.Summary != "a/b.txt" {
-			t.Errorf("%s decision summary: got %q, want %q", tool, dec.Summary, "a/b.txt")
+		dec, _ := g.Check(context.Background(), "sess1", tt.tool, tt.input)
+		if dec.Summary != tt.want {
+			t.Errorf("%s %s decision summary: got %q, want %q", tt.tool, tt.input, dec.Summary, tt.want)
 		}
-		if fe.lastReq.Summary != "a/b.txt" {
-			t.Errorf("%s request summary: got %q, want %q", tool, fe.lastReq.Summary, "a/b.txt")
+		if fe.lastReq.Summary != tt.want {
+			t.Errorf("%s %s request summary: got %q, want %q", tt.tool, tt.input, fe.lastReq.Summary, tt.want)
 		}
 	}
 }

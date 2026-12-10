@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"regexp"
 	"regexp/syntax"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -41,11 +42,7 @@ func Compile(global, project WhitelistFile, projectPath string) (*Whitelist, err
 	}
 
 	// Merge shell patterns (global then project).
-	allPatterns := make([]string, 0, len(global.Shell)+len(project.Shell))
-	allPatterns = append(allPatterns, global.Shell...)
-	allPatterns = append(allPatterns, project.Shell...)
-
-	for _, pat := range allPatterns {
+	for _, pat := range slices.Concat(global.Shell, project.Shell) {
 		warn, err := ValidatePattern(pat)
 		if err != nil {
 			slog.Warn("guard: skipping shell pattern", "pattern", pat, "error", err)
@@ -62,7 +59,7 @@ func Compile(global, project WhitelistFile, projectPath string) (*Whitelist, err
 		wl.shell = append(wl.shell, re)
 	}
 
-	for _, rule := range append(append([]string(nil), global.WebFetchHosts...), project.WebFetchHosts...) {
+	for _, rule := range slices.Concat(global.WebFetchHosts, project.WebFetchHosts) {
 		host, err := NormalizeHost(rule)
 		if err != nil {
 			slog.Warn("guard: skipping web_fetch host", "host", rule, "error", err)

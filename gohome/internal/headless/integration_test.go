@@ -12,60 +12,47 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/headless"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// fakeClient is a minimal common.Client that returns a canned response.
-type fakeClient struct {
-	response string
-}
+// newTestAgent builds an agent that answers "Hello!" to every message, with
+// yolo on and a session file in a temp dir.
+func newTestAgent(t *testing.T, fe *headless.Frontend, id string) (*agent.Agent, *session.Session) {
+	t.Helper()
+	dir := t.TempDir()
+	sess := session.NewSession(id, dir, "fake-model", "fake")
+	writer := sessiontest.OpenWriter(t, filepath.Join(dir, "test.jsonl"))
 
-func (c *fakeClient) Stream(_ context.Context, _ common.Request) (<-chan common.StreamEvent, error) {
-	ch := make(chan common.StreamEvent, 3)
-	ch <- common.StreamEvent{Kind: common.EventTextDelta, TextDelta: c.response}
-	ch <- common.StreamEvent{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: &common.Usage{InputTokens: 10, OutputTokens: 5}}
-	close(ch)
-	return ch, nil
+	wl, _ := guard.LoadWhitelist("", "")
+	g := guard.NewGuard(wl, fe, nil)
+	g.SetYolo(true)
+
+	client := &llmtest.Client{Events: []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "Hello!"},
+		{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: &common.Usage{InputTokens: 10, OutputTokens: 5}},
+	}}
+	return &agent.Agent{
+		Tools:    tools.NewRegistry(),
+		Guard:    g,
+		Frontend: fe,
+		State:    agent.NewSessionState(sess, writer, client),
+		Prompt:   sysprompt.Prompt{Identity: "You are a test agent."},
+	}, sess
 }
 
 func TestHeadless_EndToEnd(t *testing.T) {
 	var buf bytes.Buffer
 	fe := headless.NewFrontend(false, &buf, headless.Options{Policy: headless.PolicyYolo})
 
-	client := &fakeClient{response: "Hello!"}
-	dir := t.TempDir()
-	sess := session.NewSession("test-id", dir, "fake-model", "fake")
-	writerPath := filepath.Join(dir, "test.jsonl")
-	writer, err := session.OpenWriter(writerPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = writer.Close() }()
+	a, sess := newTestAgent(t, fe, "test-id")
 
-	wl, _ := guard.LoadWhitelist("", "")
-	g := guard.NewGuard(wl, fe, nil)
-	g.SetYolo(true)
+	a.AddUserMessage(sess, "say hello")
 
-	registry := tools.NewRegistry()
-	state := agent.NewSessionState(sess, writer, client)
-
-	a := &agent.Agent{
-		Tools:    registry,
-		Guard:    g,
-		Frontend: fe,
-		State:    state,
-		Prompt:   sysprompt.Prompt{Identity: "You are a test agent."},
-	}
-
-	sess.History = append(sess.History, common.Message{
-		Role:    common.RoleUser,
-		Content: []common.Block{{Kind: common.BlockText, Text: "say hello"}},
-	})
-
-	err = a.Run(context.Background(), sess)
-	if err != nil {
+	if err := a.Run(context.Background(), sess); err != nil {
 		t.Fatalf("agent.Run failed: %v", err)
 	}
 
@@ -84,30 +71,7 @@ func TestHeadless_Interactive_MultiTurn(t *testing.T) {
 	var buf bytes.Buffer
 	fe := headless.NewInteractiveFrontend(input, true, &buf, headless.Options{Policy: headless.PolicyYolo})
 
-	client := &fakeClient{response: "Hello!"}
-	dir := t.TempDir()
-	sess := session.NewSession("test-interactive", dir, "fake-model", "fake")
-	writerPath := filepath.Join(dir, "test.jsonl")
-	writer, err := session.OpenWriter(writerPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = writer.Close() }()
-
-	wl, _ := guard.LoadWhitelist("", "")
-	g := guard.NewGuard(wl, fe, nil)
-	g.SetYolo(true)
-
-	registry := tools.NewRegistry()
-	state := agent.NewSessionState(sess, writer, client)
-
-	a := &agent.Agent{
-		Tools:    registry,
-		Guard:    g,
-		Frontend: fe,
-		State:    state,
-		Prompt:   sysprompt.Prompt{Identity: "You are a test agent."},
-	}
+	a, sess := newTestAgent(t, fe, "test-interactive")
 
 	ctx := context.Background()
 	turnCount := 0
@@ -118,15 +82,8 @@ func TestHeadless_Interactive_MultiTurn(t *testing.T) {
 			loopErr = inputErr
 			break
 		}
-		sess.History = append(sess.History, common.Message{
-			Role:    common.RoleUser,
-			Content: []common.Block{{Kind: common.BlockText, Text: text}},
-		})
-		writer.Emit(session.UserMessage{
-			Content: []common.Block{{Kind: common.BlockText, Text: text}},
-		})
+		a.AddUserMessage(sess, text)
 		runErr := a.Run(ctx, sess)
-		writer.Emit(session.TurnDone{SessionID: sess.ID})
 		if runErr != nil {
 			t.Fatalf("agent.Run failed on turn %d: %v", turnCount+1, runErr)
 		}

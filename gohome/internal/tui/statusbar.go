@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"strings"
@@ -46,13 +47,7 @@ func (m *Model) statusBar() string {
 		return ""
 	}
 
-	modelDisplay := m.configName
-	if modelDisplay == "" {
-		modelDisplay = m.modelName
-	}
-	if modelDisplay == "" {
-		modelDisplay = "?"
-	}
+	modelDisplay := cmp.Or(m.configName, m.modelName, "?")
 	if m.modelName != "" && m.configName != "" && m.modelName != m.configName {
 		modelDisplay = m.configName + " (" + m.modelName + ")"
 	}
@@ -64,16 +59,10 @@ func (m *Model) statusBar() string {
 
 	pct := 0
 	if total > 0 {
-		pct = int(float64(used) / float64(total) * 100)
-		if pct > 100 {
-			pct = 100
-		}
+		pct = min(int(float64(used)/float64(total)*100), 100)
 	}
 
-	project := m.projectDir
-	if project == "" {
-		project = m.focused
-	}
+	project := cmp.Or(m.projectDir, m.focused)
 	if m.gitBranch != "" {
 		project += " (" + m.gitBranch + ")"
 	}
@@ -124,10 +113,7 @@ func (m *Model) statusBar() string {
 	line := fitStatusLeft(project, cwdDisplay, modelDisplay, tokens+tags, avail)
 
 	if right != "" {
-		gap := m.winW - VisualWidth(line) - rightW
-		if gap < 1 {
-			gap = 1
-		}
+		gap := max(m.winW-VisualWidth(line)-rightW, 1)
 		line += fmt.Sprintf("%*s%s", gap, "", right)
 	}
 	if m.winW > 0 {

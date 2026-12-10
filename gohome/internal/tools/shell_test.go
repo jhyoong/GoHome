@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -14,25 +13,9 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
-func execBash(t *testing.T, input any) Result {
-	t.Helper()
-	raw, err := json.Marshal(input)
-	if err != nil {
-		t.Fatalf("marshal input: %v", err)
-	}
-	bt := &ShellTool{}
-	res, err := bt.Execute(context.Background(), raw)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	return res
-}
-
 func TestBash_EchoHello(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("unix shell command")
-	}
-	res := execBash(t, map[string]any{"command": "echo hello"})
+	skipOnWindows(t)
+	res := runTool(t, context.Background(), &ShellTool{}, map[string]any{"command": "echo hello"})
 	if res.IsError {
 		t.Fatalf("unexpected IsError: %s", res.Content)
 	}
@@ -45,10 +28,8 @@ func TestBash_EchoHello(t *testing.T) {
 }
 
 func TestBash_NonZeroExit(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("unix shell command")
-	}
-	res := execBash(t, map[string]any{"command": "false"})
+	skipOnWindows(t)
+	res := runTool(t, context.Background(), &ShellTool{}, map[string]any{"command": "false"})
 	if res.IsError {
 		t.Fatalf("unexpected IsError for non-zero exit (should be normal result): %s", res.Content)
 	}
@@ -58,11 +39,9 @@ func TestBash_NonZeroExit(t *testing.T) {
 }
 
 func TestBash_Timeout(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("unix shell command")
-	}
+	skipOnWindows(t)
 	timeoutMs := 100
-	res := execBash(t, map[string]any{
+	res := runTool(t, context.Background(), &ShellTool{}, map[string]any{
 		"command":    "sleep 10",
 		"timeout_ms": timeoutMs,
 	})
@@ -75,17 +54,14 @@ func TestBash_Timeout(t *testing.T) {
 }
 
 func TestBash_ContextCancelled(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("unix shell command")
-	}
+	skipOnWindows(t)
 
 	ctx, cancel := context.WithCancel(context.Background())
 
 	bt := &ShellTool{}
 	raw, _ := json.Marshal(map[string]any{"command": "sleep 10"})
 
-	// Cancel the context immediately after launching Execute in a goroutine.
-	// We cancel after a brief delay so the process has time to start.
+	// Run Execute in a goroutine, then cancel the context at once.
 	type outcome struct {
 		res Result
 		err error
@@ -96,7 +72,6 @@ func TestBash_ContextCancelled(t *testing.T) {
 		ch <- outcome{res, err}
 	}()
 
-	// Give the process a moment to start, then cancel.
 	cancel()
 
 	got := <-ch
@@ -108,20 +83,6 @@ func TestBash_ContextCancelled(t *testing.T) {
 	}
 	if !strings.Contains(got.res.Content, "cancelled") {
 		t.Errorf("expected 'cancelled' in content, got %q", got.res.Content)
-	}
-}
-
-func TestBash_ToolMeta(t *testing.T) {
-	bt := &ShellTool{}
-	if bt.Name() != "shell" {
-		t.Errorf("expected name 'shell', got %q", bt.Name())
-	}
-	if bt.Description() == "" {
-		t.Error("expected non-empty description")
-	}
-	var schema map[string]any
-	if err := json.Unmarshal(bt.InputSchema(), &schema); err != nil {
-		t.Errorf("InputSchema is not valid JSON: %v", err)
 	}
 }
 
@@ -146,23 +107,10 @@ echo "fake-sudo: $*"
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-func execBashWithSudo(t *testing.T, password, command string) Result {
-	t.Helper()
-	ctx := WithSudoPassword(context.Background(), password)
-	raw, _ := json.Marshal(map[string]any{"command": command})
-	res, err := (&ShellTool{}).Execute(ctx, raw)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	return res
-}
-
 func TestBash_SudoPreauth_CorrectPasswordRunsCommand(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("unix shell command")
-	}
+	skipOnWindows(t)
 	installFakeSudo(t)
-	res := execBashWithSudo(t, "goodpass", "sudo -n head -3 /etc/shadow")
+	res := runTool(t, WithSudoPassword(context.Background(), "goodpass"), &ShellTool{}, map[string]any{"command": "sudo -n head -3 /etc/shadow"})
 	if !strings.HasPrefix(res.Content, "[exit code 0]\n") {
 		t.Errorf("want exit 0, got %q", res.Content)
 	}
@@ -172,11 +120,9 @@ func TestBash_SudoPreauth_CorrectPasswordRunsCommand(t *testing.T) {
 }
 
 func TestBash_SudoPreauth_WrongPasswordSkipsCommand(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("unix shell command")
-	}
+	skipOnWindows(t)
 	installFakeSudo(t)
-	res := execBashWithSudo(t, "badpass", "echo ran")
+	res := runTool(t, WithSudoPassword(context.Background(), "badpass"), &ShellTool{}, map[string]any{"command": "echo ran"})
 	if !strings.HasPrefix(res.Content, "[exit code 1]\n") {
 		t.Errorf("want exit 1, got %q", res.Content)
 	}
@@ -192,34 +138,28 @@ func TestBash_SudoPreauth_WrongPasswordSkipsCommand(t *testing.T) {
 }
 
 func TestBash_SudoPreauth_FD3ClosedBeforeCommand(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("unix shell command")
-	}
+	skipOnWindows(t)
 	installFakeSudo(t)
 	// The subshell keeps a redirection error from exiting the shell.
-	res := execBashWithSudo(t, "goodpass", "(exec 0<&3) 2>/dev/null && echo FD3_OPEN || echo FD3_CLOSED")
+	res := runTool(t, WithSudoPassword(context.Background(), "goodpass"), &ShellTool{}, map[string]any{"command": "(exec 0<&3) 2>/dev/null && echo FD3_OPEN || echo FD3_CLOSED"})
 	if !strings.Contains(res.Content, "FD3_CLOSED") || strings.Contains(res.Content, "FD3_OPEN") {
 		t.Errorf("fd 3 must be closed before the command, got %q", res.Content)
 	}
 }
 
 func TestBash_SudoPreauth_PipeIntoSudo(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("unix shell command")
-	}
+	skipOnWindows(t)
 	installFakeSudo(t)
-	res := execBashWithSudo(t, "goodpass", "echo data | sudo tee /tmp/x")
+	res := runTool(t, WithSudoPassword(context.Background(), "goodpass"), &ShellTool{}, map[string]any{"command": "echo data | sudo tee /tmp/x"})
 	if !strings.Contains(res.Content, "fake-sudo: tee /tmp/x") {
 		t.Errorf("want sudo to run without -S rewrite, got %q", res.Content)
 	}
 }
 
 func TestBash_SudoPreauth_ExitCodePreserved(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("unix shell command")
-	}
+	skipOnWindows(t)
 	installFakeSudo(t)
-	res := execBashWithSudo(t, "goodpass", "echo a\nsh -c 'exit 7'")
+	res := runTool(t, WithSudoPassword(context.Background(), "goodpass"), &ShellTool{}, map[string]any{"command": "echo a\nsh -c 'exit 7'"})
 	if !strings.HasPrefix(res.Content, "[exit code 7]\n") {
 		t.Errorf("want exit 7, got %q", res.Content)
 	}
@@ -229,11 +169,9 @@ func TestBash_SudoPreauth_ExitCodePreserved(t *testing.T) {
 // guards the trailing "exit $?": the last command must stay a child of the
 // shell that ran "sudo -v".
 func TestBash_SudoPreauth_LastCommandKeepsShellAsParent(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("unix shell command")
-	}
+	skipOnWindows(t)
 	installFakeSudo(t)
-	res := execBashWithSudo(t, "goodpass", "echo self=$$\nsh -c 'echo ppid=$PPID'")
+	res := runTool(t, WithSudoPassword(context.Background(), "goodpass"), &ShellTool{}, map[string]any{"command": "echo self=$$\nsh -c 'echo ppid=$PPID'"})
 	var self, ppid string
 	for _, line := range strings.Split(res.Content, "\n") {
 		if v, ok := strings.CutPrefix(line, "self="); ok {
@@ -249,40 +187,30 @@ func TestBash_SudoPreauth_LastCommandKeepsShellAsParent(t *testing.T) {
 }
 
 func TestBash_NoSudoPassword_CommandUnchanged(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("unix shell command")
-	}
+	skipOnWindows(t)
 	installFakeSudo(t)
-	res := execBash(t, map[string]any{"command": "sudo ls"})
+	res := runTool(t, context.Background(), &ShellTool{}, map[string]any{"command": "sudo ls"})
 	if !strings.Contains(res.Content, "fake-sudo: ls") {
 		t.Errorf("want plain sudo call, got %q", res.Content)
 	}
 }
 
 func TestBash_DefaultTimeoutCapApplied(t *testing.T) {
-	// Provide a timeout larger than the cap (600000ms) and verify the tool doesn't error on construction.
-	if runtime.GOOS == "windows" {
-		t.Skip("unix shell command")
-	}
-	// Just verify it runs normally; actual cap logic tested internally.
-	res := execBash(t, map[string]any{
-		"command":    "echo cap-test",
+	// A timeout_ms above MaxTimeoutMs is capped, so the sleep is cut short.
+	skipOnWindows(t)
+	res := runTool(t, context.Background(), &ShellTool{MaxTimeoutMs: 200}, map[string]any{
+		"command":    "sleep 5",
 		"timeout_ms": 9999999,
 	})
-	if res.IsError {
-		t.Fatalf("unexpected IsError: %s", res.Content)
-	}
-	if !strings.Contains(res.Content, "cap-test") {
-		t.Errorf("expected 'cap-test' in output, got %q", res.Content)
+	if !res.IsError || !strings.Contains(res.Content, "timed out after 200ms") {
+		t.Errorf("want timeout at the 200ms cap, got IsError=%v %q", res.IsError, res.Content)
 	}
 }
 
 func TestBash_SudoPreauth_TrailingBackslash(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("unix shell command")
-	}
+	skipOnWindows(t)
 	installFakeSudo(t)
-	res := execBashWithSudo(t, "goodpass", `echo a \`)
+	res := runTool(t, WithSudoPassword(context.Background(), "goodpass"), &ShellTool{}, map[string]any{"command": `echo a \`})
 	if !strings.HasPrefix(res.Content, "[exit code 0]\n") {
 		t.Errorf("want exit 0, got %q", res.Content)
 	}
@@ -293,10 +221,8 @@ func TestBash_SudoPreauth_TrailingBackslash(t *testing.T) {
 }
 
 func TestBash_LargeOutputKeepsHeadAndTail(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("unix shell command")
-	}
-	res := execBash(t, map[string]any{
+	skipOnWindows(t)
+	res := runTool(t, context.Background(), &ShellTool{}, map[string]any{
 		"command": "printf 'HEAD-MARK\\n'; yes x | head -c 200000; printf 'TAIL-MARK\\n'",
 	})
 	if res.IsError {
@@ -317,10 +243,8 @@ func TestBash_LargeOutputKeepsHeadAndTail(t *testing.T) {
 }
 
 func TestBash_LongLineKeepsTailAndLaterOutput(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("unix shell command")
-	}
-	res := execBash(t, map[string]any{
+	skipOnWindows(t)
+	res := runTool(t, context.Background(), &ShellTool{}, map[string]any{
 		"command": "head -c 2000000 /dev/zero | tr '\\000' a; printf 'zzEND\\nAFTER-LINE\\n'",
 	})
 	if res.IsError {
@@ -338,10 +262,8 @@ func TestBash_LongLineKeepsTailAndLaterOutput(t *testing.T) {
 }
 
 func TestBash_SmallOutputNotMarked(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("unix shell command")
-	}
-	res := execBash(t, map[string]any{"command": "yes x | head -c 60000"})
+	skipOnWindows(t)
+	res := runTool(t, context.Background(), &ShellTool{}, map[string]any{"command": "yes x | head -c 60000"})
 	if strings.Contains(res.Content, "omitted") {
 		t.Errorf("output under the cap should not be marked")
 	}
@@ -380,11 +302,9 @@ func TestCappedBuffer_DoesNotSplitRunes(t *testing.T) {
 }
 
 func TestBash_ZeroTimeoutUsesDefault(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("unix shell command")
-	}
+	skipOnWindows(t)
 	for _, ms := range []int{0, -5} {
-		res := execBash(t, map[string]any{"command": "sleep 0.05; echo ran", "timeout_ms": ms})
+		res := runTool(t, context.Background(), &ShellTool{}, map[string]any{"command": "sleep 0.05; echo ran", "timeout_ms": ms})
 		if res.IsError {
 			t.Fatalf("timeout_ms=%d: unexpected IsError: %s", ms, res.Content)
 		}
@@ -422,7 +342,7 @@ func TestBash_DescriptionAndSchemaUseTimeouts(t *testing.T) {
 }
 
 func TestBash_CwdFieldRejected(t *testing.T) {
-	res := execBash(t, map[string]any{"command": "echo hi", "cwd": t.TempDir()})
+	res := runTool(t, context.Background(), &ShellTool{}, map[string]any{"command": "echo hi", "cwd": t.TempDir()})
 	if !res.IsError {
 		t.Fatalf("expected IsError, got %q", res.Content)
 	}

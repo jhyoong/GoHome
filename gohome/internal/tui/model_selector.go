@@ -3,13 +3,11 @@ package tui
 import (
 	"sort"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
 type ModelSelectorComponent struct {
-	list    *SelectListComponent
-	configs map[string]config.ModelConfig
+	*SelectListComponent
 }
 
 func NewModelSelector(configs map[string]config.ModelConfig, current string) *ModelSelectorComponent {
@@ -38,31 +36,13 @@ func NewModelSelector(configs map[string]config.ModelConfig, current string) *Mo
 		}
 	}
 
-	ms := &ModelSelectorComponent{
-		list:    NewSelectList(items, nil),
-		configs: configs,
-	}
-	return ms
+	return &ModelSelectorComponent{NewSelectList(items, nil)}
 }
 
-func (ms *ModelSelectorComponent) SetOnSelect(fn func(configName, model string)) {
-	ms.list.onSelect = func(item SelectItem) {
-		ep := ms.configs[item.Value]
-		fn(item.Value, ep.ModelName)
-	}
+func (ms *ModelSelectorComponent) SetOnSelect(fn func(configName string)) {
+	ms.onSelect = func(item SelectItem) { fn(item.Value) }
 }
 
 func (ms *ModelSelectorComponent) SetOnCancel(fn func()) {
-	ms.list.onCancel = fn
+	ms.onCancel = fn
 }
-
-func (ms *ModelSelectorComponent) Render(width int) []string {
-	return ms.list.Render(width)
-}
-
-func (ms *ModelSelectorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
-	return ms.list.HandleInput(msg)
-}
-
-// HandlePaste adds pasted text to the filter, as if it were typed.
-func (ms *ModelSelectorComponent) HandlePaste(text string) { ms.list.HandlePaste(text) }

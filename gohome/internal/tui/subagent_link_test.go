@@ -12,8 +12,7 @@ import (
 // three pending subagent tool entries t1, t2, t3 from one assistant message.
 func startThreeSubagentCalls(t *testing.T) *Model {
 	t.Helper()
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	typeRunes(m, "go")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	for _, id := range []string{"t1", "t2", "t3"} {

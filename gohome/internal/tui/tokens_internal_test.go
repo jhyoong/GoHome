@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
@@ -18,8 +17,7 @@ func TestContextTokensIncludesCache(t *testing.T) {
 }
 
 func TestStatusBarCountsCacheTokens(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
+	m := sizedModel(120, 24)
 	m.SetContextWindow(10000)
 	u := cacheUsage
 	m.handleAgentEvent(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventUsageUpdated, Usage: &u}})
@@ -28,22 +26,22 @@ func TestStatusBarCountsCacheTokens(t *testing.T) {
 	}
 }
 
-func TestTotalTokensAccumulate(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
-	u := cacheUsage
-	for range 2 {
-		m.handleAgentEvent(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventUsageUpdated, Usage: &u}})
+// Each request re-sends the whole history, so the latest usage replaces the
+// earlier one instead of adding to it.
+func TestUsageUpdateKeepsLatest(t *testing.T) {
+	m := sizedModel(120, 24)
+	first := common.Usage{InputTokens: 5000, OutputTokens: 100}
+	second := cacheUsage
+	for _, u := range []*common.Usage{&first, &second} {
+		m.handleAgentEvent(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventUsageUpdated, Usage: u}})
 	}
-	sv := m.sessions["main"]
-	if sv.TotalTokens != 2320 || sv.Usage != cacheUsage {
-		t.Fatalf("total %d usage %+v", sv.TotalTokens, sv.Usage)
+	if sv := m.sessions["main"]; sv.Usage != cacheUsage {
+		t.Fatalf("usage %+v, want %+v", sv.Usage, cacheUsage)
 	}
 }
 
 func TestSessionStartEndTimes(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
+	m := sizedModel(120, 24)
 	m.handleAgentEvent(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSessionStarted, SessionID: "c1"}})
 	m.handleAgentEvent(AgentEventMsg{SessionID: "c1", Ev: agent.Event{Kind: agent.EventSessionEnded, EndReason: "done"}})
 	sv := m.sessions["c1"]

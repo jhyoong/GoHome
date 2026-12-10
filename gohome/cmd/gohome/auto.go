@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
@@ -10,15 +9,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
-
-// validateModeFlags rejects flag combinations that auto mode does not support.
-// --auto with --prompt is checked by resolveApprove.
-func validateModeFlags(auto, yolo bool) error {
-	if auto && yolo {
-		return errors.New("--auto and --yolo cannot be used together")
-	}
-	return nil
-}
 
 // setupClassifier gives g the auto mode classifier. It does not turn auto
 // mode on.

@@ -19,18 +19,8 @@ func barCells(used, total, width int) int {
 	if total <= 0 || width <= 0 {
 		return 0
 	}
-	ratio := float64(used) / float64(total)
-	if ratio < 0 {
-		ratio = 0
-	}
-	if ratio > 1 {
-		ratio = 1
-	}
-	filled := int(ratio * float64(width))
-	if filled > width {
-		filled = width
-	}
-	return filled
+	ratio := min(max(float64(used)/float64(total), 0), 1)
+	return int(ratio * float64(width))
 }
 
 // progressBar renders a width-cell bar using filled/empty Unicode block chars.
@@ -48,10 +38,7 @@ func progressBar(used, total, width int) string {
 
 	ratio := 0.0
 	if total > 0 {
-		ratio = float64(used) / float64(total)
-		if ratio > 1 {
-			ratio = 1
-		}
+		ratio = min(float64(used)/float64(total), 1)
 	}
 
 	var c color.Color

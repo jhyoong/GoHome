@@ -10,25 +10,33 @@ import (
 	"testing"
 )
 
-func TestSkeletonJSON_ValidJSON(t *testing.T) {
+func TestSkeletonJSON(t *testing.T) {
 	data := SkeletonJSON()
 	var raw map[string]any
 	if err := json.Unmarshal(data, &raw); err != nil {
 		t.Fatalf("SkeletonJSON is not valid JSON: %v", err)
 	}
+	mc, ok := raw["modelConfig"].(map[string]any)
+	if !ok || len(mc) != 0 {
+		t.Errorf("modelConfig should be an empty object, got %v", raw["modelConfig"])
+	}
+	for _, bad := range []string{`"string"`, `"example"`, "autoCompactTargetPct"} {
+		if strings.Contains(string(data), bad) {
+			t.Errorf("skeleton contains placeholder content %s:\n%s", bad, data)
+		}
+	}
 }
 
-// A skeleton project file must not change the user settings.
+// A skeleton project file must not change the user settings. The global file
+// turns the boolean settings on, so a skeleton that sets them false would
+// show up here.
 func TestSkeletonJSON_ProjectChangesNothing(t *testing.T) {
 	dir := t.TempDir()
-	g := filepath.Join(dir, "g.json")
-	body := `{"defaultModel": "a", "shellTimeoutMs": 5000, "systemPrompt": {"append": "x"},
-		"modelConfig": {"a": {"wire": "openai", "baseURL": "http://g", "modelName": "m", "contextWindow": 8000}}}`
-	if err := os.WriteFile(g, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	p := filepath.Join(dir, "p.json")
-	if err := os.WriteFile(p, SkeletonJSON(), 0o600); err != nil {
+	g := writeRaw(t, dir, "g.json", `{"defaultModel": "a", "shellTimeoutMs": 5000, "systemPrompt": {"append": "x"},
+		"autoCompact": true, "cacheSudoPassword": true,
+		"modelConfig": {"a": {"wire": "openai", "baseURL": "http://g", "modelName": "m", "contextWindow": 8000}}}`)
+	p := filepath.Join(dir, "proj", ".gohome", "settings.json")
+	if err := EnsureConfigFile(p); err != nil {
 		t.Fatal(err)
 	}
 	want, err := Load(g, "")
@@ -42,49 +50,29 @@ func TestSkeletonJSON_ProjectChangesNothing(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("skeleton project changed settings:\n got %+v\nwant %+v", got, want)
 	}
-}
-
-func TestSkeletonJSON_ModelConfigEmpty(t *testing.T) {
-	var raw map[string]any
-	if err := json.Unmarshal(SkeletonJSON(), &raw); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-	mc, ok := raw["modelConfig"].(map[string]any)
-	if !ok || len(mc) != 0 {
-		t.Errorf("modelConfig should be an empty object, got %v", raw["modelConfig"])
+	if !got.AutoCompact || !got.CacheSudoPassword {
+		t.Errorf("got autoCompact=%v cacheSudoPassword=%v, want true/true", got.AutoCompact, got.CacheSudoPassword)
 	}
 }
 
-func TestResolveEditor_EnvEditor(t *testing.T) {
-	t.Setenv("EDITOR", "nano")
-	t.Setenv("VISUAL", "")
-	got := ResolveEditor()
-	if got != "nano" {
-		t.Errorf("got %q, want nano", got)
-	}
-}
-
-func TestResolveEditor_EnvVisualTakesPrecedence(t *testing.T) {
-	t.Setenv("EDITOR", "nano")
-	t.Setenv("VISUAL", "code")
-	got := ResolveEditor()
-	if got != "code" {
-		t.Errorf("got %q, want code", got)
-	}
-}
-
-func TestResolveEditor_FallbackDefault(t *testing.T) {
-	t.Setenv("EDITOR", "")
-	t.Setenv("VISUAL", "")
-	got := ResolveEditor()
+func TestResolveEditor(t *testing.T) {
+	fallback := "vi"
 	if runtime.GOOS == "windows" {
-		if got != "notepad" {
-			t.Errorf("got %q, want notepad on windows", got)
-		}
-	} else {
-		if got != "vi" {
-			t.Errorf("got %q, want vi on unix", got)
-		}
+		fallback = "notepad"
+	}
+	cases := []struct{ name, editor, visual, want string }{
+		{"EDITOR", "nano", "", "nano"},
+		{"VISUAL takes precedence", "nano", "code", "code"},
+		{"fallback", "", "", fallback},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("EDITOR", c.editor)
+			t.Setenv("VISUAL", c.visual)
+			if got := ResolveEditor(); got != c.want {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
 	}
 }
 
@@ -154,31 +142,5 @@ func TestEnsureConfigFile_OwnerOnlyPerms(t *testing.T) {
 	}
 	if got := di.Mode().Perm(); got != 0o700 {
 		t.Errorf("dir mode = %o, want 700", got)
-	}
-}
-
-func TestSkeletonJSON_NoPlaceholders(t *testing.T) {
-	data := string(SkeletonJSON())
-	if strings.Contains(data, `"string"`) || strings.Contains(data, `"example"`) || strings.Contains(data, "autoCompactTargetPct") {
-		t.Errorf("skeleton contains placeholder content:\n%s", data)
-	}
-}
-
-func TestEnsureConfigFile_ProjectSkeletonKeepsGlobalBools(t *testing.T) {
-	dir := t.TempDir()
-	g := filepath.Join(dir, "g.json")
-	p := filepath.Join(dir, "proj", ".gohome", "settings.json")
-	if err := os.WriteFile(g, []byte(`{"autoCompact":true,"cacheSudoPassword":true}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := EnsureConfigFile(p); err != nil {
-		t.Fatal(err)
-	}
-	s, err := Load(g, p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !s.AutoCompact || !s.CacheSudoPassword {
-		t.Errorf("got autoCompact=%v cacheSudoPassword=%v, want true/true", s.AutoCompact, s.CacheSudoPassword)
 	}
 }

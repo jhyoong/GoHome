@@ -291,7 +291,7 @@ func TestOtherAssignmentSpellings(t *testing.T) {
 		"ls[0]=1 bash x":     `^ls\[0\]=1 bash x$`,
 		"FOO+=1 go test ./x": `^FOO\+=1 go test`,
 	} {
-		if got := Suggest("shell", bashInput(cmd)); got != want && got != "" {
+		if got := Suggest("shell", shellInput(cmd)); got != want && got != "" {
 			t.Errorf("Suggest(%q) = %q, want %q or empty", cmd, got, want)
 		}
 	}
@@ -334,11 +334,11 @@ func TestUnquotedBracesAndBrackets(t *testing.T) {
 		}
 	}
 	for _, cmd := range []string{"ls[0 ]=1 bash x", "find . -{delete,true}", "git {-c,core.pager=id} log", "ls [ab]"} {
-		if got := Suggest("shell", bashInput(cmd)); got != "" {
+		if got := Suggest("shell", shellInput(cmd)); got != "" {
 			t.Errorf("Suggest(%q) = %q, want empty", cmd, got)
 		}
 	}
-	if got := Suggest("shell", bashInput("git log --format='{%H}'")); got != "^git log" {
+	if got := Suggest("shell", shellInput("git log --format='{%H}'")); got != "^git log" {
 		t.Errorf("quoted brace suggestion = %q, want ^git log", got)
 	}
 }

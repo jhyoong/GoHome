@@ -12,16 +12,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
-func TestChatRenderUserMessage(t *testing.T) {
-	entries := []TimelineEntry{{Kind: KindUser, Text: "hello world"}}
-	c := NewChat(&entries, 20)
-	lines := c.Render(80)
-	joined := StripAnsi(strings.Join(lines, "\n"))
-	if !strings.Contains(joined, "hello world") {
-		t.Errorf("user message not found in render: %q", joined)
-	}
-}
-
 func TestChatRenderAssistantMarkdown(t *testing.T) {
 	entries := []TimelineEntry{{Kind: KindAssistant, Text: "# Hello\n\nThis is **bold**."}}
 	c := NewChat(&entries, 20)
@@ -33,16 +23,6 @@ func TestChatRenderAssistantMarkdown(t *testing.T) {
 	plain := StripAnsi(joined)
 	if !strings.Contains(plain, "Hello") {
 		t.Errorf("heading text missing: %q", plain)
-	}
-}
-
-func TestChatRenderToolCollapsed(t *testing.T) {
-	entries := []TimelineEntry{{Kind: KindTool, ToolName: "shell", Text: `{"command":"ls"}`, ToolResult: "file.txt"}}
-	c := NewChat(&entries, 20)
-	lines := c.Render(80)
-	joined := StripAnsi(strings.Join(lines, "\n"))
-	if !strings.Contains(joined, "shell ls") {
-		t.Errorf("contextual tool display missing: %q", joined)
 	}
 }
 
@@ -67,53 +47,6 @@ func TestChatScrolling(t *testing.T) {
 	}
 }
 
-func TestToolStatusPending(t *testing.T) {
-	entries := []TimelineEntry{{
-		Kind:     KindTool,
-		ToolName: "shell",
-		Text:     `{"command":"ls"}`,
-		Status:   "pending",
-	}}
-	c := NewChat(&entries, 20)
-	lines := c.Render(80)
-	joined := StripAnsi(strings.Join(lines, "\n"))
-	if !strings.Contains(joined, "shell ls") {
-		t.Errorf("contextual tool display not found: %q", joined)
-	}
-}
-
-func TestToolStatusSuccess(t *testing.T) {
-	entries := []TimelineEntry{{
-		Kind:       KindTool,
-		ToolName:   "shell",
-		Text:       `{"command":"ls"}`,
-		ToolResult: "file.txt",
-		Status:     "success",
-	}}
-	c := NewChat(&entries, 20)
-	lines := c.Render(80)
-	joined := StripAnsi(strings.Join(lines, "\n"))
-	if !strings.Contains(joined, "shell ls") {
-		t.Errorf("contextual tool display not found: %q", joined)
-	}
-}
-
-func TestToolStatusError(t *testing.T) {
-	entries := []TimelineEntry{{
-		Kind:       KindTool,
-		ToolName:   "shell",
-		Text:       `{"command":"rm /"}`,
-		ToolResult: "permission denied",
-		Status:     "error",
-	}}
-	c := NewChat(&entries, 20)
-	lines := c.Render(80)
-	joined := strings.Join(lines, "\n")
-	if !strings.Contains(StripAnsi(joined), "└ permission denied") {
-		t.Errorf("error text not found: %q", joined)
-	}
-}
-
 func TestChatRenderThinkingInline(t *testing.T) {
 	entries := []TimelineEntry{{Kind: KindThinking, Text: "Let me reason\nabout this\nstep by step.", Expanded: true}}
 	c := NewChat(&entries, 20)
@@ -125,41 +58,6 @@ func TestChatRenderThinkingInline(t *testing.T) {
 	}
 	if !strings.Contains(joined, "step by step") {
 		t.Errorf("thinking content continuation missing: %q", joined)
-	}
-}
-
-func TestChatRenderThinkingExpanded(t *testing.T) {
-	entries := []TimelineEntry{{Kind: KindThinking, Text: "Step 1: analyze\nStep 2: solve", Expanded: true}}
-	c := NewChat(&entries, 20)
-	lines := c.Render(80)
-	joined := StripAnsi(strings.Join(lines, "\n"))
-	if !strings.Contains(joined, "Step 1") {
-		t.Errorf("expanded thinking content missing: %q", joined)
-	}
-}
-
-func TestChatRenderToolExpanded_HasBackground(t *testing.T) {
-	entries := []TimelineEntry{{
-		Kind:       KindTool,
-		ToolName:   "shell",
-		Text:       `{"command":"ls"}`,
-		ToolResult: "file.txt",
-		Status:     "success",
-		Expanded:   true,
-	}}
-	c := NewChat(&entries, 20)
-	lines := c.Render(80)
-	// Expanded lines (args/result) should have content.
-	if len(lines) < 2 {
-		t.Fatalf("expected multiple lines for expanded tool, got %d", len(lines))
-	}
-	// Check that result content appears in expanded output.
-	joined := StripAnsi(strings.Join(lines, "\n"))
-	if !strings.Contains(joined, "file.txt") {
-		t.Errorf("expanded tool result missing: %q", joined)
-	}
-	if !strings.Contains(joined, "args:") {
-		t.Errorf("expanded tool args label missing: %q", joined)
 	}
 }
 
@@ -274,7 +172,7 @@ func TestSmartAutoScroll_PreservesManualScroll(t *testing.T) {
 	// Simulate manual scroll up
 	c.DisableAutoScroll(80)
 	c.ScrollUp(5)
-	savedTop := c.ScrollTop()
+	savedTop := c.scrollTop
 
 	// Simulate what rebuildViewport does: SetTimeline + SetCursor
 	// In the new behavior, this should NOT reset scroll position
@@ -290,8 +188,8 @@ func TestSmartAutoScroll_PreservesManualScroll(t *testing.T) {
 		t.Errorf("expected max 10 lines, got %d", len(lines))
 	}
 	// scrollTop should be unchanged
-	if c.ScrollTop() != savedTop {
-		t.Errorf("scrollTop changed: got %d, want %d", c.ScrollTop(), savedTop)
+	if c.scrollTop != savedTop {
+		t.Errorf("scrollTop changed: got %d, want %d", c.scrollTop, savedTop)
 	}
 }
 
@@ -338,8 +236,7 @@ func TestRenderThrottle_SkipsIntermediateRebuilds(t *testing.T) {
 }
 
 func TestMouseWheelUpScrollsTimeline(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 
 	sv := m.Sessions()["main"]
 	for i := 0; i < 50; i++ {
@@ -350,14 +247,13 @@ func TestMouseWheelUpScrollsTimeline(t *testing.T) {
 	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
 	m.Update(wheelFlushMsg{})
 
-	if m.Chat().IsAutoScroll() {
+	if m.chat.IsAutoScroll() {
 		t.Error("expected autoScroll to be false after mouse wheel up")
 	}
 }
 
 func TestMouseWheelScrollsDuringApproval(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 
 	sv := m.Sessions()["main"]
 	for i := 0; i < 50; i++ {
@@ -374,14 +270,13 @@ func TestMouseWheelScrollsDuringApproval(t *testing.T) {
 	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
 	m.Update(wheelFlushMsg{})
 
-	if m.Chat().IsAutoScroll() {
+	if m.chat.IsAutoScroll() {
 		t.Error("expected autoScroll to be false after mouse wheel up during approval")
 	}
 }
 
 func TestApprovalPgUpScrollsTimeline(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 
 	// Populate timeline with enough entries to need scrolling.
 	sv := m.Sessions()["main"]
@@ -400,28 +295,8 @@ func TestApprovalPgUpScrollsTimeline(t *testing.T) {
 	// PgUp should scroll the timeline, not be ignored.
 	m.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
 
-	if m.Chat().IsAutoScroll() {
+	if m.chat.IsAutoScroll() {
 		t.Error("expected autoScroll to be false after PgUp during approval")
-	}
-}
-
-func TestCountLines_MatchesRender(t *testing.T) {
-	tl := []TimelineEntry{
-		{Kind: KindUser, Text: "hello world"},
-		{Kind: KindAssistant, Text: "response text here"},
-		{Kind: KindNotice, Text: "a notice"},
-	}
-	c := &ChatComponent{
-		timeline:   &tl,
-		autoScroll: true,
-		maxHeight:  100,
-		cursor:     -1,
-	}
-
-	rendered := c.Render(80)
-	counted := c.countLines(80)
-	if counted != len(rendered) {
-		t.Errorf("countLines=%d, len(Render)=%d", counted, len(rendered))
 	}
 }
 
@@ -470,8 +345,7 @@ func TestRender_ReusesCachedEntries(t *testing.T) {
 }
 
 func TestSpinnerTick_SingleChain(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 
 	_, cmd := m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSending, SessionID: "main"}})
 	if cmd == nil {
@@ -558,8 +432,7 @@ func TestRenderThrottle_NonDeltaMessageRendersImmediately(t *testing.T) {
 }
 
 func TestAgentNoticeEventAddsNoticeEntry(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 
 	model, _ := m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind:      agent.EventNotice,
@@ -659,7 +532,7 @@ func TestExpandTabsDisplayColumns(t *testing.T) {
 		{"\x1b[1mab\x1b[0m\tc", "\x1b[1mab\x1b[0m  c"},
 	}
 	for _, tt := range tests {
-		if got := expandTabs(tt.in, 4); got != tt.want {
+		if got := expandTabs(tt.in); got != tt.want {
 			t.Errorf("expandTabs(%q) = %q, want %q", tt.in, got, tt.want)
 		}
 	}

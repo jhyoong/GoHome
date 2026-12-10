@@ -37,7 +37,7 @@ func TestCheck_LogsDecisions(t *testing.T) {
 			buf := captureDebugLog(t)
 			fe := &fakeFrontend{response: tc.resp}
 			g := NewGuard(whitelistWith(t, nil, tc.wl), fe, dl)
-			if _, err := g.Check(context.Background(), "sess1", "shell", bashCmd(tc.cmd)); err != nil {
+			if _, err := g.Check(context.Background(), "sess1", "shell", shellInput(tc.cmd)); err != nil {
 				t.Fatalf("Check: %v", err)
 			}
 			out := buf.String()
@@ -56,7 +56,7 @@ func TestCheck_LogOmitsSudoPassword(t *testing.T) {
 	buf := captureDebugLog(t)
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce, SudoPassword: "secret123"}}
 	g := newTestGuard(emptyWhitelist(t), fe)
-	if _, err := g.Check(context.Background(), "sess1", "shell", bashCmd("sudo apt install vim")); err != nil {
+	if _, err := g.Check(context.Background(), "sess1", "shell", shellInput("sudo apt install vim")); err != nil {
 		t.Fatalf("Check: %v", err)
 	}
 	if !strings.Contains(buf.String(), "guard decision") {

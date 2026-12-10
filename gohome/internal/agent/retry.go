@@ -15,18 +15,13 @@ const maxRetryErrLen = 200
 // an LLM request in session sessionID.
 func (a *Agent) retryNotice(sessionID string) func(common.RetryInfo) {
 	return func(info common.RetryInfo) {
-		a.Frontend.Emit(sessionID, Event{
-			Kind:      EventNotice,
-			SessionID: sessionID,
-			Notice:    retryNoticeText(info),
-		})
+		a.notice(sessionID, retryNoticeText(info))
 		msg := ""
 		if info.Err != nil {
 			msg = info.Err.Error()
 		}
-		a.Frontend.Emit(sessionID, Event{
+		a.emit(sessionID, Event{
 			Kind:         EventRetrying,
-			SessionID:    sessionID,
 			RetryAttempt: info.Retry,
 			RetryMax:     info.MaxRetries,
 			RetryDelay:   info.Delay,

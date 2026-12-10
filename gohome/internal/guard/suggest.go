@@ -21,9 +21,7 @@ import (
 //     first 3 tokens (e.g. "npm run build"); otherwise first 2 tokens.
 //  5. Tokens[0] in {python, python3} with -m: first 3 tokens
 //     (e.g. "python -m pytest").
-//  6. Tokens[0] in {git, go, cargo, docker, kubectl, make, pip, pip3}:
-//     first 2 tokens.
-//  7. Otherwise: first 2 tokens.
+//  6. Otherwise: first 2 tokens.
 //
 // Leading NAME=value tokens are skipped when choosing the rule above and kept
 // in the suggestion (e.g. "GOFLAGS=-x go test ./..." -> "^GOFLAGS=-x go test").
@@ -137,25 +135,14 @@ func buildPrefix(tokens []string) string {
 	switch cmd {
 	case "npm", "pnpm", "yarn":
 		if len(tokens) >= 3 && tokens[1] == "run" {
-			return join(tokens, 3)
+			return strings.Join(tokens[:3], " ")
 		}
-		return join(tokens, 2)
+		return strings.Join(tokens[:min(2, len(tokens))], " ")
 
 	case "python", "python3":
-		return join(tokens, 3) // only reached with -m
-
-	case "git", "go", "cargo", "docker", "kubectl", "make", "pip", "pip3":
-		return join(tokens, 2)
+		return strings.Join(tokens[:min(3, len(tokens))], " ") // only reached with -m
 
 	default:
-		return join(tokens, 2)
+		return strings.Join(tokens[:min(2, len(tokens))], " ")
 	}
-}
-
-// join returns the first n tokens joined by spaces, capping at len(tokens).
-func join(tokens []string, n int) string {
-	if n > len(tokens) {
-		n = len(tokens)
-	}
-	return strings.Join(tokens[:n], " ")
 }

@@ -5,9 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 )
@@ -74,7 +75,11 @@ func LoadGlobalObject(global map[string]json.RawMessage, projectPath string) (Se
 	if err != nil {
 		return Settings{}, err
 	}
-	return loadWithGlobal(l, "the new settings", projectPath)
+	project, err := readLayer(projectPath)
+	if err != nil {
+		return Settings{}, err
+	}
+	return merge(l, "the new settings", project, projectPath)
 }
 
 // Backup copies the file at path to path.bak-YYYYMMDD-HHMMSS (owner-only)
@@ -108,12 +113,7 @@ func CarryOver(base, old map[string]json.RawMessage, skip func(path []string) bo
 // carryInto carries old into cur, the object at path inside root.
 func carryInto(cur, old map[string]json.RawMessage, path []string, root map[string]json.RawMessage,
 	skip func([]string) bool, ok func(map[string]json.RawMessage) error, dropped *[]string) {
-	keys := make([]string, 0, len(old))
-	for k := range old {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
+	for _, k := range slices.Sorted(maps.Keys(old)) {
 		p := append(append([]string(nil), path...), k)
 		if skip(p) {
 			continue
@@ -186,9 +186,7 @@ func setPath(root map[string]json.RawMessage, path []string, obj map[string]json
 
 func cloneObject(m map[string]json.RawMessage) map[string]json.RawMessage {
 	out := make(map[string]json.RawMessage, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
+	maps.Copy(out, m)
 	return out
 }
 
