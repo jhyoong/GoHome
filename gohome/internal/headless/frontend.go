@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 	"sync"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	imgpkg "github.com/jhyoong/GoHome/gohome/internal/image"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
@@ -154,11 +156,12 @@ func (f *Frontend) readLine(ctx context.Context) ([]byte, error) {
 }
 
 type inputMessage struct {
-	Type         string `json:"type"`
-	Content      string `json:"content"`
-	ID           string `json:"id"`
-	Decision     string `json:"decision"`
-	SudoPassword string `json:"sudo_password"`
+	Type         string   `json:"type"`
+	Content      string   `json:"content"`
+	Images       []string `json:"images"`
+	ID           string   `json:"id"`
+	Decision     string   `json:"decision"`
+	SudoPassword string   `json:"sudo_password"`
 }
 
 // nextMessage reads the next valid JSONL message from stdin. Blank and
@@ -213,10 +216,32 @@ func (f *Frontend) readStdin(ctx context.Context) (agent.UserInput, error) {
 			return agent.UserInput{}, err
 		}
 		if msg.Type == "user_message" {
-			return agent.UserInput{Text: msg.Content}, nil
+			images, err := f.checkImages(msg.Images)
+			if err != nil {
+				f.emitWarning(fmt.Sprintf("user_message skipped: %v", err))
+				continue
+			}
+			return agent.UserInput{Text: msg.Content, Images: images}, nil
 		}
 		f.emitWarning(fmt.Sprintf("unknown input type: %q", msg.Type))
 	}
+}
+
+// checkImages resolves the image paths of a user_message against the working
+// directory and checks each one. The error names the first bad path.
+func (f *Frontend) checkImages(paths []string) ([]string, error) {
+	var out []string
+	for _, p := range paths {
+		abs, err := filepath.Abs(p)
+		if err != nil {
+			return nil, fmt.Errorf("image %s: %w", p, err)
+		}
+		if err := imgpkg.Check(abs); err != nil {
+			return nil, fmt.Errorf("image %s: %w", p, err)
+		}
+		out = append(out, abs)
+	}
+	return out, nil
 }
 
 func (f *Frontend) writeLine(data []byte) {

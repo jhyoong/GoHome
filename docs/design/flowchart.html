@@ -441,10 +441,18 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_run__from &quot;#area-subagents&quot;
   class s_run__from ext
   s_run__from --&gt;|child Run| r_start
+  hl_image_flag__from[&quot;Headless mode: --image: needs --prompt #40;not --prompt -#41;; each file checked before any session or request; bad image exits 2 -#gt;&quot;]
+  click hl_image_flag__from &quot;#area-headless&quot;
+  class hl_image_flag__from ext
+  hl_image_flag__from --&gt;|ok| r_attach
   hl_single__from[&quot;Headless mode: Single prompt: run once, print the final reply #40;or every event with --verbose#41; -#gt;&quot;]
   click hl_single__from &quot;#area-headless&quot;
   class hl_single__from ext
   hl_single__from --&gt; r_attach
+  hl_image_jsonl__from[&quot;Headless mode: user_message images field: each file checked; a bad one skips the message with a warning -#gt;&quot;]
+  click hl_image_jsonl__from &quot;#area-headless&quot;
+  class hl_image_jsonl__from ext
+  hl_image_jsonl__from --&gt;|ok| r_attach
   hl_jsonl__from[&quot;Headless mode: JSONL over stdin/stdout: one run per user_message until EOF or exit, with the same input loop as the TUI -#gt;&quot;]
   click hl_jsonl__from &quot;#area-headless&quot;
   class hl_jsonl__from ext
@@ -1084,6 +1092,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_yolo[&quot;yolo: allow #40;sudo without a password is refused#41;&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
   hl_auto[&quot;auto: classifier allows safe calls; flagged calls refused with the reason&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
   hl_ask[&quot;ask: write approval_request, wait for approval_response #40;allow, deny, deny_stop#41;; user_message lines queue&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.askCaller&lt;/small&gt;&quot;]
+  hl_image_flag[&quot;--image: needs --prompt #40;not --prompt -#41;; each file checked before any session or request; bad image exits 2&lt;br/&gt;&lt;small&gt;cmd/gohome.checkImageFlags&lt;/small&gt;&quot;]
+  hl_image_jsonl[&quot;user_message images field: each file checked; a bad one skips the message with a warning&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.checkImages&lt;/small&gt;&quot;]
   hl_exit[&quot;Exit code: interrupted, error, some calls refused, or ok&lt;br/&gt;&lt;small&gt;cmd/gohome.headlessExitCode&lt;/small&gt;&quot;]
   st_split__from[&quot;Startup: --prompt set? -#gt;&quot;]
   click st_split__from &quot;#area-startup&quot;
@@ -1092,10 +1102,14 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_run --&gt; hl_mode
   hl_mode --&gt;|yes| hl_jsonl
   hl_mode --&gt;|no| hl_single
+  hl_single --&gt;|--image| hl_image_flag
   r_attach__to[&quot;-#gt; Agent loop: Message text has image paths, or the input has images: each is processed and attached; a failure shows a notice and the message still sends&quot;]
   click r_attach__to &quot;#area-agent_loop&quot;
   class r_attach__to ext
+  hl_image_flag --&gt;|ok| r_attach__to
   hl_single --&gt; r_attach__to
+  hl_jsonl --&gt;|images| hl_image_jsonl
+  hl_image_jsonl --&gt;|ok| r_attach__to
   hl_jsonl --&gt;|user_message| r_attach__to
   r_start__from[&quot;Agent loop: Run starts: session marked busy -#gt;&quot;]
   click r_start__from &quot;#area-agent_loop&quot;
