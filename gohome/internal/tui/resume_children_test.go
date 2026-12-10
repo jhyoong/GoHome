@@ -121,7 +121,7 @@ func TestLoadResumedSession_ChildIsReadOnly(t *testing.T) {
 	}
 	select {
 	case got := <-m.inputCh:
-		t.Errorf("input sent to agent from read-only child: %q", got)
+		t.Errorf("input sent to agent from read-only child: %+v", got)
 	default:
 	}
 }

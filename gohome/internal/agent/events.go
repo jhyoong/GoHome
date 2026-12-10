@@ -47,10 +47,12 @@ const (
 
 // UserInput is one message from the user. Images holds image paths given
 // explicitly (headless); the TUI leaves it empty, and image paths named in
-// Text are found by the agent.
+// Text are found by the agent. Compact asks for a compaction instead of a
+// message (the TUI's /compact); Text and Images are then empty.
 type UserInput struct {
-	Text   string
-	Images []string
+	Text    string
+	Images  []string
+	Compact bool
 }
 
 type ToolResult struct {

@@ -12,7 +12,7 @@ import (
 
 // inputLoop is the agent's input loop, used by the TUI and by headless JSONL
 // mode. It waits for user input, adds it to the session history, saves it,
-// and runs the agent. agent.CompactRequest runs a compaction instead.
+// and runs the agent. An input with Compact set runs a compaction instead.
 type inputLoop struct {
 	a  *agent.Agent
 	fe agent.Frontend
@@ -69,8 +69,8 @@ func (l *inputLoop) run(ctx context.Context) {
 	}
 }
 
-// runOnce adds in to sess and runs the agent, or compacts sess for
-// agent.CompactRequest. The run gets its own context, which cancelRun
+// runOnce adds in to sess and runs the agent, or compacts sess when
+// in.Compact is set. The run gets its own context, which cancelRun
 // cancels. It is set before the message is added, so a cancel while images
 // are attached also cancels the run; the message stays in the history.
 func (l *inputLoop) runOnce(ctx context.Context, sess *session.Session, in agent.UserInput) error {
@@ -81,7 +81,7 @@ func (l *inputLoop) runOnce(ctx context.Context, sess *session.Session, in agent
 		cancel()
 	}()
 
-	if in.Text == agent.CompactRequest {
+	if in.Compact {
 		return l.a.CompactNow(runCtx, sess)
 	}
 	l.a.AddUserMessage(sess, in)

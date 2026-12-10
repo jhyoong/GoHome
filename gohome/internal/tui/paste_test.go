@@ -31,7 +31,7 @@ func requireNothingSent(t *testing.T, m *Model) {
 	t.Helper()
 	select {
 	case got := <-m.inputCh:
-		t.Fatalf("paste was submitted: %q", got)
+		t.Fatalf("paste was submitted: %+v", got)
 	default:
 	}
 	for _, e := range m.sessions[m.focused].Timeline {

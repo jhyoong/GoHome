@@ -133,11 +133,6 @@ func (a *Agent) compactIfLarge(ctx context.Context, sess *session.Session) {
 	}
 }
 
-// CompactRequest is sent on the frontend input channel instead of user text
-// to ask the agent goroutine to run CompactNow (the TUI's /compact). The NUL
-// byte keeps it apart from anything a user can type.
-const CompactRequest = "\x00/compact"
-
 // CompactNow compacts sess at the user's request (/compact), whatever its
 // size. It runs like a turn: the frontend gets EventRunDone at the end.
 func (a *Agent) CompactNow(ctx context.Context, sess *session.Session) error {

@@ -121,7 +121,7 @@ func (m *Model) slashCompact() tea.Cmd {
 	sv.activity.apply(agent.Event{Kind: agent.EventCompacting}, m.now())
 	m.spinner.Start("Compacting...")
 	m.spinner.SetOnCancel(m.cancelRun)
-	return tea.Batch(m.spinnerTickCmd(), m.sendInputCmd(agent.CompactRequest))
+	return tea.Batch(m.spinnerTickCmd(), m.sendInputCmd(agent.UserInput{Compact: true}))
 }
 
 // slashNew starts a new session.

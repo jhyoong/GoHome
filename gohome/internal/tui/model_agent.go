@@ -261,7 +261,7 @@ func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
 		m.cursor = len(sv.Timeline) - 1
 	}
 	sv.activity.apply(agent.Event{Kind: agent.EventSending}, m.now())
-	return m.sendInputCmd(combined)
+	return m.sendInputCmd(agent.UserInput{Text: combined})
 }
 
 // onSessionStarted creates or revives the view of a subagent session and
@@ -493,12 +493,12 @@ func (m *Model) linkChildTo(parents []string, childID, toolUseID string) *Timeli
 	return nil
 }
 
-// sendInputCmd returns a Cmd that delivers text to the input channel
-// without blocking the update loop.
-func (m *Model) sendInputCmd(text string) tea.Cmd {
+// sendInputCmd returns a Cmd that delivers in to the input channel without
+// blocking the update loop.
+func (m *Model) sendInputCmd(in agent.UserInput) tea.Cmd {
 	ch := m.inputCh
 	return func() tea.Msg {
-		ch <- agent.UserInput{Text: text}
+		ch <- in
 		return nil
 	}
 }

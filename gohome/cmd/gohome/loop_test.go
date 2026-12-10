@@ -32,7 +32,7 @@ func TestRunLoop_CancelDuringImageAttach(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{{
 		{Kind: common.EventTextDelta, TextDelta: "hi"}, turnEnd("end_turn"),
 	}}}
-	fe := &hookFrontend{recorderFrontend: &recorderFrontend{input: make(chan string, 1)}}
+	fe := &hookFrontend{recorderFrontend: &recorderFrontend{input: make(chan agent.UserInput, 1)}}
 	l := startLoop(t, fe, client)
 	l.sess.SetImageDir(filepath.Join(t.TempDir(), "images"))
 	src := filepath.Join(t.TempDir(), "a.png")
@@ -54,7 +54,7 @@ func TestRunLoop_CancelDuringImageAttach(t *testing.T) {
 		}
 	}
 
-	fe.input <- "see " + src
+	fe.input <- agent.UserInput{Text: "see " + src}
 	waitFor(t, "the run to end", func() bool { return fe.count(agent.EventRunDone) == 1 })
 
 	if n := fe.count(agent.EventUserImages); n != 1 {

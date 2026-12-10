@@ -371,7 +371,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - There is one check, before each request (`compactIfLarge` at the top of the `Run` loop). The after-turn check is removed.
 - The size is estimated as the token count the server reported for the last request of this session, plus bytes / 4 for the messages added since. With no usable mark (after a compaction, a resume, or a session swap), the system prompt and the whole history are estimated as bytes / 4.
-- `/compact` (TUI only) runs `CompactNow` on the agent goroutine like a run: it ignores the threshold and the wait after a rejected summary, shows "Nothing to compact" when the history is too short, and is refused while a run is active. The TUI sends it as `agent.CompactRequest` on the input channel.
+- `/compact` (TUI only) runs `CompactNow` on the agent goroutine like a run: it ignores the threshold and the wait after a rejected summary, shows "Nothing to compact" when the history is too short, and is refused while a run is active. The TUI sends it as `agent.UserInput{Compact: true}` on the input channel, so no message text can start a compaction.
 - Every compaction emits `EventCompacting`; the TUI spinner shows `Compacting · <elapsed>`.
 - No bytes / 4 estimate for servers that send no usage (follow-up 114). No compact-and-retry after a context overflow error.
 
