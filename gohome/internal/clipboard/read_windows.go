@@ -50,26 +50,42 @@ func Read(ctx context.Context) (Content, error) {
 	if err != nil {
 		return Content{}, err
 	}
-	if err := openClipboard(ctx); err != nil {
+	c, dib, err := readRaw(ctx, pngFormat)
+	if err != nil || dib == nil {
+		return c, err
+	}
+	data, err := dibToPNG(dib)
+	if err != nil {
 		return Content{}, err
+	}
+	return Content{PNG: data}, nil
+}
+
+// readRaw opens the clipboard, copies out the files, the PNG bytes or the
+// DIB bytes, and closes it again. A DIB is returned as dib, not converted:
+// converting a large screenshot takes time, and other apps cannot open the
+// clipboard while it is open.
+func readRaw(ctx context.Context, pngFormat uint32) (c Content, dib []byte, err error) {
+	if err := openClipboard(ctx); err != nil {
+		return Content{}, nil, err
 	}
 	defer closeClipboard()
 
 	if hasFormat(cfHDROP) {
 		files, err := dropFiles()
 		if err != nil {
-			return Content{}, err
+			return Content{}, nil, err
 		}
 		if len(files) > 0 {
-			return Content{Files: files}, nil
+			return Content{Files: files}, nil, nil
 		}
 	}
 	if hasFormat(pngFormat) {
 		data, err := formatBytes(pngFormat)
 		if err != nil {
-			return Content{}, err
+			return Content{}, nil, err
 		}
-		return Content{PNG: data}, nil
+		return Content{PNG: data}, nil, nil
 	}
 	for _, format := range []uint32{cfDIBV5, cfDIB} {
 		if !hasFormat(format) {
@@ -77,15 +93,11 @@ func Read(ctx context.Context) (Content, error) {
 		}
 		dib, err := formatBytes(format)
 		if err != nil {
-			return Content{}, err
+			return Content{}, nil, err
 		}
-		data, err := dibToPNG(dib)
-		if err != nil {
-			return Content{}, err
-		}
-		return Content{PNG: data}, nil
+		return Content{}, dib, nil
 	}
-	return Content{}, ErrEmpty
+	return Content{}, nil, ErrEmpty
 }
 
 // openClipboard opens the clipboard for the current thread. It locks the
