@@ -1,7 +1,6 @@
 package common
 
 import (
-	"encoding/base64"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -40,13 +39,10 @@ func (r ImageRef) Resized() bool {
 		(r.OrigWidth != r.Width || r.OrigHeight != r.Height)
 }
 
-// Base64 reads the saved copy and returns it as standard base64.
-func (r ImageRef) Base64() (string, error) {
-	data, err := os.ReadFile(r.Path)
-	if err != nil {
-		return "", err
-	}
-	return base64.StdEncoding.EncodeToString(data), nil
+// Data reads the saved copy. Each wire adapter encodes it as base64 straight
+// into the request, so the image is not copied as text more than once.
+func (r ImageRef) Data() ([]byte, error) {
+	return os.ReadFile(r.Path)
 }
 
 // Name is the path the user or model gave, or the copy's path when that is

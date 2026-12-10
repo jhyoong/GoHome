@@ -1,6 +1,7 @@
 package common
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -26,17 +27,17 @@ func TestImageRefTokens(t *testing.T) {
 	}
 }
 
-func TestImageRefBase64(t *testing.T) {
+func TestImageRefData(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "a.png")
 	if err := os.WriteFile(p, []byte{1, 2, 3}, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := (ImageRef{Path: p}).Base64()
-	if err != nil || got != "AQID" {
-		t.Errorf("Base64() = %q, %v; want AQID", got, err)
+	got, err := (ImageRef{Path: p}).Data()
+	if err != nil || !bytes.Equal(got, []byte{1, 2, 3}) {
+		t.Errorf("Data() = %v, %v; want [1 2 3]", got, err)
 	}
-	if _, err := (ImageRef{Path: filepath.Join(t.TempDir(), "missing.png")}).Base64(); err == nil {
-		t.Error("Base64() on a missing path returned no error")
+	if _, err := (ImageRef{Path: filepath.Join(t.TempDir(), "missing.png")}).Data(); err == nil {
+		t.Error("Data() on a missing path returned no error")
 	}
 }
 

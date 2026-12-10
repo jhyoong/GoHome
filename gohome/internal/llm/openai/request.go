@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -67,13 +68,16 @@ func textPart(s string) openaiTextPart { return openaiTextPart{Type: "text", Tex
 
 // imagePart reads the saved copy. A missing copy becomes a text part.
 func imagePart(r common.ImageRef) any {
-	data, err := r.Base64()
+	data, err := r.Data()
 	if err != nil {
 		return textPart(r.MissingText())
 	}
+	prefix := "data:" + r.MediaType + ";base64,"
+	url := make([]byte, 0, len(prefix)+base64.StdEncoding.EncodedLen(len(data)))
+	url = base64.StdEncoding.AppendEncode(append(url, prefix...), data)
 	return openaiImagePart{
 		Type:     "image_url",
-		ImageURL: openaiImageURL{URL: "data:" + r.MediaType + ";base64," + data},
+		ImageURL: openaiImageURL{URL: string(url)},
 	}
 }
 

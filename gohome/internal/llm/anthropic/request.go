@@ -44,7 +44,7 @@ type anthropicToolResultBlock struct {
 type anthropicImageSource struct {
 	Type      string `json:"type"`
 	MediaType string `json:"media_type"`
-	Data      string `json:"data"`
+	Data      []byte `json:"data"` // encoding/json writes it as standard base64
 }
 
 type anthropicImageBlock struct {
@@ -54,7 +54,7 @@ type anthropicImageBlock struct {
 
 // imageBlock reads the saved copy. A missing copy becomes a text block.
 func imageBlock(r common.ImageRef) any {
-	data, err := r.Base64()
+	data, err := r.Data()
 	if err != nil {
 		return anthropicTextBlock{Type: "text", Text: r.MissingText()}
 	}
