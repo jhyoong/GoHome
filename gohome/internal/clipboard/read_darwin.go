@@ -51,8 +51,10 @@ func Read(ctx context.Context) (Content, error) {
 		return Content{}, err
 	}
 	tmpPath := tmp.Name()
-	tmp.Close()
-	defer os.Remove(tmpPath)
+	defer func() { _ = os.Remove(tmpPath) }()
+	if err := tmp.Close(); err != nil {
+		return Content{}, err
+	}
 
 	cmd := exec.CommandContext(ctx, "osascript", "-l", "JavaScript", "-e", darwinScript, tmpPath)
 	out, err := cmd.Output()
