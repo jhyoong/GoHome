@@ -7,7 +7,7 @@ import (
 
 // CheckModel runs the startup checks for model config name in s. An empty
 // name with no model configs is a first run and passes. Otherwise the model
-// must exist and pass ResolveThinking and ValidateMaxTokensField.
+// must exist and pass ResolveModel.
 func CheckModel(s Settings, name string) error {
 	if name == "" {
 		if len(s.ModelConfig) == 0 {
@@ -19,10 +19,8 @@ func CheckModel(s Settings, name string) error {
 	if !ok {
 		return fmt.Errorf("model config %q not found: check ~/.gohome/settings.json", name)
 	}
-	if _, _, err := ResolveThinking(name, mc); err != nil {
-		return err
-	}
-	return ValidateMaxTokensField(name, mc)
+	_, err := ResolveModel(name, mc)
+	return err
 }
 
 // DiagnoseStartup loads the merged settings and checks the model to start
@@ -62,10 +60,7 @@ func globalBroken(globalPath, projectPath string) bool {
 		return false
 	}
 	for name, mc := range ps.ModelConfig {
-		if _, _, err := ResolveThinking(name, mc); err != nil {
-			return false
-		}
-		if ValidateMaxTokensField(name, mc) != nil {
+		if _, err := ResolveModel(name, mc); err != nil {
 			return false
 		}
 	}

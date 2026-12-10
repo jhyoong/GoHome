@@ -550,15 +550,6 @@ func TestMaskAPIKeys(t *testing.T) {
 	}
 }
 
-func TestApplyModelConfig_ContextWindowRequired(t *testing.T) {
-	sess := session.NewSession("s", t.TempDir(), "m", "c")
-	state := agent.NewSessionState(sess, nil, nil)
-	err := applyModelConfig(state, "c", config.ModelConfig{ModelName: "m"}, newTurnEndClient())
-	if err == nil || !strings.Contains(err.Error(), "contextWindow is required") {
-		t.Errorf("err = %v, want contextWindow required", err)
-	}
-}
-
 func TestCompactConfig_Defaults(t *testing.T) {
 	got := compactConfig(config.Settings{AutoCompact: true, AutoCompactPrompt: "p"}.WithDefaults())
 	want := agent.CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: config.DefaultAutoCompactPct,

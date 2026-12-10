@@ -160,8 +160,6 @@ func (a *app) pickModel(modelFlag string, headless, repair bool) error {
 			a.needsWizard = true
 		case a.cfgName == "":
 			return errors.New("no model configured. Set defaultModel in ~/.gohome/settings.json or use --model")
-		default:
-			return fmt.Errorf("model config %q not found: check ~/.gohome/settings.json", a.cfgName)
 		}
 	}
 	a.mc = mc
@@ -294,31 +292,20 @@ func activateModel(state *agent.SessionState, s config.Settings, name string) (c
 }
 
 // applyModelConfig makes cfg (named name) the active model: it sets the
-// client and the model settings on state. Unset maxTokens gets the startup
-// default; thinking is resolved and checked by config.ResolveThinking. On an
-// invalid config (including a missing contextWindow) it returns an error and
-// leaves state unchanged.
+// client and the model settings on state, with the values from
+// config.ResolveModel. On an invalid config it returns an error and leaves
+// state unchanged. config.Load has already checked contextWindow.
 func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelConfig, client common.Client) error {
-	thinking, thinkingBudget, err := config.ResolveThinking(name, cfg)
+	r, err := config.ResolveModel(name, cfg)
 	if err != nil {
 		return err
-	}
-	if err := config.ValidateMaxTokensField(name, cfg); err != nil {
-		return err
-	}
-	if cfg.ContextWindow <= 0 {
-		return fmt.Errorf("model config %q: contextWindow is required (the model's context window in tokens)", name)
-	}
-	maxTokens := cfg.MaxTokens
-	if maxTokens <= 0 {
-		maxTokens = config.DefaultMaxTokens
 	}
 	state.SetClientAndModel(client, agent.ModelSettings{
 		Name:            cfg.ModelName,
 		ConfigName:      name,
-		MaxTokens:       maxTokens,
-		Thinking:        thinking,
-		ThinkingBudget:  thinkingBudget,
+		MaxTokens:       r.MaxTokens,
+		Thinking:        r.Thinking,
+		ThinkingBudget:  r.ThinkingBudget,
 		ReasoningEffort: cfg.ReasoningEffort,
 		ContextWindow:   cfg.ContextWindow,
 	})
