@@ -388,3 +388,22 @@ func TestListSkipsOldVersionFile(t *testing.T) {
 		t.Fatalf("listings = %+v, want only newone", listings)
 	}
 }
+
+func TestRemoveIfBlank_RemovesImageDir(t *testing.T) {
+	home := t.TempDir()
+	path := writeBlankJSONL(t, home, "/test/project", "blank1", time.Now().UTC())
+	imgDir := ImageDirFor(path)
+	if err := os.MkdirAll(imgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(imgDir, "a.png"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := RemoveIfBlank(path)
+	if err != nil || !removed {
+		t.Fatalf("RemoveIfBlank = %v, %v; want true, nil", removed, err)
+	}
+	if _, err := os.Stat(imgDir); !os.IsNotExist(err) {
+		t.Errorf("image folder still exists: %v", err)
+	}
+}

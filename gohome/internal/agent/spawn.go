@@ -65,6 +65,7 @@ func (a *Agent) spawnChild(ctx context.Context, parent *session.Session, task, s
 	child.SystemPrompt = systemPrompt
 
 	path := session.SessionPath(a.Home, parent.CWD(), childID, time.Now().UTC())
+	child.SetImageDir(session.ImageDirFor(path))
 	cw, err := session.OpenWriter(path)
 	if err != nil {
 		return "", true, fmt.Errorf("spawn: open child writer: %w", err)

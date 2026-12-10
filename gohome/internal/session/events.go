@@ -59,6 +59,8 @@ type ToolResult struct {
 	// Dir is the shell folder after the call, set when it is not the
 	// project folder. Load restores the folder from the last result.
 	Dir string `json:"dir,omitempty"`
+	// Images are the image copies the result carries (a read of an image).
+	Images []common.ImageRef `json:"images,omitempty"`
 }
 
 type Approval struct {

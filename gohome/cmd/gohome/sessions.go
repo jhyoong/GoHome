@@ -140,6 +140,7 @@ func newSession(state *agent.SessionState, home, cwd string, created *createdFil
 	currentModel, currentCfg := ms.Name, ms.ConfigName
 	newSess := session.NewSession(id, cwd, currentModel, currentCfg)
 	path := session.SessionPath(home, cwd, id, time.Now().UTC())
+	newSess.SetImageDir(session.ImageDirFor(path))
 
 	err := state.Swap("new "+id, func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
 		newWriter, err := switchWriter(oldWriter, path)

@@ -152,6 +152,7 @@ func Load(path string) (*Session, error) {
 				ToolUseID:  ev.ToolUseID,
 				ResultText: ev.Content,
 				IsError:    ev.IsError,
+				Images:     ev.Images,
 			}
 			// The live loop sends all results of one assistant turn as a
 			// single RoleTool message, so merge consecutive results.
@@ -220,6 +221,7 @@ func Load(path string) (*Session, error) {
 
 	history = repairToolResults(slog.Default(), sess.ID, history)
 	sess.History = history
+	sess.SetImageDir(ImageDirFor(path))
 	sess.subagents = spawned
 	if shellDir != "" {
 		sess.SetDir(shellDir)

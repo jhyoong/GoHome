@@ -15,6 +15,8 @@ type SessionState interface {
 	// Dir is the current shell folder. It starts at CWD.
 	Dir() string
 	SetDir(dir string)
+	// ImageDir is the folder for this session's image copies.
+	ImageDir() string
 }
 
 type sessionKey struct{}
