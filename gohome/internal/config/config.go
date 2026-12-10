@@ -478,14 +478,10 @@ func ResolveAPIKey(e ModelConfig) (string, error) {
 	return "", fmt.Errorf("%w: %s (named by apiKeyEnv)", ErrAPIKeyEnvNotSet, e.APIKeyEnv)
 }
 
-// DefaultGlobalPath returns the canonical global settings path:
-// <home>/.gohome/settings.json
-func DefaultGlobalPath() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(home, ".gohome", "settings.json"), nil
+// DefaultGlobalPath returns the global settings path for the user's home
+// folder: <userHome>/.gohome/settings.json
+func DefaultGlobalPath(userHome string) string {
+	return filepath.Join(userHome, ".gohome", "settings.json")
 }
 
 // DefaultProjectPath returns the settings path relative to cwd:

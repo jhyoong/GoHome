@@ -465,13 +465,9 @@ func TestAutoModeAccessors(t *testing.T) {
 }
 
 func TestDefaultGlobalPath(t *testing.T) {
-	p, err := DefaultGlobalPath()
-	if err != nil {
-		t.Fatalf("DefaultGlobalPath: %v", err)
-	}
-	suffix := filepath.Join(".gohome", "settings.json")
-	if !strings.HasSuffix(p, suffix) {
-		t.Errorf("path %q does not end with %q", p, suffix)
+	home := t.TempDir()
+	if got, want := DefaultGlobalPath(home), filepath.Join(home, ".gohome", "settings.json"); got != want {
+		t.Errorf("DefaultGlobalPath(%q) = %q, want %q", home, got, want)
 	}
 }
 

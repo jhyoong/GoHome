@@ -85,10 +85,7 @@ func newApp(o appOptions) (*app, error) {
 		logFile:  o.logFile,
 	}
 
-	globalPath, err := config.DefaultGlobalPath()
-	if err != nil {
-		return nil, fmt.Errorf("cannot determine global config path: %w", err)
-	}
+	globalPath := config.DefaultGlobalPath(o.userHome)
 	plan, err := startupPlan(globalPath, config.DefaultProjectPath(o.cwd), o.modelFlag, o.headless)
 	if err != nil {
 		return nil, fmt.Errorf("config error: %w", err)
