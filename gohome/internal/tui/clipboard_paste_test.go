@@ -233,3 +233,26 @@ func TestFormatPastePathsTrailingSeparatorHome(t *testing.T) {
 		t.Errorf("FindPaths(%q) = %v, want [%s]", text, got, f)
 	}
 }
+
+// With no clipboard folder set, an image is not saved in the working folder.
+func TestClipboardImageNeedsFolder(t *testing.T) {
+	wd := t.TempDir()
+	t.Chdir(wd)
+	m, _ := clipModel(t, clip.Content{PNG: clipPNG(t)}, nil)
+	m.SetClipboardDir("")
+	runClipboard(m, keyPress("ctrl+v"))
+
+	if !strings.HasPrefix(m.statusMsg, "Clipboard read failed: ") {
+		t.Errorf("status = %q, want a read failure", m.statusMsg)
+	}
+	if m.editor.Value() != "" {
+		t.Errorf("editor = %q, want empty", m.editor.Value())
+	}
+	entries, err := os.ReadDir(wd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Errorf("working folder holds %d entries, want 0", len(entries))
+	}
+}
