@@ -424,3 +424,14 @@ func TestEmitAfterQuit(t *testing.T) {
 		t.Fatal("flush still holds sendMu after quit")
 	}
 }
+
+// Emit sets the event's session ID from its argument, so callers need not.
+func TestEmitSetsSessionID(t *testing.T) {
+	spy := msgSpy{got: make(chan tea.Msg, 8)}
+	f, _, _ := startSpy(t, spy)
+
+	f.Emit("s1", agent.Event{Kind: agent.EventNotice, Notice: "hi"})
+	if msg, ok := nextMsg(t, spy.got).(AgentEventMsg); !ok || msg.Ev.SessionID != "s1" {
+		t.Errorf("got %+v, want an event of session s1", msg)
+	}
+}

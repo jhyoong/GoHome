@@ -61,7 +61,8 @@ type recorderFrontend struct {
 	input  chan agent.UserInput
 }
 
-func (r *recorderFrontend) Emit(_ string, ev agent.Event) {
+func (r *recorderFrontend) Emit(sessionID string, ev agent.Event) {
+	ev.SessionID = sessionID
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.events = append(r.events, ev)

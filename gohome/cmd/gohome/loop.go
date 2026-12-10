@@ -50,9 +50,8 @@ func (l *inputLoop) run(ctx context.Context) {
 			// A notice, not EventError: EventError ends the TUI's in-flight
 			// state and could drop a queued next run.
 			l.fe.Emit(sess.ID, agent.Event{
-				Kind:      agent.EventNotice,
-				SessionID: sess.ID,
-				Notice:    "session not saved: " + werr.Error(),
+				Kind:   agent.EventNotice,
+				Notice: "session not saved: " + werr.Error(),
 			})
 		}
 
@@ -118,15 +117,11 @@ func drainPendingSwap(a *agent.Agent, fe agent.Frontend) {
 	if drainErr != nil {
 		slog.Error("session swap failed", "tag", tag, "err", drainErr)
 	}
-	fe.Emit(cur.ID, agent.Event{
-		Kind:      agent.EventSessionSwapped,
-		SessionID: cur.ID,
-	})
+	fe.Emit(cur.ID, agent.Event{Kind: agent.EventSessionSwapped})
 	if drainErr != nil {
 		fe.Emit(cur.ID, agent.Event{
-			Kind:      agent.EventNotice,
-			SessionID: cur.ID,
-			Notice:    "session switch (" + tag + ") failed: " + drainErr.Error() + "; still in session " + cur.ID,
+			Kind:   agent.EventNotice,
+			Notice: "session switch (" + tag + ") failed: " + drainErr.Error() + "; still in session " + cur.ID,
 		})
 	}
 }

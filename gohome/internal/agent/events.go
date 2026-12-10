@@ -98,6 +98,8 @@ type Event struct {
 }
 
 type Frontend interface {
+	// Emit sends ev as an event of session sessionID. It sets ev.SessionID
+	// to sessionID, so callers may leave it unset.
 	Emit(sessionID string, ev Event)
 	RequestApproval(ctx context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error)
 	AwaitUserInput(ctx context.Context) (UserInput, error)

@@ -260,3 +260,13 @@ func writeTestPNG(t *testing.T, dir string) string {
 	_ = f.Close()
 	return img
 }
+
+// Emit sets the event's session ID from its argument, so callers need not.
+func TestEmit_SetsSessionID(t *testing.T) {
+	var buf bytes.Buffer
+	fe := NewFrontend(true, &buf, Options{Policy: PolicyYolo})
+	fe.Emit("s1", agent.Event{Kind: agent.EventNotice, Notice: "hi"})
+	if !strings.Contains(buf.String(), `"sessionID":"s1"`) {
+		t.Errorf("output %q has no session ID s1", buf.String())
+	}
+}
