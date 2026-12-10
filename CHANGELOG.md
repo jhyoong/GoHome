@@ -1,5 +1,32 @@
 # Changelog
 
+## v1.0.0-dev2
+
+Second 1.0 development release. Covers #86 to #90: the TUI moves to Bubble Tea v2, paste and Shift+Enter, grapheme-aware editing, faster streaming, and a simplify pass over the whole project.
+
+### Upgrading from v1.0.0-dev1
+
+- **Old session files** -- Session files whose `session_start` line has no `startedAt` (written by older gohome versions) are no longer listed by `/resume` or loaded by `--resume`. Listing logs one warning; loading returns an error that names the older version (#90).
+
+### Added
+
+- **Shift+Enter** -- Inserts a newline where the terminal reports it. Alt+Enter still works everywhere (#86).
+- **Paste handling** -- Paste in the approval prompt goes to the focused field (pattern, steer or sudo password) or is dropped, and never submits. The `/resume`, `/model` and `/config` filters take paste. CRLF and bare CR line ends become newlines (#86).
+
+### Changed
+
+- **Bubble Tea v2** -- The TUI moves to Bubble Tea, Lip Gloss and Bubbles v2. The v1 Charm modules and `termenv` are removed (#86).
+- **Timeline cursor** -- It skips entries that draw nothing (#86).
+- **Faster streaming** -- Assistant replies render one markdown block at a time and keep finished blocks, streamed text is built with a `strings.Builder`, and token and thinking deltas are merged and sent every 16 ms. A delta for a session that is not in view reuses the last frame (#88).
+- **Subagent line context** -- Subagent lines show the current context size, `ctx 23.4k (18%)`, in place of the total tokens. The total counted the re-sent history again on every request (#90).
+- **Simplify pass** -- Dead code removed, standard library helpers used in place of hand-written loops, repeated logic merged, and tests merged into tables. New test-only helper packages `llm/llmtest`, `session/sessiontest` and `tools/toolstest`. About 800 fewer non-test lines and 6,900 fewer test lines (#90).
+- **CI** -- Both workflows read the Go version from `go.mod`, and the three Unix cross-builds run in one step (#90).
+- **Plain-string `systemPrompt` error** -- It now gets the general "systemPrompt must be an object" error instead of a special message (#90).
+
+### Fixed
+
+- **Editor and grapheme clusters** -- Left, Right, Backspace and Delete move or delete one whole cluster (emoji with ZWJ or skin tone, flags, combining marks). Wrapping never splits a cluster across rows, the cursor covers the whole cluster, and Up/Down land on a cluster boundary (#87).
+
 ## v1.0.0-dev1
 
 First 1.0 development release. Covers #68 to #85: headless approval policies, subagent steering and resume, a shell folder that carries over between calls, retry and timeout settings for local servers, system prompt sections, setup wizard repair, a redesigned TUI timeline with one-line subagents, and a cleanup of the code and CI.
