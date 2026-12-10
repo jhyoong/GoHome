@@ -36,9 +36,32 @@ type anthropicToolUseBlock struct {
 type anthropicToolResultBlock struct {
 	Type         string                 `json:"type"`
 	ToolUseID    string                 `json:"tool_use_id"`
-	Content      string                 `json:"content"`
+	Content      any                    `json:"content"` // string, or []any with images
 	IsError      bool                   `json:"is_error,omitempty"`
 	CacheControl *anthropicCacheControl `json:"cache_control,omitempty"`
+}
+
+type anthropicImageSource struct {
+	Type      string `json:"type"`
+	MediaType string `json:"media_type"`
+	Data      string `json:"data"`
+}
+
+type anthropicImageBlock struct {
+	Type   string               `json:"type"`
+	Source anthropicImageSource `json:"source"`
+}
+
+// imageBlock reads the saved copy. A missing copy becomes a text block.
+func imageBlock(r common.ImageRef) any {
+	data, err := r.Base64()
+	if err != nil {
+		return anthropicTextBlock{Type: "text", Text: "[image missing: " + r.Path + "]"}
+	}
+	return anthropicImageBlock{
+		Type:   "image",
+		Source: anthropicImageSource{Type: "base64", MediaType: r.MediaType, Data: data},
+	}
 }
 
 type anthropicMessage struct {
@@ -163,6 +186,11 @@ func translateUserMessage(m common.Message) (anthropicMessage, error) {
 		switch b.Kind {
 		case common.BlockText:
 			content = append(content, anthropicTextBlock{Type: "text", Text: b.Text})
+		case common.BlockImage:
+			if b.Image == nil {
+				return anthropicMessage{}, fmt.Errorf("image block without image in user message")
+			}
+			content = append(content, imageBlock(*b.Image))
 		default:
 			return anthropicMessage{}, fmt.Errorf("unexpected block kind %q in user message", b.Kind)
 		}
@@ -205,10 +233,21 @@ func translateToolMessage(m common.Message) (anthropicMessage, error) {
 		if b.Kind != common.BlockToolResult {
 			return anthropicMessage{}, fmt.Errorf("unexpected block kind %q in tool message", b.Kind)
 		}
+		var result any = b.ResultText
+		if len(b.Images) > 0 {
+			parts := make([]any, 0, len(b.Images)+1)
+			if b.ResultText != "" {
+				parts = append(parts, anthropicTextBlock{Type: "text", Text: b.ResultText})
+			}
+			for _, img := range b.Images {
+				parts = append(parts, imageBlock(img))
+			}
+			result = parts
+		}
 		content = append(content, anthropicToolResultBlock{
 			Type:      "tool_result",
 			ToolUseID: b.ToolUseID,
-			Content:   b.ResultText,
+			Content:   result,
 			IsError:   b.IsError,
 		})
 	}

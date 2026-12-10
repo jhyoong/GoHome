@@ -41,6 +41,42 @@ type openaiTextMessage struct {
 	Content string `json:"content"`
 }
 
+// openaiPartsMessage is a user-role message whose content is a list of text
+// and image_url parts. fromTool marks the message made for tool result images.
+type openaiPartsMessage struct {
+	Role     string `json:"role"`
+	Content  []any  `json:"content"`
+	fromTool bool
+}
+
+type openaiTextPart struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+type openaiImageURL struct {
+	URL string `json:"url"`
+}
+
+type openaiImagePart struct {
+	Type     string         `json:"type"`
+	ImageURL openaiImageURL `json:"image_url"`
+}
+
+func textPart(s string) openaiTextPart { return openaiTextPart{Type: "text", Text: s} }
+
+// imagePart reads the saved copy. A missing copy becomes a text part.
+func imagePart(r common.ImageRef) any {
+	data, err := r.Base64()
+	if err != nil {
+		return textPart("[image missing: " + r.Path + "]")
+	}
+	return openaiImagePart{
+		Type:     "image_url",
+		ImageURL: openaiImageURL{URL: "data:" + r.MediaType + ";base64," + data},
+	}
+}
+
 // openaiAssistantMessage is an OpenAI assistant-role message.
 // Content may be null when tool_calls are present; use *string so we can set null.
 type openaiAssistantMessage struct {
@@ -104,6 +140,16 @@ func buildOpenAIBody(req common.Request, opts bodyOptions) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
+		// The message made for tool result images joins a user message
+		// that directly follows it.
+		if m.Role == common.RoleUser && len(msgs) > 0 && len(translated) > 0 {
+			if prev, ok := msgs[len(msgs)-1].(openaiPartsMessage); ok && prev.fromTool {
+				prev.Content = append(prev.Content, userParts(translated[0])...)
+				prev.fromTool = false
+				msgs[len(msgs)-1] = prev
+				translated = translated[1:]
+			}
+		}
 		msgs = append(msgs, translated...)
 	}
 
@@ -154,15 +200,40 @@ func translateMessage(m common.Message) ([]any, error) {
 	}
 }
 
+// userParts returns the content parts of a translated user message.
+func userParts(msg any) []any {
+	switch u := msg.(type) {
+	case openaiPartsMessage:
+		return u.Content
+	case openaiTextMessage:
+		return []any{textPart(u.Content)}
+	}
+	return nil
+}
+
 func translateUserMessage(m common.Message) ([]any, error) {
-	var parts []string
+	var texts []string
+	var parts []any
+	hasImage := false
 	for _, b := range m.Content {
-		if b.Kind != common.BlockText {
+		switch b.Kind {
+		case common.BlockText:
+			texts = append(texts, b.Text)
+			parts = append(parts, textPart(b.Text))
+		case common.BlockImage:
+			if b.Image == nil {
+				return nil, fmt.Errorf("openai: image block without image in user message")
+			}
+			hasImage = true
+			parts = append(parts, imagePart(*b.Image))
+		default:
 			return nil, fmt.Errorf("openai: unexpected block kind %q in user message", b.Kind)
 		}
-		parts = append(parts, b.Text)
 	}
-	return []any{openaiTextMessage{Role: "user", Content: strings.Join(parts, "\n")}}, nil
+	if hasImage {
+		return []any{openaiPartsMessage{Role: "user", Content: parts}}, nil
+	}
+	return []any{openaiTextMessage{Role: "user", Content: strings.Join(texts, "\n")}}, nil
 }
 
 func translateAssistantMessage(m common.Message) ([]any, error) {
@@ -212,15 +283,27 @@ func translateToolMessage(m common.Message) ([]any, error) {
 		return nil, fmt.Errorf("openai: tool message has no content blocks")
 	}
 	var msgs []any
+	var imageParts []any
 	for _, b := range m.Content {
 		if b.Kind != common.BlockToolResult {
 			return nil, fmt.Errorf("openai: unexpected block kind %q in tool message", b.Kind)
+		}
+		for _, img := range b.Images {
+			src := img.Source
+			if src == "" {
+				src = img.Path
+			}
+			imageParts = append(imageParts,
+				textPart("Image from tool result "+b.ToolUseID+": "+src), imagePart(img))
 		}
 		msgs = append(msgs, openaiToolMessage{
 			Role:       "tool",
 			ToolCallID: b.ToolUseID,
 			Content:    b.ResultText,
 		})
+	}
+	if len(imageParts) > 0 {
+		msgs = append(msgs, openaiPartsMessage{Role: "user", Content: imageParts, fromTool: true})
 	}
 	return msgs, nil
 }
