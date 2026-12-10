@@ -59,25 +59,16 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 		switch msg.String() {
 		case "enter":
 			// Confirm the edited pattern; keep editing if it is invalid.
-			if ap.req.Tool == "shell" {
-				if _, err := guard.NormalizePattern(ap.patternInput.Value()); err != nil {
-					ap.patternErr = err.Error()
-					return nil
-				}
-				warn, err := guard.ValidatePattern(ap.patternInput.Value())
-				if err != nil {
-					ap.patternErr = err.Error()
-					return nil
-				}
-				ap.patternWarn = warn
+			rule, warn, err := guard.NormalizeRule(ap.req.Tool, ap.patternInput.Value())
+			if err != nil {
+				ap.patternErr = err.Error()
+				return nil
 			}
-			if ap.req.Tool == "web_fetch" && ap.patternInput.Value() != "" {
-				host, err := guard.NormalizeHost(ap.patternInput.Value())
-				if err != nil {
-					ap.patternErr = err.Error()
-					return nil
-				}
-				ap.patternInput.SetValue(host)
+			if ap.req.Tool == "shell" {
+				ap.patternWarn = warn
+			} else {
+				// A web_fetch host is shown in its stored form.
+				ap.patternInput.SetValue(rule)
 			}
 			ap.patternErr = ""
 			ap.pattern = ap.patternInput.Value()

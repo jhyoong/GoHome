@@ -27,23 +27,11 @@ import (
 // still updated.
 func (w *Whitelist) AddProject(tool, pattern string) error {
 	// Validate and normalize before touching memory or the file.
-	if tool == "shell" {
-		var err error
-		pattern, err = NormalizePattern(pattern)
-		if err != nil {
-			return err
-		}
-		if _, err := ValidatePattern(pattern); err != nil {
-			return err
-		}
+	pattern, _, err := NormalizeRule(tool, pattern)
+	if err != nil {
+		return err
 	}
 	isHost := tool == "web_fetch" && pattern != ""
-	if isHost {
-		var err error
-		if pattern, err = NormalizeHost(pattern); err != nil {
-			return err
-		}
-	}
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -127,6 +115,30 @@ func (w *Whitelist) persistToFile(tool, pattern string) error {
 	enc := json.NewEncoder(f)
 	enc.SetIndent("", "  ")
 	return enc.Encode(wf)
+}
+
+// NormalizeRule checks a rule about to be saved for tool and returns it in
+// its stored form, with a warning for a shell pattern that is allowed but
+// broad. A shell pattern is normalized (NormalizePattern) and checked
+// (ValidatePattern); a web_fetch host is normalized (NormalizeHost). Other
+// rules are returned as given.
+func NormalizeRule(tool, pattern string) (rule, warn string, err error) {
+	switch {
+	case tool == "shell":
+		if rule, err = NormalizePattern(pattern); err != nil {
+			return "", "", err
+		}
+		if warn, err = ValidatePattern(rule); err != nil {
+			return "", "", err
+		}
+		return rule, warn, nil
+	case tool == "web_fetch" && pattern != "":
+		if rule, err = NormalizeHost(pattern); err != nil {
+			return "", "", err
+		}
+		return rule, "", nil
+	}
+	return pattern, "", nil
 }
 
 // NormalizePattern returns pattern in its one stored form (anchored with "^").
