@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
-	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -138,9 +137,7 @@ func newSession(state *agent.SessionState, home, cwd string, created *createdFil
 	// Read the model before Swap: the swap function must not call state.
 	ms := state.ModelSettings()
 	currentModel, currentCfg := ms.Name, ms.ConfigName
-	newSess := session.NewSession(id, cwd, currentModel, currentCfg)
-	path := session.SessionPath(home, cwd, id, time.Now().UTC())
-	newSess.SetImageDir(session.ImageDirFor(path))
+	newSess, path := session.Create(home, id, cwd, currentModel, currentCfg)
 
 	err := state.Swap("new "+id, func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
 		newWriter, err := switchWriter(oldWriter, path)

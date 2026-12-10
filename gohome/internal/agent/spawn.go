@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -58,14 +57,12 @@ func (a *Agent) spawnChild(ctx context.Context, parent *session.Session, task, s
 
 	// The child uses the parent's active model settings.
 	ms := a.State.ModelSettings()
-	child := session.NewSession(childID, parent.CWD(), ms.Name, ms.ConfigName)
+	child, path := session.Create(a.Home, childID, parent.CWD(), ms.Name, ms.ConfigName)
 	child.Depth = 1
 	child.ParentID = parent.ID
 	child.ParentToolUseID = tools.ToolUseIDFrom(ctx)
 	child.SystemPrompt = systemPrompt
 
-	path := session.SessionPath(a.Home, parent.CWD(), childID, time.Now().UTC())
-	child.SetImageDir(session.ImageDirFor(path))
 	cw, err := session.OpenWriter(path)
 	if err != nil {
 		return "", true, fmt.Errorf("spawn: open child writer: %w", err)

@@ -75,6 +75,15 @@ func NewSession(id, cwd, model, modelConfig string) *Session {
 	}
 }
 
+// Create makes a new session for a file under home and returns it with the
+// file's path. The session's image folder is set next to that file.
+func Create(home, id, cwd, model, modelConfig string) (*Session, string) {
+	s := NewSession(id, cwd, model, modelConfig)
+	path := SessionPath(home, cwd, id, s.StartedAt)
+	s.SetImageDir(ImageDirFor(path))
+	return s, path
+}
+
 // StartEvent returns the session_start event that records s at the top of its
 // file.
 func (s *Session) StartEvent() SessionStart {

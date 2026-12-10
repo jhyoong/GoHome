@@ -193,9 +193,7 @@ func (a *app) openSession(resume bool) error {
 		}
 	}
 	if a.sess == nil {
-		a.sess = session.NewSession(session.NewID(), a.cwd, a.mc.ModelName, a.cfgName)
-		path = session.SessionPath(a.home, a.cwd, a.sess.ID, time.Now().UTC())
-		a.sess.SetImageDir(session.ImageDirFor(path))
+		a.sess, path = session.Create(a.home, session.NewID(), a.cwd, a.mc.ModelName, a.cfgName)
 		a.created.add(path)
 	}
 
