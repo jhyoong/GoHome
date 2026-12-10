@@ -1,4 +1,4 @@
-# Manual testing: PRs 86, 87 and 88
+# Manual testing: PRs 86, 87 and 88, and clipboard paste
 
 Manual checks for `main` at `ac88e21`, which includes:
 
@@ -6,16 +6,18 @@ Manual checks for `main` at `ac88e21`, which includes:
 - **#87** `fix: editor moves, deletes, wraps and draws the cursor by grapheme` (item 55)
 - **#88** `perf: incremental streaming render and merged deltas` (items 56, 98)
 
+Section 7 covers clipboard paste (ADR-023), on branch `feat/clipboard-paste` until it is merged.
+
 The automated tests and the tmux live tests already passed on each branch. See `docs/reviews/2026-12-07-feat-bubbletea-v2-live-test.md` and `docs/reviews/2026-12-07-perf-streaming-render-live-test.md`. This file lists the checks that need a real terminal: Windows Terminal, iTerm2 and VS Code. It also includes a short check of the merged `main`, because #87 and #88 were tested only on their own branches.
 
 Numbers refer to items in `docs/FOLLOWUP_TASKS.md`.
 
 ## Setup
 
-Build from `main` and run against a local endpoint (not a public cloud API):
+Build from `main` for sections 1 to 6, and from `feat/clipboard-paste` (or `main` after the merge) for section 7. Run against a local endpoint (not a public cloud API):
 
 ```sh
-git checkout main && git pull
+git checkout main && git pull   # section 7 before the merge: git checkout feat/clipboard-paste
 go build -ldflags "-X main.version=dev" -o bin/gohome ./gohome/cmd/gohome
 ./bin/gohome --version      # expect "gohome dev (ac88e21)" or later, without "-dirty"
 ./bin/gohome --model <local model>
@@ -174,23 +176,19 @@ Paste the four test strings into an empty editor.
 | S6 | Use a model with thinking. Ask a question that needs reasoning. | The thinking entry streams, then the reply. Both are complete. |
 | S7 | During a long stream, press Ctrl+C twice to quit. | gohome exits at once. It does not hang or panic, and the terminal is restored. |
 
-## Results
-
-Record failures as new items in `docs/FOLLOWUP_TASKS.md`, or as notes on 54, 127, 130 and 131. When W1 passes, close 54. When the tables in sections 2 and 3 are filled in, remove the pending lines for them from `docs/TODO`.
-
 ## 7. Clipboard paste (iTerm2 and Windows Terminal with PowerShell)
 
-Follow-up 163 and ADR-023. The key is Ctrl+V (macOS, Linux) or Alt+V (Windows, because Windows Terminal uses Ctrl+V itself). Records go in the two result columns.
+ADR-023. The key is Ctrl+V (macOS, Linux) or Alt+V (Windows, because Windows Terminal uses Ctrl+V itself). Records go in the two result columns.
 
 | # | Step | Expected | iTerm2 | Windows Terminal |
 |---|---|---|---|---|
 | C1 | Take a screenshot, then press Cmd+V (iTerm2) or Ctrl+V (Windows Terminal). | Record whether the terminal sends an empty paste (the path appears) or nothing happens. | | |
-| C2 | Take a screenshot, then press Ctrl+V (macOS) or Alt+V (Windows). | A path under `~/.gohome/clipboard/` appears at the cursor, ending in `.png`. | | |
+| C2 | Take a screenshot, then press Ctrl+V (macOS) or Alt+V (Windows). | The editor shows `~/.gohome/clipboard/<hash>.png` at the cursor. | | |
 | C3 | Copy one file in Finder or Explorer, then press the gohome key. | The file's path appears, not an icon. | | |
 | C4 | Copy three files, one with a space in its name, then press the gohome key. | Three paths separated by spaces. The one with a space is quoted. | | |
 | C5 | Copy some text, then paste normally and press the gohome key. | Normal paste is unchanged. The gohome key shows `No image or file in clipboard`. | | |
 | C6 | Paste a screenshot, type a question, and send. | The chat shows `[image: <hash>.png WxH]`. | | |
-| C7 | (iTerm2) Take a screenshot, press Ctrl+V, then send. | The editor shows `~/.gohome/clipboard/<hash>.png`. After sending, the chat shows `[image: <hash>.png WxH]`. | | n/a |
+| C7 | (macOS) Open an image in Preview, choose Edit > Copy with nothing selected, then press Ctrl+V. Preview copies only TIFF data. | A path under `~/.gohome/clipboard/` ending in `.png` appears. | | n/a |
 | C8 | After a paste, run `ls -ld ~/.gohome/clipboard`. Later, make a file in it older than 24 hours (`touch -t 202601010000 <file>`), then start gohome. | The folder exists with mode 0700. The old file is gone after the start. | | n/a |
 | C9 | (Windows) Capture the three DIB samples with the capture command: a Snipping Tool screenshot, a Print Screen capture, and an image with transparency. See `gohome/internal/clipboard/testdata/README.md`. | The sample files are saved in `testdata/`, and the skipped DIB tests then run. | n/a | |
 
@@ -200,3 +198,7 @@ Linux (any terminal):
 |---|---|---|---|
 | L1 | With `wl-paste` (Wayland) or `xclip` (X11) installed, copy an image, then press Ctrl+V. | A path under `~/.gohome/clipboard/` appears. | |
 | L2 | With neither `wl-paste` nor `xclip` installed, press Ctrl+V. | The status line shows `Clipboard needs wl-paste or xclip`. | |
+
+## Results
+
+Record failures as new items in `docs/FOLLOWUP_TASKS.md`, or as notes on 54, 127, 130 and 131. When W1 passes, close 54. When the tables in sections 2 and 3 are filled in, remove the pending lines for them from `docs/TODO`. For section 7, also write the C1 result in the Consequences of ADR-023.
