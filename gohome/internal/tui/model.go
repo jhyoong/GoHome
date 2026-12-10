@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"runtime"
@@ -11,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	clip "github.com/jhyoong/GoHome/gohome/internal/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/tui/style"
@@ -169,6 +171,12 @@ type Model struct {
 	homeDir string
 	cwd     string
 
+	// clipboardDir is where pasted images are saved. readClipboard reads the
+	// clipboard. clipboardBusy is set while a read runs.
+	clipboardDir  string
+	readClipboard func(context.Context) (clip.Content, error)
+	clipboardBusy bool
+
 	settings config.Settings
 
 	pendingMessages []string
@@ -292,6 +300,7 @@ func New(fe *Frontend, sessionID string) *Model {
 	m := &Model{
 		theme:          style.Default(),
 		sessions:       map[string]*SessionView{sessionID: main},
+		readClipboard:  clip.Read,
 		order:          []string{sessionID},
 		focused:        sessionID,
 		childToParent:  make(map[string]string),
@@ -643,6 +652,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return mouseHintExpiredMsg{}
 			})
 		}
+
+	case clipboardPasteMsg:
+		m.handleClipboardPaste(msg)
+		return m, nil
 
 	case tea.PasteMsg:
 		return m, m.handlePaste(msg)

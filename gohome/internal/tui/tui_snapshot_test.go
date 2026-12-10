@@ -12,6 +12,7 @@ package tui_test
 // no teatest.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +24,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/exp/golden"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	clip "github.com/jhyoong/GoHome/gohome/internal/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -126,6 +128,26 @@ func TestSnapshots(t *testing.T) {
 	}
 
 	snap("empty_initial_view", func(t *testing.T) *tui.Model { return newSized() })
+
+	// A pasted clipboard image: its saved path shows shortened with "~". The
+	// reader returns a fixed path with "/" separators, so the text is the same
+	// on every OS. Saving the PNG is covered in clipboard_paste_test.go.
+	snap("editor_clipboard_path", func(t *testing.T) *tui.Model {
+		m := newSized()
+		m.SetHomeDir("/Users/dev")
+		m.SetClipboardReader(func(context.Context) (clip.Content, error) {
+			return clip.Content{Files: []string{"/Users/dev/.gohome/clipboard/b26679c9006f519b.png"}}, nil
+		})
+		_, cmd := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
+		return apply(m, cmd())
+	})
+
+	snap("clipboard_empty_status", func(t *testing.T) *tui.Model {
+		m := newSized()
+		m.SetClipboardReader(func(context.Context) (clip.Content, error) { return clip.Content{}, clip.ErrEmpty })
+		_, cmd := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
+		return apply(m, cmd())
+	})
 
 	snap("after_user_message", func(t *testing.T) *tui.Model {
 		m := newSized()

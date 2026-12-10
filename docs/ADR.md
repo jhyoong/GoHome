@@ -608,7 +608,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - **One processing step.** `internal/image` decodes PNG, JPEG, GIF (first frame) and WebP, detecting the format from the content. Files over 20 MB or 50 megapixels are refused from the header, before decoding. The image is resized to at most 1568 px on the longest side and about 1.15 megapixels, and is never scaled up. Output is PNG for PNG, GIF or transparent sources, and JPEG (quality 85) otherwise.
 - **Copies, not bytes.** The copy is saved in `<session name>-images/` next to the session file, named by the first 16 hex characters of the SHA-256 of its bytes. The session JSONL stores the path, media type and size, never image bytes. Bytes are read from the copy when a request is built and are not kept in the history. A blank session removed on exit has its image folder removed too. On resume, a missing copy gives one warning and is sent as the text `[image missing: <path>]`.
-- **Entry points.** The TUI attaches each token of a message that is a path to an image (pasted, dragged or typed; quoted paths, escaped spaces, `file://` and `~` are handled). The message text stays as typed. The `read` tool returns the image when the file decodes as one. Headless uses `--image` (repeatable, only with `--prompt <text>`) and the JSONL `images` field. A bad `--image` path exits with a usage error. A bad path in JSONL emits a warning and skips the whole message. Phase 2, clipboard paste, is follow-up 158.
+- **Entry points.** The TUI attaches each token of a message that is a path to an image (pasted, dragged or typed; quoted paths, escaped spaces, `file://` and `~` are handled). The message text stays as typed. The `read` tool returns the image when the file decodes as one. Headless uses `--image` (repeatable, only with `--prompt <text>`) and the JSONL `images` field. A bad `--image` path exits with a usage error. A bad path in JSONL emits a warning and skips the whole message. Phase 2, clipboard paste, is ADR-023.
 - **Path detection.** A quote in a message starts a quoted path only at the start of a word and only when it is closed later. Apostrophes in normal text therefore do not stop paths from being found.
 - **Cancel.** Images are processed before the run starts, and the run's cancel is registered first, so a cancel during image processing stops the run.
 - **Wire formats.** Anthropic gets `image` blocks, also inside `tool_result` content. OpenAI tool messages cannot hold images, so after the tool messages of a turn, one user message is added with the images and the text `Image from tool result <id>: <source path>`. It is built at request time only and not written to the session. If the next history message is also a user message, the two are merged, because some servers reject two user messages in a row.
@@ -625,3 +625,34 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - A false "not detected" notice is possible for servers that report nothing. The images are still sent.
 - JPEG EXIF orientation is not applied, so a rotated phone photo may be sent sideways (follow-up 159).
 - New dependency: `golang.org/x/image`.
+
+## ADR-023: Clipboard paste inserts a path
+
+- Date: 2026-12-10
+- Status: Implemented (branch `feat/clipboard-paste`)
+- Goal: `docs/GOAL.md` item 9 (image input for models with vision)
+- Spec: `docs/superpowers/specs/2026-12-10-clipboard-paste-design.md`
+
+### Context
+
+- Terminals paste text only. After a screenshot, the paste key did nothing in gohome. ADR-022 attaches an image when a message holds a path to an image file, so the paste key only has to produce such a path.
+- The user mainly runs gohome in iTerm2 on macOS and in PowerShell inside Windows Terminal. Windows Defender notes (`docs/old/2026-07-30-windows-defender-mitigations.md`) list PowerShell use as an antivirus red flag.
+
+### Decision
+
+- **Insert a path, not a tag.** The editor gets the file path at the cursor, with a space before and after when needed, and paths with spaces are quoted. Phase 1 then attaches the image on send with no change. Showing `[image N]` in place of the path is follow-up 163.
+- **Keys.** `ctrl+v` and `alt+v` are bound on every OS, in the main editor only (not in approval prompts, modals or the sudo field). Windows Terminal binds Ctrl+V itself, so Alt+V is the key there. An empty `tea.PasteMsg` that would reach the main editor starts the same read, for terminals that send an empty paste when the clipboard has no text. While a read runs, another press is ignored. The read runs in a `tea.Cmd` with a 5 second limit, never in `Update`.
+- **Check order.** Copied files first, then image data, then an error. Files go first so a file copied in Finder or Explorer pastes its path and not its icon.
+- **Readers (`internal/clipboard`, build-tagged, no cgo).** macOS uses `osascript` (JXA for copied file URLs, PNG written straight to the target file; a TIFF is converted to PNG inside the JXA script with `NSBitmapImageRep`, and Go only reads the file back). Windows calls the Win32 clipboard API from Go (`CF_HDROP`, the registered `PNG` format, else `CF_DIBV5` or `CF_DIB` converted to PNG in Go, keeping 32-bit alpha and bottom-up rows; when Windows builds `CF_DIBV5` from a bitfields `CF_DIB`, it repeats the three colour masks after the V5 header, and the decoder skips them). Windows does not start `powershell.exe`, because that is an antivirus red flag and a process start is slow. Linux uses `wl-paste` when `WAYLAND_DISPLAY` is set, else `xclip -selection clipboard` when `DISPLAY` is set (`text/uri-list` for files, `image/png` for images). If listing the types fails and the tool's stderr is an empty-clipboard message (`wl-paste`: "Nothing is copied" or "No selection"; `xclip`: "target TARGETS not available"), the reader returns the empty error, so the user sees `No image or file in clipboard` and not a read failure.
+- **Saved images.** Written to `<gohome home>/clipboard/` (`~/.gohome/clipboard/`, mode 0700), file mode 0600, named by the first 16 hex characters of the SHA-256 of the PNG bytes plus `.png`. The same image reuses its file, and its time is set to now. Phase 1 resizes and copies it into the session folder on send. At TUI startup, files in the folder older than 24 hours are deleted; errors are logged at debug level only. The 24 hours protect an unsent draft in another gohome window.
+- **Status messages.** `No image or file in clipboard`, `Clipboard needs wl-paste or xclip`, `No clipboard on this machine`, `Clipboard read failed: <err>`.
+- **Dependency.** `golang.org/x/sys` becomes a direct dependency, for the Win32 calls.
+- **Out of scope.** SSH (gohome would read the remote machine's clipboard; copy the file over and paste the path), headless mode (it has `--image`), and a setting for any of this.
+- Rejected: PowerShell on Windows; a tag in the editor in this phase; resizing at paste time.
+
+### Consequences
+
+- No change to text paste or to the image pipeline.
+- Over SSH the key shows a failure message.
+- The 5 second limit holds for the macOS and Linux commands and for opening the clipboard on Windows. On Windows, `GetClipboardData` can block while another app renders the data, and the limit cannot stop it. The read runs in a background command, so the UI does not freeze, and another press is ignored until the read returns.
+- Whether iTerm2 and Windows Terminal send an empty paste is unknown until the manual tests in `docs/MANUAL_TESTING.md` are run. If they do not, the clipboard key is the only way.

@@ -1,10 +1,13 @@
 package tui_test
 
 import (
+	"context"
 	"errors"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	clip "github.com/jhyoong/GoHome/gohome/internal/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
@@ -87,6 +90,18 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 					{Path: "parser/parser.go", Score: 90}, {Path: "parser/parser_test.go", Score: 80},
 				}})
 			}}},
+		{ID: "ui_clip_key", Area: "user_input", Label: "Ctrl+V or Alt+V, or an empty paste, in the editor: read the clipboard (ignored while a read runs)", Anchor: "internal/tui.(*Model).startClipboardPaste"},
+		{ID: "ui_clip_files", Area: "user_input", Label: "Copied files: type their paths", Anchor: "internal/tui.formatPastePaths"},
+		{ID: "ui_clip_image", Area: "user_input", Label: "Image: save to ~/.gohome/clipboard/ and type the path", Anchor: "internal/clipboard.Save",
+			Screen: &fcScreen{Marker: "b26679c9006f519b.png", Build: func(m *tui.Model) *tui.Model {
+				m.SetHomeDir("/Users/dev")
+				m.SetClipboardReader(func(context.Context) (clip.Content, error) {
+					return clip.Content{Files: []string{"/Users/dev/.gohome/clipboard/b26679c9006f519b.png"}}, nil
+				})
+				_, cmd := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
+				return apply(m, cmd())
+			}}},
+		{ID: "ui_clip_err", Area: "user_input", Label: "Nothing usable or no clipboard: status message", Anchor: "internal/tui.(*Model).handleClipboardPaste"},
 		{ID: "ui_ext", Area: "user_input", Label: "Ctrl+G: write the prompt in an external editor", Anchor: "internal/tui.(*Model).openExternalEditor"},
 		{ID: "ui_enter", Area: "user_input", Label: "Enter", Anchor: "internal/tui.(*Model).handleEnter"},
 		{ID: "ui_toggle", Area: "user_input", Label: "Empty editor: expand or collapse the selected tool or thinking entry", Anchor: "internal/tui.(*Model).activateSelectedEntry"},
@@ -182,6 +197,10 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 
 		{"ui_editor", "ui_at", "@"},
 		{"ui_editor", "ui_ext", "Ctrl+G"},
+		{"ui_editor", "ui_clip_key", "Ctrl+V, Alt+V or empty paste"},
+		{"ui_clip_key", "ui_clip_files", "files"},
+		{"ui_clip_key", "ui_clip_image", "image"},
+		{"ui_clip_key", "ui_clip_err", "nothing or error"},
 		{"ui_editor", "ui_enter", "Enter"},
 		{"ui_editor", "ui_ctrlc", "Ctrl+C"},
 		{"ui_editor", "ui_escesc", "Esc Esc"},

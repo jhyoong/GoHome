@@ -169,6 +169,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_at[&quot;@query: file search popup; Tab or Enter inserts the path&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.confirmFileSearch&lt;/small&gt;&quot;]
   click ui_at &quot;#screen-ui_at&quot;
   class ui_at hasScreen
+  ui_clip_key[&quot;Ctrl+V or Alt+V, or an empty paste, in the editor: read the clipboard #40;ignored while a read runs#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.startClipboardPaste&lt;/small&gt;&quot;]
+  ui_clip_files[&quot;Copied files: type their paths&lt;br/&gt;&lt;small&gt;internal/tui.formatPastePaths&lt;/small&gt;&quot;]
+  ui_clip_image[&quot;Image: save to ~/.gohome/clipboard/ and type the path&lt;br/&gt;&lt;small&gt;internal/clipboard.Save&lt;/small&gt;&quot;]
+  click ui_clip_image &quot;#screen-ui_clip_image&quot;
+  class ui_clip_image hasScreen
+  ui_clip_err[&quot;Nothing usable or no clipboard: status message&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleClipboardPaste&lt;/small&gt;&quot;]
   ui_ext[&quot;Ctrl+G: write the prompt in an external editor&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.openExternalEditor&lt;/small&gt;&quot;]
   ui_enter[&quot;Enter&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleEnter&lt;/small&gt;&quot;]
   ui_toggle[&quot;Empty editor: expand or collapse the selected tool or thinking entry&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.activateSelectedEntry&lt;/small&gt;&quot;]
@@ -222,6 +228,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_quit --&gt; st_exit__to
   ui_editor --&gt;|@| ui_at
   ui_editor --&gt;|Ctrl+G| ui_ext
+  ui_editor --&gt;|Ctrl+V, Alt+V or empty paste| ui_clip_key
+  ui_clip_key --&gt;|files| ui_clip_files
+  ui_clip_key --&gt;|image| ui_clip_image
+  ui_clip_key --&gt;|nothing or error| ui_clip_err
   ui_editor --&gt;|Enter| ui_enter
   ui_editor --&gt;|Ctrl+C| ui_ctrlc
   ui_editor --&gt;|Esc Esc| ui_escesc
@@ -1211,6 +1221,14 @@ look at @pars<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-ui_clip_image"><h2>Image: save to ~/.gohome/clipboard/ and type the path</h2>
+<p>User input · <code>internal/clipboard.Save</code> · <a href="#area-user_input">back to User input</a></p>
+<pre class="term" style="width:80ch"><span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+~/.gohome/clipboard/b26679c9006f519b.png <span style="color:#1a1b1e;background:#d4d4d4"> </span>
+
+
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_busy"><h2>Main run active: steer (one waits, shown as Pending until the model reads it), else queue (max 10)</h2>
 <p>User input · <code>internal/tui.(*Model).steerOrQueue</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
@@ -1243,6 +1261,7 @@ look at @pars<span style="color:#1a1b1e;background:#d4d4d4"> </span>
   Enter         Submit input / toggle tool detail / open subagent
   Left          Back to parent session (empty input)
   Ctrl+Y        Copy selected entry to clipboard
+  Ctrl+V/Alt+V  Paste image or copied files from clipboard
   Shift+Enter   Insert newline (Alt+Enter in every terminal)
   Tab           Autocomplete / confirm file search
   Esc           Close overlay / dismiss file search
@@ -1262,7 +1281,6 @@ Slash commands
   /resume       Resume a past session (Ctrl+D deletes)
   /auto         Toggle AUTO mode (classifier approves safe calls)
   /yolo         Toggle YOLO mode (skip approvals)
-  /model        Switch model
 Esc to close · Press down for more
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_tokens"><h2>/tokens: token usage overlay</h2>

@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to items by number. New items take the next free number (next: 163).
+Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to items by number. New items take the next free number (next: 164).
 
 ## Safety and guard
 
@@ -55,7 +55,7 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 
 ## TUI
 
-158. **Clipboard image paste (image input phase 2).** Terminals cannot paste image bytes, so gohome must read the clipboard itself, with a different method on each OS: macOS `osascript`, Linux `xclip` or `wl-paste`, Windows PowerShell. The pasted image goes through the same resize-and-copy step as other images. See the spec `docs/superpowers/specs/2026-12-10-image-input-design.md`.
+163. **Show a pasted image path in the editor as `[image N]`.** Clipboard paste (ADR-023) types the full path of the saved image. The editor should store the path and show a tag that the cursor, backspace and line wrapping treat as one unit. A setting may choose between the tag and the path.
 54. **Multi-line paste on Windows submits only the first line.** Bubble Tea v1's Windows console input never set `Paste`, so each pasted Enter submitted. The branch is now on Bubble Tea v2. Still needs a check on Windows Terminal: pending in `docs/reviews/2026-12-07-feat-bubbletea-v2-live-test.md`.
 127. **The editor hides the character after a pasted ESC.** On Bubble Tea v2 the paste arrives complete and the editor value keeps it, but `sanitizeText` (editor draw path) drops the ESC and the next character as if they were a 2-byte escape sequence: `X<ESC>QQ Y` shows as `XQ Y`, `echo a<ESC>b tail` as `echo a tail`. Seen 2026-12-07 in tmux. Drop only the ESC, or show it as visible text like `showControls` (`\x1b`). Still to check on Windows Terminal. See `docs/reviews/2026-12-07-feat-bubbletea-v2-live-test.md`.
 129. **The windows/amd64 binary is close to the size guard.** It was about 20250 KB against a 20480 KB guard; image input (ADR-022) raised the guard to 22528 KB and the binary to about 20945 KB in `.github/scripts/size-guard.sh`. The Bubble Tea v2 port added about 1144 KB. Any new dependency needs a decision first.

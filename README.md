@@ -414,6 +414,7 @@ How it saves:
 | `e` | Edit suggested shell pattern in approval prompt |
 | `Esc` | Deny and stop / close overlay / dismiss file search |
 | `Ctrl+Y` | Copy selected timeline entry to clipboard (when cursor is active) |
+| `Ctrl+V` / `Alt+V` | Paste an image or copied files from the clipboard as a path. Windows Terminal uses Ctrl+V itself, so use Alt+V there |
 
 ### Timeline cursor
 
