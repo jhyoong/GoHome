@@ -870,6 +870,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
   x_read[&quot;read: returns file lines; marks the file as read&lt;br/&gt;&lt;small&gt;internal/tools.#40;ReadTool#41;.Execute&lt;/small&gt;&quot;]
+  x_read_image[&quot;read on an image file: returns a resized copy as an image #40;offset and limit ignored#41;; error without a session or when the image is too large&lt;br/&gt;&lt;small&gt;internal/tools.#40;ReadTool#41;.Execute&lt;/small&gt;&quot;]
   x_write[&quot;write: parent dir must exist; marks the file as read&lt;br/&gt;&lt;small&gt;internal/tools.#40;WriteTool#41;.Execute&lt;/small&gt;&quot;]
   x_edit[&quot;edit: diff preview shown while waiting for approval&lt;br/&gt;&lt;small&gt;internal/tools.#40;EditTool#41;.Execute&lt;/small&gt;&quot;]
   click x_edit &quot;#screen-x_edit&quot;
@@ -892,6 +893,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click d_exec__from &quot;#area-tool_dispatch&quot;
   class d_exec__from ext
   d_exec__from --&gt;|read| x_read
+  x_read --&gt;|image file| x_read_image
   d_exec__from --&gt;|write| x_write
   d_exec__from --&gt;|edit| x_edit
   d_exec__from --&gt;|shell| x_shell

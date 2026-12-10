@@ -1,13 +1,20 @@
 package tools
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"fmt"
+	"hash/crc32"
+	stdimage "image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/jhyoong/GoHome/gohome/internal/tools/toolstest"
 )
 
 func mustTempFile(t *testing.T, lines int) string {
@@ -201,5 +208,93 @@ func TestRead_NoTrailingNewline(t *testing.T) {
 	want := "1\tone\n2\ttwo\n3\tthree\n"
 	if res.Content != want {
 		t.Errorf("got %q, want %q", res.Content, want)
+	}
+}
+
+func writeTestPNG(t *testing.T, w, h int) string {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, stdimage.NewRGBA(stdimage.Rect(0, 0, w, h))); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), "pic.png")
+	if err := os.WriteFile(p, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func imageCtx(t *testing.T) (context.Context, *toolstest.Session) {
+	t.Helper()
+	sess := toolstest.NewSession(t.TempDir(), "")
+	sess.SetImageDir(filepath.Join(t.TempDir(), "images"))
+	return WithSession(context.Background(), sess), sess
+}
+
+func TestRead_ImageReturnsImage(t *testing.T) {
+	path := writeTestPNG(t, 3136, 1000)
+	ctx, sess := imageCtx(t)
+	res := runTool(t, ctx, &ReadTool{}, map[string]any{"path": path})
+	if res.IsError {
+		t.Fatalf("unexpected error: %s", res.Content)
+	}
+	want := "Image: " + path + " (1568x500, resized from 3136x1000)"
+	if res.Content != want {
+		t.Fatalf("content = %q, want %q", res.Content, want)
+	}
+	if len(res.Images) != 1 {
+		t.Fatalf("images = %d, want 1", len(res.Images))
+	}
+	if !sess.HasRead(path) {
+		t.Error("file not marked as read")
+	}
+}
+
+func TestRead_ImageIgnoresOffsetLimit(t *testing.T) {
+	path := writeTestPNG(t, 3136, 1000)
+	ctx, _ := imageCtx(t)
+	res := runTool(t, ctx, &ReadTool{}, map[string]any{"path": path, "offset": 5, "limit": 1})
+	want := "Image: " + path + " (1568x500, resized from 3136x1000)"
+	if res.IsError || res.Content != want || len(res.Images) != 1 {
+		t.Fatalf("got %+v", res)
+	}
+}
+
+func TestRead_ImageTooLarge(t *testing.T) {
+	ihdr := make([]byte, 13)
+	binary.BigEndian.PutUint32(ihdr[0:], 10000)
+	binary.BigEndian.PutUint32(ihdr[4:], 10000)
+	ihdr[8], ihdr[9] = 8, 2
+	var b bytes.Buffer
+	b.WriteString("\x89PNG\r\n\x1a\n")
+	_ = binary.Write(&b, binary.BigEndian, uint32(len(ihdr)))
+	body := append([]byte("IHDR"), ihdr...)
+	b.Write(body)
+	_ = binary.Write(&b, binary.BigEndian, crc32.ChecksumIEEE(body))
+	path := filepath.Join(t.TempDir(), "big.png")
+	if err := os.WriteFile(path, b.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx, _ := imageCtx(t)
+	res := runTool(t, ctx, &ReadTool{}, map[string]any{"path": path})
+	if !res.IsError || !strings.Contains(res.Content, "megapixels") {
+		t.Fatalf("got %+v", res)
+	}
+}
+
+func TestRead_ImageNoSession(t *testing.T) {
+	path := writeTestPNG(t, 10, 10)
+	res := runTool(t, context.Background(), &ReadTool{}, map[string]any{"path": path})
+	if !res.IsError || res.Content != "read: cannot return image without a session" {
+		t.Fatalf("got %+v", res)
+	}
+}
+
+func TestRead_TextUnchanged(t *testing.T) {
+	path := mustTempFile(t, 2)
+	ctx, _ := imageCtx(t)
+	res := runTool(t, ctx, &ReadTool{}, map[string]any{"path": path})
+	if res.IsError || !strings.HasPrefix(res.Content, "1\tline 1\n2\tline 2") || len(res.Images) != 0 {
+		t.Fatalf("got %+v", res)
 	}
 }

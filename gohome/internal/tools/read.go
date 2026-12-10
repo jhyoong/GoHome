@@ -9,6 +9,9 @@ import (
 	"os"
 	"strings"
 	"unicode/utf8"
+
+	imgpkg "github.com/jhyoong/GoHome/gohome/internal/image"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
 const (
@@ -26,7 +29,8 @@ func (ReadTool) Name() string { return "read" }
 func (ReadTool) Description() string {
 	return "Read a file and return its contents with 1-indexed line numbers. " +
 		"Use offset (1-indexed starting line) and limit (max lines, default 2000) to page through large files. " +
-		"Lines longer than 2000 characters are cut, and output stops at 100 KiB with a note giving the offset to continue from."
+		"Lines longer than 2000 characters are cut, and output stops at 100 KiB with a note giving the offset to continue from. " +
+		"Image files (PNG, JPEG, GIF, WebP) are returned as images; offset and limit do not apply."
 }
 
 var readSchema = json.RawMessage(`{
@@ -53,6 +57,10 @@ func (rt ReadTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 		return Result{IsError: true, Content: "read: invalid input: " + err.Error()}, nil
 	}
 	inp.Path = ResolvePath(ctx, inp.Path)
+
+	if imgpkg.IsImage(inp.Path) {
+		return readImage(ctx, inp.Path), nil
+	}
 
 	offset := 1
 	if inp.Offset != nil && *inp.Offset > 0 {
@@ -102,6 +110,24 @@ func (rt ReadTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 	}
 
 	return Result{Content: sb.String()}, nil
+}
+
+// readImage returns a resized copy of the image at path instead of text.
+func readImage(ctx context.Context, path string) Result {
+	s := SessionFrom(ctx)
+	if s == nil || s.ImageDir() == "" {
+		return Result{IsError: true, Content: "read: cannot return image without a session"}
+	}
+	ref, err := imgpkg.Process(path, s.ImageDir())
+	if err != nil {
+		return Result{IsError: true, Content: fmt.Sprintf("read: cannot read image %s: %v", path, err)}
+	}
+	s.MarkRead(path)
+	size := fmt.Sprintf("%dx%d", ref.Width, ref.Height)
+	if ref.Resized() {
+		size += fmt.Sprintf(", resized from %dx%d", ref.OrigWidth, ref.OrigHeight)
+	}
+	return Result{Content: fmt.Sprintf("Image: %s (%s)", path, size), Images: []common.ImageRef{ref}}
 }
 
 // readLineCapped reads one line from r. The trailing "\n" and a trailing "\r"
