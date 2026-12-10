@@ -294,12 +294,8 @@ func translateToolMessage(m common.Message) ([]any, error) {
 			return nil, fmt.Errorf("openai: unexpected block kind %q in tool message", b.Kind)
 		}
 		for _, img := range b.Images {
-			src := img.Source
-			if src == "" {
-				src = img.Path
-			}
 			imageParts = append(imageParts,
-				textPart("Image from tool result "+b.ToolUseID+": "+src), imagePart(img))
+				textPart("Image from tool result "+b.ToolUseID+": "+img.Name()), imagePart(img))
 		}
 		msgs = append(msgs, openaiToolMessage{
 			Role:       "tool",

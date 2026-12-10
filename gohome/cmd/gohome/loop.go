@@ -81,14 +81,10 @@ func (l *inputLoop) runOnce(ctx context.Context, sess *session.Session, in agent
 		cancel()
 	}()
 
-	compactOnly := in.Text == agent.CompactRequest
-	if !compactOnly {
-		l.a.AddUserMessage(sess, in)
-	}
-
-	if compactOnly {
+	if in.Text == agent.CompactRequest {
 		return l.a.CompactNow(runCtx, sess)
 	}
+	l.a.AddUserMessage(sess, in)
 	return l.a.Run(runCtx, sess)
 }
 

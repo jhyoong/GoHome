@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
 	"strings"
 	"sync"
 
@@ -228,29 +227,12 @@ func (f *Frontend) readStdin(ctx context.Context) (agent.UserInput, error) {
 // userInput turns a user_message into input for the agent. A bad image path
 // emits a warning and returns false, so the message is skipped.
 func (f *Frontend) userInput(msg inputMessage) (agent.UserInput, bool) {
-	images, err := f.checkImages(msg.Images)
+	images, err := imgpkg.CheckPaths(msg.Images)
 	if err != nil {
-		f.emitWarning(fmt.Sprintf("user_message skipped: %v", err))
+		f.emitWarning(fmt.Sprintf("user_message skipped: image %v", err))
 		return agent.UserInput{}, false
 	}
 	return agent.UserInput{Text: msg.Content, Images: images}, true
-}
-
-// checkImages resolves the image paths of a user_message against the working
-// directory and checks each one. The error names the first bad path.
-func (f *Frontend) checkImages(paths []string) ([]string, error) {
-	var out []string
-	for _, p := range paths {
-		abs, err := filepath.Abs(p)
-		if err != nil {
-			return nil, fmt.Errorf("image %s: %w", p, err)
-		}
-		if err := imgpkg.Check(abs); err != nil {
-			return nil, fmt.Errorf("image %s: %w", p, err)
-		}
-		out = append(out, abs)
-	}
-	return out, nil
 }
 
 func (f *Frontend) writeLine(data []byte) {

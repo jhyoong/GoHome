@@ -12,7 +12,8 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-const anthropicVersion = "2023-06-01"
+// APIVersion is the Anthropic-Version header gohome sends.
+const APIVersion = "2023-06-01"
 
 // Client implements common.Client for the Anthropic Messages API.
 type Client struct {
@@ -75,7 +76,7 @@ func (c *Client) Stream(ctx context.Context, req common.Request) (<-chan common.
 			return nil, err
 		}
 		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Anthropic-Version", anthropicVersion)
+		r.Header.Set("Anthropic-Version", APIVersion)
 		if c.apiKey != "" {
 			r.Header.Set("X-API-Key", c.apiKey)
 		}

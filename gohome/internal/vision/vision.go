@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -15,9 +16,8 @@ import (
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/anthropic"
 )
-
-const anthropicVersion = "2023-06-01"
 
 // requestTimeout bounds each check request. A variable so tests can shorten it.
 var requestTimeout = 5 * time.Second
@@ -126,7 +126,7 @@ func fetch(ctx context.Context, hc *http.Client, mc config.ModelConfig, apiKey s
 	if c.body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	req.Header.Set("Anthropic-Version", anthropicVersion)
+	req.Header.Set("Anthropic-Version", anthropic.APIVersion)
 	if apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 		req.Header.Set("X-API-Key", apiKey)
@@ -140,7 +140,7 @@ func fetch(ctx context.Context, hc *http.Client, mc config.ModelConfig, apiKey s
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return answer{}, &statusError{resp.StatusCode}
+		return answer{}, fmt.Errorf("status %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
 	}
 	var a answer
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(&a); err != nil {
@@ -148,7 +148,3 @@ func fetch(ctx context.Context, hc *http.Client, mc config.ModelConfig, apiKey s
 	}
 	return a, nil
 }
-
-type statusError struct{ code int }
-
-func (e *statusError) Error() string { return "status " + http.StatusText(e.code) }

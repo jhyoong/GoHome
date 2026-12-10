@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -91,16 +90,9 @@ func checkImageFlags(images []string, prompt string) ([]string, error) {
 	case "-":
 		return nil, errors.New("--image cannot be used with --prompt -; use the images field")
 	}
-	out := make([]string, 0, len(images))
-	for _, p := range images {
-		abs, err := filepath.Abs(p)
-		if err == nil {
-			err = imgpkg.Check(abs)
-		}
-		if err != nil {
-			return nil, fmt.Errorf("--image %s: %w", p, err)
-		}
-		out = append(out, abs)
+	out, err := imgpkg.CheckPaths(images)
+	if err != nil {
+		return nil, fmt.Errorf("--image %w", err)
 	}
 	return out, nil
 }

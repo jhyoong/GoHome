@@ -73,6 +73,9 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 		for i := len(sv.Timeline) - 1; i >= 0; i-- {
 			if sv.Timeline[i].Kind == KindUser {
 				sv.Timeline[i].Images = imageLabels(ev.Images)
+				// Images change only here after creation, so drop the
+				// cached render instead of keying the cache on them.
+				sv.Timeline[i].cachedLines = nil
 				break
 			}
 		}

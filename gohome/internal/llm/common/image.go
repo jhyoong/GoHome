@@ -48,13 +48,18 @@ func (r ImageRef) Base64() (string, error) {
 	return base64.StdEncoding.EncodeToString(data), nil
 }
 
+// Name is the path the user or model gave, or the copy's path when that is
+// not known.
+func (r ImageRef) Name() string {
+	if r.Source == "" {
+		return r.Path
+	}
+	return r.Source
+}
+
 // placeholder is the text sent in place of the image when images are not sent.
 func (r ImageRef) placeholder() string {
-	src := r.Source
-	if src == "" {
-		src = r.Path
-	}
-	return "[image not sent: " + src + "]"
+	return "[image not sent: " + r.Name() + "]"
 }
 
 // HasImages reports whether any message holds an image, in a user message or

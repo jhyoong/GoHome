@@ -26,12 +26,30 @@ import (
 )
 
 const (
-	MaxEdge         = 1568
-	MaxPixels       = 1_150_000
-	MaxFileBytes    = 20 << 20
-	MaxSourcePixels = 50_000_000
-	JPEGQuality     = 85
+	maxEdge         = 1568
+	maxPixels       = 1_150_000
+	maxFileBytes    = 20 << 20
+	maxSourcePixels = 50_000_000
+	jpegQuality     = 85
 )
+
+// CheckPaths makes each path absolute against the working directory and
+// checks it with Check. It returns the absolute paths, or an error that names
+// the first bad path as given.
+func CheckPaths(paths []string) ([]string, error) {
+	var out []string
+	for _, p := range paths {
+		abs, err := filepath.Abs(p)
+		if err == nil {
+			err = Check(abs)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+		out = append(out, abs)
+	}
+	return out, nil
+}
 
 // Check opens src and checks its size, format and pixel count without
 // decoding pixels.
@@ -50,9 +68,9 @@ func check(f *os.File) (w, h int, format string, err error) {
 	if err != nil {
 		return 0, 0, "", err
 	}
-	if info.Size() > MaxFileBytes {
+	if info.Size() > maxFileBytes {
 		return 0, 0, "", fmt.Errorf("file is %.1f MB, the limit is %d MB",
-			float64(info.Size())/(1<<20), MaxFileBytes>>20)
+			float64(info.Size())/(1<<20), maxFileBytes>>20)
 	}
 	cfg, format, err := stdimage.DecodeConfig(f)
 	if err != nil {
@@ -61,9 +79,9 @@ func check(f *os.File) (w, h int, format string, err error) {
 	if cfg.Width <= 0 || cfg.Height <= 0 {
 		return 0, 0, "", errors.New("image has no pixels")
 	}
-	if cfg.Width*cfg.Height > MaxSourcePixels {
+	if cfg.Width*cfg.Height > maxSourcePixels {
 		return 0, 0, "", fmt.Errorf("image is %dx%d (%.0f megapixels), the limit is %d megapixels",
-			cfg.Width, cfg.Height, float64(cfg.Width)*float64(cfg.Height)/1e6, MaxSourcePixels/1_000_000)
+			cfg.Width, cfg.Height, float64(cfg.Width)*float64(cfg.Height)/1e6, maxSourcePixels/1_000_000)
 	}
 	return cfg.Width, cfg.Height, format, nil
 }
@@ -88,6 +106,10 @@ func IsImage(path string) bool {
 // copy in dir. The copy is named after a hash of its bytes, so the same image
 // is saved once.
 func Process(src, dir string) (common.ImageRef, error) {
+	// Without a folder the copy would land in the working folder.
+	if dir == "" {
+		return common.ImageRef{}, errors.New("no image folder for this session")
+	}
 	f, err := os.Open(src)
 	if err != nil {
 		return common.ImageRef{}, err
@@ -119,7 +141,7 @@ func Process(src, dir string) (common.ImageRef, error) {
 		err = png.Encode(&buf, img)
 	} else {
 		mediaType, ext = "image/jpeg", ".jpg"
-		err = jpeg.Encode(&buf, img, &jpeg.Options{Quality: JPEGQuality})
+		err = jpeg.Encode(&buf, img, &jpeg.Options{Quality: jpegQuality})
 	}
 	if err != nil {
 		return common.ImageRef{}, fmt.Errorf("cannot encode image: %w", err)
@@ -148,15 +170,15 @@ func isOpaque(img stdimage.Image) bool {
 // fitSize returns the size after applying the edge and area limits. It never
 // scales up.
 func fitSize(w, h int) (int, int) {
-	s := math.Min(1, float64(MaxEdge)/float64(max(w, h)))
-	s = math.Min(s, math.Sqrt(float64(MaxPixels)/(float64(w)*float64(h))))
+	s := math.Min(1, float64(maxEdge)/float64(max(w, h)))
+	s = math.Min(s, math.Sqrt(float64(maxPixels)/(float64(w)*float64(h))))
 	if s >= 1 {
 		return w, h
 	}
 	nw := max(1, int(math.Round(float64(w)*s)))
 	nh := max(1, int(math.Round(float64(h)*s)))
 	// Rounding up can push the area slightly over the limit.
-	for nw*nh > MaxPixels {
+	for nw*nh > maxPixels {
 		if nw >= nh {
 			nw--
 		} else {

@@ -94,7 +94,7 @@ func TestProcess_ResizesByArea(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ref.Width*ref.Height > MaxPixels || ref.Width != ref.Height {
+	if ref.Width*ref.Height > maxPixels || ref.Width != ref.Height {
 		t.Fatalf("bad ref: %+v", ref)
 	}
 	if ref.OrigWidth != 1500 || ref.OrigHeight != 1500 {
@@ -204,7 +204,7 @@ func TestProcess_RejectsHugePixelCount(t *testing.T) {
 }
 
 func TestProcess_RejectsLargeFile(t *testing.T) {
-	src := writeFile(t, "big.png", make([]byte, MaxFileBytes+1))
+	src := writeFile(t, "big.png", make([]byte, maxFileBytes+1))
 	_, err := Process(src, t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "MB") {
 		t.Fatalf("got %v", err)

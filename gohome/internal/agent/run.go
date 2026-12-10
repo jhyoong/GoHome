@@ -217,17 +217,10 @@ func (a *Agent) addUserMessage(sess *session.Session, in UserInput) []common.Ima
 	home, _ := os.UserHomeDir() // "" when unknown
 	var paths []string
 	seen := map[string]bool{}
-	for _, p := range in.Images {
-		key := p
+	for _, p := range slices.Concat(in.Images, imgpkg.FindPaths(in.Text, sess.CWD(), home)) {
 		if abs, err := filepath.Abs(p); err == nil {
-			key = abs
+			p = abs
 		}
-		if !seen[key] {
-			seen[key] = true
-			paths = append(paths, p)
-		}
-	}
-	for _, p := range imgpkg.FindPaths(in.Text, sess.CWD(), home) {
 		if !seen[p] {
 			seen[p] = true
 			paths = append(paths, p)
@@ -237,11 +230,6 @@ func (a *Agent) addUserMessage(sess *session.Session, in UserInput) []common.Ima
 	var refs []common.ImageRef
 	dir := sess.ImageDir()
 	for _, p := range paths {
-		// Without a folder the copy would land in the working folder.
-		if dir == "" {
-			a.notice(sess.ID, fmt.Sprintf("Could not attach image %s: no image folder for this session", p))
-			continue
-		}
 		ref, err := imgpkg.Process(p, dir)
 		if err != nil {
 			a.notice(sess.ID, fmt.Sprintf("Could not attach image %s: %v", p, err))

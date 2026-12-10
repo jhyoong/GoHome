@@ -17,7 +17,7 @@ func fcHeadlessNodes() ([]fcNode, []fcEdge) {
 		{ID: "hl_auto", Area: "headless", Label: "auto: classifier allows safe calls; flagged calls refused with the reason", Anchor: "internal/headless.(*Frontend).RequestApproval", Covers: []string{"policy:auto"}},
 		{ID: "hl_ask", Area: "headless", Label: "ask: write approval_request, wait for approval_response (allow, deny, deny_stop); user_message lines queue", Anchor: "internal/headless.(*Frontend).askCaller", Covers: []string{"policy:ask"}},
 		{ID: "hl_image_flag", Area: "headless", Label: "--image: needs --prompt (not --prompt -); each file checked before any session or request; bad image exits 2", Anchor: "cmd/gohome.checkImageFlags"},
-		{ID: "hl_image_jsonl", Area: "headless", Label: "user_message images field: each file checked; a bad one skips the message with a warning", Anchor: "internal/headless.(*Frontend).checkImages"},
+		{ID: "hl_image_jsonl", Area: "headless", Label: "user_message images field: each file checked; a bad one skips the message with a warning", Anchor: "internal/headless.(*Frontend).userInput"},
 		{ID: "hl_exit", Area: "headless", Label: "Exit code: interrupted, error, some calls refused, or ok", Anchor: "cmd/gohome.headlessExitCode"},
 	}
 	edges := []fcEdge{

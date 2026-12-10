@@ -70,7 +70,6 @@ type TimelineEntry struct {
 	cachedExpanded   bool
 	cachedText       string
 	cachedResult     string
-	cachedImages     string // the labels joined, to see a change
 	cachedDiffStatus string
 	cachedSubagent   subagentInfo
 }
@@ -83,7 +82,6 @@ func (e *TimelineEntry) cacheValid(width int) bool {
 		e.cachedExpanded == e.Expanded &&
 		e.cachedText == e.Text &&
 		e.cachedResult == e.ToolResult &&
-		e.cachedImages == strings.Join(e.Images, "\n") &&
 		e.cachedDiffStatus == e.Status &&
 		e.cachedSubagent == e.subagentOrZero()
 }

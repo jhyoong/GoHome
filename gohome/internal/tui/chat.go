@@ -221,7 +221,6 @@ func (c *ChatComponent) entryLines(e *TimelineEntry, maxWidth int) []string {
 		e.cachedExpanded = e.Expanded
 		e.cachedText = e.Text
 		e.cachedResult = e.ToolResult
-		e.cachedImages = strings.Join(e.Images, "\n")
 		e.cachedDiffStatus = e.Status
 		e.cachedSubagent = e.subagentOrZero()
 	}
