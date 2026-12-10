@@ -35,6 +35,7 @@ type TurnStatsData struct {
 type TimelineEntry struct {
 	Kind        string // KindUser | KindAssistant | KindThinking | KindTool | KindNotice | KindStats
 	Text        string
+	Images      []string // sanitized image labels, drawn under a user entry
 	ToolName    string
 	ToolUseID   string // LLM-assigned tool_use ID for matching results to calls
 	ToolResult  string

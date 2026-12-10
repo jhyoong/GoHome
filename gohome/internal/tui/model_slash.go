@@ -327,6 +327,12 @@ func (m *Model) slashPalette() string {
 func (m *Model) LoadResumedSession(id string, history []common.Message, children []*session.Session) {
 	sv := m.getOrCreateSession(id, 0)
 	sv.Timeline = historyToTimeline(history)
+	if missing := session.MissingImages(history); len(missing) > 0 {
+		sv.Timeline = append(sv.Timeline, TimelineEntry{
+			Kind: KindNotice,
+			Text: sanitizeText("Saved images missing from this session (sent as text): " + strings.Join(missing, ", ")),
+		})
+	}
 	sv.viewSaved = false
 
 	for _, child := range children {

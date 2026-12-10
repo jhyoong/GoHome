@@ -240,3 +240,19 @@ func TestHistoryToTimeline_ToolUseAndResult(t *testing.T) {
 		})
 	}
 }
+
+func TestHistoryToTimeline_UserImages(t *testing.T) {
+	msgs := []common.Message{
+		{Role: common.RoleUser, Content: []common.Block{
+			{Kind: common.BlockText, Text: "look"},
+			{Kind: common.BlockImage, Image: &common.ImageRef{Source: "/x/a.png", Path: "/s/1.png", Width: 10, Height: 10}},
+		}},
+	}
+	got := historyToTimeline(msgs)
+	if len(got) != 1 || got[0].Kind != KindUser {
+		t.Fatalf("got %+v", got)
+	}
+	if len(got[0].Images) != 1 || got[0].Images[0] != "[image: a.png 10x10]" {
+		t.Errorf("Images = %q", got[0].Images)
+	}
+}

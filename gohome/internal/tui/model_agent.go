@@ -60,11 +60,21 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 			m.statusMsg = ""
 		}
 		sv.Timeline = append(sv.Timeline, TimelineEntry{
-			Kind: KindUser,
-			Text: ev.SteerText,
+			Kind:   KindUser,
+			Text:   ev.SteerText,
+			Images: imageLabels(ev.Images),
 		})
 		if msg.SessionID == m.focused {
 			m.cursor = len(sv.Timeline) - 1
+		}
+
+	case agent.EventUserImages:
+		// The entry was added when the user sent the message.
+		for i := len(sv.Timeline) - 1; i >= 0; i-- {
+			if sv.Timeline[i].Kind == KindUser {
+				sv.Timeline[i].Images = imageLabels(ev.Images)
+				break
+			}
 		}
 
 	case agent.EventNotice:

@@ -376,6 +376,11 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 			body := prefix + tlTheme.UserText.Render(l)
 			lines = append(lines, margin+fillBackground(body, max(maxWidth-2, 1), tlTheme.UserBand))
 		}
+		for _, label := range e.Images {
+			for _, l := range WrapText(label, contentW) {
+				lines = append(lines, margin+"  "+tlTheme.Hint.Render(l))
+			}
+		}
 
 	case KindAssistant:
 		if e.md == nil {

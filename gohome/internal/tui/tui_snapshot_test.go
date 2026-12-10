@@ -133,6 +133,13 @@ func TestSnapshots(t *testing.T) {
 		return m
 	})
 
+	snap("user_message_with_images", func(t *testing.T) *tui.Model {
+		m := newSized()
+		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "what is wrong with these?",
+			Images: []string{"[image: error.png 800x600]", "[image: photo.jpg 1568x1045] (resized from 4032x2688)"}})
+		return m
+	})
+
 	snap("after_assistant_turn", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "what is 2+2?"})

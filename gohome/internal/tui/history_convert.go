@@ -14,15 +14,20 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 		switch msg.Role {
 		case common.RoleUser:
 			var parts []string
+			var refs []common.ImageRef
 			for _, b := range msg.Content {
 				if b.Kind == common.BlockText && b.Text != "" {
 					parts = append(parts, sanitizeText(b.Text))
 				}
+				if b.Kind == common.BlockImage && b.Image != nil {
+					refs = append(refs, *b.Image)
+				}
 			}
-			if len(parts) > 0 {
+			if len(parts) > 0 || len(refs) > 0 {
 				entries = append(entries, TimelineEntry{
-					Kind: KindUser,
-					Text: strings.Join(parts, "\n"),
+					Kind:   KindUser,
+					Text:   strings.Join(parts, "\n"),
+					Images: imageLabels(refs),
 				})
 			}
 
@@ -75,4 +80,13 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 		}
 	}
 	return entries
+}
+
+// imageLabels returns the sanitized chat line of each image.
+func imageLabels(refs []common.ImageRef) []string {
+	var labels []string
+	for _, r := range refs {
+		labels = append(labels, sanitizeText(r.Label()))
+	}
+	return labels
 }
