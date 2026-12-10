@@ -323,14 +323,13 @@ func New(fe *Frontend, sessionID string) *Model {
 	return m
 }
 
-// SetModelName sets the LLM model name shown in the status bar.
-func (m *Model) SetModelName(name string) {
-	m.modelName = name
-}
-
-// SetConfigName sets the model config key name shown in the status bar.
-func (m *Model) SetConfigName(name string) {
-	m.configName = name
+// SetActiveModel sets the model config name, the model name and the context
+// window shown in the status bar. A context window of 0 or less means the
+// default.
+func (m *Model) SetActiveModel(cfgName, modelName string, contextWindow int) {
+	m.configName = cfgName
+	m.modelName = modelName
+	m.SetContextWindow(contextWindow)
 }
 
 // SetGitBranch sets the git branch displayed in the status bar.

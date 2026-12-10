@@ -228,8 +228,7 @@ func TestSnapshots(t *testing.T) {
 
 	snap("with_tokens_overlay", func(t *testing.T) *tui.Model {
 		m := newSized()
-		m.SetModelName("claude-3-5-sonnet")
-		m.SetContextWindow(100000)
+		m.SetActiveModel("", "claude-3-5-sonnet", 100000)
 		m = sendEv(m, "main", agent.Event{Kind: agent.EventUsageUpdated, Usage: &common.Usage{
 			InputTokens: 5000, OutputTokens: 1000, CacheReadTokens: 200, CacheWriteTokens: 50,
 		}})
@@ -331,9 +330,7 @@ func TestSnapshots(t *testing.T) {
 		m.SetGitBranch("feat/ui-ux-refresh")
 		m.SetHomeDir("/Users/dev")
 		m.SetCWD("/Users/dev/projects/GoHome")
-		m.SetConfigName("local-coder")
-		m.SetModelName("qwen3-coder-30b-a3b-instruct")
-		m.SetContextWindow(200000)
+		m.SetActiveModel("local-coder", "qwen3-coder-30b-a3b-instruct", 200000)
 		child := session.NewSession("main-sub-1", "/tmp", "m", "e")
 		child.Depth = 1
 		child.ParentID = "main"

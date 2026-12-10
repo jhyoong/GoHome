@@ -250,11 +250,7 @@ func (m *Model) setModel(name string) {
 		m.statusMsg = fmt.Sprintf("/model: %v", err)
 		return
 	}
-	m.modelName = model
-	m.configName = name
-	if ctxWin > 0 {
-		m.contextWindow = ctxWin
-	}
+	m.SetActiveModel(name, model, ctxWin)
 	m.settings.DefaultModel = name
 	m.statusMsg = "Model set to " + name
 }

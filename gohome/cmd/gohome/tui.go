@@ -45,11 +45,10 @@ func runTUI(a *app, yolo, auto bool) int {
 	if a.projectErr != nil {
 		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: fmt.Sprintf("Project settings skipped for this run: %v. The file was not changed. Fix it and restart gohome.", a.projectErr)})
 	}
-	m.SetModelName(a.mc.ModelName)
+	// With the wizard pending the model config is empty: the context window
+	// stays the default until the wizard saves a model.
+	m.SetActiveModel(a.cfgName, a.mc.ModelName, a.mc.ContextWindow)
 	state := a.state
-	if !a.needsWizard {
-		m.SetContextWindow(a.mc.ContextWindow)
-	}
 	m.SetYolo(yolo)
 
 	// Auto mode classifier. Set even when --auto is off, so /auto works.
@@ -75,7 +74,6 @@ func runTUI(a *app, yolo, auto bool) int {
 	if err := clipboard.Clean(clipDir, 24*time.Hour, time.Now()); err != nil {
 		slog.Debug("clipboard cleanup failed", "err", err)
 	}
-	m.SetConfigName(a.cfgName)
 	if a.resumed {
 		m.LoadResumedSession(a.sess.ID, a.sess.History, loadChildren(a.home, a.cwd, a.sess.ID))
 		m.SetSessionUsage(a.sess.ID, a.sess.LastUsage)
@@ -96,6 +94,17 @@ func runTUI(a *app, yolo, auto bool) int {
 		vision.check(a.cfgName, a.mc)
 	}
 
+	// activate makes model config name the active model and starts its
+	// vision check (/model and the setup wizard). It reads settings when
+	// called, so it sees the settings the wizard saved.
+	activate := func(name string) (config.ModelConfig, error) {
+		mc, err := activateModel(state, settings, name)
+		if err == nil {
+			vision.check(name, mc)
+		}
+		return mc, err
+	}
+
 	ag := a.newAgent(fe, g, state)
 	// The agent prompt is built once at startup (or after the setup
 	// wizard), so /systemprompt shows the same settings.
@@ -113,12 +122,8 @@ func runTUI(a *app, yolo, auto bool) int {
 			return newSession(state, a.home, a.cwd, a.created)
 		},
 		SetModel: func(name string) (string, int, error) {
-			mc, err := activateModel(state, settings, name)
-			if err != nil {
-				return "", 0, err
-			}
-			vision.check(name, mc)
-			return mc.ModelName, mc.ContextWindow, nil
+			mc, err := activate(name)
+			return mc.ModelName, mc.ContextWindow, err
 		},
 		SystemPrompt: func() string { return promptView },
 		OpenConfig: func() (config.AnnotatedSettings, error) {
@@ -193,15 +198,12 @@ func runTUI(a *app, yolo, auto bool) int {
 				fail("Saved config is unusable", fmt.Errorf("model %q not found; run /config, then restart gohome", name))
 				return
 			}
-			mc, err := activateModel(state, settings, name)
+			mc, err := activate(name)
 			if err != nil {
 				fail("Could not set up the model", err)
 				return
 			}
-			m.SetModelName(mc.ModelName)
-			m.SetConfigName(name)
-			m.SetContextWindow(mc.ContextWindow)
-			vision.check(name, mc)
+			m.SetActiveModel(name, mc.ModelName, mc.ContextWindow)
 		}, onCancel)
 	}
 
