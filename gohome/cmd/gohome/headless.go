@@ -14,7 +14,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/headless"
 	imgpkg "github.com/jhyoong/GoHome/gohome/internal/image"
-	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
 // Process exit codes.
@@ -140,12 +139,8 @@ func runHeadless(r headlessRun) int {
 	if !jsonl {
 		endReason = "prompt_done"
 	}
-	defer func() {
-		r.writer.Emit(session.SessionEnd{Reason: endReason})
-		closeWriter(r.writer, r.stderr)
-		// A JSONL session that never got input is left blank.
-		r.created.removeBlank()
-	}()
+	// A JSONL session that never got input is left blank and removed.
+	defer func() { r.finish(endReason, r.stderr) }()
 
 	for _, w := range r.wl.Warnings() {
 		_, _ = fmt.Fprintf(r.stderr, "gohome: %s\n", w)
@@ -165,11 +160,7 @@ func runHeadless(r headlessRun) int {
 
 	g := r.newGuard(hfe)
 
-	state := agent.NewSessionState(r.sess, r.writer, nil)
-	if err := applyModelConfig(state, r.cfgName, r.mc, r.client); err != nil {
-		_, _ = fmt.Fprintf(r.stderr, "gohome: %v\n", err)
-		return exitError
-	}
+	state := r.state
 
 	switch r.policy {
 	case headless.PolicyYolo:

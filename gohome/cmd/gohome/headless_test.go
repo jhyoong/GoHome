@@ -107,7 +107,7 @@ func headlessApp(t *testing.T, dir string, client common.Client) *app {
 		t.Fatal(err)
 	}
 	writer := sessiontest.OpenWriter(t, filepath.Join(dir, "s.jsonl"))
-	return &app{
+	a := &app{
 		home:     dir,
 		cwd:      dir,
 		cfgName:  "m",
@@ -120,6 +120,10 @@ func headlessApp(t *testing.T, dir string, client common.Client) *app {
 		writer:   writer,
 		created:  &createdFiles{},
 	}
+	if err := a.startState(); err != nil {
+		t.Fatal(err)
+	}
+	return a
 }
 
 func TestRunHeadlessJSONLOneErrorEventPerFailedRun(t *testing.T) {

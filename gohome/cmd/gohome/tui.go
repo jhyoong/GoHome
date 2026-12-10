@@ -14,7 +14,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -47,15 +46,8 @@ func runTUI(a *app, yolo, auto bool) int {
 		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: fmt.Sprintf("Project settings skipped for this run: %v. The file was not changed. Fix it and restart gohome.", a.projectErr)})
 	}
 	m.SetModelName(a.mc.ModelName)
-	// A resumed session also takes the current model config.
-	state := agent.NewSessionState(a.sess, a.writer, nil)
-	// With the wizard pending there is no model yet; its save callback
-	// applies the saved model.
+	state := a.state
 	if !a.needsWizard {
-		if err := applyModelConfig(state, a.cfgName, a.mc, a.client); err != nil {
-			fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
-			return exitError
-		}
 		m.SetContextWindow(a.mc.ContextWindow)
 	}
 	m.SetYolo(yolo)
@@ -88,6 +80,9 @@ func runTUI(a *app, yolo, auto bool) int {
 		m.LoadResumedSession(a.sess.ID, a.sess.History, loadChildren(a.home, a.cwd, a.sess.ID))
 		m.SetSessionUsage(a.sess.ID, a.sess.LastUsage)
 	}
+	// state owns the session from here. Drop the app's references, so the
+	// startup session can be freed after a /new or /resume.
+	a.sess, a.writer = nil, nil
 
 	p := tea.NewProgram(m)
 	fe.SetProgram(p)
@@ -226,9 +221,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	stopVision()
 	wg.Wait()
 
-	state.Writer().Emit(session.SessionEnd{Reason: "user_quit"})
-	closeWriter(state.Writer(), os.Stderr)
-	a.created.removeBlank()
+	a.finish("user_quit", os.Stderr)
 
 	if a.logFile != nil {
 		slog.Info("gohome exiting")

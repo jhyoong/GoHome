@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -53,6 +54,9 @@ type app struct {
 	sess    *session.Session
 	writer  *session.Writer
 	resumed bool
+	// state owns sess and writer once startState has run; after a /new or
+	// /resume swap its session and writer are the current ones.
+	state *agent.SessionState
 	// created lists the session files this process created, so blank ones
 	// are removed on exit.
 	created *createdFiles
@@ -133,6 +137,9 @@ func newApp(o appOptions) (*app, error) {
 	if err := a.openSession(o.resume); err != nil {
 		return nil, err
 	}
+	if err := a.startState(); err != nil {
+		return nil, err
+	}
 	return a, nil
 }
 
@@ -207,6 +214,26 @@ func (a *app) openSession(resume bool) error {
 		w.Emit(a.sess.StartEvent())
 	}
 	return nil
+}
+
+// startState makes the agent state that owns the session and its writer, and
+// applies the model. With the wizard pending there is no model yet; its save
+// callback applies the saved model.
+func (a *app) startState() error {
+	a.state = agent.NewSessionState(a.sess, a.writer, nil)
+	if a.needsWizard {
+		return nil
+	}
+	return applyModelConfig(a.state, a.cfgName, a.mc, a.client)
+}
+
+// finish writes session_end with reason to the current session, closes its
+// writer and removes the session files this process left blank.
+func (a *app) finish(reason string, stderr io.Writer) {
+	w := a.state.Writer()
+	w.Emit(session.SessionEnd{Reason: reason})
+	closeWriter(w, stderr)
+	a.created.removeBlank()
 }
 
 // buildRegistry registers the tools for settings s. web_search and
