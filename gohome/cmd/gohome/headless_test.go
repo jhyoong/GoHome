@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"flag"
 	"image"
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -263,5 +265,24 @@ func TestImageFlag_Attaches(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("no image block in history: %+v", a.sess.History)
+	}
+}
+
+// --image can be given more than once; each value is kept in order.
+func TestImageFlagRepeats(t *testing.T) {
+	old := images
+	t.Cleanup(func() { images = old })
+	images = nil
+	f := flag.Lookup("image")
+	for _, v := range []string{"a.png", "b.png"} {
+		if err := f.Value.Set(v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(images, []string{"a.png", "b.png"}) {
+		t.Errorf("images = %q, want [a.png b.png]", images)
+	}
+	if f.DefValue != "" {
+		t.Errorf("default = %q, want none shown in -h", f.DefValue)
 	}
 }

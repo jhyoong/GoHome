@@ -97,16 +97,6 @@ func checkImageFlags(images []string, prompt string) ([]string, error) {
 	return out, nil
 }
 
-// imageFlags is the repeatable --image flag.
-type imageFlags []string
-
-func (i *imageFlags) String() string { return strings.Join(*i, ",") }
-
-func (i *imageFlags) Set(v string) error {
-	*i = append(*i, v)
-	return nil
-}
-
 // headlessExitCode picks the exit code at the end of a headless run.
 func headlessExitCode(interrupted, hadErr bool, refused int) int {
 	switch {

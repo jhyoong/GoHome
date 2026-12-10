@@ -29,12 +29,15 @@ var (
 	prompt      = flag.String("prompt", "", "run headless with this prompt; use - for interactive JSONL mode (requires --verbose)")
 	approve     = flag.String("approve", "", "headless approval policy: deny (default), auto, ask or yolo (requires --prompt)")
 	verbose     = flag.Bool("verbose", false, "emit all events as JSON lines (requires --prompt)")
-	images      imageFlags
+	images      []string // --image values, in order
 	silent      = flag.Bool("silent", false, "do not print notices (retries, compaction) or denied calls to stderr (requires --prompt)")
 )
 
 func init() {
-	flag.Var(&images, "image", "attach an image to the --prompt message; repeatable (requires --prompt)")
+	flag.Func("image", "attach an image to the --prompt message; repeatable (requires --prompt)", func(v string) error {
+		images = append(images, v)
+		return nil
+	})
 }
 
 func main() {
