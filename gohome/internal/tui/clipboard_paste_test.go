@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -69,7 +70,7 @@ func TestClipboardKeyInsertsImagePath(t *testing.T) {
 		t.Fatalf("editor value = %q, want a path and a trailing space", got)
 	}
 	short := got[:len(got)-1]
-	if short[:2] != "~/" {
+	if !strings.HasPrefix(short, "~"+string(filepath.Separator)) {
 		t.Fatalf("path %q is not shortened", short)
 	}
 	if _, err := os.Stat(filepath.Join(m.homeDir, short[2:])); err != nil {

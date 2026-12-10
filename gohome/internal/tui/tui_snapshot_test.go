@@ -13,12 +13,10 @@ package tui_test
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -131,19 +129,15 @@ func TestSnapshots(t *testing.T) {
 
 	snap("empty_initial_view", func(t *testing.T) *tui.Model { return newSized() })
 
-	// A pasted clipboard image: the saved path shows shortened with "~".
-	// The PNG bytes are fixed, so the file name (a hash) is the same on every run.
+	// A pasted clipboard image: its saved path shows shortened with "~". The
+	// reader returns a fixed path with "/" separators, so the text is the same
+	// on every OS. Saving the PNG is covered in clipboard_paste_test.go.
 	snap("editor_clipboard_path", func(t *testing.T) *tui.Model {
-		const onePixelPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="
-		png, err := base64.StdEncoding.DecodeString(onePixelPNG)
-		if err != nil {
-			t.Fatal(err)
-		}
-		home := t.TempDir()
 		m := newSized()
-		m.SetHomeDir(home)
-		m.SetClipboardDir(filepath.Join(home, ".gohome", "clipboard"))
-		m.SetClipboardReader(func(context.Context) (clip.Content, error) { return clip.Content{PNG: png}, nil })
+		m.SetHomeDir("/Users/dev")
+		m.SetClipboardReader(func(context.Context) (clip.Content, error) {
+			return clip.Content{Files: []string{"/Users/dev/.gohome/clipboard/b26679c9006f519b.png"}}, nil
+		})
 		_, cmd := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
 		return apply(m, cmd())
 	})
