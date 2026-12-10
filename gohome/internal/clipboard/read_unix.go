@@ -5,7 +5,6 @@ package clipboard
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -53,15 +52,18 @@ func Read(ctx context.Context) (Content, error) {
 		return Content{}, ErrNoTool
 	}
 
-	listed, err := run(ctx, path, t.list)
+	listed, stderr, err := run(ctx, path, t.list)
 	if err != nil {
+		if isEmptyClipboardErr(stderr) {
+			return Content{}, ErrEmpty
+		}
 		return Content{}, err
 	}
 	typ := pickType(strings.Fields(string(listed)))
 	if typ == "" {
 		return Content{}, ErrEmpty
 	}
-	data, err := run(ctx, path, t.fetch(typ))
+	data, _, err := run(ctx, path, t.fetch(typ))
 	if err != nil {
 		return Content{}, err
 	}
@@ -78,24 +80,21 @@ func Read(ctx context.Context) (Content, error) {
 	return Content{PNG: data}, nil
 }
 
-// run runs one clipboard command and returns its output.
-func run(ctx context.Context, path string, args []string) ([]byte, error) {
-	var stderr bytes.Buffer
+// run runs one clipboard command and returns its output and trimmed stderr.
+func run(ctx context.Context, path string, args []string) ([]byte, string, error) {
+	var buf bytes.Buffer
 	cmd := exec.CommandContext(ctx, path, args...)
-	cmd.Stderr = &stderr
+	cmd.Stderr = &buf
 	out, err := cmd.Output()
+	stderr := strings.TrimSpace(buf.String())
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return nil, stderr, ctx.Err()
 		}
-		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return nil, fmt.Errorf("%s: %s", cmd.Args[0], msg)
+		if stderr != "" {
+			return nil, stderr, fmt.Errorf("%s: %s", cmd.Args[0], stderr)
 		}
-		var ee *exec.ExitError
-		if errors.As(err, &ee) {
-			return nil, fmt.Errorf("%s: %w", cmd.Args[0], err)
-		}
-		return nil, err
+		return nil, stderr, fmt.Errorf("%s: %w", cmd.Args[0], err)
 	}
-	return out, nil
+	return out, stderr, nil
 }

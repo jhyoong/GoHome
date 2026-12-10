@@ -33,3 +33,21 @@ func TestParseURIList(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+func TestIsEmptyClipboardErr(t *testing.T) {
+	tests := []struct {
+		stderr string
+		want   bool
+	}{
+		{"Nothing is copied", true},
+		{"No selection", true},
+		{"Error: target TARGETS not available", true},
+		{"Error: Can't open display", false},
+		{"", false},
+	}
+	for _, tt := range tests {
+		if got := isEmptyClipboardErr(tt.stderr); got != tt.want {
+			t.Errorf("%q: got %v, want %v", tt.stderr, got, tt.want)
+		}
+	}
+}

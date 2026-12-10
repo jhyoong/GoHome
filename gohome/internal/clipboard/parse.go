@@ -45,3 +45,14 @@ func parseURIList(s string) []string {
 	}
 	return files
 }
+
+// isEmptyClipboardErr reports whether the stderr of a failed type listing
+// means the clipboard is empty, not that the tool is broken.
+func isEmptyClipboardErr(stderr string) bool {
+	for _, m := range []string{"Nothing is copied", "No selection", "target TARGETS not available"} {
+		if strings.Contains(stderr, m) {
+			return true
+		}
+	}
+	return false
+}
