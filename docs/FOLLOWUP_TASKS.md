@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to items by number. New items take the next free number (next: 164).
+Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to items by number. New items take the next free number (next: 166).
 
 ## Safety and guard
 
@@ -19,6 +19,7 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 
 123. **CLI session options (goal 2).** There is no `--resume <id>` and no `--cwd`. Positional arguments are dropped without an error. A failed `--resume` starts a new session with only a log line (`main.go`); it should fail or show a notice.
 143. **A broken last compaction line drops all earlier history.** `lastCompactionLine` finds compaction lines by prefix (`session/load.go:51-70`), and `Load` skips every message line before the last one. If that line does not decode (for example it was cut short by a full disk), the history is not replaced, so everything before it is lost and no summary is added (`load.go:201-205`).
+165. **Deleting a session in `/resume` leaves its image folder.** The browser's delete (`tui/model_slash.go:201-212`) calls `os.Remove(l.Path)` only, so the `<session name>-images/` folder next to it (ADR-022) stays on disk. `session.RemoveIfBlank` removes both. Remove the folder in the delete callback too, or add one `session.Remove(path)` used by both. Found in `docs/reviews/2026-12-11-simplify-review.md`.
 144. **Sessions with the same start time can change order in `/resume`.** `List` uses `sort.Slice` (`session/list.go:46`), which is not stable; `ListChildren` uses `SliceStable`. Low impact, since start times have nanosecond precision.
 
 ## Agent and subagents
@@ -34,6 +35,7 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 119. **OpenAI wire: missing tool call IDs and error flags.** Tool calls without an `id` are not given one (`llm/openai/translate.go`), which breaks result matching and ADR-001 linking on some local servers. Tool results also drop `IsError` (`openai/request.go`). The second part is minor.
 115. **The classifier failure line names the server model, not the model config.** It says `no answer from Studio-General within 1ms`, while the user picked `local-openai`. Consider showing the config name, or both (`local-openai (Studio-General)`).
 141. **A stream cut off mid-response is not retried.** A chunked body that ends early gives `io.ErrUnexpectedEOF`, so the error is "sse: unexpected EOF", not `ErrStreamEndedEarly`, and it is never retried (`llm/common/sse.go:97-99`, `stream.go:45-47`). ADR-010 retries early-ended streams. Example: llama.cpp is killed after sending headers but before the first token. Also, at a clean EOF a final event with no closing blank line is still yielded (`sse.go:102-103`; the SSE spec discards it), which turns a cut-off frame into a JSON parse error that is not retried. The existing test covers only a clean early end.
+164. **Early stream retries exist only in `Turn`.** `Turn` retries a stream that fails before any output (`agent/turn.go:103-115`, the `sent` flag, retry sites at 150-166 and 235-245). Compaction only checks that the stream ended with a turn end and never retries (`agent/compact.go:265-272`). The auto-mode classifier does neither: it parses whatever text arrived, even from a stream cut off without a turn end (`autoclass/autoclass.go:113-126`). Move both into `common.StreamRequest` (`llm/common/stream.go:139-200`): turn "closed without `EventTurnDone`" into an `EventError(ErrStreamEndedEarly)`, and restart the request under the same retry policy and `OnRetry` when a retryable error comes before the first event. `Turn` then keeps only the image fallback in its retry loop. Behavior change: compaction and the classifier gain early-stream retries (compaction also shows retry notices), a cut-off classifier stream becomes an error, and the retry count may combine HTTP and stream retries. Timeouts stay non-retryable (ADR-010). Relates to item 141. Found in `docs/reviews/2026-12-11-simplify-review.md` (decision C).
 142. **The Anthropic parser keeps reading after `message_stop`.** `translateEvents` does not return at `message_stop` (`llm/anthropic/translate.go:237-244`), while the agent stops reading at `TurnDone`. If a proxy keeps the connection open, the goroutines and the connection stay alive until the idle timeout (5 minutes by default), and the timeout error then goes into a channel nobody reads. The OpenAI parser returns at `[DONE]`.
 
 ## Config
