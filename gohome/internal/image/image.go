@@ -35,14 +35,14 @@ const (
 )
 
 // CheckPaths makes each path absolute against the working directory and
-// checks it with Check. It returns the absolute paths, or an error that names
+// checks its size, format and pixel count without decoding pixels. It returns the absolute paths, or an error that names
 // the first bad path as given.
 func CheckPaths(paths []string) ([]string, error) {
 	var out []string
 	for _, p := range paths {
 		abs, err := filepath.Abs(p)
 		if err == nil {
-			err = Check(abs)
+			err = checkPath(abs)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", p, err)
@@ -52,39 +52,39 @@ func CheckPaths(paths []string) ([]string, error) {
 	return out, nil
 }
 
-// Check opens src and checks its size, format and pixel count without
-// decoding pixels.
-func Check(src string) error {
+// checkPath opens src and checks it with checkFile.
+func checkPath(src string) error {
 	f, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = f.Close() }()
-	_, _, _, err = check(f)
-	return err
+	return checkFile(f)
 }
 
-func check(f *os.File) (w, h int, format string, err error) {
+// checkFile checks the size, format and pixel count of f without decoding
+// pixels.
+func checkFile(f *os.File) error {
 	info, err := f.Stat()
 	if err != nil {
-		return 0, 0, "", err
+		return err
 	}
 	if info.Size() > maxFileBytes {
-		return 0, 0, "", fmt.Errorf("file is %.1f MB, the limit is %d MB",
+		return fmt.Errorf("file is %.1f MB, the limit is %d MB",
 			float64(info.Size())/(1<<20), maxFileBytes>>20)
 	}
-	cfg, format, err := stdimage.DecodeConfig(f)
+	cfg, _, err := stdimage.DecodeConfig(f)
 	if err != nil {
-		return 0, 0, "", fmt.Errorf("not a supported image (PNG, JPEG, GIF or WebP): %w", err)
+		return fmt.Errorf("not a supported image (PNG, JPEG, GIF or WebP): %w", err)
 	}
 	if cfg.Width <= 0 || cfg.Height <= 0 {
-		return 0, 0, "", errors.New("image has no pixels")
+		return errors.New("image has no pixels")
 	}
 	if cfg.Width*cfg.Height > MaxSourcePixels {
-		return 0, 0, "", fmt.Errorf("image is %dx%d (%.0f megapixels), the limit is %d megapixels",
+		return fmt.Errorf("image is %dx%d (%.0f megapixels), the limit is %d megapixels",
 			cfg.Width, cfg.Height, float64(cfg.Width)*float64(cfg.Height)/1e6, MaxSourcePixels/1_000_000)
 	}
-	return cfg.Width, cfg.Height, format, nil
+	return nil
 }
 
 // IsImage reports whether the file starts like a PNG, JPEG, GIF or WebP.
@@ -112,7 +112,7 @@ func Process(src, dir string) (common.ImageRef, error) {
 		return common.ImageRef{}, err
 	}
 	defer func() { _ = f.Close() }()
-	if _, _, _, err = check(f); err != nil {
+	if err = checkFile(f); err != nil {
 		return common.ImageRef{}, err
 	}
 	if _, err = f.Seek(0, io.SeekStart); err != nil {
@@ -126,7 +126,8 @@ func Process(src, dir string) (common.ImageRef, error) {
 	b := img.Bounds()
 	ow, oh := b.Dx(), b.Dy()
 	nw, nh := fitSize(ow, oh)
-	if nw != ow || nh != oh {
+	resized := nw != ow || nh != oh
+	if resized {
 		dst := stdimage.NewRGBA(stdimage.Rect(0, 0, nw, nh))
 		xdraw.CatmullRom.Scale(dst, dst.Bounds(), img, b, draw.Src, nil)
 		img = dst
@@ -150,7 +151,7 @@ func Process(src, dir string) (common.ImageRef, error) {
 	}
 
 	ref := common.ImageRef{Path: dst, MediaType: mediaType, Width: nw, Height: nh, Source: src}
-	if nw != ow || nh != oh {
+	if resized {
 		ref.OrigWidth, ref.OrigHeight = ow, oh
 	}
 	return ref, nil
@@ -166,8 +167,8 @@ func isOpaque(img stdimage.Image) bool {
 // fitSize returns the size after applying the edge and area limits. It never
 // scales up.
 func fitSize(w, h int) (int, int) {
-	s := math.Min(1, float64(maxEdge)/float64(max(w, h)))
-	s = math.Min(s, math.Sqrt(float64(maxPixels)/(float64(w)*float64(h))))
+	s := min(1, float64(maxEdge)/float64(max(w, h)))
+	s = min(s, math.Sqrt(float64(maxPixels)/(float64(w)*float64(h))))
 	if s >= 1 {
 		return w, h
 	}
