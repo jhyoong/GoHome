@@ -11,7 +11,8 @@ import (
 )
 
 // Save writes png in dir and returns its absolute path. The file is named
-// after a hash of its bytes, so the same image is saved once.
+// after a hash of its bytes, so the same image is saved once; saving it again
+// sets the file's time to now.
 func Save(dir string, png []byte) (string, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
@@ -20,6 +21,10 @@ func Save(dir string, png []byte) (string, error) {
 	sum := sha256.Sum256(png)
 	path := filepath.Join(abs, hex.EncodeToString(sum[:])[:16]+".png")
 	if _, err := os.Stat(path); err == nil {
+		// Refresh the time, so Clean keeps the file for 24 hours after this
+		// paste. A failure only means it may be removed sooner.
+		now := time.Now()
+		_ = os.Chtimes(path, now, now)
 		return path, nil
 	}
 	if err := os.MkdirAll(abs, 0o700); err != nil {

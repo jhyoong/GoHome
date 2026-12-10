@@ -112,3 +112,28 @@ func TestCleanMissingDir(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Saving an image again refreshes the file's time, so Clean keeps it for
+// another 24 hours after the new paste.
+func TestSaveReuseRefreshesModTime(t *testing.T) {
+	dir := t.TempDir()
+	data := testPNG(t)
+	path, err := Save(dir, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-23 * time.Hour)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Save(dir, data); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if age := time.Since(info.ModTime()); age > time.Minute {
+		t.Fatalf("mod time is %v old after a second Save, want recent", age)
+	}
+}
