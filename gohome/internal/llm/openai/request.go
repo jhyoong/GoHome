@@ -69,7 +69,7 @@ func textPart(s string) openaiTextPart { return openaiTextPart{Type: "text", Tex
 func imagePart(r common.ImageRef) any {
 	data, err := r.Base64()
 	if err != nil {
-		return textPart("[image missing: " + r.Path + "]")
+		return textPart(r.MissingText())
 	}
 	return openaiImagePart{
 		Type:     "image_url",

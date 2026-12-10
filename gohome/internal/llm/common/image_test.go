@@ -94,3 +94,10 @@ func TestWithoutImages(t *testing.T) {
 		t.Error("HasImages(msgs) = false, want true")
 	}
 }
+
+func TestImageRefMissingText(t *testing.T) {
+	r := ImageRef{Path: "/copies/abc.png", Source: "shot.png"}
+	if got, want := r.MissingText(), "[image missing: /copies/abc.png]"; got != want {
+		t.Errorf("MissingText() = %q, want %q", got, want)
+	}
+}

@@ -56,7 +56,7 @@ type anthropicImageBlock struct {
 func imageBlock(r common.ImageRef) any {
 	data, err := r.Base64()
 	if err != nil {
-		return anthropicTextBlock{Type: "text", Text: "[image missing: " + r.Path + "]"}
+		return anthropicTextBlock{Type: "text", Text: r.MissingText()}
 	}
 	return anthropicImageBlock{
 		Type:   "image",

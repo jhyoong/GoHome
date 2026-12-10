@@ -58,6 +58,12 @@ func (r ImageRef) Name() string {
 	return r.Source
 }
 
+// MissingText is the text sent in place of the image when its saved copy is
+// gone.
+func (r ImageRef) MissingText() string {
+	return "[image missing: " + r.Path + "]"
+}
+
 // placeholder is the text sent in place of the image when images are not sent.
 func (r ImageRef) placeholder() string {
 	return "[image not sent: " + r.Name() + "]"
