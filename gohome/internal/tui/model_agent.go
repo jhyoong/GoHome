@@ -509,7 +509,7 @@ func (m *Model) checkContextWarnings(sv *SessionView) {
 	if m.contextWindow <= 0 {
 		return
 	}
-	used := contextTokens(sv.Usage)
+	used := sv.Usage.Total()
 	ratio := float64(used) / float64(m.contextWindow)
 	if ratio >= m.contextCritPct && !sv.warned95 {
 		sv.warned95 = true

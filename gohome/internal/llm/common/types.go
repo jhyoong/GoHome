@@ -81,6 +81,12 @@ type Usage struct {
 	CacheWriteTokens int `json:"cacheWriteTokens,omitempty"`
 }
 
+// Total returns the tokens one request occupied: input, output and cache
+// reads and writes.
+func (u Usage) Total() int {
+	return u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWriteTokens
+}
+
 type StreamEvent struct {
 	Kind          EventKind
 	TextDelta     string

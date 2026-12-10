@@ -28,7 +28,7 @@ func (cfg CompactConfig) shouldCompact(usage common.Usage, contextWindow int) bo
 	if !cfg.Enabled || contextWindow <= 0 {
 		return false
 	}
-	used := usage.InputTokens + usage.CacheReadTokens + usage.CacheWriteTokens + usage.OutputTokens
+	used := usage.Total()
 	switch cfg.Mode {
 	case "percentage":
 		return float64(used)/float64(contextWindow) >= cfg.TriggerPct
@@ -56,7 +56,7 @@ type sizeMark struct {
 func (a *Agent) markSize(sess *session.Session, usage common.Usage) {
 	a.sizeMark = sizeMark{
 		sessionID: sess.ID,
-		tokens:    usage.InputTokens + usage.CacheReadTokens + usage.CacheWriteTokens + usage.OutputTokens,
+		tokens:    usage.Total(),
 		histLen:   len(sess.History),
 	}
 }

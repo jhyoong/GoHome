@@ -32,7 +32,7 @@ func NewTokensOverlay(sv *SessionView, modelName string, contextWindow int, onCl
 // formatted token usage text for the session, model and context window.
 func (o *TokensOverlay) Render(width int) []string {
 	u := o.sv.Usage
-	used := contextTokens(u)
+	used := u.Total()
 	total := o.contextWindow
 	pct := 0
 	if total > 0 {
