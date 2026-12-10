@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to items by number. New items take the next free number (next: 161).
+Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to items by number. New items take the next free number (next: 163).
 
 ## Safety and guard
 
@@ -98,6 +98,7 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 74. **Auto mode adds about 2 seconds to each tool call that is not whitelisted.** Measured 1.8 to 2.5 seconds per classifier call on the local endpoint. On 2026-12-06 the user found the speed fine. Options if it comes back: run the classifier only for `shell`, `write` and `edit` with a cheap pre-check, or cache verdicts for identical calls within a session.
 114. **No usage from the server means no compaction.** If an OpenAI-wire server ignores `stream_options.include_usage`, the token bar does not move and auto-compaction never runs. Fallback would be an estimate (bytes / 4). Decision (2026-12-06): not built. gohome always asks for usage, and the user's LiteLLM proxy returns it on every request. Build this only when a server without usage is in use.
 161. **A read of an already attached image sends it twice.** Seen in the 2026-12-10 live test of `feat/image-input`. A bare relative name such as `shot.png` in a message is attached, and when the model then calls `read` on the same file the image goes to the model a second time. Decide whether `read` should reuse the attached image. Low priority. (The live test also reported no notice for a text file named `bad.png`; a re-check on 2026-12-10 showed the notice `Could not attach image ...: not a supported image` in both the TUI and headless mode, so that part is not a bug.)
+162. **The image fallback also fires on 4xx errors that have nothing to do with images.** When the history holds an image, any non-retried 4xx (401 or 403 for a bad key, 404 for a wrong model, a 400 for context overflow) makes one extra request without images, shows "The server rejected the request with images...", and keeps images off for that model for the rest of the session. The real error is still reported. Options: skip the fallback for 401, 403 and 404, and turn images back on when the text-only retry fails the same way. See ADR-022. Found in the final review of `feat/image-input` (2026-12-10).
 
 ## Ideas
 
