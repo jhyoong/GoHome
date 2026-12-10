@@ -12,10 +12,13 @@ package tui_test
 // no teatest.
 
 import (
+	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +26,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/exp/golden"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	clip "github.com/jhyoong/GoHome/gohome/internal/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -126,6 +130,30 @@ func TestSnapshots(t *testing.T) {
 	}
 
 	snap("empty_initial_view", func(t *testing.T) *tui.Model { return newSized() })
+
+	// A pasted clipboard image: the saved path shows shortened with "~".
+	// The PNG bytes are fixed, so the file name (a hash) is the same on every run.
+	snap("editor_clipboard_path", func(t *testing.T) *tui.Model {
+		const onePixelPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="
+		png, err := base64.StdEncoding.DecodeString(onePixelPNG)
+		if err != nil {
+			t.Fatal(err)
+		}
+		home := t.TempDir()
+		m := newSized()
+		m.SetHomeDir(home)
+		m.SetClipboardDir(filepath.Join(home, ".gohome", "clipboard"))
+		m.SetClipboardReader(func(context.Context) (clip.Content, error) { return clip.Content{PNG: png}, nil })
+		_, cmd := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
+		return apply(m, cmd())
+	})
+
+	snap("clipboard_empty_status", func(t *testing.T) *tui.Model {
+		m := newSized()
+		m.SetClipboardReader(func(context.Context) (clip.Content, error) { return clip.Content{}, clip.ErrEmpty })
+		_, cmd := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
+		return apply(m, cmd())
+	})
 
 	snap("after_user_message", func(t *testing.T) *tui.Model {
 		m := newSized()

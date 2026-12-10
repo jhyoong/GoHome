@@ -108,6 +108,8 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		cmd = m.handleEnter(msg)
 	case "ctrl+d":
 		m.removeLastQueued()
+	case "ctrl+v", "alt+v":
+		cmd = m.startClipboardPaste()
 	case "ctrl+g":
 		cmd = m.openExternalEditor()
 	case "ctrl+p":
@@ -287,6 +289,9 @@ func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
 			p.HandlePaste(msg.Content)
 		}
 		return nil
+	}
+	if msg.Content == "" {
+		return m.startClipboardPaste()
 	}
 	m.editor.HandlePaste(msg.Content)
 	return m.updateFileSearch()

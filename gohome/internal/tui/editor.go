@@ -2,6 +2,7 @@ package tui
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -200,6 +201,16 @@ func (e *EditorComponent) snapToCluster(col int) int {
 		return col
 	}
 	return nextGrapheme(e.lines[e.cursorLine], col-1)
+}
+
+// InsertToken inserts s as a separate word. It adds a space before s when the
+// character before the cursor is not whitespace, and always adds one after.
+func (e *EditorComponent) InsertToken(s string) {
+	line := []rune(e.lines[e.cursorLine])
+	if e.cursorCol > 0 && e.cursorCol <= len(line) && !unicode.IsSpace(line[e.cursorCol-1]) {
+		s = " " + s
+	}
+	e.InsertText(s + " ")
 }
 
 // InsertText inserts a block of text at the current cursor position.
