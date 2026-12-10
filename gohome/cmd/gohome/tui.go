@@ -11,9 +11,11 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	"github.com/jhyoong/GoHome/gohome/internal/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
@@ -76,6 +78,11 @@ func runTUI(a *app, yolo, auto bool) int {
 	m.SetProjectDir(filepath.Base(a.cwd))
 	m.SetCWD(a.cwd)
 	m.SetHomeDir(a.userHome)
+	clipDir := filepath.Join(a.home, clipboard.DirName)
+	m.SetClipboardDir(clipDir)
+	if err := clipboard.Clean(clipDir, 24*time.Hour, time.Now()); err != nil {
+		slog.Debug("clipboard cleanup failed", "err", err)
+	}
 	m.SetConfigName(a.cfgName)
 	if a.resumed {
 		m.LoadResumedSession(a.sess.ID, a.sess.History, loadChildren(a.home, a.cwd, a.sess.ID))
