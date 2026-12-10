@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
@@ -57,5 +58,33 @@ func TestLoadResumedSession_WarnsAboutMissingImages(t *testing.T) {
 	want := "Saved images missing from this session (sent as text): /nope/1.png, /nope/2.png"
 	if last.Kind != KindNotice || last.Text != want {
 		t.Errorf("last = %+v, want notice %q", last, want)
+	}
+}
+
+func TestUserImagesEvent_ShowsOnAlreadyRenderedEntry(t *testing.T) {
+	m := sizedModel(80, 24)
+	m.AddTimelineEntry("main", TimelineEntry{Kind: KindUser, Text: "look"})
+	if strings.Contains(m.View().Content, "a.png") {
+		t.Fatal("label shown before the event")
+	}
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
+		Kind:   agent.EventUserImages,
+		Images: []common.ImageRef{{Source: "/x/a.png", Width: 10, Height: 10}},
+	}})
+	if !strings.Contains(m.View().Content, "[image: a.png 10x10]") {
+		t.Error("label missing after EventUserImages on a rendered entry")
+	}
+}
+
+func TestUserImagesEvent_NoUserEntry(t *testing.T) {
+	m := sizedModel(80, 24)
+	m.AddTimelineEntry("main", TimelineEntry{Kind: KindAssistant, Text: "hi"})
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
+		Kind:   agent.EventUserImages,
+		Images: []common.ImageRef{{Source: "/x/a.png", Width: 1, Height: 1}},
+	}})
+	tl := m.sessions["main"].Timeline
+	if len(tl) != 1 || len(tl[0].Images) != 0 {
+		t.Errorf("timeline changed: %+v", tl)
 	}
 }
