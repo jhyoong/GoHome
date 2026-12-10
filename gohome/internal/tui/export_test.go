@@ -1,6 +1,10 @@
 package tui
 
-import "time"
+import (
+	"time"
+
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
+)
 
 // Accessors and setters for tests in package tui_test.
 
@@ -46,7 +50,7 @@ func (m *Model) OpenHelpOverlay() { m.openHelpOverlay() }
 
 // InputCh returns the channel that delivers submitted text to
 // AwaitUserInput.
-func (f *Frontend) InputCh() chan string { return f.input }
+func (f *Frontend) InputCh() chan agent.UserInput { return f.input }
 
 // EditorValue returns the text in the editor.
 func (m *Model) EditorValue() string { return m.editor.Value() }

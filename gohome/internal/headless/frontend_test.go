@@ -119,8 +119,8 @@ func TestAwaitUserInput_Interactive(t *testing.T) {
 				if err != nil {
 					t.Fatalf("turn %d: unexpected error: %v", i+1, err)
 				}
-				if got != want {
-					t.Errorf("turn %d: got %q, want %q", i+1, got, want)
+				if got.Text != want {
+					t.Errorf("turn %d: got %q, want %q", i+1, got.Text, want)
 				}
 			}
 			if tt.wantErr != nil {
@@ -193,8 +193,8 @@ func TestAwaitUserInput_Interactive_LongLine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got != content {
-		t.Errorf("got %d bytes, want %d", len(got), len(content))
+	if got.Text != content {
+		t.Errorf("got %d bytes, want %d", len(got.Text), len(content))
 	}
 }
 

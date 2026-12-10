@@ -26,6 +26,8 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 
 	nodes := []fcNode{
 		// Agent loop.
+		{ID: "r_attach", Area: "agent_loop", Label: "Message text has image paths, or the input has images: each is processed and attached; a failure shows a notice and the message still sends", Anchor: "internal/agent.(*Agent).AddUserMessage",
+			Covers: []string{"agent-event:user_images"}},
 		{ID: "r_start", Area: "agent_loop", Label: "Run starts: session marked busy", Anchor: "internal/agent.(*Agent).Run"},
 		{ID: "r_sending", Area: "agent_loop", Label: "Emit sending, call Turn (spinner: Sending · <elapsed>; each step's time counts from its start)", Anchor: "internal/agent.(*Agent).Run", Covers: []string{"agent-event:sending"},
 			Screen: &fcScreen{Marker: "Sending · 0.0s", Build: fcEvents(agent.Event{Kind: agent.EventSending})}},
@@ -76,7 +78,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 				agent.Event{Kind: agent.EventTokenDelta, TextDelta: "Let me check"},
 				fcRunes("/cancel"), fcKeyEnter,
 			)}},
-		{ID: "r_estimate", Area: "agent_loop", Label: "Before each request: estimate its size (last reported usage + new bytes / 4; whole history / 4 after a compaction or resume)", Anchor: "internal/agent.(*Agent).estimateTokens"},
+		{ID: "r_estimate", Area: "agent_loop", Label: "Before each request: estimate its size (last reported usage + new bytes / 4; whole history / 4 after a compaction or resume; each image counts width * height / 750)", Anchor: "internal/agent.(*Agent).estimateTokens"},
 		{ID: "r_compact_q", Area: "agent_loop", Label: "Estimate over the threshold (percentage or leftover)?", Anchor: "internal/agent.(CompactConfig).shouldCompact"},
 		{ID: "r_compact", Area: "agent_loop", Label: "Compact (spinner: Compacting · <elapsed>): summarize older messages, keep the first 2 and last 4", Anchor: "internal/agent.(*Agent).compact",
 			Covers: []string{"agent-event:compacting", "agent-event:compacted"},
@@ -86,7 +88,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "Keeping the full history", Build: fcEvents(agent.Event{Kind: agent.EventNotice, Notice: "Compaction failed: stream ended early. Keeping the full history."})}},
 		{ID: "r_tools_q", Area: "agent_loop", Label: "Tool calls in the reply?", Anchor: "internal/agent.(*Agent).Run"},
 		{ID: "r_steer_q", Area: "agent_loop", Label: "Steer message waiting? add it and loop", Anchor: "internal/agent.(*Agent).drainSteer"},
-		{ID: "r_steer_add", Area: "agent_loop", Label: "Message added to history; the TUI moves it from Pending into the chat at this point", Anchor: "internal/agent.(*Agent).deliverSteer",
+		{ID: "r_steer_add", Area: "agent_loop", Label: "Message added to history, image paths in it attached; the TUI moves it from Pending into the chat at this point", Anchor: "internal/agent.(*Agent).deliverSteer",
 			Covers: []string{"agent-event:steer_delivered"},
 			Screen: &fcScreen{Marker: "also run go vet", Build: fcEvents(agent.Event{Kind: agent.EventTokenDelta, TextDelta: "The test now passes."},
 				agent.Event{Kind: agent.EventTurnDone, StopReason: "end_turn"},
@@ -117,7 +119,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "Running shell: go test ./parser/ · 0.0s", Build: fcEvents(agent.Event{Kind: agent.EventSending}, call,
 				agent.Event{Kind: agent.EventToolStarted, ToolCallID: "t1", ToolName: "shell", InputJSON: fcShellIn})}},
 		{ID: "d_panic", Area: "tool_dispatch", Label: "Tool panicked: error result, loop keeps going", Anchor: "internal/agent.safeExecute"},
-		{ID: "d_result", Area: "tool_dispatch", Label: "Record the result: save it, emit tool_result", Anchor: "internal/agent.(*Agent).recordToolResult",
+		{ID: "d_result", Area: "tool_dispatch", Label: "Record the result and its images: save it, emit tool_result", Anchor: "internal/agent.(*Agent).recordToolResult",
 			Covers: []string{"agent-event:tool_result", "block:tool_result"},
 			Screen: &fcScreen{Marker: "got 1 token, want 0", Build: fcEvents(call, result(fcShellOut, false))}},
 		{ID: "d_result_err", Area: "tool_dispatch", Label: "Tool returned an error result", Anchor: "internal/agent.(*Agent).recordToolResult",
@@ -128,6 +130,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{ID: "d_after", Area: "tool_dispatch", Label: "All results sent as one message; final steer check", Anchor: "internal/agent.(*Agent).Run"},
 	}
 	edges := []fcEdge{
+		{"r_attach", "r_start", ""},
 		{"r_start", "r_estimate", ""},
 		{"r_estimate", "r_compact_q", ""},
 		{"r_sending", "t_client", ""},

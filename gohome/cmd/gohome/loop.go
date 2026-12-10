@@ -29,7 +29,7 @@ func (l *inputLoop) run(ctx context.Context) {
 	// "session not saved" notice shows once per session, not once per run.
 	var warnedWriter *session.Writer
 	for {
-		text, err := l.fe.AwaitUserInput(ctx)
+		in, err := l.fe.AwaitUserInput(ctx)
 		if err != nil {
 			return
 		}
@@ -39,7 +39,7 @@ func (l *inputLoop) run(ctx context.Context) {
 		sess := l.a.State.Session()
 		writer := l.a.State.Writer()
 
-		runErr := l.runOnce(ctx, sess, text)
+		runErr := l.runOnce(ctx, sess, in)
 		if l.onRunEnd != nil {
 			l.onRunEnd(runErr)
 		}
@@ -69,13 +69,13 @@ func (l *inputLoop) run(ctx context.Context) {
 	}
 }
 
-// runOnce adds text to sess and runs the agent, or compacts sess for
+// runOnce adds in to sess and runs the agent, or compacts sess for
 // agent.CompactRequest. The run gets its own context, which cancelRun
 // cancels.
-func (l *inputLoop) runOnce(ctx context.Context, sess *session.Session, text string) error {
-	compactOnly := text == agent.CompactRequest
+func (l *inputLoop) runOnce(ctx context.Context, sess *session.Session, in agent.UserInput) error {
+	compactOnly := in.Text == agent.CompactRequest
 	if !compactOnly {
-		l.a.AddUserMessage(sess, text)
+		l.a.AddUserMessage(sess, in)
 	}
 
 	runCtx, cancel := context.WithCancel(ctx)

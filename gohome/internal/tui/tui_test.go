@@ -23,8 +23,8 @@ func TestInputTextareaSubmit(t *testing.T) {
 	received := make(chan string, 1)
 	go func() {
 		select {
-		case s := <-fe.InputCh():
-			received <- s
+		case in := <-fe.InputCh():
+			received <- in.Text
 		case <-time.After(3 * time.Second):
 			received <- ""
 		}
@@ -105,8 +105,8 @@ func TestPendingQueue_DequeueOnRunDone(t *testing.T) {
 	// Read input channel in background.
 	received := make(chan string, 2)
 	go func() {
-		for s := range fe.InputCh() {
-			received <- s
+		for in := range fe.InputCh() {
+			received <- in.Text
 		}
 	}()
 

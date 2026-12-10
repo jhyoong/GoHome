@@ -173,7 +173,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{"st_classifier", "st_loop", ""},
 		{"st_children", "st_loop", ""},
 		{"st_wizard", "st_loop", "saved"},
-		{"st_loop", "r_start", "input"},
+		{"st_loop", "r_attach", "input"},
 		{"r_done", "st_loop", ""},
 		{"st_loop", "ss_pending", "after run"},
 		{"ui_quit", "st_exit", ""},

@@ -50,7 +50,7 @@ func TestHeadless_EndToEnd(t *testing.T) {
 
 	a, sess := newTestAgent(t, fe, "test-id")
 
-	a.AddUserMessage(sess, "say hello")
+	a.AddUserMessage(sess, agent.UserInput{Text: "say hello"})
 
 	if err := a.Run(context.Background(), sess); err != nil {
 		t.Fatalf("agent.Run failed: %v", err)
@@ -77,12 +77,12 @@ func TestHeadless_Interactive_MultiTurn(t *testing.T) {
 	turnCount := 0
 	var loopErr error
 	for {
-		text, inputErr := fe.AwaitUserInput(ctx)
+		in, inputErr := fe.AwaitUserInput(ctx)
 		if inputErr != nil {
 			loopErr = inputErr
 			break
 		}
-		a.AddUserMessage(sess, text)
+		a.AddUserMessage(sess, in)
 		runErr := a.Run(ctx, sess)
 		if runErr != nil {
 			t.Fatalf("agent.Run failed on turn %d: %v", turnCount+1, runErr)

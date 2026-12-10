@@ -485,7 +485,7 @@ func (m *Model) linkChildTo(parents []string, childID, toolUseID string) *Timeli
 func (m *Model) sendInputCmd(text string) tea.Cmd {
 	ch := m.inputCh
 	return func() tea.Msg {
-		ch <- text
+		ch <- agent.UserInput{Text: text}
 		return nil
 	}
 }

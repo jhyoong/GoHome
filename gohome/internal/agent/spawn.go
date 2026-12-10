@@ -147,10 +147,11 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		Home:       a.Home,
 	}
 
-	// Add the task as the child's next user message. start marks where this
-	// run's messages begin, so the result text never quotes a reply from an
-	// earlier run of a resumed child.
-	childAgent.AddUserMessage(child, task)
+	// Add the task as the child's next user message. It stays text: image
+	// paths in it are not attached, the child reads them with the read tool.
+	// start marks where this run's messages begin, so the result text never
+	// quotes a reply from an earlier run of a resumed child.
+	childAgent.appendUserMessage(child, []common.Block{{Kind: common.BlockText, Text: task}})
 	start := len(child.History)
 
 	// Notify the frontend that a new child session has started. The parent

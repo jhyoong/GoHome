@@ -185,7 +185,7 @@ func runHeadless(r headlessRun) int {
 		}}
 		loop.run(ctx)
 	} else {
-		a.AddUserMessage(r.sess, r.prompt)
+		a.AddUserMessage(r.sess, agent.UserInput{Text: r.prompt})
 		runErr := a.Run(ctx, r.sess)
 		if !r.verbose {
 			text := strings.TrimLeft(hfe.FinalText(), "\n")

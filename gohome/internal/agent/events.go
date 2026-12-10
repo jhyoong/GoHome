@@ -37,9 +37,21 @@ const (
 	// limit); ErrMessage holds the reason.
 	EventRetrying EventKind = "retrying"
 	// EventSteerDelivered is sent when a message the user typed during a run
-	// is added to the history. SteerText holds the message.
+	// is added to the history. SteerText holds the message and Images the
+	// images attached to it.
 	EventSteerDelivered EventKind = "steer_delivered"
+	// EventUserImages is sent after a user message with images is added to
+	// the history. Images holds the attached images.
+	EventUserImages EventKind = "user_images"
 )
+
+// UserInput is one message from the user. Images holds image paths given
+// explicitly (headless); the TUI leaves it empty, and image paths named in
+// Text are found by the agent.
+type UserInput struct {
+	Text   string
+	Images []string
+}
 
 type ToolResult struct {
 	ToolUseID string        `json:"toolUseID"`
@@ -57,35 +69,36 @@ type TurnStats struct {
 }
 
 type Event struct {
-	Kind            EventKind     `json:"kind"`
-	SessionID       string        `json:"sessionID"`
-	ParentSessionID string        `json:"parentSessionID,omitempty"`
-	TextDelta       string        `json:"textDelta,omitempty"`
-	ToolCallID      string        `json:"toolCallID,omitempty"`
-	ToolName        string        `json:"toolName,omitempty"`
-	InputJSON       string        `json:"inputJSON,omitempty"`
-	Result          *ToolResult   `json:"result,omitempty"`
-	Usage           *common.Usage `json:"usage,omitempty"`
-	StopReason      string        `json:"stopReason,omitempty"`
-	EndReason       string        `json:"endReason,omitempty"`
-	Err             error         `json:"-"`
-	ErrMessage      string        `json:"errMessage,omitempty"`
-	ThinkingDelta   string        `json:"thinkingDelta,omitempty"`
-	TurnStats       *TurnStats    `json:"turnStats,omitempty"`
-	CompactBefore   int           `json:"compactBefore,omitempty"`
-	CompactAfter    int           `json:"compactAfter,omitempty"`
-	Notice          string        `json:"notice,omitempty"`
-	Summary         string        `json:"summary,omitempty"`
-	SteerText       string        `json:"steerText,omitempty"`
-	RetryAttempt    int           `json:"retryAttempt,omitempty"`
-	RetryMax        int           `json:"retryMax,omitempty"`
-	RetryDelay      time.Duration `json:"retryDelay,omitempty"`
+	Kind            EventKind         `json:"kind"`
+	SessionID       string            `json:"sessionID"`
+	ParentSessionID string            `json:"parentSessionID,omitempty"`
+	TextDelta       string            `json:"textDelta,omitempty"`
+	ToolCallID      string            `json:"toolCallID,omitempty"`
+	ToolName        string            `json:"toolName,omitempty"`
+	InputJSON       string            `json:"inputJSON,omitempty"`
+	Result          *ToolResult       `json:"result,omitempty"`
+	Usage           *common.Usage     `json:"usage,omitempty"`
+	StopReason      string            `json:"stopReason,omitempty"`
+	EndReason       string            `json:"endReason,omitempty"`
+	Err             error             `json:"-"`
+	ErrMessage      string            `json:"errMessage,omitempty"`
+	ThinkingDelta   string            `json:"thinkingDelta,omitempty"`
+	TurnStats       *TurnStats        `json:"turnStats,omitempty"`
+	CompactBefore   int               `json:"compactBefore,omitempty"`
+	CompactAfter    int               `json:"compactAfter,omitempty"`
+	Notice          string            `json:"notice,omitempty"`
+	Summary         string            `json:"summary,omitempty"`
+	SteerText       string            `json:"steerText,omitempty"`
+	RetryAttempt    int               `json:"retryAttempt,omitempty"`
+	RetryMax        int               `json:"retryMax,omitempty"`
+	RetryDelay      time.Duration     `json:"retryDelay,omitempty"`
+	Images          []common.ImageRef `json:"images,omitempty"`
 }
 
 type Frontend interface {
 	Emit(sessionID string, ev Event)
 	RequestApproval(ctx context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error)
-	AwaitUserInput(ctx context.Context) (string, error)
+	AwaitUserInput(ctx context.Context) (UserInput, error)
 	SteerCh() <-chan string
 }
 

@@ -29,7 +29,7 @@ func TestFlowchartLists(t *testing.T) {
 		n        int
 		includes string
 	}{
-		{"agent-event", 21, "steer_delivered"},
+		{"agent-event", 22, "user_images"},
 		{"llm-event", 7, "tool_call_done"},
 		{"slash", 14, "/systemprompt"},
 	}

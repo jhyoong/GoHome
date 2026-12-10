@@ -30,7 +30,7 @@ type Frontend struct {
 	opts Options
 	// queued holds user_message lines read while waiting for an approval
 	// response; AwaitUserInput returns them first.
-	queued        []string
+	queued        []agent.UserInput
 	exitRequested bool
 	cancel        context.CancelFunc
 	refused       int
@@ -73,9 +73,9 @@ func (f *Frontend) RefusedCount() int {
 // AwaitUserInput implements agent.Frontend. In JSONL mode it reads the next
 // user_message from stdin. A one-shot frontend has no input: the prompt is
 // added by the caller, so it returns ErrExit.
-func (f *Frontend) AwaitUserInput(ctx context.Context) (string, error) {
+func (f *Frontend) AwaitUserInput(ctx context.Context) (agent.UserInput, error) {
 	if f.reader == nil {
-		return "", ErrExit
+		return agent.UserInput{}, ErrExit
 	}
 	return f.readStdin(ctx)
 }
@@ -193,11 +193,11 @@ func (f *Frontend) nextMessage(ctx context.Context) (inputMessage, error) {
 	}
 }
 
-func (f *Frontend) readStdin(ctx context.Context) (string, error) {
+func (f *Frontend) readStdin(ctx context.Context) (agent.UserInput, error) {
 	f.mu.Lock()
 	if f.exitRequested {
 		f.mu.Unlock()
-		return "", ErrExit
+		return agent.UserInput{}, ErrExit
 	}
 	if len(f.queued) > 0 {
 		msg := f.queued[0]
@@ -210,10 +210,10 @@ func (f *Frontend) readStdin(ctx context.Context) (string, error) {
 	for {
 		msg, err := f.nextMessage(ctx)
 		if err != nil {
-			return "", err
+			return agent.UserInput{}, err
 		}
 		if msg.Type == "user_message" {
-			return msg.Content, nil
+			return agent.UserInput{Text: msg.Content}, nil
 		}
 		f.emitWarning(fmt.Sprintf("unknown input type: %q", msg.Type))
 	}

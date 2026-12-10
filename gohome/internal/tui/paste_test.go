@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
@@ -12,7 +13,7 @@ import (
 // can check that a paste never submits.
 func pasteModel() *Model {
 	m := sizedModel(80, 24)
-	m.inputCh = make(chan string, 1)
+	m.inputCh = make(chan agent.UserInput, 1)
 	return m
 }
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
@@ -150,7 +151,7 @@ func (f *Frontend) askCaller(ctx context.Context, req guard.ApprovalRequest) (gu
 		switch msg.Type {
 		case "user_message":
 			f.mu.Lock()
-			f.queued = append(f.queued, msg.Content)
+			f.queued = append(f.queued, agent.UserInput{Text: msg.Content})
 			f.mu.Unlock()
 		case "approval_response":
 			if msg.ID != req.ToolUseID {

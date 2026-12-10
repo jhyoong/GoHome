@@ -228,8 +228,8 @@ func TestAsk_Interleaving(t *testing.T) {
 		t.Errorf("warnings = %d, want 1", n)
 	}
 	msg, err := fe.AwaitUserInput(context.Background())
-	if err != nil || msg != "later" {
-		t.Errorf("AwaitUserInput = %q, %v; want later", msg, err)
+	if err != nil || msg.Text != "later" {
+		t.Errorf("AwaitUserInput = %q, %v; want later", msg.Text, err)
 	}
 }
 

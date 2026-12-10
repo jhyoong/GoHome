@@ -154,7 +154,7 @@ type Model struct {
 	editor  *EditorComponent
 	chat    *ChatComponent
 	spinner *SpinnerComponent
-	inputCh chan string
+	inputCh chan agent.UserInput
 	steerCh chan string
 	// childSteerCh steers the running subagent (ADR-002).
 	childSteerCh chan string
@@ -278,14 +278,14 @@ func New(fe *Frontend, sessionID string) *Model {
 		Title: "main",
 	}
 
-	var inputCh chan string
+	var inputCh chan agent.UserInput
 	var steerCh, childSteerCh chan string
 	if fe != nil {
 		inputCh = fe.input
 		steerCh = fe.steer
 		childSteerCh = fe.childSteer
 	} else {
-		inputCh = make(chan string, 1)
+		inputCh = make(chan agent.UserInput, 1)
 	}
 
 	m := &Model{

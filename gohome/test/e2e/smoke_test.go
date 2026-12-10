@@ -109,8 +109,8 @@ func (r *recordingFrontend) RequestApproval(_ context.Context, _ guard.ApprovalR
 	return guard.ApprovalDecision{Outcome: guard.AllowOnce}, nil
 }
 
-func (r *recordingFrontend) AwaitUserInput(_ context.Context) (string, error) {
-	return "", errors.New("no interactive input in e2e tests")
+func (r *recordingFrontend) AwaitUserInput(_ context.Context) (agent.UserInput, error) {
+	return agent.UserInput{}, errors.New("no interactive input in e2e tests")
 }
 
 func (r *recordingFrontend) SteerCh() <-chan string {
@@ -143,14 +143,14 @@ func runJSONL(ctx context.Context, t *testing.T, a *agent.Agent, hfe *headless.F
 	t.Helper()
 	turns := 0
 	for {
-		userText, inputErr := hfe.AwaitUserInput(ctx)
+		in, inputErr := hfe.AwaitUserInput(ctx)
 		if inputErr != nil {
 			if errors.Is(inputErr, headless.ErrExit) {
 				return turns
 			}
 			t.Fatalf("AwaitUserInput: %v", inputErr)
 		}
-		sess.History = append(sess.History, text(common.RoleUser, userText))
+		sess.History = append(sess.History, text(common.RoleUser, in.Text))
 		if runErr := a.Run(ctx, sess); runErr != nil {
 			t.Fatalf("agent.Run (turn %d): %v", turns, runErr)
 		}

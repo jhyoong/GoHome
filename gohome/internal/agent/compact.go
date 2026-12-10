@@ -64,13 +64,39 @@ func (a *Agent) markSize(sess *session.Session, usage common.Usage) {
 // estimateTokens estimates the size of the next request for sess: the last
 // reported size plus bytes / 4 for the messages added since (mostly tool
 // results). With no usable mark (after a compaction or a resume), the whole
-// history and the system prompt are estimated as bytes / 4.
+// history and the system prompt are estimated as bytes / 4. Images are
+// counted with ImageRef.Tokens, not by size.
 func (a *Agent) estimateTokens(sess *session.Session) int {
 	m := a.sizeMark
 	if m.sessionID == sess.ID && m.histLen > 0 && m.histLen <= len(sess.History) {
-		return m.tokens + messageBytes(sess.History[m.histLen:])/4
+		added := sess.History[m.histLen:]
+		return m.tokens + messageBytes(added)/4 + imageTokens(added)
 	}
-	return (len(a.Prompt.Text()) + messageBytes(sess.History)) / 4
+	return (len(a.Prompt.Text())+messageBytes(sess.History))/4 + imageTokens(sess.History)
+}
+
+// imageTokens estimates the tokens of the images in msgs: image blocks and
+// tool result images.
+func imageTokens(msgs []common.Message) int {
+	n := 0
+	for _, msg := range msgs {
+		for _, b := range msg.Content {
+			n += blockImageTokens(b)
+		}
+	}
+	return n
+}
+
+// blockImageTokens estimates the tokens of the images in b.
+func blockImageTokens(b common.Block) int {
+	n := 0
+	if b.Image != nil {
+		n += b.Image.Tokens()
+	}
+	for _, ref := range b.Images {
+		n += ref.Tokens()
+	}
+	return n
 }
 
 // messageBytes counts the text, tool input and tool result bytes in msgs.
@@ -192,6 +218,7 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 			beforeTokens += len(b.Text) / 4
 			beforeTokens += len(b.InputJSON) / 4
 			beforeTokens += len(b.ResultText) / 4
+			beforeTokens += blockImageTokens(b)
 		}
 	}
 
@@ -299,8 +326,9 @@ func summaryRequestMessages(old []common.Message) []common.Message {
 
 // transcript writes msgs as plain text with a role label per message. Tool
 // calls and results become text, so the request needs no tools definition.
-// Thinking is left out. Conversation tags inside the text are escaped so they
-// cannot end the transcript early.
+// Images become their chat line, never image data. Thinking is left out.
+// Conversation tags inside the text are escaped so they cannot end the
+// transcript early.
 func transcript(msgs []common.Message) string {
 	esc := strings.NewReplacer("<conversation>", "<\\conversation>", "</conversation>", "<\\/conversation>")
 	var sb strings.Builder
@@ -321,6 +349,13 @@ func transcript(msgs []common.Message) string {
 				parts = append(parts, fmt.Sprintf("[Tool call: %s(%s)]", b.ToolName, b.InputJSON))
 			case common.BlockToolResult:
 				parts = append(parts, fmt.Sprintf("[Result: %s]", b.ResultText))
+				for _, ref := range b.Images {
+					parts = append(parts, ref.Label())
+				}
+			case common.BlockImage:
+				if b.Image != nil {
+					parts = append(parts, b.Image.Label())
+				}
 			}
 		}
 		if len(parts) == 0 {
