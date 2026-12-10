@@ -564,6 +564,8 @@ The password is kept in memory only. If sudo rejects a cached password ("Sorry, 
 | `ask` | JSONL mode only (`--prompt -`). gohome asks the caller for each call |
 | `yolo` | Every call is allowed. `--yolo` is shorthand for this |
 
+**Images.** `--image <path>` and the JSONL `images` field attach images. An image path written in the prompt text is attached too, as in the TUI. See [Images](#images).
+
 The denylist applies in every policy. `--yolo` with a different `--approve` value is an error. A refused call returns a tool error that tells the model to try another approach, and the run continues.
 
 **Ask protocol.** gohome writes one line to stdout:
