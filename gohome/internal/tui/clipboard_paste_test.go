@@ -200,3 +200,36 @@ func TestFormatPastePathsSingleQuotes(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+func TestShortenPath(t *testing.T) {
+	sep := string(filepath.Separator)
+	home := sep + "home" + sep + "al"
+	for _, c := range []struct {
+		name, path, home, want string
+	}{
+		{"exact home", home, home, "~"},
+		{"under home", home + sep + "x.png", home, "~" + sep + "x.png"},
+		{"sibling with same prefix", sep + "home" + sep + "alice" + sep + "x.png", home, sep + "home" + sep + "alice" + sep + "x.png"},
+		{"home with trailing separator", home + sep + ".gohome" + sep + "c.png", home + sep, "~" + sep + ".gohome" + sep + "c.png"},
+		{"exact home with trailing separator", home, home + sep, "~"},
+		{"root home", sep + ".gohome" + sep + "c.png", sep, sep + ".gohome" + sep + "c.png"},
+		{"empty home", home + sep + "x.png", "", home + sep + "x.png"},
+	} {
+		if got := shortenPath(c.path, c.home); got != c.want {
+			t.Errorf("%s: shortenPath(%q, %q) = %q, want %q", c.name, c.path, c.home, got, c.want)
+		}
+	}
+}
+
+// A home with a trailing separator still gives a path that phase 1 finds.
+func TestFormatPastePathsTrailingSeparatorHome(t *testing.T) {
+	home := t.TempDir()
+	f := filepath.Join(home, "x.png")
+	if err := os.WriteFile(f, clipPNG(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	text := formatPastePaths([]string{f}, home+string(filepath.Separator))
+	if got := gimage.FindPaths(text, t.TempDir(), home); !slices.Equal(got, []string{f}) {
+		t.Errorf("FindPaths(%q) = %v, want [%s]", text, got, f)
+	}
+}

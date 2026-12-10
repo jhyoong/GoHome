@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -32,10 +34,26 @@ func contextTokens(u common.Usage) int {
 	return u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWriteTokens
 }
 
-// shortenPath replaces a leading home directory prefix with "~".
+// shortenPath replaces a leading home directory with "~". It shortens only
+// the home itself or a path inside it: "/home/alice" is not under "/home/al".
+// Trailing separators on home are ignored. A home that is a root, such as "/"
+// or `C:\`, leaves the path unchanged.
 func shortenPath(path, home string) string {
-	if home != "" && strings.HasPrefix(path, home) {
-		return "~" + path[len(home):]
+	// Only trailing separators are removed. filepath.Clean would also turn
+	// "/" into `\` on Windows, and then a path written with "/" would not
+	// match.
+	h := home
+	for len(h) > 0 && os.IsPathSeparator(h[len(h)-1]) {
+		h = h[:len(h)-1]
+	}
+	if h == filepath.VolumeName(h) {
+		return path
+	}
+	if path == h {
+		return "~"
+	}
+	if strings.HasPrefix(path, h) && os.IsPathSeparator(path[len(h)]) {
+		return "~" + path[len(h):]
 	}
 	return path
 }
