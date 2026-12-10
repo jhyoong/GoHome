@@ -59,32 +59,24 @@ func Read(ctx context.Context) (Content, error) {
 		}
 		return Content{}, err
 	}
-	types := strings.Fields(string(listed))
-	typ := pickType(types)
-	if typ == "" {
-		return Content{}, ErrEmpty
-	}
-	data, _, err := run(ctx, path, t.fetch(typ))
-	if err != nil {
-		return Content{}, err
-	}
-	if typ == typeURIList {
-		if files := parseURIList(string(data)); len(files) > 0 {
-			return Content{Files: files}, nil
-		}
-		// No local file paths, for example only web links. Read the image
-		// instead, if there is one.
-		if typ = fallbackType(types); typ == "" {
-			return Content{}, ErrEmpty
-		}
-		if data, _, err = run(ctx, path, t.fetch(typ)); err != nil {
+	for _, typ := range offeredTypes(strings.Fields(string(listed))) {
+		data, _, err := run(ctx, path, t.fetch(typ))
+		if err != nil {
 			return Content{}, err
 		}
+		if typ == typeURIList {
+			if files := parseURIList(string(data)); len(files) > 0 {
+				return Content{Files: files}, nil
+			}
+			// No local file paths, for example only web links: try the
+			// image instead.
+			continue
+		}
+		if len(data) > 0 {
+			return Content{PNG: data}, nil
+		}
 	}
-	if len(data) == 0 {
-		return Content{}, ErrEmpty
-	}
-	return Content{PNG: data}, nil
+	return Content{}, ErrEmpty
 }
 
 // run runs one clipboard command and returns its output and trimmed stderr.

@@ -2,6 +2,7 @@ package clipboard
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -10,34 +11,16 @@ const (
 	typePNG     = "image/png"
 )
 
-// pickType chooses which clipboard type to read. Copied files come before
-// image data. It returns "" when neither is offered.
-func pickType(types []string) string {
-	var hasPNG bool
-	for _, t := range types {
-		switch strings.TrimSpace(t) {
-		case typeURIList:
-			return typeURIList
-		case typePNG:
-			hasPNG = true
+// offeredTypes returns the clipboard types to read, in order: copied files
+// first, then image data. Types the reader does not use are left out.
+func offeredTypes(types []string) []string {
+	var out []string
+	for _, want := range []string{typeURIList, typePNG} {
+		if slices.Contains(types, want) {
+			out = append(out, want)
 		}
 	}
-	if hasPNG {
-		return typePNG
-	}
-	return ""
-}
-
-// fallbackType chooses the type to read when the text/uri-list that
-// pickType chose held no local file paths: image/png if it is offered,
-// else "".
-func fallbackType(types []string) string {
-	for _, t := range types {
-		if strings.TrimSpace(t) == typePNG {
-			return typePNG
-		}
-	}
-	return ""
+	return out
 }
 
 // parseURIList returns the local file paths in a text/uri-list value.
