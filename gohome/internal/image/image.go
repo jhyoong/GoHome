@@ -26,10 +26,11 @@ import (
 )
 
 const (
-	maxEdge         = 1568
-	maxPixels       = 1_150_000
-	maxFileBytes    = 20 << 20
-	maxSourcePixels = 50_000_000
+	maxEdge      = 1568
+	maxPixels    = 1_150_000
+	maxFileBytes = 20 << 20
+	// MaxSourcePixels is the largest pixel count accepted before decoding.
+	MaxSourcePixels = 50_000_000
 	jpegQuality     = 85
 )
 
@@ -79,9 +80,9 @@ func check(f *os.File) (w, h int, format string, err error) {
 	if cfg.Width <= 0 || cfg.Height <= 0 {
 		return 0, 0, "", errors.New("image has no pixels")
 	}
-	if cfg.Width*cfg.Height > maxSourcePixels {
+	if cfg.Width*cfg.Height > MaxSourcePixels {
 		return 0, 0, "", fmt.Errorf("image is %dx%d (%.0f megapixels), the limit is %d megapixels",
-			cfg.Width, cfg.Height, float64(cfg.Width)*float64(cfg.Height)/1e6, maxSourcePixels/1_000_000)
+			cfg.Width, cfg.Height, float64(cfg.Width)*float64(cfg.Height)/1e6, MaxSourcePixels/1_000_000)
 	}
 	return cfg.Width, cfg.Height, format, nil
 }
@@ -106,10 +107,6 @@ func IsImage(path string) bool {
 // copy in dir. The copy is named after a hash of its bytes, so the same image
 // is saved once.
 func Process(src, dir string) (common.ImageRef, error) {
-	// Without a folder the copy would land in the working folder.
-	if dir == "" {
-		return common.ImageRef{}, errors.New("no image folder for this session")
-	}
 	f, err := os.Open(src)
 	if err != nil {
 		return common.ImageRef{}, err
@@ -147,9 +144,8 @@ func Process(src, dir string) (common.ImageRef, error) {
 		return common.ImageRef{}, fmt.Errorf("cannot encode image: %w", err)
 	}
 
-	sum := sha256.Sum256(buf.Bytes())
-	dst := filepath.Join(dir, hex.EncodeToString(sum[:])[:16]+ext)
-	if err := save(dst, buf.Bytes()); err != nil {
+	dst, _, err := SaveByHash(dir, buf.Bytes(), ext)
+	if err != nil {
 		return common.ImageRef{}, err
 	}
 
@@ -188,26 +184,33 @@ func fitSize(w, h int) (int, int) {
 	return nw, nh
 }
 
-// save writes data to path through a temp file. An existing file is reused.
-func save(path string, data []byte) error {
-	if _, err := os.Stat(path); err == nil {
-		return nil
+// SaveByHash saves data in dir under the first 16 hex characters of its
+// SHA-256 plus ext, through a temp file so a reader never sees half a file.
+// An existing file with that name is reused, and existed reports it. An empty
+// dir is refused, because the file would land in the working folder.
+func SaveByHash(dir string, data []byte, ext string) (path string, existed bool, err error) {
+	if dir == "" {
+		return "", false, errors.New("no folder to save the image in")
 	}
-	dir := filepath.Dir(path)
+	sum := sha256.Sum256(data)
+	path = filepath.Join(dir, hex.EncodeToString(sum[:])[:16]+ext)
+	if _, err := os.Stat(path); err == nil {
+		return path, true, nil
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
+		return "", false, err
 	}
 	tmp, err := os.CreateTemp(dir, ".tmp-*")
 	if err != nil {
-		return err
+		return "", false, err
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
 	if _, err := tmp.Write(data); err != nil {
 		_ = tmp.Close()
-		return err
+		return "", false, err
 	}
 	if err := tmp.Close(); err != nil {
-		return err
+		return "", false, err
 	}
-	return os.Rename(tmp.Name(), path)
+	return path, false, os.Rename(tmp.Name(), path)
 }

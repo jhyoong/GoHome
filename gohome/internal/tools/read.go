@@ -115,7 +115,7 @@ func (rt ReadTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 // readImage returns a resized copy of the image at path instead of text.
 func readImage(ctx context.Context, path string) Result {
 	s := SessionFrom(ctx)
-	if s == nil || s.ImageDir() == "" {
+	if s == nil {
 		return Result{IsError: true, Content: "read: cannot return image without a session"}
 	}
 	ref, err := imgpkg.Process(path, s.ImageDir())

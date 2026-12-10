@@ -137,3 +137,15 @@ func TestSaveReuseRefreshesModTime(t *testing.T) {
 		t.Fatalf("mod time is %v old after a second Save, want recent", age)
 	}
 }
+
+// An empty folder would save into the working folder, so it is refused.
+func TestSaveNeedsDir(t *testing.T) {
+	wd := t.TempDir()
+	t.Chdir(wd)
+	if _, err := Save("", testPNG(t)); err == nil {
+		t.Fatal("Save with an empty folder: want an error")
+	}
+	if entries, _ := os.ReadDir(wd); len(entries) != 0 {
+		t.Errorf("working folder holds %d entries, want 0", len(entries))
+	}
+}

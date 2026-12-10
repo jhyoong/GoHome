@@ -407,7 +407,7 @@ func TestAddUserMessage_NoImageDir(t *testing.T) {
 	if blocks := sess.History[0].Content; len(blocks) != 1 || blocks[0].Kind != common.BlockText || blocks[0].Text != text {
 		t.Errorf("blocks = %+v, want the text only", blocks)
 	}
-	want := "Could not attach image " + src + ": no image folder for this session"
+	want := "Could not attach image " + src + ": no folder to save the image in"
 	if notices := fe.notices(); len(notices) != 1 || notices[0] != want {
 		t.Errorf("notices = %q, want %q", notices, want)
 	}
