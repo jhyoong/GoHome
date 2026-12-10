@@ -211,16 +211,7 @@ func (f *Frontend) ExitRequested() bool {
 }
 
 func TestJSONL_ImagesField(t *testing.T) {
-	dir := t.TempDir()
-	img := filepath.Join(dir, "a.png")
-	f, err := os.Create(img)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := png.Encode(f, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
-		t.Fatal(err)
-	}
-	_ = f.Close()
+	img := writeTestPNG(t, t.TempDir())
 
 	in := `{"type":"user_message","content":"hi","images":["` + filepath.ToSlash(img) + `"]}` + "\n"
 	fe := NewInteractiveFrontend(strings.NewReader(in), true, &bytes.Buffer{}, Options{})
@@ -253,4 +244,19 @@ func TestJSONL_BadImageSkipsMessage(t *testing.T) {
 	if !strings.Contains(out.String(), "user_message skipped: image") || !strings.Contains(out.String(), "notes.txt") {
 		t.Errorf("output = %q, want a warning naming the image", out.String())
 	}
+}
+
+// writeTestPNG writes a small PNG named a.png in dir and returns its path.
+func writeTestPNG(t *testing.T, dir string) string {
+	t.Helper()
+	img := filepath.Join(dir, "a.png")
+	f, err := os.Create(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(f, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	return img
 }

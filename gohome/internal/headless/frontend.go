@@ -216,15 +216,24 @@ func (f *Frontend) readStdin(ctx context.Context) (agent.UserInput, error) {
 			return agent.UserInput{}, err
 		}
 		if msg.Type == "user_message" {
-			images, err := f.checkImages(msg.Images)
-			if err != nil {
-				f.emitWarning(fmt.Sprintf("user_message skipped: %v", err))
-				continue
+			if in, ok := f.userInput(msg); ok {
+				return in, nil
 			}
-			return agent.UserInput{Text: msg.Content, Images: images}, nil
+			continue
 		}
 		f.emitWarning(fmt.Sprintf("unknown input type: %q", msg.Type))
 	}
+}
+
+// userInput turns a user_message into input for the agent. A bad image path
+// emits a warning and returns false, so the message is skipped.
+func (f *Frontend) userInput(msg inputMessage) (agent.UserInput, bool) {
+	images, err := f.checkImages(msg.Images)
+	if err != nil {
+		f.emitWarning(fmt.Sprintf("user_message skipped: %v", err))
+		return agent.UserInput{}, false
+	}
+	return agent.UserInput{Text: msg.Content, Images: images}, true
 }
 
 // checkImages resolves the image paths of a user_message against the working

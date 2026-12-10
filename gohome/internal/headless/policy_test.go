@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -367,5 +369,36 @@ func TestEmit_NoticeSilentOrVerbosePrintsNothing(t *testing.T) {
 	verbose.Emit("s1", noticeEvent("n"))
 	if errOut.Len() != 0 {
 		t.Errorf("stderr = %q, want empty", errOut.String())
+	}
+}
+
+func TestAsk_QueuedMessageKeepsImages(t *testing.T) {
+	img := writeTestPNG(t, t.TempDir())
+	var out bytes.Buffer
+	fe := askFrontend(`{"type":"user_message","content":"later","images":["`+filepath.ToSlash(img)+`"]}`+"\n"+
+		`{"type":"approval_response","id":"tu1","decision":"deny"}`+"\n", &out, Options{})
+	mustApprove(t, fe, plainReq())
+	msg, err := fe.AwaitUserInput(context.Background())
+	if err != nil || msg.Text != "later" || len(msg.Images) != 1 || msg.Images[0] != img {
+		t.Errorf("AwaitUserInput = %+v, %v; want later with image %s", msg, err, img)
+	}
+}
+
+func TestAsk_QueuedBadImageSkipsMessage(t *testing.T) {
+	bad := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(bad, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	fe := askFrontend(`{"type":"user_message","content":"later","images":["`+filepath.ToSlash(bad)+`"]}`+"\n"+
+		`{"type":"approval_response","id":"tu1","decision":"deny"}`+"\n"+
+		`{"type":"user_message","content":"next"}`+"\n", &out, Options{})
+	mustApprove(t, fe, plainReq())
+	if !strings.Contains(out.String(), "user_message skipped: image") || !strings.Contains(out.String(), "notes.txt") {
+		t.Errorf("output = %q, want a skip warning naming the image", out.String())
+	}
+	msg, err := fe.AwaitUserInput(context.Background())
+	if err != nil || msg.Text != "next" {
+		t.Errorf("AwaitUserInput = %+v, %v; want next", msg, err)
 	}
 }
