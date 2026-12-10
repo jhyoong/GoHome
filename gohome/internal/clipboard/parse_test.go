@@ -26,6 +26,20 @@ func TestPickTypeTextOnly(t *testing.T) {
 	}
 }
 
+func TestFallbackTypeImage(t *testing.T) {
+	got := fallbackType([]string{"text/uri-list", "image/png"})
+	if got != "image/png" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestFallbackTypeNone(t *testing.T) {
+	got := fallbackType([]string{"text/uri-list", "text/plain"})
+	if got != "" {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestParseURIList(t *testing.T) {
 	in := "# comment\r\nfile:///home/u/a%20b.png\r\nfile:///tmp/c.go\r\nhttps://x/y\r\n"
 	want := []string{"/home/u/a b.png", "/tmp/c.go"}

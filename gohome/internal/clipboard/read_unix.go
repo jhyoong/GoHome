@@ -59,7 +59,8 @@ func Read(ctx context.Context) (Content, error) {
 		}
 		return Content{}, err
 	}
-	typ := pickType(strings.Fields(string(listed)))
+	types := strings.Fields(string(listed))
+	typ := pickType(types)
 	if typ == "" {
 		return Content{}, ErrEmpty
 	}
@@ -68,11 +69,17 @@ func Read(ctx context.Context) (Content, error) {
 		return Content{}, err
 	}
 	if typ == typeURIList {
-		files := parseURIList(string(data))
-		if len(files) == 0 {
+		if files := parseURIList(string(data)); len(files) > 0 {
+			return Content{Files: files}, nil
+		}
+		// No local file paths, for example only web links. Read the image
+		// instead, if there is one.
+		if typ = fallbackType(types); typ == "" {
 			return Content{}, ErrEmpty
 		}
-		return Content{Files: files}, nil
+		if data, _, err = run(ctx, path, t.fetch(typ)); err != nil {
+			return Content{}, err
+		}
 	}
 	if len(data) == 0 {
 		return Content{}, ErrEmpty

@@ -28,6 +28,18 @@ func pickType(types []string) string {
 	return ""
 }
 
+// fallbackType chooses the type to read when the text/uri-list that
+// pickType chose held no local file paths: image/png if it is offered,
+// else "".
+func fallbackType(types []string) string {
+	for _, t := range types {
+		if strings.TrimSpace(t) == typePNG {
+			return typePNG
+		}
+	}
+	return ""
+}
+
 // parseURIList returns the local file paths in a text/uri-list value.
 // Comment lines, other URL kinds and bad lines are skipped.
 func parseURIList(s string) []string {
