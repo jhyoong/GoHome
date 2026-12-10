@@ -270,6 +270,9 @@ func RemoveIfBlank(path string) (bool, error) {
 	if err := os.Remove(path); err != nil {
 		return false, err
 	}
+	if err := os.RemoveAll(ImageDirFor(path)); err != nil {
+		return true, err
+	}
 	return true, nil
 }
 

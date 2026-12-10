@@ -5,7 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/png"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -119,8 +123,8 @@ func TestAwaitUserInput_Interactive(t *testing.T) {
 				if err != nil {
 					t.Fatalf("turn %d: unexpected error: %v", i+1, err)
 				}
-				if got != want {
-					t.Errorf("turn %d: got %q, want %q", i+1, got, want)
+				if got.Text != want {
+					t.Errorf("turn %d: got %q, want %q", i+1, got.Text, want)
 				}
 			}
 			if tt.wantErr != nil {
@@ -193,8 +197,8 @@ func TestAwaitUserInput_Interactive_LongLine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got != content {
-		t.Errorf("got %d bytes, want %d", len(got), len(content))
+	if got.Text != content {
+		t.Errorf("got %d bytes, want %d", len(got.Text), len(content))
 	}
 }
 
@@ -204,4 +208,55 @@ func (f *Frontend) ExitRequested() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.exitRequested
+}
+
+func TestJSONL_ImagesField(t *testing.T) {
+	img := writeTestPNG(t, t.TempDir())
+
+	in := `{"type":"user_message","content":"hi","images":["` + filepath.ToSlash(img) + `"]}` + "\n"
+	fe := NewInteractiveFrontend(strings.NewReader(in), true, &bytes.Buffer{}, Options{})
+	got, err := fe.AwaitUserInput(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Text != "hi" || len(got.Images) != 1 || got.Images[0] != img {
+		t.Errorf("got %+v, want text hi and images [%s]", got, img)
+	}
+}
+
+func TestJSONL_BadImageSkipsMessage(t *testing.T) {
+	dir := t.TempDir()
+	bad := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(bad, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	in := `{"type":"user_message","content":"first","images":["` + filepath.ToSlash(bad) + `"]}` + "\n" +
+		`{"type":"user_message","content":"second"}` + "\n"
+	var out bytes.Buffer
+	fe := NewInteractiveFrontend(strings.NewReader(in), true, &out, Options{})
+	got, err := fe.AwaitUserInput(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Text != "second" {
+		t.Errorf("got %q, want the next valid message", got.Text)
+	}
+	if !strings.Contains(out.String(), "user_message skipped: image") || !strings.Contains(out.String(), "notes.txt") {
+		t.Errorf("output = %q, want a warning naming the image", out.String())
+	}
+}
+
+// writeTestPNG writes a small PNG named a.png in dir and returns its path.
+func writeTestPNG(t *testing.T, dir string) string {
+	t.Helper()
+	img := filepath.Join(dir, "a.png")
+	f, err := os.Create(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(f, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	return img
 }

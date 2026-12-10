@@ -71,6 +71,7 @@ go build -ldflags "-X main.version=v0.5.0" -o bin/gohome ./gohome/cmd/gohome
 | `--approve <policy>` | Headless approval policy: `deny` (default), `auto`, `ask` or `yolo`. Requires `--prompt`. See [Headless mode](#headless-mode) |
 | `--resume` | Resume the most recent session for the current working directory |
 | `--prompt <text>` | Run a single prompt headlessly and exit. No `--yolo` needed: calls that are not whitelisted are refused unless `--approve` says otherwise. Use `--prompt -` for interactive JSONL-over-stdin/stdout mode (requires `--verbose`) |
+| `--image <path>` | Attach an image to the `--prompt` message. Can be given more than once. Requires `--prompt <text>`; not allowed with `--prompt -` (use the JSONL `images` field). See [Images](#images) |
 | `--verbose` | Emit all agent events as JSON lines to stdout (for programmatic use with `--prompt -`) |
 | `--silent` | With `--prompt`, do not print notices or denied calls to stderr. Errors are still printed. Cannot be used with `--verbose` |
 | `--config` | Print merged configuration and exit |
@@ -563,6 +564,8 @@ The password is kept in memory only. If sudo rejects a cached password ("Sorry, 
 | `ask` | JSONL mode only (`--prompt -`). gohome asks the caller for each call |
 | `yolo` | Every call is allowed. `--yolo` is shorthand for this |
 
+**Images.** `--image <path>` and the JSONL `images` field attach images. An image path written in the prompt text is attached too, as in the TUI. See [Images](#images).
+
 The denylist applies in every policy. `--yolo` with a different `--approve` value is an error. A refused call returns a tool error that tells the model to try another approach, and the run continues.
 
 **Ask protocol.** gohome writes one line to stdout:
@@ -604,6 +607,22 @@ The caller answers on stdin with a line that has the same `id`:
 If a run has both an error and a refused call, the exit code is `1`.
 
 ---
+
+## Images
+
+gohome can send images to models that support vision. Every image is resized before it is sent: the longest side is at most 1568 px and the area at most about 1.15 megapixels. Smaller images are not scaled up. Source files can be PNG, JPEG, GIF (first frame) or WebP, up to 20 MB and 50 megapixels. JPEG rotation (EXIF orientation) is not applied, so a rotated phone photo may arrive sideways.
+
+- **TUI:** put the path of an image file in your message. You can paste it, drag the file into the terminal, or type it. Quoted paths, escaped spaces, `file://` URLs and `~` work, and relative paths start from the project folder. The text stays as typed, and the chat shows a line such as `[image: shot.png 1200x800]`. A path that is not an image is left alone.
+- **`read` tool:** when the model reads an image file, it gets the image. The same approval and whitelist rules apply as for any `read`.
+- **`--image <path>`:** attaches an image to the `--prompt` message. It can be repeated. It needs `--prompt <text>` and cannot be used with `--prompt -`. An unreadable image is a usage error (exit code 2) and nothing is sent.
+- **JSONL:** with `--prompt -`, a `user_message` can carry an `images` array of paths: `{"type":"user_message","content":"What is this?","images":["a.png"]}`. Relative paths start from the working directory. If a path cannot be read, gohome emits a warning and the whole message is skipped.
+- **Paths in headless text:** as in the TUI, an image path written in the `--prompt` text or in a JSONL `content` field is attached too. Relative paths in the text start from the project folder. A path in the text that is not an image is left alone.
+
+gohome saves the resized copy of each image next to the session file, in `sessions/<project>/<session name>-images/`. The session file stores only the path, never the image data. If a copy is deleted, resuming the session shows a warning and the model gets the text `[image missing: <path>]` instead.
+
+**Vision notice.** At startup and after a model switch, the TUI asks the endpoint whether the model supports vision (LiteLLM, oMLX, Ollama and llama.cpp are checked). If it finds no support, it shows once: `Vision support not detected for <modelName>. Images may be ignored or rejected.` This is a warning only. Images are still sent. Headless mode does not run the check.
+
+**Server rejects images.** If the server answers a request that has images with a 4xx error (for example 400 Bad Request), gohome sends the same request once more with each image replaced by the text `[image not sent: <path>]`. It shows one notice: `The server rejected the request with images. Images in this session are now sent as text. Switch to a vision model to send images.` For the rest of the session, requests to that model send the text instead of the images, so the session keeps working. This is kept in memory only: switching models or starting a new session sends images again. Timeouts, 5xx and connection errors never trigger this. If the request without images also fails, that error is shown as usual.
 
 ## Subagents
 

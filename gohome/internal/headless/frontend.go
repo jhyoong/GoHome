@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	imgpkg "github.com/jhyoong/GoHome/gohome/internal/image"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
@@ -30,7 +31,7 @@ type Frontend struct {
 	opts Options
 	// queued holds user_message lines read while waiting for an approval
 	// response; AwaitUserInput returns them first.
-	queued        []string
+	queued        []agent.UserInput
 	exitRequested bool
 	cancel        context.CancelFunc
 	refused       int
@@ -73,9 +74,9 @@ func (f *Frontend) RefusedCount() int {
 // AwaitUserInput implements agent.Frontend. In JSONL mode it reads the next
 // user_message from stdin. A one-shot frontend has no input: the prompt is
 // added by the caller, so it returns ErrExit.
-func (f *Frontend) AwaitUserInput(ctx context.Context) (string, error) {
+func (f *Frontend) AwaitUserInput(ctx context.Context) (agent.UserInput, error) {
 	if f.reader == nil {
-		return "", ErrExit
+		return agent.UserInput{}, ErrExit
 	}
 	return f.readStdin(ctx)
 }
@@ -154,11 +155,12 @@ func (f *Frontend) readLine(ctx context.Context) ([]byte, error) {
 }
 
 type inputMessage struct {
-	Type         string `json:"type"`
-	Content      string `json:"content"`
-	ID           string `json:"id"`
-	Decision     string `json:"decision"`
-	SudoPassword string `json:"sudo_password"`
+	Type         string   `json:"type"`
+	Content      string   `json:"content"`
+	Images       []string `json:"images"`
+	ID           string   `json:"id"`
+	Decision     string   `json:"decision"`
+	SudoPassword string   `json:"sudo_password"`
 }
 
 // nextMessage reads the next valid JSONL message from stdin. Blank and
@@ -193,11 +195,11 @@ func (f *Frontend) nextMessage(ctx context.Context) (inputMessage, error) {
 	}
 }
 
-func (f *Frontend) readStdin(ctx context.Context) (string, error) {
+func (f *Frontend) readStdin(ctx context.Context) (agent.UserInput, error) {
 	f.mu.Lock()
 	if f.exitRequested {
 		f.mu.Unlock()
-		return "", ErrExit
+		return agent.UserInput{}, ErrExit
 	}
 	if len(f.queued) > 0 {
 		msg := f.queued[0]
@@ -210,13 +212,27 @@ func (f *Frontend) readStdin(ctx context.Context) (string, error) {
 	for {
 		msg, err := f.nextMessage(ctx)
 		if err != nil {
-			return "", err
+			return agent.UserInput{}, err
 		}
 		if msg.Type == "user_message" {
-			return msg.Content, nil
+			if in, ok := f.userInput(msg); ok {
+				return in, nil
+			}
+			continue
 		}
 		f.emitWarning(fmt.Sprintf("unknown input type: %q", msg.Type))
 	}
+}
+
+// userInput turns a user_message into input for the agent. A bad image path
+// emits a warning and returns false, so the message is skipped.
+func (f *Frontend) userInput(msg inputMessage) (agent.UserInput, bool) {
+	images, err := imgpkg.CheckPaths(msg.Images)
+	if err != nil {
+		f.emitWarning(fmt.Sprintf("user_message skipped: image %v", err))
+		return agent.UserInput{}, false
+	}
+	return agent.UserInput{Text: msg.Content, Images: images}, true
 }
 
 func (f *Frontend) writeLine(data []byte) {

@@ -92,12 +92,12 @@ func (r *recorderFrontend) RequestApproval(ctx context.Context, _ guard.Approval
 	return guard.ApprovalDecision{Outcome: guard.Deny}, ctx.Err()
 }
 
-func (r *recorderFrontend) AwaitUserInput(ctx context.Context) (string, error) {
+func (r *recorderFrontend) AwaitUserInput(ctx context.Context) (agent.UserInput, error) {
 	select {
 	case s := <-r.input:
-		return s, nil
+		return agent.UserInput{Text: s}, nil
 	case <-ctx.Done():
-		return "", ctx.Err()
+		return agent.UserInput{}, ctx.Err()
 	}
 }
 

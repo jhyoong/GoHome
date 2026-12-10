@@ -13,6 +13,7 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/headless"
+	imgpkg "github.com/jhyoong/GoHome/gohome/internal/image"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
@@ -76,6 +77,36 @@ func resolveApprove(approve string, approveSet, yolo, auto bool, prompt string) 
 	return policy, nil
 }
 
+// checkImageFlags checks the --image flags against the --prompt value and
+// returns the image paths as absolute paths. It runs before any session file
+// or model request is made.
+func checkImageFlags(images []string, prompt string) ([]string, error) {
+	if len(images) == 0 {
+		return nil, nil
+	}
+	switch prompt {
+	case "":
+		return nil, errors.New("--image requires --prompt")
+	case "-":
+		return nil, errors.New("--image cannot be used with --prompt -; use the images field")
+	}
+	out, err := imgpkg.CheckPaths(images)
+	if err != nil {
+		return nil, fmt.Errorf("--image %w", err)
+	}
+	return out, nil
+}
+
+// imageFlags is the repeatable --image flag.
+type imageFlags []string
+
+func (i *imageFlags) String() string { return strings.Join(*i, ",") }
+
+func (i *imageFlags) Set(v string) error {
+	*i = append(*i, v)
+	return nil
+}
+
 // headlessExitCode picks the exit code at the end of a headless run.
 func headlessExitCode(interrupted, hadErr bool, refused int) int {
 	switch {
@@ -101,6 +132,7 @@ type headlessRun struct {
 	*app
 
 	prompt       string
+	images       []string // absolute paths from --image, checked by checkImageFlags
 	verbose      bool
 	silent       bool // no notices or denied lines on stderr
 	policy       headless.Policy
@@ -185,7 +217,7 @@ func runHeadless(r headlessRun) int {
 		}}
 		loop.run(ctx)
 	} else {
-		a.AddUserMessage(r.sess, r.prompt)
+		a.AddUserMessage(r.sess, agent.UserInput{Text: r.prompt, Images: r.images})
 		runErr := a.Run(ctx, r.sess)
 		if !r.verbose {
 			text := strings.TrimLeft(hfe.FinalText(), "\n")

@@ -5,9 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"time"
 
+	imgpkg "github.com/jhyoong/GoHome/gohome/internal/image"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
@@ -100,31 +104,31 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 			// skip result for each remaining call so history stays valid.
 			if ctx.Err() != nil {
 				resultBlocks = append(resultBlocks,
-					a.recordToolResult(sess, block.ToolUseID, "skipped: cancelled", true, 0))
+					a.recordToolResult(sess, block.ToolUseID, "skipped: cancelled", nil, true, 0))
 				continue
 			}
 
 			if steerText != "" {
 				resultBlocks = append(resultBlocks,
-					a.recordToolResult(sess, block.ToolUseID, steerSkipMsg, true, 0))
+					a.recordToolResult(sess, block.ToolUseID, steerSkipMsg, nil, true, 0))
 				continue
 			}
 
 			// Invalid input JSON: do not send it through the guard or the tool.
 			if block.InvalidInput {
 				resultBlocks = append(resultBlocks,
-					a.recordToolResult(sess, block.ToolUseID, invalidToolInputMsg, true, 0))
+					a.recordToolResult(sess, block.ToolUseID, invalidToolInputMsg, nil, true, 0))
 				continue
 			}
 
-			content, isError, elapsed, denied := a.dispatchTool(tctx, sess, block)
+			res, elapsed, denied := a.dispatchTool(tctx, sess, block)
 
 			if denied != nil && firstDenied == nil {
 				firstDenied = denied
 			}
 
 			resultBlocks = append(resultBlocks,
-				a.recordToolResult(sess, block.ToolUseID, content, isError, elapsed))
+				a.recordToolResult(sess, block.ToolUseID, res.Content, res.Images, res.IsError, elapsed))
 		}
 
 		// Append collected results as a single RoleTool message.
@@ -193,47 +197,103 @@ func (a *Agent) drainSteer() string {
 	}
 }
 
-// AddUserMessage appends text to the history of sess as a user message and
-// saves it to the current session file.
-func (a *Agent) AddUserMessage(sess *session.Session, text string) {
-	sess.History = append(sess.History, common.Message{
-		Role:    common.RoleUser,
-		Content: []common.Block{{Kind: common.BlockText, Text: text}},
-	})
+// AddUserMessage adds in to the history of sess as a user message, with the
+// images it names attached, and saves it to the current session file. It
+// emits EventUserImages when images were attached, and returns them.
+func (a *Agent) AddUserMessage(sess *session.Session, in UserInput) []common.ImageRef {
+	refs := a.addUserMessage(sess, in)
+	if len(refs) > 0 {
+		a.emit(sess.ID, Event{Kind: EventUserImages, Images: refs})
+	}
+	return refs
+}
+
+// addUserMessage attaches the images of in and adds the message, without
+// telling the frontend about the images. The image paths are in.Images
+// followed by the image paths named in in.Text (relative to the project
+// folder), without duplicates. An image that cannot be processed is shown as
+// a notice and left out; the message is still added.
+func (a *Agent) addUserMessage(sess *session.Session, in UserInput) []common.ImageRef {
+	home, _ := os.UserHomeDir() // "" when unknown
+	var paths []string
+	seen := map[string]bool{}
+	for _, p := range slices.Concat(in.Images, imgpkg.FindPaths(in.Text, sess.CWD(), home)) {
+		if abs, err := filepath.Abs(p); err == nil {
+			p = abs
+		}
+		if !seen[p] {
+			seen[p] = true
+			paths = append(paths, p)
+		}
+	}
+
+	var refs []common.ImageRef
+	dir := sess.ImageDir()
+	for _, p := range paths {
+		ref, err := imgpkg.Process(p, dir)
+		if err != nil {
+			a.notice(sess.ID, fmt.Sprintf("Could not attach image %s: %v", p, err))
+			continue
+		}
+		refs = append(refs, ref)
+	}
+	a.appendUserMessage(sess, userBlocks(in.Text, refs))
+	return refs
+}
+
+// userBlocks returns a text block holding text, then one image block per ref.
+// Empty text with images gets no text block, because the Anthropic API
+// rejects an empty text block.
+func userBlocks(text string, refs []common.ImageRef) []common.Block {
+	var blocks []common.Block
+	if text != "" || len(refs) == 0 {
+		blocks = append(blocks, common.Block{Kind: common.BlockText, Text: text})
+	}
+	for _, ref := range refs {
+		blocks = append(blocks, common.Block{Kind: common.BlockImage, Image: &ref})
+	}
+	return blocks
+}
+
+// appendUserMessage adds a user message holding blocks to the history of sess
+// and saves it to the current session file.
+func (a *Agent) appendUserMessage(sess *session.Session, blocks []common.Block) {
+	sess.History = append(sess.History, common.Message{Role: common.RoleUser, Content: blocks})
 	// The writer encodes later, on its own goroutine, so it gets its own
 	// copy of the blocks.
 	if w := a.State.Writer(); w != nil {
-		w.Emit(session.UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: text}}})
+		w.Emit(session.UserMessage{Content: slices.Clone(blocks)})
 	}
 }
 
 // deliverSteer adds a message the user typed during the run to the history,
-// saves it, and tells the frontend, so the frontend shows the message at the
-// point the model reads it.
+// saves it, and tells the frontend, so the frontend shows the message (and
+// its images) at the point the model reads it.
 func (a *Agent) deliverSteer(sess *session.Session, text string) {
-	a.AddUserMessage(sess, text)
+	refs := a.addUserMessage(sess, UserInput{Text: text})
 	a.emit(sess.ID, Event{
 		Kind:      EventSteerDelivered,
 		SteerText: text,
+		Images:    refs,
 	})
 }
 
 // dispatchTool runs guard.Check, persists an Approval event, and either
 // executes the tool or synthesises a denial result.
 //
-// It returns (content, isError, elapsed, denied). denied is non-nil only for
+// It returns (result, elapsed, denied). denied is non-nil only for
 // plain denials (not steer or deny-and-continue), signalling that Run should
 // return it. A refused call emits EventToolRefused and lets the run continue.
 func (a *Agent) dispatchTool(
 	ctx context.Context,
 	sess *session.Session,
 	block common.Block,
-) (content string, isError bool, elapsed time.Duration, denied *DeniedError) {
+) (res tools.Result, elapsed time.Duration, denied *DeniedError) {
 	input := json.RawMessage(block.InputJSON)
 
 	dec, err := a.Guard.Check(tools.WithToolUseID(ctx, block.ToolUseID), sess.ID, block.ToolName, input)
 	if err != nil {
-		return fmt.Sprintf("guard error: %v", err), true, 0, nil
+		return errorResult(fmt.Sprintf("guard error: %v", err)), 0, nil
 	}
 
 	if w := a.State.Writer(); w != nil {
@@ -256,17 +316,17 @@ func (a *Agent) dispatchTool(
 			})
 		}
 		if dec.DenyInfo != "" {
-			return dec.DenyInfo, true, 0, nil
+			return errorResult(dec.DenyInfo), 0, nil
 		}
 		if dec.SteerMessage != "" {
-			return dec.SteerMessage, true, 0, nil
+			return errorResult(dec.SteerMessage), 0, nil
 		}
-		return "Tool call denied by user.", true, 0, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
+		return errorResult("Tool call denied by user."), 0, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
 	}
 
 	tool, ok := a.Tools.Get(block.ToolName)
 	if !ok {
-		return fmt.Sprintf("unknown tool: %s", block.ToolName), true, 0, nil
+		return errorResult(fmt.Sprintf("unknown tool: %s", block.ToolName)), 0, nil
 	}
 
 	execCtx := tools.WithToolUseID(ctx, block.ToolUseID)
@@ -287,7 +347,12 @@ func (a *Agent) dispatchTool(
 	if execErr != nil {
 		slog.Debug("tool execution error", "tool", block.ToolName, "err", execErr)
 	}
-	return res.Content, res.IsError, elapsed, nil
+	return res, elapsed, nil
+}
+
+// errorResult returns an error result holding content.
+func errorResult(content string) tools.Result {
+	return tools.Result{Content: content, IsError: true}
 }
 
 // safeExecute calls tool.Execute and recovers from any panic, returning an
@@ -314,15 +379,16 @@ func safeExecute(
 	return tool.Execute(ctx, input)
 }
 
-// recordToolResult persists a tool result, emits it to the frontend, and
-// returns the block to append to the RoleTool message.
-func (a *Agent) recordToolResult(sess *session.Session, toolUseID, content string, isError bool, elapsed time.Duration) common.Block {
+// recordToolResult persists a tool result with its images, emits it to the
+// frontend, and returns the block to append to the RoleTool message.
+func (a *Agent) recordToolResult(sess *session.Session, toolUseID, content string, images []common.ImageRef, isError bool, elapsed time.Duration) common.Block {
 	if w := a.State.Writer(); w != nil {
 		w.Emit(session.ToolResult{
 			ToolUseID: toolUseID,
 			Content:   content,
 			IsError:   isError,
 			Dir:       shellDir(sess),
+			Images:    slices.Clone(images),
 		})
 	}
 
@@ -342,6 +408,7 @@ func (a *Agent) recordToolResult(sess *session.Session, toolUseID, content strin
 		ToolUseID:  toolUseID,
 		ResultText: content,
 		IsError:    isError,
+		Images:     images,
 	}
 }
 

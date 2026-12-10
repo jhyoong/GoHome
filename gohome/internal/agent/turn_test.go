@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -415,7 +416,7 @@ func TestTurn_BlocksInArrivalOrder(t *testing.T) {
 		t.Fatalf("blocks len = %d, want %d: %+v", len(got), len(want), got)
 	}
 	for i := range want {
-		if got[i] != want[i] {
+		if !reflect.DeepEqual(got[i], want[i]) {
 			t.Errorf("block %d = %+v, want %+v", i, got[i], want[i])
 		}
 	}

@@ -20,6 +20,7 @@ const (
 	BlockToolUse    BlockKind = "tool_use"
 	BlockToolResult BlockKind = "tool_result"
 	BlockThinking   BlockKind = "thinking"
+	BlockImage      BlockKind = "image"
 	// BlockRedactedThinking holds encrypted thinking in Data. It is sent back
 	// to the Anthropic API unchanged and never shown or sent to OpenAI.
 	BlockRedactedThinking BlockKind = "redacted_thinking"
@@ -35,6 +36,9 @@ type Block struct {
 	InputJSON  string    `json:"inputJson,omitempty"`
 	ResultText string    `json:"resultText,omitempty"`
 	IsError    bool      `json:"isError,omitempty"`
+	// Image is set for BlockImage. Images is set for BlockToolResult.
+	Image  *ImageRef  `json:"image,omitempty"`
+	Images []ImageRef `json:"images,omitempty"`
 	// InvalidInput marks a tool_use whose streamed input was not valid JSON
 	// (InputJSON then holds "{}"). In memory only; never persisted or sent.
 	InvalidInput bool `json:"-"`

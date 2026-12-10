@@ -100,7 +100,7 @@ GitHub Actions workflow (`.github/workflows/gohome-ci.yml`):
 
 - `go vet`, `golangci-lint` and `go test` on ubuntu/macos/windows. Tests run with `-race` on ubuntu and macos.
 - A checks job: `go mod tidy -diff`, `go vet -tags e2e` (the e2e tests must compile), `govulncheck`, and the generated docs check.
-- Cross-builds for linux/amd64, darwin/arm64, darwin/amd64, windows/amd64 with a 20 MB binary size guard (`.github/scripts/size-guard.sh`).
+- Cross-builds for linux/amd64, darwin/arm64, darwin/amd64, windows/amd64 with a 22 MB binary size guard (`.github/scripts/size-guard.sh`).
 
 The release workflow (`.github/workflows/release.yml`) runs `go vet` and `go test` on all three systems before it builds.
 

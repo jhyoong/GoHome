@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -184,5 +186,82 @@ func TestRunHeadlessPromptNotices(t *testing.T) {
 		if stderr.String() != want {
 			t.Errorf("silent=%v: stderr = %q, want %q", silent, stderr.String(), want)
 		}
+	}
+}
+
+func writeTestPNG(t *testing.T, path string) {
+	t.Helper()
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if err := png.Encode(f, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestImageFlag_RequiresPrompt(t *testing.T) {
+	_, err := checkImageFlags([]string{"a.png"}, "")
+	if err == nil || err.Error() != "--image requires --prompt" {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestImageFlag_NotWithJSONL(t *testing.T) {
+	_, err := checkImageFlags([]string{"a.png"}, "-")
+	want := "--image cannot be used with --prompt -; use the images field"
+	if err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+}
+
+func TestImageFlag_BadImageExitsBeforeSend(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := os.WriteFile("notes.txt", []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := checkImageFlags([]string{"notes.txt"}, "hi")
+	if err == nil || !strings.HasPrefix(err.Error(), "--image notes.txt: ") {
+		t.Errorf("err = %v, want prefix %q", err, "--image notes.txt: ")
+	}
+}
+
+func TestImageFlag_Attaches(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	writeTestPNG(t, "a.png")
+	paths, err := checkImageFlags([]string{"a.png"}, "hi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := filepath.Abs("a.png")
+	if len(paths) != 1 || paths[0] != want {
+		t.Fatalf("paths = %v, want [%s]", paths, want)
+	}
+
+	a := headlessApp(t, dir, &llmtest.Client{Events: []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
+	}})
+	a.sess.SetImageDir(filepath.Join(dir, "imgs"))
+	var stdout, stderr bytes.Buffer
+	code := runHeadless(headlessRun{
+		prompt: "hi", images: paths, policy: headless.PolicyDeny,
+		app: a, stdout: &stdout, stderr: &stderr,
+	})
+	if code != 0 {
+		t.Fatalf("exit = %d, stderr %q", code, stderr.String())
+	}
+	found := false
+	for _, m := range a.sess.History {
+		for _, b := range m.Content {
+			if b.Kind == common.BlockImage && b.Image != nil && b.Image.Source == want {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Errorf("no image block in history: %+v", a.sess.History)
 	}
 }

@@ -46,6 +46,27 @@ func RetryableStreamError(err error) bool {
 	return errors.Is(err, ErrOverloaded) || errors.Is(err, ErrTransient) || errors.Is(err, ErrStreamEndedEarly)
 }
 
+// StatusError is returned when the server answers with an error status that
+// is not retried (see DoWithRetry). The server read the request and refused
+// it, so sending it again unchanged would fail the same way.
+type StatusError struct {
+	Prefix string
+	Code   int
+	Body   string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("%s %d: %s", e.Prefix, e.Code, e.Body)
+}
+
+// IsRejected reports whether err is a 4xx response that is not retried, such
+// as 400 Bad Request. Timeouts, connection errors, 5xx and the retried 4xx
+// statuses (408, 409, 429) are not rejections.
+func IsRejected(err error) bool {
+	var se *StatusError
+	return errors.As(err, &se) && se.Code >= 400 && se.Code < 500 && !RetryableStatus(se.Code)
+}
+
 // StreamConfig holds the shared configuration for streaming HTTP requests.
 type StreamConfig struct {
 	HTTPClient *http.Client
@@ -143,7 +164,7 @@ func StreamRequest(
 		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, MaxErrorBody))
 		_ = resp.Body.Close()
 		cancel(nil)
-		return nil, fmt.Errorf("%s %d: %s", cfg.Prefix, resp.StatusCode, errBody)
+		return nil, &StatusError{Prefix: cfg.Prefix, Code: resp.StatusCode, Body: string(errBody)}
 	}
 
 	idleErr := fmt.Errorf("%s: %w: no data received for %s; raise idleTimeoutMs in the model config", cfg.Prefix, ErrStreamIdle, idle)

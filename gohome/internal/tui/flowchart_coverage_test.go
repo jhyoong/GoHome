@@ -15,7 +15,7 @@ func TestFlowchartLists(t *testing.T) {
 	exact := map[string]string{
 		"outcome": "allow_always allow_once deny deny_continue deny_steer refuse",
 		"reason":  "auto_safe denylisted policy_refused unknown_outcome user_always user_denied user_denied_continue user_denied_steer user_once whitelisted yolo",
-		"block":   "redacted_thinking text thinking tool_result tool_use",
+		"block":   "image redacted_thinking text thinking tool_result tool_use",
 		"tool":    "edit read shell subagent web_fetch web_search write",
 		"policy":  "ask auto deny yolo",
 	}
@@ -29,7 +29,7 @@ func TestFlowchartLists(t *testing.T) {
 		n        int
 		includes string
 	}{
-		{"agent-event", 21, "steer_delivered"},
+		{"agent-event", 22, "user_images"},
 		{"llm-event", 7, "tool_call_done"},
 		{"slash", 14, "/systemprompt"},
 	}

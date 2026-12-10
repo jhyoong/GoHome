@@ -354,3 +354,51 @@ func TestStreamRequest_SlowConsumerNotIdle(t *testing.T) {
 		}
 	}
 }
+
+func TestStreamRequest_RejectedStatus(t *testing.T) {
+	cases := []struct {
+		code int
+		want bool
+	}{
+		{http.StatusBadRequest, true},
+		{http.StatusRequestEntityTooLarge, true},
+		{http.StatusUnprocessableEntity, true},
+		{http.StatusTooManyRequests, false}, // retried, then a plain error
+		{http.StatusInternalServerError, false},
+		{http.StatusServiceUnavailable, false},
+	}
+	for _, tc := range cases {
+		t.Run(http.StatusText(tc.code), func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				http.Error(w, "no", tc.code)
+			}))
+			defer srv.Close()
+			_, err := StreamRequest(context.Background(), StreamConfig{
+				HTTPClient: &http.Client{},
+				Prefix:     "test",
+			}, func() (*http.Request, error) {
+				return http.NewRequest(http.MethodPost, srv.URL, nil)
+			}, func(context.Context, io.Reader) <-chan StreamEvent { return nil })
+			if err == nil {
+				t.Fatal("expected an error")
+			}
+			if got := IsRejected(err); got != tc.want {
+				t.Errorf("IsRejected(%v) = %v, want %v", err, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestIsRejected_OtherErrors(t *testing.T) {
+	for _, err := range []error{
+		nil,
+		errors.New("connection refused"),
+		ErrHeaderTimeout,
+		ErrStreamIdle,
+		context.DeadlineExceeded,
+	} {
+		if IsRejected(err) {
+			t.Errorf("IsRejected(%v) = true, want false", err)
+		}
+	}
+}

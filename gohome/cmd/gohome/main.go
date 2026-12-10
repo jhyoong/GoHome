@@ -29,8 +29,13 @@ var (
 	prompt      = flag.String("prompt", "", "run headless with this prompt; use - for interactive JSONL mode (requires --verbose)")
 	approve     = flag.String("approve", "", "headless approval policy: deny (default), auto, ask or yolo (requires --prompt)")
 	verbose     = flag.Bool("verbose", false, "emit all events as JSON lines (requires --prompt)")
+	images      imageFlags
 	silent      = flag.Bool("silent", false, "do not print notices (retries, compaction) or denied calls to stderr (requires --prompt)")
 )
+
+func init() {
+	flag.Var(&images, "image", "attach an image to the --prompt message; repeatable (requires --prompt)")
+}
 
 func main() {
 	// Take the sudo password before anything starts a process. Only the
@@ -67,6 +72,11 @@ func main() {
 		fmt.Fprintf(os.Stderr, "gohome: %s\n", err)
 		os.Exit(exitUsage)
 	}
+	imagePaths, err := checkImageFlags(images, *prompt)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "gohome: %s\n", err)
+		os.Exit(exitUsage)
+	}
 
 	home := filepath.Join(userHome, ".gohome")
 	logFile, err := setupLogging(home)
@@ -94,6 +104,7 @@ func main() {
 		code = runHeadless(headlessRun{
 			app:          a,
 			prompt:       *prompt,
+			images:       imagePaths,
 			verbose:      *verbose,
 			silent:       *silent,
 			policy:       policy,

@@ -93,6 +93,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_wizard[&quot;Config wizard writes settings; Keep current offers existing values; a save that would not load stays on Confirm&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.ShowStartupWizard&lt;/small&gt;&quot;]
   click st_wizard &quot;#screen-st_wizard&quot;
   class st_wizard hasScreen
+  st_vision[&quot;Background vision check after each model activation #40;startup, /model, wizard#41;; one warning notice per model config if no check finds support; never blocks&lt;br/&gt;&lt;small&gt;internal/vision.Detect&lt;/small&gt;&quot;]
   st_loop[&quot;Agent goroutine: wait for input, run, apply a queued session swap&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*inputLoop#41;.run&lt;/small&gt;&quot;]
   st_exit[&quot;Quit: close the session file; delete it if blank&lt;br/&gt;&lt;small&gt;internal/session.RemoveIfBlank&lt;/small&gt;&quot;]
   st_flags --&gt; st_modes
@@ -125,12 +126,13 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_split --&gt;|no: TUI| st_classifier
   st_classifier --&gt;|resumed| st_children
   st_classifier --&gt; st_loop
+  st_classifier --&gt;|model active| st_vision
   st_children --&gt; st_loop
   st_wizard --&gt;|saved| st_loop
-  r_start__to[&quot;-#gt; Agent loop: Run starts: session marked busy&quot;]
-  click r_start__to &quot;#area-agent_loop&quot;
-  class r_start__to ext
-  st_loop --&gt;|input| r_start__to
+  r_attach__to[&quot;-#gt; Agent loop: Message text has image paths, or the input has images: each is processed and attached; a failure shows a notice and the message still sends&quot;]
+  click r_attach__to &quot;#area-agent_loop&quot;
+  class r_attach__to ext
+  st_loop --&gt;|input| r_attach__to
   r_done__from[&quot;Agent loop: Run done: session idle; queued messages are sent -#gt;&quot;]
   click r_done__from &quot;#area-agent_loop&quot;
   class r_done__from ext
@@ -297,6 +299,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
 <pre class="mermaid">flowchart TD
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
+  r_attach[&quot;Message text has image paths, or the input has images: each is processed and attached; a failure shows a notice and the message still sends&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.AddUserMessage&lt;/small&gt;&quot;]
   r_start[&quot;Run starts: session marked busy&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
   r_sending[&quot;Emit sending, call Turn #40;spinner: Sending · #lt;elapsed#gt;; each step's time counts from its start#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
   click r_sending &quot;#screen-r_sending&quot;
@@ -304,6 +307,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   t_client[&quot;No model client configured: error&lt;br/&gt;&lt;small&gt;internal/agent.ErrNoClient&lt;/small&gt;&quot;]
   t_stream[&quot;Open the stream #40;HTTP with retries#41;&lt;br/&gt;&lt;small&gt;internal/llm/common.DoWithRetry&lt;/small&gt;&quot;]
   t_retry[&quot;Connection error, 408, 409, 429 or 5xx: retry while the model's retry policy allows #40;maxRetries, -1 means no limit#41;; other 4xx: fail&lt;br/&gt;&lt;small&gt;internal/llm/common.RetryableStatus&lt;/small&gt;&quot;]
+  t_image_rejected[&quot;Other 4xx answer to a request with images: send it once more with each image as text #40;#91;image not sent: #lt;source#gt;#93;#41;; one notice, and later requests for this model in this session send images as text #40;reset on a model switch or new session#41;&lt;br/&gt;&lt;small&gt;internal/agent.imagesRejectedNotice&lt;/small&gt;&quot;]
+  click t_image_rejected &quot;#screen-t_image_rejected&quot;
+  class t_image_rejected hasScreen
+  t_images_off[&quot;Images turned off for this model after a rejection: each image in the request is sent as text; the history keeps the images&lt;br/&gt;&lt;small&gt;internal/llm/common.WithoutImages&lt;/small&gt;&quot;]
   t_header_timeout[&quot;No response headers within headerTimeoutMs #40;default 5 min#41;: fail at once, never retried, because the server may still be working on the prompt&lt;br/&gt;&lt;small&gt;internal/llm/common.ErrHeaderTimeout&lt;/small&gt;&quot;]
   t_retry_notice[&quot;Show a retry notice and a spinner countdown #40;Retrying #40;n/max#41; in #lt;time#gt; · #lt;reason#gt;, then Sending #40;retry n/max#41; · #lt;elapsed#gt;#41;, then wait #40;Retry-After, or the fixed or exponential delay#41;; Esc cancels the wait&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.retryNotice&lt;/small&gt;&quot;]
   click t_retry_notice &quot;#screen-t_retry_notice&quot;
@@ -317,6 +324,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class t_think hasScreen
   t_think_done[&quot;Thinking done: keep the signature&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
   t_redacted[&quot;Redacted thinking: kept for the API, not shown&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
+  t_image[&quot;User or tool image: sent as base64 from the saved copy; a missing copy is sent as text&lt;br/&gt;&lt;small&gt;internal/llm/common.#40;ImageRef#41;.Base64&lt;/small&gt;&quot;]
   t_toolcall[&quot;Tool call complete: shown as pending; invalid JSON is marked&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
   click t_toolcall &quot;#screen-t_toolcall&quot;
   class t_toolcall hasScreen
@@ -336,7 +344,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   r_cancelled[&quot;Cancelled #40;Esc Esc, Ctrl+C, /cancel#41;: TUI shows Cancelled. and denies open prompts; agent emits turn_done cancelled&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
   click r_cancelled &quot;#screen-r_cancelled&quot;
   class r_cancelled hasScreen
-  r_estimate[&quot;Before each request: estimate its size #40;last reported usage + new bytes / 4; whole history / 4 after a compaction or resume#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.estimateTokens&lt;/small&gt;&quot;]
+  r_estimate[&quot;Before each request: estimate its size #40;last reported usage + new bytes / 4; whole history / 4 after a compaction or resume; each image counts width * height / 750#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.estimateTokens&lt;/small&gt;&quot;]
   r_compact_q[&quot;Estimate over the threshold #40;percentage or leftover#41;?&lt;br/&gt;&lt;small&gt;internal/agent.#40;CompactConfig#41;.shouldCompact&lt;/small&gt;&quot;]
   r_compact[&quot;Compact #40;spinner: Compacting · #lt;elapsed#gt;#41;: summarize older messages, keep the first 2 and last 4&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
   click r_compact &quot;#screen-r_compact&quot;
@@ -347,14 +355,14 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class r_compact_fail hasScreen
   r_tools_q[&quot;Tool calls in the reply?&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
   r_steer_q[&quot;Steer message waiting? add it and loop&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.drainSteer&lt;/small&gt;&quot;]
-  r_steer_add[&quot;Message added to history; the TUI moves it from Pending into the chat at this point&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.deliverSteer&lt;/small&gt;&quot;]
+  r_steer_add[&quot;Message added to history, image paths in it attached; the TUI moves it from Pending into the chat at this point&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.deliverSteer&lt;/small&gt;&quot;]
   click r_steer_add &quot;#screen-r_steer_add&quot;
   class r_steer_add hasScreen
   r_done[&quot;Run done: session idle; queued messages are sent&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
   st_loop__from[&quot;Startup: Agent goroutine: wait for input, run, apply a queued session swap -#gt;&quot;]
   click st_loop__from &quot;#area-startup&quot;
   class st_loop__from ext
-  st_loop__from --&gt;|input| r_start
+  st_loop__from --&gt;|input| r_attach
   st_loop__to[&quot;-#gt; Startup: Agent goroutine: wait for input, run, apply a queued session swap&quot;]
   click st_loop__to &quot;#area-startup&quot;
   class st_loop__to ext
@@ -379,11 +387,16 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ui_cancel__from &quot;#area-user_input&quot;
   class ui_cancel__from ext
   ui_cancel__from --&gt; r_cancelled
+  r_attach --&gt; r_start
   r_start --&gt; r_estimate
   r_estimate --&gt; r_compact_q
   r_sending --&gt; t_client
   t_client --&gt;|none| r_turn_err
   t_client --&gt;|ok| t_stream
+  t_client --&gt;|images turned off| t_images_off
+  t_images_off --&gt; t_stream
+  t_retry --&gt;|other 4xx, request has images| t_image_rejected
+  t_image_rejected --&gt;|send again once| t_stream
   t_stream --&gt;|failed attempt| t_retry
   t_stream --&gt;|no headers in time| t_header_timeout
   t_header_timeout --&gt; r_turn_err
@@ -438,14 +451,22 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_run__from &quot;#area-subagents&quot;
   class s_run__from ext
   s_run__from --&gt;|child Run| r_start
+  hl_image_flag__from[&quot;Headless mode: --image: needs --prompt #40;not --prompt -#41;; each file checked before any session or request; bad image exits 2 -#gt;&quot;]
+  click hl_image_flag__from &quot;#area-headless&quot;
+  class hl_image_flag__from ext
+  hl_image_flag__from --&gt;|ok| r_attach
   hl_single__from[&quot;Headless mode: Single prompt: run once, print the final reply #40;or every event with --verbose#41; -#gt;&quot;]
   click hl_single__from &quot;#area-headless&quot;
   class hl_single__from ext
-  hl_single__from --&gt; r_start
+  hl_single__from --&gt; r_attach
+  hl_image_jsonl__from[&quot;Headless mode: user_message images field: each file checked; a bad one skips the message with a warning -#gt;&quot;]
+  click hl_image_jsonl__from &quot;#area-headless&quot;
+  class hl_image_jsonl__from ext
+  hl_image_jsonl__from --&gt;|ok| r_attach
   hl_jsonl__from[&quot;Headless mode: JSONL over stdin/stdout: one run per user_message until EOF or exit, with the same input loop as the TUI -#gt;&quot;]
   click hl_jsonl__from &quot;#area-headless&quot;
   class hl_jsonl__from ext
-  hl_jsonl__from --&gt;|user_message| r_start
+  hl_jsonl__from --&gt;|user_message| r_attach
   hl_events__to[&quot;-#gt; Headless mode: Events written as JSON lines; tool_refused counted. Not verbose: denied calls and notices #40;retries, compaction#41; go to stderr unless --silent&quot;]
   click hl_events__to &quot;#area-headless&quot;
   class hl_events__to ext
@@ -475,7 +496,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click d_exec &quot;#screen-d_exec&quot;
   class d_exec hasScreen
   d_panic[&quot;Tool panicked: error result, loop keeps going&lt;br/&gt;&lt;small&gt;internal/agent.safeExecute&lt;/small&gt;&quot;]
-  d_result[&quot;Record the result: save it, emit tool_result&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.recordToolResult&lt;/small&gt;&quot;]
+  d_result[&quot;Record the result and its images: save it, emit tool_result&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.recordToolResult&lt;/small&gt;&quot;]
   click d_result &quot;#screen-d_result&quot;
   class d_result hasScreen
   d_result_err[&quot;Tool returned an error result&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.recordToolResult&lt;/small&gt;&quot;]
@@ -577,11 +598,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click r_done__to &quot;#area-agent_loop&quot;
   class r_done__to ext
   d_after --&gt;|plain deny| r_done__to
-  r_estimate__to[&quot;-#gt; Agent loop: Before each request: estimate its size #40;last reported usage + new bytes / 4; whole history / 4 after a compaction or resume#41;&quot;]
+  r_estimate__to[&quot;-#gt; Agent loop: Before each request: estimate its size #40;last reported usage + new bytes / 4; whole history / 4 after a compaction or resume; each image counts width * height / 750#41;&quot;]
   click r_estimate__to &quot;#area-agent_loop&quot;
   class r_estimate__to ext
   d_after --&gt;|loop| r_estimate__to
-  r_steer_add__to[&quot;-#gt; Agent loop: Message added to history; the TUI moves it from Pending into the chat at this point&quot;]
+  r_steer_add__to[&quot;-#gt; Agent loop: Message added to history, image paths in it attached; the TUI moves it from Pending into the chat at this point&quot;]
   click r_steer_add__to &quot;#area-agent_loop&quot;
   class r_steer_add__to ext
   d_after --&gt;|steer waiting| r_steer_add__to
@@ -867,6 +888,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
   x_read[&quot;read: returns file lines; marks the file as read&lt;br/&gt;&lt;small&gt;internal/tools.#40;ReadTool#41;.Execute&lt;/small&gt;&quot;]
+  x_read_image[&quot;read on an image file: returns a resized copy as an image #40;offset and limit ignored#41;; error without a session or when the image is too large&lt;br/&gt;&lt;small&gt;internal/tools.#40;ReadTool#41;.Execute&lt;/small&gt;&quot;]
   x_write[&quot;write: parent dir must exist; marks the file as read&lt;br/&gt;&lt;small&gt;internal/tools.#40;WriteTool#41;.Execute&lt;/small&gt;&quot;]
   x_edit[&quot;edit: diff preview shown while waiting for approval&lt;br/&gt;&lt;small&gt;internal/tools.#40;EditTool#41;.Execute&lt;/small&gt;&quot;]
   click x_edit &quot;#screen-x_edit&quot;
@@ -889,6 +911,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click d_exec__from &quot;#area-tool_dispatch&quot;
   class d_exec__from ext
   d_exec__from --&gt;|read| x_read
+  x_read --&gt;|image file| x_read_image
   d_exec__from --&gt;|write| x_write
   d_exec__from --&gt;|edit| x_edit
   d_exec__from --&gt;|shell| x_shell
@@ -1006,7 +1029,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   s_end --&gt;|done| s_done
   s_end --&gt;|stopped or error| s_stopped
   s_end --&gt;|cancelled| s_cancelled
-  d_result__to[&quot;-#gt; Tool dispatch: Record the result: save it, emit tool_result&quot;]
+  d_result__to[&quot;-#gt; Tool dispatch: Record the result and its images: save it, emit tool_result&quot;]
   click d_result__to &quot;#area-tool_dispatch&quot;
   class d_result__to ext
   s_done --&gt;|tool result| d_result__to
@@ -1079,6 +1102,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_yolo[&quot;yolo: allow #40;sudo without a password is refused#41;&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
   hl_auto[&quot;auto: classifier allows safe calls; flagged calls refused with the reason&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
   hl_ask[&quot;ask: write approval_request, wait for approval_response #40;allow, deny, deny_stop#41;; user_message lines queue&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.askCaller&lt;/small&gt;&quot;]
+  hl_image_flag[&quot;--image: needs --prompt #40;not --prompt -#41;; each file checked before any session or request; bad image exits 2&lt;br/&gt;&lt;small&gt;cmd/gohome.checkImageFlags&lt;/small&gt;&quot;]
+  hl_image_jsonl[&quot;user_message images field: each file checked; a bad one skips the message with a warning&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.userInput&lt;/small&gt;&quot;]
   hl_exit[&quot;Exit code: interrupted, error, some calls refused, or ok&lt;br/&gt;&lt;small&gt;cmd/gohome.headlessExitCode&lt;/small&gt;&quot;]
   st_split__from[&quot;Startup: --prompt set? -#gt;&quot;]
   click st_split__from &quot;#area-startup&quot;
@@ -1087,11 +1112,15 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_run --&gt; hl_mode
   hl_mode --&gt;|yes| hl_jsonl
   hl_mode --&gt;|no| hl_single
-  r_start__to[&quot;-#gt; Agent loop: Run starts: session marked busy&quot;]
-  click r_start__to &quot;#area-agent_loop&quot;
-  class r_start__to ext
-  hl_single --&gt; r_start__to
-  hl_jsonl --&gt;|user_message| r_start__to
+  hl_single --&gt;|--image| hl_image_flag
+  r_attach__to[&quot;-#gt; Agent loop: Message text has image paths, or the input has images: each is processed and attached; a failure shows a notice and the message still sends&quot;]
+  click r_attach__to &quot;#area-agent_loop&quot;
+  class r_attach__to ext
+  hl_image_flag --&gt;|ok| r_attach__to
+  hl_single --&gt; r_attach__to
+  hl_jsonl --&gt;|images| hl_image_jsonl
+  hl_image_jsonl --&gt;|ok| r_attach__to
+  hl_jsonl --&gt;|user_message| r_attach__to
   r_start__from[&quot;Agent loop: Run starts: session marked busy -#gt;&quot;]
   click r_start__from &quot;#area-agent_loop&quot;
   class r_start__from ext
@@ -1376,6 +1405,18 @@ Switched to session: 20261203-101500-e5f6
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-t_image_rejected"><h2>Other 4xx answer to a request with images: send it once more with each image as text ([image not sent: &lt;source&gt;]); one notice, and later requests for this model in this session send images as text (reset on a model switch or new session)</h2>
+<p>Agent loop · <code>internal/agent.imagesRejectedNotice</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+
+  <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">The server rejected the request with images. Images in this session are now</span>
+    <span style="color:#d7af5f">sent as text. Switch to a vision model to send images.</span>
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#1a1b1e;background:#d4d4d4"> </span>
+
+
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-t_retry_notice"><h2>Show a retry notice and a spinner countdown (Retrying (n/max) in &lt;time&gt; · &lt;reason&gt;, then Sending (retry n/max) · &lt;elapsed&gt;), then wait (Retry-After, or the fixed or exponential delay); Esc cancels the wait</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).retryNotice</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
@@ -1495,7 +1536,7 @@ Cancelled
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-r_steer_add"><h2>Message added to history; the TUI moves it from Pending into the chat at this point</h2>
+<section id="screen-r_steer_add"><h2>Message added to history, image paths in it attached; the TUI moves it from Pending into the chat at this point</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).deliverSteer</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch">  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
@@ -1548,7 +1589,7 @@ Cancelled
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-d_result"><h2>Record the result: save it, emit tool_result</h2>
+<section id="screen-d_result"><h2>Record the result and its images: save it, emit tool_result</h2>
 <p>Tool dispatch · <code>internal/agent.(*Agent).recordToolResult</code> · <a href="#area-tool_dispatch">back to Tool dispatch</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 

@@ -53,6 +53,7 @@ type Session struct {
 
 	cwd       string
 	dir       string // shell folder; empty means cwd
+	imageDir  string // folder for image copies
 	mu        sync.RWMutex
 	readFiles map[string]struct{}
 
@@ -178,4 +179,20 @@ func (s *Session) SetDir(dir string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.dir = dir
+}
+
+// ImageDir returns the folder that holds this session's image copies. Safe
+// for concurrent use.
+func (s *Session) ImageDir() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.imageDir
+}
+
+// SetImageDir sets the folder for this session's image copies. Safe for
+// concurrent use.
+func (s *Session) SetImageDir(dir string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.imageDir = dir
 }

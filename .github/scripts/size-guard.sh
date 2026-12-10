@@ -3,7 +3,7 @@
 # Used by the CI and release workflows.
 set -euo pipefail
 
-limit_kb=20480 # 20 MB
+limit_kb=22528 # 22 MB
 
 status=0
 for f in "$@"; do

@@ -60,11 +60,24 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 			m.statusMsg = ""
 		}
 		sv.Timeline = append(sv.Timeline, TimelineEntry{
-			Kind: KindUser,
-			Text: ev.SteerText,
+			Kind:   KindUser,
+			Text:   ev.SteerText,
+			Images: imageLabels(ev.Images),
 		})
 		if msg.SessionID == m.focused {
 			m.cursor = len(sv.Timeline) - 1
+		}
+
+	case agent.EventUserImages:
+		// The entry was added when the user sent the message.
+		for i := len(sv.Timeline) - 1; i >= 0; i-- {
+			if sv.Timeline[i].Kind == KindUser {
+				sv.Timeline[i].Images = imageLabels(ev.Images)
+				// Images change only here after creation, so drop the
+				// cached render instead of keying the cache on them.
+				sv.Timeline[i].cachedLines = nil
+				break
+			}
 		}
 
 	case agent.EventNotice:
@@ -485,7 +498,7 @@ func (m *Model) linkChildTo(parents []string, childID, toolUseID string) *Timeli
 func (m *Model) sendInputCmd(text string) tea.Cmd {
 	ch := m.inputCh
 	return func() tea.Msg {
-		ch <- text
+		ch <- agent.UserInput{Text: text}
 		return nil
 	}
 }

@@ -449,8 +449,8 @@ func TestCompactSlashCommand(t *testing.T) {
 	}
 	select {
 	case got := <-m.inputCh:
-		if got != agent.CompactRequest {
-			t.Errorf("input = %q, want the compact request", got)
+		if got.Text != agent.CompactRequest {
+			t.Errorf("input = %q, want the compact request", got.Text)
 		}
 	default:
 		t.Fatal("no compact request sent")

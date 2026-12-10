@@ -133,6 +133,13 @@ func TestSnapshots(t *testing.T) {
 		return m
 	})
 
+	snap("user_message_with_images", func(t *testing.T) *tui.Model {
+		m := newSized()
+		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "what is wrong with these?",
+			Images: []string{"[image: error.png 800x600]", "[image: photo.jpg 1568x1045] (resized from 4032x2688)"}})
+		return m
+	})
+
 	snap("after_assistant_turn", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "what is 2+2?"})
@@ -363,6 +370,23 @@ func TestSnapshots(t *testing.T) {
 			Status:     "success",
 		})
 		return m
+	})
+
+	// A read of an image file shows the image line as its result.
+	snap("read_tool_image", func(t *testing.T) *tui.Model {
+		m := newSized()
+		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "what does docs/shot.png show?"})
+		return sendEv(m, "main",
+			agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "read", InputJSON: `{"path":"docs/shot.png"}`},
+			agent.Event{Kind: agent.EventToolResult, ToolCallID: "t1", Result: &agent.ToolResult{ToolUseID: "t1",
+				Content: "Image: docs/shot.png (1568x500, resized from 3136x1000)", Duration: 40 * time.Millisecond}})
+	})
+
+	// The notice shown when the vision check finds no support.
+	snap("vision_notice", func(t *testing.T) *tui.Model {
+		m := newSized()
+		return sendEv(m, "main", agent.Event{Kind: agent.EventNotice,
+			Notice: "Vision support not detected for Studio-General. Images may be ignored or rejected."})
 	})
 
 	// Edit tool diff box: no result yet, success, and denied.

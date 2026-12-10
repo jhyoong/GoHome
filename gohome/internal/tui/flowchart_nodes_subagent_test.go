@@ -19,6 +19,7 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 	nodes := []fcNode{
 		// Tools.
 		{ID: "x_read", Area: "tools", Label: "read: returns file lines; marks the file as read", Anchor: "internal/tools.(ReadTool).Execute", Covers: []string{"tool:read"}},
+		{ID: "x_read_image", Area: "tools", Label: "read on an image file: returns a resized copy as an image (offset and limit ignored); error without a session or when the image is too large", Anchor: "internal/tools.(ReadTool).Execute"},
 		{ID: "x_write", Area: "tools", Label: "write: parent dir must exist; marks the file as read", Anchor: "internal/tools.(WriteTool).Execute", Covers: []string{"tool:write"}},
 		{ID: "x_edit", Area: "tools", Label: "edit: diff preview shown while waiting for approval", Anchor: "internal/tools.(EditTool).Execute", Covers: []string{"tool:edit"},
 			Screen: &fcScreen{Marker: "return nil", Height: 30, Build: fcEvents(editCall)}},
@@ -87,6 +88,7 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 	}
 	edges := []fcEdge{
 		{"d_exec", "x_read", "read"},
+		{"x_read", "x_read_image", "image file"},
 		{"d_exec", "x_write", "write"},
 		{"d_exec", "x_edit", "edit"},
 		{"d_exec", "x_shell", "shell"},

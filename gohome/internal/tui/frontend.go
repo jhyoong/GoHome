@@ -50,7 +50,7 @@ type Frontend struct {
 	// flushArmed is true while a flush timer is set and has not yet taken
 	// pending.
 	flushArmed bool
-	input      chan string
+	input      chan agent.UserInput
 	steer      chan string
 	// childSteer carries steers typed in the view of the running subagent.
 	childSteer chan string
@@ -59,7 +59,7 @@ type Frontend struct {
 // NewFrontend creates a Frontend ready to be wired to a tea.Program.
 func NewFrontend() *Frontend {
 	return &Frontend{
-		input:      make(chan string),
+		input:      make(chan agent.UserInput),
 		steer:      make(chan string, 1),
 		childSteer: make(chan string, 1),
 	}
@@ -180,11 +180,11 @@ func (f *Frontend) RequestApproval(ctx context.Context, req guard.ApprovalReques
 
 // AwaitUserInput implements agent.Frontend. It blocks until the user submits
 // text via the TUI input or ctx is cancelled.
-func (f *Frontend) AwaitUserInput(ctx context.Context) (string, error) {
+func (f *Frontend) AwaitUserInput(ctx context.Context) (agent.UserInput, error) {
 	select {
-	case s := <-f.input:
-		return s, nil
+	case in := <-f.input:
+		return in, nil
 	case <-ctx.Done():
-		return "", ctx.Err()
+		return agent.UserInput{}, ctx.Err()
 	}
 }

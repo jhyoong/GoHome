@@ -470,3 +470,65 @@ func TestLoadRejectsOldVersionFile(t *testing.T) {
 		t.Fatalf("Load error = %v, want one about an older gohome version", err)
 	}
 }
+
+func TestLoad_ImagesRoundTrip(t *testing.T) {
+	userRef := common.ImageRef{Path: "/x/a.png", MediaType: "image/png", Width: 10, Height: 20, OrigWidth: 30, OrigHeight: 40, Source: "/src/a.png"}
+	toolRef := common.ImageRef{Path: "/x/b.jpg", MediaType: "image/jpeg", Width: 5, Height: 6, OrigWidth: 5, OrigHeight: 6, Source: "/src/b.jpg"}
+	path := writeEvents(t,
+		SessionStart{ID: "s1", CWD: "/p", StartedAt: time.Now().UTC()},
+		UserMessage{Content: []common.Block{
+			{Kind: common.BlockText, Text: "look"},
+			{Kind: common.BlockImage, Image: &userRef},
+		}},
+		AssistantMessage{Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "read"}}},
+		ToolResult{ToolUseID: "t1", Content: "Image: /x/b.jpg", Images: []common.ImageRef{toolRef}},
+	)
+	sess, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(sess.History) != 3 {
+		t.Fatalf("history len = %d, want 3", len(sess.History))
+	}
+	img := sess.History[0].Content[1].Image
+	if img == nil || *img != userRef {
+		t.Errorf("user image = %+v, want %+v", img, userRef)
+	}
+	imgs := sess.History[2].Content[0].Images
+	if len(imgs) != 1 || imgs[0] != toolRef {
+		t.Errorf("tool images = %+v, want [%+v]", imgs, toolRef)
+	}
+	if got, want := sess.ImageDir(), ImageDirFor(path); got != want {
+		t.Errorf("ImageDir = %q, want %q", got, want)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "base64") {
+		t.Error("session file contains base64")
+	}
+}
+
+func TestMissingImages(t *testing.T) {
+	dir := t.TempDir()
+	exists := filepath.Join(dir, "here.png")
+	if err := os.WriteFile(exists, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gone := filepath.Join(dir, "gone.png")
+	gone2 := filepath.Join(dir, "gone2.png")
+	history := []common.Message{
+		{Role: common.RoleUser, Content: []common.Block{
+			{Kind: common.BlockImage, Image: &common.ImageRef{Path: exists}},
+			{Kind: common.BlockImage, Image: &common.ImageRef{Path: gone}},
+		}},
+		{Role: common.RoleTool, Content: []common.Block{
+			{Kind: common.BlockToolResult, Images: []common.ImageRef{{Path: gone}, {Path: gone2}}},
+		}},
+	}
+	got := MissingImages(history)
+	if want := []string{gone, gone2}; !reflect.DeepEqual(got, want) {
+		t.Errorf("MissingImages = %v, want %v", got, want)
+	}
+}

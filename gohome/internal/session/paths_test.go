@@ -85,3 +85,10 @@ func TestSessionPath(t *testing.T) {
 		t.Errorf("SessionPath: expected prefix %q, got %q", wantPrefix, path)
 	}
 }
+
+func TestImageDirFor(t *testing.T) {
+	got := ImageDirFor("/h/sessions/p/2026-12-10-abc.jsonl")
+	if want := "/h/sessions/p/2026-12-10-abc-images"; got != want {
+		t.Errorf("ImageDirFor = %q, want %q", got, want)
+	}
+}

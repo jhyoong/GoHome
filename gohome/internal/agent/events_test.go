@@ -61,8 +61,8 @@ func (f *fakeRecorder) RequestApproval(ctx context.Context, req guard.ApprovalRe
 	return f.approval, nil
 }
 
-func (f *fakeRecorder) AwaitUserInput(_ context.Context) (string, error) {
-	return "", nil
+func (f *fakeRecorder) AwaitUserInput(_ context.Context) (UserInput, error) {
+	return UserInput{}, nil
 }
 
 func (f *fakeRecorder) SteerCh() <-chan string {

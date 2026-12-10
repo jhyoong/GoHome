@@ -4,6 +4,7 @@ import (
 	"crypto/sha1"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -26,4 +27,10 @@ func SessionPath(home, cwd, sessionID string, t time.Time) string {
 	slug := ProjectSlug(cwd)
 	filename := t.Format("2006-01-02") + "-" + sessionID + ".jsonl"
 	return filepath.Join(home, "sessions", slug, filename)
+}
+
+// ImageDirFor returns the folder that holds the image copies of the session
+// file at sessionPath: <dir>/<name>-images for <dir>/<name>.jsonl.
+func ImageDirFor(sessionPath string) string {
+	return strings.TrimSuffix(sessionPath, ".jsonl") + "-images"
 }

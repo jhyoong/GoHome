@@ -6,6 +6,7 @@ package toolstest
 type Session struct {
 	read     map[string]bool
 	cwd, dir string
+	imageDir string
 }
 
 // NewSession returns a session with project folder cwd and shell folder dir.
@@ -24,3 +25,9 @@ func (s *Session) Dir() string {
 	}
 	return s.dir
 }
+
+// ImageDir returns the folder set by SetImageDir.
+func (s *Session) ImageDir() string { return s.imageDir }
+
+// SetImageDir sets the image folder returned by ImageDir.
+func (s *Session) SetImageDir(dir string) { s.imageDir = dir }

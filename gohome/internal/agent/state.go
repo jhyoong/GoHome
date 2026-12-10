@@ -20,6 +20,10 @@ type SessionState struct {
 	pending    func(oldSess *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error)
 	pendingTag string
 	model      ModelSettings
+	// imagesOff is set after the server rejected a request with images.
+	// Requests then send text placeholders instead of images. It is reset
+	// when the model or the session changes, and never saved.
+	imagesOff bool
 }
 
 // NewSessionState creates a SessionState with an initial session, writer, and
@@ -88,6 +92,7 @@ func (s *SessionState) applySwap(fn func(oldSess *session.Session, oldWriter *se
 	}
 	s.sess = newSess
 	s.writer = newWriter
+	s.imagesOff = false
 	s.syncSessionModel()
 	return nil
 }
@@ -139,6 +144,9 @@ func (s *SessionState) ModelSettings() ModelSettings {
 func (s *SessionState) SetModelSettings(ms ModelSettings) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !sameModel(s.model, ms) {
+		s.imagesOff = false
+	}
 	s.model = ms
 	s.syncSessionModel()
 }
@@ -181,5 +189,31 @@ func (s *SessionState) SetClientAndModel(c common.Client, ms ModelSettings) {
 	defer s.mu.Unlock()
 	s.client = c
 	s.model = ms
+	s.imagesOff = false
 	s.syncSessionModel()
+}
+
+// sameModel reports whether a and b name the same model config and model.
+func sameModel(a, b ModelSettings) bool {
+	return a.Name == b.Name && a.ConfigName == b.ConfigName
+}
+
+// ImagesOff reports whether requests send text placeholders instead of
+// images, because the server rejected a request with images.
+func (s *SessionState) ImagesOff() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.imagesOff
+}
+
+// TurnImagesOff makes requests send text placeholders instead of images, when
+// ms is still the active model. It reports whether this changed anything.
+func (s *SessionState) TurnImagesOff(ms ModelSettings) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.imagesOff || !sameModel(s.model, ms) {
+		return false
+	}
+	s.imagesOff = true
+	return true
 }

@@ -85,6 +85,15 @@ func runTUI(a *app, yolo, auto bool) int {
 	p := tea.NewProgram(m)
 	fe.SetProgram(p)
 
+	// The vision check runs in the background and only shows a notice.
+	// It starts after SetProgram, so its notice can reach the TUI.
+	visionCtx, stopVision := context.WithCancel(context.Background())
+	defer stopVision()
+	vision := newVisionNotices(visionCtx, state, fe.Emit)
+	if !a.needsWizard {
+		vision.check(a.cfgName, a.mc)
+	}
+
 	ag := a.newAgent(fe, g, state)
 	// The agent prompt is built once at startup (or after the setup
 	// wizard), so /systemprompt shows the same settings.
@@ -106,6 +115,7 @@ func runTUI(a *app, yolo, auto bool) int {
 			if err != nil {
 				return "", 0, err
 			}
+			vision.check(name, mc)
 			return mc.ModelName, mc.ContextWindow, nil
 		},
 		SystemPrompt: func() string { return promptView },
@@ -189,6 +199,7 @@ func runTUI(a *app, yolo, auto bool) int {
 			m.SetModelName(mc.ModelName)
 			m.SetConfigName(name)
 			m.SetContextWindow(mc.ContextWindow)
+			vision.check(name, mc)
 		}, onCancel)
 	}
 
@@ -205,6 +216,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	// the context, then wait for the agent goroutine before flushing JSONL.
 	signal.Stop(sigCh)
 	cancel()
+	stopVision()
 	wg.Wait()
 
 	state.Writer().Emit(session.SessionEnd{Reason: "user_quit"})
