@@ -95,6 +95,10 @@ func galleryStates() []galleryState {
 	notice := tui.TimelineEntry{Kind: tui.KindNotice, Text: "Context is 82% full. Consider /new."}
 	stats := tui.TimelineEntry{Kind: tui.KindStats, TurnStats: &tui.TurnStatsData{TPS: 42.5, TurnStats: agent.TurnStats{OutputTokens: 812, InputTokens: 14200, CacheReadTokens: 12000, Elapsed: 19 * time.Second}}}
 	intro := tui.TimelineEntry{Kind: tui.KindAssistant, Text: "I'll run the tests first."}
+	userImages := tui.TimelineEntry{Kind: tui.KindUser, Text: "what is wrong with these?",
+		Images: []string{"[image: error.png 800x600]", "[image: photo.jpg 1568x1045] (resized from 4032x2688)"}}
+	readImage := gTool("read", `{"path":"docs/shot.png"}`, "Image: docs/shot.png (1568x500, resized from 3136x1000)", "success", 40*time.Millisecond)
+	visionNotice := tui.TimelineEntry{Kind: tui.KindNotice, Text: "Vision support not detected for Studio-General. Images may be ignored or rejected."}
 
 	long := []tui.TimelineEntry{user, thinking, intro, shell, failed, edit("success"), reply, stats,
 		{Kind: tui.KindUser, Text: "now run everything"}, pending}
@@ -115,6 +119,9 @@ func galleryStates() []galleryState {
 		{name: "subagent lines: failed, stopped, cancelled", entries: []tui.TimelineEntry{user}, sel: -1,
 			build: func(m *tui.Model) *tui.Model { return subagentScene(m, []string{"failed", "stopped", "cancelled"}) }},
 		{name: "notice", entries: []tui.TimelineEntry{user, intro, notice}, sel: -1},
+		{name: "user prompt with images", entries: []tui.TimelineEntry{userImages, intro}, sel: -1},
+		{name: "read tool returning an image", entries: []tui.TimelineEntry{{Kind: tui.KindUser, Text: "what does docs/shot.png show?"}, readImage}, sel: -1},
+		{name: "vision notice", entries: []tui.TimelineEntry{visionNotice}, sel: -1},
 		{name: "turn stats", entries: []tui.TimelineEntry{user, reply, stats}, sel: -1},
 		{name: "selected tool, collapsed", entries: []tui.TimelineEntry{user, intro, shell, reply}, sel: 2},
 		{name: "selected tool, expanded", entries: []tui.TimelineEntry{user, intro, shellExp, reply}, sel: 2},
