@@ -1,0 +1,101 @@
+//go:build !darwin && !windows
+
+package clipboard
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+)
+
+// tool describes how to call one clipboard program.
+type tool struct {
+	name  string
+	list  []string
+	fetch func(typ string) []string
+}
+
+var (
+	wlPaste = tool{
+		name: "wl-paste",
+		list: []string{"--list-types"},
+		fetch: func(typ string) []string {
+			return []string{"--no-newline", "--type", typ}
+		},
+	}
+	xclip = tool{
+		name: "xclip",
+		list: []string{"-selection", "clipboard", "-t", "TARGETS", "-o"},
+		fetch: func(typ string) []string {
+			return []string{"-selection", "clipboard", "-t", typ, "-o"}
+		},
+	}
+)
+
+// Read returns copied files, or else PNG image data, using wl-paste on
+// Wayland or xclip on X11.
+func Read(ctx context.Context) (Content, error) {
+	var t tool
+	switch {
+	case os.Getenv("WAYLAND_DISPLAY") != "":
+		t = wlPaste
+	case os.Getenv("DISPLAY") != "":
+		t = xclip
+	default:
+		return Content{}, ErrNoDisplay
+	}
+	path, err := exec.LookPath(t.name)
+	if err != nil {
+		return Content{}, ErrNoTool
+	}
+
+	listed, err := run(ctx, path, t.list)
+	if err != nil {
+		return Content{}, err
+	}
+	typ := pickType(strings.Fields(string(listed)))
+	if typ == "" {
+		return Content{}, ErrEmpty
+	}
+	data, err := run(ctx, path, t.fetch(typ))
+	if err != nil {
+		return Content{}, err
+	}
+	if typ == typeURIList {
+		files := parseURIList(string(data))
+		if len(files) == 0 {
+			return Content{}, ErrEmpty
+		}
+		return Content{Files: files}, nil
+	}
+	if len(data) == 0 {
+		return Content{}, ErrEmpty
+	}
+	return Content{PNG: data}, nil
+}
+
+// run runs one clipboard command and returns its output.
+func run(ctx context.Context, path string, args []string) ([]byte, error) {
+	var stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			return nil, fmt.Errorf("%s: %s", cmd.Args[0], msg)
+		}
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			return nil, fmt.Errorf("%s: %w", cmd.Args[0], err)
+		}
+		return nil, err
+	}
+	return out, nil
+}
