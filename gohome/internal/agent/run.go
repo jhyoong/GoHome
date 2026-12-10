@@ -235,8 +235,14 @@ func (a *Agent) addUserMessage(sess *session.Session, in UserInput) []common.Ima
 	}
 
 	var refs []common.ImageRef
+	dir := sess.ImageDir()
 	for _, p := range paths {
-		ref, err := imgpkg.Process(p, sess.ImageDir())
+		// Without a folder the copy would land in the working folder.
+		if dir == "" {
+			a.notice(sess.ID, fmt.Sprintf("Could not attach image %s: no image folder for this session", p))
+			continue
+		}
+		ref, err := imgpkg.Process(p, dir)
 		if err != nil {
 			a.notice(sess.ID, fmt.Sprintf("Could not attach image %s: %v", p, err))
 			continue

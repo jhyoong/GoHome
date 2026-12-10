@@ -390,3 +390,32 @@ func TestAddUserMessage_EmptyTextWithoutImageKeepsText(t *testing.T) {
 		t.Fatalf("blocks = %+v, want one text block", blocks)
 	}
 }
+
+func TestAddUserMessage_NoImageDir(t *testing.T) {
+	fe := &fakeRecorder{}
+	a, sess, _ := newTestAgent(t, &llmtest.Client{}, fe)
+	sess.SetImageDir("")
+	src := filepath.Join(t.TempDir(), "a.png")
+	writePNG(t, src, 10, 10)
+	text := "see " + src
+
+	refs := a.AddUserMessage(sess, UserInput{Text: text})
+
+	if len(refs) != 0 {
+		t.Errorf("refs = %+v, want none", refs)
+	}
+	if blocks := sess.History[0].Content; len(blocks) != 1 || blocks[0].Kind != common.BlockText || blocks[0].Text != text {
+		t.Errorf("blocks = %+v, want the text only", blocks)
+	}
+	want := "Could not attach image " + src + ": no image folder for this session"
+	if notices := fe.notices(); len(notices) != 1 || notices[0] != want {
+		t.Errorf("notices = %q, want %q", notices, want)
+	}
+	// Without the guard the copy was saved in the process folder.
+	if stray, _ := filepath.Glob("*.png"); len(stray) != 0 {
+		t.Errorf("image copies saved in the working folder: %v", stray)
+		for _, p := range stray {
+			_ = os.Remove(p)
+		}
+	}
+}
