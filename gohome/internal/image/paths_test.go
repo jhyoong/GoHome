@@ -32,6 +32,10 @@ func TestFindPaths(t *testing.T) {
 		{name: "none", text: "notes.txt missing.png", want: nil},
 		{name: "duplicates", text: "a.png a.png", want: []string{a}},
 		{name: "upper case ext", text: "Up.PNG", want: []string{filepath.Join(base, "Up.PNG")}},
+		{name: "apostrophe", text: "what's in a.png", want: []string{a}},
+		{name: "contraction", text: "don't miss a.png, ok", want: []string{a}},
+		{name: "unclosed quote", text: "'unclosed a.png", want: []string{a}},
+		{name: "parens", text: "(see a.png)", want: []string{a}},
 		{name: "order", text: "x.jpg a.png", want: []string{filepath.Join(base, "x.jpg"), a}},
 	}
 	for _, tt := range tests {

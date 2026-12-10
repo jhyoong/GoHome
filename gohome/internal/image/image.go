@@ -11,8 +11,7 @@ import (
 	stdimage "image"
 	"image/draw"
 	_ "image/gif" // register GIF decoder
-	"image/jpeg"
-	_ "image/jpeg" // register JPEG decoder
+	"image/jpeg"  // also registers the JPEG decoder
 	"image/png"
 	"io"
 	"math"

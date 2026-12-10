@@ -20,7 +20,7 @@ func FindPaths(text, baseDir, home string) []string {
 		p := resolve(tok, baseDir, home)
 		if p == "" {
 			// Retry without sentence punctuation at the end.
-			trimmed := strings.TrimRight(tok, ".,;:!?)")
+			trimmed := strings.TrimLeft(strings.TrimRight(tok, ".,;:!?)]"), "([")
 			if trimmed == tok || trimmed == "" {
 				continue
 			}
@@ -95,7 +95,7 @@ func tokenize(text string) []string {
 			} else {
 				cur.WriteRune(r)
 			}
-		case r == '\'' || r == '"':
+		case (r == '\'' || r == '"') && !inTok && closes(runes[i+1:], r):
 			quote = r
 			inTok = true
 		case r == '\\' && escape && i+1 < len(runes):
@@ -111,4 +111,15 @@ func tokenize(text string) []string {
 	}
 	flush()
 	return toks
+}
+
+// closes reports whether q appears in rest, so a quote that never closes is
+// treated as a plain character.
+func closes(rest []rune, q rune) bool {
+	for _, r := range rest {
+		if r == q {
+			return true
+		}
+	}
+	return false
 }
