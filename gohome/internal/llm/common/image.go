@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -66,14 +67,14 @@ func (r ImageRef) placeholder() string {
 // a tool result.
 func HasImages(msgs []Message) bool {
 	for _, m := range msgs {
-		for _, b := range m.Content {
-			if len(b.Images) > 0 {
-				return true
-			}
+		if slices.ContainsFunc(m.Content, hasImages) {
+			return true
 		}
 	}
 	return false
 }
+
+func hasImages(b Block) bool { return len(b.Images) > 0 }
 
 // WithoutImages returns msgs with every image replaced by the text
 // "[image not sent: <source>]". A user image becomes a text block; a tool
@@ -82,41 +83,34 @@ func HasImages(msgs []Message) bool {
 // msgs is never changed.
 func WithoutImages(msgs []Message) []Message {
 	out := make([]Message, len(msgs))
-	for i, m := range msgs {
-		out[i] = m
-		changed := false
-		var blocks []Block
-		for j, b := range m.Content {
-			if len(b.Images) == 0 {
-				if changed {
-					blocks = append(blocks, b)
-				}
-				continue
-			}
-			if !changed {
-				changed = true
-				blocks = append(make([]Block, 0, len(m.Content)), m.Content[:j]...)
-			}
-			if b.Kind == BlockImage {
+	copy(out, msgs)
+	for i, m := range out {
+		if !slices.ContainsFunc(m.Content, hasImages) {
+			continue
+		}
+		blocks := make([]Block, 0, len(m.Content))
+		for _, b := range m.Content {
+			switch {
+			case !hasImages(b):
+				blocks = append(blocks, b)
+			case b.Kind == BlockImage:
 				for _, r := range b.Images {
 					blocks = append(blocks, Block{Kind: BlockText, Text: r.placeholder()})
 				}
-				continue
+			default:
+				lines := make([]string, 0, len(b.Images)+1)
+				if b.ResultText != "" {
+					lines = append(lines, b.ResultText)
+				}
+				for _, r := range b.Images {
+					lines = append(lines, r.placeholder())
+				}
+				b.ResultText = strings.Join(lines, "\n")
+				b.Images = nil
+				blocks = append(blocks, b)
 			}
-			lines := make([]string, 0, len(b.Images)+1)
-			if b.ResultText != "" {
-				lines = append(lines, b.ResultText)
-			}
-			for _, r := range b.Images {
-				lines = append(lines, r.placeholder())
-			}
-			b.ResultText = strings.Join(lines, "\n")
-			b.Images = nil
-			blocks = append(blocks, b)
 		}
-		if changed {
-			out[i].Content = blocks
-		}
+		out[i].Content = blocks
 	}
 	return out
 }
