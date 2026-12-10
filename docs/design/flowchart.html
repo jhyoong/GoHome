@@ -93,6 +93,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_wizard[&quot;Config wizard writes settings; Keep current offers existing values; a save that would not load stays on Confirm&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.ShowStartupWizard&lt;/small&gt;&quot;]
   click st_wizard &quot;#screen-st_wizard&quot;
   class st_wizard hasScreen
+  st_vision[&quot;Background vision check after each model activation #40;startup, /model, wizard#41;; one warning notice per model config if no check finds support; never blocks&lt;br/&gt;&lt;small&gt;internal/vision.Detect&lt;/small&gt;&quot;]
   st_loop[&quot;Agent goroutine: wait for input, run, apply a queued session swap&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*inputLoop#41;.run&lt;/small&gt;&quot;]
   st_exit[&quot;Quit: close the session file; delete it if blank&lt;br/&gt;&lt;small&gt;internal/session.RemoveIfBlank&lt;/small&gt;&quot;]
   st_flags --&gt; st_modes
@@ -125,6 +126,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_split --&gt;|no: TUI| st_classifier
   st_classifier --&gt;|resumed| st_children
   st_classifier --&gt; st_loop
+  st_classifier --&gt;|model active| st_vision
   st_children --&gt; st_loop
   st_wizard --&gt;|saved| st_loop
   r_attach__to[&quot;-#gt; Agent loop: Message text has image paths, or the input has images: each is processed and attached; a failure shows a notice and the message still sends&quot;]
