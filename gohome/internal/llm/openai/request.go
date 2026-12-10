@@ -206,6 +206,9 @@ func userParts(msg any) []any {
 	case openaiPartsMessage:
 		return u.Content
 	case openaiTextMessage:
+		if u.Content == "" {
+			return nil
+		}
 		return []any{textPart(u.Content)}
 	}
 	return nil
@@ -219,7 +222,9 @@ func translateUserMessage(m common.Message) ([]any, error) {
 		switch b.Kind {
 		case common.BlockText:
 			texts = append(texts, b.Text)
-			parts = append(parts, textPart(b.Text))
+			if b.Text != "" {
+				parts = append(parts, textPart(b.Text))
+			}
 		case common.BlockImage:
 			if b.Image == nil {
 				return nil, fmt.Errorf("openai: image block without image in user message")

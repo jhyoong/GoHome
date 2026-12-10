@@ -248,8 +248,13 @@ func (a *Agent) addUserMessage(sess *session.Session, in UserInput) []common.Ima
 }
 
 // userBlocks returns a text block holding text, then one image block per ref.
+// Empty text with images gets no text block, because the Anthropic API
+// rejects an empty text block.
 func userBlocks(text string, refs []common.ImageRef) []common.Block {
-	blocks := []common.Block{{Kind: common.BlockText, Text: text}}
+	var blocks []common.Block
+	if text != "" || len(refs) == 0 {
+		blocks = append(blocks, common.Block{Kind: common.BlockText, Text: text})
+	}
 	for _, ref := range refs {
 		blocks = append(blocks, common.Block{Kind: common.BlockImage, Image: &ref})
 	}

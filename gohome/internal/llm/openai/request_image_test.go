@@ -90,3 +90,31 @@ func TestTranslateOpenAI_MissingImage(t *testing.T) {
 		t.Fatalf("got %s want %s", b, want)
 	}
 }
+
+func TestOpenAI_EmptyTextNotSent(t *testing.T) {
+	ref := writeImage(t)
+	imageOnly := common.Message{Role: common.RoleUser, Content: []common.Block{
+		{Kind: common.BlockText, Text: ""},
+		{Kind: common.BlockImage, Image: &ref},
+	}}
+	got := messagesJSON(t, imageOnly)
+	if want := `[{"role":"user","content":[` + imgPart + `]}]`; got != want {
+		t.Errorf("image with empty text:\ngot  %s\nwant %s", got, want)
+	}
+
+	// Merged after the tool result images: no empty text part either.
+	got = messagesJSON(t, toolImageMsg(ref), imageOnly)
+	want := `[{"role":"tool","tool_call_id":"t1","content":"one"},` +
+		`{"role":"tool","tool_call_id":"t2","content":"Image: a.png"},` +
+		`{"role":"user","content":[` + toolImgText + `,` + imgPart + `,` + imgPart + `]}]`
+	if got != want {
+		t.Errorf("merged image with empty text:\ngot  %s\nwant %s", got, want)
+	}
+	got = messagesJSON(t, toolImageMsg(ref), userMsg(""))
+	want = `[{"role":"tool","tool_call_id":"t1","content":"one"},` +
+		`{"role":"tool","tool_call_id":"t2","content":"Image: a.png"},` +
+		`{"role":"user","content":[` + toolImgText + `,` + imgPart + `]}]`
+	if got != want {
+		t.Errorf("merged empty text:\ngot  %s\nwant %s", got, want)
+	}
+}

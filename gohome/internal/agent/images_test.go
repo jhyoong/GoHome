@@ -362,3 +362,31 @@ func TestCompact_ImageStretchAccepted(t *testing.T) {
 		t.Errorf("history[2] = %q, want the summary", got)
 	}
 }
+
+func TestAddUserMessage_EmptyTextWithImage(t *testing.T) {
+	fe := &fakeRecorder{}
+	a, sess, w, tmp := newImageAgent(t, fe)
+	src := filepath.Join(tmp, "a.png")
+	writePNG(t, src, 10, 10)
+
+	a.AddUserMessage(sess, UserInput{Images: []string{src}})
+
+	// No empty text block: the Anthropic API rejects one.
+	blocks := sess.History[0].Content
+	if len(blocks) != 1 || blocks[0].Kind != common.BlockImage {
+		t.Fatalf("blocks = %+v, want one image block", blocks)
+	}
+	if saved := savedUserMessages(t, w, sess); len(saved) != 1 || len(saved[0]) != 1 || saved[0][0].Kind != common.BlockImage {
+		t.Errorf("saved = %+v, want one image block", saved)
+	}
+}
+
+func TestAddUserMessage_EmptyTextWithoutImageKeepsText(t *testing.T) {
+	a, sess, _, _ := newImageAgent(t, &fakeRecorder{})
+
+	a.AddUserMessage(sess, UserInput{})
+
+	if blocks := sess.History[0].Content; len(blocks) != 1 || blocks[0].Kind != common.BlockText {
+		t.Fatalf("blocks = %+v, want one text block", blocks)
+	}
+}
