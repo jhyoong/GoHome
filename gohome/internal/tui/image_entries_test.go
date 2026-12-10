@@ -49,8 +49,8 @@ func TestLoadResumedSession_WarnsAboutMissingImages(t *testing.T) {
 	m := sizedModel(80, 24)
 	hist := []common.Message{{Role: common.RoleUser, Content: []common.Block{
 		{Kind: common.BlockText, Text: "hi"},
-		{Kind: common.BlockImage, Image: &common.ImageRef{Source: "a.png", Path: "/nope/1.png", Width: 1, Height: 1}},
-		{Kind: common.BlockImage, Image: &common.ImageRef{Source: "b.png", Path: "/nope/2.png", Width: 1, Height: 1}},
+		{Kind: common.BlockImage, Images: []common.ImageRef{{Source: "a.png", Path: "/nope/1.png", Width: 1, Height: 1}}},
+		{Kind: common.BlockImage, Images: []common.ImageRef{{Source: "b.png", Path: "/nope/2.png", Width: 1, Height: 1}}},
 	}}}
 	m.LoadResumedSession("p1", hist, nil)
 	tl := m.sessions["p1"].Timeline

@@ -250,7 +250,7 @@ func userBlocks(text string, refs []common.ImageRef) []common.Block {
 		blocks = append(blocks, common.Block{Kind: common.BlockText, Text: text})
 	}
 	for _, ref := range refs {
-		blocks = append(blocks, common.Block{Kind: common.BlockImage, Image: &ref})
+		blocks = append(blocks, common.Block{Kind: common.BlockImage, Images: []common.ImageRef{ref}})
 	}
 	return blocks
 }

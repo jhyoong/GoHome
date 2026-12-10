@@ -19,8 +19,8 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 				if b.Kind == common.BlockText && b.Text != "" {
 					parts = append(parts, sanitizeText(b.Text))
 				}
-				if b.Kind == common.BlockImage && b.Image != nil {
-					refs = append(refs, *b.Image)
+				if b.Kind == common.BlockImage {
+					refs = append(refs, b.Images...)
 				}
 			}
 			if len(parts) > 0 || len(refs) > 0 {

@@ -187,10 +187,12 @@ func translateUserMessage(m common.Message) (anthropicMessage, error) {
 		case common.BlockText:
 			content = append(content, anthropicTextBlock{Type: "text", Text: b.Text})
 		case common.BlockImage:
-			if b.Image == nil {
+			if len(b.Images) == 0 {
 				return anthropicMessage{}, fmt.Errorf("image block without image in user message")
 			}
-			content = append(content, imageBlock(*b.Image))
+			for _, r := range b.Images {
+				content = append(content, imageBlock(r))
+			}
 		default:
 			return anthropicMessage{}, fmt.Errorf("unexpected block kind %q in user message", b.Kind)
 		}

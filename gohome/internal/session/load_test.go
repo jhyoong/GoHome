@@ -478,7 +478,7 @@ func TestLoad_ImagesRoundTrip(t *testing.T) {
 		SessionStart{ID: "s1", CWD: "/p", StartedAt: time.Now().UTC()},
 		UserMessage{Content: []common.Block{
 			{Kind: common.BlockText, Text: "look"},
-			{Kind: common.BlockImage, Image: &userRef},
+			{Kind: common.BlockImage, Images: []common.ImageRef{userRef}},
 		}},
 		AssistantMessage{Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "read"}}},
 		ToolResult{ToolUseID: "t1", Content: "Image: /x/b.jpg", Images: []common.ImageRef{toolRef}},
@@ -490,9 +490,9 @@ func TestLoad_ImagesRoundTrip(t *testing.T) {
 	if len(sess.History) != 3 {
 		t.Fatalf("history len = %d, want 3", len(sess.History))
 	}
-	img := sess.History[0].Content[1].Image
-	if img == nil || *img != userRef {
-		t.Errorf("user image = %+v, want %+v", img, userRef)
+	img := sess.History[0].Content[1].Images
+	if len(img) != 1 || img[0] != userRef {
+		t.Errorf("user images = %+v, want [%+v]", img, userRef)
 	}
 	imgs := sess.History[2].Content[0].Images
 	if len(imgs) != 1 || imgs[0] != toolRef {
@@ -520,8 +520,8 @@ func TestMissingImages(t *testing.T) {
 	gone2 := filepath.Join(dir, "gone2.png")
 	history := []common.Message{
 		{Role: common.RoleUser, Content: []common.Block{
-			{Kind: common.BlockImage, Image: &common.ImageRef{Path: exists}},
-			{Kind: common.BlockImage, Image: &common.ImageRef{Path: gone}},
+			{Kind: common.BlockImage, Images: []common.ImageRef{{Path: exists}}},
+			{Kind: common.BlockImage, Images: []common.ImageRef{{Path: gone}}},
 		}},
 		{Role: common.RoleTool, Content: []common.Block{
 			{Kind: common.BlockToolResult, Images: []common.ImageRef{{Path: gone}, {Path: gone2}}},

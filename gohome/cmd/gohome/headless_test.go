@@ -256,7 +256,7 @@ func TestImageFlag_Attaches(t *testing.T) {
 	found := false
 	for _, m := range a.sess.History {
 		for _, b := range m.Content {
-			if b.Kind == common.BlockImage && b.Image != nil && b.Image.Source == want {
+			if b.Kind == common.BlockImage && len(b.Images) == 1 && b.Images[0].Source == want {
 				found = true
 			}
 		}

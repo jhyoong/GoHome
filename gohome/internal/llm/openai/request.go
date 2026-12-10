@@ -226,11 +226,13 @@ func translateUserMessage(m common.Message) ([]any, error) {
 				parts = append(parts, textPart(b.Text))
 			}
 		case common.BlockImage:
-			if b.Image == nil {
+			if len(b.Images) == 0 {
 				return nil, fmt.Errorf("openai: image block without image in user message")
 			}
 			hasImage = true
-			parts = append(parts, imagePart(*b.Image))
+			for _, r := range b.Images {
+				parts = append(parts, imagePart(r))
+			}
 		default:
 			return nil, fmt.Errorf("openai: unexpected block kind %q in user message", b.Kind)
 		}

@@ -41,7 +41,7 @@ func TestImageRefBase64(t *testing.T) {
 }
 
 func TestBlockImageJSON(t *testing.T) {
-	b := Block{Kind: BlockImage, Image: &ImageRef{Path: "/x/a.png", MediaType: "image/png", Width: 1, Height: 1}}
+	b := Block{Kind: BlockImage, Images: []ImageRef{{Path: "/x/a.png", MediaType: "image/png", Width: 1, Height: 1}}}
 	data, err := json.Marshal(b)
 	if err != nil {
 		t.Fatal(err)
@@ -58,8 +58,8 @@ func TestWithoutImages(t *testing.T) {
 	msgs := []Message{
 		{Role: RoleUser, Content: []Block{
 			{Kind: BlockText, Text: "look"},
-			{Kind: BlockImage, Image: &img},
-			{Kind: BlockImage, Image: &noSrc},
+			{Kind: BlockImage, Images: []ImageRef{img}},
+			{Kind: BlockImage, Images: []ImageRef{noSrc}},
 		}},
 		{Role: RoleAssistant, Content: []Block{{Kind: BlockToolUse, ToolUseID: "t1", ToolName: "read"}}},
 		{Role: RoleTool, Content: []Block{

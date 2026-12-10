@@ -67,11 +67,11 @@ func checkImageBlocks(t *testing.T, blocks []common.Block, text string, imageDir
 	}
 	for i, src := range srcs {
 		b := blocks[i+1]
-		if b.Kind != common.BlockImage || b.Image == nil {
+		if b.Kind != common.BlockImage || len(b.Images) != 1 {
 			t.Fatalf("block %d = %+v, want an image block", i+1, b)
 		}
-		if b.Image.Source != src || filepath.Dir(b.Image.Path) != imageDir || b.Image.Width != 10 || b.Image.Height != 10 {
-			t.Errorf("block %d image = %+v, want a 10x10 copy of %s in %s", i+1, *b.Image, src, imageDir)
+		if img := b.Images[0]; img.Source != src || filepath.Dir(img.Path) != imageDir || img.Width != 10 || img.Height != 10 {
+			t.Errorf("block %d image = %+v, want a 10x10 copy of %s in %s", i+1, b.Images[0], src, imageDir)
 		}
 	}
 }
@@ -248,7 +248,7 @@ func TestEstimateTokens_CountsImages(t *testing.T) {
 	ref := common.ImageRef{Path: "/s/x-images/0123456789abcdef.jpg", MediaType: "image/jpeg", Width: 1500, Height: 750, Source: "a.jpg"}
 	text := []common.Message{textMsg(common.RoleUser, strings.Repeat("u", 400))}
 	images := []common.Message{
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockImage, Image: &ref}}},
+		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockImage, Images: []common.ImageRef{ref}}}},
 		{Role: common.RoleTool, Content: []common.Block{{Kind: common.BlockToolResult, Images: []common.ImageRef{ref}}}},
 	}
 
@@ -279,7 +279,7 @@ func TestCompact_BeforeTokensCountsImages(t *testing.T) {
 	ref := common.ImageRef{Path: "/s/x-images/0123456789abcdef.jpg", MediaType: "image/jpeg", Width: 1500, Height: 750, Source: "a.jpg"}
 	sess.History = chat("first", "reply", strings.Repeat("x", 40), "reply2", "third", "reply3", "fourth", "reply4")
 	// The third message (summarized) gets an image.
-	sess.History[2].Content = append(sess.History[2].Content, common.Block{Kind: common.BlockImage, Image: &ref})
+	sess.History[2].Content = append(sess.History[2].Content, common.Block{Kind: common.BlockImage, Images: []common.ImageRef{ref}})
 
 	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact: %v", err)
@@ -295,7 +295,7 @@ func TestTranscript_ImagePlaceholder(t *testing.T) {
 	msgs := []common.Message{
 		{Role: common.RoleUser, Content: []common.Block{
 			{Kind: common.BlockText, Text: "see /tmp/a.png"},
-			{Kind: common.BlockImage, Image: &ref},
+			{Kind: common.BlockImage, Images: []common.ImageRef{ref}},
 		}},
 		{Role: common.RoleTool, Content: []common.Block{
 			{Kind: common.BlockToolResult, ResultText: "Image: /tmp/a.png (10x10)", Images: []common.ImageRef{ref}},
@@ -350,7 +350,7 @@ func TestCompact_ImageStretchAccepted(t *testing.T) {
 	a, sess, _ := newTestAgent(t, &llmtest.Client{Turns: [][]common.StreamEvent{events}}, fe)
 	ref := common.ImageRef{Path: "/s/x-images/0123456789abcdef.jpg", MediaType: "image/jpeg", Width: 1500, Height: 750, Source: "a.png"}
 	sess.History = chat("first", "reply", "see a.png", "ok", "third", "reply3", "fourth", "reply4")
-	sess.History[2].Content = append(sess.History[2].Content, common.Block{Kind: common.BlockImage, Image: &ref})
+	sess.History[2].Content = append(sess.History[2].Content, common.Block{Kind: common.BlockImage, Images: []common.ImageRef{ref}})
 
 	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact: %v", err)

@@ -92,10 +92,10 @@ func TestEncodeUnknownType(t *testing.T) {
 // TestEncodeEvent_UserImageHasNoBytes checks that a saved user message with
 // an image holds the copy's path, never the image bytes.
 func TestEncodeEvent_UserImageHasNoBytes(t *testing.T) {
-	ref := &common.ImageRef{Path: "/s/x-images/0123456789abcdef.png", MediaType: "image/png", Width: 10, Height: 10, Source: "a.png"}
+	ref := common.ImageRef{Path: "/s/x-images/0123456789abcdef.png", MediaType: "image/png", Width: 10, Height: 10, Source: "a.png"}
 	data, err := EncodeEvent(UserMessage{Content: []common.Block{
 		{Kind: common.BlockText, Text: "see a.png"},
-		{Kind: common.BlockImage, Image: ref},
+		{Kind: common.BlockImage, Images: []common.ImageRef{ref}},
 	}})
 	if err != nil {
 		t.Fatalf("encode: %v", err)

@@ -67,7 +67,7 @@ func (r ImageRef) placeholder() string {
 func HasImages(msgs []Message) bool {
 	for _, m := range msgs {
 		for _, b := range m.Content {
-			if b.Kind == BlockImage || len(b.Images) > 0 {
+			if len(b.Images) > 0 {
 				return true
 			}
 		}
@@ -87,7 +87,7 @@ func WithoutImages(msgs []Message) []Message {
 		changed := false
 		var blocks []Block
 		for j, b := range m.Content {
-			if b.Kind != BlockImage && len(b.Images) == 0 {
+			if len(b.Images) == 0 {
 				if changed {
 					blocks = append(blocks, b)
 				}
@@ -98,11 +98,9 @@ func WithoutImages(msgs []Message) []Message {
 				blocks = append(make([]Block, 0, len(m.Content)), m.Content[:j]...)
 			}
 			if b.Kind == BlockImage {
-				text := "[image not sent]"
-				if b.Image != nil {
-					text = b.Image.placeholder()
+				for _, r := range b.Images {
+					blocks = append(blocks, Block{Kind: BlockText, Text: r.placeholder()})
 				}
-				blocks = append(blocks, Block{Kind: BlockText, Text: text})
 				continue
 			}
 			lines := make([]string, 0, len(b.Images)+1)

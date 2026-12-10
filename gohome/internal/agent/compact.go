@@ -97,9 +97,6 @@ func messageChars(msgs []common.Message) int {
 // blockImageTokens estimates the tokens of the images in b.
 func blockImageTokens(b common.Block) int {
 	n := 0
-	if b.Image != nil {
-		n += b.Image.Tokens()
-	}
 	for _, ref := range b.Images {
 		n += ref.Tokens()
 	}
@@ -360,8 +357,8 @@ func transcript(msgs []common.Message) string {
 					parts = append(parts, ref.Label())
 				}
 			case common.BlockImage:
-				if b.Image != nil {
-					parts = append(parts, b.Image.Label())
+				for _, ref := range b.Images {
+					parts = append(parts, ref.Label())
 				}
 			}
 		}
