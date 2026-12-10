@@ -54,6 +54,10 @@ func (a answer) supportsVision(model string) bool {
 	return false
 }
 
+// maxBody caps how much of an answer is read. LiteLLM's /model/info lists
+// every model and can pass 1 MiB.
+const maxBody = 8 << 20
+
 type candidate struct {
 	method, url string
 	body        []byte
@@ -87,7 +91,9 @@ func candidates(mc config.ModelConfig) []candidate {
 	}
 	models := base + "/models"
 	if mc.Wire == config.WireAnthropic {
-		models = base + "/v1/models"
+		// The Anthropic client adds /v1 itself, but a base URL may already
+		// end in it.
+		models = strings.TrimSuffix(base, "/v1") + "/v1/models"
 	}
 	showBody, _ := json.Marshal(map[string]string{"model": mc.ModelName})
 	all := []candidate{
@@ -137,7 +143,7 @@ func fetch(ctx context.Context, hc *http.Client, mc config.ModelConfig, apiKey s
 		return answer{}, &statusError{resp.StatusCode}
 	}
 	var a answer
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&a); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(&a); err != nil {
 		return answer{}, err
 	}
 	return a, nil

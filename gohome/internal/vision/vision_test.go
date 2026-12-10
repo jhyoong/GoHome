@@ -2,8 +2,11 @@ package vision
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -116,5 +119,38 @@ func TestDetect_Timeout(t *testing.T) {
 	}
 	if d := time.Since(start); d > 2*time.Second {
 		t.Fatalf("took %v", d)
+	}
+}
+
+func TestCandidates_AnthropicBaseWithV1(t *testing.T) {
+	for _, base := range []string{"http://h:4000/v1", "http://h:4000/v1/"} {
+		mc := config.ModelConfig{Wire: config.WireAnthropic, BaseURL: base, ModelName: "m"}
+		var urls []string
+		for _, c := range candidates(mc) {
+			urls = append(urls, c.url)
+			if strings.Contains(c.url, "/v1/v1") {
+				t.Errorf("base %s: candidate %s repeats /v1", base, c.url)
+			}
+		}
+		if !slices.Contains(urls, "http://h:4000/v1/models") {
+			t.Errorf("base %s: candidates %v, want http://h:4000/v1/models", base, urls)
+		}
+	}
+}
+
+func TestDetect_LargeBody(t *testing.T) {
+	// LiteLLM with many models can answer with more than 1 MiB.
+	var sb strings.Builder
+	sb.WriteString(`{"data":[`)
+	for i := 0; i < 20000; i++ {
+		fmt.Fprintf(&sb, `{"model_name":"other-%d","model_info":{"supports_vision":false,"padding":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},`, i)
+	}
+	sb.WriteString(`{"model_name":"Studio-General","model_info":{"supports_vision":true}}]}`)
+	if sb.Len() <= 1<<20 {
+		t.Fatalf("body is %d bytes, want over 1 MiB", sb.Len())
+	}
+	srv := serve(t, map[string]string{"GET /model/info": sb.String()})
+	if !detect(srv, config.WireOpenAI, "/v1", "Studio-General") {
+		t.Error("want vision detected in a body over 1 MiB")
 	}
 }
