@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 // Untrusted text (LLM replies, tool output, file contents) can carry terminal
@@ -24,7 +26,7 @@ import (
 //     of turning it into '\n') never adds lines, which keeps diff line numbers
 //     aligned and progress-bar output on one line.
 //   - Invalid UTF-8 bytes.
-//   - Bidi controls (see isBidi). They can reorder text on screen so that it
+//   - Bidi controls (see tools.IsBidiControl). They can reorder text on screen so that it
 //     reads differently from what it is ("Trojan Source").
 //
 // An unterminated sequence at the end of the text is dropped. The existing
@@ -57,7 +59,7 @@ func showControls(s string) (out string, found bool) {
 		case r < 0x20 || (r >= 0x7f && r <= 0x9f):
 			fmt.Fprintf(&b, "\\x%02x", r)
 			found = true
-		case isBidi(r):
+		case tools.IsBidiControl(r):
 			fmt.Fprintf(&b, "\\u%04x", r)
 			found = true
 		default:
@@ -66,13 +68,6 @@ func showControls(s string) (out string, found bool) {
 		i += size
 	}
 	return b.String(), found
-}
-
-// isBidi reports whether r is a bidi control: U+061C, U+200E, U+200F,
-// U+202A-U+202E or U+2066-U+2069. guard.hasControlChar keeps the same list.
-func isBidi(r rune) bool {
-	return r == 0x061c || r == 0x200e || r == 0x200f ||
-		(r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069)
 }
 
 // sanitizeStream sanitizes one chunk of streamed text. An incomplete
@@ -110,7 +105,7 @@ func sanitize(s string, final bool) (clean, rest string) {
 				return b.String(), s[i:]
 			}
 			i += n
-		case r < 0x20 || r == 0x7f || isBidi(r):
+		case r < 0x20 || r == 0x7f || tools.IsBidiControl(r):
 			i += size
 		default:
 			b.WriteString(s[i : i+size])
