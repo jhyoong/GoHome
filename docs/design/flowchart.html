@@ -307,6 +307,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   t_client[&quot;No model client configured: error&lt;br/&gt;&lt;small&gt;internal/agent.ErrNoClient&lt;/small&gt;&quot;]
   t_stream[&quot;Open the stream #40;HTTP with retries#41;&lt;br/&gt;&lt;small&gt;internal/llm/common.DoWithRetry&lt;/small&gt;&quot;]
   t_retry[&quot;Connection error, 408, 409, 429 or 5xx: retry while the model's retry policy allows #40;maxRetries, -1 means no limit#41;; other 4xx: fail&lt;br/&gt;&lt;small&gt;internal/llm/common.RetryableStatus&lt;/small&gt;&quot;]
+  t_image_rejected[&quot;Other 4xx answer to a request with images: send it once more with each image as text #40;#91;image not sent: #lt;source#gt;#93;#41;; one notice, and later requests for this model in this session send images as text #40;reset on a model switch or new session#41;&lt;br/&gt;&lt;small&gt;internal/agent.imagesRejectedNotice&lt;/small&gt;&quot;]
+  click t_image_rejected &quot;#screen-t_image_rejected&quot;
+  class t_image_rejected hasScreen
+  t_images_off[&quot;Images turned off for this model after a rejection: each image in the request is sent as text; the history keeps the images&lt;br/&gt;&lt;small&gt;internal/llm/common.WithoutImages&lt;/small&gt;&quot;]
   t_header_timeout[&quot;No response headers within headerTimeoutMs #40;default 5 min#41;: fail at once, never retried, because the server may still be working on the prompt&lt;br/&gt;&lt;small&gt;internal/llm/common.ErrHeaderTimeout&lt;/small&gt;&quot;]
   t_retry_notice[&quot;Show a retry notice and a spinner countdown #40;Retrying #40;n/max#41; in #lt;time#gt; · #lt;reason#gt;, then Sending #40;retry n/max#41; · #lt;elapsed#gt;#41;, then wait #40;Retry-After, or the fixed or exponential delay#41;; Esc cancels the wait&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.retryNotice&lt;/small&gt;&quot;]
   click t_retry_notice &quot;#screen-t_retry_notice&quot;
@@ -389,6 +393,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   r_sending --&gt; t_client
   t_client --&gt;|none| r_turn_err
   t_client --&gt;|ok| t_stream
+  t_client --&gt;|images turned off| t_images_off
+  t_images_off --&gt; t_stream
+  t_retry --&gt;|other 4xx, request has images| t_image_rejected
+  t_image_rejected --&gt;|send again once| t_stream
   t_stream --&gt;|failed attempt| t_retry
   t_stream --&gt;|no headers in time| t_header_timeout
   t_header_timeout --&gt; r_turn_err
@@ -1391,6 +1399,18 @@ Switched to session: 20261203-101500-e5f6
 <p>Agent loop · <code>internal/agent.(*Agent).Run</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 <span style="color:#11a8cd">⠋</span> Sending · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#1a1b1e;background:#d4d4d4"> </span>
+
+
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-t_image_rejected"><h2>Other 4xx answer to a request with images: send it once more with each image as text ([image not sent: &lt;source&gt;]); one notice, and later requests for this model in this session send images as text (reset on a model switch or new session)</h2>
+<p>Agent loop · <code>internal/agent.imagesRejectedNotice</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
+
+  <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">The server rejected the request with images. Images in this session are now</span>
+    <span style="color:#d7af5f">sent as text. Switch to a vision model to send images.</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 

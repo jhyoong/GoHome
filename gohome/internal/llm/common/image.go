@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // ImageRef points to a saved copy of an image. The session file stores these
@@ -45,4 +46,74 @@ func (r ImageRef) Base64() (string, error) {
 		return "", err
 	}
 	return base64.StdEncoding.EncodeToString(data), nil
+}
+
+// placeholder is the text sent in place of the image when images are not sent.
+func (r ImageRef) placeholder() string {
+	src := r.Source
+	if src == "" {
+		src = r.Path
+	}
+	return "[image not sent: " + src + "]"
+}
+
+// HasImages reports whether any message holds an image, in a user message or
+// a tool result.
+func HasImages(msgs []Message) bool {
+	for _, m := range msgs {
+		for _, b := range m.Content {
+			if b.Kind == BlockImage || len(b.Images) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// WithoutImages returns msgs with every image replaced by the text
+// "[image not sent: <source>]". A user image becomes a text block; a tool
+// result keeps its text and gets one placeholder line per image. Messages
+// without images are shared with msgs; changed messages are new copies, so
+// msgs is never changed.
+func WithoutImages(msgs []Message) []Message {
+	out := make([]Message, len(msgs))
+	for i, m := range msgs {
+		out[i] = m
+		changed := false
+		var blocks []Block
+		for j, b := range m.Content {
+			if b.Kind != BlockImage && len(b.Images) == 0 {
+				if changed {
+					blocks = append(blocks, b)
+				}
+				continue
+			}
+			if !changed {
+				changed = true
+				blocks = append(make([]Block, 0, len(m.Content)), m.Content[:j]...)
+			}
+			if b.Kind == BlockImage {
+				text := "[image not sent]"
+				if b.Image != nil {
+					text = b.Image.placeholder()
+				}
+				blocks = append(blocks, Block{Kind: BlockText, Text: text})
+				continue
+			}
+			lines := make([]string, 0, len(b.Images)+1)
+			if b.ResultText != "" {
+				lines = append(lines, b.ResultText)
+			}
+			for _, r := range b.Images {
+				lines = append(lines, r.placeholder())
+			}
+			b.ResultText = strings.Join(lines, "\n")
+			b.Images = nil
+			blocks = append(blocks, b)
+		}
+		if changed {
+			out[i].Content = blocks
+		}
+	}
+	return out
 }

@@ -614,10 +614,13 @@ gohome can send images to models that support vision. Every image is resized bef
 - **`read` tool:** when the model reads an image file, it gets the image. The same approval and whitelist rules apply as for any `read`.
 - **`--image <path>`:** attaches an image to the `--prompt` message. It can be repeated. It needs `--prompt <text>` and cannot be used with `--prompt -`. An unreadable image is a usage error (exit code 2) and nothing is sent.
 - **JSONL:** with `--prompt -`, a `user_message` can carry an `images` array of paths: `{"type":"user_message","content":"What is this?","images":["a.png"]}`. Relative paths start from the working directory. If a path cannot be read, gohome emits a warning and the whole message is skipped.
+- **Paths in headless text:** as in the TUI, an image path written in the `--prompt` text or in a JSONL `content` field is attached too. Relative paths in the text start from the project folder. A path in the text that is not an image is left alone.
 
 gohome saves the resized copy of each image next to the session file, in `sessions/<project>/<session name>-images/`. The session file stores only the path, never the image data. If a copy is deleted, resuming the session shows a warning and the model gets the text `[image missing: <path>]` instead.
 
-**Vision notice.** At startup and after a model switch, the TUI asks the endpoint whether the model supports vision (LiteLLM, oMLX, Ollama and llama.cpp are checked). If it finds no support, it shows once: `Vision support not detected for <modelName>. Images may be ignored or rejected.` This is a warning only. Images are still sent, and a server that rejects one returns an error as usual. Headless mode does not run the check.
+**Vision notice.** At startup and after a model switch, the TUI asks the endpoint whether the model supports vision (LiteLLM, oMLX, Ollama and llama.cpp are checked). If it finds no support, it shows once: `Vision support not detected for <modelName>. Images may be ignored or rejected.` This is a warning only. Images are still sent. Headless mode does not run the check.
+
+**Server rejects images.** If the server answers a request that has images with a 4xx error (for example 400 Bad Request), gohome sends the same request once more with each image replaced by the text `[image not sent: <path>]`. It shows one notice: `The server rejected the request with images. Images in this session are now sent as text. Switch to a vision model to send images.` For the rest of the session, requests to that model send the text instead of the images, so the session keeps working. This is kept in memory only: switching models or starting a new session sends images again. Timeouts, 5xx and connection errors never trigger this. If the request without images also fails, that error is shown as usual.
 
 ## Subagents
 

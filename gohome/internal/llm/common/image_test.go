@@ -51,3 +51,46 @@ func TestBlockImageJSON(t *testing.T) {
 		t.Errorf("unexpected JSON: %s", s)
 	}
 }
+
+func TestWithoutImages(t *testing.T) {
+	img := ImageRef{Path: "/copies/abc.png", Source: "shot.png", Width: 2, Height: 2}
+	noSrc := ImageRef{Path: "/copies/def.png", Width: 2, Height: 2}
+	msgs := []Message{
+		{Role: RoleUser, Content: []Block{
+			{Kind: BlockText, Text: "look"},
+			{Kind: BlockImage, Image: &img},
+			{Kind: BlockImage, Image: &noSrc},
+		}},
+		{Role: RoleAssistant, Content: []Block{{Kind: BlockToolUse, ToolUseID: "t1", ToolName: "read"}}},
+		{Role: RoleTool, Content: []Block{
+			{Kind: BlockToolResult, ToolUseID: "t1", ResultText: "Image: shot.png (2x2)", Images: []ImageRef{img}},
+			{Kind: BlockToolResult, ToolUseID: "t2", ResultText: "plain"},
+		}},
+	}
+	before, _ := json.Marshal(msgs)
+
+	got := WithoutImages(msgs)
+
+	if HasImages(got) {
+		t.Fatalf("WithoutImages left images: %+v", got)
+	}
+	user := got[0].Content
+	if len(user) != 3 || user[1].Kind != BlockText || user[1].Text != "[image not sent: shot.png]" ||
+		user[2].Kind != BlockText || user[2].Text != "[image not sent: /copies/def.png]" {
+		t.Errorf("user blocks = %+v", user)
+	}
+	res := got[2].Content[0]
+	if res.ResultText != "Image: shot.png (2x2)\n[image not sent: shot.png]" || res.Images != nil {
+		t.Errorf("tool result = %+v", res)
+	}
+	if got[2].Content[1].ResultText != "plain" {
+		t.Errorf("plain tool result changed: %+v", got[2].Content[1])
+	}
+	after, _ := json.Marshal(msgs)
+	if string(before) != string(after) {
+		t.Errorf("WithoutImages changed its input:\nbefore %s\nafter  %s", before, after)
+	}
+	if !HasImages(msgs) {
+		t.Error("HasImages(msgs) = false, want true")
+	}
+}

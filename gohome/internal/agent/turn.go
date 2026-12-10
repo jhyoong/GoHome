@@ -11,6 +11,10 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
+// imagesRejectedNotice is shown once when the server rejects a request with
+// images and later requests send text instead.
+const imagesRejectedNotice = "The server rejected the request with images. Images in this session are now sent as text. Switch to a vision model to send images."
+
 // emitTurnError reports a turn failure to the frontend so the user sees it.
 func (a *Agent) emitTurnError(sessionID string, err error) {
 	a.emit(sessionID, Event{
@@ -30,12 +34,18 @@ func (a *Agent) emitTurnError(sessionID string, err error) {
 // the stream failed. A cancelled context causes the event loop to stop early;
 // Run is responsible for wrapping that into the appropriate events/errors.
 func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *common.Usage, error) {
-	ms := a.State.ModelSettings()
+	client, ms := a.State.ClientAndModel()
 	system := a.Prompt.Text()
+	// After the server rejected images, send text placeholders instead.
+	imagesOff := a.State.ImagesOff()
+	msgs := sess.History
+	if imagesOff {
+		msgs = common.WithoutImages(msgs)
+	}
 	req := common.Request{
 		Model:           ms.Name,
 		System:          system,
-		Messages:        sess.History,
+		Messages:        msgs,
 		Tools:           a.Tools.Schemas(),
 		MaxTokens:       ms.requestMaxTokens(),
 		Thinking:        ms.Thinking,
@@ -45,7 +55,6 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *commo
 	}
 
 	start := time.Now()
-	client := a.State.Client()
 	if client == nil {
 		err := ErrNoClient
 		a.emitTurnError(sess.ID, err)
@@ -112,6 +121,20 @@ retry:
 		var err error
 		events, err = client.Stream(ctx, req)
 		if err != nil {
+			// The server refused a request with images: send it once more
+			// with text in place of the images, and keep doing so for this
+			// model. Only a 4xx answer counts; a timeout, 5xx or connection
+			// error may mean the server is still working on it (ADR-010).
+			if ctx.Err() == nil && !imagesOff && common.IsRejected(err) && common.HasImages(req.Messages) {
+				slog.Debug("agent: request with images rejected, sending text instead", "err", err)
+				imagesOff = true
+				if a.State.TurnImagesOff(ms) {
+					a.notice(sess.ID, imagesRejectedNotice)
+				}
+				req.Messages = common.WithoutImages(sess.History)
+				attempt = -1 // the retried request gets its own retries
+				continue retry
+			}
 			if ctx.Err() == nil {
 				a.emitTurnError(sess.ID, err)
 			}
