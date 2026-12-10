@@ -61,6 +61,10 @@ func dibToPNG(dib []byte) ([]byte, error) {
 		return nil, errors.New("dib: 24-bit bitfields not supported")
 	}
 
+	bytesPP := bpp / 8
+	stride := (width*bytesPP + 3) &^ 3
+	pixBytes := int64(stride) * int64(height)
+
 	// Default 32-bit layout is BGRA with the alpha byte last.
 	rMask, gMask, bMask, aMask := uint32(0xFF0000), uint32(0xFF00), uint32(0xFF), uint32(0xFF000000)
 	off := hdrSize
@@ -74,13 +78,18 @@ func dibToPNG(dib []byte) ([]byte, error) {
 			off += 12
 		} else {
 			rMask, gMask, bMask, aMask = le.Uint32(dib[40:]), le.Uint32(dib[44:]), le.Uint32(dib[48:]), le.Uint32(dib[52:])
+			// Windows also writes the three masks after a V4 or V5 header
+			// when it builds CF_DIBV5 from a bitfields CF_DIB. Skip them when
+			// they repeat the header's masks and there is room for them.
+			if int64(len(dib)) >= int64(hdrSize)+12+int64(clrUsed)*4+pixBytes &&
+				le.Uint32(dib[hdrSize:]) == rMask && le.Uint32(dib[hdrSize+4:]) == gMask && le.Uint32(dib[hdrSize+8:]) == bMask {
+				off += 12
+			}
 		}
 	}
 	off += clrUsed * 4
 
-	bytesPP := bpp / 8
-	stride := (width*bytesPP + 3) &^ 3
-	need := int64(off) + int64(stride)*int64(height)
+	need := int64(off) + pixBytes
 	if need > int64(len(dib)) {
 		return nil, errors.New("dib: pixel data truncated")
 	}

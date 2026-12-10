@@ -21,7 +21,9 @@ A review of the whole clipboard paste branch (ADR-023), commits `b5d596a..791d04
 Open items that are not code fixes:
 
 - The Windows image path has never run on a real machine. The DIB tests skip until the three clipboard samples are captured (`gohome/internal/clipboard/testdata/README.md`, row C9 in `docs/MANUAL_TESTING.md`).
+  - Update: the user captured the samples. The `.dibv5` samples from Snipping Tool and Print Screen failed the pixel check: Windows repeats the three colour masks after the 124-byte header, so the pixels were read 12 bytes early. The decoder now skips the repeated masks, and every sample test passes. All three samples also carried the registered `PNG` format, which the Windows reader prefers, so the DIB path is the fallback in practice.
 - The `gohome-full-test` skill has not been run on this branch.
+  - Update: run, all checks pass (`docs/reviews/2026-12-10-feat-clipboard-paste-live-test.md`).
 - The Linux readers have never run on a real machine (rows L1 and L2).
 
 ## Fixed in this pass
