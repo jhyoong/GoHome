@@ -375,6 +375,8 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Every compaction emits `EventCompacting`; the TUI spinner shows `Compacting · <elapsed>`.
 - No bytes / 4 estimate for servers that send no usage (follow-up 114). No compact-and-retry after a context overflow error.
 
+- Images are counted as `width * height / 750` tokens in this estimate, not bytes / 4 (ADR-022).
+
 ### Consequences
 
 - A large tool result is caught before it is sent. If it is among the last 4 messages, compaction keeps it, so the request can still be large.
@@ -589,3 +591,36 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - An allowed host with an open redirect can send a fetch to any public host without a prompt. Private and local addresses stay blocked by the tool on every hop.
 - `tools: ["web_fetch"]` keeps its old meaning, so existing whitelist files work as before.
+
+## ADR-022: Images are processed once, saved as copies, and sessions store only paths
+
+- Date: 2026-12-10
+- Status: Implemented (branch `feat/image-input`)
+- Goal: `docs/GOAL.md` item 9 (image input for models with vision)
+- Spec: `docs/superpowers/specs/2026-12-10-image-input-design.md`
+
+### Context
+
+- gohome could not send an image. Vision models need one in the TUI, from the `read` tool and from scripts.
+- The user runs local models that can be slow and gohome must stay light (goals 4 and 5). Image bytes in session files or in memory for the whole session would break that.
+
+### Decision
+
+- **One processing step.** `internal/image` decodes PNG, JPEG, GIF (first frame) and WebP, detecting the format from the content. Files over 20 MB or 50 megapixels are refused from the header, before decoding. The image is resized to at most 1568 px on the longest side and about 1.15 megapixels, and is never scaled up. Output is PNG for PNG, GIF or transparent sources, and JPEG (quality 85) otherwise.
+- **Copies, not bytes.** The copy is saved in `<session name>-images/` next to the session file, named by the first 16 hex characters of the SHA-256 of its bytes. The session JSONL stores the path, media type and size, never image bytes. Bytes are read from the copy when a request is built and are not kept in the history. A blank session removed on exit has its image folder removed too. On resume, a missing copy gives one warning and is sent as the text `[image missing: <path>]`.
+- **Entry points.** The TUI attaches each token of a message that is a path to an image (pasted, dragged or typed; quoted paths, escaped spaces, `file://` and `~` are handled). The message text stays as typed. The `read` tool returns the image when the file decodes as one. Headless uses `--image` (repeatable, only with `--prompt <text>`) and the JSONL `images` field. A bad `--image` path exits with a usage error. A bad path in JSONL emits a warning and skips the whole message. Phase 2, clipboard paste, is follow-up 158.
+- **Path detection.** A quote in a message starts a quoted path only at the start of a word and only when it is closed later. Apostrophes in normal text therefore do not stop paths from being found.
+- **Cancel.** Images are processed before the run starts, and the run's cancel is registered first, so a cancel during image processing stops the run.
+- **Wire formats.** Anthropic gets `image` blocks, also inside `tool_result` content. OpenAI tool messages cannot hold images, so after the tool messages of a turn, one user message is added with the images and the text `Image from tool result <id>: <source path>`. It is built at request time only and not written to the session. If the next history message is also a user message, the two are merged, because some servers reject two user messages in a row.
+- **Vision check.** A background goroutine at TUI startup and after each model switch asks the endpoint: LiteLLM `GET /model/info` (`supports_vision`), oMLX `GET /v1/models` (`model_type` is `vlm`), Ollama `POST /api/show` (`capabilities` has `vision`) and llama.cpp `GET /props` (`modalities.vision`). Each is tried at the host root and at the base URL, with a 5 second timeout, and stops at the first positive answer. If none is positive, one notice shows per model config per process: `Vision support not detected for <modelName>. Images may be ignored or rejected.` This is a warning only. Images are always sent, and the result is not saved. Headless mode skips the check.
+- **Compaction (extends ADR-013).** The size estimate counts each image as `width * height / 750` tokens, not bytes / 4. The "summary not shorter" check counts each image as 4 bytes per token of that estimate. The summary request sends images as text placeholders (`[image: <path> WxH]`).
+- **Subagents.** The subagent task stays text. A parent passes an image by mentioning its path, and the child reads it with `read`.
+- **Size guard.** The binary size guard is raised from 20 MB to 22 MB. Image support adds about 600 KB, mostly debug info, and the unstripped CI binaries were already near 20 MB (darwin/amd64 20,246 KB before and 20,886 KB after; windows/amd64 20,323 KB before and 20,945 KB after). Build flags are unchanged (no strip on Windows, see `AGENTS.md`).
+- Rejected: a vision setting per model (the endpoint is asked instead); storing base64 in the session; showing images in the terminal.
+
+### Consequences
+
+- Session files stay small, and resume works while the copies exist.
+- A false "not detected" notice is possible for servers that report nothing. The images are still sent.
+- JPEG EXIF orientation is not applied, so a rotated phone photo may be sent sideways (follow-up 159).
+- New dependency: `golang.org/x/image`.

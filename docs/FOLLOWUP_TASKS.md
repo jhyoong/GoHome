@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to items by number. New items take the next free number (next: 158).
+Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to items by number. New items take the next free number (next: 160).
 
 ## Safety and guard
 
@@ -47,15 +47,17 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 146. **`edit`'s CRLF retry can write `\r\r\n`.** The retry for CRLF files turns every `\n` in `new_string` into `\r\n`, even when `new_string` already has `\r\n` (`tools/edit.go:72-76`). Example: `old_string` `"a\nb"` and `new_string` `"x\r\ny"` write `x\r\r\ny`.
 147. **A lone ESC in tool output also drops the next byte.** `cleanText` (`tools/clean_text.go:57-58`) treats ESC and the byte after it as a 2-byte sequence. That byte can be a `\n`, or the first byte of a multi-byte character, whose other bytes are then dropped as invalid: `"a\x1b\nb"` becomes `"ab"`. Same cause as item 127 in the TUI sanitizer. The two sanitizers also differ on the C1 CSI byte (`0x9b`): `tools` keeps its body, the TUI removes it.
 148. **A command that ends right at its deadline is reported as timed out.** `ShellTool.Execute` checks `ctx.Err()` after `Wait` returns (`tools/shell.go:249`). A command that finished just as the deadline passed is reported as "timed out" with an error, and the folder change from a final `cd` is lost. Example: `timeout_ms: 1000` with `sleep 0.99; cd sub`.
+159. **JPEG EXIF orientation is not applied.** `internal/image` decodes the pixels as stored, so a rotated phone photo may be sent sideways. Read the orientation tag and rotate before resizing. Known limitation in ADR-022.
 
 ## CPU, RAM and responsiveness
 
 
 ## TUI
 
+158. **Clipboard image paste (image input phase 2).** Terminals cannot paste image bytes, so gohome must read the clipboard itself, with a different method on each OS: macOS `osascript`, Linux `xclip` or `wl-paste`, Windows PowerShell. The pasted image goes through the same resize-and-copy step as other images. See the spec `docs/superpowers/specs/2026-12-10-image-input-design.md`.
 54. **Multi-line paste on Windows submits only the first line.** Bubble Tea v1's Windows console input never set `Paste`, so each pasted Enter submitted. The branch is now on Bubble Tea v2. Still needs a check on Windows Terminal: pending in `docs/reviews/2026-12-07-feat-bubbletea-v2-live-test.md`.
 127. **The editor hides the character after a pasted ESC.** On Bubble Tea v2 the paste arrives complete and the editor value keeps it, but `sanitizeText` (editor draw path) drops the ESC and the next character as if they were a 2-byte escape sequence: `X<ESC>QQ Y` shows as `XQ Y`, `echo a<ESC>b tail` as `echo a tail`. Seen 2026-12-07 in tmux. Drop only the ESC, or show it as visible text like `showControls` (`\x1b`). Still to check on Windows Terminal. See `docs/reviews/2026-12-07-feat-bubbletea-v2-live-test.md`.
-129. **The windows/amd64 binary is close to the size guard.** It is about 20250 KB against the 20480 KB guard in `.github/scripts/size-guard.sh`. The Bubble Tea v2 port added about 1144 KB. Any new dependency needs a decision first.
+129. **The windows/amd64 binary is close to the size guard.** It was about 20250 KB against a 20480 KB guard; image input (ADR-022) raised the guard to 22528 KB and the binary to about 20945 KB in `.github/scripts/size-guard.sh`. The Bubble Tea v2 port added about 1144 KB. Any new dependency needs a decision first.
 130. **Ctrl+Backspace on Windows Terminal opens help.** It sends 0x08, which Bubble Tea v2 reads as ctrl+h and the editor treats as help. Bubble Tea v1 treated it as Backspace.
 131. **A skin-tone emoji can vanish in tmux at a narrow width.** In tmux (60 columns wide, resized to 14), the editor line `abcd`+family+`ef `+thumbs-up with skin tone+` `+flag showed no thumbs-up, though `Editor.Render` returns it. The border stayed straight. Likely the Bubble Tea v2 renderer or tmux measures the cluster differently from `uniseg`. Check in iTerm2 and with the renderer.
 149. **The context warning never clears and always says "80%".** `contextNotice` (`tui/model_agent.go:505-517`) is set once and never reset, so after auto-compaction or `/new` the line still reads "Context 80% full -- consider /new...". The text says "80%" even when the warn threshold in settings is different. A subagent's usage also sets it, and it shows in the main view.
@@ -103,6 +105,6 @@ Not planned. Kept from the old `gohome/FUTURE.md`.
 - Export a session as Markdown.
 - A whitelist for each subagent.
 - An approval audit log (what was allowed or denied, and by which rule).
-- Show images in the terminal (sixel or kitty protocol). Relates to GOAL.md item 9.
+- Show images in the terminal (sixel or kitty protocol). Relates to GOAL.md item 9. Image input is done (ADR-022); this is only about showing them.
 - Fuzz tests and benchmarks for the SSE parsers.
 - Click to focus with the mouse.
