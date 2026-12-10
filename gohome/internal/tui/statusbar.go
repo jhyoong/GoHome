@@ -73,15 +73,15 @@ func (m *Model) statusBar() string {
 		pct = min(int(float64(used)/float64(total)*100), 100)
 	}
 
-	project := cmp.Or(m.projectDir, m.focused)
+	project := m.focused
+	if m.cwd != "" {
+		project = filepath.Base(m.cwd)
+	}
 	if m.gitBranch != "" {
 		project += " (" + m.gitBranch + ")"
 	}
 
-	cwdDisplay := ""
-	if m.cwd != "" {
-		cwdDisplay = shortenPath(m.cwd, m.homeDir)
-	}
+	cwdDisplay := shortenPath(m.cwd, m.homeDir)
 
 	tokens := fmt.Sprintf("%s %s/%s (%d%%)", bar, formatTokens(used), formatTokens(total), pct)
 	tags := ""

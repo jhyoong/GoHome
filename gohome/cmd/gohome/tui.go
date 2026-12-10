@@ -61,12 +61,9 @@ func runTUI(a *app, yolo, auto bool) int {
 	m.SetAutoCallback(g.SetAuto)
 
 	settings := a.settings
-	m.SetContextThresholds(settings.ContextWarnPct, settings.ContextCritPct)
-	m.SetRenderThrottleMs(settings.RenderThrottleMs)
 	m.SetSettings(settings)
 	m.SetTheme(settings.Theme)
 	m.SetGitBranch(gitBranch(a.cwd))
-	m.SetProjectDir(filepath.Base(a.cwd))
 	m.SetCWD(a.cwd)
 	m.SetHomeDir(a.userHome)
 	clipDir := filepath.Join(a.home, clipboard.DirName)

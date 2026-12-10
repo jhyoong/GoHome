@@ -326,7 +326,6 @@ func TestSnapshots(t *testing.T) {
 	// "← back" hint stays visible.
 	t.Run("status_bar_narrow_child", func(t *testing.T) {
 		m := newSized()
-		m.SetProjectDir("GoHome")
 		m.SetGitBranch("feat/ui-ux-refresh")
 		m.SetHomeDir("/Users/dev")
 		m.SetCWD("/Users/dev/projects/GoHome")
