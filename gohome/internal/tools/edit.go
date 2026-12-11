@@ -71,7 +71,7 @@ func (et EditTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 	if count == 0 && strings.Contains(content, "\r\n") &&
 		strings.Contains(oldStr, "\n") && !strings.Contains(oldStr, "\r\n") {
 		oldStr = strings.ReplaceAll(oldStr, "\n", "\r\n")
-		newStr = strings.ReplaceAll(newStr, "\n", "\r\n")
+		newStr = strings.ReplaceAll(strings.ReplaceAll(newStr, "\r\n", "\n"), "\n", "\r\n")
 		count = strings.Count(content, oldStr)
 	}
 

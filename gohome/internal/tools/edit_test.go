@@ -191,6 +191,23 @@ func TestEdit_CRLFRetryRespectsUniqueness(t *testing.T) {
 	}
 }
 
+func TestEdit_CRLFRetryNewStringWithCRLF(t *testing.T) {
+	path := mustWriteTemp(t, "a\r\nb\r\n")
+
+	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
+		"path":       path,
+		"old_string": "a\nb",
+		"new_string": "x\r\ny",
+	})
+	if res.IsError {
+		t.Fatalf("unexpected IsError: %s", res.Content)
+	}
+	got, _ := os.ReadFile(path)
+	if want := "x\r\ny\r\n"; string(got) != want {
+		t.Errorf("got %q, want %q", string(got), want)
+	}
+}
+
 func TestEdit_LFFileUnaffected(t *testing.T) {
 	path := mustWriteTemp(t, "line1\nline2\nline3\n")
 
