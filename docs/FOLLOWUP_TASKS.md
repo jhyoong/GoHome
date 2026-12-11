@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to items by number. New items take the next free number (next: 166).
+Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to items by number. New items take the next free number (next: 167).
 
 ## Safety and guard
 
@@ -77,6 +77,7 @@ Open items, grouped by area. Each item keeps its number; `docs/TODO` refers to i
 
 ## Structure and CI
 
+166. **govulncheck reports three net/http findings.** GO-2026-7049, GO-2026-7051 and GO-2026-7052 are found in `net/http` of Go 1.26.11 (fixed in 1.26.12), and the last two also in `golang.org/x/net` v0.63.0 (fixed in v0.64.0). `main` and `refactor/simplify-2` report the same, so CI's govulncheck check is expected to fail until the `go` line in `go.mod` and x/net are raised. Found in the live test `docs/reviews/2026-12-11-refactor-simplify-2-live-test.md`.
 116. **Windows Defender: steps not yet taken.** The README covers the exclusion workaround and the no-strip rule. Not done: Authenticode code signing, and submitting the binary to Microsoft as a false positive. Switching the Windows shell to `cmd.exe` was also listed, but conflicts with ADR-016. (The `versioninfo.json` bump is now a documented release step in AGENTS.md.)
 153. **A TUI startup error leaves a blank session file.** `runTUI` returns early (`cmd/gohome/tui.go:53-66`) after `newApp` has created the session file, which skips `session_end`, `closeWriter` and `removeBlank`. Example: `"autoMode": {"model": "typo"}` is not checked at load, so every TUI start fails and leaves a blank file. Headless mode uses a `defer` and is not affected.
 154. **`pages.yml` still deploys from the `docs/flowchart` branch.** The workflow triggers on that branch (`.github/workflows/pages.yml:9`), which was squash-merged in #73 and is stale. A push to it would deploy old docs over `main`'s.

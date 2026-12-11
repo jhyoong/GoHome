@@ -31,4 +31,4 @@ Plan and findings: `docs/reviews/2026-12-11-simplify-review.md` (branch `refacto
 - [x] Step 4: wasted work. Image bytes encoded once per request (moves the anchor `t_image`), one session listing in `/resume`, one `summaryFor`, vision probe skip and cancel. The optional low-value items were skipped.
 - [x] Step 5: small items.
 - [x] Step 6: one `imagetest` package for test PNGs.
-- [ ] Live test of the branch with the `gohome-full-test` skill.
+- [x] Live test of the branch with the `gohome-full-test` skill: `docs/reviews/2026-12-11-refactor-simplify-2-live-test.md`. Windows and Linux clipboard paste still need a manual check.
