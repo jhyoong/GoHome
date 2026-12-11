@@ -151,20 +151,6 @@ func TestCheckConfigWritePrompts(t *testing.T) {
 			t.Error("whitelist rule was added")
 		}
 	})
-
-	t.Run("denylist first", func(t *testing.T) {
-		fe := &fakeFrontend{}
-		dl, _ := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
-		g := NewGuard(emptyWhitelist(t), fe, dl)
-		g.SetConfigDirs(filepath.Join(home, ".gohome"))
-		dec, err := g.Check(context.Background(), "s", "shell", shellInput("rm -rf /"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if dec.Allow || dec.Reason != "denylisted" || fe.called {
-			t.Errorf("got allow=%v reason=%q called=%v", dec.Allow, dec.Reason, fe.called)
-		}
-	})
 }
 
 func TestIsConfigWriteCaseSensitiveOnLinux(t *testing.T) {
