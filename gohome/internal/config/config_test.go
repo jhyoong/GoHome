@@ -41,6 +41,9 @@ func boolp(b bool) *bool    { return &b }
 
 // modelWith returns a settings file with one model "m" on the given wire and
 // extra raw JSON fields added to the entry.
+// fastModel is a minimal valid model config object.
+const fastModel = `{"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 1000}`
+
 func modelWith(wire, extra string) string {
 	return fmt.Sprintf(`{"modelConfig": {"m": {"wire": %q, "baseURL": "http://x", "modelName": "m", "contextWindow": 1000%s}}}`, wire, extra)
 }
@@ -211,11 +214,18 @@ func TestLoad_Merge(t *testing.T) {
 			func(s *Settings) {
 				s.WebSearch = &WebSearchConfig{Backend: "searxng", BaseURL: "http://10.0.0.2:8080", MaxResults: 3}
 			}},
-		{"autoMode from the global file only", `{"autoMode": {"model": "fast"}}`, `{}`,
-			func(s *Settings) { s.AutoMode = &AutoModeConfig{Model: "fast"} }},
+		{"autoMode from the global file only", `{"modelConfig": {"fast": ` + fastModel + `}, "autoMode": {"model": "fast"}}`, `{}`,
+			func(s *Settings) {
+				s.ModelConfig["fast"] = mc("http://x", "m", 1000, WireOpenAI)
+				s.AutoMode = &AutoModeConfig{Model: "fast"}
+			}},
 		{"project autoMode overrides global",
-			`{"autoMode": {"model": "fast"}}`, `{"autoMode": {"model": "local"}}`,
-			func(s *Settings) { s.AutoMode = &AutoModeConfig{Model: "local"} }},
+			`{"modelConfig": {"fast": ` + fastModel + `, "local": ` + fastModel + `}, "autoMode": {"model": "fast"}}`, `{"autoMode": {"model": "local"}}`,
+			func(s *Settings) {
+				s.ModelConfig["fast"] = mc("http://x", "m", 1000, WireOpenAI)
+				s.ModelConfig["local"] = mc("http://x", "m", 1000, WireOpenAI)
+				s.AutoMode = &AutoModeConfig{Model: "local"}
+			}},
 		{"autoMode limits load",
 			`{"autoMode": {"maxTokens": 4096, "timeoutMs": 120000}}`, `{}`,
 			func(s *Settings) { s.AutoMode = &AutoModeConfig{MaxTokens: 4096, TimeoutMs: 120000} }},
@@ -319,6 +329,7 @@ func TestLoad_Errors(t *testing.T) {
 			`model config "m": chatTemplateEnableThinking applies only to the openai wire`},
 		{"contextWindow required", `{"modelConfig": {"a": {"wire": "openai", "baseURL": "http://g", "modelName": "m"}}}`, ``,
 			`"a": contextWindow is required`},
+		{"unknown autoMode model", `{"autoMode": {"model": "typo"}}`, ``, `autoMode.model "typo" is not a model config`},
 		{"unknown autoCompactMode", `{"autoCompactMode": "percent"}`, ``, "autoCompactMode"},
 	}
 	for _, c := range cases {
@@ -371,9 +382,9 @@ func TestLoadAnnotated(t *testing.T) {
 		{"webSearch from project", `{}`,
 			`{"webSearch": {"backend": "searxng", "baseURL": "http://10.0.0.2:8080"}}`,
 			map[string]Source{"webSearch": SourceProject}, nil},
-		{"autoMode from global", `{"autoMode": {"model": "fast"}}`, ``,
+		{"autoMode from global", `{"modelConfig": {"fast": ` + m + `}, "autoMode": {"model": "fast"}}`, ``,
 			map[string]Source{"autoMode": SourceGlobal}, nil},
-		{"autoMode project replaces global", `{"autoMode": {"model": "fast"}}`, `{"autoMode": {"model": "local"}}`,
+		{"autoMode project replaces global", `{"modelConfig": {"fast": ` + m + `, "local": ` + m + `}, "autoMode": {"model": "fast"}}`, `{"autoMode": {"model": "local"}}`,
 			map[string]Source{"autoMode": SourceProject}, nil},
 		{"partial project block",
 			`{"shellTimeoutMs": 5000, "modelConfig": {"a": ` + m + `, "b": ` + m + `}}`,

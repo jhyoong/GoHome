@@ -435,6 +435,11 @@ func (s Settings) validate() error {
 		return fmt.Errorf("autoMode.maxClassifierRetries %d is not valid (use 0 or more)", n)
 	}
 	if s.AutoMode != nil {
+		if m := s.AutoMode.Model; m != "" {
+			if _, ok := s.ModelConfig[m]; !ok {
+				return fmt.Errorf("autoMode.model %q is not a model config", m)
+			}
+		}
 		for _, f := range []struct {
 			field string
 			v     int

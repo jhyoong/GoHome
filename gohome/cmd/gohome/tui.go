@@ -54,6 +54,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	// Auto mode classifier. Set even when --auto is off, so /auto works.
 	if err := setupClassifier(g, a.settings, state, a.cwd); err != nil {
 		fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
+		a.finish("error", os.Stderr)
 		return exitError
 	}
 	g.SetAuto(auto)
