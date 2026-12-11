@@ -17,9 +17,12 @@ import (
 // Removed:
 //   - ESC sequences: CSI (ESC [ ... final byte), OSC/DCS/SOS/PM/APC
 //     (ESC ] / ESC P / ESC X / ESC ^ / ESC _ ... ended by BEL or ST),
-//     and a lone ESC. A short sequence such as ESC c is not matched: only the
-//     ESC is dropped and the next character stays, so a pasted ESC cannot
-//     hide text and the editor cursor stays in step with the text.
+//     and short ESC sequences (ESC, optional 0x20-0x2F bytes, final byte). If
+//     the byte after ESC or the intermediates is not printable ASCII, only
+//     the ESC is dropped.
+//
+// Editor text uses sanitizeEditorText instead: only the ESC is dropped, so a
+// pasted ESC cannot hide the characters after it.
 //   - 8-bit C1 controls U+0080-U+009F. C1 CSI (U+009B) and the C1 string
 //     introducers (U+0090, U+0098, U+009D, U+009E, U+009F) are removed with
 //     their bodies.
@@ -37,7 +40,16 @@ import (
 // sanitizeText returns s with all terminal control sequences and control
 // characters removed except newline and tab.
 func sanitizeText(s string) string {
-	clean, _ := sanitize(s, true)
+	clean, _ := sanitize(s, true, false)
+	return clean
+}
+
+// sanitizeEditorText is sanitizeText for the editor's own text. It drops only
+// the ESC of a short sequence and keeps the next character, so the cursor and
+// the widths stay in step with the editor value. CSI and string sequences are
+// still removed whole.
+func sanitizeEditorText(s string) string {
+	clean, _ := sanitize(s, true, true)
 	return clean
 }
 
@@ -77,13 +89,14 @@ func showControls(s string) (out string, found bool) {
 // being dropped, so the caller can prepend it to the next chunk. This keeps
 // a sequence split across two chunks from leaking its tail as plain text.
 func sanitizeStream(s string) (clean, rest string) {
-	return sanitize(s, false)
+	return sanitize(s, false, false)
 }
 
 // sanitize does the work for sanitizeText and sanitizeStream. When final is
 // true an incomplete trailing sequence is dropped; otherwise it is returned
-// as rest.
-func sanitize(s string, final bool) (clean, rest string) {
+// as rest. When escAlone is set, a short escape sequence is not matched: only
+// its ESC is dropped.
+func sanitize(s string, final, escAlone bool) (clean, rest string) {
 	var b strings.Builder
 	b.Grow(len(s))
 	i := 0
@@ -99,7 +112,7 @@ func sanitize(s string, final bool) (clean, rest string) {
 			b.WriteRune(r)
 			i += size
 		case r == 0x1b || (r >= 0x80 && r <= 0x9f):
-			n, ok := escapeLen(s[i:])
+			n, ok := escapeLen(s[i:], escAlone)
 			if !ok {
 				if final {
 					return b.String(), ""
@@ -120,20 +133,37 @@ func sanitize(s string, final bool) (clean, rest string) {
 // escapeLen returns the byte length of the escape sequence at the start of
 // s, which begins with ESC or a C1 control. ok is false when the sequence is
 // not finished before the end of s.
-func escapeLen(s string) (n int, ok bool) {
+func escapeLen(s string, escAlone bool) (n int, ok bool) {
 	if s[0] == 0x1b {
 		if len(s) < 2 {
 			return 0, false
 		}
-		switch s[1] {
-		case '[':
+		c := s[1]
+		switch {
+		case c == '[':
 			return csiLen(s, 2)
-		case ']', 'P', 'X', '^', '_':
+		case c == ']' || c == 'P' || c == 'X' || c == '^' || c == '_':
 			return stringSeqLen(s, 2)
-		default:
-			// Any other ESC is dropped alone. The next character is kept,
-			// so pasted text such as "a<ESC>b" loses only the ESC.
+		case escAlone:
+			// Editor text: drop only the ESC and keep the next character,
+			// so the cursor and widths stay in step with the editor value.
 			return 1, true
+		case c >= 0x20 && c <= 0x2f:
+			j := 2
+			for j < len(s) && s[j] >= 0x20 && s[j] <= 0x2f {
+				j++
+			}
+			if j == len(s) {
+				return 0, false
+			}
+			if s[j] >= 0x30 && s[j] <= 0x7e {
+				return j + 1, true
+			}
+			return 1, true // not printable ASCII: drop only the ESC
+		case c >= 0x30 && c <= 0x7e:
+			return 2, true
+		default:
+			return 1, true // ESC before a control or non-ASCII: drop the ESC
 		}
 	}
 	r, size := utf8.DecodeRuneInString(s)
