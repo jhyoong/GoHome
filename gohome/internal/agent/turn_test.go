@@ -18,11 +18,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// fixedRetry returns a fixed-mode policy with n retries and wait d.
-func fixedRetry(n int, d time.Duration) common.RetryPolicy {
-	return common.RetryPolicy{Mode: common.RetryModeFixed, MaxRetries: n, Base: d}
-}
-
 // newTestAgent creates a minimal Agent wired to a temp session file.
 // NOTE: Guard is left nil. This is only safe for Turn-only tests where
 // no tool dispatching occurs (Run/dispatchTool would panic on a nil Guard).
@@ -442,21 +437,6 @@ func TestTurn_EmptyThinkingWithoutSignatureSkipped(t *testing.T) {
 	}
 }
 
-func TestTurn_OverloadedNoLimit(t *testing.T) {
-	var seqs [][]common.StreamEvent
-	for range 10 {
-		seqs = append(seqs, []common.StreamEvent{{Kind: common.EventError, Err: errOverloadedBusy}})
-	}
-	seqs = append(seqs, []common.StreamEvent{{Kind: common.EventTurnDone, StopReason: "end_turn"}})
-	client := &llmtest.Client{Turns: seqs, Retry: fixedRetry(-1, 0)}
-	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
-
-	stop, _, err := a.Turn(context.Background(), sess)
-	if err != nil || stop != "end_turn" || len(client.Requests()) != 11 {
-		t.Fatalf("stop=%q err=%v calls=%d, want end_turn after 11 calls", stop, err, len(client.Requests()))
-	}
-}
-
 func TestRetryNoticeText(t *testing.T) {
 	long := strings.Repeat("x", 300)
 	cases := []struct {
@@ -471,20 +451,5 @@ func TestRetryNoticeText(t *testing.T) {
 		if got := retryNoticeText(c.info); got != c.want {
 			t.Errorf("retryNoticeText(%+v) = %q, want %q", c.info, got, c.want)
 		}
-	}
-}
-
-func TestTurn_OverloadedRetryStopsOnCancel(t *testing.T) {
-	client := &llmtest.Client{Turns: [][]common.StreamEvent{
-		{{Kind: common.EventError, Err: errOverloadedBusy}},
-	}}
-	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
-	client.Retry = fixedRetry(1, time.Hour)
-	ctx, cancel := context.WithCancel(context.Background())
-	time.AfterFunc(20*time.Millisecond, cancel)
-
-	_, _, err := a.Turn(ctx, sess)
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("err = %v, want context.Canceled", err)
 	}
 }

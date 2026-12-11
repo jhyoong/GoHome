@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -238,6 +239,52 @@ func TestClassifyOpenAIThinkingOffFlag(t *testing.T) {
 	}
 	if got := string(body["max_tokens"]); got != "2048" {
 		t.Errorf("max_tokens = %s, want 2048", got)
+	}
+}
+
+// safeStream is a complete OpenAI stream with a safe verdict.
+const safeStream = `data: {"choices":[{"index":0,"delta":{"content":"{\"verdict\":\"safe\",\"reason\":\"ok\"}"},"finish_reason":"stop"}]}` + "\n\ndata: [DONE]\n\n"
+
+// scriptServer answers request n with bodies[n-1], or the last body once
+// they run out. It counts requests.
+func scriptServer(t *testing.T, count *int32, bodies ...string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := int(atomic.AddInt32(count, 1))
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, bodies[min(n, len(bodies))-1])
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// TestClassifyRetriesEarlyStreamFailure runs the classifier against a real
+// client and a server whose first stream ends before any content: the
+// request is sent again within autoMode.maxClassifierRetries.
+func TestClassifyRetriesEarlyStreamFailure(t *testing.T) {
+	var count int32
+	srv := scriptServer(t, &count, "", safeStream)
+	client := openai.New(config.ModelConfig{BaseURL: srv.URL, ModelName: "small"}, "", common.RetryPolicy{Mode: common.RetryModeFixed})
+	c := New(func() (common.Client, string) { return client, "small" }, "/r", Options{MaxRetries: 1})
+	v, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"}))
+	if err != nil || !v.Safe {
+		t.Fatalf("got %+v, %v; want safe", v, err)
+	}
+	if n := atomic.LoadInt32(&count); n != 2 {
+		t.Errorf("requests = %d, want 2", n)
+	}
+}
+
+// TestClassifyCutOffStreamIsError checks that a reply cut off before the
+// stream ended is an error, even when the text so far holds a verdict.
+func TestClassifyCutOffStreamIsError(t *testing.T) {
+	var count int32
+	cut := `data: {"choices":[{"index":0,"delta":{"content":"{\"verdict\":\"safe\",\"reason\":\"ok\"}"}}]}` + "\n\n"
+	srv := scriptServer(t, &count, cut)
+	client := openai.New(config.ModelConfig{BaseURL: srv.URL, ModelName: "small"}, "", common.RetryPolicy{})
+	c := New(func() (common.Client, string) { return client, "small" }, "/r", Options{})
+	if v, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"})); !errors.Is(err, common.ErrStreamEndedEarly) {
+		t.Fatalf("got %+v, %v; want ErrStreamEndedEarly", v, err)
 	}
 }
 

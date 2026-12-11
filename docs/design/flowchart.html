@@ -274,7 +274,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_slash --&gt; ui_cancel
   ui_slash --&gt; ui_clear_queue
   ui_slash --&gt; ui_compact
-  r_compact__to[&quot;-#gt; Agent loop: Compact #40;spinner: Compacting · #lt;elapsed#gt;#41;: summarize older messages, keep the first 2 and last 4&quot;]
+  r_compact__to[&quot;-#gt; Agent loop: Compact #40;spinner: Compacting · #lt;elapsed#gt;#41;: summarize older messages, keep the first 2 and last 4; the request is retried like a reply, with retry notices&quot;]
   click r_compact__to &quot;#area-agent_loop&quot;
   class r_compact__to ext
   ui_compact --&gt; r_compact__to
@@ -338,7 +338,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   t_toolcall[&quot;Tool call complete: shown as pending; invalid JSON is marked&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
   click t_toolcall &quot;#screen-t_toolcall&quot;
   class t_toolcall hasScreen
-  t_early_retry[&quot;Overloaded or transient server error, or stream ended early, before anything was shown: retry the turn while the retry policy allows #40;both wires#41;&lt;br/&gt;&lt;small&gt;internal/llm/common.RetryableStreamError&lt;/small&gt;&quot;]
+  t_early_retry[&quot;Overloaded or transient server error, or stream ended early, before the first stream event: the client sends the request again while the retry policy allows; HTTP and stream retries share one count #40;both wires; replies, compaction and the classifier#41;&lt;br/&gt;&lt;small&gt;internal/llm/common.RetryableStreamError&lt;/small&gt;&quot;]
   t_idle[&quot;No bytes for idleTimeoutMs #40;default 5 min#41;: idle timeout error, never retried&lt;br/&gt;&lt;small&gt;internal/llm/common.ErrStreamIdle&lt;/small&gt;&quot;]
   t_error[&quot;Stream error: shown, the run fails&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
   click t_error &quot;#screen-t_error&quot;
@@ -356,7 +356,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class r_cancelled hasScreen
   r_estimate[&quot;Before each request: estimate its size #40;last reported usage + new bytes / 4; whole history / 4 after a compaction or resume; each image counts width * height / 750#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.estimateTokens&lt;/small&gt;&quot;]
   r_compact_q[&quot;Estimate over the threshold #40;percentage or leftover#41;?&lt;br/&gt;&lt;small&gt;internal/agent.#40;CompactConfig#41;.shouldCompact&lt;/small&gt;&quot;]
-  r_compact[&quot;Compact #40;spinner: Compacting · #lt;elapsed#gt;#41;: summarize older messages, keep the first 2 and last 4&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
+  r_compact[&quot;Compact #40;spinner: Compacting · #lt;elapsed#gt;#41;: summarize older messages, keep the first 2 and last 4; the request is retried like a reply, with retry notices&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
   click r_compact &quot;#screen-r_compact&quot;
   class r_compact hasScreen
   r_compact_skip[&quot;Too few messages, or summary rejected: skipped #40;notice on reject; /compact also says 'Nothing to compact'#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
@@ -672,7 +672,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_whitelist[&quot;Whitelist allows #40;shell rule, tool name or web_fetch host#41;? allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Whitelist#41;.Allows&lt;/small&gt;&quot;]
   g_auto[&quot;Auto mode on?&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.Auto&lt;/small&gt;&quot;]
   g_auto_skip[&quot;Tool on the skip list #40;read-only tools and subagent#41;: allow as auto_safe without asking the classifier&lt;br/&gt;&lt;small&gt;internal/guard.autoSkipTools&lt;/small&gt;&quot;]
-  g_classify[&quot;Classifier verdict #40;request retried at most autoMode.maxClassifierRetries times, limited by autoMode.maxTokens and autoMode.timeoutMs; verdict matched case-insensitively#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
+  g_classify[&quot;Classifier verdict #40;request retried at most autoMode.maxClassifierRetries times, HTTP and early stream failures together, limited by autoMode.maxTokens and autoMode.timeoutMs; verdict matched case-insensitively#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
   g_auto_recheck[&quot;Auto mode still on after the classifier? If /auto turned it off, ignore the verdict and use the normal prompt; if /yolo turned it off, allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
   g_auto_safe[&quot;Safe: allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
   g_auto_flagged[&quot;Dangerous: prompt shows #quot;Classifier: #lt;reason#gt;#quot; below the command, with no suggested pattern&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
@@ -1538,7 +1538,7 @@ Cancelled
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-r_compact"><h2>Compact (spinner: Compacting · &lt;elapsed&gt;): summarize older messages, keep the first 2 and last 4</h2>
+<section id="screen-r_compact"><h2>Compact (spinner: Compacting · &lt;elapsed&gt;): summarize older messages, keep the first 2 and last 4; the request is retried like a reply, with retry notices</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).compact</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 

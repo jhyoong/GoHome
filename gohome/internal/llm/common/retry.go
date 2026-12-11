@@ -24,11 +24,6 @@ var (
 	sleepFn  = sleepCtx
 )
 
-// Sleep waits for d or until ctx is done.
-func Sleep(ctx context.Context, d time.Duration) error {
-	return sleepFn(ctx, d)
-}
-
 // defaultJitter returns a random delay in [d, 1.5d).
 func defaultJitter(d time.Duration) time.Duration {
 	if d <= 0 {
@@ -159,18 +154,26 @@ func RetryPolicyOf(c Client) RetryPolicy {
 // retry it calls onRetry (when not nil), then waits for the Retry-After delay
 // if the server sent one, otherwise for the policy delay. Retry applies only
 // to getting a response; a stream that fails after the body is handed back is
-// not retried here (see RetryableStreamError).
+// not retried here (StreamRequest retries it; see RetryableStreamError).
 func DoWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRetry func(RetryInfo), buildReq func() (*http.Request, error)) (*http.Response, error) {
+	resp, _, err := doWithRetry(ctx, hc, policy, onRetry, 0, buildReq)
+	return resp, err
+}
+
+// doWithRetry is DoWithRetry for a request that has already used retries of
+// its policy's retries. It returns the number used when it ends, so
+// StreamRequest can count HTTP and stream retries together.
+func doWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRetry func(RetryInfo), retries int, buildReq func() (*http.Request, error)) (*http.Response, int, error) {
 	var lastErr error
 
-	for attempt := 0; ; attempt++ {
+	for ; ; retries++ {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return nil, retries, ctx.Err()
 		}
 
 		req, err := buildReq()
 		if err != nil {
-			return nil, err
+			return nil, retries, err
 		}
 
 		resp, err := hc.Do(req)
@@ -181,12 +184,12 @@ func DoWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRet
 		case err != nil:
 			// Connection-level error: retry unless the context is done.
 			if ctx.Err() != nil {
-				return nil, ctx.Err()
+				return nil, retries, ctx.Err()
 			}
 			if hte := headerTimeoutError(hc, err); hte != nil {
-				return nil, hte
+				return nil, retries, hte
 			}
-			lastErr = fmt.Errorf("attempt %d: %w", attempt+1, err)
+			lastErr = fmt.Errorf("attempt %d: %w", retries+1, err)
 		case RetryableStatus(resp.StatusCode):
 			// Drain a capped amount of the body and close it before retrying.
 			body, _ := io.ReadAll(io.LimitReader(resp.Body, MaxErrorBody))
@@ -195,21 +198,21 @@ func DoWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRet
 			retryAfter, hasRetryAfter = parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())
 		default:
 			// 2xx or a non-retryable 4xx: the caller handles it.
-			return resp, nil
+			return resp, retries, nil
 		}
 
-		if !policy.Allows(attempt) {
-			return nil, lastErr
+		if !policy.Allows(retries) {
+			return nil, retries, lastErr
 		}
 		delay := retryAfter
 		if !hasRetryAfter {
-			delay = policy.Delay(attempt)
+			delay = policy.Delay(retries)
 		}
 		if onRetry != nil {
-			onRetry(RetryInfo{Retry: attempt + 1, MaxRetries: policy.MaxRetries, Delay: delay, Err: lastErr})
+			onRetry(RetryInfo{Retry: retries + 1, MaxRetries: policy.MaxRetries, Delay: delay, Err: lastErr})
 		}
 		if err := sleepFn(ctx, delay); err != nil {
-			return nil, err
+			return nil, retries + 1, err
 		}
 	}
 }
