@@ -91,6 +91,32 @@ func TestOpenSession_ByID(t *testing.T) {
 	}
 }
 
+func TestOpenSession_ByFileName(t *testing.T) {
+	home, cwd := t.TempDir(), "/home/user/proj"
+	writeTestSessions(t, home, cwd)
+	listings, err := session.List(home, cwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var name string
+	for _, l := range listings {
+		if l.ID == "old1" {
+			name = strings.TrimSuffix(filepath.Base(l.Path), ".jsonl")
+		}
+	}
+	if name == "" || name == "old1" {
+		t.Fatalf("file name = %q, want date and ID", name)
+	}
+	a := &app{home: home, cwd: cwd, created: &createdFiles{}}
+	if err := a.openSession(openOptions{id: name, silent: true}, io.Discard); err != nil {
+		t.Fatalf("openSession: %v", err)
+	}
+	t.Cleanup(func() { _ = a.writer.Close() })
+	if a.sess.ID != "old1" || !a.resumed {
+		t.Errorf("session = %s, resumed = %v, want old1 resumed", a.sess.ID, a.resumed)
+	}
+}
+
 func TestOpenSession_UnknownIDIsAnError(t *testing.T) {
 	home, cwd := t.TempDir(), "/home/user/proj"
 	writeTestSessions(t, home, cwd)

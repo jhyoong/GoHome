@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
@@ -230,20 +231,20 @@ func (a *app) openSession(o openOptions, stderr io.Writer) error {
 	return nil
 }
 
-// loadSessionByID loads the top-level session with this ID (the ID that
-// /resume shows) from the sessions of cwd. Subagent sessions are not found.
+// loadSessionByID loads the top-level session of cwd with this ID, or with this
+// file name without ".jsonl" (YYYY-MM-DD-<id>). Subagent sessions are not found.
 func loadSessionByID(home, cwd, id string) (*session.Session, string, error) {
 	listings, err := session.List(home, cwd)
 	if err != nil {
 		return nil, "", err
 	}
 	for _, l := range listings {
-		if l.ID == id {
+		if l.ID == id || strings.TrimSuffix(filepath.Base(l.Path), ".jsonl") == id {
 			sess, err := session.Load(l.Path)
 			return sess, l.Path, err
 		}
 	}
-	return nil, "", fmt.Errorf("no session %q for this folder (IDs are shown by /resume)", id)
+	return nil, "", fmt.Errorf("no session %q for this folder (use the session ID or the file name in the sessions folder)", id)
 }
 
 // startState makes the agent state that owns the session and its writer, and
