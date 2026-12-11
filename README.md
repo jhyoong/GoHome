@@ -63,13 +63,17 @@ go build -ldflags "-X main.version=v0.5.0" -o bin/gohome ./gohome/cmd/gohome
 
 ### CLI flags
 
+gohome takes flags only. An extra argument prints the usage and exits with code 2.
+
 | Flag | Description |
 |---|---|
 | `--model <name>` | Select a configured model config by name |
 | `--yolo` | Start with all approval prompts disabled. With `--prompt`, shorthand for `--approve=yolo` |
 | `--auto` | Start in auto mode: an LLM classifier allows safe tool calls and prompts only for destructive ones. Cannot be combined with `--yolo` or `--prompt` (use `--approve=auto` for headless runs) |
 | `--approve <policy>` | Headless approval policy: `deny` (default), `auto`, `ask` or `yolo`. Requires `--prompt`. See [Headless mode](#headless-mode) |
-| `--resume` | Resume the most recent session for the current working directory |
+| `--resume` | Resume the most recent session for the current working directory. If the session cannot be loaded, gohome exits with an error. With no sessions yet, it starts a new one |
+| `--session <id>` | Resume the session with this ID, the ID that `/resume` shows. Works in the TUI and with `--prompt`. An unknown ID is an error. Cannot be combined with `--resume` |
+| `--cwd <dir>` | Run as if gohome was started in `<dir>`: it sets the working directory first, before settings, sessions and relative paths are resolved. A missing folder is an error (exit 2) |
 | `--prompt <text>` | Run a single prompt headlessly and exit. No `--yolo` needed: calls that are not whitelisted are refused unless `--approve` says otherwise. Use `--prompt -` for interactive JSONL-over-stdin/stdout mode (requires `--verbose`) |
 | `--image <path>` | Attach an image to the `--prompt` message. Can be given more than once. Requires `--prompt <text>`; not allowed with `--prompt -` (use the JSONL `images` field). See [Images](#images) |
 | `--verbose` | Emit all agent events as JSON lines to stdout (for programmatic use with `--prompt -`) |
