@@ -113,9 +113,9 @@ func TestBuildUserMessageNonObjectInput(t *testing.T) {
 
 func TestClassifyUsesCurrentClient(t *testing.T) {
 	calls := 0
-	c := New(func() (common.Client, string) {
+	c := New(func() (common.Client, string, string) {
 		calls++
-		return nil, "m"
+		return nil, "m", ""
 	}, "/r", Options{})
 	for range 2 {
 		if _, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"})); err == nil {
@@ -146,7 +146,7 @@ func safeClient() *llmtest.Client {
 func TestClassifyReplacesRetryLimit(t *testing.T) {
 	client := safeClient()
 	client.Retry = common.RetryPolicy{Mode: common.RetryModeExponential, MaxRetries: -1, Base: 500 * time.Millisecond, MaxDelay: 4 * time.Second}
-	c := New(func() (common.Client, string) { return client, "m" }, "/r", Options{MaxRetries: 2})
+	c := New(func() (common.Client, string, string) { return client, "m", "" }, "/r", Options{MaxRetries: 2})
 	if _, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"})); err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestClassifyReplacesRetryLimit(t *testing.T) {
 func TestClassifyUsesMaxTokensOption(t *testing.T) {
 	for _, tc := range []struct{ set, want int }{{0, config.DefaultAutoClassifierMaxTokens}, {4096, 4096}} {
 		client := safeClient()
-		c := New(func() (common.Client, string) { return client, "m" }, "/r", Options{MaxTokens: tc.set})
+		c := New(func() (common.Client, string, string) { return client, "m", "" }, "/r", Options{MaxTokens: tc.set})
 		if _, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"})); err != nil {
 			t.Fatal(err)
 		}
@@ -179,10 +179,10 @@ func (slowClient) Stream(ctx context.Context, _ common.Request) (<-chan common.S
 }
 
 func TestClassifyUsesTimeoutOption(t *testing.T) {
-	c := New(func() (common.Client, string) { return slowClient{}, "m" }, "/r", Options{Timeout: 50 * time.Millisecond})
+	c := New(func() (common.Client, string, string) { return slowClient{}, "Studio-General", "local-openai" }, "/r", Options{Timeout: 50 * time.Millisecond})
 	start := time.Now()
 	_, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"}))
-	want := "no answer from m within 50ms; raise autoMode.timeoutMs"
+	want := "no answer from local-openai (Studio-General) within 50ms; raise autoMode.timeoutMs"
 	if err == nil || err.Error() != want {
 		t.Fatalf("err = %v, want %q", err, want)
 	}
@@ -194,7 +194,7 @@ func TestClassifyUsesTimeoutOption(t *testing.T) {
 // TestClassifyCallerCancelKeepsContextError checks that a cancel from the
 // caller is passed on as is, not reported as a classifier timeout.
 func TestClassifyCallerCancelKeepsContextError(t *testing.T) {
-	c := New(func() (common.Client, string) { return slowClient{}, "m" }, "/r", Options{Timeout: time.Minute})
+	c := New(func() (common.Client, string, string) { return slowClient{}, "m", "" }, "/r", Options{Timeout: time.Minute})
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 	_, err := c.Classify(ctx, "shell", mustJSON(t, map[string]string{"command": "ls"}))
@@ -203,15 +203,23 @@ func TestClassifyCallerCancelKeepsContextError(t *testing.T) {
 	}
 }
 
+// TestClassifyErrorNamesModel checks that an error names the model config
+// the user picked and the server model, or the server model alone when
+// there is no config name.
 func TestClassifyErrorNamesModel(t *testing.T) {
 	cause := errors.New("connection refused")
-	c := New(func() (common.Client, string) { return &llmtest.Client{Err: cause}, "local-x" }, "/r", Options{})
-	_, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"}))
-	if !errors.Is(err, cause) {
-		t.Fatalf("err = %v, want it to wrap the cause", err)
-	}
-	if !strings.HasPrefix(err.Error(), "local-x failed after ") || !strings.HasSuffix(err.Error(), ": connection refused") {
-		t.Errorf("err = %q, want the model name, elapsed time and cause", err)
+	for _, tc := range []struct{ model, config, want string }{
+		{"Studio-General", "local-openai", "local-openai (Studio-General)"},
+		{"local-x", "", "local-x"},
+	} {
+		c := New(func() (common.Client, string, string) { return &llmtest.Client{Err: cause}, tc.model, tc.config }, "/r", Options{})
+		_, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"}))
+		if !errors.Is(err, cause) {
+			t.Fatalf("err = %v, want it to wrap the cause", err)
+		}
+		if !strings.HasPrefix(err.Error(), tc.want+" failed after ") || !strings.HasSuffix(err.Error(), ": connection refused") {
+			t.Errorf("err = %q, want %q, the elapsed time and the cause", err, tc.want)
+		}
 	}
 }
 
@@ -229,7 +237,7 @@ func TestClassifyOpenAIThinkingOffFlag(t *testing.T) {
 	defer srv.Close()
 
 	client := openai.New(config.ModelConfig{BaseURL: srv.URL, ModelName: "small", ChatTemplateEnableThinking: true}, "", common.RetryPolicy{})
-	c := New(func() (common.Client, string) { return client, "small" }, "/r", Options{MaxTokens: 2048})
+	c := New(func() (common.Client, string, string) { return client, "small", "" }, "/r", Options{MaxTokens: 2048})
 	v, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"}))
 	if err != nil || !v.Safe {
 		t.Fatalf("got %+v, %v; want safe", v, err)
@@ -265,7 +273,7 @@ func TestClassifyRetriesEarlyStreamFailure(t *testing.T) {
 	var count int32
 	srv := scriptServer(t, &count, "", safeStream)
 	client := openai.New(config.ModelConfig{BaseURL: srv.URL, ModelName: "small"}, "", common.RetryPolicy{Mode: common.RetryModeFixed})
-	c := New(func() (common.Client, string) { return client, "small" }, "/r", Options{MaxRetries: 1})
+	c := New(func() (common.Client, string, string) { return client, "small", "" }, "/r", Options{MaxRetries: 1})
 	v, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"}))
 	if err != nil || !v.Safe {
 		t.Fatalf("got %+v, %v; want safe", v, err)
@@ -282,7 +290,7 @@ func TestClassifyCutOffStreamIsError(t *testing.T) {
 	cut := `data: {"choices":[{"index":0,"delta":{"content":"{\"verdict\":\"safe\",\"reason\":\"ok\"}"}}]}` + "\n\n"
 	srv := scriptServer(t, &count, cut)
 	client := openai.New(config.ModelConfig{BaseURL: srv.URL, ModelName: "small"}, "", common.RetryPolicy{})
-	c := New(func() (common.Client, string) { return client, "small" }, "/r", Options{})
+	c := New(func() (common.Client, string, string) { return client, "small", "" }, "/r", Options{})
 	if v, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"})); !errors.Is(err, common.ErrStreamEndedEarly) {
 		t.Fatalf("got %+v, %v; want ErrStreamEndedEarly", v, err)
 	}
@@ -297,7 +305,7 @@ func TestClassifyUsesShellDir(t *testing.T) {
 		{tools.WithSession(context.Background(), toolstest.NewSession("/r", "/r/sub")), "Working directory: /r/sub\n"},
 	} {
 		client := safeClient()
-		c := New(func() (common.Client, string) { return client, "m" }, "/r", Options{})
+		c := New(func() (common.Client, string, string) { return client, "m", "" }, "/r", Options{})
 		if _, err := c.Classify(tc.ctx, "shell", mustJSON(t, map[string]string{"command": "ls"})); err != nil {
 			t.Fatal(err)
 		}

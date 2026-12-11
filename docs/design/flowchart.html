@@ -678,7 +678,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_auto_flagged[&quot;Dangerous: prompt shows #quot;Classifier: #lt;reason#gt;#quot; below the command, with no suggested pattern&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
   click g_auto_flagged &quot;#screen-g_auto_flagged&quot;
   class g_auto_flagged hasScreen
-  g_auto_failed[&quot;No classifier, or classifier failed #40;timeout names autoMode.timeoutMs; other errors name the model and time#41;: prompt shows #quot;Classifier failed: #lt;why#gt;#quot;&lt;br/&gt;&lt;small&gt;internal/autoclass.#40;*Classifier#41;.Classify&lt;/small&gt;&quot;]
+  g_auto_failed[&quot;No classifier, or classifier failed #40;errors name the model as #lt;config#gt; #40;#lt;server model#gt;#41;; a timeout names autoMode.timeoutMs, other errors the time#41;: prompt shows #quot;Classifier failed: #lt;why#gt;#quot;&lt;br/&gt;&lt;small&gt;internal/autoclass.#40;*Classifier#41;.Classify&lt;/small&gt;&quot;]
   click g_auto_failed &quot;#screen-g_auto_failed&quot;
   class g_auto_failed hasScreen
   g_classify_cancel[&quot;Cancelled during classifier: guard error&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
@@ -1668,12 +1668,12 @@ Cancelled
 <span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-g_auto_failed"><h2>No classifier, or classifier failed (timeout names autoMode.timeoutMs; other errors name the model and time): prompt shows &quot;Classifier failed: &lt;why&gt;&quot;</h2>
+<section id="screen-g_auto_failed"><h2>No classifier, or classifier failed (errors name the model as &lt;config&gt; (&lt;server model&gt;); a timeout names autoMode.timeoutMs, other errors the time): prompt shows &quot;Classifier failed: &lt;why&gt;&quot;</h2>
 <p>Guard · <code>internal/autoclass.(*Classifier).Classify</code> · <a href="#area-guard">back to Guard</a></p>
 <pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
 <span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> <span style="font-weight:bold">Classifier failed:</span> no answer from local-model within 30s; raise            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> autoMode.timeoutMs                                                         <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> <span style="font-weight:bold">Classifier failed:</span> no answer from local-openai (Studio-General) within     <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> 30s; raise autoMode.timeoutMs                                              <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>   [2] Allow always  go test*  (e edit)                                     <span style="color:#e5e510">│</span>
