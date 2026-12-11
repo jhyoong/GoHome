@@ -2,6 +2,7 @@ package tui
 
 import (
 	"os/exec"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -23,9 +24,18 @@ func openConfigEditor(path, scope string) tea.Cmd {
 		}
 	}
 
-	editor := config.ResolveEditor()
-	c := exec.Command(editor, path)
-	return tea.ExecProcess(c, func(err error) tea.Msg {
+	return tea.ExecProcess(editorCmd(path), func(err error) tea.Msg {
 		return ConfigEditMsg{Scope: scope, Err: err}
 	})
+}
+
+// editorCmd builds the command that opens path in the user's editor. The
+// editor value is split into words, so "code --wait" works. There is no shell
+// quoting, so a program path with spaces is not supported.
+func editorCmd(path string) *exec.Cmd {
+	words := strings.Fields(config.ResolveEditor())
+	if len(words) == 0 {
+		words = []string{""} // fails when run, with a clear error
+	}
+	return exec.Command(words[0], append(words[1:], path)...)
 }

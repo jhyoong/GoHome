@@ -34,6 +34,7 @@ func TestExternalEditorMsgWithError(t *testing.T) {
 }
 
 func TestOpenExternalEditorReturnsCmd(t *testing.T) {
+	isolateTempDir(t)
 	m := New(nil, "")
 	m.editor.InsertText("test content")
 	// Set EDITOR to a fast non-interactive command for testing.
@@ -54,6 +55,7 @@ func TestExternalEditorMsgStripsCR(t *testing.T) {
 }
 
 func TestCtrlGOpensExternalEditor(t *testing.T) {
+	isolateTempDir(t)
 	m := New(nil, "")
 	t.Setenv("VISUAL", "")
 	t.Setenv("EDITOR", "true")
@@ -61,6 +63,16 @@ func TestCtrlGOpensExternalEditor(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("Ctrl+G should return the external editor command")
 	}
+}
+
+// isolateTempDir points the temp folder at a folder the test removes, so the
+// gohome-*.md files the editor code creates do not stay behind.
+func isolateTempDir(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	t.Setenv("TMP", dir)
+	t.Setenv("TEMP", dir)
 }
 
 func TestCtrlEReachesEditorEndOfLine(t *testing.T) {
