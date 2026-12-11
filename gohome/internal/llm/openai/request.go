@@ -66,18 +66,23 @@ type openaiImagePart struct {
 
 func textPart(s string) openaiTextPart { return openaiTextPart{Type: "text", Text: s} }
 
-// imagePart reads the saved copy. A missing copy becomes a text part.
+// imagePart reads the saved copy. A missing copy becomes a text part. The
+// base64 text is encoded straight into the URL string, so it is made once.
 func imagePart(r common.ImageRef) any {
 	data, err := r.Data()
 	if err != nil {
 		return textPart(r.MissingText())
 	}
 	prefix := "data:" + r.MediaType + ";base64,"
-	url := make([]byte, 0, len(prefix)+base64.StdEncoding.EncodedLen(len(data)))
-	url = base64.StdEncoding.AppendEncode(append(url, prefix...), data)
+	var url strings.Builder
+	url.Grow(len(prefix) + base64.StdEncoding.EncodedLen(len(data)))
+	url.WriteString(prefix)
+	enc := base64.NewEncoder(base64.StdEncoding, &url)
+	_, _ = enc.Write(data) // a strings.Builder write never fails
+	_ = enc.Close()
 	return openaiImagePart{
 		Type:     "image_url",
-		ImageURL: openaiImageURL{URL: string(url)},
+		ImageURL: openaiImageURL{URL: url.String()},
 	}
 }
 

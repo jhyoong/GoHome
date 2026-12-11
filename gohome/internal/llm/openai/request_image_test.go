@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -76,6 +77,25 @@ func TestOpenAI_ToolImageMergesWithNextUser(t *testing.T) {
 		`{"role":"user","content":[` + toolImgText + `,` + imgPart + `,{"type":"text","text":"next"}]}]`
 	if got != want {
 		t.Fatalf("got %s\nwant %s", got, want)
+	}
+}
+
+// A copy larger than the encoder's chunk, with a length that needs padding.
+func TestImagePart_LargePadded(t *testing.T) {
+	data := make([]byte, 5000)
+	for i := range data {
+		data[i] = byte(i)
+	}
+	p := filepath.Join(t.TempDir(), "big.png")
+	if err := os.WriteFile(p, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	part, ok := imagePart(common.ImageRef{Path: p, MediaType: "image/png"}).(openaiImagePart)
+	if !ok {
+		t.Fatal("imagePart did not return an image part")
+	}
+	if want := "data:image/png;base64," + base64.StdEncoding.EncodeToString(data); part.ImageURL.URL != want {
+		t.Fatalf("url differs: got %d bytes, want %d", len(part.ImageURL.URL), len(want))
 	}
 }
 
