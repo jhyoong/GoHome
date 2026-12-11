@@ -39,11 +39,11 @@ func intp(n int) *int       { return &n }
 func strp(s string) *string { return &s }
 func boolp(b bool) *bool    { return &b }
 
-// modelWith returns a settings file with one model "m" on the given wire and
-// extra raw JSON fields added to the entry.
 // fastModel is a minimal valid model config object.
 const fastModel = `{"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 1000}`
 
+// modelWith returns a settings file with one model "m" on the given wire and
+// extra raw JSON fields added to the entry.
 func modelWith(wire, extra string) string {
 	return fmt.Sprintf(`{"modelConfig": {"m": {"wire": %q, "baseURL": "http://x", "modelName": "m", "contextWindow": 1000%s}}}`, wire, extra)
 }

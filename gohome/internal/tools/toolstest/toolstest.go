@@ -48,7 +48,11 @@ func (s *Session) ChangedSinceRead(path string) bool {
 	if !ok {
 		return false
 	}
-	now := stampOf(path)
+	info, err := os.Stat(path)
+	if err != nil {
+		return false // like the real session: a file that cannot be read is not "changed"
+	}
+	now := stamp{info.ModTime(), info.Size()}
 	return !now.modTime.Equal(was.modTime) || now.size != was.size
 }
 func (s *Session) Dir() string {
