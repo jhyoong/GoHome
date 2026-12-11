@@ -133,6 +133,15 @@ func Process(src, dir string) (common.ImageRef, error) {
 		return common.ImageRef{}, fmt.Errorf("cannot decode image: %w", err)
 	}
 
+	if format == "jpeg" {
+		// Turn the pixels upright. The copy is always re-encoded below, so it
+		// carries no orientation tag and is not turned twice.
+		if _, err = f.Seek(0, io.SeekStart); err != nil {
+			return common.ImageRef{}, err
+		}
+		img = applyOrientation(img, jpegOrientation(f))
+	}
+
 	b := img.Bounds()
 	ow, oh := b.Dx(), b.Dy()
 	nw, nh := fitSize(ow, oh)
