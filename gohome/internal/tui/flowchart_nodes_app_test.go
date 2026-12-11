@@ -69,7 +69,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "st_validate", Area: "startup", Label: "Check thinking and maxTokensField", Anchor: "internal/config.ResolveThinking"},
 		{ID: "st_key", Area: "startup", Label: "Resolve the API key and build the client: no apiKey or apiKeyEnv sends no auth header; apiKeyEnv naming an unset or empty variable exits with an error", Anchor: "internal/config.ResolveAPIKey"},
 		{ID: "st_guard", Area: "startup", Label: "Load whitelist and denylist; register tools", Anchor: "internal/guard.LoadDenylist"},
-		{ID: "st_resume", Area: "startup", Label: "--resume: newest session for this directory, else a new one", Anchor: "cmd/gohome.(*app).openSession"},
+		{ID: "st_resume", Area: "startup", Label: "--resume: newest session for this directory (a new one if there are none); --session <id>: that session; a session that cannot be loaded exits with an error", Anchor: "cmd/gohome.(*app).openSession"},
 		{ID: "st_new", Area: "startup", Label: "New session and session file", Anchor: "internal/session.NewSession"},
 		{ID: "st_split", Area: "startup", Label: "--prompt set?", Anchor: "cmd/gohome.main"},
 		{ID: "st_classifier", Area: "startup", Label: "Set up the auto classifier; apply --yolo and --auto", Anchor: "cmd/gohome.setupClassifier"},

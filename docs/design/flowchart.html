@@ -85,7 +85,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_validate[&quot;Check thinking and maxTokensField&lt;br/&gt;&lt;small&gt;internal/config.ResolveThinking&lt;/small&gt;&quot;]
   st_key[&quot;Resolve the API key and build the client: no apiKey or apiKeyEnv sends no auth header; apiKeyEnv naming an unset or empty variable exits with an error&lt;br/&gt;&lt;small&gt;internal/config.ResolveAPIKey&lt;/small&gt;&quot;]
   st_guard[&quot;Load whitelist and denylist; register tools&lt;br/&gt;&lt;small&gt;internal/guard.LoadDenylist&lt;/small&gt;&quot;]
-  st_resume[&quot;--resume: newest session for this directory, else a new one&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.openSession&lt;/small&gt;&quot;]
+  st_resume[&quot;--resume: newest session for this directory #40;a new one if there are none#41;; --session #lt;id#gt;: that session; a session that cannot be loaded exits with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.openSession&lt;/small&gt;&quot;]
   st_new[&quot;New session and session file&lt;br/&gt;&lt;small&gt;internal/session.NewSession&lt;/small&gt;&quot;]
   st_split[&quot;--prompt set?&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_classifier[&quot;Set up the auto classifier; apply --yolo and --auto&lt;br/&gt;&lt;small&gt;cmd/gohome.setupClassifier&lt;/small&gt;&quot;]
@@ -1067,7 +1067,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ss_list[&quot;List sessions for this directory #40;subagents hidden#41;&lt;br/&gt;&lt;small&gt;internal/session.List&lt;/small&gt;&quot;]
   ss_load[&quot;Load: replay the JSONL into history; the last tool result restores the shell folder&lt;br/&gt;&lt;small&gt;internal/session.Load&lt;/small&gt;&quot;]
   ss_model[&quot;Model switch: new client and settings for the next turn&lt;br/&gt;&lt;small&gt;cmd/gohome.applyModelConfig&lt;/small&gt;&quot;]
-  st_resume__from[&quot;Startup: --resume: newest session for this directory, else a new one -#gt;&quot;]
+  st_resume__from[&quot;Startup: --resume: newest session for this directory #40;a new one if there are none#41;; --session #lt;id#gt;: that session; a session that cannot be loaded exits with an error -#gt;&quot;]
   click st_resume__from &quot;#area-startup&quot;
   class st_resume__from ext
   st_resume__from --&gt;|found| ss_load

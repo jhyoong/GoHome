@@ -190,11 +190,14 @@ func cloneObject(m map[string]json.RawMessage) map[string]json.RawMessage {
 	return out
 }
 
-// mustMarshal encodes an object of raw values, which cannot fail.
+// mustMarshal encodes an object of raw values without HTML escaping, which
+// cannot fail.
 func mustMarshal(m map[string]json.RawMessage) json.RawMessage {
-	data, err := json.Marshal(m)
-	if err != nil {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(m); err != nil {
 		panic(err)
 	}
-	return data
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
 }

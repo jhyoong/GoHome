@@ -70,7 +70,7 @@ type app struct {
 type appOptions struct {
 	userHome, cwd string
 	modelFlag     string
-	resume        bool
+	open          openOptions
 	headless      bool // --prompt is set
 	logFile       *os.File
 }
@@ -133,7 +133,7 @@ func newApp(o appOptions) (*app, error) {
 		return nil, err
 	}
 
-	if err := a.openSession(o.resume); err != nil {
+	if err := a.openSession(o.open, os.Stderr); err != nil {
 		return nil, err
 	}
 	if err := a.startState(); err != nil {
@@ -176,24 +176,41 @@ func (a *app) pickModel(modelFlag string, headless, repair bool) error {
 	return nil
 }
 
-// openSession loads the newest session of this folder with --resume, or
-// starts a new one, and opens its file. A fresh session's file gets
-// session_start; a resumed one is appended to.
-func (a *app) openSession(resume bool) error {
+// openOptions say which session to open: the newest one of this folder
+// (resume), the one with this ID, or a new one.
+type openOptions struct {
+	resume bool
+	id     string
+	silent bool // do not print the resume line
+}
+
+// openSession loads the session chosen by o, or starts a new one, and opens
+// its file. A session that cannot be loaded is an error, not a new session.
+// With --resume and no sessions in this folder it starts a new one. A fresh
+// session's file gets session_start; a resumed one is appended to. The resume
+// line goes to stderr.
+func (a *app) openSession(o openOptions, stderr io.Writer) error {
 	var path string
-	if resume {
-		loaded, resumePath, err := pickResume(a.home, a.cwd)
-		switch {
-		case err != nil:
-			slog.Warn("resume: failed to load sessions, starting fresh", "err", err)
-		case loaded == nil:
+	if o.resume || o.id != "" {
+		var loaded *session.Session
+		var err error
+		if o.id != "" {
+			loaded, path, err = loadSessionByID(a.home, a.cwd, o.id)
+		} else {
+			loaded, path, err = pickResume(a.home, a.cwd)
+		}
+		if err != nil {
+			return fmt.Errorf("cannot resume: %w", err)
+		}
+		if loaded == nil {
 			slog.Info("resume: no previous sessions found, starting fresh")
-		default:
+		} else {
 			a.sess = loaded
-			path = resumePath
 			a.resumed = true
-			fmt.Fprintf(os.Stderr, "gohome: resuming session %s (%s)\n", loaded.ID, resumePath)
-			slog.Info("resuming session", "id", loaded.ID, "path", resumePath)
+			if !o.silent {
+				_, _ = fmt.Fprintf(stderr, "gohome: resuming session %s (%s)\n", loaded.ID, path)
+			}
+			slog.Info("resuming session", "id", loaded.ID, "path", path)
 		}
 	}
 	if a.sess == nil {
@@ -211,6 +228,22 @@ func (a *app) openSession(resume bool) error {
 		w.Emit(a.sess.StartEvent())
 	}
 	return nil
+}
+
+// loadSessionByID loads the top-level session with this ID (the ID that
+// /resume shows) from the sessions of cwd. Subagent sessions are not found.
+func loadSessionByID(home, cwd, id string) (*session.Session, string, error) {
+	listings, err := session.List(home, cwd)
+	if err != nil {
+		return nil, "", err
+	}
+	for _, l := range listings {
+		if l.ID == id {
+			sess, err := session.Load(l.Path)
+			return sess, l.Path, err
+		}
+	}
+	return nil, "", fmt.Errorf("no session %q for this folder (IDs are shown by /resume)", id)
 }
 
 // startState makes the agent state that owns the session and its writer, and

@@ -52,6 +52,8 @@ var helpLines = []string{
 	"  --yolo        Disable all approval prompts",
 	"  --auto        Start in AUTO mode",
 	"  --resume      Resume most recent session",
+	"  --session     Resume the session with this ID",
+	"  --cwd         Run as if started in this folder",
 	"  --prompt      Run headless (- for JSONL, needs --verbose)",
 	"  --approve     Headless policy: deny, auto, ask or yolo",
 	"  --verbose     JSON event output (with --prompt)",
