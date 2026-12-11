@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
-	"image"
-	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +14,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/headless"
+	"github.com/jhyoong/GoHome/gohome/internal/image/imagetest"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -195,18 +194,6 @@ func TestRunHeadlessPromptNotices(t *testing.T) {
 	}
 }
 
-func writeTestPNG(t *testing.T, path string) {
-	t.Helper()
-	f, err := os.Create(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = f.Close() }()
-	if err := png.Encode(f, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestImageFlag_RequiresPrompt(t *testing.T) {
 	_, err := checkImageFlags([]string{"a.png"}, "")
 	if err == nil || err.Error() != "--image requires --prompt" {
@@ -237,7 +224,7 @@ func TestImageFlag_BadImageExitsBeforeSend(t *testing.T) {
 func TestImageFlag_Attaches(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
-	writeTestPNG(t, "a.png")
+	imagetest.WritePNG(t, "a.png", 4, 4)
 	paths, err := checkImageFlags([]string{"a.png"}, "hi")
 	if err != nil {
 		t.Fatal(err)

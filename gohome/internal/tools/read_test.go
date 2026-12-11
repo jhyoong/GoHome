@@ -1,19 +1,15 @@
 package tools
 
 import (
-	"bytes"
 	"context"
-	"encoding/binary"
 	"fmt"
-	"hash/crc32"
-	stdimage "image"
-	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
+	"github.com/jhyoong/GoHome/gohome/internal/image/imagetest"
 	"github.com/jhyoong/GoHome/gohome/internal/tools/toolstest"
 )
 
@@ -213,14 +209,8 @@ func TestRead_NoTrailingNewline(t *testing.T) {
 
 func writeTestPNG(t *testing.T, w, h int) string {
 	t.Helper()
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, stdimage.NewRGBA(stdimage.Rect(0, 0, w, h))); err != nil {
-		t.Fatal(err)
-	}
 	p := filepath.Join(t.TempDir(), "pic.png")
-	if err := os.WriteFile(p, buf.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	imagetest.WritePNG(t, p, w, h)
 	return p
 }
 
@@ -261,18 +251,8 @@ func TestRead_ImageIgnoresOffsetLimit(t *testing.T) {
 }
 
 func TestRead_ImageTooLarge(t *testing.T) {
-	ihdr := make([]byte, 13)
-	binary.BigEndian.PutUint32(ihdr[0:], 10000)
-	binary.BigEndian.PutUint32(ihdr[4:], 10000)
-	ihdr[8], ihdr[9] = 8, 2
-	var b bytes.Buffer
-	b.WriteString("\x89PNG\r\n\x1a\n")
-	_ = binary.Write(&b, binary.BigEndian, uint32(len(ihdr)))
-	body := append([]byte("IHDR"), ihdr...)
-	b.Write(body)
-	_ = binary.Write(&b, binary.BigEndian, crc32.ChecksumIEEE(body))
 	path := filepath.Join(t.TempDir(), "big.png")
-	if err := os.WriteFile(path, b.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile(path, imagetest.HugePNG(10000, 10000), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	ctx, _ := imageCtx(t)

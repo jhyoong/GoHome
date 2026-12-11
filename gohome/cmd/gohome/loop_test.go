@@ -1,13 +1,11 @@
 package main
 
 import (
-	"image"
-	"image/png"
-	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	"github.com/jhyoong/GoHome/gohome/internal/image/imagetest"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 )
@@ -36,16 +34,7 @@ func TestRunLoop_CancelDuringImageAttach(t *testing.T) {
 	l := startLoop(t, fe, client)
 	l.sess.SetImageDir(filepath.Join(t.TempDir(), "images"))
 	src := filepath.Join(t.TempDir(), "a.png")
-	f, err := os.Create(src)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := png.Encode(f, image.NewRGBA(image.Rect(0, 0, 10, 10))); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.Close(); err != nil {
-		t.Fatal(err)
-	}
+	imagetest.WritePNG(t, src, 10, 10)
 	// EventUserImages is emitted on the loop goroutine right after the
 	// images are attached, before Run starts: cancel there, as Esc Esc would.
 	fe.onEmit = func(ev agent.Event) {

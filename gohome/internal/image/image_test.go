@@ -3,8 +3,6 @@ package image
 import (
 	"bytes"
 	"encoding/base64"
-	"encoding/binary"
-	"hash/crc32"
 	stdimage "image"
 	"image/color"
 	"image/gif"
@@ -14,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/jhyoong/GoHome/gohome/internal/image/imagetest"
 )
 
 func writeFile(t *testing.T, name string, data []byte) string {
@@ -178,22 +178,8 @@ func TestProcess_SameImageOneCopy(t *testing.T) {
 	}
 }
 
-func chunk(typ string, data []byte) []byte {
-	var b bytes.Buffer
-	_ = binary.Write(&b, binary.BigEndian, uint32(len(data)))
-	body := append([]byte(typ), data...)
-	b.Write(body)
-	_ = binary.Write(&b, binary.BigEndian, crc32.ChecksumIEEE(body))
-	return b.Bytes()
-}
-
 func TestProcess_RejectsHugePixelCount(t *testing.T) {
-	ihdr := make([]byte, 13)
-	binary.BigEndian.PutUint32(ihdr[0:], 10000)
-	binary.BigEndian.PutUint32(ihdr[4:], 10000)
-	ihdr[8], ihdr[9] = 8, 2
-	data := append([]byte("\x89PNG\r\n\x1a\n"), chunk("IHDR", ihdr)...)
-	src := writeFile(t, "big.png", data)
+	src := writeFile(t, "big.png", imagetest.HugePNG(10000, 10000))
 	_, err := Process(src, t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "megapixels") {
 		t.Fatalf("got %v", err)

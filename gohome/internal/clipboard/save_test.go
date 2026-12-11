@@ -4,27 +4,18 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"image"
-	"image/png"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
-)
 
-func testPNG(t *testing.T) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 2, 2))); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
-}
+	"github.com/jhyoong/GoHome/gohome/internal/image/imagetest"
+)
 
 func TestSaveNamesByHash(t *testing.T) {
 	dir := t.TempDir()
-	data := testPNG(t)
+	data := imagetest.PNG(t, 2, 2)
 	got, err := Save(dir, data)
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +36,7 @@ func TestSaveNamesByHash(t *testing.T) {
 
 func TestSaveReusesFile(t *testing.T) {
 	dir := t.TempDir()
-	data := testPNG(t)
+	data := imagetest.PNG(t, 2, 2)
 	first, err := Save(dir, data)
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +59,7 @@ func TestSaveReusesFile(t *testing.T) {
 
 func TestSaveCreatesDir(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "clipboard")
-	if _, err := Save(dir, testPNG(t)); err != nil {
+	if _, err := Save(dir, imagetest.PNG(t, 2, 2)); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(dir)
@@ -117,7 +108,7 @@ func TestCleanMissingDir(t *testing.T) {
 // another 24 hours after the new paste.
 func TestSaveReuseRefreshesModTime(t *testing.T) {
 	dir := t.TempDir()
-	data := testPNG(t)
+	data := imagetest.PNG(t, 2, 2)
 	path, err := Save(dir, data)
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +133,7 @@ func TestSaveReuseRefreshesModTime(t *testing.T) {
 func TestSaveNeedsDir(t *testing.T) {
 	wd := t.TempDir()
 	t.Chdir(wd)
-	if _, err := Save("", testPNG(t)); err == nil {
+	if _, err := Save("", imagetest.PNG(t, 2, 2)); err == nil {
 		t.Fatal("Save with an empty folder: want an error")
 	}
 	if entries, _ := os.ReadDir(wd); len(entries) != 0 {
