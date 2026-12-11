@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 55).
+Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 56).
 
 The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. Line numbers refer to that commit. Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
 
@@ -73,6 +73,7 @@ The list was checked against the code and renumbered from 1 on 2026-12-11, at co
     - File search: results with the same score and the same path length come in no fixed order, because `sort.Slice` is not stable (`filesearch.go:249-254`).
     - The mouse hint uses `time.Now()`, not the injectable `m.now` (`model.go:631`, `statusbar.go:98`).
     - Below 10 columns of content a notice is not wrapped, so one with a newline counts as one line but draws two (`chat.go:430-434`). List items never go below 10 columns (`markdown.go:157-160`).
+55. **The help overlay's CLI flag list is out of date.** `tui/help.go:51-60` says `--prompt` "needs --yolo", which has not been true since headless approval policies (v1.0.0-dev1), and it leaves out `--approve`, `--silent` and `--image` (`cmd/gohome/main.go:30-37`). Fixing it changes the help snapshot and the gallery.
 
 ## Structure and CI
 

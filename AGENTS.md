@@ -63,6 +63,9 @@ All source lives under `gohome/`. Entry point: `gohome/cmd/gohome/main.go`.
 - `headless.go` -- `runHeadless` for `--prompt`.
 - `loop.go` -- `inputLoop`, the input loop for the TUI and headless JSONL mode: wait for input, add it to the session, run the agent, apply a queued session swap.
 - `sessions.go` -- `/new` and `/resume` swaps, and removal of blank session files on exit.
+- `auto.go` -- `setupClassifier`: the auto mode classifier client.
+- `vision.go` -- the background vision check at TUI startup and after a model switch (ADR-022).
+- `version.go` -- the `--version` text.
 
 ### Key packages and their roles
 
@@ -75,6 +78,10 @@ All source lives under `gohome/`. Entry point: `gohome/cmd/gohome/main.go`.
 - **`internal/config`** -- Settings loading and merging. Global (`~/.gohome/settings.json`) is merged with project-level (`./.gohome/settings.json`). Defaults live in `defaults.go`; `Settings.WithDefaults()` applies them to the settings used at runtime.
 - **`internal/session`** -- Session persistence as JSONL files. Handles session creation, listing, loading (replay from JSONL), and writing events.
 - **`internal/headless`** -- Headless mode for `--prompt`: runs one prompt, or JSONL over stdin/stdout with `--prompt -`.
+- **`internal/sysprompt`** -- Builds the system prompt from named sections (ADR-019).
+- **`internal/image`** -- Checks, resizes and saves copies of images, and finds image paths in message text (ADR-022).
+- **`internal/clipboard`** -- Reads copied files or image data from the OS clipboard, saves pasted images and removes old ones (ADR-023).
+- **`internal/vision`** -- Asks a model endpoint whether the model supports image input. Used only for a warning.
 - **Test-only helpers** -- `internal/image/imagetest`, `internal/llm/llmtest`, `internal/session/sessiontest` and `internal/tools/toolstest` hold shared test helpers. Production code must not import them.
 
 ### Key interfaces

@@ -1,25 +1,26 @@
-# Manual testing: PRs 86, 87 and 88, and clipboard paste
+# Manual testing: PRs 86, 87, 88 and 93
 
-Manual checks for `main` at `ac88e21`, which includes:
+Manual checks for `main` at `a8cdebb` or later, which includes:
 
 - **#86** `refactor: move the TUI to Bubble Tea v2; paste, Shift+Enter, handler split` (old items 57, 126, 128)
 - **#87** `fix: editor moves, deletes, wraps and draws the cursor by grapheme` (old item 55)
 - **#88** `perf: incremental streaming render and merged deltas` (old items 56, 98)
+- **#93** `feat: clipboard image paste` (section 7)
 
-Section 7 covers clipboard paste (ADR-023), on branch `feat/clipboard-paste` until it is merged.
+Section 7 covers clipboard paste (ADR-023, #93).
 
-The automated tests and the tmux live tests already passed on each branch. See `docs/reviews/2026-12-07-feat-bubbletea-v2-live-test.md` and `docs/reviews/2026-12-07-perf-streaming-render-live-test.md`. This file lists the checks that need a real terminal: Windows Terminal, iTerm2 and VS Code. It also includes a short check of the merged `main`, because #87 and #88 were tested only on their own branches.
+The automated tests and the tmux live tests already passed on each branch. This file lists the checks that need a real terminal: Windows Terminal, iTerm2 and VS Code. It also includes a short check of the merged `main`, because #87 and #88 were tested only on their own branches.
 
 Numbers refer to items in `docs/FOLLOWUP_TASKS.md`. "Old item" numbers are from before that list was renumbered on 2026-12-11; those items are closed.
 
 ## Setup
 
-Build from `main` for sections 1 to 6, and from `feat/clipboard-paste` (or `main` after the merge) for section 7. Run against a local endpoint (not a public cloud API):
+Build from `main`. Run against a local endpoint (not a public cloud API):
 
 ```sh
-git checkout main && git pull   # section 7 before the merge: git checkout feat/clipboard-paste
+git checkout main && git pull
 go build -ldflags "-X main.version=dev" -o bin/gohome ./gohome/cmd/gohome
-./bin/gohome --version      # expect "gohome dev (ac88e21)" or later, without "-dirty"
+./bin/gohome --version      # expect "gohome dev (a8cdebb)" or later, without "-dirty"
 ./bin/gohome --model <local model>
 ```
 
@@ -190,7 +191,6 @@ ADR-023. The key is Ctrl+V (macOS, Linux) or Alt+V (Windows, because Windows Ter
 | C6 | Paste a screenshot, type a question, and send. | The chat shows `[image: <hash>.png WxH]`. | | |
 | C7 | (macOS) Open an image in Preview, choose Edit > Copy with nothing selected, then press Ctrl+V. Preview copies only TIFF data. | A path under `~/.gohome/clipboard/` ending in `.png` appears. | | n/a |
 | C8 | After a paste, run `ls -ld ~/.gohome/clipboard`. Later, make a file in it older than 24 hours (`touch -t 202601010000 <file>`), then start gohome. | The folder exists with mode 0700. The old file is gone after the start. | | n/a |
-| C9 | (Windows) Capture the three DIB samples with the capture command: a Snipping Tool screenshot, a Print Screen capture, and an image with transparency. See `gohome/internal/clipboard/testdata/README.md`. | The sample files are saved in `testdata/`, and the skipped DIB tests then run. | n/a | |
 
 Linux (any terminal):
 

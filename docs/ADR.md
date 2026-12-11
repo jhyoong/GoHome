@@ -140,7 +140,7 @@ Options considered:
 - `autoCompact` is `true` when no settings file sets it. Set `false` to turn it off.
 - `contextWindow` is required for every model config. `config.Load` refuses a config without it. The 128k fallback is removed.
 - `config.Load` checks `autoCompactMode`: empty, `percentage` or `leftover`. Any other value stops startup.
-- `config.Settings.WithDefaults()` applies the defaults for mode, trigger percentage and leftover, with the other runtime defaults (follow-up 102). The TUI and headless paths both use it.
+- `config.Settings.WithDefaults()` applies the defaults for mode, trigger percentage and leftover, with the other runtime defaults (old follow-up 102). The TUI and headless paths both use it.
 - A failed compaction shows a notice in the session's view: `Compaction failed: <error>. Keeping the full history.` A cancel during compaction shows no notice.
 
 ### Consequences
@@ -352,7 +352,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Models see the folder and are told not to `cd` to it. In the live test this gave 0 `cd` prefixes in all final runs.
 - After a `cd`, the prompt still names the launch folder. The model learns the new folder from the notice line in the shell result (ADR-011).
 - The note was tuned on two local models. Other models may react differently; re-check with a live test when changing the wording.
-- A custom `systemPrompt` cannot remove the block. How custom prompts and built-in sections combine is still open (see `docs/TODO`, "Other impt" 1).
+- Until ADR-019, a custom `systemPrompt` could not remove the block.
 
 ## ADR-013: Compaction is checked before each request, from the last reported usage plus new bytes
 
@@ -373,7 +373,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - The size is estimated as the token count the server reported for the last request of this session, plus bytes / 4 for the messages added since. With no usable mark (after a compaction, a resume, or a session swap), the system prompt and the whole history are estimated as bytes / 4.
 - `/compact` (TUI only) runs `CompactNow` on the agent goroutine like a run: it ignores the threshold and the wait after a rejected summary, shows "Nothing to compact" when the history is too short, and is refused while a run is active. The TUI sends it as `agent.UserInput{Compact: true}` on the input channel, so no message text can start a compaction.
 - Every compaction emits `EventCompacting`; the TUI spinner shows `Compacting · <elapsed>`.
-- No bytes / 4 estimate for servers that send no usage (follow-up 114). No compact-and-retry after a context overflow error.
+- No bytes / 4 estimate for the token bar and context warnings when a server sends no usage; auto-compaction still uses its own estimate (follow-up 52). No compact-and-retry after a context overflow error.
 
 - Images are counted as `width * height / 750` tokens in this estimate, not bytes / 4 (ADR-022).
 
@@ -448,7 +448,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 ### Consequences
 
-- Antivirus tools may flag a binary that starts `powershell.exe`. The Windows Defender notes list switching to `cmd.exe` as a possible step (follow-up 116). That would bring back the problem above, so weigh it against this ADR first.
+- Antivirus tools may flag a binary that starts `powershell.exe`. The Windows Defender notes list switching to `cmd.exe` as a possible step (follow-up 43). That would bring back the problem above, so weigh it against this ADR first.
 
 ## ADR-017: Session swaps wait for the run to end, and the swap function gets the old session as arguments
 
@@ -468,7 +468,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ### Consequences
 
 - A swap function must never call a `SessionState` method that takes the lock (`Session()`, `Writer()`, `Model()` and others). That deadlocks the TUI.
-- A queued swap still runs after a cancelled run. There is no way to drop a queued swap; the unused `ClearPending` was removed (follow-up 103).
+- A queued swap still runs after a cancelled run. There is no way to drop a queued swap; the unused `ClearPending` was removed (old follow-up 103).
 
 ## ADR-018: Mouse capture is always on, Enter opens a subagent, Left goes back, and Esc only cancels
 
@@ -577,7 +577,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 ### Context
 
-- The whitelist matched `web_fetch` by tool name only. **Allow always** on one URL allowed every URL, so the choice was a prompt for each fetch or no check at all (follow-up 71).
+- The whitelist matched `web_fetch` by tool name only. **Allow always** on one URL allowed every URL, so the choice was a prompt for each fetch or no check at all (old follow-up 71).
 
 ### Decision
 
@@ -595,9 +595,8 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-022: Images are processed once, saved as copies, and sessions store only paths
 
 - Date: 2026-12-10
-- Status: Implemented (branch `feat/image-input`)
+- Status: Implemented (PR #92)
 - Goal: `docs/GOAL.md` item 9 (image input for models with vision)
-- Spec: `docs/superpowers/specs/2026-12-10-image-input-design.md`
 
 ### Context
 
@@ -623,15 +622,14 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Session files stay small, and resume works while the copies exist.
 - A false "not detected" notice is possible for servers that report nothing. The images are still sent.
-- JPEG EXIF orientation is not applied, so a rotated phone photo may be sent sideways (follow-up 159).
+- JPEG EXIF orientation is not applied, so a rotated phone photo may be sent sideways (follow-up 31).
 - New dependency: `golang.org/x/image`.
 
 ## ADR-023: Clipboard paste inserts a path
 
 - Date: 2026-12-10
-- Status: Implemented (branch `feat/clipboard-paste`)
+- Status: Implemented (PR #93)
 - Goal: `docs/GOAL.md` item 9 (image input for models with vision)
-- Spec: `docs/superpowers/specs/2026-12-10-clipboard-paste-design.md`
 
 ### Context
 
@@ -640,7 +638,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 ### Decision
 
-- **Insert a path, not a tag.** The editor gets the file path at the cursor, with a space before and after when needed, and paths with spaces are quoted. Phase 1 then attaches the image on send with no change. Showing `[image N]` in place of the path is follow-up 163.
+- **Insert a path, not a tag.** The editor gets the file path at the cursor, with a space before and after when needed, and paths with spaces are quoted. Phase 1 then attaches the image on send with no change. Showing `[image N]` in place of the path is follow-up 41.
 - **Keys.** `ctrl+v` and `alt+v` are bound on every OS, in the main editor only (not in approval prompts, modals or the sudo field). Windows Terminal binds Ctrl+V itself, so Alt+V is the key there. An empty `tea.PasteMsg` that would reach the main editor starts the same read, for terminals that send an empty paste when the clipboard has no text. While a read runs, another press is ignored. The read runs in a `tea.Cmd` with a 5 second limit, never in `Update`.
 - **Check order.** Copied files first, then image data, then an error. Files go first so a file copied in Finder or Explorer pastes its path and not its icon.
 - **Readers (`internal/clipboard`, build-tagged, no cgo).** macOS uses `osascript` (JXA for copied file URLs, PNG written straight to the target file; a TIFF is converted to PNG inside the JXA script with `NSBitmapImageRep`, and Go only reads the file back). Windows calls the Win32 clipboard API from Go (`CF_HDROP`, the registered `PNG` format, else `CF_DIBV5` or `CF_DIB` converted to PNG in Go, keeping 32-bit alpha and bottom-up rows; when Windows builds `CF_DIBV5` from a bitfields `CF_DIB`, it repeats the three colour masks after the V5 header, and the decoder skips them). Windows does not start `powershell.exe`, because that is an antivirus red flag and a process start is slow. Linux uses `wl-paste` when `WAYLAND_DISPLAY` is set, else `xclip -selection clipboard` when `DISPLAY` is set (`text/uri-list` for files, `image/png` for images). If listing the types fails and the tool's stderr is an empty-clipboard message (`wl-paste`: "Nothing is copied" or "No selection"; `xclip`: "target TARGETS not available"), the reader returns the empty error, so the user sees `No image or file in clipboard` and not a read failure.
