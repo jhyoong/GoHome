@@ -132,11 +132,14 @@ func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
 
 // hasShellOperator reports whether cmd contains a character sequence that can
 // chain, substitute, or redirect commands. Such commands are never auto-approved.
+// A "${" is included: inside "${X#...}" the shell reads quotes differently from
+// the quote scanners here, so a glob or flag could hide behind it.
 func hasShellOperator(cmd string) bool {
 	if hostGOOS == "windows" && strings.Contains(cmd, "(") {
 		return true
 	}
-	return strings.ContainsAny(cmd, ";&|\n\r`<>") || strings.Contains(cmd, "$(")
+	return strings.ContainsAny(cmd, ";&|\n\r`<>") || strings.Contains(cmd, "$(") ||
+		strings.Contains(cmd, "${")
 }
 
 // matchesWholeWord reports whether re matches a prefix of cmd that ends at a

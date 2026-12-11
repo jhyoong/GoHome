@@ -375,15 +375,18 @@ func TestUnquotedBracesAndBrackets(t *testing.T) {
 func TestUnquotedGlobsRefused(t *testing.T) {
 	wl, _ := Compile(WhitelistFile{Shell: []string{"^find ", "^echo"}}, WhitelistFile{}, "")
 	for cmd, want := range map[string]bool{
-		"find . -delet?":      false,
-		"find . -del*":        false,
-		"find . -name *.go":   false,
-		"find . -name '*.go'": true,
-		`find . -name "*.go"`: true,
-		`find . -name \*.go`:  true,
-		`echo "a?" '*' \?`:    true,
-		`echo "a\"" *`:        false,
-		`echo "a\"*"`:         true,
+		"find . -delet?":                            false,
+		"find . -del*":                              false,
+		"find . -name *.go":                         false,
+		"find . -name '*.go'":                       true,
+		`find . -name "*.go"`:                       true,
+		`find . -name \*.go`:                        true,
+		`echo "a?" '*' \?`:                          true,
+		`echo "a\"" *`:                              false,
+		`echo "a\"*"`:                               true,
+		`find "${X#'"'}." -del* "${X#'"'}-print"`:   false,
+		`find "${X#'"'}." -delete "${X#'"'}-print"`: false,
+		`echo "${HOME}"`:                            false,
 	} {
 		if got := wl.Allows("shell", shellInput(cmd)); got != want {
 			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
