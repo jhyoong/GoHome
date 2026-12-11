@@ -560,10 +560,10 @@ func TestCompactConfig_Defaults(t *testing.T) {
 	}
 }
 
-// TestRunLoop_CompactRequest checks that the /compact request runs
+// TestRunLoop_Compact checks that an input with Compact set runs
 // CompactNow: it is not added to the history as a user message, and the
 // frontend gets a notice and RunDone.
-func TestRunLoop_CompactRequest(t *testing.T) {
+func TestRunLoop_Compact(t *testing.T) {
 	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
 	l := startLoop(t, fe, &blockingClient{bgCtx: t.Context()})
 

@@ -24,11 +24,11 @@ Manual checks: `docs/MANUAL_TESTING.md`.
 
 Plan and findings: `docs/reviews/2026-12-11-simplify-review.md` (branch `refactor/simplify-2`). Behavior changes: decision A (one image field; a session saved since #92 that holds a user image fails on its next request) and decision B (a headless JSONL message with the text `"\u0000/compact"` is sent as text). Early stream retries in one place are follow-up 164.
 
-- [ ] Step 0: baseline of coverage per package and the two render benchmarks.
-- [ ] Step 1: image and clipboard code. One save-by-hash helper, the Linux type loop, `run` shared with macOS, the Windows clipboard loop, one image field (decision A), `WithoutImages`, `MissingText`, small `internal/image` items, `flag.Func` for `--image`.
-- [ ] Step 2: helpers across packages. `Usage.Total()`, one bidi check, `session.Create`.
-- [ ] Step 3: structure. Startup and shutdown in `newApp`, `config.ResolveModel`, `recordToolResult` takes a `tools.Result`, `/compact` as a field (decision B, ADR-013), one model activation in the TUI (changes the `st_vision` label), TUI fields read from settings, home folder passed in, `guard.NormalizeRule`, `Emit` sets the session ID.
-- [ ] Step 4: wasted work. Image bytes encoded once per request (moves the anchor `t_image`), one session listing in `/resume`, one `summaryFor`, vision probe skip and cancel. Optional low-value items.
-- [ ] Step 5: small items.
-- [ ] Step 6: one `imagetest` package for test PNGs.
+- [x] Step 0: baseline of coverage per package and the two render benchmarks.
+- [x] Step 1: image and clipboard code. One save-by-hash helper, the Linux type loop, `run` shared with macOS, the Windows clipboard loop, one image field (decision A), `WithoutImages`, `MissingText`, small `internal/image` items, `flag.Func` for `--image`.
+- [x] Step 2: helpers across packages. `Usage.Total()`, one bidi check, `session.Create`.
+- [x] Step 3: structure. Startup and shutdown in `newApp`, `config.ResolveModel`, `recordToolResult` takes a `tools.Result`, `/compact` as a field (decision B, ADR-013), one model activation in the TUI, TUI fields read from settings, home folder passed in, `guard.NormalizeRule`, `Emit` sets the session ID.
+- [x] Step 4: wasted work. Image bytes encoded once per request (moves the anchor `t_image`), one session listing in `/resume`, one `summaryFor`, vision probe skip and cancel. The optional low-value items were skipped.
+- [x] Step 5: small items.
+- [x] Step 6: one `imagetest` package for test PNGs.
 - [ ] Live test of the branch with the `gohome-full-test` skill.

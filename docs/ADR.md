@@ -138,7 +138,7 @@ Options considered:
 ### Decision
 
 - `autoCompact` is `true` when no settings file sets it. Set `false` to turn it off.
-- `contextWindow` is required for every model config. `config.Load` and `applyModelConfig` refuse a config without it. The 128k fallback is removed.
+- `contextWindow` is required for every model config. `config.Load` refuses a config without it. The 128k fallback is removed.
 - `config.Load` checks `autoCompactMode`: empty, `percentage` or `leftover`. Any other value stops startup.
 - `config.Settings.WithDefaults()` applies the defaults for mode, trigger percentage and leftover, with the other runtime defaults (follow-up 102). The TUI and headless paths both use it.
 - A failed compaction shows a notice in the session's view: `Compaction failed: <error>. Keeping the full history.` A cancel during compaction shows no notice.

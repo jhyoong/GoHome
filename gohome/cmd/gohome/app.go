@@ -51,6 +51,8 @@ type app struct {
 	dl       *guard.Denylist
 	registry *tools.Registry
 
+	// sess and writer are the startup session. runTUI sets them to nil once
+	// the TUI starts; use state after that.
 	sess    *session.Session
 	writer  *session.Writer
 	resumed bool
