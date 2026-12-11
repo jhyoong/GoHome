@@ -2,15 +2,15 @@
 
 Manual checks for `main` at `ac88e21`, which includes:
 
-- **#86** `refactor: move the TUI to Bubble Tea v2; paste, Shift+Enter, handler split` (items 57, 126, 128)
-- **#87** `fix: editor moves, deletes, wraps and draws the cursor by grapheme` (item 55)
-- **#88** `perf: incremental streaming render and merged deltas` (items 56, 98)
+- **#86** `refactor: move the TUI to Bubble Tea v2; paste, Shift+Enter, handler split` (old items 57, 126, 128)
+- **#87** `fix: editor moves, deletes, wraps and draws the cursor by grapheme` (old item 55)
+- **#88** `perf: incremental streaming render and merged deltas` (old items 56, 98)
 
 Section 7 covers clipboard paste (ADR-023), on branch `feat/clipboard-paste` until it is merged.
 
 The automated tests and the tmux live tests already passed on each branch. See `docs/reviews/2026-12-07-feat-bubbletea-v2-live-test.md` and `docs/reviews/2026-12-07-perf-streaming-render-live-test.md`. This file lists the checks that need a real terminal: Windows Terminal, iTerm2 and VS Code. It also includes a short check of the merged `main`, because #87 and #88 were tested only on their own branches.
 
-Numbers refer to items in `docs/FOLLOWUP_TASKS.md`.
+Numbers refer to items in `docs/FOLLOWUP_TASKS.md`. "Old item" numbers are from before that list was renumbered on 2026-12-11; those items are closed.
 
 ## Setup
 
@@ -38,7 +38,7 @@ Run each test in a throwaway project folder.
   - Otherwise paste goes to the editor, and file search runs after it.
   - CRLF and bare CR line endings become newlines.
 - Shift+Enter inserts a newline in terminals that report it. Alt+Enter still works everywhere.
-- The timeline cursor (Up/Down) skips entries that draw nothing (126).
+- The timeline cursor (Up/Down) skips entries that draw nothing (old item 126).
 - `handleNormalKey`, `handleAgentEvent` and `handleSlashCommand` were split into smaller functions. This should not change behaviour.
 
 ### #87: Editor graphemes
@@ -56,10 +56,10 @@ Run each test in a throwaway project folder.
 
 ## Known issues (expected results, do not report as new)
 
-- **127:** after a pasted ESC, the editor hides the next character. `X<ESC>QQ Y` shows as `XQ Y`. The value sent to the model is complete.
-- **130:** Ctrl+Backspace on Windows Terminal opens help instead of deleting a word.
-- **131:** a skin-tone emoji can disappear from the screen in tmux at a narrow width (about 14 columns).
-- **129:** the windows/amd64 binary is about 230 KB below the 20 MB size guard. This is not a manual check, but keep it in mind before adding a dependency.
+- **35:** after a pasted ESC, the editor hides the next character. `X<ESC>QQ Y` shows as `XQ Y`. The value sent to the model is complete.
+- **36:** Ctrl+Backspace on Windows Terminal opens help instead of deleting a word.
+- **37:** a skin-tone emoji can disappear from the screen in tmux at a narrow width (about 14 columns).
+- **34:** the windows/amd64 binary is about 1.4 MB below the 22 MB size guard. This is not a manual check, but keep it in mind before adding a dependency.
 
 ## Test strings
 
@@ -94,7 +94,7 @@ Set-Clipboard ("ab" + $f + "cd " + $t + " " + $g + " e" + [char]0x301 + "f")
 # Three lines, CRLF line endings
 Set-Clipboard "line1`r`nline2`r`nline3"
 
-# Text with an ESC byte (127)
+# Text with an ESC byte (35)
 Set-Clipboard ("echo a" + [char]27 + "b tail")
 ```
 
@@ -102,11 +102,11 @@ Set-Clipboard ("echo a" + [char]27 + "b tail")
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| W1 | Copy three lines from an editor (or use the CRLF command above) and paste into the gohome input. | One editor value with three lines. No submit. Closes 54. | |
+| W1 | Copy three lines from an editor (or use the CRLF command above) and paste into the gohome input. | One editor value with three lines. No submit. Closes 32. | |
 | W2 | Type a word, press Shift+Enter, type another word. | A new line in the editor. No submit. | |
 | W3 | Type with AltGr, for example AltGr+Q for `@` on a German layout. | The character appears in the editor. | |
-| W4 | Paste the ESC text from the PowerShell command. | The editor shows `echo a tail` (the `b` is missing, 127). No raw escape reaches the terminal and the screen is not corrupted. | |
-| W5 | Type a few words, then press Ctrl+Backspace. | Help opens (130). Record it if the result is different. | |
+| W4 | Paste the ESC text from the PowerShell command. | The editor shows `echo a tail` (the `b` is missing, 35). No raw escape reaches the terminal and the screen is not corrupted. | |
+| W5 | Type a few words, then press Ctrl+Backspace. | Help opens (36). Record it if the result is different. | |
 | W6 | Paste the four test strings. Do G1 to G5 below. | Same as G1 to G5. | |
 
 ## 2. Selection hint and mouse (iTerm2, Windows Terminal, VS Code)
@@ -137,7 +137,7 @@ Paste the four test strings into an empty editor.
 | G2 | Press Home or Ctrl+A, then Right one key at a time to the end. | Each press moves over one character or one whole cluster. The cursor never stops inside the family, thumbs or flag cluster, or between `e` and the accent. The cursor covers the whole cluster. | | |
 | G3 | From the end, press Backspace one key at a time. | Each press deletes one whole cluster. No half emoji, lone skin tone or single regional indicator letter is left behind. | | |
 | G4 | Paste again. Press Ctrl+A, then Delete one key at a time. | Same as G3, from the front. | | |
-| G5 | Make the window narrow (about 20 columns) and type `abcd` before the strings so a cluster lands at the wrap point. | No cluster is split across two rows. No row goes past the border. Note whether the thumbs emoji disappears (131). | | |
+| G5 | Make the window narrow (about 20 columns) and type `abcd` before the strings so a cluster lands at the wrap point. | No cluster is split across two rows. No row goes past the border. Note whether the thumbs emoji disappears (37). | | |
 | G6 | Type enough text to fill three rows. Move with Up and Down across rows with emoji. | The cursor lands on a cluster boundary on each row. | | |
 | G7 | Submit the strings as a prompt. | The user entry in the timeline shows the same text. | | |
 
@@ -157,7 +157,7 @@ Paste the four test strings into an empty editor.
 | # | Step | Expected |
 |---|---|---|
 | K1 | Alt+Enter in the editor. | Newline, no submit. |
-| K2 | After a turn with tool calls, press Up and Down through the timeline. | The cursor never stops on an entry that shows nothing (126). |
+| K2 | After a turn with tool calls, press Up and Down through the timeline. | The cursor never stops on an entry that shows nothing (old item 126). |
 | K3 | On a tool entry press Enter. On a subagent entry press Enter, then Left with an empty editor. | Tool detail toggles. The subagent session opens, and Left returns to the parent. |
 | K4 | Ctrl+H, Esc. Ctrl+P and Ctrl+N. Ctrl+G. | Help opens and closes. Prompt history moves. The external editor opens and its text returns to the editor. |
 | K5 | Approval prompt: `1` (Allow once), `2` (Allow always, check the rule is saved), `3` (Deny and stop), `5` (Deny and continue), Esc, `v` on a long command. | Each works as the help says. |
@@ -201,4 +201,4 @@ Linux (any terminal):
 
 ## Results
 
-Record failures as new items in `docs/FOLLOWUP_TASKS.md`, or as notes on 54, 127, 130 and 131. When W1 passes, close 54. When the tables in sections 2 and 3 are filled in, remove the pending lines for them from `docs/TODO`. For section 7, also write the C1 result in the Consequences of ADR-023.
+Record failures as new items in `docs/FOLLOWUP_TASKS.md`, or as notes on 32, 35, 36 and 37. When W1 passes, close 32. When the tables in sections 2 and 3 are filled in, remove the pending lines for them from `docs/TODO`. For section 7, also write the C1 result in the Consequences of ADR-023.

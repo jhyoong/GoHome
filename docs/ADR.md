@@ -504,7 +504,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - `systemPrompt` was a plain string that replaced the whole built-in prompt. Users could not add a rule without copying and keeping the built-in text in sync.
 - Users could not see the exact prompt sent to the model.
-- A subagent `system_prompt` from the model replaced the whole child prompt, so the child lost the built-in tool notes (FOLLOWUP 121).
+- A subagent `system_prompt` from the model replaced the whole child prompt, so the child lost the built-in tool notes (follow-up item 18).
 
 ### Decision
 
