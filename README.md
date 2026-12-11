@@ -404,7 +404,7 @@ How it saves:
 | `Ctrl+G` | Open current input in external editor (`$VISUAL` / `$EDITOR` / `vi`) |
 | `Ctrl+A` / `Ctrl+E` | Move to start / end of the input line |
 | `Ctrl+P` / `Ctrl+N` | Previous / next submitted prompt (saves and restores the draft) |
-| `F1` | Open help overlay |
+| `Ctrl+H` | Open help overlay |
 | `Ctrl+Right` / `Ctrl+Shift+Right` | Focus next session (main, then subagents). On macOS use `Ctrl+Shift+Right`: macOS keeps `Ctrl+Right` for switching Spaces |
 | `Ctrl+Left` / `Ctrl+Shift+Left` | Focus previous session |
 | `Shift+Tab` | Toggle AUTO mode (same as `/auto`) |
@@ -464,7 +464,7 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 | `/mouse` | Turns mouse capture on or off. Off gives native text selection but no wheel scrolling |
 | `/clear-queue` | Clears all pending queued messages |
 | `/config` | Opens the config overlay showing all settings with source annotations. Pick an action from the list: edit the global config, edit the project config (both open in the external editor), or run the setup wizard |
-| `/help` | Opens the help overlay (same as `F1`) |
+| `/help` | Opens the help overlay (same as `Ctrl+H`) |
 
 ---
 

@@ -8,7 +8,7 @@ var helpLines = []string{
 	"  Ctrl+P / N    Previous / next prompt from history",
 	"  Ctrl+A / E    Start / end of input line",
 	"  Ctrl+D        Pop last queued message",
-	"  F1            Show this help",
+	"  Ctrl+H        Show this help",
 	"  Ctrl+Right    Focus next session (Mac: Ctrl+Shift+Right)",
 	"  Ctrl+Left     Focus prev session (Mac: Ctrl+Shift+Left)",
 	"  Shift+Tab     Toggle AUTO mode",
