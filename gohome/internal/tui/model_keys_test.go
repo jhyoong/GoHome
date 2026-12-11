@@ -75,17 +75,16 @@ func TestPlainEnterSubmits(t *testing.T) {
 	}
 }
 
-func TestCtrlHOpensHelpBackspaceDoesNot(t *testing.T) {
+func TestF1OpensHelpCtrlHIsBackspace(t *testing.T) {
 	m := newSized()
+	m = apply(m, tuitest.Text("abc"))
 	m = apply(m, tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl})
-	if !m.ShowHelp() {
-		t.Fatal("ctrl+h should open help")
+	if m.ShowHelp() || m.EditorValue() != "ab" {
+		t.Fatalf("ctrl+h: help=%v editor=%q, want a backspace", m.ShowHelp(), m.EditorValue())
 	}
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEsc})
-	m = apply(m, tuitest.Text("ab"))
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyBackspace})
-	if m.ShowHelp() || m.EditorValue() != "a" {
-		t.Fatalf("help=%v editor=%q", m.ShowHelp(), m.EditorValue())
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyF1})
+	if !m.ShowHelp() {
+		t.Fatal("F1 should open help")
 	}
 }
 

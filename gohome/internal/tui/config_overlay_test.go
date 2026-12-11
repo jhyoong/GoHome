@@ -252,6 +252,21 @@ func TestConfigOverlay_SelectionStaysVisible(t *testing.T) {
 	}
 }
 
+// Typing in the filter moves the selection, so the selected action must come
+// back into view even after the user scrolled away with PgDn.
+func TestConfigOverlay_FilterTypingKeepsSelectionVisible(t *testing.T) {
+	co := NewConfigOverlay(sampleAnnotated(), func() {}, nil)
+	co.SetMaxH(6)
+	renderedLines(co)
+	co.HandleInput(tea.KeyPressMsg{Code: tea.KeyPgDown})
+	renderedLines(co)
+	co.HandleInput(tea.KeyPressMsg{Code: 'w', Text: "w"})
+	joined := StripAnsi(strings.Join(renderedLines(co), "\n"))
+	if !strings.Contains(joined, "›  Run setup wizard") {
+		t.Errorf("expected the selected action visible after typing, got:\n%s", joined)
+	}
+}
+
 func TestSlashConfig_SetsMaxHOnOpenAndResize(t *testing.T) {
 	m := sizedModel(80, 20)
 	m.openConfigOverlayWith(sampleAnnotated())

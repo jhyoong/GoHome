@@ -8,10 +8,10 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
-func TestHelpOverlay_CtrlH_Opens(t *testing.T) {
-	m := apply(newSized(), tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl})
+func TestHelpOverlay_F1_Opens(t *testing.T) {
+	m := apply(newSized(), tea.KeyPressMsg{Code: tea.KeyF1})
 	requireView(t, m, "Keyboard shortcuts")
-	requireView(t, m, "Ctrl+H")
+	requireView(t, m, "F1")
 }
 
 func TestHelpOverlay_Esc_Closes(t *testing.T) {
@@ -100,7 +100,7 @@ func TestHelpOverlay_PgDownPgUp(t *testing.T) {
 
 func TestHelpOverlay_EndIndicator_WhenFits(t *testing.T) {
 	// Large terminal where all content fits.
-	m := sizedModel(80, 60)
+	m := sizedModel(80, 80)
 	m.OpenHelpOverlay()
 
 	view := m.View().Content
@@ -124,7 +124,7 @@ func TestHelpOverlay_EndIndicator_WhenScrolledToBottom(t *testing.T) {
 	m.OpenHelpOverlay()
 
 	// Scroll to the very bottom.
-	for i := 0; i < 50; i++ {
+	for i := 0; i < 200; i++ {
 		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 

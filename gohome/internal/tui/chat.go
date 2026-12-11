@@ -428,7 +428,9 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 		lines = renderToolEntry(e, maxWidth)
 
 	case KindNotice:
-		noticeLines := []string{e.Text}
+		// Below 10 columns the text is not wrapped, but each line is still its
+		// own entry so the count matches what is drawn.
+		noticeLines := strings.Split(e.Text, "\n")
 		if contentW >= 10 {
 			noticeLines = WrapText(e.Text, contentW)
 		}

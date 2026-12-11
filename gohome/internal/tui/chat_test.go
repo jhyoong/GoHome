@@ -652,6 +652,22 @@ func TestChat_NoticeWrapsAtNarrowWidth(t *testing.T) {
 	}
 }
 
+// Below 10 columns a notice is not wrapped, but each line must be its own entry
+// in the output so the line count matches what is drawn.
+func TestChat_NoticeTinyWidthSplitsNewlines(t *testing.T) {
+	tl := []TimelineEntry{{Kind: KindNotice, Text: "one\ntwo"}}
+	c := &ChatComponent{timeline: &tl, autoScroll: true, maxHeight: 100, cursor: -1}
+	lines := c.Render(5)
+	if len(lines) != 2 {
+		t.Fatalf("want 2 lines, got %d: %q", len(lines), lines)
+	}
+	for _, l := range lines {
+		if strings.Contains(l, "\n") {
+			t.Errorf("line holds a newline: %q", l)
+		}
+	}
+}
+
 func TestChat_NoticeTinyWidthDoesNotSplitPerGrapheme(t *testing.T) {
 	tl := []TimelineEntry{{Kind: KindNotice, Text: "short notice"}}
 	c := &ChatComponent{timeline: &tl, autoScroll: true, maxHeight: 100, cursor: -1}

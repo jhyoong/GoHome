@@ -67,6 +67,7 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 				result := capToolOutput(sanitizeText(b.ResultText))
 				if e := pendingToolEntry(entries, b.ToolUseID); e != nil {
 					e.ToolResult = result
+					e.hasResult = true
 					e.Status = toolStatus(b.IsError)
 					continue
 				}
@@ -74,6 +75,7 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 					Kind:       KindTool,
 					ToolUseID:  b.ToolUseID,
 					ToolResult: result,
+					hasResult:  true,
 					Status:     toolStatus(b.IsError),
 				})
 			}

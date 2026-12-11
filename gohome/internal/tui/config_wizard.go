@@ -500,7 +500,7 @@ func (w *ConfigWizard) rebuildConfirmStep() {
 	w.prompt = w.summaryText()
 	items := []SelectItem{
 		{Value: "save", Label: "Save", Description: "write " + w.outputPath},
-		{Value: "cancel", Label: "Cancel", Description: "discard and go back"},
+		{Value: "cancel", Label: "Cancel", Description: "close the wizard without saving"},
 	}
 	w.selectList = newWizardSelectList(items, func(item SelectItem) {
 		if item.Value == "save" {
