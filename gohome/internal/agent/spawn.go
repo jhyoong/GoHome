@@ -184,6 +184,9 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 
 	endReason := "done"
 	switch {
+	case runErr == nil:
+		// Done, even when the context was cancelled after the child
+		// finished: its reply is kept.
 	case errors.Is(runErr, context.Canceled) || ctx.Err() != nil:
 		endReason = "cancelled"
 	case errors.Is(runErr, ErrToolDenied):

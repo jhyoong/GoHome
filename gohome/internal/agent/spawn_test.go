@@ -594,6 +594,43 @@ func TestSpawnDoneHasResumeHint(t *testing.T) {
 	}
 }
 
+// cancelOnRunDone is a frontend that calls cancel when a run ends, after its
+// result is decided.
+type cancelOnRunDone struct {
+	fakeRecorder
+	cancel context.CancelFunc
+}
+
+func (f *cancelOnRunDone) Emit(id string, ev Event) {
+	f.fakeRecorder.Emit(id, ev)
+	if ev.Kind == EventRunDone {
+		f.cancel()
+	}
+}
+
+// TestSpawnCancelAfterChildDoneKeepsReply checks that a cancel that comes
+// after the child run returned without error keeps the child's reply and the
+// resume hint.
+func TestSpawnCancelAfterChildDoneKeepsReply(t *testing.T) {
+	a := buildSpawnParent(t, oneTextTurnClient("child answer"), t.TempDir())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	fe := &cancelOnRunDone{cancel: cancel}
+	a.Frontend = fe
+
+	text, isError, err := a.Spawn(ctx, "do thing", "", "")
+	if err != nil || isError {
+		t.Fatalf("Spawn: isError=%v err=%v, want the child's reply", isError, err)
+	}
+	want := "child answer\n\n[subagent parent-sess-sub-1. To continue it, call subagent with resume_id=\"parent-sess-sub-1\" and a new task.]"
+	if text != want {
+		t.Errorf("text = %q, want %q", text, want)
+	}
+	if ev, _ := fe.first(EventSessionEnded); ev.EndReason != "done" {
+		t.Errorf("EndReason = %q, want done", ev.EndReason)
+	}
+}
+
 func TestSpawnEndReasons(t *testing.T) {
 	cases := []struct {
 		name      string
