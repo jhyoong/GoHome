@@ -158,6 +158,51 @@ func TestWire_IdleTimeoutFromConfig(t *testing.T) {
 	}
 }
 
+// cutServer sends 200 OK headers for a chunked body, then closes the
+// connection before the body ends, like a server that is killed after it
+// sent the headers.
+func cutServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, buf, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Errorf("hijack: %v", err)
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		_, _ = buf.WriteString("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n")
+		_ = buf.Flush()
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// TestWire_CutOffBodyEndsEarly checks that a body cut off before it ends is
+// reported as a stream that ended early, which is retried, not as a plain
+// read error.
+func TestWire_CutOffBodyEndsEarly(t *testing.T) {
+	for _, w := range wires {
+		t.Run(w.name, func(t *testing.T) {
+			srv := cutServer(t)
+			c, err := llm.New(config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, ModelName: "m"}, "test-key", noRetry())
+			if err != nil {
+				t.Fatal(err)
+			}
+			ch, err := c.Stream(context.Background(), wireRequest())
+			if err != nil {
+				t.Fatalf("Stream: %v", err)
+			}
+			var last common.StreamEvent
+			for e := range ch {
+				last = e
+			}
+			if last.Kind != common.EventError || !errors.Is(last.Err, common.ErrStreamEndedEarly) || !common.RetryableStreamError(last.Err) {
+				t.Fatalf("last event = %+v, want a retryable ErrStreamEndedEarly", last)
+			}
+		})
+	}
+}
+
 func TestWire_HTTPError(t *testing.T) {
 	for _, w := range wires {
 		t.Run(w.name, func(t *testing.T) {

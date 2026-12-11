@@ -343,7 +343,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   t_error[&quot;Stream error: shown, the run fails&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
   click t_error &quot;#screen-t_error&quot;
   class t_error hasScreen
-  t_cut[&quot;Stream closed without turn_done: stream ended early&lt;br/&gt;&lt;small&gt;internal/llm/common.ErrStreamEndedEarly&lt;/small&gt;&quot;]
+  t_cut[&quot;Stream closed without turn_done, or body cut off before it ended #40;unexpected EOF#41;: stream ended early&lt;br/&gt;&lt;small&gt;internal/llm/common.ErrStreamEndedEarly&lt;/small&gt;&quot;]
   t_done[&quot;Turn done: save the reply, emit usage and turn stats&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Turn&lt;/small&gt;&quot;]
   click t_done &quot;#screen-t_done&quot;
   class t_done hasScreen

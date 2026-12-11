@@ -64,7 +64,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{ID: "t_error", Area: "agent_loop", Label: "Stream error: shown, the run fails", Anchor: "internal/agent.(*Agent).Turn",
 			Covers: []string{"llm-event:error", "agent-event:error"},
 			Screen: &fcScreen{Marker: "http 401: invalid api key", Build: fcEvents(agent.Event{Kind: agent.EventError, Err: errors.New("http 401: invalid api key")})}},
-		{ID: "t_cut", Area: "agent_loop", Label: "Stream closed without turn_done: stream ended early", Anchor: "internal/llm/common.ErrStreamEndedEarly"},
+		{ID: "t_cut", Area: "agent_loop", Label: "Stream closed without turn_done, or body cut off before it ended (unexpected EOF): stream ended early", Anchor: "internal/llm/common.ErrStreamEndedEarly"},
 		{ID: "t_done", Area: "agent_loop", Label: "Turn done: save the reply, emit usage and turn stats", Anchor: "internal/agent.(*Agent).Turn",
 			Covers: []string{"llm-event:turn_done", "agent-event:turn_done", "agent-event:usage_updated"},
 			Screen: &fcScreen{Marker: "TPS |", Build: fcEvents(
