@@ -18,10 +18,10 @@ var sudoRe = regexp.MustCompile(
 		`(?:\s*(?:do|then|else|elif|if|while|until|!|time|command|exec|nice|nohup|[A-Za-z_][A-Za-z0-9_]*=\S*|env(?:\s+[A-Za-z_][A-Za-z0-9_]*=\S*)*)\s)*` +
 		`\s*(?:\\|[^\s;&|(){}=` + "`" + `]*/)?sudo(?:\s|$)`)
 
-// IsSudoCommand reports whether the given shell command invokes sudo.
+// isSudoCommand reports whether the given shell command invokes sudo.
 // It matches sudo in command position (see sudoRe) but not as a substring
 // of another word, as an argument to another command, or inside quotes.
-func IsSudoCommand(command string) bool {
+func isSudoCommand(command string) bool {
 	return sudoRe.MatchString(maskQuotes(command))
 }
 
@@ -157,5 +157,5 @@ var hostGOOS = runtime.GOOS
 // on the current OS. The shell tool does not feed the sudo password to
 // PowerShell, so nothing counts as sudo on Windows and no password is asked for.
 func needsSudoPassword(command string) bool {
-	return hostGOOS != "windows" && IsSudoCommand(command)
+	return hostGOOS != "windows" && isSudoCommand(command)
 }

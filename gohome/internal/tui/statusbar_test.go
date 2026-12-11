@@ -16,7 +16,7 @@ func usageEv(in, out int) agent.Event {
 // The status bar shows the session, model, a percentage and the yolo flag.
 func TestStatusBarContent(t *testing.T) {
 	m := sizedModel(120, 24)
-	m.SetModelName("opus")
+	m.SetActiveModel("", "opus", 0)
 	m.SetYolo(true)
 	m = sendEv(m, "main", usageEv(5000, 3000))
 
@@ -27,7 +27,7 @@ func TestStatusBarContent(t *testing.T) {
 
 func TestStatusBarNoYolo(t *testing.T) {
 	m := sizedModel(120, 24)
-	m.SetModelName("sonnet")
+	m.SetActiveModel("", "sonnet", 0)
 	requireView(t, m, "sonnet")
 	requireNoView(t, m, "YOLO")
 }
@@ -44,7 +44,7 @@ func TestStatusBarModelUnknown(t *testing.T) {
 
 func TestStatusBarShowsCWD(t *testing.T) {
 	m := sizedModel(120, 24)
-	m.SetModelName("opus")
+	m.SetActiveModel("", "opus", 0)
 	m.SetHomeDir("/Users/testuser")
 	m.SetCWD("/Users/testuser/projects/myapp")
 	requireView(t, m, "~/projects/myapp")
@@ -55,8 +55,7 @@ func TestStatusBarShowsCWD(t *testing.T) {
 // the full conversation history).
 func TestStatusBarReplacesUsagePerTurn(t *testing.T) {
 	m := sizedModel(120, 24)
-	m.SetModelName("opus")
-	m.SetContextWindow(200000)
+	m.SetActiveModel("", "opus", 200000)
 	m = sendEv(m, "main", usageEv(5000, 3000))
 	// Input grew to 6000 (includes prior history), output 1000: the bar shows
 	// 7000 = "7.0k", not the accumulated 15000.

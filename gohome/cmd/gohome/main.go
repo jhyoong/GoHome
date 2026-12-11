@@ -29,12 +29,15 @@ var (
 	prompt      = flag.String("prompt", "", "run headless with this prompt; use - for interactive JSONL mode (requires --verbose)")
 	approve     = flag.String("approve", "", "headless approval policy: deny (default), auto, ask or yolo (requires --prompt)")
 	verbose     = flag.Bool("verbose", false, "emit all events as JSON lines (requires --prompt)")
-	images      imageFlags
+	images      []string // --image values, in order
 	silent      = flag.Bool("silent", false, "do not print notices (retries, compaction) or denied calls to stderr (requires --prompt)")
 )
 
 func init() {
-	flag.Var(&images, "image", "attach an image to the --prompt message; repeatable (requires --prompt)")
+	flag.Func("image", "attach an image to the --prompt message; repeatable (requires --prompt)", func(v string) error {
+		images = append(images, v)
+		return nil
+	})
 }
 
 func main() {
@@ -62,9 +65,9 @@ func main() {
 		fmt.Println(versionString(version, buildSettings()))
 		return
 	case *showConfig:
-		os.Exit(printConfig(cwd))
+		os.Exit(printConfig(userHome, cwd))
 	case *showPrompt:
-		os.Exit(printSystemPrompt(cwd))
+		os.Exit(printSystemPrompt(userHome, cwd))
 	}
 
 	policy, err := checkFlags()
@@ -150,15 +153,14 @@ func checkFlags() (headless.Policy, error) {
 
 // loadMerged loads the global settings merged with the project settings of
 // cwd, for --config and --show-system-prompt.
-func loadMerged(cwd string) (config.Settings, error) {
-	globalPath, _ := config.DefaultGlobalPath()
-	return config.Load(globalPath, config.DefaultProjectPath(cwd))
+func loadMerged(userHome, cwd string) (config.Settings, error) {
+	return config.Load(config.DefaultGlobalPath(userHome), config.DefaultProjectPath(cwd))
 }
 
 // printConfig prints the merged settings for --config, with API keys
 // masked, and returns the exit code.
-func printConfig(cwd string) int {
-	s, err := loadMerged(cwd)
+func printConfig(userHome, cwd string) int {
+	s, err := loadMerged(userHome, cwd)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
 		return exitError
@@ -171,8 +173,8 @@ func printConfig(cwd string) int {
 
 // printSystemPrompt prints the system prompt with its section headers for
 // --show-system-prompt and returns the exit code.
-func printSystemPrompt(cwd string) int {
-	s, err := loadMerged(cwd)
+func printSystemPrompt(userHome, cwd string) int {
+	s, err := loadMerged(userHome, cwd)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
 		return exitError

@@ -36,8 +36,8 @@ type Block struct {
 	InputJSON  string    `json:"inputJson,omitempty"`
 	ResultText string    `json:"resultText,omitempty"`
 	IsError    bool      `json:"isError,omitempty"`
-	// Image is set for BlockImage. Images is set for BlockToolResult.
-	Image  *ImageRef  `json:"image,omitempty"`
+	// Images holds the image of a BlockImage, or the images of a
+	// BlockToolResult.
 	Images []ImageRef `json:"images,omitempty"`
 	// InvalidInput marks a tool_use whose streamed input was not valid JSON
 	// (InputJSON then holds "{}"). In memory only; never persisted or sent.
@@ -79,6 +79,12 @@ type Usage struct {
 	OutputTokens     int `json:"outputTokens"`
 	CacheReadTokens  int `json:"cacheReadTokens,omitempty"`
 	CacheWriteTokens int `json:"cacheWriteTokens,omitempty"`
+}
+
+// Total returns the tokens one request occupied: input, output and cache
+// reads and writes.
+func (u Usage) Total() int {
+	return u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWriteTokens
 }
 
 type StreamEvent struct {

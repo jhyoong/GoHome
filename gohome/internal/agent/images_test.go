@@ -3,31 +3,17 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"image"
-	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/jhyoong/GoHome/gohome/internal/image/imagetest"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
-
-// writePNG writes a w x h PNG to path.
-func writePNG(t *testing.T, path string, w, h int) {
-	t.Helper()
-	f, err := os.Create(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = f.Close() }()
-	if err := png.Encode(f, image.NewRGBA(image.Rect(0, 0, w, h))); err != nil {
-		t.Fatal(err)
-	}
-}
 
 // newImageAgent returns a test agent whose session has an image folder, and
 // a temp folder for source files.
@@ -67,11 +53,11 @@ func checkImageBlocks(t *testing.T, blocks []common.Block, text string, imageDir
 	}
 	for i, src := range srcs {
 		b := blocks[i+1]
-		if b.Kind != common.BlockImage || b.Image == nil {
+		if b.Kind != common.BlockImage || len(b.Images) != 1 {
 			t.Fatalf("block %d = %+v, want an image block", i+1, b)
 		}
-		if b.Image.Source != src || filepath.Dir(b.Image.Path) != imageDir || b.Image.Width != 10 || b.Image.Height != 10 {
-			t.Errorf("block %d image = %+v, want a 10x10 copy of %s in %s", i+1, *b.Image, src, imageDir)
+		if img := b.Images[0]; img.Source != src || filepath.Dir(img.Path) != imageDir || img.Width != 10 || img.Height != 10 {
+			t.Errorf("block %d image = %+v, want a 10x10 copy of %s in %s", i+1, b.Images[0], src, imageDir)
 		}
 	}
 }
@@ -80,7 +66,7 @@ func TestAddUserMessage_AttachesPathFromText(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, w, tmp := newImageAgent(t, fe)
 	src := filepath.Join(tmp, "a.png")
-	writePNG(t, src, 10, 10)
+	imagetest.WritePNG(t, src, 10, 10)
 	text := "see " + src
 
 	refs := a.AddUserMessage(sess, UserInput{Text: text})
@@ -108,7 +94,7 @@ func TestAddUserMessage_ExplicitImages(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _, tmp := newImageAgent(t, fe)
 	src := filepath.Join(tmp, "a.png")
-	writePNG(t, src, 10, 10)
+	imagetest.WritePNG(t, src, 10, 10)
 
 	// The path is given explicitly and also named in the text: one image.
 	a.AddUserMessage(sess, UserInput{Text: "hi " + src, Images: []string{src}})
@@ -122,7 +108,7 @@ func TestAddUserMessage_ExplicitImages(t *testing.T) {
 func TestAddUserMessage_ExplicitImageNotInText(t *testing.T) {
 	a, sess, _, tmp := newImageAgent(t, &fakeRecorder{})
 	src := filepath.Join(tmp, "a.png")
-	writePNG(t, src, 10, 10)
+	imagetest.WritePNG(t, src, 10, 10)
 
 	a.AddUserMessage(sess, UserInput{Text: "hi", Images: []string{src}})
 
@@ -170,7 +156,7 @@ func TestDeliverSteer_ImagesOnSteerEvent(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _, tmp := newImageAgent(t, fe)
 	src := filepath.Join(tmp, "a.png")
-	writePNG(t, src, 10, 10)
+	imagetest.WritePNG(t, src, 10, 10)
 	text := "look at " + src
 
 	a.deliverSteer(sess, text)
@@ -248,7 +234,7 @@ func TestEstimateTokens_CountsImages(t *testing.T) {
 	ref := common.ImageRef{Path: "/s/x-images/0123456789abcdef.jpg", MediaType: "image/jpeg", Width: 1500, Height: 750, Source: "a.jpg"}
 	text := []common.Message{textMsg(common.RoleUser, strings.Repeat("u", 400))}
 	images := []common.Message{
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockImage, Image: &ref}}},
+		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockImage, Images: []common.ImageRef{ref}}}},
 		{Role: common.RoleTool, Content: []common.Block{{Kind: common.BlockToolResult, Images: []common.ImageRef{ref}}}},
 	}
 
@@ -279,7 +265,7 @@ func TestCompact_BeforeTokensCountsImages(t *testing.T) {
 	ref := common.ImageRef{Path: "/s/x-images/0123456789abcdef.jpg", MediaType: "image/jpeg", Width: 1500, Height: 750, Source: "a.jpg"}
 	sess.History = chat("first", "reply", strings.Repeat("x", 40), "reply2", "third", "reply3", "fourth", "reply4")
 	// The third message (summarized) gets an image.
-	sess.History[2].Content = append(sess.History[2].Content, common.Block{Kind: common.BlockImage, Image: &ref})
+	sess.History[2].Content = append(sess.History[2].Content, common.Block{Kind: common.BlockImage, Images: []common.ImageRef{ref}})
 
 	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact: %v", err)
@@ -295,7 +281,7 @@ func TestTranscript_ImagePlaceholder(t *testing.T) {
 	msgs := []common.Message{
 		{Role: common.RoleUser, Content: []common.Block{
 			{Kind: common.BlockText, Text: "see /tmp/a.png"},
-			{Kind: common.BlockImage, Image: &ref},
+			{Kind: common.BlockImage, Images: []common.ImageRef{ref}},
 		}},
 		{Role: common.RoleTool, Content: []common.Block{
 			{Kind: common.BlockToolResult, ResultText: "Image: /tmp/a.png (10x10)", Images: []common.ImageRef{ref}},
@@ -318,7 +304,7 @@ func TestSpawn_TaskImagePathStaysText(t *testing.T) {
 	home := t.TempDir()
 	a := buildSpawnParent(t, oneTextTurnClient("ok"), home)
 	src := filepath.Join(t.TempDir(), "a.png")
-	writePNG(t, src, 10, 10)
+	imagetest.WritePNG(t, src, 10, 10)
 	task := "describe " + src
 	if _, _, err := a.Spawn(context.Background(), task, "", ""); err != nil {
 		t.Fatalf("Spawn: %v", err)
@@ -350,7 +336,7 @@ func TestCompact_ImageStretchAccepted(t *testing.T) {
 	a, sess, _ := newTestAgent(t, &llmtest.Client{Turns: [][]common.StreamEvent{events}}, fe)
 	ref := common.ImageRef{Path: "/s/x-images/0123456789abcdef.jpg", MediaType: "image/jpeg", Width: 1500, Height: 750, Source: "a.png"}
 	sess.History = chat("first", "reply", "see a.png", "ok", "third", "reply3", "fourth", "reply4")
-	sess.History[2].Content = append(sess.History[2].Content, common.Block{Kind: common.BlockImage, Image: &ref})
+	sess.History[2].Content = append(sess.History[2].Content, common.Block{Kind: common.BlockImage, Images: []common.ImageRef{ref}})
 
 	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact: %v", err)
@@ -367,7 +353,7 @@ func TestAddUserMessage_EmptyTextWithImage(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, w, tmp := newImageAgent(t, fe)
 	src := filepath.Join(tmp, "a.png")
-	writePNG(t, src, 10, 10)
+	imagetest.WritePNG(t, src, 10, 10)
 
 	a.AddUserMessage(sess, UserInput{Images: []string{src}})
 
@@ -396,7 +382,7 @@ func TestAddUserMessage_NoImageDir(t *testing.T) {
 	a, sess, _ := newTestAgent(t, &llmtest.Client{}, fe)
 	sess.SetImageDir("")
 	src := filepath.Join(t.TempDir(), "a.png")
-	writePNG(t, src, 10, 10)
+	imagetest.WritePNG(t, src, 10, 10)
 	text := "see " + src
 
 	refs := a.AddUserMessage(sess, UserInput{Text: text})
@@ -407,7 +393,7 @@ func TestAddUserMessage_NoImageDir(t *testing.T) {
 	if blocks := sess.History[0].Content; len(blocks) != 1 || blocks[0].Kind != common.BlockText || blocks[0].Text != text {
 		t.Errorf("blocks = %+v, want the text only", blocks)
 	}
-	want := "Could not attach image " + src + ": no image folder for this session"
+	want := "Could not attach image " + src + ": no folder to save the image in"
 	if notices := fe.notices(); len(notices) != 1 || notices[0] != want {
 		t.Errorf("notices = %q, want %q", notices, want)
 	}

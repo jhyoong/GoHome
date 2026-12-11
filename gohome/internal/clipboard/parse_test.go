@@ -5,38 +5,21 @@ import (
 	"testing"
 )
 
-func TestPickTypeFilesFirst(t *testing.T) {
-	got := pickType([]string{"image/png", "text/uri-list"})
-	if got != "text/uri-list" {
-		t.Fatalf("got %q", got)
+// Copied files come before image data, whatever order the tool lists them in.
+func TestOfferedTypes(t *testing.T) {
+	cases := []struct {
+		types []string
+		want  []string
+	}{
+		{[]string{"image/png", "text/uri-list"}, []string{"text/uri-list", "image/png"}},
+		{[]string{"TARGETS", "image/png"}, []string{"image/png"}},
+		{[]string{"text/uri-list", "text/plain"}, []string{"text/uri-list"}},
+		{[]string{"text/plain", "UTF8_STRING"}, nil},
 	}
-}
-
-func TestPickTypeImage(t *testing.T) {
-	got := pickType([]string{"TARGETS", "image/png"})
-	if got != "image/png" {
-		t.Fatalf("got %q", got)
-	}
-}
-
-func TestPickTypeTextOnly(t *testing.T) {
-	got := pickType([]string{"text/plain", "UTF8_STRING"})
-	if got != "" {
-		t.Fatalf("got %q", got)
-	}
-}
-
-func TestFallbackTypeImage(t *testing.T) {
-	got := fallbackType([]string{"text/uri-list", "image/png"})
-	if got != "image/png" {
-		t.Fatalf("got %q", got)
-	}
-}
-
-func TestFallbackTypeNone(t *testing.T) {
-	got := fallbackType([]string{"text/uri-list", "text/plain"})
-	if got != "" {
-		t.Fatalf("got %q", got)
+	for _, c := range cases {
+		if got := offeredTypes(c.types); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("offeredTypes(%q) = %q, want %q", c.types, got, c.want)
+		}
 	}
 }
 

@@ -23,9 +23,6 @@ func MissingImages(history []common.Message) []string {
 	}
 	for _, m := range history {
 		for _, b := range m.Content {
-			if b.Image != nil {
-				check(*b.Image)
-			}
 			for _, ref := range b.Images {
 				check(ref)
 			}

@@ -147,5 +147,5 @@ func (m *Model) startRun(sv *SessionView, text string) tea.Cmd {
 	sv.activity.apply(agent.Event{Kind: agent.EventSending}, m.now())
 	m.spinner.Start("Sending...")
 	m.spinner.SetOnCancel(m.cancelRun)
-	return tea.Batch(m.spinnerTickCmd(), m.sendInputCmd(text))
+	return tea.Batch(m.spinnerTickCmd(), m.sendInputCmd(agent.UserInput{Text: text}))
 }

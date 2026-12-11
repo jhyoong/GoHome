@@ -1,10 +1,10 @@
 package common
 
 import (
-	"encoding/base64"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -39,13 +39,10 @@ func (r ImageRef) Resized() bool {
 		(r.OrigWidth != r.Width || r.OrigHeight != r.Height)
 }
 
-// Base64 reads the saved copy and returns it as standard base64.
-func (r ImageRef) Base64() (string, error) {
-	data, err := os.ReadFile(r.Path)
-	if err != nil {
-		return "", err
-	}
-	return base64.StdEncoding.EncodeToString(data), nil
+// Data reads the saved copy. Each wire adapter encodes it as base64 straight
+// into the request, so the image is not copied as text more than once.
+func (r ImageRef) Data() ([]byte, error) {
+	return os.ReadFile(r.Path)
 }
 
 // Name is the path the user or model gave, or the copy's path when that is
@@ -57,6 +54,12 @@ func (r ImageRef) Name() string {
 	return r.Source
 }
 
+// MissingText is the text sent in place of the image when its saved copy is
+// gone.
+func (r ImageRef) MissingText() string {
+	return "[image missing: " + r.Path + "]"
+}
+
 // placeholder is the text sent in place of the image when images are not sent.
 func (r ImageRef) placeholder() string {
 	return "[image not sent: " + r.Name() + "]"
@@ -66,14 +69,14 @@ func (r ImageRef) placeholder() string {
 // a tool result.
 func HasImages(msgs []Message) bool {
 	for _, m := range msgs {
-		for _, b := range m.Content {
-			if b.Kind == BlockImage || len(b.Images) > 0 {
-				return true
-			}
+		if slices.ContainsFunc(m.Content, hasImages) {
+			return true
 		}
 	}
 	return false
 }
+
+func hasImages(b Block) bool { return len(b.Images) > 0 }
 
 // WithoutImages returns msgs with every image replaced by the text
 // "[image not sent: <source>]". A user image becomes a text block; a tool
@@ -82,43 +85,34 @@ func HasImages(msgs []Message) bool {
 // msgs is never changed.
 func WithoutImages(msgs []Message) []Message {
 	out := make([]Message, len(msgs))
-	for i, m := range msgs {
-		out[i] = m
-		changed := false
-		var blocks []Block
-		for j, b := range m.Content {
-			if b.Kind != BlockImage && len(b.Images) == 0 {
-				if changed {
-					blocks = append(blocks, b)
-				}
-				continue
-			}
-			if !changed {
-				changed = true
-				blocks = append(make([]Block, 0, len(m.Content)), m.Content[:j]...)
-			}
-			if b.Kind == BlockImage {
-				text := "[image not sent]"
-				if b.Image != nil {
-					text = b.Image.placeholder()
-				}
-				blocks = append(blocks, Block{Kind: BlockText, Text: text})
-				continue
-			}
-			lines := make([]string, 0, len(b.Images)+1)
-			if b.ResultText != "" {
-				lines = append(lines, b.ResultText)
-			}
-			for _, r := range b.Images {
-				lines = append(lines, r.placeholder())
-			}
-			b.ResultText = strings.Join(lines, "\n")
-			b.Images = nil
-			blocks = append(blocks, b)
+	copy(out, msgs)
+	for i, m := range out {
+		if !slices.ContainsFunc(m.Content, hasImages) {
+			continue
 		}
-		if changed {
-			out[i].Content = blocks
+		blocks := make([]Block, 0, len(m.Content))
+		for _, b := range m.Content {
+			switch {
+			case !hasImages(b):
+				blocks = append(blocks, b)
+			case b.Kind == BlockImage:
+				for _, r := range b.Images {
+					blocks = append(blocks, Block{Kind: BlockText, Text: r.placeholder()})
+				}
+			default:
+				lines := make([]string, 0, len(b.Images)+1)
+				if b.ResultText != "" {
+					lines = append(lines, b.ResultText)
+				}
+				for _, r := range b.Images {
+					lines = append(lines, r.placeholder())
+				}
+				b.ResultText = strings.Join(lines, "\n")
+				b.Images = nil
+				blocks = append(blocks, b)
+			}
 		}
+		out[i].Content = blocks
 	}
 	return out
 }

@@ -24,3 +24,16 @@ func TestCleanText(t *testing.T) {
 		})
 	}
 }
+
+func TestIsBidiControl(t *testing.T) {
+	for _, r := range []rune{0x061c, 0x200e, 0x200f, 0x202a, 0x202e, 0x2066, 0x2069} {
+		if !IsBidiControl(r) {
+			t.Errorf("IsBidiControl(%U) = false, want true", r)
+		}
+	}
+	for _, r := range []rune{'a', 0x200d, 0x2029, 0x202f, 0x2065, 0x206a} {
+		if IsBidiControl(r) {
+			t.Errorf("IsBidiControl(%U) = true, want false", r)
+		}
+	}
+}

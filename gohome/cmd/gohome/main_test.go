@@ -58,10 +58,11 @@ func turnEnd(stop string) common.StreamEvent {
 type recorderFrontend struct {
 	mu     sync.Mutex
 	events []agent.Event
-	input  chan string
+	input  chan agent.UserInput
 }
 
-func (r *recorderFrontend) Emit(_ string, ev agent.Event) {
+func (r *recorderFrontend) Emit(sessionID string, ev agent.Event) {
+	ev.SessionID = sessionID
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.events = append(r.events, ev)
@@ -94,8 +95,8 @@ func (r *recorderFrontend) RequestApproval(ctx context.Context, _ guard.Approval
 
 func (r *recorderFrontend) AwaitUserInput(ctx context.Context) (agent.UserInput, error) {
 	select {
-	case s := <-r.input:
-		return agent.UserInput{Text: s}, nil
+	case in := <-r.input:
+		return in, nil
 	case <-ctx.Done():
 		return agent.UserInput{}, ctx.Err()
 	}
@@ -162,11 +163,11 @@ func (l *testLoop) stop(t *testing.T) {
 }
 
 func TestRunLoop_CancelMidTurn(t *testing.T) {
-	fe := &recorderFrontend{input: make(chan string, 1)}
+	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
 	l := startLoop(t, fe, &blockingClient{bgCtx: t.Context()})
 
 	// Send user input to start a turn.
-	fe.input <- "hello"
+	fe.input <- agent.UserInput{Text: "hello"}
 	waitFor(t, "the first event", func() bool { return fe.total() > 0 })
 
 	// Verify the run has a cancel func.
@@ -209,11 +210,11 @@ func TestRunLoop_CancelMidTurn(t *testing.T) {
 }
 
 func TestConcurrentSwapAndRun(t *testing.T) {
-	fe := &recorderFrontend{input: make(chan string, 1)}
+	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
 	l := startLoop(t, fe, &blockingClient{bgCtx: t.Context()})
 
 	// Start a turn and wait for it to be in flight.
-	fe.input <- "hello"
+	fe.input <- agent.UserInput{Text: "hello"}
 	waitFor(t, "the first event", func() bool { return fe.total() > 0 })
 
 	// Queue a swap while the turn is in flight.
@@ -345,7 +346,7 @@ func TestPickResume_SkipsChildAndLoadsChildren(t *testing.T) {
 }
 
 func TestRunLoop_WriteFailureIsNoticeOnce(t *testing.T) {
-	fe := &recorderFrontend{input: make(chan string, 1)}
+	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
 	l := startLoop(t, fe, &llmtest.Client{Events: []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
 	}})
@@ -356,7 +357,7 @@ func TestRunLoop_WriteFailureIsNoticeOnce(t *testing.T) {
 
 	// Two runs on the same writer: the notice must appear once.
 	for run := 1; run <= 2; run++ {
-		fe.input <- "hello"
+		fe.input <- agent.UserInput{Text: "hello"}
 		waitFor(t, "the run to finish", func() bool { return fe.count(agent.EventRunDone) >= run })
 	}
 	l.stop(t)
@@ -393,7 +394,7 @@ func (d *denyFrontend) RequestApproval(_ context.Context, _ guard.ApprovalReques
 func TestRunLoop_DeniedRunAppliesPendingSwap(t *testing.T) {
 	newSess := session.NewSession("swapped", t.TempDir(), "model", "ep")
 	newWriterPath := filepath.Join(t.TempDir(), "swapped.jsonl")
-	fe := &denyFrontend{recorderFrontend: recorderFrontend{input: make(chan string, 1)}}
+	fe := &denyFrontend{recorderFrontend: recorderFrontend{input: make(chan agent.UserInput, 1)}}
 	var l *testLoop
 	fe.onApproval = func() {
 		// The agent is busy here, so the swap is queued.
@@ -412,7 +413,7 @@ func TestRunLoop_DeniedRunAppliesPendingSwap(t *testing.T) {
 	}})
 	t.Cleanup(func() { _ = l.state.Writer().Close() })
 
-	fe.input <- "hello"
+	fe.input <- agent.UserInput{Text: "hello"}
 	waitFor(t, "the pending swap to apply after a denied run", func() bool { return l.state.Session().ID == "swapped" })
 	l.stop(t)
 }
@@ -550,15 +551,6 @@ func TestMaskAPIKeys(t *testing.T) {
 	}
 }
 
-func TestApplyModelConfig_ContextWindowRequired(t *testing.T) {
-	sess := session.NewSession("s", t.TempDir(), "m", "c")
-	state := agent.NewSessionState(sess, nil, nil)
-	err := applyModelConfig(state, "c", config.ModelConfig{ModelName: "m"}, newTurnEndClient())
-	if err == nil || !strings.Contains(err.Error(), "contextWindow is required") {
-		t.Errorf("err = %v, want contextWindow required", err)
-	}
-}
-
 func TestCompactConfig_Defaults(t *testing.T) {
 	got := compactConfig(config.Settings{AutoCompact: true, AutoCompactPrompt: "p"}.WithDefaults())
 	want := agent.CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: config.DefaultAutoCompactPct,
@@ -568,14 +560,14 @@ func TestCompactConfig_Defaults(t *testing.T) {
 	}
 }
 
-// TestRunLoop_CompactRequest checks that the /compact request runs
+// TestRunLoop_Compact checks that an input with Compact set runs
 // CompactNow: it is not added to the history as a user message, and the
 // frontend gets a notice and RunDone.
-func TestRunLoop_CompactRequest(t *testing.T) {
-	fe := &recorderFrontend{input: make(chan string, 1)}
+func TestRunLoop_Compact(t *testing.T) {
+	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
 	l := startLoop(t, fe, &blockingClient{bgCtx: t.Context()})
 
-	fe.input <- agent.CompactRequest
+	fe.input <- agent.UserInput{Compact: true}
 	waitFor(t, "RunDone", func() bool { return fe.count(agent.EventRunDone) == 1 })
 	l.stop(t)
 
@@ -592,6 +584,21 @@ func TestRunLoop_CompactRequest(t *testing.T) {
 	}
 	if len(l.sess.History) != 0 {
 		t.Errorf("history = %+v, want empty (the request is not a user message)", l.sess.History)
+	}
+}
+
+// A message whose text is the old /compact marker is plain user text: only
+// UserInput.Compact runs a compaction.
+func TestRunLoop_CompactMarkerTextIsSent(t *testing.T) {
+	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
+	l := startLoop(t, fe, newTurnEndClient())
+
+	fe.input <- agent.UserInput{Text: "\x00/compact"}
+	waitFor(t, "RunDone", func() bool { return fe.count(agent.EventRunDone) == 1 })
+	l.stop(t)
+
+	if len(l.sess.History) == 0 || l.sess.History[0].Role != common.RoleUser || l.sess.History[0].Content[0].Text != "\x00/compact" {
+		t.Errorf("history = %+v, want the text as a user message", l.sess.History)
 	}
 }
 

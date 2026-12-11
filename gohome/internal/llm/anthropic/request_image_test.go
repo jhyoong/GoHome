@@ -34,7 +34,7 @@ func TestAnthropic_UserImage(t *testing.T) {
 	ref := writeImage(t)
 	got := buildJSON(t, false, common.Message{Role: common.RoleUser, Content: []common.Block{
 		{Kind: common.BlockText, Text: "look"},
-		{Kind: common.BlockImage, Image: &ref},
+		{Kind: common.BlockImage, Images: []common.ImageRef{ref}},
 	}})
 	want := `"content":[{"type":"text","text":"look"},` + imgJSON + `]`
 	if !strings.Contains(got, want) {
@@ -59,7 +59,7 @@ func TestAnthropic_ToolResultImage(t *testing.T) {
 
 func TestTranslateAnthropic_MissingImage(t *testing.T) {
 	ref := common.ImageRef{Path: "/nope/x.png", MediaType: "image/png"}
-	am, err := translateUserMessage(common.Message{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockImage, Image: &ref}}})
+	am, err := translateUserMessage(common.Message{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockImage, Images: []common.ImageRef{ref}}}})
 	if err != nil {
 		t.Fatal(err)
 	}

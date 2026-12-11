@@ -1,7 +1,6 @@
 //go:build darwin
 
-// This file has a darwin tag because Read does not exist on other systems
-// until their readers are added.
+// This file has a darwin tag because its tests drive osascript.
 
 package clipboard
 
@@ -15,6 +14,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/jhyoong/GoHome/gohome/internal/image/imagetest"
 )
 
 // TestReadIntegration overwrites the real clipboard, so it only runs when
@@ -29,7 +30,7 @@ func TestReadIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "clip.png")
-	if err := os.WriteFile(path, testPNG(t), 0o600); err != nil {
+	if err := os.WriteFile(path, imagetest.PNG(t, 2, 2), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

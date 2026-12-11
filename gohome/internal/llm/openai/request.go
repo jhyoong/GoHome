@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -65,15 +66,23 @@ type openaiImagePart struct {
 
 func textPart(s string) openaiTextPart { return openaiTextPart{Type: "text", Text: s} }
 
-// imagePart reads the saved copy. A missing copy becomes a text part.
+// imagePart reads the saved copy. A missing copy becomes a text part. The
+// base64 text is encoded straight into the URL string, so it is made once.
 func imagePart(r common.ImageRef) any {
-	data, err := r.Base64()
+	data, err := r.Data()
 	if err != nil {
-		return textPart("[image missing: " + r.Path + "]")
+		return textPart(r.MissingText())
 	}
+	prefix := "data:" + r.MediaType + ";base64,"
+	var url strings.Builder
+	url.Grow(len(prefix) + base64.StdEncoding.EncodedLen(len(data)))
+	url.WriteString(prefix)
+	enc := base64.NewEncoder(base64.StdEncoding, &url)
+	_, _ = enc.Write(data) // a strings.Builder write never fails
+	_ = enc.Close()
 	return openaiImagePart{
 		Type:     "image_url",
-		ImageURL: openaiImageURL{URL: "data:" + r.MediaType + ";base64," + data},
+		ImageURL: openaiImageURL{URL: url.String()},
 	}
 }
 
@@ -226,11 +235,13 @@ func translateUserMessage(m common.Message) ([]any, error) {
 				parts = append(parts, textPart(b.Text))
 			}
 		case common.BlockImage:
-			if b.Image == nil {
+			if len(b.Images) == 0 {
 				return nil, fmt.Errorf("openai: image block without image in user message")
 			}
 			hasImage = true
-			parts = append(parts, imagePart(*b.Image))
+			for _, r := range b.Images {
+				parts = append(parts, imagePart(r))
+			}
 		default:
 			return nil, fmt.Errorf("openai: unexpected block kind %q in user message", b.Kind)
 		}

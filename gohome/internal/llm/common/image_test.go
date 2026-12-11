@@ -1,6 +1,7 @@
 package common
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -26,22 +27,22 @@ func TestImageRefTokens(t *testing.T) {
 	}
 }
 
-func TestImageRefBase64(t *testing.T) {
+func TestImageRefData(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "a.png")
 	if err := os.WriteFile(p, []byte{1, 2, 3}, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := (ImageRef{Path: p}).Base64()
-	if err != nil || got != "AQID" {
-		t.Errorf("Base64() = %q, %v; want AQID", got, err)
+	got, err := (ImageRef{Path: p}).Data()
+	if err != nil || !bytes.Equal(got, []byte{1, 2, 3}) {
+		t.Errorf("Data() = %v, %v; want [1 2 3]", got, err)
 	}
-	if _, err := (ImageRef{Path: filepath.Join(t.TempDir(), "missing.png")}).Base64(); err == nil {
-		t.Error("Base64() on a missing path returned no error")
+	if _, err := (ImageRef{Path: filepath.Join(t.TempDir(), "missing.png")}).Data(); err == nil {
+		t.Error("Data() on a missing path returned no error")
 	}
 }
 
 func TestBlockImageJSON(t *testing.T) {
-	b := Block{Kind: BlockImage, Image: &ImageRef{Path: "/x/a.png", MediaType: "image/png", Width: 1, Height: 1}}
+	b := Block{Kind: BlockImage, Images: []ImageRef{{Path: "/x/a.png", MediaType: "image/png", Width: 1, Height: 1}}}
 	data, err := json.Marshal(b)
 	if err != nil {
 		t.Fatal(err)
@@ -58,8 +59,8 @@ func TestWithoutImages(t *testing.T) {
 	msgs := []Message{
 		{Role: RoleUser, Content: []Block{
 			{Kind: BlockText, Text: "look"},
-			{Kind: BlockImage, Image: &img},
-			{Kind: BlockImage, Image: &noSrc},
+			{Kind: BlockImage, Images: []ImageRef{img}},
+			{Kind: BlockImage, Images: []ImageRef{noSrc}},
 		}},
 		{Role: RoleAssistant, Content: []Block{{Kind: BlockToolUse, ToolUseID: "t1", ToolName: "read"}}},
 		{Role: RoleTool, Content: []Block{
@@ -92,5 +93,12 @@ func TestWithoutImages(t *testing.T) {
 	}
 	if !HasImages(msgs) {
 		t.Error("HasImages(msgs) = false, want true")
+	}
+}
+
+func TestImageRefMissingText(t *testing.T) {
+	r := ImageRef{Path: "/copies/abc.png", Source: "shot.png"}
+	if got, want := r.MissingText(), "[image missing: /copies/abc.png]"; got != want {
+		t.Errorf("MissingText() = %q, want %q", got, want)
 	}
 }

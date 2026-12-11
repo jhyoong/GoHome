@@ -1,12 +1,19 @@
 package tui
 
 import (
+	"context"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	clip "github.com/jhyoong/GoHome/gohome/internal/clipboard"
 )
 
 // Accessors and setters for tests in package tui_test.
+
+// SetClipboardReader sets the function that reads the clipboard.
+func (m *Model) SetClipboardReader(r func(context.Context) (clip.Content, error)) {
+	m.readClipboard = r
+}
 
 // SetNowForTest sets the clock used for subagent times.
 func (m *Model) SetNowForTest(now func() time.Time) { m.now = now }

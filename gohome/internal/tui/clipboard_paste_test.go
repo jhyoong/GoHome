@@ -1,11 +1,8 @@
 package tui
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"image"
-	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,17 +13,8 @@ import (
 	clip "github.com/jhyoong/GoHome/gohome/internal/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	gimage "github.com/jhyoong/GoHome/gohome/internal/image"
+	"github.com/jhyoong/GoHome/gohome/internal/image/imagetest"
 )
-
-// clipPNG returns a small encoded PNG.
-func clipPNG(t *testing.T) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
-}
 
 // clipModel returns a paste model whose reader returns c and err, and a
 // pointer to the number of reads.
@@ -62,7 +50,7 @@ func keyPress(s string) tea.KeyPressMsg {
 }
 
 func TestClipboardKeyInsertsImagePath(t *testing.T) {
-	m, _ := clipModel(t, clip.Content{PNG: clipPNG(t)}, nil)
+	m, _ := clipModel(t, clip.Content{PNG: imagetest.PNG(t, 2, 2)}, nil)
 	runClipboard(m, keyPress("ctrl+v"))
 
 	got := m.editor.Value()
@@ -84,7 +72,7 @@ func TestAltVAndEmptyPasteAlsoRead(t *testing.T) {
 		"empty paste": tea.PasteMsg{Content: ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			m, reads := clipModel(t, clip.Content{PNG: clipPNG(t)}, nil)
+			m, reads := clipModel(t, clip.Content{PNG: imagetest.PNG(t, 2, 2)}, nil)
 			runClipboard(m, msg)
 			if *reads != 1 || m.editor.Value() == "" {
 				t.Errorf("reads = %d, editor = %q", *reads, m.editor.Value())
@@ -98,7 +86,7 @@ func TestClipboardFilesQuotedAndFound(t *testing.T) {
 	a := filepath.Join(dir, "Screenshot 2026-12-10 at 07.43.36.png")
 	b := filepath.Join(dir, "b.png")
 	for _, p := range []string{a, b} {
-		if err := os.WriteFile(p, clipPNG(t), 0o600); err != nil {
+		if err := os.WriteFile(p, imagetest.PNG(t, 2, 2), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -153,7 +141,7 @@ func TestClipboardErrorsSetStatus(t *testing.T) {
 }
 
 func TestClipboardSecondPressIgnored(t *testing.T) {
-	m, reads := clipModel(t, clip.Content{PNG: clipPNG(t)}, nil)
+	m, reads := clipModel(t, clip.Content{PNG: imagetest.PNG(t, 2, 2)}, nil)
 	_, first := m.Update(keyPress("ctrl+v"))
 	_, second := m.Update(keyPress("ctrl+v"))
 	if first == nil || second != nil {
@@ -176,7 +164,7 @@ func TestClipboardNotReadInApprovalOrModal(t *testing.T) {
 	help := func(m *Model) { m.openHelpOverlay() }
 	for name, open := range map[string]func(*Model){"approval": approval, "help": help} {
 		for _, msg := range []tea.Msg{keyPress("ctrl+v"), tea.PasteMsg{Content: ""}} {
-			m, reads := clipModel(t, clip.Content{PNG: clipPNG(t)}, nil)
+			m, reads := clipModel(t, clip.Content{PNG: imagetest.PNG(t, 2, 2)}, nil)
 			open(m)
 			runClipboard(m, msg)
 			if *reads != 0 {
@@ -187,7 +175,7 @@ func TestClipboardNotReadInApprovalOrModal(t *testing.T) {
 }
 
 func TestNonEmptyPasteUnchanged(t *testing.T) {
-	m, reads := clipModel(t, clip.Content{PNG: clipPNG(t)}, nil)
+	m, reads := clipModel(t, clip.Content{PNG: imagetest.PNG(t, 2, 2)}, nil)
 	runClipboard(m, tea.PasteMsg{Content: "x"})
 	if *reads != 0 || m.editor.Value() != "x" {
 		t.Errorf("reads = %d, editor = %q", *reads, m.editor.Value())
@@ -225,7 +213,7 @@ func TestShortenPath(t *testing.T) {
 func TestFormatPastePathsTrailingSeparatorHome(t *testing.T) {
 	home := t.TempDir()
 	f := filepath.Join(home, "x.png")
-	if err := os.WriteFile(f, clipPNG(t), 0o600); err != nil {
+	if err := os.WriteFile(f, imagetest.PNG(t, 2, 2), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	text := formatPastePaths([]string{f}, home+string(filepath.Separator))
@@ -238,7 +226,7 @@ func TestFormatPastePathsTrailingSeparatorHome(t *testing.T) {
 func TestClipboardImageNeedsFolder(t *testing.T) {
 	wd := t.TempDir()
 	t.Chdir(wd)
-	m, _ := clipModel(t, clip.Content{PNG: clipPNG(t)}, nil)
+	m, _ := clipModel(t, clip.Content{PNG: imagetest.PNG(t, 2, 2)}, nil)
 	m.SetClipboardDir("")
 	runClipboard(m, keyPress("ctrl+v"))
 

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
-	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
 var yoloStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true)
@@ -26,12 +25,6 @@ func formatTokens(n int) string {
 	// Round to 1 decimal.
 	k = math.Round(k*10) / 10
 	return fmt.Sprintf("%.1fk", k)
-}
-
-// contextTokens returns the tokens one request occupied: input, output and
-// cache reads and writes.
-func contextTokens(u common.Usage) int {
-	return u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWriteTokens
 }
 
 // shortenPath replaces a leading home directory with "~". It shortens only
@@ -70,7 +63,7 @@ func (m *Model) statusBar() string {
 		modelDisplay = m.configName + " (" + m.modelName + ")"
 	}
 
-	used := contextTokens(sv.Usage)
+	used := sv.Usage.Total()
 	total := m.contextWindow
 
 	bar := progressBar(used, total, 10)
@@ -80,15 +73,15 @@ func (m *Model) statusBar() string {
 		pct = min(int(float64(used)/float64(total)*100), 100)
 	}
 
-	project := cmp.Or(m.projectDir, m.focused)
+	project := m.focused
+	if m.cwd != "" {
+		project = filepath.Base(m.cwd)
+	}
 	if m.gitBranch != "" {
 		project += " (" + m.gitBranch + ")"
 	}
 
-	cwdDisplay := ""
-	if m.cwd != "" {
-		cwdDisplay = shortenPath(m.cwd, m.homeDir)
-	}
+	cwdDisplay := shortenPath(m.cwd, m.homeDir)
 
 	tokens := fmt.Sprintf("%s %s/%s (%d%%)", bar, formatTokens(used), formatTokens(total), pct)
 	tags := ""

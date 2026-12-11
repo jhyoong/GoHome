@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"runtime"
+	"slices"
 	"time"
 	"unsafe"
 
@@ -105,28 +106,25 @@ func readRaw(ctx context.Context, pngFormat uint32) (c Content, dib []byte, err 
 // thread. After a nil error, call closeClipboard on the same goroutine.
 func openClipboard(ctx context.Context) error {
 	runtime.LockOSThread()
-	var lastErr error
+	var err error
 	for i := range openTries {
 		if i > 0 {
 			select {
 			case <-ctx.Done():
-				runtime.UnlockOSThread()
-				return ctx.Err()
 			case <-time.After(openRetryDelay):
 			}
 		}
-		if err := ctx.Err(); err != nil {
-			runtime.UnlockOSThread()
-			return err
+		if err = ctx.Err(); err != nil {
+			break
 		}
-		r, _, err := procOpenClipboard.Call(0)
+		r, _, callErr := procOpenClipboard.Call(0)
 		if r != 0 {
 			return nil
 		}
-		lastErr = err
+		err = fmt.Errorf("OpenClipboard: %w", callErr)
 	}
 	runtime.UnlockOSThread()
-	return fmt.Errorf("OpenClipboard: %w", lastErr)
+	return err
 }
 
 // closeClipboard closes the clipboard and unlocks the OS thread that
@@ -178,8 +176,7 @@ func formatBytes(format uint32) ([]byte, error) {
 	// *unsafe.Pointer avoids a uintptr to unsafe.Pointer conversion, which
 	// go vet reports.
 	src := unsafe.Slice((*byte)(*(*unsafe.Pointer)(unsafe.Pointer(&p))), n)
-	data := make([]byte, n)
-	copy(data, src)
+	data := slices.Clone(src)
 	_, _, _ = procGlobalUnlock.Call(h)
 	return data, nil
 }

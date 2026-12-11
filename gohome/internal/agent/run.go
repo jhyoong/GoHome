@@ -28,11 +28,7 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 	// Inject session into ctx so tools can call tools.SessionFrom(ctx).
 	tctx := tools.WithSession(ctx, sess)
 
-	defer func() {
-		a.emit(sess.ID, Event{
-			Kind: EventRunDone,
-		})
-	}()
+	defer a.emit(sess.ID, Event{Kind: EventRunDone})
 
 	for {
 		// Compact before the request if it would pass the threshold. This
@@ -100,35 +96,27 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 				steerText = a.drainSteer()
 			}
 
-			// Cancelled (during the turn or an earlier call): record a
-			// skip result for each remaining call so history stays valid.
-			if ctx.Err() != nil {
-				resultBlocks = append(resultBlocks,
-					a.recordToolResult(sess, block.ToolUseID, "skipped: cancelled", nil, true, 0))
-				continue
+			// A call that is not run still gets an error result, so the
+			// history stays valid.
+			skip := ""
+			switch {
+			case ctx.Err() != nil: // cancelled during the turn or an earlier call
+				skip = "skipped: cancelled"
+			case steerText != "":
+				skip = steerSkipMsg
+			case block.InvalidInput: // never sent through the guard or the tool
+				skip = invalidToolInputMsg
 			}
-
-			if steerText != "" {
-				resultBlocks = append(resultBlocks,
-					a.recordToolResult(sess, block.ToolUseID, steerSkipMsg, nil, true, 0))
-				continue
-			}
-
-			// Invalid input JSON: do not send it through the guard or the tool.
-			if block.InvalidInput {
-				resultBlocks = append(resultBlocks,
-					a.recordToolResult(sess, block.ToolUseID, invalidToolInputMsg, nil, true, 0))
+			if skip != "" {
+				resultBlocks = append(resultBlocks, a.recordToolResult(sess, block.ToolUseID, errorResult(skip), 0))
 				continue
 			}
 
 			res, elapsed, denied := a.dispatchTool(tctx, sess, block)
-
 			if denied != nil && firstDenied == nil {
 				firstDenied = denied
 			}
-
-			resultBlocks = append(resultBlocks,
-				a.recordToolResult(sess, block.ToolUseID, res.Content, res.Images, res.IsError, elapsed))
+			resultBlocks = append(resultBlocks, a.recordToolResult(sess, block.ToolUseID, res, elapsed))
 		}
 
 		// Append collected results as a single RoleTool message.
@@ -250,7 +238,7 @@ func userBlocks(text string, refs []common.ImageRef) []common.Block {
 		blocks = append(blocks, common.Block{Kind: common.BlockText, Text: text})
 	}
 	for _, ref := range refs {
-		blocks = append(blocks, common.Block{Kind: common.BlockImage, Image: &ref})
+		blocks = append(blocks, common.Block{Kind: common.BlockImage, Images: []common.ImageRef{ref}})
 	}
 	return blocks
 }
@@ -381,14 +369,14 @@ func safeExecute(
 
 // recordToolResult persists a tool result with its images, emits it to the
 // frontend, and returns the block to append to the RoleTool message.
-func (a *Agent) recordToolResult(sess *session.Session, toolUseID, content string, images []common.ImageRef, isError bool, elapsed time.Duration) common.Block {
+func (a *Agent) recordToolResult(sess *session.Session, toolUseID string, res tools.Result, elapsed time.Duration) common.Block {
 	if w := a.State.Writer(); w != nil {
 		w.Emit(session.ToolResult{
 			ToolUseID: toolUseID,
-			Content:   content,
-			IsError:   isError,
+			Content:   res.Content,
+			IsError:   res.IsError,
 			Dir:       shellDir(sess),
-			Images:    slices.Clone(images),
+			Images:    slices.Clone(res.Images),
 		})
 	}
 
@@ -397,8 +385,8 @@ func (a *Agent) recordToolResult(sess *session.Session, toolUseID, content strin
 		ToolCallID: toolUseID,
 		Result: &ToolResult{
 			ToolUseID: toolUseID,
-			Content:   content,
-			IsError:   isError,
+			Content:   res.Content,
+			IsError:   res.IsError,
 			Duration:  elapsed,
 		},
 	})
@@ -406,9 +394,9 @@ func (a *Agent) recordToolResult(sess *session.Session, toolUseID, content strin
 	return common.Block{
 		Kind:       common.BlockToolResult,
 		ToolUseID:  toolUseID,
-		ResultText: content,
-		IsError:    isError,
-		Images:     images,
+		ResultText: res.Content,
+		IsError:    res.IsError,
+		Images:     res.Images,
 	}
 }
 

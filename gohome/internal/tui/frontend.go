@@ -91,6 +91,7 @@ func (f *Frontend) Emit(sessionID string, ev agent.Event) {
 	if f.prog == nil {
 		return
 	}
+	ev.SessionID = sessionID
 	msg := AgentEventMsg{SessionID: sessionID, Ev: ev}
 	if !isDelta(ev.Kind) {
 		f.send(msg)

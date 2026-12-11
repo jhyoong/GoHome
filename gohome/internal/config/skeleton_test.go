@@ -11,10 +11,10 @@ import (
 )
 
 func TestSkeletonJSON(t *testing.T) {
-	data := SkeletonJSON()
+	data := skeletonJSON()
 	var raw map[string]any
 	if err := json.Unmarshal(data, &raw); err != nil {
-		t.Fatalf("SkeletonJSON is not valid JSON: %v", err)
+		t.Fatalf("skeletonJSON is not valid JSON: %v", err)
 	}
 	mc, ok := raw["modelConfig"].(map[string]any)
 	if !ok || len(mc) != 0 {

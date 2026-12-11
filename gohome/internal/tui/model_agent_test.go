@@ -61,7 +61,7 @@ func TestBackgroundDeltaKeepsLastFrame(t *testing.T) {
 
 func TestFocusedDeltaStillRedraws(t *testing.T) {
 	m := New(nil, "main")
-	m.SetRenderThrottleMs(0)
+	m.settings.RenderThrottleMs = 0
 	m.winW, m.winH = 80, 24
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventTokenDelta, TextDelta: "hello there"}})
 	if v := m.View().Content; !strings.Contains(v, "hello there") {
@@ -74,7 +74,7 @@ func TestFocusedDeltaStillRedraws(t *testing.T) {
 
 func TestBackgroundDeltaKeepsFocusedThrottleTick(t *testing.T) {
 	m := New(nil, "main")
-	m.SetRenderThrottleMs(100)
+	m.settings.RenderThrottleMs = 100
 	m.winW, m.winH = 80, 24
 	addChild(m, "c1", "task", true, "")
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventTokenDelta, TextDelta: "first "}})
@@ -96,7 +96,7 @@ func TestBackgroundDeltaKeepsFocusedThrottleTick(t *testing.T) {
 
 func TestFocusedDeltaRedrawsAfterBackgroundDelta(t *testing.T) {
 	m := New(nil, "main")
-	m.SetRenderThrottleMs(0)
+	m.settings.RenderThrottleMs = 0
 	m.winW, m.winH = 80, 24
 	addChild(m, "c1", "task", true, "")
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventTokenDelta, TextDelta: "first "}})

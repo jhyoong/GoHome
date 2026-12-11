@@ -14,10 +14,6 @@ import (
 // clipboardReadTimeout is the time limit for one clipboard read.
 const clipboardReadTimeout = 5 * time.Second
 
-// errNoClipboardDir is returned for an image when no folder is set to save
-// it in.
-var errNoClipboardDir = errors.New("no folder for clipboard images")
-
 // clipboardPasteMsg is the result of a clipboard read. paths holds the files
 // to insert in the editor; err is set when nothing could be read.
 type clipboardPasteMsg struct {
@@ -27,11 +23,6 @@ type clipboardPasteMsg struct {
 
 // SetClipboardDir sets the folder where pasted images are saved.
 func (m *Model) SetClipboardDir(dir string) { m.clipboardDir = dir }
-
-// SetClipboardReader sets the function that reads the clipboard.
-func (m *Model) SetClipboardReader(r func(context.Context) (clip.Content, error)) {
-	m.readClipboard = r
-}
 
 // startClipboardPaste returns a command that reads the clipboard. It returns
 // nil while an earlier read is still running. The read runs in the command, so
@@ -50,10 +41,6 @@ func (m *Model) startClipboardPaste() tea.Cmd {
 			return clipboardPasteMsg{err: err}
 		}
 		if len(c.PNG) > 0 {
-			if dir == "" {
-				// Save would write into the working folder.
-				return clipboardPasteMsg{err: errNoClipboardDir}
-			}
 			path, err := clip.Save(dir, c.PNG)
 			if err != nil {
 				return clipboardPasteMsg{err: err}

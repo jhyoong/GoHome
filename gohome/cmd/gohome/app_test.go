@@ -107,15 +107,19 @@ func TestRunHeadlessJSONLRemovesBlankSession(t *testing.T) {
 		created := &createdFiles{}
 		created.add(path)
 
+		a := &app{
+			home: dir, cwd: dir, cfgName: "m",
+			mc:     config.ModelConfig{ModelName: "m", ContextWindow: 32000},
+			client: &llmtest.Client{Err: errors.New("boom")},
+			wl:     wl, dl: dl, registry: tools.NewRegistry(),
+			sess: sess, writer: writer, created: created,
+		}
+		if err := a.startState(); err != nil {
+			t.Fatal(err)
+		}
 		var stdout, stderr bytes.Buffer
 		runHeadless(headlessRun{
-			app: &app{
-				home: dir, cwd: dir, cfgName: "m",
-				mc:     config.ModelConfig{ModelName: "m", ContextWindow: 32000},
-				client: &llmtest.Client{Err: errors.New("boom")},
-				wl:     wl, dl: dl, registry: tools.NewRegistry(),
-				sess: sess, writer: writer, created: created,
-			},
+			app:    a,
 			prompt: "-", verbose: true, policy: headless.PolicyDeny,
 			stdin: strings.NewReader(c.stdin), stdout: &stdout, stderr: &stderr,
 		})

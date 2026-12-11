@@ -1,12 +1,14 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
 // handleAgentEvent updates the relevant SessionView based on the event kind.
@@ -261,7 +263,7 @@ func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
 		m.cursor = len(sv.Timeline) - 1
 	}
 	sv.activity.apply(agent.Event{Kind: agent.EventSending}, m.now())
-	return m.sendInputCmd(combined)
+	return m.sendInputCmd(agent.UserInput{Text: combined})
 }
 
 // onSessionStarted creates or revives the view of a subagent session and
@@ -376,9 +378,9 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 	}
 
 	if msg.SessionID == m.focused {
-		if m.renderThrottleMs > 0 && delta {
+		if ms := m.settings.RenderThrottleMs; ms > 0 && delta {
 			elapsed := time.Since(m.lastRenderTime)
-			threshold := time.Duration(m.renderThrottleMs) * time.Millisecond
+			threshold := time.Duration(ms) * time.Millisecond
 			if elapsed < threshold {
 				// Defer the redraw: View reuses the last frame until the
 				// throttle tick (or any other message) clears renderPending.
@@ -493,12 +495,12 @@ func (m *Model) linkChildTo(parents []string, childID, toolUseID string) *Timeli
 	return nil
 }
 
-// sendInputCmd returns a Cmd that delivers text to the input channel
-// without blocking the update loop.
-func (m *Model) sendInputCmd(text string) tea.Cmd {
+// sendInputCmd returns a Cmd that delivers in to the input channel without
+// blocking the update loop.
+func (m *Model) sendInputCmd(in agent.UserInput) tea.Cmd {
 	ch := m.inputCh
 	return func() tea.Msg {
-		ch <- agent.UserInput{Text: text}
+		ch <- in
 		return nil
 	}
 }
@@ -509,12 +511,16 @@ func (m *Model) checkContextWarnings(sv *SessionView) {
 	if m.contextWindow <= 0 {
 		return
 	}
-	used := contextTokens(sv.Usage)
+	used := sv.Usage.Total()
 	ratio := float64(used) / float64(m.contextWindow)
-	if ratio >= m.contextCritPct && !sv.warned95 {
+	// Settings from config.Settings.WithDefaults keep 0 < warn < crit <= 1;
+	// a model with no settings yet uses the defaults.
+	warn := cmp.Or(m.settings.ContextWarnPct, config.DefaultContextWarnPct)
+	crit := cmp.Or(m.settings.ContextCritPct, config.DefaultContextCritPct)
+	if ratio >= crit && !sv.warned95 {
 		sv.warned95 = true
 		m.contextNotice = "Context near limit -- next turn may fail or truncate."
-	} else if ratio >= m.contextWarnPct && !sv.warned80 {
+	} else if ratio >= warn && !sv.warned80 {
 		sv.warned80 = true
 		m.contextNotice = "Context 80% full -- consider /new or /resume into a fresh session."
 	}

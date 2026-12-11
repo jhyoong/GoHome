@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -50,9 +51,14 @@ type app struct {
 	dl       *guard.Denylist
 	registry *tools.Registry
 
+	// sess and writer are the startup session. runTUI sets them to nil once
+	// the TUI starts; use state after that.
 	sess    *session.Session
 	writer  *session.Writer
 	resumed bool
+	// state owns sess and writer once startState has run; after a /new or
+	// /resume swap its session and writer are the current ones.
+	state *agent.SessionState
 	// created lists the session files this process created, so blank ones
 	// are removed on exit.
 	created *createdFiles
@@ -81,10 +87,7 @@ func newApp(o appOptions) (*app, error) {
 		logFile:  o.logFile,
 	}
 
-	globalPath, err := config.DefaultGlobalPath()
-	if err != nil {
-		return nil, fmt.Errorf("cannot determine global config path: %w", err)
-	}
+	globalPath := config.DefaultGlobalPath(o.userHome)
 	plan, err := startupPlan(globalPath, config.DefaultProjectPath(o.cwd), o.modelFlag, o.headless)
 	if err != nil {
 		return nil, fmt.Errorf("config error: %w", err)
@@ -133,6 +136,9 @@ func newApp(o appOptions) (*app, error) {
 	if err := a.openSession(o.resume); err != nil {
 		return nil, err
 	}
+	if err := a.startState(); err != nil {
+		return nil, err
+	}
 	return a, nil
 }
 
@@ -153,8 +159,6 @@ func (a *app) pickModel(modelFlag string, headless, repair bool) error {
 			a.needsWizard = true
 		case a.cfgName == "":
 			return errors.New("no model configured. Set defaultModel in ~/.gohome/settings.json or use --model")
-		default:
-			return fmt.Errorf("model config %q not found: check ~/.gohome/settings.json", a.cfgName)
 		}
 	}
 	a.mc = mc
@@ -193,9 +197,7 @@ func (a *app) openSession(resume bool) error {
 		}
 	}
 	if a.sess == nil {
-		a.sess = session.NewSession(session.NewID(), a.cwd, a.mc.ModelName, a.cfgName)
-		path = session.SessionPath(a.home, a.cwd, a.sess.ID, time.Now().UTC())
-		a.sess.SetImageDir(session.ImageDirFor(path))
+		a.sess, path = session.Create(a.home, session.NewID(), a.cwd, a.mc.ModelName, a.cfgName)
 		a.created.add(path)
 	}
 
@@ -209,6 +211,26 @@ func (a *app) openSession(resume bool) error {
 		w.Emit(a.sess.StartEvent())
 	}
 	return nil
+}
+
+// startState makes the agent state that owns the session and its writer, and
+// applies the model. With the wizard pending there is no model yet; its save
+// callback applies the saved model.
+func (a *app) startState() error {
+	a.state = agent.NewSessionState(a.sess, a.writer, nil)
+	if a.needsWizard {
+		return nil
+	}
+	return applyModelConfig(a.state, a.cfgName, a.mc, a.client)
+}
+
+// finish writes session_end with reason to the current session, closes its
+// writer and removes the session files this process left blank.
+func (a *app) finish(reason string, stderr io.Writer) {
+	w := a.state.Writer()
+	w.Emit(session.SessionEnd{Reason: reason})
+	closeWriter(w, stderr)
+	a.created.removeBlank()
 }
 
 // buildRegistry registers the tools for settings s. web_search and
@@ -269,31 +291,20 @@ func activateModel(state *agent.SessionState, s config.Settings, name string) (c
 }
 
 // applyModelConfig makes cfg (named name) the active model: it sets the
-// client and the model settings on state. Unset maxTokens gets the startup
-// default; thinking is resolved and checked by config.ResolveThinking. On an
-// invalid config (including a missing contextWindow) it returns an error and
-// leaves state unchanged.
+// client and the model settings on state, with the values from
+// config.ResolveModel. On an invalid config it returns an error and leaves
+// state unchanged. config.Load has already checked contextWindow.
 func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelConfig, client common.Client) error {
-	thinking, thinkingBudget, err := config.ResolveThinking(name, cfg)
+	r, err := config.ResolveModel(name, cfg)
 	if err != nil {
 		return err
-	}
-	if err := config.ValidateMaxTokensField(name, cfg); err != nil {
-		return err
-	}
-	if cfg.ContextWindow <= 0 {
-		return fmt.Errorf("model config %q: contextWindow is required (the model's context window in tokens)", name)
-	}
-	maxTokens := cfg.MaxTokens
-	if maxTokens <= 0 {
-		maxTokens = config.DefaultMaxTokens
 	}
 	state.SetClientAndModel(client, agent.ModelSettings{
 		Name:            cfg.ModelName,
 		ConfigName:      name,
-		MaxTokens:       maxTokens,
-		Thinking:        thinking,
-		ThinkingBudget:  thinkingBudget,
+		MaxTokens:       r.MaxTokens,
+		Thinking:        r.Thinking,
+		ThinkingBudget:  r.ThinkingBudget,
 		ReasoningEffort: cfg.ReasoningEffort,
 		ContextWindow:   cfg.ContextWindow,
 	})

@@ -283,3 +283,24 @@ func TestAddProject_NewFileIsPrivate(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeRule(t *testing.T) {
+	cases := []struct {
+		tool, pattern, want string
+		wantErr             bool
+	}{
+		{"shell", "go test", "^go test", false},
+		{"shell", "^go test", "^go test", false},
+		{"shell", "  ", "", true},
+		{"shell", "python", "", true},
+		{"web_fetch", " Example.COM. ", "example.com", false},
+		{"web_fetch", "", "", false},
+		{"read", "anything", "anything", false},
+	}
+	for _, c := range cases {
+		got, _, err := NormalizeRule(c.tool, c.pattern)
+		if (err != nil) != c.wantErr || got != c.want {
+			t.Errorf("NormalizeRule(%q, %q) = %q, %v; want %q, error %v", c.tool, c.pattern, got, err, c.want, c.wantErr)
+		}
+	}
+}

@@ -90,6 +90,7 @@ func (f *Frontend) SetMainSession(id string) {
 }
 
 func (f *Frontend) Emit(sessionID string, ev agent.Event) {
+	ev.SessionID = sessionID
 	f.mu.Lock()
 	defer f.mu.Unlock()
 

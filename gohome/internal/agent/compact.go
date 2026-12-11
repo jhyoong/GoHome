@@ -28,7 +28,7 @@ func (cfg CompactConfig) shouldCompact(usage common.Usage, contextWindow int) bo
 	if !cfg.Enabled || contextWindow <= 0 {
 		return false
 	}
-	used := usage.InputTokens + usage.CacheReadTokens + usage.CacheWriteTokens + usage.OutputTokens
+	used := usage.Total()
 	switch cfg.Mode {
 	case "percentage":
 		return float64(used)/float64(contextWindow) >= cfg.TriggerPct
@@ -56,7 +56,7 @@ type sizeMark struct {
 func (a *Agent) markSize(sess *session.Session, usage common.Usage) {
 	a.sizeMark = sizeMark{
 		sessionID: sess.ID,
-		tokens:    usage.InputTokens + usage.CacheReadTokens + usage.CacheWriteTokens + usage.OutputTokens,
+		tokens:    usage.Total(),
 		histLen:   len(sess.History),
 	}
 }
@@ -97,9 +97,6 @@ func messageChars(msgs []common.Message) int {
 // blockImageTokens estimates the tokens of the images in b.
 func blockImageTokens(b common.Block) int {
 	n := 0
-	if b.Image != nil {
-		n += b.Image.Tokens()
-	}
 	for _, ref := range b.Images {
 		n += ref.Tokens()
 	}
@@ -135,11 +132,6 @@ func (a *Agent) compactIfLarge(ctx context.Context, sess *session.Session) {
 		a.notice(sess.ID, "Compaction failed: "+err.Error()+". Keeping the full history.")
 	}
 }
-
-// CompactRequest is sent on the frontend input channel instead of user text
-// to ask the agent goroutine to run CompactNow (the TUI's /compact). The NUL
-// byte keeps it apart from anything a user can type.
-const CompactRequest = "\x00/compact"
 
 // CompactNow compacts sess at the user's request (/compact), whatever its
 // size. It runs like a turn: the frontend gets EventRunDone at the end.
@@ -360,8 +352,8 @@ func transcript(msgs []common.Message) string {
 					parts = append(parts, ref.Label())
 				}
 			case common.BlockImage:
-				if b.Image != nil {
-					parts = append(parts, b.Image.Label())
+				for _, ref := range b.Images {
+					parts = append(parts, ref.Label())
 				}
 			}
 		}

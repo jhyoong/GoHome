@@ -168,3 +168,18 @@ func TestStartEventCoversSessionFields(t *testing.T) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }
+
+// Create gives a new session its file path and the image folder next to it.
+func TestCreate(t *testing.T) {
+	home := t.TempDir()
+	s, path := Create(home, "id1", "/tmp/work", "gpt-4o", "local")
+	if s.ID != "id1" || s.CWD() != "/tmp/work" || s.Model != "gpt-4o" || s.ModelConfig != "local" {
+		t.Errorf("session = %+v", s)
+	}
+	if want := SessionPath(home, "/tmp/work", "id1", s.StartedAt); path != want {
+		t.Errorf("path = %q, want %q", path, want)
+	}
+	if got, want := s.ImageDir(), ImageDirFor(path); got != want {
+		t.Errorf("ImageDir() = %q, want %q", got, want)
+	}
+}

@@ -245,7 +245,7 @@ func TestHistoryToTimeline_UserImages(t *testing.T) {
 	msgs := []common.Message{
 		{Role: common.RoleUser, Content: []common.Block{
 			{Kind: common.BlockText, Text: "look"},
-			{Kind: common.BlockImage, Image: &common.ImageRef{Source: "/x/a.png", Path: "/s/1.png", Width: 10, Height: 10}},
+			{Kind: common.BlockImage, Images: []common.ImageRef{{Source: "/x/a.png", Path: "/s/1.png", Width: 10, Height: 10}}},
 		}},
 	}
 	got := historyToTimeline(msgs)

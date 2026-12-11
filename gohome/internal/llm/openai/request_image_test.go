@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -48,7 +49,7 @@ func TestOpenAI_UserImage(t *testing.T) {
 	got := messagesJSON(t,
 		common.Message{Role: common.RoleUser, Content: []common.Block{
 			{Kind: common.BlockText, Text: "look"},
-			{Kind: common.BlockImage, Image: &ref},
+			{Kind: common.BlockImage, Images: []common.ImageRef{ref}},
 		}},
 		userMsg("plain"))
 	want := `[{"role":"user","content":[{"type":"text","text":"look"},` + imgPart + `]},{"role":"user","content":"plain"}]`
@@ -79,9 +80,28 @@ func TestOpenAI_ToolImageMergesWithNextUser(t *testing.T) {
 	}
 }
 
+// A copy larger than the encoder's chunk, with a length that needs padding.
+func TestImagePart_LargePadded(t *testing.T) {
+	data := make([]byte, 5000)
+	for i := range data {
+		data[i] = byte(i)
+	}
+	p := filepath.Join(t.TempDir(), "big.png")
+	if err := os.WriteFile(p, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	part, ok := imagePart(common.ImageRef{Path: p, MediaType: "image/png"}).(openaiImagePart)
+	if !ok {
+		t.Fatal("imagePart did not return an image part")
+	}
+	if want := "data:image/png;base64," + base64.StdEncoding.EncodeToString(data); part.ImageURL.URL != want {
+		t.Fatalf("url differs: got %d bytes, want %d", len(part.ImageURL.URL), len(want))
+	}
+}
+
 func TestTranslateOpenAI_MissingImage(t *testing.T) {
 	ref := common.ImageRef{Path: "/nope/x.png", MediaType: "image/png"}
-	out, err := translateUserMessage(common.Message{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockImage, Image: &ref}}})
+	out, err := translateUserMessage(common.Message{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockImage, Images: []common.ImageRef{ref}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +115,7 @@ func TestOpenAI_EmptyTextNotSent(t *testing.T) {
 	ref := writeImage(t)
 	imageOnly := common.Message{Role: common.RoleUser, Content: []common.Block{
 		{Kind: common.BlockText, Text: ""},
-		{Kind: common.BlockImage, Image: &ref},
+		{Kind: common.BlockImage, Images: []common.ImageRef{ref}},
 	}}
 	got := messagesJSON(t, imageOnly)
 	if want := `[{"role":"user","content":[` + imgPart + `]}]`; got != want {

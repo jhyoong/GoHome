@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+env:
+  LDFLAGS: -X main.version=ci-${{ github.sha }}
+
 jobs:
   test:
     name: test (${{ matrix.os }})
@@ -57,8 +60,6 @@ jobs:
   build:
     name: cross-build
     runs-on: ubuntu-latest
-    env:
-      LDFLAGS: -X main.version=ci-${{ github.sha }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -91,7 +92,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: build windows/amd64
-        run: go build -ldflags "-X main.version=ci-${{ github.sha }}" -o dist/gohome-windows-amd64.exe ./gohome/cmd/gohome
+        run: go build -ldflags "$LDFLAGS" -o dist/gohome-windows-amd64.exe ./gohome/cmd/gohome
       - name: binary size guard
         run: bash .github/scripts/size-guard.sh dist/gohome-windows-amd64.exe
       - name: upload binary

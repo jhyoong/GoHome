@@ -9,10 +9,9 @@ import (
 	"image/color"
 	"image/png"
 	"math/bits"
-)
 
-// maxDIBPixels is the same limit as maxSourcePixels in internal/image.
-const maxDIBPixels = 50_000_000
+	gimage "github.com/jhyoong/GoHome/gohome/internal/image"
+)
 
 const (
 	biRGB       = 0
@@ -48,7 +47,7 @@ func dibToPNG(dib []byte) ([]byte, error) {
 	if width <= 0 || height <= 0 {
 		return nil, errors.New("dib: invalid size")
 	}
-	if int64(width)*int64(height) > maxDIBPixels {
+	if int64(width)*int64(height) > gimage.MaxSourcePixels {
 		return nil, fmt.Errorf("dib: image too large (%dx%d)", width, height)
 	}
 	if bpp != 24 && bpp != 32 {

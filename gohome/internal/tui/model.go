@@ -186,17 +186,14 @@ type Model struct {
 	cursor int
 
 	// LLM and context window settings.
-	modelName      string  // LLM model name; "?" when empty
-	configName     string  // model config key name for status bar
-	yolo           bool    // YOLO mode (skip approval)
-	auto           bool    // AUTO mode (classifier approves safe calls)
-	contextWindow  int     // context window size; defaults to 128000
-	contextWarnPct float64 // ratio at which to show 80% warning
-	contextCritPct float64 // ratio at which to show 95% critical warning
+	modelName     string // LLM model name; "?" when empty
+	configName    string // model config key name for status bar
+	yolo          bool   // YOLO mode (skip approval)
+	auto          bool   // AUTO mode (classifier approves safe calls)
+	contextWindow int    // context window size; defaults to 128000
 
 	// Git context for the status bar.
-	gitBranch  string
-	projectDir string
+	gitBranch string
 
 	// Config overlay state.
 	configGlobalPath  string
@@ -248,9 +245,8 @@ type Model struct {
 	// /model, /cancel). Set via SetSlashCallbacks.
 	slashCB SlashCallbacks
 
-	renderThrottleMs int
-	lastRenderTime   time.Time
-	renderPending    bool
+	lastRenderTime time.Time
+	renderPending  bool
 	// throttleArmed is true while a renderThrottleMsg tick is scheduled.
 	throttleArmed bool
 
@@ -298,49 +294,41 @@ func New(fe *Frontend, sessionID string) *Model {
 	}
 
 	m := &Model{
-		theme:          style.Default(),
-		sessions:       map[string]*SessionView{sessionID: main},
-		readClipboard:  clip.Read,
-		order:          []string{sessionID},
-		focused:        sessionID,
-		childToParent:  make(map[string]string),
-		mainID:         sessionID,
-		inputCh:        inputCh,
-		steerCh:        steerCh,
-		childSteerCh:   childSteerCh,
-		mouseEnabled:   true,
-		termProgram:    os.Getenv("TERM_PROGRAM"),
-		goos:           runtime.GOOS,
-		contextWindow:  config.DefaultContextWindow,
-		now:            time.Now,
-		contextWarnPct: config.DefaultContextWarnPct,
-		contextCritPct: config.DefaultContextCritPct,
-		editor:         NewEditor(80, 24),
-		spinner:        NewSpinner(),
-		fileSearch:     NewFileSearchPopup(),
+		theme:         style.Default(),
+		sessions:      map[string]*SessionView{sessionID: main},
+		readClipboard: clip.Read,
+		order:         []string{sessionID},
+		focused:       sessionID,
+		childToParent: make(map[string]string),
+		mainID:        sessionID,
+		inputCh:       inputCh,
+		steerCh:       steerCh,
+		childSteerCh:  childSteerCh,
+		mouseEnabled:  true,
+		termProgram:   os.Getenv("TERM_PROGRAM"),
+		goos:          runtime.GOOS,
+		contextWindow: config.DefaultContextWindow,
+		now:           time.Now,
+		editor:        NewEditor(80, 24),
+		spinner:       NewSpinner(),
+		fileSearch:    NewFileSearchPopup(),
 	}
 	m.chat = NewChat(&main.Timeline, 20)
 	return m
 }
 
-// SetModelName sets the LLM model name shown in the status bar.
-func (m *Model) SetModelName(name string) {
-	m.modelName = name
-}
-
-// SetConfigName sets the model config key name shown in the status bar.
-func (m *Model) SetConfigName(name string) {
-	m.configName = name
+// SetActiveModel sets the model config name, the model name and the context
+// window shown in the status bar. A context window of 0 or less means the
+// default.
+func (m *Model) SetActiveModel(cfgName, modelName string, contextWindow int) {
+	m.configName = cfgName
+	m.modelName = modelName
+	m.SetContextWindow(contextWindow)
 }
 
 // SetGitBranch sets the git branch displayed in the status bar.
 func (m *Model) SetGitBranch(branch string) {
 	m.gitBranch = branch
-}
-
-// SetProjectDir sets the project directory displayed in the status bar.
-func (m *Model) SetProjectDir(dir string) {
-	m.projectDir = dir
 }
 
 // SetYolo sets YOLO mode. When true the status bar shows a red [YOLO] badge.
@@ -383,7 +371,6 @@ func (m *Model) SetSlashCallbacks(cb SlashCallbacks) {
 func (m *Model) SetHomeDir(dir string)         { m.homeDir = dir }
 func (m *Model) SetCWD(dir string)             { m.cwd = dir }
 func (m *Model) SetSettings(s config.Settings) { m.settings = s }
-func (m *Model) SetRenderThrottleMs(ms int)    { m.renderThrottleMs = ms }
 
 // ShowStartupWizard opens the config wizard as a modal overlay. Called from
 // runTUI when no model configs exist, or to repair a settings file that
@@ -425,14 +412,6 @@ func (m *Model) SetContextWindow(size int) {
 		size = config.DefaultContextWindow
 	}
 	m.contextWindow = size
-}
-
-// SetContextThresholds sets the warn and critical context-fullness ratios.
-// The values come from config.Settings.WithDefaults, which keeps
-// 0 < warn < crit <= 1.
-func (m *Model) SetContextThresholds(warn, crit float64) {
-	m.contextWarnPct = warn
-	m.contextCritPct = crit
 }
 
 // Init implements tea.Model.
@@ -574,7 +553,9 @@ func (m *Model) spinnerTickCmd() tea.Cmd {
 		return nil
 	}
 	m.spinnerTicking = true
-	return SpinnerTickCmd()
+	return tea.Tick(spinnerInterval, func(time.Time) tea.Msg {
+		return spinnerTickMsg{}
+	})
 }
 
 // isStreamDelta reports whether msg is a token or thinking delta, the only

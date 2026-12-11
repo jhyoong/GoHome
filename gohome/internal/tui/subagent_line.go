@@ -75,7 +75,7 @@ func (m *Model) subagentInfoFor(parentID string, e *TimelineEntry) subagentInfo 
 		info.Elapsed = child.EndedAt.Sub(child.StartedAt)
 	}
 
-	info.CtxTokens = contextTokens(child.Usage)
+	info.CtxTokens = child.Usage.Total()
 	if info.CtxTokens > 0 && m.contextWindow > 0 {
 		info.CtxPct = int(math.Round(float64(info.CtxTokens) * 100 / float64(m.contextWindow)))
 	}

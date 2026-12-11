@@ -54,7 +54,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 			Covers: []string{"llm-event:thinking_done", "agent-event:thinking_done"}},
 		{ID: "t_redacted", Area: "agent_loop", Label: "Redacted thinking: kept for the API, not shown", Anchor: "internal/agent.(*Agent).Turn",
 			Covers: []string{"llm-event:redacted_thinking", "block:redacted_thinking"}},
-		{ID: "t_image", Area: "agent_loop", Label: "User or tool image: sent as base64 from the saved copy; a missing copy is sent as text", Anchor: "internal/llm/common.(ImageRef).Base64",
+		{ID: "t_image", Area: "agent_loop", Label: "User or tool image: sent as base64 from the saved copy; a missing copy is sent as text", Anchor: "internal/llm/common.(ImageRef).Data",
 			Covers: []string{"block:image"}},
 		{ID: "t_toolcall", Area: "agent_loop", Label: "Tool call complete: shown as pending; invalid JSON is marked", Anchor: "internal/agent.(*Agent).Turn",
 			Covers: []string{"llm-event:tool_call_done", "block:tool_use", "agent-event:tool_call_done"},

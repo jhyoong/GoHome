@@ -18,27 +18,27 @@ func TestProjectSlug(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		slug := ProjectSlug(tt.cwd)
+		slug := projectSlug(tt.cwd)
 		if !strings.HasPrefix(slug, tt.wantPfx) {
-			t.Errorf("ProjectSlug(%q) = %q, want prefix %q", tt.cwd, slug, tt.wantPfx)
+			t.Errorf("projectSlug(%q) = %q, want prefix %q", tt.cwd, slug, tt.wantPfx)
 		}
 		// suffix after the base name should be 6 hex chars
 		suffix := slug[len(tt.wantPfx):]
 		if len(suffix) != 6 {
-			t.Errorf("ProjectSlug(%q): suffix %q length %d, want 6", tt.cwd, suffix, len(suffix))
+			t.Errorf("projectSlug(%q): suffix %q length %d, want 6", tt.cwd, suffix, len(suffix))
 		}
 	}
 
 	// Idempotent: same cwd -> same slug
-	s1 := ProjectSlug("/home/user/myproject")
-	s2 := ProjectSlug("/home/user/myproject")
+	s1 := projectSlug("/home/user/myproject")
+	s2 := projectSlug("/home/user/myproject")
 	if s1 != s2 {
-		t.Errorf("ProjectSlug not stable: %q != %q", s1, s2)
+		t.Errorf("projectSlug not stable: %q != %q", s1, s2)
 	}
 
 	// Different cwd -> different slug (collision possible but unlikely for these)
-	sa := ProjectSlug("/home/user/alpha")
-	sb := ProjectSlug("/home/user/beta")
+	sa := projectSlug("/home/user/alpha")
+	sb := projectSlug("/home/user/beta")
 	if sa == sb {
 		t.Errorf("different cwds produced the same slug: %q", sa)
 	}
@@ -53,8 +53,8 @@ func TestProjectSlug(t *testing.T) {
 		if err := os.Symlink(real, link); err != nil {
 			t.Skipf("symlinks not supported: %v", err)
 		}
-		if got, want := ProjectSlug(link), ProjectSlug(real); got != want {
-			t.Errorf("ProjectSlug(link) = %q, ProjectSlug(real) = %q, want equal", got, want)
+		if got, want := projectSlug(link), projectSlug(real); got != want {
+			t.Errorf("projectSlug(link) = %q, projectSlug(real) = %q, want equal", got, want)
 		}
 	})
 }

@@ -4,16 +4,17 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"image"
-	"image/png"
+	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/headless"
+	"github.com/jhyoong/GoHome/gohome/internal/image/imagetest"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -105,7 +106,7 @@ func headlessApp(t *testing.T, dir string, client common.Client) *app {
 		t.Fatal(err)
 	}
 	writer := sessiontest.OpenWriter(t, filepath.Join(dir, "s.jsonl"))
-	return &app{
+	a := &app{
 		home:     dir,
 		cwd:      dir,
 		cfgName:  "m",
@@ -118,6 +119,10 @@ func headlessApp(t *testing.T, dir string, client common.Client) *app {
 		writer:   writer,
 		created:  &createdFiles{},
 	}
+	if err := a.startState(); err != nil {
+		t.Fatal(err)
+	}
+	return a
 }
 
 func TestRunHeadlessJSONLOneErrorEventPerFailedRun(t *testing.T) {
@@ -189,18 +194,6 @@ func TestRunHeadlessPromptNotices(t *testing.T) {
 	}
 }
 
-func writeTestPNG(t *testing.T, path string) {
-	t.Helper()
-	f, err := os.Create(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = f.Close() }()
-	if err := png.Encode(f, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestImageFlag_RequiresPrompt(t *testing.T) {
 	_, err := checkImageFlags([]string{"a.png"}, "")
 	if err == nil || err.Error() != "--image requires --prompt" {
@@ -231,7 +224,7 @@ func TestImageFlag_BadImageExitsBeforeSend(t *testing.T) {
 func TestImageFlag_Attaches(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
-	writeTestPNG(t, "a.png")
+	imagetest.WritePNG(t, "a.png", 4, 4)
 	paths, err := checkImageFlags([]string{"a.png"}, "hi")
 	if err != nil {
 		t.Fatal(err)
@@ -256,12 +249,31 @@ func TestImageFlag_Attaches(t *testing.T) {
 	found := false
 	for _, m := range a.sess.History {
 		for _, b := range m.Content {
-			if b.Kind == common.BlockImage && b.Image != nil && b.Image.Source == want {
+			if b.Kind == common.BlockImage && len(b.Images) == 1 && b.Images[0].Source == want {
 				found = true
 			}
 		}
 	}
 	if !found {
 		t.Errorf("no image block in history: %+v", a.sess.History)
+	}
+}
+
+// --image can be given more than once; each value is kept in order.
+func TestImageFlagRepeats(t *testing.T) {
+	old := images
+	t.Cleanup(func() { images = old })
+	images = nil
+	f := flag.Lookup("image")
+	for _, v := range []string{"a.png", "b.png"} {
+		if err := f.Value.Set(v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(images, []string{"a.png", "b.png"}) {
+		t.Errorf("images = %q, want [a.png b.png]", images)
+	}
+	if f.DefValue != "" {
+		t.Errorf("default = %q, want none shown in -h", f.DefValue)
 	}
 }

@@ -146,7 +146,7 @@ func TestEnterInChildViewIsRefused(t *testing.T) {
 	}
 	select {
 	case got := <-m.inputCh:
-		t.Errorf("input sent from child view: %q", got)
+		t.Errorf("input sent from child view: %+v", got)
 	default:
 	}
 	select {
@@ -234,7 +234,7 @@ func TestQueueFollowsMainRun(t *testing.T) {
 	}
 	select {
 	case got := <-m.inputCh:
-		t.Errorf("queued input sent before its cmd ran: %q", got)
+		t.Errorf("queued input sent before its cmd ran: %+v", got)
 	default:
 	}
 }
@@ -449,8 +449,8 @@ func TestCompactSlashCommand(t *testing.T) {
 	}
 	select {
 	case got := <-m.inputCh:
-		if got.Text != agent.CompactRequest {
-			t.Errorf("input = %q, want the compact request", got.Text)
+		if !got.Compact || got.Text != "" {
+			t.Errorf("input = %+v, want the compact request", got)
 		}
 	default:
 		t.Fatal("no compact request sent")

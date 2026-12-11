@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 )
 
@@ -56,16 +55,8 @@ func Read(ctx context.Context) (Content, error) {
 		return Content{}, err
 	}
 
-	cmd := exec.CommandContext(ctx, "osascript", "-l", "JavaScript", "-e", darwinScript, tmpPath)
-	out, err := cmd.Output()
+	out, _, err := run(ctx, "osascript", []string{"-l", "JavaScript", "-e", darwinScript, tmpPath})
 	if err != nil {
-		if ctx.Err() != nil {
-			return Content{}, ctx.Err()
-		}
-		var ee *exec.ExitError
-		if errors.As(err, &ee) && len(ee.Stderr) > 0 {
-			return Content{}, fmt.Errorf("osascript: %s", strings.TrimSpace(string(ee.Stderr)))
-		}
 		return Content{}, err
 	}
 	files, image, err := parseDarwinOutput(string(out))

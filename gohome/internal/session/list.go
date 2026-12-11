@@ -94,7 +94,7 @@ func LoadChildren(home, cwd, parentID string) ([]*Session, error) {
 // listAll parses the session files under home for cwd whose ID (taken from
 // the file name) passes keep, unsorted.
 func listAll(home, cwd string, keep func(id string) bool) ([]Listing, error) {
-	dir := filepath.Join(home, "sessions", ProjectSlug(cwd))
+	dir := filepath.Join(home, "sessions", projectSlug(cwd))
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
 		return nil, nil
@@ -270,10 +270,7 @@ func RemoveIfBlank(path string) (bool, error) {
 	if err := os.Remove(path); err != nil {
 		return false, err
 	}
-	if err := os.RemoveAll(ImageDirFor(path)); err != nil {
-		return true, err
-	}
-	return true, nil
+	return true, os.RemoveAll(ImageDirFor(path))
 }
 
 // truncate returns s truncated to at most n runes.

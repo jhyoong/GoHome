@@ -48,10 +48,22 @@ func NewSessionBrowser(listings []session.Listing) *SessionBrowserComponent {
 	return sb
 }
 
-func (sb *SessionBrowserComponent) SetOnSelect(fn func(id string)) {
+// SetOnSelect sets the function called with the chosen listing.
+func (sb *SessionBrowserComponent) SetOnSelect(fn func(l session.Listing)) {
 	sb.onSelect = func(item SelectItem) {
-		fn(item.Value)
+		if l, ok := sb.listing(item.Value); ok {
+			fn(l)
+		}
 	}
+}
+
+// listing returns the listing of session id.
+func (sb *SessionBrowserComponent) listing(id string) (session.Listing, bool) {
+	i := slices.IndexFunc(sb.listings, func(l session.Listing) bool { return l.ID == id })
+	if i < 0 {
+		return session.Listing{}, false
+	}
+	return sb.listings[i], true
 }
 
 func (sb *SessionBrowserComponent) SetOnCancel(fn func()) {
@@ -60,8 +72,7 @@ func (sb *SessionBrowserComponent) SetOnCancel(fn func()) {
 
 func (sb *SessionBrowserComponent) SetOnDelete(fn func(listing session.Listing) bool) {
 	sb.onDelete = func(item SelectItem) {
-		i := slices.IndexFunc(sb.listings, func(l session.Listing) bool { return l.ID == item.Value })
-		if i < 0 || !fn(sb.listings[i]) {
+		if l, ok := sb.listing(item.Value); !ok || !fn(l) {
 			return
 		}
 		remaining := slices.DeleteFunc(slices.Clone(sb.listings), func(l session.Listing) bool { return l.ID == item.Value })

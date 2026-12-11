@@ -44,7 +44,7 @@ type anthropicToolResultBlock struct {
 type anthropicImageSource struct {
 	Type      string `json:"type"`
 	MediaType string `json:"media_type"`
-	Data      string `json:"data"`
+	Data      []byte `json:"data"` // encoding/json writes it as standard base64
 }
 
 type anthropicImageBlock struct {
@@ -54,9 +54,9 @@ type anthropicImageBlock struct {
 
 // imageBlock reads the saved copy. A missing copy becomes a text block.
 func imageBlock(r common.ImageRef) any {
-	data, err := r.Base64()
+	data, err := r.Data()
 	if err != nil {
-		return anthropicTextBlock{Type: "text", Text: "[image missing: " + r.Path + "]"}
+		return anthropicTextBlock{Type: "text", Text: r.MissingText()}
 	}
 	return anthropicImageBlock{
 		Type:   "image",
@@ -187,10 +187,12 @@ func translateUserMessage(m common.Message) (anthropicMessage, error) {
 		case common.BlockText:
 			content = append(content, anthropicTextBlock{Type: "text", Text: b.Text})
 		case common.BlockImage:
-			if b.Image == nil {
+			if len(b.Images) == 0 {
 				return anthropicMessage{}, fmt.Errorf("image block without image in user message")
 			}
-			content = append(content, imageBlock(*b.Image))
+			for _, r := range b.Images {
+				content = append(content, imageBlock(r))
+			}
 		default:
 			return anthropicMessage{}, fmt.Errorf("unexpected block kind %q in user message", b.Kind)
 		}

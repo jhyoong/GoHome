@@ -6,6 +6,36 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
+// ResolvedModel holds the values of a model config after its defaults are
+// applied.
+type ResolvedModel struct {
+	Thinking       common.ThinkingMode
+	ThinkingBudget int
+	MaxTokens      int
+}
+
+// ResolveModel checks model config cfg (named name) with ResolveThinking and
+// ValidateMaxTokensField, and returns its thinking settings and maxTokens
+// (DefaultMaxTokens when unset).
+func ResolveModel(name string, cfg ModelConfig) (ResolvedModel, error) {
+	thinking, budget, err := ResolveThinking(name, cfg)
+	if err != nil {
+		return ResolvedModel{}, err
+	}
+	if err := ValidateMaxTokensField(name, cfg); err != nil {
+		return ResolvedModel{}, err
+	}
+	return ResolvedModel{Thinking: thinking, ThinkingBudget: budget, MaxTokens: maxTokensOf(cfg)}, nil
+}
+
+// maxTokensOf returns cfg's maxTokens, or DefaultMaxTokens when it is unset.
+func maxTokensOf(cfg ModelConfig) int {
+	if cfg.MaxTokens <= 0 {
+		return DefaultMaxTokens
+	}
+	return cfg.MaxTokens
+}
+
 // ResolveThinking returns the thinking mode and budget for model config cfg
 // (named name), and checks them.
 //
@@ -40,10 +70,7 @@ func ResolveThinking(name string, cfg ModelConfig) (common.ThinkingMode, int, er
 	if budget <= 0 {
 		budget = DefaultThinkingBudget
 	}
-	maxTokens := cfg.MaxTokens
-	if maxTokens <= 0 {
-		maxTokens = DefaultMaxTokens
-	}
+	maxTokens := maxTokensOf(cfg)
 	if budget < MinThinkingBudget {
 		return "", 0, fmt.Errorf("model config %q: thinkingBudget %d is below the minimum of %d", name, budget, MinThinkingBudget)
 	}

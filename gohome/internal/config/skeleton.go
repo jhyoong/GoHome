@@ -7,11 +7,11 @@ import (
 	"runtime"
 )
 
-// SkeletonJSON returns the content of a new settings.json. It sets nothing:
+// skeletonJSON returns the content of a new settings.json. It sets nothing:
 // any key in a project file overrides the user value, even 0 or "", so a
 // template with every key would wipe the user settings. See README.md for
 // the keys.
-func SkeletonJSON() []byte {
+func skeletonJSON() []byte {
 	return []byte("{\n  \"modelConfig\": {}\n}\n")
 }
 
@@ -41,5 +41,5 @@ func EnsureConfigFile(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(path, SkeletonJSON(), 0o600)
+	return os.WriteFile(path, skeletonJSON(), 0o600)
 }

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -46,18 +45,10 @@ func runTUI(a *app, yolo, auto bool) int {
 	if a.projectErr != nil {
 		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: fmt.Sprintf("Project settings skipped for this run: %v. The file was not changed. Fix it and restart gohome.", a.projectErr)})
 	}
-	m.SetModelName(a.mc.ModelName)
-	// A resumed session also takes the current model config.
-	state := agent.NewSessionState(a.sess, a.writer, nil)
-	// With the wizard pending there is no model yet; its save callback
-	// applies the saved model.
-	if !a.needsWizard {
-		if err := applyModelConfig(state, a.cfgName, a.mc, a.client); err != nil {
-			fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
-			return exitError
-		}
-		m.SetContextWindow(a.mc.ContextWindow)
-	}
+	// With the wizard pending the model config is empty: the context window
+	// stays the default until the wizard saves a model.
+	m.SetActiveModel(a.cfgName, a.mc.ModelName, a.mc.ContextWindow)
+	state := a.state
 	m.SetYolo(yolo)
 
 	// Auto mode classifier. Set even when --auto is off, so /auto works.
@@ -70,12 +61,9 @@ func runTUI(a *app, yolo, auto bool) int {
 	m.SetAutoCallback(g.SetAuto)
 
 	settings := a.settings
-	m.SetContextThresholds(settings.ContextWarnPct, settings.ContextCritPct)
-	m.SetRenderThrottleMs(settings.RenderThrottleMs)
 	m.SetSettings(settings)
 	m.SetTheme(settings.Theme)
 	m.SetGitBranch(gitBranch(a.cwd))
-	m.SetProjectDir(filepath.Base(a.cwd))
 	m.SetCWD(a.cwd)
 	m.SetHomeDir(a.userHome)
 	clipDir := filepath.Join(a.home, clipboard.DirName)
@@ -83,11 +71,13 @@ func runTUI(a *app, yolo, auto bool) int {
 	if err := clipboard.Clean(clipDir, 24*time.Hour, time.Now()); err != nil {
 		slog.Debug("clipboard cleanup failed", "err", err)
 	}
-	m.SetConfigName(a.cfgName)
 	if a.resumed {
 		m.LoadResumedSession(a.sess.ID, a.sess.History, loadChildren(a.home, a.cwd, a.sess.ID))
 		m.SetSessionUsage(a.sess.ID, a.sess.LastUsage)
 	}
+	// state owns the session from here. Drop the app's references, so the
+	// startup session can be freed after a /new or /resume.
+	a.sess, a.writer = nil, nil
 
 	p := tea.NewProgram(m)
 	fe.SetProgram(p)
@@ -101,6 +91,17 @@ func runTUI(a *app, yolo, auto bool) int {
 		vision.check(a.cfgName, a.mc)
 	}
 
+	// activate makes model config name the active model and starts its
+	// vision check (/model and the setup wizard). It reads settings when
+	// called, so it sees the settings the wizard saved.
+	activate := func(name string) (config.ModelConfig, error) {
+		mc, err := activateModel(state, settings, name)
+		if err == nil {
+			vision.check(name, mc)
+		}
+		return mc, err
+	}
+
 	ag := a.newAgent(fe, g, state)
 	// The agent prompt is built once at startup (or after the setup
 	// wizard), so /systemprompt shows the same settings.
@@ -111,19 +112,15 @@ func runTUI(a *app, yolo, auto bool) int {
 		ListSessions: func() ([]session.Listing, error) {
 			return session.List(a.home, a.cwd)
 		},
-		ResumeSession: func(id string) (*session.Session, []*session.Session, error) {
-			return resumeSession(state, a.home, a.cwd, id)
+		ResumeSession: func(l session.Listing) (*session.Session, []*session.Session, error) {
+			return resumeSession(state, a.home, a.cwd, l)
 		},
 		NewSession: func() (string, error) {
 			return newSession(state, a.home, a.cwd, a.created)
 		},
 		SetModel: func(name string) (string, int, error) {
-			mc, err := activateModel(state, settings, name)
-			if err != nil {
-				return "", 0, err
-			}
-			vision.check(name, mc)
-			return mc.ModelName, mc.ContextWindow, nil
+			mc, err := activate(name)
+			return mc.ModelName, mc.ContextWindow, err
 		},
 		SystemPrompt: func() string { return promptView },
 		OpenConfig: func() (config.AnnotatedSettings, error) {
@@ -198,15 +195,12 @@ func runTUI(a *app, yolo, auto bool) int {
 				fail("Saved config is unusable", fmt.Errorf("model %q not found; run /config, then restart gohome", name))
 				return
 			}
-			mc, err := activateModel(state, settings, name)
+			mc, err := activate(name)
 			if err != nil {
 				fail("Could not set up the model", err)
 				return
 			}
-			m.SetModelName(mc.ModelName)
-			m.SetConfigName(name)
-			m.SetContextWindow(mc.ContextWindow)
-			vision.check(name, mc)
+			m.SetActiveModel(name, mc.ModelName, mc.ContextWindow)
 		}, onCancel)
 	}
 
@@ -226,9 +220,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	stopVision()
 	wg.Wait()
 
-	state.Writer().Emit(session.SessionEnd{Reason: "user_quit"})
-	closeWriter(state.Writer(), os.Stderr)
-	a.created.removeBlank()
+	a.finish("user_quit", os.Stderr)
 
 	if a.logFile != nil {
 		slog.Info("gohome exiting")

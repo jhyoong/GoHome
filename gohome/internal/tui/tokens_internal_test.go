@@ -10,12 +10,6 @@ import (
 
 var cacheUsage = common.Usage{InputTokens: 100, OutputTokens: 50, CacheReadTokens: 1000, CacheWriteTokens: 10}
 
-func TestContextTokensIncludesCache(t *testing.T) {
-	if got := contextTokens(cacheUsage); got != 1160 {
-		t.Fatalf("got %d", got)
-	}
-}
-
 func TestStatusBarCountsCacheTokens(t *testing.T) {
 	m := sizedModel(120, 24)
 	m.SetContextWindow(10000)

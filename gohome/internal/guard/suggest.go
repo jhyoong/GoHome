@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"regexp"
 	"strings"
+
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 // Suggest returns a suggested whitelist shell pattern for a given tool call,
@@ -62,7 +64,7 @@ func Suggest(tool string, inputJSON []byte) string {
 	// Some commands get the exact full command: a prefix rule would
 	// pre-approve far more than the user saw.
 	var pat string
-	if IsSudoCommand(args.Command) || needsFullCommand(tokens) {
+	if isSudoCommand(args.Command) || needsFullCommand(tokens) {
 		pat = "^" + regexp.QuoteMeta(strings.TrimSpace(args.Command)) + "$"
 	} else {
 		pat = "^" + regexp.QuoteMeta(buildPrefix(tokens))
@@ -110,14 +112,11 @@ func needsFullCommand(tokens []string) bool {
 }
 
 // hasControlChar reports whether s contains a C0 control other than tab,
-// DEL, a C1 control, or a bidi control (U+061C, U+200E, U+200F,
-// U+202A-U+202E, U+2066-U+2069). Bidi controls can make a command look
-// different from what runs. The list matches isBidi in the tui package.
+// DEL, a C1 control, or a bidi control (tools.IsBidiControl). Bidi controls
+// can make a command look different from what runs.
 func hasControlChar(s string) bool {
 	for _, r := range s {
-		if (r < 0x20 && r != '\t') || (r >= 0x7f && r <= 0x9f) ||
-			r == 0x061c || r == 0x200e || r == 0x200f ||
-			(r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) {
+		if (r < 0x20 && r != '\t') || (r >= 0x7f && r <= 0x9f) || tools.IsBidiControl(r) {
 			return true
 		}
 	}

@@ -5,8 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"image"
-	"image/png"
 	"io"
 	"os"
 	"path/filepath"
@@ -16,6 +14,7 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/image/imagetest"
 )
 
 var _ agent.Frontend = (*Frontend)(nil)
@@ -250,13 +249,16 @@ func TestJSONL_BadImageSkipsMessage(t *testing.T) {
 func writeTestPNG(t *testing.T, dir string) string {
 	t.Helper()
 	img := filepath.Join(dir, "a.png")
-	f, err := os.Create(img)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := png.Encode(f, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
-		t.Fatal(err)
-	}
-	_ = f.Close()
+	imagetest.WritePNG(t, img, 2, 2)
 	return img
+}
+
+// Emit sets the event's session ID from its argument, so callers need not.
+func TestEmit_SetsSessionID(t *testing.T) {
+	var buf bytes.Buffer
+	fe := NewFrontend(true, &buf, Options{Policy: PolicyYolo})
+	fe.Emit("s1", agent.Event{Kind: agent.EventNotice, Notice: "hi"})
+	if !strings.Contains(buf.String(), `"sessionID":"s1"`) {
+		t.Errorf("output %q has no session ID s1", buf.String())
+	}
 }

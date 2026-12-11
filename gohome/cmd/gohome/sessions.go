@@ -4,9 +4,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"slices"
 	"sync"
-	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -97,28 +95,17 @@ func (c *createdFiles) removeBlank() {
 	}
 }
 
-// resumeSession makes the saved session id of (home, cwd) the active one
-// (/resume) and returns it with its subagent sessions. During a run the swap
-// is queued (ADR-017).
-func resumeSession(state *agent.SessionState, home, cwd, id string) (*session.Session, []*session.Session, error) {
-	listings, err := session.List(home, cwd)
-	if err != nil {
-		return nil, nil, err
-	}
-	var path string
-	if i := slices.IndexFunc(listings, func(l session.Listing) bool { return l.ID == id }); i >= 0 {
-		path = listings[i].Path
-	}
-	if path == "" {
-		return nil, nil, fmt.Errorf("session %q not found", id)
-	}
-	loaded, err := session.Load(path)
+// resumeSession makes the saved session of listing l, chosen in the /resume
+// browser of (home, cwd), the active one and returns it with its subagent
+// sessions. During a run the swap is queued (ADR-017).
+func resumeSession(state *agent.SessionState, home, cwd string, l session.Listing) (*session.Session, []*session.Session, error) {
+	loaded, err := session.Load(l.Path)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	err = state.Swap("resume "+id, func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
-		newWriter, err := switchWriter(oldWriter, path)
+	err = state.Swap("resume "+l.ID, func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
+		newWriter, err := switchWriter(oldWriter, l.Path)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -138,9 +125,7 @@ func newSession(state *agent.SessionState, home, cwd string, created *createdFil
 	// Read the model before Swap: the swap function must not call state.
 	ms := state.ModelSettings()
 	currentModel, currentCfg := ms.Name, ms.ConfigName
-	newSess := session.NewSession(id, cwd, currentModel, currentCfg)
-	path := session.SessionPath(home, cwd, id, time.Now().UTC())
-	newSess.SetImageDir(session.ImageDirFor(path))
+	newSess, path := session.Create(home, id, cwd, currentModel, currentCfg)
 
 	err := state.Swap("new "+id, func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
 		newWriter, err := switchWriter(oldWriter, path)

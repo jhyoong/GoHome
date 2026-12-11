@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
+	"github.com/jhyoong/GoHome/gohome/internal/image/imagetest"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/anthropic"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
@@ -81,7 +82,7 @@ func newFallbackAgent(t *testing.T, client common.Client, fe *fakeRecorder) (*Ag
 	a, sess, _ := newTestAgent(t, client, fe)
 	sess.SetImageDir(filepath.Join(sess.CWD(), "session-images"))
 	src := filepath.Join(t.TempDir(), "shot.png")
-	writePNG(t, src, 10, 10)
+	imagetest.WritePNG(t, src, 10, 10)
 	return a, sess, src
 }
 

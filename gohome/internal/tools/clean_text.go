@@ -20,7 +20,7 @@ func cleanText(s string) string {
 		case r == '\n' || r == '\t':
 			b.WriteRune(r)
 			i += size
-		case r < 0x20 || (r >= 0x7f && r <= 0x9f) || isBidiControl(r):
+		case r < 0x20 || (r >= 0x7f && r <= 0x9f) || IsBidiControl(r):
 			i += size
 		default:
 			b.WriteString(s[i : i+size])
@@ -59,9 +59,11 @@ func skipEscape(s string, i int) int {
 	}
 }
 
-// isBidiControl reports whether r is a bidi control: U+061C, U+200E, U+200F,
-// U+202A-U+202E or U+2066-U+2069. Same set as isBidi in the tui package.
-func isBidiControl(r rune) bool {
+// IsBidiControl reports whether r is a bidi control: U+061C, U+200E, U+200F,
+// U+202A-U+202E or U+2066-U+2069. Bidi controls can reorder text on screen so
+// that it reads differently from what it is ("Trojan Source"). The TUI
+// sanitizer and the guard use the same check.
+func IsBidiControl(r rune) bool {
 	return r == 0x061c || r == 0x200e || r == 0x200f ||
 		(r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069)
 }

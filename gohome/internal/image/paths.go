@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -95,7 +96,8 @@ func tokenize(text string) []string {
 			} else {
 				cur.WriteRune(r)
 			}
-		case (r == '\'' || r == '"') && !inTok && closes(runes[i+1:], r):
+		// A quote that never closes is a plain character.
+		case (r == '\'' || r == '"') && !inTok && slices.Contains(runes[i+1:], r):
 			quote = r
 			inTok = true
 		case r == '\\' && escape && i+1 < len(runes):
@@ -111,15 +113,4 @@ func tokenize(text string) []string {
 	}
 	flush()
 	return toks
-}
-
-// closes reports whether q appears in rest, so a quote that never closes is
-// treated as a plain character.
-func closes(rest []rune, q rune) bool {
-	for _, r := range rest {
-		if r == q {
-			return true
-		}
-	}
-	return false
 }

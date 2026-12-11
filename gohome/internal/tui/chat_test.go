@@ -195,7 +195,7 @@ func TestSmartAutoScroll_PreservesManualScroll(t *testing.T) {
 
 func TestRenderThrottle_SkipsIntermediateRebuilds(t *testing.T) {
 	m := New(nil, "main")
-	m.SetRenderThrottleMs(100)
+	m.settings.RenderThrottleMs = 100
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 
 	// Send first token delta -- should render immediately (lastRenderTime is zero).
@@ -369,7 +369,7 @@ func TestSpinnerTick_SingleChain(t *testing.T) {
 
 func TestRenderThrottle_ReusesFrameUntilFlush(t *testing.T) {
 	m := New(nil, "main")
-	m.SetRenderThrottleMs(100)
+	m.settings.RenderThrottleMs = 100
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
@@ -395,7 +395,7 @@ func TestRenderThrottle_ReusesFrameUntilFlush(t *testing.T) {
 
 func TestRenderThrottle_NonDeltaMessageRendersImmediately(t *testing.T) {
 	m := New(nil, "main")
-	m.SetRenderThrottleMs(100)
+	m.settings.RenderThrottleMs = 100
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
