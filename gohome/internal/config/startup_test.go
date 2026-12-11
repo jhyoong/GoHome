@@ -57,6 +57,11 @@ func TestDiagnoseStartup(t *testing.T) {
 		{"global bad thinking",
 			`{"modelConfig": {"a": {"wire": "anthropic", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000, "thinking": "x"}}, "defaultModel": "a"}`,
 			``, "", true, true, ""},
+		// The project names a global model for the classifier. That is
+		// fine when merged, so the project file is not at fault.
+		{"project autoMode model from the global file",
+			`{"modelConfig": {"a": {"wire": "anthropic", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000, "thinking": "x"}}, "defaultModel": "a"}`,
+			`{"autoMode": {"model": "a"}}`, "", true, true, ""},
 		{"project broken", `{` + goodModel + `}`, `{not json`, "", true, false, ""},
 		{"project supplies a field",
 			`{"modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m"}}, "defaultModel": "a"}`,
