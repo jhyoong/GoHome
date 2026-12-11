@@ -44,8 +44,9 @@ func NewGuard(wl *Whitelist, fe Frontend, dl *Denylist) *Guard {
 // frontend for the password.
 // Each decision is written to the debug log. The sudo password is never logged.
 func (g *Guard) Check(ctx context.Context, sessionID, tool string, input json.RawMessage) (Decision, error) {
-	dec, err := g.check(ctx, sessionID, tool, input)
-	dec.Summary = summaryFor(tool, input)
+	summary := summaryFor(tool, input)
+	dec, err := g.check(ctx, sessionID, tool, input, summary)
+	dec.Summary = summary
 	if err != nil {
 		slog.Debug("guard error", "session", sessionID, "tool", tool, "err", err)
 		return dec, err
@@ -56,7 +57,7 @@ func (g *Guard) Check(ctx context.Context, sessionID, tool string, input json.Ra
 	return dec, nil
 }
 
-func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.RawMessage) (Decision, error) {
+func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.RawMessage, summary string) (Decision, error) {
 	// 1. Denylist: reject immediately, overrides everything.
 	if g.denylist != nil {
 		if matched, pattern := g.denylist.Denies(tool, input); matched {
@@ -69,7 +70,6 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 		}
 	}
 
-	summary := summaryFor(tool, input)
 	req := ApprovalRequest{
 		SessionID:         sessionID,
 		Tool:              tool,
