@@ -183,3 +183,43 @@ func TestCreate(t *testing.T) {
 		t.Errorf("ImageDir() = %q, want %q", got, want)
 	}
 }
+
+func TestChangedSinceRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "f.txt")
+	if err := os.WriteFile(path, []byte("one"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSession("id", t.TempDir(), "m", "c")
+
+	if s.ChangedSinceRead(path) {
+		t.Error("never-read file reported as changed")
+	}
+	s.MarkRead(path)
+	if s.ChangedSinceRead(path) {
+		t.Error("unchanged file reported as changed")
+	}
+
+	// Same size, different modification time.
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(path, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if !s.ChangedSinceRead(path) {
+		t.Error("changed modification time not detected")
+	}
+	s.MarkRead(path)
+	if s.ChangedSinceRead(path) {
+		t.Error("MarkRead did not store the new modification time")
+	}
+
+	// Different size, same modification time.
+	if err := os.WriteFile(path, []byte("three"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if !s.ChangedSinceRead(path) {
+		t.Error("changed size not detected")
+	}
+}

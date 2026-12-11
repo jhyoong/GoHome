@@ -55,6 +55,9 @@ func (et EditTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 		if !s.HasRead(inp.Path) {
 			return Result{IsError: true, Content: "edit: file must be read first"}, nil
 		}
+		if s.ChangedSinceRead(inp.Path) {
+			return Result{IsError: true, Content: fmt.Sprintf("edit: %q changed since it was read; read it again before editing", inp.Path)}, nil
+		}
 	}
 
 	data, err := os.ReadFile(inp.Path)
@@ -90,8 +93,12 @@ func (et EditTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 	// With one match, replacing all and replacing the first are the same.
 	updated := strings.ReplaceAll(content, oldStr, newStr)
 
-	if err := os.WriteFile(inp.Path, []byte(updated), 0644); err != nil {
+	if err := writeFileAtomic(inp.Path, []byte(updated)); err != nil {
 		return Result{IsError: true, Content: fmt.Sprintf("edit: cannot write %q: %v", inp.Path, err)}, nil
+	}
+	// Store the new modification time so the next edit needs no read.
+	if s := SessionFrom(ctx); s != nil {
+		s.MarkRead(inp.Path)
 	}
 
 	return Result{Content: fmt.Sprintf("edit: replaced %d occurrence(s) in %q", count, inp.Path)}, nil
