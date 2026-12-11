@@ -267,10 +267,19 @@ func RemoveIfBlank(path string) (bool, error) {
 	if err != nil || !blank {
 		return false, err
 	}
-	if err := os.Remove(path); err != nil {
+	if err := Remove(path); err != nil {
 		return false, err
 	}
-	return true, os.RemoveAll(ImageDirFor(path))
+	return true, nil
+}
+
+// Remove removes the session JSONL file at path and its image folder
+// (ADR-022). A missing image folder is not an error.
+func Remove(path string) error {
+	if err := os.Remove(path); err != nil {
+		return err
+	}
+	return os.RemoveAll(ImageDirFor(path))
 }
 
 // truncate returns s truncated to at most n runes.

@@ -218,6 +218,28 @@ func TestRemoveIfBlank(t *testing.T) {
 	}
 }
 
+func TestRemove(t *testing.T) {
+	home := t.TempDir()
+	path := writeTestJSONL(t, home, "/test/project", "s1", time.Now().UTC(), "hello")
+	imgDir := ImageDirFor(path)
+	if err := os.MkdirAll(imgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(imgDir, "a.png"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Remove(path); err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("session file still exists: %v", err)
+	}
+	if _, err := os.Stat(imgDir); !os.IsNotExist(err) {
+		t.Errorf("image folder still exists: %v", err)
+	}
+}
+
 func TestListLongLine(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/tmp/proj"
