@@ -13,6 +13,10 @@ func TestCleanText(t *testing.T) {
 		{"bidi marks", "\u200fx\u2066y", "xy"},
 		{"invalid utf8", "bad\xffbyte", "badbyte"},
 		{"c1", "\u0085c1", "c1"},
+		{"lone esc keeps newline", "a\x1b\nb", "a\nb"},
+		{"lone esc keeps multibyte", "a\x1bé b", "aé b"},
+		{"esc at end", "a\x1b", "a"},
+		{"c1 csi", "a\u009b31mb", "ab"},
 		{"del", "a\x7fb", "ab"},
 		{"unicode", "café 日本", "café 日本"},
 	}
