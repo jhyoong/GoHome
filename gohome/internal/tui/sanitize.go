@@ -17,7 +17,9 @@ import (
 // Removed:
 //   - ESC sequences: CSI (ESC [ ... final byte), OSC/DCS/SOS/PM/APC
 //     (ESC ] / ESC P / ESC X / ESC ^ / ESC _ ... ended by BEL or ST),
-//     and short ESC sequences (ESC, optional 0x20-0x2F bytes, final byte).
+//     and a lone ESC. A short sequence such as ESC c is not matched: only the
+//     ESC is dropped and the next character stays, so a pasted ESC cannot
+//     hide text and the editor cursor stays in step with the text.
 //   - 8-bit C1 controls U+0080-U+009F. C1 CSI (U+009B) and the C1 string
 //     introducers (U+0090, U+0098, U+009D, U+009E, U+009F) are removed with
 //     their bodies.
@@ -123,28 +125,15 @@ func escapeLen(s string) (n int, ok bool) {
 		if len(s) < 2 {
 			return 0, false
 		}
-		c := s[1]
-		switch {
-		case c == '[':
+		switch s[1] {
+		case '[':
 			return csiLen(s, 2)
-		case c == ']' || c == 'P' || c == 'X' || c == '^' || c == '_':
+		case ']', 'P', 'X', '^', '_':
 			return stringSeqLen(s, 2)
-		case c >= 0x20 && c <= 0x2f:
-			j := 2
-			for j < len(s) && s[j] >= 0x20 && s[j] <= 0x2f {
-				j++
-			}
-			if j == len(s) {
-				return 0, false
-			}
-			if s[j] >= 0x30 && s[j] <= 0x7e {
-				return j + 1, true
-			}
-			return j, true // malformed: drop what was read
-		case c >= 0x30 && c <= 0x7e:
-			return 2, true
 		default:
-			return 1, true // ESC before a control or non-ASCII: drop the ESC
+			// Any other ESC is dropped alone. The next character is kept,
+			// so pasted text such as "a<ESC>b" loses only the ESC.
+			return 1, true
 		}
 	}
 	r, size := utf8.DecodeRuneInString(s)
