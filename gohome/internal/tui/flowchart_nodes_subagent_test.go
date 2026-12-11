@@ -79,12 +79,12 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 		{ID: "s_steer", Area: "subagents", Label: "Typing in the running child's view steers the child (one message waits, shown as Pending)", Anchor: "internal/tui.(*Frontend).ChildSteerCh",
 			Screen: &fcScreen{Marker: "Pending:", Height: 30, Build: fcChildSteer}},
 		{ID: "s_steer_late", Area: "subagents", Label: "Child finished before reading the steer: message goes back to the editor", Anchor: "internal/tui.(*Model).takePendingSteer"},
-		{ID: "s_end", Area: "subagents", Label: "Child ends: done, cancelled, stopped (user denied) or error", Anchor: "internal/agent.(*Agent).runChild",
+		{ID: "s_end", Area: "subagents", Label: "Child ends: done, cancelled, stopped (user denied) or error. A cancel after the child finished still counts as done", Anchor: "internal/agent.(*Agent).runChild",
 			Covers: []string{"agent-event:session_ended"}},
-		{ID: "s_done", Area: "subagents", Label: "Done: last reply returned to the parent with a resume hint", Anchor: "internal/agent.lastTextIn",
+		{ID: "s_done", Area: "subagents", Label: "Done: last reply returned to the parent with a resume hint; a reply over 50,000 bytes is cut, with a note to resume for the rest", Anchor: "internal/agent.lastTextIn",
 			Screen: &fcScreen{Marker: "Session complete", Height: 30, Build: fcChildDone}},
-		{ID: "s_stopped", Area: "subagents", Label: "Stopped or error: result says so, includes the last reply", Anchor: "internal/agent.lastReplyOrNone"},
-		{ID: "s_cancelled", Area: "subagents", Label: "Cancelled: the parent run is cancelled too", Anchor: "internal/agent.(*Agent).runChild"},
+		{ID: "s_stopped", Area: "subagents", Label: "Stopped or error: result says so, includes the last reply (cut at 50,000 bytes)", Anchor: "internal/agent.lastReplyOrNone"},
+		{ID: "s_cancelled", Area: "subagents", Label: "Cancelled before the child finished: the parent run is cancelled too", Anchor: "internal/agent.(*Agent).runChild"},
 	}
 	edges := []fcEdge{
 		{"d_exec", "x_read", "read"},

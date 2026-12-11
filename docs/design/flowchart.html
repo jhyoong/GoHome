@@ -648,11 +648,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click x_subagent__to &quot;#area-tools&quot;
   class x_subagent__to ext
   d_exec --&gt;|subagent| x_subagent__to
-  s_done__from[&quot;Subagents: Done: last reply returned to the parent with a resume hint -#gt;&quot;]
+  s_done__from[&quot;Subagents: Done: last reply returned to the parent with a resume hint; a reply over 50,000 bytes is cut, with a note to resume for the rest -#gt;&quot;]
   click s_done__from &quot;#area-subagents&quot;
   class s_done__from ext
   s_done__from --&gt;|tool result| d_result
-  s_stopped__from[&quot;Subagents: Stopped or error: result says so, includes the last reply -#gt;&quot;]
+  s_stopped__from[&quot;Subagents: Stopped or error: result says so, includes the last reply #40;cut at 50,000 bytes#41; -#gt;&quot;]
   click s_stopped__from &quot;#area-subagents&quot;
   class s_stopped__from ext
   s_stopped__from --&gt;|tool result| d_result
@@ -1005,12 +1005,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_steer &quot;#screen-s_steer&quot;
   class s_steer hasScreen
   s_steer_late[&quot;Child finished before reading the steer: message goes back to the editor&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.takePendingSteer&lt;/small&gt;&quot;]
-  s_end[&quot;Child ends: done, cancelled, stopped #40;user denied#41; or error&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runChild&lt;/small&gt;&quot;]
-  s_done[&quot;Done: last reply returned to the parent with a resume hint&lt;br/&gt;&lt;small&gt;internal/agent.lastTextIn&lt;/small&gt;&quot;]
+  s_end[&quot;Child ends: done, cancelled, stopped #40;user denied#41; or error. A cancel after the child finished still counts as done&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runChild&lt;/small&gt;&quot;]
+  s_done[&quot;Done: last reply returned to the parent with a resume hint; a reply over 50,000 bytes is cut, with a note to resume for the rest&lt;br/&gt;&lt;small&gt;internal/agent.lastTextIn&lt;/small&gt;&quot;]
   click s_done &quot;#screen-s_done&quot;
   class s_done hasScreen
-  s_stopped[&quot;Stopped or error: result says so, includes the last reply&lt;br/&gt;&lt;small&gt;internal/agent.lastReplyOrNone&lt;/small&gt;&quot;]
-  s_cancelled[&quot;Cancelled: the parent run is cancelled too&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runChild&lt;/small&gt;&quot;]
+  s_stopped[&quot;Stopped or error: result says so, includes the last reply #40;cut at 50,000 bytes#41;&lt;br/&gt;&lt;small&gt;internal/agent.lastReplyOrNone&lt;/small&gt;&quot;]
+  s_cancelled[&quot;Cancelled before the child finished: the parent run is cancelled too&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runChild&lt;/small&gt;&quot;]
   ui_child__from[&quot;User input: Running subagent view: steer the subagent -#gt;&quot;]
   click ui_child__from &quot;#area-user_input&quot;
   class ui_child__from ext
@@ -2009,7 +2009,7 @@ Message pending: the model reads it after the current step
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                 ← back</pre></section>
-<section id="screen-s_done"><h2>Done: last reply returned to the parent with a resume hint</h2>
+<section id="screen-s_done"><h2>Done: last reply returned to the parent with a resume hint; a reply over 50,000 bytes is cut, with a note to resume for the rest</h2>
 <p>Subagents · <code>internal/agent.lastTextIn</code> · <a href="#area-subagents">back to Subagents</a></p>
 <pre class="term" style="width:80ch">Session:  main <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">Subagent sessions 1/1: find why TestParseEmpty fails</span><span style="background:#00005f"> </span>
   <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Subagent session main-sub-1</span>

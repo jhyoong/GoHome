@@ -453,7 +453,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-017: Session swaps wait for the run to end, and the swap function gets the old session as arguments
 
 - Date: 2026-06-14 (recorded 2026-12-06)
-- Status: Implemented
+- Status: Superseded in part by ADR-024 (the swap function). Swaps still wait for the run to end.
 
 ### Context
 
@@ -654,3 +654,28 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Over SSH the key shows a failure message.
 - The 5 second limit holds for the macOS and Linux commands and for opening the clipboard on Windows. On Windows, `GetClipboardData` can block while another app renders the data, and the limit cannot stop it. The read runs in a background command, so the UI does not freeze, and another press is ignored until the read returns.
 - Whether iTerm2 and Windows Terminal send an empty paste is unknown until the manual tests in `docs/MANUAL_TESTING.md` are run. If they do not, the clipboard key is the only way.
+
+## ADR-024: A session swap is values, not a function, and its file I/O runs outside the state lock
+
+- Date: 2026-12-11
+- Status: Implemented (follow-up 19)
+- Replaces the swap-function decision of ADR-017. ADR-017's other decision still stands: when a run is active, a swap is queued and applied after the run returns (`DrainPending`).
+
+### Context
+
+- Under ADR-017, `SessionState.Swap` and `DrainPending` ran a swap function while holding the state lock `s.mu`. The swap functions in `cmd/gohome/sessions.go` opened the new session file and closed the old one (`switchWriter`), so that file I/O ran under the lock. Every reader of the client or model settings, including `Turn`, waited for it.
+- The swap function could call back into the state. A call to a method that takes `s.mu` deadlocks the TUI, as the first version did. Only a comment kept that from happening.
+
+### Decision
+
+- `Swap` takes values, not a function: `SwapTarget{Session, Path, New}`. `Path` is the session file the new writer appends to. `New` marks a new session, whose `session_start` line is written first.
+- `SessionState` applies a swap in three steps: it opens the writer for `Path` without `s.mu`; it replaces the session and writer under `s.mu`; after releasing `s.mu`, it writes `session_end` "switch" to the old writer and closes it. If the open fails, the old writer stays in use and the error is returned.
+- A queued swap stores the `SwapTarget` and opens its file only when it is applied.
+- A second lock, `swapMu`, is held for a whole swap (`Swap`, `DrainPending`) and by `MarkBusy`, so a swap that started while the agent was idle finishes before a run starts. Lock order: `swapMu`, then `s.mu`. Readers take only `s.mu`.
+
+### Consequences
+
+- No code given by the caller runs under either lock, so a swap cannot call back into the state and deadlock the TUI.
+- Readers such as `Turn` never wait for a swap's file I/O. `MarkBusy` waits for a swap that is being applied.
+- `switchWriter` is gone; `SessionState` opens and closes the session writers for a swap.
+- A queued swap still runs after a cancelled run, and there is still no way to drop one (ADR-017).

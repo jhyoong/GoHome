@@ -254,6 +254,23 @@ func (a *Agent) appendUserMessage(sess *session.Session, blocks []common.Block) 
 	}
 }
 
+// joinUserMessages returns msgs with each run of user messages in a row
+// joined into one message, for a request: some local chat templates reject
+// two user messages in a row. The history can hold them when a run ends
+// before the model answers, for example a steer read just before a deny and
+// stop, or a cancel before the reply. msgs is not changed.
+func joinUserMessages(msgs []common.Message) []common.Message {
+	out := make([]common.Message, 0, len(msgs))
+	for _, m := range msgs {
+		if n := len(out); n > 0 && m.Role == common.RoleUser && out[n-1].Role == common.RoleUser {
+			out[n-1].Content = slices.Concat(out[n-1].Content, m.Content)
+			continue
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
 // deliverSteer adds a message the user typed during the run to the history,
 // saves it, and tells the frontend, so the frontend shows the message (and
 // its images) at the point the model reads it.

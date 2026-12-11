@@ -38,7 +38,7 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *commo
 	system := a.Prompt.Text()
 	// After the server rejected images, send text placeholders instead.
 	imagesOff := a.State.ImagesOff()
-	msgs := sess.History
+	msgs := joinUserMessages(sess.History)
 	if imagesOff {
 		msgs = common.WithoutImages(msgs)
 	}
@@ -131,7 +131,7 @@ retry:
 				if a.State.TurnImagesOff(ms) {
 					a.notice(sess.ID, imagesRejectedNotice)
 				}
-				req.Messages = common.WithoutImages(sess.History)
+				req.Messages = common.WithoutImages(joinUserMessages(sess.History))
 				attempt = -1 // the retried request gets its own retries
 				continue retry
 			}

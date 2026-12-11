@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -55,8 +56,10 @@ func (a *Agent) spawnChild(ctx context.Context, parent *session.Session, task, s
 	}
 	childID := parent.NextSubagentID()
 
-	// The child uses the parent's active model settings.
-	ms := a.State.ModelSettings()
+	// The child uses the parent's active client and model settings, read
+	// once so a /model switch cannot pair one model's name with another's
+	// client.
+	client, ms := a.State.ClientAndModel()
 	child, path := session.Create(a.Home, childID, parent.CWD(), ms.Name, ms.ConfigName)
 	child.Depth = 1
 	child.ParentID = parent.ID
@@ -73,7 +76,7 @@ func (a *Agent) spawnChild(ctx context.Context, parent *session.Session, task, s
 	cw.Emit(child.StartEvent())
 
 	// A given system prompt replaces only the identity section.
-	return a.runChild(ctx, parent, child, cw, ms, a.Prompt.WithIdentity(systemPrompt), task, false)
+	return a.runChild(ctx, parent, child, cw, client, ms, a.Prompt.WithIdentity(systemPrompt), task, false)
 }
 
 // resumeChild loads the earlier child resumeID of parent from disk, adds task
@@ -108,19 +111,20 @@ func (a *Agent) resumeChild(ctx context.Context, parent *session.Session, task, 
 	}
 	cw.Emit(session.SubagentResumed{ParentToolUseID: child.ParentToolUseID})
 
-	// The child runs on the parent's current model. runChild records a
-	// switch (SetModelSettings writes model_change), so a later load of the
-	// child file shows the model it last used.
-	ms := a.State.ModelSettings()
+	// The child runs on the parent's current client and model, read as one
+	// pair. runChild records a switch (SetModelSettings writes
+	// model_change), so a later load of the child file shows the model it
+	// last used.
+	client, ms := a.State.ClientAndModel()
 
-	return a.runChild(ctx, parent, child, cw, ms, a.Prompt.WithIdentity(child.SystemPrompt), task, true)
+	return a.runChild(ctx, parent, child, cw, client, ms, a.Prompt.WithIdentity(child.SystemPrompt), task, true)
 }
 
 // runChild appends task to the child's history, runs the child agent and
-// builds the result text. It closes cw. resumed marks the parent's
-// subagent_spawn line as a resume.
+// builds the result text. The child uses client and ms for its whole run. It
+// closes cw. resumed marks the parent's subagent_spawn line as a resume.
 func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw *session.Writer,
-	ms ModelSettings, prompt sysprompt.Prompt, task string, resumed bool) (string, bool, error) {
+	client common.Client, ms ModelSettings, prompt sysprompt.Prompt, task string, resumed bool) (string, bool, error) {
 	childID := child.ID
 
 	// Build the child Agent (shares Guard / Frontend with parent). The child
@@ -132,7 +136,7 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		childSteer = cs.ChildSteerCh()
 	}
 	childFE := childSteerFrontend{Frontend: a.Frontend, steer: childSteer}
-	childState := NewSessionState(child, cw, a.State.Client())
+	childState := NewSessionState(child, cw, client)
 	childState.SetModelSettings(ms)
 	childAgent := &Agent{
 		Tools:      a.Tools.Without("subagent"),
@@ -181,6 +185,9 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 
 	endReason := "done"
 	switch {
+	case runErr == nil:
+		// Done, even when the context was cancelled after the child
+		// finished: its reply is kept.
 	case errors.Is(runErr, context.Canceled) || ctx.Err() != nil:
 		endReason = "cancelled"
 	case errors.Is(runErr, ErrToolDenied):
@@ -227,10 +234,10 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		return fmt.Sprintf("Subagent %s was stopped: the user denied %s %q. "+
 			"This was a user decision, do not retry the same call.\n"+
 			"Last reply from the subagent:\n%s\n%s",
-			childID, tool, summary, lastReplyOrNone(runHist), hint), false, nil
+			childID, tool, summary, capReply(lastReplyOrNone(runHist)), hint), false, nil
 	case "error":
 		return fmt.Sprintf("Subagent %s failed: %v\nLast reply from the subagent:\n%s\n%s",
-			childID, runErr, lastReplyOrNone(runHist), hint), true, nil
+			childID, runErr, capReply(lastReplyOrNone(runHist)), hint), true, nil
 	}
 
 	text := lastTextIn(runHist)
@@ -238,7 +245,24 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		text = "(no text reply)"
 	}
 	return fmt.Sprintf("%s\n\n[subagent %s. To continue it, call subagent with resume_id=%q and a new task.]",
-		text, childID, childID), false, nil
+		capReply(text), childID, childID), false, nil
+}
+
+// maxReplyBytes caps the subagent reply returned to the parent. It is the
+// same as web_fetch's default page text limit.
+const maxReplyBytes = 50000
+
+// capReply cuts text to maxReplyBytes at a UTF-8 boundary and adds a note
+// when it is longer. The full reply stays in the child's history.
+func capReply(text string) string {
+	if len(text) <= maxReplyBytes {
+		return text
+	}
+	n := maxReplyBytes
+	for n > 0 && !utf8.RuneStart(text[n]) {
+		n--
+	}
+	return text[:n] + fmt.Sprintf("\n\n[The reply was cut at %d bytes. Resume the subagent to get the rest.]", maxReplyBytes)
 }
 
 // lastReplyOrNone returns the last assistant text in hist from before a
