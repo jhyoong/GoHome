@@ -121,6 +121,7 @@ func applyOrientation(img stdimage.Image, orientation int) stdimage.Image {
 		dw, dh = h, w
 	}
 	dst := stdimage.NewRGBA(stdimage.Rect(0, 0, dw, dh))
+	pixel := pixelReader(img)
 	for y := range dh {
 		for x := range dw {
 			var sx, sy int
@@ -140,8 +141,35 @@ func applyOrientation(img stdimage.Image, orientation int) stdimage.Image {
 			case 8: // rotate 90 counterclockwise
 				sx, sy = w-1-y, x
 			}
-			dst.SetRGBA(x, y, color.RGBAModel.Convert(img.At(b.Min.X+sx, b.Min.Y+sy)).(color.RGBA))
+			dst.SetRGBA(x, y, pixel(b.Min.X+sx, b.Min.Y+sy))
 		}
 	}
 	return dst
+}
+
+// pixelReader returns a function that reads one pixel as RGBA. It reads the
+// pixel data directly for RGBA and NRGBA images, which avoids allocating a
+// color value per pixel.
+func pixelReader(img stdimage.Image) func(x, y int) color.RGBA {
+	switch m := img.(type) {
+	case *stdimage.RGBA:
+		return func(x, y int) color.RGBA {
+			i := m.PixOffset(x, y)
+			return color.RGBA{m.Pix[i], m.Pix[i+1], m.Pix[i+2], m.Pix[i+3]}
+		}
+	case *stdimage.NRGBA:
+		return func(x, y int) color.RGBA {
+			i := m.PixOffset(x, y)
+			a := uint32(m.Pix[i+3])
+			return color.RGBA{
+				uint8(uint32(m.Pix[i]) * a / 255),
+				uint8(uint32(m.Pix[i+1]) * a / 255),
+				uint8(uint32(m.Pix[i+2]) * a / 255),
+				uint8(a),
+			}
+		}
+	}
+	return func(x, y int) color.RGBA {
+		return color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+	}
 }
