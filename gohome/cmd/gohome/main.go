@@ -154,7 +154,17 @@ func enterDir(dir string) error {
 	if !st.IsDir() {
 		return fmt.Errorf("%s is not a folder", dir)
 	}
-	return os.Chdir(dir)
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	if err := os.Chdir(abs); err != nil {
+		return err
+	}
+	// A shell's cd sets PWD, and os.Getwd returns it when it names the
+	// same folder. This keeps a symlinked path as it was typed, so sessions
+	// are keyed under the same folder as when gohome is started there.
+	return os.Setenv("PWD", abs)
 }
 
 // initLogging sets up the file log. If that fails it discards log output

@@ -32,7 +32,7 @@ func TestEnterDir(t *testing.T) {
 		t.Fatalf("enterDir: %v", err)
 	}
 	got, _ := os.Getwd()
-	if want, _ := filepath.EvalSymlinks(dir); got != want {
+	if want := dir; got != want {
 		t.Errorf("cwd = %s, want %s", got, want)
 	}
 	if err := enterDir(filepath.Join(dir, "missing")); err == nil {
@@ -44,6 +44,37 @@ func TestEnterDir(t *testing.T) {
 	}
 	if err := enterDir(file); err == nil {
 		t.Error("file instead of folder: err = nil")
+	}
+}
+
+// TestEnterDir_KeepsSymlinkPath checks that --cwd gives the same working
+// folder as a shell's cd, so sessions are keyed under the same folder.
+func TestEnterDir_KeepsSymlinkPath(t *testing.T) {
+	root := t.TempDir()
+	real := filepath.Join(root, "real")
+	link := filepath.Join(root, "link")
+	if err := os.Mkdir(real, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Skipf("cannot make a symlink: %v", err)
+	}
+	t.Chdir(link)
+	want, _ := os.Getwd() // what "cd link && gohome" sees
+
+	t.Chdir(root)
+	if err := enterDir(link); err != nil {
+		t.Fatalf("enterDir: %v", err)
+	}
+	if got, _ := os.Getwd(); got != want {
+		t.Errorf("cwd = %s, want %s", got, want)
+	}
+	t.Chdir(root)
+	if err := enterDir("link"); err != nil { // a relative path
+		t.Fatalf("enterDir relative: %v", err)
+	}
+	if got, _ := os.Getwd(); got != want {
+		t.Errorf("relative: cwd = %s, want %s", got, want)
 	}
 }
 
