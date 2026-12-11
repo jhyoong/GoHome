@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -233,10 +234,10 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		return fmt.Sprintf("Subagent %s was stopped: the user denied %s %q. "+
 			"This was a user decision, do not retry the same call.\n"+
 			"Last reply from the subagent:\n%s\n%s",
-			childID, tool, summary, lastReplyOrNone(runHist), hint), false, nil
+			childID, tool, summary, capReply(lastReplyOrNone(runHist)), hint), false, nil
 	case "error":
 		return fmt.Sprintf("Subagent %s failed: %v\nLast reply from the subagent:\n%s\n%s",
-			childID, runErr, lastReplyOrNone(runHist), hint), true, nil
+			childID, runErr, capReply(lastReplyOrNone(runHist)), hint), true, nil
 	}
 
 	text := lastTextIn(runHist)
@@ -244,7 +245,24 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		text = "(no text reply)"
 	}
 	return fmt.Sprintf("%s\n\n[subagent %s. To continue it, call subagent with resume_id=%q and a new task.]",
-		text, childID, childID), false, nil
+		capReply(text), childID, childID), false, nil
+}
+
+// maxReplyBytes caps the subagent reply returned to the parent. It is the
+// same as web_fetch's default page text limit.
+const maxReplyBytes = 50000
+
+// capReply cuts text to maxReplyBytes at a UTF-8 boundary and adds a note
+// when it is longer. The full reply stays in the child's history.
+func capReply(text string) string {
+	if len(text) <= maxReplyBytes {
+		return text
+	}
+	n := maxReplyBytes
+	for n > 0 && !utf8.RuneStart(text[n]) {
+		n--
+	}
+	return text[:n] + fmt.Sprintf("\n\n[The reply was cut at %d bytes. Resume the subagent to get the rest.]", maxReplyBytes)
 }
 
 // lastReplyOrNone returns the last assistant text in hist from before a

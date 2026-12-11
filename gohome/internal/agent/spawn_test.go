@@ -594,6 +594,39 @@ func TestSpawnDoneHasResumeHint(t *testing.T) {
 	}
 }
 
+// TestSpawnCapsLongReply checks that a child reply over 50,000 bytes is cut
+// at a UTF-8 boundary, with a note and the resume hint, on the done and the
+// error paths.
+func TestSpawnCapsLongReply(t *testing.T) {
+	// The 2-byte "é" starts at byte 49,999, so a cut at 50,000 would split it.
+	long := strings.Repeat("a", 49999) + "é" + strings.Repeat("b", 10000)
+	kept := strings.Repeat("a", 49999)
+	note := "\n\n[The reply was cut at 50000 bytes. Resume the subagent to get the rest.]"
+	cases := []struct {
+		name   string
+		client *llmtest.Client
+		want   string // text that must appear in the result
+	}{
+		{name: "done", client: oneTextTurnClient(long), want: kept + note + "\n\n[subagent "},
+		{name: "error", client: failSecondClient(shellCallTurn(long)), want: "Last reply from the subagent:\n" + kept + note + "\nTo continue"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a := spawnAgentWith(t, tc.client, &fakeRecorder{}, compileYoloGuard(t))
+			text, _, err := a.Spawn(context.Background(), "task", "", "")
+			if err != nil {
+				t.Fatalf("Spawn: %v", err)
+			}
+			if !strings.Contains(text, tc.want) {
+				t.Errorf("result does not hold the cut reply, note and hint; len %d, end %q", len(text), text[max(0, len(text)-200):])
+			}
+			if strings.Contains(text, "é") || strings.Contains(text, "bbb") {
+				t.Errorf("result keeps text past the cut")
+			}
+		})
+	}
+}
+
 // cancelOnRunDone is a frontend that calls cancel when a run ends, after its
 // result is decided.
 type cancelOnRunDone struct {
