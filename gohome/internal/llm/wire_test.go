@@ -270,6 +270,67 @@ func TestWire_HTTPError(t *testing.T) {
 	}
 }
 
+// TestWire_RequestRetryReplacesClientPolicy checks that Request.Retry
+// replaces the client's retry policy for one request, in both directions:
+// more retries than the client allows, and none where the client has some.
+func TestWire_RequestRetryReplacesClientPolicy(t *testing.T) {
+	three := 3
+	cases := []struct {
+		name         string
+		client       *config.RetryConfig
+		req          common.RetryPolicy
+		wantRequests int32
+		wantOK       bool
+	}{
+		{"request allows more", noRetry(), common.RetryPolicy{Mode: common.RetryModeFixed, MaxRetries: 2, Base: time.Millisecond}, 3, true},
+		{"request allows none", &config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &three, BaseMs: 1}, common.RetryPolicy{}, 1, false},
+	}
+	for _, w := range wires {
+		for _, tc := range cases {
+			t.Run(w.name+"/"+tc.name, func(t *testing.T) {
+				// Two 503 answers, then a complete stream.
+				var count int32
+				srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+					if atomic.AddInt32(&count, 1) <= 2 {
+						http.Error(rw, "busy", http.StatusServiceUnavailable)
+						return
+					}
+					rw.Header().Set("Content-Type", "text/event-stream")
+					_, _ = rw.Write([]byte(w.okStream))
+				}))
+				defer srv.Close()
+				c, err := llm.New(config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, ModelName: "m"}, "test-key", tc.client)
+				if err != nil {
+					t.Fatal(err)
+				}
+				req := wireRequest()
+				req.Retry = &tc.req
+				var retries int
+				req.OnRetry = func(common.RetryInfo) { retries++ }
+
+				ch, err := c.Stream(context.Background(), req)
+				if tc.wantOK {
+					if err != nil {
+						t.Fatalf("Stream: %v", err)
+					}
+					var last common.StreamEvent
+					for e := range ch {
+						last = e
+					}
+					if last.Kind != common.EventTurnDone {
+						t.Errorf("last event = %+v, want EventTurnDone", last)
+					}
+				} else if err == nil || !strings.Contains(err.Error(), "503") {
+					t.Fatalf("err = %v, want the 503 error", err)
+				}
+				if n := atomic.LoadInt32(&count); n != tc.wantRequests || retries != int(tc.wantRequests)-1 {
+					t.Errorf("requests = %d, retries = %d; want %d and %d", n, retries, tc.wantRequests, tc.wantRequests-1)
+				}
+			})
+		}
+	}
+}
+
 func TestWire_AuthHeader(t *testing.T) {
 	for _, w := range wires {
 		t.Run(w.name, func(t *testing.T) {
