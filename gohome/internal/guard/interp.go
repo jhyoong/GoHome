@@ -488,7 +488,16 @@ func isLoose(re *syntax.Regexp) bool {
 // unquotedBracket returns the index of the first { or [ in s that is outside
 // quotes and not escaped, or -1. Bash expands such characters (braces, globs,
 // array subscripts), which can hide flags or assignments from the checks.
-func unquotedBracket(s string) int {
+func unquotedBracket(s string) int { return unquotedAny(s, "{[") }
+
+// unquotedExpansion is like unquotedBracket but also finds * and ?. Bash
+// expands an unquoted glob such as "-del*" or "-delet?" into a flag the
+// checks never see.
+func unquotedExpansion(s string) int { return unquotedAny(s, "{[*?") }
+
+// unquotedAny returns the index of the first byte of chars in s that is
+// outside quotes and not escaped, or -1.
+func unquotedAny(s, chars string) int {
 	var quote byte
 	escaped := false
 	for i := 0; i < len(s); i++ {
@@ -511,7 +520,7 @@ func unquotedBracket(s string) int {
 			escaped = true
 		case c == '\'' || c == '"':
 			quote = c
-		case c == '{' || c == '[':
+		case strings.IndexByte(chars, c) >= 0:
 			return i
 		}
 	}
