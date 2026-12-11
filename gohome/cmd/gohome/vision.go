@@ -22,6 +22,7 @@ type visionNotices struct {
 
 	mu     sync.Mutex
 	gen    int
+	cancel context.CancelFunc // stops the running check
 	warned map[string]bool
 }
 
@@ -38,7 +39,9 @@ func newVisionNotices(ctx context.Context, state *agent.SessionState, emit func(
 }
 
 // check starts a background check for the model config cfgName. It never
-// blocks. A result is dropped when another check started after this one.
+// blocks. A result is dropped when another check started after this one, so
+// a new check stops the one running. A config that already showed its notice
+// is not checked again.
 func (v *visionNotices) check(cfgName string, mc config.ModelConfig) {
 	apiKey, err := config.ResolveAPIKey(mc)
 	if err != nil {
@@ -48,10 +51,21 @@ func (v *visionNotices) check(cfgName string, mc config.ModelConfig) {
 	v.mu.Lock()
 	v.gen++
 	gen := v.gen
+	if v.cancel != nil {
+		v.cancel()
+		v.cancel = nil
+	}
+	if v.warned[cfgName] {
+		v.mu.Unlock()
+		return
+	}
+	ctx, cancel := context.WithCancel(v.ctx)
+	v.cancel = cancel
 	v.mu.Unlock()
 
 	go func() {
-		if v.detect(v.ctx, mc, apiKey) || v.ctx.Err() != nil {
+		defer cancel()
+		if v.detect(ctx, mc, apiKey) || ctx.Err() != nil {
 			return
 		}
 		v.mu.Lock()
