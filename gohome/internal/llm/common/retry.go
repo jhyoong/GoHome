@@ -160,8 +160,8 @@ func DoWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRet
 	return resp, err
 }
 
-// doWithRetry is DoWithRetry for a request that has already used retries of
-// its policy's retries. It returns the number used when it ends, so
+// doWithRetry is DoWithRetry for a request that has already used the given
+// number of retries. It returns the number used when it ends, so
 // StreamRequest can count HTTP and stream retries together.
 func doWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRetry func(RetryInfo), retries int, buildReq func() (*http.Request, error)) (*http.Response, int, error) {
 	var lastErr error
