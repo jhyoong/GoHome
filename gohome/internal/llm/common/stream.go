@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"sync"
 	"time"
@@ -131,75 +132,174 @@ func (ir *idleReader) Read(p []byte) (int, error) {
 // StreamRequest performs an HTTP request with retry, checks for error status
 // codes, then hands the response body to the provided pump function which
 // parses the SSE stream into StreamEvents. The returned channel is closed
-// when the pump finishes or the context is cancelled. If the body sends no
+// when the stream ends or the context is cancelled. If the body sends no
 // bytes for cfg.IdleTimeout, the request is cancelled and the pump sees a
 // read error wrapping ErrStreamIdle.
+//
+// A stream that closes without EventTurnDone or EventError ends with an
+// EventError wrapping ErrStreamEndedEarly. When a retryable stream error
+// (RetryableStreamError) comes before the first event, the request is sent
+// again under cfg.Retry, after cfg.OnRetry is called. HTTP retries and these
+// stream retries share one count. Timeouts are never retried (ADR-010).
 func StreamRequest(
 	ctx context.Context,
 	cfg StreamConfig,
 	buildReq func() (*http.Request, error),
 	pump func(ctx context.Context, body io.Reader) <-chan StreamEvent,
 ) (<-chan StreamEvent, error) {
-	idle := cfg.IdleTimeout
-	if idle <= 0 {
-		idle = DefaultIdleTimeout
+	if cfg.IdleTimeout <= 0 {
+		cfg.IdleTimeout = DefaultIdleTimeout
 	}
+	s := &streamer{ctx: ctx, cfg: cfg, buildReq: buildReq, pump: pump}
+	att, err := s.open()
+	if err != nil {
+		return nil, err
+	}
+	out := make(chan StreamEvent, 16)
+	go s.run(att, out)
+	return out, nil
+}
 
+// streamer holds the state of one StreamRequest call across its attempts.
+type streamer struct {
+	ctx      context.Context
+	cfg      StreamConfig
+	buildReq func() (*http.Request, error)
+	pump     func(ctx context.Context, body io.Reader) <-chan StreamEvent
+	// retries counts the retries used so far, HTTP and stream retries alike.
+	retries int
+}
+
+// attempt is one response whose body is being read.
+type attempt struct {
+	events <-chan StreamEvent
+	ir     *idleReader
+	// stop stops the idle watchdog, closes the body and releases the
+	// request context.
+	stop func()
+}
+
+// open sends the request, with HTTP retries, and starts the pump on the
+// response body.
+func (s *streamer) open() (*attempt, error) {
 	// reqCtx lets the idle watchdog cancel the request without cancelling
 	// the caller's context.
-	reqCtx, cancel := context.WithCancelCause(ctx)
-	resp, err := DoWithRetry(ctx, cfg.HTTPClient, cfg.Retry, cfg.OnRetry, func() (*http.Request, error) {
-		r, err := buildReq()
+	reqCtx, cancel := context.WithCancelCause(s.ctx)
+	resp, retries, err := doWithRetry(s.ctx, s.cfg.HTTPClient, s.cfg.Retry, s.cfg.OnRetry, s.retries, func() (*http.Request, error) {
+		r, err := s.buildReq()
 		if err != nil {
 			return nil, err
 		}
 		return r.WithContext(reqCtx), nil
 	})
+	s.retries = retries
 	if err != nil {
 		cancel(nil)
-		return nil, fmt.Errorf("%s: http: %w", cfg.Prefix, err)
+		return nil, fmt.Errorf("%s: http: %w", s.cfg.Prefix, err)
 	}
 
 	if resp.StatusCode >= 400 {
 		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, MaxErrorBody))
 		_ = resp.Body.Close()
 		cancel(nil)
-		return nil, &StatusError{Prefix: cfg.Prefix, Code: resp.StatusCode, Body: string(errBody)}
+		return nil, &StatusError{Prefix: s.cfg.Prefix, Code: resp.StatusCode, Body: string(errBody)}
 	}
 
-	idleErr := fmt.Errorf("%s: %w: no data received for %s; raise idleTimeoutMs in the model config", cfg.Prefix, ErrStreamIdle, idle)
+	idle := s.cfg.IdleTimeout
+	idleErr := fmt.Errorf("%s: %w: no data received for %s; raise idleTimeoutMs in the model config", s.cfg.Prefix, ErrStreamIdle, idle)
 	timer := time.AfterFunc(idle, func() { cancel(idleErr) })
 
 	ir := &idleReader{r: resp.Body, ctx: reqCtx, timer: timer, timeout: idle}
-	events := pump(ctx, ir)
+	return &attempt{
+		events: s.pump(s.ctx, ir),
+		ir:     ir,
+		stop: func() {
+			timer.Stop()
+			_ = resp.Body.Close()
+			cancel(nil)
+		},
+	}, nil
+}
 
-	out := make(chan StreamEvent, 16)
-	go func() {
-		// Stop the watchdog and release reqCtx however the stream ends.
-		defer cancel(nil)
-		defer timer.Stop()
-		defer func() { _ = resp.Body.Close() }()
-		defer close(out)
-
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case e, ok := <-events:
-				if !ok {
-					return
-				}
-				// A blocked send is the consumer's delay, not server silence.
-				ir.pause()
-				select {
-				case out <- e:
-				case <-ctx.Done():
-					return
-				}
-				ir.resume()
-			}
+// run forwards the events of att to out, then closes out. When the stream
+// fails before its first event with a retryable error, run waits and sends
+// the request again while the retry policy allows.
+func (s *streamer) run(att *attempt, out chan<- StreamEvent) {
+	defer close(out)
+	for {
+		err := s.forward(att, out)
+		att.stop()
+		if err == nil {
+			return
 		}
-	}()
+		if !RetryableStreamError(err) || !s.cfg.Retry.Allows(s.retries) {
+			s.send(out, StreamEvent{Kind: EventError, Err: err})
+			return
+		}
+		delay := s.cfg.Retry.Delay(s.retries)
+		s.retries++
+		slog.Debug("llm: retrying early stream failure", "retry", s.retries, "delay", delay, "err", err)
+		if s.cfg.OnRetry != nil && s.ctx.Err() == nil {
+			s.cfg.OnRetry(RetryInfo{Retry: s.retries, MaxRetries: s.cfg.Retry.MaxRetries, Delay: delay, Err: err})
+		}
+		if sleepFn(s.ctx, delay) != nil {
+			return
+		}
+		if att, err = s.open(); err != nil {
+			s.send(out, StreamEvent{Kind: EventError, Err: err})
+			return
+		}
+	}
+}
 
-	return out, nil
+// forward sends the events of att to out until the pump closes its channel
+// or ctx ends. A failure before the first event is returned without being
+// sent, so run can retry it: an EventError, or a channel closed with no
+// events. Otherwise forward returns nil. A stream that closes after other
+// events but without EventTurnDone or EventError ends with an EventError
+// wrapping ErrStreamEndedEarly.
+func (s *streamer) forward(att *attempt, out chan<- StreamEvent) error {
+	sent := false  // an event reached out
+	ended := false // EventTurnDone or EventError reached out
+	for {
+		select {
+		case <-s.ctx.Done():
+			return nil
+		case e, ok := <-att.events:
+			if !ok {
+				switch {
+				case ended || s.ctx.Err() != nil:
+					return nil
+				case !sent:
+					return ErrStreamEndedEarly
+				}
+				s.send(out, StreamEvent{Kind: EventError, Err: ErrStreamEndedEarly})
+				return nil
+			}
+			if !sent && e.Kind == EventError {
+				return e.Err
+			}
+			// A blocked send is the consumer's delay, not server silence.
+			att.ir.pause()
+			if !s.send(out, e) {
+				return nil
+			}
+			att.ir.resume()
+			sent = true
+			ended = ended || e.Kind == EventTurnDone || e.Kind == EventError
+		}
+	}
+}
+
+// send sends e to out unless ctx ends first. It reports whether e was sent.
+func (s *streamer) send(out chan<- StreamEvent, e StreamEvent) bool {
+	if s.ctx.Err() != nil {
+		return false
+	}
+	select {
+	case out <- e:
+		return true
+	case <-s.ctx.Done():
+		return false
+	}
 }

@@ -29,7 +29,7 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 	autoReq.SuggestedPattern = ""
 	autoReq.AutoReason = "deletes a directory recursively"
 	autoErrReq := fcShellReq
-	autoErrReq.AutoError = "no answer from local-model within 30s; raise autoMode.timeoutMs"
+	autoErrReq.AutoError = "no answer from local-openai (Studio-General) within 30s; raise autoMode.timeoutMs"
 	pwOnly := fcSudoReq
 	pwOnly.PasswordOnly = true
 	dirReq := fcShellReq
@@ -48,12 +48,12 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{ID: "g_whitelist", Area: "guard", Label: "Whitelist allows (shell rule, tool name or web_fetch host)? allow", Anchor: "internal/guard.(*Whitelist).Allows", Covers: []string{"reason:whitelisted"}},
 		{ID: "g_auto", Area: "guard", Label: "Auto mode on?", Anchor: "internal/guard.(*Guard).Auto"},
 		{ID: "g_auto_skip", Area: "guard", Label: "Tool on the skip list (read-only tools and subagent): allow as auto_safe without asking the classifier", Anchor: "internal/guard.autoSkipTools"},
-		{ID: "g_classify", Area: "guard", Label: "Classifier verdict (request retried at most autoMode.maxClassifierRetries times, limited by autoMode.maxTokens and autoMode.timeoutMs; verdict matched case-insensitively)", Anchor: "internal/guard.(*Guard).classify"},
+		{ID: "g_classify", Area: "guard", Label: "Classifier verdict (request retried at most autoMode.maxClassifierRetries times, HTTP and early stream failures together, limited by autoMode.maxTokens and autoMode.timeoutMs; verdict matched case-insensitively)", Anchor: "internal/guard.(*Guard).classify"},
 		{ID: "g_auto_recheck", Area: "guard", Label: "Auto mode still on after the classifier? If /auto turned it off, ignore the verdict and use the normal prompt; if /yolo turned it off, allow", Anchor: "internal/guard.(*Guard).check"},
 		{ID: "g_auto_safe", Area: "guard", Label: "Safe: allow", Anchor: "internal/guard.(*Guard).check", Covers: []string{"reason:auto_safe"}},
 		{ID: "g_auto_flagged", Area: "guard", Label: "Dangerous: prompt shows \"Classifier: <reason>\" below the command, with no suggested pattern", Anchor: "internal/guard.(*Guard).check",
 			Screen: &fcScreen{Marker: "deletes a directory recursively", Build: fcApproval(autoReq)}},
-		{ID: "g_auto_failed", Area: "guard", Label: "No classifier, or classifier failed (timeout names autoMode.timeoutMs; other errors name the model and time): prompt shows \"Classifier failed: <why>\"", Anchor: "internal/autoclass.(*Classifier).Classify",
+		{ID: "g_auto_failed", Area: "guard", Label: "No classifier, or classifier failed (errors name the model as <config> (<server model>); a timeout names autoMode.timeoutMs, other errors the time): prompt shows \"Classifier failed: <why>\"", Anchor: "internal/autoclass.(*Classifier).Classify",
 			Screen: &fcScreen{Marker: "Classifier failed:", Build: fcApproval(autoErrReq)}},
 		{ID: "g_classify_cancel", Area: "guard", Label: "Cancelled during classifier: guard error", Anchor: "internal/guard.(*Guard).classify"},
 		{ID: "g_sudo", Area: "guard", Label: "Allowed sudo command: ask for the password only", Anchor: "internal/guard.(*Guard).askSudoPassword"},

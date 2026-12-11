@@ -138,7 +138,11 @@ func TestWire_IdleTimeoutFromConfig(t *testing.T) {
 			defer cancel()
 			var count int32
 			srv := stallServer(t, true, &count)
-			c, err := llm.New(config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, ModelName: "m", IdleTimeoutMs: 50}, "test-key", noRetry())
+			// Retries are allowed, but an idle timeout is never retried
+			// (ADR-010).
+			three := 3
+			c, err := llm.New(config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, ModelName: "m", IdleTimeoutMs: 50}, "test-key",
+				&config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &three})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -153,6 +157,96 @@ func TestWire_IdleTimeoutFromConfig(t *testing.T) {
 			}
 			if last.Kind != common.EventError || !strings.Contains(last.Err.Error(), "idleTimeoutMs") {
 				t.Fatalf("last event = %+v, want an idle timeout error naming idleTimeoutMs", last)
+			}
+			if n := atomic.LoadInt32(&count); n != 1 {
+				t.Errorf("requests = %d, want 1 (no retry)", n)
+			}
+		})
+	}
+}
+
+// cutServer cuts off the response to the first request: it sends 200 OK
+// headers for a chunked body, then closes the connection before the body
+// ends, like a server that is killed after it sent the headers. Later
+// requests get okStream. It counts requests.
+func cutServer(t *testing.T, okStream string, count *int32) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if atomic.AddInt32(count, 1) > 1 {
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = w.Write([]byte(okStream))
+			return
+		}
+		conn, buf, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Errorf("hijack: %v", err)
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		_, _ = buf.WriteString("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n")
+		_ = buf.Flush()
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// TestWire_CutOffBodyEndsEarly checks that a body cut off before it ends is
+// reported as a stream that ended early, which is retried, not as a plain
+// read error.
+func TestWire_CutOffBodyEndsEarly(t *testing.T) {
+	for _, w := range wires {
+		t.Run(w.name, func(t *testing.T) {
+			var count int32
+			srv := cutServer(t, w.okStream, &count)
+			c, err := llm.New(config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, ModelName: "m"}, "test-key", noRetry())
+			if err != nil {
+				t.Fatal(err)
+			}
+			ch, err := c.Stream(context.Background(), wireRequest())
+			if err != nil {
+				t.Fatalf("Stream: %v", err)
+			}
+			var last common.StreamEvent
+			for e := range ch {
+				last = e
+			}
+			if last.Kind != common.EventError || !errors.Is(last.Err, common.ErrStreamEndedEarly) || !common.RetryableStreamError(last.Err) {
+				t.Fatalf("last event = %+v, want a retryable ErrStreamEndedEarly", last)
+			}
+		})
+	}
+}
+
+// TestWire_CutOffBodyRetried checks that the client sends the request again
+// when the body is cut off before the first event, and that the caller sees
+// only the complete second stream.
+func TestWire_CutOffBodyRetried(t *testing.T) {
+	for _, w := range wires {
+		t.Run(w.name, func(t *testing.T) {
+			var count int32
+			srv := cutServer(t, w.okStream, &count)
+			one := 1
+			c, err := llm.New(config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, ModelName: "m"}, "test-key",
+				&config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &one, BaseMs: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := wireRequest()
+			var retries []common.RetryInfo
+			req.OnRetry = func(i common.RetryInfo) { retries = append(retries, i) }
+			ch, err := c.Stream(context.Background(), req)
+			if err != nil {
+				t.Fatalf("Stream: %v", err)
+			}
+			var got []common.StreamEvent
+			for e := range ch {
+				got = append(got, e)
+			}
+			if len(got) != 1 || got[0].Kind != common.EventTurnDone {
+				t.Fatalf("events = %+v, want only the turn done of the second stream", got)
+			}
+			if n := atomic.LoadInt32(&count); n != 2 || len(retries) != 1 || !errors.Is(retries[0].Err, common.ErrStreamEndedEarly) {
+				t.Errorf("requests = %d, retries = %+v; want 2 and one stream-ended-early retry", n, retries)
 			}
 		})
 	}
@@ -173,6 +267,67 @@ func TestWire_HTTPError(t *testing.T) {
 				t.Fatal("expected error for 401 response")
 			}
 		})
+	}
+}
+
+// TestWire_RequestRetryReplacesClientPolicy checks that Request.Retry
+// replaces the client's retry policy for one request, in both directions:
+// more retries than the client allows, and none where the client has some.
+func TestWire_RequestRetryReplacesClientPolicy(t *testing.T) {
+	three := 3
+	cases := []struct {
+		name         string
+		client       *config.RetryConfig
+		req          common.RetryPolicy
+		wantRequests int32
+		wantOK       bool
+	}{
+		{"request allows more", noRetry(), common.RetryPolicy{Mode: common.RetryModeFixed, MaxRetries: 2, Base: time.Millisecond}, 3, true},
+		{"request allows none", &config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &three, BaseMs: 1}, common.RetryPolicy{}, 1, false},
+	}
+	for _, w := range wires {
+		for _, tc := range cases {
+			t.Run(w.name+"/"+tc.name, func(t *testing.T) {
+				// Two 503 answers, then a complete stream.
+				var count int32
+				srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+					if atomic.AddInt32(&count, 1) <= 2 {
+						http.Error(rw, "busy", http.StatusServiceUnavailable)
+						return
+					}
+					rw.Header().Set("Content-Type", "text/event-stream")
+					_, _ = rw.Write([]byte(w.okStream))
+				}))
+				defer srv.Close()
+				c, err := llm.New(config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, ModelName: "m"}, "test-key", tc.client)
+				if err != nil {
+					t.Fatal(err)
+				}
+				req := wireRequest()
+				req.Retry = &tc.req
+				var retries int
+				req.OnRetry = func(common.RetryInfo) { retries++ }
+
+				ch, err := c.Stream(context.Background(), req)
+				if tc.wantOK {
+					if err != nil {
+						t.Fatalf("Stream: %v", err)
+					}
+					var last common.StreamEvent
+					for e := range ch {
+						last = e
+					}
+					if last.Kind != common.EventTurnDone {
+						t.Errorf("last event = %+v, want EventTurnDone", last)
+					}
+				} else if err == nil || !strings.Contains(err.Error(), "503") {
+					t.Fatalf("err = %v, want the 503 error", err)
+				}
+				if n := atomic.LoadInt32(&count); n != tc.wantRequests || retries != int(tc.wantRequests)-1 {
+					t.Errorf("requests = %d, retries = %d; want %d and %d", n, retries, tc.wantRequests, tc.wantRequests-1)
+				}
+			})
+		}
 	}
 }
 

@@ -3,6 +3,7 @@ package common
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"iter"
@@ -50,9 +51,11 @@ func splitSSELines(data []byte, atEOF bool) (int, []byte, error) {
 // SSEFrames reads SSE from r and yields one SSEFrame per blank-line-terminated
 // event. Comment lines (starting with ':') are skipped. Multiple data: lines
 // in one event are joined with "\n". At EOF, a trailing event with no closing
-// blank line is yielded. On a read error, any partial event is dropped and a
-// frame with Err set is yielded last; Err wraps the read error, so errors.Is
-// still finds causes such as ErrStreamIdle.
+// blank line is dropped, as the SSE spec says. On a read error, any partial
+// event is dropped and a frame with Err set is yielded last; Err wraps the
+// read error, so errors.Is still finds causes such as ErrStreamIdle. A body
+// cut off before it ended (io.ErrUnexpectedEOF) also wraps
+// ErrStreamEndedEarly.
 //
 // Frames are read only as the caller asks for them, in the caller's
 // goroutine. To stop a blocked read, close or cancel the body.
@@ -95,11 +98,15 @@ func SSEFrames(r io.Reader) iter.Seq[SSEFrame] {
 		}
 
 		if err := scanner.Err(); err != nil {
+			// A body cut off mid-response, such as a chunked body whose
+			// server went away, is a stream that ended early. It is retried
+			// like other early ends.
+			if errors.Is(err, io.ErrUnexpectedEOF) {
+				err = fmt.Errorf("%w: %w", ErrStreamEndedEarly, err)
+			}
 			yield(SSEFrame{Err: fmt.Errorf("sse: %w", err)})
-			return
 		}
-
-		// Clean EOF: emit any trailing event with no closing blank line.
-		emit()
+		// At a clean EOF, an event with no closing blank line was cut off
+		// and is dropped.
 	}
 }

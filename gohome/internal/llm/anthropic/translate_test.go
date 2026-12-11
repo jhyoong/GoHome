@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
@@ -163,6 +164,37 @@ func TestTranslateEvents_CtxCancellationNoLeak(t *testing.T) {
 	for range out {
 	}
 	// Reaching here means the goroutine exited — no leak.
+}
+
+// TestTranslateEvents_ReturnsAtMessageStop verifies that the channel closes
+// at message_stop, even when the body stays open (for example behind a
+// proxy that keeps the response open).
+func TestTranslateEvents_ReturnsAtMessageStop(t *testing.T) {
+	framesCh := make(chan common.SSEFrame, 8)
+	framesCh <- ev("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"A"}}`)
+	framesCh <- ev("message_stop", `{"type":"message_stop"}`)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	out := translateEvents(ctx, chanFrames(ctx, framesCh))
+
+	var events []common.StreamEvent
+	timeout := time.After(2 * time.Second)
+	for done := false; !done; {
+		select {
+		case e, ok := <-out:
+			if !ok {
+				done = true
+				break
+			}
+			events = append(events, e)
+		case <-timeout:
+			t.Fatalf("channel still open after message_stop; events so far: %+v", events)
+		}
+	}
+	if len(events) != 2 || events[1].Kind != common.EventTurnDone {
+		t.Errorf("events = %+v, want a text delta and EventTurnDone", events)
+	}
 }
 
 // TestTranslateEvents_UnknownEventIgnored verifies that an unknown event type
