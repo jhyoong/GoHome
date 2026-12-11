@@ -2,9 +2,11 @@ package session
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -237,6 +239,35 @@ func TestRemove(t *testing.T) {
 	}
 	if _, err := os.Stat(imgDir); !os.IsNotExist(err) {
 		t.Errorf("image folder still exists: %v", err)
+	}
+}
+
+func TestListSameStartTimeKeepsOrder(t *testing.T) {
+	home := t.TempDir()
+	cwd := "/test/project"
+	now := time.Now().UTC()
+	for i := range 200 {
+		id := fmt.Sprintf("s%03d", i)
+		writeTestJSONL(t, home, cwd, id, now.Add(time.Duration(i%3)*time.Second), "hello")
+	}
+	// Sessions with the same start time must keep the order they were listed
+	// in, so List is compared with a stable sort of listAll.
+	all, err := listAll(home, cwd, func(id string) bool { return !strings.Contains(id, "-sub-") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].StartedAt.After(all[j].StartedAt) })
+	got, err := List(home, cwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 200 || len(all) != 200 {
+		t.Fatalf("got %d listings, listAll %d, want 200", len(got), len(all))
+	}
+	for i := range got {
+		if got[i].ID != all[i].ID {
+			t.Fatalf("listing %d is %q, want %q (same start times must keep their order)", i, got[i].ID, all[i].ID)
+		}
 	}
 }
 

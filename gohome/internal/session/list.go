@@ -45,7 +45,7 @@ func List(home, cwd string) ([]Listing, error) {
 			listings = append(listings, l)
 		}
 	}
-	sort.Slice(listings, func(i, j int) bool {
+	sort.SliceStable(listings, func(i, j int) bool {
 		return listings[i].StartedAt.After(listings[j].StartedAt)
 	})
 	return listings, nil
