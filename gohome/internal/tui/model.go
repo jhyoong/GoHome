@@ -41,6 +41,7 @@ type TimelineEntry struct {
 	ToolName    string
 	ToolUseID   string // LLM-assigned tool_use ID for matching results to calls
 	ToolResult  string
+	hasResult   bool // the tool result arrived, even if it is empty
 	Expanded    bool
 	Status      string // "" | "pending" | "success" | "error" (tool entries only)
 	DiffPreview string // pre-formatted unified diff for edit tool calls

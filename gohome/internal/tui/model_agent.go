@@ -166,11 +166,13 @@ func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
 		sv.Timeline = append(sv.Timeline, TimelineEntry{
 			Kind:       KindTool,
 			ToolResult: content,
+			hasResult:  true,
 			Status:     toolStatus(isErr),
 		})
 		return
 	}
 	e.ToolResult = content
+	e.hasResult = true
 	e.Status = toolStatus(isErr)
 	if ev.Result != nil {
 		e.Duration = ev.Result.Duration
@@ -196,12 +198,12 @@ func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
 }
 
 // pendingToolEntry returns the newest tool entry in entries that has no
-// result yet and whose tool_use ID matches id, or nil. An empty ID on either
+// result yet (hasResult is false) and whose tool_use ID matches id, or nil. An empty ID on either
 // side matches any entry.
 func pendingToolEntry(entries []TimelineEntry, id string) *TimelineEntry {
 	for i := len(entries) - 1; i >= 0; i-- {
 		e := &entries[i]
-		if e.Kind != KindTool || e.ToolResult != "" {
+		if e.Kind != KindTool || e.hasResult {
 			continue
 		}
 		if id != "" && e.ToolUseID != "" && e.ToolUseID != id {
@@ -471,7 +473,7 @@ func subagentCallTask(e *TimelineEntry) string {
 // returnedEntry is the last entry of a child view: the result its parent
 // received.
 func returnedEntry(content string, isErr bool) TimelineEntry {
-	return TimelineEntry{Kind: KindTool, ToolName: "returned", ToolResult: content, Status: toolStatus(isErr)}
+	return TimelineEntry{Kind: KindTool, ToolName: "returned", ToolResult: content, hasResult: true, Status: toolStatus(isErr)}
 }
 
 // linkChildTo links childID to the first unlinked subagent entry in parents
