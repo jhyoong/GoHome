@@ -72,6 +72,8 @@ var extraBlocked = []netip.Prefix{
 	netip.MustParsePrefix("64:ff9b::/96"),   // NAT64
 	netip.MustParsePrefix("64:ff9b:1::/48"), // NAT64 local
 	netip.MustParsePrefix("2002::/16"),      // 6to4
+	netip.MustParsePrefix("::/96"),          // IPv4-compatible
+	netip.MustParsePrefix("2001::/32"),      // Teredo
 }
 
 // blockedIP reports whether ip is a private, local or otherwise non-public address.

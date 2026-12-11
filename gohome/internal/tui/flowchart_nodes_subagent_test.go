@@ -20,10 +20,10 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 		// Tools.
 		{ID: "x_read", Area: "tools", Label: "read: returns file lines; marks the file as read", Anchor: "internal/tools.(ReadTool).Execute", Covers: []string{"tool:read"}},
 		{ID: "x_read_image", Area: "tools", Label: "read on an image file: returns a resized copy as an image (offset and limit ignored); error without a session or when the image is too large", Anchor: "internal/tools.(ReadTool).Execute"},
-		{ID: "x_write", Area: "tools", Label: "write: parent dir must exist; marks the file as read", Anchor: "internal/tools.(WriteTool).Execute", Covers: []string{"tool:write"}},
+		{ID: "x_write", Area: "tools", Label: "write: parent dir must exist; refuses a read-only or non-regular file; marks the file as read", Anchor: "internal/tools.(WriteTool).Execute", Covers: []string{"tool:write"}},
 		{ID: "x_edit", Area: "tools", Label: "edit: diff preview shown while waiting for approval", Anchor: "internal/tools.(EditTool).Execute", Covers: []string{"tool:edit"},
 			Screen: &fcScreen{Marker: "return nil", Height: 30, Build: fcEvents(editCall)}},
-		{ID: "x_edit_unread", Area: "tools", Label: "edit on a file not read in this session: error", Anchor: "internal/tools.(EditTool).Execute",
+		{ID: "x_edit_unread", Area: "tools", Label: "edit on a file not read in this session, or changed on disk since it was read: error", Anchor: "internal/tools.(EditTool).Execute",
 			Screen: &fcScreen{Marker: "edit: file must be read first", Height: 30, Build: fcEvents(editCall, agent.Event{Kind: agent.EventToolResult, ToolCallID: "t1",
 				Result: &agent.ToolResult{ToolUseID: "t1", Content: "edit: file must be read first", IsError: true, Duration: 2 * time.Millisecond}})}},
 		{ID: "x_shell", Area: "tools", Label: "shell: runs with a timeout (default and max from settings)", Anchor: "internal/tools.(ShellTool).Execute", Covers: []string{"tool:shell"}},

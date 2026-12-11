@@ -47,11 +47,12 @@ func (WriteTool) Execute(ctx context.Context, in json.RawMessage) (Result, error
 		return Result{IsError: true, Content: fmt.Sprintf("write: parent directory %q does not exist", parent)}, nil
 	}
 
-	if err := os.WriteFile(inp.Path, []byte(inp.Content), 0644); err != nil {
+	if err := writeFileAtomic(inp.Path, []byte(inp.Content)); err != nil {
 		return Result{IsError: true, Content: fmt.Sprintf("write: cannot write %q: %v", inp.Path, err)}, nil
 	}
 
-	// The model wrote the content, so it knows the file.
+	// The model wrote the content, so it knows the file. Marking it again
+	// stores the new modification time, so a later edit needs no read.
 	if s := SessionFrom(ctx); s != nil {
 		s.MarkRead(inp.Path)
 	}

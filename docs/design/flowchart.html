@@ -624,7 +624,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click x_read__to &quot;#area-tools&quot;
   class x_read__to ext
   d_exec --&gt;|read| x_read__to
-  x_write__to[&quot;-#gt; Tools: write: parent dir must exist; marks the file as read&quot;]
+  x_write__to[&quot;-#gt; Tools: write: parent dir must exist; refuses a read-only or non-regular file; marks the file as read&quot;]
   click x_write__to &quot;#area-tools&quot;
   class x_write__to ext
   d_exec --&gt;|write| x_write__to
@@ -905,11 +905,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   classDef ext stroke-dasharray:4 3,color:#999
   x_read[&quot;read: returns file lines; marks the file as read&lt;br/&gt;&lt;small&gt;internal/tools.#40;ReadTool#41;.Execute&lt;/small&gt;&quot;]
   x_read_image[&quot;read on an image file: returns a resized copy as an image #40;offset and limit ignored#41;; error without a session or when the image is too large&lt;br/&gt;&lt;small&gt;internal/tools.#40;ReadTool#41;.Execute&lt;/small&gt;&quot;]
-  x_write[&quot;write: parent dir must exist; marks the file as read&lt;br/&gt;&lt;small&gt;internal/tools.#40;WriteTool#41;.Execute&lt;/small&gt;&quot;]
+  x_write[&quot;write: parent dir must exist; refuses a read-only or non-regular file; marks the file as read&lt;br/&gt;&lt;small&gt;internal/tools.#40;WriteTool#41;.Execute&lt;/small&gt;&quot;]
   x_edit[&quot;edit: diff preview shown while waiting for approval&lt;br/&gt;&lt;small&gt;internal/tools.#40;EditTool#41;.Execute&lt;/small&gt;&quot;]
   click x_edit &quot;#screen-x_edit&quot;
   class x_edit hasScreen
-  x_edit_unread[&quot;edit on a file not read in this session: error&lt;br/&gt;&lt;small&gt;internal/tools.#40;EditTool#41;.Execute&lt;/small&gt;&quot;]
+  x_edit_unread[&quot;edit on a file not read in this session, or changed on disk since it was read: error&lt;br/&gt;&lt;small&gt;internal/tools.#40;EditTool#41;.Execute&lt;/small&gt;&quot;]
   click x_edit_unread &quot;#screen-x_edit_unread&quot;
   class x_edit_unread hasScreen
   x_shell[&quot;shell: runs with a timeout #40;default and max from settings#41;&lt;br/&gt;&lt;small&gt;internal/tools.#40;ShellTool#41;.Execute&lt;/small&gt;&quot;]
@@ -1798,7 +1798,7 @@ Cancelled
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-x_edit_unread"><h2>edit on a file not read in this session: error</h2>
+<section id="screen-x_edit_unread"><h2>edit on a file not read in this session, or changed on disk since it was read: error</h2>
 <p>Tools · <code>internal/tools.(EditTool).Execute</code> · <a href="#area-tools">back to Tools</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 

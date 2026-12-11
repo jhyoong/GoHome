@@ -10,6 +10,9 @@ import (
 type SessionState interface {
 	MarkRead(path string)
 	HasRead(path string) bool
+	// ChangedSinceRead reports whether the file differs (modification time
+	// or size) from when it was last marked as read.
+	ChangedSinceRead(path string) bool
 	// CWD is the folder gohome was launched in (the project folder).
 	CWD() string
 	// Dir is the current shell folder. It starts at CWD.
