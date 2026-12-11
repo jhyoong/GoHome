@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // newFileMode is the mode a new file is created with, before the umask.
@@ -54,12 +55,33 @@ func writeFileAtomic(path string, data []byte) error {
 
 	err := writeAndSync(f, data, mode, existing)
 	if err == nil {
-		err = os.Rename(tmp, path)
+		err = renameFile(tmp, path)
 	}
 	if err != nil {
 		_ = os.Remove(tmp)
 	}
 	return err
+}
+
+// renameRetryBudget is the longest total wait of renameWithRetry.
+const renameRetryBudget = 500 * time.Millisecond
+
+// renameWithRetry calls rename. While it fails with an error that transient
+// accepts, it waits (10 ms, doubling) and tries again, for at most
+// renameRetryBudget in total. It returns the last error.
+func renameWithRetry(oldPath, newPath string, rename func(oldPath, newPath string) error,
+	transient func(error) bool, sleep func(time.Duration)) error {
+	wait, left := 10*time.Millisecond, renameRetryBudget
+	for {
+		err := rename(oldPath, newPath)
+		if err == nil || !transient(err) || left <= 0 {
+			return err
+		}
+		wait = min(wait, left)
+		sleep(wait)
+		left -= wait
+		wait *= 2
+	}
 }
 
 // writeAndSync writes data to f, sets its mode when it replaces an existing
