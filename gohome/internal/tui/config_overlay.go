@@ -53,7 +53,10 @@ func NewConfigOverlay(ann config.AnnotatedSettings, onClose func(), onEdit func(
 }
 
 // HandlePaste adds pasted text to the filter, as if it were typed.
-func (co *ConfigOverlay) HandlePaste(text string) { co.actions.HandlePaste(text) }
+func (co *ConfigOverlay) HandlePaste(text string) {
+	co.followSel = true
+	co.actions.HandlePaste(text)
+}
 
 // SetMaxH sets the maximum height for scrollable content.
 func (co *ConfigOverlay) SetMaxH(h int) { co.maxH = h }
@@ -169,7 +172,7 @@ func (co *ConfigOverlay) clip(lines []string) []string {
 }
 
 // HandleInput scrolls on PgUp/PgDn and delegates other keys to the embedded
-// select list. Up/Down move the selection and keep it in view.
+// select list. Other keys can move the selection and keep it in view.
 func (co *ConfigOverlay) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	step := max(co.maxH-2, 1)
 	switch msg.String() {
@@ -179,9 +182,9 @@ func (co *ConfigOverlay) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	case "pgdown":
 		co.scroll = min(co.scroll+step, co.maxScroll)
 		return nil
-	case "up", "down":
-		co.followSel = true
 	}
+	// Every other key can change the selection: arrows, and typing in the filter.
+	co.followSel = true
 	return co.actions.HandleInput(msg)
 }
 

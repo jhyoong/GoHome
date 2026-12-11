@@ -629,7 +629,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.MouseClickMsg:
 		if msg.Button == tea.MouseLeft {
-			m.mouseHintUntil = time.Now().Add(3 * time.Second)
+			m.mouseHintUntil = m.now().Add(3 * time.Second)
 			return m, tea.Tick(3*time.Second, func(time.Time) tea.Msg {
 				return mouseHintExpiredMsg{}
 			})

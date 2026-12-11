@@ -246,11 +246,15 @@ func scoreResults(query string, paths []string) []ScoredResult {
 		}
 		results = append(results, ScoredResult{Path: p, Score: score})
 	}
-	sort.Slice(results, func(i, j int) bool {
+	// Path is the last tie-break, so the order does not depend on the input.
+	sort.SliceStable(results, func(i, j int) bool {
 		if results[i].Score != results[j].Score {
 			return results[i].Score < results[j].Score
 		}
-		return len(results[i].Path) < len(results[j].Path)
+		if len(results[i].Path) != len(results[j].Path) {
+			return len(results[i].Path) < len(results[j].Path)
+		}
+		return results[i].Path < results[j].Path
 	})
 	return results
 }
