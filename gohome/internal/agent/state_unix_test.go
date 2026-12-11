@@ -3,9 +3,10 @@
 package agent
 
 import (
-	"io"
 	"os"
 	"path/filepath"
+	"runtime"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -14,8 +15,10 @@ import (
 )
 
 // startBlockedSwap starts a swap from session s1 to a new session s2 while
-// the agent is idle. The new file is a FIFO, so the swap blocks while it
-// opens the file. unblock opens the read end and waits for the swap.
+// the agent is idle, and returns once the swap holds swapMu. The new file is
+// a FIFO, so the swap blocks while it opens the file. unblock opens the read
+// end and waits for the swap. It also runs at cleanup, so a failed check
+// never leaves the swap blocked.
 func startBlockedSwap(t *testing.T) (st *SessionState, unblock func()) {
 	t.Helper()
 	dir := t.TempDir()
@@ -25,24 +28,46 @@ func startBlockedSwap(t *testing.T) (st *SessionState, unblock func()) {
 	}
 	st = NewSessionState(session.NewSession("s1", dir, "m", "ep"), openTestWriter(t), &fakeStateClient{name: "a"})
 
-	swapped := make(chan error, 1)
+	var swapErr error
+	done := make(chan struct{})
 	go func() {
-		swapped <- st.Swap("new s2", SwapTarget{Session: session.NewSession("s2", dir, "m", "ep"), Path: fifo, New: true})
+		defer close(done)
+		swapErr = st.Swap("new s2", SwapTarget{Session: session.NewSession("s2", dir, "m", "ep"), Path: fifo, New: true})
 	}()
-	time.Sleep(50 * time.Millisecond) // let the swap reach the blocked open
 
-	return st, func() {
-		r, err := os.Open(fifo)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = r.Close() })
-		go func() { _, _ = io.Copy(io.Discard, r) }()
-		if err := <-swapped; err != nil {
-			t.Fatalf("Swap: %v", err)
-		}
-		t.Cleanup(func() { _ = st.Writer().Close() })
+	var once sync.Once
+	unblock = func() {
+		once.Do(func() {
+			// A read end opened with O_NONBLOCK never waits for a writer,
+			// and it lets the swap's open finish.
+			r, err := os.OpenFile(fifo, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+			if err != nil {
+				t.Errorf("open the read end: %v", err)
+				return
+			}
+			<-done
+			if swapErr != nil {
+				t.Errorf("Swap: %v", swapErr)
+			}
+			// The few lines written fit in the pipe buffer, so nothing
+			// has to read them. Close the writer before the read end.
+			_ = st.Writer().Close()
+			_ = r.Close()
+		})
 	}
+	t.Cleanup(unblock)
+
+	// Wait until the swap holds swapMu.
+	for st.swapMu.TryLock() {
+		st.swapMu.Unlock()
+		select {
+		case <-done:
+			t.Fatalf("Swap returned before it blocked: %v", swapErr)
+		default:
+		}
+		runtime.Gosched()
+	}
+	return st, unblock
 }
 
 // TestSwapFileOpenDoesNotBlockReaders checks that a swap opens the new
@@ -69,8 +94,9 @@ func TestSwapFileOpenDoesNotBlockReaders(t *testing.T) {
 	}
 }
 
-// TestMarkBusyWaitsForSwap checks ADR-017 with the file I/O out of the lock:
-// a swap that started while the agent was idle finishes before a run starts.
+// TestMarkBusyWaitsForSwap checks ADR-017 with the file I/O out of the lock
+// (ADR-024): a swap that started while the agent was idle finishes before a
+// run starts.
 func TestMarkBusyWaitsForSwap(t *testing.T) {
 	st, unblock := startBlockedSwap(t)
 

@@ -89,7 +89,7 @@ type SwapTarget struct {
 // active model settings, so a resumed session uses the current model.
 //
 // Swap takes values, not a function, so nothing runs under the lock that
-// could call back into the state (ADR-017).
+// could call back into the state (ADR-024).
 func (s *SessionState) Swap(tag string, t SwapTarget) error {
 	s.swapMu.Lock()
 	defer s.swapMu.Unlock()
