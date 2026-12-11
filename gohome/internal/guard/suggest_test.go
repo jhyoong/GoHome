@@ -100,27 +100,28 @@ func TestSuggest_ShellOperatorGivesNoSuggestion(t *testing.T) {
 
 func TestSuggest_Table(t *testing.T) {
 	cases := map[string]string{
-		"rm -rf build":            `^rm -rf build$`,
-		"bash -c 'echo hi'":       "", // refused by ValidatePattern: flag before the script word
-		"bash":                    "",
-		"python script.py":        `^python script\.py$`,
-		"python -m pytest -q":     `^python -m pytest`,
-		"ls":                      `^ls$`,
-		"cat a.txt b.txt":         `^cat a\.txt`,
-		"git status --short":      `^git status`,
-		"npm run build x":         `^npm run build`,
-		"python3 tool.py a":       `^python3 tool\.py a$`,
-		"/bin/rm -rf x":           `^/bin/rm -rf x$`,
-		"node app.js":             `^node app\.js$`,
-		"git status -sb":          "^git status",
-		"npm run build foo":       "^npm run build", // npm run takes 3 tokens
-		"npm install lodash":      "^npm install",   // npm without run takes 2
-		"ls -la /tmp":             "^ls -la",        // unlisted command: first two tokens
-		"python -m pytest tests/": "^python -m pytest",
-		"pnpm run dev":            "^pnpm run dev",
-		"go test ./...":           "^go test",
-		"sudo apt install x":      "^sudo apt install x$",
-		"":                        "", // empty command
+		"rm -rf build":                  `^rm -rf build$`,
+		"bash -c 'echo hi'":             "", // refused by ValidatePattern: flag before the script word
+		"bash":                          "",
+		"python script.py":              `^python script\.py$`,
+		"python -m pytest -q":           `^python -m pytest`,
+		"ls":                            `^ls$`,
+		"cat a.txt b.txt":               `^cat a\.txt`,
+		"git status --short":            `^git status`,
+		"npm run build x":               `^npm run build`,
+		"python3 tool.py a":             `^python3 tool\.py a$`,
+		"/bin/rm -rf x":                 `^/bin/rm -rf x$`,
+		"node app.js":                   `^node app\.js$`,
+		"git status -sb":                "^git status",
+		"npm run build foo":             "^npm run build", // npm run takes 3 tokens
+		"npm install lodash":            "^npm install",   // npm without run takes 2
+		"ls -la /tmp":                   "^ls -la",        // unlisted command: first two tokens
+		"python -m pytest tests/":       "^python -m pytest",
+		"/usr/bin/python3 -m pytest -q": "^/usr/bin/python3 -m pytest",
+		"pnpm run dev":                  "^pnpm run dev",
+		"go test ./...":                 "^go test",
+		"sudo apt install x":            "^sudo apt install x$",
+		"":                              "", // empty command
 	}
 	for cmd, want := range cases {
 		if got := Suggest("shell", shellInput(cmd)); got != want {
