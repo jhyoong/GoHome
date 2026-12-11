@@ -2,6 +2,8 @@ package openai
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"iter"
@@ -76,6 +78,14 @@ func (e *chunkError) transient() bool {
 	return false
 }
 
+// newToolCallID returns a unique id for a tool call the server sent without
+// one: "call_" and 24 random hex digits.
+func newToolCallID() string {
+	b := make([]byte, 12)
+	_, _ = rand.Read(b) // never fails; see crypto/rand.Read
+	return "call_" + hex.EncodeToString(b)
+}
+
 // toolState accumulates state for an in-progress tool call keyed by index.
 type toolState struct {
 	id      string
@@ -98,6 +108,7 @@ type toolState struct {
 //	concatenated. A different non-empty id at a used index starts a new call.
 //	When [DONE] is received (or the stream ends after a finish_reason), one
 //	EventToolCallDone is emitted per accumulated tool call, in start order.
+//	A call that never got an id is given one (newToolCallID).
 //
 // Usage + turn done:
 //
@@ -146,6 +157,11 @@ func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-ch
 				return
 			}
 			for _, ts := range toolOrder {
+				// Some local servers send no id. Results are matched to their
+				// call by id, so give the call a unique one.
+				if ts.id == "" {
+					ts.id = newToolCallID()
+				}
 				if !send(common.StreamEvent{
 					Kind:       common.EventToolCallDone,
 					ToolCallID: ts.id,
