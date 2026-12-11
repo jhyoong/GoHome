@@ -221,7 +221,7 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 		}
 	}
 
-	ms := a.State.ModelSettings()
+	client, ms := a.State.ClientAndModel()
 	req := common.Request{
 		Model:     ms.Name,
 		System:    prompt,
@@ -230,7 +230,6 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 		OnRetry:   a.retryNotice(sess.ID),
 	}
 
-	client := a.State.Client()
 	if client == nil {
 		return ErrNoClient
 	}

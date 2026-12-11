@@ -78,3 +78,102 @@ func TestSpawn_ChildUsesActiveModelSettings(t *testing.T) {
 		t.Errorf("child request = %q/%d/%q/%d/%q, want %+v", req.Model, req.MaxTokens, req.Thinking, req.ThinkingBudget, req.ReasoningEffort, want)
 	}
 }
+
+// switchOnChildSteer is a frontend that runs switchModel once, when a child
+// is set up and asks for the child steer channel. That is after a spawn has
+// started and before the child sends its first request, like a /model
+// switch while a subagent starts.
+type switchOnChildSteer struct {
+	fakeRecorder
+	switchModel func()
+}
+
+func (f *switchOnChildSteer) ChildSteerCh() <-chan string {
+	if f.switchModel != nil {
+		f.switchModel()
+		f.switchModel = nil
+	}
+	return nil
+}
+
+// TestSpawn_ModelSwitchKeepsPair checks that a model switch while a child
+// starts never sends one model's name to another model's client: the child
+// keeps the client and model it started with.
+func TestSpawn_ModelSwitchKeepsPair(t *testing.T) {
+	for _, resume := range []bool{false, true} {
+		name := "new"
+		if resume {
+			name = "resume"
+		}
+		t.Run(name, func(t *testing.T) {
+			clientA, clientB := doneClient(), doneClient()
+			fe := &switchOnChildSteer{}
+			a := buildSpawnParent(t, clientA, t.TempDir())
+			a.Frontend = fe
+			a.State.SetModelSettings(ModelSettings{Name: "model-a"})
+			resumeID := ""
+			if resume {
+				if _, _, err := a.Spawn(context.Background(), "first", "", ""); err != nil {
+					t.Fatalf("Spawn: %v", err)
+				}
+				resumeID = "parent-sess-sub-1"
+			}
+
+			fe.switchModel = func() { a.State.SetClientAndModel(clientB, ModelSettings{Name: "model-b"}) }
+			if _, _, err := a.Spawn(context.Background(), "task", "", resumeID); err != nil {
+				t.Fatalf("Spawn: %v", err)
+			}
+			for _, req := range clientB.Requests() {
+				t.Errorf("client of model-b got a request for %q", req.Model)
+			}
+			if got := clientA.Last().Model; got != "model-a" {
+				t.Errorf("client of model-a got model %q, want model-a", got)
+			}
+		})
+	}
+}
+
+// TestCompact_ModelSwitchKeepsPair compacts while the model switches back and
+// forth, and checks that each client only gets requests for its own model.
+func TestCompact_ModelSwitchKeepsPair(t *testing.T) {
+	summary := []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "summary"},
+		{Kind: common.EventTurnDone, StopReason: "end_turn"},
+	}
+	clientA := &llmtest.Client{Events: summary}
+	clientB := &llmtest.Client{Events: summary}
+	sess := session.NewSession("s1", t.TempDir(), "a", "cfg")
+	a := &Agent{Frontend: &fakeRecorder{}, State: NewSessionState(sess, nil, clientA)}
+	a.State.SetModelSettings(ModelSettings{Name: "a"})
+
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			a.State.SetClientAndModel(clientB, ModelSettings{Name: "b"})
+			a.State.SetClientAndModel(clientA, ModelSettings{Name: "a"})
+		}
+	}()
+	for range 300 {
+		sess.History = longRunHistory()
+		if err := a.compact(context.Background(), sess, true); err != nil {
+			t.Fatalf("compact: %v", err)
+		}
+	}
+	close(stop)
+	<-done
+
+	for name, c := range map[string]*llmtest.Client{"a": clientA, "b": clientB} {
+		for _, req := range c.Requests() {
+			if req.Model != name {
+				t.Fatalf("client of model %s got a request for model %q", name, req.Model)
+			}
+		}
+	}
+}

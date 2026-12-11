@@ -55,8 +55,10 @@ func (a *Agent) spawnChild(ctx context.Context, parent *session.Session, task, s
 	}
 	childID := parent.NextSubagentID()
 
-	// The child uses the parent's active model settings.
-	ms := a.State.ModelSettings()
+	// The child uses the parent's active client and model settings, read
+	// once so a /model switch cannot pair one model's name with another's
+	// client.
+	client, ms := a.State.ClientAndModel()
 	child, path := session.Create(a.Home, childID, parent.CWD(), ms.Name, ms.ConfigName)
 	child.Depth = 1
 	child.ParentID = parent.ID
@@ -73,7 +75,7 @@ func (a *Agent) spawnChild(ctx context.Context, parent *session.Session, task, s
 	cw.Emit(child.StartEvent())
 
 	// A given system prompt replaces only the identity section.
-	return a.runChild(ctx, parent, child, cw, ms, a.Prompt.WithIdentity(systemPrompt), task, false)
+	return a.runChild(ctx, parent, child, cw, client, ms, a.Prompt.WithIdentity(systemPrompt), task, false)
 }
 
 // resumeChild loads the earlier child resumeID of parent from disk, adds task
@@ -108,19 +110,20 @@ func (a *Agent) resumeChild(ctx context.Context, parent *session.Session, task, 
 	}
 	cw.Emit(session.SubagentResumed{ParentToolUseID: child.ParentToolUseID})
 
-	// The child runs on the parent's current model. runChild records a
-	// switch (SetModelSettings writes model_change), so a later load of the
-	// child file shows the model it last used.
-	ms := a.State.ModelSettings()
+	// The child runs on the parent's current client and model, read as one
+	// pair. runChild records a switch (SetModelSettings writes
+	// model_change), so a later load of the child file shows the model it
+	// last used.
+	client, ms := a.State.ClientAndModel()
 
-	return a.runChild(ctx, parent, child, cw, ms, a.Prompt.WithIdentity(child.SystemPrompt), task, true)
+	return a.runChild(ctx, parent, child, cw, client, ms, a.Prompt.WithIdentity(child.SystemPrompt), task, true)
 }
 
 // runChild appends task to the child's history, runs the child agent and
-// builds the result text. It closes cw. resumed marks the parent's
-// subagent_spawn line as a resume.
+// builds the result text. The child uses client and ms for its whole run. It
+// closes cw. resumed marks the parent's subagent_spawn line as a resume.
 func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw *session.Writer,
-	ms ModelSettings, prompt sysprompt.Prompt, task string, resumed bool) (string, bool, error) {
+	client common.Client, ms ModelSettings, prompt sysprompt.Prompt, task string, resumed bool) (string, bool, error) {
 	childID := child.ID
 
 	// Build the child Agent (shares Guard / Frontend with parent). The child
@@ -132,7 +135,7 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		childSteer = cs.ChildSteerCh()
 	}
 	childFE := childSteerFrontend{Frontend: a.Frontend, steer: childSteer}
-	childState := NewSessionState(child, cw, a.State.Client())
+	childState := NewSessionState(child, cw, client)
 	childState.SetModelSettings(ms)
 	childAgent := &Agent{
 		Tools:      a.Tools.Without("subagent"),
