@@ -112,8 +112,8 @@ func runTUI(a *app, yolo, auto bool) int {
 		ListSessions: func() ([]session.Listing, error) {
 			return session.List(a.home, a.cwd)
 		},
-		ResumeSession: func(id string) (*session.Session, []*session.Session, error) {
-			return resumeSession(state, a.home, a.cwd, id)
+		ResumeSession: func(l session.Listing) (*session.Session, []*session.Session, error) {
+			return resumeSession(state, a.home, a.cwd, l)
 		},
 		NewSession: func() (string, error) {
 			return newSession(state, a.home, a.cwd, a.created)

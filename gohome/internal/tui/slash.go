@@ -7,11 +7,11 @@ import (
 
 // SlashCallbacks holds optional callbacks for slash commands that require
 // external coordination (session management, model switching, etc.).
-// ResumeSession returns the loaded session, whose ID may differ from the one
-// asked for, and its children.
+// ResumeSession loads the chosen listing and returns the loaded session, whose
+// ID may differ from the listing's, and its children.
 type SlashCallbacks struct {
 	NewSession    func() (string, error)
-	ResumeSession func(id string) (*session.Session, []*session.Session, error)
+	ResumeSession func(l session.Listing) (*session.Session, []*session.Session, error)
 	CancelSession func(id string) // id is the main session; cancel stops the whole run
 	SetModel      func(name string) (model string, contextWindow int, err error)
 	ListSessions  func() ([]session.Listing, error)

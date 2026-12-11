@@ -59,14 +59,16 @@ func TestSessionBrowserUsesIDWhenNoTitle(t *testing.T) {
 	}
 }
 
-func TestSessionBrowserSelectReturnsID(t *testing.T) {
-	var selectedID string
-	sb := NewSessionBrowser(sampleListings())
-	sb.SetOnSelect(func(id string) { selectedID = id })
+// The chosen listing comes back whole, so its path need not be looked up again.
+func TestSessionBrowserSelectReturnsListing(t *testing.T) {
+	var selected session.Listing
+	listings := sampleListings()
+	sb := NewSessionBrowser(listings)
+	sb.SetOnSelect(func(l session.Listing) { selected = l })
 	sb.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
 	sb.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if selectedID != "def456" {
-		t.Errorf("expected 'def456', got %q", selectedID)
+	if selected.ID != "def456" || selected.Path != listings[1].Path {
+		t.Errorf("selected %+v, want def456 with path %q", selected, listings[1].Path)
 	}
 }
 

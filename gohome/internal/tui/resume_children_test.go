@@ -132,7 +132,8 @@ func TestSlashResumeLoadsChildren(t *testing.T) {
 		ListSessions: func() ([]session.Listing, error) {
 			return []session.Listing{{ID: "p1", Title: "parent"}}, nil
 		},
-		ResumeSession: func(id string) (*session.Session, []*session.Session, error) {
+		ResumeSession: func(l session.Listing) (*session.Session, []*session.Session, error) {
+			id := l.ID
 			return resumedParent(id), resumedChildren(), nil
 		},
 	})
@@ -346,7 +347,8 @@ func TestResumeDropsOldViews(t *testing.T) {
 		ListSessions: func() ([]session.Listing, error) {
 			return []session.Listing{{ID: "p1", Title: "parent"}}, nil
 		},
-		ResumeSession: func(id string) (*session.Session, []*session.Session, error) {
+		ResumeSession: func(l session.Listing) (*session.Session, []*session.Session, error) {
+			id := l.ID
 			return resumedParent(id), resumedChildren(), nil
 		},
 	})
@@ -440,7 +442,8 @@ func TestSlashResumeRestoresMainUsage(t *testing.T) {
 		ListSessions: func() ([]session.Listing, error) {
 			return []session.Listing{{ID: "p1", Title: "parent"}}, nil
 		},
-		ResumeSession: func(id string) (*session.Session, []*session.Session, error) {
+		ResumeSession: func(l session.Listing) (*session.Session, []*session.Session, error) {
+			id := l.ID
 			p := resumedParent(id)
 			p.LastUsage = usage
 			return p, nil, nil

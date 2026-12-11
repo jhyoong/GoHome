@@ -165,15 +165,16 @@ func (m *Model) slashResume(args []string) {
 		return
 	}
 	sb := NewSessionBrowser(listings)
-	sb.SetOnSelect(func(id string) {
+	sb.SetOnSelect(func(l session.Listing) {
 		m.activeModal = nil
+		id := l.ID
 		var (
 			loaded   *session.Session
 			children []*session.Session
 		)
 		if m.slashCB.ResumeSession != nil {
 			var err error
-			loaded, children, err = m.slashCB.ResumeSession(id)
+			loaded, children, err = m.slashCB.ResumeSession(l)
 			if err != nil {
 				m.statusMsg = fmt.Sprintf("/resume: %v", err)
 				return
