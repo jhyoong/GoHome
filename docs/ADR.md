@@ -287,7 +287,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - A response header timeout is never retried. It fails at once with `ErrHeaderTimeout`, and the message names `headerTimeoutMs`.
 - A stream idle timeout is never retried, even when nothing was shown yet. This goes against review 2.A3. The message names `idleTimeoutMs`.
 - Both timeouts are per-model settings (`headerTimeoutMs`, `idleTimeoutMs`, default 5 minutes). A user with slow hardware raises them for that model instead of relying on retries.
-- Failures that mean the server is not working on the request are still retried under the retry policy: connection errors, 408, 409, 429 and 5xx responses, and, before any content was shown, overloaded or transient in-stream errors and streams that end early. Changed 2026-12-11: the early stream retries moved from `Turn` into `common.StreamRequest`, so compaction and the auto mode classifier get them too. They happen only before the first stream event reaches the caller, and HTTP retries and stream retries of one request share one retry count. A body cut off before it ends (`io.ErrUnexpectedEOF`) counts as a stream that ended early. Timeouts are still never retried.
+- Failures that mean the server is not working on the request are still retried under the retry policy: connection errors, 408, 409, 429 and 5xx responses, and, before any content was shown, overloaded or transient in-stream errors and streams that end early.
 - General rule for future work: gohome must not re-send a prompt when the server may still be working on the earlier copy. A timeout means "slow", not "failed". New retry, timeout, cancel or fallback paths (for example compaction, the classifier, subagents or headless mode) must follow this rule.
 
 ### Consequences
@@ -298,6 +298,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Users with slow hardware must set `headerTimeoutMs` or `idleTimeoutMs` for the model. The error message tells them which one.
 - `maxRetries: -1` (no limit) cannot turn a slow server into an endless loop of re-sent prompts, because timeouts never enter the retry loop.
 - To change this decision, add a new ADR. Retrying idle timeouts is a one-line change in `common.RetryableStreamError`, so the rule above is what keeps it from being changed by accident.
+- Changed 2026-12-11: the early stream retries moved from `Turn` into `common.StreamRequest`, so compaction and the auto mode classifier get them too. They happen only before the first stream event reaches the caller, and HTTP retries and stream retries of one request share one retry count. A body cut off before it ends (`io.ErrUnexpectedEOF`) counts as a stream that ended early. Timeouts are still never retried.
 
 ## ADR-011: The shell folder carries over between calls, inside the project by default
 
@@ -622,7 +623,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Session files stay small, and resume works while the copies exist.
 - A false "not detected" notice is possible for servers that report nothing. The images are still sent.
-- JPEG EXIF orientation (tag 0x0112, values 1 to 8) is applied before resizing, so the saved copy has upright pixels and no orientation tag. Other EXIF data is dropped. A tag that cannot be read is treated as upright.
+- JPEG EXIF orientation is not applied, so a rotated phone photo may be sent sideways (follow-up 31). Changed 2026-12-12: JPEG EXIF orientation (tag 0x0112, values 1 to 8) is now applied after resizing (the fit is computed from the upright size), so the saved copy has upright pixels and no orientation tag. Other EXIF data is dropped; a tag that cannot be read is treated as upright.
 - New dependency: `golang.org/x/image`.
 
 ## ADR-023: Clipboard paste inserts a path

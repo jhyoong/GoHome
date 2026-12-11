@@ -48,8 +48,8 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 
 	nodes := []fcNode{
 		// Startup.
-		{ID: "st_flags", Area: "startup", Label: "Parse flags; --version and --config print and exit", Anchor: "cmd/gohome.main"},
-		{ID: "st_modes", Area: "startup", Label: "--auto with --yolo: usage error", Anchor: "cmd/gohome.resolveApprove"},
+		{ID: "st_flags", Area: "startup", Label: "Parse flags; --version and --config print and exit; an extra argument is a usage error (exit 2); --cwd enters the folder first (a missing folder exits 2)", Anchor: "cmd/gohome.main"},
+		{ID: "st_modes", Area: "startup", Label: "--auto with --yolo, or --resume with --session: usage error", Anchor: "cmd/gohome.resolveApprove"},
 		{ID: "st_approve", Area: "startup", Label: "--approve only with --prompt; pick the headless policy", Anchor: "cmd/gohome.resolveApprove"},
 		{ID: "st_settings", Area: "startup", Label: "Load settings: global, then project on top; check the model to start", Anchor: "internal/config.DiagnoseStartup"},
 		{ID: "st_global_broken", Area: "startup", Label: "Merged load or model checks fail: does the global file fail on its own? No, and the project file is fine or headless: exit with the error", Anchor: "cmd/gohome.startupPlan"},
@@ -69,10 +69,10 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "st_validate", Area: "startup", Label: "Check thinking and maxTokensField", Anchor: "internal/config.ResolveThinking"},
 		{ID: "st_key", Area: "startup", Label: "Resolve the API key and build the client: no apiKey or apiKeyEnv sends no auth header; apiKeyEnv naming an unset or empty variable exits with an error", Anchor: "internal/config.ResolveAPIKey"},
 		{ID: "st_guard", Area: "startup", Label: "Load whitelist and denylist; register tools", Anchor: "internal/guard.LoadDenylist"},
-		{ID: "st_resume", Area: "startup", Label: "--resume: newest session for this directory (a new one if there are none); --session <id>: that session; a session that cannot be loaded exits with an error", Anchor: "cmd/gohome.(*app).openSession"},
+		{ID: "st_resume", Area: "startup", Label: "--resume: newest session for this directory (a new one if there are none); --session <id or file name>: that session; a session that cannot be loaded exits with an error", Anchor: "cmd/gohome.(*app).openSession"},
 		{ID: "st_new", Area: "startup", Label: "New session and session file", Anchor: "internal/session.NewSession"},
 		{ID: "st_split", Area: "startup", Label: "--prompt set?", Anchor: "cmd/gohome.main"},
-		{ID: "st_classifier", Area: "startup", Label: "Set up the auto classifier; apply --yolo and --auto", Anchor: "cmd/gohome.setupClassifier"},
+		{ID: "st_classifier", Area: "startup", Label: "Set up the auto classifier; apply --yolo and --auto; a setup failure ends the session and exits with an error", Anchor: "cmd/gohome.setupClassifier"},
 		{ID: "st_children", Area: "startup", Label: "Resumed: show its history and its subagent sessions", Anchor: "cmd/gohome.loadChildren"},
 		{ID: "st_wizard", Area: "startup", Label: "Config wizard writes settings; Keep current offers existing values; a save that would not load stays on Confirm", Anchor: "internal/tui.(*Model).ShowStartupWizard",
 			Screen: &fcScreen{Marker: "Setup Wizard", Height: 30, Build: func(m *tui.Model) *tui.Model { m.ShowStartupWizard(tui.WizardOptions{}, nil, nil); return m }}},
