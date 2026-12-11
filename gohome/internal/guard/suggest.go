@@ -64,7 +64,7 @@ func Suggest(tool string, inputJSON []byte) string {
 	// Some commands get the exact full command: a prefix rule would
 	// pre-approve far more than the user saw.
 	var pat string
-	if IsSudoCommand(args.Command) || needsFullCommand(tokens) {
+	if isSudoCommand(args.Command) || needsFullCommand(tokens) {
 		pat = "^" + regexp.QuoteMeta(strings.TrimSpace(args.Command)) + "$"
 	} else {
 		pat = "^" + regexp.QuoteMeta(buildPrefix(tokens))

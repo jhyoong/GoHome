@@ -69,8 +69,8 @@ func TestIsSudoCommand(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := IsSudoCommand(tt.command); got != tt.want {
-				t.Errorf("IsSudoCommand(%q) = %v, want %v", tt.command, got, tt.want)
+			if got := isSudoCommand(tt.command); got != tt.want {
+				t.Errorf("isSudoCommand(%q) = %v, want %v", tt.command, got, tt.want)
 			}
 		})
 	}
@@ -96,6 +96,6 @@ func FuzzIsSudoCommand(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
-		IsSudoCommand(s)
+		isSudoCommand(s)
 	})
 }

@@ -8,11 +8,11 @@ import (
 	"time"
 )
 
-// ProjectSlug returns a stable, filesystem-safe identifier for cwd.
+// projectSlug returns a stable, filesystem-safe identifier for cwd.
 // Format: <basename>-<first 6 hex chars of sha1(cwd)>
 // Symlinks in cwd are resolved first, so a link and its target share a
 // slug. If resolving fails, cwd is used as given.
-func ProjectSlug(cwd string) string {
+func projectSlug(cwd string) string {
 	if resolved, err := filepath.EvalSymlinks(cwd); err == nil {
 		cwd = resolved
 	}
@@ -24,7 +24,7 @@ func ProjectSlug(cwd string) string {
 // SessionPath returns the canonical on-disk path for a session JSONL file.
 // Format: <home>/sessions/<slug>/<date>-<sessionID>.jsonl
 func SessionPath(home, cwd, sessionID string, t time.Time) string {
-	slug := ProjectSlug(cwd)
+	slug := projectSlug(cwd)
 	filename := t.Format("2006-01-02") + "-" + sessionID + ".jsonl"
 	return filepath.Join(home, "sessions", slug, filename)
 }

@@ -24,11 +24,6 @@ type clipboardPasteMsg struct {
 // SetClipboardDir sets the folder where pasted images are saved.
 func (m *Model) SetClipboardDir(dir string) { m.clipboardDir = dir }
 
-// SetClipboardReader sets the function that reads the clipboard.
-func (m *Model) SetClipboardReader(r func(context.Context) (clip.Content, error)) {
-	m.readClipboard = r
-}
-
 // startClipboardPaste returns a command that reads the clipboard. It returns
 // nil while an earlier read is still running. The read runs in the command, so
 // Update never waits for it.

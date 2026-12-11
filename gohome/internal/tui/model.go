@@ -553,7 +553,9 @@ func (m *Model) spinnerTickCmd() tea.Cmd {
 		return nil
 	}
 	m.spinnerTicking = true
-	return SpinnerTickCmd()
+	return tea.Tick(spinnerInterval, func(time.Time) tea.Msg {
+		return spinnerTickMsg{}
+	})
 }
 
 // isStreamDelta reports whether msg is a token or thinking delta, the only

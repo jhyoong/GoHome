@@ -1,7 +1,6 @@
 //go:build darwin
 
-// This file has a darwin tag because Read does not exist on other systems
-// until their readers are added.
+// This file has a darwin tag because its tests drive osascript.
 
 package clipboard
 

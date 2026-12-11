@@ -79,9 +79,3 @@ func (s *SpinnerComponent) Render(width int) []string {
 	}
 	return []string{line}
 }
-
-func SpinnerTickCmd() tea.Cmd {
-	return tea.Tick(spinnerInterval, func(time.Time) tea.Msg {
-		return spinnerTickMsg{}
-	})
-}

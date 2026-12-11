@@ -85,17 +85,7 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 }
 
 // slashYolo toggles yolo mode.
-func (m *Model) slashYolo() {
-	m.SetYolo(!m.yolo)
-	if m.yolo {
-		m.statusMsg = "YOLO mode ON"
-	} else {
-		m.statusMsg = "YOLO mode OFF"
-	}
-	if m.onYoloChange != nil {
-		m.onYoloChange(m.yolo)
-	}
-}
+func (m *Model) slashYolo() { m.toggleMode("YOLO", m.yolo, m.SetYolo, m.onYoloChange) }
 
 // slashSystemPrompt opens the system prompt overlay.
 func (m *Model) slashSystemPrompt() {
@@ -428,14 +418,18 @@ func lowerFirst(s string) string {
 
 // toggleAuto flips AUTO mode for /auto and Shift+Tab, shows the new state and
 // tells the guard.
-func (m *Model) toggleAuto() {
-	m.SetAuto(!m.auto)
-	if m.auto {
-		m.statusMsg = "AUTO mode ON"
-	} else {
-		m.statusMsg = "AUTO mode OFF"
+func (m *Model) toggleAuto() { m.toggleMode("AUTO", m.auto, m.SetAuto, m.onAutoChange) }
+
+// toggleMode flips a mode that is now on with set, shows "<label> mode ON"
+// or "OFF", and passes the new state to notify, if set.
+func (m *Model) toggleMode(label string, on bool, set, notify func(bool)) {
+	on = !on
+	set(on)
+	m.statusMsg = label + " mode OFF"
+	if on {
+		m.statusMsg = label + " mode ON"
 	}
-	if m.onAutoChange != nil {
-		m.onAutoChange(m.auto)
+	if notify != nil {
+		notify(on)
 	}
 }
