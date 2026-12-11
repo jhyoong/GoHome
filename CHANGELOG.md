@@ -1,5 +1,31 @@
 # Changelog
 
+## v1.0.0-dev3
+
+Third 1.0 development release. Covers #92 to #94: image input for models with vision, clipboard image paste, and a second simplify pass.
+
+### Added
+
+- **Image input** -- An image path in a message (pasted, dragged or typed) attaches the image for models with vision. PNG, JPEG, GIF and WebP are resized to at most 1568 px on the longest side and saved as copies in a `<session name>-images/` folder next to the session file. The session stores only the path, and the message text stays as typed (ADR-022, #92).
+- **Images from the `read` tool** -- `read` returns an image file as an image (#92).
+- **Headless images** -- `--image <path>` (repeatable, with `--prompt <text>`) and the JSONL `images` field. Image paths in headless prompt text are attached too (#92).
+- **Vision check** -- At TUI startup and after a model switch, gohome asks the endpoint (LiteLLM, oMLX, Ollama or llama.cpp) whether the model supports vision, and shows one notice if it finds no support. Images are still sent (#92, #94).
+- **Rejected images** -- When the server rejects a request with images with a 4xx error that is not retried, gohome sends it once more with each image replaced by `[image not sent: <source>]`, shows one notice, and sends text for that model for the rest of the session (ADR-022, #92).
+- **Clipboard paste** -- Ctrl+V (Alt+V in Windows Terminal) pastes a clipboard image or copied files as paths. Images are saved under `~/.gohome/clipboard/`, named by hash, and files older than 24 hours are removed at TUI startup. Works on macOS, Linux (with `wl-paste` or `xclip`) and Windows (ADR-023, #93).
+
+### Changed
+
+- **Go 1.26.12 and golang.org/x/net v0.64.0** -- Fixes the govulncheck findings GO-2026-7049, GO-2026-7051 and GO-2026-7052 in `net/http`. Building from source needs Go 1.26.12 (#94).
+- **Dependencies** -- Added `golang.org/x/image` v0.49.0 for WebP and resizing (#92). `golang.org/x/sys` is now a direct dependency, for the Windows clipboard (#93).
+- **Simplify pass** -- Shared helpers replace repeated code in the image, clipboard, config, guard, session and TUI packages. The TUI and headless frontends share startup and shutdown. New test-only helper package `image/imagetest` (#94).
+- **`/resume` loads the chosen session directly** -- It no longer reads every session file a second time. A file deleted after the browser opened now reports the open error instead of "session not found" (#94).
+- **Binary size guard** -- CI allows binaries up to 22 MB, raised from 20 MB for image input (#92).
+- **Docs** -- Old plans and reviews are no longer in the repo. The follow-up list in `docs/FOLLOWUP_TASKS.md` was checked against the code and renumbered from 1.
+
+### Fixed
+
+- **`/compact` text** -- A message whose text was exactly `"\u0000/compact"`, including a headless JSONL message, ran a compaction. It is now sent as text. The TUI's `/compact` uses its own input field (ADR-013, #94).
+
 ## v1.0.0-dev2
 
 Second 1.0 development release. Covers #86 to #90: the TUI moves to Bubble Tea v2, paste and Shift+Enter, grapheme-aware editing, faster streaming, and a simplify pass over the whole project.

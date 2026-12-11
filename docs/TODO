@@ -3,32 +3,19 @@
 Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details.
 
 # Plan
-1. Large cleanup and refactor
+1. Cleanup and refactor
   - docs
   - Simplify pass 2: less code ( see "Simplify" below )
   - Double check html gallery
-2. Add option for using the dockerfile as something to run alongside gohome ( never by default, always separated. run in docker, but probably a companion script or something to quickly setup gohome + llm endpoint locally to test )
+2. Add option for using the dockerfile as something to run alongside gohome ( never by default, always separated. run in docker, but probably a companion script or something to quickly setup gohome + llm endpoint locally to test. Lightweight model 4B and below )
 3. Prep for release
 
 ## UI: what is left (GOAL.md item 8)
 
 Manual checks: `docs/MANUAL_TESTING.md`.
 
-- 54: Check multi-line paste on Windows Terminal (pending, run by the user).
-- 127: The editor hides the character after a pasted ESC.
-- 55: Check the four test strings in iTerm2 (pending, run by the user).
-- 131: A skin-tone emoji can vanish in tmux at a narrow width.
+- 32: Check multi-line paste on Windows Terminal (pending, run by the user).
+- 35: The editor hides the character after a pasted ESC.
+- Check the four test strings in iTerm2 (`docs/MANUAL_TESTING.md` section 3; pending, run by the user).
+- 37: A skin-tone emoji can vanish in tmux at a narrow width.
 - Manual check of the mouse selection hint in iTerm2, Windows Terminal and VS Code. Pending, run by the user. Also check AltGr typing and Shift+Enter on Windows Terminal.
-
-## Simplify
-
-Plan and findings: `docs/reviews/2026-12-11-simplify-review.md` (branch `refactor/simplify-2`). Behavior changes: decision A (one image field; a session saved since #92 that holds a user image fails on its next request) and decision B (a headless JSONL message with the text `"\u0000/compact"` is sent as text). Early stream retries in one place are follow-up 164.
-
-- [x] Step 0: baseline of coverage per package and the two render benchmarks.
-- [x] Step 1: image and clipboard code. One save-by-hash helper, the Linux type loop, `run` shared with macOS, the Windows clipboard loop, one image field (decision A), `WithoutImages`, `MissingText`, small `internal/image` items, `flag.Func` for `--image`.
-- [x] Step 2: helpers across packages. `Usage.Total()`, one bidi check, `session.Create`.
-- [x] Step 3: structure. Startup and shutdown in `newApp`, `config.ResolveModel`, `recordToolResult` takes a `tools.Result`, `/compact` as a field (decision B, ADR-013), one model activation in the TUI, TUI fields read from settings, home folder passed in, `guard.NormalizeRule`, `Emit` sets the session ID.
-- [x] Step 4: wasted work. Image bytes encoded once per request (moves the anchor `t_image`), one session listing in `/resume`, one `summaryFor`, vision probe skip and cancel. The optional low-value items were skipped.
-- [x] Step 5: small items.
-- [x] Step 6: one `imagetest` package for test PNGs.
-- [x] Live test of the branch with the `gohome-full-test` skill: `docs/reviews/2026-12-11-refactor-simplify-2-live-test.md`. Windows and Linux clipboard paste still need a manual check.
