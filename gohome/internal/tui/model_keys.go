@@ -63,12 +63,6 @@ func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
 // The Esc rules come first. Every other key goes to one function.
 func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
-	// Windows Terminal sends 0x08 for Ctrl+Backspace, which arrives as ctrl+h.
-	// Treat it as Backspace, as Bubble Tea v1 did. Help is on F1.
-	if key == "ctrl+h" {
-		msg = tea.KeyPressMsg{Code: tea.KeyBackspace}
-		key = "backspace"
-	}
 	// Esc closes the file popup before it can count towards cancelling a run.
 	if key == "esc" && m.fileSearching && m.fileSearch.visible {
 		m.fileSearching = false
@@ -98,7 +92,7 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.focusStep(-1)
 	case "shift+tab":
 		m.toggleAuto()
-	case "f1":
+	case "ctrl+h":
 		m.openHelpOverlay()
 	case "pgup":
 		m.scrollPage(false)

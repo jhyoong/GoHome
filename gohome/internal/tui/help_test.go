@@ -8,10 +8,10 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
-func TestHelpOverlay_F1_Opens(t *testing.T) {
-	m := apply(newSized(), tea.KeyPressMsg{Code: tea.KeyF1})
+func TestHelpOverlay_CtrlH_Opens(t *testing.T) {
+	m := apply(newSized(), tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl})
 	requireView(t, m, "Keyboard shortcuts")
-	requireView(t, m, "F1")
+	requireView(t, m, "Ctrl+H")
 }
 
 func TestHelpOverlay_Esc_Closes(t *testing.T) {
