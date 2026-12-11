@@ -22,6 +22,28 @@ func TestValidatePatternRefused(t *testing.T) {
 	}
 }
 
+// A partly known command word names every program it could match, in the
+// same order on every run.
+func TestValidatePatternPartialWordNamesAllMatches(t *testing.T) {
+	first := ""
+	for range 50 {
+		_, err := ValidatePattern(`^p\S`)
+		if err == nil {
+			t.Fatal("want error")
+		}
+		if first == "" {
+			first = err.Error()
+		}
+		if err.Error() != first {
+			t.Fatalf("message changed between runs:\n%s\n%s", first, err.Error())
+		}
+	}
+	want := "perl, php, powershell, pwsh, python, python3"
+	if !strings.Contains(first, want) {
+		t.Errorf("message %q does not name %q", first, want)
+	}
+}
+
 func TestValidatePatternWarns(t *testing.T) {
 	for _, p := range []string{"^python -m pytest", "^bash scripts/build.sh", "^timeout 5 go test", "^env FOO=1 go test", "^node scripts/x.js", "^time go test"} {
 		w, err := ValidatePattern(p)

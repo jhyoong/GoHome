@@ -255,12 +255,18 @@ func (lw literalWords) check(i int, pat string) (string, error) {
 		if kind != "" {
 			return refuse(cmd)
 		}
+		var matches []string
 		for _, set := range []map[string]struct{}{interpreters, wrappers} {
-			for k := range set {
+			for _, k := range sortedKeys(set) {
 				if strings.HasPrefix(k, name) {
-					return refuse(k)
+					matches = append(matches, k)
 				}
 			}
+		}
+		if len(matches) > 0 {
+			// Name every match, sorted, so the text is the same on every run.
+			slices.Sort(matches)
+			return refuse(strings.Join(slices.Compact(matches), ", "))
 		}
 		return "", nil
 	}
