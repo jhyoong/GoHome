@@ -234,13 +234,14 @@ func Load(path string) (*Session, error) {
 var compactionPrefix = []byte(`{"type":"compaction"`)
 
 // lastCompactionLine returns the index of the last compaction line in r,
-// counting lines the way forEachLine does, or -1 if there is none. It does
-// not decode JSON.
+// counting lines the way forEachLine does, or -1 if there is none. Lines that
+// start like a compaction but do not decode (for example, cut short by a full
+// disk) are skipped.
 func lastCompactionLine(r io.Reader) (int, error) {
 	last, line := -1, -1
 	err := forEachLine(r, func(raw []byte) bool {
 		line++
-		if bytes.HasPrefix(raw, compactionPrefix) {
+		if bytes.HasPrefix(raw, compactionPrefix) && json.Unmarshal(raw, new(Compaction)) == nil {
 			last = line
 		}
 		return true

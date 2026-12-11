@@ -1,6 +1,8 @@
 package tui_test
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -81,6 +83,36 @@ func TestSlashResumeLoadsHistory(t *testing.T) {
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	requireView(t, m, "previous question")
 	requireView(t, m, "previous answer")
+}
+
+func TestSlashResumeDeleteRemovesImageFolder(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "s1.jsonl")
+	imgDir := session.ImageDirFor(path)
+	if err := os.WriteFile(path, []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(imgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	m := newSized()
+	m.SetSlashCallbacks(tui.SlashCallbacks{
+		ListSessions: func() ([]session.Listing, error) {
+			return []session.Listing{{ID: "s1", Title: "test session", Path: path}}, nil
+		},
+	})
+	m = typeAndEnter(m, "/resume")
+	// Ctrl+D asks, the second Ctrl+D confirms.
+	m = apply(m, tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
+	_ = apply(m, tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
+
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("session file still exists: %v", err)
+	}
+	if _, err := os.Stat(imgDir); !os.IsNotExist(err) {
+		t.Errorf("image folder still exists: %v", err)
+	}
 }
 
 func TestStatusMsgClearedOnSend(t *testing.T) {

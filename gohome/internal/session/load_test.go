@@ -463,6 +463,38 @@ func TestLastCompactionLine(t *testing.T) {
 	}
 }
 
+func TestLoad_CutShortLastCompaction(t *testing.T) {
+	line := func(ev any) string {
+		raw, err := EncodeEvent(ev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw) + "\n"
+	}
+	cut := line(Compaction{Summary: "cut summary"})
+	cut = cut[:len(cut)/2] // a compaction line cut short, as by a full disk
+
+	t.Run("earlier valid compaction is used", func(t *testing.T) {
+		path := writeLines(t, line(start("s"))+line(userEv("old"))+line(Compaction{Summary: "first"})+
+			line(userEv("middle"))+line(asstEv("middle reply"))+cut)
+		sess, err := Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertHistory(t, sess.History, []common.Message{
+			userMsg(CompactSummaryPrefix + "first"), userMsg("middle"), asstMsg("middle reply")})
+	})
+
+	t.Run("no valid compaction loads the full history", func(t *testing.T) {
+		path := writeLines(t, line(start("s"))+line(userEv("old"))+line(asstEv("old reply"))+cut)
+		sess, err := Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertHistory(t, sess.History, []common.Message{userMsg("old"), asstMsg("old reply")})
+	})
+}
+
 func TestLoadRejectsOldVersionFile(t *testing.T) {
 	path := writeLines(t, `{"type":"session_start","ts":"2026-12-06T10:00:00Z","id":"s","cwd":"/tmp","model":"m"}`+"\n")
 	_, err := Load(path)

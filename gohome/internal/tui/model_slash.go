@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -194,7 +193,7 @@ func (m *Model) slashResume(args []string) {
 			m.statusMsg = "Cannot delete the active session: " + l.ID
 			return false
 		}
-		if err := os.Remove(l.Path); err != nil {
+		if err := session.Remove(l.Path); err != nil {
 			m.statusMsg = fmt.Sprintf("Failed to delete session %s: %v", l.ID, err)
 			return false
 		}
