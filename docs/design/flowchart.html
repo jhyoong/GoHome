@@ -616,6 +616,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click r_steer_add__to &quot;#area-agent_loop&quot;
   class r_steer_add__to ext
   d_after --&gt;|steer waiting| r_steer_add__to
+  g_auto_recheck__from[&quot;Guard: Auto mode still on after the classifier? If /auto turned it off, ignore the verdict and use the normal prompt; if /yolo turned it off, allow -#gt;&quot;]
+  click g_auto_recheck__from &quot;#area-guard&quot;
+  class g_auto_recheck__from ext
+  g_auto_recheck__from --&gt;|yolo| d_exec
   x_read__to[&quot;-#gt; Tools: read: returns file lines; marks the file as read&quot;]
   click x_read__to &quot;#area-tools&quot;
   class x_read__to ext
@@ -669,7 +673,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_auto[&quot;Auto mode on?&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.Auto&lt;/small&gt;&quot;]
   g_auto_skip[&quot;Tool on the skip list #40;read-only tools and subagent#41;: allow as auto_safe without asking the classifier&lt;br/&gt;&lt;small&gt;internal/guard.autoSkipTools&lt;/small&gt;&quot;]
   g_classify[&quot;Classifier verdict #40;request retried at most autoMode.maxClassifierRetries times, limited by autoMode.maxTokens and autoMode.timeoutMs; verdict matched case-insensitively#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
-  g_auto_recheck[&quot;Auto mode still on after the classifier? If /auto turned it off, ignore the verdict and use the normal prompt&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
+  g_auto_recheck[&quot;Auto mode still on after the classifier? If /auto turned it off, ignore the verdict and use the normal prompt; if /yolo turned it off, allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
   g_auto_safe[&quot;Safe: allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
   g_auto_flagged[&quot;Dangerous: prompt shows #quot;Classifier: #lt;reason#gt;#quot; below the command, with no suggested pattern&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
   click g_auto_flagged &quot;#screen-g_auto_flagged&quot;
@@ -754,6 +758,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_auto_recheck --&gt;|on, dangerous| g_auto_flagged
   g_auto_recheck --&gt;|on, failed| g_auto_failed
   g_auto_recheck --&gt;|turned off| g_suggest
+  g_auto_recheck --&gt;|yolo, sudo| g_sudo
+  g_auto_recheck --&gt;|yolo| d_exec__to
   g_classify --&gt;|cancelled| g_classify_cancel
   g_auto_safe --&gt;|sudo| g_sudo
   g_auto_flagged --&gt; g_prompt
