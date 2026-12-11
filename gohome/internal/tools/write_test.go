@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -100,7 +101,6 @@ func TestWrite_WritesThroughSymlink(t *testing.T) {
 }
 
 func TestWrite_RefusesReadOnlyFile(t *testing.T) {
-	skipOnWindows(t)
 	path := filepath.Join(t.TempDir(), "ro.txt")
 	if err := os.WriteFile(path, []byte("old"), 0o444); err != nil {
 		t.Fatal(err)
@@ -112,5 +112,34 @@ func TestWrite_RefusesReadOnlyFile(t *testing.T) {
 	got, _ := os.ReadFile(path)
 	if string(got) != "old" {
 		t.Errorf("read-only file changed: %q", got)
+	}
+}
+
+func TestWrite_DanglingSymlinkCreatesTarget(t *testing.T) {
+	skipOnWindows(t)
+	dir := t.TempDir()
+	target := filepath.Join(dir, "new.txt")
+	link := filepath.Join(dir, "link.txt")
+	if err := os.Symlink("new.txt", link); err != nil {
+		t.Fatal(err)
+	}
+	res := runTool(t, context.Background(), &WriteTool{}, map[string]any{"path": link, "content": "hi"})
+	if res.IsError {
+		t.Fatalf("unexpected IsError: %s", res.Content)
+	}
+	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("link is no longer a symlink: %v, %v", info, err)
+	}
+	got, _ := os.ReadFile(target)
+	if string(got) != "hi" {
+		t.Errorf("target = %q, want %q", got, "hi")
+	}
+}
+
+func TestWrite_RefusesNonRegularFile(t *testing.T) {
+	skipOnWindows(t)
+	res := runTool(t, context.Background(), &WriteTool{}, map[string]any{"path": "/dev/null", "content": "x"})
+	if !res.IsError || !strings.Contains(res.Content, "not a regular file") {
+		t.Errorf("expected a not-a-regular-file error, got %+v", res)
 	}
 }

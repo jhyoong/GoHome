@@ -199,14 +199,9 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage) (res Result,
 	// running. Record a successful kill, so a command that finished on its
 	// own is not reported as timed out or cancelled.
 	var killed atomic.Bool
-	cancelProcess := cmd.Cancel // nil where nothing detaches the process
+	cancelProcess := cmd.Cancel // set by exec.CommandContext, replaced by detachFromTerminal on Unix
 	cmd.Cancel = func() error {
-		var err error
-		if cancelProcess != nil {
-			err = cancelProcess()
-		} else {
-			err = cmd.Process.Kill()
-		}
+		err := cancelProcess()
 		if err == nil {
 			killed.Store(true)
 		}

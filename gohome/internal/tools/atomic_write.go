@@ -15,19 +15,21 @@ const newFileMode = 0o644
 // If path is a symlink, the file it points to is replaced and the link stays.
 // An existing file keeps its mode; a new file gets newFileMode (less the umask).
 func writeFileAtomic(path string, data []byte) error {
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		path = resolved
-	}
+	path = resolveLink(path)
 
 	mode := os.FileMode(newFileMode)
 	existing := false
 	if info, err := os.Stat(path); err == nil {
-		if info.IsDir() {
-			return fmt.Errorf("%s is a directory", path)
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("%s is not a regular file", path)
 		}
-		if info.Mode().Perm()&0o200 == 0 {
-			return fmt.Errorf("%s is read-only: %w", path, os.ErrPermission)
+		// Replacing by rename would skip the permission check that writing
+		// in place does, so check it by opening the file for writing.
+		f, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if err != nil {
+			return err
 		}
+		_ = f.Close()
 		mode, existing = info.Mode().Perm(), true
 	}
 
@@ -74,4 +76,28 @@ func writeAndSync(f *os.File, data []byte, mode os.FileMode, setMode bool) error
 		err = cerr
 	}
 	return err
+}
+
+// resolveLink follows symlinks in path so the file a link points to is the
+// one replaced. A link whose target does not exist is followed one step at a
+// time, so the target gets created and the link stays.
+func resolveLink(path string) string {
+	for range 40 {
+		if resolved, err := filepath.EvalSymlinks(path); err == nil {
+			return resolved
+		}
+		info, err := os.Lstat(path)
+		if err != nil || info.Mode()&os.ModeSymlink == 0 {
+			return path
+		}
+		target, err := os.Readlink(path)
+		if err != nil {
+			return path
+		}
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(path), target)
+		}
+		path = target
+	}
+	return path
 }

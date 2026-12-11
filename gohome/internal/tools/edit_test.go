@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -276,11 +277,11 @@ func TestEdit_SecondEditWithoutReadWorks(t *testing.T) {
 }
 
 func TestEdit_KeepsModeAndLeavesNoTempFile(t *testing.T) {
-	skipOnWindows(t)
 	path := mustWriteTemp(t, "hello\n")
 	if err := os.Chmod(path, 0o755); err != nil {
 		t.Fatal(err)
 	}
+
 	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
 		"path": path, "old_string": "hello", "new_string": "bye",
 	})
@@ -291,7 +292,8 @@ func TestEdit_KeepsModeAndLeavesNoTempFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o755 {
+	// Windows keeps only the read-only bit, so check the mode elsewhere.
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o755 {
 		t.Errorf("mode = %v, want 0755", info.Mode().Perm())
 	}
 	entries, _ := os.ReadDir(filepath.Dir(path))

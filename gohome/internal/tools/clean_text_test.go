@@ -17,6 +17,9 @@ func TestCleanText(t *testing.T) {
 		{"lone esc keeps multibyte", "a\x1bé b", "aé b"},
 		{"esc at end", "a\x1b", "a"},
 		{"c1 csi", "a\u009b31mb", "ab"},
+		{"c1 csi malformed keeps newline", "a\u009b\nb", "a\nb"},
+		{"esc csi malformed keeps newline", "a\x1b[1\nb", "a\nb"},
+		{"esc csi malformed keeps multibyte", "a\x1b[é", "aé"},
 		{"del", "a\x7fb", "ab"},
 		{"unicode", "café 日本", "café 日本"},
 	}

@@ -60,11 +60,17 @@ func skipEscape(s string, i int) int {
 }
 
 // skipCSI returns the index after a CSI sequence whose parameters start at i:
-// everything up to and including a final byte 0x40-0x7E.
+// parameter and intermediate bytes (0x20-0x3F) up to a final byte 0x40-0x7E.
+// Any other byte ends a malformed sequence without being consumed, so it
+// never eats a newline or part of a multi-byte character.
 func skipCSI(s string, i int) int {
 	for ; i < len(s); i++ {
-		if s[i] >= 0x40 && s[i] <= 0x7e {
+		switch {
+		case s[i] >= 0x40 && s[i] <= 0x7e:
 			return i + 1
+		case s[i] >= 0x20 && s[i] <= 0x3f:
+		default:
+			return i
 		}
 	}
 	return i
