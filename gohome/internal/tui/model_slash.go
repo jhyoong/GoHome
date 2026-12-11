@@ -392,6 +392,7 @@ func (m *Model) dropOtherSessions(keep string) {
 	m.childToParent = map[string]string{}
 	m.focused = keep
 	m.mainID = keep
+	m.contextNotice = ""
 	m.cursor = len(sv.Timeline) - 1
 	m.rebuildViewport()
 	m.chat.SetScrollState(chatScroll{Auto: true})

@@ -374,7 +374,7 @@ func (m *Model) openExternalEditor() tea.Cmd {
 	}
 	_ = tmpFile.Close()
 
-	return tea.ExecProcess(editorCmd(tmpPath),func(err error) tea.Msg {
+	return tea.ExecProcess(editorCmd(tmpPath), func(err error) tea.Msg {
 		defer func() { _ = os.Remove(tmpPath) }()
 		if err != nil {
 			return ExternalEditorMsg{Err: err}
