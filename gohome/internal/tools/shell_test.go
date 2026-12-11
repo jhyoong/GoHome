@@ -8,9 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
+	"github.com/jhyoong/GoHome/gohome/internal/tools/toolstest"
 )
 
 func TestBash_EchoHello(t *testing.T) {
@@ -57,11 +59,14 @@ func TestBash_ContextCancelled(t *testing.T) {
 	skipOnWindows(t)
 
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
+	// The command creates this file once the shell is running, so the test
+	// cancels only after the process has started.
+	started := filepath.Join(t.TempDir(), "started")
 	bt := &ShellTool{}
-	raw, _ := json.Marshal(map[string]any{"command": "sleep 10"})
+	raw, _ := json.Marshal(map[string]any{"command": "touch " + started + "; sleep 10"})
 
-	// Run Execute in a goroutine, then cancel the context at once.
 	type outcome struct {
 		res Result
 		err error
@@ -72,6 +77,16 @@ func TestBash_ContextCancelled(t *testing.T) {
 		ch <- outcome{res, err}
 	}()
 
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(started); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("command did not start")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 	cancel()
 
 	got := <-ch
@@ -83,6 +98,40 @@ func TestBash_ContextCancelled(t *testing.T) {
 	}
 	if !strings.Contains(got.res.Content, "cancelled") {
 		t.Errorf("expected 'cancelled' in content, got %q", got.res.Content)
+	}
+}
+
+// A command that exits on its own keeps its normal result and folder change
+// even if the deadline passes while Execute waits for a background process
+// that holds the output pipe.
+func TestBash_FinishedBeforeDeadlineIsNotTimedOut(t *testing.T) {
+	skipOnWindows(t)
+	_, sub, sess, ctx := dirFixture(t)
+
+	res := runTool(t, ctx, &ShellTool{}, map[string]any{
+		"command":    "(sleep 3 &); cd sub",
+		"timeout_ms": 300,
+	})
+	if res.IsError || strings.Contains(res.Content, "timed out") {
+		t.Fatalf("command that finished on its own reported as failed: %q", res.Content)
+	}
+	if !strings.Contains(res.Content, "[exit code 0]") {
+		t.Errorf("expected exit code 0, got %q", res.Content)
+	}
+	if sess.Dir() != sub {
+		t.Errorf("folder = %q, want %q", sess.Dir(), sub)
+	}
+}
+
+func TestBash_FailedToStart(t *testing.T) {
+	skipOnWindows(t)
+	// The project folder is gone, so starting the shell in it fails.
+	gone := filepath.Join(t.TempDir(), "gone")
+	ctx := WithSession(context.Background(), toolstest.NewSession(gone, ""))
+
+	res := runTool(t, ctx, &ShellTool{}, map[string]any{"command": "echo hi"})
+	if !res.IsError || !strings.Contains(res.Content, "shell: failed to start") {
+		t.Errorf("expected a failed to start error, got %+v", res)
 	}
 }
 
