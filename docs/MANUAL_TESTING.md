@@ -57,10 +57,8 @@ Run each test in a throwaway project folder.
 
 ## Known issues (expected results, do not report as new)
 
-- **35:** after a pasted ESC, the editor hides the next character. `X<ESC>QQ Y` shows as `XQ Y`. The value sent to the model is complete.
-- **36:** Ctrl+Backspace on Windows Terminal opens help instead of deleting a word.
 - **37:** a skin-tone emoji can disappear from the screen in tmux at a narrow width (about 14 columns).
-- **34:** the windows/amd64 binary is about 1.4 MB below the 22 MB size guard. This is not a manual check, but keep it in mind before adding a dependency.
+- **34:** the windows/amd64 binary is about 1.3 MB below the 22 MB size guard. This is not a manual check, but keep it in mind before adding a dependency.
 
 ## Test strings
 
@@ -95,7 +93,7 @@ Set-Clipboard ("ab" + $f + "cd " + $t + " " + $g + " e" + [char]0x301 + "f")
 # Three lines, CRLF line endings
 Set-Clipboard "line1`r`nline2`r`nline3"
 
-# Text with an ESC byte (35)
+# Text with an ESC byte
 Set-Clipboard ("echo a" + [char]27 + "b tail")
 ```
 
@@ -106,9 +104,12 @@ Set-Clipboard ("echo a" + [char]27 + "b tail")
 | W1 | Copy three lines from an editor (or use the CRLF command above) and paste into the gohome input. | One editor value with three lines. No submit. Closes 32. | |
 | W2 | Type a word, press Shift+Enter, type another word. | A new line in the editor. No submit. | |
 | W3 | Type with AltGr, for example AltGr+Q for `@` on a German layout. | The character appears in the editor. | |
-| W4 | Paste the ESC text from the PowerShell command. | The editor shows `echo a tail` (the `b` is missing, 35). No raw escape reaches the terminal and the screen is not corrupted. | |
-| W5 | Type a few words, then press Ctrl+Backspace. | Help opens (36). Record it if the result is different. | |
+| W4 | Paste the ESC text from the PowerShell command. | The editor drops only the ESC and keeps the next character: `echo ab tail`. No raw escape reaches the terminal and the screen is not corrupted. | |
+| W5 | Type a few words, then press Ctrl+Backspace. | Help does not open. Checked by the user on 2026-12-11 in Windows PowerShell: Ctrl+Backspace and Backspace do not open help. No change needed. | Done 2026-12-11 |
 | W6 | Paste the four test strings. Do G1 to G5 below. | Same as G1 to G5. | |
+| W7 | Ask gohome to `edit` or `write` a file that another program holds open (for example open in an editor, or being scanned). | The change succeeds. The write retries the rename for up to about 500 ms. | |
+| W8 | Set `$env:EDITOR` to a program path with spaces, for example `C:\Program Files\Notepad++\notepad++.exe`. Press Ctrl+G, then run `/config`. | The editor opens in both cases. | |
+| W9 | In PowerShell run `gohome --cwd <dir>`, then `gohome --session <id>` and `gohome --session <file name without .jsonl>`. | gohome starts in `<dir>`. Both session forms resume the session. | |
 
 ## 2. Selection hint and mouse (iTerm2, Windows Terminal, VS Code)
 
@@ -201,4 +202,4 @@ Linux (any terminal):
 
 ## Results
 
-Record failures as new items in `docs/FOLLOWUP_TASKS.md`, or as notes on 32, 35, 36 and 37. When W1 passes, close 32. When the tables in sections 2 and 3 are filled in, remove the pending lines for them from `docs/TODO`. For section 7, also write the C1 result in the Consequences of ADR-023.
+Record failures as new items in `docs/FOLLOWUP_TASKS.md`, or as notes on 32 and 37. When W1 passes, close 32. When the tables in sections 2 and 3 are filled in, remove the pending lines for them from `docs/TODO`. For section 7, also write the C1 result in the Consequences of ADR-023.
