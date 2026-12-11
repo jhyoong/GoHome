@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -23,6 +24,60 @@ func readWhitelistFile(t *testing.T, path string) WhitelistFile {
 		t.Fatalf("Unmarshal: %v", err)
 	}
 	return wf
+}
+
+// A failed save must not leave the rule active in memory.
+func TestAddProject_SaveFailureAddsNoRule(t *testing.T) {
+	projPath := filepath.Join(t.TempDir(), "whitelist.json")
+	if err := os.WriteFile(projPath, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wl, err := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+	for _, c := range []struct{ tool, pattern string }{
+		{"shell", "^git status"},
+		{"write", ""},
+		{"web_fetch", "example.com"},
+	} {
+		if err := wl.AddProject(c.tool, c.pattern); err == nil {
+			t.Errorf("AddProject(%s): want error", c.tool)
+		}
+	}
+	if wl.Allows("shell", shellInput("git status")) {
+		t.Error("shell rule is active after a failed save")
+	}
+	if wl.Allows("write", nil) {
+		t.Error("write rule is active after a failed save")
+	}
+	if wl.Allows("web_fetch", fetchInput("https://example.com/")) {
+		t.Error("host rule is active after a failed save")
+	}
+}
+
+// When saving fails, allow always acts as allow once and the next call asks again.
+func TestCheck_AllowAlwaysSaveFailureIsAllowOnce(t *testing.T) {
+	projPath := filepath.Join(t.TempDir(), "whitelist.json")
+	if err := os.WriteFile(projPath, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wl, err := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowAlways, SavedPattern: "^git status"}}
+	g := newTestGuard(wl, fe)
+	for range 2 {
+		fe.called = false
+		dec, err := g.Check(context.Background(), "s", "shell", shellInput("git status"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !dec.Allow || dec.Reason != "user_once" || !fe.called {
+			t.Errorf("got allow=%v reason=%q asked=%v", dec.Allow, dec.Reason, fe.called)
+		}
+	}
 }
 
 func TestAddProject_BashPattern(t *testing.T) {

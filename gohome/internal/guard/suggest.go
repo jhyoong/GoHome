@@ -129,7 +129,9 @@ func buildPrefix(tokens []string) string {
 	if n := leadingAssignments(tokens); n > 0 {
 		return strings.Join(tokens[:n], " ") + " " + buildPrefix(tokens[n:])
 	}
-	cmd := tokens[0]
+	// Use the same normalized word as needsFullCommand, so /usr/bin/python3
+	// is python3.
+	cmd, _ := normWord(tokens[0])
 
 	switch cmd {
 	case "npm", "pnpm", "yarn":

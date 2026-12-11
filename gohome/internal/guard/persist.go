@@ -12,7 +12,8 @@ import (
 )
 
 // AddProject persists a new tool or shell pattern into the project whitelist file
-// and updates the in-memory Whitelist atomically.
+// and then updates the in-memory Whitelist. If saving fails, memory is left
+// unchanged.
 //
 // For tool == "shell": pattern is appended to the shell list (no-op if already present).
 // For tool == "web_fetch" with a pattern: the host is appended to webFetchHosts.
@@ -36,12 +37,23 @@ func (w *Whitelist) AddProject(tool, pattern string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	// --- update in-memory state first ---
+	var re *regexp.Regexp
 	if tool == "shell" {
-		re, err := compileShellPattern(pattern)
+		re, err = compileShellPattern(pattern)
 		if err != nil {
 			return err
 		}
+	}
+
+	// Save the file first: a rule that could not be saved must not stay
+	// active in memory.
+	if w.projectPath != "" {
+		if err := w.persistToFile(tool, pattern); err != nil {
+			return err
+		}
+	}
+
+	if tool == "shell" {
 		alreadyPresent := slices.ContainsFunc(w.shell, func(have *regexp.Regexp) bool {
 			return have.String() == re.String()
 		})
@@ -55,12 +67,7 @@ func (w *Whitelist) AddProject(tool, pattern string) error {
 	} else {
 		w.tools[tool] = struct{}{}
 	}
-
-	if w.projectPath == "" {
-		return nil
-	}
-
-	return w.persistToFile(tool, pattern)
+	return nil
 }
 
 // persistToFile reads the project whitelist file, merges the new entry, and writes it back.
