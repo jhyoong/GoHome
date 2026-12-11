@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"fmt"
 	"sync"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
@@ -12,12 +13,18 @@ import (
 // is running. When the agent is busy, a swap is queued as "pending"
 // and applied later via DrainPending.
 type SessionState struct {
+	// swapMu is held for a whole swap, including opening the new session
+	// file and closing the old one, and by MarkBusy, so a run never starts
+	// in the middle of a swap. mu is held only to read or replace values,
+	// so readers such as Turn never wait for a swap's file I/O. Lock order:
+	// swapMu, then mu.
+	swapMu     sync.Mutex
 	mu         sync.Mutex
 	sess       *session.Session
 	writer     *session.Writer
 	client     common.Client
 	busy       bool
-	pending    func(oldSess *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error)
+	pending    *SwapTarget
 	pendingTag string
 	model      ModelSettings
 	// imagesOff is set after the server rejected a request with images.
@@ -52,8 +59,11 @@ func (s *SessionState) Writer() *session.Writer {
 }
 
 // MarkBusy marks the agent as busy (inside Run). While busy, Swap
-// calls queue the swap instead of executing it immediately.
+// calls queue the swap instead of executing it immediately. A swap that
+// is being applied finishes first.
 func (s *SessionState) MarkBusy() {
+	s.swapMu.Lock()
+	defer s.swapMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.busy = true
@@ -66,50 +76,78 @@ func (s *SessionState) MarkIdle() {
 	s.busy = false
 }
 
-// Swap replaces the session and writer. If the agent is busy, the swap
-// function is stored as pending (replacing any earlier one) and Swap
-// returns nil; DrainPending runs it later. Otherwise the function is
-// executed immediately and the session/writer are replaced. The new
-// session takes the active model settings, so a resumed session uses the
-// current model.
-func (s *SessionState) Swap(tag string, fn func(oldSess *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error)) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.busy {
-		s.pending = fn
-		s.pendingTag = tag
-		return nil
-	}
-	return s.applySwap(fn)
+// SwapTarget is the session a swap makes active, and its session file.
+type SwapTarget struct {
+	Session *session.Session
+	Path    string // the session file; the new writer appends to it
+	New     bool   // a new session: write its session_start line first
 }
 
-// applySwap runs fn and, on success, replaces the session and writer. The
-// new session takes the active model. Callers must hold s.mu.
-func (s *SessionState) applySwap(fn func(oldSess *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error)) error {
-	newSess, newWriter, err := fn(s.sess, s.writer)
-	if err != nil {
-		return err
+// Swap makes t the active session. If the agent is busy, t is stored as
+// pending (replacing any earlier one) and Swap returns nil; DrainPending
+// applies it later. Otherwise it is applied now. The new session takes the
+// active model settings, so a resumed session uses the current model.
+//
+// Swap takes values, not a function, so nothing runs under the lock that
+// could call back into the state (ADR-017).
+func (s *SessionState) Swap(tag string, t SwapTarget) error {
+	s.swapMu.Lock()
+	defer s.swapMu.Unlock()
+	s.mu.Lock()
+	busy := s.busy
+	if busy {
+		s.pending = &t
+		s.pendingTag = tag
 	}
-	s.sess = newSess
-	s.writer = newWriter
+	s.mu.Unlock()
+	if busy {
+		return nil
+	}
+	return s.applySwap(t)
+}
+
+// applySwap opens the writer for t, replaces the session and writer, then
+// ends and closes the old writer. Only the replace holds s.mu, not the file
+// I/O. If the open fails, the old writer stays in use. Callers must hold
+// s.swapMu.
+func (s *SessionState) applySwap(t SwapTarget) error {
+	w, err := session.OpenWriter(t.Path)
+	if err != nil {
+		return fmt.Errorf("open writer: %w", err)
+	}
+	if t.New {
+		w.Emit(t.Session.StartEvent())
+	}
+
+	s.mu.Lock()
+	old := s.writer
+	s.sess = t.Session
+	s.writer = w
 	s.imagesOff = false
 	s.syncSessionModel()
+	s.mu.Unlock()
+
+	if old != nil {
+		old.Emit(session.SessionEnd{Reason: "switch"})
+		_ = old.Close()
+	}
 	return nil
 }
 
-// DrainPending executes and clears any pending swap. Returns the tag
+// DrainPending applies and clears any pending swap. Returns the tag
 // of the pending swap, or "" if there was nothing pending.
 func (s *SessionState) DrainPending() (tag string, err error) {
+	s.swapMu.Lock()
+	defer s.swapMu.Unlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.pending == nil {
-		return "", nil
-	}
-	fn := s.pending
-	tag = s.pendingTag
+	t, tag := s.pending, s.pendingTag
 	s.pending = nil
 	s.pendingTag = ""
-	return tag, s.applySwap(fn)
+	s.mu.Unlock()
+	if t == nil {
+		return "", nil
+	}
+	return tag, s.applySwap(*t)
 }
 
 // ModelSettings is the active model and its per-request limits.

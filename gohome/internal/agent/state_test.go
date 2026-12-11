@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -29,88 +30,89 @@ func openTestWriter(t *testing.T) *session.Writer {
 	return sessiontest.OpenWriter(t, t.TempDir()+"/test.jsonl")
 }
 
-func TestSwapWhileIdle(t *testing.T) {
-	sess1 := session.NewSession("s1", t.TempDir(), "m", "ep")
-	w1 := openTestWriter(t)
-	st := NewSessionState(sess1, w1, nil)
+// swapFixture is a state on session s1, saved to oldPath, and a new session
+// s2 with its file path.
+type swapFixture struct {
+	st      *SessionState
+	oldPath string
+	target  SwapTarget
+}
 
-	sess2 := session.NewSession("s2", t.TempDir(), "m", "ep")
-	w2 := openTestWriter(t)
+func newSwapFixture(t *testing.T) swapFixture {
+	t.Helper()
+	dir := t.TempDir()
+	oldPath := filepath.Join(dir, "s1.jsonl")
+	st := NewSessionState(session.NewSession("s1", dir, "m", "ep"), sessiontest.OpenWriter(t, oldPath), nil)
+	target := SwapTarget{Session: session.NewSession("s2", dir, "m", "ep"), Path: filepath.Join(dir, "s2.jsonl"), New: true}
+	t.Cleanup(func() { _ = st.Writer().Close() })
+	return swapFixture{st: st, oldPath: oldPath, target: target}
+}
 
-	var capturedWriter *session.Writer
-	err := st.Swap("resume s2", func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
-		capturedWriter = oldWriter
-		oldWriter.Emit(session.SessionEnd{Reason: "switch"})
-		return sess2, w2, nil
-	})
+// readFile returns the text of the file at path.
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+		t.Fatal(err)
 	}
-	if st.Session().ID != "s2" {
-		t.Errorf("session = %q, want s2", st.Session().ID)
+	return string(data)
+}
+
+// checkSwapped checks that f.st uses session s2 and its file, and that the
+// old file ended with a switch.
+func (f swapFixture) checkSwapped(t *testing.T) {
+	t.Helper()
+	if got := f.st.Session().ID; got != "s2" {
+		t.Errorf("session = %q, want s2", got)
 	}
-	if capturedWriter != w1 {
-		t.Error("closure did not receive the old writer")
+	if !strings.Contains(readFile(t, f.oldPath), `"reason":"switch"`) {
+		t.Errorf("old file has no session_end switch:\n%s", readFile(t, f.oldPath))
 	}
-	if st.Writer() != w2 {
-		t.Error("writer not updated")
+	if err := f.st.Writer().Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(readFile(t, f.target.Path), `"type":"session_start"`) {
+		t.Errorf("new file has no session_start:\n%s", readFile(t, f.target.Path))
 	}
 }
 
-func TestSwapWhileBusy(t *testing.T) {
-	sess1 := session.NewSession("s1", t.TempDir(), "m", "ep")
-	w1 := openTestWriter(t)
-	st := NewSessionState(sess1, w1, nil)
-	st.MarkBusy()
-
-	sess2 := session.NewSession("s2", t.TempDir(), "m", "ep")
-	w2 := openTestWriter(t)
-
-	err := st.Swap("resume s2", func(_ *session.Session, _ *session.Writer) (*session.Session, *session.Writer, error) {
-		return sess2, w2, nil
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+func TestSwapWhileIdle(t *testing.T) {
+	f := newSwapFixture(t)
+	if err := f.st.Swap("new s2", f.target); err != nil {
+		t.Fatalf("Swap: %v", err)
 	}
-	if st.Session().ID != "s1" {
-		t.Errorf("session should still be s1 while busy, got %q", st.Session().ID)
+	f.checkSwapped(t)
+}
+
+func TestSwapWhileBusy(t *testing.T) {
+	f := newSwapFixture(t)
+	f.st.MarkBusy()
+
+	if err := f.st.Swap("new s2", f.target); err != nil {
+		t.Fatalf("Swap: %v", err)
+	}
+	if got := f.st.Session().ID; got != "s1" {
+		t.Errorf("session should still be s1 while busy, got %q", got)
+	}
+	if _, err := os.Stat(f.target.Path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("queued swap opened the new file: %v", err)
 	}
 }
 
 func TestDrainPendingExecutesSwap(t *testing.T) {
-	sess1 := session.NewSession("s1", t.TempDir(), "m", "ep")
-	w1 := openTestWriter(t)
-	st := NewSessionState(sess1, w1, nil)
-	st.MarkBusy()
+	f := newSwapFixture(t)
+	f.st.MarkBusy()
+	_ = f.st.Swap("new s2", f.target)
+	f.st.MarkIdle()
 
-	sess2 := session.NewSession("s2", t.TempDir(), "m", "ep")
-	w2 := openTestWriter(t)
-
-	var capturedWriter *session.Writer
-	_ = st.Swap("resume s2", func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
-		capturedWriter = oldWriter
-		oldWriter.Emit(session.SessionEnd{Reason: "switch"})
-		return sess2, w2, nil
-	})
-
-	st.MarkIdle()
-
-	tag, err := st.DrainPending()
+	tag, err := f.st.DrainPending()
 	if err != nil {
 		t.Fatalf("drain error: %v", err)
 	}
-	if tag != "resume s2" {
-		t.Errorf("tag = %q, want %q", tag, "resume s2")
+	if tag != "new s2" {
+		t.Errorf("tag = %q, want %q", tag, "new s2")
 	}
-	if st.Session().ID != "s2" {
-		t.Errorf("session = %q, want s2", st.Session().ID)
-	}
-	if capturedWriter != w1 {
-		t.Error("closure did not receive the old writer via DrainPending")
-	}
-	if st.Writer() != w2 {
-		t.Error("writer not updated after drain")
-	}
+	f.checkSwapped(t)
 }
 
 func TestDrainPendingNoop(t *testing.T) {
@@ -127,19 +129,29 @@ func TestDrainPendingNoop(t *testing.T) {
 	}
 }
 
+// A failed open must leave the old writer in use, so the current session
+// keeps being saved.
 func TestSwapError(t *testing.T) {
-	sess1 := session.NewSession("s1", t.TempDir(), "m", "ep")
-	w1 := openTestWriter(t)
-	st := NewSessionState(sess1, w1, nil)
-
-	err := st.Swap("bad", func(_ *session.Session, _ *session.Writer) (*session.Session, *session.Writer, error) {
-		return nil, nil, errors.New("writer open failed")
-	})
-	if err == nil {
-		t.Fatal("expected error")
+	f := newSwapFixture(t)
+	blocker := filepath.Join(t.TempDir(), "blocker")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
 	}
-	if st.Session().ID != "s1" {
-		t.Error("session should remain s1 on swap error")
+	f.target.Path = filepath.Join(blocker, "s2.jsonl") // parent is a file
+
+	if err := f.st.Swap("new s2", f.target); err == nil {
+		t.Fatal("Swap: want an error for a bad path")
+	}
+	if got := f.st.Session().ID; got != "s1" {
+		t.Errorf("session = %q, want s1 after a failed swap", got)
+	}
+	f.st.Writer().Emit(session.UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "still saved"}}})
+	if err := f.st.Writer().Close(); err != nil {
+		t.Fatal(err)
+	}
+	data := readFile(t, f.oldPath)
+	if !strings.Contains(data, "still saved") || strings.Contains(data, "session_end") {
+		t.Errorf("old file after a failed swap:\n%s", data)
 	}
 }
 

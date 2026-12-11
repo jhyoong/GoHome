@@ -305,11 +305,11 @@ func TestSessionState_ImagesOff(t *testing.T) {
 	}
 	// A session swap resets it.
 	s.TurnImagesOff(s.ModelSettings())
-	if err := s.Swap("new", func(*session.Session, *session.Writer) (*session.Session, *session.Writer, error) {
-		return session.NewSession("s2", t.TempDir(), "x", "y"), nil, nil
-	}); err != nil {
+	dir := t.TempDir()
+	if err := s.Swap("new", SwapTarget{Session: session.NewSession("s2", dir, "x", "y"), Path: filepath.Join(dir, "s2.jsonl")}); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = s.Writer().Close() })
 	if s.ImagesOff() {
 		t.Error("a session swap did not reset images")
 	}

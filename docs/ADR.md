@@ -450,24 +450,27 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Antivirus tools may flag a binary that starts `powershell.exe`. The Windows Defender notes list switching to `cmd.exe` as a possible step (follow-up 43). That would bring back the problem above, so weigh it against this ADR first.
 
-## ADR-017: Session swaps wait for the run to end, and the swap function gets the old session as arguments
+## ADR-017: Session swaps wait for the run to end, and a swap is values, not a function
 
-- Date: 2026-06-14 (recorded 2026-12-06)
+- Date: 2026-06-14 (recorded 2026-12-06, changed 2026-12-11)
 - Status: Implemented
 
 ### Context
 
 - `/new` and `/resume` replace the active session and its writer. During a run the agent is still using them.
-- `SessionState.Swap` and `DrainPending` run the swap function while holding `s.mu`. The first version of the swap functions in `main.go` called `state.Writer()`, which locks the same mutex. The TUI froze on `/new` and `/resume`.
+- `SessionState.Swap` and `DrainPending` ran a swap function while holding `s.mu`. The first version of the swap functions in `main.go` called `state.Writer()`, which locks the same mutex. The TUI froze on `/new` and `/resume`.
+- The first fix passed the old session and writer to the swap function as arguments. The function still ran under `s.mu`, and it opened the new file and closed the old one there, so every reader of the client or model, including `Turn`, waited for that file I/O. Only a comment kept the function from calling back into the state (follow-up 19).
 
 ### Decision
 
-- When a run is active (`MarkBusy`), `Swap` stores the swap function and the agent runs it after the run returns (`DrainPending`).
-- The swap function receives the old session and writer as arguments: `func(oldSess *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error)`.
+- When a run is active (`MarkBusy`), `Swap` stores the swap and the agent applies it after the run returns (`DrainPending`).
+- Changed 2026-12-11 (follow-up 19): `Swap` takes values, not a function: `SwapTarget{Session, Path, New}`. `SessionState` opens the writer for `Path` (and writes `session_start` when `New` is set) without `s.mu`, replaces the session and writer under `s.mu`, then writes `session_end` "switch" to the old writer and closes it after releasing `s.mu`. A queued swap opens its file only when it is applied.
+- A second lock, `swapMu`, is held for a whole swap and by `MarkBusy`, so a swap that started while the agent was idle finishes before a run starts.
 
 ### Consequences
 
-- A swap function must never call a `SessionState` method that takes the lock (`Session()`, `Writer()`, `Model()` and others). That deadlocks the TUI.
+- Nothing runs under `s.mu` that could call back into the state, so the freeze in the context cannot come back. Readers such as `Turn` never wait for a swap's file I/O; `MarkBusy` does.
+- If the new file cannot be opened, the old writer stays in use and `Swap` (or `DrainPending`) returns the error.
 - A queued swap still runs after a cancelled run. There is no way to drop a queued swap; the unused `ClearPending` was removed (old follow-up 103).
 
 ## ADR-018: Mouse capture is always on, Enter opens a subagent, Left goes back, and Esc only cancels

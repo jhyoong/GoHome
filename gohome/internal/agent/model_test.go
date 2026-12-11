@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
@@ -42,13 +43,12 @@ func TestResumeSwap_UsesCurrentModel(t *testing.T) {
 	a, _, _ := newTestAgent(t, client, &fakeRecorder{})
 	current := a.State.ModelSettings().Name
 
-	resumed := session.NewSession("old-sess", t.TempDir(), "old-model", "old-cfg")
-	err := a.State.Swap("resume old-sess", func(_ *session.Session, w *session.Writer) (*session.Session, *session.Writer, error) {
-		return resumed, w, nil
-	})
-	if err != nil {
+	dir := t.TempDir()
+	resumed := session.NewSession("old-sess", dir, "old-model", "old-cfg")
+	if err := a.State.Swap("resume old-sess", SwapTarget{Session: resumed, Path: filepath.Join(dir, "old.jsonl")}); err != nil {
 		t.Fatalf("Swap: %v", err)
 	}
+	t.Cleanup(func() { _ = a.State.Writer().Close() })
 
 	if _, _, err := a.Turn(context.Background(), a.State.Session()); err != nil {
 		t.Fatalf("Turn: %v", err)
