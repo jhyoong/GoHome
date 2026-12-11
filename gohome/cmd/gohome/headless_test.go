@@ -221,6 +221,19 @@ func TestImageFlag_BadImageExitsBeforeSend(t *testing.T) {
 	}
 }
 
+func TestImageFlag_CorruptBodyExitsBeforeSend(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	// A valid header with no pixel data passes a header-only check.
+	if err := os.WriteFile("bad.png", imagetest.HugePNG(4, 4), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := checkImageFlags([]string{"bad.png"}, "hi")
+	if err == nil || !strings.HasPrefix(err.Error(), "--image bad.png: ") {
+		t.Errorf("err = %v, want prefix %q", err, "--image bad.png: ")
+	}
+}
+
 func TestImageFlag_Attaches(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

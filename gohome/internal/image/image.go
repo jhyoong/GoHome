@@ -35,8 +35,9 @@ const (
 )
 
 // CheckPaths makes each path absolute against the working directory and
-// checks its size, format and pixel count without decoding pixels. It returns the absolute paths, or an error that names
-// the first bad path as given.
+// checks its size, format and pixel count, then decodes it fully, so a file
+// with a valid header and a corrupt body fails here. It returns the absolute
+// paths, or an error that names the first bad path as given.
 func CheckPaths(paths []string) ([]string, error) {
 	var out []string
 	for _, p := range paths {
@@ -52,14 +53,23 @@ func CheckPaths(paths []string) ([]string, error) {
 	return out, nil
 }
 
-// checkPath opens src and checks it with checkFile.
+// checkPath opens src, checks it with checkFile, then decodes it.
 func checkPath(src string) error {
 	f, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = f.Close() }()
-	return checkFile(f)
+	if err = checkFile(f); err != nil {
+		return err
+	}
+	if _, err = f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	if _, _, err = stdimage.Decode(f); err != nil {
+		return fmt.Errorf("cannot decode image: %w", err)
+	}
+	return nil
 }
 
 // checkFile checks the size, format and pixel count of f without decoding
