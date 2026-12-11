@@ -245,6 +245,28 @@ func TestJSONL_BadImageSkipsMessage(t *testing.T) {
 	}
 }
 
+func TestJSONL_CorruptImageBodySkipsMessage(t *testing.T) {
+	bad := filepath.Join(t.TempDir(), "bad.png")
+	// A valid header with no pixel data passes a header-only check.
+	if err := os.WriteFile(bad, imagetest.HugePNG(4, 4), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	in := `{"type":"user_message","content":"first","images":["` + filepath.ToSlash(bad) + `"]}` + "\n" +
+		`{"type":"user_message","content":"second"}` + "\n"
+	var out bytes.Buffer
+	fe := NewInteractiveFrontend(strings.NewReader(in), true, &out, Options{})
+	got, err := fe.AwaitUserInput(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Text != "second" {
+		t.Errorf("got %q, want the next valid message", got.Text)
+	}
+	if !strings.Contains(out.String(), "user_message skipped: image") || !strings.Contains(out.String(), "bad.png") {
+		t.Errorf("output = %q, want a warning naming the image", out.String())
+	}
+}
+
 // writeTestPNG writes a small PNG named a.png in dir and returns its path.
 func writeTestPNG(t *testing.T, dir string) string {
 	t.Helper()

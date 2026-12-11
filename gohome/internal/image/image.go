@@ -35,8 +35,9 @@ const (
 )
 
 // CheckPaths makes each path absolute against the working directory and
-// checks its size, format and pixel count without decoding pixels. It returns the absolute paths, or an error that names
-// the first bad path as given.
+// checks its size, format and pixel count, then decodes it fully, so a file
+// with a valid header and a corrupt body fails here. It returns the absolute
+// paths, or an error that names the first bad path as given.
 func CheckPaths(paths []string) ([]string, error) {
 	var out []string
 	for _, p := range paths {
@@ -52,14 +53,23 @@ func CheckPaths(paths []string) ([]string, error) {
 	return out, nil
 }
 
-// checkPath opens src and checks it with checkFile.
+// checkPath opens src, checks it with checkFile, then decodes it.
 func checkPath(src string) error {
 	f, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = f.Close() }()
-	return checkFile(f)
+	if err = checkFile(f); err != nil {
+		return err
+	}
+	if _, err = f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	if _, _, err = stdimage.Decode(f); err != nil {
+		return fmt.Errorf("cannot decode image: %w", err)
+	}
+	return nil
 }
 
 // checkFile checks the size, format and pixel count of f without decoding
@@ -123,15 +133,36 @@ func Process(src, dir string) (common.ImageRef, error) {
 		return common.ImageRef{}, fmt.Errorf("cannot decode image: %w", err)
 	}
 
+	orientation := 1
+	if format == "jpeg" {
+		if _, err = f.Seek(0, io.SeekStart); err != nil {
+			return common.ImageRef{}, err
+		}
+		orientation = jpegOrientation(f)
+	}
+
+	// Sizes below are of the upright image. For orientations 5 to 8 the
+	// stored pixels have width and height swapped.
 	b := img.Bounds()
 	ow, oh := b.Dx(), b.Dy()
+	if orientation >= 5 {
+		ow, oh = oh, ow
+	}
 	nw, nh := fitSize(ow, oh)
 	resized := nw != ow || nh != oh
 	if resized {
-		dst := stdimage.NewRGBA(stdimage.Rect(0, 0, nw, nh))
+		// Resize first, then turn the smaller image upright.
+		rw, rh := nw, nh
+		if orientation >= 5 {
+			rw, rh = nh, nw
+		}
+		dst := stdimage.NewRGBA(stdimage.Rect(0, 0, rw, rh))
 		xdraw.CatmullRom.Scale(dst, dst.Bounds(), img, b, draw.Src, nil)
 		img = dst
 	}
+	// The copy is always re-encoded below, so it carries no orientation tag
+	// and is not turned twice.
+	img = applyOrientation(img, orientation)
 
 	var buf bytes.Buffer
 	mediaType, ext := "image/png", ".png"

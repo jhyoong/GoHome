@@ -622,7 +622,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Session files stay small, and resume works while the copies exist.
 - A false "not detected" notice is possible for servers that report nothing. The images are still sent.
-- JPEG EXIF orientation is not applied, so a rotated phone photo may be sent sideways (follow-up 31).
+- JPEG EXIF orientation (tag 0x0112, values 1 to 8) is applied before resizing, so the saved copy has upright pixels and no orientation tag. Other EXIF data is dropped. A tag that cannot be read is treated as upright.
 - New dependency: `golang.org/x/image`.
 
 ## ADR-023: Clipboard paste inserts a path
