@@ -29,11 +29,16 @@ func openConfigEditor(path, scope string) tea.Cmd {
 	})
 }
 
-// editorCmd builds the command that opens path in the user's editor. The
-// editor value is split into words, so "code --wait" works. There is no shell
-// quoting, so a program path with spaces is not supported.
+// editorCmd builds the command that opens path in the user's editor. If the
+// whole editor value is a program that can be found (a path with spaces, for
+// example), it is run as is. Otherwise the value is split into words, so
+// "code --wait" works. There is no shell quoting.
 func editorCmd(path string) *exec.Cmd {
-	words := strings.Fields(config.ResolveEditor())
+	editor := config.ResolveEditor()
+	if _, err := exec.LookPath(editor); err == nil {
+		return exec.Command(editor, path)
+	}
+	words := strings.Fields(editor)
 	if len(words) == 0 {
 		words = []string{""} // fails when run, with a clear error
 	}
