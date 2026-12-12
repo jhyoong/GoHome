@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 64).
+Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 65).
 
 The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. The items fixed on branch fix/followup-tasks were removed on 2026-12-12; line numbers now refer to that branch after its last merge (c64b9fa plus the final fix wave). Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
 
@@ -56,6 +56,9 @@ The list was checked against the code and renumbered from 1 on 2026-12-11, at co
     - An empty editor value gives an `exec.Command("")` error (`tui/config_editor.go`).
     - `HardWrapText` closes only the link, not SGR, on a segment's last line (`tui/ansi.go:107-125`).
     - No test for a link inside a table cell or list item.
+64. **Two small issues seen in the 2026-12-12 live test.** Not compared with `main` (`docs/reviews/2026-12-12-followup-tasks-live-test.md`).
+    - After compaction the status bar keeps the old token usage until the next request.
+    - A new whitelist file written by "Allow always" contains `"tools": null`.
 
 ## Structure and CI
 
