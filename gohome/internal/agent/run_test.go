@@ -1037,3 +1037,62 @@ func TestRun_ToolResultRecordsShellDir(t *testing.T) {
 		t.Errorf("session log has no %s:\n%s", want, data)
 	}
 }
+
+// TestRun_DenyStopWithSteerSendsNoUserPair checks followup 17: a steer read
+// just before a deny and stop is kept and shown, and the next request does
+// not hold two user messages in a row.
+func TestRun_DenyStopWithSteerSendsNoUserPair(t *testing.T) {
+	turn1 := []common.StreamEvent{
+		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "fake", InputJSON: `{}`},
+		{Kind: common.EventTurnDone, StopReason: "tool_use"},
+	}
+	turn2 := []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "ok"},
+		{Kind: common.EventTurnDone, StopReason: "end_turn"},
+	}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1, turn2}}
+	steerCh := make(chan string, 1)
+	steerCh <- "steer text"
+	fe := &fakeRecorder{steerCh: steerCh, approval: guard.ApprovalDecision{Outcome: guard.Deny}}
+	reg := tools.NewRegistry()
+	reg.Register(&fakeTool{name: "fake", content: "ran"})
+	a, sess := newTestAgentWithGuard(t, client, fe, compileDenyGuard(t, fe), reg)
+	a.AddUserMessage(sess, UserInput{Text: "first"})
+
+	if err := a.Run(context.Background(), sess); !errors.Is(err, ErrToolDenied) {
+		t.Fatalf("Run: got %v, want ErrToolDenied", err)
+	}
+	if ev, ok := fe.first(EventSteerDelivered); !ok || ev.SteerText != "steer text" {
+		t.Errorf("EventSteerDelivered = %+v, %v; want the steer shown", ev, ok)
+	}
+
+	a.AddUserMessage(sess, UserInput{Text: "next"})
+	if err := a.Run(context.Background(), sess); err != nil {
+		t.Fatalf("second Run: %v", err)
+	}
+	msgs := client.Last().Messages
+	for i := 1; i < len(msgs); i++ {
+		if msgs[i].Role == common.RoleUser && msgs[i-1].Role == common.RoleUser {
+			t.Errorf("request messages %d and %d are both user messages", i-1, i)
+		}
+	}
+	var texts []string
+	for _, b := range msgs[len(msgs)-1].Content {
+		texts = append(texts, b.Text)
+	}
+	if got := strings.Join(texts, "|"); got != "steer text|next" {
+		t.Errorf("last request message texts = %q, want %q", got, "steer text|next")
+	}
+	// The history keeps the steer as its own message, as the TUI shows it.
+	if n := len(sess.History); n < 4 || lastTextOf(sess.History[n-3]) != "steer text" {
+		t.Errorf("history does not keep the steer as its own message: %+v", sess.History)
+	}
+}
+
+// lastTextOf returns the text of the last block of msg.
+func lastTextOf(msg common.Message) string {
+	if len(msg.Content) == 0 {
+		return ""
+	}
+	return msg.Content[len(msg.Content)-1].Text
+}

@@ -42,10 +42,14 @@ func TestSSEFrames_MultiLineData(t *testing.T) {
 	}
 }
 
-func TestSSEFrames_CommentsAndTrailingEvent(t *testing.T) {
-	got := collect(": hi\n\ndata: x\n\ndata: tail")
-	if len(got) != 2 || got[0].Data != "x" || got[1].Data != "tail" {
-		t.Fatalf("got %+v", got)
+// An event with no closing blank line at EOF is dropped, as the SSE spec
+// says: the stream was cut off before the event ended.
+func TestSSEFrames_CommentsAndTrailingEventDropped(t *testing.T) {
+	for _, tail := range []string{"data: tail", "data: tail\n", "event: a\ndata: tail\r\n"} {
+		got := collect(": hi\n\ndata: x\n\n" + tail)
+		if len(got) != 1 || got[0].Data != "x" {
+			t.Errorf("tail %q: got %+v, want only the x frame", tail, got)
+		}
 	}
 }
 
@@ -93,5 +97,22 @@ func TestSSEFrames_ReadError(t *testing.T) {
 	got := slices.Collect(SSEFrames(r))
 	if len(got) != 1 || !errors.Is(got[0].Err, boom) {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// A body cut off mid-response ends with io.ErrUnexpectedEOF. It is reported
+// as a stream that ended early, so it is retried like other early ends, and
+// the cause is kept.
+func TestSSEFrames_UnexpectedEOFIsEndedEarly(t *testing.T) {
+	r := io.MultiReader(strings.NewReader("data: a\n\ndata: part"), iotest.ErrReader(io.ErrUnexpectedEOF))
+	got := slices.Collect(SSEFrames(r))
+	if len(got) != 2 || got[0].Data != "a" {
+		t.Fatalf("got %+v, want the a frame and an error frame", got)
+	}
+	if err := got[1].Err; !errors.Is(err, ErrStreamEndedEarly) || !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("error = %v, want ErrStreamEndedEarly wrapping io.ErrUnexpectedEOF", err)
+	}
+	if !RetryableStreamError(got[1].Err) {
+		t.Errorf("RetryableStreamError(%v) = false, want true", got[1].Err)
 	}
 }

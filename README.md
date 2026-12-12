@@ -63,13 +63,17 @@ go build -ldflags "-X main.version=v0.5.0" -o bin/gohome ./gohome/cmd/gohome
 
 ### CLI flags
 
+gohome takes flags only. An extra argument prints the usage and exits with code 2.
+
 | Flag | Description |
 |---|---|
 | `--model <name>` | Select a configured model config by name |
 | `--yolo` | Start with all approval prompts disabled. With `--prompt`, shorthand for `--approve=yolo` |
 | `--auto` | Start in auto mode: an LLM classifier allows safe tool calls and prompts only for destructive ones. Cannot be combined with `--yolo` or `--prompt` (use `--approve=auto` for headless runs) |
 | `--approve <policy>` | Headless approval policy: `deny` (default), `auto`, `ask` or `yolo`. Requires `--prompt`. See [Headless mode](#headless-mode) |
-| `--resume` | Resume the most recent session for the current working directory |
+| `--resume` | Resume the most recent session for the current working directory. If the session cannot be loaded, gohome exits with an error. With no sessions yet, it starts a new one |
+| `--session <id>` | Resume the session with this ID, or with its file name without `.jsonl` (in the sessions folder). The ID is also in the `gohome: resuming session <id>` line and the `Resumed: <id>` status. Works in the TUI and with `--prompt`. An unknown ID is an error. Cannot be combined with `--resume` |
+| `--cwd <dir>` | Run as if gohome was started in `<dir>`: it sets the working directory first, before settings, sessions and relative paths are resolved. A missing folder is an error (exit 2) |
 | `--prompt <text>` | Run a single prompt headlessly and exit. No `--yolo` needed: calls that are not whitelisted are refused unless `--approve` says otherwise. Use `--prompt -` for interactive JSONL-over-stdin/stdout mode (requires `--verbose`) |
 | `--image <path>` | Attach an image to the `--prompt` message. Can be given more than once. Requires `--prompt <text>`; not allowed with `--prompt -` (use the JSONL `images` field). See [Images](#images) |
 | `--verbose` | Emit all agent events as JSON lines to stdout (for programmatic use with `--prompt -`) |
@@ -264,7 +268,7 @@ Sets how a failed LLM request is retried. A model config can have its own `retry
 
 An unset field, or `0` for `baseMs` and `maxDelayMs`, uses the default. Each wait gets a random 0-50% extra (capped at `maxDelayMs` in exponential mode) so that clients do not retry in step. A `Retry-After` header from the server (capped at 60 s) replaces the wait.
 
-Retried failures: connection errors, HTTP 408, 409, 429 and 5xx responses, and these failures inside the stream before any content arrives, on both wires: an overloaded or other transient server error (Anthropic `overloaded_error`, `api_error` and `rate_limit_error`; on the OpenAI wire an error chunk with type `server_error`, `overloaded_error` or `rate_limit_error`, or a code that is 408, 409, 429 or 5xx, or `rate_limit_exceeded`), and a stream that ends before the response is complete. Other 4xx responses fail at once. A header timeout and an idle timeout are never retried (see [Timeouts](#timeouts)). Each retry shows a notice in the timeline, for example `Retry 2/3 in 500ms: http 503: ...` (or `Retry 7 in 30s: ...` with no limit).
+Retried failures: connection errors, HTTP 408, 409, 429 and 5xx responses, and these failures inside the stream before any content arrives, on both wires: an overloaded or other transient server error (Anthropic `overloaded_error`, `api_error` and `rate_limit_error`; on the OpenAI wire an error chunk with type `server_error`, `overloaded_error` or `rate_limit_error`, or a code that is 408, 409, 429 or 5xx, or `rate_limit_exceeded`), and a stream that ends before the response is complete, including a body cut off when the server goes away. This applies to every LLM request: replies, compaction and the auto mode classifier. HTTP retries and stream retries of one request share the `maxRetries` count. Other 4xx responses fail at once. A header timeout and an idle timeout are never retried (see [Timeouts](#timeouts)). Each retry of a reply or a compaction shows a notice in the timeline, for example `Retry 2/3 in 500ms: http 503: ...` (or `Retry 7 in 30s: ...` with no limit).
 
 Example: a slow local server that should be retried every 5 seconds until it answers, while other models keep the global settings:
 
@@ -397,7 +401,7 @@ How it saves:
 | `Esc` `Esc` | Cancel the current run (a single `Esc` shows "Press Esc again to cancel"). `Esc` only cancels; it does not leave a subagent view |
 | `Ctrl+C` (once) | Cancel current LLM turn or close approval prompt |
 | `Ctrl+C` (twice) | Quit |
-| `Ctrl+G` | Open current input in external editor (`$VISUAL` / `$EDITOR` / `vi`) |
+| `Ctrl+G` | Open current input in external editor (`$VISUAL`, then `$EDITOR`, then `vi`; `notepad` on Windows, the same lookup as `/config`). Arguments in the value are split on spaces, unless the whole value is a program path |
 | `Ctrl+A` / `Ctrl+E` | Move to start / end of the input line |
 | `Ctrl+P` / `Ctrl+N` | Previous / next submitted prompt (saves and restores the draft) |
 | `Ctrl+H` | Open help overlay |
@@ -500,7 +504,7 @@ The suggested pattern for **Allow always** is the exact full command (ending in 
 
 `/yolo` skips all approval prompts without writing whitelist entries. For `sudo` commands, yolo still opens the password dialog (password only, no approval menu). Writes to gohome config files still prompt in yolo mode.
 
-`/auto`, `Shift+Tab` or `--auto` sends each tool call that is not denylisted or whitelisted to a classifier: one extra LLM request that answers "safe" or "dangerous". Safe calls run with no prompt. Dangerous calls show the normal approval prompt with a `Classifier:` line below the command giving the reason. These prompts offer no suggested "Allow always" pattern, because a broad pattern such as `rm*` would skip the classifier for every matching call; press `e` to type one. The verdict is matched without regard to case or surrounding spaces, so `"Safe"` counts as safe. If you turn auto mode off while a classifier call is running, its verdict is ignored and the call goes to the normal approval prompt. If the classifier fails (error, timeout, or a reply it cannot read), the call goes to the prompt with a `Classifier failed:` line; it is never allowed by default. A timeout names `autoMode.timeoutMs`; other failures name the classifier model and how long it ran. `read` and `subagent` skip the classifier. `web_search` and `web_fetch` go to the classifier, because a query or URL can carry data out of the machine. Auto and yolo cannot both be on. The classifier uses the active model unless `autoMode.model` is set (see the `autoMode` settings under [Quickstart](#1-create-gohomesettingsjson)). Classifier tokens are not counted in `/tokens`. In headless mode, use `--approve=auto` instead of `--auto`.
+`/auto`, `Shift+Tab` or `--auto` sends each tool call that is not denylisted or whitelisted to a classifier: one extra LLM request that answers "safe" or "dangerous". Safe calls run with no prompt. Dangerous calls show the normal approval prompt with a `Classifier:` line below the command giving the reason. These prompts offer no suggested "Allow always" pattern, because a broad pattern such as `rm*` would skip the classifier for every matching call; press `e` to type one. The verdict is matched without regard to case or surrounding spaces, so `"Safe"` counts as safe. If you turn auto mode off while a classifier call is running, its verdict is ignored and the call goes to the normal approval prompt. If the classifier fails (error, timeout, or a reply it cannot read), the call goes to the prompt with a `Classifier failed:` line; it is never allowed by default. The line names the classifier model as `<config name> (<server model>)`, for example `local-openai (Studio-General)`. A timeout names `autoMode.timeoutMs`; other failures say how long the classifier ran. `read` and `subagent` skip the classifier. `web_search` and `web_fetch` go to the classifier, because a query or URL can carry data out of the machine. Auto and yolo cannot both be on. The classifier uses the active model unless `autoMode.model` is set (see the `autoMode` settings under [Quickstart](#1-create-gohomesettingsjson)). Classifier tokens are not counted in `/tokens`. In headless mode, use `--approve=auto` instead of `--auto`.
 
 ### Whitelist file format
 
@@ -527,7 +531,7 @@ Some rules are refused, because they would let the model run any code:
 
 A refused rule is skipped when the whitelist loads. The TUI shows a notice, and headless mode prints a `gohome: ...` line on stderr.
 
-Even with a matching rule, a command is never auto-approved when it is a `find` with `-exec`, `-execdir`, `-ok`, `-okdir`, `-delete`, `-fprint`, `-fprint0`, `-fprintf` or `-fls`, or a `git` command with `-c` or `--config-env` before the subcommand. This also applies when the `find` or `git` comes after leading `NAME=value` words or a wrapper, for example `nice -n 5 find` or `timeout 60 git`. Quotes and backslashes are ignored when checking. A command that contains `$'...'`, an unbalanced quote, or a `{` or `[` outside quotes is never auto-approved and gets no suggested pattern, because bash expands braces, globs and subscripts in ways that can hide flags. On Windows, a command that contains `(` is never auto-approved.
+Even with a matching rule, a command is never auto-approved when it is a `find` with `-exec`, `-execdir`, `-ok`, `-okdir`, `-delete`, `-fprint`, `-fprint0`, `-fprintf` or `-fls`, or a `git` command with `-c`, `--config-env` or `--exec-path` before the subcommand, or with `--output` after it. This also applies when the `find` or `git` comes after leading `NAME=value` words or a wrapper, for example `nice -n 5 find` or `timeout 60 git`. Quotes and backslashes are ignored when checking. A command that contains `$'...'`, a `${`, an unbalanced quote, or a `{`, `[`, `*` or `?` outside quotes (and not escaped with a backslash) is never auto-approved and gets no suggested pattern, because bash expands braces, globs and subscripts in ways that can hide flags. On Windows, a command that contains `(` is never auto-approved.
 
 ### Denylist
 
@@ -612,7 +616,7 @@ If a run has both an error and a refused call, the exit code is `1`.
 
 ## Images
 
-gohome can send images to models that support vision. Every image is resized before it is sent: the longest side is at most 1568 px and the area at most about 1.15 megapixels. Smaller images are not scaled up. Source files can be PNG, JPEG, GIF (first frame) or WebP, up to 20 MB and 50 megapixels. JPEG rotation (EXIF orientation) is not applied, so a rotated phone photo may arrive sideways.
+gohome can send images to models that support vision. Every image is resized before it is sent: the longest side is at most 1568 px and the area at most about 1.15 megapixels. Smaller images are not scaled up. Source files can be PNG, JPEG, GIF (first frame) or WebP, up to 20 MB and 50 megapixels. JPEG rotation (EXIF orientation) is applied, so a rotated phone photo is sent upright.
 
 - **TUI:** put the path of an image file in your message. You can paste it, drag the file into the terminal, or type it. Quoted paths, escaped spaces, `file://` URLs and `~` work, and relative paths start from the project folder. The text stays as typed, and the chat shows a line such as `[image: shot.png 1200x800]`. A path that is not an image is left alone.
 - **Clipboard paste (TUI):** in the main editor, Ctrl+V (Alt+V in Windows Terminal) pastes a copied image or copied files as paths. An image is saved as `~/.gohome/clipboard/<hash>.png`, and files there older than 24 hours are deleted when the TUI starts. macOS uses `osascript`, Linux needs `wl-paste` (Wayland) or `xclip` (X11), and Windows reads the clipboard directly. It does not work over SSH or in headless mode (use `--image`).

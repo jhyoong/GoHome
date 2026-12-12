@@ -3,6 +3,7 @@ package tui
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -53,6 +54,9 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 		})
 		sv.warned80 = false
 		sv.warned95 = false
+		if sv.Depth == 0 {
+			m.contextNotice = ""
+		}
 
 	case agent.EventSteerDelivered:
 		// The agent added the message to the history now, so it goes into
@@ -162,11 +166,13 @@ func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
 		sv.Timeline = append(sv.Timeline, TimelineEntry{
 			Kind:       KindTool,
 			ToolResult: content,
+			hasResult:  true,
 			Status:     toolStatus(isErr),
 		})
 		return
 	}
 	e.ToolResult = content
+	e.hasResult = true
 	e.Status = toolStatus(isErr)
 	if ev.Result != nil {
 		e.Duration = ev.Result.Duration
@@ -192,12 +198,12 @@ func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
 }
 
 // pendingToolEntry returns the newest tool entry in entries that has no
-// result yet and whose tool_use ID matches id, or nil. An empty ID on either
+// result yet (hasResult is false) and whose tool_use ID matches id, or nil. An empty ID on either
 // side matches any entry.
 func pendingToolEntry(entries []TimelineEntry, id string) *TimelineEntry {
 	for i := len(entries) - 1; i >= 0; i-- {
 		e := &entries[i]
-		if e.Kind != KindTool || e.ToolResult != "" {
+		if e.Kind != KindTool || e.hasResult {
 			continue
 		}
 		if id != "" && e.ToolUseID != "" && e.ToolUseID != id {
@@ -467,7 +473,7 @@ func subagentCallTask(e *TimelineEntry) string {
 // returnedEntry is the last entry of a child view: the result its parent
 // received.
 func returnedEntry(content string, isErr bool) TimelineEntry {
-	return TimelineEntry{Kind: KindTool, ToolName: "returned", ToolResult: content, Status: toolStatus(isErr)}
+	return TimelineEntry{Kind: KindTool, ToolName: "returned", ToolResult: content, hasResult: true, Status: toolStatus(isErr)}
 }
 
 // linkChildTo links childID to the first unlinked subagent entry in parents
@@ -508,6 +514,10 @@ func (m *Model) sendInputCmd(in agent.UserInput) tea.Cmd {
 // checkContextWarnings fires one-time context-fullness warnings for sv.
 // It updates sv.warned80/warned95 and m.contextNotice.
 func (m *Model) checkContextWarnings(sv *SessionView) {
+	// Only the main session sets the notice. Its line shows in every view.
+	if sv.Depth != 0 {
+		return
+	}
 	if m.contextWindow <= 0 {
 		return
 	}
@@ -522,6 +532,6 @@ func (m *Model) checkContextWarnings(sv *SessionView) {
 		m.contextNotice = "Context near limit -- next turn may fail or truncate."
 	} else if ratio >= warn && !sv.warned80 {
 		sv.warned80 = true
-		m.contextNotice = "Context 80% full -- consider /new or /resume into a fresh session."
+		m.contextNotice = fmt.Sprintf("Context %d%% full -- consider /new or /resume into a fresh session.", int(math.Round(warn*100)))
 	}
 }

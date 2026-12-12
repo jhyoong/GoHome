@@ -246,7 +246,7 @@ func TestStatusBarNavigationHints(t *testing.T) {
 	}
 
 	// The mouse hint wins.
-	m.mouseHintUntil = time.Now().Add(time.Minute)
+	m.mouseHintUntil = m.now().Add(time.Minute)
 	if bar := m.statusBar(); strings.Contains(bar, "← back") {
 		t.Errorf("mouse hint did not win: %q", bar)
 	}

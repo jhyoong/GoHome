@@ -107,8 +107,12 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 			return Decision{}, err
 		}
 		// The user may have turned auto off while the classifier ran. Then
-		// its verdict no longer counts: use the normal prompt.
+		// its verdict no longer counts. If yolo is now on, allow the call;
+		// otherwise use the normal prompt.
 		if !g.auto.Load() {
+			if g.yolo.Load() {
+				return g.allowOrAskSudo(ctx, req, Decision{Allow: true, Reason: "yolo"})
+			}
 			slog.Debug("guard auto off during classifier", "session", sessionID, "tool", tool)
 			out = autoOutcome{}
 		}

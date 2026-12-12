@@ -3,6 +3,8 @@
 package tools
 
 import (
+	"errors"
+	"os"
 	"os/exec"
 	"syscall"
 )
@@ -18,6 +20,11 @@ func detachFromTerminal(cmd *exec.Cmd) {
 		if cmd.Process == nil {
 			return nil
 		}
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		if errors.Is(err, syscall.ESRCH) {
+			// The shell already ended and was reaped: not a kill.
+			return os.ErrProcessDone
+		}
+		return err
 	}
 }

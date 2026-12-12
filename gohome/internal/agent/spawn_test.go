@@ -594,6 +594,76 @@ func TestSpawnDoneHasResumeHint(t *testing.T) {
 	}
 }
 
+// TestSpawnCapsLongReply checks that a child reply over 50,000 bytes is cut
+// at a UTF-8 boundary, with a note and the resume hint, on the done and the
+// error paths.
+func TestSpawnCapsLongReply(t *testing.T) {
+	// The 2-byte "é" starts at byte 49,999, so a cut at 50,000 would split it.
+	long := strings.Repeat("a", 49999) + "é" + strings.Repeat("b", 10000)
+	kept := strings.Repeat("a", 49999)
+	note := "\n\n[The reply was cut at 50000 bytes. Resume the subagent to get the rest.]"
+	cases := []struct {
+		name   string
+		client *llmtest.Client
+		want   string // text that must appear in the result
+	}{
+		{name: "done", client: oneTextTurnClient(long), want: kept + note + "\n\n[subagent "},
+		{name: "error", client: failSecondClient(shellCallTurn(long)), want: "Last reply from the subagent:\n" + kept + note + "\nTo continue"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a := spawnAgentWith(t, tc.client, &fakeRecorder{}, compileYoloGuard(t))
+			text, _, err := a.Spawn(context.Background(), "task", "", "")
+			if err != nil {
+				t.Fatalf("Spawn: %v", err)
+			}
+			if !strings.Contains(text, tc.want) {
+				t.Errorf("result does not hold the cut reply, note and hint; len %d, end %q", len(text), text[max(0, len(text)-200):])
+			}
+			if strings.Contains(text, "é") || strings.Contains(text, "bbb") {
+				t.Errorf("result keeps text past the cut")
+			}
+		})
+	}
+}
+
+// cancelOnRunDone is a frontend that calls cancel when a run ends, after its
+// result is decided.
+type cancelOnRunDone struct {
+	fakeRecorder
+	cancel context.CancelFunc
+}
+
+func (f *cancelOnRunDone) Emit(id string, ev Event) {
+	f.fakeRecorder.Emit(id, ev)
+	if ev.Kind == EventRunDone {
+		f.cancel()
+	}
+}
+
+// TestSpawnCancelAfterChildDoneKeepsReply checks that a cancel that comes
+// after the child run returned without error keeps the child's reply and the
+// resume hint.
+func TestSpawnCancelAfterChildDoneKeepsReply(t *testing.T) {
+	a := buildSpawnParent(t, oneTextTurnClient("child answer"), t.TempDir())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	fe := &cancelOnRunDone{cancel: cancel}
+	a.Frontend = fe
+
+	text, isError, err := a.Spawn(ctx, "do thing", "", "")
+	if err != nil || isError {
+		t.Fatalf("Spawn: isError=%v err=%v, want the child's reply", isError, err)
+	}
+	want := "child answer\n\n[subagent parent-sess-sub-1. To continue it, call subagent with resume_id=\"parent-sess-sub-1\" and a new task.]"
+	if text != want {
+		t.Errorf("text = %q, want %q", text, want)
+	}
+	if ev, _ := fe.first(EventSessionEnded); ev.EndReason != "done" {
+		t.Errorf("EndReason = %q, want done", ev.EndReason)
+	}
+}
+
 func TestSpawnEndReasons(t *testing.T) {
 	cases := []struct {
 		name      string

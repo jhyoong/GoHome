@@ -38,7 +38,7 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *commo
 	system := a.Prompt.Text()
 	// After the server rejected images, send text placeholders instead.
 	imagesOff := a.State.ImagesOff()
-	msgs := sess.History
+	msgs := joinUserMessages(sess.History)
 	if imagesOff {
 		msgs = common.WithoutImages(msgs)
 	}
@@ -60,7 +60,6 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *commo
 		a.emitTurnError(sess.ID, err)
 		return "", nil, err
 	}
-	policy := common.RetryPolicyOf(client)
 	var (
 		// blocks holds content blocks in arrival order. Text and thinking
 		// deltas extend the last block while it is still open.
@@ -71,9 +70,6 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *commo
 		openText   strings.Builder
 		stopReason string
 		usage      *common.Usage
-		// sent is set once anything for this attempt reached the frontend.
-		sent   bool
-		events <-chan common.StreamEvent
 	)
 	// closeOpen stores the collected text in the open block and closes it.
 	closeOpen := func() {
@@ -100,155 +96,115 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *commo
 		open = true
 	}
 
-	// retryEarly reports whether a stream failure in attempt should be
-	// retried: nothing was shown yet, the error is a retryable stream error
-	// and the policy allows another try. It shows a retry notice and waits
-	// before returning true. A non-nil error means the wait was cancelled.
-	retryEarly := func(attempt int, err error) (bool, error) {
-		if sent || !common.RetryableStreamError(err) || !policy.Allows(attempt) {
-			return false, nil
+	// The client retries failures that come before the first event
+	// (common.StreamRequest), so Turn only adds the image fallback.
+	events, err := client.Stream(ctx, req)
+	// The server refused a request with images: send it once more with text
+	// in place of the images, and keep doing so for this model. Only a 4xx
+	// answer counts; a timeout, 5xx or connection error may mean the server
+	// is still working on it (ADR-010).
+	if err != nil && ctx.Err() == nil && !imagesOff && common.IsRejected(err) && common.HasImages(req.Messages) {
+		slog.Debug("agent: request with images rejected, sending text instead", "err", err)
+		if a.State.TurnImagesOff(ms) {
+			a.notice(sess.ID, imagesRejectedNotice)
 		}
-		delay := policy.Delay(attempt)
-		slog.Debug("agent: retrying early stream failure", "attempt", attempt+1, "delay", delay, "err", err)
-		req.OnRetry(common.RetryInfo{Retry: attempt + 1, MaxRetries: policy.MaxRetries, Delay: delay, Err: err})
-		return true, common.Sleep(ctx, delay)
+		req.Messages = common.WithoutImages(joinUserMessages(sess.History))
+		events, err = client.Stream(ctx, req)
+	}
+	if err != nil {
+		if ctx.Err() == nil {
+			a.emitTurnError(sess.ID, err)
+		}
+		return "", nil, err
 	}
 
-retry:
-	for attempt := 0; ; attempt++ {
-		blocks, open, sent = nil, false, false
-		openText.Reset()
-		var err error
-		events, err = client.Stream(ctx, req)
-		if err != nil {
-			// The server refused a request with images: send it once more
-			// with text in place of the images, and keep doing so for this
-			// model. Only a 4xx answer counts; a timeout, 5xx or connection
-			// error may mean the server is still working on it (ADR-010).
-			if ctx.Err() == nil && !imagesOff && common.IsRejected(err) && common.HasImages(req.Messages) {
-				slog.Debug("agent: request with images rejected, sending text instead", "err", err)
-				imagesOff = true
-				if a.State.TurnImagesOff(ms) {
-					a.notice(sess.ID, imagesRejectedNotice)
+	for {
+		select {
+		case <-ctx.Done():
+			// Cancelled mid-stream. Caller (Run) handles this.
+			return "", nil, ctx.Err()
+
+		case ev, ok := <-events:
+			if !ok {
+				// Channel closed without EventTurnDone: the stream was cut off.
+				if ctx.Err() != nil {
+					return "", nil, ctx.Err()
 				}
-				req.Messages = common.WithoutImages(sess.History)
-				attempt = -1 // the retried request gets its own retries
-				continue retry
-			}
-			if ctx.Err() == nil {
+				err := common.ErrStreamEndedEarly
 				a.emitTurnError(sess.ID, err)
+				return "", nil, err
 			}
-			return "", nil, err
-		}
 
-		for {
-			select {
-			case <-ctx.Done():
-				// Cancelled mid-stream. Caller (Run) handles this.
-				return "", nil, ctx.Err()
+			switch ev.Kind {
+			case common.EventTextDelta:
+				appendDelta(common.BlockText, ev.TextDelta)
+				a.emit(sess.ID, Event{
+					Kind:      EventTokenDelta,
+					TextDelta: ev.TextDelta,
+				})
 
-			case ev, ok := <-events:
-				if !ok {
-					// Channel closed without EventTurnDone: the stream was cut off.
-					if ctx.Err() != nil {
-						return "", nil, ctx.Err()
-					}
-					err := common.ErrStreamEndedEarly
-					again, serr := retryEarly(attempt, err)
-					if serr != nil {
-						return "", nil, serr
-					}
-					if again {
-						continue retry
-					}
-					a.emitTurnError(sess.ID, err)
-					return "", nil, err
+			case common.EventThinkingDelta:
+				appendDelta(common.BlockThinking, ev.ThinkingDelta)
+				a.emit(sess.ID, Event{
+					Kind:          EventThinkingDelta,
+					ThinkingDelta: ev.ThinkingDelta,
+				})
+
+			case common.EventThinkingDone:
+				// Each thinking block keeps its own signature. A block with no
+				// deltas but a signature (display "omitted") is kept; an empty
+				// block with no signature (OpenAI) is skipped.
+				if open && blocks[len(blocks)-1].Kind == common.BlockThinking {
+					blocks[len(blocks)-1].Signature = ev.Signature
+				} else if ev.Signature != "" {
+					closeOpen() // an open text block must not take the new block's place
+					blocks = append(blocks, common.Block{Kind: common.BlockThinking, Signature: ev.Signature})
 				}
+				closeOpen()
+				a.emit(sess.ID, Event{
+					Kind: EventThinkingDone,
+				})
 
-				switch ev.Kind {
-				case common.EventTextDelta:
-					sent = true
-					appendDelta(common.BlockText, ev.TextDelta)
-					a.emit(sess.ID, Event{
-						Kind:      EventTokenDelta,
-						TextDelta: ev.TextDelta,
-					})
+			case common.EventRedactedThinking:
+				closeOpen()
+				blocks = append(blocks, common.Block{Kind: common.BlockRedactedThinking, Data: ev.Data})
 
-				case common.EventThinkingDelta:
-					sent = true
-					appendDelta(common.BlockThinking, ev.ThinkingDelta)
-					a.emit(sess.ID, Event{
-						Kind:          EventThinkingDelta,
-						ThinkingDelta: ev.ThinkingDelta,
-					})
-
-				case common.EventThinkingDone:
-					sent = true
-					// Each thinking block keeps its own signature. A block with no
-					// deltas but a signature (display "omitted") is kept; an empty
-					// block with no signature (OpenAI) is skipped.
-					if open && blocks[len(blocks)-1].Kind == common.BlockThinking {
-						blocks[len(blocks)-1].Signature = ev.Signature
-					} else if ev.Signature != "" {
-						closeOpen() // an open text block must not take the new block's place
-						blocks = append(blocks, common.Block{Kind: common.BlockThinking, Signature: ev.Signature})
-					}
-					closeOpen()
-					a.emit(sess.ID, Event{
-						Kind: EventThinkingDone,
-					})
-
-				case common.EventRedactedThinking:
-					sent = true
-					closeOpen()
-					blocks = append(blocks, common.Block{Kind: common.BlockRedactedThinking, Data: ev.Data})
-
-				case common.EventToolCallDone:
-					sent = true
-					// Invalid input (e.g. cut off by max_tokens) is stored as {}
-					// and marked so Run returns an error result instead of running it.
-					input := ev.InputJSON
-					invalid := input != "" && !json.Valid([]byte(input))
-					if invalid {
-						input = "{}"
-					}
-					closeOpen()
-					blocks = append(blocks, common.Block{
-						Kind:         common.BlockToolUse,
-						ToolUseID:    ev.ToolCallID,
-						ToolName:     ev.ToolName,
-						InputJSON:    input,
-						InvalidInput: invalid,
-					})
-					a.emit(sess.ID, Event{
-						Kind:       EventToolCallDone,
-						ToolCallID: ev.ToolCallID,
-						ToolName:   ev.ToolName,
-						InputJSON:  input,
-					})
-
-				case common.EventTurnDone:
-					stopReason = ev.StopReason
-					usage = ev.Usage
-					goto done
-
-				case common.EventError:
-					// An early stream failure before any content is retried.
-					again, serr := retryEarly(attempt, ev.Err)
-					if serr != nil {
-						return "", nil, serr
-					}
-					if again {
-						continue retry
-					}
-					a.emitTurnError(sess.ID, ev.Err)
-					return "", nil, ev.Err
-
-				default:
-					// Log unknown event kinds so they are visible rather than
-					// silently dropped.
-					slog.Debug("agent: unhandled stream event", "kind", ev.Kind)
+			case common.EventToolCallDone:
+				// Invalid input (e.g. cut off by max_tokens) is stored as {}
+				// and marked so Run returns an error result instead of running it.
+				input := ev.InputJSON
+				invalid := input != "" && !json.Valid([]byte(input))
+				if invalid {
+					input = "{}"
 				}
+				closeOpen()
+				blocks = append(blocks, common.Block{
+					Kind:         common.BlockToolUse,
+					ToolUseID:    ev.ToolCallID,
+					ToolName:     ev.ToolName,
+					InputJSON:    input,
+					InvalidInput: invalid,
+				})
+				a.emit(sess.ID, Event{
+					Kind:       EventToolCallDone,
+					ToolCallID: ev.ToolCallID,
+					ToolName:   ev.ToolName,
+					InputJSON:  input,
+				})
+
+			case common.EventTurnDone:
+				stopReason = ev.StopReason
+				usage = ev.Usage
+				goto done
+
+			case common.EventError:
+				a.emitTurnError(sess.ID, ev.Err)
+				return "", nil, ev.Err
+
+			default:
+				// Log unknown event kinds so they are visible rather than
+				// silently dropped.
+				slog.Debug("agent: unhandled stream event", "kind", ev.Kind)
 			}
 		}
 	}

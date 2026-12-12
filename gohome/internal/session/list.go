@@ -45,7 +45,7 @@ func List(home, cwd string) ([]Listing, error) {
 			listings = append(listings, l)
 		}
 	}
-	sort.Slice(listings, func(i, j int) bool {
+	sort.SliceStable(listings, func(i, j int) bool {
 		return listings[i].StartedAt.After(listings[j].StartedAt)
 	})
 	return listings, nil
@@ -267,10 +267,19 @@ func RemoveIfBlank(path string) (bool, error) {
 	if err != nil || !blank {
 		return false, err
 	}
-	if err := os.Remove(path); err != nil {
+	if err := Remove(path); err != nil {
 		return false, err
 	}
-	return true, os.RemoveAll(ImageDirFor(path))
+	return true, nil
+}
+
+// Remove removes the session JSONL file at path and its image folder
+// (ADR-022). A missing image folder is not an error.
+func Remove(path string) error {
+	if err := os.Remove(path); err != nil {
+		return err
+	}
+	return os.RemoveAll(ImageDirFor(path))
 }
 
 // truncate returns s truncated to at most n runes.

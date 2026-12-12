@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -22,7 +23,9 @@ var (
 	modelFlag   = flag.String("model", "", "model config name override")
 	yolo        = flag.Bool("yolo", false, "disable all approval prompts")
 	auto        = flag.Bool("auto", false, "start in auto mode: an LLM classifier approves safe tool calls")
-	resume      = flag.Bool("resume", false, "resume a past session")
+	resume      = flag.Bool("resume", false, "resume the most recent session of this folder")
+	sessionID   = flag.String("session", "", "resume the session with this `id` (see /resume)")
+	cwdFlag     = flag.String("cwd", "", "run as if started in this `dir`")
 	showVersion = flag.Bool("version", false, "print version and exit")
 	showConfig  = flag.Bool("config", false, "print merged configuration and exit")
 	showPrompt  = flag.Bool("show-system-prompt", false, "print the final system prompt and exit")
@@ -47,8 +50,24 @@ func main() {
 
 	flag.Parse()
 
-	// Resolve home and cwd first. --version needs neither; --config and
-	// --show-system-prompt need cwd for the project settings.
+	// --version needs no folder and no home, so it is answered first.
+	if *showVersion {
+		fmt.Println(versionString(version, buildSettings()))
+		return
+	}
+	if err := checkArgs(flag.Args()); err != nil {
+		fmt.Fprintf(os.Stderr, "gohome: %s\n", err)
+		flag.Usage()
+		os.Exit(exitUsage)
+	}
+	// --cwd comes before anything resolves the working folder.
+	if *cwdFlag != "" {
+		if err := enterDir(*cwdFlag); err != nil {
+			fmt.Fprintf(os.Stderr, "gohome: --cwd: %s\n", err)
+			os.Exit(exitUsage)
+		}
+	}
+	// --config and --show-system-prompt need cwd for the project settings.
 	userHome, err := os.UserHomeDir()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gohome: cannot determine home directory: %v\n", err)
@@ -61,9 +80,6 @@ func main() {
 	}
 
 	switch {
-	case *showVersion:
-		fmt.Println(versionString(version, buildSettings()))
-		return
 	case *showConfig:
 		os.Exit(printConfig(userHome, cwd))
 	case *showPrompt:
@@ -82,18 +98,14 @@ func main() {
 	}
 
 	home := filepath.Join(userHome, ".gohome")
-	logFile, err := setupLogging(home)
-	if err != nil {
-		// Non-fatal: fall back to stderr and continue.
-		fmt.Fprintf(os.Stderr, "gohome: logging setup failed: %v (continuing without file log)\n", err)
-	}
-	slog.Info("gohome started", "cwd", cwd, "home", home, "yolo", *yolo, "auto", *auto, "resume", *resume)
+	logFile := initLogging(home, *silent, os.Stderr)
+	slog.Info("gohome started", "cwd", cwd, "home", home, "yolo", *yolo, "auto", *auto, "resume", *resume, "session", *sessionID)
 
 	a, err := newApp(appOptions{
 		userHome:  userHome,
 		cwd:       cwd,
 		modelFlag: *modelFlag,
-		resume:    *resume,
+		open:      openOptions{resume: *resume, id: *sessionID, silent: *silent},
 		headless:  *prompt != "",
 		logFile:   logFile,
 	})
@@ -125,6 +137,50 @@ func main() {
 	os.Exit(code)
 }
 
+// checkArgs rejects positional arguments: gohome takes only flags.
+func checkArgs(args []string) error {
+	if len(args) > 0 {
+		return fmt.Errorf("unexpected argument %q (gohome takes flags only; use --prompt for a prompt)", args[0])
+	}
+	return nil
+}
+
+// enterDir makes dir the working folder for --cwd.
+func enterDir(dir string) error {
+	st, err := os.Stat(dir)
+	if err != nil {
+		return err
+	}
+	if !st.IsDir() {
+		return fmt.Errorf("%s is not a folder", dir)
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	if err := os.Chdir(abs); err != nil {
+		return err
+	}
+	// A shell's cd sets PWD, and os.Getwd returns it when it names the
+	// same folder. This keeps a symlinked path as it was typed, so sessions
+	// are keyed under the same folder as when gohome is started there.
+	return os.Setenv("PWD", abs)
+}
+
+// initLogging sets up the file log. If that fails it discards log output
+// and, unless silent, warns once on stderr. It returns the log file, or nil.
+func initLogging(home string, silent bool, stderr io.Writer) *os.File {
+	f, err := setupLogging(home)
+	if err != nil {
+		slog.SetDefault(slog.New(slog.DiscardHandler))
+		if !silent {
+			_, _ = fmt.Fprintf(stderr, "gohome: logging setup failed: %v (continuing without file log)\n", err)
+		}
+		return nil
+	}
+	return f
+}
+
 // checkFlags rejects flag combinations that do not work together and
 // returns the headless approval policy ("" without --prompt).
 func checkFlags() (headless.Policy, error) {
@@ -139,6 +195,8 @@ func checkFlags() (headless.Policy, error) {
 		return "", err
 	}
 	switch {
+	case *resume && *sessionID != "":
+		return "", errors.New("--resume and --session cannot be used together")
 	case *verbose && *prompt == "":
 		return "", errors.New("--verbose requires --prompt")
 	case *prompt == "-" && !*verbose:

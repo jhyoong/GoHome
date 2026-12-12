@@ -61,6 +61,24 @@ func TestBuildOpenAIBody(t *testing.T) {
 				toolsJSON + `"max_tokens":1024,` + tail,
 		},
 		{
+			// The OpenAI wire has no error flag, so an error result says so in
+			// its text.
+			name: "error tool result starts with Error",
+			req: common.Request{
+				Model: "m", MaxTokens: 10,
+				Messages: []common.Message{
+					userMsg("read it"),
+					assistantMsg(toolUse("call_01", "/nope")),
+					{Role: common.RoleTool, Content: []common.Block{
+						{Kind: common.BlockToolResult, ToolUseID: "call_01", ResultText: "read: cannot open", IsError: true},
+					}},
+				},
+			},
+			want: `{"model":"m","messages":[{"role":"user","content":"read it"},` +
+				`{"role":"assistant","content":null,"tool_calls":[{"id":"call_01","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"/nope\"}"}}]},` +
+				`{"role":"tool","tool_call_id":"call_01","content":"Error: read: cannot open"}],"max_tokens":10,` + tail,
+		},
+		{
 			name: "no system and no tools are omitted",
 			req:  common.Request{Model: "gpt-4o", Messages: []common.Message{userMsg("hi")}, MaxTokens: 100},
 			want: `{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}],"max_tokens":100,` + tail,

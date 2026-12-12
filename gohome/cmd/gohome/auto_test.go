@@ -15,20 +15,20 @@ import (
 func TestClassifierClientDefaultUsesState(t *testing.T) {
 	a := &llmtest.Client{}
 	state := agent.NewSessionState(session.NewSession("s", "/r", "m1", "c1"), nil, a)
-	state.SetModelSettings(agent.ModelSettings{Name: "m1"})
+	state.SetModelSettings(agent.ModelSettings{Name: "m1", ConfigName: "c1"})
 
 	fn, err := classifierClient(config.Settings{}, state)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c, name := fn(); c != a || name != "m1" {
-		t.Errorf("got %v %q", c, name)
+	if c, model, cfg := fn(); c != a || model != "m1" || cfg != "c1" {
+		t.Errorf("got %v %q %q", c, model, cfg)
 	}
 
 	b := &llmtest.Client{}
-	state.SetClientAndModel(b, agent.ModelSettings{Name: "m2"})
-	if c, name := fn(); c != b || name != "m2" {
-		t.Errorf("after switch: got %v %q", c, name)
+	state.SetClientAndModel(b, agent.ModelSettings{Name: "m2", ConfigName: "c2"})
+	if c, model, cfg := fn(); c != b || model != "m2" || cfg != "c2" {
+		t.Errorf("after switch: got %v %q %q", c, model, cfg)
 	}
 }
 
@@ -69,8 +69,8 @@ func TestClassifierClientOverrides(t *testing.T) {
 				t.Fatal(err)
 			}
 			// The override builds its own client, not the main one.
-			if cl, name := fn(); cl == nil || cl == common.Client(main) || name != "small" {
-				t.Errorf("got %v %q", cl, name)
+			if cl, model, cfg := fn(); cl == nil || cl == common.Client(main) || model != "small" || cfg != "fast" {
+				t.Errorf("got %v %q %q", cl, model, cfg)
 			}
 		})
 	}

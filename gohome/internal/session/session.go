@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base32"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -55,7 +56,7 @@ type Session struct {
 	dir       string // shell folder; empty means cwd
 	imageDir  string // folder for image copies
 	mu        sync.RWMutex
-	readFiles map[string]struct{}
+	readFiles map[string]fileStamp
 
 	// subagents counts subagents spawned by this session, including those
 	// recorded in its file before a resume, so child IDs never repeat.
@@ -71,7 +72,7 @@ func NewSession(id, cwd, model, modelConfig string) *Session {
 		Model:       model,
 		ModelConfig: modelConfig,
 		StartedAt:   time.Now().UTC(),
-		readFiles:   make(map[string]struct{}),
+		readFiles:   make(map[string]fileStamp),
 	}
 }
 
@@ -120,13 +121,30 @@ func normalizeReadPath(path string) string {
 	return abs
 }
 
-// MarkRead records that path has been read in this session.
+// fileStamp is the modification time and size a file had when it was read.
+// A file that could not be inspected gets the zero value.
+type fileStamp struct {
+	modTime time.Time
+	size    int64
+}
+
+func stampOf(path string) (fileStamp, bool) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return fileStamp{}, false
+	}
+	return fileStamp{modTime: info.ModTime(), size: info.Size()}, true
+}
+
+// MarkRead records that path has been read in this session, with the
+// file's modification time and size as they are now.
 // Safe for concurrent use.
 func (s *Session) MarkRead(path string) {
 	key := normalizeReadPath(path)
+	stamp, _ := stampOf(path)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.readFiles[key] = struct{}{}
+	s.readFiles[key] = stamp
 }
 
 // HasRead reports whether path was previously marked as read.
@@ -137,6 +155,22 @@ func (s *Session) HasRead(path string) bool {
 	defer s.mu.RUnlock()
 	_, ok := s.readFiles[key]
 	return ok
+}
+
+// ChangedSinceRead reports whether the file at path has a different
+// modification time or size than when it was last marked as read. It is
+// false for a path that was never marked or that cannot be inspected now.
+// Safe for concurrent use.
+func (s *Session) ChangedSinceRead(path string) bool {
+	key := normalizeReadPath(path)
+	s.mu.RLock()
+	was, ok := s.readFiles[key]
+	s.mu.RUnlock()
+	if !ok {
+		return false
+	}
+	now, ok := stampOf(path)
+	return ok && (!now.modTime.Equal(was.modTime) || now.size != was.size)
 }
 
 // NextSubagentID returns a new child session ID of the form

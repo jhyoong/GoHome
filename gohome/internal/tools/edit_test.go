@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -191,6 +192,23 @@ func TestEdit_CRLFRetryRespectsUniqueness(t *testing.T) {
 	}
 }
 
+func TestEdit_CRLFRetryNewStringWithCRLF(t *testing.T) {
+	path := mustWriteTemp(t, "a\r\nb\r\n")
+
+	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
+		"path":       path,
+		"old_string": "a\nb",
+		"new_string": "x\r\ny",
+	})
+	if res.IsError {
+		t.Fatalf("unexpected IsError: %s", res.Content)
+	}
+	got, _ := os.ReadFile(path)
+	if want := "x\r\ny\r\n"; string(got) != want {
+		t.Errorf("got %q, want %q", string(got), want)
+	}
+}
+
 func TestEdit_LFFileUnaffected(t *testing.T) {
 	path := mustWriteTemp(t, "line1\nline2\nline3\n")
 
@@ -207,5 +225,105 @@ func TestEdit_LFFileUnaffected(t *testing.T) {
 	want := "first\nsecond\nline3\n"
 	if string(got) != want {
 		t.Errorf("got %q, want %q", string(got), want)
+	}
+}
+
+func TestEdit_RefusesFileChangedSinceRead(t *testing.T) {
+	path := mustWriteTemp(t, "hello world\n")
+	ctx, sess := makeSessionCtx()
+	sess.MarkRead(path)
+
+	if err := os.WriteFile(path, []byte("hello there, longer\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res := runTool(t, ctx, &EditTool{}, map[string]any{
+		"path": path, "old_string": "hello", "new_string": "bye",
+	})
+	if !res.IsError || !strings.Contains(res.Content, "changed since it was read") ||
+		!strings.Contains(res.Content, "read it again") {
+		t.Fatalf("expected a changed-since-read error, got %+v", res)
+	}
+	got, _ := os.ReadFile(path)
+	if string(got) != "hello there, longer\n" {
+		t.Errorf("file was modified: %q", got)
+	}
+
+	sess.MarkRead(path)
+	res = runTool(t, ctx, &EditTool{}, map[string]any{
+		"path": path, "old_string": "hello", "new_string": "bye",
+	})
+	if res.IsError {
+		t.Fatalf("edit after a new read failed: %s", res.Content)
+	}
+}
+
+func TestEdit_SecondEditWithoutReadWorks(t *testing.T) {
+	path := mustWriteTemp(t, "one two three\n")
+	ctx, sess := makeSessionCtx()
+	sess.MarkRead(path)
+
+	for _, pair := range [][2]string{{"one", "1"}, {"two", "2"}} {
+		res := runTool(t, ctx, &EditTool{}, map[string]any{
+			"path": path, "old_string": pair[0], "new_string": pair[1],
+		})
+		if res.IsError {
+			t.Fatalf("edit %q failed: %s", pair[0], res.Content)
+		}
+	}
+	got, _ := os.ReadFile(path)
+	if string(got) != "1 2 three\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestEdit_KeepsModeAndLeavesNoTempFile(t *testing.T) {
+	path := mustWriteTemp(t, "hello\n")
+	if err := os.Chmod(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
+		"path": path, "old_string": "hello", "new_string": "bye",
+	})
+	if res.IsError {
+		t.Fatalf("unexpected IsError: %s", res.Content)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Windows keeps only the read-only bit, so check the mode elsewhere.
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o755 {
+		t.Errorf("mode = %v, want 0755", info.Mode().Perm())
+	}
+	entries, _ := os.ReadDir(filepath.Dir(path))
+	if len(entries) != 1 {
+		t.Errorf("expected only the edited file in the folder, got %d entries", len(entries))
+	}
+}
+
+func TestEdit_WritesThroughSymlink(t *testing.T) {
+	skipOnWindows(t)
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target.txt")
+	link := filepath.Join(dir, "link.txt")
+	if err := os.WriteFile(target, []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("target.txt", link); err != nil {
+		t.Fatal(err)
+	}
+	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
+		"path": link, "old_string": "hello", "new_string": "bye",
+	})
+	if res.IsError {
+		t.Fatalf("unexpected IsError: %s", res.Content)
+	}
+	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("link is no longer a symlink: %v, %v", info, err)
+	}
+	got, _ := os.ReadFile(target)
+	if string(got) != "bye\n" {
+		t.Errorf("target = %q, want %q", got, "bye\n")
 	}
 }

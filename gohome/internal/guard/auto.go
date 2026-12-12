@@ -40,10 +40,12 @@ func (g *Guard) SetClassifier(c Classifier) {
 // every tool call without consulting the whitelist or frontend. Enabling it
 // disables auto mode. Safe for concurrent use.
 func (g *Guard) SetYolo(v bool) {
+	// Store yolo first, so a classifier answer between the two stores sees
+	// yolo on.
+	g.yolo.Store(v)
 	if v {
 		g.auto.Store(false)
 	}
-	g.yolo.Store(v)
 }
 
 // SetAuto enables or disables auto mode. Enabling it disables yolo mode.

@@ -15,6 +15,13 @@ var ansiEscape = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]|\x1b\][^\x1b]*\x1b\\`
 // sgrSequence matches only SGR (Select Graphic Rendition) sequences, i.e. colour/style codes.
 var sgrSequence = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
+// osc8Sequence matches an OSC 8 hyperlink sequence ended by ST. Group 1 is the
+// link target: empty for the closing sequence.
+var osc8Sequence = regexp.MustCompile(`\x1b\]8;[^;\x1b]*;([^\x1b]*)\x1b\\`)
+
+// osc8Close ends an open OSC 8 link.
+const osc8Close = "\x1b]8;;\x1b\\"
+
 // StripAnsi removes all ANSI escape sequences from s.
 func StripAnsi(s string) string {
 	return ansiEscape.ReplaceAllString(s, "")
@@ -29,7 +36,8 @@ func VisualWidth(s string) int {
 
 // TruncateText truncates s so that its visual width does not exceed maxWidth
 // display columns. ANSI escape sequences are preserved; if an SGR sequence was
-// active at the truncation point an ANSI reset (\x1b[0m) is appended.
+// active at the truncation point an ANSI reset (\x1b[0m) is appended, and an
+// open OSC 8 link is closed.
 func TruncateText(s string, maxWidth int) string {
 	if maxWidth <= 0 || s == "" {
 		return ""
@@ -40,7 +48,7 @@ func TruncateText(s string, maxWidth int) string {
 
 	var out strings.Builder
 	col := 0
-	sgrActive := false
+	var state sgrState
 	i := 0
 
 	for i < len(s) {
@@ -49,13 +57,7 @@ func TruncateText(s string, maxWidth int) string {
 			if loc != nil && loc[0] == 0 {
 				seq := s[i : i+loc[1]]
 				out.WriteString(seq)
-				if sgrSequence.MatchString(seq) {
-					if seq == "\x1b[0m" || seq == "\x1b[m" {
-						sgrActive = false
-					} else {
-						sgrActive = true
-					}
-				}
+				state.applyAll(seq)
 				i += loc[1]
 				continue
 			}
@@ -72,9 +74,7 @@ func TruncateText(s string, maxWidth int) string {
 		i += len(s[i:]) - len(rest)
 	}
 
-	if sgrActive {
-		out.WriteString("\x1b[0m")
-	}
+	out.WriteString(state.end())
 	return out.String()
 }
 
@@ -111,12 +111,16 @@ func HardWrapText(s string, maxWidth int) []string {
 	var lines []string
 	var state sgrState
 	for _, seg := range strings.Split(s, "\n") {
-		prefix := state.seq()
+		prefix := state.start()
 		rest := seg
 		for {
 			if VisualWidth(rest) <= maxWidth {
 				state.applyAll(rest)
-				lines = append(lines, prefix+rest)
+				line := prefix + rest
+				if state.link != "" {
+					line += osc8Close
+				}
+				lines = append(lines, line)
 				break
 			}
 			chunk, next := takeWidth(rest, maxWidth)
@@ -131,14 +135,12 @@ func HardWrapText(s string, maxWidth int) []string {
 			}
 			state.applyAll(chunk)
 			line := prefix + chunk
-			if state.active() {
-				line += ansiReset
-			}
+			line += state.end()
 			lines = append(lines, line)
 			if next == "" {
 				break
 			}
-			prefix = state.seq()
+			prefix = state.start()
 			rest = next
 		}
 	}
@@ -212,17 +214,15 @@ func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState)
 	// flushLine ends the current line (resetting any active SGR) and starts a
 	// new one with the active SGR state re-emitted.
 	flushLine := func() {
-		if state.active() {
-			currentLine.WriteString(ansiReset)
-		}
+		currentLine.WriteString(state.end())
 		lines = append(lines, currentLine.String())
 		currentLine.Reset()
 		currentWidth = 0
-		currentLine.WriteString(state.seq())
+		currentLine.WriteString(state.start())
 	}
 
 	// If we have an initial SGR, emit it at the start of the first line.
-	currentLine.WriteString(state.seq())
+	currentLine.WriteString(state.start())
 
 	// Spaces are held back until the next word: they are written only when
 	// that word stays on the same line, so lines never end in a space at a
@@ -313,21 +313,53 @@ func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState)
 	if state.active() && len(StripAnsi(currentLine.String())) > 0 {
 		currentLine.WriteString(ansiReset)
 	}
+	if state.link != "" {
+		currentLine.WriteString(osc8Close)
+	}
 	lines = append(lines, currentLine.String())
 
 	return lines, state
 }
 
 // sgrState is the combined SGR state built up by a run of SGR sequences.
-// fg and bg hold the raw colour parameters (e.g. "31" or "38;5;12").
+// fg and bg hold the raw colour parameters (e.g. "31" or "38;5;12"). link is
+// the target of the open OSC 8 hyperlink, empty when none is open. It is kept
+// apart from the SGR attributes: a reset does not close a link.
 type sgrState struct {
 	bold, dim, italic, underline, reverse bool
 	fg, bg                                string
+	link                                  string
 }
 
-// active reports whether any attribute is set.
+// active reports whether any SGR attribute is set.
 func (s sgrState) active() bool {
+	s.link = ""
 	return s != sgrState{}
+}
+
+// start returns the sequences that recreate the state at the start of a line:
+// the SGR attributes and the open link, if any.
+func (s sgrState) start() string {
+	out := s.seq()
+	if s.link != "" {
+		out += "\x1b]8;;" + s.link + "\x1b\\"
+	}
+	return out
+}
+
+// end returns the sequences that close the state at the end of a line: a
+// reset when an SGR attribute is set, and a link close when a link is open.
+// No line may end with a link still open, or the terminal renderer carries it
+// into the cells that follow.
+func (s sgrState) end() string {
+	out := ""
+	if s.active() {
+		out = ansiReset
+	}
+	if s.link != "" {
+		out += osc8Close
+	}
+	return out
 }
 
 // seq returns a single SGR sequence that recreates the state, or "" when
@@ -354,10 +386,14 @@ func (s sgrState) seq() string {
 	return "\x1b[" + strings.Join(codes, ";") + "m"
 }
 
-// applyAll applies every SGR sequence found in text to the state.
+// applyAll applies every SGR sequence and OSC 8 link found in text to the
+// state. The last link sequence decides whether a link is open.
 func (s *sgrState) applyAll(text string) {
 	for _, m := range sgrSequence.FindAllString(text, -1) {
 		s.apply(m)
+	}
+	if m := osc8Sequence.FindAllStringSubmatch(text, -1); len(m) > 0 {
+		s.link = m[len(m)-1][1]
 	}
 }
 

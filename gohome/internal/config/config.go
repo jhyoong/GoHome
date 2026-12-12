@@ -385,6 +385,13 @@ func load(globalPath, projectPath string) (Settings, layer, layer, error) {
 // merge lays the project layer over the global layer, then decodes and checks
 // the result. The names are used in errors.
 func merge(global layer, globalName string, project layer, projectName string) (Settings, error) {
+	return mergeLayers(global, globalName, project, projectName, true)
+}
+
+// mergeLayers is merge. With checkAutoModel false it does not check that
+// autoMode.model names a model config: a project file may name a model that
+// only the global file has, so that name is valid only after the merge.
+func mergeLayers(global layer, globalName string, project layer, projectName string, checkAutoModel bool) (Settings, error) {
 	data, err := json.Marshal(mergeObjects(global, project))
 	if err != nil {
 		return Settings{}, err
@@ -397,16 +404,16 @@ func merge(global layer, globalName string, project layer, projectName string) (
 	if s.ModelConfig == nil {
 		s.ModelConfig = make(map[string]ModelConfig)
 	}
-	if err := s.validate(); err != nil {
+	if err := s.validate(checkAutoModel); err != nil {
 		return Settings{}, err
 	}
 	return s, nil
 }
 
-// validate checks the merged settings: every model config needs a
+// validate checks the merged settings (see mergeLayers for checkAutoModel): every model config needs a
 // contextWindow, autoCompactMode must be a known mode, and the retry,
 // timeout and autoMode limits must be valid.
-func (s Settings) validate() error {
+func (s Settings) validate(checkAutoModel bool) error {
 	for _, name := range slices.Sorted(maps.Keys(s.ModelConfig)) {
 		mc := s.ModelConfig[name]
 		if mc.ContextWindow <= 0 {
@@ -435,6 +442,11 @@ func (s Settings) validate() error {
 		return fmt.Errorf("autoMode.maxClassifierRetries %d is not valid (use 0 or more)", n)
 	}
 	if s.AutoMode != nil {
+		if m := s.AutoMode.Model; m != "" && checkAutoModel {
+			if _, ok := s.ModelConfig[m]; !ok {
+				return fmt.Errorf("autoMode.model %q is not a model config", m)
+			}
+		}
 		for _, f := range []struct {
 			field string
 			v     int

@@ -19,9 +19,10 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// ClientFunc returns the client and the model name to use for one request.
-// It is called on every request, so a /model switch is picked up.
-type ClientFunc func() (common.Client, string)
+// ClientFunc returns the client and the model name to use for one request,
+// and the name of the model config they come from (it may be empty). It is
+// called on every request, so a /model switch is picked up.
+type ClientFunc func() (client common.Client, model, config string)
 
 // Options are the classifier request limits.
 type Options struct {
@@ -60,12 +61,17 @@ func New(get ClientFunc, cwd string, opts Options) *Classifier {
 
 // Classify sends the tool call to the model and parses its verdict. Any
 // failure returns an error; it never returns a safe verdict on failure.
-// Errors are short and say which model failed and, for a timeout, which
-// setting to raise: they are shown on the approval prompt.
+// Errors are short and say which model failed, as "<config> (<model>)", and,
+// for a timeout, which setting to raise: they are shown on the approval
+// prompt.
 func (c *Classifier) Classify(ctx context.Context, tool string, input json.RawMessage) (guard.Verdict, error) {
-	client, model := c.get()
+	client, model, config := c.get()
 	if client == nil {
 		return guard.Verdict{}, errors.New("no model client")
+	}
+	name := model
+	if config != "" {
+		name = config + " (" + model + ")"
 	}
 	start := time.Now()
 	reqCtx, cancel := context.WithTimeout(ctx, c.opts.Timeout)
@@ -74,14 +80,14 @@ func (c *Classifier) Classify(ctx context.Context, tool string, input json.RawMe
 	if err == nil {
 		return v, nil
 	}
-	slog.Debug("autoclass error", "model", model, "error", err.Error())
+	slog.Debug("autoclass error", "model", name, "error", err.Error())
 	if ctx.Err() != nil {
 		return guard.Verdict{}, err
 	}
 	if errors.Is(reqCtx.Err(), context.DeadlineExceeded) {
-		return guard.Verdict{}, fmt.Errorf("no answer from %s within %s; raise autoMode.timeoutMs", model, c.opts.Timeout)
+		return guard.Verdict{}, fmt.Errorf("no answer from %s within %s; raise autoMode.timeoutMs", name, c.opts.Timeout)
 	}
-	return guard.Verdict{}, fmt.Errorf("%s failed after %s: %w", model, time.Since(start).Round(100*time.Millisecond), err)
+	return guard.Verdict{}, fmt.Errorf("%s failed after %s: %w", name, time.Since(start).Round(100*time.Millisecond), err)
 }
 
 // classify sends one classifier request on ctx and parses the reply.

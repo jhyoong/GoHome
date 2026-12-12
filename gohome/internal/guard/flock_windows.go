@@ -2,11 +2,22 @@
 
 package guard
 
-import "os"
+import (
+	"os"
 
-// lockFile and unlockFile are no-ops on Windows.
-// The in-process sync.Mutex in Whitelist covers the single-process case.
-// Cross-process file locking on Windows (LockFileEx) is left for future work.
+	"golang.org/x/sys/windows"
+)
 
-func lockFile(_ *os.File) error   { return nil }
-func unlockFile(_ *os.File) error { return nil }
+// lockFile takes an exclusive lock on 1 byte at offset 0. That is enough
+// because every gohome process locks the same byte, and it waits until another
+// process releases it. Windows byte-range locks are mandatory, so another
+// reader of the file can get a lock violation while a save holds the lock.
+func lockFile(f *os.File) error {
+	ol := new(windows.Overlapped)
+	return windows.LockFileEx(windows.Handle(f.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, ol)
+}
+
+func unlockFile(f *os.File) error {
+	ol := new(windows.Overlapped)
+	return windows.UnlockFileEx(windows.Handle(f.Fd()), 0, 1, 0, ol)
+}

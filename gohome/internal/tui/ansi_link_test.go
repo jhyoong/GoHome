@@ -1,0 +1,94 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+)
+
+// linkOpenAtEnd reports whether an OSC 8 link is still open at the end of line.
+func linkOpenAtEnd(line string) bool {
+	var s sgrState
+	s.applyAll(line)
+	return s.link != ""
+}
+
+const testLink = "\x1b]8;;https://example.com/a\x1b\\"
+
+func TestWrapTextClosesLinkAtEveryLineEnd(t *testing.T) {
+	text := "see " + testLink + ansiCyan + "alpha beta gamma delta epsilon zeta" + ansiReset + osc8Close + " done"
+	lines := WrapText(text, 12)
+	if len(lines) < 3 {
+		t.Fatalf("want a wrapped link, got %q", lines)
+	}
+	inLink := 0
+	for i, l := range lines {
+		if linkOpenAtEnd(l) {
+			t.Errorf("line %d ends with a link open: %q", i, l)
+		}
+		if strings.Contains(l, "https://example.com/a") {
+			inLink++
+		}
+	}
+	if inLink < 3 {
+		t.Errorf("link not reopened on continuation lines: %q", lines)
+	}
+}
+
+func TestWrapTextLinkAcrossNewline(t *testing.T) {
+	lines := WrapText(testLink+"one\ntwo"+osc8Close, 20)
+	for i, l := range lines {
+		if linkOpenAtEnd(l) {
+			t.Errorf("line %d ends with a link open: %q", i, l)
+		}
+	}
+	if !strings.Contains(lines[1], "https://example.com/a") {
+		t.Errorf("second line lost the link: %q", lines[1])
+	}
+}
+
+func TestHardWrapTextClosesLinkAtEveryLineEnd(t *testing.T) {
+	lines := HardWrapText(testLink+"abcdefghijklmnopqrstuvwxyz\nsecond"+osc8Close, 10)
+	if len(lines) < 4 {
+		t.Fatalf("want several lines, got %q", lines)
+	}
+	for i, l := range lines {
+		if linkOpenAtEnd(l) {
+			t.Errorf("line %d ends with a link open: %q", i, l)
+		}
+	}
+}
+
+func TestTruncateTextClosesOpenLink(t *testing.T) {
+	got := TruncateText("ab "+testLink+ansiCyan+"link text that is long"+ansiReset+osc8Close, 10)
+	if linkOpenAtEnd(got) {
+		t.Errorf("truncated line ends with a link open: %q", got)
+	}
+	if !strings.HasSuffix(got, osc8Close) {
+		t.Errorf("want link close at the end, got %q", got)
+	}
+	whole := "ab " + testLink + "x" + osc8Close
+	if got := TruncateText(whole, 10); got != whole {
+		t.Errorf("fitting text changed: %q", got)
+	}
+}
+
+// A link must not run past a line cut off by the viewport at the top or the
+// bottom of the chat.
+func TestChatViewportCutKeepsLinksClosed(t *testing.T) {
+	md := "Intro [a long link text that wraps over several lines](https://example.com/x) outro."
+	tl := []TimelineEntry{{Kind: KindAssistant, Text: md}}
+	full := (&ChatComponent{timeline: &tl, autoScroll: true, maxHeight: 100, cursor: -1}).Render(24)
+	if len(full) < 3 {
+		t.Fatalf("want a wrapped entry, got %q", full)
+	}
+	for h := 1; h < len(full); h++ {
+		for top := 0; top+h <= len(full); top++ {
+			c := &ChatComponent{timeline: &tl, maxHeight: h, cursor: -1, scrollTop: top}
+			for i, l := range c.Render(24) {
+				if linkOpenAtEnd(l) {
+					t.Fatalf("height %d top %d line %d ends with a link open: %q", h, top, i, l)
+				}
+			}
+		}
+	}
+}

@@ -325,3 +325,20 @@ func TestFileSearchPopup_Render_SanitizesPath(t *testing.T) {
 		t.Errorf("SelectedPath = %q, want %q", got, path)
 	}
 }
+
+// Results with the same score and path length come in path order, whatever
+// order the paths arrive in.
+func TestScoreResultsTieBreaksByPath(t *testing.T) {
+	a := []string{"d/x.go", "b/x.go", "c/x.go", "a/x.go"}
+	b := []string{"a/x.go", "c/x.go", "b/x.go", "d/x.go"}
+	want := []string{"a/x.go", "b/x.go", "c/x.go", "d/x.go"}
+	for _, paths := range [][]string{a, b} {
+		var got []string
+		for _, r := range scoreResults("x", paths) {
+			got = append(got, r.Path)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("order = %q, want %q", got, want)
+		}
+	}
+}

@@ -30,14 +30,15 @@ func setupClassifier(g *guard.Guard, settings config.Settings, state *agent.Sess
 // it builds a client for that model config once.
 func classifierClient(settings config.Settings, state *agent.SessionState) (autoclass.ClientFunc, error) {
 	if settings.AutoMode == nil || settings.AutoMode.Model == "" {
-		return func() (common.Client, string) {
+		return func() (common.Client, string, string) {
 			client, ms := state.ClientAndModel()
-			return client, ms.Name
+			return client, ms.Name, ms.ConfigName
 		}, nil
 	}
 	client, mc, err := newClient(settings, settings.AutoMode.Model)
 	if err != nil {
 		return nil, fmt.Errorf("autoMode.model: %w", err)
 	}
-	return func() (common.Client, string) { return client, mc.ModelName }, nil
+	name := settings.AutoMode.Model
+	return func() (common.Client, string, string) { return client, mc.ModelName, name }, nil
 }

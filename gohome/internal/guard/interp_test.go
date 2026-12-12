@@ -22,6 +22,28 @@ func TestValidatePatternRefused(t *testing.T) {
 	}
 }
 
+// A partly known command word names every program it could match, in the
+// same order on every run.
+func TestValidatePatternPartialWordNamesAllMatches(t *testing.T) {
+	first := ""
+	for range 50 {
+		_, err := ValidatePattern(`^p\S`)
+		if err == nil {
+			t.Fatal("want error")
+		}
+		if first == "" {
+			first = err.Error()
+		}
+		if err.Error() != first {
+			t.Fatalf("message changed between runs:\n%s\n%s", first, err.Error())
+		}
+	}
+	want := "perl, php, powershell, pwsh, python, python3"
+	if !strings.Contains(first, want) {
+		t.Errorf("message %q does not name %q", first, want)
+	}
+}
+
 func TestValidatePatternWarns(t *testing.T) {
 	for _, p := range []string{"^python -m pytest", "^bash scripts/build.sh", "^timeout 5 go test", "^env FOO=1 go test", "^node scripts/x.js", "^time go test"} {
 		w, err := ValidatePattern(p)
@@ -79,6 +101,11 @@ func TestAllowsMatchTimeChecks(t *testing.T) {
 		"git --config-env a=b log":   false,
 		"git -C x -c core.pager=x l": false,
 		"git log -c":                 true,
+		"git --exec-path=/tmp/x log": false,
+		"git --exec-path log":        false,
+		"git log --output=out":       false,
+		"git log --output out":       false,
+		"git diff --output=out":      false,
 		"find . -okdir x":            false,
 		"find . -fprint0 o":          false,
 		"find . -fprintf o x":        false,
@@ -340,5 +367,32 @@ func TestUnquotedBracesAndBrackets(t *testing.T) {
 	}
 	if got := Suggest("shell", shellInput("git log --format='{%H}'")); got != "^git log" {
 		t.Errorf("quoted brace suggestion = %q, want ^git log", got)
+	}
+}
+
+// An unquoted * or ? expands in bash (for example "-del*" to "-delete"), so
+// such commands are never whitelisted. Quoted and escaped forms stay allowed.
+func TestUnquotedGlobsRefused(t *testing.T) {
+	wl, _ := Compile(WhitelistFile{Shell: []string{"^find ", "^echo"}}, WhitelistFile{}, "")
+	for cmd, want := range map[string]bool{
+		"find . -delet?":                            false,
+		"find . -del*":                              false,
+		"find . -name *.go":                         false,
+		"find . -name '*.go'":                       true,
+		`find . -name "*.go"`:                       true,
+		`find . -name \*.go`:                        true,
+		`echo "a?" '*' \?`:                          true,
+		`echo "a\"" *`:                              false,
+		`echo "a\"*"`:                               true,
+		`find "${X#'"'}." -del* "${X#'"'}-print"`:   false,
+		`find "${X#'"'}." -delete "${X#'"'}-print"`: false,
+		`echo "${HOME}"`:                            false,
+	} {
+		if got := wl.Allows("shell", shellInput(cmd)); got != want {
+			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
+		}
+	}
+	if got := Suggest("shell", shellInput("find . -del*")); got != "" {
+		t.Errorf("Suggest for a glob = %q, want empty", got)
 	}
 }

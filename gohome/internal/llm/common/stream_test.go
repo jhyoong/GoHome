@@ -3,11 +3,13 @@ package common
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -21,8 +23,9 @@ func TestStreamRequest_HappyPath(t *testing.T) {
 	defer srv.Close()
 
 	pump := func(_ context.Context, _ io.Reader) <-chan StreamEvent {
-		ch := make(chan StreamEvent, 1)
+		ch := make(chan StreamEvent, 2)
 		ch <- StreamEvent{Kind: EventTextDelta, TextDelta: "hello"}
+		ch <- StreamEvent{Kind: EventTurnDone}
 		close(ch)
 		return ch
 	}
@@ -42,7 +45,7 @@ func TestStreamRequest_HappyPath(t *testing.T) {
 	for e := range ch {
 		got = append(got, e)
 	}
-	if len(got) != 1 || got[0].Kind != EventTextDelta || got[0].TextDelta != "hello" {
+	if len(got) != 2 || got[0].Kind != EventTextDelta || got[0].TextDelta != "hello" || got[1].Kind != EventTurnDone {
 		t.Errorf("unexpected events: %+v", got)
 	}
 }
@@ -109,9 +112,9 @@ func TestStreamRequest_ContextCancel(t *testing.T) {
 }
 
 // readAllPump reads the body to the end and emits one error event if the
-// read fails, or one text event with the body otherwise.
+// read fails, or one text event with the body and EventTurnDone otherwise.
 func readAllPump(_ context.Context, body io.Reader) <-chan StreamEvent {
-	ch := make(chan StreamEvent, 1)
+	ch := make(chan StreamEvent, 2)
 	go func() {
 		defer close(ch)
 		b, err := io.ReadAll(body)
@@ -120,6 +123,7 @@ func readAllPump(_ context.Context, body io.Reader) <-chan StreamEvent {
 			return
 		}
 		ch <- StreamEvent{Kind: EventTextDelta, TextDelta: string(b)}
+		ch <- StreamEvent{Kind: EventTurnDone}
 	}()
 	return ch
 }
@@ -201,8 +205,8 @@ func TestStreamRequest_IdleTimerResetByData(t *testing.T) {
 	for e := range ch {
 		got = append(got, e)
 	}
-	if len(got) != 1 || got[0].Kind != EventTextDelta || got[0].TextDelta != "xxxxx" {
-		t.Errorf("events: got %+v, want text xxxxx", got)
+	if len(got) != 2 || got[0].Kind != EventTextDelta || got[0].TextDelta != "xxxxx" || got[1].Kind != EventTurnDone {
+		t.Errorf("events: got %+v, want text xxxxx and turn done", got)
 	}
 }
 
@@ -306,7 +310,7 @@ func TestStreamRequest_SlowConsumerNotIdle(t *testing.T) {
 	defer srv.Close()
 
 	// bytePump emits one event per byte, so the forwarder fills its output
-	// buffer and blocks while the consumer sleeps.
+	// buffer and blocks while the consumer sleeps. EventTurnDone ends it.
 	bytePump := func(_ context.Context, body io.Reader) <-chan StreamEvent {
 		ch := make(chan StreamEvent)
 		go func() {
@@ -320,7 +324,9 @@ func TestStreamRequest_SlowConsumerNotIdle(t *testing.T) {
 				if err != nil {
 					if !errors.Is(err, io.EOF) {
 						ch <- StreamEvent{Kind: EventError, Err: err}
+						return
 					}
+					ch <- StreamEvent{Kind: EventTurnDone}
 					return
 				}
 			}
@@ -345,10 +351,10 @@ func TestStreamRequest_SlowConsumerNotIdle(t *testing.T) {
 	for e := range ch {
 		got = append(got, e)
 	}
-	if len(got) != n {
-		t.Fatalf("got %d events, want %d; last: %+v", len(got), n, got[len(got)-1])
+	if len(got) != n+1 || got[n].Kind != EventTurnDone {
+		t.Fatalf("got %d events, want %d text events and turn done; last: %+v", len(got), n, got[len(got)-1])
 	}
-	for _, e := range got {
+	for _, e := range got[:n] {
 		if e.Kind != EventTextDelta {
 			t.Fatalf("unexpected event: %+v", e)
 		}
@@ -400,5 +406,272 @@ func TestIsRejected_OtherErrors(t *testing.T) {
 		if IsRejected(err) {
 			t.Errorf("IsRejected(%v) = true, want false", err)
 		}
+	}
+}
+
+// scriptedPump returns a pump that ignores the body and sends the next event
+// list in turns on each call, then closes its channel. It counts calls.
+func scriptedPump(turns [][]StreamEvent, calls *int32) func(context.Context, io.Reader) <-chan StreamEvent {
+	return func(context.Context, io.Reader) <-chan StreamEvent {
+		n := atomic.AddInt32(calls, 1)
+		var events []StreamEvent
+		if int(n) <= len(turns) {
+			events = turns[n-1]
+		}
+		ch := make(chan StreamEvent, len(events))
+		for _, e := range events {
+			ch <- e
+		}
+		close(ch)
+		return ch
+	}
+}
+
+// okTurn is a complete one-text stream.
+var okTurn = []StreamEvent{{Kind: EventTextDelta, TextDelta: "ok"}, {Kind: EventTurnDone, StopReason: "end_turn"}}
+
+// statusServer answers each request with the next status in statuses, and
+// 200 OK once they run out. It counts requests.
+func statusServer(t *testing.T, statuses []int, count *int32) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := atomic.AddInt32(count, 1)
+		if int(n) <= len(statuses) {
+			http.Error(w, "fail", statuses[n-1])
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// streamAll runs StreamRequest against srv with pump. It returns every
+// event, the retries reported to OnRetry, and the error from StreamRequest.
+func streamAll(ctx context.Context, srv *httptest.Server, policy RetryPolicy, pump func(context.Context, io.Reader) <-chan StreamEvent) ([]StreamEvent, []RetryInfo, error) {
+	var retries []RetryInfo
+	ch, err := StreamRequest(ctx, StreamConfig{
+		HTTPClient: &http.Client{},
+		Retry:      policy,
+		OnRetry:    func(i RetryInfo) { retries = append(retries, i) },
+		Prefix:     "test",
+	}, func() (*http.Request, error) {
+		return http.NewRequest(http.MethodPost, srv.URL, nil)
+	}, pump)
+	if err != nil {
+		return nil, retries, err
+	}
+	var got []StreamEvent
+	for e := range ch {
+		got = append(got, e)
+	}
+	return got, retries, nil
+}
+
+var errBusy = fmt.Errorf("%w: busy", ErrOverloaded)
+
+// TestStreamRequest_ClosedWithoutTurnDone checks that a stream that closes
+// after content but without EventTurnDone ends with ErrStreamEndedEarly.
+func TestStreamRequest_ClosedWithoutTurnDone(t *testing.T) {
+	var count, calls int32
+	srv := statusServer(t, nil, &count)
+	got, _, err := streamAll(context.Background(), srv, fixed(3, 0),
+		scriptedPump([][]StreamEvent{{{Kind: EventTextDelta, TextDelta: "partial"}}}, &calls))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Kind != EventTextDelta || got[1].Kind != EventError || !errors.Is(got[1].Err, ErrStreamEndedEarly) {
+		t.Fatalf("events = %+v, want the text and an ErrStreamEndedEarly error", got)
+	}
+	if n := atomic.LoadInt32(&count); n != 1 {
+		t.Errorf("requests = %d, want 1 (content was sent, so no retry)", n)
+	}
+}
+
+// TestStreamRequest_EarlyFailureRetried checks that a retryable stream
+// failure before the first event sends the request again, reports the retry,
+// and that the caller sees only the second stream.
+func TestStreamRequest_EarlyFailureRetried(t *testing.T) {
+	cases := []struct {
+		name  string
+		first []StreamEvent
+		want  error
+	}{
+		{"closed with no events", []StreamEvent{}, ErrStreamEndedEarly},
+		{"ended early event", []StreamEvent{{Kind: EventError, Err: ErrStreamEndedEarly}}, ErrStreamEndedEarly},
+		{"transient error", []StreamEvent{{Kind: EventError, Err: Transient(errors.New("api_error"))}}, ErrTransient},
+		{"overloaded", []StreamEvent{{Kind: EventError, Err: errBusy}}, ErrOverloaded},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var count, calls int32
+			srv := statusServer(t, nil, &count)
+			got, retries, err := streamAll(context.Background(), srv, fixed(1, 0), scriptedPump([][]StreamEvent{tc.first, okTurn}, &calls))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 2 || got[0].TextDelta != "ok" || got[1].Kind != EventTurnDone {
+				t.Fatalf("events = %+v, want only the second stream", got)
+			}
+			if n := atomic.LoadInt32(&count); n != 2 {
+				t.Errorf("requests = %d, want 2", n)
+			}
+			if len(retries) != 1 || retries[0].Retry != 1 || retries[0].MaxRetries != 1 || !errors.Is(retries[0].Err, tc.want) {
+				t.Errorf("retries = %+v, want one retry 1/1 for %v", retries, tc.want)
+			}
+		})
+	}
+}
+
+// TestStreamRequest_StreamFailureNotRetried checks the failures that are
+// never retried: any failure after the first event, and an idle timeout
+// (ADR-010).
+func TestStreamRequest_StreamFailureNotRetried(t *testing.T) {
+	idle := fmt.Errorf("test: %w: no data received for 5m0s", ErrStreamIdle)
+	partial := StreamEvent{Kind: EventTextDelta, TextDelta: "partial"}
+	cases := []struct {
+		name  string
+		first []StreamEvent
+		want  error
+	}{
+		{"transient error after content", []StreamEvent{partial, {Kind: EventError, Err: Transient(errors.New("api_error"))}}, ErrTransient},
+		{"overloaded after content", []StreamEvent{partial, {Kind: EventError, Err: errBusy}}, ErrOverloaded},
+		{"closed after content", []StreamEvent{partial}, ErrStreamEndedEarly},
+		{"idle timeout", []StreamEvent{{Kind: EventError, Err: idle}}, ErrStreamIdle},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var count, calls int32
+			srv := statusServer(t, nil, &count)
+			got, retries, err := streamAll(context.Background(), srv, fixed(3, 0), scriptedPump([][]StreamEvent{tc.first, okTurn}, &calls))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) == 0 || got[len(got)-1].Kind != EventError || !errors.Is(got[len(got)-1].Err, tc.want) {
+				t.Fatalf("events = %+v, want the last to be a %v error", got, tc.want)
+			}
+			if n := atomic.LoadInt32(&count); n != 1 || len(retries) != 0 {
+				t.Errorf("requests = %d, retries = %d, want 1 and 0", n, len(retries))
+			}
+		})
+	}
+}
+
+func TestStreamRequest_StreamRetriesExhausted(t *testing.T) {
+	var count, calls int32
+	srv := statusServer(t, nil, &count)
+	got, _, err := streamAll(context.Background(), srv, fixed(1, 0), scriptedPump([][]StreamEvent{{}, {}, okTurn}, &calls))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !errors.Is(got[0].Err, ErrStreamEndedEarly) {
+		t.Fatalf("events = %+v, want one ErrStreamEndedEarly error", got)
+	}
+	if n := atomic.LoadInt32(&count); n != 2 {
+		t.Errorf("requests = %d, want 2", n)
+	}
+}
+
+func TestStreamRequest_StreamRetriesNoLimit(t *testing.T) {
+	turns := make([][]StreamEvent, 10)
+	for i := range turns {
+		turns[i] = []StreamEvent{{Kind: EventError, Err: errBusy}}
+	}
+	var count, calls int32
+	srv := statusServer(t, nil, &count)
+	got, _, err := streamAll(context.Background(), srv, fixed(-1, 0), scriptedPump(append(turns, okTurn), &calls))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[1].Kind != EventTurnDone {
+		t.Fatalf("events = %+v, want the ok stream", got)
+	}
+	if n := atomic.LoadInt32(&count); n != 11 {
+		t.Errorf("requests = %d, want 11", n)
+	}
+}
+
+// TestStreamRequest_HTTPAndStreamRetriesShareCount checks that HTTP retries
+// and early stream retries count against one limit and are numbered in one
+// sequence. Request 1 gets a 503, request 2 is a stream that closes early,
+// and request 3 is a complete stream.
+func TestStreamRequest_HTTPAndStreamRetriesShareCount(t *testing.T) {
+	t.Run("limit reached", func(t *testing.T) {
+		var count, calls int32
+		srv := statusServer(t, []int{http.StatusServiceUnavailable}, &count)
+		got, retries, err := streamAll(context.Background(), srv, fixed(1, 0), scriptedPump([][]StreamEvent{{}, okTurn}, &calls))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 || !errors.Is(got[0].Err, ErrStreamEndedEarly) {
+			t.Fatalf("events = %+v, want one ErrStreamEndedEarly error", got)
+		}
+		if n := atomic.LoadInt32(&count); n != 2 || len(retries) != 1 {
+			t.Errorf("requests = %d, retries = %d, want 2 and 1", n, len(retries))
+		}
+	})
+	t.Run("within limit", func(t *testing.T) {
+		var count, calls int32
+		srv := statusServer(t, []int{http.StatusServiceUnavailable}, &count)
+		got, retries, err := streamAll(context.Background(), srv, fixed(2, 0), scriptedPump([][]StreamEvent{{}, okTurn}, &calls))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 2 || got[1].Kind != EventTurnDone {
+			t.Fatalf("events = %+v, want the ok stream", got)
+		}
+		if n := atomic.LoadInt32(&count); n != 3 {
+			t.Errorf("requests = %d, want 3", n)
+		}
+		if len(retries) != 2 || retries[0].Retry != 1 || retries[1].Retry != 2 ||
+			!strings.Contains(retries[0].Err.Error(), "503") || !errors.Is(retries[1].Err, ErrStreamEndedEarly) {
+			t.Errorf("retries = %+v, want 1 (http 503) then 2 (stream ended early)", retries)
+		}
+	})
+}
+
+// TestStreamRequest_StreamRetryGetsRejected checks that a status that is not
+// retried, on a stream retry, ends the stream with that error.
+func TestStreamRequest_StreamRetryGetsRejected(t *testing.T) {
+	var count, calls int32
+	// Request 1 is a stream that closes early; request 2 gets a 400.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if atomic.AddInt32(&count, 1) == 2 {
+			http.Error(w, "bad", http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	got, _, err := streamAll(context.Background(), srv, fixed(3, 0), scriptedPump([][]StreamEvent{{}, okTurn}, &calls))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Kind != EventError || !IsRejected(got[0].Err) {
+		t.Fatalf("events = %+v, want one rejected-status error", got)
+	}
+}
+
+func TestStreamRequest_StreamRetryWaitStopsOnCancel(t *testing.T) {
+	var count, calls int32
+	srv := statusServer(t, nil, &count)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	time.AfterFunc(20*time.Millisecond, cancel)
+	done := make(chan []StreamEvent)
+	go func() {
+		got, _, _ := streamAll(ctx, srv, fixed(1, time.Hour), scriptedPump([][]StreamEvent{{}, okTurn}, &calls))
+		done <- got
+	}()
+	select {
+	case got := <-done:
+		if len(got) != 0 {
+			t.Errorf("events = %+v, want none after a cancel", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("stream did not end after a cancel during the retry wait")
+	}
+	if n := atomic.LoadInt32(&count); n != 1 {
+		t.Errorf("requests = %d, want 1", n)
 	}
 }

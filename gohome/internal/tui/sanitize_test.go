@@ -36,6 +36,10 @@ func TestSanitizeText(t *testing.T) {
 		{"two-byte ESC", "a\x1bcb", "ab"},
 		{"charset designation", "a\x1b(Bb", "ab"},
 		{"DECALN", "a\x1b#8b", "ab"},
+		{"tput sgr0", "a\x1b(B\x1b[mb", "ab"},
+		{"ESC before newline keeps it", "a\x1b\nb", "a\nb"},
+		{"ESC before multi-byte keeps it", "a\x1b\u00e9", "a\u00e9"},
+		{"intermediate then newline keeps it", "a\x1b(\nb", "a(\nb"},
 		{"C1 CSI", "a\u009b2Jb", "ab"},
 		{"C1 OSC with C1 ST", "a\u009d52;c;aGk=\u009cb", "ab"},
 		{"C1 OSC with BEL", "a\u009d0;t\x07b", "ab"},
@@ -492,5 +496,20 @@ func TestApproval_UnknownToolCutAfterShowControls(t *testing.T) {
 	}
 	if !ap.hasControls {
 		t.Error("hasControls is false, want true")
+	}
+}
+
+func TestSanitizeEditorTextDropsOnlyESC(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"X\x1bQQ Y", "XQQ Y"},
+		{"echo a\x1bb tail", "echo ab tail"},
+		{"a\x1b(Bb", "a(Bb"},
+		{"a\x1b[31mb", "ab"},
+		{"a\x1b]0;t\x07b", "ab"},
+	}
+	for _, tc := range tests {
+		if got := sanitizeEditorText(tc.in); got != tc.want {
+			t.Errorf("sanitizeEditorText(%q) = %q, want %q", tc.in, got, tc.want)
+		}
 	}
 }

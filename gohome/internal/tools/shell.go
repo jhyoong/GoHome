@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -194,6 +195,18 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage) (res Result,
 		cmd = exec.CommandContext(ctx, "/bin/sh", "-c", script)
 	}
 	detachFromTerminal(cmd)
+	// Cancel runs only when the context ends while the process is still
+	// running. Record a successful kill, so a command that finished on its
+	// own is not reported as timed out or cancelled.
+	var killed atomic.Bool
+	cancelProcess := cmd.Cancel // set by exec.CommandContext, replaced by detachFromTerminal on Unix
+	cmd.Cancel = func() error {
+		err := cancelProcess()
+		if err == nil {
+			killed.Store(true)
+		}
+		return err
+	}
 	// If a grandchild keeps the output pipe open after the shell exits or is
 	// killed, Wait returns after this delay instead of blocking.
 	cmd.WaitDelay = shellWaitDelay
@@ -235,10 +248,10 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage) (res Result,
 
 	// Distinguish timeout/cancellation from other errors. Output captured so
 	// far is kept.
-	if ctx.Err() == context.DeadlineExceeded {
+	if killed.Load() && ctx.Err() == context.DeadlineExceeded {
 		return Result{IsError: true, Content: withPartialOutput(fmt.Sprintf("shell: timed out after %dms", timeoutMs), captureBuf.String())}, nil
 	}
-	if ctx.Err() == context.Canceled {
+	if killed.Load() && ctx.Err() == context.Canceled {
 		return Result{IsError: true, Content: withPartialOutput("shell: cancelled", captureBuf.String())}, nil
 	}
 

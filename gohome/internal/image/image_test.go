@@ -228,3 +228,19 @@ func TestIsImage(t *testing.T) {
 		t.Error("missing file should not be an image")
 	}
 }
+
+func TestCheckPaths_CorruptBodyFails(t *testing.T) {
+	// A valid header with no pixel data passes DecodeConfig but not Decode.
+	src := writeFile(t, "bad.png", imagetest.HugePNG(4, 4))
+	if _, err := CheckPaths([]string{src}); err == nil {
+		t.Fatal("want error for a corrupt body")
+	}
+}
+
+func TestCheckPaths_OK(t *testing.T) {
+	src := writeFile(t, "a.png", pngBytes(t, opaqueRGBA(5, 5)))
+	out, err := CheckPaths([]string{src})
+	if err != nil || len(out) != 1 || out[0] != src {
+		t.Fatalf("out = %v, err = %v", out, err)
+	}
+}

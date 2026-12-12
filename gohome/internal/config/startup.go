@@ -55,7 +55,11 @@ func globalBroken(globalPath, projectPath string) bool {
 	if err == nil {
 		return false
 	}
-	ps, err := Load("", projectPath)
+	pl, err := readLayer(projectPath)
+	if err != nil {
+		return false
+	}
+	ps, err := mergeLayers(nil, "", pl, projectPath, false)
 	if err != nil {
 		return false
 	}

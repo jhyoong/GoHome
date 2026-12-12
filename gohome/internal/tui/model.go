@@ -41,6 +41,7 @@ type TimelineEntry struct {
 	ToolName    string
 	ToolUseID   string // LLM-assigned tool_use ID for matching results to calls
 	ToolResult  string
+	hasResult   bool // the tool result arrived, even if it is empty
 	Expanded    bool
 	Status      string // "" | "pending" | "success" | "error" (tool entries only)
 	DiffPreview string // pre-formatted unified diff for edit tool calls
@@ -628,7 +629,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.MouseClickMsg:
 		if msg.Button == tea.MouseLeft {
-			m.mouseHintUntil = time.Now().Add(3 * time.Second)
+			m.mouseHintUntil = m.now().Add(3 * time.Second)
 			return m, tea.Tick(3*time.Second, func(time.Time) tea.Msg {
 				return mouseHintExpiredMsg{}
 			})

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -111,5 +112,8 @@ func TestLoadWhitelist_ProjectPathForwarded(t *testing.T) {
 	}
 	if !wl.Allows("write", nil) {
 		t.Error("expected 'write' to be allowed after AddProject")
+	}
+	if got := readWhitelistFile(t, projectPath).Tools; !slices.Equal(got, []string{"write"}) {
+		t.Errorf("project file tools = %v, want [write]", got)
 	}
 }

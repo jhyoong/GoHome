@@ -33,13 +33,20 @@ func ResolveEditor() string {
 // EnsureConfigFile creates a settings file with skeleton content if it does
 // not already exist. Parent directories are created as needed.
 func EnsureConfigFile(path string) error {
-	if _, err := os.Stat(path); err == nil {
-		return nil
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(path, skeletonJSON(), 0o600)
+	// O_EXCL: a file created since the last check is kept.
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, os.ErrExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(skeletonJSON()); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
 }

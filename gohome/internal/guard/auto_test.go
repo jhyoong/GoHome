@@ -296,6 +296,36 @@ func (o *offClassifier) Classify(context.Context, string, json.RawMessage) (Verd
 	return o.verdict, nil
 }
 
+// yoloClassifier turns yolo mode on while the classifier request runs.
+type yoloClassifier struct {
+	g       *Guard
+	verdict Verdict
+}
+
+func (y *yoloClassifier) Classify(context.Context, string, json.RawMessage) (Verdict, error) {
+	y.g.SetYolo(true)
+	return y.verdict, nil
+}
+
+func TestAutoYoloDuringClassifierAllows(t *testing.T) {
+	for _, v := range []Verdict{{Safe: true, Reason: "runs tests"}, {Safe: false, Reason: "drops the database"}} {
+		fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}
+		g := autoGuard(t, emptyWhitelist(t), nil, fe, nil)
+		g.SetClassifier(&yoloClassifier{g: g, verdict: v})
+
+		dec, err := g.Check(context.Background(), "s", "shell", shellInput("make"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fe.called {
+			t.Errorf("safe=%v: frontend was asked; yolo was turned on during the classifier call", v.Safe)
+		}
+		if !dec.Allow || dec.Reason != "yolo" {
+			t.Errorf("safe=%v: got allow=%v reason=%q", v.Safe, dec.Allow, dec.Reason)
+		}
+	}
+}
+
 func TestAutoTurnedOffDuringClassifierPrompts(t *testing.T) {
 	for _, v := range []Verdict{{Safe: true, Reason: "runs tests"}, {Safe: false, Reason: "drops the database"}} {
 		fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}

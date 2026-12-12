@@ -255,12 +255,18 @@ func (lw literalWords) check(i int, pat string) (string, error) {
 		if kind != "" {
 			return refuse(cmd)
 		}
+		var matches []string
 		for _, set := range []map[string]struct{}{interpreters, wrappers} {
-			for k := range set {
+			for _, k := range sortedKeys(set) {
 				if strings.HasPrefix(k, name) {
-					return refuse(k)
+					matches = append(matches, k)
 				}
 			}
+		}
+		if len(matches) > 0 {
+			// Name every match, sorted, so the text is the same on every run.
+			slices.Sort(matches)
+			return refuse(strings.Join(slices.Compact(matches), ", "))
 		}
 		return "", nil
 	}
@@ -340,7 +346,8 @@ var findUnsafe = wordSet("-fls -exec -execdir -ok -okdir -delete -fprint -fprint
 
 // hasUnsafeForm reports whether a command that matched the whitelist uses a
 // form that runs other commands or writes files: find with an action flag, or
-// git with -c or --config-env before the subcommand. The check applies to
+// git with -c, --config-env or --exec-path before the subcommand, or --output
+// after it. The check applies to
 // every word that may be the command: the first word after leading NAME=value
 // words and after wrappers with their flags and values.
 func hasUnsafeForm(cmd string) bool {
@@ -392,7 +399,8 @@ func commandStarts(words []string) []int {
 }
 
 // unsafeAt reports whether the command starting at words[i] is a find with an
-// action flag or a git with -c or --config-env before the subcommand.
+// action flag or a git with -c, --config-env or --exec-path before the
+// subcommand, or with --output after it.
 func unsafeAt(words []string, i int) bool {
 	name, _ := normWord(words[i])
 	switch name {
@@ -406,9 +414,17 @@ func unsafeAt(words []string, i int) bool {
 		for k := i + 1; k < len(words); k++ {
 			f := words[k]
 			if !strings.HasPrefix(f, "-") {
+				// The subcommand. --output makes log, diff, show and
+				// similar write a file.
+				for _, w := range words[k+1:] {
+					if w == "--output" || strings.HasPrefix(w, "--output=") {
+						return true
+					}
+				}
 				break
 			}
-			if f == "-c" || f == "--config-env" || strings.HasPrefix(f, "--config-env=") {
+			if f == "-c" || f == "--config-env" || strings.HasPrefix(f, "--config-env=") ||
+				f == "--exec-path" || strings.HasPrefix(f, "--exec-path=") {
 				return true
 			}
 			switch f {
@@ -472,7 +488,16 @@ func isLoose(re *syntax.Regexp) bool {
 // unquotedBracket returns the index of the first { or [ in s that is outside
 // quotes and not escaped, or -1. Bash expands such characters (braces, globs,
 // array subscripts), which can hide flags or assignments from the checks.
-func unquotedBracket(s string) int {
+func unquotedBracket(s string) int { return unquotedAny(s, "{[") }
+
+// unquotedExpansion is like unquotedBracket but also finds * and ?. Bash
+// expands an unquoted glob such as "-del*" or "-delet?" into a flag the
+// checks never see.
+func unquotedExpansion(s string) int { return unquotedAny(s, "{[*?") }
+
+// unquotedAny returns the index of the first byte of chars in s that is
+// outside quotes and not escaped, or -1.
+func unquotedAny(s, chars string) int {
 	var quote byte
 	escaped := false
 	for i := 0; i < len(s); i++ {
@@ -495,7 +520,7 @@ func unquotedBracket(s string) int {
 			escaped = true
 		case c == '\'' || c == '"':
 			quote = c
-		case c == '{' || c == '[':
+		case strings.IndexByte(chars, c) >= 0:
 			return i
 		}
 	}

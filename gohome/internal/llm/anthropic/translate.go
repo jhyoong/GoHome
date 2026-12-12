@@ -65,8 +65,9 @@ type toolBlock struct {
 
 // translateEvents reads SSE frames and converts them to common.StreamEvent.
 // It maintains a state machine tracking open content blocks by index. Frames
-// are read in the goroutine that sends the events. When ctx is cancelled, the
-// goroutine exits at its next send or frame.
+// are read in the goroutine that sends the events, and reading stops at
+// message_stop. When ctx is cancelled, the goroutine exits at its next send
+// or frame.
 func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-chan common.StreamEvent {
 	ch := make(chan common.StreamEvent, 16)
 
@@ -83,7 +84,6 @@ func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-ch
 
 		var usage common.Usage
 		var stopReason string
-		gotStop := false // set once message_stop has been received
 
 		send := func(e common.StreamEvent) bool {
 			select {
@@ -228,13 +228,16 @@ func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-ch
 				}
 
 			case "message_stop":
-				gotStop = true
+				// The response is complete. Stop reading, so a body that
+				// stays open (for example behind a proxy) does not keep the
+				// channel open.
 				u := usage // copy
 				send(common.StreamEvent{
 					Kind:       common.EventTurnDone,
 					StopReason: stopReason,
 					Usage:      &u,
 				})
+				return
 
 			// Unknown event types (e.g. "ping") are silently ignored.
 			default:
@@ -243,7 +246,7 @@ func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-ch
 
 		// EOF before message_stop means the stream was cut off (unless it
 		// was cancelled).
-		if !gotStop && ctx.Err() == nil {
+		if ctx.Err() == nil {
 			send(common.StreamEvent{Kind: common.EventError, Err: common.ErrStreamEndedEarly})
 		}
 	}()

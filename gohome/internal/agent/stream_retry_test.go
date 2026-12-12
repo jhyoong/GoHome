@@ -27,88 +27,26 @@ var okEvents = []common.StreamEvent{
 
 var errOverloadedBusy = fmt.Errorf("%w: busy", common.ErrOverloaded)
 
-func TestTurn_EarlyStreamFailuresRetried(t *testing.T) {
-	cases := []struct {
-		name      string
-		first     []common.StreamEvent
-		noticeHas string
-	}{
-		{"ended early event", []common.StreamEvent{{Kind: common.EventError, Err: common.ErrStreamEndedEarly}}, ""},
-		{"closed with no events", []common.StreamEvent{}, ""},
-		{"transient error", []common.StreamEvent{{Kind: common.EventError, Err: common.Transient(errors.New("api_error"))}}, ""},
-		{"overloaded", []common.StreamEvent{{Kind: common.EventError, Err: errOverloadedBusy}}, "busy"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			client := &llmtest.Client{Turns: [][]common.StreamEvent{tc.first, okEvents}, Retry: fixedRetry(1, 0)}
-			fe := &fakeRecorder{}
-			a, sess, _ := newTestAgent(t, client, fe)
-
-			stop, _, err := a.Turn(context.Background(), sess)
-			if err != nil || stop != "end_turn" || len(client.Requests()) != 2 {
-				t.Fatalf("stop=%q err=%v calls=%d, want end_turn after 2 calls", stop, err, len(client.Requests()))
-			}
-			if n := fe.count(EventError); n != 0 {
-				t.Errorf("retried error was shown %d times", n)
-			}
-			if tc.noticeHas != "" {
-				notices := fe.notices()
-				if len(notices) != 1 || !strings.HasPrefix(notices[0], "Retry 1/1 in ") || !strings.Contains(notices[0], tc.noticeHas) {
-					t.Errorf("retry notices = %q, want one \"Retry 1/1 in ...: ... %s\"", notices, tc.noticeHas)
-				}
-			}
-		})
-	}
-}
-
-func TestTurn_NotRetried(t *testing.T) {
-	idle := fmt.Errorf("anthropic: %w: no data received for 5m0s", common.ErrStreamIdle)
+// TestTurn_LeavesStreamRetriesToClient checks that Turn sends one request
+// and shows the error once when a stream fails before any content: retries
+// of early failures are the client's job (common.StreamRequest).
+func TestTurn_LeavesStreamRetriesToClient(t *testing.T) {
 	cases := []struct {
 		name    string
 		first   []common.StreamEvent
-		retries int
 		wantErr error
 	}{
-		{"transient error after content", []common.StreamEvent{
-			{Kind: common.EventTextDelta, TextDelta: "partial"},
-			{Kind: common.EventError, Err: common.Transient(errors.New("api_error"))},
-		}, 1, common.ErrTransient},
-		{"closed after content", []common.StreamEvent{{Kind: common.EventTextDelta, TextDelta: "partial"}}, 1, common.ErrStreamEndedEarly},
-		{"idle timeout", []common.StreamEvent{{Kind: common.EventError, Err: idle}}, 3, common.ErrStreamIdle},
-		{"overloaded after content", []common.StreamEvent{
-			{Kind: common.EventTextDelta, TextDelta: "partial"},
-			{Kind: common.EventError, Err: errOverloadedBusy},
-		}, 1, common.ErrOverloaded},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			client := &llmtest.Client{Turns: [][]common.StreamEvent{tc.first, okEvents}, Retry: fixedRetry(tc.retries, 0)}
-			a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
-
-			if _, _, err := a.Turn(context.Background(), sess); !errors.Is(err, tc.wantErr) || len(client.Requests()) != 1 {
-				t.Fatalf("err=%v calls=%d, want %v after 1 call", err, len(client.Requests()), tc.wantErr)
-			}
-		})
-	}
-}
-
-func TestTurn_RetriesExhausted(t *testing.T) {
-	cases := []struct {
-		name    string
-		events  []common.StreamEvent
-		wantErr error
-	}{
-		{"closed early", []common.StreamEvent{}, common.ErrStreamEndedEarly},
+		{"closed with no events", []common.StreamEvent{}, common.ErrStreamEndedEarly},
 		{"overloaded", []common.StreamEvent{{Kind: common.EventError, Err: errOverloadedBusy}}, common.ErrOverloaded},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			client := &llmtest.Client{Turns: [][]common.StreamEvent{tc.events, tc.events}, Retry: fixedRetry(1, 0)}
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{tc.first, okEvents}, Retry: common.RetryPolicy{MaxRetries: 3}}
 			fe := &fakeRecorder{}
 			a, sess, _ := newTestAgent(t, client, fe)
 
-			if _, _, err := a.Turn(context.Background(), sess); !errors.Is(err, tc.wantErr) || len(client.Requests()) != 2 {
-				t.Fatalf("err=%v calls=%d, want %v after 2 calls", err, len(client.Requests()), tc.wantErr)
+			if _, _, err := a.Turn(context.Background(), sess); !errors.Is(err, tc.wantErr) || len(client.Requests()) != 1 {
+				t.Fatalf("err=%v calls=%d, want %v after 1 call", err, len(client.Requests()), tc.wantErr)
 			}
 			if n := fe.count(EventError); n != 1 {
 				t.Errorf("error events = %d, want 1", n)
@@ -136,6 +74,33 @@ func retryServer(t *testing.T, first, fixture string, count *int32) *httptest.Se
 	}))
 	t.Cleanup(srv.Close)
 	return srv
+}
+
+// TestCompact_EarlyStreamFailureRetried runs compaction through a real
+// client against a server whose first stream ends before any content. The
+// request is retried with a retry notice, and the summary is applied.
+func TestCompact_EarlyStreamFailureRetried(t *testing.T) {
+	policy := common.RetryPolicy{Mode: common.RetryModeFixed, MaxRetries: 1, Base: time.Millisecond}
+	var count int32
+	srv := retryServer(t, "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":1}}}\n\n",
+		"../llm/anthropic/testdata/simple_text.sse", &count)
+	fe := &fakeRecorder{}
+	a, sess, _ := newTestAgent(t, anthropic.New(config.ModelConfig{BaseURL: srv.URL, ModelName: "m"}, "k", policy), fe)
+	sess.History = chat("first", "reply", strings.Repeat("s", 40), strings.Repeat("r", 40), "third", "reply3", "fourth", "reply4")
+
+	if err := a.compact(context.Background(), sess, false); err != nil {
+		t.Fatalf("compact: %v", err)
+	}
+	if n := atomic.LoadInt32(&count); n != 2 {
+		t.Errorf("requests = %d, want 2", n)
+	}
+	notices := fe.notices()
+	if len(notices) != 1 || !strings.HasPrefix(notices[0], "Retry 1/1 in ") {
+		t.Errorf("notices = %q, want one retry notice", notices)
+	}
+	if fe.count(EventCompacted) != 1 || len(sess.History) != 7 {
+		t.Errorf("compacted events = %d, history = %d messages; want 1 and 7", fe.count(EventCompacted), len(sess.History))
+	}
 }
 
 // TestTurn_EarlyStreamFailureRetriedOnBothWires runs real wire clients

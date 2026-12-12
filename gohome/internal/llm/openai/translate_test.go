@@ -2,10 +2,12 @@ package openai
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"iter"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
@@ -142,6 +144,36 @@ func TestTranslateEvents_MultipleToolCalls(t *testing.T) {
 	}
 	if want := map[string]string{"call_A": "tool_a", "call_B": "tool_b"}; !maps.Equal(ids, want) {
 		t.Errorf("tool calls = %v, want %v", ids, want)
+	}
+}
+
+// TestTranslateEvents_ToolCallWithoutID checks that a tool call sent without
+// an id gets a unique one, so its result can be matched to it.
+func TestTranslateEvents_ToolCallWithoutID(t *testing.T) {
+	events := translate(
+		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"type":"function","function":{"name":"tool_a","arguments":"{}"}}]},"finish_reason":null}]}`,
+		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"type":"function","function":{"name":"tool_b","arguments":"{}"}}]},"finish_reason":null}]}`,
+		`{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`,
+		"[DONE]",
+	)
+
+	var ids []string
+	for _, e := range events {
+		if e.Kind == common.EventToolCallDone {
+			ids = append(ids, e.ToolCallID)
+		}
+	}
+	if len(ids) != 2 {
+		t.Fatalf("got %d tool calls, want 2: %+v", len(ids), events)
+	}
+	for _, id := range ids {
+		suffix, ok := strings.CutPrefix(id, "call_")
+		if _, err := hex.DecodeString(suffix); !ok || suffix == "" || err != nil {
+			t.Errorf("id %q, want call_ followed by hex", id)
+		}
+	}
+	if ids[0] == ids[1] {
+		t.Errorf("both tool calls got id %q, want unique ids", ids[0])
 	}
 }
 

@@ -187,3 +187,14 @@ func TestCarryOverKeepsEmptyObject(t *testing.T) {
 		t.Errorf("empty headers object lost: %s", got["modelConfig"])
 	}
 }
+
+func TestMustMarshalKeepsHTMLCharacters(t *testing.T) {
+	m := obj(t, `{"baseURL": "http://h/?a=1&b=2", "t": "<x>"}`)
+	got := string(mustMarshal(m))
+	if strings.Contains(got, `\u00`) {
+		t.Errorf("mustMarshal escaped HTML characters: %s", got)
+	}
+	if !strings.Contains(got, "a=1&b=2") || !strings.Contains(got, "<x>") {
+		t.Errorf("mustMarshal = %s, want the text kept as is", got)
+	}
+}

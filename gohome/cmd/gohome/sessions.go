@@ -56,18 +56,6 @@ func closeWriter(w *session.Writer, stderr io.Writer) {
 	}
 }
 
-// switchWriter opens the writer at path, then ends and closes old. If the
-// open fails, old stays open so the current session keeps being saved.
-func switchWriter(old *session.Writer, path string) (*session.Writer, error) {
-	w, err := session.OpenWriter(path)
-	if err != nil {
-		return nil, fmt.Errorf("open writer: %w", err)
-	}
-	old.Emit(session.SessionEnd{Reason: "switch"})
-	_ = old.Close()
-	return w, nil
-}
-
 // createdFiles lists the session files this process created. On exit, the
 // blank ones are removed. Files from other instances are not touched.
 type createdFiles struct {
@@ -103,15 +91,7 @@ func resumeSession(state *agent.SessionState, home, cwd string, l session.Listin
 	if err != nil {
 		return nil, nil, err
 	}
-
-	err = state.Swap("resume "+l.ID, func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
-		newWriter, err := switchWriter(oldWriter, l.Path)
-		if err != nil {
-			return nil, nil, err
-		}
-		return loaded, newWriter, nil
-	})
-	if err != nil {
+	if err := state.Swap("resume "+l.ID, agent.SwapTarget{Session: loaded, Path: l.Path}); err != nil {
 		return nil, nil, err
 	}
 	return loaded, loadChildren(home, cwd, loaded.ID), nil
@@ -122,22 +102,13 @@ func resumeSession(state *agent.SessionState, home, cwd string, l session.Listin
 // (ADR-017).
 func newSession(state *agent.SessionState, home, cwd string, created *createdFiles) (string, error) {
 	id := session.NewID()
-	// Read the model before Swap: the swap function must not call state.
 	ms := state.ModelSettings()
-	currentModel, currentCfg := ms.Name, ms.ConfigName
-	newSess, path := session.Create(home, id, cwd, currentModel, currentCfg)
-
-	err := state.Swap("new "+id, func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
-		newWriter, err := switchWriter(oldWriter, path)
-		if err != nil {
-			return nil, nil, err
-		}
-		created.add(path)
-		newWriter.Emit(newSess.StartEvent())
-		return newSess, newWriter, nil
-	})
-	if err != nil {
+	newSess, path := session.Create(home, id, cwd, ms.Name, ms.ConfigName)
+	if err := state.Swap("new "+id, agent.SwapTarget{Session: newSess, Path: path, New: true}); err != nil {
 		return "", err
 	}
+	// A queued swap creates the file later, or never if it fails;
+	// removeBlank skips a path with no file.
+	created.add(path)
 	return id, nil
 }

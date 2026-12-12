@@ -296,7 +296,7 @@ func (e *EditorComponent) Render(width int) []string {
 			localCol := e.cursorCol - vr.startCol
 			out = append(out, renderCursorInRow(text, localCol))
 		} else {
-			out = append(out, sanitizeText(text))
+			out = append(out, sanitizeEditorText(text))
 		}
 	}
 
@@ -315,14 +315,14 @@ func renderCursorInRow(text string, localCol int) string {
 	runes := []rune(text)
 	localCol = min(localCol, len(runes))
 
-	before := sanitizeText(string(runes[:localCol]))
+	before := sanitizeEditorText(string(runes[:localCol]))
 	if localCol < len(runes) {
 		next := nextGrapheme(text, localCol)
-		cursorChar := sanitizeText(string(runes[localCol:next]))
+		cursorChar := sanitizeEditorText(string(runes[localCol:next]))
 		if cursorChar == "" {
 			cursorChar = " "
 		}
-		after := sanitizeText(string(runes[next:]))
+		after := sanitizeEditorText(string(runes[next:]))
 		return before + "\x1b[7m" + cursorChar + "\x1b[0m" + after
 	}
 	return before + "\x1b[7m \x1b[0m"

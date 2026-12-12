@@ -87,6 +87,10 @@ func TestCtrlHOpensHelpBackspaceDoesNot(t *testing.T) {
 	if m.ShowHelp() || m.EditorValue() != "a" {
 		t.Fatalf("help=%v editor=%q", m.ShowHelp(), m.EditorValue())
 	}
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyF1})
+	if m.ShowHelp() {
+		t.Fatal("F1 should not open help")
+	}
 }
 
 // Timeline: user "hi", assistant "" (draws no lines), tool "shell".

@@ -221,13 +221,7 @@ func TestConcurrentSwapAndRun(t *testing.T) {
 	newSess := session.NewSession("swapped", t.TempDir(), "model", "ep")
 	newWriterPath := filepath.Join(t.TempDir(), "swapped.jsonl")
 
-	err := l.state.Swap("new swapped", func(_ *session.Session, _ *session.Writer) (*session.Session, *session.Writer, error) {
-		newW, err := session.OpenWriter(newWriterPath)
-		if err != nil {
-			return nil, nil, err
-		}
-		return newSess, newW, nil
-	})
+	err := l.state.Swap("new swapped", agent.SwapTarget{Session: newSess, Path: newWriterPath})
 	if err != nil {
 		t.Fatalf("swap error: %v", err)
 	}
@@ -398,14 +392,7 @@ func TestRunLoop_DeniedRunAppliesPendingSwap(t *testing.T) {
 	var l *testLoop
 	fe.onApproval = func() {
 		// The agent is busy here, so the swap is queued.
-		_ = l.state.Swap("new swapped", func(_ *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error) {
-			_ = oldWriter.Close()
-			newW, err := session.OpenWriter(newWriterPath)
-			if err != nil {
-				return nil, nil, err
-			}
-			return newSess, newW, nil
-		})
+		_ = l.state.Swap("new swapped", agent.SwapTarget{Session: newSess, Path: newWriterPath})
 	}
 	// Every request asks for one shell call, which the frontend denies.
 	l = startLoop(t, fe, &llmtest.Client{Events: []common.StreamEvent{
@@ -612,47 +599,56 @@ func badWriterPath(t *testing.T) string {
 	return filepath.Join(blocker, "s.jsonl")
 }
 
-// A failed switch must leave the old writer open, so the current session
-// keeps being saved.
-func TestSwitchWriter_OpenFailKeepsOldWriter(t *testing.T) {
-	oldPath := filepath.Join(t.TempDir(), "old.jsonl")
-	old := sessiontest.OpenWriter(t, oldPath)
+// TestNewAndResumeSession runs /new and then /resume of the first session:
+// the new file starts with session_start and is recorded as created, and a
+// resume appends to the resumed session's own file.
+func TestNewAndResumeSession(t *testing.T) {
+	home, cwd := t.TempDir(), t.TempDir()
+	firstPath := filepath.Join(t.TempDir(), "first.jsonl")
+	w := sessiontest.OpenWriter(t, firstPath)
+	first := session.NewSession("first", cwd, "model", "ep")
+	w.Emit(first.StartEvent())
+	state := agent.NewSessionState(first, w, nil)
+	created := &createdFiles{}
 
-	if _, err := switchWriter(old, badWriterPath(t)); err == nil {
-		t.Fatal("switchWriter: want error for a bad path")
+	id, err := newSession(state, home, cwd, created)
+	if err != nil {
+		t.Fatalf("newSession: %v", err)
 	}
+	if got := state.Session().ID; got != id {
+		t.Errorf("session = %q, want the new session %q", got, id)
+	}
+	if len(created.paths) != 1 {
+		t.Fatalf("created = %v, want the new file", created.paths)
+	}
+	newWriter := state.Writer()
 
-	old.Emit(session.UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "still saved"}}})
-	if err := old.Close(); err != nil {
-		t.Fatalf("close: %v", err)
+	if _, _, err := resumeSession(state, home, cwd, session.Listing{ID: "first", Path: firstPath}); err != nil {
+		t.Fatalf("resumeSession: %v", err)
 	}
-	data, err := os.ReadFile(oldPath)
+	if got := state.Session().ID; got != "first" {
+		t.Errorf("session = %q, want first", got)
+	}
+	state.Writer().Emit(session.UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "back again"}}})
+	if err := state.Writer().Close(); err != nil {
+		t.Fatal(err)
+	}
+	if newWriter == state.Writer() {
+		t.Fatal("resume kept the writer of the new session")
+	}
+	newData, err := os.ReadFile(created.paths[0])
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), "still saved") {
-		t.Errorf("old writer dropped the event after a failed switch:\n%s", data)
+	if !strings.Contains(string(newData), `"type":"session_start"`) || !strings.Contains(string(newData), `"reason":"switch"`) {
+		t.Errorf("new session file:\n%s", newData)
 	}
-	if strings.Contains(string(data), "session_end") {
-		t.Errorf("old writer got session_end although the switch failed:\n%s", data)
-	}
-}
-
-func TestSwitchWriter_EndsAndClosesOld(t *testing.T) {
-	dir := t.TempDir()
-	oldPath := filepath.Join(dir, "old.jsonl")
-	old := sessiontest.OpenWriter(t, oldPath)
-	w, err := switchWriter(old, filepath.Join(dir, "new.jsonl"))
-	if err != nil {
-		t.Fatalf("switchWriter: %v", err)
-	}
-	t.Cleanup(func() { _ = w.Close() })
-	data, err := os.ReadFile(oldPath)
+	firstData, err := os.ReadFile(firstPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), `"reason":"switch"`) {
-		t.Errorf("old file has no session_end switch:\n%s", data)
+	if !strings.Contains(string(firstData), "back again") {
+		t.Errorf("resumed file has no new message:\n%s", firstData)
 	}
 }
 
@@ -666,14 +662,8 @@ func TestDrainPendingSwap_FailureNotice(t *testing.T) {
 	a := &agent.Agent{State: state, Frontend: fe}
 
 	state.MarkBusy()
-	bad := badWriterPath(t)
-	if err := state.Swap("new other", func(_ *session.Session, old *session.Writer) (*session.Session, *session.Writer, error) {
-		w, err := switchWriter(old, bad)
-		if err != nil {
-			return nil, nil, err
-		}
-		return session.NewSession("other", t.TempDir(), "model", "ep"), w, nil
-	}); err != nil {
+	other := session.NewSession("other", t.TempDir(), "model", "ep")
+	if err := state.Swap("new other", agent.SwapTarget{Session: other, Path: badWriterPath(t), New: true}); err != nil {
 		t.Fatalf("Swap: %v", err)
 	}
 	state.MarkIdle()

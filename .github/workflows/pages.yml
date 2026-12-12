@@ -6,7 +6,7 @@ name: pages
 
 on:
   push:
-    branches: [main, docs/flowchart]
+    branches: [main]
     paths:
       - "docs/design/**"
       - ".github/workflows/pages.yml"

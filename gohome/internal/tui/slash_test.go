@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -163,6 +164,36 @@ func TestSlashModelCallsCallback(t *testing.T) {
 	if calledWith == "" {
 		t.Error("SetModel callback was not called")
 	}
+}
+
+// "/model <name>" switches at once, with no selector, and shows the new model
+// in the status bar.
+func TestSlashModelWithName(t *testing.T) {
+	m := tui.New(nil, "")
+	var calledWith string
+	m.SetSlashCallbacks(tui.SlashCallbacks{
+		SetModel: func(name string) (string, int, error) {
+			calledWith = name
+			return "model-b", 200000, nil
+		},
+	})
+	m = typeAndEnter(apply(m, tea.WindowSizeMsg{Width: 80, Height: 24}), "/model ep2")
+	if calledWith != "ep2" {
+		t.Errorf("SetModel called with %q, want ep2", calledWith)
+	}
+	requireView(t, m, "Model set to ep2")
+	requireView(t, m, "model-b")
+}
+
+func TestSlashModelWithUnknownName(t *testing.T) {
+	m := tui.New(nil, "")
+	m.SetSlashCallbacks(tui.SlashCallbacks{
+		SetModel: func(name string) (string, int, error) {
+			return "", 0, fmt.Errorf("unknown model %q", name)
+		},
+	})
+	m = typeAndEnter(apply(m, tea.WindowSizeMsg{Width: 80, Height: 24}), "/model nope")
+	requireView(t, m, `/model: unknown model "nope"`)
 }
 
 func TestSlashClearQueue(t *testing.T) {
