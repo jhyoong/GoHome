@@ -246,11 +246,12 @@ func TestListSameStartTimeKeepsOrder(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/test/project"
 	now := time.Now().UTC()
-	for i := range 200 {
+	for i := range 30 {
 		id := fmt.Sprintf("s%03d", i)
 		writeTestJSONL(t, home, cwd, id, now.Add(time.Duration(i%3)*time.Second), "hello")
 	}
-	// Sessions with the same start time must keep the order they were listed
+	// 30 is more than 12, so an unstable sort would not fall back to insertion
+	// sort. Sessions with the same start time must keep the order they were listed
 	// in, so List is compared with a stable sort of listAll.
 	all, err := listAll(home, cwd, func(id string) bool { return !strings.Contains(id, "-sub-") })
 	if err != nil {
@@ -261,8 +262,8 @@ func TestListSameStartTimeKeepsOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 200 || len(all) != 200 {
-		t.Fatalf("got %d listings, listAll %d, want 200", len(got), len(all))
+	if len(got) != 30 || len(all) != 30 {
+		t.Fatalf("got %d listings, listAll %d, want 30", len(got), len(all))
 	}
 	for i := range got {
 		if got[i].ID != all[i].ID {

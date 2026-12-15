@@ -175,39 +175,23 @@ func TestConfigWizard_SudoCacheYes(t *testing.T) {
 	}
 }
 
-func TestConfigWizard_SudoCacheEscGoesBackToConfigName(t *testing.T) {
-	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
-	w.opts.Path = t.TempDir() + "/settings.json"
-	w.step = wizardStepSudoCache
-	w.buildStep()
-	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
-	if w.step != wizardStepConfigName {
-		t.Errorf("step = %s, want %s", w.step, wizardStepConfigName)
-	}
-}
-
-func TestConfigWizard_ConfirmEscGoesBackToTheme(t *testing.T) {
-	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
-	w.opts.Path = t.TempDir() + "/settings.json"
-	w.step = wizardStepConfirm
-	w.buildStep()
-	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
-	if w.step != wizardStepThemeInlineCode {
-		t.Errorf("step = %s, want %s", w.step, wizardStepThemeInlineCode)
-	}
-}
-
 func TestConfigWizard_EscGoesBack(t *testing.T) {
-	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
-	// Advance to step 2
-	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if w.step != wizardStepBaseURL {
-		t.Fatalf("expected step %s, got %s", wizardStepBaseURL, w.step)
+	tests := []struct{ from, want wizardStep }{
+		{wizardStepBaseURL, wizardStepWire},
+		{wizardStepSudoCache, wizardStepConfigName},
+		{wizardStepConfirm, wizardStepThemeInlineCode},
 	}
-	// Press Esc to go back
-	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
-	if w.step != wizardStepWire {
-		t.Errorf("expected step %s after Esc, got %s", wizardStepWire, w.step)
+	for _, tt := range tests {
+		t.Run(string(tt.from), func(t *testing.T) {
+			w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
+			w.opts.Path = t.TempDir() + "/settings.json"
+			w.step = tt.from
+			w.buildStep()
+			w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
+			if w.step != tt.want {
+				t.Errorf("step = %s, want %s", w.step, tt.want)
+			}
+		})
 	}
 }
 

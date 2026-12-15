@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
@@ -17,13 +18,11 @@ func pasteModel() *Model {
 	return m
 }
 
-// paste sends a paste message and runs the returned command, as Bubble Tea
-// would.
+// paste sends a paste message. It drops the returned command: running the
+// approval field's cursor blink command would block for 530 ms and change no
+// model state.
 func paste(m *Model, text string) {
-	_, cmd := m.Update(tea.PasteMsg{Content: text})
-	if cmd != nil {
-		cmd()
-	}
+	m.Update(tea.PasteMsg{Content: text})
 }
 
 // requireNothingSent fails when the model sent text to the agent.
@@ -80,64 +79,81 @@ func TestPasteStartsFileSearch(t *testing.T) {
 	}
 }
 
-func TestPasteIntoApprovalPattern(t *testing.T) {
-	m := pasteModel()
-	ch := sendShellReq(m, "go test ./...", "^go", false)
-	typeRunes(m, "e")
-	if !m.activeApproval.editing {
-		t.Fatal("pattern edit did not open")
+func TestPasteIntoApprovalFields(t *testing.T) {
+	tests := []struct {
+		name     string
+		open     func(m *Model) chan guard.ApprovalDecision
+		key      string
+		isOpen   func(a *approvalPrompt) bool
+		openMsg  string
+		paste    string
+		field    func(a *approvalPrompt) string
+		want     string
+		suffix   bool   // compare with HasSuffix instead of equality
+		password string // when set, Enter must send this SudoPassword
+	}{
+		{
+			name:    "pattern",
+			open:    func(m *Model) chan guard.ApprovalDecision { return sendShellReq(m, "go test ./...", "^go", false) },
+			key:     "e",
+			isOpen:  func(a *approvalPrompt) bool { return a.editing },
+			openMsg: "pattern edit did not open",
+			paste:   "go test",
+			field:   func(a *approvalPrompt) string { return a.patternInput.Value() },
+			want:    "go test",
+			suffix:  true,
+		},
+		{
+			name:    "steer",
+			open:    func(m *Model) chan guard.ApprovalDecision { return sendShellReq(m, "ls", "^ls", false) },
+			key:     "4",
+			isOpen:  func(a *approvalPrompt) bool { return a.steering },
+			openMsg: "steer mode did not open",
+			paste:   "try x",
+			field:   func(a *approvalPrompt) string { return a.steerInput.Value() },
+			want:    "try x",
+		},
+		{
+			name:     "sudo password",
+			open:     func(m *Model) chan guard.ApprovalDecision { return sendSudoReq(m, "main", "sudo true") },
+			key:      "1",
+			isOpen:   func(a *approvalPrompt) bool { return a.sudoStage },
+			openMsg:  "password stage did not open",
+			paste:    "pw",
+			field:    func(a *approvalPrompt) string { return a.passwordInput.Value() },
+			want:     "pw",
+			password: "pw",
+		},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := pasteModel()
+			ch := tt.open(m)
+			typeRunes(m, tt.key)
+			if !tt.isOpen(m.activeApproval) {
+				t.Fatal(tt.openMsg)
+			}
 
-	paste(m, "go test")
+			paste(m, tt.paste)
 
-	if got := m.activeApproval.patternInput.Value(); !strings.HasSuffix(got, "go test") {
-		t.Errorf("pattern = %q, want it to end with %q", got, "go test")
-	}
-	if got := m.editor.Value(); got != "" {
-		t.Errorf("editor value = %q, want empty", got)
-	}
-	requireNoReply(t, ch)
-	requireNothingSent(t, m)
-}
+			got := tt.field(m.activeApproval)
+			if tt.suffix && !strings.HasSuffix(got, tt.want) || !tt.suffix && got != tt.want {
+				t.Errorf("field = %q, want %q", got, tt.want)
+			}
+			if got := m.editor.Value(); got != "" {
+				t.Errorf("editor value = %q, want empty", got)
+			}
+			requireNoReply(t, ch)
+			requireNothingSent(t, m)
 
-func TestPasteIntoApprovalSteer(t *testing.T) {
-	m := pasteModel()
-	ch := sendShellReq(m, "ls", "^ls", false)
-	typeRunes(m, "4")
-	if !m.activeApproval.steering {
-		t.Fatal("steer mode did not open")
+			if tt.password != "" {
+				pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+				if dec := requireReply(t, ch); dec.SudoPassword != tt.password {
+					t.Errorf("password: got %q, want %q", dec.SudoPassword, tt.password)
+				}
+			}
+		})
 	}
-
-	paste(m, "try x")
-
-	if got := m.activeApproval.steerInput.Value(); got != "try x" {
-		t.Errorf("steer = %q, want %q", got, "try x")
-	}
-	if got := m.editor.Value(); got != "" {
-		t.Errorf("editor value = %q, want empty", got)
-	}
-	requireNoReply(t, ch)
-	requireNothingSent(t, m)
-}
-
-func TestPasteIntoSudoPassword(t *testing.T) {
-	m := pasteModel()
-	ch := sendSudoReq(m, "main", "sudo true")
-	typeRunes(m, "1")
-	if !m.activeApproval.sudoStage {
-		t.Fatal("password stage did not open")
-	}
-
-	paste(m, "pw")
-
-	if got := m.activeApproval.passwordInput.Value(); got != "pw" {
-		t.Errorf("password = %q, want %q", got, "pw")
-	}
-	if got := m.editor.Value(); got != "" {
-		t.Errorf("editor value = %q, want empty", got)
-	}
-	requireNoReply(t, ch)
-	requireNothingSent(t, m)
 }
 
 func TestPasteIntoApprovalMenuIsDropped(t *testing.T) {

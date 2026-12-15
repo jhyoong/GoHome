@@ -102,19 +102,6 @@ func TestSudo_PasswordStageAcceptsAllKeys(t *testing.T) {
 	}
 }
 
-func TestSudo_PasswordStagePaste(t *testing.T) {
-	m := sizedModel(80, 24)
-	ch := sendSudoReq(m, "main", "sudo true")
-	typeRunes(m, "1")
-
-	m.Update(tea.PasteMsg{Content: "pa55word"})
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	if dec := requireReply(t, ch); dec.SudoPassword != "pa55word" {
-		t.Errorf("password: got %q, want pa55word", dec.SudoPassword)
-	}
-}
-
 func TestSudo_EscReturnsToMenu(t *testing.T) {
 	m := sizedModel(80, 24)
 	ch := sendSudoReq(m, "main", "sudo true")
