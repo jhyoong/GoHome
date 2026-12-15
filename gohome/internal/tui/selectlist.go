@@ -137,6 +137,9 @@ func (sl *SelectListComponent) Render(width int) []string {
 	return lines
 }
 
+// SetOnCancel sets the function called when the user presses Esc.
+func (sl *SelectListComponent) SetOnCancel(fn func()) { sl.onCancel = fn }
+
 func (sl *SelectListComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	if sl.confirmDelete >= 0 {
 		// y or a second Ctrl+D confirms; any other key cancels.

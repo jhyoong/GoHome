@@ -66,10 +66,6 @@ func (sb *SessionBrowserComponent) listing(id string) (session.Listing, bool) {
 	return sb.listings[i], true
 }
 
-func (sb *SessionBrowserComponent) SetOnCancel(fn func()) {
-	sb.onCancel = fn
-}
-
 func (sb *SessionBrowserComponent) SetOnDelete(fn func(listing session.Listing) bool) {
 	sb.onDelete = func(item SelectItem) {
 		if l, ok := sb.listing(item.Value); !ok || !fn(l) {

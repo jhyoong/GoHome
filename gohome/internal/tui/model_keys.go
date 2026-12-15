@@ -144,8 +144,7 @@ func (m *Model) handleEditorKey(msg tea.KeyPressMsg) tea.Cmd {
 	if m.handleTimelineKey(msg) {
 		return nil
 	}
-	cmds := []tea.Cmd{m.editor.HandleInput(msg), m.updateFileSearch()}
-	return tea.Batch(cmds...)
+	return tea.Batch(m.editor.HandleInput(msg), m.updateFileSearch())
 }
 
 // handleTimelineKey handles Ctrl+Y (copy), Left (back to the parent view) and

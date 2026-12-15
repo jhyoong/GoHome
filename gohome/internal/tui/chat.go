@@ -512,7 +512,7 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 	}
 	// At very small widths the fixed columns alone can exceed the width.
 	for i, l := range lines {
-		if VisualWidth(StripAnsi(l)) > maxWidth {
+		if VisualWidth(l) > maxWidth {
 			lines[i] = TruncateText(l, maxWidth)
 		}
 	}
@@ -756,7 +756,7 @@ func renderToolHeader(e TimelineEntry, maxWidth int) string {
 		text += tlTheme.Hint.Render(" · " + formatDuration(e.Duration))
 	}
 	line := marker.Render(markerDot) + " " + text
-	if VisualWidth(StripAnsi(line)) > maxWidth {
+	if VisualWidth(line) > maxWidth {
 		line = TruncateText(line, maxWidth)
 	}
 	return line

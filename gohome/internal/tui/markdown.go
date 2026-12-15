@@ -220,7 +220,7 @@ func renderTable(node ast.Node, src []byte, width int, bold, italic bool, out *[
 	colWidths := make([]int, numCols)
 	for _, row := range rows {
 		for c, cell := range row {
-			w := VisualWidth(StripAnsi(cell))
+			w := VisualWidth(cell)
 			if w > colWidths[c] {
 				colWidths[c] = w
 			}
