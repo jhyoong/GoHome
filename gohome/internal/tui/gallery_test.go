@@ -52,9 +52,9 @@ func galleryModel(w, h int, st galleryState) *tui.Model {
 		m = st.build(m)
 	}
 	if st.sel >= 0 {
-		// The first Up puts the cursor on the last entry.
-		for i := 0; i < len(st.entries)-st.sel; i++ {
-			m = apply(m, tea.KeyPressMsg{Code: tea.KeyUp})
+		// The cursor starts on the first entry; each Down moves it one entry.
+		for range st.sel {
+			m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 		}
 	}
 	return m
