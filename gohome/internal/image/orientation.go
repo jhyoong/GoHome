@@ -147,26 +147,14 @@ func applyOrientation(img stdimage.Image, orientation int) stdimage.Image {
 	return dst
 }
 
-// pixelReader returns a function that reads one pixel as RGBA. It reads the
-// pixel data directly for RGBA and NRGBA images, which avoids allocating a
-// color value per pixel.
+// pixelReader returns a function that reads one pixel as RGBA. A resized
+// image is an RGBA, and its pixel data is read directly, which avoids
+// allocating a color value per pixel.
 func pixelReader(img stdimage.Image) func(x, y int) color.RGBA {
-	switch m := img.(type) {
-	case *stdimage.RGBA:
+	if m, ok := img.(*stdimage.RGBA); ok {
 		return func(x, y int) color.RGBA {
 			i := m.PixOffset(x, y)
 			return color.RGBA{m.Pix[i], m.Pix[i+1], m.Pix[i+2], m.Pix[i+3]}
-		}
-	case *stdimage.NRGBA:
-		return func(x, y int) color.RGBA {
-			i := m.PixOffset(x, y)
-			a := uint32(m.Pix[i+3])
-			return color.RGBA{
-				uint8(uint32(m.Pix[i]) * a / 255),
-				uint8(uint32(m.Pix[i+1]) * a / 255),
-				uint8(uint32(m.Pix[i+2]) * a / 255),
-				uint8(a),
-			}
 		}
 	}
 	return func(x, y int) color.RGBA {
