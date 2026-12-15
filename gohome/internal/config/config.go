@@ -527,7 +527,8 @@ var annotatedKeys = []string{
 // LoadAnnotated loads global and project settings, merges them, and returns
 // an AnnotatedSettings that records which source provided each value. A key
 // is from the project when the project file sets it, else from the global
-// file when that sets it, else a default. For autoMode and model configs, a project that sets some fields counts as the source.
+// file when that sets it, else a default. For autoMode and model configs, a
+// project that sets some fields counts as the source.
 func LoadAnnotated(globalPath, projectPath string) (AnnotatedSettings, error) {
 	merged, global, project, err := load(globalPath, projectPath)
 	if err != nil {

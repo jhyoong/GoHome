@@ -236,7 +236,7 @@ func TestDoWithRetry_ContextCancelDuringSleep(t *testing.T) {
 		t.Fatal("expected error after cancel")
 	}
 	if time.Since(start) > 5*time.Second {
-		t.Errorf("DoWithRetry did not stop sleeping on cancel")
+		t.Errorf("doRetry did not stop sleeping on cancel")
 	}
 }
 

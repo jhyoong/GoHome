@@ -28,10 +28,12 @@ func (a *Agent) emitTurnError(sessionID string, err error) {
 // events until the turn ends (EventTurnDone) or an error occurs.
 //
 // It mutates sess.History by appending the assistant message, persists an
-// AssistantMessage to a.State.Writer() (if non-nil), and forwards events to a.Frontend.
+// AssistantMessage to a.State.Writer() (if non-nil), and forwards events to
+// a.Frontend.
 //
-// Returns the usage of the turn, or an error if the stream failed. A cancelled context causes the event loop to stop early;
-// Run is responsible for wrapping that into the appropriate events/errors.
+// Returns the usage of the turn, or an error if the stream failed. A
+// cancelled context causes the event loop to stop early; Run is responsible
+// for wrapping that into the appropriate events/errors.
 func (a *Agent) Turn(ctx context.Context, sess *session.Session) (*common.Usage, error) {
 	client, ms := a.State.ClientAndModel()
 	system := a.Prompt.Text()
