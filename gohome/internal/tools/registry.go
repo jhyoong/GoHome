@@ -28,14 +28,9 @@ func (r *Registry) Get(name string) (Tool, bool) {
 	return t, ok
 }
 
-// Names returns the sorted list of registered tool names.
-func (r *Registry) Names() []string {
-	return slices.Sorted(maps.Keys(r.m))
-}
-
 // Schemas returns a common.ToolDef for each registered tool, in sorted name order.
 func (r *Registry) Schemas() []common.ToolDef {
-	names := r.Names()
+	names := slices.Sorted(maps.Keys(r.m))
 	defs := make([]common.ToolDef, 0, len(names))
 	for _, n := range names {
 		t := r.m[n]

@@ -36,7 +36,7 @@ type editInput struct {
 	Path       string `json:"path"`
 	OldString  string `json:"old_string"`
 	NewString  string `json:"new_string"`
-	ReplaceAll *bool  `json:"replace_all"`
+	ReplaceAll bool   `json:"replace_all"`
 }
 
 func (et EditTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {
@@ -82,7 +82,7 @@ func (et EditTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 		return Result{IsError: true, Content: fmt.Sprintf("edit: no match for old_string in %q", inp.Path)}, nil
 	}
 
-	replaceAll := inp.ReplaceAll != nil && *inp.ReplaceAll
+	replaceAll := inp.ReplaceAll
 	if count > 1 && !replaceAll {
 		return Result{
 			IsError: true,

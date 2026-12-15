@@ -119,6 +119,13 @@ func (a *Agent) emit(id string, ev Event) {
 	a.Frontend.Emit(id, ev)
 }
 
+// save writes ev to the current session file, if there is one.
+func (a *Agent) save(ev any) {
+	if w := a.State.Writer(); w != nil {
+		w.Emit(ev)
+	}
+}
+
 // notice shows text to the user as a notice in session id.
 func (a *Agent) notice(id, text string) {
 	a.emit(id, Event{Kind: EventNotice, Notice: text})

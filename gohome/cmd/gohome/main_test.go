@@ -439,7 +439,7 @@ func TestApplyModelConfig_DefaultsAndCurrentModel(t *testing.T) {
 	}
 
 	a := &agent.Agent{Tools: tools.NewRegistry(), Frontend: &recorderFrontend{}, State: state}
-	if _, _, err := a.Turn(context.Background(), sess); err != nil {
+	if _, err := a.Turn(context.Background(), sess); err != nil {
 		t.Fatalf("Turn: %v", err)
 	}
 	req := client.Last()
@@ -489,7 +489,7 @@ func TestApplyModelConfig_InvalidBudgetKeepsCurrentModel(t *testing.T) {
 	if ms := state.ModelSettings(); ms.ConfigName != "old" || ms.Name != "old-model" {
 		t.Errorf("model settings changed to %q/%q, want old/old-model", ms.ConfigName, ms.Name)
 	}
-	if state.Client() != oldClient {
+	if c, _ := state.ClientAndModel(); c != oldClient {
 		t.Error("client changed after a rejected config")
 	}
 }

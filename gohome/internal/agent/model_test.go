@@ -29,7 +29,7 @@ func TestModelSwitchDuringTurn_NoRace(t *testing.T) {
 		}
 	}()
 	for i := 0; i < 100; i++ {
-		if _, _, err := a.Turn(context.Background(), sess); err != nil {
+		if _, err := a.Turn(context.Background(), sess); err != nil {
 			t.Fatalf("Turn: %v", err)
 		}
 	}
@@ -50,7 +50,7 @@ func TestResumeSwap_UsesCurrentModel(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = a.State.Writer().Close() })
 
-	if _, _, err := a.Turn(context.Background(), a.State.Session()); err != nil {
+	if _, err := a.Turn(context.Background(), a.State.Session()); err != nil {
 		t.Fatalf("Turn: %v", err)
 	}
 	if got := client.Last().Model; got != current {

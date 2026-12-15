@@ -24,7 +24,7 @@ func TestTurn_ChannelClosedWithoutTurnDone(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
-	_, _, err := a.Turn(context.Background(), sess)
+	_, err := a.Turn(context.Background(), sess)
 	if !errors.Is(err, common.ErrStreamEndedEarly) {
 		t.Fatalf("Turn error = %v, want common.ErrStreamEndedEarly", err)
 	}
@@ -52,7 +52,7 @@ func TestTurn_TokenLimitStopReasonEmitsNotice(t *testing.T) {
 			fe := &fakeRecorder{}
 			a, sess, _ := newTestAgent(t, client, fe)
 
-			if _, _, err := a.Turn(context.Background(), sess); err != nil {
+			if _, err := a.Turn(context.Background(), sess); err != nil {
 				t.Fatalf("Turn: %v", err)
 			}
 			var notices int
@@ -82,7 +82,7 @@ func TestTurn_InvalidToolJSONStoredAsEmptyObject(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
-	if _, _, err := a.Turn(context.Background(), sess); err != nil {
+	if _, err := a.Turn(context.Background(), sess); err != nil {
 		t.Fatalf("Turn: %v", err)
 	}
 	if len(sess.History) != 1 {

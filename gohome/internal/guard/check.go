@@ -24,7 +24,7 @@ type Guard struct {
 	frontend   Frontend
 	yolo       atomic.Bool
 	auto       atomic.Bool
-	classifier atomic.Pointer[classifierBox]
+	classifier atomic.Pointer[Classifier]
 	configDirs []string // set once at startup by SetConfigDirs
 }
 
@@ -86,7 +86,7 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 	// The answer is allow once at most: no whitelist rule is saved.
 	if isConfigWrite(ctx, g.configDirs, tool, input) {
 		req.ConfigWrite = true
-		return g.promptFrontend(ctx, sessionID, req)
+		return g.promptFrontend(ctx, req)
 	}
 
 	// 3. Yolo: allow everything. Sudo commands still ask for the password.
@@ -131,31 +131,29 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 	if req.AutoReason == "" || tool == "web_fetch" {
 		req.SuggestedPattern = Suggest(tool, input)
 	}
-	return g.promptFrontend(ctx, sessionID, req)
+	return g.promptFrontend(ctx, req)
 }
 
 // promptFrontend asks the frontend about req and maps the answer to a Decision.
-func (g *Guard) promptFrontend(ctx context.Context, sessionID string, req ApprovalRequest) (Decision, error) {
+func (g *Guard) promptFrontend(ctx context.Context, req ApprovalRequest) (Decision, error) {
 	tool := req.Tool
-	slog.Debug("guard prompt", "session", sessionID, "tool", tool, "summary", req.Summary, "config_write", req.ConfigWrite)
+	slog.Debug("guard prompt", "session", req.SessionID, "tool", tool, "summary", req.Summary, "config_write", req.ConfigWrite)
 	dec, err := g.frontend.RequestApproval(ctx, req)
 	if err != nil {
 		return Decision{}, err
 	}
 
 	switch dec.Outcome {
-	case AllowOnce:
-		return Decision{Allow: true, Reason: "user_once", SudoPassword: dec.SudoPassword}, nil
-
-	case AllowAlways:
-		if req.ConfigWrite {
-			return Decision{Allow: true, Reason: "user_once", SudoPassword: dec.SudoPassword}, nil
-		}
-		if err := g.whitelist.AddProject(tool, dec.SavedPattern); err != nil {
+	case AllowOnce, AllowAlways:
+		// A config write is allowed once at most; a rule that cannot be saved is allowed once.
+		if dec.Outcome == AllowAlways && !req.ConfigWrite {
+			err := g.whitelist.AddProject(tool, dec.SavedPattern)
+			if err == nil {
+				return Decision{Allow: true, Reason: "user_always", SavedPattern: dec.SavedPattern, SudoPassword: dec.SudoPassword}, nil
+			}
 			slog.Warn("whitelist persist failed", "err", err)
-			return Decision{Allow: true, Reason: "user_once", SudoPassword: dec.SudoPassword}, nil
 		}
-		return Decision{Allow: true, Reason: "user_always", SavedPattern: dec.SavedPattern, SudoPassword: dec.SudoPassword}, nil
+		return Decision{Allow: true, Reason: "user_once", SudoPassword: dec.SudoPassword}, nil
 
 	case Deny:
 		return Decision{Allow: false, Reason: "user_denied"}, nil

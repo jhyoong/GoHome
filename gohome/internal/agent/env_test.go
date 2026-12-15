@@ -29,11 +29,11 @@ func TestTurnAppendsEnvToSystem(t *testing.T) {
 	client := &llmtest.Client{Turns: textTurns("a", "b")}
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 
-	if _, _, err := a.Turn(context.Background(), sess); err != nil {
+	if _, err := a.Turn(context.Background(), sess); err != nil {
 		t.Fatalf("Turn: %v", err)
 	}
 	a.Prompt.Env = "Working directory: /x"
-	if _, _, err := a.Turn(context.Background(), sess); err != nil {
+	if _, err := a.Turn(context.Background(), sess); err != nil {
 		t.Fatalf("Turn: %v", err)
 	}
 	if len(client.Requests()) != 2 {

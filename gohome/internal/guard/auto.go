@@ -19,9 +19,6 @@ type Classifier interface {
 	Classify(ctx context.Context, tool string, input json.RawMessage) (Verdict, error)
 }
 
-// classifierBox wraps a Classifier so it can be stored in an atomic.Pointer.
-type classifierBox struct{ c Classifier }
-
 // autoSkipTools are allowed in auto mode without a classifier call: they
 // cannot destroy anything, or (subagent) their own tool calls are checked.
 // web_search and web_fetch are not skipped: a query or URL can carry data out
@@ -33,7 +30,7 @@ var autoSkipTools = map[string]bool{
 
 // SetClassifier sets the classifier used in auto mode. Safe for concurrent use.
 func (g *Guard) SetClassifier(c Classifier) {
-	g.classifier.Store(&classifierBox{c: c})
+	g.classifier.Store(&c)
 }
 
 // SetYolo enables or disables yolo mode. When yolo is true, Check() allows
@@ -76,8 +73,8 @@ func (g *Guard) classify(ctx context.Context, sessionID, tool string, input json
 		return autoOutcome{allow: true}, nil
 	}
 	var c Classifier
-	if b := g.classifier.Load(); b != nil {
-		c = b.c
+	if p := g.classifier.Load(); p != nil {
+		c = *p
 	}
 	if c == nil {
 		return autoOutcome{errMsg: "no classifier configured"}, nil

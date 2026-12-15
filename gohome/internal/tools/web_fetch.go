@@ -17,14 +17,13 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"golang.org/x/net/html/charset"
 )
 
 const (
-	defaultFetchMaxBytes = 50000
-	defaultFetchTimeout  = 30 * time.Second
-	fetchReadLimit       = 5 << 20
-	fetchMaxRedirects    = 5
+	fetchReadLimit    = 5 << 20
+	fetchMaxRedirects = 5
 )
 
 // WebFetchTool implements the "web_fetch" tool.
@@ -57,7 +56,7 @@ type webFetchInput struct {
 
 func (w WebFetchTool) maxBytes() int {
 	if w.MaxBytes <= 0 {
-		return defaultFetchMaxBytes
+		return config.DefaultWebFetchMaxBytes
 	}
 	return w.MaxBytes
 }
@@ -98,7 +97,7 @@ func blockedIP(ip net.IP) bool {
 func (w WebFetchTool) client() *http.Client {
 	timeout := w.Timeout
 	if timeout <= 0 {
-		timeout = defaultFetchTimeout
+		timeout = config.DefaultWebTimeout
 	}
 	dialer := &net.Dialer{
 		Timeout: timeout,

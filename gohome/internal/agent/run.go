@@ -41,7 +41,7 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 		a.emit(sess.ID, Event{
 			Kind: EventSending,
 		})
-		_, usage, err := a.Turn(tctx, sess)
+		usage, err := a.Turn(tctx, sess)
 		if err != nil {
 			if ctx.Err() != nil {
 				a.emit(sess.ID, Event{
@@ -157,9 +157,7 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 func (a *Agent) markRunFailed(sess *session.Session, err error) {
 	blocks := []common.Block{{Kind: common.BlockText, Text: runFailedPrefix + err.Error()}}
 	sess.History = append(sess.History, common.Message{Role: common.RoleAssistant, Content: blocks})
-	if w := a.State.Writer(); w != nil {
-		w.Emit(session.AssistantMessage{Content: blocks, StopReason: "error"})
-	}
+	a.save(session.AssistantMessage{Content: blocks, StopReason: "error"})
 }
 
 // runFailedPrefix starts the assistant message added by markRunFailed.
@@ -187,13 +185,12 @@ func (a *Agent) drainSteer() string {
 
 // AddUserMessage adds in to the history of sess as a user message, with the
 // images it names attached, and saves it to the current session file. It
-// emits EventUserImages when images were attached, and returns them.
-func (a *Agent) AddUserMessage(sess *session.Session, in UserInput) []common.ImageRef {
+// emits EventUserImages when images were attached.
+func (a *Agent) AddUserMessage(sess *session.Session, in UserInput) {
 	refs := a.addUserMessage(sess, in)
 	if len(refs) > 0 {
 		a.emit(sess.ID, Event{Kind: EventUserImages, Images: refs})
 	}
-	return refs
 }
 
 // addUserMessage attaches the images of in and adds the message, without
@@ -249,9 +246,7 @@ func (a *Agent) appendUserMessage(sess *session.Session, blocks []common.Block) 
 	sess.History = append(sess.History, common.Message{Role: common.RoleUser, Content: blocks})
 	// The writer encodes later, on its own goroutine, so it gets its own
 	// copy of the blocks.
-	if w := a.State.Writer(); w != nil {
-		w.Emit(session.UserMessage{Content: slices.Clone(blocks)})
-	}
+	a.save(session.UserMessage{Content: slices.Clone(blocks)})
 }
 
 // joinUserMessages returns msgs with each run of user messages in a row
@@ -296,19 +291,19 @@ func (a *Agent) dispatchTool(
 ) (res tools.Result, elapsed time.Duration, denied *DeniedError) {
 	input := json.RawMessage(block.InputJSON)
 
-	dec, err := a.Guard.Check(tools.WithToolUseID(ctx, block.ToolUseID), sess.ID, block.ToolName, input)
+	ctx = tools.WithToolUseID(ctx, block.ToolUseID)
+
+	dec, err := a.Guard.Check(ctx, sess.ID, block.ToolName, input)
 	if err != nil {
 		return errorResult(fmt.Sprintf("guard error: %v", err)), 0, nil
 	}
 
-	if w := a.State.Writer(); w != nil {
-		w.Emit(session.Approval{
-			ToolUseID:    block.ToolUseID,
-			Outcome:      dec.Reason,
-			SavedPattern: dec.SavedPattern,
-			SteerMessage: dec.SteerMessage,
-		})
-	}
+	a.save(session.Approval{
+		ToolUseID:    block.ToolUseID,
+		Outcome:      dec.Reason,
+		SavedPattern: dec.SavedPattern,
+		SteerMessage: dec.SteerMessage,
+	})
 
 	if !dec.Allow {
 		if dec.Refused {
@@ -334,9 +329,8 @@ func (a *Agent) dispatchTool(
 		return errorResult(fmt.Sprintf("unknown tool: %s", block.ToolName)), 0, nil
 	}
 
-	execCtx := tools.WithToolUseID(ctx, block.ToolUseID)
 	if dec.SudoPassword != "" {
-		execCtx = tools.WithSudoPassword(execCtx, dec.SudoPassword)
+		ctx = tools.WithSudoPassword(ctx, dec.SudoPassword)
 	}
 
 	a.emit(sess.ID, Event{
@@ -347,7 +341,7 @@ func (a *Agent) dispatchTool(
 	})
 
 	start := time.Now()
-	res, execErr := safeExecute(execCtx, tool, input)
+	res, execErr := safeExecute(ctx, tool, input)
 	elapsed = time.Since(start)
 	if execErr != nil {
 		slog.Debug("tool execution error", "tool", block.ToolName, "err", execErr)
@@ -387,15 +381,13 @@ func safeExecute(
 // recordToolResult persists a tool result with its images, emits it to the
 // frontend, and returns the block to append to the RoleTool message.
 func (a *Agent) recordToolResult(sess *session.Session, toolUseID string, res tools.Result, elapsed time.Duration) common.Block {
-	if w := a.State.Writer(); w != nil {
-		w.Emit(session.ToolResult{
-			ToolUseID: toolUseID,
-			Content:   res.Content,
-			IsError:   res.IsError,
-			Dir:       shellDir(sess),
-			Images:    slices.Clone(res.Images),
-		})
-	}
+	a.save(session.ToolResult{
+		ToolUseID: toolUseID,
+		Content:   res.Content,
+		IsError:   res.IsError,
+		Dir:       shellDir(sess),
+		Images:    slices.Clone(res.Images),
+	})
 
 	a.emit(sess.ID, Event{
 		Kind:       EventToolResult,
