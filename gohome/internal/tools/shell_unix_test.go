@@ -45,42 +45,33 @@ func TestBash_HugeSingleLineDoesNotHang(t *testing.T) {
 	}
 }
 
-func TestBash_TimeoutKeepsPartialOutput(t *testing.T) {
-	res, _ := execBashGuarded(t, 20*time.Second, map[string]any{
-		"command":    "echo partial-out; sleep 10",
-		"timeout_ms": 500,
-	})
-	if !res.IsError || !strings.Contains(res.Content, "timed out") {
-		t.Fatalf("expected timeout error, got %q", res.Content)
+func TestBash_Timeout(t *testing.T) {
+	tests := []struct {
+		name    string
+		command string
+		maxDur  time.Duration
+		wantOut string
+	}{
+		{"keeps partial output", "echo partial-out; sleep 10", 0, "partial-out"},
+		{"kills child process", "sleep 4; echo done", 2 * time.Second, ""},
+		{"with background job", "sleep 30 & echo bg; sleep 30", 3 * time.Second, ""},
 	}
-	if !strings.Contains(res.Content, "partial-out") {
-		t.Errorf("expected partial output kept, got %q", res.Content)
-	}
-}
-
-func TestBash_TimeoutKillsChildProcess(t *testing.T) {
-	res, dur := execBashGuarded(t, 20*time.Second, map[string]any{
-		"command":    "sleep 4; echo done",
-		"timeout_ms": 300,
-	})
-	if !res.IsError || !strings.Contains(res.Content, "timed out") {
-		t.Fatalf("expected timeout error, got %q", res.Content)
-	}
-	if dur > 2*time.Second {
-		t.Errorf("expected return near timeout, took %v", dur)
-	}
-}
-
-func TestBash_TimeoutWithBackgroundJob(t *testing.T) {
-	res, dur := execBashGuarded(t, 40*time.Second, map[string]any{
-		"command":    "sleep 30 & echo bg; sleep 30",
-		"timeout_ms": 300,
-	})
-	if !res.IsError || !strings.Contains(res.Content, "timed out") {
-		t.Fatalf("expected timeout error, got %q", res.Content)
-	}
-	if dur > 3*time.Second {
-		t.Errorf("expected return near timeout, took %v", dur)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res, dur := execBashGuarded(t, 40*time.Second, map[string]any{
+				"command":    tt.command,
+				"timeout_ms": 300,
+			})
+			if !res.IsError || !strings.Contains(res.Content, "timed out") {
+				t.Fatalf("expected timeout error, got %q", res.Content)
+			}
+			if tt.wantOut != "" && !strings.Contains(res.Content, tt.wantOut) {
+				t.Errorf("expected %q kept in output, got %q", tt.wantOut, res.Content)
+			}
+			if tt.maxDur > 0 && dur > tt.maxDur {
+				t.Errorf("expected return near timeout, took %v", dur)
+			}
+		})
 	}
 }
 
@@ -102,16 +93,28 @@ func TestBash_RunsWithoutControllingTerminal(t *testing.T) {
 	}
 }
 
+// A command that exits on its own keeps its normal result, output and folder
+// change even if the deadline passes while Execute waits for a background
+// process that holds the output pipe.
 func TestBash_BackgroundJobHoldingPipeKeepsOutput(t *testing.T) {
-	res, dur := execBashGuarded(t, 40*time.Second, map[string]any{
-		"command":    "sleep 5 & echo bg",
-		"timeout_ms": 20000,
+	_, sub, sess, ctx := dirFixture(t)
+
+	start := time.Now()
+	res := runTool(t, ctx, &ShellTool{}, map[string]any{
+		"command":    "(sleep 3 &); echo bg; cd sub",
+		"timeout_ms": 300,
 	})
-	if res.IsError {
-		t.Fatalf("unexpected IsError: %s", res.Content)
+	dur := time.Since(start)
+	if res.IsError || strings.Contains(res.Content, "timed out") {
+		t.Fatalf("command that finished on its own reported as failed: %q", res.Content)
 	}
-	if !strings.Contains(res.Content, "[exit code 0]") || !strings.Contains(res.Content, "bg") {
-		t.Errorf("expected exit 0 and bg, got %q", res.Content)
+	for _, want := range []string{"[exit code 0]", "bg", "a background process still holds the output open"} {
+		if !strings.Contains(res.Content, want) {
+			t.Errorf("expected %q in output, got %q", want, res.Content)
+		}
+	}
+	if sess.Dir() != sub {
+		t.Errorf("folder = %q, want %q", sess.Dir(), sub)
 	}
 	if dur > 4*time.Second {
 		t.Errorf("expected return near WaitDelay, took %v", dur)
