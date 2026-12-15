@@ -74,7 +74,7 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		now := time.Now()
 		if now.Sub(m.lastEsc) < 500*time.Millisecond {
 			m.lastEsc = time.Time{}
-			m.spinner.HandleInput(msg)
+			m.cancelRun()
 		} else {
 			m.lastEsc = now
 			m.statusMsg = "Press Esc again to cancel"

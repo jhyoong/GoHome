@@ -350,7 +350,6 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 	case agent.EventSending, agent.EventCompacting, agent.EventThinkingDelta, agent.EventTokenDelta:
 		if !m.spinner.Active() {
 			m.spinner.Start("")
-			m.spinner.SetOnCancel(m.cancelRun)
 		}
 	case agent.EventRunDone:
 		// The spinner follows the main run; child events never stop it.

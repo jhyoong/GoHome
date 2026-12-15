@@ -73,7 +73,6 @@ func TestSlowEscPressesDoNotCancel(t *testing.T) {
 func TestSpinnerHintMentionsDoubleEsc(t *testing.T) {
 	s := NewSpinner()
 	s.Start("Working...")
-	s.SetOnCancel(func() {})
 	if got := StripAnsi(s.Render(80)[0]); !strings.Contains(got, "(Esc Esc to cancel)") {
 		t.Errorf("hint missing in %q", got)
 	}
