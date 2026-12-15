@@ -161,8 +161,8 @@ func TestEnterInChildViewIsRefused(t *testing.T) {
 // and "Cancelled." is added to the main session.
 func TestCancelWithChildFocused(t *testing.T) {
 	m, childID := startRunWithChild(t)
-	var cancelled []string
-	m.SetSlashCallbacks(SlashCallbacks{CancelSession: func(id string) { cancelled = append(cancelled, id) }})
+	cancelled := 0
+	m.SetSlashCallbacks(SlashCallbacks{CancelSession: func() { cancelled++ }})
 	focusSession(t, m, childID)
 
 	pressKey(m, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
@@ -171,8 +171,8 @@ func TestCancelWithChildFocused(t *testing.T) {
 	if main.InFlight || child.InFlight {
 		t.Errorf("InFlight: main=%v child=%v, want both false", main.InFlight, child.InFlight)
 	}
-	if len(cancelled) != 1 || cancelled[0] != "main" {
-		t.Errorf("CancelSession calls = %v, want [main]", cancelled)
+	if cancelled != 1 {
+		t.Errorf("CancelSession calls = %d, want 1", cancelled)
 	}
 	if last := main.Timeline[len(main.Timeline)-1]; last.Kind != KindNotice || last.Text != "Cancelled." {
 		t.Errorf("main last entry = %+v, want Cancelled. notice", last)

@@ -203,14 +203,6 @@ type Model struct {
 	// statusMsg is a transient message shown near the status bar.
 	statusMsg string
 
-	// onYoloChange is called whenever the /yolo command toggles the YOLO flag.
-	// It is set via SetYoloCallback and allows the TUI to propagate the change
-	// to the guard without importing the guard package directly.
-	onYoloChange func(bool)
-
-	// onAutoChange is called whenever the /auto command toggles AUTO mode.
-	onAutoChange func(bool)
-
 	// contextNotice is the most recent context warning, shown on the
 	// notification line.
 	contextNotice string // most recent context warning for the notification line
@@ -333,13 +325,6 @@ func (m *Model) SetYolo(yolo bool) {
 	}
 }
 
-// SetYoloCallback registers a function that is called whenever the /yolo
-// command toggles YOLO mode. The argument is the new yolo value.
-// This keeps the TUI decoupled from the concrete guard type.
-func (m *Model) SetYoloCallback(fn func(bool)) {
-	m.onYoloChange = fn
-}
-
 // SetAuto sets AUTO mode. When true the status bar shows an [AUTO] badge.
 // Turning it on turns YOLO mode off.
 func (m *Model) SetAuto(auto bool) {
@@ -347,12 +332,6 @@ func (m *Model) SetAuto(auto bool) {
 	if auto {
 		m.yolo = false
 	}
-}
-
-// SetAutoCallback registers a function that is called whenever the /auto
-// command toggles AUTO mode. The argument is the new auto value.
-func (m *Model) SetAutoCallback(fn func(bool)) {
-	m.onAutoChange = fn
 }
 
 // SetSlashCallbacks registers the callbacks invoked by /new, /resume, /cancel,
@@ -474,7 +453,7 @@ func (m *Model) cancelRun() {
 // run inside the main run's context, so they stop with it.
 func (m *Model) cancelRunWith(statusMsg string) {
 	if m.slashCB.CancelSession != nil {
-		m.slashCB.CancelSession(m.mainID)
+		m.slashCB.CancelSession()
 	}
 	main := m.mainSession()
 	main.InFlight = false

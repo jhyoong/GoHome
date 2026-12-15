@@ -38,7 +38,6 @@ func runTUI(a *app, yolo, auto bool) int {
 	g.SetYolo(yolo)
 
 	m := tui.New(fe, a.sess.ID)
-	m.SetYoloCallback(g.SetYolo)
 	for _, w := range a.wl.Warnings() {
 		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: w})
 	}
@@ -59,7 +58,6 @@ func runTUI(a *app, yolo, auto bool) int {
 	}
 	g.SetAuto(auto)
 	m.SetAuto(auto)
-	m.SetAutoCallback(g.SetAuto)
 
 	settings := a.settings
 	m.SetSettings(settings)
@@ -133,7 +131,9 @@ func runTUI(a *app, yolo, auto bool) int {
 		// CancelSession cancels the main run. A queued session swap is
 		// kept: the TUI already shows the new session, and the input loop
 		// applies it when the run ends.
-		CancelSession: func(string) { loop.cancelRun() },
+		CancelSession: loop.cancelRun,
+		Yolo:          g.SetYolo,
+		Auto:          g.SetAuto,
 	})
 
 	// Shutdown ordering:

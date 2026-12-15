@@ -14,13 +14,13 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
-// TestSlashYoloCallbackFires asserts that SetYoloCallback is invoked when
+// TestSlashYoloCallbackFires asserts that the Yolo callback is invoked when
 // /yolo is typed, receiving the new yolo value each time.
 func TestSlashYoloCallbackFires(t *testing.T) {
 	m := tui.New(nil, "")
 
 	var recorded []bool
-	m.SetYoloCallback(func(v bool) { recorded = append(recorded, v) })
+	m.SetSlashCallbacks(tui.SlashCallbacks{Yolo: func(v bool) { recorded = append(recorded, v) }})
 	m = apply(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 
 	// First toggle: off -> on
