@@ -43,7 +43,7 @@ func pathTo(t *testing.T, openai bool) *ConfigWizard {
 
 func readSaved(t *testing.T, w *ConfigWizard) map[string]any {
 	t.Helper()
-	data, err := os.ReadFile(w.outputPath)
+	data, err := os.ReadFile(w.opts.Path)
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}

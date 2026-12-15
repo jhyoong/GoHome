@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"image/color"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -55,7 +54,7 @@ const (
 
 // WizardOptions configures a ConfigWizard.
 type WizardOptions struct {
-	// Path is the settings file to write. Empty means ~/.gohome/settings.json.
+	// Path is the settings file to write.
 	Path string
 	// ProjectPath is the project settings file, used to check that the
 	// saved file loads together with it.
@@ -76,11 +75,10 @@ type WizardRepair struct {
 // ConfigWizard walks the user through creating a model configuration and
 // the common settings.
 type ConfigWizard struct {
-	opts       WizardOptions
-	step       wizardStep
-	onCancel   func()
-	onSave     func(path string)
-	outputPath string
+	opts     WizardOptions
+	step     wizardStep
+	onCancel func()
+	onSave   func(path string)
 
 	wire            string
 	baseURL         string
@@ -118,16 +116,10 @@ func (w *ConfigWizard) Dropped() []string { return w.dropped }
 // NewConfigWizard creates a wizard starting at the wire-format selection step.
 func NewConfigWizard(opts WizardOptions, onCancel func(), onSave func(path string)) *ConfigWizard {
 	w := &ConfigWizard{
-		opts:       opts,
-		onCancel:   onCancel,
-		onSave:     onSave,
-		outputPath: opts.Path,
-		step:       wizardStepWire,
-	}
-	if w.outputPath == "" {
-		if home, err := os.UserHomeDir(); err == nil {
-			w.outputPath = filepath.Join(home, ".gohome", "settings.json")
-		}
+		opts:     opts,
+		onCancel: onCancel,
+		onSave:   onSave,
+		step:     wizardStepWire,
 	}
 	w.buildStep()
 	return w
@@ -499,7 +491,7 @@ var stepTitles = map[wizardStep][2]string{
 func (w *ConfigWizard) rebuildConfirmStep() {
 	w.prompt = w.summaryText()
 	items := []SelectItem{
-		{Value: "save", Label: "Save", Description: "write " + w.outputPath},
+		{Value: "save", Label: "Save", Description: "write " + w.opts.Path},
 		{Value: "cancel", Label: "Cancel", Description: "close the wizard without saving"},
 	}
 	w.selectList = newWizardSelectList(items, func(item SelectItem) {
@@ -584,7 +576,7 @@ func maskKey(k string) string {
 }
 
 func (w *ConfigWizard) denylistPath() string {
-	return filepath.Join(filepath.Dir(w.outputPath), "denylist.json")
+	return filepath.Join(filepath.Dir(w.opts.Path), "denylist.json")
 }
 
 // scaffoldDenylist adds the built-in deny patterns to denylist.json. Patterns

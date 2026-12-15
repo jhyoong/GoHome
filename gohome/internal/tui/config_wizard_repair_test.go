@@ -46,7 +46,7 @@ func TestRepairBannerShown(t *testing.T) {
 	w := repairWizard(t, brokenFile)
 	r := StripAnsi(strings.Join(w.Render(400), "\n"))
 	if !strings.Contains(r, "Settings could not be loaded: systemPrompt must be an object") ||
-		!strings.Contains(r, "Backup saved to "+w.outputPath+".bak-20261206-171205. Valid settings will be kept.") {
+		!strings.Contains(r, "Backup saved to "+w.opts.Path+".bak-20261206-171205. Valid settings will be kept.") {
 		t.Errorf("banner missing:\n%s", r)
 	}
 }
