@@ -296,7 +296,13 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 		startLine := lay.starts[i]
 		entryEnd := startLine + lay.counts[i]
 
-		if entryEnd <= viewStart || startLine >= viewEnd {
+		// The separator line before the entry counts as part of it.
+		top := startLine
+		if lay.sepBefore[i] {
+			top--
+		}
+
+		if entryEnd <= viewStart || top >= viewEnd {
 			continue
 		}
 
