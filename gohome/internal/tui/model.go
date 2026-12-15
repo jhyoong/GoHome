@@ -194,11 +194,6 @@ type Model struct {
 	// Git context for the status bar.
 	gitBranch string
 
-	// Config overlay state.
-	configGlobalPath  string
-	configProjectPath string
-	configEditScope   string
-
 	// Approval overlay state.
 	// activeApproval is the prompt currently displayed in the input region.
 	// approvalQueue holds pending approvals in FIFO order (any session).
@@ -640,31 +635,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.handlePaste(msg)
 
 	case tea.KeyPressMsg:
-		mdl, cmd := m.handleKeyMsg(msg)
-		if m.configEditScope != "" {
-			scope := m.configEditScope
-			m.configEditScope = ""
-			switch scope {
-			case "global":
-				return mdl, openConfigEditor(m.configGlobalPath, scope)
-			case "project":
-				return mdl, openConfigEditor(m.configProjectPath, scope)
-			case "wizard":
-				current, _ := config.ReadObject(m.configGlobalPath)
-				m.activeModal = NewConfigWizard(WizardOptions{
-					Path:        m.configGlobalPath,
-					ProjectPath: m.configProjectPath,
-					Current:     current,
-				},
-					func() { m.activeModal = nil },
-					func(path string) {
-						// Modal stays open for the denylist offer.
-						m.statusMsg = "Config saved. Restart gohome to apply changes."
-					},
-				)
-			}
-		}
-		return mdl, cmd
+		return m.handleKeyMsg(msg)
 
 	case fileSearchDebounceMsg:
 		// Search only if typing has paused on this query.
