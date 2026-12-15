@@ -176,7 +176,7 @@ func (m *Model) handleTimelineKey(msg tea.KeyPressMsg) bool {
 	case "up":
 		if !m.moveCursor(-1) && ok && m.cursor >= 0 && m.cursor < len(sv.Timeline) &&
 			m.chat.entryLineCount(&sv.Timeline[m.cursor], m.winW) > m.chat.maxHeight {
-			m.chat.ScrollUp(1)
+			m.scrollBy(-1)
 		}
 		return true
 	case "down":
