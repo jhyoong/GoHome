@@ -138,15 +138,6 @@ type RetryInfo struct {
 	Err error
 }
 
-// RetryPolicyOf returns the retry policy of client c. A client that does not
-// report a policy gets no retries.
-func RetryPolicyOf(c Client) RetryPolicy {
-	if p, ok := c.(interface{ RetryPolicy() RetryPolicy }); ok {
-		return p.RetryPolicy()
-	}
-	return RetryPolicy{}
-}
-
 // doWithRetry performs an HTTP request with retry on transient errors.
 // It retries connection errors and 408, 409, 429 and 5xx responses, but not
 // other 4xx statuses, a response header timeout (ErrHeaderTimeout) or context

@@ -130,9 +130,9 @@ type Request struct {
 	// ReasoningEffort is passed through unchanged: reasoning_effort on the
 	// OpenAI wire, output_config.effort on the Anthropic wire.
 	ReasoningEffort string
-	// Retry, when not nil, replaces the client's retry policy for this
-	// request.
-	Retry *RetryPolicy
+	// MaxRetries, when not nil, replaces the retry limit of the client's
+	// policy for this request.
+	MaxRetries *int
 	// OnRetry, when not nil, is called before each retry of this request.
 	OnRetry func(RetryInfo)
 }

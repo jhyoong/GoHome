@@ -16,15 +16,10 @@ type Client struct {
 	Turns  [][]common.StreamEvent
 	Events []common.StreamEvent
 	Err    error
-	// Retry is the policy reported by RetryPolicy.
-	Retry common.RetryPolicy
 
 	mu       sync.Mutex
 	requests []common.Request
 }
-
-// RetryPolicy returns c.Retry.
-func (c *Client) RetryPolicy() common.RetryPolicy { return c.Retry }
 
 // Stream records req and returns the scripted events.
 func (c *Client) Stream(_ context.Context, req common.Request) (<-chan common.StreamEvent, error) {

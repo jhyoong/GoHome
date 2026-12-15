@@ -57,14 +57,3 @@ func TestRetryPolicy_ModelOverridesGlobal(t *testing.T) {
 		t.Errorf("defaults: got %+v", def)
 	}
 }
-
-func TestNew_ClientReportsPolicy(t *testing.T) {
-	n := 0
-	c, err := llm.New(config.ModelConfig{Wire: config.WireOpenAI, BaseURL: "http://x"}, "key", &config.RetryConfig{MaxRetries: &n})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := common.RetryPolicyOf(c); got.MaxRetries != 0 {
-		t.Errorf("MaxRetries = %d, want 0", got.MaxRetries)
-	}
-}

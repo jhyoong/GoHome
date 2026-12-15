@@ -41,7 +41,7 @@ func TestTurn_LeavesStreamRetriesToClient(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			client := &llmtest.Client{Turns: [][]common.StreamEvent{tc.first, okEvents}, Retry: common.RetryPolicy{MaxRetries: 3}}
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{tc.first, okEvents}}
 			fe := &fakeRecorder{}
 			a, sess, _ := newTestAgent(t, client, fe)
 

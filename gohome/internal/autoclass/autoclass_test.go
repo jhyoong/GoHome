@@ -145,15 +145,12 @@ func safeClient() *llmtest.Client {
 
 func TestClassifyReplacesRetryLimit(t *testing.T) {
 	client := safeClient()
-	client.Retry = common.RetryPolicy{Mode: common.RetryModeExponential, MaxRetries: -1, Base: 500 * time.Millisecond, MaxDelay: 4 * time.Second}
 	c := New(func() (common.Client, string, string) { return client, "m", "" }, "/r", Options{MaxRetries: 2})
 	if _, err := c.Classify(context.Background(), "shell", mustJSON(t, map[string]string{"command": "ls"})); err != nil {
 		t.Fatal(err)
 	}
-	want := client.Retry
-	want.MaxRetries = 2
-	if req := client.Last(); req.Retry == nil || *req.Retry != want {
-		t.Errorf("request retry = %+v, want %+v", req.Retry, want)
+	if req := client.Last(); req.MaxRetries == nil || *req.MaxRetries != 2 {
+		t.Errorf("request MaxRetries = %v, want 2", req.MaxRetries)
 	}
 }
 
