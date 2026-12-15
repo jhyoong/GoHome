@@ -48,7 +48,7 @@ func RetryableStreamError(err error) bool {
 }
 
 // StatusError is returned when the server answers with an error status that
-// is not retried (see DoWithRetry). The server read the request and refused
+// is not retried (see doWithRetry). The server read the request and refused
 // it, so sending it again unchanged would fail the same way.
 type StatusError struct {
 	Prefix string

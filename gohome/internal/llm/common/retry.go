@@ -147,7 +147,7 @@ func RetryPolicyOf(c Client) RetryPolicy {
 	return RetryPolicy{}
 }
 
-// DoWithRetry performs an HTTP request with retry on transient errors.
+// doWithRetry performs an HTTP request with retry on transient errors.
 // It retries connection errors and 408, 409, 429 and 5xx responses, but not
 // other 4xx statuses, a response header timeout (ErrHeaderTimeout) or context
 // cancellation. policy sets the number of retries and the wait. Before each
@@ -155,14 +155,9 @@ func RetryPolicyOf(c Client) RetryPolicy {
 // if the server sent one, otherwise for the policy delay. Retry applies only
 // to getting a response; a stream that fails after the body is handed back is
 // not retried here (StreamRequest retries it; see RetryableStreamError).
-func DoWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRetry func(RetryInfo), buildReq func() (*http.Request, error)) (*http.Response, error) {
-	resp, _, err := doWithRetry(ctx, hc, policy, onRetry, 0, buildReq)
-	return resp, err
-}
-
-// doWithRetry is DoWithRetry for a request that has already used the given
-// number of retries. It returns the number used when it ends, so
-// StreamRequest can count HTTP and stream retries together.
+// retries is the number of retries the request has already used; the result is
+// the number used when it ends, so StreamRequest can count HTTP and stream
+// retries together.
 func doWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRetry func(RetryInfo), retries int, buildReq func() (*http.Request, error)) (*http.Response, int, error) {
 	var lastErr error
 
