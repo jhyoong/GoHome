@@ -34,19 +34,12 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// blockingClient sends one delta then blocks until its background context ends.
-type blockingClient struct {
-	bgCtx context.Context
-}
-
-func (c *blockingClient) Stream(_ context.Context, _ common.Request) (<-chan common.StreamEvent, error) {
-	ch := make(chan common.StreamEvent, 1)
-	ch <- common.StreamEvent{Kind: common.EventTextDelta, TextDelta: "partial"}
-	go func() {
-		<-c.bgCtx.Done()
-		close(ch)
-	}()
-	return ch, nil
+// blockingClient returns a client that sends one delta and then keeps the
+// stream open until the test ends.
+func blockingClient(t *testing.T) common.Client {
+	t.Helper()
+	c, _ := llmtest.Blocking(t)
+	return c
 }
 
 // turnEnd is a stream event that ends a turn with the given stop reason.
@@ -164,7 +157,7 @@ func (l *testLoop) stop(t *testing.T) {
 
 func TestRunLoop_CancelMidTurn(t *testing.T) {
 	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
-	l := startLoop(t, fe, &blockingClient{bgCtx: t.Context()})
+	l := startLoop(t, fe, blockingClient(t))
 
 	// Send user input to start a turn.
 	fe.input <- agent.UserInput{Text: "hello"}
@@ -211,7 +204,7 @@ func TestRunLoop_CancelMidTurn(t *testing.T) {
 
 func TestConcurrentSwapAndRun(t *testing.T) {
 	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
-	l := startLoop(t, fe, &blockingClient{bgCtx: t.Context()})
+	l := startLoop(t, fe, blockingClient(t))
 
 	// Start a turn and wait for it to be in flight.
 	fe.input <- agent.UserInput{Text: "hello"}
@@ -552,7 +545,7 @@ func TestCompactConfig_Defaults(t *testing.T) {
 // frontend gets a notice and RunDone.
 func TestRunLoop_Compact(t *testing.T) {
 	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
-	l := startLoop(t, fe, &blockingClient{bgCtx: t.Context()})
+	l := startLoop(t, fe, blockingClient(t))
 
 	fe.input <- agent.UserInput{Compact: true}
 	waitFor(t, "RunDone", func() bool { return fe.count(agent.EventRunDone) == 1 })

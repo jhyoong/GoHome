@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
@@ -17,30 +16,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// blockingClient returns a channel that emits one text delta and then blocks
-// indefinitely (never sends EventTurnDone). The channel is only closed when
-// the test ends via the background context stored in the struct — NOT when
-// the run context is cancelled. This forces Turn to see ctx.Done() rather
-// than a channel close.
-type blockingClient struct {
-	firstDelta string
-	bgCtx      context.Context // lifetime tied to the test, not the run
-}
-
-func (c *blockingClient) Stream(_ context.Context, _ common.Request) (<-chan common.StreamEvent, error) {
-	ch := make(chan common.StreamEvent, 1)
-	// Send one delta immediately so we know the turn started.
-	ch <- common.StreamEvent{Kind: common.EventTextDelta, TextDelta: c.firstDelta}
-	// Close the channel only when the background (test-lifetime) context ends,
-	// not when the run context is cancelled. This guarantees that Turn's select
-	// hits ctx.Done() first.
-	go func() {
-		<-c.bgCtx.Done()
-		close(ch)
-	}()
-	return ch, nil
-}
-
 // TestRun_CancelMidTurn verifies that:
 //   - Run returns context.Canceled when the context is cancelled mid-turn.
 //   - The Frontend receives EventTurnDone with StopReason "cancelled".
@@ -48,9 +23,7 @@ func (c *blockingClient) Stream(_ context.Context, _ common.Request) (<-chan com
 // Run is NOT responsible for emitting session_end — that is the writer owner's
 // job (cmd/gohome/main.go for the parent, agent.Spawn for child writers).
 func TestRun_CancelMidTurn(t *testing.T) {
-	bgCtx, bgCancel := context.WithCancel(context.Background())
-	t.Cleanup(bgCancel) // ensure the client goroutine is cleaned up when the test ends
-	client := &blockingClient{firstDelta: "partial", bgCtx: bgCtx}
+	client, started := llmtest.Blocking(t)
 
 	sess := session.NewSession("sess-cancel", t.TempDir(), "model", "anthropic")
 	fe := &fakeRecorder{}
@@ -67,9 +40,9 @@ func TestRun_CancelMidTurn(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 
-	// Cancel after a short delay — the blocking client will be in mid-stream.
+	// Cancel once the stream is open, so the cancel lands mid-turn.
 	go func() {
-		time.Sleep(20 * time.Millisecond)
+		<-started
 		cancel()
 	}()
 

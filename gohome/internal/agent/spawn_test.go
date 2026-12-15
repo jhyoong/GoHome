@@ -665,6 +665,7 @@ func TestSpawnCancelAfterChildDoneKeepsReply(t *testing.T) {
 }
 
 func TestSpawnEndReasons(t *testing.T) {
+	var started <-chan struct{} // set by the "cancelled" case
 	cases := []struct {
 		name      string
 		reason    string
@@ -688,10 +689,9 @@ func TestSpawnEndReasons(t *testing.T) {
 			return spawnAgentWith(t, client, fe, compileYoloGuard(t)), fe
 		}},
 		{name: "cancelled", reason: "cancelled", sessionID: "parent-sub-1", wantErr: true, cancel: true, setup: func(t *testing.T) (*Agent, *fakeRecorder) {
-			bgCtx, bgCancel := context.WithCancel(context.Background())
-			t.Cleanup(bgCancel)
 			fe := &fakeRecorder{}
-			client := &blockingClient{firstDelta: "partial", bgCtx: bgCtx}
+			var client common.Client
+			client, started = llmtest.Blocking(t)
 			return spawnAgentWith(t, client, fe, compileYoloGuard(t)), fe
 		}},
 	}
@@ -702,7 +702,7 @@ func TestSpawnEndReasons(t *testing.T) {
 			defer cancel()
 			if tc.cancel {
 				go func() {
-					time.Sleep(20 * time.Millisecond)
+					<-started
 					cancel()
 				}()
 			}
