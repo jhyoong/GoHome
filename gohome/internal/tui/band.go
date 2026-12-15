@@ -21,21 +21,27 @@ func fillBackground(line string, width int, bg lipgloss.Style) string {
 	return seq + reapplyAfterReset(line, seq) + strings.Repeat(" ", pad) + ansiReset
 }
 
-// selectLines returns a copy of an entry's cached lines marked as selected:
+// selectLines marks the lines all[from:to] of an entry as selected, in place:
 // the first line's margin becomes the selection marker, and every line gets
 // the selection band. User prompts keep their own band and only get the
-// marker. The cached lines are not modified.
-func selectLines(kind string, lines []string, width int) []string {
-	out := make([]string, len(lines))
-	copy(out, lines)
-	out[0] = tlTheme.SelectionMarker.Render(selMarker) + " " + strings.TrimPrefix(out[0], margin)
+// marker. A negative from means the entry's first line is cut off, so there
+// is no marker. all must not be shared with the line cache.
+func selectLines(kind string, all []string, from, to, width int) {
+	to = min(to, len(all))
+	marker := from >= 0
+	from = max(from, 0)
+	if from >= to {
+		return
+	}
+	if marker {
+		all[from] = tlTheme.SelectionMarker.Render(selMarker) + " " + strings.TrimPrefix(all[from], margin)
+	}
 	if kind == KindUser {
-		return out
+		return
 	}
-	for i, l := range out {
-		out[i] = fillBackground(l, width, tlTheme.SelectionBand)
+	for i := from; i < to; i++ {
+		all[i] = fillBackground(all[i], width, tlTheme.SelectionBand)
 	}
-	return out
 }
 
 // selectRow styles a selected list row: the leading selection marker is

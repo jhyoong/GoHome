@@ -25,6 +25,20 @@ func benchTimeline(n int) []TimelineEntry {
 	return tl[:n]
 }
 
+// BenchmarkSelectedTallEntry renders a frame with the cursor on a 1000-line
+// expanded tool entry, as on every spinner tick or wheel flush.
+func BenchmarkSelectedTallEntry(b *testing.B) {
+	tl := []TimelineEntry{{Kind: KindTool, ToolName: "shell", Text: "ls -la", Status: "success",
+		Expanded: true, ToolResult: strings.Repeat("line of tool output\n", 1000)}}
+	c := &ChatComponent{timeline: &tl, autoScroll: true, maxHeight: 30, cursor: 0}
+	c.Render(120)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		c.Render(120)
+	}
+}
+
 func BenchmarkWheelStep(b *testing.B) {
 	tl := benchTimeline(2000)
 	c := &ChatComponent{timeline: &tl, autoScroll: true, maxHeight: 30, cursor: -1}
