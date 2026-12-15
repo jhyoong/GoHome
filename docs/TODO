@@ -21,6 +21,44 @@ From `docs/reviews/2026-12-15-simplify-binary-size-review.md`. IDs refer to that
 - D-L3: remove `common.DoWithRetry`, which only tests call. Move the `t_stream` flowchart anchor and regenerate `docs/design`.
 - F-X5: two agent tests sleep 20 ms and then cancel, which can fail by chance. Use one `llmtest.Blocking` helper that signals when the stream starts.
 
+Low-risk clean-ups with no behaviour change. Do one commit per group.
+
+- TUI (B-T1, T2, T4 to T8, T10):
+  - the spinner's cancel callback, which is always `m.cancelRun`;
+  - the three Model fields that carry the `/config` choice;
+  - `style.Theme`;
+  - the wizard's second output path;
+  - the double ANSI strip in width checks;
+  - the editor Up and Down keys;
+  - the host callbacks;
+  - small items.
+
+  T1 to T7 were tried in a scratch copy, and the output did not change.
+- agent, guard, tools (C-G1 to G3, G5 to G7):
+  - one helper for the session-file writes (do it before or with C5 to C8 of the 12-12 review);
+  - results only tests read;
+  - Spawn's placeholder parent;
+  - the copied config defaults in the web tools;
+  - small guard, agent and tools items.
+- llm, image (D-L2, L4, and L5 if `image.go` is changed anyway):
+  - a retry limit in place of `Request.Retry`;
+  - the NRGBA branch that never runs;
+  - one decode helper.
+- cmd, config, session, headless (E-M1 to M5):
+  - one loader for `--resume` and `--session`;
+  - the `verbose` parameter that is always true;
+  - `app.logFile`;
+  - one `merge`;
+  - 7 annotated keys nothing reads. M5 option (a) only; showing them in `/config` is a feature change.
+- Tests (F-X1 to X4, X6 to X11). Do X1 to X3 first, which cut about 4.9 s of test time. Then:
+  - shell timeout tests;
+  - the `edit_test.go` table;
+  - guard setup in `run_test.go`;
+  - tests already covered by another test;
+  - tests of test-only helpers;
+  - the `StreamRequest` helper;
+  - small tables.
+
 ## UI: what is left (GOAL.md item 8)
 
 Manual checks: `docs/MANUAL_TESTING.md`.

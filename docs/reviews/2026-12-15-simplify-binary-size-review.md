@@ -114,6 +114,15 @@ No finding contradicts an ADR. A-B2 would need a new ADR if it is chosen. C-G4 d
 4. **`-trimpath` (A-S3):** skipped for now.
 5. **C-G4 and D-L1:** left as decisions for later (follow-ups 65 and 66).
 6. **Problems found:** to be fixed: B-P1, B-P2, D-L3 (the `t_stream` anchor) and F-X5. The B-T3 speed fix is to be done too. All of them are on `docs/TODO`.
+7. **Other size items:** A-S1, A-S2 and A-S4 (the copied chroma formatter and style, and the goldmark parser change; about 550 KB together) are not done.
+8. **Low-risk clean-ups:** added to `docs/TODO`:
+   - B-T1, T2, T4 to T8 and T10;
+   - C-G1 to G3, and G5 to G7;
+   - D-L2, L4 and L5;
+   - E-M1 to M5 (M5 option (a));
+   - F-X1 to X4, and X6 to X11.
+
+   B-T9 is medium risk and is not added.
 
 ## Suggested order
 
