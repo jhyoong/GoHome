@@ -117,7 +117,7 @@ func TestRun_InvalidToolJSONNotExecuted(t *testing.T) {
 
 	// Deny every approval: the invalid call must never reach the guard.
 	fe := &fakeRecorder{}
-	g := compileDenyGuard(t, fe)
+	g := askGuard(t, fe)
 	a, sess := newTestAgentWithGuard(t, client, fe, g, reg)
 
 	if err := a.Run(context.Background(), sess); err != nil {

@@ -81,7 +81,7 @@ func TestRun_ApprovalShowsShellDir(t *testing.T) {
 		got = req
 		return guard.ApprovalDecision{Outcome: guard.AllowOnce}, nil
 	}}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileDenyGuard(t, fe), reg)
+	a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), reg)
 	sub := filepath.Join(sess.CWD(), "sub")
 	sess.SetDir(sub)
 

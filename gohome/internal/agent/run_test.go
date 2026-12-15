@@ -51,24 +51,15 @@ func compileYoloGuard(t *testing.T) *guard.Guard {
 	return g
 }
 
-// compileDenyGuard returns a Guard backed by a frontend that always denies.
-func compileDenyGuard(t *testing.T, fe *fakeRecorder) *guard.Guard {
+// askGuard returns a Guard with an empty whitelist that asks fe for every call.
+// It allows or denies as fe.approval says; the zero value denies.
+func askGuard(t *testing.T, fe *fakeRecorder) *guard.Guard {
 	t.Helper()
 	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	if err != nil {
 		t.Fatalf("guard.Compile: %v", err)
 	}
-	// Wire the fakeRecorder as the guard.Frontend.
-	// fakeRecorder.approval defaults to zero value; Outcome "" maps to unknown_outcome -> deny.
-	gfe := &guardFE{fe: fe}
-	return guard.NewGuard(wl, gfe, nil)
-}
-
-// guardFE bridges fakeRecorder to guard.Frontend.
-type guardFE struct{ fe *fakeRecorder }
-
-func (g *guardFE) RequestApproval(ctx context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
-	return g.fe.RequestApproval(ctx, req)
+	return guard.NewGuard(wl, fe, nil)
 }
 
 // newTestAgentWithGuard creates an Agent with a given guard.
@@ -185,7 +176,7 @@ func TestRun_Denied(t *testing.T) {
 				executed: &executed,
 			})
 			fe := &fakeRecorder{approval: tc.decision}
-			a, sess := newTestAgentWithGuard(t, client, fe, compileDenyGuard(t, fe), reg)
+			a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), reg)
 
 			err := a.Run(context.Background(), sess)
 			if tc.stops {
@@ -294,14 +285,7 @@ func TestRun_MixedBatch(t *testing.T) {
 		},
 	}
 
-	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("guard.Compile: %v", err)
-	}
-	gfe := &guardFE{fe: fe}
-	g := guard.NewGuard(wl, gfe, nil)
-
-	a, sess := newTestAgentWithGuard(t, client, fe, g, reg)
+	a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), reg)
 
 	runErr := a.Run(context.Background(), sess)
 	if !errors.Is(runErr, ErrToolDenied) {
@@ -384,12 +368,7 @@ func TestDispatchTool_SudoPasswordInContext(t *testing.T) {
 			SudoPassword: "secret123",
 		},
 	}
-	gfe := &guardFE{fe: fe}
-	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	g := guard.NewGuard(wl, gfe, nil)
+	g := askGuard(t, fe)
 
 	// Build a minimal agent with the spy tool and guard.
 	turn1 := []common.StreamEvent{
@@ -1056,7 +1035,7 @@ func TestRun_DenyStopWithSteerSendsNoUserPair(t *testing.T) {
 	fe := &fakeRecorder{steerCh: steerCh, approval: guard.ApprovalDecision{Outcome: guard.Deny}}
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "fake", content: "ran"})
-	a, sess := newTestAgentWithGuard(t, client, fe, compileDenyGuard(t, fe), reg)
+	a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), reg)
 	a.AddUserMessage(sess, UserInput{Text: "first"})
 
 	if err := a.Run(context.Background(), sess); !errors.Is(err, ErrToolDenied) {

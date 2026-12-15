@@ -530,7 +530,7 @@ func TestSpawnDenyStopEndsOnlyChild(t *testing.T) {
 		}
 		return guard.ApprovalDecision{Outcome: guard.Deny}, nil
 	}}
-	a := spawnAgentWith(t, client, fe, compileDenyGuard(t, fe))
+	a := spawnAgentWith(t, client, fe, askGuard(t, fe))
 	a.Tools.Register(tools.NewSubagentTool(a))
 	sess := a.State.Session()
 	sess.History = []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}}
@@ -681,7 +681,7 @@ func TestSpawnEndReasons(t *testing.T) {
 		{name: "stopped", reason: "stopped", sessionID: "parent-sub-1", setup: func(t *testing.T) (*Agent, *fakeRecorder) {
 			fe := &fakeRecorder{approval: guard.ApprovalDecision{Outcome: guard.Deny}}
 			client := &llmtest.Client{Turns: [][]common.StreamEvent{shellCallTurn("working on it")}}
-			return spawnAgentWith(t, client, fe, compileDenyGuard(t, fe)), fe
+			return spawnAgentWith(t, client, fe, askGuard(t, fe)), fe
 		}},
 		{name: "error", reason: "error", sessionID: "parent-sub-1", setup: func(t *testing.T) (*Agent, *fakeRecorder) {
 			fe := &fakeRecorder{}
@@ -906,60 +906,59 @@ func TestSpawnResumeUnknownID(t *testing.T) {
 }
 
 func TestSpawnResumeModelChange(t *testing.T) {
-	home := t.TempDir()
-	client := &llmtest.Client{Turns: textTurns("a", "b")}
-	a, _ := spawnParentWithWriter(t, home, client)
-	if _, _, err := a.Spawn(context.Background(), "t", "", ""); err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
-	ms := a.State.ModelSettings()
-	ms.Name, ms.ConfigName = "model-2", "openai"
-	a.State.SetModelSettings(ms)
-	if _, _, err := a.Spawn(context.Background(), "more", "", "parent-sess-sub-1"); err != nil {
-		t.Fatalf("resume: %v", err)
-	}
-	children, _ := session.ListChildren(home, home, "parent-sess")
-	if len(children) != 1 {
-		t.Fatalf("children = %v", children)
-	}
-	var model, cfg string
-	changes := 0
-	for _, l := range readJSONLLines(t, children[0].Path) {
-		var typ string
-		_ = json.Unmarshal(l["type"], &typ)
-		if typ == "model_change" {
-			changes++
-			_ = json.Unmarshal(l["model"], &model)
-			_ = json.Unmarshal(l["modelConfig"], &cfg)
-		}
-	}
-	if model != "model-2" || cfg != "openai" {
-		t.Errorf("model_change = %q/%q, want model-2/openai", model, cfg)
-	}
-	if changes != 1 {
-		t.Errorf("%d model_change lines, want 1", changes)
-	}
-	child, _ := session.Load(children[0].Path)
-	if child.Model != "model-2" {
-		t.Errorf("loaded child model = %q", child.Model)
-	}
-}
-
-func TestSpawnResumeSameModelNoModelChange(t *testing.T) {
-	home := t.TempDir()
-	client := &llmtest.Client{Turns: textTurns("a", "b")}
-	a, _ := spawnParentWithWriter(t, home, client)
-	if _, _, err := a.Spawn(context.Background(), "t", "", ""); err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
-	if _, _, err := a.Spawn(context.Background(), "more", "", "parent-sess-sub-1"); err != nil {
-		t.Fatalf("resume: %v", err)
-	}
-	children, _ := session.ListChildren(home, home, "parent-sess")
-	for _, typ := range lineTypes(readJSONLLines(t, children[0].Path)) {
-		if typ == "model_change" {
-			t.Error("model_change written although the model did not change")
-		}
+	for _, tc := range []struct {
+		name         string
+		switchModel  bool
+		wantChanges  int
+		wantModel    string
+		wantModelCfg string
+	}{
+		{name: "model switched", switchModel: true, wantChanges: 1, wantModel: "model-2", wantModelCfg: "openai"},
+		{name: "same model", wantChanges: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			client := &llmtest.Client{Turns: textTurns("a", "b")}
+			a, _ := spawnParentWithWriter(t, home, client)
+			if _, _, err := a.Spawn(context.Background(), "t", "", ""); err != nil {
+				t.Fatalf("Spawn: %v", err)
+			}
+			if tc.switchModel {
+				ms := a.State.ModelSettings()
+				ms.Name, ms.ConfigName = "model-2", "openai"
+				a.State.SetModelSettings(ms)
+			}
+			if _, _, err := a.Spawn(context.Background(), "more", "", "parent-sess-sub-1"); err != nil {
+				t.Fatalf("resume: %v", err)
+			}
+			children, _ := session.ListChildren(home, home, "parent-sess")
+			if len(children) != 1 {
+				t.Fatalf("children = %v", children)
+			}
+			var model, cfg string
+			changes := 0
+			for _, l := range readJSONLLines(t, children[0].Path) {
+				var typ string
+				_ = json.Unmarshal(l["type"], &typ)
+				if typ == "model_change" {
+					changes++
+					_ = json.Unmarshal(l["model"], &model)
+					_ = json.Unmarshal(l["modelConfig"], &cfg)
+				}
+			}
+			if changes != tc.wantChanges {
+				t.Errorf("%d model_change lines, want %d", changes, tc.wantChanges)
+			}
+			if model != tc.wantModel || cfg != tc.wantModelCfg {
+				t.Errorf("model_change = %q/%q, want %q/%q", model, cfg, tc.wantModel, tc.wantModelCfg)
+			}
+			if tc.switchModel {
+				child, _ := session.Load(children[0].Path)
+				if child.Model != "model-2" {
+					t.Errorf("loaded child model = %q", child.Model)
+				}
+			}
+		})
 	}
 }
 
@@ -1018,7 +1017,7 @@ func TestSpawnResumeAfterStop(t *testing.T) {
 		{{Kind: common.EventTextDelta, TextDelta: "resumed reply"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
 	}}
 	fe := &fakeRecorder{approval: guard.ApprovalDecision{Outcome: guard.Deny}}
-	a := spawnAgentWith(t, client, fe, compileDenyGuard(t, fe))
+	a := spawnAgentWith(t, client, fe, askGuard(t, fe))
 	text, _, err := a.Spawn(context.Background(), "t", "", "")
 	if err != nil || !strings.Contains(text, "was stopped") {
 		t.Fatalf("first run: err=%v text=%q", err, text)
