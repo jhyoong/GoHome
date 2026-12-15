@@ -10,27 +10,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
-// pickResume finds the most-recent session for (home, cwd) and loads it.
-// Returns nil session when no sessions exist (caller should start fresh).
-// The returned path is the JSONL file path so the caller can open the writer
-// in append mode to the same file.
-func pickResume(home, cwd string) (*session.Session, string, error) {
-	listings, err := session.List(home, cwd)
-	if err != nil {
-		return nil, "", fmt.Errorf("pickResume: list: %w", err)
-	}
-	if len(listings) == 0 {
-		return nil, "", nil
-	}
-	// List returns sorted descending by StartedAt; index 0 is most recent.
-	listing := listings[0]
-	sess, err := session.Load(listing.Path)
-	if err != nil {
-		return nil, "", fmt.Errorf("pickResume: load %s: %w", listing.Path, err)
-	}
-	return sess, listing.Path, nil
-}
-
 // loadChildren loads the subagent sessions of parentID for display. A failure
 // is logged and treated as no children, so resume still works.
 func loadChildren(home, cwd, parentID string) []*session.Session {

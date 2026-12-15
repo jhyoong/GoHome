@@ -316,22 +316,22 @@ func writeSession(t *testing.T, home, cwd string, start session.SessionStart, te
 	}
 }
 
-// TestPickResume_SkipsChildAndLoadsChildren checks that the
+// TestLoadSaved_SkipsChildAndLoadsChildren checks that the
 // child starts after its parent, but --resume must pick the parent, and the
 // parent's children must load for display.
-func TestPickResume_SkipsChildAndLoadsChildren(t *testing.T) {
+func TestLoadSaved_SkipsChildAndLoadsChildren(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/home/user/proj"
 	now := time.Now().UTC()
 	writeSession(t, home, cwd, session.SessionStart{ID: "p1", CWD: cwd, StartedAt: now.Add(-time.Minute)}, "parent")
 	writeSession(t, home, cwd, session.SessionStart{ID: "p1-sub-1", ParentID: "p1", CWD: cwd, Depth: 1, StartedAt: now}, "child")
 
-	sess, _, err := pickResume(home, cwd)
+	sess, _, err := loadSaved(home, cwd, "")
 	if err != nil {
-		t.Fatalf("pickResume: %v", err)
+		t.Fatalf("loadSaved: %v", err)
 	}
 	if sess == nil || sess.ID != "p1" {
-		t.Fatalf("pickResume picked %+v, want p1", sess)
+		t.Fatalf("loadSaved picked %+v, want p1", sess)
 	}
 	children := loadChildren(home, cwd, sess.ID)
 	if len(children) != 1 || children[0].ID != "p1-sub-1" {

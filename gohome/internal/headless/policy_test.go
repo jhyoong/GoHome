@@ -128,7 +128,7 @@ func TestPolicy_ConfigWriteRefused(t *testing.T) {
 
 func askFrontend(input string, out *bytes.Buffer, opts Options) *Frontend {
 	opts.Policy = PolicyAsk
-	return NewInteractiveFrontend(strings.NewReader(input), true, out, opts)
+	return NewInteractiveFrontend(strings.NewReader(input), out, opts)
 }
 
 func outputLines(t *testing.T, out *bytes.Buffer) []map[string]any {

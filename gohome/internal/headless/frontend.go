@@ -50,8 +50,10 @@ func NewFrontend(verbose bool, output io.Writer, opts Options) *Frontend {
 	}
 }
 
-func NewInteractiveFrontend(input io.Reader, verbose bool, output io.Writer, opts Options) *Frontend {
-	f := NewFrontend(verbose, output, opts)
+// NewInteractiveFrontend makes a frontend for JSONL mode, which reads user
+// messages from input. It always writes every event (verbose).
+func NewInteractiveFrontend(input io.Reader, output io.Writer, opts Options) *Frontend {
+	f := NewFrontend(true, output, opts)
 	f.reader = bufio.NewReader(input)
 	return f
 }

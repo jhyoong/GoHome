@@ -223,9 +223,7 @@ func runTUI(a *app, yolo, auto bool) int {
 
 	a.finish("user_quit", os.Stderr)
 
-	if a.logFile != nil {
-		slog.Info("gohome exiting")
-	}
+	slog.Info("gohome exiting")
 	// Leaving a repair without saving (Esc, Cancel or Ctrl+C) exits with the
 	// load error.
 	if a.repair != nil && !repairSaved {

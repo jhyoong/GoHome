@@ -107,7 +107,6 @@ func main() {
 		modelFlag: *modelFlag,
 		open:      openOptions{resume: *resume, id: *sessionID, silent: *silent},
 		headless:  *prompt != "",
-		logFile:   logFile,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gohome: %v\n", err)

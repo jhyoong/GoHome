@@ -116,7 +116,7 @@ func TestAwaitUserInput_Interactive(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
-			fe := NewInteractiveFrontend(tt.input, true, &buf, Options{Policy: PolicyYolo})
+			fe := NewInteractiveFrontend(tt.input, &buf, Options{Policy: PolicyYolo})
 			for i, want := range tt.texts {
 				got, err := fe.AwaitUserInput(context.Background())
 				if err != nil {
@@ -167,7 +167,7 @@ func TestEmit_PlainText_OnlyFinalMainReply(t *testing.T) {
 func TestAwaitUserInput_Interactive_CtxCancelWhileBlocked(t *testing.T) {
 	pr, pw := io.Pipe()
 	defer func() { _ = pw.Close() }()
-	fe := NewInteractiveFrontend(pr, true, io.Discard, Options{Policy: PolicyYolo})
+	fe := NewInteractiveFrontend(pr, io.Discard, Options{Policy: PolicyYolo})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -190,7 +190,7 @@ func TestAwaitUserInput_Interactive_CtxCancelWhileBlocked(t *testing.T) {
 func TestAwaitUserInput_Interactive_LongLine(t *testing.T) {
 	content := strings.Repeat("x", 70*1024)
 	line, _ := json.Marshal(map[string]string{"type": "user_message", "content": content})
-	fe := NewInteractiveFrontend(strings.NewReader(string(line)+"\n"), true, io.Discard, Options{Policy: PolicyYolo})
+	fe := NewInteractiveFrontend(strings.NewReader(string(line)+"\n"), io.Discard, Options{Policy: PolicyYolo})
 
 	got, err := fe.AwaitUserInput(context.Background())
 	if err != nil {
@@ -213,7 +213,7 @@ func TestJSONL_ImagesField(t *testing.T) {
 	img := writeTestPNG(t, t.TempDir())
 
 	in := `{"type":"user_message","content":"hi","images":["` + filepath.ToSlash(img) + `"]}` + "\n"
-	fe := NewInteractiveFrontend(strings.NewReader(in), true, &bytes.Buffer{}, Options{})
+	fe := NewInteractiveFrontend(strings.NewReader(in), &bytes.Buffer{}, Options{})
 	got, err := fe.AwaitUserInput(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -232,7 +232,7 @@ func TestJSONL_BadImageSkipsMessage(t *testing.T) {
 	in := `{"type":"user_message","content":"first","images":["` + filepath.ToSlash(bad) + `"]}` + "\n" +
 		`{"type":"user_message","content":"second"}` + "\n"
 	var out bytes.Buffer
-	fe := NewInteractiveFrontend(strings.NewReader(in), true, &out, Options{})
+	fe := NewInteractiveFrontend(strings.NewReader(in), &out, Options{})
 	got, err := fe.AwaitUserInput(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -254,7 +254,7 @@ func TestJSONL_CorruptImageBodySkipsMessage(t *testing.T) {
 	in := `{"type":"user_message","content":"first","images":["` + filepath.ToSlash(bad) + `"]}` + "\n" +
 		`{"type":"user_message","content":"second"}` + "\n"
 	var out bytes.Buffer
-	fe := NewInteractiveFrontend(strings.NewReader(in), true, &out, Options{})
+	fe := NewInteractiveFrontend(strings.NewReader(in), &out, Options{})
 	got, err := fe.AwaitUserInput(context.Background())
 	if err != nil {
 		t.Fatal(err)

@@ -69,7 +69,7 @@ func TestHeadless_Interactive_MultiTurn(t *testing.T) {
 			"{\"type\":\"exit\"}\n",
 	)
 	var buf bytes.Buffer
-	fe := headless.NewInteractiveFrontend(input, true, &buf, headless.Options{Policy: headless.PolicyYolo})
+	fe := headless.NewInteractiveFrontend(input, &buf, headless.Options{Policy: headless.PolicyYolo})
 
 	a, sess := newTestAgent(t, fe, "test-interactive")
 

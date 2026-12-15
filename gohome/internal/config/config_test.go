@@ -373,15 +373,14 @@ func TestLoadAnnotated(t *testing.T) {
 		sources         map[string]Source
 		modelSources    map[string]Source
 	}{
-		{"project false overrides global true",
-			`{"autoCompact": true, "cacheSudoPassword": true}`, `{"autoCompact": false, "cacheSudoPassword": false}`,
-			map[string]Source{"autoCompact": SourceProject, "cacheSudoPassword": SourceProject}, nil},
+		{"project value overrides global",
+			`{"shellTimeoutMs": 5000, "contextWarnPct": 0.5}`, `{"shellTimeoutMs": 9000}`,
+			map[string]Source{"shellTimeoutMs": SourceProject, "contextWarnPct": SourceGlobal}, nil},
 		{"project false for shellAllowCdOutsideProject",
 			`{"shellAllowCdOutsideProject": true}`, `{"shellAllowCdOutsideProject": false}`,
 			map[string]Source{"shellAllowCdOutsideProject": SourceProject}, nil},
-		{"webSearch from project", `{}`,
-			`{"webSearch": {"backend": "searxng", "baseURL": "http://10.0.0.2:8080"}}`,
-			map[string]Source{"webSearch": SourceProject}, nil},
+		{"retry from project", `{}`, `{"retry": {"maxAttempts": 2}}`,
+			map[string]Source{"retry": SourceProject}, nil},
 		{"autoMode from global", `{"modelConfig": {"fast": ` + m + `}, "autoMode": {"model": "fast"}}`, ``,
 			map[string]Source{"autoMode": SourceGlobal}, nil},
 		{"autoMode project replaces global", `{"modelConfig": {"fast": ` + m + `, "local": ` + m + `}, "autoMode": {"model": "fast"}}`, `{"autoMode": {"model": "local"}}`,

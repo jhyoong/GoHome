@@ -147,7 +147,7 @@ func TestInputLoopOnRunEnd(t *testing.T) {
 	wl, _ := guard.LoadWhitelist("", "")
 	fe := headless.NewInteractiveFrontend(strings.NewReader(
 		`{"type":"user_message","content":"a"}`+"\n"+`{"type":"user_message","content":"b"}`+"\n"),
-		true, &bytes.Buffer{}, headless.Options{Policy: headless.PolicyDeny})
+		&bytes.Buffer{}, headless.Options{Policy: headless.PolicyDeny})
 	a := &agent.Agent{
 		Tools:    tools.NewRegistry(),
 		Guard:    guard.NewGuard(wl, fe, nil),
