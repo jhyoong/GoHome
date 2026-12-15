@@ -130,7 +130,7 @@ func (m *Model) statusBar() string {
 		line = TruncateText(line, m.winW)
 	}
 
-	return m.theme.StatusBar.Render(line)
+	return tlTheme.StatusBar.Render(line)
 }
 
 // fitStatusLeft joins the left status bar segments so they fit in width

@@ -15,7 +15,6 @@ import (
 	clip "github.com/jhyoong/GoHome/gohome/internal/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
-	"github.com/jhyoong/GoHome/gohome/internal/tui/style"
 )
 
 const (
@@ -141,7 +140,6 @@ type wheelFlushMsg struct{}
 
 // Model is the root Bubble Tea model for gohome.
 type Model struct {
-	theme         style.Theme
 	sessions      map[string]*SessionView
 	order         []string
 	focused       string
@@ -295,7 +293,6 @@ func New(fe *Frontend, sessionID string) *Model {
 	}
 
 	m := &Model{
-		theme:         style.Default(),
 		sessions:      map[string]*SessionView{sessionID: main},
 		readClipboard: clip.Read,
 		order:         []string{sessionID},
@@ -817,7 +814,7 @@ func (m *Model) render() string {
 	}
 
 	if nl := m.notificationLine(); nl != "" {
-		sections = append(sections, m.theme.Notification.Render(nl))
+		sections = append(sections, tlTheme.Notification.Render(nl))
 	}
 
 	// The tokens and help overlays take the whole space between the
