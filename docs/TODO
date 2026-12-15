@@ -10,6 +10,17 @@ Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details.
 2. Add option for using the dockerfile as something to run alongside gohome ( never by default, always separated. run in docker, but probably a companion script or something to quickly setup gohome + llm endpoint locally to test. Lightweight model 4B and below )
 3. Prep for release
 
+## Simplify
+
+From `docs/reviews/2026-12-15-simplify-binary-size-review.md`. IDs refer to that file.
+
+- A-S5: store chroma's lexer XML gzip-compressed, in a copy of chroma's `lexers` package. Saves about 1.5 MB, and every language stays. Startup is 6 to 8 ms slower (accepted).
+- B-T3: apply the selection style only to the lines that are shown (`tui/chat.go:314-319`, `tui/band.go:24-39`). A tall selected entry goes from 3.38 ms to 0.10 ms per frame.
+- B-P1: some scroll positions lag one line (`tui/chat.go:299`).
+- B-P2: Up on a tall entry jumps to its top while the view follows the bottom (`tui/model_keys.go:178-181`).
+- D-L3: remove `common.DoWithRetry`, which only tests call. Move the `t_stream` flowchart anchor and regenerate `docs/design`.
+- F-X5: two agent tests sleep 20 ms and then cancel, which can fail by chance. Use one `llmtest.Blocking` helper that signals when the stream starts.
+
 ## UI: what is left (GOAL.md item 8)
 
 Manual checks: `docs/MANUAL_TESTING.md`.

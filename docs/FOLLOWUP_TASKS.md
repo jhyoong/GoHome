@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 65).
+Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 68).
 
 The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. The items fixed on branch fix/followup-tasks were removed on 2026-12-12; line numbers now refer to that branch after its last merge (c64b9fa plus the final fix wave). Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
 
@@ -18,6 +18,7 @@ The list was checked against the code and renumbered from 1 on 2026-12-11, at co
     - The `g_auto_recheck -> g_suggest` edge label could say "turned off, yolo not on" (`tui/flowchart_nodes_guard_test.go:118`).
     - The `Suggest` tests (`guard/suggest.go:43`) have no case with `?` and none with `${`.
     - `Suggest` does not refuse `$'...'` while `Allows` does. This predates the branch.
+65. **Decide later: keep yolo and auto as one mode value in the guard.** Today they are two `atomic.Bool` fields, and only the setters keep them from both being on (`guard/check.go:25-26`, `guard/auto.go:39-63`). One `mode` value would make that rule part of the type, and the store-order comment could go. Medium risk, because this is safety code. The only change in behaviour is at one instant inside `SetYolo(true)`. Details: C-G4 in `docs/reviews/2026-12-15-simplify-binary-size-review.md`.
 
 ## Agent and subagents
 
@@ -30,6 +31,7 @@ The list was checked against the code and renumbered from 1 on 2026-12-11, at co
     - `TestStreamRequest_StreamRetriesExhausted` (`stream_test.go:560`) covers only the closed-early case.
     - An OpenAI-wire tool error that already starts with "Error: " gets the prefix twice (`llm/openai/request.go:315`).
     - OpenAI-wire servers that keep the body open after `finish_reason` without `[DONE]` are not handled. The fix for the Anthropic parser covered only Anthropic.
+66. **Decide later: run the stream translators as iterators.** Each request uses two goroutines and two channels today (`common/stream.go`, `anthropic/translate.go`, `openai/translate.go`). As `iter.Seq` pumps, they need one goroutine, about 48 fewer production lines and about 90 fewer test lines. Events, order, errors and retries stay the same; the translator no longer reads up to 16 events ahead. Medium risk. It changes the design of D3 and C1 in `docs/reviews/2026-12-12-code-quality-review.md`, so decide all three together. Details: D-L1 in `docs/reviews/2026-12-15-simplify-binary-size-review.md`.
 
 ## Tools
 
@@ -44,7 +46,7 @@ The list was checked against the code and renumbered from 1 on 2026-12-11, at co
 ## TUI
 
 32. **Multi-line paste on Windows submits only the first line.** Bubble Tea v1's Windows console input never set `Paste`, so each pasted Enter submitted. gohome is now on Bubble Tea v2 (#86), which reads a bracketed paste on Windows as one paste event. Still needs a check on Windows Terminal: `docs/MANUAL_TESTING.md` check W1.
-34. **The windows/amd64 binary is close to the size guard.** The guard in `.github/scripts/size-guard.sh` is 22528 KB (raised from 20480 KB for image input, ADR-022). Measured 2026-12-12 on this branch (c64b9fa): the unstripped windows/amd64 build is about 21172 KB, about 1356 KB below the guard. darwin/amd64 was not measured again (about 21016 KB at 5f7b655). The Bubble Tea v2 port added about 1144 KB, image input about 620 KB and clipboard paste about 150 KB. Any new dependency needs a decision first.
+34. **The windows/amd64 binary is close to the size guard.** The guard in `.github/scripts/size-guard.sh` is 22528 KB (raised from 20480 KB for image input, ADR-022). Measured 2026-12-12 on this branch (c64b9fa): the unstripped windows/amd64 build is about 21172 KB, about 1356 KB below the guard. darwin/amd64 was not measured again (about 21016 KB at 5f7b655). The Bubble Tea v2 port added about 1144 KB, image input about 620 KB and clipboard paste about 150 KB. Any new dependency needs a decision first. The 2026-12-15 review (`docs/reviews/2026-12-15-simplify-binary-size-review.md`) measured 21,168 KB at `eb7e7ae`. Decisions from it: charset decoding in `web_fetch` stays (it costs about 0.9 MB); chroma lexers are to be stored compressed (about 1.5 MB, on `docs/TODO`); `-trimpath` (about 83 KB) is skipped for now.
 37. **A skin-tone emoji can vanish when the terminal does not report grapheme width (mode 2027).** In tmux (60 columns wide, resized to 14), the editor line `abcd`+family+`ef `+thumbs-up with skin tone+` `+flag showed no thumbs-up, though `Editor.Render` returns it. Likely cause: Bubble Tea v2 measures width with wcwidth unless the terminal answers the mode 2027 query. wcwidth counts the thumbs-up with skin tone as 4 columns and the family as 6, but the editor (`uniseg`) counts 2 each, so the renderer sees a row wider than the screen and drops the cluster. Drawing the frame at 14 columns into an ultraviolet buffer loses the cluster with wcwidth and keeps it with grapheme width. Options: lay out editor rows with the renderer's width method, or accept it in terminals without mode 2027. Check in iTerm2.
 41. **Show a pasted image path in the editor as `[image N]`.** Clipboard paste (ADR-023) types the full path of the saved image (`tui/clipboard_paste.go:60`). The editor should store the path and show a tag that the cursor, backspace and line wrapping treat as one unit. A setting may choose between the tag and the path.
 63. **Small session, config and TUI follow-ups.**
@@ -63,6 +65,12 @@ The list was checked against the code and renumbered from 1 on 2026-12-11, at co
 ## Structure and CI
 
 43. **Windows Defender: steps not yet taken.** The README covers the exclusion workaround and the no-strip rule. Not done: Authenticode code signing, and submitting the binary to Microsoft as a false positive. Switching the Windows shell to `cmd.exe` was also listed, but conflicts with ADR-016. (The `versioninfo.json` bump is now a documented release step in AGENTS.md.)
+67. **Check whether Windows Defender still flags gohome.** The application manifest (`gohome.manifest`) was meant to be one of the Defender mitigations in #39, but it was never embedded: `versioninfo.json` used the key `ManifestFilename`, while goversioninfo reads `ManifestPath`. It was removed on 2026-12-15 (E-P1 in `docs/reviews/2026-12-15-simplify-binary-size-review.md`), so the exe is unchanged. To do:
+    - Scan a current release build with Defender, and note whether it is flagged and under which name.
+    - If it is flagged, one option to test is embedding a manifest: `asInvoker`, Windows 10/11 `supportedOS`, the `ManifestPath` key, a fixed assembly version, and a `go generate` run. A bad manifest stops the exe from starting, so run it on Windows before a release.
+    - Update `docs/old/windows-defender.md` with the result.
+
+    Related: 43.
 
 ## Testing gaps
 
@@ -74,7 +82,7 @@ The list was checked against the code and renumbered from 1 on 2026-12-11, at co
 51. **Auto mode adds about 2 seconds to each tool call that is not whitelisted.** Measured 1.8 to 2.5 seconds per classifier call on the local endpoint. On 2026-12-06 the user found the speed fine. Options if it comes back: run the classifier only for `shell`, `write` and `edit` with a cheap pre-check, or cache verdicts for identical calls within a session.
 52. **No usage from the server means no token bar or context warning.** If an OpenAI-wire server ignores `stream_options.include_usage`, the token bar does not move and the context warnings never fire. Auto-compaction still runs: with no reported usage, the pre-turn check (`agent/compact.go:119-123`) estimates the system prompt and history as bytes / 4. Decision (2026-12-06): no estimate for the display. gohome always asks for usage, and the user's LiteLLM proxy returns it on every request. Build this only when a server without usage is in use.
 53. **A read of an already attached image sends it twice.** Seen in the 2026-12-10 live test of `feat/image-input`. A bare relative name such as `shot.png` in a message is attached, and when the model then calls `read` on the same file the image goes to the model a second time (`tools/read.go:115`, `readImage` always returns the image). Decide whether `read` should reuse the attached image. Low priority.
-54. **chroma syntax highlighting.** Highlighting is built in (`tui/markdown.go:80-97`). Revisit later whether to keep it. Not done: a block still streaming is highlighted again, uncached, on every render (`markdown.go:86-90`; only the cache waits for the closing fence); the cache is capped at 256 entries, not by bytes (`markdown.go:409`); no build tag turns highlighting off.
+54. **chroma syntax highlighting.** Highlighting is built in (`tui/markdown.go:80-97`). Revisit later whether to keep it. Decision (2026-12-15): keep every language, and store the lexer files compressed to save about 1.5 MB (A-S5 in `docs/reviews/2026-12-15-simplify-binary-size-review.md`, on `docs/TODO`). Not done: a block still streaming is highlighted again, uncached, on every render (`markdown.go:86-90`; only the cache waits for the closing fence); the cache is capped at 256 entries, not by bytes (`markdown.go:409`); no build tag turns highlighting off.
 
 ## Ideas
 
