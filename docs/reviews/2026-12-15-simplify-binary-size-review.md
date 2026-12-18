@@ -85,11 +85,11 @@ The code is already lean after the earlier passes: about 265 production lines ou
 
 ### Problems found that change behaviour (not clean-ups)
 
-- **B-P1:** some scroll positions lag one line (`chat.go:299`). In a test timeline, 8 of 121 scroll positions repeat the previous frame.
-- **B-P2:** Up on a tall entry jumps to its top while the view follows the bottom (`model_keys.go:178-181`).
-- **E-P1:** the Windows manifest has never been embedded. `versioninfo.json:38` uses the key `ManifestFilename`, but goversioninfo reads `ManifestPath`. The committed `.syso` holds only the version info, and `docs/old/windows-defender.md:22` says otherwise.
-- **D-L3:** flowchart node `t_stream` is anchored to `common.DoWithRetry`, which only tests call.
-- **F-X5:** `TestRun_CancelMidTurn` and the "cancelled" case of `TestSpawnEndReasons` sleep 20 ms and then cancel. A cancel that lands before `Run` reaches `Turn` makes them fail. This is a test flake, not a product bug.
+- **B-P1:** some scroll positions lag one line (`chat.go:299`). In a test timeline, 8 of 121 scroll positions repeat the previous frame. RESOLVED in v1.0.0-dev4 (#97).
+- **B-P2:** Up on a tall entry jumps to its top while the view follows the bottom (`model_keys.go:178-181`). RESOLVED in v1.0.0-dev4 (#97).
+- **E-P1:** the Windows manifest has never been embedded. `versioninfo.json:38` uses the key `ManifestFilename`, but goversioninfo reads `ManifestPath`. The committed `.syso` holds only the version info, and `docs/old/windows-defender.md:22` says otherwise. RESOLVED in v1.0.0-dev4 (#97).
+- **D-L3:** flowchart node `t_stream` is anchored to `common.DoWithRetry`, which only tests call. RESOLVED in v1.0.0-dev4 (#97).
+- **F-X5:** `TestRun_CancelMidTurn` and the "cancelled" case of `TestSpawnEndReasons` sleep 20 ms and then cancel. A cancel that lands before `Run` reaches `Turn` makes them fail. This is a test flake, not a product bug. RESOLVED in v1.0.0-dev4 (#97).
 
 ## Decisions needed
 
@@ -113,7 +113,7 @@ No finding contradicts an ADR. A-B2 would need a new ADR if it is chosen. C-G4 d
 3. **Windows manifest (E-P1):** option (a). `gohome.manifest` and the `ManifestFilename` key are removed, and `docs/old/windows-defender.md` is corrected. The exe does not change. Follow-up 67 checks whether Windows Defender still flags gohome.
 4. **`-trimpath` (A-S3):** skipped for now.
 5. **C-G4 and D-L1:** left as decisions for later (follow-ups 65 and 66).
-6. **Problems found:** to be fixed: B-P1, B-P2, D-L3 (the `t_stream` anchor) and F-X5. The B-T3 speed fix is to be done too. All of them are on `docs/TODO`.
+6. **Problems found:** to be fixed: B-P1, B-P2, D-L3 (the `t_stream` anchor) and F-X5. The B-T3 speed fix is to be done too. All of them were done in #97 (v1.0.0-dev4).
 7. **Other size items:** A-S1, A-S2 and A-S4 (the copied chroma formatter and style, and the goldmark parser change; about 550 KB together) are not done.
 8. **Low-risk clean-ups:** added to `docs/TODO`:
    - B-T1, T2, T4 to T8 and T10;
@@ -127,12 +127,12 @@ No finding contradicts an ADR. A-B2 would need a new ADR if it is chosen. C-G4 d
 ## Suggested order
 
 1. **Size with no behaviour change:** A-S1, A-S2 and A-S3, then A-S4 if wanted. Add a permanent equivalence test for each copy (test files can import the full chroma and goldmark packages without growing the binary).
-2. **Low-risk clean-ups, one commit per package group:**
-   - B-T1 to B-T7 (already tried in a scratch copy);
-   - C-G1 (before or with 12-12 C5 to C8), C-G2, C-G3, and C-G5 to C-G7;
-   - D-L2 to D-L4 (move the `t_stream` anchor and regenerate `docs/design` in the same commit);
-   - E-M1 to E-M4.
-3. **Tests:** F-X1 to F-X3 (speed), then F-X5 (the race), then the rest.
+2. ~~**Low-risk clean-ups, one commit per package group:**~~ Done in #97 (v1.0.0-dev4).
+   - ~~B-T1 to B-T7 (already tried in a scratch copy);~~
+   - ~~C-G1 (before or with 12-12 C5 to C8), C-G2, C-G3, and C-G5 to C-G7;~~
+   - ~~D-L2 to D-L4 (move the `t_stream` anchor and regenerate `docs/design` in the same commit);~~
+   - ~~E-M1 to E-M4.~~
+3. ~~**Tests:** F-X1 to F-X3 (speed), then F-X5 (the race), then the rest.~~ Done in #97 (v1.0.0-dev4).
 4. **Medium risk, after a decision:** C-G4, D-L1 (with 12-12 D3 and C1), and B-T9.
 5. **After each step:**
    - `go vet ./gohome/...`, also with `GOOS=windows`;
@@ -215,7 +215,7 @@ Columns: darwin/arm64 unstripped / darwin/arm64 stripped / windows/amd64 unstrip
 
 #### Group A: no behaviour change
 
-##### S5. Store chroma's lexer XML gzip-compressed (forked `lexers` package)
+##### S5. Store chroma's lexer XML gzip-compressed (forked `lexers` package) -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **What pulls it in:** `internal/tui/markdown.go:11` (`lexers` import), `:450` (`lexers.Get`). chroma embeds 1.98 MB of raw XML (`lexers/lexers.go:10`, `//go:embed embedded`).
 - **Change:** keep a copy of chroma's `lexers` package (23 Go files, about 176 KB of source) with each XML file stored as `.xml.gz`. A small `fs.FS` wrapper decompresses a file while it is read, with a pooled `gzip.Reader`. chroma's lazy rule loader already accepts `.xml.gz` (`serialise.go:196-215`), but its config reader at registration (`fastUnmarshalConfig`, `serialise.go:89`) does not, so the wrapper is needed. An upstream chroma change could make the fork smaller.
@@ -332,7 +332,7 @@ Repo `main` at `eb7e7ae`. Review only; nothing in the repo was changed. Line num
 
 ### Findings, ranked by value
 
-#### T1. The spinner's cancel callback is always `m.cancelRun`
+#### T1. The spinner's cancel callback is always `m.cancelRun` -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `spinner.go:22, 35-48, 67-70`. Callers: `model_agent.go:353`, `model_approval.go:300`, `model_submit.go:149`, `model_slash.go:112`, `model_keys.go:77`.
 - **Now:**
@@ -355,7 +355,7 @@ Repo `main` at `eb7e7ae`. Review only; nothing in the repo was changed. Line num
   - In the trial, regenerating `docs/design` gave no diff; `flowchart.html` shows the hint 12 times, all unchanged.
 - **Anchors:** `handleNormalKey` and `resolveApproval` keep their names. No anchor moves.
 
-#### T2. The `/config` actions hand their choice to `Update` through three Model fields
+#### T2. The `/config` actions hand their choice to `Update` through three Model fields -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `model.go:199-202` and `645-670`, `config_overlay.go:17-53` and `176-202`, `config_editor.go:11-30`.
 - **Now:**
@@ -385,7 +385,7 @@ Repo `main` at `eb7e7ae`. Review only; nothing in the repo was changed. Line num
   - Manual: `/config`, then "Edit global config" opens `$EDITOR`, and "Run setup wizard" opens the wizard.
 - **Anchors:** `(*Model).openConfigOverlayWith` (`ui_config`) keeps its name.
 
-#### T3. A selected entry is styled on every line on every frame, also lines that are cut off
+#### T3. A selected entry is styled on every line on every frame, also lines that are cut off -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `chat.go:314-319` (`Render`) and `band.go:24-39` (`selectLines`).
 - **Now:** for the entry under the cursor, `Render` calls `selectLines` on all of its cached lines. That copies the lines and runs `fillBackground` on each one: `bg.Render("x")`, a regex strip, a width count, a new `strings.Replacer` and the padding. Afterwards `Render` keeps only `maxHeight` lines. This happens on every frame: spinner ticks every 80 ms, wheel flushes every 16 ms, and every streamed delta.
@@ -413,7 +413,7 @@ Repo `main` at `eb7e7ae`. Review only; nothing in the repo was changed. Line num
   - Add a benchmark for a selected tall entry next to `BenchmarkWheelStep`.
 - **Anchors:** none.
 
-#### T4. `style.Theme` holds two fixed styles in a second "theme"
+#### T4. `style.Theme` holds two fixed styles in a second "theme" -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `style/style.go:5-10` and `27-36`, `model.go:144`, `298` and `820`, `statusbar.go:133`.
 - **Now:** `style.Theme{StatusBar, Notification}` is built once by `style.Default()` into `Model.theme` and never changed. The timeline styles live apart, in the package variable `tlTheme` (`style.Timeline`), which `SetTheme` replaces. So "theme" means two things, and `SetTheme` does not touch `m.theme`.
@@ -425,7 +425,7 @@ Repo `main` at `eb7e7ae`. Review only; nothing in the repo was changed. Line num
 - **Verify:** goldens and `docs/design` regeneration. The gallery keeps colours, and it had no diff in the trial. `go test ./gohome/internal/tui/style/`.
 - **Anchors:** none.
 
-#### T5. The wizard keeps its output path twice, plus a home fallback that only tests reach
+#### T5. The wizard keeps its output path twice, plus a home fallback that only tests reach -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `config_wizard.go:58`, `83` and `119-134`; uses at `config_wizard.go:502, 587` and `config_wizard_save.go:109, 118, 122`.
 - **Now:**
@@ -443,7 +443,7 @@ Repo `main` at `eb7e7ae`. Review only; nothing in the repo was changed. Line num
   - In the trial, all wizard tests passed with these changes.
 - **Anchors:** `ShowStartupWizard` (`st_wizard`) is not changed.
 
-#### T6. Width checks strip ANSI codes twice
+#### T6. Width checks strip ANSI codes twice -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `band.go:20`, `chat.go:515`, `chat.go:759`, `markdown.go:223`.
 - **Now:** `VisualWidth(StripAnsi(x))`. `VisualWidth` already calls `StripAnsi`, so each call runs the regex twice. For one 100-column styled line this pair costs 3.2 µs and 7 allocations.
@@ -455,7 +455,7 @@ Repo `main` at `eb7e7ae`. Review only; nothing in the repo was changed. Line num
 - **Verify:** goldens, `chat_tool_test.go`, `markdown_test.go`, and `docs/design` regeneration.
 - **Anchors:** none.
 
-#### T7. Up and Down in the editor repeat `HistoryPrev` and `HistoryNext`
+#### T7. Up and Down in the editor repeat `HistoryPrev` and `HistoryNext` -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `editor.go:377-382` and `393-395`, against `editor.go:503-515`.
 - **Now:** the Up case writes out "start browsing if needed, then `SetValue(history.Prev())`", and the Down case writes out "if browsing, `SetValue(history.Next())`". Those are exactly the bodies of `HistoryPrev` and `HistoryNext`, which Ctrl+P and Ctrl+N use.
@@ -467,7 +467,7 @@ Repo `main` at `eb7e7ae`. Review only; nothing in the repo was changed. Line num
 - **Verify:** `history_test.go`, `input_test.go` (history tests), `editor_test.go`.
 - **Anchors:** none.
 
-#### T8. Host callbacks are spread over three setters, and one argument is never read (not tried out)
+#### T8. Host callbacks are spread over three setters, and one argument is never read (not tried out) -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `model.go:213-219` and `344-364` (`onYoloChange`, `onAutoChange`, `SetYoloCallback`, `SetAutoCallback`); `slash.go:15`; `model.go:484-486`; `cmd/gohome/tui.go:41, 62, 136`.
 - **Now:**
@@ -501,7 +501,7 @@ Repo `main` at `eb7e7ae`. Review only; nothing in the repo was changed. Line num
 - **Verify:** all TUI tests, goldens, and `docs/design` regeneration.
 - **Anchors:** `handleAgentEvent` keeps its name.
 
-#### T10. Small items (low value)
+#### T10. Small items (low value) -- RESOLVED in v1.0.0-dev4 (#97)
 
 - `SetOnCancel` is written twice, at `session_browser.go:69-71` and `model_selector.go:46-48`, while the wizard and the config overlay set `sl.onCancel` directly. One `SetOnCancel` on `SelectListComponent` is promoted to both embedding types. About -3 lines. Verify with `session_browser_test.go` and `model_selector_test.go`.
 - `model_keys.go:147-148` builds a slice only to call `tea.Batch(cmds...)`. Use `return tea.Batch(m.editor.HandleInput(msg), m.updateFileSearch())`. The arguments are evaluated in the same order. -1 line.
@@ -526,13 +526,13 @@ Builds on darwin/arm64 with this machine's Go and `-ldflags "-X main.version=dev
 
 ### Problems found that change behaviour (not part of a cleanup)
 
-- **P1. Some scroll positions lag one line.**
+- **P1. Some scroll positions lag one line.** RESOLVED in v1.0.0-dev4 (#97).
   - Where: `chat.go:299`. `ChatComponent.Render` skips an entry when `startLine >= viewEnd`, but `startLine` is the line after the entry's separator.
   - When the window's last line is that separator, the entry is skipped and `all` comes out one line short. Its length then equals `maxHeight`, so the trim at `chat.go:325` does not run, and the frame shows one line above `scrollTop`.
   - Measured: in a 40-entry bench timeline (width 120, height 5), 8 of 121 scroll positions show the same frame as the position before. At those points one wheel step or a one-line scroll does nothing, and the status bar `Ln` count is one line ahead.
   - Fix: test the separator line too, with `top := startLine; if lay.sepBefore[i] { top-- }`, and skip when `top >= viewEnd`.
   - Frames at those positions change, so check the goldens. Suggest a follow-up item.
-- **P2. Up on a tall entry jumps to its top while the view follows the bottom.**
+- **P2. Up on a tall entry jumps to its top while the view follows the bottom.** RESOLVED in v1.0.0-dev4 (#97).
   - Where: `model_keys.go:178-181`. Up calls `m.chat.ScrollUp(1)` directly, while Down calls `m.scrollBy(1)`, which first turns off auto-scroll from the real bottom position.
   - With auto-scroll on, `ScrollUp` starts from a stale `scrollTop`. Checked: one 119-line reply at 80x24, empty editor; the first Up press moves from the bottom to `scrollTop` 0, not one line up.
   - Fix: `m.scrollBy(-1)`. Suggest a follow-up item.
@@ -582,7 +582,7 @@ How it was checked:
 
 ### Findings
 
-#### G1. One helper for "write to the session file if there is one" (agent)
+#### G1. One helper for "write to the session file if there is one" (agent) -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `agent/run.go:160`, `run.go:252`, `run.go:304`, `run.go:390`, `turn.go:227`, `compact.go:297`, `spawn.go:168`, `spawn.go:208`.
 - **Now:** 8 copies of
@@ -609,7 +609,7 @@ How it was checked:
 - **Verify:** `go test -race ./gohome/internal/agent/... ./gohome/internal/headless/... ./gohome/cmd/gohome/`. The spawn, compact, resume and session-file tests read these lines back from disk. Also run `golangci-lint run ./gohome/...`.
 - **Flowchart:** no anchor moves. `markRunFailed`, `recordToolResult`, `dispatchTool`, `compact` and `runChild` keep their names.
 
-#### G2. Results and a method that only tests read (agent)
+#### G2. Results and a method that only tests read (agent) -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `agent/turn.go:33-36` (doc and signature) and its returns; `agent/run.go:44`; `agent/run.go:188-197`; `agent/state.go:207-212`.
 - **Now:**
@@ -634,7 +634,7 @@ How it was checked:
 - **Verify:** `go test ./gohome/internal/agent/ ./gohome/cmd/gohome/ ./gohome/internal/headless/`, `go vet -tags e2e ./gohome/test/e2e/` (e2e uses neither result), `go vet ./gohome/...`.
 - **Flowchart:** `(*Agent).Turn` and `(*Agent).AddUserMessage` keep their names. The anchors are by name, so only the signatures change.
 
-#### G3. Spawn's placeholder parent session is never reached (agent)
+#### G3. Spawn's placeholder parent session is never reached (agent) -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `agent/spawn.go:29-39`.
 - **Now:**
@@ -690,7 +690,7 @@ How it was checked:
   The TUI keeps its own copy of the two flags (`m.SetYolo`, `m.SetAuto`). That copy is outside this scope and is unchanged.
 - **Flowchart:** `(*Guard).Auto` (`g_auto`) and `(*Guard).check` keep their names. The Reason literals stay at their call sites.
 
-#### G5. web_fetch and web_search keep their own copies of config defaults (tools)
+#### G5. web_fetch and web_search keep their own copies of config defaults (tools) -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `tools/web_fetch.go:23-26, 58-63, 99-102`; `tools/web_search.go:10-13, 53-62`.
 - **Now:** these local constants have the same values as config constants:
@@ -710,7 +710,7 @@ How it was checked:
 - **Verify:** `go test ./gohome/internal/tools/ -run 'WebFetch|WebSearch|ToolMeta'`.
 - **Flowchart:** none.
 
-#### G6. Three small guard items
+#### G6. Three small guard items -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `guard/check.go:89, 134, 138-140`; `check.go:147-158`; `check.go:27`; `auto.go:22-23, 34-37, 78-81`.
 - **Now and simpler:**
@@ -741,7 +741,7 @@ How it was checked:
 - **Verify:** `go test -race ./gohome/internal/guard/` and `go test ./gohome/internal/tui/ -run 'TestFlowchart'` (no flags, check only). `go vet ./gohome/...`.
 - **Flowchart:** `promptFrontend` keeps its name; only its parameters change. The Reason literals stay inside composite literals.
 
-#### G7. Small agent and tools items
+#### G7. Small agent and tools items -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `agent/run.go:299, 337-340`; `tools/edit.go:39, 85`; `tools/registry.go:31-38`.
 - **Now and simpler:**
@@ -863,7 +863,7 @@ Scope: production Go in `gohome/internal/llm` (factory, common, anthropic, opena
   - An e2e run on both wires, and the `gohome-full-test` skill.
 - **Flowchart:** no anchor is on `translateEvents`, `pumpEvents`, `forward` or `open`. Node labels are unchanged. ADR-010 is not touched.
 
-#### L2. Replace `Request.Retry` with a retry limit, and drop `RetryPolicyOf` and the `RetryPolicy()` methods
+#### L2. Replace `Request.Retry` with a retry limit, and drop `RetryPolicyOf` and the `RetryPolicy()` methods -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `llm/common/types.go:133-135`; `llm/common/retry.go:141-148`; `anthropic/client.go:46-47, 57-60`; `openai/client.go:47-48, 58-61`; `llmtest/llmtest.go:19-20, 26-27`; `autoclass/autoclass.go:95-96, 117`.
 - **Now:**
@@ -887,7 +887,7 @@ Scope: production Go in `gohome/internal/llm` (factory, common, anthropic, opena
 - **Verify:** `go test ./gohome/internal/autoclass/ ./gohome/internal/llm/... ./gohome/internal/agent/`. These passed on the prototype. A live check: with auto mode on and `autoMode.maxRetries` set, a classifier request against a 503 endpoint still retries that many times, with the model's base delay.
 - **Flowchart:** none affected (`internal/autoclass.(*Classifier).Classify` stays).
 
-#### L3. Remove `DoWithRetry`; only tests call it (known from the deadcode run)
+#### L3. Remove `DoWithRetry`; only tests call it (known from the deadcode run) -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `llm/common/retry.go:150-165`; the comment at `llm/common/stream.go:51`; the anchor at `tui/flowchart_nodes_agent_test.go:35`.
 - **Now:** The exported `DoWithRetry` only calls `doWithRetry(..., 0, ...)` and drops the retry count. Its 13 callers are all in `retry_test.go` and `timeout_test.go` (package `common`). Production uses only `doWithRetry`, from `(*streamer).open`.
@@ -902,7 +902,7 @@ Scope: production Go in `gohome/internal/llm` (factory, common, anthropic, opena
 - **Verify:** `go test ./gohome/internal/llm/common/` and `go test ./gohome/internal/tui/ -run TestFlowchartAnchors`. Both passed on the prototype with the anchor below.
 - **Flowchart:** node `t_stream` ("Open the stream (HTTP with retries)") changes from `internal/llm/common.DoWithRetry` to `internal/llm/common.StreamRequest`. That is the production entry that opens the stream, and no other node uses it. `internal/llm/common.(*streamer).open` also resolves, if a narrower anchor is wanted. The anchor text appears in `docs/design/flowchart.html`, and CI regenerates the page and runs `git diff --exit-code docs/design/`. So regenerate it in the same commit with `go test ./gohome/internal/tui/ -run 'TestGallery|TestFlowchart' -gallery -flowchart`.
 
-#### L4. `pixelReader`: the NRGBA fast path can never run; and `image/draw` is imported only for `draw.Src`
+#### L4. `pixelReader`: the NRGBA fast path can never run; and `image/draw` is imported only for `draw.Src` -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `image/orientation.go:150-175` (NRGBA case at 160-170); `image/image.go:12, 160`.
 - **Now:**
@@ -917,7 +917,7 @@ Scope: production Go in `gohome/internal/llm` (factory, common, anthropic, opena
 - **Verify:** `go test ./gohome/internal/image/`. This passed on the prototype.
 - **Flowchart:** none.
 
-#### L5. Optional: one decode helper for `checkPath` and `Process` (not built)
+#### L5. Optional: one decode helper for `checkPath` and `Process` (not built) -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `image/image.go:56-73` and `119-142`.
 - **Now:** Both functions open the file, run `checkFile`, seek, decode, and wrap the error as "cannot decode image: %w". `Process` then seeks again for the JPEG orientation.
@@ -995,7 +995,7 @@ Line numbers refer to `main` at `eb7e7ae`. Review only: the repository was not c
 
 ### Findings
 
-#### M1. One loader for `--resume` and `--session`; a flatter `openSession`
+#### M1. One loader for `--resume` and `--session`; a flatter `openSession` -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `cmd/gohome/sessions.go:13-32` (`pickResume`), `cmd/gohome/app.go:234-248` (`loadSessionByID`) and `app.go:193-232` (`openSession`).
 - **Now:** Two functions each call `session.List(home, cwd)` and then `session.Load` on one listing. `pickResume` takes `listings[0]`; `loadSessionByID` takes the listing whose ID or file name matches. `openSession` declares `loaded` and `err` up front so it can pick one of the two in an if/else.
@@ -1035,7 +1035,7 @@ Line numbers refer to `main` at `eb7e7ae`. Review only: the repository was not c
   - By hand: `gohome --resume` and `gohome --session <id>` in a folder with sessions, and `--resume` in an empty folder.
 - **Flowchart:** `st_resume` is anchored on `cmd/gohome.(*app).openSession`, which keeps its name. `pickResume` and `loadSessionByID` are not anchored.
 
-#### M2. Drop the `verbose` parameter of `headless.NewInteractiveFrontend`
+#### M2. Drop the `verbose` parameter of `headless.NewInteractiveFrontend` -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `internal/headless/frontend.go:53-57`. Callers: `cmd/gohome/headless.go:155`, `cmd/gohome/app_test.go:148`, eight calls in the headless tests (`frontend_test.go`, `policy_test.go:131`, `integration_test.go:72`) and `test/e2e/smoke_test.go:280, 888`.
 - **Now:** `NewInteractiveFrontend(input, verbose, output, opts)`. Every caller passes `true`, production and tests alike. JSONL mode cannot run without `--verbose`: `checkFlags` (`cmd/gohome/main.go:202-203`) exits 2 for `--prompt -` without it. A non-verbose interactive frontend is a state nothing creates.
@@ -1047,7 +1047,7 @@ Line numbers refer to `main` at `eb7e7ae`. Review only: the repository was not c
 - **Verify:** Tried in the scratch copy: `go vet ./gohome/...`, `go vet -tags e2e ./gohome/test/e2e/` and `GOOS=windows go vet ./gohome/...` pass, and `go test ./gohome/internal/headless/... ./gohome/cmd/...` passes.
 - **Flowchart:** `hl_jsonl` is anchored on `internal/headless.NewInteractiveFrontend`. The name stays, so no change.
 
-#### M3. Remove `app.logFile`; always log "gohome exiting"
+#### M3. Remove `app.logFile`; always log "gohome exiting" -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `cmd/gohome/app.go:67, 76, 88`, `main.go:110` and `tui.go:226-228`.
 - **Now:** `main` passes the log file into `appOptions` and then into `app`. Its only use is `if a.logFile != nil { slog.Info("gohome exiting") }` in `runTUI`. `main` closes the file itself (`main.go:134-136`).
@@ -1061,7 +1061,7 @@ Line numbers refer to `main` at `eb7e7ae`. Review only: the repository was not c
   - By hand: quit the TUI and check that the day's log in `~/.gohome/logs/` ends with "gohome exiting". Use a throwaway `HOME`, not the real `~/.gohome`.
 - **Flowchart:** none.
 
-#### M4. One `merge` function in config
+#### M4. One `merge` function in config -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `internal/config/config.go:385-411`. Callers: `config.go:381`, `repair.go:82` and `startup.go:62`.
 - **Now:** `merge(global, gName, project, pName)` only forwards to `mergeLayers(..., true)`. `globalBroken` calls `mergeLayers(..., false)` directly. There are two names and two doc comments for one function.
@@ -1073,7 +1073,7 @@ Line numbers refer to `main` at `eb7e7ae`. Review only: the repository was not c
 - **Verify:** Tried in the scratch copy: `go test ./gohome/internal/config/...` passes.
 - **Flowchart:** none. `merge` and `mergeLayers` are not anchored.
 
-#### M5. Low value: `annotatedKeys` lists 7 keys whose source nothing reads
+#### M5. Low value: `annotatedKeys` lists 7 keys whose source nothing reads -- RESOLVED in v1.0.0-dev4 (#97, option (a))
 
 - **Where:** `internal/config/config.go:523-530`. The only reader is `internal/tui/config_overlay.go:106-122`.
 - **Now:** `LoadAnnotated` works out a source for 17 keys. The `/config` overlay reads 10 of them. Nothing in production reads the sources of `autoCompact`, `autoCompactMode`, `autoCompactPct`, `autoCompactLeftover`, `autoCompactPrompt`, `cacheSudoPassword` and `webSearch`. Only `TestLoadAnnotated` (`config_test.go:375-381`) checks three of them.
@@ -1089,7 +1089,7 @@ Line numbers refer to `main` at `eb7e7ae`. Review only: the repository was not c
 
 ### Problem found (needs a decision; not a pure cleanup)
 
-#### P1. The Windows application manifest was never embedded
+#### P1. The Windows application manifest was never embedded -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `gohome/cmd/gohome/versioninfo.json:38` (`"ManifestFilename": "gohome.manifest"`), `gohome/cmd/gohome/gohome.manifest` and `main.go:3` (`//go:generate goversioninfo -o resource_windows.syso`).
 - **Evidence:**
@@ -1152,7 +1152,7 @@ Review only. Nothing in the repo was changed. Repo `main` at `eb7e7ae`. Findings
 
 ### Findings, ranked by value
 
-#### X1. The `paste` helper sleeps 530 ms on every approval field (TUI)
+#### X1. The `paste` helper sleeps 530 ms on every approval field (TUI) -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `gohome/internal/tui/paste_test.go:20-27` (helper), `:83-141` (three tests), and `gohome/internal/tui/sudo_prompt_test.go:105-116`.
 - **What is there now:**
@@ -1173,7 +1173,7 @@ Review only. Nothing in the repo was changed. Repo `main` at `eb7e7ae`. Findings
 - **Risk:** low.
 - **Verify:** `go test ./gohome/internal/tui/ -run 'TestPaste|TestSudo' -count=1 -v`, plus the TUI coverage profile before and after (look at `handlePaste`).
 
-#### X2. Two 2-second shell tests wait on the same code path (tools, the slowest package)
+#### X2. Two 2-second shell tests wait on the same code path (tools, the slowest package) -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `gohome/internal/tools/shell_test.go:104-125` (`TestBash_FinishedBeforeDeadlineIsNotTimedOut`) and `gohome/internal/tools/shell_unix_test.go:105-120` (`TestBash_BackgroundJobHoldingPipeKeepsOutput`).
 - **What is there now:** both start a background job that holds the output pipe after the shell exits. Both then wait the full `shellWaitDelay` (2 s, `shell.go:22`) and take the `exec.ErrWaitDelay` branch with `killed == false`.
@@ -1190,7 +1190,7 @@ Review only. Nothing in the repo was changed. Repo `main` at `eb7e7ae`. Findings
 - **Risk:** low. The same platforms run it: `skipOnWindows` and the `!windows` build tag both mean Unix.
 - **Verify:** `go test ./gohome/internal/tools/ -run 'TestBash|TestShellDir' -count=1 -v`, plus the tools coverage profile (`ShellTool.Execute`).
 
-#### X3. `TestListSameStartTimeKeepsOrder` writes 200 sessions where 30 are enough (session)
+#### X3. `TestListSameStartTimeKeepsOrder` writes 200 sessions where 30 are enough (session) -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `gohome/internal/session/list_test.go:245-272`.
 - **What is there now:**
@@ -1204,7 +1204,7 @@ Review only. Nothing in the repo was changed. Repo `main` at `eb7e7ae`. Findings
 - **Risk:** low.
 - **Verify:** `go test ./gohome/internal/session/ -run TestListSameStartTimeKeepsOrder -count=1 -v`.
 
-#### X4. Shell timeout tests: one is redundant, three can be one table (tools)
+#### X4. Shell timeout tests: one is redundant, three can be one table (tools) -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `gohome/internal/tools/shell_test.go:43-56` (`TestBash_Timeout`) and `gohome/internal/tools/shell_unix_test.go:48-85` (`TimeoutKeepsPartialOutput`, `TimeoutKillsChildProcess`, `TimeoutWithBackgroundJob`; `dupl` flags the last two).
 - **What is there now:** `TestBash_Timeout` checks only `IsError` and "timed out". `TestBash_TimeoutKillsChildProcess` makes the same checks, plus a duration check, on the same platforms.
@@ -1218,7 +1218,7 @@ Review only. Nothing in the repo was changed. Repo `main` at `eb7e7ae`. Findings
 - **Risk:** low.
 - **Verify:** `go test ./gohome/internal/tools/ -run 'TestBash_.*Timeout' -count=1 -v`.
 
-#### X5. Two copies of `blockingClient`, and two sleep-before-cancel races (agent, cmd/gohome)
+#### X5. Two copies of `blockingClient`, and two sleep-before-cancel races (agent, cmd/gohome) -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `gohome/cmd/gohome/main_test.go:37-50`, `gohome/internal/agent/cancel_test.go:20-36` and `:50-74`, and `gohome/internal/agent/spawn_test.go:690-706`.
 - **What is there now:**
@@ -1234,7 +1234,7 @@ Review only. Nothing in the repo was changed. Repo `main` at `eb7e7ae`. Findings
 - **Risk:** low.
 - **Verify:** `go test -race -count=20 ./gohome/internal/agent/ -run 'TestRun_CancelMidTurn|TestSpawnEndReasons'` and `go test ./gohome/cmd/gohome/`.
 
-#### X6. `edit_test.go`: nine near-identical tests can be one table (tools)
+#### X6. `edit_test.go`: nine near-identical tests can be one table (tools) -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `gohome/internal/tools/edit_test.go:23-93` and `:107-229`. The tests are `UniqueReplacement`, `ReplaceAll`, `ErrorOnNonUniqueWithoutReplaceAll`, `ErrorOnNoMatch`, `EmptyOldStringRejected` (already a table), `CRLFMultiLine`, `CRLFRetryRespectsUniqueness`, `CRLFRetryNewStringWithCRLF` and `LFFileUnaffected`. `dupl` flags two pairs.
 - **What is there now:** each test writes a temp file, runs `runTool` with old, new and `replace_all`, then checks `IsError`, an error substring, and the file text.
@@ -1249,7 +1249,7 @@ Review only. Nothing in the repo was changed. Repo `main` at `eb7e7ae`. Findings
 - **Risk:** low.
 - **Verify:** `go test ./gohome/internal/tools/ -run TestEdit -count=1 -v`, plus the coverage of `edit.go` before and after.
 
-#### X7. Guard setup in `agent/run_test.go`: a wrapper that does nothing, and inline copies
+#### X7. Guard setup in `agent/run_test.go`: a wrapper that does nothing, and inline copies -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `gohome/internal/agent/run_test.go:43-73`, `:297-302`, `:383-391` and `:482-494`.
 - **What is there now:**
@@ -1266,7 +1266,7 @@ Review only. Nothing in the repo was changed. Repo `main` at `eb7e7ae`. Findings
 - **Risk:** low.
 - **Verify:** `go test ./gohome/internal/agent/`, plus `go vet -tags e2e ./gohome/test/e2e/` if the option is taken.
 
-#### X8. Tests already covered by another test (agent, guard)
+#### X8. Tests already covered by another test (agent, guard) -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **`TestTurn_ThinkingWithoutSignature`** (`gohome/internal/agent/turn_test.go:291-321`):
   - It runs the same event shape as `TestTurn_ThinkingThenText` (`:235-289`): a thinking delta, a thinking done with no signature, text, then turn done.
@@ -1283,7 +1283,7 @@ Review only. Nothing in the repo was changed. Repo `main` at `eb7e7ae`. Findings
 - **Risk:** low.
 - **Verify:** `go test ./gohome/internal/agent/ ./gohome/internal/guard/`, plus the coverage profiles.
 
-#### X9. Tests of test-only helpers (imagetest, tuitest)
+#### X9. Tests of test-only helpers (imagetest, tuitest) -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `gohome/internal/image/imagetest/imagetest_test.go` (37 lines) and `gohome/internal/tui/tuitest/tuitest_test.go` (46 lines).
 - **What is there now:** these test helpers that exist only for tests.
@@ -1297,7 +1297,7 @@ Review only. Nothing in the repo was changed. Repo `main` at `eb7e7ae`. Findings
 - **Risk:** low. The only loss is a more direct failure message when a helper breaks.
 - **Verify:** `go test ./gohome/...`.
 
-#### X10. `common/stream_test.go` builds `StreamRequest` by hand 9 times
+#### X10. `common/stream_test.go` builds `StreamRequest` by hand 9 times -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **Where:** `gohome/internal/llm/common/stream_test.go`. The hand-built calls are at lines 33, 64, 97, 145, 193, 220, 266, 337 and 382. `dupl` flags 145, 193 and 337.
 - **What is there now:** each site repeats the same 8 lines: `StreamConfig{HTTPClient: &http.Client{}, Retry: RetryPolicy{MaxRetries: 1}, Prefix: "test", [IdleTimeout]}`, the `NewRequest(POST, srv.URL)` func, and the pump. The file already has a `streamAll` helper (line 451) that does this, but only the later tests use it.
@@ -1308,7 +1308,7 @@ Review only. Nothing in the repo was changed. Repo `main` at `eb7e7ae`. Findings
 - **Risk:** low.
 - **Verify:** `go test ./gohome/internal/llm/common/ -count=1`.
 
-#### X11. Small groups that read better as tables
+#### X11. Small groups that read better as tables -- RESOLVED in v1.0.0-dev4 (#97)
 
 - **`gohome/internal/llm/factory_test.go:14-32`:** `TestNew_Anthropic` and `TestNew_OpenAI` become two rows, `{wire, check type}`.
 - **`gohome/cmd/gohome/headless_test.go:197-235`:** the four `checkImageFlags` error tests (`RequiresPrompt`, `NotWithJSONL`, `BadImageExitsBeforeSend`, `CorruptBodyExitsBeforeSend`) become one table, `{file name, file bytes, args, prompt, want error or prefix}`.

@@ -20,7 +20,7 @@ The two earlier simplify passes (`docs/old/2026-12-09-simplify-review.md`, `docs
 
 ## 1. Race conditions and ordering
 
-### R1. A cancelled run can take a steer meant for the next run (confirmed)
+### R1. A cancelled run can take a steer meant for the next run (confirmed) -- follow-up 70
 
 `agent/run.go:93-97`: in the tool-call loop, `drainSteer` runs before the cancel check. After a cancel, the loop marks every remaining call "skipped: cancelled" and returns at `run.go:130-132`. A steer it took off the channel in that loop is dropped, never delivered.
 
@@ -36,7 +36,7 @@ The test: two tool calls, the first one cancels the context and then puts a stee
 
 Fix: read the steer only while the run is live: `if i > 0 && steerText == "" && ctx.Err() == nil`. Only the cancelled path changes, and that path throws the steer away today. Add a unit test like the one above to `run_test.go`. Check ADR-009 first; the fix does not touch deny handling.
 
-### R2. An older queued session swap can override a newer one (confirmed)
+### R2. An older queued session swap can override a newer one (confirmed) -- follow-up 71
 
 `Run` clears the busy flag in a deferred `MarkIdle` (`agent/run.go:25-26`, `agent/state.go:72-77`). The input loop applies a queued swap later, in `drainPendingSwap` (`cmd/gohome/loop.go:67`, `state.go:139-151`). A `Swap` that runs between the two sees the agent idle and applies at once (`state.go:93-107`). `DrainPending` then applies the older queued target on top of it.
 
@@ -129,7 +129,7 @@ Each split below keeps the function's name and signature, and moves named steps 
 | C5 | `(*Agent).Run` (`agent/run.go:24`) | cognitive 58 | `toolUseBlocksOf(sess)` for `run.go:61-71`. `runToolCalls(ctx, tctx, sess, blocks) (results []common.Block, steer string, denied *DeniedError)` for `run.go:90-120`. Do R1 first, so the split moves fixed code. |
 | C6 | `(*Agent).Turn` (`agent/turn.go:36`) | cognitive 46 | A `replyBuilder` struct holding `blocks`, `open`, `openText`, `stopReason` and `usage`. Methods for the delta, thinking-done, redacted, tool-call and turn-done events. A `streamWithImageFallback` helper for `turn.go:101-113`. |
 | C7 | `(*Agent).compact` (`agent/compact.go:172`) | cyclomatic 27 | `compactSplit(history) (prefix, split int, ok bool)`, `requestSummary(ctx, ...) (summary, stopReason string, err error)` and `summaryRejectReason(...) string`. Keep the `beforeTokens` loop (`compact.go:214-222`) as it is: it rounds each field down on its own, so `messageBytes/4` would change the token numbers in the "Context compacted" notice. |
-| C8 | `(*Agent).runChild` (`agent/spawn.go:126`) | 103 lines | `newChildAgent(...)`, `childEndReason(runErr, ctx) string` and `childResult(...) (string, bool, error)`. Follow-up 62 already notes that `case runErr != nil` at `spawn.go:195` should be `default`. |
+| C8 | `(*Agent).runChild` (`agent/spawn.go:126`) | 103 lines | `newChildAgent(...)`, `childEndReason(runErr, ctx) string` and `childResult(...) (string, bool, error)`. Follow-up 62 already notes that `case runErr != nil` at `spawn.go:195` should be `default`. Done in #98 (v1.0.0-dev4). |
 | C9 | `(ShellTool).Execute` (`tools/shell.go:139`) | cognitive 36 | `prepareScript` (folder tracking file, sudo pipe, wrappers), `runCommand(cmd) (output string, waitErr, startErr error, killed bool)` and `shellResult(...)`. Keep the deferred notice append, because the timeout results depend on it. |
 | C10 | `(*ChatComponent).renderEntry` (`tui/chat.go:351`) | cognitive 45 | One function per entry kind: `renderUserEntry`, `renderAssistantEntry`, `renderThinkingEntry` and `renderNoticeEntry`. Check with the golden files and `BenchmarkStreamingRender`. |
 | C11 | `(*Model).sessionStrip` (`tui/strip.go:98`) | cognitive 53 | `stripItems() (items []string, pinned int, finished []string)`, `finishedTile(...)` and `fitChips(items, pinned, used, width) (keep []bool, hidden int)`. |
@@ -150,14 +150,14 @@ The other flagged TUI and session functions (`wrapSingleLine`, `renderTable`, `h
 
 Order:
 
-1. R1, with its test. It is small, it fixes a real problem, and C5 moves the same code.
+1. R1, with its test (follow-up 70). It is small, it fixes a real problem, and C5 moves the same code.
 2. D1 and D2. Small and safe.
 3. Comments for the five unwritten rules in section 1.
 4. C5 to C8 (agent), then C3 and the double decode (session), C2 and C9 (tools).
 5. D3 with C1 (stream translators).
 6. C10 to C12 (TUI and startup).
 7. C4 (guard) last, on its own branch, only if wanted.
-8. R2 as a follow-up item with a short design note.
+8. ~~R2 as a follow-up item with a short design note.~~ Added as follow-up 71 (v1.0.0-dev4).
 
 Before each step is merged, the same rules as the earlier passes apply:
 

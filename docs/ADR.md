@@ -359,7 +359,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Date: 2026-12-06
 - Status: Implemented (branch `feat/local-llm-fixes`)
-- Follow-ups: 96 and 114
+- Follow-up: 52
 - Goal: `docs/GOAL.md` goal 4 (local LLMs) and goal 7 (context management)
 
 ### Context
@@ -660,7 +660,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-024: A session swap is values, not a function, and its file I/O runs outside the state lock
 
 - Date: 2026-12-11
-- Status: Implemented (follow-up 19)
+- Status: Implemented (PR #96, follow-up 19)
 - Replaces the swap-function decision of ADR-017. ADR-017's other decision still stands: when a run is active, a swap is queued and applied after the run returns (`DrainPending`).
 
 ### Context

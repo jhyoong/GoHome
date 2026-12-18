@@ -1,25 +1,59 @@
 # Changelog
 
-## Unreleased
+## v1.0.0-dev4
 
-Third simplify pass, with TUI fixes and a smaller binary.
+Fourth 1.0 development release. Covers #96 to #98: fixes for most of the follow-up list, the `--session` and `--cwd` flags, atomic `write` and `edit`, stream retries for every request, a third simplify pass and a smaller binary.
+
+### Upgrading from v1.0.0-dev3
+
+- **Flags only** -- An extra argument that is not a flag prints the usage and exits with code 2. It used to be ignored (follow-up 12, #96).
+- **Failed `--resume`** -- When the session cannot be loaded, `--resume` exits with an error. It used to start a new session (follow-up 12, #96).
+- **`autoMode.model` is checked at load** -- It must name a model config. A wrong name stops gohome at startup, also with `--config` and `--prompt` (follow-up 45, #96).
+- **`edit` and changed files** -- `edit` refuses a file whose modification time or size changed since the model last read or wrote it. The model has to read the file again (follow-up 26, #96).
+
+### Added
+
+- **`--session <id>`** -- Resumes the session of the current folder with this ID, or with its file name without `.jsonl`. Works in the TUI and with `--prompt`. An unknown ID is an error, and it cannot be combined with `--resume` (follow-up 12, #96).
+- **`--cwd <dir>`** -- Runs as if gohome was started in `<dir>`, and sets `PWD` like a shell `cd`. A missing folder is an error (exit 2) (follow-up 12, #96).
+- **JPEG EXIF orientation** -- JPEG rotation is applied before resizing, so a rotated phone photo is sent upright (follow-up 31, ADR-022, #96).
 
 ### Changed
 
-- **Smaller binary** -- chroma's lexer files are stored gzip-compressed in a copy of its `lexers` package (`internal/lexers`). Every language is kept. The unstripped windows/amd64 build goes from about 21,166 KB to about 19,713 KB. Startup is about 6 ms slower (A-S5).
-- **Simplify pass 2** -- Small clean-ups in the TUI, agent, guard, tools, llm, image, cmd, config and session packages, and shorter, faster tests. `common.DoWithRetry` and `RetryPolicyOf` are gone, and `Request.Retry` is replaced by `MaxRetries`. The yolo and auto callbacks moved into `SlashCallbacks`.
+- **Atomic `write` and `edit`** -- Both write a temp file and rename it over the target. They keep the file mode and write through symlinks. On Windows the rename is retried for about 500 ms. They write the file in place when a rename would break hard links, lose the owner or group, or cannot work (a folder that is not writable, a rename that fails, such as on a single-file bind mount). Extended attributes and ACLs are still lost on a rename (follow-ups 26 and 60, #96, #98).
+- **Stream retries for every request** -- A stream that fails before any output is retried in `common.StreamRequest`, so compaction and the auto mode classifier get these retries too. HTTP and stream retries share one count. A response body that is cut off counts as a stream that ended early (follow-ups 20 and 21, ADR-010, #96).
+- **Session swaps** -- `/new` and `/resume` open and close session files outside the state lock, so a swap no longer holds up readers of the client or model (follow-up 19, ADR-024, #96).
+- **Subagent results** -- The reply returned to the parent is cut at 50,000 bytes, with a note that the subagent can be resumed for the rest. The denied call and the error text are cut at 2,000 bytes (follow-ups 18 and 62, #96, #98).
+- **Classifier failure line** -- It names the classifier model as `<config name> (<server model>)` (follow-up 24, #96).
+- **Smaller binary** -- chroma's lexer files are stored gzip-compressed in a copy of its `lexers` package (`internal/lexers`). Every language is kept. The unstripped windows/amd64 build goes from about 21,166 KB to about 19,713 KB. Startup is about 6 ms slower (A-S5, #97).
+- **Simplify pass** -- Small clean-ups in the TUI, agent, guard, tools, llm, image, cmd, config and session packages, and shorter, faster tests. `common.DoWithRetry` and `RetryPolicyOf` are gone, and `Request.Retry` is replaced by `MaxRetries`. The yolo and auto callbacks moved into `SlashCallbacks` (#97).
+- **Dependencies** -- `github.com/dlclark/regexp2/v2` is now a direct dependency, for the copied lexers. No new module (#97).
+- **CI** -- The pages workflow no longer deploys from the old `docs/flowchart` branch (follow-up 44, #96).
+
+### Removed
+
+- **Windows manifest** -- `gohome/cmd/gohome/gohome.manifest` and the `ManifestFilename` key in `versioninfo.json` are gone. The manifest was never embedded, so the exe does not change (E-P1, #97).
 
 ### Fixed
 
-- **Scroll position** -- Some scroll positions showed the view one line too low, because the separator line was not counted when choosing the visible entries (B-P1).
-- **Up on a tall entry** -- Up now moves the view one line from where it is. It used to jump to the top of the entry (B-P2).
-- **Selected entry cost** -- Only the lines on screen get the selection style, so a tall selected entry no longer slows each frame (B-T3).
-- **Test flake** -- Two agent tests no longer cancel on a fixed timer (F-X5).
-- **Deny and stop** -- After a plain deny, the later calls of the same message are skipped without an approval prompt (follow-up 58, ADR-009).
-- **Frozen render on a `jsonata` block** -- chroma's JSONata lexer gives empty tokens forever on input such as `"a" | b`. A lexer that stops moving forward now ends highlighting, and the block shows as plain text (follow-up 68).
-- **OpenAI-wire stream kept open** -- A reply ends once a `finish_reason` and the usage count are in, so a server that keeps the body open without `[DONE]` no longer hangs the turn until the idle timeout (follow-up 62).
-- **Atomic writes** -- `write` and `edit` write the file in place when replacing it by rename would break hard links, lose the owner or group, or cannot work (a folder that is not writable, a rename that fails, such as on a single-file bind mount). Extended attributes and ACLs are still lost on a rename (follow-up 60).
-- **Smaller fixes** -- `Suggest` gives no rule for a command with `$'...'`, which no rule can allow (59). A subagent result caps the denied call and the error text at 2,000 bytes (62). The spinner says "Compacting" during compaction retries (62). No retry notice after a cancel (62). An OpenAI-wire tool error that starts with "Error: " is not prefixed twice (62). A shell call cancelled before it starts says "cancelled" (60). `read` takes the file stamp before reading, so a change during the read makes `edit` ask for a new read (60). Headless decodes each image once, not twice (61, ADR-022).
+- **Whitelist checks** -- A matching rule no longer allows `git --exec-path`, `git log --output`, unquoted `*` and `?` globs, or `${` (follow-ups 1 and 2, #96).
+- **"Allow always" save failure** -- The rule is added in memory only after it is saved, so a failed save allows the call once and keeps no rule (follow-up 5, #96).
+- **Yolo during a classifier call** -- Turning on yolo while the classifier runs allows the call without a prompt (follow-up 7, #96).
+- **Model switch during a run** -- Compaction and subagents read the client and the model as one pair, so a `/model` switch no longer sends one model's name to the other model's client (follow-up 15, #96).
+- **Late cancel of a subagent** -- A cancel that arrives after a subagent finished no longer drops its reply (follow-up 16, #96).
+- **Two user messages in a row** -- User messages in a row are joined into one when the request is built, because some local chat templates reject them. This happened after a steer and Deny and stop (follow-up 17, #96).
+- **Anthropic stream after `message_stop`** -- The parser stops at `message_stop`, so a proxy that keeps the response open no longer holds compaction or the classifier until the idle timeout (follow-up 23, #96).
+- **OpenAI-wire tool calls** -- A tool call without an ID gets a unique one, and error results start with `Error:` (follow-up 22, #96).
+- **Sessions** -- A broken last compaction line no longer drops earlier history (11). Deleting a session in `/resume` also removes its image folder (13). Sessions with the same start time keep their order in `/resume` (14). A classifier error at TUI startup no longer leaves a blank session file (45) (#96).
+- **External editor** -- Ctrl+G uses the same editor lookup as `/config`. Arguments in the value, such as `code --wait`, are split on spaces, unless the whole value is a program path (follow-up 33, #96).
+- **Smaller fixes (#96)** -- `web_fetch` blocks IPv4-compatible and Teredo IPv6 addresses (6). The interpreter refusal names every matching program in a fixed order (8). The `python -m` suggestion works for a full path such as `/usr/bin/python3` (9). The whitelist file is locked on Windows (10). Setup wizard repair keeps `&`, `<` and `>` as typed (25). `edit`'s CRLF retry no longer writes `\r\r\n` (27). A command that ends right at its deadline is no longer reported as timed out (28). A lone ESC in `web_fetch` or `web_search` text no longer drops the next byte (29). The headless image check decodes the whole file, so an image with a corrupt body is caught before anything is sent (30). A pasted ESC no longer hides the next character in the editor (35). The context warning clears after compaction, `/new` and `/resume`, and names the configured percentage (38). OSC 8 links are closed at every wrap or cut (39). A tool with empty output no longer takes a later result (40). Small `/config`, setup wizard, file search and notice fixes (42). Log setup errors respect `--silent`, and `--version` works without HOME or a working folder (46). The help overlay's CLI flag list is current (55).
+- **Scroll position** -- At some scroll positions the view lagged one line, so one scroll step did nothing, because the blank line before an entry was not counted when choosing the visible entries (B-P1, #97).
+- **Up on a tall entry** -- Up now moves the view one line from where it is. It used to jump to the top of the entry (B-P2, #97).
+- **Selected entry cost** -- Only the lines on screen get the selection style, so a tall selected entry no longer slows each frame (B-T3, #97).
+- **Test flake** -- Two agent tests no longer cancel on a fixed timer (F-X5, #97).
+- **Deny and stop** -- After a plain deny, the later calls of the same message are skipped without an approval prompt (follow-up 58, ADR-009, #98).
+- **Frozen render on a `jsonata` block** -- chroma's JSONata lexer gives empty tokens forever on input such as `"a" | b`. A lexer that stops moving forward now ends highlighting, and the block shows as plain text (follow-up 68, #98).
+- **OpenAI-wire stream kept open** -- A reply ends once a `finish_reason` and the usage count are in, so a server that keeps the body open without `[DONE]` no longer hangs the turn until the idle timeout (follow-up 62, #98).
+- **Smaller fixes (#98)** -- `Suggest` gives no rule for a command with `$'...'`, which no rule can allow (59). The spinner says "Compacting" during compaction retries (62). No retry notice after a cancel (62). An OpenAI-wire tool error that starts with "Error: " is not prefixed twice (62). A shell call cancelled before it starts says "cancelled" (60). `read` takes the file stamp before reading, so a change during the read makes `edit` ask for a new read (60). Headless decodes each image once, not twice (61, ADR-022).
 
 ## v1.0.0-dev3
 
