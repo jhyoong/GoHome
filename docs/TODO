@@ -3,12 +3,8 @@
 Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details.
 
 # Plan
-1. Cleanup and refactor
-  - docs
-  - Simplify pass 2: less code ( see "Simplify" below )
-  - Double check html gallery
-2. Add option for using the dockerfile as something to run alongside gohome ( never by default, always separated. run in docker, but probably a companion script or something to quickly setup gohome + llm endpoint locally to test. Lightweight model 4B and below )
-3. Prep for release
+1. Add option for using the dockerfile as something to run alongside gohome ( never by default, always separated. run in docker, but probably a companion script or something to quickly setup gohome + llm endpoint locally to test. Lightweight model 4B and below )
+2. Prep for release
 
 ## UI: what is left (GOAL.md item 8)
 
@@ -19,3 +15,4 @@ Manual checks: `docs/MANUAL_TESTING.md`.
 - 37: A skin-tone emoji can vanish in tmux at a narrow width.
 - Manual check of the mouse selection hint in iTerm2, Windows Terminal and VS Code. Pending, run by the user. Also check AltGr typing and Shift+Enter on Windows Terminal.
 - Windows manual checks W7 to W9 in `docs/MANUAL_TESTING.md`: edit or write a file held open by another program, `$EDITOR` with a path with spaces, and `--cwd` and `--session` in PowerShell. Pending, run by the user.
+- B-P2: manual check that Up on a tall entry moves the view one line. The live test of simplify pass 2 could not reach this case; only the unit test covers it (`docs/reviews/2026-12-15-simplify-pass-2-live-test.md`).

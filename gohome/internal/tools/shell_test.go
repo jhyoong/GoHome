@@ -40,21 +40,6 @@ func TestBash_NonZeroExit(t *testing.T) {
 	}
 }
 
-func TestBash_Timeout(t *testing.T) {
-	skipOnWindows(t)
-	timeoutMs := 100
-	res := runTool(t, context.Background(), &ShellTool{}, map[string]any{
-		"command":    "sleep 10",
-		"timeout_ms": timeoutMs,
-	})
-	if !res.IsError {
-		t.Fatal("expected IsError due to timeout")
-	}
-	if !strings.Contains(res.Content, "timed out") {
-		t.Errorf("expected 'timed out' in content, got %q", res.Content)
-	}
-}
-
 func TestBash_ContextCancelled(t *testing.T) {
 	skipOnWindows(t)
 
@@ -98,28 +83,6 @@ func TestBash_ContextCancelled(t *testing.T) {
 	}
 	if !strings.Contains(got.res.Content, "cancelled") {
 		t.Errorf("expected 'cancelled' in content, got %q", got.res.Content)
-	}
-}
-
-// A command that exits on its own keeps its normal result and folder change
-// even if the deadline passes while Execute waits for a background process
-// that holds the output pipe.
-func TestBash_FinishedBeforeDeadlineIsNotTimedOut(t *testing.T) {
-	skipOnWindows(t)
-	_, sub, sess, ctx := dirFixture(t)
-
-	res := runTool(t, ctx, &ShellTool{}, map[string]any{
-		"command":    "(sleep 3 &); cd sub",
-		"timeout_ms": 300,
-	})
-	if res.IsError || strings.Contains(res.Content, "timed out") {
-		t.Fatalf("command that finished on its own reported as failed: %q", res.Content)
-	}
-	if !strings.Contains(res.Content, "[exit code 0]") {
-		t.Errorf("expected exit code 0, got %q", res.Content)
-	}
-	if sess.Dir() != sub {
-		t.Errorf("folder = %q, want %q", sess.Dir(), sub)
 	}
 }
 

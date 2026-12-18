@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -130,8 +132,9 @@ func TestConfigOverlay_ArrowNavigation(t *testing.T) {
 
 func TestConfigOverlay_EnterSelectsAction(t *testing.T) {
 	var selectedAction string
-	onEdit := func(scope string) {
+	onEdit := func(scope string) tea.Cmd {
 		selectedAction = scope
+		return nil
 	}
 	co := NewConfigOverlay(sampleAnnotated(), func() {}, onEdit)
 	// First item is "Edit global config"
@@ -162,8 +165,9 @@ func TestSlashConfig_OpensOverlay(t *testing.T) {
 
 func TestConfigOverlay_WizardAction(t *testing.T) {
 	var editScope string
-	co := NewConfigOverlay(sampleAnnotated(), func() {}, func(scope string) {
+	co := NewConfigOverlay(sampleAnnotated(), func() {}, func(scope string) tea.Cmd {
 		editScope = scope
+		return nil
 	})
 	// Navigate to "Run setup wizard" (third item)
 	co.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
@@ -345,5 +349,49 @@ func TestConfigOverlay_HandlePasteFiltersList(t *testing.T) {
 	}
 	if co.actions.filtered[0].Value != "wizard" {
 		t.Errorf("filtered item = %q, want wizard", co.actions.filtered[0].Value)
+	}
+}
+
+// Picking an action in /config closes the overlay, then opens the editor
+// (returns a command) or the setup wizard.
+func TestSlashConfig_ActionsOpenEditorOrWizard(t *testing.T) {
+	t.Setenv("EDITOR", "true")
+	dir := t.TempDir()
+	ann := sampleAnnotated()
+	ann.GlobalPath = filepath.Join(dir, "global.json")
+	ann.ProjectPath = filepath.Join(dir, "project.json")
+	for _, c := range []struct {
+		name   string
+		downs  int
+		wizard bool
+		file   string
+	}{
+		{"global", 0, false, ann.GlobalPath},
+		{"project", 1, false, ann.ProjectPath},
+		{"wizard", 2, true, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := sizedModel(80, 24)
+			m.openConfigOverlayWith(ann)
+			for range c.downs {
+				pressKey(m, tea.KeyPressMsg{Code: tea.KeyDown})
+			}
+			_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+			if c.wizard {
+				if _, ok := m.activeModal.(*ConfigWizard); !ok {
+					t.Fatalf("activeModal = %T, want *ConfigWizard", m.activeModal)
+				}
+				return
+			}
+			if m.activeModal != nil {
+				t.Errorf("activeModal = %T, want nil", m.activeModal)
+			}
+			if cmd == nil {
+				t.Fatal("expected a command that opens the editor")
+			}
+			if _, err := os.Stat(c.file); err != nil {
+				t.Errorf("config file was not created: %v", err)
+			}
+		})
 	}
 }

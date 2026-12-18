@@ -8,8 +8,8 @@ import (
 
 	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/formatters"
-	"github.com/alecthomas/chroma/v2/lexers"
 	chromastyles "github.com/alecthomas/chroma/v2/styles"
+	"github.com/jhyoong/GoHome/gohome/internal/lexers"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
@@ -220,7 +220,7 @@ func renderTable(node ast.Node, src []byte, width int, bold, italic bool, out *[
 	colWidths := make([]int, numCols)
 	for _, row := range rows {
 		for c, cell := range row {
-			w := VisualWidth(StripAnsi(cell))
+			w := VisualWidth(cell)
 			if w > colWidths[c] {
 				colWidths[c] = w
 			}

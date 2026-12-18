@@ -74,7 +74,7 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		now := time.Now()
 		if now.Sub(m.lastEsc) < 500*time.Millisecond {
 			m.lastEsc = time.Time{}
-			m.spinner.HandleInput(msg)
+			m.cancelRun()
 		} else {
 			m.lastEsc = now
 			m.statusMsg = "Press Esc again to cancel"
@@ -144,8 +144,7 @@ func (m *Model) handleEditorKey(msg tea.KeyPressMsg) tea.Cmd {
 	if m.handleTimelineKey(msg) {
 		return nil
 	}
-	cmds := []tea.Cmd{m.editor.HandleInput(msg), m.updateFileSearch()}
-	return tea.Batch(cmds...)
+	return tea.Batch(m.editor.HandleInput(msg), m.updateFileSearch())
 }
 
 // handleTimelineKey handles Ctrl+Y (copy), Left (back to the parent view) and
@@ -177,7 +176,7 @@ func (m *Model) handleTimelineKey(msg tea.KeyPressMsg) bool {
 	case "up":
 		if !m.moveCursor(-1) && ok && m.cursor >= 0 && m.cursor < len(sv.Timeline) &&
 			m.chat.entryLineCount(&sv.Timeline[m.cursor], m.winW) > m.chat.maxHeight {
-			m.chat.ScrollUp(1)
+			m.scrollBy(-1)
 		}
 		return true
 	case "down":

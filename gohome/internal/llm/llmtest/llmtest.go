@@ -4,6 +4,7 @@ package llmtest
 import (
 	"context"
 	"sync"
+	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
@@ -16,15 +17,10 @@ type Client struct {
 	Turns  [][]common.StreamEvent
 	Events []common.StreamEvent
 	Err    error
-	// Retry is the policy reported by RetryPolicy.
-	Retry common.RetryPolicy
 
 	mu       sync.Mutex
 	requests []common.Request
 }
-
-// RetryPolicy returns c.Retry.
-func (c *Client) RetryPolicy() common.RetryPolicy { return c.Retry }
 
 // Stream records req and returns the scripted events.
 func (c *Client) Stream(_ context.Context, req common.Request) (<-chan common.StreamEvent, error) {
@@ -62,4 +58,34 @@ func (c *Client) Last() common.Request {
 		return common.Request{}
 	}
 	return c.requests[len(c.requests)-1]
+}
+
+// blocking is the fake client returned by Blocking.
+type blocking struct {
+	ctx     context.Context
+	once    sync.Once
+	started chan struct{}
+}
+
+// Blocking returns a client whose stream sends one "partial" text delta and
+// then stays open, so a test can cancel the run while the turn is mid-stream.
+// The stream closes only when the test ends, not when the request context is
+// cancelled, so the caller must see its own context end first. The started
+// channel is closed on the first Stream call.
+func Blocking(t testing.TB) (common.Client, <-chan struct{}) {
+	t.Helper()
+	c := &blocking{ctx: t.Context(), started: make(chan struct{})}
+	return c, c.started
+}
+
+// Stream sends one delta and keeps the stream open until the test ends.
+func (c *blocking) Stream(_ context.Context, _ common.Request) (<-chan common.StreamEvent, error) {
+	ch := make(chan common.StreamEvent, 1)
+	ch <- common.StreamEvent{Kind: common.EventTextDelta, TextDelta: "partial"}
+	go func() {
+		<-c.ctx.Done()
+		close(ch)
+	}()
+	c.once.Do(func() { close(c.started) })
+	return ch, nil
 }

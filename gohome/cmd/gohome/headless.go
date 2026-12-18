@@ -152,7 +152,7 @@ func runHeadless(r headlessRun) int {
 	}
 	var hfe *headless.Frontend
 	if jsonl {
-		hfe = headless.NewInteractiveFrontend(r.stdin, true, r.stdout, opts)
+		hfe = headless.NewInteractiveFrontend(r.stdin, r.stdout, opts)
 	} else {
 		hfe = headless.NewFrontend(r.verbose, r.stdout, opts)
 	}

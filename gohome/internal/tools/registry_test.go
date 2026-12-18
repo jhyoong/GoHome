@@ -72,14 +72,14 @@ func TestRegistry_NamesAreSorted(t *testing.T) {
 	r.Register(makeTestTool("alpha"))
 	r.Register(makeTestTool("mango"))
 
-	names := r.Names()
+	schemas := r.Schemas()
 	expected := []string{"alpha", "mango", "zebra"}
-	if len(names) != len(expected) {
-		t.Fatalf("expected %d names, got %d", len(expected), len(names))
+	if len(schemas) != len(expected) {
+		t.Fatalf("expected %d names, got %d", len(expected), len(schemas))
 	}
 	for i, want := range expected {
-		if names[i] != want {
-			t.Errorf("names[%d] = %q, want %q", i, names[i], want)
+		if schemas[i].Name != want {
+			t.Errorf("names[%d] = %q, want %q", i, schemas[i].Name, want)
 		}
 	}
 }

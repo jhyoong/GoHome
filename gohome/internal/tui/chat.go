@@ -290,13 +290,20 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 
 	// Pass 2: render only entries that overlap the visible window.
 	var all []string
-	allStartLine := -1 // line position of all[0] in the total line space
+	selFrom, selTo := 0, 0 // the cursor entry's lines in all
+	allStartLine := -1     // line position of all[0] in the total line space
 	for i := range tl {
 		e := &tl[i]
 		startLine := lay.starts[i]
 		entryEnd := startLine + lay.counts[i]
 
-		if entryEnd <= viewStart || startLine >= viewEnd {
+		// The separator line before the entry counts as part of it.
+		top := startLine
+		if lay.sepBefore[i] {
+			top--
+		}
+
+		if entryEnd <= viewStart || top >= viewEnd {
 			continue
 		}
 
@@ -312,24 +319,31 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 		}
 
 		lines := c.entryLines(e, maxWidth)
-		if i == c.cursor && len(lines) > 0 {
-			all = append(all, selectLines(e.Kind, lines, maxWidth)...)
-		} else {
-			all = append(all, lines...)
+		if i == c.cursor {
+			selFrom = len(all)
+			selTo = selFrom + len(lines)
 		}
+		all = append(all, lines...)
 	}
 
 	// Trim to visible height by slicing precisely at the viewport boundary.
 	// The rendered entries may start before viewStart (partial overlap at top)
 	// or extend beyond viewEnd (partial overlap at bottom).
+	skip := 0
 	if c.maxHeight > 0 && len(all) > c.maxHeight {
 		if allStartLine < 0 {
 			allStartLine = viewStart
 		}
-		skip := max(viewStart-allStartLine, 0)
+		skip = max(viewStart-allStartLine, 0)
 		end := min(skip+c.maxHeight, len(all))
 		skip = min(skip, len(all))
 		all = all[skip:end]
+	}
+
+	// Style the selected entry after the trim, so only the lines that are
+	// shown cost anything. all is a fresh slice, so the cache is untouched.
+	if selTo > selFrom {
+		selectLines(tl[c.cursor].Kind, all, selFrom-skip, selTo-skip, maxWidth)
 	}
 
 	// Apply gradient fade to boundary lines when content overflows.
@@ -512,7 +526,7 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 	}
 	// At very small widths the fixed columns alone can exceed the width.
 	for i, l := range lines {
-		if VisualWidth(StripAnsi(l)) > maxWidth {
+		if VisualWidth(l) > maxWidth {
 			lines[i] = TruncateText(l, maxWidth)
 		}
 	}
@@ -756,7 +770,7 @@ func renderToolHeader(e TimelineEntry, maxWidth int) string {
 		text += tlTheme.Hint.Render(" · " + formatDuration(e.Duration))
 	}
 	line := marker.Render(markerDot) + " " + text
-	if VisualWidth(StripAnsi(line)) > maxWidth {
+	if VisualWidth(line) > maxWidth {
 		line = TruncateText(line, maxWidth)
 	}
 	return line

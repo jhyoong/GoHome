@@ -28,12 +28,13 @@ func (a *Agent) emitTurnError(sessionID string, err error) {
 // events until the turn ends (EventTurnDone) or an error occurs.
 //
 // It mutates sess.History by appending the assistant message, persists an
-// AssistantMessage to a.State.Writer() (if non-nil), and forwards events to a.Frontend.
+// AssistantMessage to a.State.Writer() (if non-nil), and forwards events to
+// a.Frontend.
 //
-// Returns the stopReason string (e.g. "end_turn", "tool_use") or an error if
-// the stream failed. A cancelled context causes the event loop to stop early;
-// Run is responsible for wrapping that into the appropriate events/errors.
-func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *common.Usage, error) {
+// Returns the usage of the turn, or an error if the stream failed. A
+// cancelled context causes the event loop to stop early; Run is responsible
+// for wrapping that into the appropriate events/errors.
+func (a *Agent) Turn(ctx context.Context, sess *session.Session) (*common.Usage, error) {
 	client, ms := a.State.ClientAndModel()
 	system := a.Prompt.Text()
 	// After the server rejected images, send text placeholders instead.
@@ -58,7 +59,7 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *commo
 	if client == nil {
 		err := ErrNoClient
 		a.emitTurnError(sess.ID, err)
-		return "", nil, err
+		return nil, err
 	}
 	var (
 		// blocks holds content blocks in arrival order. Text and thinking
@@ -115,24 +116,24 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *commo
 		if ctx.Err() == nil {
 			a.emitTurnError(sess.ID, err)
 		}
-		return "", nil, err
+		return nil, err
 	}
 
 	for {
 		select {
 		case <-ctx.Done():
 			// Cancelled mid-stream. Caller (Run) handles this.
-			return "", nil, ctx.Err()
+			return nil, ctx.Err()
 
 		case ev, ok := <-events:
 			if !ok {
 				// Channel closed without EventTurnDone: the stream was cut off.
 				if ctx.Err() != nil {
-					return "", nil, ctx.Err()
+					return nil, ctx.Err()
 				}
 				err := common.ErrStreamEndedEarly
 				a.emitTurnError(sess.ID, err)
-				return "", nil, err
+				return nil, err
 			}
 
 			switch ev.Kind {
@@ -199,7 +200,7 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (string, *commo
 
 			case common.EventError:
 				a.emitTurnError(sess.ID, ev.Err)
-				return "", nil, ev.Err
+				return nil, ev.Err
 
 			default:
 				// Log unknown event kinds so they are visible rather than
@@ -224,13 +225,11 @@ done:
 		}
 		sess.History = append(sess.History, assistantMsg)
 
-		if w := a.State.Writer(); w != nil {
-			w.Emit(session.AssistantMessage{
-				Content:    blocks,
-				StopReason: stopReason,
-				Usage:      usage,
-			})
-		}
+		a.save(session.AssistantMessage{
+			Content:    blocks,
+			StopReason: stopReason,
+			Usage:      usage,
+		})
 	}
 
 	// Build turn stats from usage and elapsed time. EventTurnDone is sent
@@ -259,5 +258,5 @@ done:
 		TurnStats:  stats,
 	})
 
-	return stopReason, usage, nil
+	return usage, nil
 }

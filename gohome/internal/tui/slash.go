@@ -12,10 +12,14 @@ import (
 type SlashCallbacks struct {
 	NewSession    func() (string, error)
 	ResumeSession func(l session.Listing) (*session.Session, []*session.Session, error)
-	CancelSession func(id string) // id is the main session; cancel stops the whole run
-	SetModel      func(name string) (model string, contextWindow int, err error)
-	ListSessions  func() ([]session.Listing, error)
-	OpenConfig    func() (config.AnnotatedSettings, error)
+	CancelSession func() // cancels the main run, and with it every child
+	// Yolo and Auto are called when /yolo, /auto or Shift+Tab change a mode.
+	// The argument is the new value.
+	Yolo         func(bool)
+	Auto         func(bool)
+	SetModel     func(name string) (model string, contextWindow int, err error)
+	ListSessions func() ([]session.Listing, error)
+	OpenConfig   func() (config.AnnotatedSettings, error)
 	// SystemPrompt returns the system prompt text shown by /systemprompt.
 	SystemPrompt func() string
 }

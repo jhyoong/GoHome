@@ -69,11 +69,8 @@ func TestAddUserMessage_AttachesPathFromText(t *testing.T) {
 	imagetest.WritePNG(t, src, 10, 10)
 	text := "see " + src
 
-	refs := a.AddUserMessage(sess, UserInput{Text: text})
+	a.AddUserMessage(sess, UserInput{Text: text})
 
-	if len(refs) != 1 || refs[0].Source != src {
-		t.Errorf("refs = %+v, want one ref for %s", refs, src)
-	}
 	if len(sess.History) != 1 || sess.History[0].Role != common.RoleUser {
 		t.Fatalf("history = %+v, want one user message", sess.History)
 	}
@@ -128,11 +125,8 @@ func TestAddUserMessage_BadImageStillSends(t *testing.T) {
 	}
 	text := bad + " " + notes + " " + filepath.Join(tmp, "missing.png")
 
-	refs := a.AddUserMessage(sess, UserInput{Text: text})
+	a.AddUserMessage(sess, UserInput{Text: text})
 
-	if len(refs) != 0 {
-		t.Errorf("refs = %+v, want none", refs)
-	}
 	checkImageBlocks(t, sess.History[0].Content, text, sess.ImageDir())
 	saved := savedUserMessages(t, w, sess)
 	if len(saved) != 1 {
@@ -385,11 +379,8 @@ func TestAddUserMessage_NoImageDir(t *testing.T) {
 	imagetest.WritePNG(t, src, 10, 10)
 	text := "see " + src
 
-	refs := a.AddUserMessage(sess, UserInput{Text: text})
+	a.AddUserMessage(sess, UserInput{Text: text})
 
-	if len(refs) != 0 {
-		t.Errorf("refs = %+v, want none", refs)
-	}
 	if blocks := sess.History[0].Content; len(blocks) != 1 || blocks[0].Kind != common.BlockText || blocks[0].Text != text {
 		t.Errorf("blocks = %+v, want the text only", blocks)
 	}

@@ -44,7 +44,7 @@ func TestSlashYoloClearsAuto(t *testing.T) {
 func TestSlashAutoCallbackFires(t *testing.T) {
 	m := New(nil, "")
 	var got []bool
-	m.SetAutoCallback(func(v bool) { got = append(got, v) })
+	m.SetSlashCallbacks(SlashCallbacks{Auto: func(v bool) { got = append(got, v) }})
 	m.handleSlashCommand("/auto")
 	m.handleSlashCommand("/auto")
 	if len(got) != 2 || !got[0] || got[1] {
@@ -77,7 +77,7 @@ func TestShiftTabTogglesAuto(t *testing.T) {
 	m := New(nil, "")
 	m.SetYolo(true)
 	var got []bool
-	m.SetAutoCallback(func(v bool) { got = append(got, v) })
+	m.SetSlashCallbacks(SlashCallbacks{Auto: func(v bool) { got = append(got, v) }})
 	m.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
 	if !m.auto || m.Yolo() || m.statusMsg != "AUTO mode ON" {
 		t.Fatalf("auto=%v yolo=%v status=%q", m.auto, m.Yolo(), m.statusMsg)

@@ -37,7 +37,7 @@ func TestDoWithRetry_HeaderTimeoutNotRetried(t *testing.T) {
 	var retries int
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_, err := DoWithRetry(ctx, NewHTTPClient(50*time.Millisecond), fixed(3, 0), func(RetryInfo) { retries++ }, func() (*http.Request, error) {
+	_, err := doRetry(ctx, NewHTTPClient(50*time.Millisecond), fixed(3, 0), func(RetryInfo) { retries++ }, func() (*http.Request, error) {
 		return http.NewRequestWithContext(ctx, http.MethodPost, srv.URL, nil)
 	})
 	if !errors.Is(err, ErrHeaderTimeout) {
@@ -59,7 +59,7 @@ func TestDoWithRetry_ConnectionErrorStillRetried(t *testing.T) {
 	srv.Close() // connection refused from now on
 
 	var retries int
-	_, err := DoWithRetry(context.Background(), NewHTTPClient(time.Second), fixed(2, 0), func(RetryInfo) { retries++ }, func() (*http.Request, error) {
+	_, err := doRetry(context.Background(), NewHTTPClient(time.Second), fixed(2, 0), func(RetryInfo) { retries++ }, func() (*http.Request, error) {
 		return http.NewRequest(http.MethodPost, url, nil)
 	})
 	if err == nil || errors.Is(err, ErrHeaderTimeout) {

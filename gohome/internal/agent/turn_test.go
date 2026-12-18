@@ -74,12 +74,12 @@ func TestTurn_TextDeltaAndTurnDone(t *testing.T) {
 		Prompt:   sysprompt.Prompt{Identity: "system prompt"},
 	}
 
-	stopReason, _, err := a.Turn(context.Background(), sess)
+	_, err := a.Turn(context.Background(), sess)
 	if err != nil {
 		t.Fatalf("Turn: %v", err)
 	}
-	if stopReason != "end_turn" {
-		t.Errorf("stopReason: got %q, want %q", stopReason, "end_turn")
+	if got := sess.History[len(sess.History)-1].StopReason; got != "end_turn" {
+		t.Errorf("stopReason: got %q, want %q", got, "end_turn")
 	}
 
 	// History should have one assistant message.
@@ -158,12 +158,12 @@ func TestTurn_ToolUseBlock(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
-	stopReason, _, err := a.Turn(context.Background(), sess)
+	_, err := a.Turn(context.Background(), sess)
 	if err != nil {
 		t.Fatalf("Turn: %v", err)
 	}
-	if stopReason != "tool_use" {
-		t.Errorf("stopReason: got %q, want %q", stopReason, "tool_use")
+	if got := sess.History[len(sess.History)-1].StopReason; got != "tool_use" {
+		t.Errorf("stopReason: got %q, want %q", got, "tool_use")
 	}
 
 	// History: one assistant message.
@@ -214,7 +214,7 @@ func TestTurn_StreamError(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
-	_, _, err := a.Turn(context.Background(), sess)
+	_, err := a.Turn(context.Background(), sess)
 	if err == nil {
 		t.Fatal("expected error from Turn, got nil")
 	}
@@ -244,12 +244,12 @@ func TestTurn_ThinkingThenText(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
-	stopReason, _, err := a.Turn(context.Background(), sess)
+	_, err := a.Turn(context.Background(), sess)
 	if err != nil {
 		t.Fatalf("Turn: %v", err)
 	}
-	if stopReason != "end_turn" {
-		t.Errorf("stopReason: got %q", stopReason)
+	if got := sess.History[len(sess.History)-1].StopReason; got != "end_turn" {
+		t.Errorf("stopReason: got %q", got)
 	}
 
 	// Frontend should have received thinking_delta, thinking_done, token_delta, usage, turn_done.
@@ -270,53 +270,12 @@ func TestTurn_ThinkingThenText(t *testing.T) {
 	if len(sess.History) != 1 {
 		t.Fatalf("history: got %d", len(sess.History))
 	}
-	blocks := sess.History[0].Content
-	if len(blocks) != 2 {
-		t.Fatalf("blocks count: got %d, want 2", len(blocks))
+	want := []common.Block{
+		{Kind: common.BlockThinking, Text: "reasoning..."},
+		{Kind: common.BlockText, Text: "The answer"},
 	}
-	if blocks[0].Kind != common.BlockThinking {
-		t.Errorf("blocks[0].Kind: got %v, want BlockThinking", blocks[0].Kind)
-	}
-	if blocks[0].Text != "reasoning..." {
-		t.Errorf("thinking text: got %q, want %q", blocks[0].Text, "reasoning...")
-	}
-	if blocks[1].Kind != common.BlockText {
-		t.Errorf("blocks[1].Kind: got %v, want BlockText", blocks[1].Kind)
-	}
-	if blocks[1].Text != "The answer" {
-		t.Errorf("text: got %q, want %q", blocks[1].Text, "The answer")
-	}
-}
-
-func TestTurn_ThinkingWithoutSignature(t *testing.T) {
-	usage := &common.Usage{InputTokens: 5, OutputTokens: 3}
-	events := []common.StreamEvent{
-		{Kind: common.EventThinkingDelta, ThinkingDelta: "openai reasoning"},
-		{Kind: common.EventThinkingDone},
-		{Kind: common.EventTextDelta, TextDelta: "Result"},
-		{Kind: common.EventTurnDone, StopReason: "stop", Usage: usage},
-	}
-	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
-	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, client, fe)
-
-	_, _, err := a.Turn(context.Background(), sess)
-	if err != nil {
-		t.Fatalf("Turn: %v", err)
-	}
-
-	blocks := sess.History[0].Content
-	if len(blocks) != 2 {
-		t.Fatalf("blocks len = %d, want 2", len(blocks))
-	}
-	if blocks[0].Kind != common.BlockThinking {
-		t.Errorf("blocks[0].Kind = %v, want BlockThinking", blocks[0].Kind)
-	}
-	if blocks[0].Text != "openai reasoning" {
-		t.Errorf("thinking text = %q", blocks[0].Text)
-	}
-	if blocks[0].Signature != "" {
-		t.Errorf("thinking signature = %q, want empty", blocks[0].Signature)
+	if got := sess.History[0].Content; !reflect.DeepEqual(got, want) {
+		t.Errorf("blocks = %+v, want %+v", got, want)
 	}
 }
 
@@ -324,7 +283,7 @@ func TestTurn_NilClientReturnsError(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, nil, fe)
 
-	_, _, err := a.Turn(context.Background(), sess)
+	_, err := a.Turn(context.Background(), sess)
 	if err == nil {
 		t.Fatal("expected error for nil client")
 	}
@@ -341,7 +300,7 @@ func TestTurn_StreamErrorEmitsEventError(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, &llmtest.Client{Err: errors.New("boom")}, fe)
 
-	_, _, err := a.Turn(context.Background(), sess)
+	_, err := a.Turn(context.Background(), sess)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -360,7 +319,7 @@ func TestTurn_StreamErrorOnCancelNotEmitted(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	if _, _, err := a.Turn(ctx, sess); err == nil {
+	if _, err := a.Turn(ctx, sess); err == nil {
 		t.Fatal("expected error")
 	}
 	if n := fe.count(EventError); n != 0 {
@@ -390,7 +349,7 @@ func TestTurn_BlocksInArrivalOrder(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
-	if _, _, err := a.Turn(context.Background(), sess); err != nil {
+	if _, err := a.Turn(context.Background(), sess); err != nil {
 		t.Fatalf("Turn: %v", err)
 	}
 
@@ -428,7 +387,7 @@ func TestTurn_EmptyThinkingWithoutSignatureSkipped(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 
-	if _, _, err := a.Turn(context.Background(), sess); err != nil {
+	if _, err := a.Turn(context.Background(), sess); err != nil {
 		t.Fatalf("Turn: %v", err)
 	}
 	got := sess.History[0].Content

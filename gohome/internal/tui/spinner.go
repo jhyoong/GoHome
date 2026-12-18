@@ -3,7 +3,6 @@ package tui
 import (
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
 
@@ -13,13 +12,14 @@ const spinnerInterval = 80 * time.Millisecond
 
 var spinnerStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
 
+var cancelHint = "  " + lipgloss.NewStyle().Faint(true).Render("(Esc Esc to cancel)")
+
 type spinnerTickMsg struct{}
 
 type SpinnerComponent struct {
-	frame    int
-	active   bool
-	message  string
-	onCancel func()
+	frame   int
+	active  bool
+	message string
 }
 
 func NewSpinner() *SpinnerComponent {
@@ -34,17 +34,6 @@ func (s *SpinnerComponent) Start(message string) {
 
 func (s *SpinnerComponent) Stop() {
 	s.active = false
-	s.ClearOnCancel()
-}
-
-func (s *SpinnerComponent) SetOnCancel(fn func()) { s.onCancel = fn }
-func (s *SpinnerComponent) ClearOnCancel()        { s.onCancel = nil }
-
-func (s *SpinnerComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
-	if msg.String() == "esc" && s.onCancel != nil {
-		s.onCancel()
-	}
-	return nil
 }
 
 func (s *SpinnerComponent) SetMessage(msg string) {
@@ -64,16 +53,12 @@ func (s *SpinnerComponent) Render(width int) []string {
 		return nil
 	}
 	frame := spinnerFrames[s.frame%len(spinnerFrames)]
-	hint := ""
-	if s.onCancel != nil {
-		hint = "  " + lipgloss.NewStyle().Faint(true).Render("(Esc Esc to cancel)")
-	}
 	// A long message is cut so the line fits and the hint stays.
 	msg := s.message
-	if room := width - 2 - VisualWidth(hint); width > 0 && VisualWidth(msg) > room && room > 1 {
+	if room := width - 2 - VisualWidth(cancelHint); width > 0 && VisualWidth(msg) > room && room > 1 {
 		msg = TruncateText(msg, room-1) + "…"
 	}
-	line := spinnerStyle.Render(frame) + " " + msg + hint
+	line := spinnerStyle.Render(frame) + " " + msg + cancelHint
 	if width > 0 {
 		line = TruncateText(line, width)
 	}

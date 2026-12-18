@@ -34,19 +34,12 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// blockingClient sends one delta then blocks until its background context ends.
-type blockingClient struct {
-	bgCtx context.Context
-}
-
-func (c *blockingClient) Stream(_ context.Context, _ common.Request) (<-chan common.StreamEvent, error) {
-	ch := make(chan common.StreamEvent, 1)
-	ch <- common.StreamEvent{Kind: common.EventTextDelta, TextDelta: "partial"}
-	go func() {
-		<-c.bgCtx.Done()
-		close(ch)
-	}()
-	return ch, nil
+// blockingClient returns a client that sends one delta and then keeps the
+// stream open until the test ends.
+func blockingClient(t *testing.T) common.Client {
+	t.Helper()
+	c, _ := llmtest.Blocking(t)
+	return c
 }
 
 // turnEnd is a stream event that ends a turn with the given stop reason.
@@ -164,7 +157,7 @@ func (l *testLoop) stop(t *testing.T) {
 
 func TestRunLoop_CancelMidTurn(t *testing.T) {
 	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
-	l := startLoop(t, fe, &blockingClient{bgCtx: t.Context()})
+	l := startLoop(t, fe, blockingClient(t))
 
 	// Send user input to start a turn.
 	fe.input <- agent.UserInput{Text: "hello"}
@@ -211,7 +204,7 @@ func TestRunLoop_CancelMidTurn(t *testing.T) {
 
 func TestConcurrentSwapAndRun(t *testing.T) {
 	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
-	l := startLoop(t, fe, &blockingClient{bgCtx: t.Context()})
+	l := startLoop(t, fe, blockingClient(t))
 
 	// Start a turn and wait for it to be in flight.
 	fe.input <- agent.UserInput{Text: "hello"}
@@ -316,22 +309,22 @@ func writeSession(t *testing.T, home, cwd string, start session.SessionStart, te
 	}
 }
 
-// TestPickResume_SkipsChildAndLoadsChildren checks that the
+// TestLoadSaved_SkipsChildAndLoadsChildren checks that the
 // child starts after its parent, but --resume must pick the parent, and the
 // parent's children must load for display.
-func TestPickResume_SkipsChildAndLoadsChildren(t *testing.T) {
+func TestLoadSaved_SkipsChildAndLoadsChildren(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/home/user/proj"
 	now := time.Now().UTC()
 	writeSession(t, home, cwd, session.SessionStart{ID: "p1", CWD: cwd, StartedAt: now.Add(-time.Minute)}, "parent")
 	writeSession(t, home, cwd, session.SessionStart{ID: "p1-sub-1", ParentID: "p1", CWD: cwd, Depth: 1, StartedAt: now}, "child")
 
-	sess, _, err := pickResume(home, cwd)
+	sess, _, err := loadSaved(home, cwd, "")
 	if err != nil {
-		t.Fatalf("pickResume: %v", err)
+		t.Fatalf("loadSaved: %v", err)
 	}
 	if sess == nil || sess.ID != "p1" {
-		t.Fatalf("pickResume picked %+v, want p1", sess)
+		t.Fatalf("loadSaved picked %+v, want p1", sess)
 	}
 	children := loadChildren(home, cwd, sess.ID)
 	if len(children) != 1 || children[0].ID != "p1-sub-1" {
@@ -439,7 +432,7 @@ func TestApplyModelConfig_DefaultsAndCurrentModel(t *testing.T) {
 	}
 
 	a := &agent.Agent{Tools: tools.NewRegistry(), Frontend: &recorderFrontend{}, State: state}
-	if _, _, err := a.Turn(context.Background(), sess); err != nil {
+	if _, err := a.Turn(context.Background(), sess); err != nil {
 		t.Fatalf("Turn: %v", err)
 	}
 	req := client.Last()
@@ -489,7 +482,7 @@ func TestApplyModelConfig_InvalidBudgetKeepsCurrentModel(t *testing.T) {
 	if ms := state.ModelSettings(); ms.ConfigName != "old" || ms.Name != "old-model" {
 		t.Errorf("model settings changed to %q/%q, want old/old-model", ms.ConfigName, ms.Name)
 	}
-	if state.Client() != oldClient {
+	if c, _ := state.ClientAndModel(); c != oldClient {
 		t.Error("client changed after a rejected config")
 	}
 }
@@ -552,7 +545,7 @@ func TestCompactConfig_Defaults(t *testing.T) {
 // frontend gets a notice and RunDone.
 func TestRunLoop_Compact(t *testing.T) {
 	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
-	l := startLoop(t, fe, &blockingClient{bgCtx: t.Context()})
+	l := startLoop(t, fe, blockingClient(t))
 
 	fe.input <- agent.UserInput{Compact: true}
 	waitFor(t, "RunDone", func() bool { return fe.count(agent.EventRunDone) == 1 })

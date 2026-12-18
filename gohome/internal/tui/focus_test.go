@@ -283,3 +283,27 @@ func TestCtrlShiftArrowsSwitchViews(t *testing.T) {
 		t.Fatalf("after Ctrl+Shift+Left focused = %q, want main", m.focused)
 	}
 }
+
+// A tall reply with auto-scroll on: one Up press moves the view one line up
+// from the bottom, not to the top of the reply.
+func TestUpOnTallEntryScrollsOneLine(t *testing.T) {
+	m := New(nil, "main")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	var b strings.Builder
+	for i := 0; i < 119; i++ {
+		fmt.Fprintf(&b, "line %d\n\n", i)
+	}
+	m.AddTimelineEntry("main", TimelineEntry{Kind: KindAssistant, Text: b.String()})
+	m.cursor = 0
+	m.rebuildViewport()
+	m.View()
+	total := m.chat.countLines(m.winW)
+	if total <= m.chat.maxHeight {
+		t.Fatalf("reply too short: %d lines", total)
+	}
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyUp})
+	want := total - m.chat.maxHeight - 1
+	if got := m.chat.scrollTop; got != want {
+		t.Errorf("scrollTop after one Up = %d, want %d", got, want)
+	}
+}

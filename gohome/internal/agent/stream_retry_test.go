@@ -41,11 +41,11 @@ func TestTurn_LeavesStreamRetriesToClient(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			client := &llmtest.Client{Turns: [][]common.StreamEvent{tc.first, okEvents}, Retry: common.RetryPolicy{MaxRetries: 3}}
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{tc.first, okEvents}}
 			fe := &fakeRecorder{}
 			a, sess, _ := newTestAgent(t, client, fe)
 
-			if _, _, err := a.Turn(context.Background(), sess); !errors.Is(err, tc.wantErr) || len(client.Requests()) != 1 {
+			if _, err := a.Turn(context.Background(), sess); !errors.Is(err, tc.wantErr) || len(client.Requests()) != 1 {
 				t.Fatalf("err=%v calls=%d, want %v after 1 call", err, len(client.Requests()), tc.wantErr)
 			}
 			if n := fe.count(EventError); n != 1 {
@@ -151,7 +151,7 @@ func TestTurn_EarlyStreamFailureRetriedOnBothWires(t *testing.T) {
 			fe := &fakeRecorder{}
 			a, sess, _ := newTestAgent(t, c.client(srv.URL), fe)
 
-			if _, _, err := a.Turn(context.Background(), sess); err != nil {
+			if _, err := a.Turn(context.Background(), sess); err != nil {
 				t.Fatalf("Turn: %v", err)
 			}
 			if n := atomic.LoadInt32(&count); n != 2 {

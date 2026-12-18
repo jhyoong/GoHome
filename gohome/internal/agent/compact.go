@@ -294,14 +294,12 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 
 	afterTokens := len(summary) / 4
 
-	if w := a.State.Writer(); w != nil {
-		w.Emit(session.Compaction{
-			BeforeTokens: beforeTokens,
-			AfterTokens:  afterTokens,
-			Summary:      summary,
-			History:      sess.History,
-		})
-	}
+	a.save(session.Compaction{
+		BeforeTokens: beforeTokens,
+		AfterTokens:  afterTokens,
+		Summary:      summary,
+		History:      sess.History,
+	})
 
 	a.emit(sess.ID, Event{
 		Kind:          EventCompacted,

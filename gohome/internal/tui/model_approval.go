@@ -297,7 +297,6 @@ func (m *Model) resolveApproval(dec guard.ApprovalDecision) tea.Cmd {
 	}
 	m.setActivity(reqSession, "Processing")
 	m.spinner.Start("") // the text comes from the activity
-	m.spinner.SetOnCancel(m.cancelRun)
 	return m.spinnerTickCmd()
 }
 

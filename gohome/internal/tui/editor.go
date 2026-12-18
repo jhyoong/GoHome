@@ -375,10 +375,7 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 			// History opens only from an empty editor or while browsing, so a
 			// draft keeps its cursor.
 			if e.history.Browsing() || e.Value() == "" {
-				if !e.history.Browsing() {
-					e.history.StartBrowsing(e.Value())
-				}
-				e.SetValue(e.history.Prev())
+				e.HistoryPrev()
 			}
 			e.desiredCol = -1
 		} else {
@@ -390,9 +387,7 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		rows := e.buildVisualLayout(e.width)
 		vrIdx := findVisualRow(rows, e.cursorLine, e.cursorCol)
 		if vrIdx >= len(rows)-1 {
-			if e.history.Browsing() {
-				e.SetValue(e.history.Next())
-			}
+			e.HistoryNext()
 			e.desiredCol = -1
 		} else {
 			e.moveToRow(rows, vrIdx, vrIdx+1)

@@ -15,7 +15,6 @@ import (
 	clip "github.com/jhyoong/GoHome/gohome/internal/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
-	"github.com/jhyoong/GoHome/gohome/internal/tui/style"
 )
 
 const (
@@ -141,7 +140,6 @@ type wheelFlushMsg struct{}
 
 // Model is the root Bubble Tea model for gohome.
 type Model struct {
-	theme         style.Theme
 	sessions      map[string]*SessionView
 	order         []string
 	focused       string
@@ -196,11 +194,6 @@ type Model struct {
 	// Git context for the status bar.
 	gitBranch string
 
-	// Config overlay state.
-	configGlobalPath  string
-	configProjectPath string
-	configEditScope   string
-
 	// Approval overlay state.
 	// activeApproval is the prompt currently displayed in the input region.
 	// approvalQueue holds pending approvals in FIFO order (any session).
@@ -209,14 +202,6 @@ type Model struct {
 
 	// statusMsg is a transient message shown near the status bar.
 	statusMsg string
-
-	// onYoloChange is called whenever the /yolo command toggles the YOLO flag.
-	// It is set via SetYoloCallback and allows the TUI to propagate the change
-	// to the guard without importing the guard package directly.
-	onYoloChange func(bool)
-
-	// onAutoChange is called whenever the /auto command toggles AUTO mode.
-	onAutoChange func(bool)
 
 	// contextNotice is the most recent context warning, shown on the
 	// notification line.
@@ -295,7 +280,6 @@ func New(fe *Frontend, sessionID string) *Model {
 	}
 
 	m := &Model{
-		theme:         style.Default(),
 		sessions:      map[string]*SessionView{sessionID: main},
 		readClipboard: clip.Read,
 		order:         []string{sessionID},
@@ -341,13 +325,6 @@ func (m *Model) SetYolo(yolo bool) {
 	}
 }
 
-// SetYoloCallback registers a function that is called whenever the /yolo
-// command toggles YOLO mode. The argument is the new yolo value.
-// This keeps the TUI decoupled from the concrete guard type.
-func (m *Model) SetYoloCallback(fn func(bool)) {
-	m.onYoloChange = fn
-}
-
 // SetAuto sets AUTO mode. When true the status bar shows an [AUTO] badge.
 // Turning it on turns YOLO mode off.
 func (m *Model) SetAuto(auto bool) {
@@ -355,12 +332,6 @@ func (m *Model) SetAuto(auto bool) {
 	if auto {
 		m.yolo = false
 	}
-}
-
-// SetAutoCallback registers a function that is called whenever the /auto
-// command toggles AUTO mode. The argument is the new auto value.
-func (m *Model) SetAutoCallback(fn func(bool)) {
-	m.onAutoChange = fn
 }
 
 // SetSlashCallbacks registers the callbacks invoked by /new, /resume, /cancel,
@@ -482,7 +453,7 @@ func (m *Model) cancelRun() {
 // run inside the main run's context, so they stop with it.
 func (m *Model) cancelRunWith(statusMsg string) {
 	if m.slashCB.CancelSession != nil {
-		m.slashCB.CancelSession(m.mainID)
+		m.slashCB.CancelSession()
 	}
 	main := m.mainSession()
 	main.InFlight = false
@@ -643,31 +614,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.handlePaste(msg)
 
 	case tea.KeyPressMsg:
-		mdl, cmd := m.handleKeyMsg(msg)
-		if m.configEditScope != "" {
-			scope := m.configEditScope
-			m.configEditScope = ""
-			switch scope {
-			case "global":
-				return mdl, openConfigEditor(m.configGlobalPath, scope)
-			case "project":
-				return mdl, openConfigEditor(m.configProjectPath, scope)
-			case "wizard":
-				current, _ := config.ReadObject(m.configGlobalPath)
-				m.activeModal = NewConfigWizard(WizardOptions{
-					Path:        m.configGlobalPath,
-					ProjectPath: m.configProjectPath,
-					Current:     current,
-				},
-					func() { m.activeModal = nil },
-					func(path string) {
-						// Modal stays open for the denylist offer.
-						m.statusMsg = "Config saved. Restart gohome to apply changes."
-					},
-				)
-			}
-		}
-		return mdl, cmd
+		return m.handleKeyMsg(msg)
 
 	case fileSearchDebounceMsg:
 		// Search only if typing has paused on this query.
@@ -817,7 +764,7 @@ func (m *Model) render() string {
 	}
 
 	if nl := m.notificationLine(); nl != "" {
-		sections = append(sections, m.theme.Notification.Render(nl))
+		sections = append(sections, tlTheme.Notification.Render(nl))
 	}
 
 	// The tokens and help overlays take the whole space between the

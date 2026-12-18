@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+Third simplify pass, with TUI fixes and a smaller binary.
+
+### Changed
+
+- **Smaller binary** -- chroma's lexer files are stored gzip-compressed in a copy of its `lexers` package (`internal/lexers`). Every language is kept. The unstripped windows/amd64 build goes from about 21,166 KB to about 19,713 KB. Startup is about 6 ms slower (A-S5).
+- **Simplify pass 2** -- Small clean-ups in the TUI, agent, guard, tools, llm, image, cmd, config and session packages, and shorter, faster tests. `common.DoWithRetry` and `RetryPolicyOf` are gone, and `Request.Retry` is replaced by `MaxRetries`. The yolo and auto callbacks moved into `SlashCallbacks`.
+
+### Fixed
+
+- **Scroll position** -- Some scroll positions showed the view one line too low, because the separator line was not counted when choosing the visible entries (B-P1).
+- **Up on a tall entry** -- Up now moves the view one line from where it is. It used to jump to the top of the entry (B-P2).
+- **Selected entry cost** -- Only the lines on screen get the selection style, so a tall selected entry no longer slows each frame (B-T3).
+- **Test flake** -- Two agent tests no longer cancel on a fixed timer (F-X5).
+
 ## v1.0.0-dev3
 
 Third 1.0 development release. Covers #92 to #94: image input for models with vision, clipboard image paste, and a second simplify pass.

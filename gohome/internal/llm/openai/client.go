@@ -44,9 +44,6 @@ func New(e config.ModelConfig, apiKey string, retry common.RetryPolicy) *Client 
 	}
 }
 
-// RetryPolicy returns the client's retry policy.
-func (c *Client) RetryPolicy() common.RetryPolicy { return c.retry }
-
 // Stream sends req to the OpenAI chat completions endpoint and returns a
 // channel of StreamEvent values. It delegates to common.StreamRequest for
 // retry, error handling, and goroutine management.
@@ -56,8 +53,8 @@ func (c *Client) Stream(ctx context.Context, req common.Request) (<-chan common.
 	}
 
 	retry := c.retry
-	if req.Retry != nil {
-		retry = *req.Retry
+	if req.MaxRetries != nil {
+		retry.MaxRetries = *req.MaxRetries
 	}
 
 	body, err := buildOpenAIBody(req, c.body)

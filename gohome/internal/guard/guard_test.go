@@ -235,16 +235,22 @@ func TestCheck_DenySteer(t *testing.T) {
 	}
 }
 
-func TestCheck_SudoCommand_SetsNeedsSudoPassword(t *testing.T) {
+func TestCheck_SudoCommand_NeedsPasswordAndThreadsIt(t *testing.T) {
 	withGOOS(t, "linux")
 	fe := &fakeFrontend{
-		response: ApprovalDecision{Outcome: AllowOnce},
+		response: ApprovalDecision{Outcome: AllowOnce, SudoPassword: "secret123"},
 	}
 	g := newTestGuard(emptyWhitelist(t), fe)
 
-	_, _ = g.Check(context.Background(), "sess1", "shell", shellInput("sudo apt install vim"))
+	dec, err := g.Check(context.Background(), "sess1", "shell", shellInput("sudo apt install vim"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	if !fe.lastReq.NeedsSudoPassword {
 		t.Error("expected NeedsSudoPassword=true for sudo command")
+	}
+	if dec.SudoPassword != "secret123" {
+		t.Errorf("SudoPassword = %q, want %q", dec.SudoPassword, "secret123")
 	}
 }
 
@@ -257,33 +263,6 @@ func TestCheck_NonSudoCommand_DoesNotSetNeedsSudoPassword(t *testing.T) {
 	_, _ = g.Check(context.Background(), "sess1", "shell", shellInput("ls -la"))
 	if fe.lastReq.NeedsSudoPassword {
 		t.Error("expected NeedsSudoPassword=false for non-sudo command")
-	}
-}
-
-func TestCheck_SudoPassword_ThreadedToDecision(t *testing.T) {
-	withGOOS(t, "linux")
-	fe := &fakeFrontend{
-		response: ApprovalDecision{Outcome: AllowOnce, SudoPassword: "secret123"},
-	}
-	g := newTestGuard(emptyWhitelist(t), fe)
-
-	dec, err := g.Check(context.Background(), "sess1", "shell", shellInput("sudo apt install vim"))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if dec.SudoPassword != "secret123" {
-		t.Errorf("SudoPassword = %q, want %q", dec.SudoPassword, "secret123")
-	}
-}
-
-func TestDecision_DenyInfo_Field(t *testing.T) {
-	d := Decision{
-		Allow:    false,
-		Reason:   "denylisted",
-		DenyInfo: "command denied by denylist: matched pattern 'rm -rf /'",
-	}
-	if d.DenyInfo == "" {
-		t.Error("expected DenyInfo to be set")
 	}
 }
 

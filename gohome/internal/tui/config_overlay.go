@@ -16,10 +16,11 @@ import (
 // action items (edit global, edit project, run wizard).
 type ConfigOverlay struct {
 	ann     config.AnnotatedSettings
-	onClose func()
-	onEdit  func(scope string)
 	actions *SelectListComponent
-	maxH    int
+	// cmd is the command the chosen action returned. HandleInput hands it on
+	// once and clears it.
+	cmd  tea.Cmd
+	maxH int
 	// scroll is the first visible line when the content is taller than maxH.
 	scroll int
 	// maxScroll is the largest valid scroll, computed by the last Render.
@@ -30,21 +31,18 @@ type ConfigOverlay struct {
 
 // NewConfigOverlay creates a ConfigOverlay with the given annotated settings.
 // onClose is called when the user presses Esc.
-// onEdit is called with the selected action value ("global", "project", or "wizard").
-func NewConfigOverlay(ann config.AnnotatedSettings, onClose func(), onEdit func(scope string)) *ConfigOverlay {
+// onEdit is called with the selected action value ("global", "project", or
+// "wizard"). The command it returns is passed on by HandleInput.
+func NewConfigOverlay(ann config.AnnotatedSettings, onClose func(), onEdit func(scope string) tea.Cmd) *ConfigOverlay {
 	items := []SelectItem{
 		{Value: "global", Label: "Edit global config", Description: ann.GlobalPath},
 		{Value: "project", Label: "Edit project config", Description: ann.ProjectPath},
 		{Value: "wizard", Label: "Run setup wizard", Description: "guided first-time setup"},
 	}
-	co := &ConfigOverlay{
-		ann:     ann,
-		onClose: onClose,
-		onEdit:  onEdit,
-	}
+	co := &ConfigOverlay{ann: ann}
 	sl := NewSelectList(items, func(item SelectItem) {
-		if co.onEdit != nil {
-			co.onEdit(item.Value)
+		if onEdit != nil {
+			co.cmd = onEdit(item.Value)
 		}
 	})
 	sl.onCancel = onClose
@@ -185,17 +183,37 @@ func (co *ConfigOverlay) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	}
 	// Every other key can change the selection: arrows, and typing in the filter.
 	co.followSel = true
-	return co.actions.HandleInput(msg)
+	co.actions.HandleInput(msg)
+	cmd := co.cmd
+	co.cmd = nil
+	return cmd
 }
 
-// openConfigOverlayWith creates and displays a ConfigOverlay, storing the
-// paths so the editor launch can look them up later.
+// openConfigOverlayWith creates and displays a ConfigOverlay. Picking an
+// action closes it, then opens the editor or the setup wizard.
 func (m *Model) openConfigOverlayWith(ann config.AnnotatedSettings) {
-	m.configGlobalPath = ann.GlobalPath
-	m.configProjectPath = ann.ProjectPath
-	co := NewConfigOverlay(ann, func() { m.activeModal = nil }, func(scope string) {
-		m.configEditScope = scope
+	co := NewConfigOverlay(ann, func() { m.activeModal = nil }, func(scope string) tea.Cmd {
 		m.activeModal = nil
+		switch scope {
+		case "global":
+			return openConfigEditor(ann.GlobalPath)
+		case "project":
+			return openConfigEditor(ann.ProjectPath)
+		case "wizard":
+			current, _ := config.ReadObject(ann.GlobalPath)
+			m.activeModal = NewConfigWizard(WizardOptions{
+				Path:        ann.GlobalPath,
+				ProjectPath: ann.ProjectPath,
+				Current:     current,
+			},
+				func() { m.activeModal = nil },
+				func(path string) {
+					// Modal stays open for the denylist offer.
+					m.statusMsg = "Config saved. Restart gohome to apply changes."
+				},
+			)
+		}
+		return nil
 	})
 	co.SetMaxH(m.approvalMaxHeight())
 	m.activeModal = co

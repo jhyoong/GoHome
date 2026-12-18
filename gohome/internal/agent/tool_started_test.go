@@ -57,7 +57,7 @@ func TestToolStartedNotEmittedWhenDenied(t *testing.T) {
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "shell", content: "out"})
 	fe := &fakeRecorder{}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileDenyGuard(t, fe), reg)
+	a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), reg)
 	_ = a.Run(context.Background(), sess)
 	if i := indexOfKind(fe.events, EventToolStarted); i >= 0 {
 		t.Errorf("tool_started emitted for a denied call: %+v", fe.events[i])

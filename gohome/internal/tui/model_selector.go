@@ -42,7 +42,3 @@ func NewModelSelector(configs map[string]config.ModelConfig, current string) *Mo
 func (ms *ModelSelectorComponent) SetOnSelect(fn func(configName string)) {
 	ms.onSelect = func(item SelectItem) { fn(item.Value) }
 }
-
-func (ms *ModelSelectorComponent) SetOnCancel(fn func()) {
-	ms.onCancel = fn
-}

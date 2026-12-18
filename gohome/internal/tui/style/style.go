@@ -2,13 +2,6 @@ package style
 
 import "charm.land/lipgloss/v2"
 
-// Theme holds the status bar and notification styles. The timeline styles
-// are a Timeline, built by DefaultTimeline.
-type Theme struct {
-	StatusBar    lipgloss.Style
-	Notification lipgloss.Style
-}
-
 // Timeline holds the styles for the main chat timeline. Colors are
 // 256-color values and assume a dark terminal background.
 type Timeline struct {
@@ -22,17 +15,7 @@ type Timeline struct {
 	DiffAdd, DiffDel, DiffLineNo         lipgloss.Style // DiffAdd/DiffDel set background and foreground
 	Notice, Stats, Shadow                lipgloss.Style
 	InlineCode                           lipgloss.Style // `code` spans in markdown
-}
-
-// Default returns a Theme with sensible terminal-aware defaults.
-func Default() Theme {
-	return Theme{
-		StatusBar: lipgloss.NewStyle().
-			Foreground(lipgloss.Color("8")).
-			Background(lipgloss.Color("0")),
-		Notification: lipgloss.NewStyle().
-			Foreground(lipgloss.Color("11")),
-	}
+	StatusBar, Notification              lipgloss.Style
 }
 
 // DefaultTimeline returns the default timeline styles.
@@ -65,5 +48,7 @@ func DefaultTimeline() Timeline {
 		Stats:           fg("244"),
 		Shadow:          fg("244"),
 		InlineCode:      fg("180").Background(lipgloss.Color("235")),
+		StatusBar:       fg("8").Background(lipgloss.Color("0")),
+		Notification:    fg("11"),
 	}
 }

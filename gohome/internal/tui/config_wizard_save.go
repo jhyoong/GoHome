@@ -106,7 +106,7 @@ func (w *ConfigWizard) save() error {
 		// over what still loads from the broken file.
 		obj, w.dropped = config.CarryOver(w.buildObject(nil), w.opts.Current, w.ownedPath, w.check)
 	} else {
-		base, err := config.ReadObject(w.outputPath)
+		base, err := config.ReadObject(w.opts.Path)
 		if err != nil {
 			return err
 		}
@@ -115,11 +115,11 @@ func (w *ConfigWizard) save() error {
 	if err := w.check(obj); err != nil {
 		return err
 	}
-	if err := config.WriteObject(w.outputPath, obj); err != nil {
+	if err := config.WriteObject(w.opts.Path, obj); err != nil {
 		return err
 	}
 	if w.onSave != nil {
-		w.onSave(w.outputPath)
+		w.onSave(w.opts.Path)
 	}
 	return nil
 }

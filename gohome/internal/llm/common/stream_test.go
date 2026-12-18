@@ -30,20 +30,9 @@ func TestStreamRequest_HappyPath(t *testing.T) {
 		return ch
 	}
 
-	ch, err := StreamRequest(context.Background(), StreamConfig{
-		HTTPClient: &http.Client{},
-		Retry:      RetryPolicy{MaxRetries: 1},
-		Prefix:     "test",
-	}, func() (*http.Request, error) {
-		return http.NewRequest(http.MethodPost, srv.URL, nil)
-	}, pump)
+	got, _, err := streamWith(context.Background(), srv, StreamConfig{Retry: RetryPolicy{MaxRetries: 1}}, pump)
 	if err != nil {
 		t.Fatalf("StreamRequest error: %v", err)
-	}
-
-	var got []StreamEvent
-	for e := range ch {
-		got = append(got, e)
 	}
 	if len(got) != 2 || got[0].Kind != EventTextDelta || got[0].TextDelta != "hello" || got[1].Kind != EventTurnDone {
 		t.Errorf("unexpected events: %+v", got)
@@ -61,13 +50,7 @@ func TestStreamRequest_4xxError(t *testing.T) {
 		return nil
 	}
 
-	_, err := StreamRequest(context.Background(), StreamConfig{
-		HTTPClient: &http.Client{},
-		Retry:      RetryPolicy{MaxRetries: 1},
-		Prefix:     "test",
-	}, func() (*http.Request, error) {
-		return http.NewRequest(http.MethodPost, srv.URL, nil)
-	}, pump)
+	_, _, err := streamWith(context.Background(), srv, StreamConfig{Retry: RetryPolicy{MaxRetries: 1}}, pump)
 	if err == nil {
 		t.Fatal("expected error for 401 response")
 	}
@@ -190,20 +173,12 @@ func TestStreamRequest_IdleTimerResetByData(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	ch, err := StreamRequest(context.Background(), StreamConfig{
-		HTTPClient:  &http.Client{},
+	got, _, err := streamWith(context.Background(), srv, StreamConfig{
 		Retry:       RetryPolicy{MaxRetries: 1},
-		Prefix:      "test",
 		IdleTimeout: 150 * time.Millisecond,
-	}, func() (*http.Request, error) {
-		return http.NewRequest(http.MethodPost, srv.URL, nil)
 	}, readAllPump)
 	if err != nil {
 		t.Fatalf("StreamRequest error: %v", err)
-	}
-	var got []StreamEvent
-	for e := range ch {
-		got = append(got, e)
 	}
 	if len(got) != 2 || got[0].Kind != EventTextDelta || got[0].TextDelta != "xxxxx" || got[1].Kind != EventTurnDone {
 		t.Errorf("events: got %+v, want text xxxxx and turn done", got)
@@ -217,13 +192,7 @@ func TestStreamRequest_ErrorBodyCapped(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := StreamRequest(context.Background(), StreamConfig{
-		HTTPClient: &http.Client{},
-		Retry:      RetryPolicy{MaxRetries: 1},
-		Prefix:     "test",
-	}, func() (*http.Request, error) {
-		return http.NewRequest(http.MethodPost, srv.URL, nil)
-	}, readAllPump)
+	_, _, err := streamAll(context.Background(), srv, RetryPolicy{MaxRetries: 1}, readAllPump)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -379,12 +348,7 @@ func TestStreamRequest_RejectedStatus(t *testing.T) {
 				http.Error(w, "no", tc.code)
 			}))
 			defer srv.Close()
-			_, err := StreamRequest(context.Background(), StreamConfig{
-				HTTPClient: &http.Client{},
-				Prefix:     "test",
-			}, func() (*http.Request, error) {
-				return http.NewRequest(http.MethodPost, srv.URL, nil)
-			}, func(context.Context, io.Reader) <-chan StreamEvent { return nil })
+			_, _, err := streamAll(context.Background(), srv, RetryPolicy{}, func(context.Context, io.Reader) <-chan StreamEvent { return nil })
 			if err == nil {
 				t.Fatal("expected an error")
 			}
@@ -446,16 +410,15 @@ func statusServer(t *testing.T, statuses []int, count *int32) *httptest.Server {
 	return srv
 }
 
-// streamAll runs StreamRequest against srv with pump. It returns every
-// event, the retries reported to OnRetry, and the error from StreamRequest.
-func streamAll(ctx context.Context, srv *httptest.Server, policy RetryPolicy, pump func(context.Context, io.Reader) <-chan StreamEvent) ([]StreamEvent, []RetryInfo, error) {
+// streamWith runs StreamRequest against srv with cfg and pump. It fills in
+// the HTTP client and the error prefix, and returns every event, the retries
+// reported to OnRetry, and the error from StreamRequest.
+func streamWith(ctx context.Context, srv *httptest.Server, cfg StreamConfig, pump func(context.Context, io.Reader) <-chan StreamEvent) ([]StreamEvent, []RetryInfo, error) {
 	var retries []RetryInfo
-	ch, err := StreamRequest(ctx, StreamConfig{
-		HTTPClient: &http.Client{},
-		Retry:      policy,
-		OnRetry:    func(i RetryInfo) { retries = append(retries, i) },
-		Prefix:     "test",
-	}, func() (*http.Request, error) {
+	cfg.HTTPClient = &http.Client{}
+	cfg.Prefix = "test"
+	cfg.OnRetry = func(i RetryInfo) { retries = append(retries, i) }
+	ch, err := StreamRequest(ctx, cfg, func() (*http.Request, error) {
 		return http.NewRequest(http.MethodPost, srv.URL, nil)
 	}, pump)
 	if err != nil {
@@ -466,6 +429,11 @@ func streamAll(ctx context.Context, srv *httptest.Server, policy RetryPolicy, pu
 		got = append(got, e)
 	}
 	return got, retries, nil
+}
+
+// streamAll is streamWith with only a retry policy.
+func streamAll(ctx context.Context, srv *httptest.Server, policy RetryPolicy, pump func(context.Context, io.Reader) <-chan StreamEvent) ([]StreamEvent, []RetryInfo, error) {
+	return streamWith(ctx, srv, StreamConfig{Retry: policy}, pump)
 }
 
 var errBusy = fmt.Errorf("%w: busy", ErrOverloaded)

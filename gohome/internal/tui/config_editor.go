@@ -10,22 +10,21 @@ import (
 
 // ConfigEditMsg is sent when the config editor process exits.
 type ConfigEditMsg struct {
-	Scope string
-	Err   error
+	Err error
 }
 
 // openConfigEditor ensures the config file at path exists (creating it with the
 // skeleton template if needed), then launches the user's preferred editor via
 // tea.ExecProcess so Bubble Tea can suspend/resume the TUI.
-func openConfigEditor(path, scope string) tea.Cmd {
+func openConfigEditor(path string) tea.Cmd {
 	if err := config.EnsureConfigFile(path); err != nil {
 		return func() tea.Msg {
-			return ConfigEditMsg{Scope: scope, Err: err}
+			return ConfigEditMsg{Err: err}
 		}
 	}
 
 	return tea.ExecProcess(editorCmd(path), func(err error) tea.Msg {
-		return ConfigEditMsg{Scope: scope, Err: err}
+		return ConfigEditMsg{Err: err}
 	})
 }
 

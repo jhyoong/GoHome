@@ -378,20 +378,16 @@ func load(globalPath, projectPath string) (Settings, layer, layer, error) {
 	if err != nil {
 		return Settings{}, nil, nil, err
 	}
-	s, err := merge(global, globalPath, project, projectPath)
+	s, err := merge(global, globalPath, project, projectPath, true)
 	return s, global, project, err
 }
 
 // merge lays the project layer over the global layer, then decodes and checks
-// the result. The names are used in errors.
-func merge(global layer, globalName string, project layer, projectName string) (Settings, error) {
-	return mergeLayers(global, globalName, project, projectName, true)
-}
-
-// mergeLayers is merge. With checkAutoModel false it does not check that
-// autoMode.model names a model config: a project file may name a model that
-// only the global file has, so that name is valid only after the merge.
-func mergeLayers(global layer, globalName string, project layer, projectName string, checkAutoModel bool) (Settings, error) {
+// the result. The names are used in errors. With checkAutoModel false it does
+// not check that autoMode.model names a model config: a project file may name
+// a model that only the global file has, so that name is valid only after the
+// merge.
+func merge(global layer, globalName string, project layer, projectName string, checkAutoModel bool) (Settings, error) {
 	data, err := json.Marshal(mergeObjects(global, project))
 	if err != nil {
 		return Settings{}, err
@@ -410,7 +406,7 @@ func mergeLayers(global layer, globalName string, project layer, projectName str
 	return s, nil
 }
 
-// validate checks the merged settings (see mergeLayers for checkAutoModel): every model config needs a
+// validate checks the merged settings (see merge for checkAutoModel): every model config needs a
 // contextWindow, autoCompactMode must be a known mode, and the retry,
 // timeout and autoMode limits must be valid.
 func (s Settings) validate(checkAutoModel bool) error {
@@ -525,15 +521,14 @@ var annotatedKeys = []string{
 	"defaultModel", "systemPrompt", "shellTimeoutMs", "maxShellTimeoutMs",
 	"shellAllowCdOutsideProject",
 	"contextWarnPct", "contextCritPct", "retry", "renderThrottleMs",
-	"autoCompact", "autoCompactMode", "autoCompactPct", "autoCompactLeftover",
-	"autoCompactPrompt", "cacheSudoPassword", "webSearch", "autoMode",
+	"autoMode",
 }
 
 // LoadAnnotated loads global and project settings, merges them, and returns
 // an AnnotatedSettings that records which source provided each value. A key
 // is from the project when the project file sets it, else from the global
-// file when that sets it, else a default. For webSearch, autoMode and model
-// configs, a project that sets some fields counts as the source.
+// file when that sets it, else a default. For autoMode and model configs, a
+// project that sets some fields counts as the source.
 func LoadAnnotated(globalPath, projectPath string) (AnnotatedSettings, error) {
 	merged, global, project, err := load(globalPath, projectPath)
 	if err != nil {

@@ -11,23 +11,25 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/openai"
 )
 
-func TestNew_Anthropic(t *testing.T) {
-	c, err := llm.New(config.ModelConfig{Wire: config.WireAnthropic, BaseURL: "http://x"}, "key", nil)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+func TestNew_Wires(t *testing.T) {
+	tests := []struct {
+		name string
+		wire config.Wire
+		ok   func(common.Client) bool
+	}{
+		{"anthropic", config.WireAnthropic, func(c common.Client) bool { _, ok := c.(*anthropic.Client); return ok }},
+		{"openai", config.WireOpenAI, func(c common.Client) bool { _, ok := c.(*openai.Client); return ok }},
 	}
-	if _, ok := c.(*anthropic.Client); !ok {
-		t.Fatalf("want *anthropic.Client, got %T", c)
-	}
-}
-
-func TestNew_OpenAI(t *testing.T) {
-	c, err := llm.New(config.ModelConfig{Wire: config.WireOpenAI, BaseURL: "http://x"}, "key", nil)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if _, ok := c.(*openai.Client); !ok {
-		t.Fatalf("want *openai.Client, got %T", c)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c, err := llm.New(config.ModelConfig{Wire: tt.wire, BaseURL: "http://x"}, "key", nil)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !tt.ok(c) {
+				t.Fatalf("wrong client type for wire %q: %T", tt.wire, c)
+			}
+		})
 	}
 }
 
@@ -55,16 +57,5 @@ func TestRetryPolicy_ModelOverridesGlobal(t *testing.T) {
 	def := llm.RetryPolicy(nil, config.ModelConfig{})
 	if def.Mode != config.DefaultRetryMode || def.MaxRetries != config.DefaultRetryMaxRetries || def.Base != config.DefaultRetryBaseMs*time.Millisecond {
 		t.Errorf("defaults: got %+v", def)
-	}
-}
-
-func TestNew_ClientReportsPolicy(t *testing.T) {
-	n := 0
-	c, err := llm.New(config.ModelConfig{Wire: config.WireOpenAI, BaseURL: "http://x"}, "key", &config.RetryConfig{MaxRetries: &n})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := common.RetryPolicyOf(c); got.MaxRetries != 0 {
-		t.Errorf("MaxRetries = %d, want 0", got.MaxRetries)
 	}
 }

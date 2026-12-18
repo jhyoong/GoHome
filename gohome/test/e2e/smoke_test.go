@@ -279,7 +279,6 @@ func TestE2EHeadlessMultiTurn(t *testing.T) {
 	var output strings.Builder
 	hfe := headless.NewInteractiveFrontend(
 		strings.NewReader(input),
-		true,
 		&output,
 		headless.Options{Policy: headless.PolicyYolo, Stderr: os.Stderr},
 	)
@@ -889,7 +888,6 @@ func TestE2EInteractiveWithTools(t *testing.T) {
 	var output strings.Builder
 	hfe := headless.NewInteractiveFrontend(
 		strings.NewReader(input),
-		true,
 		&output,
 		headless.Options{Policy: headless.PolicyYolo, Stderr: os.Stderr},
 	)

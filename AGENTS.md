@@ -82,6 +82,7 @@ All source lives under `gohome/`. Entry point: `gohome/cmd/gohome/main.go`.
 - **`internal/image`** -- Checks, resizes and saves copies of images, and finds image paths in message text (ADR-022).
 - **`internal/clipboard`** -- Reads copied files or image data from the OS clipboard, saves pasted images and removes old ones (ADR-023).
 - **`internal/vision`** -- Asks a model endpoint whether the model supports image input. Used only for a warning.
+- **`internal/lexers`** -- A copy of chroma's `lexers` package with the lexer XML stored gzip-compressed, for a smaller binary. After a chroma upgrade, run its `update.sh` (see its `README.md`).
 - **Test-only helpers** -- `internal/image/imagetest`, `internal/llm/llmtest`, `internal/session/sessiontest` and `internal/tools/toolstest` hold shared test helpers. Production code must not import them.
 
 ### Key interfaces

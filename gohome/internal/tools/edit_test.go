@@ -20,75 +20,54 @@ func mustWriteTemp(t *testing.T, content string) string {
 	return f.Name()
 }
 
-func TestEdit_UniqueReplacement(t *testing.T) {
-	path := mustWriteTemp(t, "hello world\n")
-
-	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
-		"path":       path,
-		"old_string": "hello",
-		"new_string": "goodbye",
-	})
-	if res.IsError {
-		t.Fatalf("unexpected IsError: %s", res.Content)
+func TestEdit_Replacements(t *testing.T) {
+	tests := []struct {
+		name       string
+		content    string
+		old, new   string
+		replaceAll bool
+		wantErr    string // empty means success
+		wantFile   string // ignored on error: the file must stay unchanged
+	}{
+		{name: "unique replacement", content: "hello world\n", old: "hello", new: "goodbye", wantFile: "goodbye world\n"},
+		{name: "replace all", content: "aaa bbb aaa ccc aaa\n", old: "aaa", new: "zzz", replaceAll: true, wantFile: "zzz bbb zzz ccc zzz\n"},
+		{name: "non-unique without replace_all", content: "aaa bbb aaa\n", old: "aaa", new: "zzz", wantErr: "not unique"},
+		{name: "no match", content: "hello world\n", old: "notpresent", new: "replacement", wantErr: "no match"},
+		{name: "CRLF multi-line", content: "line1\r\nline2\r\nline3\r\n", old: "line1\nline2", new: "first\nsecond\nextra", wantFile: "first\r\nsecond\r\nextra\r\nline3\r\n"},
+		{name: "CRLF retry respects uniqueness", content: "a\r\nb\r\nx\r\na\r\nb\r\n", old: "a\nb", new: "c\nd", wantErr: "not unique"},
+		{name: "CRLF retry with replace_all", content: "a\r\nb\r\nx\r\na\r\nb\r\n", old: "a\nb", new: "c\nd", replaceAll: true, wantFile: "c\r\nd\r\nx\r\nc\r\nd\r\n"},
+		{name: "CRLF retry new string with CRLF", content: "a\r\nb\r\n", old: "a\nb", new: "x\r\ny", wantFile: "x\r\ny\r\n"},
+		{name: "LF file unaffected", content: "line1\nline2\nline3\n", old: "line1\nline2", new: "first\nsecond", wantFile: "first\nsecond\nline3\n"},
 	}
-
-	got, _ := os.ReadFile(path)
-	if string(got) != "goodbye world\n" {
-		t.Errorf("got %q, want %q", string(got), "goodbye world\n")
-	}
-}
-
-func TestEdit_ReplaceAll(t *testing.T) {
-	path := mustWriteTemp(t, "aaa bbb aaa ccc aaa\n")
-
-	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
-		"path":        path,
-		"old_string":  "aaa",
-		"new_string":  "zzz",
-		"replace_all": true,
-	})
-	if res.IsError {
-		t.Fatalf("unexpected IsError: %s", res.Content)
-	}
-
-	got, _ := os.ReadFile(path)
-	if strings.Contains(string(got), "aaa") {
-		t.Errorf("expected no 'aaa' remaining, got %q", string(got))
-	}
-	if strings.Count(string(got), "zzz") != 3 {
-		t.Errorf("expected 3 'zzz' occurrences, got %q", string(got))
-	}
-}
-
-func TestEdit_ErrorOnNonUniqueWithoutReplaceAll(t *testing.T) {
-	path := mustWriteTemp(t, "aaa bbb aaa\n")
-
-	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
-		"path":       path,
-		"old_string": "aaa",
-		"new_string": "zzz",
-	})
-	if !res.IsError {
-		t.Fatal("expected IsError when old_string is not unique")
-	}
-	if !strings.Contains(res.Content, "not unique") {
-		t.Errorf("expected 'not unique' in error, got %q", res.Content)
-	}
-}
-
-func TestEdit_ErrorOnNoMatch(t *testing.T) {
-	path := mustWriteTemp(t, "hello world\n")
-
-	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
-		"path":       path,
-		"old_string": "notpresent",
-		"new_string": "replacement",
-	})
-	if !res.IsError {
-		t.Fatal("expected IsError when old_string not found")
-	}
-	if !strings.Contains(res.Content, "no match") {
-		t.Errorf("expected 'no match' in error, got %q", res.Content)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := mustWriteTemp(t, tt.content)
+			res := runTool(t, context.Background(), &EditTool{}, map[string]any{
+				"path":        path,
+				"old_string":  tt.old,
+				"new_string":  tt.new,
+				"replace_all": tt.replaceAll,
+			})
+			got, _ := os.ReadFile(path)
+			if tt.wantErr != "" {
+				if !res.IsError {
+					t.Fatalf("expected IsError, got %q", res.Content)
+				}
+				if !strings.Contains(res.Content, tt.wantErr) {
+					t.Errorf("expected %q in error, got %q", tt.wantErr, res.Content)
+				}
+				if string(got) != tt.content {
+					t.Errorf("file changed: got %q, want %q", got, tt.content)
+				}
+				return
+			}
+			if res.IsError {
+				t.Fatalf("unexpected IsError: %s", res.Content)
+			}
+			if string(got) != tt.wantFile {
+				t.Errorf("got %q, want %q", got, tt.wantFile)
+			}
+		})
 	}
 }
 
@@ -134,97 +113,6 @@ func TestEdit_EmptyOldStringRejected(t *testing.T) {
 				t.Errorf("file changed: got %q, want %q", string(got), tc.content)
 			}
 		})
-	}
-}
-
-func TestEdit_CRLFMultiLine(t *testing.T) {
-	path := mustWriteTemp(t, "line1\r\nline2\r\nline3\r\n")
-
-	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
-		"path":       path,
-		"old_string": "line1\nline2",
-		"new_string": "first\nsecond\nextra",
-	})
-	if res.IsError {
-		t.Fatalf("unexpected IsError: %s", res.Content)
-	}
-
-	got, _ := os.ReadFile(path)
-	want := "first\r\nsecond\r\nextra\r\nline3\r\n"
-	if string(got) != want {
-		t.Errorf("got %q, want %q", string(got), want)
-	}
-}
-
-func TestEdit_CRLFRetryRespectsUniqueness(t *testing.T) {
-	content := "a\r\nb\r\nx\r\na\r\nb\r\n"
-	path := mustWriteTemp(t, content)
-
-	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
-		"path":       path,
-		"old_string": "a\nb",
-		"new_string": "c\nd",
-	})
-	if !res.IsError {
-		t.Fatalf("expected IsError for non-unique CRLF match, got %q", res.Content)
-	}
-	if !strings.Contains(res.Content, "not unique") {
-		t.Errorf("expected 'not unique' in error, got %q", res.Content)
-	}
-	got, _ := os.ReadFile(path)
-	if string(got) != content {
-		t.Errorf("file changed: got %q", string(got))
-	}
-
-	res = runTool(t, context.Background(), &EditTool{}, map[string]any{
-		"path":        path,
-		"old_string":  "a\nb",
-		"new_string":  "c\nd",
-		"replace_all": true,
-	})
-	if res.IsError {
-		t.Fatalf("unexpected IsError with replace_all: %s", res.Content)
-	}
-	got, _ = os.ReadFile(path)
-	want := "c\r\nd\r\nx\r\nc\r\nd\r\n"
-	if string(got) != want {
-		t.Errorf("got %q, want %q", string(got), want)
-	}
-}
-
-func TestEdit_CRLFRetryNewStringWithCRLF(t *testing.T) {
-	path := mustWriteTemp(t, "a\r\nb\r\n")
-
-	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
-		"path":       path,
-		"old_string": "a\nb",
-		"new_string": "x\r\ny",
-	})
-	if res.IsError {
-		t.Fatalf("unexpected IsError: %s", res.Content)
-	}
-	got, _ := os.ReadFile(path)
-	if want := "x\r\ny\r\n"; string(got) != want {
-		t.Errorf("got %q, want %q", string(got), want)
-	}
-}
-
-func TestEdit_LFFileUnaffected(t *testing.T) {
-	path := mustWriteTemp(t, "line1\nline2\nline3\n")
-
-	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
-		"path":       path,
-		"old_string": "line1\nline2",
-		"new_string": "first\nsecond",
-	})
-	if res.IsError {
-		t.Fatalf("unexpected IsError: %s", res.Content)
-	}
-
-	got, _ := os.ReadFile(path)
-	want := "first\nsecond\nline3\n"
-	if string(got) != want {
-		t.Errorf("got %q, want %q", string(got), want)
 	}
 }
 

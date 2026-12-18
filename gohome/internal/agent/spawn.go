@@ -29,13 +29,8 @@ func (a *Agent) Spawn(ctx context.Context, task, systemPrompt, resumeID string) 
 	parent := a.State.Session()
 
 	// Defensive depth check: subagents may not spawn further subagents.
-	if parent != nil && parent.Depth >= 1 {
+	if parent.Depth >= 1 {
 		return "", true, fmt.Errorf("subagent (depth %d) cannot spawn another subagent", parent.Depth)
-	}
-
-	// Fallback: create a minimal parent placeholder (should not occur in normal use).
-	if parent == nil {
-		parent = session.NewSession("", ".", "", "")
 	}
 
 	if resumeID != "" {
@@ -165,13 +160,11 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 
 	// Persist the spawn marker on the parent writer. The child file links
 	// back to the parent through its own ParentID.
-	if w := a.State.Writer(); w != nil {
-		w.Emit(session.SubagentSpawn{
-			ChildID: childID,
-			Task:    task,
-			Resumed: resumed,
-		})
-	}
+	a.save(session.SubagentSpawn{
+		ChildID: childID,
+		Task:    task,
+		Resumed: resumed,
+	})
 
 	runErr := childAgent.Run(ctx, child)
 
@@ -205,12 +198,10 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 
 	cw.Emit(session.SessionEnd{Reason: endReason})
 
-	if w := a.State.Writer(); w != nil {
-		w.Emit(session.SubagentDone{
-			ChildID: childID,
-			IsError: isError,
-		})
-	}
+	a.save(session.SubagentDone{
+		ChildID: childID,
+		IsError: isError,
+	})
 
 	// Always close the child writer regardless of run outcome.
 	_ = cw.Close()

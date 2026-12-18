@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	stdimage "image"
-	"image/draw"
 	_ "image/gif" // register GIF decoder
 	"image/jpeg"  // also registers the JPEG decoder
 	"image/png"
@@ -43,7 +42,7 @@ func CheckPaths(paths []string) ([]string, error) {
 	for _, p := range paths {
 		abs, err := filepath.Abs(p)
 		if err == nil {
-			err = checkPath(abs)
+			_, _, _, err = decode(abs)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", p, err)
@@ -53,23 +52,32 @@ func CheckPaths(paths []string) ([]string, error) {
 	return out, nil
 }
 
-// checkPath opens src, checks it with checkFile, then decodes it.
-func checkPath(src string) error {
+// decode opens src, checks it with checkFile, then decodes it. It returns the
+// image, its format name and, for a JPEG, its EXIF orientation (1 otherwise).
+func decode(src string) (img stdimage.Image, format string, orientation int, err error) {
 	f, err := os.Open(src)
 	if err != nil {
-		return err
+		return nil, "", 0, err
 	}
 	defer func() { _ = f.Close() }()
 	if err = checkFile(f); err != nil {
-		return err
+		return nil, "", 0, err
 	}
 	if _, err = f.Seek(0, io.SeekStart); err != nil {
-		return err
+		return nil, "", 0, err
 	}
-	if _, _, err = stdimage.Decode(f); err != nil {
-		return fmt.Errorf("cannot decode image: %w", err)
+	img, format, err = stdimage.Decode(f)
+	if err != nil {
+		return nil, "", 0, fmt.Errorf("cannot decode image: %w", err)
 	}
-	return nil
+	orientation = 1
+	if format == "jpeg" {
+		if _, err = f.Seek(0, io.SeekStart); err != nil {
+			return nil, "", 0, err
+		}
+		orientation = jpegOrientation(f)
+	}
+	return img, format, orientation, nil
 }
 
 // checkFile checks the size, format and pixel count of f without decoding
@@ -117,28 +125,9 @@ func IsImage(path string) bool {
 // copy in dir. The copy is named after a hash of its bytes, so the same image
 // is saved once.
 func Process(src, dir string) (common.ImageRef, error) {
-	f, err := os.Open(src)
+	img, format, orientation, err := decode(src)
 	if err != nil {
 		return common.ImageRef{}, err
-	}
-	defer func() { _ = f.Close() }()
-	if err = checkFile(f); err != nil {
-		return common.ImageRef{}, err
-	}
-	if _, err = f.Seek(0, io.SeekStart); err != nil {
-		return common.ImageRef{}, err
-	}
-	img, format, err := stdimage.Decode(f)
-	if err != nil {
-		return common.ImageRef{}, fmt.Errorf("cannot decode image: %w", err)
-	}
-
-	orientation := 1
-	if format == "jpeg" {
-		if _, err = f.Seek(0, io.SeekStart); err != nil {
-			return common.ImageRef{}, err
-		}
-		orientation = jpegOrientation(f)
 	}
 
 	// Sizes below are of the upright image. For orientations 5 to 8 the
@@ -157,7 +146,7 @@ func Process(src, dir string) (common.ImageRef, error) {
 			rw, rh = nh, nw
 		}
 		dst := stdimage.NewRGBA(stdimage.Rect(0, 0, rw, rh))
-		xdraw.CatmullRom.Scale(dst, dst.Bounds(), img, b, draw.Src, nil)
+		xdraw.CatmullRom.Scale(dst, dst.Bounds(), img, b, xdraw.Src, nil)
 		img = dst
 	}
 	// The copy is always re-encoded below, so it carries no orientation tag

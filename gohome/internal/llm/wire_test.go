@@ -270,20 +270,20 @@ func TestWire_HTTPError(t *testing.T) {
 	}
 }
 
-// TestWire_RequestRetryReplacesClientPolicy checks that Request.Retry
-// replaces the client's retry policy for one request, in both directions:
+// TestWire_RequestRetryReplacesClientPolicy checks that Request.MaxRetries
+// replaces the client's retry limit for one request, in both directions:
 // more retries than the client allows, and none where the client has some.
 func TestWire_RequestRetryReplacesClientPolicy(t *testing.T) {
-	three := 3
+	zero, three := 0, 3
 	cases := []struct {
 		name         string
 		client       *config.RetryConfig
-		req          common.RetryPolicy
+		req          int
 		wantRequests int32
 		wantOK       bool
 	}{
-		{"request allows more", noRetry(), common.RetryPolicy{Mode: common.RetryModeFixed, MaxRetries: 2, Base: time.Millisecond}, 3, true},
-		{"request allows none", &config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &three, BaseMs: 1}, common.RetryPolicy{}, 1, false},
+		{"request allows more", &config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &zero, BaseMs: 1}, 2, 3, true},
+		{"request allows none", &config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &three, BaseMs: 1}, 0, 1, false},
 	}
 	for _, w := range wires {
 		for _, tc := range cases {
@@ -304,7 +304,7 @@ func TestWire_RequestRetryReplacesClientPolicy(t *testing.T) {
 					t.Fatal(err)
 				}
 				req := wireRequest()
-				req.Retry = &tc.req
+				req.MaxRetries = &tc.req
 				var retries int
 				req.OnRetry = func(common.RetryInfo) { retries++ }
 

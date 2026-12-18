@@ -153,7 +153,7 @@ func TestTurn_ToolResultImageRejectedFallsBackToText(t *testing.T) {
 				}}},
 			}
 
-			if _, _, err := a.Turn(context.Background(), sess); err != nil {
+			if _, err := a.Turn(context.Background(), sess); err != nil {
 				t.Fatalf("Turn: %v", err)
 			}
 			if got := srv.requests(); len(got) != 2 || !got[0] || got[1] {
@@ -205,7 +205,7 @@ func TestTurn_ImageFallbackOnlyForRejections(t *testing.T) {
 			a, sess, src := newFallbackAgent(t, client, fe)
 			a.AddUserMessage(sess, UserInput{Text: "see " + src})
 
-			if _, _, err := a.Turn(context.Background(), sess); !errors.Is(err, tc.err) {
+			if _, err := a.Turn(context.Background(), sess); !errors.Is(err, tc.err) {
 				t.Fatalf("err = %v, want %v", err, tc.err)
 			}
 			if n := len(client.Requests()); n != 1 {
@@ -228,7 +228,7 @@ func TestTurn_RejectedWithoutImagesNotRetried(t *testing.T) {
 	a, sess, _ := newTestAgent(t, client, fe)
 	sess.History = []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}}
 
-	if _, _, err := a.Turn(context.Background(), sess); !errors.Is(err, rejected) {
+	if _, err := a.Turn(context.Background(), sess); !errors.Is(err, rejected) {
 		t.Fatalf("err = %v, want %v", err, rejected)
 	}
 	if n := len(client.Requests()); n != 1 {
@@ -243,7 +243,7 @@ func TestTurn_FallbackFailureReported(t *testing.T) {
 	a, sess, src := newFallbackAgent(t, client, fe)
 	a.AddUserMessage(sess, UserInput{Text: "see " + src})
 
-	if _, _, err := a.Turn(context.Background(), sess); !errors.Is(err, rejected) {
+	if _, err := a.Turn(context.Background(), sess); !errors.Is(err, rejected) {
 		t.Fatalf("err = %v, want %v", err, rejected)
 	}
 	reqs := client.Requests()

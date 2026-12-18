@@ -63,8 +63,6 @@ type app struct {
 	// created lists the session files this process created, so blank ones
 	// are removed on exit.
 	created *createdFiles
-
-	logFile *os.File
 }
 
 // appOptions are the flags newApp needs.
@@ -73,7 +71,6 @@ type appOptions struct {
 	modelFlag     string
 	open          openOptions
 	headless      bool // --prompt is set
-	logFile       *os.File
 }
 
 // newApp loads the settings and builds everything both frontends need, in
@@ -85,7 +82,6 @@ func newApp(o appOptions) (*app, error) {
 		userHome: o.userHome,
 		cwd:      o.cwd,
 		created:  &createdFiles{},
-		logFile:  o.logFile,
 	}
 
 	globalPath := config.DefaultGlobalPath(o.userHome)
@@ -195,11 +191,7 @@ func (a *app) openSession(o openOptions, stderr io.Writer) error {
 	if o.resume || o.id != "" {
 		var loaded *session.Session
 		var err error
-		if o.id != "" {
-			loaded, path, err = loadSessionByID(a.home, a.cwd, o.id)
-		} else {
-			loaded, path, err = pickResume(a.home, a.cwd)
-		}
+		loaded, path, err = loadSaved(a.home, a.cwd, o.id)
 		if err != nil {
 			return fmt.Errorf("cannot resume: %w", err)
 		}
@@ -231,18 +223,22 @@ func (a *app) openSession(o openOptions, stderr io.Writer) error {
 	return nil
 }
 
-// loadSessionByID loads the top-level session of cwd with this ID, or with this
-// file name without ".jsonl" (YYYY-MM-DD-<id>). Subagent sessions are not found.
-func loadSessionByID(home, cwd, id string) (*session.Session, string, error) {
-	listings, err := session.List(home, cwd)
+// loadSaved loads a top-level session of cwd: the newest one when id is "",
+// else the one with this ID or file name without ".jsonl" (YYYY-MM-DD-<id>).
+// With id "" and no sessions it returns a nil session.
+func loadSaved(home, cwd, id string) (*session.Session, string, error) {
+	listings, err := session.List(home, cwd) // newest first
 	if err != nil {
 		return nil, "", err
 	}
 	for _, l := range listings {
-		if l.ID == id || strings.TrimSuffix(filepath.Base(l.Path), ".jsonl") == id {
+		if id == "" || l.ID == id || strings.TrimSuffix(filepath.Base(l.Path), ".jsonl") == id {
 			sess, err := session.Load(l.Path)
 			return sess, l.Path, err
 		}
+	}
+	if id == "" {
+		return nil, "", nil
 	}
 	return nil, "", fmt.Errorf("no session %q for this folder (use the session ID or the file name in the sessions folder)", id)
 }

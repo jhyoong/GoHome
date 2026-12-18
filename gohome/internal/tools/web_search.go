@@ -5,12 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
-const (
-	maxWebSearchResults     = 20
-	fallbackWebSearchResult = 5
-)
+const maxWebSearchResults = 20
 
 // WebSearchTool implements the "web_search" tool.
 type WebSearchTool struct {
@@ -52,14 +51,12 @@ func (w WebSearchTool) Execute(ctx context.Context, in json.RawMessage) (Result,
 
 	n := w.MaxResults
 	if n <= 0 {
-		n = fallbackWebSearchResult
+		n = config.DefaultWebMaxResults
 	}
 	if inp.MaxResults != nil && *inp.MaxResults > 0 {
 		n = *inp.MaxResults
 	}
-	if n > maxWebSearchResults {
-		n = maxWebSearchResults
-	}
+	n = min(n, maxWebSearchResults)
 
 	hits, err := w.Backend.Search(ctx, query, n)
 	if err != nil {

@@ -92,8 +92,7 @@ func (c *Classifier) Classify(ctx context.Context, tool string, input json.RawMe
 
 // classify sends one classifier request on ctx and parses the reply.
 func (c *Classifier) classify(ctx context.Context, client common.Client, model, tool string, input json.RawMessage) (guard.Verdict, error) {
-	retry := common.RetryPolicyOf(client)
-	retry.MaxRetries = c.opts.MaxRetries
+	maxRetries := c.opts.MaxRetries
 
 	// The current shell folder, so relative paths and commands are judged
 	// where they run.
@@ -112,9 +111,9 @@ func (c *Classifier) classify(ctx context.Context, client common.Client, model, 
 				Text: buildUserMessage(tool, input, cwd, config.DefaultAutoClassifierMaxFieldBytes),
 			}},
 		}},
-		MaxTokens: c.opts.MaxTokens,
-		Thinking:  common.ThinkingModeOff,
-		Retry:     &retry,
+		MaxTokens:  c.opts.MaxTokens,
+		Thinking:   common.ThinkingModeOff,
+		MaxRetries: &maxRetries,
 	}
 	events, err := client.Stream(ctx, req)
 	if err != nil {

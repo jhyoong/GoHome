@@ -194,43 +194,48 @@ func TestRunHeadlessPromptNotices(t *testing.T) {
 	}
 }
 
-func TestImageFlag_RequiresPrompt(t *testing.T) {
-	_, err := checkImageFlags([]string{"a.png"}, "")
-	if err == nil || err.Error() != "--image requires --prompt" {
-		t.Errorf("err = %v", err)
-	}
-}
-
-func TestImageFlag_NotWithJSONL(t *testing.T) {
-	_, err := checkImageFlags([]string{"a.png"}, "-")
-	want := "--image cannot be used with --prompt -; use the images field"
-	if err == nil || err.Error() != want {
-		t.Errorf("err = %v, want %q", err, want)
-	}
-}
-
-func TestImageFlag_BadImageExitsBeforeSend(t *testing.T) {
-	dir := t.TempDir()
-	t.Chdir(dir)
-	if err := os.WriteFile("notes.txt", []byte("hello"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	_, err := checkImageFlags([]string{"notes.txt"}, "hi")
-	if err == nil || !strings.HasPrefix(err.Error(), "--image notes.txt: ") {
-		t.Errorf("err = %v, want prefix %q", err, "--image notes.txt: ")
-	}
-}
-
-func TestImageFlag_CorruptBodyExitsBeforeSend(t *testing.T) {
-	dir := t.TempDir()
-	t.Chdir(dir)
-	// A valid header with no pixel data passes a header-only check.
-	if err := os.WriteFile("bad.png", imagetest.HugePNG(4, 4), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	_, err := checkImageFlags([]string{"bad.png"}, "hi")
-	if err == nil || !strings.HasPrefix(err.Error(), "--image bad.png: ") {
-		t.Errorf("err = %v, want prefix %q", err, "--image bad.png: ")
+func TestImageFlag_Errors(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		file   string // file to create in the working directory, if any
+		body   []byte
+		image  string
+		prompt string
+		want   string
+		prefix bool // want is a prefix, not the whole message
+	}{
+		{name: "requires prompt", image: "a.png", prompt: "", want: "--image requires --prompt"},
+		{
+			name: "not with JSONL", image: "a.png", prompt: "-",
+			want: "--image cannot be used with --prompt -; use the images field",
+		},
+		{
+			name: "bad image exits before send", file: "notes.txt", body: []byte("hello"),
+			image: "notes.txt", prompt: "hi", want: "--image notes.txt: ", prefix: true,
+		},
+		{
+			// A valid header with no pixel data passes a header-only check.
+			name: "corrupt body exits before send", file: "bad.png", body: imagetest.HugePNG(4, 4),
+			image: "bad.png", prompt: "hi", want: "--image bad.png: ", prefix: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			if tc.file != "" {
+				if err := os.WriteFile(tc.file, tc.body, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, err := checkImageFlags([]string{tc.image}, tc.prompt)
+			switch {
+			case err == nil:
+				t.Errorf("err = nil, want %q", tc.want)
+			case tc.prefix && !strings.HasPrefix(err.Error(), tc.want):
+				t.Errorf("err = %v, want prefix %q", err, tc.want)
+			case !tc.prefix && err.Error() != tc.want:
+				t.Errorf("err = %v, want %q", err, tc.want)
+			}
+		})
 	}
 }
 
