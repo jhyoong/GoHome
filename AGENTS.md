@@ -71,7 +71,7 @@ All source lives under `gohome/`. Entry point: `gohome/cmd/gohome/main.go`.
 
 - **`internal/agent`** -- Drives the agentic loop. `Agent.Run()` repeatedly calls `Turn()` (one LLM request), dispatches tool calls through the guard, and feeds results back. Owns the `Frontend` interface that the TUI implements. Spawns child subagents via `Spawn()`.
 - **`internal/tui`** -- Bubble Tea v2 TUI. `Model` is the root `tea.Model`. Receives events from the agent via `AgentEventMsg` and renders timeline entries (user, assistant, thinking, tool, notice). Handles approval prompts, slash commands, file search, session browsing, and overlays.
-- **`internal/tools`** -- Tool interface and registry. Each tool (shell, read, write, edit, subagent, web_search, web_fetch) implements `tools.Tool`. `session.go` is not a tool: it carries per-session file-read state through the context for read-before-edit. The registry provides JSON schemas to the LLM and dispatches calls.
+- **`internal/tools`** -- Tool interface and registry. Each tool (shell, read, write, edit, subagent, web_search, web_fetch) implements `tools.Tool`. `session.go` is not a tool: it carries per-session file-read state through the context for read-before-edit, including each file's modification time and size, so `edit` refuses a file changed since it was read. `atomic_write.go` writes files through a temp file and rename, or in place when a rename would break hard links or ownership. The registry provides JSON schemas to the LLM and dispatches calls.
 - **`internal/guard`** -- Whitelist-based approval system. `Guard.Check()` matches tool calls against compiled whitelist rules; if no rule matches, it calls `Frontend.RequestApproval()` to pause for user input. Also checks the shell denylist first, and supports yolo mode (skip all prompts) and auto mode (an LLM classifier allows safe calls).
 - **`internal/autoclass`** -- Auto mode classifier. Sends one tool call to an LLM and returns a safe or dangerous verdict with a reason.
 - **`internal/llm`** -- LLM client factory. `llm.New()` returns a `common.Client` for either Anthropic or OpenAI wire format. Each wire adapter lives in its own subpackage (`anthropic/`, `openai/`).
@@ -79,11 +79,11 @@ All source lives under `gohome/`. Entry point: `gohome/cmd/gohome/main.go`.
 - **`internal/session`** -- Session persistence as JSONL files. Handles session creation, listing, loading (replay from JSONL), and writing events.
 - **`internal/headless`** -- Headless mode for `--prompt`: runs one prompt, or JSONL over stdin/stdout with `--prompt -`.
 - **`internal/sysprompt`** -- Builds the system prompt from named sections (ADR-019).
-- **`internal/image`** -- Checks, resizes and saves copies of images, and finds image paths in message text (ADR-022).
+- **`internal/image`** -- Checks, rotates (JPEG EXIF orientation), resizes and saves copies of images, and finds image paths in message text (ADR-022).
 - **`internal/clipboard`** -- Reads copied files or image data from the OS clipboard, saves pasted images and removes old ones (ADR-023).
 - **`internal/vision`** -- Asks a model endpoint whether the model supports image input. Used only for a warning.
 - **`internal/lexers`** -- A copy of chroma's `lexers` package with the lexer XML stored gzip-compressed, for a smaller binary. After a chroma upgrade, run its `update.sh` (see its `README.md`).
-- **Test-only helpers** -- `internal/image/imagetest`, `internal/llm/llmtest`, `internal/session/sessiontest` and `internal/tools/toolstest` hold shared test helpers. Production code must not import them.
+- **Test-only helpers** -- `internal/image/imagetest`, `internal/llm/llmtest`, `internal/session/sessiontest`, `internal/tools/toolstest` and `internal/tui/tuitest` hold shared test helpers. Production code must not import them.
 
 ### Key interfaces
 

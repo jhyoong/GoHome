@@ -1,11 +1,14 @@
-# Manual testing: PRs 86, 87, 88 and 93
+# Manual testing: PRs 86, 87, 88, 93, 96, 97 and 98
 
-Manual checks for `main` at `a8cdebb` or later, which includes:
+Manual checks for `main` at `d480cd1` (v1.0.0-dev4) or later, which includes:
 
 - **#86** `refactor: move the TUI to Bubble Tea v2; paste, Shift+Enter, handler split` (old items 57, 126, 128)
 - **#87** `fix: editor moves, deletes, wraps and draws the cursor by grapheme` (old item 55)
 - **#88** `perf: incremental streaming render and merged deltas` (old items 56, 98)
 - **#93** `feat: clipboard image paste` (section 7)
+- **#96** `fix: work through the follow-up list` (W7 to W9)
+- **#97** `refactor: simplify pass 2 and compressed chroma lexers` (K8, B-P2)
+- **#98** `fix: follow-up items 58-62 and 68` (W7: the write in place)
 
 Section 7 covers clipboard paste (ADR-023, #93).
 
@@ -58,7 +61,7 @@ Run each test in a throwaway project folder.
 ## Known issues (expected results, do not report as new)
 
 - **37:** a skin-tone emoji can disappear from the screen in tmux at a narrow width (about 14 columns).
-- **34:** the windows/amd64 binary is about 1.3 MB below the 22 MB size guard. This is not a manual check, but keep it in mind before adding a dependency.
+- **34:** the windows/amd64 binary is about 2.8 MB below the 22 MB size guard. This is not a manual check, but keep it in mind before adding a dependency.
 
 ## Test strings
 
@@ -165,6 +168,7 @@ Paste the four test strings into an empty editor.
 | K5 | Approval prompt: `1` (Allow once), `2` (Allow always, check the rule is saved), `3` (Deny and stop), `5` (Deny and continue), Esc, `v` on a long command. | Each works as the help says. |
 | K6 | During a turn: Ctrl+C once, then Esc Esc on a later turn. Shift+Tab. | The turn is cancelled. AUTO mode toggles in the status bar. |
 | K7 | `/model <other model>`, `/new`, `/resume`, `/tokens`, `/compact`, `/quit`. | Each works. After `/quit` no gohome process is left. |
+| K8 | Ask for a reply taller than the window (for example 120 lines). With an empty editor and the view at the bottom, press Up once (B-P2). | The view moves up one line. It does not jump to the top of the reply. |
 
 ## 6. Streaming (iTerm2 preferred, then Windows Terminal)
 

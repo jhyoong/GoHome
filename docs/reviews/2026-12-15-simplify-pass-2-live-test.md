@@ -40,7 +40,7 @@ Branch `refactor/simplify-pass-2` at HEAD be78737, compared with `main`. Local e
 ## Not tested
 
 - Mouse wheel scrolling (tmux cannot send it easily).
-- `jsonata` code block (known upstream chroma hang).
+- `jsonata` code block (known upstream chroma hang). Fixed in #98 (follow-up 68, v1.0.0-dev4): the block shows as plain text.
 - Allow always (writes the whitelist) and Deny + steer.
 - E2E run on the base checkout (no failure to compare).
 - Windows and Linux binaries were only cross-built, not run.
