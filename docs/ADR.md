@@ -247,7 +247,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ### Decision
 
 - The approval prompt has three deny options. [3] and [4] keep their keys:
-  - [3] Deny and stop: the run ends and control returns to the user. Esc does the same.
+  - [3] Deny and stop: the run ends and control returns to the user. Esc does the same. Changed 2026-12-18: the later calls of the same message are not sent to approval or run; each gets the result `skipped: the user denied an earlier call in this message and stopped the run.` (follow-up 58).
   - [4] Deny and steer: the user's message goes to the model, as before.
   - [5] Deny and continue (new): the model is told this was a user decision and to try a different approach. The run continues.
 - In a subagent, deny and stop ends only the child. The parent gets a normal tool result with the denied call, the child's last reply, and the child ID with a resume hint. The parent continues.
@@ -624,6 +624,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Session files stay small, and resume works while the copies exist.
 - A false "not detected" notice is possible for servers that report nothing. The images are still sent.
 - JPEG EXIF orientation is not applied, so a rotated phone photo may be sent sideways (follow-up 31). Changed 2026-12-12: JPEG EXIF orientation (tag 0x0112, values 1 to 8) is now applied after resizing (the fit is computed from the upright size), so the saved copy has upright pixels and no orientation tag. Other EXIF data is dropped; a tag that cannot be read is treated as upright.
+- Changed 2026-12-18: headless prepares each `--image` and JSONL image once when it checks it (decode, resize, encode) and keeps only the encoded copy in memory until the message is added. The copy is then saved without a second decode (follow-up 61).
 - New dependency: `golang.org/x/image`.
 
 ## ADR-023: Clipboard paste inserts a path

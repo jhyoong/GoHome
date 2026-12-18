@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
@@ -386,6 +387,61 @@ func TestTranslateEvents_EOFWithFinishReasonNoDone(t *testing.T) {
 	)
 	if got := turnDone(t, events).StopReason; got != "stop" {
 		t.Errorf("StopReason: got %q, want stop", got)
+	}
+}
+
+// TestTranslateEvents_EndsAfterFinishAndUsage checks that the channel closes
+// once a finish_reason and a usage count from the end of the reply are in,
+// even when the body stays open without [DONE].
+func TestTranslateEvents_EndsAfterFinishAndUsage(t *testing.T) {
+	content := `{"choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":null}]}`
+	cases := []struct {
+		name   string
+		frames []string
+		want   common.Usage
+	}{
+		{"usage chunk after finish", []string{content,
+			`{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`,
+			`{"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":2}}`,
+		}, common.Usage{InputTokens: 10, OutputTokens: 2}},
+		{"usage in the finish chunk", []string{content,
+			`{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2}}`,
+		}, common.Usage{InputTokens: 10, OutputTokens: 2}},
+		// A server that sends usage with every chunk: the count from before
+		// the finish is not the final one, so wait for the next.
+		{"usage on every chunk", []string{
+			`{"choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":null}],"usage":{"prompt_tokens":10,"completion_tokens":1}}`,
+			`{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`,
+			`{"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":2}}`,
+		}, common.Usage{InputTokens: 10, OutputTokens: 2}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			framesCh := make(chan common.SSEFrame, len(tc.frames))
+			for _, d := range tc.frames {
+				framesCh <- common.SSEFrame{Data: d}
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			out := translateEvents(ctx, chanFrames(ctx, framesCh))
+
+			var events []common.StreamEvent
+			timeout := time.After(2 * time.Second)
+			for open := true; open; {
+				select {
+				case e, ok := <-out:
+					if open = ok; ok {
+						events = append(events, e)
+					}
+				case <-timeout:
+					t.Fatalf("channel still open after finish_reason and usage; events so far: %+v", events)
+				}
+			}
+			done := turnDone(t, events)
+			if done.StopReason != "stop" || done.Usage == nil || *done.Usage != tc.want {
+				t.Errorf("turn done = %+v (usage %+v), want stop with %+v", done, done.Usage, tc.want)
+			}
+		})
 	}
 }
 

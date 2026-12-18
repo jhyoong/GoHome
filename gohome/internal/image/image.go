@@ -33,23 +33,47 @@ const (
 	jpegQuality     = 85
 )
 
-// CheckPaths makes each path absolute against the working directory and
-// checks its size, format and pixel count, then decodes it fully, so a file
-// with a valid header and a corrupt body fails here. It returns the absolute
-// paths, or an error that names the first bad path as given.
-func CheckPaths(paths []string) ([]string, error) {
-	var out []string
+// PreparePaths makes each path absolute against the working directory and
+// prepares it (see Prepare), so a file with a valid header and a corrupt body
+// fails here. It returns the prepared images, or an error that names the
+// first bad path as given.
+func PreparePaths(paths []string) ([]Prepared, error) {
+	var out []Prepared
 	for _, p := range paths {
 		abs, err := filepath.Abs(p)
+		var img Prepared
 		if err == nil {
-			_, _, _, err = decode(abs)
+			img, err = Prepare(abs)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", p, err)
 		}
-		out = append(out, abs)
+		out = append(out, img)
 	}
 	return out, nil
+}
+
+// Prepared is an image that was checked, shrunk and encoded, ready to be
+// saved with Save. It holds the encoded copy, not the decoded pixels.
+type Prepared struct {
+	data []byte
+	ext  string
+	ref  common.ImageRef // every field but Path
+}
+
+// Source returns the path the image was prepared from.
+func (p Prepared) Source() string { return p.ref.Source }
+
+// Save saves the encoded copy in dir and returns its ref. The copy is named
+// after a hash of its bytes, so the same image is saved once.
+func (p Prepared) Save(dir string) (common.ImageRef, error) {
+	dst, _, err := SaveByHash(dir, p.data, p.ext)
+	if err != nil {
+		return common.ImageRef{}, err
+	}
+	ref := p.ref
+	ref.Path = dst
+	return ref, nil
 }
 
 // decode opens src, checks it with checkFile, then decodes it. It returns the
@@ -122,12 +146,21 @@ func IsImage(path string) bool {
 }
 
 // Process checks src, shrinks it to the size limits, and saves the encoded
-// copy in dir. The copy is named after a hash of its bytes, so the same image
-// is saved once.
+// copy in dir: Prepare, then Save.
 func Process(src, dir string) (common.ImageRef, error) {
-	img, format, orientation, err := decode(src)
+	p, err := Prepare(src)
 	if err != nil {
 		return common.ImageRef{}, err
+	}
+	return p.Save(dir)
+}
+
+// Prepare checks src, decodes it, shrinks it to the size limits, turns it
+// upright and encodes the copy, without saving it.
+func Prepare(src string) (Prepared, error) {
+	img, format, orientation, err := decode(src)
+	if err != nil {
+		return Prepared{}, err
 	}
 
 	// Sizes below are of the upright image. For orientations 5 to 8 the
@@ -162,19 +195,14 @@ func Process(src, dir string) (common.ImageRef, error) {
 		err = jpeg.Encode(&buf, img, &jpeg.Options{Quality: jpegQuality})
 	}
 	if err != nil {
-		return common.ImageRef{}, fmt.Errorf("cannot encode image: %w", err)
+		return Prepared{}, fmt.Errorf("cannot encode image: %w", err)
 	}
 
-	dst, _, err := SaveByHash(dir, buf.Bytes(), ext)
-	if err != nil {
-		return common.ImageRef{}, err
-	}
-
-	ref := common.ImageRef{Path: dst, MediaType: mediaType, Width: nw, Height: nh, Source: src}
+	ref := common.ImageRef{MediaType: mediaType, Width: nw, Height: nh, Source: src}
 	if resized {
 		ref.OrigWidth, ref.OrigHeight = ow, oh
 	}
-	return ref, nil
+	return Prepared{data: buf.Bytes(), ext: ext, ref: ref}, nil
 }
 
 func isOpaque(img stdimage.Image) bool {

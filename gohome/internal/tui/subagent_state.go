@@ -34,6 +34,8 @@ func skipReason(result string) string {
 		return "cancelled before it started"
 	case strings.TrimSpace(result) == "Tool call denied by user.":
 		return "denied at approval"
+	case strings.HasPrefix(result, "skipped: the user denied an earlier call"):
+		return "an earlier call was denied"
 	}
 	return firstLineReason(result)
 }

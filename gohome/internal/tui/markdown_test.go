@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -289,5 +290,26 @@ func TestRenderMarkdownStreamingCodeNotCached(t *testing.T) {
 	RenderMarkdown("Text\n\n```go\nfunc a() {}\n```\n", 80)
 	if len(highlightCache) != 1 {
 		t.Errorf("terminated code block not cached: size %d", len(highlightCache))
+	}
+}
+
+// TestHighlightStuckLexerFallsBackToPlainText checks that a lexer that stops
+// moving forward cannot freeze the render: chroma's JSONata lexer matches an
+// empty name at "|" forever. The block is shown as plain text instead.
+func TestHighlightStuckLexerFallsBackToPlainText(t *testing.T) {
+	code := `"a" | b` + "\n"
+	done := make(chan string, 1)
+	go func() { done <- highlightUncached(code, "jsonata") }()
+	select {
+	case got := <-done:
+		if got != code {
+			t.Errorf("got %q, want the plain code %q", got, code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("highlighting a jsonata block did not finish")
+	}
+	// Other JSONata still gets colours.
+	if got := highlightUncached(`$sum(items.price)`, "jsonata"); !strings.Contains(got, "\x1b[") {
+		t.Errorf("jsonata without the stuck form lost its colours: %q", got)
 	}
 }

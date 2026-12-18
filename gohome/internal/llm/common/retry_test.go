@@ -68,6 +68,33 @@ func TestDoWithRetry_ContextCancel(t *testing.T) {
 	}
 }
 
+// cancelThen503 is a transport that cancels the request's context, as a user
+// pressing Esc while the response arrives, then answers 503.
+type cancelThen503 struct{ cancel context.CancelFunc }
+
+func (c cancelThen503) RoundTrip(*http.Request) (*http.Response, error) {
+	c.cancel()
+	return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: http.NoBody, Header: http.Header{}}, nil
+}
+
+// TestDoWithRetry_NoRetryNoticeAfterCancel checks that a retryable status
+// that arrives after a cancel is not reported as a retry.
+func TestDoWithRetry_NoRetryNoticeAfterCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var notices int
+	_, err := doRetry(ctx, &http.Client{Transport: cancelThen503{cancel}}, fixed(3, 0), func(RetryInfo) { notices++ },
+		func() (*http.Request, error) {
+			return http.NewRequestWithContext(ctx, http.MethodGet, "http://example.invalid", nil)
+		})
+	if err == nil {
+		t.Fatal("expected an error after the cancel")
+	}
+	if notices != 0 {
+		t.Errorf("retry notices = %d, want 0 after a cancel", notices)
+	}
+}
+
 // recordSleeps swaps the package sleep function for one that records each
 // requested delay and returns at once. It restores the original on cleanup.
 func recordSleeps(t *testing.T) *[]time.Duration {

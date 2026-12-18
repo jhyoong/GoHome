@@ -88,12 +88,8 @@ func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
 		w.mu.Lock()
 		patterns := w.shell
 		w.mu.Unlock()
-		// $'...' decodes escapes (\x64, \055, \') and an unquoted { [ * or ?
-		// expands (braces, globs, subscripts) in ways the checks below do not
-		// see, so such commands are never whitelisted. An unbalanced quote
-		// is caught by hasUnsafeForm.
-		if hasShellOperator(args.Command) || strings.Contains(args.Command, "$'") ||
-			unquotedExpansion(args.Command) >= 0 || hasUnsafeForm(args.Command) {
+		// An unbalanced quote is caught by hasUnsafeForm.
+		if neverMatches(args.Command) || hasUnsafeForm(args.Command) {
 			return false
 		}
 		// A leading NAME=value word may only be allowed by a rule that names
@@ -128,6 +124,14 @@ func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
 		}
 	}
 	return false
+}
+
+// neverMatches reports whether no whitelist rule may allow cmd: it has a
+// shell operator (hasShellOperator), an ANSI-C quote, or an unquoted { [ * or
+// ?. $'...' decodes escapes (\x64, \055, \') and the others expand (braces,
+// globs, subscripts) in ways the guard's checks do not see.
+func neverMatches(cmd string) bool {
+	return hasShellOperator(cmd) || strings.Contains(cmd, "$'") || unquotedExpansion(cmd) >= 0
 }
 
 // hasShellOperator reports whether cmd contains a character sequence that can

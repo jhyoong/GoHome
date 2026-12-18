@@ -452,7 +452,8 @@ func highlightUncached(code, lang string) string {
 	if lexer == nil {
 		lexer = lexers.Fallback
 	}
-	lexer = chroma.Coalesce(lexer)
+	var stuck bool
+	lexer = chroma.Coalesce(stuckGuard{Lexer: lexer, stuck: &stuck})
 
 	iterator, err := lexer.Tokenise(nil, code)
 	if err != nil {
@@ -460,10 +461,44 @@ func highlightUncached(code, lang string) string {
 	}
 
 	var buf bytes.Buffer
-	if err := highlightFormatter.Format(&buf, highlightStyle, iterator); err != nil {
+	if err := highlightFormatter.Format(&buf, highlightStyle, iterator); err != nil || stuck {
 		return code
 	}
 	return buf.String()
+}
+
+// maxEmptyTokens is how many empty tokens in a row a lexer may give before
+// highlighting gives up. A lexer rule that can match nothing (chroma's
+// JSONata name rule at "|") gives empty tokens forever without moving on.
+const maxEmptyTokens = 100
+
+// stuckGuard wraps a lexer and drops the empty tokens it gives. After more
+// than maxEmptyTokens of them in a row, the token stream ends and *stuck is
+// set, so the caller can show plain text.
+type stuckGuard struct {
+	chroma.Lexer
+	stuck *bool
+}
+
+func (g stuckGuard) Tokenise(opts *chroma.TokeniseOptions, text string) (chroma.Iterator, error) {
+	it, err := g.Lexer.Tokenise(opts, text)
+	if err != nil {
+		return nil, err
+	}
+	empty := 0
+	return func() chroma.Token {
+		for {
+			tok := it()
+			if tok == chroma.EOF || tok.Value != "" {
+				empty = 0
+				return tok
+			}
+			if empty++; empty > maxEmptyTokens {
+				*g.stuck = true
+				return chroma.EOF
+			}
+		}
+	}, nil
 }
 
 // blockText joins the source lines of a block node.

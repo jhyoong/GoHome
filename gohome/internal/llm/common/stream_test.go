@@ -412,12 +412,19 @@ func statusServer(t *testing.T, statuses []int, count *int32) *httptest.Server {
 
 // streamWith runs StreamRequest against srv with cfg and pump. It fills in
 // the HTTP client and the error prefix, and returns every event, the retries
-// reported to OnRetry, and the error from StreamRequest.
+// reported to OnRetry, and the error from StreamRequest. A cfg.OnRetry is
+// called after the retry is recorded.
 func streamWith(ctx context.Context, srv *httptest.Server, cfg StreamConfig, pump func(context.Context, io.Reader) <-chan StreamEvent) ([]StreamEvent, []RetryInfo, error) {
 	var retries []RetryInfo
 	cfg.HTTPClient = &http.Client{}
 	cfg.Prefix = "test"
-	cfg.OnRetry = func(i RetryInfo) { retries = append(retries, i) }
+	onRetry := cfg.OnRetry
+	cfg.OnRetry = func(i RetryInfo) {
+		retries = append(retries, i)
+		if onRetry != nil {
+			onRetry(i)
+		}
+	}
 	ch, err := StreamRequest(ctx, cfg, func() (*http.Request, error) {
 		return http.NewRequest(http.MethodPost, srv.URL, nil)
 	}, pump)
@@ -525,18 +532,37 @@ func TestStreamRequest_StreamFailureNotRetried(t *testing.T) {
 	}
 }
 
+// TestStreamRequest_StreamRetriesExhausted checks that each retryable early
+// failure, once the retries are used up, reaches the caller as one error.
 func TestStreamRequest_StreamRetriesExhausted(t *testing.T) {
-	var count, calls int32
-	srv := statusServer(t, nil, &count)
-	got, _, err := streamAll(context.Background(), srv, fixed(1, 0), scriptedPump([][]StreamEvent{{}, {}, okTurn}, &calls))
-	if err != nil {
-		t.Fatal(err)
+	// The error the SSE reader gives for a body cut off mid-response.
+	cutOff := fmt.Errorf("sse: %w: %w", ErrStreamEndedEarly, io.ErrUnexpectedEOF)
+	cases := []struct {
+		name  string
+		first []StreamEvent
+		want  error
+	}{
+		{"closed with no events", []StreamEvent{}, ErrStreamEndedEarly},
+		{"ended early event", []StreamEvent{{Kind: EventError, Err: ErrStreamEndedEarly}}, ErrStreamEndedEarly},
+		{"transient error", []StreamEvent{{Kind: EventError, Err: Transient(errors.New("api_error"))}}, ErrTransient},
+		{"overloaded", []StreamEvent{{Kind: EventError, Err: errBusy}}, ErrOverloaded},
+		{"body cut off", []StreamEvent{{Kind: EventError, Err: cutOff}}, io.ErrUnexpectedEOF},
 	}
-	if len(got) != 1 || !errors.Is(got[0].Err, ErrStreamEndedEarly) {
-		t.Fatalf("events = %+v, want one ErrStreamEndedEarly error", got)
-	}
-	if n := atomic.LoadInt32(&count); n != 2 {
-		t.Errorf("requests = %d, want 2", n)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var count, calls int32
+			srv := statusServer(t, nil, &count)
+			got, retries, err := streamAll(context.Background(), srv, fixed(1, 0), scriptedPump([][]StreamEvent{tc.first, tc.first, okTurn}, &calls))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 || got[0].Kind != EventError || !errors.Is(got[0].Err, tc.want) {
+				t.Fatalf("events = %+v, want one %v error", got, tc.want)
+			}
+			if n := atomic.LoadInt32(&count); n != 2 || len(retries) != 1 {
+				t.Errorf("requests = %d, retries = %d, want 2 and 1", n, len(retries))
+			}
+		})
 	}
 }
 
@@ -620,15 +646,18 @@ func TestStreamRequest_StreamRetryGetsRejected(t *testing.T) {
 	}
 }
 
+// TestStreamRequest_StreamRetryWaitStopsOnCancel checks that a cancel during
+// the wait before a stream retry ends the stream without a second request.
+// The cancel comes from OnRetry, so it always lands in the wait.
 func TestStreamRequest_StreamRetryWaitStopsOnCancel(t *testing.T) {
 	var count, calls int32
 	srv := statusServer(t, nil, &count)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	time.AfterFunc(20*time.Millisecond, cancel)
+	cfg := StreamConfig{Retry: fixed(1, time.Hour), OnRetry: func(RetryInfo) { cancel() }}
 	done := make(chan []StreamEvent)
 	go func() {
-		got, _, _ := streamAll(ctx, srv, fixed(1, time.Hour), scriptedPump([][]StreamEvent{{}, okTurn}, &calls))
+		got, _, _ := streamWith(ctx, srv, cfg, scriptedPump([][]StreamEvent{{}, okTurn}, &calls))
 		done <- got
 	}()
 	select {

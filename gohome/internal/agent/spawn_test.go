@@ -627,6 +627,41 @@ func TestSpawnCapsLongReply(t *testing.T) {
 	}
 }
 
+// TestSpawnCapsErrorAndDeniedCall checks that a long error text or a long
+// denied call is cut too, so the result stays small and keeps the hint.
+func TestSpawnCapsErrorAndDeniedCall(t *testing.T) {
+	huge := strings.Repeat("x", 100000)
+	hint := `To continue this subagent, call subagent with resume_id="parent-sub-1" and a new task.`
+	t.Run("error", func(t *testing.T) {
+		client := &llmtest.Client{Turns: [][]common.StreamEvent{shellCallTurn("partial")}, Err: errors.New(huge)}
+		a := spawnAgentWith(t, client, &fakeRecorder{}, compileYoloGuard(t))
+		text, _, err := a.Spawn(context.Background(), "task", "", "")
+		if err != nil {
+			t.Fatalf("Spawn: %v", err)
+		}
+		if len(text) > 3000 || !strings.HasSuffix(text, hint) || !strings.Contains(text, "[cut at 2000 bytes]") {
+			t.Errorf("len %d, end %q", len(text), text[max(0, len(text)-200):])
+		}
+	})
+	t.Run("denied", func(t *testing.T) {
+		turn := []common.StreamEvent{
+			{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "shell", InputJSON: `{"command":"` + huge + `"}`},
+			{Kind: common.EventTurnDone, StopReason: "tool_use"},
+		}
+		fe := &fakeRecorder{approvalFunc: func(context.Context, guard.ApprovalRequest) (guard.ApprovalDecision, error) {
+			return guard.ApprovalDecision{Outcome: guard.Deny}, nil
+		}}
+		a := spawnAgentWith(t, &llmtest.Client{Turns: [][]common.StreamEvent{turn}}, fe, askGuard(t, fe))
+		text, _, err := a.Spawn(context.Background(), "task", "", "")
+		if err != nil {
+			t.Fatalf("Spawn: %v", err)
+		}
+		if len(text) > 3000 || !strings.HasSuffix(text, hint) || !strings.Contains(text, "[cut at 2000 bytes]") {
+			t.Errorf("len %d, end %q", len(text), text[max(0, len(text)-200):])
+		}
+	})
+}
+
 // cancelOnRunDone is a frontend that calls cancel when a run ends, after its
 // result is decided.
 type cancelOnRunDone struct {

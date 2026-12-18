@@ -106,8 +106,9 @@ type toolState struct {
 //
 //	delta.tool_calls elements are keyed by index; arguments strings are
 //	concatenated. A different non-empty id at a used index starts a new call.
-//	When [DONE] is received (or the stream ends after a finish_reason), one
-//	EventToolCallDone is emitted per accumulated tool call, in start order.
+//	When the turn ends ([DONE], the stream ending after a finish_reason, or
+//	the early end below), one EventToolCallDone is emitted per accumulated
+//	tool call, in start order.
 //	A call that never got an id is given one (newToolCallID).
 //
 // Usage + turn done:
@@ -115,7 +116,9 @@ type toolState struct {
 //	finish_reason from a choice sets the stop reason. A usage chunk
 //	(choices empty, usage non-nil) captures token counts. On [DONE],
 //	EventTurnDone is emitted with StopReason and non-nil Usage only when
-//	a usage chunk was received.
+//	a usage chunk was received. Once a finish_reason and a usage count
+//	in that chunk or a later one are in, the turn ends without waiting
+//	for [DONE], so a body that stays open does not hang the stream.
 func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-chan common.StreamEvent {
 	ch := make(chan common.StreamEvent, 16)
 
@@ -298,6 +301,16 @@ func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-ch
 					}
 					ts.argsBuf = append(ts.argsBuf, []byte(tc.Function.Arguments)...)
 				}
+			}
+
+			// The reply is complete once it has a finish_reason and a usage
+			// count from that chunk or a later one (gohome always asks for
+			// usage). Stop reading, so a body that stays open without [DONE]
+			// does not keep the channel open. A count from before the
+			// finish_reason may not be the final one.
+			if stopReason != "" && c.Usage != nil {
+				turnDone()
+				return
 			}
 		}
 

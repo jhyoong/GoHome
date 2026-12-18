@@ -396,3 +396,15 @@ func TestUnquotedGlobsRefused(t *testing.T) {
 		t.Errorf("Suggest for a glob = %q, want empty", got)
 	}
 }
+
+// A partly known command word that could be several interpreters or wrappers
+// names them all, sorted, so the text is the same on every run.
+func TestValidatePattern_PartlyKnownNamesSorted(t *testing.T) {
+	want := `"^n\\w* x" would let nice, node, nohup run any code`
+	for range 20 {
+		_, err := ValidatePattern(`^n\w* x`)
+		if err == nil || err.Error() != want {
+			t.Fatalf("got %v, want %s", err, want)
+		}
+	}
+}

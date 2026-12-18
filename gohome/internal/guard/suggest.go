@@ -32,9 +32,8 @@ import (
 // The result is "" when ValidatePattern refuses it (for example an interpreter
 // run with a flag before the script word).
 //
-// Commands with a shell operator (see hasShellOperator) or an unquoted { [ * or ?
-// get no suggestion:
-// Allows never approves them, so the rule would never match.
+// Commands that Allows never approves (see neverMatches) get no suggestion:
+// the rule would never match.
 //
 // Commands with control characters other than tab get no suggestion: the
 // TUI cannot show such a pattern faithfully.
@@ -56,8 +55,7 @@ func Suggest(tool string, inputJSON []byte) string {
 	}
 
 	tokens := strings.Fields(args.Command)
-	if len(tokens) == 0 || hasControlChar(args.Command) || hasShellOperator(args.Command) ||
-		unquotedExpansion(args.Command) >= 0 {
+	if len(tokens) == 0 || hasControlChar(args.Command) || neverMatches(args.Command) {
 		return ""
 	}
 

@@ -164,6 +164,29 @@ func TestProcess_ExifOrientationBeforeResize(t *testing.T) {
 	}
 }
 
+// jfifSegment returns a JFIF APP0 segment, which cameras and editors often
+// write before the Exif APP1 segment.
+func jfifSegment() []byte {
+	seg := []byte{0xFF, 0xE0, 0, 16}
+	seg = append(seg, "JFIF\x00"...)
+	return append(seg, 1, 1, 0, 0, 1, 0, 1, 0, 0) // version 1.1, no units, 1:1, no thumbnail
+}
+
+func TestProcess_ExifAfterJFIFSegment(t *testing.T) {
+	segs := append(jfifSegment(), exifSegment(binary.BigEndian, 6)...)
+	jpg := withSegment(jpegBytes(t, quadrants(96, 64)), segs)
+	if got := jpegOrientation(bytes.NewReader(jpg)); got != 6 {
+		t.Fatalf("orientation = %d, want 6", got)
+	}
+	ref, err := Process(writeFile(t, "j.jpg", jpg), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ref.Width != 64 || ref.Height != 96 {
+		t.Errorf("size = %dx%d, want 64x96 (turned upright)", ref.Width, ref.Height)
+	}
+}
+
 func TestProcess_BadExifIsIgnored(t *testing.T) {
 	good := exifSegment(binary.LittleEndian, 6)
 	truncated := append([]byte{}, good[:len(good)-12]...)

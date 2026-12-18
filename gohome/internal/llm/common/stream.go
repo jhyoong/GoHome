@@ -239,9 +239,7 @@ func (s *streamer) run(att *attempt, out chan<- StreamEvent) {
 		delay := s.cfg.Retry.Delay(s.retries)
 		s.retries++
 		slog.Debug("llm: retrying early stream failure", "retry", s.retries, "delay", delay, "err", err)
-		if s.cfg.OnRetry != nil && s.ctx.Err() == nil {
-			s.cfg.OnRetry(RetryInfo{Retry: s.retries, MaxRetries: s.cfg.Retry.MaxRetries, Delay: delay, Err: err})
-		}
+		notifyRetry(s.ctx, s.cfg.OnRetry, RetryInfo{Retry: s.retries, MaxRetries: s.cfg.Retry.MaxRetries, Delay: delay, Err: err})
 		if sleepFn(s.ctx, delay) != nil {
 			return
 		}

@@ -77,9 +77,9 @@ func resolveApprove(approve string, approveSet, yolo, auto bool, prompt string) 
 }
 
 // checkImageFlags checks the --image flags against the --prompt value and
-// returns the image paths as absolute paths. It runs before any session file
-// or model request is made.
-func checkImageFlags(images []string, prompt string) ([]string, error) {
+// returns the prepared images (see image.PreparePaths). It runs before any
+// session file or model request is made.
+func checkImageFlags(images []string, prompt string) ([]imgpkg.Prepared, error) {
 	if len(images) == 0 {
 		return nil, nil
 	}
@@ -89,7 +89,7 @@ func checkImageFlags(images []string, prompt string) ([]string, error) {
 	case "-":
 		return nil, errors.New("--image cannot be used with --prompt -; use the images field")
 	}
-	out, err := imgpkg.CheckPaths(images)
+	out, err := imgpkg.PreparePaths(images)
 	if err != nil {
 		return nil, fmt.Errorf("--image %w", err)
 	}
@@ -121,7 +121,7 @@ type headlessRun struct {
 	*app
 
 	prompt       string
-	images       []string // absolute paths from --image, checked by checkImageFlags
+	images       []imgpkg.Prepared // from --image, prepared by checkImageFlags
 	verbose      bool
 	silent       bool // no notices or denied lines on stderr
 	policy       headless.Policy

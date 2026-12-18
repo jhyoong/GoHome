@@ -105,6 +105,34 @@ func TestActivityApplyToolStartedAndRetry(t *testing.T) {
 	}
 }
 
+// TestActivityCompactionRetry checks that a retry of the compaction request
+// says so, while it waits and after the resend, and that a later retry of a
+// normal request does not.
+func TestActivityCompactionRetry(t *testing.T) {
+	now := activityNow
+	var a activity
+	a.apply(agent.Event{Kind: agent.EventCompacting}, now)
+	retry := agent.Event{Kind: agent.EventRetrying, RetryAttempt: 1, RetryMax: 3, RetryDelay: 2 * time.Second, ErrMessage: "503 Service Unavailable"}
+	a.apply(retry, now)
+	if got := formatActivity(a, now); got != "Retrying compaction (1/3) in 2.0s · 503 Service Unavailable" {
+		t.Errorf("waiting: %q", got)
+	}
+	if got := formatActivity(a, now.Add(3*time.Second)); got != "Compacting (retry 1/3) · 1.0s" {
+		t.Errorf("after the wait: %q", got)
+	}
+	retry.RetryAttempt = 2
+	a.apply(retry, now.Add(3*time.Second))
+	if got := formatActivity(a, now.Add(3*time.Second)); got != "Retrying compaction (2/3) in 2.0s · 503 Service Unavailable" {
+		t.Errorf("second retry: %q", got)
+	}
+
+	a.apply(agent.Event{Kind: agent.EventSending}, now.Add(10*time.Second))
+	a.apply(retry, now.Add(10*time.Second))
+	if got := formatActivity(a, now.Add(10*time.Second)); got != "Retrying (2/3) in 2.0s · 503 Service Unavailable" {
+		t.Errorf("request retry after compaction: %q", got)
+	}
+}
+
 // spinnerFixture returns a model with a fixed clock and an active spinner.
 func spinnerFixture() *Model {
 	m := New(nil, "main")

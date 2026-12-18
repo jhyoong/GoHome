@@ -194,11 +194,17 @@ func doWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRet
 		if !hasRetryAfter {
 			delay = policy.Delay(retries)
 		}
-		if onRetry != nil {
-			onRetry(RetryInfo{Retry: retries + 1, MaxRetries: policy.MaxRetries, Delay: delay, Err: lastErr})
-		}
+		notifyRetry(ctx, onRetry, RetryInfo{Retry: retries + 1, MaxRetries: policy.MaxRetries, Delay: delay, Err: lastErr})
 		if err := sleepFn(ctx, delay); err != nil {
 			return nil, retries + 1, err
 		}
+	}
+}
+
+// notifyRetry calls onRetry with info unless ctx is done. After a cancel the
+// request is not sent again, so no retry is reported.
+func notifyRetry(ctx context.Context, onRetry func(RetryInfo), info RetryInfo) {
+	if onRetry != nil && ctx.Err() == nil {
+		onRetry(info)
 	}
 }

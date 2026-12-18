@@ -330,6 +330,55 @@ func TestRun_MixedBatch(t *testing.T) {
 	}
 }
 
+// TestRun_PlainDenySkipsLaterCalls checks that after a plain deny (deny and
+// stop), the later calls of the same message are not sent to approval or
+// run: each gets the deny skip result, and Run returns ErrToolDenied.
+func TestRun_PlainDenySkipsLaterCalls(t *testing.T) {
+	turn1 := []common.StreamEvent{
+		{Kind: common.EventToolCallDone, ToolCallID: "tc-1", ToolName: "denied", InputJSON: `{}`},
+		{Kind: common.EventToolCallDone, ToolCallID: "tc-2", ToolName: "later", InputJSON: `{}`},
+		{Kind: common.EventToolCallDone, ToolCallID: "tc-3", ToolName: "later", InputJSON: `{}`},
+		{Kind: common.EventTurnDone, StopReason: "tool_use"},
+	}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1}}
+
+	executedLater := false
+	reg := tools.NewRegistry()
+	reg.Register(&fakeTool{name: "denied", content: "should-not-run"})
+	reg.Register(&trackingTool{fakeTool: &fakeTool{name: "later", content: "should-not-run"}, executed: &executedLater})
+
+	var asked []string
+	fe := &fakeRecorder{
+		approvalFunc: func(_ context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
+			asked = append(asked, req.Tool)
+			if req.Tool == "denied" {
+				return guard.ApprovalDecision{Outcome: guard.Deny}, nil
+			}
+			return guard.ApprovalDecision{Outcome: guard.AllowOnce}, nil
+		},
+	}
+	a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), reg)
+
+	if err := a.Run(context.Background(), sess); !errors.Is(err, ErrToolDenied) {
+		t.Fatalf("Run: got %v, want ErrToolDenied", err)
+	}
+	if len(asked) != 1 || asked[0] != "denied" {
+		t.Errorf("approval asked for %v, want only the denied call", asked)
+	}
+	if executedLater {
+		t.Error("a call after the plain deny was executed")
+	}
+	toolMsg := sess.History[len(sess.History)-1]
+	if toolMsg.Role != common.RoleTool || len(toolMsg.Content) != 3 {
+		t.Fatalf("last message = %+v, want a tool message with 3 results", toolMsg)
+	}
+	for _, b := range toolMsg.Content[1:] {
+		if !b.IsError || b.ResultText != denySkipMsg {
+			t.Errorf("result for %s = %q (error %v), want %q", b.ToolUseID, b.ResultText, b.IsError, denySkipMsg)
+		}
+	}
+}
+
 // --- spy tool that captures context -----------------------------------------
 
 type spyContextTool struct {

@@ -278,3 +278,31 @@ func TestRead_TextUnchanged(t *testing.T) {
 		t.Fatalf("got %+v", res)
 	}
 }
+
+// changeOnMark is a session that appends a line to the file each time it is
+// marked as read, like a write that lands right after the stamp is taken.
+type changeOnMark struct{ *toolstest.Session }
+
+func (s changeOnMark) MarkRead(path string) {
+	s.Session.MarkRead(path)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err == nil {
+		_, _ = f.WriteString("changed after the stamp\n")
+		_ = f.Close()
+	}
+}
+
+// TestRead_StampTakenBeforeReading checks that read takes the file stamp
+// before it reads the text. A change after the stamp is then either in the
+// text or shows as a change since the read, never hidden by a newer stamp.
+func TestRead_StampTakenBeforeReading(t *testing.T) {
+	path := mustTempFile(t, 2)
+	sess := changeOnMark{toolstest.NewSession(t.TempDir(), "")}
+	res := runTool(t, WithSession(context.Background(), sess), &ReadTool{}, map[string]any{"path": path})
+	if res.IsError || !strings.Contains(res.Content, "3\tchanged after the stamp") {
+		t.Fatalf("got %+v, want the text read after the stamp", res)
+	}
+	if !sess.ChangedSinceRead(path) {
+		t.Error("ChangedSinceRead = false, want true: the file changed after the stamp")
+	}
+}

@@ -98,11 +98,16 @@ func TestBash_RunsWithoutControllingTerminal(t *testing.T) {
 // process that holds the output pipe.
 func TestBash_BackgroundJobHoldingPipeKeepsOutput(t *testing.T) {
 	_, sub, sess, ctx := dirFixture(t)
+	// The shell has 500 ms to exit on its own; the deadline then passes
+	// while Wait waits up to 1 s for the background sleep.
+	orig := shellWaitDelay
+	shellWaitDelay = time.Second
+	t.Cleanup(func() { shellWaitDelay = orig })
 
 	start := time.Now()
 	res := runTool(t, ctx, &ShellTool{}, map[string]any{
 		"command":    "(sleep 3 &); echo bg; cd sub",
-		"timeout_ms": 300,
+		"timeout_ms": 500,
 	})
 	dur := time.Since(start)
 	if res.IsError || strings.Contains(res.Content, "timed out") {
@@ -116,7 +121,7 @@ func TestBash_BackgroundJobHoldingPipeKeepsOutput(t *testing.T) {
 	if sess.Dir() != sub {
 		t.Errorf("folder = %q, want %q", sess.Dir(), sub)
 	}
-	if dur > 4*time.Second {
-		t.Errorf("expected return near WaitDelay, took %v", dur)
+	if dur > 2500*time.Millisecond {
+		t.Errorf("expected return near WaitDelay (1s), before the sleep ends; took %v", dur)
 	}
 }

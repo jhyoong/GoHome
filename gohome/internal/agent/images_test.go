@@ -8,12 +8,23 @@ import (
 	"strings"
 	"testing"
 
+	imgpkg "github.com/jhyoong/GoHome/gohome/internal/image"
 	"github.com/jhyoong/GoHome/gohome/internal/image/imagetest"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
+
+// prepare prepares the images at paths, as headless does before a message.
+func prepare(t *testing.T, paths ...string) []imgpkg.Prepared {
+	t.Helper()
+	out, err := imgpkg.PreparePaths(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
 
 // newImageAgent returns a test agent whose session has an image folder, and
 // a temp folder for source files.
@@ -94,7 +105,7 @@ func TestAddUserMessage_ExplicitImages(t *testing.T) {
 	imagetest.WritePNG(t, src, 10, 10)
 
 	// The path is given explicitly and also named in the text: one image.
-	a.AddUserMessage(sess, UserInput{Text: "hi " + src, Images: []string{src}})
+	a.AddUserMessage(sess, UserInput{Text: "hi " + src, Images: prepare(t, src)})
 
 	checkImageBlocks(t, sess.History[0].Content, "hi "+src, sess.ImageDir(), src)
 	if n := fe.count(EventUserImages); n != 1 {
@@ -102,12 +113,32 @@ func TestAddUserMessage_ExplicitImages(t *testing.T) {
 	}
 }
 
+// TestAddUserMessage_PreparedImageNotDecodedAgain checks that an image
+// prepared before the message is saved as is: the source is not read again,
+// so the image attaches even after the source is gone.
+func TestAddUserMessage_PreparedImageNotDecodedAgain(t *testing.T) {
+	a, sess, _, tmp := newImageAgent(t, &fakeRecorder{})
+	src := filepath.Join(tmp, "a.png")
+	imagetest.WritePNG(t, src, 10, 10)
+	prepared, err := imgpkg.PreparePaths([]string{src})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(src); err != nil {
+		t.Fatal(err)
+	}
+
+	a.AddUserMessage(sess, UserInput{Text: "hi", Images: prepared})
+
+	checkImageBlocks(t, sess.History[0].Content, "hi", sess.ImageDir(), src)
+}
+
 func TestAddUserMessage_ExplicitImageNotInText(t *testing.T) {
 	a, sess, _, tmp := newImageAgent(t, &fakeRecorder{})
 	src := filepath.Join(tmp, "a.png")
 	imagetest.WritePNG(t, src, 10, 10)
 
-	a.AddUserMessage(sess, UserInput{Text: "hi", Images: []string{src}})
+	a.AddUserMessage(sess, UserInput{Text: "hi", Images: prepare(t, src)})
 
 	checkImageBlocks(t, sess.History[0].Content, "hi", sess.ImageDir(), src)
 }
@@ -349,7 +380,7 @@ func TestAddUserMessage_EmptyTextWithImage(t *testing.T) {
 	src := filepath.Join(tmp, "a.png")
 	imagetest.WritePNG(t, src, 10, 10)
 
-	a.AddUserMessage(sess, UserInput{Images: []string{src}})
+	a.AddUserMessage(sess, UserInput{Images: prepare(t, src)})
 
 	// No empty text block: the Anthropic API rejects one.
 	blocks := sess.History[0].Content

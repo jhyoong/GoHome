@@ -257,7 +257,7 @@ func (lw literalWords) check(i int, pat string) (string, error) {
 		}
 		var matches []string
 		for _, set := range []map[string]struct{}{interpreters, wrappers} {
-			for _, k := range sortedKeys(set) {
+			for k := range set {
 				if strings.HasPrefix(k, name) {
 					matches = append(matches, k)
 				}
@@ -347,9 +347,9 @@ var findUnsafe = wordSet("-fls -exec -execdir -ok -okdir -delete -fprint -fprint
 // hasUnsafeForm reports whether a command that matched the whitelist uses a
 // form that runs other commands or writes files: find with an action flag, or
 // git with -c, --config-env or --exec-path before the subcommand, or --output
-// after it. The check applies to
-// every word that may be the command: the first word after leading NAME=value
-// words and after wrappers with their flags and values.
+// after it. The check applies to every word that may be the command: the
+// first word after leading NAME=value words and after wrappers with their
+// flags and values.
 func hasUnsafeForm(cmd string) bool {
 	words, open := splitWords(cmd)
 	if open {

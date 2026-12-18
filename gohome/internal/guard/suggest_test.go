@@ -98,6 +98,23 @@ func TestSuggest_ShellOperatorGivesNoSuggestion(t *testing.T) {
 	}
 }
 
+// Commands that Allows never approves get no suggestion: an expansion, a
+// glob or an ANSI-C quote would make the rule never match.
+func TestSuggest_UnmatchableCommandGivesNoSuggestion(t *testing.T) {
+	for _, cmd := range []string{
+		"ls *.go", "ls file?.txt", "ls {a,b}", "ls [ab]", "echo ${HOME}", "git log ${X#a}",
+		"find . -name $'\\x2a'", "echo $'a b'",
+	} {
+		if got := Suggest("shell", shellInput(cmd)); got != "" {
+			t.Errorf("%q: got %q, want no suggestion", cmd, got)
+		}
+	}
+	// A quoted glob is kept as is, so it gets a suggestion.
+	if got := Suggest("shell", shellInput("ls 'file?.txt' x")); got != `^ls 'file\?\.txt'` {
+		t.Errorf("quoted ?: got %q", got)
+	}
+}
+
 func TestSuggest_Table(t *testing.T) {
 	cases := map[string]string{
 		"rm -rf build":                  `^rm -rf build$`,
