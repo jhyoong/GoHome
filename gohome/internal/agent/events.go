@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	imgpkg "github.com/jhyoong/GoHome/gohome/internal/image"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
@@ -45,13 +46,14 @@ const (
 	EventUserImages EventKind = "user_images"
 )
 
-// UserInput is one message from the user. Images holds image paths given
-// explicitly (headless); the TUI leaves it empty, and image paths named in
-// Text are found by the agent. Compact asks for a compaction instead of a
-// message (the TUI's /compact); Text and Images are then empty.
+// UserInput is one message from the user. Images holds images given
+// explicitly (headless), already prepared, so they are saved without a second
+// decode; the TUI leaves it empty, and image paths named in Text are found by
+// the agent. Compact asks for a compaction instead of a message (the TUI's
+// /compact); Text and Images are then empty.
 type UserInput struct {
 	Text    string
-	Images  []string
+	Images  []imgpkg.Prepared
 	Compact bool
 }
 

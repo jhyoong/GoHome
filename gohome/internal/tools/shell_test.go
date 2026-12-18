@@ -50,7 +50,7 @@ func TestBash_ContextCancelled(t *testing.T) {
 	// cancels only after the process has started.
 	started := filepath.Join(t.TempDir(), "started")
 	bt := &ShellTool{}
-	raw, _ := json.Marshal(map[string]any{"command": "touch " + started + "; sleep 10"})
+	raw, _ := json.Marshal(map[string]any{"command": "touch '" + started + "'; sleep 10"})
 
 	type outcome struct {
 		res Result
@@ -83,6 +83,17 @@ func TestBash_ContextCancelled(t *testing.T) {
 	}
 	if !strings.Contains(got.res.Content, "cancelled") {
 		t.Errorf("expected 'cancelled' in content, got %q", got.res.Content)
+	}
+}
+
+// A run cancelled before the shell starts reads as cancelled, not as a
+// failure to start.
+func TestBash_CancelledBeforeStart(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	res := runTool(t, ctx, &ShellTool{}, map[string]any{"command": "echo hi"})
+	if !res.IsError || res.Content != "shell: cancelled" {
+		t.Errorf("got %+v, want the cancelled error", res)
 	}
 }
 

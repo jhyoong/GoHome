@@ -379,7 +379,7 @@ func TestAsk_QueuedMessageKeepsImages(t *testing.T) {
 		`{"type":"approval_response","id":"tu1","decision":"deny"}`+"\n", &out, Options{})
 	mustApprove(t, fe, plainReq())
 	msg, err := fe.AwaitUserInput(context.Background())
-	if err != nil || msg.Text != "later" || len(msg.Images) != 1 || msg.Images[0] != img {
+	if err != nil || msg.Text != "later" || len(msg.Images) != 1 || msg.Images[0].Source() != img {
 		t.Errorf("AwaitUserInput = %+v, %v; want later with image %s", msg, err, img)
 	}
 }

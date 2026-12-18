@@ -77,6 +77,13 @@ func (rt ReadTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 	}
 	defer func() { _ = f.Close() }()
 
+	// Mark the file as read before reading it, so the stamp is never newer
+	// than the text returned: a change during the read then shows as a
+	// change since the read, and edit asks for a new read (fail safe).
+	if s := SessionFrom(ctx); s != nil {
+		s.MarkRead(inp.Path)
+	}
+
 	r := bufio.NewReader(f)
 	var sb strings.Builder
 	lineno := 0
@@ -102,11 +109,6 @@ func (rt ReadTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 		}
 		sb.WriteString(entry)
 		written++
-	}
-
-	// Mark the file as read in the session if one is present.
-	if s := SessionFrom(ctx); s != nil {
-		s.MarkRead(inp.Path)
 	}
 
 	return Result{Content: sb.String()}, nil

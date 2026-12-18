@@ -309,9 +309,9 @@ func translateToolMessage(m common.Message) ([]any, error) {
 				textPart("Image from tool result "+b.ToolUseID+": "+img.Name()), imagePart(img))
 		}
 		// The OpenAI wire has no error flag, so an error result says so in
-		// its text.
+		// its text, once.
 		content := b.ResultText
-		if b.IsError {
+		if b.IsError && !strings.HasPrefix(content, "Error: ") {
 			content = "Error: " + content
 		}
 		msgs = append(msgs, openaiToolMessage{

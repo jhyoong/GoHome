@@ -84,7 +84,7 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 		}
 
 		// Dispatch each tool call, checking for mid-turn steering between calls.
-		// When a steer is detected, remaining tool calls get synthetic
+		// After a steer or a plain deny, the remaining tool calls get synthetic
 		// "skipped" results so the RoleTool message has one result per
 		// tool_use block (required by the API contract).
 		var resultBlocks []common.Block
@@ -102,6 +102,8 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 			switch {
 			case ctx.Err() != nil: // cancelled during the turn or an earlier call
 				skip = "skipped: cancelled"
+			case firstDenied != nil: // the run ends after this message (ADR-009)
+				skip = denySkipMsg
 			case steerText != "":
 				skip = steerSkipMsg
 			case block.InvalidInput: // never sent through the guard or the tool
@@ -171,6 +173,10 @@ const invalidToolInputMsg = "arguments were truncated or invalid JSON, retry"
 // called again, so queued work (such as subagents) is re-planned, not lost.
 const steerSkipMsg = "not run: the user sent a new message before this call started. Read it, then call this tool again if it is still needed."
 
+// denySkipMsg is the tool result for a call skipped because the user denied
+// an earlier call of the same message and stopped the run (ADR-009).
+const denySkipMsg = "skipped: the user denied an earlier call in this message and stopped the run."
+
 // drainSteer does a non-blocking read of the steer channel. If a message is
 // available it returns the text. Returns "" when nothing was available.
 // Callers are responsible for appending the steer to session history.
@@ -194,33 +200,36 @@ func (a *Agent) AddUserMessage(sess *session.Session, in UserInput) {
 }
 
 // addUserMessage attaches the images of in and adds the message, without
-// telling the frontend about the images. The image paths are in.Images
-// followed by the image paths named in in.Text (relative to the project
-// folder), without duplicates. An image that cannot be processed is shown as
-// a notice and left out; the message is still added.
+// telling the frontend about the images. The images are in.Images, saved
+// without a second decode, followed by the image paths named in in.Text
+// (relative to the project folder), without duplicates. An image that cannot
+// be processed is shown as a notice and left out; the message is still added.
 func (a *Agent) addUserMessage(sess *session.Session, in UserInput) []common.ImageRef {
-	home, _ := os.UserHomeDir() // "" when unknown
-	var paths []string
-	seen := map[string]bool{}
-	for _, p := range slices.Concat(in.Images, imgpkg.FindPaths(in.Text, sess.CWD(), home)) {
-		if abs, err := filepath.Abs(p); err == nil {
-			p = abs
-		}
-		if !seen[p] {
-			seen[p] = true
-			paths = append(paths, p)
-		}
-	}
-
 	var refs []common.ImageRef
 	dir := sess.ImageDir()
-	for _, p := range paths {
-		ref, err := imgpkg.Process(p, dir)
+	seen := map[string]bool{}
+	// attach makes src absolute and, unless it was seen, calls save with it.
+	attach := func(src string, save func(abs string) (common.ImageRef, error)) {
+		if abs, err := filepath.Abs(src); err == nil {
+			src = abs
+		}
+		if seen[src] {
+			return
+		}
+		seen[src] = true
+		ref, err := save(src)
 		if err != nil {
-			a.notice(sess.ID, fmt.Sprintf("Could not attach image %s: %v", p, err))
-			continue
+			a.notice(sess.ID, fmt.Sprintf("Could not attach image %s: %v", src, err))
+			return
 		}
 		refs = append(refs, ref)
+	}
+	for _, p := range in.Images {
+		attach(p.Source(), func(string) (common.ImageRef, error) { return p.Save(dir) })
+	}
+	home, _ := os.UserHomeDir() // "" when unknown
+	for _, p := range imgpkg.FindPaths(in.Text, sess.CWD(), home) {
+		attach(p, func(abs string) (common.ImageRef, error) { return imgpkg.Process(abs, dir) })
 	}
 	a.appendUserMessage(sess, userBlocks(in.Text, refs))
 	return refs
@@ -283,7 +292,8 @@ func (a *Agent) deliverSteer(sess *session.Session, text string) {
 //
 // It returns (result, elapsed, denied). denied is non-nil only for
 // plain denials (not steer or deny-and-continue), signalling that Run should
-// return it. A refused call emits EventToolRefused and lets the run continue.
+// skip the remaining calls of the message and return it. A refused call
+// emits EventToolRefused and lets the run continue.
 func (a *Agent) dispatchTool(
 	ctx context.Context,
 	sess *session.Session,

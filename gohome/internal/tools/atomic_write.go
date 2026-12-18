@@ -1,7 +1,9 @@
 package tools
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -15,12 +17,20 @@ const newFileMode = 0o644
 // renames it over path, so a crash never leaves a partly written file.
 // If path is a symlink, the file it points to is replaced and the link stays.
 // An existing file keeps its mode; a new file gets newFileMode (less the umask).
+//
+// An existing file is written in place instead (writeInPlace) when a rename
+// would lose something or cannot work: the file has more than one hard link
+// (Unix), the temp file cannot get the file's owner and group (Unix), no temp
+// file can be made in the folder, or the rename fails (for example on a
+// single-file bind mount). Extended attributes and ACLs are not copied, so a
+// file replaced by rename loses them.
 func writeFileAtomic(path string, data []byte) error {
 	path = resolveLink(path)
 
 	mode := os.FileMode(newFileMode)
-	existing := false
-	if info, err := os.Stat(path); err == nil {
+	info, err := os.Stat(path)
+	existing := err == nil
+	if existing {
 		if !info.Mode().IsRegular() {
 			return fmt.Errorf("%s is not a regular file", path)
 		}
@@ -31,34 +41,74 @@ func writeFileAtomic(path string, data []byte) error {
 			return err
 		}
 		_ = f.Close()
-		mode, existing = info.Mode().Perm(), true
+		mode = info.Mode().Perm()
+		if hardLinked(info) {
+			return writeInPlace(path, data)
+		}
 	}
 
+	f, tmp, err := createTemp(path, mode)
+	if err != nil {
+		if existing && errors.Is(err, fs.ErrPermission) {
+			return writeInPlace(path, data)
+		}
+		return err
+	}
+	if existing {
+		// Chown before writeAndSync sets the mode: chown can clear the
+		// setuid and setgid bits.
+		if matchOwner(f, info) != nil {
+			_ = f.Close()
+			_ = os.Remove(tmp)
+			return writeInPlace(path, data)
+		}
+	}
+
+	if err := writeAndSync(f, data, mode, existing); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := renameFile(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		if existing {
+			return writeInPlace(path, data)
+		}
+		return err
+	}
+	return nil
+}
+
+// createTemp creates a new temp file with mode next to path and returns it
+// open for writing, with its name.
+func createTemp(path string, mode os.FileMode) (*os.File, string, error) {
 	dir, base := filepath.Split(path)
-	var f *os.File
-	var tmp string
 	for range 10 {
-		tmp = fmt.Sprintf("%s.%s.%x.tmp", dir, base, rand.Uint64())
-		var err error
-		f, err = os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+		tmp := fmt.Sprintf("%s.%s.%x.tmp", dir, base, rand.Uint64())
+		f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 		if err == nil {
-			break
+			return f, tmp, nil
 		}
 		if !os.IsExist(err) {
-			return err
+			return nil, "", err
 		}
-		f = nil
 	}
-	if f == nil {
-		return fmt.Errorf("cannot create a temp file next to %s", path)
-	}
+	return nil, "", fmt.Errorf("cannot create a temp file next to %s", path)
+}
 
-	err := writeAndSync(f, data, mode, existing)
-	if err == nil {
-		err = renameFile(tmp, path)
-	}
+// writeInPlace truncates the file at path and writes data to it. The file
+// keeps its links, owner, group, mode, extended attributes and ACLs, but a
+// crash can leave it partly written.
+func writeInPlace(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0)
 	if err != nil {
-		_ = os.Remove(tmp)
+		return err
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
 	}
 	return err
 }

@@ -15,6 +15,11 @@ Third simplify pass, with TUI fixes and a smaller binary.
 - **Up on a tall entry** -- Up now moves the view one line from where it is. It used to jump to the top of the entry (B-P2).
 - **Selected entry cost** -- Only the lines on screen get the selection style, so a tall selected entry no longer slows each frame (B-T3).
 - **Test flake** -- Two agent tests no longer cancel on a fixed timer (F-X5).
+- **Deny and stop** -- After a plain deny, the later calls of the same message are skipped without an approval prompt (follow-up 58, ADR-009).
+- **Frozen render on a `jsonata` block** -- chroma's JSONata lexer gives empty tokens forever on input such as `"a" | b`. A lexer that stops moving forward now ends highlighting, and the block shows as plain text (follow-up 68).
+- **OpenAI-wire stream kept open** -- A reply ends once a `finish_reason` and the usage count are in, so a server that keeps the body open without `[DONE]` no longer hangs the turn until the idle timeout (follow-up 62).
+- **Atomic writes** -- `write` and `edit` write the file in place when replacing it by rename would break hard links, lose the owner or group, or cannot work (a folder that is not writable, a rename that fails, such as on a single-file bind mount). Extended attributes and ACLs are still lost on a rename (follow-up 60).
+- **Smaller fixes** -- `Suggest` gives no rule for a command with `$'...'`, which no rule can allow (59). A subagent result caps the denied call and the error text at 2,000 bytes (62). The spinner says "Compacting" during compaction retries (62). No retry notice after a cancel (62). An OpenAI-wire tool error that starts with "Error: " is not prefixed twice (62). A shell call cancelled before it starts says "cancelled" (60). `read` takes the file stamp before reading, so a change during the read makes `edit` ask for a new read (60). Headless decodes each image once, not twice (61, ADR-022).
 
 ## v1.0.0-dev3
 

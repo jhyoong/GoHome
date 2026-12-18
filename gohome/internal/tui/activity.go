@@ -20,6 +20,9 @@ type activity struct {
 	RetryMax   int
 	RetryAt    time.Time
 	RetryErr   string
+	// RetryCompact is true while the retried request is the compaction
+	// request.
+	RetryCompact bool
 }
 
 // start begins a new step. Since moves only when the label changes.
@@ -55,6 +58,10 @@ func (a *activity) apply(ev agent.Event, now time.Time) {
 		a.Label = label
 		a.Since = now
 	case agent.EventRetrying:
+		// Compaction sends no events of its own between Compacting and its
+		// retries, so a retry right after Compacting, or after a compaction
+		// retry, is a compaction retry.
+		a.RetryCompact = a.Label == "Compacting" || (a.Label == "Retrying" && a.RetryCompact)
 		a.Label = "Retrying"
 		a.Since = now
 		a.RetryN = ev.RetryAttempt
@@ -81,12 +88,16 @@ func formatActivity(a activity, now time.Time) string {
 		if a.RetryMax >= 0 {
 			n = fmt.Sprintf("%d/%d", a.RetryN, a.RetryMax)
 		}
+		sending, retrying := "Sending", "Retrying"
+		if a.RetryCompact {
+			sending, retrying = "Compacting", "Retrying compaction"
+		}
 		// The wait is over and the request was sent again; no Sending
 		// event follows a retry, so the resend is shown from here.
 		if !now.Before(a.RetryAt) {
-			return fmt.Sprintf("Sending (retry %s) · %s", n, formatElapsed(now.Sub(a.RetryAt)))
+			return fmt.Sprintf("%s (retry %s) · %s", sending, n, formatElapsed(now.Sub(a.RetryAt)))
 		}
-		s := fmt.Sprintf("Retrying (%s) in %s", n, formatElapsed(a.RetryAt.Sub(now)))
+		s := fmt.Sprintf("%s (%s) in %s", retrying, n, formatElapsed(a.RetryAt.Sub(now)))
 		if e := firstLineReason(a.RetryErr); e != "" {
 			s += " · " + e
 		}

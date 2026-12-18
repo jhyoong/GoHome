@@ -230,7 +230,7 @@ func (f *Frontend) readStdin(ctx context.Context) (agent.UserInput, error) {
 // userInput turns a user_message into input for the agent. A bad image path
 // emits a warning and returns false, so the message is skipped.
 func (f *Frontend) userInput(msg inputMessage) (agent.UserInput, bool) {
-	images, err := imgpkg.CheckPaths(msg.Images)
+	images, err := imgpkg.PreparePaths(msg.Images)
 	if err != nil {
 		f.emitWarning(fmt.Sprintf("user_message skipped: image %v", err))
 		return agent.UserInput{}, false

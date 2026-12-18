@@ -326,6 +326,29 @@ func TestAutoYoloDuringClassifierAllows(t *testing.T) {
 	}
 }
 
+// A sudo command allowed because yolo was turned on during the classifier
+// call still asks for the password only.
+func TestAutoYoloDuringClassifierSudoAsksPassword(t *testing.T) {
+	withGOOS(t, "linux")
+	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce, SudoPassword: "pw"}}
+	g := autoGuard(t, emptyWhitelist(t), nil, fe, nil)
+	g.SetClassifier(&yoloClassifier{g: g, verdict: Verdict{Safe: false, Reason: "root"}})
+
+	dec, err := g.Check(context.Background(), "s", "shell", shellInput("sudo ls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fe.called || !fe.lastReq.PasswordOnly || !fe.lastReq.NeedsSudoPassword {
+		t.Fatalf("want a password-only request, called=%v req=%+v", fe.called, fe.lastReq)
+	}
+	if fe.lastReq.AutoReason != "" {
+		t.Errorf("AutoReason = %q, want empty: the verdict no longer counts", fe.lastReq.AutoReason)
+	}
+	if !dec.Allow || dec.Reason != "yolo" || dec.SudoPassword != "pw" {
+		t.Errorf("decision = %+v, want allow yolo with pw", dec)
+	}
+}
+
 func TestAutoTurnedOffDuringClassifierPrompts(t *testing.T) {
 	for _, v := range []Verdict{{Safe: true, Reason: "runs tests"}, {Safe: false, Reason: "drops the database"}} {
 		fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}

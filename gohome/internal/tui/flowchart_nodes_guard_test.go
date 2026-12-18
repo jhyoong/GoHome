@@ -115,7 +115,7 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{"g_auto_recheck", "g_auto_safe", "on, safe"},
 		{"g_auto_recheck", "g_auto_flagged", "on, dangerous"},
 		{"g_auto_recheck", "g_auto_failed", "on, failed"},
-		{"g_auto_recheck", "g_suggest", "turned off"},
+		{"g_auto_recheck", "g_suggest", "turned off, yolo not on"},
 		{"g_auto_recheck", "g_sudo", "yolo, sudo"},
 		{"g_auto_recheck", "d_exec", "yolo"},
 		{"g_classify", "g_classify_cancel", "cancelled"},

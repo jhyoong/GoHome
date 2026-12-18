@@ -229,18 +229,32 @@ func TestIsImage(t *testing.T) {
 	}
 }
 
-func TestCheckPaths_CorruptBodyFails(t *testing.T) {
+func TestPreparePaths_CorruptBodyFails(t *testing.T) {
 	// A valid header with no pixel data passes DecodeConfig but not Decode.
 	src := writeFile(t, "bad.png", imagetest.HugePNG(4, 4))
-	if _, err := CheckPaths([]string{src}); err == nil {
+	if _, err := PreparePaths([]string{src}); err == nil {
 		t.Fatal("want error for a corrupt body")
 	}
 }
 
-func TestCheckPaths_OK(t *testing.T) {
+// TestPreparePaths_SaveMatchesProcess checks that a prepared image, saved
+// later, gives the same copy and ref as Process.
+func TestPreparePaths_SaveMatchesProcess(t *testing.T) {
 	src := writeFile(t, "a.png", pngBytes(t, opaqueRGBA(5, 5)))
-	out, err := CheckPaths([]string{src})
-	if err != nil || len(out) != 1 || out[0] != src {
+	out, err := PreparePaths([]string{src})
+	if err != nil || len(out) != 1 || out[0].Source() != src {
 		t.Fatalf("out = %v, err = %v", out, err)
+	}
+	dir := t.TempDir()
+	got, err := out[0].Save(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := Process(src, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Errorf("Save ref = %+v, Process ref = %+v", got, want)
 	}
 }

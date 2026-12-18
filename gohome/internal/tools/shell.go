@@ -18,8 +18,8 @@ import (
 )
 
 // shellWaitDelay bounds how long Wait blocks on output pipes after the
-// process is killed or exits.
-const shellWaitDelay = 2 * time.Second
+// process is killed or exits. A variable so tests can shorten it.
+var shellWaitDelay = 2 * time.Second
 
 // ShellTool implements the "shell" tool.
 type ShellTool struct {
@@ -247,11 +247,13 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage) (res Result,
 	wg.Wait()
 
 	// Distinguish timeout/cancellation from other errors. Output captured so
-	// far is kept.
-	if killed.Load() && ctx.Err() == context.DeadlineExceeded {
+	// far is kept. Start fails with the context's error when the context
+	// ended before the shell started.
+	stopped := killed.Load() || (startErr != nil && ctx.Err() != nil)
+	if stopped && ctx.Err() == context.DeadlineExceeded {
 		return Result{IsError: true, Content: withPartialOutput(fmt.Sprintf("shell: timed out after %dms", timeoutMs), captureBuf.String())}, nil
 	}
-	if killed.Load() && ctx.Err() == context.Canceled {
+	if stopped && ctx.Err() == context.Canceled {
 		return Result{IsError: true, Content: withPartialOutput("shell: cancelled", captureBuf.String())}, nil
 	}
 

@@ -185,7 +185,7 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		endReason = "cancelled"
 	case errors.Is(runErr, ErrToolDenied):
 		endReason = "stopped"
-	case runErr != nil:
+	default:
 		endReason = "error"
 	}
 
@@ -225,10 +225,10 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		return fmt.Sprintf("Subagent %s was stopped: the user denied %s %q. "+
 			"This was a user decision, do not retry the same call.\n"+
 			"Last reply from the subagent:\n%s\n%s",
-			childID, tool, summary, capReply(lastReplyOrNone(runHist)), hint), false, nil
+			childID, tool, capDetail(summary), capReply(lastReplyOrNone(runHist)), hint), false, nil
 	case "error":
-		return fmt.Sprintf("Subagent %s failed: %v\nLast reply from the subagent:\n%s\n%s",
-			childID, runErr, capReply(lastReplyOrNone(runHist)), hint), true, nil
+		return fmt.Sprintf("Subagent %s failed: %s\nLast reply from the subagent:\n%s\n%s",
+			childID, capDetail(runErr.Error()), capReply(lastReplyOrNone(runHist)), hint), true, nil
 	}
 
 	text := lastTextIn(runHist)
@@ -243,17 +243,38 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 // same as web_fetch's default page text limit.
 const maxReplyBytes = 50000
 
+// maxDetailBytes caps the denied call and the error text in a subagent
+// result, so the text around the capped reply stays small too.
+const maxDetailBytes = 2000
+
 // capReply cuts text to maxReplyBytes at a UTF-8 boundary and adds a note
 // when it is longer. The full reply stays in the child's history.
 func capReply(text string) string {
-	if len(text) <= maxReplyBytes {
-		return text
+	if cut, ok := cutUTF8(text, maxReplyBytes); ok {
+		return cut + fmt.Sprintf("\n\n[The reply was cut at %d bytes. Resume the subagent to get the rest.]", maxReplyBytes)
 	}
-	n := maxReplyBytes
+	return text
+}
+
+// capDetail cuts text to maxDetailBytes at a UTF-8 boundary and marks the
+// cut.
+func capDetail(text string) string {
+	if cut, ok := cutUTF8(text, maxDetailBytes); ok {
+		return cut + fmt.Sprintf("... [cut at %d bytes]", maxDetailBytes)
+	}
+	return text
+}
+
+// cutUTF8 returns text cut to at most n bytes at a UTF-8 boundary, and
+// whether it was cut.
+func cutUTF8(text string, n int) (string, bool) {
+	if len(text) <= n {
+		return text, false
+	}
 	for n > 0 && !utf8.RuneStart(text[n]) {
 		n--
 	}
-	return text[:n] + fmt.Sprintf("\n\n[The reply was cut at %d bytes. Resume the subagent to get the rest.]", maxReplyBytes)
+	return text[:n], true
 }
 
 // lastReplyOrNone returns the last assistant text in hist from before a

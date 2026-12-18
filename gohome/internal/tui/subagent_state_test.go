@@ -21,6 +21,7 @@ func TestSubagentStateTable(t *testing.T) {
 		{"skipped steered", TimelineEntry{Status: "success", ToolResult: "not run: the user sent a new message"}, nil, false, stateSkipped, "steered before it started"},
 		{"skipped cancelled", TimelineEntry{Status: "success", ToolResult: "skipped: cancelled"}, nil, false, stateSkipped, "cancelled before it started"},
 		{"skipped denied", TimelineEntry{Status: "error", ToolResult: "Tool call denied by user."}, nil, false, stateSkipped, "denied at approval"},
+		{"skipped after deny", TimelineEntry{Status: "error", ToolResult: "skipped: the user denied an earlier call in this message and stopped the run."}, nil, false, stateSkipped, "an earlier call was denied"},
 		{"skipped other", TimelineEntry{Status: "error", ToolResult: "boom\nsecond"}, nil, false, stateSkipped, "boom"},
 		{"skipped no result", TimelineEntry{Status: "error"}, nil, false, stateSkipped, ""},
 		{"skipped long", TimelineEntry{Status: "error", ToolResult: long}, nil, false, stateSkipped, long[:60]},

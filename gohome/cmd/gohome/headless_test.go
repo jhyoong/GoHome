@@ -248,8 +248,8 @@ func TestImageFlag_Attaches(t *testing.T) {
 		t.Fatal(err)
 	}
 	want, _ := filepath.Abs("a.png")
-	if len(paths) != 1 || paths[0] != want {
-		t.Fatalf("paths = %v, want [%s]", paths, want)
+	if len(paths) != 1 || paths[0].Source() != want {
+		t.Fatalf("got %d images, want one from %s", len(paths), want)
 	}
 
 	a := headlessApp(t, dir, &llmtest.Client{Events: []common.StreamEvent{

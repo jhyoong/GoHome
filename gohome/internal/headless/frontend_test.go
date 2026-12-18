@@ -218,7 +218,7 @@ func TestJSONL_ImagesField(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Text != "hi" || len(got.Images) != 1 || got.Images[0] != img {
+	if got.Text != "hi" || len(got.Images) != 1 || got.Images[0].Source() != img {
 		t.Errorf("got %+v, want text hi and images [%s]", got, img)
 	}
 }

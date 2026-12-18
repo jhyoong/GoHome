@@ -129,7 +129,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_classifier --&gt;|model active| st_vision
   st_children --&gt; st_loop
   st_wizard --&gt;|saved| st_loop
-  r_attach__to[&quot;-#gt; Agent loop: Message text has image paths, or the input has images: each is processed and attached; a failure shows a notice and the message still sends&quot;]
+  r_attach__to[&quot;-#gt; Agent loop: Message text has image paths, or the input has prepared images: each is processed #40;a prepared one is only saved#41; and attached; a failure shows a notice and the message still sends&quot;]
   click r_attach__to &quot;#area-agent_loop&quot;
   class r_attach__to ext
   st_loop --&gt;|input| r_attach__to
@@ -274,7 +274,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_slash --&gt; ui_cancel
   ui_slash --&gt; ui_clear_queue
   ui_slash --&gt; ui_compact
-  r_compact__to[&quot;-#gt; Agent loop: Compact #40;spinner: Compacting · #lt;elapsed#gt;#41;: summarize older messages, keep the first 2 and last 4; the request is retried like a reply, with retry notices&quot;]
+  r_compact__to[&quot;-#gt; Agent loop: Compact #40;spinner: Compacting · #lt;elapsed#gt;#41;: summarize older messages, keep the first 2 and last 4; the request is retried like a reply, with retry notices #40;spinner: Retrying compaction #40;n/max#41; in #lt;time#gt;, then Compacting #40;retry n/max#41;#41;&quot;]
   click r_compact__to &quot;#area-agent_loop&quot;
   class r_compact__to ext
   ui_compact --&gt; r_compact__to
@@ -309,7 +309,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
 <pre class="mermaid">flowchart TD
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
-  r_attach[&quot;Message text has image paths, or the input has images: each is processed and attached; a failure shows a notice and the message still sends&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.AddUserMessage&lt;/small&gt;&quot;]
+  r_attach[&quot;Message text has image paths, or the input has prepared images: each is processed #40;a prepared one is only saved#41; and attached; a failure shows a notice and the message still sends&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.AddUserMessage&lt;/small&gt;&quot;]
   r_start[&quot;Run starts: session marked busy&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
   r_sending[&quot;Emit sending, call Turn #40;spinner: Sending · #lt;elapsed#gt;; each step's time counts from its start#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
   click r_sending &quot;#screen-r_sending&quot;
@@ -356,7 +356,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class r_cancelled hasScreen
   r_estimate[&quot;Before each request: estimate its size #40;last reported usage + new bytes / 4; whole history / 4 after a compaction or resume; each image counts width * height / 750#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.estimateTokens&lt;/small&gt;&quot;]
   r_compact_q[&quot;Estimate over the threshold #40;percentage or leftover#41;?&lt;br/&gt;&lt;small&gt;internal/agent.#40;CompactConfig#41;.shouldCompact&lt;/small&gt;&quot;]
-  r_compact[&quot;Compact #40;spinner: Compacting · #lt;elapsed#gt;#41;: summarize older messages, keep the first 2 and last 4; the request is retried like a reply, with retry notices&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
+  r_compact[&quot;Compact #40;spinner: Compacting · #lt;elapsed#gt;#41;: summarize older messages, keep the first 2 and last 4; the request is retried like a reply, with retry notices #40;spinner: Retrying compaction #40;n/max#41; in #lt;time#gt;, then Compacting #40;retry n/max#41;#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
   click r_compact &quot;#screen-r_compact&quot;
   class r_compact hasScreen
   r_compact_skip[&quot;Too few messages, or summary rejected: skipped #40;notice on reject; /compact also says 'Nothing to compact'#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
@@ -461,7 +461,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_run__from &quot;#area-subagents&quot;
   class s_run__from ext
   s_run__from --&gt;|child Run| r_start
-  hl_image_flag__from[&quot;Headless mode: --image: needs --prompt #40;not --prompt -#41;; each file checked before any session or request; bad image exits 2 -#gt;&quot;]
+  hl_image_flag__from[&quot;Headless mode: --image: needs --prompt #40;not --prompt -#41;; each file checked and prepared #40;decoded once#41; before any session or request; bad image exits 2 -#gt;&quot;]
   click hl_image_flag__from &quot;#area-headless&quot;
   class hl_image_flag__from ext
   hl_image_flag__from --&gt;|ok| r_attach
@@ -469,7 +469,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click hl_single__from &quot;#area-headless&quot;
   class hl_single__from ext
   hl_single__from --&gt; r_attach
-  hl_image_jsonl__from[&quot;Headless mode: user_message images field: each file checked; a bad one skips the message with a warning -#gt;&quot;]
+  hl_image_jsonl__from[&quot;Headless mode: user_message images field: each file checked and prepared #40;decoded once#41;; a bad one skips the message with a warning -#gt;&quot;]
   click hl_image_jsonl__from &quot;#area-headless&quot;
   class hl_image_jsonl__from ext
   hl_image_jsonl__from --&gt;|ok| r_attach
@@ -489,6 +489,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   classDef ext stroke-dasharray:4 3,color:#999
   d_each[&quot;For each tool call, in order&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
   d_cancelled[&quot;Run cancelled: result 'skipped: cancelled'&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  d_deny_skipped[&quot;An earlier call of this message got a plain deny: skipped without an approval prompt&lt;br/&gt;&lt;small&gt;internal/agent.denySkipMsg&lt;/small&gt;&quot;]
   d_steered[&quot;Steer arrived before this call: skipped, model told to call again if needed&lt;br/&gt;&lt;small&gt;internal/agent.steerSkipMsg&lt;/small&gt;&quot;]
   d_invalid[&quot;Invalid input JSON: model asked to retry&lt;br/&gt;&lt;small&gt;internal/agent.invalidToolInputMsg&lt;/small&gt;&quot;]
   d_guard[&quot;Guard check; approval saved to the session&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
@@ -498,7 +499,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class d_refused hasScreen
   d_deny_info[&quot;Deny and continue: result tells the model to try another way, run continues&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
   d_deny_steer[&quot;Deny with message: the message is the result, run continues #40;an empty message is a plain deny#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
-  d_denied[&quot;Plain deny: result 'denied by user'; the run ends after this batch&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
+  d_denied[&quot;Plain deny: result 'denied by user'; later calls of this message are skipped and the run ends after it&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
   click d_denied &quot;#screen-d_denied&quot;
   class d_denied hasScreen
   d_unknown[&quot;Unknown tool: error result&lt;br/&gt;&lt;small&gt;internal/tools.#40;*Registry#41;.Get&lt;/small&gt;&quot;]
@@ -518,6 +519,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class r_tools_q__from ext
   r_tools_q__from --&gt;|yes| d_each
   d_each --&gt;|cancelled| d_cancelled
+  d_each --&gt;|earlier plain deny| d_deny_skipped
   d_each --&gt;|steer waiting| d_steered
   d_each --&gt;|invalid input| d_invalid
   d_each --&gt; d_guard
@@ -592,6 +594,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_exec --&gt;|ok| d_result
   d_exec --&gt;|error| d_result_err
   d_cancelled --&gt; d_result
+  d_deny_skipped --&gt; d_result
   d_steered --&gt; d_result
   d_invalid --&gt; d_result
   d_guard_err --&gt; d_result
@@ -724,7 +727,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click d_deny_steer__to &quot;#area-tool_dispatch&quot;
   class d_deny_steer__to ext
   g_denied_steer --&gt; d_deny_steer__to
-  d_denied__to[&quot;-#gt; Tool dispatch: Plain deny: result 'denied by user'; the run ends after this batch&quot;]
+  d_denied__to[&quot;-#gt; Tool dispatch: Plain deny: result 'denied by user'; later calls of this message are skipped and the run ends after it&quot;]
   click d_denied__to &quot;#area-tool_dispatch&quot;
   class d_denied__to ext
   g_denied_steer --&gt;|empty message| d_denied__to
@@ -757,7 +760,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_auto_recheck --&gt;|on, safe| g_auto_safe
   g_auto_recheck --&gt;|on, dangerous| g_auto_flagged
   g_auto_recheck --&gt;|on, failed| g_auto_failed
-  g_auto_recheck --&gt;|turned off| g_suggest
+  g_auto_recheck --&gt;|turned off, yolo not on| g_suggest
   g_auto_recheck --&gt;|yolo, sudo| g_sudo
   g_auto_recheck --&gt;|yolo| d_exec__to
   g_classify --&gt;|cancelled| g_classify_cancel
@@ -979,7 +982,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   s_waiting[&quot;Call not started yet: ○ waiting&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.subagentStateOf&lt;/small&gt;&quot;]
   click s_waiting &quot;#screen-s_waiting&quot;
   class s_waiting hasScreen
-  s_skipped[&quot;Call never started #40;steered, denied at approval, or cancelled while waiting#41;: – skipped with a reason&lt;br/&gt;&lt;small&gt;internal/tui.skipReason&lt;/small&gt;&quot;]
+  s_skipped[&quot;Call never started #40;steered, denied at approval, skipped after an earlier denied call, or cancelled while waiting#41;: – skipped with a reason&lt;br/&gt;&lt;small&gt;internal/tui.skipReason&lt;/small&gt;&quot;]
   click s_skipped &quot;#screen-s_skipped&quot;
   class s_skipped hasScreen
   s_line_end[&quot;Child ended: ✓ done, ✗ failed with a reason, ■ stopped #40;you denied a call#41;, ■ cancelled&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.subagentStateOf&lt;/small&gt;&quot;]
@@ -1118,8 +1121,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_yolo[&quot;yolo: allow #40;sudo without a password is refused#41;&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
   hl_auto[&quot;auto: classifier allows safe calls; flagged calls refused with the reason&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
   hl_ask[&quot;ask: write approval_request, wait for approval_response #40;allow, deny, deny_stop#41;; user_message lines queue&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.askCaller&lt;/small&gt;&quot;]
-  hl_image_flag[&quot;--image: needs --prompt #40;not --prompt -#41;; each file checked before any session or request; bad image exits 2&lt;br/&gt;&lt;small&gt;cmd/gohome.checkImageFlags&lt;/small&gt;&quot;]
-  hl_image_jsonl[&quot;user_message images field: each file checked; a bad one skips the message with a warning&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.userInput&lt;/small&gt;&quot;]
+  hl_image_flag[&quot;--image: needs --prompt #40;not --prompt -#41;; each file checked and prepared #40;decoded once#41; before any session or request; bad image exits 2&lt;br/&gt;&lt;small&gt;cmd/gohome.checkImageFlags&lt;/small&gt;&quot;]
+  hl_image_jsonl[&quot;user_message images field: each file checked and prepared #40;decoded once#41;; a bad one skips the message with a warning&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.userInput&lt;/small&gt;&quot;]
   hl_exit[&quot;Exit code: interrupted, error, some calls refused, or ok&lt;br/&gt;&lt;small&gt;cmd/gohome.headlessExitCode&lt;/small&gt;&quot;]
   st_split__from[&quot;Startup: --prompt set? -#gt;&quot;]
   click st_split__from &quot;#area-startup&quot;
@@ -1129,7 +1132,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_mode --&gt;|yes| hl_jsonl
   hl_mode --&gt;|no| hl_single
   hl_single --&gt;|--image| hl_image_flag
-  r_attach__to[&quot;-#gt; Agent loop: Message text has image paths, or the input has images: each is processed and attached; a failure shows a notice and the message still sends&quot;]
+  r_attach__to[&quot;-#gt; Agent loop: Message text has image paths, or the input has prepared images: each is processed #40;a prepared one is only saved#41; and attached; a failure shows a notice and the message still sends&quot;]
   click r_attach__to &quot;#area-agent_loop&quot;
   class r_attach__to ext
   hl_image_flag --&gt;|ok| r_attach__to
@@ -1538,7 +1541,7 @@ Cancelled
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-r_compact"><h2>Compact (spinner: Compacting · &lt;elapsed&gt;): summarize older messages, keep the first 2 and last 4; the request is retried like a reply, with retry notices</h2>
+<section id="screen-r_compact"><h2>Compact (spinner: Compacting · &lt;elapsed&gt;): summarize older messages, keep the first 2 and last 4; the request is retried like a reply, with retry notices (spinner: Retrying compaction (n/max) in &lt;time&gt;, then Compacting (retry n/max))</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).compact</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
@@ -1586,7 +1589,7 @@ Cancelled
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-d_denied"><h2>Plain deny: result 'denied by user'; the run ends after this batch</h2>
+<section id="screen-d_denied"><h2>Plain deny: result 'denied by user'; later calls of this message are skipped and the run ends after it</h2>
 <p>Tool dispatch · <code>internal/agent.(*Agent).dispatchTool</code> · <a href="#area-tool_dispatch">back to Tool dispatch</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
@@ -1877,7 +1880,7 @@ Cancelled
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
-<section id="screen-s_skipped"><h2>Call never started (steered, denied at approval, or cancelled while waiting): – skipped with a reason</h2>
+<section id="screen-s_skipped"><h2>Call never started (steered, denied at approval, skipped after an earlier denied call, or cancelled while waiting): – skipped with a reason</h2>
 <p>Subagents · <code>internal/tui.skipReason</code> · <a href="#area-subagents">back to Subagents</a></p>
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ Review guard whitelist …  +1 more  Subagent sessions (1) 
 <span style="color:#f5f543">! [main-sub-2] is running</span>

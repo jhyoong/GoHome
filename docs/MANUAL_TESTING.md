@@ -107,7 +107,7 @@ Set-Clipboard ("echo a" + [char]27 + "b tail")
 | W4 | Paste the ESC text from the PowerShell command. | The editor drops only the ESC and keeps the next character: `echo ab tail`. No raw escape reaches the terminal and the screen is not corrupted. | |
 | W5 | Type a few words, then press Ctrl+Backspace. | Help does not open. Checked by the user on 2026-12-11 in Windows PowerShell: Ctrl+Backspace and Backspace do not open help. No change needed. | Done 2026-12-11 |
 | W6 | Paste the four test strings. Do G1 to G5 below. | Same as G1 to G5. | |
-| W7 | Ask gohome to `edit` or `write` a file that another program holds open (for example open in an editor, or being scanned). | The change succeeds. The write retries the rename for up to about 500 ms. | |
+| W7 | Ask gohome to `edit` or `write` a file that another program holds open (for example open in an editor, or being scanned). | The change succeeds. The write retries the rename for up to about 500 ms, then writes the file in place. | |
 | W8 | Set `$env:EDITOR` to a program path with spaces, for example `C:\Program Files\Notepad++\notepad++.exe`. Press Ctrl+G, then run `/config`. | The editor opens in both cases. | |
 | W9 | In PowerShell run `gohome --cwd <dir>`, then `gohome --session <id>` and `gohome --session <file name without .jsonl>`. | gohome starts in `<dir>`. Both session forms resume the session. | |
 
