@@ -123,7 +123,7 @@ The skill list is a new section of the system prompt (ADR-019), named `skills`.
 - Suggested text (the builder may adjust the wording):
 
 ```
-Skills hold instructions for specific kinds of tasks. When a task matches a skill's description, call the skill tool with the skill's name before you start, and follow the instructions it returns.
+Skills hold instructions for specific kinds of tasks. When a task matches a skill's description, call the skill tool with the skill's name before you start, and follow the instructions it returns. If a skill's text is already in the conversation, follow it without loading it again.
 
 <available_skills>
 <skill><name>release-notes</name><description>Writes release notes from the git log. Use when ...</description></skill>
