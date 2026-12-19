@@ -90,14 +90,14 @@ func (s *Set) Load(name string) (string, error) {
 	}
 	fi, err := os.Stat(sk.Path)
 	if err != nil {
-		return "", fmt.Errorf("skill %s: cannot read %s: %w", name, sk.Path, err)
+		return "", fmt.Errorf("skill %s: cannot read SKILL.md: %s", name, printable(err.Error()))
 	}
 	if fi.Size() > MaxBodyBytes {
-		return "", fmt.Errorf("skill %s: %s is too large (%d bytes, the limit is %d)", name, sk.Path, fi.Size(), MaxBodyBytes)
+		return "", fmt.Errorf("skill %s: %s is too large (%d bytes, the limit is %d)", name, printable(sk.Path), fi.Size(), MaxBodyBytes)
 	}
 	data, err := os.ReadFile(sk.Path)
 	if err != nil {
-		return "", fmt.Errorf("skill %s: cannot read %s: %w", name, sk.Path, err)
+		return "", fmt.Errorf("skill %s: cannot read SKILL.md: %s", name, printable(err.Error()))
 	}
 
 	dir := html.EscapeString(sk.Dir)
@@ -208,10 +208,10 @@ func (s *Set) Describe(enabled bool) string {
 	var b strings.Builder
 	var folders []string
 	if s.projectDir != "" {
-		folders = append(folders, s.projectDir+" (project)")
+		folders = append(folders, printable(s.projectDir)+" (project)")
 	}
 	if s.userDir != "" {
-		folders = append(folders, s.userDir+" (user)")
+		folders = append(folders, printable(s.userDir)+" (user)")
 	}
 	b.WriteString("Folders: " + strings.Join(folders, ", ") + "\n\n")
 	if len(s.Skills) == 0 {
@@ -225,7 +225,7 @@ func (s *Set) Describe(enabled bool) string {
 		case !sk.Listed:
 			state = "left out (list size cap)"
 		}
-		b.WriteString(sk.Name + "  " + string(sk.Source) + "  " + sk.Path + "  " + state + "\n")
+		b.WriteString(sk.Name + "  " + string(sk.Source) + "  " + printable(sk.Path) + "  " + state + "\n")
 	}
 	if len(s.Warnings) > 0 {
 		b.WriteString("\nWarnings:\n" + strings.Join(s.Warnings, "\n") + "\n")

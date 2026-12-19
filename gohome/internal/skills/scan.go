@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -62,7 +63,7 @@ func (s *Set) scanDir(dir string, source Source, seen map[string]bool) []Skill {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
-			s.Warnings = append(s.Warnings, fmt.Sprintf("skills folder %s: %v", dir, err))
+			s.Warnings = append(s.Warnings, "skills folder "+printable(dir)+": "+printable(err.Error()))
 		}
 		return nil
 	}
@@ -142,7 +143,19 @@ func (s *Set) parse(folder, real, folderName string, source Source) (Skill, bool
 }
 
 func (s *Set) warn(path, reason string) {
-	s.Warnings = append(s.Warnings, "skill "+path+": "+reason)
+	s.Warnings = append(s.Warnings, "skill "+printable(path)+": "+printable(reason))
+}
+
+// printable returns s when every character in it can be shown as is, and s
+// quoted otherwise. Paths come from the file system, and a folder name in a
+// cloned repo can hold terminal escape codes.
+func printable(s string) string {
+	for _, r := range s {
+		if !unicode.IsPrint(r) {
+			return strconv.Quote(s)
+		}
+	}
+	return s
 }
 
 // frontmatter returns the text between the opening --- on line 1 and the

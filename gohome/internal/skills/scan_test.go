@@ -315,3 +315,30 @@ func TestNilSet(t *testing.T) {
 		t.Error("nil Enabled not empty")
 	}
 }
+
+// TestScan_NoControlCharsInText checks that a folder name holding terminal
+// escape codes never reaches a warning or the /skills view raw.
+func TestScan_NoControlCharsInText(t *testing.T) {
+	proj := t.TempDir()
+	bad := "bad\x1b]0;PWNED\x07"
+	if err := os.MkdirAll(filepath.Join(proj, bad), 0o755); err != nil {
+		t.Skip("file system refuses the name:", err)
+	}
+	writeSkill(t, proj, bad, skillFile("name: bad", "description: d")) // loads, with a folder name warning
+	writeSkill(t, proj, bad+"2", skillFile("name: x2"))                // skipped: no description
+	s := Scan(proj, "", nil)
+	if len(s.Warnings) < 2 {
+		t.Fatalf("warnings %q, want at least 2", s.Warnings)
+	}
+	for _, text := range append(s.Warnings, s.Describe(true)) {
+		if strings.ContainsAny(text, "\x1b\x07") {
+			t.Errorf("raw control character in %q", text)
+		}
+	}
+	if err := os.Remove(filepath.Join(proj, bad, "SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Load("bad"); err == nil || strings.ContainsAny(err.Error(), "\x1b\x07") {
+		t.Errorf("Load error = %q, want one with no raw control character", err)
+	}
+}
