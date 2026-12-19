@@ -706,3 +706,36 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Size limits can assume room for a 128k window: for example, a fixed budget for a skill list or for text kept after compaction.
 - Users with smaller models may see frequent compaction or features that do not fit.
+
+---
+
+## ADR-026: Skills are read from `.agents/skills` and loaded with a `skill` tool or `/<skill-name>`
+
+- Date: 2026-12-19
+- Status: Implemented (branch `feat/skill-loading`)
+- Design: `docs/reviews/2026-12-19-skill-loading-design.md`
+- Adds a `skills` section to the system prompt order of ADR-019, and an exception to the headless deny-by-default of ADR-008 for the `skill` tool.
+
+### Context
+
+- gohome had no way to give the model reusable instructions for a kind of task.
+- Other coding agents read Agent Skills: a folder with a `SKILL.md` file holding a name, a description and instructions. Four of five common harnesses read `.agents/skills`, use the frontmatter `name`, list name and description up front, and load the body with a tool.
+
+### Decision
+
+- gohome reads `<cwd>/.agents/skills/<name>/SKILL.md` and `~/.agents/skills/<name>/SKILL.md`, once at startup, one level deep, following symlinks. It does not read `.claude/skills` or other harnesses' folders, and does not search parent folders. A project skill wins a name clash with a user skill.
+- Frontmatter is YAML (`go.yaml.in/yaml/v3`). `name` defaults to the folder name and must follow the Agent Skills naming rule. `description` is required and cut at 1,024 characters. Other keys, `allowed-tools` included, are ignored. A skill that breaks a rule is skipped with a warning.
+- The system prompt gets a `skills` section, after `environment` and before `append`, listing name and description. The entries are capped at 8,000 characters; skills past the cap stay loadable.
+- A `skill` tool returns the `SKILL.md` body, the skill folder and up to 20 file paths. It reads the file again on each call and refuses a file over 100 KiB. It is registered only when an enabled skill exists. Subagents get the list and the tool.
+- The guard allows the `skill` tool in every mode, headless included, right after the config-write check. Writes to both skill folders always prompt, like `.gohome`. `SetConfigDirs` resolves each folder like a write target, so a folder that does not exist yet still matches under a symlinked parent.
+- A user message whose first word is `/<skill-name>` gets the skill text as a marked block before the typed text (`agent.addUserMessage`), for new messages, steers and headless prompts. A skill that cannot be loaded gives a notice and the message is sent as typed. Built-in commands win.
+- `/skills` shows the skills found, their source and state, and the scan warnings. A resumed session shows a skill block as one line.
+- Settings: `skills.enabled` (default `true`), `skills.reattachOnCompact` (default `false`), `skills.disabled` (list). With re-attach on, compaction adds the skills loaded in the summarized messages to the summary message: the latest copy of each, most recent first, 5,000 tokens per skill and 25,000 in total, skipping skills still in the kept messages.
+
+### Consequences
+
+- A skill written for another harness that uses `.agents/skills` works in gohome without changes. Skills in `.claude/skills` need a symlink.
+- Every request carries the skills list, about 50 to 100 tokens per skill.
+- Adding a skill or changing its name or description needs a restart. An edited body applies at once.
+- With re-attach off, a skill summarized away is gone until the model loads it again.
+- The binary grows by about 341 KB for the YAML library.

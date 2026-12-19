@@ -243,7 +243,7 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 
 **`systemPrompt` fields** (all optional):
 
-The system prompt is built from five sections, in this order: `identity`, `tools`, `style`, `environment`, `append`. Sections are separated by a blank line.
+The system prompt is built from these sections, in this order: `identity`, `tools`, `style`, `environment`, `skills`, `append`. Sections are separated by a blank line. The `skills` section lists the skills found at startup and has no field here; see [Skills](#skills).
 
 | Field | Default | Description |
 |---|---|---|
@@ -455,6 +455,8 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 | `/auto` | Toggles auto mode (an LLM classifier approves safe tool calls). Turning it on turns yolo off |
 | `/tokens` | Opens token usage detail overlay |
 | `/systemprompt` | Shows the system prompt sent to the model, with each section marked default, custom or removed |
+| `/skills` | Lists the skills found, where each came from, whether it is listed, left out or disabled, and the scan warnings. See [Skills](#skills) |
+| `/<skill-name> [text]` | Loads that skill into the message. See [Skills](#skills) |
 | `/compact` | Summarize older messages now (only when no run is active) |
 | `/quit` | Exits the process |
 | `/cancel` | Cancels the current LLM turn, clears pending message queue |
@@ -478,10 +480,12 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
   sessions/              # JSONL session transcripts and image copies, grouped by project
   clipboard/             # images pasted with Ctrl+V / Alt+V; deleted after 24 hours
   logs/                  # structured log files (one per day)
+~/.agents/skills/        # user skills (one folder per skill, each with a SKILL.md)
 ./.gohome/               # project-level overrides (in the working directory)
   settings.json          # project model config overrides
   whitelist.json         # project whitelist; "Allow always" entries land here
   denylist.json          # project shell denylist (optional)
+./.agents/skills/        # project skills
 ```
 
 ---
@@ -500,11 +504,11 @@ Inside a subagent, **Deny and stop** ends only that subagent. The parent gets th
 
 The suggested pattern for **Allow always** is the exact full command (ending in `$`) for `sudo` commands, interpreters, wrappers, destructive commands, `python` without `-m`, and one-word commands. Otherwise it is the first two words, for example `^git status`. Leading `NAME=value` words are kept in front, for example `^GOFLAGS=-x go test`. For `npm`, `pnpm` and `yarn run <script>`, and for `python -m <module>`, it is three words. No pattern is suggested when the command has a shell operator or a control character, or when the suggested rule would be refused. You can edit the pattern with `e`.
 
-`write` and `edit` calls to a file under `~/.gohome` or `./.gohome` (symlinks are resolved) always prompt, even when `write` or `edit` is whitelisted. There is no **Allow always** for them, so the model cannot change its own whitelist or settings. In headless mode they are refused, unless `--approve=ask` passes them to the caller.
+`write` and `edit` calls to a file under `~/.gohome`, `./.gohome`, `~/.agents/skills` or `./.agents/skills` (symlinks are resolved) always prompt, even when `write` or `edit` is whitelisted. There is no **Allow always** for them, so the model cannot change its own whitelist, settings or skills. In headless mode they are refused, unless `--approve=ask` passes them to the caller.
 
 `/yolo` skips all approval prompts without writing whitelist entries. For `sudo` commands, yolo still opens the password dialog (password only, no approval menu). Writes to gohome config files still prompt in yolo mode.
 
-`/auto`, `Shift+Tab` or `--auto` sends each tool call that is not denylisted or whitelisted to a classifier: one extra LLM request that answers "safe" or "dangerous". Safe calls run with no prompt. Dangerous calls show the normal approval prompt with a `Classifier:` line below the command giving the reason. These prompts offer no suggested "Allow always" pattern, because a broad pattern such as `rm*` would skip the classifier for every matching call; press `e` to type one. The verdict is matched without regard to case or surrounding spaces, so `"Safe"` counts as safe. If you turn auto mode off while a classifier call is running, its verdict is ignored and the call goes to the normal approval prompt. If you turn on yolo instead, the call runs without a prompt. If the classifier fails (error, timeout, or a reply it cannot read), the call goes to the prompt with a `Classifier failed:` line; it is never allowed by default. The line names the classifier model as `<config name> (<server model>)`, for example `local-openai (Studio-General)`. A timeout names `autoMode.timeoutMs`; other failures say how long the classifier ran. `read` and `subagent` skip the classifier. `web_search` and `web_fetch` go to the classifier, because a query or URL can carry data out of the machine. Auto and yolo cannot both be on. The classifier uses the active model unless `autoMode.model` is set (see the `autoMode` settings under [Quickstart](#1-create-gohomesettingsjson)). Classifier tokens are not counted in `/tokens`. In headless mode, use `--approve=auto` instead of `--auto`.
+`/auto`, `Shift+Tab` or `--auto` sends each tool call that is not denylisted or whitelisted to a classifier: one extra LLM request that answers "safe" or "dangerous". Safe calls run with no prompt. Dangerous calls show the normal approval prompt with a `Classifier:` line below the command giving the reason. These prompts offer no suggested "Allow always" pattern, because a broad pattern such as `rm*` would skip the classifier for every matching call; press `e` to type one. The verdict is matched without regard to case or surrounding spaces, so `"Safe"` counts as safe. If you turn auto mode off while a classifier call is running, its verdict is ignored and the call goes to the normal approval prompt. If you turn on yolo instead, the call runs without a prompt. If the classifier fails (error, timeout, or a reply it cannot read), the call goes to the prompt with a `Classifier failed:` line; it is never allowed by default. The line names the classifier model as `<config name> (<server model>)`, for example `local-openai (Studio-General)`. A timeout names `autoMode.timeoutMs`; other failures say how long the classifier ran. `read` and `subagent` skip the classifier, and `skill` is always allowed in every mode. `web_search` and `web_fetch` go to the classifier, because a query or URL can carry data out of the machine. Auto and yolo cannot both be on. The classifier uses the active model unless `autoMode.model` is set (see the `autoMode` settings under [Quickstart](#1-create-gohomesettingsjson)). Classifier tokens are not counted in `/tokens`. In headless mode, use `--approve=auto` instead of `--auto`.
 
 ### Whitelist file format
 
@@ -642,6 +646,61 @@ The strip at the top is hidden until a subagent call is waiting or a subagent se
 While a subagent runs, a message typed in its view steers that subagent: it reads the message after its current tool call or turn. A message typed in the main view goes to the main session: the running subagent finishes, the remaining tool calls of that model reply are not run, and the model reads your message and decides whether to call them again. Once a subagent finishes, its view is read-only. Cancel always stops the main run. Resuming a session also loads its subagent sessions as read-only views.
 
 If the user chooses **Deny and stop** inside a subagent, the parent gets a normal tool result with the denied call and the subagent's last reply, and the parent continues. If the subagent ends with an error, the parent gets an error tool result with the error and the subagent's last reply. The reply in the result is cut at 50,000 bytes, with a note that the subagent can be resumed for the rest. The denied call and the error text are cut at 2,000 bytes. Every subagent result ends with the subagent ID and a hint on how to resume it. The `subagent` tool takes an optional `resume_id`: with it, `task` is a new message for that earlier subagent of the current session, and the subagent continues from its saved history. The ID is in the tool result and in the subagent's view, not on the main view line.
+
+---
+
+## Skills
+
+A skill is a folder with a `SKILL.md` file that holds instructions for one kind of task, in the [Agent Skills](https://agentskills.io/specification) format that other coding agents also read. The model sees a short list of skills and loads the full text of a skill only when a task needs it.
+
+**Where gohome looks** (one level deep, read once at startup):
+
+| Source | Folder |
+|---|---|
+| Project | `./.agents/skills/<name>/SKILL.md` (the folder `gohome` starts in; parent folders are not searched) |
+| User | `~/.agents/skills/<name>/SKILL.md` |
+
+Symlinked skill folders are followed. Hidden folders are skipped. When a project skill and a user skill have the same name, the project skill is used. gohome does not read `.claude/skills` or other agents' own folders; symlink a skill into `.agents/skills` to share it.
+
+**`SKILL.md` format:**
+
+```markdown
+---
+name: release-notes
+description: Writes release notes from the git log. Use when preparing a release or updating CHANGELOG.md.
+---
+
+Instructions for the model...
+```
+
+- The file must start with a `---` line, and the frontmatter must end with another `---` line.
+- `name` is optional and defaults to the folder name. It must be 1 to 64 lowercase letters, digits and single hyphens, with no hyphen at the start or end. A name that differs from the folder name loads, with a warning.
+- `description` is required. It says what the skill does and when to use it. It is cut at 1,024 characters.
+- `license`, `compatibility`, `metadata`, `allowed-tools` and any other keys are accepted and ignored. Skills cannot pre-approve tools.
+- A skill with no description, a bad name or frontmatter that does not parse is skipped. Startup shows a notice for each skipped skill (on stderr in headless mode).
+
+**How skills are used:**
+
+- The system prompt holds a `skills` section with the name and description of each skill, between the `environment` and `append` sections. The list is capped at 8,000 characters; skills past the cap are left out of the list (with a startup notice) but can still be loaded.
+- The model loads a skill with the `skill` tool. It returns the body of `SKILL.md`, the skill's folder and up to 20 file paths in the folder. Paths in a skill are relative to its folder; the model reads them with `read` and runs scripts with `shell`, which go through the usual approval rules. A `SKILL.md` over 100 KiB is refused.
+- You can load a skill yourself by starting a message with `/<skill-name>`, for example `/release-notes v1.2.0`. The skill text is added before your message. This also works in a steer, in a subagent's view and in headless `--prompt` runs. A built-in command with the same name wins.
+- Subagents get the same list and the `skill` tool.
+- An edited `SKILL.md` body applies the next time the skill is loaded. A new skill or a changed name or description needs a restart.
+- `/skills` lists the skills found, where each came from, whether it is listed, left out by the size cap or disabled, and every scan warning.
+
+**Approval:** the `skill` tool runs in every mode without a prompt, because it can only return the text of a skill found at startup. `write` and `edit` calls to a file under `./.agents/skills` or `~/.agents/skills` always prompt, like files under `.gohome`, because a skill the model writes would steer later sessions.
+
+**Compaction:** compaction summarizes the older messages, and a skill loaded there becomes part of the summary. By default the model loads the skill again when it needs it. With `skills.reattachOnCompact` set to `true`, the skills loaded in the summarized messages are added to the summary message instead: up to 5,000 tokens per skill and 25,000 in total, most recently loaded first.
+
+**Skills settings (`skills`):**
+
+| Field | Default | Description |
+|---|---|---|
+| `enabled` | `true` | `false` turns off scanning, the skills list, the `skill` tool and `/<skill-name>` |
+| `reattachOnCompact` | `false` | Add the skills loaded in the summarized messages to the compaction summary |
+| `disabled` | `[]` | Names of skills to treat as not found. `/skills` shows them as disabled |
+
+A project `skills` block overrides only the fields it sets; a project `disabled` list replaces the global one. Changes need a restart.
 
 ---
 
