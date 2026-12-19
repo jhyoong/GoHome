@@ -19,6 +19,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
+	"github.com/jhyoong/GoHome/gohome/internal/skills"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -293,5 +294,26 @@ func TestImageFlagRepeats(t *testing.T) {
 	}
 	if f.DefValue != "" {
 		t.Errorf("default = %q, want none shown in -h", f.DefValue)
+	}
+}
+
+// TestRunHeadlessSkillWarnings checks that skill scan warnings go to stderr.
+func TestRunHeadlessSkillWarnings(t *testing.T) {
+	dir := t.TempDir()
+	skillDir := filepath.Join(dir, "skills", "broken")
+	if err := os.MkdirAll(skillDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte("---\nname: broken\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := headlessApp(t, dir, &llmtest.Client{Events: []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
+	}})
+	a.skills = skills.Scan(filepath.Join(dir, "skills"), "", nil)
+	var stdout, stderr bytes.Buffer
+	runHeadless(headlessRun{prompt: "hi", app: a, stdin: strings.NewReader(""), stdout: &stdout, stderr: &stderr})
+	if want := "gohome: skill " + filepath.Join(skillDir, "SKILL.md") + ": no description, skipped\n"; !strings.Contains(stderr.String(), want) {
+		t.Errorf("stderr = %q, want it to contain %q", stderr.String(), want)
 	}
 }

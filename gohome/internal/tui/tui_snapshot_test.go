@@ -286,7 +286,7 @@ func TestSnapshots(t *testing.T) {
 	snap("with_systemprompt_overlay", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.SetSlashCallbacks(tui.SlashCallbacks{SystemPrompt: func() string {
-			return sysprompt.Describe(nil, "Working directory: /work/proj (shell commands already run here; do not cd to it)\nPlatform: linux\nShell: /bin/sh")
+			return sysprompt.Describe(nil, "Working directory: /work/proj (shell commands already run here; do not cd to it)\nPlatform: linux\nShell: /bin/sh", sysprompt.Skills{State: "none found"})
 		}})
 		return apply(apply(m, tuitest.Text("/systemprompt")), tea.KeyPressMsg{Code: tea.KeyEnter})
 	})

@@ -16,6 +16,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/skills"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
@@ -47,6 +48,10 @@ type app struct {
 	// repair is set when the global settings file is broken: it was backed
 	// up, and the wizard repairs it.
 	repair *tui.WizardRepair
+
+	// skills holds the skills found at startup; nil when skills.enabled is
+	// false.
+	skills *skills.Set
 
 	wl       *guard.Whitelist
 	dl       *guard.Denylist
@@ -97,6 +102,7 @@ func newApp(o appOptions) (*app, error) {
 		slog.Warn("project settings skipped", "err", plan.ProjectErr)
 	}
 	a.settings = plan.Settings.WithDefaults()
+	a.skills = scanSkills(a.settings, o.cwd, o.userHome)
 	if plan.Repair {
 		backup, err := config.Backup(globalPath, time.Now())
 		if err != nil {
@@ -342,11 +348,28 @@ func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelCo
 }
 
 // systemPrompt returns the system prompt for settings s with the
-// environment block for cwd, and its display text (/systemprompt and
-// --show-system-prompt).
-func systemPrompt(s config.Settings, cwd string) (sysprompt.Prompt, string) {
+// environment block for cwd and the skills list of set, and its display text
+// (/systemprompt and --show-system-prompt). A nil set means skills are off.
+func systemPrompt(s config.Settings, cwd string, set *skills.Set) (sysprompt.Prompt, string) {
 	env := agent.EnvBlock(cwd)
-	return sysprompt.Build(s.SystemPrompt, env), sysprompt.Describe(s.SystemPrompt, env)
+	sk := sysprompt.Skills{State: "off"}
+	if set != nil {
+		sk.Text = set.ListText()
+		sk.State = "none found"
+		if n := len(set.Enabled()); n > 0 {
+			sk.State = fmt.Sprintf("%d found", n)
+		}
+	}
+	return sysprompt.Build(s.SystemPrompt, env, sk), sysprompt.Describe(s.SystemPrompt, env, sk)
+}
+
+// scanSkills finds the skills in the project and user .agents/skills
+// folders. It returns nil when skills.enabled is false.
+func scanSkills(s config.Settings, cwd, userHome string) *skills.Set {
+	if !s.SkillsEnabled() {
+		return nil
+	}
+	return skills.Scan(filepath.Join(cwd, ".agents", "skills"), filepath.Join(userHome, ".agents", "skills"), s.SkillsDisabled())
 }
 
 // compactConfig builds the agent's auto-compaction settings from s, which
@@ -366,7 +389,7 @@ func compactConfig(s config.Settings) agent.CompactConfig {
 // newAgent builds the agent for frontend fe and guard g, with the subagent
 // tool registered. state holds the session and the active model.
 func (a *app) newAgent(fe agent.Frontend, g *guard.Guard, state *agent.SessionState) *agent.Agent {
-	prompt, _ := systemPrompt(a.settings, a.cwd)
+	prompt, _ := systemPrompt(a.settings, a.cwd, a.skills)
 	ag := &agent.Agent{
 		Tools:      a.registry,
 		Guard:      g,

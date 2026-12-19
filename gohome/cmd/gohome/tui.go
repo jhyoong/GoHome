@@ -41,6 +41,11 @@ func runTUI(a *app, yolo, auto bool) int {
 	for _, w := range a.wl.Warnings() {
 		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: w})
 	}
+	if a.skills != nil {
+		for _, w := range a.skills.Warnings {
+			m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: w})
+		}
+	}
 	if a.projectErr != nil {
 		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: fmt.Sprintf("Project settings skipped for this run: %v. The file was not changed. Fix it and restart gohome.", a.projectErr)})
 	}
@@ -104,7 +109,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	ag := a.newAgent(fe, g, state)
 	// The agent prompt is built once at startup (or after the setup
 	// wizard), so /systemprompt shows the same settings.
-	_, promptView := systemPrompt(settings, a.cwd)
+	_, promptView := systemPrompt(settings, a.cwd, a.skills)
 	loop := &inputLoop{a: ag, fe: fe}
 
 	m.SetSlashCallbacks(tui.SlashCallbacks{
@@ -182,7 +187,7 @@ func runTUI(a *app, yolo, auto bool) int {
 			settings = reloaded.WithDefaults()
 			m.SetSettings(settings)
 			// No turn has run yet, so the new prompt and theme apply now.
-			ag.Prompt, promptView = systemPrompt(settings, a.cwd)
+			ag.Prompt, promptView = systemPrompt(settings, a.cwd, a.skills)
 			m.SetTheme(settings.Theme)
 			if a.repair != nil {
 				repairSaved = true

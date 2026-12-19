@@ -145,6 +145,11 @@ func runHeadless(r headlessRun) int {
 	for _, w := range r.wl.Warnings() {
 		_, _ = fmt.Fprintf(r.stderr, "gohome: %s\n", w)
 	}
+	if r.skills != nil {
+		for _, w := range r.skills.Warnings {
+			_, _ = fmt.Fprintf(r.stderr, "gohome: %s\n", w)
+		}
+	}
 
 	opts := headless.Options{Policy: r.policy, SudoPassword: r.sudoPassword, Stderr: r.stderr}
 	if r.silent {
