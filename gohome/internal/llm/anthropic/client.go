@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"iter"
 	"net/http"
 	"time"
 
@@ -85,6 +86,6 @@ func (c *Client) Stream(ctx context.Context, req common.Request) (<-chan common.
 }
 
 // pumpEvents reads the Anthropic SSE stream from body and translates it.
-func pumpEvents(ctx context.Context, body io.Reader) <-chan common.StreamEvent {
-	return translateEvents(ctx, common.SSEFrames(body))
+func pumpEvents(body io.Reader) iter.Seq[common.StreamEvent] {
+	return translateEvents(common.SSEFrames(body))
 }

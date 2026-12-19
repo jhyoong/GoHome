@@ -19,7 +19,7 @@ func ev(event, data string) common.SSEFrame {
 
 // translate runs frames through translateEvents and returns all the events.
 func translate(frames ...common.SSEFrame) []common.StreamEvent {
-	return collectEvents(translateEvents(context.Background(), slices.Values(frames)))
+	return slices.Collect(translateEvents(slices.Values(frames)))
 }
 
 // turnDone returns the EventTurnDone in events. It fails the test on any
@@ -58,12 +58,20 @@ func chanFrames(ctx context.Context, ch <-chan common.SSEFrame) iter.Seq[common.
 	}
 }
 
-func collectEvents(ch <-chan common.StreamEvent) []common.StreamEvent {
-	var events []common.StreamEvent
-	for e := range ch {
-		events = append(events, e)
+// collectOpen collects the events of a translator whose frames stay open
+// after the reply, like a body a proxy keeps open. It fails the test when
+// the events do not end within 2 seconds.
+func collectOpen(t *testing.T, seq iter.Seq[common.StreamEvent]) []common.StreamEvent {
+	t.Helper()
+	done := make(chan []common.StreamEvent, 1)
+	go func() { done <- slices.Collect(seq) }()
+	select {
+	case events := <-done:
+		return events
+	case <-time.After(2 * time.Second):
+		t.Fatal("events still open after the reply ended")
+		return nil
 	}
-	return events
 }
 
 func TestTranslateEvents_TextDeltas(t *testing.T) {
@@ -139,34 +147,7 @@ func TestTranslateEvents_ToolUseAccumulation(t *testing.T) {
 	}
 }
 
-// TestTranslateEvents_CtxCancellationNoLeak verifies that cancelling the context
-// causes the output channel to close promptly without hanging.
-func TestTranslateEvents_CtxCancellationNoLeak(t *testing.T) {
-	// Use a buffered frames channel; leave it open so the goroutine would
-	// otherwise block waiting for more frames.
-	framesCh := make(chan common.SSEFrame, 8)
-
-	// Send two text_delta frames that each produce exactly one StreamEvent.
-	framesCh <- common.SSEFrame{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"A"}}`}
-	framesCh <- common.SSEFrame{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"B"}}`}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	out := translateEvents(ctx, chanFrames(ctx, framesCh))
-
-	// Drain the two events produced by the two frames.
-	<-out
-	<-out
-
-	// Now cancel. The goroutine is blocked reading the next frame.
-	cancel()
-
-	// Drain whatever remains until the channel closes.
-	for range out {
-	}
-	// Reaching here means the goroutine exited — no leak.
-}
-
-// TestTranslateEvents_ReturnsAtMessageStop verifies that the channel closes
+// TestTranslateEvents_ReturnsAtMessageStop verifies that the events end
 // at message_stop, even when the body stays open (for example behind a
 // proxy that keeps the response open).
 func TestTranslateEvents_ReturnsAtMessageStop(t *testing.T) {
@@ -176,22 +157,7 @@ func TestTranslateEvents_ReturnsAtMessageStop(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	out := translateEvents(ctx, chanFrames(ctx, framesCh))
-
-	var events []common.StreamEvent
-	timeout := time.After(2 * time.Second)
-	for done := false; !done; {
-		select {
-		case e, ok := <-out:
-			if !ok {
-				done = true
-				break
-			}
-			events = append(events, e)
-		case <-timeout:
-			t.Fatalf("channel still open after message_stop; events so far: %+v", events)
-		}
-	}
+	events := collectOpen(t, translateEvents(chanFrames(ctx, framesCh)))
 	if len(events) != 2 || events[1].Kind != common.EventTurnDone {
 		t.Errorf("events = %+v, want a text delta and EventTurnDone", events)
 	}

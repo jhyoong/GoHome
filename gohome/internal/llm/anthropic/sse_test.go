@@ -1,10 +1,10 @@
 package anthropic
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -14,7 +14,7 @@ import (
 
 func TestPumpEvents_CRLF(t *testing.T) {
 	in := "event: message_stop\r\ndata: {\"type\":\"message_stop\"}\r\n\r\n"
-	events := collectEvents(pumpEvents(context.Background(), strings.NewReader(in)))
+	events := slices.Collect(pumpEvents(strings.NewReader(in)))
 	if len(events) != 1 || events[0].Kind != common.EventTurnDone {
 		t.Fatalf("got %+v, want one EventTurnDone", events)
 	}
@@ -28,7 +28,7 @@ func TestPumpEvents_ReadErrorKeepsType(t *testing.T) {
 		strings.NewReader("event: ping\ndata: {}\n\n"),
 		iotest.ErrReader(idle),
 	)
-	events := collectEvents(pumpEvents(context.Background(), body))
+	events := slices.Collect(pumpEvents(body))
 	if len(events) != 1 || events[0].Kind != common.EventError {
 		t.Fatalf("got %+v, want one EventError", events)
 	}

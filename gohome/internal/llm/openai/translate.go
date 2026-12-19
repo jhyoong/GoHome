@@ -1,7 +1,6 @@
 package openai
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -93,10 +92,9 @@ type toolState struct {
 	argsBuf []byte
 }
 
-// translateEvents reads OpenAI SSE frames and converts them to
-// common.StreamEvent values. Frames are read in the goroutine that sends the
-// events. Frames with no data are skipped, and the [DONE] sentinel ends the
-// stream.
+// translateEvents returns the common.StreamEvent values of OpenAI SSE
+// frames. A frame is read only when the next event is asked for. Frames with
+// no data are skipped, and the [DONE] sentinel ends the stream.
 //
 // Text delta handling:
 //
@@ -119,11 +117,8 @@ type toolState struct {
 //	a usage chunk was received. Once a finish_reason and a usage count
 //	in that chunk or a later one are in, the turn ends without waiting
 //	for [DONE], so a body that stays open does not hang the stream.
-func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-chan common.StreamEvent {
-	ch := make(chan common.StreamEvent, 16)
-
-	go func() {
-		defer close(ch)
+func translateEvents(frames iter.Seq[common.SSEFrame]) iter.Seq[common.StreamEvent] {
+	return func(send func(common.StreamEvent) bool) {
 
 		// keyed by tool_call index
 		tools := map[int]*toolState{}
@@ -134,15 +129,6 @@ func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-ch
 		var stopReason string
 		var usage *common.Usage
 		inReasoning := false
-
-		send := func(e common.StreamEvent) bool {
-			select {
-			case ch <- e:
-				return true
-			case <-ctx.Done():
-				return false
-			}
-		}
 
 		// finishReasoning emits EventThinkingDone if still in reasoning phase.
 		finishReasoning := func() bool {
@@ -182,10 +168,6 @@ func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-ch
 		}
 
 		for frame := range frames {
-			if ctx.Err() != nil {
-				return
-			}
-
 			// Read error. It keeps its type, so callers can match causes
 			// such as common.ErrStreamIdle.
 			if frame.Err != nil {
@@ -306,7 +288,7 @@ func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-ch
 			// The reply is complete once it has a finish_reason and a usage
 			// count from that chunk or a later one (gohome always asks for
 			// usage). Stop reading, so a body that stays open without [DONE]
-			// does not keep the channel open. A count from before the
+			// does not keep the stream open. A count from before the
 			// finish_reason may not be the final one.
 			if stopReason != "" && c.Usage != nil {
 				turnDone()
@@ -316,16 +298,12 @@ func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-ch
 
 		// The stream ended without [DONE]. It counts as complete only if a
 		// finish_reason was received; otherwise the stream was cut off and
-		// any tool call arguments may be truncated.
-		if ctx.Err() != nil {
-			return
-		}
+		// any tool call arguments may be truncated. After a cancel, the
+		// caller does not pass the error on.
 		if stopReason == "" {
 			send(common.StreamEvent{Kind: common.EventError, Err: common.ErrStreamEndedEarly})
 			return
 		}
 		turnDone()
-	}()
-
-	return ch
+	}
 }

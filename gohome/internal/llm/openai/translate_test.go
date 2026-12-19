@@ -21,7 +21,7 @@ func translate(data ...string) []common.StreamEvent {
 	for i, d := range data {
 		frames[i] = common.SSEFrame{Data: d}
 	}
-	return collectEvents(translateEvents(context.Background(), slices.Values(frames)))
+	return slices.Collect(translateEvents(slices.Values(frames)))
 }
 
 // turnDone returns the EventTurnDone in events. It fails the test on any
@@ -60,13 +60,20 @@ func chanFrames(ctx context.Context, ch <-chan common.SSEFrame) iter.Seq[common.
 	}
 }
 
-// collectEvents drains a StreamEvent channel into a slice.
-func collectEvents(ch <-chan common.StreamEvent) []common.StreamEvent {
-	var events []common.StreamEvent
-	for e := range ch {
-		events = append(events, e)
+// collectOpen collects the events of a translator whose frames stay open
+// after the reply, like a body a proxy keeps open. It fails the test when
+// the events do not end within 2 seconds.
+func collectOpen(t *testing.T, seq iter.Seq[common.StreamEvent]) []common.StreamEvent {
+	t.Helper()
+	done := make(chan []common.StreamEvent, 1)
+	go func() { done <- slices.Collect(seq) }()
+	select {
+	case events := <-done:
+		return events
+	case <-time.After(2 * time.Second):
+		t.Fatal("events still open after the reply ended")
+		return nil
 	}
-	return events
 }
 
 // --- text deltas ---
@@ -335,21 +342,6 @@ func TestTranslateEvents_EmptyReasoningContentSkipped(t *testing.T) {
 	}
 }
 
-func TestTranslateEvents_CtxCancellationNoLeak(t *testing.T) {
-	framesCh := make(chan common.SSEFrame, 8)
-	framesCh <- common.SSEFrame{Data: `{"choices":[{"index":0,"delta":{"content":"A"},"finish_reason":null}]}`}
-	framesCh <- common.SSEFrame{Data: `{"choices":[{"index":0,"delta":{"content":"B"},"finish_reason":null}]}`}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	out := translateEvents(ctx, chanFrames(ctx, framesCh))
-
-	<-out
-	<-out
-	cancel()
-	for range out {
-	}
-}
-
 // TestTranslateEvents_EOFWithoutDoneOrFinishReason reproduces a truncated tool
 // call: the stream ends with no finish_reason and no [DONE]. It must emit an
 // error and must not emit the partial tool call as complete.
@@ -390,7 +382,7 @@ func TestTranslateEvents_EOFWithFinishReasonNoDone(t *testing.T) {
 	}
 }
 
-// TestTranslateEvents_EndsAfterFinishAndUsage checks that the channel closes
+// TestTranslateEvents_EndsAfterFinishAndUsage checks that the events end
 // once a finish_reason and a usage count from the end of the reply are in,
 // even when the body stays open without [DONE].
 func TestTranslateEvents_EndsAfterFinishAndUsage(t *testing.T) {
@@ -423,20 +415,7 @@ func TestTranslateEvents_EndsAfterFinishAndUsage(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			out := translateEvents(ctx, chanFrames(ctx, framesCh))
-
-			var events []common.StreamEvent
-			timeout := time.After(2 * time.Second)
-			for open := true; open; {
-				select {
-				case e, ok := <-out:
-					if open = ok; ok {
-						events = append(events, e)
-					}
-				case <-timeout:
-					t.Fatalf("channel still open after finish_reason and usage; events so far: %+v", events)
-				}
-			}
+			events := collectOpen(t, translateEvents(chanFrames(ctx, framesCh)))
 			done := turnDone(t, events)
 			if done.StopReason != "stop" || done.Usage == nil || *done.Usage != tc.want {
 				t.Errorf("turn done = %+v (usage %+v), want stop with %+v", done, done.Usage, tc.want)

@@ -1,7 +1,6 @@
 package anthropic
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"iter"
@@ -63,16 +62,12 @@ type toolBlock struct {
 	inputBuf []byte
 }
 
-// translateEvents reads SSE frames and converts them to common.StreamEvent.
-// It maintains a state machine tracking open content blocks by index. Frames
-// are read in the goroutine that sends the events, and reading stops at
-// message_stop. When ctx is cancelled, the goroutine exits at its next send
-// or frame.
-func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-chan common.StreamEvent {
-	ch := make(chan common.StreamEvent, 16)
-
-	go func() {
-		defer close(ch)
+// translateEvents returns the common.StreamEvent values of SSE frames. It
+// maintains a state machine tracking open content blocks by index. A frame
+// is read only when the next event is asked for, and reading stops at
+// message_stop or when the caller stops ranging.
+func translateEvents(frames iter.Seq[common.SSEFrame]) iter.Seq[common.StreamEvent] {
+	return func(send func(common.StreamEvent) bool) {
 
 		// blockTypes tracks the content block type at each index ("text",
 		// "tool_use", "thinking", "redacted_thinking")
@@ -85,19 +80,7 @@ func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-ch
 		var usage common.Usage
 		var stopReason string
 
-		send := func(e common.StreamEvent) bool {
-			select {
-			case ch <- e:
-				return true
-			case <-ctx.Done():
-				return false
-			}
-		}
-
 		for frame := range frames {
-			if ctx.Err() != nil {
-				return
-			}
 			// A read error keeps its type, so callers can match causes
 			// such as common.ErrStreamIdle.
 			if frame.Err != nil {
@@ -230,7 +213,7 @@ func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-ch
 			case "message_stop":
 				// The response is complete. Stop reading, so a body that
 				// stays open (for example behind a proxy) does not keep the
-				// channel open.
+				// stream open.
 				u := usage // copy
 				send(common.StreamEvent{
 					Kind:       common.EventTurnDone,
@@ -244,14 +227,10 @@ func translateEvents(ctx context.Context, frames iter.Seq[common.SSEFrame]) <-ch
 			}
 		}
 
-		// EOF before message_stop means the stream was cut off (unless it
-		// was cancelled).
-		if ctx.Err() == nil {
-			send(common.StreamEvent{Kind: common.EventError, Err: common.ErrStreamEndedEarly})
-		}
-	}()
-
-	return ch
+		// EOF before message_stop means the stream was cut off. After a
+		// cancel, the caller does not pass this on.
+		send(common.StreamEvent{Kind: common.EventError, Err: common.ErrStreamEndedEarly})
+	}
 }
 
 // streamError builds the error for an SSE "error" frame. An overloaded_error
