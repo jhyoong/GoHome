@@ -681,3 +681,28 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Readers such as `Turn` never wait for a swap's file I/O. `MarkBusy` waits for a swap that is being applied.
 - `switchWriter` is gone; `SessionState` opens and closes the session writers for a swap.
 - A queued swap still runs after a cancelled run, and there is still no way to drop one (ADR-017).
+
+---
+
+## ADR-025: gohome targets models with a context window of at least 128k tokens
+
+- Date: 2026-12-19
+- Status: Accepted
+- Goal: `docs/GOAL.md` goal 4 (local LLMs) and goal 7 (context management)
+
+### Context
+
+- Agentic work fills the context quickly: the system prompt, tool definitions, file reads, shell output and subagent results all share one window.
+- With less than 128k tokens, a session compacts so often that the agent loses the details it needs to finish a task.
+- Earlier records and examples allowed for local models with 8k to 32k windows (ADR-005, the README examples). Sizing features for those windows makes them weaker for every user.
+
+### Decision
+
+- gohome is designed and tested for models with a `contextWindow` of 128k tokens or more.
+- New features, defaults and size limits (compaction, skill loading, tool output caps) are sized for a 128k window, not for smaller ones.
+- gohome does not refuse a smaller `contextWindow`. A model with less than 128k may work, but it is not a target.
+
+### Consequences
+
+- Size limits can assume room for a 128k window: for example, a fixed budget for a skill list or for text kept after compaction.
+- Users with smaller models may see frequent compaction or features that do not fit.
