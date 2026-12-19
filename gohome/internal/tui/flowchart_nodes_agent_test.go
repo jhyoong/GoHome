@@ -101,7 +101,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 
 		// Tool dispatch.
 		{ID: "d_each", Area: "tool_dispatch", Label: "For each tool call, in order", Anchor: "internal/agent.(*Agent).Run"},
-		{ID: "d_cancelled", Area: "tool_dispatch", Label: "Run cancelled: result 'skipped: cancelled'", Anchor: "internal/agent.(*Agent).Run"},
+		{ID: "d_cancelled", Area: "tool_dispatch", Label: "Run cancelled: result 'skipped: cancelled'; a steer is left for the next run", Anchor: "internal/agent.(*Agent).Run"},
 		{ID: "d_deny_skipped", Area: "tool_dispatch", Label: "An earlier call of this message got a plain deny: skipped without an approval prompt", Anchor: "internal/agent.denySkipMsg"},
 		{ID: "d_steered", Area: "tool_dispatch", Label: "Steer arrived before this call: skipped, model told to call again if needed", Anchor: "internal/agent.steerSkipMsg"},
 		{ID: "d_invalid", Area: "tool_dispatch", Label: "Invalid input JSON: model asked to retry", Anchor: "internal/agent.invalidToolInputMsg"},

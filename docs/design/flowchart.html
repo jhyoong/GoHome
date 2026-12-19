@@ -497,7 +497,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
   d_each[&quot;For each tool call, in order&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
-  d_cancelled[&quot;Run cancelled: result 'skipped: cancelled'&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  d_cancelled[&quot;Run cancelled: result 'skipped: cancelled'; a steer is left for the next run&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
   d_deny_skipped[&quot;An earlier call of this message got a plain deny: skipped without an approval prompt&lt;br/&gt;&lt;small&gt;internal/agent.denySkipMsg&lt;/small&gt;&quot;]
   d_steered[&quot;Steer arrived before this call: skipped, model told to call again if needed&lt;br/&gt;&lt;small&gt;internal/agent.steerSkipMsg&lt;/small&gt;&quot;]
   d_invalid[&quot;Invalid input JSON: model asked to retry&lt;br/&gt;&lt;small&gt;internal/agent.invalidToolInputMsg&lt;/small&gt;&quot;]

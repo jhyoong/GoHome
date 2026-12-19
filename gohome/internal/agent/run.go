@@ -93,7 +93,9 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 		var steerText string
 		for i, block := range toolUseBlocks {
 			// Check for steering before each tool call (except the first).
-			if i > 0 && steerText == "" {
+			// After a cancel the steer is left on the channel: it was sent
+			// for the next run, and this run would drop it (follow-up 70).
+			if i > 0 && steerText == "" && ctx.Err() == nil {
 				steerText = a.drainSteer()
 			}
 

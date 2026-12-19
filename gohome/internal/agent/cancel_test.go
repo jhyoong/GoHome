@@ -64,9 +64,11 @@ func TestRun_CancelMidTurn(t *testing.T) {
 }
 
 // cancellingTool cancels the run context when executed and counts its runs.
+// afterCancel, when set, runs right after the cancel.
 type cancellingTool struct {
-	cancel context.CancelFunc
-	runs   int
+	cancel      context.CancelFunc
+	afterCancel func()
+	runs        int
 }
 
 func (c *cancellingTool) Name() string                 { return "write" }
@@ -75,6 +77,9 @@ func (c *cancellingTool) InputSchema() json.RawMessage { return json.RawMessage(
 func (c *cancellingTool) Execute(_ context.Context, _ json.RawMessage) (tools.Result, error) {
 	c.runs++
 	c.cancel()
+	if c.afterCancel != nil {
+		c.afterCancel()
+	}
 	return tools.Result{Content: "written"}, nil
 }
 
@@ -132,6 +137,43 @@ func TestRun_CancelBetweenToolCalls(t *testing.T) {
 	}
 	if got := countToolResultLines(t, string(raw), "tc2"); got != 1 {
 		t.Errorf("tool_result lines for tc2 = %d, want 1\n%s", got, raw)
+	}
+}
+
+// TestRun_CancelledRunLeavesSteer verifies that a run cancelled during a
+// tool call does not take a steer sent after the cancel (follow-up 70). That
+// steer is meant for the next run: it stays on the channel, and the
+// cancelled run reports no EventSteerDelivered.
+func TestRun_CancelledRunLeavesSteer(t *testing.T) {
+	turn1 := []common.StreamEvent{
+		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "write", InputJSON: `{}`},
+		{Kind: common.EventToolCallDone, ToolCallID: "tc2", ToolName: "write", InputJSON: `{}`},
+		{Kind: common.EventTurnDone, StopReason: "tool_use"},
+	}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1}}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	steerCh := make(chan string, 1)
+	tool := &cancellingTool{cancel: cancel, afterCancel: func() { steerCh <- "for the next run" }}
+	reg := tools.NewRegistry()
+	reg.Register(tool)
+	fe := &fakeRecorder{steerCh: steerCh}
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), reg)
+
+	if err := a.Run(ctx, sess); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Run error: got %v, want context.Canceled", err)
+	}
+	select {
+	case got := <-steerCh:
+		if got != "for the next run" {
+			t.Errorf("steer on channel = %q", got)
+		}
+	default:
+		t.Error("the cancelled run took the steer meant for the next run")
+	}
+	if ev, ok := fe.first(EventSteerDelivered); ok {
+		t.Errorf("cancelled run delivered steer %q", ev.SteerText)
 	}
 }
 
