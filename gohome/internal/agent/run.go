@@ -24,12 +24,14 @@ import (
 // Session context is injected into ctx so that tools can access session state.
 func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 	a.State.MarkBusy()
+	// Idle before RunDone: the TUI allows /new and /resume only after
+	// RunDone, so their swap then applies at once and is never queued
+	// behind this run (follow-up 71). Deferred calls run in reverse order.
+	defer a.emit(sess.ID, Event{Kind: EventRunDone})
 	defer a.State.MarkIdle()
 
 	// Inject session into ctx so tools can call tools.SessionFrom(ctx).
 	tctx := tools.WithSession(ctx, sess)
-
-	defer a.emit(sess.ID, Event{Kind: EventRunDone})
 
 	// A cancelled run leaves no request unanswered (follow-up 69). Turn has
 	// already recorded the text streamed before a cancel mid-reply.

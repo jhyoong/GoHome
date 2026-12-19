@@ -674,13 +674,14 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - `SessionState` applies a swap in three steps: it opens the writer for `Path` without `s.mu`; it replaces the session and writer under `s.mu`; after releasing `s.mu`, it writes `session_end` "switch" to the old writer and closes it. If the open fails, the old writer stays in use and the error is returned.
 - A queued swap stores the `SwapTarget` and opens its file only when it is applied.
 - A second lock, `swapMu`, is held for a whole swap (`Swap`, `DrainPending`) and by `MarkBusy`, so a swap that started while the agent was idle finishes before a run starts. Lock order: `swapMu`, then `s.mu`. Readers take only `s.mu`.
+- Changed 2026-12-19 (follow-up 71): a swap applied at once clears any older queued swap, so the older one is not applied on top of it. `Run` and `CompactNow` mark the agent idle before they send `RunDone`, so a TUI swap, which the TUI allows only after `RunDone`, is never queued. Design: `docs/reviews/2026-12-19-queued-swap-design.md`.
 
 ### Consequences
 
 - No code given by the caller runs under either lock, so a swap cannot call back into the state and deadlock the TUI.
 - Readers such as `Turn` never wait for a swap's file I/O. `MarkBusy` waits for a swap that is being applied.
 - `switchWriter` is gone; `SessionState` opens and closes the session writers for a swap.
-- A queued swap still runs after a cancelled run, and there is still no way to drop one (ADR-017).
+- A queued swap still runs after a cancelled run, and there is still no way to drop one (ADR-017). Only a newer swap replaces it.
 
 ---
 

@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 type fakeStateClient struct {
@@ -254,5 +256,75 @@ func TestClientAndModelPaired(t *testing.T) {
 		if c.(*fakeStateClient).name != ms.Name {
 			t.Fatalf("client %q paired with model %q", c.(*fakeStateClient).name, ms.Name)
 		}
+	}
+}
+
+// TestSwapReplacesOlderPending checks the sequence of review R2 (follow-up
+// 71): a swap applied at once replaces a swap queued before it, so the older
+// one is not applied on top of it later.
+func TestSwapReplacesOlderPending(t *testing.T) {
+	f := newSwapFixture(t)
+	dir := filepath.Dir(f.target.Path)
+	older := SwapTarget{Session: session.NewSession("x", dir, "m", "ep"), Path: filepath.Join(dir, "x.jsonl"), New: true}
+
+	f.st.MarkBusy()
+	if err := f.st.Swap("resume x", older); err != nil {
+		t.Fatalf("queued Swap: %v", err)
+	}
+	f.st.MarkIdle()
+	if err := f.st.Swap("new s2", f.target); err != nil {
+		t.Fatalf("Swap: %v", err)
+	}
+	tag, err := f.st.DrainPending()
+	if err != nil {
+		t.Fatalf("DrainPending: %v", err)
+	}
+	if tag != "" {
+		t.Errorf("DrainPending applied %q, want nothing", tag)
+	}
+	if _, err := os.Stat(older.Path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the older swap opened its file: %v", err)
+	}
+	f.checkSwapped(t)
+}
+
+// TestIdleBeforeRunDone checks that Run and CompactNow mark the agent idle
+// before they send EventRunDone (follow-up 71). The TUI allows /new and
+// /resume only after EventRunDone, so a swap made then must apply at once,
+// not be queued behind the run.
+func TestIdleBeforeRunDone(t *testing.T) {
+	for _, name := range []string{"Run", "CompactNow"} {
+		t.Run(name, func(t *testing.T) {
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{finalTurn("done")}}
+			fe := &fakeRecorder{}
+			a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+			sess.History = chat("hello")
+			dir := t.TempDir()
+			target := SwapTarget{Session: session.NewSession("next", dir, "m", "ep"), Path: filepath.Join(dir, "next.jsonl"), New: true}
+			var active string
+			fe.onEmit = func(ev Event) {
+				if ev.Kind != EventRunDone {
+					return
+				}
+				if err := a.State.Swap("new next", target); err != nil {
+					t.Errorf("Swap: %v", err)
+				}
+				active = a.State.Session().ID
+			}
+
+			var err error
+			if name == "Run" {
+				err = a.Run(context.Background(), sess)
+			} else {
+				err = a.CompactNow(context.Background(), sess)
+			}
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if active != "next" {
+				t.Errorf("session after a swap at RunDone = %q, want next (applied at once)", active)
+			}
+			t.Cleanup(func() { _ = a.State.Writer().Close() })
+		})
 	}
 }
