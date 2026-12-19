@@ -382,11 +382,12 @@ func scanSkills(s config.Settings, cwd, userHome string) *skills.Set {
 // settings, so /model updates it.
 func compactConfig(s config.Settings) agent.CompactConfig {
 	return agent.CompactConfig{
-		Enabled:    s.AutoCompact,
-		Mode:       s.AutoCompactMode,
-		TriggerPct: s.AutoCompactPct,
-		Leftover:   s.AutoCompactLeftover,
-		Prompt:     s.AutoCompactPrompt,
+		Enabled:        s.AutoCompact,
+		Mode:           s.AutoCompactMode,
+		TriggerPct:     s.AutoCompactPct,
+		Leftover:       s.AutoCompactLeftover,
+		Prompt:         s.AutoCompactPrompt,
+		ReattachSkills: s.SkillsReattach(),
 	}
 }
 

@@ -19,6 +19,9 @@ type CompactConfig struct {
 	TriggerPct float64 // fraction (0..1) of context window that triggers compaction
 	Leftover   int     // minimum remaining tokens before triggering (leftover mode)
 	Prompt     string  // summary request; empty means the built-in prompt
+	// ReattachSkills adds the skills loaded in the summarized messages to the
+	// summary (skills.reattachOnCompact).
+	ReattachSkills bool
 }
 
 // shouldCompact returns true when the given usage indicates the context
@@ -288,11 +291,18 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 		},
 	}
 
+	afterTokens := len(summary) / 4
+	if a.CompactCfg.ReattachSkills {
+		extra := reattachBlocks(oldMessages, slices.Concat(sess.History[:prefixCount], sess.History[splitIdx:]))
+		summaryMsg.Content = append(summaryMsg.Content, extra...)
+		for _, b := range extra {
+			afterTokens += len(b.Text) / 4
+		}
+	}
+
 	sess.History = slices.Concat(sess.History[:prefixCount], []common.Message{summaryMsg}, sess.History[splitIdx:])
 	// The last reported size no longer matches the history.
 	a.sizeMark = sizeMark{}
-
-	afterTokens := len(summary) / 4
 
 	a.save(session.Compaction{
 		BeforeTokens: beforeTokens,

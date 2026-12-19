@@ -261,3 +261,13 @@ func TestSkillCommandWarnings(t *testing.T) {
 		t.Errorf("nil set: %q", got)
 	}
 }
+
+func TestCompactConfig_ReattachSkills(t *testing.T) {
+	if compactConfig(config.Settings{}).ReattachSkills {
+		t.Error("ReattachSkills on by default")
+	}
+	on := true
+	if !compactConfig(config.Settings{Skills: &config.SkillsConfig{ReattachOnCompact: &on}}).ReattachSkills {
+		t.Error("ReattachSkills off with skills.reattachOnCompact true")
+	}
+}
