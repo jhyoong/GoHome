@@ -1,12 +1,12 @@
 # Follow-up Tasks
 
-Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 73).
+Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 74).
 
 The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. The items fixed on branch fix/followup-tasks (#96) were removed on 2026-12-12; line numbers now refer to that branch after its last merge (c64b9fa plus the final fix wave). Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
 
 Items 58 to 62 and 68 were done on branch fix/followup-58-68 (#98) and removed on 2026-12-18. One bullet of 60 was closed as a decision, not a change: read state is not restored on resume, so the model reads a file again before it edits it after a resume. This is safe and costs one read.
 
-Items 66 and 69 to 72 (the whole "Agent and subagents" section) were done on branch fix/followup-agent-items and removed on 2026-12-19. Plan: `docs/reviews/2026-12-19-followup-agent-items-plan.md`.
+Items 66 and 69 to 72 (all of the "Agent and subagents" section at the time) were done on branch fix/followup-agent-items and removed on 2026-12-19. Plan: `docs/reviews/2026-12-19-followup-agent-items-plan.md`.
 
 ## Safety and guard
 
@@ -15,6 +15,10 @@ Items 66 and 69 to 72 (the whole "Agent and subagents" section) were done on bra
 56. **git flags that write files or run programs are not refused.** `unsafeAt` (`guard/interp.go:404`) refuses only `-c`, `--config-env`, `--exec-path` and `--output`. A matching `^git` rule still allows these: `format-patch -o` and `--output-directory`, `archive -o`, `--upload-pack`, `--receive-pack`, `--exec=`, `--ext-diff`, `--textconv`, `-O<orderfile>`, `--open-files-in-pager`, and `-p` or `--paginate` (which run a pager program).
 57. **PowerShell quoting differs from the guard's quote scanner.** The scanner (`stripQuotes`, `guard/interp.go:35`; `maskQuotes`, `guard/sudo.go:33`; `unquotedAny`, `interp.go:500`) treats `\` as an escape, but PowerShell does not. Example: `find "a\" -del* "b\"` is allowed on Windows. Low risk, because PowerShell does not expand globs for native programs. It affects every quote-aware check.
 65. **Decide later: keep yolo and auto as one mode value in the guard.** Today they are two `atomic.Bool` fields, and only the setters keep them from both being on (`guard/check.go:25-26`, `guard/auto.go:39-63`). One `mode` value would make that rule part of the type, and the store-order comment could go. Medium risk, because this is safety code. The only change in behaviour is at one instant inside `SetYolo(true)`. Details: C-G4 in `docs/reviews/2026-12-15-simplify-binary-size-review.md`.
+
+## Agent and subagents
+
+73. **local-openai still sometimes loads a skill again after `/<skill-name>`.** Follow-up 72 added a line to the skill list intro ("If a skill's text is already in the conversation, follow it without loading it again"). In the live test of branch fix/followup-agent-items (`docs/reviews/2026-12-19-fix-followup-agent-items-live-test.md`), `--prompt "/secret-word ..."` made an extra `skill` call in 1 of 4 runs on `local-openai` (4 of 4 on `main`) and 0 of 4 on `local-direct-anthropic` (2 of 4 on `main`). It costs one extra round trip on a slow local model (GOAL.md goal 4). Options: a short note in the `[Skill loaded by user: ...]` block itself saying the skill is already loaded, or have the `skill` tool answer "already loaded" when the skill's text is in the history. Check how often it happens over more runs first.
 
 ## TUI
 
