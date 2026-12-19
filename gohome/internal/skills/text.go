@@ -27,7 +27,7 @@ const (
 )
 
 // listIntro starts the skills section of the system prompt.
-const listIntro = "Skills hold instructions for specific kinds of tasks. When a task matches a skill's description, call the skill tool with the skill's name before you start, and follow the instructions it returns."
+const listIntro = "Skills hold instructions for specific kinds of tasks. When a task matches a skill's description, call the skill tool with the skill's name before you start, and follow the instructions it returns. If a skill's text is already in the conversation, follow it without loading it again."
 
 // buildList builds the skills section, sets Listed on each skill and adds a
 // warning naming the skills left out by MaxListChars. Scan calls it last.

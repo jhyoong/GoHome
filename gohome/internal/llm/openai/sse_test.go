@@ -1,10 +1,10 @@
 package openai
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -17,7 +17,7 @@ const textChunk = `{"choices":[{"index":0,"delta":{"content":"x"},"finish_reason
 // Data after [DONE] is not read.
 func TestPumpEvents_CRLFAndDone(t *testing.T) {
 	in := "data: " + textChunk + "\r\n\r\ndata: [DONE]\r\n\r\ndata: after\r\n\r\n"
-	events := collectEvents(pumpEvents(context.Background(), strings.NewReader(in)))
+	events := slices.Collect(pumpEvents(strings.NewReader(in)))
 	if len(events) != 2 || events[0].Kind != common.EventTextDelta || events[1].Kind != common.EventTurnDone {
 		t.Fatalf("got %+v, want a text delta then EventTurnDone", events)
 	}
@@ -25,7 +25,7 @@ func TestPumpEvents_CRLFAndDone(t *testing.T) {
 
 func TestPumpEvents_SkipsEventsWithoutData(t *testing.T) {
 	in := "event: ping\n\ndata: " + textChunk + "\n\ndata: [DONE]\n\n"
-	events := collectEvents(pumpEvents(context.Background(), strings.NewReader(in)))
+	events := slices.Collect(pumpEvents(strings.NewReader(in)))
 	if len(events) != 2 || events[0].Kind != common.EventTextDelta {
 		t.Fatalf("got %+v, want a text delta then EventTurnDone", events)
 	}
@@ -33,7 +33,7 @@ func TestPumpEvents_SkipsEventsWithoutData(t *testing.T) {
 
 func TestPumpEvents_DoneWithTrailingSpace(t *testing.T) {
 	in := "data: [DONE] \n\ndata: after\n\n"
-	events := collectEvents(pumpEvents(context.Background(), strings.NewReader(in)))
+	events := slices.Collect(pumpEvents(strings.NewReader(in)))
 	if len(events) != 1 || events[0].Kind != common.EventTurnDone {
 		t.Fatalf("got %+v, want one EventTurnDone", events)
 	}
@@ -43,7 +43,7 @@ func TestPumpEvents_DoneWithTrailingSpace(t *testing.T) {
 func TestPumpEvents_ReadErrorKeepsType(t *testing.T) {
 	idle := fmt.Errorf("openai: %w", common.ErrStreamIdle)
 	body := io.MultiReader(strings.NewReader("data: "+textChunk+"\n\n"), iotest.ErrReader(idle))
-	events := collectEvents(pumpEvents(context.Background(), body))
+	events := slices.Collect(pumpEvents(body))
 	if len(events) != 2 || events[1].Kind != common.EventError {
 		t.Fatalf("got %+v, want a text delta then EventError", events)
 	}

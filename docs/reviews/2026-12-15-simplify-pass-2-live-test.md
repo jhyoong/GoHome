@@ -34,7 +34,7 @@ Branch `refactor/simplify-pass-2` at HEAD be78737, compared with `main`. Local e
 - Shift+Tab only toggled between normal and AUTO. It did not enter YOLO. Probably by design (yolo is `/yolo` only); not checked against the code or main.
 - Up with an empty editor right after a long reply did nothing visible, and the same on `main` (identical key sequence, identical screens). The cursor starts on the first entry, so Up has nowhere to go. The B-P2 case (Up on a tall entry that is the first drawn entry) could not be reached through normal use, so B-P2 was not confirmed live; only the unit test covers it.
 - The 120 line list request came back as one markdown paragraph from local-openai ("Line 1 Line 2 ..."), so a bullet list ("- Item N") was used to get a 120 line reply. Model behaviour, not a gohome bug.
-- Unverified oddity: after `/model local-direct-anthropic` in a session where a long essay had been cancelled with Esc Esc, the next short question was followed by a long essay on the anthropic model, and `/quit` sent during generation still quit. Not reproduced in a fresh anthropic session. Not re-run on main.
+- Unverified oddity: after `/model local-direct-anthropic` in a session where a long essay had been cancelled with Esc Esc, the next short question was followed by a long essay on the anthropic model, and `/quit` sent during generation still quit. Not reproduced in a fresh anthropic session. Not re-run on main. Cause found on 2026-12-19 (follow-up 69): the cancelled request stayed in the history with no reply, so the next question was joined to it and the model answered both. The model switch played no part. Fixed by ADR-027.
 - No regressions found against `main`.
 
 ## Not tested

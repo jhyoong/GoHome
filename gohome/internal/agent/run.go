@@ -24,12 +24,22 @@ import (
 // Session context is injected into ctx so that tools can access session state.
 func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 	a.State.MarkBusy()
+	// Idle before RunDone: the TUI allows /new and /resume only after
+	// RunDone, so their swap then applies at once and is never queued
+	// behind this run (follow-up 71). Deferred calls run in reverse order.
+	defer a.emit(sess.ID, Event{Kind: EventRunDone})
 	defer a.State.MarkIdle()
 
 	// Inject session into ctx so tools can call tools.SessionFrom(ctx).
 	tctx := tools.WithSession(ctx, sess)
 
-	defer a.emit(sess.ID, Event{Kind: EventRunDone})
+	// A cancelled run leaves no request unanswered (follow-up 69). Turn has
+	// already recorded the text streamed before a cancel mid-reply.
+	defer func() {
+		if ctx.Err() != nil {
+			a.markCancelled(sess, "")
+		}
+	}()
 
 	for {
 		// Compact before the request if it would pass the threshold. This
@@ -93,7 +103,9 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 		var steerText string
 		for i, block := range toolUseBlocks {
 			// Check for steering before each tool call (except the first).
-			if i > 0 && steerText == "" {
+			// After a cancel the steer is left on the channel: it was sent
+			// for the next run, and this run would drop it (follow-up 70).
+			if i > 0 && steerText == "" && ctx.Err() == nil {
 				steerText = a.drainSteer()
 			}
 
@@ -165,6 +177,28 @@ func (a *Agent) markRunFailed(sess *session.Session, err error) {
 
 // runFailedPrefix starts the assistant message added by markRunFailed.
 const runFailedPrefix = "[Run failed] "
+
+// markCancelled appends and persists an assistant message for a cancelled
+// run: the text streamed so far (partial, may be empty), then
+// cancelledMarker. It does nothing when the history is empty or already ends
+// with an assistant message. Without it, the next user message is joined to
+// the unanswered one (joinUserMessages), and the model answers the
+// cancelled request too, a re-send that ADR-010 rules out.
+func (a *Agent) markCancelled(sess *session.Session, partial string) {
+	if n := len(sess.History); n == 0 || sess.History[n-1].Role == common.RoleAssistant {
+		return
+	}
+	text := cancelledMarker
+	if partial != "" {
+		text = partial + "\n\n" + cancelledMarker
+	}
+	blocks := []common.Block{{Kind: common.BlockText, Text: text}}
+	sess.History = append(sess.History, common.Message{Role: common.RoleAssistant, Content: blocks})
+	a.save(session.AssistantMessage{Content: blocks, StopReason: "cancelled"})
+}
+
+// cancelledMarker ends the assistant message added by markCancelled.
+const cancelledMarker = "[Cancelled by the user]"
 
 // invalidToolInputMsg is the tool result for a call whose input was not valid JSON.
 const invalidToolInputMsg = "arguments were truncated or invalid JSON, retry"

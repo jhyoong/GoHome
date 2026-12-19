@@ -29,7 +29,7 @@ func TestListText_Format(t *testing.T) {
 }
 
 func TestListText_Intro(t *testing.T) {
-	want := "Skills hold instructions for specific kinds of tasks. When a task matches a skill's description, call the skill tool with the skill's name before you start, and follow the instructions it returns."
+	want := "Skills hold instructions for specific kinds of tasks. When a task matches a skill's description, call the skill tool with the skill's name before you start, and follow the instructions it returns. If a skill's text is already in the conversation, follow it without loading it again."
 	if listIntro != want {
 		t.Errorf("listIntro = %q", listIntro)
 	}

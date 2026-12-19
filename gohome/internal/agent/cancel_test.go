@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
@@ -64,9 +65,11 @@ func TestRun_CancelMidTurn(t *testing.T) {
 }
 
 // cancellingTool cancels the run context when executed and counts its runs.
+// afterCancel, when set, runs right after the cancel.
 type cancellingTool struct {
-	cancel context.CancelFunc
-	runs   int
+	cancel      context.CancelFunc
+	afterCancel func()
+	runs        int
 }
 
 func (c *cancellingTool) Name() string                 { return "write" }
@@ -75,6 +78,9 @@ func (c *cancellingTool) InputSchema() json.RawMessage { return json.RawMessage(
 func (c *cancellingTool) Execute(_ context.Context, _ json.RawMessage) (tools.Result, error) {
 	c.runs++
 	c.cancel()
+	if c.afterCancel != nil {
+		c.afterCancel()
+	}
 	return tools.Result{Content: "written"}, nil
 }
 
@@ -112,16 +118,21 @@ func TestRun_CancelBetweenToolCalls(t *testing.T) {
 		t.Errorf("Stream calls: got %d, want 1", len(client.Requests()))
 	}
 
-	last := sess.History[len(sess.History)-1]
-	if last.Role != common.RoleTool || len(last.Content) != 2 {
-		t.Fatalf("last message: got role %v with %d blocks, want RoleTool with 2", last.Role, len(last.Content))
+	// The tool results, then the cancel marker (follow-up 69).
+	if n := len(sess.History); n < 2 {
+		t.Fatalf("history len = %d, want >= 2", n)
 	}
-	if got := last.Content[0]; got.ToolUseID != "tc1" || got.ResultText != "written" || got.IsError {
+	results := sess.History[len(sess.History)-2]
+	if results.Role != common.RoleTool || len(results.Content) != 2 {
+		t.Fatalf("tool message: got role %v with %d blocks, want RoleTool with 2", results.Role, len(results.Content))
+	}
+	if got := results.Content[0]; got.ToolUseID != "tc1" || got.ResultText != "written" || got.IsError {
 		t.Errorf("tc1 result: %+v", got)
 	}
-	if got := last.Content[1]; got.ToolUseID != "tc2" || got.ResultText != "skipped: cancelled" || !got.IsError {
+	if got := results.Content[1]; got.ToolUseID != "tc2" || got.ResultText != "skipped: cancelled" || !got.IsError {
 		t.Errorf("tc2 result: %+v", got)
 	}
+	assertCancelMarker(t, sess.History, cancelledMarker)
 
 	if err := a.State.Writer().Close(); err != nil {
 		t.Fatalf("Close: %v", err)
@@ -132,6 +143,43 @@ func TestRun_CancelBetweenToolCalls(t *testing.T) {
 	}
 	if got := countToolResultLines(t, string(raw), "tc2"); got != 1 {
 		t.Errorf("tool_result lines for tc2 = %d, want 1\n%s", got, raw)
+	}
+}
+
+// TestRun_CancelledRunLeavesSteer verifies that a run cancelled during a
+// tool call does not take a steer sent after the cancel (follow-up 70). That
+// steer is meant for the next run: it stays on the channel, and the
+// cancelled run reports no EventSteerDelivered.
+func TestRun_CancelledRunLeavesSteer(t *testing.T) {
+	turn1 := []common.StreamEvent{
+		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "write", InputJSON: `{}`},
+		{Kind: common.EventToolCallDone, ToolCallID: "tc2", ToolName: "write", InputJSON: `{}`},
+		{Kind: common.EventTurnDone, StopReason: "tool_use"},
+	}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1}}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	steerCh := make(chan string, 1)
+	tool := &cancellingTool{cancel: cancel, afterCancel: func() { steerCh <- "for the next run" }}
+	reg := tools.NewRegistry()
+	reg.Register(tool)
+	fe := &fakeRecorder{steerCh: steerCh}
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), reg)
+
+	if err := a.Run(ctx, sess); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Run error: got %v, want context.Canceled", err)
+	}
+	select {
+	case got := <-steerCh:
+		if got != "for the next run" {
+			t.Errorf("steer on channel = %q", got)
+		}
+	default:
+		t.Error("the cancelled run took the steer meant for the next run")
+	}
+	if ev, ok := fe.first(EventSteerDelivered); ok {
+		t.Errorf("cancelled run delivered steer %q", ev.SteerText)
 	}
 }
 
@@ -173,10 +221,97 @@ func TestRun_CancelDuringCompaction(t *testing.T) {
 	if client.callCount != 1 {
 		t.Fatalf("Stream calls: got %d, want 1 (the compaction only)", client.callCount)
 	}
-	if len(sess.History) != before {
-		t.Errorf("history length: got %d, want %d", len(sess.History), before)
+	// Only the cancel marker is added (follow-up 69).
+	if len(sess.History) != before+1 {
+		t.Errorf("history length: got %d, want %d", len(sess.History), before+1)
 	}
+	assertCancelMarker(t, sess.History, cancelledMarker)
 	if ev, ok := fe.first(EventNotice); ok {
 		t.Errorf("unexpected notice %q: a cancel is not a compaction failure", ev.Notice)
+	}
+}
+
+// assertCancelMarker checks that the last message of hist is the assistant
+// message a cancelled run adds, with the given text.
+func assertCancelMarker(t *testing.T, hist []common.Message, want string) {
+	t.Helper()
+	if len(hist) == 0 {
+		t.Fatal("history is empty")
+	}
+	last := hist[len(hist)-1]
+	if last.Role != common.RoleAssistant || len(last.Content) != 1 ||
+		last.Content[0].Kind != common.BlockText || last.Content[0].Text != want {
+		t.Errorf("last message = %+v, want assistant text %q", last, want)
+	}
+}
+
+// TestRun_CancelMidStreamKeepsText verifies that a reply cancelled while it
+// streams is recorded, in the history and the session file, as the text
+// streamed so far and then the cancel marker (follow-up 69).
+func TestRun_CancelMidStreamKeepsText(t *testing.T) {
+	client, _ := llmtest.Blocking(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	fe := &fakeRecorder{onEmit: func(ev Event) {
+		if ev.Kind == EventTokenDelta {
+			cancel()
+		}
+	}}
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+	sess.History = chat("write a long essay")
+	a.State.Writer().Emit(session.SessionStart{ID: sess.ID, StartedAt: sess.StartedAt})
+	a.State.Writer().Emit(session.UserMessage{Content: sess.History[0].Content})
+
+	if err := a.Run(ctx, sess); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Run error: got %v, want context.Canceled", err)
+	}
+	want := "partial\n\n" + cancelledMarker
+	if len(sess.History) != 2 {
+		t.Fatalf("history len = %d, want 2", len(sess.History))
+	}
+	assertCancelMarker(t, sess.History, want)
+
+	if err := a.State.Writer().Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	loaded, err := session.Load(filepath.Join(sess.CWD(), "session.jsonl"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(loaded.History) != 2 {
+		t.Fatalf("loaded history len = %d, want 2", len(loaded.History))
+	}
+	assertCancelMarker(t, loaded.History, want)
+}
+
+// TestRun_NextRequestAfterCancel verifies the bug of follow-up 69: after a
+// cancelled run, the next request must not join the cancelled request and
+// the new message into one user message, or the model answers both.
+func TestRun_NextRequestAfterCancel(t *testing.T) {
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{finalTurn("4")}}
+	a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), tools.NewRegistry())
+	sess.History = chat("write a long essay")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := a.Run(ctx, sess); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled Run error: got %v, want context.Canceled", err)
+	}
+
+	a.AddUserMessage(sess, UserInput{Text: "what is 2+2?"})
+	if err := a.Run(context.Background(), sess); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	msgs := client.Last().Messages
+	var roles []common.Role
+	for _, m := range msgs {
+		roles = append(roles, m.Role)
+	}
+	want := []common.Role{common.RoleUser, common.RoleAssistant, common.RoleUser}
+	if !slices.Equal(roles, want) {
+		t.Fatalf("request roles = %v, want %v", roles, want)
+	}
+	if got := msgs[2].Content[0].Text; got != "what is 2+2?" {
+		t.Errorf("last user message = %q", got)
 	}
 }

@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -22,12 +24,8 @@ func TestStreamRequest_HappyPath(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	pump := func(_ context.Context, _ io.Reader) <-chan StreamEvent {
-		ch := make(chan StreamEvent, 2)
-		ch <- StreamEvent{Kind: EventTextDelta, TextDelta: "hello"}
-		ch <- StreamEvent{Kind: EventTurnDone}
-		close(ch)
-		return ch
+	pump := func(io.Reader) iter.Seq[StreamEvent] {
+		return slices.Values([]StreamEvent{{Kind: EventTextDelta, TextDelta: "hello"}, {Kind: EventTurnDone}})
 	}
 
 	got, _, err := streamWith(context.Background(), srv, StreamConfig{Retry: RetryPolicy{MaxRetries: 1}}, pump)
@@ -45,7 +43,7 @@ func TestStreamRequest_4xxError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	pump := func(_ context.Context, _ io.Reader) <-chan StreamEvent {
+	pump := func(io.Reader) iter.Seq[StreamEvent] {
 		t.Fatal("pump should not be called on 4xx")
 		return nil
 	}
@@ -59,23 +57,19 @@ func TestStreamRequest_4xxError(t *testing.T) {
 	}
 }
 
+// TestStreamRequest_ContextCancel checks that a cancel ends a stream whose
+// body stays open: the blocked read in the pump fails, the channel closes,
+// and no event is sent after the cancel.
 func TestStreamRequest_ContextCancel(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
 	}))
 	defer srv.Close()
 
 	ctx, cancel := context.WithCancel(context.Background())
-
-	pump := func(ctx context.Context, _ io.Reader) <-chan StreamEvent {
-		ch := make(chan StreamEvent)
-		go func() {
-			<-ctx.Done()
-			close(ch)
-		}()
-		return ch
-	}
 
 	ch, err := StreamRequest(ctx, StreamConfig{
 		HTTPClient: &http.Client{},
@@ -83,32 +77,41 @@ func TestStreamRequest_ContextCancel(t *testing.T) {
 		Prefix:     "test",
 	}, func() (*http.Request, error) {
 		return http.NewRequestWithContext(ctx, http.MethodPost, srv.URL, nil)
-	}, pump)
+	}, readAllPump)
 	if err != nil {
 		t.Fatalf("StreamRequest error: %v", err)
 	}
 
 	cancel()
 
-	for range ch {
+	timeout := time.After(5 * time.Second)
+	for done := false; !done; {
+		select {
+		case e, ok := <-ch:
+			if !ok {
+				done = true
+				break
+			}
+			t.Errorf("event after cancel: %+v", e)
+		case <-timeout:
+			t.Fatal("stream still open after cancel")
+		}
 	}
 }
 
 // readAllPump reads the body to the end and emits one error event if the
 // read fails, or one text event with the body and EventTurnDone otherwise.
-func readAllPump(_ context.Context, body io.Reader) <-chan StreamEvent {
-	ch := make(chan StreamEvent, 2)
-	go func() {
-		defer close(ch)
+func readAllPump(body io.Reader) iter.Seq[StreamEvent] {
+	return func(yield func(StreamEvent) bool) {
 		b, err := io.ReadAll(body)
 		if err != nil {
-			ch <- StreamEvent{Kind: EventError, Err: err}
+			yield(StreamEvent{Kind: EventError, Err: err})
 			return
 		}
-		ch <- StreamEvent{Kind: EventTextDelta, TextDelta: string(b)}
-		ch <- StreamEvent{Kind: EventTurnDone}
-	}()
-	return ch
+		if yield(StreamEvent{Kind: EventTextDelta, TextDelta: string(b)}) {
+			yield(StreamEvent{Kind: EventTurnDone})
+		}
+	}
 }
 
 func TestStreamRequest_IdleTimeout(t *testing.T) {
@@ -280,27 +283,24 @@ func TestStreamRequest_SlowConsumerNotIdle(t *testing.T) {
 
 	// bytePump emits one event per byte, so the forwarder fills its output
 	// buffer and blocks while the consumer sleeps. EventTurnDone ends it.
-	bytePump := func(_ context.Context, body io.Reader) <-chan StreamEvent {
-		ch := make(chan StreamEvent)
-		go func() {
-			defer close(ch)
+	bytePump := func(body io.Reader) iter.Seq[StreamEvent] {
+		return func(yield func(StreamEvent) bool) {
 			buf := make([]byte, 1)
 			for {
 				k, err := body.Read(buf)
-				if k > 0 {
-					ch <- StreamEvent{Kind: EventTextDelta, TextDelta: string(buf[:k])}
+				if k > 0 && !yield(StreamEvent{Kind: EventTextDelta, TextDelta: string(buf[:k])}) {
+					return
 				}
 				if err != nil {
 					if !errors.Is(err, io.EOF) {
-						ch <- StreamEvent{Kind: EventError, Err: err}
+						yield(StreamEvent{Kind: EventError, Err: err})
 						return
 					}
-					ch <- StreamEvent{Kind: EventTurnDone}
+					yield(StreamEvent{Kind: EventTurnDone})
 					return
 				}
 			}
-		}()
-		return ch
+		}
 	}
 
 	ch, err := StreamRequest(context.Background(), StreamConfig{
@@ -348,7 +348,7 @@ func TestStreamRequest_RejectedStatus(t *testing.T) {
 				http.Error(w, "no", tc.code)
 			}))
 			defer srv.Close()
-			_, _, err := streamAll(context.Background(), srv, RetryPolicy{}, func(context.Context, io.Reader) <-chan StreamEvent { return nil })
+			_, _, err := streamAll(context.Background(), srv, RetryPolicy{}, func(io.Reader) iter.Seq[StreamEvent] { return nil })
 			if err == nil {
 				t.Fatal("expected an error")
 			}
@@ -373,21 +373,16 @@ func TestIsRejected_OtherErrors(t *testing.T) {
 	}
 }
 
-// scriptedPump returns a pump that ignores the body and sends the next event
-// list in turns on each call, then closes its channel. It counts calls.
-func scriptedPump(turns [][]StreamEvent, calls *int32) func(context.Context, io.Reader) <-chan StreamEvent {
-	return func(context.Context, io.Reader) <-chan StreamEvent {
+// scriptedPump returns a pump that ignores the body and returns the next
+// event list in turns on each call. It counts calls.
+func scriptedPump(turns [][]StreamEvent, calls *int32) func(io.Reader) iter.Seq[StreamEvent] {
+	return func(io.Reader) iter.Seq[StreamEvent] {
 		n := atomic.AddInt32(calls, 1)
 		var events []StreamEvent
 		if int(n) <= len(turns) {
 			events = turns[n-1]
 		}
-		ch := make(chan StreamEvent, len(events))
-		for _, e := range events {
-			ch <- e
-		}
-		close(ch)
-		return ch
+		return slices.Values(events)
 	}
 }
 
@@ -414,7 +409,7 @@ func statusServer(t *testing.T, statuses []int, count *int32) *httptest.Server {
 // the HTTP client and the error prefix, and returns every event, the retries
 // reported to OnRetry, and the error from StreamRequest. A cfg.OnRetry is
 // called after the retry is recorded.
-func streamWith(ctx context.Context, srv *httptest.Server, cfg StreamConfig, pump func(context.Context, io.Reader) <-chan StreamEvent) ([]StreamEvent, []RetryInfo, error) {
+func streamWith(ctx context.Context, srv *httptest.Server, cfg StreamConfig, pump func(io.Reader) iter.Seq[StreamEvent]) ([]StreamEvent, []RetryInfo, error) {
 	var retries []RetryInfo
 	cfg.HTTPClient = &http.Client{}
 	cfg.Prefix = "test"
@@ -439,7 +434,7 @@ func streamWith(ctx context.Context, srv *httptest.Server, cfg StreamConfig, pum
 }
 
 // streamAll is streamWith with only a retry policy.
-func streamAll(ctx context.Context, srv *httptest.Server, policy RetryPolicy, pump func(context.Context, io.Reader) <-chan StreamEvent) ([]StreamEvent, []RetryInfo, error) {
+func streamAll(ctx context.Context, srv *httptest.Server, policy RetryPolicy, pump func(io.Reader) iter.Seq[StreamEvent]) ([]StreamEvent, []RetryInfo, error) {
 	return streamWith(ctx, srv, StreamConfig{Retry: policy}, pump)
 }
 

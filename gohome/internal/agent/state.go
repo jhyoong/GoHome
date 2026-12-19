@@ -85,8 +85,10 @@ type SwapTarget struct {
 
 // Swap makes t the active session. If the agent is busy, t is stored as
 // pending (replacing any earlier one) and Swap returns nil; DrainPending
-// applies it later. Otherwise it is applied now. The new session takes the
-// active model settings, so a resumed session uses the current model.
+// applies it later. Otherwise it is applied now, and an earlier pending swap
+// is dropped, so it cannot be applied on top of this newer one (follow-up
+// 71). The new session takes the active model settings, so a resumed session
+// uses the current model.
 //
 // Swap takes values, not a function, so nothing runs under the lock that
 // could call back into the state (ADR-024).
@@ -98,6 +100,9 @@ func (s *SessionState) Swap(tag string, t SwapTarget) error {
 	if busy {
 		s.pending = &t
 		s.pendingTag = tag
+	} else {
+		s.pending = nil
+		s.pendingTag = ""
 	}
 	s.mu.Unlock()
 	if busy {

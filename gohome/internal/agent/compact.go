@@ -140,8 +140,9 @@ func (a *Agent) compactIfLarge(ctx context.Context, sess *session.Session) {
 // size. It runs like a turn: the frontend gets EventRunDone at the end.
 func (a *Agent) CompactNow(ctx context.Context, sess *session.Session) error {
 	a.State.MarkBusy()
-	defer a.State.MarkIdle()
+	// Idle before RunDone, as in Run (follow-up 71).
 	defer a.emit(sess.ID, Event{Kind: EventRunDone})
+	defer a.State.MarkIdle()
 
 	err := a.compact(ctx, sess, true)
 	switch {

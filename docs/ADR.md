@@ -674,13 +674,14 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - `SessionState` applies a swap in three steps: it opens the writer for `Path` without `s.mu`; it replaces the session and writer under `s.mu`; after releasing `s.mu`, it writes `session_end` "switch" to the old writer and closes it. If the open fails, the old writer stays in use and the error is returned.
 - A queued swap stores the `SwapTarget` and opens its file only when it is applied.
 - A second lock, `swapMu`, is held for a whole swap (`Swap`, `DrainPending`) and by `MarkBusy`, so a swap that started while the agent was idle finishes before a run starts. Lock order: `swapMu`, then `s.mu`. Readers take only `s.mu`.
+- Changed 2026-12-19 (follow-up 71): a swap applied at once clears any older queued swap, so the older one is not applied on top of it. `Run` and `CompactNow` mark the agent idle before they send `RunDone`, so a TUI swap, which the TUI allows only after `RunDone`, is never queued. Design: `docs/reviews/2026-12-19-queued-swap-design.md`.
 
 ### Consequences
 
 - No code given by the caller runs under either lock, so a swap cannot call back into the state and deadlock the TUI.
 - Readers such as `Turn` never wait for a swap's file I/O. `MarkBusy` waits for a swap that is being applied.
 - `switchWriter` is gone; `SessionState` opens and closes the session writers for a swap.
-- A queued swap still runs after a cancelled run, and there is still no way to drop one (ADR-017).
+- A queued swap still runs after a cancelled run, and there is still no way to drop one (ADR-017). Only a newer swap replaces it.
 
 ---
 
@@ -739,3 +740,30 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Adding a skill or changing its name or description needs a restart. An edited body applies at once.
 - With re-attach off, a skill summarized away is gone until the model loads it again.
 - The binary grows by about 341 KB for the YAML library.
+
+---
+
+## ADR-027: A cancelled run is recorded in the history
+
+- Date: 2026-12-19
+- Status: Implemented (branch `fix/followup-agent-items`, follow-up 69)
+- Follows the rule of ADR-010: gohome does not send a prompt again by mistake.
+
+### Context
+
+- A cancel (Esc Esc, Ctrl+C, `/cancel`) left the history with no assistant message after the user's request. The text streamed before the cancel was shown, but not kept.
+- The next user message was joined to the unanswered one (`joinUserMessages`), so the model got both requests in one message and often answered the cancelled one again. Seen in the 2026-12-15 live test as a long essay after a short question.
+- A failed run already adds a `[Run failed]` reply (`markRunFailed`) for the same reason.
+
+### Decision
+
+- When a run ends by cancel and the history does not end with an assistant message, the agent adds one (`markCancelled`): the text streamed so far, then `[Cancelled by the user]`. Partial thinking and partial tool calls are dropped. The message is saved to the session file with stop reason `cancelled`.
+- This covers a cancel during the reply, during the tool calls (after the tool results), during the pre-turn compaction and while images are attached. A cancel after the reply ended adds nothing.
+- Subagents follow the same rule in their own history.
+
+### Consequences
+
+- The model sees that the earlier request was cancelled and answers only the new message. It can still pick the cancelled task up if the user asks.
+- A resumed session shows the cancelled reply with the marker.
+- `/compact` is not a reply and is not marked.
+
