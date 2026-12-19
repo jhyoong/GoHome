@@ -199,6 +199,11 @@ The easy way is to run `gohome` with no settings file. The setup wizard starts a
   "theme": {
     "selection": "navy",
     "inlineCodeHighlights": "gray"
+  },
+  "skills": {
+    "enabled": true,
+    "reattachOnCompact": false,
+    "disabled": []
   }
 }
 ```
@@ -214,7 +219,7 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | `apiKey` | — | Literal API key (use `apiKeyEnv` instead to avoid storing secrets). Takes precedence over `apiKeyEnv` |
 | `apiKeyEnv` | — | Environment variable name whose value is used as the API key. If the variable is unset or empty, `gohome` stops at startup (and `/model` refuses the config), since that is most likely a typo or a missing `export`. With neither `apiKey` nor `apiKeyEnv` set, no key is used and no auth header (`X-API-Key` or `Authorization`) is sent |
 | `modelName` | — | Model name sent to the LLM provider |
-| `contextWindow` | (required) | Context window size in tokens. Used for the usage display and to decide when auto-compaction runs. A model config without it stops `gohome` at startup |
+| `contextWindow` | (required) | Context window size in tokens. Used for the usage display and to decide when auto-compaction runs. A model config without it stops `gohome` at startup. gohome is designed and tested for 128k tokens or more (ADR-025); a smaller window is accepted, but compaction runs often and some features may not fit |
 | `maxTokens` | `16384` | Max output tokens per LLM turn |
 | `maxTokensField` | `"max_tokens"` | OpenAI wire only: the request field that carries the output limit, `"max_tokens"` or `"max_completion_tokens"` (needed by newer OpenAI models). Any other value is a config error. Ignored on the Anthropic wire |
 | `promptCache` | `false` | Anthropic wire only: turn on prompt caching. gohome marks the system prompt (which also caches the tools) and the last message with `cache_control`, so each turn reads the previous turn's prefix at a lower cost. Prompts shorter than the model's minimum cacheable length (512 to 4096 tokens, depending on the model) are not cached. Cache reads and writes show in the turn stats and in `/tokens`. Ignored on the OpenAI wire |
@@ -278,7 +283,7 @@ Example: a slow local server that should be retried every 5 seconds until it ans
     "wire": "openai",
     "baseURL": "http://192.168.1.20:8080/v1",
     "modelName": "qwen",
-    "contextWindow": 32768,
+    "contextWindow": 131072,
     "retry": { "mode": "fixed", "maxRetries": -1, "baseMs": 5000 }
   }
 }
@@ -298,7 +303,7 @@ Neither timeout is retried: the server may still be working on the prompt, and a
   "wire": "openai",
   "baseURL": "http://192.168.1.20:8080/v1",
   "modelName": "qwen",
-  "contextWindow": 32768,
+  "contextWindow": 131072,
   "headerTimeoutMs": 900000,
   "idleTimeoutMs": 900000
 }
@@ -355,7 +360,7 @@ export GOHOME_API_KEY=<your-key>
 ./bin/gohome --model local-anthropic
 ```
 
-Project-level settings live in `./.gohome/settings.json` and are merged on top of global settings at startup. A project file overrides only the keys it sets. A key set to `0`, `""` or `false` still overrides the global value (a `0` or `""` then means the built-in default); a `null` value counts as not set. Objects are merged field by field: a project `modelConfig` entry with only `baseURL` keeps the other fields of the global entry with the same name, and the same applies to `webSearch`, `autoMode`, `theme` and `headers`. The same applies to `retry`, both top-level and inside a model config. Lists are replaced, not merged.
+Project-level settings live in `./.gohome/settings.json` and are merged on top of global settings at startup. A project file overrides only the keys it sets. A key set to `0`, `""` or `false` still overrides the global value (a `0` or `""` then means the built-in default); a `null` value counts as not set. Objects are merged field by field: a project `modelConfig` entry with only `baseURL` keeps the other fields of the global entry with the same name, and the same applies to `webSearch`, `autoMode`, `theme`, `skills` and `headers`. The same applies to `retry`, both top-level and inside a model config. Lists are replaced, not merged.
 
 If `contextWarnPct` >= `contextCritPct`, or either value is outside the (0, 1] range, both are silently reset to their defaults (0.80 and 0.95).
 
@@ -398,7 +403,7 @@ How it saves:
 | `Left` | With an empty editor, in a subagent view: go back to the main view |
 | `Up` / `Down` | Move the cursor through timeline entries when input is empty |
 | `Shift+Enter` or `Alt+Enter` | Insert newline. Shift+Enter needs a terminal that reports it (iTerm2, Ghostty, WezTerm, kitty; Windows Terminal not yet confirmed) |
-| `Esc` `Esc` | Cancel the current run (a single `Esc` shows "Press Esc again to cancel"). `Esc` only cancels; it does not leave a subagent view |
+| `Esc` `Esc` | Cancel the current run (a single `Esc` shows "Press Esc again to cancel"). `Esc` only cancels; it does not leave a subagent view. The text streamed before a cancel stays in the history, followed by `[Cancelled by the user]`, so the model answers only your next message. `Ctrl+C` and `/cancel` do the same |
 | `Ctrl+C` (once) | Cancel current LLM turn or close approval prompt |
 | `Ctrl+C` (twice) | Quit |
 | `Ctrl+G` | Open current input in external editor (`$VISUAL`, then `$EDITOR`, then `vi`; `notepad` on Windows, the same lookup as `/config`). Arguments in the value are split on spaces, unless the whole value is a program path |
@@ -506,7 +511,7 @@ The suggested pattern for **Allow always** is the exact full command (ending in 
 
 `write` and `edit` calls to a file under `~/.gohome`, `./.gohome`, `~/.agents/skills` or `./.agents/skills` (symlinks are resolved) always prompt, even when `write` or `edit` is whitelisted. There is no **Allow always** for them, so the model cannot change its own whitelist, settings or skills. In headless mode they are refused, unless `--approve=ask` passes them to the caller.
 
-`/yolo` skips all approval prompts without writing whitelist entries. For `sudo` commands, yolo still opens the password dialog (password only, no approval menu). Writes to gohome config files still prompt in yolo mode.
+`/yolo` skips all approval prompts without writing whitelist entries. For `sudo` commands, yolo still opens the password dialog (password only, no approval menu). Writes to gohome config files and skill folders still prompt in yolo mode.
 
 `/auto`, `Shift+Tab` or `--auto` sends each tool call that is not denylisted or whitelisted to a classifier: one extra LLM request that answers "safe" or "dangerous". Safe calls run with no prompt. Dangerous calls show the normal approval prompt with a `Classifier:` line below the command giving the reason. These prompts offer no suggested "Allow always" pattern, because a broad pattern such as `rm*` would skip the classifier for every matching call; press `e` to type one. The verdict is matched without regard to case or surrounding spaces, so `"Safe"` counts as safe. If you turn auto mode off while a classifier call is running, its verdict is ignored and the call goes to the normal approval prompt. If you turn on yolo instead, the call runs without a prompt. If the classifier fails (error, timeout, or a reply it cannot read), the call goes to the prompt with a `Classifier failed:` line; it is never allowed by default. The line names the classifier model as `<config name> (<server model>)`, for example `local-openai (Studio-General)`. A timeout names `autoMode.timeoutMs`; other failures say how long the classifier ran. `read` and `subagent` skip the classifier, and `skill` is always allowed in every mode. `web_search` and `web_fetch` go to the classifier, because a query or URL can carry data out of the machine. Auto and yolo cannot both be on. The classifier uses the active model unless `autoMode.model` is set (see the `autoMode` settings under [Quickstart](#1-create-gohomesettingsjson)). Classifier tokens are not counted in `/tokens`. In headless mode, use `--approve=auto` instead of `--auto`.
 
@@ -600,7 +605,7 @@ The caller answers on stdin with a line that has the same `id`:
 
 **Warning:** removing the variable does not hide the value. Any process of the same user, including shell commands the model runs, can read it from gohome's process environment (for example `ps eww -p <pid>` on macOS or `/proc/<pid>/environ` on Linux), and from the calling process if that process exported it. Safer options: add `NOPASSWD` sudoers rules for only the commands the run needs, or use `--approve=ask` and let the caller supply the password.
 
-**Refused calls.** A call refused by policy (the denylist, the `deny` and `auto` policies, a missing sudo password, or a write to `.gohome`) is reported. Plain-text mode prints `gohome: denied <tool>: <summary>` on stderr. JSONL mode emits an event with `"kind":"tool_refused"`. In `ask` mode, the caller's own deny answers are not counted.
+**Refused calls.** A call refused by policy (the denylist, the `deny` and `auto` policies, a missing sudo password, or a write to `.gohome` or a skill folder) is reported. Plain-text mode prints `gohome: denied <tool>: <summary>` on stderr. JSONL mode emits an event with `"kind":"tool_refused"`. In `ask` mode, the caller's own deny answers are not counted.
 
 **Notices.** Plain-text mode also prints each notice on stderr, for example `gohome: Retry 2/3 in 4s: <error>` or a compaction failure, so a long retry loop does not look like a hang. Notices from a subagent start with `gohome: subagent <id>:`. JSONL mode emits them as events with `"kind":"notice"`. `--silent` turns off both the notice and denied lines; errors are still printed.
 

@@ -1,6 +1,6 @@
-# Manual testing: PRs 86, 87, 88, 93, 96, 97 and 98
+# Manual testing: PRs 86, 87, 88, 93, 96, 97, 98, 100 and 101
 
-Manual checks for `main` at `d480cd1` (v1.0.0-dev4) or later, which includes:
+Manual checks for `main` at `ecc4a6e` (v1.0.0-dev5) or later, which includes:
 
 - **#86** `refactor: move the TUI to Bubble Tea v2; paste, Shift+Enter, handler split` (old items 57, 126, 128)
 - **#87** `fix: editor moves, deletes, wraps and draws the cursor by grapheme` (old item 55)
@@ -9,8 +9,10 @@ Manual checks for `main` at `d480cd1` (v1.0.0-dev4) or later, which includes:
 - **#96** `fix: work through the follow-up list` (W7 to W9)
 - **#97** `refactor: simplify pass 2 and compressed chroma lexers` (K8, B-P2)
 - **#98** `fix: follow-up items 58-62 and 68` (W7: the write in place)
+- **#100** `feat: load Agent Skills from .agents/skills (ADR-026)` (section 8)
+- **#101** `fix: follow-up items 66 and 69 to 72 (agent and subagents)` (K6: the cancel marker, ADR-027)
 
-Section 7 covers clipboard paste (ADR-023, #93).
+Section 7 covers clipboard paste (ADR-023, #93). Section 8 covers skills (ADR-026, #100).
 
 The automated tests and the tmux live tests already passed on each branch. This file lists the checks that need a real terminal: Windows Terminal, iTerm2 and VS Code. It also includes a short check of the merged `main`, because #87 and #88 were tested only on their own branches.
 
@@ -23,7 +25,7 @@ Build from `main`. Run against a local endpoint (not a public cloud API):
 ```sh
 git checkout main && git pull
 go build -ldflags "-X main.version=dev" -o bin/gohome ./gohome/cmd/gohome
-./bin/gohome --version      # expect "gohome dev (a8cdebb)" or later, without "-dirty"
+./bin/gohome --version      # expect "gohome dev (ecc4a6e)" or later, without "-dirty"
 ./bin/gohome --model <local model>
 ```
 
@@ -61,7 +63,9 @@ Run each test in a throwaway project folder.
 ## Known issues (expected results, do not report as new)
 
 - **37:** a skin-tone emoji can disappear from the screen in tmux at a narrow width (about 14 columns).
-- **34:** the windows/amd64 binary is about 2.8 MB below the 22 MB size guard. This is not a manual check, but keep it in mind before adding a dependency.
+- **34:** the windows/amd64 binary is about 2.3 MB below the 22 MB size guard. This is not a manual check, but keep it in mind before adding a dependency.
+- **73:** after `/<skill-name>`, `local-openai` sometimes calls the `skill` tool again for the same skill.
+- **74:** a live `/<skill-name>` message shows no "loaded" notice. Only a resumed session shows `Loaded skill: <name>`.
 
 ## Test strings
 
@@ -166,7 +170,7 @@ Paste the four test strings into an empty editor.
 | K3 | On a tool entry press Enter. On a subagent entry press Enter, then Left with an empty editor. | Tool detail toggles. The subagent session opens, and Left returns to the parent. |
 | K4 | Ctrl+H, Esc. Ctrl+P and Ctrl+N. Ctrl+G. | Help opens and closes. Prompt history moves. The external editor opens and its text returns to the editor. |
 | K5 | Approval prompt: `1` (Allow once), `2` (Allow always, check the rule is saved), `3` (Deny and stop), `5` (Deny and continue), Esc, `v` on a long command. | Each works as the help says. |
-| K6 | During a turn: Ctrl+C once, then Esc Esc on a later turn. Shift+Tab. | The turn is cancelled. AUTO mode toggles in the status bar. |
+| K6 | During a turn: Ctrl+C once, then Esc Esc on a later turn while the reply streams. Then ask a short new question. Shift+Tab. Quit and run `./bin/gohome --resume`. | The turn is cancelled. The new question gets only its own answer, not an answer to the cancelled request (ADR-027). AUTO mode toggles in the status bar. After `--resume`, the cancelled reply shows the text streamed before the cancel, then `[Cancelled by the user]`. |
 | K7 | `/model <other model>`, `/new`, `/resume`, `/tokens`, `/compact`, `/quit`. | Each works. After `/quit` no gohome process is left. |
 | K8 | Ask for a reply taller than the window (for example 120 lines). With an empty editor and the view at the bottom, press Up once (B-P2). | The view moves up one line. It does not jump to the top of the reply. |
 
@@ -203,6 +207,24 @@ Linux (any terminal):
 |---|---|---|---|
 | L1 | With `wl-paste` (Wayland) or `xclip` (X11) installed, copy an image, then press Ctrl+V. | A path under `~/.gohome/clipboard/` appears. | |
 | L2 | With neither `wl-paste` nor `xclip` installed, press Ctrl+V. | The status line shows `Clipboard needs wl-paste or xclip`. | |
+
+## 8. Skills (iTerm2 and Windows Terminal with PowerShell)
+
+ADR-025 and ADR-026. Make a test skill in the project folder (on Windows, make the same file with an editor):
+
+```sh
+mkdir -p .agents/skills/secret-word
+printf -- '---\nname: secret-word\ndescription: Gives the secret word. Use when asked for the secret word.\n---\n\nThe secret word is pelican-77.\n' > .agents/skills/secret-word/SKILL.md
+```
+
+| # | Step | Expected | iTerm2 | Windows Terminal |
+|---|---|---|---|---|
+| SK1 | Start gohome. Type `/` and look at the palette, then run `/skills`. | The palette lists `secret-word`. The overlay lists it as a project skill, listed, with no warnings. | | |
+| SK2 | Ask "What is the secret word?". | The model calls `skill secret-word` with no approval prompt and answers pelican-77. | | |
+| SK3 | Run `/new`, then send `/secret-word what is the word?`. Quit and run `./bin/gohome --resume`. | The answer is pelican-77. The resumed session shows `Loaded skill: secret-word` (see known issues 73 and 74). | | |
+| SK4 | Ask gohome to `write` a file in `.agents/skills/secret-word/`, with `/yolo` on. | The approval prompt opens even in yolo mode, with no Allow always. | | |
+| SK5 | Move the skill to the user folder (`~/.agents/skills`, on Windows `%USERPROFILE%\.agents\skills`) and restart. On Windows, also try a skill folder linked in with `mklink /J`. | `/skills` lists it as a user skill. A write into the linked folder's target prompts, as in SK4. | | |
+| SK6 | Set `"skills": {"disabled": ["secret-word"]}` in `./.gohome/settings.json` and restart. Then set `"skills": {"enabled": false}` instead and restart. | First: `/skills` shows the skill as disabled, and `/secret-word` is sent as plain text. Second: `/systemprompt` shows the skills section as off, and the model has no `skill` tool. | | |
 
 ## Results
 

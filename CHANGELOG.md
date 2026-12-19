@@ -1,5 +1,38 @@
 # Changelog
 
+## v1.0.0-dev5
+
+Fifth 1.0 development release. Covers #100 and #101: Agent Skills loaded from `.agents/skills`, a cancelled run kept in the history, fixes for the "Agent and subagents" follow-ups, and stream translators run as iterators.
+
+### Upgrading from v1.0.0-dev4
+
+- **Existing `.agents/skills` folders are read** -- Skills you already keep in `./.agents/skills` or `~/.agents/skills` for another agent are listed in the system prompt, and the `skill` tool is registered. Set `skills.enabled` to `false`, or list names in `skills.disabled`, to turn them off (ADR-026, #100).
+- **Skill folders are write-protected** -- `write` and `edit` calls to a file under `./.agents/skills` or `~/.agents/skills`, or in the folder a skill symlink points to, always prompt, also in yolo mode. In headless mode they are refused unless `--approve=ask` is set (ADR-026, #100).
+- **Cancelled runs are kept** -- A cancel now adds an assistant message with the text streamed so far and `[Cancelled by the user]`, saved to the session file. A resumed session shows it (follow-up 69, ADR-027, #101).
+
+### Added
+
+- **Agent Skills** -- gohome reads `SKILL.md` folders from `./.agents/skills` and `~/.agents/skills` once at startup, one level deep, following symlinks. A project skill wins a name clash with a user skill. The frontmatter needs a `description`; `name` defaults to the folder name. Skipped skills get a startup notice, on stderr in headless mode (ADR-026, #100).
+- **`skills` system prompt section** -- Lists the name and description of each skill, between `environment` and `append`. The list is capped at 8,000 characters; skills past the cap can still be loaded (ADR-026, #100).
+- **`skill` tool** -- Returns the body of `SKILL.md`, the skill's folder and up to 20 file paths in it. It refuses a file over 100 KiB or one that is not a regular file. It runs in every mode without a prompt, headless included. Subagents get the list and the tool (ADR-026, #100).
+- **`/<skill-name> [text]`** -- A message that starts with a skill name gets the skill text before the typed text. Works for new messages, steers, subagent views and headless `--prompt` runs. A built-in command with the same name wins (ADR-026, #100).
+- **`/skills`** -- Lists the skills found, where each came from, whether it is listed, left out by the size cap or disabled, and the scan warnings. The slash palette lists skill names, and a resumed session shows a skill block as one line (#100).
+- **`skills` settings** -- `enabled` (default `true`), `reattachOnCompact` (default `false`) and `disabled` (a list of names). With `reattachOnCompact` on, compaction adds the skills loaded in the summarized messages to the summary: 5,000 tokens per skill and 25,000 in total, most recent first (ADR-026, #100).
+
+### Changed
+
+- **Stream translators as iterators** -- Each translator returns an `iter.Seq` instead of a channel fed by its own goroutine, so each request uses one goroutine and one channel fewer. The response body is read only as fast as events are taken. Each translator is split into one method per frame type (Anthropic) or per part of a chunk (OpenAI), with a shared `decode` helper. Events, order, errors and retries are unchanged (follow-up 66, D-L1, C1, D3, #101).
+- **Context window target** -- gohome is designed and tested for models with a `contextWindow` of 128k tokens or more. A smaller window is not refused, but it is not a target (ADR-025, #100).
+- **Dependencies** -- `go.yaml.in/yaml/v3` v3.0.6 is added for skill frontmatter. It adds about 341 KB. The unstripped windows/amd64 build is about 20,179 KB of the 22,528 KB limit (#100).
+
+### Fixed
+
+- **Cancelled request answered again** -- A cancel left the user's request with no reply, so the next message was joined to it and the model often answered the cancelled request again. The cancel marker above fixes this (follow-up 69, ADR-027, #101).
+- **Steer after a cancel** -- A run cancelled during a tool call no longer takes a steer meant for the next run. The steer is read only while the run is live (follow-up 70, R1, #101).
+- **Queued session swap** -- An older queued `/resume` no longer overrides a newer `/new` or `/resume`. `Run` and `CompactNow` mark the agent idle before they send `RunDone`, and a swap applied at once clears an older queued swap (follow-up 71, R2, ADR-024, #101).
+- **Skill loaded twice** -- The skills list intro tells the model to follow a skill's text that is already in the conversation without loading it again. `local-openai` still does this sometimes (follow-up 73) (follow-up 72, #101).
+- **Config folder under a symlinked parent** -- The guard resolves each protected folder like a write target, so a `./.gohome` or skill folder that does not exist yet is still protected when its parent path holds a symlink, such as `/tmp` on macOS (#100).
+
 ## v1.0.0-dev4
 
 Fourth 1.0 development release. Covers #96 to #98: fixes for most of the follow-up list, the `--session` and `--cwd` flags, atomic `write` and `edit`, stream retries for every request, a third simplify pass and a smaller binary.

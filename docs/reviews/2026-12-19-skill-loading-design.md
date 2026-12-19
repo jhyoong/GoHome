@@ -1,8 +1,8 @@
 # Skill loading: design
 
 - Date: 2026-12-19
-- Status: Draft, for review
-- Tracks: `docs/TODO` plan item 2 ("SKILL files loading")
+- Status: Implemented in #100 (v1.0.0-dev5), ADR-026
+- Tracked: `docs/TODO` plan item 2 ("SKILL files loading"), removed when done
 - Background: `skill-info.md` (how five harnesses load skill files)
 - Related records: ADR-004 (settings merge), ADR-008 (headless denies by default), ADR-019 (system prompt sections), ADR-025 (128k context window minimum)
 
