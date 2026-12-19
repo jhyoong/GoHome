@@ -91,3 +91,7 @@ Run in tmux, 120x45, with a project holding `secret-word`, `broken` (no descript
 ## Scratch folders
 
 `/tmp/gh-bin.5xek`, `/tmp/gh-work.UGE0`, `/tmp/gh-work.xw0m`, `/tmp/gh-proj.OZTF`, `/tmp/gh-proj.fUX2`, `/tmp/gh-skill.uETB`, `/tmp/gh-skill.Sk5Z`, `/tmp/gh-skillc.fU5h`, `/tmp/gh-skillc.PwVo`, `/tmp/gh-skillc.GiYY`, `/tmp/gh-skillc.0xdx`, `/tmp/gh-tui.6ja1`. Session logs are in `~/.gohome/sessions/<scratch folder name>-*`.
+
+## Re-test after the review fixes (9b5a3b5)
+
+The branch review found that a skill folder symlinked into `.agents/skills` was not write-protected at its target, that folder names with terminal escape codes reached the terminal, that `SKILL.md` was read without a size limit at startup and could block on a FIFO in the tool, and that `/skills` left out the built-in name warning. All four are fixed with unit tests. The full suite (vet, e2e vet, lint, `-race` tests, `go mod tidy -diff`, generated pages) passes. The headless skill checks S1 to S4 were run again with `local-openai` on the rebuilt binary: all pass, with the same results as above.
