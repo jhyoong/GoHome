@@ -31,7 +31,7 @@ func ValidName(name string) bool {
 // hides a user skill with the same name. Skills named in disabled are kept
 // with Disabled set.
 func Scan(projectDir, userDir string, disabled []string) *Set {
-	s := &Set{}
+	s := &Set{projectDir: projectDir, userDir: userDir}
 	seenDir := map[string]bool{}
 	byName := map[string]bool{}
 	for _, src := range []struct {
@@ -52,6 +52,7 @@ func Scan(projectDir, userDir string, disabled []string) *Set {
 		}
 	}
 	slices.SortFunc(s.Skills, func(a, b Skill) int { return strings.Compare(a.Name, b.Name) })
+	s.buildList()
 	return s
 }
 

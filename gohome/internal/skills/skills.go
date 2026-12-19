@@ -34,6 +34,9 @@ type Skill struct {
 type Set struct {
 	Skills   []Skill  // sorted by Name; includes disabled skills
 	Warnings []string // one line each, naming the file and the reason
+
+	list                string // the system prompt section, built by buildList
+	projectDir, userDir string // the folders scanned, for Describe
 }
 
 // Get returns the skill named name, when it was found and is not disabled.
