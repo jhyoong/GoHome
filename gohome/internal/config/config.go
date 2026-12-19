@@ -123,6 +123,11 @@ type Settings struct {
 	// Theme sets TUI colours. Each key in a project block overrides the same
 	// key in the global block.
 	Theme ThemeConfig `json:"theme,omitzero"`
+
+	// Skills configures skill loading. Nil means the defaults: on, no
+	// re-attach after compaction, nothing disabled. A project block overrides
+	// only the fields it sets.
+	Skills *SkillsConfig `json:"skills,omitempty"`
 }
 
 // ThemeConfig is the theme settings block. Values are a preset name or a hex
