@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -237,5 +238,26 @@ func TestNewGuard_SkillDirWritesAsk(t *testing.T) {
 		if len(fe.reqs) != 1 || !fe.reqs[0].ConfigWrite {
 			t.Errorf("%s %s: requests %+v, want one config-write prompt", tool, path, fe.reqs)
 		}
+	}
+}
+
+func TestSkillCommandWarnings(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"model", "review"} {
+		dir := filepath.Join(root, name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("---\ndescription: d\n---\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := skillCommandWarnings(skills.Scan(root, "", nil))
+	want := []string{"Skill model has the name of a built-in command: /model runs the built-in. The model can still load the skill."}
+	if !slices.Equal(got, want) {
+		t.Errorf("warnings = %q, want %q", got, want)
+	}
+	if got := skillCommandWarnings(nil); len(got) != 0 {
+		t.Errorf("nil set: %q", got)
 	}
 }

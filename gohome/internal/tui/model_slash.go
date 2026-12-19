@@ -15,18 +15,31 @@ import (
 
 // slashCommands is the static list of available slash commands.
 var slashCommands = []string{
-	"/auto", "/cancel", "/clear-queue", "/compact", "/config", "/help", "/model", "/mouse", "/new", "/quit", "/resume", "/systemprompt", "/tokens", "/yolo",
+	"/auto", "/cancel", "/clear-queue", "/compact", "/config", "/help", "/model", "/mouse", "/new", "/quit", "/resume", "/skills", "/systemprompt", "/tokens", "/yolo",
 }
 
-// slashComplete returns all commands in slashCommands that have prefix as a prefix.
-func slashComplete(prefix string) []string {
+// slashComplete returns the commands in slashCommands that have prefix as a
+// prefix, then "/<name>" for each skill name that does, skipping names that
+// are built-in commands.
+func slashComplete(prefix string, skillNames []string) []string {
 	var out []string
 	for _, cmd := range slashCommands {
 		if strings.HasPrefix(cmd, prefix) {
 			out = append(out, cmd)
 		}
 	}
+	for _, name := range skillNames {
+		if cmd := "/" + name; strings.HasPrefix(cmd, prefix) && !IsBuiltinCommand(cmd) {
+			out = append(out, cmd)
+		}
+	}
 	return out
+}
+
+// IsBuiltinCommand reports whether word (with its leading "/") is a built-in
+// slash command.
+func IsBuiltinCommand(word string) bool {
+	return slices.Contains(slashCommands, word)
 }
 
 // handleSlashCommand parses and executes a slash command string. The caller
@@ -53,6 +66,8 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 	case "/help":
 		m.openHelpOverlay()
 		m.statusMsg = ""
+	case "/skills":
+		m.slashSkills()
 	case "/systemprompt":
 		m.slashSystemPrompt()
 	case "/tokens":
@@ -85,6 +100,16 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 
 // slashYolo toggles yolo mode.
 func (m *Model) slashYolo() { m.toggleMode("YOLO", m.yolo, m.SetYolo, m.slashCB.Yolo) }
+
+// slashSkills opens the /skills overlay.
+func (m *Model) slashSkills() {
+	if m.slashCB.Skills == nil {
+		m.statusMsg = "/skills: not configured"
+		return
+	}
+	m.activeModal = NewTextOverlay(m.slashCB.Skills(), m.overlayHeight(), func() { m.activeModal = nil })
+	m.statusMsg = ""
+}
 
 // slashSystemPrompt opens the system prompt overlay.
 func (m *Model) slashSystemPrompt() {
@@ -277,7 +302,7 @@ func (m *Model) completeSlash() bool {
 	if !strings.HasPrefix(val, "/") {
 		return false
 	}
-	matches := slashComplete(val)
+	matches := slashComplete(val, m.skillNames)
 	if len(matches) == 0 {
 		return false
 	}
@@ -294,7 +319,7 @@ func (m *Model) slashPalette() string {
 	if !strings.HasPrefix(val, "/") {
 		return ""
 	}
-	matches := slashComplete(val)
+	matches := slashComplete(val, m.skillNames)
 	if len(matches) == 0 {
 		return ""
 	}

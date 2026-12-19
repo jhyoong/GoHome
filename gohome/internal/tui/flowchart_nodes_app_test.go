@@ -129,6 +129,10 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 					return sysprompt.Describe(nil, "Working directory: /work/proj (shell commands already run here; do not cd to it)\nPlatform: linux\nShell: /bin/sh", sysprompt.Skills{State: "none found"})
 				}})
 			})}},
+		{ID: "ui_skills", Area: "user_input", Label: "/skills: the skills found, their source and state (listed, left out by the size cap, disabled), and scan warnings", Anchor: "internal/tui.NewTextOverlay", Covers: []string{"slash:/skills"},
+			Screen: &fcScreen{Marker: "release-notes  project", Height: 40, Build: slashScreen("/skills", func(m *tui.Model) {
+				m.SetSlashCallbacks(tui.SlashCallbacks{Skills: func() string { return fcSkillsView }})
+			})}},
 		{ID: "ui_model", Area: "user_input", Label: "/model: pick a model config (or /model <name>)", Anchor: "internal/tui.NewModelSelector", Covers: []string{"slash:/model"},
 			Screen: &fcScreen{Marker: "qwen3-coder", Build: slashScreen("/model", func(m *tui.Model) { m.SetSettings(fcSettings) })}},
 		{ID: "ui_resume", Area: "user_input", Label: "/resume: session browser (refused while running); can delete sessions", Anchor: "internal/tui.(*Model).slashResume", Covers: []string{"slash:/resume"},
@@ -232,6 +236,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{"ui_slash", "ui_clear_queue", ""},
 		{"ui_slash", "ui_compact", ""},
 		{"ui_compact", "r_compact", ""},
+		{"ui_slash", "ui_skills", ""},
 		{"ui_slash", "ui_quit", ""},
 		{"ui_enter", "ui_unknown", "unknown /word"},
 		{"ui_unknown", "ui_send", ""},
@@ -252,3 +257,9 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 	}
 	return nodes, edges
 }
+
+// fcSkillsView is a /skills view for the flowchart and the snapshot test.
+const fcSkillsView = "Folders: /work/proj/.agents/skills (project), /home/u/.agents/skills (user)\n\n" +
+	"release-notes  project  /work/proj/.agents/skills/release-notes/SKILL.md  listed\n" +
+	"review  user  /home/u/.agents/skills/review/SKILL.md  disabled\n\n" +
+	"Warnings:\nskill /home/u/.agents/skills/broken/SKILL.md: no description, skipped"

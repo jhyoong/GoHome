@@ -291,6 +291,18 @@ func TestSnapshots(t *testing.T) {
 		return apply(apply(m, tuitest.Text("/systemprompt")), tea.KeyPressMsg{Code: tea.KeyEnter})
 	})
 
+	snap("skills_overlay", func(t *testing.T) *tui.Model {
+		m := newSized()
+		m.SetSlashCallbacks(tui.SlashCallbacks{Skills: func() string { return fcSkillsView }})
+		return apply(apply(m, tuitest.Text("/skills")), tea.KeyPressMsg{Code: tea.KeyEnter})
+	})
+
+	snap("palette_with_skill", func(t *testing.T) *tui.Model {
+		m := newSized()
+		m.SetSkillNames([]string{"release-notes", "review"})
+		return apply(m, tuitest.Text("/re"))
+	})
+
 	snap("completed_subagent_view", func(t *testing.T) *tui.Model {
 		m := completedChild(newSized(), "investigate", "Subagent result text.")
 		m = sendEv(m, "main", agent.Event{Kind: agent.EventRunDone})

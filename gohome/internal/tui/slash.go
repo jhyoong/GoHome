@@ -22,4 +22,6 @@ type SlashCallbacks struct {
 	OpenConfig   func() (config.AnnotatedSettings, error)
 	// SystemPrompt returns the system prompt text shown by /systemprompt.
 	SystemPrompt func() string
+	// Skills returns the text shown by /skills.
+	Skills func() string
 }

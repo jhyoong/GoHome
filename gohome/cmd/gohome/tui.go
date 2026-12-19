@@ -17,6 +17,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/skills"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
@@ -46,6 +47,10 @@ func runTUI(a *app, yolo, auto bool) int {
 			m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: w})
 		}
 	}
+	for _, w := range skillCommandWarnings(a.skills) {
+		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: w})
+	}
+	m.SetSkillNames(skillNames(a.skills))
 	if a.projectErr != nil {
 		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: fmt.Sprintf("Project settings skipped for this run: %v. The file was not changed. Fix it and restart gohome.", a.projectErr)})
 	}
@@ -127,6 +132,7 @@ func runTUI(a *app, yolo, auto bool) int {
 			return mc.ModelName, mc.ContextWindow, err
 		},
 		SystemPrompt: func() string { return promptView },
+		Skills:       func() string { return a.skills.Describe(a.settings.SkillsEnabled()) },
 		OpenConfig: func() (config.AnnotatedSettings, error) {
 			ann, err := config.LoadAnnotated(a.globalPath, a.projectPath)
 			// A skipped project file is still offered for editing.
@@ -237,4 +243,25 @@ func runTUI(a *app, yolo, auto bool) int {
 		return exitError
 	}
 	return exitOK
+}
+
+// skillCommandWarnings returns a notice for each enabled skill whose name is
+// a built-in slash command: typing /<name> runs the built-in.
+func skillCommandWarnings(set *skills.Set) []string {
+	var out []string
+	for _, sk := range set.Enabled() {
+		if tui.IsBuiltinCommand("/" + sk.Name) {
+			out = append(out, "Skill "+sk.Name+" has the name of a built-in command: /"+sk.Name+" runs the built-in. The model can still load the skill.")
+		}
+	}
+	return out
+}
+
+// skillNames returns the names of the enabled skills of set.
+func skillNames(set *skills.Set) []string {
+	var out []string
+	for _, sk := range set.Enabled() {
+		out = append(out, sk.Name)
+	}
+	return out
 }
