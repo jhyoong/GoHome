@@ -22,7 +22,7 @@ The two earlier simplify passes (`docs/old/2026-12-09-simplify-review.md`, `docs
 
 ### R1. A cancelled run can take a steer meant for the next run (confirmed) -- follow-up 70
 
-RESOLVED on branch `fix/followup-agent-items` (2026-12-19), with the fix and test below.
+RESOLVED in v1.0.0-dev5 (#101), with the fix and test below.
 
 `agent/run.go:93-97`: in the tool-call loop, `drainSteer` runs before the cancel check. After a cancel, the loop marks every remaining call "skipped: cancelled" and returns at `run.go:130-132`. A steer it took off the channel in that loop is dropped, never delivered.
 
@@ -40,7 +40,7 @@ Fix: read the steer only while the run is live: `if i > 0 && steerText == "" && 
 
 ### R2. An older queued session swap can override a newer one (confirmed) -- follow-up 71
 
-RESOLVED on branch `fix/followup-agent-items` (2026-12-19). Design note: `2026-12-19-queued-swap-design.md`.
+RESOLVED in v1.0.0-dev5 (#101). Design note: `2026-12-19-queued-swap-design.md`.
 
 `Run` clears the busy flag in a deferred `MarkIdle` (`agent/run.go:25-26`, `agent/state.go:72-77`). The input loop applies a queued swap later, in `drainPendingSwap` (`cmd/gohome/loop.go:67`, `state.go:139-151`). A `Swap` that runs between the two sees the agent idle and applies at once (`state.go:93-107`). `DrainPending` then applies the older queued target on top of it.
 
@@ -62,7 +62,7 @@ The window is short: deferred cleanup, `onRunEnd`, the writer error check, and t
 | `session.Writer` (`session/writer.go`) | `Emit` holds the read lock while it sends, and `Close` takes the write lock. The write goroutine always drains, so `Close` cannot deadlock. |
 | Guard mode flags (`guard/auto.go:42-58`) | Two atomics. Only the TUI update goroutine calls `SetYolo` and `SetAuto`, so the pair is never set from two goroutines at once. |
 | Whitelist rules (`guard/compile.go:88-90`, `persist.go:61`) | Readers copy the slice header under `mu`. Appends write past that length, so a reader never sees a half-written element. |
-| Stream pumps (`llm/*/translate.go`, `llm/common/stream.go`) | Each translator returns right after it sends an error, and the channel buffer holds 16 events, so a pump left behind on a retry cannot block. |
+| Stream pumps (`llm/*/translate.go`, `llm/common/stream.go`) | Each translator returns right after it sends an error, and the channel buffer holds 16 events, so a pump left behind on a retry cannot block. Changed in #101 (v1.0.0-dev5): the translators are iterators run by the `StreamRequest` goroutine, so there is no separate pump. |
 | Code highlighting cache (`tui/markdown.go:411-445`) | Guarded by `highlightMu`. |
 
 ### Safe because of an unwritten rule (add a comment, no code change)
@@ -99,7 +99,7 @@ Leave out the variants that follow other rules: `autoclass.cut` and `truncateFor
 
 ### D3. Stream translator scaffold (2 translators, 5 copies inside one)
 
-REPLACED by D-L1 of `2026-12-15-simplify-binary-size-review.md` (follow-up 66), on branch `fix/followup-agent-items` (2026-12-19): the translators are iterators, so the shared goroutine runner is not needed. The `decode` helper below was added with C1.
+REPLACED by D-L1 of `2026-12-15-simplify-binary-size-review.md` (follow-up 66), in v1.0.0-dev5 (#101): the translators are iterators, so the shared goroutine runner is not needed. The `decode` helper below was added with C1.
 
 Both `translateEvents` functions (`llm/anthropic/translate.go:71`, `llm/openai/translate.go:119`) repeat the same steps: a channel with a buffer of 16, a goroutine that closes it, a `send` closure that gives up when `ctx` ends (`anthropic:88-95`, `openai:135-142`), a `ctx.Err()` check per frame, and "send the frame error, then return". Inside the Anthropic one, "unmarshal, or send the error and return" appears 5 times (`translate.go:115-118, 125-128, 148-151, 180-183, 211-214`; these are the `dupl` hits).
 
@@ -127,8 +127,8 @@ Each split below keeps the function's name and signature, and moves named steps 
 
 | ID | Function | Score | Suggested split |
 |---|---|---|---|
-| C1 (done 2026-12-19, follow-up 66) | `openai.translateEvents` (`llm/openai/translate.go:119`) | cognitive 119 | A `translator` struct holding `tools`, `toolOrder`, `stopReason`, `usage` and `inReasoning`. Methods `chunkError`, `choice`, `toolCallDelta`, `finishReasoning` and `turnDone`. Shared runner from D3. |
-| C1 (done 2026-12-19, follow-up 66) | `anthropic.translateEvents` (`llm/anthropic/translate.go:71`) | cognitive 96 | The same, with one method per frame type: `messageStart`, `blockStart`, `blockDelta`, `blockStop`, `messageDelta` and `messageStop`. |
+| C1 (done in v1.0.0-dev5, #101, follow-up 66) | `openai.translateEvents` (`llm/openai/translate.go:119`) | cognitive 119 | A `translator` struct holding `tools`, `toolOrder`, `stopReason`, `usage` and `inReasoning`. Methods `chunkError`, `choice`, `toolCallDelta`, `finishReasoning` and `turnDone`. Shared runner from D3. |
+| C1 (done in v1.0.0-dev5, #101, follow-up 66) | `anthropic.translateEvents` (`llm/anthropic/translate.go:71`) | cognitive 96 | The same, with one method per frame type: `messageStart`, `blockStart`, `blockDelta`, `blockStop`, `messageDelta` and `messageStop`. |
 | C2 | `htmlToText` (`tools/html_text.go:26`) | cognitive 112 | A `textWriter` struct holding the state that the closures hold today (`out`, `pending`, `bullet`, `liDepth`, the skip state, `inTitle`, `preDepth`). Methods `startTag`, `endTag`, `text` and `result`. The loop then only reads tokens and calls a method. |
 | C3 | `session.Load` (`session/load.go:37`) | cognitive 79 | A `loader` struct holding `sess`, `history`, `spawned`, `shellDir`, `line` and `lastCompaction`. One method per event type, called from the `switch`. |
 | C4 | `(literalWords).check` (`guard/interp.go:229`) | cognitive 66 | Pure helpers `checkAssignments`, `checkPartialWord`, `checkInterpreter` and `checkWrapper`. This code is a security check, so change it only with the full guard tests, `inference/denylist-test.sh`, and a review of the refusal text (it must stay byte for byte the same). `splitWords` (`interp.go:183`, cyclomatic 21) is a quote state machine; leave it. |
@@ -156,14 +156,14 @@ The other flagged TUI and session functions (`wrapSingleLine`, `renderTable`, `h
 
 Order:
 
-1. R1, with its test (follow-up 70). It is small, it fixes a real problem, and C5 moves the same code.
+1. ~~R1, with its test (follow-up 70). It is small, it fixes a real problem, and C5 moves the same code.~~ Done in #101 (v1.0.0-dev5).
 2. D1 and D2. Small and safe.
 3. Comments for the five unwritten rules in section 1.
 4. C5 to C8 (agent), then C3 and the double decode (session), C2 and C9 (tools).
-5. D3 with C1 (stream translators).
+5. ~~D3 with C1 (stream translators).~~ Done in #101 (v1.0.0-dev5), with D3 replaced by the iterators of D-L1.
 6. C10 to C12 (TUI and startup).
 7. C4 (guard) last, on its own branch, only if wanted.
-8. ~~R2 as a follow-up item with a short design note.~~ Added as follow-up 71 (v1.0.0-dev4).
+8. ~~R2 as a follow-up item with a short design note.~~ Added as follow-up 71 (v1.0.0-dev4). Fixed in #101 (v1.0.0-dev5).
 
 Before each step is merged, the same rules as the earlier passes apply:
 

@@ -78,7 +78,7 @@ The code is already lean after the earlier passes: about 265 production lines ou
 - **B-T3:** the selection style is applied to cut-off lines on every frame.
 - **C-G1:** one helper replaces 8 "write to the session file if there is one" blocks.
 - **C-G2:** three results or methods that only tests read.
-- **D-L1:** the stream translators can run as iterators, which saves one goroutine and one channel per request.
+- **D-L1:** the stream translators can run as iterators, which saves one goroutine and one channel per request. RESOLVED in v1.0.0-dev5 (#101).
 - **D-L2:** `Request.Retry` can become a retry limit.
 - **E-M1:** one loader for `--resume` and `--session`.
 - **F-X1 to F-X3:** these cut test time.
@@ -112,7 +112,7 @@ No finding contradicts an ADR. A-B2 would need a new ADR if it is chosen. C-G4 d
 2. **Syntax highlighting:** keep every language, and store the lexers compressed (A-S5). The 6 to 8 ms more at startup is accepted. A-B1 is not done.
 3. **Windows manifest (E-P1):** option (a). `gohome.manifest` and the `ManifestFilename` key are removed, and `docs/old/windows-defender.md` is corrected. The exe does not change. Follow-up 67 checks whether Windows Defender still flags gohome.
 4. **`-trimpath` (A-S3):** skipped for now.
-5. **C-G4 and D-L1:** left as decisions for later (follow-ups 65 and 66).
+5. **C-G4 and D-L1:** left as decisions for later (follow-ups 65 and 66). D-L1 was done in #101 (v1.0.0-dev5).
 6. **Problems found:** to be fixed: B-P1, B-P2, D-L3 (the `t_stream` anchor) and F-X5. The B-T3 speed fix is to be done too. All of them were done in #97 (v1.0.0-dev4).
 7. **Other size items:** A-S1, A-S2 and A-S4 (the copied chroma formatter and style, and the goldmark parser change; about 550 KB together) are not done.
 8. **Low-risk clean-ups:** added to `docs/TODO`:
@@ -133,7 +133,7 @@ No finding contradicts an ADR. A-B2 would need a new ADR if it is chosen. C-G4 d
    - ~~D-L2 to D-L4 (move the `t_stream` anchor and regenerate `docs/design` in the same commit);~~
    - ~~E-M1 to E-M4.~~
 3. ~~**Tests:** F-X1 to F-X3 (speed), then F-X5 (the race), then the rest.~~ Done in #97 (v1.0.0-dev4).
-4. **Medium risk, after a decision:** C-G4, D-L1 (with 12-12 D3 and C1), and B-T9.
+4. **Medium risk, after a decision:** C-G4, ~~D-L1 (with 12-12 D3 and C1)~~ (done in #101, v1.0.0-dev5), and B-T9.
 5. **After each step:**
    - `go vet ./gohome/...`, also with `GOOS=windows`;
    - `golangci-lint run ./gohome/...`;
@@ -842,7 +842,7 @@ Scope: production Go in `gohome/internal/llm` (factory, common, anthropic, opena
 
 ### Findings, ranked by value
 
-#### L1. Run the stream translators as iterators, not as a second goroutine (changes the design of 12-12 D3) -- RESOLVED on branch `fix/followup-agent-items` (follow-up 66, 2026-12-19)
+#### L1. Run the stream translators as iterators, not as a second goroutine (changes the design of 12-12 D3) -- RESOLVED in v1.0.0-dev5 (#101, follow-up 66)
 
 - **Where:** `llm/common/stream.go:144-161, 168, 175, 214, 255-292`; `llm/anthropic/translate.go:66-100, 247-255`; `llm/openai/translate.go:96-142, 181-184, 304-318`; `pumpEvents` in `anthropic/client.go:90-93` and `openai/client.go:90-93`.
 - **Now:** `StreamRequest` starts a goroutine (`streamer.run`) that forwards events from the pump's channel to `out`. Each pump (`translateEvents`) starts a second goroutine with its own 16-slot channel, its own `send` closure that selects on `ctx.Done()`, a `ctx.Err()` check per frame, and a `ctx.Err()` check before its final error. `forward` selects on `ctx.Done()` and the pump channel. So every request (turn, compaction, classifier) uses two goroutines and two channels.

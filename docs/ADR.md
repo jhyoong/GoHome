@@ -674,7 +674,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - `SessionState` applies a swap in three steps: it opens the writer for `Path` without `s.mu`; it replaces the session and writer under `s.mu`; after releasing `s.mu`, it writes `session_end` "switch" to the old writer and closes it. If the open fails, the old writer stays in use and the error is returned.
 - A queued swap stores the `SwapTarget` and opens its file only when it is applied.
 - A second lock, `swapMu`, is held for a whole swap (`Swap`, `DrainPending`) and by `MarkBusy`, so a swap that started while the agent was idle finishes before a run starts. Lock order: `swapMu`, then `s.mu`. Readers take only `s.mu`.
-- Changed 2026-12-19 (follow-up 71): a swap applied at once clears any older queued swap, so the older one is not applied on top of it. `Run` and `CompactNow` mark the agent idle before they send `RunDone`, so a TUI swap, which the TUI allows only after `RunDone`, is never queued. Design: `docs/reviews/2026-12-19-queued-swap-design.md`.
+- Changed 2026-12-19 (follow-up 71, PR #101): a swap applied at once clears any older queued swap, so the older one is not applied on top of it. `Run` and `CompactNow` mark the agent idle before they send `RunDone`, so a TUI swap, which the TUI allows only after `RunDone`, is never queued. Design: `docs/reviews/2026-12-19-queued-swap-design.md`.
 
 ### Consequences
 
@@ -688,7 +688,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-025: gohome targets models with a context window of at least 128k tokens
 
 - Date: 2026-12-19
-- Status: Accepted
+- Status: Accepted (PR #100)
 - Goal: `docs/GOAL.md` goal 4 (local LLMs) and goal 7 (context management)
 
 ### Context
@@ -713,7 +713,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-026: Skills are read from `.agents/skills` and loaded with a `skill` tool or `/<skill-name>`
 
 - Date: 2026-12-19
-- Status: Implemented (branch `feat/skill-loading`)
+- Status: Implemented (PR #100)
 - Design: `docs/reviews/2026-12-19-skill-loading-design.md`
 - Adds a `skills` section to the system prompt order of ADR-019, and an exception to the headless deny-by-default of ADR-008 for the `skill` tool.
 
@@ -746,7 +746,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-027: A cancelled run is recorded in the history
 
 - Date: 2026-12-19
-- Status: Implemented (branch `fix/followup-agent-items`, follow-up 69)
+- Status: Implemented (PR #101, follow-up 69)
 - Follows the rule of ADR-010: gohome does not send a prompt again by mistake.
 
 ### Context
