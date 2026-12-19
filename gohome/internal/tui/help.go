@@ -43,6 +43,7 @@ var helpLines = []string{
 	"  /mouse        Toggle mouse tracking",
 	"  /config       Show config / edit / setup wizard",
 	"  /tokens       Show token usage",
+	"  /skills       List the skills found and why any were skipped",
 	"  /systemprompt Show the system prompt sent to the model",
 	"  /compact      Summarize older messages now",
 	"  /quit         Quit gohome",

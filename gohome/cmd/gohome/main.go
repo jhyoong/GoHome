@@ -236,7 +236,7 @@ func printSystemPrompt(userHome, cwd string) int {
 		fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
 		return exitError
 	}
-	_, view := systemPrompt(s, cwd)
+	_, view := systemPrompt(s, cwd, scanSkills(s, cwd, userHome))
 	fmt.Println(view)
 	return exitOK
 }

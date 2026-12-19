@@ -111,6 +111,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "Queued:", Build: fcEvents(agent.Event{Kind: agent.EventTokenDelta, TextDelta: "Looking at parser_test.go first."},
 				fcRunes("also run go vet"), fcKeyEnter)}},
 		{ID: "ui_send", Area: "user_input", Label: "Idle: send to the agent", Anchor: "internal/tui.(*Model).sendInputCmd"},
+		{ID: "ui_skill_cmd", Area: "user_input", Label: "/<skill-name> as the first word: the skill text is added before the message (fails: notice, message sent as typed)", Anchor: "internal/agent.(*Agent).addUserMessage"},
 		{ID: "ui_ctrlc", Area: "user_input", Label: "Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits", Anchor: "internal/tui.(*Model).handleCtrlC"},
 		{ID: "ui_escesc", Area: "user_input", Label: "Esc Esc while running: cancel the run; unread and queued messages go back to the editor", Anchor: "internal/tui.(*Model).cancelRunWith"},
 		{ID: "ui_slash", Area: "user_input", Label: "Slash command (Tab completes)", Anchor: "internal/tui.(*Model).handleSlashCommand"},
@@ -125,8 +126,12 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "ui_systemprompt", Area: "user_input", Label: "/systemprompt: the system prompt sections, each marked default, custom or removed", Anchor: "internal/tui.NewTextOverlay", Covers: []string{"slash:/systemprompt"},
 			Screen: &fcScreen{Marker: "[identity: default]", Height: 40, Build: slashScreen("/systemprompt", func(m *tui.Model) {
 				m.SetSlashCallbacks(tui.SlashCallbacks{SystemPrompt: func() string {
-					return sysprompt.Describe(nil, "Working directory: /work/proj (shell commands already run here; do not cd to it)\nPlatform: linux\nShell: /bin/sh")
+					return sysprompt.Describe(nil, "Working directory: /work/proj (shell commands already run here; do not cd to it)\nPlatform: linux\nShell: /bin/sh", sysprompt.Skills{State: "none found"})
 				}})
+			})}},
+		{ID: "ui_skills", Area: "user_input", Label: "/skills: the skills found, their source and state (listed, left out by the size cap, disabled), and scan warnings", Anchor: "internal/tui.NewTextOverlay", Covers: []string{"slash:/skills"},
+			Screen: &fcScreen{Marker: "release-notes  project", Height: 40, Build: slashScreen("/skills", func(m *tui.Model) {
+				m.SetSlashCallbacks(tui.SlashCallbacks{Skills: func() string { return fcSkillsView }})
 			})}},
 		{ID: "ui_model", Area: "user_input", Label: "/model: pick a model config (or /model <name>)", Anchor: "internal/tui.NewModelSelector", Covers: []string{"slash:/model"},
 			Screen: &fcScreen{Marker: "qwen3-coder", Build: slashScreen("/model", func(m *tui.Model) { m.SetSettings(fcSettings) })}},
@@ -211,6 +216,8 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{"ui_enter", "ui_busy", "main run active"},
 		{"ui_enter", "ui_send", "idle"},
 		{"ui_send", "st_loop", ""},
+		{"ui_send", "ui_skill_cmd", "first word /<skill-name>"},
+		{"ui_busy", "ui_skill_cmd", "first word /<skill-name>"},
 		{"ui_busy", "r_steer_q", "steer"},
 		{"ui_child", "s_steer", ""},
 		{"ui_ctrlc", "a_deny_all", "cancel"},
@@ -229,6 +236,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{"ui_slash", "ui_clear_queue", ""},
 		{"ui_slash", "ui_compact", ""},
 		{"ui_compact", "r_compact", ""},
+		{"ui_slash", "ui_skills", ""},
 		{"ui_slash", "ui_quit", ""},
 		{"ui_enter", "ui_unknown", "unknown /word"},
 		{"ui_unknown", "ui_send", ""},
@@ -249,3 +257,9 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 	}
 	return nodes, edges
 }
+
+// fcSkillsView is a /skills view for the flowchart and the snapshot test.
+const fcSkillsView = "Folders: /work/proj/.agents/skills (project), /home/u/.agents/skills (user)\n\n" +
+	"release-notes  project  /work/proj/.agents/skills/release-notes/SKILL.md  listed\n" +
+	"review  user  /home/u/.agents/skills/review/SKILL.md  disabled\n\n" +
+	"Warnings:\nskill /home/u/.agents/skills/broken/SKILL.md: no description, skipped"

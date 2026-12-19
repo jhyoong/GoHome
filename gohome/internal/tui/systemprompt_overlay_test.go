@@ -43,7 +43,7 @@ func TestTextOverlay_WrapsLongLines(t *testing.T) {
 }
 
 func TestSlashSystemPrompt_Completes(t *testing.T) {
-	if got := slashComplete("/sys"); len(got) != 1 || got[0] != "/systemprompt" {
+	if got := slashComplete("/sys", nil); len(got) != 1 || got[0] != "/systemprompt" {
 		t.Errorf("slashComplete(/sys) = %v", got)
 	}
 }

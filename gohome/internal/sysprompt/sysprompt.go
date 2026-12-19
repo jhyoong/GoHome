@@ -26,12 +26,22 @@ type Prompt struct {
 	Tools    string
 	Style    string
 	Env      string
+	Skills   string
 	Append   string
 }
 
+// Skills is the skills section: the list of skills found at startup.
+type Skills struct {
+	// State is the header word Describe shows: "off", "none found" or
+	// "<n> found". Empty means "none found".
+	State string
+	// Text is the section. Empty leaves it out.
+	Text string
+}
+
 // Build resolves cfg against the built-in defaults. env is the generated
-// environment block. A nil cfg gives all defaults.
-func Build(cfg *config.SystemPromptConfig, env string) Prompt {
+// environment block and sk the skills section. A nil cfg gives all defaults.
+func Build(cfg *config.SystemPromptConfig, env string, sk Skills) Prompt {
 	if cfg == nil {
 		cfg = &config.SystemPromptConfig{}
 	}
@@ -40,6 +50,7 @@ func Build(cfg *config.SystemPromptConfig, env string) Prompt {
 		Tools:    pick(cfg.Tools, DefaultTools),
 		Style:    pick(cfg.Style, DefaultStyle),
 		Env:      env,
+		Skills:   sk.Text,
 		Append:   pick(cfg.Append, ""),
 	}
 	if cfg.Environment != nil && !*cfg.Environment {
@@ -60,18 +71,18 @@ func (p Prompt) WithIdentity(id string) Prompt {
 // Text returns the prompt sent to the model: the non-empty sections in
 // order, separated by blank lines.
 func (p Prompt) Text() string {
-	parts := []string{p.Identity, p.Tools, p.Style, p.Env, p.Append}
+	parts := []string{p.Identity, p.Tools, p.Style, p.Env, p.Skills, p.Append}
 	parts = slices.DeleteFunc(parts, func(s string) bool { return s == "" })
 	return strings.Join(parts, "\n\n")
 }
 
 // Describe returns the prompt with a header before each section that says
 // whether it is the default, custom or removed. It is for display only.
-func Describe(cfg *config.SystemPromptConfig, env string) string {
+func Describe(cfg *config.SystemPromptConfig, env string, sk Skills) string {
 	if cfg == nil {
 		cfg = &config.SystemPromptConfig{}
 	}
-	p := Build(cfg, env)
+	p := Build(cfg, env, sk)
 	envState := "default"
 	if cfg.Environment != nil && !*cfg.Environment {
 		envState = "removed"
@@ -81,11 +92,16 @@ func Describe(cfg *config.SystemPromptConfig, env string) string {
 	if cfg.Append == nil || *cfg.Append == "" {
 		appendState = "not set"
 	}
+	skillsState := sk.State
+	if skillsState == "" {
+		skillsState = "none found"
+	}
 	sections := []struct{ name, state, text string }{
 		{"identity", state(cfg.Identity), p.Identity},
 		{"tools", state(cfg.Tools), p.Tools},
 		{"style", state(cfg.Style), p.Style},
 		{"environment", envState, p.Env},
+		{"skills", skillsState, p.Skills},
 		{"append", appendState, p.Append},
 	}
 	var sb strings.Builder

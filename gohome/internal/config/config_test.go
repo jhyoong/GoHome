@@ -69,7 +69,8 @@ const everyKeyJSON = `{"modelConfig": {"m": {"wire": "openai", "baseURL": "http:
 			  "autoCompactPrompt": "p", "cacheSudoPassword": true,
 			  "webSearch": {"backend": "searxng", "baseURL": "http://s", "maxResults": 16, "fetchMaxBytes": 17},
 			  "autoMode": {"model": "m", "maxClassifierRetries": 18, "maxTokens": 19, "timeoutMs": 20},
-			  "theme": {"selection": "sel", "inlineCodeHighlights": "ich"}}`
+			  "theme": {"selection": "sel", "inlineCodeHighlights": "ich"},
+			  "skills": {"enabled": false, "reattachOnCompact": true, "disabled": ["d"]}}`
 
 // TestLoad_Merge checks Load on raw JSON files, so a typo in a struct tag
 // fails here. A project key overrides the global one, even when set to 0, ""
@@ -255,6 +256,7 @@ func TestLoad_Merge(t *testing.T) {
 				s.WebSearch = &WebSearchConfig{Backend: "searxng", BaseURL: "http://s", MaxResults: 16, FetchMaxBytes: 17}
 				s.AutoMode = &AutoModeConfig{Model: "m", MaxClassifierRetries: intp(18), MaxTokens: 19, TimeoutMs: 20}
 				s.Theme = ThemeConfig{Selection: "sel", InlineCodeHighlights: "ich"}
+				s.Skills = &SkillsConfig{Enabled: boolp(false), ReattachOnCompact: boolp(true), Disabled: []string{"d"}}
 			}},
 	}
 	for _, c := range cases {

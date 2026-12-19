@@ -14,6 +14,7 @@ import (
 	imgpkg "github.com/jhyoong/GoHome/gohome/internal/image"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/skills"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -204,6 +205,8 @@ func (a *Agent) AddUserMessage(sess *session.Session, in UserInput) {
 // without a second decode, followed by the image paths named in in.Text
 // (relative to the project folder), without duplicates. An image that cannot
 // be processed is shown as a notice and left out; the message is still added.
+// When the first word of the text is /<skill-name>, the skill text is added as
+// a block before the message (a skill that cannot be loaded gives a notice).
 func (a *Agent) addUserMessage(sess *session.Session, in UserInput) []common.ImageRef {
 	var refs []common.ImageRef
 	dir := sess.ImageDir()
@@ -231,7 +234,16 @@ func (a *Agent) addUserMessage(sess *session.Session, in UserInput) []common.Ima
 	for _, p := range imgpkg.FindPaths(in.Text, sess.CWD(), home) {
 		attach(p, func(abs string) (common.ImageRef, error) { return imgpkg.Process(abs, dir) })
 	}
-	a.appendUserMessage(sess, userBlocks(in.Text, refs))
+	blocks := userBlocks(in.Text, refs)
+	if name, loaded, ok, err := a.Skills.Expand(in.Text); ok {
+		if err != nil {
+			a.notice(sess.ID, "Skill "+name+" could not be loaded: "+err.Error()+". The message was sent without it.")
+		} else {
+			skill := common.Block{Kind: common.BlockText, Text: skills.MarkBlock(skills.UserMarker, name, loaded)}
+			blocks = append([]common.Block{skill}, blocks...)
+		}
+	}
+	a.appendUserMessage(sess, blocks)
 	return refs
 }
 

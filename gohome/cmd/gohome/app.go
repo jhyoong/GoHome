@@ -16,6 +16,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/skills"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
@@ -47,6 +48,10 @@ type app struct {
 	// repair is set when the global settings file is broken: it was backed
 	// up, and the wizard repairs it.
 	repair *tui.WizardRepair
+
+	// skills holds the skills found at startup; nil when skills.enabled is
+	// false.
+	skills *skills.Set
 
 	wl       *guard.Whitelist
 	dl       *guard.Denylist
@@ -97,6 +102,7 @@ func newApp(o appOptions) (*app, error) {
 		slog.Warn("project settings skipped", "err", plan.ProjectErr)
 	}
 	a.settings = plan.Settings.WithDefaults()
+	a.skills = scanSkills(a.settings, o.cwd, o.userHome)
 	if plan.Repair {
 		backup, err := config.Backup(globalPath, time.Now())
 		if err != nil {
@@ -125,7 +131,7 @@ func newApp(o appOptions) (*app, error) {
 		return nil, fmt.Errorf("denylist error: %w", err)
 	}
 
-	a.registry, err = buildRegistry(a.settings)
+	a.registry, err = buildRegistry(a.settings, a.skills)
 	if err != nil {
 		return nil, err
 	}
@@ -264,12 +270,16 @@ func (a *app) finish(reason string, stderr io.Writer) {
 }
 
 // buildRegistry registers the tools for settings s. web_search and
-// web_fetch are registered only when webSearch is configured.
-func buildRegistry(s config.Settings) (*tools.Registry, error) {
+// web_fetch are registered only when webSearch is configured, and skill only
+// when set has an enabled skill.
+func buildRegistry(s config.Settings, set *skills.Set) (*tools.Registry, error) {
 	registry := tools.NewRegistry()
 	registry.Register(tools.ReadTool{})
 	registry.Register(tools.WriteTool{})
 	registry.Register(tools.EditTool{})
+	if len(set.Enabled()) > 0 {
+		registry.Register(tools.SkillTool{Set: set})
+	}
 	registry.Register(tools.ShellTool{
 		DefaultTimeoutMs: s.ShellTimeoutMs,
 		MaxTimeoutMs:     s.MaxShellTimeoutMs,
@@ -342,11 +352,28 @@ func applyModelConfig(state *agent.SessionState, name string, cfg config.ModelCo
 }
 
 // systemPrompt returns the system prompt for settings s with the
-// environment block for cwd, and its display text (/systemprompt and
-// --show-system-prompt).
-func systemPrompt(s config.Settings, cwd string) (sysprompt.Prompt, string) {
+// environment block for cwd and the skills list of set, and its display text
+// (/systemprompt and --show-system-prompt). A nil set means skills are off.
+func systemPrompt(s config.Settings, cwd string, set *skills.Set) (sysprompt.Prompt, string) {
 	env := agent.EnvBlock(cwd)
-	return sysprompt.Build(s.SystemPrompt, env), sysprompt.Describe(s.SystemPrompt, env)
+	sk := sysprompt.Skills{State: "off"}
+	if set != nil {
+		sk.Text = set.ListText()
+		sk.State = "none found"
+		if n := len(set.Enabled()); n > 0 {
+			sk.State = fmt.Sprintf("%d found", n)
+		}
+	}
+	return sysprompt.Build(s.SystemPrompt, env, sk), sysprompt.Describe(s.SystemPrompt, env, sk)
+}
+
+// scanSkills finds the skills in the project and user .agents/skills
+// folders. It returns nil when skills.enabled is false.
+func scanSkills(s config.Settings, cwd, userHome string) *skills.Set {
+	if !s.SkillsEnabled() {
+		return nil
+	}
+	return skills.Scan(filepath.Join(cwd, ".agents", "skills"), filepath.Join(userHome, ".agents", "skills"), s.SkillsDisabled())
 }
 
 // compactConfig builds the agent's auto-compaction settings from s, which
@@ -355,18 +382,19 @@ func systemPrompt(s config.Settings, cwd string) (sysprompt.Prompt, string) {
 // settings, so /model updates it.
 func compactConfig(s config.Settings) agent.CompactConfig {
 	return agent.CompactConfig{
-		Enabled:    s.AutoCompact,
-		Mode:       s.AutoCompactMode,
-		TriggerPct: s.AutoCompactPct,
-		Leftover:   s.AutoCompactLeftover,
-		Prompt:     s.AutoCompactPrompt,
+		Enabled:        s.AutoCompact,
+		Mode:           s.AutoCompactMode,
+		TriggerPct:     s.AutoCompactPct,
+		Leftover:       s.AutoCompactLeftover,
+		Prompt:         s.AutoCompactPrompt,
+		ReattachSkills: s.SkillsReattach(),
 	}
 }
 
 // newAgent builds the agent for frontend fe and guard g, with the subagent
 // tool registered. state holds the session and the active model.
 func (a *app) newAgent(fe agent.Frontend, g *guard.Guard, state *agent.SessionState) *agent.Agent {
-	prompt, _ := systemPrompt(a.settings, a.cwd)
+	prompt, _ := systemPrompt(a.settings, a.cwd, a.skills)
 	ag := &agent.Agent{
 		Tools:      a.registry,
 		Guard:      g,
@@ -375,16 +403,26 @@ func (a *app) newAgent(fe agent.Frontend, g *guard.Guard, state *agent.SessionSt
 		Prompt:     prompt,
 		CompactCfg: compactConfig(a.settings),
 		Home:       a.home,
+		Skills:     a.skills,
 	}
 	ag.Tools.Register(tools.NewSubagentTool(ag))
 	return ag
 }
 
-// newGuard builds the guard for frontend fe, with the config folders that
-// writes may not touch without a prompt.
+// newGuard builds the guard for frontend fe, with the config and skill
+// folders that writes may not touch without a prompt. The folder of each skill
+// found is added too, so a skill symlinked into .agents/skills is protected at
+// its target.
 func (a *app) newGuard(fe guard.Frontend) *guard.Guard {
 	g := guard.NewGuard(a.wl, fe, a.dl)
-	g.SetConfigDirs(a.home, filepath.Join(a.cwd, ".gohome"))
+	dirs := []string{a.home, filepath.Join(a.cwd, ".gohome"),
+		filepath.Join(a.cwd, ".agents", "skills"), filepath.Join(a.userHome, ".agents", "skills")}
+	if a.skills != nil {
+		for _, sk := range a.skills.Skills {
+			dirs = append(dirs, sk.Dir)
+		}
+	}
+	g.SetConfigDirs(dirs...)
 	return g
 }
 

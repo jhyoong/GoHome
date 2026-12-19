@@ -1,0 +1,9 @@
+Folders: /work/proj/.agents/skills (project), /home/u/.agents/skills (user)
+
+release-notes  project  /work/proj/.agents/skills/release-notes/SKILL.md  listed
+review  user  /home/u/.agents/skills/review/SKILL.md  disabled
+
+Warnings:
+skill /home/u/.agents/skills/broken/SKILL.md: no description, skipped
+Esc to close · --END--
+[mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

@@ -682,9 +682,9 @@ func TestDrainPendingSwap_FailureNotice(t *testing.T) {
 func TestSystemPromptAppend(t *testing.T) {
 	extra := "Run go vet first."
 	s := config.Settings{SystemPrompt: &config.SystemPromptConfig{Append: &extra}}
-	prompt, _ := systemPrompt(s, "/work")
+	prompt, _ := systemPrompt(s, "/work", nil)
 	got := prompt.Text()
-	want := sysprompt.Build(nil, agent.EnvBlock("/work")).Text() + "\n\n" + extra
+	want := sysprompt.Build(nil, agent.EnvBlock("/work"), sysprompt.Skills{}).Text() + "\n\n" + extra
 	if got != want {
 		t.Errorf("systemPrompt = %q, want %q", got, want)
 	}
@@ -777,5 +777,36 @@ func TestStartupPlan(t *testing.T) {
 				t.Errorf("want project kept: ProjectErr = %v, ProjectPath = %q, want path %q", d.ProjectErr, d.ProjectPath, p)
 			}
 		})
+	}
+}
+
+func TestSystemPrompt_Skills(t *testing.T) {
+	cwd, home := t.TempDir(), t.TempDir()
+	dir := filepath.Join(cwd, ".agents", "skills", "x")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeCfg(t, dir, "SKILL.md", "---\ndescription: Does x.\n---\nBody\n")
+
+	var s config.Settings
+	prompt, view := systemPrompt(s, cwd, scanSkills(s, cwd, home))
+	if !strings.Contains(prompt.Text(), "<name>x</name>") || !strings.Contains(view, "[skills: 1 found]") {
+		t.Errorf("enabled: prompt %q view %q", prompt.Text(), view)
+	}
+
+	off := false
+	s.Skills = &config.SkillsConfig{Enabled: &off}
+	set := scanSkills(s, cwd, home)
+	if set != nil {
+		t.Errorf("scanSkills with skills off = %+v, want nil", set)
+	}
+	prompt, view = systemPrompt(s, cwd, set)
+	if strings.Contains(prompt.Text(), "<name>x</name>") || !strings.Contains(view, "[skills: off]") {
+		t.Errorf("off: prompt %q view %q", prompt.Text(), view)
+	}
+
+	s.Skills = &config.SkillsConfig{Disabled: []string{"x"}}
+	if _, view = systemPrompt(s, cwd, scanSkills(s, cwd, home)); !strings.Contains(view, "[skills: none found]") {
+		t.Errorf("all disabled: view %q", view)
 	}
 }

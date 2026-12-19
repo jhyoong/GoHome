@@ -14,7 +14,7 @@ A subagent runs a well-scoped task in a clean context. Subagents run one at a ti
 Be concise and precise. Ask for clarification when requirements are ambiguous.`
 
 func TestBuildNilConfigKeepsDefaultText(t *testing.T) {
-	got := Build(nil, "").Text()
+	got := Build(nil, "", Skills{}).Text()
 	want := strings.Join([]string{DefaultIdentity, DefaultTools, DefaultStyle}, "\n\n")
 	if got != want {
 		t.Errorf("Text() = %q, want %q", got, want)
@@ -49,7 +49,7 @@ func TestBuild(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Build(tt.cfg, "E").Text(); got != tt.want {
+			if got := Build(tt.cfg, "E", Skills{}).Text(); got != tt.want {
 				t.Errorf("Text() = %q, want %q", got, tt.want)
 			}
 		})
@@ -58,7 +58,7 @@ func TestBuild(t *testing.T) {
 
 func TestBuildEnvironmentTrueKeepsEnv(t *testing.T) {
 	cfg := &config.SystemPromptConfig{Environment: new(true)}
-	if p := Build(cfg, "E"); p.Env != "E" {
+	if p := Build(cfg, "E", Skills{}); p.Env != "E" {
 		t.Errorf("Env = %q, want E", p.Env)
 	}
 }
@@ -75,7 +75,7 @@ func TestWithIdentityKeepsRest(t *testing.T) {
 
 func TestDescribeLabels(t *testing.T) {
 	cfg := &config.SystemPromptConfig{Tools: new("T"), Style: new(""), Environment: new(true)}
-	got := Describe(cfg, "E")
+	got := Describe(cfg, "E", Skills{})
 	for _, want := range []string{
 		"[identity: default]\n" + DefaultIdentity,
 		"[tools: custom]\nT",
@@ -120,7 +120,7 @@ func TestDescribeRemovedAndCustom(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := Describe(tt.cfg, "E")
+			got := Describe(tt.cfg, "E", Skills{})
 			for _, want := range tt.contains {
 				if !strings.Contains(got, want) {
 					t.Errorf("Describe missing %q:\n%s", want, got)
@@ -132,5 +132,47 @@ func TestDescribeRemovedAndCustom(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestBuild_SkillsSectionOrder(t *testing.T) {
+	a := "A"
+	got := Build(&config.SystemPromptConfig{Append: &a}, "E", Skills{State: "1 found", Text: "S"}).Text()
+	want := DefaultIdentity + "\n\n" + DefaultTools + "\n\n" + DefaultStyle + "\n\nE\n\nS\n\nA"
+	if got != want {
+		t.Errorf("Text() =\n%q\nwant\n%q", got, want)
+	}
+}
+
+func TestBuild_SkillsEmpty(t *testing.T) {
+	got := Build(nil, "E", Skills{State: "off"}).Text()
+	want := DefaultIdentity + "\n\n" + DefaultTools + "\n\n" + DefaultStyle + "\n\nE"
+	if got != want {
+		t.Errorf("Text() =\n%q\nwant\n%q", got, want)
+	}
+}
+
+func TestDescribe_SkillsHeader(t *testing.T) {
+	a := "A"
+	cfg := &config.SystemPromptConfig{Append: &a}
+	got := Describe(cfg, "E", Skills{State: "2 found", Text: "S"})
+	if !strings.Contains(got, "[environment: default]\nE\n\n[skills: 2 found]\nS\n\n[append: custom]\nA") {
+		t.Errorf("Describe() =\n%s", got)
+	}
+	for _, state := range []string{"none found", "off"} {
+		got := Describe(nil, "E", Skills{State: state})
+		if !strings.Contains(got, "[skills: "+state+"]\n\n[append: not set]") {
+			t.Errorf("Describe(%s) =\n%s", state, got)
+		}
+	}
+	if got := Describe(nil, "E", Skills{}); !strings.Contains(got, "[skills: none found]") {
+		t.Errorf("Describe(zero Skills) =\n%s", got)
+	}
+}
+
+func TestWithIdentity_KeepsSkills(t *testing.T) {
+	p := Build(nil, "E", Skills{State: "1 found", Text: "S"})
+	if got := p.WithIdentity("x").Skills; got != "S" {
+		t.Errorf("WithIdentity Skills = %q", got)
 	}
 }

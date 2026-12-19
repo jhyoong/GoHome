@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/skills"
 )
 
 // historyToTimeline rebuilds timeline entries from saved session history.
@@ -15,7 +16,14 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 		case common.RoleUser:
 			var parts []string
 			var refs []common.ImageRef
+			var skillNotes []TimelineEntry
 			for _, b := range msg.Content {
+				if b.Kind == common.BlockText {
+					if note, ok := skillNote(b.Text); ok {
+						skillNotes = append(skillNotes, TimelineEntry{Kind: KindNotice, Text: note})
+						continue
+					}
+				}
 				if b.Kind == common.BlockText && b.Text != "" {
 					parts = append(parts, sanitizeText(b.Text))
 				}
@@ -30,6 +38,7 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 					Images: imageLabels(refs),
 				})
 			}
+			entries = append(entries, skillNotes...)
 
 		case common.RoleAssistant:
 			for _, b := range msg.Content {
@@ -91,4 +100,18 @@ func imageLabels(refs []common.ImageRef) []string {
 		labels = append(labels, sanitizeText(r.Label()))
 	}
 	return labels
+}
+
+// skillNote returns the one-line notice shown in place of a skill block in a
+// saved user message: a skill loaded with /<skill-name> or re-attached after
+// compaction.
+func skillNote(text string) (string, bool) {
+	name, _, ok := skills.ParseBlock(text)
+	if !ok {
+		return "", false
+	}
+	if strings.HasPrefix(text, skills.ReattachMarker) {
+		return "Skill re-attached: " + name, true
+	}
+	return "Loaded skill: " + name, true
 }

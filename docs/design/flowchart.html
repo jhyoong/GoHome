@@ -184,6 +184,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ui_busy &quot;#screen-ui_busy&quot;
   class ui_busy hasScreen
   ui_send[&quot;Idle: send to the agent&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.sendInputCmd&lt;/small&gt;&quot;]
+  ui_skill_cmd[&quot;/#lt;skill-name#gt; as the first word: the skill text is added before the message #40;fails: notice, message sent as typed#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.addUserMessage&lt;/small&gt;&quot;]
   ui_ctrlc[&quot;Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleCtrlC&lt;/small&gt;&quot;]
   ui_escesc[&quot;Esc Esc while running: cancel the run; unread and queued messages go back to the editor&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.cancelRunWith&lt;/small&gt;&quot;]
   ui_slash[&quot;Slash command #40;Tab completes#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
@@ -199,6 +200,9 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_systemprompt[&quot;/systemprompt: the system prompt sections, each marked default, custom or removed&lt;br/&gt;&lt;small&gt;internal/tui.NewTextOverlay&lt;/small&gt;&quot;]
   click ui_systemprompt &quot;#screen-ui_systemprompt&quot;
   class ui_systemprompt hasScreen
+  ui_skills[&quot;/skills: the skills found, their source and state #40;listed, left out by the size cap, disabled#41;, and scan warnings&lt;br/&gt;&lt;small&gt;internal/tui.NewTextOverlay&lt;/small&gt;&quot;]
+  click ui_skills &quot;#screen-ui_skills&quot;
+  class ui_skills hasScreen
   ui_model[&quot;/model: pick a model config #40;or /model #lt;name#gt;#41;&lt;br/&gt;&lt;small&gt;internal/tui.NewModelSelector&lt;/small&gt;&quot;]
   click ui_model &quot;#screen-ui_model&quot;
   class ui_model hasScreen
@@ -245,6 +249,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click st_loop__to &quot;#area-startup&quot;
   class st_loop__to ext
   ui_send --&gt; st_loop__to
+  ui_send --&gt;|first word /#lt;skill-name#gt;| ui_skill_cmd
+  ui_busy --&gt;|first word /#lt;skill-name#gt;| ui_skill_cmd
   r_steer_q__to[&quot;-#gt; Agent loop: Steer message waiting? add it and loop&quot;]
   click r_steer_q__to &quot;#area-agent_loop&quot;
   class r_steer_q__to ext
@@ -278,6 +284,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click r_compact__to &quot;#area-agent_loop&quot;
   class r_compact__to ext
   ui_compact --&gt; r_compact__to
+  ui_slash --&gt; ui_skills
   ui_slash --&gt; ui_quit
   ui_enter --&gt;|unknown /word| ui_unknown
   ui_unknown --&gt; ui_send
@@ -359,6 +366,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   r_compact[&quot;Compact #40;spinner: Compacting · #lt;elapsed#gt;#41;: summarize older messages, keep the first 2 and last 4; the request is retried like a reply, with retry notices #40;spinner: Retrying compaction #40;n/max#41; in #lt;time#gt;, then Compacting #40;retry n/max#41;#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
   click r_compact &quot;#screen-r_compact&quot;
   class r_compact hasScreen
+  r_compact_reattach[&quot;skills.reattachOnCompact on? add the skills loaded in the summarized part to the summary #40;5,000 tokens each, 25,000 in total; skipped when still in the kept messages#41;&lt;br/&gt;&lt;small&gt;internal/agent.reattachBlocks&lt;/small&gt;&quot;]
   r_compact_skip[&quot;Too few messages, or summary rejected: skipped #40;notice on reject; /compact also says 'Nothing to compact'#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
   r_compact_fail[&quot;Compaction failed: notice, keep the full history&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compactIfLarge&lt;/small&gt;&quot;]
   click r_compact_fail &quot;#screen-r_compact_fail&quot;
@@ -435,6 +443,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   r_turn_err --&gt; r_done
   r_cancelled --&gt; r_done
   r_compact_q --&gt;|yes| r_compact
+  r_compact --&gt;|summary accepted| r_compact_reattach
   r_compact --&gt;|not possible| r_compact_skip
   r_compact --&gt;|error| r_compact_fail
   r_compact_q --&gt;|no| r_sending
@@ -651,6 +660,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click x_subagent__to &quot;#area-tools&quot;
   class x_subagent__to ext
   d_exec --&gt;|subagent| x_subagent__to
+  x_skill__to[&quot;-#gt; Tools: skill: returns the SKILL.md body, the folder path and up to 20 file paths; unknown, disabled or over 100 KiB is an error result&quot;]
+  click x_skill__to &quot;#area-tools&quot;
+  class x_skill__to ext
+  d_exec --&gt;|skill| x_skill__to
   s_done__from[&quot;Subagents: Done: last reply returned to the parent with a resume hint; a reply over 50,000 bytes is cut, with a note to resume for the rest -#gt;&quot;]
   click s_done__from &quot;#area-subagents&quot;
   class s_done__from ext
@@ -668,9 +681,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_check[&quot;Guard.Check: tool call arrives&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.Check&lt;/small&gt;&quot;]
   g_denylist[&quot;Denylist matches?&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Denylist#41;.Denies&lt;/small&gt;&quot;]
   g_denylisted[&quot;Refused: denylisted #40;no prompt, run continues#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
-  g_config[&quot;Write to a gohome config dir? #40;always prompts, any mode#41;&lt;br/&gt;&lt;small&gt;internal/guard.isConfigWrite&lt;/small&gt;&quot;]
+  g_config[&quot;Write to a gohome config dir or a skill folder? #40;always prompts, any mode#41;&lt;br/&gt;&lt;small&gt;internal/guard.isConfigWrite&lt;/small&gt;&quot;]
   click g_config &quot;#screen-g_config&quot;
   class g_config hasScreen
+  g_skill[&quot;skill tool? allow in every mode #40;reads only skills found at startup#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
   g_yolo[&quot;Yolo mode on? allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
   g_whitelist[&quot;Whitelist allows #40;shell rule, tool name or web_fetch host#41;? allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Whitelist#41;.Allows&lt;/small&gt;&quot;]
   g_auto[&quot;Auto mode on?&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.Auto&lt;/small&gt;&quot;]
@@ -748,7 +762,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_denylist --&gt;|yes| g_denylisted
   g_denylist --&gt;|no| g_config
   g_config --&gt;|yes| g_prompt
-  g_config --&gt;|no| g_yolo
+  g_config --&gt;|no| g_skill
+  g_skill --&gt;|no| g_yolo
   g_yolo --&gt;|sudo| g_sudo
   g_yolo --&gt;|off| g_whitelist
   g_whitelist --&gt;|sudo| g_sudo
@@ -926,6 +941,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   x_web_search[&quot;web_search: SearXNG query&lt;br/&gt;&lt;small&gt;internal/tools.#40;WebSearchTool#41;.Execute&lt;/small&gt;&quot;]
   x_web_fetch[&quot;web_fetch: private addresses blocked; page decoded to UTF-8; text truncated at the byte limit&lt;br/&gt;&lt;small&gt;internal/tools.#40;WebFetchTool#41;.Execute&lt;/small&gt;&quot;]
   x_subagent[&quot;subagent: task required; runs a child agent&lt;br/&gt;&lt;small&gt;internal/tools.#40;*subagentTool#41;.Execute&lt;/small&gt;&quot;]
+  x_skill[&quot;skill: returns the SKILL.md body, the folder path and up to 20 file paths; unknown, disabled or over 100 KiB is an error result&lt;br/&gt;&lt;small&gt;internal/tools.#40;SkillTool#41;.Execute&lt;/small&gt;&quot;]
   d_exec__from[&quot;Tool dispatch: Emit tool_started #40;spinner: Running #lt;tool#gt;: #lt;arg#gt; · #lt;elapsed#gt;#41;, then execute the tool #40;sudo password passed in the context#41; -#gt;&quot;]
   click d_exec__from &quot;#area-tool_dispatch&quot;
   class d_exec__from ext
@@ -937,6 +953,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_exec__from --&gt;|web_search| x_web_search
   d_exec__from --&gt;|web_fetch| x_web_fetch
   d_exec__from --&gt;|subagent| x_subagent
+  d_exec__from --&gt;|skill| x_skill
   t_toolcall__from[&quot;Agent loop: Tool call complete: shown as pending; invalid JSON is marked -#gt;&quot;]
   click t_toolcall__from &quot;#area-agent_loop&quot;
   class t_toolcall__from ext
@@ -1360,7 +1377,20 @@ Working directory: /work/proj (shell commands already run here; do not cd to it)
 Platform: linux
 Shell: /bin/sh
 
+[skills: none found]
+
 [append: not set]
+Esc to close · --END--
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-ui_skills"><h2>/skills: the skills found, their source and state (listed, left out by the size cap, disabled), and scan warnings</h2>
+<p>User input · <code>internal/tui.NewTextOverlay</code> · <a href="#area-user_input">back to User input</a></p>
+<pre class="term" style="width:80ch">Folders: /work/proj/.agents/skills (project), /home/u/.agents/skills (user)
+
+release-notes  project  /work/proj/.agents/skills/release-notes/SKILL.md  listed
+review  user  /home/u/.agents/skills/review/SKILL.md  disabled
+
+Warnings:
+skill /home/u/.agents/skills/broken/SKILL.md: no description, skipped
 Esc to close · --END--
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_model"><h2>/model: pick a model config (or /model &lt;name&gt;)</h2>
@@ -1644,13 +1674,13 @@ Cancelled
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-g_config"><h2>Write to a gohome config dir? (always prompts, any mode)</h2>
+<section id="screen-g_config"><h2>Write to a gohome config dir or a skill folder? (always prompts, any mode)</h2>
 <p>Guard · <code>internal/guard.isConfigWrite</code> · <a href="#area-guard">back to Guard</a></p>
 <pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
 <span style="color:#e5e510">│</span> write: /home/u/.gohome/settings.json                                       <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  (not for gohome config files)                          <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [2] Allow always  (not for gohome config or skill files)                 <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
@@ -1742,11 +1772,11 @@ Cancelled
 <span style="color:#e5e510">│</span> write: /home/u/.gohome/settings.json                                       <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  (not for gohome config files)                          <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [2] Allow always  (not for gohome config or skill files)                 <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Error: Allow always is not for gohome config files                         <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> Error: Allow always is not for gohome config or skill files                <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>

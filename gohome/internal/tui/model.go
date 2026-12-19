@@ -230,6 +230,9 @@ type Model struct {
 	// slashCB holds optional callbacks wired to slash commands (/new, /resume,
 	// /model, /cancel). Set via SetSlashCallbacks.
 	slashCB SlashCallbacks
+	// skillNames are the enabled skill names, offered after the built-in
+	// commands in the slash palette.
+	skillNames []string
 
 	lastRenderTime time.Time
 	renderPending  bool
@@ -339,6 +342,9 @@ func (m *Model) SetAuto(auto bool) {
 func (m *Model) SetSlashCallbacks(cb SlashCallbacks) {
 	m.slashCB = cb
 }
+
+// SetSkillNames sets the enabled skill names the slash palette offers.
+func (m *Model) SetSkillNames(names []string) { m.skillNames = names }
 
 func (m *Model) SetHomeDir(dir string)         { m.homeDir = dir }
 func (m *Model) SetCWD(dir string)             { m.cwd = dir }

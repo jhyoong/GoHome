@@ -416,5 +416,6 @@ const controlCharWarning = "Warning: command contains control characters"
 const allowAlwaysUnavailable = "not available for this command"
 
 // allowAlwaysConfigWrite labels Allow always on a write or edit to a gohome
-// config file. These calls are always asked, so no rule can be saved.
-const allowAlwaysConfigWrite = "not for gohome config files"
+// config file or a skill file. These calls are always asked, so no rule can be
+// saved.
+const allowAlwaysConfigWrite = "not for gohome config or skill files"

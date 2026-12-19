@@ -17,6 +17,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/skills"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
@@ -41,6 +42,10 @@ func runTUI(a *app, yolo, auto bool) int {
 	for _, w := range a.wl.Warnings() {
 		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: w})
 	}
+	for _, w := range tuiSkillWarnings(a.skills) {
+		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: w})
+	}
+	m.SetSkillNames(skillNames(a.skills))
 	if a.projectErr != nil {
 		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: fmt.Sprintf("Project settings skipped for this run: %v. The file was not changed. Fix it and restart gohome.", a.projectErr)})
 	}
@@ -104,7 +109,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	ag := a.newAgent(fe, g, state)
 	// The agent prompt is built once at startup (or after the setup
 	// wizard), so /systemprompt shows the same settings.
-	_, promptView := systemPrompt(settings, a.cwd)
+	_, promptView := systemPrompt(settings, a.cwd, a.skills)
 	loop := &inputLoop{a: ag, fe: fe}
 
 	m.SetSlashCallbacks(tui.SlashCallbacks{
@@ -122,6 +127,7 @@ func runTUI(a *app, yolo, auto bool) int {
 			return mc.ModelName, mc.ContextWindow, err
 		},
 		SystemPrompt: func() string { return promptView },
+		Skills:       func() string { return a.skills.Describe(a.settings.SkillsEnabled()) },
 		OpenConfig: func() (config.AnnotatedSettings, error) {
 			ann, err := config.LoadAnnotated(a.globalPath, a.projectPath)
 			// A skipped project file is still offered for editing.
@@ -182,7 +188,7 @@ func runTUI(a *app, yolo, auto bool) int {
 			settings = reloaded.WithDefaults()
 			m.SetSettings(settings)
 			// No turn has run yet, so the new prompt and theme apply now.
-			ag.Prompt, promptView = systemPrompt(settings, a.cwd)
+			ag.Prompt, promptView = systemPrompt(settings, a.cwd, a.skills)
 			m.SetTheme(settings.Theme)
 			if a.repair != nil {
 				repairSaved = true
@@ -232,4 +238,36 @@ func runTUI(a *app, yolo, auto bool) int {
 		return exitError
 	}
 	return exitOK
+}
+
+// tuiSkillWarnings adds the built-in name warnings to the warnings of set, so
+// /skills shows them again, and returns all of them for the startup notices.
+// It runs once, before the set is shared.
+func tuiSkillWarnings(set *skills.Set) []string {
+	if set == nil {
+		return nil
+	}
+	set.Warnings = append(set.Warnings, skillCommandWarnings(set)...)
+	return set.Warnings
+}
+
+// skillCommandWarnings returns a notice for each enabled skill whose name is
+// a built-in slash command: typing /<name> runs the built-in.
+func skillCommandWarnings(set *skills.Set) []string {
+	var out []string
+	for _, sk := range set.Enabled() {
+		if tui.IsBuiltinCommand("/" + sk.Name) {
+			out = append(out, "Skill "+sk.Name+" has the name of a built-in command: /"+sk.Name+" runs the built-in. The model can still load the skill.")
+		}
+	}
+	return out
+}
+
+// skillNames returns the names of the enabled skills of set.
+func skillNames(set *skills.Set) []string {
+	var out []string
+	for _, sk := range set.Enabled() {
+		out = append(out, sk.Name)
+	}
+	return out
 }

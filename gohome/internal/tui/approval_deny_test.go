@@ -84,7 +84,7 @@ func TestApproval_ConfigWrite(t *testing.T) {
 		Reply: ch,
 	})
 	out := renderActiveApproval(m)
-	if !strings.Contains(out, "[2] Allow always  (not for gohome config files)") {
+	if !strings.Contains(out, "[2] Allow always  (not for gohome config or skill files)") {
 		t.Errorf("config write label missing:\n%s", out)
 	}
 	typeRunes(m, "2")

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/skills"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
@@ -25,4 +26,8 @@ type Agent struct {
 
 	// Home is the gohome home directory used to compute subagent JSONL paths.
 	Home string
+
+	// Skills holds the skills found at startup, for /<skill-name> in a user
+	// message. Nil means skills are off.
+	Skills *skills.Set
 }

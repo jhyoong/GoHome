@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
+	"github.com/jhyoong/GoHome/gohome/internal/skills"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
@@ -170,5 +173,166 @@ func TestInputLoopOnRunEnd(t *testing.T) {
 	}
 	if n := len(sess.History); n < 2 {
 		t.Errorf("history has %d messages, want both user messages", n)
+	}
+}
+
+func TestBuildRegistry_Skill(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "x")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("---\ndescription: d\n---\nDo x.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		set  *skills.Set
+		want bool
+	}{
+		{"enabled skill", skills.Scan(root, "", nil), true},
+		{"nil set", nil, false},
+		{"only disabled skills", skills.Scan(root, "", []string{"x"}), false},
+		{"no skills", skills.Scan(t.TempDir(), "", nil), false},
+	}
+	for _, c := range cases {
+		reg, err := buildRegistry(config.Settings{}, c.set)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := reg.Get("skill"); ok != c.want {
+			t.Errorf("%s: skill registered = %v, want %v", c.name, ok, c.want)
+		}
+	}
+}
+
+// askFrontend records the approval requests it gets and allows each once.
+type askFrontend struct{ reqs []guard.ApprovalRequest }
+
+func (f *askFrontend) RequestApproval(_ context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
+	f.reqs = append(f.reqs, req)
+	return guard.ApprovalDecision{Outcome: guard.AllowOnce}, nil
+}
+
+// TestNewGuard_SkillDirWritesAsk checks that writes to both skill folders
+// always ask, in yolo mode too.
+func TestNewGuard_SkillDirWritesAsk(t *testing.T) {
+	cwd, userHome := t.TempDir(), t.TempDir()
+	wl, err := guard.LoadWhitelist(filepath.Join(cwd, "none1.json"), filepath.Join(cwd, "none2.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &app{home: filepath.Join(userHome, ".gohome"), userHome: userHome, cwd: cwd, wl: wl}
+	targets := map[string]string{
+		"write": filepath.Join(cwd, ".agents", "skills", "x", "SKILL.md"),
+		"edit":  filepath.Join(userHome, ".agents", "skills", "x", "SKILL.md"),
+	}
+	for tool, path := range targets {
+		fe := &askFrontend{}
+		g := a.newGuard(fe)
+		g.SetYolo(true)
+		in, _ := json.Marshal(map[string]string{"path": path, "content": "x", "old_string": "a", "new_string": "b"})
+		if _, err := g.Check(context.Background(), "s", tool, in); err != nil {
+			t.Fatal(err)
+		}
+		if len(fe.reqs) != 1 || !fe.reqs[0].ConfigWrite {
+			t.Errorf("%s %s: requests %+v, want one config-write prompt", tool, path, fe.reqs)
+		}
+	}
+}
+
+func TestSkillCommandWarnings(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"model", "review"} {
+		dir := filepath.Join(root, name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("---\ndescription: d\n---\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := skillCommandWarnings(skills.Scan(root, "", nil))
+	want := []string{"Skill model has the name of a built-in command: /model runs the built-in. The model can still load the skill."}
+	if !slices.Equal(got, want) {
+		t.Errorf("warnings = %q, want %q", got, want)
+	}
+	if got := skillCommandWarnings(nil); len(got) != 0 {
+		t.Errorf("nil set: %q", got)
+	}
+}
+
+func TestCompactConfig_ReattachSkills(t *testing.T) {
+	if compactConfig(config.Settings{}).ReattachSkills {
+		t.Error("ReattachSkills on by default")
+	}
+	on := true
+	if !compactConfig(config.Settings{Skills: &config.SkillsConfig{ReattachOnCompact: &on}}).ReattachSkills {
+		t.Error("ReattachSkills off with skills.reattachOnCompact true")
+	}
+}
+
+// TestNewGuard_SymlinkedSkillFolderWritesAsk checks that a skill folder
+// symlinked into .agents/skills is protected too: the write target resolves
+// to the link's target, outside .agents/skills.
+func TestNewGuard_SymlinkedSkillFolderWritesAsk(t *testing.T) {
+	cwd, userHome := t.TempDir(), t.TempDir()
+	real := filepath.Join(cwd, ".claude", "skills", "review")
+	if err := os.MkdirAll(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(real, "SKILL.md"), []byte("---\ndescription: d\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	skillsDir := filepath.Join(cwd, ".agents", "skills")
+	if err := os.MkdirAll(skillsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, filepath.Join(skillsDir, "review")); err != nil {
+		t.Skip("symlinks not supported:", err)
+	}
+	wl, err := guard.LoadWhitelist(filepath.Join(cwd, "none1.json"), filepath.Join(cwd, "none2.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &app{home: filepath.Join(userHome, ".gohome"), userHome: userHome, cwd: cwd, wl: wl,
+		skills: skills.Scan(skillsDir, "", []string{"review"})} // disabled skills are protected too
+	for _, path := range []string{filepath.Join(skillsDir, "review", "SKILL.md"), filepath.Join(real, "SKILL.md")} {
+		fe := &askFrontend{}
+		g := a.newGuard(fe)
+		g.SetYolo(true)
+		in, _ := json.Marshal(map[string]string{"path": path, "old_string": "a", "new_string": "b"})
+		if _, err := g.Check(context.Background(), "s", "edit", in); err != nil {
+			t.Fatal(err)
+		}
+		if len(fe.reqs) != 1 || !fe.reqs[0].ConfigWrite {
+			t.Errorf("edit %s: requests %+v, want one config-write prompt", path, fe.reqs)
+		}
+	}
+}
+
+// TestTUISkillWarnings checks that the built-in name warning is part of the
+// set's warnings, so /skills shows it again.
+func TestTUISkillWarnings(t *testing.T) {
+	root := t.TempDir()
+	for name, body := range map[string]string{"model": "---\ndescription: d\n---\n", "broken": "---\nname: broken\n---\n"} {
+		dir := filepath.Join(root, name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set := skills.Scan(root, "", nil)
+	got := tuiSkillWarnings(set)
+	if len(got) != 2 || !strings.Contains(got[0], "no description") || !strings.Contains(got[1], "built-in command") {
+		t.Errorf("warnings = %q", got)
+	}
+	if d := set.Describe(true); !strings.Contains(d, "Skill model has the name of a built-in command") {
+		t.Errorf("/skills view has no built-in name warning:\n%s", d)
+	}
+	if got := tuiSkillWarnings(nil); len(got) != 0 {
+		t.Errorf("nil set: %q", got)
 	}
 }
