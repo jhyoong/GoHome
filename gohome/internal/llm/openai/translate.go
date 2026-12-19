@@ -77,6 +77,29 @@ func (e *chunkError) transient() bool {
 	return false
 }
 
+// err builds the error for an in-stream error chunk. A transient error is
+// marked common.Transient, so it can be retried before any content arrives.
+func (e *chunkError) err() error {
+	msg := e.Message
+	if msg == "" {
+		msg = "unknown error"
+	}
+	var detail string
+	switch {
+	case e.Type != "" && e.Code != nil:
+		detail = fmt.Sprintf(" (%s/%v)", e.Type, e.Code)
+	case e.Type != "":
+		detail = fmt.Sprintf(" (%s)", e.Type)
+	case e.Code != nil:
+		detail = fmt.Sprintf(" (%v)", e.Code)
+	}
+	err := fmt.Errorf("openai: stream error%s: %s", detail, msg)
+	if e.transient() {
+		err = common.Transient(err)
+	}
+	return err
+}
+
 // newToolCallID returns a unique id for a tool call the server sent without
 // one: "call_" and 24 random hex digits.
 func newToolCallID() string {
@@ -118,192 +141,192 @@ type toolState struct {
 //	in that chunk or a later one are in, the turn ends without waiting
 //	for [DONE], so a body that stays open does not hang the stream.
 func translateEvents(frames iter.Seq[common.SSEFrame]) iter.Seq[common.StreamEvent] {
-	return func(send func(common.StreamEvent) bool) {
-
-		// keyed by tool_call index
-		tools := map[int]*toolState{}
-		// every tool call in start order (for deterministic emission); a new
-		// id at a used index adds a second entry for that index
-		var toolOrder []*toolState
-
-		var stopReason string
-		var usage *common.Usage
-		inReasoning := false
-
-		// finishReasoning emits EventThinkingDone if still in reasoning phase.
-		finishReasoning := func() bool {
-			if inReasoning {
-				inReasoning = false
-				return send(common.StreamEvent{Kind: common.EventThinkingDone})
-			}
-			return true
-		}
-
-		// turnDone emits the accumulated tool calls in start order, then
-		// EventTurnDone.
-		turnDone := func() {
-			if !finishReasoning() {
-				return
-			}
-			for _, ts := range toolOrder {
-				// Some local servers send no id. Results are matched to their
-				// call by id, so give the call a unique one.
-				if ts.id == "" {
-					ts.id = newToolCallID()
-				}
-				if !send(common.StreamEvent{
-					Kind:       common.EventToolCallDone,
-					ToolCallID: ts.id,
-					ToolName:   ts.name,
-					InputJSON:  string(ts.argsBuf),
-				}) {
-					return
-				}
-			}
-			send(common.StreamEvent{
-				Kind:       common.EventTurnDone,
-				StopReason: stopReason,
-				Usage:      usage,
-			})
-		}
-
+	return func(yield func(common.StreamEvent) bool) {
+		t := &translator{yield: yield, tools: map[int]*toolState{}}
 		for frame := range frames {
-			// Read error. It keeps its type, so callers can match causes
-			// such as common.ErrStreamIdle.
-			if frame.Err != nil {
-				send(common.StreamEvent{Kind: common.EventError, Err: frame.Err})
-				return
-			}
-			if frame.Data == "" {
-				continue
-			}
-
-			// [DONE] sentinel: emit accumulated tool calls, then TurnDone.
-			if strings.TrimSpace(frame.Data) == "[DONE]" {
-				turnDone()
-				return
-			}
-
-			// Parse the JSON chunk.
-			var c chunk
-			if err := json.Unmarshal([]byte(frame.Data), &c); err != nil {
-				send(common.StreamEvent{
-					Kind: common.EventError,
-					Err:  fmt.Errorf("openai: parse chunk: %w", err),
-				})
-				return
-			}
-
-			// In-stream error chunk: surface it and stop.
-			if c.Error != nil {
-				msg := c.Error.Message
-				if msg == "" {
-					msg = "unknown error"
-				}
-				var detail string
-				switch {
-				case c.Error.Type != "" && c.Error.Code != nil:
-					detail = fmt.Sprintf(" (%s/%v)", c.Error.Type, c.Error.Code)
-				case c.Error.Type != "":
-					detail = fmt.Sprintf(" (%s)", c.Error.Type)
-				case c.Error.Code != nil:
-					detail = fmt.Sprintf(" (%v)", c.Error.Code)
-				}
-				err := fmt.Errorf("openai: stream error%s: %s", detail, msg)
-				if c.Error.transient() {
-					err = common.Transient(err)
-				}
-				send(common.StreamEvent{Kind: common.EventError, Err: err})
-				return
-			}
-
-			// Capture usage from any chunk that includes it.
-			// Some servers send usage in a dedicated empty-choices chunk;
-			// others (e.g. LiteLLM) include it alongside a non-empty choices array.
-			if c.Usage != nil {
-				usage = &common.Usage{
-					InputTokens:  c.Usage.PromptTokens,
-					OutputTokens: c.Usage.CompletionTokens,
-				}
-			}
-
-			// Process each choice.
-			for _, choice := range c.Choices {
-				// Capture finish_reason if present.
-				if choice.FinishReason != nil && *choice.FinishReason != "" {
-					stopReason = *choice.FinishReason
-				}
-
-				delta := choice.Delta
-
-				// Reasoning content delta: emit thinking events.
-				// Servers use either reasoning_content or reasoning; if both
-				// are present, reasoning_content wins so text is not duplicated.
-				reasoning := delta.ReasoningContent
-				if reasoning == nil || *reasoning == "" {
-					reasoning = delta.Reasoning
-				}
-				if reasoning != nil && *reasoning != "" {
-					inReasoning = true
-					if !send(common.StreamEvent{
-						Kind:          common.EventThinkingDelta,
-						ThinkingDelta: *reasoning,
-					}) {
-						return
-					}
-				}
-
-				// Text delta: emit only when content is non-nil and non-empty.
-				if delta.Content != nil && *delta.Content != "" {
-					if !finishReasoning() {
-						return
-					}
-					if !send(common.StreamEvent{
-						Kind:      common.EventTextDelta,
-						TextDelta: *delta.Content,
-					}) {
-						return
-					}
-				}
-
-				// Tool call deltas: accumulate by index.
-				for _, tc := range delta.ToolCalls {
-					ts, exists := tools[tc.Index]
-					// A different non-empty id at a used index is a new call.
-					if !exists || (tc.ID != "" && ts.id != "" && tc.ID != ts.id) {
-						ts = &toolState{}
-						tools[tc.Index] = ts
-						toolOrder = append(toolOrder, ts)
-					}
-					if tc.ID != "" {
-						ts.id = tc.ID
-					}
-					if tc.Function.Name != "" {
-						ts.name = tc.Function.Name
-					}
-					ts.argsBuf = append(ts.argsBuf, []byte(tc.Function.Arguments)...)
-				}
-			}
-
-			// The reply is complete once it has a finish_reason and a usage
-			// count from that chunk or a later one (gohome always asks for
-			// usage). Stop reading, so a body that stays open without [DONE]
-			// does not keep the stream open. A count from before the
-			// finish_reason may not be the final one.
-			if stopReason != "" && c.Usage != nil {
-				turnDone()
+			if !t.frame(frame) {
 				return
 			}
 		}
-
 		// The stream ended without [DONE]. It counts as complete only if a
 		// finish_reason was received; otherwise the stream was cut off and
 		// any tool call arguments may be truncated. After a cancel, the
 		// caller does not pass the error on.
-		if stopReason == "" {
-			send(common.StreamEvent{Kind: common.EventError, Err: common.ErrStreamEndedEarly})
+		if t.stopReason == "" {
+			t.fail(common.ErrStreamEndedEarly)
 			return
 		}
-		turnDone()
+		t.turnDone()
 	}
+}
+
+// translator is the state of one translateEvents run. Each frame method
+// reports whether to read the next frame; it returns false after the last
+// event, after an error, and when yield returns false.
+type translator struct {
+	yield func(common.StreamEvent) bool
+	// tools is keyed by tool_call index.
+	tools map[int]*toolState
+	// toolOrder holds every tool call in start order (for deterministic
+	// emission); a new id at a used index adds a second entry for that index.
+	toolOrder   []*toolState
+	stopReason  string
+	usage       *common.Usage
+	inReasoning bool
+}
+
+// frame handles one SSE frame.
+func (t *translator) frame(f common.SSEFrame) bool {
+	// A read error keeps its type, so callers can match causes such as
+	// common.ErrStreamIdle.
+	if f.Err != nil {
+		return t.fail(f.Err)
+	}
+	if f.Data == "" {
+		return true
+	}
+	// [DONE] sentinel: emit accumulated tool calls, then TurnDone.
+	if strings.TrimSpace(f.Data) == "[DONE]" {
+		t.turnDone()
+		return false
+	}
+
+	var c chunk
+	if err := json.Unmarshal([]byte(f.Data), &c); err != nil {
+		return t.fail(fmt.Errorf("openai: parse chunk: %w", err))
+	}
+	// In-stream error chunk: surface it and stop.
+	if c.Error != nil {
+		return t.fail(c.Error.err())
+	}
+
+	// Capture usage from any chunk that includes it. Some servers send
+	// usage in a dedicated empty-choices chunk; others (e.g. LiteLLM)
+	// include it alongside a non-empty choices array.
+	if c.Usage != nil {
+		t.usage = &common.Usage{
+			InputTokens:  c.Usage.PromptTokens,
+			OutputTokens: c.Usage.CompletionTokens,
+		}
+	}
+	for _, ch := range c.Choices {
+		if !t.choice(ch) {
+			return false
+		}
+	}
+
+	// The reply is complete once it has a finish_reason and a usage count
+	// from that chunk or a later one (gohome always asks for usage). Stop
+	// reading, so a body that stays open without [DONE] does not keep the
+	// stream open. A count from before the finish_reason may not be the
+	// final one.
+	if t.stopReason != "" && c.Usage != nil {
+		t.turnDone()
+		return false
+	}
+	return true
+}
+
+// fail sends err as an EventError and ends the stream.
+func (t *translator) fail(err error) bool {
+	t.yield(common.StreamEvent{Kind: common.EventError, Err: err})
+	return false
+}
+
+// choice handles one element of a chunk's choices.
+func (t *translator) choice(ch chunkChoice) bool {
+	if ch.FinishReason != nil && *ch.FinishReason != "" {
+		t.stopReason = *ch.FinishReason
+	}
+	delta := ch.Delta
+
+	// Reasoning content delta: emit thinking events. Servers use either
+	// reasoning_content or reasoning; if both are present,
+	// reasoning_content wins so text is not duplicated.
+	reasoning := delta.ReasoningContent
+	if reasoning == nil || *reasoning == "" {
+		reasoning = delta.Reasoning
+	}
+	if reasoning != nil && *reasoning != "" {
+		t.inReasoning = true
+		if !t.yield(common.StreamEvent{
+			Kind:          common.EventThinkingDelta,
+			ThinkingDelta: *reasoning,
+		}) {
+			return false
+		}
+	}
+
+	// Text delta: emit only when content is non-nil and non-empty.
+	if delta.Content != nil && *delta.Content != "" {
+		if !t.finishReasoning() {
+			return false
+		}
+		if !t.yield(common.StreamEvent{
+			Kind:      common.EventTextDelta,
+			TextDelta: *delta.Content,
+		}) {
+			return false
+		}
+	}
+
+	for _, tc := range delta.ToolCalls {
+		t.toolCallDelta(tc)
+	}
+	return true
+}
+
+// toolCallDelta adds a tool_calls element to the call at its index. A
+// different non-empty id at a used index starts a new call.
+func (t *translator) toolCallDelta(tc chunkToolCall) {
+	ts, exists := t.tools[tc.Index]
+	if !exists || (tc.ID != "" && ts.id != "" && tc.ID != ts.id) {
+		ts = &toolState{}
+		t.tools[tc.Index] = ts
+		t.toolOrder = append(t.toolOrder, ts)
+	}
+	if tc.ID != "" {
+		ts.id = tc.ID
+	}
+	if tc.Function.Name != "" {
+		ts.name = tc.Function.Name
+	}
+	ts.argsBuf = append(ts.argsBuf, []byte(tc.Function.Arguments)...)
+}
+
+// finishReasoning emits EventThinkingDone if still in the reasoning phase.
+func (t *translator) finishReasoning() bool {
+	if !t.inReasoning {
+		return true
+	}
+	t.inReasoning = false
+	return t.yield(common.StreamEvent{Kind: common.EventThinkingDone})
+}
+
+// turnDone emits the accumulated tool calls in start order, then
+// EventTurnDone.
+func (t *translator) turnDone() {
+	if !t.finishReasoning() {
+		return
+	}
+	for _, ts := range t.toolOrder {
+		// Some local servers send no id. Results are matched to their call
+		// by id, so give the call a unique one.
+		if ts.id == "" {
+			ts.id = newToolCallID()
+		}
+		if !t.yield(common.StreamEvent{
+			Kind:       common.EventToolCallDone,
+			ToolCallID: ts.id,
+			ToolName:   ts.name,
+			InputJSON:  string(ts.argsBuf),
+		}) {
+			return
+		}
+	}
+	t.yield(common.StreamEvent{
+		Kind:       common.EventTurnDone,
+		StopReason: t.stopReason,
+		Usage:      t.usage,
+	})
 }
