@@ -42,12 +42,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	for _, w := range a.wl.Warnings() {
 		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: w})
 	}
-	if a.skills != nil {
-		for _, w := range a.skills.Warnings {
-			m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: w})
-		}
-	}
-	for _, w := range skillCommandWarnings(a.skills) {
+	for _, w := range tuiSkillWarnings(a.skills) {
 		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: w})
 	}
 	m.SetSkillNames(skillNames(a.skills))
@@ -243,6 +238,17 @@ func runTUI(a *app, yolo, auto bool) int {
 		return exitError
 	}
 	return exitOK
+}
+
+// tuiSkillWarnings adds the built-in name warnings to the warnings of set, so
+// /skills shows them again, and returns all of them for the startup notices.
+// It runs once, before the set is shared.
+func tuiSkillWarnings(set *skills.Set) []string {
+	if set == nil {
+		return nil
+	}
+	set.Warnings = append(set.Warnings, skillCommandWarnings(set)...)
+	return set.Warnings
 }
 
 // skillCommandWarnings returns a notice for each enabled skill whose name is

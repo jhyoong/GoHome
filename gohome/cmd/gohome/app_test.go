@@ -310,3 +310,29 @@ func TestNewGuard_SymlinkedSkillFolderWritesAsk(t *testing.T) {
 		}
 	}
 }
+
+// TestTUISkillWarnings checks that the built-in name warning is part of the
+// set's warnings, so /skills shows it again.
+func TestTUISkillWarnings(t *testing.T) {
+	root := t.TempDir()
+	for name, body := range map[string]string{"model": "---\ndescription: d\n---\n", "broken": "---\nname: broken\n---\n"} {
+		dir := filepath.Join(root, name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set := skills.Scan(root, "", nil)
+	got := tuiSkillWarnings(set)
+	if len(got) != 2 || !strings.Contains(got[0], "no description") || !strings.Contains(got[1], "built-in command") {
+		t.Errorf("warnings = %q", got)
+	}
+	if d := set.Describe(true); !strings.Contains(d, "Skill model has the name of a built-in command") {
+		t.Errorf("/skills view has no built-in name warning:\n%s", d)
+	}
+	if got := tuiSkillWarnings(nil); len(got) != 0 {
+		t.Errorf("nil set: %q", got)
+	}
+}
