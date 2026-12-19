@@ -6,6 +6,8 @@ The list was checked against the code and renumbered from 1 on 2026-12-11, at co
 
 Items 58 to 62 and 68 were done on branch fix/followup-58-68 (#98) and removed on 2026-12-18. One bullet of 60 was closed as a decision, not a change: read state is not restored on resume, so the model reads a file again before it edits it after a resume. This is safe and costs one read.
 
+Items 66 and 69 to 72 (the whole "Agent and subagents" section) were done on branch fix/followup-agent-items and removed on 2026-12-19. Plan: `docs/reviews/2026-12-19-followup-agent-items-plan.md`.
+
 ## Safety and guard
 
 3. **Shell commands that write into `.gohome` or a skill folder are not guarded.** The guard's config folder check covers only `write` and `edit`, for `.gohome` and for `.agents/skills` (ADR-026) (`isConfigWrite`, `guard/configdir.go:36-38`). A shell command such as `echo ... > .gohome/whitelist.json` can change the whitelist or settings. Redirects never match a whitelist rule, so the gap shows in auto and yolo mode, and with rules such as `^cp `. Known gap, listed as a non-goal in the approval/guard design.
@@ -13,18 +15,6 @@ Items 58 to 62 and 68 were done on branch fix/followup-58-68 (#98) and removed o
 56. **git flags that write files or run programs are not refused.** `unsafeAt` (`guard/interp.go:404`) refuses only `-c`, `--config-env`, `--exec-path` and `--output`. A matching `^git` rule still allows these: `format-patch -o` and `--output-directory`, `archive -o`, `--upload-pack`, `--receive-pack`, `--exec=`, `--ext-diff`, `--textconv`, `-O<orderfile>`, `--open-files-in-pager`, and `-p` or `--paginate` (which run a pager program).
 57. **PowerShell quoting differs from the guard's quote scanner.** The scanner (`stripQuotes`, `guard/interp.go:35`; `maskQuotes`, `guard/sudo.go:33`; `unquotedAny`, `interp.go:500`) treats `\` as an escape, but PowerShell does not. Example: `find "a\" -del* "b\"` is allowed on Windows. Low risk, because PowerShell does not expand globs for native programs. It affects every quote-aware check.
 65. **Decide later: keep yolo and auto as one mode value in the guard.** Today they are two `atomic.Bool` fields, and only the setters keep them from both being on (`guard/check.go:25-26`, `guard/auto.go:39-63`). One `mode` value would make that rule part of the type, and the store-order comment could go. Medium risk, because this is safety code. The only change in behaviour is at one instant inside `SetYolo(true)`. Details: C-G4 in `docs/reviews/2026-12-15-simplify-binary-size-review.md`.
-
-## Agent and subagents
-
-72. **Models load a skill again when its text is already in the conversation.** In the live test of branch feat/skill-loading (`docs/reviews/2026-12-19-feat-skill-loading-live-test.md`), after `/<skill-name>` both local models sometimes called the `skill` tool anyway, and `local-openai` also did after a re-attach. Their thinking quotes the list intro ("call the skill tool with the skill's name before you start"). It costs one extra round trip on a slow local model (GOAL.md goal 4). Fix: add a line to `listIntro` (`skills/text.go`), such as "If a skill's text is already in the conversation, follow it without loading it again", and update `TestListText_Intro`, the design doc §9 and the live test.
-
-70. **A cancelled run can take a steer meant for the next run.** In the tool-call loop, `drainSteer` runs before the cancel check (`agent/run.go:95-97`). After a cancel, a run that is still unwinding (for example inside a subagent or a slow tool) can take a steer typed for the next run, skip its calls as cancelled and drop the steer. The next run never sees it, and the TUI puts it back in the editor with "The model did not read your message". Fix: read the steer only while the run is live (`if i > 0 && steerText == "" && ctx.Err() == nil`), with a unit test. Check ADR-009 first. Details: R1 in `docs/reviews/2026-12-12-code-quality-review.md`.
-
-71. **An older queued session swap can override a newer one.** `Run` clears the busy flag in a deferred `MarkIdle`, and the input loop applies a queued swap later, in `drainPendingSwap` (`cmd/gohome/loop.go`). A `/new` in between is applied at once, then `DrainPending` applies the older `/resume` target on top of it, so the user's last action is lost. The window is short. The fix must keep the state and the `EventSessionSwapped` session ID in step, and ADR-017 and ADR-024 say a queued swap is never dropped. Needs a short design note first. Details: R2 in `docs/reviews/2026-12-12-code-quality-review.md`.
-
-66. **Decide later: run the stream translators as iterators.** Each request uses two goroutines and two channels today (`common/stream.go`, `anthropic/translate.go`, `openai/translate.go`). As `iter.Seq` pumps, they need one goroutine, about 48 fewer production lines and about 90 fewer test lines. Events, order, errors and retries stay the same; the translator no longer reads up to 16 events ahead. Medium risk. It changes the design of D3 and C1 in `docs/reviews/2026-12-12-code-quality-review.md`, so decide all three together. Details: D-L1 in `docs/reviews/2026-12-15-simplify-binary-size-review.md`.
-
-69. **Check whether a cancelled prompt can be sent again after a model switch.** Seen once in the 2026-12-15 live test, not reproduced and not checked on `main`: on `local-direct-anthropic`, after Esc Esc cancelled a long reply and `/model local-direct-anthropic` was run, a long reply was generated again. Details: `docs/reviews/2026-12-15-simplify-pass-2-live-test.md` (Findings).
 
 ## TUI
 

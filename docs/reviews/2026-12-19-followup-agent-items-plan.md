@@ -10,11 +10,11 @@ Branch `fix/followup-agent-items`, from `main` at e2a475b. One commit per step.
 
 ## Steps
 
-1. **70:** read a steer only while the run is live (`agent/run.go`), with a unit test in `run_test.go`.
+1. **70:** read a steer only while the run is live (`agent/run.go`), with a unit test (in `cancel_test.go`, next to the other cancel tests).
 2. **72:** add a line to `listIntro` (`skills/text.go`) saying a skill whose text is already in the conversation is followed without loading it again. Update `TestListText_Intro` and section 9 of `2026-12-19-skill-loading-design.md`.
 3. **69:** record a cancelled reply in the history and the session file. Tests, an ADR entry, and the flowchart node.
 4. **71:** design note; mark idle before `RunDone` in `Run` and `CompactNow`; `Swap` applied at once clears the pending swap. Unit test for the R2 sequence. ADR-024 line.
 5. **66:** L1, then C1, as separate commits. Mark D3 as replaced by L1.
-6. **Docs:** remove the done items from `FOLLOWUP_TASKS.md`, add `CHANGELOG.md` entries.
+6. **Docs:** remove the done items from `FOLLOWUP_TASKS.md`, and mark the review findings as resolved. `CHANGELOG.md` is left to the release prep, which writes it from the diffs (as for #100).
 7. **Checks:** `go vet` (native, `GOOS=windows`, `-tags e2e`), `golangci-lint run ./gohome/...`, `go test -race ./gohome/...`, the generated docs check, `go mod tidy -diff`.
 8. **Live test:** the binary against the local endpoints with the `gohome-full-test` skill. Report in `docs/reviews`.

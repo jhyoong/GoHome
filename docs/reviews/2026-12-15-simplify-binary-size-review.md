@@ -842,7 +842,7 @@ Scope: production Go in `gohome/internal/llm` (factory, common, anthropic, opena
 
 ### Findings, ranked by value
 
-#### L1. Run the stream translators as iterators, not as a second goroutine (changes the design of 12-12 D3)
+#### L1. Run the stream translators as iterators, not as a second goroutine (changes the design of 12-12 D3) -- RESOLVED on branch `fix/followup-agent-items` (follow-up 66, 2026-12-19)
 
 - **Where:** `llm/common/stream.go:144-161, 168, 175, 214, 255-292`; `llm/anthropic/translate.go:66-100, 247-255`; `llm/openai/translate.go:96-142, 181-184, 304-318`; `pumpEvents` in `anthropic/client.go:90-93` and `openai/client.go:90-93`.
 - **Now:** `StreamRequest` starts a goroutine (`streamer.run`) that forwards events from the pump's channel to `out`. Each pump (`translateEvents`) starts a second goroutine with its own 16-slot channel, its own `send` closure that selects on `ctx.Done()`, a `ctx.Err()` check per frame, and a `ctx.Err()` check before its final error. `forward` selects on `ctx.Done()` and the pump channel. So every request (turn, compaction, classifier) uses two goroutines and two channels.
