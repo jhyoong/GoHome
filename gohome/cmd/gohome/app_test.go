@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -200,6 +201,41 @@ func TestBuildRegistry_Skill(t *testing.T) {
 		}
 		if _, ok := reg.Get("skill"); ok != c.want {
 			t.Errorf("%s: skill registered = %v, want %v", c.name, ok, c.want)
+		}
+	}
+}
+
+// askFrontend records the approval requests it gets and allows each once.
+type askFrontend struct{ reqs []guard.ApprovalRequest }
+
+func (f *askFrontend) RequestApproval(_ context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
+	f.reqs = append(f.reqs, req)
+	return guard.ApprovalDecision{Outcome: guard.AllowOnce}, nil
+}
+
+// TestNewGuard_SkillDirWritesAsk checks that writes to both skill folders
+// always ask, in yolo mode too.
+func TestNewGuard_SkillDirWritesAsk(t *testing.T) {
+	cwd, userHome := t.TempDir(), t.TempDir()
+	wl, err := guard.LoadWhitelist(filepath.Join(cwd, "none1.json"), filepath.Join(cwd, "none2.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &app{home: filepath.Join(userHome, ".gohome"), userHome: userHome, cwd: cwd, wl: wl}
+	targets := map[string]string{
+		"write": filepath.Join(cwd, ".agents", "skills", "x", "SKILL.md"),
+		"edit":  filepath.Join(userHome, ".agents", "skills", "x", "SKILL.md"),
+	}
+	for tool, path := range targets {
+		fe := &askFrontend{}
+		g := a.newGuard(fe)
+		g.SetYolo(true)
+		in, _ := json.Marshal(map[string]string{"path": path, "content": "x", "old_string": "a", "new_string": "b"})
+		if _, err := g.Check(context.Background(), "s", tool, in); err != nil {
+			t.Fatal(err)
+		}
+		if len(fe.reqs) != 1 || !fe.reqs[0].ConfigWrite {
+			t.Errorf("%s %s: requests %+v, want one config-write prompt", tool, path, fe.reqs)
 		}
 	}
 }

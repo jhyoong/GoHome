@@ -39,7 +39,7 @@ func NewGuard(wl *Whitelist, fe Frontend, dl *Denylist) *Guard {
 }
 
 // Check decides whether the given tool call is allowed.
-// Order: denylist (hard reject) -> config-dir write (always prompts) -> yolo -> whitelist -> auto (classifier) ->
+// Order: denylist (hard reject) -> config-dir write (always prompts) -> skill tool (always allowed) -> yolo -> whitelist -> auto (classifier) ->
 // prompt user. Sudo commands (whitelisted, yolo or auto-allowed) still ask the
 // frontend for the password.
 // Each decision is written to the debug log. The sudo password is never logged.
@@ -82,24 +82,31 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 		req.Dir = s.Dir()
 	}
 
-	// 2. Writes to the gohome config dirs always prompt, whatever the mode.
+	// 2. Writes to the gohome config dirs and the skill folders always prompt,
+	// whatever the mode.
 	// The answer is allow once at most: no whitelist rule is saved.
 	if isConfigWrite(ctx, g.configDirs, tool, input) {
 		req.ConfigWrite = true
 		return g.promptFrontend(ctx, req)
 	}
 
-	// 3. Yolo: allow everything. Sudo commands still ask for the password.
+	// 3. The skill tool only returns the text of a skill found at startup, so
+	// it runs in every mode without a prompt or a classifier call.
+	if tool == "skill" {
+		return Decision{Allow: true, Reason: "skill"}, nil
+	}
+
+	// 4. Yolo: allow everything. Sudo commands still ask for the password.
 	if g.yolo.Load() {
 		return g.allowOrAskSudo(ctx, req, Decision{Allow: true, Reason: "yolo"})
 	}
 
-	// 4. Whitelisted: allow. Sudo commands still need the password.
+	// 5. Whitelisted: allow. Sudo commands still need the password.
 	if g.whitelist.Allows(tool, input) {
 		return g.allowOrAskSudo(ctx, req, Decision{Allow: true, Reason: "whitelisted"})
 	}
 
-	// 5. Auto: the classifier allows safe calls. Dangerous calls and
+	// 6. Auto: the classifier allows safe calls. Dangerous calls and
 	// classifier failures fall through to the prompt with the reason.
 	if g.auto.Load() {
 		out, err := g.classify(ctx, sessionID, tool, input)
@@ -123,7 +130,7 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 		req.AutoError = out.errMsg
 	}
 
-	// 6. Ask the frontend for approval. A call the classifier flagged gets no
+	// 7. Ask the frontend for approval. A call the classifier flagged gets no
 	// suggested pattern: accepting a broad one such as rm* would skip the
 	// classifier for every matching call, since the whitelist runs first.
 	// A web_fetch host is narrow, and an empty one would allow every URL, so

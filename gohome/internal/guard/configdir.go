@@ -10,9 +10,11 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// SetConfigDirs sets the gohome config directories (global and project).
-// Writes inside them always prompt the user. Each dir is stored absolute and
-// symlink-resolved; a dir that does not exist keeps its plain absolute path.
+// SetConfigDirs sets the directories that writes may not touch without a
+// prompt: the gohome config directories and the skill folders. Each dir is
+// stored absolute and resolved the same way as a write target (resolvePath),
+// so a dir that does not exist yet still matches when its parent path holds a
+// symlink.
 func (g *Guard) SetConfigDirs(dirs ...string) {
 	g.configDirs = nil
 	for _, d := range dirs {
@@ -23,10 +25,7 @@ func (g *Guard) SetConfigDirs(dirs ...string) {
 		if err != nil {
 			continue
 		}
-		if r, err := filepath.EvalSymlinks(abs); err == nil {
-			abs = r
-		}
-		g.configDirs = append(g.configDirs, abs)
+		g.configDirs = append(g.configDirs, resolvePath(abs))
 	}
 }
 
