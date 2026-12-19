@@ -410,11 +410,19 @@ func (a *app) newAgent(fe agent.Frontend, g *guard.Guard, state *agent.SessionSt
 }
 
 // newGuard builds the guard for frontend fe, with the config and skill
-// folders that writes may not touch without a prompt.
+// folders that writes may not touch without a prompt. The folder of each skill
+// found is added too, so a skill symlinked into .agents/skills is protected at
+// its target.
 func (a *app) newGuard(fe guard.Frontend) *guard.Guard {
 	g := guard.NewGuard(a.wl, fe, a.dl)
-	g.SetConfigDirs(a.home, filepath.Join(a.cwd, ".gohome"),
-		filepath.Join(a.cwd, ".agents", "skills"), filepath.Join(a.userHome, ".agents", "skills"))
+	dirs := []string{a.home, filepath.Join(a.cwd, ".gohome"),
+		filepath.Join(a.cwd, ".agents", "skills"), filepath.Join(a.userHome, ".agents", "skills")}
+	if a.skills != nil {
+		for _, sk := range a.skills.Skills {
+			dirs = append(dirs, sk.Dir)
+		}
+	}
+	g.SetConfigDirs(dirs...)
 	return g
 }
 

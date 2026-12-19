@@ -271,3 +271,42 @@ func TestCompactConfig_ReattachSkills(t *testing.T) {
 		t.Error("ReattachSkills off with skills.reattachOnCompact true")
 	}
 }
+
+// TestNewGuard_SymlinkedSkillFolderWritesAsk checks that a skill folder
+// symlinked into .agents/skills is protected too: the write target resolves
+// to the link's target, outside .agents/skills.
+func TestNewGuard_SymlinkedSkillFolderWritesAsk(t *testing.T) {
+	cwd, userHome := t.TempDir(), t.TempDir()
+	real := filepath.Join(cwd, ".claude", "skills", "review")
+	if err := os.MkdirAll(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(real, "SKILL.md"), []byte("---\ndescription: d\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	skillsDir := filepath.Join(cwd, ".agents", "skills")
+	if err := os.MkdirAll(skillsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, filepath.Join(skillsDir, "review")); err != nil {
+		t.Skip("symlinks not supported:", err)
+	}
+	wl, err := guard.LoadWhitelist(filepath.Join(cwd, "none1.json"), filepath.Join(cwd, "none2.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &app{home: filepath.Join(userHome, ".gohome"), userHome: userHome, cwd: cwd, wl: wl,
+		skills: skills.Scan(skillsDir, "", []string{"review"})} // disabled skills are protected too
+	for _, path := range []string{filepath.Join(skillsDir, "review", "SKILL.md"), filepath.Join(real, "SKILL.md")} {
+		fe := &askFrontend{}
+		g := a.newGuard(fe)
+		g.SetYolo(true)
+		in, _ := json.Marshal(map[string]string{"path": path, "old_string": "a", "new_string": "b"})
+		if _, err := g.Check(context.Background(), "s", "edit", in); err != nil {
+			t.Fatal(err)
+		}
+		if len(fe.reqs) != 1 || !fe.reqs[0].ConfigWrite {
+			t.Errorf("edit %s: requests %+v, want one config-write prompt", path, fe.reqs)
+		}
+	}
+}
