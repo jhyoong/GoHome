@@ -1,10 +1,10 @@
 package skills
 
 import (
+	"errors"
 	"fmt"
 	"html"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
@@ -88,14 +88,10 @@ func (s *Set) Load(name string) (string, error) {
 		}
 		return "", fmt.Errorf("unknown skill %q. Available skills: %s", name, strings.Join(names, ", "))
 	}
-	fi, err := os.Stat(sk.Path)
-	if err != nil {
-		return "", fmt.Errorf("skill %s: cannot read SKILL.md: %s", name, printable(err.Error()))
+	data, err := readSkillFile(sk.Path)
+	if errors.Is(err, errTooLarge) {
+		return "", fmt.Errorf("skill %s: %s is %s", name, printable(sk.Path), err.Error())
 	}
-	if fi.Size() > MaxBodyBytes {
-		return "", fmt.Errorf("skill %s: %s is too large (%d bytes, the limit is %d)", name, printable(sk.Path), fi.Size(), MaxBodyBytes)
-	}
-	data, err := os.ReadFile(sk.Path)
 	if err != nil {
 		return "", fmt.Errorf("skill %s: cannot read SKILL.md: %s", name, printable(err.Error()))
 	}

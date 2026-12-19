@@ -342,3 +342,15 @@ func TestScan_NoControlCharsInText(t *testing.T) {
 		t.Errorf("Load error = %q, want one with no raw control character", err)
 	}
 }
+
+// TestScan_TooLargeSkipped checks that a SKILL.md over MaxBodyBytes is
+// skipped at startup instead of being read whole: the skill tool could
+// never return it.
+func TestScan_TooLargeSkipped(t *testing.T) {
+	proj := t.TempDir()
+	writeSkill(t, proj, "x", skillFile("description: d")+strings.Repeat("y", MaxBodyBytes))
+	s := Scan(proj, "", nil)
+	if len(s.Skills) != 0 || !hasWarning(s, "too large") {
+		t.Errorf("skills %+v warnings %q", s.Skills, s.Warnings)
+	}
+}

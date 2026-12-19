@@ -99,9 +99,13 @@ func (s *Set) scanDir(dir string, source Source, seen map[string]bool) []Skill {
 // as found, used in warnings; folderName is its last element.
 func (s *Set) parse(folder, real, folderName string, source Source) (Skill, bool) {
 	shown := filepath.Join(folder, fileName)
-	data, err := os.ReadFile(filepath.Join(real, fileName))
+	data, err := readSkillFile(filepath.Join(real, fileName))
 	if err != nil {
-		s.warn(shown, fmt.Sprintf("cannot read: %v", err))
+		if errors.Is(err, errTooLarge) {
+			s.warn(shown, err.Error()+", skipped")
+		} else {
+			s.warn(shown, fmt.Sprintf("cannot read: %v", err))
+		}
 		return Skill{}, false
 	}
 	front, ok := frontmatter(string(data))
