@@ -37,6 +37,7 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 		{ID: "x_web_search", Area: "tools", Label: "web_search: SearXNG query", Anchor: "internal/tools.(WebSearchTool).Execute", Covers: []string{"tool:web_search"}},
 		{ID: "x_web_fetch", Area: "tools", Label: "web_fetch: private addresses blocked; page decoded to UTF-8; text truncated at the byte limit", Anchor: "internal/tools.(WebFetchTool).Execute", Covers: []string{"tool:web_fetch"}},
 		{ID: "x_subagent", Area: "tools", Label: "subagent: task required; runs a child agent", Anchor: "internal/tools.(*subagentTool).Execute", Covers: []string{"tool:subagent"}},
+		{ID: "x_skill", Area: "tools", Label: "skill: returns the SKILL.md body, the folder path and up to 20 file paths; unknown, disabled or over 100 KiB is an error result", Anchor: "internal/tools.(SkillTool).Execute", Covers: []string{"tool:skill"}},
 
 		// Subagents.
 		{ID: "s_spawn", Area: "subagents", Label: "Spawn: a subagent cannot start another subagent", Anchor: "internal/agent.(*Agent).Spawn"},
@@ -95,6 +96,7 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 		{"d_exec", "x_web_search", "web_search"},
 		{"d_exec", "x_web_fetch", "web_fetch"},
 		{"d_exec", "x_subagent", "subagent"},
+		{"d_exec", "x_skill", "skill"},
 		{"t_toolcall", "x_edit", "edit preview"},
 		{"x_edit", "x_edit_unread", "not read"},
 		{"x_shell", "x_shell_cap", ""},

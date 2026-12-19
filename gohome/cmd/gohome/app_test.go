@@ -16,6 +16,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
+	"github.com/jhyoong/GoHome/gohome/internal/skills"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
@@ -170,5 +171,35 @@ func TestInputLoopOnRunEnd(t *testing.T) {
 	}
 	if n := len(sess.History); n < 2 {
 		t.Errorf("history has %d messages, want both user messages", n)
+	}
+}
+
+func TestBuildRegistry_Skill(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "x")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("---\ndescription: d\n---\nDo x.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		set  *skills.Set
+		want bool
+	}{
+		{"enabled skill", skills.Scan(root, "", nil), true},
+		{"nil set", nil, false},
+		{"only disabled skills", skills.Scan(root, "", []string{"x"}), false},
+		{"no skills", skills.Scan(t.TempDir(), "", nil), false},
+	}
+	for _, c := range cases {
+		reg, err := buildRegistry(config.Settings{}, c.set)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := reg.Get("skill"); ok != c.want {
+			t.Errorf("%s: skill registered = %v, want %v", c.name, ok, c.want)
+		}
 	}
 }

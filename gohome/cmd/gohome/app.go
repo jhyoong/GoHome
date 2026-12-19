@@ -131,7 +131,7 @@ func newApp(o appOptions) (*app, error) {
 		return nil, fmt.Errorf("denylist error: %w", err)
 	}
 
-	a.registry, err = buildRegistry(a.settings)
+	a.registry, err = buildRegistry(a.settings, a.skills)
 	if err != nil {
 		return nil, err
 	}
@@ -270,12 +270,16 @@ func (a *app) finish(reason string, stderr io.Writer) {
 }
 
 // buildRegistry registers the tools for settings s. web_search and
-// web_fetch are registered only when webSearch is configured.
-func buildRegistry(s config.Settings) (*tools.Registry, error) {
+// web_fetch are registered only when webSearch is configured, and skill only
+// when set has an enabled skill.
+func buildRegistry(s config.Settings, set *skills.Set) (*tools.Registry, error) {
 	registry := tools.NewRegistry()
 	registry.Register(tools.ReadTool{})
 	registry.Register(tools.WriteTool{})
 	registry.Register(tools.EditTool{})
+	if len(set.Enabled()) > 0 {
+		registry.Register(tools.SkillTool{Set: set})
+	}
 	registry.Register(tools.ShellTool{
 		DefaultTimeoutMs: s.ShellTimeoutMs,
 		MaxTimeoutMs:     s.MaxShellTimeoutMs,

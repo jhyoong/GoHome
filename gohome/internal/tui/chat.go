@@ -710,6 +710,8 @@ func rawToolArg(toolName, inputJSON string) (arg string, fallback bool) {
 		key = "query"
 	case "web_fetch":
 		key = "url"
+	case "skill":
+		key = "name"
 	}
 
 	if key != "" {
