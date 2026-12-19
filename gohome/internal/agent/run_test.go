@@ -944,8 +944,9 @@ func TestRun_FailedRunMarksHistory(t *testing.T) {
 	}
 }
 
-// A cancelled run is not a failure: no marker is added.
-func TestRun_CancelledRunNoMarker(t *testing.T) {
+// A cancelled run is not a failure: it gets the cancel marker, not the
+// failure marker (follow-up 69).
+func TestRun_CancelledRunMarksHistory(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{{{Kind: common.EventTextDelta, TextDelta: "x"}}}}
 	a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), tools.NewRegistry())
 	sess.History = chat("hello")
@@ -954,9 +955,10 @@ func TestRun_CancelledRunNoMarker(t *testing.T) {
 	if err := a.Run(ctx, sess); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Run err = %v, want context.Canceled", err)
 	}
-	if len(sess.History) != 1 {
-		t.Errorf("history len = %d, want 1", len(sess.History))
+	if len(sess.History) != 2 {
+		t.Fatalf("history len = %d, want 2", len(sess.History))
 	}
+	assertCancelMarker(t, sess.History, cancelledMarker)
 }
 
 // countToolResultLines counts tool_result JSONL lines for the given tool use ID.

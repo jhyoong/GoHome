@@ -16,6 +16,8 @@ type fakeRecorder struct {
 	approval     guard.ApprovalDecision
 	approvalFunc func(context.Context, guard.ApprovalRequest) (guard.ApprovalDecision, error)
 	steerCh      chan string
+	// onEmit, when set, is called with each event after it is recorded.
+	onEmit func(Event)
 }
 
 // count returns how many recorded events have the given kind.
@@ -52,6 +54,9 @@ func (f *fakeRecorder) notices() []string {
 
 func (f *fakeRecorder) Emit(_ string, ev Event) {
 	f.events = append(f.events, ev)
+	if f.onEmit != nil {
+		f.onEmit(ev)
+	}
 }
 
 func (f *fakeRecorder) RequestApproval(ctx context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {

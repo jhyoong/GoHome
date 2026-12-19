@@ -31,6 +31,14 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 
 	defer a.emit(sess.ID, Event{Kind: EventRunDone})
 
+	// A cancelled run leaves no request unanswered (follow-up 69). Turn has
+	// already recorded the text streamed before a cancel mid-reply.
+	defer func() {
+		if ctx.Err() != nil {
+			a.markCancelled(sess, "")
+		}
+	}()
+
 	for {
 		// Compact before the request if it would pass the threshold. This
 		// also catches large tool results added since the last request.
@@ -167,6 +175,28 @@ func (a *Agent) markRunFailed(sess *session.Session, err error) {
 
 // runFailedPrefix starts the assistant message added by markRunFailed.
 const runFailedPrefix = "[Run failed] "
+
+// markCancelled appends and persists an assistant message for a cancelled
+// run: the text streamed so far (partial, may be empty), then
+// cancelledMarker. It does nothing when the history is empty or already ends
+// with an assistant message. Without it, the next user message is joined to
+// the unanswered one (joinUserMessages), and the model answers the
+// cancelled request too, a re-send that ADR-010 rules out.
+func (a *Agent) markCancelled(sess *session.Session, partial string) {
+	if n := len(sess.History); n == 0 || sess.History[n-1].Role == common.RoleAssistant {
+		return
+	}
+	text := cancelledMarker
+	if partial != "" {
+		text = partial + "\n\n" + cancelledMarker
+	}
+	blocks := []common.Block{{Kind: common.BlockText, Text: text}}
+	sess.History = append(sess.History, common.Message{Role: common.RoleAssistant, Content: blocks})
+	a.save(session.AssistantMessage{Content: blocks, StopReason: "cancelled"})
+}
+
+// cancelledMarker ends the assistant message added by markCancelled.
+const cancelledMarker = "[Cancelled by the user]"
 
 // invalidToolInputMsg is the tool result for a call whose input was not valid JSON.
 const invalidToolInputMsg = "arguments were truncated or invalid JSON, retry"
