@@ -682,13 +682,13 @@ Instructions for the model...
 **How skills are used:**
 
 - The system prompt holds a `skills` section with the name and description of each skill, between the `environment` and `append` sections. The list is capped at 8,000 characters; skills past the cap are left out of the list (with a startup notice) but can still be loaded.
-- The model loads a skill with the `skill` tool. It returns the body of `SKILL.md`, the skill's folder and up to 20 file paths in the folder. Paths in a skill are relative to its folder; the model reads them with `read` and runs scripts with `shell`, which go through the usual approval rules. A `SKILL.md` over 100 KiB is refused.
+- The model loads a skill with the `skill` tool. It returns the body of `SKILL.md`, the skill's folder and up to 20 file paths in the folder. Paths in a skill are relative to its folder; the model reads them with `read` and runs scripts with `shell`, which go through the usual approval rules. A `SKILL.md` over 100 KiB, or one that is not a regular file, is skipped at startup and refused by the tool.
 - You can load a skill yourself by starting a message with `/<skill-name>`, for example `/release-notes v1.2.0`. The skill text is added before your message. This also works in a steer, in a subagent's view and in headless `--prompt` runs. A built-in command with the same name wins.
 - Subagents get the same list and the `skill` tool.
 - An edited `SKILL.md` body applies the next time the skill is loaded. A new skill or a changed name or description needs a restart.
 - `/skills` lists the skills found, where each came from, whether it is listed, left out by the size cap or disabled, and every scan warning.
 
-**Approval:** the `skill` tool runs in every mode without a prompt, because it can only return the text of a skill found at startup. `write` and `edit` calls to a file under `./.agents/skills` or `~/.agents/skills` always prompt, like files under `.gohome`, because a skill the model writes would steer later sessions.
+**Approval:** the `skill` tool runs in every mode without a prompt, because it can only return the text of a skill found at startup. `write` and `edit` calls to a file under `./.agents/skills` or `~/.agents/skills`, or in the folder a skill symlink points to, always prompt, like files under `.gohome`, because a skill the model writes would steer later sessions. File paths in warnings and in `/skills` are quoted when they hold characters that cannot be shown, such as terminal escape codes.
 
 **Compaction:** compaction summarizes the older messages, and a skill loaded there becomes part of the summary. By default the model loads the skill again when it needs it. With `skills.reattachOnCompact` set to `true`, the skills loaded in the summarized messages are added to the summary message instead: up to 5,000 tokens per skill and 25,000 in total, most recently loaded first.
 
