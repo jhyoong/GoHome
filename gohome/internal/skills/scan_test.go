@@ -212,6 +212,27 @@ func TestScan_ProjectBeatsUser(t *testing.T) {
 	}
 }
 
+// The name clash warning names the user skill where it was found, as the
+// other warnings do, not the target of a symlink.
+func TestScan_ProjectBeatsUserSymlink(t *testing.T) {
+	root := t.TempDir()
+	proj := filepath.Join(root, "proj")
+	writeSkill(t, proj, "x", skillFile("name: x", "description: project"))
+	real := writeSkill(t, filepath.Join(root, "real"), "x", skillFile("name: x", "description: user"))
+	user := filepath.Join(root, "user")
+	if err := os.MkdirAll(user, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, filepath.Join(user, "x")); err != nil {
+		t.Skip("symlinks not supported:", err)
+	}
+	s := Scan(proj, user, nil)
+	want := "skill " + filepath.Join(user, "x", "SKILL.md") + ": a project skill has the same name, skipped"
+	if len(s.Warnings) != 1 || s.Warnings[0] != want {
+		t.Errorf("warnings %q, want [%q]", s.Warnings, want)
+	}
+}
+
 func TestScan_Symlink(t *testing.T) {
 	root := t.TempDir()
 	real := writeSkill(t, filepath.Join(root, "real"), "x", skillFile("description: d"))

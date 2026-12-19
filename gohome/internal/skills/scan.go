@@ -42,9 +42,10 @@ func Scan(projectDir, userDir string, disabled []string) *Set {
 		if src.dir == "" {
 			continue
 		}
-		for _, sk := range s.scanDir(src.dir, src.source, seenDir) {
+		for _, f := range s.scanDir(src.dir, src.source, seenDir) {
+			sk := f.skill
 			if byName[sk.Name] {
-				s.warn(sk.Path, "a project skill has the same name, skipped")
+				s.warn(f.shown, "a project skill has the same name, skipped")
 				continue
 			}
 			byName[sk.Name] = true
@@ -57,9 +58,16 @@ func Scan(projectDir, userDir string, disabled []string) *Set {
 	return s
 }
 
+// found is a skill from scanDir with its SKILL.md path as found, for
+// warnings. skill.Path is the resolved path.
+type found struct {
+	skill Skill
+	shown string
+}
+
 // scanDir returns the skills in the folders of dir, in folder name order. A
 // folder whose resolved path is in seen is skipped; new ones are added.
-func (s *Set) scanDir(dir string, source Source, seen map[string]bool) []Skill {
+func (s *Set) scanDir(dir string, source Source, seen map[string]bool) []found {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
@@ -67,7 +75,7 @@ func (s *Set) scanDir(dir string, source Source, seen map[string]bool) []Skill {
 		}
 		return nil
 	}
-	var out []Skill
+	var out []found
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), ".") {
 			continue
@@ -89,7 +97,7 @@ func (s *Set) scanDir(dir string, source Source, seen map[string]bool) []Skill {
 		}
 		seen[real] = true
 		if sk, ok := s.parse(folder, real, e.Name(), source); ok {
-			out = append(out, sk)
+			out = append(out, found{skill: sk, shown: filepath.Join(folder, fileName)})
 		}
 	}
 	return out
