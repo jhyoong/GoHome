@@ -402,6 +402,7 @@ func (a *app) newAgent(fe agent.Frontend, g *guard.Guard, state *agent.SessionSt
 		Prompt:     prompt,
 		CompactCfg: compactConfig(a.settings),
 		Home:       a.home,
+		Skills:     a.skills,
 	}
 	ag.Tools.Register(tools.NewSubagentTool(ag))
 	return ag

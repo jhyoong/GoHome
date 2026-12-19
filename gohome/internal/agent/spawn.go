@@ -141,6 +141,7 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		Prompt:     prompt,
 		CompactCfg: a.CompactCfg,
 		Home:       a.Home,
+		Skills:     a.Skills,
 	}
 
 	// Add the task as the child's next user message. It stays text: image
