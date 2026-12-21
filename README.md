@@ -373,7 +373,7 @@ If `contextWarnPct` >= `contextCritPct`, or either value is outside the (0, 1] r
 - Model configs have their own screen (Enter on the model row). Add, rename (`n`) and delete (`x`) work there too.
 - A row marked `⟳` applies after a restart: the shell limits, `autoCompact*`, `webSearch`, `autoMode`, `systemPrompt` and `skills`. Everything else applies as soon as you save.
 - Lists and long text (`headers`, `skills.disabled`, `systemPrompt`, `autoCompactPrompt`) are edited in your editor. Press Ctrl+E, or Enter on the row. Ctrl+E on any other row opens the whole file.
-- Ctrl+S saves, or Esc when there are unsaved edits. Both files are checked together first, and nothing is written if they would not load.
+- Ctrl+S saves, or Esc when there are unsaved edits. Both files are checked together first, and the global file alone too, since it is also used in other folders. Nothing is written if they would not load.
 
 ### Setup wizard
 

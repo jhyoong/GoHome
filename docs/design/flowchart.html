@@ -198,7 +198,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ui_config &quot;#screen-ui_config&quot;
   class ui_config hasScreen
   ui_config_check[&quot;Edit a field: checked as you type; an invalid value cannot be accepted&lt;br/&gt;&lt;small&gt;internal/config.#40;Field#41;.Parse&lt;/small&gt;&quot;]
-  ui_config_save[&quot;Save: both files checked together; nothing written if they would not load&lt;br/&gt;&lt;small&gt;internal/config.CheckObjects&lt;/small&gt;&quot;]
+  ui_config_save[&quot;Save: both files checked together, and the global file alone; nothing written if they would not load&lt;br/&gt;&lt;small&gt;internal/config.CheckObjects&lt;/small&gt;&quot;]
   ui_systemprompt[&quot;/systemprompt: the system prompt sections, each marked default, custom or removed&lt;br/&gt;&lt;small&gt;internal/tui.NewTextOverlay&lt;/small&gt;&quot;]
   click ui_systemprompt &quot;#screen-ui_systemprompt&quot;
   class ui_systemprompt hasScreen
@@ -1111,7 +1111,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click st_loop__from &quot;#area-startup&quot;
   class st_loop__from ext
   st_loop__from --&gt;|after run| ss_pending
-  ui_config_save__from[&quot;User input: Save: both files checked together; nothing written if they would not load -#gt;&quot;]
+  ui_config_save__from[&quot;User input: Save: both files checked together, and the global file alone; nothing written if they would not load -#gt;&quot;]
   click ui_config_save__from &quot;#area-user_input&quot;
   class ui_config_save__from ext
   ui_config_save__from --&gt; ss_reload
