@@ -69,7 +69,7 @@ TUI side:
 
 ### Records
 
-- New ADR-028 (amends ADR-027): a TUI cancel before any tool runs removes the request instead of marking it cancelled. ADR-003's cancel note gains the Esc pull-back.
+- New ADR-029 (amends ADR-027): a TUI cancel before any tool runs removes the request instead of marking it cancelled. ADR-003's cancel note gains the Esc pull-back.
 - Flowchart: add nodes for the Esc pull-back and the cut-or-mark decision, and the new event, in `tui/flowchart_nodes_*_test.go`; regenerate `docs/design/`.
 
 ## Tests

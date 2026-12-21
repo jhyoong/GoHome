@@ -151,9 +151,9 @@ Expected: FAIL to compile (`ErrUserCancel`, `EventRewound` undefined).
 Run: `go test -race ./gohome/internal/agent/`
 Expected: PASS, including the existing `cancel_test.go` tests (they cancel without a cause).
 
-- [ ] **Step 5: Add ADR-028 to `docs/ADR.md`**
+- [ ] **Step 5: Add ADR-029 to `docs/ADR.md`**
 
-"A TUI cancel before any tool runs removes the request" — Context: ADR-027 keeps a cancelled request even when nothing happened; Decision: the four conditions from Global Constraints, the file truncate, `rewound` event, headless unchanged; Consequences: the screen and file look as if the message was never sent, image copies stay. Add "Amended by ADR-028" to ADR-027's header, and to ADR-003's cancel bullet add: "During a run, one Esc puts the pending and queued messages back into the editor without cancelling."
+"A TUI cancel before any tool runs removes the request" — Context: ADR-027 keeps a cancelled request even when nothing happened; Decision: the four conditions from Global Constraints, the file truncate, `rewound` event, headless unchanged; Consequences: the screen and file look as if the message was never sent, image copies stay. Add "Amended by ADR-029" to ADR-027's header, and to ADR-003's cancel bullet add: "During a run, one Esc puts the pending and queued messages back into the editor without cancelling."
 
 - [ ] **Step 6: Commit**
 
