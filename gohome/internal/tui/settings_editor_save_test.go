@@ -198,7 +198,8 @@ func TestSaveDialogSplit(t *testing.T) {
 	setField(t, f.e, "shellTimeoutMs", "60000")
 	setField(t, f.e, "contextWarnPct", "0.5")
 	f.e.HandleInput(ctrlS)
-	text := strings.Join(editorLines(f.e, 100), "\n")
+	// Wide enough that long temp paths (Windows runners) are not truncated.
+	text := strings.Join(editorLines(f.e, 400), "\n")
 	for _, want := range []string{f.globalPath, "Applies now: contextWarnPct", "After restart: shellTimeoutMs", "(unset) → 60000", "Save", "Discard changes", "Keep editing"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in:\n%s", want, text)
