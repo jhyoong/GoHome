@@ -192,8 +192,15 @@ func (e *SettingsEditor) renderRow(r settingsRow, selected bool, view, merged co
 	if r.kind == rowField {
 		label = r.field.Label
 	}
-	line := " " + marker + " " + padCell(label, editorLabelW) + " " + padCell(value, valueWidth(width)) + " " +
-		pad(src, editorSrcW) + " " + dot + " " + restart
+	labelW, valueW, srcW := editorLabelW, valueWidth(width), editorSrcW
+	if r.kind == rowModel {
+		// The source cell ("1 field overridden ★ default") is shown in full:
+		// the label and value columns give up the room.
+		labelW, srcW = 20, max(editorSrcW, lipgloss.Width(src))
+		valueW = min(valueW, max(width-(3+labelW+1+1+srcW+3), 8))
+	}
+	line := " " + marker + " " + padCell(label, labelW) + " " + padCell(value, valueW) + " " +
+		pad(src, srcW) + " " + dot + " " + restart
 	line = strings.TrimRight(line, " ")
 	if r.kind == rowField {
 		if warn := e.fieldWarn(r.field, merged); warn != "" {

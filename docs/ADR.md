@@ -102,7 +102,7 @@ Options considered:
 - A whole `modelConfig` entry, `webSearch` block or `autoMode` block in the project file replaced the global one. A project that changed only `baseURL` lost the API key, `contextWindow` and every other field.
 - A zero value meant "not set". A project could not set a value to `0`, `""` or `false`, except for the two bool fields that had special pointer handling.
 - Without a global denylist file, a project denylist replaced the built-in deny patterns. A repository could turn off the denylist.
-- `Load` and `LoadAnnotated` repeated the merge rules, key by key. (`LoadAnnotated` was removed with the read-only `/config` overlay, ADR-028.)
+- `Load` and `LoadAnnotated` repeated the merge rules, key by key.
 
 ### Decision
 
@@ -110,7 +110,7 @@ Options considered:
 - A key that is present overrides, even when it is `0`, `""` or `false`. For most fields, `0` or `""` then means the built-in default.
 - A `null` value counts as not set.
 - Values that no file sets keep the defaults set in `Load` (for example `autoCompact: true`, see ADR-005).
-- The settings editor shows a key as coming from the project when the project file sets it, else from the global file, else from the default (ADR-028).
+- `LoadAnnotated` reports a key as coming from the project when the project file sets it, else from the global file, else from the default.
 - A new settings file created by `/config` (the skeleton) is `{"modelConfig": {}}`. A template with every key set to an empty value would override all user settings.
 - Denylist: the global file is the user layer. Without it, the built-in patterns are the user layer. A project denylist adds to the user layer and never replaces it. The whitelist was already a union and is unchanged.
 - Untrusted repos may still override `baseURL` or `headers`. There is no trust prompt.
@@ -793,9 +793,14 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - **Model configs:** add, rename and delete in the editor. Rename updates `defaultModel` and `autoMode.model` in the same file. A delete is refused on save while either still names the model. Changing `wire` removes the keys the new wire does not use, and the save dialog lists them.
 - **Save:** Ctrl+S, or Esc with unsaved edits, opens a dialog that lists each change per file, then what applies now and what needs a restart. Before any write, both objects are checked together (`config.CheckObjects`, the same check as the wizard, plus the `defaultModel` check). If the check fails, nothing is written.
 - **Write order:** global first, then project. If the project write fails after the global write, settings still reload and the notice says `Global settings saved; project file not written: <err>.`
-- **Reload:** after a save, `ReloadSettings` (`cmd/gohome.reloadSettings`) loads the settings again and swaps what `/model` and the TUI read. It rebuilds the active client when its config or the global retry changed. If the rebuild fails, the old client stays and the notice says so. If the active model was deleted, the client stays and the notice says to pick another with `/model`. A changed `defaultModel` does not switch the running session. The session's own default (★ in `/model`) is kept while that model still exists. Restart-only fields are compared with the settings from startup, so a restart-only change never looks applied.
+- **Reload:** after a save, `ReloadSettings` (`cmd/gohome.reloadSettings`) loads the settings again. It swaps what `/model` and the TUI read.
+- **Client:** it rebuilds the active client when that model's config or the global retry changed. If the rebuild fails, the old client stays and the notice says so. If the active model was deleted, the client stays and the notice says to pick another with `/model`.
+- **Defaults:** a changed `defaultModel` does not switch the running session. The session's own default (★ in `/model`) is kept while that model still exists.
+- **Restart-only fields:** they are compared with the settings from startup, so a restart-only change never looks applied.
 - **Notice:** one line: `Settings saved and applied.` or `Settings saved. After restart: <fields>.`
-- **Other exits:** the "Run setup wizard" row and Ctrl+E ask `Discard unsaved changes and …? y/n` when there are unsaved edits. After the wizard saves, or the editor exits, both files are read again and the settings reload. A broken file shows its error on its tab, and only Ctrl+E works there. A project file skipped at startup shows a banner and stays skipped until restart.
+- **Wizard and Ctrl+E:** the "Run setup wizard" row and Ctrl+E ask `Discard unsaved changes and …? y/n` when there are unsaved edits.
+- **After the wizard or the editor:** both files are read again and the settings reload.
+- **Broken files:** a broken file shows its error on its tab, and only Ctrl+E works there. A project file skipped at startup shows a banner. It stays skipped until restart.
 - The read-only overlay and `config.LoadAnnotated` are removed.
 
 | Applies live | Needs restart (`⟳`) |

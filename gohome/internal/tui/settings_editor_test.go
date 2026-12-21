@@ -263,3 +263,16 @@ func TestSettingsEditorExternalFooter(t *testing.T) {
 		t.Errorf("footer = %q", foot)
 	}
 }
+
+// The model row markers fit in full at 80 columns.
+func TestModelRowMarkersFit(t *testing.T) {
+	e, _ := newTestSettingsEditor(t, `{"defaultModel":"a","modelConfig":{"a":{"wire":"anthropic","baseURL":"u","modelName":"claude-sonnet-5-5","contextWindow":200000},"b":{"wire":"openai","baseURL":"u","modelName":"qwen3-32b","contextWindow":1}}}`,
+		`{"modelConfig":{"b":{"contextWindow":65536}}}`)
+	e.HandleInput(seKey(tea.KeyTab))
+	text := StripAnsi(strings.Join(e.Render(80), "\n"))
+	for _, want := range []string{"(global) ★ default", "1 field overridden", "claude-sonnet-5-5"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+}

@@ -1,8 +1,8 @@
 Configuration     Global   [7m[ Project ][m                   ./.gohome/settings.json
 ────────────────────────────────────────────────────────────────────────────────
   MODELS
-[m ▸ claude                         anthropic · claude-sonnet-5-5 (global) ★ defa…[m
-   local-qwen                     openai · qwen3-32b            1 field overrid…
+[m ▸ claude               anthropic · claude-sonnet-5-5 (global) ★ default[m
+   local-qwen           openai · qwen3-32b            1 field overridden
    + Add model config
   GENERAL
 [m   defaultModel                   claude                        (global)[m
