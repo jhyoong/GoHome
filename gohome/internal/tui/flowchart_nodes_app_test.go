@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -40,10 +41,11 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			{ID: "20261201-091000-c3d4", Title: "add a /tokens overlay", StartedAt: now.Add(-84 * time.Hour), LastActive: now.Add(-84 * time.Hour)},
 		}
 	}
-	annotated := config.AnnotatedSettings{
-		Settings: fcSettings, GlobalPath: "~/.gohome/settings.json", ProjectPath: "./.gohome/settings.json",
-		Sources:      map[string]config.Source{"defaultModel": config.SourceGlobal},
-		ModelSources: map[string]config.Source{"sonnet": config.SourceGlobal, "local": config.SourceProject},
+	configFiles := func() tui.ConfigFiles {
+		data, _ := json.Marshal(fcSettings)
+		var global map[string]json.RawMessage
+		_ = json.Unmarshal(data, &global)
+		return tui.ConfigFiles{GlobalPath: "~/.gohome/settings.json", ProjectPath: "./.gohome/settings.json", Global: global, Project: map[string]json.RawMessage{}}
 	}
 
 	nodes := []fcNode{
@@ -119,9 +121,9 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "Keyboard shortcuts", Height: 40, Build: slashScreen("/help", nil)}},
 		{ID: "ui_tokens", Area: "user_input", Label: "/tokens: token usage overlay", Anchor: "internal/tui.NewTokensOverlay", Covers: []string{"slash:/tokens"},
 			Screen: &fcScreen{Marker: "Token usage", Build: slashScreen("/tokens", nil)}},
-		{ID: "ui_config", Area: "user_input", Label: "/config: settings overlay showing where each value comes from", Anchor: "internal/tui.(*Model).openConfigOverlayWith", Covers: []string{"slash:/config"},
+		{ID: "ui_config", Area: "user_input", Label: "/config: settings editor for the global and project files", Anchor: "internal/tui.NewSettingsEditor", Covers: []string{"slash:/config"},
 			Screen: &fcScreen{Marker: "qwen3-coder", Height: 40, Build: slashScreen("/config", func(m *tui.Model) {
-				m.SetSlashCallbacks(tui.SlashCallbacks{OpenConfig: func() (config.AnnotatedSettings, error) { return annotated, nil }})
+				m.SetSlashCallbacks(tui.SlashCallbacks{OpenConfig: func() (tui.ConfigFiles, error) { return configFiles(), nil }})
 			})}},
 		{ID: "ui_systemprompt", Area: "user_input", Label: "/systemprompt: the system prompt sections, each marked default, custom or removed", Anchor: "internal/tui.NewTextOverlay", Covers: []string{"slash:/systemprompt"},
 			Screen: &fcScreen{Marker: "[identity: default]", Height: 40, Build: slashScreen("/systemprompt", func(m *tui.Model) {

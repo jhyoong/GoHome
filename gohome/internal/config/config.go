@@ -292,12 +292,6 @@ func (w WebSearchConfig) Validate() error {
 // is missing.
 type layer map[string]json.RawMessage
 
-// has reports whether the layer sets key to a non-null value.
-func (l layer) has(key string) bool {
-	raw, ok := l[key]
-	return ok && !isNull(raw)
-}
-
 // readLayer reads the settings file at path. A missing file (or an empty
 // path) returns a nil layer and no error. Any other read error, malformed
 // JSON, or a value of the wrong type returns an error naming the path.
@@ -368,23 +362,15 @@ func isObject(raw json.RawMessage) bool {
 // keys set to 0, "" or false. Objects (modelConfig entries, webSearch,
 // autoMode, theme) are merged field by field. Missing files are skipped.
 func Load(globalPath, projectPath string) (Settings, error) {
-	s, _, _, err := load(globalPath, projectPath)
-	return s, err
-}
-
-// load is Load, and also returns the two layers it read (nil for a missing
-// file), so LoadAnnotated reads each file once.
-func load(globalPath, projectPath string) (Settings, layer, layer, error) {
 	global, err := readLayer(globalPath)
 	if err != nil {
-		return Settings{}, nil, nil, err
+		return Settings{}, err
 	}
 	project, err := readLayer(projectPath)
 	if err != nil {
-		return Settings{}, nil, nil, err
+		return Settings{}, err
 	}
-	s, err := merge(global, globalPath, project, projectPath, true)
-	return s, global, project, err
+	return merge(global, globalPath, project, projectPath, true)
 }
 
 // merge lays the project layer over the global layer, then decodes and checks
@@ -501,78 +487,4 @@ func DefaultGlobalPath(userHome string) string {
 // <cwd>/.gohome/settings.json
 func DefaultProjectPath(cwd string) string {
 	return filepath.Join(cwd, ".gohome", "settings.json")
-}
-
-// Source identifies where a setting value came from.
-type Source string
-
-const (
-	SourceGlobal  Source = "global"
-	SourceProject Source = "project"
-	SourceDefault Source = "default"
-)
-
-// AnnotatedSettings wraps merged Settings with provenance info for each field.
-type AnnotatedSettings struct {
-	Settings
-	GlobalPath   string
-	ProjectPath  string
-	Sources      map[string]Source
-	ModelSources map[string]Source
-}
-
-// annotatedKeys are the settings whose source LoadAnnotated reports.
-var annotatedKeys = []string{
-	"defaultModel", "systemPrompt", "shellTimeoutMs", "maxShellTimeoutMs",
-	"shellAllowCdOutsideProject",
-	"contextWarnPct", "contextCritPct", "retry", "renderThrottleMs",
-	"autoMode",
-}
-
-// LoadAnnotated loads global and project settings, merges them, and returns
-// an AnnotatedSettings that records which source provided each value. A key
-// is from the project when the project file sets it, else from the global
-// file when that sets it, else a default. For autoMode and model configs, a
-// project that sets some fields counts as the source.
-func LoadAnnotated(globalPath, projectPath string) (AnnotatedSettings, error) {
-	merged, global, project, err := load(globalPath, projectPath)
-	if err != nil {
-		return AnnotatedSettings{}, err
-	}
-
-	sourceOf := func(has func(layer) bool) Source {
-		switch {
-		case has(project):
-			return SourceProject
-		case has(global):
-			return SourceGlobal
-		}
-		return SourceDefault
-	}
-
-	sources := make(map[string]Source, len(annotatedKeys))
-	for _, key := range annotatedKeys {
-		sources[key] = sourceOf(func(l layer) bool { return l.has(key) })
-	}
-
-	// modelSet reports whether layer l sets model config name.
-	modelSet := func(l layer, name string) bool {
-		var m layer
-		if l.has("modelConfig") {
-			_ = json.Unmarshal(l["modelConfig"], &m)
-		}
-		return m.has(name)
-	}
-	modelSources := make(map[string]Source, len(merged.ModelConfig))
-	for name := range merged.ModelConfig {
-		modelSources[name] = sourceOf(func(l layer) bool { return modelSet(l, name) })
-	}
-
-	return AnnotatedSettings{
-		Settings:     merged,
-		GlobalPath:   globalPath,
-		ProjectPath:  projectPath,
-		Sources:      sources,
-		ModelSources: modelSources,
-	}, nil
 }

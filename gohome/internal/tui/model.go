@@ -561,8 +561,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.winW = msg.Width
 		m.winH = msg.Height
 		m.editor.SetTermHeight(msg.Height)
-		if co, ok := m.activeModal.(*ConfigOverlay); ok {
-			co.SetMaxH(m.approvalMaxHeight())
+		if e, ok := m.activeModal.(*SettingsEditor); ok {
+			e.SetMaxH(m.approvalMaxHeight())
 		}
 
 	case spinnerTickMsg:
@@ -648,11 +648,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.handleExternalEditorResult(msg)
 
 	case ConfigEditMsg:
-		if msg.Err != nil {
-			m.statusMsg = fmt.Sprintf("editor: %v", msg.Err)
-		} else {
-			m.statusMsg = "Config saved. Restart gohome to apply changes."
-		}
+		m.configEdited(msg)
 	}
 
 	return m, nil

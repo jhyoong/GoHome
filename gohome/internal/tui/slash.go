@@ -5,6 +5,20 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
+// ActiveModel is the active model after a reload rebuilt its client.
+type ActiveModel struct {
+	ConfigName, ModelName string
+	ContextWindow         int
+}
+
+// Reloaded is the result of SlashCallbacks.ReloadSettings.
+type Reloaded struct {
+	Settings config.Settings // with defaults
+	Restart  []string        // the changed settings that apply after a restart
+	Model    *ActiveModel    // set when the active model's client was rebuilt
+	Notice   string          // for example, the active model was removed
+}
+
 // SlashCallbacks holds optional callbacks for slash commands that require
 // external coordination (session management, model switching, etc.).
 // ResumeSession loads the chosen listing and returns the loaded session, whose
@@ -19,7 +33,11 @@ type SlashCallbacks struct {
 	Auto         func(bool)
 	SetModel     func(name string) (model string, contextWindow int, err error)
 	ListSessions func() ([]session.Listing, error)
-	OpenConfig   func() (config.AnnotatedSettings, error)
+	// OpenConfig reads the settings files for /config.
+	OpenConfig func() (ConfigFiles, error)
+	// ReloadSettings loads the saved settings and applies what can apply
+	// now. It runs after a save from /config.
+	ReloadSettings func() (Reloaded, error)
 	// SystemPrompt returns the system prompt text shown by /systemprompt.
 	SystemPrompt func() string
 	// Skills returns the text shown by /skills.

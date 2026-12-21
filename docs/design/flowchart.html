@@ -194,7 +194,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_tokens[&quot;/tokens: token usage overlay&lt;br/&gt;&lt;small&gt;internal/tui.NewTokensOverlay&lt;/small&gt;&quot;]
   click ui_tokens &quot;#screen-ui_tokens&quot;
   class ui_tokens hasScreen
-  ui_config[&quot;/config: settings overlay showing where each value comes from&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.openConfigOverlayWith&lt;/small&gt;&quot;]
+  ui_config[&quot;/config: settings editor for the global and project files&lt;br/&gt;&lt;small&gt;internal/tui.NewSettingsEditor&lt;/small&gt;&quot;]
   click ui_config &quot;#screen-ui_config&quot;
   class ui_config hasScreen
   ui_systemprompt[&quot;/systemprompt: the system prompt sections, each marked default, custom or removed&lt;br/&gt;&lt;small&gt;internal/tui.NewTextOverlay&lt;/small&gt;&quot;]
@@ -1323,41 +1323,45 @@ Esc to close · Press down for more
   Total           0 / 128000 (0%)
   Esc to close
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-ui_config"><h2>/config: settings overlay showing where each value comes from</h2>
-<p>User input · <code>internal/tui.(*Model).openConfigOverlayWith</code> · <a href="#area-user_input">back to User input</a></p>
-<pre class="term" style="width:80ch">Configuration
-----------------------------------------
-
-Model Configs:
-  local [project]
-    wire: openai  model: qwen3-coder
-    baseURL: http://192.168.1.20:8000/v1
-    apiKey: none (no auth header)
-  sonnet [global]
-    wire: anthropic  model: claude-sonnet-5-5
-    baseURL: http://192.168.1.20:8080
-    apiKey: none (no auth header)
-
-Settings:
-  defaultModel         sonnet       [global]
-  shellTimeoutMs       0            [default]
-  maxShellTimeoutMs    0            [default]
-  shellAllowCdOutsideProject false        [default]
-  contextWarnPct       0            [default]
-  contextCritPct       0            [default]
-  renderThrottleMs     0            [default]
-  systemPrompt         (defaults)   [default]
-  retry                exponential, 3 retries, 250ms-30000ms [default]
-  maxClassifierRetries 1            [default]
-  autoMode.maxTokens   512          [default]
-  autoMode.timeoutMs   30000        [default]
-
-Actions:
-
-&gt; <span style="color:#1a1b1e;background:#d4d4d4"> </span>
-<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f">  Edit global config                                    ~/.gohome/settings.json</span>
-   Edit project config                                   ./.gohome/settings.json
-   Run setup wizard                                      guided first-time setup
+<section id="screen-ui_config"><h2>/config: settings editor for the global and project files</h2>
+<p>User input · <code>internal/tui.NewSettingsEditor</code> · <a href="#area-user_input">back to User input</a></p>
+<pre class="term" style="width:80ch">Configuration   <span style="color:#1a1b1e;background:#d4d4d4">[ Global ]</span>   Project                     ~/.gohome/settings.json
+────────────────────────────────────────────────────────────────────────────────
+  MODELS
+ ▸ local                          openai · qwen3-coder
+   sonnet                         anthropic · claude-sonnet-5-5 ★ default
+   + Add model config
+  GENERAL
+   defaultModel                   sonnet
+<span style="color:#666666">   cacheSudoPassword              off                           (default)</span>
+  SHELL                                                                        ⟳
+<span style="color:#666666">   shellTimeoutMs                 120000                        (default)      ⟳</span>
+<span style="color:#666666">   maxShellTimeoutMs              600000                        (default)      ⟳</span>
+<span style="color:#666666">   shellAllowCdOutsideProject     off                           (default)      ⟳</span>
+  CONTEXT
+<span style="color:#666666">   contextWarnPct                 0.80                          (default)</span>
+<span style="color:#666666">   contextCritPct                 0.95                          (default)</span>
+<span style="color:#666666">   renderThrottleMs               16                            (default)</span>
+  COMPACTION                                                                   ⟳
+<span style="color:#666666">   autoCompact                    on                            (default)      ⟳</span>
+<span style="color:#666666">   autoCompactMode                percentage                    (default)      ⟳</span>
+<span style="color:#666666">   autoCompactPct                 0.80                          (default)      ⟳</span>
+<span style="color:#666666">   autoCompactLeftover            —  only used in leftover mode (default)      ⟳</span>
+<span style="color:#666666">   autoCompactPrompt              default                       (default)      ⟳</span>
+  RETRY
+<span style="color:#666666">   retry.mode                     exponential                   (default)</span>
+<span style="color:#666666">   retry.maxRetries               3                             (default)</span>
+<span style="color:#666666">   retry.baseMs                   250                           (default)</span>
+<span style="color:#666666">   retry.maxDelayMs               30000                         (default)</span>
+  AUTO MODE                                                                    ⟳
+<span style="color:#666666">   autoMode.model                 active model                  (default)      ⟳</span>
+<span style="color:#666666">   autoMode.maxClassifierRetries  1                             (default)      ⟳</span>
+<span style="color:#666666">   autoMode.maxTokens             512                           (default)      ⟳</span>
+<span style="color:#666666">   autoMode.timeoutMs             30000                         (default)      ⟳</span>
+  WEB SEARCH                                                                   ⟳
+────────────────────────────────────────────────────────────────────────────────
+<span style="font-weight:bold">↑↓</span> <span style="opacity:0.6">move</span> │ <span style="font-weight:bold">Tab</span> <span style="opacity:0.6">switch file</span> │ <span style="font-weight:bold">Enter</span> <span style="opacity:0.6">edit</span> │ <span style="font-weight:bold">Del</span> <span style="opacity:0.6">unset</span> │ <span style="font-weight:bold">Ctrl+S</span> <span style="opacity:0.6">save</span> │ <span style="font-weight:bold">Esc</span> <span style="opacity:0.6">close</span>
+<span style="opacity:0.6">⟳ applies after restart</span> │ <span style="opacity:0.6">grey = not set in this file</span> │ <span style="opacity:0.6">● unsaved</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_systemprompt"><h2>/systemprompt: the system prompt sections, each marked default, custom or removed</h2>
 <p>User input · <code>internal/tui.NewTextOverlay</code> · <a href="#area-user_input">back to User input</a></p>

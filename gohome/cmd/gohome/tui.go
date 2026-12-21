@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -95,16 +98,18 @@ func runTUI(a *app, yolo, auto bool) int {
 		vision.check(a.cfgName, a.mc)
 	}
 
-	// activate makes model config name the active model and starts its
-	// vision check (/model and the setup wizard). It reads settings when
-	// called, so it sees the settings the wizard saved.
-	activate := func(name string) (config.ModelConfig, error) {
-		mc, err := activateModel(state, settings, name)
+	// activateIn makes model config name in s the active model and starts
+	// its vision check (after a settings reload). activate does the same with
+	// settings (/model and the setup wizard); it reads settings when called,
+	// so it sees the settings the wizard or a reload saved.
+	activateIn := func(s config.Settings, name string) (config.ModelConfig, error) {
+		mc, err := activateModel(state, s, name)
 		if err == nil {
 			vision.check(name, mc)
 		}
 		return mc, err
 	}
+	activate := func(name string) (config.ModelConfig, error) { return activateIn(settings, name) }
 
 	ag := a.newAgent(fe, g, state)
 	// The agent prompt is built once at startup (or after the setup
@@ -128,11 +133,13 @@ func runTUI(a *app, yolo, auto bool) int {
 		},
 		SystemPrompt: func() string { return promptView },
 		Skills:       func() string { return a.skills.Describe(a.settings.SkillsEnabled()) },
-		OpenConfig: func() (config.AnnotatedSettings, error) {
-			ann, err := config.LoadAnnotated(a.globalPath, a.projectPath)
-			// A skipped project file is still offered for editing.
-			ann.ProjectPath = config.DefaultProjectPath(a.cwd)
-			return ann, err
+		OpenConfig: func() (tui.ConfigFiles, error) {
+			return configFiles(a), nil
+		},
+		ReloadSettings: func() (tui.Reloaded, error) {
+			r, s, err := reloadSettings(state, settings, a.globalPath, a.projectPath, activateIn)
+			settings = s
+			return r, err
 		},
 		// CancelSession cancels the main run. A queued session swap is
 		// kept: the TUI already shows the new session, and the input loop
@@ -238,6 +245,60 @@ func runTUI(a *app, yolo, auto bool) int {
 		return exitError
 	}
 	return exitOK
+}
+
+// configFiles reads the settings files for /config. A project file skipped
+// at startup is still offered for editing.
+func configFiles(a *app) tui.ConfigFiles {
+	f := tui.ConfigFiles{
+		GlobalPath:     a.globalPath,
+		ProjectPath:    config.DefaultProjectPath(a.cwd),
+		ProjectSkipped: a.projectErr,
+	}
+	f.Global, f.GlobalErr = config.ReadObject(f.GlobalPath)
+	f.Project, f.ProjectErr = config.ReadObject(f.ProjectPath)
+	return f
+}
+
+// reloadSettings loads the settings files again (projectPath is "" when the
+// project file was skipped at startup) and returns what changed from old,
+// with the new settings. When the active model's config or the retry
+// settings changed, it rebuilds the active client with activate, which gets
+// the new settings; when that fails the old client stays and Notice says
+// why. On a load error it returns old.
+func reloadSettings(state *agent.SessionState, old config.Settings, globalPath, projectPath string, activate func(config.Settings, string) (config.ModelConfig, error)) (tui.Reloaded, config.Settings, error) {
+	loaded, err := config.Load(globalPath, projectPath)
+	if err != nil {
+		return tui.Reloaded{}, old, err
+	}
+	s := loaded.WithDefaults()
+	old = old.WithDefaults()
+	r := tui.Reloaded{Settings: s, Restart: config.RestartChanges(old, s)}
+	name := state.ModelSettings().ConfigName
+	if name == "" {
+		return r, s, nil
+	}
+	mc, ok := s.ModelConfig[name]
+	if !ok {
+		r.Notice = fmt.Sprintf("Active model %q was removed from settings; pick another with /model.", name)
+		return r, s, nil
+	}
+	if sameJSON(mc, old.ModelConfig[name]) && sameJSON(s.Retry, old.Retry) {
+		return r, s, nil
+	}
+	if _, err := activate(s, name); err != nil {
+		r.Notice = fmt.Sprintf("Model %q keeps its old settings: %v.", name, err)
+		return r, s, nil
+	}
+	r.Model = &tui.ActiveModel{ConfigName: name, ModelName: mc.ModelName, ContextWindow: mc.ContextWindow}
+	return r, s, nil
+}
+
+// sameJSON reports whether a and b marshal to the same JSON.
+func sameJSON(a, b any) bool {
+	x, errX := json.Marshal(a)
+	y, errY := json.Marshal(b)
+	return errX == nil && errY == nil && bytes.Equal(x, y)
 }
 
 // tuiSkillWarnings adds the built-in name warnings to the warnings of set, so

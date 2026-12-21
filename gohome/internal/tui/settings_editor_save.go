@@ -60,29 +60,41 @@ func (e *SettingsEditor) handleSave(msg tea.KeyPressMsg) tea.Cmd {
 
 // save checks both pending objects together and writes the changed files,
 // global first. On an error nothing more is written and the dialog shows it.
+// When the global file was written before the error, OnSaved still runs, so
+// the running settings match the files.
 func (e *SettingsEditor) save() tea.Cmd {
 	if _, err := config.CheckObjects(e.pending(tabGlobal), e.pending(tabProject)); err != nil {
 		e.saveErr = err.Error()
 		return nil
 	}
+	wrote := false
 	for tab := tabGlobal; tab <= tabProject; tab++ {
 		if !e.dirty(tab) {
 			continue
 		}
 		if err := config.WriteObject(e.paths[tab], e.pending(tab)); err != nil {
 			e.saveErr = err.Error()
+			if wrote {
+				return e.saved()
+			}
 			return nil
 		}
+		wrote = true
 		e.orig[tab] = config.CloneObject(e.pending(tab))
 		e.removed[tab] = nil
 	}
 	e.screen = screenMain
-	var cmd tea.Cmd
-	if e.opts.OnSaved != nil {
-		cmd = e.opts.OnSaved()
-	}
+	cmd := e.saved()
 	e.close()
 	return cmd
+}
+
+// saved calls OnSaved.
+func (e *SettingsEditor) saved() tea.Cmd {
+	if e.opts.OnSaved == nil {
+		return nil
+	}
+	return e.opts.OnSaved()
 }
 
 // discard drops every pending edit.

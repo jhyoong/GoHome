@@ -350,3 +350,32 @@ func TestMergedRequiredAndNames(t *testing.T) {
 		t.Error("name q, set in the project file, accepted on Global")
 	}
 }
+
+// When the global file is written but the project file is not, OnSaved
+// still runs, so the runtime matches the disk, and the dialog shows the
+// error.
+func TestSaveProjectFailsAfterGlobal(t *testing.T) {
+	f := newSaveFixture(t, modelA, ``)
+	blocker := filepath.Join(filepath.Dir(f.globalPath), "blocker")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.e.paths[tabProject] = filepath.Join(blocker, "settings.json")
+	setField(t, f.e, "contextWarnPct", "0.5")
+	f.e.HandleInput(seKey(tea.KeyTab))
+	setField(t, f.e, "shellTimeoutMs", "60000")
+	f.e.HandleInput(ctrlS)
+	f.e.HandleInput(seKey(tea.KeyEnter))
+	if got := fileValue(t, f.globalPath, "contextWarnPct"); got != "0.5" {
+		t.Errorf("global contextWarnPct = %q", got)
+	}
+	if f.saved != 1 || f.closed != 0 {
+		t.Errorf("saved %d, closed %d", f.saved, f.closed)
+	}
+	if f.e.screen != screenSave || f.e.saveErr == "" {
+		t.Errorf("screen %d, saveErr %q", f.e.screen, f.e.saveErr)
+	}
+	if f.e.dirty(tabGlobal) || !f.e.dirty(tabProject) {
+		t.Error("want only the project tab dirty")
+	}
+}

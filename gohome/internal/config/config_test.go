@@ -360,58 +360,6 @@ func TestLoad_BadFileErrorNamesPath(t *testing.T) {
 					t.Errorf("Load(%q, %q): err = %v, want an error naming %s", paths[0], paths[1], err, bad)
 				}
 			}
-			if _, err := LoadAnnotated(bad, ""); err == nil {
-				t.Error("LoadAnnotated: expected error")
-			}
-		})
-	}
-}
-
-func TestLoadAnnotated(t *testing.T) {
-	m := `{"wire": "openai", "baseURL": "http://g", "modelName": "m", "contextWindow": 8000}`
-	cases := []struct {
-		name            string
-		global, project string
-		sources         map[string]Source
-		modelSources    map[string]Source
-	}{
-		{"project value overrides global",
-			`{"shellTimeoutMs": 5000, "contextWarnPct": 0.5}`, `{"shellTimeoutMs": 9000}`,
-			map[string]Source{"shellTimeoutMs": SourceProject, "contextWarnPct": SourceGlobal}, nil},
-		{"project false for shellAllowCdOutsideProject",
-			`{"shellAllowCdOutsideProject": true}`, `{"shellAllowCdOutsideProject": false}`,
-			map[string]Source{"shellAllowCdOutsideProject": SourceProject}, nil},
-		{"retry from project", `{}`, `{"retry": {"maxAttempts": 2}}`,
-			map[string]Source{"retry": SourceProject}, nil},
-		{"autoMode from global", `{"modelConfig": {"fast": ` + m + `}, "autoMode": {"model": "fast"}}`, ``,
-			map[string]Source{"autoMode": SourceGlobal}, nil},
-		{"autoMode project replaces global", `{"modelConfig": {"fast": ` + m + `, "local": ` + m + `}, "autoMode": {"model": "fast"}}`, `{"autoMode": {"model": "local"}}`,
-			map[string]Source{"autoMode": SourceProject}, nil},
-		{"partial project block",
-			`{"shellTimeoutMs": 5000, "modelConfig": {"a": ` + m + `, "b": ` + m + `}}`,
-			`{"shellTimeoutMs": 0, "modelConfig": {"a": {"baseURL": "http://p"}}}`,
-			map[string]Source{"shellTimeoutMs": SourceProject, "systemPrompt": SourceDefault},
-			map[string]Source{"a": SourceProject, "b": SourceGlobal}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			g, p := writeLayers(t, c.global, c.project)
-			a, err := LoadAnnotated(g, p)
-			if err != nil {
-				t.Fatalf("LoadAnnotated: %v", err)
-			}
-			for k, want := range c.sources {
-				if a.Sources[k] != want {
-					t.Errorf("source of %s = %q, want %q", k, a.Sources[k], want)
-				}
-			}
-			if c.modelSources != nil && !reflect.DeepEqual(a.ModelSources, c.modelSources) {
-				t.Errorf("model sources = %v, want %v", a.ModelSources, c.modelSources)
-			}
-			want, err := Load(g, p)
-			if err != nil || !reflect.DeepEqual(a.Settings, want) {
-				t.Errorf("annotated settings differ from Load: %+v vs %+v (err %v)", a.Settings, want, err)
-			}
 		})
 	}
 }
