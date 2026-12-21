@@ -3,6 +3,7 @@ package tui
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -328,18 +329,26 @@ func TestExternalOnFileError(t *testing.T) {
 
 func TestMergedRequiredAndNames(t *testing.T) {
 	// The project sets the required fields of a model the global file adds.
+	// The global file must load alone in other folders, so Global still
+	// marks them; Project, which sees both files, does not.
 	e, _ := newTestSettingsEditor(t, `{"modelConfig": {"p": {"wire": "openai"}}}`,
 		`{"modelConfig": {"p": {"baseURL": "http://h", "modelName": "m", "contextWindow": 200000}, "q": {"wire": "openai"}}}`)
-	if row := editorRow(t, e, "p"); strings.Contains(row, "incomplete") {
-		t.Errorf("global p row = %q", row)
-	}
-	openModel(t, e, "p")
-	for _, label := range []string{"baseURL", "modelName", "contextWindow"} {
-		if row := editorRow(t, e, label); strings.Contains(row, "required") {
-			t.Errorf("global %s row = %q", label, row)
+	for tab, want := range []bool{true, false} {
+		if row := editorRow(t, e, "p"); strings.Contains(row, "incomplete") != want {
+			t.Errorf("tab %d p row = %q", tab, row)
 		}
+		openModel(t, e, "p")
+		for _, label := range []string{"baseURL", "modelName", "contextWindow"} {
+			if row := editorRow(t, e, label); strings.Contains(row, "required") != want {
+				t.Errorf("tab %d %s row = %q", tab, label, row)
+			}
+		}
+		e.HandleInput(seKey(tea.KeyEsc))
+		e.switchTab()
 	}
-	e.HandleInput(seKey(tea.KeyEsc))
+	if e.tab != tabGlobal {
+		t.Fatal("want the Global tab")
+	}
 	for e.current().kind != rowAddModel {
 		e.HandleInput(seKey(tea.KeyDown))
 	}
@@ -403,5 +412,39 @@ func TestWizardAsksToDiscard(t *testing.T) {
 	f.e.HandleInput(seRune('y'))
 	if wizards != 1 || f.e.dirty(tabGlobal) {
 		t.Errorf("wizards %d, dirty %v", wizards, f.e.dirty(tabGlobal))
+	}
+}
+
+// A project file skipped at startup with no pending edits is left out of
+// the save check, as startup leaves it out, so a global save still works.
+func TestSaveGlobalWithSkippedProject(t *testing.T) {
+	f := newSaveFixture(t, modelA, `{"defaultModel": "missing"}`)
+	f.e.skipped = errors.New("project skipped")
+	setField(t, f.e, "contextWarnPct", "0.5")
+	f.e.HandleInput(ctrlS)
+	f.e.HandleInput(seKey(tea.KeyEnter))
+	if f.e.saveErr != "" || f.saved != 1 {
+		t.Fatalf("saveErr %q, saved %d", f.e.saveErr, f.saved)
+	}
+	if got := fileValue(t, f.globalPath, "contextWarnPct"); got != "0.5" {
+		t.Errorf("global contextWarnPct = %q", got)
+	}
+	// With a project edit, the project is checked and its fault named.
+	f.e.HandleInput(seKey(tea.KeyTab))
+	setField(t, f.e, "shellTimeoutMs", "60000")
+	f.e.HandleInput(ctrlS)
+	f.e.HandleInput(seKey(tea.KeyEnter))
+	if !strings.HasPrefix(f.e.saveErr, "the project settings: ") {
+		t.Errorf("saveErr = %q", f.e.saveErr)
+	}
+}
+
+// A long save error wraps instead of being cut to one line.
+func TestSaveErrorWraps(t *testing.T) {
+	e, _ := newTestSettingsEditor(t, `{}`, `{}`)
+	e.openSave()
+	e.saveErr = strings.Repeat("word ", 30) + "END"
+	if text := strings.Join(editorLines(e, 60), "\n"); !strings.Contains(text, "END") {
+		t.Errorf("error cut:\n%s", text)
 	}
 }

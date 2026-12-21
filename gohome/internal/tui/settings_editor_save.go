@@ -61,13 +61,21 @@ func (e *SettingsEditor) handleSave(msg tea.KeyPressMsg) tea.Cmd {
 // save checks both pending objects together and writes the changed files,
 // global first. On an error nothing more is written and the dialog shows it.
 // When the global file was written before the error, OnSaved still runs, so
-// the running settings match the files.
+// the running settings match the files. A project file skipped at startup
+// with no pending edits is left out of the check, as startup leaves it out.
 func (e *SettingsEditor) save() tea.Cmd {
-	if _, err := config.CheckObjects(e.pending(tabGlobal), e.pending(tabProject)); err != nil {
+	var err error
+	if e.skipped != nil && !e.dirty(tabProject) {
+		_, err = config.CheckGlobal(e.pending(tabGlobal))
+	} else {
+		_, err = config.CheckObjects(e.pending(tabGlobal), e.pending(tabProject))
+	}
+	if err != nil {
 		e.saveErr = err.Error()
 		return nil
 	}
 	wrote := false
+	e.wrote = [2]bool{}
 	for tab := tabGlobal; tab <= tabProject; tab++ {
 		if !e.dirty(tab) {
 			continue
@@ -80,6 +88,7 @@ func (e *SettingsEditor) save() tea.Cmd {
 			return nil
 		}
 		wrote = true
+		e.wrote[tab] = true
 		e.orig[tab] = config.CloneObject(e.pending(tab))
 		e.removed[tab] = nil
 	}
@@ -267,7 +276,10 @@ func (e *SettingsEditor) renderSave(width int) ([]string, int) {
 		lines = append(lines, truncLine("  After restart: "+strings.Join(later, ", "), width))
 	}
 	if e.saveErr != "" {
-		lines = append(lines, "", editorErrText.Render(truncLine("  ✗ "+e.saveErr, width)))
+		lines = append(lines, "")
+		for _, l := range WrapText("✗ "+e.saveErr, max(width-4, 10)) {
+			lines = append(lines, editorErrText.Render("  "+l))
+		}
 	}
 	var buttons []string
 	for i, b := range saveButtons {

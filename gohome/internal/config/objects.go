@@ -98,30 +98,57 @@ func Decode(global, project map[string]json.RawMessage) (Settings, error) {
 }
 
 // CheckObjects checks that the two objects, written as the global and the
-// project file, would load and pass the startup checks. It returns the
-// merged settings.
+// project file, would load and pass the startup checks. The global object
+// must also pass them alone (CheckGlobal), since it is loaded in every other
+// folder. An error names the file at fault. It returns the merged settings.
 func CheckObjects(global, project map[string]json.RawMessage) (Settings, error) {
-	for _, l := range []struct {
-		obj  map[string]json.RawMessage
-		name string
-	}{{global, "the global settings"}, {project, "the project settings"}} {
-		data, err := json.Marshal(l.obj)
-		if err != nil {
-			return Settings{}, err
-		}
-		if _, err := parseLayer(data, l.name); err != nil {
-			return Settings{}, err
-		}
+	if _, err := CheckGlobal(global); err != nil {
+		return Settings{}, err
+	}
+	data, err := json.Marshal(project)
+	if err != nil {
+		return Settings{}, err
+	}
+	if _, err := parseLayer(data, "the project settings"); err != nil {
+		return Settings{}, err
+	}
+	name := "the project settings"
+	if len(project) == 0 {
+		name = "the global settings"
 	}
 	s, err := Decode(global, project)
 	if err != nil {
 		return Settings{}, err
 	}
 	if err := s.validate(true); err != nil {
-		return Settings{}, err
+		return Settings{}, fmt.Errorf("%s: %w", name, err)
 	}
 	if err := CheckModel(s, s.DefaultModel); err != nil {
+		return Settings{}, fmt.Errorf("%s: %w", name, err)
+	}
+	return s, nil
+}
+
+// CheckGlobal checks that the global object would load on its own, with no
+// project file, and that its own defaultModel passes the startup checks, as
+// globalBroken does. Errors start with "the global settings".
+func CheckGlobal(global map[string]json.RawMessage) (Settings, error) {
+	data, err := json.Marshal(global)
+	if err != nil {
 		return Settings{}, err
+	}
+	if _, err := parseLayer(data, "the global settings"); err != nil {
+		return Settings{}, err
+	}
+	s, err := Decode(global, nil)
+	if err == nil {
+		err = s.validate(true)
+	}
+	if err == nil && s.DefaultModel != "" {
+		err = CheckModel(s, s.DefaultModel)
+	}
+	if err != nil {
+		return Settings{}, fmt.Errorf("the global settings: %w", err)
 	}
 	return s, nil
 }

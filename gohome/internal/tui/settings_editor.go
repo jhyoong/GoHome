@@ -116,9 +116,10 @@ type SettingsEditor struct {
 	confirm    bool        // asking whether to delete the model config
 	removed    [2][]string // per tab, the dotted key paths a wire change removed
 
-	saveButton int    // the selected save dialog button
-	saveErr    string // why the last save failed, or ""
-	askDiscard string // asking whether to discard pending edits: askExternal or askWizard, or ""
+	saveButton int     // the selected save dialog button
+	saveErr    string  // why the last save failed, or ""
+	wrote      [2]bool // per tab, whether the last save wrote the file
+	askDiscard string  // asking whether to discard pending edits: askExternal or askWizard, or ""
 }
 
 // NewSettingsEditor returns an editor for files.

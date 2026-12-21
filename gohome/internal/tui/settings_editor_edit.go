@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -195,18 +194,14 @@ func (e *SettingsEditor) checkInput(f config.Field, input string) (json.RawMessa
 	return v, nil
 }
 
-// choices returns what ←→ cycle for f: the merged model names for a model
-// reference, else f.Choices.
+// choices returns what ←→ cycle for f: for a model reference the model
+// names the tab shows (the global file's alone on Global, since the global
+// file must load in every folder), else f.Choices.
 func (e *SettingsEditor) choices(f config.Field) []string {
 	if f.Kind != config.FieldModelRef {
 		return f.Choices
 	}
-	var names []string
-	for name := range e.merged().ModelConfig {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names
+	return e.modelNames()
 }
 
 // cycle returns the choice after cur, or before it when next is false,

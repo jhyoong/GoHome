@@ -72,3 +72,40 @@ func TestCheckObjectsNamesLayer(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// A global defaultModel or autoMode.model that names a project-only model
+// loads here but fails in every other folder, so the save check refuses it.
+func TestCheckObjectsGlobalNamesProjectModel(t *testing.T) {
+	p := obj(t, `{"modelConfig":{"b":{"wire":"openai","baseUrl":"http://x/v1","model":"m","contextWindow":1000,"apiKey":"k"}}}`)
+	for _, g := range []string{
+		fullModel + `,"defaultModel":"b"}`,
+		fullModel + `,"defaultModel":"a","autoMode":{"model":"b"}}`,
+	} {
+		_, err := CheckObjects(obj(t, g), p)
+		if err == nil || !strings.Contains(err.Error(), "the global settings") || !strings.Contains(err.Error(), `"b"`) {
+			t.Errorf("%s: err = %v", g, err)
+		}
+	}
+}
+
+// A global model entry made complete only by a project override fails
+// elsewhere, so the save check refuses it.
+func TestCheckObjectsGlobalCompleteOnlyWithProject(t *testing.T) {
+	g := obj(t, `{"defaultModel":"a","modelConfig":{"a":{"wire":"openai","baseUrl":"http://x/v1","model":"m","apiKey":"k"}}}`)
+	p := obj(t, `{"modelConfig":{"a":{"contextWindow":1000}}}`)
+	_, err := CheckObjects(g, p)
+	if err == nil || !strings.Contains(err.Error(), "the global settings") || !strings.Contains(err.Error(), "contextWindow is required") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestCheckObjectsProjectFault(t *testing.T) {
+	g := obj(t, fullModel+`,"defaultModel":"a"}`)
+	_, err := CheckObjects(g, obj(t, `{"defaultModel":"nope"}`))
+	if err == nil || !strings.HasPrefix(err.Error(), "the project settings: ") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := CheckGlobal(g); err != nil {
+		t.Fatal(err)
+	}
+}

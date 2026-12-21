@@ -149,6 +149,20 @@ func TestEditModelRefCycles(t *testing.T) {
 	}
 }
 
+// On Global, ←→ on a model reference cycles only the global file's models:
+// the global file must load in every folder. Project cycles both files'.
+func TestEditModelRefCyclesTabModels(t *testing.T) {
+	e, _ := newTestSettingsEditor(t, `{"modelConfig": {"a": {"wire": "openai"}}}`, `{"modelConfig": {"b": {"wire": "openai"}}}`)
+	f := config.Field{Kind: config.FieldModelRef}
+	if got := e.choices(f); len(got) != 1 || got[0] != "a" {
+		t.Errorf("global choices = %v", got)
+	}
+	e.switchTab()
+	if got := e.choices(f); len(got) != 2 || got[0] != "a" || got[1] != "b" {
+		t.Errorf("project choices = %v", got)
+	}
+}
+
 func TestEditColor(t *testing.T) {
 	e := NewSettingsEditor(ConfigFiles{Global: testObject(t, `{}`), Project: testObject(t, `{}`)},
 		SettingsEditorOptions{ThemeChoices: []string{"gray", "navy", "teal"}})

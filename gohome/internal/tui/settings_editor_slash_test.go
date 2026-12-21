@@ -70,7 +70,7 @@ func TestReloadNewModelVisibleToModelCmd(t *testing.T) {
 	m.SetSlashCallbacks(SlashCallbacks{ReloadSettings: func() (Reloaded, error) {
 		return Reloaded{Settings: slashModelSettings("a", "a", "b")}, nil
 	}})
-	m.reloadSettings("", false)
+	m.reloadSettings("", false, false)
 	if text := modelSelectorText(t, m); !strings.Contains(text, "b") || !strings.Contains(text, "m-b") {
 		t.Errorf("/model does not list b:\n%s", text)
 	}
@@ -89,7 +89,7 @@ func TestReloadKeepsSessionDefault(t *testing.T) {
 		},
 	})
 	m.handleSlashCommand("/model b")
-	m.reloadSettings("", false)
+	m.reloadSettings("", false, false)
 	if text := modelSelectorText(t, m); !strings.Contains(text, "m-b (current)") {
 		t.Errorf("/model does not mark b:\n%s", text)
 	}
@@ -98,7 +98,7 @@ func TestReloadKeepsSessionDefault(t *testing.T) {
 	m.SetSlashCallbacks(SlashCallbacks{ReloadSettings: func() (Reloaded, error) {
 		return Reloaded{Settings: slashModelSettings("a", "a")}, nil
 	}})
-	m.reloadSettings("", false)
+	m.reloadSettings("", false, false)
 	if m.settings.DefaultModel != "a" {
 		t.Errorf("DefaultModel = %q, want a", m.settings.DefaultModel)
 	}
@@ -116,11 +116,16 @@ func TestReloadNotices(t *testing.T) {
 		{"notice", Reloaded{Notice: `Active model "a" was removed from settings; pick another with /model.`}, nil,
 			`Settings saved and applied. Active model "a" was removed from settings; pick another with /model.`},
 		{"error", Reloaded{}, errors.New("bad file"), "Settings saved, but reload failed: bad file"},
+		{"skipped project", Reloaded{}, nil,
+			"Settings saved. Project file changes apply after restart (it was skipped at startup)."},
+		{"skipped project restart", Reloaded{Restart: []string{"shellTimeoutMs"}}, nil,
+			"Settings saved. Project file changes apply after restart (it was skipped at startup). Also after restart: shellTimeoutMs."},
+		{"hand edit error", Reloaded{}, errors.New("bad file"), "Settings not reloaded: bad file"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m := sizedModel(80, 24)
 			m.SetSlashCallbacks(SlashCallbacks{ReloadSettings: func() (Reloaded, error) { return c.r, c.err }})
-			m.reloadSettings("", false)
+			m.reloadSettings("", strings.HasPrefix(c.name, "skipped"), c.name == "hand edit error")
 			if got := lastNotice(m); got != c.want {
 				t.Errorf("notice = %q, want %q", got, c.want)
 			}
@@ -133,7 +138,7 @@ func TestReloadSetsActiveModel(t *testing.T) {
 	m.SetSlashCallbacks(SlashCallbacks{ReloadSettings: func() (Reloaded, error) {
 		return Reloaded{Settings: slashModelSettings("a", "a"), Model: &ActiveModel{ConfigName: "a", ModelName: "m-new", ContextWindow: 150000}}, nil
 	}})
-	m.reloadSettings("", false)
+	m.reloadSettings("", false, false)
 	if m.modelName != "m-new" || m.configName != "a" || m.contextWindow != 150000 {
 		t.Errorf("active model = %q %q %d", m.configName, m.modelName, m.contextWindow)
 	}
@@ -223,7 +228,7 @@ func TestReloadPartialSaveNotice(t *testing.T) {
 	m.SetSlashCallbacks(SlashCallbacks{ReloadSettings: func() (Reloaded, error) {
 		return Reloaded{Restart: []string{"shellTimeoutMs"}, Changed: true}, nil
 	}})
-	m.reloadSettings("permission denied", false)
+	m.reloadSettings("permission denied", false, false)
 	want := "Global settings saved; project file not written: permission denied. After restart: shellTimeoutMs."
 	if got := lastNotice(m); got != want {
 		t.Errorf("notice = %q, want %q", got, want)
@@ -278,5 +283,51 @@ func TestConfigSavePartialReloads(t *testing.T) {
 	}
 	if m.activeModal != e {
 		t.Errorf("activeModal = %T, want the editor with the error", m.activeModal)
+	}
+}
+
+// A project file skipped at startup is left out of the reload, so a save
+// that writes it must say its changes apply after a restart.
+func TestConfigSaveSkippedProjectNotice(t *testing.T) {
+	m := sizedModel(80, 24)
+	files := slashConfigFiles(t)
+	files.ProjectSkipped = errors.New("bad project file")
+	m.SetSlashCallbacks(SlashCallbacks{
+		OpenConfig:     func() (ConfigFiles, error) { return files, nil },
+		ReloadSettings: func() (Reloaded, error) { return Reloaded{Changed: true}, nil },
+	})
+	m.handleSlashCommand("/config")
+	e := m.activeModal.(*SettingsEditor)
+	e.objs[tabProject]["contextWarnPct"] = json.RawMessage(`0.6`)
+	pressKey(m, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	want := "Settings saved. Project file changes apply after restart (it was skipped at startup)."
+	if got := lastNotice(m); got != want {
+		t.Errorf("notice = %q, want %q", got, want)
+	}
+	// A global-only save does not mention the project file.
+	m.handleSlashCommand("/config")
+	e = m.activeModal.(*SettingsEditor)
+	e.objs[tabGlobal]["contextWarnPct"] = json.RawMessage(`0.5`)
+	pressKey(m, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if got := lastNotice(m); got != "Settings saved and applied." {
+		t.Errorf("notice = %q", got)
+	}
+}
+
+// A broken hand edit: the editor saved nothing, so the notice must not say
+// it did.
+func TestConfigEditReturnReloadError(t *testing.T) {
+	m := sizedModel(80, 24)
+	files := slashConfigFiles(t)
+	m.SetSlashCallbacks(SlashCallbacks{
+		OpenConfig:     func() (ConfigFiles, error) { return files, nil },
+		ReloadSettings: func() (Reloaded, error) { return Reloaded{}, errors.New("invalid JSON") },
+	})
+	m.handleSlashCommand("/config")
+	m.Update(ConfigEditMsg{})
+	if got := lastNotice(m); got != "Settings not reloaded: invalid JSON" {
+		t.Errorf("notice = %q", got)
 	}
 }

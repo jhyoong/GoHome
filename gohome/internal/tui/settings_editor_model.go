@@ -220,15 +220,16 @@ func (e *SettingsEditor) afterChange(f config.Field) {
 	}
 }
 
-// required reports whether f is a required model field that neither file
-// sets, pending edits included.
+// required reports whether f is a required model field that the files the
+// tab shows do not set, pending edits included: the global file alone on
+// Global, since it must load in every folder; either file on Project.
 func (e *SettingsEditor) required(f config.Field) bool {
 	if e.screen != screenModel || !slices.Contains(requiredModelFields, f.Label) {
 		return false
 	}
 	_, inGlobal := config.Lookup(e.objs[tabGlobal], f.Path)
 	_, inProject := config.Lookup(e.objs[tabProject], f.Path)
-	return !inGlobal && !inProject
+	return !inGlobal && (e.tab == tabGlobal || !inProject)
 }
 
 // incomplete reports whether mc lacks a required field.

@@ -126,7 +126,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 				m.SetSlashCallbacks(tui.SlashCallbacks{OpenConfig: func() (tui.ConfigFiles, error) { return configFiles(), nil }})
 			})}},
 		{ID: "ui_config_check", Area: "user_input", Label: "Edit a field: checked as you type; an invalid value cannot be accepted", Anchor: "internal/config.(Field).Parse"},
-		{ID: "ui_config_save", Area: "user_input", Label: "Save: both files checked together; nothing written if they would not load", Anchor: "internal/config.CheckObjects"},
+		{ID: "ui_config_save", Area: "user_input", Label: "Save: both files checked together, and the global file alone; nothing written if they would not load", Anchor: "internal/config.CheckObjects"},
 		{ID: "ui_systemprompt", Area: "user_input", Label: "/systemprompt: the system prompt sections, each marked default, custom or removed", Anchor: "internal/tui.NewTextOverlay", Covers: []string{"slash:/systemprompt"},
 			Screen: &fcScreen{Marker: "[identity: default]", Height: 40, Build: slashScreen("/systemprompt", func(m *tui.Model) {
 				m.SetSlashCallbacks(tui.SlashCallbacks{SystemPrompt: func() string {

@@ -164,7 +164,7 @@ func (e *SettingsEditor) renderRow(r settingsRow, selected bool, view, merged co
 	var value, src string
 	grey := false
 	if r.kind == rowModel {
-		value, src, grey = e.modelCells(r.text, merged)
+		value, src, grey = e.modelCells(r.text, view)
 		if merged.DefaultModel == r.text {
 			src = strings.TrimSpace(src + " ★ default")
 		}
@@ -258,10 +258,11 @@ func (e *SettingsEditor) inputCell(w int) string {
 }
 
 // modelCells returns the value and source cells of a model config row, and
-// whether the current file leaves it unset. merged is both files with the
-// pending edits, so a required field the other file sets counts.
-func (e *SettingsEditor) modelCells(name string, merged config.Settings) (value, src string, grey bool) {
-	mc := merged.ModelConfig[name]
+// whether the current file leaves it unset. view is what the tab shows, with
+// the pending edits: on Project a required field the global file sets
+// counts; on Global only the global file counts.
+func (e *SettingsEditor) modelCells(name string, view config.Settings) (value, src string, grey bool) {
+	mc := view.ModelConfig[name]
 	var parts []string
 	for _, p := range []string{string(mc.Wire), mc.ModelName} {
 		if p != "" {
