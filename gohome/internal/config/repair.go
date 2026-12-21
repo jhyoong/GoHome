@@ -104,7 +104,7 @@ func Backup(path string, now time.Time) (string, error) {
 // the result and the dotted paths of the keys that ok rejected.
 func CarryOver(base, old map[string]json.RawMessage, skip func(path []string) bool,
 	ok func(map[string]json.RawMessage) error) (map[string]json.RawMessage, []string) {
-	root := cloneObject(base)
+	root := CloneObject(base)
 	var dropped []string
 	carryInto(root, old, nil, root, skip, ok, &dropped)
 	return root, dropped
@@ -184,7 +184,9 @@ func setPath(root map[string]json.RawMessage, path []string, obj map[string]json
 	}
 }
 
-func cloneObject(m map[string]json.RawMessage) map[string]json.RawMessage {
+// CloneObject returns a copy of m. The raw values are shared, which is safe
+// because they are never changed in place.
+func CloneObject(m map[string]json.RawMessage) map[string]json.RawMessage {
 	out := make(map[string]json.RawMessage, len(m))
 	maps.Copy(out, m)
 	return out
