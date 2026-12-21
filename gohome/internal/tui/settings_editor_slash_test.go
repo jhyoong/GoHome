@@ -3,6 +3,7 @@ package tui
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -69,7 +70,7 @@ func TestReloadNewModelVisibleToModelCmd(t *testing.T) {
 	m.SetSlashCallbacks(SlashCallbacks{ReloadSettings: func() (Reloaded, error) {
 		return Reloaded{Settings: slashModelSettings("a", "a", "b")}, nil
 	}})
-	m.reloadSettings()
+	m.reloadSettings("", false)
 	if text := modelSelectorText(t, m); !strings.Contains(text, "b") || !strings.Contains(text, "m-b") {
 		t.Errorf("/model does not list b:\n%s", text)
 	}
@@ -88,7 +89,7 @@ func TestReloadKeepsSessionDefault(t *testing.T) {
 		},
 	})
 	m.handleSlashCommand("/model b")
-	m.reloadSettings()
+	m.reloadSettings("", false)
 	if text := modelSelectorText(t, m); !strings.Contains(text, "m-b (current)") {
 		t.Errorf("/model does not mark b:\n%s", text)
 	}
@@ -97,7 +98,7 @@ func TestReloadKeepsSessionDefault(t *testing.T) {
 	m.SetSlashCallbacks(SlashCallbacks{ReloadSettings: func() (Reloaded, error) {
 		return Reloaded{Settings: slashModelSettings("a", "a")}, nil
 	}})
-	m.reloadSettings()
+	m.reloadSettings("", false)
 	if m.settings.DefaultModel != "a" {
 		t.Errorf("DefaultModel = %q, want a", m.settings.DefaultModel)
 	}
@@ -119,7 +120,7 @@ func TestReloadNotices(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			m := sizedModel(80, 24)
 			m.SetSlashCallbacks(SlashCallbacks{ReloadSettings: func() (Reloaded, error) { return c.r, c.err }})
-			m.reloadSettings()
+			m.reloadSettings("", false)
 			if got := lastNotice(m); got != c.want {
 				t.Errorf("notice = %q, want %q", got, c.want)
 			}
@@ -132,7 +133,7 @@ func TestReloadSetsActiveModel(t *testing.T) {
 	m.SetSlashCallbacks(SlashCallbacks{ReloadSettings: func() (Reloaded, error) {
 		return Reloaded{Settings: slashModelSettings("a", "a"), Model: &ActiveModel{ConfigName: "a", ModelName: "m-new", ContextWindow: 150000}}, nil
 	}})
-	m.reloadSettings()
+	m.reloadSettings("", false)
 	if m.modelName != "m-new" || m.configName != "a" || m.contextWindow != 150000 {
 		t.Errorf("active model = %q %q %d", m.configName, m.modelName, m.contextWindow)
 	}
@@ -213,5 +214,69 @@ func TestConfigWizardRow(t *testing.T) {
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if _, ok := m.activeModal.(*ConfigWizard); !ok {
 		t.Fatalf("activeModal = %T, want *ConfigWizard", m.activeModal)
+	}
+}
+
+// A project write that fails after the global write must not look applied.
+func TestReloadPartialSaveNotice(t *testing.T) {
+	m := sizedModel(80, 24)
+	m.SetSlashCallbacks(SlashCallbacks{ReloadSettings: func() (Reloaded, error) {
+		return Reloaded{Restart: []string{"shellTimeoutMs"}, Changed: true}, nil
+	}})
+	m.reloadSettings("permission denied", false)
+	want := "Global settings saved; project file not written: permission denied. After restart: shellTimeoutMs."
+	if got := lastNotice(m); got != want {
+		t.Errorf("notice = %q, want %q", got, want)
+	}
+}
+
+// Returning from $EDITOR with no change shows no notice.
+func TestConfigEditReturnNoChange(t *testing.T) {
+	m := sizedModel(80, 24)
+	files := slashConfigFiles(t)
+	m.SetSlashCallbacks(SlashCallbacks{
+		OpenConfig:     func() (ConfigFiles, error) { return files, nil },
+		ReloadSettings: func() (Reloaded, error) { return Reloaded{Restart: []string{"shellTimeoutMs"}}, nil },
+	})
+	m.handleSlashCommand("/config")
+	m.Update(ConfigEditMsg{})
+	if got := lastNotice(m); got != "" {
+		t.Errorf("notice = %q, want none", got)
+	}
+	m.SetSlashCallbacks(SlashCallbacks{
+		OpenConfig:     func() (ConfigFiles, error) { return files, nil },
+		ReloadSettings: func() (Reloaded, error) { return Reloaded{Changed: true}, nil },
+	})
+	m.Update(ConfigEditMsg{})
+	if got := lastNotice(m); got != "Settings saved and applied." {
+		t.Errorf("notice = %q", got)
+	}
+}
+
+// Saving from /config when the project write fails still reloads, with the
+// partial notice.
+func TestConfigSavePartialReloads(t *testing.T) {
+	m := sizedModel(80, 24)
+	files := slashConfigFiles(t)
+	blocker := filepath.Join(filepath.Dir(files.GlobalPath), "blocker")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	files.ProjectPath = filepath.Join(blocker, "settings.json")
+	m.SetSlashCallbacks(SlashCallbacks{
+		OpenConfig:     func() (ConfigFiles, error) { return files, nil },
+		ReloadSettings: func() (Reloaded, error) { return Reloaded{Changed: true}, nil },
+	})
+	m.handleSlashCommand("/config")
+	e := m.activeModal.(*SettingsEditor)
+	e.objs[tabGlobal]["contextWarnPct"] = json.RawMessage(`0.5`)
+	e.objs[tabProject]["contextWarnPct"] = json.RawMessage(`0.6`)
+	pressKey(m, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if got := lastNotice(m); !strings.HasPrefix(got, "Global settings saved; project file not written: ") || strings.Contains(got, "applied") {
+		t.Errorf("notice = %q", got)
+	}
+	if m.activeModal != e {
+		t.Errorf("activeModal = %T, want the editor with the error", m.activeModal)
 	}
 }

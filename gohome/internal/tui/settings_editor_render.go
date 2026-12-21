@@ -292,8 +292,10 @@ func (e *SettingsEditor) footerPairs() [][2]string {
 		return [][2]string{{"Enter", "accept"}, {"Esc", "cancel"}}
 	case e.confirm:
 		return [][2]string{{"y", "delete"}, {"n", "cancel"}}
-	case e.askExternal:
+	case e.askDiscard == askExternal:
 		return [][2]string{{"y", "discard and open"}, {"n", "cancel"}}
+	case e.askDiscard == askWizard:
+		return [][2]string{{"y", "discard and run wizard"}, {"n", "cancel"}}
 	case e.screen == screenSave:
 		return [][2]string{{"←→", "choose"}, {"Enter", "confirm"}, {"Esc", "keep editing"}}
 	}

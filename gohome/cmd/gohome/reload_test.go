@@ -50,7 +50,7 @@ func TestReloadAppliesModelChange(t *testing.T) {
 	path, old, state, activate := reloadSetup(t, `{"defaultModel": "a", "modelConfig": {"a": `+reloadModel("1000")+`}}`)
 	writeReload(t, path, `{"defaultModel": "a", "modelConfig": {"a": `+reloadModel("2000")+`}}`)
 
-	r, s, err := reloadSettings(state, old, path, "", activate)
+	r, s, err := reloadSettings(state, old, old, path, "", activate)
 	if err != nil {
 		t.Fatalf("reloadSettings: %v", err)
 	}
@@ -73,7 +73,7 @@ func TestReloadRestartList(t *testing.T) {
 	writeReload(t, path, `{"defaultModel": "a", "shellTimeoutMs": 5000, "modelConfig": {"a": `+reloadModel("1000")+`}}`)
 	client, _ := state.ClientAndModel()
 
-	r, _, err := reloadSettings(state, old, path, "", activate)
+	r, _, err := reloadSettings(state, old, old, path, "", activate)
 	if err != nil {
 		t.Fatalf("reloadSettings: %v", err)
 	}
@@ -97,11 +97,11 @@ func TestReloadUnchangedNoRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, _, err := reloadSettings(state, raw, path, "", activate)
+	r, _, err := reloadSettings(state, raw, raw, path, "", activate)
 	if err != nil {
 		t.Fatalf("reloadSettings: %v", err)
 	}
-	if len(r.Restart) != 0 || r.Model != nil || r.Notice != "" {
+	if len(r.Restart) != 0 || r.Model != nil || r.Notice != "" || r.Changed {
 		t.Errorf("reloaded = %+v, want no changes", r)
 	}
 }
@@ -109,7 +109,7 @@ func TestReloadUnchangedNoRestart(t *testing.T) {
 func TestReloadRetryRebuilds(t *testing.T) {
 	path, old, state, activate := reloadSetup(t, `{"defaultModel": "a", "modelConfig": {"a": `+reloadModel("1000")+`}}`)
 	writeReload(t, path, `{"defaultModel": "a", "retry": {"maxRetries": 1}, "modelConfig": {"a": `+reloadModel("1000")+`}}`)
-	r, _, err := reloadSettings(state, old, path, "", activate)
+	r, _, err := reloadSettings(state, old, old, path, "", activate)
 	if err != nil {
 		t.Fatalf("reloadSettings: %v", err)
 	}
@@ -123,7 +123,7 @@ func TestReloadActiveRemoved(t *testing.T) {
 	writeReload(t, path, `{"defaultModel": "b", "modelConfig": {"b": `+reloadModel("1000")+`}}`)
 	client, _ := state.ClientAndModel()
 
-	r, s, err := reloadSettings(state, old, path, "", activate)
+	r, s, err := reloadSettings(state, old, old, path, "", activate)
 	if err != nil {
 		t.Fatalf("reloadSettings: %v", err)
 	}
@@ -144,7 +144,7 @@ func TestReloadActiveRemoved(t *testing.T) {
 func TestReloadLoadError(t *testing.T) {
 	path, old, state, activate := reloadSetup(t, `{"defaultModel": "a", "modelConfig": {"a": `+reloadModel("1000")+`}}`)
 	writeReload(t, path, `{"defaultModel": `)
-	if _, s, err := reloadSettings(state, old, path, "", activate); err == nil {
+	if _, s, err := reloadSettings(state, old, old, path, "", activate); err == nil {
 		t.Error("err = nil, want a load error")
 	} else if !reflect.DeepEqual(s, old) {
 		t.Error("settings changed on error")
@@ -158,7 +158,7 @@ func TestReloadActivateFails(t *testing.T) {
 	path, old, state, activate := reloadSetup(t, `{"defaultModel": "a", "modelConfig": {"a": `+reloadModel("1000")+`}}`)
 	writeReload(t, path, `{"defaultModel": "a", "modelConfig": {"a": {"wire": "openai", "baseURL": "http://127.0.0.1:1", "modelName": "small", "contextWindow": 200000, "apiKeyEnv": "GOHOME_TEST_UNSET_KEY"}}}`)
 	client, _ := state.ClientAndModel()
-	r, s, err := reloadSettings(state, old, path, "", activate)
+	r, s, err := reloadSettings(state, old, old, path, "", activate)
 	if err != nil {
 		t.Fatalf("reloadSettings: %v", err)
 	}
@@ -170,5 +170,32 @@ func TestReloadActivateFails(t *testing.T) {
 	}
 	if s.ModelConfig["a"].APIKeyEnv != "GOHOME_TEST_UNSET_KEY" {
 		t.Error("new settings not returned")
+	}
+}
+
+// Restart-only changes are measured against startup: a reverted change is
+// no longer listed, and a pending one stays listed after a later live save.
+func TestReloadRestartAgainstStartup(t *testing.T) {
+	m := reloadModel("1000")
+	path, base, state, activate := reloadSetup(t, `{"defaultModel": "a", "modelConfig": {"a": `+m+`}}`)
+
+	writeReload(t, path, `{"defaultModel": "a", "shellTimeoutMs": 5000, "modelConfig": {"a": `+m+`}}`)
+	r, s1, err := reloadSettings(state, base, base, path, "", activate)
+	if err != nil || !reflect.DeepEqual(r.Restart, []string{"shellTimeoutMs"}) || !r.Changed {
+		t.Fatalf("first save: %+v, %v", r, err)
+	}
+
+	// A live change keeps the pending restart listed.
+	writeReload(t, path, `{"defaultModel": "a", "shellTimeoutMs": 5000, "contextWarnPct": 0.5, "modelConfig": {"a": `+m+`}}`)
+	r, s2, err := reloadSettings(state, base, s1, path, "", activate)
+	if err != nil || !reflect.DeepEqual(r.Restart, []string{"shellTimeoutMs"}) || !r.Changed {
+		t.Errorf("live save: %+v, %v", r, err)
+	}
+
+	// Reverting the restart-only change clears it.
+	writeReload(t, path, `{"defaultModel": "a", "contextWarnPct": 0.5, "modelConfig": {"a": `+m+`}}`)
+	r, _, err = reloadSettings(state, base, s2, path, "", activate)
+	if err != nil || len(r.Restart) != 0 || !r.Changed {
+		t.Errorf("revert: %+v, %v", r, err)
 	}
 }

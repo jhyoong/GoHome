@@ -137,7 +137,7 @@ func runTUI(a *app, yolo, auto bool) int {
 			return configFiles(a), nil
 		},
 		ReloadSettings: func() (tui.Reloaded, error) {
-			r, s, err := reloadSettings(state, settings, a.globalPath, a.projectPath, activateIn)
+			r, s, err := reloadSettings(state, a.settings, settings, a.globalPath, a.projectPath, activateIn)
 			settings = s
 			return r, err
 		},
@@ -261,19 +261,20 @@ func configFiles(a *app) tui.ConfigFiles {
 }
 
 // reloadSettings loads the settings files again (projectPath is "" when the
-// project file was skipped at startup) and returns what changed from old,
-// with the new settings. When the active model's config or the retry
-// settings changed, it rebuilds the active client with activate, which gets
+// project file was skipped at startup) and returns what changed, with the
+// new settings. Restart-only changes are measured from base, the settings
+// at startup; the rest from old, the last loaded settings. When the active
+// model's config or the retry settings changed, it rebuilds the active client with activate, which gets
 // the new settings; when that fails the old client stays and Notice says
 // why. On a load error it returns old.
-func reloadSettings(state *agent.SessionState, old config.Settings, globalPath, projectPath string, activate func(config.Settings, string) (config.ModelConfig, error)) (tui.Reloaded, config.Settings, error) {
+func reloadSettings(state *agent.SessionState, base, old config.Settings, globalPath, projectPath string, activate func(config.Settings, string) (config.ModelConfig, error)) (tui.Reloaded, config.Settings, error) {
 	loaded, err := config.Load(globalPath, projectPath)
 	if err != nil {
 		return tui.Reloaded{}, old, err
 	}
 	s := loaded.WithDefaults()
 	old = old.WithDefaults()
-	r := tui.Reloaded{Settings: s, Restart: config.RestartChanges(old, s)}
+	r := tui.Reloaded{Settings: s, Restart: config.RestartChanges(base.WithDefaults(), s), Changed: !sameJSON(old, s)}
 	name := state.ModelSettings().ConfigName
 	if name == "" {
 		return r, s, nil

@@ -114,11 +114,17 @@ func (e *SettingsEditor) close() {
 	}
 }
 
+// What askDiscard asks about.
+const (
+	askExternal = "external" // open $EDITOR
+	askWizard   = "wizard"   // run the setup wizard
+)
+
 // external opens the current tab's file in $EDITOR, after asking to discard
 // pending edits when there are any.
 func (e *SettingsEditor) external() tea.Cmd {
 	if e.dirty(tabGlobal) || e.dirty(tabProject) {
-		e.askExternal = true
+		e.askDiscard = askExternal
 		return nil
 	}
 	if e.opts.OnExternal == nil {
@@ -127,16 +133,33 @@ func (e *SettingsEditor) external() tea.Cmd {
 	return e.opts.OnExternal(e.paths[e.tab])
 }
 
-// handleAskExternal handles a key while asking whether to discard pending
-// edits and open $EDITOR.
-func (e *SettingsEditor) handleAskExternal(msg tea.KeyPressMsg) tea.Cmd {
+// wizard runs the setup wizard, after asking to discard pending edits when
+// there are any.
+func (e *SettingsEditor) wizard() {
+	if e.dirty(tabGlobal) || e.dirty(tabProject) {
+		e.askDiscard = askWizard
+		return
+	}
+	if e.opts.OnWizard != nil {
+		e.opts.OnWizard()
+	}
+}
+
+// handleAskDiscard handles a key while asking whether to discard pending
+// edits and open $EDITOR or the wizard.
+func (e *SettingsEditor) handleAskDiscard(msg tea.KeyPressMsg) tea.Cmd {
+	ask := e.askDiscard
 	switch msg.String() {
 	case "y":
-		e.askExternal = false
+		e.askDiscard = ""
 		e.discard()
+		if ask == askWizard {
+			e.wizard()
+			return nil
+		}
 		return e.external()
 	case "n", "esc":
-		e.askExternal = false
+		e.askDiscard = ""
 	}
 	return nil
 }

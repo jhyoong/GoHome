@@ -17,10 +17,11 @@ func (m *Model) openSettingsEditor(tab int) error {
 	if err != nil {
 		return err
 	}
-	e := NewSettingsEditor(files, SettingsEditorOptions{
+	var e *SettingsEditor
+	e = NewSettingsEditor(files, SettingsEditorOptions{
 		OnClose: func() { m.activeModal = nil },
 		OnSaved: func() tea.Cmd {
-			m.reloadSettings()
+			m.reloadSettings(e.saveErr, false)
 			return nil
 		},
 		OnWizard:     func() { m.openConfigWizard(files) },
@@ -46,7 +47,7 @@ func (m *Model) openConfigWizard(files ConfigFiles) {
 	},
 		func() { m.activeModal = nil },
 		// The modal stays open for the denylist offer.
-		func(string) { m.reloadSettings() },
+		func(string) { m.reloadSettings("", false) },
 	)
 }
 
@@ -57,7 +58,7 @@ func (m *Model) configEdited(msg ConfigEditMsg) {
 		m.statusMsg = "editor: " + msg.Err.Error()
 		return
 	}
-	m.reloadSettings()
+	m.reloadSettings("", true)
 	if m.slashCB.OpenConfig == nil {
 		return
 	}
@@ -71,9 +72,11 @@ func (m *Model) configEdited(msg ConfigEditMsg) {
 }
 
 // reloadSettings applies the saved settings with ReloadSettings and reports
-// the result in a notice. The session's model choice stays the default that
-// /model marks while that model still exists.
-func (m *Model) reloadSettings() {
+// the result in a notice. writeErr is why the project file was not written
+// after the global file was. With quiet set, a reload that changed nothing
+// shows no notice. The session's model choice stays the default that /model
+// marks while that model still exists.
+func (m *Model) reloadSettings(writeErr string, quiet bool) {
 	if m.slashCB.ReloadSettings == nil {
 		return
 	}
@@ -91,8 +94,17 @@ func (m *Model) reloadSettings() {
 	if r.Model != nil {
 		m.SetActiveModel(r.Model.ConfigName, r.Model.ModelName, r.Model.ContextWindow)
 	}
+	if quiet && !r.Changed && r.Notice == "" {
+		return
+	}
 	text := "Settings saved and applied."
-	if len(r.Restart) > 0 {
+	switch {
+	case writeErr != "":
+		text = "Global settings saved; project file not written: " + strings.TrimSuffix(writeErr, ".") + "."
+		if len(r.Restart) > 0 {
+			text += " After restart: " + strings.Join(r.Restart, ", ") + "."
+		}
+	case len(r.Restart) > 0:
 		text = "Settings saved. After restart: " + strings.Join(r.Restart, ", ") + "."
 	}
 	if r.Notice != "" {

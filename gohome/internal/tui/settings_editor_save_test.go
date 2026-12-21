@@ -379,3 +379,29 @@ func TestSaveProjectFailsAfterGlobal(t *testing.T) {
 		t.Error("want only the project tab dirty")
 	}
 }
+
+func TestWizardAsksToDiscard(t *testing.T) {
+	f := newSaveFixture(t, modelA, `{}`)
+	wizards := 0
+	f.e.opts.OnWizard = func() { wizards++ }
+	setField(t, f.e, "contextWarnPct", "0.5")
+	rows := f.e.rows()
+	f.e.cursor = len(rows) - 1
+	if rows[f.e.cursor].kind != rowWizard {
+		t.Fatalf("last row = %+v", rows[f.e.cursor])
+	}
+	f.e.HandleInput(seKey(tea.KeyEnter))
+	text := strings.Join(editorLines(f.e, 100), "\n")
+	if wizards != 0 || !strings.Contains(text, "Discard unsaved changes and run the setup wizard? y/n") {
+		t.Fatalf("wizards %d:\n%s", wizards, text)
+	}
+	f.e.HandleInput(seRune('n'))
+	if wizards != 0 || !f.e.dirty(tabGlobal) {
+		t.Fatal("n did not cancel")
+	}
+	f.e.HandleInput(seKey(tea.KeyEnter))
+	f.e.HandleInput(seRune('y'))
+	if wizards != 1 || f.e.dirty(tabGlobal) {
+		t.Errorf("wizards %d, dirty %v", wizards, f.e.dirty(tabGlobal))
+	}
+}

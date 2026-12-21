@@ -252,8 +252,10 @@ func (e *SettingsEditor) promptLines(width int) []string {
 		return lines
 	case e.confirm:
 		return []string{truncLine(" Delete "+e.model+" from this file? y/n", width)}
-	case e.askExternal:
+	case e.askDiscard == askExternal:
 		return []string{truncLine(" Discard unsaved changes and open $EDITOR? y/n", width)}
+	case e.askDiscard == askWizard:
+		return []string{truncLine(" Discard unsaved changes and run the setup wizard? y/n", width)}
 	}
 	return nil
 }

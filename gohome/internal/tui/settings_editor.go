@@ -116,9 +116,9 @@ type SettingsEditor struct {
 	confirm    bool        // asking whether to delete the model config
 	removed    [2][]string // per tab, the dotted key paths a wire change removed
 
-	saveButton  int    // the selected save dialog button
-	saveErr     string // why the last save failed, or ""
-	askExternal bool   // asking whether to discard pending edits and open $EDITOR
+	saveButton int    // the selected save dialog button
+	saveErr    string // why the last save failed, or ""
+	askDiscard string // asking whether to discard pending edits: askExternal or askWizard, or ""
 }
 
 // NewSettingsEditor returns an editor for files.
@@ -173,8 +173,8 @@ func (e *SettingsEditor) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case e.screen == screenSave:
 		return e.handleSave(msg)
-	case e.askExternal:
-		return e.handleAskExternal(msg)
+	case e.askDiscard != "":
+		return e.handleAskDiscard(msg)
 	case e.naming != nil:
 		e.handleName(msg)
 		return nil
@@ -205,9 +205,7 @@ func (e *SettingsEditor) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	case "enter":
 		switch r := e.current(); r.kind {
 		case rowWizard:
-			if e.opts.OnWizard != nil {
-				e.opts.OnWizard()
-			}
+			e.wizard()
 		case rowModel:
 			e.openModel(r.text)
 		case rowAddModel:

@@ -14,9 +14,10 @@ type ActiveModel struct {
 // Reloaded is the result of SlashCallbacks.ReloadSettings.
 type Reloaded struct {
 	Settings config.Settings // with defaults
-	Restart  []string        // the changed settings that apply after a restart
+	Restart  []string        // the settings changed since startup that apply after a restart
 	Model    *ActiveModel    // set when the active model's client was rebuilt
 	Notice   string          // for example, the active model was removed
+	Changed  bool            // the settings differ from the last load
 }
 
 // SlashCallbacks holds optional callbacks for slash commands that require
