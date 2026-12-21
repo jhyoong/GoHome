@@ -169,7 +169,7 @@ func (e *SettingsEditor) checkName(name string) error {
 		return errors.New("must not be empty")
 	case strings.Contains(name, "."):
 		return errors.New(`must not contain "."`)
-	case slices.Contains(e.modelNames(), name):
+	case slices.Contains(modelNamesIn(e.objs[:]...), name):
 		return fmt.Errorf("%q already exists", name)
 	}
 	return nil
@@ -220,14 +220,15 @@ func (e *SettingsEditor) afterChange(f config.Field) {
 	}
 }
 
-// required reports whether f is a required model field that the current
-// tab's view leaves unset.
+// required reports whether f is a required model field that neither file
+// sets, pending edits included.
 func (e *SettingsEditor) required(f config.Field) bool {
 	if e.screen != screenModel || !slices.Contains(requiredModelFields, f.Label) {
 		return false
 	}
-	_, ok := e.effective(f)
-	return !ok
+	_, inGlobal := config.Lookup(e.objs[tabGlobal], f.Path)
+	_, inProject := config.Lookup(e.objs[tabProject], f.Path)
+	return !inGlobal && !inProject
 }
 
 // incomplete reports whether mc lacks a required field.
@@ -251,6 +252,8 @@ func (e *SettingsEditor) promptLines(width int) []string {
 		return lines
 	case e.confirm:
 		return []string{truncLine(" Delete "+e.model+" from this file? y/n", width)}
+	case e.askExternal:
+		return []string{truncLine(" Discard unsaved changes and open $EDITOR? y/n", width)}
 	}
 	return nil
 }

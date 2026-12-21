@@ -45,7 +45,9 @@ func (e *SettingsEditor) Render(width int) []string {
 
 	var body []string
 	cursorLine := -1
-	if e.objs[e.tab] == nil {
+	if e.screen == screenSave {
+		body, cursorLine = e.renderSave(width)
+	} else if e.objs[e.tab] == nil {
 		body = []string{
 			editorErrText.Render(truncLine("  This file could not be read: "+e.errs[e.tab].Error(), width)),
 			truncLine("  Press Ctrl+E to fix it in $EDITOR.", width),
@@ -119,10 +121,13 @@ func (e *SettingsEditor) renderHeader(width int) []string {
 		}
 	}
 	left := "Configuration   " + tabs
+	if e.screen == screenSave {
+		left = "Configuration › Save changes"
+	}
 	if e.screen == screenModel {
 		left = "Configuration › " + []string{"Global", "Project"}[e.tab] + " › Models › " + e.model + "  "
 	}
-	if path := e.paths[e.tab]; path != "" {
+	if path := e.paths[e.tab]; path != "" && e.screen != screenSave {
 		room := width - lipgloss.Width(left) - 2
 		if room > 0 {
 			path = ansi.Truncate(path, room, "…")
@@ -159,7 +164,7 @@ func (e *SettingsEditor) renderRow(r settingsRow, selected bool, view, merged co
 	var value, src string
 	grey := false
 	if r.kind == rowModel {
-		value, src, grey = e.modelCells(r.text, view)
+		value, src, grey = e.modelCells(r.text, merged)
 		if merged.DefaultModel == r.text {
 			src = strings.TrimSpace(src + " ★ default")
 		}
@@ -246,9 +251,10 @@ func (e *SettingsEditor) inputCell(w int) string {
 }
 
 // modelCells returns the value and source cells of a model config row, and
-// whether the current file leaves it unset.
-func (e *SettingsEditor) modelCells(name string, view config.Settings) (value, src string, grey bool) {
-	mc := view.ModelConfig[name]
+// whether the current file leaves it unset. merged is both files with the
+// pending edits, so a required field the other file sets counts.
+func (e *SettingsEditor) modelCells(name string, merged config.Settings) (value, src string, grey bool) {
+	mc := merged.ModelConfig[name]
 	var parts []string
 	for _, p := range []string{string(mc.Wire), mc.ModelName} {
 		if p != "" {
@@ -286,6 +292,10 @@ func (e *SettingsEditor) footerPairs() [][2]string {
 		return [][2]string{{"Enter", "accept"}, {"Esc", "cancel"}}
 	case e.confirm:
 		return [][2]string{{"y", "delete"}, {"n", "cancel"}}
+	case e.askExternal:
+		return [][2]string{{"y", "discard and open"}, {"n", "cancel"}}
+	case e.screen == screenSave:
+		return [][2]string{{"←→", "choose"}, {"Enter", "confirm"}, {"Esc", "keep editing"}}
 	}
 	if e.objs[e.tab] == nil {
 		return [][2]string{{"Tab", "switch file"}, {"Ctrl+E", "edit in $EDITOR"}, {"Esc", "close"}}

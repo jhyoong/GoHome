@@ -115,6 +115,10 @@ type SettingsEditor struct {
 	naming     *nameEdit   // the name being typed for a new or renamed model config, or nil
 	confirm    bool        // asking whether to delete the model config
 	removed    [2][]string // per tab, the dotted key paths a wire change removed
+
+	saveButton  int    // the selected save dialog button
+	saveErr     string // why the last save failed, or ""
+	askExternal bool   // asking whether to discard pending edits and open $EDITOR
 }
 
 // NewSettingsEditor returns an editor for files.
@@ -168,7 +172,9 @@ func (e *SettingsEditor) HandlePaste(text string) {
 func (e *SettingsEditor) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case e.screen == screenSave:
-		return nil
+		return e.handleSave(msg)
+	case e.askExternal:
+		return e.handleAskExternal(msg)
 	case e.naming != nil:
 		e.handleName(msg)
 		return nil
@@ -178,6 +184,9 @@ func (e *SettingsEditor) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	case e.edit != nil:
 		e.handleEdit(msg)
 		return nil
+	case msg.String() == "ctrl+e",
+		msg.String() == "enter" && e.current().kind == rowField && e.current().field.Kind == config.FieldExternal:
+		return e.external()
 	case e.screen == screenModel:
 		e.handleModel(msg)
 		return nil
@@ -208,12 +217,15 @@ func (e *SettingsEditor) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	case "delete":
 		e.unset()
+	case "ctrl+s":
+		if e.dirty(tabGlobal) || e.dirty(tabProject) {
+			e.openSave()
+		}
 	case "esc":
-		switch {
-		case e.dirty(tabGlobal) || e.dirty(tabProject):
-			e.screen = screenSave
-		case e.opts.OnClose != nil:
-			e.opts.OnClose()
+		if e.dirty(tabGlobal) || e.dirty(tabProject) {
+			e.openSave()
+		} else {
+			e.close()
 		}
 	}
 	return nil
@@ -304,9 +316,16 @@ func (e *SettingsEditor) rows() []settingsRow {
 // modelNames returns the model config names the tab shows, sorted: the
 // global file's on Global, both files' on Project.
 func (e *SettingsEditor) modelNames() []string {
+	names := modelNamesIn(e.objs[:e.tab+1]...)
+	sort.Strings(names)
+	return names
+}
+
+// modelNamesIn returns the model config names of objs, each once.
+func modelNamesIn(objs ...map[string]json.RawMessage) []string {
 	var names []string
-	for t := tabGlobal; t <= e.tab; t++ {
-		v, _ := config.Lookup(e.objs[t], []string{"modelConfig"})
+	for _, obj := range objs {
+		v, _ := config.Lookup(obj, []string{"modelConfig"})
 		var m map[string]json.RawMessage
 		_ = json.Unmarshal(v, &m)
 		for name := range m {
@@ -315,7 +334,6 @@ func (e *SettingsEditor) modelNames() []string {
 			}
 		}
 	}
-	sort.Strings(names)
 	return names
 }
 
