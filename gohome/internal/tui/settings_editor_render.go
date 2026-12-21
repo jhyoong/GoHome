@@ -40,7 +40,8 @@ var editorLegend = []string{"⟳ applies after restart", "grey = not set in this
 // Render returns the lines of the editor, at most maxH when that is set.
 func (e *SettingsEditor) Render(width int) []string {
 	head := e.renderHeader(width)
-	foot := append([]string{strings.Repeat("─", width)}, e.renderFooter(width)...)
+	foot := append([]string{strings.Repeat("─", width)}, e.promptLines(width)...)
+	foot = append(foot, e.renderFooter(width)...)
 
 	var body []string
 	cursorLine := -1
@@ -118,6 +119,9 @@ func (e *SettingsEditor) renderHeader(width int) []string {
 		}
 	}
 	left := "Configuration   " + tabs
+	if e.screen == screenModel {
+		left = "Configuration › " + []string{"Global", "Project"}[e.tab] + " › Models › " + e.model + "  "
+	}
 	if path := e.paths[e.tab]; path != "" {
 		room := width - lipgloss.Width(left) - 2
 		if room > 0 {
@@ -161,6 +165,9 @@ func (e *SettingsEditor) renderRow(r settingsRow, selected bool, view, merged co
 		}
 	} else {
 		value, src, grey = e.fieldCells(r.field)
+		if e.required(r.field) {
+			value, src = "required", ""
+		}
 		if ok, why := e.applies(r.field, view); !ok {
 			value = "—  " + why
 		}
@@ -214,7 +221,7 @@ func (e *SettingsEditor) applies(f config.Field, view config.Settings) (bool, st
 	if f.Applies == nil {
 		return true, ""
 	}
-	return f.Applies(view, "")
+	return f.Applies(view, e.model)
 }
 
 // inputCell returns the value cell of the field in edit mode, w cells wide
@@ -248,6 +255,9 @@ func (e *SettingsEditor) modelCells(name string, view config.Settings) (value, s
 			parts = append(parts, p)
 		}
 	}
+	if incomplete(mc) {
+		parts = append(parts, "incomplete")
+	}
 	value = strings.Join(parts, " · ")
 	if e.tab != tabProject {
 		return value, "", false
@@ -269,14 +279,30 @@ func (e *SettingsEditor) modelCells(name string, view config.Settings) (value, s
 
 // footerPairs returns the key and action pairs for footer line 1.
 func (e *SettingsEditor) footerPairs() [][2]string {
-	if e.edit != nil {
+	switch {
+	case e.edit != nil:
 		return [][2]string{{"Enter", "accept"}, {"Esc", "cancel edit"}}
+	case e.naming != nil:
+		return [][2]string{{"Enter", "accept"}, {"Esc", "cancel"}}
+	case e.confirm:
+		return [][2]string{{"y", "delete"}, {"n", "cancel"}}
 	}
 	if e.objs[e.tab] == nil {
 		return [][2]string{{"Tab", "switch file"}, {"Ctrl+E", "edit in $EDITOR"}, {"Esc", "close"}}
 	}
+	external := e.current().kind == rowField && e.current().field.Kind == config.FieldExternal
+	if e.screen == screenModel {
+		pairs := [][2]string{{"↑↓", "move"}, {"Enter", "edit"}, {"Del", "unset"}}
+		if e.ownsModel() {
+			pairs = append(pairs, [2]string{"n", "rename"}, [2]string{"x", "delete config"})
+		}
+		if external {
+			pairs = append(pairs, [2]string{"Ctrl+E", "edit in $EDITOR"})
+		}
+		return append(pairs, [2]string{"Esc", "back"})
+	}
 	pairs := [][2]string{{"↑↓", "move"}, {"Tab", "switch file"}, {"Enter", "edit"}, {"Del", "unset"}, {"Ctrl+S", "save"}}
-	if r := e.current(); r.kind == rowField && r.field.Kind == config.FieldExternal {
+	if external {
 		pairs = append(pairs, [2]string{"Ctrl+E", "edit in $EDITOR"})
 	}
 	return append(pairs, [2]string{"Esc", "close"})

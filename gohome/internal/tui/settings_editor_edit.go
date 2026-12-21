@@ -57,6 +57,7 @@ func (e *SettingsEditor) handleEdit(msg tea.KeyPressMsg) {
 		}
 		config.SetValue(e.objs[e.tab], ed.field.Path, v)
 		e.edit = nil
+		e.afterChange(ed.field)
 	case "left", "right":
 		if ed.cycles() {
 			ed.buf = cycle(e.choices(ed.field), ed.buf, msg.String() == "right")
@@ -154,6 +155,7 @@ func (e *SettingsEditor) effective(f config.Field) (json.RawMessage, bool) {
 func (e *SettingsEditor) unset() {
 	if r := e.current(); r.kind == rowField {
 		config.DeleteValue(e.objs[e.tab], r.field.Path)
+		e.afterChange(r.field)
 	}
 }
 
@@ -187,7 +189,7 @@ func (e *SettingsEditor) checkInput(f config.Field, input string) (json.RawMessa
 	if err != nil {
 		return nil, err
 	}
-	if err := f.Check(v, s, ""); err != nil {
+	if err := f.Check(v, s, e.model); err != nil {
 		return nil, err
 	}
 	return v, nil
@@ -238,5 +240,5 @@ func (e *SettingsEditor) fieldWarn(f config.Field, merged config.Settings) strin
 	if !ok {
 		return ""
 	}
-	return f.Warn(v, merged, "", e.opts.Env)
+	return f.Warn(v, merged, e.model, e.opts.Env)
 }

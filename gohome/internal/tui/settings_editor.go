@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -32,13 +33,13 @@ type SettingsEditorOptions struct {
 	ThemeChoices []string                  // sorted style.Presets names
 }
 
-// editorScreen is the screen the settings editor shows. The model screen
-// and the save dialog add their own values.
+// editorScreen is the screen the settings editor shows.
 type editorScreen int
 
 const (
-	screenMain editorScreen = iota // the list of settings
-	screenSave                     // the save dialog
+	screenMain  editorScreen = iota // the list of settings
+	screenModel                     // the fields of one model config
+	screenSave                      // the save dialog
 )
 
 // Tabs.
@@ -108,6 +109,12 @@ type SettingsEditor struct {
 
 	screen editorScreen
 	edit   *fieldEdit // the field being edited, or nil
+
+	model      string      // the model config screenModel shows
+	mainCursor int         // the main screen's cursor while screenModel is open
+	naming     *nameEdit   // the name being typed for a new or renamed model config, or nil
+	confirm    bool        // asking whether to delete the model config
+	removed    [2][]string // per tab, the dotted key paths a wire change removed
 }
 
 // NewSettingsEditor returns an editor for files.
@@ -144,16 +151,35 @@ func NewSettingsEditor(files ConfigFiles, opts SettingsEditorOptions) *SettingsE
 // SetMaxH sets the most lines Render returns. 0 means no limit.
 func (e *SettingsEditor) SetMaxH(h int) { e.maxH = h }
 
-// HandlePaste adds pasted text to the input in edit mode.
-func (e *SettingsEditor) HandlePaste(text string) { e.addEditText(text) }
+// HandlePaste adds pasted text to the input in edit mode or to the name
+// being typed. Every input is one line, so line breaks are dropped and
+// surrounding space is trimmed.
+func (e *SettingsEditor) HandlePaste(text string) {
+	text = strings.TrimSpace(strings.NewReplacer("\r", "", "\n", "").Replace(text))
+	if e.naming != nil {
+		e.naming.buf += text
+		e.naming.err = ""
+		return
+	}
+	e.addEditText(text)
+}
 
 // HandleInput handles a key on the current screen.
 func (e *SettingsEditor) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
-	if e.screen != screenMain {
+	switch {
+	case e.screen == screenSave:
 		return nil
-	}
-	if e.edit != nil {
+	case e.naming != nil:
+		e.handleName(msg)
+		return nil
+	case e.confirm:
+		e.handleConfirm(msg)
+		return nil
+	case e.edit != nil:
 		e.handleEdit(msg)
+		return nil
+	case e.screen == screenModel:
+		e.handleModel(msg)
 		return nil
 	}
 	switch msg.String() {
@@ -168,10 +194,18 @@ func (e *SettingsEditor) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	case "tab", "shift+tab":
 		e.switchTab()
 	case "enter":
-		if e.current().kind == rowWizard && e.opts.OnWizard != nil {
-			e.opts.OnWizard()
+		switch r := e.current(); r.kind {
+		case rowWizard:
+			if e.opts.OnWizard != nil {
+				e.opts.OnWizard()
+			}
+		case rowModel:
+			e.openModel(r.text)
+		case rowAddModel:
+			e.naming = &nameEdit{}
+		default:
+			e.startEdit()
 		}
-		e.startEdit()
 	case "delete":
 		e.unset()
 	case "esc":
@@ -237,11 +271,14 @@ func (e *SettingsEditor) current() settingsRow {
 	return rows[e.cursor]
 }
 
-// rows returns the rows of the main screen for the current tab, or none when
-// the tab's file could not be read.
+// rows returns the rows of the current screen for the current tab, or none
+// when the tab's file could not be read.
 func (e *SettingsEditor) rows() []settingsRow {
 	if e.objs[e.tab] == nil {
 		return nil
+	}
+	if e.screen == screenModel {
+		return e.modelRows()
 	}
 	rows := []settingsRow{{kind: rowHeading, text: "MODELS"}}
 	for _, name := range e.modelNames() {
