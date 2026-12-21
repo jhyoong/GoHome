@@ -102,7 +102,7 @@ Options considered:
 - A whole `modelConfig` entry, `webSearch` block or `autoMode` block in the project file replaced the global one. A project that changed only `baseURL` lost the API key, `contextWindow` and every other field.
 - A zero value meant "not set". A project could not set a value to `0`, `""` or `false`, except for the two bool fields that had special pointer handling.
 - Without a global denylist file, a project denylist replaced the built-in deny patterns. A repository could turn off the denylist.
-- `Load` and `LoadAnnotated` repeated the merge rules, key by key.
+- `Load` and `LoadAnnotated` repeated the merge rules, key by key. (`LoadAnnotated` was removed with the read-only `/config` overlay, ADR-028.)
 
 ### Decision
 
@@ -110,7 +110,7 @@ Options considered:
 - A key that is present overrides, even when it is `0`, `""` or `false`. For most fields, `0` or `""` then means the built-in default.
 - A `null` value counts as not set.
 - Values that no file sets keep the defaults set in `Load` (for example `autoCompact: true`, see ADR-005).
-- `LoadAnnotated` reports a key as coming from the project when the project file sets it, else from the global file, else from the default.
+- The settings editor shows a key as coming from the project when the project file sets it, else from the global file, else from the default (ADR-028).
 - A new settings file created by `/config` (the skeleton) is `{"modelConfig": {}}`. A template with every key set to an empty value would override all user settings.
 - Denylist: the global file is the user layer. Without it, the built-in patterns are the user layer. A project denylist adds to the user layer and never replaces it. The whitelist was already a union and is unchanged.
 - Untrusted repos may still override `baseURL` or `headers`. There is no trust prompt.
@@ -525,7 +525,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-020: The setup wizard repairs a broken settings file and offers current values
 
 - Date: 2026-12-06
-- Status: Implemented (branch feat/config-wizard-repair)
+- Status: Implemented (branch feat/config-wizard-repair). Superseded in part by ADR-028 (what happens after a `/config` save)
 - Goal: `docs/GOAL.md` goal 1 (core client)
 
 ### Context
@@ -561,7 +561,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
   Everything else is kept.
 - **Save check:** the wizard does not write a file that fails `config.LoadGlobalObject` with the project file plus `config.CheckModel`.
-- **After the startup wizard saves:** the system prompt and theme are rebuilt before the first run. After a `/config` save, changes apply on restart.
+- **After the startup wizard saves:** the system prompt and theme are rebuilt before the first run. After a `/config` save, settings reload (ADR-028).
 - **First run:** startup skips `applyModelConfig` while the wizard is pending.
 
 ### Consequences
@@ -767,3 +767,49 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - A resumed session shows the cancelled reply with the marker.
 - `/compact` is not a reply and is not marked.
 
+---
+
+## ADR-028: `/config` edits settings in the TUI and applies them live where safe
+
+- Date: 2026-12-21
+- Status: Implemented (branch feature/modelconfig-ui-upgrade)
+- Goal: `docs/GOAL.md` goal 1 (core client)
+- Supersedes in part: ADR-020 (changes after a `/config` save apply on restart).
+
+### Context
+
+- A settings change needed a restart. A model added to the file was not in `/model` until then.
+- `/config` was a read-only summary. Editing meant `$EDITOR` on the raw file, or the wizard (global file only, one model at a time).
+- Global and project settings were edited in different ways, and the summary did not show which file set a value.
+
+### Decision
+
+- **Editor:** `/config` opens a full-screen editor for one file at a time. Tab switches between Global and Project.
+- **Field table:** `internal/config` has one table with a row per setting: JSON path, kind, default, live or restart, a check, and an optional "only used when" rule. A test fails when a `Settings` or `ModelConfig` JSON field has no row.
+- **Raw JSON object:** the editor works on the file as a JSON object (`config.ReadObject`). Unset means the key is absent. Unknown keys are kept. Key order can change (ADR-007).
+- **Grey rule:** a grey row is not set in this file. It shows the inherited value and `(global)` or `(default)`. Enter on it starts from that value. Del removes the key from this file.
+- **Checks:** a value is checked as you type, and Enter is refused while it is invalid. Warnings never block: `apiKeyEnv` names an unset variable, and `contextWindow` is below 128k (ADR-025).
+- **External fields:** lists, maps and long text (`headers`, `skills.disabled`, `systemPrompt`, `autoCompactPrompt`) show a one-line summary and are edited in `$EDITOR` with Ctrl+E (or Enter on the row). Ctrl+E on a plain row opens the whole file.
+- **Model configs:** add, rename and delete in the editor. Rename updates `defaultModel` and `autoMode.model` in the same file. A delete is refused on save while either still names the model. Changing `wire` removes the keys the new wire does not use, and the save dialog lists them.
+- **Save:** Ctrl+S, or Esc with unsaved edits, opens a dialog that lists each change per file, then what applies now and what needs a restart. Before any write, both objects are checked together (`config.CheckObjects`, the same check as the wizard, plus the `defaultModel` check). If the check fails, nothing is written.
+- **Write order:** global first, then project. If the project write fails after the global write, settings still reload and the notice says `Global settings saved; project file not written: <err>.`
+- **Reload:** after a save, `ReloadSettings` (`cmd/gohome.reloadSettings`) loads the settings again and swaps what `/model` and the TUI read. It rebuilds the active client when its config or the global retry changed. If the rebuild fails, the old client stays and the notice says so. If the active model was deleted, the client stays and the notice says to pick another with `/model`. A changed `defaultModel` does not switch the running session. The session's own default (★ in `/model`) is kept while that model still exists. Restart-only fields are compared with the settings from startup, so a restart-only change never looks applied.
+- **Notice:** one line: `Settings saved and applied.` or `Settings saved. After restart: <fields>.`
+- **Other exits:** the "Run setup wizard" row and Ctrl+E ask `Discard unsaved changes and …? y/n` when there are unsaved edits. After the wizard saves, or the editor exits, both files are read again and the settings reload. A broken file shows its error on its tab, and only Ctrl+E works there. A project file skipped at startup shows a banner and stays skipped until restart.
+- The read-only overlay and `config.LoadAnnotated` are removed.
+
+| Applies live | Needs restart (`⟳`) |
+|---|---|
+| `modelConfig` (add, edit, rename, delete) | `shellTimeoutMs`, `maxShellTimeoutMs`, `shellAllowCdOutsideProject` |
+| `defaultModel` | `autoCompact*` |
+| `retry` (global and per model) | `webSearch` |
+| `theme` | `autoMode` |
+| `contextWarnPct`, `contextCritPct`, `renderThrottleMs` | `systemPrompt` (a mid-session change also loses the prompt cache) |
+| `cacheSudoPassword` | `skills` |
+
+### Consequences
+
+- Most changes apply at once. A restart-only change is marked `⟳` in the editor and named in the notice after save.
+- Each new setting needs one row in the field table.
+- Files are not watched. An outside edit is picked up when the editor is opened or Ctrl+E returns.
+- The setup wizard stays for first run and for repair (ADR-020).

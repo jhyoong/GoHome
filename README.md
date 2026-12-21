@@ -364,9 +364,20 @@ Project-level settings live in `./.gohome/settings.json` and are merged on top o
 
 If `contextWarnPct` >= `contextCritPct`, or either value is outside the (0, 1] range, both are silently reset to their defaults (0.80 and 0.95).
 
+### Settings editor
+
+`/config` opens an editor for the settings files. It edits one file at a time: Tab switches between Global and Project.
+
+- A grey row is not set in this file. It shows the value it inherits and `(global)` or `(default)`. Enter edits it, which adds the key to the file. Del removes the key again.
+- Values are checked as you type. An invalid value cannot be accepted.
+- Model configs have their own screen (Enter on the model row). Add, rename (`n`) and delete (`x`) work there too.
+- A row marked `⟳` applies after a restart: the shell limits, `autoCompact*`, `webSearch`, `autoMode`, `systemPrompt` and `skills`. Everything else applies as soon as you save.
+- Lists and long text (`headers`, `skills.disabled`, `systemPrompt`, `autoCompactPrompt`) are edited in your editor. Press Ctrl+E, or Enter on the row. Ctrl+E on any other row opens the whole file.
+- Ctrl+S saves, or Esc when there are unsaved edits. Both files are checked together first, and nothing is written if they would not load.
+
 ### Setup wizard
 
-The wizard runs at first start (no model configured) and from `/config`. It asks for:
+The wizard runs at first start (no model configured) and from the "Run setup wizard" row in `/config`. It asks for:
 
 - **Model:**
   - wire, base URL, API key source and value, model name, context window, max output tokens
@@ -391,7 +402,7 @@ How it saves:
   3. On save, the wizard's values are written first. Then every other setting from the broken file that still loads is carried over, one at a time, and a notice lists the ones that were dropped. The model, system prompt and theme apply at once. Other carried-over settings (shell, web search, auto mode, compaction) apply after a restart.
   4. Leaving without saving (Esc on the first step, Cancel on the summary, or Ctrl+C) exits with the original error and keeps the backup.
 - *Headless:* `--prompt` exits with the error and a hint to run gohome interactively.
-- *Project file:* a project file is never changed. If it fails to load, or makes the startup checks fail while the global file passes them on its own, an interactive start skips it for that run and shows a notice with the error (the global file can still be repaired as above). Fix it with `/config` > Edit project config and restart. Headless runs exit with the error.
+- *Project file:* a project file is never changed. If it fails to load, or makes the startup checks fail while the global file passes them on its own, an interactive start skips it for that run and shows a notice with the error (the global file can still be repaired as above). Fix it with Ctrl+E in `/config` on the Project tab, then restart. Headless runs exit with the error.
 
 ---
 
@@ -470,7 +481,7 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 | `/model <name>` | Switches the active model config (rebuilds the LLM client). Without arguments, opens a selector listing all configured model configs |
 | `/mouse` | Turns mouse capture on or off. Off gives native text selection but no wheel scrolling |
 | `/clear-queue` | Clears all pending queued messages |
-| `/config` | Opens the config overlay showing all settings with source annotations. Pick an action from the list: edit the global config, edit the project config (both open in the external editor), or run the setup wizard |
+| `/config` | Opens the settings editor for the global and project files. Saved settings apply at once, except those marked `⟳` (see Settings editor) |
 | `/help` | Opens the help overlay (same as `Ctrl+H`) |
 
 ---
