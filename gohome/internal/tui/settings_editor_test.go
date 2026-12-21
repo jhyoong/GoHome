@@ -103,8 +103,8 @@ func TestSettingsEditorRestartMarker(t *testing.T) {
 				t.Errorf("SHELL heading has no ⟳: %q", l)
 			}
 		}
-		if strings.TrimSpace(l) == "CONTEXT ⟳" {
-			t.Errorf("CONTEXT heading has ⟳")
+		if strings.HasPrefix(strings.TrimSpace(l), "CONTEXT") && strings.HasSuffix(strings.TrimSpace(l), "⟳") {
+			t.Errorf("CONTEXT heading has ⟳: %q", l)
 		}
 	}
 }

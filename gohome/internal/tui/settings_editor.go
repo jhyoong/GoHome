@@ -38,6 +38,7 @@ type editorScreen int
 
 const (
 	screenMain editorScreen = iota // the list of settings
+	screenSave                     // the save dialog
 )
 
 // Tabs.
@@ -106,6 +107,7 @@ type SettingsEditor struct {
 	viewH int
 
 	screen editorScreen
+	edit   *fieldEdit // the field being edited, or nil
 }
 
 // NewSettingsEditor returns an editor for files.
@@ -142,12 +144,16 @@ func NewSettingsEditor(files ConfigFiles, opts SettingsEditorOptions) *SettingsE
 // SetMaxH sets the most lines Render returns. 0 means no limit.
 func (e *SettingsEditor) SetMaxH(h int) { e.maxH = h }
 
-// HandlePaste is for edit mode, which comes later.
-func (e *SettingsEditor) HandlePaste(string) {}
+// HandlePaste adds pasted text to the input in edit mode.
+func (e *SettingsEditor) HandlePaste(text string) { e.addEditText(text) }
 
 // HandleInput handles a key on the current screen.
 func (e *SettingsEditor) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	if e.screen != screenMain {
+		return nil
+	}
+	if e.edit != nil {
+		e.handleEdit(msg)
 		return nil
 	}
 	switch msg.String() {
@@ -165,9 +171,14 @@ func (e *SettingsEditor) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		if e.current().kind == rowWizard && e.opts.OnWizard != nil {
 			e.opts.OnWizard()
 		}
+		e.startEdit()
+	case "delete":
+		e.unset()
 	case "esc":
-		// With pending edits, Esc will open the save dialog.
-		if !e.dirty(tabGlobal) && !e.dirty(tabProject) && e.opts.OnClose != nil {
+		switch {
+		case e.dirty(tabGlobal) || e.dirty(tabProject):
+			e.screen = screenSave
+		case e.opts.OnClose != nil:
 			e.opts.OnClose()
 		}
 	}
@@ -304,7 +315,7 @@ func (e *SettingsEditor) changed(tab int, path []string) bool {
 
 // dirty reports whether tab has any pending edit.
 func (e *SettingsEditor) dirty(tab int) bool {
-	a, _ := json.Marshal(e.objs[tab])
+	a, _ := json.Marshal(e.pending(tab))
 	b, _ := json.Marshal(e.orig[tab])
 	return !jsonEqual(a, b)
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -54,6 +55,10 @@ func (e *SettingsEditor) Render(width int) []string {
 		view := e.view()
 		for i, r := range rows {
 			body = append(body, e.renderRow(r, i == e.cursor, view, merged, width))
+			if i == e.cursor && e.edit != nil && e.edit.err != "" {
+				line := pad("", 4+editorLabelW) + "✗ " + e.edit.err
+				body = append(body, editorErrText.Render(truncLine(line, width)))
+			}
 		}
 		cursorLine = e.cursor
 	}
@@ -62,10 +67,19 @@ func (e *SettingsEditor) Render(width int) []string {
 		e.viewH = len(body)
 		return append(append(head, body...), foot...)
 	}
-	e.viewH = max(e.maxH-len(head)-len(foot), 1)
+	e.viewH = max(e.maxH-len(head)-len(foot), 0)
 	e.scrollTo(cursorLine, len(body))
+	if e.edit != nil && e.edit.err != "" && cursorLine+1 >= e.scroll+e.viewH && e.viewH > 1 {
+		e.scroll++ // show the error line under the row too
+	}
 	end := min(e.scroll+e.viewH, len(body))
-	return append(append(head, body[e.scroll:end]...), foot...)
+	out := append(append(head, body[e.scroll:end]...), foot...)
+	if len(out) > e.maxH {
+		// No room even for the header and footer: keep the title line and
+		// as much of the footer as fits.
+		out = append(out[:1], out[len(out)-e.maxH+1:]...)
+	}
+	return out
 }
 
 // scrollTo moves the window so that line, the selected row, is shown, with
@@ -147,6 +161,12 @@ func (e *SettingsEditor) renderRow(r settingsRow, selected bool, view, merged co
 		}
 	} else {
 		value, src, grey = e.fieldCells(r.field)
+		if ok, why := e.applies(r.field, view); !ok {
+			value = "—  " + why
+		}
+		if selected && e.edit != nil {
+			value = e.inputCell(valueWidth(width))
+		}
 	}
 	dot := " "
 	if e.changed(e.tab, r.path()) {
@@ -162,7 +182,13 @@ func (e *SettingsEditor) renderRow(r settingsRow, selected bool, view, merged co
 	}
 	line := " " + marker + " " + padCell(label, editorLabelW) + " " + padCell(value, valueWidth(width)) + " " +
 		pad(src, editorSrcW) + " " + dot + " " + restart
-	line = truncLine(strings.TrimRight(line, " "), width)
+	line = strings.TrimRight(line, " ")
+	if r.kind == rowField {
+		if warn := e.fieldWarn(r.field, merged); warn != "" {
+			line += "  ⚠ " + warn
+		}
+	}
+	line = truncLine(line, width)
 	if grey {
 		return editorGrey.Render(line)
 	}
@@ -181,6 +207,35 @@ func (e *SettingsEditor) fieldCells(f config.Field) (value, src string, grey boo
 		}
 	}
 	return f.Default, "(default)", true
+}
+
+// applies reports whether f has any effect in view, and why not.
+func (e *SettingsEditor) applies(f config.Field, view config.Settings) (bool, string) {
+	if f.Applies == nil {
+		return true, ""
+	}
+	return f.Applies(view, "")
+}
+
+// inputCell returns the value cell of the field in edit mode, w cells wide
+// at most: the typed text with a cursor (its end kept when too long), a
+// masked secret, or the choice between ◂ ▸.
+func (e *SettingsEditor) inputCell(w int) string {
+	ed := e.edit
+	text := ed.buf
+	if ed.field.Kind == config.FieldSecret {
+		if text == "" {
+			return editorAction.Render("type to replace")
+		}
+		text = strings.Repeat("•", utf8.RuneCountInString(text))
+	}
+	if !ed.typed() {
+		return padCell("◂ "+text+" ▸", w)
+	}
+	if room := w - 1; ansi.StringWidth(text) > room {
+		text = ansi.TruncateLeft(text, ansi.StringWidth(text)-room+1, "…")
+	}
+	return text + editorTabOn.Render(" ")
 }
 
 // modelCells returns the value and source cells of a model config row, and
@@ -214,6 +269,9 @@ func (e *SettingsEditor) modelCells(name string, view config.Settings) (value, s
 
 // footerPairs returns the key and action pairs for footer line 1.
 func (e *SettingsEditor) footerPairs() [][2]string {
+	if e.edit != nil {
+		return [][2]string{{"Enter", "accept"}, {"Esc", "cancel edit"}}
+	}
 	if e.objs[e.tab] == nil {
 		return [][2]string{{"Tab", "switch file"}, {"Ctrl+E", "edit in $EDITOR"}, {"Esc", "close"}}
 	}
