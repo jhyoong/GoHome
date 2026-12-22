@@ -534,6 +534,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_exec[&quot;Emit tool_started #40;spinner: Running #lt;tool#gt;: #lt;arg#gt; · #lt;elapsed#gt;#41;, then execute the tool #40;sudo password passed in the context#41;&lt;br/&gt;&lt;small&gt;internal/agent.safeExecute&lt;/small&gt;&quot;]
   click d_exec &quot;#screen-d_exec&quot;
   class d_exec hasScreen
+  d_question_stop[&quot;User dismissed the question #40;tools.ErrStopRun#41;: handled as a plain deny, the run ends after this message; in a subagent only the child stops&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
   d_panic[&quot;Tool panicked: error result, loop keeps going&lt;br/&gt;&lt;small&gt;internal/agent.safeExecute&lt;/small&gt;&quot;]
   d_result[&quot;Record the result and its images: save it, emit tool_result&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.recordToolResult&lt;/small&gt;&quot;]
   click d_result &quot;#screen-d_result&quot;
@@ -619,6 +620,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_always_once__from --&gt;|allow| d_exec
   d_exec --&gt;|not registered| d_unknown
   d_exec --&gt;|panic| d_panic
+  d_exec --&gt;|question dismissed| d_question_stop
+  d_question_stop --&gt; d_result
   d_exec --&gt;|ok| d_result
   d_exec --&gt;|error| d_result_err
   d_cancelled --&gt; d_result
@@ -647,6 +650,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click r_steer_add__to &quot;#area-agent_loop&quot;
   class r_steer_add__to ext
   d_after --&gt;|steer waiting| r_steer_add__to
+  g_question__from[&quot;Guard: question tool? allow in every mode #40;it only asks the user#41; -#gt;&quot;]
+  click g_question__from &quot;#area-guard&quot;
+  class g_question__from ext
+  g_question__from --&gt;|yes| d_exec
   g_auto_recheck__from[&quot;Guard: Auto mode still on after the classifier? If /auto turned it off, ignore the verdict and use the normal prompt; if /yolo turned it off, allow -#gt;&quot;]
   click g_auto_recheck__from &quot;#area-guard&quot;
   class g_auto_recheck__from ext
@@ -708,6 +715,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_config &quot;#screen-g_config&quot;
   class g_config hasScreen
   g_skill[&quot;skill tool? allow in every mode #40;reads only skills found at startup#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
+  g_question[&quot;question tool? allow in every mode #40;it only asks the user#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
   g_yolo[&quot;Yolo mode on? allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
   g_whitelist[&quot;Whitelist allows #40;shell rule, tool name or web_fetch host#41;? allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Whitelist#41;.Allows&lt;/small&gt;&quot;]
   g_auto[&quot;Auto mode on?&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.Auto&lt;/small&gt;&quot;]
@@ -786,7 +794,9 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_denylist --&gt;|no| g_config
   g_config --&gt;|yes| g_prompt
   g_config --&gt;|no| g_skill
-  g_skill --&gt;|no| g_yolo
+  g_skill --&gt;|no| g_question
+  g_question --&gt;|no| g_yolo
+  g_question --&gt;|yes| d_exec__to
   g_yolo --&gt;|sudo| g_sudo
   g_yolo --&gt;|off| g_whitelist
   g_whitelist --&gt;|sudo| g_sudo

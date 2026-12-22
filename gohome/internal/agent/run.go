@@ -401,7 +401,8 @@ func (a *Agent) deliverSteer(sess *session.Session, text string) {
 // executes the tool or synthesises a denial result.
 //
 // It returns (result, elapsed, denied). denied is non-nil only for
-// plain denials (not steer or deny-and-continue), signalling that Run should
+// plain denials (not steer or deny-and-continue) and for a tool that returns
+// tools.ErrStopRun (a dismissed question), signalling that Run should
 // skip the remaining calls of the message and return it. A refused call
 // emits EventToolRefused and lets the run continue.
 func (a *Agent) dispatchTool(
@@ -411,7 +412,7 @@ func (a *Agent) dispatchTool(
 ) (res tools.Result, elapsed time.Duration, denied *DeniedError) {
 	input := json.RawMessage(block.InputJSON)
 
-	ctx = tools.WithToolUseID(ctx, block.ToolUseID)
+	ctx = tools.WithSessionID(tools.WithToolUseID(ctx, block.ToolUseID), sess.ID)
 
 	dec, err := a.Guard.Check(ctx, sess.ID, block.ToolName, input)
 	if err != nil {
@@ -465,6 +466,9 @@ func (a *Agent) dispatchTool(
 	start := time.Now()
 	res, execErr := safeExecute(ctx, tool, input)
 	elapsed = time.Since(start)
+	if errors.Is(execErr, tools.ErrStopRun) {
+		return res, elapsed, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
+	}
 	if execErr != nil {
 		slog.Debug("tool execution error", "tool", block.ToolName, "err", execErr)
 	}
