@@ -16,7 +16,7 @@ func TestFlowchartLists(t *testing.T) {
 		"outcome": "allow_always allow_once deny deny_continue deny_steer refuse",
 		"reason":  "auto_safe denylisted policy_refused skill unknown_outcome user_always user_denied user_denied_continue user_denied_steer user_once whitelisted yolo",
 		"block":   "image redacted_thinking text thinking tool_result tool_use",
-		"tool":    "edit read shell skill subagent web_fetch web_search write",
+		"tool":    "edit question read shell skill subagent web_fetch web_search write",
 		"policy":  "ask auto deny yolo",
 	}
 	for name, want := range exact {
