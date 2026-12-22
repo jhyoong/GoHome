@@ -29,6 +29,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
@@ -208,6 +209,26 @@ func TestSnapshots(t *testing.T) {
 			SessionID: "sub-1", Tool: "shell", Input: []byte(`{"command":"git status"}`), SuggestedPattern: "git*"}, nil},
 	} {
 		snap(c.name, func(t *testing.T) *tui.Model { return fcApproval(c.req, c.more...)(newSized()) })
+	}
+
+	// The question prompt screens.
+	for _, c := range []struct {
+		name string
+		w, h int
+		sid  string
+		qs   []tools.Question
+		keys []tea.Msg
+	}{
+		{"question_single", 80, 24, "main", fcQuestions[:1], nil},
+		{"question_own_answer", 80, 24, "main", fcQuestions[:1], []tea.Msg{fcRunes("3"), fcRunes("DuckDB, we already ship it")}},
+		{"question_pick_any", 80, 24, "main", fcQuestions, []tea.Msg{fcRunes("1"), fcRunes("1"), fcRunes("2")}},
+		{"question_text", 80, 24, "main", fcQuestions, []tea.Msg{fcRunes("1"), fcRunes("1"), fcRunes("2"), fcKeyEnter, fcRunes("user_sessions")}},
+		{"question_review", 80, 24, "main", fcQuestions, []tea.Msg{fcRunes("1"), fcRunes("1"), fcRunes("2"), fcKeyEnter, fcKeyEnter}},
+		{"question_narrow", 40, 24, "main", fcQuestions, nil},
+		{"question_short", 80, 11, "main", fcQuestions[1:2], []tea.Msg{fcRunes("3")}},
+		{"question_subagent", 80, 24, "sub-1", fcQuestions[:1], nil},
+	} {
+		snap(c.name, func(t *testing.T) *tui.Model { return fcQuestion(c.sid, c.qs, c.keys...)(sizedModel(c.w, c.h)) })
 	}
 
 	snap("with_subagent_strip", func(t *testing.T) *tui.Model {
@@ -807,7 +828,7 @@ func TestApproval_NotificationLineShowsQueueDepth(t *testing.T) {
 	m, _ = sendReq(m, guard.ApprovalRequest{SessionID: "sub-1", Tool: "shell", Input: []byte(`{"command":"b"}`)})
 
 	view := plainView(m)
-	if !strings.Contains(view, "1 more approval(s) queued") {
+	if !strings.Contains(view, "1 more prompt(s) queued") {
 		t.Fatalf("expected queue depth notification, got:\n%s", view)
 	}
 }

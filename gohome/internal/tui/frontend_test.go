@@ -70,8 +70,8 @@ func TestCancelClearsApprovals(t *testing.T) {
 	queued := make(chan guard.ApprovalDecision, 1)
 	m.Update(ApprovalReqMsg{Req: guard.ApprovalRequest{SessionID: "main", Tool: "shell"}, Reply: active})
 	m.Update(ApprovalReqMsg{Req: guard.ApprovalRequest{SessionID: "main", Tool: "write"}, Reply: queued})
-	if m.activeApproval == nil || len(m.approvalQueue) != 1 {
-		t.Fatalf("setup: active=%v queue=%d", m.activeApproval != nil, len(m.approvalQueue))
+	if m.activeApproval == nil || len(m.promptQueue) != 1 {
+		t.Fatalf("setup: active=%v queue=%d", m.activeApproval != nil, len(m.promptQueue))
 	}
 
 	m.cancelRun()
@@ -79,8 +79,8 @@ func TestCancelClearsApprovals(t *testing.T) {
 	if m.activeApproval != nil {
 		t.Error("activeApproval not cleared")
 	}
-	if len(m.approvalQueue) != 0 {
-		t.Errorf("approvalQueue: got %d, want 0", len(m.approvalQueue))
+	if len(m.promptQueue) != 0 {
+		t.Errorf("promptQueue: got %d, want 0", len(m.promptQueue))
 	}
 	if dec := requireReply(t, active); dec.Outcome != guard.Deny {
 		t.Errorf("active reply: got %q, want Deny", dec.Outcome)
@@ -111,8 +111,8 @@ func TestSpinnerShowsWaitingForApproval(t *testing.T) {
 	}
 }
 
-// msgSpy is a tea.Model that reports every AgentEventMsg and ApprovalReqMsg
-// it gets, in order. When block is not nil, Update waits on it first.
+// msgSpy is a tea.Model that reports every AgentEventMsg, ApprovalReqMsg
+// and QuestionReqMsg it gets, in order. When block is not nil, Update waits on it first.
 type msgSpy struct {
 	got   chan tea.Msg
 	block chan struct{}
@@ -122,7 +122,7 @@ func (s msgSpy) Init() tea.Cmd  { return nil }
 func (s msgSpy) View() tea.View { return tea.NewView("") }
 func (s msgSpy) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg.(type) {
-	case AgentEventMsg, ApprovalReqMsg:
+	case AgentEventMsg, ApprovalReqMsg, QuestionReqMsg:
 		if s.block != nil {
 			<-s.block
 		}

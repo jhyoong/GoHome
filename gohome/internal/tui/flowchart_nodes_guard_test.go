@@ -4,6 +4,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
@@ -75,8 +76,8 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{ID: "a_req", Area: "tui_approval", Label: "Approval request reaches the TUI", Anchor: "internal/tui.(*Model).handleApprovalReq"},
 		{ID: "a_cache", Area: "tui_approval", Label: "Password-only and a cached sudo password? answer at once", Anchor: "internal/tui.(*Model).replyFromCache",
 			Screen: &fcScreen{Marker: "Using cached sudo password", Build: fcCachedSudo(pwOnly)}},
-		{ID: "a_queued", Area: "tui_approval", Label: "Another prompt open? queue it (FIFO)", Anchor: "internal/tui.(*Model).handleApprovalReq",
-			Screen: &fcScreen{Marker: "1 more approval(s) queued", Build: fcApproval(fcShellReq, second)}},
+		{ID: "a_queued", Area: "tui_approval", Label: "Another prompt open? queue it (one FIFO queue for approvals and questions)", Anchor: "internal/tui.(*Model).showPrompt",
+			Screen: &fcScreen{Marker: "1 more prompt(s) queued", Build: fcApproval(fcShellReq, second)}},
 		{ID: "a_show", Area: "tui_approval", Label: "Prompt shown", Anchor: "internal/tui.renderApprovalOverlay",
 			Screen: &fcScreen{Marker: "Esc: deny and stop", Build: fcApproval(fcShellReq)}},
 		{ID: "a_menu", Area: "tui_approval", Label: "Menu: arrows and Enter, or keys 1-5", Anchor: "internal/tui.(*Model).handleApprovalKey"},
@@ -97,8 +98,18 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{ID: "a_sudo", Area: "tui_approval", Label: "Password dialog: Enter submits (empty is rejected), Esc goes back or denies if password-only", Anchor: "internal/tui.(*Model).handleSudoPasswordKey",
 			Screen: &fcScreen{Marker: "SUDO PASSWORD REQUIRED", Build: fcApproval(pwOnly)}},
 		{ID: "a_resolve", Area: "tui_approval", Label: "Reply sent to the guard; spinner restarts on allow (Processing, then Running <tool>)", Anchor: "internal/tui.(*Model).resolveApproval"},
-		{ID: "a_promote", Area: "tui_approval", Label: "Next queued prompt shown (cached sudo ones answered)", Anchor: "internal/tui.(*Model).promoteApproval"},
-		{ID: "a_deny_all", Area: "tui_approval", Label: "Run cancelled: deny every open and queued prompt", Anchor: "internal/tui.(*Model).denyAllApprovals"},
+		{ID: "a_promote", Area: "tui_approval", Label: "Next queued prompt shown (cached sudo ones answered)", Anchor: "internal/tui.(*Model).promotePrompt"},
+		{ID: "a_deny_all", Area: "tui_approval", Label: "Run cancelled: deny every open and queued approval, and dismiss every question", Anchor: "internal/tui.(*Model).dismissAllPrompts"},
+
+		// Questions from the model.
+		{ID: "q_show", Area: "tui_approval", Label: "Question prompt shown in place of the editor, in any view and over the help and tokens overlays; one question has no tabs and no review", Anchor: "internal/tui.(*Model).handleQuestionReq",
+			Screen: &fcScreen{Marker: "[3] Type your own answer", Build: fcQuestion("main", fcQuestions[:1])}},
+		{ID: "q_tabs", Area: "tui_approval", Label: "Several questions: Enter goes on, Tab and Shift+Tab move; what a tab holds is its answer", Anchor: "internal/tui.(*questionPrompt).handleTabKey",
+			Screen: &fcScreen{Marker: "Database ✓ │ [Auth] │ Table name │ Send", Build: fcQuestion("main", fcQuestions, fcRunes("1"), fcRunes("1"), fcRunes("2"))}},
+		{ID: "q_review", Area: "tui_approval", Label: "Send tab: review; a question without an answer is left to the model", Anchor: "internal/tui.(*questionPrompt).renderReview",
+			Screen: &fcScreen{Marker: "(no answer: the model decides)", Build: fcQuestion("main", fcQuestions, fcRunes("1"), fcRunes("1"), fcRunes("2"), fcKeyEnter, fcKeyEnter)}},
+		{ID: "q_answered", Area: "tui_approval", Label: "Answers sent to the waiting tool call; next queued prompt shown", Anchor: "internal/tui.(*Model).resolveQuestion"},
+		{ID: "q_stop", Area: "tui_approval", Label: "Esc or Ctrl+C: question dismissed, the run stops (a second Ctrl+C quits)", Anchor: "internal/tui.(*Model).resolveQuestion"},
 	}
 	edges := []fcEdge{
 		{"g_check", "g_denylist", ""},
@@ -144,6 +155,16 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{"a_req", "a_cache", ""},
 		{"a_cache", "a_resolve", "cached"},
 		{"a_cache", "a_queued", "busy"},
+		{"x_question", "q_show", "TUI"},
+		{"x_question", "a_queued", "busy"},
+		{"q_show", "q_answered", "one question"},
+		{"q_show", "q_tabs", "several"},
+		{"q_tabs", "q_review", "last one done"},
+		{"q_review", "q_answered", "Enter"},
+		{"q_answered", "d_result", "answers"},
+		{"q_answered", "a_promote", ""},
+		{"q_show", "q_stop", "Esc"},
+		{"q_stop", "d_question_stop", ""},
 		{"a_cache", "a_show", "free"},
 		{"a_queued", "a_promote", "waits"},
 		{"a_show", "a_menu", ""},
@@ -182,6 +203,32 @@ func fcApproval(req guard.ApprovalRequest, more ...any) func(*tui.Model) *tui.Mo
 			case tea.Msg:
 				m = apply(m, x)
 			}
+		}
+		return m
+	}
+}
+
+// fcQuestions is a question call with a pick-one, a pick-any and a text-only
+// question.
+var fcQuestions = []tools.Question{
+	{Label: "Database", Question: "Which database should the cache use?", Options: []tools.QuestionOption{
+		{Label: "SQLite", Description: "Single file, no server to run"},
+		{Label: "Postgres", Description: "Needs a running server, handles many writers"},
+	}},
+	{Label: "Auth", Question: "Which login methods should it support?", Multiple: true, Options: []tools.QuestionOption{
+		{Label: "Password", Description: "Stored as a bcrypt hash"},
+		{Label: "OAuth", Description: "GitHub and Google"},
+		{Label: "Magic link", Description: "Needs an email service"},
+	}},
+	{Label: "Table name", Question: "What should the sessions table be called?"},
+}
+
+// fcQuestion shows qs as a question call of session sid, then sends more.
+func fcQuestion(sid string, qs []tools.Question, more ...tea.Msg) func(*tui.Model) *tui.Model {
+	return func(m *tui.Model) *tui.Model {
+		m = apply(m, tui.QuestionReqMsg{Req: tools.QuestionRequest{SessionID: sid, ToolUseID: "t1", Questions: qs}, Reply: make(chan tui.QuestionReply, 1)})
+		for _, msg := range more {
+			m = apply(m, msg)
 		}
 		return m
 	}

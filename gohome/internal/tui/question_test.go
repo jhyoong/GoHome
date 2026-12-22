@@ -281,8 +281,9 @@ func TestQuestionRender_Fits(t *testing.T) {
 				// PgUp reaches the first line, PgDn the last, and a key that
 				// is not a scroll brings the marked row back.
 				for range 200 {
-					press(t, q, "pgup")
-					q.render(w, h, "main")
+					if press(t, q, "pgup"); q.scroll == 0 {
+						break
+					}
 				}
 				if in := box(StripAnsi(q.render(w, h, "main"))); !strings.Contains(in, "first a") {
 					t.Errorf("first line not reached:\n%s", in)
@@ -290,8 +291,9 @@ func TestQuestionRender_Fits(t *testing.T) {
 				press(t, q, "up")
 				check("> [3] ")
 				for range 200 {
-					press(t, q, "pgdown")
-					q.render(w, h, "main")
+					if press(t, q, "pgdown"); q.scroll == q.scrollMax {
+						break
+					}
 				}
 				if in := box(StripAnsi(q.render(w, h, "main"))); !strings.Contains(in, "[4] Type") {
 					t.Errorf("last line not reached:\n%s", in)
