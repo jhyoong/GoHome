@@ -1,0 +1,8 @@
+[m╭────────────────────────────────────────────────────────────────────────────╮[m
+[m│[m   [ ] 1 Password    Stored as a bcrypt hash                                [m│[m
+[m│[m   [ ] 2 OAuth       GitHub and Google                                      [m│[m
+[m│[m > [x] 3 Magic link  Needs an email service                                 [m│[m
+[m│[m (lines 3-5 of 6, PgUp/PgDn to scroll)                                      [m│[m
+[m│[m Space: toggle | Enter: answer | Esc: stop the run                          [m│[m
+[m╰────────────────────────────────────────────────────────────────────────────╯[m
+[mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

@@ -527,6 +527,24 @@ The suggested pattern for **Allow always** is the exact full command (ending in 
 
 `/auto`, `Shift+Tab` or `--auto` sends each tool call that is not denylisted or whitelisted to a classifier: one extra LLM request that answers "safe" or "dangerous". Safe calls run with no prompt. Dangerous calls show the normal approval prompt with a `Classifier:` line below the command giving the reason. These prompts offer no suggested "Allow always" pattern, because a broad pattern such as `rm*` would skip the classifier for every matching call; press `e` to type one. The verdict is matched without regard to case or surrounding spaces, so `"Safe"` counts as safe. If you turn auto mode off while a classifier call is running, its verdict is ignored and the call goes to the normal approval prompt. If you turn on yolo instead, the call runs without a prompt. If the classifier fails (error, timeout, or a reply it cannot read), the call goes to the prompt with a `Classifier failed:` line; it is never allowed by default. The line names the classifier model as `<config name> (<server model>)`, for example `local-openai (Studio-General)`. A timeout names `autoMode.timeoutMs`; other failures say how long the classifier ran. `read` and `subagent` skip the classifier, and `skill` is always allowed in every mode. `web_search` and `web_fetch` go to the classifier, because a query or URL can carry data out of the machine. Auto and yolo cannot both be on. The classifier uses the active model unless `autoMode.model` is set (see the `autoMode` settings under [Quickstart](#1-create-gohomesettingsjson)). Classifier tokens are not counted in `/tokens`. In headless mode, use `--approve=auto` instead of `--auto`.
 
+### Questions from the model
+
+The model can ask you 1 to 4 questions during a run with the `question` tool, and continues with your answers. The questions show in place of the editor, in whichever view you are in. A question from a subagent starts with its session ID.
+
+| Key | Action |
+|---|---|
+| `↑` / `↓` | Move between the options |
+| `1` to `7` | Pick that option. On the last row, type your own answer |
+| `Space` | Check or uncheck an option, when you may pick more than one |
+| `Enter` | Go on to the next question, or send the answer of a single question |
+| `Tab` / `Shift+Tab` | Next or previous question |
+| `PgUp` / `PgDn` | Scroll the question when it does not fit, otherwise the chat |
+| `Esc` | Dismiss the questions and stop the run (in a subagent, only the subagent) |
+
+With several questions, you review your answers before they are sent. You can leave a question without an answer; the model is then told to use its own judgement.
+
+Questions need no approval, and `/yolo` and auto mode do not answer them. Answers are saved in the session file, so do not type secrets.
+
 ### Whitelist file format
 
 `whitelist.json` has three lists. The global and project files are merged.
@@ -612,6 +630,20 @@ The caller answers on stdin with a line that has the same `id`:
 ```
 
 `decision` is `allow`, `deny` (refuse the call and continue) or `deny_stop` (refuse the call and end the run). Inside a subagent, `deny_stop` ends only that subagent; the parent gets the result and continues. For a sudo command, an `allow` response can carry `"sudo_password"`. `user_message` lines sent while a request is open are queued, and `exit` ends the run. There is no "allow always" in headless mode.
+
+**Questions.** With `ask`, the model also has the `question` tool. gohome writes one line, and waits:
+
+```json
+{"type":"question_request","id":"<tool use id>","session_id":"...","questions":[{"label":"Database","question":"Which database?","options":[{"label":"SQLite","description":"Single file"}],"multiple":false}]}
+```
+
+The caller answers with one entry per question, in the same order:
+
+```json
+{"type":"question_response","id":"<tool use id>","answers":[{"selected":["SQLite"],"text":""}]}
+```
+
+`selected` holds option labels and `text` a typed answer. Use one of them, or several labels and text when `multiple` is true. Leave both empty for no answer. An answer that does not fit gets a `warning` line, and gohome keeps waiting. `"decision":"deny_stop"` instead of `answers` ends the run. The other policies do not have the `question` tool.
 
 **Sudo.** Set `GOHOME_SUDO_PASSWORD` to let sudo commands run. gohome reads it at startup and removes it from its own environment, so child processes do not inherit it. Without it, sudo calls are refused (in `ask` mode the caller is asked for the password). The TUI ignores this variable.
 

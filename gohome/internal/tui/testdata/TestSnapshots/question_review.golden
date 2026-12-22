@@ -1,0 +1,10 @@
+[m╭────────────────────────────────────────────────────────────────────────────╮[m
+[m│[m Database ✓ │ Auth ✓ │ Table name │ [Send]                                  [m│[m
+[m│[m                                                                            [m│[m
+[m│[m   Database    SQLite                                                       [m│[m
+[m│[m   Auth        Password, OAuth                                              [m│[m
+[m│[m   Table name  (no answer: the model decides)                               [m│[m
+[m│[m                                                                            [m│[m
+[m│[m Enter: send answers | Tab/Shift+Tab: change | Esc: stop the run            [m│[m
+[m╰────────────────────────────────────────────────────────────────────────────╯[m
+[mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m
