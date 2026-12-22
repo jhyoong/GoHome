@@ -109,9 +109,8 @@ type approvalRequestLine struct {
 	Dir string `json:"dir"`
 }
 
-// askCaller writes an approval_request line and reads stdin until the
-// matching approval_response arrives. user_message lines are queued for
-// AwaitUserInput; exit cancels the run.
+// askCaller writes an approval_request line and waits for the matching
+// approval_response.
 func (f *Frontend) askCaller(ctx context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
 	if f.reader == nil {
 		return guard.ApprovalDecision{}, errors.New("headless: ask policy needs JSONL input")
@@ -140,12 +139,38 @@ func (f *Frontend) askCaller(ctx context.Context, req guard.ApprovalRequest) (gu
 	f.writeLine(data)
 
 	for {
+		msg, err := f.awaitResponse(ctx, "approval", req.ToolUseID)
+		if err != nil {
+			return guard.ApprovalDecision{}, err
+		}
+		switch msg.Decision {
+		case "allow":
+			sudo := msg.SudoPassword
+			if pw != "" {
+				sudo = pw
+			}
+			return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: sudo}, nil
+		case "deny":
+			return guard.ApprovalDecision{Outcome: guard.DenyContinue}, nil
+		case "deny_stop":
+			return guard.ApprovalDecision{Outcome: guard.Deny}, nil
+		default:
+			f.emitWarning(fmt.Sprintf("unknown approval decision: %q", msg.Decision))
+		}
+	}
+}
+
+// awaitResponse reads stdin until a "<kind>_response" line with the given id
+// arrives. user_message lines are queued for AwaitUserInput; exit cancels
+// the run.
+func (f *Frontend) awaitResponse(ctx context.Context, kind, id string) (inputMessage, error) {
+	for {
 		msg, err := f.nextMessage(ctx)
 		if err != nil {
 			if errors.Is(err, ErrExit) {
 				f.requestExit()
 			}
-			return guard.ApprovalDecision{}, err
+			return inputMessage{}, err
 		}
 		switch msg.Type {
 		case "user_message":
@@ -154,25 +179,11 @@ func (f *Frontend) askCaller(ctx context.Context, req guard.ApprovalRequest) (gu
 				f.queued = append(f.queued, in)
 				f.mu.Unlock()
 			}
-		case "approval_response":
-			if msg.ID != req.ToolUseID {
-				f.emitWarning(fmt.Sprintf("approval response id %q does not match the pending request %q", msg.ID, req.ToolUseID))
-				continue
+		case kind + "_response":
+			if msg.ID == id {
+				return msg, nil
 			}
-			switch msg.Decision {
-			case "allow":
-				sudo := msg.SudoPassword
-				if pw != "" {
-					sudo = pw
-				}
-				return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: sudo}, nil
-			case "deny":
-				return guard.ApprovalDecision{Outcome: guard.DenyContinue}, nil
-			case "deny_stop":
-				return guard.ApprovalDecision{Outcome: guard.Deny}, nil
-			default:
-				f.emitWarning(fmt.Sprintf("unknown approval decision: %q", msg.Decision))
-			}
+			f.emitWarning(fmt.Sprintf("%s response id %q does not match the pending request %q", kind, msg.ID, id))
 		default:
 			f.emitWarning(fmt.Sprintf("unknown input type: %q", msg.Type))
 		}

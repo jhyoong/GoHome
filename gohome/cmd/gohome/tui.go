@@ -111,7 +111,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	}
 	activate := func(name string) (config.ModelConfig, error) { return activateIn(settings, name) }
 
-	ag := a.newAgent(fe, g, state)
+	ag := a.newAgent(fe, g, state, nil)
 	// The agent prompt is built once at startup (or after the setup
 	// wizard), so /systemprompt shows the same settings.
 	_, promptView := systemPrompt(settings, a.cwd, a.skills)

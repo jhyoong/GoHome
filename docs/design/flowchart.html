@@ -63,6 +63,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   area_agent_loop --&gt; area_headless
   area_guard --&gt; area_headless
   area_headless --&gt; area_guard
+  area_tools --&gt; area_headless
+  area_headless --&gt; area_tool_dispatch
 </pre></section>
 <section id="area-startup"><h2>Startup</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -702,6 +704,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_stopped__from &quot;#area-subagents&quot;
   class s_stopped__from ext
   s_stopped__from --&gt;|tool result| d_result
+  hl_question__from[&quot;Headless mode: question tool: registered only with the ask policy; writes question_request and waits for question_response #40;answers, or deny_stop#41;. Answers that do not fit get a warning; user_message lines queue -#gt;&quot;]
+  click hl_question__from &quot;#area-headless&quot;
+  class hl_question__from ext
+  hl_question__from --&gt;|answers| d_result
+  hl_question__from --&gt;|deny_stop| d_question_stop
 </pre></section>
 <section id="area-guard"><h2>Guard</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -1012,6 +1019,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_strip__to &quot;#area-subagents&quot;
   class s_strip__to ext
   x_subagent --&gt; s_strip__to
+  hl_question__to[&quot;-#gt; Headless mode: question tool: registered only with the ask policy; writes question_request and waits for question_response #40;answers, or deny_stop#41;. Answers that do not fit get a warning; user_message lines queue&quot;]
+  click hl_question__to &quot;#area-headless&quot;
+  class hl_question__to ext
+  x_question --&gt;|headless| hl_question__to
 </pre></section>
 <section id="area-subagents"><h2>Subagents</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -1178,6 +1189,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_yolo[&quot;yolo: allow #40;sudo without a password is refused#41;&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
   hl_auto[&quot;auto: classifier allows safe calls; flagged calls refused with the reason&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
   hl_ask[&quot;ask: write approval_request, wait for approval_response #40;allow, deny, deny_stop#41;; user_message lines queue&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.askCaller&lt;/small&gt;&quot;]
+  hl_question[&quot;question tool: registered only with the ask policy; writes question_request and waits for question_response #40;answers, or deny_stop#41;. Answers that do not fit get a warning; user_message lines queue&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.AskUser&lt;/small&gt;&quot;]
   hl_image_flag[&quot;--image: needs --prompt #40;not --prompt -#41;; each file checked and prepared #40;decoded once#41; before any session or request; bad image exits 2&lt;br/&gt;&lt;small&gt;cmd/gohome.checkImageFlags&lt;/small&gt;&quot;]
   hl_image_jsonl[&quot;user_message images field: each file checked and prepared #40;decoded once#41;; a bad one skips the message with a warning&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.userInput&lt;/small&gt;&quot;]
   hl_exit[&quot;Exit code: interrupted, error, some calls refused, or ok&lt;br/&gt;&lt;small&gt;cmd/gohome.headlessExitCode&lt;/small&gt;&quot;]
@@ -1241,6 +1253,18 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_denied__to &quot;#area-guard&quot;
   class g_denied__to ext
   hl_ask --&gt;|deny_stop| g_denied__to
+  x_question__from[&quot;Tools: question: 1 to 4 questions, each with up to 6 options or text only; input that breaks a rule is an error result and shows no prompt; one result line per question -#gt;&quot;]
+  click x_question__from &quot;#area-tools&quot;
+  class x_question__from ext
+  x_question__from --&gt;|headless| hl_question
+  d_result__to[&quot;-#gt; Tool dispatch: Record the result and its images: save it, emit tool_result&quot;]
+  click d_result__to &quot;#area-tool_dispatch&quot;
+  class d_result__to ext
+  hl_question --&gt;|answers| d_result__to
+  d_question_stop__to[&quot;-#gt; Tool dispatch: User dismissed the question #40;tools.ErrStopRun#41;: handled as a plain deny, the run ends after this message; in a subagent only the child stops&quot;]
+  click d_question_stop__to &quot;#area-tool_dispatch&quot;
+  class d_question_stop__to ext
+  hl_question --&gt;|deny_stop| d_question_stop__to
   hl_single --&gt;|run done| hl_exit
   hl_jsonl --&gt;|EOF or exit| hl_exit
 </pre></section>
