@@ -225,7 +225,7 @@ func TestSnapshots(t *testing.T) {
 		{"question_text", 80, 24, "main", fcQuestions, []tea.Msg{fcRunes("1"), fcRunes("1"), fcRunes("2"), fcKeyEnter, fcRunes("user_sessions")}},
 		{"question_review", 80, 24, "main", fcQuestions, []tea.Msg{fcRunes("1"), fcRunes("1"), fcRunes("2"), fcKeyEnter, fcKeyEnter}},
 		{"question_narrow", 40, 24, "main", fcQuestions, nil},
-		{"question_short", 80, 11, "main", fcQuestions[1:2], []tea.Msg{fcRunes("3")}},
+		{"question_short", 80, 9, "main", fcQuestions[1:2], []tea.Msg{fcRunes("3")}},
 		{"question_subagent", 80, 24, "sub-1", fcQuestions[:1], nil},
 	} {
 		snap(c.name, func(t *testing.T) *tui.Model { return fcQuestion(c.sid, c.qs, c.keys...)(sizedModel(c.w, c.h)) })

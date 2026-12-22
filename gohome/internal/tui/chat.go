@@ -716,7 +716,7 @@ func rawToolArg(toolName, inputJSON string) (arg string, fallback bool) {
 		case err != nil:
 			return inputJSON, true
 		case len(qs) == 1:
-			return qs[0].Question, false
+			return strings.Join(strings.Fields(qs[0].Question), " "), false
 		}
 		return fmt.Sprintf("%d questions", len(qs)), false
 	case "shell":

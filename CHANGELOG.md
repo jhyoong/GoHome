@@ -13,6 +13,7 @@
 ### Fixed
 
 - **Prompt hidden by an overlay** -- An approval that arrived while the help or `/tokens` overlay was open was not shown, but its keys worked. The prompt now shows over the overlay, which returns after the answer.
+- **Prompt pushed off a short screen** -- Pending and queued messages above an open approval could push its last lines off the screen. The prompt now gets the lines that are left, and hides what is above it when there are too few.
 
 ## v1.0.0-dev5
 

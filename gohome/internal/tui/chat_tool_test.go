@@ -247,6 +247,10 @@ func TestQuestionEntry(t *testing.T) {
 		t.Errorf("the answer is cut:\n%s", text)
 	}
 
+	broken := `{"questions":[{"label":"DB","question":"Which database?\nPick one."}]}`
+	if lines = stripAll(renderOne(entry(broken, "DB: x"), 80)); lines[0] != "  ● question Which database? Pick one." {
+		t.Errorf("line break: header = %q", lines[0])
+	}
 	if lines = stripAll(renderOne(entry(`{"questions":"x"}`, "question: bad"), 80)); lines[0] != `  ● question {"questions":"x"}` {
 		t.Errorf("invalid input: header = %q", lines[0])
 	}

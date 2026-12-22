@@ -220,3 +220,48 @@ func TestFrontendAskUser(t *testing.T) {
 	case <-time.After(50 * time.Millisecond):
 	}
 }
+
+// TestPrompt_FitsWithPendingMessages checks that messages waiting above an
+// open prompt never push its marked row or key line off the screen.
+func TestPrompt_FitsWithPendingMessages(t *testing.T) {
+	six := tools.Question{Label: "A", Question: strings.Repeat("a long question ", 9)}
+	for _, l := range []string{"one", "two", "three", "four", "five", "six"} {
+		six.Options = append(six.Options, tools.QuestionOption{Label: l})
+	}
+	for _, h := range []int{12, 16, 24} {
+		for _, queued := range []int{0, 1, 3, 12} {
+			setup := func() *Model {
+				m := sizedModel(80, h)
+				m.sessions["main"].PendingSteer = "a pending message"
+				for range queued {
+					m.pendingMessages = append(m.pendingMessages, "a queued message")
+				}
+				m.statusMsg = "a status"
+				return m
+			}
+			check := func(kind string, m *Model, want ...string) {
+				t.Helper()
+				v := viewText(m)
+				if n := strings.Count(v, "\n") + 1; n > h {
+					t.Errorf("%s, height %d, %d queued: the frame has %d lines", kind, h, queued, n)
+				}
+				for _, w := range want {
+					if !strings.Contains(v, w) {
+						t.Errorf("%s, height %d, %d queued: %q is not shown:\n%s", kind, h, queued, w, v)
+					}
+				}
+			}
+
+			m := setup()
+			sendQuestion(m, "main", six)
+			for range 5 {
+				pressKey(m, qKeys["down"])
+			}
+			check("question", m, "> [6] six", "Esc: stop the run")
+
+			m = setup()
+			sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: jsonInput("command", "ls")})
+			check("approval", m, "> [1] Allow once", "Esc: deny and stop")
+		}
+	}
+}

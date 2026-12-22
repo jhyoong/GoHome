@@ -813,7 +813,13 @@ func (m *Model) render() string {
 	if m.statusMsg != "" {
 		below = append(below, m.statusMsg)
 	}
-	below = append(below, m.renderInputRegion())
+	// A prompt gets the lines that are left, less one for the chat. When too
+	// few are left, it goes before the lines above it.
+	free := m.winH - countLines(sections) - statusHeight - 1
+	if m.promptOpen() && free-countLines(below) < minPromptHeight {
+		below = nil
+	}
+	below = append(below, m.renderInputRegion(max(free-countLines(below), 1)))
 
 	// Chat area: the usual height, capped so the frame fits the window.
 	// The status bar is always one line (statusHeight) and is rendered after
@@ -832,7 +838,11 @@ func (m *Model) render() string {
 	return strings.Join(sections, "\n")
 }
 
-// approvalMaxHeight is the line budget for the approval or question box. It is 0 (no
+// minPromptHeight is the room an approval or question box needs to be usable:
+// the options, the key line, the border and a line or two of text.
+const minPromptHeight = 12
+
+// approvalMaxHeight is the line budget for the settings editor. It is 0 (no
 // limit) only while the terminal height is unknown.
 func (m *Model) approvalMaxHeight() int {
 	if m.winH <= 0 {
@@ -842,13 +852,17 @@ func (m *Model) approvalMaxHeight() int {
 }
 
 // renderInputRegion renders the swappable input slot: approval or question,
-// modal, completed label, or the editor.
-func (m *Model) renderInputRegion() string {
+// modal, completed label, or the editor. promptHeight is the most lines a
+// prompt may use.
+func (m *Model) renderInputRegion(promptHeight int) string {
+	if m.winH <= 0 {
+		promptHeight = 0 // the terminal height is not known: no limit
+	}
 	if m.activeApproval != nil {
-		return renderApprovalOverlay(m.activeApproval, m.winW, m.approvalMaxHeight(), m.focused)
+		return renderApprovalOverlay(m.activeApproval, m.winW, promptHeight, m.focused)
 	}
 	if m.activeQuestion != nil {
-		return m.activeQuestion.render(m.winW, m.approvalMaxHeight(), m.focused)
+		return m.activeQuestion.render(m.winW, promptHeight, m.focused)
 	}
 	if m.activeModal != nil {
 		return strings.Join(m.activeModal.Render(m.winW), "\n")
