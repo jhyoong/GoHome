@@ -223,6 +223,10 @@ var fcQuestions = []tools.Question{
 	{Label: "Table name", Question: "What should the sessions table be called?"},
 }
 
+// fcQuestionEntry is the chat entry of a finished call with three questions.
+var fcQuestionEntry = gTool("question", `{"questions":[{"label":"Database","question":"Which database should the cache use?"},{"label":"Auth","question":"Which login methods should it support?"},{"label":"Table name","question":"What should the sessions table be called?"}]}`,
+	"Database: SQLite\nAuth: Password, OAuth\nTable name: (no answer: use your own judgement)", "success", 0)
+
 // fcQuestion shows qs as a question call of session sid, then sends more.
 func fcQuestion(sid string, qs []tools.Question, more ...tea.Msg) func(*tui.Model) *tui.Model {
 	return func(m *tui.Model) *tui.Model {

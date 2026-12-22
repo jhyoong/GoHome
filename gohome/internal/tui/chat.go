@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 	"github.com/jhyoong/GoHome/gohome/internal/tui/style"
 	"github.com/rivo/uniseg"
 )
@@ -479,7 +480,15 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 	var body []string
 	add := func(s string) { body = append(body, s) }
 	trimmed := strings.TrimSpace(e.ToolResult)
-	if !e.Expanded {
+	// The answers to a question are always shown in full.
+	full := e.ToolName == "question"
+	if !e.Expanded && full {
+		if trimmed != "" {
+			for _, l := range wrapKeepIndent(trimmed, bodyW) {
+				add(text(l))
+			}
+		}
+	} else if !e.Expanded {
 		if pv := previewLines(e.ToolResult, maxPreviewLines); len(pv) > 0 {
 			for _, pl := range pv {
 				for _, wl := range wrapKeepIndent(pl, bodyW) {
@@ -512,7 +521,7 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 		add(tlTheme.PendingText.Render("running"))
 	case e.Expanded:
 		add(tlTheme.Hint.Render("enter to collapse"))
-	case trimmed != "" && total > maxPreviewLines:
+	case !full && trimmed != "" && total > maxPreviewLines:
 		add(tlTheme.Hint.Render(fmt.Sprintf("+%d earlier lines (enter to expand)", total-maxPreviewLines)))
 	}
 
@@ -674,7 +683,8 @@ func formatTurnStats(s *TurnStatsData) string {
 // extractToolArg parses the JSON input for a tool call and returns the most
 // relevant argument for display, with control characters removed. Known
 // fields: "command" (shell), "path" (read/write/edit), "task" (subagent),
-// "query" (web_search), "url" (web_fetch). Falls back to shortSummary on
+// "query" (web_search), "url" (web_fetch). For question it is the question, or
+// how many there are. Falls back to shortSummary on
 // parse failure or unknown tools.
 func extractToolArg(toolName, inputJSON string) string {
 	// JSON escapes such as \u001b decode to real control characters, so the
@@ -700,6 +710,15 @@ func rawToolArg(toolName, inputJSON string) (arg string, fallback bool) {
 
 	var key string
 	switch toolName {
+	case "question":
+		qs, err := tools.ParseQuestions(json.RawMessage(inputJSON))
+		switch {
+		case err != nil:
+			return inputJSON, true
+		case len(qs) == 1:
+			return qs[0].Question, false
+		}
+		return fmt.Sprintf("%d questions", len(qs)), false
 	case "shell":
 		key = "command"
 	case "read", "write", "edit":

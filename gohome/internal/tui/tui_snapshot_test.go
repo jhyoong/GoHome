@@ -231,6 +231,12 @@ func TestSnapshots(t *testing.T) {
 		snap(c.name, func(t *testing.T) *tui.Model { return fcQuestion(c.sid, c.qs, c.keys...)(sizedModel(c.w, c.h)) })
 	}
 
+	snap("question_entry", func(t *testing.T) *tui.Model {
+		m := newSized()
+		m.AddTimelineEntry("main", fcQuestionEntry)
+		return m
+	})
+
 	snap("with_subagent_strip", func(t *testing.T) *tui.Model {
 		return sendEv(newSized(), "sub1", agent.Event{Kind: agent.EventSessionStarted})
 	})

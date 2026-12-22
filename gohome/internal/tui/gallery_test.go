@@ -127,6 +127,7 @@ func galleryStates() []galleryState {
 		{name: "selected tool, expanded", entries: []tui.TimelineEntry{user, intro, shellExp, reply}, sel: 2},
 		{name: "question prompt, several questions", entries: []tui.TimelineEntry{user, intro}, sel: -1,
 			build: fcQuestion("main", fcQuestions, fcRunes("1"), fcRunes("1"), fcRunes("2"))},
+		{name: "answered questions", entries: []tui.TimelineEntry{user, fcQuestionEntry, reply}, sel: -1},
 		{name: "long session", entries: long, height: 40, sel: -1},
 	}
 }
