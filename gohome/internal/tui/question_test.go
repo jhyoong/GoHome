@@ -308,3 +308,20 @@ func TestQuestionRender_Fits(t *testing.T) {
 		t.Error("PgUp was handled although everything fits")
 	}
 }
+
+// TestQuestionRender_NoScrollHintWhenItFits checks that dropping the blank
+// lines is enough on a slightly short screen: nothing is hidden, so there is
+// no scroll hint.
+func TestQuestionRender_NoScrollHintWhenItFits(t *testing.T) {
+	full := len(strings.Split(newQ(qAuth, qTable).render(80, 0, "main"), "\n"))
+	for h := full; h >= full-2; h-- {
+		q := newQ(qAuth, qTable)
+		s := StripAnsi(q.render(80, h, "main"))
+		if n := len(strings.Split(s, "\n")); n > h || strings.Contains(s, "PgUp") || q.scrollMax != 0 {
+			t.Errorf("height %d: %d lines, scrollMax %d:\n%s", h, n, q.scrollMax, s)
+		}
+	}
+	if s := newQ(qAuth, qTable).render(80, full-3, "main"); !strings.Contains(s, "PgUp") {
+		t.Errorf("height %d: no scroll hint:\n%s", full-3, StripAnsi(s))
+	}
+}

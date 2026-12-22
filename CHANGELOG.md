@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **`question` tool** -- The model can ask you 1 to 4 questions during a run and continue with the answers. Each question is pick one, pick any or text only, and you can always type your own answer. Several questions show as tabs with a review before sending. Subagents can ask too. Available in the TUI and with `--prompt - --approve=ask` (`question_request` and `question_response` lines) (ADR-030).
+
+### Changed
+
+- **Queue notice** -- Approvals and questions share one queue, so the notice now says `N more prompt(s) queued`.
+
+### Fixed
+
+- **Prompt hidden by an overlay** -- An approval that arrived while the help or `/tokens` overlay was open was not shown, but its keys worked. The prompt now shows over the overlay, which returns after the answer.
+
 ## v1.0.0-dev5
 
 Fifth 1.0 development release. Covers #100 and #101: Agent Skills loaded from `.agents/skills`, a cancelled run kept in the history, fixes for the "Agent and subagents" follow-ups, and stream translators run as iterators.

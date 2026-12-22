@@ -54,9 +54,11 @@ func (q *questionPrompt) render(width, maxHeight int, focusedSessionID string) s
 	q.scrollMax = 0
 	border := approvalBoxStyle.GetVerticalBorderSize()
 	if maxHeight > 0 && border+len(head)+len(body)+len(tail) > maxHeight {
-		// Too tall: drop the blank lines around the body, and keep one line
-		// for the position.
+		// Too tall: drop the blank lines around the body first.
 		head, tail = head[:min(len(head), 1)], tail[1:]
+	}
+	if maxHeight > 0 && border+len(head)+len(body)+len(tail) > maxHeight {
+		// Still too tall: show a window, with one line for the position.
 		win := max(maxHeight-border-len(head)-len(tail)-1, 1)
 		q.scrollMax, q.scrollWin = max(len(body)-win, 0), win
 		if q.follow {

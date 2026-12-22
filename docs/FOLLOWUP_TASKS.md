@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 76).
+Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 77).
 
 The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. The items fixed on branch fix/followup-tasks (#96) were removed on 2026-12-12; line numbers now refer to that branch after its last merge (c64b9fa plus the final fix wave). Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
 
@@ -48,6 +48,8 @@ Items 66 and 69 to 72 (all of the "Agent and subagents" section at the time) wer
 64. **Two small issues seen in the 2026-12-12 live test.** Not compared with `main` (`docs/reviews/2026-12-12-followup-tasks-live-test.md`).
     - After compaction the status bar keeps the old token usage until the next request.
     - A new whitelist file written by "Allow always" contains `"tools": null`.
+
+76. **A prompt can be answered by keys meant for the editor.** An approval or question prompt takes the keys as soon as it shows. A user who is typing at that moment can answer it by accident: Enter picks the first row, and a digit picks a row (`tui/model_keys.go`, `handleKeyMsg`). Seen as a risk in the design of the `question` tool (ADR-030), and older for approvals. Option: ignore keys for a short time after a prompt opens, for both kinds.
 
 ## Structure and CI
 
