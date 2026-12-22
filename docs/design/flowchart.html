@@ -45,8 +45,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   area_user_input --&gt; area_agent_loop
   area_user_input --&gt; area_subagents
   area_user_input --&gt; area_tui_approval
-  area_user_input --&gt; area_guard
   area_user_input --&gt; area_session_state
+  area_user_input --&gt; area_guard
   area_agent_loop --&gt; area_tool_dispatch
   area_tool_dispatch --&gt; area_guard
   area_guard --&gt; area_tool_dispatch
@@ -194,9 +194,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_tokens[&quot;/tokens: token usage overlay&lt;br/&gt;&lt;small&gt;internal/tui.NewTokensOverlay&lt;/small&gt;&quot;]
   click ui_tokens &quot;#screen-ui_tokens&quot;
   class ui_tokens hasScreen
-  ui_config[&quot;/config: settings overlay showing where each value comes from&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.openConfigOverlayWith&lt;/small&gt;&quot;]
+  ui_config[&quot;/config: settings editor, one file at a time; grey = not set in this file&lt;br/&gt;&lt;small&gt;internal/tui.NewSettingsEditor&lt;/small&gt;&quot;]
   click ui_config &quot;#screen-ui_config&quot;
   class ui_config hasScreen
+  ui_config_check[&quot;Edit a field: checked as you type; an invalid value cannot be accepted&lt;br/&gt;&lt;small&gt;internal/config.#40;Field#41;.Parse&lt;/small&gt;&quot;]
+  ui_config_save[&quot;Save: both files checked together, and the global file alone; nothing written if they would not load&lt;br/&gt;&lt;small&gt;internal/config.CheckObjects&lt;/small&gt;&quot;]
   ui_systemprompt[&quot;/systemprompt: the system prompt sections, each marked default, custom or removed&lt;br/&gt;&lt;small&gt;internal/tui.NewTextOverlay&lt;/small&gt;&quot;]
   click ui_systemprompt &quot;#screen-ui_systemprompt&quot;
   class ui_systemprompt hasScreen
@@ -271,6 +273,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_slash --&gt; ui_help
   ui_slash --&gt; ui_tokens
   ui_slash --&gt; ui_config
+  ui_config --&gt; ui_config_check
+  ui_config --&gt; ui_config_save
+  ss_reload__to[&quot;-#gt; Session state: Reload after save: live settings apply, active model client rebuilt if changed, restart-only changes listed in a notice&quot;]
+  click ss_reload__to &quot;#area-session_state&quot;
+  class ss_reload__to ext
+  ui_config_save --&gt; ss_reload__to
   ui_slash --&gt; ui_model
   ui_slash --&gt; ui_resume
   ui_slash --&gt; ui_new
@@ -1089,6 +1097,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ss_write_fail[&quot;Write failed: 'session not saved' notice, once per session&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*inputLoop#41;.run&lt;/small&gt;&quot;]
   ss_list[&quot;List sessions for this directory #40;subagents hidden#41;&lt;br/&gt;&lt;small&gt;internal/session.List&lt;/small&gt;&quot;]
   ss_load[&quot;Load: replay the JSONL into history; the last tool result restores the shell folder&lt;br/&gt;&lt;small&gt;internal/session.Load&lt;/small&gt;&quot;]
+  ss_reload[&quot;Reload after save: live settings apply, active model client rebuilt if changed, restart-only changes listed in a notice&lt;br/&gt;&lt;small&gt;cmd/gohome.reloadSettings&lt;/small&gt;&quot;]
   ss_model[&quot;Model switch: new client and settings for the next turn&lt;br/&gt;&lt;small&gt;cmd/gohome.applyModelConfig&lt;/small&gt;&quot;]
   st_resume__from[&quot;Startup: --resume: newest session for this directory #40;a new one if there are none#41;; --session #lt;id or file name#gt;: that session; a session that cannot be loaded exits with an error -#gt;&quot;]
   click st_resume__from &quot;#area-startup&quot;
@@ -1102,6 +1111,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click st_loop__from &quot;#area-startup&quot;
   class st_loop__from ext
   st_loop__from --&gt;|after run| ss_pending
+  ui_config_save__from[&quot;User input: Save: both files checked together, and the global file alone; nothing written if they would not load -#gt;&quot;]
+  click ui_config_save__from &quot;#area-user_input&quot;
+  class ui_config_save__from ext
+  ui_config_save__from --&gt; ss_reload
   ui_resume__from[&quot;User input: /resume: session browser #40;refused while running#41;; can delete sessions -#gt;&quot;]
   click ui_resume__from &quot;#area-user_input&quot;
   class ui_resume__from ext
@@ -1323,41 +1336,45 @@ Esc to close · Press down for more
   Total           0 / 128000 (0%)
   Esc to close
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-ui_config"><h2>/config: settings overlay showing where each value comes from</h2>
-<p>User input · <code>internal/tui.(*Model).openConfigOverlayWith</code> · <a href="#area-user_input">back to User input</a></p>
-<pre class="term" style="width:80ch">Configuration
-----------------------------------------
-
-Model Configs:
-  local [project]
-    wire: openai  model: qwen3-coder
-    baseURL: http://192.168.1.20:8000/v1
-    apiKey: none (no auth header)
-  sonnet [global]
-    wire: anthropic  model: claude-sonnet-5-5
-    baseURL: http://192.168.1.20:8080
-    apiKey: none (no auth header)
-
-Settings:
-  defaultModel         sonnet       [global]
-  shellTimeoutMs       0            [default]
-  maxShellTimeoutMs    0            [default]
-  shellAllowCdOutsideProject false        [default]
-  contextWarnPct       0            [default]
-  contextCritPct       0            [default]
-  renderThrottleMs     0            [default]
-  systemPrompt         (defaults)   [default]
-  retry                exponential, 3 retries, 250ms-30000ms [default]
-  maxClassifierRetries 1            [default]
-  autoMode.maxTokens   512          [default]
-  autoMode.timeoutMs   30000        [default]
-
-Actions:
-
-&gt; <span style="color:#1a1b1e;background:#d4d4d4"> </span>
-<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f">  Edit global config                                    ~/.gohome/settings.json</span>
-   Edit project config                                   ./.gohome/settings.json
-   Run setup wizard                                      guided first-time setup
+<section id="screen-ui_config"><h2>/config: settings editor, one file at a time; grey = not set in this file</h2>
+<p>User input · <code>internal/tui.NewSettingsEditor</code> · <a href="#area-user_input">back to User input</a></p>
+<pre class="term" style="width:80ch">Configuration   <span style="color:#1a1b1e;background:#d4d4d4">[ Global ]</span>   Project                     ~/.gohome/settings.json
+────────────────────────────────────────────────────────────────────────────────
+  MODELS
+ ▸ local                openai · qwen3-coder
+   sonnet               anthropic · claude-sonnet-5-5 ★ default
+   + Add model config
+  GENERAL
+   defaultModel                   sonnet
+<span style="color:#666666">   cacheSudoPassword              off                           (default)</span>
+  SHELL                                                                        ⟳
+<span style="color:#666666">   shellTimeoutMs                 120000                        (default)      ⟳</span>
+<span style="color:#666666">   maxShellTimeoutMs              600000                        (default)      ⟳</span>
+<span style="color:#666666">   shellAllowCdOutsideProject     off                           (default)      ⟳</span>
+  CONTEXT
+<span style="color:#666666">   contextWarnPct                 0.80                          (default)</span>
+<span style="color:#666666">   contextCritPct                 0.95                          (default)</span>
+<span style="color:#666666">   renderThrottleMs               16                            (default)</span>
+  COMPACTION                                                                   ⟳
+<span style="color:#666666">   autoCompact                    on                            (default)      ⟳</span>
+<span style="color:#666666">   autoCompactMode                percentage                    (default)      ⟳</span>
+<span style="color:#666666">   autoCompactPct                 0.80                          (default)      ⟳</span>
+<span style="color:#666666">   autoCompactLeftover            —  only used in leftover mode (default)      ⟳</span>
+<span style="color:#666666">   autoCompactPrompt              default                       (default)      ⟳</span>
+  RETRY
+<span style="color:#666666">   retry.mode                     exponential                   (default)</span>
+<span style="color:#666666">   retry.maxRetries               3                             (default)</span>
+<span style="color:#666666">   retry.baseMs                   250                           (default)</span>
+<span style="color:#666666">   retry.maxDelayMs               30000                         (default)</span>
+  AUTO MODE                                                                    ⟳
+<span style="color:#666666">   autoMode.model                 active model                  (default)      ⟳</span>
+<span style="color:#666666">   autoMode.maxClassifierRetries  1                             (default)      ⟳</span>
+<span style="color:#666666">   autoMode.maxTokens             512                           (default)      ⟳</span>
+<span style="color:#666666">   autoMode.timeoutMs             30000                         (default)      ⟳</span>
+  WEB SEARCH                                                                   ⟳
+────────────────────────────────────────────────────────────────────────────────
+<span style="font-weight:bold">↑↓</span> <span style="opacity:0.6">move</span> │ <span style="font-weight:bold">Tab</span> <span style="opacity:0.6">switch file</span> │ <span style="font-weight:bold">Enter</span> <span style="opacity:0.6">edit</span> │ <span style="font-weight:bold">Del</span> <span style="opacity:0.6">unset</span> │ <span style="font-weight:bold">Ctrl+S</span> <span style="opacity:0.6">save</span> │ <span style="font-weight:bold">Esc</span> <span style="opacity:0.6">close</span>
+<span style="opacity:0.6">⟳ applies after restart</span> │ <span style="opacity:0.6">grey = not set in this file</span> │ <span style="opacity:0.6">● unsaved</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_systemprompt"><h2>/systemprompt: the system prompt sections, each marked default, custom or removed</h2>
 <p>User input · <code>internal/tui.NewTextOverlay</code> · <a href="#area-user_input">back to User input</a></p>

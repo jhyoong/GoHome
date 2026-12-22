@@ -1,0 +1,22 @@
+Configuration › Global › Models › claude                 ~/.gohome/settings.json
+────────────────────────────────────────────────────────────────────────────────
+  CONNECTION
+ ▸ wire                           anthropic
+   baseURL                        https://api.anthropic.com
+[m   apiKey                                                       (default)[m
+[m   apiKeyEnv                                                    (default)[m
+   modelName                      claude-sonnet-5-5
+   contextWindow                  200000
+  OUTPUT
+[m   maxTokens                      16384                         (default)[m
+  THINKING
+[m   thinking                       adaptive                      (default)[m
+[m   thinkingBudget                 —  only used when thinking i… (default)[m
+[m   reasoningEffort                none                          (default)[m
+  ADVANCED
+[m   promptCache                    off                           (default)[m
+[m   headers                        none                          (default)[m
+────────────────────────────────────────────────────────────────────────────────
+[1m↑↓[m [2mmove[m │ [1mEnter[m [2medit[m │ [1mDel[m [2munset[m │ [1mn[m [2mrename[m │ [1mx[m [2mdelete config[m │ [1mEsc[m [2mback[m
+[2m⟳ applies after restart[m │ [2mgrey = not set in this file[m │ [2m● unsaved[m
+[mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

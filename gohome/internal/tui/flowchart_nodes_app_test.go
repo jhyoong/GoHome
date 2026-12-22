@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -40,10 +41,11 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			{ID: "20261201-091000-c3d4", Title: "add a /tokens overlay", StartedAt: now.Add(-84 * time.Hour), LastActive: now.Add(-84 * time.Hour)},
 		}
 	}
-	annotated := config.AnnotatedSettings{
-		Settings: fcSettings, GlobalPath: "~/.gohome/settings.json", ProjectPath: "./.gohome/settings.json",
-		Sources:      map[string]config.Source{"defaultModel": config.SourceGlobal},
-		ModelSources: map[string]config.Source{"sonnet": config.SourceGlobal, "local": config.SourceProject},
+	configFiles := func() tui.ConfigFiles {
+		data, _ := json.Marshal(fcSettings)
+		var global map[string]json.RawMessage
+		_ = json.Unmarshal(data, &global)
+		return tui.ConfigFiles{GlobalPath: "~/.gohome/settings.json", ProjectPath: "./.gohome/settings.json", Global: global, Project: map[string]json.RawMessage{}}
 	}
 
 	nodes := []fcNode{
@@ -119,10 +121,12 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "Keyboard shortcuts", Height: 40, Build: slashScreen("/help", nil)}},
 		{ID: "ui_tokens", Area: "user_input", Label: "/tokens: token usage overlay", Anchor: "internal/tui.NewTokensOverlay", Covers: []string{"slash:/tokens"},
 			Screen: &fcScreen{Marker: "Token usage", Build: slashScreen("/tokens", nil)}},
-		{ID: "ui_config", Area: "user_input", Label: "/config: settings overlay showing where each value comes from", Anchor: "internal/tui.(*Model).openConfigOverlayWith", Covers: []string{"slash:/config"},
+		{ID: "ui_config", Area: "user_input", Label: "/config: settings editor, one file at a time; grey = not set in this file", Anchor: "internal/tui.NewSettingsEditor", Covers: []string{"slash:/config"},
 			Screen: &fcScreen{Marker: "qwen3-coder", Height: 40, Build: slashScreen("/config", func(m *tui.Model) {
-				m.SetSlashCallbacks(tui.SlashCallbacks{OpenConfig: func() (config.AnnotatedSettings, error) { return annotated, nil }})
+				m.SetSlashCallbacks(tui.SlashCallbacks{OpenConfig: func() (tui.ConfigFiles, error) { return configFiles(), nil }})
 			})}},
+		{ID: "ui_config_check", Area: "user_input", Label: "Edit a field: checked as you type; an invalid value cannot be accepted", Anchor: "internal/config.(Field).Parse"},
+		{ID: "ui_config_save", Area: "user_input", Label: "Save: both files checked together, and the global file alone; nothing written if they would not load", Anchor: "internal/config.CheckObjects"},
 		{ID: "ui_systemprompt", Area: "user_input", Label: "/systemprompt: the system prompt sections, each marked default, custom or removed", Anchor: "internal/tui.NewTextOverlay", Covers: []string{"slash:/systemprompt"},
 			Screen: &fcScreen{Marker: "[identity: default]", Height: 40, Build: slashScreen("/systemprompt", func(m *tui.Model) {
 				m.SetSlashCallbacks(tui.SlashCallbacks{SystemPrompt: func() string {
@@ -165,6 +169,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "ss_write_fail", Area: "session_state", Label: "Write failed: 'session not saved' notice, once per session", Anchor: "cmd/gohome.(*inputLoop).run"},
 		{ID: "ss_list", Area: "session_state", Label: "List sessions for this directory (subagents hidden)", Anchor: "internal/session.List"},
 		{ID: "ss_load", Area: "session_state", Label: "Load: replay the JSONL into history; the last tool result restores the shell folder", Anchor: "internal/session.Load"},
+		{ID: "ss_reload", Area: "session_state", Label: "Reload after save: live settings apply, active model client rebuilt if changed, restart-only changes listed in a notice", Anchor: "cmd/gohome.reloadSettings"},
 		{ID: "ss_model", Area: "session_state", Label: "Model switch: new client and settings for the next turn", Anchor: "cmd/gohome.applyModelConfig"},
 	}
 	edges := []fcEdge{
@@ -226,6 +231,9 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{"ui_slash", "ui_help", ""},
 		{"ui_slash", "ui_tokens", ""},
 		{"ui_slash", "ui_config", ""},
+		{"ui_config", "ui_config_check", ""},
+		{"ui_config", "ui_config_save", ""},
+		{"ui_config_save", "ss_reload", ""},
 		{"ui_slash", "ui_model", ""},
 		{"ui_slash", "ui_resume", ""},
 		{"ui_slash", "ui_new", ""},

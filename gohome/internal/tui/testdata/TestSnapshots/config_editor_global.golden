@@ -1,0 +1,22 @@
+Configuration   [7m[ Global ][m   Project                     ~/.gohome/settings.json
+────────────────────────────────────────────────────────────────────────────────
+  MODELS
+ ▸ claude               anthropic · claude-sonnet-5-5 ★ default
+   local-qwen           openai · qwen3-32b
+   + Add model config
+  GENERAL
+   defaultModel                   claude
+[m   cacheSudoPassword              off                           (default)[m
+  SHELL                                                                        ⟳
+[m   shellTimeoutMs                 120000                        (default)      ⟳[m
+[m   maxShellTimeoutMs              600000                        (default)      ⟳[m
+[m   shellAllowCdOutsideProject     off                           (default)      ⟳[m
+  CONTEXT
+[m   contextWarnPct                 0.80                          (default)[m
+   contextCritPct                 0.90
+[m   renderThrottleMs               16                            (default)[m
+  COMPACTION                                                                   ⟳
+────────────────────────────────────────────────────────────────────────────────
+[1m↑↓[m [2mmove[m │ [1mTab[m [2mswitch file[m │ [1mEnter[m [2medit[m │ [1mDel[m [2munset[m │ [1mCtrl+S[m [2msave[m │ [1mEsc[m [2mclose[m
+[2m⟳ applies after restart[m │ [2mgrey = not set in this file[m │ [2m● unsaved[m
+[mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

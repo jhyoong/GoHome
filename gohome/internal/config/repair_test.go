@@ -198,3 +198,42 @@ func TestMustMarshalKeepsHTMLCharacters(t *testing.T) {
 		t.Errorf("mustMarshal = %s, want the text kept as is", got)
 	}
 }
+
+func TestWriteObjectKeepsModeAndLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("modes and symlinks differ on Windows")
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target.json")
+	if err := os.WriteFile(target, []byte(`{}`), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "settings.json")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteObject(link, obj(t, `{"a": 1}`)); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("link replaced: %v %v", fi, err)
+	}
+	fi, err := os.Stat(target)
+	if err != nil || fi.Mode().Perm() != 0o640 {
+		t.Fatalf("mode = %v, %v", fi.Mode(), err)
+	}
+	if got, _ := ReadObject(target); string(got["a"]) != "1" {
+		t.Errorf("content = %v", got)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 2 {
+		t.Errorf("temp file left: %v", entries)
+	}
+	n := filepath.Join(dir, "new", "s.json")
+	if err := WriteObject(n, obj(t, `{}`)); err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Stat(n); fi.Mode().Perm() != 0o600 {
+		t.Errorf("new file mode = %v", fi.Mode())
+	}
+}

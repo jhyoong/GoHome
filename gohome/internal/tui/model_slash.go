@@ -280,18 +280,16 @@ func (m *Model) slashMouse() {
 	m.statusMsg = "Mouse tracking OFF (native text selection, no mouse scroll)"
 }
 
-// slashConfig opens the settings overlay.
+// slashConfig opens the settings editor.
 func (m *Model) slashConfig() {
 	if m.slashCB.OpenConfig == nil {
 		m.statusMsg = "/config: not configured"
 		return
 	}
-	ann, err := m.slashCB.OpenConfig()
-	if err != nil {
+	if err := m.openSettingsEditor(tabGlobal); err != nil {
 		m.statusMsg = fmt.Sprintf("/config: %v", err)
 		return
 	}
-	m.openConfigOverlayWith(ann)
 	m.statusMsg = ""
 }
 

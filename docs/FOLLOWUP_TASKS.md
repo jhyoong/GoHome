@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 75).
+Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 76).
 
 The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. The items fixed on branch fix/followup-tasks (#96) were removed on 2026-12-12; line numbers now refer to that branch after its last merge (c64b9fa plus the final fix wave). Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
 
@@ -58,6 +58,8 @@ Items 66 and 69 to 72 (all of the "Agent and subagents" section at the time) wer
     - Update `docs/old/windows-defender.md` with the result.
 
     Related: 43.
+
+75. **ADR-004 still names `config.LoadAnnotated`, which is gone.** ADR-028 removed `LoadAnnotated` and the read-only `/config` overlay. ADR-004 still says "`Load` and `LoadAnnotated` repeated the merge rules" and "`LoadAnnotated` reports a key as coming from the project when the project file sets it, else from the global file, else from the default". The settings editor now shows the source of a value instead: a grey row shows `(global)` or `(default)`. An edit to ADR-004 was made and then reverted on branch feature/modelconfig-ui-upgrade, because the ADR file says not to edit an accepted record. To do: decide whether to mark ADR-004 as amended by ADR-028 or leave it as history.
 
 ## Testing gaps
 

@@ -1,0 +1,14 @@
+Configuration › Save changes
+────────────────────────────────────────────────────────────────────────────────
+  Global  ~/.gohome/settings.json
+    cacheSudoPassword  (unset) → on
+    shellTimeoutMs  (unset) → 30000
+
+  Applies now: cacheSudoPassword
+  After restart: shellTimeoutMs
+
+  [7m[ Save ][m   Discard changes     Keep editing
+────────────────────────────────────────────────────────────────────────────────
+[1m←→[m [2mchoose[m │ [1mEnter[m [2mconfirm[m │ [1mEsc[m [2mkeep editing[m
+[2m⟳ applies after restart[m │ [2mgrey = not set in this file[m │ [2m● unsaved[m
+[mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

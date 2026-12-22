@@ -37,18 +37,48 @@ func ReadObject(path string) (map[string]json.RawMessage, error) {
 	return obj, nil
 }
 
-// WriteObject writes obj to path as indented JSON. New files and folders
-// are owner-only, since the file may hold a literal API key. Existing ones
-// keep their mode.
+// WriteObject writes obj to path as indented JSON, through a temp file in
+// the same folder and a rename, so a crash never leaves a partly written
+// file. New files and folders are owner-only, since the file may hold a
+// literal API key. An existing file keeps its mode, and a symlink stays a
+// link to the replaced file.
 func WriteObject(path string, obj map[string]json.RawMessage) error {
 	data, err := MarshalNoEscape(obj)
 	if err != nil {
 		return err
 	}
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0o600)
+	mode := os.FileMode(0o600)
+	if info, err := os.Stat(path); err == nil {
+		mode = info.Mode().Perm()
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Chmod(mode)
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+	}
+	return err
 }
 
 // MarshalNoEscape encodes v as indented JSON without HTML escaping, so "&"
@@ -104,7 +134,7 @@ func Backup(path string, now time.Time) (string, error) {
 // the result and the dotted paths of the keys that ok rejected.
 func CarryOver(base, old map[string]json.RawMessage, skip func(path []string) bool,
 	ok func(map[string]json.RawMessage) error) (map[string]json.RawMessage, []string) {
-	root := cloneObject(base)
+	root := CloneObject(base)
 	var dropped []string
 	carryInto(root, old, nil, root, skip, ok, &dropped)
 	return root, dropped
@@ -184,7 +214,9 @@ func setPath(root map[string]json.RawMessage, path []string, obj map[string]json
 	}
 }
 
-func cloneObject(m map[string]json.RawMessage) map[string]json.RawMessage {
+// CloneObject returns a copy of m. The raw values are shared, which is safe
+// because they are never changed in place.
+func CloneObject(m map[string]json.RawMessage) map[string]json.RawMessage {
 	out := make(map[string]json.RawMessage, len(m))
 	maps.Copy(out, m)
 	return out

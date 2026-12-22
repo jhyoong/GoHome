@@ -291,6 +291,68 @@ func TestSnapshots(t *testing.T) {
 		return apply(apply(m, tuitest.Text("/systemprompt")), tea.KeyPressMsg{Code: tea.KeyEnter})
 	})
 
+	// The settings editor (/config). The files are the spec mockups.
+	configEditor := func(t *testing.T, project string) *tui.Model {
+		raw := func(s string) map[string]json.RawMessage {
+			var o map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(s), &o); err != nil {
+				t.Fatal(err)
+			}
+			return o
+		}
+		files := tui.ConfigFiles{
+			GlobalPath: "~/.gohome/settings.json", ProjectPath: "./.gohome/settings.json",
+			Global: raw(`{"defaultModel":"claude","contextCritPct":0.90,"modelConfig":{
+				"claude":{"wire":"anthropic","baseURL":"https://api.anthropic.com","modelName":"claude-sonnet-5-5","contextWindow":200000},
+				"local-qwen":{"wire":"openai","baseURL":"http://localhost:8000/v1","modelName":"qwen3-32b","contextWindow":131072}}}`),
+			Project: raw(project),
+		}
+		m := newSized()
+		m.SetSlashCallbacks(tui.SlashCallbacks{OpenConfig: func() (tui.ConfigFiles, error) { return files, nil }})
+		return apply(apply(m, tuitest.Text("/config")), tea.KeyPressMsg{Code: tea.KeyEnter})
+	}
+	// moveTo presses Down until the selected row names the given label.
+	moveTo := func(t *testing.T, m *tui.Model, label string) *tui.Model {
+		for range 60 {
+			if strings.Contains(plainView(m), "▸ "+label) {
+				return m
+			}
+			m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
+		}
+		t.Fatalf("row %q not reached", label)
+		return m
+	}
+	snap("config_editor_global", func(t *testing.T) *tui.Model { return configEditor(t, `{}`) })
+	snap("config_editor_project", func(t *testing.T) *tui.Model {
+		m := configEditor(t, `{"shellTimeoutMs":60000,"modelConfig":{"local-qwen":{"contextWindow":65536}}}`)
+		return apply(m, tea.KeyPressMsg{Code: tea.KeyTab})
+	})
+	snap("config_editor_edit_error", func(t *testing.T) *tui.Model {
+		m := moveTo(t, configEditor(t, `{}`), "contextWarnPct")
+		m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		for range 4 {
+			m = apply(m, tea.KeyPressMsg{Code: tea.KeyBackspace})
+		}
+		return apply(m, tuitest.Text("0.95"))
+	})
+	snap("config_editor_model", func(t *testing.T) *tui.Model {
+		m := configEditor(t, `{}`)
+		m = moveTo(t, m, "claude")
+		return apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	})
+	snap("config_editor_save_dialog", func(t *testing.T) *tui.Model {
+		m := moveTo(t, configEditor(t, `{}`), "cacheSudoPassword")
+		m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter}) // toggle
+		m = moveTo(t, m, "shellTimeoutMs")
+		m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		for range 6 {
+			m = apply(m, tea.KeyPressMsg{Code: tea.KeyBackspace})
+		}
+		m = apply(m, tuitest.Text("30000"))
+		m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		return apply(m, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	})
+
 	snap("skills_overlay", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.SetSlashCallbacks(tui.SlashCallbacks{Skills: func() string { return fcSkillsView }})
