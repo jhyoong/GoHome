@@ -1,5 +1,6 @@
 Keyboard shortcuts
   Ctrl+C        Cancel turn / double-tap to quit
+  Esc           Put unsent messages back in the editor
   Esc Esc       Cancel the current run
   Ctrl+G        Open external editor
   Ctrl+P / N    Previous / next prompt from history
@@ -17,6 +18,5 @@ Keyboard shortcuts
   Ctrl+V/Alt+V  Paste image or copied files from clipboard
   Shift+Enter   Insert newline (Alt+Enter in every terminal)
   Tab           Autocomplete / confirm file search
-  Esc           Close overlay / dismiss file search
 Esc to close · Press down for more
 [mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

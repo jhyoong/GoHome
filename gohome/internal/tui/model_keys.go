@@ -16,6 +16,14 @@ import (
 // ends; until then it shows as pending below the chat, not in the chat.
 const steerPendingMsg = "Message pending: the model reads it after the current step"
 
+// unsentBackMsg and unsentBackSteerTakenMsg are the statuses shown when Esc
+// pulled unsent messages back (pullBackUnsent). The second one is for a
+// pending message that the agent had already read.
+const (
+	unsentBackMsg           = "Unsent messages are back in the editor"
+	unsentBackSteerTakenMsg = "Queued messages are back in the editor; the model already has the pending one"
+)
+
 // handleKeyMsg is the top-level key dispatch. It implements a priority cascade:
 // Ctrl+C, approval mode, activeModal, then normal editing/navigation keys.
 func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -69,6 +77,11 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.fileSearch.Hide()
 		return m, nil
 	}
+	// Esc puts unsent messages back first. It does not count towards a cancel.
+	if key == "esc" && m.spinner.Active() && m.pullBackUnsent() {
+		m.lastEsc = time.Time{}
+		return m, nil
+	}
 	if key == "esc" && m.spinner.Active() {
 		// Cancelling needs two presses within 500ms to avoid accidents.
 		now := time.Now()
@@ -118,6 +131,35 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		cmd = m.handleEditorKey(msg)
 	}
 	return m, cmd
+}
+
+// pullBackUnsent puts the messages the model has not read back into the
+// editor: the pending message of the focused view, then the queued ones. A
+// pending message the agent already took stays, it shows in the chat soon. It
+// reports whether anything was put back.
+func (m *Model) pullBackUnsent() bool {
+	var texts []string
+	status := unsentBackMsg
+	if sv := m.sessions[m.focused]; sv != nil && sv.PendingSteer != "" {
+		ch := m.steerCh
+		if sv.Depth > 0 {
+			ch = m.childSteerCh
+		}
+		if text := drainSteer(ch); text != "" {
+			texts = append(texts, text)
+			sv.PendingSteer = ""
+		} else {
+			status = unsentBackSteerTakenMsg
+		}
+	}
+	texts = append(texts, m.pendingMessages...)
+	if len(texts) == 0 {
+		return false
+	}
+	m.pendingMessages = m.pendingMessages[:0]
+	m.restoreToEditor(texts...)
+	m.statusMsg = status
+	return true
 }
 
 // removeLastQueued drops the newest queued message.

@@ -515,12 +515,14 @@ func (m *Model) takePendingSteer(sv *SessionView, ch chan string) {
 	m.statusMsg = "The model did not read your message; it is back in the editor"
 }
 
-// drainSteer takes a waiting message off the steer channel ch, if there is
-// one. A nil ch has nothing to take.
-func drainSteer(ch chan string) {
+// drainSteer takes a waiting message off the steer channel ch and returns
+// it, or "" if there is none. A nil ch has nothing to take.
+func drainSteer(ch chan string) string {
 	select {
-	case <-ch:
+	case text := <-ch:
+		return text
 	default:
+		return ""
 	}
 }
 

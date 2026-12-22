@@ -186,6 +186,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_send[&quot;Idle: send to the agent&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.sendInputCmd&lt;/small&gt;&quot;]
   ui_skill_cmd[&quot;/#lt;skill-name#gt; as the first word: the skill text is added before the message #40;fails: notice, message sent as typed#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.addUserMessage&lt;/small&gt;&quot;]
   ui_ctrlc[&quot;Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleCtrlC&lt;/small&gt;&quot;]
+  ui_esc_pullback[&quot;Esc while running with Pending or Queued messages: put them back in the editor #40;a pending message the model already took stays#41;; the next Esc starts Esc Esc&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.pullBackUnsent&lt;/small&gt;&quot;]
   ui_escesc[&quot;Esc Esc while running: cancel the run; unread and queued messages go back to the editor&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.cancelRunWith&lt;/small&gt;&quot;]
   ui_slash[&quot;Slash command #40;Tab completes#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
   ui_help[&quot;/help: key and command overlay&lt;br/&gt;&lt;small&gt;internal/tui.NewHelpOverlay&lt;/small&gt;&quot;]
@@ -240,6 +241,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_clip_key --&gt;|nothing or error| ui_clip_err
   ui_editor --&gt;|Enter| ui_enter
   ui_editor --&gt;|Ctrl+C| ui_ctrlc
+  ui_editor --&gt;|Esc, unsent messages| ui_esc_pullback
+  ui_esc_pullback --&gt;|next Esc| ui_escesc
   ui_editor --&gt;|Esc Esc| ui_escesc
   ui_enter --&gt;|empty| ui_toggle
   ui_enter --&gt;|known /command| ui_slash
@@ -1294,6 +1297,7 @@ look at @pars<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <p>User input · <code>internal/tui.NewHelpOverlay</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch">Keyboard shortcuts
   Ctrl+C        Cancel turn / double-tap to quit
+  Esc           Put unsent messages back in the editor
   Esc Esc       Cancel the current run
   Ctrl+G        Open external editor
   Ctrl+P / N    Previous / next prompt from history
@@ -1327,7 +1331,6 @@ Slash commands
   /new          Start a new session
   /resume       Resume a past session (Ctrl+D deletes)
   /auto         Toggle AUTO mode (classifier approves safe calls)
-  /yolo         Toggle YOLO mode (skip approvals)
 Esc to close · Press down for more
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_tokens"><h2>/tokens: token usage overlay</h2>

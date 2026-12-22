@@ -3,6 +3,7 @@ package tui
 var helpLines = []string{
 	"Keyboard shortcuts",
 	"  Ctrl+C        Cancel turn / double-tap to quit",
+	"  Esc           Put unsent messages back in the editor",
 	"  Esc Esc       Cancel the current run",
 	"  Ctrl+G        Open external editor",
 	"  Ctrl+P / N    Previous / next prompt from history",
