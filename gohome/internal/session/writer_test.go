@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
@@ -165,4 +166,62 @@ func TestWriterEmitAfterCloseWarns(t *testing.T) {
 	if out := buf.String(); !strings.Contains(out, "level=WARN") || !strings.Contains(out, "after close") {
 		t.Errorf("log = %q, want a WARN about the dropped event", out)
 	}
+}
+
+// textMessage is a user message holding text.
+func textMessage(text string) UserMessage {
+	return UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: text}}}
+}
+
+// Len and Truncate stay in order with the writes around them: Len counts
+// every earlier event, Truncate removes only what came after the length, and
+// a later event is appended at the new end.
+func TestWriterLenAndTruncate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	w, err := OpenWriter(path)
+	if err != nil {
+		t.Fatalf("OpenWriter: %v", err)
+	}
+	w.Emit(SessionStart{ID: "s1", CWD: "/tmp", Model: "m", ModelConfig: "e", StartedAt: time.Now()})
+	w.Emit(textMessage("a"))
+	n := w.Len()
+	if n <= 0 {
+		t.Fatalf("Len = %d, want the size of the lines written so far", n)
+	}
+	w.Emit(textMessage("b"))
+	w.Emit(AssistantMessage{Content: []common.Block{{Kind: common.BlockText, Text: "c"}}})
+	w.Truncate(n)
+	w.Emit(textMessage("d"))
+	if err := w.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if err := w.Err(); err != nil {
+		t.Errorf("Err = %v, want nil", err)
+	}
+
+	loaded, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	var got []string
+	for _, m := range loaded.History {
+		got = append(got, m.Content[0].Text)
+	}
+	if strings.Join(got, ",") != "a,d" {
+		t.Errorf("messages in file = %v, want [a d]", got)
+	}
+}
+
+func TestWriterLenAfterClose(t *testing.T) {
+	w, err := OpenWriter(filepath.Join(t.TempDir(), "s.jsonl"))
+	if err != nil {
+		t.Fatalf("OpenWriter: %v", err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if n := w.Len(); n != -1 {
+		t.Errorf("Len after Close = %d, want -1", n)
+	}
+	w.Truncate(0) // must not panic
 }
