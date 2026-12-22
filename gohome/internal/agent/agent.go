@@ -23,6 +23,8 @@ type Agent struct {
 	compactWait compactWait
 	// sizeMark is the last measured request size, for the pre-turn check.
 	sizeMark sizeMark
+	// mark is where the current run's user message starts, for cutRun.
+	mark runMark
 
 	// Home is the gohome home directory used to compute subagent JSONL paths.
 	Home string

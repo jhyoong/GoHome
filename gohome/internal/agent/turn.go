@@ -33,7 +33,7 @@ func (a *Agent) emitTurnError(sessionID string, err error) {
 //
 // Returns the usage of the turn, or an error if the stream failed. A
 // cancelled context causes the event loop to stop early: the text streamed
-// so far is recorded with the cancel marker (markCancelled), and Run is
+// so far is recorded or the run is removed (endCancelled), and Run is
 // responsible for wrapping the cancel into the appropriate events/errors.
 func (a *Agent) Turn(ctx context.Context, sess *session.Session) (*common.Usage, error) {
 	client, ms := a.State.ClientAndModel()
@@ -121,8 +121,9 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (*common.Usage,
 	}
 
 	// cancelled records the text streamed so far with the cancel marker,
-	// so the reply the user saw is kept (follow-up 69). Partial thinking
-	// and tool calls are dropped. Run handles the rest of the cancel.
+	// so the reply the user saw is kept (follow-up 69), or removes the whole
+	// run (ADR-029). Partial thinking and tool calls are dropped. Run handles
+	// the rest of the cancel.
 	cancelled := func() (*common.Usage, error) {
 		closeOpen()
 		var partial strings.Builder
@@ -131,7 +132,7 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (*common.Usage,
 				partial.WriteString(b.Text)
 			}
 		}
-		a.markCancelled(sess, partial.String())
+		a.endCancelled(ctx, sess, partial.String())
 		return nil, ctx.Err()
 	}
 

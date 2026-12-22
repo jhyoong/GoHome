@@ -44,6 +44,10 @@ const (
 	// EventUserImages is sent after a user message with images is added to
 	// the history. Images holds the attached images.
 	EventUserImages EventKind = "user_images"
+	// EventRewound is sent when a cancelled run is removed from the history
+	// and the session file (see cutRun). RewoundText holds the text of the
+	// removed user message.
+	EventRewound EventKind = "rewound"
 )
 
 // UserInput is one message from the user. Images holds images given
@@ -93,6 +97,7 @@ type Event struct {
 	Notice          string            `json:"notice,omitempty"`
 	Summary         string            `json:"summary,omitempty"`
 	SteerText       string            `json:"steerText,omitempty"`
+	RewoundText     string            `json:"rewoundText,omitempty"`
 	RetryAttempt    int               `json:"retryAttempt,omitempty"`
 	RetryMax        int               `json:"retryMax,omitempty"`
 	RetryDelay      time.Duration     `json:"retryDelay,omitempty"`

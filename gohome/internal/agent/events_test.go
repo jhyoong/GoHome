@@ -98,6 +98,7 @@ func TestEventKindConstants(t *testing.T) {
 		{EventSessionSwapped, "session_swapped"},
 		{EventSending, "sending"},
 		{EventCompacted, "compacted"},
+		{EventRewound, "rewound"},
 	}
 	for _, tc := range cases {
 		if string(tc.kind) != tc.want {

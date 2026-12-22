@@ -304,6 +304,7 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 	sess.History = slices.Concat(sess.History[:prefixCount], []common.Message{summaryMsg}, sess.History[splitIdx:])
 	// The last reported size no longer matches the history.
 	a.sizeMark = sizeMark{}
+	a.mark.blocked = true // the recorded history length no longer fits
 
 	a.save(session.Compaction{
 		BeforeTokens: beforeTokens,
