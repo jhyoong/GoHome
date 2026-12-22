@@ -15,6 +15,7 @@ type Writer struct {
 	out       io.Writer // f, replaced in tests to simulate write failures
 	ch        chan any
 	done      chan struct{}
+	known     int64 // file size at the last Len plus what w wrote since; used only by run
 	closeOnce sync.Once
 	closeErr  error
 
@@ -84,8 +85,10 @@ func (w *Writer) Len() int64 {
 }
 
 // Truncate cuts the file to n bytes after every event emitted before it is
-// written. Later events are appended at the new end. An error is reported by
-// Err. A call after Close is dropped.
+// written. n must come from Len. Later events are appended at the new end. An
+// error is reported by Err. The file is left as it is when another process
+// wrote to it since Len, so its lines are not lost. A call after Close is
+// dropped.
 func (w *Writer) Truncate(n int64) {
 	if !w.send(truncateReq{n}) {
 		slog.Warn("session: dropping truncate requested after close")
@@ -148,9 +151,15 @@ func (w *Writer) run() {
 	for ev := range w.ch {
 		switch req := ev.(type) {
 		case lenReq:
-			req.reply <- w.size()
+			w.known = w.size()
+			req.reply <- w.known
 			continue
 		case truncateReq:
+			if size := w.size(); size != w.known {
+				slog.Warn("session: not truncating a file another process wrote to", "path", w.f.Name(), "size", size, "known", w.known)
+				continue
+			}
+			w.known = req.n
 			// By path: on Windows a file opened with O_APPEND has no right
 			// to be truncated through its own handle.
 			w.setErr(os.Truncate(w.f.Name(), req.n))
@@ -164,7 +173,8 @@ func (w *Writer) run() {
 		}
 		// One write per line, so a failed write is not followed by a lone
 		// newline.
-		_, err = w.out.Write(append(line, '\n'))
+		n, err := w.out.Write(append(line, '\n'))
+		w.known += int64(n)
 		w.setErr(err)
 		if isCritical(ev) {
 			w.setErr(w.f.Sync())

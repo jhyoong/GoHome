@@ -202,8 +202,9 @@ func (a *Agent) markCancelled(sess *session.Session, partial string) {
 // the run. AddUserMessage sets it; a subagent never has one.
 type runMark struct {
 	set bool
-	// blocked is set when a tool ran, a compaction ran or a steer was
-	// delivered in the run: it is then never cut.
+	// blocked is set when a tool ran, a compaction ran, or a steer or a
+	// message typed in an approval prompt was delivered in the run: it is
+	// then never cut.
 	blocked bool
 	cut     bool // the run was already removed
 	histLen int
@@ -438,6 +439,7 @@ func (a *Agent) dispatchTool(
 			return errorResult(dec.DenyInfo), 0, nil
 		}
 		if dec.SteerMessage != "" {
+			a.mark.blocked = true // the user's message reaches the model
 			return errorResult(dec.SteerMessage), 0, nil
 		}
 		return errorResult("Tool call denied by user."), 0, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}

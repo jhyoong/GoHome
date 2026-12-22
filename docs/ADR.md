@@ -839,7 +839,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
   - The TUI cancelled it (Esc Esc, Ctrl+C, `/cancel`). The cancel cause is `agent.ErrUserCancel`, which only `inputLoop.cancelRun` sends.
   - No tool ran in the run. A call that was skipped, denied or still waiting for approval did not run.
   - No compaction ran in the run.
-  - No steer was delivered in the run.
+  - No steer was delivered in the run. A message typed in an approval prompt counts as one.
 - The agent decides, not the TUI: only the agent knows for sure whether a tool started.
 - The history and the session file are cut back to their length before the user message. There is no new session event, so loading a session does not change.
 - The agent sends `rewound` with the message text. The TUI removes the message and everything after it from the chat, and puts the text back into the editor.
@@ -850,5 +850,6 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - The chat and the session file look as if the message was never sent. The model does not see it.
 - The partial reply is lost with the message.
+- If another gohome process wrote to the same session file during the run, the file is not cut, so its lines are not lost. The removed message then shows again on resume.
 - Image copies saved for the message stay next to the session file. Nothing points at them.
 - Ctrl+C twice quits: the first press can already have removed the message, and the editor text is not saved.

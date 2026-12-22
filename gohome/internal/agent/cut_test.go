@@ -196,6 +196,34 @@ func TestCut_NotAfterSteer(t *testing.T) {
 	assertNotCut(t, fe, sess, "partial\n\n"+cancelledMarker)
 }
 
+// TestCut_NotAfterApprovalMessage: a message typed in the approval prompt
+// reaches the model as the tool result, so it counts as a delivered steer.
+func TestCut_NotAfterApprovalMessage(t *testing.T) {
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{
+		{
+			{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "write", InputJSON: `{}`},
+			{Kind: common.EventTurnDone, StopReason: "tool_use"},
+		},
+		{{Kind: common.EventTextDelta, TextDelta: "partial"}},
+	}}
+	ctx, cancel := userCancelCtx(t)
+	reg := tools.NewRegistry()
+	reg.Register(&fakeTool{name: "write"})
+	fe := &fakeRecorder{
+		approval: guard.ApprovalDecision{Outcome: guard.DenySteer, SteerMessage: "use foo.go instead"},
+		onEmit:   cancelOnDelta(cancel),
+	}
+	a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), reg)
+
+	a.AddUserMessage(sess, UserInput{Text: "write it"})
+	runCancelled(t, ctx, a, sess)
+
+	assertNotCut(t, fe, sess, "partial\n\n"+cancelledMarker)
+	if raw := sessionFile(t, a, sess); !strings.Contains(raw, "use foo.go instead") {
+		t.Errorf("session file lost the typed message: %q", raw)
+	}
+}
+
 // TestCut_NotAfterCompaction: the recorded history length no longer fits a
 // compacted history.
 func TestCut_NotAfterCompaction(t *testing.T) {

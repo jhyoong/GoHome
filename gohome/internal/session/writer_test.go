@@ -225,3 +225,34 @@ func TestWriterLenAfterClose(t *testing.T) {
 	}
 	w.Truncate(0) // must not panic
 }
+
+// Two gohome processes can have the same session open. Truncate must not
+// delete lines the other one wrote.
+func TestWriterTruncateKeepsOtherWritersLines(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	open := func() *Writer {
+		w, err := OpenWriter(path)
+		if err != nil {
+			t.Fatalf("OpenWriter: %v", err)
+		}
+		t.Cleanup(func() { _ = w.Close() })
+		return w
+	}
+	w, other := open(), open()
+	n := w.Len()
+	w.Emit(textMessage("mine"))
+	w.Len() // written before the other line
+	other.Emit(textMessage("theirs"))
+	other.Len()
+
+	w.Truncate(n)
+	w.Len()
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "theirs") {
+		t.Errorf("file = %q, want the other writer's line kept", raw)
+	}
+}
