@@ -1,6 +1,6 @@
 # The `question` tool
 
-Date: 2026-12-22. Size: project (full design). Status: waiting for approval.
+Date: 2026-12-22. Size: project (full design). Status: approved.
 
 Items marked *(call)* were decided while writing, not by the user.
 
@@ -57,7 +57,7 @@ The limits are *(call)*: six options plus the own-answer row fit the number keys
 
 Input that breaks a rule gives an error result that names the field and the rule, and no prompt is shown.
 
-The description tells the model to: ask only when the answer changes what it does next and it cannot find it out itself; put all its questions in one call; not add an "Other" option; not ask for passwords or other secrets, because answers go into the history and the session file *(call)*.
+The description tells the model to: ask only when the answer changes what it does next and it cannot find it out itself; put all its questions in one call; make each question understandable on its own, because the user may not have seen what led to it (a subagent's question shows in the main view); not add an "Other" option; not ask for passwords or other secrets, because answers go into the history and the session file *(call)*.
 
 ### Result
 
