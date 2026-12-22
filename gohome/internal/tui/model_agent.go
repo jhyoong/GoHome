@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -85,6 +86,9 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 				break
 			}
 		}
+
+	case agent.EventRewound:
+		m.onRewound(sv, ev)
 
 	case agent.EventNotice:
 		sv.Timeline = append(sv.Timeline, TimelineEntry{
@@ -270,6 +274,35 @@ func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
 	}
 	sv.activity.apply(agent.Event{Kind: agent.EventSending}, m.now())
 	return m.sendInputCmd(agent.UserInput{Text: combined})
+}
+
+// rewoundMsg is the status shown when a cancelled run was removed.
+const rewoundMsg = "Cancelled. Your message is back in the editor"
+
+// onRewound removes a cancelled run from the chat after the agent removed it
+// from the history (ADR-029): its user entry and everything after it. The
+// message goes back into the editor. Prompts sent since the cancel stay: each
+// run in mainRuns has one user entry, and the cancelled run is the oldest.
+func (m *Model) onRewound(sv *SessionView, ev agent.Event) {
+	runs := max(m.mainRuns, 1)
+	var later []TimelineEntry // newest first
+	for i := len(sv.Timeline) - 1; i >= 0; i-- {
+		if sv.Timeline[i].Kind != KindUser {
+			continue
+		}
+		if runs--; runs == 0 {
+			slices.Reverse(later)
+			sv.Timeline = append(sv.Timeline[:i], later...)
+			break
+		}
+		later = append(later, sv.Timeline[i])
+	}
+	sv.viewCursor = min(sv.viewCursor, len(sv.Timeline)-1)
+	if sv.ID == m.focused {
+		m.cursor = min(m.cursor, len(sv.Timeline)-1)
+	}
+	m.restoreToEditor(ev.RewoundText)
+	m.statusMsg = rewoundMsg
 }
 
 // onSessionStarted creates or revives the view of a subagent session and
