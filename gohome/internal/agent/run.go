@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -33,11 +34,11 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 	// Inject session into ctx so tools can call tools.SessionFrom(ctx).
 	tctx := tools.WithSession(ctx, sess)
 
-	// A cancelled run leaves no request unanswered (follow-up 69). Turn has
-	// already recorded the text streamed before a cancel mid-reply.
+	// A cancelled run leaves no request unanswered (follow-up 69). After a
+	// cancel mid-reply Turn has already done this, and the call does nothing.
 	defer func() {
 		if ctx.Err() != nil {
-			a.markCancelled(sess, "")
+			a.endCancelled(ctx, sess, "")
 		}
 	}()
 
@@ -197,6 +198,66 @@ func (a *Agent) markCancelled(sess *session.Session, partial string) {
 	a.save(session.AssistantMessage{Content: blocks, StopReason: "cancelled"})
 }
 
+// runMark is where the user message of a run starts, so cutRun can remove
+// the run. AddUserMessage sets it; a subagent never has one.
+type runMark struct {
+	set bool
+	// blocked is set when a tool ran, a compaction ran, or a steer or a
+	// message typed in an approval prompt was delivered in the run: it is
+	// then never cut.
+	blocked bool
+	cut     bool // the run was already removed
+	histLen int
+	// writer is the session file's writer and fileLen the file length, or
+	// -1 when it is not known.
+	writer  *session.Writer
+	fileLen int64
+	size    sizeMark
+	text    string
+}
+
+// markRun records the state before the user message text is added.
+func (a *Agent) markRun(sess *session.Session, text string) {
+	a.mark = runMark{
+		set:     true,
+		histLen: len(sess.History),
+		writer:  a.State.Writer(),
+		fileLen: -1,
+		size:    a.sizeMark,
+		text:    text,
+	}
+	if a.mark.writer != nil {
+		a.mark.fileLen = a.mark.writer.Len()
+	}
+}
+
+// endCancelled ends a cancelled run. When the user cancelled it in the TUI
+// and nothing happened outside the conversation yet, the run is removed
+// (cutRun, ADR-029). Otherwise it is recorded as cancelled (markCancelled,
+// ADR-027). It does nothing for a run that was already removed.
+func (a *Agent) endCancelled(ctx context.Context, sess *session.Session, partial string) {
+	if a.mark.cut {
+		return
+	}
+	if a.mark.set && !a.mark.blocked && errors.Is(context.Cause(ctx), ErrUserCancel) {
+		a.cutRun(sess)
+		return
+	}
+	a.markCancelled(sess, partial)
+}
+
+// cutRun removes the current run from the history and the session file, from
+// its user message on, and tells the frontend with EventRewound.
+func (a *Agent) cutRun(sess *session.Session) {
+	a.mark.cut = true
+	sess.History = sess.History[:a.mark.histLen]
+	if a.mark.fileLen >= 0 {
+		a.mark.writer.Truncate(a.mark.fileLen)
+	}
+	a.sizeMark = a.mark.size
+	a.emit(sess.ID, Event{Kind: EventRewound, RewoundText: a.mark.text})
+}
+
 // cancelledMarker ends the assistant message added by markCancelled.
 const cancelledMarker = "[Cancelled by the user]"
 
@@ -226,8 +287,10 @@ func (a *Agent) drainSteer() string {
 
 // AddUserMessage adds in to the history of sess as a user message, with the
 // images it names attached, and saves it to the current session file. It
-// emits EventUserImages when images were attached.
+// emits EventUserImages when images were attached. The message starts a run:
+// a user cancel before anything happens removes it again (endCancelled).
 func (a *Agent) AddUserMessage(sess *session.Session, in UserInput) {
+	a.markRun(sess, in.Text)
 	refs := a.addUserMessage(sess, in)
 	if len(refs) > 0 {
 		a.emit(sess.ID, Event{Kind: EventUserImages, Images: refs})
@@ -325,6 +388,7 @@ func joinUserMessages(msgs []common.Message) []common.Message {
 // saves it, and tells the frontend, so the frontend shows the message (and
 // its images) at the point the model reads it.
 func (a *Agent) deliverSteer(sess *session.Session, text string) {
+	a.mark.blocked = true
 	refs := a.addUserMessage(sess, UserInput{Text: text})
 	a.emit(sess.ID, Event{
 		Kind:      EventSteerDelivered,
@@ -375,6 +439,7 @@ func (a *Agent) dispatchTool(
 			return errorResult(dec.DenyInfo), 0, nil
 		}
 		if dec.SteerMessage != "" {
+			a.mark.blocked = true // the user's message reaches the model
 			return errorResult(dec.SteerMessage), 0, nil
 		}
 		return errorResult("Tool call denied by user."), 0, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
@@ -389,6 +454,7 @@ func (a *Agent) dispatchTool(
 		ctx = tools.WithSudoPassword(ctx, dec.SudoPassword)
 	}
 
+	a.mark.blocked = true
 	a.emit(sess.ID, Event{
 		Kind:       EventToolStarted,
 		ToolCallID: block.ToolUseID,

@@ -63,8 +63,9 @@ func (m *Model) activateSelectedEntry() {
 
 // runSlashFromEditor runs a slash command typed in the editor.
 func (m *Model) runSlashFromEditor(text string) tea.Cmd {
-	cmd := m.handleSlashCommand(text)
+	// Cleared first: /cancel puts unsent messages into the editor.
 	m.editor.SetValue("")
+	cmd := m.handleSlashCommand(text)
 	m.chat.ScrollToBottom()
 	m.rebuildViewport()
 	return cmd

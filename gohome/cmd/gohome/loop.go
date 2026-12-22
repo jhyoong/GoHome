@@ -20,7 +20,7 @@ type inputLoop struct {
 	onRunEnd func(error)
 
 	mu     sync.Mutex
-	cancel context.CancelFunc // cancels the current run; nil between runs
+	cancel context.CancelCauseFunc // cancels the current run; nil between runs
 }
 
 // run handles input until ctx ends or the frontend has no more input.
@@ -71,13 +71,13 @@ func (l *inputLoop) run(ctx context.Context) {
 // runOnce adds in to sess and runs the agent, or compacts sess when
 // in.Compact is set. The run gets its own context, which cancelRun
 // cancels. It is set before the message is added, so a cancel while images
-// are attached also cancels the run; the message stays in the history.
+// are attached also cancels the run.
 func (l *inputLoop) runOnce(ctx context.Context, sess *session.Session, in agent.UserInput) error {
-	runCtx, cancel := context.WithCancel(ctx)
+	runCtx, cancel := context.WithCancelCause(ctx)
 	l.setCancel(cancel)
 	defer func() {
 		l.setCancel(nil)
-		cancel()
+		cancel(nil)
 	}()
 
 	if in.Compact {
@@ -87,19 +87,20 @@ func (l *inputLoop) runOnce(ctx context.Context, sess *session.Session, in agent
 	return l.a.Run(runCtx, sess)
 }
 
-func (l *inputLoop) setCancel(cancel context.CancelFunc) {
+func (l *inputLoop) setCancel(cancel context.CancelCauseFunc) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.cancel = cancel
 }
 
 // cancelRun cancels the current run, if there is one. Subagents run inside
-// it, so they stop with it.
+// it, so they stop with it. Only the TUI calls it: the cause lets the agent
+// remove a run in which nothing happened yet (ADR-029).
 func (l *inputLoop) cancelRun() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.cancel != nil {
-		l.cancel()
+		l.cancel(agent.ErrUserCancel)
 		l.cancel = nil
 	}
 }

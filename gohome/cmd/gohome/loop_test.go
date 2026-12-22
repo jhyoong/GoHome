@@ -23,11 +23,11 @@ func (h *hookFrontend) Emit(id string, ev agent.Event) {
 	}
 }
 
-// TestRunLoop_CancelDuringImageAttach checks that a cancel issued while the
-// input's images are attached (before Run starts) cancels the run: the model
-// is not called, and the user message is still in the history, followed by
-// the cancel marker (follow-up 69).
-func TestRunLoop_CancelDuringImageAttach(t *testing.T) {
+// TestRunLoop_CancelDuringImageAttachCuts checks that a cancel issued while
+// the input's images are attached (before Run starts) cancels the run: the
+// model is not called, and the user message is removed from the history,
+// because nothing ran yet (ADR-029).
+func TestRunLoop_CancelDuringImageAttachCuts(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{{
 		{Kind: common.EventTextDelta, TextDelta: "hi"}, turnEnd("end_turn"),
 	}}}
@@ -54,8 +54,11 @@ func TestRunLoop_CancelDuringImageAttach(t *testing.T) {
 		t.Errorf("model called %d times after the cancel, want 0", n)
 	}
 	l.stop(t)
-	if len(l.sess.History) != 2 || l.sess.History[0].Role != common.RoleUser || len(l.sess.History[0].Content) != 2 ||
-		l.sess.History[1].Role != common.RoleAssistant {
-		t.Errorf("history = %+v, want the user message with its image, then the cancel marker", l.sess.History)
+	if len(l.sess.History) != 0 {
+		t.Errorf("history = %+v, want the user message removed", l.sess.History)
 	}
+	if n := fe.count(agent.EventRewound); n != 1 {
+		t.Errorf("EventRewound count = %d, want 1", n)
+	}
+
 }

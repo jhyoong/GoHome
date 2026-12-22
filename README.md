@@ -414,7 +414,8 @@ How it saves:
 | `Left` | With an empty editor, in a subagent view: go back to the main view |
 | `Up` / `Down` | Move the cursor through timeline entries when input is empty |
 | `Shift+Enter` or `Alt+Enter` | Insert newline. Shift+Enter needs a terminal that reports it (iTerm2, Ghostty, WezTerm, kitty; Windows Terminal not yet confirmed) |
-| `Esc` `Esc` | Cancel the current run (a single `Esc` shows "Press Esc again to cancel"). `Esc` only cancels; it does not leave a subagent view. The text streamed before a cancel stays in the history, followed by `[Cancelled by the user]`, so the model answers only your next message. `Ctrl+C` and `/cancel` do the same |
+| `Esc` `Esc` | Cancel the current run (a single `Esc` shows "Press Esc again to cancel"). `Esc` only cancels; it does not leave a subagent view. If no tool ran yet, the cancel undoes the send: your message leaves the chat and the session file and is back in the editor. Otherwise the text streamed before the cancel stays in the history, followed by `[Cancelled by the user]`, so the model answers only your next message. `Ctrl+C` and `/cancel` do the same |
+| `Esc` (once, during a run) | Put unsent messages (`Pending:` and `Queued:`) back in the editor. The next `Esc` counts as the first press of a cancel |
 | `Ctrl+C` (once) | Cancel current LLM turn or close approval prompt |
 | `Ctrl+C` (twice) | Quit |
 | `Ctrl+G` | Open current input in external editor (`$VISUAL`, then `$EDITOR`, then `vi`; `notepad` on Windows, the same lookup as `/config`). Arguments in the value are split on spaces, unless the whole value is a program path |
@@ -475,7 +476,7 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 | `/<skill-name> [text]` | Loads that skill into the message. See [Skills](#skills) |
 | `/compact` | Summarize older messages now (only when no run is active) |
 | `/quit` | Exits the process |
-| `/cancel` | Cancels the current LLM turn, clears pending message queue |
+| `/cancel` | Cancels the current run. Pending and queued messages go back into the editor |
 | `/new` | Starts a new session. Refused while a run is active |
 | `/resume [filter]` | Opens a session browser to resume a previous session. Refused while a run is active. The argument pre-fills the filter. Type to filter, `Enter` resumes, `Ctrl+D` then `y` (or `Ctrl+D` again) deletes the selected session and its image folder. The active session cannot be deleted |
 | `/model <name>` | Switches the active model config (rebuilds the LLM client). Without arguments, opens a selector listing all configured model configs |

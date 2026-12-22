@@ -82,6 +82,7 @@ Options considered:
 - The result for each skipped call is: `not run: the user sent a new message before this call started. Read it, then call this tool again if it is still needed.`
 - When the TUI accepts a steer (main view or running child view), the status reads `Message pending: the model reads it after the current step`. The message shows under "Pending:" below the chat, not in the chat. The agent sends `steer_delivered` when it adds the message to the history, and the TUI moves it into the chat at that point, so it never splits a reply that is still streaming. A message read after the final reply shows as a follow-up after that reply.
 - If the run is cancelled, or ends before the agent reads the message, the message goes back into the editor. On cancel, queued messages go back into the editor too.
+- During a run, one Esc puts the pending and queued messages back into the editor without cancelling.
 
 ### Consequences
 
@@ -746,7 +747,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-027: A cancelled run is recorded in the history
 
 - Date: 2026-12-19
-- Status: Implemented (PR #101, follow-up 69)
+- Status: Implemented (PR #101, follow-up 69). Amended by ADR-029 (a TUI cancel before any tool runs)
 - Follows the rule of ADR-010: gohome does not send a prompt again by mistake.
 
 ### Context
@@ -819,3 +820,36 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Each new setting needs one row in the field table.
 - Files are not watched. An outside edit is picked up when the editor is opened or Ctrl+E returns.
 - The setup wizard stays for first run and for repair (ADR-020).
+
+---
+
+## ADR-029: A TUI cancel before any tool runs removes the request
+
+- Date: 2026-12-22
+- Status: Implemented (branch `feat/unsent-messages-clean-cancel`)
+- Amends ADR-027.
+
+### Context
+
+- ADR-027 keeps a cancelled request in the history with `[Cancelled by the user]`, even when nothing happened outside the conversation. A user who cancels to fix a typo then has the wrong message and a marker in the history, and must type the message again.
+
+### Decision
+
+- A cancelled run is removed (`cutRun`) when all of these hold. Otherwise ADR-027 applies unchanged.
+  - The TUI cancelled it (Esc Esc, Ctrl+C, `/cancel`). The cancel cause is `agent.ErrUserCancel`, which only `inputLoop.cancelRun` sends.
+  - No tool ran in the run. A call that was skipped, denied or still waiting for approval did not run.
+  - No compaction ran in the run.
+  - No steer was delivered in the run. A message typed in an approval prompt counts as one.
+- The agent decides, not the TUI: only the agent knows for sure whether a tool started.
+- The history and the session file are cut back to their length before the user message. There is no new session event, so loading a session does not change.
+- The agent sends `rewound` with the message text. The TUI removes the message and everything after it from the chat, and puts the text back into the editor.
+- Headless mode is unchanged: its cancel has another cause, so the prompt stays recorded.
+- Subagents are unchanged: their parent already ran the `subagent` tool.
+
+### Consequences
+
+- The chat and the session file look as if the message was never sent. The model does not see it.
+- The partial reply is lost with the message.
+- If another gohome process wrote to the same session file during the run, the file is not cut, so its lines are not lost. The removed message then shows again on resume.
+- Image copies saved for the message stay next to the session file. Nothing points at them.
+- Ctrl+C twice quits: the first press can already have removed the message, and the editor text is not saved.

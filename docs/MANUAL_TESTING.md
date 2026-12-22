@@ -170,9 +170,10 @@ Paste the four test strings into an empty editor.
 | K3 | On a tool entry press Enter. On a subagent entry press Enter, then Left with an empty editor. | Tool detail toggles. The subagent session opens, and Left returns to the parent. |
 | K4 | Ctrl+H, Esc. Ctrl+P and Ctrl+N. Ctrl+G. | Help opens and closes. Prompt history moves. The external editor opens and its text returns to the editor. |
 | K5 | Approval prompt: `1` (Allow once), `2` (Allow always, check the rule is saved), `3` (Deny and stop), `5` (Deny and continue), Esc, `v` on a long command. | Each works as the help says. |
-| K6 | During a turn: Ctrl+C once, then Esc Esc on a later turn while the reply streams. Then ask a short new question. Shift+Tab. Quit and run `./bin/gohome --resume`. | The turn is cancelled. The new question gets only its own answer, not an answer to the cancelled request (ADR-027). AUTO mode toggles in the status bar. After `--resume`, the cancelled reply shows the text streamed before the cancel, then `[Cancelled by the user]`. |
+| K6 | During a turn, after a tool ran: Ctrl+C once, then Esc Esc on a later turn while the reply after a tool call streams. Then ask a short new question. Shift+Tab. Quit and run `./bin/gohome --resume`. | The turn is cancelled. The new question gets only its own answer, not an answer to the cancelled request (ADR-027). AUTO mode toggles in the status bar. After `--resume`, the cancelled reply shows the text streamed before the cancel, then `[Cancelled by the user]`. |
 | K7 | `/model <other model>`, `/new`, `/resume`, `/tokens`, `/compact`, `/quit`. | Each works. After `/quit` no gohome process is left. |
 | K8 | Ask for a reply taller than the window (for example 120 lines). With an empty editor and the view at the bottom, press Up once (B-P2). | The view moves up one line. It does not jump to the top of the reply. |
+| K9 | (a) Send a prompt and press Esc Esc while the first reply streams, before any tool call. (b) In a new run, type two messages while the reply streams, then press Esc once. | (a) The prompt and the partial reply leave the chat, and the prompt is back in the editor. After `/quit` and `--resume`, neither shows. (b) Both messages are in the editor, `Pending:` and `Queued:` are gone, and the run goes on (ADR-029). |
 
 ## 6. Streaming (iTerm2 preferred, then Windows Terminal)
 
