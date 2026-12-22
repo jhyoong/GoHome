@@ -206,6 +206,38 @@ func TestBuildRegistry_Skill(t *testing.T) {
 	}
 }
 
+// TestHeadlessQuestionTool checks that a headless run has the question tool
+// only when the caller can answer (--approve=ask).
+func TestHeadlessQuestionTool(t *testing.T) {
+	for _, p := range []headless.Policy{headless.PolicyDeny, headless.PolicyAuto, headless.PolicyAsk, headless.PolicyYolo} {
+		dir := t.TempDir()
+		wl, _ := guard.LoadWhitelist("", "")
+		dl, _ := guard.LoadDenylist("", "")
+		a := &app{
+			home: dir, cwd: dir, cfgName: "m",
+			mc:       config.ModelConfig{ModelName: "m", ContextWindow: 32000},
+			settings: config.Settings{}.WithDefaults(),
+			client:   &llmtest.Client{},
+			wl:       wl, dl: dl, registry: tools.NewRegistry(),
+			sess:    session.NewSession("s1", dir, "m", "m"),
+			writer:  sessiontest.OpenWriter(t, filepath.Join(dir, "s.jsonl")),
+			created: &createdFiles{},
+		}
+		if err := a.startState(); err != nil {
+			t.Fatal(err)
+		}
+		var stdout, stderr bytes.Buffer
+		runHeadless(headlessRun{app: a, prompt: "-", verbose: true, policy: p,
+			stdin: strings.NewReader(`{"type":"exit"}` + "\n"), stdout: &stdout, stderr: &stderr})
+		if _, ok := a.registry.Get("subagent"); !ok {
+			t.Fatalf("%s: the run did not start: %s", p, stderr.String())
+		}
+		if _, ok := a.registry.Get("question"); ok != (p == headless.PolicyAsk) {
+			t.Errorf("%s: question registered = %v", p, ok)
+		}
+	}
+}
+
 // askFrontend records the approval requests it gets and allows each once.
 type askFrontend struct{ reqs []guard.ApprovalRequest }
 

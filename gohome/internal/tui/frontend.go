@@ -9,14 +9,16 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 // Compile-time assertions: Frontend implements agent.Frontend and
-// guard.Frontend, and can steer subagents.
+// guard.Frontend, can steer subagents, and can ask the user questions.
 var (
 	_ agent.Frontend     = (*Frontend)(nil)
 	_ guard.Frontend     = (*Frontend)(nil)
 	_ agent.ChildSteerer = (*Frontend)(nil)
+	_ tools.Asker        = (*Frontend)(nil)
 )
 
 // AgentEventMsg wraps an agent.Event for delivery to the Bubble Tea update loop.
@@ -176,6 +178,29 @@ func (f *Frontend) RequestApproval(ctx context.Context, req guard.ApprovalReques
 		return dec, nil
 	case <-ctx.Done():
 		return guard.ApprovalDecision{Outcome: guard.Deny}, ctx.Err()
+	}
+}
+
+// AskUser implements tools.Asker. It shows the questions and blocks until the
+// user answers or dismisses them (tools.ErrStopRun), or ctx is cancelled.
+func (f *Frontend) AskUser(ctx context.Context, req tools.QuestionRequest) ([]tools.Answer, error) {
+	if f.prog == nil {
+		return nil, fmt.Errorf("tui: no program wired")
+	}
+	// A cancelled run must not show a prompt nobody will wait for.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	reply := make(chan QuestionReply, 1)
+	f.send(QuestionReqMsg{Req: req, Reply: reply})
+	select {
+	case r := <-reply:
+		if r.Stop {
+			return nil, tools.ErrStopRun
+		}
+		return r.Answers, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
 }
 

@@ -16,6 +16,7 @@ func fcHeadlessNodes() ([]fcNode, []fcEdge) {
 		{ID: "hl_yolo", Area: "headless", Label: "yolo: allow (sudo without a password is refused)", Anchor: "internal/headless.(*Frontend).RequestApproval", Covers: []string{"policy:yolo"}},
 		{ID: "hl_auto", Area: "headless", Label: "auto: classifier allows safe calls; flagged calls refused with the reason", Anchor: "internal/headless.(*Frontend).RequestApproval", Covers: []string{"policy:auto"}},
 		{ID: "hl_ask", Area: "headless", Label: "ask: write approval_request, wait for approval_response (allow, deny, deny_stop); user_message lines queue", Anchor: "internal/headless.(*Frontend).askCaller", Covers: []string{"policy:ask"}},
+		{ID: "hl_question", Area: "headless", Label: "question tool: registered only with the ask policy; writes question_request and waits for question_response (answers, or deny_stop). Answers that do not fit get a warning; user_message lines queue", Anchor: "internal/headless.(*Frontend).AskUser"},
 		{ID: "hl_image_flag", Area: "headless", Label: "--image: needs --prompt (not --prompt -); each file checked and prepared (decoded once) before any session or request; bad image exits 2", Anchor: "cmd/gohome.checkImageFlags"},
 		{ID: "hl_image_jsonl", Area: "headless", Label: "user_message images field: each file checked and prepared (decoded once); a bad one skips the message with a warning", Anchor: "internal/headless.(*Frontend).userInput"},
 		{ID: "hl_exit", Area: "headless", Label: "Exit code: interrupted, error, some calls refused, or ok", Anchor: "cmd/gohome.headlessExitCode"},
@@ -51,6 +52,9 @@ func fcHeadlessNodes() ([]fcNode, []fcEdge) {
 		{"hl_ask", "g_once", "allow"},
 		{"hl_ask", "g_denied_continue", "deny"},
 		{"hl_ask", "g_denied", "deny_stop"},
+		{"x_question", "hl_question", "headless"},
+		{"hl_question", "d_result", "answers"},
+		{"hl_question", "d_question_stop", "deny_stop"},
 		{"hl_single", "hl_exit", "run done"},
 		{"hl_jsonl", "hl_exit", "EOF or exit"},
 	}

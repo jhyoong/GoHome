@@ -444,11 +444,13 @@ func TestDispatchTool_SudoPasswordInContext(t *testing.T) {
 	}
 }
 
-// TestDispatchTool_ToolUseIDInContext checks that the tool sees the ID of the
-// tool_use block it runs for.
-func TestDispatchTool_ToolUseIDInContext(t *testing.T) {
-	var got string
-	spy := &spyContextTool{onExecute: func(ctx context.Context) { got = tools.ToolUseIDFrom(ctx) }}
+// TestDispatchTool_IDsInContext checks that the tool sees the ID of the
+// tool_use block it runs for, and of its session.
+func TestDispatchTool_IDsInContext(t *testing.T) {
+	var got, gotSession string
+	spy := &spyContextTool{onExecute: func(ctx context.Context) {
+		got, gotSession = tools.ToolUseIDFrom(ctx), tools.SessionIDFrom(ctx)
+	}}
 	reg := tools.NewRegistry()
 	reg.Register(spy)
 	turn1 := []common.StreamEvent{
@@ -465,6 +467,9 @@ func TestDispatchTool_ToolUseIDInContext(t *testing.T) {
 	}
 	if got != "tc1" {
 		t.Errorf("ToolUseIDFrom = %q, want tc1", got)
+	}
+	if gotSession == "" || gotSession != sess.ID {
+		t.Errorf("SessionIDFrom = %q, want %q", gotSession, sess.ID)
 	}
 }
 

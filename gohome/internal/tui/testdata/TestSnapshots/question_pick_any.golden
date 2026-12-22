@@ -1,0 +1,13 @@
+[m╭────────────────────────────────────────────────────────────────────────────╮[m
+[m│[m Database ✓ │ [Auth] │ Table name │ Send                                    [m│[m
+[m│[m                                                                            [m│[m
+[m│[m Which login methods should it support? (pick any)                          [m│[m
+[m│[m                                                                            [m│[m
+[m│[m   [x] 1 Password    Stored as a bcrypt hash                                [m│[m
+[m│[m > [x] 2 OAuth       GitHub and Google                                      [m│[m
+[m│[m   [ ] 3 Magic link  Needs an email service                                 [m│[m
+[m│[m   [ ] 4 Type your own answer                                               [m│[m
+[m│[m                                                                            [m│[m
+[m│[m Space: toggle | Enter: next | Tab/Shift+Tab: move | Esc: stop the run      [m│[m
+[m╰────────────────────────────────────────────────────────────────────────────╯[m
+[mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

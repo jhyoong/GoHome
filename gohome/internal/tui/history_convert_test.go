@@ -256,3 +256,20 @@ func TestHistoryToTimeline_UserImages(t *testing.T) {
 		t.Errorf("Images = %q", got[0].Images)
 	}
 }
+
+// TestQuestionEntry_Resume checks that a question entry of a resumed session
+// looks the same as a live one.
+func TestQuestionEntry_Resume(t *testing.T) {
+	in, result := `{"questions":[{"label":"DB","question":"Which database?"}]}`, "DB: SQLite"
+	got := historyToTimeline([]common.Message{
+		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockToolUse, ToolName: "question", ToolUseID: "t1", InputJSON: in}}},
+		{Role: common.RoleTool, Content: []common.Block{{Kind: common.BlockToolResult, ToolUseID: "t1", ResultText: result}}},
+	})
+	if len(got) != 1 {
+		t.Fatalf("got %d entries, want 1", len(got))
+	}
+	lines := strings.Join(stripAll(renderOne(got[0], 80)), "\n")
+	if want := "  ● question Which database?\n    └ DB: SQLite"; lines != want {
+		t.Errorf("got  %q\nwant %q", lines, want)
+	}
+}

@@ -1,0 +1,17 @@
+[m╭────────────────────────────────────╮[m
+[m│[m 1 of 3: Database                   [m│[m
+[m│[m                                    [m│[m
+[m│[m Which database should the cache    [m│[m
+[m│[m use?                               [m│[m
+[m│[m                                    [m│[m
+[m│[m > [1] SQLite                       [m│[m
+[m│[m       Single file, no server to    [m│[m
+[m│[m       run                          [m│[m
+[m│[m   [2] Postgres                     [m│[m
+[m│[m       Needs a running server,      [m│[m
+[m│[m       handles many writers         [m│[m
+[m│[m   [3] Type your own answer         [m│[m
+[m│[m                                    [m│[m
+[m│[m Enter: next | Esc: stop the run    [m│[m
+[m╰────────────────────────────────────╯[m
+[mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

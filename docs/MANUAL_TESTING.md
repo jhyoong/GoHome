@@ -227,6 +227,18 @@ printf -- '---\nname: secret-word\ndescription: Gives the secret word. Use when 
 | SK5 | Move the skill to the user folder (`~/.agents/skills`, on Windows `%USERPROFILE%\.agents\skills`) and restart. On Windows, also try a skill folder linked in with `mklink /J`. | `/skills` lists it as a user skill. A write into the linked folder's target prompts, as in SK4. | | |
 | SK6 | Set `"skills": {"disabled": ["secret-word"]}` in `./.gohome/settings.json` and restart. Then set `"skills": {"enabled": false}` instead and restart. | First: `/skills` shows the skill as disabled, and `/secret-word` is sent as plain text. Second: `/systemprompt` shows the skills section as off, and the model has no `skill` tool. | | |
 
+## 9. Questions (any terminal)
+
+Start gohome with `--yolo`.
+
+| # | Step | Expected | Pass | Notes |
+|---|---|---|---|---|
+| Q1 | Ask the model to ask you one question with two options. Press `1`. | The question shows in place of the editor, also in yolo mode. One key answers it. The chat shows the question and the answer. | | |
+| Q2 | Ask for three questions: pick one, pick any, free text. Use Space, the numbers, Tab and Shift+Tab, and type your own answer once. | Answers stay when you move between tabs. The Send tab lists them, and Enter sends. | | |
+| Q3 | Leave one question empty and send. | The chat shows `(no answer: use your own judgement)`, and the model continues. | | |
+| Q4 | Ask for a subagent that asks a question. Stay in the main view. Answer it. Repeat, and press Esc. | The question starts with the subagent's ID. Esc stops only the subagent, and the main agent replies. | | |
+| Q5 | During Q2, make the window 40 columns wide and 14 lines high. | The marked option and the key line stay visible. PgUp and PgDn show the rest. | | |
+
 ## Results
 
 Record failures as new items in `docs/FOLLOWUP_TASKS.md`, or as notes on 32 and 37. When W1 passes, close 32. When the tables in sections 2 and 3 are filled in, remove the pending lines for them from `docs/TODO`. For section 7, also write the C1 result in the Consequences of ADR-023.

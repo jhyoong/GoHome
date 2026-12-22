@@ -25,13 +25,16 @@ const (
 )
 
 // handleKeyMsg is the top-level key dispatch. It implements a priority cascade:
-// Ctrl+C, approval mode, activeModal, then normal editing/navigation keys.
+// Ctrl+C, approval or question, activeModal, then normal editing/navigation keys.
 func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if msg.String() == "ctrl+c" {
 		return m.handleCtrlC()
 	}
 	if m.activeApproval != nil {
 		return m, m.handleApprovalKey(msg)
+	}
+	if m.activeQuestion != nil {
+		return m, m.handleQuestionKey(msg)
 	}
 	if m.activeModal != nil {
 		cmd := m.activeModal.HandleInput(msg)
@@ -41,7 +44,7 @@ func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 // handleCtrlC handles Ctrl+C presses: double-tap quits, single tap cancels
-// active approval or in-flight turn, or records tap for future double-tap.
+// active approval, question or in-flight turn, or records tap for future double-tap.
 func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
 	now := time.Now()
 	doubleTap := now.Sub(m.lastCtrlC) < 500*time.Millisecond
@@ -54,6 +57,11 @@ func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
 	if m.activeApproval != nil {
 		cmd := m.resolveApproval(guard.ApprovalDecision{Outcome: guard.Deny})
 		m.statusMsg = "Approval dismissed"
+		return m, cmd
+	}
+	if m.activeQuestion != nil {
+		cmd := m.resolveQuestion(QuestionReply{Stop: true})
+		m.statusMsg = "Question dismissed"
 		return m, cmd
 	}
 
@@ -304,7 +312,7 @@ func (m *Model) updateFileSearch() tea.Cmd {
 	return nil
 }
 
-// handlePaste routes pasted text. While the approval prompt is open, it goes
+// handlePaste routes pasted text. While an approval or question is open, it goes
 // to the focused text field, or is dropped when no field is focused. An open
 // modal gets it if it accepts pastes. Otherwise it goes to the editor.
 func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
@@ -322,6 +330,9 @@ func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
 			ap.patternInput, cmd = ap.patternInput.Update(msg)
 		}
 		return cmd
+	}
+	if m.activeQuestion != nil {
+		return m.activeQuestion.handlePaste(msg)
 	}
 	if m.activeModal != nil {
 		if p, ok := m.activeModal.(Paster); ok {

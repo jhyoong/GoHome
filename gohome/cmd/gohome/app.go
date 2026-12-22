@@ -392,8 +392,9 @@ func compactConfig(s config.Settings) agent.CompactConfig {
 }
 
 // newAgent builds the agent for frontend fe and guard g, with the subagent
-// tool registered. state holds the session and the active model.
-func (a *app) newAgent(fe agent.Frontend, g *guard.Guard, state *agent.SessionState) *agent.Agent {
+// tool registered, and the question tool when there is an asker (nil: no user
+// to ask). state holds the session and the active model.
+func (a *app) newAgent(fe agent.Frontend, g *guard.Guard, state *agent.SessionState, asker tools.Asker) *agent.Agent {
 	prompt, _ := systemPrompt(a.settings, a.cwd, a.skills)
 	ag := &agent.Agent{
 		Tools:      a.registry,
@@ -406,6 +407,9 @@ func (a *app) newAgent(fe agent.Frontend, g *guard.Guard, state *agent.SessionSt
 		Skills:     a.skills,
 	}
 	ag.Tools.Register(tools.NewSubagentTool(ag))
+	if asker != nil {
+		ag.Tools.Register(tools.QuestionTool{Asker: asker})
+	}
 	return ag
 }
 
