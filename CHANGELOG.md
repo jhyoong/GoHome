@@ -16,6 +16,7 @@
 
 - **Prompt hidden by an overlay** -- An approval that arrived while the help or `/tokens` overlay was open was not shown, but its keys worked. The prompt now shows over the overlay, which returns after the answer.
 - **Prompt pushed off a short screen** -- Pending and queued messages above an open approval could push its last lines off the screen. The prompt now gets the lines that are left, and hides what is above it when there are too few.
+- **Prompt could show another command than the one that ran** -- The approval prompt read the exact input key, and the tools ignored its case, so `{"command":"ls","Command":"..."}` showed `ls` and ran the other command. A call with a known key in the wrong case, or given twice, is now refused before the prompt, and the model is told the right key.
 
 ## v1.0.0-dev5
 

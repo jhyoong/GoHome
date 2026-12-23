@@ -267,6 +267,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - A parent model may retry a stopped child's work in another way. The result text tells it not to retry the same call.
 - One child session can link to several tool entries. The TUI and the session loader must handle that.
 - A child view the TUI marked completed becomes live again when the child is resumed.
+- Changed 2026-12-24: a call is refused before the guard, with an error result and no prompt, when an input key is a property of the tool only if case is ignored, or when a property is given twice. The tools ignore the case of keys and a prompt does not, so a prompt could show one command and run another (`tools.CheckKeys`).
 
 ---
 

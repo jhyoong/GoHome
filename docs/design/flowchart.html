@@ -720,6 +720,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_deny_skipped[&quot;An earlier call of this message got a plain deny: skipped without an approval prompt&lt;br/&gt;&lt;small&gt;internal/agent.denySkipMsg&lt;/small&gt;&quot;]
   d_steered[&quot;Steer arrived before this call: skipped, model told to call again if needed&lt;br/&gt;&lt;small&gt;internal/agent.steerSkipMsg&lt;/small&gt;&quot;]
   d_invalid[&quot;Invalid input JSON: model asked to retry&lt;br/&gt;&lt;small&gt;internal/agent.invalidToolInputMsg&lt;/small&gt;&quot;]
+  d_wrong_key[&quot;Input key that is a property of the tool only when case is ignored, or a property given twice: not run and no prompt, because a prompt could show another value than the one that runs. The model is told the right key&lt;br/&gt;&lt;small&gt;internal/tools.#40;*Registry#41;.CheckKeys&lt;/small&gt;&quot;]
   d_guard[&quot;Guard check; approval saved to the session&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
   d_guard_err[&quot;Guard error: error result&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
   d_park[&quot;Nobody can answer the approval now: save a parked event for this call and end the run. This call and the later ones get no result, so a later process can carry on from here. A cancel at the same time wins: 'skipped: cancelled'&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.park&lt;/small&gt;&quot;]
@@ -756,6 +757,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_each --&gt;|earlier plain deny| d_deny_skipped
   d_each --&gt;|steer waiting| d_steered
   d_each --&gt;|invalid input| d_invalid
+  d_each --&gt;|wrong or repeated key| d_wrong_key
   d_each --&gt; d_guard
   g_check__to[&quot;-#gt; Guard: Guard.Check: tool call arrives&quot;]
   click g_check__to &quot;#area-guard&quot;
@@ -839,6 +841,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_deny_skipped --&gt; d_result
   d_steered --&gt; d_result
   d_invalid --&gt; d_result
+  d_wrong_key --&gt; d_result
   d_guard_err --&gt; d_result
   d_refused --&gt; d_result
   d_deny_info --&gt; d_result

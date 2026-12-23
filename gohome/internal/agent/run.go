@@ -121,6 +121,11 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 				skip = steerSkipMsg
 			case block.InvalidInput: // never sent through the guard or the tool
 				skip = invalidToolInputMsg
+			default:
+				// Before the guard, so no prompt shows a value that would not run.
+				if err := a.Tools.CheckKeys(block.ToolName, json.RawMessage(block.InputJSON)); err != nil {
+					skip = fmt.Sprintf(wrongKeyMsg, err)
+				}
 			}
 
 			var res tools.Result
@@ -361,6 +366,9 @@ const cancelledMarker = "[Cancelled by the user]"
 
 // invalidToolInputMsg is the tool result for a call whose input was not valid JSON.
 const invalidToolInputMsg = "arguments were truncated or invalid JSON, retry"
+
+// wrongKeyMsg is the tool result for a call refused by tools.CheckKeys.
+const wrongKeyMsg = "not run: %v. Call the tool again with the exact keys of its schema, each one once."
 
 // cancelSkipMsg is the tool result for a call not started because the run was
 // cancelled.
