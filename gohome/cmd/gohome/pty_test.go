@@ -267,6 +267,14 @@ func (w *ptyWorld) session(t *testing.T) session.Listing {
 	return l[0]
 }
 
+// printLog adds the log file of gohome to the test output.
+func (w *ptyWorld) printLog(t *testing.T) {
+	t.Helper()
+	if logs, _ := filepath.Glob(filepath.Join(w.home, "logs", "*.log")); len(logs) > 0 {
+		t.Logf("log:\n%s", readText(t, logs[len(logs)-1]))
+	}
+}
+
 type sessionLine struct {
 	Type      string `json:"type"`
 	ToolUseID string `json:"toolUseId"`
@@ -337,14 +345,19 @@ func (w *ptyWorld) requireEnd(t *testing.T, reason string) {
 	sessiontest.CheckLive(t, w.session(t).Path, false)
 }
 
-// ptyProc is a gohome process in its own session, with a pseudo-terminal as
-// its controlling terminal.
-type ptyProc struct {
+// mainProc is a gohome process: the real main in the folders of w.
+type mainProc struct {
 	w    *ptyWorld
-	tty  *ptyMaster
 	cmd  *exec.Cmd
 	done chan struct{} // closed when the process has ended
 	err  error         // from Wait, valid after done
+}
+
+// ptyProc is a gohome process in its own session, with a pseudo-terminal as
+// its controlling terminal.
+type ptyProc struct {
+	mainProc
+	tty *ptyMaster
 }
 
 // command is the real main with args, in the folders of w.
@@ -371,7 +384,7 @@ func (w *ptyWorld) start(t *testing.T, args ...string) *ptyProc {
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start: %v", err)
 	}
-	p := &ptyProc{w: w, tty: tty, cmd: cmd, done: make(chan struct{})}
+	p := &ptyProc{mainProc: mainProc{w: w, cmd: cmd, done: make(chan struct{})}, tty: tty}
 	go func() {
 		p.err = cmd.Wait()
 		close(p.done)
@@ -381,9 +394,7 @@ func (w *ptyWorld) start(t *testing.T, args ...string) *ptyProc {
 		<-p.done
 		if t.Failed() {
 			t.Logf("terminal of %v:\n%s", args, tty.text())
-			if logs, _ := filepath.Glob(filepath.Join(w.home, "logs", "*.log")); len(logs) > 0 {
-				t.Logf("log:\n%s", readText(t, logs[len(logs)-1]))
-			}
+			w.printLog(t)
 		}
 	})
 	p.waitUntil(t, "the TUI", func() bool { return strings.Contains(tty.raw(), "\x1b[?1049h") })
@@ -391,7 +402,7 @@ func (w *ptyWorld) start(t *testing.T, args ...string) *ptyProc {
 }
 
 // waitUntil waits for cond while the process runs.
-func (p *ptyProc) waitUntil(t *testing.T, what string, cond func() bool) {
+func (p *mainProc) waitUntil(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(ptyWait)
 	for !cond() {
@@ -419,7 +430,7 @@ func (p *ptyProc) waitText(t *testing.T, text string) {
 	p.waitUntil(t, fmt.Sprintf("%q on the terminal", text), func() bool { return strings.Contains(noSpace(p.tty.text()), want) })
 }
 
-func (p *ptyProc) waitRequests(t *testing.T, n int) {
+func (p *mainProc) waitRequests(t *testing.T, n int) {
 	t.Helper()
 	p.waitUntil(t, fmt.Sprintf("model request %d", n), func() bool { return len(p.w.model.requests()) >= n })
 }
@@ -446,7 +457,7 @@ func (p *ptyProc) send(t *testing.T, text string) {
 }
 
 // waitBackground waits until the session lock says background with policy.
-func (p *ptyProc) waitBackground(t *testing.T, policy string) {
+func (p *mainProc) waitBackground(t *testing.T, policy string) {
 	t.Helper()
 	path := p.w.session(t).Path
 	var info session.LockInfo
@@ -645,7 +656,7 @@ func TestPTY(t *testing.T) {
 		t.Parallel()
 		w := newPTYWorld(t)
 		p := w.startRun(t)
-		w.model.answer(t, sseCall("t1", "question", `{"questions":[{"label":"Database","question":"Which one?","options":[{"label":"sqlite-pick"},{"label":"postgres-pick"}]}]}`))
+		w.model.answer(t, sseCall("t1", "question", askDatabase))
 		p.waitText(t, "Type your own answer")
 		p.tty.close()
 		p.waitExit(t)
@@ -880,6 +891,40 @@ func TestPTY(t *testing.T) {
 		viewer.waitTakeOver(t)
 		viewer.requireEarlyKeysDropped(t)
 		viewer.approveAndFinish(t) // the prompt is still open
+	})
+
+	// A run whose --control caller has gone is watched like any other.
+	watchControl := func(t *testing.T, w *ptyWorld) (run *controlProc, viewer *ptyProc) {
+		t.Helper()
+		run = w.control(t)
+		run.message("please-go")
+		run.waitRequests(t, 1)
+		run.crash()
+		run.waitBackground(t, "park")
+		viewer = w.start(t, "--resume")
+		viewer.waitText(t, "Watching a background run · running")
+		return run, viewer
+	}
+
+	t.Run("viewer: a control run that ends is taken over", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		run, viewer := watchControl(t, w)
+		w.model.answer(t, sseText("control-reply"))
+		run.waitExit(exitOK)
+		viewer.waitText(t, "control-reply")
+		viewer.sendAndFinish(t)
+	})
+
+	t.Run("viewer: a control run that parks is taken over", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		run, viewer := watchControl(t, w)
+		w.model.answer(t, w.shellCall())
+		run.waitExit(exitOK)
+		viewer.waitTakeOver(t)
+		viewer.requireEarlyKeysDropped(t)
+		viewer.approveAndFinish(t)
 	})
 
 	t.Run("viewer: stop the run", func(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"slices"
@@ -13,7 +14,9 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/control"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
+	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
 // controlProtocol is the version of the --control protocol.
@@ -91,6 +94,12 @@ func setMode(g *guard.Guard, mode string) {
 // and stdout (ADR-032), and returns the process exit code. Nothing is written
 // to stdout when it cannot start.
 func runControl(a *app, mode, sudoPassword string, stdin io.Reader, stdout, stderr io.Writer) int {
+	// A write to stdout or stderr after the caller has gone raises SIGPIPE,
+	// which would end the process. It is caught, not ignored: an ignored signal
+	// stays ignored in every program that the process starts. Nobody reads the
+	// channel, and the signal stays caught until the process ends.
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
+
 	fe := control.New(stdin, stdout, a.sess.ID, sudoPassword)
 	g := a.newGuard(fe)
 	// Set in every mode, so set_mode auto works.
@@ -103,8 +112,10 @@ func runControl(a *app, mode, sudoPassword string, stdin io.Reader, stdout, stde
 	ag := a.newAgent(fe, g, a.state, fe)
 
 	// ctx ends only with a signal. Both signals are caught until the session is
-	// saved. SIGINT does not go through the frontend, which can be blocked by a
-	// caller that does not read stdout.
+	// saved. SIGINT does not go through the frontend, so it cancels at once,
+	// also while a write to stdout blocks because the caller does not read it.
+	// But after either signal the process ends only when the caller reads or
+	// closes the pipe.
 	interrupt, stopInterrupt := signal.NotifyContext(context.Background(), syscall.SIGINT)
 	defer stopInterrupt()
 	ctx, cancel := context.WithCancel(interrupt)
@@ -121,7 +132,7 @@ func runControl(a *app, mode, sudoPassword string, stdin io.Reader, stdout, stde
 			cancel()
 		}
 	}()
-	defer a.finish("exit", stderr)
+	defer func() { a.finish(endReason(a.state, "exit"), stderr) }()
 
 	loop := &inputLoop{a: ag, fe: fe, onRunEnd: func(err error) { fe.RunEnded(runOutcome(err)) }}
 	parked := a.sess.Parked != nil
@@ -135,7 +146,7 @@ func runControl(a *app, mode, sudoPassword string, stdin io.Reader, stdout, stde
 			setMode(g, mode)
 			return nil
 		},
-		Detached: func() {}, // the run goes on without a caller
+		Detached: func() { a.callerLeft(g) },
 		Ended:    loop.dropCancel,
 	}, parked)
 	loop.run(ctx)
@@ -143,6 +154,21 @@ func runControl(a *app, mode, sudoPassword string, stdin io.Reader, stdout, stde
 		return exitInterrupted
 	}
 	return exitOK
+}
+
+// callerLeft puts in the session lock that the active run goes on in the
+// background, so another gohome shows the viewer. The run parks at the first
+// prompt, also in yolo mode. After an error the run goes on all the same.
+func (a *app) callerLeft(g *guard.Guard) {
+	policy := tui.BackgroundPark
+	if g.Yolo() {
+		policy = tui.BackgroundYolo
+	}
+	info := session.LockInfo{PID: os.Getpid(), Mode: session.LockBackground, Policy: string(policy)}
+	if err := a.state.SessionLock().Update(info); err != nil {
+		slog.Error("cannot update the session lock", "err", err)
+	}
+	slog.Info("the caller is gone, running in the background", "policy", policy)
 }
 
 // ready describes the session of a for the caller.

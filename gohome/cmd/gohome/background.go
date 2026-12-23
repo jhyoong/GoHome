@@ -82,11 +82,17 @@ func waitInBackground(msg string, wg *sync.WaitGroup, state *agent.SessionState)
 		slog.Error("cannot let go of the terminal", "err", err)
 	}
 	wg.Wait()
-	// The session says it, not fe: a cancel can win after fe has parked.
+	return endReason(state, "background_done")
+}
+
+// endReason returns the reason for session_end: parked when the session waits
+// at a tool call, else reason. The session says it, not the frontend: a cancel
+// can win after the frontend has parked.
+func endReason(state *agent.SessionState, reason string) string {
 	if state.Session().Parked != nil {
 		return "parked"
 	}
-	return "background_done"
+	return reason
 }
 
 // detachMessage is the text printed after a detach from the menu. logPath is
