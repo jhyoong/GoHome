@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -32,6 +33,7 @@ var (
 	prompt      = flag.String("prompt", "", "run headless with this prompt; use - for interactive JSONL mode (requires --verbose)")
 	approve     = flag.String("approve", "", "headless approval policy: deny (default), auto, ask or yolo (requires --prompt)")
 	verbose     = flag.Bool("verbose", false, "emit all events as JSON lines (requires --prompt)")
+	controlFlag = flag.Bool("control", false, "run one session for another program, over JSON lines on stdin and stdout (not on Windows)")
 	images      []string // --image values, in order
 	silent      = flag.Bool("silent", false, "do not print notices (retries, compaction) or denied calls to stderr (requires --prompt)")
 )
@@ -44,12 +46,21 @@ func init() {
 }
 
 func main() {
-	// Take the sudo password before anything starts a process. Only the
-	// headless frontend uses it.
+	// Take the sudo password before anything starts a process. Only --prompt
+	// and --control use it.
 	sudoPassword := takeSudoPasswordEnv()
 
 	flag.Parse()
 
+	// First, because --control refuses the flags that print and exit too.
+	if *controlFlag {
+		var set []string
+		flag.Visit(func(f *flag.Flag) { set = append(set, f.Name) })
+		if code, err := checkControl(runtime.GOOS, set); err != nil {
+			fmt.Fprintf(os.Stderr, "gohome: %s\n", err)
+			os.Exit(code)
+		}
+	}
 	// --version needs no folder and no home, so it is answered first.
 	if *showVersion {
 		fmt.Println(versionString(version, buildSettings()))
@@ -99,14 +110,14 @@ func main() {
 
 	home := filepath.Join(userHome, ".gohome")
 	logFile := initLogging(home, *silent, os.Stderr)
-	slog.Info("gohome started", "cwd", cwd, "home", home, "yolo", *yolo, "auto", *auto, "resume", *resume, "session", *sessionID)
+	slog.Info("gohome started", "cwd", cwd, "home", home, "yolo", *yolo, "auto", *auto, "resume", *resume, "session", *sessionID, "control", *controlFlag)
 
 	a, err := newApp(appOptions{
 		userHome:  userHome,
 		cwd:       cwd,
 		modelFlag: *modelFlag,
-		open:      openOptions{resume: *resume, id: *sessionID, silent: *silent},
-		headless:  *prompt != "",
+		open:      openOptions{resume: *resume, id: *sessionID, silent: *silent, control: *controlFlag},
+		headless:  *prompt != "" || *controlFlag,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
@@ -114,7 +125,10 @@ func main() {
 	}
 
 	var code int
-	if *prompt != "" {
+	switch {
+	case *controlFlag:
+		code = runControl(a, controlMode(*yolo, *auto), sudoPassword, os.Stdin, os.Stdout, os.Stderr)
+	case *prompt != "":
 		code = runHeadless(headlessRun{
 			app:          a,
 			prompt:       *prompt,
@@ -127,7 +141,7 @@ func main() {
 			stdout:       os.Stdout,
 			stderr:       os.Stderr,
 		})
-	} else {
+	default:
 		if logFile != nil {
 			a.logPath = logFile.Name()
 		}

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -580,6 +581,18 @@ func (w *ptyWorld) files(t *testing.T) string {
 	return readText(t, path) + readText(t, session.LockPath(path))
 }
 
+// dropTestFlags leaves only the flags of gohome, as in the real program. The
+// ones of the test binary count as set, and --control refuses unknown flags.
+func dropTestFlags() {
+	flags := flag.NewFlagSet("gohome", flag.ExitOnError)
+	flag.VisitAll(func(f *flag.Flag) {
+		if !strings.HasPrefix(f.Name, "test.") {
+			flags.Var(f.Value, f.Name, f.Usage)
+		}
+	})
+	flag.CommandLine = flags
+}
+
 // TestPTY runs the real main in a pseudo-terminal, against a fake model.
 func TestPTY(t *testing.T) {
 	if os.Getenv("GOHOME_TEST_RUN_MAIN") == "1" {
@@ -589,6 +602,7 @@ func TestPTY(t *testing.T) {
 			os.Exit(9)
 		}
 		os.Args = append([]string{"gohome"}, args...)
+		dropTestFlags()
 		main()
 		return
 	}

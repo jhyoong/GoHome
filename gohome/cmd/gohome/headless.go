@@ -27,7 +27,7 @@ const (
 )
 
 // sudoPasswordEnv names the env var that holds the sudo password for
-// headless runs.
+// --prompt and --control.
 const sudoPasswordEnv = "GOHOME_SUDO_PASSWORD"
 
 // takeSudoPasswordEnv returns GOHOME_SUDO_PASSWORD and removes it from the
@@ -143,13 +143,8 @@ func runHeadless(r headlessRun) int {
 	// A JSONL session that never got input is left blank and removed.
 	defer func() { r.finish(endReason, r.stderr) }()
 
-	for _, w := range r.wl.Warnings() {
+	for _, w := range r.startWarnings() {
 		_, _ = fmt.Fprintf(r.stderr, "gohome: %s\n", w)
-	}
-	if r.skills != nil {
-		for _, w := range r.skills.Warnings {
-			_, _ = fmt.Fprintf(r.stderr, "gohome: %s\n", w)
-		}
 	}
 
 	opts := headless.Options{Policy: r.policy, SudoPassword: r.sudoPassword, Stderr: r.stderr}

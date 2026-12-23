@@ -105,6 +105,7 @@ type testLoop struct {
 	state  *agent.SessionState
 	sess   *session.Session
 	writer *session.Writer
+	path   string // the file of writer
 	loop   *inputLoop
 	cancel context.CancelFunc
 	done   chan struct{}
@@ -122,7 +123,8 @@ func startLoop(t *testing.T, fe interface {
 		t.Fatalf("guard compile: %v", err)
 	}
 	sess := session.NewSession("current", t.TempDir(), "model", "ep")
-	writer := sessiontest.OpenWriter(t, filepath.Join(t.TempDir(), "test.jsonl"))
+	path := filepath.Join(t.TempDir(), "test.jsonl")
+	writer := sessiontest.OpenWriter(t, path)
 	state := agent.NewSessionState(sess, writer, client)
 	a := &agent.Agent{
 		Tools:    tools.NewRegistry(),
@@ -132,7 +134,7 @@ func startLoop(t *testing.T, fe interface {
 		Prompt:   sysprompt.Prompt{Identity: "test"},
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	l := &testLoop{state: state, sess: sess, writer: writer, loop: &inputLoop{a: a, fe: fe}, cancel: cancel, done: make(chan struct{})}
+	l := &testLoop{state: state, sess: sess, writer: writer, path: path, loop: &inputLoop{a: a, fe: fe}, cancel: cancel, done: make(chan struct{})}
 	go func() {
 		defer close(l.done)
 		l.loop.run(ctx)
@@ -734,7 +736,7 @@ func TestStartupPlan(t *testing.T) {
 		{name: "ok", global: goodGlobal},
 		{name: "repair interactive", global: brokenGlobal, project: `{"shellTimeoutMs": 7}`, repair: true, shellTimeout: 7},
 		{name: "broken global headless hint", global: brokenGlobal, headless: true, fails: true,
-			wantErr: "run gohome without --prompt to repair it with the setup wizard"},
+			wantErr: "run gohome in a terminal to repair it with the setup wizard"},
 		{name: "project bad JSON skipped", global: goodGlobal, project: `{bad`, projectSkipped: true},
 		{name: "project old systemPrompt skipped", global: goodGlobal, project: `{"systemPrompt": "old"}`, projectSkipped: true},
 		{name: "project missing model skipped", global: goodGlobal, project: `{"defaultModel": "nope"}`, projectSkipped: true},

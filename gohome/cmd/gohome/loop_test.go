@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -158,4 +159,126 @@ func TestInputLoop_ParkIsNotAFailure(t *testing.T) {
 	if strings.Contains(logs.String(), "agent run failed") {
 		t.Errorf("the park was logged as a failure: %s", logs.String())
 	}
+}
+
+// A cancel for a run that is accepted but has not started cancels that run and
+// no other one.
+func TestInputLoop_CancelBeforeStart(t *testing.T) {
+	client := &llmtest.Client{Events: []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
+	}}
+	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
+	l := startLoop(t, fe, client)
+
+	l.loop.cancelRunOrNext() // the loop has not taken the input yet
+	fe.input <- agent.UserInput{Text: "first"}
+	waitFor(t, "the first run to end", func() bool { return fe.count(agent.EventRunDone) == 1 })
+	if n := len(client.Requests()); n != 0 {
+		t.Errorf("%d model requests after the cancel, want 0", n)
+	}
+	if n := fe.count(agent.EventRewound); n != 1 {
+		t.Errorf("%d rewound events, want 1", n)
+	}
+
+	fe.input <- agent.UserInput{Text: "second"}
+	waitFor(t, "the second run to end", func() bool { return fe.count(agent.EventRunDone) == 2 })
+	l.stop(t)
+	if n := len(client.Requests()); n != 1 {
+		t.Errorf("%d model requests, want 1 for the second run", n)
+	}
+	if n := fe.count(agent.EventRewound); n != 1 {
+		t.Errorf("%d rewound events, want no second one", n)
+	}
+}
+
+// A cancel that comes too late for its run is dropped at the end of that run,
+// and so is a second cancel of one run.
+func TestInputLoop_LateCancelIsDropped(t *testing.T) {
+	client := &llmtest.Client{Events: []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
+	}}
+	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
+	l := startLoop(t, fe, client)
+	var errs []error
+	ended := make(chan struct{}, 1)
+	l.loop.onRunEnd = func(err error) {
+		if errs = append(errs, err); len(errs) == 1 {
+			l.loop.cancelRunOrNext() // the context of the run is gone already
+			l.loop.cancelRunOrNext()
+			l.loop.dropCancel()
+		}
+		ended <- struct{}{}
+	}
+	for range 2 {
+		fe.input <- agent.UserInput{Text: "go"}
+		<-ended
+	}
+	l.stop(t)
+	if errs[0] != nil || errs[1] != nil {
+		t.Errorf("run errors = %v, want none", errs)
+	}
+	if n := len(client.Requests()); n != 2 {
+		t.Errorf("%d model requests, want 2", n)
+	}
+}
+
+// onRunEnd is called when the session file holds the whole run, and after the
+// notice about a failed write.
+func TestInputLoop_RunEndAfterTheSessionIsWritten(t *testing.T) {
+	fe := &hookFrontend{recorderFrontend: &recorderFrontend{input: make(chan agent.UserInput, 1)}}
+	l := startLoop(t, fe, &llmtest.Client{Events: []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
+	}})
+	notSaved := func() int {
+		fe.mu.Lock()
+		defer fe.mu.Unlock()
+		n := 0
+		for _, ev := range fe.events {
+			if ev.Kind == agent.EventNotice && strings.HasPrefix(ev.Notice, "session not saved") {
+				n++
+			}
+		}
+		return n
+	}
+	// Work for the background writer, so that it is still busy at the end of the
+	// run. bad is an event that it cannot write.
+	bad := false
+	big := strings.Repeat("x", 1<<20)
+	fe.onEmit = func(ev agent.Event) {
+		if ev.Kind != agent.EventRunDone {
+			return
+		}
+		for range 10 {
+			l.writer.Emit(session.UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: big}}})
+		}
+		if bad {
+			l.writer.Emit(42)
+		}
+	}
+	type seen struct {
+		size    int64
+		notices int
+	}
+	ends := make(chan seen, 1)
+	path := l.path
+	l.loop.onRunEnd = func(error) {
+		st, err := os.Stat(path)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		ends <- seen{st.Size(), notSaved()}
+	}
+
+	fe.input <- agent.UserInput{Text: "go"}
+	first := <-ends
+	if want := l.writer.Len(); first.size != want || first.notices != 0 {
+		t.Errorf("at the end of run 1: %d bytes and %d notices, want %d and 0", first.size, first.notices, want)
+	}
+	bad = true
+	fe.input <- agent.UserInput{Text: "go"}
+	if second := <-ends; second.notices != 1 {
+		t.Errorf("at the end of run 2: %d notices, want 1", second.notices)
+	}
+	l.stop(t)
 }

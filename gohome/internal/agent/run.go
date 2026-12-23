@@ -329,7 +329,7 @@ func (a *Agent) markRun(sess *session.Session, text string) {
 	}
 }
 
-// endCancelled ends a cancelled run. When the user cancelled it in the TUI
+// endCancelled ends a cancelled run. When the user cancelled it (ErrUserCancel)
 // and nothing happened outside the conversation yet, the run is removed
 // (cutRun, ADR-029). Otherwise it is recorded as cancelled (markCancelled,
 // ADR-027). It does nothing for a run that was already removed.

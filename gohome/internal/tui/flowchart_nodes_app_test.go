@@ -63,7 +63,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 				}}, nil, nil)
 				return m
 			}}},
-		{ID: "st_broken_headless", Area: "startup", Label: "Global file broken, headless: exit with a hint to run gohome without --prompt", Anchor: "cmd/gohome.startupPlan"},
+		{ID: "st_broken_headless", Area: "startup", Label: "Global file broken, headless: exit with a hint to run gohome in a terminal", Anchor: "cmd/gohome.startupPlan"},
 		{ID: "st_project_skip", Area: "startup", Label: "Project file at fault, interactive: start without it (file not changed), notice in the timeline; plan again with the global file only", Anchor: "cmd/gohome.startupPlan"},
 		{ID: "st_repair_save", Area: "startup", Label: "Repair save: wizard values, then valid old settings one at a time; dropped ones are listed in a notice", Anchor: "internal/config.CarryOver"},
 		{ID: "st_model", Area: "startup", Label: "Pick the model config (--model or defaultModel)", Anchor: "cmd/gohome.(*app).pickModel"},
