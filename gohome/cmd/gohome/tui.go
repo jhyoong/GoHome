@@ -162,18 +162,6 @@ func runTUI(a *app, yolo, auto bool) int {
 		},
 	})
 
-	// Shutdown ordering:
-	//   1. p.Run() returns when the user quits the TUI (Ctrl+C / /quit),
-	//      a SIGINT/SIGTERM arrives and calls cancel() + p.Quit(), the
-	//      session goes to the background (/background), or the terminal is
-	//      lost.
-	//   2. cancel() unblocks AwaitUserInput and any in-flight run. In the
-	//      background it is not called: the run goes on without a screen, and
-	//      the input loop ends when the run and the queued messages are done.
-	//   3. wg.Wait() ensures the agent goroutine has exited before we proceed.
-	//   4. session_end is emitted, writer is closed (flushes all queued JSONL),
-	//      then the log file is closed. How long this takes depends on how fast
-	//      in-flight tool calls stop after cancel.
 	// If no model configs exist, or the global settings file is broken, show
 	// the setup wizard before starting the agent loop.
 	repairSaved := false
@@ -229,6 +217,19 @@ func runTUI(a *app, yolo, auto bool) int {
 	var wg sync.WaitGroup
 	wg.Go(func() { loop.run(ctx) })
 
+	// Shutdown ordering:
+	//   1. p.Run() returns when the user quits the TUI (Ctrl+C / /quit),
+	//      a SIGINT/SIGTERM arrives and calls cancel() + p.Quit(), the
+	//      session goes to the background (/background), or the terminal is
+	//      lost.
+	//   2. cancel() unblocks AwaitUserInput and any in-flight run. In the
+	//      background it is not called: the run goes on without a screen, and
+	//      the input loop ends when the run and the queued messages are done.
+	//   3. wg.Wait() ensures the agent goroutine has exited before we proceed.
+	//   4. session_end is emitted, writer is closed (flushes all queued JSONL),
+	//      then the log file is closed. How long this takes depends on how fast
+	//      in-flight tool calls stop after cancel.
+	//
 	// Run TUI in the main goroutine (blocks until user quits or signal).
 	_, runErr := p.Run()
 	if runErr != nil {

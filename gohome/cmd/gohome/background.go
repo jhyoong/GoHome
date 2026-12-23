@@ -71,9 +71,11 @@ func hangUp(g *guard.Guard, lock *session.Lock, fe *tui.Frontend, queued []agent
 }
 
 // terminalLost reports whether err, returned by the TUI program, means that
-// the terminal went away. Reading from it can fail before SIGHUP is seen.
+// the terminal went away. Reading from it can fail before SIGHUP is seen. An
+// error that ended the program is a tea.ErrProgramKilled. A write error is
+// not: the program goes on after it and returns it when the user quits.
 func terminalLost(err error) bool {
-	return backgroundSupported && err != nil &&
+	return backgroundSupported && errors.Is(err, tea.ErrProgramKilled) &&
 		!errors.Is(err, tea.ErrInterrupted) && !errors.Is(err, tea.ErrProgramPanic)
 }
 

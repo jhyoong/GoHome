@@ -21,7 +21,9 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 	"golang.org/x/sys/unix"
 )
@@ -156,6 +158,10 @@ func startFakeModel(t *testing.T) *fakeModel {
 		f.mu.Unlock()
 		select {
 		case a := <-f.answers:
+			if a == modelError {
+				http.Error(w, "broken", http.StatusInternalServerError)
+				return
+			}
 			w.Header().Set("Content-Type", "text/event-stream")
 			_, _ = io.WriteString(w, a+"data: [DONE]\n\n")
 		case <-r.Context().Done():
@@ -180,6 +186,9 @@ func (f *fakeModel) answer(t *testing.T, a string) {
 		t.Fatal("no model request to answer")
 	}
 }
+
+// modelError is an answer that makes the request fail.
+const modelError = "error"
 
 func sseText(text string) string {
 	return fmt.Sprintf("data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":%q}}]}\n\n"+
@@ -223,7 +232,7 @@ func (w *ptyWorld) marker() string { return filepath.Join(w.cwd, "marker") }
 // shellCall is a reply with a call that is on no whitelist.
 func (w *ptyWorld) shellCall() string { return sseShell("t1", "touch marker && echo tool-output-42") }
 
-// sessionFile returns the listing of the only session.
+// session returns the listing of the only session.
 func (w *ptyWorld) session(t *testing.T) session.Listing {
 	t.Helper()
 	l, err := session.List(w.home, w.cwd)
@@ -237,6 +246,22 @@ type sessionLine struct {
 	Type      string `json:"type"`
 	ToolUseID string `json:"toolUseId"`
 	Reason    string `json:"reason"`
+}
+
+// saveLongSession writes the session "old1", long enough for /compact.
+func (w *ptyWorld) saveLongSession(t *testing.T) {
+	t.Helper()
+	start := session.SessionStart{ID: "old1", CWD: w.cwd, StartedAt: time.Now().UTC().Add(-time.Hour)}
+	out := sessiontest.OpenWriter(t, session.SessionPath(w.home, w.cwd, start.ID, start.StartedAt))
+	out.Emit(start)
+	text := []common.Block{{Kind: common.BlockText, Text: strings.Repeat("old words ", 100)}}
+	for range 6 {
+		out.Emit(session.UserMessage{Content: text})
+		out.Emit(session.AssistantMessage{Content: text, StopReason: "end_turn"})
+	}
+	if err := out.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
 }
 
 // lines returns the complete lines of the session file.
@@ -521,6 +546,73 @@ func TestPTY(t *testing.T) {
 		p.waitExit(t)
 		w.requireEnd(t, "background_done")
 	})
+
+	// SIGHUP alone, while the terminal still works.
+	t.Run("SIGHUP with the terminal open", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		p := w.startRun(t)
+		if err := p.cmd.Process.Signal(syscall.SIGHUP); err != nil {
+			t.Fatal(err)
+		}
+		p.waitBackground(t, "park")
+		w.model.answer(t, w.shellCall())
+		p.waitExit(t)
+		w.requireParked(t)
+		if out := p.tty.text(); strings.Contains(out, "running in the background") {
+			t.Errorf("a hangup printed the detach message:\n%s", out)
+		}
+	})
+
+	// The first message typed during a run waits as a steer. A run that ends
+	// without reading it must not lose it.
+	hangup := func(t *testing.T, p *ptyProc) {
+		p.tty.close()
+		p.waitBackground(t, "park")
+	}
+	detach := func(t *testing.T, p *ptyProc) { p.detach(t) }
+	for _, c := range []struct {
+		name    string
+		compact bool
+		answer  string // of the request that is active at the detach
+		away    func(*testing.T, *ptyProc)
+	}{
+		{"failed run, hangup", false, modelError, hangup},
+		{"failed run, detach", false, modelError, detach},
+		{"compact, hangup", true, sseText("short summary"), hangup},
+	} {
+		t.Run("unread steer is delivered: "+c.name, func(t *testing.T) {
+			t.Parallel()
+			w := newPTYWorld(t)
+			var p *ptyProc
+			if c.compact {
+				w.saveLongSession(t)
+				p = w.start(t, "--session", "old1")
+				p.send(t, "/compact")
+				p.waitRequests(t, 1)
+			} else {
+				p = w.startRun(t)
+			}
+			p.send(t, "steer-message")
+			p.waitText(t, "Message pending")
+			p.send(t, "queued-message")
+			p.waitText(t, "Queued:")
+			c.away(t, p)
+			w.model.answer(t, c.answer)
+			p.waitRequests(t, 2)
+			if req := w.model.requests()[1]; !strings.Contains(req, "steer-message") || strings.Contains(req, "queued-message") {
+				t.Errorf("request 2 = %s, want the steer only", req)
+			}
+			w.model.answer(t, sseText("two"))
+			p.waitRequests(t, 3)
+			if req := w.model.requests()[2]; !strings.Contains(req, "queued-message") {
+				t.Errorf("request 3 = %s, want the queued message", req)
+			}
+			w.model.answer(t, sseText("three"))
+			p.waitExit(t)
+			w.requireEnd(t, "background_done")
+		})
+	}
 
 	// With nothing running the process shuts down, and the blank session goes.
 	t.Run("hangup while idle", func(t *testing.T) {

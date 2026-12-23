@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -168,13 +169,48 @@ func TestTerminalLost(t *testing.T) {
 	}{
 		{"clean quit", nil, false},
 		{"read error", killed(errors.New("read /dev/tty: input/output error")), backgroundSupported},
-		{"write error", errors.New("error writing to output"), backgroundSupported},
+		{"write error", errors.New("error writing to output"), false},
 		{"SIGINT", killed(tea.ErrInterrupted), false},
 		{"panic", killed(tea.ErrProgramPanic), false},
 	} {
 		if got := terminalLost(c.err); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+// quitModel is a program that quits at once when quit is set.
+type quitModel struct{ quit bool }
+
+func (m quitModel) Init() tea.Cmd {
+	if m.quit {
+		return tea.Quit
+	}
+	return nil
+}
+func (m quitModel) Update(tea.Msg) (tea.Model, tea.Cmd) { return m, nil }
+func (m quitModel) View() tea.View                      { return tea.NewView("x") }
+
+// failing is a terminal that can be neither read nor written.
+type failing struct{}
+
+func (failing) Read([]byte) (int, error)  { return 0, errors.New("input/output error") }
+func (failing) Write([]byte) (int, error) { return 0, errors.New("input/output error") }
+
+// The two errors as Bubble Tea really returns them. It keeps a write error
+// until the program ends, so after a quit it says nothing about the terminal.
+func TestTerminalLost_RealProgram(t *testing.T) {
+	run := func(m tea.Model, opts ...tea.ProgramOption) error {
+		_, err := tea.NewProgram(m, append(opts, tea.WithoutSignalHandler())...).Run()
+		return err
+	}
+	err := run(quitModel{quit: true}, tea.WithInput(nil), tea.WithOutput(failing{}))
+	if err == nil || terminalLost(err) {
+		t.Errorf("quit after a write error: %v, lost %v; want an error that is not a lost terminal", err, terminalLost(err))
+	}
+	err = run(quitModel{}, tea.WithInput(failing{}), tea.WithOutput(io.Discard))
+	if err == nil || terminalLost(err) != backgroundSupported {
+		t.Errorf("read error: %v, lost %v; want lost %v", err, terminalLost(err), backgroundSupported)
 	}
 }
 
