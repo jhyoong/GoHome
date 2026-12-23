@@ -403,37 +403,64 @@ func TestAsk_QueuedBadImageSkipsMessage(t *testing.T) {
 	}
 }
 
-func TestDecide_MatchesRequestApproval(t *testing.T) {
-	reqs := map[string]guard.ApprovalRequest{
-		"plain":              plainReq(),
-		"config write":       {Tool: "write", ConfigWrite: true},
-		"password only":      {Tool: "shell", NeedsSudoPassword: true, PasswordOnly: true},
-		"needs sudo":         {Tool: "shell", NeedsSudoPassword: true},
-		"auto reason":        {Tool: "shell", AutoReason: "deletes files"},
-		"auto error":         {Tool: "shell", AutoError: "timeout"},
-		"auto reason+error":  {Tool: "shell", AutoReason: "x", AutoError: "timeout"},
-		"password with need": {Tool: "shell", NeedsSudoPassword: true, PasswordOnly: true, AutoReason: "r"},
+// TestPolicyDecisions checks the decision of every non-ask policy for each
+// kind of request, through Decide and through Frontend.RequestApproval. The
+// expected values are written out, not taken from the code under test.
+func TestPolicyDecisions(t *testing.T) {
+	const (
+		sudo   = "Refused: sudo needs a password. Set GOHOME_SUDO_PASSWORD for headless runs."
+		config = "Refused: writes to gohome config files need a user decision, and this headless run cannot ask. Try a different approach."
+		tail   = " Try a different approach that does not need it."
+		head   = "Refused: this call is not allowed by the headless approval policy ("
+	)
+	allow := func(pw string) guard.ApprovalDecision {
+		return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: pw}
 	}
-	for _, p := range []Policy{PolicyDeny, PolicyAuto, PolicyYolo} {
-		for name, req := range reqs {
-			for _, pw := range []string{"", "pw"} {
-				fe := NewFrontend(false, &bytes.Buffer{}, Options{Policy: p, SudoPassword: pw})
-				want := mustApprove(t, fe, req)
-				if got := Decide(p, req, pw); got != want {
-					t.Errorf("%s/%s/pw=%q: Decide = %+v, RequestApproval = %+v", p, name, pw, got, want)
+	no := func(msg string) guard.ApprovalDecision {
+		return guard.ApprovalDecision{Outcome: guard.Refuse, Message: msg}
+	}
+	type want struct{ deny, auto, yolo guard.ApprovalDecision }
+	cases := []struct {
+		name string
+		req  guard.ApprovalRequest
+		pw   string
+		want want
+	}{
+		{"plain", guard.ApprovalRequest{Tool: "shell"}, "",
+			want{no(head + "deny)." + tail), no(head + "auto)." + tail), allow("")}},
+		{"plain with password", guard.ApprovalRequest{Tool: "shell"}, "pw",
+			want{no(head + "deny)." + tail), no(head + "auto)." + tail), allow("pw")}},
+		{"config write", guard.ApprovalRequest{Tool: "write", ConfigWrite: true}, "pw",
+			want{no(config), no(config), no(config)}},
+		{"password only, password known", guard.ApprovalRequest{Tool: "shell", NeedsSudoPassword: true, PasswordOnly: true}, "pw",
+			want{allow("pw"), allow("pw"), allow("pw")}},
+		{"password only, no password", guard.ApprovalRequest{Tool: "shell", NeedsSudoPassword: true, PasswordOnly: true}, "",
+			want{no(sudo), no(sudo), no(sudo)}},
+		{"needs sudo, password known", guard.ApprovalRequest{Tool: "shell", NeedsSudoPassword: true}, "pw",
+			want{no(head + "deny)." + tail), no(head + "auto)." + tail), allow("pw")}},
+		{"needs sudo, no password", guard.ApprovalRequest{Tool: "shell", NeedsSudoPassword: true}, "",
+			want{no(head + "deny)." + tail), no(head + "auto)." + tail), no(sudo)}},
+		{"auto reason", guard.ApprovalRequest{Tool: "shell", AutoReason: "deletes files"}, "",
+			want{no(head + "deny)." + tail), no(head + "auto): deletes files." + tail), allow("")}},
+		{"auto error", guard.ApprovalRequest{Tool: "shell", AutoError: "timeout"}, "",
+			want{no(head + "deny)." + tail), no(head + "auto): classifier failed: timeout." + tail), allow("")}},
+	}
+	for _, c := range cases {
+		for _, pol := range []struct {
+			p    Policy
+			want guard.ApprovalDecision
+		}{{PolicyDeny, c.want.deny}, {PolicyAuto, c.want.auto}, {PolicyYolo, c.want.yolo}} {
+			t.Run(c.name+"/"+string(pol.p), func(t *testing.T) {
+				if got := Decide(pol.p, c.req, c.pw); got != pol.want {
+					t.Errorf("Decide = %+v, want %+v", got, pol.want)
 				}
-			}
+				fe := NewFrontend(false, &bytes.Buffer{}, Options{Policy: pol.p, SudoPassword: c.pw})
+				if got := mustApprove(t, fe, c.req); got != pol.want {
+					t.Errorf("RequestApproval = %+v, want %+v", got, pol.want)
+				}
+			})
 		}
 	}
-}
-
-func TestDecide_Values(t *testing.T) {
-	if got := Decide(PolicyYolo, plainReq(), "pw"); got.Outcome != guard.AllowOnce || got.SudoPassword != "pw" {
-		t.Errorf("yolo = %+v, want AllowOnce with pw", got)
-	}
-	wantRefuse(t, Decide(PolicyDeny, plainReq(), ""), policyText("deny"))
-	wantRefuse(t, Decide(PolicyAuto, guard.ApprovalRequest{AutoError: "boom"}, ""),
-		"Refused: this call is not allowed by the headless approval policy (auto): classifier failed: boom. Try a different approach that does not need it.")
 }
 
 // Decide is not meant for ask, but it must refuse and not allow.

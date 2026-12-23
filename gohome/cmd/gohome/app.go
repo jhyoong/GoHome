@@ -212,6 +212,7 @@ type openOptions struct {
 // line goes to stderr.
 //
 // In the TUI a session that runs in the background only sets a.viewer.
+//
 // Headless mode refuses a session that is parked at a tool call, before it
 // opens the file for writing.
 func (a *app) openSession(o openOptions, stderr io.Writer) error {
