@@ -69,7 +69,7 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{ID: "g_denied", Area: "guard", Label: "Deny: the run stops", Anchor: "internal/guard.(*Guard).promptFrontend", Covers: []string{"reason:user_denied"}},
 		{ID: "g_denied_steer", Area: "guard", Label: "Deny with message: message becomes the tool result", Anchor: "internal/guard.(*Guard).promptFrontend", Covers: []string{"reason:user_denied_steer"}},
 		{ID: "g_denied_continue", Area: "guard", Label: "Deny and continue: model told to try another way", Anchor: "internal/guard.DenyContinueMsg", Covers: []string{"reason:user_denied_continue"}},
-		{ID: "g_refuse", Area: "guard", Label: "Refuse (headless policy): refusal text is the tool result", Anchor: "internal/guard.refusedDecision", Covers: []string{"outcome:refuse", "reason:policy_refused"}},
+		{ID: "g_refuse", Area: "guard", Label: "Refuse (headless or background policy): refusal text is the tool result", Anchor: "internal/guard.refusedDecision", Covers: []string{"outcome:refuse", "reason:policy_refused"}},
 		{ID: "g_unknown", Area: "guard", Label: "Unknown outcome: not allowed", Anchor: "internal/guard.(*Guard).promptFrontend", Covers: []string{"reason:unknown_outcome"}},
 
 		// TUI approval handling.
@@ -110,6 +110,15 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "(no answer: the model decides)", Build: fcQuestion("main", fcQuestions, fcRunes("1"), fcRunes("1"), fcRunes("2"), fcKeyEnter, fcKeyEnter)}},
 		{ID: "q_answered", Area: "tui_approval", Label: "Answers sent to the waiting tool call; next queued prompt shown", Anchor: "internal/tui.(*Model).resolveQuestion"},
 		{ID: "q_stop", Area: "tui_approval", Label: "Esc or Ctrl+C: question dismissed, the run stops (a second Ctrl+C quits)", Anchor: "internal/tui.(*Model).resolveQuestion"},
+
+		// Approvals after Frontend.Detach (background runs). No screen.
+		{ID: "b_req", Area: "tui_approval", Label: "Background run, no screen: the background policy decides. An answer given before the detach still counts; an open prompt without one is decided here", Anchor: "internal/tui.(*Frontend).decideBackground"},
+		{ID: "b_sudo", Area: "tui_approval", Label: "Password-only: is the sudo password already known? If so, allow with it under every policy", Anchor: "internal/tui.(*Frontend).decideBackground"},
+		{ID: "b_park", Area: "tui_approval", Label: "park: the call waits for the user, config writes and sudo included; queued messages are dropped", Anchor: "internal/guard.ErrParked", Covers: []string{"background-policy:park"}},
+		{ID: "b_deny", Area: "tui_approval", Label: "deny: refuse, as in headless mode", Anchor: "internal/headless.Decide", Covers: []string{"background-policy:deny"}},
+		{ID: "b_auto", Area: "tui_approval", Label: "auto: refuse what the classifier did not allow, with the reason, as in headless mode", Anchor: "internal/headless.Decide", Covers: []string{"background-policy:auto"}},
+		{ID: "b_yolo", Area: "tui_approval", Label: "yolo: allow; config writes and sudo without a known password are refused, as in headless mode", Anchor: "internal/headless.Decide", Covers: []string{"background-policy:yolo"}},
+		{ID: "b_input", Area: "user_input", Label: "Background run, next input: none after a cancel or a park; else a message already being sent, then the queued ones in order, then the input loop ends", Anchor: "internal/tui.(*Frontend).nextBackgroundInput"},
 	}
 	edges := []fcEdge{
 		{"g_check", "g_denylist", ""},
@@ -186,6 +195,25 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{"a_deny_continue", "a_resolve", ""},
 		{"a_resolve", "a_promote", ""},
 		{"a_resolve", "g_prompt", "decision"},
+
+		{"g_prompt", "b_req", "background"},
+		{"g_sudo", "b_req", "background"},
+		{"a_show", "b_req", "detached while open"},
+		{"b_req", "b_sudo", "password only"},
+		{"b_req", "b_park", "park"},
+		{"b_req", "b_deny", "deny"},
+		{"b_req", "b_auto", "auto"},
+		{"b_req", "b_yolo", "yolo"},
+		{"b_sudo", "g_sudo_result", "known"},
+		{"b_sudo", "b_park", "not known, park"},
+		{"b_sudo", "g_refuse", "not known, other policies"},
+		{"b_park", "d_park", "parked"},
+		{"b_deny", "g_refuse", ""},
+		{"b_auto", "g_refuse", ""},
+		{"b_yolo", "g_once", "allow"},
+		{"b_yolo", "g_refuse", "config write, or sudo without a password"},
+		{"st_loop", "b_input", "background"},
+		{"b_input", "r_attach", "message"},
 	}
 	return nodes, edges
 }

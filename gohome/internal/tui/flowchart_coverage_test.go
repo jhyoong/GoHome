@@ -18,6 +18,8 @@ func TestFlowchartLists(t *testing.T) {
 		"block":   "image redacted_thinking text thinking tool_result tool_use",
 		"tool":    "edit question read shell skill subagent web_fetch web_search write",
 		"policy":  "ask auto deny yolo",
+
+		"background-policy": "auto deny park yolo",
 	}
 	for name, want := range exact {
 		if got := strings.Join(lists[name], " "); got != want {
@@ -38,8 +40,8 @@ func TestFlowchartLists(t *testing.T) {
 			t.Errorf("list %s = %q, want %d values including %q", s.name, lists[s.name], s.n, s.includes)
 		}
 	}
-	if len(lists) != 8 {
-		t.Errorf("got %d lists, want 8", len(lists))
+	if len(lists) != 9 {
+		t.Errorf("got %d lists, want 9", len(lists))
 	}
 }
 
@@ -105,6 +107,8 @@ func fcLists(root string) (map[string][]string, error) {
 		"slash":       varStrings(tuiFiles, "slashCommands"),
 		"tool":        toolNames(toolFiles),
 		"policy":      constsOfType(headless, "Policy"),
+
+		"background-policy": constsOfType(tuiFiles, "BackgroundPolicy"),
 	}
 	for k, v := range lists {
 		slices.Sort(v)

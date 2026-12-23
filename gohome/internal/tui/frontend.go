@@ -39,13 +39,14 @@ type ExternalEditorMsg struct {
 const deltaFlushInterval = 16 * time.Millisecond
 
 // Frontend bridges the agent layer and the Bubble Tea program.
-// It implements agent.Frontend.
+// It implements agent.Frontend. After Detach it serves the agent without a
+// program (see background.go).
 type Frontend struct {
 	prog *tea.Program
 	// sendMu is held while sending, so messages keep their order. Lock it
 	// before mu.
 	sendMu sync.Mutex
-	// mu guards pending and flushArmed.
+	// mu guards pending, flushArmed and bg.
 	mu sync.Mutex
 	// pending holds merged deltas not yet sent, in emit order.
 	pending []AgentEventMsg
@@ -56,6 +57,9 @@ type Frontend struct {
 	steer      chan string
 	// childSteer carries steers typed in the view of the running subagent.
 	childSteer chan string
+	// detached is closed by Detach, after it has set bg.
+	detached chan struct{}
+	bg       background
 }
 
 // NewFrontend creates a Frontend ready to be wired to a tea.Program.
@@ -64,6 +68,7 @@ func NewFrontend() *Frontend {
 		input:      make(chan agent.UserInput),
 		steer:      make(chan string, 1),
 		childSteer: make(chan string, 1),
+		detached:   make(chan struct{}),
 	}
 }
 
@@ -89,8 +94,9 @@ func (f *Frontend) SetProgram(p *tea.Program) {
 // out, after the event loop ends), tea.Program.Send returns at once, so after
 // Run returns Emit does not block. In the short gap between the end of the
 // event loop and that cancel, a non-delta Emit can wait until the cancel.
+// After Detach, Emit does nothing.
 func (f *Frontend) Emit(sessionID string, ev agent.Event) {
-	if f.prog == nil {
+	if f.prog == nil || f.isDetached() {
 		return
 	}
 	ev.SessionID = sessionID
@@ -109,7 +115,7 @@ func (f *Frontend) Emit(sessionID string, ev agent.Event) {
 }
 
 // send sends the waiting deltas in order, then msg. It blocks until the
-// TUI takes msg or the program has quit.
+// TUI takes msg or the program has quit. After Detach it drops them.
 func (f *Frontend) send(msg tea.Msg) {
 	f.sendMu.Lock()
 	defer f.sendMu.Unlock()
@@ -118,9 +124,17 @@ func (f *Frontend) send(msg tea.Msg) {
 	f.pending = nil
 	f.mu.Unlock()
 	for _, m := range pending {
-		f.prog.Send(m)
+		f.deliver(m)
 	}
-	f.prog.Send(msg)
+	f.deliver(msg)
+}
+
+// deliver sends msg to the TUI, or drops it after Detach. The caller holds
+// sendMu.
+func (f *Frontend) deliver(msg tea.Msg) {
+	if !f.isDetached() {
+		f.prog.Send(msg)
+	}
 }
 
 // flush sends the waiting deltas. It runs from the timer that Emit arms.
@@ -135,7 +149,7 @@ func (f *Frontend) flush() {
 	f.flushArmed = false
 	f.mu.Unlock()
 	for _, m := range pending {
-		f.prog.Send(m)
+		f.deliver(m)
 	}
 }
 
@@ -160,24 +174,46 @@ func mergeDelta(pending []AgentEventMsg, msg AgentEventMsg) []AgentEventMsg {
 
 // RequestApproval implements agent.Frontend and guard.Frontend.
 // It sends an ApprovalReqMsg to the Bubble Tea loop and blocks until the UI
-// resolves the prompt or ctx is cancelled.
-// If no program has been wired (f.prog == nil) it returns Deny immediately
-// rather than blocking until context cancellation.
+// resolves the prompt, ctx is cancelled or the frontend is detached. After
+// Detach the background policy decides.
+// If no program has been wired (f.prog == nil) and the frontend is not
+// detached, it returns Deny immediately rather than blocking until context
+// cancellation.
 func (f *Frontend) RequestApproval(ctx context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
-	if f.prog == nil {
-		return guard.ApprovalDecision{Outcome: guard.Deny}, fmt.Errorf("tui: no program wired")
-	}
 	// A cancelled run must not show a prompt nobody will wait for.
 	if err := ctx.Err(); err != nil {
 		return guard.ApprovalDecision{Outcome: guard.Deny}, err
 	}
+	if f.isDetached() {
+		return f.decideBackground(req)
+	}
+	if f.prog == nil {
+		return guard.ApprovalDecision{Outcome: guard.Deny}, fmt.Errorf("tui: no program wired")
+	}
 	reply := make(chan guard.ApprovalDecision, 1)
 	f.send(ApprovalReqMsg{Req: req, Reply: reply})
+	return f.awaitDecision(ctx, req, reply)
+}
+
+// awaitDecision waits for the answer to a prompt. When the frontend is
+// detached first, a cancelled run and then an answer already given still
+// count; otherwise the background policy decides.
+func (f *Frontend) awaitDecision(ctx context.Context, req guard.ApprovalRequest, reply <-chan guard.ApprovalDecision) (guard.ApprovalDecision, error) {
 	select {
 	case dec := <-reply:
 		return dec, nil
 	case <-ctx.Done():
 		return guard.ApprovalDecision{Outcome: guard.Deny}, ctx.Err()
+	case <-f.detached:
+	}
+	if err := ctx.Err(); err != nil {
+		return guard.ApprovalDecision{Outcome: guard.Deny}, err
+	}
+	select {
+	case dec := <-reply:
+		return dec, nil
+	default:
+		return f.decideBackground(req)
 	}
 }
 
@@ -205,12 +241,18 @@ func (f *Frontend) AskUser(ctx context.Context, req tools.QuestionRequest) ([]to
 }
 
 // AwaitUserInput implements agent.Frontend. It blocks until the user submits
-// text via the TUI input or ctx is cancelled.
+// text via the TUI input, ctx is cancelled or the frontend is detached. After
+// Detach it returns the messages still to be sent, then ErrBackgroundDone.
 func (f *Frontend) AwaitUserInput(ctx context.Context) (agent.UserInput, error) {
+	if f.isDetached() {
+		return f.nextBackgroundInput(ctx)
+	}
 	select {
 	case in := <-f.input:
 		return in, nil
 	case <-ctx.Done():
 		return agent.UserInput{}, ctx.Err()
+	case <-f.detached:
+		return f.nextBackgroundInput(ctx)
 	}
 }

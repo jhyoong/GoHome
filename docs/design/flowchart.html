@@ -55,6 +55,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   area_tools --&gt; area_tui_approval
   area_tui_approval --&gt; area_tool_dispatch
   area_tui_approval --&gt; area_guard
+  area_startup --&gt; area_user_input
   area_tool_dispatch --&gt; area_tools
   area_agent_loop --&gt; area_tools
   area_tools --&gt; area_subagents
@@ -168,6 +169,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click r_resume__to &quot;#area-agent_loop&quot;
   class r_resume__to ext
   st_loop --&gt;|resume a parked call| r_resume__to
+  b_input__to[&quot;-#gt; User input: Background run, next input: none after a cancel or a park; else a message already being sent, then the queued ones in order, then the input loop ends&quot;]
+  click b_input__to &quot;#area-user_input&quot;
+  class b_input__to ext
+  st_loop --&gt;|background| b_input__to
   hl_run__to[&quot;-#gt; Headless mode: Headless run: no TUI; Ctrl+C or SIGTERM cancels&quot;]
   click hl_run__to &quot;#area-headless&quot;
   class hl_run__to ext
@@ -244,6 +249,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_unknown[&quot;Not a known command #40;e.g. /frob#41;: sent to the model as a normal message&lt;br/&gt;&lt;small&gt;internal/tui.isSlashCommand&lt;/small&gt;&quot;]
   click ui_unknown &quot;#screen-ui_unknown&quot;
   class ui_unknown hasScreen
+  b_input[&quot;Background run, next input: none after a cancel or a park; else a message already being sent, then the queued ones in order, then the input loop ends&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.nextBackgroundInput&lt;/small&gt;&quot;]
   st_exit__to[&quot;-#gt; Startup: Quit: close the session file; delete it and its lock file if blank #40;kept if another process has it open#41;; release the lock last&quot;]
   click st_exit__to &quot;#area-startup&quot;
   class st_exit__to ext
@@ -339,6 +345,14 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ss_model__to &quot;#area-session_state&quot;
   class ss_model__to ext
   ui_model --&gt; ss_model__to
+  st_loop__from[&quot;Startup: Agent goroutine: wait for input, run, apply a queued session swap -#gt;&quot;]
+  click st_loop__from &quot;#area-startup&quot;
+  class st_loop__from ext
+  st_loop__from --&gt;|background| b_input
+  r_attach__to[&quot;-#gt; Agent loop: Message text has image paths, or the input has prepared images: each is processed #40;a prepared one is only saved#41; and attached; a failure shows a notice and the message still sends&quot;]
+  click r_attach__to &quot;#area-agent_loop&quot;
+  class r_attach__to ext
+  b_input --&gt;|message| r_attach__to
 </pre></section>
 <section id="area-agent_loop"><h2>Agent loop</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -506,6 +520,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_after__from --&gt;|plain deny| r_done
   d_after__from --&gt;|loop| r_estimate
   d_after__from --&gt;|steer waiting| r_steer_add
+  b_input__from[&quot;User input: Background run, next input: none after a cancel or a park; else a message already being sent, then the queued ones in order, then the input loop ends -#gt;&quot;]
+  click b_input__from &quot;#area-user_input&quot;
+  class b_input__from ext
+  b_input__from --&gt;|message| r_attach
   x_edit__to[&quot;-#gt; Tools: edit: diff preview shown while waiting for approval&quot;]
   click x_edit__to &quot;#area-tools&quot;
   class x_edit__to ext
@@ -603,7 +621,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_denylisted__from &quot;#area-guard&quot;
   class g_denylisted__from ext
   g_denylisted__from --&gt; d_refused
-  g_refuse__from[&quot;Guard: Refuse #40;headless policy#41;: refusal text is the tool result -#gt;&quot;]
+  g_refuse__from[&quot;Guard: Refuse #40;headless or background policy#41;: refusal text is the tool result -#gt;&quot;]
   click g_refuse__from &quot;#area-guard&quot;
   class g_refuse__from ext
   g_refuse__from --&gt; d_refused
@@ -702,6 +720,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click q_stop__from &quot;#area-tui_approval&quot;
   class q_stop__from ext
   q_stop__from --&gt; d_question_stop
+  b_park__from[&quot;TUI approval handling: park: the call waits for the user, config writes and sudo included; queued messages are dropped -#gt;&quot;]
+  click b_park__from &quot;#area-tui_approval&quot;
+  class b_park__from ext
+  b_park__from --&gt;|parked| d_park
   x_read__to[&quot;-#gt; Tools: read: returns file lines; marks the file as read&quot;]
   click x_read__to &quot;#area-tools&quot;
   class x_read__to ext
@@ -801,7 +823,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_denied[&quot;Deny: the run stops&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   g_denied_steer[&quot;Deny with message: message becomes the tool result&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   g_denied_continue[&quot;Deny and continue: model told to try another way&lt;br/&gt;&lt;small&gt;internal/guard.DenyContinueMsg&lt;/small&gt;&quot;]
-  g_refuse[&quot;Refuse #40;headless policy#41;: refusal text is the tool result&lt;br/&gt;&lt;small&gt;internal/guard.refusedDecision&lt;/small&gt;&quot;]
+  g_refuse[&quot;Refuse #40;headless or background policy#41;: refusal text is the tool result&lt;br/&gt;&lt;small&gt;internal/guard.refusedDecision&lt;/small&gt;&quot;]
   g_unknown[&quot;Unknown outcome: not allowed&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   ui_yolo__from[&quot;User input: /yolo: toggle yolo mode -#gt;&quot;]
   click ui_yolo__from &quot;#area-user_input&quot;
@@ -895,6 +917,29 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click a_resolve__from &quot;#area-tui_approval&quot;
   class a_resolve__from ext
   a_resolve__from --&gt;|decision| g_prompt
+  b_req__to[&quot;-#gt; TUI approval handling: Background run, no screen: the background policy decides. An answer given before the detach still counts; an open prompt without one is decided here&quot;]
+  click b_req__to &quot;#area-tui_approval&quot;
+  class b_req__to ext
+  g_prompt --&gt;|background| b_req__to
+  g_sudo --&gt;|background| b_req__to
+  b_sudo__from[&quot;TUI approval handling: Password-only: is the sudo password already known? If so, allow with it under every policy -#gt;&quot;]
+  click b_sudo__from &quot;#area-tui_approval&quot;
+  class b_sudo__from ext
+  b_sudo__from --&gt;|known| g_sudo_result
+  b_sudo__from --&gt;|not known, other policies| g_refuse
+  b_deny__from[&quot;TUI approval handling: deny: refuse, as in headless mode -#gt;&quot;]
+  click b_deny__from &quot;#area-tui_approval&quot;
+  class b_deny__from ext
+  b_deny__from --&gt; g_refuse
+  b_auto__from[&quot;TUI approval handling: auto: refuse what the classifier did not allow, with the reason, as in headless mode -#gt;&quot;]
+  click b_auto__from &quot;#area-tui_approval&quot;
+  class b_auto__from ext
+  b_auto__from --&gt; g_refuse
+  b_yolo__from[&quot;TUI approval handling: yolo: allow; config writes and sudo without a known password are refused, as in headless mode -#gt;&quot;]
+  click b_yolo__from &quot;#area-tui_approval&quot;
+  class b_yolo__from ext
+  b_yolo__from --&gt;|allow| g_once
+  b_yolo__from --&gt;|config write, or sudo without a password| g_refuse
   hl_approval__to[&quot;-#gt; Headless mode: Approval request from the guard&quot;]
   click hl_approval__to &quot;#area-headless&quot;
   class hl_approval__to ext
@@ -980,6 +1025,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class q_review hasScreen
   q_answered[&quot;Answers sent to the waiting tool call; next queued prompt shown&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.resolveQuestion&lt;/small&gt;&quot;]
   q_stop[&quot;Esc or Ctrl+C: question dismissed, the run stops #40;a second Ctrl+C quits#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.resolveQuestion&lt;/small&gt;&quot;]
+  b_req[&quot;Background run, no screen: the background policy decides. An answer given before the detach still counts; an open prompt without one is decided here&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.decideBackground&lt;/small&gt;&quot;]
+  b_sudo[&quot;Password-only: is the sudo password already known? If so, allow with it under every policy&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.decideBackground&lt;/small&gt;&quot;]
+  b_park[&quot;park: the call waits for the user, config writes and sudo included; queued messages are dropped&lt;br/&gt;&lt;small&gt;internal/guard.ErrParked&lt;/small&gt;&quot;]
+  b_deny[&quot;deny: refuse, as in headless mode&lt;br/&gt;&lt;small&gt;internal/headless.Decide&lt;/small&gt;&quot;]
+  b_auto[&quot;auto: refuse what the classifier did not allow, with the reason, as in headless mode&lt;br/&gt;&lt;small&gt;internal/headless.Decide&lt;/small&gt;&quot;]
+  b_yolo[&quot;yolo: allow; config writes and sudo without a known password are refused, as in headless mode&lt;br/&gt;&lt;small&gt;internal/headless.Decide&lt;/small&gt;&quot;]
   ui_ctrlc__from[&quot;User input: Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits -#gt;&quot;]
   click ui_ctrlc__from &quot;#area-user_input&quot;
   class ui_ctrlc__from ext
@@ -1039,6 +1090,34 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_prompt__to &quot;#area-guard&quot;
   class g_prompt__to ext
   a_resolve --&gt;|decision| g_prompt__to
+  g_prompt__from --&gt;|background| b_req
+  g_sudo__from --&gt;|background| b_req
+  a_show --&gt;|detached while open| b_req
+  b_req --&gt;|password only| b_sudo
+  b_req --&gt;|park| b_park
+  b_req --&gt;|deny| b_deny
+  b_req --&gt;|auto| b_auto
+  b_req --&gt;|yolo| b_yolo
+  g_sudo_result__to[&quot;-#gt; Guard: Password given: allow; else deny, deny and continue, or refuse&quot;]
+  click g_sudo_result__to &quot;#area-guard&quot;
+  class g_sudo_result__to ext
+  b_sudo --&gt;|known| g_sudo_result__to
+  b_sudo --&gt;|not known, park| b_park
+  g_refuse__to[&quot;-#gt; Guard: Refuse #40;headless or background policy#41;: refusal text is the tool result&quot;]
+  click g_refuse__to &quot;#area-guard&quot;
+  class g_refuse__to ext
+  b_sudo --&gt;|not known, other policies| g_refuse__to
+  d_park__to[&quot;-#gt; Tool dispatch: Nobody can answer the approval now: save a parked event for this call and end the run. This call and the later ones get no result, so a later process can carry on from here. A cancel at the same time wins: 'skipped: cancelled'&quot;]
+  click d_park__to &quot;#area-tool_dispatch&quot;
+  class d_park__to ext
+  b_park --&gt;|parked| d_park__to
+  b_deny --&gt; g_refuse__to
+  b_auto --&gt; g_refuse__to
+  g_once__to[&quot;-#gt; Guard: Allow once&quot;]
+  click g_once__to &quot;#area-guard&quot;
+  class g_once__to ext
+  b_yolo --&gt;|allow| g_once__to
+  b_yolo --&gt;|config write, or sudo without a password| g_refuse__to
 </pre></section>
 <section id="area-tools"><h2>Tools</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -1349,7 +1428,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_sudo_result__to &quot;#area-guard&quot;
   class g_sudo_result__to ext
   hl_sudo --&gt;|password from env| g_sudo_result__to
-  g_refuse__to[&quot;-#gt; Guard: Refuse #40;headless policy#41;: refusal text is the tool result&quot;]
+  g_refuse__to[&quot;-#gt; Guard: Refuse #40;headless or background policy#41;: refusal text is the tool result&quot;]
   click g_refuse__to &quot;#area-guard&quot;
   class g_refuse__to ext
   hl_sudo --&gt;|no password| g_refuse__to
