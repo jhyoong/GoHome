@@ -39,7 +39,7 @@ type approvalPrompt struct {
 	dirLine string
 
 	// deafUntil is the time until which the prompt drops all input but
-	// Ctrl+C (SetTakenOver). Zero for most prompts.
+	// Ctrl+C (showApproval). Zero for most prompts.
 	deafUntil time.Time
 
 	// selected is the currently highlighted menu item (0=Allow once, 1=Allow always,

@@ -199,9 +199,13 @@ type Model struct {
 	// (StartViewer).
 	viewer *viewer
 
-	// takenOver is set until the first approval prompt after a take-over from
-	// the viewer (SetTakenOver).
-	takenOver bool
+	// guardNextPrompt is set from the start of a parked run until its first
+	// approval prompt. That prompt drops input for promptGuardDelay: the key
+	// that opened the session, or one typed for the viewer, can still arrive.
+	guardNextPrompt bool
+	// promptsDeafUntil is set when the background menu closes: until then
+	// every prompt drops input.
+	promptsDeafUntil time.Time
 
 	// cursor indexes the focused session's Timeline. When input is empty,
 	// Up/Down move the cursor; Enter on a tool entry toggles expansion.
@@ -220,7 +224,8 @@ type Model struct {
 	// Approval and question state. At most one of the two is open.
 	// activeApproval is the prompt currently displayed in the input region.
 	// activeQuestion is a question shown there instead.
-	// promptQueue holds waiting prompts in FIFO order (any session).
+	// promptQueue holds waiting prompts in FIFO order (any session). While
+	// the background menu is open, all of them wait here.
 	activeApproval *approvalPrompt
 	activeQuestion *questionPrompt
 	promptQueue    []queuedPrompt
@@ -505,6 +510,8 @@ func (m *Model) cancelRunWith(statusMsg string) {
 		}
 	}
 	m.dismissAllPrompts()
+	// There is nothing left to send to the background.
+	m.closeBackgroundMenu()
 	// Drain any pending steer so it does not leak into the next Run call.
 	drainSteer(m.steerCh)
 	drainSteer(m.childSteerCh)
@@ -858,7 +865,7 @@ func (m *Model) render() string {
 		below = append(below, strings.Join(pendingLines, "\n"))
 	}
 	if m.statusMsg != "" {
-		below = append(below, m.statusMsg)
+		below = append(below, strings.Join(WrapText(m.statusMsg, m.winW), "\n"))
 	}
 	// A prompt gets the lines that are left, less one for the chat. When too
 	// few are left, it goes before the lines above it.

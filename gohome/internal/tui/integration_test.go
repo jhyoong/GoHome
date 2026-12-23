@@ -161,6 +161,35 @@ func TestSlashResumeShowsRefusal(t *testing.T) {
 	requireView(t, m, "/resume: session s1 is open in another gohome process (pid 7)")
 }
 
+// The end of the message says what to do, so it must not be cut off.
+func TestSlashResumeRefusalWraps(t *testing.T) {
+	const msg = "session abcd2345 is open in another gohome process (pid 48213, running in the background); watch it with: gohome --session abcd2345"
+	m := newSized()
+	m.SetSlashCallbacks(tui.SlashCallbacks{
+		ListSessions: func() ([]session.Listing, error) {
+			return []session.Listing{{ID: "abcd2345", Title: "test session", Live: true}}, nil
+		},
+		ResumeSession: func(session.Listing) (*session.Session, []*session.Session, error) {
+			return nil, nil, errors.New(msg)
+		},
+	})
+	m = typeAndEnter(m, "/resume")
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	view := tui.StripAnsi(m.View().Content)
+	if !strings.Contains(strings.Join(strings.Fields(view), " "), "/resume: "+msg) {
+		t.Errorf("the message is not complete:\n%s", view)
+	}
+	lines := strings.Split(view, "\n")
+	if len(lines) > snapshotH {
+		t.Errorf("the frame has %d lines, want at most %d", len(lines), snapshotH)
+	}
+	for _, l := range lines {
+		if w := tui.VisualWidth(l); w > snapshotW {
+			t.Errorf("line of %d columns: %q", w, l)
+		}
+	}
+}
+
 func TestStatusMsgClearedOnSend(t *testing.T) {
 	fe := tui.NewFrontend()
 	m := newModel(fe)

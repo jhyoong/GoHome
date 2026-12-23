@@ -197,6 +197,23 @@ func activeState(t *testing.T, cwd string) (*agent.SessionState, string) {
 	return state, path
 }
 
+// A session in the background can be watched, so the message says how.
+func TestInUseError(t *testing.T) {
+	for _, c := range []struct {
+		info session.LockInfo
+		want string
+	}{
+		{session.LockInfo{PID: 7, Mode: session.LockBackground}, "session old1 is open in another gohome process (pid 7, running in the background); watch it with: gohome --session old1"},
+		{session.LockInfo{PID: 7, Mode: session.LockForeground}, "session old1 is open in another gohome process (pid 7)"},
+		{session.LockInfo{}, "session old1 is open in another gohome process"},
+	} {
+		err := inUseError("/x/2026-12-23-old1.jsonl", c.info)
+		if err.Error() != c.want || !errors.Is(err, errSessionInUse) {
+			t.Errorf("%+v: err = %q, want %q", c.info, err, c.want)
+		}
+	}
+}
+
 func TestResumeSession_RefusesLockedTarget(t *testing.T) {
 	home, cwd := t.TempDir(), t.TempDir()
 	path := savedSession(t, home, cwd)

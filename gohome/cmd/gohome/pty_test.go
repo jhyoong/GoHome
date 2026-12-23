@@ -481,6 +481,39 @@ func (w *ptyWorld) startRun(t *testing.T) *ptyProc {
 	return p
 }
 
+// startHeldCall starts a run and opens the detach menu. Then the model asks for
+// call t1, which needs approval and waits until the menu closes.
+func (w *ptyWorld) startHeldCall(t *testing.T) *ptyProc {
+	t.Helper()
+	p := w.startRun(t)
+	p.tty.write(t, "\x1a")
+	p.waitText(t, "Send this session to the background")
+	w.model.answer(t, w.shellCall())
+	p.waitText(t, "1 tool call(s) waiting for approval")
+	return p
+}
+
+// requireEarlyKeysDropped waits for the prompt of the parked call t1, which is
+// shown again, and types keys that come too late for the screen before it. The
+// prompt drops them in its first second. It returns when that is over.
+func (p *ptyProc) requireEarlyKeysDropped(t *testing.T) {
+	t.Helper()
+	w := p.w
+	p.waitText(t, "Allow once")
+	if n := len(w.model.requests()); n != 1 {
+		t.Fatalf("%d model requests before the answer, want 1", n)
+	}
+	p.tty.write(t, "1\r")
+	time.Sleep(500 * time.Millisecond)
+	if _, err := os.Stat(w.marker()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("an early key allowed the parked call (stat err %v)", err)
+	}
+	if lines := w.lines(t); lines[len(lines)-1].Type != "session_end" {
+		t.Fatalf("an early key answered the prompt: last line = %+v", lines[len(lines)-1])
+	}
+	time.Sleep(700 * time.Millisecond)
+}
+
 // approveAndFinish allows the parked call t1 at its open prompt, answers the
 // next model request and quits. It checks that the run goes on from the call.
 func (p *ptyProc) approveAndFinish(t *testing.T) {
@@ -579,10 +612,7 @@ func TestPTY(t *testing.T) {
 		}
 
 		p = w.start(t, "--session", w.session(t).ID)
-		p.waitText(t, "Allow once")
-		if n := len(w.model.requests()); n != 1 {
-			t.Fatalf("%d model requests before the answer, want 1", n)
-		}
+		p.requireEarlyKeysDropped(t)
 		p.approveAndFinish(t)
 	})
 
@@ -607,6 +637,8 @@ func TestPTY(t *testing.T) {
 		p.waitText(t, "Message pending")
 		p.send(t, "queued-message")
 		p.waitText(t, "Queued:")
+		p.send(t, "correction-message")
+		p.waitText(t, "correction-message")
 		p.tty.close()
 		p.waitBackground(t, "park")
 		w.model.answer(t, sseText("one"))
@@ -616,12 +648,15 @@ func TestPTY(t *testing.T) {
 		}
 		w.model.answer(t, sseText("two"))
 		p.waitRequests(t, 3)
-		if req := w.model.requests()[2]; !strings.Contains(req, "queued-message") {
-			t.Errorf("request 3 = %s, want the queued message", req)
+		if req := w.model.requests()[2]; !strings.Contains(req, `queued-message\ncorrection-message`) {
+			t.Errorf("request 3 = %s, want the queued messages as one", req)
 		}
 		w.model.answer(t, sseText("three"))
 		p.waitExit(t)
 		w.requireEnd(t, "background_done")
+		if n := len(w.model.requests()); n != 3 {
+			t.Errorf("%d model requests, want 3", n)
+		}
 	})
 
 	// SIGHUP alone, while the terminal still works.
@@ -732,6 +767,59 @@ func TestPTY(t *testing.T) {
 		}
 	})
 
+	// The call that needs approval arrives while the menu is open. The key for
+	// the menu must reach the menu, not the prompt, where 1 allows the call.
+	t.Run("detach with a call that waits parks", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		p := w.startHeldCall(t)
+		p.tty.write(t, "1")
+		p.waitExit(t)
+		w.requireParked(t)
+		if out := p.tty.text(); !strings.Contains(out, "policy: park") {
+			t.Errorf("no detach message:\n%s", out)
+		}
+	})
+
+	t.Run("hangup with the menu open and a call that waits parks", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		p := w.startHeldCall(t)
+		p.tty.close()
+		p.waitExit(t)
+		w.requireParked(t)
+	})
+
+	t.Run("Ctrl+C in the menu with a call that waits", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		p := w.startHeldCall(t)
+		p.tty.write(t, "\x03")
+		// No tool ran, so the cancel takes the whole run back (ADR-029).
+		p.waitText(t, "Cancelled. Your message is back in the editor")
+		time.Sleep(600 * time.Millisecond) // not a double press with the first Ctrl+C
+		p.tty.write(t, "\x03\x03")
+		p.waitExit(t)
+		if _, err := os.Stat(w.marker()); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("the call ran without approval (stat err %v)", err)
+		}
+	})
+
+	// Back in the session, the held prompt is shown and still works.
+	t.Run("back from the menu with a call that waits", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		p := w.startHeldCall(t)
+		p.tty.write(t, "5")
+		p.waitText(t, "Allow once")
+		p.tty.write(t, "\r")
+		time.Sleep(1200 * time.Millisecond)
+		if _, err := os.Stat(w.marker()); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("a key right after the menu allowed the call (stat err %v)", err)
+		}
+		p.approveAndFinish(t)
+	})
+
 	// A stop signal ends a background run. SIGINT is what the viewer sends.
 	for _, c := range []struct {
 		name string
@@ -787,21 +875,7 @@ func TestPTY(t *testing.T) {
 		w.model.answer(t, w.shellCall())
 		run.waitExit(t)
 		viewer.waitTakeOver(t)
-		viewer.waitText(t, "Allow once")
-		if n := len(w.model.requests()); n != 1 {
-			t.Fatalf("%d model requests before the answer, want 1", n)
-		}
-		// Keys typed for the viewer that come too late. The prompt drops them in
-		// its first second.
-		viewer.tty.write(t, "1\r")
-		time.Sleep(500 * time.Millisecond)
-		if _, err := os.Stat(w.marker()); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("an early key allowed the parked call (stat err %v)", err)
-		}
-		if lines := w.lines(t); lines[len(lines)-1].Type != "session_end" {
-			t.Fatalf("an early key answered the prompt: last line = %+v", lines[len(lines)-1])
-		}
-		time.Sleep(700 * time.Millisecond)
+		viewer.requireEarlyKeysDropped(t)
 		viewer.approveAndFinish(t) // the prompt is still open
 	})
 

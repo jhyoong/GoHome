@@ -39,13 +39,11 @@ func runTUI(a *app, yolo, auto bool) int {
 	// A run in the background is watched first. When it parks or ends, the
 	// session is opened here as in a normal resume. In between, another process
 	// can take it and send it to the background again: that run is watched too.
-	watched := false
 	for a.viewer != nil {
 		takeOver, code := runViewer(a)
 		if !takeOver {
 			return code
 		}
-		watched = true
 		id := session.IDOf(a.viewer.Path)
 		a.viewer = nil
 		if err := a.open(openOptions{id: id}, os.Stderr); err != nil {
@@ -58,9 +56,6 @@ func runTUI(a *app, yolo, auto bool) int {
 	g.SetYolo(yolo)
 
 	m := tui.New(fe, a.sess.ID)
-	if watched {
-		m.SetTakenOver()
-	}
 	for _, w := range a.wl.Warnings() {
 		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: w})
 	}

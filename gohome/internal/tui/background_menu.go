@@ -117,13 +117,14 @@ func (b *BackgroundMenu) choose(i int) tea.Cmd {
 }
 
 // openBackgroundMenu is Ctrl+Z and /background. The menu opens only over the
-// plain session view with a run going.
+// plain session view with a run going. While it is open, approval requests are
+// held back (handleApprovalReq): its keys would allow a call in the prompt.
 func (m *Model) openBackgroundMenu() {
 	if m.slashCB.Background == nil {
 		m.statusMsg = "/background: not configured"
 		return
 	}
-	if m.activeApproval != nil || m.activeModal != nil {
+	if m.promptOpen() || m.activeModal != nil {
 		return
 	}
 	if !m.runActive() {
@@ -134,27 +135,40 @@ func (m *Model) openBackgroundMenu() {
 	m.activeModal = NewBackgroundMenu(m.yolo || m.auto, m.pickBackground, m.closeBackgroundMenu)
 }
 
+func (m *Model) backgroundMenuOpen() bool {
+	_, ok := m.activeModal.(*BackgroundMenu)
+	return ok
+}
+
+// closeBackgroundMenu goes back to the session and shows the approval prompt
+// that was held back, if any. A key for the menu can be repeated, so for a
+// moment no prompt takes input, also not one that arrives after this.
 func (m *Model) closeBackgroundMenu() {
-	if _, ok := m.activeModal.(*BackgroundMenu); ok {
-		m.activeModal = nil
+	if !m.backgroundMenuOpen() {
+		return
 	}
+	m.activeModal = nil
+	m.promptsDeafUntil = m.now().Add(promptGuardDelay)
+	m.promotePrompt()
 }
 
 // pickBackground calls the Background callback with policy p. On success the
 // TUI quits and the process goes on without a screen. The run is not
 // cancelled and no approval is answered: the frontend applies the policy to
-// an open prompt.
+// the requests that were held back while the menu was open.
 func (m *Model) pickBackground(p BackgroundPolicy) tea.Cmd {
-	m.closeBackgroundMenu()
 	if !m.runActive() {
+		m.closeBackgroundMenu()
 		m.statusMsg = nothingRunningMsg
 		return nil
 	}
 	msg, err := m.slashCB.Background(p, m.queuedInputs())
 	if err != nil {
+		m.closeBackgroundMenu()
 		m.addNotice(m.focused, fmt.Sprintf("/background: %v", err))
 		return nil
 	}
+	m.activeModal = nil
 	m.detached = true
 	m.detachMsg = msg
 	// The queue now belongs to the background run. A run-end event on its
@@ -163,13 +177,13 @@ func (m *Model) pickBackground(p BackgroundPolicy) tea.Cmd {
 	return tea.Quit
 }
 
-// queuedInputs returns the queued messages as separate inputs.
+// queuedInputs returns the queued messages as one input, or nothing when there
+// are none.
 func (m *Model) queuedInputs() []agent.UserInput {
-	queued := make([]agent.UserInput, len(m.pendingMessages))
-	for i, text := range m.pendingMessages {
-		queued[i] = agent.UserInput{Text: text}
+	if len(m.pendingMessages) == 0 {
+		return nil
 	}
-	return queued
+	return []agent.UserInput{{Text: m.joinQueued()}}
 }
 
 // Handover is for a terminal that went away: it reports whether a run is

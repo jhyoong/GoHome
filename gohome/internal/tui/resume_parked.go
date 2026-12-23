@@ -23,6 +23,7 @@ func (m *Model) startParkedRun() tea.Cmd {
 		return nil
 	}
 	m.parkPending = false
+	m.guardNextPrompt = true
 	sv := m.mainSession()
 	sv.InFlight = true
 	m.mainRuns++

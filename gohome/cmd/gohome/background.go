@@ -103,6 +103,7 @@ func waitInBackground(msg string, wg *sync.WaitGroup, state *agent.SessionState)
 func detachMessage(pid int, p tui.BackgroundPolicy, sessionID, logPath string) string {
 	msg := fmt.Sprintf(`gohome is now running in the background (pid %d, policy: %s).
 You can close this terminal or disconnect.
+Ctrl+C here stops the run.
 Watch or take over from another terminal with: gohome --session %s`, pid, p, sessionID)
 	if logPath != "" {
 		msg += "\nLog: " + logPath

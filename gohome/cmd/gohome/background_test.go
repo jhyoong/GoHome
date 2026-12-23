@@ -217,6 +217,7 @@ func TestTerminalLost_RealProgram(t *testing.T) {
 func TestDetachMessage(t *testing.T) {
 	const text = `gohome is now running in the background (pid 48213, policy: park).
 You can close this terminal or disconnect.
+Ctrl+C here stops the run.
 Watch or take over from another terminal with: gohome --session 7f3a91`
 	const log = "/home/u/.gohome/logs/2026-12-23.log"
 	if got := detachMessage(48213, tui.BackgroundPark, "7f3a91", log); got != text+"\nLog: "+log {

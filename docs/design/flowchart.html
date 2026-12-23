@@ -94,7 +94,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_guard[&quot;Load whitelist and denylist; register tools&lt;br/&gt;&lt;small&gt;internal/guard.LoadDenylist&lt;/small&gt;&quot;]
   st_resume[&quot;--resume: newest session for this directory #40;a new one if there are none#41;; --session #lt;id or file name#gt;: that session; a session that cannot be found exits with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.openSession&lt;/small&gt;&quot;]
   st_lock[&quot;Take the session lock, then load the file #40;a load error exits#41;; does another gohome process hold the lock?&lt;br/&gt;&lt;small&gt;cmd/gohome.lockSession&lt;/small&gt;&quot;]
-  st_locked[&quot;Session open in another gohome process, or running in the background and headless: exit with an error that names the session and the pid #40;exit 1#41;, with a hint after --resume; the file is not touched&lt;br/&gt;&lt;small&gt;cmd/gohome.inUseError&lt;/small&gt;&quot;]
+  st_locked[&quot;Session open in another gohome process, or running in the background and headless: exit with an error that names the session and the pid #40;exit 1#41;, and how to watch a background run, with a hint after --resume; the file is not touched&lt;br/&gt;&lt;small&gt;cmd/gohome.inUseError&lt;/small&gt;&quot;]
   st_background[&quot;Session running in the background, TUI: watch it first. No lock is taken and no file is written. The setup wizard, --yolo and --auto wait until the take-over&lt;br/&gt;&lt;small&gt;cmd/gohome.runViewer&lt;/small&gt;&quot;]
   st_new[&quot;New session, its lock and session file&lt;br/&gt;&lt;small&gt;internal/session.NewSession&lt;/small&gt;&quot;]
   st_split[&quot;--prompt set?&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
@@ -110,8 +110,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_exit[&quot;Quit: close the session file; delete it and its lock file if blank #40;kept if another process has it open#41;; release the lock last&lt;br/&gt;&lt;small&gt;internal/session.RemoveIfBlank&lt;/small&gt;&quot;]
   bg_hangup[&quot;Terminal lost: SIGHUP, or the terminal cannot be read any more #40;not on Windows#41;. Is a run active?&lt;br/&gt;&lt;small&gt;cmd/gohome.terminalLost&lt;/small&gt;&quot;]
   bg_hangup_policy[&quot;Policy for a lost terminal: yolo when yolo mode is on, else park. An open approval prompt is not denied. A lock error is only logged&lt;br/&gt;&lt;small&gt;cmd/gohome.hangUp&lt;/small&gt;&quot;]
-  bg_enter[&quot;Enter the background: session lock to background with the policy, then the guard mode, then detach the frontend with the queued messages. park becomes yolo in yolo mode. The run is not cancelled&lt;br/&gt;&lt;small&gt;cmd/gohome.enterBackground&lt;/small&gt;&quot;]
-  bg_refused[&quot;Lock not updated, or Windows: a notice says why, and the TUI stays&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.pickBackground&lt;/small&gt;&quot;]
+  bg_enter[&quot;Enter the background: session lock to background with the policy, then the guard mode, then detach the frontend with the queued messages, joined into one. park becomes yolo in yolo mode. The run is not cancelled&lt;br/&gt;&lt;small&gt;cmd/gohome.enterBackground&lt;/small&gt;&quot;]
+  bg_refused[&quot;Lock not updated, or Windows: a notice says why, and the TUI stays. A held approval prompt is shown&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.pickBackground&lt;/small&gt;&quot;]
   bg_wait[&quot;Print the detach message #40;menu only#41;, let go of the terminal, wait until the run and the queued messages are done; session_end says parked or background_done&lt;br/&gt;&lt;small&gt;cmd/gohome.waitInBackground&lt;/small&gt;&quot;]
   bg_signal[&quot;SIGINT or SIGTERM: cancel the run and quit, also in the background. SIGHUP and SIGTSTP are dropped in the background&lt;br/&gt;&lt;small&gt;cmd/gohome.watchSignals&lt;/small&gt;&quot;]
   vw_watch[&quot;Viewer: show the session read-only, with a panel in place of the editor. An open call or a subagent without an end shows as running. No run starts and a parked call is not asked about&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.StartViewer&lt;/small&gt;&quot;]
@@ -176,7 +176,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click r_attach__to &quot;#area-agent_loop&quot;
   class r_attach__to ext
   st_loop --&gt;|input| r_attach__to
-  r_done__from[&quot;Agent loop: Run done: session idle; queued messages are sent -#gt;&quot;]
+  r_done__from[&quot;Agent loop: Run done: session idle; queued messages are sent as one message -#gt;&quot;]
   click r_done__from &quot;#area-agent_loop&quot;
   class r_done__from ext
   r_done__from --&gt; st_loop
@@ -191,18 +191,18 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   bg_hangup --&gt;|yes| bg_hangup_policy
   bg_hangup --&gt;|no| st_exit
   bg_hangup_policy --&gt; bg_enter
-  ui_background__from[&quot;User input: Ctrl+Z or /background while a run is active: menu to send the session to the background #40;park, or carry on with deny, auto or yolo#41;; nothing running: status only -#gt;&quot;]
+  ui_background__from[&quot;User input: Ctrl+Z or /background while a run is active: menu to send the session to the background #40;park, or carry on with deny, auto or yolo#41;. Approval prompts wait until it closes; Ctrl+C cancels the run and closes it. Nothing running: status only -#gt;&quot;]
   click ui_background__from &quot;#area-user_input&quot;
   class ui_background__from ext
   ui_background__from --&gt;|policy picked| bg_enter
   ui_background__from --&gt;|Windows| bg_refused
   bg_enter --&gt;|lock error, menu| bg_refused
-  b_req__to[&quot;-#gt; TUI approval handling: Background run, no screen: the background policy decides. An answer given before the detach still counts; an open prompt without one is decided here&quot;]
+  b_req__to[&quot;-#gt; TUI approval handling: Background run, no screen: the background policy decides. An answer given before the detach still counts; an open prompt or a held request without one is decided here&quot;]
   click b_req__to &quot;#area-tui_approval&quot;
   class b_req__to ext
   bg_enter --&gt;|approval needed| b_req__to
   bg_enter --&gt; bg_wait
-  b_input__to[&quot;-#gt; User input: Background run, next input: none after a cancel or a park; else a message already being sent, then a steer the run did not read, then the queued ones in order, then the input loop ends&quot;]
+  b_input__to[&quot;-#gt; User input: Background run, next input: none after a cancel or a park; else a message already being sent, then a steer the run did not read, then the queued ones as one message, then the input loop ends&quot;]
   click b_input__to &quot;#area-user_input&quot;
   class b_input__to ext
   bg_wait --&gt;|next input| b_input__to
@@ -281,7 +281,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class ui_busy hasScreen
   ui_send[&quot;Idle: send to the agent&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.sendInputCmd&lt;/small&gt;&quot;]
   ui_skill_cmd[&quot;/#lt;skill-name#gt; as the first word: the skill text is added before the message #40;fails: notice, message sent as typed#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.addUserMessage&lt;/small&gt;&quot;]
-  ui_ctrlc[&quot;Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleCtrlC&lt;/small&gt;&quot;]
+  ui_ctrlc[&quot;Ctrl+C: dismiss the prompt on the screen, else cancel the run, else press again to quit; twice quickly quits&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleCtrlC&lt;/small&gt;&quot;]
   ui_esc_pullback[&quot;Esc while running with Pending or Queued messages: put them back in the editor #40;a pending message the model already took stays#41;; the next Esc starts Esc Esc&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.pullBackUnsent&lt;/small&gt;&quot;]
   ui_escesc[&quot;Esc Esc while running: cancel the run; unread and queued messages go back to the editor&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.cancelRunWith&lt;/small&gt;&quot;]
   ui_slash[&quot;Slash command #40;Tab completes#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
@@ -316,7 +316,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ui_auto &quot;#screen-ui_auto&quot;
   class ui_auto hasScreen
   ui_mouse[&quot;/mouse: toggle mouse capture&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.slashMouse&lt;/small&gt;&quot;]
-  ui_background[&quot;Ctrl+Z or /background while a run is active: menu to send the session to the background #40;park, or carry on with deny, auto or yolo#41;; nothing running: status only&lt;br/&gt;&lt;small&gt;internal/tui.NewBackgroundMenu&lt;/small&gt;&quot;]
+  ui_background[&quot;Ctrl+Z or /background while a run is active: menu to send the session to the background #40;park, or carry on with deny, auto or yolo#41;. Approval prompts wait until it closes; Ctrl+C cancels the run and closes it. Nothing running: status only&lt;br/&gt;&lt;small&gt;internal/tui.NewBackgroundMenu&lt;/small&gt;&quot;]
   click ui_background &quot;#screen-ui_background&quot;
   class ui_background hasScreen
   ui_cancel[&quot;/cancel: cancel the run #40;or 'Nothing to cancel'#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
@@ -338,16 +338,16 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   vw_quit[&quot;Viewer, q or Ctrl+C: ask, then quit without a take-over; the run goes on. A second Ctrl+C quits at once&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.renderViewerConfirm&lt;/small&gt;&quot;]
   click vw_quit &quot;#screen-vw_quit&quot;
   class vw_quit hasScreen
-  b_input[&quot;Background run, next input: none after a cancel or a park; else a message already being sent, then a steer the run did not read, then the queued ones in order, then the input loop ends&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.nextBackgroundInput&lt;/small&gt;&quot;]
+  b_input[&quot;Background run, next input: none after a cancel or a park; else a message already being sent, then a steer the run did not read, then the queued ones as one message, then the input loop ends&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.nextBackgroundInput&lt;/small&gt;&quot;]
   st_exit__to[&quot;-#gt; Startup: Quit: close the session file; delete it and its lock file if blank #40;kept if another process has it open#41;; release the lock last&quot;]
   click st_exit__to &quot;#area-startup&quot;
   class st_exit__to ext
   ui_quit --&gt; st_exit__to
-  bg_enter__to[&quot;-#gt; Startup: Enter the background: session lock to background with the policy, then the guard mode, then detach the frontend with the queued messages. park becomes yolo in yolo mode. The run is not cancelled&quot;]
+  bg_enter__to[&quot;-#gt; Startup: Enter the background: session lock to background with the policy, then the guard mode, then detach the frontend with the queued messages, joined into one. park becomes yolo in yolo mode. The run is not cancelled&quot;]
   click bg_enter__to &quot;#area-startup&quot;
   class bg_enter__to ext
   ui_background --&gt;|policy picked| bg_enter__to
-  bg_refused__to[&quot;-#gt; Startup: Lock not updated, or Windows: a notice says why, and the TUI stays&quot;]
+  bg_refused__to[&quot;-#gt; Startup: Lock not updated, or Windows: a notice says why, and the TUI stays. A held approval prompt is shown&quot;]
   click bg_refused__to &quot;#area-startup&quot;
   class bg_refused__to ext
   ui_background --&gt;|Windows| bg_refused__to
@@ -405,7 +405,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_steer__to &quot;#area-subagents&quot;
   class s_steer__to ext
   ui_child --&gt; s_steer__to
-  a_deny_all__to[&quot;-#gt; TUI approval handling: Run cancelled: deny every open and queued approval, and dismiss every question&quot;]
+  a_deny_all__to[&quot;-#gt; TUI approval handling: Run cancelled or ended: deny every open, queued and held approval, and dismiss every question&quot;]
   click a_deny_all__to &quot;#area-tui_approval&quot;
   class a_deny_all__to ext
   ui_ctrlc --&gt;|cancel| a_deny_all__to
@@ -544,7 +544,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   r_steer_add[&quot;Message added to history, image paths in it attached; the TUI moves it from Pending into the chat at this point&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.deliverSteer&lt;/small&gt;&quot;]
   click r_steer_add &quot;#screen-r_steer_add&quot;
   class r_steer_add hasScreen
-  r_done[&quot;Run done: session idle; queued messages are sent&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
+  r_done[&quot;Run done: session idle; queued messages are sent as one message&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
   st_loop__from[&quot;Startup: Agent goroutine: wait for input, run, apply a queued session swap -#gt;&quot;]
   click st_loop__from &quot;#area-startup&quot;
   class st_loop__from ext
@@ -561,7 +561,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ui_busy__from &quot;#area-user_input&quot;
   class ui_busy__from ext
   ui_busy__from --&gt;|steer| r_steer_q
-  ui_ctrlc__from[&quot;User input: Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits -#gt;&quot;]
+  ui_ctrlc__from[&quot;User input: Ctrl+C: dismiss the prompt on the screen, else cancel the run, else press again to quit; twice quickly quits -#gt;&quot;]
   click ui_ctrlc__from &quot;#area-user_input&quot;
   class ui_ctrlc__from ext
   ui_ctrlc__from --&gt;|cancel| r_cancelled
@@ -644,7 +644,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_after__from --&gt;|plain deny| r_done
   d_after__from --&gt;|loop| r_estimate
   d_after__from --&gt;|steer waiting| r_steer_add
-  b_input__from[&quot;User input: Background run, next input: none after a cancel or a park; else a message already being sent, then a steer the run did not read, then the queued ones in order, then the input loop ends -#gt;&quot;]
+  b_input__from[&quot;User input: Background run, next input: none after a cancel or a park; else a message already being sent, then a steer the run did not read, then the queued ones as one message, then the input loop ends -#gt;&quot;]
   click b_input__from &quot;#area-user_input&quot;
   class b_input__from ext
   b_input__from --&gt;|message| r_attach
@@ -733,7 +733,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class g_check__to ext
   d_guard --&gt; g_check__to
   d_guard --&gt;|parked| d_park
-  r_done__to[&quot;-#gt; Agent loop: Run done: session idle; queued messages are sent&quot;]
+  r_done__to[&quot;-#gt; Agent loop: Run done: session idle; queued messages are sent as one message&quot;]
   click r_done__to &quot;#area-agent_loop&quot;
   class r_done__to ext
   d_park --&gt; r_done__to
@@ -1041,7 +1041,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click a_resolve__from &quot;#area-tui_approval&quot;
   class a_resolve__from ext
   a_resolve__from --&gt;|decision| g_prompt
-  b_req__to[&quot;-#gt; TUI approval handling: Background run, no screen: the background policy decides. An answer given before the detach still counts; an open prompt without one is decided here&quot;]
+  b_req__to[&quot;-#gt; TUI approval handling: Background run, no screen: the background policy decides. An answer given before the detach still counts; an open prompt or a held request without one is decided here&quot;]
   click b_req__to &quot;#area-tui_approval&quot;
   class b_req__to ext
   g_prompt --&gt;|background| b_req__to
@@ -1113,7 +1113,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   a_show[&quot;Prompt shown&lt;br/&gt;&lt;small&gt;internal/tui.renderApprovalOverlay&lt;/small&gt;&quot;]
   click a_show &quot;#screen-a_show&quot;
   class a_show hasScreen
-  a_taken_over[&quot;First prompt after a take-over from the viewer: drop all input but Ctrl+C for one second, because keys typed for the viewer can still arrive&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.SetTakenOver&lt;/small&gt;&quot;]
+  a_held[&quot;Ctrl+Z menu open? hold the request back #40;FIFO#41;; the line above the chat says how many calls wait. A policy leaves them unanswered for the background policy; back, or a failed detach, shows the first one; Ctrl+C or the end of the run denies them&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.closeBackgroundMenu&lt;/small&gt;&quot;]
+  click a_held &quot;#screen-a_held&quot;
+  class a_held hasScreen
+  a_guarded[&quot;First prompt of a parked run #40;--resume, --session, /resume, take-over#41;, a prompt within one second after the Ctrl+Z menu closed, or Ctrl+Z pressed at a prompt: drop all input but Ctrl+C for one second, because a key for the screen before it can still arrive&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.showApproval&lt;/small&gt;&quot;]
   a_menu[&quot;Menu: arrows and Enter, or keys 1-5&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
   a_view[&quot;v: show the full call; PgUp/PgDown scroll it&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.scrollApprovalSummary&lt;/small&gt;&quot;]
   a_edit[&quot;e: edit the allow-always pattern #40;shell, not sudo#41;; invalid pattern keeps editing&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
@@ -1138,7 +1141,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class a_sudo hasScreen
   a_resolve[&quot;Reply sent to the guard; spinner restarts on allow #40;Processing, then Running #lt;tool#gt;#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.resolveApproval&lt;/small&gt;&quot;]
   a_promote[&quot;Next queued prompt shown #40;cached sudo ones answered#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.promotePrompt&lt;/small&gt;&quot;]
-  a_deny_all[&quot;Run cancelled: deny every open and queued approval, and dismiss every question&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.dismissAllPrompts&lt;/small&gt;&quot;]
+  a_deny_all[&quot;Run cancelled or ended: deny every open, queued and held approval, and dismiss every question&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.dismissAllPrompts&lt;/small&gt;&quot;]
   q_show[&quot;Question prompt shown in place of the editor, in any view and over the help and tokens overlays; one question has no tabs and no review&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleQuestionReq&lt;/small&gt;&quot;]
   click q_show &quot;#screen-q_show&quot;
   class q_show hasScreen
@@ -1150,17 +1153,17 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class q_review hasScreen
   q_answered[&quot;Answers sent to the waiting tool call; next queued prompt shown&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.resolveQuestion&lt;/small&gt;&quot;]
   q_stop[&quot;Esc or Ctrl+C: question dismissed, the run stops #40;a second Ctrl+C quits#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.resolveQuestion&lt;/small&gt;&quot;]
-  b_req[&quot;Background run, no screen: the background policy decides. An answer given before the detach still counts; an open prompt without one is decided here&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.decideBackground&lt;/small&gt;&quot;]
+  b_req[&quot;Background run, no screen: the background policy decides. An answer given before the detach still counts; an open prompt or a held request without one is decided here&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.decideBackground&lt;/small&gt;&quot;]
   b_sudo[&quot;Password-only: is the sudo password already known? If so, allow with it under every policy&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.decideBackground&lt;/small&gt;&quot;]
   b_park[&quot;park: the call waits for the user, config writes and sudo included; queued messages are dropped&lt;br/&gt;&lt;small&gt;internal/guard.ErrParked&lt;/small&gt;&quot;]
   b_deny[&quot;deny: refuse, as in headless mode&lt;br/&gt;&lt;small&gt;internal/headless.Decide&lt;/small&gt;&quot;]
   b_auto[&quot;auto: refuse what the classifier did not allow, with the reason, as in headless mode&lt;br/&gt;&lt;small&gt;internal/headless.Decide&lt;/small&gt;&quot;]
   b_yolo[&quot;yolo: allow; config writes and sudo without a known password are refused, as in headless mode&lt;br/&gt;&lt;small&gt;internal/headless.Decide&lt;/small&gt;&quot;]
-  bg_enter__from[&quot;Startup: Enter the background: session lock to background with the policy, then the guard mode, then detach the frontend with the queued messages. park becomes yolo in yolo mode. The run is not cancelled -#gt;&quot;]
+  bg_enter__from[&quot;Startup: Enter the background: session lock to background with the policy, then the guard mode, then detach the frontend with the queued messages, joined into one. park becomes yolo in yolo mode. The run is not cancelled -#gt;&quot;]
   click bg_enter__from &quot;#area-startup&quot;
   class bg_enter__from ext
   bg_enter__from --&gt;|approval needed| b_req
-  ui_ctrlc__from[&quot;User input: Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits -#gt;&quot;]
+  ui_ctrlc__from[&quot;User input: Ctrl+C: dismiss the prompt on the screen, else cancel the run, else press again to quit; twice quickly quits -#gt;&quot;]
   click ui_ctrlc__from &quot;#area-user_input&quot;
   class ui_ctrlc__from ext
   ui_ctrlc__from --&gt;|cancel| a_deny_all
@@ -1198,8 +1201,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   a_cache --&gt;|free| a_show
   a_queued --&gt;|waits| a_promote
   a_show --&gt; a_menu
-  a_show --&gt;|after a take-over| a_taken_over
-  a_taken_over --&gt;|one second later| a_menu
+  a_cache --&gt;|Ctrl+Z menu open| a_held
+  a_held --&gt;|back, or detach failed| a_show
+  a_held --&gt;|Ctrl+C or run ended| a_deny_all
+  a_held --&gt;|policy picked| b_req
+  a_show --&gt;|an early key is possible| a_guarded
+  a_guarded --&gt;|one second later| a_menu
   a_menu --&gt;|v| a_view
   a_menu --&gt;|e| a_edit
   a_menu --&gt;|1| a_allow_once
@@ -1879,7 +1886,7 @@ Esc to close · --END--
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%) · <span style="color:#e5e510;font-weight:bold">[AUTO]</span></pre></section>
-<section id="screen-ui_background"><h2>Ctrl+Z or /background while a run is active: menu to send the session to the background (park, or carry on with deny, auto or yolo); nothing running: status only</h2>
+<section id="screen-ui_background"><h2>Ctrl+Z or /background while a run is active: menu to send the session to the background (park, or carry on with deny, auto or yolo). Approval prompts wait until it closes; Ctrl+C cancels the run and closes it. Nothing running: status only</h2>
 <p>User input · <code>internal/tui.NewBackgroundMenu</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the tests</span><span style="background:#303030">                                                               </span>
 <span style="color:#11a8cd">⠋</span> Sending · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
@@ -2279,6 +2286,23 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-a_held"><h2>Ctrl+Z menu open? hold the request back (FIFO); the line above the chat says how many calls wait. A policy leaves them unanswered for the background policy; back, or a failed detach, shows the first one; Ctrl+C or the end of the run denies them</h2>
+<p>TUI approval handling · <code>internal/tui.(*Model).closeBackgroundMenu</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
+<pre class="term" style="width:80ch"><span style="color:#f5f543">! 1 tool call(s) waiting for approval</span>
+<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the tests</span><span style="background:#303030">                                                               </span>
+<span style="color:#11a8cd">⠋</span> Waiting for approval · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
+<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<span style="color:#e5e510">│</span> Send this session to the background                                        <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> When a tool call needs your approval:                                      <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> &gt; [1] Park: stop and wait for me to resume                                 <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [2] Carry on, deny: refuse it, the model tries another way               <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [3] Carry on, auto: the classifier decides, else refuse                  <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [4] Carry on, yolo: allow everything                                     <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [5] Back to the session                                                  <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> Esc: back to the session | arrows to navigate                              <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> gohome keeps running here. The shell prompt does not come back.            <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_edit"><h2>e: edit the allow-always pattern (shell, not sudo); invalid pattern keeps editing</h2>

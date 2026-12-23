@@ -80,7 +80,9 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "1 more prompt(s) queued", Build: fcApproval(fcShellReq, second)}},
 		{ID: "a_show", Area: "tui_approval", Label: "Prompt shown", Anchor: "internal/tui.renderApprovalOverlay",
 			Screen: &fcScreen{Marker: "Esc: deny and stop", Build: fcApproval(fcShellReq)}},
-		{ID: "a_taken_over", Area: "tui_approval", Label: "First prompt after a take-over from the viewer: drop all input but Ctrl+C for one second, because keys typed for the viewer can still arrive", Anchor: "internal/tui.(*Model).SetTakenOver"},
+		{ID: "a_held", Area: "tui_approval", Label: "Ctrl+Z menu open? hold the request back (FIFO); the line above the chat says how many calls wait. A policy leaves them unanswered for the background policy; back, or a failed detach, shows the first one; Ctrl+C or the end of the run denies them", Anchor: "internal/tui.(*Model).closeBackgroundMenu",
+			Screen: &fcScreen{Marker: "1 tool call(s) waiting for approval", Build: func(m *tui.Model) *tui.Model { return fcApproval(fcShellReq)(fcBackgroundMenu(m, false)) }}},
+		{ID: "a_guarded", Area: "tui_approval", Label: "First prompt of a parked run (--resume, --session, /resume, take-over), a prompt within one second after the Ctrl+Z menu closed, or Ctrl+Z pressed at a prompt: drop all input but Ctrl+C for one second, because a key for the screen before it can still arrive", Anchor: "internal/tui.(*Model).showApproval"},
 		{ID: "a_menu", Area: "tui_approval", Label: "Menu: arrows and Enter, or keys 1-5", Anchor: "internal/tui.(*Model).handleApprovalKey"},
 		{ID: "a_view", Area: "tui_approval", Label: "v: show the full call; PgUp/PgDown scroll it", Anchor: "internal/tui.(*Model).scrollApprovalSummary"},
 		{ID: "a_edit", Area: "tui_approval", Label: "e: edit the allow-always pattern (shell, not sudo); invalid pattern keeps editing", Anchor: "internal/tui.(*Model).handleApprovalKey",
@@ -100,7 +102,7 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "SUDO PASSWORD REQUIRED", Build: fcApproval(pwOnly)}},
 		{ID: "a_resolve", Area: "tui_approval", Label: "Reply sent to the guard; spinner restarts on allow (Processing, then Running <tool>)", Anchor: "internal/tui.(*Model).resolveApproval"},
 		{ID: "a_promote", Area: "tui_approval", Label: "Next queued prompt shown (cached sudo ones answered)", Anchor: "internal/tui.(*Model).promotePrompt"},
-		{ID: "a_deny_all", Area: "tui_approval", Label: "Run cancelled: deny every open and queued approval, and dismiss every question", Anchor: "internal/tui.(*Model).dismissAllPrompts"},
+		{ID: "a_deny_all", Area: "tui_approval", Label: "Run cancelled or ended: deny every open, queued and held approval, and dismiss every question", Anchor: "internal/tui.(*Model).dismissAllPrompts"},
 
 		// Questions from the model.
 		{ID: "q_show", Area: "tui_approval", Label: "Question prompt shown in place of the editor, in any view and over the help and tokens overlays; one question has no tabs and no review", Anchor: "internal/tui.(*Model).handleQuestionReq",
@@ -113,13 +115,13 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{ID: "q_stop", Area: "tui_approval", Label: "Esc or Ctrl+C: question dismissed, the run stops (a second Ctrl+C quits)", Anchor: "internal/tui.(*Model).resolveQuestion"},
 
 		// Approvals after Frontend.Detach (background runs). No screen.
-		{ID: "b_req", Area: "tui_approval", Label: "Background run, no screen: the background policy decides. An answer given before the detach still counts; an open prompt without one is decided here", Anchor: "internal/tui.(*Frontend).decideBackground"},
+		{ID: "b_req", Area: "tui_approval", Label: "Background run, no screen: the background policy decides. An answer given before the detach still counts; an open prompt or a held request without one is decided here", Anchor: "internal/tui.(*Frontend).decideBackground"},
 		{ID: "b_sudo", Area: "tui_approval", Label: "Password-only: is the sudo password already known? If so, allow with it under every policy", Anchor: "internal/tui.(*Frontend).decideBackground"},
 		{ID: "b_park", Area: "tui_approval", Label: "park: the call waits for the user, config writes and sudo included; queued messages are dropped", Anchor: "internal/guard.ErrParked", Covers: []string{"background-policy:park"}},
 		{ID: "b_deny", Area: "tui_approval", Label: "deny: refuse, as in headless mode", Anchor: "internal/headless.Decide", Covers: []string{"background-policy:deny"}},
 		{ID: "b_auto", Area: "tui_approval", Label: "auto: refuse what the classifier did not allow, with the reason, as in headless mode", Anchor: "internal/headless.Decide", Covers: []string{"background-policy:auto"}},
 		{ID: "b_yolo", Area: "tui_approval", Label: "yolo: allow; config writes and sudo without a known password are refused, as in headless mode", Anchor: "internal/headless.Decide", Covers: []string{"background-policy:yolo"}},
-		{ID: "b_input", Area: "user_input", Label: "Background run, next input: none after a cancel or a park; else a message already being sent, then a steer the run did not read, then the queued ones in order, then the input loop ends", Anchor: "internal/tui.(*Frontend).nextBackgroundInput"},
+		{ID: "b_input", Area: "user_input", Label: "Background run, next input: none after a cancel or a park; else a message already being sent, then a steer the run did not read, then the queued ones as one message, then the input loop ends", Anchor: "internal/tui.(*Frontend).nextBackgroundInput"},
 	}
 	edges := []fcEdge{
 		{"g_check", "g_denylist", ""},
@@ -178,8 +180,12 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{"a_cache", "a_show", "free"},
 		{"a_queued", "a_promote", "waits"},
 		{"a_show", "a_menu", ""},
-		{"a_show", "a_taken_over", "after a take-over"},
-		{"a_taken_over", "a_menu", "one second later"},
+		{"a_cache", "a_held", "Ctrl+Z menu open"},
+		{"a_held", "a_show", "back, or detach failed"},
+		{"a_held", "a_deny_all", "Ctrl+C or run ended"},
+		{"a_held", "b_req", "policy picked"},
+		{"a_show", "a_guarded", "an early key is possible"},
+		{"a_guarded", "a_menu", "one second later"},
 		{"a_menu", "a_view", "v"},
 		{"a_menu", "a_edit", "e"},
 		{"a_menu", "a_allow_once", "1"},

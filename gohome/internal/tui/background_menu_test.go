@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -68,8 +69,7 @@ func isQuit(cmd tea.Cmd) bool {
 }
 
 func menuOpen(m *Model) bool {
-	_, ok := m.activeModal.(*BackgroundMenu)
-	return ok
+	return m.backgroundMenuOpen()
 }
 
 func TestBackgroundMenu_CtrlZIdleShowsStatus(t *testing.T) {
@@ -205,9 +205,20 @@ func TestBackgroundMenu_PassesQueued(t *testing.T) {
 	if len(*calls) != 1 {
 		t.Fatalf("calls = %v", *calls)
 	}
+	// One message, as the TUI sends them when a run ends: the model must see
+	// a correction before it acts on the message it corrects.
 	q := (*calls)[0].queued
-	if len(q) != 2 || q[0].Text != "first" || q[1].Text != "second" {
-		t.Errorf("queued = %v", q)
+	if len(q) != 1 || q[0].Text != "first\nsecond" {
+		t.Errorf("queued = %v, want one joined message", q)
+	}
+}
+
+func TestBackgroundMenu_NothingQueued(t *testing.T) {
+	m, calls := menuModel(t, "", nil)
+	m.Update(ctrlZ)
+	m.Update(tuitest.Text("1"))
+	if len(*calls) != 1 || len((*calls)[0].queued) != 0 {
+		t.Errorf("calls = %v, want one without a message", *calls)
 	}
 }
 
@@ -269,48 +280,290 @@ func TestBackgroundMenu_NotOverApproval(t *testing.T) {
 	requireNoReply(t, reply)
 }
 
+// menuClock gives m a clock that the test moves.
+func menuClock(m *Model) *time.Time {
+	now := viewerNow
+	m.now = func() time.Time { return now }
+	return &now
+}
+
+// A key pressed for the menu must not answer a prompt that arrives while the
+// menu is open: 1, 2 and Enter would allow the call.
 func TestBackgroundMenu_ApprovalArrivesWhileOpen(t *testing.T) {
-	m, calls := menuModel(t, "", nil)
+	for _, c := range []struct {
+		key  tea.KeyPressMsg
+		want BackgroundPolicy
+	}{
+		{tuitest.Text("1"), BackgroundPark},
+		{enterKey, BackgroundPark},
+		{tuitest.Text("2"), BackgroundDeny},
+		{tuitest.Text("3"), BackgroundAuto},
+		{tuitest.Text("4"), BackgroundYolo},
+	} {
+		m, calls := menuModel(t, "bye", nil)
+		m.Update(ctrlZ)
+		reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
+
+		out := StripAnsi(m.View().Content)
+		if !strings.Contains(out, "Send this session") || strings.Contains(out, "Allow once") {
+			t.Errorf("the menu is not on the screen:\n%s", out)
+		}
+		if !strings.Contains(out, "! 1 tool call(s) waiting for approval") {
+			t.Errorf("the screen does not say that a call waits:\n%s", out)
+		}
+		cmd := update(m, c.key)
+		requireNoReply(t, reply)
+		if len(*calls) != 1 || (*calls)[0].policy != c.want || !isQuit(cmd) {
+			t.Errorf("key %s: calls = %v, quit %v; want %s", c.key, *calls, isQuit(cmd), c.want)
+		}
+	}
+}
+
+// Every way back from the menu to the session shows the held prompt. A
+// repeated key does not answer it, and after a second it works as usual.
+func TestBackgroundMenu_HeldPromptShownAfterClose(t *testing.T) {
+	down4 := []tea.KeyPressMsg{downKey, downKey, downKey, downKey}
+	for _, c := range []struct {
+		name string
+		keys []tea.KeyPressMsg // the last one closes the menu
+		err  error             // of the callback
+	}{
+		{"Esc", []tea.KeyPressMsg{escKey}, nil},
+		{"5", []tea.KeyPressMsg{tuitest.Text("5")}, nil},
+		{"Enter on the last row", append(down4, enterKey), nil},
+		{"callback fails, 1", []tea.KeyPressMsg{tuitest.Text("1")}, errors.New("no")},
+		{"callback fails, 2", []tea.KeyPressMsg{tuitest.Text("2")}, errors.New("no")},
+		{"callback fails, Enter", []tea.KeyPressMsg{enterKey}, errors.New("no")},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m, _ := menuModel(t, "", c.err)
+			now := menuClock(m)
+			m.Update(ctrlZ)
+			reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
+			for _, k := range c.keys {
+				m.Update(k)
+			}
+			if menuOpen(m) || m.detached || m.activeApproval == nil {
+				t.Fatalf("menu %v, detached %v, prompt %v; want the prompt only", menuOpen(m), m.detached, m.activeApproval != nil)
+			}
+			if out := StripAnsi(m.View().Content); !strings.Contains(out, "Allow once") {
+				t.Errorf("the prompt is not on the screen:\n%s", out)
+			}
+			*now = now.Add(time.Second - time.Millisecond)
+			for _, k := range []tea.KeyPressMsg{c.keys[len(c.keys)-1], tuitest.Text("1"), tuitest.Text("2"), enterKey, escKey} {
+				m.Update(k)
+			}
+			requireNoReply(t, reply)
+			*now = now.Add(time.Millisecond)
+			m.Update(tuitest.Text("1"))
+			if d := requireReply(t, reply); d.Outcome != guard.AllowOnce {
+				t.Errorf("outcome = %v", d.Outcome)
+			}
+		})
+	}
+}
+
+// The request can also arrive just after the menu has closed. A repeated key
+// must not answer it either.
+func TestBackgroundMenu_PromptJustAfterClose(t *testing.T) {
+	for _, err := range []error{nil, errors.New("no")} {
+		m, _ := menuModel(t, "", err)
+		now := menuClock(m)
+		key := tuitest.Text("5")
+		if err != nil {
+			key = tuitest.Text("1")
+		}
+		m.Update(ctrlZ)
+		m.Update(key)
+		*now = now.Add(400 * time.Millisecond)
+		reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
+		*now = now.Add(599 * time.Millisecond)
+		m.Update(key)
+		m.Update(tuitest.Text("1"))
+		requireNoReply(t, reply)
+		*now = now.Add(time.Millisecond)
+		m.Update(tuitest.Text("1"))
+		if d := requireReply(t, reply); d.Outcome != guard.AllowOnce {
+			t.Errorf("outcome = %v", d.Outcome)
+		}
+		// The next prompt takes keys at once.
+		reply = sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
+		m.Update(tuitest.Text("1"))
+		requireReply(t, reply)
+	}
+}
+
+// The prompt can arrive just before Ctrl+Z. The menu does not open, so the
+// key that follows was meant for the menu and must not allow the call.
+func TestBackgroundMenu_CtrlZAtAPromptGuardsIt(t *testing.T) {
+	for _, key := range []tea.KeyPressMsg{tuitest.Text("1"), tuitest.Text("2"), enterKey} {
+		m, calls := menuModel(t, "", nil)
+		now := menuClock(m)
+		reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make", SuggestedPattern: "make"})
+		m.Update(ctrlZ)
+		m.Update(key)
+		if menuOpen(m) || len(*calls) != 0 {
+			t.Fatalf("menu open %v, calls %v", menuOpen(m), *calls)
+		}
+		requireNoReply(t, reply)
+		*now = now.Add(time.Second)
+		m.Update(key)
+		requireReply(t, reply)
+	}
+}
+
+func TestBackgroundMenu_SeveralHeldPrompts(t *testing.T) {
+	m, _ := menuModel(t, "", nil)
+	now := menuClock(m)
 	m.Update(ctrlZ)
-	reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
-
-	// The prompt is on top: it gets the keys and the screen.
-	if out := StripAnsi(m.View().Content); !strings.Contains(out, "Allow once") || strings.Contains(out, "Send this session") {
-		t.Errorf("approval prompt not on top:\n%s", out)
+	first := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "one"})
+	second := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "two"})
+	if out := StripAnsi(m.View().Content); !strings.Contains(out, "! 2 tool call(s) waiting for approval") {
+		t.Errorf("the screen does not say that two calls wait:\n%s", out)
 	}
-	m.Update(tuitest.Text("4")) // "Deny and steer" in the prompt, "yolo" in the menu
-	if len(*calls) != 0 {
-		t.Fatalf("a prompt key picked a menu row: %v", *calls)
-	}
-	if m.activeApproval == nil || !m.activeApproval.steering {
-		t.Error("key 4 did not reach the approval prompt")
-	}
-	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape}) // leaves steering
-	requireNoReply(t, reply)
-
-	// 3 denies and stops: the prompt resolves, the menu is not touched.
-	m.Update(tuitest.Text("3"))
-	if len(*calls) != 0 || m.activeApproval != nil || !menuOpen(m) {
-		t.Fatalf("calls=%v approval=%v menu=%v", *calls, m.activeApproval, menuOpen(m))
-	}
-	if d := <-reply; d.Outcome != guard.Deny {
-		t.Errorf("outcome = %v", d.Outcome)
-	}
-	// Now the menu has the keys again.
+	m.Update(escKey)
+	*now = now.Add(time.Second)
 	m.Update(tuitest.Text("1"))
-	if len(*calls) != 1 || (*calls)[0].policy != BackgroundPark {
+	requireReply(t, first)
+	requireNoReply(t, second)
+	m.Update(tuitest.Text("5"))
+	if d := requireReply(t, second); d.Outcome != guard.DenyContinue {
+		t.Errorf("second outcome = %v", d.Outcome)
+	}
+	if m.activeApproval != nil || len(m.promptQueue) != 0 {
+		t.Error("a prompt is left")
+	}
+}
+
+// Ctrl+C in the menu cancels the run, as without a held prompt.
+func TestBackgroundMenu_CtrlCWithHeldPrompts(t *testing.T) {
+	m, calls := menuModel(t, "", nil)
+	cancels := 0
+	m.slashCB.CancelSession = func() { cancels++ }
+	m.Update(ctrlZ)
+	first := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "one"})
+	second := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "two"})
+	m.Update(ctrlCKey)
+	for _, reply := range []chan guard.ApprovalDecision{first, second} {
+		if d := requireReply(t, reply); d.Outcome != guard.Deny {
+			t.Errorf("outcome = %v, want deny", d.Outcome)
+		}
+	}
+	if cancels != 1 || menuOpen(m) || m.activeApproval != nil {
+		t.Errorf("cancels %d, menu %v, prompt %v; want the run cancelled and the editor", cancels, menuOpen(m), m.activeApproval != nil)
+	}
+
+	// A request that was on its way when the run was cancelled. Nobody waits
+	// for its answer: it goes when the run has ended.
+	late := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "late"})
+	m.Update(tuitest.Text("1"))
+	requireNoReply(t, late)
+	runDone(m)
+	if d := requireReply(t, late); d.Outcome != guard.Deny || m.activeApproval != nil {
+		t.Errorf("late request: %v, prompt %v; want it denied and gone", d.Outcome, m.activeApproval != nil)
+	}
+	if len(*calls) != 0 {
 		t.Errorf("calls = %v", *calls)
 	}
 }
 
-func TestBackgroundMenu_PendingApprovalNotAnsweredOnDetach(t *testing.T) {
-	m, _ := menuModel(t, "", nil)
+func TestBackgroundMenu_RunEndsWithHeldPrompt(t *testing.T) {
+	m, calls := menuModel(t, "", nil)
+	m.pendingMessages = []string{"next"}
 	m.Update(ctrlZ)
 	reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
-	// Reach the menu's pick directly: the frontend, not the model, answers.
-	m.pickBackground(BackgroundPark)
-	requireNoReply(t, reply)
-	if m.activeApproval == nil {
-		t.Error("approval was dropped")
+	runDone(m) // sends "next", so another run is active
+	if d := requireReply(t, reply); d.Outcome != guard.Deny {
+		t.Errorf("outcome = %v, want deny", d.Outcome)
 	}
+	if !menuOpen(m) || !m.runActive() {
+		t.Fatalf("menu %v, run %v; want the menu over the next run", menuOpen(m), m.runActive())
+	}
+	reply = sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
+	m.Update(tuitest.Text("1"))
+	requireNoReply(t, reply)
+	if len(*calls) != 1 {
+		t.Errorf("calls = %v, want one", *calls)
+	}
+}
+
+// The policy decides about a held call. The Model gives no answer, also not
+// from the sudo password cache.
+func TestBackgroundMenu_PendingApprovalNotAnsweredOnDetach(t *testing.T) {
+	m, _ := menuModel(t, "", nil)
+	m.settings.CacheSudoPassword = true
+	m.Update(ctrlZ)
+	shell := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
+	sudo := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "sudo make", NeedsSudoPassword: true, PasswordOnly: true})
+	m.sudoPasswordCache = "pw"
+	m.Update(tuitest.Text("1"))
+	if !m.detached {
+		t.Fatal("not detached")
+	}
+	requireNoReply(t, shell)
+	requireNoReply(t, sudo)
+}
+
+// With the real frontend: the agent's request gets the answer of the policy,
+// and a cancel ends the wait.
+func TestBackgroundMenu_HeldRequestEnds(t *testing.T) {
+	type result struct {
+		dec guard.ApprovalDecision
+		err error
+	}
+	ask := func(t *testing.T, m *Model, fe *Frontend) (chan result, context.CancelFunc) {
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		reply, done := make(chan guard.ApprovalDecision, 1), make(chan result, 1)
+		req := guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"}
+		m.Update(ctrlZ)
+		m.Update(ApprovalReqMsg{Req: req, Reply: reply})
+		go func() {
+			dec, err := fe.awaitDecision(ctx, req, reply)
+			done <- result{dec, err}
+		}()
+		return done, cancel
+	}
+	wait := func(t *testing.T, done chan result) result {
+		t.Helper()
+		select {
+		case r := <-done:
+			return r
+		case <-time.After(5 * time.Second):
+			t.Fatal("the request got no answer")
+			return result{}
+		}
+	}
+	for key, want := range map[string]struct {
+		outcome guard.ApprovalOutcome
+		err     error
+	}{
+		"1": {"", guard.ErrParked},
+		"2": {guard.Refuse, nil},
+		"3": {guard.Refuse, nil},
+		"4": {guard.AllowOnce, nil},
+	} {
+		t.Run("key "+key, func(t *testing.T) {
+			fe := NewFrontend()
+			m, _ := menuModel(t, "", nil)
+			m.slashCB.Background = func(p BackgroundPolicy, q []agent.UserInput) (string, error) {
+				fe.Detach(p, q, "")
+				return "", nil
+			}
+			done, _ := ask(t, m, fe)
+			m.Update(tuitest.Text(key))
+			if r := wait(t, done); r.dec.Outcome != want.outcome || !errors.Is(r.err, want.err) {
+				t.Errorf("answer = %+v, want %+v", r, want)
+			}
+		})
+	}
+	t.Run("Ctrl+C", func(t *testing.T) {
+		m, _ := menuModel(t, "", nil)
+		done, cancel := ask(t, m, NewFrontend())
+		m.slashCB.CancelSession = cancel
+		m.Update(ctrlCKey)
+		if r := wait(t, done); r.dec.Outcome != guard.Deny {
+			t.Errorf("answer = %+v, want deny", r)
+		}
+	})
 }

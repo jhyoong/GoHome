@@ -240,8 +240,9 @@ func (m *Model) onTurnDone(sv *SessionView, ev agent.Event) {
 	// It is cleared by EventRunDone when the entire Run() exits.
 }
 
-// onRunDone ends a run. For the main run it also drains the queued messages
-// and returns the command that sends them, or nil.
+// onRunDone ends a run. For the main run it also drops the prompts that are
+// left and drains the queued messages, and returns the command that sends
+// them, or nil.
 func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
 	sv.InFlight = false
 	// Only the main run's RunDone ends the run and drains the queue,
@@ -252,6 +253,10 @@ func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
 	if m.mainRuns > 0 {
 		m.mainRuns--
 	}
+	// Runs do not overlap, so nobody waits for the answer to a prompt that is
+	// left. It came after a cancel.
+	m.dismissAllPrompts()
+	m.guardNextPrompt = false
 	// A late RunDone from a cancelled run: the next run is still going.
 	sv.InFlight = m.mainRuns > 0
 	if m.mainRuns == 0 {
@@ -262,7 +267,7 @@ func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
 	if m.mainRuns != 0 || len(m.pendingMessages) == 0 {
 		return nil
 	}
-	combined := strings.Join(m.pendingMessages, "\n")
+	combined := m.joinQueued()
 	m.pendingMessages = m.pendingMessages[:0]
 	sv.Timeline = append(sv.Timeline, TimelineEntry{
 		Kind: KindUser,
@@ -276,6 +281,10 @@ func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
 	sv.activity.apply(agent.Event{Kind: agent.EventSending}, m.now())
 	return m.sendInputCmd(agent.UserInput{Text: combined})
 }
+
+// joinQueued returns the queued messages as the one message they are sent as.
+// The model then sees a correction before it acts on what it corrects.
+func (m *Model) joinQueued() string { return strings.Join(m.pendingMessages, "\n") }
 
 // rewoundMsg is the status shown when a cancelled run was removed.
 const rewoundMsg = "Cancelled. Your message is back in the editor"

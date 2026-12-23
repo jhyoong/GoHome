@@ -10,37 +10,44 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// takenOverDelay is how long the first prompt after a take-over drops input.
-const takenOverDelay = time.Second
+// promptGuardDelay is how long a prompt drops all input but Ctrl+C when a key
+// for another screen may still arrive: 1, 2 or Enter would allow the call.
+const promptGuardDelay = time.Second
 
-// SetTakenOver is for a session that this process has just watched in the
-// viewer. Keys typed for the viewer can still be in the terminal, and 1, 2 or
-// Enter would allow the parked call. So the first approval prompt drops all
-// input but Ctrl+C for the first second.
-func (m *Model) SetTakenOver() { m.takenOver = true }
-
-// handleApprovalReq processes an incoming approval request. If no approval is
-// currently active, it becomes the active prompt; otherwise it is appended to
-// the FIFO prompt queue. A password-only request is answered
-// at once from the sudo password cache when caching is on and a password is
-// stored.
+// handleApprovalReq processes an incoming approval request. If no prompt is
+// open and the background menu is closed, it becomes the active prompt;
+// otherwise it is appended to the FIFO prompt queue. A password-only request
+// is answered at once from the sudo password cache when caching is on and a
+// password is stored.
 func (m *Model) handleApprovalReq(msg ApprovalReqMsg) {
 	if m.replyFromCache(msg.Req, msg.Reply) {
 		return
 	}
-	ap := newApprovalPrompt(msg.Req, msg.Reply)
-	if m.takenOver && !m.promptOpen() {
-		m.takenOver = false
-		ap.deafUntil = m.now().Add(takenOverDelay)
-	}
-	m.showPrompt(queuedPrompt{approval: ap})
+	m.showPrompt(queuedPrompt{approval: newApprovalPrompt(msg.Req, msg.Reply)})
 	m.setActivity(msg.Req.SessionID, "Waiting for approval")
+}
+
+// showApproval makes ap the active prompt. It drops early input when it is the
+// first prompt of a parked run, or when the background menu has just closed.
+func (m *Model) showApproval(ap *approvalPrompt) {
+	m.activeApproval = ap
+	ap.deafUntil = m.promptsDeafUntil
+	if m.guardNextPrompt {
+		m.guardNextPrompt = false
+		ap.deafUntil = m.now().Add(promptGuardDelay)
+	}
 }
 
 // handleApprovalKey routes a key press when an approval prompt is active.
 // It returns a Cmd (may be nil).
 func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 	ap := m.activeApproval
+	if msg.String() == "ctrl+z" {
+		// The menu does not open over a prompt. The user may not have seen the
+		// prompt yet, so the next key can be meant for the menu.
+		ap.deafUntil = m.now().Add(promptGuardDelay)
+		return nil
+	}
 	if m.now().Before(ap.deafUntil) {
 		return nil
 	}
@@ -352,15 +359,18 @@ func (m *Model) promotePrompt() {
 		m.promptQueue[0] = queuedPrompt{}
 		m.promptQueue = m.promptQueue[1:]
 		if ap := next.approval; ap == nil || !m.replyFromCache(ap.req, ap.reply) {
-			m.showPrompt(next)
+			m.openPrompt(next)
 		}
 	}
 }
 
-// notificationLine returns a warning string when prompts are queued,
+// notificationLine returns a warning string when prompts are queued or held,
 // another session is in-flight, or a context warning is active, or "" when quiet.
 func (m *Model) notificationLine() string {
 	if n := len(m.promptQueue); n > 0 {
+		if !m.promptOpen() { // held while the background menu is open
+			return fmt.Sprintf("! %d tool call(s) waiting for approval", n)
+		}
 		return fmt.Sprintf("! %d more prompt(s) queued", n)
 	}
 	for _, id := range m.order {

@@ -42,15 +42,16 @@ func closeWriter(w *session.Writer, stderr io.Writer) {
 var errSessionInUse = errors.New("is open in another gohome process")
 
 // inUseError is errSessionInUse for the session file at path, with what the
-// lock file says about the process that holds the lock. The pid is 0 when it
-// could not be read.
+// lock file says about the process that holds the lock, and how to watch it
+// when it runs in the background. The pid is 0 when it could not be read.
 func inUseError(path string, info session.LockInfo) error {
-	err := fmt.Errorf("session %s %w", session.IDOf(path), errSessionInUse)
+	id := session.IDOf(path)
+	err := fmt.Errorf("session %s %w", id, errSessionInUse)
 	switch {
 	case info.PID == 0:
 		return err
 	case info.Mode == session.LockBackground:
-		return fmt.Errorf("%w (pid %d, running in the background)", err, info.PID)
+		return fmt.Errorf("%w (pid %d, running in the background); watch it with: gohome --session %s", err, info.PID, id)
 	default:
 		return fmt.Errorf("%w (pid %d)", err, info.PID)
 	}
