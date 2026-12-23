@@ -160,6 +160,61 @@ func TestViewer_PolledStateWinsOverStopping(t *testing.T) {
 	}
 }
 
+// A stop belongs to the run it was sent to. When that run has parked or ended
+// and another process runs the session again, it can be stopped again.
+func TestViewer_StoppingEndsWithTheRun(t *testing.T) {
+	m, run := viewerModel(t, runningStatus(nil))
+	pressKey(m, tuitest.Text("s"))
+	pressKey(m, tuitest.Text("1"))
+	requireView(t, m, "·  stopping")
+	poll(t, m, run, ViewerStatus{State: ViewerParked})
+	poll(t, m, run, runningStatus(nil))
+	requireView(t, m, "·  running", "s: stop the run")
+}
+
+func TestViewer_StopErrorOnlyWhileRunning(t *testing.T) {
+	for _, late := range []bool{false, true} { // the error comes after the poll
+		m, run := viewerModel(t, runningStatus(nil))
+		run.stopErr = errors.New("no such process")
+		pressKey(m, tuitest.Text("s"))
+		stop := update(m, tuitest.Text("1"))
+		if !late {
+			update(m, stop())
+			requireView(t, m, "Stop failed")
+		}
+		poll(t, m, run, ViewerStatus{State: ViewerFinished})
+		if late {
+			update(m, stop())
+		}
+		requireNotInView(t, m, "Stop failed")
+		poll(t, m, run, runningStatus(nil))
+		requireView(t, m, "·  running")
+		requireNotInView(t, m, "Stop failed")
+	}
+}
+
+func TestViewer_UsageInStatusBar(t *testing.T) {
+	st := runningStatus(longHistory(1))
+	st.Usage = common.Usage{InputTokens: 12000, OutputTokens: 800}
+	m, run := viewerModel(t, st)
+	requireView(t, m, "12.8k/")
+	st.Usage, st.Changed = common.Usage{InputTokens: 25000}, true
+	poll(t, m, run, st)
+	requireView(t, m, "25.0k/")
+}
+
+func TestCallSummary(t *testing.T) {
+	for _, c := range []struct{ tool, input, want string }{
+		{"shell", `{"command":"rm -rf build/"}`, "shell: rm -rf build/"},
+		{"write", `{"path":"a.go","content":"x"}`, "write: a.go"},
+		{"other", "", "other"},
+	} {
+		if got := CallSummary(c.tool, c.input); got != c.want {
+			t.Errorf("CallSummary(%s, %s) = %q, want %q", c.tool, c.input, got, c.want)
+		}
+	}
+}
+
 func TestViewer_StopErrorShown(t *testing.T) {
 	m, run := viewerModel(t, runningStatus(nil))
 	run.stopErr = errors.New("no such\nprocess")
@@ -281,25 +336,57 @@ func TestViewer_TakeOverAtStart(t *testing.T) {
 // open confirmation, so that its answer cannot allow the parked call.
 func TestViewer_TakeOverWaitsForConfirmation(t *testing.T) {
 	parked := ViewerStatus{State: ViewerParked, TakeOver: true}
-	for _, key := range []string{"s", "q"} {
-		m, run := viewerModel(t, runningStatus(nil))
-		pressKey(m, tuitest.Text(key))
-		if poll(t, m, run, parked); m.viewer.ended {
-			t.Fatalf("%s: the viewer ended with the confirmation open", key)
-		}
-		requireView(t, m, "[2] Keep watching", "The run has parked or ended.")
-		cmd := update(m, tuitest.Text("1"))
-		if key == "q" {
-			if !isQuit(cmd) || m.ViewerTakeOver() {
-				t.Error("q, 1: want a quit without a take-over")
+	for _, open := range []string{"s", "q"} {
+		for _, c := range []struct {
+			name string
+			keys []tea.KeyPressMsg
+			yes  bool
+		}{
+			{"1", []tea.KeyPressMsg{tuitest.Text("1")}, true},
+			{"2", []tea.KeyPressMsg{tuitest.Text("2")}, false},
+			{"Esc", []tea.KeyPressMsg{escKey}, false},
+			{"Down, Enter", []tea.KeyPressMsg{downKey, enterKey}, false},
+		} {
+			for _, inFlight := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s, %s, poll in flight %v", open, c.name, inFlight), func(t *testing.T) {
+					m, run := viewerModel(t, runningStatus(nil))
+					pressKey(m, tuitest.Text(open))
+					if poll(t, m, run, parked); m.viewer.ended {
+						t.Fatal("the viewer ended with the confirmation open")
+					}
+					requireView(t, m, "[2] Keep watching", "The run has parked or ended.")
+
+					// The poll that is still to answer when the question closes.
+					var answer tea.Cmd
+					if inFlight {
+						answer = update(m, viewerTickMsg{seq: m.viewer.seq})
+					}
+					var cmd tea.Cmd
+					for _, k := range c.keys {
+						cmd = update(m, k)
+					}
+					if open == "q" && c.yes {
+						if !isQuit(cmd) || m.ViewerTakeOver() {
+							t.Error("want a quit without a take-over")
+						}
+						if inFlight && update(m, answer()) != nil || m.ViewerTakeOver() {
+							t.Error("the late answer started a take-over")
+						}
+						return
+					}
+					if cmd != nil || run.stops != 0 {
+						t.Error("the key did more than close the confirmation")
+					}
+					if inFlight {
+						cmd = update(m, answer())
+					} else {
+						cmd = poll(t, m, run, parked)
+					}
+					if !isQuit(cmd) || !m.ViewerTakeOver() {
+						t.Error("no take-over after the confirmation closed")
+					}
+				})
 			}
-			continue
-		}
-		if cmd != nil || run.stops != 0 {
-			t.Error("s, 1: stopped a run that has parked")
-		}
-		if !isQuit(poll(t, m, run, parked)) || !m.ViewerTakeOver() {
-			t.Error("s, 1: no take-over after the confirmation closed")
 		}
 	}
 }
@@ -571,6 +658,14 @@ func TestViewer_OpenCallsAndChildren(t *testing.T) {
 	if stateOf(m) != stateRunning {
 		t.Errorf("after a reload: state %s, want running", stateOf(m))
 	}
+
+	// A child whose call has a result was killed in an earlier run.
+	old := append(slices.Clone(h), resultMsg("tu1", "skipped: no result recorded"))
+	poll(t, m, run, changed(old, child))
+	if sv := m.sessions["p1-sub-1"]; sv.InFlight || !sv.Completed {
+		t.Errorf("child of an answered call: in flight %v, completed %v", sv.InFlight, sv.Completed)
+	}
+	poll(t, m, run, changed(h, child))
 
 	child.EndReason = "parked"
 	st := changed(h, child)

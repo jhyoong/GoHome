@@ -354,8 +354,8 @@ func (m *Model) LoadResumedSession(id string, history []common.Message, children
 
 // loadSessionViews fills the views of session id and its children for
 // LoadResumedSession and the viewer. live is for a session that another
-// process still runs: a child that has not ended is then running, not
-// completed.
+// process still runs: a child that has not ended and whose call has no result
+// is then running, not completed.
 func (m *Model) loadSessionViews(id string, history []common.Message, children []*session.Session, live bool) {
 	sv := m.getOrCreateSession(id, 0)
 	sv.Timeline = historyToTimeline(history)
@@ -372,8 +372,6 @@ func (m *Model) loadSessionViews(id string, history []common.Message, children [
 		// The first user message of the history is already the task.
 		childSV.Timeline = append([]TimelineEntry{childNotice(child.ID)}, historyToTimeline(child.History)...)
 		childSV.viewSaved = false
-		childSV.InFlight = live && child.EndReason == ""
-		childSV.Completed = !childSV.InFlight
 		childSV.Usage = child.LastUsage
 		childSV.EndReason = child.EndReason
 		childSV.StartedAt = child.StartedAt
@@ -403,6 +401,8 @@ func (m *Model) loadSessionViews(id string, history []common.Message, children [
 				}
 			}
 		}
+		childSV.InFlight = live && child.EndReason == "" && last != nil && !last.hasResult
+		childSV.Completed = !childSV.InFlight
 		// The view ends with what the last linked call returned. A call
 		// with no saved result (the run stopped first) adds nothing.
 		if last != nil && last.ToolResult != "" {

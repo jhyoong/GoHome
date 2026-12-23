@@ -1094,6 +1094,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   a_show[&quot;Prompt shown&lt;br/&gt;&lt;small&gt;internal/tui.renderApprovalOverlay&lt;/small&gt;&quot;]
   click a_show &quot;#screen-a_show&quot;
   class a_show hasScreen
+  a_taken_over[&quot;First prompt after a take-over from the viewer: drop all input but Ctrl+C for one second, because keys typed for the viewer can still arrive&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.SetTakenOver&lt;/small&gt;&quot;]
   a_menu[&quot;Menu: arrows and Enter, or keys 1-5&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
   a_view[&quot;v: show the full call; PgUp/PgDown scroll it&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.scrollApprovalSummary&lt;/small&gt;&quot;]
   a_edit[&quot;e: edit the allow-always pattern #40;shell, not sudo#41;; invalid pattern keeps editing&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
@@ -1178,6 +1179,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   a_cache --&gt;|free| a_show
   a_queued --&gt;|waits| a_promote
   a_show --&gt; a_menu
+  a_show --&gt;|after a take-over| a_taken_over
+  a_taken_over --&gt;|one second later| a_menu
   a_menu --&gt;|v| a_view
   a_menu --&gt;|e| a_edit
   a_menu --&gt;|1| a_allow_once

@@ -3,11 +3,21 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
+
+// takenOverDelay is how long the first prompt after a take-over drops input.
+const takenOverDelay = time.Second
+
+// SetTakenOver is for a session that this process has just watched in the
+// viewer. Keys typed for the viewer can still be in the terminal, and 1, 2 or
+// Enter would allow the parked call. So the first approval prompt drops all
+// input but Ctrl+C for the first second.
+func (m *Model) SetTakenOver() { m.takenOver = true }
 
 // handleApprovalReq processes an incoming approval request. If no approval is
 // currently active, it becomes the active prompt; otherwise it is appended to
@@ -18,7 +28,12 @@ func (m *Model) handleApprovalReq(msg ApprovalReqMsg) {
 	if m.replyFromCache(msg.Req, msg.Reply) {
 		return
 	}
-	m.showPrompt(queuedPrompt{approval: newApprovalPrompt(msg.Req, msg.Reply)})
+	ap := newApprovalPrompt(msg.Req, msg.Reply)
+	if m.takenOver && !m.promptOpen() {
+		m.takenOver = false
+		ap.deafUntil = m.now().Add(takenOverDelay)
+	}
+	m.showPrompt(queuedPrompt{approval: ap})
 	m.setActivity(msg.Req.SessionID, "Waiting for approval")
 }
 
@@ -26,6 +41,9 @@ func (m *Model) handleApprovalReq(msg ApprovalReqMsg) {
 // It returns a Cmd (may be nil).
 func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 	ap := m.activeApproval
+	if m.now().Before(ap.deafUntil) {
+		return nil
+	}
 	if ap.sudoStage {
 		return m.handleSudoPasswordKey(msg)
 	}

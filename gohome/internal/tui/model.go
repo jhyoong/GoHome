@@ -199,6 +199,10 @@ type Model struct {
 	// (StartViewer).
 	viewer *viewer
 
+	// takenOver is set until the first approval prompt after a take-over from
+	// the viewer (SetTakenOver).
+	takenOver bool
+
 	// cursor indexes the focused session's Timeline. When input is empty,
 	// Up/Down move the cursor; Enter on a tool entry toggles expansion.
 	cursor int

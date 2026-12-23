@@ -34,10 +34,11 @@ type ViewerStatus struct {
 	PID          int
 	Policy       string
 	ParkedCall   string // summary of the parked call, e.g. "shell: rm -rf build/"
-	Changed      bool   // the session files changed since the last poll
+	Changed      bool   // the views below must be loaded again
 	History      []common.Message
 	Children     []*session.Session
-	TakeOver     bool // the lock is free: the viewer should end so runTUI can resume
+	Usage        common.Usage // of the last reply of the session
+	TakeOver     bool         // the lock is free: the viewer should end so runTUI can resume
 }
 
 // ViewerCallbacks connect the viewer to the run. Both are called outside
@@ -59,10 +60,13 @@ type viewer struct {
 	// scheduled only when its poll has answered, so polls never overlap.
 	seq int
 
-	stopping bool           // Stop was called for a run that still works
-	pollErr  error          // of the last poll
-	stopErr  error          // of the last Stop
-	confirm  *viewerConfirm // the open confirmation, or nil
+	// stopping and stopErr are about the run that Stop was called for. Both
+	// are cleared when a poll says that it does not run any more.
+	stopping bool
+	stopErr  error // of the last Stop
+
+	pollErr error          // of the last poll
+	confirm *viewerConfirm // the open confirmation, or nil
 
 	ended    bool // the program is quitting: every later message is dropped
 	takeOver bool
@@ -90,13 +94,19 @@ type (
 // before the program runs.
 func (m *Model) StartViewer(sessionID string, cb ViewerCallbacks, first ViewerStatus) tea.Cmd {
 	m.viewer = &viewer{cb: cb, status: first}
-	m.dropOtherSessions(sessionID)
-	m.loadSessionViews(sessionID, first.History, first.Children, first.live())
+	m.loadViewer(sessionID, first)
 	m.focusLastEntry(sessionID)
 	if first.TakeOver {
 		return m.endViewer(true)
 	}
 	return m.viewer.next()
+}
+
+// loadViewer replaces all views with the history, children and usage of st.
+func (m *Model) loadViewer(sessionID string, st ViewerStatus) {
+	m.dropOtherSessions(sessionID)
+	m.loadSessionViews(sessionID, st.History, st.Children, st.live())
+	m.SetSessionUsage(sessionID, st.Usage)
 }
 
 // ViewerTakeOver reports whether the viewer ended because the run did, so
@@ -124,9 +134,9 @@ func (v *viewer) next() tea.Cmd {
 // or a child without an end is still running.
 func (s ViewerStatus) live() bool { return s.State != ViewerFinished && s.State != ViewerLost }
 
-// state is the state to show. "stopping" replaces only "running".
+// state is the state to show.
 func (v *viewer) state() ViewerState {
-	if v.stopping && v.status.State == ViewerRunning {
+	if v.stopping {
 		return ViewerStopping
 	}
 	return v.status.State
@@ -153,9 +163,9 @@ func (m *Model) updateViewer(msg tea.Msg) (cmd tea.Cmd, handled bool) {
 	case viewerPollMsg:
 		return m.viewerPolled(msg), true
 	case viewerStopMsg:
-		v.stopErr = msg.err
-		if msg.err != nil {
+		if msg.err != nil && v.stopping {
 			v.stopping = false
+			v.stopErr = msg.err
 		}
 		return nil, true
 	case tea.KeyPressMsg:
@@ -177,6 +187,10 @@ func (m *Model) viewerPolled(msg viewerPollMsg) tea.Cmd {
 		return v.next()
 	}
 	v.status = msg.status
+	if v.status.State != ViewerRunning {
+		v.stopping = false
+		v.stopErr = nil
+	}
 	if v.status.Changed {
 		m.reloadViewer()
 	} else {
@@ -198,9 +212,7 @@ func (m *Model) reloadViewer() {
 	for id, sv := range m.sessions {
 		old[id] = *sv
 	}
-	st := m.viewer.status
-	m.dropOtherSessions(m.mainID)
-	m.loadSessionViews(m.mainID, st.History, st.Children, st.live())
+	m.loadViewer(m.mainID, m.viewer.status)
 	for id, sv := range m.sessions {
 		if prev, ok := old[id]; ok {
 			keepView(sv, &prev)
@@ -434,6 +446,16 @@ func (m *Model) viewerBox(style lipgloss.Style, title string, info, last []strin
 	lines := slices.Concat(head, mid, tail)
 	lines = lines[:min(len(lines), max(room, 1))]
 	return style.Width(boxW + style.GetHorizontalBorderSize()).Render(strings.Join(lines, "\n"))
+}
+
+// CallSummary describes a tool call for ViewerStatus.ParkedCall, for example
+// "shell: make". The panel makes the text safe to show.
+func CallSummary(tool, inputJSON string) string {
+	arg, _ := rawToolArg(tool, inputJSON)
+	if arg == "" {
+		return tool
+	}
+	return tool + ": " + arg
 }
 
 // joinParts joins parts with sep. A part that would make the line wider than

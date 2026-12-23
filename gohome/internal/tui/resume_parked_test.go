@@ -10,6 +10,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
 var enterKey = tea.KeyPressMsg{Code: tea.KeyEnter}
@@ -398,4 +399,90 @@ func TestHandover_LeavesOpenPromptUnanswered(t *testing.T) {
 		t.Error("no run active")
 	}
 	requireNoReply(t, reply)
+}
+
+// Keys typed for the viewer must not answer the first approval prompt after a
+// take-over.
+func TestTakenOver_FirstPromptDropsEarlyKeys(t *testing.T) {
+	ask := func(m *Model) chan guard.ApprovalDecision {
+		reply := make(chan guard.ApprovalDecision, 1)
+		update(m, ApprovalReqMsg{Req: guard.ApprovalRequest{SessionID: "p1", Tool: "shell", SuggestedPattern: "make",
+			Input: []byte(`{"command":"make"}`)}, Reply: reply})
+		return reply
+	}
+	setup := func(takenOver bool) (*Model, *time.Time) {
+		now := viewerNow
+		m := parkedModel(t)
+		m.now = func() time.Time { return now }
+		if takenOver {
+			m.SetTakenOver()
+		}
+		return m, &now
+	}
+	for _, c := range []struct {
+		name string
+		key  tea.KeyPressMsg
+		want guard.ApprovalOutcome
+	}{
+		{"1", tuitest.Text("1"), guard.AllowOnce},
+		{"2", tuitest.Text("2"), guard.AllowAlways},
+		{"Enter", enterKey, guard.AllowOnce},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m, now := setup(true)
+			reply := ask(m)
+			for _, k := range []tea.KeyPressMsg{downKey, tuitest.Text("v"), tuitest.Text("4"), c.key, escKey} {
+				update(m, k)
+			}
+			*now = now.Add(time.Second - time.Millisecond)
+			update(m, c.key)
+			if len(reply) != 0 || m.activeApproval == nil || m.activeApproval.selected != 0 || m.activeApproval.steering {
+				t.Fatal("a key in the first second had an effect")
+			}
+			*now = now.Add(time.Millisecond)
+			update(m, c.key)
+			if len(reply) != 1 || (<-reply).Outcome != c.want {
+				t.Fatal("the key had no effect after the first second")
+			}
+			// The next prompt takes keys at once.
+			reply = ask(m)
+			update(m, c.key)
+			if len(reply) != 1 {
+				t.Error("the second prompt dropped the key")
+			}
+		})
+	}
+	t.Run("Ctrl+C works at once", func(t *testing.T) {
+		m, _ := setup(true)
+		reply := ask(m)
+		update(m, ctrlCKey)
+		if len(reply) != 1 || (<-reply).Outcome != guard.Deny {
+			t.Error("Ctrl+C did not dismiss the prompt")
+		}
+	})
+	t.Run("password prompt", func(t *testing.T) {
+		m, now := setup(true)
+		reply := make(chan guard.ApprovalDecision, 1)
+		update(m, ApprovalReqMsg{Req: guard.ApprovalRequest{SessionID: "p1", Tool: "shell", NeedsSudoPassword: true, PasswordOnly: true,
+			Input: []byte(`{"command":"sudo make"}`)}, Reply: reply})
+		update(m, tuitest.Text("1"))
+		update(m, tea.PasteMsg{Content: "2"})
+		update(m, enterKey)
+		if got := m.activeApproval.passwordInput.Value(); got != "" || len(reply) != 0 {
+			t.Errorf("password field = %q, replies %d; want none", got, len(reply))
+		}
+		*now = now.Add(time.Second)
+		update(m, tuitest.Text("x"))
+		if got := m.activeApproval.passwordInput.Value(); got != "x" {
+			t.Errorf("password field = %q, want x", got)
+		}
+	})
+	t.Run("a normal resume takes keys at once", func(t *testing.T) {
+		m, _ := setup(false)
+		reply := ask(m)
+		update(m, tuitest.Text("1"))
+		if len(reply) != 1 {
+			t.Error("the key was dropped")
+		}
+	})
 }
