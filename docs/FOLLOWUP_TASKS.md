@@ -57,6 +57,22 @@ Items 66 and 69 to 72 (all of the "Agent and subagents" section at the time) wer
     - A JSONL `text` answer may hold line breaks, so one answer can look like two in the result (`headless/question.go`, `checkAnswers`).
     - In a subagent the key line says `Esc: stop the run`, but only the subagent stops. The spinner says `(Esc Esc to cancel)` while a prompt is open, also for approvals.
 
+## Background runs
+
+Added with ADR-030 on branch feat/background-runs (2026-12-23).
+
+76. **Windows background runs.** Ctrl+Z and `/background` show a notice, and a closed console ends gohome as before (`backgroundSupported`, `cmd/gohome/background.go:22`; `signals_windows.go`, `stdio_windows.go`). The session lock already works there (`session/lock_windows.go`). To do:
+    - Try `FreeConsole` for a planned detach, so the process lets go of its console and the run goes on.
+    - Test whether the Windows OpenSSH server kills the process tree when the connection drops. If it does, a lost connection cannot park the run.
+    - Handle the console close event as a clean stop (Windows gives about 5 seconds before it kills the process), so the session file is complete.
+
+77. **Small background run follow-ups.** Found in the reviews of branch feat/background-runs.
+    - A message typed into the view of a running subagent that the subagent never reads is lost when the session is in the background. `nextBackgroundInput` returns only the main steer (`tui/background.go:100`), and the child steer channel is not read. In the TUI the message goes back to the editor.
+    - A wrong cached sudo password is used again for later sudo calls in the background. `decideBackground` keeps the password it was given (`tui/background.go:84`). The TUI drops it after a rejection (`tui/model_agent.go:195`).
+    - The viewer renders the whole session again on every change (`reloadViewer`, `tui/viewer.go:207`): about 120 ms at 1000 steps and 360 ms at 3000, measured in a review. Copying the cached lines of entries that did not change would fix it.
+    - The approval prompt does not say that it ignores keys in the first second after a take-over (`deafUntil`, `tui/approval.go:43`; `handleApprovalKey`, `tui/model_approval.go:46`). A user who presses a key at once sees nothing happen.
+    - A message sent at the same moment as the detach can be lost. There is a very short window between the Model returning the send command (`sendInputCmd`, `tui/model_agent.go:561`) and Bubble Tea starting it. `Handover` covers a lost terminal, but the menu path (`pickBackground`, `tui/background_menu.go:147`) takes only the queued messages.
+
 ## Structure and CI
 
 43. **Windows Defender: steps not yet taken.** The README covers the exclusion workaround and the no-strip rule. Not done: Authenticode code signing, and submitting the binary to Microsoft as a false positive. Switching the Windows shell to `cmd.exe` was also listed, but conflicts with ADR-016. (The `versioninfo.json` bump is now a documented release step in AGENTS.md.)

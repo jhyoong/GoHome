@@ -12,7 +12,7 @@ Manual checks for `main` at `ecc4a6e` (v1.0.0-dev5) or later, which includes:
 - **#100** `feat: load Agent Skills from .agents/skills (ADR-026)` (section 8)
 - **#101** `fix: follow-up items 66 and 69 to 72 (agent and subagents)` (K6: the cancel marker, ADR-027)
 
-Section 7 covers clipboard paste (ADR-023, #93). Section 8 covers skills (ADR-026, #100).
+Section 7 covers clipboard paste (ADR-023, #93). Section 8 covers skills (ADR-026, #100). Section 9 covers background runs (ADR-030, branch `feat/background-runs`).
 
 The automated tests and the tmux live tests already passed on each branch. This file lists the checks that need a real terminal: Windows Terminal, iTerm2 and VS Code. It also includes a short check of the merged `main`, because #87 and #88 were tested only on their own branches.
 
@@ -238,6 +238,33 @@ Start gohome with `--yolo`.
 | Q3 | Leave one question empty and send. | The chat shows `(no answer: use your own judgement)`, and the model continues. | | |
 | Q4 | Ask for a subagent that asks a question. Stay in the main view. Answer it. Repeat, and press Esc. | The question starts with the subagent's ID. Esc stops only the subagent, and the main agent replies. | | |
 | Q5 | During Q2, make the window 40 columns wide and 14 lines high. | The marked option and the key line stay visible. PgUp and PgDn show the rest. | | |
+
+## 9. Background runs (Linux and macOS)
+
+ADR-030. Use a local model that can call `shell`, in a throwaway project folder. Windows has no background runs yet: check only that Ctrl+Z shows `background runs are not supported on Windows yet`.
+
+`gohome/cmd/gohome/pty_test.go` already covers, with a fake model in a pseudo-terminal: a lost terminal and a SIGHUP while a run is active, with an open approval prompt, with queued messages and while idle; the detach menu with the park policy and the message after it; SIGINT and SIGTERM to a background run; the viewer (a parked run taken over, stop, quit, signals, no terminal, a killed run shown as lost) and the first-second input guard after a take-over. The checks below are what those tests cannot do: a real SSH disconnect, a real terminal window and logout, and a real model with each policy.
+
+Setup: the model is asked for a task that needs an approval, for example "Run `sleep 20`, then run `touch parked-marker`" with an empty whitelist. Watch from a second terminal on the same host with `./bin/gohome --resume`.
+
+| # | Step | Expected |
+|---|---|---|
+| BG1 | (Linux and macOS) SSH to the host, start gohome, send the task. While the model works, cut the connection (`kill -9` the ssh client, or pull the network cable). In a new SSH session run `ps aux | grep gohome`, then `./bin/gohome --resume`. | One gohome process is still running, with no terminal. The viewer shows `running`, then `parked` with the call that waits. It takes over and shows the approval prompt. Nothing ran before you answer. Allow it: the run finishes and `parked-marker` exists. |
+| BG2 | Start gohome, send the task, close the terminal window (not `/quit`). Open a new terminal and run `./bin/gohome --resume`. | The same as BG1. |
+| BG3 | Run with `--yolo`. Send the task and cut the connection. Check `ls` in the project folder, then `./bin/gohome --resume`. | The run carries on as yolo: `parked-marker` exists with no approval. The viewer or the resumed session shows the finished run. |
+| BG4 | Send the task, wait for the model to be working, then press Ctrl+Z. Pick Park. Read the message, close the terminal. | The menu title says the shell prompt does not come back. The message shows the pid, the policy and `gohome --session <id>`. The process keeps running. |
+| BG5 | Repeat BG4 with Carry on, deny. Then with Carry on, auto, then with Carry on, yolo. With auto and yolo, start the run with `/auto` or `/yolo` first and check that deny is greyed out and cannot be picked. | Deny: the call is refused, and the model tries another way. Auto: a safe call runs, and a rejected one is refused. Yolo: the call runs. After each run, `./bin/gohome --resume` shows a finished session. |
+| BG6 | Send the task, type `/background` (same menu). Pick Park, then watch from a second terminal. When the viewer shows `parked`, answer nothing in the old terminal. | The viewer takes over by itself and shows the approval prompt. Keys pressed in its first second do not answer it. |
+| BG7 | In the viewer of a running background run, press `s`, then `2`. Press `s` again, then `1`. | `2` keeps watching. `1` shows `stopping`, then the viewer takes over. The session ends with `[Cancelled by the user]` and the process is gone. |
+| BG8 | In the viewer, press `q`, then `1`. | The viewer exits and prints `The run goes on in the background. Watch it again with: gohome --session <id>`. The run is still going. Open the viewer again: Ctrl+C asks the same question, and a second Ctrl+C quits. |
+| BG9 | Take over after a finish: send a background run with Carry on, yolo, and open the viewer while it runs. Let the run end. Then send a second run to the background, wait for it to end, and open `./bin/gohome --resume`. | The first viewer takes over by itself when the run ends, and shows the editor. The second open is a normal resume with no viewer. A new message works in both. |
+| BG10 | Ask for a task that spawns a subagent, with a call that needs approval inside the subagent. Press Ctrl+Z and pick Park, or cut the connection. Resume with `./bin/gohome --session <id>`. | The approval prompt shows the subagent's call. After you allow it, the subagent finishes and the parent carries on. The model is not asked again. |
+| BG11 | Start a background run, open the viewer in a second terminal, then `kill -9` the run's pid from a third. | The viewer shows `lost`, then takes over. Unfinished calls show as skipped, and the session works. |
+| BG12 | While a run is in the background, open a second gohome in a normal terminal and run `/resume`, then try to resume and delete that session. | The list marks the session `(open)`. Resume and delete are refused. `./bin/gohome --prompt hi --session <id>` exits with code 1 and a message. |
+| BG13 | After a park, run `./bin/gohome --prompt hi --session <id>`. | Exit code 1. The message says the session has a tool call waiting for approval and to open it in the TUI. |
+| BG14 | (Linux) Log in over SSH with `KillUserProcesses=yes` in `/etc/systemd/logind.conf`, and start gohome. | One notice at startup says that logging out ends gohome, with the `loginctl enable-linger` and `systemd-run --user --scope gohome` advice. Without the setting, no notice. |
+| BG15 | (Linux, `KillUserProcesses=yes`) Run `loginctl enable-linger`, start gohome with `systemd-run --user --scope gohome`, send the task, send the session to the background and log out fully. Log in again. | The run is still there (parked, or finished). Without the lingering and the scope, it is gone after logout. |
+| BG16 | After a detach, press Ctrl+C, then Ctrl+\\, then Ctrl+Z in the old terminal, each on its own run. | Ctrl+C stops the run cleanly (`[Cancelled by the user]`). Ctrl+\\ kills it, with no `session_end` line in the file; the next resume repairs the session. Ctrl+Z does nothing. |
 
 ## Results
 
