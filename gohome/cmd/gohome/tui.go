@@ -71,6 +71,9 @@ func runTUI(a *app, yolo, auto bool) int {
 	if a.projectErr != nil {
 		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: fmt.Sprintf("Project settings skipped for this run: %v. The file was not changed. Fix it and restart gohome.", a.projectErr)})
 	}
+	if msg := logindNotice(); msg != "" {
+		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: msg})
+	}
 	// With the wizard pending the model config is empty: the context window
 	// stays the default until the wizard saves a model.
 	m.SetActiveModel(a.cfgName, a.mc.ModelName, a.mc.ContextWindow)

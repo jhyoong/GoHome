@@ -84,6 +84,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "Setup Wizard", Height: 30, Build: func(m *tui.Model) *tui.Model { m.ShowStartupWizard(tui.WizardOptions{}, nil, nil); return m }}},
 		{ID: "st_vision", Area: "startup", Label: "Background vision check after each model activation (startup, /model, wizard); one warning notice per model config if no check finds support; never blocks", Anchor: "internal/vision.Detect"},
 		{ID: "st_loop", Area: "startup", Label: "Agent goroutine: wait for input, run, apply a queued session swap", Anchor: "cmd/gohome.(*inputLoop).run"},
+		{ID: "st_logind", Area: "startup", Label: "Linux, in a login session scope, logind KillUserProcesses=yes (logind.conf and drop-ins): one notice that logout ends gohome even in the background, with the linger hint. Files are only read; none found or readable means no notice. TUI only", Anchor: "cmd/gohome.logindNotice"},
 		{ID: "st_exit", Area: "startup", Label: "Quit: close the session file; delete it and its lock file if blank (kept if another process has it open); release the lock last", Anchor: "internal/session.RemoveIfBlank"},
 		{ID: "bg_hangup", Area: "startup", Label: "Terminal lost: SIGHUP, or the terminal cannot be read any more (not on Windows). Is a run active?", Anchor: "cmd/gohome.terminalLost"},
 		{ID: "bg_hangup_policy", Area: "startup", Label: "Policy for a lost terminal: yolo when yolo mode is on, else park. An open approval prompt is not denied. A lock error is only logged", Anchor: "cmd/gohome.hangUp"},
