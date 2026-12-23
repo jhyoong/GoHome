@@ -47,6 +47,10 @@ type Session struct {
 	// resume, in file order. Set by Load.
 	ParentToolUseIDs []string
 
+	// Parked is the pending park: the run stopped at this call to wait for
+	// the user's approval. Nil when none. Set by Load.
+	Parked *Parked
+
 	// SystemPrompt is the identity override recorded for a child session.
 	// It replaces only the identity section of the system prompt. Empty when
 	// the parent identity is used. Set by Load.

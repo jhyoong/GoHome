@@ -564,3 +564,160 @@ func TestMissingImages(t *testing.T) {
 		t.Errorf("MissingImages = %v, want %v", got, want)
 	}
 }
+
+// parkedEvents is a session with three calls in one message, the first
+// answered, and a park on the second.
+func parkedEvents(after ...any) []any {
+	evs := []any{
+		start("s"),
+		userEv("hi"),
+		AssistantMessage{Content: []common.Block{toolUse("t1"), toolUse("t2"), toolUse("t3")}},
+		ToolResult{ToolUseID: "t1", Content: "one"},
+		Parked{ToolUseID: "t2"},
+	}
+	return append(evs, after...)
+}
+
+func TestLoad_ParkedKeepsCallsOpen(t *testing.T) {
+	sess := loadEvents(t, parkedEvents(SessionEnd{Reason: "parked"})...)
+	if !reflect.DeepEqual(sess.Parked, &Parked{ToolUseID: "t2"}) {
+		t.Fatalf("Parked = %+v, want t2", sess.Parked)
+	}
+	assertHistory(t, sess.History, []common.Message{
+		userMsg("hi"),
+		{Role: common.RoleAssistant, Content: []common.Block{toolUse("t1"), toolUse("t2"), toolUse("t3")}},
+		toolMsg(toolResult("t1", "one", false)),
+	})
+}
+
+func TestLoad_ParkedFirstCallNoToolMessage(t *testing.T) {
+	sess := loadEvents(t,
+		start("s"),
+		userEv("hi"),
+		AssistantMessage{Content: []common.Block{toolUse("t1"), toolUse("t2")}},
+		Parked{ToolUseID: "t1"},
+	)
+	if sess.Parked == nil || sess.Parked.ToolUseID != "t1" {
+		t.Fatalf("Parked = %+v, want t1", sess.Parked)
+	}
+	assertHistory(t, sess.History, []common.Message{
+		userMsg("hi"),
+		{Role: common.RoleAssistant, Content: []common.Block{toolUse("t1"), toolUse("t2")}},
+	})
+}
+
+func TestLoad_ParkedClearedByLaterActivity(t *testing.T) {
+	want := []common.Message{
+		userMsg("hi"),
+		{Role: common.RoleAssistant, Content: []common.Block{toolUse("t1"), toolUse("t2"), toolUse("t3")}},
+		toolMsg(toolResult("t1", "one", false), toolResult("t2", "two", false), skipped("t3")),
+	}
+	sess := loadEvents(t, parkedEvents(ToolResult{ToolUseID: "t2", Content: "two"})...)
+	if sess.Parked != nil {
+		t.Errorf("Parked = %+v, want nil", sess.Parked)
+	}
+	assertHistory(t, sess.History, want)
+}
+
+// After an allow, the call may have run before the process died, so it must
+// not be offered again.
+func TestLoad_ParkedClearedByApproval(t *testing.T) {
+	sess := loadEvents(t, parkedEvents(Approval{ToolUseID: "t2", Outcome: "allow"})...)
+	if sess.Parked != nil {
+		t.Errorf("Parked = %+v, want nil", sess.Parked)
+	}
+	assertHistory(t, sess.History, []common.Message{
+		userMsg("hi"),
+		{Role: common.RoleAssistant, Content: []common.Block{toolUse("t1"), toolUse("t2"), toolUse("t3")}},
+		toolMsg(toolResult("t1", "one", false), skipped("t2"), skipped("t3")),
+	})
+}
+
+func TestLoad_ParkedClearedByMessagesAndCompaction(t *testing.T) {
+	for name, ev := range map[string]any{
+		"user_message":      userEv("next"),
+		"assistant_message": asstEv("next"),
+		"compaction":        Compaction{Summary: "s"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sess := loadEvents(t, parkedEvents(ev)...)
+			if sess.Parked != nil {
+				t.Errorf("Parked = %+v, want nil", sess.Parked)
+			}
+		})
+	}
+}
+
+// An approval for an earlier call of the message comes before the parked
+// line and has no effect.
+func TestLoad_ParkedAfterEarlierApproval(t *testing.T) {
+	sess := loadEvents(t,
+		start("s"),
+		userEv("hi"),
+		AssistantMessage{Content: []common.Block{toolUse("t1"), toolUse("t2")}},
+		Approval{ToolUseID: "t1", Outcome: "allow"},
+		ToolResult{ToolUseID: "t1", Content: "one"},
+		Parked{ToolUseID: "t2"},
+	)
+	if sess.Parked == nil || sess.Parked.ToolUseID != "t2" {
+		t.Errorf("Parked = %+v, want t2", sess.Parked)
+	}
+}
+
+func TestLoad_ParkedLastOneWins(t *testing.T) {
+	sess := loadEvents(t, parkedEvents(
+		SessionEnd{Reason: "parked"},
+		Parked{ToolUseID: "t3"},
+	)...)
+	if sess.Parked == nil || sess.Parked.ToolUseID != "t3" {
+		t.Fatalf("Parked = %+v, want t3", sess.Parked)
+	}
+	assertHistory(t, sess.History, []common.Message{
+		userMsg("hi"),
+		{Role: common.RoleAssistant, Content: []common.Block{toolUse("t1"), toolUse("t2"), toolUse("t3")}},
+		toolMsg(toolResult("t1", "one", false), skipped("t2")),
+	})
+}
+
+func TestLoad_ParkedKeptByOtherEvents(t *testing.T) {
+	sess := loadEvents(t, parkedEvents(
+		SessionEnd{Reason: "parked"},
+		Warning{Message: "w"},
+		ModelChange{Model: "m2", ModelConfig: "c"},
+		SubagentResumed{ParentToolUseID: "x"},
+		SubagentSpawn{ChildID: "s-sub-1", Task: "t"},
+		SubagentDone{ChildID: "s-sub-1"},
+	)...)
+	if sess.Parked == nil || sess.Parked.ToolUseID != "t2" {
+		t.Errorf("Parked = %+v, want t2", sess.Parked)
+	}
+}
+
+func TestLoad_ParkedUnknownCallIsNotParked(t *testing.T) {
+	sess := loadEvents(t,
+		start("s"),
+		userEv("hi"),
+		AssistantMessage{Content: []common.Block{toolUse("t1")}},
+		Parked{ToolUseID: "nope"},
+	)
+	if sess.Parked != nil {
+		t.Errorf("Parked = %+v, want nil", sess.Parked)
+	}
+	assertHistory(t, sess.History, []common.Message{
+		userMsg("hi"),
+		{Role: common.RoleAssistant, Content: []common.Block{toolUse("t1")}},
+		toolMsg(skipped("t1")),
+	})
+}
+
+func TestLoad_ParkedChildID(t *testing.T) {
+	sess := loadEvents(t,
+		start("s"),
+		userEv("hi"),
+		AssistantMessage{Content: []common.Block{toolUse("t1")}},
+		Parked{ToolUseID: "t1", ChildID: "s-sub-1"},
+	)
+	if !reflect.DeepEqual(sess.Parked, &Parked{ToolUseID: "t1", ChildID: "s-sub-1"}) {
+		t.Errorf("Parked = %+v, want t1 with child s-sub-1", sess.Parked)
+	}
+}

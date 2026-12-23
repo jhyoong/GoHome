@@ -33,7 +33,13 @@ import (
 //     error result so the history is valid to resend.
 //   - A file whose session_start has no startedAt is from an older gohome
 //     version and returns an error.
-//   - Approval and subagent_done events are ignored.
+//   - A parked event is pending until a later user_message,
+//     assistant_message, tool_result, approval or compaction line. The
+//     others (session_end, warning, model_change, subagent_*) do not clear
+//     it. A pending park is set in Session.Parked, and the parked call and
+//     the calls after it get no synthetic result. If the parked ID is not a
+//     tool_use of the last assistant message, the session is not parked.
+//   - Approval (except as above) and subagent_done events are ignored.
 func Load(path string) (*Session, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -55,6 +61,8 @@ func Load(path string) (*Session, error) {
 	// shellDir is the shell folder from the last tool result ("" is the
 	// project folder).
 	shellDir := ""
+	// parked is the pending park, nil when none.
+	var parked *Parked
 
 	line := -1
 	err = forEachLine(f, func(raw []byte) bool {
@@ -96,7 +104,18 @@ func Load(path string) (*Session, error) {
 			sess.Model = ev.Model
 			sess.ModelConfig = ev.ModelConfig
 
+		case "parked":
+			var ev Parked
+			if json.Unmarshal(raw, &ev) != nil {
+				return true
+			}
+			parked = &ev
+
+		case "approval":
+			parked = nil
+
 		case "user_message":
+			parked = nil
 			if replaced {
 				return true
 			}
@@ -110,6 +129,7 @@ func Load(path string) (*Session, error) {
 			})
 
 		case "assistant_message":
+			parked = nil
 			if replaced {
 				var ev struct {
 					Usage *common.Usage `json:"usage"`
@@ -133,6 +153,7 @@ func Load(path string) (*Session, error) {
 			})
 
 		case "tool_result":
+			parked = nil
 			if replaced {
 				var ev struct {
 					Dir string `json:"dir"`
@@ -190,6 +211,7 @@ func Load(path string) (*Session, error) {
 			spawned++
 
 		case "compaction":
+			parked = nil
 			var ev Compaction
 			if err := json.Unmarshal(raw, &ev); err != nil {
 				return true
@@ -219,7 +241,12 @@ func Load(path string) (*Session, error) {
 		return nil, fmt.Errorf("session: %s is from an older gohome version (session_start has no startedAt) and cannot be loaded", path)
 	}
 
-	history = repairToolResults(slog.Default(), sess.ID, history)
+	parkedID := ""
+	if parked != nil && parkedCallIsOpen(history, parked.ToolUseID) {
+		sess.Parked = parked
+		parkedID = parked.ToolUseID
+	}
+	history = repairToolResults(slog.Default(), sess.ID, history, parkedID)
 	sess.History = history
 	sess.SetImageDir(ImageDirFor(path))
 	sess.subagents = spawned

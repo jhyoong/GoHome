@@ -40,12 +40,17 @@ const skippedResultText = "skipped: no result recorded"
 // (for example when a steer skipped tool calls) would otherwise be rejected by
 // the API on resume. Results are put in tool_use order.
 //
+// When parkedID is not empty, the run stopped at that call to wait for the
+// user. The call and the tool_use IDs after it in the same assistant message
+// get no synthetic result, and a message with no results gets no RoleTool
+// message. Results already recorded for earlier IDs stay.
+//
 // Only the message right after each assistant turn is checked. That is
 // enough: the agent writes a turn's results right after the assistant
 // message, and the events written in between (approval, subagent markers)
 // do not add messages on Load. See
 // TestLoad_NonHistoryEventsBetweenToolUseAndResults.
-func repairToolResults(logger *slog.Logger, sessionID string, msgs []common.Message) []common.Message {
+func repairToolResults(logger *slog.Logger, sessionID string, msgs []common.Message, parkedID string) []common.Message {
 	out := make([]common.Message, 0, len(msgs))
 	for i := 0; i < len(msgs); i++ {
 		msg := msgs[i]
@@ -62,6 +67,16 @@ func repairToolResults(logger *slog.Logger, sessionID string, msgs []common.Mess
 		}
 		if len(useIDs) == 0 {
 			continue
+		}
+
+		// Calls from the parked one on stay open.
+		if parkedID != "" {
+			for k, id := range useIDs {
+				if id == parkedID {
+					useIDs = useIDs[:k]
+					break
+				}
+			}
 		}
 
 		var recorded []common.Block
@@ -103,7 +118,26 @@ func repairToolResults(logger *slog.Logger, sessionID string, msgs []common.Mess
 				content = append(content, b)
 			}
 		}
-		out = append(out, common.Message{Role: common.RoleTool, Content: content})
+		if len(content) > 0 {
+			out = append(out, common.Message{Role: common.RoleTool, Content: content})
+		}
 	}
 	return out
+}
+
+// parkedCallIsOpen reports whether id is a tool_use in the last assistant
+// message of msgs.
+func parkedCallIsOpen(msgs []common.Message, id string) bool {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Role != common.RoleAssistant {
+			continue
+		}
+		for _, b := range msgs[i].Content {
+			if b.Kind == common.BlockToolUse && b.ToolUseID == id {
+				return true
+			}
+		}
+		return false
+	}
+	return false
 }

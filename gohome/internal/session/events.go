@@ -70,6 +70,14 @@ type Approval struct {
 	SteerMessage string `json:"steerMessage,omitempty"`
 }
 
+// Parked records that a run stopped at a tool call that waits for the
+// user's approval. ChildID is set when the call is a subagent call whose
+// child parked.
+type Parked struct {
+	ToolUseID string `json:"toolUseId"`
+	ChildID   string `json:"childId,omitempty"`
+}
+
 type SubagentSpawn struct {
 	ChildID string `json:"childId"`
 	Task    string `json:"task"`
@@ -116,6 +124,8 @@ func EncodeEvent(ev any) ([]byte, error) {
 		typeName = "tool_result"
 	case Approval:
 		typeName = "approval"
+	case Parked:
+		typeName = "parked"
 	case SubagentResumed:
 		typeName = "subagent_resumed"
 	case SubagentSpawn:

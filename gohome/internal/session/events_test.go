@@ -110,3 +110,20 @@ func TestEncodeEvent_UserImageHasNoBytes(t *testing.T) {
 		t.Errorf("user message has no image path: %s", s)
 	}
 }
+
+func TestEncodeEvent_Parked(t *testing.T) {
+	data, err := EncodeEvent(Parked{ToolUseID: "t2"})
+	if err != nil {
+		t.Fatalf("EncodeEvent: %v", err)
+	}
+	got := string(data)
+	if !strings.HasPrefix(got, `{"type":"parked"`) {
+		t.Errorf("line = %s, want it to start with {\"type\":\"parked\"", got)
+	}
+	if !strings.Contains(got, `"toolUseId":"t2"`) {
+		t.Errorf("line = %s, want toolUseId t2", got)
+	}
+	if strings.Contains(got, "childId") {
+		t.Errorf("line = %s, want no childId when empty", got)
+	}
+}
