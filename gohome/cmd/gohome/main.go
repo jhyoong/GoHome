@@ -102,10 +102,10 @@ func main() {
 
 	// Before the settings are read: a session command needs none.
 	if command != "" {
-		home := filepath.Join(userHome, ".gohome")
-		// Warnings about skipped files go to the log, not to the caller.
-		initLogging(home, false, os.Stderr)
-		os.Exit(runSessionCommand(command, flag.Lookup(command).Value.String(), home, cwd, os.Stdout, os.Stderr))
+		// A caller may run these often, so they write no log. Warnings about
+		// skipped files must not reach its stderr either.
+		slog.SetDefault(slog.New(slog.DiscardHandler))
+		os.Exit(runSessionCommand(command, flag.Lookup(command).Value.String(), filepath.Join(userHome, ".gohome"), cwd, os.Stdout, os.Stderr))
 	}
 
 	switch {

@@ -5,7 +5,9 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -38,7 +40,8 @@ func (w *ptyWorld) printed(t *testing.T, args ...string) map[string]any {
 	return out
 }
 
-// The commands need no settings and no model, and create no session.
+// The commands need no settings and no model, create no session and write no
+// log.
 func TestSessionCommands_NoSettings(t *testing.T) {
 	t.Parallel()
 	for _, settings := range []string{"", "{", "{}"} {
@@ -52,6 +55,9 @@ func TestSessionCommands_NoSettings(t *testing.T) {
 		}
 		if code, stdout, stderr := w.run(t, "--list-sessions"); code != exitOK || stdout != "" || stderr != "" {
 			t.Errorf("settings %q: list of nothing: code %d, stdout %q, stderr %q", settings, code, stdout, stderr)
+		}
+		if _, err := os.Stat(w.home); settings == "" && !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("--list-sessions made %s (stat err %v)", w.home, err)
 		}
 		savedSession(t, w.home, w.cwd)
 		if line := w.printed(t, "--list-sessions"); line["id"] != "old1" {
@@ -67,6 +73,9 @@ func TestSessionCommands_NoSettings(t *testing.T) {
 		}
 		if code, stdout, stderr := w.run(t, "--list-sessions"); code != exitOK || stdout != "" {
 			t.Errorf("settings %q: list after delete: code %d, stdout %q, stderr %q", settings, code, stdout, stderr)
+		}
+		if _, err := os.Stat(filepath.Join(w.home, "logs")); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("settings %q: a log was written (stat err %v)", settings, err)
 		}
 	}
 }
