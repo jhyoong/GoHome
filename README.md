@@ -710,24 +710,24 @@ A run can go on after its terminal goes away, and you can come back to it from a
 
 | Policy | What happens at a call that needs approval |
 |---|---|
-| Park | The run stops at the call and waits for you. The session file records it |
+| Park | The run stops at the call and the gohome process exits. The session file records the call, and waits for you. A call that is already allowed and only needs the sudo password runs when that password is cached |
 | Carry on, deny | The call is refused, and the model tries another way. Not available while yolo or auto mode is on |
 | Carry on, auto | The auto mode classifier decides. Calls it rejects, and classifier failures, are refused |
-| Carry on, yolo | Every call is allowed. The denylist still applies |
+| Carry on, yolo | Every call is allowed, except writes to gohome config files or skill folders and `sudo` with no known password, which are refused. The denylist still applies |
 
 The carry-on policies decide as the headless policies do. Writes to gohome config files or skill folders, and `sudo` calls that need a password gohome does not have, are refused. A sudo password you already gave and cached is used.
 
-Unlike `Ctrl+Z` in a shell, this does not suspend gohome, and the shell prompt does not come back. gohome prints its pid, the policy and the command to watch it, and keeps running without a screen. It is safe to close the terminal. In the old terminal, `Ctrl+C` stops the run cleanly, `Ctrl+\` kills it and `Ctrl+Z` does nothing.
+Unlike `Ctrl+Z` in a shell, this does not suspend gohome, and the shell prompt does not come back. gohome prints its pid, the policy and the command to watch it, and keeps running without a screen until the run ends or parks. It is safe to close the terminal. In the old terminal, `Ctrl+C` stops the run cleanly, `Ctrl+\` kills it and `Ctrl+Z` does nothing.
 
 **Losing the connection.** If the terminal goes away (SSH drops, the window closes) while a run is active, gohome goes to the background by itself with the policy Park. With yolo mode on it uses yolo, because you already agreed to every call. gohome never allows a call you did not approve. With no run active, gohome just exits.
 
-**Parking.** A parked run ends. The call that needs approval, and the calls after it in the same reply, have no result yet. Messages you queued before the detach are dropped when the run parks. When the run ends any other way, they are sent in order. Open the session again to carry on: gohome shows the approval prompt for that call, and the run goes on from it. Nothing is sent to the model again. This also works for a call inside a subagent. A parked session cannot be used with `--prompt`: headless mode refuses it with exit code 1.
+**Parking.** A parked run ends, and the gohome process exits with it. Only the session file waits: nothing is running while a session is parked. The call that needs approval, and the calls after it in the same reply, have no result yet. Messages you queued before the detach are dropped when the run parks. When the run ends any other way, they are sent in order. Open the session again to carry on: gohome shows the approval prompt for that call, and the run goes on from it. Nothing is sent to the model again. This also works for a call inside a subagent. A parked session cannot be used with `--prompt`: headless mode refuses it with exit code 1.
 
 **Watching.** `gohome --resume` or `gohome --session <id>` on a session that runs in the background opens a read-only viewer. It shows the conversation as it grows, and a panel in place of the editor with the state: running, stopping, parked, finished or lost (the process died without a clean end). Subagent views open as usual. Keys:
 
 | Key | Action |
 |---|---|
-| `s` | Stop the run (asks first). gohome sends SIGINT to the background process, which cancels the run and exits, as after `Esc Esc` |
+| `s` | Stop the run (asks first). Works only while the state is `running`. gohome sends SIGINT to the background process, which cancels the run and exits, as after `Esc Esc` |
 | `q` or `Ctrl+C` | Quit the viewer (asks first). The run goes on, and gohome prints the command to watch it again |
 
 When the run parks or ends, the viewer becomes a normal session in the same terminal: a parked call shows its approval prompt, and a finished run shows the editor. The first prompt after a take-over takes no answer for one second, so keys typed for the viewer cannot approve a call. Settings and the model come from the current settings files, and `edit` needs a new `read` of a file first. A session that is open in the foreground of another terminal is refused, and `/resume` marks such sessions `(open)` and does not open or delete them. Headless mode refuses a session that another gohome holds.
@@ -736,7 +736,7 @@ When the run parks or ends, the viewer becomes a normal session in the same term
 
 **Linux logout.** With logind `KillUserProcesses=yes`, logging out ends gohome even in the background. gohome shows a notice at startup when this applies. To keep a run going after logout, run `loginctl enable-linger` once, and start gohome with `systemd-run --user --scope gohome`.
 
-**Windows.** Background runs are not supported yet. `Ctrl+Z` and `/background` show a notice. See ADR-030 and `docs/FOLLOWUP_TASKS.md`.
+**Windows.** Background runs are not supported yet. With no run active, `Ctrl+Z` and `/background` show `Nothing is running`. During a run the menu opens, and after you pick a policy gohome shows `/background: background runs are not supported on Windows yet` and the session stays in the TUI. See ADR-030 and `docs/FOLLOWUP_TASKS.md`.
 
 ---
 
