@@ -20,7 +20,7 @@ gohome --control --cwd <dir> [--session <id> | --resume] [--model <name>] [--aut
 |---|---|
 | `--cwd <dir>` | The project folder. Without it, the folder gohome is started in |
 | `--session <id>` | Resume this session of the folder |
-| `--resume` | Resume the newest session of the folder. With no sessions it starts a new one, and `ready.resumed` is `false` |
+| `--resume` | Resume the session of the folder that was started last (`--list-sessions` sorts by last activity instead). With no sessions it starts a new one, and `ready.resumed` is `false` |
 | `--model <name>` | A model config name from the settings. Without it, `defaultModel` |
 | `--auto`, `--yolo` | Start in that approval mode. Without them, `ask` |
 
@@ -43,16 +43,25 @@ Otherwise the first line on stdout is always `ready`:
 | `protocol` | Protocol version |
 | `version` | The gohome version, as plain text |
 | `pid` | Process id of gohome |
-| `session_id` | The session |
+| `session_id` | The session. A new session with no user message is removed when gohome exits, also when its only message was cancelled and removed (`rewound`). A later `--session` with that id fails |
 | `cwd` | The project folder |
 | `model` | The model config name (what `--model` takes) |
 | `context_window` | Context window of that model, in tokens |
 | `mode` | `ask`, `auto` or `yolo` |
 | `resumed` | `true` when a saved session was opened |
-| `parked` | `true` when the session waits at a tool call. A run then starts at once, without a `user_message`, and asks that call again |
+| `parked` | `true` when the session waits at a tool call. A run then starts at once, without a `user_message`. See [Parked sessions](#parked-sessions) |
 | `skills` | Array of `{"name","description"}`, `[]` when there are none. A message that starts with `/<name>` uses the skill |
 
 `warning` lines can follow `ready`, for example for a whitelist rule that was skipped.
+
+### Parked sessions
+
+The run that starts with `parked: true` takes up the call that was waiting.
+
+- The call is checked again with the approval mode and whitelist of the new process. With `--yolo`, `--auto` or a new whitelist rule it can run with no `approval_request`. A client that wants the user to be asked opens the session without `--yolo` and `--auto`.
+- A question is always asked again.
+- `tool_call_done` is not repeated. For a question or a subagent, `tool_started` comes again with the same id, and `session_started` comes again for the subagent.
+- Wait for the `approval_request` or `question_request` before you send SIGTERM. Until the call is asked again, SIGTERM cancels the run, and the parked call is lost.
 
 ## The pipes
 
@@ -64,7 +73,7 @@ Otherwise the first line on stdout is always `ready`:
 
 ## Lines from the caller
 
-Every line gets exactly one `reply`, also an empty or broken one. `ref` is an optional string that comes back in the reply.
+Every line gets exactly one `reply`, also an empty or broken one. Lines after `exit` are not read and get no reply. `ref` is an optional string that comes back in the reply.
 
 | `type` | Fields | Accepted when |
 |---|---|---|
@@ -77,10 +86,10 @@ Every line gets exactly one `reply`, also an empty or broken one. `ref` is an op
 | `question_response` | `id`, and `answers` or `"decision":"deny_stop"` | That question is open |
 | `exit` | | Always. Same as closing stdin |
 
-- `user_message` needs `content` or `images`. Give absolute image paths; a relative one starts from the project folder. If one image cannot be read, the whole message is refused. An image path written in `content` is attached too.
-- A `steer` is a message for a run that is at work. The model reads it after the current tool call or turn.
-- `cancel` ends the run. If nothing has happened in it yet, the message is removed from the session, and a `rewound` event carries its text.
-- `set_mode` works during a run. It applies from the next tool call that is checked.
+- `user_message` needs `content` or `images`. Give absolute image paths; a relative one starts from the project folder. Images can be PNG, JPEG, GIF (first frame) or WebP, up to 20 MB and 50 megapixels. If one file in `images` cannot be read, the whole message is refused. An image path written in `content` is attached too; if that file cannot be read as an image, a `notice` says so and the message is sent without it.
+- A `steer` is a message for a run that is at work. The model reads it after the current tool call or turn. The calls of that reply that have not started are skipped, each with an error `tool_result`.
+- `cancel` ends the run. In the run of a `user_message`, the message and everything after it are removed from the session, and a `rewound` event carries its text, as long as in this run no tool started (`tool_started`, also for a question), no compaction ran, and no steer or `deny_steer` message reached the model. So a reply that is already streaming, or a call that waits for approval, is removed too: remove everything after the message. Otherwise the session keeps what happened, with `[Cancelled by the user]` after a partial reply. A cancel by signal never removes the message.
+- `set_mode` works during a run. It applies from the next tool call that is checked, and does not answer a prompt that is already open.
 
 ### Replies
 
@@ -89,7 +98,7 @@ Every line gets exactly one `reply`, also an empty or broken one. `ref` is an op
 {"type":"reply","ref":"4","ok":false,"code":"waiting","error":"a steer is already waiting for that session"}
 ```
 
-`ref` is left out when the line had none. `error` is text for a person; act on `code`.
+`ref` is left out when the line had none, is not valid JSON, or has a `ref` that is not a string. `error` is text for a person; act on `code`.
 
 | `code` | Meaning |
 |---|---|
@@ -166,7 +175,7 @@ Answer with one entry per question, in the same order:
 {"ref":"7","type":"question_response","id":"call_2","answers":[{"selected":["sqlite"],"text":""}]}
 ```
 
-`selected` holds option labels and `text` a typed answer. Use one of them, or several labels and text when `multiple` is `true`. A question without options takes only `text`. Leave both empty for no answer. An answer that does not fit is refused as `invalid`. `{"type":"question_response","id":"call_2","decision":"deny_stop"}` ends the run.
+`selected` holds option labels and `text` a typed answer. Use one of them, or several labels and text when `multiple` is `true`. A question without options takes only `text`. Leave both empty for no answer. An answer that does not fit is refused as `invalid`. `{"type":"question_response","id":"call_2","decision":"deny_stop"}` ends the run. In a subagent it ends only the subagent, and the parent goes on.
 
 ## Lines from gohome
 
@@ -196,7 +205,9 @@ Only one prompt is open at a time, because subagents run one at a time. It close
 | `parked` | It stopped at a tool call that waits for the user. gohome then exits |
 | `error` | It failed. `error` holds the text. The process goes on and takes the next message |
 
-When `run_end` is written, the session file holds the whole run, unless a `notice` event with `session not saved: ...` came before it.
+When `run_end` is written, the session file holds the whole run, unless a `notice` event with `session not saved: ...` came before it. That notice comes once per process. After it, no later `run_end` promises a complete file.
+
+A failed model request gives an `error` event, and `run_end.error` reports the same failure: show one of them. The session keeps an assistant message that starts with `[Run failed]`.
 
 A `compact` that fails also ends as `done`, with a `notice`. Only a `compacted` event means that it worked.
 
@@ -214,12 +225,12 @@ Every event has `kind` and `sessionID`. Durations are in nanoseconds. Empty fiel
 | `tool_call_done`, `tool_started` | `toolCallID`, `toolName`, `inputJSON` |
 | `tool_result` | `toolCallID`, `result` {`toolUseID`, `content`, `isError`, `duration`} |
 | `tool_refused` | `toolCallID`, `toolName`, `summary`, `errMessage` |
-| `turn_done` | `stopReason`, `turnStats` {`inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `elapsed`} |
+| `turn_done` | `stopReason`, `turnStats` {`inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `elapsed`}. `stopReason` is the value of the model server as it is, or `cancelled` from gohome (then without `turnStats`) |
 | `usage_updated` | `usage` {`inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`} |
-| `retrying` | `retryAttempt`, `retryMax` (below 0: no limit), `retryDelay`, `errMessage` |
+| `retrying` | `retryAttempt`, `retryMax` (below 0: no limit), `retryDelay`, `errMessage`. A `notice` with the same content always comes with it: show one of them |
 | `error` | `errMessage` |
 | `notice` | `notice` |
-| `compacted` | `compactBefore`, `compactAfter` |
+| `compacted` | `compactBefore`, `compactAfter`: estimated tokens of the replaced part, before and after. Compaction can also start by itself during a run |
 | `steer_delivered` | `steerText`, `images` |
 | `user_images` | `images` |
 | `rewound` | `rewoundText`: the cancelled message was removed |
@@ -250,7 +261,7 @@ There is no event for a normal user message, because the caller sent it. `run_do
 
 | Signal | Effect |
 |---|---|
-| SIGTERM | Parks an open prompt, and exits 0. Without an open prompt it cancels the run, if there is one |
+| SIGTERM | Parks an open prompt, and exits 0. It leaves a run that is already parking alone (also exit 0), for example when stdin was closed just before. Otherwise it cancels the run, if there is one |
 | SIGINT | Cancels the run, also at an open prompt. The viewer's stop key and `--stop-session` send it |
 | SIGHUP, SIGPIPE | Caught and dropped. The closed stdin already says that the caller is gone |
 
@@ -259,7 +270,7 @@ There is no event for a normal user message, because the caller sent it. `run_do
 | `0` | After `exit` or a closed stdin, after a park, or at the end of a detached run |
 | `1` | gohome cannot start |
 | `2` | Usage error |
-| `130` | After SIGINT or SIGTERM, also while idle. The one exception is SIGTERM that parks an open prompt (0) |
+| `130` | After SIGINT or SIGTERM, also while idle. The exception is a SIGTERM that parks a call or finds one parking (0). SIGTERM right after stdin was closed while idle can also give 130; nothing is lost |
 
 ## Session commands
 
@@ -277,8 +288,10 @@ One line per top-level session of **all** projects, newest activity first:
 
 | Field | Meaning |
 |---|---|
+| `id` | The session id |
 | `cwd` | The folder stored in the session file |
-| `title` | The start of the first message |
+| `title` | The first 60 characters of the first message text. For a message that starts with `/<skill>` it is the marker that gohome puts before the skill text. It can be empty |
+| `startedAt`, `lastActive` | When the session started, and when its file was last written (RFC 3339, UTC) |
 | `parked` | A hint from the end of the file. After a kill it can be wrong; `--show-session` is exact |
 | `live` | A gohome process holds the session |
 | `lockMode` | `foreground` or `background`. Only when `live` is `true` |
@@ -303,7 +316,7 @@ One object on one line:
 | `messages` | The history. After a compaction it holds the summary, not the replaced messages |
 | `subagents` | Array of {`id`, `parentToolUseIDs`, `messages`} |
 
-A message is {`role`: `user`, `assistant` or `tool`, `content`, `stopReason`}. A block of `content` has a `kind`:
+A message is {`role`: `user`, `assistant` or `tool`, `content`, `stopReason`}. `stopReason` is the value of the model server, or `cancelled` or `error` from gohome. A block of `content` has a `kind`:
 
 | `kind` | Fields |
 |---|---|

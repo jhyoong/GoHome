@@ -253,7 +253,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_run__to[&quot;-#gt; Headless mode: Headless run: no TUI; Ctrl+C or SIGTERM cancels&quot;]
   click hl_run__to &quot;#area-headless&quot;
   class hl_run__to ext
-  st_split --&gt;|yes: headless| hl_run__to
+  st_split --&gt;|--prompt: headless| hl_run__to
   ctl_session_cmd__to[&quot;-#gt; Headless mode: --list-sessions, --show-session, --stop-session, --delete-session: take only --cwd, read no settings, write no log, print and exit&quot;]
   click ctl_session_cmd__to &quot;#area-headless&quot;
   class ctl_session_cmd__to ext
@@ -701,7 +701,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click hl_events__to &quot;#area-headless&quot;
   class hl_events__to ext
   r_start --&gt;|events| hl_events__to
-  ctl_parked__from[&quot;Headless mode: Parked session: opened, not refused; a run starts at once and asks the parked call again -#gt;&quot;]
+  ctl_parked__from[&quot;Headless mode: Parked session: opened, not refused; a run starts at once. The guard checks the parked call again with the mode and whitelist of this process, so it can run without a request; a question is asked again -#gt;&quot;]
   click ctl_parked__from &quot;#area-headless&quot;
   class ctl_parked__from ext
   ctl_parked__from --&gt; r_resume
@@ -962,7 +962,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ctl_detach__from &quot;#area-headless&quot;
   class ctl_detach__from ext
   ctl_detach__from --&gt;|approval or question| d_park
-  ctl_sigterm__from[&quot;Headless mode: SIGTERM: is a prompt open? Yes: park it. No: cancel -#gt;&quot;]
+  ctl_sigterm__from[&quot;Headless mode: SIGTERM: a prompt open? Park it. A call already parking? Leave the run alone. Else cancel -#gt;&quot;]
   click ctl_sigterm__from &quot;#area-headless&quot;
   class ctl_sigterm__from ext
   ctl_sigterm__from --&gt;|prompt open| d_park
@@ -1632,7 +1632,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ctl_flags[&quot;--control: takes only --cwd, --session, --resume, --model, --auto and --yolo #40;else exit 2#41;; not on Windows #40;exit 1#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.checkControl&lt;/small&gt;&quot;]
   ctl_in_use[&quot;--control on a session that another gohome holds, also a background one: exit 1, nothing on stdout&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.openSession&lt;/small&gt;&quot;]
   ctl_run[&quot;Control mode: write the ready line and warnings, then read stdin all the time, also during a run&lt;br/&gt;&lt;small&gt;cmd/gohome.runControl&lt;/small&gt;&quot;]
-  ctl_parked[&quot;Parked session: opened, not refused; a run starts at once and asks the parked call again&lt;br/&gt;&lt;small&gt;internal/control.#40;*Frontend#41;.Start&lt;/small&gt;&quot;]
+  ctl_parked[&quot;Parked session: opened, not refused; a run starts at once. The guard checks the parked call again with the mode and whitelist of this process, so it can run without a request; a question is asked again&lt;br/&gt;&lt;small&gt;internal/control.#40;*Frontend#41;.Start&lt;/small&gt;&quot;]
   ctl_line[&quot;One reply per input line. user_message and compact only without a run; steer and cancel only with one; a refused line changes nothing&lt;br/&gt;&lt;small&gt;internal/control.#40;*Frontend#41;.decide&lt;/small&gt;&quot;]
   ctl_approval[&quot;Approval request: write approval_request and wait. A password-only call with GOHOME_SUDO_PASSWORD is allowed without asking&lt;br/&gt;&lt;small&gt;internal/control.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
   ctl_answer[&quot;approval_response: allow, allow_always, deny, deny_steer or deny_stop. An answer that does not fit is refused and the prompt stays open&lt;br/&gt;&lt;small&gt;internal/control.#40;*Frontend#41;.approvalAnswer&lt;/small&gt;&quot;]
@@ -1640,15 +1640,15 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ctl_question[&quot;question tool #40;every mode#41;: write question_request and wait for answers or deny_stop&lt;br/&gt;&lt;small&gt;internal/control.#40;*Frontend#41;.AskUser&lt;/small&gt;&quot;]
   ctl_gone[&quot;Caller gone #40;exit, closed stdin or crash#41;: what runs now?&lt;br/&gt;&lt;small&gt;internal/control.#40;*Frontend#41;.callerGone&lt;/small&gt;&quot;]
   ctl_detach[&quot;Run active: it goes on without a caller, the session lock says background; the first approval or question parks&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.callerLeft&lt;/small&gt;&quot;]
-  ctl_sigterm[&quot;SIGTERM: is a prompt open? Yes: park it. No: cancel&lt;br/&gt;&lt;small&gt;internal/control.#40;*Frontend#41;.Terminate&lt;/small&gt;&quot;]
+  ctl_sigterm[&quot;SIGTERM: a prompt open? Park it. A call already parking? Leave the run alone. Else cancel&lt;br/&gt;&lt;small&gt;internal/control.#40;*Frontend#41;.Terminate&lt;/small&gt;&quot;]
   ctl_sigint[&quot;SIGINT cancels the run, also at an open prompt. SIGHUP and SIGPIPE are dropped&lt;br/&gt;&lt;small&gt;cmd/gohome.runControl&lt;/small&gt;&quot;]
   ctl_run_end[&quot;run_end after the session file holds the run: done, cancelled, denied, parked or error; unread steers are returned first&lt;br/&gt;&lt;small&gt;internal/control.#40;*Frontend#41;.RunEnded&lt;/small&gt;&quot;]
-  ctl_exit[&quot;Exit code: 130 after SIGINT, or SIGTERM that parked nothing; else 0&lt;br/&gt;&lt;small&gt;cmd/gohome.runControl&lt;/small&gt;&quot;]
+  ctl_exit[&quot;Exit code: 130 after SIGINT, or SIGTERM with no call parked or parking; else 0&lt;br/&gt;&lt;small&gt;cmd/gohome.runControl&lt;/small&gt;&quot;]
   ctl_session_cmd[&quot;--list-sessions, --show-session, --stop-session, --delete-session: take only --cwd, read no settings, write no log, print and exit&lt;br/&gt;&lt;small&gt;cmd/gohome.runSessionCommand&lt;/small&gt;&quot;]
   st_split__from[&quot;Startup: --control or --prompt set? -#gt;&quot;]
   click st_split__from &quot;#area-startup&quot;
   class st_split__from ext
-  st_split__from --&gt;|yes: headless| hl_run
+  st_split__from --&gt;|--prompt: headless| hl_run
   hl_run --&gt; hl_mode
   hl_run --&gt;|parked session| hl_parked
   hl_mode --&gt;|yes| hl_jsonl
@@ -1772,7 +1772,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ctl_detach --&gt;|approval or question| d_park__to
   ctl_detach --&gt;|run ends| ctl_run_end
   ctl_sigterm --&gt;|prompt open| d_park__to
-  ctl_sigterm --&gt;|no prompt: cancel| ctl_run_end
+  ctl_sigterm --&gt;|parking: left alone; else cancel| ctl_run_end
   ctl_sigint --&gt;|cancel| ctl_run_end
   ctl_run_end --&gt;|parked, gone or signal| ctl_exit
 </pre></section>
