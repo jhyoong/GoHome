@@ -38,7 +38,9 @@ func newRunWatch(home, cwd, path string) *runWatch {
 }
 
 // status reports what the run does now. After an error nothing is recorded, so
-// the next call reports the same changes.
+// the next call reports the same changes. An error is only for a run that goes
+// on. When it has ended and its files cannot be read, there is nothing to wait
+// for: the take-over then reports why.
 func (w *runWatch) status() (tui.ViewerStatus, error) {
 	// The lock comes first. If the run ends while the files are read, the next
 	// call sees the free lock and loads them again.
@@ -46,6 +48,15 @@ func (w *runWatch) status() (tui.ViewerStatus, error) {
 	if err != nil {
 		return tui.ViewerStatus{}, fmt.Errorf("session lock: %w", err)
 	}
+	st, err := w.read(info, live)
+	if err != nil && (!live || info.Mode != session.LockBackground) {
+		return tui.ViewerStatus{State: tui.ViewerLost, TakeOver: true}, nil
+	}
+	return st, err
+}
+
+// read returns the status for a lock that status has just read.
+func (w *runWatch) read(info session.LockInfo, live bool) (tui.ViewerStatus, error) {
 	// Before the files are loaded: a write during the load is then a change
 	// for the next call.
 	stamp, err := session.StampFiles(w.path)
@@ -209,8 +220,15 @@ func runViewer(a *app) (takeOver bool, code int) {
 	if runErr != nil {
 		slog.Error("viewer error", "err", runErr)
 	}
-	if m.ViewerTakeOver() && ctx.Err() == nil && !sigs.hungUp() {
+	// Bubble Tea sees a SIGINT too, and can end the program first.
+	signalled := ctx.Err() != nil || sigs.hungUp() || errors.Is(runErr, tea.ErrInterrupted)
+	switch {
+	case signalled || terminalLost(runErr): // only the viewer ends
+	case m.ViewerTakeOver():
 		return true, exitOK
+	case runErr != nil: // for example, there is no terminal
+		fmt.Fprintf(os.Stderr, "gohome: %v\n", runErr)
+		return false, exitError
 	}
 	fmt.Println(w.quitMessage())
 	return false, exitOK

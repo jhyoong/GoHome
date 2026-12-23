@@ -116,7 +116,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   vw_watch[&quot;Viewer: show the session read-only, with a panel in place of the editor. An open call or a subagent without an end shows as running. No run starts and a parked call is not asked about&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.StartViewer&lt;/small&gt;&quot;]
   click vw_watch &quot;#screen-vw_watch&quot;
   class vw_watch hasScreen
-  vw_poll[&quot;Viewer poll, 1 s after the last answer: read the lock, then the files. When the files or the lock changed, load all views again and keep the focus, scroll position and expanded entries. An error is shown in the panel and polling goes on&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*runWatch#41;.status&lt;/small&gt;&quot;]
+  vw_poll[&quot;Viewer poll, 1 s after the last answer: read the lock, then the files. When the files or the lock changed, load all views again and keep the focus, scroll position and expanded entries. While the run goes on, an error is shown in the panel and polling goes on&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*runWatch#41;.status&lt;/small&gt;&quot;]
   vw_parked[&quot;Run parked: the panel shows the call that waits for approval&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.renderViewer&lt;/small&gt;&quot;]
   click vw_parked &quot;#screen-vw_parked&quot;
   class vw_parked hasScreen
@@ -126,8 +126,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   vw_lost[&quot;Background process ended without a clean stop: resume from the session file&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.renderViewer&lt;/small&gt;&quot;]
   click vw_lost &quot;#screen-vw_lost&quot;
   class vw_lost hasScreen
-  vw_takeover[&quot;Session lock free, or held by another process in the foreground: end the viewer to take over. An open confirmation is answered first, so that its 1 cannot allow the parked call&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.ViewerTakeOver&lt;/small&gt;&quot;]
-  vw_ended[&quot;Viewer left #40;q, SIGINT, SIGTERM, SIGHUP or a lost terminal#41;: print how to watch the run again; exit 0. The run goes on&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*runWatch#41;.quitMessage&lt;/small&gt;&quot;]
+  vw_takeover[&quot;Session lock free, or held by another process in the foreground: end the viewer to take over, also when the session file cannot be read #40;opening it then reports the error#41;. An open confirmation is answered first, so that its 1 cannot allow the parked call&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.ViewerTakeOver&lt;/small&gt;&quot;]
+  vw_ended[&quot;Viewer left #40;q, SIGINT, SIGTERM, SIGHUP or a lost terminal#41;: print how to watch the run again; exit 0. The run goes on. A viewer that cannot start, for example without a terminal: print the error; exit 1&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*runWatch#41;.quitMessage&lt;/small&gt;&quot;]
   st_flags --&gt; st_modes
   st_modes --&gt; st_approve
   st_approve --&gt; st_settings
@@ -361,7 +361,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   vw_keys --&gt;|s| vw_stop
   vw_keys --&gt;|q or Ctrl+C| vw_quit
   vw_stop --&gt;|1 or Enter| vw_stopping
-  vw_poll__to[&quot;-#gt; Startup: Viewer poll, 1 s after the last answer: read the lock, then the files. When the files or the lock changed, load all views again and keep the focus, scroll position and expanded entries. An error is shown in the panel and polling goes on&quot;]
+  vw_poll__to[&quot;-#gt; Startup: Viewer poll, 1 s after the last answer: read the lock, then the files. When the files or the lock changed, load all views again and keep the focus, scroll position and expanded entries. While the run goes on, an error is shown in the panel and polling goes on&quot;]
   click vw_poll__to &quot;#area-startup&quot;
   class vw_poll__to ext
   vw_stopping --&gt; vw_poll__to
@@ -369,7 +369,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click bg_signal__to &quot;#area-startup&quot;
   class bg_signal__to ext
   vw_stopping --&gt;|SIGINT| bg_signal__to
-  vw_ended__to[&quot;-#gt; Startup: Viewer left #40;q, SIGINT, SIGTERM, SIGHUP or a lost terminal#41;: print how to watch the run again; exit 0. The run goes on&quot;]
+  vw_ended__to[&quot;-#gt; Startup: Viewer left #40;q, SIGINT, SIGTERM, SIGHUP or a lost terminal#41;: print how to watch the run again; exit 0. The run goes on. A viewer that cannot start, for example without a terminal: print the error; exit 1&quot;]
   click vw_ended__to &quot;#area-startup&quot;
   class vw_ended__to ext
   vw_quit --&gt;|1 or Enter| vw_ended__to

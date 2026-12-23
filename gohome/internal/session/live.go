@@ -14,8 +14,8 @@ import (
 
 // LoadLive is Load for a session that another process still runs. The calls of
 // the turn at work keep no result, because they can still get one. Older calls
-// without a result are repaired as in Load. Nothing is logged: the caller
-// loads the file again and again.
+// without a result are repaired as in Load. LoadLive and
+// LoadChildrenLive log nothing: the caller loads the files again and again.
 func LoadLive(path string) (*Session, error) { return load(path, true) }
 
 // LoadChildrenLive is LoadChildren for a parent from LoadLive. Only the
@@ -23,13 +23,14 @@ func LoadLive(path string) (*Session, error) { return load(path, true) }
 // as in Load.
 func LoadChildrenLive(home, cwd string, parent *Session) ([]*Session, error) {
 	open := openCalls(parent.History)
-	return loadChildren(home, cwd, parent.ID, func(path string) (*Session, error) {
+	silent := slog.New(slog.DiscardHandler)
+	return loadChildren(silent, home, cwd, parent.ID, func(path string) (*Session, error) {
 		child, err := LoadLive(path)
 		if err != nil {
 			return nil, err
 		}
 		if n := len(child.ParentToolUseIDs); n == 0 || !open[child.ParentToolUseIDs[n-1]] {
-			child.repair(slog.New(slog.DiscardHandler))
+			child.repair(silent)
 		}
 		return child, nil
 	})

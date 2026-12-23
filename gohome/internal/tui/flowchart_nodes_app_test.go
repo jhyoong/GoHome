@@ -95,16 +95,16 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		// Viewer of a background run.
 		{ID: "vw_watch", Area: "startup", Label: "Viewer: show the session read-only, with a panel in place of the editor. An open call or a subagent without an end shows as running. No run starts and a parked call is not asked about", Anchor: "internal/tui.(*Model).StartViewer", Covers: []string{"viewer-state:running"},
 			Screen: &fcScreen{Marker: "s: stop the run", Build: fcViewer(tui.ViewerRunning, "")}},
-		{ID: "vw_poll", Area: "startup", Label: "Viewer poll, 1 s after the last answer: read the lock, then the files. When the files or the lock changed, load all views again and keep the focus, scroll position and expanded entries. An error is shown in the panel and polling goes on", Anchor: "cmd/gohome.(*runWatch).status"},
+		{ID: "vw_poll", Area: "startup", Label: "Viewer poll, 1 s after the last answer: read the lock, then the files. When the files or the lock changed, load all views again and keep the focus, scroll position and expanded entries. While the run goes on, an error is shown in the panel and polling goes on", Anchor: "cmd/gohome.(*runWatch).status"},
 		{ID: "vw_parked", Area: "startup", Label: "Run parked: the panel shows the call that waits for approval", Anchor: "internal/tui.(*Model).renderViewer", Covers: []string{"viewer-state:parked"},
 			Screen: &fcScreen{Marker: "Waiting for your approval: shell: rm -rf build/", Build: fcViewer(tui.ViewerParked, "")}},
 		{ID: "vw_finished", Area: "startup", Label: "Run finished, failed or cancelled", Anchor: "internal/tui.(*Model).renderViewer", Covers: []string{"viewer-state:finished"},
 			Screen: &fcScreen{Marker: "The run finished.", Build: fcViewer(tui.ViewerFinished, "")}},
 		{ID: "vw_lost", Area: "startup", Label: "Background process ended without a clean stop: resume from the session file", Anchor: "internal/tui.(*Model).renderViewer", Covers: []string{"viewer-state:lost"},
 			Screen: &fcScreen{Marker: "without a clean stop", Build: fcViewer(tui.ViewerLost, "")}},
-		{ID: "vw_takeover", Area: "startup", Label: "Session lock free, or held by another process in the foreground: end the viewer to take over. An open confirmation is answered first, so that its 1 cannot allow the parked call", Anchor: "internal/tui.(*Model).ViewerTakeOver"},
+		{ID: "vw_takeover", Area: "startup", Label: "Session lock free, or held by another process in the foreground: end the viewer to take over, also when the session file cannot be read (opening it then reports the error). An open confirmation is answered first, so that its 1 cannot allow the parked call", Anchor: "internal/tui.(*Model).ViewerTakeOver"},
 
-		{ID: "vw_ended", Area: "startup", Label: "Viewer left (q, SIGINT, SIGTERM, SIGHUP or a lost terminal): print how to watch the run again; exit 0. The run goes on", Anchor: "cmd/gohome.(*runWatch).quitMessage"},
+		{ID: "vw_ended", Area: "startup", Label: "Viewer left (q, SIGINT, SIGTERM, SIGHUP or a lost terminal): print how to watch the run again; exit 0. The run goes on. A viewer that cannot start, for example without a terminal: print the error; exit 1", Anchor: "cmd/gohome.(*runWatch).quitMessage"},
 
 		// User input.
 		{ID: "ui_editor", Area: "user_input", Label: "Type in the editor; Shift+Enter or Alt+Enter adds a line", Anchor: "internal/tui.(*Model).handleNormalKey",

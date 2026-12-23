@@ -343,11 +343,8 @@ type ptyProc struct {
 	err  error         // from Wait, valid after done
 }
 
-// start runs the real main with args. The process is killed when the test
-// ends. It returns when the TUI is on the screen.
-func (w *ptyWorld) start(t *testing.T, args ...string) *ptyProc {
-	t.Helper()
-	tty := openPTY(t)
+// command is the real main with args, in the folders of w.
+func (w *ptyWorld) command(args ...string) *exec.Cmd {
 	list, _ := json.Marshal(args)
 	cmd := exec.Command(os.Args[0], "-test.run=^TestPTY$")
 	cmd.Dir = w.cwd
@@ -356,6 +353,15 @@ func (w *ptyWorld) start(t *testing.T, args ...string) *ptyProc {
 		"HOME=" + w.userHome, "PATH=" + os.Getenv("PATH"), "TERM=xterm-256color",
 		"SSH_TTY=/dev/pts/0", // no terminal queries, which nobody would answer here
 	}
+	return cmd
+}
+
+// start runs the real main with args. The process is killed when the test
+// ends. It returns when the TUI is on the screen.
+func (w *ptyWorld) start(t *testing.T, args ...string) *ptyProc {
+	t.Helper()
+	tty := openPTY(t)
+	cmd := w.command(args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = tty.slave, tty.slave, tty.slave
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
 	if err := cmd.Start(); err != nil {
@@ -785,8 +791,18 @@ func TestPTY(t *testing.T) {
 		if n := len(w.model.requests()); n != 1 {
 			t.Fatalf("%d model requests before the answer, want 1", n)
 		}
-		time.Sleep(1200 * time.Millisecond) // the prompt drops keys for the first second
-		viewer.approveAndFinish(t)
+		// Keys typed for the viewer that come too late. The prompt drops them in
+		// its first second.
+		viewer.tty.write(t, "1\r")
+		time.Sleep(500 * time.Millisecond)
+		if _, err := os.Stat(w.marker()); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("an early key allowed the parked call (stat err %v)", err)
+		}
+		if lines := w.lines(t); lines[len(lines)-1].Type != "session_end" {
+			t.Fatalf("an early key answered the prompt: last line = %+v", lines[len(lines)-1])
+		}
+		time.Sleep(700 * time.Millisecond)
+		viewer.approveAndFinish(t) // the prompt is still open
 	})
 
 	t.Run("viewer: stop the run", func(t *testing.T) {
@@ -883,6 +899,26 @@ func TestPTY(t *testing.T) {
 			p.waitText(t, c.want)
 		})
 	}
+
+	// Without a terminal the viewer cannot start. That is an error, not a quit.
+	t.Run("viewer: no terminal", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		holdLock(t, savedSession(t, w.home, w.cwd), session.LockBackground)
+		cmd := w.command("--resume")
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // no /dev/tty either
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		timer := time.AfterFunc(ptyWait, func() { _ = cmd.Process.Kill() })
+		defer timer.Stop()
+		var exit *exec.ExitError
+		if err := cmd.Run(); !errors.As(err, &exit) || exit.ExitCode() != exitError {
+			t.Errorf("process ended with %v, want exit code %d", err, exitError)
+		}
+		if !strings.HasPrefix(stderr.String(), "gohome: ") || strings.Contains(stdout.String(), "Watch it again") {
+			t.Errorf("stderr = %q, stdout = %q; want the error and no quit message", &stderr, &stdout)
+		}
+	})
 
 	// The open question holds back the take-over, so the lost state can be
 	// seen when it closes.

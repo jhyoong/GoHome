@@ -34,7 +34,7 @@ type Listing struct {
 func List(home, cwd string) ([]Listing, error) {
 	// Child IDs hold "-sub-"; top-level IDs never hold a "-". Skipping them
 	// by name avoids opening every subagent file.
-	all, err := listAll(home, cwd, func(id string) bool {
+	all, err := listAll(slog.Default(), home, cwd, func(id string) bool {
 		return !strings.Contains(id, "-sub-")
 	})
 	if err != nil {
@@ -55,7 +55,11 @@ func List(home, cwd string) ([]Listing, error) {
 // ListChildren returns the subagent sessions whose ParentID is parentID,
 // sorted by StartedAt ascending (the order they were spawned).
 func ListChildren(home, cwd, parentID string) ([]Listing, error) {
-	all, err := listAll(home, cwd, func(id string) bool {
+	return listChildren(slog.Default(), home, cwd, parentID)
+}
+
+func listChildren(logger *slog.Logger, home, cwd, parentID string) ([]Listing, error) {
+	all, err := listAll(logger, home, cwd, func(id string) bool {
 		return isChildOf(id, parentID)
 	})
 	if err != nil {
@@ -76,12 +80,13 @@ func ListChildren(home, cwd, parentID string) ([]Listing, error) {
 // LoadChildren loads every subagent session of parentID, in spawn order.
 // Files that fail to load are skipped with a warning.
 func LoadChildren(home, cwd, parentID string) ([]*Session, error) {
-	return loadChildren(home, cwd, parentID, Load)
+	return loadChildren(slog.Default(), home, cwd, parentID, Load)
 }
 
-// loadChildren is LoadChildren with the function that loads one file.
-func loadChildren(home, cwd, parentID string, load func(path string) (*Session, error)) ([]*Session, error) {
-	listings, err := ListChildren(home, cwd, parentID)
+// loadChildren is LoadChildren with the logger for skipped files and the
+// function that loads one file.
+func loadChildren(logger *slog.Logger, home, cwd, parentID string, load func(path string) (*Session, error)) ([]*Session, error) {
+	listings, err := listChildren(logger, home, cwd, parentID)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +94,7 @@ func loadChildren(home, cwd, parentID string, load func(path string) (*Session, 
 	for _, l := range listings {
 		child, err := load(l.Path)
 		if err != nil {
-			slog.Warn("session: skipping unloadable subagent session", "path", l.Path, "err", err)
+			logger.Warn("session: skipping unloadable subagent session", "path", l.Path, "err", err)
 			continue
 		}
 		children = append(children, child)
@@ -98,8 +103,8 @@ func loadChildren(home, cwd, parentID string, load func(path string) (*Session, 
 }
 
 // listAll parses the session files under home for cwd whose ID (taken from
-// the file name) passes keep, unsorted.
-func listAll(home, cwd string, keep func(id string) bool) ([]Listing, error) {
+// the file name) passes keep, unsorted. Skipped files are logged to logger.
+func listAll(logger *slog.Logger, home, cwd string, keep func(id string) bool) ([]Listing, error) {
 	dir := filepath.Join(home, "sessions", projectSlug(cwd))
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
@@ -122,7 +127,7 @@ func listAll(home, cwd string, keep func(id string) bool) ([]Listing, error) {
 		listing, err := parseListing(path)
 		if err != nil {
 			// Skip unreadable/malformed files rather than failing the list.
-			slog.Warn("session: skipping unreadable file", "path", path, "err", err)
+			logger.Warn("session: skipping unreadable file", "path", path, "err", err)
 			continue
 		}
 		// The writer appends every event, so the file's modification time

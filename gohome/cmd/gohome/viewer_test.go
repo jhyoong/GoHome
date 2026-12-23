@@ -252,6 +252,59 @@ func TestViewerStatus_ErrorIsNotRecorded(t *testing.T) {
 	}
 }
 
+// A session that no background run has any more and that does not load is
+// taken over, so that opening it reports the error. The viewer would else wait
+// for ever.
+func TestViewerStatus_UnloadableTakesOver(t *testing.T) {
+	for name, spoil := range map[string]func(t *testing.T, path string){
+		"does not load": addUnloadableLine,
+		"missing": func(t *testing.T, path string) {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		for _, mode := range []session.LockMode{"", session.LockForeground} {
+			t.Run(name+", lock "+string(mode), func(t *testing.T) {
+				w := watchSession(t, session.LockBackground)
+				w.poll()
+				spoil(t, w.path)
+				if _, err := w.status(); err == nil {
+					t.Error("no error while the run goes on")
+				}
+				w.hold(mode)
+				for range 2 {
+					if st, err := w.status(); err != nil || !st.TakeOver || st.State == tui.ViewerRunning {
+						t.Errorf("state %q, take over %v, err %v; want a take-over", st.State, st.TakeOver, err)
+					}
+				}
+			})
+		}
+	}
+}
+
+// The process then ends with the error of the normal open.
+func TestViewer_TakeOverUnloadableExits(t *testing.T) {
+	userHome, cwd := t.TempDir(), t.TempDir()
+	writeGlobalSettings(t, userHome, testSettings)
+	path := savedSession(t, filepath.Join(userHome, ".gohome"), cwd)
+	addUnloadableLine(t, path)
+	lock, err := session.TryLock(path, session.LockInfo{PID: 4321, Mode: session.LockBackground})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := newApp(appOptions{userHome: userHome, cwd: cwd, open: openOptions{id: "old1"}})
+	if err != nil || a.viewer == nil {
+		t.Fatalf("newApp: %v, want a viewer", err)
+	}
+	lock.ReleaseOrLog()
+	code := 0
+	out := captureStderr(t, func() { code = runTUI(a, false, false) })
+	if code != exitError || !strings.Contains(out, "gohome: cannot resume: ") {
+		t.Errorf("exit code %d, stderr %q; want %d and the load error", code, out, exitError)
+	}
+}
+
 // A foreground lock means that another process has taken the session over.
 func TestViewerStatus_ForegroundTakesOver(t *testing.T) {
 	w := watchSession(t, session.LockBackground, shellCall("t1", "make"))

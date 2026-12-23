@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -106,6 +107,44 @@ func TestLoadChildrenLive(t *testing.T) {
 	assertHistory(t, children[1].History, []common.Message{userMsg("task"), callsMsg("t1")})
 	if log.Len() != 0 {
 		t.Errorf("LoadChildrenLive logged %s", log)
+	}
+}
+
+// A subagent file that cannot be read is left out. Only the normal load logs
+// it: the viewer loads again and again.
+func TestLoadChildrenLive_BadFilesAreSilent(t *testing.T) {
+	home, cwd, now := t.TempDir(), "/home/user/myproject", time.Now().UTC()
+	path := writeSession(t, home, cwd, SessionStart{ID: "p1", StartedAt: now}, userEv("go"), calls("s1"))
+	bad := func(id, lines string) {
+		t.Helper()
+		if err := os.WriteFile(SessionPath(home, cwd, id, now), []byte(lines), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bad("p1-sub-1", "") // cannot be listed
+	// Listed, but does not load: a later session_start has no startedAt.
+	bad("p1-sub-2", `{"type":"session_start","id":"p1-sub-2","parentId":"p1","depth":1,"startedAt":"2026-12-06T10:00:00Z"}
+{"type":"user_message","content":[{"kind":"text","text":"x"}]}
+{"type":"session_start","id":"p1-sub-2"}
+`)
+	parent, err := LoadLive(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := captureLog(t)
+	if children, err := LoadChildrenLive(home, cwd, parent); err != nil || len(children) != 0 {
+		t.Errorf("children = %v, err %v; want none", children, err)
+	}
+	if log.Len() != 0 {
+		t.Errorf("LoadChildrenLive logged %s", log)
+	}
+	if children, err := LoadChildren(home, cwd, "p1"); err != nil || len(children) != 0 {
+		t.Errorf("children = %v, err %v; want none", children, err)
+	}
+	for _, want := range []string{"skipping unreadable file", "skipping unloadable subagent session"} {
+		if !strings.Contains(log.String(), want) {
+			t.Errorf("LoadChildren did not log %q: %s", want, log)
+		}
 	}
 }
 

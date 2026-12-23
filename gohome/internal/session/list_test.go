@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -351,7 +352,7 @@ func TestListSameStartTimeKeepsOrder(t *testing.T) {
 	// 30 is more than 12, so an unstable sort would not fall back to insertion
 	// sort. Sessions with the same start time must keep the order they were listed
 	// in, so List is compared with a stable sort of listAll.
-	all, err := listAll(home, cwd, func(id string) bool { return !strings.Contains(id, "-sub-") })
+	all, err := listAll(slog.Default(), home, cwd, func(id string) bool { return !strings.Contains(id, "-sub-") })
 	if err != nil {
 		t.Fatal(err)
 	}
