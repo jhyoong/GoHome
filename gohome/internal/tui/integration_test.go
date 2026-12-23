@@ -153,12 +153,12 @@ func TestSlashResumeShowsRefusal(t *testing.T) {
 			return []session.Listing{{ID: "s1", Title: "test session", Live: true}}, nil
 		},
 		ResumeSession: func(session.Listing) (*session.Session, []*session.Session, error) {
-			return nil, nil, errors.New("session is open in another gohome terminal (pid 7)")
+			return nil, nil, errors.New("session s1 is open in another gohome process (pid 7)")
 		},
 	})
 	m = typeAndEnter(m, "/resume")
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-	requireView(t, m, "/resume: session is open in another gohome terminal (pid 7)")
+	requireView(t, m, "/resume: session s1 is open in another gohome process (pid 7)")
 }
 
 func TestStatusMsgClearedOnSend(t *testing.T) {

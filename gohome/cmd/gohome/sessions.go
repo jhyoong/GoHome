@@ -38,18 +38,21 @@ func closeWriter(w *session.Writer, stderr io.Writer) {
 }
 
 // errSessionInUse means another gohome process holds the session lock.
-var errSessionInUse = errors.New("session is open in another gohome terminal")
+// inUseError puts the session ID before its text.
+var errSessionInUse = errors.New("is open in another gohome process")
 
-// inUseError is errSessionInUse with what the lock file says about the
-// process that holds the lock. The pid is 0 when it could not be read.
-func inUseError(info session.LockInfo) error {
+// inUseError is errSessionInUse for the session file at path, with what the
+// lock file says about the process that holds the lock. The pid is 0 when it
+// could not be read.
+func inUseError(path string, info session.LockInfo) error {
+	err := fmt.Errorf("session %s %w", session.IDOf(path), errSessionInUse)
 	switch {
 	case info.PID == 0:
-		return errSessionInUse
+		return err
 	case info.Mode == session.LockBackground:
-		return fmt.Errorf("%w (pid %d, running in the background)", errSessionInUse, info.PID)
+		return fmt.Errorf("%w (pid %d, running in the background)", err, info.PID)
 	default:
-		return fmt.Errorf("%w (pid %d)", errSessionInUse, info.PID)
+		return fmt.Errorf("%w (pid %d)", err, info.PID)
 	}
 }
 
@@ -59,7 +62,7 @@ func lockSession(path string) (*session.Lock, error) {
 	l, err := session.TryLock(path, session.LockInfo{PID: os.Getpid(), Mode: session.LockForeground})
 	if errors.Is(err, session.ErrLocked) {
 		info, _, _ := session.ReadLock(path)
-		return nil, inUseError(info)
+		return nil, inUseError(path, info)
 	}
 	return l, err
 }

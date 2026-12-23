@@ -94,8 +94,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_guard[&quot;Load whitelist and denylist; register tools&lt;br/&gt;&lt;small&gt;internal/guard.LoadDenylist&lt;/small&gt;&quot;]
   st_resume[&quot;--resume: newest session for this directory #40;a new one if there are none#41;; --session #lt;id or file name#gt;: that session; a session that cannot be found exits with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.openSession&lt;/small&gt;&quot;]
   st_lock[&quot;Take the session lock, then load the file #40;a load error exits#41;; does another gohome process hold the lock?&lt;br/&gt;&lt;small&gt;cmd/gohome.lockSession&lt;/small&gt;&quot;]
-  st_locked[&quot;Session open in another gohome terminal, or running in the background and headless: exit with an error that names the pid #40;exit 1#41;; the file is not touched&lt;br/&gt;&lt;small&gt;cmd/gohome.inUseError&lt;/small&gt;&quot;]
-  st_background[&quot;Session running in the background, TUI: print a message that names the pid and exit #40;exit 1#41;; no lock is taken and no file is opened&lt;br/&gt;&lt;small&gt;cmd/gohome.runTUI&lt;/small&gt;&quot;]
+  st_locked[&quot;Session open in another gohome process, or running in the background and headless: exit with an error that names the session and the pid #40;exit 1#41;, with a hint after --resume; the file is not touched&lt;br/&gt;&lt;small&gt;cmd/gohome.inUseError&lt;/small&gt;&quot;]
+  st_background[&quot;Session running in the background, TUI: watch it first. No lock is taken and no file is written. The setup wizard, --yolo and --auto wait until the take-over&lt;br/&gt;&lt;small&gt;cmd/gohome.runViewer&lt;/small&gt;&quot;]
   st_new[&quot;New session, its lock and session file&lt;br/&gt;&lt;small&gt;internal/session.NewSession&lt;/small&gt;&quot;]
   st_split[&quot;--prompt set?&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_classifier[&quot;Set up the auto classifier; apply --yolo and --auto; a setup failure ends the session and exits with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.setupClassifier&lt;/small&gt;&quot;]
@@ -116,7 +116,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   vw_watch[&quot;Viewer: show the session read-only, with a panel in place of the editor. An open call or a subagent without an end shows as running. No run starts and a parked call is not asked about&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.StartViewer&lt;/small&gt;&quot;]
   click vw_watch &quot;#screen-vw_watch&quot;
   class vw_watch hasScreen
-  vw_poll[&quot;Viewer poll, 1 s after the last answer: when the files changed, load all views again and keep the focus, scroll position and expanded entries. An error is shown in the panel and polling goes on&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.viewerPolled&lt;/small&gt;&quot;]
+  vw_poll[&quot;Viewer poll, 1 s after the last answer: read the lock, then the files. When the files or the lock changed, load all views again and keep the focus, scroll position and expanded entries. An error is shown in the panel and polling goes on&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*runWatch#41;.status&lt;/small&gt;&quot;]
   vw_parked[&quot;Run parked: the panel shows the call that waits for approval&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.renderViewer&lt;/small&gt;&quot;]
   click vw_parked &quot;#screen-vw_parked&quot;
   class vw_parked hasScreen
@@ -126,7 +126,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   vw_lost[&quot;Background process ended without a clean stop: resume from the session file&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.renderViewer&lt;/small&gt;&quot;]
   click vw_lost &quot;#screen-vw_lost&quot;
   class vw_lost hasScreen
-  vw_takeover[&quot;Session lock free: end the viewer to take over. An open confirmation is answered first, so that its 1 cannot allow the parked call&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.ViewerTakeOver&lt;/small&gt;&quot;]
+  vw_takeover[&quot;Session lock free, or held by another process in the foreground: end the viewer to take over. An open confirmation is answered first, so that its 1 cannot allow the parked call&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.ViewerTakeOver&lt;/small&gt;&quot;]
+  vw_ended[&quot;Viewer left #40;q, SIGINT, SIGTERM, SIGHUP or a lost terminal#41;: print how to watch the run again; exit 0. The run goes on&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*runWatch#41;.quitMessage&lt;/small&gt;&quot;]
   st_flags --&gt; st_modes
   st_modes --&gt; st_approve
   st_approve --&gt; st_settings
@@ -210,6 +211,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class r_cancelled__to ext
   bg_signal --&gt;|run active| r_cancelled__to
   bg_signal --&gt; st_exit
+  st_background --&gt;|running| vw_watch
+  st_background --&gt;|ended by now| vw_takeover
   vw_watch --&gt;|each second| vw_poll
   vw_poll --&gt;|parked| vw_parked
   vw_poll --&gt;|finished| vw_finished
@@ -225,6 +228,13 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click vw_stopping__from &quot;#area-user_input&quot;
   class vw_stopping__from ext
   vw_stopping__from --&gt; vw_poll
+  vw_stopping__from --&gt;|SIGINT| bg_signal
+  vw_quit__from[&quot;User input: Viewer, q or Ctrl+C: ask, then quit without a take-over; the run goes on. A second Ctrl+C quits at once -#gt;&quot;]
+  click vw_quit__from &quot;#area-user_input&quot;
+  class vw_quit__from ext
+  vw_quit__from --&gt;|1 or Enter| vw_ended
+  vw_watch --&gt;|signal| vw_ended
+  vw_takeover --&gt;|open the session by its ID| st_resume
   ui_send__from[&quot;User input: Idle: send to the agent -#gt;&quot;]
   click ui_send__from &quot;#area-user_input&quot;
   class ui_send__from ext
@@ -318,7 +328,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ui_unknown &quot;#screen-ui_unknown&quot;
   class ui_unknown hasScreen
   vw_keys[&quot;Viewer keys: scrolling, the cursor, subagent views, Enter to expand, Ctrl+H, s and q. All other keys and pastes do nothing&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleViewerKey&lt;/small&gt;&quot;]
-  vw_stop[&quot;Viewer, s while the run is running: ask, then stop the background run&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.confirmViewer&lt;/small&gt;&quot;]
+  vw_stop[&quot;Viewer, s while the run is running: ask, then stop the background run: read the lock again and send SIGINT to its pid, only when it is a live background lock&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*runWatch#41;.stop&lt;/small&gt;&quot;]
   click vw_stop &quot;#screen-vw_stop&quot;
   class vw_stop hasScreen
   vw_stopping[&quot;Stop sent: stopping, until a poll says parked, finished or lost. If the stop fails, the panel shows the error and the polled state&lt;br/&gt;&lt;small&gt;internal/tui.#40;*viewer#41;.state&lt;/small&gt;&quot;]
@@ -351,10 +361,18 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   vw_keys --&gt;|s| vw_stop
   vw_keys --&gt;|q or Ctrl+C| vw_quit
   vw_stop --&gt;|1 or Enter| vw_stopping
-  vw_poll__to[&quot;-#gt; Startup: Viewer poll, 1 s after the last answer: when the files changed, load all views again and keep the focus, scroll position and expanded entries. An error is shown in the panel and polling goes on&quot;]
+  vw_poll__to[&quot;-#gt; Startup: Viewer poll, 1 s after the last answer: read the lock, then the files. When the files or the lock changed, load all views again and keep the focus, scroll position and expanded entries. An error is shown in the panel and polling goes on&quot;]
   click vw_poll__to &quot;#area-startup&quot;
   class vw_poll__to ext
   vw_stopping --&gt; vw_poll__to
+  bg_signal__to[&quot;-#gt; Startup: SIGINT or SIGTERM: cancel the run and quit, also in the background. SIGHUP and SIGTSTP are dropped in the background&quot;]
+  click bg_signal__to &quot;#area-startup&quot;
+  class bg_signal__to ext
+  vw_stopping --&gt;|SIGINT| bg_signal__to
+  vw_ended__to[&quot;-#gt; Startup: Viewer left #40;q, SIGINT, SIGTERM, SIGHUP or a lost terminal#41;: print how to watch the run again; exit 0. The run goes on&quot;]
+  click vw_ended__to &quot;#area-startup&quot;
+  class vw_ended__to ext
+  vw_quit --&gt;|1 or Enter| vw_ended__to
   ui_editor --&gt;|@| ui_at
   ui_editor --&gt;|Ctrl+G| ui_ext
   ui_editor --&gt;|Ctrl+V, Alt+V or empty paste| ui_clip_key
@@ -1895,8 +1913,8 @@ Esc to close · --END--
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-vw_stop"><h2>Viewer, s while the run is running: ask, then stop the background run</h2>
-<p>User input · <code>internal/tui.(*Model).confirmViewer</code> · <a href="#area-user_input">back to User input</a></p>
+<section id="screen-vw_stop"><h2>Viewer, s while the run is running: ask, then stop the background run: read the lock again and send SIGINT to its pid, only when it is a live background lock</h2>
+<p>User input · <code>cmd/gohome.(*runWatch).stop</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch">  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">clean up and build again</span><span style="background:#303030">                                                    </span>
 
   <span style="color:#eeeeee">●</span> I'll remove the old build first.

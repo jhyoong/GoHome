@@ -33,17 +33,34 @@ func gitBranch(dir string) string {
 }
 
 // runTUI runs the interactive TUI until the user quits and returns the
-// process exit code. yolo and auto are the --yolo and --auto flags.
+// process exit code. When the session of a runs in the background in another
+// process, it shows the viewer first. yolo and auto are the --yolo and --auto flags.
 func runTUI(a *app, yolo, auto bool) int {
-	if v := a.viewer; v != nil {
-		fmt.Fprintf(os.Stderr, "gohome: the session is running in the background (pid %d): %s\n", v.Info.PID, v.Path)
-		return exitError
+	// A run in the background is watched first. When it parks or ends, the
+	// session is opened here as in a normal resume. In between, another process
+	// can take it and send it to the background again: that run is watched too.
+	watched := false
+	for a.viewer != nil {
+		takeOver, code := runViewer(a)
+		if !takeOver {
+			return code
+		}
+		watched = true
+		id := session.IDOf(a.viewer.Path)
+		a.viewer = nil
+		if err := a.open(openOptions{id: id}, os.Stderr); err != nil {
+			fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
+			return exitError
+		}
 	}
 	fe := tui.NewFrontend()
 	g := a.newGuard(fe)
 	g.SetYolo(yolo)
 
 	m := tui.New(fe, a.sess.ID)
+	if watched {
+		m.SetTakenOver()
+	}
 	for _, w := range a.wl.Warnings() {
 		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: w})
 	}

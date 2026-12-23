@@ -149,17 +149,23 @@ func newApp(o appOptions) (*app, error) {
 	}
 
 	o.open.headless = o.headless
-	if err := a.openSession(o.open, os.Stderr); err != nil {
-		return nil, err
-	}
-	if a.viewer != nil {
-		return a, nil
-	}
-	if err := a.startState(); err != nil {
-		a.finish("error", os.Stderr)
+	if err := a.open(o.open, os.Stderr); err != nil {
 		return nil, err
 	}
 	return a, nil
+}
+
+// open opens the session chosen by o and makes the agent state for it. When
+// openSession sets a.viewer, there is no state.
+func (a *app) open(o openOptions, stderr io.Writer) error {
+	if err := a.openSession(o, stderr); err != nil || a.viewer != nil {
+		return err
+	}
+	if err := a.startState(); err != nil {
+		a.finish("error", stderr)
+		return err
+	}
+	return nil
 }
 
 // pickModel picks the model config to start with (--model, else
@@ -228,14 +234,17 @@ func (a *app) openSession(o openOptions, stderr io.Writer) error {
 		slog.Info("resume: no previous sessions found, starting fresh")
 		return a.openNew()
 	}
-	if info, live, _ := session.ReadLock(path); live {
-		if info.Mode == session.LockBackground && !o.headless {
-			a.viewer = &viewerTarget{Path: path, Info: info}
-			return nil
-		}
-		return fmt.Errorf("cannot resume: %w", inUseError(info))
+	if info, live, _ := session.ReadLock(path); !live {
+		err = a.openSaved(path, o.silent, o.headless, stderr)
+	} else if info.Mode == session.LockBackground && !o.headless {
+		a.viewer = &viewerTarget{Path: path, Info: info}
+	} else {
+		err = fmt.Errorf("cannot resume: %w", inUseError(path, info))
 	}
-	return a.openSaved(path, o.silent, o.headless, stderr)
+	if o.resume && errors.Is(err, errSessionInUse) {
+		err = fmt.Errorf("%w; --resume picks the newest session, use --session <id> to open another one", err)
+	}
+	return err
 }
 
 // openSaved resumes the session at path. The lock comes first, so the loaded

@@ -176,45 +176,6 @@ func TestHeadless_RefusesLockedSession(t *testing.T) {
 	}
 }
 
-// The TUI does not open a session that runs in the background: newApp makes
-// no state for it, and runTUI says where it runs and exits.
-func TestRunTUI_BackgroundSession(t *testing.T) {
-	userHome, cwd := t.TempDir(), t.TempDir()
-	writeGlobalSettings(t, userHome, testSettings)
-	path := savedSession(t, filepath.Join(userHome, ".gohome"), cwd)
-	holdLock(t, path, session.LockBackground)
-	before := readText(t, path)
-
-	a, err := newApp(appOptions{userHome: userHome, cwd: cwd, open: openOptions{id: "old1"}})
-	if err != nil {
-		t.Fatalf("newApp: %v", err)
-	}
-	if a.viewer == nil || a.state != nil {
-		t.Fatalf("viewer %v, state %v; want a viewer and no state", a.viewer, a.state)
-	}
-
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	stderr := os.Stderr
-	os.Stderr = w
-	code := runTUI(a, false, false)
-	os.Stderr = stderr
-	_ = w.Close()
-	out, _ := io.ReadAll(r)
-	_ = r.Close()
-	if code != exitError {
-		t.Errorf("exit code = %d, want %d", code, exitError)
-	}
-	if !strings.Contains(string(out), "running in the background") || !strings.Contains(string(out), "4321") {
-		t.Errorf("stderr = %q, want the background message with the pid", out)
-	}
-	if readText(t, path) != before {
-		t.Error("the session file was changed")
-	}
-}
-
 // activeState returns a state on a new session "cur" with its own locked
 // file, and that file's path.
 func activeState(t *testing.T, cwd string) (*agent.SessionState, string) {
