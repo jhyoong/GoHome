@@ -827,8 +827,9 @@ func TestPTY(t *testing.T) {
 		w := newPTYWorld(t)
 		p := w.startHeldCall(t)
 		p.tty.write(t, "\x03")
-		// No tool ran, so the cancel takes the whole run back (ADR-029).
-		p.waitText(t, "Cancelled. Your message is back in the editor")
+		// No tool ran, so the cancel takes the whole run back (ADR-029). Wait
+		// only for the part of the status line that changes: the rest is not redrawn.
+		p.waitText(t, "Your message is back in the editor")
 		time.Sleep(600 * time.Millisecond) // not a double press with the first Ctrl+C
 		p.tty.write(t, "\x03\x03")
 		p.waitExit(t)
