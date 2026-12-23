@@ -1,0 +1,14 @@
+  [m[1m>[m[m [mclean up and build again[m[m                                                    [m
+
+  [m●[m I'll remove the old build first.
+
+[m[1m›[m[m [m●[m[m [1mshell[m[m [mrm -rf build/[m[m                                                         [m
+[m    [m└[m[m [mrunning[m[m                                                                   [m
+[m╭────────────────────────────────────────────────────────────────────────────╮[m
+[m│[m Stop the background run?                                                   [m│[m
+[m│[m The run is cancelled. You can type when it has stopped.                    [m│[m
+[m│[m > [1] Stop the run                                                         [m│[m
+[m│[m   [2] Keep watching                                                        [m│[m
+[m│[m Esc: keep watching | arrows to navigate                                    [m│[m
+[m╰────────────────────────────────────────────────────────────────────────────╯[m
+[m20261206-095500-a1b2 · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

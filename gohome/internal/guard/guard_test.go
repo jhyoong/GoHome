@@ -3,6 +3,7 @@ package guard
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"testing"
 
@@ -49,6 +50,29 @@ func whitelistWith(t *testing.T, tools []string, shell []string) *Whitelist {
 func shellInput(cmd string) json.RawMessage {
 	b, _ := json.Marshal(map[string]string{"command": cmd})
 	return b
+}
+
+// TestCheck_ParkedPassesThrough checks that the agent sees ErrParked from the
+// approval prompt and from the sudo password prompt.
+func TestCheck_ParkedPassesThrough(t *testing.T) {
+	withGOOS(t, "linux") // sudo is never asked for on Windows
+	for name, tc := range map[string]struct {
+		cmd  string
+		yolo bool
+	}{
+		"approval":      {"rm x", false},
+		"sudo password": {"sudo ls", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fe := &fakeFrontend{err: tools.ErrParked}
+			g := newTestGuard(emptyWhitelist(t), fe)
+			g.SetYolo(tc.yolo)
+			dec, err := g.Check(context.Background(), "s", "shell", shellInput(tc.cmd))
+			if !errors.Is(err, tools.ErrParked) || dec.Allow || !fe.called {
+				t.Errorf("Check = %+v, %v, want ErrParked", dec, err)
+			}
+		})
+	}
 }
 
 func TestCheck_Yolo_NoFrontendCall(t *testing.T) {

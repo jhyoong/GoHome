@@ -54,6 +54,11 @@ func (g *Guard) SetAuto(v bool) {
 	g.auto.Store(v)
 }
 
+// Yolo reports the current yolo mode state. Safe for concurrent use.
+func (g *Guard) Yolo() bool {
+	return g.yolo.Load()
+}
+
 // Auto reports the current auto mode state. Safe for concurrent use.
 func (g *Guard) Auto() bool {
 	return g.auto.Load()

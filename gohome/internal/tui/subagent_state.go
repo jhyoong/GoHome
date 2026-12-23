@@ -12,6 +12,7 @@ const (
 	stateStopped   subagentState = "stopped"
 	stateCancelled subagentState = "cancelled"
 	stateSkipped   subagentState = "skipped"
+	stateParked    subagentState = "parked" // waits for the user's approval
 )
 
 const reasonWidth = 60
@@ -65,6 +66,17 @@ func (m *Model) subagentStateOf(parentID string, e *TimelineEntry) (subagentStat
 			return stateStopped, ""
 		case "cancelled":
 			return stateCancelled, ""
+		case "parked":
+			// With a result, the child could not carry on.
+			if !e.hasResult {
+				return stateParked, ""
+			}
+		case "":
+			// The child went on after its park and was killed. The call is
+			// still open: the parent carries on from it.
+			if e.Status == "pending" {
+				return stateParked, ""
+			}
 		}
 	}
 	if e.Status == "error" {

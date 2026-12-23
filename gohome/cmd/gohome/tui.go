@@ -8,11 +8,9 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -35,8 +33,24 @@ func gitBranch(dir string) string {
 }
 
 // runTUI runs the interactive TUI until the user quits and returns the
-// process exit code. yolo and auto are the --yolo and --auto flags.
+// process exit code. When the session of a runs in the background in another
+// process, it shows the viewer first. yolo and auto are the --yolo and --auto flags.
 func runTUI(a *app, yolo, auto bool) int {
+	// A run in the background is watched first. When it parks or ends, the
+	// session is opened here as in a normal resume. In between, another process
+	// can take it and send it to the background again: that run is watched too.
+	for a.viewerPath != "" {
+		takeOver, code := runViewer(a)
+		if !takeOver {
+			return code
+		}
+		id := session.IDOf(a.viewerPath)
+		a.viewerPath = ""
+		if err := a.open(openOptions{id: id}, os.Stderr); err != nil {
+			fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
+			return exitError
+		}
+	}
 	fe := tui.NewFrontend()
 	g := a.newGuard(fe)
 	g.SetYolo(yolo)
@@ -51,6 +65,9 @@ func runTUI(a *app, yolo, auto bool) int {
 	m.SetSkillNames(skillNames(a.skills))
 	if a.projectErr != nil {
 		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: fmt.Sprintf("Project settings skipped for this run: %v. The file was not changed. Fix it and restart gohome.", a.projectErr)})
+	}
+	if msg := logindNotice(); msg != "" {
+		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: msg})
 	}
 	// With the wizard pending the model config is empty: the context window
 	// stays the default until the wizard saves a model.
@@ -79,12 +96,11 @@ func runTUI(a *app, yolo, auto bool) int {
 		slog.Debug("clipboard cleanup failed", "err", err)
 	}
 	if a.resumed {
-		m.LoadResumedSession(a.sess.ID, a.sess.History, loadChildren(a.home, a.cwd, a.sess.ID))
-		m.SetSessionUsage(a.sess.ID, a.sess.LastUsage)
+		m.ShowResumed(a.sess, loadChildren(a.home, a.cwd, a.sess.ID))
 	}
 	// state owns the session from here. Drop the app's references, so the
 	// startup session can be freed after a /new or /resume.
-	a.sess, a.writer = nil, nil
+	a.sess, a.writer, a.lock = nil, nil, nil
 
 	p := tea.NewProgram(m)
 	fe.SetProgram(p)
@@ -116,7 +132,12 @@ func runTUI(a *app, yolo, auto bool) int {
 	// wizard), so /systemprompt shows the same settings.
 	_, promptView := systemPrompt(settings, a.cwd, a.skills)
 	loop := &inputLoop{a: ag, fe: fe}
+	ctx, cancel := context.WithCancel(context.Background())
+	sigs := watchSignals(cancel, p.Quit)
+	defer sigs.close()
 
+	// detachMsg is printed after the TUI has ended. The menu's callback sets it.
+	detachMsg := ""
 	m.SetSlashCallbacks(tui.SlashCallbacks{
 		ListSessions: func() ([]session.Listing, error) {
 			return session.List(a.home, a.cwd)
@@ -147,25 +168,19 @@ func runTUI(a *app, yolo, auto bool) int {
 		CancelSession: loop.cancelRun,
 		Yolo:          g.SetYolo,
 		Auto:          g.SetAuto,
+		Background: func(p tui.BackgroundPolicy, queued []agent.UserInput) error {
+			if !backgroundSupported {
+				return errNoBackground
+			}
+			used, err := enterBackground(g, state.SessionLock(), fe, p, queued, m.CachedSudoPassword())
+			if err != nil {
+				return err
+			}
+			sigs.catchStop()
+			detachMsg = detachMessage(os.Getpid(), used, state.Session().ID, a.logPath)
+			return nil
+		},
 	})
-
-	// Shutdown ordering:
-	//   1. p.Run() returns when the user quits the TUI (Ctrl+C / /quit),
-	//      or a SIGINT/SIGTERM arrives and calls cancel() + p.Quit().
-	//   2. cancel() unblocks AwaitUserInput and any in-flight run.
-	//   3. wg.Wait() ensures the agent goroutine has exited before we proceed.
-	//   4. session_end is emitted, writer is closed (flushes all queued JSONL),
-	//      then the log file is closed. How long this takes depends on how fast
-	//      in-flight tool calls stop after cancel.
-	ctx, cancel := context.WithCancel(context.Background())
-
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-	go func() {
-		<-sigCh
-		cancel()
-		p.Quit()
-	}()
 
 	// If no model configs exist, or the global settings file is broken, show
 	// the setup wizard before starting the agent loop.
@@ -222,19 +237,48 @@ func runTUI(a *app, yolo, auto bool) int {
 	var wg sync.WaitGroup
 	wg.Go(func() { loop.run(ctx) })
 
+	// Shutdown ordering:
+	//   1. p.Run() returns when the user quits the TUI (Ctrl+C / /quit),
+	//      a SIGINT/SIGTERM arrives and calls cancel() + p.Quit(), the
+	//      session goes to the background (/background), or the terminal is
+	//      lost.
+	//   2. cancel() unblocks AwaitUserInput and any in-flight run. In the
+	//      background it is not called: the run goes on without a screen, and
+	//      the input loop ends when the run and the queued messages are done.
+	//   3. wg.Wait() ensures the agent goroutine has exited before we proceed.
+	//   4. session_end is emitted, writer is closed (flushes all queued JSONL),
+	//      then the log file is closed. How long this takes depends on how fast
+	//      in-flight tool calls stop after cancel.
+	//
 	// Run TUI in the main goroutine (blocks until user quits or signal).
-	if _, err := p.Run(); err != nil {
-		slog.Error("tui error", "err", err)
+	_, runErr := p.Run()
+	if runErr != nil {
+		slog.Error("tui error", "err", runErr)
 	}
 
-	// Shutdown sequence: stop signal delivery so the goroutine can exit, cancel
-	// the context, then wait for the agent goroutine before flushing JSONL.
-	signal.Stop(sigCh)
-	cancel()
-	stopVision()
-	wg.Wait()
+	// The terminal is gone: a run that is active goes on in the background.
+	// After a SIGINT or SIGTERM (ctx is cancelled) it does not. The Model is
+	// not in use any more, so it can be read here.
+	if _, detached := fe.Background(); !detached && ctx.Err() == nil && (sigs.hungUp() || terminalLost(runErr)) {
+		if queued, active := m.Handover(); active {
+			sigs.catchStop()
+			hangUp(g, state.SessionLock(), fe, queued, m.CachedSudoPassword())
+		}
+	}
 
-	a.finish("user_quit", os.Stderr)
+	stopVision()
+	reason := "user_quit"
+	if _, detached := fe.Background(); detached {
+		reason = waitInBackground(detachMsg, &wg, state)
+	} else {
+		// Shutdown sequence: cancel the context, then wait for the agent
+		// goroutine before flushing JSONL.
+		sigs.releaseInterrupts()
+		cancel()
+		wg.Wait()
+	}
+
+	a.finish(reason, os.Stderr)
 
 	slog.Info("gohome exiting")
 	// Leaving a repair without saving (Esc, Cancel or Ctrl+C) exits with the

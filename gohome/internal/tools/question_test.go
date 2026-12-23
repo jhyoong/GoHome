@@ -133,3 +133,10 @@ func TestQuestionSummary(t *testing.T) {
 		}
 	}
 }
+
+func TestQuestionTool_ParkedHasNoResult(t *testing.T) {
+	res, err := QuestionTool{Asker: &fakeAsker{err: ErrParked}}.Execute(context.Background(), json.RawMessage(twoQuestions))
+	if !errors.Is(err, ErrParked) || res.Content != "" {
+		t.Errorf("Execute = %+v, %v; want ErrParked and no result", res, err)
+	}
+}

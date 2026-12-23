@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -86,6 +87,24 @@ func (e *TimelineEntry) cacheValid(width int) bool {
 		e.cachedResult == e.ToolResult &&
 		e.cachedDiffStatus == e.Status &&
 		e.cachedSubagent == e.subagentOrZero()
+}
+
+// keepCache takes over the rendered lines of old, an entry with the same Kind,
+// ToolUseID and Text from before a reload of the session file. It leaves e
+// without a cache when something that cacheValid does not compare differs. The
+// other such fields, for example DiffPreview, are not set for a loaded entry.
+func (e *TimelineEntry) keepCache(old *TimelineEntry) {
+	if old.cachedText != e.Text || old.cachedResult != e.ToolResult ||
+		old.ToolName != e.ToolName || !slices.Equal(old.Images, e.Images) {
+		return
+	}
+	e.cachedLines = old.cachedLines
+	e.cachedWidth = old.cachedWidth
+	e.cachedExpanded = old.cachedExpanded
+	// Not the old strings: they would keep the previous load in memory.
+	e.cachedText, e.cachedResult = e.Text, e.ToolResult
+	e.cachedDiffStatus = old.cachedDiffStatus
+	e.cachedSubagent = old.cachedSubagent
 }
 
 // subagentOrZero returns the subagent line info, or the zero value.
@@ -180,6 +199,31 @@ type Model struct {
 
 	pendingMessages []string
 
+	// lastSend is the newest input handed to a command (sendInputCmd).
+	lastSend *inputSend
+
+	// parkPending is set while the main session waits at a parked tool call
+	// and the run that carries on from it has not started (startParkedRun).
+	// modelMissing is set from the startup wizard until a model works.
+	parkPending  bool
+	modelMissing bool
+
+	// detached is set when the session went to the background. The Model
+	// then ignores all messages until the program quits.
+	detached bool
+
+	// viewer is set while the Model only watches a run of another process
+	// (StartViewer).
+	viewer *viewer
+
+	// guardNextPrompt is set from the start of a parked run until its first
+	// prompt, which then calls guardPrompts: the key that opened the
+	// session, or one typed for the viewer, can still arrive.
+	guardNextPrompt bool
+	// promptsDeafUntil is the time until which prompts drop all
+	// input but Ctrl+C (guardPrompts).
+	promptsDeafUntil time.Time
+
 	// cursor indexes the focused session's Timeline. When input is empty,
 	// Up/Down move the cursor; Enter on a tool entry toggles expansion.
 	cursor int
@@ -197,7 +241,8 @@ type Model struct {
 	// Approval and question state. At most one of the two is open.
 	// activeApproval is the prompt currently displayed in the input region.
 	// activeQuestion is a question shown there instead.
-	// promptQueue holds waiting prompts in FIFO order (any session).
+	// promptQueue holds waiting prompts in FIFO order (any session). While
+	// the background menu is open, all of them wait here.
 	activeApproval *approvalPrompt
 	activeQuestion *questionPrompt
 	promptQueue    []queuedPrompt
@@ -311,6 +356,7 @@ func New(fe *Frontend, sessionID string) *Model {
 // window shown in the status bar. A context window of 0 or less means the
 // default.
 func (m *Model) SetActiveModel(cfgName, modelName string, contextWindow int) {
+	m.modelMissing = false
 	m.configName = cfgName
 	m.modelName = modelName
 	m.SetContextWindow(contextWindow)
@@ -356,8 +402,9 @@ func (m *Model) SetSettings(s config.Settings) { m.settings = s }
 // runTUI when no model configs exist, or to repair a settings file that
 // failed to load. onSave gets the saved path and the settings a repair
 // could not keep. onCancel (may be nil) runs after the wizard closes
-// without saving.
+// without saving. There is no working model until SetActiveModel is called.
 func (m *Model) ShowStartupWizard(opts WizardOptions, onSave func(path string, dropped []string), onCancel func()) {
+	m.modelMissing = true
 	var w *ConfigWizard
 	saved := false
 	w = NewConfigWizard(opts,
@@ -396,7 +443,10 @@ func (m *Model) SetContextWindow(size int) {
 
 // Init implements tea.Model.
 func (m *Model) Init() tea.Cmd {
-	return nil
+	if m.viewer != nil {
+		return viewerTick()
+	}
+	return m.startParkedRun()
 }
 
 // getOrCreateSession returns the SessionView for id, creating it if absent.
@@ -418,9 +468,14 @@ func (m *Model) syncChatHeight() {
 }
 
 // baseChatHeight is the usual chat height: the window minus the editor at
-// its smallest, the session strip, the status bar and the lines around them.
+// its smallest (or the viewer panel), the session strip, the status bar and
+// the lines around them.
 func (m *Model) baseChatHeight() int {
-	return m.winH - editorMinHeight - 2 - m.stripHeight() - statusHeight - 2
+	input := editorMinHeight + 2
+	if m.viewer != nil {
+		input = lipgloss.Height(m.renderViewer())
+	}
+	return m.winH - input - m.stripHeight() - statusHeight - 2
 }
 
 // rebuildViewport refreshes the chat component state from the focused session.
@@ -472,6 +527,8 @@ func (m *Model) cancelRunWith(statusMsg string) {
 		}
 	}
 	m.dismissAllPrompts()
+	// There is nothing left to send to the background.
+	m.closeBackgroundMenu()
 	// Drain any pending steer so it does not leak into the next Run call.
 	drainSteer(m.steerCh)
 	drainSteer(m.childSteerCh)
@@ -554,10 +611,21 @@ func isDelta(kind agent.EventKind) bool {
 
 // Update implements tea.Model.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	// The session went to the background and the program is quitting. An
+	// agent event must not change anything now: the agent and the frontend
+	// go on without the Model.
+	if m.detached {
+		return m, nil
+	}
 	// Any message other than a stream delta must be reflected immediately,
 	// so drop the cached frame.
 	if !isStreamDelta(msg) {
 		m.renderPending = false
+	}
+	if m.viewer != nil {
+		if cmd, handled := m.updateViewer(msg); handled {
+			return m, cmd
+		}
 	}
 
 	switch msg := msg.(type) {
@@ -627,7 +695,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.handlePaste(msg)
 
 	case tea.KeyPressMsg:
-		return m.handleKeyMsg(msg)
+		_, cmd := m.handleKeyMsg(msg)
+		// The key may have closed the setup wizard, resumed a parked session
+		// or picked a model.
+		return m, tea.Batch(cmd, m.startParkedRun())
 
 	case fileSearchDebounceMsg:
 		// Search only if typing has paused on this query.
@@ -811,7 +882,7 @@ func (m *Model) render() string {
 		below = append(below, strings.Join(pendingLines, "\n"))
 	}
 	if m.statusMsg != "" {
-		below = append(below, m.statusMsg)
+		below = append(below, strings.Join(WrapText(m.statusMsg, m.winW), "\n"))
 	}
 	// A prompt gets the lines that are left, less one for the chat. When too
 	// few are left, it goes before the lines above it.
@@ -852,9 +923,12 @@ func (m *Model) approvalMaxHeight() int {
 }
 
 // renderInputRegion renders the swappable input slot: approval or question,
-// modal, completed label, or the editor. promptHeight is the most lines a
-// prompt may use.
+// modal, completed label, or the editor. In viewer mode it is the panel.
+// promptHeight is the most lines a prompt may use.
 func (m *Model) renderInputRegion(promptHeight int) string {
+	if m.viewer != nil {
+		return m.renderViewer()
+	}
 	if m.winH <= 0 {
 		promptHeight = 0 // the terminal height is not known: no limit
 	}

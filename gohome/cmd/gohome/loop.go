@@ -8,11 +8,13 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 // inputLoop is the agent's input loop, used by the TUI and by headless JSONL
 // mode. It waits for user input, adds it to the session history, saves it,
-// and runs the agent. An input with Compact set runs a compaction instead.
+// and runs the agent. An input with Compact set runs a compaction instead, and
+// one with ResumeParked set carries on from the parked call.
 type inputLoop struct {
 	a  *agent.Agent
 	fe agent.Frontend
@@ -55,9 +57,9 @@ func (l *inputLoop) run(ctx context.Context) {
 			})
 		}
 
-		// A denied call is not a failure. Either way, a swap queued during
-		// the run applies now.
-		if runErr != nil && !errors.Is(runErr, agent.ErrToolDenied) {
+		// A denied call and a park are not failures. Either way, a swap queued
+		// during the run applies now.
+		if runErr != nil && !errors.Is(runErr, agent.ErrToolDenied) && !errors.Is(runErr, tools.ErrParked) {
 			slog.Error("agent run failed", "err", runErr)
 			if ctx.Err() != nil {
 				return
@@ -68,8 +70,9 @@ func (l *inputLoop) run(ctx context.Context) {
 	}
 }
 
-// runOnce adds in to sess and runs the agent, or compacts sess when
-// in.Compact is set. The run gets its own context, which cancelRun
+// runOnce adds in to sess and runs the agent. When in.Compact is set it
+// compacts sess instead, and when in.ResumeParked is set it carries on from
+// the parked call of sess. The run gets its own context, which cancelRun
 // cancels. It is set before the message is added, so a cancel while images
 // are attached also cancels the run.
 func (l *inputLoop) runOnce(ctx context.Context, sess *session.Session, in agent.UserInput) error {
@@ -82,6 +85,9 @@ func (l *inputLoop) runOnce(ctx context.Context, sess *session.Session, in agent
 
 	if in.Compact {
 		return l.a.CompactNow(runCtx, sess)
+	}
+	if in.ResumeParked {
+		return l.a.ResumeParked(runCtx, sess)
 	}
 	l.a.AddUserMessage(sess, in)
 	return l.a.Run(runCtx, sess)

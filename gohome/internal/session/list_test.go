@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -194,7 +195,7 @@ func TestRemoveIfBlank(t *testing.T) {
 	other := writeBlankJSONL(t, home, cwd, "blank2", now.Add(-time.Hour))
 	used := writeTestJSONL(t, home, cwd, "used1", now, "hello")
 
-	removed, err := RemoveIfBlank(own)
+	removed, err := RemoveIfBlank(own, nil)
 	if err != nil || !removed {
 		t.Fatalf("RemoveIfBlank(own) = %v, %v; want true, nil", removed, err)
 	}
@@ -206,7 +207,7 @@ func TestRemoveIfBlank(t *testing.T) {
 		t.Errorf("other blank session was removed: %v", err)
 	}
 
-	removed, err = RemoveIfBlank(used)
+	removed, err = RemoveIfBlank(used, nil)
 	if err != nil || removed {
 		t.Errorf("RemoveIfBlank(used) = %v, %v; want false, nil", removed, err)
 	}
@@ -214,7 +215,7 @@ func TestRemoveIfBlank(t *testing.T) {
 		t.Errorf("used session was removed: %v", err)
 	}
 
-	removed, err = RemoveIfBlank(own)
+	removed, err = RemoveIfBlank(own, nil)
 	if err != nil || removed {
 		t.Errorf("RemoveIfBlank(missing) = %v, %v; want false, nil", removed, err)
 	}
@@ -242,6 +243,104 @@ func TestRemove(t *testing.T) {
 	}
 }
 
+// holdLock takes the lock of the session at path until the test ends.
+func holdLock(t *testing.T, path string) *Lock {
+	t.Helper()
+	l, err := TryLock(path, LockInfo{PID: 1, Mode: LockForeground})
+	if err != nil {
+		t.Fatalf("TryLock: %v", err)
+	}
+	t.Cleanup(func() { _ = l.Release() })
+	return l
+}
+
+// checkGone checks that none of paths exists.
+func checkGone(t *testing.T, paths ...string) {
+	t.Helper()
+	for _, p := range paths {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("%s still exists (err %v)", p, err)
+		}
+	}
+}
+
+func TestRemove_RefusesHeldLock(t *testing.T) {
+	path := writeTestJSONL(t, t.TempDir(), "/test/project", "s1", time.Now().UTC(), "hello")
+	holdLock(t, path)
+	if err := Remove(path); !errors.Is(err, ErrLocked) {
+		t.Errorf("Remove err = %v, want ErrLocked", err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("session file was removed: %v", err)
+	}
+	if _, live, err := ReadLock(path); !live || err != nil {
+		t.Errorf("lock after a refused Remove: live=%v err=%v", live, err)
+	}
+}
+
+func TestRemove_RemovesLockFile(t *testing.T) {
+	path := writeTestJSONL(t, t.TempDir(), "/test/project", "s1", time.Now().UTC(), "hello")
+	if err := holdLock(t, path).Release(); err != nil { // leaves the file
+		t.Fatal(err)
+	}
+	if err := Remove(path); err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+	checkGone(t, path, LockPath(path))
+}
+
+// A session that is already gone is an error, and leaves no new lock file.
+func TestRemove_MissingSession(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "2026-12-23-gone.jsonl")
+	if err := Remove(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("Remove err = %v, want ErrNotExist", err)
+	}
+	checkGone(t, LockPath(path))
+}
+
+func TestRemoveIfBlank_Locks(t *testing.T) {
+	home, now := t.TempDir(), time.Now().UTC()
+
+	// The caller holds the lock: the lock file goes with the session.
+	own := writeBlankJSONL(t, home, "/p", "own", now)
+	held := holdLock(t, own)
+	if removed, err := RemoveIfBlank(own, held); err != nil || !removed {
+		t.Errorf("own: RemoveIfBlank = %v, %v; want true, nil", removed, err)
+	}
+	checkGone(t, own, LockPath(own))
+
+	// Another process resumed the blank session: it is left alone. The held
+	// lock is for a different session.
+	other := writeBlankJSONL(t, home, "/p", "other", now)
+	holdLock(t, other)
+	if removed, err := RemoveIfBlank(other, held); err != nil || removed {
+		t.Errorf("other: RemoveIfBlank = %v, %v; want false, nil", removed, err)
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Errorf("a session held by another process was removed: %v", err)
+	}
+
+	// A used session keeps its file and the caller's lock.
+	used := writeTestJSONL(t, home, "/p", "used", now, "hello")
+	usedLock := holdLock(t, used)
+	if removed, err := RemoveIfBlank(used, usedLock); err != nil || removed {
+		t.Errorf("used: RemoveIfBlank = %v, %v; want false, nil", removed, err)
+	}
+	if _, live, _ := ReadLock(used); !live {
+		t.Error("used: the caller's lock was released")
+	}
+
+	// A session file that was never written leaves no lock file.
+	never := filepath.Join(home, "2026-12-23-never.jsonl")
+	if err := holdLock(t, never).Release(); err != nil {
+		t.Fatal(err)
+	}
+	if removed, err := RemoveIfBlank(never, nil); err != nil || removed {
+		t.Errorf("never: RemoveIfBlank = %v, %v; want false, nil", removed, err)
+	}
+	checkGone(t, LockPath(never))
+}
+
 func TestListSameStartTimeKeepsOrder(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/test/project"
@@ -253,7 +352,7 @@ func TestListSameStartTimeKeepsOrder(t *testing.T) {
 	// 30 is more than 12, so an unstable sort would not fall back to insertion
 	// sort. Sessions with the same start time must keep the order they were listed
 	// in, so List is compared with a stable sort of listAll.
-	all, err := listAll(home, cwd, func(id string) bool { return !strings.Contains(id, "-sub-") })
+	all, err := listAll(slog.Default(), home, cwd, func(id string) bool { return !strings.Contains(id, "-sub-") })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -453,11 +552,58 @@ func TestRemoveIfBlank_RemovesImageDir(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(imgDir, "a.png"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	removed, err := RemoveIfBlank(path)
+	removed, err := RemoveIfBlank(path, nil)
 	if err != nil || !removed {
 		t.Fatalf("RemoveIfBlank = %v, %v; want true, nil", removed, err)
 	}
 	if _, err := os.Stat(imgDir); !os.IsNotExist(err) {
 		t.Errorf("image folder still exists: %v", err)
+	}
+}
+
+func TestList_MarksLive(t *testing.T) {
+	home, cwd := t.TempDir(), "/proj"
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	held := writeTestJSONL(t, home, cwd, "aaa", t0, "one")
+	writeTestJSONL(t, home, cwd, "bbb", t0.Add(time.Hour), "two")
+	holdLock(t, held)
+	got, err := List(home, cwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d listings", len(got))
+	}
+	for _, g := range got {
+		if want := g.ID == "aaa"; g.Live != want {
+			t.Errorf("%s: Live = %v, want %v", g.ID, g.Live, want)
+		}
+	}
+}
+
+// Find takes the ID or the file name without its extension, never a subagent,
+// and does not open the files of other sessions.
+func TestFind(t *testing.T) {
+	home, cwd := t.TempDir(), "/proj"
+	at := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
+	for _, s := range []SessionStart{
+		{ID: "s1", StartedAt: at},
+		{ID: "xs1", StartedAt: at.Add(time.Hour)},
+		{ID: "s1-sub-1", ParentID: "s1", Depth: 1, StartedAt: at},
+	} {
+		writeSession(t, home, cwd, s, userEv("hello"))
+	}
+	want := SessionPath(home, cwd, "s1", at)
+	for id, path := range map[string]string{
+		"s1":                  want,
+		"2026-12-06-s1":       want,
+		"2026-12-07-s1":       "",
+		"s1-sub-1":            "",
+		"2026-12-06-s1-sub-1": "",
+		"none":                "",
+	} {
+		if got, err := Find(home, cwd, id); err != nil || got != path {
+			t.Errorf("Find(%q) = %q, %v; want %q", id, got, err, path)
+		}
 	}
 }

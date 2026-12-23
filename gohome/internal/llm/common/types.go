@@ -40,8 +40,9 @@ type Block struct {
 	// BlockToolResult.
 	Images []ImageRef `json:"images,omitempty"`
 	// InvalidInput marks a tool_use whose streamed input was not valid JSON
-	// (InputJSON then holds "{}"). In memory only; never persisted or sent.
-	InvalidInput bool `json:"-"`
+	// (InputJSON then holds "{}"). It is saved to the session file, so a
+	// resumed parked run does not run the call. It is never sent to the model.
+	InvalidInput bool `json:"invalidInput,omitempty"`
 }
 
 type Message struct {

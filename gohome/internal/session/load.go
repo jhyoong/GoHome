@@ -26,15 +26,27 @@ import (
 //     are read.
 //   - Usage of each assistant_message sets LastUsage.
 //   - session_end sets EndReason and EndedAt (from the envelope ts); the
-//     last one wins. subagent_resumed adds to ParentToolUseIDs.
+//     last one wins. A later user_message, assistant_message, tool_result or
+//     approval clears both: the session went on. Ended is true only when
+//     session_end is the last line. subagent_resumed adds to
+//     ParentToolUseIDs.
 //   - subagent_spawn events, except resumed ones, are counted so new child
 //     IDs continue the numbering.
 //   - After replay, a tool_use with no recorded result gets a synthetic
 //     error result so the history is valid to resend.
 //   - A file whose session_start has no startedAt is from an older gohome
 //     version and returns an error.
-//   - Approval and subagent_done events are ignored.
-func Load(path string) (*Session, error) {
+//   - A parked event is pending until a later user_message,
+//     assistant_message, tool_result, approval or compaction line. The
+//     others (session_end, warning, model_change, subagent_*) do not clear
+//     it. A pending park is set in Session.Parked, and the parked call and
+//     the calls after it get no synthetic result. If the parked ID is not a
+//     tool_use of the last assistant message, the session is not parked.
+//   - Approval (except as above) and subagent_done events are ignored.
+func Load(path string) (*Session, error) { return load(path, false) }
+
+// load is Load, or LoadLive when live is set.
+func load(path string, live bool) (*Session, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("session: load %s: %w", path, err)
@@ -55,10 +67,22 @@ func Load(path string) (*Session, error) {
 	// shellDir is the shell folder from the last tool result ("" is the
 	// project folder).
 	shellDir := ""
+	// parked is the pending park, nil when none.
+	var parked *Parked
+	ended := false // the last line is session_end
+	// wentOn is for a line that shows the session went on after a park or an
+	// end.
+	wentOn := func() {
+		parked = nil
+		if sess != nil {
+			sess.EndReason, sess.EndedAt = "", time.Time{}
+		}
+	}
 
 	line := -1
 	err = forEachLine(f, func(raw []byte) bool {
 		line++
+		ended = false
 		// replaced is true for lines whose messages a later compaction drops.
 		replaced := line < lastCompaction
 
@@ -96,7 +120,18 @@ func Load(path string) (*Session, error) {
 			sess.Model = ev.Model
 			sess.ModelConfig = ev.ModelConfig
 
+		case "parked":
+			var ev Parked
+			if json.Unmarshal(raw, &ev) != nil {
+				return true
+			}
+			parked = &ev
+
+		case "approval":
+			wentOn()
+
 		case "user_message":
+			wentOn()
 			if replaced {
 				return true
 			}
@@ -110,6 +145,7 @@ func Load(path string) (*Session, error) {
 			})
 
 		case "assistant_message":
+			wentOn()
 			if replaced {
 				var ev struct {
 					Usage *common.Usage `json:"usage"`
@@ -133,6 +169,7 @@ func Load(path string) (*Session, error) {
 			})
 
 		case "tool_result":
+			wentOn()
 			if replaced {
 				var ev struct {
 					Dir string `json:"dir"`
@@ -166,6 +203,7 @@ func Load(path string) (*Session, error) {
 			}
 
 		case "session_end":
+			ended = true
 			var ev SessionEnd
 			if sess == nil || json.Unmarshal(raw, &ev) != nil {
 				return true
@@ -190,6 +228,7 @@ func Load(path string) (*Session, error) {
 			spawned++
 
 		case "compaction":
+			parked = nil
 			var ev Compaction
 			if err := json.Unmarshal(raw, &ev); err != nil {
 				return true
@@ -219,14 +258,25 @@ func Load(path string) (*Session, error) {
 		return nil, fmt.Errorf("session: %s is from an older gohome version (session_start has no startedAt) and cannot be loaded", path)
 	}
 
-	history = repairToolResults(slog.Default(), sess.ID, history)
+	if parked != nil && lastCall(history, parked.ToolUseID) != nil {
+		sess.Parked = parked
+	}
+	sess.Ended = ended
 	sess.History = history
+	if live {
+		n := openTurn(history)
+		sess.History = history[:n]
+		sess.repair(slog.New(slog.DiscardHandler))
+		sess.History = append(sess.History, history[n:]...)
+	} else {
+		sess.repair(slog.Default())
+		validateHistory(slog.Default(), sess.ID, sess.History)
+	}
 	sess.SetImageDir(ImageDirFor(path))
 	sess.subagents = spawned
 	if shellDir != "" {
 		sess.SetDir(shellDir)
 	}
-	validateHistory(slog.Default(), sess.ID, history)
 	return sess, nil
 }
 

@@ -4,7 +4,7 @@ Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details.
 
 # Plan
 1. Add option for using the dockerfile as something to run alongside gohome ( never by default, always separated. run in docker, but probably a companion script or something to quickly setup gohome + llm endpoint locally to test. Lightweight model 4B and below )
-2. Send to background feature ( is this possible? e.g open on remote terminal, midway send to background, open in a new terminal on another machine or host machine itself )
+2. DONE: Send to background feature ( is this possible? e.g open on remote terminal, midway send to background, open in a new terminal on another machine or host machine itself ). Done for Linux and macOS, on the same host: see ADR-031. Windows is follow-up 78.
 3. Ability to edit pending and queued message. If queued message sent, pressing esc should bring it back to main chat editor
 4. Better UI/UX experience for modifying model endpoint and configs. Possible to skip restarts and load in place? Store in memory and save to file at the same time? Guided options to select/toggle/input values for model config fields?
 

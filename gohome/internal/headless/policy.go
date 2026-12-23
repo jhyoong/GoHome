@@ -57,41 +57,49 @@ func refuse(msg string) guard.ApprovalDecision {
 	return guard.ApprovalDecision{Outcome: guard.Refuse, Message: msg}
 }
 
-// RequestApproval applies the headless approval policy. In ask mode it
-// forwards the request to the caller over JSONL.
-func (f *Frontend) RequestApproval(ctx context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
-	pw := f.opts.SudoPassword
-	ask := f.opts.Policy == PolicyAsk
-
-	if req.ConfigWrite && !ask {
-		return refuse(configRefusedMsg), nil
+// Decide returns the decision of policy p (deny, auto or yolo) for req,
+// with sudoPassword as the known password ("" when none). It is what
+// RequestApproval does for those policies, so the TUI background mode uses
+// the same rules. It is never called with PolicyAsk; if it is, or with an
+// unknown policy, it refuses the call.
+func Decide(p Policy, req guard.ApprovalRequest, sudoPassword string) guard.ApprovalDecision {
+	if req.ConfigWrite {
+		return refuse(configRefusedMsg)
 	}
 	if req.PasswordOnly {
-		if pw != "" {
-			return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: pw}, nil
+		if sudoPassword != "" {
+			return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: sudoPassword}
 		}
-		if !ask {
-			return refuse(sudoRefusedMsg), nil
-		}
+		return refuse(sudoRefusedMsg)
 	}
-
-	switch f.opts.Policy {
-	case PolicyAsk:
-		return f.askCaller(ctx, req)
+	switch p {
 	case PolicyYolo:
-		if req.NeedsSudoPassword && pw == "" {
-			return refuse(sudoRefusedMsg), nil
+		if req.NeedsSudoPassword && sudoPassword == "" {
+			return refuse(sudoRefusedMsg)
 		}
-		return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: pw}, nil
+		return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: sudoPassword}
 	case PolicyAuto:
 		reason := req.AutoReason
 		if req.AutoError != "" {
 			reason = "classifier failed: " + req.AutoError
 		}
-		return refuse(policyRefusedMsg(PolicyAuto, reason)), nil
+		return refuse(policyRefusedMsg(PolicyAuto, reason))
 	default:
-		return refuse(policyRefusedMsg(f.opts.Policy, "")), nil
+		return refuse(policyRefusedMsg(p, ""))
 	}
+}
+
+// RequestApproval applies the headless approval policy. In ask mode it
+// forwards the request to the caller over JSONL.
+func (f *Frontend) RequestApproval(ctx context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
+	pw := f.opts.SudoPassword
+	if f.opts.Policy != PolicyAsk {
+		return Decide(f.opts.Policy, req, pw), nil
+	}
+	if req.PasswordOnly && pw != "" {
+		return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: pw}, nil
+	}
+	return f.askCaller(ctx, req)
 }
 
 type approvalRequestLine struct {

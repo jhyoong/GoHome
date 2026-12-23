@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
@@ -112,6 +114,51 @@ func TestSlashResumeDeleteRemovesImageFolder(t *testing.T) {
 	}
 	if _, err := os.Stat(imgDir); !os.IsNotExist(err) {
 		t.Errorf("image folder still exists: %v", err)
+	}
+}
+
+// Ctrl+D on a session that another gohome process has open deletes nothing,
+// also when the list does not mark it as open.
+func TestSlashResumeDeleteRefusesOpenSession(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s1.jsonl")
+	if err := os.WriteFile(path, []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sessiontest.HoldLock(t, path, session.LockInfo{PID: 1, Mode: session.LockForeground})
+	m := resumeAndDelete(t, "cur", []session.Listing{{ID: "s1", Title: "test session", Path: path}})
+	requireView(t, m, "Cannot delete s1: it is open in another gohome process")
+	requireView(t, m, "test session")
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("session file was removed: %v", err)
+	}
+}
+
+// The end of the message says what to do, so it must not be cut off.
+func TestSlashResumeRefusalWraps(t *testing.T) {
+	const msg = "session abcd2345 is open in another gohome process (pid 48213, running in the background); watch it with: gohome --session abcd2345"
+	m := newSized()
+	m.SetSlashCallbacks(tui.SlashCallbacks{
+		ListSessions: func() ([]session.Listing, error) {
+			return []session.Listing{{ID: "abcd2345", Title: "test session", Live: true}}, nil
+		},
+		ResumeSession: func(session.Listing) (*session.Session, []*session.Session, error) {
+			return nil, nil, errors.New(msg)
+		},
+	})
+	m = typeAndEnter(m, "/resume")
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	view := tui.StripAnsi(m.View().Content)
+	if !strings.Contains(strings.Join(strings.Fields(view), " "), "/resume: "+msg) {
+		t.Errorf("the message is not complete:\n%s", view)
+	}
+	lines := strings.Split(view, "\n")
+	if len(lines) > snapshotH {
+		t.Errorf("the frame has %d lines, want at most %d", len(lines), snapshotH)
+	}
+	for _, l := range lines {
+		if w := tui.VisualWidth(l); w > snapshotW {
+			t.Errorf("line of %d columns: %q", w, l)
+		}
 	}
 }
 

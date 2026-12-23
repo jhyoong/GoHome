@@ -3,17 +3,28 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// handleApprovalReq processes an incoming approval request. If no approval is
-// currently active, it becomes the active prompt; otherwise it is appended to
-// the FIFO prompt queue. A password-only request is answered
-// at once from the sudo password cache when caching is on and a password is
-// stored.
+// promptGuardDelay is how long guardPrompts lasts.
+const promptGuardDelay = time.Second
+
+// guardPrompts makes prompts, open or new, drop all input but Ctrl+C for a
+// moment, because a key for another screen may still arrive: 1, 2 or Enter
+// would allow a call, or answer a question.
+func (m *Model) guardPrompts() { m.promptsDeafUntil = m.now().Add(promptGuardDelay) }
+
+func (m *Model) promptsDeaf() bool { return m.now().Before(m.promptsDeafUntil) }
+
+// handleApprovalReq processes an incoming approval request. If no prompt is
+// open and the background menu is closed, it becomes the active prompt;
+// otherwise it is appended to the FIFO prompt queue. A password-only request
+// is answered at once from the sudo password cache when caching is on and a
+// password is stored.
 func (m *Model) handleApprovalReq(msg ApprovalReqMsg) {
 	if m.replyFromCache(msg.Req, msg.Reply) {
 		return
@@ -334,15 +345,18 @@ func (m *Model) promotePrompt() {
 		m.promptQueue[0] = queuedPrompt{}
 		m.promptQueue = m.promptQueue[1:]
 		if ap := next.approval; ap == nil || !m.replyFromCache(ap.req, ap.reply) {
-			m.showPrompt(next)
+			m.openPrompt(next)
 		}
 	}
 }
 
-// notificationLine returns a warning string when prompts are queued,
+// notificationLine returns a warning string when prompts are queued or held,
 // another session is in-flight, or a context warning is active, or "" when quiet.
 func (m *Model) notificationLine() string {
 	if n := len(m.promptQueue); n > 0 {
+		if !m.promptOpen() { // held while the background menu is open
+			return fmt.Sprintf("! %d tool call(s) waiting for you", n)
+		}
 		return fmt.Sprintf("! %d more prompt(s) queued", n)
 	}
 	for _, id := range m.order {

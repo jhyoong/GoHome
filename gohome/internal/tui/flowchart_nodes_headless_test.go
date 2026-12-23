@@ -19,11 +19,13 @@ func fcHeadlessNodes() ([]fcNode, []fcEdge) {
 		{ID: "hl_question", Area: "headless", Label: "question tool: registered only with the ask policy; writes question_request and waits for question_response (answers, or deny_stop). Answers that do not fit get a warning; user_message lines queue", Anchor: "internal/headless.(*Frontend).AskUser"},
 		{ID: "hl_image_flag", Area: "headless", Label: "--image: needs --prompt (not --prompt -); each file checked and prepared (decoded once) before any session or request; bad image exits 2", Anchor: "cmd/gohome.checkImageFlags"},
 		{ID: "hl_image_jsonl", Area: "headless", Label: "user_message images field: each file checked and prepared (decoded once); a bad one skips the message with a warning", Anchor: "internal/headless.(*Frontend).userInput"},
+		{ID: "hl_parked", Area: "headless", Label: "Resumed session is parked at a tool call: refuse before the file is opened for writing; exit 1 (open it in the TUI)", Anchor: "cmd/gohome.(*app).openSaved"},
 		{ID: "hl_exit", Area: "headless", Label: "Exit code: interrupted, error, some calls refused, or ok", Anchor: "cmd/gohome.headlessExitCode"},
 	}
 	edges := []fcEdge{
 		{"st_split", "hl_run", "yes: headless"},
 		{"hl_run", "hl_mode", ""},
+		{"hl_run", "hl_parked", "parked session"},
 		{"hl_mode", "hl_jsonl", "yes"},
 		{"hl_mode", "hl_single", "no"},
 		{"hl_single", "hl_image_flag", "--image"},

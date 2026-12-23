@@ -7,6 +7,7 @@ Keyboard shortcuts
   Ctrl+A / E    Start / end of input line
   Ctrl+D        Pop last queued message
   Ctrl+H        Show this help
+  Ctrl+Z        Send the session to the background
   Ctrl+Right    Focus next session (Mac: Ctrl+Shift+Right)
   Ctrl+Left     Focus prev session (Mac: Ctrl+Shift+Left)
   Shift+Tab     Toggle AUTO mode
@@ -17,6 +18,5 @@ Keyboard shortcuts
   Ctrl+Y        Copy selected entry to clipboard
   Ctrl+V/Alt+V  Paste image or copied files from clipboard
   Shift+Enter   Insert newline (Alt+Enter in every terminal)
-  Tab           Autocomplete / confirm file search
 Esc to close · Press down for more
 [mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

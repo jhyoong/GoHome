@@ -128,6 +128,9 @@ func main() {
 			stderr:       os.Stderr,
 		})
 	} else {
+		if logFile != nil {
+			a.logPath = logFile.Name()
+		}
 		code = runTUI(a, *yolo, *auto)
 	}
 	if logFile != nil {

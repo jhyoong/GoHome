@@ -22,6 +22,7 @@ type SessionState struct {
 	mu         sync.Mutex
 	sess       *session.Session
 	writer     *session.Writer
+	lock       *session.Lock // lock of the file writer appends to; nil for a subagent
 	client     common.Client
 	busy       bool
 	pending    *SwapTarget
@@ -58,6 +59,22 @@ func (s *SessionState) Writer() *session.Writer {
 	return s.writer
 }
 
+// SessionLock returns the lock of the current session file. It is nil when
+// none was set, as for a subagent, whose parent's lock covers its file.
+func (s *SessionState) SessionLock() *session.Lock {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lock
+}
+
+// SetSessionLock hands over the lock of the session the state was made with.
+// Later swaps replace it.
+func (s *SessionState) SetSessionLock(l *session.Lock) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lock = l
+}
+
 // MarkBusy marks the agent as busy (inside Run). While busy, Swap
 // calls queue the swap instead of executing it immediately. A swap that
 // is being applied finishes first.
@@ -81,6 +98,9 @@ type SwapTarget struct {
 	Session *session.Session
 	Path    string // the session file; the new writer appends to it
 	New     bool   // a new session: write its session_start line first
+	// Lock is the held lock of Path. Swap takes it over in every case: it is
+	// released when the swap fails or a newer swap replaces it.
+	Lock *session.Lock
 }
 
 // Swap makes t the active session. If the agent is busy, t is stored as
@@ -96,7 +116,7 @@ func (s *SessionState) Swap(tag string, t SwapTarget) error {
 	s.swapMu.Lock()
 	defer s.swapMu.Unlock()
 	s.mu.Lock()
-	busy := s.busy
+	busy, dropped := s.busy, s.pending
 	if busy {
 		s.pending = &t
 		s.pendingTag = tag
@@ -105,6 +125,9 @@ func (s *SessionState) Swap(tag string, t SwapTarget) error {
 		s.pendingTag = ""
 	}
 	s.mu.Unlock()
+	if dropped != nil {
+		dropped.Lock.ReleaseOrLog()
+	}
 	if busy {
 		return nil
 	}
@@ -112,12 +135,14 @@ func (s *SessionState) Swap(tag string, t SwapTarget) error {
 }
 
 // applySwap opens the writer for t, replaces the session and writer, then
-// ends and closes the old writer. Only the replace holds s.mu, not the file
-// I/O. If the open fails, the old writer stays in use. Callers must hold
-// s.swapMu.
+// ends and closes the old writer. The old lock is released last, so the old
+// file is never written without it. Only the replace holds s.mu, not the file
+// I/O. If the open fails, the old writer and lock stay in use and t.Lock is
+// released. Callers must hold s.swapMu.
 func (s *SessionState) applySwap(t SwapTarget) error {
 	w, err := session.OpenWriter(t.Path)
 	if err != nil {
+		t.Lock.ReleaseOrLog()
 		return fmt.Errorf("open writer: %w", err)
 	}
 	if t.New {
@@ -125,9 +150,10 @@ func (s *SessionState) applySwap(t SwapTarget) error {
 	}
 
 	s.mu.Lock()
-	old := s.writer
+	old, oldLock := s.writer, s.lock
 	s.sess = t.Session
 	s.writer = w
+	s.lock = t.Lock
 	s.imagesOff = false
 	s.syncSessionModel()
 	s.mu.Unlock()
@@ -136,6 +162,7 @@ func (s *SessionState) applySwap(t SwapTarget) error {
 		old.Emit(session.SessionEnd{Reason: "switch"})
 		_ = old.Close()
 	}
+	oldLock.ReleaseOrLog()
 	return nil
 }
 

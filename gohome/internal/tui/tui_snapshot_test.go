@@ -211,6 +211,28 @@ func TestSnapshots(t *testing.T) {
 		snap(c.name, func(t *testing.T) *tui.Model { return fcApproval(c.req, c.more...)(newSized()) })
 	}
 
+	// The detach menu; with yolo on, the deny row is greyed out.
+	menu := func(yolo bool) func(t *testing.T) *tui.Model {
+		return func(t *testing.T) *tui.Model { return fcBackgroundMenu(newSized(), yolo) }
+	}
+	snap("background_menu", menu(false))
+	snap("background_menu_deny_greyed", menu(true))
+
+	// The read-only viewer of a background run, in each state.
+	viewer := func(state tui.ViewerState, keys string) func(t *testing.T) *tui.Model {
+		return func(t *testing.T) *tui.Model { return fcViewer(state, keys)(newSized()) }
+	}
+	snap("viewer_running", viewer(tui.ViewerRunning, ""))
+	snap("viewer_stopping", viewer(tui.ViewerRunning, "s1"))
+	snap("viewer_parked", viewer(tui.ViewerParked, ""))
+	snap("viewer_finished", viewer(tui.ViewerFinished, ""))
+	snap("viewer_lost", viewer(tui.ViewerLost, ""))
+	snap("viewer_confirm_stop", viewer(tui.ViewerRunning, "s"))
+	snap("viewer_confirm_quit", viewer(tui.ViewerRunning, "q"))
+	snap("viewer_running_narrow", func(t *testing.T) *tui.Model {
+		return fcViewer(tui.ViewerRunning, "")(sizedModel(40, snapshotH))
+	})
+
 	// The question prompt screens.
 	for _, c := range []struct {
 		name string
@@ -396,6 +418,19 @@ func TestSnapshots(t *testing.T) {
 		m := completedChild(newSized(), "investigate", "Subagent result text.")
 		m = sendEv(m, "main", agent.Event{Kind: agent.EventRunDone})
 		return apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
+	})
+
+	// /resume marks a session that a gohome process has open.
+	snap("resume_list_live_session", func(t *testing.T) *tui.Model {
+		m := newSized()
+		now := time.Now()
+		m.SetSlashCallbacks(tui.SlashCallbacks{ListSessions: func() ([]session.Listing, error) {
+			return []session.Listing{
+				{ID: "aaa", Title: "fix the failing test in parser_test.go, then run the linter", LastActive: now.Add(-150 * time.Minute), Live: true},
+				{ID: "bbb", Title: "add a /tokens overlay", LastActive: now.Add(-84 * time.Hour)},
+			}, nil
+		}})
+		return typeAndEnter(m, "/resume")
 	})
 
 	// Resumed subagent child: read-only view loaded from disk with the parent.
@@ -848,6 +883,7 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 		"done": "Investigate the auth flow", "running": "Review guard whitelist rules",
 		"waiting": "Write tests for the new parser", "skipped": "Update the README",
 		"failed": "Fix the parser", "stopped": "Refactor the config loader", "cancelled": "Rename the session files",
+		"parked": "Remove the old config files",
 	}
 	for i, st := range states {
 		main(agent.Event{Kind: agent.EventToolCallDone, ToolCallID: fmt.Sprintf("t%d", i), ToolName: "subagent",
@@ -882,7 +918,7 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 			}
 			cid := fmt.Sprintf("%s-c%d", childID, j)
 			child(agent.Event{Kind: agent.EventToolCallDone, ToolCallID: cid, ToolName: name, InputJSON: in})
-			if st != "running" || j < 2 {
+			if (st != "running" && st != "parked") || j < 2 {
 				child(agent.Event{Kind: agent.EventToolResult, ToolCallID: cid, Result: &agent.ToolResult{ToolUseID: cid, Content: "ok"}})
 			}
 		}
@@ -898,6 +934,9 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 		}
 		child(agent.Event{Kind: agent.EventRunDone})
 		child(agent.Event{Kind: agent.EventSessionEnded, EndReason: reason})
+		if st == "parked" {
+			continue // the parent's call has no result yet
+		}
 		result := &agent.ToolResult{ToolUseID: id, Content: "The flow is fine."}
 		if st == "failed" {
 			result.Content, result.IsError = "context limit reached\nmore detail", true
@@ -905,4 +944,44 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 		main(agent.Event{Kind: agent.EventToolResult, ToolCallID: id, Result: result})
 	}
 	return m
+}
+
+// fcBackgroundMenu starts a run on m, optionally turns yolo on, and opens the
+// detach menu with Ctrl+Z.
+func fcBackgroundMenu(m *tui.Model, yolo bool) *tui.Model {
+	m.SetSlashCallbacks(tui.SlashCallbacks{Background: func(tui.BackgroundPolicy, []agent.UserInput) error { return nil }})
+	m.SetYolo(yolo)
+	m = apply(apply(m, fcRunes("fix the tests")), fcKeyEnter)
+	return apply(m, tea.KeyPressMsg{Code: 'z', Mod: tea.ModCtrl})
+}
+
+// fcViewer shows a background run in the given state in the viewer, then
+// types keys.
+func fcViewer(state tui.ViewerState, keys string) func(*tui.Model) *tui.Model {
+	return func(m *tui.Model) *tui.Model {
+		open := common.Block{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "shell", InputJSON: `{"command":"rm -rf build/"}`}
+		history := []common.Message{
+			{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "clean up and build again"}}},
+			{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "I'll remove the old build first."}, open}},
+		}
+		st := tui.ViewerStatus{State: state, LastActivity: sceneClock.Add(-12 * time.Second), PID: 48213, Policy: "park", History: history}
+		switch state {
+		case tui.ViewerParked:
+			st.ParkedCall = "shell: rm -rf build/"
+		case tui.ViewerFinished:
+			st.History = append(st.History, common.Message{Role: common.RoleTool, Content: []common.Block{
+				{Kind: common.BlockToolResult, ToolUseID: "t1", ResultText: "ok"}}})
+		case tui.ViewerLost:
+			st.History = append(st.History, common.Message{Role: common.RoleTool, Content: []common.Block{
+				{Kind: common.BlockToolResult, ToolUseID: "t1", ResultText: "skipped: no result recorded", IsError: true}}})
+		}
+		m.StartViewer("20261206-095500-a1b2", tui.ViewerCallbacks{
+			Poll: func() (tui.ViewerStatus, error) { return st, nil },
+			Stop: func() error { return nil },
+		}, st)
+		for _, k := range keys {
+			m = apply(m, tuitest.Text(string(k)))
+		}
+		return m
+	}
 }

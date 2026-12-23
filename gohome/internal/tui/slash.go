@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
@@ -41,6 +42,10 @@ type SlashCallbacks struct {
 	ReloadSettings func() (Reloaded, error)
 	// SystemPrompt returns the system prompt text shown by /systemprompt.
 	SystemPrompt func() string
+	// Background is called with the chosen policy and the queued messages.
+	// An error is shown as a notice (for example on Windows), and the session
+	// stays in the TUI.
+	Background func(p BackgroundPolicy, queued []agent.UserInput) error
 	// Skills returns the text shown by /skills.
 	Skills func() string
 }

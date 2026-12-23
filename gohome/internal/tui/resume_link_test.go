@@ -101,3 +101,113 @@ func subagentViewLine(m *Model) string {
 	}
 	return ""
 }
+
+// TestParkedChildCarriesOn loads a session whose subagent parked at a call
+// and carries it on. The child's view goes back to running, its task shows
+// once, and the results go to the entries that were already there.
+func TestParkedChildCarriesOn(t *testing.T) {
+	m := New(nil, "p1")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	child := resumedChild("p1-sub-1", "s1", "first")
+	child.EndReason = "parked"
+	child.History[1].Content = []common.Block{{Kind: common.BlockToolUse, ToolUseID: "c1", ToolName: "read", InputJSON: `{"path":"a.go"}`}}
+	m.LoadResumedSession("p1", []common.Message{
+		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}},
+		{Role: common.RoleAssistant, Content: []common.Block{
+			{Kind: common.BlockToolUse, ToolUseID: "s1", ToolName: "subagent", InputJSON: `{"task":"first"}`},
+			{Kind: common.BlockToolUse, ToolUseID: "s2", ToolName: "subagent", InputJSON: `{"task":"second"}`},
+		}},
+	}, []*session.Session{child})
+
+	parent, c := m.sessions["p1"], m.sessions["p1-sub-1"]
+	entry := func(sv *SessionView, id string) *TimelineEntry {
+		t.Helper()
+		var found *TimelineEntry
+		for i := range sv.Timeline {
+			if sv.Timeline[i].ToolUseID == id {
+				if found != nil {
+					t.Fatalf("two entries for call %s", id)
+				}
+				found = &sv.Timeline[i]
+			}
+		}
+		if found == nil {
+			t.Fatalf("no entry for call %s", id)
+		}
+		return found
+	}
+	checkStates := func(when string, s1, s2 subagentState) {
+		t.Helper()
+		if got, _ := m.subagentStateOf("p1", entry(parent, "s1")); got != s1 {
+			t.Errorf("%s: s1 is %q, want %q", when, got, s1)
+		}
+		if got, _ := m.subagentStateOf("p1", entry(parent, "s2")); got != s2 {
+			t.Errorf("%s: s2 is %q, want %q", when, got, s2)
+		}
+	}
+	checkStates("loaded", stateParked, stateWaiting)
+	if got := entry(c, "c1").Status; got != "pending" {
+		t.Errorf("parked call status = %q, want pending", got)
+	}
+	nParent, nChild := len(parent.Timeline), len(c.Timeline)
+
+	sendEv(m, "p1-sub-1", agent.Event{Kind: agent.EventSessionStarted, ParentSessionID: "p1", ToolCallID: "s1"})
+	checkStates("carried on", stateRunning, stateWaiting)
+	if !c.InFlight || c.Completed || c.EndReason != "" {
+		t.Errorf("child InFlight=%v Completed=%v EndReason=%q, want true/false/empty", c.InFlight, c.Completed, c.EndReason)
+	}
+	if entry(parent, "s2").ChildSessionID != "" {
+		t.Error("the child was also linked to s2")
+	}
+
+	sendEv(m, "p1-sub-1", agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{ToolUseID: "c1", Content: "file text"}})
+	if e := entry(c, "c1"); e.ToolResult != "file text" || e.Status != "success" {
+		t.Errorf("c1 entry = %+v, want the result", e)
+	}
+	tasks := 0
+	for _, e := range c.Timeline {
+		if e.Kind == KindUser && e.Text == "first" {
+			tasks++
+		}
+	}
+	if tasks != 1 || c.Task != "first" {
+		t.Errorf("the task shows %d times, Task = %q; want once, first", tasks, c.Task)
+	}
+	if len(c.Timeline) != nChild {
+		t.Errorf("child timeline has %d entries, want %d", len(c.Timeline), nChild)
+	}
+
+	sendEv(m, "p1-sub-1", agent.Event{Kind: agent.EventSessionEnded, EndReason: "done"})
+	sendEv(m, "p1", agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{ToolUseID: "s1", Content: "answer"}})
+	checkStates("ended", stateDone, stateWaiting)
+	if e := entry(parent, "s1"); e.ToolResult != "answer" || e.Status != "success" {
+		t.Errorf("s1 entry = %+v, want the result", e)
+	}
+	if len(parent.Timeline) != nParent {
+		t.Errorf("parent timeline has %d entries, want %d", len(parent.Timeline), nParent)
+	}
+}
+
+// TestResumedChildRepeatedToolUseID resumes a child with a call that has the
+// same tool_use ID as the finished one, as some local servers send. The new
+// entry is linked and the new task shows in the child's view.
+func TestResumedChildRepeatedToolUseID(t *testing.T) {
+	m := sizedModel(80, 24)
+	call := func(input string) {
+		sendEv(m, "main", agent.Event{Kind: agent.EventToolCallDone, ToolName: "subagent", ToolCallID: "call_0", InputJSON: input})
+		sendEv(m, "c1", agent.Event{Kind: agent.EventSessionStarted, ParentSessionID: "main", ToolCallID: "call_0"})
+	}
+	call(`{"task":"first"}`)
+	sendEv(m, "c1", agent.Event{Kind: agent.EventSessionEnded, EndReason: "done"})
+	sendEv(m, "main", agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{ToolUseID: "call_0", Content: "done"}})
+	call(`{"task":"second","resume_id":"c1"}`)
+
+	tl := m.sessions["main"].Timeline
+	if e := tl[len(tl)-1]; e.ToolUseID != "call_0" || e.hasResult || e.ChildSessionID != "c1" {
+		t.Errorf("second call entry = %+v, want it linked to c1", e)
+	}
+	c := m.sessions["c1"]
+	if last := c.Timeline[len(c.Timeline)-1]; last.Kind != KindUser || last.Text != "second" || c.Task != "second" {
+		t.Errorf("last child entry = %s %q, Task = %q, want the task second", last.Kind, last.Text, c.Task)
+	}
+}

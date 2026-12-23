@@ -564,3 +564,90 @@ func TestMissingImages(t *testing.T) {
 		t.Errorf("MissingImages = %v, want %v", got, want)
 	}
 }
+
+// parkedEvents is a session with three calls in one message, the first
+// answered, and a park on the second.
+func parkedEvents(after ...any) []any {
+	evs := []any{
+		start("s"),
+		userEv("hi"),
+		calls("t1", "t2", "t3"),
+		ToolResult{ToolUseID: "t1", Content: "one"},
+		Parked{ToolUseID: "t2"},
+	}
+	return append(evs, after...)
+}
+
+// A parked call and the calls after it stay open, until an event shows that
+// the run went on.
+func TestLoad_Parked(t *testing.T) {
+	// history is the user message, the calls ids and results, if any.
+	history := func(ids []string, results ...common.Block) []common.Message {
+		msgs := []common.Message{userMsg("hi"), callsMsg(ids...)}
+		if len(results) > 0 {
+			msgs = append(msgs, toolMsg(results...))
+		}
+		return msgs
+	}
+	three, one := []string{"t1", "t2", "t3"}, toolResult("t1", "one", false)
+	parkedT2 := &Parked{ToolUseID: "t2"}
+	for _, c := range []struct {
+		name   string
+		events []any
+		want   *Parked
+		hist   []common.Message // nil: not checked
+	}{
+		{"keeps calls open", parkedEvents(SessionEnd{Reason: "parked"}), parkedT2, history(three, one)},
+		{"first call, no tool message",
+			[]any{start("s"), userEv("hi"), calls("t1", "t2"), Parked{ToolUseID: "t1"}},
+			&Parked{ToolUseID: "t1"}, history([]string{"t1", "t2"})},
+		{"cleared by a result", parkedEvents(ToolResult{ToolUseID: "t2", Content: "two"}),
+			nil, history(three, one, toolResult("t2", "two", false), skipped("t3"))},
+		// The call may have run before the process died, so it must not be
+		// offered again.
+		{"cleared by an approval", parkedEvents(Approval{ToolUseID: "t2", Outcome: "allow"}),
+			nil, history(three, one, skipped("t2"), skipped("t3"))},
+		{"cleared by a user message", parkedEvents(userEv("next")), nil, nil},
+		{"cleared by an assistant message", parkedEvents(asstEv("next")), nil, nil},
+		{"cleared by a compaction", parkedEvents(Compaction{Summary: "s"}), nil, nil},
+		{"after the approval of an earlier call",
+			[]any{start("s"), userEv("hi"), calls("t1", "t2"), Approval{ToolUseID: "t1", Outcome: "allow"},
+				ToolResult{ToolUseID: "t1", Content: "one"}, Parked{ToolUseID: "t2"}},
+			parkedT2, nil},
+		{"last one wins", parkedEvents(SessionEnd{Reason: "parked"}, Parked{ToolUseID: "t3"}),
+			&Parked{ToolUseID: "t3"}, history(three, one, skipped("t2"))},
+		{"kept by other events",
+			parkedEvents(SessionEnd{Reason: "parked"}, Warning{Message: "w"}, ModelChange{Model: "m2", ModelConfig: "c"},
+				SubagentResumed{ParentToolUseID: "x"}, SubagentSpawn{ChildID: "s-sub-1", Task: "t"}, SubagentDone{ChildID: "s-sub-1"}),
+			parkedT2, nil},
+		{"unknown call is not parked",
+			[]any{start("s"), userEv("hi"), calls("t1"), Parked{ToolUseID: "nope"}},
+			nil, history([]string{"t1"}, skipped("t1"))},
+		{"with a child ID",
+			[]any{start("s"), userEv("hi"), calls("t1"), Parked{ToolUseID: "t1", ChildID: "s-sub-1"}},
+			&Parked{ToolUseID: "t1", ChildID: "s-sub-1"}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sess := loadEvents(t, c.events...)
+			if !reflect.DeepEqual(sess.Parked, c.want) {
+				t.Errorf("Parked = %+v, want %+v", sess.Parked, c.want)
+			}
+			if c.hist != nil {
+				assertHistory(t, sess.History, c.hist)
+			}
+		})
+	}
+}
+
+// TestLoad_KeepsInvalidInput checks that a tool call whose input was not valid
+// JSON is still marked after a load: a resumed parked run must not run it.
+func TestLoad_KeepsInvalidInput(t *testing.T) {
+	sess := loadEvents(t, start("s"), userEv("go"), AssistantMessage{Content: []common.Block{
+		{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "read", InputJSON: `{"path":"a"}`},
+		{Kind: common.BlockToolUse, ToolUseID: "t2", ToolName: "read", InputJSON: `{}`, InvalidInput: true},
+	}}, Parked{ToolUseID: "t1"})
+	calls := sess.History[1].Content
+	if calls[0].InvalidInput || !calls[1].InvalidInput {
+		t.Errorf("InvalidInput = %v, %v, want false, true", calls[0].InvalidInput, calls[1].InvalidInput)
+	}
+}

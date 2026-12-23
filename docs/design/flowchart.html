@@ -42,6 +42,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   area_startup --&gt; area_agent_loop
   area_agent_loop --&gt; area_startup
   area_user_input --&gt; area_startup
+  area_startup --&gt; area_tui_approval
+  area_startup --&gt; area_user_input
   area_user_input --&gt; area_agent_loop
   area_user_input --&gt; area_subagents
   area_user_input --&gt; area_tui_approval
@@ -49,8 +51,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   area_user_input --&gt; area_guard
   area_agent_loop --&gt; area_tool_dispatch
   area_tool_dispatch --&gt; area_guard
-  area_guard --&gt; area_tool_dispatch
   area_tool_dispatch --&gt; area_agent_loop
+  area_guard --&gt; area_tool_dispatch
   area_guard --&gt; area_tui_approval
   area_tools --&gt; area_tui_approval
   area_tui_approval --&gt; area_tool_dispatch
@@ -60,6 +62,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   area_tools --&gt; area_subagents
   area_subagents --&gt; area_agent_loop
   area_subagents --&gt; area_tool_dispatch
+  area_tool_dispatch --&gt; area_subagents
   area_startup --&gt; area_headless
   area_headless --&gt; area_agent_loop
   area_agent_loop --&gt; area_headless
@@ -89,17 +92,43 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_validate[&quot;Check thinking and maxTokensField&lt;br/&gt;&lt;small&gt;internal/config.ResolveThinking&lt;/small&gt;&quot;]
   st_key[&quot;Resolve the API key and build the client: no apiKey or apiKeyEnv sends no auth header; apiKeyEnv naming an unset or empty variable exits with an error&lt;br/&gt;&lt;small&gt;internal/config.ResolveAPIKey&lt;/small&gt;&quot;]
   st_guard[&quot;Load whitelist and denylist; register tools&lt;br/&gt;&lt;small&gt;internal/guard.LoadDenylist&lt;/small&gt;&quot;]
-  st_resume[&quot;--resume: newest session for this directory #40;a new one if there are none#41;; --session #lt;id or file name#gt;: that session; a session that cannot be loaded exits with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.openSession&lt;/small&gt;&quot;]
-  st_new[&quot;New session and session file&lt;br/&gt;&lt;small&gt;internal/session.NewSession&lt;/small&gt;&quot;]
+  st_resume[&quot;--resume: newest session for this directory #40;a new one if there are none#41;; --session #lt;id or file name#gt;: that session; a session that cannot be found exits with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.openSession&lt;/small&gt;&quot;]
+  st_lock[&quot;Take the session lock, then load the file #40;a load error exits#41;; does another gohome process hold the lock?&lt;br/&gt;&lt;small&gt;cmd/gohome.lockSession&lt;/small&gt;&quot;]
+  st_locked[&quot;Session open in another gohome process, or running in the background and headless: exit with an error that names the session and the pid #40;exit 1#41;, and how to watch a background run, with a hint after --resume; the file is not touched&lt;br/&gt;&lt;small&gt;cmd/gohome.inUseError&lt;/small&gt;&quot;]
+  st_background[&quot;Session running in the background, TUI: watch it first. No lock is taken and no file is written. The setup wizard, --yolo and --auto wait until the take-over&lt;br/&gt;&lt;small&gt;cmd/gohome.runViewer&lt;/small&gt;&quot;]
+  st_new[&quot;New session, its lock and session file&lt;br/&gt;&lt;small&gt;internal/session.NewSession&lt;/small&gt;&quot;]
   st_split[&quot;--prompt set?&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_classifier[&quot;Set up the auto classifier; apply --yolo and --auto; a setup failure ends the session and exits with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.setupClassifier&lt;/small&gt;&quot;]
   st_children[&quot;Resumed: show its history and its subagent sessions&lt;br/&gt;&lt;small&gt;cmd/gohome.loadChildren&lt;/small&gt;&quot;]
+  st_park_run[&quot;Session parked at a tool call #40;startup or /resume#41;: start the run that carries on from it, once. After the setup wizard, only when a model works; until then a message and /compact are refused&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.startParkedRun&lt;/small&gt;&quot;]
   st_wizard[&quot;Config wizard writes settings; Keep current offers existing values; a save that would not load stays on Confirm&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.ShowStartupWizard&lt;/small&gt;&quot;]
   click st_wizard &quot;#screen-st_wizard&quot;
   class st_wizard hasScreen
   st_vision[&quot;Background vision check after each model activation #40;startup, /model, wizard#41;; one warning notice per model config if no check finds support; never blocks&lt;br/&gt;&lt;small&gt;internal/vision.Detect&lt;/small&gt;&quot;]
   st_loop[&quot;Agent goroutine: wait for input, run, apply a queued session swap&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*inputLoop#41;.run&lt;/small&gt;&quot;]
-  st_exit[&quot;Quit: close the session file; delete it if blank&lt;br/&gt;&lt;small&gt;internal/session.RemoveIfBlank&lt;/small&gt;&quot;]
+  st_logind[&quot;Linux, in a login session scope, logind KillUserProcesses=yes #40;logind.conf and drop-ins#41;: one notice that logout ends gohome even in the background, with the linger hint. Files are only read; none found or readable means no notice. TUI only&lt;br/&gt;&lt;small&gt;cmd/gohome.logindNotice&lt;/small&gt;&quot;]
+  st_exit[&quot;Quit: close the session file; delete it and its lock file if blank #40;kept if another process has it open#41;; release the lock last&lt;br/&gt;&lt;small&gt;internal/session.RemoveIfBlank&lt;/small&gt;&quot;]
+  bg_hangup[&quot;Terminal lost: SIGHUP, or the terminal cannot be read any more #40;not on Windows#41;. Is a run active?&lt;br/&gt;&lt;small&gt;cmd/gohome.terminalLost&lt;/small&gt;&quot;]
+  bg_hangup_policy[&quot;Policy for a lost terminal: yolo when yolo mode is on, else park. An open approval prompt is not denied. A lock error is only logged&lt;br/&gt;&lt;small&gt;cmd/gohome.hangUp&lt;/small&gt;&quot;]
+  bg_enter[&quot;Enter the background: session lock to background with the policy, then the guard mode, then detach the frontend with the queued messages, joined into one. park becomes yolo in yolo mode. The run is not cancelled&lt;br/&gt;&lt;small&gt;cmd/gohome.enterBackground&lt;/small&gt;&quot;]
+  bg_refused[&quot;Lock not updated, or Windows: a notice says why, and the TUI stays. A held approval prompt is shown&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.pickBackground&lt;/small&gt;&quot;]
+  bg_wait[&quot;Print the detach message #40;menu only#41;, let go of the terminal, wait until the run and the queued messages are done; session_end says parked or background_done&lt;br/&gt;&lt;small&gt;cmd/gohome.waitInBackground&lt;/small&gt;&quot;]
+  bg_signal[&quot;SIGINT or SIGTERM: cancel the run and quit, also in the background. SIGHUP and SIGTSTP are dropped in the background&lt;br/&gt;&lt;small&gt;cmd/gohome.watchSignals&lt;/small&gt;&quot;]
+  vw_watch[&quot;Viewer: show the session read-only, with a panel in place of the editor. An open call or a subagent without an end shows as running. No run starts and a parked call is not asked about&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.StartViewer&lt;/small&gt;&quot;]
+  click vw_watch &quot;#screen-vw_watch&quot;
+  class vw_watch hasScreen
+  vw_poll[&quot;Viewer poll, 1 s after the last answer: read the lock, then the files. When the files or the lock changed, load all views again and keep the focus, scroll position and expanded entries. While the run goes on, an error is shown in the panel and polling goes on&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*runWatch#41;.status&lt;/small&gt;&quot;]
+  vw_parked[&quot;Run parked: the panel shows the call that waits for approval&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.renderViewer&lt;/small&gt;&quot;]
+  click vw_parked &quot;#screen-vw_parked&quot;
+  class vw_parked hasScreen
+  vw_finished[&quot;Run finished, failed or cancelled&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.renderViewer&lt;/small&gt;&quot;]
+  click vw_finished &quot;#screen-vw_finished&quot;
+  class vw_finished hasScreen
+  vw_lost[&quot;Background process ended without a clean stop: resume from the session file&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.renderViewer&lt;/small&gt;&quot;]
+  click vw_lost &quot;#screen-vw_lost&quot;
+  class vw_lost hasScreen
+  vw_takeover[&quot;Session lock free, or held by another process in the foreground: end the viewer to take over, also when the session file cannot be read #40;opening it then reports the error#41;. An open confirmation is answered first, so that its 1 cannot allow the parked call&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.ViewerTakeOver&lt;/small&gt;&quot;]
+  vw_ended[&quot;Viewer left #40;q, SIGINT, SIGTERM, SIGHUP or a lost terminal#41;: print how to watch the run again; exit 0. The run goes on. A viewer that cannot start, for example without a terminal: print the error; exit 1&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*runWatch#41;.quitMessage&lt;/small&gt;&quot;]
   st_flags --&gt; st_modes
   st_modes --&gt; st_approve
   st_approve --&gt; st_settings
@@ -117,10 +146,13 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_validate --&gt; st_key
   st_key --&gt; st_guard
   st_guard --&gt; st_resume
+  st_resume --&gt;|found| st_lock
   ss_load__to[&quot;-#gt; Session state: Load: replay the JSONL into history; the last tool result restores the shell folder&quot;]
   click ss_load__to &quot;#area-session_state&quot;
   class ss_load__to ext
-  st_resume --&gt;|found| ss_load__to
+  st_lock --&gt;|free| ss_load__to
+  st_lock --&gt;|held| st_locked
+  st_lock --&gt;|held, background, TUI| st_background
   st_resume --&gt;|none| st_new
   ss_load__from[&quot;Session state: Load: replay the JSONL into history; the last tool result restores the shell folder -#gt;&quot;]
   click ss_load__from &quot;#area-session_state&quot;
@@ -132,12 +164,19 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_classifier --&gt; st_loop
   st_classifier --&gt;|model active| st_vision
   st_children --&gt; st_loop
+  st_children --&gt;|parked| st_park_run
+  st_wizard --&gt;|saved, parked| st_park_run
+  ss_swapped__from[&quot;Session state: TUI switches to the new session -#gt;&quot;]
+  click ss_swapped__from &quot;#area-session_state&quot;
+  class ss_swapped__from ext
+  ss_swapped__from --&gt;|parked| st_park_run
+  st_park_run --&gt;|ResumeParked input| st_loop
   st_wizard --&gt;|saved| st_loop
   r_attach__to[&quot;-#gt; Agent loop: Message text has image paths, or the input has prepared images: each is processed #40;a prepared one is only saved#41; and attached; a failure shows a notice and the message still sends&quot;]
   click r_attach__to &quot;#area-agent_loop&quot;
   class r_attach__to ext
   st_loop --&gt;|input| r_attach__to
-  r_done__from[&quot;Agent loop: Run done: session idle; queued messages are sent -#gt;&quot;]
+  r_done__from[&quot;Agent loop: Run done: session idle; queued messages are sent as one message -#gt;&quot;]
   click r_done__from &quot;#area-agent_loop&quot;
   class r_done__from ext
   r_done__from --&gt; st_loop
@@ -149,6 +188,54 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ui_quit__from &quot;#area-user_input&quot;
   class ui_quit__from ext
   ui_quit__from --&gt; st_exit
+  bg_hangup --&gt;|yes| bg_hangup_policy
+  bg_hangup --&gt;|no| st_exit
+  bg_hangup_policy --&gt; bg_enter
+  ui_background__from[&quot;User input: Ctrl+Z or /background while a run is active: menu to send the session to the background #40;park, or carry on with deny, auto or yolo#41;. Approval prompts wait until it closes; Ctrl+C cancels the run and closes it. Nothing running: status only -#gt;&quot;]
+  click ui_background__from &quot;#area-user_input&quot;
+  class ui_background__from ext
+  ui_background__from --&gt;|policy picked| bg_enter
+  ui_background__from --&gt;|Windows| bg_refused
+  bg_enter --&gt;|lock error, menu| bg_refused
+  b_req__to[&quot;-#gt; TUI approval handling: Background run, no screen: the background policy decides. An answer given before the detach still counts; an open prompt or a held request without one is decided here&quot;]
+  click b_req__to &quot;#area-tui_approval&quot;
+  class b_req__to ext
+  bg_enter --&gt;|approval needed| b_req__to
+  bg_enter --&gt; bg_wait
+  b_input__to[&quot;-#gt; User input: Background run, next input: none after a cancel or a park; else a message already being sent, then a steer the run did not read, then the queued ones as one message, then the input loop ends&quot;]
+  click b_input__to &quot;#area-user_input&quot;
+  class b_input__to ext
+  bg_wait --&gt;|next input| b_input__to
+  bg_wait --&gt;|run ended| st_exit
+  r_cancelled__to[&quot;-#gt; Agent loop: Cancelled #40;Esc Esc, Ctrl+C, /cancel#41;: TUI shows Cancelled. and denies open prompts; agent emits turn_done cancelled&quot;]
+  click r_cancelled__to &quot;#area-agent_loop&quot;
+  class r_cancelled__to ext
+  bg_signal --&gt;|run active| r_cancelled__to
+  bg_signal --&gt; st_exit
+  st_background --&gt;|running| vw_watch
+  st_background --&gt;|ended by now| vw_takeover
+  vw_watch --&gt;|each second| vw_poll
+  vw_poll --&gt;|parked| vw_parked
+  vw_poll --&gt;|finished| vw_finished
+  vw_poll --&gt;|lost| vw_lost
+  vw_parked --&gt;|lock free| vw_takeover
+  vw_finished --&gt;|lock free| vw_takeover
+  vw_lost --&gt;|lock free| vw_takeover
+  vw_keys__to[&quot;-#gt; User input: Viewer keys: scrolling, the cursor, subagent views, Enter to expand, Ctrl+H, s and q. All other keys and pastes do nothing&quot;]
+  click vw_keys__to &quot;#area-user_input&quot;
+  class vw_keys__to ext
+  vw_watch --&gt;|key| vw_keys__to
+  vw_stopping__from[&quot;User input: Stop sent: stopping, until a poll says parked, finished or lost. If the stop fails, the panel shows the error and the polled state -#gt;&quot;]
+  click vw_stopping__from &quot;#area-user_input&quot;
+  class vw_stopping__from ext
+  vw_stopping__from --&gt; vw_poll
+  vw_stopping__from --&gt;|SIGINT| bg_signal
+  vw_quit__from[&quot;User input: Viewer, q or Ctrl+C: ask, then quit without a take-over; the run goes on. A second Ctrl+C quits at once -#gt;&quot;]
+  click vw_quit__from &quot;#area-user_input&quot;
+  class vw_quit__from ext
+  vw_quit__from --&gt;|1 or Enter| vw_ended
+  vw_watch --&gt;|signal| vw_ended
+  vw_takeover --&gt;|open the session by its ID| st_resume
   ui_send__from[&quot;User input: Idle: send to the agent -#gt;&quot;]
   click ui_send__from &quot;#area-user_input&quot;
   class ui_send__from ext
@@ -157,6 +244,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ss_writer__to &quot;#area-session_state&quot;
   class ss_writer__to ext
   st_loop --&gt; ss_writer__to
+  r_resume__to[&quot;-#gt; Agent loop: Resume a parked session: take up the last reply at its parked call, with the results saved before it. Nothing is sent to the model first; a cancel is recorded, never cut from the history&quot;]
+  click r_resume__to &quot;#area-agent_loop&quot;
+  class r_resume__to ext
+  st_loop --&gt;|resume a parked call| r_resume__to
+  st_loop --&gt;|background| b_input__to
   hl_run__to[&quot;-#gt; Headless mode: Headless run: no TUI; Ctrl+C or SIGTERM cancels&quot;]
   click hl_run__to &quot;#area-headless&quot;
   class hl_run__to ext
@@ -189,7 +281,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class ui_busy hasScreen
   ui_send[&quot;Idle: send to the agent&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.sendInputCmd&lt;/small&gt;&quot;]
   ui_skill_cmd[&quot;/#lt;skill-name#gt; as the first word: the skill text is added before the message #40;fails: notice, message sent as typed#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.addUserMessage&lt;/small&gt;&quot;]
-  ui_ctrlc[&quot;Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleCtrlC&lt;/small&gt;&quot;]
+  ui_ctrlc[&quot;Ctrl+C: dismiss the prompt on the screen, else cancel the run, else press again to quit; twice quickly quits&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleCtrlC&lt;/small&gt;&quot;]
   ui_esc_pullback[&quot;Esc while running with Pending or Queued messages: put them back in the editor #40;a pending message the model already took stays#41;; the next Esc starts Esc Esc&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.pullBackUnsent&lt;/small&gt;&quot;]
   ui_escesc[&quot;Esc Esc while running: cancel the run; unread and queued messages go back to the editor&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.cancelRunWith&lt;/small&gt;&quot;]
   ui_slash[&quot;Slash command #40;Tab completes#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
@@ -213,7 +305,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_model[&quot;/model: pick a model config #40;or /model #lt;name#gt;#41;&lt;br/&gt;&lt;small&gt;internal/tui.NewModelSelector&lt;/small&gt;&quot;]
   click ui_model &quot;#screen-ui_model&quot;
   class ui_model hasScreen
-  ui_resume[&quot;/resume: session browser #40;refused while running#41;; can delete sessions&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.slashResume&lt;/small&gt;&quot;]
+  ui_resume[&quot;/resume: session browser #40;refused while running#41;; sessions a gohome process has open are marked #40;open#41;; can delete sessions, but not one another process has open&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.slashResume&lt;/small&gt;&quot;]
   click ui_resume &quot;#screen-ui_resume&quot;
   class ui_resume hasScreen
   ui_new[&quot;/new: start a new session #40;refused while running#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.slashNew&lt;/small&gt;&quot;]
@@ -224,6 +316,9 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ui_auto &quot;#screen-ui_auto&quot;
   class ui_auto hasScreen
   ui_mouse[&quot;/mouse: toggle mouse capture&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.slashMouse&lt;/small&gt;&quot;]
+  ui_background[&quot;Ctrl+Z or /background while a run is active: menu to send the session to the background #40;park, or carry on with deny, auto or yolo#41;. Approval prompts wait until it closes; Ctrl+C cancels the run and closes it. Nothing running: status only&lt;br/&gt;&lt;small&gt;internal/tui.NewBackgroundMenu&lt;/small&gt;&quot;]
+  click ui_background &quot;#screen-ui_background&quot;
+  class ui_background hasScreen
   ui_cancel[&quot;/cancel: cancel the run #40;or 'Nothing to cancel'#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
   ui_compact[&quot;/compact: compact the main session now, whatever its size #40;refused while running#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.CompactNow&lt;/small&gt;&quot;]
   click ui_compact &quot;#screen-ui_compact&quot;
@@ -233,10 +328,52 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_unknown[&quot;Not a known command #40;e.g. /frob#41;: sent to the model as a normal message&lt;br/&gt;&lt;small&gt;internal/tui.isSlashCommand&lt;/small&gt;&quot;]
   click ui_unknown &quot;#screen-ui_unknown&quot;
   class ui_unknown hasScreen
-  st_exit__to[&quot;-#gt; Startup: Quit: close the session file; delete it if blank&quot;]
+  vw_keys[&quot;Viewer keys: scrolling, the cursor, subagent views, Enter to expand, Ctrl+H, s and q. All other keys and pastes do nothing&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleViewerKey&lt;/small&gt;&quot;]
+  vw_stop[&quot;Viewer, s while the run is running: ask, then stop the background run: read the lock again and send SIGINT to its pid, only when it is a live background lock&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*runWatch#41;.stop&lt;/small&gt;&quot;]
+  click vw_stop &quot;#screen-vw_stop&quot;
+  class vw_stop hasScreen
+  vw_stopping[&quot;Stop sent: stopping, until a poll says parked, finished or lost. If the stop fails, the panel shows the error and the polled state&lt;br/&gt;&lt;small&gt;internal/tui.#40;*viewer#41;.state&lt;/small&gt;&quot;]
+  click vw_stopping &quot;#screen-vw_stopping&quot;
+  class vw_stopping hasScreen
+  vw_quit[&quot;Viewer, q or Ctrl+C: ask, then quit without a take-over; the run goes on. A second Ctrl+C quits at once&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.renderViewerConfirm&lt;/small&gt;&quot;]
+  click vw_quit &quot;#screen-vw_quit&quot;
+  class vw_quit hasScreen
+  b_input[&quot;Background run, next input: none after a cancel or a park; else a message already being sent, then a steer the run did not read, then the queued ones as one message, then the input loop ends&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.nextBackgroundInput&lt;/small&gt;&quot;]
+  st_exit__to[&quot;-#gt; Startup: Quit: close the session file; delete it and its lock file if blank #40;kept if another process has it open#41;; release the lock last&quot;]
   click st_exit__to &quot;#area-startup&quot;
   class st_exit__to ext
   ui_quit --&gt; st_exit__to
+  bg_enter__to[&quot;-#gt; Startup: Enter the background: session lock to background with the policy, then the guard mode, then detach the frontend with the queued messages, joined into one. park becomes yolo in yolo mode. The run is not cancelled&quot;]
+  click bg_enter__to &quot;#area-startup&quot;
+  class bg_enter__to ext
+  ui_background --&gt;|policy picked| bg_enter__to
+  bg_refused__to[&quot;-#gt; Startup: Lock not updated, or Windows: a notice says why, and the TUI stays. A held approval prompt is shown&quot;]
+  click bg_refused__to &quot;#area-startup&quot;
+  class bg_refused__to ext
+  ui_background --&gt;|Windows| bg_refused__to
+  bg_wait__from[&quot;Startup: Print the detach message #40;menu only#41;, let go of the terminal, wait until the run and the queued messages are done; session_end says parked or background_done -#gt;&quot;]
+  click bg_wait__from &quot;#area-startup&quot;
+  class bg_wait__from ext
+  bg_wait__from --&gt;|next input| b_input
+  vw_watch__from[&quot;Startup: Viewer: show the session read-only, with a panel in place of the editor. An open call or a subagent without an end shows as running. No run starts and a parked call is not asked about -#gt;&quot;]
+  click vw_watch__from &quot;#area-startup&quot;
+  class vw_watch__from ext
+  vw_watch__from --&gt;|key| vw_keys
+  vw_keys --&gt;|s| vw_stop
+  vw_keys --&gt;|q or Ctrl+C| vw_quit
+  vw_stop --&gt;|1 or Enter| vw_stopping
+  vw_poll__to[&quot;-#gt; Startup: Viewer poll, 1 s after the last answer: read the lock, then the files. When the files or the lock changed, load all views again and keep the focus, scroll position and expanded entries. While the run goes on, an error is shown in the panel and polling goes on&quot;]
+  click vw_poll__to &quot;#area-startup&quot;
+  class vw_poll__to ext
+  vw_stopping --&gt; vw_poll__to
+  bg_signal__to[&quot;-#gt; Startup: SIGINT or SIGTERM: cancel the run and quit, also in the background. SIGHUP and SIGTSTP are dropped in the background&quot;]
+  click bg_signal__to &quot;#area-startup&quot;
+  class bg_signal__to ext
+  vw_stopping --&gt;|SIGINT| bg_signal__to
+  vw_ended__to[&quot;-#gt; Startup: Viewer left #40;q, SIGINT, SIGTERM, SIGHUP or a lost terminal#41;: print how to watch the run again; exit 0. The run goes on. A viewer that cannot start, for example without a terminal: print the error; exit 1&quot;]
+  click vw_ended__to &quot;#area-startup&quot;
+  class vw_ended__to ext
+  vw_quit --&gt;|1 or Enter| vw_ended__to
   ui_editor --&gt;|@| ui_at
   ui_editor --&gt;|Ctrl+G| ui_ext
   ui_editor --&gt;|Ctrl+V, Alt+V or empty paste| ui_clip_key
@@ -268,7 +405,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_steer__to &quot;#area-subagents&quot;
   class s_steer__to ext
   ui_child --&gt; s_steer__to
-  a_deny_all__to[&quot;-#gt; TUI approval handling: Run cancelled: deny every open and queued approval, and dismiss every question&quot;]
+  a_deny_all__to[&quot;-#gt; TUI approval handling: Run cancelled or ended: deny every open, queued and held approval, and dismiss every question&quot;]
   click a_deny_all__to &quot;#area-tui_approval&quot;
   class a_deny_all__to ext
   ui_ctrlc --&gt;|cancel| a_deny_all__to
@@ -316,15 +453,26 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ss_list__to &quot;#area-session_state&quot;
   class ss_list__to ext
   ui_resume --&gt; ss_list__to
-  ss_swap__to[&quot;-#gt; Session state: Swap the session: now if idle, else queued&quot;]
+  ss_lock__to[&quot;-#gt; Session state: /resume: take the lock of the chosen session before it is loaded; refused with a message when another process holds it, or when it is the active session&quot;]
+  click ss_lock__to &quot;#area-session_state&quot;
+  class ss_lock__to ext
+  ui_resume --&gt;|pick| ss_lock__to
+  ss_swap__to[&quot;-#gt; Session state: Swap the session: now if idle, else queued; the lock moves with it, and the old one is released after the old file is closed&quot;]
   click ss_swap__to &quot;#area-session_state&quot;
   class ss_swap__to ext
-  ui_resume --&gt;|pick| ss_swap__to
   ui_new --&gt; ss_swap__to
   ss_model__to[&quot;-#gt; Session state: Model switch: new client and settings for the next turn&quot;]
   click ss_model__to &quot;#area-session_state&quot;
   class ss_model__to ext
   ui_model --&gt; ss_model__to
+  st_loop__from[&quot;Startup: Agent goroutine: wait for input, run, apply a queued session swap -#gt;&quot;]
+  click st_loop__from &quot;#area-startup&quot;
+  class st_loop__from ext
+  st_loop__from --&gt;|background| b_input
+  r_attach__to[&quot;-#gt; Agent loop: Message text has image paths, or the input has prepared images: each is processed #40;a prepared one is only saved#41; and attached; a failure shows a notice and the message still sends&quot;]
+  click r_attach__to &quot;#area-agent_loop&quot;
+  class r_attach__to ext
+  b_input --&gt;|message| r_attach__to
 </pre></section>
 <section id="area-agent_loop"><h2>Agent loop</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -332,8 +480,9 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
   r_attach[&quot;Message text has image paths, or the input has prepared images: each is processed #40;a prepared one is only saved#41; and attached; a failure shows a notice and the message still sends&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.AddUserMessage&lt;/small&gt;&quot;]
-  r_start[&quot;Run starts: session marked busy&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
-  r_sending[&quot;Emit sending, call Turn #40;spinner: Sending · #lt;elapsed#gt;; each step's time counts from its start#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  r_start[&quot;Run starts: session marked busy&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
+  r_resume[&quot;Resume a parked session: take up the last reply at its parked call, with the results saved before it. Nothing is sent to the model first; a cancel is recorded, never cut from the history&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.ResumeParked&lt;/small&gt;&quot;]
+  r_sending[&quot;Emit sending, call Turn #40;spinner: Sending · #lt;elapsed#gt;; each step's time counts from its start#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.request&lt;/small&gt;&quot;]
   click r_sending &quot;#screen-r_sending&quot;
   class r_sending hasScreen
   t_client[&quot;No model client configured: error&lt;br/&gt;&lt;small&gt;internal/agent.ErrNoClient&lt;/small&gt;&quot;]
@@ -373,7 +522,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click t_limit &quot;#screen-t_limit&quot;
   class t_limit hasScreen
   r_turn_err[&quot;Turn failed: add a '#91;Run failed#93;' reply so history stays valid&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.markRunFailed&lt;/small&gt;&quot;]
-  r_cancelled[&quot;Cancelled #40;Esc Esc, Ctrl+C, /cancel#41;: TUI shows Cancelled. and denies open prompts; agent emits turn_done cancelled&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  r_cancelled[&quot;Cancelled #40;Esc Esc, Ctrl+C, /cancel#41;: TUI shows Cancelled. and denies open prompts; agent emits turn_done cancelled&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.request&lt;/small&gt;&quot;]
   click r_cancelled &quot;#screen-r_cancelled&quot;
   class r_cancelled hasScreen
   r_cancel_mark[&quot;Last message not a reply: add one with the text streamed so far and '#91;Cancelled by the user#93;', so the next message is not joined to the cancelled one&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.markCancelled&lt;/small&gt;&quot;]
@@ -390,12 +539,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   r_compact_fail[&quot;Compaction failed: notice, keep the full history&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compactIfLarge&lt;/small&gt;&quot;]
   click r_compact_fail &quot;#screen-r_compact_fail&quot;
   class r_compact_fail hasScreen
-  r_tools_q[&quot;Tool calls in the reply?&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  r_tools_q[&quot;Tool calls in the reply?&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
   r_steer_q[&quot;Steer message waiting? add it and loop&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.drainSteer&lt;/small&gt;&quot;]
   r_steer_add[&quot;Message added to history, image paths in it attached; the TUI moves it from Pending into the chat at this point&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.deliverSteer&lt;/small&gt;&quot;]
   click r_steer_add &quot;#screen-r_steer_add&quot;
   class r_steer_add hasScreen
-  r_done[&quot;Run done: session idle; queued messages are sent&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  r_done[&quot;Run done: session idle; queued messages are sent as one message&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
   st_loop__from[&quot;Startup: Agent goroutine: wait for input, run, apply a queued session swap -#gt;&quot;]
   click st_loop__from &quot;#area-startup&quot;
   class st_loop__from ext
@@ -404,11 +553,15 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click st_loop__to &quot;#area-startup&quot;
   class st_loop__to ext
   r_done --&gt; st_loop__to
+  bg_signal__from[&quot;Startup: SIGINT or SIGTERM: cancel the run and quit, also in the background. SIGHUP and SIGTSTP are dropped in the background -#gt;&quot;]
+  click bg_signal__from &quot;#area-startup&quot;
+  class bg_signal__from ext
+  bg_signal__from --&gt;|run active| r_cancelled
   ui_busy__from[&quot;User input: Main run active: steer #40;one waits, shown as Pending until the model reads it#41;, else queue #40;max 10#41; -#gt;&quot;]
   click ui_busy__from &quot;#area-user_input&quot;
   class ui_busy__from ext
   ui_busy__from --&gt;|steer| r_steer_q
-  ui_ctrlc__from[&quot;User input: Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits -#gt;&quot;]
+  ui_ctrlc__from[&quot;User input: Ctrl+C: dismiss the prompt on the screen, else cancel the run, else press again to quit; twice quickly quits -#gt;&quot;]
   click ui_ctrlc__from &quot;#area-user_input&quot;
   class ui_ctrlc__from ext
   ui_ctrlc__from --&gt;|cancel| r_cancelled
@@ -426,6 +579,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_cancel__from --&gt; r_cancelled
   r_attach --&gt; r_start
   r_start --&gt; r_estimate
+  st_loop__from --&gt;|resume a parked call| r_resume
+  d_each__to[&quot;-#gt; Tool dispatch: For each tool call, in order&quot;]
+  click d_each__to &quot;#area-tool_dispatch&quot;
+  class d_each__to ext
+  r_resume --&gt;|from the parked call| d_each__to
   r_estimate --&gt; r_compact_q
   r_sending --&gt; t_client
   t_client --&gt;|none| r_turn_err
@@ -471,20 +629,25 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   r_compact --&gt;|error| r_compact_fail
   r_compact_q --&gt;|no| r_sending
   r_compact --&gt; r_sending
-  d_each__to[&quot;-#gt; Tool dispatch: For each tool call, in order&quot;]
-  click d_each__to &quot;#area-tool_dispatch&quot;
-  class d_each__to ext
   r_tools_q --&gt;|yes| d_each__to
   r_tools_q --&gt;|no| r_steer_q
   r_steer_q --&gt;|yes| r_steer_add
   r_steer_add --&gt; r_estimate
   r_steer_q --&gt;|no| r_done
+  d_park__from[&quot;Tool dispatch: Nobody can answer the approval now: save a parked event for this call and end the run. This call and the later ones get no result, so a later process can carry on from here. A cancel at the same time wins: 'skipped: cancelled' -#gt;&quot;]
+  click d_park__from &quot;#area-tool_dispatch&quot;
+  class d_park__from ext
+  d_park__from --&gt; r_done
   d_after__from[&quot;Tool dispatch: All results sent as one message; final steer check -#gt;&quot;]
   click d_after__from &quot;#area-tool_dispatch&quot;
   class d_after__from ext
   d_after__from --&gt;|plain deny| r_done
   d_after__from --&gt;|loop| r_estimate
   d_after__from --&gt;|steer waiting| r_steer_add
+  b_input__from[&quot;User input: Background run, next input: none after a cancel or a park; else a message already being sent, then a steer the run did not read, then the queued ones as one message, then the input loop ends -#gt;&quot;]
+  click b_input__from &quot;#area-user_input&quot;
+  class b_input__from ext
+  b_input__from --&gt;|message| r_attach
   x_edit__to[&quot;-#gt; Tools: edit: diff preview shown while waiting for approval&quot;]
   click x_edit__to &quot;#area-tools&quot;
   class x_edit__to ext
@@ -493,6 +656,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_run__from &quot;#area-subagents&quot;
   class s_run__from ext
   s_run__from --&gt;|child Run| r_start
+  s_park_resume__from[&quot;Subagents: Parked subagent call resumed: not checked by the guard again; load the child and carry it on from its own parked call. Its view goes back to running -#gt;&quot;]
+  click s_park_resume__from &quot;#area-subagents&quot;
+  class s_park_resume__from ext
+  s_park_resume__from --&gt;|child ResumeParked| r_resume
   hl_image_flag__from[&quot;Headless mode: --image: needs --prompt #40;not --prompt -#41;; each file checked and prepared #40;decoded once#41; before any session or request; bad image exits 2 -#gt;&quot;]
   click hl_image_flag__from &quot;#area-headless&quot;
   class hl_image_flag__from ext
@@ -519,13 +686,14 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
 <pre class="mermaid">flowchart TD
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
-  d_each[&quot;For each tool call, in order&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
-  d_cancelled[&quot;Run cancelled: result 'skipped: cancelled'; a steer is left for the next run&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  d_each[&quot;For each tool call, in order&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
+  d_cancelled[&quot;Run cancelled: result 'skipped: cancelled'; a steer is left for the next run&lt;br/&gt;&lt;small&gt;internal/agent.cancelSkipMsg&lt;/small&gt;&quot;]
   d_deny_skipped[&quot;An earlier call of this message got a plain deny: skipped without an approval prompt&lt;br/&gt;&lt;small&gt;internal/agent.denySkipMsg&lt;/small&gt;&quot;]
   d_steered[&quot;Steer arrived before this call: skipped, model told to call again if needed&lt;br/&gt;&lt;small&gt;internal/agent.steerSkipMsg&lt;/small&gt;&quot;]
   d_invalid[&quot;Invalid input JSON: model asked to retry&lt;br/&gt;&lt;small&gt;internal/agent.invalidToolInputMsg&lt;/small&gt;&quot;]
   d_guard[&quot;Guard check; approval saved to the session&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
   d_guard_err[&quot;Guard error: error result&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
+  d_park[&quot;Nobody can answer the approval now: save a parked event for this call and end the run. This call and the later ones get no result, so a later process can carry on from here. A cancel at the same time wins: 'skipped: cancelled'&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.park&lt;/small&gt;&quot;]
   d_refused[&quot;Refused: emit tool_refused #40;TUI ignores it, headless counts it#41;; refusal text is the result, run continues&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
   click d_refused &quot;#screen-d_refused&quot;
   class d_refused hasScreen
@@ -546,7 +714,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_result_err[&quot;Tool returned an error result&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.recordToolResult&lt;/small&gt;&quot;]
   click d_result_err &quot;#screen-d_result_err&quot;
   class d_result_err hasScreen
-  d_after[&quot;All results sent as one message; final steer check&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  d_after[&quot;All results sent as one message; final steer check&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
+  r_resume__from[&quot;Agent loop: Resume a parked session: take up the last reply at its parked call, with the results saved before it. Nothing is sent to the model first; a cancel is recorded, never cut from the history -#gt;&quot;]
+  click r_resume__from &quot;#area-agent_loop&quot;
+  class r_resume__from ext
+  r_resume__from --&gt;|from the parked call| d_each
   r_tools_q__from[&quot;Agent loop: Tool calls in the reply? -#gt;&quot;]
   click r_tools_q__from &quot;#area-agent_loop&quot;
   class r_tools_q__from ext
@@ -560,6 +732,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_check__to &quot;#area-guard&quot;
   class g_check__to ext
   d_guard --&gt; g_check__to
+  d_guard --&gt;|parked| d_park
+  r_done__to[&quot;-#gt; Agent loop: Run done: session idle; queued messages are sent as one message&quot;]
+  click r_done__to &quot;#area-agent_loop&quot;
+  class r_done__to ext
+  d_park --&gt; r_done__to
   g_classify_cancel__from[&quot;Guard: Cancelled during classifier: guard error -#gt;&quot;]
   click g_classify_cancel__from &quot;#area-guard&quot;
   class g_classify_cancel__from ext
@@ -568,7 +745,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_denylisted__from &quot;#area-guard&quot;
   class g_denylisted__from ext
   g_denylisted__from --&gt; d_refused
-  g_refuse__from[&quot;Guard: Refuse #40;headless policy#41;: refusal text is the tool result -#gt;&quot;]
+  g_refuse__from[&quot;Guard: Refuse #40;headless or background policy#41;: refusal text is the tool result -#gt;&quot;]
   click g_refuse__from &quot;#area-guard&quot;
   class g_refuse__from ext
   g_refuse__from --&gt; d_refused
@@ -642,9 +819,6 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_result_err --&gt; d_result
   d_result --&gt;|next call| d_each
   d_result --&gt;|last call| d_after
-  r_done__to[&quot;-#gt; Agent loop: Run done: session idle; queued messages are sent&quot;]
-  click r_done__to &quot;#area-agent_loop&quot;
-  class r_done__to ext
   d_after --&gt;|plain deny| r_done__to
   r_estimate__to[&quot;-#gt; Agent loop: Before each request: estimate its size #40;last reported usage + new bytes / 4; whole history / 4 after a compaction or resume; each image counts width * height / 750#41;&quot;]
   click r_estimate__to &quot;#area-agent_loop&quot;
@@ -666,10 +840,19 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click q_answered__from &quot;#area-tui_approval&quot;
   class q_answered__from ext
   q_answered__from --&gt;|answers| d_result
+  b_question__from[&quot;TUI approval handling: Background run, a question from the model: an answer given before the detach still counts. park: the question waits for the user. Other policies: no answer, the model uses its own judgement -#gt;&quot;]
+  click b_question__from &quot;#area-tui_approval&quot;
+  class b_question__from ext
+  b_question__from --&gt;|park| d_park
+  b_question__from --&gt;|other policies| d_result
   q_stop__from[&quot;TUI approval handling: Esc or Ctrl+C: question dismissed, the run stops #40;a second Ctrl+C quits#41; -#gt;&quot;]
   click q_stop__from &quot;#area-tui_approval&quot;
   class q_stop__from ext
   q_stop__from --&gt; d_question_stop
+  b_park__from[&quot;TUI approval handling: park: the call waits for the user, config writes and sudo included; queued messages are dropped -#gt;&quot;]
+  click b_park__from &quot;#area-tui_approval&quot;
+  class b_park__from ext
+  b_park__from --&gt;|parked| d_park
   x_read__to[&quot;-#gt; Tools: read: returns file lines; marks the file as read&quot;]
   click x_read__to &quot;#area-tools&quot;
   class x_read__to ext
@@ -706,6 +889,18 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click x_question__to &quot;#area-tools&quot;
   class x_question__to ext
   d_exec --&gt;|question| x_question__to
+  s_parked__from[&quot;Subagents: Child parked at a call that waits for approval: ○ parked. The parent parks on its subagent call, with the child's ID -#gt;&quot;]
+  click s_parked__from &quot;#area-subagents&quot;
+  class s_parked__from ext
+  s_parked__from --&gt;|parent parks| d_park
+  s_park_resume__to[&quot;-#gt; Subagents: Parked subagent call resumed: not checked by the guard again; load the child and carry it on from its own parked call. Its view goes back to running&quot;]
+  click s_park_resume__to &quot;#area-subagents&quot;
+  class s_park_resume__to ext
+  d_each --&gt;|resumed subagent call| s_park_resume__to
+  s_park_lost__from[&quot;Subagents: Child file missing or not loadable, or the child is no longer parked: error result that says so, with a resume hint when the child loaded; the parent goes on -#gt;&quot;]
+  click s_park_lost__from &quot;#area-subagents&quot;
+  class s_park_lost__from ext
+  s_park_lost__from --&gt;|tool result| d_result
   s_done__from[&quot;Subagents: Done: last reply returned to the parent with a resume hint; a reply over 50,000 bytes is cut, with a note to resume for the rest -#gt;&quot;]
   click s_done__from &quot;#area-subagents&quot;
   class s_done__from ext
@@ -757,7 +952,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_denied[&quot;Deny: the run stops&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   g_denied_steer[&quot;Deny with message: message becomes the tool result&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   g_denied_continue[&quot;Deny and continue: model told to try another way&lt;br/&gt;&lt;small&gt;internal/guard.DenyContinueMsg&lt;/small&gt;&quot;]
-  g_refuse[&quot;Refuse #40;headless policy#41;: refusal text is the tool result&lt;br/&gt;&lt;small&gt;internal/guard.refusedDecision&lt;/small&gt;&quot;]
+  g_refuse[&quot;Refuse #40;headless or background policy#41;: refusal text is the tool result&lt;br/&gt;&lt;small&gt;internal/guard.refusedDecision&lt;/small&gt;&quot;]
   g_unknown[&quot;Unknown outcome: not allowed&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   ui_yolo__from[&quot;User input: /yolo: toggle yolo mode -#gt;&quot;]
   click ui_yolo__from &quot;#area-user_input&quot;
@@ -851,6 +1046,29 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click a_resolve__from &quot;#area-tui_approval&quot;
   class a_resolve__from ext
   a_resolve__from --&gt;|decision| g_prompt
+  b_req__to[&quot;-#gt; TUI approval handling: Background run, no screen: the background policy decides. An answer given before the detach still counts; an open prompt or a held request without one is decided here&quot;]
+  click b_req__to &quot;#area-tui_approval&quot;
+  class b_req__to ext
+  g_prompt --&gt;|background| b_req__to
+  g_sudo --&gt;|background| b_req__to
+  b_sudo__from[&quot;TUI approval handling: Password-only: is the sudo password already known? If so, allow with it under every policy -#gt;&quot;]
+  click b_sudo__from &quot;#area-tui_approval&quot;
+  class b_sudo__from ext
+  b_sudo__from --&gt;|known| g_sudo_result
+  b_sudo__from --&gt;|not known, other policies| g_refuse
+  b_deny__from[&quot;TUI approval handling: deny: refuse, as in headless mode -#gt;&quot;]
+  click b_deny__from &quot;#area-tui_approval&quot;
+  class b_deny__from ext
+  b_deny__from --&gt; g_refuse
+  b_auto__from[&quot;TUI approval handling: auto: refuse what the classifier did not allow, with the reason, as in headless mode -#gt;&quot;]
+  click b_auto__from &quot;#area-tui_approval&quot;
+  class b_auto__from ext
+  b_auto__from --&gt; g_refuse
+  b_yolo__from[&quot;TUI approval handling: yolo: allow; config writes and sudo without a known password are refused, as in headless mode -#gt;&quot;]
+  click b_yolo__from &quot;#area-tui_approval&quot;
+  class b_yolo__from ext
+  b_yolo__from --&gt;|allow| g_once
+  b_yolo__from --&gt;|config write, or sudo without a password| g_refuse
   hl_approval__to[&quot;-#gt; Headless mode: Approval request from the guard&quot;]
   click hl_approval__to &quot;#area-headless&quot;
   class hl_approval__to ext
@@ -900,6 +1118,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   a_show[&quot;Prompt shown&lt;br/&gt;&lt;small&gt;internal/tui.renderApprovalOverlay&lt;/small&gt;&quot;]
   click a_show &quot;#screen-a_show&quot;
   class a_show hasScreen
+  a_held[&quot;Ctrl+Z menu open? hold the approval or question back #40;FIFO#41;; the line above the chat says how many calls wait. A policy leaves them unanswered for the background policy; back, or a failed detach, shows the first one; Ctrl+C or the end of the run denies them&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.closeBackgroundMenu&lt;/small&gt;&quot;]
+  click a_held &quot;#screen-a_held&quot;
+  class a_held hasScreen
+  a_guarded[&quot;First prompt of a parked run #40;--resume, --session, /resume, take-over#41;, a prompt within one second after the Ctrl+Z menu closed, or Ctrl+Z pressed at a prompt: drop all input but Ctrl+C for one second, because a key for the screen before it can still arrive&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.openPrompt&lt;/small&gt;&quot;]
   a_menu[&quot;Menu: arrows and Enter, or keys 1-5&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
   a_view[&quot;v: show the full call; PgUp/PgDown scroll it&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.scrollApprovalSummary&lt;/small&gt;&quot;]
   a_edit[&quot;e: edit the allow-always pattern #40;shell, not sudo#41;; invalid pattern keeps editing&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
@@ -924,7 +1146,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class a_sudo hasScreen
   a_resolve[&quot;Reply sent to the guard; spinner restarts on allow #40;Processing, then Running #lt;tool#gt;#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.resolveApproval&lt;/small&gt;&quot;]
   a_promote[&quot;Next queued prompt shown #40;cached sudo ones answered#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.promotePrompt&lt;/small&gt;&quot;]
-  a_deny_all[&quot;Run cancelled: deny every open and queued approval, and dismiss every question&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.dismissAllPrompts&lt;/small&gt;&quot;]
+  a_deny_all[&quot;Run cancelled or ended: deny every open, queued and held approval, and dismiss every question&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.dismissAllPrompts&lt;/small&gt;&quot;]
   q_show[&quot;Question prompt shown in place of the editor, in any view and over the help and tokens overlays; one question has no tabs and no review&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleQuestionReq&lt;/small&gt;&quot;]
   click q_show &quot;#screen-q_show&quot;
   class q_show hasScreen
@@ -936,7 +1158,18 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class q_review hasScreen
   q_answered[&quot;Answers sent to the waiting tool call; next queued prompt shown&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.resolveQuestion&lt;/small&gt;&quot;]
   q_stop[&quot;Esc or Ctrl+C: question dismissed, the run stops #40;a second Ctrl+C quits#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.resolveQuestion&lt;/small&gt;&quot;]
-  ui_ctrlc__from[&quot;User input: Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits -#gt;&quot;]
+  b_req[&quot;Background run, no screen: the background policy decides. An answer given before the detach still counts; an open prompt or a held request without one is decided here&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.decideBackground&lt;/small&gt;&quot;]
+  b_sudo[&quot;Password-only: is the sudo password already known? If so, allow with it under every policy&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.decideBackground&lt;/small&gt;&quot;]
+  b_park[&quot;park: the call waits for the user, config writes and sudo included; queued messages are dropped&lt;br/&gt;&lt;small&gt;internal/tools.ErrParked&lt;/small&gt;&quot;]
+  b_deny[&quot;deny: refuse, as in headless mode&lt;br/&gt;&lt;small&gt;internal/headless.Decide&lt;/small&gt;&quot;]
+  b_auto[&quot;auto: refuse what the classifier did not allow, with the reason, as in headless mode&lt;br/&gt;&lt;small&gt;internal/headless.Decide&lt;/small&gt;&quot;]
+  b_yolo[&quot;yolo: allow; config writes and sudo without a known password are refused, as in headless mode&lt;br/&gt;&lt;small&gt;internal/headless.Decide&lt;/small&gt;&quot;]
+  b_question[&quot;Background run, a question from the model: an answer given before the detach still counts. park: the question waits for the user. Other policies: no answer, the model uses its own judgement&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.decideQuestion&lt;/small&gt;&quot;]
+  bg_enter__from[&quot;Startup: Enter the background: session lock to background with the policy, then the guard mode, then detach the frontend with the queued messages, joined into one. park becomes yolo in yolo mode. The run is not cancelled -#gt;&quot;]
+  click bg_enter__from &quot;#area-startup&quot;
+  class bg_enter__from ext
+  bg_enter__from --&gt;|approval needed| b_req
+  ui_ctrlc__from[&quot;User input: Ctrl+C: dismiss the prompt on the screen, else cancel the run, else press again to quit; twice quickly quits -#gt;&quot;]
   click ui_ctrlc__from &quot;#area-user_input&quot;
   class ui_ctrlc__from ext
   ui_ctrlc__from --&gt;|cancel| a_deny_all
@@ -967,6 +1200,17 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   q_answered --&gt;|answers| d_result__to
   q_answered --&gt; a_promote
   q_show --&gt;|Esc| q_stop
+  q_show --&gt;|an early key is possible| a_guarded
+  x_question__from --&gt;|Ctrl+Z menu open| a_held
+  a_held --&gt;|back, or detach failed| q_show
+  a_held --&gt;|policy picked| b_question
+  x_question__from --&gt;|background| b_question
+  q_show --&gt;|detached while open| b_question
+  d_park__to[&quot;-#gt; Tool dispatch: Nobody can answer the approval now: save a parked event for this call and end the run. This call and the later ones get no result, so a later process can carry on from here. A cancel at the same time wins: 'skipped: cancelled'&quot;]
+  click d_park__to &quot;#area-tool_dispatch&quot;
+  class d_park__to ext
+  b_question --&gt;|park| d_park__to
+  b_question --&gt;|other policies| d_result__to
   d_question_stop__to[&quot;-#gt; Tool dispatch: User dismissed the question #40;tools.ErrStopRun#41;: handled as a plain deny, the run ends after this message; in a subagent only the child stops&quot;]
   click d_question_stop__to &quot;#area-tool_dispatch&quot;
   class d_question_stop__to ext
@@ -974,6 +1218,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   a_cache --&gt;|free| a_show
   a_queued --&gt;|waits| a_promote
   a_show --&gt; a_menu
+  a_cache --&gt;|Ctrl+Z menu open| a_held
+  a_held --&gt;|back, or detach failed| a_show
+  a_held --&gt;|Ctrl+C or run ended| a_deny_all
+  a_held --&gt;|policy picked| b_req
+  a_show --&gt;|an early key is possible| a_guarded
+  a_guarded --&gt;|one second later| a_menu
   a_menu --&gt;|v| a_view
   a_menu --&gt;|e| a_edit
   a_menu --&gt;|1| a_allow_once
@@ -995,6 +1245,31 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_prompt__to &quot;#area-guard&quot;
   class g_prompt__to ext
   a_resolve --&gt;|decision| g_prompt__to
+  g_prompt__from --&gt;|background| b_req
+  g_sudo__from --&gt;|background| b_req
+  a_show --&gt;|detached while open| b_req
+  b_req --&gt;|password only| b_sudo
+  b_req --&gt;|park| b_park
+  b_req --&gt;|deny| b_deny
+  b_req --&gt;|auto| b_auto
+  b_req --&gt;|yolo| b_yolo
+  g_sudo_result__to[&quot;-#gt; Guard: Password given: allow; else deny, deny and continue, or refuse&quot;]
+  click g_sudo_result__to &quot;#area-guard&quot;
+  class g_sudo_result__to ext
+  b_sudo --&gt;|known| g_sudo_result__to
+  b_sudo --&gt;|not known, park| b_park
+  g_refuse__to[&quot;-#gt; Guard: Refuse #40;headless or background policy#41;: refusal text is the tool result&quot;]
+  click g_refuse__to &quot;#area-guard&quot;
+  class g_refuse__to ext
+  b_sudo --&gt;|not known, other policies| g_refuse__to
+  b_park --&gt;|parked| d_park__to
+  b_deny --&gt; g_refuse__to
+  b_auto --&gt; g_refuse__to
+  g_once__to[&quot;-#gt; Guard: Allow once&quot;]
+  click g_once__to &quot;#area-guard&quot;
+  class g_once__to ext
+  b_yolo --&gt;|allow| g_once__to
+  b_yolo --&gt;|config write, or sudo without a password| g_refuse__to
 </pre></section>
 <section id="area-tools"><h2>Tools</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -1031,6 +1306,14 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click a_queued__to &quot;#area-tui_approval&quot;
   class a_queued__to ext
   x_question --&gt;|busy| a_queued__to
+  a_held__to[&quot;-#gt; TUI approval handling: Ctrl+Z menu open? hold the approval or question back #40;FIFO#41;; the line above the chat says how many calls wait. A policy leaves them unanswered for the background policy; back, or a failed detach, shows the first one; Ctrl+C or the end of the run denies them&quot;]
+  click a_held__to &quot;#area-tui_approval&quot;
+  class a_held__to ext
+  x_question --&gt;|Ctrl+Z menu open| a_held__to
+  b_question__to[&quot;-#gt; TUI approval handling: Background run, a question from the model: an answer given before the detach still counts. park: the question waits for the user. Other policies: no answer, the model uses its own judgement&quot;]
+  click b_question__to &quot;#area-tui_approval&quot;
+  class b_question__to ext
+  x_question --&gt;|background| b_question__to
   d_exec__from[&quot;Tool dispatch: Emit tool_started #40;spinner: Running #lt;tool#gt;: #lt;arg#gt; · #lt;elapsed#gt;#41;, then execute the tool #40;sudo password passed in the context#41; -#gt;&quot;]
   click d_exec__from &quot;#area-tool_dispatch&quot;
   class d_exec__from ext
@@ -1119,12 +1402,17 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_steer &quot;#screen-s_steer&quot;
   class s_steer hasScreen
   s_steer_late[&quot;Child finished before reading the steer: message goes back to the editor&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.takePendingSteer&lt;/small&gt;&quot;]
-  s_end[&quot;Child ends: done, cancelled, stopped #40;user denied#41; or error. A cancel after the child finished still counts as done&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runChild&lt;/small&gt;&quot;]
+  s_end[&quot;Child ends: done, cancelled, stopped #40;user denied#41;, parked or error. A cancel after the child finished still counts as done&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.childResult&lt;/small&gt;&quot;]
   s_done[&quot;Done: last reply returned to the parent with a resume hint; a reply over 50,000 bytes is cut, with a note to resume for the rest&lt;br/&gt;&lt;small&gt;internal/agent.lastTextIn&lt;/small&gt;&quot;]
   click s_done &quot;#screen-s_done&quot;
   class s_done hasScreen
   s_stopped[&quot;Stopped or error: result says so, includes the last reply #40;cut at 50,000 bytes#41;&lt;br/&gt;&lt;small&gt;internal/agent.lastReplyOrNone&lt;/small&gt;&quot;]
-  s_cancelled[&quot;Cancelled before the child finished: the parent run is cancelled too&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runChild&lt;/small&gt;&quot;]
+  s_cancelled[&quot;Cancelled before the child finished: the parent run is cancelled too&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.childResult&lt;/small&gt;&quot;]
+  s_parked[&quot;Child parked at a call that waits for approval: ○ parked. The parent parks on its subagent call, with the child's ID&lt;br/&gt;&lt;small&gt;internal/agent.ParkedError&lt;/small&gt;&quot;]
+  click s_parked &quot;#screen-s_parked&quot;
+  class s_parked hasScreen
+  s_park_resume[&quot;Parked subagent call resumed: not checked by the guard again; load the child and carry it on from its own parked call. Its view goes back to running&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.resumeParkedChild&lt;/small&gt;&quot;]
+  s_park_lost[&quot;Child file missing or not loadable, or the child is no longer parked: error result that says so, with a resume hint when the child loaded; the parent goes on&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.resumeParkedChild&lt;/small&gt;&quot;]
   ui_child__from[&quot;User input: Running subagent view: steer the subagent -#gt;&quot;]
   click ui_child__from &quot;#area-user_input&quot;
   class ui_child__from ext
@@ -1159,9 +1447,25 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   s_end --&gt;|done| s_done
   s_end --&gt;|stopped or error| s_stopped
   s_end --&gt;|cancelled| s_cancelled
+  s_end --&gt;|parked| s_parked
+  d_park__to[&quot;-#gt; Tool dispatch: Nobody can answer the approval now: save a parked event for this call and end the run. This call and the later ones get no result, so a later process can carry on from here. A cancel at the same time wins: 'skipped: cancelled'&quot;]
+  click d_park__to &quot;#area-tool_dispatch&quot;
+  class d_park__to ext
+  s_parked --&gt;|parent parks| d_park__to
+  d_each__from[&quot;Tool dispatch: For each tool call, in order -#gt;&quot;]
+  click d_each__from &quot;#area-tool_dispatch&quot;
+  class d_each__from ext
+  d_each__from --&gt;|resumed subagent call| s_park_resume
+  r_resume__to[&quot;-#gt; Agent loop: Resume a parked session: take up the last reply at its parked call, with the results saved before it. Nothing is sent to the model first; a cancel is recorded, never cut from the history&quot;]
+  click r_resume__to &quot;#area-agent_loop&quot;
+  class r_resume__to ext
+  s_park_resume --&gt;|child ResumeParked| r_resume__to
+  s_park_resume --&gt; s_end
+  s_park_resume --&gt;|cannot carry on| s_park_lost
   d_result__to[&quot;-#gt; Tool dispatch: Record the result and its images: save it, emit tool_result&quot;]
   click d_result__to &quot;#area-tool_dispatch&quot;
   class d_result__to ext
+  s_park_lost --&gt;|tool result| d_result__to
   s_done --&gt;|tool result| d_result__to
   s_stopped --&gt;|tool result| d_result__to
 </pre></section>
@@ -1170,26 +1474,31 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
 <pre class="mermaid">flowchart TD
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
-  ss_swap[&quot;Swap the session: now if idle, else queued&lt;br/&gt;&lt;small&gt;internal/agent.#40;*SessionState#41;.Swap&lt;/small&gt;&quot;]
+  ss_lock[&quot;/resume: take the lock of the chosen session before it is loaded; refused with a message when another process holds it, or when it is the active session&lt;br/&gt;&lt;small&gt;cmd/gohome.resumeSession&lt;/small&gt;&quot;]
+  ss_swap[&quot;Swap the session: now if idle, else queued; the lock moves with it, and the old one is released after the old file is closed&lt;br/&gt;&lt;small&gt;internal/agent.#40;*SessionState#41;.Swap&lt;/small&gt;&quot;]
   ss_pending[&quot;Queued swap applied after the run&lt;br/&gt;&lt;small&gt;cmd/gohome.drainPendingSwap&lt;/small&gt;&quot;]
   ss_swapped[&quot;TUI switches to the new session&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleAgentEvent&lt;/small&gt;&quot;]
   click ss_swapped &quot;#screen-ss_swapped&quot;
   class ss_swapped hasScreen
-  ss_swap_fail[&quot;Queued swap failed to open the new file: TUI goes back to the session still in use, with a notice #40;the old file stays open#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.drainPendingSwap&lt;/small&gt;&quot;]
+  ss_swap_fail[&quot;Queued swap failed to open the new file: TUI goes back to the session still in use, with a notice #40;the old file stays open and locked#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.drainPendingSwap&lt;/small&gt;&quot;]
   ss_writer[&quot;Messages, approvals and results are written to the session JSONL&lt;br/&gt;&lt;small&gt;internal/session.#40;*Writer#41;.Emit&lt;/small&gt;&quot;]
   ss_write_fail[&quot;Write failed: 'session not saved' notice, once per session&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*inputLoop#41;.run&lt;/small&gt;&quot;]
   ss_list[&quot;List sessions for this directory #40;subagents hidden#41;&lt;br/&gt;&lt;small&gt;internal/session.List&lt;/small&gt;&quot;]
   ss_load[&quot;Load: replay the JSONL into history; the last tool result restores the shell folder&lt;br/&gt;&lt;small&gt;internal/session.Load&lt;/small&gt;&quot;]
   ss_reload[&quot;Reload after save: live settings apply, active model client rebuilt if changed, restart-only changes listed in a notice&lt;br/&gt;&lt;small&gt;cmd/gohome.reloadSettings&lt;/small&gt;&quot;]
   ss_model[&quot;Model switch: new client and settings for the next turn&lt;br/&gt;&lt;small&gt;cmd/gohome.applyModelConfig&lt;/small&gt;&quot;]
-  st_resume__from[&quot;Startup: --resume: newest session for this directory #40;a new one if there are none#41;; --session #lt;id or file name#gt;: that session; a session that cannot be loaded exits with an error -#gt;&quot;]
-  click st_resume__from &quot;#area-startup&quot;
-  class st_resume__from ext
-  st_resume__from --&gt;|found| ss_load
+  st_lock__from[&quot;Startup: Take the session lock, then load the file #40;a load error exits#41;; does another gohome process hold the lock? -#gt;&quot;]
+  click st_lock__from &quot;#area-startup&quot;
+  class st_lock__from ext
+  st_lock__from --&gt;|free| ss_load
   st_split__to[&quot;-#gt; Startup: --prompt set?&quot;]
   click st_split__to &quot;#area-startup&quot;
   class st_split__to ext
   ss_load --&gt; st_split__to
+  st_park_run__to[&quot;-#gt; Startup: Session parked at a tool call #40;startup or /resume#41;: start the run that carries on from it, once. After the setup wizard, only when a model works; until then a message and /compact are refused&quot;]
+  click st_park_run__to &quot;#area-startup&quot;
+  class st_park_run__to ext
+  ss_swapped --&gt;|parked| st_park_run__to
   st_loop__from[&quot;Startup: Agent goroutine: wait for input, run, apply a queued session swap -#gt;&quot;]
   click st_loop__from &quot;#area-startup&quot;
   class st_loop__from ext
@@ -1198,11 +1507,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ui_config_save__from &quot;#area-user_input&quot;
   class ui_config_save__from ext
   ui_config_save__from --&gt; ss_reload
-  ui_resume__from[&quot;User input: /resume: session browser #40;refused while running#41;; can delete sessions -#gt;&quot;]
+  ui_resume__from[&quot;User input: /resume: session browser #40;refused while running#41;; sessions a gohome process has open are marked #40;open#41;; can delete sessions, but not one another process has open -#gt;&quot;]
   click ui_resume__from &quot;#area-user_input&quot;
   class ui_resume__from ext
   ui_resume__from --&gt; ss_list
-  ui_resume__from --&gt;|pick| ss_swap
+  ui_resume__from --&gt;|pick| ss_lock
+  ss_lock --&gt;|free| ss_swap
   ui_new__from[&quot;User input: /new: start a new session #40;refused while running#41; -#gt;&quot;]
   click ui_new__from &quot;#area-user_input&quot;
   class ui_new__from ext
@@ -1240,12 +1550,14 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_question[&quot;question tool: registered only with the ask policy; writes question_request and waits for question_response #40;answers, or deny_stop#41;. Answers that do not fit get a warning; user_message lines queue&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.AskUser&lt;/small&gt;&quot;]
   hl_image_flag[&quot;--image: needs --prompt #40;not --prompt -#41;; each file checked and prepared #40;decoded once#41; before any session or request; bad image exits 2&lt;br/&gt;&lt;small&gt;cmd/gohome.checkImageFlags&lt;/small&gt;&quot;]
   hl_image_jsonl[&quot;user_message images field: each file checked and prepared #40;decoded once#41;; a bad one skips the message with a warning&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.userInput&lt;/small&gt;&quot;]
+  hl_parked[&quot;Resumed session is parked at a tool call: refuse before the file is opened for writing; exit 1 #40;open it in the TUI#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.openSaved&lt;/small&gt;&quot;]
   hl_exit[&quot;Exit code: interrupted, error, some calls refused, or ok&lt;br/&gt;&lt;small&gt;cmd/gohome.headlessExitCode&lt;/small&gt;&quot;]
   st_split__from[&quot;Startup: --prompt set? -#gt;&quot;]
   click st_split__from &quot;#area-startup&quot;
   class st_split__from ext
   st_split__from --&gt;|yes: headless| hl_run
   hl_run --&gt; hl_mode
+  hl_run --&gt;|parked session| hl_parked
   hl_mode --&gt;|yes| hl_jsonl
   hl_mode --&gt;|no| hl_single
   hl_single --&gt;|--image| hl_image_flag
@@ -1280,7 +1592,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_sudo_result__to &quot;#area-guard&quot;
   class g_sudo_result__to ext
   hl_sudo --&gt;|password from env| g_sudo_result__to
-  g_refuse__to[&quot;-#gt; Guard: Refuse #40;headless policy#41;: refusal text is the tool result&quot;]
+  g_refuse__to[&quot;-#gt; Guard: Refuse #40;headless or background policy#41;: refusal text is the tool result&quot;]
   click g_refuse__to &quot;#area-guard&quot;
   class g_refuse__to ext
   hl_sudo --&gt;|no password| g_refuse__to
@@ -1339,6 +1651,63 @@ Select wire format:
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f">  anthropic                                                Anthropic API format</span>
    openai                                               OpenAI-compatible format
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-vw_watch"><h2>Viewer: show the session read-only, with a panel in place of the editor. An open call or a subagent without an end shows as running. No run starts and a parked call is not asked about</h2>
+<p>Startup · <code>internal/tui.(*Model).StartViewer</code> · <a href="#area-startup">back to Startup</a></p>
+<pre class="term" style="width:80ch">  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">clean up and build again</span><span style="background:#303030">                                                    </span>
+
+  <span style="color:#eeeeee">●</span> I'll remove the old build first.
+
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
+<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">running</span><span style="background:#00005f">                                                                   </span>
+╭────────────────────────────────────────────────────────────────────────────╮
+│ Watching a background run  ·  running                                      │
+│ Last activity 12s ago · pid 48213 · policy: park                           │
+│ You can type when it parks or finishes.  s: stop the run  q: quit          │
+╰────────────────────────────────────────────────────────────────────────────╯
+<span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-vw_parked"><h2>Run parked: the panel shows the call that waits for approval</h2>
+<p>Startup · <code>internal/tui.(*Model).renderViewer</code> · <a href="#area-startup">back to Startup</a></p>
+<pre class="term" style="width:80ch">  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">clean up and build again</span><span style="background:#303030">                                                    </span>
+
+  <span style="color:#eeeeee">●</span> I'll remove the old build first.
+
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
+<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">running</span><span style="background:#00005f">                                                                   </span>
+╭────────────────────────────────────────────────────────────────────────────╮
+│ Watching a background run  ·  parked                                       │
+│ Waiting for you: shell: rm -rf build/                                      │
+│ Taking over...                                                             │
+╰────────────────────────────────────────────────────────────────────────────╯
+<span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-vw_finished"><h2>Run finished, failed or cancelled</h2>
+<p>Startup · <code>internal/tui.(*Model).renderViewer</code> · <a href="#area-startup">back to Startup</a></p>
+<pre class="term" style="width:80ch">  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">clean up and build again</span><span style="background:#303030">                                                    </span>
+
+  <span style="color:#eeeeee">●</span> I'll remove the old build first.
+
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#87d787;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
+<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> ok                                                                        </span>
+╭────────────────────────────────────────────────────────────────────────────╮
+│ Watching a background run  ·  finished                                     │
+│ Last activity 12s ago · pid 48213 · policy: park                           │
+│ The run finished. Taking over...                                           │
+╰────────────────────────────────────────────────────────────────────────────╯
+<span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-vw_lost"><h2>Background process ended without a clean stop: resume from the session file</h2>
+<p>Startup · <code>internal/tui.(*Model).renderViewer</code> · <a href="#area-startup">back to Startup</a></p>
+<pre class="term" style="width:80ch">  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">clean up and build again</span><span style="background:#303030">                                                    </span>
+
+  <span style="color:#eeeeee">●</span> I'll remove the old build first.
+
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
+<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">skipped: no result recorded</span><span style="background:#00005f">                                               </span>
+╭────────────────────────────────────────────────────────────────────────────╮
+│ Watching a background run  ·  lost                                         │
+│ Last activity 12s ago · pid 48213 · policy: park                           │
+│ The background process ended without a clean stop. Resuming from the       │
+│ session file.                                                              │
+╰────────────────────────────────────────────────────────────────────────────╯
+<span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_editor"><h2>Type in the editor; Shift+Enter or Alt+Enter adds a line</h2>
 <p>User input · <code>internal/tui.(*Model).handleNormalKey</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch"><span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
@@ -1392,6 +1761,7 @@ look at @pars<span style="color:#1a1b1e;background:#d4d4d4"> </span>
   Ctrl+A / E    Start / end of input line
   Ctrl+D        Pop last queued message
   Ctrl+H        Show this help
+  Ctrl+Z        Send the session to the background
   Ctrl+Right    Focus next session (Mac: Ctrl+Shift+Right)
   Ctrl+Left     Focus prev session (Mac: Ctrl+Shift+Left)
   Shift+Tab     Toggle AUTO mode
@@ -1418,7 +1788,6 @@ Slash commands
   /help         Show this help
   /new          Start a new session
   /resume       Resume a past session (Ctrl+D deletes)
-  /auto         Toggle AUTO mode (classifier approves safe calls)
 Esc to close · Press down for more
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_tokens"><h2>/tokens: token usage overlay</h2>
@@ -1515,7 +1884,7 @@ Esc to close · --END--
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f">  sonnet                                            claude-sonnet-5-5 (current)</span>
    local                                                             qwen3-coder
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-ui_resume"><h2>/resume: session browser (refused while running); can delete sessions</h2>
+<section id="screen-ui_resume"><h2>/resume: session browser (refused while running); sessions a gohome process has open are marked (open); can delete sessions, but not one another process has open</h2>
 <p>User input · <code>internal/tui.(*Model).slashResume</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch">&gt; <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f">  fix the failing test in parser_test.go                                 2h ago</span>
@@ -1539,6 +1908,22 @@ Esc to close · --END--
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%) · <span style="color:#e5e510;font-weight:bold">[AUTO]</span></pre></section>
+<section id="screen-ui_background"><h2>Ctrl+Z or /background while a run is active: menu to send the session to the background (park, or carry on with deny, auto or yolo). Approval prompts wait until it closes; Ctrl+C cancels the run and closes it. Nothing running: status only</h2>
+<p>User input · <code>internal/tui.NewBackgroundMenu</code> · <a href="#area-user_input">back to User input</a></p>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the tests</span><span style="background:#303030">                                                               </span>
+<span style="color:#11a8cd">⠋</span> Sending · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
+<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<span style="color:#e5e510">│</span> Send this session to the background                                        <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> When a tool call needs your approval:                                      <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> &gt; [1] Park: stop and wait for me to resume                                 <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [2] Carry on, deny: refuse it, the model tries another way               <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [3] Carry on, auto: the classifier decides, else refuse                  <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [4] Carry on, yolo: allow everything                                     <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [5] Back to the session                                                  <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> Esc: back to the session | arrows to navigate                              <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> gohome keeps running here. The shell prompt does not come back.            <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_compact"><h2>/compact: compact the main session now, whatever its size (refused while running)</h2>
 <p>User input · <code>internal/agent.(*Agent).CompactNow</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch"><span style="color:#11a8cd">⠋</span> Compacting · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
@@ -1558,6 +1943,53 @@ Esc to close · --END--
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-vw_stop"><h2>Viewer, s while the run is running: ask, then stop the background run: read the lock again and send SIGINT to its pid, only when it is a live background lock</h2>
+<p>User input · <code>cmd/gohome.(*runWatch).stop</code> · <a href="#area-user_input">back to User input</a></p>
+<pre class="term" style="width:80ch">  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">clean up and build again</span><span style="background:#303030">                                                    </span>
+
+  <span style="color:#eeeeee">●</span> I'll remove the old build first.
+
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
+<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">running</span><span style="background:#00005f">                                                                   </span>
+<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<span style="color:#e5e510">│</span> Stop the background run?                                                   <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> The run is cancelled. You can type when it has stopped.                    <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> &gt; [1] Stop the run                                                         <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [2] Keep watching                                                        <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> Esc: keep watching | arrows to navigate                                    <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-vw_stopping"><h2>Stop sent: stopping, until a poll says parked, finished or lost. If the stop fails, the panel shows the error and the polled state</h2>
+<p>User input · <code>internal/tui.(*viewer).state</code> · <a href="#area-user_input">back to User input</a></p>
+<pre class="term" style="width:80ch">  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">clean up and build again</span><span style="background:#303030">                                                    </span>
+
+  <span style="color:#eeeeee">●</span> I'll remove the old build first.
+
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
+<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">running</span><span style="background:#00005f">                                                                   </span>
+╭────────────────────────────────────────────────────────────────────────────╮
+│ Watching a background run  ·  stopping                                     │
+│ Last activity 12s ago · pid 48213 · policy: park                           │
+│ You can type when it parks or finishes.  q: quit                           │
+╰────────────────────────────────────────────────────────────────────────────╯
+<span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-vw_quit"><h2>Viewer, q or Ctrl+C: ask, then quit without a take-over; the run goes on. A second Ctrl+C quits at once</h2>
+<p>User input · <code>internal/tui.(*Model).renderViewerConfirm</code> · <a href="#area-user_input">back to User input</a></p>
+<pre class="term" style="width:80ch">  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">clean up and build again</span><span style="background:#303030">                                                    </span>
+
+  <span style="color:#eeeeee">●</span> I'll remove the old build first.
+
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
+<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">running</span><span style="background:#00005f">                                                                   </span>
+<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<span style="color:#e5e510">│</span> Quit the viewer?                                                           <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> The run goes on in the background. Watch it again with:                    <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> gohome --session 20261206-095500-a1b2                                      <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> &gt; [1] Quit the viewer                                                      <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [2] Keep watching                                                        <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> Esc: keep watching | arrows to navigate                                    <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ss_swapped"><h2>TUI switches to the new session</h2>
 <p>Session state · <code>internal/tui.(*Model).handleAgentEvent</code> · <a href="#area-session_state">back to Session state</a></p>
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> Subagent sessions (1) 
@@ -1569,7 +2001,7 @@ Switched to session: 20261203-101500-e5f6
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">20261203-101500-e5f6 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-r_sending"><h2>Emit sending, call Turn (spinner: Sending · &lt;elapsed&gt;; each step's time counts from its start)</h2>
-<p>Agent loop · <code>internal/agent.(*Agent).Run</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
+<p>Agent loop · <code>internal/agent.(*Agent).request</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 <span style="color:#11a8cd">⠋</span> Sending · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
@@ -1674,7 +2106,7 @@ Switched to session: 20261203-101500-e5f6
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-r_cancelled"><h2>Cancelled (Esc Esc, Ctrl+C, /cancel): TUI shows Cancelled. and denies open prompts; agent emits turn_done cancelled</h2>
-<p>Agent loop · <code>internal/agent.(*Agent).Run</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
+<p>Agent loop · <code>internal/agent.(*Agent).request</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#eeeeee">●</span> Let me check
@@ -1876,6 +2308,23 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-a_held"><h2>Ctrl+Z menu open? hold the approval or question back (FIFO); the line above the chat says how many calls wait. A policy leaves them unanswered for the background policy; back, or a failed detach, shows the first one; Ctrl+C or the end of the run denies them</h2>
+<p>TUI approval handling · <code>internal/tui.(*Model).closeBackgroundMenu</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
+<pre class="term" style="width:80ch"><span style="color:#f5f543">! 1 tool call(s) waiting for you</span>
+<span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the tests</span><span style="background:#303030">                                                               </span>
+<span style="color:#11a8cd">⠋</span> Waiting for approval · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
+<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<span style="color:#e5e510">│</span> Send this session to the background                                        <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> When a tool call needs your approval:                                      <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> &gt; [1] Park: stop and wait for me to resume                                 <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [2] Carry on, deny: refuse it, the model tries another way               <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [3] Carry on, auto: the classifier decides, else refuse                  <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [4] Carry on, yolo: allow everything                                     <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [5] Back to the session                                                  <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> Esc: back to the session | arrows to navigate                              <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> gohome keeps running here. The shell prompt does not come back.            <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_edit"><h2>e: edit the allow-always pattern (shell, not sudo); invalid pattern keeps editing</h2>
@@ -2229,4 +2678,14 @@ Message pending: the model reads it after the current step
 Session complete
 <span style="color:#666666">[Session complete]</span>
 <span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                 ← back</pre></section>
+<section id="screen-s_parked"><h2>Child parked at a call that waits for approval: ○ parked. The parent parks on its subagent call, with the child's ID</h2>
+<p>Subagents · <code>internal/agent.ParkedError</code> · <a href="#area-subagents">back to Subagents</a></p>
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> Subagent sessions (1) 
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">○</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Remove the …  </span><span style="color:#808080;background:#00005f">parked · 3 tools · 2m10s · ctx 31% · waiting for you</span><span style="background:#00005f"></span>
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#1a1b1e;background:#d4d4d4"> </span>
+
+
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 </body></html>

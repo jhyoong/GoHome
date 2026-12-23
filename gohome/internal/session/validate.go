@@ -2,6 +2,7 @@ package session
 
 import (
 	"log/slog"
+	"slices"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
@@ -40,12 +41,17 @@ const skippedResultText = "skipped: no result recorded"
 // (for example when a steer skipped tool calls) would otherwise be rejected by
 // the API on resume. Results are put in tool_use order.
 //
+// When parkedID is not empty, the run stopped at that call to wait for the
+// user. The call and the tool_use IDs after it in the same assistant message
+// get no synthetic result, and a message with no results gets no RoleTool
+// message. Results already recorded for earlier IDs stay.
+//
 // Only the message right after each assistant turn is checked. That is
 // enough: the agent writes a turn's results right after the assistant
 // message, and the events written in between (approval, subagent markers)
 // do not add messages on Load. See
 // TestLoad_NonHistoryEventsBetweenToolUseAndResults.
-func repairToolResults(logger *slog.Logger, sessionID string, msgs []common.Message) []common.Message {
+func repairToolResults(logger *slog.Logger, sessionID string, msgs []common.Message, parkedID string) []common.Message {
 	out := make([]common.Message, 0, len(msgs))
 	for i := 0; i < len(msgs); i++ {
 		msg := msgs[i]
@@ -62,6 +68,11 @@ func repairToolResults(logger *slog.Logger, sessionID string, msgs []common.Mess
 		}
 		if len(useIDs) == 0 {
 			continue
+		}
+
+		// Calls from the parked one on stay open.
+		if k := slices.Index(useIDs, parkedID); parkedID != "" && k >= 0 {
+			useIDs = useIDs[:k]
 		}
 
 		var recorded []common.Block
@@ -103,7 +114,66 @@ func repairToolResults(logger *slog.Logger, sessionID string, msgs []common.Mess
 				content = append(content, b)
 			}
 		}
-		out = append(out, common.Message{Role: common.RoleTool, Content: content})
+		if len(content) > 0 {
+			out = append(out, common.Message{Role: common.RoleTool, Content: content})
+		}
 	}
 	return out
+}
+
+// repair adds the missing tool results to the history of s, except for the
+// calls that a pending park leaves open.
+func (s *Session) repair(logger *slog.Logger) {
+	parkedID := ""
+	if s.Parked != nil {
+		parkedID = s.Parked.ToolUseID
+	}
+	s.History = repairToolResults(logger, s.ID, s.History, parkedID)
+}
+
+// DropPark gives up the pending park of s, if there is one: the parked call and
+// the calls after it get the same result as calls whose result was never
+// recorded. The next message saved to the file has the same effect on Load.
+func (s *Session) DropPark() {
+	if s.Parked == nil {
+		return
+	}
+	s.Parked = nil
+	s.repair(slog.Default())
+}
+
+// lastCall returns the tool_use id in the last assistant message of msgs, or
+// nil when that message does not have it.
+func lastCall(msgs []common.Message, id string) *common.Block {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Role != common.RoleAssistant {
+			continue
+		}
+		for j, b := range msgs[i].Content {
+			if b.Kind == common.BlockToolUse && b.ToolUseID == id {
+				return &msgs[i].Content[j]
+			}
+		}
+		return nil
+	}
+	return nil
+}
+
+// ParkedCall returns the tool call that waits for the user in s or in the
+// subagent it parked with, one of children, or nil. A resumed subagent goes on
+// before anything is written to the file of its parent, so s.Parked alone does
+// not say that the run waits.
+func (s *Session) ParkedCall(children []*Session) *common.Block {
+	if s.Parked == nil {
+		return nil
+	}
+	if id := s.Parked.ChildID; id != "" {
+		for _, child := range children {
+			if child.ID == id {
+				return child.ParkedCall(nil)
+			}
+		}
+		return nil
+	}
+	return lastCall(s.History, s.Parked.ToolUseID)
 }

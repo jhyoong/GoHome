@@ -409,6 +409,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Works the same on all platforms.
 - Closing the TUI ends the agent. There is no reconnecting to a running session; `--resume` replays the session file instead.
 - Do not add a daemon or client/server split again without a new ADR that answers the problems above.
+- Changed 2026-12-23: a run can go on after its terminal is gone, and another gohome can watch it and take it over. This is one process with one writer, with no socket (ADR-031).
 
 ## ADR-015: Sudo authenticates first on fd 3, then runs the command unchanged
 
@@ -676,6 +677,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - A queued swap stores the `SwapTarget` and opens its file only when it is applied.
 - A second lock, `swapMu`, is held for a whole swap (`Swap`, `DrainPending`) and by `MarkBusy`, so a swap that started while the agent was idle finishes before a run starts. Lock order: `swapMu`, then `s.mu`. Readers take only `s.mu`.
 - Changed 2026-12-19 (follow-up 71, PR #101): a swap applied at once clears any older queued swap, so the older one is not applied on top of it. `Run` and `CompactNow` mark the agent idle before they send `RunDone`, so a TUI swap, which the TUI allows only after `RunDone`, is never queued. Design: `docs/reviews/2026-12-19-queued-swap-design.md`.
+- Changed 2026-12-23 (ADR-031): `SwapTarget` also carries `Lock`, the session lock of `Path`. `SessionState` holds the lock next to the writer. A swap takes it over in every case: it is released with the old writer after a successful swap, and at once when the swap fails or a newer swap replaces a queued one.
 
 ### Consequences
 
@@ -885,3 +887,56 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - A question counts as a tool that ran, so ADR-029 does not remove a run after one.
 - Answers are saved in the session file. The tool description tells the model not to ask for secrets, but nothing enforces it.
 - Keys typed for the editor can answer a prompt by accident (follow-up 76).
+
+---
+
+## ADR-031: Background runs park at approvals, and a viewer takes over
+
+- Date: 2026-12-23
+- Status: Implemented (branch `feat/background-runs`)
+- Goal: `docs/GOAL.md` goal 1 (core client)
+- Adds to ADR-014 (no way back to a running session). Amends ADR-024 (`SwapTarget` carries the lock). Design: `docs/superpowers/specs/2026-12-23-background-runs-design.md`.
+
+### Context
+
+- gohome runs in a plain terminal over SSH, often with no tmux. A lost connection sends SIGHUP, which killed gohome in the middle of a run.
+- The user also wants to leave on purpose, and to watch the run, or step back into the session, from another terminal on the same host.
+- A run must never use an approval the user did not give. A call that needs approval has to wait for the user, or follow a policy the user chose.
+
+### Decision
+
+- **Session lock:** every gohome process that writes a session file holds `<id>.lock` next to `<id>.jsonl`. The lock is an OS file lock (flock, or LockFileEx on Windows), so it frees itself when the process dies. The text in the file (pid, mode `foreground` or `background`, policy, time) is only for display. The file stays on disk after a release and is harmless. The TUI, `--resume`, `--session`, `/new`, `/resume` and headless mode all take the lock before they open the file.
+- **Who owns the lock:** `SessionState` holds it next to the writer. `SwapTarget` carries it, and a swap hands it over. The old lock is released after the old writer is closed.
+- **Parked event:** a run that stops at a call that needs approval writes `parked` with the tool_use ID (and the child ID when a subagent parked) and ends. The gohome process then shuts down and exits (`session_end` reason `parked`): nothing runs while a session is parked, and only the session file waits. The parked call and the calls after it in the same reply get no result. A subagent writes its own `parked` event, then the parent writes one for its `subagent` call.
+- **Load rule:** a `parked` event is pending until a later user message, assistant message, tool result, approval or compaction line. Any of them clears it, an approval line too: a call that was allowed just before a crash may have run, so it is never offered again. A pending park keeps its calls open, with no `skipped` result, and sets `Session.Parked`. If the ID is not a call of the last reply, the session is not parked.
+- **Hangup:** after the TUI program has ended, a SIGHUP, or a lost terminal, with a run active sends the session to the background. The policy is `park`, or `yolo` when yolo mode is on. Nobody can answer a prompt, so yolo means the user already agreed. With no run active, gohome shuts down as usual. A SIGINT or SIGTERM never goes to the background.
+- **Ctrl+Z and `/background`:** a menu opens over the plain session view, with a run active. The policies: park, carry on with deny, carry on with auto, carry on with yolo, or back. Deny is greyed out while yolo or auto is on. The deny, auto and yolo policies decide as the headless policies do (`headless.Decide`), so the TUI and headless mode share the rules. Writes to config or skill folders and a missing sudo password are refused under them. A cached sudo password is used by the background run, also under park: a call that is already allowed and only needs the password runs.
+- **Approvals while the menu is open:** the menu opens only during a run, which is when approval requests arrive, and its keys mean something else in the prompt: `1` or Enter is Park in the menu and allow in the prompt. So a request that arrives while the menu is open is held back, and a line above the chat says that a tool call is waiting. A picked policy leaves it unanswered, and the policy decides it. Going back to the session, or a detach that fails, shows the prompt. Ctrl+C cancels the run, denies the held requests and closes the menu. The end of the run drops them. For one second after the menu closes no prompt takes an answer, and the same after Ctrl+Z at an open prompt, where the menu does not open: the next key can be meant for the menu.
+- **Questions (ADR-030):** a `question` call that nobody can answer follows the same policies. Under park the run parks at the call (`tools.ErrParked`), also in a subagent, and the question is asked again on resume. Under deny, auto and yolo it gets no answer, and the model is told to use its own judgement: these policies mean that the run carries on. A question is held back while the menu is open, and drops early input, as an approval prompt does. An answer given before the detach still counts.
+- **Auto mode and park:** if the guard is in auto mode when the session parks, the classifier still runs. A rejection or a classifier failure reaches the frontend, which parks.
+- **No screen:** the frontend is detached (`Frontend.Detach`) without cancelling the agent. After the program has ended, stdio goes to the null device, and the old terminal is free. SIGHUP and SIGTSTP are caught and dropped, not ignored, because child processes would inherit an ignored signal. SIGINT and SIGTERM still cancel the run in the usual way, then gohome exits.
+- **Cancel wins:** a cancel that arrives while a call parks ends the run as a cancel, and the call gets the cancel result.
+- **Queued messages:** when the run ends in any way other than parking, the messages queued before the detach are delivered as one message, joined with newlines as in the TUI, so the model sees a correction before it acts on the message it corrects. A steer the run did not read is delivered before them, as its own message. When the run parks, they are dropped.
+- **Resuming a parked session:** it is a normal run started by the TUI, at startup and after `/resume` (`Agent.ResumeParked`). It shows the approval prompt again, goes through the guard as usual, and carries on from that call. Nothing is sent to the model again (ADR-010). The prompt that is shown again takes no answer but Ctrl+C for one second, whether the session was opened with `--resume`, `--session` or `/resume`, or by a take-over: a repeated Enter, or a key typed for the viewer, must not approve the call. A prompt in a normal run has no such wait. In a subagent, the child carries on first and its result becomes the result of the parent's `subagent` call. If a parked subagent cannot be resumed, the parent's call gets an error result.
+- **Viewer:** `--resume` or `--session` on a session that a background process runs opens a read-only viewer. It polls the lock and the session files every second and loads them without the `skipped` repair while the run is live. It shows a panel in place of the editor: running, stopping, parked, finished or lost. Two keys: `s` stops the run, `q` quits. Each asks for confirmation first. Stop checks the lock again and then sends SIGINT to the pid in it. Quit leaves the run going.
+- **Take-over:** when the run parks, finishes, or the lock is free (`lost`: the process died, with the usual repair), the viewer ends and the same process opens the session as a normal resume. A take-over waits for an open confirmation.
+- **Other windows:** `/resume` marks a session another process holds and does not open or delete it. When that process runs in the background, the message says how to watch it. Headless mode takes the lock too. It refuses a locked session and a parked session with exit code 1; it never parks (ADR-008).
+- **logind:** on Linux the TUI shows one notice at startup when the process is in a login session scope and logind has `KillUserProcesses=yes`.
+- **Windows:** not supported yet. With no run active, Ctrl+Z shows `Nothing is running`. During a run the menu opens, and after a policy is picked a notice says that background runs are not supported on Windows yet; the session stays in the TUI. The lock works there.
+
+### Why this is not the split ADR-014 rejects
+
+- There is one process per session, and one writer for its file. No agent runs in a daemon with a client in front of it.
+- The viewer is a second gohome that reads files and sends one signal. There is no socket, no protocol and no state shared between the two processes besides the session file, the lock file and SIGINT.
+- ADR-014 listed races, channel stalls and Ctrl+C hangs from the JSON-RPC split. None of that is here: the viewer cannot send input, so there is nothing to keep in step.
+
+### Consequences
+
+- After Ctrl+Z, the shell prompt does not come back, because Go cannot fork a running process. The old terminal shows the pid, how to stop the run and how to watch it, and is safe to close. In it, Ctrl+C stops the run cleanly, Ctrl+\ kills it and Ctrl+Z does nothing.
+- On Linux, logging out can still end gohome. With `KillUserProcesses=yes` the user needs `loginctl enable-linger` and `systemd-run --user --scope gohome`.
+- The viewer cannot type, steer or answer approvals. Control comes only when the run parks or ends, or after a stop.
+- Streamed text is not saved, so the viewer shows whole messages.
+- After a take-over the `edit` tool's read state is gone, so the model reads a file again before it edits it. Settings and the model come from the current files. Yolo and auto toggles of the background run are not carried over.
+- Stale `.lock` files stay next to the session files.
+- A parked session has no process. The viewer sees a parked run only in the short time between the `parked` event and the exit of the process.
+- Windows background runs are open work (`docs/FOLLOWUP_TASKS.md`).

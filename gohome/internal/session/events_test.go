@@ -58,6 +58,8 @@ func TestEncodeEvent(t *testing.T) {
 			`{"type":"subagent_done","ts":"TS","childId":"child1","isError":true}`},
 		{"session_end", SessionEnd{Reason: "done"},
 			`{"type":"session_end","ts":"TS","reason":"done"}`},
+		{"parked", Parked{ToolUseID: "t2"},
+			`{"type":"parked","ts":"TS","toolUseId":"t2"}`},
 		{"compaction", Compaction{BeforeTokens: 95000, AfterTokens: 40000, Summary: "The user was working on..."},
 			`{"type":"compaction","ts":"TS","beforeTokens":95000,"afterTokens":40000,"summary":"The user was working on..."}`},
 		{"warning", Warning{Message: "bad input"},

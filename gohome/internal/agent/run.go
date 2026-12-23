@@ -21,9 +21,33 @@ import (
 
 // Run drives the full agentic loop: it repeatedly calls Turn and dispatches
 // tool calls until the LLM stops requesting tools or the context is cancelled.
+// It returns a *ParkedError when the run stopped at a call that waits for the
+// user's approval.
 //
 // Session context is injected into ctx so that tools can access session state.
 func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
+	return a.run(ctx, sess, nil)
+}
+
+// ResumeParked carries on a parked run (sess.Parked) from the call it stopped
+// at, then goes on like Run. Nothing is sent to the LLM before that call and
+// the later ones of the same message have a result (ADR-010).
+func (a *Agent) ResumeParked(ctx context.Context, sess *session.Session) error {
+	// The user message of the parked run was not added by this run, so a user
+	// cancel is recorded (ADR-027) and never cuts the history (ADR-029).
+	a.mark = runMark{}
+	if sess.Parked == nil {
+		// The frontend waits for the end of the run it asked for.
+		a.emit(sess.ID, Event{Kind: EventRunDone})
+		return errors.New("the session has no parked tool call")
+	}
+	return a.run(ctx, sess, sess.Parked)
+}
+
+// run is the loop of Run and ResumeParked. With resume set, the first round
+// skips the request and works on the open tool calls of the last assistant
+// message, from the parked one on.
+func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.Parked) error {
 	a.State.MarkBusy()
 	// Idle before RunDone: the TUI allows /new and /resume only after
 	// RunDone, so their swap then applies at once and is never queued
@@ -36,50 +60,25 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 
 	// A cancelled run leaves no request unanswered (follow-up 69). After a
 	// cancel mid-reply Turn has already done this, and the call does nothing.
+	// A parked run stays open, also when a cancel comes right after the park.
+	parked := false
 	defer func() {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil && !parked {
 			a.endCancelled(ctx, sess, "")
 		}
 	}()
 
 	for {
-		// Compact before the request if it would pass the threshold. This
-		// also catches large tool results added since the last request.
-		a.compactIfLarge(tctx, sess)
-		if ctx.Err() != nil {
-			return ctx.Err()
+		var toolUseBlocks, resultBlocks []common.Block
+		first := 0 // index of the first call to dispatch
+		var err error
+		if resume != nil {
+			toolUseBlocks, resultBlocks, first, err = takeParkedCalls(sess, resume.ToolUseID)
+		} else {
+			toolUseBlocks, err = a.request(tctx, sess)
 		}
-
-		a.emit(sess.ID, Event{
-			Kind: EventSending,
-		})
-		usage, err := a.Turn(tctx, sess)
 		if err != nil {
-			if ctx.Err() != nil {
-				a.emit(sess.ID, Event{
-					Kind:       EventTurnDone,
-					StopReason: "cancelled",
-				})
-				return ctx.Err()
-			}
-			a.markRunFailed(sess, err)
 			return err
-		}
-
-		if usage != nil {
-			a.markSize(sess, *usage)
-		}
-
-		var toolUseBlocks []common.Block
-		if len(sess.History) > 0 {
-			last := sess.History[len(sess.History)-1]
-			if last.Role == common.RoleAssistant {
-				for _, b := range last.Content {
-					if b.Kind == common.BlockToolUse {
-						toolUseBlocks = append(toolUseBlocks, b)
-					}
-				}
-			}
 		}
 
 		// No tool calls: check for a pending steer before exiting.
@@ -99,14 +98,14 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 		// After a steer or a plain deny, the remaining tool calls get synthetic
 		// "skipped" results so the RoleTool message has one result per
 		// tool_use block (required by the API contract).
-		var resultBlocks []common.Block
 		var firstDenied *DeniedError
 		var steerText string
-		for i, block := range toolUseBlocks {
+		for i := first; i < len(toolUseBlocks); i++ {
+			block := toolUseBlocks[i]
 			// Check for steering before each tool call (except the first).
 			// After a cancel the steer is left on the channel: it was sent
 			// for the next run, and this run would drop it (follow-up 70).
-			if i > 0 && steerText == "" && ctx.Err() == nil {
+			if i > first && steerText == "" && ctx.Err() == nil {
 				steerText = a.drainSteer()
 			}
 
@@ -115,7 +114,7 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 			skip := ""
 			switch {
 			case ctx.Err() != nil: // cancelled during the turn or an earlier call
-				skip = "skipped: cancelled"
+				skip = cancelSkipMsg
 			case firstDenied != nil: // the run ends after this message (ADR-009)
 				skip = denySkipMsg
 			case steerText != "":
@@ -123,25 +122,33 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 			case block.InvalidInput: // never sent through the guard or the tool
 				skip = invalidToolInputMsg
 			}
-			if skip != "" {
-				resultBlocks = append(resultBlocks, a.recordToolResult(sess, block.ToolUseID, errorResult(skip), 0))
-				continue
-			}
 
-			res, elapsed, denied := a.dispatchTool(tctx, sess, block)
-			if denied != nil && firstDenied == nil {
-				firstDenied = denied
+			var res tools.Result
+			var elapsed time.Duration
+			if skip != "" {
+				res = errorResult(skip)
+			} else {
+				var err error
+				if resume != nil && i == first && resume.ChildID != "" {
+					res, elapsed, err = a.dispatchParkedChild(tctx, sess, block, resume.ChildID)
+				} else {
+					res, elapsed, err = a.dispatchTool(tctx, sess, block)
+				}
+				switch {
+				case !errors.Is(err, tools.ErrParked):
+					errors.As(err, &firstDenied)
+				case ctx.Err() == nil:
+					parked = true
+					return a.park(sess, resultBlocks, block.ToolUseID, err)
+				default: // cancelled while it parked: the cancel wins
+					res = errorResult(cancelSkipMsg)
+				}
 			}
 			resultBlocks = append(resultBlocks, a.recordToolResult(sess, block.ToolUseID, res, elapsed))
+			sess.Parked = nil // a parked call has its result now
 		}
-
-		// Append collected results as a single RoleTool message.
-		if len(resultBlocks) > 0 {
-			sess.History = append(sess.History, common.Message{
-				Role:    common.RoleTool,
-				Content: resultBlocks,
-			})
-		}
+		resume = nil
+		appendResults(sess, resultBlocks)
 
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -163,6 +170,97 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 			return firstDenied
 		}
 	}
+}
+
+// request sends the history to the LLM, compacting it first when it is too
+// large, and returns the tool calls of the reply. After a failed turn it
+// records the failure in the history.
+func (a *Agent) request(ctx context.Context, sess *session.Session) ([]common.Block, error) {
+	// Compact before the request if it would pass the threshold. This
+	// also catches large tool results added since the last request.
+	a.compactIfLarge(ctx, sess)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+
+	a.emit(sess.ID, Event{
+		Kind: EventSending,
+	})
+	usage, err := a.Turn(ctx, sess)
+	if err != nil {
+		if ctx.Err() != nil {
+			a.emit(sess.ID, Event{
+				Kind:       EventTurnDone,
+				StopReason: "cancelled",
+			})
+			return nil, ctx.Err()
+		}
+		a.markRunFailed(sess, err)
+		return nil, err
+	}
+
+	if usage != nil {
+		a.markSize(sess, *usage)
+	}
+	return toolCalls(sess.History), nil
+}
+
+// toolCalls returns the tool_use blocks of the last message of hist, or nil
+// when it is not an assistant message.
+func toolCalls(hist []common.Message) []common.Block {
+	if len(hist) == 0 || hist[len(hist)-1].Role != common.RoleAssistant {
+		return nil
+	}
+	var calls []common.Block
+	for _, b := range hist[len(hist)-1].Content {
+		if b.Kind == common.BlockToolUse {
+			calls = append(calls, b)
+		}
+	}
+	return calls
+}
+
+// takeParkedCalls returns the tool calls of the parked message, the results
+// saved for the calls before the parked one, and the index of the parked call
+// id. The message with the saved results is taken out of the history: run adds
+// it again with the other results.
+func takeParkedCalls(sess *session.Session, id string) (calls, results []common.Block, first int, err error) {
+	hist := sess.History
+	if n := len(hist); n > 0 && hist[n-1].Role == common.RoleTool {
+		// Clipped, so appending does not write into the loaded messages.
+		results = slices.Clip(hist[n-1].Content)
+		hist = slices.Clip(hist[:n-1])
+	}
+	calls = toolCalls(hist)
+	first = slices.IndexFunc(calls, func(b common.Block) bool { return b.ToolUseID == id })
+	if first < 0 {
+		return nil, nil, 0, fmt.Errorf("the parked tool call %s is not in the last reply", id)
+	}
+	sess.History = hist
+	return calls, results, first, nil
+}
+
+// appendResults adds the results of one assistant message to the history as a
+// single RoleTool message.
+func appendResults(sess *session.Session, results []common.Block) {
+	if len(results) > 0 {
+		sess.History = append(sess.History, common.Message{Role: common.RoleTool, Content: results})
+	}
+}
+
+// park ends a run at the call id, which stopped with err, and returns the
+// error of the run. The calls before it have their results; the call and the
+// later ones get none, so ResumeParked can carry on from it.
+func (a *Agent) park(sess *session.Session, results []common.Block, id string, err error) error {
+	appendResults(sess, results)
+	ev := session.Parked{ToolUseID: id}
+	var child *ParkedError
+	if errors.As(err, &child) {
+		ev.ChildID = child.ChildID
+	}
+	a.save(ev)
+	sess.Parked = &ev
+	return &ParkedError{ToolUseID: id, ChildID: ev.ChildID}
 }
 
 // markRunFailed appends and persists an assistant message saying the run
@@ -263,6 +361,10 @@ const cancelledMarker = "[Cancelled by the user]"
 
 // invalidToolInputMsg is the tool result for a call whose input was not valid JSON.
 const invalidToolInputMsg = "arguments were truncated or invalid JSON, retry"
+
+// cancelSkipMsg is the tool result for a call not started because the run was
+// cancelled.
+const cancelSkipMsg = "skipped: cancelled"
 
 // steerSkipMsg is the tool result for a call skipped because the user sent a
 // steer before it started. It tells the model the call never ran and may be
@@ -400,21 +502,25 @@ func (a *Agent) deliverSteer(sess *session.Session, text string) {
 // dispatchTool runs guard.Check, persists an Approval event, and either
 // executes the tool or synthesises a denial result.
 //
-// It returns (result, elapsed, denied). denied is non-nil only for
-// plain denials (not steer or deny-and-continue) and for a tool that returns
-// tools.ErrStopRun (a dismissed question), signalling that Run should
-// skip the remaining calls of the message and return it. A refused call
-// emits EventToolRefused and lets the run continue.
+// Two errors end the run; the result covers any other one. A *DeniedError is
+// for plain denials (not steer or deny-and-continue) and for a tool that
+// returns tools.ErrStopRun (a dismissed question): Run skips the remaining
+// calls of the message and returns it. A refused call emits EventToolRefused
+// and lets the run continue. tools.ErrParked means that the call, or a call of
+// its subagent, waits for the user: there is no result then.
 func (a *Agent) dispatchTool(
 	ctx context.Context,
 	sess *session.Session,
 	block common.Block,
-) (res tools.Result, elapsed time.Duration, denied *DeniedError) {
+) (tools.Result, time.Duration, error) {
 	input := json.RawMessage(block.InputJSON)
 
 	ctx = tools.WithSessionID(tools.WithToolUseID(ctx, block.ToolUseID), sess.ID)
 
 	dec, err := a.Guard.Check(ctx, sess.ID, block.ToolName, input)
+	if errors.Is(err, tools.ErrParked) {
+		return tools.Result{}, 0, err
+	}
 	if err != nil {
 		return errorResult(fmt.Sprintf("guard error: %v", err)), 0, nil
 	}
@@ -456,6 +562,16 @@ func (a *Agent) dispatchTool(
 	}
 
 	a.mark.blocked = true
+	res, elapsed, err := a.executeCall(sess, block, func() (tools.Result, error) { return tool.Execute(ctx, input) })
+	if errors.Is(err, tools.ErrStopRun) {
+		err = &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
+	}
+	return res, elapsed, err
+}
+
+// executeCall runs execute for the allowed call block, tells the frontend that
+// it started, and times it. The error is the one of execute.
+func (a *Agent) executeCall(sess *session.Session, block common.Block, execute func() (tools.Result, error)) (tools.Result, time.Duration, error) {
 	a.emit(sess.ID, Event{
 		Kind:       EventToolStarted,
 		ToolCallID: block.ToolUseID,
@@ -464,15 +580,12 @@ func (a *Agent) dispatchTool(
 	})
 
 	start := time.Now()
-	res, execErr := safeExecute(ctx, tool, input)
-	elapsed = time.Since(start)
-	if errors.Is(execErr, tools.ErrStopRun) {
-		return res, elapsed, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
+	res, err := safeExecute(block.ToolName, execute)
+	elapsed := time.Since(start)
+	if err != nil && !errors.Is(err, tools.ErrParked) {
+		slog.Debug("tool execution error", "tool", block.ToolName, "err", err)
 	}
-	if execErr != nil {
-		slog.Debug("tool execution error", "tool", block.ToolName, "err", execErr)
-	}
-	return res, elapsed, nil
+	return res, elapsed, err
 }
 
 // errorResult returns an error result holding content.
@@ -480,17 +593,14 @@ func errorResult(content string) tools.Result {
 	return tools.Result{Content: content, IsError: true}
 }
 
-// safeExecute calls tool.Execute and recovers from any panic, returning an
-// IsError result rather than crashing the agent loop.
-func safeExecute(
-	ctx context.Context,
-	tool tools.Tool,
-	input json.RawMessage,
-) (result tools.Result, err error) {
+// safeExecute calls execute, which runs a call of the tool name, and recovers
+// from any panic, returning an IsError result rather than crashing the agent
+// loop.
+func safeExecute(name string, execute func() (tools.Result, error)) (result tools.Result, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			slog.Error("tool panicked",
-				"tool", tool.Name(),
+				"tool", name,
 				"panic", r,
 				"stack", string(debug.Stack()),
 			)
@@ -501,7 +611,7 @@ func safeExecute(
 			err = nil
 		}
 	}()
-	return tool.Execute(ctx, input)
+	return execute()
 }
 
 // recordToolResult persists a tool result with its images, emits it to the

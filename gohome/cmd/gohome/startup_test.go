@@ -108,6 +108,16 @@ func writeTestSessions(t *testing.T, home, cwd string) {
 	writeSession(t, home, cwd, session.SessionStart{ID: "old1-sub-1", ParentID: "old1", CWD: cwd, Depth: 1, StartedAt: now}, "child")
 }
 
+// closeStartupSession closes the writer of a and frees its lock when the test
+// ends.
+func closeStartupSession(t *testing.T, a *app) {
+	t.Helper()
+	t.Cleanup(func() {
+		_ = a.writer.Close()
+		_ = a.lock.Release()
+	})
+}
+
 func TestOpenSession_ByID(t *testing.T) {
 	home, cwd := t.TempDir(), "/home/user/proj"
 	writeTestSessions(t, home, cwd)
@@ -116,7 +126,7 @@ func TestOpenSession_ByID(t *testing.T) {
 	if err := a.openSession(openOptions{id: "old1", silent: true}, io.Discard); err != nil {
 		t.Fatalf("openSession: %v", err)
 	}
-	t.Cleanup(func() { _ = a.writer.Close() })
+	closeStartupSession(t, a)
 	if a.sess.ID != "old1" || !a.resumed {
 		t.Errorf("session = %s, resumed = %v, want old1 resumed", a.sess.ID, a.resumed)
 	}
@@ -142,7 +152,7 @@ func TestOpenSession_ByFileName(t *testing.T) {
 	if err := a.openSession(openOptions{id: name, silent: true}, io.Discard); err != nil {
 		t.Fatalf("openSession: %v", err)
 	}
-	t.Cleanup(func() { _ = a.writer.Close() })
+	closeStartupSession(t, a)
 	if a.sess.ID != "old1" || !a.resumed {
 		t.Errorf("session = %s, resumed = %v, want old1 resumed", a.sess.ID, a.resumed)
 	}
@@ -193,6 +203,7 @@ func TestOpenSession_ResumeLineHiddenUnderSilent(t *testing.T) {
 			t.Fatalf("openSession: %v", err)
 		}
 		_ = a.writer.Close()
+		_ = a.lock.Release()
 		if a.sess.ID != "new2" {
 			t.Errorf("resumed %s, want the newest (new2)", a.sess.ID)
 		}
@@ -221,23 +232,28 @@ func TestVersionNeedsNoHome(t *testing.T) {
 	}
 }
 
+// writeGlobalSettings writes body as the global settings file under userHome.
+func writeGlobalSettings(t *testing.T, userHome, body string) {
+	t.Helper()
+	global := config.DefaultGlobalPath(userHome)
+	if err := os.MkdirAll(filepath.Dir(global), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(global, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestRunTUI_ClassifierFailureEndsSession checks that a startup error in the
 // TUI path still ends the session and removes its blank file.
 func TestRunTUI_ClassifierFailureEndsSession(t *testing.T) {
 	t.Setenv("GOHOME_TEST_UNSET_KEY", "")
 	userHome, cwd := t.TempDir(), t.TempDir()
-	global := config.DefaultGlobalPath(userHome)
-	if err := os.MkdirAll(filepath.Dir(global), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	cfg := `{"defaultModel": "main",
+	writeGlobalSettings(t, userHome, `{"defaultModel": "main",
 	  "modelConfig": {
 	    "main": {"wire": "openai", "baseURL": "http://127.0.0.1:1", "modelName": "m", "contextWindow": 1000},
 	    "cls": {"wire": "openai", "baseURL": "http://127.0.0.1:1", "modelName": "c", "contextWindow": 1000, "apiKeyEnv": "GOHOME_TEST_UNSET_KEY"}},
-	  "autoMode": {"model": "cls"}}`
-	if err := os.WriteFile(global, []byte(cfg), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	  "autoMode": {"model": "cls"}}`)
 	a, err := newApp(appOptions{userHome: userHome, cwd: cwd})
 	if err != nil {
 		t.Fatalf("newApp: %v", err)

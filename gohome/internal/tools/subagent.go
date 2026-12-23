@@ -53,6 +53,8 @@ type subagentInput struct {
 	ResumeID     string `json:"resume_id"`
 }
 
+// Execute runs the subagent. A spawn error is returned next to the error
+// result, so the agent can see that the child parked.
 func (t *subagentTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {
 	var inp subagentInput
 	if err := json.Unmarshal(in, &inp); err != nil {
@@ -64,7 +66,7 @@ func (t *subagentTool) Execute(ctx context.Context, in json.RawMessage) (Result,
 
 	resultText, isError, err := t.spawner.Spawn(ctx, inp.Task, inp.SystemPrompt, inp.ResumeID)
 	if err != nil {
-		return Result{IsError: true, Content: fmt.Sprintf("subagent: spawn error: %v", err)}, nil
+		return Result{IsError: true, Content: fmt.Sprintf("subagent: spawn error: %v", err)}, err
 	}
 	return Result{Content: resultText, IsError: isError}, nil
 }

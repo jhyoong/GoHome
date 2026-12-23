@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -239,8 +240,9 @@ func (m *Model) onTurnDone(sv *SessionView, ev agent.Event) {
 	// It is cleared by EventRunDone when the entire Run() exits.
 }
 
-// onRunDone ends a run. For the main run it also drains the queued messages
-// and returns the command that sends them, or nil.
+// onRunDone ends a run. For the main run it also drops the prompts that are
+// left and drains the queued messages, and returns the command that sends
+// them, or nil.
 func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
 	sv.InFlight = false
 	// Only the main run's RunDone ends the run and drains the queue,
@@ -251,6 +253,10 @@ func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
 	if m.mainRuns > 0 {
 		m.mainRuns--
 	}
+	// Runs do not overlap, so nobody waits for the answer to a prompt that is
+	// left. It came after a cancel.
+	m.dismissAllPrompts()
+	m.guardNextPrompt = false
 	// A late RunDone from a cancelled run: the next run is still going.
 	sv.InFlight = m.mainRuns > 0
 	if m.mainRuns == 0 {
@@ -261,7 +267,7 @@ func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
 	if m.mainRuns != 0 || len(m.pendingMessages) == 0 {
 		return nil
 	}
-	combined := strings.Join(m.pendingMessages, "\n")
+	combined := m.joinQueued()
 	m.pendingMessages = m.pendingMessages[:0]
 	sv.Timeline = append(sv.Timeline, TimelineEntry{
 		Kind: KindUser,
@@ -275,6 +281,10 @@ func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
 	sv.activity.apply(agent.Event{Kind: agent.EventSending}, m.now())
 	return m.sendInputCmd(agent.UserInput{Text: combined})
 }
+
+// joinQueued returns the queued messages as the one message they are sent as.
+// The model then sees a correction before it acts on what it corrects.
+func (m *Model) joinQueued() string { return strings.Join(m.pendingMessages, "\n") }
 
 // rewoundMsg is the status shown when a cancelled run was removed.
 const rewoundMsg = "Cancelled. Your message is back in the editor"
@@ -319,6 +329,11 @@ func (m *Model) onSessionStarted(ev agent.Event) {
 	childSV.StartedAt = m.now()
 	childSV.EndedAt = time.Time{}
 	childSV.EndReason = ""
+	// A child already linked to this call carries on from a park: its task is
+	// in its timeline.
+	if m.linkedToCall(ev) {
+		return
+	}
 	task := ""
 	if e := m.linkChild(ev); e != nil {
 		task = subagentCallTask(e)
@@ -487,6 +502,16 @@ func (m *Model) linkChild(ev agent.Event) *TimelineEntry {
 	return m.linkChildTo(parents, ev.SessionID, "")
 }
 
+// linkedToCall reports whether the child session in a started event is already
+// linked to the open call that started it. A finished call does not count: a
+// server may repeat its tool_use ID for a later call.
+func (m *Model) linkedToCall(ev agent.Event) bool {
+	ps := m.sessions[ev.ParentSessionID]
+	return ps != nil && ev.ToolCallID != "" && slices.ContainsFunc(ps.Timeline, func(e TimelineEntry) bool {
+		return e.Kind == KindTool && !e.hasResult && e.ToolUseID == ev.ToolCallID && e.ChildSessionID == ev.SessionID
+	})
+}
+
 // childNotice is the first entry of a child view: its session ID.
 func childNotice(id string) TimelineEntry {
 	return TimelineEntry{Kind: KindNotice, Text: "Subagent session " + id}
@@ -533,12 +558,22 @@ func (m *Model) linkChildTo(parents []string, childID, toolUseID string) *Timeli
 	return nil
 }
 
+// inputSend is an input on its way to the agent. Whoever sets taken first
+// delivers it: the command of sendInputCmd, or Handover.
+type inputSend struct {
+	in    agent.UserInput
+	taken atomic.Bool
+}
+
 // sendInputCmd returns a Cmd that delivers in to the input channel without
 // blocking the update loop.
 func (m *Model) sendInputCmd(in agent.UserInput) tea.Cmd {
-	ch := m.inputCh
+	ch, s := m.inputCh, &inputSend{in: in}
+	m.lastSend = s
 	return func() tea.Msg {
-		ch <- in
+		if s.taken.CompareAndSwap(false, true) {
+			ch <- in
+		}
 		return nil
 	}
 }

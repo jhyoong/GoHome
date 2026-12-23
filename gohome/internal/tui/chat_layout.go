@@ -142,6 +142,15 @@ func (c *ChatComponent) ScrollState() chatScroll {
 	return chatScroll{Entry: idx, Line: off}
 }
 
+// scrollGap returns how far the top visible line is below the position that
+// ScrollState gives: 1 when it is the blank line after an entry, else 0.
+func (c *ChatComponent) scrollGap() int {
+	if c.autoScroll || c.pending != nil || c.lay == nil {
+		return 0
+	}
+	return max(c.scrollTop-c.lay.lineOf(c.ScrollState()), 0)
+}
+
 // SetScrollState restores a reading position. It takes effect on the next
 // Render, at whatever width that render uses.
 func (c *ChatComponent) SetScrollState(s chatScroll) {

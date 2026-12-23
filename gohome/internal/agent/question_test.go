@@ -70,3 +70,66 @@ func TestSpawnQuestionStopEndsOnlyChild(t *testing.T) {
 		t.Errorf("text = %q", text)
 	}
 }
+
+// parkAsker parks the first question and answers the later ones.
+type parkAsker struct{ asked int }
+
+func (p *parkAsker) AskUser(context.Context, tools.QuestionRequest) ([]tools.Answer, error) {
+	p.asked++
+	if p.asked == 1 {
+		return nil, tools.ErrParked
+	}
+	return []tools.Answer{{Text: "SQLite"}}, nil
+}
+
+// TestQuestion_ParksAndIsAskedAgain checks that a run parks at a question that
+// nobody can answer, and that the next process asks it again and carries on.
+func TestQuestion_ParksAndIsAskedAgain(t *testing.T) {
+	r := newParkRig(t)
+	asker := &parkAsker{}
+	p := r.start(&approver{}, toolUseTurn("q1", "question", dbQuestion))
+	p.a.Tools.Register(tools.QuestionTool{Asker: asker})
+	if err := p.a.Run(context.Background(), p.sess); !errors.Is(err, tools.ErrParked) {
+		t.Fatalf("Run = %v, want ErrParked", err)
+	}
+	r.stop(p)
+	lines := r.lines(r.path)
+	if countLine(lines, "parked q1") != 1 || countLine(lines, "tool_result q1") != 0 {
+		t.Fatalf("lines = %q, want the question parked with no result", lines)
+	}
+
+	p = r.start(&approver{}, finalTurn("done"))
+	p.a.Tools.Register(tools.QuestionTool{Asker: asker})
+	if p.sess.Parked == nil || p.sess.Parked.ToolUseID != "q1" {
+		t.Fatalf("Parked = %+v, want q1", p.sess.Parked)
+	}
+	p.resume(t)
+	if got := toolResultText(p.sess.History, "q1"); got != "DB: SQLite" || asker.asked != 2 {
+		t.Errorf("result = %q after %d questions, want the answer", got, asker.asked)
+	}
+	checkHistory(t, p.sess.History)
+	r.stop(p)
+}
+
+// TestQuestion_ChildParksParent is the same for a subagent's question.
+func TestQuestion_ChildParksParent(t *testing.T) {
+	r := newParkRig(t)
+	asker := &parkAsker{}
+	p := r.start(&approver{}, toolTurn("", "subagent:s1"), toolUseTurn("q1", "question", dbQuestion))
+	p.a.Tools.Register(tools.QuestionTool{Asker: asker})
+	if err := p.a.Run(context.Background(), p.sess); !errors.Is(err, tools.ErrParked) {
+		t.Fatalf("Run = %v, want ErrParked", err)
+	}
+	r.stop(p)
+	if lines := r.lines(r.childPath()); countLine(lines, "parked q1") != 1 {
+		t.Fatalf("child lines = %q, want the question parked", lines)
+	}
+
+	p = r.start(&approver{}, finalTurn("child done"), finalTurn("done"))
+	p.a.Tools.Register(tools.QuestionTool{Asker: asker})
+	p.resume(t)
+	if got := toolResultText(p.sess.History, "s1"); !strings.Contains(got, "child done") || asker.asked != 2 {
+		t.Errorf("result = %q after %d questions, want the child's reply", got, asker.asked)
+	}
+	r.stop(p)
+}

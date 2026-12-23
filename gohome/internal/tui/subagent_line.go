@@ -141,6 +141,7 @@ var subagentMarks = map[subagentState]string{
 	stateStopped:   "■",
 	stateCancelled: "■",
 	stateSkipped:   "–",
+	stateParked:    "○",
 }
 
 // subagentStats returns the stats pieces of a line. drop shortens the
@@ -182,6 +183,8 @@ func subagentStats(info subagentInfo, drop int) []string {
 		}
 	case stateStopped:
 		stats = append(stats, "you denied a call")
+	case stateParked:
+		stats = append(stats, "waiting for you")
 	}
 	return stats
 }
@@ -226,7 +229,7 @@ func renderSubagentLine(info subagentInfo, width int) []string {
 		markStyle = tlTheme.OKMarker
 	case stateFailed:
 		markStyle = tlTheme.ErrMarker
-	case stateRunning:
+	case stateRunning, stateParked:
 		markStyle = tlTheme.PendingMarker
 	case stateWaiting, stateSkipped:
 		markStyle, nameStyle, taskStyle = tlTheme.Hint, tlTheme.Hint, tlTheme.Hint

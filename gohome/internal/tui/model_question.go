@@ -12,13 +12,24 @@ type queuedPrompt struct {
 // promptOpen reports whether an approval or a question is shown.
 func (m *Model) promptOpen() bool { return m.activeApproval != nil || m.activeQuestion != nil }
 
-// showPrompt opens p, or queues it behind the open prompt.
+// showPrompt opens p, or queues it while another prompt or the background menu
+// is open.
 func (m *Model) showPrompt(p queuedPrompt) {
-	if m.promptOpen() {
+	if m.promptOpen() || m.backgroundMenuOpen() {
 		m.promptQueue = append(m.promptQueue, p)
 		return
 	}
+	m.openPrompt(p)
+}
+
+// openPrompt makes p the open prompt. The first prompt of a parked run drops
+// early input.
+func (m *Model) openPrompt(p queuedPrompt) {
 	m.activeApproval, m.activeQuestion = p.approval, p.question
+	if m.guardNextPrompt {
+		m.guardNextPrompt = false
+		m.guardPrompts()
+	}
 }
 
 // handleQuestionReq shows the questions of a question call, or queues them.

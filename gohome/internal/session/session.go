@@ -34,10 +34,13 @@ type Session struct {
 
 	// LastUsage is the usage of the last assistant message and EndReason
 	// the reason of the last session_end. EndedAt is the time of the last
-	// session_end (zero if none). Set by Load.
+	// session_end. Both are empty when there is none or when the session went
+	// on after it. Ended is true when session_end is the last line of the
+	// file. Set by Load.
 	LastUsage common.Usage
 	EndReason string
 	EndedAt   time.Time
+	Ended     bool
 
 	// ParentToolUseID is the ID of the parent's subagent tool_use block that
 	// spawned this session. Empty for top-level sessions.
@@ -46,6 +49,10 @@ type Session struct {
 	// ParentToolUseIDs lists the spawning tool_use ID first, then one per
 	// resume, in file order. Set by Load.
 	ParentToolUseIDs []string
+
+	// Parked is the pending park: the run stopped at this call to wait for
+	// the user's approval. Nil when none. Set by Load.
+	Parked *Parked
 
 	// SystemPrompt is the identity override recorded for a child session.
 	// It replaces only the identity section of the system prompt. Empty when

@@ -18,6 +18,9 @@ func TestFlowchartLists(t *testing.T) {
 		"block":   "image redacted_thinking text thinking tool_result tool_use",
 		"tool":    "edit question read shell skill subagent web_fetch web_search write",
 		"policy":  "ask auto deny yolo",
+
+		"background-policy": "auto deny park yolo",
+		"viewer-state":      "finished lost parked running stopping",
 	}
 	for name, want := range exact {
 		if got := strings.Join(lists[name], " "); got != want {
@@ -31,15 +34,15 @@ func TestFlowchartLists(t *testing.T) {
 	}{
 		{"agent-event", 23, "rewound"},
 		{"llm-event", 7, "tool_call_done"},
-		{"slash", 15, "/skills"},
+		{"slash", 16, "/skills"},
 	}
 	for _, s := range sized {
 		if len(lists[s.name]) != s.n || !slices.Contains(lists[s.name], s.includes) {
 			t.Errorf("list %s = %q, want %d values including %q", s.name, lists[s.name], s.n, s.includes)
 		}
 	}
-	if len(lists) != 8 {
-		t.Errorf("got %d lists, want 8", len(lists))
+	if len(lists) != 10 {
+		t.Errorf("got %d lists, want 10", len(lists))
 	}
 }
 
@@ -105,6 +108,9 @@ func fcLists(root string) (map[string][]string, error) {
 		"slash":       varStrings(tuiFiles, "slashCommands"),
 		"tool":        toolNames(toolFiles),
 		"policy":      constsOfType(headless, "Policy"),
+
+		"background-policy": constsOfType(tuiFiles, "BackgroundPolicy"),
+		"viewer-state":      constsOfType(tuiFiles, "ViewerState"),
 	}
 	for k, v := range lists {
 		slices.Sort(v)

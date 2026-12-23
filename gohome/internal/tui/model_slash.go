@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -15,7 +16,7 @@ import (
 
 // slashCommands is the static list of available slash commands.
 var slashCommands = []string{
-	"/auto", "/cancel", "/clear-queue", "/compact", "/config", "/help", "/model", "/mouse", "/new", "/quit", "/resume", "/skills", "/systemprompt", "/tokens", "/yolo",
+	"/auto", "/background", "/cancel", "/clear-queue", "/compact", "/config", "/help", "/model", "/mouse", "/new", "/quit", "/resume", "/skills", "/systemprompt", "/tokens", "/yolo",
 }
 
 // slashComplete returns the commands in slashCommands that have prefix as a
@@ -53,6 +54,8 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 	}
 	cmd := fields[0]
 	switch cmd {
+	case "/background":
+		m.openBackgroundMenu()
 	case "/clear-queue":
 		n := len(m.pendingMessages)
 		m.pendingMessages = m.pendingMessages[:0]
@@ -128,6 +131,10 @@ func (m *Model) slashCompact() tea.Cmd {
 		m.statusMsg = "/compact: wait for the run to finish, or /cancel it"
 		return nil
 	}
+	if m.parkPending {
+		m.statusMsg = parkNeedsModelMsg
+		return nil
+	}
 	sv := m.getOrCreateSession(m.mainID, 0)
 	sv.InFlight = true
 	m.mainRuns++
@@ -180,34 +187,21 @@ func (m *Model) slashResume(args []string) {
 	sb := NewSessionBrowser(listings)
 	sb.SetOnSelect(func(l session.Listing) {
 		m.activeModal = nil
-		id := l.ID
-		var (
-			loaded   *session.Session
-			children []*session.Session
-		)
-		if m.slashCB.ResumeSession != nil {
-			var err error
-			loaded, children, err = m.slashCB.ResumeSession(l)
-			if err != nil {
-				m.statusMsg = fmt.Sprintf("/resume: %v", err)
-				return
-			}
+		if m.slashCB.ResumeSession == nil {
+			m.statusMsg = "/resume: not configured"
+			return
 		}
-		var history []common.Message
-		if loaded != nil {
-			if loaded.ID != "" {
-				id = loaded.ID
-			}
-			history = loaded.History
+		loaded, children, err := m.slashCB.ResumeSession(l)
+		if err != nil {
+			m.statusMsg = fmt.Sprintf("/resume: %v", err)
+			return
 		}
-		// Drop the old views first. LoadResumedSession then adds the
-		// loaded children to the one kept view.
-		m.dropOtherSessions(id)
-		m.LoadResumedSession(id, history, children)
-		if loaded != nil {
-			m.SetSessionUsage(id, loaded.LastUsage)
-		}
-		m.statusMsg = "Resumed: " + id
+		// Drop the old views first. ShowResumed then adds the loaded
+		// children to the one kept view.
+		m.dropOtherSessions(loaded.ID)
+		// A parked run starts when the key that closed the browser is done.
+		m.ShowResumed(loaded, children)
+		m.statusMsg = "Resumed: " + loaded.ID
 	})
 	sb.SetOnCancel(func() {
 		m.activeModal = nil
@@ -217,7 +211,13 @@ func (m *Model) slashResume(args []string) {
 			m.statusMsg = "Cannot delete the active session: " + l.ID
 			return false
 		}
-		if err := session.Remove(l.Path); err != nil {
+		err := session.Remove(l.Path)
+		if errors.Is(err, session.ErrLocked) {
+			// Kept short, so it fits one line with a full session ID.
+			m.statusMsg = "Cannot delete " + l.ID + ": it is open in another gohome process"
+			return false
+		}
+		if err != nil {
 			m.statusMsg = fmt.Sprintf("Failed to delete session %s: %v", l.ID, err)
 			return false
 		}
@@ -326,6 +326,16 @@ func (m *Model) slashPalette() string {
 	return strings.Join(parts, "  ")
 }
 
+// ShowResumed shows the resumed session sess with its subagent children. When
+// it waits at a parked tool call, the Model carries on that run by itself, once:
+// when the program starts, after the key that opened the session, or when the
+// setup wizard has closed with a working model.
+func (m *Model) ShowResumed(sess *session.Session, children []*session.Session) {
+	m.LoadResumedSession(sess.ID, sess.History, children)
+	m.SetSessionUsage(sess.ID, sess.LastUsage)
+	m.parkPending = sess.Parked != nil
+}
+
 // LoadResumedSession shows a resumed session in the focused view and adds a
 // view for each of its subagent children, the same way live subagents
 // appear. A child is linked to the subagent tool entry whose tool_use ID the
@@ -333,6 +343,15 @@ func (m *Model) slashPalette() string {
 // example after compaction removed it, still get a view but stay unlinked.
 // All children are marked completed, so they are read-only.
 func (m *Model) LoadResumedSession(id string, history []common.Message, children []*session.Session) {
+	m.loadSessionViews(id, history, children, false)
+	m.focusLastEntry(id)
+}
+
+// loadSessionViews fills the views of session id and its children for
+// LoadResumedSession and the viewer. live is for a session that another
+// process still runs: a child that has not ended and whose call has no result
+// is then running, not completed.
+func (m *Model) loadSessionViews(id string, history []common.Message, children []*session.Session, live bool) {
 	sv := m.getOrCreateSession(id, 0)
 	sv.Timeline = historyToTimeline(history)
 	if missing := session.MissingImages(history); len(missing) > 0 {
@@ -348,8 +367,6 @@ func (m *Model) LoadResumedSession(id string, history []common.Message, children
 		// The first user message of the history is already the task.
 		childSV.Timeline = append([]TimelineEntry{childNotice(child.ID)}, historyToTimeline(child.History)...)
 		childSV.viewSaved = false
-		childSV.InFlight = false
-		childSV.Completed = true
 		childSV.Usage = child.LastUsage
 		childSV.EndReason = child.EndReason
 		childSV.StartedAt = child.StartedAt
@@ -379,16 +396,22 @@ func (m *Model) LoadResumedSession(id string, history []common.Message, children
 				}
 			}
 		}
+		childSV.InFlight = live && child.EndReason == "" && last != nil && !last.hasResult
+		childSV.Completed = !childSV.InFlight
 		// The view ends with what the last linked call returned. A call
 		// with no saved result (the run stopped first) adds nothing.
 		if last != nil && last.ToolResult != "" {
 			childSV.Timeline = append(childSV.Timeline, returnedEntry(last.ToolResult, last.Status == "error"))
 		}
 	}
+}
 
+// focusLastEntry makes session id the focused main session, on its last entry
+// and following the bottom.
+func (m *Model) focusLastEntry(id string) {
 	m.focused = id
 	m.mainID = id
-	m.cursor = len(sv.Timeline) - 1
+	m.cursor = len(m.sessions[id].Timeline) - 1
 	m.chat.ScrollToBottom()
 	m.rebuildViewport()
 }
@@ -415,6 +438,7 @@ func (m *Model) dropOtherSessions(keep string) {
 	m.focused = keep
 	m.mainID = keep
 	m.contextNotice = ""
+	m.parkPending = false
 	m.cursor = len(sv.Timeline) - 1
 	m.rebuildViewport()
 	m.chat.SetScrollState(chatScroll{Auto: true})

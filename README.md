@@ -72,7 +72,7 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `--auto` | Start in auto mode: an LLM classifier allows safe tool calls and prompts only for destructive ones. Cannot be combined with `--yolo` or `--prompt` (use `--approve=auto` for headless runs) |
 | `--approve <policy>` | Headless approval policy: `deny` (default), `auto`, `ask` or `yolo`. Requires `--prompt`. See [Headless mode](#headless-mode) |
 | `--resume` | Resume the most recent session for the current working directory. If the session cannot be loaded, gohome exits with an error. With no sessions yet, it starts a new one |
-| `--session <id>` | Resume the session of the current folder (or of `--cwd`) with this ID, or with its file name without `.jsonl`. The ID is also in the `gohome: resuming session <id>` line and the `Resumed: <id>` status. Works in the TUI and with `--prompt`. An unknown ID is an error. Cannot be combined with `--resume` |
+| `--session <id>` | Resume the session of the current folder (or of `--cwd`) with this ID, or with its file name without `.jsonl`. The ID is also in the `gohome: resuming session <id>` line and the `Resumed: <id>` status. Works in the TUI and with `--prompt`. An unknown ID is an error. Cannot be combined with `--resume`. A session that a background run still uses opens a viewer (see [Background runs](#background-runs)) |
 | `--cwd <dir>` | Run as if gohome was started in `<dir>`: it sets the working directory first, before settings, sessions and relative paths are resolved. A missing folder is an error (exit 2) |
 | `--prompt <text>` | Run a single prompt headlessly and exit. No `--yolo` needed: calls that are not whitelisted are refused unless `--approve` says otherwise. Use `--prompt -` for interactive JSONL-over-stdin/stdout mode (requires `--verbose`) |
 | `--image <path>` | Attach an image to the `--prompt` message. Can be given more than once. Requires `--prompt <text>`; not allowed with `--prompt -` (use the JSONL `images` field). See [Images](#images) |
@@ -422,6 +422,7 @@ How it saves:
 | `Ctrl+A` / `Ctrl+E` | Move to start / end of the input line |
 | `Ctrl+P` / `Ctrl+N` | Previous / next submitted prompt (saves and restores the draft) |
 | `Ctrl+H` | Open help overlay |
+| `Ctrl+Z` | While a run is active: open the menu to send the session to the background (same as `/background`) |
 | `Ctrl+Right` / `Ctrl+Shift+Right` | Focus next session (main, then subagents). On macOS use `Ctrl+Shift+Right`: macOS keeps `Ctrl+Right` for switching Spaces |
 | `Ctrl+Left` / `Ctrl+Shift+Left` | Focus previous session |
 | `Shift+Tab` | Toggle AUTO mode (same as `/auto`) |
@@ -476,6 +477,7 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 | `/<skill-name> [text]` | Loads that skill into the message. See [Skills](#skills) |
 | `/compact` | Summarize older messages now (only when no run is active) |
 | `/quit` | Exits the process |
+| `/background` | While a run is active: choose how approvals are handled, then send the session to the background. gohome keeps running in the terminal without a screen; the shell prompt does not come back |
 | `/cancel` | Cancels the current run. Pending and queued messages go back into the editor |
 | `/new` | Starts a new session. Refused while a run is active |
 | `/resume [filter]` | Opens a session browser to resume a previous session. Refused while a run is active. The argument pre-fills the filter. Type to filter, `Enter` resumes, `Ctrl+D` then `y` (or `Ctrl+D` again) deletes the selected session and its image folder. The active session cannot be deleted |
@@ -543,7 +545,7 @@ The model can ask you 1 to 4 questions during a run with the `question` tool, an
 
 With several questions, you review your answers before they are sent. You can leave a question without an answer; the model is then told to use its own judgement.
 
-Questions need no approval, and `/yolo` and auto mode do not answer them. Answers are saved in the session file, so do not type secrets.
+Questions need no approval, and `/yolo` and auto mode do not answer them. For a question in a background run, see [Background runs](#background-runs). Answers are saved in the session file, so do not type secrets.
 
 ### Whitelist file format
 
@@ -612,6 +614,8 @@ The password is kept in memory only. If sudo rejects a cached password ("Sorry, 
 **Images.** `--image <path>` and the JSONL `images` field attach images. An image path written in the prompt text is attached too, as in the TUI. See [Images](#images).
 
 The denylist applies in every policy. `--yolo` with a different `--approve` value is an error. A refused call returns a tool error that tells the model to try another approach, and the run continues.
+
+`--prompt` with `--resume` or `--session` takes the session lock like the TUI. It refuses a session that another gohome holds, and a session that is parked at a tool call, with exit code 1. Headless mode never parks. See [Background runs](#background-runs).
 
 **Ask protocol.** gohome writes one line to stdout:
 
@@ -695,6 +699,50 @@ The strip at the top is hidden until a subagent call is waiting or a subagent se
 While a subagent runs, a message typed in its view steers that subagent: it reads the message after its current tool call or turn. A message typed in the main view goes to the main session: the running subagent finishes, the remaining tool calls of that model reply are not run, and the model reads your message and decides whether to call them again. Once a subagent finishes, its view is read-only. Cancel always stops the main run. Resuming a session also loads its subagent sessions as read-only views.
 
 If the user chooses **Deny and stop** inside a subagent, the parent gets a normal tool result with the denied call and the subagent's last reply, and the parent continues. If the subagent ends with an error, the parent gets an error tool result with the error and the subagent's last reply. The reply in the result is cut at 50,000 bytes, with a note that the subagent can be resumed for the rest. The denied call and the error text are cut at 2,000 bytes. Every subagent result ends with the subagent ID and a hint on how to resume it. The `subagent` tool takes an optional `resume_id`: with it, `task` is a new message for that earlier subagent of the current session, and the subagent continues from its saved history. The ID is in the tool result and in the subagent's view, not on the main view line.
+
+---
+
+## Background runs
+
+A run can go on after its terminal goes away, and you can come back to it from another terminal on the same host. tmux is not needed. There is one gohome process for the session, and it is the only one that writes the session file.
+
+**Leaving on purpose.** While a run is active, press `Ctrl+Z` or type `/background`. A menu asks what should happen when a tool call needs your approval:
+
+| Policy | What happens at a call that needs approval |
+|---|---|
+| Park | The run stops at the call and the gohome process exits. The session file records the call, and waits for you. A call that is already allowed and only needs the sudo password runs when that password is cached |
+| Carry on, deny | The call is refused, and the model tries another way. Not available while yolo or auto mode is on |
+| Carry on, auto | The auto mode classifier decides. Calls it rejects, and classifier failures, are refused |
+| Carry on, yolo | Every call is allowed, except writes to gohome config files or skill folders and `sudo` with no known password, which are refused. The denylist still applies |
+
+A question from the model (see [Questions from the model](#questions-from-the-model)) also needs you. With Park, the run stops at the question, and it shows again when you open the session. With the carry-on policies nobody answers it: the model is told to use its own judgement. An answer you gave before you left still counts.
+
+The carry-on policies decide as the headless policies do. Writes to gohome config files or skill folders, and `sudo` calls that need a password gohome does not have, are refused. A sudo password you already gave and cached is used.
+
+While the menu is open, a tool call that needs approval or asks a question waits, and a line above the chat says so. Its prompt shows when you go back to the session. If you pick a policy, the policy decides the call.
+
+Unlike `Ctrl+Z` in a shell, this does not suspend gohome, and the shell prompt does not come back. gohome prints its pid, the policy, how to stop the run and the command to watch it, and keeps running without a screen until the run ends or parks. It is safe to close the terminal. In the old terminal, `Ctrl+C` stops the run cleanly, `Ctrl+\` kills it and `Ctrl+Z` does nothing.
+
+**Losing the connection.** If the terminal goes away (SSH drops, the window closes) while a run is active, gohome goes to the background by itself with the policy Park. With yolo mode on it uses yolo, because you already agreed to every call. gohome never allows a call you did not approve. With no run active, gohome just exits.
+
+**Parking.** A parked run ends, and the gohome process exits with it. Only the session file waits: nothing is running while a session is parked. The call that needs approval, and the calls after it in the same reply, have no result yet. Messages you queued before the detach are dropped when the run parks. When the run ends any other way, they are sent as one message, as in the TUI. Open the session again to carry on: gohome shows the approval prompt for that call, and the run goes on from it. This prompt takes no answer for one second, so a repeated key, or one typed for the viewer, cannot approve the call. Nothing is sent to the model again. This also works for a call inside a subagent. A parked session cannot be used with `--prompt`: headless mode refuses it with exit code 1.
+
+Quitting at that prompt with `Ctrl+C` twice counts as a deny: the call is refused and is not parked again. To leave the call waiting, close the terminal window instead, which parks it again.
+
+**Watching.** `gohome --resume` or `gohome --session <id>` on a session that runs in the background opens a read-only viewer. It shows the conversation as it grows, and a panel in place of the editor with the state: running, stopping, parked, finished or lost (the process died without a clean end). Subagent views open as usual. Keys:
+
+| Key | Action |
+|---|---|
+| `s` | Stop the run (asks first). Works only while the state is `running`. gohome sends SIGINT to the background process, which cancels the run and exits, as after `Esc Esc` |
+| `q` or `Ctrl+C` | Quit the viewer (asks first). The run goes on, and gohome prints the command to watch it again |
+
+When the run parks or ends, the viewer becomes a normal session in the same terminal: a parked call shows its approval prompt, and a finished run shows the editor. Settings and the model come from the current settings files, and `edit` needs a new `read` of a file first. A session that is open in the foreground of another terminal is refused, and `/resume` marks every session that another gohome holds `(open)` and does not open or delete it. For one that runs in the background, the message says how to watch it. Headless mode refuses a session that another gohome holds.
+
+`.lock` files next to the session files are harmless and stay on disk.
+
+**Linux logout.** With logind `KillUserProcesses=yes`, logging out ends gohome even in the background. gohome shows a notice at startup when this applies. To keep a run going after logout, run `loginctl enable-linger` once, and start gohome with `systemd-run --user --scope gohome`.
+
+**Windows.** Background runs are not supported yet. With no run active, `Ctrl+Z` and `/background` show `Nothing is running`. During a run the menu opens, and after you pick a policy gohome shows `/background: background runs are not supported on Windows yet` and the session stays in the TUI. See ADR-031 and `docs/FOLLOWUP_TASKS.md`.
 
 ---
 
