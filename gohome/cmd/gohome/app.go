@@ -212,6 +212,8 @@ type openOptions struct {
 // line goes to stderr.
 //
 // In the TUI a session that runs in the background only sets a.viewer.
+// Headless mode refuses a session that is parked at a tool call, before it
+// opens the file for writing.
 func (a *app) openSession(o openOptions, stderr io.Writer) error {
 	if !o.resume && o.id == "" {
 		return a.openNew()
@@ -231,12 +233,12 @@ func (a *app) openSession(o openOptions, stderr io.Writer) error {
 		}
 		return fmt.Errorf("cannot resume: %w", inUseError(info))
 	}
-	return a.openSaved(path, o.silent, stderr)
+	return a.openSaved(path, o.silent, o.headless, stderr)
 }
 
 // openSaved resumes the session at path. The lock comes first, so the loaded
 // session cannot be changed by another process.
-func (a *app) openSaved(path string, silent bool, stderr io.Writer) error {
+func (a *app) openSaved(path string, silent, headless bool, stderr io.Writer) error {
 	lock, err := lockSession(path)
 	if err != nil {
 		return fmt.Errorf("cannot resume: %w", err)
@@ -245,6 +247,10 @@ func (a *app) openSaved(path string, silent bool, stderr io.Writer) error {
 	if err != nil {
 		lock.ReleaseOrLog()
 		return fmt.Errorf("cannot resume: %w", err)
+	}
+	if headless && sess.Parked != nil {
+		lock.ReleaseOrLog()
+		return fmt.Errorf("session %s has a tool call waiting for approval; open it in the TUI (gohome --session %[1]s)", sess.ID)
 	}
 	if !silent {
 		_, _ = fmt.Fprintf(stderr, "gohome: resuming session %s (%s)\n", sess.ID, path)

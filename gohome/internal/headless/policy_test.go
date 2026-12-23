@@ -402,3 +402,41 @@ func TestAsk_QueuedBadImageSkipsMessage(t *testing.T) {
 		t.Errorf("AwaitUserInput = %+v, %v; want next", msg, err)
 	}
 }
+
+func TestDecide_MatchesRequestApproval(t *testing.T) {
+	reqs := map[string]guard.ApprovalRequest{
+		"plain":              plainReq(),
+		"config write":       {Tool: "write", ConfigWrite: true},
+		"password only":      {Tool: "shell", NeedsSudoPassword: true, PasswordOnly: true},
+		"needs sudo":         {Tool: "shell", NeedsSudoPassword: true},
+		"auto reason":        {Tool: "shell", AutoReason: "deletes files"},
+		"auto error":         {Tool: "shell", AutoError: "timeout"},
+		"auto reason+error":  {Tool: "shell", AutoReason: "x", AutoError: "timeout"},
+		"password with need": {Tool: "shell", NeedsSudoPassword: true, PasswordOnly: true, AutoReason: "r"},
+	}
+	for _, p := range []Policy{PolicyDeny, PolicyAuto, PolicyYolo} {
+		for name, req := range reqs {
+			for _, pw := range []string{"", "pw"} {
+				fe := NewFrontend(false, &bytes.Buffer{}, Options{Policy: p, SudoPassword: pw})
+				want := mustApprove(t, fe, req)
+				if got := Decide(p, req, pw); got != want {
+					t.Errorf("%s/%s/pw=%q: Decide = %+v, RequestApproval = %+v", p, name, pw, got, want)
+				}
+			}
+		}
+	}
+}
+
+func TestDecide_Values(t *testing.T) {
+	if got := Decide(PolicyYolo, plainReq(), "pw"); got.Outcome != guard.AllowOnce || got.SudoPassword != "pw" {
+		t.Errorf("yolo = %+v, want AllowOnce with pw", got)
+	}
+	wantRefuse(t, Decide(PolicyDeny, plainReq(), ""), policyText("deny"))
+	wantRefuse(t, Decide(PolicyAuto, guard.ApprovalRequest{AutoError: "boom"}, ""),
+		"Refused: this call is not allowed by the headless approval policy (auto): classifier failed: boom. Try a different approach that does not need it.")
+}
+
+// Decide is not meant for ask, but it must refuse and not allow.
+func TestDecide_AskRefuses(t *testing.T) {
+	wantRefuse(t, Decide(PolicyAsk, plainReq(), ""), policyText("ask"))
+}

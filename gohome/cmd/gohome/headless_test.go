@@ -6,10 +6,12 @@ import (
 	"errors"
 	"flag"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
@@ -315,5 +317,99 @@ func TestRunHeadlessSkillWarnings(t *testing.T) {
 	runHeadless(headlessRun{prompt: "hi", app: a, stdin: strings.NewReader(""), stdout: &stdout, stderr: &stderr})
 	if want := "gohome: skill " + filepath.Join(skillDir, "SKILL.md") + ": no description, skipped\n"; !strings.Contains(stderr.String(), want) {
 		t.Errorf("stderr = %q, want it to contain %q", stderr.String(), want)
+	}
+}
+
+// parkedSession writes the session "old1" for cwd under home, parked at a
+// tool call, and returns its file path.
+func parkedSession(t *testing.T, home, cwd string) string {
+	t.Helper()
+	start := session.SessionStart{ID: "old1", CWD: cwd, StartedAt: time.Now().UTC().Add(-time.Hour)}
+	path := session.SessionPath(home, cwd, start.ID, start.StartedAt)
+	w := sessiontest.OpenWriter(t, path)
+	w.Emit(start)
+	w.Emit(session.UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "go"}}})
+	w.Emit(session.AssistantMessage{Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "shell", InputJSON: `{}`}}})
+	w.Emit(session.Parked{ToolUseID: "t1"})
+	if err := w.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	return path
+}
+
+// Headless mode cannot answer the call a parked session waits at, so it
+// refuses the session before anything is written, and frees the lock.
+func TestHeadless_RefusesParkedSession(t *testing.T) {
+	userHome, cwd := t.TempDir(), t.TempDir()
+	writeGlobalSettings(t, userHome, testSettings)
+	path := parkedSession(t, filepath.Join(userHome, ".gohome"), cwd)
+	before := readText(t, path)
+
+	var stderr bytes.Buffer
+	a, err := newApp(appOptions{userHome: userHome, cwd: cwd, headless: true, open: openOptions{id: "old1", silent: true}})
+	want := "session old1 has a tool call waiting for approval; open it in the TUI (gohome --session old1)"
+	if err == nil || err.Error() != want {
+		t.Fatalf("app %v, err = %v, want %q", a, err, want)
+	}
+	if readText(t, path) != before {
+		t.Error("the session file was changed")
+	}
+	checkLive(t, path, false)
+
+	// The same session opens in the TUI (not headless).
+	tui := &app{home: filepath.Join(userHome, ".gohome"), cwd: cwd, created: &createdFiles{}}
+	if err := tui.openSession(openOptions{id: "old1", silent: true}, &stderr); err != nil {
+		t.Fatalf("openSession without headless: %v", err)
+	}
+	if tui.sess.Parked == nil {
+		t.Error("Parked = nil, want the parked call")
+	}
+	_ = tui.writer.Close()
+	_ = tui.lock.Release()
+}
+
+// TestHeadlessRefusalsExitCode runs the real main with --prompt and checks
+// the exit code and stderr of both refusals. The model endpoint is closed,
+// so any request would fail with a different message.
+func TestHeadlessRefusalsExitCode(t *testing.T) {
+	if os.Getenv("GOHOME_TEST_RUN_MAIN") == "1" {
+		os.Args = []string{"gohome", "--prompt", "hi", "--session", "old1"}
+		main()
+		return
+	}
+	for _, c := range []struct {
+		name, want string
+		setup      func(t *testing.T, home, cwd string)
+	}{
+		{"locked by another process", "open in another gohome", func(t *testing.T, home, cwd string) {
+			holdLock(t, savedSession(t, home, cwd), session.LockForeground)
+		}},
+		{"parked", "waiting for approval", func(t *testing.T, home, cwd string) {
+			parkedSession(t, home, cwd)
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			userHome, cwd := t.TempDir(), t.TempDir()
+			writeGlobalSettings(t, userHome, testSettings)
+			c.setup(t, filepath.Join(userHome, ".gohome"), cwd)
+
+			cmd := exec.Command(os.Args[0], "-test.run=^TestHeadlessRefusalsExitCode$")
+			cmd.Dir = cwd
+			cmd.Env = []string{"GOHOME_TEST_RUN_MAIN=1", "HOME=" + userHome, "USERPROFILE=" + userHome}
+			var stderr bytes.Buffer
+			cmd.Stderr = &stderr
+			err := cmd.Run()
+			var ee *exec.ExitError
+			if !errors.As(err, &ee) || ee.ExitCode() != exitError {
+				t.Fatalf("err = %v, want exit code %d\n%s", err, exitError, stderr.String())
+			}
+			out := stderr.String()
+			if !strings.Contains(out, "gohome: ") || !strings.Contains(out, c.want) {
+				t.Errorf("stderr = %q, want it to contain %q", out, c.want)
+			}
+			if strings.Contains(out, "resuming session") {
+				t.Errorf("stderr = %q, want no resume line", out)
+			}
+		})
 	}
 }

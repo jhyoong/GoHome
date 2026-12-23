@@ -1307,12 +1307,14 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_question[&quot;question tool: registered only with the ask policy; writes question_request and waits for question_response #40;answers, or deny_stop#41;. Answers that do not fit get a warning; user_message lines queue&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.AskUser&lt;/small&gt;&quot;]
   hl_image_flag[&quot;--image: needs --prompt #40;not --prompt -#41;; each file checked and prepared #40;decoded once#41; before any session or request; bad image exits 2&lt;br/&gt;&lt;small&gt;cmd/gohome.checkImageFlags&lt;/small&gt;&quot;]
   hl_image_jsonl[&quot;user_message images field: each file checked and prepared #40;decoded once#41;; a bad one skips the message with a warning&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.userInput&lt;/small&gt;&quot;]
+  hl_parked[&quot;Resumed session is parked at a tool call: refuse before the file is opened for writing; exit 1 #40;open it in the TUI#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.openSaved&lt;/small&gt;&quot;]
   hl_exit[&quot;Exit code: interrupted, error, some calls refused, or ok&lt;br/&gt;&lt;small&gt;cmd/gohome.headlessExitCode&lt;/small&gt;&quot;]
   st_split__from[&quot;Startup: --prompt set? -#gt;&quot;]
   click st_split__from &quot;#area-startup&quot;
   class st_split__from ext
   st_split__from --&gt;|yes: headless| hl_run
   hl_run --&gt; hl_mode
+  hl_run --&gt;|parked session| hl_parked
   hl_mode --&gt;|yes| hl_jsonl
   hl_mode --&gt;|no| hl_single
   hl_single --&gt;|--image| hl_image_flag
