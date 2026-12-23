@@ -308,7 +308,7 @@ func TestBackgroundMenu_ApprovalArrivesWhileOpen(t *testing.T) {
 		if !strings.Contains(out, "Send this session") || strings.Contains(out, "Allow once") {
 			t.Errorf("the menu is not on the screen:\n%s", out)
 		}
-		if !strings.Contains(out, "! 1 tool call(s) waiting for approval") {
+		if !strings.Contains(out, "! 1 tool call(s) waiting for you") {
 			t.Errorf("the screen does not say that a call waits:\n%s", out)
 		}
 		cmd := update(m, c.key)
@@ -418,7 +418,7 @@ func TestBackgroundMenu_SeveralHeldPrompts(t *testing.T) {
 	m.Update(ctrlZ)
 	first := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "one"})
 	second := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "two"})
-	if out := StripAnsi(m.View().Content); !strings.Contains(out, "! 2 tool call(s) waiting for approval") {
+	if out := StripAnsi(m.View().Content); !strings.Contains(out, "! 2 tool call(s) waiting for you") {
 		t.Errorf("the screen does not say that two calls wait:\n%s", out)
 	}
 	m.Update(escKey)

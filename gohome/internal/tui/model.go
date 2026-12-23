@@ -217,10 +217,10 @@ type Model struct {
 	viewer *viewer
 
 	// guardNextPrompt is set from the start of a parked run until its first
-	// approval prompt, which then calls guardPrompts: the key that opened the
+	// prompt, which then calls guardPrompts: the key that opened the
 	// session, or one typed for the viewer, can still arrive.
 	guardNextPrompt bool
-	// promptsDeafUntil is the time until which approval prompts drop all
+	// promptsDeafUntil is the time until which prompts drop all
 	// input but Ctrl+C (guardPrompts).
 	promptsDeafUntil time.Time
 

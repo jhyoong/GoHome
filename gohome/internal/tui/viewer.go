@@ -373,7 +373,7 @@ func (m *Model) renderViewer() string {
 		last = []string{joinParts(w, "  ", viewerTypeHint, "q: quit")}
 	case ViewerParked:
 		info = nil
-		last = []string{cutLine("Waiting for your approval: "+v.status.ParkedCall, w), "Taking over..."}
+		last = []string{cutLine("Waiting for you: "+v.status.ParkedCall, w), "Taking over..."}
 	case ViewerFinished:
 		last = []string{"The run finished. Taking over..."}
 	case ViewerLost:

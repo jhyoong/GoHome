@@ -247,7 +247,7 @@ func (a *app) openSaved(path string, silent, headless bool, stderr io.Writer) er
 	}
 	if headless && sess.Parked != nil {
 		lock.ReleaseOrLog()
-		return fmt.Errorf("session %s has a tool call waiting for approval; open it in the TUI (gohome --session %[1]s)", sess.ID)
+		return fmt.Errorf("session %s has a tool call waiting for you; open it in the TUI (gohome --session %[1]s)", sess.ID)
 	}
 	if !silent {
 		_, _ = fmt.Fprintf(stderr, "gohome: resuming session %s (%s)\n", sess.ID, path)

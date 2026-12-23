@@ -184,7 +184,7 @@ func subagentStats(info subagentInfo, drop int) []string {
 	case stateStopped:
 		stats = append(stats, "you denied a call")
 	case stateParked:
-		stats = append(stats, "waiting for your approval")
+		stats = append(stats, "waiting for you")
 	}
 	return stats
 }

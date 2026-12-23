@@ -41,7 +41,7 @@ func TestRenderSubagentLine(t *testing.T) {
 		{"cancelled unknown elapsed", subagentInfo{State: stateCancelled, Task: "Look around", Tools: 2},
 			[]string{"■ subagent  Look around  cancelled · 2 tools"}},
 		{"parked", subagentInfo{State: stateParked, Task: "Refactor the config loader", Tools: 3, Elapsed: 20 * time.Second},
-			[]string{"○ subagent  Refactor the config loader  parked · 3 tools · 20.0s · waiting for your approval"}},
+			[]string{"○ subagent  Refactor the config loader  parked · 3 tools · 20.0s · waiting for you"}},
 		{"skipped", subagentInfo{State: stateSkipped, Reason: "steered before it started", Task: "Update the README"},
 			[]string{"– subagent  Update the README  skipped · steered before it started"}},
 		{"skipped no reason", subagentInfo{State: stateSkipped, Task: "Update the README"},

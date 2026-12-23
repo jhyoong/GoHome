@@ -113,8 +113,8 @@ func (b *BackgroundMenu) choose(i int) tea.Cmd {
 }
 
 // openBackgroundMenu is Ctrl+Z and /background. The menu opens only over the
-// plain session view with a run going. While it is open, approval requests are
-// held back (handleApprovalReq): its keys would allow a call in the prompt.
+// plain session view with a run going. While it is open, approvals and questions
+// are held back (showPrompt): its keys would answer the prompt.
 func (m *Model) openBackgroundMenu() {
 	if m.slashCB.Background == nil {
 		m.statusMsg = "/background: not configured"
@@ -136,7 +136,7 @@ func (m *Model) backgroundMenuOpen() bool {
 	return ok
 }
 
-// closeBackgroundMenu goes back to the session and shows the approval prompt
+// closeBackgroundMenu goes back to the session and shows the prompt
 // that was held back, if any. A key for the menu can be repeated, so for a
 // moment no prompt takes input, also not one that arrives after this.
 func (m *Model) closeBackgroundMenu() {

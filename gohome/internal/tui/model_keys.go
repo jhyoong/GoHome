@@ -335,6 +335,9 @@ func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
 		return cmd
 	}
 	if m.activeQuestion != nil {
+		if m.promptsDeaf() {
+			return nil
+		}
 		return m.activeQuestion.handlePaste(msg)
 	}
 	if m.activeModal != nil {

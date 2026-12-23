@@ -80,7 +80,7 @@ tmux must not be a requirement. Today `docs/TODO` item 3 asks for this.
 - Headless policies are in `headless/policy.go`. In every policy, a refusal becomes a tool error and the run continues. `auto` refuses on classifier rejection or failure.
 - Shell child processes run in their own session (`tools/shell_unix.go`, `Setsid`), so the terminal's SIGHUP doesn't reach them.
 - The session writer queues events on a 64-slot channel (`session/writer.go`) and opens the file with `O_APPEND`. Nothing marks a session as open by a process.
-- ADR-014 removed a daemon and says not to add a daemon or client/server split without a new ADR. This design keeps one process per session. The viewer is a second gohome that only reads the file and sends one signal, so it isn't a client/server split. Record this in a new ADR (ADR-030) all the same.
+- ADR-014 removed a daemon and says not to add a daemon or client/server split without a new ADR. This design keeps one process per session. The viewer is a second gohome that only reads the file and sends one signal, so it isn't a client/server split. Record this in a new ADR (ADR-031) all the same.
 
 ## Design
 
@@ -168,7 +168,7 @@ As described under "Decided with the user". Linux only, shown once per process, 
 
 ## Docs and tests
 
-- New ADR-030 (background runs, parking, the viewer, why this is not a client/server split under ADR-014). Update ADR-014's consequences ("there is no reconnecting to a running session") to point at it.
+- New ADR-031 (background runs, parking, the viewer, why this is not a client/server split under ADR-014). Update ADR-014's consequences ("there is no reconnecting to a running session") to point at it.
 - README: Ctrl+Z, `/background`, the viewer, `--session` to watch, logind and Windows notes.
 - Help overlay and the slash command list: Ctrl+Z and `/background`.
 - `docs/design/flowchart.html`: new nodes for SIGHUP, the detach menu, background approval policies, parking, resuming a parked call, the viewer and takeover. Regenerate (CI checks it).

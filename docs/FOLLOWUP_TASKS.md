@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 86).
+Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 88).
 
 The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. The items fixed on branch fix/followup-tasks (#96) were removed on 2026-12-12; line numbers now refer to that branch after its last merge (c64b9fa plus the final fix wave). Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
 
@@ -59,36 +59,36 @@ Items 66 and 69 to 72 (all of the "Agent and subagents" section at the time) wer
 
 ## Background runs
 
-Added with ADR-030 on branch feat/background-runs (2026-12-23).
+Added with ADR-031 on branch feat/background-runs (2026-12-23).
 
-76. **Windows background runs.** Ctrl+Z and `/background` show a notice, and a closed console ends gohome as before (`backgroundSupported`, `cmd/gohome/background.go:22`; `signals_windows.go`, `stdio_windows.go`). The session lock already works there (`session/lock_windows.go`). To do:
+78. **Windows background runs.** Ctrl+Z and `/background` show a notice, and a closed console ends gohome as before (`backgroundSupported`, `cmd/gohome/background.go:22`; `signals_windows.go`, `stdio_windows.go`). The session lock already works there (`session/lock_windows.go`). To do:
     - Try `FreeConsole` for a planned detach, so the process lets go of its console and the run goes on.
     - Test whether the Windows OpenSSH server kills the process tree when the connection drops. If it does, a lost connection cannot park the run.
     - Handle the console close event as a clean stop (Windows gives about 5 seconds before it kills the process), so the session file is complete.
 
-77. **Small background run follow-ups.** Found in the reviews of branch feat/background-runs.
+79. **Small background run follow-ups.** Found in the reviews of branch feat/background-runs.
     - A message typed into the view of a running subagent that the subagent never reads is lost when the session is in the background. `nextBackgroundInput` returns only the main steer (`tui/background.go:93`), and the child steer channel is not read. In the TUI the message goes back to the editor.
     - A wrong cached sudo password is used again for later sudo calls in the background. `decideBackground` keeps the password it was given (`tui/background.go:77`). The TUI drops it after a rejection (`tui/model_agent.go:196`).
     - The approval prompt does not say when it ignores keys: in the first second at a parked call that is shown again, and after the Ctrl+Z menu (`guardPrompts`, `tui/model_approval.go:19`). A user who presses a key at once sees nothing happen.
     - A message sent at the same moment as the detach can be lost. There is a very short window between the Model returning the send command (`sendInputCmd`, `tui/model_agent.go:570`) and Bubble Tea starting it. `Handover` covers a lost terminal, but the menu path (`pickBackground`, `tui/background_menu.go:155`) takes only the queued messages.
 
-Items 78 to 85 are from the review of the whole branch.
+Items 80 to 87 are from the review of the whole branch.
 
-78. **No "not now" at a parked prompt that is shown again.** Ctrl+C answers the open prompt with a deny (`handleCtrlC`, `tui/model_keys.go:45`), so quitting there refuses the call. Only a closed terminal parks it again. Quitting at such a prompt could park the call again instead.
+80. **No "not now" at a parked prompt that is shown again.** Ctrl+C answers the open prompt with a deny (`handleCtrlC`, `tui/model_keys.go:45`), so quitting there refuses the call. Only a closed terminal parks it again. Quitting at such a prompt could park the call again instead.
 
-79. **Stop could signal a wrong process when `~/.gohome` is shared between containers or hosts.** The viewer sends SIGINT to the pid in the lock file (`runWatch.stop`, `cmd/gohome/viewer.go:125`). `LockInfo` (`session/lock.go:24`) has no host name and no process start time, so the viewer cannot tell that the pid belongs to another container or host, where the same number can be another process.
+81. **Stop could signal a wrong process when `~/.gohome` is shared between containers or hosts.** The viewer sends SIGINT to the pid in the lock file (`runWatch.stop`, `cmd/gohome/viewer.go:125`). `LockInfo` (`session/lock.go:24`) has no host name and no process start time, so the viewer cannot tell that the pid belongs to another container or host, where the same number can be another process.
 
-80. **gohome does not start where file locks are not supported.** On such a file system the lock call fails with ENOLCK or ENOTSUP, `lockSession` passes the error on (`cmd/gohome/sessions.go:62`), and gohome exits with `cannot lock the session` (`openNew`, `cmd/gohome/app.go:261`). Decide between a clear message that names the cause and running without a lock.
+82. **gohome does not start where file locks are not supported.** On such a file system the lock call fails with ENOLCK or ENOTSUP, `lockSession` passes the error on (`cmd/gohome/sessions.go:62`), and gohome exits with `cannot lock the session` (`openNew`, `cmd/gohome/app.go:261`). Decide between a clear message that names the cause and running without a lock.
 
-81. **`--resume` fails when another idle gohome is open in the folder.** The blank session of the other process is the newest one, `findSaved` picks it (`cmd/gohome/app.go:291`), and its lock is held in the foreground. The error says to use `--session <id>`. Consider skipping sessions that are held in the foreground.
+83. **`--resume` fails when another idle gohome is open in the folder.** The blank session of the other process is the newest one, `findSaved` picks it (`cmd/gohome/app.go:291`), and its lock is held in the foreground. The error says to use `--session <id>`. Consider skipping sessions that are held in the foreground.
 
-82. **A panic in the background leaves no trace.** `redirectStdio` points stderr at the null device (`cmd/gohome/stdio_unix.go:15`), so the Go runtime prints the panic and the stack trace to nowhere. Point fd 2 at the log file instead.
+84. **A panic in the background leaves no trace.** `redirectStdio` points stderr at the null device (`cmd/gohome/stdio_unix.go:15`), so the Go runtime prints the panic and the stack trace to nowhere. Point fd 2 at the log file instead.
 
-83. **Refusal texts say "headless" in a background run.** The deny, auto and yolo policies use `headless.Decide`, whose messages name the headless policy, headless runs and `GOHOME_SUDO_PASSWORD` (`headless/policy.go:45-54`). The model, and the user who reads the session later, get the wrong reason.
+85. **Refusal texts say "headless" in a background run.** The deny, auto and yolo policies use `headless.Decide`, whose messages name the headless policy, headless runs and `GOHOME_SUDO_PASSWORD` (`headless/policy.go:45-54`). The model, and the user who reads the session later, get the wrong reason.
 
-84. **A subagent left parked after its parent moved on shows its open call as "running" in the read-only view.** `historyToTimeline` gives a call with no result the status `pending` (`tui/history_convert.go`), and the chat draws that as `running` (`tui/chat.go:512`). Nothing runs there.
+86. **A subagent left parked after its parent moved on shows its open call as "running" in the read-only view.** `historyToTimeline` gives a call with no result the status `pending` (`tui/history_convert.go`), and the chat draws that as `running` (`tui/chat.go:512`). Nothing runs there.
 
-85. **Small test gaps in background runs.**
+87. **Small test gaps in background runs.**
     - No test for a parked subagent whose session file exists but does not load. `TestResumeParked_ChildCannotResume` covers a missing file and a child that is no longer parked (`agent/park_test.go:561`).
     - `TestTryLock_SucceedsWhileProbed` depends on timing: it passes without a retry when no probe holds the lock at that moment (`session/lock_test.go:166`).
 

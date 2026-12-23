@@ -195,49 +195,67 @@ func (f *Frontend) RequestApproval(ctx context.Context, req guard.ApprovalReques
 	return f.awaitDecision(ctx, req, reply)
 }
 
-// awaitDecision waits for the answer to a prompt. When the frontend is
-// detached first, a cancelled run and then an answer already given still
-// count; otherwise the background policy decides.
+// awaitDecision waits for the answer to an approval prompt. When the frontend
+// is detached first, the background policy decides.
 func (f *Frontend) awaitDecision(ctx context.Context, req guard.ApprovalRequest, reply <-chan guard.ApprovalDecision) (guard.ApprovalDecision, error) {
-	select {
-	case dec := <-reply:
+	dec, ok, err := awaitReply(ctx, f.detached, reply)
+	switch {
+	case err != nil:
+		return guard.ApprovalDecision{Outcome: guard.Deny}, err
+	case ok:
 		return dec, nil
+	}
+	return f.decideBackground(req)
+}
+
+// awaitReply waits for the answer to a prompt. When the frontend is detached
+// first, a cancelled run and then an answer already given still count;
+// otherwise ok is false and nobody will answer.
+func awaitReply[T any](ctx context.Context, detached <-chan struct{}, reply <-chan T) (r T, ok bool, err error) {
+	select {
+	case r = <-reply:
+		return r, true, nil
 	case <-ctx.Done():
-		return guard.ApprovalDecision{Outcome: guard.Deny}, ctx.Err()
-	case <-f.detached:
+		return r, false, ctx.Err()
+	case <-detached:
 	}
 	if err := ctx.Err(); err != nil {
-		return guard.ApprovalDecision{Outcome: guard.Deny}, err
+		return r, false, err
 	}
 	select {
-	case dec := <-reply:
-		return dec, nil
+	case r = <-reply:
+		return r, true, nil
 	default:
-		return f.decideBackground(req)
+		return r, false, nil
 	}
 }
 
 // AskUser implements tools.Asker. It shows the questions and blocks until the
-// user answers or dismisses them (tools.ErrStopRun), or ctx is cancelled.
+// user answers or dismisses them (tools.ErrStopRun), ctx is cancelled or the
+// frontend is detached. After Detach the background policy decides.
 func (f *Frontend) AskUser(ctx context.Context, req tools.QuestionRequest) ([]tools.Answer, error) {
-	if f.prog == nil {
-		return nil, fmt.Errorf("tui: no program wired")
-	}
 	// A cancelled run must not show a prompt nobody will wait for.
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if f.isDetached() {
+		return nil, f.decideQuestion()
+	}
+	if f.prog == nil {
+		return nil, fmt.Errorf("tui: no program wired")
+	}
 	reply := make(chan QuestionReply, 1)
 	f.send(QuestionReqMsg{Req: req, Reply: reply})
-	select {
-	case r := <-reply:
-		if r.Stop {
-			return nil, tools.ErrStopRun
-		}
-		return r.Answers, nil
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	r, ok, err := awaitReply(ctx, f.detached, reply)
+	switch {
+	case err != nil:
+		return nil, err
+	case !ok:
+		return nil, f.decideQuestion()
+	case r.Stop:
+		return nil, tools.ErrStopRun
 	}
+	return r.Answers, nil
 }
 
 // AwaitUserInput implements agent.Frontend. It blocks until the user submits

@@ -217,9 +217,14 @@ func sseText(text string) string {
 // sseShell is a reply with one shell call of the given ID.
 func sseShell(id, command string) string {
 	args, _ := json.Marshal(map[string]string{"command": command})
+	return sseCall(id, "shell", string(args))
+}
+
+// sseCall is a reply with one call of a tool. args is the JSON input.
+func sseCall(id, tool, args string) string {
 	call, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"index": 0, "delta": map[string]any{
 		"tool_calls": []any{map[string]any{"index": 0, "id": id, "type": "function",
-			"function": map[string]string{"name": "shell", "arguments": string(args)}}},
+			"function": map[string]string{"name": tool, "arguments": args}}},
 	}}}})
 	return "data: " + string(call) + "\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n"
 }
@@ -487,7 +492,7 @@ func (w *ptyWorld) startHeldCall(t *testing.T) *ptyProc {
 	p.tty.write(t, "\x1a")
 	p.waitText(t, "Send this session to the background")
 	w.model.answer(t, w.shellCall())
-	p.waitText(t, "1 tool call(s) waiting for approval")
+	p.waitText(t, "1 tool call(s) waiting for you")
 	return p
 }
 
@@ -624,6 +629,35 @@ func TestPTY(t *testing.T) {
 		p.tty.close()
 		p.waitExit(t)
 		w.requireParked(t)
+	})
+
+	// So does an open question. It is asked again on resume, where an early key
+	// does not answer it.
+	t.Run("hangup at an open question parks, then resume", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		p := w.startRun(t)
+		w.model.answer(t, sseCall("t1", "question", `{"questions":[{"label":"Database","question":"Which one?","options":[{"label":"sqlite-pick"},{"label":"postgres-pick"}]}]}`))
+		p.waitText(t, "Type your own answer")
+		p.tty.close()
+		p.waitExit(t)
+		w.requireParked(t)
+
+		p = w.start(t, "--session", w.session(t).ID)
+		p.waitText(t, "Type your own answer")
+		p.tty.write(t, "1")
+		time.Sleep(1200 * time.Millisecond)
+		if n := len(w.model.requests()); n != 1 {
+			t.Fatalf("an early key answered the question: %d model requests, want 1", n)
+		}
+		p.tty.write(t, "2")
+		p.waitRequests(t, 2)
+		if req := w.model.requests()[1]; !strings.Contains(req, "Database: postgres-pick") {
+			t.Errorf("request 2 = %s, want the answer", req)
+		}
+		w.model.answer(t, sseText("all-finished"))
+		p.quit(t, "all-finished")
+		w.requireEnd(t, "user_quit")
 	})
 
 	// Messages sent before the terminal went away are delivered.

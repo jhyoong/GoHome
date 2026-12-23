@@ -147,7 +147,7 @@ func (a *Agent) dispatchParkedChild(ctx context.Context, parent *session.Session
 // on, the result is an error that says so, so the parent can go on.
 func (a *Agent) resumeParkedChild(ctx context.Context, parent *session.Session, block common.Block, childID string) (string, bool, error) {
 	failed := func(err error, hint string) (string, bool, error) {
-		return fmt.Sprintf("Subagent %s could not carry on from the call that waited for approval: %v.%s", childID, err, hint), true, nil
+		return fmt.Sprintf("Subagent %s could not carry on from the call that waited for the user: %v.%s", childID, err, hint), true, nil
 	}
 	child, path, err := a.loadChild(parent, childID)
 	if err != nil {

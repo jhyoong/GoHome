@@ -409,7 +409,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Works the same on all platforms.
 - Closing the TUI ends the agent. There is no reconnecting to a running session; `--resume` replays the session file instead.
 - Do not add a daemon or client/server split again without a new ADR that answers the problems above.
-- Changed 2026-12-23: a run can go on after its terminal is gone, and another gohome can watch it and take it over. This is one process with one writer, with no socket (ADR-030).
+- Changed 2026-12-23: a run can go on after its terminal is gone, and another gohome can watch it and take it over. This is one process with one writer, with no socket (ADR-031).
 
 ## ADR-015: Sudo authenticates first on fd 3, then runs the command unchanged
 
@@ -677,7 +677,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - A queued swap stores the `SwapTarget` and opens its file only when it is applied.
 - A second lock, `swapMu`, is held for a whole swap (`Swap`, `DrainPending`) and by `MarkBusy`, so a swap that started while the agent was idle finishes before a run starts. Lock order: `swapMu`, then `s.mu`. Readers take only `s.mu`.
 - Changed 2026-12-19 (follow-up 71, PR #101): a swap applied at once clears any older queued swap, so the older one is not applied on top of it. `Run` and `CompactNow` mark the agent idle before they send `RunDone`, so a TUI swap, which the TUI allows only after `RunDone`, is never queued. Design: `docs/reviews/2026-12-19-queued-swap-design.md`.
-- Changed 2026-12-23 (ADR-030): `SwapTarget` also carries `Lock`, the session lock of `Path`. `SessionState` holds the lock next to the writer. A swap takes it over in every case: it is released with the old writer after a successful swap, and at once when the swap fails or a newer swap replaces a queued one.
+- Changed 2026-12-23 (ADR-031): `SwapTarget` also carries `Lock`, the session lock of `Path`. `SessionState` holds the lock next to the writer. A swap takes it over in every case: it is released with the old writer after a successful swap, and at once when the swap fails or a newer swap replaces a queued one.
 
 ### Consequences
 
@@ -890,7 +890,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 ---
 
-## ADR-030: Background runs park at approvals, and a viewer takes over
+## ADR-031: Background runs park at approvals, and a viewer takes over
 
 - Date: 2026-12-23
 - Status: Implemented (branch `feat/background-runs`)
@@ -912,6 +912,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - **Hangup:** after the TUI program has ended, a SIGHUP, or a lost terminal, with a run active sends the session to the background. The policy is `park`, or `yolo` when yolo mode is on. Nobody can answer a prompt, so yolo means the user already agreed. With no run active, gohome shuts down as usual. A SIGINT or SIGTERM never goes to the background.
 - **Ctrl+Z and `/background`:** a menu opens over the plain session view, with a run active. The policies: park, carry on with deny, carry on with auto, carry on with yolo, or back. Deny is greyed out while yolo or auto is on. The deny, auto and yolo policies decide as the headless policies do (`headless.Decide`), so the TUI and headless mode share the rules. Writes to config or skill folders and a missing sudo password are refused under them. A cached sudo password is used by the background run, also under park: a call that is already allowed and only needs the password runs.
 - **Approvals while the menu is open:** the menu opens only during a run, which is when approval requests arrive, and its keys mean something else in the prompt: `1` or Enter is Park in the menu and allow in the prompt. So a request that arrives while the menu is open is held back, and a line above the chat says that a tool call is waiting. A picked policy leaves it unanswered, and the policy decides it. Going back to the session, or a detach that fails, shows the prompt. Ctrl+C cancels the run, denies the held requests and closes the menu. The end of the run drops them. For one second after the menu closes no prompt takes an answer, and the same after Ctrl+Z at an open prompt, where the menu does not open: the next key can be meant for the menu.
+- **Questions (ADR-030):** a `question` call that nobody can answer follows the same policies. Under park the run parks at the call (`tools.ErrParked`), also in a subagent, and the question is asked again on resume. Under deny, auto and yolo it gets no answer, and the model is told to use its own judgement: these policies mean that the run carries on. A question is held back while the menu is open, and drops early input, as an approval prompt does. An answer given before the detach still counts.
 - **Auto mode and park:** if the guard is in auto mode when the session parks, the classifier still runs. A rejection or a classifier failure reaches the frontend, which parks.
 - **No screen:** the frontend is detached (`Frontend.Detach`) without cancelling the agent. After the program has ended, stdio goes to the null device, and the old terminal is free. SIGHUP and SIGTSTP are caught and dropped, not ignored, because child processes would inherit an ignored signal. SIGINT and SIGTERM still cancel the run in the usual way, then gohome exits.
 - **Cancel wins:** a cancel that arrives while a call parks ends the run as a cancel, and the call gets the cancel result.

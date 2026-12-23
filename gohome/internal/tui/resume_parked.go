@@ -7,7 +7,7 @@ import (
 
 // parkNeedsModelMsg is the status shown when a message or /compact is refused
 // because the parked run could not start yet.
-const parkNeedsModelMsg = "A tool call waits for your approval first. Set up a model with /config, then pick it with /model."
+const parkNeedsModelMsg = "A tool call waits for you first. Set up a model with /config, then pick it with /model."
 
 // startParkedRun starts the run that carries on from the parked call, when
 // there is one that has not started yet. It is a run like any other, so the

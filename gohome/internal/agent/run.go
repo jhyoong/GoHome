@@ -505,8 +505,8 @@ func (a *Agent) deliverSteer(sess *session.Session, text string) {
 // tools.ErrStopRun (a dismissed question), signalling that Run should
 // skip the remaining calls of the message and return it. A refused call
 // emits EventToolRefused and lets the run continue. parked is non-nil when the
-// call, or a call of its subagent, waits for the user's approval: there is no
-// result then, and Run ends.
+// call, or a call of its subagent, waits for the user: there is no result then,
+// and Run ends.
 func (a *Agent) dispatchTool(
 	ctx context.Context,
 	sess *session.Session,
@@ -574,8 +574,8 @@ func (a *Agent) dispatchTool(
 }
 
 // executeCall runs execute for the allowed call block, tells the frontend that
-// it started, and times it. parked is non-nil when a subagent of the call
-// parked: there is no result then.
+// it started, and times it. parked is non-nil when the call, or a call of its
+// subagent, waits for the user: there is no result then.
 func (a *Agent) executeCall(sess *session.Session, block common.Block, execute func() (tools.Result, error)) (res tools.Result, elapsed time.Duration, parked *ParkedError) {
 	a.emit(sess.ID, Event{
 		Kind:       EventToolStarted,
@@ -590,6 +590,9 @@ func (a *Agent) executeCall(sess *session.Session, block common.Block, execute f
 	var child *ParkedError
 	if errors.As(err, &child) {
 		return tools.Result{}, elapsed, &ParkedError{ToolUseID: block.ToolUseID, ChildID: child.ChildID}
+	}
+	if errors.Is(err, tools.ErrParked) {
+		return tools.Result{}, elapsed, &ParkedError{ToolUseID: block.ToolUseID}
 	}
 	if err != nil {
 		slog.Debug("tool execution error", "tool", block.ToolName, "err", err)

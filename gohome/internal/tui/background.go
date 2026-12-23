@@ -8,10 +8,12 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/headless"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 // BackgroundPolicy says what happens to a tool call that needs approval in a
-// background run.
+// background run. A question parks under BackgroundPark, and gets no answer
+// under the others.
 type BackgroundPolicy string
 
 const (
@@ -32,12 +34,12 @@ type background struct {
 	policy       BackgroundPolicy
 	sudoPassword string
 	queued       []agent.UserInput
-	parked       bool // an approval was parked; a cancel can still end the run instead
+	parked       bool // a call was parked; a cancel can still end the run instead
 }
 
 // Detach puts the frontend in background mode: no screen. Nothing more is
-// sent to the program, p decides approvals, an open prompt included, and
-// AwaitUserInput returns a steer the run did not read, the inputs in queued in
+// sent to the program, p decides approvals and questions, an open prompt
+// included, and AwaitUserInput returns a steer the run did not read, the inputs in queued in
 // order, then ErrBackgroundDone. sudoPassword is the password the user already
 // gave, or "". Only the first call counts.
 //
@@ -86,6 +88,19 @@ func (f *Frontend) decideBackground(req guard.ApprovalRequest) (guard.ApprovalDe
 	}
 	f.bg.parked = true
 	return guard.ApprovalDecision{}, guard.ErrParked
+}
+
+// decideQuestion settles a question in background mode: park waits for the user
+// (tools.ErrParked). Under the other policies the run goes on without an
+// answer, and the model uses its own judgement.
+func (f *Frontend) decideQuestion() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.bg.policy != BackgroundPark {
+		return nil
+	}
+	f.bg.parked = true
+	return tools.ErrParked
 }
 
 // nextBackgroundInput is AwaitUserInput in background mode. It never blocks.

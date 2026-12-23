@@ -501,14 +501,14 @@ The notice text: `Logging out will end gohome, even in the background (logind Ki
 - Modify: `docs/ADR.md`, `README.md`, `docs/MANUAL_TESTING.md`, `docs/FOLLOWUP_TASKS.md`, `docs/TODO`, `AGENTS.md` (package roles: `session` lock, `cmd/gohome` background.go and viewer.go)
 - Regenerate: `docs/design/gallery.html`, `docs/design/flowchart.html`
 
-- [ ] **Step 1: ADR-030** "Background runs park at approvals, and a viewer takes over". Cover:
+- [ ] **Step 1: ADR-031** "Background runs park at approvals, and a viewer takes over". Cover:
   - Context (SIGHUP kills gohome; tmux isn't required).
   - Decision: the lock file with an OS lock; the `parked` event and load rule; SIGHUP means park, or yolo when yolo is on; the Ctrl+Z menu policies, with deny greyed out under yolo or auto; queued messages dropped on park; the viewer is read-only and gets control only on park or finish, plus a stop via SIGINT; headless refuses locked and parked sessions.
   - Why this isn't the client/server split ADR-014 rejects: one writer, no socket, the file and one signal.
   - Consequences: the shell prompt doesn't come back; no Windows support; logind.
-  Add a line to ADR-014's consequences pointing to ADR-030.
+  Add a line to ADR-014's consequences pointing to ADR-031.
 - [ ] **Step 2: README:** Ctrl+Z, `/background`, the policies, watching with `--resume` or `--session`, the stop and quit keys, the logind workaround, and that Windows isn't supported yet.
 - [ ] **Step 3: MANUAL_TESTING:** an SSH disconnect on Linux and macOS (parks); Ctrl+Z with each policy; the viewer stop; take-over after a park and after a finish; a parked subagent; a `lost` state after `kill -9`.
-- [ ] **Step 4: FOLLOWUP_TASKS:** Windows background runs (`FreeConsole` for a planned detach; test whether Windows OpenSSH kills the process tree; handle the console close event as a clean stop). Mark `docs/TODO` item 3 as done, with a pointer to ADR-030.
+- [ ] **Step 4: FOLLOWUP_TASKS:** Windows background runs (`FreeConsole` for a planned detach; test whether Windows OpenSSH kills the process tree; handle the console close event as a clean stop). Mark `docs/TODO` item 3 as done, with a pointer to ADR-031.
 - [ ] **Step 5: Regenerate** with `go test ./gohome/internal/tui/ -run 'TestGallery|TestFlowchart' -gallery -flowchart`, then run `go test ./gohome/...`, `go vet ./gohome/...` and `golangci-lint run ./gohome/...`. Expected: all clean.
-- [ ] **Step 6: Commit** `docs: ADR-030 background runs, README, manual tests, follow-ups`.
+- [ ] **Step 6: Commit** `docs: ADR-031 background runs, README, manual tests, follow-ups`.

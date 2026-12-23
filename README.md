@@ -545,7 +545,7 @@ The model can ask you 1 to 4 questions during a run with the `question` tool, an
 
 With several questions, you review your answers before they are sent. You can leave a question without an answer; the model is then told to use its own judgement.
 
-Questions need no approval, and `/yolo` and auto mode do not answer them. Answers are saved in the session file, so do not type secrets.
+Questions need no approval, and `/yolo` and auto mode do not answer them. For a question in a background run, see [Background runs](#background-runs). Answers are saved in the session file, so do not type secrets.
 
 ### Whitelist file format
 
@@ -715,9 +715,11 @@ A run can go on after its terminal goes away, and you can come back to it from a
 | Carry on, auto | The auto mode classifier decides. Calls it rejects, and classifier failures, are refused |
 | Carry on, yolo | Every call is allowed, except writes to gohome config files or skill folders and `sudo` with no known password, which are refused. The denylist still applies |
 
+A question from the model (see [Questions from the model](#questions-from-the-model)) also needs you. With Park, the run stops at the question, and it shows again when you open the session. With the carry-on policies nobody answers it: the model is told to use its own judgement. An answer you gave before you left still counts.
+
 The carry-on policies decide as the headless policies do. Writes to gohome config files or skill folders, and `sudo` calls that need a password gohome does not have, are refused. A sudo password you already gave and cached is used.
 
-While the menu is open, a tool call that needs approval waits, and a line above the chat says so. Its prompt shows when you go back to the session. If you pick a policy, the policy decides the call.
+While the menu is open, a tool call that needs approval or asks a question waits, and a line above the chat says so. Its prompt shows when you go back to the session. If you pick a policy, the policy decides the call.
 
 Unlike `Ctrl+Z` in a shell, this does not suspend gohome, and the shell prompt does not come back. gohome prints its pid, the policy, how to stop the run and the command to watch it, and keeps running without a screen until the run ends or parks. It is safe to close the terminal. In the old terminal, `Ctrl+C` stops the run cleanly, `Ctrl+\` kills it and `Ctrl+Z` does nothing.
 
@@ -740,7 +742,7 @@ When the run parks or ends, the viewer becomes a normal session in the same term
 
 **Linux logout.** With logind `KillUserProcesses=yes`, logging out ends gohome even in the background. gohome shows a notice at startup when this applies. To keep a run going after logout, run `loginctl enable-linger` once, and start gohome with `systemd-run --user --scope gohome`.
 
-**Windows.** Background runs are not supported yet. With no run active, `Ctrl+Z` and `/background` show `Nothing is running`. During a run the menu opens, and after you pick a policy gohome shows `/background: background runs are not supported on Windows yet` and the session stays in the TUI. See ADR-030 and `docs/FOLLOWUP_TASKS.md`.
+**Windows.** Background runs are not supported yet. With no run active, `Ctrl+Z` and `/background` show `Nothing is running`. During a run the menu opens, and after you pick a policy gohome shows `/background: background runs are not supported on Windows yet` and the session stays in the TUI. See ADR-031 and `docs/FOLLOWUP_TASKS.md`.
 
 ---
 

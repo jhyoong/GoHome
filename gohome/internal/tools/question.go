@@ -45,8 +45,9 @@ type QuestionRequest struct {
 }
 
 // Asker asks the user the questions of req and blocks until they are
-// answered. It returns one answer per question, or ErrStopRun when the user
-// dismissed them.
+// answered. It returns one answer per question, ErrStopRun when the user
+// dismissed them, or ErrParked when nobody can answer now. No answers and no
+// error leave the questions to the model.
 type Asker interface {
 	AskUser(ctx context.Context, req QuestionRequest) ([]Answer, error)
 }
@@ -54,6 +55,11 @@ type Asker interface {
 // ErrStopRun is returned by a tool when the user chose to stop the run. The
 // agent ends the run as after "Deny and stop" (ADR-009).
 var ErrStopRun = errors.New("the user stopped the run")
+
+// ErrParked is returned by a tool or an approval request when the call has to
+// wait for the user and nobody can answer now. The agent then ends the run at
+// this call, and a later gohome process asks again and carries on from it.
+var ErrParked = errors.New("parked: the tool call waits for the user")
 
 // QuestionTool asks the user questions and returns the answers. It is
 // registered only when there is a user to ask.
@@ -111,7 +117,8 @@ var questionSchema = json.RawMessage(`{
 func (QuestionTool) InputSchema() json.RawMessage { return questionSchema }
 
 // Execute asks the user and returns one line per question. When the user
-// stops the run, it returns the result together with ErrStopRun.
+// stops the run, it returns the result together with ErrStopRun. A question that
+// has to wait for the user returns ErrParked and no result.
 func (t QuestionTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {
 	qs, err := ParseQuestions(in)
 	if err != nil {
@@ -124,6 +131,9 @@ func (t QuestionTool) Execute(ctx context.Context, in json.RawMessage) (Result, 
 	})
 	if errors.Is(err, ErrStopRun) {
 		return Result{IsError: true, Content: "The user dismissed the questions and stopped the run."}, ErrStopRun
+	}
+	if errors.Is(err, ErrParked) {
+		return Result{}, err
 	}
 	if err != nil {
 		return Result{IsError: true, Content: "question: " + err.Error()}, nil

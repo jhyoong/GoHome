@@ -6,7 +6,7 @@
 [m    [m└[m[m [mrunning[m[m                                                                   [m
 ╭────────────────────────────────────────────────────────────────────────────╮
 │ Watching a background run  ·  parked                                       │
-│ Waiting for your approval: shell: rm -rf build/                            │
+│ Waiting for you: shell: rm -rf build/                                      │
 │ Taking over...                                                             │
 ╰────────────────────────────────────────────────────────────────────────────╯
 [m20261206-095500-a1b2 · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

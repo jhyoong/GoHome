@@ -98,7 +98,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "s: stop the run", Build: fcViewer(tui.ViewerRunning, "")}},
 		{ID: "vw_poll", Area: "startup", Label: "Viewer poll, 1 s after the last answer: read the lock, then the files. When the files or the lock changed, load all views again and keep the focus, scroll position and expanded entries. While the run goes on, an error is shown in the panel and polling goes on", Anchor: "cmd/gohome.(*runWatch).status"},
 		{ID: "vw_parked", Area: "startup", Label: "Run parked: the panel shows the call that waits for approval", Anchor: "internal/tui.(*Model).renderViewer", Covers: []string{"viewer-state:parked"},
-			Screen: &fcScreen{Marker: "Waiting for your approval: shell: rm -rf build/", Build: fcViewer(tui.ViewerParked, "")}},
+			Screen: &fcScreen{Marker: "Waiting for you: shell: rm -rf build/", Build: fcViewer(tui.ViewerParked, "")}},
 		{ID: "vw_finished", Area: "startup", Label: "Run finished, failed or cancelled", Anchor: "internal/tui.(*Model).renderViewer", Covers: []string{"viewer-state:finished"},
 			Screen: &fcScreen{Marker: "The run finished.", Build: fcViewer(tui.ViewerFinished, "")}},
 		{ID: "vw_lost", Area: "startup", Label: "Background process ended without a clean stop: resume from the session file", Anchor: "internal/tui.(*Model).renderViewer", Covers: []string{"viewer-state:lost"},

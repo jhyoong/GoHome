@@ -145,7 +145,7 @@ func TestViewer_StopConfirmCallsStop(t *testing.T) {
 
 func TestViewer_PolledStateWinsOverStopping(t *testing.T) {
 	for state, want := range map[ViewerState]string{
-		ViewerParked:   "Waiting for your approval",
+		ViewerParked:   "Waiting for you",
 		ViewerFinished: "The run finished.",
 		ViewerLost:     "ended without a clean stop",
 	} {
@@ -486,7 +486,7 @@ func TestViewer_NeverStartsARun(t *testing.T) {
 	if m.runActive() || drainSteer(m.steerCh) != "" {
 		t.Error("the viewer started a run")
 	}
-	requireView(t, m, "Waiting for your approval: shell: make", "Taking over...")
+	requireView(t, m, "Waiting for you: shell: make", "Taking over...")
 }
 
 func TestViewer_ReloadOnChange(t *testing.T) {
@@ -690,7 +690,7 @@ func TestViewer_PanelTextIsSafe(t *testing.T) {
 			t.Errorf("the panel holds %q", bad)
 		}
 	}
-	requireView(t, m, "Waiting for your approval: shell: rm [1] Allow xxx", "xx… │")
+	requireView(t, m, "Waiting for you: shell: rm [1] Allow xxx", "xx… │")
 
 	st = runningStatus(nil)
 	st.Policy = "park\n\x1b[2Jevil"

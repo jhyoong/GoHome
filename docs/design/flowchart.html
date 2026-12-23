@@ -840,6 +840,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click q_answered__from &quot;#area-tui_approval&quot;
   class q_answered__from ext
   q_answered__from --&gt;|answers| d_result
+  b_question__from[&quot;TUI approval handling: Background run, a question from the model: an answer given before the detach still counts. park: the question waits for the user. Other policies: no answer, the model uses its own judgement -#gt;&quot;]
+  click b_question__from &quot;#area-tui_approval&quot;
+  class b_question__from ext
+  b_question__from --&gt;|park| d_park
+  b_question__from --&gt;|other policies| d_result
   q_stop__from[&quot;TUI approval handling: Esc or Ctrl+C: question dismissed, the run stops #40;a second Ctrl+C quits#41; -#gt;&quot;]
   click q_stop__from &quot;#area-tui_approval&quot;
   class q_stop__from ext
@@ -1113,10 +1118,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   a_show[&quot;Prompt shown&lt;br/&gt;&lt;small&gt;internal/tui.renderApprovalOverlay&lt;/small&gt;&quot;]
   click a_show &quot;#screen-a_show&quot;
   class a_show hasScreen
-  a_held[&quot;Ctrl+Z menu open? hold the request back #40;FIFO#41;; the line above the chat says how many calls wait. A policy leaves them unanswered for the background policy; back, or a failed detach, shows the first one; Ctrl+C or the end of the run denies them&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.closeBackgroundMenu&lt;/small&gt;&quot;]
+  a_held[&quot;Ctrl+Z menu open? hold the approval or question back #40;FIFO#41;; the line above the chat says how many calls wait. A policy leaves them unanswered for the background policy; back, or a failed detach, shows the first one; Ctrl+C or the end of the run denies them&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.closeBackgroundMenu&lt;/small&gt;&quot;]
   click a_held &quot;#screen-a_held&quot;
   class a_held hasScreen
-  a_guarded[&quot;First prompt of a parked run #40;--resume, --session, /resume, take-over#41;, a prompt within one second after the Ctrl+Z menu closed, or Ctrl+Z pressed at a prompt: drop all input but Ctrl+C for one second, because a key for the screen before it can still arrive&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.showApproval&lt;/small&gt;&quot;]
+  a_guarded[&quot;First prompt of a parked run #40;--resume, --session, /resume, take-over#41;, a prompt within one second after the Ctrl+Z menu closed, or Ctrl+Z pressed at a prompt: drop all input but Ctrl+C for one second, because a key for the screen before it can still arrive&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.openPrompt&lt;/small&gt;&quot;]
   a_menu[&quot;Menu: arrows and Enter, or keys 1-5&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
   a_view[&quot;v: show the full call; PgUp/PgDown scroll it&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.scrollApprovalSummary&lt;/small&gt;&quot;]
   a_edit[&quot;e: edit the allow-always pattern #40;shell, not sudo#41;; invalid pattern keeps editing&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
@@ -1159,6 +1164,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   b_deny[&quot;deny: refuse, as in headless mode&lt;br/&gt;&lt;small&gt;internal/headless.Decide&lt;/small&gt;&quot;]
   b_auto[&quot;auto: refuse what the classifier did not allow, with the reason, as in headless mode&lt;br/&gt;&lt;small&gt;internal/headless.Decide&lt;/small&gt;&quot;]
   b_yolo[&quot;yolo: allow; config writes and sudo without a known password are refused, as in headless mode&lt;br/&gt;&lt;small&gt;internal/headless.Decide&lt;/small&gt;&quot;]
+  b_question[&quot;Background run, a question from the model: an answer given before the detach still counts. park: the question waits for the user. Other policies: no answer, the model uses its own judgement&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.decideQuestion&lt;/small&gt;&quot;]
   bg_enter__from[&quot;Startup: Enter the background: session lock to background with the policy, then the guard mode, then detach the frontend with the queued messages, joined into one. park becomes yolo in yolo mode. The run is not cancelled -#gt;&quot;]
   click bg_enter__from &quot;#area-startup&quot;
   class bg_enter__from ext
@@ -1194,6 +1200,17 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   q_answered --&gt;|answers| d_result__to
   q_answered --&gt; a_promote
   q_show --&gt;|Esc| q_stop
+  q_show --&gt;|an early key is possible| a_guarded
+  x_question__from --&gt;|Ctrl+Z menu open| a_held
+  a_held --&gt;|back, or detach failed| q_show
+  a_held --&gt;|policy picked| b_question
+  x_question__from --&gt;|background| b_question
+  q_show --&gt;|detached while open| b_question
+  d_park__to[&quot;-#gt; Tool dispatch: Nobody can answer the approval now: save a parked event for this call and end the run. This call and the later ones get no result, so a later process can carry on from here. A cancel at the same time wins: 'skipped: cancelled'&quot;]
+  click d_park__to &quot;#area-tool_dispatch&quot;
+  class d_park__to ext
+  b_question --&gt;|park| d_park__to
+  b_question --&gt;|other policies| d_result__to
   d_question_stop__to[&quot;-#gt; Tool dispatch: User dismissed the question #40;tools.ErrStopRun#41;: handled as a plain deny, the run ends after this message; in a subagent only the child stops&quot;]
   click d_question_stop__to &quot;#area-tool_dispatch&quot;
   class d_question_stop__to ext
@@ -1245,9 +1262,6 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_refuse__to &quot;#area-guard&quot;
   class g_refuse__to ext
   b_sudo --&gt;|not known, other policies| g_refuse__to
-  d_park__to[&quot;-#gt; Tool dispatch: Nobody can answer the approval now: save a parked event for this call and end the run. This call and the later ones get no result, so a later process can carry on from here. A cancel at the same time wins: 'skipped: cancelled'&quot;]
-  click d_park__to &quot;#area-tool_dispatch&quot;
-  class d_park__to ext
   b_park --&gt;|parked| d_park__to
   b_deny --&gt; g_refuse__to
   b_auto --&gt; g_refuse__to
@@ -1292,6 +1306,14 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click a_queued__to &quot;#area-tui_approval&quot;
   class a_queued__to ext
   x_question --&gt;|busy| a_queued__to
+  a_held__to[&quot;-#gt; TUI approval handling: Ctrl+Z menu open? hold the approval or question back #40;FIFO#41;; the line above the chat says how many calls wait. A policy leaves them unanswered for the background policy; back, or a failed detach, shows the first one; Ctrl+C or the end of the run denies them&quot;]
+  click a_held__to &quot;#area-tui_approval&quot;
+  class a_held__to ext
+  x_question --&gt;|Ctrl+Z menu open| a_held__to
+  b_question__to[&quot;-#gt; TUI approval handling: Background run, a question from the model: an answer given before the detach still counts. park: the question waits for the user. Other policies: no answer, the model uses its own judgement&quot;]
+  click b_question__to &quot;#area-tui_approval&quot;
+  class b_question__to ext
+  x_question --&gt;|background| b_question__to
   d_exec__from[&quot;Tool dispatch: Emit tool_started #40;spinner: Running #lt;tool#gt;: #lt;arg#gt; · #lt;elapsed#gt;#41;, then execute the tool #40;sudo password passed in the context#41; -#gt;&quot;]
   click d_exec__from &quot;#area-tool_dispatch&quot;
   class d_exec__from ext
@@ -1653,7 +1675,7 @@ Select wire format:
 <span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">running</span><span style="background:#00005f">                                                                   </span>
 ╭────────────────────────────────────────────────────────────────────────────╮
 │ Watching a background run  ·  parked                                       │
-│ Waiting for your approval: shell: rm -rf build/                            │
+│ Waiting for you: shell: rm -rf build/                                      │
 │ Taking over...                                                             │
 ╰────────────────────────────────────────────────────────────────────────────╯
 <span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
@@ -2288,9 +2310,9 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-a_held"><h2>Ctrl+Z menu open? hold the request back (FIFO); the line above the chat says how many calls wait. A policy leaves them unanswered for the background policy; back, or a failed detach, shows the first one; Ctrl+C or the end of the run denies them</h2>
+<section id="screen-a_held"><h2>Ctrl+Z menu open? hold the approval or question back (FIFO); the line above the chat says how many calls wait. A policy leaves them unanswered for the background policy; back, or a failed detach, shows the first one; Ctrl+C or the end of the run denies them</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).closeBackgroundMenu</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#f5f543">! 1 tool call(s) waiting for approval</span>
+<pre class="term" style="width:80ch"><span style="color:#f5f543">! 1 tool call(s) waiting for you</span>
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the tests</span><span style="background:#303030">                                                               </span>
 <span style="color:#11a8cd">⠋</span> Waiting for approval · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
 <span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
@@ -2659,7 +2681,7 @@ Session complete
 <section id="screen-s_parked"><h2>Child parked at a call that waits for approval: ○ parked. The parent parks on its subagent call, with the child's ID</h2>
 <p>Subagents · <code>internal/agent.ParkedError</code> · <a href="#area-subagents">back to Subagents</a></p>
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> Subagent sessions (1) 
-<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">○</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Remove the …  </span><span style="color:#808080;background:#00005f">parked · 3 tools · 2m10s · waiting for your approval</span><span style="background:#00005f"></span>
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">○</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Remove the …  </span><span style="color:#808080;background:#00005f">parked · 3 tools · 2m10s · ctx 31% · waiting for you</span><span style="background:#00005f"></span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 

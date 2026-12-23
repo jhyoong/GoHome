@@ -340,7 +340,7 @@ func TestHeadless_RefusesParkedSession(t *testing.T) {
 
 	var stderr bytes.Buffer
 	a, err := newApp(appOptions{userHome: userHome, cwd: cwd, headless: true, open: openOptions{id: "old1", silent: true}})
-	want := "session old1 has a tool call waiting for approval; open it in the TUI (gohome --session old1)"
+	want := "session old1 has a tool call waiting for you; open it in the TUI (gohome --session old1)"
 	if err == nil || err.Error() != want {
 		t.Fatalf("app %v, err = %v, want %q", a, err, want)
 	}
@@ -377,7 +377,7 @@ func TestHeadlessRefusalsExitCode(t *testing.T) {
 		{"locked by another process", "open in another gohome", func(t *testing.T, home, cwd string) {
 			holdLock(t, savedSession(t, home, cwd), session.LockForeground)
 		}},
-		{"parked", "waiting for approval", func(t *testing.T, home, cwd string) {
+		{"parked", "waiting for you", func(t *testing.T, home, cwd string) {
 			parkedSession(t, home, cwd)
 		}},
 	} {

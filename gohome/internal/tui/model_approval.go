@@ -13,9 +13,9 @@ import (
 // promptGuardDelay is how long guardPrompts lasts.
 const promptGuardDelay = time.Second
 
-// guardPrompts makes approval prompts, open or new, drop all input but Ctrl+C
-// for a moment, because a key for another screen may still arrive: 1, 2 or
-// Enter would allow the call.
+// guardPrompts makes prompts, open or new, drop all input but Ctrl+C for a
+// moment, because a key for another screen may still arrive: 1, 2 or Enter
+// would allow a call, or answer a question.
 func (m *Model) guardPrompts() { m.promptsDeafUntil = m.now().Add(promptGuardDelay) }
 
 func (m *Model) promptsDeaf() bool { return m.now().Before(m.promptsDeafUntil) }
@@ -31,16 +31,6 @@ func (m *Model) handleApprovalReq(msg ApprovalReqMsg) {
 	}
 	m.showPrompt(queuedPrompt{approval: newApprovalPrompt(msg.Req, msg.Reply)})
 	m.setActivity(msg.Req.SessionID, "Waiting for approval")
-}
-
-// showApproval makes ap the active prompt. The first prompt of a parked run
-// drops early input.
-func (m *Model) showApproval(ap *approvalPrompt) {
-	m.activeApproval = ap
-	if m.guardNextPrompt {
-		m.guardNextPrompt = false
-		m.guardPrompts()
-	}
 }
 
 // handleApprovalKey routes a key press when an approval prompt is active.
@@ -374,7 +364,7 @@ func (m *Model) promotePrompt() {
 func (m *Model) notificationLine() string {
 	if n := len(m.promptQueue); n > 0 {
 		if !m.promptOpen() { // held while the background menu is open
-			return fmt.Sprintf("! %d tool call(s) waiting for approval", n)
+			return fmt.Sprintf("! %d tool call(s) waiting for you", n)
 		}
 		return fmt.Sprintf("! %d more prompt(s) queued", n)
 	}

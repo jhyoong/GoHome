@@ -30,7 +30,7 @@ func (e *DeniedError) Error() string {
 func (e *DeniedError) Is(target error) bool { return target == ErrToolDenied }
 
 // ParkedError is returned by Run when the run stopped at a tool call that
-// waits for the user's approval (session.Parked). It is not a failure. ChildID
+// waits for the user (session.Parked). It is not a failure. ChildID
 // is set when the call is a subagent call whose child parked. It matches
 // guard.ErrParked with errors.Is.
 type ParkedError struct{ ToolUseID, ChildID string }

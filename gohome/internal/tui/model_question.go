@@ -22,11 +22,14 @@ func (m *Model) showPrompt(p queuedPrompt) {
 	m.openPrompt(p)
 }
 
+// openPrompt makes p the open prompt. The first prompt of a parked run drops
+// early input.
 func (m *Model) openPrompt(p queuedPrompt) {
-	if p.approval != nil {
-		m.showApproval(p.approval)
+	m.activeApproval, m.activeQuestion = p.approval, p.question
+	if m.guardNextPrompt {
+		m.guardNextPrompt = false
+		m.guardPrompts()
 	}
-	m.activeQuestion = p.question
 }
 
 // handleQuestionReq shows the questions of a question call, or queues them.
@@ -37,6 +40,13 @@ func (m *Model) handleQuestionReq(msg QuestionReqMsg) {
 
 // handleQuestionKey routes a key press while a question is open.
 func (m *Model) handleQuestionKey(msg tea.KeyPressMsg) tea.Cmd {
+	if msg.String() == "ctrl+z" {
+		m.guardPrompts() // as in handleApprovalKey
+		return nil
+	}
+	if m.promptsDeaf() {
+		return nil
+	}
 	done, handled, cmd := m.activeQuestion.handleKey(msg)
 	if done != nil {
 		return m.resolveQuestion(*done)
