@@ -32,7 +32,7 @@ type background struct {
 	policy       BackgroundPolicy
 	sudoPassword string
 	queued       []agent.UserInput
-	parked       bool
+	parked       bool // an approval was parked; a cancel can still end the run instead
 }
 
 // Detach puts the frontend in background mode: no screen. Nothing more is
@@ -60,13 +60,6 @@ func (f *Frontend) Background() (BackgroundPolicy, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.bg.policy, f.isDetached()
-}
-
-// Parked reports whether a background run was parked at an approval.
-func (f *Frontend) Parked() bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.bg.parked
 }
 
 func (f *Frontend) isDetached() bool {

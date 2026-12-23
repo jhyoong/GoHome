@@ -271,16 +271,14 @@ type sessionLine struct {
 func (w *ptyWorld) saveLongSession(t *testing.T) {
 	t.Helper()
 	start := session.SessionStart{ID: "old1", CWD: w.cwd, StartedAt: time.Now().UTC().Add(-time.Hour)}
-	out := sessiontest.OpenWriter(t, session.SessionPath(w.home, w.cwd, start.ID, start.StartedAt))
-	out.Emit(start)
-	text := []common.Block{{Kind: common.BlockText, Text: strings.Repeat("old words ", 100)}}
-	for range 6 {
-		out.Emit(session.UserMessage{Content: text})
-		out.Emit(session.AssistantMessage{Content: text, StopReason: "end_turn"})
+	text := strings.Repeat("old words ", 100)
+	blocks := []common.Block{{Kind: common.BlockText, Text: text}}
+	reply := session.AssistantMessage{Content: blocks, StopReason: "end_turn"}
+	events := []any{reply}
+	for range 5 {
+		events = append(events, session.UserMessage{Content: blocks}, reply)
 	}
-	if err := out.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
+	writeSession(t, w.home, w.cwd, start, text, events...)
 }
 
 // lines returns the complete lines of the session file.
@@ -317,7 +315,7 @@ func (w *ptyWorld) requireParked(t *testing.T) {
 		t.Errorf("the call ran without approval (stat err %v)", err)
 	}
 	path := w.session(t).Path
-	checkLive(t, path, false)
+	sessiontest.CheckLive(t, path, false)
 	if s, err := session.Load(path); err != nil || s.Parked == nil || s.Parked.ToolUseID != "t1" {
 		t.Errorf("loaded session: %+v, err %v; want it parked at t1", s, err)
 	}
@@ -330,7 +328,7 @@ func (w *ptyWorld) requireEnd(t *testing.T, reason string) {
 	if last := lines[len(lines)-1]; last.Type != "session_end" || last.Reason != reason {
 		t.Errorf("last line = %+v, want session_end %s", last, reason)
 	}
-	checkLive(t, w.session(t).Path, false)
+	sessiontest.CheckLive(t, w.session(t).Path, false)
 }
 
 // ptyProc is a gohome process in its own session, with a pseudo-terminal as

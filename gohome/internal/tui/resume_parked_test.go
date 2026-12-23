@@ -30,7 +30,7 @@ func parkedModel(t *testing.T) *Model {
 	m := New(NewFrontend(), "p1")
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	m.LoadResumedSession("p1", parkedHist(), nil)
-	m.SetParkPending()
+	m.parkPending = true
 	return m
 }
 
@@ -328,7 +328,7 @@ func TestCachedSudoPassword(t *testing.T) {
 // After a detach the program is on its way out. A late event must not take an
 // unread steer from the agent, and input must not change anything.
 func TestDetachedModel_IgnoresEverything(t *testing.T) {
-	m, _ := menuModel(t, "bye", nil)
+	m, _ := menuModel(t, nil)
 	typeRunes(m, "steer me")
 	m.Update(enterKey)
 	if m.mainSession().PendingSteer != "steer me" {
@@ -373,7 +373,7 @@ func TestDetachedModel_IgnoresEverything(t *testing.T) {
 }
 
 func TestBackgroundMenu_NotOverOverlay(t *testing.T) {
-	m, calls := menuModel(t, "", nil)
+	m, calls := menuModel(t, nil)
 	m.handleSlashCommand("/help")
 	m.Update(ctrlZ)
 	if _, ok := m.activeModal.(*HelpOverlay); !ok {
@@ -389,7 +389,7 @@ func TestBackgroundMenu_NotOverOverlay(t *testing.T) {
 // An open prompt, also at the sudo password, gets no answer from the Model when
 // the terminal goes away: the frontend applies the background policy to it.
 func TestHandover_LeavesOpenPromptUnanswered(t *testing.T) {
-	m, _ := menuModel(t, "", nil)
+	m, _ := menuModel(t, nil)
 	reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "sudo make", NeedsSudoPassword: true})
 	m.Update(tea.KeyPressMsg{Code: '1', Text: "1"})
 	if !m.activeApproval.sudoStage {
@@ -486,7 +486,7 @@ func TestParkedPrompt_DropsEarlyKeys(t *testing.T) {
 		}
 	})
 	t.Run("a normal run takes keys at once", func(t *testing.T) {
-		m, _ := menuModel(t, "", nil)
+		m, _ := menuModel(t, nil)
 		reply := ask(m)
 		update(m, tuitest.Text("1"))
 		if len(reply) != 1 {

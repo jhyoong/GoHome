@@ -22,15 +22,15 @@ type bgCall struct {
 }
 
 // menuModel returns a model with a run going and a Background callback that
-// records its calls and returns msg, err.
-func menuModel(t *testing.T, msg string, err error) (*Model, *[]bgCall) {
+// records its calls and returns err.
+func menuModel(t *testing.T, err error) (*Model, *[]bgCall) {
 	t.Helper()
 	m := New(NewFrontend(), "")
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	calls := &[]bgCall{}
-	m.SetSlashCallbacks(SlashCallbacks{Background: func(p BackgroundPolicy, q []agent.UserInput) (string, error) {
+	m.SetSlashCallbacks(SlashCallbacks{Background: func(p BackgroundPolicy, q []agent.UserInput) error {
 		*calls = append(*calls, bgCall{p, q})
-		return msg, err
+		return err
 	}})
 	typeRunes(m, "start")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -74,9 +74,9 @@ func menuOpen(m *Model) bool {
 
 func TestBackgroundMenu_CtrlZIdleShowsStatus(t *testing.T) {
 	m := New(nil, "")
-	m.SetSlashCallbacks(SlashCallbacks{Background: func(BackgroundPolicy, []agent.UserInput) (string, error) {
+	m.SetSlashCallbacks(SlashCallbacks{Background: func(BackgroundPolicy, []agent.UserInput) error {
 		t.Fatal("callback called")
-		return "", nil
+		return nil
 	}})
 	m.Update(ctrlZ)
 	if menuOpen(m) || m.statusMsg != nothingRunningMsg {
@@ -96,7 +96,7 @@ func TestBackgroundMenu_NotConfigured(t *testing.T) {
 }
 
 func TestBackgroundMenu_SlashOpensMenu(t *testing.T) {
-	m, _ := menuModel(t, "", nil)
+	m, _ := menuModel(t, nil)
 	m.handleSlashCommand("/background")
 	if !menuOpen(m) {
 		t.Fatal("menu not open")
@@ -109,20 +109,20 @@ func TestBackgroundMenu_SlashOpensMenu(t *testing.T) {
 
 func TestBackgroundMenu_ChoicesCallCallback(t *testing.T) {
 	for key, want := range map[string]BackgroundPolicy{"1": BackgroundPark, "3": BackgroundAuto, "4": BackgroundYolo, "2": BackgroundDeny} {
-		m, calls := menuModel(t, "bye", nil)
+		m, calls := menuModel(t, nil)
 		m.Update(ctrlZ)
 		cmd := update(m, tuitest.Text(key))
 		if len(*calls) != 1 || (*calls)[0].policy != want {
 			t.Errorf("key %s: calls = %v, want %s", key, *calls, want)
 		}
-		if !isQuit(cmd) || m.DetachMessage() != "bye" {
-			t.Errorf("key %s: quit=%v msg=%q", key, isQuit(cmd), m.DetachMessage())
+		if !isQuit(cmd) {
+			t.Errorf("key %s: the TUI did not quit", key)
 		}
 	}
 }
 
 func TestBackgroundMenu_EnterAndArrows(t *testing.T) {
-	m, calls := menuModel(t, "", nil)
+	m, calls := menuModel(t, nil)
 	m.Update(ctrlZ)
 	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
@@ -134,7 +134,7 @@ func TestBackgroundMenu_EnterAndArrows(t *testing.T) {
 
 func TestBackgroundMenu_DenyGreyedWhenYoloOrAuto(t *testing.T) {
 	for _, set := range []func(*Model){func(m *Model) { m.SetYolo(true) }, func(m *Model) { m.SetAuto(true) }} {
-		m, calls := menuModel(t, "", nil)
+		m, calls := menuModel(t, nil)
 		set(m)
 		m.Update(ctrlZ)
 		m.Update(tuitest.Text("2"))
@@ -155,7 +155,7 @@ func TestBackgroundMenu_DenyGreyedWhenYoloOrAuto(t *testing.T) {
 
 func TestBackgroundMenu_EscAndFiveClose(t *testing.T) {
 	for _, key := range []tea.Msg{tea.KeyPressMsg{Code: tea.KeyEscape}, tuitest.Text("5")} {
-		m, calls := menuModel(t, "", nil)
+		m, calls := menuModel(t, nil)
 		m.Update(ctrlZ)
 		m.Update(key)
 		if menuOpen(m) || len(*calls) != 0 {
@@ -165,7 +165,7 @@ func TestBackgroundMenu_EscAndFiveClose(t *testing.T) {
 }
 
 func TestBackgroundMenu_EscDoesNotCountTowardsCancel(t *testing.T) {
-	m, _ := menuModel(t, "", nil)
+	m, _ := menuModel(t, nil)
 	cancelled := false
 	m.slashCB.CancelSession = func() { cancelled = true }
 	m.Update(ctrlZ)
@@ -177,11 +177,11 @@ func TestBackgroundMenu_EscDoesNotCountTowardsCancel(t *testing.T) {
 }
 
 func TestBackgroundMenu_ErrorStaysInSession(t *testing.T) {
-	m, calls := menuModel(t, "", errors.New("not supported here"))
+	m, calls := menuModel(t, errors.New("not supported here"))
 	m.Update(ctrlZ)
 	cmd := update(m, tuitest.Text("1"))
-	if len(*calls) != 1 || isQuit(cmd) || m.DetachMessage() != "" {
-		t.Fatalf("calls=%d quit=%v msg=%q", len(*calls), isQuit(cmd), m.DetachMessage())
+	if len(*calls) != 1 || isQuit(cmd) {
+		t.Fatalf("calls=%d quit=%v", len(*calls), isQuit(cmd))
 	}
 	tl := m.sessions["main"].Timeline
 	if last := tl[len(tl)-1]; last.Kind != KindNotice || !strings.Contains(last.Text, "not supported here") {
@@ -198,7 +198,7 @@ func TestBackgroundMenu_ErrorStaysInSession(t *testing.T) {
 }
 
 func TestBackgroundMenu_PassesQueued(t *testing.T) {
-	m, calls := menuModel(t, "", nil)
+	m, calls := menuModel(t, nil)
 	m.pendingMessages = []string{"first", "second"}
 	m.Update(ctrlZ)
 	m.Update(tuitest.Text("1"))
@@ -214,7 +214,7 @@ func TestBackgroundMenu_PassesQueued(t *testing.T) {
 }
 
 func TestBackgroundMenu_NothingQueued(t *testing.T) {
-	m, calls := menuModel(t, "", nil)
+	m, calls := menuModel(t, nil)
 	m.Update(ctrlZ)
 	m.Update(tuitest.Text("1"))
 	if len(*calls) != 1 || len((*calls)[0].queued) != 0 {
@@ -223,7 +223,7 @@ func TestBackgroundMenu_NothingQueued(t *testing.T) {
 }
 
 func TestBackgroundMenu_RunDoneAfterDetachSendsNothing(t *testing.T) {
-	m, _ := menuModel(t, "", nil)
+	m, _ := menuModel(t, nil)
 	m.pendingMessages = []string{"first", "second"}
 	m.Update(ctrlZ)
 	m.Update(tuitest.Text("1"))
@@ -245,7 +245,7 @@ func TestBackgroundMenu_RunDoneAfterDetachSendsNothing(t *testing.T) {
 }
 
 func TestBackgroundMenu_KeysIgnoredAfterDetach(t *testing.T) {
-	m, _ := menuModel(t, "", nil)
+	m, _ := menuModel(t, nil)
 	m.Update(ctrlZ)
 	m.Update(tuitest.Text("1"))
 	typeRunes(m, "x")
@@ -258,7 +258,7 @@ func TestBackgroundMenu_KeysIgnoredAfterDetach(t *testing.T) {
 }
 
 func TestBackgroundMenu_RunEndsWhileOpen(t *testing.T) {
-	m, calls := menuModel(t, "", nil)
+	m, calls := menuModel(t, nil)
 	m.Update(ctrlZ)
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventRunDone, SessionID: "main"}})
 	if m.runActive() {
@@ -271,7 +271,7 @@ func TestBackgroundMenu_RunEndsWhileOpen(t *testing.T) {
 }
 
 func TestBackgroundMenu_NotOverApproval(t *testing.T) {
-	m, _ := menuModel(t, "", nil)
+	m, _ := menuModel(t, nil)
 	reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
 	m.Update(ctrlZ)
 	if menuOpen(m) {
@@ -300,7 +300,7 @@ func TestBackgroundMenu_ApprovalArrivesWhileOpen(t *testing.T) {
 		{tuitest.Text("3"), BackgroundAuto},
 		{tuitest.Text("4"), BackgroundYolo},
 	} {
-		m, calls := menuModel(t, "bye", nil)
+		m, calls := menuModel(t, nil)
 		m.Update(ctrlZ)
 		reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
 
@@ -336,7 +336,7 @@ func TestBackgroundMenu_HeldPromptShownAfterClose(t *testing.T) {
 		{"callback fails, Enter", []tea.KeyPressMsg{enterKey}, errors.New("no")},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			m, _ := menuModel(t, "", c.err)
+			m, _ := menuModel(t, c.err)
 			now := menuClock(m)
 			m.Update(ctrlZ)
 			reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
@@ -367,7 +367,7 @@ func TestBackgroundMenu_HeldPromptShownAfterClose(t *testing.T) {
 // must not answer it either.
 func TestBackgroundMenu_PromptJustAfterClose(t *testing.T) {
 	for _, err := range []error{nil, errors.New("no")} {
-		m, _ := menuModel(t, "", err)
+		m, _ := menuModel(t, err)
 		now := menuClock(m)
 		key := tuitest.Text("5")
 		if err != nil {
@@ -397,7 +397,7 @@ func TestBackgroundMenu_PromptJustAfterClose(t *testing.T) {
 // key that follows was meant for the menu and must not allow the call.
 func TestBackgroundMenu_CtrlZAtAPromptGuardsIt(t *testing.T) {
 	for _, key := range []tea.KeyPressMsg{tuitest.Text("1"), tuitest.Text("2"), enterKey} {
-		m, calls := menuModel(t, "", nil)
+		m, calls := menuModel(t, nil)
 		now := menuClock(m)
 		reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make", SuggestedPattern: "make"})
 		m.Update(ctrlZ)
@@ -413,7 +413,7 @@ func TestBackgroundMenu_CtrlZAtAPromptGuardsIt(t *testing.T) {
 }
 
 func TestBackgroundMenu_SeveralHeldPrompts(t *testing.T) {
-	m, _ := menuModel(t, "", nil)
+	m, _ := menuModel(t, nil)
 	now := menuClock(m)
 	m.Update(ctrlZ)
 	first := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "one"})
@@ -437,7 +437,7 @@ func TestBackgroundMenu_SeveralHeldPrompts(t *testing.T) {
 
 // Ctrl+C in the menu cancels the run, as without a held prompt.
 func TestBackgroundMenu_CtrlCWithHeldPrompts(t *testing.T) {
-	m, calls := menuModel(t, "", nil)
+	m, calls := menuModel(t, nil)
 	cancels := 0
 	m.slashCB.CancelSession = func() { cancels++ }
 	m.Update(ctrlZ)
@@ -468,7 +468,7 @@ func TestBackgroundMenu_CtrlCWithHeldPrompts(t *testing.T) {
 }
 
 func TestBackgroundMenu_RunEndsWithHeldPrompt(t *testing.T) {
-	m, calls := menuModel(t, "", nil)
+	m, calls := menuModel(t, nil)
 	m.pendingMessages = []string{"next"}
 	m.Update(ctrlZ)
 	reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
@@ -490,7 +490,7 @@ func TestBackgroundMenu_RunEndsWithHeldPrompt(t *testing.T) {
 // The policy decides about a held call. The Model gives no answer, also not
 // from the sudo password cache.
 func TestBackgroundMenu_PendingApprovalNotAnsweredOnDetach(t *testing.T) {
-	m, _ := menuModel(t, "", nil)
+	m, _ := menuModel(t, nil)
 	m.settings.CacheSudoPassword = true
 	m.Update(ctrlZ)
 	shell := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
@@ -545,10 +545,10 @@ func TestBackgroundMenu_HeldRequestEnds(t *testing.T) {
 	} {
 		t.Run("key "+key, func(t *testing.T) {
 			fe := NewFrontend()
-			m, _ := menuModel(t, "", nil)
-			m.slashCB.Background = func(p BackgroundPolicy, q []agent.UserInput) (string, error) {
+			m, _ := menuModel(t, nil)
+			m.slashCB.Background = func(p BackgroundPolicy, q []agent.UserInput) error {
 				fe.Detach(p, q, "")
-				return "", nil
+				return nil
 			}
 			done, _ := ask(t, m, fe)
 			m.Update(tuitest.Text(key))
@@ -558,7 +558,7 @@ func TestBackgroundMenu_HeldRequestEnds(t *testing.T) {
 		})
 	}
 	t.Run("Ctrl+C", func(t *testing.T) {
-		m, _ := menuModel(t, "", nil)
+		m, _ := menuModel(t, nil)
 		done, cancel := ask(t, m, NewFrontend())
 		m.slashCB.CancelSession = cancel
 		m.Update(ctrlCKey)

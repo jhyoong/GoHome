@@ -258,7 +258,7 @@ func load(path string, live bool) (*Session, error) {
 		return nil, fmt.Errorf("session: %s is from an older gohome version (session_start has no startedAt) and cannot be loaded", path)
 	}
 
-	if parked != nil && parkedCallIsOpen(history, parked.ToolUseID) {
+	if parked != nil && lastCall(history, parked.ToolUseID) != nil {
 		sess.Parked = parked
 	}
 	sess.Ended = ended

@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
@@ -65,21 +64,16 @@ type app struct {
 	writer  *session.Writer
 	lock    *session.Lock
 	resumed bool
-	// viewer is set when the chosen session runs in the background in another
-	// process. There is then no sess, writer, lock or state.
-	viewer *viewerTarget
+	// viewerPath is the file of the chosen session when it runs in the
+	// background in another process, else "". When set, there is no sess,
+	// writer, lock or state.
+	viewerPath string
 	// state owns sess, writer and lock once startState has run; after a /new
 	// or /resume swap its session, writer and lock are the current ones.
 	state *agent.SessionState
 	// created lists the session files this process created, so blank ones
 	// are removed on exit.
 	created *createdFiles
-}
-
-// viewerTarget is a session that another process runs in the background.
-type viewerTarget struct {
-	Path string
-	Info session.LockInfo
 }
 
 // appOptions are the flags newApp needs.
@@ -156,9 +150,9 @@ func newApp(o appOptions) (*app, error) {
 }
 
 // open opens the session chosen by o and makes the agent state for it. When
-// openSession sets a.viewer, there is no state.
+// openSession sets a.viewerPath, there is no state.
 func (a *app) open(o openOptions, stderr io.Writer) error {
-	if err := a.openSession(o, stderr); err != nil || a.viewer != nil {
+	if err := a.openSession(o, stderr); err != nil || a.viewerPath != "" {
 		return err
 	}
 	if err := a.startState(); err != nil {
@@ -218,7 +212,7 @@ type openOptions struct {
 // session's file gets session_start; a resumed one is appended to. The resume
 // line goes to stderr.
 //
-// In the TUI a session that runs in the background only sets a.viewer.
+// In the TUI a session that runs in the background only sets a.viewerPath.
 //
 // Headless mode refuses a session that is parked at a tool call, before it
 // opens the file for writing.
@@ -234,29 +228,21 @@ func (a *app) openSession(o openOptions, stderr io.Writer) error {
 		slog.Info("resume: no previous sessions found, starting fresh")
 		return a.openNew()
 	}
-	if info, live, _ := session.ReadLock(path); !live {
-		err = a.openSaved(path, o.silent, o.headless, stderr)
-	} else if info.Mode == session.LockBackground && !o.headless {
-		a.viewer = &viewerTarget{Path: path, Info: info}
-	} else {
-		err = fmt.Errorf("cannot resume: %w", inUseError(path, info))
+	if info, live, _ := session.ReadLock(path); live && info.Mode == session.LockBackground && !o.headless {
+		a.viewerPath = path
+		return nil
 	}
+	err = a.openSaved(path, o.silent, o.headless, stderr)
 	if o.resume && errors.Is(err, errSessionInUse) {
 		err = fmt.Errorf("%w; --resume picks the newest session, use --session <id> to open another one", err)
 	}
 	return err
 }
 
-// openSaved resumes the session at path. The lock comes first, so the loaded
-// session cannot be changed by another process.
+// openSaved resumes the session at path.
 func (a *app) openSaved(path string, silent, headless bool, stderr io.Writer) error {
-	lock, err := lockSession(path)
+	sess, lock, err := loadLocked(path)
 	if err != nil {
-		return fmt.Errorf("cannot resume: %w", err)
-	}
-	sess, err := session.Load(path)
-	if err != nil {
-		lock.ReleaseOrLog()
 		return fmt.Errorf("cannot resume: %w", err)
 	}
 	if headless && sess.Parked != nil {
@@ -303,19 +289,18 @@ func (a *app) openWriter(sess *session.Session, path string, lock *session.Lock)
 // when id is "", else the one with this ID or file name without ".jsonl"
 // (YYYY-MM-DD-<id>). With id "" and no sessions it returns "".
 func findSaved(home, cwd, id string) (string, error) {
-	listings, err := session.List(home, cwd) // newest first
-	if err != nil {
-		return "", err
-	}
-	for _, l := range listings {
-		if id == "" || l.ID == id || strings.TrimSuffix(filepath.Base(l.Path), ".jsonl") == id {
-			return l.Path, nil
-		}
-	}
 	if id == "" {
-		return "", nil
+		listings, err := session.List(home, cwd) // newest first
+		if err != nil || len(listings) == 0 {
+			return "", err
+		}
+		return listings[0].Path, nil
 	}
-	return "", fmt.Errorf("no session %q for this folder (use the session ID or the file name in the sessions folder)", id)
+	path, err := session.Find(home, cwd, id)
+	if err == nil && path == "" {
+		err = fmt.Errorf("no session %q for this folder (use the session ID or the file name in the sessions folder)", id)
+	}
+	return path, err
 }
 
 // startState makes the agent state that owns the session, its writer and its

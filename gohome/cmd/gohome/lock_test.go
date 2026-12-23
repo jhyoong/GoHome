@@ -27,19 +27,7 @@ func savedSession(t *testing.T, home, cwd string) string {
 // process would, until the test ends.
 func holdLock(t *testing.T, path string, mode session.LockMode) {
 	t.Helper()
-	l, err := session.TryLock(path, session.LockInfo{PID: 4321, Mode: mode})
-	if err != nil {
-		t.Fatalf("TryLock: %v", err)
-	}
-	t.Cleanup(func() { _ = l.Release() })
-}
-
-// checkLive checks whether some process holds the lock of the session at path.
-func checkLive(t *testing.T, path string, want bool) {
-	t.Helper()
-	if _, live, err := session.ReadLock(path); err != nil || live != want {
-		t.Errorf("lock of %s: live = %v (err %v), want %v", filepath.Base(path), live, err, want)
-	}
+	sessiontest.HoldLock(t, path, session.LockInfo{PID: 4321, Mode: mode})
 }
 
 // addUnloadableLine makes the saved session at path fail to load, but keeps
@@ -75,7 +63,7 @@ func TestOpenSession_LocksSessionFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.finish("exit", io.Discard)
-	checkLive(t, path, false)
+	sessiontest.CheckLive(t, path, false)
 	// The session was blank, so its lock file goes with it.
 	for _, p := range []string{path, session.LockPath(path)} {
 		if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
@@ -91,12 +79,12 @@ func TestOpenSession_ResumedLockIsReleased(t *testing.T) {
 	if err := a.openSession(openOptions{id: "old1", silent: true}, io.Discard); err != nil {
 		t.Fatalf("openSession: %v", err)
 	}
-	checkLive(t, path, true)
+	sessiontest.CheckLive(t, path, true)
 	if err := a.startState(); err != nil {
 		t.Fatal(err)
 	}
 	a.finish("exit", io.Discard)
-	checkLive(t, path, false)
+	sessiontest.CheckLive(t, path, false)
 	if _, err := os.Stat(path); err != nil {
 		t.Errorf("session file: %v", err)
 	}
@@ -113,8 +101,8 @@ func TestOpenSession_RefusesForegroundLocked(t *testing.T) {
 	if !errors.Is(err, errSessionInUse) || !strings.Contains(err.Error(), "4321") {
 		t.Errorf("err = %v, want errSessionInUse with the pid", err)
 	}
-	if a.sess != nil || a.writer != nil || a.viewer != nil {
-		t.Errorf("sess %v, writer %v, viewer %v; want none", a.sess, a.writer, a.viewer)
+	if a.sess != nil || a.writer != nil || a.viewerPath != "" {
+		t.Errorf("sess %v, writer %v, viewer %q; want none", a.sess, a.writer, a.viewerPath)
 	}
 	if readText(t, path) != before {
 		t.Error("the session file was changed")
@@ -130,8 +118,8 @@ func TestOpenSession_BackgroundLockedSetsViewer(t *testing.T) {
 	if err := a.openSession(openOptions{resume: true}, io.Discard); err != nil {
 		t.Fatalf("openSession: %v", err)
 	}
-	if a.viewer == nil || a.viewer.Path != path || a.viewer.Info.PID != 4321 {
-		t.Errorf("viewer = %+v, want path %s and pid 4321", a.viewer, path)
+	if a.viewerPath != path {
+		t.Errorf("viewerPath = %q, want %q", a.viewerPath, path)
 	}
 	if a.writer != nil || a.sess != nil || a.lock != nil {
 		t.Errorf("writer %v, sess %v, lock %v; want none", a.writer, a.sess, a.lock)
@@ -148,7 +136,7 @@ func TestOpenSession_LoadErrorReleasesLock(t *testing.T) {
 	if err := a.openSession(openOptions{id: "old1"}, io.Discard); err == nil {
 		t.Fatal("openSession: err = nil, want the load error")
 	}
-	checkLive(t, path, false)
+	sessiontest.CheckLive(t, path, false)
 }
 
 const testSettings = `{"defaultModel": "main", "modelConfig": {
@@ -228,7 +216,7 @@ func TestResumeSession_RefusesLockedTarget(t *testing.T) {
 	if state.Session().ID != "cur" || state.Writer() != writer {
 		t.Errorf("active session = %q, want cur with its writer", state.Session().ID)
 	}
-	checkLive(t, curPath, true)
+	sessiontest.CheckLive(t, curPath, true)
 }
 
 // The lock moves with the active session on /resume and /new.
@@ -240,15 +228,15 @@ func TestResumeAndNewSession_MoveLock(t *testing.T) {
 	if _, _, err := resumeSession(state, home, cwd, session.Listing{ID: "old1", Path: path}); err != nil {
 		t.Fatalf("resumeSession: %v", err)
 	}
-	checkLive(t, curPath, false)
-	checkLive(t, path, true)
+	sessiontest.CheckLive(t, curPath, false)
+	sessiontest.CheckLive(t, path, true)
 
 	created := &createdFiles{}
 	if _, err := newSession(state, home, cwd, created); err != nil {
 		t.Fatalf("newSession: %v", err)
 	}
-	checkLive(t, path, false)
-	checkLive(t, created.paths[0], true)
+	sessiontest.CheckLive(t, path, false)
+	sessiontest.CheckLive(t, created.paths[0], true)
 }
 
 func TestResumeSession_ActiveSession(t *testing.T) {
@@ -258,7 +246,7 @@ func TestResumeSession_ActiveSession(t *testing.T) {
 	if err == nil || errors.Is(err, errSessionInUse) || !strings.Contains(err.Error(), "already open here") {
 		t.Errorf("err = %v, want 'already open here'", err)
 	}
-	checkLive(t, curPath, true)
+	sessiontest.CheckLive(t, curPath, true)
 }
 
 func TestResumeSession_LoadErrorReleasesLock(t *testing.T) {
@@ -269,7 +257,7 @@ func TestResumeSession_LoadErrorReleasesLock(t *testing.T) {
 	if _, _, err := resumeSession(state, home, cwd, session.Listing{ID: "old1", Path: path}); err == nil {
 		t.Fatal("resumeSession: err = nil, want the load error")
 	}
-	checkLive(t, path, false)
+	sessiontest.CheckLive(t, path, false)
 	if state.Session().ID != "cur" {
 		t.Errorf("active session = %q, want cur", state.Session().ID)
 	}

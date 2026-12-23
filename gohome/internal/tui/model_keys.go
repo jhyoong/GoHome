@@ -322,7 +322,7 @@ func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
 		var cmd tea.Cmd
 		// Same order as handleApprovalKey.
 		switch {
-		case m.now().Before(ap.deafUntil):
+		case m.promptsDeaf():
 		case ap.sudoStage:
 			ap.sudoErr = ""
 			ap.passwordInput, cmd = ap.passwordInput.Update(msg)

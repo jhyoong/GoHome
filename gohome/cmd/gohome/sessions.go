@@ -68,6 +68,21 @@ func lockSession(path string) (*session.Lock, error) {
 	return l, err
 }
 
+// loadLocked takes the lock of the saved session at path and loads it, in this
+// order, so that no other process can change the loaded session.
+func loadLocked(path string) (*session.Session, *session.Lock, error) {
+	lock, err := lockSession(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	sess, err := session.Load(path)
+	if err != nil {
+		lock.ReleaseOrLog()
+		return nil, nil, err
+	}
+	return sess, lock, nil
+}
+
 // createdFiles lists the session files this process created. On exit, the
 // blank ones are removed. Files from other instances are not touched.
 type createdFiles struct {
@@ -99,19 +114,13 @@ func (c *createdFiles) removeBlank(held *session.Lock) {
 
 // resumeSession makes the saved session of listing l, chosen in the /resume
 // browser of (home, cwd), the active one and returns it with its subagent
-// sessions. During a run the swap is queued (ADR-017). The lock is taken
-// before the file is loaded, so the loaded session cannot be out of date.
+// sessions. During a run the swap is queued (ADR-017).
 func resumeSession(state *agent.SessionState, home, cwd string, l session.Listing) (*session.Session, []*session.Session, error) {
 	if l.ID == state.Session().ID {
 		return nil, nil, fmt.Errorf("session %s is already open here", l.ID)
 	}
-	lock, err := lockSession(l.Path)
+	loaded, lock, err := loadLocked(l.Path)
 	if err != nil {
-		return nil, nil, err
-	}
-	loaded, err := session.Load(l.Path)
-	if err != nil {
-		lock.ReleaseOrLog()
 		return nil, nil, err
 	}
 	// Swap takes over the lock, also when it fails.

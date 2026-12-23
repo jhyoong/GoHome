@@ -67,21 +67,20 @@ Added with ADR-030 on branch feat/background-runs (2026-12-23).
     - Handle the console close event as a clean stop (Windows gives about 5 seconds before it kills the process), so the session file is complete.
 
 77. **Small background run follow-ups.** Found in the reviews of branch feat/background-runs.
-    - A message typed into the view of a running subagent that the subagent never reads is lost when the session is in the background. `nextBackgroundInput` returns only the main steer (`tui/background.go:100`), and the child steer channel is not read. In the TUI the message goes back to the editor.
-    - A wrong cached sudo password is used again for later sudo calls in the background. `decideBackground` keeps the password it was given (`tui/background.go:84`). The TUI drops it after a rejection (`tui/model_agent.go:196`).
-    - The viewer renders the whole session again on every change (`reloadViewer`, `tui/viewer.go:207`): about 120 ms at 1000 steps and 360 ms at 3000, measured in a review. Copying the cached lines of entries that did not change would fix it.
-    - The approval prompt does not say when it ignores keys: in the first second at a parked call that is shown again, and after the Ctrl+Z menu (`deafUntil`, `tui/approval.go:43`; `showApproval`, `tui/model_approval.go:37`). A user who presses a key at once sees nothing happen.
-    - A message sent at the same moment as the detach can be lost. There is a very short window between the Model returning the send command (`sendInputCmd`, `tui/model_agent.go:570`) and Bubble Tea starting it. `Handover` covers a lost terminal, but the menu path (`pickBackground`, `tui/background_menu.go:159`) takes only the queued messages.
+    - A message typed into the view of a running subagent that the subagent never reads is lost when the session is in the background. `nextBackgroundInput` returns only the main steer (`tui/background.go:93`), and the child steer channel is not read. In the TUI the message goes back to the editor.
+    - A wrong cached sudo password is used again for later sudo calls in the background. `decideBackground` keeps the password it was given (`tui/background.go:77`). The TUI drops it after a rejection (`tui/model_agent.go:196`).
+    - The approval prompt does not say when it ignores keys: in the first second at a parked call that is shown again, and after the Ctrl+Z menu (`guardPrompts`, `tui/model_approval.go:19`). A user who presses a key at once sees nothing happen.
+    - A message sent at the same moment as the detach can be lost. There is a very short window between the Model returning the send command (`sendInputCmd`, `tui/model_agent.go:570`) and Bubble Tea starting it. `Handover` covers a lost terminal, but the menu path (`pickBackground`, `tui/background_menu.go:155`) takes only the queued messages.
 
 Items 78 to 85 are from the review of the whole branch.
 
-78. **No "not now" at a parked prompt that is shown again.** Ctrl+C answers the open prompt with a deny (`handleCtrlC`, `tui/model_keys.go:43`), so quitting there refuses the call. Only a closed terminal parks it again. Quitting at such a prompt could park the call again instead.
+78. **No "not now" at a parked prompt that is shown again.** Ctrl+C answers the open prompt with a deny (`handleCtrlC`, `tui/model_keys.go:45`), so quitting there refuses the call. Only a closed terminal parks it again. Quitting at such a prompt could park the call again instead.
 
-79. **Stop could signal a wrong process when `~/.gohome` is shared between containers or hosts.** The viewer sends SIGINT to the pid in the lock file (`runWatch.stop`, `cmd/gohome/viewer.go:152`). `LockInfo` (`session/lock.go:24`) has no host name and no process start time, so the viewer cannot tell that the pid belongs to another container or host, where the same number can be another process.
+79. **Stop could signal a wrong process when `~/.gohome` is shared between containers or hosts.** The viewer sends SIGINT to the pid in the lock file (`runWatch.stop`, `cmd/gohome/viewer.go:125`). `LockInfo` (`session/lock.go:24`) has no host name and no process start time, so the viewer cannot tell that the pid belongs to another container or host, where the same number can be another process.
 
-80. **gohome does not start where file locks are not supported.** On such a file system the lock call fails with ENOLCK or ENOTSUP, `lockSession` passes the error on (`cmd/gohome/sessions.go:62`), and gohome exits with `cannot lock the session` (`openNew`, `cmd/gohome/app.go:275`). Decide between a clear message that names the cause and running without a lock.
+80. **gohome does not start where file locks are not supported.** On such a file system the lock call fails with ENOLCK or ENOTSUP, `lockSession` passes the error on (`cmd/gohome/sessions.go:62`), and gohome exits with `cannot lock the session` (`openNew`, `cmd/gohome/app.go:261`). Decide between a clear message that names the cause and running without a lock.
 
-81. **`--resume` fails when another idle gohome is open in the folder.** The blank session of the other process is the newest one, `findSaved` picks it (`cmd/gohome/app.go:305`), and its lock is held in the foreground. The error says to use `--session <id>`. Consider skipping sessions that are held in the foreground.
+81. **`--resume` fails when another idle gohome is open in the folder.** The blank session of the other process is the newest one, `findSaved` picks it (`cmd/gohome/app.go:291`), and its lock is held in the foreground. The error says to use `--session <id>`. Consider skipping sessions that are held in the foreground.
 
 82. **A panic in the background leaves no trace.** `redirectStdio` points stderr at the null device (`cmd/gohome/stdio_unix.go:15`), so the Go runtime prints the panic and the stack trace to nowhere. Point fd 2 at the log file instead.
 

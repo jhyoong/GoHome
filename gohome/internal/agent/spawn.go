@@ -133,25 +133,13 @@ func (a *Agent) loadChild(parent *session.Session, id string) (*session.Session,
 // subagent call block. The guard does not check that call again: it was
 // allowed before the park. parked is non-nil when the child parked again.
 func (a *Agent) dispatchParkedChild(ctx context.Context, parent *session.Session, block common.Block, childID string) (res tools.Result, elapsed time.Duration, parked *ParkedError) {
-	a.emit(parent.ID, Event{
-		Kind:       EventToolStarted,
-		ToolCallID: block.ToolUseID,
-		ToolName:   block.ToolName,
-		InputJSON:  block.InputJSON,
-	})
-	start := time.Now()
-	res, err := safeExecute(block.ToolName, func() (tools.Result, error) {
+	return a.executeCall(parent, block, func() (tools.Result, error) {
 		text, isError, err := a.resumeParkedChild(ctx, parent, block, childID)
-		return tools.Result{Content: text, IsError: isError}, err
+		if err != nil {
+			return errorResult(fmt.Sprintf("subagent: %v", err)), err
+		}
+		return tools.Result{Content: text, IsError: isError}, nil
 	})
-	elapsed = time.Since(start)
-	if errors.As(err, &parked) {
-		return tools.Result{}, elapsed, &ParkedError{ToolUseID: block.ToolUseID, ChildID: parked.ChildID}
-	}
-	if err != nil {
-		return errorResult(fmt.Sprintf("subagent: %v", err)), elapsed, nil
-	}
-	return res, elapsed, nil
 }
 
 // resumeParkedChild loads the parked subagent childID, carries it on from its

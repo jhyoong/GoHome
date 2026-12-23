@@ -39,13 +39,13 @@ func runTUI(a *app, yolo, auto bool) int {
 	// A run in the background is watched first. When it parks or ends, the
 	// session is opened here as in a normal resume. In between, another process
 	// can take it and send it to the background again: that run is watched too.
-	for a.viewer != nil {
+	for a.viewerPath != "" {
 		takeOver, code := runViewer(a)
 		if !takeOver {
 			return code
 		}
-		id := session.IDOf(a.viewer.Path)
-		a.viewer = nil
+		id := session.IDOf(a.viewerPath)
+		a.viewerPath = ""
 		if err := a.open(openOptions{id: id}, os.Stderr); err != nil {
 			fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
 			return exitError
@@ -95,7 +95,9 @@ func runTUI(a *app, yolo, auto bool) int {
 	if err := clipboard.Clean(clipDir, 24*time.Hour, time.Now()); err != nil {
 		slog.Debug("clipboard cleanup failed", "err", err)
 	}
-	showResumed(m, a)
+	if a.resumed {
+		m.ShowResumed(a.sess, loadChildren(a.home, a.cwd, a.sess.ID))
+	}
 	// state owns the session from here. Drop the app's references, so the
 	// startup session can be freed after a /new or /resume.
 	a.sess, a.writer, a.lock = nil, nil, nil
@@ -134,6 +136,8 @@ func runTUI(a *app, yolo, auto bool) int {
 	sigs := watchSignals(cancel, p.Quit)
 	defer sigs.close()
 
+	// detachMsg is printed after the TUI has ended. The menu's callback sets it.
+	detachMsg := ""
 	m.SetSlashCallbacks(tui.SlashCallbacks{
 		ListSessions: func() ([]session.Listing, error) {
 			return session.List(a.home, a.cwd)
@@ -164,16 +168,17 @@ func runTUI(a *app, yolo, auto bool) int {
 		CancelSession: loop.cancelRun,
 		Yolo:          g.SetYolo,
 		Auto:          g.SetAuto,
-		Background: func(p tui.BackgroundPolicy, queued []agent.UserInput) (string, error) {
+		Background: func(p tui.BackgroundPolicy, queued []agent.UserInput) error {
 			if !backgroundSupported {
-				return "", errNoBackground
+				return errNoBackground
 			}
 			used, err := enterBackground(g, state.SessionLock(), fe, p, queued, m.CachedSudoPassword())
 			if err != nil {
-				return "", err
+				return err
 			}
 			sigs.catchStop()
-			return detachMessage(os.Getpid(), used, state.Session().ID, a.logPath), nil
+			detachMsg = detachMessage(os.Getpid(), used, state.Session().ID, a.logPath)
+			return nil
 		},
 	})
 
@@ -264,7 +269,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	stopVision()
 	reason := "user_quit"
 	if _, detached := fe.Background(); detached {
-		reason = waitInBackground(m.DetachMessage(), &wg, state)
+		reason = waitInBackground(detachMsg, &wg, state)
 	} else {
 		// Shutdown sequence: cancel the context, then wait for the agent
 		// goroutine before flushing JSONL.
@@ -284,19 +289,6 @@ func runTUI(a *app, yolo, auto bool) int {
 		return exitError
 	}
 	return exitOK
-}
-
-// showResumed shows the session of a in m when it was resumed. When it waits
-// at a parked tool call, m carries on from there.
-func showResumed(m *tui.Model, a *app) {
-	if !a.resumed {
-		return
-	}
-	m.LoadResumedSession(a.sess.ID, a.sess.History, loadChildren(a.home, a.cwd, a.sess.ID))
-	m.SetSessionUsage(a.sess.ID, a.sess.LastUsage)
-	if a.sess.Parked != nil {
-		m.SetParkPending()
-	}
 }
 
 // configFiles reads the settings files for /config. A project file skipped

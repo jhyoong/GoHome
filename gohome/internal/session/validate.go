@@ -146,19 +146,38 @@ func (s *Session) DropPark() {
 	s.repair(slog.Default())
 }
 
-// parkedCallIsOpen reports whether id is a tool_use in the last assistant
-// message of msgs.
-func parkedCallIsOpen(msgs []common.Message, id string) bool {
+// lastCall returns the tool_use id in the last assistant message of msgs, or
+// nil when that message does not have it.
+func lastCall(msgs []common.Message, id string) *common.Block {
 	for i := len(msgs) - 1; i >= 0; i-- {
 		if msgs[i].Role != common.RoleAssistant {
 			continue
 		}
-		for _, b := range msgs[i].Content {
+		for j, b := range msgs[i].Content {
 			if b.Kind == common.BlockToolUse && b.ToolUseID == id {
-				return true
+				return &msgs[i].Content[j]
 			}
 		}
-		return false
+		return nil
 	}
-	return false
+	return nil
+}
+
+// ParkedCall returns the tool call that waits for the user in s or in the
+// subagent it parked with, one of children, or nil. A resumed subagent goes on
+// before anything is written to the file of its parent, so s.Parked alone does
+// not say that the run waits.
+func (s *Session) ParkedCall(children []*Session) *common.Block {
+	if s.Parked == nil {
+		return nil
+	}
+	if id := s.Parked.ChildID; id != "" {
+		for _, child := range children {
+			if child.ID == id {
+				return child.ParkedCall(nil)
+			}
+		}
+		return nil
+	}
+	return lastCall(s.History, s.Parked.ToolUseID)
 }

@@ -56,10 +56,6 @@ type viewer struct {
 	cb     ViewerCallbacks
 	status ViewerStatus // the newest answer of Poll
 
-	// seq numbers the ticks. A tick counts once, and the next one is
-	// scheduled only when its poll has answered, so polls never overlap.
-	seq int
-
 	// stopping and stopErr are about the run that Stop was called for. Both
 	// are cleared when a poll says that it does not run any more.
 	stopping bool
@@ -79,7 +75,7 @@ type viewerConfirm struct {
 }
 
 type (
-	viewerTickMsg struct{ seq int }
+	viewerTickMsg struct{}
 	viewerPollMsg struct {
 		status ViewerStatus
 		err    error
@@ -90,16 +86,11 @@ type (
 // StartViewer puts the Model in viewer mode for session sessionID, which a
 // background process runs. first is the state to show now. The Model then only
 // shows the session: nothing reaches the agent, and a parked call is not
-// asked about. Init returns the same command, for a viewer that is set up
-// before the program runs.
-func (m *Model) StartViewer(sessionID string, cb ViewerCallbacks, first ViewerStatus) tea.Cmd {
+// asked about. Call it before the program runs: Init starts the polling.
+func (m *Model) StartViewer(sessionID string, cb ViewerCallbacks, first ViewerStatus) {
 	m.viewer = &viewer{cb: cb, status: first}
 	m.loadViewer(sessionID, first)
 	m.focusLastEntry(sessionID)
-	if first.TakeOver {
-		return m.endViewer(true)
-	}
-	return m.viewer.next()
 }
 
 // loadViewer replaces all views with the history, children and usage of st.
@@ -120,14 +111,10 @@ func (m *Model) endViewer(takeOver bool) tea.Cmd {
 	return tea.Quit
 }
 
-// next returns the command that keeps the viewer going: the tick for the next
-// poll, or the quit once the viewer has ended.
-func (v *viewer) next() tea.Cmd {
-	if v.ended {
-		return tea.Quit
-	}
-	seq := v.seq
-	return tea.Tick(viewerPollInterval, func(time.Time) tea.Msg { return viewerTickMsg{seq} })
+// viewerTick returns the command that starts the next poll. Only Init and the
+// answer of a poll call it, so polls never overlap.
+func viewerTick() tea.Cmd {
+	return tea.Tick(viewerPollInterval, func(time.Time) tea.Msg { return viewerTickMsg{} })
 }
 
 // live reports whether a process still has the session, so that an open call
@@ -152,10 +139,6 @@ func (m *Model) updateViewer(msg tea.Msg) (cmd tea.Cmd, handled bool) {
 	}
 	switch msg := msg.(type) {
 	case viewerTickMsg:
-		if msg.seq != v.seq {
-			return nil, true
-		}
-		v.seq++
 		return func() tea.Msg {
 			st, err := v.cb.Poll()
 			return viewerPollMsg{st, err}
@@ -184,7 +167,7 @@ func (m *Model) viewerPolled(msg viewerPollMsg) tea.Cmd {
 	v := m.viewer
 	v.pollErr = msg.err
 	if msg.err != nil {
-		return v.next()
+		return viewerTick()
 	}
 	v.status = msg.status
 	if v.status.State != ViewerRunning {
@@ -199,7 +182,7 @@ func (m *Model) viewerPolled(msg viewerPollMsg) tea.Cmd {
 	if v.status.TakeOver && v.confirm == nil {
 		return m.endViewer(true)
 	}
-	return v.next()
+	return viewerTick()
 }
 
 // reloadViewer replaces all views with the polled history and children. It
@@ -228,18 +211,21 @@ func (m *Model) reloadViewer() {
 	}
 }
 
-// keepView gives the reloaded view sv the scroll position, the cursor and the
-// expanded entries of old. A view that followed the bottom with the cursor on
-// the last entry goes on to the new last entry.
+// keepView gives the reloaded view sv the scroll position, the cursor, the
+// expanded entries and the rendered lines of old. A view that followed the
+// bottom with the cursor on the last entry goes on to the new last entry.
 func keepView(sv, old *SessionView) {
 	for i := range old.Timeline {
 		e := &old.Timeline[i]
-		if e.Kind != KindTool && e.Kind != KindThinking {
+		j := findEntry(sv.Timeline, e, i)
+		if j < 0 {
 			continue
 		}
-		if j := findEntry(sv.Timeline, e, i); j >= 0 {
-			sv.Timeline[j].Expanded = e.Expanded
+		n := &sv.Timeline[j]
+		if e.Kind == KindTool || e.Kind == KindThinking {
+			n.Expanded = e.Expanded
 		}
+		n.keepCache(e)
 	}
 	if !old.viewSaved {
 		return
@@ -481,13 +467,7 @@ func oneLine(s string) string {
 }
 
 // cutLine is oneLine cut to width columns.
-func cutLine(s string, width int) string {
-	s = oneLine(s)
-	if VisualWidth(s) <= width {
-		return s
-	}
-	return TruncateText(s, width-1) + "…"
-}
+func cutLine(s string, width int) string { return ellipsize(oneLine(s), width) }
 
 // activityAge formats the time from at to now in whole seconds, minutes or
 // hours. A zero time, or one in the future, gives "0s".

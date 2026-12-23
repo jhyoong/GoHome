@@ -200,21 +200,17 @@ func (m *Model) slashResume(args []string) {
 				return
 			}
 		}
-		var history []common.Message
 		if loaded != nil {
-			if loaded.ID != "" {
-				id = loaded.ID
-			}
-			history = loaded.History
+			id = loaded.ID
 		}
-		// Drop the old views first. LoadResumedSession then adds the
-		// loaded children to the one kept view.
+		// Drop the old views first. ShowResumed then adds the loaded
+		// children to the one kept view.
 		m.dropOtherSessions(id)
-		m.LoadResumedSession(id, history, children)
 		if loaded != nil {
-			m.SetSessionUsage(id, loaded.LastUsage)
-			// The run starts when the key that closed the browser is done.
-			m.parkPending = loaded.Parked != nil
+			// A parked run starts when the key that closed the browser is done.
+			m.ShowResumed(loaded, children)
+		} else {
+			m.LoadResumedSession(id, nil, nil)
 		}
 		m.statusMsg = "Resumed: " + id
 	})
@@ -339,6 +335,16 @@ func (m *Model) slashPalette() string {
 	parts := slices.Clone(matches)
 	parts[0] = slashHighlight.Render(matches[0])
 	return strings.Join(parts, "  ")
+}
+
+// ShowResumed shows the resumed session sess with its subagent children. When
+// it waits at a parked tool call, the Model carries on that run by itself, once:
+// when the program starts, after the key that opened the session, or when the
+// setup wizard has closed with a working model.
+func (m *Model) ShowResumed(sess *session.Session, children []*session.Session) {
+	m.LoadResumedSession(sess.ID, sess.History, children)
+	m.SetSessionUsage(sess.ID, sess.LastUsage)
+	m.parkPending = sess.Parked != nil
 }
 
 // LoadResumedSession shows a resumed session in the focused view and adds a

@@ -2,6 +2,7 @@
 package sessiontest
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -17,4 +18,24 @@ func OpenWriter(t *testing.T, path string) *session.Writer {
 	}
 	t.Cleanup(func() { _ = w.Close() })
 	return w
+}
+
+// HoldLock takes the lock of the session at path, as another gohome process
+// would, with info in the lock file. It is released when the test ends.
+func HoldLock(t *testing.T, path string, info session.LockInfo) *session.Lock {
+	t.Helper()
+	l, err := session.TryLock(path, info)
+	if err != nil {
+		t.Fatalf("TryLock: %v", err)
+	}
+	t.Cleanup(func() { _ = l.Release() })
+	return l
+}
+
+// CheckLive checks whether some process holds the lock of the session at path.
+func CheckLive(t *testing.T, path string, want bool) {
+	t.Helper()
+	if _, live, err := session.ReadLock(path); err != nil || live != want {
+		t.Errorf("lock of %s: live = %v (err %v), want %v", filepath.Base(path), live, err, want)
+	}
 }

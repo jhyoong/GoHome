@@ -24,7 +24,7 @@ type Listing struct {
 	Title      string    `json:"title"`
 	Depth      int       `json:"depth"`
 	ParentID   string    `json:"parentId"`
-	Live       bool      `json:"live"` // a gohome process holds the session lock
+	Live       bool      `json:"live"` // a gohome process holds the session lock; set only by List
 }
 
 // List returns the top-level persisted sessions stored under home for the
@@ -32,10 +32,35 @@ type Listing struct {
 // Sessions are sorted by StartedAt descending (most recent first).
 // If the sessions directory does not exist, an empty slice is returned with no error.
 func List(home, cwd string) ([]Listing, error) {
+	listings, err := listTop(home, cwd, func(string) bool { return true })
+	for i := range listings {
+		listings[i].Live = sessionLive(listings[i].Path)
+	}
+	return listings, err
+}
+
+// Find returns the file of the top-level session of cwd with the ID id, or
+// with the file name id without ".jsonl" (<YYYY-MM-DD>-<ID>), or "" when there
+// is none. It opens only files with a matching name.
+func Find(home, cwd, id string) (string, error) {
+	listings, err := listTop(home, cwd, func(fileID string) bool {
+		return fileID == id || strings.HasSuffix(id, "-"+fileID)
+	})
+	for _, l := range listings {
+		if l.ID == id || strings.TrimSuffix(filepath.Base(l.Path), ".jsonl") == id {
+			return l.Path, nil
+		}
+	}
+	return "", err
+}
+
+// listTop returns the top-level sessions of cwd whose ID passes keep, newest
+// first. Live is not set.
+func listTop(home, cwd string, keep func(id string) bool) ([]Listing, error) {
 	// Child IDs hold "-sub-"; top-level IDs never hold a "-". Skipping them
 	// by name avoids opening every subagent file.
 	all, err := listAll(slog.Default(), home, cwd, func(id string) bool {
-		return !strings.Contains(id, "-sub-")
+		return !strings.Contains(id, "-sub-") && keep(id)
 	})
 	if err != nil {
 		return nil, err
@@ -135,7 +160,6 @@ func listAll(logger *slog.Logger, home, cwd string, keep func(id string) bool) (
 		if info, err := entry.Info(); err == nil {
 			listing.LastActive = info.ModTime().UTC()
 		}
-		listing.Live = sessionLive(path)
 		listings = append(listings, listing)
 	}
 	return listings, nil
@@ -344,8 +368,16 @@ func truncate(s string, n int) string {
 }
 
 // sessionLive reports whether a gohome process holds the lock of the session
-// at path. A lock that cannot be read counts as live when a holder exists.
+// at path. It is ReadLock without reading the text of the lock file.
 func sessionLive(path string) bool {
-	_, live, _ := ReadLock(path)
-	return live
+	f, err := os.Open(LockPath(path))
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	if err := tryLockFile(f, false); err != nil {
+		return errors.Is(err, ErrLocked)
+	}
+	_ = unlockFile(f)
+	return false
 }

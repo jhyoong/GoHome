@@ -9,7 +9,6 @@ import (
 	"syscall"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
@@ -102,7 +101,7 @@ func (w *runWatch) load(info session.LockInfo, live bool) (tui.ViewerStatus, err
 		Usage:    sess.LastUsage,
 		TakeOver: !background,
 	}
-	parked := parkedCall(sess, children)
+	parked := sess.ParkedCall(children)
 	switch {
 	case live && !background:
 		// Another process took the session over, so this run has ended.
@@ -118,32 +117,6 @@ func (w *runWatch) load(info session.LockInfo, live bool) (tui.ViewerStatus, err
 		st.State = tui.ViewerLost
 	}
 	return st, nil
-}
-
-// parkedCall returns the tool call that waits for the user in sess or in the
-// subagent it parked with, or nil. A resumed subagent goes on before anything
-// is written to the file of its parent, so sess.Parked alone does not say that
-// the run waits.
-func parkedCall(sess *session.Session, children []*session.Session) *common.Block {
-	if sess.Parked == nil {
-		return nil
-	}
-	if id := sess.Parked.ChildID; id != "" {
-		for _, child := range children {
-			if child.ID == id {
-				return parkedCall(child, nil)
-			}
-		}
-		return nil
-	}
-	for i := len(sess.History) - 1; i >= 0; i-- {
-		for j, b := range sess.History[i].Content {
-			if b.Kind == common.BlockToolUse && b.ToolUseID == sess.Parked.ToolUseID {
-				return &sess.History[i].Content[j]
-			}
-		}
-	}
-	return nil
 }
 
 // stop asks the background process to cancel its run and exit. The lock is
@@ -185,11 +158,11 @@ func (w *runWatch) quitMessage() string {
 	return "The run has parked or ended. Open the session again with: gohome --session " + w.id
 }
 
-// runViewer shows the session of a.viewer read-only until its run parks or
+// runViewer shows the session at a.viewerPath read-only until its run parks or
 // ends, or the user quits. takeOver is true in the first case: this process
 // should then open the session. Otherwise code is the exit code.
 func runViewer(a *app) (takeOver bool, code int) {
-	w := newRunWatch(a.home, a.cwd, a.viewer.Path)
+	w := newRunWatch(a.home, a.cwd, a.viewerPath)
 	first, err := w.status()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gohome: cannot watch session %s: %v\n", w.id, err)
@@ -206,8 +179,7 @@ func runViewer(a *app) (takeOver bool, code int) {
 	m.SetGitBranch(gitBranch(a.cwd))
 	m.SetCWD(a.cwd)
 	m.SetHomeDir(a.userHome)
-	// Init returns the command that StartViewer returns.
-	_ = m.StartViewer(w.id, tui.ViewerCallbacks{Poll: w.status, Stop: w.stop}, first)
+	m.StartViewer(w.id, tui.ViewerCallbacks{Poll: w.status, Stop: w.stop}, first)
 
 	slog.Info("watching a background run", "id", w.id, "pid", first.PID)
 	p := tea.NewProgram(m)

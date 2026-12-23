@@ -10,9 +10,15 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// promptGuardDelay is how long a prompt drops all input but Ctrl+C when a key
-// for another screen may still arrive: 1, 2 or Enter would allow the call.
+// promptGuardDelay is how long guardPrompts lasts.
 const promptGuardDelay = time.Second
+
+// guardPrompts makes approval prompts, open or new, drop all input but Ctrl+C
+// for a moment, because a key for another screen may still arrive: 1, 2 or
+// Enter would allow the call.
+func (m *Model) guardPrompts() { m.promptsDeafUntil = m.now().Add(promptGuardDelay) }
+
+func (m *Model) promptsDeaf() bool { return m.now().Before(m.promptsDeafUntil) }
 
 // handleApprovalReq processes an incoming approval request. If no prompt is
 // open and the background menu is closed, it becomes the active prompt;
@@ -27,14 +33,13 @@ func (m *Model) handleApprovalReq(msg ApprovalReqMsg) {
 	m.setActivity(msg.Req.SessionID, "Waiting for approval")
 }
 
-// showApproval makes ap the active prompt. It drops early input when it is the
-// first prompt of a parked run, or when the background menu has just closed.
+// showApproval makes ap the active prompt. The first prompt of a parked run
+// drops early input.
 func (m *Model) showApproval(ap *approvalPrompt) {
 	m.activeApproval = ap
-	ap.deafUntil = m.promptsDeafUntil
 	if m.guardNextPrompt {
 		m.guardNextPrompt = false
-		ap.deafUntil = m.now().Add(promptGuardDelay)
+		m.guardPrompts()
 	}
 }
 
@@ -45,10 +50,10 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 	if msg.String() == "ctrl+z" {
 		// The menu does not open over a prompt. The user may not have seen the
 		// prompt yet, so the next key can be meant for the menu.
-		ap.deafUntil = m.now().Add(promptGuardDelay)
+		m.guardPrompts()
 		return nil
 	}
-	if m.now().Before(ap.deafUntil) {
+	if m.promptsDeaf() {
 		return nil
 	}
 	if ap.sudoStage {

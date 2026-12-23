@@ -561,6 +561,22 @@ func (a *Agent) dispatchTool(
 	}
 
 	a.mark.blocked = true
+	stopped := false
+	res, elapsed, parked = a.executeCall(sess, block, func() (tools.Result, error) {
+		res, err := tool.Execute(ctx, input)
+		stopped = errors.Is(err, tools.ErrStopRun)
+		return res, err
+	})
+	if stopped {
+		denied = &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
+	}
+	return res, elapsed, denied, parked
+}
+
+// executeCall runs execute for the allowed call block, tells the frontend that
+// it started, and times it. parked is non-nil when a subagent of the call
+// parked: there is no result then.
+func (a *Agent) executeCall(sess *session.Session, block common.Block, execute func() (tools.Result, error)) (res tools.Result, elapsed time.Duration, parked *ParkedError) {
 	a.emit(sess.ID, Event{
 		Kind:       EventToolStarted,
 		ToolCallID: block.ToolUseID,
@@ -569,21 +585,16 @@ func (a *Agent) dispatchTool(
 	})
 
 	start := time.Now()
-	res, execErr := safeExecute(block.ToolName, func() (tools.Result, error) {
-		return tool.Execute(ctx, input)
-	})
+	res, err := safeExecute(block.ToolName, execute)
 	elapsed = time.Since(start)
-	if errors.Is(execErr, tools.ErrStopRun) {
-		return res, elapsed, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}, nil
-	}
 	var child *ParkedError
-	if errors.As(execErr, &child) {
-		return tools.Result{}, elapsed, nil, &ParkedError{ToolUseID: block.ToolUseID, ChildID: child.ChildID}
+	if errors.As(err, &child) {
+		return tools.Result{}, elapsed, &ParkedError{ToolUseID: block.ToolUseID, ChildID: child.ChildID}
 	}
-	if execErr != nil {
-		slog.Debug("tool execution error", "tool", block.ToolName, "err", execErr)
+	if err != nil {
+		slog.Debug("tool execution error", "tool", block.ToolName, "err", err)
 	}
-	return res, elapsed, nil, nil
+	return res, elapsed, nil
 }
 
 // errorResult returns an error result holding content.

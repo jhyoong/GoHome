@@ -23,23 +23,14 @@ const backgroundSupported = runtime.GOOS != "windows"
 
 var errNoBackground = errors.New("background runs are not supported on Windows yet")
 
-// hangupPolicy returns the background policy after a lost terminal: yolo when
-// the guard is in yolo mode, else park.
-func hangupPolicy(yolo bool) tui.BackgroundPolicy {
-	if yolo {
-		return tui.BackgroundYolo
-	}
-	return tui.BackgroundPark
-}
-
 // enterBackground sends the session to the background with policy p. It
 // updates the lock, then sets the mode of the guard, then detaches fe, which
 // takes over the queued messages and the sudo password the user already gave
 // ("" when none). park becomes yolo while the guard is in yolo mode. It returns
 // the policy in use. When the lock cannot be updated, nothing else changes.
 func enterBackground(g *guard.Guard, lock *session.Lock, fe *tui.Frontend, p tui.BackgroundPolicy, queued []agent.UserInput, sudoPassword string) (tui.BackgroundPolicy, error) {
-	if p == tui.BackgroundPark {
-		p = hangupPolicy(g.Yolo())
+	if p == tui.BackgroundPark && g.Yolo() {
+		p = tui.BackgroundYolo
 	}
 	if err := lock.Update(session.LockInfo{PID: os.Getpid(), Mode: session.LockBackground, Policy: string(p)}); err != nil {
 		return p, fmt.Errorf("cannot update the session lock: %w", err)
@@ -62,7 +53,7 @@ func detach(g *guard.Guard, fe *tui.Frontend, p tui.BackgroundPolicy, queued []a
 // hangUp sends the session to the background after the terminal went away.
 // There is no way back to the TUI, so a lock error is only logged.
 func hangUp(g *guard.Guard, lock *session.Lock, fe *tui.Frontend, queued []agent.UserInput, sudoPassword string) {
-	p, err := enterBackground(g, lock, fe, hangupPolicy(g.Yolo()), queued, sudoPassword)
+	p, err := enterBackground(g, lock, fe, tui.BackgroundPark, queued, sudoPassword)
 	if err != nil {
 		slog.Error("going to the background", "err", err)
 		detach(g, fe, p, queued, sudoPassword)
@@ -91,7 +82,7 @@ func waitInBackground(msg string, wg *sync.WaitGroup, state *agent.SessionState)
 		slog.Error("cannot let go of the terminal", "err", err)
 	}
 	wg.Wait()
-	// Not fe.Parked: a cancel can win after the frontend has parked.
+	// The session says it, not fe: a cancel can win after fe has parked.
 	if state.Session().Parked != nil {
 		return "parked"
 	}

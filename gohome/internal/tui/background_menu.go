@@ -27,17 +27,13 @@ var backgroundMenuItems = []struct {
 	{"Back to the session", ""},
 }
 
-// backgroundMenuDenyRow is the index of the deny row, which is unavailable
-// while yolo or auto is on.
-const backgroundMenuDenyRow = 1
-
 var backgroundMenuDimStyle = lipgloss.NewStyle().Faint(true)
 
 // BackgroundMenu is the modal where the user picks what happens to approvals
 // when the session goes to the background.
 type BackgroundMenu struct {
 	selected int
-	denyOff  bool
+	denyOff  bool // yolo or auto is on
 	onPick   func(BackgroundPolicy) tea.Cmd
 	onClose  func()
 }
@@ -49,7 +45,7 @@ func NewBackgroundMenu(denyOff bool, onPick func(BackgroundPolicy) tea.Cmd, onCl
 }
 
 func (b *BackgroundMenu) available(i int) bool {
-	return !b.denyOff || i != backgroundMenuDenyRow
+	return !b.denyOff || backgroundMenuItems[i].policy != BackgroundDeny
 }
 
 // Render implements Component.
@@ -148,7 +144,7 @@ func (m *Model) closeBackgroundMenu() {
 		return
 	}
 	m.activeModal = nil
-	m.promptsDeafUntil = m.now().Add(promptGuardDelay)
+	m.guardPrompts()
 	m.promotePrompt()
 }
 
@@ -162,17 +158,15 @@ func (m *Model) pickBackground(p BackgroundPolicy) tea.Cmd {
 		m.statusMsg = nothingRunningMsg
 		return nil
 	}
-	msg, err := m.slashCB.Background(p, m.queuedInputs())
-	if err != nil {
+	if err := m.slashCB.Background(p, m.queuedInputs()); err != nil {
 		m.closeBackgroundMenu()
 		m.addNotice(m.focused, fmt.Sprintf("/background: %v", err))
 		return nil
 	}
 	m.activeModal = nil
 	m.detached = true
-	m.detachMsg = msg
-	// The queue now belongs to the background run. A run-end event on its
-	// way would send it a second time.
+	// The queue now belongs to the background run, so a last frame does not
+	// show it.
 	m.pendingMessages = nil
 	return tea.Quit
 }
@@ -210,7 +204,3 @@ func (m *Model) CachedSudoPassword() string {
 	}
 	return m.sudoPasswordCache
 }
-
-// DetachMessage returns the text to print after the TUI exits, set when the
-// session went to the background.
-func (m *Model) DetachMessage() string { return m.detachMsg }

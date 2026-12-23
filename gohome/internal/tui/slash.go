@@ -43,9 +43,9 @@ type SlashCallbacks struct {
 	// SystemPrompt returns the system prompt text shown by /systemprompt.
 	SystemPrompt func() string
 	// Background is called with the chosen policy and the queued messages.
-	// It returns the text to print after the TUI exits, or an error to show
-	// as a notice (for example on Windows).
-	Background func(p BackgroundPolicy, queued []agent.UserInput) (string, error)
+	// An error is shown as a notice (for example on Windows), and the session
+	// stays in the TUI.
+	Background func(p BackgroundPolicy, queued []agent.UserInput) error
 	// Skills returns the text shown by /skills.
 	Skills func() string
 }

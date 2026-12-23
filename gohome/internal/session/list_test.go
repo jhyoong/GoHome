@@ -584,3 +584,30 @@ func TestList_MarksLive(t *testing.T) {
 		}
 	}
 }
+
+// Find takes the ID or the file name without its extension, never a subagent,
+// and does not open the files of other sessions.
+func TestFind(t *testing.T) {
+	home, cwd := t.TempDir(), "/proj"
+	at := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
+	for _, s := range []SessionStart{
+		{ID: "s1", StartedAt: at},
+		{ID: "xs1", StartedAt: at.Add(time.Hour)},
+		{ID: "s1-sub-1", ParentID: "s1", Depth: 1, StartedAt: at},
+	} {
+		writeSession(t, home, cwd, s, userEv("hello"))
+	}
+	want := SessionPath(home, cwd, "s1", at)
+	for id, path := range map[string]string{
+		"s1":                  want,
+		"2026-12-06-s1":       want,
+		"2026-12-07-s1":       "",
+		"s1-sub-1":            "",
+		"2026-12-06-s1-sub-1": "",
+		"none":                "",
+	} {
+		if got, err := Find(home, cwd, id); err != nil || got != path {
+			t.Errorf("Find(%q) = %q, %v; want %q", id, got, err, path)
+		}
+	}
+}

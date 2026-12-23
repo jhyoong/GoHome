@@ -325,16 +325,9 @@ func TestRunHeadlessSkillWarnings(t *testing.T) {
 func parkedSession(t *testing.T, home, cwd string) string {
 	t.Helper()
 	start := session.SessionStart{ID: "old1", CWD: cwd, StartedAt: time.Now().UTC().Add(-time.Hour)}
-	path := session.SessionPath(home, cwd, start.ID, start.StartedAt)
-	w := sessiontest.OpenWriter(t, path)
-	w.Emit(start)
-	w.Emit(session.UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "go"}}})
-	w.Emit(session.AssistantMessage{Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "shell", InputJSON: `{}`}}})
-	w.Emit(session.Parked{ToolUseID: "t1"})
-	if err := w.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	return path
+	return writeSession(t, home, cwd, start, "go",
+		session.AssistantMessage{Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "shell", InputJSON: `{}`}}},
+		session.Parked{ToolUseID: "t1"})
 }
 
 // Headless mode cannot answer the call a parked session waits at, so it
@@ -354,7 +347,7 @@ func TestHeadless_RefusesParkedSession(t *testing.T) {
 	if readText(t, path) != before {
 		t.Error("the session file was changed")
 	}
-	checkLive(t, path, false)
+	sessiontest.CheckLive(t, path, false)
 
 	// The same session opens in the TUI (not headless).
 	tui := &app{home: filepath.Join(userHome, ".gohome"), cwd: cwd, created: &createdFiles{}}

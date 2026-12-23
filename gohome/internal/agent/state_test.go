@@ -329,31 +329,12 @@ func TestIdleBeforeRunDone(t *testing.T) {
 	}
 }
 
-// lockPath takes the session lock at path. It is released when the test ends.
-func lockPath(t *testing.T, path string) *session.Lock {
-	t.Helper()
-	l, err := session.TryLock(path, session.LockInfo{PID: os.Getpid(), Mode: session.LockForeground})
-	if err != nil {
-		t.Fatalf("TryLock: %v", err)
-	}
-	t.Cleanup(func() { _ = l.Release() })
-	return l
-}
-
-// checkLive checks whether some process holds the lock of the session at path.
-func checkLive(t *testing.T, path string, want bool) {
-	t.Helper()
-	if _, live, err := session.ReadLock(path); err != nil || live != want {
-		t.Errorf("lock of %s: live = %v (err %v), want %v", filepath.Base(path), live, err, want)
-	}
-}
-
 // newLockedSwapFixture is newSwapFixture with both sessions locked.
 func newLockedSwapFixture(t *testing.T) swapFixture {
 	t.Helper()
 	f := newSwapFixture(t)
-	f.st.SetSessionLock(lockPath(t, f.oldPath))
-	f.target.Lock = lockPath(t, f.target.Path)
+	f.st.SetSessionLock(sessiontest.HoldLock(t, f.oldPath, session.LockInfo{Mode: session.LockForeground}))
+	f.target.Lock = sessiontest.HoldLock(t, f.target.Path, session.LockInfo{Mode: session.LockForeground})
 	return f
 }
 
@@ -365,15 +346,15 @@ func TestSwapMovesLock(t *testing.T) {
 	if err := f.st.Swap("new s2", f.target); err != nil {
 		t.Fatalf("Swap: %v", err)
 	}
-	checkLive(t, f.oldPath, true)
-	checkLive(t, f.target.Path, true)
+	sessiontest.CheckLive(t, f.oldPath, true)
+	sessiontest.CheckLive(t, f.target.Path, true)
 
 	f.st.MarkIdle()
 	if _, err := f.st.DrainPending(); err != nil {
 		t.Fatalf("DrainPending: %v", err)
 	}
-	checkLive(t, f.oldPath, false)
-	checkLive(t, f.target.Path, true)
+	sessiontest.CheckLive(t, f.oldPath, false)
+	sessiontest.CheckLive(t, f.target.Path, true)
 	if f.st.SessionLock() != f.target.Lock {
 		t.Error("SessionLock is not the lock of the new session")
 	}
@@ -393,8 +374,8 @@ func TestSwapErrorReleasesTargetLock(t *testing.T) {
 	if err := f.st.Swap("new s2", f.target); err == nil {
 		t.Fatal("Swap: want an error for a bad path")
 	}
-	checkLive(t, targetPath, false)
-	checkLive(t, f.oldPath, true)
+	sessiontest.CheckLive(t, targetPath, false)
+	sessiontest.CheckLive(t, f.oldPath, true)
 	if f.st.SessionLock() != old {
 		t.Error("SessionLock changed after a failed swap")
 	}
@@ -407,7 +388,7 @@ func TestSwapReleasesDroppedLock(t *testing.T) {
 		f := newLockedSwapFixture(t)
 		dir := filepath.Dir(f.target.Path)
 		older := SwapTarget{Session: session.NewSession("x", dir, "m", "ep"), Path: filepath.Join(dir, "x.jsonl"), New: true}
-		older.Lock = lockPath(t, older.Path)
+		older.Lock = sessiontest.HoldLock(t, older.Path, session.LockInfo{Mode: session.LockForeground})
 
 		f.st.MarkBusy()
 		if err := f.st.Swap("resume x", older); err != nil {
@@ -419,8 +400,8 @@ func TestSwapReleasesDroppedLock(t *testing.T) {
 		if err := f.st.Swap("new s2", f.target); err != nil {
 			t.Fatalf("Swap: %v", err)
 		}
-		checkLive(t, older.Path, false)
-		checkLive(t, f.target.Path, true)
-		checkLive(t, f.oldPath, busy)
+		sessiontest.CheckLive(t, older.Path, false)
+		sessiontest.CheckLive(t, f.target.Path, true)
+		sessiontest.CheckLive(t, f.oldPath, busy)
 	}
 }

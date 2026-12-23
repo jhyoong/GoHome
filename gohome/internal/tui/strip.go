@@ -30,11 +30,15 @@ func cutLabel(task string, width int) string {
 	if i := strings.IndexByte(task, '\n'); i >= 0 {
 		task = task[:i]
 	}
-	task = strings.TrimSpace(task)
-	if VisualWidth(task) <= width {
-		return task
+	return ellipsize(strings.TrimSpace(task), width)
+}
+
+// ellipsize cuts s to width columns. A cut text ends in an ellipsis.
+func ellipsize(s string, width int) string {
+	if VisualWidth(s) <= width {
+		return s
 	}
-	return TruncateText(task, width-1) + "…"
+	return TruncateText(s, width-1) + "…"
 }
 
 // stripHeight is the height of the session strip: 0 until a subagent

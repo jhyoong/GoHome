@@ -17,15 +17,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
-func TestHangupPolicy(t *testing.T) {
-	if got := hangupPolicy(true); got != tui.BackgroundYolo {
-		t.Errorf("yolo on: %q, want yolo", got)
-	}
-	if got := hangupPolicy(false); got != tui.BackgroundPark {
-		t.Errorf("yolo off: %q, want park", got)
-	}
-}
-
 // backgroundParts returns a guard, a held session lock with its session path,
 // and a frontend.
 func backgroundParts(t *testing.T) (*guard.Guard, *session.Lock, string, *tui.Frontend) {
@@ -146,13 +137,13 @@ func TestEnterBackground_LockErrorChangesNothing(t *testing.T) {
 // A lost terminal cannot come back, so the run goes on also without the lock
 // text.
 func TestHangUp_GoesOnAfterLockError(t *testing.T) {
-	for _, yolo := range []bool{false, true} {
+	for yolo, want := range map[bool]tui.BackgroundPolicy{false: tui.BackgroundPark, true: tui.BackgroundYolo} {
 		g, lock, _, fe := backgroundParts(t)
 		g.SetYolo(yolo)
 		_ = lock.Release()
 		hangUp(g, lock, fe, []agent.UserInput{{Text: "a"}}, "")
-		if p, on := fe.Background(); !on || p != hangupPolicy(yolo) {
-			t.Errorf("yolo %v: frontend = %q, %v; want background", yolo, p, on)
+		if p, on := fe.Background(); !on || p != want {
+			t.Errorf("yolo %v: frontend = %q, %v; want background with policy %s", yolo, p, on, want)
 		}
 		if in, err := fe.AwaitUserInput(context.Background()); err != nil || in.Text != "a" {
 			t.Errorf("input = %+v, %v", in, err)
@@ -246,7 +237,7 @@ func TestShowResumed_ParkedSession(t *testing.T) {
 		}
 		fe := tui.NewFrontend()
 		m := tui.New(fe, a.sess.ID)
-		showResumed(m, a)
+		m.ShowResumed(a.sess, nil)
 		if cmd := m.Init(); cmd != nil {
 			msg := cmd()
 			if batch, ok := msg.(tea.BatchMsg); ok {

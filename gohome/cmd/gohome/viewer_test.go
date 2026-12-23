@@ -294,7 +294,7 @@ func TestViewer_TakeOverUnloadableExits(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, err := newApp(appOptions{userHome: userHome, cwd: cwd, open: openOptions{id: "old1"}})
-	if err != nil || a.viewer == nil {
+	if err != nil || a.viewerPath == "" {
 		t.Fatalf("newApp: %v, want a viewer", err)
 	}
 	lock.ReleaseOrLog()
@@ -414,8 +414,8 @@ func TestViewer_TakeOverLostRaceExits(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newApp: %v", err)
 	}
-	if a.viewer == nil || a.state != nil || a.writer != nil {
-		t.Fatalf("viewer %v, state %v, writer %v; want only a viewer", a.viewer, a.state, a.writer)
+	if a.viewerPath == "" || a.state != nil || a.writer != nil {
+		t.Fatalf("viewer %q, state %v, writer %v; want only a viewer", a.viewerPath, a.state, a.writer)
 	}
 	if err := lock.Update(session.LockInfo{PID: 5678, Mode: session.LockForeground}); err != nil {
 		t.Fatal(err)

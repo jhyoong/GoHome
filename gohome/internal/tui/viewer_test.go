@@ -76,9 +76,7 @@ func viewerModel(t *testing.T, first ViewerStatus) (*Model, *fakeRun) {
 	m.now = func() time.Time { return viewerNow }
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	run := &fakeRun{status: first}
-	if m.StartViewer("p1", run.callbacks(), first) == nil {
-		t.Fatal("StartViewer returned no command")
-	}
+	m.StartViewer("p1", run.callbacks(), first)
 	return m, run
 }
 
@@ -86,7 +84,7 @@ func viewerModel(t *testing.T, first ViewerStatus) (*Model, *fakeRun) {
 func poll(t *testing.T, m *Model, run *fakeRun, st ViewerStatus) tea.Cmd {
 	t.Helper()
 	run.status = st
-	cmd := update(m, viewerTickMsg{seq: m.viewer.seq})
+	cmd := update(m, viewerTickMsg{})
 	if cmd == nil {
 		t.Fatal("the tick started no poll")
 	}
@@ -323,15 +321,6 @@ func TestViewer_TakeOverQuits(t *testing.T) {
 }
 
 // The run can end between the lock check and the start of the viewer.
-func TestViewer_TakeOverAtStart(t *testing.T) {
-	m := New(NewFrontend(), "p1")
-	run := &fakeRun{}
-	cmd := m.StartViewer("p1", run.callbacks(), ViewerStatus{State: ViewerFinished, TakeOver: true})
-	if !isQuit(cmd) || !isQuit(m.Init()) || !m.ViewerTakeOver() {
-		t.Error("the viewer did not end at once")
-	}
-}
-
 // The approval prompt after a take-over also uses 1. A take-over waits for an
 // open confirmation, so that its answer cannot allow the parked call.
 func TestViewer_TakeOverWaitsForConfirmation(t *testing.T) {
@@ -359,7 +348,7 @@ func TestViewer_TakeOverWaitsForConfirmation(t *testing.T) {
 					// The poll that is still to answer when the question closes.
 					var answer tea.Cmd
 					if inFlight {
-						answer = update(m, viewerTickMsg{seq: m.viewer.seq})
+						answer = update(m, viewerTickMsg{})
 					}
 					var cmd tea.Cmd
 					for _, k := range c.keys {
@@ -393,19 +382,11 @@ func TestViewer_TakeOverWaitsForConfirmation(t *testing.T) {
 
 func TestViewer_PollsDoNotOverlap(t *testing.T) {
 	m, run := viewerModel(t, runningStatus(nil))
-	tick := viewerTickMsg{seq: m.viewer.seq}
-	cmd := update(m, tick)
+	cmd := update(m, viewerTickMsg{})
 	if cmd == nil || run.polls != 0 {
 		t.Fatalf("command nil: %v, polls inside Update: %d", cmd == nil, run.polls)
 	}
-	if update(m, tick) != nil {
-		t.Error("the same tick started a second poll")
-	}
-	answer := cmd()
-	if update(m, tick) != nil {
-		t.Error("a poll started before the answer was handled")
-	}
-	if update(m, answer) == nil {
+	if update(m, cmd()) == nil {
 		t.Error("no tick after the answer")
 	}
 	if run.polls != 1 {
@@ -416,7 +397,7 @@ func TestViewer_PollsDoNotOverlap(t *testing.T) {
 // Init starts the polling for a viewer set up before the program runs.
 func TestViewer_InitTicks(t *testing.T) {
 	m, _ := viewerModel(t, runningStatus(nil))
-	if msg, ok := m.Init()().(viewerTickMsg); !ok || msg.seq != m.viewer.seq {
+	if msg, ok := m.Init()().(viewerTickMsg); !ok {
 		t.Errorf("Init sent %#v, want the next tick", msg)
 	}
 }
@@ -426,7 +407,7 @@ func TestViewer_LateResultsDropped(t *testing.T) {
 	run.stopErr = errors.New("late")
 	pressKey(m, tuitest.Text("s"))
 	stop := update(m, tuitest.Text("1"))
-	pollCmd := update(m, viewerTickMsg{seq: m.viewer.seq})
+	pollCmd := update(m, viewerTickMsg{})
 	pressKey(m, tuitest.Text("q"))
 	pressKey(m, tuitest.Text("1"))
 
@@ -456,9 +437,9 @@ func TestViewer_TypingIgnored(t *testing.T) {
 	called := false
 	m.SetSlashCallbacks(SlashCallbacks{
 		Auto: func(bool) { called = true },
-		Background: func(BackgroundPolicy, []agent.UserInput) (string, error) {
+		Background: func(BackgroundPolicy, []agent.UserInput) error {
 			called = true
-			return "", nil
+			return nil
 		},
 	})
 	before := viewText(m)
@@ -495,12 +476,11 @@ func TestViewer_TypingIgnored(t *testing.T) {
 func TestViewer_NeverStartsARun(t *testing.T) {
 	m := New(NewFrontend(), "p1")
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	m.SetParkPending()
+	m.parkPending = true
 	run := &fakeRun{}
 	st := ViewerStatus{State: ViewerParked, ParkedCall: "shell: make", History: parkedHist()}
-	cmd := m.StartViewer("p1", run.callbacks(), st)
-	m.SetParkPending()
-	requireNoInput(t, m, cmd)
+	m.StartViewer("p1", run.callbacks(), st)
+	m.parkPending = true
 	requireNoInput(t, m, m.Init())
 	requireNoInput(t, m, update(m, upKey))
 	if m.runActive() || drainSteer(m.steerCh) != "" {
@@ -804,5 +784,48 @@ func TestViewer_MouseWheelScrolls(t *testing.T) {
 	m.Update(wheelFlushMsg{})
 	if m.chat.IsAutoScroll() {
 		t.Error("the wheel did not scroll up")
+	}
+}
+
+// A reload keeps the rendered lines of the entries that did not change, and
+// shows the same as a view that is rendered from scratch.
+func TestViewer_ReloadKeepsRenderedLines(t *testing.T) {
+	image := func(name string) common.Message {
+		return common.Message{Role: common.RoleUser, Content: []common.Block{
+			{Kind: common.BlockText, Text: "look"},
+			{Kind: common.BlockImage, Images: []common.ImageRef{{Path: "/img/" + name, Source: name}}}}}
+	}
+	first := []common.Message{
+		image("a.png"),
+		callMsg("t1", "shell", `{"command":"ls"}`), resultMsg("t1", "file one"),
+		callMsg("t2", "shell", `{"command":"make"}`),
+	}
+	for name, next := range map[string][]common.Message{
+		"new result and reply": append(slices.Clone(first), resultMsg("t2", "built"), textMsg(common.RoleAssistant, "Done.")),
+		"other image":          append([]common.Message{image("b.png")}, first[1:]...),
+		"other tool":           append(slices.Clone(first[:3]), callMsg("t2", "read", `{"command":"make"}`)),
+		"compacted":            {textMsg(common.RoleUser, "summary"), callMsg("t2", "shell", `{"command":"make"}`)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, run := viewerModel(t, runningStatus(first))
+			viewText(m) // renders the entries
+			st := runningStatus(next)
+			st.Changed = true
+			poll(t, m, run, st)
+			fresh, _ := viewerModel(t, runningStatus(next))
+			if got, want := m.View().Content, fresh.View().Content; got != want {
+				t.Errorf("after the reload:\n%s\nrendered from scratch:\n%s", StripAnsi(got), StripAnsi(want))
+			}
+		})
+	}
+
+	m, run := viewerModel(t, runningStatus(first))
+	viewText(m)
+	lines := m.mainSession().Timeline[1].cachedLines
+	st := runningStatus(append(slices.Clone(first), resultMsg("t2", "built")))
+	st.Changed = true
+	poll(t, m, run, st)
+	if got := m.mainSession().Timeline[1]; len(lines) == 0 || !got.cacheValid(got.cachedWidth) || &got.cachedLines[0] != &lines[0] {
+		t.Error("the unchanged tool entry was rendered again")
 	}
 }

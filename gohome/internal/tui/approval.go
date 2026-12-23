@@ -3,7 +3,6 @@ package tui
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/lipgloss/v2"
@@ -37,10 +36,6 @@ type approvalPrompt struct {
 	// dirLine is "in <folder>" when the call runs outside the project
 	// folder (req.Dir is set), and "" otherwise.
 	dirLine string
-
-	// deafUntil is the time until which the prompt drops all input but
-	// Ctrl+C (showApproval). Zero for most prompts.
-	deafUntil time.Time
 
 	// selected is the currently highlighted menu item (0=Allow once, 1=Allow always,
 	// 2=Deny and stop, 3=Deny and steer, 4=Deny and continue). Zero-init gives

@@ -90,15 +90,13 @@ func TryLock(sessionPath string, info LockInfo) (*Lock, error) {
 	return l, nil
 }
 
-// Update replaces the text in the lock file. Updated is set to the current
-// time when it is zero. After Release it writes nothing and returns an error.
+// Update replaces the text in the lock file, with the current time in Updated.
+// After Release it writes nothing and returns an error.
 func (l *Lock) Update(info LockInfo) error {
 	if l == nil {
 		return errLockReleased
 	}
-	if info.Updated.IsZero() {
-		info.Updated = time.Now().UTC()
-	}
+	info.Updated = time.Now().UTC()
 	data, err := json.Marshal(info)
 	if err != nil {
 		return err

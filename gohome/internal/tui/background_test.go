@@ -92,11 +92,11 @@ func TestFrontend_DetachParkReturnsErrParked(t *testing.T) {
 	for _, pw := range []string{"", "pw"} {
 		for _, req := range []guard.ApprovalRequest{bgShellReq, bgConfigReq, bgSudoReq} {
 			f := detached(BackgroundPark, pw)
-			if f.Parked() {
+			if f.bg.parked {
 				t.Error("Parked before any approval")
 			}
 			wantParked(t, f, req)
-			if !f.Parked() {
+			if !f.bg.parked {
 				t.Errorf("Parked = false after %+v", req)
 			}
 		}
@@ -108,7 +108,7 @@ func TestFrontend_DetachDenyRefuses(t *testing.T) {
 	for _, req := range []guard.ApprovalRequest{bgShellReq, bgConfigReq, bgSudoReq} {
 		wantDecision(t, f, req, guard.Refuse, "")
 	}
-	if f.Parked() {
+	if f.bg.parked {
 		t.Error("Parked = true under deny")
 	}
 }
@@ -134,14 +134,14 @@ func TestFrontend_DetachPasswordOnly(t *testing.T) {
 	for _, p := range []BackgroundPolicy{BackgroundPark, BackgroundDeny, BackgroundAuto, BackgroundYolo} {
 		f := detached(p, "pw")
 		wantDecision(t, f, bgPasswordReq, guard.AllowOnce, "pw")
-		if f.Parked() {
+		if f.bg.parked {
 			t.Errorf("%s: Parked = true after an allowed call", p)
 		}
 	}
 	wantDecision(t, detached(BackgroundDeny, ""), bgPasswordReq, guard.Refuse, "")
 	f := detached(BackgroundPark, "")
 	wantParked(t, f, bgPasswordReq)
-	if !f.Parked() {
+	if !f.bg.parked {
 		t.Error("park without a password: Parked = false")
 	}
 }
@@ -153,7 +153,7 @@ func TestFrontend_DetachApprovalCancelled(t *testing.T) {
 	if dec, err := f.RequestApproval(ctx, bgShellReq); !errors.Is(err, context.Canceled) || dec.Outcome != guard.Deny {
 		t.Errorf("RequestApproval = %+v, %v; want Deny, context.Canceled", dec, err)
 	}
-	if f.Parked() {
+	if f.bg.parked {
 		t.Error("a cancelled call was parked")
 	}
 }
@@ -190,8 +190,8 @@ func TestFrontend_AnswerBeforeDetachWins(t *testing.T) {
 		reply := make(chan guard.ApprovalDecision, 1)
 		reply <- guard.ApprovalDecision{Outcome: guard.AllowOnce}
 		dec, err := f.awaitDecision(context.Background(), bgShellReq, reply)
-		if err != nil || dec.Outcome != guard.AllowOnce || f.Parked() {
-			t.Fatalf("awaitDecision = %+v, %v, parked %v; want the user's AllowOnce", dec, err, f.Parked())
+		if err != nil || dec.Outcome != guard.AllowOnce || f.bg.parked {
+			t.Fatalf("awaitDecision = %+v, %v, parked %v; want the user's AllowOnce", dec, err, f.bg.parked)
 		}
 	}
 }
@@ -203,8 +203,8 @@ func TestFrontend_CancelBeforeDetachIsNotParked(t *testing.T) {
 	cancel()
 	for range 100 {
 		f := detached(BackgroundPark, "")
-		if _, err := f.awaitDecision(ctx, bgShellReq, make(chan guard.ApprovalDecision, 1)); !errors.Is(err, context.Canceled) || f.Parked() {
-			t.Fatalf("err = %v, parked %v; want context.Canceled", err, f.Parked())
+		if _, err := f.awaitDecision(ctx, bgShellReq, make(chan guard.ApprovalDecision, 1)); !errors.Is(err, context.Canceled) || f.bg.parked {
+			t.Fatalf("err = %v, parked %v; want context.Canceled", err, f.bg.parked)
 		}
 	}
 }
@@ -483,7 +483,6 @@ func TestFrontend_DetachWhileInUse(t *testing.T) {
 	run(func() { f.Detach(BackgroundPark, inputs("one"), "") })
 	run(func() {
 		f.Background()
-		f.Parked()
 	})
 	close(start)
 	done := make(chan struct{})

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -86,6 +87,24 @@ func (e *TimelineEntry) cacheValid(width int) bool {
 		e.cachedResult == e.ToolResult &&
 		e.cachedDiffStatus == e.Status &&
 		e.cachedSubagent == e.subagentOrZero()
+}
+
+// keepCache takes over the rendered lines of old, an entry with the same Kind,
+// ToolUseID and Text from before a reload of the session file. It leaves e
+// without a cache when something that cacheValid does not compare differs. The
+// other such fields, for example DiffPreview, are not set for a loaded entry.
+func (e *TimelineEntry) keepCache(old *TimelineEntry) {
+	if old.cachedText != e.Text || old.cachedResult != e.ToolResult ||
+		old.ToolName != e.ToolName || !slices.Equal(old.Images, e.Images) {
+		return
+	}
+	e.cachedLines = old.cachedLines
+	e.cachedWidth = old.cachedWidth
+	e.cachedExpanded = old.cachedExpanded
+	// Not the old strings: they would keep the previous load in memory.
+	e.cachedText, e.cachedResult = e.Text, e.ToolResult
+	e.cachedDiffStatus = old.cachedDiffStatus
+	e.cachedSubagent = old.cachedSubagent
 }
 
 // subagentOrZero returns the subagent line info, or the zero value.
@@ -190,21 +209,19 @@ type Model struct {
 	modelMissing bool
 
 	// detached is set when the session went to the background. The Model
-	// then ignores all messages until the program quits. detachMsg is
-	// printed after.
-	detached  bool
-	detachMsg string
+	// then ignores all messages until the program quits.
+	detached bool
 
 	// viewer is set while the Model only watches a run of another process
 	// (StartViewer).
 	viewer *viewer
 
 	// guardNextPrompt is set from the start of a parked run until its first
-	// approval prompt. That prompt drops input for promptGuardDelay: the key
-	// that opened the session, or one typed for the viewer, can still arrive.
+	// approval prompt, which then calls guardPrompts: the key that opened the
+	// session, or one typed for the viewer, can still arrive.
 	guardNextPrompt bool
-	// promptsDeafUntil is set when the background menu closes: until then
-	// every prompt drops input.
+	// promptsDeafUntil is the time until which approval prompts drop all
+	// input but Ctrl+C (guardPrompts).
 	promptsDeafUntil time.Time
 
 	// cursor indexes the focused session's Timeline. When input is empty,
@@ -427,7 +444,7 @@ func (m *Model) SetContextWindow(size int) {
 // Init implements tea.Model.
 func (m *Model) Init() tea.Cmd {
 	if m.viewer != nil {
-		return m.viewer.next()
+		return viewerTick()
 	}
 	return m.startParkedRun()
 }

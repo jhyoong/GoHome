@@ -298,15 +298,21 @@ func TestSetupLogging_KeepsExistingDirPerms(t *testing.T) {
 	}
 }
 
-// writeSession writes a minimal session file with one user message.
-func writeSession(t *testing.T, home, cwd string, start session.SessionStart, text string) {
+// writeSession writes a session file with one user message, then events, and
+// returns its path.
+func writeSession(t *testing.T, home, cwd string, start session.SessionStart, text string, events ...any) string {
 	t.Helper()
-	w := sessiontest.OpenWriter(t, session.SessionPath(home, cwd, start.ID, start.StartedAt))
+	path := session.SessionPath(home, cwd, start.ID, start.StartedAt)
+	w := sessiontest.OpenWriter(t, path)
 	w.Emit(start)
 	w.Emit(session.UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: text}}})
+	for _, ev := range events {
+		w.Emit(ev)
+	}
 	if err := w.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
+	return path
 }
 
 // TestFindSaved_SkipsChildAndLoadsChildren checks that the

@@ -949,9 +949,7 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 // fcBackgroundMenu starts a run on m, optionally turns yolo on, and opens the
 // detach menu with Ctrl+Z.
 func fcBackgroundMenu(m *tui.Model, yolo bool) *tui.Model {
-	m.SetSlashCallbacks(tui.SlashCallbacks{Background: func(tui.BackgroundPolicy, []agent.UserInput) (string, error) {
-		return "", nil
-	}})
+	m.SetSlashCallbacks(tui.SlashCallbacks{Background: func(tui.BackgroundPolicy, []agent.UserInput) error { return nil }})
 	m.SetYolo(yolo)
 	m = apply(apply(m, fcRunes("fix the tests")), fcKeyEnter)
 	return apply(m, tea.KeyPressMsg{Code: 'z', Mod: tea.ModCtrl})
