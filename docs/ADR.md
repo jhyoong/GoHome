@@ -958,7 +958,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ### Context
 
 - Another program needs to run a full session without the TUI: send, steer, stop, answer approvals and questions, and read saved sessions. The first one is GoMii, a separate web app for phones.
-- `--prompt -` (ADR-008) is not enough for this. It does not read stdin during a run, so the caller cannot steer or cancel, and it refuses a parked session.
+- `--prompt -` (ADR-008) is not enough for this. It reads stdin during a run only while it waits for an answer to a prompt, so the caller cannot steer, and has no line that cancels a working run. It also refuses a parked session.
 
 ### Decision
 
