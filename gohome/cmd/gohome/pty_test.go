@@ -40,9 +40,10 @@ type ptyMaster struct {
 	stopped chan struct{}
 	once    sync.Once
 
-	mu  sync.Mutex
-	out bytes.Buffer
-	eof bool // no process has the slave side open
+	mu   sync.Mutex
+	out  bytes.Buffer
+	idle int  // reads that found nothing
+	eof  bool // no process has the slave side open
 }
 
 // openPTY opens a pseudo-terminal of 100x40. The test keeps the slave side
@@ -90,6 +91,7 @@ func (m *ptyMaster) read() {
 			continue
 		}
 		m.mu.Lock()
+		m.idle++
 		m.eof = err == nil || errors.Is(err, unix.EIO)
 		m.mu.Unlock()
 		if err != nil && !errors.Is(err, unix.EAGAIN) && !errors.Is(err, unix.EINTR) && !errors.Is(err, unix.EIO) {
@@ -106,6 +108,23 @@ func (m *ptyMaster) close() {
 		<-m.stopped
 		_ = unix.Close(m.fd)
 	})
+}
+
+// drain waits until everything written so far is in out, or the master side is
+// closed.
+func (m *ptyMaster) drain() {
+	idle := func() int {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.idle
+	}
+	for first := idle(); idle() < first+2; { // the first one may have started before the call
+		select {
+		case <-m.stopped:
+			return
+		case <-time.After(time.Millisecond):
+		}
+	}
 }
 
 // text returns what the program wrote, without escape sequences.
@@ -403,6 +422,7 @@ func (p *ptyProc) waitExit(t *testing.T) {
 	case <-time.After(ptyWait):
 		t.Fatal("the process did not end")
 	}
+	p.tty.drain()
 	if p.err != nil {
 		t.Errorf("process ended with %v, want exit code 0", p.err)
 	}
@@ -455,6 +475,75 @@ func (w *ptyWorld) startRun(t *testing.T) *ptyProc {
 	return p
 }
 
+// approveAndFinish allows the parked call t1 at its open prompt, answers the
+// next model request and quits. It checks that the run goes on from the call.
+func (p *ptyProc) approveAndFinish(t *testing.T) {
+	t.Helper()
+	w := p.w
+	p.tty.write(t, "1")
+	p.waitRequests(t, 2)
+	if req := w.model.requests()[1]; !strings.Contains(req, "tool-output-42") || strings.Count(req, "please-go") != 1 {
+		t.Errorf("request 2 = %s, want the tool result and the message once", req)
+	}
+	w.model.answer(t, sseText("all-finished"))
+	p.waitText(t, "all-finished")
+	p.quit(t, "all-finished")
+	if n := len(w.model.requests()); n != 2 {
+		t.Errorf("%d model requests, want 2", n)
+	}
+	if _, err := os.Stat(w.marker()); err != nil {
+		t.Errorf("the approved call did not run: %v", err)
+	}
+	w.requireEnd(t, "user_quit")
+}
+
+// quit waits until reply is saved, so that the run is over, and quits.
+func (p *ptyProc) quit(t *testing.T, reply string) {
+	t.Helper()
+	p.waitUntil(t, "the saved reply", func() bool { return strings.Contains(readText(t, p.w.session(t).Path), reply) })
+	time.Sleep(200 * time.Millisecond)
+	p.tty.write(t, "\x03\x03")
+	p.waitExit(t)
+}
+
+// watch detaches a new run with Park and opens its session with --resume in
+// a second terminal, which shows the viewer.
+func (w *ptyWorld) watch(t *testing.T) (run, viewer *ptyProc) {
+	t.Helper()
+	run = w.startRun(t)
+	run.detach(t)
+	viewer = w.start(t, "--resume")
+	viewer.waitText(t, "Watching a background run · running")
+	return run, viewer
+}
+
+// waitTakeOver waits until the TUI that follows the viewer is on the screen.
+func (p *ptyProc) waitTakeOver(t *testing.T) {
+	t.Helper()
+	p.waitUntil(t, "the take-over", func() bool { return strings.Count(p.tty.raw(), "\x1b[?1049h") >= 2 })
+}
+
+// sendAndFinish sends a message after a take-over and quits after the reply.
+func (p *ptyProc) sendAndFinish(t *testing.T) {
+	t.Helper()
+	p.waitTakeOver(t)
+	p.send(t, "next-message")
+	p.waitRequests(t, 2)
+	if req := p.w.model.requests()[1]; !strings.Contains(req, "next-message") {
+		t.Errorf("request 2 = %s, want the new message", req)
+	}
+	p.w.model.answer(t, sseText("all-finished"))
+	p.quit(t, "all-finished")
+	p.w.requireEnd(t, "user_quit")
+}
+
+// files returns the text of the session file and the lock file.
+func (w *ptyWorld) files(t *testing.T) string {
+	t.Helper()
+	path := w.session(t).Path
+	return readText(t, path) + readText(t, session.LockPath(path))
+}
+
 // TestPTY runs the real main in a pseudo-terminal, against a fake model.
 func TestPTY(t *testing.T) {
 	if os.Getenv("GOHOME_TEST_RUN_MAIN") == "1" {
@@ -488,25 +577,7 @@ func TestPTY(t *testing.T) {
 		if n := len(w.model.requests()); n != 1 {
 			t.Fatalf("%d model requests before the answer, want 1", n)
 		}
-		p.tty.write(t, "1")
-		p.waitRequests(t, 2)
-		if req := w.model.requests()[1]; !strings.Contains(req, "tool-output-42") || strings.Count(req, "please-go") != 1 {
-			t.Errorf("request 2 = %s, want the tool result and the message once", req)
-		}
-		w.model.answer(t, sseText("all-finished"))
-		p.waitText(t, "all-finished")
-		// The run is over when the reply is saved. Then nothing more is sent.
-		p.waitUntil(t, "the saved reply", func() bool { return strings.Contains(readText(t, w.session(t).Path), "all-finished") })
-		time.Sleep(200 * time.Millisecond)
-		p.tty.write(t, "\x03\x03")
-		p.waitExit(t)
-		if n := len(w.model.requests()); n != 2 {
-			t.Errorf("%d model requests, want 2", n)
-		}
-		if _, err := os.Stat(w.marker()); err != nil {
-			t.Errorf("the approved call did not run: %v", err)
-		}
-		w.requireEnd(t, "user_quit")
+		p.approveAndFinish(t)
 	})
 
 	// An open approval prompt parks. It is not denied.
@@ -702,4 +773,132 @@ func TestPTY(t *testing.T) {
 			w.requireEnd(t, "user_quit")
 		})
 	}
+
+	t.Run("viewer: a run that parks is taken over", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		run, viewer := w.watch(t)
+		w.model.answer(t, w.shellCall())
+		run.waitExit(t)
+		viewer.waitTakeOver(t)
+		viewer.waitText(t, "Allow once")
+		if n := len(w.model.requests()); n != 1 {
+			t.Fatalf("%d model requests before the answer, want 1", n)
+		}
+		time.Sleep(1200 * time.Millisecond) // the prompt drops keys for the first second
+		viewer.approveAndFinish(t)
+	})
+
+	t.Run("viewer: stop the run", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		run, viewer := w.watch(t)
+		viewer.tty.write(t, "s")
+		viewer.waitText(t, "[1] Stop the run")
+		viewer.tty.write(t, "1")
+		run.waitExit(t)
+		if text := readText(t, w.session(t).Path); !strings.Contains(text, "[Cancelled by the user]") {
+			t.Errorf("no cancel marker in the session file:\n%s", text)
+		}
+		viewer.sendAndFinish(t)
+	})
+
+	// The viewer writes no file, and the run does not notice it.
+	t.Run("viewer: quit", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		run := w.startRun(t)
+		run.detach(t)
+		before := w.files(t)
+		viewer := w.start(t, "--resume")
+		viewer.waitText(t, "Watching a background run · running")
+		viewer.tty.write(t, "q")
+		viewer.waitText(t, "[1] Quit the viewer")
+		viewer.tty.write(t, "1")
+		viewer.waitExit(t)
+		if msg := "The run goes on in the background. Watch it again with: gohome --session " + w.session(t).ID + "\n"; !strings.HasSuffix(viewer.tty.text(), msg) {
+			t.Errorf("the terminal does not end with %q", msg)
+		}
+		if after := w.files(t); after != before {
+			t.Errorf("files after watching:\n%s\nwant:\n%s", after, before)
+		}
+		run.waitBackground(t, "park")
+		w.model.answer(t, w.shellCall())
+		run.waitExit(t)
+		w.requireParked(t)
+	})
+
+	for _, sig := range []syscall.Signal{syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM} {
+		t.Run("viewer: "+sig.String(), func(t *testing.T) {
+			t.Parallel()
+			w := newPTYWorld(t)
+			run, viewer := w.watch(t)
+			before := w.files(t)
+			if err := viewer.cmd.Process.Signal(sig); err != nil {
+				t.Fatal(err)
+			}
+			viewer.waitExit(t)
+			if after := w.files(t); after != before {
+				t.Errorf("files after watching:\n%s\nwant:\n%s", after, before)
+			}
+			run.waitBackground(t, "park")
+			w.model.answer(t, sseText("done"))
+			run.waitExit(t)
+			w.requireEnd(t, "background_done")
+		})
+	}
+
+	// The flags and the settings are those of the watching process. They count
+	// only after the take-over, and so does a setup that is still to do.
+	for _, c := range []struct{ name, settings, flag, want string }{
+		{"yolo flag", "", "--yolo", "[YOLO]"},
+		{"auto flag", "", "--auto", "[AUTO]"},
+		{"setup wizard", "{}", "", "Setup Wizard"},
+		{"broken settings", "{", "", "Setup Wizard"},
+	} {
+		t.Run("viewer first: "+c.name, func(t *testing.T) {
+			t.Parallel()
+			w := newPTYWorld(t)
+			if c.settings != "" {
+				writeGlobalSettings(t, w.userHome, c.settings)
+			}
+			path := savedSession(t, w.home, w.cwd)
+			lock, err := session.TryLock(path, session.LockInfo{PID: os.Getpid(), Mode: session.LockBackground, Policy: "park"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(lock.ReleaseOrLog)
+			args := []string{"--resume"}
+			if c.flag != "" {
+				args = append(args, c.flag)
+			}
+			p := w.start(t, args...)
+			p.waitText(t, "Watching a background run · running")
+			time.Sleep(300 * time.Millisecond)
+			if out := p.tty.text(); strings.Contains(out, c.want) {
+				t.Errorf("%s is shown in the viewer:\n%s", c.want, out)
+			}
+			lock.ReleaseOrLog()
+			p.waitTakeOver(t)
+			p.waitText(t, c.want)
+		})
+	}
+
+	// The open question holds back the take-over, so the lost state can be
+	// seen when it closes.
+	t.Run("viewer: the run is killed", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		run, viewer := w.watch(t)
+		viewer.tty.write(t, "s")
+		viewer.waitText(t, "[1] Stop the run")
+		if err := run.cmd.Process.Kill(); err != nil {
+			t.Fatal(err)
+		}
+		<-run.done
+		viewer.waitText(t, "has parked or ended.") // the part of the line that changes
+		viewer.tty.write(t, "\x1b")
+		viewer.waitText(t, "ended without a clean stop")
+		viewer.sendAndFinish(t)
+	})
 }
