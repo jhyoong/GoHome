@@ -300,9 +300,13 @@ func findSaved(home, cwd, id string) (string, error) {
 	}
 	path, err := session.Find(home, cwd, id)
 	if err == nil && path == "" {
-		err = fmt.Errorf("no session %q for this folder (use the session ID or the file name in the sessions folder)", id)
+		err = noSessionError(id)
 	}
 	return path, err
+}
+
+func noSessionError(id string) error {
+	return fmt.Errorf("no session %q for this folder (use the session ID or the file name in the sessions folder)", id)
 }
 
 // startState makes the agent state that owns the session, its writer and its

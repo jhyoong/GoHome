@@ -30,6 +30,10 @@ var (
 	showVersion = flag.Bool("version", false, "print version and exit")
 	showConfig  = flag.Bool("config", false, "print merged configuration and exit")
 	showPrompt  = flag.Bool("show-system-prompt", false, "print the final system prompt and exit")
+	_           = flag.Bool("list-sessions", false, "print the sessions of all folders as JSON lines and exit")
+	_           = flag.String("show-session", "", "print the session with this `id` as JSON and exit")
+	_           = flag.String("stop-session", "", "stop the background run of the session with this `id` and exit")
+	_           = flag.String("delete-session", "", "delete the session with this `id` and exit")
 	prompt      = flag.String("prompt", "", "run headless with this prompt; use - for interactive JSONL mode (requires --verbose)")
 	approve     = flag.String("approve", "", "headless approval policy: deny (default), auto, ask or yolo (requires --prompt)")
 	verbose     = flag.Bool("verbose", false, "emit all events as JSON lines (requires --prompt)")
@@ -52,14 +56,20 @@ func main() {
 
 	flag.Parse()
 
-	// First, because --control refuses the flags that print and exit too.
+	var set []string
+	flag.Visit(func(f *flag.Flag) { set = append(set, f.Name) })
+	// First, because --control and the session commands refuse the flags that
+	// print and exit too.
 	if *controlFlag {
-		var set []string
-		flag.Visit(func(f *flag.Flag) { set = append(set, f.Name) })
 		if code, err := checkControl(runtime.GOOS, set); err != nil {
 			fmt.Fprintf(os.Stderr, "gohome: %s\n", err)
 			os.Exit(code)
 		}
+	}
+	command, err := sessionCommand(set)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "gohome: %s\n", err)
+		os.Exit(exitUsage)
 	}
 	// --version needs no folder and no home, so it is answered first.
 	if *showVersion {
@@ -88,6 +98,14 @@ func main() {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gohome: cannot determine working directory: %v\n", err)
 		os.Exit(exitError)
+	}
+
+	// Before the settings are read: a session command needs none.
+	if command != "" {
+		home := filepath.Join(userHome, ".gohome")
+		// Warnings about skipped files go to the log, not to the caller.
+		initLogging(home, false, os.Stderr)
+		os.Exit(runSessionCommand(command, flag.Lookup(command).Value.String(), home, cwd, os.Stdout, os.Stderr))
 	}
 
 	switch {
