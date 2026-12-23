@@ -131,7 +131,7 @@ func runControl(a *app, mode, sudoPassword string, stdin io.Reader, stdout, stde
 		close(term)
 	}()
 	go func() {
-		// Only the first one counts: a second must not cancel a run that parks.
+		// The first one either parks or cancels, so a second has nothing to do.
 		if _, ok := <-term; ok && !fe.Terminate() {
 			cancel()
 		}

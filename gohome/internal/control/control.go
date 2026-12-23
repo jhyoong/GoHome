@@ -55,6 +55,7 @@ type Frontend struct {
 	mu         sync.Mutex
 	running    bool    // a run is active, or accepted and about to start
 	prompt     *prompt // the open prompt, or nil
+	parking    bool    // a call was parked, so the run ends and no other starts
 	child      string  // the running subagent, or ""
 	mainSteer  steerSlot
 	childSteer steerSlot
@@ -126,23 +127,24 @@ func (f *Frontend) callerGone() {
 	close(f.gone)
 	switch {
 	case f.prompt != nil:
-		f.closePrompt(promptResult{err: tools.ErrParked})
+		f.parkPrompt()
 	case f.running:
 		f.hooks.Detached()
 	}
 }
 
 // Terminate parks the open prompt and reports true. The run then ends, and no
-// new one starts. Without an open prompt it does nothing and reports false.
+// new one starts. It also reports true when a call was parked before, because
+// the caller had left: that run must not be cancelled. Otherwise it does
+// nothing and reports false.
 func (f *Frontend) Terminate() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.prompt == nil {
-		return false
+	if f.prompt != nil {
+		close(f.gone) // open until now: a prompt never outlives the caller
+		f.parkPrompt()
 	}
-	close(f.gone) // open until now: a prompt never outlives the caller
-	f.closePrompt(promptResult{err: tools.ErrParked})
-	return true
+	return f.parking
 }
 
 func (f *Frontend) isGone() bool {

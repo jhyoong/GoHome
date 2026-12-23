@@ -39,6 +39,7 @@ func (f *Frontend) ask(ctx context.Context, p *prompt, line any) promptResult {
 		f.mu.Unlock()
 		return promptResult{err: ctx.Err()}
 	case f.isGone():
+		f.parking = true
 		f.mu.Unlock()
 		return promptResult{err: tools.ErrParked}
 	}
@@ -66,6 +67,12 @@ func (f *Frontend) ask(ctx context.Context, p *prompt, line any) promptResult {
 func (f *Frontend) closePrompt(r promptResult) {
 	f.prompt.result <- r
 	f.prompt = nil
+}
+
+// parkPrompt parks the call of the open prompt. The caller holds mu.
+func (f *Frontend) parkPrompt() {
+	f.parking = true
+	f.closePrompt(promptResult{err: tools.ErrParked})
 }
 
 // answerPrompt checks an answer against the open prompt. A refused answer

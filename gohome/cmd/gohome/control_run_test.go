@@ -835,6 +835,29 @@ func TestControl_HangupAndCallerGone(t *testing.T) {
 	w.requireParkedAt(t, "t2")
 }
 
+// Closing stdin and sending SIGTERM is a common way to stop a child process.
+// Either can be seen first, so it is done many times.
+func TestControl_CallerGoneThenSIGTERM(t *testing.T) {
+	t.Parallel()
+	for i := range 20 {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			t.Parallel()
+			w := newPTYWorld(t)
+			p := w.control(t)
+			p.message("go")
+			p.answer(w.shellCall())
+			p.waitFor("type", "approval_request")
+			_ = p.stdin.Close()
+			if err := p.cmd.Process.Signal(syscall.SIGTERM); err != nil && !errors.Is(err, os.ErrProcessDone) {
+				t.Fatal(err)
+			}
+			p.waitRunEnd("parked")
+			p.waitExit(exitOK)
+			w.requireParked(t)
+		})
+	}
+}
+
 // A call that parks more than once is asked again each time, and runs once.
 func TestControl_ParkTwice(t *testing.T) {
 	t.Parallel()

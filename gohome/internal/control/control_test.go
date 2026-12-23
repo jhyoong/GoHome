@@ -982,8 +982,8 @@ func TestTerminate(t *testing.T) {
 		if got := recv(t, res, "the park"); !errors.Is(got.err, tools.ErrParked) {
 			t.Errorf("err = %v, want ErrParked", got.err)
 		}
-		if c.fe.Terminate() {
-			t.Error("a second Terminate reported a park")
+		if !c.fe.Terminate() {
+			t.Error("a second Terminate did not report the park")
 		}
 		c.fe.RunEnded("parked", "")
 		c.want(map[string]any{"type": "run_end", "outcome": "parked"})
@@ -992,6 +992,34 @@ func TestTerminate(t *testing.T) {
 		c.wantRefused("1", "running")
 		c.wantDone()
 		c.wantDetached(0)
+	})
+	// Without the report, the SIGTERM would cancel the run that parks.
+	t.Run("the caller left at a prompt", func(t *testing.T) {
+		c := newCaller(t, "", false)
+		c.startRun()
+		_, res := c.ask(c.ctx(), shellReq("ls", ""))
+		_ = c.stdin.Close()
+		if got := recv(t, res, "the park"); !errors.Is(got.err, tools.ErrParked) {
+			t.Errorf("err = %v, want ErrParked", got.err)
+		}
+		if !c.fe.Terminate() {
+			t.Error("Terminate did not report the park")
+		}
+	})
+	t.Run("a prompt after the caller left", func(t *testing.T) {
+		c := newCaller(t, "", false)
+		c.startRun()
+		_ = c.stdin.Close()
+		recv(t, c.detached, "Detached")
+		if c.fe.Terminate() {
+			t.Error("Terminate reported a park in a detached run without a prompt")
+		}
+		if _, err := c.fe.RequestApproval(c.ctx(), shellReq("ls", "")); !errors.Is(err, tools.ErrParked) {
+			t.Errorf("err = %v, want ErrParked", err)
+		}
+		if !c.fe.Terminate() {
+			t.Error("Terminate did not report the park")
+		}
 	})
 }
 
