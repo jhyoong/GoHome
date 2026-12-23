@@ -140,7 +140,10 @@ func (a *Agent) dispatchParkedChild(ctx context.Context, parent *session.Session
 		InputJSON:  block.InputJSON,
 	})
 	start := time.Now()
-	text, isError, err := a.resumeParkedChild(ctx, parent, block, childID)
+	res, err := safeExecute(block.ToolName, func() (tools.Result, error) {
+		text, isError, err := a.resumeParkedChild(ctx, parent, block, childID)
+		return tools.Result{Content: text, IsError: isError}, err
+	})
 	elapsed = time.Since(start)
 	if errors.As(err, &parked) {
 		return tools.Result{}, elapsed, &ParkedError{ToolUseID: block.ToolUseID, ChildID: parked.ChildID}
@@ -148,7 +151,7 @@ func (a *Agent) dispatchParkedChild(ctx context.Context, parent *session.Session
 	if err != nil {
 		return errorResult(fmt.Sprintf("subagent: %v", err)), elapsed, nil
 	}
-	return tools.Result{Content: text, IsError: isError}, elapsed, nil
+	return res, elapsed, nil
 }
 
 // resumeParkedChild loads the parked subagent childID, carries it on from its
@@ -171,6 +174,8 @@ func (a *Agent) resumeParkedChild(ctx context.Context, parent *session.Session, 
 	if err != nil {
 		return failed(fmt.Errorf("open child writer: %w", err), hint)
 	}
+	// childResult closes it; this covers a panic in the child.
+	defer func() { _ = cw.Close() }()
 	child.ParentToolUseID = block.ToolUseID
 
 	client, ms := a.State.ClientAndModel()

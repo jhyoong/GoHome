@@ -493,11 +493,12 @@ func (m *Model) linkChild(ev agent.Event) *TimelineEntry {
 }
 
 // linkedToCall reports whether the child session in a started event is already
-// linked to the call that started it.
+// linked to the open call that started it. A finished call does not count: a
+// server may repeat its tool_use ID for a later call.
 func (m *Model) linkedToCall(ev agent.Event) bool {
 	ps := m.sessions[ev.ParentSessionID]
 	return ps != nil && ev.ToolCallID != "" && slices.ContainsFunc(ps.Timeline, func(e TimelineEntry) bool {
-		return e.Kind == KindTool && e.ToolUseID == ev.ToolCallID && e.ChildSessionID == ev.SessionID
+		return e.Kind == KindTool && !e.hasResult && e.ToolUseID == ev.ToolCallID && e.ChildSessionID == ev.SessionID
 	})
 }
 

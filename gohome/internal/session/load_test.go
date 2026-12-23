@@ -721,3 +721,16 @@ func TestLoad_ParkedChildID(t *testing.T) {
 		t.Errorf("Parked = %+v, want t1 with child s-sub-1", sess.Parked)
 	}
 }
+
+// TestLoad_KeepsInvalidInput checks that a tool call whose input was not valid
+// JSON is still marked after a load: a resumed parked run must not run it.
+func TestLoad_KeepsInvalidInput(t *testing.T) {
+	sess := loadEvents(t, start("s"), userEv("go"), AssistantMessage{Content: []common.Block{
+		{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "read", InputJSON: `{"path":"a"}`},
+		{Kind: common.BlockToolUse, ToolUseID: "t2", ToolName: "read", InputJSON: `{}`, InvalidInput: true},
+	}}, Parked{ToolUseID: "t1"})
+	calls := sess.History[1].Content
+	if calls[0].InvalidInput || !calls[1].InvalidInput {
+		t.Errorf("InvalidInput = %v, %v, want false, true", calls[0].InvalidInput, calls[1].InvalidInput)
+	}
+}

@@ -295,6 +295,31 @@ func TestResumeParked_MiddleCall(t *testing.T) {
 	}
 }
 
+// TestResumeParked_InvalidInputStaysInvalid parks before a call whose input
+// was cut off. After a load from the file the call is still not offered for
+// approval and does not run.
+func TestResumeParked_InvalidInputStaysInvalid(t *testing.T) {
+	r := newParkRig(t)
+	turn := toolTurn("", "fake:t1", "fake:t2")
+	turn[1].InputJSON = `{"path": "a.g`
+	r.park(&approver{park: []string{"t1"}}, turn)
+
+	ap := &approver{}
+	p := r.start(ap, textTurns("ok")...)
+	if err := p.a.ResumeParked(context.Background(), p.sess); err != nil {
+		t.Fatalf("ResumeParked: %v", err)
+	}
+	if !slices.Equal(ap.asked, []string{"t1"}) {
+		t.Errorf("asked for %v, want t1 only", ap.asked)
+	}
+	if got := toolResultText(p.sess.History, "t1"); got != "ran" {
+		t.Errorf("t1 result = %q, want ran", got)
+	}
+	if got := toolResultText(p.sess.History, "t2"); got != invalidToolInputMsg {
+		t.Errorf("t2 result = %q, want %q", got, invalidToolInputMsg)
+	}
+}
+
 func TestResumeParked_DenyStopSkipsRest(t *testing.T) {
 	r := newParkRig(t)
 	r.park(&approver{park: []string{"t1"}}, toolTurn("", "fake:t1", "fake:t2"))
@@ -575,6 +600,29 @@ func TestResumeParked_ChildCannotResume(t *testing.T) {
 				t.Errorf("asked %v, Parked %+v, last reply %q", ap.asked, p.sess.Parked, lastTextIn(p.sess.History))
 			}
 		})
+	}
+}
+
+// TestResumeParked_ChildPanicIsErrorResult panics inside the carried-on child,
+// outside its own tools. As in a normal subagent call, the parent gets an
+// error result and goes on.
+func TestResumeParked_ChildPanicIsErrorResult(t *testing.T) {
+	r := newParkRig(t)
+	r.park(&approver{park: []string{"c1"}}, toolTurn("", "subagent:s1"), toolTurn("", "fake:c1"))
+
+	p := r.start(&approver{}, textTurns("parent answer")...)
+	p.fe.approvalFunc = func(context.Context, guard.ApprovalRequest) (guard.ApprovalDecision, error) {
+		panic("prompt broke")
+	}
+	if err := p.a.ResumeParked(context.Background(), p.sess); err != nil {
+		t.Fatalf("ResumeParked: %v", err)
+	}
+	checkHistory(t, p.sess.History)
+	if got := toolResultText(p.sess.History, "s1"); got != "tool panicked: prompt broke" {
+		t.Errorf("s1 result = %q", got)
+	}
+	if got := lastTextIn(p.sess.History); got != "parent answer" || p.sess.Parked != nil {
+		t.Errorf("last reply = %q, Parked = %+v", got, p.sess.Parked)
 	}
 }
 

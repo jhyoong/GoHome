@@ -569,7 +569,9 @@ func (a *Agent) dispatchTool(
 	})
 
 	start := time.Now()
-	res, execErr := safeExecute(ctx, tool, input)
+	res, execErr := safeExecute(block.ToolName, func() (tools.Result, error) {
+		return tool.Execute(ctx, input)
+	})
 	elapsed = time.Since(start)
 	if errors.Is(execErr, tools.ErrStopRun) {
 		return res, elapsed, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}, nil
@@ -589,17 +591,14 @@ func errorResult(content string) tools.Result {
 	return tools.Result{Content: content, IsError: true}
 }
 
-// safeExecute calls tool.Execute and recovers from any panic, returning an
-// IsError result rather than crashing the agent loop.
-func safeExecute(
-	ctx context.Context,
-	tool tools.Tool,
-	input json.RawMessage,
-) (result tools.Result, err error) {
+// safeExecute calls execute, which runs a call of the tool name, and recovers
+// from any panic, returning an IsError result rather than crashing the agent
+// loop.
+func safeExecute(name string, execute func() (tools.Result, error)) (result tools.Result, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			slog.Error("tool panicked",
-				"tool", tool.Name(),
+				"tool", name,
 				"panic", r,
 				"stack", string(debug.Stack()),
 			)
@@ -610,7 +609,7 @@ func safeExecute(
 			err = nil
 		}
 	}()
-	return tool.Execute(ctx, input)
+	return execute()
 }
 
 // recordToolResult persists a tool result with its images, emits it to the

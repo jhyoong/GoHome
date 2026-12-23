@@ -187,3 +187,27 @@ func TestParkedChildCarriesOn(t *testing.T) {
 		t.Errorf("parent timeline has %d entries, want %d", len(parent.Timeline), nParent)
 	}
 }
+
+// TestResumedChildRepeatedToolUseID resumes a child with a call that has the
+// same tool_use ID as the finished one, as some local servers send. The new
+// entry is linked and the new task shows in the child's view.
+func TestResumedChildRepeatedToolUseID(t *testing.T) {
+	m := sizedModel(80, 24)
+	call := func(input string) {
+		sendEv(m, "main", agent.Event{Kind: agent.EventToolCallDone, ToolName: "subagent", ToolCallID: "call_0", InputJSON: input})
+		sendEv(m, "c1", agent.Event{Kind: agent.EventSessionStarted, ParentSessionID: "main", ToolCallID: "call_0"})
+	}
+	call(`{"task":"first"}`)
+	sendEv(m, "c1", agent.Event{Kind: agent.EventSessionEnded, EndReason: "done"})
+	sendEv(m, "main", agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{ToolUseID: "call_0", Content: "done"}})
+	call(`{"task":"second","resume_id":"c1"}`)
+
+	tl := m.sessions["main"].Timeline
+	if e := tl[len(tl)-1]; e.ToolUseID != "call_0" || e.hasResult || e.ChildSessionID != "c1" {
+		t.Errorf("second call entry = %+v, want it linked to c1", e)
+	}
+	c := m.sessions["c1"]
+	if last := c.Timeline[len(c.Timeline)-1]; last.Kind != KindUser || last.Text != "second" || c.Task != "second" {
+		t.Errorf("last child entry = %s %q, Task = %q, want the task second", last.Kind, last.Text, c.Task)
+	}
+}
