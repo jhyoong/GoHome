@@ -58,10 +58,12 @@ All source lives under `gohome/`. Entry point: `gohome/cmd/gohome/main.go`.
 ### `cmd/gohome`
 
 - `main.go` -- flags, `--version`, `--config` and `--show-system-prompt`, then the choice of frontend.
-- `app.go` -- `newApp` loads the settings (with `Settings.WithDefaults()`) and builds what both frontends need: the model client, whitelist, denylist, skills, tools and session. `scanSkills` reads the skill folders once; the result goes to the system prompt, tools, agent and guard. `newClient` is the only place an LLM client is built. `newAgent`, `newGuard` and `systemPrompt` are shared by both frontends.
+- `app.go` -- `newApp` loads the settings (with `Settings.WithDefaults()`) and builds what both frontends need: the model client, whitelist, denylist, skills, tools and session. `scanSkills` reads the skill folders once; the result goes to the system prompt, tools, agent and guard. `newClient` is the only place an LLM client is built. `newAgent`, `newGuard` and `systemPrompt` are shared by all frontends.
 - `tui.go` -- `runTUI`: the TUI setup, slash command callbacks, setup wizard and shutdown.
 - `headless.go` -- `runHeadless` for `--prompt`.
-- `loop.go` -- `inputLoop`, the input loop for the TUI and headless JSONL mode: wait for input, add it to the session, run the agent, apply a queued session swap.
+- `control.go` -- `runControl` for `--control`: its flags, signals, the `ready` line and the outcome of `run_end` (ADR-032).
+- `sessioncmd.go` -- `--list-sessions`, `--show-session`, `--stop-session` and `--delete-session`. They read no settings and write no log.
+- `loop.go` -- `inputLoop`, the input loop for the TUI, headless JSONL mode and control mode: wait for input, add it to the session, run the agent, apply a queued session swap.
 - `sessions.go` -- `/new` and `/resume` swaps, and removal of blank session files on exit.
 - `auto.go` -- `setupClassifier`: the auto mode classifier client.
 - `vision.go` -- the background vision check at TUI startup and after a model switch (ADR-022).
@@ -81,7 +83,8 @@ All source lives under `gohome/`. Entry point: `gohome/cmd/gohome/main.go`.
 - **`internal/llm`** -- LLM client factory. `llm.New()` returns a `common.Client` for either Anthropic or OpenAI wire format. Each wire adapter lives in its own subpackage (`anthropic/`, `openai/`); its translator turns SSE frames into stream events as an `iter.Seq`.
 - **`internal/config`** -- Settings loading and merging. Global (`~/.gohome/settings.json`) is merged with project-level (`./.gohome/settings.json`). Defaults live in `defaults.go`; `Settings.WithDefaults()` applies them to the settings used at runtime.
 - **`internal/session`** -- Session persistence as JSONL files. Handles session creation, listing, loading (replay from JSONL), and writing events. `lock.go` is the session lock (an OS file lock, held by every process that writes a session file), `live.go` loads a session that another process still runs, and a `parked` event keeps a call open on load (ADR-031).
-- **`internal/headless`** -- Headless mode for `--prompt`: runs one prompt, or JSONL over stdin/stdout with `--prompt -`. `Decide` in `policy.go` is also used for the background policies of the TUI.
+- **`internal/headless`** -- Headless mode for `--prompt`: runs one prompt, or JSONL over stdin/stdout with `--prompt -`. `Decide` in `policy.go` is also used for the background policies of the TUI, and `CheckAnswers` by control mode.
+- **`internal/control`** -- The frontend of `--control`: one session over JSON lines on stdin and stdout, for another program. It reads stdin all the time, also during a run. The protocol is in `docs/CONTROL.md`: keep it in step, and raise `controlProtocol` for a change that breaks callers (ADR-032).
 - **`internal/sysprompt`** -- Builds the system prompt from named sections (ADR-019). The `skills` section holds the skills list.
 - **`internal/skills`** -- Finds Agent Skills (`SKILL.md` folders) in `./.agents/skills` and `~/.agents/skills` once at startup, and renders the system prompt list, the `skill` tool output, the `/skills` view and the markers of skill text in a session history (ADR-026).
 - **`internal/image`** -- Checks, rotates (JPEG EXIF orientation), resizes and saves copies of images, and finds image paths in message text (ADR-022).
@@ -93,7 +96,7 @@ All source lives under `gohome/`. Entry point: `gohome/cmd/gohome/main.go`.
 ### Key interfaces
 
 - `agent.Frontend` -- the boundary between agent and TUI. The TUI implements `Emit`, `RequestApproval`, `AwaitUserInput` and `SteerCh`. The agent package never imports `tui`.
-- `tools.Asker` -- asks the user the questions of a `question` call and blocks until they are answered. The TUI and the headless frontend implement it; the tool is registered only when there is a user to ask (ADR-030).
+- `tools.Asker` -- asks the user the questions of a `question` call and blocks until they are answered. The TUI, the headless frontend and the control frontend implement it; the tool is registered only when there is a user to ask (ADR-030).
 - `common.Client` -- the LLM wire abstraction. Implemented by `anthropic.Client` and `openai.Client`.
 - `tools.Tool` -- all tools implement `Name()`, `Description()`, `InputSchema()`, `Execute()`.
 

@@ -944,14 +944,14 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Stale `.lock` files stay next to the session files.
 - A parked session has no process. The viewer sees a parked run only in the short time between the `parked` event and the exit of the process.
 - Windows background runs are open work (`docs/FOLLOWUP_TASKS.md`).
-- Changed 2026-12-24: control mode differs: it parks and opens parked sessions, SIGTERM parks an open prompt, and a detached run parks at prompts that a TUI yolo run refuses or leaves unanswered (ADR-032).
+- Changed 2026-12-24: control mode differs: it parks and opens parked sessions, SIGTERM parks an open prompt, a detached run parks at prompts that a TUI yolo run refuses or leaves unanswered, and an unread steer of a detached run starts no run (ADR-032).
 
 ---
 
 ## ADR-032: Headless control mode, so another program can run a session
 
 - Date: 2026-12-24
-- Status: Accepted (decided, not built yet; branch `feat/headless-control`)
+- Status: Implemented (branch `feat/headless-control`)
 - Goal: `docs/GOAL.md` goal 2 (CLI invocation)
 - Amends ADR-008, ADR-029, ADR-030 and ADR-031. Answers ADR-014 (no daemon or client/server split without a new ADR). Design: `docs/superpowers/plans/2026-12-23-headless-control.md`.
 
@@ -962,8 +962,8 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 ### Decision
 
-- **`--control`:** runs one session over JSONL on stdin and stdout, and reads stdin all the time, also during a run. Its frontend is new, in `internal/control`, and `--prompt -` keeps its behaviour and tests, because scripts may depend on them. The protocol has a version and will be written down in `docs/CONTROL.md`.
-- **Session commands:** one-shot flags list, show, stop and delete sessions. gohome gets no network code.
+- **`--control`:** runs one session over JSONL on stdin and stdout, and reads stdin all the time, also during a run. Its frontend is new, in `internal/control`, and `--prompt -` keeps its behaviour and tests, because scripts may depend on them. The protocol has a version and is written down in `docs/CONTROL.md`.
+- **Session commands:** one-shot flags list, show, stop and delete sessions. gohome gets no server and no listening socket.
 - **One process per session,** as in ADR-031. A new session, a resume, or a change of model, project or settings is a restart with other flags. Starting is cheap: about 30 ms, 50 ms with a 5 MB session, and 21 MB of memory when idle.
 - **No message queue:** the caller queues. A `user_message` during a run is refused.
 - **Approvals:** besides allow, deny and deny and stop, the caller can allow always, which saves a whitelist rule, and deny with a message for the model. In auto mode, a call the classifier does not allow is asked of the caller, not refused.
@@ -972,16 +972,19 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - **Caller gone** (`exit`, a closed stdin or a crash, which all do the same): with no run, gohome exits. An open prompt parks. An active run goes on without a caller and parks at the first approval or question, and another gohome can watch it (ADR-031). Restarting the caller loses nothing. A steer still unread when a detached run ends starts no new run.
 - **It parks in yolo mode too.** Yolo still asks for writes to config or skill folders, for sudo without a password, and for the `question` tool. One rule for all modes, and the user can still answer later.
 - **Signals:** SIGTERM parks an open prompt and exits 0, and cancels the run only when no prompt is open. SIGINT always cancels the run. Only a cancel by signal exits 130.
+- **SIGHUP and SIGPIPE are caught and dropped.** Both can come when the caller goes away, and each would end the process before the run can go on or park. The closed stdin already says that the caller is gone. They are caught, not ignored, because an ignored signal stays ignored in every program that gohome starts.
 - **Not on Windows:** `--control` exits 1 there with a message.
 
 ### What changes from earlier records
 
 - **ADR-008:** `--prompt` keeps its rules. The added approval answers and the auto mode fallback are for control mode only.
-- **ADR-030:** the tool was registered only in the TUI and in `--prompt -` with `--approve=ask`.
-- **ADR-031,** three differences:
+- **ADR-029:** only the TUI removed a cancelled run. A `cancel` line of control mode does it too.
+- **ADR-030:** the tool was registered only in the TUI and in `--prompt -` with `--approve=ask`. Control mode registers it in every mode.
+- **ADR-031,** four differences:
   - Headless mode never parks and refuses a parked session. Control mode parks, and opens parked sessions.
   - SIGTERM cancels the run in ADR-031. In control mode it parks an open prompt first.
   - A TUI background run under yolo refuses a config write or a sudo call without a password, and leaves a question unanswered. A detached control run parks at all three.
+  - A steer still unread when a detached run ends is written as `steer_returned` and starts no run. In ADR-031 it is delivered as its own message.
 
 ### Why this is not the split ADR-014 rejects
 

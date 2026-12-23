@@ -72,10 +72,15 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `--auto` | Start in auto mode: an LLM classifier allows safe tool calls and prompts only for destructive ones. Cannot be combined with `--yolo` or `--prompt` (use `--approve=auto` for headless runs) |
 | `--approve <policy>` | Headless approval policy: `deny` (default), `auto`, `ask` or `yolo`. Requires `--prompt`. See [Headless mode](#headless-mode) |
 | `--resume` | Resume the most recent session for the current working directory. If the session cannot be loaded, gohome exits with an error. With no sessions yet, it starts a new one |
-| `--session <id>` | Resume the session of the current folder (or of `--cwd`) with this ID, or with its file name without `.jsonl`. The ID is also in the `gohome: resuming session <id>` line and the `Resumed: <id>` status. Works in the TUI and with `--prompt`. An unknown ID is an error. Cannot be combined with `--resume`. A session that a background run still uses opens a viewer (see [Background runs](#background-runs)) |
+| `--session <id>` | Resume the session of the current folder (or of `--cwd`) with this ID, or with its file name without `.jsonl`. The ID is also in the `gohome: resuming session <id>` line and the `Resumed: <id>` status. Works in the TUI, with `--prompt` and with `--control`. An unknown ID is an error. Cannot be combined with `--resume`. A session that a background run still uses opens a viewer (see [Background runs](#background-runs)) |
 | `--cwd <dir>` | Run as if gohome was started in `<dir>`: it sets the working directory first, before settings, sessions and relative paths are resolved. A missing folder is an error (exit 2) |
 | `--prompt <text>` | Run a single prompt headlessly and exit. No `--yolo` needed: calls that are not whitelisted are refused unless `--approve` says otherwise. Use `--prompt -` for interactive JSONL-over-stdin/stdout mode (requires `--verbose`) |
 | `--image <path>` | Attach an image to the `--prompt` message. Can be given more than once. Requires `--prompt <text>`; not allowed with `--prompt -` (use the JSONL `images` field). See [Images](#images) |
+| `--control` | Run one session for another program, over JSON lines on stdin and stdout. Not on Windows. Takes only `--cwd`, `--session`, `--resume`, `--model`, `--auto` and `--yolo`. See [Control mode](#control-mode) |
+| `--list-sessions` | Print the sessions of all folders as JSON lines and exit. Takes only `--cwd` |
+| `--show-session <id>` | Print one session of the folder as JSON and exit |
+| `--stop-session <id>` | Stop the background run of a session and exit |
+| `--delete-session <id>` | Delete a session and exit |
 | `--verbose` | Emit all agent events as JSON lines to stdout (for programmatic use with `--prompt -`) |
 | `--silent` | With `--prompt`, do not print notices or denied calls to stderr. Errors are still printed. Cannot be used with `--verbose` |
 | `--config` | Print merged configuration and exit |
@@ -671,6 +676,22 @@ If a run has both an error and a refused call, the exit code is `1`.
 
 ---
 
+## Control mode
+
+`gohome --control` is for another program that runs a full session without the TUI, on Linux and macOS. It reads JSON lines on stdin all the time, so the program can send messages, steer and cancel a run, change the approval mode, and answer approvals and questions. Agent events go to stdout.
+
+```sh
+gohome --control --cwd <dir> [--session <id> | --resume] [--model <name>] [--auto | --yolo]
+```
+
+Unlike `--prompt -`, it can save "allow always" rules, deny with a message and park: when the program goes away, a run goes on and waits at the first call that needs approval.
+
+Four flags work on saved sessions and exit: `--list-sessions`, `--show-session`, `--stop-session` and `--delete-session`.
+
+The protocol, the output of these flags and the exit codes are in [docs/CONTROL.md](docs/CONTROL.md).
+
+---
+
 ## Images
 
 gohome can send images to models that support vision. Every image is resized before it is sent: the longest side is at most 1568 px and the area at most about 1.15 megapixels. Smaller images are not scaled up. Source files can be PNG, JPEG, GIF (first frame) or WebP, up to 20 MB and 50 megapixels. JPEG rotation (EXIF orientation) is applied, so a rotated phone photo is sent upright.
@@ -741,6 +762,8 @@ When the run parks or ends, the viewer becomes a normal session in the same term
 `.lock` files next to the session files are harmless and stay on disk.
 
 **Linux logout.** With logind `KillUserProcesses=yes`, logging out ends gohome even in the background. gohome shows a notice at startup when this applies. To keep a run going after logout, run `loginctl enable-linger` once, and start gohome with `systemd-run --user --scope gohome`.
+
+**Control mode.** A `--control` run whose caller goes away also goes on in the background and parks at the first call that needs approval, also with yolo mode on, where only writes to config or skill folders, `sudo` without a password and questions need the user. You can watch it and stop it as above. See [docs/CONTROL.md](docs/CONTROL.md).
 
 **Windows.** Background runs are not supported yet. With no run active, `Ctrl+Z` and `/background` show `Nothing is running`. During a run the menu opens, and after you pick a policy gohome shows `/background: background runs are not supported on Windows yet` and the session stays in the TUI. See ADR-031 and `docs/FOLLOWUP_TASKS.md`.
 

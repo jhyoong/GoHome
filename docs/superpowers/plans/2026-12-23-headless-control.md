@@ -14,7 +14,7 @@
 
 | Decision | Why |
 |---|---|
-| New frontend in `internal/control`, not new branches in `internal/headless` | `--prompt -` keeps its exact behaviour and tests. It does not read stdin during a run, and scripts may depend on that. |
+| New frontend in `internal/control`, not new branches in `internal/headless` | `--prompt -` keeps its exact behaviour and tests. It reads stdin during a run only while a prompt is open, and scripts may depend on its behaviour. |
 | One process per session | Same as ADR-031. A new session, resume, or change of model, project or settings is a restart with other flags. Measured: about 30 ms to start, 50 ms with a 5 MB session, 21 MB idle. |
 | gohome keeps no message queue | The caller queues. A `user_message` during a run is refused. |
 | When the caller goes away, the run goes on and parks at the first approval or question | Same as a lost terminal in ADR-031. A restart of the caller loses nothing. |
@@ -36,128 +36,7 @@ Task 1 writes ADR-032. It must cover:
 
 ## Protocol, version 1
 
-This section is the contract with callers. Task 6 moves it to `docs/CONTROL.md`.
-
-### Start
-
-```
-gohome --control --cwd <dir> [--session <id> | --resume] [--model <name>] [--auto | --yolo]
-```
-
-- Any other flag together with `--control` is a usage error (exit 2).
-- The first line on stdout is always `ready`. If gohome cannot start, stdout is empty, the reason is on stderr, and the exit code is 1.
-- A resumed session uses `--model` or `defaultModel`, not the model it last ran on. That is how `--session` works today. A caller that wants the old model passes it.
-- One JSON object per line, UTF-8, in both directions. Protocol lines have a `type`. Agent events have a `kind` and are the same as in `--prompt -`.
-- The caller must always read stdout. If it stops, the agent blocks when the pipe is full.
-
-### Lines from the caller
-
-Every line gets exactly one `reply`. `ref` is optional and comes back in the reply.
-
-| `type` | Fields | Accepted when |
-|---|---|---|
-| `user_message` | `content`, `images` (absolute paths) | No run is active |
-| `compact` | | No run is active |
-| `steer` | `content`, `session_id` (a running subagent; default is the main session) | A run is active and no steer is waiting for that session |
-| `cancel` | | A run is active, or was just accepted |
-| `set_mode` | `mode`: `ask`, `auto` or `yolo` | Always |
-| `approval_response` | `id`, `decision`, and the fields below | That approval is open |
-| `question_response` | `id`, and `answers` or `"decision":"deny_stop"` | That question is open |
-| `exit` | | Always. Same as closing stdin |
-
-`decision` of an approval:
-
-| Value | Extra fields | Effect |
-|---|---|---|
-| `allow` | `sudo_password` | Run it once. Refused without a password when one is needed |
-| `allow_always` | `pattern`, `allow_broad`, `sudo_password` | Save a whitelist rule and run it. Without `pattern`, the suggested one is used |
-| `deny` | | Refuse. The run goes on |
-| `deny_steer` | `content` | Refuse, and give the model this message |
-| `deny_stop` | | Refuse and end the run. In a subagent, only the child ends |
-
-A refused answer leaves the prompt open, so the caller can try again.
-
-### Lines from gohome
-
-| `type` | Fields | Meaning |
-|---|---|---|
-| `ready` | `protocol`, `version`, `pid`, `session_id`, `cwd`, `model`, `context_window`, `mode`, `resumed`, `parked`, `skills` | Started. With `parked: true` a run starts at once and asks the parked call again |
-| `reply` | `ref`, `ok`, `code`, `error` | Answer to one input line |
-| `approval_request` | As today, plus `suggested_pattern` and `can_allow_always` | Waits for an answer |
-| `question_request` | As today | Waits for an answer |
-| `steer_returned` | `session_id`, `content` | The model never read this steer. Give it back to the user |
-| `run_end` | `session_id`, `outcome`, `error` | The run is over and the session file is complete, unless a `session not saved` notice came before it |
-| `warning` | `message` | For example, a skipped whitelist rule |
-
-- `outcome` is `done`, `cancelled`, `denied`, `parked` or `error`. A failed `/compact` ends as `done` with a `notice`; only a `compacted` event means it worked.
-- `code` of a failed reply: `running`, `idle`, `waiting` (a steer is already waiting), `stale` (that prompt is not open), `broad_pattern` (send again with `allow_broad`), `invalid`.
-- Only one prompt is open at a time, because subagents run one by one. It closes when an answer is accepted, or at `run_end`.
-
-Agent events that callers need. Field names are those of `agent.Event`; durations are in nanoseconds.
-
-| `kind` | Fields besides `sessionID` |
-|---|---|
-| `sending`, `compacting`, `thinking_done`, `tool_denied`, `run_done` | none |
-| `token_delta`, `thinking_delta` | `textDelta`, `thinkingDelta` |
-| `tool_call_done`, `tool_started` | `toolCallID`, `toolName`, `inputJSON` |
-| `tool_result` | `toolCallID`, `result` {`content`, `isError`, `duration`} |
-| `tool_refused` | `toolCallID`, `toolName`, `summary`, `errMessage` |
-| `turn_done` | `stopReason`, `turnStats` |
-| `usage_updated` | `usage` |
-| `retrying` | `retryAttempt`, `retryMax`, `retryDelay`, `errMessage` |
-| `error`, `notice` | `errMessage`, `notice` |
-| `compacted` | `compactBefore`, `compactAfter` |
-| `steer_delivered` | `steerText`, `images` |
-| `user_images` | `images` |
-| `rewound` | `rewoundText`: the cancelled message was removed (ADR-029) |
-| `session_started` | `parentSessionID`, `toolCallID`: a subagent started |
-| `session_ended` | `endReason`: a subagent ended |
-
-There is no event for a normal user message, because the caller sent it. `run_done` also comes for subagents, so use `run_end` for the end of a run.
-
-### When the caller goes away
-
-`exit`, a closed stdin and a crash of the caller all do the same:
-
-| State | What happens |
-|---|---|
-| No run | Exit 0 |
-| A prompt is open | The call parks, exit 0 |
-| A run is active | It goes on without a caller and parks at the first prompt. The lock changes to `background`, so `gohome --session <id>` in a terminal shows the viewer |
-
-- In yolo mode a detached run usually runs to its end. It parks only at the prompts that yolo does not skip: a write to a config or skill folder, sudo without a password, and a question. With `GOHOME_SUDO_PASSWORD` set, sudo does not ask.
-- The lock says policy `yolo` in yolo mode, else `park`. It is only for display.
-- SIGTERM parks an open prompt; otherwise it cancels the run. SIGINT always cancels the run. The viewer's stop key and `--stop-session` send SIGINT. After a cancel by signal the exit code is 130.
-
-### Session commands
-
-One-shot flags that print and exit. `--show-session`, `--stop-session` and `--delete-session` look in the folder of `--cwd`, as `--session` does.
-
-| Flag | Output |
-|---|---|
-| `--list-sessions` | One line per top-level session of **all** projects, newest activity first: `id`, `cwd`, `title`, `startedAt`, `lastActive`, `parked`, `live`, `lockMode` |
-| `--show-session <id>` | One object: `id`, `cwd`, `model`, `state`, `live`, `lockMode`, `usage`, `messages`, `subagents` [{`id`, `parentToolUseIDs`, `messages`}] |
-| `--stop-session <id>` | Sends the stop signal to a run in the background and does not wait for its end. When nothing is running it says so on stderr and exits 0. Refuses a session that is open in the foreground (exit 1) |
-| `--delete-session <id>` | Deletes it as `/resume` does. Refuses a session in use |
-
-- `state` is `running`, `parked`, `finished`, `lost`, or `open` (another gohome has it in the foreground).
-- `messages` are `common.Message` values, without thinking signatures and redacted thinking. A skill block becomes `{"kind":"skill","text":"<name>"}`.
-- `lockMode` is `foreground` or `background`, and only set when `live` is true.
-- List and show never take the lock, so they work while a run is active.
-
-Example:
-
-```
-< {"type":"ready","protocol":1,"session_id":"w6xkvhod","mode":"ask","parked":false,...}
-> {"ref":"1","type":"user_message","content":"run the tests"}
-< {"type":"reply","ref":"1","ok":true}
-< {"kind":"sending","sessionID":"w6xkvhod"}
-< {"type":"approval_request","id":"call_1","tool":"shell","summary":"go test ./...","suggested_pattern":"^go test",...}
-> {"ref":"2","type":"approval_response","id":"call_1","decision":"allow"}
-< {"type":"reply","ref":"2","ok":true}
-< {"kind":"tool_started","toolCallID":"call_1",...}
-< {"type":"run_end","session_id":"w6xkvhod","outcome":"done"}
-```
+The protocol is in [docs/CONTROL.md](../../CONTROL.md), which is the only full copy. It was in this section until Task 6.
 
 ## Global Constraints
 
