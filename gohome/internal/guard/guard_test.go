@@ -55,6 +55,7 @@ func shellInput(cmd string) json.RawMessage {
 // TestCheck_ParkedPassesThrough checks that the agent sees ErrParked from the
 // approval prompt and from the sudo password prompt.
 func TestCheck_ParkedPassesThrough(t *testing.T) {
+	withGOOS(t, "linux") // sudo is never asked for on Windows
 	for name, tc := range map[string]struct {
 		cmd  string
 		yolo bool
