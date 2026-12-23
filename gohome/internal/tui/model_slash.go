@@ -131,6 +131,10 @@ func (m *Model) slashCompact() tea.Cmd {
 		m.statusMsg = "/compact: wait for the run to finish, or /cancel it"
 		return nil
 	}
+	if m.parkPending {
+		m.statusMsg = parkNeedsModelMsg
+		return nil
+	}
 	sv := m.getOrCreateSession(m.mainID, 0)
 	sv.InFlight = true
 	m.mainRuns++
@@ -209,6 +213,8 @@ func (m *Model) slashResume(args []string) {
 		m.LoadResumedSession(id, history, children)
 		if loaded != nil {
 			m.SetSessionUsage(id, loaded.LastUsage)
+			// The run starts when the key that closed the browser is done.
+			m.parkPending = loaded.Parked != nil
 		}
 		m.statusMsg = "Resumed: " + id
 	})
@@ -424,6 +430,7 @@ func (m *Model) dropOtherSessions(keep string) {
 	m.focused = keep
 	m.mainID = keep
 	m.contextNotice = ""
+	m.parkPending = false
 	m.cursor = len(sv.Timeline) - 1
 	m.rebuildViewport()
 	m.chat.SetScrollState(chatScroll{Auto: true})

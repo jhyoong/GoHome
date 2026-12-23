@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -548,12 +549,22 @@ func (m *Model) linkChildTo(parents []string, childID, toolUseID string) *Timeli
 	return nil
 }
 
+// inputSend is an input on its way to the agent. Whoever sets taken first
+// delivers it: the command of sendInputCmd, or Handover.
+type inputSend struct {
+	in    agent.UserInput
+	taken atomic.Bool
+}
+
 // sendInputCmd returns a Cmd that delivers in to the input channel without
 // blocking the update loop.
 func (m *Model) sendInputCmd(in agent.UserInput) tea.Cmd {
-	ch := m.inputCh
+	ch, s := m.inputCh, &inputSend{in: in}
+	m.lastSend = s
 	return func() tea.Msg {
-		ch <- in
+		if s.taken.CompareAndSwap(false, true) {
+			ch <- in
+		}
 		return nil
 	}
 }

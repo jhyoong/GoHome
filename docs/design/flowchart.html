@@ -99,6 +99,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_split[&quot;--prompt set?&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_classifier[&quot;Set up the auto classifier; apply --yolo and --auto; a setup failure ends the session and exits with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.setupClassifier&lt;/small&gt;&quot;]
   st_children[&quot;Resumed: show its history and its subagent sessions&lt;br/&gt;&lt;small&gt;cmd/gohome.loadChildren&lt;/small&gt;&quot;]
+  st_park_run[&quot;Session parked at a tool call #40;startup or /resume#41;: start the run that carries on from it, once. After the setup wizard, only when a model works; until then a message and /compact are refused&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.startParkedRun&lt;/small&gt;&quot;]
   st_wizard[&quot;Config wizard writes settings; Keep current offers existing values; a save that would not load stays on Confirm&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.ShowStartupWizard&lt;/small&gt;&quot;]
   click st_wizard &quot;#screen-st_wizard&quot;
   class st_wizard hasScreen
@@ -140,6 +141,13 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_classifier --&gt; st_loop
   st_classifier --&gt;|model active| st_vision
   st_children --&gt; st_loop
+  st_children --&gt;|parked| st_park_run
+  st_wizard --&gt;|saved, parked| st_park_run
+  ss_swapped__from[&quot;Session state: TUI switches to the new session -#gt;&quot;]
+  click ss_swapped__from &quot;#area-session_state&quot;
+  class ss_swapped__from ext
+  ss_swapped__from --&gt;|parked| st_park_run
+  st_park_run --&gt;|ResumeParked input| st_loop
   st_wizard --&gt;|saved| st_loop
   r_attach__to[&quot;-#gt; Agent loop: Message text has image paths, or the input has prepared images: each is processed #40;a prepared one is only saved#41; and attached; a failure shows a notice and the message still sends&quot;]
   click r_attach__to &quot;#area-agent_loop&quot;
@@ -1338,6 +1346,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click st_split__to &quot;#area-startup&quot;
   class st_split__to ext
   ss_load --&gt; st_split__to
+  st_park_run__to[&quot;-#gt; Startup: Session parked at a tool call #40;startup or /resume#41;: start the run that carries on from it, once. After the setup wizard, only when a model works; until then a message and /compact are refused&quot;]
+  click st_park_run__to &quot;#area-startup&quot;
+  class st_park_run__to ext
+  ss_swapped --&gt;|parked| st_park_run__to
   st_loop__from[&quot;Startup: Agent goroutine: wait for input, run, apply a queued session swap -#gt;&quot;]
   click st_loop__from &quot;#area-startup&quot;
   class st_loop__from ext

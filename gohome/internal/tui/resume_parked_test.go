@@ -1,0 +1,378 @@
+package tui
+
+import (
+	"path/filepath"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/session"
+)
+
+var enterKey = tea.KeyPressMsg{Code: tea.KeyEnter}
+
+// parkedHist is the history of a session parked at shell call t1.
+func parkedHist() []common.Message {
+	return []common.Message{
+		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}},
+		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "shell", InputJSON: `{"command":"make"}`}}},
+	}
+}
+
+// parkedModel returns a model that shows the parked session "p1", as runTUI
+// sets it up for --session.
+func parkedModel(t *testing.T) *Model {
+	t.Helper()
+	m := New(NewFrontend(), "p1")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m.LoadResumedSession("p1", parkedHist(), nil)
+	m.SetParkPending()
+	return m
+}
+
+// sentInputs runs cmd and returns the inputs it sends to the agent. It waits
+// for want inputs, and then a moment for more.
+func sentInputs(m *Model, cmd tea.Cmd, want int) []agent.UserInput {
+	runCmd(cmd)
+	var got []agent.UserInput
+	for {
+		wait := 50 * time.Millisecond
+		if len(got) < want {
+			wait = 5 * time.Second
+		}
+		select {
+		case in := <-m.inputCh:
+			got = append(got, in)
+		case <-time.After(wait):
+			return got
+		}
+	}
+}
+
+// requireParkedRun checks that cmd starts the resumed run: one input with only
+// ResumeParked set, a run in flight, and no user message in the chat.
+func requireParkedRun(t *testing.T, m *Model, cmd tea.Cmd) {
+	t.Helper()
+	got := sentInputs(m, cmd, 1)
+	if len(got) != 1 || !got[0].ResumeParked || got[0].Text != "" || got[0].Compact {
+		t.Fatalf("inputs = %+v, want one ResumeParked", got)
+	}
+	if !m.runActive() || !m.mainSession().InFlight || !m.spinner.Active() {
+		t.Errorf("active %v, in flight %v, spinner %v; want a run in flight", m.runActive(), m.mainSession().InFlight, m.spinner.Active())
+	}
+	users := 0
+	for _, e := range m.mainSession().Timeline {
+		if e.Kind == KindUser {
+			users++
+		}
+	}
+	if users != 1 { // "go", from the file
+		t.Errorf("%d user entries, want 1", users)
+	}
+}
+
+func requireNoInput(t *testing.T, m *Model, cmd tea.Cmd) {
+	t.Helper()
+	if got := sentInputs(m, cmd, 0); len(got) != 0 {
+		t.Fatalf("inputs = %+v, want none", got)
+	}
+}
+
+func runDone(m *Model) tea.Cmd {
+	return update(m, AgentEventMsg{SessionID: m.mainID, Ev: agent.Event{Kind: agent.EventRunDone, SessionID: m.mainID}})
+}
+
+func TestParkedRun_StartsOnceAtStartup(t *testing.T) {
+	m := parkedModel(t)
+	requireParkedRun(t, m, m.Init())
+	requireNoInput(t, m, m.Init())
+	requireNoInput(t, m, update(m, tea.KeyPressMsg{Code: tea.KeyUp}))
+}
+
+func TestParkedRun_NotForAnIdleSession(t *testing.T) {
+	m := New(NewFrontend(), "p1")
+	m.LoadResumedSession("p1", parkedHist()[:1], nil)
+	requireNoInput(t, m, m.Init())
+	if m.runActive() {
+		t.Error("run active")
+	}
+}
+
+// resumeFromBrowser opens /resume in m, picks the only session, whose loaded
+// form is s, and returns the command.
+func resumeFromBrowser(m *Model, s *session.Session) tea.Cmd {
+	m.SetSlashCallbacks(SlashCallbacks{
+		ListSessions: func() ([]session.Listing, error) { return []session.Listing{{ID: s.ID, Title: "x"}}, nil },
+		ResumeSession: func(session.Listing) (*session.Session, []*session.Session, error) {
+			return s, nil, nil
+		},
+	})
+	typeRunes(m, "/resume")
+	m.Update(enterKey)
+	return update(m, enterKey)
+}
+
+func TestParkedRun_StartsAfterResumeInTUI(t *testing.T) {
+	m := New(NewFrontend(), "main")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	s := session.NewSession("p1", "/r", "m", "c")
+	s.History = parkedHist()
+	s.Parked = &session.Parked{ToolUseID: "t1"}
+	requireParkedRun(t, m, resumeFromBrowser(m, s))
+	if m.mainID != "p1" {
+		t.Errorf("mainID = %q", m.mainID)
+	}
+	requireNoInput(t, m, runDone(m))
+	if m.runActive() {
+		t.Error("run active after RunDone")
+	}
+
+	// A session that is not parked starts nothing.
+	idle := session.NewSession("p2", "/r", "m", "c")
+	requireNoInput(t, m, resumeFromBrowser(m, idle))
+	if m.runActive() {
+		t.Error("run active for a session that is not parked")
+	}
+}
+
+// While the call waits, nothing may start a request: the API rejects a
+// history with open tool calls.
+func TestParkedRun_InputWaitsForTheRun(t *testing.T) {
+	m := parkedModel(t)
+	requireParkedRun(t, m, m.Init())
+
+	typeRunes(m, "first")
+	requireNoInput(t, m, update(m, enterKey))
+	if got := drainSteer(m.steerCh); got != "first" {
+		t.Errorf("steer = %q, want the first message", got)
+	}
+	typeRunes(m, "second")
+	requireNoInput(t, m, update(m, enterKey))
+	if len(m.pendingMessages) != 1 || m.pendingMessages[0] != "second" {
+		t.Errorf("queued = %v, want the second message", m.pendingMessages)
+	}
+	typeRunes(m, "/compact")
+	requireNoInput(t, m, update(m, enterKey))
+	if m.statusMsg != "/compact: wait for the run to finish, or /cancel it" {
+		t.Errorf("status = %q, want /compact refused", m.statusMsg)
+	}
+}
+
+func TestParkedRun_NotStartedAgain(t *testing.T) {
+	t.Run("ends or parks again", func(t *testing.T) {
+		m := parkedModel(t)
+		requireParkedRun(t, m, m.Init())
+		requireNoInput(t, m, runDone(m))
+		requireNoInput(t, m, update(m, tea.KeyPressMsg{Code: tea.KeyUp}))
+		if m.runActive() {
+			t.Error("run active")
+		}
+	})
+	t.Run("cancelled", func(t *testing.T) {
+		m := parkedModel(t)
+		cancels := 0
+		m.SetSlashCallbacks(SlashCallbacks{CancelSession: func() { cancels++ }})
+		requireParkedRun(t, m, m.Init())
+		esc := tea.KeyPressMsg{Code: tea.KeyEscape}
+		m.Update(esc)
+		requireNoInput(t, m, update(m, esc))
+		if cancels != 1 {
+			t.Fatalf("Esc Esc cancelled %d times, want 1", cancels)
+		}
+		requireNoInput(t, m, runDone(m))
+		requireNoInput(t, m, update(m, esc))
+		if m.runActive() {
+			t.Error("run active")
+		}
+	})
+}
+
+// wizardOverParked opens the startup wizard, one step before Save, over a
+// parked session. onSave runs on Save.
+func wizardOverParked(t *testing.T, onSave func(*Model)) *Model {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	m := parkedModel(t)
+	m.SetActiveModel("", "", 0)
+	m.ShowStartupWizard(WizardOptions{Path: filepath.Join(home, ".gohome", "settings.json")},
+		func(string, []string) { onSave(m) }, nil)
+	w := m.activeModal.(*ConfigWizard)
+	w.wire, w.baseURL, w.keySource, w.modelName, w.ctxWindow, w.configName = "anthropic", "http://x", "none", "m", 8000, "c"
+	w.step = wizardStepConfirm
+	w.buildStep()
+	requireNoInput(t, m, m.Init())
+	return m
+}
+
+func TestParkedRun_WaitsForTheWizard(t *testing.T) {
+	m := wizardOverParked(t, func(m *Model) { m.SetActiveModel("c", "m", 8000) })
+	requireNoInput(t, m, update(m, enterKey)) // Save; the denylist offer is open
+	if m.activeModal == nil {
+		t.Fatal("the wizard closed on Save")
+	}
+	var cmd tea.Cmd
+	for i := 0; i < 5 && m.activeModal != nil; i++ {
+		cmd = update(m, enterKey)
+	}
+	if m.activeModal != nil {
+		t.Fatal("the wizard did not close")
+	}
+	requireParkedRun(t, m, cmd)
+}
+
+// Without a working model the call keeps waiting, and nothing else may run.
+func TestParkedRun_NoWorkingModel(t *testing.T) {
+	m := wizardOverParked(t, func(*Model) {}) // the model could not be activated
+	requireNoInput(t, m, update(m, enterKey))
+	for i := 0; i < 5 && m.activeModal != nil; i++ {
+		requireNoInput(t, m, update(m, enterKey))
+	}
+	if m.activeModal != nil || m.runActive() {
+		t.Fatalf("modal %T, active %v; want the idle editor", m.activeModal, m.runActive())
+	}
+
+	typeRunes(m, "hello")
+	requireNoInput(t, m, update(m, enterKey))
+	if m.editor.Value() != "hello" || m.statusMsg != parkNeedsModelMsg {
+		t.Errorf("editor %q, status %q; want the text kept and the reason shown", m.editor.Value(), m.statusMsg)
+	}
+	m.editor.SetValue("")
+	typeRunes(m, "/compact")
+	requireNoInput(t, m, update(m, enterKey))
+	if m.statusMsg != parkNeedsModelMsg {
+		t.Errorf("status = %q, want /compact refused", m.statusMsg)
+	}
+
+	m.SetSlashCallbacks(SlashCallbacks{SetModel: func(string) (string, int, error) { return "m", 8000, nil }})
+	typeRunes(m, "/model c")
+	requireParkedRun(t, m, update(m, enterKey))
+}
+
+func TestParkedRun_DroppedWithItsSession(t *testing.T) {
+	m := wizardOverParked(t, func(*Model) {})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape}) // leave the wizard without saving
+	m.SetSlashCallbacks(SlashCallbacks{
+		NewSession: func() (string, error) { return "n1", nil },
+		SetModel:   func(string) (string, int, error) { return "m", 8000, nil },
+	})
+	m.handleSlashCommand("/new")
+	typeRunes(m, "/model c")
+	requireNoInput(t, m, update(m, enterKey))
+	if m.runActive() {
+		t.Error("run active in the new session")
+	}
+}
+
+// A message that was submitted just before the terminal went away, and whose
+// command did not run yet, goes to the background run, once.
+func TestHandover(t *testing.T) {
+	m := New(NewFrontend(), "main")
+	typeRunes(m, "one")
+	cmd := update(m, enterKey)
+	m.pendingMessages = []string{"two", "three"}
+	q, active := m.Handover()
+	if !active {
+		t.Fatal("no run active after a message was submitted")
+	}
+	if len(q) != 3 || q[0].Text != "one" || q[1].Text != "two" || q[2].Text != "three" {
+		t.Errorf("queued = %+v, want one, two, three", q)
+	}
+	requireNoInput(t, m, cmd)
+	if q, _ := m.Handover(); len(q) != 0 {
+		t.Errorf("queued = %+v on the second call, want none", q)
+	}
+
+	// A message the agent already has is not sent again.
+	m = New(NewFrontend(), "main")
+	typeRunes(m, "one")
+	if got := sentInputs(m, update(m, enterKey), 1); len(got) != 1 || got[0].Text != "one" {
+		t.Fatalf("inputs = %+v", got)
+	}
+	if q, _ := m.Handover(); len(q) != 0 {
+		t.Errorf("queued = %+v, want none", q)
+	}
+
+	// Nothing is running.
+	runDone(m)
+	if _, active := m.Handover(); active {
+		t.Error("active after the run ended")
+	}
+}
+
+func TestCachedSudoPassword(t *testing.T) {
+	m := New(nil, "")
+	m.sudoPasswordCache = "pw"
+	if got := m.CachedSudoPassword(); got != "" {
+		t.Errorf("caching off: %q, want none", got)
+	}
+	m.settings.CacheSudoPassword = true
+	if got := m.CachedSudoPassword(); got != "pw" {
+		t.Errorf("caching on: %q, want pw", got)
+	}
+}
+
+// After a detach the program is on its way out. A late event must not take an
+// unread steer from the agent, and input must not change anything.
+func TestDetachedModel_IgnoresEverything(t *testing.T) {
+	m, _ := menuModel(t, "bye", nil)
+	typeRunes(m, "steer me")
+	m.Update(enterKey)
+	if m.mainSession().PendingSteer != "steer me" {
+		t.Fatalf("PendingSteer = %q", m.mainSession().PendingSteer)
+	}
+	m.Update(ctrlZ)
+	if cmd := update(m, tea.KeyPressMsg{Code: '1', Text: "1"}); !isQuit(cmd) {
+		t.Fatal("not detached")
+	}
+	entries := len(m.mainSession().Timeline)
+
+	reply := make(chan guard.ApprovalDecision, 1)
+	for _, msg := range []tea.Msg{
+		AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventRunDone, SessionID: "main"}},
+		AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventTokenDelta, TextDelta: "x"}},
+		AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventNotice, Notice: "x"}},
+		tea.PasteMsg{Content: "pasted"},
+		tea.PasteMsg{},
+		clipboardPasteMsg{},
+		tea.MouseClickMsg{Button: tea.MouseLeft},
+		tea.MouseWheelMsg{Button: tea.MouseWheelUp},
+		ExternalEditorMsg{Content: "edited"},
+		ApprovalReqMsg{Req: guard.ApprovalRequest{SessionID: "main", Tool: "shell"}, Reply: reply},
+	} {
+		if cmd := update(m, msg); cmd != nil {
+			t.Errorf("%T returned a command", msg)
+		}
+	}
+	if m.editor.Value() != "" {
+		t.Errorf("editor = %q, want empty", m.editor.Value())
+	}
+	if n := len(m.mainSession().Timeline); n != entries {
+		t.Errorf("timeline has %d entries, want %d", n, entries)
+	}
+	if m.wheelDelta != 0 || !m.mouseHintUntil.IsZero() {
+		t.Error("a mouse event was handled")
+	}
+	requireNoReply(t, reply)
+	if got := drainSteer(m.steerCh); got != "steer me" {
+		t.Errorf("steer channel = %q, want the unread message", got)
+	}
+}
+
+func TestBackgroundMenu_NotOverOverlay(t *testing.T) {
+	m, calls := menuModel(t, "", nil)
+	m.handleSlashCommand("/help")
+	m.Update(ctrlZ)
+	if _, ok := m.activeModal.(*HelpOverlay); !ok {
+		t.Errorf("modal = %T, want the help overlay", m.activeModal)
+	}
+	// Reached another way, the menu still does not replace the overlay.
+	m.openBackgroundMenu()
+	if menuOpen(m) || len(*calls) != 0 {
+		t.Errorf("menu open %v, calls %v", menuOpen(m), *calls)
+	}
+}

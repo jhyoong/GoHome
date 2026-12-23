@@ -150,11 +150,7 @@ func (m *Model) pickBackground(p BackgroundPolicy) tea.Cmd {
 		m.statusMsg = nothingRunningMsg
 		return nil
 	}
-	queued := make([]agent.UserInput, len(m.pendingMessages))
-	for i, text := range m.pendingMessages {
-		queued[i] = agent.UserInput{Text: text}
-	}
-	msg, err := m.slashCB.Background(p, queued)
+	msg, err := m.slashCB.Background(p, m.queuedInputs())
 	if err != nil {
 		m.addNotice(m.focused, fmt.Sprintf("/background: %v", err))
 		return nil
@@ -165,6 +161,40 @@ func (m *Model) pickBackground(p BackgroundPolicy) tea.Cmd {
 	// way would send it a second time.
 	m.pendingMessages = nil
 	return tea.Quit
+}
+
+// queuedInputs returns the queued messages as separate inputs.
+func (m *Model) queuedInputs() []agent.UserInput {
+	queued := make([]agent.UserInput, len(m.pendingMessages))
+	for i, text := range m.pendingMessages {
+		queued[i] = agent.UserInput{Text: text}
+	}
+	return queued
+}
+
+// Handover is for a terminal that went away: it reports whether a run is
+// active, and takes the inputs the agent has not got yet, in order. Call it
+// after the program has ended. The first input can be one that was submitted so
+// late that its command did not run any more.
+func (m *Model) Handover() (queued []agent.UserInput, active bool) {
+	if !m.runActive() {
+		return nil, false
+	}
+	if s := m.lastSend; s != nil && s.taken.CompareAndSwap(false, true) {
+		queued = append(queued, s.in)
+	}
+	queued = append(queued, m.queuedInputs()...)
+	m.pendingMessages = nil
+	return queued, true
+}
+
+// CachedSudoPassword returns the sudo password the user already gave, or ""
+// when there is none or caching is off.
+func (m *Model) CachedSudoPassword() string {
+	if !m.settings.CacheSudoPassword {
+		return ""
+	}
+	return m.sudoPasswordCache
 }
 
 // DetachMessage returns the text to print after the TUI exits, set when the

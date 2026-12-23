@@ -180,8 +180,18 @@ type Model struct {
 
 	pendingMessages []string
 
+	// lastSend is the newest input handed to a command (sendInputCmd).
+	lastSend *inputSend
+
+	// parkPending is set while the main session waits at a parked tool call
+	// and the run that carries on from it has not started (startParkedRun).
+	// modelMissing is set from the startup wizard until a model works.
+	parkPending  bool
+	modelMissing bool
+
 	// detached is set when the session went to the background. The Model
-	// then ignores keys until the program quits. detachMsg is printed after.
+	// then ignores all messages until the program quits. detachMsg is
+	// printed after.
 	detached  bool
 	detachMsg string
 
@@ -316,6 +326,7 @@ func New(fe *Frontend, sessionID string) *Model {
 // window shown in the status bar. A context window of 0 or less means the
 // default.
 func (m *Model) SetActiveModel(cfgName, modelName string, contextWindow int) {
+	m.modelMissing = false
 	m.configName = cfgName
 	m.modelName = modelName
 	m.SetContextWindow(contextWindow)
@@ -361,8 +372,9 @@ func (m *Model) SetSettings(s config.Settings) { m.settings = s }
 // runTUI when no model configs exist, or to repair a settings file that
 // failed to load. onSave gets the saved path and the settings a repair
 // could not keep. onCancel (may be nil) runs after the wizard closes
-// without saving.
+// without saving. There is no working model until SetActiveModel is called.
 func (m *Model) ShowStartupWizard(opts WizardOptions, onSave func(path string, dropped []string), onCancel func()) {
+	m.modelMissing = true
 	var w *ConfigWizard
 	saved := false
 	w = NewConfigWizard(opts,
@@ -401,7 +413,7 @@ func (m *Model) SetContextWindow(size int) {
 
 // Init implements tea.Model.
 func (m *Model) Init() tea.Cmd {
-	return nil
+	return m.startParkedRun()
 }
 
 // getOrCreateSession returns the SessionView for id, creating it if absent.
@@ -559,6 +571,12 @@ func isDelta(kind agent.EventKind) bool {
 
 // Update implements tea.Model.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	// The session went to the background and the program is quitting. An
+	// agent event must not change anything now: the agent and the frontend
+	// go on without the Model.
+	if m.detached {
+		return m, nil
+	}
 	// Any message other than a stream delta must be reflected immediately,
 	// so drop the cached frame.
 	if !isStreamDelta(msg) {
@@ -632,7 +650,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.handlePaste(msg)
 
 	case tea.KeyPressMsg:
-		return m.handleKeyMsg(msg)
+		_, cmd := m.handleKeyMsg(msg)
+		// The key may have closed the setup wizard, resumed a parked session
+		// or picked a model.
+		return m, tea.Batch(cmd, m.startParkedRun())
 
 	case fileSearchDebounceMsg:
 		// Search only if typing has paused on this query.

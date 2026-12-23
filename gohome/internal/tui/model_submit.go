@@ -74,7 +74,8 @@ func (m *Model) runSlashFromEditor(text string) tea.Cmd {
 // submitText sends text typed in the focused view. A completed session takes
 // nothing. A running subagent view steers that subagent. Finished subagent
 // views and replaced sessions are read-only. A busy main run steers or queues
-// the text, and an idle one starts a new run.
+// the text, and an idle one starts a new run. A parked call that could not be
+// taken up yet comes first.
 func (m *Model) submitText(text string) tea.Cmd {
 	sv := m.getOrCreateSession(m.focused, 0)
 	switch {
@@ -86,6 +87,8 @@ func (m *Model) submitText(text string) tea.Cmd {
 	case sv.Depth > 0 || sv.ID != m.mainID:
 		// Keep the text so the user can send it from the current main session.
 		m.statusMsg = "switch to the main session to send"
+	case m.parkPending:
+		m.statusMsg = parkNeedsModelMsg
 	case sv.InFlight:
 		m.steerOrQueue(sv, text)
 	default:
