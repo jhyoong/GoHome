@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -661,6 +662,9 @@ func TestApproval_Decisions(t *testing.T) {
 		{"always, host", "", call("web_fetch", "go.dev"), `"decision":"allow_always"`, "", guard.ApprovalDecision{Outcome: guard.AllowAlways, SavedPattern: "go.dev"}},
 		{"always, own host", "", call("web_fetch", "go.dev"), `"decision":"allow_always","pattern":"*.Go.dev"`, "", guard.ApprovalDecision{Outcome: guard.AllowAlways, SavedPattern: "*.go.dev"}},
 		{"always, not a host", "", call("web_fetch", "go.dev"), `"decision":"allow_always","pattern":"https://go.dev/x"`, "invalid", guard.ApprovalDecision{}},
+		{"always, no host to use", "", call("web_fetch", ""), `"decision":"allow_always"`, "invalid", guard.ApprovalDecision{}},
+		{"always, empty host", "", call("web_fetch", ""), `"decision":"allow_always","pattern":"","allow_broad":true`, "invalid", guard.ApprovalDecision{}},
+		{"always, own host without a suggestion", "", call("web_fetch", ""), `"decision":"allow_always","pattern":"go.dev"`, "", guard.ApprovalDecision{Outcome: guard.AllowAlways, SavedPattern: "go.dev"}},
 		{"always, whole tool", "", call("edit", ""), `"decision":"allow_always"`, "", guard.ApprovalDecision{Outcome: guard.AllowAlways}},
 		{"always, pattern for a whole tool", "", call("edit", ""), `"decision":"allow_always","pattern":"src/"`, "invalid", guard.ApprovalDecision{}},
 
@@ -693,6 +697,39 @@ func TestApproval_Decisions(t *testing.T) {
 			c.send(`{"ref":"2","type":"approval_response","id":"c1","decision":"allow"}`)
 			c.wantRefused("2", "stale")
 		})
+	}
+}
+
+// A URL that is not valid has no host to suggest. Allowing it always must not
+// save a rule for every URL.
+func TestApproval_NoRuleForEveryURL(t *testing.T) {
+	c := newCaller(t, "", false)
+	c.startRun()
+	file := filepath.Join(t.TempDir(), "whitelist.json")
+	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := guard.NewGuard(wl, c.fe, nil)
+	ctx := tools.WithToolUseID(c.ctx(), "c1")
+	done := make(chan error, 1)
+	go func() {
+		_, err := g.Check(ctx, "main", "web_fetch", json.RawMessage(`{"url":"not a url"}`))
+		done <- err
+	}()
+	c.want(map[string]any{"type": "approval_request", "id": "c1", "suggested_pattern": ""})
+	c.send(`{"ref":"1","type":"approval_response","id":"c1","decision":"allow_always"}`)
+	c.wantRefused("1", "invalid")
+	c.send(`{"ref":"2","type":"approval_response","id":"c1","decision":"deny"}`)
+	c.wantOK("2")
+	if err := recv(t, done, "the guard"); err != nil {
+		t.Fatal(err)
+	}
+	if wl.Allows("web_fetch", []byte(`{"url":"https://go.dev"}`)) {
+		t.Error("every URL is allowed now")
+	}
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the project whitelist was written (stat: %v)", err)
 	}
 }
 

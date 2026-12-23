@@ -203,24 +203,26 @@ func (f *Frontend) approvalAnswer(req guard.ApprovalRequest, msg inputLine) (gua
 	return dec, nil
 }
 
-// savedRule returns the whitelist rule of an allow_always answer. The rules
-// are those of the approval prompt in the TUI: a shell pattern or a host can be
-// changed, but not the pattern of a sudo command, and for other tools the rule
-// is the whole tool.
+// savedRule returns the whitelist rule of an allow_always answer. As in the
+// TUI, a shell pattern or a host can be changed, but not the pattern of a sudo
+// command, and for other tools the rule is the whole tool. Unlike in the TUI,
+// web_fetch needs a host: without one the rule would allow every URL, and
+// nothing in the request tells the caller so.
 func savedRule(req guard.ApprovalRequest, msg inputLine) (string, *refusal) {
 	if reason := noRuleReason(req); reason != "" {
 		return "", invalid(reason)
 	}
+	takesPattern := req.Tool == "shell" || req.Tool == "web_fetch"
 	pattern := msg.Pattern
 	switch {
 	case pattern == "":
 		pattern = req.SuggestedPattern
-		if pattern == "" && req.Tool == "shell" {
-			return "", invalid("there is no suggested pattern for this command: send one in pattern")
+		if pattern == "" && takesPattern {
+			return "", invalid("there is no suggested pattern for this call: send one in pattern")
 		}
 	case req.NeedsSudoPassword && pattern != req.SuggestedPattern:
 		return "", invalid("the pattern of a sudo command cannot be changed")
-	case req.Tool != "shell" && req.Tool != "web_fetch":
+	case !takesPattern:
 		return "", invalid(fmt.Sprintf("allow_always allows every %s call and takes no pattern", req.Tool))
 	}
 	rule, warning, err := guard.NormalizeRule(req.Tool, pattern)
