@@ -94,11 +94,15 @@ func setMode(g *guard.Guard, mode string) {
 // and stdout (ADR-032), and returns the process exit code. Nothing is written
 // to stdout when it cannot start.
 func runControl(a *app, mode, sudoPassword string, stdin io.Reader, stdout, stderr io.Writer) int {
-	// A write to stdout or stderr after the caller has gone raises SIGPIPE,
-	// which would end the process. It is caught, not ignored: an ignored signal
-	// stays ignored in every program that the process starts. Nobody reads the
-	// channel, and the signal stays caught until the process ends.
-	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
+	// Two signals can come when the caller goes away, and each would end the
+	// process: SIGPIPE from a write to stdout or stderr, and SIGHUP when the
+	// caller's terminal goes too. Both are dropped, because the closed stdin
+	// already says that the caller is gone. They are caught, not ignored: an
+	// ignored signal stays ignored in every program that the process starts.
+	// Nobody reads the channel, and they stay caught until the process ends.
+	dropped := make(chan os.Signal, 1)
+	signal.Notify(dropped, syscall.SIGPIPE)
+	notifyHangup(dropped)
 
 	fe := control.New(stdin, stdout, a.sess.ID, sudoPassword)
 	g := a.newGuard(fe)

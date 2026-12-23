@@ -791,6 +791,50 @@ func TestControl_SignalToDetachedRun(t *testing.T) {
 	}
 }
 
+// A SIGHUP by itself changes nothing: the caller is still there.
+func TestControl_HangupWithCaller(t *testing.T) {
+	t.Parallel()
+	w := newPTYWorld(t)
+	p := w.control(t)
+	p.message("go")
+	p.waitRequest(1)
+	p.signal(syscall.SIGHUP)
+	p.answer(w.shellCall())
+	p.allow("shell") // asked, not parked
+	p.waitRequest(2)
+	if info, live, err := session.ReadLock(w.session(t).Path); err != nil || !live || info.Mode != session.LockForeground {
+		t.Errorf("lock = %+v, live %v, err %v; want it in the foreground", info, live, err)
+	}
+	p.answer(sseText("all-finished"))
+	if ev := p.waitFor("kind", "token_delta"); ev["textDelta"] != "all-finished" {
+		t.Errorf("token_delta = %v, want the reply", ev)
+	}
+	p.waitRunEnd("done")
+	p.signal(syscall.SIGHUP) // also with no run active
+	p.message("again")
+	p.answer(sseText("done"))
+	p.waitRunEnd("done")
+	p.quit()
+}
+
+// The caller dies with its terminal, which sends SIGHUP to gohome too.
+func TestControl_HangupAndCallerGone(t *testing.T) {
+	t.Parallel()
+	w := newPTYWorld(t)
+	p := w.control(t)
+	release := p.startHeldShell()
+	p.signal(syscall.SIGHUP)
+	p.crash()
+	p.waitBackground(t, "park")
+	release()
+	if body := p.waitRequest(2); !strings.Contains(body, "tool-output-42") {
+		t.Errorf("request 2 = %s, want the result of the command", body)
+	}
+	p.answer(sseShell("t2", "echo second-call"))
+	p.waitExit(exitOK)
+	w.requireParkedAt(t, "t2")
+}
+
 // A call that parks more than once is asked again each time, and runs once.
 func TestControl_ParkTwice(t *testing.T) {
 	t.Parallel()
