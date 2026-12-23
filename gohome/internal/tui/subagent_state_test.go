@@ -32,6 +32,7 @@ func TestSubagentStateTable(t *testing.T) {
 		{"stopped", TimelineEntry{Status: "success"}, &SessionView{EndReason: "stopped"}, false, stateStopped, ""},
 		{"cancelled", TimelineEntry{Status: "error"}, &SessionView{EndReason: "cancelled"}, false, stateCancelled, ""},
 		{"parked", TimelineEntry{Status: "pending"}, &SessionView{EndReason: "parked"}, false, stateParked, ""},
+		{"parked child killed after it went on", TimelineEntry{Status: "pending"}, &SessionView{}, false, stateParked, ""},
 		{"parked child could not carry on", TimelineEntry{Status: "error", ToolResult: "could not carry on", hasResult: true}, &SessionView{EndReason: "parked"}, false, stateFailed, "could not carry on"},
 		{"empty reason error", TimelineEntry{Status: "error", ToolResult: "e"}, &SessionView{}, false, stateFailed, "e"},
 		{"empty reason success", TimelineEntry{Status: "success"}, &SessionView{}, false, stateDone, ""},

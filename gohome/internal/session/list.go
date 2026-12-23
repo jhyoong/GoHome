@@ -76,13 +76,18 @@ func ListChildren(home, cwd, parentID string) ([]Listing, error) {
 // LoadChildren loads every subagent session of parentID, in spawn order.
 // Files that fail to load are skipped with a warning.
 func LoadChildren(home, cwd, parentID string) ([]*Session, error) {
+	return loadChildren(home, cwd, parentID, Load)
+}
+
+// loadChildren is LoadChildren with the function that loads one file.
+func loadChildren(home, cwd, parentID string, load func(path string) (*Session, error)) ([]*Session, error) {
 	listings, err := ListChildren(home, cwd, parentID)
 	if err != nil {
 		return nil, err
 	}
 	var children []*Session
 	for _, l := range listings {
-		child, err := Load(l.Path)
+		child, err := load(l.Path)
 		if err != nil {
 			slog.Warn("session: skipping unloadable subagent session", "path", l.Path, "err", err)
 			continue

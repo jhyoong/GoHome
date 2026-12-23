@@ -34,3 +34,10 @@ func SessionPath(home, cwd, sessionID string, t time.Time) string {
 func ImageDirFor(sessionPath string) string {
 	return strings.TrimSuffix(sessionPath, ".jsonl") + "-images"
 }
+
+// IDOf returns the session ID in the name of the session file at path (see
+// SessionPath), or "" for another name.
+func IDOf(path string) string {
+	id, _ := fileSessionID(filepath.Base(path))
+	return id
+}

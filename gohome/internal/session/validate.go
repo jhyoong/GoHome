@@ -125,6 +125,16 @@ func repairToolResults(logger *slog.Logger, sessionID string, msgs []common.Mess
 	return out
 }
 
+// repair adds the missing tool results to the history of s, except for the
+// calls that a pending park leaves open.
+func (s *Session) repair(logger *slog.Logger) {
+	parkedID := ""
+	if s.Parked != nil {
+		parkedID = s.Parked.ToolUseID
+	}
+	s.History = repairToolResults(logger, s.ID, s.History, parkedID)
+}
+
 // DropPark gives up the pending park of s, if there is one: the parked call and
 // the calls after it get the same result as calls whose result was never
 // recorded. The next message saved to the file has the same effect on Load.
@@ -133,7 +143,7 @@ func (s *Session) DropPark() {
 		return
 	}
 	s.Parked = nil
-	s.History = repairToolResults(slog.Default(), s.ID, s.History, "")
+	s.repair(slog.Default())
 }
 
 // parkedCallIsOpen reports whether id is a tool_use in the last assistant

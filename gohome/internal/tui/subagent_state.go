@@ -71,6 +71,12 @@ func (m *Model) subagentStateOf(parentID string, e *TimelineEntry) (subagentStat
 			if !e.hasResult {
 				return stateParked, ""
 			}
+		case "":
+			// The child went on after its park and was killed. The call is
+			// still open: the parent carries on from it.
+			if e.Status == "pending" {
+				return stateParked, ""
+			}
 		}
 	}
 	if e.Status == "error" {
