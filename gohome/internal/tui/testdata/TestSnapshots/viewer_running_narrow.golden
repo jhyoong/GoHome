@@ -1,0 +1,16 @@
+  [m[1m>[m[m [mclean up and build again[m[m            [m
+
+  [m●[m I'll remove the old build first.
+
+[m[1m›[m[m [m●[m[m [1mshell[m[m [mrm -rf build/[m[m                 [m
+[m    [m└[m[m [mrunning[m[m                           [m
+╭────────────────────────────────────╮
+│ Watching a background run          │
+│ running                            │
+│ Last activity 12s ago · pid 48213  │
+│ policy: park                       │
+│ You can type when it parks or      │
+│ finishes.                          │
+│ s: stop the run  q: quit           │
+╰────────────────────────────────────╯
+[m20261206… · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

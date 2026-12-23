@@ -92,6 +92,18 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "bg_wait", Area: "startup", Label: "Print the detach message (menu only), let go of the terminal, wait until the run and the queued messages are done; session_end says parked or background_done", Anchor: "cmd/gohome.waitInBackground"},
 		{ID: "bg_signal", Area: "startup", Label: "SIGINT or SIGTERM: cancel the run and quit, also in the background. SIGHUP and SIGTSTP are dropped in the background", Anchor: "cmd/gohome.watchSignals"},
 
+		// Viewer of a background run.
+		{ID: "vw_watch", Area: "startup", Label: "Viewer: show the session read-only, with a panel in place of the editor. An open call or a subagent without an end shows as running. No run starts and a parked call is not asked about", Anchor: "internal/tui.(*Model).StartViewer", Covers: []string{"viewer-state:running"},
+			Screen: &fcScreen{Marker: "s: stop the run", Build: fcViewer(tui.ViewerRunning, "")}},
+		{ID: "vw_poll", Area: "startup", Label: "Viewer poll, 1 s after the last answer: when the files changed, load all views again and keep the focus, scroll position and expanded entries. An error is shown in the panel and polling goes on", Anchor: "internal/tui.(*Model).viewerPolled"},
+		{ID: "vw_parked", Area: "startup", Label: "Run parked: the panel shows the call that waits for approval", Anchor: "internal/tui.(*Model).renderViewer", Covers: []string{"viewer-state:parked"},
+			Screen: &fcScreen{Marker: "Waiting for your approval: shell: rm -rf build/", Build: fcViewer(tui.ViewerParked, "")}},
+		{ID: "vw_finished", Area: "startup", Label: "Run finished, failed or cancelled", Anchor: "internal/tui.(*Model).renderViewer", Covers: []string{"viewer-state:finished"},
+			Screen: &fcScreen{Marker: "The run finished.", Build: fcViewer(tui.ViewerFinished, "")}},
+		{ID: "vw_lost", Area: "startup", Label: "Background process ended without a clean stop: resume from the session file", Anchor: "internal/tui.(*Model).renderViewer", Covers: []string{"viewer-state:lost"},
+			Screen: &fcScreen{Marker: "without a clean stop", Build: fcViewer(tui.ViewerLost, "")}},
+		{ID: "vw_takeover", Area: "startup", Label: "Session lock free: end the viewer to take over. An open confirmation is answered first, so that its 1 cannot allow the parked call", Anchor: "internal/tui.(*Model).ViewerTakeOver"},
+
 		// User input.
 		{ID: "ui_editor", Area: "user_input", Label: "Type in the editor; Shift+Enter or Alt+Enter adds a line", Anchor: "internal/tui.(*Model).handleNormalKey",
 			Screen: &fcScreen{Marker: "fix the failing test", Build: func(m *tui.Model) *tui.Model { return apply(m, fcRunes("fix the failing test")) }}},
@@ -169,6 +181,13 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "ui_quit", Area: "user_input", Label: "/quit: exit", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/quit"}},
 		{ID: "ui_unknown", Area: "user_input", Label: "Not a known command (e.g. /frob): sent to the model as a normal message", Anchor: "internal/tui.isSlashCommand",
 			Screen: &fcScreen{Marker: "> /frob", Build: slashScreen("/frob", nil)}},
+		{ID: "vw_keys", Area: "user_input", Label: "Viewer keys: scrolling, the cursor, subagent views, Enter to expand, Ctrl+H, s and q. All other keys and pastes do nothing", Anchor: "internal/tui.(*Model).handleViewerKey"},
+		{ID: "vw_stop", Area: "user_input", Label: "Viewer, s while the run is running: ask, then stop the background run", Anchor: "internal/tui.(*Model).confirmViewer",
+			Screen: &fcScreen{Marker: "[1] Stop the run", Build: fcViewer(tui.ViewerRunning, "s")}},
+		{ID: "vw_stopping", Area: "user_input", Label: "Stop sent: stopping, until a poll says parked, finished or lost. If the stop fails, the panel shows the error and the polled state", Anchor: "internal/tui.(*viewer).state", Covers: []string{"viewer-state:stopping"},
+			Screen: &fcScreen{Marker: "·  stopping", Build: fcViewer(tui.ViewerRunning, "s1")}},
+		{ID: "vw_quit", Area: "user_input", Label: "Viewer, q or Ctrl+C: ask, then quit without a take-over; the run goes on. A second Ctrl+C quits at once", Anchor: "internal/tui.(*Model).renderViewerConfirm",
+			Screen: &fcScreen{Marker: "[1] Quit the viewer", Build: fcViewer(tui.ViewerRunning, "q")}},
 
 		// Session state.
 		{ID: "ss_lock", Area: "session_state", Label: "/resume: take the lock of the chosen session before it is loaded; refused with a message when another process holds it, or when it is the active session", Anchor: "cmd/gohome.resumeSession"},
@@ -237,6 +256,19 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{"bg_wait", "st_exit", "run ended"},
 		{"bg_signal", "r_cancelled", "run active"},
 		{"bg_signal", "st_exit", ""},
+
+		{"vw_watch", "vw_poll", "each second"},
+		{"vw_poll", "vw_parked", "parked"},
+		{"vw_poll", "vw_finished", "finished"},
+		{"vw_poll", "vw_lost", "lost"},
+		{"vw_parked", "vw_takeover", "lock free"},
+		{"vw_finished", "vw_takeover", "lock free"},
+		{"vw_lost", "vw_takeover", "lock free"},
+		{"vw_watch", "vw_keys", "key"},
+		{"vw_keys", "vw_stop", "s"},
+		{"vw_keys", "vw_quit", "q or Ctrl+C"},
+		{"vw_stop", "vw_stopping", "1 or Enter"},
+		{"vw_stopping", "vw_poll", ""},
 
 		{"ui_editor", "ui_at", "@"},
 		{"ui_editor", "ui_ext", "Ctrl+G"},

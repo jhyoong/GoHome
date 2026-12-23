@@ -1,0 +1,12 @@
+  [m[1m>[m[m [mclean up and build again[m[m                                                    [m
+
+  [m●[m I'll remove the old build first.
+
+[m[1m›[m[m [m●[m[m [1mshell[m[m [mrm -rf build/[m[m                                                         [m
+[m    [m└[m[m [mrunning[m[m                                                                   [m
+╭────────────────────────────────────────────────────────────────────────────╮
+│ Watching a background run  ·  parked                                       │
+│ Waiting for your approval: shell: rm -rf build/                            │
+│ Taking over...                                                             │
+╰────────────────────────────────────────────────────────────────────────────╯
+[m20261206-095500-a1b2 · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

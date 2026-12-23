@@ -113,6 +113,20 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   bg_refused[&quot;Lock not updated, or Windows: a notice says why, and the TUI stays&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.pickBackground&lt;/small&gt;&quot;]
   bg_wait[&quot;Print the detach message #40;menu only#41;, let go of the terminal, wait until the run and the queued messages are done; session_end says parked or background_done&lt;br/&gt;&lt;small&gt;cmd/gohome.waitInBackground&lt;/small&gt;&quot;]
   bg_signal[&quot;SIGINT or SIGTERM: cancel the run and quit, also in the background. SIGHUP and SIGTSTP are dropped in the background&lt;br/&gt;&lt;small&gt;cmd/gohome.watchSignals&lt;/small&gt;&quot;]
+  vw_watch[&quot;Viewer: show the session read-only, with a panel in place of the editor. An open call or a subagent without an end shows as running. No run starts and a parked call is not asked about&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.StartViewer&lt;/small&gt;&quot;]
+  click vw_watch &quot;#screen-vw_watch&quot;
+  class vw_watch hasScreen
+  vw_poll[&quot;Viewer poll, 1 s after the last answer: when the files changed, load all views again and keep the focus, scroll position and expanded entries. An error is shown in the panel and polling goes on&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.viewerPolled&lt;/small&gt;&quot;]
+  vw_parked[&quot;Run parked: the panel shows the call that waits for approval&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.renderViewer&lt;/small&gt;&quot;]
+  click vw_parked &quot;#screen-vw_parked&quot;
+  class vw_parked hasScreen
+  vw_finished[&quot;Run finished, failed or cancelled&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.renderViewer&lt;/small&gt;&quot;]
+  click vw_finished &quot;#screen-vw_finished&quot;
+  class vw_finished hasScreen
+  vw_lost[&quot;Background process ended without a clean stop: resume from the session file&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.renderViewer&lt;/small&gt;&quot;]
+  click vw_lost &quot;#screen-vw_lost&quot;
+  class vw_lost hasScreen
+  vw_takeover[&quot;Session lock free: end the viewer to take over. An open confirmation is answered first, so that its 1 cannot allow the parked call&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.ViewerTakeOver&lt;/small&gt;&quot;]
   st_flags --&gt; st_modes
   st_modes --&gt; st_approve
   st_approve --&gt; st_settings
@@ -196,6 +210,21 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class r_cancelled__to ext
   bg_signal --&gt;|run active| r_cancelled__to
   bg_signal --&gt; st_exit
+  vw_watch --&gt;|each second| vw_poll
+  vw_poll --&gt;|parked| vw_parked
+  vw_poll --&gt;|finished| vw_finished
+  vw_poll --&gt;|lost| vw_lost
+  vw_parked --&gt;|lock free| vw_takeover
+  vw_finished --&gt;|lock free| vw_takeover
+  vw_lost --&gt;|lock free| vw_takeover
+  vw_keys__to[&quot;-#gt; User input: Viewer keys: scrolling, the cursor, subagent views, Enter to expand, Ctrl+H, s and q. All other keys and pastes do nothing&quot;]
+  click vw_keys__to &quot;#area-user_input&quot;
+  class vw_keys__to ext
+  vw_watch --&gt;|key| vw_keys__to
+  vw_stopping__from[&quot;User input: Stop sent: stopping, until a poll says parked, finished or lost. If the stop fails, the panel shows the error and the polled state -#gt;&quot;]
+  click vw_stopping__from &quot;#area-user_input&quot;
+  class vw_stopping__from ext
+  vw_stopping__from --&gt; vw_poll
   ui_send__from[&quot;User input: Idle: send to the agent -#gt;&quot;]
   click ui_send__from &quot;#area-user_input&quot;
   class ui_send__from ext
@@ -288,6 +317,16 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_unknown[&quot;Not a known command #40;e.g. /frob#41;: sent to the model as a normal message&lt;br/&gt;&lt;small&gt;internal/tui.isSlashCommand&lt;/small&gt;&quot;]
   click ui_unknown &quot;#screen-ui_unknown&quot;
   class ui_unknown hasScreen
+  vw_keys[&quot;Viewer keys: scrolling, the cursor, subagent views, Enter to expand, Ctrl+H, s and q. All other keys and pastes do nothing&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleViewerKey&lt;/small&gt;&quot;]
+  vw_stop[&quot;Viewer, s while the run is running: ask, then stop the background run&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.confirmViewer&lt;/small&gt;&quot;]
+  click vw_stop &quot;#screen-vw_stop&quot;
+  class vw_stop hasScreen
+  vw_stopping[&quot;Stop sent: stopping, until a poll says parked, finished or lost. If the stop fails, the panel shows the error and the polled state&lt;br/&gt;&lt;small&gt;internal/tui.#40;*viewer#41;.state&lt;/small&gt;&quot;]
+  click vw_stopping &quot;#screen-vw_stopping&quot;
+  class vw_stopping hasScreen
+  vw_quit[&quot;Viewer, q or Ctrl+C: ask, then quit without a take-over; the run goes on. A second Ctrl+C quits at once&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.renderViewerConfirm&lt;/small&gt;&quot;]
+  click vw_quit &quot;#screen-vw_quit&quot;
+  class vw_quit hasScreen
   b_input[&quot;Background run, next input: none after a cancel or a park; else a message already being sent, then a steer the run did not read, then the queued ones in order, then the input loop ends&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.nextBackgroundInput&lt;/small&gt;&quot;]
   st_exit__to[&quot;-#gt; Startup: Quit: close the session file; delete it and its lock file if blank #40;kept if another process has it open#41;; release the lock last&quot;]
   click st_exit__to &quot;#area-startup&quot;
@@ -305,6 +344,17 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click bg_wait__from &quot;#area-startup&quot;
   class bg_wait__from ext
   bg_wait__from --&gt;|next input| b_input
+  vw_watch__from[&quot;Startup: Viewer: show the session read-only, with a panel in place of the editor. An open call or a subagent without an end shows as running. No run starts and a parked call is not asked about -#gt;&quot;]
+  click vw_watch__from &quot;#area-startup&quot;
+  class vw_watch__from ext
+  vw_watch__from --&gt;|key| vw_keys
+  vw_keys --&gt;|s| vw_stop
+  vw_keys --&gt;|q or Ctrl+C| vw_quit
+  vw_stop --&gt;|1 or Enter| vw_stopping
+  vw_poll__to[&quot;-#gt; Startup: Viewer poll, 1 s after the last answer: when the files changed, load all views again and keep the focus, scroll position and expanded entries. An error is shown in the panel and polling goes on&quot;]
+  click vw_poll__to &quot;#area-startup&quot;
+  class vw_poll__to ext
+  vw_stopping --&gt; vw_poll__to
   ui_editor --&gt;|@| ui_at
   ui_editor --&gt;|Ctrl+G| ui_ext
   ui_editor --&gt;|Ctrl+V, Alt+V or empty paste| ui_clip_key
@@ -1550,6 +1600,63 @@ Select wire format:
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f">  anthropic                                                Anthropic API format</span>
    openai                                               OpenAI-compatible format
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-vw_watch"><h2>Viewer: show the session read-only, with a panel in place of the editor. An open call or a subagent without an end shows as running. No run starts and a parked call is not asked about</h2>
+<p>Startup · <code>internal/tui.(*Model).StartViewer</code> · <a href="#area-startup">back to Startup</a></p>
+<pre class="term" style="width:80ch">  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">clean up and build again</span><span style="background:#303030">                                                    </span>
+
+  <span style="color:#eeeeee">●</span> I'll remove the old build first.
+
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
+<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">running</span><span style="background:#00005f">                                                                   </span>
+╭────────────────────────────────────────────────────────────────────────────╮
+│ Watching a background run  ·  running                                      │
+│ Last activity 12s ago · pid 48213 · policy: park                           │
+│ You can type when it parks or finishes.  s: stop the run  q: quit          │
+╰────────────────────────────────────────────────────────────────────────────╯
+<span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-vw_parked"><h2>Run parked: the panel shows the call that waits for approval</h2>
+<p>Startup · <code>internal/tui.(*Model).renderViewer</code> · <a href="#area-startup">back to Startup</a></p>
+<pre class="term" style="width:80ch">  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">clean up and build again</span><span style="background:#303030">                                                    </span>
+
+  <span style="color:#eeeeee">●</span> I'll remove the old build first.
+
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
+<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">running</span><span style="background:#00005f">                                                                   </span>
+╭────────────────────────────────────────────────────────────────────────────╮
+│ Watching a background run  ·  parked                                       │
+│ Waiting for your approval: shell: rm -rf build/                            │
+│ Taking over...                                                             │
+╰────────────────────────────────────────────────────────────────────────────╯
+<span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-vw_finished"><h2>Run finished, failed or cancelled</h2>
+<p>Startup · <code>internal/tui.(*Model).renderViewer</code> · <a href="#area-startup">back to Startup</a></p>
+<pre class="term" style="width:80ch">  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">clean up and build again</span><span style="background:#303030">                                                    </span>
+
+  <span style="color:#eeeeee">●</span> I'll remove the old build first.
+
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#87d787;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
+<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> ok                                                                        </span>
+╭────────────────────────────────────────────────────────────────────────────╮
+│ Watching a background run  ·  finished                                     │
+│ Last activity 12s ago · pid 48213 · policy: park                           │
+│ The run finished. Taking over...                                           │
+╰────────────────────────────────────────────────────────────────────────────╯
+<span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-vw_lost"><h2>Background process ended without a clean stop: resume from the session file</h2>
+<p>Startup · <code>internal/tui.(*Model).renderViewer</code> · <a href="#area-startup">back to Startup</a></p>
+<pre class="term" style="width:80ch">  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">clean up and build again</span><span style="background:#303030">                                                    </span>
+
+  <span style="color:#eeeeee">●</span> I'll remove the old build first.
+
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
+<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">skipped: no result recorded</span><span style="background:#00005f">                                               </span>
+╭────────────────────────────────────────────────────────────────────────────╮
+│ Watching a background run  ·  lost                                         │
+│ Last activity 12s ago · pid 48213 · policy: park                           │
+│ The background process ended without a clean stop. Resuming from the       │
+│ session file.                                                              │
+╰────────────────────────────────────────────────────────────────────────────╯
+<span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_editor"><h2>Type in the editor; Shift+Enter or Alt+Enter adds a line</h2>
 <p>User input · <code>internal/tui.(*Model).handleNormalKey</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch"><span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
@@ -1785,6 +1892,53 @@ Esc to close · --END--
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-vw_stop"><h2>Viewer, s while the run is running: ask, then stop the background run</h2>
+<p>User input · <code>internal/tui.(*Model).confirmViewer</code> · <a href="#area-user_input">back to User input</a></p>
+<pre class="term" style="width:80ch">  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">clean up and build again</span><span style="background:#303030">                                                    </span>
+
+  <span style="color:#eeeeee">●</span> I'll remove the old build first.
+
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
+<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">running</span><span style="background:#00005f">                                                                   </span>
+<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<span style="color:#e5e510">│</span> Stop the background run?                                                   <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> The run is cancelled. You can type when it has stopped.                    <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> &gt; [1] Stop the run                                                         <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [2] Keep watching                                                        <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> Esc: keep watching | arrows to navigate                                    <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-vw_stopping"><h2>Stop sent: stopping, until a poll says parked, finished or lost. If the stop fails, the panel shows the error and the polled state</h2>
+<p>User input · <code>internal/tui.(*viewer).state</code> · <a href="#area-user_input">back to User input</a></p>
+<pre class="term" style="width:80ch">  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">clean up and build again</span><span style="background:#303030">                                                    </span>
+
+  <span style="color:#eeeeee">●</span> I'll remove the old build first.
+
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
+<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">running</span><span style="background:#00005f">                                                                   </span>
+╭────────────────────────────────────────────────────────────────────────────╮
+│ Watching a background run  ·  stopping                                     │
+│ Last activity 12s ago · pid 48213 · policy: park                           │
+│ You can type when it parks or finishes.  q: quit                           │
+╰────────────────────────────────────────────────────────────────────────────╯
+<span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-vw_quit"><h2>Viewer, q or Ctrl+C: ask, then quit without a take-over; the run goes on. A second Ctrl+C quits at once</h2>
+<p>User input · <code>internal/tui.(*Model).renderViewerConfirm</code> · <a href="#area-user_input">back to User input</a></p>
+<pre class="term" style="width:80ch">  <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">clean up and build again</span><span style="background:#303030">                                                    </span>
+
+  <span style="color:#eeeeee">●</span> I'll remove the old build first.
+
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
+<span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">running</span><span style="background:#00005f">                                                                   </span>
+<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<span style="color:#e5e510">│</span> Quit the viewer?                                                           <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> The run goes on in the background. Watch it again with:                    <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> gohome --session 20261206-095500-a1b2                                      <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> &gt; [1] Quit the viewer                                                      <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [2] Keep watching                                                        <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> Esc: keep watching | arrows to navigate                                    <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ss_swapped"><h2>TUI switches to the new session</h2>
 <p>Session state · <code>internal/tui.(*Model).handleAgentEvent</code> · <a href="#area-session_state">back to Session state</a></p>
 <pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> Subagent sessions (1) 

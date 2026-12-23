@@ -195,6 +195,10 @@ type Model struct {
 	detached  bool
 	detachMsg string
 
+	// viewer is set while the Model only watches a run of another process
+	// (StartViewer).
+	viewer *viewer
+
 	// cursor indexes the focused session's Timeline. When input is empty,
 	// Up/Down move the cursor; Enter on a tool entry toggles expansion.
 	cursor int
@@ -413,6 +417,9 @@ func (m *Model) SetContextWindow(size int) {
 
 // Init implements tea.Model.
 func (m *Model) Init() tea.Cmd {
+	if m.viewer != nil {
+		return m.viewer.next()
+	}
 	return m.startParkedRun()
 }
 
@@ -435,9 +442,14 @@ func (m *Model) syncChatHeight() {
 }
 
 // baseChatHeight is the usual chat height: the window minus the editor at
-// its smallest, the session strip, the status bar and the lines around them.
+// its smallest (or the viewer panel), the session strip, the status bar and
+// the lines around them.
 func (m *Model) baseChatHeight() int {
-	return m.winH - editorMinHeight - 2 - m.stripHeight() - statusHeight - 2
+	input := editorMinHeight + 2
+	if m.viewer != nil {
+		input = lipgloss.Height(m.renderViewer())
+	}
+	return m.winH - input - m.stripHeight() - statusHeight - 2
 }
 
 // rebuildViewport refreshes the chat component state from the focused session.
@@ -581,6 +593,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// so drop the cached frame.
 	if !isStreamDelta(msg) {
 		m.renderPending = false
+	}
+	if m.viewer != nil {
+		if cmd, handled := m.updateViewer(msg); handled {
+			return m, cmd
+		}
 	}
 
 	switch msg := msg.(type) {
@@ -878,9 +895,12 @@ func (m *Model) approvalMaxHeight() int {
 }
 
 // renderInputRegion renders the swappable input slot: approval or question,
-// modal, completed label, or the editor. promptHeight is the most lines a
-// prompt may use.
+// modal, completed label, or the editor. In viewer mode it is the panel.
+// promptHeight is the most lines a prompt may use.
 func (m *Model) renderInputRegion(promptHeight int) string {
+	if m.viewer != nil {
+		return m.renderViewer()
+	}
 	if m.winH <= 0 {
 		promptHeight = 0 // the terminal height is not known: no limit
 	}

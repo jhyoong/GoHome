@@ -33,8 +33,6 @@ func questionReply(t *testing.T, ch chan QuestionReply) QuestionReply {
 	}
 }
 
-func viewText(m *Model) string { return StripAnsi(m.View().Content) }
-
 func wantInView(t *testing.T, m *Model, want string) {
 	t.Helper()
 	if v := viewText(m); !strings.Contains(v, want) {

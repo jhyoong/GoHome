@@ -6,15 +6,27 @@ import "slices"
 // position of the view being left and restores those of the view shown. A
 // view never shown before starts on its last entry, following the bottom.
 func (m *Model) setFocus(id string) {
-	next, ok := m.sessions[id]
-	if !ok || id == m.focused {
+	if m.sessions[id] == nil || id == m.focused {
 		return
 	}
+	m.saveView()
+	m.showView(id)
+}
+
+// saveView keeps the cursor and scroll position of the focused view in its
+// SessionView.
+func (m *Model) saveView() {
 	if old, ok := m.sessions[m.focused]; ok {
 		old.view = m.chat.ScrollState()
 		old.viewCursor = m.cursor
 		old.viewSaved = true
 	}
+}
+
+// showView focuses session id and restores its saved cursor and scroll
+// position.
+func (m *Model) showView(id string) {
+	next := m.sessions[id]
 	m.focused = id
 	scroll := chatScroll{Auto: true}
 	m.cursor = len(next.Timeline) - 1

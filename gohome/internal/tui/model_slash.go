@@ -348,6 +348,15 @@ func (m *Model) slashPalette() string {
 // example after compaction removed it, still get a view but stay unlinked.
 // All children are marked completed, so they are read-only.
 func (m *Model) LoadResumedSession(id string, history []common.Message, children []*session.Session) {
+	m.loadSessionViews(id, history, children, false)
+	m.focusLastEntry(id)
+}
+
+// loadSessionViews fills the views of session id and its children for
+// LoadResumedSession and the viewer. live is for a session that another
+// process still runs: a child that has not ended is then running, not
+// completed.
+func (m *Model) loadSessionViews(id string, history []common.Message, children []*session.Session, live bool) {
 	sv := m.getOrCreateSession(id, 0)
 	sv.Timeline = historyToTimeline(history)
 	if missing := session.MissingImages(history); len(missing) > 0 {
@@ -363,8 +372,8 @@ func (m *Model) LoadResumedSession(id string, history []common.Message, children
 		// The first user message of the history is already the task.
 		childSV.Timeline = append([]TimelineEntry{childNotice(child.ID)}, historyToTimeline(child.History)...)
 		childSV.viewSaved = false
-		childSV.InFlight = false
-		childSV.Completed = true
+		childSV.InFlight = live && child.EndReason == ""
+		childSV.Completed = !childSV.InFlight
 		childSV.Usage = child.LastUsage
 		childSV.EndReason = child.EndReason
 		childSV.StartedAt = child.StartedAt
@@ -400,10 +409,14 @@ func (m *Model) LoadResumedSession(id string, history []common.Message, children
 			childSV.Timeline = append(childSV.Timeline, returnedEntry(last.ToolResult, last.Status == "error"))
 		}
 	}
+}
 
+// focusLastEntry makes session id the focused main session, on its last entry
+// and following the bottom.
+func (m *Model) focusLastEntry(id string) {
 	m.focused = id
 	m.mainID = id
-	m.cursor = len(sv.Timeline) - 1
+	m.cursor = len(m.sessions[id].Timeline) - 1
 	m.chat.ScrollToBottom()
 	m.rebuildViewport()
 }

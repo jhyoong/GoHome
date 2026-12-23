@@ -218,6 +218,21 @@ func TestSnapshots(t *testing.T) {
 	snap("background_menu", menu(false))
 	snap("background_menu_deny_greyed", menu(true))
 
+	// The read-only viewer of a background run, in each state.
+	viewer := func(state tui.ViewerState, keys string) func(t *testing.T) *tui.Model {
+		return func(t *testing.T) *tui.Model { return fcViewer(state, keys)(newSized()) }
+	}
+	snap("viewer_running", viewer(tui.ViewerRunning, ""))
+	snap("viewer_stopping", viewer(tui.ViewerRunning, "s1"))
+	snap("viewer_parked", viewer(tui.ViewerParked, ""))
+	snap("viewer_finished", viewer(tui.ViewerFinished, ""))
+	snap("viewer_lost", viewer(tui.ViewerLost, ""))
+	snap("viewer_confirm_stop", viewer(tui.ViewerRunning, "s"))
+	snap("viewer_confirm_quit", viewer(tui.ViewerRunning, "q"))
+	snap("viewer_running_narrow", func(t *testing.T) *tui.Model {
+		return fcViewer(tui.ViewerRunning, "")(sizedModel(40, snapshotH))
+	})
+
 	// The question prompt screens.
 	for _, c := range []struct {
 		name string
@@ -940,4 +955,35 @@ func fcBackgroundMenu(m *tui.Model, yolo bool) *tui.Model {
 	m.SetYolo(yolo)
 	m = apply(apply(m, fcRunes("fix the tests")), fcKeyEnter)
 	return apply(m, tea.KeyPressMsg{Code: 'z', Mod: tea.ModCtrl})
+}
+
+// fcViewer shows a background run in the given state in the viewer, then
+// types keys.
+func fcViewer(state tui.ViewerState, keys string) func(*tui.Model) *tui.Model {
+	return func(m *tui.Model) *tui.Model {
+		open := common.Block{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "shell", InputJSON: `{"command":"rm -rf build/"}`}
+		history := []common.Message{
+			{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "clean up and build again"}}},
+			{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "I'll remove the old build first."}, open}},
+		}
+		st := tui.ViewerStatus{State: state, LastActivity: sceneClock.Add(-12 * time.Second), PID: 48213, Policy: "park", History: history}
+		switch state {
+		case tui.ViewerParked:
+			st.ParkedCall = "shell: rm -rf build/"
+		case tui.ViewerFinished:
+			st.History = append(st.History, common.Message{Role: common.RoleTool, Content: []common.Block{
+				{Kind: common.BlockToolResult, ToolUseID: "t1", ResultText: "ok"}}})
+		case tui.ViewerLost:
+			st.History = append(st.History, common.Message{Role: common.RoleTool, Content: []common.Block{
+				{Kind: common.BlockToolResult, ToolUseID: "t1", ResultText: "skipped: no result recorded", IsError: true}}})
+		}
+		m.StartViewer("20261206-095500-a1b2", tui.ViewerCallbacks{
+			Poll: func() (tui.ViewerStatus, error) { return st, nil },
+			Stop: func() error { return nil },
+		}, st)
+		for _, k := range keys {
+			m = apply(m, tuitest.Text(string(k)))
+		}
+		return m
+	}
 }

@@ -20,6 +20,7 @@ func TestFlowchartLists(t *testing.T) {
 		"policy":  "ask auto deny yolo",
 
 		"background-policy": "auto deny park yolo",
+		"viewer-state":      "finished lost parked running stopping",
 	}
 	for name, want := range exact {
 		if got := strings.Join(lists[name], " "); got != want {
@@ -40,8 +41,8 @@ func TestFlowchartLists(t *testing.T) {
 			t.Errorf("list %s = %q, want %d values including %q", s.name, lists[s.name], s.n, s.includes)
 		}
 	}
-	if len(lists) != 9 {
-		t.Errorf("got %d lists, want 9", len(lists))
+	if len(lists) != 10 {
+		t.Errorf("got %d lists, want 10", len(lists))
 	}
 }
 
@@ -109,6 +110,7 @@ func fcLists(root string) (map[string][]string, error) {
 		"policy":      constsOfType(headless, "Policy"),
 
 		"background-policy": constsOfType(tuiFiles, "BackgroundPolicy"),
+		"viewer-state":      constsOfType(tuiFiles, "ViewerState"),
 	}
 	for k, v := range lists {
 		slices.Sort(v)
