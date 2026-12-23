@@ -30,7 +30,7 @@ Items 66 and 69 to 72 (all of the "Agent and subagents" section at the time) wer
     - The headless refusal text `configRefusedMsg` (`headless/policy.go:46`) says "gohome config files", but it also covers skill folders.
     - The help overlay (`tui/help.go`) lists `/skills` but not `/<skill-name>`.
 
-88. **The model often does not take a "deny and steer" message as a message from the user.** The text is sent as a bare error result of the tool (`errorResult(dec.SteerMessage)`, `agent/run.go:550`), and nothing says that the user denied the call and wrote it. In the live test of 2026-12-24 (`docs/reviews/2026-12-24-feat-headless-control-live-test.md`) both local models called it an injected instruction and did not follow "Reply with only the word PINEAPPLE" in 8 of 8 runs, and one answer said that the command had run. With "Do not create it. Say OK." (step CT3 of `docs/MANUAL_TESTING.md`) the model did answer OK in 2 of 4 runs. The TUI of `main` does the same. Option: put a line before the text, as `DenyContinueMsg` does (`guard/guard.go:21`), for example "The user denied this call and says:".
+88. **The model often does not take a "deny and steer" message as a message from the user.** The text is sent as a bare error result of the tool (`errorResult(dec.SteerMessage)`, `agent/run.go:558`), and nothing says that the user denied the call and wrote it. In the live test of 2026-12-24 (`docs/reviews/2026-12-24-feat-headless-control-live-test.md`) both local models called it an injected instruction and did not follow "Reply with only the word PINEAPPLE" in 8 of 8 runs, and one answer said that the command had run. With "Do not create it. Say OK." (step CT3 of `docs/MANUAL_TESTING.md`) the model did answer OK in 2 of 4 runs. The TUI of `main` does the same. Option: put a line before the text, as `DenyContinueMsg` does (`guard/guard.go:21`), for example "The user denied this call and says:".
 
 ## TUI
 
@@ -96,17 +96,15 @@ Items 80 to 87 are from the review of the whole branch.
 
 ## Control mode
 
-ADR-032, `docs/CONTROL.md`. Items 89 to 92 were found in the reviews of branch feat/headless-control and left as they are. 89 and 91 were seen again in the live test of 2026-12-24, and 93 was found there.
+ADR-032, `docs/CONTROL.md`. Items 89 to 92 were found in the reviews of branch feat/headless-control and left as they are. 89 and 91 were seen again in the live test of 2026-12-24, and 93 was found there. 93 (what a broad pattern is) was closed in `docs/CONTROL.md` on that branch and removed on 2026-12-24.
 
 89. **SIGTERM right after a parked session is reopened loses the parked call.** Until the call is asked again no prompt is open, so SIGTERM cancels the run (`cmd/gohome/control.go:135`). In auto mode the time is longer, because the classifier runs first. `docs/CONTROL.md` tells callers to wait for the request. Parking there needs extra state, because in yolo mode the call can already be running.
 
-90. **A repeated tool call id could make a resent answer fit the next prompt.** The id of a prompt is the tool call id of the model server (`control/prompt.go:133`, `:256`), and an answer is matched only by that id (`:82`). If a server repeats ids, an `allow` that the caller sends twice could allow the next call. `docs/CONTROL.md` says to send each answer once. Not seen with the local models.
+90. **A repeated tool call id could make a resent answer fit the next prompt.** The id of a prompt is the tool call id of the model server (`control/prompt.go:133`, `:256`), and an answer is matched only by that id (`:82`). If a server repeats ids, an `allow` that the caller sends twice could allow the next call. `docs/CONTROL.md` says to send each answer once. Not seen with the local models. Option: an optional serial in `approval_request`, checked only when the answer carries it. This needs no new protocol version.
 
 91. **A session whose project folder was deleted cannot be shown or deleted.** `--list-sessions` lists it, but `--show-session` and `--delete-session` need `--cwd`, and a missing folder is a usage error (`enterDir`, `cmd/gohome/main.go:183`). Making the folder again works around it.
 
 92. **A cancel at the very end of a run can give `rewound` and then `run_end` with `done`.** When the cancel comes after the last check of the context (`agent/run.go:87`) and before the deferred `endCancelled` (`:65-69`), the message is removed but the run returns no error. The window is very small, and the TUI has it too.
-
-93. **`docs/CONTROL.md` does not say what a broad pattern is.** `broad_pattern` comes only for a pattern that lets a program run code from its arguments, for example `^node build\.js` (`ValidatePattern`, `guard/interp.go:67`). `^touch` is saved with no warning, and `.*` is `invalid`. A caller could expect a warning for `^touch`.
 
 ## Structure and CI
 

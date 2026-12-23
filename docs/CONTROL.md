@@ -70,6 +70,16 @@ The run that starts with `parked: true` takes up the call that was waiting.
 - **Always read stdout until it closes, or close your end of it.** This is also true after `exit`. While the caller holds a full pipe open and does not read it, the run blocks, and neither SIGINT nor SIGTERM can end the process.
 - stderr gets plain text, for example `gohome: resuming session <id> (<file>)`. It is not part of the protocol. Read it or discard it, so that pipe cannot fill up.
 - Start gohome in its own session or process group (`setsid`). In a shared terminal, Ctrl+C sends SIGINT to gohome too, and that cancels the run.
+- To let go of a run, close stdin. Do not send SIGTERM, because it cancels a run that is at work.
+- A caller that is a systemd service needs one more step. With the default `KillMode=control-group`, a stop or restart of the service sends SIGTERM to every process in its control group. `setsid` does not leave that group, so an active run is cancelled. Set `KillMode=process` for the service, or start each gohome in its own scope, for example with `systemd-run --user --scope`.
+
+### Untrusted text
+
+`summary`, `input`, `auto_reason` and session titles come from the model or a user. They can hold terminal escapes and bidi controls, which can make a command look like another one. A client:
+
+- escapes them for the place where it shows them, and makes control characters visible;
+- shows `input`, not only `summary`. For `write` and `edit` the summary is only the path;
+- shows `auto_reason` as text written by a model, not as a fact from gohome.
 
 ## Lines from the caller
 
@@ -87,8 +97,8 @@ Every line gets exactly one `reply`, also an empty or broken one. Lines after `e
 | `exit` | | Always. Same as closing stdin |
 
 - `user_message` needs `content` or `images`. Give absolute image paths; a relative one starts from the project folder. Images can be PNG, JPEG, GIF (first frame) or WebP, up to 20 MB and 50 megapixels. If one file in `images` cannot be read, the whole message is refused. An image path written in `content` is attached too; if that file cannot be read as an image, a `notice` says so and the message is sent without it.
-- A `steer` is a message for a run that is at work. The model reads it after the current tool call or turn. The calls of that reply that have not started are skipped, each with an error `tool_result`.
-- `cancel` ends the run. In the run of a `user_message`, the message and everything after it are removed from the session, and a `rewound` event carries its text, as long as in this run no tool started (`tool_started`, also for a question), no compaction ran, and no steer or `deny_steer` message reached the model. So a reply that is already streaming, or a call that waits for approval, is removed too: remove everything after the message. Otherwise the session keeps what happened, with `[Cancelled by the user]` after a partial reply. A cancel by signal never removes the message.
+- A `steer` is a message for a run that is at work. The model reads it after the current tool call or turn. The first call of a reply, and a call that waits for approval, still go on. Only the later calls of that reply are skipped, each with an error `tool_result`.
+- `cancel` ends the run. In the run of a `user_message`, the message and everything after it are removed from the session, and a `rewound` event carries its text, as long as in this run no tool started (`tool_started`, also for a question), no compaction succeeded, and no steer or `deny_steer` message reached the model. So a reply that is already streaming, or a call that waits for approval, is removed too: remove everything after the message. Otherwise the session keeps what happened, with `[Cancelled by the user]` after a partial reply. A cancel by signal never removes the message.
 - `set_mode` works during a run. It applies from the next tool call that is checked, and does not answer a prompt that is already open.
 
 ### Replies
@@ -139,7 +149,7 @@ Answer:
 | `decision` | Extra fields | Effect |
 |---|---|---|
 | `allow` | `sudo_password` | Run it once |
-| `allow_always` | `pattern`, `allow_broad`, `sudo_password` | Save a whitelist rule in `.gohome/whitelist.json` of the project and run the call. If the rule cannot be saved, the call runs once |
+| `allow_always` | `pattern`, `allow_broad`, `sudo_password` | Save a whitelist rule in `.gohome/whitelist.json` of the project and run the call. If the rule cannot be saved, the call runs once. The reply is still `ok`, and no line tells the caller |
 | `deny` | | Refuse. The run goes on, and the model is told to try another way |
 | `deny_steer` | `content` | Refuse, and give the model this message |
 | `deny_stop` | | Refuse and end the run. In a subagent, only the subagent ends |
@@ -152,10 +162,13 @@ Rules for `allow_always`:
 - For `shell` and `web_fetch`, when `suggested_pattern` is `""`, the caller must send a `pattern`, else the answer is refused as `invalid`. `can_allow_always` stays `true` there.
 - For other tools the rule allows every call of the tool, and `pattern` must be left out.
 - A pattern that the caller changed and that is broad is refused as `broad_pattern`, unless `allow_broad` is `true`. A pattern that gohome never allows is refused as `invalid`.
+- Broad means only that the pattern lets a program run code from its arguments, for example `^node build\.js`. Other wide patterns, such as `^rm`, `^git` or `r`, are saved without `broad_pattern`. Show the user the pattern that is saved.
 - `can_allow_always` is `false` for a write to a gohome config or skill folder, for a password-only prompt, and for a sudo command without a suggested pattern.
 - The pattern of a sudo command cannot be changed.
 
 In auto mode, a call that the classifier does not allow is asked of the caller, not refused.
+
+A call whose input has a known key in the wrong case (`Command`), or the same known key twice, is never offered. The model gets an error `tool_result` and the run goes on.
 
 Send each answer once. A prompt id is the tool call id of the model server. A server that repeats ids could make a resent answer fit the next prompt.
 
@@ -207,7 +220,7 @@ Only one prompt is open at a time, because subagents run one at a time. It close
 
 When `run_end` is written, the session file holds the whole run, unless a `notice` event with `session not saved: ...` came before it. That notice comes once per process. After it, no later `run_end` promises a complete file.
 
-A failed model request gives an `error` event, and `run_end.error` reports the same failure: show one of them. The session keeps an assistant message that starts with `[Run failed]`.
+A failed model request gives an `error` event, and in the main session `run_end.error` reports the same failure: show one of them. In a subagent the `error` event has the `sessionID` of the subagent, and the run can still end as `done`, so show that event. The session keeps an assistant message that starts with `[Run failed]`.
 
 A `compact` that fails also ends as `done`, with a `notice`. Only a `compacted` event means that it worked.
 
@@ -233,7 +246,7 @@ Every event has `kind` and `sessionID`. Durations are in nanoseconds. Empty fiel
 | `compacted` | `compactBefore`, `compactAfter`: estimated tokens of the replaced part, before and after. Compaction can also start by itself during a run |
 | `steer_delivered` | `steerText`, `images` |
 | `user_images` | `images` |
-| `rewound` | `rewoundText`: the cancelled message was removed |
+| `rewound` | `rewoundText`: the cancelled message was removed. Act on it whatever the `outcome` of the run is: in rare cases that is `done` |
 | `session_started` | `parentSessionID`, `toolCallID`: a subagent started |
 | `session_ended` | `endReason`: a subagent ended (`done`, `stopped`, `cancelled`, `parked` or `error`) |
 
@@ -290,7 +303,7 @@ One line per top-level session of **all** projects, newest activity first:
 |---|---|
 | `id` | The session id |
 | `cwd` | The folder stored in the session file |
-| `title` | The first 60 characters of the first message text. For a message that starts with `/<skill>` it is the marker that gohome puts before the skill text. It can be empty |
+| `title` | The first 60 characters of the first message text. For a message that starts with `/<skill>` they come from the marker that gohome puts before the skill text, and the skill text. It can hold newlines, and it can be empty |
 | `startedAt`, `lastActive` | When the session started, and when its file was last written (RFC 3339, UTC) |
 | `parked` | A hint from the end of the file. After a kill it can be wrong; `--show-session` is exact |
 | `live` | A gohome process holds the session |
