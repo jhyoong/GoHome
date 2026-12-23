@@ -37,6 +37,10 @@ func gitBranch(dir string) string {
 // runTUI runs the interactive TUI until the user quits and returns the
 // process exit code. yolo and auto are the --yolo and --auto flags.
 func runTUI(a *app, yolo, auto bool) int {
+	if v := a.viewer; v != nil {
+		fmt.Fprintf(os.Stderr, "gohome: the session is running in the background (pid %d): %s\n", v.Info.PID, v.Path)
+		return exitError
+	}
 	fe := tui.NewFrontend()
 	g := a.newGuard(fe)
 	g.SetYolo(yolo)
@@ -84,7 +88,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	}
 	// state owns the session from here. Drop the app's references, so the
 	// startup session can be freed after a /new or /resume.
-	a.sess, a.writer = nil, nil
+	a.sess, a.writer, a.lock = nil, nil, nil
 
 	p := tea.NewProgram(m)
 	fe.SetProgram(p)

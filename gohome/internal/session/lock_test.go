@@ -39,6 +39,16 @@ func TestTryLock_SecondFails(t *testing.T) {
 	_ = l3.Release()
 }
 
+// The lock is taken before the writer creates the sessions folder.
+func TestTryLock_CreatesFolder(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "sessions", "proj", "2026-12-23-abc.jsonl")
+	l, err := TryLock(p, LockInfo{PID: 1, Mode: LockForeground})
+	if err != nil {
+		t.Fatalf("TryLock: %v", err)
+	}
+	_ = l.Release()
+}
+
 func TestTryLock_OnlyOneWins(t *testing.T) {
 	p := lockTestPath(t)
 	var wins atomic.Int32

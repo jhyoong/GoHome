@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"sync"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
@@ -35,6 +37,33 @@ func closeWriter(w *session.Writer, stderr io.Writer) {
 	}
 }
 
+// errSessionInUse means another gohome process holds the session lock.
+var errSessionInUse = errors.New("session is open in another gohome terminal")
+
+// inUseError is errSessionInUse with what the lock file says about the
+// process that holds the lock. The pid is 0 when it could not be read.
+func inUseError(info session.LockInfo) error {
+	switch {
+	case info.PID == 0:
+		return errSessionInUse
+	case info.Mode == session.LockBackground:
+		return fmt.Errorf("%w (pid %d, running in the background)", errSessionInUse, info.PID)
+	default:
+		return fmt.Errorf("%w (pid %d)", errSessionInUse, info.PID)
+	}
+}
+
+// lockSession takes the lock of the session file at path for this process.
+// The error is errSessionInUse when another process holds it.
+func lockSession(path string) (*session.Lock, error) {
+	l, err := session.TryLock(path, session.LockInfo{PID: os.Getpid(), Mode: session.LockForeground})
+	if errors.Is(err, session.ErrLocked) {
+		info, _, _ := session.ReadLock(path)
+		return nil, inUseError(info)
+	}
+	return l, err
+}
+
 // createdFiles lists the session files this process created. On exit, the
 // blank ones are removed. Files from other instances are not touched.
 type createdFiles struct {
@@ -49,12 +78,14 @@ func (c *createdFiles) add(path string) {
 	c.paths = append(c.paths, path)
 }
 
-// removeBlank deletes the recorded files that have no user message.
-func (c *createdFiles) removeBlank() {
+// removeBlank deletes the recorded files that have no user message. held is
+// the lock of the current session. A file that another process has open by now
+// is kept.
+func (c *createdFiles) removeBlank(held *session.Lock) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, path := range c.paths {
-		if removed, err := session.RemoveIfBlank(path); err != nil {
+		if removed, err := session.RemoveIfBlank(path, held); err != nil {
 			slog.Warn("blank session cleanup failed", "path", path, "err", err)
 		} else if removed {
 			slog.Info("removed blank session", "path", path)
@@ -64,13 +95,23 @@ func (c *createdFiles) removeBlank() {
 
 // resumeSession makes the saved session of listing l, chosen in the /resume
 // browser of (home, cwd), the active one and returns it with its subagent
-// sessions. During a run the swap is queued (ADR-017).
+// sessions. During a run the swap is queued (ADR-017). The lock is taken
+// before the file is loaded, so the loaded session cannot be out of date.
 func resumeSession(state *agent.SessionState, home, cwd string, l session.Listing) (*session.Session, []*session.Session, error) {
-	loaded, err := session.Load(l.Path)
+	if l.ID == state.Session().ID {
+		return nil, nil, fmt.Errorf("session %s is already open here", l.ID)
+	}
+	lock, err := lockSession(l.Path)
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := state.Swap("resume "+l.ID, agent.SwapTarget{Session: loaded, Path: l.Path}); err != nil {
+	loaded, err := session.Load(l.Path)
+	if err != nil {
+		lock.ReleaseOrLog()
+		return nil, nil, err
+	}
+	// Swap takes over the lock, also when it fails.
+	if err := state.Swap("resume "+l.ID, agent.SwapTarget{Session: loaded, Path: l.Path, Lock: lock}); err != nil {
 		return nil, nil, err
 	}
 	return loaded, loadChildren(home, cwd, loaded.ID), nil
@@ -83,11 +124,15 @@ func newSession(state *agent.SessionState, home, cwd string, created *createdFil
 	id := session.NewID()
 	ms := state.ModelSettings()
 	newSess, path := session.Create(home, id, cwd, ms.Name, ms.ConfigName)
-	if err := state.Swap("new "+id, agent.SwapTarget{Session: newSess, Path: path, New: true}); err != nil {
+	lock, err := lockSession(path)
+	if err != nil {
 		return "", err
 	}
-	// A queued swap creates the file later, or never if it fails;
-	// removeBlank skips a path with no file.
+	// A queued swap creates the session file later, or never if it fails.
+	// removeBlank then only removes the lock file.
 	created.add(path)
+	if err := state.Swap("new "+id, agent.SwapTarget{Session: newSess, Path: path, New: true, Lock: lock}); err != nil {
+		return "", err
+	}
 	return id, nil
 }

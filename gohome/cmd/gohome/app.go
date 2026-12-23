@@ -57,17 +57,28 @@ type app struct {
 	dl       *guard.Denylist
 	registry *tools.Registry
 
-	// sess and writer are the startup session. runTUI sets them to nil once
-	// the TUI starts; use state after that.
+	// sess, writer and lock are the startup session, its file and the lock of
+	// that file. runTUI sets them to nil once the TUI starts; use state after
+	// that.
 	sess    *session.Session
 	writer  *session.Writer
+	lock    *session.Lock
 	resumed bool
-	// state owns sess and writer once startState has run; after a /new or
-	// /resume swap its session and writer are the current ones.
+	// viewer is set when the chosen session runs in the background in another
+	// process. There is then no sess, writer, lock or state.
+	viewer *viewerTarget
+	// state owns sess, writer and lock once startState has run; after a /new
+	// or /resume swap its session, writer and lock are the current ones.
 	state *agent.SessionState
 	// created lists the session files this process created, so blank ones
 	// are removed on exit.
 	created *createdFiles
+}
+
+// viewerTarget is a session that another process runs in the background.
+type viewerTarget struct {
+	Path string
+	Info session.LockInfo
 }
 
 // appOptions are the flags newApp needs.
@@ -136,10 +147,15 @@ func newApp(o appOptions) (*app, error) {
 		return nil, err
 	}
 
+	o.open.headless = o.headless
 	if err := a.openSession(o.open, os.Stderr); err != nil {
 		return nil, err
 	}
+	if a.viewer != nil {
+		return a, nil
+	}
 	if err := a.startState(); err != nil {
+		a.finish("error", os.Stderr)
 		return nil, err
 	}
 	return a, nil
@@ -182,78 +198,115 @@ func (a *app) pickModel(modelFlag string, headless, repair bool) error {
 // openOptions say which session to open: the newest one of this folder
 // (resume), the one with this ID, or a new one.
 type openOptions struct {
-	resume bool
-	id     string
-	silent bool // do not print the resume line
+	resume   bool
+	id       string
+	silent   bool // do not print the resume line
+	headless bool // refuse a session that runs in the background
 }
 
 // openSession loads the session chosen by o, or starts a new one, and opens
-// its file. A session that cannot be loaded is an error, not a new session.
-// With --resume and no sessions in this folder it starts a new one. A fresh
+// its file with the session lock held. A session that cannot be loaded, or
+// that another process has open, is an error, not a new session. With
+// --resume and no sessions in this folder it starts a new one. A fresh
 // session's file gets session_start; a resumed one is appended to. The resume
 // line goes to stderr.
+//
+// In the TUI a session that runs in the background only sets a.viewer.
 func (a *app) openSession(o openOptions, stderr io.Writer) error {
-	var path string
-	if o.resume || o.id != "" {
-		var loaded *session.Session
-		var err error
-		loaded, path, err = loadSaved(a.home, a.cwd, o.id)
-		if err != nil {
-			return fmt.Errorf("cannot resume: %w", err)
-		}
-		if loaded == nil {
-			slog.Info("resume: no previous sessions found, starting fresh")
-		} else {
-			a.sess = loaded
-			a.resumed = true
-			if !o.silent {
-				_, _ = fmt.Fprintf(stderr, "gohome: resuming session %s (%s)\n", loaded.ID, path)
-			}
-			slog.Info("resuming session", "id", loaded.ID, "path", path)
-		}
+	if !o.resume && o.id == "" {
+		return a.openNew()
 	}
-	if a.sess == nil {
-		a.sess, path = session.Create(a.home, session.NewID(), a.cwd, a.mc.ModelName, a.cfgName)
-		a.created.add(path)
-	}
-
-	// OpenWriter uses O_APPEND, so a resumed session appends to its file.
-	w, err := session.OpenWriter(path)
+	path, err := findSaved(a.home, a.cwd, o.id)
 	if err != nil {
-		return fmt.Errorf("cannot open session writer: %w", err)
+		return fmt.Errorf("cannot resume: %w", err)
 	}
-	a.writer = w
-	if !a.resumed {
-		w.Emit(a.sess.StartEvent())
+	if path == "" {
+		slog.Info("resume: no previous sessions found, starting fresh")
+		return a.openNew()
 	}
+	if info, live, _ := session.ReadLock(path); live {
+		if info.Mode == session.LockBackground && !o.headless {
+			a.viewer = &viewerTarget{Path: path, Info: info}
+			return nil
+		}
+		return fmt.Errorf("cannot resume: %w", inUseError(info))
+	}
+	return a.openSaved(path, o.silent, stderr)
+}
+
+// openSaved resumes the session at path. The lock comes first, so the loaded
+// session cannot be changed by another process.
+func (a *app) openSaved(path string, silent bool, stderr io.Writer) error {
+	lock, err := lockSession(path)
+	if err != nil {
+		return fmt.Errorf("cannot resume: %w", err)
+	}
+	sess, err := session.Load(path)
+	if err != nil {
+		lock.ReleaseOrLog()
+		return fmt.Errorf("cannot resume: %w", err)
+	}
+	if !silent {
+		_, _ = fmt.Fprintf(stderr, "gohome: resuming session %s (%s)\n", sess.ID, path)
+	}
+	slog.Info("resuming session", "id", sess.ID, "path", path)
+	a.resumed = true
+	return a.openWriter(sess, path, lock)
+}
+
+// openNew starts a new session.
+func (a *app) openNew() error {
+	sess, path := session.Create(a.home, session.NewID(), a.cwd, a.mc.ModelName, a.cfgName)
+	lock, err := lockSession(path)
+	if err != nil {
+		return fmt.Errorf("cannot lock the session: %w", err)
+	}
+	a.created.add(path)
+	if err := a.openWriter(sess, path, lock); err != nil {
+		return err
+	}
+	a.writer.Emit(sess.StartEvent())
 	return nil
 }
 
-// loadSaved loads a top-level session of cwd: the newest one when id is "",
-// else the one with this ID or file name without ".jsonl" (YYYY-MM-DD-<id>).
-// With id "" and no sessions it returns a nil session.
-func loadSaved(home, cwd, id string) (*session.Session, string, error) {
+// openWriter opens the file of the startup session sess. It takes over lock
+// and releases it on an error.
+func (a *app) openWriter(sess *session.Session, path string, lock *session.Lock) error {
+	// OpenWriter uses O_APPEND, so a resumed session appends to its file.
+	w, err := session.OpenWriter(path)
+	if err != nil {
+		lock.ReleaseOrLog()
+		return fmt.Errorf("cannot open session writer: %w", err)
+	}
+	a.sess, a.writer, a.lock = sess, w, lock
+	return nil
+}
+
+// findSaved returns the file of a top-level session of cwd: the newest one
+// when id is "", else the one with this ID or file name without ".jsonl"
+// (YYYY-MM-DD-<id>). With id "" and no sessions it returns "".
+func findSaved(home, cwd, id string) (string, error) {
 	listings, err := session.List(home, cwd) // newest first
 	if err != nil {
-		return nil, "", err
+		return "", err
 	}
 	for _, l := range listings {
 		if id == "" || l.ID == id || strings.TrimSuffix(filepath.Base(l.Path), ".jsonl") == id {
-			sess, err := session.Load(l.Path)
-			return sess, l.Path, err
+			return l.Path, nil
 		}
 	}
 	if id == "" {
-		return nil, "", nil
+		return "", nil
 	}
-	return nil, "", fmt.Errorf("no session %q for this folder (use the session ID or the file name in the sessions folder)", id)
+	return "", fmt.Errorf("no session %q for this folder (use the session ID or the file name in the sessions folder)", id)
 }
 
-// startState makes the agent state that owns the session and its writer, and
-// applies the model. With the wizard pending there is no model yet; its save
-// callback applies the saved model.
+// startState makes the agent state that owns the session, its writer and its
+// lock, and applies the model. With the wizard pending there is no model yet;
+// its save callback applies the saved model.
 func (a *app) startState() error {
 	a.state = agent.NewSessionState(a.sess, a.writer, nil)
+	a.state.SetSessionLock(a.lock)
 	if a.needsWizard {
 		return nil
 	}
@@ -261,12 +314,15 @@ func (a *app) startState() error {
 }
 
 // finish writes session_end with reason to the current session, closes its
-// writer and removes the session files this process left blank.
+// writer and removes the session files this process left blank. The session
+// lock is released last, when nothing writes the file any more.
 func (a *app) finish(reason string, stderr io.Writer) {
 	w := a.state.Writer()
 	w.Emit(session.SessionEnd{Reason: reason})
 	closeWriter(w, stderr)
-	a.created.removeBlank()
+	lock := a.state.SessionLock()
+	a.created.removeBlank(lock)
+	lock.ReleaseOrLog()
 }
 
 // buildRegistry registers the tools for settings s. web_search and

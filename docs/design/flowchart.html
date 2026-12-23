@@ -89,8 +89,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_validate[&quot;Check thinking and maxTokensField&lt;br/&gt;&lt;small&gt;internal/config.ResolveThinking&lt;/small&gt;&quot;]
   st_key[&quot;Resolve the API key and build the client: no apiKey or apiKeyEnv sends no auth header; apiKeyEnv naming an unset or empty variable exits with an error&lt;br/&gt;&lt;small&gt;internal/config.ResolveAPIKey&lt;/small&gt;&quot;]
   st_guard[&quot;Load whitelist and denylist; register tools&lt;br/&gt;&lt;small&gt;internal/guard.LoadDenylist&lt;/small&gt;&quot;]
-  st_resume[&quot;--resume: newest session for this directory #40;a new one if there are none#41;; --session #lt;id or file name#gt;: that session; a session that cannot be loaded exits with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.openSession&lt;/small&gt;&quot;]
-  st_new[&quot;New session and session file&lt;br/&gt;&lt;small&gt;internal/session.NewSession&lt;/small&gt;&quot;]
+  st_resume[&quot;--resume: newest session for this directory #40;a new one if there are none#41;; --session #lt;id or file name#gt;: that session; a session that cannot be found exits with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.openSession&lt;/small&gt;&quot;]
+  st_lock[&quot;Take the session lock, then load the file #40;a load error exits#41;; does another gohome process hold the lock?&lt;br/&gt;&lt;small&gt;cmd/gohome.lockSession&lt;/small&gt;&quot;]
+  st_locked[&quot;Session open in another gohome terminal, or running in the background and headless: exit with an error that names the pid #40;exit 1#41;; the file is not touched&lt;br/&gt;&lt;small&gt;cmd/gohome.inUseError&lt;/small&gt;&quot;]
+  st_background[&quot;Session running in the background, TUI: print a message that names the pid and exit #40;exit 1#41;; no lock is taken and no file is opened&lt;br/&gt;&lt;small&gt;cmd/gohome.runTUI&lt;/small&gt;&quot;]
+  st_new[&quot;New session, its lock and session file&lt;br/&gt;&lt;small&gt;internal/session.NewSession&lt;/small&gt;&quot;]
   st_split[&quot;--prompt set?&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_classifier[&quot;Set up the auto classifier; apply --yolo and --auto; a setup failure ends the session and exits with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.setupClassifier&lt;/small&gt;&quot;]
   st_children[&quot;Resumed: show its history and its subagent sessions&lt;br/&gt;&lt;small&gt;cmd/gohome.loadChildren&lt;/small&gt;&quot;]
@@ -99,7 +102,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class st_wizard hasScreen
   st_vision[&quot;Background vision check after each model activation #40;startup, /model, wizard#41;; one warning notice per model config if no check finds support; never blocks&lt;br/&gt;&lt;small&gt;internal/vision.Detect&lt;/small&gt;&quot;]
   st_loop[&quot;Agent goroutine: wait for input, run, apply a queued session swap&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*inputLoop#41;.run&lt;/small&gt;&quot;]
-  st_exit[&quot;Quit: close the session file; delete it if blank&lt;br/&gt;&lt;small&gt;internal/session.RemoveIfBlank&lt;/small&gt;&quot;]
+  st_exit[&quot;Quit: close the session file; delete it and its lock file if blank #40;kept if another process has it open#41;; release the lock last&lt;br/&gt;&lt;small&gt;internal/session.RemoveIfBlank&lt;/small&gt;&quot;]
   st_flags --&gt; st_modes
   st_modes --&gt; st_approve
   st_approve --&gt; st_settings
@@ -117,10 +120,13 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_validate --&gt; st_key
   st_key --&gt; st_guard
   st_guard --&gt; st_resume
+  st_resume --&gt;|found| st_lock
   ss_load__to[&quot;-#gt; Session state: Load: replay the JSONL into history; the last tool result restores the shell folder&quot;]
   click ss_load__to &quot;#area-session_state&quot;
   class ss_load__to ext
-  st_resume --&gt;|found| ss_load__to
+  st_lock --&gt;|free| ss_load__to
+  st_lock --&gt;|held| st_locked
+  st_lock --&gt;|held, background, TUI| st_background
   st_resume --&gt;|none| st_new
   ss_load__from[&quot;Session state: Load: replay the JSONL into history; the last tool result restores the shell folder -#gt;&quot;]
   click ss_load__from &quot;#area-session_state&quot;
@@ -213,7 +219,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_model[&quot;/model: pick a model config #40;or /model #lt;name#gt;#41;&lt;br/&gt;&lt;small&gt;internal/tui.NewModelSelector&lt;/small&gt;&quot;]
   click ui_model &quot;#screen-ui_model&quot;
   class ui_model hasScreen
-  ui_resume[&quot;/resume: session browser #40;refused while running#41;; can delete sessions&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.slashResume&lt;/small&gt;&quot;]
+  ui_resume[&quot;/resume: session browser #40;refused while running#41;; sessions a gohome process has open are marked #40;open#41;; can delete sessions, but not one another process has open&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.slashResume&lt;/small&gt;&quot;]
   click ui_resume &quot;#screen-ui_resume&quot;
   class ui_resume hasScreen
   ui_new[&quot;/new: start a new session #40;refused while running#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.slashNew&lt;/small&gt;&quot;]
@@ -233,7 +239,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_unknown[&quot;Not a known command #40;e.g. /frob#41;: sent to the model as a normal message&lt;br/&gt;&lt;small&gt;internal/tui.isSlashCommand&lt;/small&gt;&quot;]
   click ui_unknown &quot;#screen-ui_unknown&quot;
   class ui_unknown hasScreen
-  st_exit__to[&quot;-#gt; Startup: Quit: close the session file; delete it if blank&quot;]
+  st_exit__to[&quot;-#gt; Startup: Quit: close the session file; delete it and its lock file if blank #40;kept if another process has it open#41;; release the lock last&quot;]
   click st_exit__to &quot;#area-startup&quot;
   class st_exit__to ext
   ui_quit --&gt; st_exit__to
@@ -316,10 +322,13 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ss_list__to &quot;#area-session_state&quot;
   class ss_list__to ext
   ui_resume --&gt; ss_list__to
-  ss_swap__to[&quot;-#gt; Session state: Swap the session: now if idle, else queued&quot;]
+  ss_lock__to[&quot;-#gt; Session state: /resume: take the lock of the chosen session before it is loaded; refused with a message when another process holds it, or when it is the active session&quot;]
+  click ss_lock__to &quot;#area-session_state&quot;
+  class ss_lock__to ext
+  ui_resume --&gt;|pick| ss_lock__to
+  ss_swap__to[&quot;-#gt; Session state: Swap the session: now if idle, else queued; the lock moves with it, and the old one is released after the old file is closed&quot;]
   click ss_swap__to &quot;#area-session_state&quot;
   class ss_swap__to ext
-  ui_resume --&gt;|pick| ss_swap__to
   ui_new --&gt; ss_swap__to
   ss_model__to[&quot;-#gt; Session state: Model switch: new client and settings for the next turn&quot;]
   click ss_model__to &quot;#area-session_state&quot;
@@ -1170,22 +1179,23 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
 <pre class="mermaid">flowchart TD
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
-  ss_swap[&quot;Swap the session: now if idle, else queued&lt;br/&gt;&lt;small&gt;internal/agent.#40;*SessionState#41;.Swap&lt;/small&gt;&quot;]
+  ss_lock[&quot;/resume: take the lock of the chosen session before it is loaded; refused with a message when another process holds it, or when it is the active session&lt;br/&gt;&lt;small&gt;cmd/gohome.resumeSession&lt;/small&gt;&quot;]
+  ss_swap[&quot;Swap the session: now if idle, else queued; the lock moves with it, and the old one is released after the old file is closed&lt;br/&gt;&lt;small&gt;internal/agent.#40;*SessionState#41;.Swap&lt;/small&gt;&quot;]
   ss_pending[&quot;Queued swap applied after the run&lt;br/&gt;&lt;small&gt;cmd/gohome.drainPendingSwap&lt;/small&gt;&quot;]
   ss_swapped[&quot;TUI switches to the new session&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleAgentEvent&lt;/small&gt;&quot;]
   click ss_swapped &quot;#screen-ss_swapped&quot;
   class ss_swapped hasScreen
-  ss_swap_fail[&quot;Queued swap failed to open the new file: TUI goes back to the session still in use, with a notice #40;the old file stays open#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.drainPendingSwap&lt;/small&gt;&quot;]
+  ss_swap_fail[&quot;Queued swap failed to open the new file: TUI goes back to the session still in use, with a notice #40;the old file stays open and locked#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.drainPendingSwap&lt;/small&gt;&quot;]
   ss_writer[&quot;Messages, approvals and results are written to the session JSONL&lt;br/&gt;&lt;small&gt;internal/session.#40;*Writer#41;.Emit&lt;/small&gt;&quot;]
   ss_write_fail[&quot;Write failed: 'session not saved' notice, once per session&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*inputLoop#41;.run&lt;/small&gt;&quot;]
   ss_list[&quot;List sessions for this directory #40;subagents hidden#41;&lt;br/&gt;&lt;small&gt;internal/session.List&lt;/small&gt;&quot;]
   ss_load[&quot;Load: replay the JSONL into history; the last tool result restores the shell folder&lt;br/&gt;&lt;small&gt;internal/session.Load&lt;/small&gt;&quot;]
   ss_reload[&quot;Reload after save: live settings apply, active model client rebuilt if changed, restart-only changes listed in a notice&lt;br/&gt;&lt;small&gt;cmd/gohome.reloadSettings&lt;/small&gt;&quot;]
   ss_model[&quot;Model switch: new client and settings for the next turn&lt;br/&gt;&lt;small&gt;cmd/gohome.applyModelConfig&lt;/small&gt;&quot;]
-  st_resume__from[&quot;Startup: --resume: newest session for this directory #40;a new one if there are none#41;; --session #lt;id or file name#gt;: that session; a session that cannot be loaded exits with an error -#gt;&quot;]
-  click st_resume__from &quot;#area-startup&quot;
-  class st_resume__from ext
-  st_resume__from --&gt;|found| ss_load
+  st_lock__from[&quot;Startup: Take the session lock, then load the file #40;a load error exits#41;; does another gohome process hold the lock? -#gt;&quot;]
+  click st_lock__from &quot;#area-startup&quot;
+  class st_lock__from ext
+  st_lock__from --&gt;|free| ss_load
   st_split__to[&quot;-#gt; Startup: --prompt set?&quot;]
   click st_split__to &quot;#area-startup&quot;
   class st_split__to ext
@@ -1198,11 +1208,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ui_config_save__from &quot;#area-user_input&quot;
   class ui_config_save__from ext
   ui_config_save__from --&gt; ss_reload
-  ui_resume__from[&quot;User input: /resume: session browser #40;refused while running#41;; can delete sessions -#gt;&quot;]
+  ui_resume__from[&quot;User input: /resume: session browser #40;refused while running#41;; sessions a gohome process has open are marked #40;open#41;; can delete sessions, but not one another process has open -#gt;&quot;]
   click ui_resume__from &quot;#area-user_input&quot;
   class ui_resume__from ext
   ui_resume__from --&gt; ss_list
-  ui_resume__from --&gt;|pick| ss_swap
+  ui_resume__from --&gt;|pick| ss_lock
+  ss_lock --&gt;|free| ss_swap
   ui_new__from[&quot;User input: /new: start a new session #40;refused while running#41; -#gt;&quot;]
   click ui_new__from &quot;#area-user_input&quot;
   class ui_new__from ext
@@ -1515,7 +1526,7 @@ Esc to close · --END--
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f">  sonnet                                            claude-sonnet-5-5 (current)</span>
    local                                                             qwen3-coder
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-ui_resume"><h2>/resume: session browser (refused while running); can delete sessions</h2>
+<section id="screen-ui_resume"><h2>/resume: session browser (refused while running); sessions a gohome process has open are marked (open); can delete sessions, but not one another process has open</h2>
 <p>User input · <code>internal/tui.(*Model).slashResume</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch">&gt; <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f">  fix the failing test in parser_test.go                                 2h ago</span>

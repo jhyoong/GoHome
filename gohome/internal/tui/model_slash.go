@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -217,7 +218,13 @@ func (m *Model) slashResume(args []string) {
 			m.statusMsg = "Cannot delete the active session: " + l.ID
 			return false
 		}
-		if err := session.Remove(l.Path); err != nil {
+		err := session.Remove(l.Path)
+		if errors.Is(err, session.ErrLocked) {
+			// Kept short, so it fits one line with a full session ID.
+			m.statusMsg = "Cannot delete " + l.ID + ": it is open in another gohome process"
+			return false
+		}
+		if err != nil {
 			m.statusMsg = fmt.Sprintf("Failed to delete session %s: %v", l.ID, err)
 			return false
 		}

@@ -328,3 +328,99 @@ func TestIdleBeforeRunDone(t *testing.T) {
 		})
 	}
 }
+
+// lockPath takes the session lock at path. It is released when the test ends.
+func lockPath(t *testing.T, path string) *session.Lock {
+	t.Helper()
+	l, err := session.TryLock(path, session.LockInfo{PID: os.Getpid(), Mode: session.LockForeground})
+	if err != nil {
+		t.Fatalf("TryLock: %v", err)
+	}
+	t.Cleanup(func() { _ = l.Release() })
+	return l
+}
+
+// checkLive checks whether some process holds the lock of the session at path.
+func checkLive(t *testing.T, path string, want bool) {
+	t.Helper()
+	if _, live, err := session.ReadLock(path); err != nil || live != want {
+		t.Errorf("lock of %s: live = %v (err %v), want %v", filepath.Base(path), live, err, want)
+	}
+}
+
+// newLockedSwapFixture is newSwapFixture with both sessions locked.
+func newLockedSwapFixture(t *testing.T) swapFixture {
+	t.Helper()
+	f := newSwapFixture(t)
+	f.st.SetSessionLock(lockPath(t, f.oldPath))
+	f.target.Lock = lockPath(t, f.target.Path)
+	return f
+}
+
+// A queued swap keeps both locks until it is applied, because the old file is
+// still written. After it the old lock is free and the new one is in use.
+func TestSwapMovesLock(t *testing.T) {
+	f := newLockedSwapFixture(t)
+	f.st.MarkBusy()
+	if err := f.st.Swap("new s2", f.target); err != nil {
+		t.Fatalf("Swap: %v", err)
+	}
+	checkLive(t, f.oldPath, true)
+	checkLive(t, f.target.Path, true)
+
+	f.st.MarkIdle()
+	if _, err := f.st.DrainPending(); err != nil {
+		t.Fatalf("DrainPending: %v", err)
+	}
+	checkLive(t, f.oldPath, false)
+	checkLive(t, f.target.Path, true)
+	if f.st.SessionLock() != f.target.Lock {
+		t.Error("SessionLock is not the lock of the new session")
+	}
+	f.checkSwapped(t)
+}
+
+// A failed swap frees the target's lock and keeps the one in use.
+func TestSwapErrorReleasesTargetLock(t *testing.T) {
+	f := newLockedSwapFixture(t)
+	old, targetPath := f.st.SessionLock(), f.target.Path
+	blocker := filepath.Join(t.TempDir(), "blocker")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.target.Path = filepath.Join(blocker, "s2.jsonl") // parent is a file
+
+	if err := f.st.Swap("new s2", f.target); err == nil {
+		t.Fatal("Swap: want an error for a bad path")
+	}
+	checkLive(t, targetPath, false)
+	checkLive(t, f.oldPath, true)
+	if f.st.SessionLock() != old {
+		t.Error("SessionLock changed after a failed swap")
+	}
+}
+
+// A queued swap that a newer one replaces frees its target's lock, whether
+// the newer one is queued too or applied at once.
+func TestSwapReleasesDroppedLock(t *testing.T) {
+	for _, busy := range []bool{true, false} {
+		f := newLockedSwapFixture(t)
+		dir := filepath.Dir(f.target.Path)
+		older := SwapTarget{Session: session.NewSession("x", dir, "m", "ep"), Path: filepath.Join(dir, "x.jsonl"), New: true}
+		older.Lock = lockPath(t, older.Path)
+
+		f.st.MarkBusy()
+		if err := f.st.Swap("resume x", older); err != nil {
+			t.Fatalf("queued Swap: %v", err)
+		}
+		if !busy {
+			f.st.MarkIdle()
+		}
+		if err := f.st.Swap("new s2", f.target); err != nil {
+			t.Fatalf("Swap: %v", err)
+		}
+		checkLive(t, older.Path, false)
+		checkLive(t, f.target.Path, true)
+		checkLive(t, f.oldPath, busy)
+	}
+}

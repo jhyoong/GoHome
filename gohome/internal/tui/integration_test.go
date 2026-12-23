@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -113,6 +114,51 @@ func TestSlashResumeDeleteRemovesImageFolder(t *testing.T) {
 	if _, err := os.Stat(imgDir); !os.IsNotExist(err) {
 		t.Errorf("image folder still exists: %v", err)
 	}
+}
+
+// Ctrl+D on a session that another gohome process has open deletes nothing,
+// also when the list does not mark it as open.
+func TestSlashResumeDeleteRefusesOpenSession(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s1.jsonl")
+	if err := os.WriteFile(path, []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := session.TryLock(path, session.LockInfo{PID: 1, Mode: session.LockForeground})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = lock.Release() })
+
+	m := newSized()
+	m.SetSlashCallbacks(tui.SlashCallbacks{
+		ListSessions: func() ([]session.Listing, error) {
+			return []session.Listing{{ID: "s1", Title: "test session", Path: path}}, nil
+		},
+	})
+	m = typeAndEnter(m, "/resume")
+	m = apply(m, tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
+	m = apply(m, tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
+
+	requireView(t, m, "Cannot delete s1: it is open in another gohome process")
+	requireView(t, m, "test session")
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("session file was removed: %v", err)
+	}
+}
+
+func TestSlashResumeShowsRefusal(t *testing.T) {
+	m := newSized()
+	m.SetSlashCallbacks(tui.SlashCallbacks{
+		ListSessions: func() ([]session.Listing, error) {
+			return []session.Listing{{ID: "s1", Title: "test session", Live: true}}, nil
+		},
+		ResumeSession: func(session.Listing) (*session.Session, []*session.Session, error) {
+			return nil, nil, errors.New("session is open in another gohome terminal (pid 7)")
+		},
+	})
+	m = typeAndEnter(m, "/resume")
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	requireView(t, m, "/resume: session is open in another gohome terminal (pid 7)")
 }
 
 func TestStatusMsgClearedOnSend(t *testing.T) {

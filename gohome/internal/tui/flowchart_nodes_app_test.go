@@ -71,8 +71,11 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "st_validate", Area: "startup", Label: "Check thinking and maxTokensField", Anchor: "internal/config.ResolveThinking"},
 		{ID: "st_key", Area: "startup", Label: "Resolve the API key and build the client: no apiKey or apiKeyEnv sends no auth header; apiKeyEnv naming an unset or empty variable exits with an error", Anchor: "internal/config.ResolveAPIKey"},
 		{ID: "st_guard", Area: "startup", Label: "Load whitelist and denylist; register tools", Anchor: "internal/guard.LoadDenylist"},
-		{ID: "st_resume", Area: "startup", Label: "--resume: newest session for this directory (a new one if there are none); --session <id or file name>: that session; a session that cannot be loaded exits with an error", Anchor: "cmd/gohome.(*app).openSession"},
-		{ID: "st_new", Area: "startup", Label: "New session and session file", Anchor: "internal/session.NewSession"},
+		{ID: "st_resume", Area: "startup", Label: "--resume: newest session for this directory (a new one if there are none); --session <id or file name>: that session; a session that cannot be found exits with an error", Anchor: "cmd/gohome.(*app).openSession"},
+		{ID: "st_lock", Area: "startup", Label: "Take the session lock, then load the file (a load error exits); does another gohome process hold the lock?", Anchor: "cmd/gohome.lockSession"},
+		{ID: "st_locked", Area: "startup", Label: "Session open in another gohome terminal, or running in the background and headless: exit with an error that names the pid (exit 1); the file is not touched", Anchor: "cmd/gohome.inUseError"},
+		{ID: "st_background", Area: "startup", Label: "Session running in the background, TUI: print a message that names the pid and exit (exit 1); no lock is taken and no file is opened", Anchor: "cmd/gohome.runTUI"},
+		{ID: "st_new", Area: "startup", Label: "New session, its lock and session file", Anchor: "internal/session.NewSession"},
 		{ID: "st_split", Area: "startup", Label: "--prompt set?", Anchor: "cmd/gohome.main"},
 		{ID: "st_classifier", Area: "startup", Label: "Set up the auto classifier; apply --yolo and --auto; a setup failure ends the session and exits with an error", Anchor: "cmd/gohome.setupClassifier"},
 		{ID: "st_children", Area: "startup", Label: "Resumed: show its history and its subagent sessions", Anchor: "cmd/gohome.loadChildren"},
@@ -80,7 +83,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "Setup Wizard", Height: 30, Build: func(m *tui.Model) *tui.Model { m.ShowStartupWizard(tui.WizardOptions{}, nil, nil); return m }}},
 		{ID: "st_vision", Area: "startup", Label: "Background vision check after each model activation (startup, /model, wizard); one warning notice per model config if no check finds support; never blocks", Anchor: "internal/vision.Detect"},
 		{ID: "st_loop", Area: "startup", Label: "Agent goroutine: wait for input, run, apply a queued session swap", Anchor: "cmd/gohome.(*inputLoop).run"},
-		{ID: "st_exit", Area: "startup", Label: "Quit: close the session file; delete it if blank", Anchor: "internal/session.RemoveIfBlank"},
+		{ID: "st_exit", Area: "startup", Label: "Quit: close the session file; delete it and its lock file if blank (kept if another process has it open); release the lock last", Anchor: "internal/session.RemoveIfBlank"},
 
 		// User input.
 		{ID: "ui_editor", Area: "user_input", Label: "Type in the editor; Shift+Enter or Alt+Enter adds a line", Anchor: "internal/tui.(*Model).handleNormalKey",
@@ -140,7 +143,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			})}},
 		{ID: "ui_model", Area: "user_input", Label: "/model: pick a model config (or /model <name>)", Anchor: "internal/tui.NewModelSelector", Covers: []string{"slash:/model"},
 			Screen: &fcScreen{Marker: "qwen3-coder", Build: slashScreen("/model", func(m *tui.Model) { m.SetSettings(fcSettings) })}},
-		{ID: "ui_resume", Area: "user_input", Label: "/resume: session browser (refused while running); can delete sessions", Anchor: "internal/tui.(*Model).slashResume", Covers: []string{"slash:/resume"},
+		{ID: "ui_resume", Area: "user_input", Label: "/resume: session browser (refused while running); sessions a gohome process has open are marked (open); can delete sessions, but not one another process has open", Anchor: "internal/tui.(*Model).slashResume", Covers: []string{"slash:/resume"},
 			Screen: &fcScreen{Marker: "add a /tokens overlay", Build: slashScreen("/resume", func(m *tui.Model) {
 				m.SetSlashCallbacks(tui.SlashCallbacks{ListSessions: func() ([]session.Listing, error) { return listings(), nil }})
 			})}},
@@ -159,13 +162,14 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "> /frob", Build: slashScreen("/frob", nil)}},
 
 		// Session state.
-		{ID: "ss_swap", Area: "session_state", Label: "Swap the session: now if idle, else queued", Anchor: "internal/agent.(*SessionState).Swap"},
+		{ID: "ss_lock", Area: "session_state", Label: "/resume: take the lock of the chosen session before it is loaded; refused with a message when another process holds it, or when it is the active session", Anchor: "cmd/gohome.resumeSession"},
+		{ID: "ss_swap", Area: "session_state", Label: "Swap the session: now if idle, else queued; the lock moves with it, and the old one is released after the old file is closed", Anchor: "internal/agent.(*SessionState).Swap"},
 		{ID: "ss_pending", Area: "session_state", Label: "Queued swap applied after the run", Anchor: "cmd/gohome.drainPendingSwap", Covers: []string{"agent-event:session_swapped"}},
 		{ID: "ss_swapped", Area: "session_state", Label: "TUI switches to the new session", Anchor: "internal/tui.(*Model).handleAgentEvent",
 			Screen: &fcScreen{Marker: "Switched to session: 20261203-101500-e5f6", Build: func(m *tui.Model) *tui.Model {
 				return apply(m, tui.AgentEventMsg{SessionID: "20261203-101500-e5f6", Ev: agent.Event{Kind: agent.EventSessionSwapped, SessionID: "20261203-101500-e5f6"}})
 			}}},
-		{ID: "ss_swap_fail", Area: "session_state", Label: "Queued swap failed to open the new file: TUI goes back to the session still in use, with a notice (the old file stays open)", Anchor: "cmd/gohome.drainPendingSwap"},
+		{ID: "ss_swap_fail", Area: "session_state", Label: "Queued swap failed to open the new file: TUI goes back to the session still in use, with a notice (the old file stays open and locked)", Anchor: "cmd/gohome.drainPendingSwap"},
 		{ID: "ss_writer", Area: "session_state", Label: "Messages, approvals and results are written to the session JSONL", Anchor: "internal/session.(*Writer).Emit"},
 		{ID: "ss_write_fail", Area: "session_state", Label: "Write failed: 'session not saved' notice, once per session", Anchor: "cmd/gohome.(*inputLoop).run"},
 		{ID: "ss_list", Area: "session_state", Label: "List sessions for this directory (subagents hidden)", Anchor: "internal/session.List"},
@@ -191,7 +195,10 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{"st_validate", "st_key", ""},
 		{"st_key", "st_guard", ""},
 		{"st_guard", "st_resume", ""},
-		{"st_resume", "ss_load", "found"},
+		{"st_resume", "st_lock", "found"},
+		{"st_lock", "ss_load", "free"},
+		{"st_lock", "st_locked", "held"},
+		{"st_lock", "st_background", "held, background, TUI"},
 		{"st_resume", "st_new", "none"},
 		{"ss_load", "st_split", ""},
 		{"st_new", "st_split", ""},
@@ -255,7 +262,8 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{"ui_yolo", "g_yolo", "guard setting"},
 		{"ui_auto", "g_auto", "guard setting"},
 		{"ui_resume", "ss_list", ""},
-		{"ui_resume", "ss_swap", "pick"},
+		{"ui_resume", "ss_lock", "pick"},
+		{"ss_lock", "ss_swap", "free"},
 		{"ui_new", "ss_swap", ""},
 		{"ui_model", "ss_model", ""},
 		{"ss_swap", "ss_load", "resume"},

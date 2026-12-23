@@ -3,7 +3,9 @@ package session
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -40,7 +42,8 @@ const (
 
 // Lock is a held session lock. The OS frees it when the process dies.
 type Lock struct {
-	f *os.File
+	f    *os.File
+	path string // the session file
 }
 
 // LockPath returns the lock file of a session file: <dir>/<name>.lock for
@@ -50,8 +53,12 @@ func LockPath(sessionPath string) string {
 }
 
 // TryLock takes the lock of a session and writes info into the lock file. It
-// returns ErrLocked when another holder has the lock.
+// returns ErrLocked when another holder has the lock. Like OpenWriter it
+// creates the folder as needed, because the lock comes before the writer.
 func TryLock(sessionPath string, info LockInfo) (*Lock, error) {
+	if err := os.MkdirAll(filepath.Dir(sessionPath), 0o700); err != nil {
+		return nil, err
+	}
 	f, err := os.OpenFile(LockPath(sessionPath), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		return nil, err
@@ -67,7 +74,7 @@ func TryLock(sessionPath string, info LockInfo) (*Lock, error) {
 		}
 		time.Sleep(tryLockWait)
 	}
-	l := &Lock{f: f}
+	l := &Lock{f: f, path: sessionPath}
 	if err := l.Update(info); err != nil {
 		_ = l.Release()
 		return nil, err
@@ -104,6 +111,36 @@ func (l *Lock) Release() error {
 	unlockErr := unlockFile(f)
 	closeErr := f.Close()
 	return errors.Join(truncErr, unlockErr, closeErr)
+}
+
+// ReleaseOrLog releases l, which may be nil. A failure is only logged: the OS
+// frees the lock when the process ends.
+func (l *Lock) ReleaseOrLog() {
+	if err := l.Release(); err != nil {
+		slog.Warn("session: lock release failed", "path", l.path, "err", err)
+	}
+}
+
+// holds reports whether l is held and is the lock of the session at path. A
+// nil Lock holds nothing.
+func (l *Lock) holds(path string) bool {
+	return l != nil && l.f != nil && l.path == path
+}
+
+// releaseAndRemove removes the lock file and releases l, for a session whose
+// files are gone. A process that was waiting for this lock then finds no
+// session file to load.
+func (l *Lock) releaseAndRemove() {
+	path := l.f.Name()
+	err := os.Remove(path)
+	l.ReleaseOrLog()
+	if err != nil {
+		// Windows cannot remove an open file, so try again now it is closed.
+		err = os.Remove(path)
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Warn("session: lock file not removed", "path", path, "err", err)
+	}
 }
 
 // ReadLock reports whether a process holds the session lock, and what the

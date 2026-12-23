@@ -258,30 +258,70 @@ func blankReader(r io.Reader) (bool, error) {
 	return blank, nil
 }
 
-// RemoveIfBlank removes the session JSONL file at path if it contains no
-// user_message events. It reports whether the file was removed. A missing
-// file is not an error.
-func RemoveIfBlank(path string) (bool, error) {
+// RemoveIfBlank removes the files of the session at path (see Remove) if it
+// has no user_message events. It reports whether they were removed. A missing
+// session file, or a session another process holds, is not an error.
+//
+// held is a lock the caller has. When it is the lock of this session it is
+// used, and released if the files are removed. Otherwise (nil, or the lock of
+// another session) the lock is taken here.
+func RemoveIfBlank(path string, held *Lock) (bool, error) {
+	l := held
+	if !held.holds(path) {
+		var err error
+		l, err = lockForRemove(path)
+		if errors.Is(err, ErrLocked) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		defer l.ReleaseOrLog()
+	}
 	blank, err := isBlank(path)
 	if errors.Is(err, os.ErrNotExist) {
+		l.releaseAndRemove()
 		return false, nil
 	}
 	if err != nil || !blank {
 		return false, err
 	}
-	if err := Remove(path); err != nil {
+	if err := removeFiles(path, l); err != nil {
 		return false, err
 	}
 	return true, nil
 }
 
-// Remove removes the session JSONL file at path and its image folder
-// (ADR-022). A missing image folder is not an error.
+// Remove removes the session JSONL file at path, its image folder (ADR-022)
+// and its lock file. A missing image folder is not an error. It takes the
+// session lock first: when another process holds it, nothing is removed and
+// the error matches ErrLocked.
 func Remove(path string) error {
-	if err := os.Remove(path); err != nil {
+	l, err := lockForRemove(path)
+	if err != nil {
 		return err
 	}
-	return os.RemoveAll(ImageDirFor(path))
+	defer l.ReleaseOrLog()
+	return removeFiles(path, l)
+}
+
+func lockForRemove(path string) (*Lock, error) {
+	return TryLock(path, LockInfo{PID: os.Getpid(), Mode: LockForeground})
+}
+
+// removeFiles removes the files of the session at path. l is its held lock.
+// It is released when the session file is gone, and stays held when the
+// session file cannot be removed.
+func removeFiles(path string, l *Lock) error {
+	err := os.Remove(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err == nil {
+		err = os.RemoveAll(ImageDirFor(path))
+	}
+	l.releaseAndRemove()
+	return err
 }
 
 // truncate returns s truncated to at most n runes.

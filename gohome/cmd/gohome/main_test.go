@@ -309,22 +309,26 @@ func writeSession(t *testing.T, home, cwd string, start session.SessionStart, te
 	}
 }
 
-// TestLoadSaved_SkipsChildAndLoadsChildren checks that the
+// TestFindSaved_SkipsChildAndLoadsChildren checks that the
 // child starts after its parent, but --resume must pick the parent, and the
 // parent's children must load for display.
-func TestLoadSaved_SkipsChildAndLoadsChildren(t *testing.T) {
+func TestFindSaved_SkipsChildAndLoadsChildren(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/home/user/proj"
 	now := time.Now().UTC()
 	writeSession(t, home, cwd, session.SessionStart{ID: "p1", CWD: cwd, StartedAt: now.Add(-time.Minute)}, "parent")
 	writeSession(t, home, cwd, session.SessionStart{ID: "p1-sub-1", ParentID: "p1", CWD: cwd, Depth: 1, StartedAt: now}, "child")
 
-	sess, _, err := loadSaved(home, cwd, "")
+	path, err := findSaved(home, cwd, "")
 	if err != nil {
-		t.Fatalf("loadSaved: %v", err)
+		t.Fatalf("findSaved: %v", err)
 	}
-	if sess == nil || sess.ID != "p1" {
-		t.Fatalf("loadSaved picked %+v, want p1", sess)
+	sess, err := session.Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if sess.ID != "p1" {
+		t.Fatalf("findSaved picked %s, want p1", sess.ID)
 	}
 	children := loadChildren(home, cwd, sess.ID)
 	if len(children) != 1 || children[0].ID != "p1-sub-1" {
@@ -602,6 +606,7 @@ func TestNewAndResumeSession(t *testing.T) {
 	first := session.NewSession("first", cwd, "model", "ep")
 	w.Emit(first.StartEvent())
 	state := agent.NewSessionState(first, w, nil)
+	t.Cleanup(func() { _ = state.SessionLock().Release() })
 	created := &createdFiles{}
 
 	id, err := newSession(state, home, cwd, created)

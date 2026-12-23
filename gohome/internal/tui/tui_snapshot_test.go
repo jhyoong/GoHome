@@ -398,6 +398,19 @@ func TestSnapshots(t *testing.T) {
 		return apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 	})
 
+	// /resume marks a session that a gohome process has open.
+	snap("resume_list_live_session", func(t *testing.T) *tui.Model {
+		m := newSized()
+		now := time.Now()
+		m.SetSlashCallbacks(tui.SlashCallbacks{ListSessions: func() ([]session.Listing, error) {
+			return []session.Listing{
+				{ID: "aaa", Title: "fix the failing test in parser_test.go, then run the linter", LastActive: now.Add(-150 * time.Minute), Live: true},
+				{ID: "bbb", Title: "add a /tokens overlay", LastActive: now.Add(-84 * time.Hour)},
+			}, nil
+		}})
+		return typeAndEnter(m, "/resume")
+	})
+
 	// Resumed subagent child: read-only view loaded from disk with the parent.
 	snap("resumed_subagent_view", func(t *testing.T) *tui.Model {
 		m := newSized()
