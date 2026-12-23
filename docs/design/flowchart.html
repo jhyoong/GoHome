@@ -42,6 +42,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   area_startup --&gt; area_agent_loop
   area_agent_loop --&gt; area_startup
   area_user_input --&gt; area_startup
+  area_startup --&gt; area_tui_approval
+  area_startup --&gt; area_user_input
   area_user_input --&gt; area_agent_loop
   area_user_input --&gt; area_subagents
   area_user_input --&gt; area_tui_approval
@@ -55,7 +57,6 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   area_tools --&gt; area_tui_approval
   area_tui_approval --&gt; area_tool_dispatch
   area_tui_approval --&gt; area_guard
-  area_startup --&gt; area_user_input
   area_tool_dispatch --&gt; area_tools
   area_agent_loop --&gt; area_tools
   area_tools --&gt; area_subagents
@@ -106,6 +107,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_vision[&quot;Background vision check after each model activation #40;startup, /model, wizard#41;; one warning notice per model config if no check finds support; never blocks&lt;br/&gt;&lt;small&gt;internal/vision.Detect&lt;/small&gt;&quot;]
   st_loop[&quot;Agent goroutine: wait for input, run, apply a queued session swap&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*inputLoop#41;.run&lt;/small&gt;&quot;]
   st_exit[&quot;Quit: close the session file; delete it and its lock file if blank #40;kept if another process has it open#41;; release the lock last&lt;br/&gt;&lt;small&gt;internal/session.RemoveIfBlank&lt;/small&gt;&quot;]
+  bg_hangup[&quot;Terminal lost: SIGHUP, or the terminal cannot be read any more #40;not on Windows#41;. Is a run active?&lt;br/&gt;&lt;small&gt;cmd/gohome.terminalLost&lt;/small&gt;&quot;]
+  bg_hangup_policy[&quot;Policy for a lost terminal: yolo when yolo mode is on, else park. An open approval prompt is not denied. A lock error is only logged&lt;br/&gt;&lt;small&gt;cmd/gohome.hangUp&lt;/small&gt;&quot;]
+  bg_enter[&quot;Enter the background: session lock to background with the policy, then the guard mode, then detach the frontend with the queued messages. park becomes yolo in yolo mode. The run is not cancelled&lt;br/&gt;&lt;small&gt;cmd/gohome.enterBackground&lt;/small&gt;&quot;]
+  bg_refused[&quot;Lock not updated, or Windows: a notice says why, and the TUI stays&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.pickBackground&lt;/small&gt;&quot;]
+  bg_wait[&quot;Print the detach message #40;menu only#41;, let go of the terminal, wait until the run and the queued messages are done; session_end says parked or background_done&lt;br/&gt;&lt;small&gt;cmd/gohome.waitInBackground&lt;/small&gt;&quot;]
+  bg_signal[&quot;SIGINT or SIGTERM: cancel the run and quit, also in the background. SIGHUP and SIGTSTP are dropped in the background&lt;br/&gt;&lt;small&gt;cmd/gohome.watchSignals&lt;/small&gt;&quot;]
   st_flags --&gt; st_modes
   st_modes --&gt; st_approve
   st_approve --&gt; st_settings
@@ -165,6 +172,30 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ui_quit__from &quot;#area-user_input&quot;
   class ui_quit__from ext
   ui_quit__from --&gt; st_exit
+  bg_hangup --&gt;|yes| bg_hangup_policy
+  bg_hangup --&gt;|no| st_exit
+  bg_hangup_policy --&gt; bg_enter
+  ui_background__from[&quot;User input: Ctrl+Z or /background while a run is active: menu to send the session to the background #40;park, or carry on with deny, auto or yolo#41;; nothing running: status only -#gt;&quot;]
+  click ui_background__from &quot;#area-user_input&quot;
+  class ui_background__from ext
+  ui_background__from --&gt;|policy picked| bg_enter
+  ui_background__from --&gt;|Windows| bg_refused
+  bg_enter --&gt;|lock error, menu| bg_refused
+  b_req__to[&quot;-#gt; TUI approval handling: Background run, no screen: the background policy decides. An answer given before the detach still counts; an open prompt without one is decided here&quot;]
+  click b_req__to &quot;#area-tui_approval&quot;
+  class b_req__to ext
+  bg_enter --&gt;|approval needed| b_req__to
+  bg_enter --&gt; bg_wait
+  b_input__to[&quot;-#gt; User input: Background run, next input: none after a cancel or a park; else a message already being sent, then the queued ones in order, then the input loop ends&quot;]
+  click b_input__to &quot;#area-user_input&quot;
+  class b_input__to ext
+  bg_wait --&gt;|next input| b_input__to
+  bg_wait --&gt;|run ended| st_exit
+  r_cancelled__to[&quot;-#gt; Agent loop: Cancelled #40;Esc Esc, Ctrl+C, /cancel#41;: TUI shows Cancelled. and denies open prompts; agent emits turn_done cancelled&quot;]
+  click r_cancelled__to &quot;#area-agent_loop&quot;
+  class r_cancelled__to ext
+  bg_signal --&gt;|run active| r_cancelled__to
+  bg_signal --&gt; st_exit
   ui_send__from[&quot;User input: Idle: send to the agent -#gt;&quot;]
   click ui_send__from &quot;#area-user_input&quot;
   class ui_send__from ext
@@ -177,9 +208,6 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click r_resume__to &quot;#area-agent_loop&quot;
   class r_resume__to ext
   st_loop --&gt;|resume a parked call| r_resume__to
-  b_input__to[&quot;-#gt; User input: Background run, next input: none after a cancel or a park; else a message already being sent, then the queued ones in order, then the input loop ends&quot;]
-  click b_input__to &quot;#area-user_input&quot;
-  class b_input__to ext
   st_loop --&gt;|background| b_input__to
   hl_run__to[&quot;-#gt; Headless mode: Headless run: no TUI; Ctrl+C or SIGTERM cancels&quot;]
   click hl_run__to &quot;#area-headless&quot;
@@ -265,6 +293,18 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click st_exit__to &quot;#area-startup&quot;
   class st_exit__to ext
   ui_quit --&gt; st_exit__to
+  bg_enter__to[&quot;-#gt; Startup: Enter the background: session lock to background with the policy, then the guard mode, then detach the frontend with the queued messages. park becomes yolo in yolo mode. The run is not cancelled&quot;]
+  click bg_enter__to &quot;#area-startup&quot;
+  class bg_enter__to ext
+  ui_background --&gt;|policy picked| bg_enter__to
+  bg_refused__to[&quot;-#gt; Startup: Lock not updated, or Windows: a notice says why, and the TUI stays&quot;]
+  click bg_refused__to &quot;#area-startup&quot;
+  class bg_refused__to ext
+  ui_background --&gt;|Windows| bg_refused__to
+  bg_wait__from[&quot;Startup: Print the detach message #40;menu only#41;, let go of the terminal, wait until the run and the queued messages are done; session_end says parked or background_done -#gt;&quot;]
+  click bg_wait__from &quot;#area-startup&quot;
+  class bg_wait__from ext
+  bg_wait__from --&gt;|next input| b_input
   ui_editor --&gt;|@| ui_at
   ui_editor --&gt;|Ctrl+G| ui_ext
   ui_editor --&gt;|Ctrl+V, Alt+V or empty paste| ui_clip_key
@@ -444,6 +484,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click st_loop__to &quot;#area-startup&quot;
   class st_loop__to ext
   r_done --&gt; st_loop__to
+  bg_signal__from[&quot;Startup: SIGINT or SIGTERM: cancel the run and quit, also in the background. SIGHUP and SIGTSTP are dropped in the background -#gt;&quot;]
+  click bg_signal__from &quot;#area-startup&quot;
+  class bg_signal__from ext
+  bg_signal__from --&gt;|run active| r_cancelled
   ui_busy__from[&quot;User input: Main run active: steer #40;one waits, shown as Pending until the model reads it#41;, else queue #40;max 10#41; -#gt;&quot;]
   click ui_busy__from &quot;#area-user_input&quot;
   class ui_busy__from ext
@@ -1042,6 +1086,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   b_deny[&quot;deny: refuse, as in headless mode&lt;br/&gt;&lt;small&gt;internal/headless.Decide&lt;/small&gt;&quot;]
   b_auto[&quot;auto: refuse what the classifier did not allow, with the reason, as in headless mode&lt;br/&gt;&lt;small&gt;internal/headless.Decide&lt;/small&gt;&quot;]
   b_yolo[&quot;yolo: allow; config writes and sudo without a known password are refused, as in headless mode&lt;br/&gt;&lt;small&gt;internal/headless.Decide&lt;/small&gt;&quot;]
+  bg_enter__from[&quot;Startup: Enter the background: session lock to background with the policy, then the guard mode, then detach the frontend with the queued messages. park becomes yolo in yolo mode. The run is not cancelled -#gt;&quot;]
+  click bg_enter__from &quot;#area-startup&quot;
+  class bg_enter__from ext
+  bg_enter__from --&gt;|approval needed| b_req
   ui_ctrlc__from[&quot;User input: Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits -#gt;&quot;]
   click ui_ctrlc__from &quot;#area-user_input&quot;
   class ui_ctrlc__from ext

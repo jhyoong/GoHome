@@ -28,6 +28,7 @@ type app struct {
 	home     string // ~/.gohome
 	userHome string
 	cwd      string
+	logPath  string // the log file; "" when there is none
 
 	// settings has its defaults applied (config.Settings.WithDefaults).
 	settings config.Settings
