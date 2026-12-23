@@ -255,12 +255,20 @@ func TestParkedRun_NoWorkingModel(t *testing.T) {
 
 func TestParkedRun_DroppedWithItsSession(t *testing.T) {
 	m := wizardOverParked(t, func(*Model) {})
-	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape}) // leave the wizard without saving
+	for i := 0; i < 6 && m.activeModal != nil; i++ {
+		m.Update(enterKey) // Save, then the denylist offer
+	}
+	if m.activeModal != nil || !m.parkPending {
+		t.Fatalf("modal %T, park pending %v; want the wizard closed and the call waiting", m.activeModal, m.parkPending)
+	}
 	m.SetSlashCallbacks(SlashCallbacks{
 		NewSession: func() (string, error) { return "n1", nil },
 		SetModel:   func(string) (string, int, error) { return "m", 8000, nil },
 	})
 	m.handleSlashCommand("/new")
+	if m.mainID != "n1" {
+		t.Fatalf("mainID = %q, want n1", m.mainID)
+	}
 	typeRunes(m, "/model c")
 	requireNoInput(t, m, update(m, enterKey))
 	if m.runActive() {
@@ -375,4 +383,19 @@ func TestBackgroundMenu_NotOverOverlay(t *testing.T) {
 	if menuOpen(m) || len(*calls) != 0 {
 		t.Errorf("menu open %v, calls %v", menuOpen(m), *calls)
 	}
+}
+
+// An open prompt, also at the sudo password, gets no answer from the Model when
+// the terminal goes away: the frontend applies the background policy to it.
+func TestHandover_LeavesOpenPromptUnanswered(t *testing.T) {
+	m, _ := menuModel(t, "", nil)
+	reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "sudo make", NeedsSudoPassword: true})
+	m.Update(tea.KeyPressMsg{Code: '1', Text: "1"})
+	if !m.activeApproval.sudoStage {
+		t.Fatal("the sudo password dialog is not open")
+	}
+	if _, active := m.Handover(); !active {
+		t.Error("no run active")
+	}
+	requireNoReply(t, reply)
 }
