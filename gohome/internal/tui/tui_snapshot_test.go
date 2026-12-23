@@ -211,6 +211,13 @@ func TestSnapshots(t *testing.T) {
 		snap(c.name, func(t *testing.T) *tui.Model { return fcApproval(c.req, c.more...)(newSized()) })
 	}
 
+	// The detach menu; with yolo on, the deny row is greyed out.
+	menu := func(yolo bool) func(t *testing.T) *tui.Model {
+		return func(t *testing.T) *tui.Model { return fcBackgroundMenu(newSized(), yolo) }
+	}
+	snap("background_menu", menu(false))
+	snap("background_menu_deny_greyed", menu(true))
+
 	// The question prompt screens.
 	for _, c := range []struct {
 		name string
@@ -922,4 +929,15 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 		main(agent.Event{Kind: agent.EventToolResult, ToolCallID: id, Result: result})
 	}
 	return m
+}
+
+// fcBackgroundMenu starts a run on m, optionally turns yolo on, and opens the
+// detach menu with Ctrl+Z.
+func fcBackgroundMenu(m *tui.Model, yolo bool) *tui.Model {
+	m.SetSlashCallbacks(tui.SlashCallbacks{Background: func(tui.BackgroundPolicy, []agent.UserInput) (string, error) {
+		return "", nil
+	}})
+	m.SetYolo(yolo)
+	m = apply(apply(m, fcRunes("fix the tests")), fcKeyEnter)
+	return apply(m, tea.KeyPressMsg{Code: 'z', Mod: tea.ModCtrl})
 }

@@ -1,0 +1,14 @@
+[1m›[m [m[1m>[m[m [mfix the tests[m[m                                                               [m
+[m⠋[m Sending · 0.0s  [2m(Esc Esc to cancel)[m
+[m╭────────────────────────────────────────────────────────────────────────────╮[m
+[m│[m Send this session to the background                                        [m│[m
+[m│[m When a tool call needs your approval:                                      [m│[m
+[m│[m > [1] Park: stop and wait for me to resume                                 [m│[m
+[m│[m [2m  [2] Carry on, deny: refuse it, the model tries another way[m               [m│[m
+[m│[m   [3] Carry on, auto: the classifier decides, else refuse                  [m│[m
+[m│[m   [4] Carry on, yolo: allow everything                                     [m│[m
+[m│[m   [5] Back to the session                                                  [m│[m
+[m│[m Esc: back to the session | arrows to navigate                              [m│[m
+[m│[m gohome keeps running here. The shell prompt does not come back.            [m│[m
+[m╰────────────────────────────────────────────────────────────────────────────╯[m
+[mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%) · [1m[YOLO][m[m

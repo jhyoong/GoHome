@@ -240,6 +240,9 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ui_auto &quot;#screen-ui_auto&quot;
   class ui_auto hasScreen
   ui_mouse[&quot;/mouse: toggle mouse capture&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.slashMouse&lt;/small&gt;&quot;]
+  ui_background[&quot;Ctrl+Z or /background while a run is active: menu to send the session to the background #40;park, or carry on with deny, auto or yolo#41;; nothing running: status only&lt;br/&gt;&lt;small&gt;internal/tui.NewBackgroundMenu&lt;/small&gt;&quot;]
+  click ui_background &quot;#screen-ui_background&quot;
+  class ui_background hasScreen
   ui_cancel[&quot;/cancel: cancel the run #40;or 'Nothing to cancel'#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleSlashCommand&lt;/small&gt;&quot;]
   ui_compact[&quot;/compact: compact the main session now, whatever its size #40;refused while running#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.CompactNow&lt;/small&gt;&quot;]
   click ui_compact &quot;#screen-ui_compact&quot;
@@ -1540,6 +1543,7 @@ look at @pars<span style="color:#1a1b1e;background:#d4d4d4"> </span>
   Ctrl+A / E    Start / end of input line
   Ctrl+D        Pop last queued message
   Ctrl+H        Show this help
+  Ctrl+Z        Send the session to the background
   Ctrl+Right    Focus next session (Mac: Ctrl+Shift+Right)
   Ctrl+Left     Focus prev session (Mac: Ctrl+Shift+Left)
   Shift+Tab     Toggle AUTO mode
@@ -1566,7 +1570,6 @@ Slash commands
   /help         Show this help
   /new          Start a new session
   /resume       Resume a past session (Ctrl+D deletes)
-  /auto         Toggle AUTO mode (classifier approves safe calls)
 Esc to close · Press down for more
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_tokens"><h2>/tokens: token usage overlay</h2>
@@ -1687,6 +1690,22 @@ Esc to close · --END--
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%) · <span style="color:#e5e510;font-weight:bold">[AUTO]</span></pre></section>
+<section id="screen-ui_background"><h2>Ctrl+Z or /background while a run is active: menu to send the session to the background (park, or carry on with deny, auto or yolo); nothing running: status only</h2>
+<p>User input · <code>internal/tui.NewBackgroundMenu</code> · <a href="#area-user_input">back to User input</a></p>
+<pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the tests</span><span style="background:#303030">                                                               </span>
+<span style="color:#11a8cd">⠋</span> Sending · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
+<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<span style="color:#e5e510">│</span> Send this session to the background                                        <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> When a tool call needs your approval:                                      <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> &gt; [1] Park: stop and wait for me to resume                                 <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [2] Carry on, deny: refuse it, the model tries another way               <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [3] Carry on, auto: the classifier decides, else refuse                  <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [4] Carry on, yolo: allow everything                                     <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [5] Back to the session                                                  <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> Esc: back to the session | arrows to navigate                              <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> gohome keeps running here. The shell prompt does not come back.            <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_compact"><h2>/compact: compact the main session now, whatever its size (refused while running)</h2>
 <p>User input · <code>internal/agent.(*Agent).CompactNow</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch"><span style="color:#11a8cd">⠋</span> Compacting · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>

@@ -27,6 +27,9 @@ const (
 // handleKeyMsg is the top-level key dispatch. It implements a priority cascade:
 // Ctrl+C, approval or question, activeModal, then normal editing/navigation keys.
 func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.detached {
+		return m, nil
+	}
 	if msg.String() == "ctrl+c" {
 		return m.handleCtrlC()
 	}
@@ -115,6 +118,8 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.toggleAuto()
 	case "ctrl+h":
 		m.openHelpOverlay()
+	case "ctrl+z":
+		m.openBackgroundMenu()
 	case "pgup":
 		m.scrollPage(false)
 	case "pgdown":

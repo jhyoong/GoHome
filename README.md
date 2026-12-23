@@ -422,6 +422,7 @@ How it saves:
 | `Ctrl+A` / `Ctrl+E` | Move to start / end of the input line |
 | `Ctrl+P` / `Ctrl+N` | Previous / next submitted prompt (saves and restores the draft) |
 | `Ctrl+H` | Open help overlay |
+| `Ctrl+Z` | While a run is active: open the menu to send the session to the background (same as `/background`) |
 | `Ctrl+Right` / `Ctrl+Shift+Right` | Focus next session (main, then subagents). On macOS use `Ctrl+Shift+Right`: macOS keeps `Ctrl+Right` for switching Spaces |
 | `Ctrl+Left` / `Ctrl+Shift+Left` | Focus previous session |
 | `Shift+Tab` | Toggle AUTO mode (same as `/auto`) |
@@ -476,6 +477,7 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 | `/<skill-name> [text]` | Loads that skill into the message. See [Skills](#skills) |
 | `/compact` | Summarize older messages now (only when no run is active) |
 | `/quit` | Exits the process |
+| `/background` | While a run is active: choose how approvals are handled, then send the session to the background. gohome keeps running in the terminal without a screen; the shell prompt does not come back |
 | `/cancel` | Cancels the current run. Pending and queued messages go back into the editor |
 | `/new` | Starts a new session. Refused while a run is active |
 | `/resume [filter]` | Opens a session browser to resume a previous session. Refused while a run is active. The argument pre-fills the filter. Type to filter, `Enter` resumes, `Ctrl+D` then `y` (or `Ctrl+D` again) deletes the selected session and its image folder. The active session cannot be deleted |

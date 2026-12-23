@@ -16,7 +16,7 @@ import (
 
 // slashCommands is the static list of available slash commands.
 var slashCommands = []string{
-	"/auto", "/cancel", "/clear-queue", "/compact", "/config", "/help", "/model", "/mouse", "/new", "/quit", "/resume", "/skills", "/systemprompt", "/tokens", "/yolo",
+	"/auto", "/background", "/cancel", "/clear-queue", "/compact", "/config", "/help", "/model", "/mouse", "/new", "/quit", "/resume", "/skills", "/systemprompt", "/tokens", "/yolo",
 }
 
 // slashComplete returns the commands in slashCommands that have prefix as a
@@ -54,6 +54,8 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 	}
 	cmd := fields[0]
 	switch cmd {
+	case "/background":
+		m.openBackgroundMenu()
 	case "/clear-queue":
 		n := len(m.pendingMessages)
 		m.pendingMessages = m.pendingMessages[:0]

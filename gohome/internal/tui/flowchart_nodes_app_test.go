@@ -153,6 +153,8 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "ui_auto", Area: "user_input", Label: "/auto or Shift+Tab: toggle auto mode", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/auto"},
 			Screen: &fcScreen{Marker: "AUTO mode ON", Build: slashScreen("/auto", nil)}},
 		{ID: "ui_mouse", Area: "user_input", Label: "/mouse: toggle mouse capture", Anchor: "internal/tui.(*Model).slashMouse", Covers: []string{"slash:/mouse"}},
+		{ID: "ui_background", Area: "user_input", Label: "Ctrl+Z or /background while a run is active: menu to send the session to the background (park, or carry on with deny, auto or yolo); nothing running: status only", Anchor: "internal/tui.NewBackgroundMenu", Covers: []string{"slash:/background"},
+			Screen: &fcScreen{Marker: "Send this session to the background", Build: func(m *tui.Model) *tui.Model { return fcBackgroundMenu(m, false) }}},
 		{ID: "ui_cancel", Area: "user_input", Label: "/cancel: cancel the run (or 'Nothing to cancel')", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/cancel"}},
 		{ID: "ui_compact", Area: "user_input", Label: "/compact: compact the main session now, whatever its size (refused while running)", Anchor: "internal/agent.(*Agent).CompactNow", Covers: []string{"slash:/compact"},
 			Screen: &fcScreen{Marker: "Compacting · 0.0s", Build: slashScreen("/compact", nil)}},

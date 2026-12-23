@@ -180,6 +180,11 @@ type Model struct {
 
 	pendingMessages []string
 
+	// detached is set when the session went to the background. The Model
+	// then ignores keys until the program quits. detachMsg is printed after.
+	detached  bool
+	detachMsg string
+
 	// cursor indexes the focused session's Timeline. When input is empty,
 	// Up/Down move the cursor; Enter on a tool entry toggles expansion.
 	cursor int
