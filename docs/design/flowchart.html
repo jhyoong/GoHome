@@ -52,6 +52,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   area_guard --&gt; area_tool_dispatch
   area_tool_dispatch --&gt; area_agent_loop
   area_guard --&gt; area_tui_approval
+  area_tools --&gt; area_tui_approval
+  area_tui_approval --&gt; area_tool_dispatch
   area_tui_approval --&gt; area_guard
   area_tool_dispatch --&gt; area_tools
   area_agent_loop --&gt; area_tools
@@ -63,6 +65,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   area_agent_loop --&gt; area_headless
   area_guard --&gt; area_headless
   area_headless --&gt; area_guard
+  area_tools --&gt; area_headless
+  area_headless --&gt; area_tool_dispatch
 </pre></section>
 <section id="area-startup"><h2>Startup</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -264,7 +268,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_steer__to &quot;#area-subagents&quot;
   class s_steer__to ext
   ui_child --&gt; s_steer__to
-  a_deny_all__to[&quot;-#gt; TUI approval handling: Run cancelled: deny every open and queued prompt&quot;]
+  a_deny_all__to[&quot;-#gt; TUI approval handling: Run cancelled: deny every open and queued approval, and dismiss every question&quot;]
   click a_deny_all__to &quot;#area-tui_approval&quot;
   class a_deny_all__to ext
   ui_ctrlc --&gt;|cancel| a_deny_all__to
@@ -534,6 +538,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_exec[&quot;Emit tool_started #40;spinner: Running #lt;tool#gt;: #lt;arg#gt; · #lt;elapsed#gt;#41;, then execute the tool #40;sudo password passed in the context#41;&lt;br/&gt;&lt;small&gt;internal/agent.safeExecute&lt;/small&gt;&quot;]
   click d_exec &quot;#screen-d_exec&quot;
   class d_exec hasScreen
+  d_question_stop[&quot;User dismissed the question #40;tools.ErrStopRun#41;: handled as a plain deny, the run ends after this message; in a subagent only the child stops&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
   d_panic[&quot;Tool panicked: error result, loop keeps going&lt;br/&gt;&lt;small&gt;internal/agent.safeExecute&lt;/small&gt;&quot;]
   d_result[&quot;Record the result and its images: save it, emit tool_result&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.recordToolResult&lt;/small&gt;&quot;]
   click d_result &quot;#screen-d_result&quot;
@@ -619,6 +624,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_always_once__from --&gt;|allow| d_exec
   d_exec --&gt;|not registered| d_unknown
   d_exec --&gt;|panic| d_panic
+  d_exec --&gt;|question dismissed| d_question_stop
+  d_question_stop --&gt; d_result
   d_exec --&gt;|ok| d_result
   d_exec --&gt;|error| d_result_err
   d_cancelled --&gt; d_result
@@ -647,10 +654,22 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click r_steer_add__to &quot;#area-agent_loop&quot;
   class r_steer_add__to ext
   d_after --&gt;|steer waiting| r_steer_add__to
+  g_question__from[&quot;Guard: question tool? allow in every mode #40;it only asks the user#41; -#gt;&quot;]
+  click g_question__from &quot;#area-guard&quot;
+  class g_question__from ext
+  g_question__from --&gt;|yes| d_exec
   g_auto_recheck__from[&quot;Guard: Auto mode still on after the classifier? If /auto turned it off, ignore the verdict and use the normal prompt; if /yolo turned it off, allow -#gt;&quot;]
   click g_auto_recheck__from &quot;#area-guard&quot;
   class g_auto_recheck__from ext
   g_auto_recheck__from --&gt;|yolo| d_exec
+  q_answered__from[&quot;TUI approval handling: Answers sent to the waiting tool call; next queued prompt shown -#gt;&quot;]
+  click q_answered__from &quot;#area-tui_approval&quot;
+  class q_answered__from ext
+  q_answered__from --&gt;|answers| d_result
+  q_stop__from[&quot;TUI approval handling: Esc or Ctrl+C: question dismissed, the run stops #40;a second Ctrl+C quits#41; -#gt;&quot;]
+  click q_stop__from &quot;#area-tui_approval&quot;
+  class q_stop__from ext
+  q_stop__from --&gt; d_question_stop
   x_read__to[&quot;-#gt; Tools: read: returns file lines; marks the file as read&quot;]
   click x_read__to &quot;#area-tools&quot;
   class x_read__to ext
@@ -683,6 +702,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click x_skill__to &quot;#area-tools&quot;
   class x_skill__to ext
   d_exec --&gt;|skill| x_skill__to
+  x_question__to[&quot;-#gt; Tools: question: 1 to 4 questions, each with up to 6 options or text only; input that breaks a rule is an error result and shows no prompt; one result line per question&quot;]
+  click x_question__to &quot;#area-tools&quot;
+  class x_question__to ext
+  d_exec --&gt;|question| x_question__to
   s_done__from[&quot;Subagents: Done: last reply returned to the parent with a resume hint; a reply over 50,000 bytes is cut, with a note to resume for the rest -#gt;&quot;]
   click s_done__from &quot;#area-subagents&quot;
   class s_done__from ext
@@ -691,6 +714,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_stopped__from &quot;#area-subagents&quot;
   class s_stopped__from ext
   s_stopped__from --&gt;|tool result| d_result
+  hl_question__from[&quot;Headless mode: question tool: registered only with the ask policy; writes question_request and waits for question_response #40;answers, or deny_stop#41;. Answers that do not fit get a warning; user_message lines queue -#gt;&quot;]
+  click hl_question__from &quot;#area-headless&quot;
+  class hl_question__from ext
+  hl_question__from --&gt;|answers| d_result
+  hl_question__from --&gt;|deny_stop| d_question_stop
 </pre></section>
 <section id="area-guard"><h2>Guard</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -704,6 +732,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_config &quot;#screen-g_config&quot;
   class g_config hasScreen
   g_skill[&quot;skill tool? allow in every mode #40;reads only skills found at startup#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
+  g_question[&quot;question tool? allow in every mode #40;it only asks the user#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
   g_yolo[&quot;Yolo mode on? allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.check&lt;/small&gt;&quot;]
   g_whitelist[&quot;Whitelist allows #40;shell rule, tool name or web_fetch host#41;? allow&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Whitelist#41;.Allows&lt;/small&gt;&quot;]
   g_auto[&quot;Auto mode on?&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.Auto&lt;/small&gt;&quot;]
@@ -782,7 +811,9 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_denylist --&gt;|no| g_config
   g_config --&gt;|yes| g_prompt
   g_config --&gt;|no| g_skill
-  g_skill --&gt;|no| g_yolo
+  g_skill --&gt;|no| g_question
+  g_question --&gt;|no| g_yolo
+  g_question --&gt;|yes| d_exec__to
   g_yolo --&gt;|sudo| g_sudo
   g_yolo --&gt;|off| g_whitelist
   g_whitelist --&gt;|sudo| g_sudo
@@ -863,7 +894,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   a_cache[&quot;Password-only and a cached sudo password? answer at once&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.replyFromCache&lt;/small&gt;&quot;]
   click a_cache &quot;#screen-a_cache&quot;
   class a_cache hasScreen
-  a_queued[&quot;Another prompt open? queue it #40;FIFO#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalReq&lt;/small&gt;&quot;]
+  a_queued[&quot;Another prompt open? queue it #40;one FIFO queue for approvals and questions#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.showPrompt&lt;/small&gt;&quot;]
   click a_queued &quot;#screen-a_queued&quot;
   class a_queued hasScreen
   a_show[&quot;Prompt shown&lt;br/&gt;&lt;small&gt;internal/tui.renderApprovalOverlay&lt;/small&gt;&quot;]
@@ -892,8 +923,19 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click a_sudo &quot;#screen-a_sudo&quot;
   class a_sudo hasScreen
   a_resolve[&quot;Reply sent to the guard; spinner restarts on allow #40;Processing, then Running #lt;tool#gt;#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.resolveApproval&lt;/small&gt;&quot;]
-  a_promote[&quot;Next queued prompt shown #40;cached sudo ones answered#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.promoteApproval&lt;/small&gt;&quot;]
-  a_deny_all[&quot;Run cancelled: deny every open and queued prompt&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.denyAllApprovals&lt;/small&gt;&quot;]
+  a_promote[&quot;Next queued prompt shown #40;cached sudo ones answered#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.promotePrompt&lt;/small&gt;&quot;]
+  a_deny_all[&quot;Run cancelled: deny every open and queued approval, and dismiss every question&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.dismissAllPrompts&lt;/small&gt;&quot;]
+  q_show[&quot;Question prompt shown in place of the editor, in any view and over the help and tokens overlays; one question has no tabs and no review&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleQuestionReq&lt;/small&gt;&quot;]
+  click q_show &quot;#screen-q_show&quot;
+  class q_show hasScreen
+  q_tabs[&quot;Several questions: Enter goes on, Tab and Shift+Tab move; what a tab holds is its answer&lt;br/&gt;&lt;small&gt;internal/tui.#40;*questionPrompt#41;.handleTabKey&lt;/small&gt;&quot;]
+  click q_tabs &quot;#screen-q_tabs&quot;
+  class q_tabs hasScreen
+  q_review[&quot;Send tab: review; a question without an answer is left to the model&lt;br/&gt;&lt;small&gt;internal/tui.#40;*questionPrompt#41;.renderReview&lt;/small&gt;&quot;]
+  click q_review &quot;#screen-q_review&quot;
+  class q_review hasScreen
+  q_answered[&quot;Answers sent to the waiting tool call; next queued prompt shown&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.resolveQuestion&lt;/small&gt;&quot;]
+  q_stop[&quot;Esc or Ctrl+C: question dismissed, the run stops #40;a second Ctrl+C quits#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.resolveQuestion&lt;/small&gt;&quot;]
   ui_ctrlc__from[&quot;User input: Ctrl+C: dismiss the prompt, else cancel the run, else press again to quit; twice quickly quits -#gt;&quot;]
   click ui_ctrlc__from &quot;#area-user_input&quot;
   class ui_ctrlc__from ext
@@ -910,6 +952,25 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   a_req --&gt; a_cache
   a_cache --&gt;|cached| a_resolve
   a_cache --&gt;|busy| a_queued
+  x_question__from[&quot;Tools: question: 1 to 4 questions, each with up to 6 options or text only; input that breaks a rule is an error result and shows no prompt; one result line per question -#gt;&quot;]
+  click x_question__from &quot;#area-tools&quot;
+  class x_question__from ext
+  x_question__from --&gt;|TUI| q_show
+  x_question__from --&gt;|busy| a_queued
+  q_show --&gt;|one question| q_answered
+  q_show --&gt;|several| q_tabs
+  q_tabs --&gt;|last one done| q_review
+  q_review --&gt;|Enter| q_answered
+  d_result__to[&quot;-#gt; Tool dispatch: Record the result and its images: save it, emit tool_result&quot;]
+  click d_result__to &quot;#area-tool_dispatch&quot;
+  class d_result__to ext
+  q_answered --&gt;|answers| d_result__to
+  q_answered --&gt; a_promote
+  q_show --&gt;|Esc| q_stop
+  d_question_stop__to[&quot;-#gt; Tool dispatch: User dismissed the question #40;tools.ErrStopRun#41;: handled as a plain deny, the run ends after this message; in a subagent only the child stops&quot;]
+  click d_question_stop__to &quot;#area-tool_dispatch&quot;
+  class d_question_stop__to ext
+  q_stop --&gt; d_question_stop__to
   a_cache --&gt;|free| a_show
   a_queued --&gt;|waits| a_promote
   a_show --&gt; a_menu
@@ -961,6 +1022,15 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   x_web_fetch[&quot;web_fetch: private addresses blocked; page decoded to UTF-8; text truncated at the byte limit&lt;br/&gt;&lt;small&gt;internal/tools.#40;WebFetchTool#41;.Execute&lt;/small&gt;&quot;]
   x_subagent[&quot;subagent: task required; runs a child agent&lt;br/&gt;&lt;small&gt;internal/tools.#40;*subagentTool#41;.Execute&lt;/small&gt;&quot;]
   x_skill[&quot;skill: returns the SKILL.md body, the folder path and up to 20 file paths; unknown, disabled or over 100 KiB is an error result&lt;br/&gt;&lt;small&gt;internal/tools.#40;SkillTool#41;.Execute&lt;/small&gt;&quot;]
+  x_question[&quot;question: 1 to 4 questions, each with up to 6 options or text only; input that breaks a rule is an error result and shows no prompt; one result line per question&lt;br/&gt;&lt;small&gt;internal/tools.#40;QuestionTool#41;.Execute&lt;/small&gt;&quot;]
+  q_show__to[&quot;-#gt; TUI approval handling: Question prompt shown in place of the editor, in any view and over the help and tokens overlays; one question has no tabs and no review&quot;]
+  click q_show__to &quot;#area-tui_approval&quot;
+  class q_show__to ext
+  x_question --&gt;|TUI| q_show__to
+  a_queued__to[&quot;-#gt; TUI approval handling: Another prompt open? queue it #40;one FIFO queue for approvals and questions#41;&quot;]
+  click a_queued__to &quot;#area-tui_approval&quot;
+  class a_queued__to ext
+  x_question --&gt;|busy| a_queued__to
   d_exec__from[&quot;Tool dispatch: Emit tool_started #40;spinner: Running #lt;tool#gt;: #lt;arg#gt; · #lt;elapsed#gt;#41;, then execute the tool #40;sudo password passed in the context#41; -#gt;&quot;]
   click d_exec__from &quot;#area-tool_dispatch&quot;
   class d_exec__from ext
@@ -973,6 +1043,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_exec__from --&gt;|web_fetch| x_web_fetch
   d_exec__from --&gt;|subagent| x_subagent
   d_exec__from --&gt;|skill| x_skill
+  d_exec__from --&gt;|question| x_question
   t_toolcall__from[&quot;Agent loop: Tool call complete: shown as pending; invalid JSON is marked -#gt;&quot;]
   click t_toolcall__from &quot;#area-agent_loop&quot;
   class t_toolcall__from ext
@@ -996,6 +1067,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_strip__to &quot;#area-subagents&quot;
   class s_strip__to ext
   x_subagent --&gt; s_strip__to
+  hl_question__to[&quot;-#gt; Headless mode: question tool: registered only with the ask policy; writes question_request and waits for question_response #40;answers, or deny_stop#41;. Answers that do not fit get a warning; user_message lines queue&quot;]
+  click hl_question__to &quot;#area-headless&quot;
+  class hl_question__to ext
+  x_question --&gt;|headless| hl_question__to
 </pre></section>
 <section id="area-subagents"><h2>Subagents</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -1162,6 +1237,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_yolo[&quot;yolo: allow #40;sudo without a password is refused#41;&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
   hl_auto[&quot;auto: classifier allows safe calls; flagged calls refused with the reason&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
   hl_ask[&quot;ask: write approval_request, wait for approval_response #40;allow, deny, deny_stop#41;; user_message lines queue&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.askCaller&lt;/small&gt;&quot;]
+  hl_question[&quot;question tool: registered only with the ask policy; writes question_request and waits for question_response #40;answers, or deny_stop#41;. Answers that do not fit get a warning; user_message lines queue&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.AskUser&lt;/small&gt;&quot;]
   hl_image_flag[&quot;--image: needs --prompt #40;not --prompt -#41;; each file checked and prepared #40;decoded once#41; before any session or request; bad image exits 2&lt;br/&gt;&lt;small&gt;cmd/gohome.checkImageFlags&lt;/small&gt;&quot;]
   hl_image_jsonl[&quot;user_message images field: each file checked and prepared #40;decoded once#41;; a bad one skips the message with a warning&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.userInput&lt;/small&gt;&quot;]
   hl_exit[&quot;Exit code: interrupted, error, some calls refused, or ok&lt;br/&gt;&lt;small&gt;cmd/gohome.headlessExitCode&lt;/small&gt;&quot;]
@@ -1225,6 +1301,18 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_denied__to &quot;#area-guard&quot;
   class g_denied__to ext
   hl_ask --&gt;|deny_stop| g_denied__to
+  x_question__from[&quot;Tools: question: 1 to 4 questions, each with up to 6 options or text only; input that breaks a rule is an error result and shows no prompt; one result line per question -#gt;&quot;]
+  click x_question__from &quot;#area-tools&quot;
+  class x_question__from ext
+  x_question__from --&gt;|headless| hl_question
+  d_result__to[&quot;-#gt; Tool dispatch: Record the result and its images: save it, emit tool_result&quot;]
+  click d_result__to &quot;#area-tool_dispatch&quot;
+  class d_result__to ext
+  hl_question --&gt;|answers| d_result__to
+  d_question_stop__to[&quot;-#gt; Tool dispatch: User dismissed the question #40;tools.ErrStopRun#41;: handled as a plain deny, the run ends after this message; in a subagent only the child stops&quot;]
+  click d_question_stop__to &quot;#area-tool_dispatch&quot;
+  class d_question_stop__to ext
+  hl_question --&gt;|deny_stop| d_question_stop__to
   hl_single --&gt;|run done| hl_exit
   hl_jsonl --&gt;|EOF or exit| hl_exit
 </pre></section>
@@ -1763,9 +1851,9 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-a_queued"><h2>Another prompt open? queue it (FIFO)</h2>
-<p>TUI approval handling · <code>internal/tui.(*Model).handleApprovalReq</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#f5f543">! 1 more approval(s) queued</span>
+<section id="screen-a_queued"><h2>Another prompt open? queue it (one FIFO queue for approvals and questions)</h2>
+<p>TUI approval handling · <code>internal/tui.(*Model).showPrompt</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
+<pre class="term" style="width:80ch"><span style="color:#f5f543">! 1 more prompt(s) queued</span>
 <span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
 <span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
 <span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
@@ -1851,6 +1939,45 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#f14c4c">║</span> Enter: run | Esc: deny                                                     <span style="color:#f14c4c">║</span>
 <span style="color:#f14c4c">╚════════════════════════════════════════════════════════════════════════════╝</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                         sudo password needed</pre></section>
+<section id="screen-q_show"><h2>Question prompt shown in place of the editor, in any view and over the help and tokens overlays; one question has no tabs and no review</h2>
+<p>TUI approval handling · <code>internal/tui.(*Model).handleQuestionReq</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
+<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<span style="color:#e5e510">│</span> Which database should the cache use?                                       <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> &gt; [1] SQLite      Single file, no server to run                            <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [2] Postgres    Needs a running server, handles many writers             <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [3] Type your own answer                                                 <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> Enter: answer | Esc: stop the run                                          <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-q_tabs"><h2>Several questions: Enter goes on, Tab and Shift+Tab move; what a tab holds is its answer</h2>
+<p>TUI approval handling · <code>internal/tui.(*questionPrompt).handleTabKey</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
+<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<span style="color:#e5e510">│</span> Database ✓ │ [Auth] │ Table name │ Send                                    <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> Which login methods should it support? (pick any)                          <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [x] 1 Password    Stored as a bcrypt hash                                <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> &gt; [x] 2 OAuth       GitHub and Google                                      <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [ ] 3 Magic link  Needs an email service                                 <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   [ ] 4 Type your own answer                                               <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> Space: toggle | Enter: next | Tab/Shift+Tab: move | Esc: stop the run      <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
+<section id="screen-q_review"><h2>Send tab: review; a question without an answer is left to the model</h2>
+<p>TUI approval handling · <code>internal/tui.(*questionPrompt).renderReview</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
+<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
+<span style="color:#e5e510">│</span> Database ✓ │ Auth ✓ │ Table name │ [Send]                                  <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   Database    SQLite                                                       <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   Auth        Password, OAuth                                              <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>   Table name  (no answer: the model decides)                               <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">│</span> Enter: send answers | Tab/Shift+Tab: change | Esc: stop the run            <span style="color:#e5e510">│</span>
+<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-x_edit"><h2>edit: diff preview shown while waiting for approval</h2>
 <p>Tools · <code>internal/tools.(EditTool).Execute</code> · <a href="#area-tools">back to Tools</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>

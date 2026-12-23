@@ -853,3 +853,35 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - If another gohome process wrote to the same session file during the run, the file is not cut, so its lines are not lost. The removed message then shows again on resume.
 - Image copies saved for the message stay next to the session file. Nothing points at them.
 - Ctrl+C twice quits: the first press can already have removed the message, and the editor text is not saved.
+
+---
+
+## ADR-030: The model asks questions with a `question` tool, on a path beside approvals
+
+- Date: 2026-12-22
+- Status: Implemented (branch `feat/question-tool`)
+- Goal: `docs/GOAL.md` goal 4 (slow local models)
+- Extends ADR-008 (headless policies) and ADR-009 (deny and stop).
+- Design: `docs/superpowers/specs/2026-12-22-question-tool-design.md`
+
+### Context
+
+- The model could only ask by ending its turn. With a slow local model, a wrong guess or an extra round trip is expensive.
+- Approval prompts already block a run until the user answers, also for subagents.
+
+### Decision
+
+- A `question` tool takes 1 to 4 questions, each with up to 6 options or text only. One call for all questions saves round trips.
+- The tool calls `tools.Asker` and blocks. It does not go through `guard.ApprovalRequest`, so the approval types stay about safety.
+- The guard always allows the tool, in every mode. Yolo skips approvals, not questions.
+- The tool is registered only when there is a user to ask: the TUI, and `--prompt -` with `--approve=ask`. In other headless runs the model never sees it.
+- Esc or one Ctrl+C dismisses the questions and ends the run like Deny and stop. In a subagent only the child stops. The tool returns `tools.ErrStopRun`, which `dispatchTool` turns into a `DeniedError`.
+- A question left without an answer is sent as such, and the model is told to use its own judgement.
+- Approvals and questions share one queue in the TUI, and show in any view and over the help and tokens overlays.
+
+### Consequences
+
+- There are two kinds of blocking prompt to keep in step (queue, Ctrl+C, paste, cancel).
+- A question counts as a tool that ran, so ADR-029 does not remove a run after one.
+- Answers are saved in the session file. The tool description tells the model not to ask for secrets, but nothing enforces it.
+- Keys typed for the editor can answer a prompt by accident (follow-up 76).

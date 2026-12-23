@@ -39,7 +39,7 @@ func NewGuard(wl *Whitelist, fe Frontend, dl *Denylist) *Guard {
 }
 
 // Check decides whether the given tool call is allowed.
-// Order: denylist (hard reject) -> config-dir write (always prompts) -> skill tool (always allowed) -> yolo -> whitelist -> auto (classifier) ->
+// Order: denylist (hard reject) -> config-dir write (always prompts) -> skill and question tools (always allowed) -> yolo -> whitelist -> auto (classifier) ->
 // prompt user. Sudo commands (whitelisted, yolo or auto-allowed) still ask the
 // frontend for the password.
 // Each decision is written to the debug log. The sudo password is never logged.
@@ -94,6 +94,10 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 	// it runs in every mode without a prompt or a classifier call.
 	if tool == "skill" {
 		return Decision{Allow: true, Reason: "skill"}, nil
+	}
+	// The question tool only asks the user, who can dismiss it.
+	if tool == "question" {
+		return Decision{Allow: true, Reason: "question"}, nil
 	}
 
 	// 4. Yolo: allow everything. Sudo commands still ask for the password.
@@ -221,6 +225,8 @@ func refusedDecision(dec ApprovalDecision) Decision {
 func summaryFor(tool string, input json.RawMessage) string {
 	var key string
 	switch tool {
+	case "question":
+		return tools.QuestionSummary(input)
 	case "shell":
 		key = "command"
 	case "web_search":

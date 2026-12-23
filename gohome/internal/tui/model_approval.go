@@ -11,19 +11,14 @@ import (
 
 // handleApprovalReq processes an incoming approval request. If no approval is
 // currently active, it becomes the active prompt; otherwise it is appended to
-// the FIFO approval queue. A password-only request is answered
+// the FIFO prompt queue. A password-only request is answered
 // at once from the sudo password cache when caching is on and a password is
 // stored.
 func (m *Model) handleApprovalReq(msg ApprovalReqMsg) {
 	if m.replyFromCache(msg.Req, msg.Reply) {
 		return
 	}
-	ap := newApprovalPrompt(msg.Req, msg.Reply)
-	if m.activeApproval == nil {
-		m.activeApproval = ap
-	} else {
-		m.approvalQueue = append(m.approvalQueue, ap)
-	}
+	m.showPrompt(queuedPrompt{approval: newApprovalPrompt(msg.Req, msg.Reply)})
 	m.setActivity(msg.Req.SessionID, "Waiting for approval")
 }
 
@@ -279,7 +274,7 @@ func (m *Model) buildApprovalDecision(outcome guard.ApprovalOutcome) guard.Appro
 }
 
 // resolveApproval sends dec on the active approval's reply channel and clears
-// the active approval. The next queued approval (if any) is promoted to active.
+// the active approval. The next queued prompt (if any) is promoted to active.
 func (m *Model) resolveApproval(dec guard.ApprovalDecision) tea.Cmd {
 	if m.activeApproval == nil {
 		return nil
@@ -290,9 +285,9 @@ func (m *Model) resolveApproval(dec guard.ApprovalDecision) tea.Cmd {
 	reqSession := m.activeApproval.req.SessionID
 	m.activeApproval.reply <- dec
 	m.activeApproval = nil
-	m.promoteApproval()
+	m.promotePrompt()
 
-	if m.activeApproval != nil || (dec.Outcome != guard.AllowOnce && dec.Outcome != guard.AllowAlways) {
+	if m.promptOpen() || (dec.Outcome != guard.AllowOnce && dec.Outcome != guard.AllowAlways) {
 		return nil
 	}
 	m.setActivity(reqSession, "Processing")
@@ -300,17 +295,20 @@ func (m *Model) resolveApproval(dec guard.ApprovalDecision) tea.Cmd {
 	return m.spinnerTickCmd()
 }
 
-// denyAllApprovals replies Deny to the active approval and every queued one,
-// then clears both. Reply channels are buffered, so the sends do not block.
-func (m *Model) denyAllApprovals() {
-	if m.activeApproval != nil {
-		m.activeApproval.reply <- guard.ApprovalDecision{Outcome: guard.Deny}
-		m.activeApproval = nil
+// dismissAllPrompts denies the open and every queued approval, stops the
+// open and every queued question, and clears them. Reply channels are
+// buffered, so the sends do not block.
+func (m *Model) dismissAllPrompts() {
+	open := queuedPrompt{approval: m.activeApproval, question: m.activeQuestion}
+	for _, p := range append([]queuedPrompt{open}, m.promptQueue...) {
+		if p.approval != nil {
+			p.approval.reply <- guard.ApprovalDecision{Outcome: guard.Deny}
+		}
+		if p.question != nil {
+			p.question.reply <- QuestionReply{Stop: true}
+		}
 	}
-	for _, ap := range m.approvalQueue {
-		ap.reply <- guard.ApprovalDecision{Outcome: guard.Deny}
-	}
-	m.approvalQueue = nil
+	m.activeApproval, m.activeQuestion, m.promptQueue = nil, nil, nil
 }
 
 // replyFromCache answers a password-only request with the cached sudo
@@ -327,25 +325,25 @@ func (m *Model) replyFromCache(req guard.ApprovalRequest, reply chan guard.Appro
 	return true
 }
 
-// promoteApproval pops the next approval from the FIFO queue (if any) and
-// sets it as the active approval. Password-only prompts that can be answered
+// promotePrompt pops the next prompt from the FIFO queue (if any) and
+// opens it. Password-only prompts that can be answered
 // from the cache (filled while they waited) are answered and skipped.
-func (m *Model) promoteApproval() {
-	for m.activeApproval == nil && len(m.approvalQueue) > 0 {
-		next := m.approvalQueue[0]
-		m.approvalQueue[0] = nil
-		m.approvalQueue = m.approvalQueue[1:]
-		if !m.replyFromCache(next.req, next.reply) {
-			m.activeApproval = next
+func (m *Model) promotePrompt() {
+	for !m.promptOpen() && len(m.promptQueue) > 0 {
+		next := m.promptQueue[0]
+		m.promptQueue[0] = queuedPrompt{}
+		m.promptQueue = m.promptQueue[1:]
+		if ap := next.approval; ap == nil || !m.replyFromCache(ap.req, ap.reply) {
+			m.showPrompt(next)
 		}
 	}
 }
 
-// notificationLine returns a warning string when approvals are queued,
+// notificationLine returns a warning string when prompts are queued,
 // another session is in-flight, or a context warning is active, or "" when quiet.
 func (m *Model) notificationLine() string {
-	if n := len(m.approvalQueue); n > 0 {
-		return fmt.Sprintf("! %d more approval(s) queued", n)
+	if n := len(m.promptQueue); n > 0 {
+		return fmt.Sprintf("! %d more prompt(s) queued", n)
 	}
 	for _, id := range m.order {
 		if id != m.focused {

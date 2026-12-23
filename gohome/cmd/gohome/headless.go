@@ -14,6 +14,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/headless"
 	imgpkg "github.com/jhyoong/GoHome/gohome/internal/image"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 // Process exit codes.
@@ -178,7 +179,12 @@ func runHeadless(r headlessRun) int {
 		g.SetAuto(true)
 	}
 
-	a := r.newAgent(hfe, g, state)
+	// Only a caller that answers approvals can answer questions.
+	var asker tools.Asker
+	if r.policy == headless.PolicyAsk {
+		asker = hfe
+	}
+	a := r.newAgent(hfe, g, state, asker)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	hfe.SetCancel(cancel)

@@ -13,6 +13,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	imgpkg "github.com/jhyoong/GoHome/gohome/internal/image"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 var ErrExit = errors.New("headless: exit requested")
@@ -29,8 +30,8 @@ type Frontend struct {
 	mainID  string
 
 	opts Options
-	// queued holds user_message lines read while waiting for an approval
-	// response; AwaitUserInput returns them first.
+	// queued holds user_message lines read while waiting for an approval or
+	// question response; AwaitUserInput returns them first.
 	queued        []agent.UserInput
 	exitRequested bool
 	cancel        context.CancelFunc
@@ -158,12 +159,13 @@ func (f *Frontend) readLine(ctx context.Context) ([]byte, error) {
 }
 
 type inputMessage struct {
-	Type         string   `json:"type"`
-	Content      string   `json:"content"`
-	Images       []string `json:"images"`
-	ID           string   `json:"id"`
-	Decision     string   `json:"decision"`
-	SudoPassword string   `json:"sudo_password"`
+	Type         string         `json:"type"`
+	Content      string         `json:"content"`
+	Images       []string       `json:"images"`
+	ID           string         `json:"id"`
+	Decision     string         `json:"decision"`
+	SudoPassword string         `json:"sudo_password"`
+	Answers      []tools.Answer `json:"answers"`
 }
 
 // nextMessage reads the next valid JSONL message from stdin. Blank and

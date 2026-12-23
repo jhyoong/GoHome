@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -220,5 +221,37 @@ func TestCapToolOutputKeepsValidUTF8(t *testing.T) {
 		if out := capToolOutput(in); !utf8.ValidString(out) {
 			t.Errorf("offset %d: invalid UTF-8", off)
 		}
+	}
+}
+
+// TestQuestionEntry checks that a question entry shows what was asked and
+// every answer, without expanding.
+func TestQuestionEntry(t *testing.T) {
+	one := `{"questions":[{"label":"DB","question":"Which database?"}]}`
+	three := `{"questions":[{"label":"A","question":"a?"},{"label":"B","question":"b?"},{"label":"C","question":"c?"}]}`
+	entry := func(in, result string) TimelineEntry {
+		return TimelineEntry{Kind: KindTool, ToolName: "question", Text: in, ToolResult: result, Status: "success"}
+	}
+
+	lines := stripAll(renderOne(entry(three, "A: 1\nB: 2\nC: 3\nD: 4"), 80))
+	want := []string{"  ● question 3 questions", "    │ A: 1", "    │ B: 2", "    │ C: 3", "    └ D: 4"}
+	if !slices.Equal(lines, want) {
+		t.Errorf("got  %q\nwant %q", lines, want)
+	}
+
+	lines = stripAll(renderOne(entry(one, "DB: "+strings.Repeat("word ", 30)+"end"), 40))
+	if lines[0] != "  ● question Which database?" {
+		t.Errorf("header = %q", lines[0])
+	}
+	if text := strings.Join(lines, "\n"); strings.Count(text, "word") != 30 || !strings.Contains(text, "end") {
+		t.Errorf("the answer is cut:\n%s", text)
+	}
+
+	broken := `{"questions":[{"label":"DB","question":"Which database?\nPick one."}]}`
+	if lines = stripAll(renderOne(entry(broken, "DB: x"), 80)); lines[0] != "  ● question Which database? Pick one." {
+		t.Errorf("line break: header = %q", lines[0])
+	}
+	if lines = stripAll(renderOne(entry(`{"questions":"x"}`, "question: bad"), 80)); lines[0] != `  ● question {"questions":"x"}` {
+		t.Errorf("invalid input: header = %q", lines[0])
 	}
 }
