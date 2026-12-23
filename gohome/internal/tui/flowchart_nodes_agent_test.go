@@ -214,6 +214,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{"g_refuse", "d_refused", ""},
 		{"g_denied_continue", "d_deny_info", ""},
 		{"g_sudo_result", "d_deny_info", "deny and continue"},
+		{"g_sudo_result", "d_deny_steer", "deny with message"},
 		{"g_denied_steer", "d_deny_steer", ""},
 		{"g_denied_steer", "d_denied", "empty message"},
 		{"g_denied", "d_denied", ""},

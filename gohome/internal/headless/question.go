@@ -44,7 +44,7 @@ func (f *Frontend) AskUser(ctx context.Context, req tools.QuestionRequest) ([]to
 		}
 		switch msg.Decision {
 		case "":
-			answers, err := checkAnswers(req.Questions, msg.Answers)
+			answers, err := CheckAnswers(req.Questions, msg.Answers)
 			if err == nil {
 				return answers, nil
 			}
@@ -57,9 +57,9 @@ func (f *Frontend) AskUser(ctx context.Context, req tools.QuestionRequest) ([]to
 	}
 }
 
-// checkAnswers returns answers with the chosen options in the order of the
+// CheckAnswers returns answers with the chosen options in the order of the
 // question, or an error when they do not fit the questions.
-func checkAnswers(questions []tools.Question, answers []tools.Answer) ([]tools.Answer, error) {
+func CheckAnswers(questions []tools.Question, answers []tools.Answer) ([]tools.Answer, error) {
 	if len(answers) != len(questions) {
 		return nil, fmt.Errorf("got %d answers for %d questions", len(answers), len(questions))
 	}

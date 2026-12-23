@@ -753,10 +753,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_denied_continue__from &quot;#area-guard&quot;
   class g_denied_continue__from ext
   g_denied_continue__from --&gt; d_deny_info
-  g_sudo_result__from[&quot;Guard: Password given: allow; else deny, deny and continue, or refuse -#gt;&quot;]
+  g_sudo_result__from[&quot;Guard: Password given: allow; else deny, deny with message, deny and continue, or refuse -#gt;&quot;]
   click g_sudo_result__from &quot;#area-guard&quot;
   class g_sudo_result__from ext
   g_sudo_result__from --&gt;|deny and continue| d_deny_info
+  g_sudo_result__from --&gt;|deny with message| d_deny_steer
   g_denied_steer__from[&quot;Guard: Deny with message: message becomes the tool result -#gt;&quot;]
   click g_denied_steer__from &quot;#area-guard&quot;
   class g_denied_steer__from ext
@@ -943,7 +944,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class g_auto_failed hasScreen
   g_classify_cancel[&quot;Cancelled during classifier: guard error&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
   g_sudo[&quot;Allowed sudo command: ask for the password only&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.askSudoPassword&lt;/small&gt;&quot;]
-  g_sudo_result[&quot;Password given: allow; else deny, deny and continue, or refuse&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.askSudoPassword&lt;/small&gt;&quot;]
+  g_sudo_result[&quot;Password given: allow; else deny, deny with message, deny and continue, or refuse&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.askSudoPassword&lt;/small&gt;&quot;]
   g_suggest[&quot;Suggest a whitelist pattern #40;shell#41; or host #40;web_fetch#41;&lt;br/&gt;&lt;small&gt;internal/guard.Suggest&lt;/small&gt;&quot;]
   g_prompt[&quot;Ask the frontend #40;RequestApproval#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   g_once[&quot;Allow once&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
@@ -983,6 +984,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_deny_steer__to[&quot;-#gt; Tool dispatch: Deny with message: the message is the result, run continues #40;an empty message is a plain deny#41;&quot;]
   click d_deny_steer__to &quot;#area-tool_dispatch&quot;
   class d_deny_steer__to ext
+  g_sudo_result --&gt;|deny with message| d_deny_steer__to
   g_denied_steer --&gt; d_deny_steer__to
   d_denied__to[&quot;-#gt; Tool dispatch: Plain deny: result 'denied by user'; later calls of this message are skipped and the run ends after it&quot;]
   click d_denied__to &quot;#area-tool_dispatch&quot;
@@ -1253,7 +1255,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   b_req --&gt;|deny| b_deny
   b_req --&gt;|auto| b_auto
   b_req --&gt;|yolo| b_yolo
-  g_sudo_result__to[&quot;-#gt; Guard: Password given: allow; else deny, deny and continue, or refuse&quot;]
+  g_sudo_result__to[&quot;-#gt; Guard: Password given: allow; else deny, deny with message, deny and continue, or refuse&quot;]
   click g_sudo_result__to &quot;#area-guard&quot;
   class g_sudo_result__to ext
   b_sudo --&gt;|known| g_sudo_result__to
@@ -1588,7 +1590,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_approval --&gt;|yolo| hl_yolo
   hl_approval --&gt;|auto| hl_auto
   hl_approval --&gt;|ask| hl_ask
-  g_sudo_result__to[&quot;-#gt; Guard: Password given: allow; else deny, deny and continue, or refuse&quot;]
+  g_sudo_result__to[&quot;-#gt; Guard: Password given: allow; else deny, deny with message, deny and continue, or refuse&quot;]
   click g_sudo_result__to &quot;#area-guard&quot;
   class g_sudo_result__to ext
   hl_sudo --&gt;|password from env| g_sudo_result__to
