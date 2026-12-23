@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/headless"
 	imgpkg "github.com/jhyoong/GoHome/gohome/internal/image"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
@@ -111,10 +112,11 @@ func headlessExitCode(interrupted, hadErr bool, refused int) int {
 	}
 }
 
-// isRunError reports whether err from agent.Run is a failure. A cancel or a
-// call the caller denied is not.
+// isRunError reports whether err from agent.Run is a failure. A cancel, a
+// call the caller denied or a parked call is not.
 func isRunError(err error) bool {
-	return err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, agent.ErrToolDenied)
+	return err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, agent.ErrToolDenied) &&
+		!errors.Is(err, guard.ErrParked)
 }
 
 // headlessRun holds what runHeadless needs: the app and the headless flags.

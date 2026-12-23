@@ -7,7 +7,9 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/skills"
 )
 
-// historyToTimeline rebuilds timeline entries from saved session history.
+// historyToTimeline rebuilds timeline entries from saved session history. A
+// tool call with no result is pending: Load leaves only a parked call and the
+// calls after it open.
 // Saved text is untrusted like live agent output, so it is sanitized.
 func historyToTimeline(msgs []common.Message) []TimelineEntry {
 	var entries []TimelineEntry
@@ -60,7 +62,7 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 						ToolName:  sanitizeText(b.ToolName),
 						ToolUseID: b.ToolUseID,
 						Text:      sanitizeText(b.InputJSON),
-						Status:    "success",
+						Status:    "pending",
 					})
 				}
 			}

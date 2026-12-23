@@ -54,11 +54,13 @@ const (
 // explicitly (headless), already prepared, so they are saved without a second
 // decode; the TUI leaves it empty, and image paths named in Text are found by
 // the agent. Compact asks for a compaction instead of a message (the TUI's
-// /compact); Text and Images are then empty.
+// /compact), and ResumeParked to carry on from the parked call of the session
+// (Agent.ResumeParked); Text and Images are then empty.
 type UserInput struct {
-	Text    string
-	Images  []imgpkg.Prepared
-	Compact bool
+	Text         string
+	Images       []imgpkg.Prepared
+	Compact      bool
+	ResumeParked bool
 }
 
 type ToolResult struct {

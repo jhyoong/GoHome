@@ -861,6 +861,7 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 		"done": "Investigate the auth flow", "running": "Review guard whitelist rules",
 		"waiting": "Write tests for the new parser", "skipped": "Update the README",
 		"failed": "Fix the parser", "stopped": "Refactor the config loader", "cancelled": "Rename the session files",
+		"parked": "Remove the old config files",
 	}
 	for i, st := range states {
 		main(agent.Event{Kind: agent.EventToolCallDone, ToolCallID: fmt.Sprintf("t%d", i), ToolName: "subagent",
@@ -895,7 +896,7 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 			}
 			cid := fmt.Sprintf("%s-c%d", childID, j)
 			child(agent.Event{Kind: agent.EventToolCallDone, ToolCallID: cid, ToolName: name, InputJSON: in})
-			if st != "running" || j < 2 {
+			if (st != "running" && st != "parked") || j < 2 {
 				child(agent.Event{Kind: agent.EventToolResult, ToolCallID: cid, Result: &agent.ToolResult{ToolUseID: cid, Content: "ok"}})
 			}
 		}
@@ -911,6 +912,9 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 		}
 		child(agent.Event{Kind: agent.EventRunDone})
 		child(agent.Event{Kind: agent.EventSessionEnded, EndReason: reason})
+		if st == "parked" {
+			continue // the parent's call has no result yet
+		}
 		result := &agent.ToolResult{ToolUseID: id, Content: "The flow is fine."}
 		if st == "failed" {
 			result.Content, result.IsError = "context limit reached\nmore detail", true

@@ -3,6 +3,8 @@ package agent
 import (
 	"errors"
 	"fmt"
+
+	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
 var ErrToolDenied = errors.New("tool call denied by user")
@@ -26,3 +28,18 @@ func (e *DeniedError) Error() string {
 }
 
 func (e *DeniedError) Is(target error) bool { return target == ErrToolDenied }
+
+// ParkedError is returned by Run when the run stopped at a tool call that
+// waits for the user's approval (session.Parked). It is not a failure. ChildID
+// is set when the call is a subagent call whose child parked. It matches
+// guard.ErrParked with errors.Is.
+type ParkedError struct{ ToolUseID, ChildID string }
+
+func (e *ParkedError) Error() string {
+	if e.ChildID != "" {
+		return fmt.Sprintf("%v (subagent %s)", guard.ErrParked, e.ChildID)
+	}
+	return fmt.Sprintf("%v (call %s)", guard.ErrParked, e.ToolUseID)
+}
+
+func (e *ParkedError) Is(target error) bool { return target == guard.ErrParked }

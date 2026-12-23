@@ -75,14 +75,6 @@ func TestSubagentTool_Execute(t *testing.T) {
 			wantTask:   "fail task",
 		},
 		{
-			name:       "spawner returns an error",
-			spawner:    fakeSpawner{err: errors.New("spawn failed")},
-			in:         mustJSON(t, map[string]any{"task": "crash task"}),
-			wantError:  true,
-			wantCalled: true,
-			wantTask:   "crash task",
-		},
-		{
 			name:      "invalid JSON",
 			in:        json.RawMessage(`not-json`),
 			wantError: true,
@@ -128,6 +120,23 @@ func TestSubagentTool_Execute(t *testing.T) {
 				t.Errorf("resume_id forwarded = %q, want %q", spawner.lastResumeID, tt.wantResume)
 			}
 		})
+	}
+}
+
+// TestSubagentTool_ReturnsSpawnError checks that the caller gets the spawn
+// error next to the error result, so the agent can see a parked child.
+func TestSubagentTool_ReturnsSpawnError(t *testing.T) {
+	errX := errors.New("spawn failed")
+	spawner := &fakeSpawner{err: errX}
+	res, err := NewSubagentTool(spawner).Execute(context.Background(), mustJSON(t, map[string]any{"task": "crash task"}))
+	if !errors.Is(err, errX) {
+		t.Errorf("err = %v, want %v", err, errX)
+	}
+	if !res.IsError || !strings.Contains(res.Content, "spawn failed") {
+		t.Errorf("result = %+v, want an error result with the text", res)
+	}
+	if spawner.lastTask != "crash task" {
+		t.Errorf("task forwarded = %q", spawner.lastTask)
 	}
 }
 

@@ -49,8 +49,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   area_user_input --&gt; area_guard
   area_agent_loop --&gt; area_tool_dispatch
   area_tool_dispatch --&gt; area_guard
-  area_guard --&gt; area_tool_dispatch
   area_tool_dispatch --&gt; area_agent_loop
+  area_guard --&gt; area_tool_dispatch
   area_guard --&gt; area_tui_approval
   area_tools --&gt; area_tui_approval
   area_tui_approval --&gt; area_tool_dispatch
@@ -60,6 +60,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   area_tools --&gt; area_subagents
   area_subagents --&gt; area_agent_loop
   area_subagents --&gt; area_tool_dispatch
+  area_tool_dispatch --&gt; area_subagents
   area_startup --&gt; area_headless
   area_headless --&gt; area_agent_loop
   area_agent_loop --&gt; area_headless
@@ -163,6 +164,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ss_writer__to &quot;#area-session_state&quot;
   class ss_writer__to ext
   st_loop --&gt; ss_writer__to
+  r_resume__to[&quot;-#gt; Agent loop: Resume a parked session: take up the last reply at its parked call, with the results saved before it. Nothing is sent to the model first; a cancel is recorded, never cut from the history&quot;]
+  click r_resume__to &quot;#area-agent_loop&quot;
+  class r_resume__to ext
+  st_loop --&gt;|resume a parked call| r_resume__to
   hl_run__to[&quot;-#gt; Headless mode: Headless run: no TUI; Ctrl+C or SIGTERM cancels&quot;]
   click hl_run__to &quot;#area-headless&quot;
   class hl_run__to ext
@@ -341,8 +346,9 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
   r_attach[&quot;Message text has image paths, or the input has prepared images: each is processed #40;a prepared one is only saved#41; and attached; a failure shows a notice and the message still sends&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.AddUserMessage&lt;/small&gt;&quot;]
-  r_start[&quot;Run starts: session marked busy&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
-  r_sending[&quot;Emit sending, call Turn #40;spinner: Sending · #lt;elapsed#gt;; each step's time counts from its start#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  r_start[&quot;Run starts: session marked busy&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
+  r_resume[&quot;Resume a parked session: take up the last reply at its parked call, with the results saved before it. Nothing is sent to the model first; a cancel is recorded, never cut from the history&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.ResumeParked&lt;/small&gt;&quot;]
+  r_sending[&quot;Emit sending, call Turn #40;spinner: Sending · #lt;elapsed#gt;; each step's time counts from its start#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.request&lt;/small&gt;&quot;]
   click r_sending &quot;#screen-r_sending&quot;
   class r_sending hasScreen
   t_client[&quot;No model client configured: error&lt;br/&gt;&lt;small&gt;internal/agent.ErrNoClient&lt;/small&gt;&quot;]
@@ -382,7 +388,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click t_limit &quot;#screen-t_limit&quot;
   class t_limit hasScreen
   r_turn_err[&quot;Turn failed: add a '#91;Run failed#93;' reply so history stays valid&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.markRunFailed&lt;/small&gt;&quot;]
-  r_cancelled[&quot;Cancelled #40;Esc Esc, Ctrl+C, /cancel#41;: TUI shows Cancelled. and denies open prompts; agent emits turn_done cancelled&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  r_cancelled[&quot;Cancelled #40;Esc Esc, Ctrl+C, /cancel#41;: TUI shows Cancelled. and denies open prompts; agent emits turn_done cancelled&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.request&lt;/small&gt;&quot;]
   click r_cancelled &quot;#screen-r_cancelled&quot;
   class r_cancelled hasScreen
   r_cancel_mark[&quot;Last message not a reply: add one with the text streamed so far and '#91;Cancelled by the user#93;', so the next message is not joined to the cancelled one&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.markCancelled&lt;/small&gt;&quot;]
@@ -399,12 +405,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   r_compact_fail[&quot;Compaction failed: notice, keep the full history&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compactIfLarge&lt;/small&gt;&quot;]
   click r_compact_fail &quot;#screen-r_compact_fail&quot;
   class r_compact_fail hasScreen
-  r_tools_q[&quot;Tool calls in the reply?&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  r_tools_q[&quot;Tool calls in the reply?&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
   r_steer_q[&quot;Steer message waiting? add it and loop&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.drainSteer&lt;/small&gt;&quot;]
   r_steer_add[&quot;Message added to history, image paths in it attached; the TUI moves it from Pending into the chat at this point&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.deliverSteer&lt;/small&gt;&quot;]
   click r_steer_add &quot;#screen-r_steer_add&quot;
   class r_steer_add hasScreen
-  r_done[&quot;Run done: session idle; queued messages are sent&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  r_done[&quot;Run done: session idle; queued messages are sent&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
   st_loop__from[&quot;Startup: Agent goroutine: wait for input, run, apply a queued session swap -#gt;&quot;]
   click st_loop__from &quot;#area-startup&quot;
   class st_loop__from ext
@@ -435,6 +441,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_cancel__from --&gt; r_cancelled
   r_attach --&gt; r_start
   r_start --&gt; r_estimate
+  st_loop__from --&gt;|resume a parked call| r_resume
+  d_each__to[&quot;-#gt; Tool dispatch: For each tool call, in order&quot;]
+  click d_each__to &quot;#area-tool_dispatch&quot;
+  class d_each__to ext
+  r_resume --&gt;|from the parked call| d_each__to
   r_estimate --&gt; r_compact_q
   r_sending --&gt; t_client
   t_client --&gt;|none| r_turn_err
@@ -480,14 +491,15 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   r_compact --&gt;|error| r_compact_fail
   r_compact_q --&gt;|no| r_sending
   r_compact --&gt; r_sending
-  d_each__to[&quot;-#gt; Tool dispatch: For each tool call, in order&quot;]
-  click d_each__to &quot;#area-tool_dispatch&quot;
-  class d_each__to ext
   r_tools_q --&gt;|yes| d_each__to
   r_tools_q --&gt;|no| r_steer_q
   r_steer_q --&gt;|yes| r_steer_add
   r_steer_add --&gt; r_estimate
   r_steer_q --&gt;|no| r_done
+  d_park__from[&quot;Tool dispatch: Nobody can answer the approval now: save a parked event for this call and end the run. This call and the later ones get no result, so a later process can carry on from here. A cancel at the same time wins: 'skipped: cancelled' -#gt;&quot;]
+  click d_park__from &quot;#area-tool_dispatch&quot;
+  class d_park__from ext
+  d_park__from --&gt; r_done
   d_after__from[&quot;Tool dispatch: All results sent as one message; final steer check -#gt;&quot;]
   click d_after__from &quot;#area-tool_dispatch&quot;
   class d_after__from ext
@@ -502,6 +514,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_run__from &quot;#area-subagents&quot;
   class s_run__from ext
   s_run__from --&gt;|child Run| r_start
+  s_park_resume__from[&quot;Subagents: Parked subagent call resumed: not checked by the guard again; load the child and carry it on from its own parked call. Its view goes back to running -#gt;&quot;]
+  click s_park_resume__from &quot;#area-subagents&quot;
+  class s_park_resume__from ext
+  s_park_resume__from --&gt;|child ResumeParked| r_resume
   hl_image_flag__from[&quot;Headless mode: --image: needs --prompt #40;not --prompt -#41;; each file checked and prepared #40;decoded once#41; before any session or request; bad image exits 2 -#gt;&quot;]
   click hl_image_flag__from &quot;#area-headless&quot;
   class hl_image_flag__from ext
@@ -528,13 +544,14 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
 <pre class="mermaid">flowchart TD
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
-  d_each[&quot;For each tool call, in order&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
-  d_cancelled[&quot;Run cancelled: result 'skipped: cancelled'; a steer is left for the next run&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  d_each[&quot;For each tool call, in order&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
+  d_cancelled[&quot;Run cancelled: result 'skipped: cancelled'; a steer is left for the next run&lt;br/&gt;&lt;small&gt;internal/agent.cancelSkipMsg&lt;/small&gt;&quot;]
   d_deny_skipped[&quot;An earlier call of this message got a plain deny: skipped without an approval prompt&lt;br/&gt;&lt;small&gt;internal/agent.denySkipMsg&lt;/small&gt;&quot;]
   d_steered[&quot;Steer arrived before this call: skipped, model told to call again if needed&lt;br/&gt;&lt;small&gt;internal/agent.steerSkipMsg&lt;/small&gt;&quot;]
   d_invalid[&quot;Invalid input JSON: model asked to retry&lt;br/&gt;&lt;small&gt;internal/agent.invalidToolInputMsg&lt;/small&gt;&quot;]
   d_guard[&quot;Guard check; approval saved to the session&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
   d_guard_err[&quot;Guard error: error result&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
+  d_park[&quot;Nobody can answer the approval now: save a parked event for this call and end the run. This call and the later ones get no result, so a later process can carry on from here. A cancel at the same time wins: 'skipped: cancelled'&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.park&lt;/small&gt;&quot;]
   d_refused[&quot;Refused: emit tool_refused #40;TUI ignores it, headless counts it#41;; refusal text is the result, run continues&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
   click d_refused &quot;#screen-d_refused&quot;
   class d_refused hasScreen
@@ -555,7 +572,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_result_err[&quot;Tool returned an error result&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.recordToolResult&lt;/small&gt;&quot;]
   click d_result_err &quot;#screen-d_result_err&quot;
   class d_result_err hasScreen
-  d_after[&quot;All results sent as one message; final steer check&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.Run&lt;/small&gt;&quot;]
+  d_after[&quot;All results sent as one message; final steer check&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
+  r_resume__from[&quot;Agent loop: Resume a parked session: take up the last reply at its parked call, with the results saved before it. Nothing is sent to the model first; a cancel is recorded, never cut from the history -#gt;&quot;]
+  click r_resume__from &quot;#area-agent_loop&quot;
+  class r_resume__from ext
+  r_resume__from --&gt;|from the parked call| d_each
   r_tools_q__from[&quot;Agent loop: Tool calls in the reply? -#gt;&quot;]
   click r_tools_q__from &quot;#area-agent_loop&quot;
   class r_tools_q__from ext
@@ -569,6 +590,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_check__to &quot;#area-guard&quot;
   class g_check__to ext
   d_guard --&gt; g_check__to
+  d_guard --&gt;|parked| d_park
+  r_done__to[&quot;-#gt; Agent loop: Run done: session idle; queued messages are sent&quot;]
+  click r_done__to &quot;#area-agent_loop&quot;
+  class r_done__to ext
+  d_park --&gt; r_done__to
   g_classify_cancel__from[&quot;Guard: Cancelled during classifier: guard error -#gt;&quot;]
   click g_classify_cancel__from &quot;#area-guard&quot;
   class g_classify_cancel__from ext
@@ -651,9 +677,6 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_result_err --&gt; d_result
   d_result --&gt;|next call| d_each
   d_result --&gt;|last call| d_after
-  r_done__to[&quot;-#gt; Agent loop: Run done: session idle; queued messages are sent&quot;]
-  click r_done__to &quot;#area-agent_loop&quot;
-  class r_done__to ext
   d_after --&gt;|plain deny| r_done__to
   r_estimate__to[&quot;-#gt; Agent loop: Before each request: estimate its size #40;last reported usage + new bytes / 4; whole history / 4 after a compaction or resume; each image counts width * height / 750#41;&quot;]
   click r_estimate__to &quot;#area-agent_loop&quot;
@@ -715,6 +738,18 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click x_question__to &quot;#area-tools&quot;
   class x_question__to ext
   d_exec --&gt;|question| x_question__to
+  s_parked__from[&quot;Subagents: Child parked at a call that waits for approval: ○ parked. The parent parks on its subagent call, with the child's ID -#gt;&quot;]
+  click s_parked__from &quot;#area-subagents&quot;
+  class s_parked__from ext
+  s_parked__from --&gt;|parent parks| d_park
+  s_park_resume__to[&quot;-#gt; Subagents: Parked subagent call resumed: not checked by the guard again; load the child and carry it on from its own parked call. Its view goes back to running&quot;]
+  click s_park_resume__to &quot;#area-subagents&quot;
+  class s_park_resume__to ext
+  d_each --&gt;|resumed subagent call| s_park_resume__to
+  s_park_lost__from[&quot;Subagents: Child file missing or not loadable, or the child is no longer parked: error result that says so, with a resume hint when the child loaded; the parent goes on -#gt;&quot;]
+  click s_park_lost__from &quot;#area-subagents&quot;
+  class s_park_lost__from ext
+  s_park_lost__from --&gt;|tool result| d_result
   s_done__from[&quot;Subagents: Done: last reply returned to the parent with a resume hint; a reply over 50,000 bytes is cut, with a note to resume for the rest -#gt;&quot;]
   click s_done__from &quot;#area-subagents&quot;
   class s_done__from ext
@@ -1128,12 +1163,17 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_steer &quot;#screen-s_steer&quot;
   class s_steer hasScreen
   s_steer_late[&quot;Child finished before reading the steer: message goes back to the editor&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.takePendingSteer&lt;/small&gt;&quot;]
-  s_end[&quot;Child ends: done, cancelled, stopped #40;user denied#41; or error. A cancel after the child finished still counts as done&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runChild&lt;/small&gt;&quot;]
+  s_end[&quot;Child ends: done, cancelled, stopped #40;user denied#41;, parked or error. A cancel after the child finished still counts as done&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.childResult&lt;/small&gt;&quot;]
   s_done[&quot;Done: last reply returned to the parent with a resume hint; a reply over 50,000 bytes is cut, with a note to resume for the rest&lt;br/&gt;&lt;small&gt;internal/agent.lastTextIn&lt;/small&gt;&quot;]
   click s_done &quot;#screen-s_done&quot;
   class s_done hasScreen
   s_stopped[&quot;Stopped or error: result says so, includes the last reply #40;cut at 50,000 bytes#41;&lt;br/&gt;&lt;small&gt;internal/agent.lastReplyOrNone&lt;/small&gt;&quot;]
-  s_cancelled[&quot;Cancelled before the child finished: the parent run is cancelled too&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runChild&lt;/small&gt;&quot;]
+  s_cancelled[&quot;Cancelled before the child finished: the parent run is cancelled too&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.childResult&lt;/small&gt;&quot;]
+  s_parked[&quot;Child parked at a call that waits for approval: ○ parked. The parent parks on its subagent call, with the child's ID&lt;br/&gt;&lt;small&gt;internal/agent.ParkedError&lt;/small&gt;&quot;]
+  click s_parked &quot;#screen-s_parked&quot;
+  class s_parked hasScreen
+  s_park_resume[&quot;Parked subagent call resumed: not checked by the guard again; load the child and carry it on from its own parked call. Its view goes back to running&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.resumeParkedChild&lt;/small&gt;&quot;]
+  s_park_lost[&quot;Child file missing or not loadable, or the child is no longer parked: error result that says so, with a resume hint when the child loaded; the parent goes on&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.resumeParkedChild&lt;/small&gt;&quot;]
   ui_child__from[&quot;User input: Running subagent view: steer the subagent -#gt;&quot;]
   click ui_child__from &quot;#area-user_input&quot;
   class ui_child__from ext
@@ -1168,9 +1208,25 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   s_end --&gt;|done| s_done
   s_end --&gt;|stopped or error| s_stopped
   s_end --&gt;|cancelled| s_cancelled
+  s_end --&gt;|parked| s_parked
+  d_park__to[&quot;-#gt; Tool dispatch: Nobody can answer the approval now: save a parked event for this call and end the run. This call and the later ones get no result, so a later process can carry on from here. A cancel at the same time wins: 'skipped: cancelled'&quot;]
+  click d_park__to &quot;#area-tool_dispatch&quot;
+  class d_park__to ext
+  s_parked --&gt;|parent parks| d_park__to
+  d_each__from[&quot;Tool dispatch: For each tool call, in order -#gt;&quot;]
+  click d_each__from &quot;#area-tool_dispatch&quot;
+  class d_each__from ext
+  d_each__from --&gt;|resumed subagent call| s_park_resume
+  r_resume__to[&quot;-#gt; Agent loop: Resume a parked session: take up the last reply at its parked call, with the results saved before it. Nothing is sent to the model first; a cancel is recorded, never cut from the history&quot;]
+  click r_resume__to &quot;#area-agent_loop&quot;
+  class r_resume__to ext
+  s_park_resume --&gt;|child ResumeParked| r_resume__to
+  s_park_resume --&gt; s_end
+  s_park_resume --&gt;|cannot carry on| s_park_lost
   d_result__to[&quot;-#gt; Tool dispatch: Record the result and its images: save it, emit tool_result&quot;]
   click d_result__to &quot;#area-tool_dispatch&quot;
   class d_result__to ext
+  s_park_lost --&gt;|tool result| d_result__to
   s_done --&gt;|tool result| d_result__to
   s_stopped --&gt;|tool result| d_result__to
 </pre></section>
@@ -1580,7 +1636,7 @@ Switched to session: 20261203-101500-e5f6
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">20261203-101500-e5f6 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-r_sending"><h2>Emit sending, call Turn (spinner: Sending · &lt;elapsed&gt;; each step's time counts from its start)</h2>
-<p>Agent loop · <code>internal/agent.(*Agent).Run</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
+<p>Agent loop · <code>internal/agent.(*Agent).request</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 <span style="color:#11a8cd">⠋</span> Sending · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
@@ -1685,7 +1741,7 @@ Switched to session: 20261203-101500-e5f6
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-r_cancelled"><h2>Cancelled (Esc Esc, Ctrl+C, /cancel): TUI shows Cancelled. and denies open prompts; agent emits turn_done cancelled</h2>
-<p>Agent loop · <code>internal/agent.(*Agent).Run</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
+<p>Agent loop · <code>internal/agent.(*Agent).request</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#eeeeee">●</span> Let me check
@@ -2240,4 +2296,14 @@ Message pending: the model reads it after the current step
 Session complete
 <span style="color:#666666">[Session complete]</span>
 <span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                 ← back</pre></section>
+<section id="screen-s_parked"><h2>Child parked at a call that waits for approval: ○ parked. The parent parks on its subagent call, with the child's ID</h2>
+<p>Subagents · <code>internal/agent.ParkedError</code> · <a href="#area-subagents">back to Subagents</a></p>
+<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> Subagent sessions (1) 
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">○</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Remove the …  </span><span style="color:#808080;background:#00005f">parked · 3 tools · 2m10s · waiting for your approval</span><span style="background:#00005f"></span>
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#1a1b1e;background:#d4d4d4"> </span>
+
+
+<span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 </body></html>

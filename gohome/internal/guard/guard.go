@@ -1,6 +1,14 @@
 package guard
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"errors"
+)
+
+// ErrParked is returned by Frontend.RequestApproval when nobody can answer
+// now. The agent then ends the run at this call, and a later gohome process
+// asks again and carries on from it. Check returns it unchanged.
+var ErrParked = errors.New("parked: the tool call waits for the user's approval")
 
 // ApprovalOutcome is the decision returned by the Frontend for a pending tool call.
 type ApprovalOutcome string

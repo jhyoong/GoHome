@@ -319,6 +319,11 @@ func (m *Model) onSessionStarted(ev agent.Event) {
 	childSV.StartedAt = m.now()
 	childSV.EndedAt = time.Time{}
 	childSV.EndReason = ""
+	// A child already linked to this call carries on from a park: its task is
+	// in its timeline.
+	if m.linkedToCall(ev) {
+		return
+	}
 	task := ""
 	if e := m.linkChild(ev); e != nil {
 		task = subagentCallTask(e)
@@ -485,6 +490,15 @@ func (m *Model) linkChild(ev agent.Event) *TimelineEntry {
 		}
 	}
 	return m.linkChildTo(parents, ev.SessionID, "")
+}
+
+// linkedToCall reports whether the child session in a started event is already
+// linked to the call that started it.
+func (m *Model) linkedToCall(ev agent.Event) bool {
+	ps := m.sessions[ev.ParentSessionID]
+	return ps != nil && ev.ToolCallID != "" && slices.ContainsFunc(ps.Timeline, func(e TimelineEntry) bool {
+		return e.Kind == KindTool && e.ToolUseID == ev.ToolCallID && e.ChildSessionID == ev.SessionID
+	})
 }
 
 // childNotice is the first entry of a child view: its session ID.
