@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 95).
+Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 96).
 
 The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. The items fixed on branch fix/followup-tasks (#96) were removed on 2026-12-12; line numbers now refer to that branch after its last merge (c64b9fa plus the final fix wave). Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
 
@@ -30,7 +30,9 @@ Items 66 and 69 to 72 (all of the "Agent and subagents" section at the time) wer
     - The headless refusal text `configRefusedMsg` (`headless/policy.go:46`) says "gohome config files", but it also covers skill folders.
     - The help overlay (`tui/help.go`) lists `/skills` but not `/<skill-name>`.
 
-88. **The model often does not take a "deny and steer" message as a message from the user.** The text is sent as a bare error result of the tool (`errorResult(dec.SteerMessage)`, `agent/run.go:558`), and nothing says that the user denied the call and wrote it. In the live test of 2026-12-24 (`docs/reviews/2026-12-24-feat-headless-control-live-test.md`) both local models called it an injected instruction and did not follow "Reply with only the word PINEAPPLE" in 8 of 8 runs, and one answer said that the command had run. With "Do not create it. Say OK." (step CT3 of `docs/MANUAL_TESTING.md`) the model did answer OK in 2 of 4 runs. The TUI of `main` does the same. Option: put a line before the text, as `DenyContinueMsg` does (`guard/guard.go:21`), for example "The user denied this call and says:".
+88. **The model often does not take a "deny and steer" message as a message from the user.** The text is sent as a bare error result of the tool (`errorResult(dec.SteerMessage)`, `agent/run.go:558`), and nothing says that the user denied the call and wrote it. In the live test of 2026-12-24 (`docs/reviews/2026-12-24-feat-headless-control-live-test.md`) both local models called it an injected instruction and did not follow "Reply with only the word PINEAPPLE" in 8 of 8 runs, and one answer said that the command had run. With "Do not create it. Say OK." (step CT3 of `docs/MANUAL_TESTING.md`) the model did answer OK in 3 of 5 runs. The TUI of `main` does the same. Option: put a line before the text, as `DenyContinueMsg` does (`guard/guard.go:21`), for example "The user denied this call and says:".
+
+95. **A call of a tool that does not exist is offered for approval.** The guard is asked before the tool is looked up (`agent/run.go:528`, `:563`), so the user sees a prompt for a call that cannot run. Only after an allow does the model get `unknown tool`. Seen twice in the live test of 2026-12-24, and `main` has it too. Option: look up the tool first.
 
 ## TUI
 

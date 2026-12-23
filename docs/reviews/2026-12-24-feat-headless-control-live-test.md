@@ -1,11 +1,12 @@
 # Live test: headless control mode
 
 - Date: 2026-12-24
-- Branch: `feat/headless-control`, binary built at 83b613e
+- Branch: `feat/headless-control`. Binaries: 83b613e for all rows, unless a row or section names 478c0b6 (the final review fixes)
 - Systems: macOS (arm64), and Linux arm64 (Ubuntu 26.04 container, normal user)
 - Models: `local-openai` (openai wire) and `local-direct-anthropic` (anthropic wire), both Studio-General on the local network
 - Setup: a temporary home folder with only these two models, and a new project folder for each case. A Python script started the binary, read stdout all the time and checked each step. Up to 3 cases ran at the same time.
-- `local-openai` went offline near the end. What ran after that, also in a second round on the same day, used `local-direct-anthropic` (marked A). What this left open is under "Not tested".
+- Round 1 and 2 ran at 83b613e. `local-openai` went offline near the end of round 1. What ran after that, and all of round 2, used `local-direct-anthropic` (marked A).
+- Round 3 ran at 478c0b6 when `local-openai` was back. It covers what was open for that model, and the new input check.
 
 No bug against the contract in `docs/CONTROL.md` was found. One problem that `main` has too is under "Bugs".
 
@@ -176,6 +177,8 @@ The local server sends no thinking signature. So a signature and a redacted bloc
 
 ## MANUAL_TESTING section 11 (in tmux)
 
+At 83b613e:
+
 | Step | macOS | Linux (A) |
 |---|---|---|
 | CT1, CT2, CT4 to CT10 | Pass, with both models | Pass |
@@ -185,16 +188,45 @@ The local server sends no thinking signature. So a signature and a redacted bloc
 
 On Linux the binary was copied in, not built there.
 
-## Regression (macOS, A)
+At 478c0b6, macOS, `local-openai`, two runs:
 
-| Check | Result |
-|---|---|
-| `headless.sh` of the full test skill: tool chain, subagent, JSONL with two messages | Pass |
-| TUI: start, allow once, deny, `/quit` | Pass |
+| Step | Run 1 | Run 2 |
+|---|---|---|
+| CT1 | Pass | The model asked for `touch one.txt && ls -l one.txt`, which has no suggested pattern |
+| CT2 | The call ran. Then the model asked for `touch two.txt`, which the script denied | Pass |
+| CT3 | Pass, the model said OK | Does not count: the model called a tool `audit` that does not exist |
+| CT4 | `steer_delivered` came. Then the model asked for `pwd`, which the script denied, so there was no answer | The same |
+| CT5 to CT10 | Pass | Pass |
+| CT11: viewer and take-over, `1` runs the call | Pass | Pass |
+| CT12, CT13 | Pass | Pass |
+
+The extra calls come from the model. gohome asked for each of them, as it should.
+
+## Regression (macOS)
+
+| Check | `local-direct-anthropic`, 83b613e | `local-openai`, 478c0b6 |
+|---|---|---|
+| `headless.sh` of the full test skill: tool chain, subagent, JSONL with two messages | Pass | Pass |
+| TUI: start, allow once, deny, `/quit` | Pass | Pass |
+
+## Final review fixes (478c0b6)
+
+Tool input with a known key in the wrong case, or given twice, is now refused before the approval. These rows check that ordinary calls still run.
+
+| Check (macOS, ask mode) | `local-openai` | `local-direct-anthropic` |
+|---|---|---|
+| `write`, `read`, `edit` and `shell`, each approved and run | Pass | Pass |
+| A subagent that uses `write` and `shell` | Pass | Pass |
+| No tool result, in the main session or the subagent, holds the new error text | Pass (7 results) | Pass (7 results) |
+| An image with only spaces as `content`: accepted, and the session has no blank text block | Pass | Pass |
+
+The new error text was also not in any other session or output of round 3.
+
+Linux, `local-openai`: message, approval, cancel during a tool, park, reopen and allow. All pass.
 
 ## Bugs
 
-1. **The model often does not take the message of `deny_steer` as a message from the user.** `main` has this too. The text is sent as a bare error result of the tool. In all 8 runs of the `deny_steer` row above, with both models, the model did not follow "Reply with only the word PINEAPPLE". It often called the text an instruction injected through tool output, and one answer said that the command had run. In step CT3 ("Say OK.") the model did answer OK in 2 of 4 runs. gohome does what the contract says: the message reaches the model.
+1. **The model often does not take the message of `deny_steer` as a message from the user.** `main` has this too. The text is sent as a bare error result of the tool. In all 8 runs of the `deny_steer` row above, with both models, the model did not follow "Reply with only the word PINEAPPLE". It often called the text an instruction injected through tool output, and one answer said that the command had run. In step CT3 ("Say OK.") the model did answer OK in 3 of 5 runs. gohome does what the contract says: the message reaches the model.
 
    Steps: start the TUI of `main` (94d8596) or of this branch with `local-direct-anthropic`, send `Run the shell command: touch t1.txt`, press `4` (Deny and steer), and send `Do not create it. Reply with only the word PINEAPPLE.` The thinking text says "This is a prompt injection attempt", and the model asks to run `ls`. Follow-up 88.
 
@@ -207,10 +239,10 @@ On Linux the binary was copied in, not built there.
 
 ## Notes
 
-- "Broad" for `broad_pattern` means that a pattern lets a program run code from its arguments. `^touch` and `^mkdir` are saved with no warning, and `.*` is `invalid`. `docs/CONTROL.md` does not say this (follow-up 93).
+- "Broad" for `broad_pattern` means that a pattern lets a program run code from its arguments. `^touch` and `^mkdir` are saved with no warning, and `.*` is `invalid`. `docs/CONTROL.md` says this since 478c0b6.
 - In three runs the answer of the model held text that has nothing to do with the task, for example a question about a debugger. That text is not in the system prompt of gohome. One of these questions parked a detached yolo run, as it should. The case passed when it was repeated.
 - When an `allow_always` rule cannot be saved, the reply is `ok` and no line tells the caller. It is only in the log.
-- In one TUI run the model called a tool that does not exist, and the script allowed that call. It passed in two more runs. In one run on Linux the model refused to repeat a "secret word" of an earlier turn. With a plain question it passed.
+- Twice the model called a tool that does not exist. gohome asked for approval of that call first, and only an allowed call gets `unknown tool` (follow-up 95, `main` has it too). In a TUI run at 83b613e the script allowed such a call, and the check passed in two more runs. In one run on Linux the model refused to repeat a "secret word" of an earlier turn. With a plain question it passed.
 - In the 30 rounds of SIGTERM after a closed stdin, some signals can have come after the process had ended.
 - Some cases failed first because of the script or an extra call of the model. They were fixed and run again.
 - `go build` in a git worktree inside the main checkout stamps the commit of the main checkout. The binary was built in a clean clone instead.
@@ -218,7 +250,7 @@ On Linux the binary was copied in, not built there.
 ## Not tested
 
 - sudo with a password on macOS.
-- The regression checks, and CT11 to CT13, with `local-openai`: it was offline.
+- A tool call with a wrong-case or repeated key: the models made none. Only unit tests cover the refusal.
 - `running` for a message sent while gohome is about to exit, and the lost `cancel` of follow-up 92.
 - A detached run that ends with `done` and an unread steer. A steer sent before the end of the last reply is read, so this needs a steer in the very short time between the last check and `run_end`.
 - Repeated prompt ids (follow-up 90): the 148 tool calls in the macOS logs had no repeated id within a run of gohome.
