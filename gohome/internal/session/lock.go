@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -30,6 +31,9 @@ type LockInfo struct {
 // ErrLocked means another gohome process holds the session lock.
 var ErrLocked = errors.New("the session is open in another gohome process")
 
+// errLockReleased is returned by Update when the lock is not held any more.
+var errLockReleased = errors.New("the session lock is not held")
+
 const (
 	// A probe of ReadLock can briefly collide with TryLock, so TryLock tries
 	// a few times before it gives up.
@@ -40,10 +44,14 @@ const (
 	readLockWait     = 10 * time.Millisecond
 )
 
-// Lock is a held session lock. The OS frees it when the process dies.
+// Lock is a held session lock. The OS frees it when the process dies. It is
+// safe for concurrent use: a session swap can release it while the process goes
+// to the background.
 type Lock struct {
-	f    *os.File
 	path string // the session file
+
+	mu sync.Mutex
+	f  *os.File // nil after Release
 }
 
 // LockPath returns the lock file of a session file: <dir>/<name>.lock for
@@ -83,14 +91,22 @@ func TryLock(sessionPath string, info LockInfo) (*Lock, error) {
 }
 
 // Update replaces the text in the lock file. Updated is set to the current
-// time when it is zero.
+// time when it is zero. After Release it writes nothing and returns an error.
 func (l *Lock) Update(info LockInfo) error {
+	if l == nil {
+		return errLockReleased
+	}
 	if info.Updated.IsZero() {
 		info.Updated = time.Now().UTC()
 	}
 	data, err := json.Marshal(info)
 	if err != nil {
 		return err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.f == nil {
+		return errLockReleased
 	}
 	if err := l.f.Truncate(0); err != nil {
 		return err
@@ -102,7 +118,12 @@ func (l *Lock) Update(info LockInfo) error {
 // Release empties the lock file, unlocks it and closes it. The file stays. A
 // nil Lock or a second call does nothing.
 func (l *Lock) Release() error {
-	if l == nil || l.f == nil {
+	if l == nil {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.f == nil {
 		return nil
 	}
 	f := l.f
@@ -124,14 +145,19 @@ func (l *Lock) ReleaseOrLog() {
 // holds reports whether l is held and is the lock of the session at path. A
 // nil Lock holds nothing.
 func (l *Lock) holds(path string) bool {
-	return l != nil && l.f != nil && l.path == path
+	if l == nil || l.path != path {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.f != nil
 }
 
 // releaseAndRemove removes the lock file and releases l, for a session whose
 // files are gone. A process that was waiting for this lock then finds no
 // session file to load.
 func (l *Lock) releaseAndRemove() {
-	path := l.f.Name()
+	path := LockPath(l.path)
 	err := os.Remove(path)
 	l.ReleaseOrLog()
 	if err != nil {

@@ -296,3 +296,47 @@ func TestResumeSession_LoadErrorReleasesLock(t *testing.T) {
 		t.Errorf("active session = %q, want cur", state.Session().ID)
 	}
 }
+
+// The lock is free only once the session file is complete: whoever takes it
+// next must see every event, session_end included.
+func TestFinish_ReleasesLockAfterWriterClosed(t *testing.T) {
+	home, cwd := t.TempDir(), t.TempDir()
+	path := savedSession(t, home, cwd)
+	a := &app{home: home, cwd: cwd, needsWizard: true, created: &createdFiles{}}
+	if err := a.openSession(openOptions{id: "old1", silent: true}, io.Discard); err != nil {
+		t.Fatalf("openSession: %v", err)
+	}
+	if err := a.startState(); err != nil {
+		t.Fatal(err)
+	}
+	// The file as it is at the moment the lock is free. ReadLock does not wait
+	// for a held lock, unlike TryLock.
+	got := make(chan string, 1)
+	go func() {
+		deadline := time.Now().Add(20 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, live, err := session.ReadLock(path); err == nil && !live {
+				data, _ := os.ReadFile(path)
+				got <- string(data)
+				return
+			}
+		}
+		got <- ""
+	}()
+	// Enough large events to keep the writer busy after finish has started.
+	const events = 60
+	w := a.state.Writer()
+	for range events {
+		w.Emit(session.Warning{Message: strings.Repeat("x", 200_000)})
+	}
+	a.finish("exit", io.Discard)
+
+	text := <-got
+	if n := strings.Count(text, `"type":"warning"`); n != events {
+		t.Errorf("%d warnings in the file when the lock became free, want %d", n, events)
+	}
+	lines := strings.Split(strings.TrimSpace(text), "\n")
+	if last := lines[len(lines)-1]; !strings.Contains(last, `"type":"session_end"`) {
+		t.Errorf("last line = %.80s, want session_end", last)
+	}
+}

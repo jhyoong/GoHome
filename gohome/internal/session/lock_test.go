@@ -226,3 +226,53 @@ func TestReadLock_LiveWithBrokenFile(t *testing.T) {
 		t.Fatalf("info=%+v live=%v err=%v", info, live, err)
 	}
 }
+
+// Update after Release must not write: another process may hold the lock by
+// then, and the file text would be about this one.
+func TestUpdate_AfterReleaseIsAnError(t *testing.T) {
+	p := lockTestPath(t)
+	l, err := TryLock(p, LockInfo{PID: 1, Mode: LockForeground})
+	if err != nil {
+		t.Fatalf("TryLock: %v", err)
+	}
+	if err := l.Release(); err != nil {
+		t.Fatalf("Release: %v", err)
+	}
+	if err := l.Update(LockInfo{PID: 1, Mode: LockBackground}); !errors.Is(err, errLockReleased) {
+		t.Errorf("Update = %v, want errLockReleased", err)
+	}
+	if data, err := os.ReadFile(LockPath(p)); err != nil || len(data) != 0 {
+		t.Errorf("lock file = %q (err %v), want empty", data, err)
+	}
+	var none *Lock
+	if err := none.Update(LockInfo{}); !errors.Is(err, errLockReleased) {
+		t.Errorf("Update of a nil Lock = %v, want errLockReleased", err)
+	}
+}
+
+// A session swap can release the lock while the process goes to the
+// background. Run with -race.
+func TestUpdate_DuringRelease(t *testing.T) {
+	for range 50 {
+		p := lockTestPath(t)
+		l, err := TryLock(p, LockInfo{PID: 1, Mode: LockForeground})
+		if err != nil {
+			t.Fatalf("TryLock: %v", err)
+		}
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			if err := l.Update(LockInfo{PID: 1, Mode: LockBackground, Policy: "park"}); err != nil && !errors.Is(err, errLockReleased) {
+				t.Errorf("Update: %v", err)
+			}
+		})
+		wg.Go(func() {
+			if err := l.Release(); err != nil {
+				t.Errorf("Release: %v", err)
+			}
+		})
+		wg.Wait()
+		if data, err := os.ReadFile(LockPath(p)); err != nil || len(data) != 0 {
+			t.Fatalf("lock file = %q (err %v), want empty after Release", data, err)
+		}
+	}
+}
