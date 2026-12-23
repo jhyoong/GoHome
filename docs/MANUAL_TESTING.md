@@ -12,7 +12,7 @@ Manual checks for `main` at `ecc4a6e` (v1.0.0-dev5) or later, which includes:
 - **#100** `feat: load Agent Skills from .agents/skills (ADR-026)` (section 8)
 - **#101** `fix: follow-up items 66 and 69 to 72 (agent and subagents)` (K6: the cancel marker, ADR-027)
 
-Section 7 covers clipboard paste (ADR-023, #93). Section 8 covers skills (ADR-026, #100). Section 9 covers questions (ADR-030, #105). Section 10 covers background runs (ADR-031, branch `feat/background-runs`).
+Section 7 covers clipboard paste (ADR-023, #93). Section 8 covers skills (ADR-026, #100). Section 9 covers questions (ADR-030, #105). Section 10 covers background runs (ADR-031, branch `feat/background-runs`). Section 11 covers control mode (ADR-032, branch `feat/headless-control`).
 
 The automated tests and the tmux live tests already passed on each branch. This file lists the checks that need a real terminal: Windows Terminal, iTerm2 and VS Code. It also includes a short check of the merged `main`, because #87 and #88 were tested only on their own branches.
 
@@ -282,6 +282,54 @@ Window: the run is alive for about 60 seconds from the model's first reply (the 
 | BG19 | Send the task. During `sleep 60` type three messages: `one`, `two`, `three` (the first shows as Pending, the others as Queued). Press Ctrl+Z and pick `[4] Carry on, yolo`. After the process has exited, run `./bin/gohome --resume`. | `one` is in the chat by itself. `two` and `three` are one message with two lines. |
 | BG20 | Open a parked session with `/resume` from another session: press Enter twice quickly in the list. Then quit at the prompt with Ctrl+C twice, and resume again. | The second Enter does not approve the call. Quitting counts as a deny: the prompt does not show again. |
 | BG21 | Ask: `Run the command sleep 60 on its own. When it is done, use the question tool to ask me which database to use.` During `sleep 60` press Ctrl+Z and pick `[1] Park`. After the process has exited, run `./bin/gohome --resume` and answer. Repeat with `[4] Carry on, yolo`. | Park: the question shows again on resume, a key in the first second does not answer it, and the run goes on with your answer. Yolo: the model gets no answer and goes on by its own judgement. |
+
+## 11. Control mode (Linux and macOS)
+
+ADR-032. The protocol is in `docs/CONTROL.md`. `gohome/cmd/gohome/control_run_test.go` covers it with a fake model. These steps drive a session by hand with a real model. Use a local model that can call `shell`.
+
+Setup, in the gohome repository (branch `feat/headless-control`, or `main` once it is merged):
+
+```sh
+go build -ldflags "-X main.version=dev" -o bin/gohome ./gohome/cmd/gohome
+export GOHOME_BIN="$PWD/bin/gohome"
+mkdir -p /tmp/gohome-control/.gohome
+printf '{"shell": ["^sleep"]}\n' > /tmp/gohome-control/.gohome/whitelist.json
+cd /tmp/gohome-control
+```
+
+Start gohome. Add `--model <name>` if the default model is not the local one:
+
+```sh
+"$GOHOME_BIN" --control --cwd /tmp/gohome-control
+```
+
+It prints a `ready` line with the `session_id`. Now type the input lines below, one per line, and press Enter after each. Output can appear while you type; the line is still sent whole. Where a line has `<id>`, copy the `id` of the last `approval_request` or `question_request`.
+
+| # | Type | Expected |
+|---|---|---|
+| CT1 | `{"ref":"1","type":"user_message","content":"Run the command touch one.txt"}` | A `reply` with `ok`, events, then an `approval_request` for `shell` with a `suggested_pattern`. `one.txt` does not exist yet. |
+| CT2 | `{"ref":"2","type":"approval_response","id":"<id>","decision":"allow"}` | `tool_started`, `tool_result`, the answer of the model, and `run_end` with `done`. `one.txt` exists. |
+| CT3 | `{"ref":"3","type":"user_message","content":"Run the command touch two.txt"}`, then `{"ref":"4","type":"approval_response","id":"<id>","decision":"deny_steer","content":"Do not create it. Say OK."}` | No `two.txt`. The model reads the message and answers, then `run_end` with `done`. |
+| CT4 | `{"ref":"5","type":"user_message","content":"Run the command sleep 20 on its own, then say done."}`, then during the sleep `{"ref":"6","type":"steer","content":"Also name the current folder."}` | No approval for `sleep`. After it, `steer_delivered`, and the answer names the folder. |
+| CT5 | The same message as CT4 with `"ref":"7"`, then `{"ref":"8","type":"cancel"}` during the sleep | `run_end` with `cancelled`. gohome keeps running. |
+| CT6 | `{"ref":"9","type":"user_message","content":"Use the question tool to ask me which database to use, with two options."}`, then `{"ref":"10","type":"question_response","id":"<id>","answers":[{"selected":[],"text":"sqlite"}]}` | A `question_request`, then the model goes on with `sqlite`. |
+| CT7 | `{"ref":"11","type":"nonsense"}`, then `hello` | Two replies with `ok` false and code `invalid`. The session goes on. |
+| CT8 | `{"ref":"12","type":"user_message","content":"Run the command touch three.txt"}`, then at the `approval_request` press Ctrl+D | `run_end` with `parked`, and gohome exits. `echo $?` prints `0`. No `three.txt`. |
+
+Session commands, with the `session_id` of the `ready` line:
+
+```sh
+"$GOHOME_BIN" --list-sessions
+"$GOHOME_BIN" --cwd /tmp/gohome-control --show-session <session_id>
+```
+
+| # | Step | Expected |
+|---|---|---|
+| CT9 | Run the two commands above. | The list line of this session has `"parked":true,"live":false`. The show output has `"state":"parked"` and the messages. |
+| CT10 | `"$GOHOME_BIN" --control --cwd /tmp/gohome-control --session <session_id>`, then answer the request with `allow`, then type `{"type":"exit"}` | `ready` has `"parked":true`, and the request for `touch three.txt` follows with no input. After the answer, `three.txt` exists. |
+| CT11 | Start a new run with `"$GOHOME_BIN" --control --cwd /tmp/gohome-control`, send `{"type":"user_message","content":"Run the command sleep 60 on its own. When it is done, run the command touch four.txt on its own."}`, and press Ctrl+D during the sleep. In a second terminal, export `GOHOME_BIN` with the same path, `cd /tmp/gohome-control` and run `"$GOHOME_BIN" --session <session_id>`. | The first process goes on. The viewer shows `running`. At `touch` the process parks and exits, and the viewer takes over with the approval prompt. |
+| CT12 | Repeat CT11 up to the Ctrl+D. In the second terminal run `"$GOHOME_BIN" --cwd /tmp/gohome-control --stop-session <session_id>` during the sleep. | The first process cancels the run and exits within a moment. `echo $?` there prints `130`. No `four.txt`. |
+| CT13 | `"$GOHOME_BIN" --cwd /tmp/gohome-control --delete-session <session_id>`, then `"$GOHOME_BIN" --list-sessions` | The session is gone from the list. |
 
 ## Results
 

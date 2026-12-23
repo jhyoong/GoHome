@@ -24,8 +24,8 @@ func loadChildren(home, cwd, parentID string) []*session.Session {
 }
 
 // closeWriter flushes and closes w at shutdown and reports a write or close
-// error on stderr. The input loop checks Err before the write queue drains,
-// so a failure on the last turn is only seen here.
+// error on stderr. The input loop reports a failure during a run; one after the
+// last run, or in a one-shot headless run, is only seen here.
 func closeWriter(w *session.Writer, stderr io.Writer) {
 	err := w.Close()
 	if werr := w.Err(); werr != nil {

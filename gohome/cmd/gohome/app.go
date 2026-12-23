@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
@@ -81,7 +82,7 @@ type appOptions struct {
 	userHome, cwd string
 	modelFlag     string
 	open          openOptions
-	headless      bool // --prompt is set
+	headless      bool // no TUI: --prompt or --control
 }
 
 // newApp loads the settings and builds everything both frontends need, in
@@ -202,7 +203,8 @@ type openOptions struct {
 	resume   bool
 	id       string
 	silent   bool // do not print the resume line
-	headless bool // refuse a session that runs in the background
+	headless bool // refuse a session that runs in the background or is parked
+	control  bool // with headless: open a parked session after all
 }
 
 // openSession loads the session chosen by o, or starts a new one, and opens
@@ -215,7 +217,7 @@ type openOptions struct {
 // In the TUI a session that runs in the background only sets a.viewerPath.
 //
 // Headless mode refuses a session that is parked at a tool call, before it
-// opens the file for writing.
+// opens the file for writing. Control mode opens it: its caller can answer.
 func (a *app) openSession(o openOptions, stderr io.Writer) error {
 	if !o.resume && o.id == "" {
 		return a.openNew()
@@ -232,24 +234,24 @@ func (a *app) openSession(o openOptions, stderr io.Writer) error {
 		a.viewerPath = path
 		return nil
 	}
-	err = a.openSaved(path, o.silent, o.headless, stderr)
+	err = a.openSaved(path, o, stderr)
 	if o.resume && errors.Is(err, errSessionInUse) {
 		err = fmt.Errorf("%w; --resume picks the newest session, use --session <id> to open another one", err)
 	}
 	return err
 }
 
-// openSaved resumes the session at path.
-func (a *app) openSaved(path string, silent, headless bool, stderr io.Writer) error {
+// openSaved resumes the session at path, which o chose.
+func (a *app) openSaved(path string, o openOptions, stderr io.Writer) error {
 	sess, lock, err := loadLocked(path)
 	if err != nil {
 		return fmt.Errorf("cannot resume: %w", err)
 	}
-	if headless && sess.Parked != nil {
+	if o.headless && !o.control && sess.Parked != nil {
 		lock.ReleaseOrLog()
 		return fmt.Errorf("session %s has a tool call waiting for you; open it in the TUI (gohome --session %[1]s)", sess.ID)
 	}
-	if !silent {
+	if !o.silent {
 		_, _ = fmt.Fprintf(stderr, "gohome: resuming session %s (%s)\n", sess.ID, path)
 	}
 	slog.Info("resuming session", "id", sess.ID, "path", path)
@@ -298,9 +300,13 @@ func findSaved(home, cwd, id string) (string, error) {
 	}
 	path, err := session.Find(home, cwd, id)
 	if err == nil && path == "" {
-		err = fmt.Errorf("no session %q for this folder (use the session ID or the file name in the sessions folder)", id)
+		err = noSessionError(id)
 	}
 	return path, err
+}
+
+func noSessionError(id string) error {
+	return fmt.Errorf("no session %q for this folder (use the session ID or the file name in the sessions folder)", id)
 }
 
 // startState makes the agent state that owns the session, its writer and its
@@ -471,6 +477,16 @@ func (a *app) newAgent(fe agent.Frontend, g *guard.Guard, state *agent.SessionSt
 	return ag
 }
 
+// startWarnings returns the warnings about the whitelist and the skills, for
+// the frontends without a TUI.
+func (a *app) startWarnings() []string {
+	out := slices.Clone(a.wl.Warnings())
+	if a.skills != nil {
+		out = append(out, a.skills.Warnings...)
+	}
+	return out
+}
+
 // newGuard builds the guard for frontend fe, with the config and skill
 // folders that writes may not touch without a prompt. The folder of each skill
 // found is added too, so a skill symlinked into .agents/skills is protected at
@@ -489,7 +505,7 @@ func (a *app) newGuard(fe guard.Frontend) *guard.Guard {
 }
 
 // repairHint is added to a broken-settings error in headless mode.
-const repairHint = "run gohome without --prompt to repair it with the setup wizard"
+const repairHint = "run gohome in a terminal to repair it with the setup wizard"
 
 // startupDecision is what newApp does with the settings at start.
 type startupDecision struct {

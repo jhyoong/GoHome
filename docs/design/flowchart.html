@@ -70,6 +70,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   area_headless --&gt; area_guard
   area_tools --&gt; area_headless
   area_headless --&gt; area_tool_dispatch
+  area_headless --&gt; area_startup
 </pre></section>
 <section id="area-startup"><h2>Startup</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -84,7 +85,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_repair[&quot;Global file broken, interactive: back up settings.json, then run the wizard in repair mode #40;Esc exits with the error#41;&lt;br/&gt;&lt;small&gt;internal/config.Backup&lt;/small&gt;&quot;]
   click st_repair &quot;#screen-st_repair&quot;
   class st_repair hasScreen
-  st_broken_headless[&quot;Global file broken, headless: exit with a hint to run gohome without --prompt&lt;br/&gt;&lt;small&gt;cmd/gohome.startupPlan&lt;/small&gt;&quot;]
+  st_broken_headless[&quot;Global file broken, headless: exit with a hint to run gohome in a terminal&lt;br/&gt;&lt;small&gt;cmd/gohome.startupPlan&lt;/small&gt;&quot;]
   st_project_skip[&quot;Project file at fault, interactive: start without it #40;file not changed#41;, notice in the timeline; plan again with the global file only&lt;br/&gt;&lt;small&gt;cmd/gohome.startupPlan&lt;/small&gt;&quot;]
   st_repair_save[&quot;Repair save: wizard values, then valid old settings one at a time; dropped ones are listed in a notice&lt;br/&gt;&lt;small&gt;internal/config.CarryOver&lt;/small&gt;&quot;]
   st_model[&quot;Pick the model config #40;--model or defaultModel#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.pickModel&lt;/small&gt;&quot;]
@@ -97,7 +98,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_locked[&quot;Session open in another gohome process, or running in the background and headless: exit with an error that names the session and the pid #40;exit 1#41;, and how to watch a background run, with a hint after --resume; the file is not touched&lt;br/&gt;&lt;small&gt;cmd/gohome.inUseError&lt;/small&gt;&quot;]
   st_background[&quot;Session running in the background, TUI: watch it first. No lock is taken and no file is written. The setup wizard, --yolo and --auto wait until the take-over&lt;br/&gt;&lt;small&gt;cmd/gohome.runViewer&lt;/small&gt;&quot;]
   st_new[&quot;New session, its lock and session file&lt;br/&gt;&lt;small&gt;internal/session.NewSession&lt;/small&gt;&quot;]
-  st_split[&quot;--prompt set?&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
+  st_split[&quot;--control or --prompt set?&lt;br/&gt;&lt;small&gt;cmd/gohome.main&lt;/small&gt;&quot;]
   st_classifier[&quot;Set up the auto classifier; apply --yolo and --auto; a setup failure ends the session and exits with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.setupClassifier&lt;/small&gt;&quot;]
   st_children[&quot;Resumed: show its history and its subagent sessions&lt;br/&gt;&lt;small&gt;cmd/gohome.loadChildren&lt;/small&gt;&quot;]
   st_park_run[&quot;Session parked at a tool call #40;startup or /resume#41;: start the run that carries on from it, once. After the setup wizard, only when a model works; until then a message and /compact are refused&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.startParkedRun&lt;/small&gt;&quot;]
@@ -159,7 +160,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class ss_load__from ext
   ss_load__from --&gt; st_split
   st_new --&gt; st_split
-  st_split --&gt;|no: TUI| st_classifier
+  st_split --&gt;|neither: TUI| st_classifier
   st_classifier --&gt;|resumed| st_children
   st_classifier --&gt; st_loop
   st_classifier --&gt;|model active| st_vision
@@ -252,7 +253,27 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_run__to[&quot;-#gt; Headless mode: Headless run: no TUI; Ctrl+C or SIGTERM cancels&quot;]
   click hl_run__to &quot;#area-headless&quot;
   class hl_run__to ext
-  st_split --&gt;|yes: headless| hl_run__to
+  st_split --&gt;|--prompt: headless| hl_run__to
+  ctl_session_cmd__to[&quot;-#gt; Headless mode: --list-sessions, --show-session, --stop-session, --delete-session: take only --cwd, read no settings, write no log, print and exit&quot;]
+  click ctl_session_cmd__to &quot;#area-headless&quot;
+  class ctl_session_cmd__to ext
+  st_flags --&gt;|session command| ctl_session_cmd__to
+  ctl_flags__to[&quot;-#gt; Headless mode: --control: takes only --cwd, --session, --resume, --model, --auto and --yolo #40;else exit 2#41;; not on Windows #40;exit 1#41;&quot;]
+  click ctl_flags__to &quot;#area-headless&quot;
+  class ctl_flags__to ext
+  st_flags --&gt;|--control| ctl_flags__to
+  ctl_flags__from[&quot;Headless mode: --control: takes only --cwd, --session, --resume, --model, --auto and --yolo #40;else exit 2#41;; not on Windows #40;exit 1#41; -#gt;&quot;]
+  click ctl_flags__from &quot;#area-headless&quot;
+  class ctl_flags__from ext
+  ctl_flags__from --&gt;|ok| st_settings
+  ctl_in_use__to[&quot;-#gt; Headless mode: --control on a session that another gohome holds, also a background one: exit 1, nothing on stdout&quot;]
+  click ctl_in_use__to &quot;#area-headless&quot;
+  class ctl_in_use__to ext
+  st_locked --&gt;|--control| ctl_in_use__to
+  ctl_run__to[&quot;-#gt; Headless mode: Control mode: write the ready line and warnings, then read stdin all the time, also during a run&quot;]
+  click ctl_run__to &quot;#area-headless&quot;
+  class ctl_run__to ext
+  st_split --&gt;|--control| ctl_run__to
 </pre></section>
 <section id="area-user_input"><h2>User input</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -680,6 +701,14 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click hl_events__to &quot;#area-headless&quot;
   class hl_events__to ext
   r_start --&gt;|events| hl_events__to
+  ctl_parked__from[&quot;Headless mode: Parked session: opened, not refused; a run starts at once. The guard checks the parked call again with the mode and whitelist of this process, so it can run without a request; a question is asked again -#gt;&quot;]
+  click ctl_parked__from &quot;#area-headless&quot;
+  class ctl_parked__from ext
+  ctl_parked__from --&gt; r_resume
+  ctl_line__from[&quot;Headless mode: One reply per input line. user_message and compact only without a run; steer and cancel only with one; a refused line changes nothing -#gt;&quot;]
+  click ctl_line__from &quot;#area-headless&quot;
+  class ctl_line__from ext
+  ctl_line__from --&gt;|user_message| r_attach
 </pre></section>
 <section id="area-tool_dispatch"><h2>Tool dispatch</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -691,6 +720,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_deny_skipped[&quot;An earlier call of this message got a plain deny: skipped without an approval prompt&lt;br/&gt;&lt;small&gt;internal/agent.denySkipMsg&lt;/small&gt;&quot;]
   d_steered[&quot;Steer arrived before this call: skipped, model told to call again if needed&lt;br/&gt;&lt;small&gt;internal/agent.steerSkipMsg&lt;/small&gt;&quot;]
   d_invalid[&quot;Invalid input JSON: model asked to retry&lt;br/&gt;&lt;small&gt;internal/agent.invalidToolInputMsg&lt;/small&gt;&quot;]
+  d_wrong_key[&quot;Input key that is a property of the tool only when case is ignored, or a property given twice: not run and no prompt, because a prompt could show another value than the one that runs. The model is told the right key&lt;br/&gt;&lt;small&gt;internal/tools.#40;*Registry#41;.CheckKeys&lt;/small&gt;&quot;]
   d_guard[&quot;Guard check; approval saved to the session&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
   d_guard_err[&quot;Guard error: error result&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
   d_park[&quot;Nobody can answer the approval now: save a parked event for this call and end the run. This call and the later ones get no result, so a later process can carry on from here. A cancel at the same time wins: 'skipped: cancelled'&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.park&lt;/small&gt;&quot;]
@@ -727,6 +757,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_each --&gt;|earlier plain deny| d_deny_skipped
   d_each --&gt;|steer waiting| d_steered
   d_each --&gt;|invalid input| d_invalid
+  d_each --&gt;|wrong or repeated key| d_wrong_key
   d_each --&gt; d_guard
   g_check__to[&quot;-#gt; Guard: Guard.Check: tool call arrives&quot;]
   click g_check__to &quot;#area-guard&quot;
@@ -753,10 +784,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_denied_continue__from &quot;#area-guard&quot;
   class g_denied_continue__from ext
   g_denied_continue__from --&gt; d_deny_info
-  g_sudo_result__from[&quot;Guard: Password given: allow; else deny, deny and continue, or refuse -#gt;&quot;]
+  g_sudo_result__from[&quot;Guard: Password given: allow; else deny, deny with message, deny and continue, or refuse -#gt;&quot;]
   click g_sudo_result__from &quot;#area-guard&quot;
   class g_sudo_result__from ext
   g_sudo_result__from --&gt;|deny and continue| d_deny_info
+  g_sudo_result__from --&gt;|deny with message| d_deny_steer
   g_denied_steer__from[&quot;Guard: Deny with message: message becomes the tool result -#gt;&quot;]
   click g_denied_steer__from &quot;#area-guard&quot;
   class g_denied_steer__from ext
@@ -809,6 +841,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_deny_skipped --&gt; d_result
   d_steered --&gt; d_result
   d_invalid --&gt; d_result
+  d_wrong_key --&gt; d_result
   d_guard_err --&gt; d_result
   d_refused --&gt; d_result
   d_deny_info --&gt; d_result
@@ -914,6 +947,28 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class hl_question__from ext
   hl_question__from --&gt;|answers| d_result
   hl_question__from --&gt;|deny_stop| d_question_stop
+  ctl_approval__from[&quot;Headless mode: Approval request: write approval_request and wait. A password-only call with GOHOME_SUDO_PASSWORD is allowed without asking -#gt;&quot;]
+  click ctl_approval__from &quot;#area-headless&quot;
+  class ctl_approval__from ext
+  ctl_approval__from --&gt;|caller gone| d_park
+  ctl_question__from[&quot;Headless mode: question tool #40;every mode#41;: write question_request and wait for answers or deny_stop -#gt;&quot;]
+  click ctl_question__from &quot;#area-headless&quot;
+  class ctl_question__from ext
+  ctl_question__from --&gt;|answers| d_result
+  ctl_question__from --&gt;|deny_stop| d_question_stop
+  ctl_question__from --&gt;|caller gone| d_park
+  ctl_gone__from[&quot;Headless mode: Caller gone #40;exit, closed stdin or crash#41;: what runs now? -#gt;&quot;]
+  click ctl_gone__from &quot;#area-headless&quot;
+  class ctl_gone__from ext
+  ctl_gone__from --&gt;|prompt open| d_park
+  ctl_detach__from[&quot;Headless mode: Run active: it goes on without a caller, the session lock says background; the first approval or question parks -#gt;&quot;]
+  click ctl_detach__from &quot;#area-headless&quot;
+  class ctl_detach__from ext
+  ctl_detach__from --&gt;|approval or question| d_park
+  ctl_sigterm__from[&quot;Headless mode: SIGTERM: a prompt open? Park it. A call already parking? Leave the run alone. Else cancel -#gt;&quot;]
+  click ctl_sigterm__from &quot;#area-headless&quot;
+  class ctl_sigterm__from ext
+  ctl_sigterm__from --&gt;|prompt open| d_park
 </pre></section>
 <section id="area-guard"><h2>Guard</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -943,7 +998,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class g_auto_failed hasScreen
   g_classify_cancel[&quot;Cancelled during classifier: guard error&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
   g_sudo[&quot;Allowed sudo command: ask for the password only&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.askSudoPassword&lt;/small&gt;&quot;]
-  g_sudo_result[&quot;Password given: allow; else deny, deny and continue, or refuse&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.askSudoPassword&lt;/small&gt;&quot;]
+  g_sudo_result[&quot;Password given: allow; else deny, deny with message, deny and continue, or refuse&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.askSudoPassword&lt;/small&gt;&quot;]
   g_suggest[&quot;Suggest a whitelist pattern #40;shell#41; or host #40;web_fetch#41;&lt;br/&gt;&lt;small&gt;internal/guard.Suggest&lt;/small&gt;&quot;]
   g_prompt[&quot;Ask the frontend #40;RequestApproval#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   g_once[&quot;Allow once&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
@@ -983,6 +1038,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_deny_steer__to[&quot;-#gt; Tool dispatch: Deny with message: the message is the result, run continues #40;an empty message is a plain deny#41;&quot;]
   click d_deny_steer__to &quot;#area-tool_dispatch&quot;
   class d_deny_steer__to ext
+  g_sudo_result --&gt;|deny with message| d_deny_steer__to
   g_denied_steer --&gt; d_deny_steer__to
   d_denied__to[&quot;-#gt; Tool dispatch: Plain deny: result 'denied by user'; later calls of this message are skipped and the run ends after it&quot;]
   click d_denied__to &quot;#area-tool_dispatch&quot;
@@ -1102,6 +1158,26 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_ask__from --&gt;|allow| g_once
   hl_ask__from --&gt;|deny| g_denied_continue
   hl_ask__from --&gt;|deny_stop| g_denied
+  ctl_approval__to[&quot;-#gt; Headless mode: Approval request: write approval_request and wait. A password-only call with GOHOME_SUDO_PASSWORD is allowed without asking&quot;]
+  click ctl_approval__to &quot;#area-headless&quot;
+  class ctl_approval__to ext
+  g_prompt --&gt;|control| ctl_approval__to
+  g_sudo --&gt;|control| ctl_approval__to
+  ctl_approval__from[&quot;Headless mode: Approval request: write approval_request and wait. A password-only call with GOHOME_SUDO_PASSWORD is allowed without asking -#gt;&quot;]
+  click ctl_approval__from &quot;#area-headless&quot;
+  class ctl_approval__from ext
+  ctl_approval__from --&gt;|password from env| g_sudo_result
+  ctl_answer__from[&quot;Headless mode: approval_response: allow, allow_always, deny, deny_steer or deny_stop. An answer that does not fit is refused and the prompt stays open -#gt;&quot;]
+  click ctl_answer__from &quot;#area-headless&quot;
+  class ctl_answer__from ext
+  ctl_answer__from --&gt;|allow| g_once
+  ctl_rule__from[&quot;Headless mode: allow_always: the pattern sent, else the suggested one. A changed broad pattern needs allow_broad; no rule for config writes, password-only calls or sudo without a suggestion -#gt;&quot;]
+  click ctl_rule__from &quot;#area-headless&quot;
+  class ctl_rule__from ext
+  ctl_rule__from --&gt;|rule accepted| g_always
+  ctl_answer__from --&gt;|deny| g_denied_continue
+  ctl_answer__from --&gt;|deny_steer| g_denied_steer
+  ctl_answer__from --&gt;|deny_stop| g_denied
 </pre></section>
 <section id="area-tui_approval"><h2>TUI approval handling</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -1253,7 +1329,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   b_req --&gt;|deny| b_deny
   b_req --&gt;|auto| b_auto
   b_req --&gt;|yolo| b_yolo
-  g_sudo_result__to[&quot;-#gt; Guard: Password given: allow; else deny, deny and continue, or refuse&quot;]
+  g_sudo_result__to[&quot;-#gt; Guard: Password given: allow; else deny, deny with message, deny and continue, or refuse&quot;]
   click g_sudo_result__to &quot;#area-guard&quot;
   class g_sudo_result__to ext
   b_sudo --&gt;|known| g_sudo_result__to
@@ -1354,6 +1430,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click hl_question__to &quot;#area-headless&quot;
   class hl_question__to ext
   x_question --&gt;|headless| hl_question__to
+  ctl_question__to[&quot;-#gt; Headless mode: question tool #40;every mode#41;: write question_request and wait for answers or deny_stop&quot;]
+  click ctl_question__to &quot;#area-headless&quot;
+  class ctl_question__to ext
+  x_question --&gt;|control| ctl_question__to
 </pre></section>
 <section id="area-subagents"><h2>Subagents</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -1491,7 +1571,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click st_lock__from &quot;#area-startup&quot;
   class st_lock__from ext
   st_lock__from --&gt;|free| ss_load
-  st_split__to[&quot;-#gt; Startup: --prompt set?&quot;]
+  st_split__to[&quot;-#gt; Startup: --control or --prompt set?&quot;]
   click st_split__to &quot;#area-startup&quot;
   class st_split__to ext
   ss_load --&gt; st_split__to
@@ -1552,10 +1632,26 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_image_jsonl[&quot;user_message images field: each file checked and prepared #40;decoded once#41;; a bad one skips the message with a warning&lt;br/&gt;&lt;small&gt;internal/headless.#40;*Frontend#41;.userInput&lt;/small&gt;&quot;]
   hl_parked[&quot;Resumed session is parked at a tool call: refuse before the file is opened for writing; exit 1 #40;open it in the TUI#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.openSaved&lt;/small&gt;&quot;]
   hl_exit[&quot;Exit code: interrupted, error, some calls refused, or ok&lt;br/&gt;&lt;small&gt;cmd/gohome.headlessExitCode&lt;/small&gt;&quot;]
-  st_split__from[&quot;Startup: --prompt set? -#gt;&quot;]
+  ctl_flags[&quot;--control: takes only --cwd, --session, --resume, --model, --auto and --yolo #40;else exit 2#41;; not on Windows #40;exit 1#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.checkControl&lt;/small&gt;&quot;]
+  ctl_in_use[&quot;--control on a session that another gohome holds, also a background one: exit 1, nothing on stdout&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.openSession&lt;/small&gt;&quot;]
+  ctl_run[&quot;Control mode: write the ready line and warnings, then read stdin all the time, also during a run&lt;br/&gt;&lt;small&gt;cmd/gohome.runControl&lt;/small&gt;&quot;]
+  ctl_parked[&quot;Parked session: opened, not refused; a run starts at once. The guard checks the parked call again with the mode and whitelist of this process, so it can run without a request; a question is asked again&lt;br/&gt;&lt;small&gt;internal/control.#40;*Frontend#41;.Start&lt;/small&gt;&quot;]
+  ctl_line[&quot;One reply per input line. user_message and compact only without a run; steer and cancel only with one; a refused line changes nothing&lt;br/&gt;&lt;small&gt;internal/control.#40;*Frontend#41;.decide&lt;/small&gt;&quot;]
+  ctl_approval[&quot;Approval request: write approval_request and wait. A password-only call with GOHOME_SUDO_PASSWORD is allowed without asking&lt;br/&gt;&lt;small&gt;internal/control.#40;*Frontend#41;.RequestApproval&lt;/small&gt;&quot;]
+  ctl_answer[&quot;approval_response: allow, allow_always, deny, deny_steer or deny_stop. An answer that does not fit is refused and the prompt stays open&lt;br/&gt;&lt;small&gt;internal/control.#40;*Frontend#41;.approvalAnswer&lt;/small&gt;&quot;]
+  ctl_rule[&quot;allow_always: the pattern sent, else the suggested one. A changed broad pattern needs allow_broad; no rule for config writes, password-only calls or sudo without a suggestion&lt;br/&gt;&lt;small&gt;internal/control.savedRule&lt;/small&gt;&quot;]
+  ctl_question[&quot;question tool #40;every mode#41;: write question_request and wait for answers or deny_stop&lt;br/&gt;&lt;small&gt;internal/control.#40;*Frontend#41;.AskUser&lt;/small&gt;&quot;]
+  ctl_gone[&quot;Caller gone #40;exit, closed stdin or crash#41;: what runs now?&lt;br/&gt;&lt;small&gt;internal/control.#40;*Frontend#41;.callerGone&lt;/small&gt;&quot;]
+  ctl_detach[&quot;Run active: it goes on without a caller, the session lock says background; the first approval or question parks&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.callerLeft&lt;/small&gt;&quot;]
+  ctl_sigterm[&quot;SIGTERM: a prompt open? Park it. A call already parking? Leave the run alone. Else cancel&lt;br/&gt;&lt;small&gt;internal/control.#40;*Frontend#41;.Terminate&lt;/small&gt;&quot;]
+  ctl_sigint[&quot;SIGINT cancels the run, also at an open prompt. SIGHUP and SIGPIPE are dropped&lt;br/&gt;&lt;small&gt;cmd/gohome.runControl&lt;/small&gt;&quot;]
+  ctl_run_end[&quot;run_end after the session file holds the run: done, cancelled, denied, parked or error; unread steers are returned first&lt;br/&gt;&lt;small&gt;internal/control.#40;*Frontend#41;.RunEnded&lt;/small&gt;&quot;]
+  ctl_exit[&quot;Exit code: 130 after SIGINT, or SIGTERM with no call parked or parking; else 0&lt;br/&gt;&lt;small&gt;cmd/gohome.runControl&lt;/small&gt;&quot;]
+  ctl_session_cmd[&quot;--list-sessions, --show-session, --stop-session, --delete-session: take only --cwd, read no settings, write no log, print and exit&lt;br/&gt;&lt;small&gt;cmd/gohome.runSessionCommand&lt;/small&gt;&quot;]
+  st_split__from[&quot;Startup: --control or --prompt set? -#gt;&quot;]
   click st_split__from &quot;#area-startup&quot;
   class st_split__from ext
-  st_split__from --&gt;|yes: headless| hl_run
+  st_split__from --&gt;|--prompt: headless| hl_run
   hl_run --&gt; hl_mode
   hl_run --&gt;|parked session| hl_parked
   hl_mode --&gt;|yes| hl_jsonl
@@ -1588,7 +1684,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_approval --&gt;|yolo| hl_yolo
   hl_approval --&gt;|auto| hl_auto
   hl_approval --&gt;|ask| hl_ask
-  g_sudo_result__to[&quot;-#gt; Guard: Password given: allow; else deny, deny and continue, or refuse&quot;]
+  g_sudo_result__to[&quot;-#gt; Guard: Password given: allow; else deny, deny with message, deny and continue, or refuse&quot;]
   click g_sudo_result__to &quot;#area-guard&quot;
   class g_sudo_result__to ext
   hl_sudo --&gt;|password from env| g_sudo_result__to
@@ -1627,6 +1723,61 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_question --&gt;|deny_stop| d_question_stop__to
   hl_single --&gt;|run done| hl_exit
   hl_jsonl --&gt;|EOF or exit| hl_exit
+  st_flags__from[&quot;Startup: Parse flags; --version and --config print and exit; an extra argument is a usage error #40;exit 2#41;; --cwd enters the folder first #40;a missing folder exits 2#41; -#gt;&quot;]
+  click st_flags__from &quot;#area-startup&quot;
+  class st_flags__from ext
+  st_flags__from --&gt;|session command| ctl_session_cmd
+  st_flags__from --&gt;|--control| ctl_flags
+  st_settings__to[&quot;-#gt; Startup: Load settings: global, then project on top; check the model to start&quot;]
+  click st_settings__to &quot;#area-startup&quot;
+  class st_settings__to ext
+  ctl_flags --&gt;|ok| st_settings__to
+  st_locked__from[&quot;Startup: Session open in another gohome process, or running in the background and headless: exit with an error that names the session and the pid #40;exit 1#41;, and how to watch a background run, with a hint after --resume; the file is not touched -#gt;&quot;]
+  click st_locked__from &quot;#area-startup&quot;
+  class st_locked__from ext
+  st_locked__from --&gt;|--control| ctl_in_use
+  st_split__from --&gt;|--control| ctl_run
+  ctl_run --&gt;|parked session| ctl_parked
+  r_resume__to[&quot;-#gt; Agent loop: Resume a parked session: take up the last reply at its parked call, with the results saved before it. Nothing is sent to the model first; a cancel is recorded, never cut from the history&quot;]
+  click r_resume__to &quot;#area-agent_loop&quot;
+  class r_resume__to ext
+  ctl_parked --&gt; r_resume__to
+  ctl_run --&gt;|input line| ctl_line
+  ctl_line --&gt;|user_message| r_attach__to
+  ctl_line --&gt;|exit or EOF| ctl_gone
+  g_prompt__from --&gt;|control| ctl_approval
+  g_sudo__from --&gt;|control| ctl_approval
+  ctl_approval --&gt;|password from env| g_sudo_result__to
+  ctl_approval --&gt;|ask| ctl_answer
+  d_park__to[&quot;-#gt; Tool dispatch: Nobody can answer the approval now: save a parked event for this call and end the run. This call and the later ones get no result, so a later process can carry on from here. A cancel at the same time wins: 'skipped: cancelled'&quot;]
+  click d_park__to &quot;#area-tool_dispatch&quot;
+  class d_park__to ext
+  ctl_approval --&gt;|caller gone| d_park__to
+  ctl_answer --&gt;|allow| g_once__to
+  ctl_answer --&gt;|allow_always| ctl_rule
+  g_always__to[&quot;-#gt; Guard: Allow always: save pattern or host to the project whitelist&quot;]
+  click g_always__to &quot;#area-guard&quot;
+  class g_always__to ext
+  ctl_rule --&gt;|rule accepted| g_always__to
+  ctl_answer --&gt;|deny| g_denied_continue__to
+  g_denied_steer__to[&quot;-#gt; Guard: Deny with message: message becomes the tool result&quot;]
+  click g_denied_steer__to &quot;#area-guard&quot;
+  class g_denied_steer__to ext
+  ctl_answer --&gt;|deny_steer| g_denied_steer__to
+  ctl_answer --&gt;|deny_stop| g_denied__to
+  x_question__from --&gt;|control| ctl_question
+  ctl_question --&gt;|answers| d_result__to
+  ctl_question --&gt;|deny_stop| d_question_stop__to
+  ctl_question --&gt;|caller gone| d_park__to
+  ctl_gone --&gt;|no run| ctl_exit
+  ctl_gone --&gt;|prompt open| d_park__to
+  ctl_gone --&gt;|run active| ctl_detach
+  ctl_detach --&gt;|approval or question| d_park__to
+  ctl_detach --&gt;|run ends| ctl_run_end
+  ctl_sigterm --&gt;|prompt open| d_park__to
+  ctl_sigterm --&gt;|parking: left alone; else cancel| ctl_run_end
+  ctl_sigint --&gt;|cancel| ctl_run_end
+  ctl_run_end --&gt;|parked, gone or signal| ctl_exit
 </pre></section>
 <section id="screen-st_repair"><h2>Global file broken, interactive: back up settings.json, then run the wizard in repair mode (Esc exits with the error)</h2>
 <p>Startup · <code>internal/config.Backup</code> · <a href="#area-startup">back to Startup</a></p>

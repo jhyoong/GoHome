@@ -213,6 +213,8 @@ func (g *Guard) askSudoPassword(ctx context.Context, req ApprovalRequest) (Decis
 		return Decision{Allow: true, SudoPassword: dec.SudoPassword}, nil
 	case Refuse:
 		return refusedDecision(dec), nil
+	case DenySteer:
+		return Decision{Allow: false, Reason: "user_denied_steer", SteerMessage: dec.SteerMessage}, nil
 	case DenyContinue:
 		return Decision{Allow: false, Reason: "user_denied_continue", DenyInfo: DenyContinueMsg}, nil
 	}

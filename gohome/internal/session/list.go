@@ -24,7 +24,10 @@ type Listing struct {
 	Title      string    `json:"title"`
 	Depth      int       `json:"depth"`
 	ParentID   string    `json:"parentId"`
-	Live       bool      `json:"live"` // a gohome process holds the session lock; set only by List
+	Live       bool      `json:"live"` // a gohome process holds the session lock; set by List and ListAll
+	CWD        string    `json:"cwd"`
+	Parked     bool      `json:"parked"`             // a hint; set only by ListAll
+	LockMode   LockMode  `json:"lockMode,omitempty"` // only when Live
 }
 
 // List returns the top-level persisted sessions stored under home for the
@@ -34,9 +37,18 @@ type Listing struct {
 func List(home, cwd string) ([]Listing, error) {
 	listings, err := listTop(home, cwd, func(string) bool { return true })
 	for i := range listings {
-		_, listings[i].Live, _ = ReadLock(listings[i].Path)
+		listings[i].setLock()
 	}
 	return listings, err
+}
+
+// setLock sets Live and LockMode from the session lock.
+func (l *Listing) setLock() {
+	info, live, _ := ReadLock(l.Path)
+	l.Live, l.LockMode = live, ""
+	if live {
+		l.LockMode = info.Mode
+	}
 }
 
 // Find returns the file of the top-level session of cwd with the ID id, or
@@ -57,9 +69,19 @@ func Find(home, cwd, id string) (string, error) {
 // listTop returns the top-level sessions of cwd whose ID passes keep, newest
 // first. Live is not set.
 func listTop(home, cwd string, keep func(id string) bool) ([]Listing, error) {
+	return listDirTop(projectDir(home, cwd), keep)
+}
+
+// projectDir is the folder that holds the session files of cwd.
+func projectDir(home, cwd string) string {
+	return filepath.Join(home, "sessions", projectSlug(cwd))
+}
+
+// listDirTop is listTop for the project folder dir.
+func listDirTop(dir string, keep func(id string) bool) ([]Listing, error) {
 	// Child IDs hold "-sub-"; top-level IDs never hold a "-". Skipping them
 	// by name avoids opening every subagent file.
-	all, err := listAll(slog.Default(), home, cwd, func(id string) bool {
+	all, err := listDir(slog.Default(), dir, func(id string) bool {
 		return !strings.Contains(id, "-sub-") && keep(id)
 	})
 	if err != nil {
@@ -127,10 +149,14 @@ func loadChildren(logger *slog.Logger, home, cwd, parentID string, load func(pat
 	return children, nil
 }
 
-// listAll parses the session files under home for cwd whose ID (taken from
-// the file name) passes keep, unsorted. Skipped files are logged to logger.
+// listAll is listDir for the project folder of cwd under home.
 func listAll(logger *slog.Logger, home, cwd string, keep func(id string) bool) ([]Listing, error) {
-	dir := filepath.Join(home, "sessions", projectSlug(cwd))
+	return listDir(logger, projectDir(home, cwd), keep)
+}
+
+// listDir parses the session files in the project folder dir whose ID (taken
+// from the file name) passes keep, unsorted. Skipped files are logged to logger.
+func listDir(logger *slog.Logger, dir string, keep func(id string) bool) ([]Listing, error) {
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
 		return nil, nil
@@ -226,6 +252,7 @@ func listingReader(r io.Reader, path string) (Listing, error) {
 			var ev SessionStart
 			if err := json.Unmarshal(raw, &ev); err == nil {
 				listing.ID = ev.ID
+				listing.CWD = ev.CWD
 				listing.Depth = ev.Depth
 				listing.ParentID = ev.ParentID
 				listing.StartedAt = ev.StartedAt

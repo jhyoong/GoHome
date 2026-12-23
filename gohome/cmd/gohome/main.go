@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -29,9 +30,14 @@ var (
 	showVersion = flag.Bool("version", false, "print version and exit")
 	showConfig  = flag.Bool("config", false, "print merged configuration and exit")
 	showPrompt  = flag.Bool("show-system-prompt", false, "print the final system prompt and exit")
+	_           = flag.Bool("list-sessions", false, "print the sessions of all folders as JSON lines and exit")
+	_           = flag.String("show-session", "", "print the session with this `id` as JSON and exit")
+	_           = flag.String("stop-session", "", "stop the background run of the session with this `id` and exit")
+	_           = flag.String("delete-session", "", "delete the session with this `id` and exit")
 	prompt      = flag.String("prompt", "", "run headless with this prompt; use - for interactive JSONL mode (requires --verbose)")
 	approve     = flag.String("approve", "", "headless approval policy: deny (default), auto, ask or yolo (requires --prompt)")
 	verbose     = flag.Bool("verbose", false, "emit all events as JSON lines (requires --prompt)")
+	controlFlag = flag.Bool("control", false, "run one session for another program, over JSON lines on stdin and stdout (not on Windows)")
 	images      []string // --image values, in order
 	silent      = flag.Bool("silent", false, "do not print notices (retries, compaction) or denied calls to stderr (requires --prompt)")
 )
@@ -44,12 +50,27 @@ func init() {
 }
 
 func main() {
-	// Take the sudo password before anything starts a process. Only the
-	// headless frontend uses it.
+	// Take the sudo password before anything starts a process. Only --prompt
+	// and --control use it.
 	sudoPassword := takeSudoPasswordEnv()
 
 	flag.Parse()
 
+	var set []string
+	flag.Visit(func(f *flag.Flag) { set = append(set, f.Name) })
+	// First, because --control and the session commands refuse the flags that
+	// print and exit too.
+	if *controlFlag {
+		if code, err := checkControl(runtime.GOOS, set); err != nil {
+			fmt.Fprintf(os.Stderr, "gohome: %s\n", err)
+			os.Exit(code)
+		}
+	}
+	command, err := sessionCommand(set)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "gohome: %s\n", err)
+		os.Exit(exitUsage)
+	}
 	// --version needs no folder and no home, so it is answered first.
 	if *showVersion {
 		fmt.Println(versionString(version, buildSettings()))
@@ -79,6 +100,14 @@ func main() {
 		os.Exit(exitError)
 	}
 
+	// Before the settings are read: a session command needs none.
+	if command != "" {
+		// A caller may run these often, so they write no log. Warnings about
+		// skipped files must not reach its stderr either.
+		slog.SetDefault(slog.New(slog.DiscardHandler))
+		os.Exit(runSessionCommand(command, flag.Lookup(command).Value.String(), filepath.Join(userHome, ".gohome"), cwd, os.Stdout, os.Stderr))
+	}
+
 	switch {
 	case *showConfig:
 		os.Exit(printConfig(userHome, cwd))
@@ -99,14 +128,14 @@ func main() {
 
 	home := filepath.Join(userHome, ".gohome")
 	logFile := initLogging(home, *silent, os.Stderr)
-	slog.Info("gohome started", "cwd", cwd, "home", home, "yolo", *yolo, "auto", *auto, "resume", *resume, "session", *sessionID)
+	slog.Info("gohome started", "cwd", cwd, "home", home, "yolo", *yolo, "auto", *auto, "resume", *resume, "session", *sessionID, "control", *controlFlag)
 
 	a, err := newApp(appOptions{
 		userHome:  userHome,
 		cwd:       cwd,
 		modelFlag: *modelFlag,
-		open:      openOptions{resume: *resume, id: *sessionID, silent: *silent},
-		headless:  *prompt != "",
+		open:      openOptions{resume: *resume, id: *sessionID, silent: *silent, control: *controlFlag},
+		headless:  *prompt != "" || *controlFlag,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gohome: %v\n", err)
@@ -114,7 +143,10 @@ func main() {
 	}
 
 	var code int
-	if *prompt != "" {
+	switch {
+	case *controlFlag:
+		code = runControl(a, controlMode(*yolo, *auto), sudoPassword, os.Stdin, os.Stdout, os.Stderr)
+	case *prompt != "":
 		code = runHeadless(headlessRun{
 			app:          a,
 			prompt:       *prompt,
@@ -127,7 +159,7 @@ func main() {
 			stdout:       os.Stdout,
 			stderr:       os.Stderr,
 		})
-	} else {
+	default:
 		if logFile != nil {
 			a.logPath = logFile.Name()
 		}

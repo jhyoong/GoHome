@@ -223,6 +223,21 @@ func TestJSONL_ImagesField(t *testing.T) {
 	}
 }
 
+// A blank text block next to an image is refused by the Anthropic API.
+func TestJSONL_ImageWithBlankText(t *testing.T) {
+	img := writeTestPNG(t, t.TempDir())
+
+	in := `{"type":"user_message","content":" \n","images":["` + filepath.ToSlash(img) + `"]}` + "\n"
+	fe := NewInteractiveFrontend(strings.NewReader(in), &bytes.Buffer{}, Options{})
+	got, err := fe.AwaitUserInput(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Text != "" || len(got.Images) != 1 {
+		t.Errorf("got %+v, want no text and one image", got)
+	}
+}
+
 func TestJSONL_BadImageSkipsMessage(t *testing.T) {
 	dir := t.TempDir()
 	bad := filepath.Join(dir, "notes.txt")

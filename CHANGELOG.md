@@ -4,6 +4,8 @@
 
 ### Added
 
+- **Control mode** -- `gohome --control` runs one session for another program over JSON lines on stdin and stdout: send, steer, cancel, change the approval mode, and answer approvals (also allow always and deny with a message) and questions. When the program goes away, the run goes on and parks at the first approval or question. Linux and macOS. The protocol is in `docs/CONTROL.md` (ADR-032).
+- **Session commands** -- `--list-sessions`, `--show-session`, `--stop-session` and `--delete-session` print or act on saved sessions and exit, without settings or a model (ADR-032).
 - **`question` tool** -- The model can ask you 1 to 4 questions during a run and continue with the answers. Each question is pick one, pick any or text only, and you can always type your own answer. Several questions show as tabs with a review before sending. Subagents can ask too. Available in the TUI and with `--prompt - --approve=ask` (`question_request` and `question_response` lines) (ADR-030).
 
 ### Changed
@@ -14,6 +16,8 @@
 
 - **Prompt hidden by an overlay** -- An approval that arrived while the help or `/tokens` overlay was open was not shown, but its keys worked. The prompt now shows over the overlay, which returns after the answer.
 - **Prompt pushed off a short screen** -- Pending and queued messages above an open approval could push its last lines off the screen. The prompt now gets the lines that are left, and hides what is above it when there are too few.
+- **Prompt could show another command than the one that ran** -- The approval prompt read the exact input key, and the tools ignored its case, so `{"command":"ls","Command":"..."}` showed `ls` and ran the other command. A call with a known key in the wrong case, or given twice, is now refused before the prompt, and the model is told the right key.
+- **Blank text next to an image** -- With `--prompt -`, a message with images and only white space as text put a blank text block in the history, which the Anthropic API is expected to refuse. The block is now left out.
 
 ## v1.0.0-dev5
 

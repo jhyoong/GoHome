@@ -402,6 +402,21 @@ func TestCheck_WhitelistedSudo_AsksPasswordOnly(t *testing.T) {
 	}
 }
 
+// The message must reach the model, also when only the password was asked for.
+func TestCheck_WhitelistedSudo_DenySteer(t *testing.T) {
+	withGOOS(t, "linux")
+	fe := &fakeFrontend{response: ApprovalDecision{Outcome: DenySteer, SteerMessage: "use brew"}}
+	g := newTestGuard(whitelistWith(t, nil, []string{"^sudo apt"}), fe)
+
+	dec, err := g.Check(context.Background(), "sess1", "shell", shellInput("sudo apt update"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dec.Allow || dec.Reason != "user_denied_steer" || dec.SteerMessage != "use brew" {
+		t.Errorf("decision = %+v, want a deny with the message", dec)
+	}
+}
+
 func TestCheck_WhitelistedSudo_DenyBlocks(t *testing.T) {
 	withGOOS(t, "linux")
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}
