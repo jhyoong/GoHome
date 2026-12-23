@@ -296,6 +296,9 @@ func TestAcceptedInputReachesTheAgent(t *testing.T) {
 		{`{"ref":"r","type":"user_message","content":"look","images":[` + quote(picture) + `]}`, func(in agent.UserInput) bool {
 			return in.Text == "look" && len(in.Images) == 1 && in.Images[0].Source() == picture
 		}},
+		{`{"ref":"r","type":"user_message","content":" \n","images":[` + quote(picture) + `]}`, func(in agent.UserInput) bool {
+			return in.Text == "" && len(in.Images) == 1
+		}},
 		{`{"ref":"r","type":"user_message","content":"` + long + `"}`, func(in agent.UserInput) bool { return in.Text == long }},
 		{`{"ref":"r","type":"compact"}`, func(in agent.UserInput) bool { return in.Compact }},
 	} {

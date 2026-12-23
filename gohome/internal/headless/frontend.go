@@ -237,6 +237,9 @@ func (f *Frontend) userInput(msg inputMessage) (agent.UserInput, bool) {
 		f.emitWarning(fmt.Sprintf("user_message skipped: image %v", err))
 		return agent.UserInput{}, false
 	}
+	if len(images) > 0 && strings.TrimSpace(msg.Content) == "" {
+		msg.Content = "" // the Anthropic API refuses a blank text block
+	}
 	return agent.UserInput{Text: msg.Content, Images: images}, true
 }
 

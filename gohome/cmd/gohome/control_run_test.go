@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/image/imagetest"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
@@ -434,6 +435,34 @@ func TestControl_Images(t *testing.T) {
 	p.answer(sseText("a picture"))
 	p.waitRunEnd("done")
 	p.quit()
+}
+
+// TestControl_ImageWithBlankText sends an image with only white space as text.
+// The Anthropic API refuses a blank text block, so none is sent or saved.
+func TestControl_ImageWithBlankText(t *testing.T) {
+	t.Parallel()
+	w := newPTYWorld(t)
+	src := filepath.Join(t.TempDir(), "a.png")
+	imagetest.WritePNG(t, src, 10, 10)
+	p := w.control(t)
+	p.send(map[string]any{"type": "user_message", "content": " \n", "images": []string{src}})
+	body := p.waitRequest(1)
+	p.answer(sseText("a picture"))
+	p.waitRunEnd("done")
+	p.quit()
+	if !strings.Contains(body, "data:image/") {
+		t.Errorf("request 1 has no image: %s", body)
+	}
+	if strings.Contains(body, `" \n"`) {
+		t.Errorf("request 1 holds the blank text: %s", body)
+	}
+	sess, err := session.Load(w.session(t).Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first := sess.History[0].Content; len(first) != 1 || first[0].Kind != common.BlockImage {
+		t.Errorf("first message = %+v, want the image only", first)
+	}
 }
 
 func TestControl_SetMode(t *testing.T) {
