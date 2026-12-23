@@ -220,8 +220,20 @@ func TestFrontend_AwaitUserInputQueuedThenDone(t *testing.T) {
 	wantDone(t, f)
 }
 
+// A message the run did not read before it ended comes next, ahead of the
+// queued ones: it was typed first.
+func TestFrontend_AwaitUserInputSteerThenQueued(t *testing.T) {
+	f := detached(BackgroundPark, "", "one", "two")
+	f.steer <- "unread"
+	wantInput(t, f, "unread")
+	wantInput(t, f, "one")
+	wantInput(t, f, "two")
+	wantDone(t, f)
+}
+
 func TestFrontend_AwaitUserInputDoneAfterPark(t *testing.T) {
 	f := detached(BackgroundPark, "", "one")
+	f.steer <- "unread" // dropped too
 	wantParked(t, f, bgShellReq)
 	wantDone(t, f)
 }

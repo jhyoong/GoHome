@@ -37,8 +37,8 @@ type background struct {
 
 // Detach puts the frontend in background mode: no screen. Nothing more is
 // sent to the program, p decides approvals, an open prompt included, and
-// AwaitUserInput returns queued (the user's queued messages) in order, then
-// ErrBackgroundDone. sudoPassword is the password the user already gave, or
+// AwaitUserInput returns a steer the run did not read, queued (the user's
+// queued messages) in order, then ErrBackgroundDone. sudoPassword is the password the user already gave, or
 // "". Only the first call counts.
 //
 // Detach does not wait for the program, so it can be called from Update.
@@ -112,6 +112,11 @@ func (f *Frontend) nextBackgroundInput(ctx context.Context) (agent.UserInput, er
 	case in := <-f.input:
 		return in, nil
 	default:
+	}
+	// The run ended before it read the steer. Nobody can put it back into the
+	// editor now. It was typed before the queued messages.
+	if text := drainSteer(f.steer); text != "" {
+		return agent.UserInput{Text: text}, nil
 	}
 	if len(f.bg.queued) == 0 {
 		return agent.UserInput{}, ErrBackgroundDone

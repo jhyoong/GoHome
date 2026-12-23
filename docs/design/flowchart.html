@@ -186,7 +186,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class b_req__to ext
   bg_enter --&gt;|approval needed| b_req__to
   bg_enter --&gt; bg_wait
-  b_input__to[&quot;-#gt; User input: Background run, next input: none after a cancel or a park; else a message already being sent, then the queued ones in order, then the input loop ends&quot;]
+  b_input__to[&quot;-#gt; User input: Background run, next input: none after a cancel or a park; else a message already being sent, then a steer the run did not read, then the queued ones in order, then the input loop ends&quot;]
   click b_input__to &quot;#area-user_input&quot;
   class b_input__to ext
   bg_wait --&gt;|next input| b_input__to
@@ -288,7 +288,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_unknown[&quot;Not a known command #40;e.g. /frob#41;: sent to the model as a normal message&lt;br/&gt;&lt;small&gt;internal/tui.isSlashCommand&lt;/small&gt;&quot;]
   click ui_unknown &quot;#screen-ui_unknown&quot;
   class ui_unknown hasScreen
-  b_input[&quot;Background run, next input: none after a cancel or a park; else a message already being sent, then the queued ones in order, then the input loop ends&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.nextBackgroundInput&lt;/small&gt;&quot;]
+  b_input[&quot;Background run, next input: none after a cancel or a park; else a message already being sent, then a steer the run did not read, then the queued ones in order, then the input loop ends&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.nextBackgroundInput&lt;/small&gt;&quot;]
   st_exit__to[&quot;-#gt; Startup: Quit: close the session file; delete it and its lock file if blank #40;kept if another process has it open#41;; release the lock last&quot;]
   click st_exit__to &quot;#area-startup&quot;
   class st_exit__to ext
@@ -575,7 +575,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_after__from --&gt;|plain deny| r_done
   d_after__from --&gt;|loop| r_estimate
   d_after__from --&gt;|steer waiting| r_steer_add
-  b_input__from[&quot;User input: Background run, next input: none after a cancel or a park; else a message already being sent, then the queued ones in order, then the input loop ends -#gt;&quot;]
+  b_input__from[&quot;User input: Background run, next input: none after a cancel or a park; else a message already being sent, then a steer the run did not read, then the queued ones in order, then the input loop ends -#gt;&quot;]
   click b_input__from &quot;#area-user_input&quot;
   class b_input__from ext
   b_input__from --&gt;|message| r_attach

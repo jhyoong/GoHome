@@ -118,7 +118,7 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{ID: "b_deny", Area: "tui_approval", Label: "deny: refuse, as in headless mode", Anchor: "internal/headless.Decide", Covers: []string{"background-policy:deny"}},
 		{ID: "b_auto", Area: "tui_approval", Label: "auto: refuse what the classifier did not allow, with the reason, as in headless mode", Anchor: "internal/headless.Decide", Covers: []string{"background-policy:auto"}},
 		{ID: "b_yolo", Area: "tui_approval", Label: "yolo: allow; config writes and sudo without a known password are refused, as in headless mode", Anchor: "internal/headless.Decide", Covers: []string{"background-policy:yolo"}},
-		{ID: "b_input", Area: "user_input", Label: "Background run, next input: none after a cancel or a park; else a message already being sent, then the queued ones in order, then the input loop ends", Anchor: "internal/tui.(*Frontend).nextBackgroundInput"},
+		{ID: "b_input", Area: "user_input", Label: "Background run, next input: none after a cancel or a park; else a message already being sent, then a steer the run did not read, then the queued ones in order, then the input loop ends", Anchor: "internal/tui.(*Frontend).nextBackgroundInput"},
 	}
 	edges := []fcEdge{
 		{"g_check", "g_denylist", ""},
