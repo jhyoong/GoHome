@@ -24,6 +24,7 @@ type Listing struct {
 	Title      string    `json:"title"`
 	Depth      int       `json:"depth"`
 	ParentID   string    `json:"parentId"`
+	Live       bool      `json:"live"` // a gohome process holds the session lock
 }
 
 // List returns the top-level persisted sessions stored under home for the
@@ -124,6 +125,7 @@ func listAll(home, cwd string, keep func(id string) bool) ([]Listing, error) {
 		if info, err := entry.Info(); err == nil {
 			listing.LastActive = info.ModTime().UTC()
 		}
+		listing.Live = sessionLive(path)
 		listings = append(listings, listing)
 	}
 	return listings, nil
@@ -289,4 +291,11 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return string(runes[:n])
+}
+
+// sessionLive reports whether a gohome process holds the lock of the session
+// at path. A lock that cannot be read counts as live when a holder exists.
+func sessionLive(path string) bool {
+	_, live, _ := ReadLock(path)
+	return live
 }

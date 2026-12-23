@@ -461,3 +461,27 @@ func TestRemoveIfBlank_RemovesImageDir(t *testing.T) {
 		t.Errorf("image folder still exists: %v", err)
 	}
 }
+
+func TestList_MarksLive(t *testing.T) {
+	home, cwd := t.TempDir(), "/proj"
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	held := writeTestJSONL(t, home, cwd, "aaa", t0, "one")
+	writeTestJSONL(t, home, cwd, "bbb", t0.Add(time.Hour), "two")
+	l, err := TryLock(held, LockInfo{PID: 1, Mode: LockForeground})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Release() }()
+	got, err := List(home, cwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d listings", len(got))
+	}
+	for _, g := range got {
+		if want := g.ID == "aaa"; g.Live != want {
+			t.Errorf("%s: Live = %v, want %v", g.ID, g.Live, want)
+		}
+	}
+}
