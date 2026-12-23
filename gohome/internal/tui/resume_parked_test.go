@@ -345,6 +345,8 @@ func TestDetachedModel_IgnoresEverything(t *testing.T) {
 		AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventRunDone, SessionID: "main"}},
 		AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventTokenDelta, TextDelta: "x"}},
 		AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventNotice, Notice: "x"}},
+		tuitest.Text("x"),
+		enterKey,
 		tea.PasteMsg{Content: "pasted"},
 		tea.PasteMsg{},
 		clipboardPasteMsg{},
@@ -381,8 +383,8 @@ func TestBackgroundMenu_NotOverOverlay(t *testing.T) {
 	}
 	// Reached another way, the menu still does not replace the overlay.
 	m.openBackgroundMenu()
-	if menuOpen(m) || len(*calls) != 0 {
-		t.Errorf("menu open %v, calls %v", menuOpen(m), *calls)
+	if m.backgroundMenuOpen() || len(*calls) != 0 {
+		t.Errorf("menu open %v, calls %v", m.backgroundMenuOpen(), *calls)
 	}
 }
 

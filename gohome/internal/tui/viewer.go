@@ -287,20 +287,13 @@ func (m *Model) handleViewerKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	case "q":
 		v.confirm = &viewerConfirm{quit: true}
-	case "ctrl+right", "ctrl+shift+right":
-		m.focusStep(1)
-	case "ctrl+left", "ctrl+shift+left":
-		m.focusStep(-1)
-	case "pgup":
-		m.scrollPage(false)
-	case "pgdown":
-		m.scrollPage(true)
+	case "ctrl+right", "ctrl+shift+right", "ctrl+left", "ctrl+shift+left", "pgup", "pgdown", "ctrl+h":
+		_, cmd := m.handleNormalKey(msg)
+		return cmd
 	case "up", "down", "left":
 		m.handleTimelineKey(msg)
 	case "enter":
 		m.activateSelectedEntry()
-	case "ctrl+h":
-		m.openHelpOverlay()
 	}
 	return nil
 }

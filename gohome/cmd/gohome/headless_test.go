@@ -330,35 +330,38 @@ func parkedSession(t *testing.T, home, cwd string) string {
 		session.Parked{ToolUseID: "t1"})
 }
 
-// Headless mode cannot answer the call a parked session waits at, so it
-// refuses the session before anything is written, and frees the lock.
-func TestHeadless_RefusesParkedSession(t *testing.T) {
-	userHome, cwd := t.TempDir(), t.TempDir()
-	writeGlobalSettings(t, userHome, testSettings)
-	path := parkedSession(t, filepath.Join(userHome, ".gohome"), cwd)
-	before := readText(t, path)
+// Headless mode refuses a session another process has, in either mode, and a
+// parked one, because it cannot answer the call. It does not touch the file
+// and keeps no lock.
+func TestHeadless_RefusesSession(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		lock session.LockMode // of another process, "" for none
+		want string
+	}{
+		{"open in the foreground", session.LockForeground, "open in another gohome"},
+		{"open in the background", session.LockBackground, "open in another gohome"},
+		{"parked", "", "session old1 has a tool call waiting for you; open it in the TUI (gohome --session old1)"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			userHome, cwd := t.TempDir(), t.TempDir()
+			writeGlobalSettings(t, userHome, testSettings)
+			path := parkedSession(t, filepath.Join(userHome, ".gohome"), cwd)
+			if c.lock != "" {
+				holdLock(t, path, c.lock)
+			}
+			before := readText(t, path)
 
-	var stderr bytes.Buffer
-	a, err := newApp(appOptions{userHome: userHome, cwd: cwd, headless: true, open: openOptions{id: "old1", silent: true}})
-	want := "session old1 has a tool call waiting for you; open it in the TUI (gohome --session old1)"
-	if err == nil || err.Error() != want {
-		t.Fatalf("app %v, err = %v, want %q", a, err, want)
+			a, err := newApp(appOptions{userHome: userHome, cwd: cwd, headless: true, open: openOptions{id: "old1", silent: true}})
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("app %v, err = %v, want %q", a, err, c.want)
+			}
+			if readText(t, path) != before {
+				t.Error("the session file was changed")
+			}
+			sessiontest.CheckLive(t, path, c.lock != "")
+		})
 	}
-	if readText(t, path) != before {
-		t.Error("the session file was changed")
-	}
-	sessiontest.CheckLive(t, path, false)
-
-	// The same session opens in the TUI (not headless).
-	tui := &app{home: filepath.Join(userHome, ".gohome"), cwd: cwd, created: &createdFiles{}}
-	if err := tui.openSession(openOptions{id: "old1", silent: true}, &stderr); err != nil {
-		t.Fatalf("openSession without headless: %v", err)
-	}
-	if tui.sess.Parked == nil {
-		t.Error("Parked = nil, want the parked call")
-	}
-	_ = tui.writer.Close()
-	_ = tui.lock.Release()
 }
 
 // TestHeadlessRefusalsExitCode runs the real main with --prompt and checks

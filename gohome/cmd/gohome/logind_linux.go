@@ -3,10 +3,11 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -55,13 +56,8 @@ func logindConfPaths(root string) []string {
 			}
 		}
 	}
-	names := make([]string, 0, len(byName))
-	for n := range byName {
-		names = append(names, n)
-	}
-	sort.Strings(names)
 	paths := []string{main}
-	for _, n := range names {
+	for _, n := range slices.Sorted(maps.Keys(byName)) {
 		paths = append(paths, byName[n])
 	}
 	return paths

@@ -12,7 +12,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	imgpkg "github.com/jhyoong/GoHome/gohome/internal/image"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -129,22 +128,20 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 			if skip != "" {
 				res = errorResult(skip)
 			} else {
-				var denied *DeniedError
-				var park *ParkedError
+				var err error
 				if resume != nil && i == first && resume.ChildID != "" {
-					res, elapsed, park = a.dispatchParkedChild(tctx, sess, block, resume.ChildID)
+					res, elapsed, err = a.dispatchParkedChild(tctx, sess, block, resume.ChildID)
 				} else {
-					res, elapsed, denied, park = a.dispatchTool(tctx, sess, block)
+					res, elapsed, err = a.dispatchTool(tctx, sess, block)
 				}
 				switch {
-				case park != nil && ctx.Err() == nil:
+				case !errors.Is(err, tools.ErrParked):
+					errors.As(err, &firstDenied)
+				case ctx.Err() == nil:
 					parked = true
-					a.park(sess, resultBlocks, park)
-					return park
-				case park != nil: // cancelled while it parked: the cancel wins
+					return a.park(sess, resultBlocks, block.ToolUseID, err)
+				default: // cancelled while it parked: the cancel wins
 					res = errorResult(cancelSkipMsg)
-				case denied != nil:
-					firstDenied = denied
 				}
 			}
 			resultBlocks = append(resultBlocks, a.recordToolResult(sess, block.ToolUseID, res, elapsed))
@@ -251,14 +248,19 @@ func appendResults(sess *session.Session, results []common.Block) {
 	}
 }
 
-// park ends a run at the call named in p. The calls before it have their
-// results; the call and the later ones get none, so ResumeParked can carry on
-// from it.
-func (a *Agent) park(sess *session.Session, results []common.Block, p *ParkedError) {
+// park ends a run at the call id, which stopped with err, and returns the
+// error of the run. The calls before it have their results; the call and the
+// later ones get none, so ResumeParked can carry on from it.
+func (a *Agent) park(sess *session.Session, results []common.Block, id string, err error) error {
 	appendResults(sess, results)
-	ev := session.Parked{ToolUseID: p.ToolUseID, ChildID: p.ChildID}
+	ev := session.Parked{ToolUseID: id}
+	var child *ParkedError
+	if errors.As(err, &child) {
+		ev.ChildID = child.ChildID
+	}
 	a.save(ev)
 	sess.Parked = &ev
+	return &ParkedError{ToolUseID: id, ChildID: ev.ChildID}
 }
 
 // markRunFailed appends and persists an assistant message saying the run
@@ -500,28 +502,27 @@ func (a *Agent) deliverSteer(sess *session.Session, text string) {
 // dispatchTool runs guard.Check, persists an Approval event, and either
 // executes the tool or synthesises a denial result.
 //
-// It returns (result, elapsed, denied, parked). denied is non-nil only for
-// plain denials (not steer or deny-and-continue) and for a tool that returns
-// tools.ErrStopRun (a dismissed question), signalling that Run should
-// skip the remaining calls of the message and return it. A refused call
-// emits EventToolRefused and lets the run continue. parked is non-nil when the
-// call, or a call of its subagent, waits for the user: there is no result then,
-// and Run ends.
+// Two errors end the run; the result covers any other one. A *DeniedError is
+// for plain denials (not steer or deny-and-continue) and for a tool that
+// returns tools.ErrStopRun (a dismissed question): Run skips the remaining
+// calls of the message and returns it. A refused call emits EventToolRefused
+// and lets the run continue. tools.ErrParked means that the call, or a call of
+// its subagent, waits for the user: there is no result then.
 func (a *Agent) dispatchTool(
 	ctx context.Context,
 	sess *session.Session,
 	block common.Block,
-) (res tools.Result, elapsed time.Duration, denied *DeniedError, parked *ParkedError) {
+) (tools.Result, time.Duration, error) {
 	input := json.RawMessage(block.InputJSON)
 
 	ctx = tools.WithSessionID(tools.WithToolUseID(ctx, block.ToolUseID), sess.ID)
 
 	dec, err := a.Guard.Check(ctx, sess.ID, block.ToolName, input)
-	if errors.Is(err, guard.ErrParked) {
-		return tools.Result{}, 0, nil, &ParkedError{ToolUseID: block.ToolUseID}
+	if errors.Is(err, tools.ErrParked) {
+		return tools.Result{}, 0, err
 	}
 	if err != nil {
-		return errorResult(fmt.Sprintf("guard error: %v", err)), 0, nil, nil
+		return errorResult(fmt.Sprintf("guard error: %v", err)), 0, nil
 	}
 
 	a.save(session.Approval{
@@ -542,18 +543,18 @@ func (a *Agent) dispatchTool(
 			})
 		}
 		if dec.DenyInfo != "" {
-			return errorResult(dec.DenyInfo), 0, nil, nil
+			return errorResult(dec.DenyInfo), 0, nil
 		}
 		if dec.SteerMessage != "" {
 			a.mark.blocked = true // the user's message reaches the model
-			return errorResult(dec.SteerMessage), 0, nil, nil
+			return errorResult(dec.SteerMessage), 0, nil
 		}
-		return errorResult("Tool call denied by user."), 0, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}, nil
+		return errorResult("Tool call denied by user."), 0, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
 	}
 
 	tool, ok := a.Tools.Get(block.ToolName)
 	if !ok {
-		return errorResult(fmt.Sprintf("unknown tool: %s", block.ToolName)), 0, nil, nil
+		return errorResult(fmt.Sprintf("unknown tool: %s", block.ToolName)), 0, nil
 	}
 
 	if dec.SudoPassword != "" {
@@ -561,22 +562,16 @@ func (a *Agent) dispatchTool(
 	}
 
 	a.mark.blocked = true
-	stopped := false
-	res, elapsed, parked = a.executeCall(sess, block, func() (tools.Result, error) {
-		res, err := tool.Execute(ctx, input)
-		stopped = errors.Is(err, tools.ErrStopRun)
-		return res, err
-	})
-	if stopped {
-		denied = &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
+	res, elapsed, err := a.executeCall(sess, block, func() (tools.Result, error) { return tool.Execute(ctx, input) })
+	if errors.Is(err, tools.ErrStopRun) {
+		err = &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
 	}
-	return res, elapsed, denied, parked
+	return res, elapsed, err
 }
 
 // executeCall runs execute for the allowed call block, tells the frontend that
-// it started, and times it. parked is non-nil when the call, or a call of its
-// subagent, waits for the user: there is no result then.
-func (a *Agent) executeCall(sess *session.Session, block common.Block, execute func() (tools.Result, error)) (res tools.Result, elapsed time.Duration, parked *ParkedError) {
+// it started, and times it. The error is the one of execute.
+func (a *Agent) executeCall(sess *session.Session, block common.Block, execute func() (tools.Result, error)) (tools.Result, time.Duration, error) {
 	a.emit(sess.ID, Event{
 		Kind:       EventToolStarted,
 		ToolCallID: block.ToolUseID,
@@ -586,18 +581,11 @@ func (a *Agent) executeCall(sess *session.Session, block common.Block, execute f
 
 	start := time.Now()
 	res, err := safeExecute(block.ToolName, execute)
-	elapsed = time.Since(start)
-	var child *ParkedError
-	if errors.As(err, &child) {
-		return tools.Result{}, elapsed, &ParkedError{ToolUseID: block.ToolUseID, ChildID: child.ChildID}
-	}
-	if errors.Is(err, tools.ErrParked) {
-		return tools.Result{}, elapsed, &ParkedError{ToolUseID: block.ToolUseID}
-	}
-	if err != nil {
+	elapsed := time.Since(start)
+	if err != nil && !errors.Is(err, tools.ErrParked) {
 		slog.Debug("tool execution error", "tool", block.ToolName, "err", err)
 	}
-	return res, elapsed, nil
+	return res, elapsed, err
 }
 
 // errorResult returns an error result holding content.

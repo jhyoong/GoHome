@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"strings"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
@@ -47,54 +45,35 @@ func checkBackground(t *testing.T, path string, fe *tui.Frontend, want tui.Backg
 	}
 }
 
-func TestEnterBackground_ParkUnderYoloIsYolo(t *testing.T) {
-	g, lock, path, fe := backgroundParts(t)
-	g.SetYolo(true)
-	p, err := enterBackground(g, lock, fe, tui.BackgroundPark, nil, "")
-	if err != nil || p != tui.BackgroundYolo {
-		t.Fatalf("enterBackground = %q, %v; want yolo", p, err)
-	}
-	checkBackground(t, path, fe, tui.BackgroundYolo)
-	if !g.Yolo() {
-		t.Error("yolo is off")
-	}
-}
-
+// Park under yolo mode is yolo. Auto mode stays on under park: the classifier
+// still runs, and only what it does not allow parks.
 func TestEnterBackground_SetsGuardAndLock(t *testing.T) {
 	for _, c := range []struct {
-		p                  tui.BackgroundPolicy
+		name               string
+		yolo, auto         bool // before
+		p, want            tui.BackgroundPolicy
 		wantAuto, wantYolo bool
 	}{
-		{tui.BackgroundPark, false, false},
-		{tui.BackgroundDeny, false, false},
-		{tui.BackgroundAuto, true, false},
-		{tui.BackgroundYolo, false, true},
+		{"park", false, false, tui.BackgroundPark, tui.BackgroundPark, false, false},
+		{"park under yolo", true, false, tui.BackgroundPark, tui.BackgroundYolo, false, true},
+		{"park under auto", false, true, tui.BackgroundPark, tui.BackgroundPark, true, false},
+		{"deny", false, false, tui.BackgroundDeny, tui.BackgroundDeny, false, false},
+		{"auto", false, false, tui.BackgroundAuto, tui.BackgroundAuto, true, false},
+		{"yolo", false, false, tui.BackgroundYolo, tui.BackgroundYolo, false, true},
 	} {
-		t.Run(string(c.p), func(t *testing.T) {
+		t.Run(c.name, func(t *testing.T) {
 			g, lock, path, fe := backgroundParts(t)
+			g.SetYolo(c.yolo)
+			g.SetAuto(c.auto)
 			p, err := enterBackground(g, lock, fe, c.p, nil, "")
-			if err != nil || p != c.p {
-				t.Fatalf("enterBackground = %q, %v", p, err)
+			if err != nil || p != c.want {
+				t.Fatalf("enterBackground = %q, %v; want %q", p, err, c.want)
 			}
-			checkBackground(t, path, fe, c.p)
+			checkBackground(t, path, fe, c.want)
 			if g.Auto() != c.wantAuto || g.Yolo() != c.wantYolo {
 				t.Errorf("auto %v, yolo %v; want %v, %v", g.Auto(), g.Yolo(), c.wantAuto, c.wantYolo)
 			}
 		})
-	}
-}
-
-// Auto mode stays on under park: the classifier still runs, and only what it
-// does not allow parks.
-func TestEnterBackground_ParkKeepsAuto(t *testing.T) {
-	g, lock, path, fe := backgroundParts(t)
-	g.SetAuto(true)
-	if _, err := enterBackground(g, lock, fe, tui.BackgroundPark, nil, ""); err != nil {
-		t.Fatal(err)
-	}
-	checkBackground(t, path, fe, tui.BackgroundPark)
-	if !g.Auto() {
-		t.Error("auto is off")
 	}
 }
 
@@ -216,56 +195,5 @@ Watch or take over from another terminal with: gohome --session 7f3a91`
 	}
 	if got := detachMessage(48213, tui.BackgroundPark, "7f3a91", ""); got != text {
 		t.Errorf("message without a log file =\n%s", got)
-	}
-}
-
-// A parked session file makes the Model send one ResumeParked input at
-// startup, and no user message.
-func TestShowResumed_ParkedSession(t *testing.T) {
-	for _, parked := range []bool{true, false} {
-		userHome, cwd := t.TempDir(), t.TempDir()
-		writeGlobalSettings(t, userHome, testSettings)
-		home := filepath.Join(userHome, ".gohome")
-		if parked {
-			parkedSession(t, home, cwd)
-		} else {
-			savedSession(t, home, cwd)
-		}
-		a, err := newApp(appOptions{userHome: userHome, cwd: cwd, open: openOptions{id: "old1", silent: true}})
-		if err != nil {
-			t.Fatalf("newApp: %v", err)
-		}
-		fe := tui.NewFrontend()
-		m := tui.New(fe, a.sess.ID)
-		m.ShowResumed(a.sess, nil)
-		if cmd := m.Init(); cmd != nil {
-			msg := cmd()
-			if batch, ok := msg.(tea.BatchMsg); ok {
-				for _, c := range batch {
-					go c()
-				}
-			}
-		}
-		var got []agent.UserInput
-		for {
-			wait := 100 * time.Millisecond
-			if parked && len(got) == 0 {
-				wait = 5 * time.Second
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), wait)
-			in, err := fe.AwaitUserInput(ctx)
-			cancel()
-			if err != nil {
-				break
-			}
-			got = append(got, in)
-		}
-		switch {
-		case parked && (len(got) != 1 || !got[0].ResumeParked || got[0].Text != ""):
-			t.Errorf("parked session: inputs = %+v, want one ResumeParked", got)
-		case !parked && len(got) != 0:
-			t.Errorf("session that is not parked: inputs = %+v, want none", got)
-		}
-		a.finish("exit", &strings.Builder{})
 	}
 }

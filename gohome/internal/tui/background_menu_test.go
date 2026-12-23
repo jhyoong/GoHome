@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
@@ -68,10 +69,6 @@ func isQuit(cmd tea.Cmd) bool {
 	return ok
 }
 
-func menuOpen(m *Model) bool {
-	return m.backgroundMenuOpen()
-}
-
 func TestBackgroundMenu_CtrlZIdleShowsStatus(t *testing.T) {
 	m := New(nil, "")
 	m.SetSlashCallbacks(SlashCallbacks{Background: func(BackgroundPolicy, []agent.UserInput) error {
@@ -79,8 +76,8 @@ func TestBackgroundMenu_CtrlZIdleShowsStatus(t *testing.T) {
 		return nil
 	}})
 	m.Update(ctrlZ)
-	if menuOpen(m) || m.statusMsg != nothingRunningMsg {
-		t.Errorf("open=%v status=%q", menuOpen(m), m.statusMsg)
+	if m.backgroundMenuOpen() || m.statusMsg != nothingRunningMsg {
+		t.Errorf("open=%v status=%q", m.backgroundMenuOpen(), m.statusMsg)
 	}
 	if !strings.Contains(nothingRunningMsg, "gohome --resume") {
 		t.Error("status text changed")
@@ -98,7 +95,7 @@ func TestBackgroundMenu_NotConfigured(t *testing.T) {
 func TestBackgroundMenu_SlashOpensMenu(t *testing.T) {
 	m, _ := menuModel(t, nil)
 	m.handleSlashCommand("/background")
-	if !menuOpen(m) {
+	if !m.backgroundMenuOpen() {
 		t.Fatal("menu not open")
 	}
 	out := StripAnsi(m.View().Content)
@@ -112,8 +109,8 @@ func TestBackgroundMenu_ChoicesCallCallback(t *testing.T) {
 		m, calls := menuModel(t, nil)
 		m.Update(ctrlZ)
 		cmd := update(m, tuitest.Text(key))
-		if len(*calls) != 1 || (*calls)[0].policy != want {
-			t.Errorf("key %s: calls = %v, want %s", key, *calls, want)
+		if len(*calls) != 1 || (*calls)[0].policy != want || len((*calls)[0].queued) != 0 {
+			t.Errorf("key %s: calls = %v, want %s without a message", key, *calls, want)
 		}
 		if !isQuit(cmd) {
 			t.Errorf("key %s: the TUI did not quit", key)
@@ -138,7 +135,7 @@ func TestBackgroundMenu_DenyGreyedWhenYoloOrAuto(t *testing.T) {
 		set(m)
 		m.Update(ctrlZ)
 		m.Update(tuitest.Text("2"))
-		if len(*calls) != 0 || !menuOpen(m) {
+		if len(*calls) != 0 || !m.backgroundMenuOpen() {
 			t.Fatalf("key 2 chose the deny row: calls=%v", *calls)
 		}
 		// Down skips row 2.
@@ -149,17 +146,6 @@ func TestBackgroundMenu_DenyGreyedWhenYoloOrAuto(t *testing.T) {
 		m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
 		if got := m.activeModal.(*BackgroundMenu).selected; got != 0 {
 			t.Errorf("selected = %d, want 0", got)
-		}
-	}
-}
-
-func TestBackgroundMenu_EscAndFiveClose(t *testing.T) {
-	for _, key := range []tea.Msg{tea.KeyPressMsg{Code: tea.KeyEscape}, tuitest.Text("5")} {
-		m, calls := menuModel(t, nil)
-		m.Update(ctrlZ)
-		m.Update(key)
-		if menuOpen(m) || len(*calls) != 0 {
-			t.Errorf("open=%v calls=%v", menuOpen(m), *calls)
 		}
 	}
 }
@@ -211,49 +197,8 @@ func TestBackgroundMenu_PassesQueued(t *testing.T) {
 	if len(q) != 1 || q[0].Text != "first\nsecond" {
 		t.Errorf("queued = %v, want one joined message", q)
 	}
-}
-
-func TestBackgroundMenu_NothingQueued(t *testing.T) {
-	m, calls := menuModel(t, nil)
-	m.Update(ctrlZ)
-	m.Update(tuitest.Text("1"))
-	if len(*calls) != 1 || len((*calls)[0].queued) != 0 {
-		t.Errorf("calls = %v, want one without a message", *calls)
-	}
-}
-
-func TestBackgroundMenu_RunDoneAfterDetachSendsNothing(t *testing.T) {
-	m, _ := menuModel(t, nil)
-	m.pendingMessages = []string{"first", "second"}
-	m.Update(ctrlZ)
-	m.Update(tuitest.Text("1"))
 	if len(m.pendingMessages) != 0 {
 		t.Errorf("pendingMessages = %v", m.pendingMessages)
-	}
-	before := len(m.sessions["main"].Timeline)
-	cmd := update(m, AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventRunDone, SessionID: "main"}})
-	runCmd(cmd)
-	time.Sleep(50 * time.Millisecond)
-	select {
-	case in := <-m.inputCh:
-		t.Errorf("input sent: %q", in.Text)
-	default:
-	}
-	if got := len(m.sessions["main"].Timeline); got != before {
-		t.Errorf("timeline grew from %d to %d", before, got)
-	}
-}
-
-func TestBackgroundMenu_KeysIgnoredAfterDetach(t *testing.T) {
-	m, _ := menuModel(t, nil)
-	m.Update(ctrlZ)
-	m.Update(tuitest.Text("1"))
-	typeRunes(m, "x")
-	if m.editor.Value() != "" {
-		t.Errorf("editor = %q", m.editor.Value())
-	}
-	if cmd := update(m, tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil {
-		t.Error("Enter after detach returned a command")
 	}
 }
 
@@ -265,19 +210,9 @@ func TestBackgroundMenu_RunEndsWhileOpen(t *testing.T) {
 		t.Fatal("run still active")
 	}
 	cmd := update(m, tuitest.Text("1"))
-	if len(*calls) != 0 || isQuit(cmd) || menuOpen(m) || m.statusMsg != nothingRunningMsg {
-		t.Errorf("calls=%v quit=%v open=%v status=%q", *calls, isQuit(cmd), menuOpen(m), m.statusMsg)
+	if len(*calls) != 0 || isQuit(cmd) || m.backgroundMenuOpen() || m.statusMsg != nothingRunningMsg {
+		t.Errorf("calls=%v quit=%v open=%v status=%q", *calls, isQuit(cmd), m.backgroundMenuOpen(), m.statusMsg)
 	}
-}
-
-func TestBackgroundMenu_NotOverApproval(t *testing.T) {
-	m, _ := menuModel(t, nil)
-	reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
-	m.Update(ctrlZ)
-	if menuOpen(m) {
-		t.Error("menu opened over an approval prompt")
-	}
-	requireNoReply(t, reply)
 }
 
 // menuClock gives m a clock that the test moves.
@@ -302,7 +237,7 @@ func TestBackgroundMenu_ApprovalArrivesWhileOpen(t *testing.T) {
 	} {
 		m, calls := menuModel(t, nil)
 		m.Update(ctrlZ)
-		reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
+		reply := sendReq(m, bgShellReq)
 
 		out := StripAnsi(m.View().Content)
 		if !strings.Contains(out, "Send this session") || strings.Contains(out, "Allow once") {
@@ -339,12 +274,12 @@ func TestBackgroundMenu_HeldPromptShownAfterClose(t *testing.T) {
 			m, _ := menuModel(t, c.err)
 			now := menuClock(m)
 			m.Update(ctrlZ)
-			reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
+			reply := sendReq(m, bgShellReq)
 			for _, k := range c.keys {
 				m.Update(k)
 			}
-			if menuOpen(m) || m.detached || m.activeApproval == nil {
-				t.Fatalf("menu %v, detached %v, prompt %v; want the prompt only", menuOpen(m), m.detached, m.activeApproval != nil)
+			if m.backgroundMenuOpen() || m.detached || m.activeApproval == nil {
+				t.Fatalf("menu %v, detached %v, prompt %v; want the prompt only", m.backgroundMenuOpen(), m.detached, m.activeApproval != nil)
 			}
 			if out := StripAnsi(m.View().Content); !strings.Contains(out, "Allow once") {
 				t.Errorf("the prompt is not on the screen:\n%s", out)
@@ -376,7 +311,7 @@ func TestBackgroundMenu_PromptJustAfterClose(t *testing.T) {
 		m.Update(ctrlZ)
 		m.Update(key)
 		*now = now.Add(400 * time.Millisecond)
-		reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
+		reply := sendReq(m, bgShellReq)
 		*now = now.Add(599 * time.Millisecond)
 		m.Update(key)
 		m.Update(tuitest.Text("1"))
@@ -387,7 +322,7 @@ func TestBackgroundMenu_PromptJustAfterClose(t *testing.T) {
 			t.Errorf("outcome = %v", d.Outcome)
 		}
 		// The next prompt takes keys at once.
-		reply = sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
+		reply = sendReq(m, bgShellReq)
 		m.Update(tuitest.Text("1"))
 		requireReply(t, reply)
 	}
@@ -402,8 +337,8 @@ func TestBackgroundMenu_CtrlZAtAPromptGuardsIt(t *testing.T) {
 		reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make", SuggestedPattern: "make"})
 		m.Update(ctrlZ)
 		m.Update(key)
-		if menuOpen(m) || len(*calls) != 0 {
-			t.Fatalf("menu open %v, calls %v", menuOpen(m), *calls)
+		if m.backgroundMenuOpen() || len(*calls) != 0 {
+			t.Fatalf("menu open %v, calls %v", m.backgroundMenuOpen(), *calls)
 		}
 		requireNoReply(t, reply)
 		*now = now.Add(time.Second)
@@ -449,8 +384,8 @@ func TestBackgroundMenu_CtrlCWithHeldPrompts(t *testing.T) {
 			t.Errorf("outcome = %v, want deny", d.Outcome)
 		}
 	}
-	if cancels != 1 || menuOpen(m) || m.activeApproval != nil {
-		t.Errorf("cancels %d, menu %v, prompt %v; want the run cancelled and the editor", cancels, menuOpen(m), m.activeApproval != nil)
+	if cancels != 1 || m.backgroundMenuOpen() || m.activeApproval != nil {
+		t.Errorf("cancels %d, menu %v, prompt %v; want the run cancelled and the editor", cancels, m.backgroundMenuOpen(), m.activeApproval != nil)
 	}
 
 	// A request that was on its way when the run was cancelled. Nobody waits
@@ -471,15 +406,15 @@ func TestBackgroundMenu_RunEndsWithHeldPrompt(t *testing.T) {
 	m, calls := menuModel(t, nil)
 	m.pendingMessages = []string{"next"}
 	m.Update(ctrlZ)
-	reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
+	reply := sendReq(m, bgShellReq)
 	runDone(m) // sends "next", so another run is active
 	if d := requireReply(t, reply); d.Outcome != guard.Deny {
 		t.Errorf("outcome = %v, want deny", d.Outcome)
 	}
-	if !menuOpen(m) || !m.runActive() {
-		t.Fatalf("menu %v, run %v; want the menu over the next run", menuOpen(m), m.runActive())
+	if !m.backgroundMenuOpen() || !m.runActive() {
+		t.Fatalf("menu %v, run %v; want the menu over the next run", m.backgroundMenuOpen(), m.runActive())
 	}
-	reply = sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
+	reply = sendReq(m, bgShellReq)
 	m.Update(tuitest.Text("1"))
 	requireNoReply(t, reply)
 	if len(*calls) != 1 {
@@ -493,7 +428,7 @@ func TestBackgroundMenu_PendingApprovalNotAnsweredOnDetach(t *testing.T) {
 	m, _ := menuModel(t, nil)
 	m.settings.CacheSudoPassword = true
 	m.Update(ctrlZ)
-	shell := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"})
+	shell := sendReq(m, bgShellReq)
 	sudo := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "sudo make", NeedsSudoPassword: true, PasswordOnly: true})
 	m.sudoPasswordCache = "pw"
 	m.Update(tuitest.Text("1"))
@@ -515,7 +450,7 @@ func TestBackgroundMenu_HeldRequestEnds(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(cancel)
 		reply, done := make(chan guard.ApprovalDecision, 1), make(chan result, 1)
-		req := guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "make"}
+		req := bgShellReq
 		m.Update(ctrlZ)
 		m.Update(ApprovalReqMsg{Req: req, Reply: reply})
 		go func() {
@@ -538,7 +473,7 @@ func TestBackgroundMenu_HeldRequestEnds(t *testing.T) {
 		outcome guard.ApprovalOutcome
 		err     error
 	}{
-		"1": {"", guard.ErrParked},
+		"1": {"", tools.ErrParked},
 		"2": {guard.Refuse, nil},
 		"3": {guard.Refuse, nil},
 		"4": {guard.AllowOnce, nil},

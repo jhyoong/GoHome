@@ -8,7 +8,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
@@ -52,7 +51,7 @@ func TestFrontend_DetachDecidesQuestions(t *testing.T) {
 			t.Run(name+", "+string(p), func(t *testing.T) {
 				f, ans, err := ask(t, p)
 				if p == BackgroundPark {
-					if !errors.Is(err, guard.ErrParked) || !f.bg.parked {
+					if !errors.Is(err, tools.ErrParked) || !f.bg.parked {
 						t.Errorf("err = %v, parked %v; want it parked", err, f.bg.parked)
 					}
 					return
@@ -86,8 +85,8 @@ func TestBackgroundMenu_QuestionArrivesWhileOpen(t *testing.T) {
 		t.Errorf("want the menu and the waiting line:\n%s", out)
 	}
 	m.Update(escKey)
-	if menuOpen(m) || m.activeQuestion == nil {
-		t.Fatalf("menu %v, question %v; want the question only", menuOpen(m), m.activeQuestion != nil)
+	if m.backgroundMenuOpen() || m.activeQuestion == nil {
+		t.Fatalf("menu %v, question %v; want the question only", m.backgroundMenuOpen(), m.activeQuestion != nil)
 	}
 	for _, k := range []tea.KeyPressMsg{escKey, tuitest.Text("1"), enterKey} {
 		m.Update(k)
@@ -125,8 +124,8 @@ func TestBackgroundMenu_CtrlZAtAQuestionGuardsIt(t *testing.T) {
 	reply := sendQuestion(m, "main", qDatabase)
 	m.Update(ctrlZ)
 	m.Update(tuitest.Text("1"))
-	if menuOpen(m) || len(reply) != 0 {
-		t.Fatalf("menu %v, replies %d; want the question unanswered", menuOpen(m), len(reply))
+	if m.backgroundMenuOpen() || len(reply) != 0 {
+		t.Fatalf("menu %v, replies %d; want the question unanswered", m.backgroundMenuOpen(), len(reply))
 	}
 	*now = now.Add(time.Second)
 	m.Update(tuitest.Text("1"))

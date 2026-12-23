@@ -187,32 +187,21 @@ func (m *Model) slashResume(args []string) {
 	sb := NewSessionBrowser(listings)
 	sb.SetOnSelect(func(l session.Listing) {
 		m.activeModal = nil
-		id := l.ID
-		var (
-			loaded   *session.Session
-			children []*session.Session
-		)
-		if m.slashCB.ResumeSession != nil {
-			var err error
-			loaded, children, err = m.slashCB.ResumeSession(l)
-			if err != nil {
-				m.statusMsg = fmt.Sprintf("/resume: %v", err)
-				return
-			}
+		if m.slashCB.ResumeSession == nil {
+			m.statusMsg = "/resume: not configured"
+			return
 		}
-		if loaded != nil {
-			id = loaded.ID
+		loaded, children, err := m.slashCB.ResumeSession(l)
+		if err != nil {
+			m.statusMsg = fmt.Sprintf("/resume: %v", err)
+			return
 		}
 		// Drop the old views first. ShowResumed then adds the loaded
 		// children to the one kept view.
-		m.dropOtherSessions(id)
-		if loaded != nil {
-			// A parked run starts when the key that closed the browser is done.
-			m.ShowResumed(loaded, children)
-		} else {
-			m.LoadResumedSession(id, nil, nil)
-		}
-		m.statusMsg = "Resumed: " + id
+		m.dropOtherSessions(loaded.ID)
+		// A parked run starts when the key that closed the browser is done.
+		m.ShowResumed(loaded, children)
+		m.statusMsg = "Resumed: " + loaded.ID
 	})
 	sb.SetOnCancel(func() {
 		m.activeModal = nil

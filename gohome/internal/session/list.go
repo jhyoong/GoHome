@@ -34,7 +34,7 @@ type Listing struct {
 func List(home, cwd string) ([]Listing, error) {
 	listings, err := listTop(home, cwd, func(string) bool { return true })
 	for i := range listings {
-		listings[i].Live = sessionLive(listings[i].Path)
+		_, listings[i].Live, _ = ReadLock(listings[i].Path)
 	}
 	return listings, err
 }
@@ -365,19 +365,4 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return string(runes[:n])
-}
-
-// sessionLive reports whether a gohome process holds the lock of the session
-// at path. It is ReadLock without reading the text of the lock file.
-func sessionLive(path string) bool {
-	f, err := os.Open(LockPath(path))
-	if err != nil {
-		return false
-	}
-	defer func() { _ = f.Close() }()
-	if err := tryLockFile(f, false); err != nil {
-		return errors.Is(err, ErrLocked)
-	}
-	_ = unlockFile(f)
-	return false
 }

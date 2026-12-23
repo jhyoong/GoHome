@@ -37,15 +37,6 @@ func (m *Model) handleApprovalReq(msg ApprovalReqMsg) {
 // It returns a Cmd (may be nil).
 func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 	ap := m.activeApproval
-	if msg.String() == "ctrl+z" {
-		// The menu does not open over a prompt. The user may not have seen the
-		// prompt yet, so the next key can be meant for the menu.
-		m.guardPrompts()
-		return nil
-	}
-	if m.promptsDeaf() {
-		return nil
-	}
 	if ap.sudoStage {
 		return m.handleSudoPasswordKey(msg)
 	}

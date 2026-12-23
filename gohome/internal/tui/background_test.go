@@ -14,6 +14,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 var (
@@ -69,7 +70,7 @@ func wantDecision(t *testing.T, f *Frontend, req guard.ApprovalRequest, outcome 
 func wantParked(t *testing.T, f *Frontend, req guard.ApprovalRequest) {
 	t.Helper()
 	dec, err := f.RequestApproval(context.Background(), req)
-	if !errors.Is(err, guard.ErrParked) || dec != (guard.ApprovalDecision{}) {
+	if !errors.Is(err, tools.ErrParked) || dec != (guard.ApprovalDecision{}) {
 		t.Errorf("RequestApproval(%+v) = %+v, %v; want ErrParked", req, dec, err)
 	}
 }
@@ -79,7 +80,7 @@ func TestFrontend_Background(t *testing.T) {
 	if p, ok := f.Background(); ok || p != "" {
 		t.Errorf("before Detach: Background = %q, %v", p, ok)
 	}
-	if _, err := f.RequestApproval(context.Background(), bgShellReq); err == nil || errors.Is(err, guard.ErrParked) {
+	if _, err := f.RequestApproval(context.Background(), bgShellReq); err == nil || errors.Is(err, tools.ErrParked) {
 		t.Errorf("no program and not detached: err = %v, want the no-program error", err)
 	}
 	f.Detach(BackgroundAuto, nil, "")
@@ -174,7 +175,7 @@ func TestFrontend_DetachParksPendingApproval(t *testing.T) {
 	f.Detach(BackgroundPark, nil, "")
 	select {
 	case err := <-errc:
-		if !errors.Is(err, guard.ErrParked) {
+		if !errors.Is(err, tools.ErrParked) {
 			t.Errorf("err = %v, want ErrParked", err)
 		}
 	case <-time.After(time.Second):
@@ -471,7 +472,7 @@ func TestFrontend_DetachWhileInUse(t *testing.T) {
 		})
 	}
 	run(func() {
-		if _, err := f.RequestApproval(context.Background(), bgShellReq); !errors.Is(err, guard.ErrParked) {
+		if _, err := f.RequestApproval(context.Background(), bgShellReq); !errors.Is(err, tools.ErrParked) {
 			t.Errorf("RequestApproval err = %v, want ErrParked", err)
 		}
 	})

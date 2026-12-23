@@ -87,7 +87,7 @@ func (f *Frontend) decideBackground(req guard.ApprovalRequest) (guard.ApprovalDe
 		return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: pw}, nil
 	}
 	f.bg.parked = true
-	return guard.ApprovalDecision{}, guard.ErrParked
+	return guard.ApprovalDecision{}, tools.ErrParked
 }
 
 // decideQuestion settles a question in background mode: park waits for the user

@@ -13,8 +13,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-var ctrlC = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
-
 // sendQuestion shows qs as a question call of session sid.
 func sendQuestion(m *Model, sid string, qs ...tools.Question) chan QuestionReply {
 	ch := make(chan QuestionReply, 1)
@@ -33,35 +31,28 @@ func questionReply(t *testing.T, ch chan QuestionReply) QuestionReply {
 	}
 }
 
-func wantInView(t *testing.T, m *Model, want string) {
-	t.Helper()
-	if v := viewText(m); !strings.Contains(v, want) {
-		t.Fatalf("view does not contain %q:\n%s", want, v)
-	}
-}
-
 func TestQuestion_SharedQueue(t *testing.T) {
 	m := sizedModel(80, 24)
 	first := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: jsonInput("command", "cmd-one")})
 	question := sendQuestion(m, "main", qDatabase)
 	last := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: jsonInput("command", "cmd-two")})
 
-	wantInView(t, m, "cmd-one")
-	wantInView(t, m, "! 2 more prompt(s) queued")
+	requireView(t, m, "cmd-one")
+	requireView(t, m, "! 2 more prompt(s) queued")
 	pressKey(m, qKeys["enter"])
 	if dec := <-first; dec.Outcome != guard.AllowOnce {
 		t.Errorf("first approval = %+v", dec)
 	}
 
-	wantInView(t, m, "Which database should the cache use?")
-	wantInView(t, m, "! 1 more prompt(s) queued")
+	requireView(t, m, "Which database should the cache use?")
+	requireView(t, m, "! 1 more prompt(s) queued")
 	requireNoReply(t, last)
 	typeRunes(m, "2")
 	if r := questionReply(t, question); !reflect.DeepEqual(r.Answers, []tools.Answer{picked("Postgres")}) {
 		t.Errorf("answers = %+v", r)
 	}
 
-	wantInView(t, m, "cmd-two")
+	requireView(t, m, "cmd-two")
 	pressKey(m, qKeys["enter"])
 	if dec := <-last; dec.Outcome != guard.AllowOnce {
 		t.Errorf("last approval = %+v", dec)
@@ -71,14 +62,14 @@ func TestQuestion_SharedQueue(t *testing.T) {
 func TestQuestion_CtrlC(t *testing.T) {
 	m := sizedModel(80, 24)
 	ch := sendQuestion(m, "main", qDatabase)
-	pressKey(m, ctrlC)
+	pressKey(m, ctrlCKey)
 	if r := questionReply(t, ch); !r.Stop {
 		t.Errorf("reply = %+v, want Stop", r)
 	}
 	if m.statusMsg != "Question dismissed" {
 		t.Errorf("status = %q", m.statusMsg)
 	}
-	_, cmd := m.Update(ctrlC)
+	_, cmd := m.Update(ctrlCKey)
 	if cmd == nil {
 		t.Fatal("second Ctrl+C does not quit")
 	}
@@ -138,12 +129,12 @@ func TestPrompt_ShowsOverOverlay(t *testing.T) {
 			before := viewText(m)
 
 			ch := sendQuestion(m, "main", qDatabase)
-			wantInView(t, m, "Which database should the cache use?")
+			requireView(t, m, "Which database should the cache use?")
 			pressKey(m, qKeys["enter"])
 			questionReply(t, ch)
 
 			sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: jsonInput("command", "ls -la")})
-			wantInView(t, m, "[1] Allow once")
+			requireView(t, m, "[1] Allow once")
 			pressKey(m, qKeys["enter"])
 
 			if m.activeModal != modal || viewText(m) != before {

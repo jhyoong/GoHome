@@ -51,16 +51,13 @@ func readText(t *testing.T, path string) string {
 func TestOpenSession_LocksSessionFile(t *testing.T) {
 	home, cwd := t.TempDir(), t.TempDir()
 	a := &app{home: home, cwd: cwd, needsWizard: true, created: &createdFiles{}}
-	if err := a.openSession(openOptions{}, io.Discard); err != nil {
-		t.Fatalf("openSession: %v", err)
+	if err := a.open(openOptions{}, io.Discard); err != nil {
+		t.Fatalf("open: %v", err)
 	}
 	path := a.created.paths[0]
 	info, live, err := session.ReadLock(path)
 	if err != nil || !live || info.Mode != session.LockForeground || info.PID != os.Getpid() {
 		t.Errorf("lock = %+v, live %v, err %v; want a live foreground lock of this process", info, live, err)
-	}
-	if err := a.startState(); err != nil {
-		t.Fatal(err)
 	}
 	a.finish("exit", io.Discard)
 	sessiontest.CheckLive(t, path, false)
@@ -69,43 +66,6 @@ func TestOpenSession_LocksSessionFile(t *testing.T) {
 		if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%s left behind (err %v)", filepath.Base(p), err)
 		}
-	}
-}
-
-func TestOpenSession_ResumedLockIsReleased(t *testing.T) {
-	home, cwd := t.TempDir(), t.TempDir()
-	path := savedSession(t, home, cwd)
-	a := &app{home: home, cwd: cwd, needsWizard: true, created: &createdFiles{}}
-	if err := a.openSession(openOptions{id: "old1", silent: true}, io.Discard); err != nil {
-		t.Fatalf("openSession: %v", err)
-	}
-	sessiontest.CheckLive(t, path, true)
-	if err := a.startState(); err != nil {
-		t.Fatal(err)
-	}
-	a.finish("exit", io.Discard)
-	sessiontest.CheckLive(t, path, false)
-	if _, err := os.Stat(path); err != nil {
-		t.Errorf("session file: %v", err)
-	}
-}
-
-func TestOpenSession_RefusesForegroundLocked(t *testing.T) {
-	home, cwd := t.TempDir(), t.TempDir()
-	path := savedSession(t, home, cwd)
-	holdLock(t, path, session.LockForeground)
-	before := readText(t, path)
-
-	a := &app{home: home, cwd: cwd, created: &createdFiles{}}
-	err := a.openSession(openOptions{id: "old1"}, io.Discard)
-	if !errors.Is(err, errSessionInUse) || !strings.Contains(err.Error(), "4321") {
-		t.Errorf("err = %v, want errSessionInUse with the pid", err)
-	}
-	if a.sess != nil || a.writer != nil || a.viewerPath != "" {
-		t.Errorf("sess %v, writer %v, viewer %q; want none", a.sess, a.writer, a.viewerPath)
-	}
-	if readText(t, path) != before {
-		t.Error("the session file was changed")
 	}
 }
 
@@ -126,43 +86,8 @@ func TestOpenSession_BackgroundLockedSetsViewer(t *testing.T) {
 	}
 }
 
-// A session that cannot be loaded frees the lock taken for it.
-func TestOpenSession_LoadErrorReleasesLock(t *testing.T) {
-	home, cwd := t.TempDir(), t.TempDir()
-	path := savedSession(t, home, cwd)
-	addUnloadableLine(t, path)
-
-	a := &app{home: home, cwd: cwd, created: &createdFiles{}}
-	if err := a.openSession(openOptions{id: "old1"}, io.Discard); err == nil {
-		t.Fatal("openSession: err = nil, want the load error")
-	}
-	sessiontest.CheckLive(t, path, false)
-}
-
 const testSettings = `{"defaultModel": "main", "modelConfig": {
   "main": {"wire": "openai", "baseURL": "http://127.0.0.1:1", "modelName": "m", "contextWindow": 1000}}}`
-
-// Headless mode refuses a session another process has, in either mode, and
-// does not touch its file. main prints the error after "gohome: ".
-func TestHeadless_RefusesLockedSession(t *testing.T) {
-	for _, mode := range []session.LockMode{session.LockForeground, session.LockBackground} {
-		t.Run(string(mode), func(t *testing.T) {
-			userHome, cwd := t.TempDir(), t.TempDir()
-			writeGlobalSettings(t, userHome, testSettings)
-			path := savedSession(t, filepath.Join(userHome, ".gohome"), cwd)
-			holdLock(t, path, mode)
-			before := readText(t, path)
-
-			a, err := newApp(appOptions{userHome: userHome, cwd: cwd, headless: true, open: openOptions{id: "old1", silent: true}})
-			if err == nil || !strings.Contains(err.Error(), "open in another gohome") {
-				t.Errorf("app %v, err = %v, want an 'open in another gohome' error", a, err)
-			}
-			if readText(t, path) != before {
-				t.Error("the session file was changed")
-			}
-		})
-	}
-}
 
 // activeState returns a state on a new session "cur" with its own locked
 // file, and that file's path.
@@ -269,11 +194,8 @@ func TestFinish_ReleasesLockAfterWriterClosed(t *testing.T) {
 	home, cwd := t.TempDir(), t.TempDir()
 	path := savedSession(t, home, cwd)
 	a := &app{home: home, cwd: cwd, needsWizard: true, created: &createdFiles{}}
-	if err := a.openSession(openOptions{id: "old1", silent: true}, io.Discard); err != nil {
-		t.Fatalf("openSession: %v", err)
-	}
-	if err := a.startState(); err != nil {
-		t.Fatal(err)
+	if err := a.open(openOptions{id: "old1", silent: true}, io.Discard); err != nil {
+		t.Fatalf("open: %v", err)
 	}
 	// The file as it is at the moment the lock is free. ReadLock does not wait
 	// for a held lock, unlike TryLock.

@@ -117,7 +117,7 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		// Approvals after Frontend.Detach (background runs). No screen.
 		{ID: "b_req", Area: "tui_approval", Label: "Background run, no screen: the background policy decides. An answer given before the detach still counts; an open prompt or a held request without one is decided here", Anchor: "internal/tui.(*Frontend).decideBackground"},
 		{ID: "b_sudo", Area: "tui_approval", Label: "Password-only: is the sudo password already known? If so, allow with it under every policy", Anchor: "internal/tui.(*Frontend).decideBackground"},
-		{ID: "b_park", Area: "tui_approval", Label: "park: the call waits for the user, config writes and sudo included; queued messages are dropped", Anchor: "internal/guard.ErrParked", Covers: []string{"background-policy:park"}},
+		{ID: "b_park", Area: "tui_approval", Label: "park: the call waits for the user, config writes and sudo included; queued messages are dropped", Anchor: "internal/tools.ErrParked", Covers: []string{"background-policy:park"}},
 		{ID: "b_deny", Area: "tui_approval", Label: "deny: refuse, as in headless mode", Anchor: "internal/headless.Decide", Covers: []string{"background-policy:deny"}},
 		{ID: "b_auto", Area: "tui_approval", Label: "auto: refuse what the classifier did not allow, with the reason, as in headless mode", Anchor: "internal/headless.Decide", Covers: []string{"background-policy:auto"}},
 		{ID: "b_yolo", Area: "tui_approval", Label: "yolo: allow; config writes and sudo without a known password are refused, as in headless mode", Anchor: "internal/headless.Decide", Covers: []string{"background-policy:yolo"}},

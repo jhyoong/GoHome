@@ -40,13 +40,6 @@ func (m *Model) handleQuestionReq(msg QuestionReqMsg) {
 
 // handleQuestionKey routes a key press while a question is open.
 func (m *Model) handleQuestionKey(msg tea.KeyPressMsg) tea.Cmd {
-	if msg.String() == "ctrl+z" {
-		m.guardPrompts() // as in handleApprovalKey
-		return nil
-	}
-	if m.promptsDeaf() {
-		return nil
-	}
 	done, handled, cmd := m.activeQuestion.handleKey(msg)
 	if done != nil {
 		return m.resolveQuestion(*done)

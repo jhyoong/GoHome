@@ -13,6 +13,8 @@ import (
 // Frontend is the interface the guard engine calls when a tool use requires
 // human approval.
 type Frontend interface {
+	// RequestApproval returns tools.ErrParked when nobody can answer now.
+	// Check returns it unchanged.
 	RequestApproval(ctx context.Context, req ApprovalRequest) (ApprovalDecision, error)
 }
 

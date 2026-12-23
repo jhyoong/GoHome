@@ -7,8 +7,8 @@ import (
 	"sync"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
-	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 // inputLoop is the agent's input loop, used by the TUI and by headless JSONL
@@ -59,7 +59,7 @@ func (l *inputLoop) run(ctx context.Context) {
 
 		// A denied call and a park are not failures. Either way, a swap queued
 		// during the run applies now.
-		if runErr != nil && !errors.Is(runErr, agent.ErrToolDenied) && !errors.Is(runErr, guard.ErrParked) {
+		if runErr != nil && !errors.Is(runErr, agent.ErrToolDenied) && !errors.Is(runErr, tools.ErrParked) {
 			slog.Error("agent run failed", "err", runErr)
 			if ctx.Err() != nil {
 				return

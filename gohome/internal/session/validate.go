@@ -2,6 +2,7 @@ package session
 
 import (
 	"log/slog"
+	"slices"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
@@ -70,13 +71,8 @@ func repairToolResults(logger *slog.Logger, sessionID string, msgs []common.Mess
 		}
 
 		// Calls from the parked one on stay open.
-		if parkedID != "" {
-			for k, id := range useIDs {
-				if id == parkedID {
-					useIDs = useIDs[:k]
-					break
-				}
-			}
+		if k := slices.Index(useIDs, parkedID); parkedID != "" && k >= 0 {
+			useIDs = useIDs[:k]
 		}
 
 		var recorded []common.Block

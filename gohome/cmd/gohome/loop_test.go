@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 // hookFrontend is a recorderFrontend that calls onEmit after each event.
@@ -138,7 +140,7 @@ func TestInputLoop_ParkIsNotAFailure(t *testing.T) {
 
 	fe := &answerFrontend{
 		recorderFrontend: &recorderFrontend{input: make(chan agent.UserInput, 1)},
-		err:              guard.ErrParked,
+		err:              tools.ErrParked,
 	}
 	l := startLoop(t, fe, &llmtest.Client{})
 	l.sess.History = parkedHistory()
@@ -150,8 +152,8 @@ func TestInputLoop_ParkIsNotAFailure(t *testing.T) {
 	waitFor(t, "the run to end", func() bool { return fe.count(agent.EventRunDone) == 1 })
 	l.stop(t)
 
-	if runErr == nil || isRunError(runErr) {
-		t.Errorf("run error = %v, want a park, which is not a failure", runErr)
+	if !errors.Is(runErr, tools.ErrParked) {
+		t.Errorf("run error = %v, want ErrParked", runErr)
 	}
 	if strings.Contains(logs.String(), "agent run failed") {
 		t.Errorf("the park was logged as a failure: %s", logs.String())

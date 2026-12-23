@@ -31,7 +31,7 @@ func (p *approver) approve(_ context.Context, req guard.ApprovalRequest) (guard.
 	p.asked = append(p.asked, req.ToolUseID)
 	switch {
 	case slices.Contains(p.park, req.ToolUseID):
-		return guard.ApprovalDecision{}, guard.ErrParked
+		return guard.ApprovalDecision{}, tools.ErrParked
 	case slices.Contains(p.deny, req.ToolUseID):
 		return guard.ApprovalDecision{Outcome: guard.Deny}, nil
 	}
@@ -133,11 +133,19 @@ func (r *parkRig) childPath() string {
 func (r *parkRig) park(ap *approver, turns ...[]common.StreamEvent) *parkProc {
 	r.t.Helper()
 	p := r.start(ap, turns...)
-	if err := p.a.Run(context.Background(), p.sess); !errors.Is(err, guard.ErrParked) {
+	if err := p.a.Run(context.Background(), p.sess); !errors.Is(err, tools.ErrParked) {
 		r.t.Fatalf("Run = %v, want ErrParked", err)
 	}
 	r.stop(p)
 	return p
+}
+
+// resume carries on the parked run and fails unless it ends normally.
+func (p *parkProc) resume(t *testing.T) {
+	t.Helper()
+	if err := p.a.ResumeParked(context.Background(), p.sess); err != nil {
+		t.Fatalf("ResumeParked: %v", err)
+	}
 }
 
 // lines returns "<type> <ID>" for every line of a session file that names a
@@ -234,36 +242,9 @@ func TestRun_ParkStopsWithoutResults(t *testing.T) {
 	}
 }
 
-func TestResumeParked_RunsParkedCallThenContinues(t *testing.T) {
-	r := newParkRig(t)
-	r.park(&approver{park: []string{"t2"}}, toolTurn("", "fake:t1", "fake:t2"))
-
-	ap := &approver{}
-	p := r.start(ap, textTurns("all done")...)
-	if err := p.a.ResumeParked(context.Background(), p.sess); err != nil {
-		t.Fatalf("ResumeParked: %v", err)
-	}
-	if !slices.Equal(ap.asked, []string{"t2"}) {
-		t.Errorf("asked for %v, want t2 only", ap.asked)
-	}
-	h := p.sess.History
-	if len(h) != 4 || resultIDs(h[2]) != "t1,t2" || lastTextIn(h) != "all done" {
-		t.Fatalf("history = %+v", h)
-	}
-	reqs := p.client.Requests()
-	if len(reqs) != 1 {
-		t.Fatalf("%d requests, want 1", len(reqs))
-	}
-	if last := reqs[0].Messages[len(reqs[0].Messages)-1]; last.Role != common.RoleTool || resultIDs(last) != "t1,t2" {
-		t.Errorf("last message of the request = %+v", last)
-	}
-	if p.sess.Parked != nil {
-		t.Errorf("Parked = %+v, want nil", p.sess.Parked)
-	}
-}
-
 // TestResumeParked_MiddleCall parks t2 of three calls: the saved result of t1
-// is kept, t2 and t3 run, and the file loads back with a valid history.
+// is kept, t2 and t3 run, the model gets all results in one request, and the
+// file loads back with a valid history.
 func TestResumeParked_MiddleCall(t *testing.T) {
 	r := newParkRig(t)
 	r.park(&approver{park: []string{"t2"}}, toolTurn("", "fake:t1", "fake:t2", "fake:t3"))
@@ -271,20 +252,25 @@ func TestResumeParked_MiddleCall(t *testing.T) {
 	ap := &approver{}
 	p := r.start(ap, textTurns("all done")...)
 	p.a.Tools.Register(&fakeTool{name: "fake", content: "ran again"})
-	if err := p.a.ResumeParked(context.Background(), p.sess); err != nil {
-		t.Fatalf("ResumeParked: %v", err)
-	}
+	p.resume(t)
 	r.stop(p)
 	if !slices.Equal(ap.asked, []string{"t2", "t3"}) {
 		t.Errorf("asked for %v, want t2, t3", ap.asked)
 	}
 	loaded := r.load(r.path)
-	if loaded.Parked != nil {
-		t.Errorf("loaded Parked = %+v, want nil", loaded.Parked)
+	if p.sess.Parked != nil || loaded.Parked != nil {
+		t.Errorf("Parked = %+v, loaded %+v, want nil", p.sess.Parked, loaded.Parked)
+	}
+	reqs := p.client.Requests()
+	if len(reqs) != 1 {
+		t.Fatalf("%d requests, want 1", len(reqs))
+	}
+	if last := reqs[0].Messages[len(reqs[0].Messages)-1]; last.Role != common.RoleTool || resultIDs(last) != "t1,t2,t3" {
+		t.Errorf("last message of the request = %+v", last)
 	}
 	for name, h := range map[string][]common.Message{"live": p.sess.History, "loaded": loaded.History} {
 		checkHistory(t, h)
-		if len(h) != 4 || len(h[2].Content) != 3 {
+		if len(h) != 4 || len(h[2].Content) != 3 || lastTextIn(h) != "all done" {
 			t.Fatalf("%s history = %+v", name, h)
 		}
 		for i, want := range []string{"ran", "ran again", "ran again"} {
@@ -306,9 +292,7 @@ func TestResumeParked_InvalidInputStaysInvalid(t *testing.T) {
 
 	ap := &approver{}
 	p := r.start(ap, textTurns("ok")...)
-	if err := p.a.ResumeParked(context.Background(), p.sess); err != nil {
-		t.Fatalf("ResumeParked: %v", err)
-	}
+	p.resume(t)
 	if !slices.Equal(ap.asked, []string{"t1"}) {
 		t.Errorf("asked for %v, want t1 only", ap.asked)
 	}
@@ -344,7 +328,7 @@ func TestResumeParked_ParksAgain(t *testing.T) {
 	r.park(&approver{park: []string{"t1"}}, toolTurn("", "fake:t1", "fake:t2"))
 
 	p := r.start(&approver{park: []string{"t2"}})
-	if err := p.a.ResumeParked(context.Background(), p.sess); !errors.Is(err, guard.ErrParked) {
+	if err := p.a.ResumeParked(context.Background(), p.sess); !errors.Is(err, tools.ErrParked) {
 		t.Fatalf("ResumeParked = %v, want ErrParked", err)
 	}
 	r.stop(p)
@@ -428,7 +412,7 @@ func TestRun_CancelWinsOverPark(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	p.fe.approvalFunc = func(context.Context, guard.ApprovalRequest) (guard.ApprovalDecision, error) {
 		cancel()
-		return guard.ApprovalDecision{}, guard.ErrParked
+		return guard.ApprovalDecision{}, tools.ErrParked
 	}
 	if err := p.a.Run(ctx, p.sess); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Run = %v, want Canceled", err)
@@ -449,9 +433,7 @@ func TestResumeParked_SteerWaitsForFirstCall(t *testing.T) {
 	p := r.start(&approver{}, textTurns("ok")...)
 	p.fe.steerCh = make(chan string, 1)
 	p.fe.steerCh <- "do this instead"
-	if err := p.a.ResumeParked(context.Background(), p.sess); err != nil {
-		t.Fatalf("ResumeParked: %v", err)
-	}
+	p.resume(t)
 	res := p.sess.History[2].Content
 	if res[1].ResultText != "ran" || res[2].ResultText != steerSkipMsg {
 		t.Errorf("results = %q, %q", res[1].ResultText, res[2].ResultText)
@@ -488,9 +470,7 @@ func TestResumeParked_ChildThenParent(t *testing.T) {
 
 	ap := &approver{}
 	p := r.start(ap, textTurns("child answer", "parent answer")...)
-	if err := p.a.ResumeParked(context.Background(), p.sess); err != nil {
-		t.Fatalf("ResumeParked: %v", err)
-	}
+	p.resume(t)
 	r.stop(p)
 	// The subagent call was allowed before the park.
 	if !slices.Equal(ap.asked, []string{"c1", "t2"}) {
@@ -534,7 +514,7 @@ func TestResumeParked_ChildParksAgain(t *testing.T) {
 	first := r.park(&approver{park: []string{"c1"}}, toolTurn("", "subagent:s1"), toolTurn("", "fake:c1"))
 
 	p := r.start(&approver{park: []string{"c2"}}, toolTurn("", "fake:c2"))
-	if err := p.a.ResumeParked(context.Background(), p.sess); !errors.Is(err, guard.ErrParked) {
+	if err := p.a.ResumeParked(context.Background(), p.sess); !errors.Is(err, tools.ErrParked) {
 		t.Fatalf("ResumeParked = %v, want ErrParked", err)
 	}
 	r.stop(p)
@@ -547,9 +527,7 @@ func TestResumeParked_ChildParksAgain(t *testing.T) {
 	}
 
 	p = r.start(&approver{}, textTurns("child answer", "parent answer")...)
-	if err := p.a.ResumeParked(context.Background(), p.sess); err != nil {
-		t.Fatalf("second ResumeParked: %v", err)
-	}
+	p.resume(t)
 	checkHistory(t, p.sess.History)
 	if got := p.sess.History[2].Content[0].ResultText; !strings.HasPrefix(got, "child answer") {
 		t.Errorf("s1 result = %q", got)
@@ -586,9 +564,7 @@ func TestResumeParked_ChildCannotResume(t *testing.T) {
 
 			ap := &approver{}
 			p := r.start(ap, textTurns("parent answer")...)
-			if err := p.a.ResumeParked(context.Background(), p.sess); err != nil {
-				t.Fatalf("ResumeParked: %v", err)
-			}
+			p.resume(t)
 			res := p.sess.History[2].Content[0]
 			if !res.IsError || !strings.Contains(res.ResultText, "Subagent parent-sub-1 could not carry on") {
 				t.Errorf("s1 result = %+v", res)
@@ -614,9 +590,7 @@ func TestResumeParked_ChildPanicIsErrorResult(t *testing.T) {
 	p.fe.approvalFunc = func(context.Context, guard.ApprovalRequest) (guard.ApprovalDecision, error) {
 		panic("prompt broke")
 	}
-	if err := p.a.ResumeParked(context.Background(), p.sess); err != nil {
-		t.Fatalf("ResumeParked: %v", err)
-	}
+	p.resume(t)
 	checkHistory(t, p.sess.History)
 	if got := toolResultText(p.sess.History, "s1"); got != "tool panicked: prompt broke" {
 		t.Errorf("s1 result = %q", got)
@@ -643,9 +617,7 @@ func TestResumeParked_ChildQuotesOnlyThisRun(t *testing.T) {
 	r.park(&approver{park: []string{"c2"}}, second, toolTurn("checking", "fake:c2"))
 
 	p = r.start(&approver{deny: []string{"c2"}}, textTurns("parent answer")...)
-	if err := p.a.ResumeParked(context.Background(), p.sess); err != nil {
-		t.Fatalf("ResumeParked: %v", err)
-	}
+	p.resume(t)
 	got := toolResultText(p.sess.History, "s2")
 	if !strings.Contains(got, "was stopped") || !strings.Contains(got, "checking") || strings.Contains(got, "old answer") {
 		t.Errorf("s2 result = %q", got)

@@ -11,6 +11,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
@@ -123,42 +124,13 @@ func TestSlashResumeDeleteRefusesOpenSession(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	lock, err := session.TryLock(path, session.LockInfo{PID: 1, Mode: session.LockForeground})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = lock.Release() })
-
-	m := newSized()
-	m.SetSlashCallbacks(tui.SlashCallbacks{
-		ListSessions: func() ([]session.Listing, error) {
-			return []session.Listing{{ID: "s1", Title: "test session", Path: path}}, nil
-		},
-	})
-	m = typeAndEnter(m, "/resume")
-	m = apply(m, tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
-	m = apply(m, tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
-
+	sessiontest.HoldLock(t, path, session.LockInfo{PID: 1, Mode: session.LockForeground})
+	m := resumeAndDelete(t, "cur", []session.Listing{{ID: "s1", Title: "test session", Path: path}})
 	requireView(t, m, "Cannot delete s1: it is open in another gohome process")
 	requireView(t, m, "test session")
 	if _, err := os.Stat(path); err != nil {
 		t.Errorf("session file was removed: %v", err)
 	}
-}
-
-func TestSlashResumeShowsRefusal(t *testing.T) {
-	m := newSized()
-	m.SetSlashCallbacks(tui.SlashCallbacks{
-		ListSessions: func() ([]session.Listing, error) {
-			return []session.Listing{{ID: "s1", Title: "test session", Live: true}}, nil
-		},
-		ResumeSession: func(session.Listing) (*session.Session, []*session.Session, error) {
-			return nil, nil, errors.New("session s1 is open in another gohome process (pid 7)")
-		},
-	})
-	m = typeAndEnter(m, "/resume")
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-	requireView(t, m, "/resume: session s1 is open in another gohome process (pid 7)")
 }
 
 // The end of the message says what to do, so it must not be cut off.

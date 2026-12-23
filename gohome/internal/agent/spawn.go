@@ -8,10 +8,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
-	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -72,8 +70,7 @@ func (a *Agent) spawnChild(ctx context.Context, parent *session.Session, task, s
 	// when the model supplied one, so a resume can reuse it.
 	cw.Emit(child.StartEvent())
 
-	// A given system prompt replaces only the identity section.
-	return a.runChild(ctx, parent, child, cw, client, ms, a.Prompt.WithIdentity(systemPrompt), task, false)
+	return a.runChild(ctx, parent, child, cw, client, ms, task, false)
 }
 
 // resumeChild loads the earlier child resumeID of parent from disk, adds task
@@ -101,7 +98,7 @@ func (a *Agent) resumeChild(ctx context.Context, parent *session.Session, task, 
 	// last used.
 	client, ms := a.State.ClientAndModel()
 
-	return a.runChild(ctx, parent, child, cw, client, ms, a.Prompt.WithIdentity(child.SystemPrompt), task, true)
+	return a.runChild(ctx, parent, child, cw, client, ms, task, true)
 }
 
 // loadChild loads the subagent id of parent from disk. It returns the child
@@ -131,8 +128,9 @@ func (a *Agent) loadChild(parent *session.Session, id string) (*session.Session,
 
 // dispatchParkedChild carries on the parked subagent childID of the parent's
 // subagent call block. The guard does not check that call again: it was
-// allowed before the park. parked is non-nil when the child parked again.
-func (a *Agent) dispatchParkedChild(ctx context.Context, parent *session.Session, block common.Block, childID string) (res tools.Result, elapsed time.Duration, parked *ParkedError) {
+// allowed before the park. The error is tools.ErrParked when the child parked
+// again.
+func (a *Agent) dispatchParkedChild(ctx context.Context, parent *session.Session, block common.Block, childID string) (tools.Result, time.Duration, error) {
 	return a.executeCall(parent, block, func() (tools.Result, error) {
 		text, isError, err := a.resumeParkedChild(ctx, parent, block, childID)
 		if err != nil {
@@ -167,7 +165,7 @@ func (a *Agent) resumeParkedChild(ctx context.Context, parent *session.Session, 
 	child.ParentToolUseID = block.ToolUseID
 
 	client, ms := a.State.ClientAndModel()
-	childAgent := a.newChildAgent(child, cw, client, ms, a.Prompt.WithIdentity(child.SystemPrompt))
+	childAgent := a.newChildAgent(child, cw, client, ms)
 	// The result quotes replies from the parked message on.
 	start := len(child.History)
 	for start > 0 && child.History[start-1].Role != common.RoleAssistant {
@@ -182,9 +180,9 @@ func (a *Agent) resumeParkedChild(ctx context.Context, parent *session.Session, 
 // client and ms for its whole run and shares the guard and the frontend with
 // the parent. It never reads the parent's steer channel. If the frontend can
 // steer subagents (ChildSteerer), it reads that channel instead; otherwise its
-// steer channel is nil.
-func (a *Agent) newChildAgent(child *session.Session, cw *session.Writer,
-	client common.Client, ms ModelSettings, prompt sysprompt.Prompt) *Agent {
+// steer channel is nil. The child's system prompt, when it has one, replaces
+// only the identity section of a.Prompt.
+func (a *Agent) newChildAgent(child *session.Session, cw *session.Writer, client common.Client, ms ModelSettings) *Agent {
 	var childSteer <-chan string
 	if cs, ok := a.Frontend.(ChildSteerer); ok {
 		childSteer = cs.ChildSteerCh()
@@ -196,7 +194,7 @@ func (a *Agent) newChildAgent(child *session.Session, cw *session.Writer,
 		Guard:      a.Guard,
 		Frontend:   childSteerFrontend{Frontend: a.Frontend, steer: childSteer},
 		State:      childState,
-		Prompt:     prompt,
+		Prompt:     a.Prompt.WithIdentity(child.SystemPrompt),
 		CompactCfg: a.CompactCfg,
 		Home:       a.Home,
 		Skills:     a.Skills,
@@ -217,8 +215,8 @@ func (a *Agent) emitChildStarted(parent, child *session.Session) {
 // builds the result text. The child uses client and ms for its whole run. It
 // closes cw. resumed marks the parent's subagent_spawn line as a resume.
 func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw *session.Writer,
-	client common.Client, ms ModelSettings, prompt sysprompt.Prompt, task string, resumed bool) (string, bool, error) {
-	childAgent := a.newChildAgent(child, cw, client, ms, prompt)
+	client common.Client, ms ModelSettings, task string, resumed bool) (string, bool, error) {
+	childAgent := a.newChildAgent(child, cw, client, ms)
 
 	// Add the task as the child's next user message. It stays text: image
 	// paths in it are not attached, the child reads them with the read tool.
@@ -259,7 +257,7 @@ func (a *Agent) childResult(ctx context.Context, childAgent *Agent, start int, r
 	case runErr == nil:
 		// Done, even when the context was cancelled after the child
 		// finished: its reply is kept.
-	case errors.Is(runErr, guard.ErrParked):
+	case errors.Is(runErr, tools.ErrParked):
 		endReason = "parked"
 	case errors.Is(runErr, context.Canceled) || ctx.Err() != nil:
 		endReason = "cancelled"

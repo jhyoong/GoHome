@@ -64,11 +64,11 @@ func TestCheck_ParkedPassesThrough(t *testing.T) {
 		"sudo password": {"sudo ls", true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			fe := &fakeFrontend{err: ErrParked}
+			fe := &fakeFrontend{err: tools.ErrParked}
 			g := newTestGuard(emptyWhitelist(t), fe)
 			g.SetYolo(tc.yolo)
 			dec, err := g.Check(context.Background(), "s", "shell", shellInput(tc.cmd))
-			if !errors.Is(err, ErrParked) || dec.Allow || !fe.called {
+			if !errors.Is(err, tools.ErrParked) || dec.Allow || !fe.called {
 				t.Errorf("Check = %+v, %v, want ErrParked", dec, err)
 			}
 		})

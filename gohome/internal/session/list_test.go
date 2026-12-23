@@ -566,11 +566,7 @@ func TestList_MarksLive(t *testing.T) {
 	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	held := writeTestJSONL(t, home, cwd, "aaa", t0, "one")
 	writeTestJSONL(t, home, cwd, "bbb", t0.Add(time.Hour), "two")
-	l, err := TryLock(held, LockInfo{PID: 1, Mode: LockForeground})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = l.Release() }()
+	holdLock(t, held)
 	got, err := List(home, cwd)
 	if err != nil {
 		t.Fatal(err)

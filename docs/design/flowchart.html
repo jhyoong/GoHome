@@ -1160,7 +1160,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   q_stop[&quot;Esc or Ctrl+C: question dismissed, the run stops #40;a second Ctrl+C quits#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.resolveQuestion&lt;/small&gt;&quot;]
   b_req[&quot;Background run, no screen: the background policy decides. An answer given before the detach still counts; an open prompt or a held request without one is decided here&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.decideBackground&lt;/small&gt;&quot;]
   b_sudo[&quot;Password-only: is the sudo password already known? If so, allow with it under every policy&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.decideBackground&lt;/small&gt;&quot;]
-  b_park[&quot;park: the call waits for the user, config writes and sudo included; queued messages are dropped&lt;br/&gt;&lt;small&gt;internal/guard.ErrParked&lt;/small&gt;&quot;]
+  b_park[&quot;park: the call waits for the user, config writes and sudo included; queued messages are dropped&lt;br/&gt;&lt;small&gt;internal/tools.ErrParked&lt;/small&gt;&quot;]
   b_deny[&quot;deny: refuse, as in headless mode&lt;br/&gt;&lt;small&gt;internal/headless.Decide&lt;/small&gt;&quot;]
   b_auto[&quot;auto: refuse what the classifier did not allow, with the reason, as in headless mode&lt;br/&gt;&lt;small&gt;internal/headless.Decide&lt;/small&gt;&quot;]
   b_yolo[&quot;yolo: allow; config writes and sudo without a known password are refused, as in headless mode&lt;br/&gt;&lt;small&gt;internal/headless.Decide&lt;/small&gt;&quot;]

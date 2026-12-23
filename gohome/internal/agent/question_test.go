@@ -103,9 +103,7 @@ func TestQuestion_ParksAndIsAskedAgain(t *testing.T) {
 	if p.sess.Parked == nil || p.sess.Parked.ToolUseID != "q1" {
 		t.Fatalf("Parked = %+v, want q1", p.sess.Parked)
 	}
-	if err := p.a.ResumeParked(context.Background(), p.sess); err != nil {
-		t.Fatal(err)
-	}
+	p.resume(t)
 	if got := toolResultText(p.sess.History, "q1"); got != "DB: SQLite" || asker.asked != 2 {
 		t.Errorf("result = %q after %d questions, want the answer", got, asker.asked)
 	}
@@ -129,9 +127,7 @@ func TestQuestion_ChildParksParent(t *testing.T) {
 
 	p = r.start(&approver{}, finalTurn("child done"), finalTurn("done"))
 	p.a.Tools.Register(tools.QuestionTool{Asker: asker})
-	if err := p.a.ResumeParked(context.Background(), p.sess); err != nil {
-		t.Fatal(err)
-	}
+	p.resume(t)
 	if got := toolResultText(p.sess.History, "s1"); !strings.Contains(got, "child done") || asker.asked != 2 {
 		t.Errorf("result = %q after %d questions, want the child's reply", got, asker.asked)
 	}

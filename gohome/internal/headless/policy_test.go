@@ -70,62 +70,6 @@ func TestParsePolicy(t *testing.T) {
 	}
 }
 
-func TestPolicy_DenyRefuses(t *testing.T) {
-	fe := NewFrontend(false, &bytes.Buffer{}, Options{Policy: PolicyDeny})
-	wantRefuse(t, mustApprove(t, fe, plainReq()), policyText("deny"))
-}
-
-func TestPolicy_AutoRefusesWithReason(t *testing.T) {
-	fe := NewFrontend(false, &bytes.Buffer{}, Options{Policy: PolicyAuto})
-	req := plainReq()
-	req.AutoReason = "deletes files"
-	wantRefuse(t, mustApprove(t, fe, req),
-		"Refused: this call is not allowed by the headless approval policy (auto): deletes files. Try a different approach that does not need it.")
-}
-
-func TestPolicy_AutoRefusesWithClassifierError(t *testing.T) {
-	fe := NewFrontend(false, &bytes.Buffer{}, Options{Policy: PolicyAuto})
-	req := plainReq()
-	req.AutoError = "no answer from m within 30s; raise autoMode.timeoutMs"
-	wantRefuse(t, mustApprove(t, fe, req),
-		"Refused: this call is not allowed by the headless approval policy (auto): classifier failed: no answer from m within 30s; raise autoMode.timeoutMs. Try a different approach that does not need it.")
-}
-
-func TestPolicy_YoloAllows(t *testing.T) {
-	fe := NewFrontend(false, &bytes.Buffer{}, Options{Policy: PolicyYolo})
-	dec := mustApprove(t, fe, plainReq())
-	if dec.Outcome != guard.AllowOnce {
-		t.Errorf("outcome = %v, want AllowOnce", dec.Outcome)
-	}
-}
-
-func TestPolicy_PasswordOnly(t *testing.T) {
-	for _, p := range []Policy{PolicyDeny, PolicyAuto, PolicyYolo} {
-		req := plainReq()
-		req.NeedsSudoPassword = true
-		req.PasswordOnly = true
-
-		fe := NewFrontend(false, &bytes.Buffer{}, Options{Policy: p, SudoPassword: "pw"})
-		dec := mustApprove(t, fe, req)
-		if dec.Outcome != guard.AllowOnce || dec.SudoPassword != "pw" {
-			t.Errorf("%s with password: got %+v, want AllowOnce with pw", p, dec)
-		}
-
-		fe = NewFrontend(false, &bytes.Buffer{}, Options{Policy: p})
-		wantRefuse(t, mustApprove(t, fe, req), sudoText)
-	}
-}
-
-func TestPolicy_ConfigWriteRefused(t *testing.T) {
-	for _, p := range []Policy{PolicyDeny, PolicyAuto, PolicyYolo} {
-		req := plainReq()
-		req.Tool = "write"
-		req.ConfigWrite = true
-		fe := NewFrontend(false, &bytes.Buffer{}, Options{Policy: p})
-		wantRefuse(t, mustApprove(t, fe, req), configText)
-	}
-}
-
 func askFrontend(input string, out *bytes.Buffer, opts Options) *Frontend {
 	opts.Policy = PolicyAsk
 	return NewInteractiveFrontend(strings.NewReader(input), out, opts)
@@ -408,10 +352,8 @@ func TestAsk_QueuedBadImageSkipsMessage(t *testing.T) {
 // expected values are written out, not taken from the code under test.
 func TestPolicyDecisions(t *testing.T) {
 	const (
-		sudo   = "Refused: sudo needs a password. Set GOHOME_SUDO_PASSWORD for headless runs."
-		config = "Refused: writes to gohome config files need a user decision, and this headless run cannot ask. Try a different approach."
-		tail   = " Try a different approach that does not need it."
-		head   = "Refused: this call is not allowed by the headless approval policy ("
+		tail = " Try a different approach that does not need it."
+		head = "Refused: this call is not allowed by the headless approval policy ("
 	)
 	allow := func(pw string) guard.ApprovalDecision {
 		return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: pw}
@@ -427,23 +369,23 @@ func TestPolicyDecisions(t *testing.T) {
 		want want
 	}{
 		{"plain", guard.ApprovalRequest{Tool: "shell"}, "",
-			want{no(head + "deny)." + tail), no(head + "auto)." + tail), allow("")}},
+			want{no(policyText("deny")), no(policyText("auto")), allow("")}},
 		{"plain with password", guard.ApprovalRequest{Tool: "shell"}, "pw",
-			want{no(head + "deny)." + tail), no(head + "auto)." + tail), allow("pw")}},
+			want{no(policyText("deny")), no(policyText("auto")), allow("pw")}},
 		{"config write", guard.ApprovalRequest{Tool: "write", ConfigWrite: true}, "pw",
-			want{no(config), no(config), no(config)}},
+			want{no(configText), no(configText), no(configText)}},
 		{"password only, password known", guard.ApprovalRequest{Tool: "shell", NeedsSudoPassword: true, PasswordOnly: true}, "pw",
 			want{allow("pw"), allow("pw"), allow("pw")}},
 		{"password only, no password", guard.ApprovalRequest{Tool: "shell", NeedsSudoPassword: true, PasswordOnly: true}, "",
-			want{no(sudo), no(sudo), no(sudo)}},
+			want{no(sudoText), no(sudoText), no(sudoText)}},
 		{"needs sudo, password known", guard.ApprovalRequest{Tool: "shell", NeedsSudoPassword: true}, "pw",
-			want{no(head + "deny)." + tail), no(head + "auto)." + tail), allow("pw")}},
+			want{no(policyText("deny")), no(policyText("auto")), allow("pw")}},
 		{"needs sudo, no password", guard.ApprovalRequest{Tool: "shell", NeedsSudoPassword: true}, "",
-			want{no(head + "deny)." + tail), no(head + "auto)." + tail), no(sudo)}},
+			want{no(policyText("deny")), no(policyText("auto")), no(sudoText)}},
 		{"auto reason", guard.ApprovalRequest{Tool: "shell", AutoReason: "deletes files"}, "",
-			want{no(head + "deny)." + tail), no(head + "auto): deletes files." + tail), allow("")}},
+			want{no(policyText("deny")), no(head + "auto): deletes files." + tail), allow("")}},
 		{"auto error", guard.ApprovalRequest{Tool: "shell", AutoError: "timeout"}, "",
-			want{no(head + "deny)." + tail), no(head + "auto): classifier failed: timeout." + tail), allow("")}},
+			want{no(policyText("deny")), no(head + "auto): classifier failed: timeout." + tail), allow("")}},
 	}
 	for _, c := range cases {
 		for _, pol := range []struct {

@@ -35,7 +35,6 @@ func watchSession(t *testing.T, mode session.LockMode, events ...any) *watched {
 	w.interrupt = func(pid int) error { w.signalled = append(w.signalled, pid); return nil }
 	w.append(path, events...)
 	w.hold(mode)
-	t.Cleanup(func() { _ = w.lock.Release() })
 	return w
 }
 
@@ -51,11 +50,7 @@ func (w *watched) hold(mode session.LockMode) {
 	if mode == session.LockBackground {
 		info.Policy = "park"
 	}
-	l, err := session.TryLock(w.path, info)
-	if err != nil {
-		w.t.Fatalf("TryLock: %v", err)
-	}
-	w.lock = l
+	w.lock = sessiontest.HoldLock(w.t, w.path, info)
 }
 
 func (w *watched) append(path string, events ...any) {
@@ -289,10 +284,7 @@ func TestViewer_TakeOverUnloadableExits(t *testing.T) {
 	writeGlobalSettings(t, userHome, testSettings)
 	path := savedSession(t, filepath.Join(userHome, ".gohome"), cwd)
 	addUnloadableLine(t, path)
-	lock, err := session.TryLock(path, session.LockInfo{PID: 4321, Mode: session.LockBackground})
-	if err != nil {
-		t.Fatal(err)
-	}
+	lock := sessiontest.HoldLock(t, path, session.LockInfo{PID: 4321, Mode: session.LockBackground})
 	a, err := newApp(appOptions{userHome: userHome, cwd: cwd, open: openOptions{id: "old1"}})
 	if err != nil || a.viewerPath == "" {
 		t.Fatalf("newApp: %v, want a viewer", err)
@@ -405,11 +397,7 @@ func TestViewer_TakeOverLostRaceExits(t *testing.T) {
 	userHome, cwd := t.TempDir(), t.TempDir()
 	writeGlobalSettings(t, userHome, testSettings)
 	path := savedSession(t, filepath.Join(userHome, ".gohome"), cwd)
-	lock, err := session.TryLock(path, session.LockInfo{PID: 4321, Mode: session.LockBackground, Policy: "park"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = lock.Release() })
+	lock := sessiontest.HoldLock(t, path, session.LockInfo{PID: 4321, Mode: session.LockBackground, Policy: "park"})
 	a, err := newApp(appOptions{userHome: userHome, cwd: cwd, open: openOptions{resume: true}})
 	if err != nil {
 		t.Fatalf("newApp: %v", err)
@@ -433,10 +421,12 @@ func TestViewer_TakeOverLostRaceExits(t *testing.T) {
 }
 
 // A session that --resume picked and another process has open: the message
-// says how to open another one.
+// says how to open another one, and nothing is opened or changed.
 func TestOpenSession_ResumeInUseHint(t *testing.T) {
 	home, cwd := t.TempDir(), t.TempDir()
-	holdLock(t, savedSession(t, home, cwd), session.LockForeground)
+	path := savedSession(t, home, cwd)
+	holdLock(t, path, session.LockForeground)
+	before := readText(t, path)
 	for _, o := range []openOptions{{resume: true}, {id: "old1"}} {
 		a := &app{home: home, cwd: cwd, created: &createdFiles{}}
 		err := a.openSession(o, io.Discard)
@@ -445,6 +435,12 @@ func TestOpenSession_ResumeInUseHint(t *testing.T) {
 		}
 		if got := strings.Contains(err.Error(), "--session <id>"); got != o.resume {
 			t.Errorf("%+v: hint shown %v, want %v (%v)", o, got, o.resume, err)
+		}
+		if a.sess != nil || a.writer != nil || a.viewerPath != "" {
+			t.Errorf("%+v: sess %v, writer %v, viewer %q; want none", o, a.sess, a.writer, a.viewerPath)
+		}
+		if readText(t, path) != before {
+			t.Errorf("%+v: the session file was changed", o)
 		}
 	}
 }

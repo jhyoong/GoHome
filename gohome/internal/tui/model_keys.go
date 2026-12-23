@@ -30,6 +30,17 @@ func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if msg.String() == "ctrl+c" {
 		return m.handleCtrlC()
 	}
+	if m.promptOpen() {
+		if msg.String() == "ctrl+z" {
+			// The menu does not open over a prompt. The user may not have seen
+			// the prompt yet, so the next key can be meant for the menu.
+			m.guardPrompts()
+			return m, nil
+		}
+		if m.promptsDeaf() {
+			return m, nil
+		}
+	}
 	if m.activeApproval != nil {
 		return m, m.handleApprovalKey(msg)
 	}
@@ -318,11 +329,13 @@ func (m *Model) updateFileSearch() tea.Cmd {
 // to the focused text field, or is dropped when no field is focused. An open
 // modal gets it if it accepts pastes. Otherwise it goes to the editor.
 func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
+	if m.promptOpen() && m.promptsDeaf() {
+		return nil
+	}
 	if ap := m.activeApproval; ap != nil {
 		var cmd tea.Cmd
 		// Same order as handleApprovalKey.
 		switch {
-		case m.promptsDeaf():
 		case ap.sudoStage:
 			ap.sudoErr = ""
 			ap.passwordInput, cmd = ap.passwordInput.Update(msg)
@@ -335,9 +348,6 @@ func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
 		return cmd
 	}
 	if m.activeQuestion != nil {
-		if m.promptsDeaf() {
-			return nil
-		}
 		return m.activeQuestion.handlePaste(msg)
 	}
 	if m.activeModal != nil {

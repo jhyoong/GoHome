@@ -58,6 +58,8 @@ func TestEncodeEvent(t *testing.T) {
 			`{"type":"subagent_done","ts":"TS","childId":"child1","isError":true}`},
 		{"session_end", SessionEnd{Reason: "done"},
 			`{"type":"session_end","ts":"TS","reason":"done"}`},
+		{"parked", Parked{ToolUseID: "t2"},
+			`{"type":"parked","ts":"TS","toolUseId":"t2"}`},
 		{"compaction", Compaction{BeforeTokens: 95000, AfterTokens: 40000, Summary: "The user was working on..."},
 			`{"type":"compaction","ts":"TS","beforeTokens":95000,"afterTokens":40000,"summary":"The user was working on..."}`},
 		{"warning", Warning{Message: "bad input"},
@@ -108,22 +110,5 @@ func TestEncodeEvent_UserImageHasNoBytes(t *testing.T) {
 	}
 	if !strings.Contains(s, `"path":"/s/x-images/0123456789abcdef.png"`) {
 		t.Errorf("user message has no image path: %s", s)
-	}
-}
-
-func TestEncodeEvent_Parked(t *testing.T) {
-	data, err := EncodeEvent(Parked{ToolUseID: "t2"})
-	if err != nil {
-		t.Fatalf("EncodeEvent: %v", err)
-	}
-	got := string(data)
-	if !strings.HasPrefix(got, `{"type":"parked"`) {
-		t.Errorf("line = %s, want it to start with {\"type\":\"parked\"", got)
-	}
-	if !strings.Contains(got, `"toolUseId":"t2"`) {
-		t.Errorf("line = %s, want toolUseId t2", got)
-	}
-	if strings.Contains(got, "childId") {
-		t.Errorf("line = %s, want no childId when empty", got)
 	}
 }

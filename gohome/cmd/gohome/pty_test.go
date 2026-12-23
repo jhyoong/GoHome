@@ -444,8 +444,7 @@ func (p *ptyProc) send(t *testing.T, text string) {
 	p.tty.write(t, text+"\r")
 }
 
-// waitBackground waits until the session lock says background with policy,
-// and checks that the process stays alive.
+// waitBackground waits until the session lock says background with policy.
 func (p *ptyProc) waitBackground(t *testing.T, policy string) {
 	t.Helper()
 	path := p.w.session(t).Path
@@ -457,11 +456,6 @@ func (p *ptyProc) waitBackground(t *testing.T, policy string) {
 	})
 	if info.Policy != policy || info.PID != p.cmd.Process.Pid {
 		t.Errorf("lock = %+v, want policy %s and pid %d", info, policy, p.cmd.Process.Pid)
-	}
-	select {
-	case <-p.done:
-		t.Fatalf("the process ended (%v) while its run was active", p.err)
-	case <-time.After(300 * time.Millisecond):
 	}
 }
 
@@ -660,37 +654,6 @@ func TestPTY(t *testing.T) {
 		w.requireEnd(t, "user_quit")
 	})
 
-	// Messages sent before the terminal went away are delivered.
-	t.Run("hangup delivers queued messages", func(t *testing.T) {
-		t.Parallel()
-		w := newPTYWorld(t)
-		p := w.startRun(t)
-		p.send(t, "steer-message")
-		p.waitText(t, "Message pending")
-		p.send(t, "queued-message")
-		p.waitText(t, "Queued:")
-		p.send(t, "correction-message")
-		p.waitText(t, "correction-message")
-		p.tty.close()
-		p.waitBackground(t, "park")
-		w.model.answer(t, sseText("one"))
-		p.waitRequests(t, 2)
-		if req := w.model.requests()[1]; !strings.Contains(req, "steer-message") || strings.Contains(req, "queued-message") {
-			t.Errorf("request 2 = %s, want the steer only", req)
-		}
-		w.model.answer(t, sseText("two"))
-		p.waitRequests(t, 3)
-		if req := w.model.requests()[2]; !strings.Contains(req, `queued-message\ncorrection-message`) {
-			t.Errorf("request 3 = %s, want the queued messages as one", req)
-		}
-		w.model.answer(t, sseText("three"))
-		p.waitExit(t)
-		w.requireEnd(t, "background_done")
-		if n := len(w.model.requests()); n != 3 {
-			t.Errorf("%d model requests, want 3", n)
-		}
-	})
-
 	// SIGHUP alone, while the terminal still works.
 	t.Run("SIGHUP with the terminal open", func(t *testing.T) {
 		t.Parallel()
@@ -708,8 +671,9 @@ func TestPTY(t *testing.T) {
 		}
 	})
 
-	// The first message typed during a run waits as a steer. A run that ends
-	// without reading it must not lose it.
+	// Messages sent before the detach are delivered. The first one typed during
+	// a run waits as a steer: a run that ends without reading it must not lose
+	// it. The later ones are queued and go out as one.
 	hangup := func(t *testing.T, p *ptyProc) {
 		p.tty.close()
 		p.waitBackground(t, "park")
@@ -721,11 +685,12 @@ func TestPTY(t *testing.T) {
 		answer  string // of the request that is active at the detach
 		away    func(*testing.T, *ptyProc)
 	}{
+		{"hangup", false, sseText("one"), hangup},
 		{"failed run, hangup", false, modelError, hangup},
 		{"failed run, detach", false, modelError, detach},
 		{"compact, hangup", true, sseText("short summary"), hangup},
 	} {
-		t.Run("unread steer is delivered: "+c.name, func(t *testing.T) {
+		t.Run("sent messages are delivered: "+c.name, func(t *testing.T) {
 			t.Parallel()
 			w := newPTYWorld(t)
 			var p *ptyProc
@@ -741,6 +706,8 @@ func TestPTY(t *testing.T) {
 			p.waitText(t, "Message pending")
 			p.send(t, "queued-message")
 			p.waitText(t, "Queued:")
+			p.send(t, "correction-message")
+			p.waitText(t, "correction-message")
 			c.away(t, p)
 			w.model.answer(t, c.answer)
 			p.waitRequests(t, 2)
@@ -749,12 +716,15 @@ func TestPTY(t *testing.T) {
 			}
 			w.model.answer(t, sseText("two"))
 			p.waitRequests(t, 3)
-			if req := w.model.requests()[2]; !strings.Contains(req, "queued-message") {
-				t.Errorf("request 3 = %s, want the queued message", req)
+			if req := w.model.requests()[2]; !strings.Contains(req, `queued-message\ncorrection-message`) {
+				t.Errorf("request 3 = %s, want the queued messages as one", req)
 			}
 			w.model.answer(t, sseText("three"))
 			p.waitExit(t)
 			w.requireEnd(t, "background_done")
+			if n := len(w.model.requests()); n != 3 {
+				t.Errorf("%d model requests, want 3", n)
+			}
 		})
 	}
 
@@ -854,22 +824,25 @@ func TestPTY(t *testing.T) {
 	})
 
 	// A stop signal ends a background run. SIGINT is what the viewer sends.
+	// With the TUI open the signals end the session.
 	for _, c := range []struct {
 		name string
 		sig  syscall.Signal
-		away func(*testing.T, *ptyProc)
+		away func(*testing.T, *ptyProc) // nil: the TUI stays open
+		end  string
 	}{
-		{"SIGINT after a detach", syscall.SIGINT, func(t *testing.T, p *ptyProc) { p.detach(t) }},
-		{"SIGTERM after a hangup", syscall.SIGTERM, func(t *testing.T, p *ptyProc) {
-			p.tty.close()
-			p.waitBackground(t, "park")
-		}},
+		{"SIGINT after a detach", syscall.SIGINT, detach, "background_done"},
+		{"SIGTERM after a hangup", syscall.SIGTERM, hangup, "background_done"},
+		{"SIGINT with the TUI open", syscall.SIGINT, nil, "user_quit"},
+		{"SIGTERM with the TUI open", syscall.SIGTERM, nil, "user_quit"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			w := newPTYWorld(t)
 			p := w.startRun(t)
-			c.away(t, p)
+			if c.away != nil {
+				c.away(t, p)
+			}
 			if err := p.cmd.Process.Signal(c.sig); err != nil {
 				t.Fatal(err)
 			}
@@ -877,27 +850,10 @@ func TestPTY(t *testing.T) {
 			if text := readText(t, w.session(t).Path); !strings.Contains(text, "[Cancelled by the user]") {
 				t.Errorf("no cancel marker in the session file:\n%s", text)
 			}
-			w.requireEnd(t, "background_done")
+			w.requireEnd(t, c.end)
 			if n := len(w.model.requests()); n != 1 {
 				t.Errorf("%d model requests, want 1", n)
 			}
-		})
-	}
-
-	// With the TUI open the signals end the session, as before.
-	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
-		t.Run(sig.String()+" with the TUI open", func(t *testing.T) {
-			t.Parallel()
-			w := newPTYWorld(t)
-			p := w.startRun(t)
-			if err := p.cmd.Process.Signal(sig); err != nil {
-				t.Fatal(err)
-			}
-			p.waitExit(t)
-			if text := readText(t, w.session(t).Path); !strings.Contains(text, "[Cancelled by the user]") {
-				t.Errorf("no cancel marker in the session file:\n%s", text)
-			}
-			w.requireEnd(t, "user_quit")
 		})
 	}
 
@@ -986,11 +942,7 @@ func TestPTY(t *testing.T) {
 				writeGlobalSettings(t, w.userHome, c.settings)
 			}
 			path := savedSession(t, w.home, w.cwd)
-			lock, err := session.TryLock(path, session.LockInfo{PID: os.Getpid(), Mode: session.LockBackground, Policy: "park"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(lock.ReleaseOrLog)
+			lock := sessiontest.HoldLock(t, path, session.LockInfo{PID: os.Getpid(), Mode: session.LockBackground, Policy: "park"})
 			args := []string{"--resume"}
 			if c.flag != "" {
 				args = append(args, c.flag)

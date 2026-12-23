@@ -11,14 +11,7 @@ import (
 
 // The lock is one byte at offset 1<<32, beyond the JSON, so reads of the file
 // text are not blocked by it (Windows byte-range locks are mandatory).
-const (
-	lockOffsetLow  = 0
-	lockOffsetHigh = 1
-)
-
-func lockOverlapped() *windows.Overlapped {
-	return &windows.Overlapped{Offset: lockOffsetLow, OffsetHigh: lockOffsetHigh}
-}
+func lockOverlapped() *windows.Overlapped { return &windows.Overlapped{OffsetHigh: 1} }
 
 // tryLockFile takes the lock without waiting. It returns ErrLocked when
 // another handle holds a conflicting lock.
