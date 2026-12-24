@@ -2,6 +2,7 @@ package tui
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -496,14 +497,69 @@ func TestParkedPrompt_DropsEarlyKeys(t *testing.T) {
 		}
 	})
 	t.Run("the run after the parked one takes keys at once", func(t *testing.T) {
-		m, _ := atStartup(t)
+		m, now := atStartup(t)
 		runDone(m) // it ended without a prompt
 		typeRunes(m, "go on")
 		update(m, enterKey)
+		*now = now.Add(time.Second)
 		reply := ask(m)
 		update(m, tuitest.Text("1"))
 		if len(reply) != 1 {
 			t.Error("the key was dropped")
+		}
+	})
+}
+
+// Ctrl+C at the parked call that is shown again leaves it parked and quits
+// (follow-up 80, ADR-033). Any other prompt is denied, as before.
+func TestParkedPrompt_CtrlCParksAgain(t *testing.T) {
+	setup := func(t *testing.T) (*Model, *int) {
+		m := New(NewFrontend(), "p1")
+		m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+		s := session.NewSession("p1", "/r", "m", "c")
+		s.History = parkedHist()
+		s.Parked = &session.Parked{ToolUseID: "t1"}
+		m.ShowResumed(s, nil)
+		parks := 0
+		m.SetSlashCallbacks(SlashCallbacks{Park: func() { parks++ }})
+		requireParkedRun(t, m, m.Init())
+		return m, &parks
+	}
+	req := func(id string) guard.ApprovalRequest {
+		r := bgShellReq
+		r.SessionID, r.ToolUseID = "p1", id
+		return r
+	}
+	t.Run("the parked call", func(t *testing.T) {
+		m, parks := setup(t)
+		reply := sendReq(m, req("t1"))
+		if v := viewText(m); !strings.Contains(v, "Ctrl+C: not now") {
+			t.Errorf("the prompt does not name the key:\n%s", v)
+		}
+		if cmd := update(m, ctrlCKey); !isQuit(cmd) || *parks != 1 || !m.detached {
+			t.Errorf("quit %v, parks %d, detached %v", isQuit(cmd), *parks, m.detached)
+		}
+		requireNoReply(t, reply)
+	})
+	t.Run("a parked question", func(t *testing.T) {
+		m, parks := setup(t)
+		ch := sendQuestion(m, "p1", qDatabase)
+		if v := viewText(m); !strings.Contains(v, "Ctrl+C: not now") {
+			t.Errorf("the prompt does not name the key:\n%s", v)
+		}
+		if cmd := update(m, ctrlCKey); !isQuit(cmd) || *parks != 1 || len(ch) != 0 {
+			t.Errorf("quit %v, parks %d, replies %d", isQuit(cmd), *parks, len(ch))
+		}
+	})
+	t.Run("a later call", func(t *testing.T) {
+		m, parks := setup(t)
+		reply := sendReq(m, req("t2"))
+		if v := viewText(m); strings.Contains(v, "not now") {
+			t.Errorf("a normal prompt offers to park:\n%s", v)
+		}
+		m.Update(ctrlCKey)
+		if d := requireReply(t, reply); d.Outcome != guard.Deny || *parks != 0 {
+			t.Errorf("outcome %v, parks %d; want a deny", d.Outcome, *parks)
 		}
 	})
 }

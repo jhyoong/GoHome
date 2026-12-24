@@ -19,6 +19,10 @@ func (m *Model) showPrompt(p queuedPrompt) {
 		m.promptQueue = append(m.promptQueue, p)
 		return
 	}
+	// The user is typing: the next key is meant for the editor.
+	if m.now().Sub(m.lastInputAt) < promptGuardDelay {
+		m.guardPrompts()
+	}
 	m.openPrompt(p)
 }
 
@@ -26,15 +30,38 @@ func (m *Model) showPrompt(p queuedPrompt) {
 // early input.
 func (m *Model) openPrompt(p queuedPrompt) {
 	m.activeApproval, m.activeQuestion = p.approval, p.question
+	if m.slashCB.Park != nil && m.parkedCallID != "" {
+		if ap := p.approval; ap != nil {
+			ap.parked = ap.req.ToolUseID == m.parkedCallID
+		} else {
+			p.question.parked = p.question.req.ToolUseID == m.parkedCallID
+		}
+	}
 	if m.guardNextPrompt {
 		m.guardNextPrompt = false
 		m.guardPrompts()
 	}
 }
 
+// parkedPromptOpen reports whether the open prompt is for the call that the
+// resumed session waited at.
+func (m *Model) parkedPromptOpen() bool {
+	return (m.activeApproval != nil && m.activeApproval.parked) || (m.activeQuestion != nil && m.activeQuestion.parked)
+}
+
+// parkAgain leaves the call of the open prompt parked, without an answer, and
+// quits.
+func (m *Model) parkAgain() tea.Cmd {
+	m.slashCB.Park()
+	m.detached = true
+	return tea.Quit
+}
+
 // handleQuestionReq shows the questions of a question call, or queues them.
 func (m *Model) handleQuestionReq(msg QuestionReqMsg) {
-	m.showPrompt(queuedPrompt{question: newQuestionPrompt(msg.Req, msg.Reply)})
+	q := newQuestionPrompt(msg.Req, msg.Reply)
+	q.subagent = msg.Req.SessionID != m.mainID
+	m.showPrompt(queuedPrompt{question: q})
 	m.setActivity(msg.Req.SessionID, "Waiting for your answer")
 }
 

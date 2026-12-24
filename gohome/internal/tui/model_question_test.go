@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
+	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
 // sendQuestion shows qs as a question call of session sid.
@@ -92,7 +93,9 @@ func TestQuestion_RunCancelled(t *testing.T) {
 
 func TestQuestion_EditorKept(t *testing.T) {
 	m := sizedModel(80, 24)
+	now := menuClock(m)
 	typeRunes(m, "half a mess")
+	*now = now.Add(time.Second)
 	ch := sendQuestion(m, "main", qTable)
 	if got := m.sessions["main"].activity.Label; got != "Waiting for your answer" {
 		t.Errorf("activity = %q", got)
@@ -252,5 +255,82 @@ func TestPrompt_FitsWithPendingMessages(t *testing.T) {
 			sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: jsonInput("command", "ls")})
 			check("approval", m, "> [1] Allow once", "Esc: deny and stop")
 		}
+	}
+}
+
+// A prompt that opens while the user types drops keys for a second, so that a
+// key meant for the editor does not answer it (follow-up 76, ADR-033).
+func TestPrompt_OpensWhileTyping(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		input func(m *Model)
+		after time.Duration // from the last input to the prompt
+		deaf  bool
+	}{
+		{"typed just before", func(m *Model) { typeRunes(m, "ab") }, time.Second - time.Millisecond, true},
+		{"pasted just before", func(m *Model) { m.Update(tea.PasteMsg{Content: "ab"}) }, 0, true},
+		{"typed a second before", func(m *Model) { typeRunes(m, "ab") }, time.Second, false},
+		{"nothing typed", func(*Model) {}, 0, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := sizedModel(80, 24)
+			now := menuClock(m)
+			c.input(m)
+			*now = now.Add(c.after)
+			reply := sendReq(m, bgShellReq)
+			m.Update(tuitest.Text("1"))
+			if !c.deaf {
+				if d := requireReply(t, reply); d.Outcome != guard.AllowOnce {
+					t.Errorf("outcome = %v, want allow once", d.Outcome)
+				}
+				return
+			}
+			requireNoReply(t, reply)
+			if m.statusMsg != promptDeafMsg {
+				t.Errorf("status = %q, want the reason", m.statusMsg)
+			}
+			*now = now.Add(time.Second)
+			m.Update(tuitest.Text("1"))
+			if d := requireReply(t, reply); d.Outcome != guard.AllowOnce {
+				t.Errorf("outcome = %v, want allow once", d.Outcome)
+			}
+			if m.statusMsg == promptDeafMsg {
+				t.Error("the reason is still shown")
+			}
+		})
+	}
+}
+
+// A key that answers one prompt does not make the next one wait.
+func TestPrompt_AnswerKeyIsNotTyping(t *testing.T) {
+	m := sizedModel(80, 24)
+	menuClock(m)
+	first, second := sendReq(m, bgShellReq), sendReq(m, bgShellReq)
+	m.Update(tuitest.Text("1"))
+	requireReply(t, first)
+	m.Update(tuitest.Text("1"))
+	requireReply(t, second)
+}
+
+// Esc at a question of a subagent stops only the subagent.
+func TestQuestion_SubagentKeyLine(t *testing.T) {
+	m := sizedModel(80, 24)
+	m.getOrCreateSession("sub-1", 1)
+	sendQuestion(m, "sub-1", qDatabase)
+	if v := viewText(m); !strings.Contains(v, "Esc: stop the subagent") || strings.Contains(v, "stop the run") {
+		t.Errorf("view:\n%s", v)
+	}
+}
+
+// Esc answers an open prompt, so the spinner must not offer it as a cancel.
+func TestPrompt_HidesSpinnerCancelHint(t *testing.T) {
+	m := sizedModel(80, 30)
+	m.spinner.Start("Working")
+	if v := viewText(m); !strings.Contains(v, "Esc Esc to cancel") {
+		t.Fatalf("no hint without a prompt:\n%s", v)
+	}
+	sendReq(m, bgShellReq)
+	if v := viewText(m); strings.Contains(v, "Esc Esc to cancel") || !strings.Contains(v, "Waiting for approval") {
+		t.Errorf("view:\n%s", v)
 	}
 }

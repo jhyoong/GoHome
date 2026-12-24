@@ -32,7 +32,7 @@ func isRerun() bool { return os.Getenv("GOHOME_TEST_CHILD") == "1" }
 func TestRedirectStdio_WritesSucceed(t *testing.T) {
 	if isRerun() {
 		_, _ = io.Copy(io.Discard, os.Stdin) // until the parent closed the pipes
-		if err := redirectStdio(); err != nil {
+		if err := redirectStdio(""); err != nil {
 			os.Exit(3)
 		}
 		null, err := os.Stat(os.DevNull)
@@ -119,5 +119,39 @@ func TestSignalWatch_Background(t *testing.T) {
 	out, err := rerun(t, "TestSignalWatch_Background").CombinedOutput()
 	if err != nil || string(out) != "child done\n" {
 		t.Errorf("child: %v, output %q; want only \"child done\"", err, out)
+	}
+}
+
+// A panic in the background is printed to stderr by the Go runtime, so stderr
+// goes to the log file.
+func TestRedirectStdio_PanicGoesToLog(t *testing.T) {
+	if isRerun() {
+		if err := redirectStdio(os.Getenv("GOHOME_TEST_LOG")); err != nil {
+			os.Exit(3)
+		}
+		fmt.Println("stdout text")
+		go func() { panic("background boom") }()
+		time.Sleep(10 * time.Second)
+		os.Exit(4)
+	}
+	log := t.TempDir() + "/x.log"
+	if err := os.WriteFile(log, []byte("first line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := rerun(t, "TestRedirectStdio_PanicGoesToLog")
+	cmd.Env = append(cmd.Env, "GOHOME_TEST_LOG="+log)
+	if err := cmd.Run(); err == nil {
+		t.Error("the child did not panic")
+	}
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(data)
+	if !strings.HasPrefix(got, "first line\n") || !strings.Contains(got, "panic: background boom") || !strings.Contains(got, "goroutine ") {
+		t.Errorf("log = %q, want the first line, the panic and its stack", got)
+	}
+	if strings.Contains(got, "stdout text") {
+		t.Errorf("log = %q has text from stdout", got)
 	}
 }

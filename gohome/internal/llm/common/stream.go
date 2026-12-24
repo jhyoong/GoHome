@@ -61,12 +61,20 @@ func (e *StatusError) Error() string {
 	return fmt.Sprintf("%s %d: %s", e.Prefix, e.Code, e.Body)
 }
 
-// IsRejected reports whether err is a 4xx response that is not retried, such
-// as 400 Bad Request. Timeouts, connection errors, 5xx and the retried 4xx
-// statuses (408, 409, 429) are not rejections.
-func IsRejected(err error) bool {
+// MayRejectImages reports whether err can mean that the server does not take
+// images: a 4xx response that is not retried, such as 400 Bad Request. 401, 403
+// and 404 are about the key or the model name. Timeouts, connection errors, 5xx
+// and the retried 4xx statuses (408, 409, 429) say nothing about the content.
+func MayRejectImages(err error) bool {
 	var se *StatusError
-	return errors.As(err, &se) && se.Code >= 400 && se.Code < 500 && !RetryableStatus(se.Code)
+	if !errors.As(err, &se) {
+		return false
+	}
+	switch se.Code {
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+		return false
+	}
+	return se.Code >= 400 && se.Code < 500 && !RetryableStatus(se.Code)
 }
 
 // StreamConfig holds the shared configuration for streaming HTTP requests.

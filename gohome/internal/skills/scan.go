@@ -34,7 +34,7 @@ func ValidName(name string) bool {
 func Scan(projectDir, userDir string, disabled []string) *Set {
 	s := &Set{projectDir: projectDir, userDir: userDir}
 	seenDir := map[string]bool{}
-	byName := map[string]bool{}
+	byName := map[string]Source{}
 	for _, src := range []struct {
 		dir    string
 		source Source
@@ -44,11 +44,15 @@ func Scan(projectDir, userDir string, disabled []string) *Set {
 		}
 		for _, f := range s.scanDir(src.dir, src.source, seenDir) {
 			sk := f.skill
-			if byName[sk.Name] {
-				s.warn(f.shown, "a project skill has the same name, skipped")
+			if other, ok := byName[sk.Name]; ok {
+				which := "a"
+				if other == src.source {
+					which = "another"
+				}
+				s.warn(f.shown, which+" "+string(other)+" skill has the same name, skipped")
 				continue
 			}
-			byName[sk.Name] = true
+			byName[sk.Name] = src.source
 			sk.Disabled = slices.Contains(disabled, sk.Name)
 			s.Skills = append(s.Skills, sk)
 		}
@@ -65,8 +69,9 @@ type found struct {
 	shown string
 }
 
-// scanDir returns the skills in the folders of dir, in folder name order. A
-// folder whose resolved path is in seen is skipped; new ones are added.
+// scanDir returns the skills in the folders of dir, in folder name order, the
+// real folders before the symlinks: an alias must not hide the folder it points
+// to. A folder whose resolved path is in seen is skipped; new ones are added.
 func (s *Set) scanDir(dir string, source Source, seen map[string]bool) []found {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -75,6 +80,9 @@ func (s *Set) scanDir(dir string, source Source, seen map[string]bool) []found {
 		}
 		return nil
 	}
+	slices.SortStableFunc(entries, func(a, b os.DirEntry) int {
+		return int(a.Type()&os.ModeSymlink) - int(b.Type()&os.ModeSymlink)
+	})
 	var out []found
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), ".") {
@@ -171,22 +179,30 @@ func printable(s string) string {
 }
 
 // frontmatter returns the text between the opening --- on line 1 and the
-// next line that is exactly ---. ok is false when either is missing.
-func frontmatter(data string) (string, bool) {
-	lines := strings.SplitAfter(data, "\n")
-	if len(lines) == 0 || trimEOL(lines[0]) != "---" {
-		return "", false
-	}
-	for i := 1; i < len(lines); i++ {
-		if trimEOL(lines[i]) == "---" {
-			return strings.Join(lines[1:i], ""), true
-		}
-	}
-	return "", false
+// next --- line. ok is false when either is missing.
+func frontmatter(data string) (front string, ok bool) {
+	front, _, ok = splitFrontmatter(data)
+	return front, ok
 }
 
-func trimEOL(line string) string {
-	return strings.TrimRight(line, "\r\n")
+// splitFrontmatter returns the frontmatter and the text after it. ok is false
+// when there is none. A UTF-8 BOM at the start and white space at the end of a
+// --- line are allowed.
+func splitFrontmatter(data string) (front, rest string, ok bool) {
+	lines := strings.SplitAfter(strings.TrimPrefix(data, "\ufeff"), "\n")
+	if !isFence(lines[0]) {
+		return "", "", false
+	}
+	for i := 1; i < len(lines); i++ {
+		if isFence(lines[i]) {
+			return strings.Join(lines[1:i], ""), strings.Join(lines[i+1:], ""), true
+		}
+	}
+	return "", "", false
+}
+
+func isFence(line string) bool {
+	return strings.TrimRight(line, " \t\r\n") == "---"
 }
 
 // cleanDescription drops control and bidi characters, collapses runs of

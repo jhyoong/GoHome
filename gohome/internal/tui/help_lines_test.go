@@ -12,3 +12,9 @@ func TestHelpNamesAllApprovalOptions(t *testing.T) {
 		t.Error("help does not list keys 1-5 for the approval options")
 	}
 }
+
+func TestHelpNamesSkillCommand(t *testing.T) {
+	if !strings.Contains(strings.Join(helpLines, "\n"), "/<skill-name>") {
+		t.Error("help does not list /<skill-name>")
+	}
+}

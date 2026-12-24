@@ -95,6 +95,20 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 	return entries
 }
 
+// abandonedCallMsg is the result shown for a call a subagent was parked at when
+// its parent went on without it.
+const abandonedCallMsg = "Not run: the subagent stopped here to wait for you, and the main session went on without it."
+
+// closeOpenCalls marks the tool calls in entries that have no result as not
+// run.
+func closeOpenCalls(entries []TimelineEntry) {
+	for i := range entries {
+		if e := &entries[i]; e.Kind == KindTool && !e.hasResult {
+			e.ToolResult, e.hasResult, e.Status = abandonedCallMsg, true, toolStatus(true)
+		}
+	}
+}
+
 // imageLabels returns the sanitized chat line of each image.
 func imageLabels(refs []common.ImageRef) []string {
 	var labels []string
@@ -115,5 +129,5 @@ func skillNote(text string) (string, bool) {
 	if strings.HasPrefix(text, skills.ReattachMarker) {
 		return "Skill re-attached: " + name, true
 	}
-	return "Loaded skill: " + name, true
+	return skills.LoadedNotice(name), true
 }

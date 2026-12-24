@@ -444,3 +444,16 @@ func TestOpenSession_ResumeInUseHint(t *testing.T) {
 		}
 	}
 }
+
+// The pid of a lock from another host or container can be any process here.
+func TestViewerStop_OtherHost(t *testing.T) {
+	w := watchSession(t, "")
+	w.lock = sessiontest.HoldLock(t, w.path, session.LockInfo{PID: 4321, Mode: session.LockBackground, Policy: "park", Host: "elsewhere.invalid"})
+	err := w.stop()
+	if err == nil || !strings.Contains(err.Error(), "elsewhere.invalid") || !strings.Contains(err.Error(), "4321") {
+		t.Errorf("err = %v, want one that names the host and the pid", err)
+	}
+	if len(w.signalled) != 0 {
+		t.Errorf("signalled %v, want none", w.signalled)
+	}
+}

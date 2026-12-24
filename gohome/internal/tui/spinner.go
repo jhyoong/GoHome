@@ -20,6 +20,7 @@ type SpinnerComponent struct {
 	frame   int
 	active  bool
 	message string
+	noHint  bool // leave out cancelHint
 }
 
 func NewSpinner() *SpinnerComponent {
@@ -53,12 +54,16 @@ func (s *SpinnerComponent) Render(width int) []string {
 		return nil
 	}
 	frame := spinnerFrames[s.frame%len(spinnerFrames)]
+	hint := cancelHint
+	if s.noHint {
+		hint = ""
+	}
 	// A long message is cut so the line fits and the hint stays.
 	msg := s.message
-	if room := width - 2 - VisualWidth(cancelHint); width > 0 && VisualWidth(msg) > room && room > 1 {
+	if room := width - 2 - VisualWidth(hint); width > 0 && VisualWidth(msg) > room && room > 1 {
 		msg = TruncateText(msg, room-1) + "…"
 	}
-	line := spinnerStyle.Render(frame) + " " + msg + cancelHint
+	line := spinnerStyle.Render(frame) + " " + msg + hint
 	if width > 0 {
 		line = TruncateText(line, width)
 	}

@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
 // handleAgentEvent updates the relevant SessionView based on the event kind.
@@ -54,6 +55,12 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 			Kind: KindNotice,
 			Text: fmt.Sprintf("Context compacted: %s -> %s tokens", formatTokens(ev.CompactBefore), formatTokens(ev.CompactAfter)),
 		})
+		// Until the next request reports the real usage: the last usage less
+		// what the summary saved. The event does not count the system prompt,
+		// the tools and the messages that were kept.
+		if used := sv.Usage.Total(); used > 0 {
+			sv.Usage = common.Usage{InputTokens: max(used-ev.CompactBefore+ev.CompactAfter, ev.CompactAfter)}
+		}
 		sv.warned80 = false
 		sv.warned95 = false
 		if sv.Depth == 0 {
@@ -202,9 +209,9 @@ func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
 	}
 }
 
-// pendingToolEntry returns the newest tool entry in entries that has no
-// result yet (hasResult is false) and whose tool_use ID matches id, or nil. An empty ID on either
-// side matches any entry.
+// pendingToolEntry returns the newest tool entry in entries that has no result
+// yet (hasResult is false) and whose tool_use ID matches id, or nil. An empty
+// ID on either side matches any entry.
 func pendingToolEntry(entries []TimelineEntry, id string) *TimelineEntry {
 	for i := len(entries) - 1; i >= 0; i-- {
 		e := &entries[i]

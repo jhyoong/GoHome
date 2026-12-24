@@ -33,6 +33,7 @@ var ErrBackgroundDone = errors.New("background run done")
 type background struct {
 	policy       BackgroundPolicy
 	sudoPassword string
+	sudoCall     string // ID of the last call that got sudoPassword
 	queued       []agent.UserInput
 	parked       bool // a call was parked; a cancel can still end the run instead
 }
@@ -80,6 +81,9 @@ func (f *Frontend) decideBackground(req guard.ApprovalRequest) (guard.ApprovalDe
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	pw := f.bg.sudoPassword
+	if pw != "" && req.NeedsSudoPassword {
+		f.bg.sudoCall = req.ToolUseID
+	}
 	if f.bg.policy != BackgroundPark {
 		return headless.Decide(headless.Policy(f.bg.policy), req, pw), nil
 	}
@@ -88,6 +92,19 @@ func (f *Frontend) decideBackground(req guard.ApprovalRequest) (guard.ApprovalDe
 	}
 	f.bg.parked = true
 	return guard.ApprovalDecision{}, tools.ErrParked
+}
+
+// dropRejectedPassword forgets the sudo password when ev is the result of the
+// call that got it last and sudo rejected it, as the TUI does.
+func (f *Frontend) dropRejectedPassword(ev agent.Event) {
+	if ev.Kind != agent.EventToolResult || ev.Result == nil {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if id := f.bg.sudoCall; id != "" && id == ev.Result.ToolUseID && sudoRejected(ev.Result.Content) {
+		f.bg.sudoPassword = ""
+	}
 }
 
 // decideQuestion settles a question in background mode: park waits for the user

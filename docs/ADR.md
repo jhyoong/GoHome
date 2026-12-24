@@ -94,7 +94,7 @@ Options considered:
 ## ADR-004: Project settings override only the keys they set
 
 - Date: 2026-12-03
-- Status: Implemented (branch `fix/todo-batch`)
+- Status: Implemented (branch `fix/todo-batch`). Amended by ADR-028 (`LoadAnnotated` is gone)
 
 ### Context
 
@@ -601,7 +601,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-022: Images are processed once, saved as copies, and sessions store only paths
 
 - Date: 2026-12-10
-- Status: Implemented (PR #92)
+- Status: Implemented (PR #92). Amended by ADR-033 (when images are turned off)
 - Goal: `docs/GOAL.md` item 9 (image input for models with vision)
 
 ### Context
@@ -898,7 +898,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-031: Background runs park at approvals, and a viewer takes over
 
 - Date: 2026-12-23
-- Status: Implemented (branch `feat/background-runs`)
+- Status: Implemented (branch `feat/background-runs`). Amended by ADR-033 (Ctrl+C at a parked call, early keys in a normal run)
 - Goal: `docs/GOAL.md` goal 1 (core client)
 - Adds to ADR-014 (no way back to a running session). Amends ADR-024 (`SwapTarget` carries the lock). Design: `docs/superpowers/specs/2026-12-23-background-runs-design.md`.
 
@@ -999,3 +999,60 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - The caller must always read stdout. If it stops, the agent blocks when the pipe is full.
 - A caller that wants a session's earlier model has to pass `--model`; a resume does not restore it, as with `--session` today.
 - Settings cannot be edited through control mode, because that would put API keys and safety rules on the network path of the caller.
+
+---
+
+## ADR-033: Prompts wait while the user types, a parked call can wait longer, and images stay on after other errors
+
+- Date: 2026-12-24
+- Status: Implemented (branch `fix/followup-easy-items`)
+- Amends ADR-022 (rejected images) and ADR-031 (prompts, session lock). Closes follow-ups 50, 53, 76, 80, 82 and 83.
+
+### Context
+
+- An approval or question prompt took keys as soon as it opened. A user who was typing in the editor could answer it by accident.
+- Ctrl+C at a parked call that was shown again denied it. Only closing the terminal left it waiting.
+- `--resume` failed when an idle gohome was open in the same folder, because its blank session was the newest one.
+- Any 4xx error, such as a bad key, turned images off for the rest of the session.
+
+### Decision
+
+- **Early keys:** when a key or a paste arrived less than one second before a prompt opens, the prompt drops all input but Ctrl+C for one second. Otherwise it takes keys at once. A key that answers one prompt does not count for the next. The status line says when a key was dropped.
+- **Not now:** Ctrl+C at the prompt of the call a resumed session waited at leaves it parked and quits. Nothing answers the call. This also works for a question and for a call inside a subagent, and in yolo mode. At any other prompt Ctrl+C denies, as before.
+- **`--resume`:** a session with no messages that another process holds is skipped. A session with messages that is open elsewhere is still an error, so that an older session is not opened by surprise.
+- **No file locks:** where the file system has none, gohome still exits, with an error that names the folder and the cause. Running without a lock was rejected: two processes could write one session file.
+- **Lock host:** the lock file names the host. The viewer does not send a signal for a lock from another host or container, because the pid belongs to another process here.
+- **Rejected images:** 401, 403 and 404 do not start the request without images. Images are turned off only when the server accepts the request without them.
+- **An image read twice:** when the model reads an image that is already attached, it is sent again. This is accepted: the model asked for the file, and after a compaction it needs the image again.
+
+### Consequences
+
+- A user who types all the time can still answer a prompt after its first second.
+- A server that fails for another reason with a 4xx gets one extra request on each turn while the history has images.
+
+---
+
+## ADR-034: Yolo and auto are separate modes, and yolo keeps two checks
+
+- Date: 2026-12-24
+- Status: Implemented (the behaviour is older; this record writes it down)
+- Closes follow-up 65.
+
+### Context
+
+- Yolo and auto both let calls run without a prompt, but for different reasons. No record said what each mode still checks.
+- The guard stores them as two flags. Follow-up 65 asked whether to make them one value.
+
+### Decision
+
+- **Yolo** means that the user takes the risk: calls run without the whitelist, the classifier or a prompt. Two checks stay:
+  - The shell denylist (for example `rm -rf /`) still blocks a call.
+  - `write` and `edit` calls into `.gohome` or a skill folder still ask the user, because they can change the rules themselves. Where nobody can answer, they are refused or the run parks, depending on the policy.
+- **Auto** means that a classifier decides. The denylist, the config folder check and the whitelist come first. `read` and `subagent` calls skip the classifier. A call that the classifier does not find safe, or cannot judge, goes to the user or to the policy of the run.
+- In both modes a sudo command still needs its password, and the `question` tool still asks (ADR-030).
+- Only one of the two can be on. Turning one on turns the other off.
+- The guard keeps two flags. One value would change nothing for the user, and it would mean a change in safety code.
+
+### Consequences
+
+- Yolo is not a sandbox and not a complete bypass. The denylist catches common mistakes only.

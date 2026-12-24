@@ -38,8 +38,14 @@ func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.promptsDeaf() {
+			m.statusMsg = promptDeafMsg
 			return m, nil
 		}
+		if m.statusMsg == promptDeafMsg {
+			m.statusMsg = ""
+		}
+	} else {
+		m.lastInputAt = m.now()
 	}
 	if m.activeApproval != nil {
 		return m, m.handleApprovalKey(msg)
@@ -56,6 +62,7 @@ func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 // handleCtrlC handles Ctrl+C presses: double-tap quits, single tap cancels
 // active approval, question or in-flight turn, or records tap for future double-tap.
+// At the prompt of a parked call, one tap parks it again and quits.
 func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
 	now := time.Now()
 	doubleTap := now.Sub(m.lastCtrlC) < 500*time.Millisecond
@@ -65,6 +72,9 @@ func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 
+	if m.parkedPromptOpen() {
+		return m, m.parkAgain()
+	}
 	if m.activeApproval != nil {
 		cmd := m.resolveApproval(guard.ApprovalDecision{Outcome: guard.Deny})
 		m.statusMsg = "Approval dismissed"
@@ -329,7 +339,9 @@ func (m *Model) updateFileSearch() tea.Cmd {
 // to the focused text field, or is dropped when no field is focused. An open
 // modal gets it if it accepts pastes. Otherwise it goes to the editor.
 func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
-	if m.promptOpen() && m.promptsDeaf() {
+	if !m.promptOpen() {
+		m.lastInputAt = m.now()
+	} else if m.promptsDeaf() {
 		return nil
 	}
 	if ap := m.activeApproval; ap != nil {

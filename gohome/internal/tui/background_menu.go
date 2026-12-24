@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -145,6 +146,7 @@ func (m *Model) closeBackgroundMenu() {
 	}
 	m.activeModal = nil
 	m.guardPrompts()
+	m.lastInputAt = time.Time{} // the wait above covers the keys of the menu
 	m.promotePrompt()
 }
 

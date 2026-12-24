@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"sync"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
@@ -65,7 +66,16 @@ func lockSession(path string) (*session.Lock, error) {
 		info, _, _ := session.ReadLock(path)
 		return nil, inUseError(path, info)
 	}
-	return l, err
+	return l, lockFailure(path, err)
+}
+
+// lockFailure adds the folder and what to do to session.ErrNoLocks, for the
+// session file at path. Any other err is returned as it is.
+func lockFailure(path string, err error) error {
+	if !errors.Is(err, session.ErrNoLocks) {
+		return err
+	}
+	return fmt.Errorf("%w on the file system of %s, and gohome needs them; put ~/.gohome on a local disk", err, filepath.Dir(path))
 }
 
 // loadLocked takes the lock of the saved session at path and loads it, in this

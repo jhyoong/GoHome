@@ -112,6 +112,14 @@ func (w *Whitelist) persistToFile(tool, pattern string) error {
 		}
 	}
 
+	// A nil list would be written as null.
+	if wf.Tools == nil {
+		wf.Tools = []string{}
+	}
+	if wf.Shell == nil {
+		wf.Shell = []string{}
+	}
+
 	if err := f.Truncate(0); err != nil {
 		return err
 	}

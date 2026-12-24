@@ -131,6 +131,8 @@ func (w *runWatch) stop() error {
 		return nil // the next status says how it ended
 	case info.Mode != session.LockBackground:
 		return inUseError(w.path, info)
+	case info.Host != session.Hostname():
+		return fmt.Errorf("the run is on another host or in another container (%s); stop it there with: kill -INT %d", info.Host, info.PID)
 	case info.PID <= 0: // kill would signal a group of processes
 		return fmt.Errorf("the session lock has no valid pid (%d)", info.PID)
 	}

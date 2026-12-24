@@ -94,9 +94,13 @@ func (f *Frontend) SetProgram(p *tea.Program) {
 // out, after the event loop ends), tea.Program.Send returns at once, so after
 // Run returns Emit does not block. In the short gap between the end of the
 // event loop and that cancel, a non-delta Emit can wait until the cancel.
-// After Detach, Emit does nothing.
+// After Detach, Emit sends nothing.
 func (f *Frontend) Emit(sessionID string, ev agent.Event) {
-	if f.prog == nil || f.isDetached() {
+	if f.isDetached() {
+		f.dropRejectedPassword(ev)
+		return
+	}
+	if f.prog == nil {
 		return
 	}
 	ev.SessionID = sessionID

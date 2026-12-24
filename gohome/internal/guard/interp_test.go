@@ -408,3 +408,56 @@ func TestValidatePattern_PartlyKnownNamesSorted(t *testing.T) {
 		}
 	}
 }
+
+// git flags that write a file or run a program are refused (follow-up 56).
+func TestAllowsGitWriteAndRunFlags(t *testing.T) {
+	wl, err := Compile(WhitelistFile{Shell: []string{"^git"}}, WhitelistFile{}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for cmd, want := range map[string]bool{
+		"git format-patch -o out HEAD~1":             false,
+		"git format-patch -oout HEAD~1":              false,
+		"git format-patch -ko out HEAD~1":            false,
+		"git format-patch --output-directory=o HEAD": false,
+		"git format-patch --output-directory o HEAD": false,
+		"git format-patch --output-dir=o HEAD":       false,
+		"git format-patch --stdout HEAD~1":           true,
+		"git archive -o x.tar HEAD":                  false,
+		"git archive HEAD":                           true,
+		"git ls-files -o":                            true,
+		"git clone --upload-pack=/tmp/x a b":         false,
+		"git clone --upload-pack /tmp/x a b":         false,
+		"git clone -u /tmp/x a b":                    false,
+		"git clone a b":                              true,
+		"git push -u origin main":                    true,
+		"git push --receive-pack=/tmp/x o m":         false,
+		"git push --exec=/tmp/x o m":                 false,
+		"git rebase --exec 'rm x' main":              false,
+		"git rebase -x 'rm x' main":                  false,
+		"git rebase main":                            true,
+		"git clean -n -x":                            true,
+		"git diff --ext-diff":                        false,
+		"git diff --no-ext-diff":                     true,
+		"git show --textconv HEAD:x":                 false,
+		"git diff --textc":                           false,
+		"git diff --text":                            true,
+		"git diff -Oorder":                           false,
+		"git grep -O x":                              false,
+		"git grep -nOless x":                         false,
+		"git grep --open-files-in-pager=less x":      false,
+		"git grep -n x":                              true,
+		"git -p log":                                 false,
+		"git --paginate log":                         false,
+		"git -C sub -p log":                          false,
+		"git log -p":                                 true,
+		"git --no-pager log -p":                      true,
+		"git log --outp=x":                           false,
+		"git log --oneline --all -- a":               true,
+		"git show --pretty=format:%H --stat":         true,
+	} {
+		if got := wl.Allows("shell", shellInput(cmd)); got != want {
+			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
+		}
+	}
+}

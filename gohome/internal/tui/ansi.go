@@ -116,11 +116,7 @@ func HardWrapText(s string, maxWidth int) []string {
 		for {
 			if VisualWidth(rest) <= maxWidth {
 				state.applyAll(rest)
-				line := prefix + rest
-				if state.link != "" {
-					line += osc8Close
-				}
-				lines = append(lines, line)
+				lines = append(lines, prefix+rest+state.end())
 				break
 			}
 			chunk, next := takeWidth(rest, maxWidth)

@@ -58,3 +58,26 @@ func TestSubagentUsageDoesNotSetContextNotice(t *testing.T) {
 		t.Errorf("notice from subagent usage = %q, want empty", got)
 	}
 }
+
+// The status bar and /tokens show the size after compaction at once, not only
+// after the next request. The event counts only the messages that the summary
+// replaced, so the rest (system prompt, tools, recent messages) stays.
+func TestCompactionUpdatesUsage(t *testing.T) {
+	for _, c := range []struct {
+		name                       string
+		used, before, after, wants int
+	}{
+		{"the saving is taken off", 3029, 1116, 107, 2020},
+		{"no usage reported", 0, 1116, 107, 0},
+		{"an estimate larger than the usage", 900, 1116, 107, 107},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := sizedModel(80, 24)
+			sendUsage(m, "main", c.used)
+			m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventCompacted, SessionID: "main", CompactBefore: c.before, CompactAfter: c.after}})
+			if got := m.sessions["main"].Usage.Total(); got != c.wants {
+				t.Errorf("usage after compaction = %d, want %d", got, c.wants)
+			}
+		})
+	}
+}

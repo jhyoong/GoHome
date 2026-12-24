@@ -82,7 +82,8 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "Esc: deny and stop", Build: fcApproval(fcShellReq)}},
 		{ID: "a_held", Area: "tui_approval", Label: "Ctrl+Z menu open? hold the approval or question back (FIFO); the line above the chat says how many calls wait. A policy leaves them unanswered for the background policy; back, or a failed detach, shows the first one; Ctrl+C or the end of the run denies them", Anchor: "internal/tui.(*Model).closeBackgroundMenu",
 			Screen: &fcScreen{Marker: "1 tool call(s) waiting for you", Build: func(m *tui.Model) *tui.Model { return fcApproval(fcShellReq)(fcBackgroundMenu(m, false)) }}},
-		{ID: "a_guarded", Area: "tui_approval", Label: "First prompt of a parked run (--resume, --session, /resume, take-over), a prompt within one second after the Ctrl+Z menu closed, or Ctrl+Z pressed at a prompt: drop all input but Ctrl+C for one second, because a key for the screen before it can still arrive", Anchor: "internal/tui.(*Model).openPrompt"},
+		{ID: "a_guarded", Area: "tui_approval", Label: "First prompt of a parked run (--resume, --session, /resume, take-over), a prompt within one second after the Ctrl+Z menu closed, Ctrl+Z pressed at a prompt, or a key or paste less than one second before the prompt opened: drop all input but Ctrl+C for one second, because a key for the screen before it can still arrive. The status line says that a key was ignored", Anchor: "internal/tui.(*Model).openPrompt"},
+		{ID: "a_park_again", Area: "tui_approval", Label: "Ctrl+C at the prompt of the call a resumed session waited at (approval or question): not now. The call stays parked without an answer, and gohome quits", Anchor: "internal/tui.(*Model).parkAgain"},
 		{ID: "a_menu", Area: "tui_approval", Label: "Menu: arrows and Enter, or keys 1-5", Anchor: "internal/tui.(*Model).handleApprovalKey"},
 		{ID: "a_view", Area: "tui_approval", Label: "v: show the full call; PgUp/PgDown scroll it", Anchor: "internal/tui.(*Model).scrollApprovalSummary"},
 		{ID: "a_edit", Area: "tui_approval", Label: "e: edit the allow-always pattern (shell, not sudo); invalid pattern keeps editing", Anchor: "internal/tui.(*Model).handleApprovalKey",
@@ -112,7 +113,7 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{ID: "q_review", Area: "tui_approval", Label: "Send tab: review; a question without an answer is left to the model", Anchor: "internal/tui.(*questionPrompt).renderReview",
 			Screen: &fcScreen{Marker: "(no answer: the model decides)", Build: fcQuestion("main", fcQuestions, fcRunes("1"), fcRunes("1"), fcRunes("2"), fcKeyEnter, fcKeyEnter)}},
 		{ID: "q_answered", Area: "tui_approval", Label: "Answers sent to the waiting tool call; next queued prompt shown", Anchor: "internal/tui.(*Model).resolveQuestion"},
-		{ID: "q_stop", Area: "tui_approval", Label: "Esc or Ctrl+C: question dismissed, the run stops (a second Ctrl+C quits)", Anchor: "internal/tui.(*Model).resolveQuestion"},
+		{ID: "q_stop", Area: "tui_approval", Label: "Esc or Ctrl+C: question dismissed, the run (or only the subagent that asked) stops; a second Ctrl+C quits", Anchor: "internal/tui.(*Model).resolveQuestion"},
 
 		// Approvals after Frontend.Detach (background runs). No screen.
 		{ID: "b_req", Area: "tui_approval", Label: "Background run, no screen: the background policy decides. An answer given before the detach still counts; an open prompt or a held request without one is decided here", Anchor: "internal/tui.(*Frontend).decideBackground"},
@@ -195,6 +196,9 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{"a_held", "b_req", "policy picked"},
 		{"a_show", "a_guarded", "an early key is possible"},
 		{"a_guarded", "a_menu", "one second later"},
+		{"a_show", "a_park_again", "Ctrl+C, parked call"},
+		{"q_show", "a_park_again", "Ctrl+C, parked call"},
+		{"a_park_again", "b_park", "detached"},
 		{"a_menu", "a_view", "v"},
 		{"a_menu", "a_edit", "e"},
 		{"a_menu", "a_allow_once", "1"},

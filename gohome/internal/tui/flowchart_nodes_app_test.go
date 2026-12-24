@@ -90,7 +90,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "bg_hangup_policy", Area: "startup", Label: "Policy for a lost terminal: yolo when yolo mode is on, else park. An open approval prompt is not denied. A lock error is only logged", Anchor: "cmd/gohome.hangUp"},
 		{ID: "bg_enter", Area: "startup", Label: "Enter the background: session lock to background with the policy, then the guard mode, then detach the frontend with the queued messages, joined into one. park becomes yolo in yolo mode. The run is not cancelled", Anchor: "cmd/gohome.enterBackground"},
 		{ID: "bg_refused", Area: "startup", Label: "Lock not updated, or Windows: a notice says why, and the TUI stays. A held approval prompt is shown", Anchor: "internal/tui.(*Model).pickBackground"},
-		{ID: "bg_wait", Area: "startup", Label: "Print the detach message (menu only), let go of the terminal, wait until the run and the queued messages are done; session_end says parked or background_done", Anchor: "cmd/gohome.waitInBackground"},
+		{ID: "bg_wait", Area: "startup", Label: "Print the detach message (menu, or Ctrl+C at a parked call), let go of the terminal (stderr goes to the log file), wait until the run and the queued messages are done; session_end says parked or background_done", Anchor: "cmd/gohome.waitInBackground"},
 		{ID: "bg_signal", Area: "startup", Label: "SIGINT or SIGTERM: cancel the run and quit, also in the background. SIGHUP and SIGTSTP are dropped in the background", Anchor: "cmd/gohome.watchSignals"},
 
 		// Viewer of a background run.
@@ -139,7 +139,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 				fcRunes("also run go vet"), fcKeyEnter)}},
 		{ID: "ui_send", Area: "user_input", Label: "Idle: send to the agent", Anchor: "internal/tui.(*Model).sendInputCmd"},
 		{ID: "ui_skill_cmd", Area: "user_input", Label: "/<skill-name> as the first word: the skill text is added before the message (fails: notice, message sent as typed)", Anchor: "internal/agent.(*Agent).addUserMessage"},
-		{ID: "ui_ctrlc", Area: "user_input", Label: "Ctrl+C: dismiss the prompt on the screen, else cancel the run, else press again to quit; twice quickly quits", Anchor: "internal/tui.(*Model).handleCtrlC"},
+		{ID: "ui_ctrlc", Area: "user_input", Label: "Ctrl+C: dismiss the prompt on the screen (at a parked call: leave it parked and quit), else cancel the run, else press again to quit; twice quickly quits", Anchor: "internal/tui.(*Model).handleCtrlC"},
 		{ID: "ui_esc_pullback", Area: "user_input", Label: "Esc while running with Pending or Queued messages: put them back in the editor (a pending message the model already took stays); the next Esc starts Esc Esc", Anchor: "internal/tui.(*Model).pullBackUnsent"},
 		{ID: "ui_escesc", Area: "user_input", Label: "Esc Esc while running: cancel the run; unread and queued messages go back to the editor", Anchor: "internal/tui.(*Model).cancelRunWith"},
 		{ID: "ui_slash", Area: "user_input", Label: "Slash command (Tab completes)", Anchor: "internal/tui.(*Model).handleSlashCommand"},

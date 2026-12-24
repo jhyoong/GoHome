@@ -497,3 +497,24 @@ func TestFrontend_DetachWhileInUse(t *testing.T) {
 		t.Fatal("a call is still blocked after Detach")
 	}
 }
+
+// A rejected sudo password is not used again: the next call that needs it is
+// decided without one. Only the result of a call that got the password counts.
+func TestFrontend_BackgroundDropsRejectedPassword(t *testing.T) {
+	f := detached(BackgroundPark, "wrong")
+	const rejected = "Sorry, try again.\nsudo: 1 incorrect password attempt"
+	sudo := func(id string) guard.ApprovalRequest {
+		req := bgPasswordReq
+		req.ToolUseID = id
+		return req
+	}
+	result := func(id, content string) agent.Event {
+		return agent.Event{Kind: agent.EventToolResult, ToolCallID: id, Result: &agent.ToolResult{ToolUseID: id, Content: content}}
+	}
+	wantDecision(t, f, sudo("t1"), guard.AllowOnce, "wrong")
+	f.Emit("main", result("t1", "ok"))
+	f.Emit("main", result("t2", rejected)) // another tool, such as read
+	wantDecision(t, f, sudo("t3"), guard.AllowOnce, "wrong")
+	f.Emit("main", result("t3", rejected))
+	wantParked(t, f, sudo("t4"))
+}

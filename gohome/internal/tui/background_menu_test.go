@@ -38,6 +38,7 @@ func menuModel(t *testing.T, err error) (*Model, *[]bgCall) {
 	if !m.runActive() {
 		t.Fatal("no run active")
 	}
+	m.lastInputAt = time.Time{} // typed long before the test goes on
 	return m, calls
 }
 

@@ -146,14 +146,8 @@ func listFiles(dir string) []string {
 // body returns the text after the frontmatter, or all of data when it has
 // none.
 func body(data string) string {
-	lines := strings.SplitAfter(data, "\n")
-	if len(lines) == 0 || trimEOL(lines[0]) != "---" {
-		return data
-	}
-	for i := 1; i < len(lines); i++ {
-		if trimEOL(lines[i]) == "---" {
-			return strings.Join(lines[i+1:], "")
-		}
+	if _, rest, ok := splitFrontmatter(data); ok {
+		return rest
 	}
 	return data
 }
@@ -173,6 +167,9 @@ func (s *Set) Expand(text string) (name, loaded string, ok bool, err error) {
 	loaded, err = s.Load(name)
 	return name, loaded, true, err
 }
+
+// LoadedNotice is the chat line for a skill loaded with /<skill-name>.
+func LoadedNotice(name string) string { return "Loaded skill: " + name }
 
 // MarkBlock returns marker + name + "]", a blank line, then loaded.
 func MarkBlock(marker, name, loaded string) string {

@@ -26,10 +26,22 @@ type LockInfo struct {
 	Mode    LockMode  `json:"mode"`
 	Policy  string    `json:"policy,omitempty"` // background only: park, deny, auto, yolo
 	Updated time.Time `json:"updated"`
+	// Host is the host name of the holder. Containers and hosts that share the
+	// folder have their own pids. TryLock and Update set it when it is "".
+	Host string `json:"host"`
+}
+
+// Hostname returns the host name for LockInfo.Host, or "" when there is none.
+func Hostname() string {
+	name, _ := os.Hostname()
+	return name
 }
 
 // ErrLocked means another gohome process holds the session lock.
 var ErrLocked = errors.New("the session is open in another gohome process")
+
+// ErrNoLocks means the file system of the session folder has no file locks.
+var ErrNoLocks = errors.New("file locks are not supported")
 
 // errLockReleased is returned by Update when the lock is not held any more.
 var errLockReleased = errors.New("the session lock is not held")
@@ -97,6 +109,9 @@ func (l *Lock) Update(info LockInfo) error {
 		return errLockReleased
 	}
 	info.Updated = time.Now().UTC()
+	if info.Host == "" {
+		info.Host = Hostname()
+	}
 	data, err := json.Marshal(info)
 	if err != nil {
 		return err

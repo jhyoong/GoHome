@@ -46,6 +46,9 @@ type SlashCallbacks struct {
 	// An error is shown as a notice (for example on Windows), and the session
 	// stays in the TUI.
 	Background func(p BackgroundPolicy, queued []agent.UserInput) error
+	// Park leaves the call of the open prompt parked. The TUI then quits and
+	// the run ends at that call. nil means Ctrl+C denies it, as elsewhere.
+	Park func()
 	// Skills returns the text shown by /skills.
 	Skills func() string
 }

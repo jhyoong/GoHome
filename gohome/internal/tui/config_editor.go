@@ -37,9 +37,6 @@ func editorCmd(path string) *exec.Cmd {
 	if _, err := exec.LookPath(editor); err == nil {
 		return exec.Command(editor, path)
 	}
-	words := strings.Fields(editor)
-	if len(words) == 0 {
-		words = []string{""} // fails when run, with a clear error
-	}
+	words := strings.Fields(editor) // never empty, see ResolveEditor
 	return exec.Command(words[0], append(words[1:], path)...)
 }

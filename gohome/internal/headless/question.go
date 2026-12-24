@@ -57,6 +57,10 @@ func (f *Frontend) AskUser(ctx context.Context, req tools.QuestionRequest) ([]to
 	}
 }
 
+// lineBreaks puts a text on one line. The result for the model has one line
+// per answer.
+var lineBreaks = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ")
+
 // CheckAnswers returns answers with the chosen options in the order of the
 // question, or an error when they do not fit the questions.
 func CheckAnswers(questions []tools.Question, answers []tools.Answer) ([]tools.Answer, error) {
@@ -65,7 +69,7 @@ func CheckAnswers(questions []tools.Question, answers []tools.Answer) ([]tools.A
 	}
 	out := make([]tools.Answer, len(answers))
 	for i, a := range answers {
-		out[i].Text = strings.TrimSpace(a.Text)
+		out[i].Text = lineBreaks.Replace(strings.TrimSpace(a.Text))
 		for _, o := range questions[i].Options {
 			if slices.Contains(a.Selected, o.Label) {
 				out[i].Selected = append(out[i].Selected, o.Label)

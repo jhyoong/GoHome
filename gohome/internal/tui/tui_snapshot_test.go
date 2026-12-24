@@ -28,6 +28,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/skills"
 	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
@@ -455,6 +456,19 @@ func TestSnapshots(t *testing.T) {
 			}},
 		}, []*session.Session{child})
 		return apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
+	})
+
+	// Resumed session whose message loaded a skill: the note, not the text.
+	snap("resumed_skill_block", func(t *testing.T) *tui.Model {
+		m := newSized()
+		m.LoadResumedSession("main", []common.Message{
+			{Role: common.RoleUser, Content: []common.Block{
+				{Kind: common.BlockText, Text: skills.MarkBlock(skills.UserMarker, "release-notes", "<skill name=\"release-notes\">the skill text</skill>")},
+				{Kind: common.BlockText, Text: "/release-notes for v1"},
+			}},
+			{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "Here are the notes."}}},
+		}, nil)
+		return m
 	})
 
 	// Status bar at 80 columns in a child view with a realistic project,

@@ -462,3 +462,32 @@ func TestSlashResumeRestoresMainUsage(t *testing.T) {
 		t.Errorf("Usage = %+v, want %+v", sv.Usage, usage)
 	}
 }
+
+// The parent went on without its parked subagent, so the open call of the
+// subagent will not run: it is not shown as running (follow-up 86).
+func TestLoadResumedSession_AbandonedParkedChild(t *testing.T) {
+	load := func(h []common.Message) *TimelineEntry {
+		m := sizedModel(80, 24)
+		child := resumedChild("p1-sub-1", "tu1", "first")
+		child.EndReason = "parked"
+		child.History = append(child.History, common.Message{Role: common.RoleAssistant, Content: []common.Block{
+			{Kind: common.BlockToolUse, ToolUseID: "c1", ToolName: "shell", InputJSON: `{"command":"make"}`},
+		}})
+		m.LoadResumedSession("p1", h, []*session.Session{child})
+		tl := m.sessions["p1-sub-1"].Timeline
+		for i := range tl {
+			if tl[i].ToolUseID == "c1" {
+				return &tl[i]
+			}
+		}
+		t.Fatal("no entry for the open call")
+		return nil
+	}
+	if e := load(resumedParentHistory()); e.Status != "error" || e.ToolResult != abandonedCallMsg {
+		t.Errorf("status %q, result %q; want a call that did not run", e.Status, e.ToolResult)
+	}
+	// While the parent still waits at its subagent call, the call stays open.
+	if e := load(resumedParentHistory()[:2]); e.Status != "pending" {
+		t.Errorf("status %q, want pending", e.Status)
+	}
+}

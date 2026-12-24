@@ -72,13 +72,13 @@ func terminalLost(err error) bool {
 
 // waitInBackground prints msg (set after a detach from the menu), lets go of
 // the terminal and waits until the agent goroutine, tracked by wg, has ended.
-// Nothing may write to the terminal after it has printed msg. It returns the
-// reason for session_end.
-func waitInBackground(msg string, wg *sync.WaitGroup, state *agent.SessionState) string {
+// Nothing may write to the terminal after it has printed msg. logPath is the
+// log file, or "". It returns the reason for session_end.
+func waitInBackground(msg, logPath string, wg *sync.WaitGroup, state *agent.SessionState) string {
 	if msg != "" {
 		fmt.Println(msg)
 	}
-	if err := redirectStdio(); err != nil {
+	if err := redirectStdio(logPath); err != nil {
 		slog.Error("cannot let go of the terminal", "err", err)
 	}
 	wg.Wait()

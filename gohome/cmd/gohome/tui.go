@@ -136,7 +136,8 @@ func runTUI(a *app, yolo, auto bool) int {
 	sigs := watchSignals(cancel, p.Quit)
 	defer sigs.close()
 
-	// detachMsg is printed after the TUI has ended. The menu's callback sets it.
+	// detachMsg is printed after the TUI has ended. The Background and Park
+	// callbacks set it.
 	detachMsg := ""
 	m.SetSlashCallbacks(tui.SlashCallbacks{
 		ListSessions: func() ([]session.Listing, error) {
@@ -179,6 +180,12 @@ func runTUI(a *app, yolo, auto bool) int {
 			sigs.catchStop()
 			detachMsg = detachMessage(os.Getpid(), used, state.Session().ID, a.logPath)
 			return nil
+		},
+		// The run ends at the call at once, so the lock stays as it is. Not
+		// enterBackground: that turns park into yolo in yolo mode.
+		Park: func() {
+			fe.Detach(tui.BackgroundPark, nil, "")
+			detachMsg = "The call still waits for you. Open the session again with: gohome --session " + state.Session().ID
 		},
 	})
 
@@ -269,7 +276,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	stopVision()
 	reason := "user_quit"
 	if _, detached := fe.Background(); detached {
-		reason = waitInBackground(detachMsg, &wg, state)
+		reason = waitInBackground(detachMsg, a.logPath, &wg, state)
 	} else {
 		// Shutdown sequence: cancel the context, then wait for the agent
 		// goroutine before flushing JSONL.

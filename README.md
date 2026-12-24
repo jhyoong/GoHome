@@ -71,7 +71,7 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `--yolo` | Start with all approval prompts disabled. With `--prompt`, shorthand for `--approve=yolo` |
 | `--auto` | Start in auto mode: an LLM classifier allows safe tool calls and prompts only for destructive ones. Cannot be combined with `--yolo` or `--prompt` (use `--approve=auto` for headless runs) |
 | `--approve <policy>` | Headless approval policy: `deny` (default), `auto`, `ask` or `yolo`. Requires `--prompt`. See [Headless mode](#headless-mode) |
-| `--resume` | Resume the most recent session for the current working directory. If the session cannot be loaded, gohome exits with an error. With no sessions yet, it starts a new one |
+| `--resume` | Resume the most recent session for the current working directory. If the session cannot be loaded, gohome exits with an error. With no sessions yet, it starts a new one. A session with no messages that another gohome has open is skipped |
 | `--session <id>` | Resume the session of the current folder (or of `--cwd`) with this ID, or with its file name without `.jsonl`. The ID is also in the `gohome: resuming session <id>` line and the `Resumed: <id>` status. Works in the TUI, with `--prompt` and with `--control`. An unknown ID is an error. Cannot be combined with `--resume`. A session that a background run still uses opens a viewer (see [Background runs](#background-runs)) |
 | `--cwd <dir>` | Run as if gohome was started in `<dir>`: it sets the working directory first, before settings, sessions and relative paths are resolved. A missing folder is an error (exit 2) |
 | `--prompt <text>` | Run a single prompt headlessly and exit. No `--yolo` needed: calls that are not whitelisted are refused unless `--approve` says otherwise. Use `--prompt -` for interactive JSONL-over-stdin/stdout mode (requires `--verbose`) |
@@ -421,7 +421,7 @@ How it saves:
 | `Shift+Enter` or `Alt+Enter` | Insert newline. Shift+Enter needs a terminal that reports it (iTerm2, Ghostty, WezTerm, kitty; Windows Terminal not yet confirmed) |
 | `Esc` `Esc` | Cancel the current run (a single `Esc` shows "Press Esc again to cancel"). `Esc` only cancels; it does not leave a subagent view. If no tool ran yet, the cancel undoes the send: your message leaves the chat and the session file and is back in the editor. Otherwise the text streamed before the cancel stays in the history, followed by `[Cancelled by the user]`, so the model answers only your next message. `Ctrl+C` and `/cancel` do the same |
 | `Esc` (once, during a run) | Put unsent messages (`Pending:` and `Queued:`) back in the editor. The next `Esc` counts as the first press of a cancel |
-| `Ctrl+C` (once) | Cancel current LLM turn or close approval prompt |
+| `Ctrl+C` (once) | Cancel current LLM turn or close approval prompt. At the prompt of a parked call: leave it parked and quit (see [Background runs](#background-runs)) |
 | `Ctrl+C` (twice) | Quit |
 | `Ctrl+G` | Open current input in external editor (`$VISUAL`, then `$EDITOR`, then `vi`; `notepad` on Windows, the same lookup as `/config`). Arguments in the value are split on spaces, unless the whole value is a program path |
 | `Ctrl+A` / `Ctrl+E` | Move to start / end of the input line |
@@ -524,6 +524,8 @@ Before every tool call, `gohome` checks the whitelist. If no rule covers the cal
 - **[4] Deny and steer** — block the call and inject a message into the agent's context.
 - **[5] Deny and continue** — block the call and tell the model this was a user decision, so it should try a different approach. The run continues.
 
+If you typed or pasted something less than one second before a prompt opens, the prompt ignores keys (except `Ctrl+C`) for its first second, so that text meant for the editor cannot answer it. The status line says when a key was ignored.
+
 Inside a subagent, **Deny and stop** ends only that subagent. The parent gets the subagent's last reply and carries on.
 
 The suggested pattern for **Allow always** is the exact full command (ending in `$`) for `sudo` commands, interpreters, wrappers, destructive commands, `python` without `-m`, and one-word commands. Otherwise it is the first two words, for example `^git status`. Leading `NAME=value` words are kept in front, for example `^GOFLAGS=-x go test`. For `npm`, `pnpm` and `yarn run <script>`, and for `python -m <module>`, it is three words. No pattern is suggested when the command has a shell operator or a control character, or when the suggested rule would be refused. You can edit the pattern with `e`.
@@ -577,7 +579,7 @@ Some rules are refused, because they would let the model run any code:
 
 A refused rule is skipped when the whitelist loads. The TUI shows a notice, and headless mode prints a `gohome: ...` line on stderr.
 
-Even with a matching rule, a command is never auto-approved when it is a `find` with `-exec`, `-execdir`, `-ok`, `-okdir`, `-delete`, `-fprint`, `-fprint0`, `-fprintf` or `-fls`, or a `git` command with `-c`, `--config-env` or `--exec-path` before the subcommand, or with `--output` after it. This also applies when the `find` or `git` comes after leading `NAME=value` words or a wrapper, for example `nice -n 5 find` or `timeout 60 git`. Quotes and backslashes are ignored when checking. A command that contains `$'...'`, a `${`, an unbalanced quote, or a `{`, `[`, `*` or `?` outside quotes (and not escaped with a backslash) is never auto-approved and gets no suggested pattern, because bash expands braces, globs and subscripts in ways that can hide flags. On Windows, a command that contains `(` is never auto-approved.
+Even with a matching rule, a command is never auto-approved when it is a `find` with `-exec`, `-execdir`, `-ok`, `-okdir`, `-delete`, `-fprint`, `-fprint0`, `-fprintf` or `-fls`, or a `git` command with `-c`, `--config-env`, `--exec-path`, `-p` or `--paginate` before the subcommand, or after it with a flag that writes a file or runs a program: `--output`, `--output-directory`, `--exec`, `--upload-pack`, `--receive-pack`, `--ext-diff`, `--textconv`, `--open-files-in-pager` (also shortened, as git allows), `-O`, or the short form of one of them (`-o` for `format-patch` and `archive`, `-u` for `clone`, `-x` for `rebase`). This also applies when the `find` or `git` comes after leading `NAME=value` words or a wrapper, for example `nice -n 5 find` or `timeout 60 git`. Quotes and backslashes are ignored when checking. A command that contains `$'...'`, a `${`, an unbalanced quote, or a `{`, `[`, `*` or `?` outside quotes (and not escaped with a backslash) is never auto-approved and gets no suggested pattern, because bash expands braces, globs and subscripts in ways that can hide flags. On Windows, a command that contains `(` is never auto-approved.
 
 ### Denylist
 
@@ -707,7 +709,7 @@ gohome saves the resized copy of each image next to the session file, in `sessio
 
 **Vision notice.** At startup and after a model switch, the TUI asks the endpoint whether the model supports vision (LiteLLM, oMLX, Ollama and llama.cpp are checked). If it finds no support, it shows once: `Vision support not detected for <modelName>. Images may be ignored or rejected.` This is a warning only. Images are still sent. Headless mode does not run the check.
 
-**Server rejects images.** If the server answers a request that has images with a 4xx error (for example 400 Bad Request), gohome sends the same request once more with each image replaced by the text `[image not sent: <path>]`. It shows one notice: `The server rejected the request with images. Images in this session are now sent as text. Switch to a vision model to send images.` For the rest of the session, requests to that model send the text instead of the images, so the session keeps working. This is kept in memory only: switching models or starting a new session sends images again. Timeouts, 5xx and connection errors never trigger this. If the request without images also fails, that error is shown as usual.
+**Server rejects images.** If the server answers a request that has images with a 4xx error (for example 400 Bad Request, but not 401, 403 or 404, which are about the key or the model name), gohome sends the same request once more with each image replaced by the text `[image not sent: <path>]`. If the server accepts that, gohome shows one notice: `The server rejected the request with images. Images in this session are now sent as text. Switch to a vision model to send images.` For the rest of the session, requests to that model send the text instead of the images, so the session keeps working. This is kept in memory only: switching models or starting a new session sends images again. Timeouts, 5xx and connection errors never trigger this. If the request without images also fails, that error is shown as usual and images stay on.
 
 ## Subagents
 
@@ -748,7 +750,7 @@ Unlike `Ctrl+Z` in a shell, this does not suspend gohome, and the shell prompt d
 
 **Parking.** A parked run ends, and the gohome process exits with it. Only the session file waits: nothing is running while a session is parked. The call that needs approval, and the calls after it in the same reply, have no result yet. Messages you queued before the detach are dropped when the run parks. When the run ends any other way, they are sent as one message, as in the TUI. Open the session again to carry on: gohome shows the approval prompt for that call, and the run goes on from it. This prompt takes no answer for one second, so a repeated key, or one typed for the viewer, cannot approve the call. Nothing is sent to the model again. This also works for a call inside a subagent. A parked session cannot be used with `--prompt`: headless mode refuses it with exit code 1.
 
-Quitting at that prompt with `Ctrl+C` twice counts as a deny: the call is refused and is not parked again. To leave the call waiting, close the terminal window instead, which parks it again.
+To decide later, press `Ctrl+C` at that prompt: the call stays parked and gohome quits. `Esc` and the deny options refuse the call. At any other prompt `Ctrl+C` denies, as usual.
 
 **Watching.** `gohome --resume` or `gohome --session <id>` on a session that runs in the background opens a read-only viewer. It shows the conversation as it grows, and a panel in place of the editor with the state: running, stopping, parked, finished or lost (the process died without a clean end). Subagent views open as usual. Keys:
 

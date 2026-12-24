@@ -20,6 +20,9 @@ func (m *Model) guardPrompts() { m.promptsDeafUntil = m.now().Add(promptGuardDel
 
 func (m *Model) promptsDeaf() bool { return m.now().Before(m.promptsDeafUntil) }
 
+// promptDeafMsg is the status shown when a prompt drops a key.
+const promptDeafMsg = "Key ignored: the prompt had just opened. Press it again."
+
 // handleApprovalReq processes an incoming approval request. If no prompt is
 // open and the background menu is closed, it becomes the active prompt;
 // otherwise it is appended to the FIFO prompt queue. A password-only request
