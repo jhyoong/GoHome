@@ -172,3 +172,16 @@ func TestSpawn_ChildGetsSkills(t *testing.T) {
 	steer := msgs[len(msgs)-1].Content
 	checkSkillBlocks(t, steer[len(steer)-2:], "/x")
 }
+
+// The chat shows that the skill loaded, as a resumed session does.
+func TestAddUserMessage_SkillLoadedNotice(t *testing.T) {
+	fe := &fakeRecorder{}
+	a, sess, _ := newTestAgent(t, &llmtest.Client{}, fe)
+	a.Skills, _ = testSkills(t)
+
+	a.AddUserMessage(sess, UserInput{Text: "/x go"})
+
+	if n := countNotice(fe, "Loaded skill: x"); n != 1 {
+		t.Errorf("notices = %q, want Loaded skill: x once", fe.notices())
+	}
+}

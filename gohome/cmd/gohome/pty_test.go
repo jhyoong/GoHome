@@ -638,6 +638,31 @@ func TestPTY(t *testing.T) {
 		p.approveAndFinish(t)
 	})
 
+	// Ctrl+C at the parked call that is shown again leaves it parked.
+	t.Run("Ctrl+C at a parked call parks it again", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		p := w.startRun(t)
+		w.model.answer(t, w.shellCall())
+		p.waitText(t, "Allow once")
+		p.tty.close()
+		p.waitExit(t)
+		w.requireParked(t)
+
+		p = w.start(t, "--session", w.session(t).ID)
+		p.waitText(t, "Ctrl+C: not now, quit")
+		p.tty.write(t, "\x03")
+		p.waitExit(t)
+		w.requireParked(t)
+		if out := p.tty.text(); !strings.Contains(out, "The call still waits for you.") {
+			t.Errorf("no message after the quit:\n%s", out)
+		}
+
+		p = w.start(t, "--session", w.session(t).ID)
+		p.requireEarlyKeysDropped(t)
+		p.approveAndFinish(t)
+	})
+
 	// An open approval prompt parks. It is not denied.
 	t.Run("hangup at an open prompt parks", func(t *testing.T) {
 		t.Parallel()

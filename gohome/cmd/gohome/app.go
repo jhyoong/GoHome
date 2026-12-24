@@ -289,14 +289,21 @@ func (a *app) openWriter(sess *session.Session, path string, lock *session.Lock)
 
 // findSaved returns the file of a top-level session of cwd: the newest one
 // when id is "", else the one with this ID or file name without ".jsonl"
-// (YYYY-MM-DD-<id>). With id "" and no sessions it returns "".
+// (YYYY-MM-DD-<id>). With id "" and no sessions it returns "". The newest one
+// is not a blank session that another gohome has open: that one was just
+// started and has nothing to resume.
 func findSaved(home, cwd, id string) (string, error) {
 	if id == "" {
 		listings, err := session.List(home, cwd) // newest first
-		if err != nil || len(listings) == 0 {
-			return "", err
+		for _, l := range listings {
+			if l.Live {
+				if blank, err := session.IsBlank(l.Path); err == nil && blank {
+					continue
+				}
+			}
+			return l.Path, nil
 		}
-		return listings[0].Path, nil
+		return "", err
 	}
 	path, err := session.Find(home, cwd, id)
 	if err == nil && path == "" {

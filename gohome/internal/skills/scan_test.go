@@ -375,3 +375,43 @@ func TestScan_TooLargeSkipped(t *testing.T) {
 		t.Errorf("skills %+v warnings %q", s.Skills, s.Warnings)
 	}
 }
+
+// The link sorts before the real folder: the skill still comes from the real
+// one, without a warning about the folder name.
+func TestScan_RealFolderBeforeAlias(t *testing.T) {
+	proj := t.TempDir()
+	dir := writeSkill(t, proj, "notes", skillFile("description: d"))
+	if err := os.Symlink(dir, filepath.Join(proj, "alias")); err != nil {
+		t.Skipf("no symlinks: %v", err)
+	}
+	s := Scan(proj, "", nil)
+	if len(s.Skills) != 1 || s.Skills[0].Name != "notes" || len(s.Warnings) != 0 {
+		t.Errorf("skills %+v warnings %q, want only notes", s.Skills, s.Warnings)
+	}
+}
+
+func TestScan_SameNameWarningNamesTheSource(t *testing.T) {
+	proj, user := t.TempDir(), t.TempDir()
+	writeSkill(t, user, "a", skillFile("name: a", "description: d"))
+	writeSkill(t, user, "b", skillFile("name: a", "description: d"))
+	s := Scan(proj, user, nil)
+	if len(s.Skills) != 1 || !hasWarning(s, "another user skill has the same name") || hasWarning(s, "a project skill") {
+		t.Errorf("skills %+v warnings %q", s.Skills, s.Warnings)
+	}
+}
+
+func TestScan_ToleratesBOMAndTrailingSpaces(t *testing.T) {
+	proj := t.TempDir()
+	writeSkill(t, proj, "bom", "\ufeff---\nname: bom\ndescription: d\n---\n\nBody text.\n")
+	writeSkill(t, proj, "spaces", "--- \nname: spaces\ndescription: d\n---\t\n\nBody text.\n")
+	s := Scan(proj, "", nil)
+	if len(s.Skills) != 2 || len(s.Warnings) != 0 {
+		t.Fatalf("skills %+v warnings %q", s.Skills, s.Warnings)
+	}
+	for _, name := range []string{"bom", "spaces"} {
+		text, err := s.Load(name)
+		if err != nil || strings.Contains(text, "description: d") || !strings.Contains(text, "Body text.") {
+			t.Errorf("Load(%s) = %q, %v; want the body only", name, text, err)
+		}
+	}
+}

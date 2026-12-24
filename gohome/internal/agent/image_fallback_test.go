@@ -192,6 +192,9 @@ func TestTurn_ImageFallbackOnlyForRejections(t *testing.T) {
 		name string
 		err  error
 	}{
+		{"bad key", &common.StatusError{Prefix: "openai", Code: 401, Body: "no"}},
+		{"forbidden", &common.StatusError{Prefix: "openai", Code: 403, Body: "no"}},
+		{"unknown model", &common.StatusError{Prefix: "openai", Code: 404, Body: "no"}},
 		{"server error", &common.StatusError{Prefix: "openai", Code: 500, Body: "boom"}},
 		{"rate limit", fmt.Errorf("openai: http: %w", errors.New("http 429: slow down"))},
 		{"header timeout", fmt.Errorf("openai: http: %w", common.ErrHeaderTimeout)},
@@ -312,5 +315,25 @@ func TestSessionState_ImagesOff(t *testing.T) {
 	t.Cleanup(func() { _ = s.Writer().Close() })
 	if s.ImagesOff() {
 		t.Error("a session swap did not reset images")
+	}
+}
+
+// When the request fails without its images too, the images were not the
+// reason: they stay on, and there is no notice.
+func TestTurn_ImagesStayOnWhenTextRetryFails(t *testing.T) {
+	rejected := &common.StatusError{Prefix: "openai", Code: 400, Body: "context too long"}
+	client := &llmtest.Client{Err: rejected}
+	fe := &fakeRecorder{}
+	a, sess, src := newFallbackAgent(t, client, fe)
+	a.AddUserMessage(sess, UserInput{Text: "see " + src})
+
+	if _, err := a.Turn(context.Background(), sess); !errors.Is(err, rejected) {
+		t.Fatalf("err = %v, want %v", err, rejected)
+	}
+	if n := len(client.Requests()); n != 2 {
+		t.Errorf("requests = %d, want 2", n)
+	}
+	if n := countNotice(fe, imagesRejectedNotice); n != 0 || a.State.ImagesOff() {
+		t.Errorf("notices = %d, images off = %v; want 0, false", n, a.State.ImagesOff())
 	}
 }

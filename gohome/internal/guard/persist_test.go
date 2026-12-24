@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -357,5 +358,23 @@ func TestNormalizeRule(t *testing.T) {
 		if (err != nil) != c.wantErr || got != c.want {
 			t.Errorf("NormalizeRule(%q, %q) = %q, %v; want %q, error %v", c.tool, c.pattern, got, err, c.want, c.wantErr)
 		}
+	}
+}
+
+func TestAddProject_NewFileHasNoNullLists(t *testing.T) {
+	projPath := filepath.Join(t.TempDir(), "whitelist.json")
+	wl, err := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wl.AddProject("shell", "^ls"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(projPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "null") || !strings.Contains(string(data), `"tools": []`) {
+		t.Errorf("file = %s", data)
 	}
 }

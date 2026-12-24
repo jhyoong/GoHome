@@ -334,6 +334,10 @@ func (m *Model) ShowResumed(sess *session.Session, children []*session.Session) 
 	m.LoadResumedSession(sess.ID, sess.History, children)
 	m.SetSessionUsage(sess.ID, sess.LastUsage)
 	m.parkPending = sess.Parked != nil
+	m.parkedCallID = ""
+	if call := sess.ParkedCall(children); call != nil {
+		m.parkedCallID = call.ToolUseID
+	}
 }
 
 // LoadResumedSession shows a resumed session in the focused view and adds a
@@ -398,6 +402,9 @@ func (m *Model) loadSessionViews(id string, history []common.Message, children [
 		}
 		childSV.InFlight = live && child.EndReason == "" && last != nil && !last.hasResult
 		childSV.Completed = !childSV.InFlight
+		if last == nil || last.hasResult {
+			closeOpenCalls(childSV.Timeline)
+		}
 		// The view ends with what the last linked call returned. A call
 		// with no saved result (the run stopped first) adds nothing.
 		if last != nil && last.ToolResult != "" {

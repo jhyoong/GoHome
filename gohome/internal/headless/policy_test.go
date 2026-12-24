@@ -16,12 +16,12 @@ import (
 )
 
 const (
-	sudoText   = "Refused: sudo needs a password. Set GOHOME_SUDO_PASSWORD for headless runs."
-	configText = "Refused: writes to gohome config files need a user decision, and this headless run cannot ask. Try a different approach."
+	sudoText   = "Refused: sudo needs a password, and nobody can enter it in this run. (Headless runs take it from GOHOME_SUDO_PASSWORD.)"
+	configText = "Refused: writes to gohome config files or skill folders need a user decision, and nobody can answer in this run. Try a different approach."
 )
 
 func policyText(p string) string {
-	return "Refused: this call is not allowed by the headless approval policy (" + p + "). Try a different approach that does not need it."
+	return "Refused: this call is not allowed by the approval policy of this run (" + p + "). Try a different approach that does not need it."
 }
 
 func plainReq() guard.ApprovalRequest {
@@ -353,7 +353,7 @@ func TestAsk_QueuedBadImageSkipsMessage(t *testing.T) {
 func TestPolicyDecisions(t *testing.T) {
 	const (
 		tail = " Try a different approach that does not need it."
-		head = "Refused: this call is not allowed by the headless approval policy ("
+		head = "Refused: this call is not allowed by the approval policy of this run ("
 	)
 	allow := func(pw string) guard.ApprovalDecision {
 		return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: pw}

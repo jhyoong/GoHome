@@ -223,6 +223,11 @@ type Model struct {
 	// promptsDeafUntil is the time until which prompts drop all
 	// input but Ctrl+C (guardPrompts).
 	promptsDeafUntil time.Time
+	// lastInputAt is when the last key or paste arrived with no prompt open.
+	lastInputAt time.Time
+	// parkedCallID is the tool_use ID of the call the resumed session waited
+	// at, or "". Ctrl+C at its prompt parks it again.
+	parkedCallID string
 
 	// cursor indexes the focused session's Timeline. When input is empty,
 	// Up/Down move the cursor; Enter on a tool entry toggles expansion.
@@ -866,6 +871,7 @@ func (m *Model) render() string {
 	if t := m.spinnerText(m.now()); t != "" {
 		m.spinner.SetMessage(t)
 	}
+	m.spinner.noHint = m.promptOpen() // Esc answers the prompt
 	if spinnerLines := m.spinner.Render(m.winW); len(spinnerLines) > 0 {
 		below = append(below, strings.Join(spinnerLines, "\n"))
 	}

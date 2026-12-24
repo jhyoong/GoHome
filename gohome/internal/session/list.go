@@ -287,8 +287,8 @@ func listingReader(r io.Reader, path string) (Listing, error) {
 	return listing, nil
 }
 
-// isBlank reports whether the JSONL file at path contains no user_message events.
-func isBlank(path string) (bool, error) {
+// IsBlank reports whether the JSONL file at path contains no user_message events.
+func IsBlank(path string) (bool, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return false, err
@@ -339,7 +339,7 @@ func RemoveIfBlank(path string, held *Lock) (bool, error) {
 		}
 		defer l.ReleaseOrLog()
 	}
-	blank, err := isBlank(path)
+	blank, err := IsBlank(path)
 	if errors.Is(err, os.ErrNotExist) {
 		l.releaseAndRemove()
 		return false, nil
@@ -378,9 +378,8 @@ func removeFiles(path string, l *Lock) error {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if err == nil {
-		err = os.RemoveAll(ImageDirFor(path))
-	}
+	// Also when the session file is already gone, which is still an error.
+	err = errors.Join(err, os.RemoveAll(ImageDirFor(path)))
 	l.releaseAndRemove()
 	return err
 }

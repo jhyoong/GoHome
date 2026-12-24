@@ -92,3 +92,39 @@ func TestChatViewportCutKeepsLinksClosed(t *testing.T) {
 		}
 	}
 }
+
+// The last line of a segment ends its colour, as every other line does.
+func TestHardWrapTextResetsAtEveryLineEnd(t *testing.T) {
+	for _, s := range []string{"\x1b[31mabc", "\x1b[31mabcdefgh", "\x1b[31mab\ncd"} {
+		for i, line := range HardWrapText(s, 5) {
+			var st sgrState
+			st.applyAll(line)
+			if st.active() {
+				t.Errorf("HardWrapText(%q) line %d = %q ends with the colour on", s, i, line)
+			}
+		}
+	}
+}
+
+// Links in a table cell and in a list item close on every line, also where
+// they wrap.
+func TestMarkdownLinkInTableAndListIsClosed(t *testing.T) {
+	const link = "[a long link text that has to wrap](https://example.com/page)"
+	for name, md := range map[string]string{
+		"table": "| a | b |\n|---|---|\n| " + link + " | x |\n",
+		"list":  "- " + link + "\n",
+	} {
+		lines := RenderMarkdown(md, 24)
+		if !strings.Contains(strings.Join(lines, "\n"), "https://example.com/page") {
+			t.Errorf("%s: no link in %q", name, lines)
+		}
+		for i, line := range lines {
+			if linkOpenAtEnd(line) {
+				t.Errorf("%s: line %d = %q ends with the link open", name, i, line)
+			}
+			if w := VisualWidth(line); w > 24 {
+				t.Errorf("%s: line %d is %d columns wide", name, i, w)
+			}
+		}
+	}
+}

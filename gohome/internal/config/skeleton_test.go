@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -73,6 +74,29 @@ func TestResolveEditor(t *testing.T) {
 				t.Errorf("got %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+func TestResolveEditor_BlankIsNotSet(t *testing.T) {
+	t.Setenv("VISUAL", "  ")
+	t.Setenv("EDITOR", "nano")
+	if got := ResolveEditor(); got != "nano" {
+		t.Errorf("ResolveEditor = %q, want nano", got)
+	}
+}
+
+func TestCreateFile_FailureLeavesNoFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	boom := errors.New("disk full")
+	err := createFile(path, func(f *os.File) error {
+		_, _ = f.WriteString("{")
+		return boom
+	})
+	if !errors.Is(err, boom) {
+		t.Errorf("err = %v, want %v", err, boom)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a partial file was left behind (err %v)", err)
 	}
 }
 

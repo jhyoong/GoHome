@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 // skeletonJSON returns the content of a new settings.json. It sets nothing:
@@ -16,13 +17,13 @@ func skeletonJSON() []byte {
 }
 
 // ResolveEditor returns the user's preferred editor from VISUAL or EDITOR,
-// falling back to "vi" (or "notepad" on Windows).
+// falling back to "vi" (or "notepad" on Windows). A value of only spaces
+// counts as not set, so the result is never blank.
 func ResolveEditor() string {
-	if v := os.Getenv("VISUAL"); v != "" {
-		return v
-	}
-	if v := os.Getenv("EDITOR"); v != "" {
-		return v
+	for _, name := range []string{"VISUAL", "EDITOR"} {
+		if v := os.Getenv(name); strings.TrimSpace(v) != "" {
+			return v
+		}
 	}
 	if runtime.GOOS == "windows" {
 		return "notepad"
@@ -36,17 +37,27 @@ func EnsureConfigFile(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	// O_EXCL: a file created since the last check is kept.
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	err := createFile(path, func(f *os.File) error {
+		_, err := f.Write(skeletonJSON())
+		return err
+	})
 	if errors.Is(err, os.ErrExist) {
 		return nil
 	}
+	return err
+}
+
+// createFile creates the file at path and fills it with write. When that
+// fails, the file is removed. A file that exists is kept, with an error that
+// matches os.ErrExist.
+func createFile(path string, write func(*os.File) error) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
-	if _, err := f.Write(skeletonJSON()); err != nil {
-		_ = f.Close()
+	if err := errors.Join(write(f), f.Close()); err != nil {
+		_ = os.Remove(path)
 		return err
 	}
-	return f.Close()
+	return nil
 }

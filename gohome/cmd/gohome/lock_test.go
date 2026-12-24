@@ -228,3 +228,54 @@ func TestFinish_ReleasesLockAfterWriterClosed(t *testing.T) {
 		t.Errorf("last line = %.80s, want session_end", last)
 	}
 }
+
+// Another gohome that was just started in the folder has a blank session. It
+// is the newest one, but it is not what --resume is for.
+func TestOpenSession_ResumeSkipsBlankOpenSession(t *testing.T) {
+	home, cwd := t.TempDir(), t.TempDir()
+	path := savedSession(t, home, cwd)
+	start := session.SessionStart{ID: "blank1", CWD: cwd, StartedAt: time.Now().UTC()}
+	blank := session.SessionPath(home, cwd, start.ID, start.StartedAt)
+	w := sessiontest.OpenWriter(t, blank)
+	w.Emit(start)
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	holdLock(t, blank, session.LockForeground)
+
+	got, err := findSaved(home, cwd, "")
+	if err != nil || got != path {
+		t.Errorf("findSaved = %q, %v; want %q", got, err, path)
+	}
+	// Asking for it by ID still finds it.
+	if got, err := findSaved(home, cwd, "blank1"); err != nil || got != blank {
+		t.Errorf("findSaved(blank1) = %q, %v; want %q", got, err, blank)
+	}
+	// A session with messages that is open elsewhere is not skipped.
+	holdLock(t, path, session.LockForeground)
+	if got, err := findSaved(home, cwd, ""); err != nil || got != path {
+		t.Errorf("findSaved with old1 open = %q, %v; want %q", got, err, path)
+	}
+}
+
+func TestOpenSession_ResumeWithNoSessionsStartsNew(t *testing.T) {
+	a := &app{home: t.TempDir(), cwd: t.TempDir(), created: &createdFiles{}}
+	if err := a.openSession(openOptions{resume: true}, io.Discard); err != nil {
+		t.Fatalf("openSession: %v", err)
+	}
+	t.Cleanup(func() { _ = a.writer.Close(); a.lock.ReleaseOrLog() })
+	if a.sess == nil || a.resumed || len(a.created.paths) != 1 {
+		t.Errorf("sess %v, resumed %v, created %v; want one new session", a.sess, a.resumed, a.created.paths)
+	}
+}
+
+func TestLockFailure_NoLocksNamesTheCause(t *testing.T) {
+	err := lockFailure("/net/home/.gohome/sessions/x/a.jsonl", session.ErrNoLocks)
+	if !errors.Is(err, session.ErrNoLocks) || !strings.Contains(err.Error(), "/net/home/.gohome/sessions/x") || !strings.Contains(err.Error(), "local disk") {
+		t.Errorf("err = %v", err)
+	}
+	other := errors.New("boom")
+	if got := lockFailure("/x/a.jsonl", other); got != other {
+		t.Errorf("other error = %v, want it unchanged", got)
+	}
+}

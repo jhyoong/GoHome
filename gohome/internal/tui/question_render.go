@@ -216,7 +216,13 @@ func (q *questionPrompt) renderReview(width int) []string {
 // keyLine names the keys of the open tab. Entries are dropped when they do
 // not fit, the least needed first; how to leave always stays.
 func (q *questionPrompt) keyLine(width int) string {
-	const stop = "Esc: stop the run"
+	stop := "Esc: stop the run"
+	if q.subagent {
+		stop = "Esc: stop the subagent"
+	}
+	if q.parked {
+		stop += " | " + notNowKey
+	}
 	var toggle, enter, arrows, tabs string
 	if len(q.tabs) > 1 {
 		tabs = "Tab/Shift+Tab: move"

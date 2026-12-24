@@ -555,6 +555,11 @@ func TestResumeParked_ChildCannotResume(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, false},
+		{"does not load", func(t *testing.T, path string) {
+			if err := os.WriteFile(path, []byte("{broken\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

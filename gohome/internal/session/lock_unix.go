@@ -15,9 +15,18 @@ func tryLockFile(f *os.File, exclusive bool) error {
 	if exclusive {
 		how = syscall.LOCK_EX
 	}
-	err := syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB)
-	if errors.Is(err, syscall.EWOULDBLOCK) {
+	return lockError(syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB))
+}
+
+// lockError returns ErrLocked or ErrNoLocks for the flock errors that mean
+// so, and any other err unchanged.
+func lockError(err error) error {
+	switch {
+	case errors.Is(err, syscall.EWOULDBLOCK):
 		return ErrLocked
+	case errors.Is(err, syscall.ENOLCK), errors.Is(err, syscall.ENOTSUP),
+		errors.Is(err, syscall.EOPNOTSUPP), errors.Is(err, syscall.ENOSYS):
+		return ErrNoLocks
 	}
 	return err
 }

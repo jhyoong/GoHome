@@ -336,6 +336,9 @@ func TestStreamRequest_RejectedStatus(t *testing.T) {
 		want bool
 	}{
 		{http.StatusBadRequest, true},
+		{http.StatusUnauthorized, false}, // a bad key, not the images
+		{http.StatusForbidden, false},
+		{http.StatusNotFound, false},
 		{http.StatusRequestEntityTooLarge, true},
 		{http.StatusUnprocessableEntity, true},
 		{http.StatusTooManyRequests, false}, // retried, then a plain error
@@ -352,14 +355,14 @@ func TestStreamRequest_RejectedStatus(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected an error")
 			}
-			if got := IsRejected(err); got != tc.want {
-				t.Errorf("IsRejected(%v) = %v, want %v", err, got, tc.want)
+			if got := MayRejectImages(err); got != tc.want {
+				t.Errorf("MayRejectImages(%v) = %v, want %v", err, got, tc.want)
 			}
 		})
 	}
 }
 
-func TestIsRejected_OtherErrors(t *testing.T) {
+func TestMayRejectImages_OtherErrors(t *testing.T) {
 	for _, err := range []error{
 		nil,
 		errors.New("connection refused"),
@@ -367,8 +370,8 @@ func TestIsRejected_OtherErrors(t *testing.T) {
 		ErrStreamIdle,
 		context.DeadlineExceeded,
 	} {
-		if IsRejected(err) {
-			t.Errorf("IsRejected(%v) = true, want false", err)
+		if MayRejectImages(err) {
+			t.Errorf("MayRejectImages(%v) = true, want false", err)
 		}
 	}
 }
@@ -636,7 +639,7 @@ func TestStreamRequest_StreamRetryGetsRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Kind != EventError || !IsRejected(got[0].Err) {
+	if len(got) != 1 || got[0].Kind != EventError || !MayRejectImages(got[0].Err) {
 		t.Fatalf("events = %+v, want one rejected-status error", got)
 	}
 }

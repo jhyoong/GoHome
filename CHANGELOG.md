@@ -11,6 +11,11 @@
 ### Changed
 
 - **Queue notice** -- Approvals and questions share one queue, so the notice now says `N more prompt(s) queued`.
+- **Prompts wait while you type** -- A prompt that opens less than one second after a key or paste ignores keys for one second (ADR-033).
+- **`Ctrl+C` at a parked call** -- Leaves the call parked and quits, instead of denying it (ADR-033).
+- **More git flags need approval** -- A matching `^git` rule no longer allows flags that write a file or run a program, such as `format-patch -o`, `--exec`, `--upload-pack`, `--ext-diff` and `git -p` (follow-up 56).
+- **Refusal texts** -- No longer say "headless", because background runs use them too.
+- **`Loaded skill: <name>`** -- Shown live for `/<skill-name>`, not only after a resume.
 
 ### Fixed
 
@@ -18,6 +23,13 @@
 - **Prompt pushed off a short screen** -- Pending and queued messages above an open approval could push its last lines off the screen. The prompt now gets the lines that are left, and hides what is above it when there are too few.
 - **Prompt could show another command than the one that ran** -- The approval prompt read the exact input key, and the tools ignored its case, so `{"command":"ls","Command":"..."}` showed `ls` and ran the other command. A call with a known key in the wrong case, or given twice, is now refused before the prompt, and the model is told the right key.
 - **Blank text next to an image** -- With `--prompt -`, a message with images and only white space as text put a blank text block in the history, which the Anthropic API is expected to refuse. The block is now left out.
+- **`--resume` with an idle gohome open in the folder** -- Its blank session is skipped (ADR-033).
+- **Images turned off by other errors** -- 401, 403 and 404 no longer trigger the request without images, and images stay on when that request fails too (ADR-033).
+- **Background runs** -- A panic is written to the log file. A rejected sudo password is not used again. The viewer does not signal a pid from another host or container.
+- **File systems without file locks** -- The error names the folder and the cause.
+- **Token usage after compaction** -- The status bar and `/tokens` show the new size at once.
+- **Skills** -- A UTF-8 BOM or spaces after `---` no longer skip a skill, and an alias folder no longer hides the name of the real one.
+- **Smaller fixes** -- No `"tools": null` in a new whitelist file, no partial settings file after a failed write, a blank `$EDITOR` counts as not set, the image folder is deleted when the session file is already gone, and an abandoned subagent call no longer shows as running.
 
 ## v1.0.0-dev5
 

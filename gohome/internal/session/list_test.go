@@ -175,7 +175,7 @@ func TestIsBlank(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			blank, err := isBlank(c.path)
+			blank, err := IsBlank(c.path)
 			if err != nil {
 				t.Fatalf("isBlank: %v", err)
 			}
@@ -349,6 +349,8 @@ func TestListSameStartTimeKeepsOrder(t *testing.T) {
 		id := fmt.Sprintf("s%03d", i)
 		writeTestJSONL(t, home, cwd, id, now.Add(time.Duration(i%3)*time.Second), "hello")
 	}
+	// listAll returns the files in name order (os.ReadDir sorts them), and the
+	// names end with the ID, so equal start times give ascending IDs.
 	// 30 is more than 12, so an unstable sort would not fall back to insertion
 	// sort. Sessions with the same start time must keep the order they were listed
 	// in, so List is compared with a stable sort of listAll.
@@ -606,4 +608,19 @@ func TestFind(t *testing.T) {
 			t.Errorf("Find(%q) = %q, %v; want %q", id, got, err, path)
 		}
 	}
+}
+
+func TestRemove_MissingSessionFileStillRemovesImages(t *testing.T) {
+	path := writeTestJSONL(t, t.TempDir(), "/test/project", "s1", time.Now().UTC(), "hello")
+	imgDir := ImageDirFor(path)
+	if err := os.MkdirAll(imgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := Remove(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("Remove = %v, want ErrNotExist", err)
+	}
+	checkGone(t, imgDir, LockPath(path))
 }

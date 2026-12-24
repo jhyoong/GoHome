@@ -47,6 +47,7 @@ var helpLines = []string{
 	"  /config       Show config / edit / setup wizard",
 	"  /tokens       Show token usage",
 	"  /skills       List the skills found and why any were skipped",
+	"  /<skill-name> Load a skill and send the text after it",
 	"  /systemprompt Show the system prompt sent to the model",
 	"  /compact      Summarize older messages now",
 	"  /quit         Quit gohome",

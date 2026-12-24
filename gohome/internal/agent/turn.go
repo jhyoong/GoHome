@@ -102,16 +102,17 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (*common.Usage,
 	// (common.StreamRequest), so Turn only adds the image fallback.
 	events, err := client.Stream(ctx, req)
 	// The server refused a request with images: send it once more with text
-	// in place of the images, and keep doing so for this model. Only a 4xx
-	// answer counts; a timeout, 5xx or connection error may mean the server
-	// is still working on it (ADR-010).
-	if err != nil && ctx.Err() == nil && !imagesOff && common.IsRejected(err) && common.HasImages(req.Messages) {
+	// in place of the images. When it takes that, keep doing so for this
+	// model; otherwise the images were not the reason. Only a 4xx answer
+	// counts; a timeout, 5xx or connection error may mean the server is still
+	// working on it (ADR-010).
+	if err != nil && ctx.Err() == nil && !imagesOff && common.MayRejectImages(err) && common.HasImages(req.Messages) {
 		slog.Debug("agent: request with images rejected, sending text instead", "err", err)
-		if a.State.TurnImagesOff(ms) {
-			a.notice(sess.ID, imagesRejectedNotice)
-		}
 		req.Messages = common.WithoutImages(joinUserMessages(sess.History))
 		events, err = client.Stream(ctx, req)
+		if err == nil && a.State.TurnImagesOff(ms) {
+			a.notice(sess.ID, imagesRejectedNotice)
+		}
 	}
 	if err != nil {
 		if ctx.Err() == nil {

@@ -41,16 +41,17 @@ type Options struct {
 	Stderr io.Writer
 }
 
+// The refusal texts are for headless runs and for background runs of the TUI.
 const (
-	sudoRefusedMsg   = "Refused: sudo needs a password. Set GOHOME_SUDO_PASSWORD for headless runs."
-	configRefusedMsg = "Refused: writes to gohome config files need a user decision, and this headless run cannot ask. Try a different approach."
+	sudoRefusedMsg   = "Refused: sudo needs a password, and nobody can enter it in this run. (Headless runs take it from GOHOME_SUDO_PASSWORD.)"
+	configRefusedMsg = "Refused: writes to gohome config files or skill folders need a user decision, and nobody can answer in this run. Try a different approach."
 )
 
 func policyRefusedMsg(p Policy, reason string) string {
 	if reason != "" {
-		return fmt.Sprintf("Refused: this call is not allowed by the headless approval policy (%s): %s. Try a different approach that does not need it.", p, reason)
+		return fmt.Sprintf("Refused: this call is not allowed by the approval policy of this run (%s): %s. Try a different approach that does not need it.", p, reason)
 	}
-	return fmt.Sprintf("Refused: this call is not allowed by the headless approval policy (%s). Try a different approach that does not need it.", p)
+	return fmt.Sprintf("Refused: this call is not allowed by the approval policy of this run (%s). Try a different approach that does not need it.", p)
 }
 
 func refuse(msg string) guard.ApprovalDecision {

@@ -37,6 +37,9 @@ type questionPrompt struct {
 	// scrollMax 0 means everything fits.
 	scroll, scrollMax, scrollWin int
 	follow                       bool
+
+	subagent bool // asked by a subagent, so Esc stops only that one
+	parked   bool // see approvalPrompt.parked
 }
 
 // questionTab is one question and its answer so far. There is no separate

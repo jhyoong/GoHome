@@ -58,3 +58,15 @@ func TestSubagentUsageDoesNotSetContextNotice(t *testing.T) {
 		t.Errorf("notice from subagent usage = %q, want empty", got)
 	}
 }
+
+// The status bar and /tokens show the size after compaction at once, not only
+// after the next request.
+func TestCompactionUpdatesUsage(t *testing.T) {
+	m := sizedModel(80, 24)
+	m.SetContextWindow(1000)
+	sendUsage(m, "main", 850)
+	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventCompacted, SessionID: "main", CompactBefore: 850, CompactAfter: 100}})
+	if got := m.sessions["main"].Usage.Total(); got != 100 {
+		t.Errorf("usage after compaction = %d, want 100", got)
+	}
+}

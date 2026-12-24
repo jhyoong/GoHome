@@ -399,8 +399,9 @@ func commandStarts(words []string) []int {
 }
 
 // unsafeAt reports whether the command starting at words[i] is a find with an
-// action flag or a git with -c, --config-env or --exec-path before the
-// subcommand, or with --output after it.
+// action flag, or a git with a flag that sets config, writes a file or runs a
+// program: -c, --config-env, --exec-path, -p or --paginate before the
+// subcommand, or one that gitUnsafeArg refuses after it.
 func unsafeAt(words []string, i int) bool {
 	name, _ := normWord(words[i])
 	switch name {
@@ -414,14 +415,16 @@ func unsafeAt(words []string, i int) bool {
 		for k := i + 1; k < len(words); k++ {
 			f := words[k]
 			if !strings.HasPrefix(f, "-") {
-				// The subcommand. --output makes log, diff, show and
-				// similar write a file.
+				// The subcommand.
 				for _, w := range words[k+1:] {
-					if w == "--output" || strings.HasPrefix(w, "--output=") {
+					if gitUnsafeArg(f, w) {
 						return true
 					}
 				}
 				break
+			}
+			if f == "-p" || f == "--paginate" { // runs the pager program
+				return true
 			}
 			if f == "-c" || f == "--config-env" || strings.HasPrefix(f, "--config-env=") ||
 				f == "--exec-path" || strings.HasPrefix(f, "--exec-path=") {
@@ -434,6 +437,39 @@ func unsafeAt(words []string, i int) bool {
 		}
 	}
 	return false
+}
+
+// gitUnsafeLong are the long git flags that write a file or run a program.
+var gitUnsafeLong = []string{
+	"--output", "--output-directory", "--exec", "--upload-pack", "--receive-pack",
+	"--ext-diff", "--textconv", "--open-files-in-pager",
+}
+
+// gitUnsafeShort are the short flags that do so, by subcommand. They can be
+// joined with others ("-ko"). In other subcommands the same letter is harmless.
+var gitUnsafeShort = map[string]string{
+	"format-patch": "o", // --output-directory
+	"archive":      "o", // --output
+	"clone":        "u", // --upload-pack
+	"rebase":       "x", // --exec
+	"grep":         "O", // --open-files-in-pager
+}
+
+// gitUnsafeArg reports whether arg, a word after the git subcommand sub, is a
+// flag that writes a file or runs a program. Git accepts a shortened long
+// flag, so a prefix of one counts too, except --text, a flag of its own.
+func gitUnsafeArg(sub, arg string) bool {
+	if long, ok := strings.CutPrefix(arg, "--"); ok {
+		name, _, _ := strings.Cut(long, "=")
+		return name != "" && name != "text" && slices.ContainsFunc(gitUnsafeLong, func(f string) bool {
+			return strings.HasPrefix(f, "--"+name)
+		})
+	}
+	if strings.HasPrefix(arg, "-O") { // an order file, or the pager of grep
+		return true
+	}
+	letters := gitUnsafeShort[sub]
+	return letters != "" && strings.HasPrefix(arg, "-") && strings.ContainsAny(arg, letters)
 }
 
 // literalPrefix returns the literal text the pattern starts with and whether

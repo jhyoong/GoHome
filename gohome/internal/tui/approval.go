@@ -70,7 +70,14 @@ type approvalPrompt struct {
 	sudoOutcome   guard.ApprovalOutcome
 	sudoErr       string
 	passwordInput textinput.Model
+
+	// parked is set for the call the resumed session waited at. Ctrl+C leaves
+	// it parked and quits.
+	parked bool
 }
+
+// notNowKey names Ctrl+C at the prompt of a parked call.
+const notNowKey = "Ctrl+C: not now, quit"
 
 // newApprovalPrompt builds an approvalPrompt from a request.
 func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecision) *approvalPrompt {
@@ -241,6 +248,9 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSess
 			tail.WriteString("(Enter to confirm, Esc to cancel)")
 		} else {
 			tail.WriteString("Esc: deny and stop | arrows to navigate")
+			if ap.parked {
+				tail.WriteString(" | " + notNowKey)
+			}
 		}
 	}
 
@@ -394,10 +404,16 @@ func renderSudoDialog(ap *approvalPrompt, width, maxHeight int, focusedSessionID
 		sb.WriteString(sudoHeaderStyle.Render(ap.sudoErr))
 	}
 	sb.WriteString("\n")
-	if ap.req.PasswordOnly {
+	switch {
+	case ap.req.PasswordOnly:
 		sb.WriteString("Enter: run | Esc: deny")
-	} else {
+	case ap.parked:
+		sb.WriteString("Enter: run | Esc: back")
+	default:
 		sb.WriteString("Enter: run | Esc: back | Ctrl+C: deny")
+	}
+	if ap.parked {
+		sb.WriteString(" | " + notNowKey)
 	}
 	if truncated {
 		sb.WriteString(" | Tab: full command")

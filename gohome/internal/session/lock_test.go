@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func lockTestPath(t *testing.T) string {
@@ -133,24 +134,24 @@ func TestReadLock_ConcurrentProbesNotLive(t *testing.T) {
 	}
 }
 
+// A probe holds a shared lock for a moment. The first attempt of TryLock fails
+// here, and a later one succeeds.
 func TestTryLock_SucceedsWhileProbed(t *testing.T) {
 	p := lockTestPath(t)
-	stop := make(chan struct{})
-	var wg sync.WaitGroup
-	for range 4 {
-		wg.Go(func() {
-			for {
-				select {
-				case <-stop:
-					return
-				default:
-					_, _, _ = ReadLock(p)
-				}
-			}
-		})
+	probe, err := os.Create(LockPath(p))
+	if err != nil {
+		t.Fatal(err)
 	}
+	if err := tryLockFile(probe, false); err != nil {
+		_ = probe.Close()
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		time.Sleep(2 * tryLockWait)
+		_ = probe.Close() // frees the lock
+	})
 	l, err := TryLock(p, LockInfo{PID: 1, Mode: LockForeground})
-	close(stop)
 	wg.Wait()
 	if err != nil {
 		t.Fatalf("TryLock while probed: %v", err)
@@ -229,5 +230,25 @@ func TestUpdate_DuringRelease(t *testing.T) {
 		if data, err := os.ReadFile(LockPath(p)); err != nil || len(data) != 0 {
 			t.Fatalf("lock file = %q (err %v), want empty after Release", data, err)
 		}
+	}
+}
+
+// The lock text names the host, because the same pid can be another process in
+// another container or on another host that shares the folder.
+func TestLock_NamesHost(t *testing.T) {
+	p := lockTestPath(t)
+	l := holdLock(t, p)
+	want := Hostname()
+	if want == "" {
+		t.Skip("this machine has no host name")
+	}
+	if info, _, err := ReadLock(p); err != nil || info.Host != want {
+		t.Fatalf("Host = %q, %v; want %q", info.Host, err, want)
+	}
+	if err := l.Update(LockInfo{PID: 1, Mode: LockBackground}); err != nil {
+		t.Fatal(err)
+	}
+	if info, _, err := ReadLock(p); err != nil || info.Host != want {
+		t.Errorf("Host after Update = %q, %v; want %q", info.Host, err, want)
 	}
 }
