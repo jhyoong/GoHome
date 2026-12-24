@@ -1,0 +1,196 @@
+# Usage
+
+- [CLI flags](#cli-flags)
+- [Keybindings](#keybindings)
+- [Slash commands](#slash-commands)
+- [Images](#images)
+- [Subagents](#subagents)
+- [Skills](#skills)
+
+## CLI flags
+
+gohome takes flags only. An extra argument prints the usage and exits with code 2.
+
+| Flag | Description |
+|---|---|
+| `--model <name>` | Select a configured model config by name |
+| `--yolo` | Start with all approval prompts disabled. With `--prompt`, shorthand for `--approve=yolo` |
+| `--auto` | Start in auto mode: an LLM classifier allows safe tool calls and prompts only for destructive ones. Cannot be combined with `--yolo` or `--prompt` (use `--approve=auto` for headless runs) |
+| `--approve <policy>` | Headless approval policy: `deny` (default), `auto`, `ask` or `yolo`. Requires `--prompt`. See [Headless mode](HEADLESS.md) |
+| `--resume` | Resume the most recent session for the current working directory. If the session cannot be loaded, gohome exits with an error. With no sessions yet, it starts a new one. A session with no messages that another gohome has open is skipped |
+| `--session <id>` | Resume the session of the current folder (or of `--cwd`) with this ID, or with its file name without `.jsonl`. The ID is also in the `gohome: resuming session <id>` line and the `Resumed: <id>` status. Works in the TUI, with `--prompt` and with `--control`. An unknown ID is an error. Cannot be combined with `--resume`. A session that a background run still uses opens a viewer (see [Background runs](BACKGROUND.md)) |
+| `--cwd <dir>` | Run as if gohome was started in `<dir>`: it sets the working directory first, before settings, sessions and relative paths are resolved. A missing folder is an error (exit 2) |
+| `--prompt <text>` | Run a single prompt headlessly and exit. No `--yolo` needed: calls that are not whitelisted are refused unless `--approve` says otherwise. Use `--prompt -` for interactive JSONL-over-stdin/stdout mode (requires `--verbose`) |
+| `--image <path>` | Attach an image to the `--prompt` message. Can be given more than once. Requires `--prompt <text>`; not allowed with `--prompt -` (use the JSONL `images` field). See [Images](#images) |
+| `--control` | Run one session for another program, over JSON lines on stdin and stdout. Not on Windows. Takes only `--cwd`, `--session`, `--resume`, `--model`, `--auto` and `--yolo`. See [Control mode](CONTROL.md) |
+| `--list-sessions` | Print the sessions of all folders as JSON lines and exit. Takes only `--cwd` |
+| `--show-session <id>` | Print one session of the folder as JSON and exit |
+| `--stop-session <id>` | Stop the background run of a session and exit |
+| `--delete-session <id>` | Delete a session and exit |
+| `--verbose` | Emit all agent events as JSON lines to stdout (for programmatic use with `--prompt -`) |
+| `--silent` | With `--prompt`, do not print notices or denied calls to stderr. Errors are still printed. Cannot be used with `--verbose` |
+| `--config` | Print merged configuration and exit |
+| `--show-system-prompt` | Print the final system prompt, with each section marked default, custom or removed, and exit |
+| `--version` | Print version and the git commit it was built from, then exit |
+
+## Keybindings
+
+| Key | Action |
+|---|---|
+| `Enter` | Submit input. With an empty editor: on a subagent line, open that subagent's view; on another entry, expand or collapse it |
+| `Left` | With an empty editor, in a subagent view: go back to the main view |
+| `Up` / `Down` | Move the cursor through timeline entries when input is empty |
+| `Shift+Enter` or `Alt+Enter` | Insert newline. Shift+Enter needs a terminal that reports it (iTerm2, Ghostty, WezTerm, kitty; Windows Terminal not yet confirmed) |
+| `Esc` `Esc` | Cancel the current run (a single `Esc` shows "Press Esc again to cancel"). `Esc` only cancels; it does not leave a subagent view. If no tool ran yet, the cancel undoes the send: your message leaves the chat and the session file and is back in the editor. Otherwise the text streamed before the cancel stays in the history, followed by `[Cancelled by the user]`, so the model answers only your next message. `Ctrl+C` and `/cancel` do the same |
+| `Esc` (once, during a run) | Put unsent messages (`Pending:` and `Queued:`) back in the editor. The next `Esc` counts as the first press of a cancel |
+| `Ctrl+C` (once) | Cancel current LLM turn or close approval prompt. At the prompt of a parked call: leave it parked and quit (see [Background runs](BACKGROUND.md)) |
+| `Ctrl+C` (twice) | Quit |
+| `Ctrl+G` | Open current input in external editor (`$VISUAL`, then `$EDITOR`, then `vi`; `notepad` on Windows, the same lookup as `/config`). Arguments in the value are split on spaces, unless the whole value is a program path |
+| `Ctrl+A` / `Ctrl+E` | Move to start / end of the input line |
+| `Ctrl+P` / `Ctrl+N` | Previous / next submitted prompt (saves and restores the draft) |
+| `Ctrl+H` | Open help overlay |
+| `Ctrl+Z` | While a run is active: open the menu to send the session to the background (same as `/background`) |
+| `Ctrl+Right` / `Ctrl+Shift+Right` | Focus next session (main, then subagents). On macOS use `Ctrl+Shift+Right`: macOS keeps `Ctrl+Right` for switching Spaces |
+| `Ctrl+Left` / `Ctrl+Shift+Left` | Focus previous session |
+| `Shift+Tab` | Toggle AUTO mode (same as `/auto`) |
+| `Ctrl+D` | Pop last queued pending message (in the `/resume` browser: delete the selected session) |
+| `PgUp` / `PgDn` | Scroll viewport |
+| `@` | Trigger file search popup (type a query after `@`) |
+| `/` | Open slash command with inline autocomplete |
+| `Tab` | Confirm file search selection |
+| `v` | Show the full command or change in an approval prompt, or less of it |
+| `1`–`5` | Pick option in approval prompt |
+| `↑` / `↓`, `←` / `→` | Move between the options of an approval prompt; left and right switch between Allow and Deny when they are side by side |
+| `e` | Edit suggested shell pattern in approval prompt |
+| `Esc` | Deny and stop / close overlay / dismiss file search |
+| `Ctrl+Y` | Copy selected timeline entry to clipboard (when cursor is active) |
+| `Ctrl+V` / `Alt+V` | Paste an image or copied files from the clipboard as a path. Windows Terminal uses Ctrl+V itself, so use Alt+V there |
+
+### Timeline cursor
+
+When the input editor is empty, `Up` and `Down` arrow keys move a `>` cursor through the conversation timeline. The cursor highlights the selected entry. Press `Enter` on a tool or thinking entry to expand or collapse its details. Thinking blocks are expanded by default, so reasoning content is visible as it streams in.
+
+### Spinner
+
+The spinner line shows what the agent is doing, with the elapsed time: `Sending`, `Thinking`, `Generating` (with the time to the first token), `Running <tool>: <arg>`, `Retrying (n/max) in <t>`, `Sending (retry n/max)`, `Compacting`, and `Subagent i/n: <task>`. There is no live token estimate. Token counts in the status bar, `/tokens` and warnings include cache read and write tokens.
+
+### Long tool output
+
+The timeline keeps at most 64 KiB of each tool's output for display: the first and last 32 KiB, with a line saying how many bytes were left out. This also applies to resumed sessions. The cap is for display only: the agent history is not changed.
+
+### Mouse and text selection
+
+Mouse capture stays on, so the wheel always scrolls the chat. To select text, hold a modifier key while you drag:
+
+| Terminal | Hold |
+|---|---|
+| iTerm2 | `Option` |
+| macOS Terminal.app | `Fn` |
+| VS Code terminal on macOS | `Option`, after you set `terminal.integrated.macOptionClickForcesSelection` to `true` |
+| Other terminals (Ghostty, WezTerm, Alacritty, kitty, Windows Terminal, VS Code on Windows, Linux terminals) | `Shift` |
+
+The status bar shows the right hint when you click. To turn capture off, run `/mouse`; it stays off until you run `/mouse` again. Then text selection is native but the wheel no longer scrolls the chat.
+
+## Slash commands
+
+| Command | Status |
+|---|---|
+| `/yolo` | Toggles yolo mode (skip all approval prompts). Turning it on turns auto off |
+| `/auto` | Toggles auto mode (an LLM classifier approves safe tool calls). Turning it on turns yolo off |
+| `/tokens` | Opens token usage detail overlay |
+| `/systemprompt` | Shows the system prompt sent to the model, with each section marked default, custom or removed |
+| `/skills` | Lists the skills found, where each came from, whether it is listed, left out or disabled, and the scan warnings. See [Skills](#skills) |
+| `/<skill-name> [text]` | Loads that skill into the message. See [Skills](#skills) |
+| `/compact` | Summarize older messages now (only when no run is active) |
+| `/quit` | Exits the process |
+| `/background` | While a run is active: choose how approvals are handled, then send the session to the background. gohome keeps running in the terminal without a screen; the shell prompt does not come back |
+| `/cancel` | Cancels the current run. Pending and queued messages go back into the editor |
+| `/new` | Starts a new session. Refused while a run is active |
+| `/resume [filter]` | Opens a session browser to resume a previous session. Refused while a run is active. The argument pre-fills the filter. Type to filter, `Enter` resumes, `Ctrl+D` then `y` (or `Ctrl+D` again) deletes the selected session and its image folder. The active session cannot be deleted |
+| `/model <name>` | Switches the active model config (rebuilds the LLM client). Without arguments, opens a selector listing all configured model configs |
+| `/mouse` | Turns mouse capture on or off. Off gives native text selection but no wheel scrolling |
+| `/clear-queue` | Clears all pending queued messages |
+| `/config` | Opens the settings editor for the global and project files. Saved settings apply at once, except those marked `⟳` (see [Settings editor](CONFIGURATION.md#settings-editor)) |
+| `/help` | Opens the help overlay (same as `Ctrl+H`) |
+
+## Images
+
+gohome can send images to models that support vision. Every image is resized before it is sent: the longest side is at most 1568 px and the area at most about 1.15 megapixels. Smaller images are not scaled up. Source files can be PNG, JPEG, GIF (first frame) or WebP, up to 20 MB and 50 megapixels. JPEG rotation (EXIF orientation) is applied, so a rotated phone photo is sent upright.
+
+- **TUI:** put the path of an image file in your message. You can paste it, drag the file into the terminal, or type it. Quoted paths, escaped spaces, `file://` URLs and `~` work, and relative paths start from the project folder. The text stays as typed, and the chat shows a line such as `[image: shot.png 1200x800]`. A path that is not an image is left alone.
+- **Clipboard paste (TUI):** in the main editor, Ctrl+V (Alt+V in Windows Terminal) pastes a copied image or copied files as paths. An image is saved as `~/.gohome/clipboard/<hash>.png`, and files there older than 24 hours are deleted when the TUI starts. macOS uses `osascript`, Linux needs `wl-paste` (Wayland) or `xclip` (X11), and Windows reads the clipboard directly. It does not work over SSH or in headless mode (use `--image`).
+- **`read` tool:** when the model reads an image file, it gets the image. The same approval and whitelist rules apply as for any `read`.
+- **`--image <path>`:** attaches an image to the `--prompt` message. It can be repeated. It needs `--prompt <text>` and cannot be used with `--prompt -`. An unreadable image is a usage error (exit code 2) and nothing is sent.
+- **JSONL:** with `--prompt -`, a `user_message` can carry an `images` array of paths: `{"type":"user_message","content":"What is this?","images":["a.png"]}`. Relative paths start from the working directory. If a path cannot be read, gohome emits a warning and the whole message is skipped.
+- **Paths in headless text:** as in the TUI, an image path written in the `--prompt` text or in a JSONL `content` field is attached too. Relative paths in the text start from the project folder. A path in the text that is not an image is left alone.
+
+gohome saves the resized copy of each image next to the session file, in `sessions/<project>/<session name>-images/`. The session file stores only the path, never the image data. If a copy is deleted, resuming the session shows a warning and the model gets the text `[image missing: <path>]` instead.
+
+**Vision notice.** At startup and after a model switch, the TUI asks the endpoint whether the model supports vision (LiteLLM, oMLX, Ollama and llama.cpp are checked). If it finds no support, it shows once: `Vision support not detected for <modelName>. Images may be ignored or rejected.` This is a warning only. Images are still sent. Headless mode does not run the check.
+
+**Server rejects images.** If the server answers a request that has images with a 4xx error (for example 400 Bad Request, but not 401, 403 or 404, which are about the key or the model name), gohome sends the same request once more with each image replaced by the text `[image not sent: <path>]`. If the server accepts that, gohome shows one notice: `The server rejected the request with images. Images in this session are now sent as text. Switch to a vision model to send images.` For the rest of the session, requests to that model send the text instead of the images, so the session keeps working. This is kept in memory only: switching models or starting a new session sends images again. Timeouts, 5xx and connection errors never trigger this. If the request without images also fails, that error is shown as usual and images stay on.
+
+## Subagents
+
+The `subagent` tool spawns a fresh, isolated agent session from within the agent loop. The subagent shares the parent's guard and tool registry (but cannot itself spawn subagents), runs synchronously, and returns its final text as a tool result to the parent. In the main view each subagent call is one line: a mark (`○` waiting, `◐` running, `✓` done, `✗` failed, `■` stopped or cancelled, `–` skipped), the task, and stats (state, tool count, elapsed time, current context size and %, tokens per second of the latest finished reply, and the reason when it failed or stopped). A running subagent also shows its latest two tool calls under the line. Press `Enter` on the line to open the subagent's view; press `Left` with an empty editor to go back. `Ctrl+Right` / `Ctrl+Left` (`Ctrl+Shift+Right` / `Ctrl+Shift+Left` on macOS) cycle through the sessions. Each view keeps its own cursor and scroll position.
+
+A subagent view starts with `Subagent session <id>` and the task, and ends with a "returned" entry that holds the result.
+
+The strip at the top is hidden until a subagent call is waiting or a subagent session exists. It has a tab for `main` and for each running or waiting subagent. A second line shows what each one does: its latest tool call, `needs approval`, `has a question` or `waiting`. A `!` marks a session that waits for you. Finished subagents fold into one tab, such as `3 done` or `2 done, 1 failed`, or `2 of 3: <task>` while one of them is open. The second line goes away when no subagent is active, and in a window under 60 columns or 20 rows. Tabs that do not fit fold into `+N more`.
+
+While a subagent runs, a message typed in its view steers that subagent: it reads the message after its current tool call or turn. A message typed in the main view goes to the main session: the running subagent finishes, the remaining tool calls of that model reply are not run, and the model reads your message and decides whether to call them again. Once a subagent finishes, its view is read-only. Cancel always stops the main run. Resuming a session also loads its subagent sessions as read-only views.
+
+If the user chooses **Deny and stop the subagent** inside a subagent, the parent gets a normal tool result with the denied call and the subagent's last reply, and the parent continues. If the subagent ends with an error, the parent gets an error tool result with the error and the subagent's last reply. The reply in the result is cut at 50,000 bytes, with a note that the subagent can be resumed for the rest. The denied call and the error text are cut at 2,000 bytes. Every subagent result ends with the subagent ID and a hint on how to resume it. The `subagent` tool takes an optional `resume_id`: with it, `task` is a new message for that earlier subagent of the current session, and the subagent continues from its saved history. The ID is in the tool result and in the subagent's view, not on the main view line.
+
+## Skills
+
+A skill is a folder with a `SKILL.md` file that holds instructions for one kind of task, in the [Agent Skills](https://agentskills.io/specification) format that other coding agents also read. The model sees a short list of skills and loads the full text of a skill only when a task needs it.
+
+**Where gohome looks** (one level deep, read once at startup):
+
+| Source | Folder |
+|---|---|
+| Project | `./.agents/skills/<name>/SKILL.md` (the folder `gohome` starts in; parent folders are not searched) |
+| User | `~/.agents/skills/<name>/SKILL.md` |
+
+Symlinked skill folders are followed. Hidden folders are skipped. When a project skill and a user skill have the same name, the project skill is used. gohome does not read `.claude/skills` or other agents' own folders; symlink a skill into `.agents/skills` to share it.
+
+**`SKILL.md` format:**
+
+```markdown
+---
+name: release-notes
+description: Writes release notes from the git log. Use when preparing a release or updating CHANGELOG.md.
+---
+
+Instructions for the model...
+```
+
+- The file must start with a `---` line, and the frontmatter must end with another `---` line.
+- `name` is optional and defaults to the folder name. It must be 1 to 64 lowercase letters, digits and single hyphens, with no hyphen at the start or end. A name that differs from the folder name loads, with a warning.
+- `description` is required. It says what the skill does and when to use it. It is cut at 1,024 characters.
+- `license`, `compatibility`, `metadata`, `allowed-tools` and any other keys are accepted and ignored. Skills cannot pre-approve tools.
+- A skill with no description, a bad name or frontmatter that does not parse is skipped. Startup shows a notice for each skipped skill (on stderr in headless mode).
+
+**How skills are used:**
+
+- The system prompt holds a `skills` section with the name and description of each skill, between the `environment` and `append` sections. The list is capped at 8,000 characters; skills past the cap are left out of the list (with a startup notice) but can still be loaded.
+- The model loads a skill with the `skill` tool. It returns the body of `SKILL.md`, the skill's folder and up to 20 file paths in the folder. Paths in a skill are relative to its folder; the model reads them with `read` and runs scripts with `shell`, which go through the usual approval rules. A `SKILL.md` over 100 KiB, or one that is not a regular file, is skipped at startup and refused by the tool.
+- You can load a skill yourself by starting a message with `/<skill-name>`, for example `/release-notes v1.2.0`. The skill text is added before your message. This also works in a steer, in a subagent's view and in headless `--prompt` runs. A built-in command with the same name wins.
+- Subagents get the same list and the `skill` tool.
+- An edited `SKILL.md` body applies the next time the skill is loaded. A new skill or a changed name or description needs a restart.
+- `/skills` lists the skills found, where each came from, whether it is listed, left out by the size cap or disabled, and every scan warning.
+
+**Approval:** the `skill` tool runs in every mode without a prompt, because it can only return the text of a skill found at startup. `write` and `edit` calls to a file under `./.agents/skills` or `~/.agents/skills`, or in the folder a skill symlink points to, always prompt, like files under `.gohome`, because a skill the model writes would steer later sessions. File paths in warnings and in `/skills` are quoted when they hold characters that cannot be shown, such as terminal escape codes.
+
+**Compaction:** compaction summarizes the older messages, and a skill loaded there becomes part of the summary. By default the model loads the skill again when it needs it. With `skills.reattachOnCompact` set to `true`, the skills loaded in the summarized messages are added to the summary message instead: up to 5,000 tokens per skill and 25,000 in total, most recently loaded first.
+
+**Skills settings (`skills`):**
+
+| Field | Default | Description |
+|---|---|---|
+| `enabled` | `true` | `false` turns off scanning, the skills list, the `skill` tool and `/<skill-name>` |
+| `reattachOnCompact` | `false` | Add the skills loaded in the summarized messages to the compaction summary |
+| `disabled` | `[]` | Names of skills to treat as not found. `/skills` shows them as disabled |
+
+A project `skills` block overrides only the fields it sets; a project `disabled` list replaces the global one. Changes need a restart.

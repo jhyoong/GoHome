@@ -66,7 +66,7 @@ ADR-032, `docs/CONTROL.md`. Items 89 to 92 were found in the reviews of branch f
 
 ## Structure and CI
 
-43. **Windows Defender: steps not yet taken.** The README covers the exclusion workaround and the no-strip rule. Not done: Authenticode code signing, and submitting the binary to Microsoft as a false positive. Switching the Windows shell to `cmd.exe` was also listed, but conflicts with ADR-016. (The `versioninfo.json` bump is now a documented release step in AGENTS.md.)
+43. **Windows Defender: steps not yet taken.** `docs/TROUBLESHOOTING.md` covers the exclusion workaround, and the README the no-strip rule. Not done: Authenticode code signing, and submitting the binary to Microsoft as a false positive. Switching the Windows shell to `cmd.exe` was also listed, but conflicts with ADR-016. (The `versioninfo.json` bump is now a documented release step in AGENTS.md.)
 67. **Check whether Windows Defender still flags gohome.** The application manifest (`gohome.manifest`) was meant to be one of the Defender mitigations in #39, but it was never embedded: `versioninfo.json` used the key `ManifestFilename`, while goversioninfo reads `ManifestPath`. It was removed on 2026-12-15 (E-P1 in `docs/reviews/2026-12-15-simplify-binary-size-review.md`), so the exe is unchanged. To do:
     - Scan a current release build with Defender, and note whether it is flagged and under which name.
     - If it is flagged, one option to test is embedding a manifest: `asInvoker`, Windows 10/11 `supportedOS`, the `ManifestPath` key, a fixed assembly version, and a `go generate` run. A bad manifest stops the exe from starting, so run it on Windows before a release.

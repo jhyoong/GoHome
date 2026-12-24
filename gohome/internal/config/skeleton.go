@@ -10,7 +10,7 @@ import (
 
 // skeletonJSON returns the content of a new settings.json. It sets nothing:
 // any key in a project file overrides the user value, even 0 or "", so a
-// template with every key would wipe the user settings. See README.md for
+// template with every key would wipe the user settings. See docs/CONFIGURATION.md for
 // the keys.
 func skeletonJSON() []byte {
 	return []byte("{\n  \"modelConfig\": {}\n}\n")

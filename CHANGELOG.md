@@ -31,6 +31,7 @@ Sixth 1.0 development release. Covers #103 to #111: a settings editor in the TUI
 - **Prompts wait while you type** -- A prompt that opens less than one second after a key or paste ignores keys for one second (ADR-033, #109).
 - **Refusal texts** -- No longer say "headless", because background runs use them too (#109).
 - **`Loaded skill: <name>`** -- Shown live for `/<skill-name>`, not only after a resume (#109).
+- **Docs split** -- The README is now an overview with install and quickstart. The details moved to `docs/`: `CONFIGURATION.md`, `USAGE.md`, `APPROVALS.md`, `HEADLESS.md`, `BACKGROUND.md` and `TROUBLESHOOTING.md` (#112).
 
 ### Fixed
 

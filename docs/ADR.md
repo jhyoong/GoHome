@@ -230,7 +230,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Headless runs are safe without extra flags. Callers that relied on `--yolo` keep working.
 - Callers must handle exit code 3. It means "finished, but some calls were refused by policy", not a failure.
-- The sudo password is still readable. Any process of the same user, including shell commands the model runs, can read it from gohome's process environment (`ps eww -p <pid>` on macOS, `/proc/<pid>/environ` on Linux), and from the calling process if that process exported it. The README warns about this and suggests `NOPASSWD` sudoers rules for the needed commands, or `--approve=ask` where the caller supplies the password, as safer options.
+- The sudo password is still readable. Any process of the same user, including shell commands the model runs, can read it from gohome's process environment (`ps eww -p <pid>` on macOS, `/proc/<pid>/environ` on Linux), and from the calling process if that process exported it. `docs/HEADLESS.md` warns about this and suggests `NOPASSWD` sudoers rules for the needed commands, or `--approve=ask` where the caller supplies the password, as safer options.
 - Changed 2026-12-24: `--control` runs one session over JSONL with its own approval answers: allow always, deny with a message, and auto mode that asks the caller when it cannot allow a call. `--prompt` keeps these rules (ADR-032).
 
 ---
@@ -489,7 +489,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 ### Decision
 
-- Mouse capture is always on. There is no idle timeout. Text selection uses a modifier key that depends on the terminal (README, "Mouse and text selection"). `/mouse` turns capture off until you run `/mouse` again.
+- Mouse capture is always on. There is no idle timeout. Text selection uses a modifier key that depends on the terminal (`docs/USAGE.md`, "Mouse and text selection"). `/mouse` turns capture off until you run `/mouse` again.
 - Enter on a subagent line opens its view. Left, with an empty editor, goes back. Ctrl+Left and Ctrl+Right cycle through sessions. Ctrl+Shift+Left and Ctrl+Shift+Right do the same, because macOS keeps Ctrl+Left/Right for switching Spaces (added later). Each view keeps its own cursor and scroll position.
 - Esc only cancels (a run, an approval prompt, an overlay). It never leaves a subagent view.
 - There are no live token estimates. The spinner shows the step and elapsed time. Token counts come from server usage and include cache read and write tokens, in the status bar, `/tokens` and warnings.
