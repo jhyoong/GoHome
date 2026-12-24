@@ -55,8 +55,12 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 			Kind: KindNotice,
 			Text: fmt.Sprintf("Context compacted: %s -> %s tokens", formatTokens(ev.CompactBefore), formatTokens(ev.CompactAfter)),
 		})
-		// An estimate, until the next request reports the real usage.
-		sv.Usage = common.Usage{InputTokens: ev.CompactAfter}
+		// Until the next request reports the real usage: the last usage less
+		// what the summary saved. The event does not count the system prompt,
+		// the tools and the messages that were kept.
+		if used := sv.Usage.Total(); used > 0 {
+			sv.Usage = common.Usage{InputTokens: max(used-ev.CompactBefore+ev.CompactAfter, ev.CompactAfter)}
+		}
 		sv.warned80 = false
 		sv.warned95 = false
 		if sv.Depth == 0 {

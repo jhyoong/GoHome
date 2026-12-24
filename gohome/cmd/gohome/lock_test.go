@@ -270,8 +270,9 @@ func TestOpenSession_ResumeWithNoSessionsStartsNew(t *testing.T) {
 }
 
 func TestLockFailure_NoLocksNamesTheCause(t *testing.T) {
-	err := lockFailure("/net/home/.gohome/sessions/x/a.jsonl", session.ErrNoLocks)
-	if !errors.Is(err, session.ErrNoLocks) || !strings.Contains(err.Error(), "/net/home/.gohome/sessions/x") || !strings.Contains(err.Error(), "local disk") {
+	dir := filepath.Join("net", "home", ".gohome", "sessions", "x")
+	err := lockFailure(filepath.Join(dir, "a.jsonl"), session.ErrNoLocks)
+	if !errors.Is(err, session.ErrNoLocks) || !strings.Contains(err.Error(), dir) || !strings.Contains(err.Error(), "local disk") {
 		t.Errorf("err = %v", err)
 	}
 	other := errors.New("boom")
