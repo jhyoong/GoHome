@@ -92,9 +92,7 @@ func (m *Model) statusBar() string {
 	}
 
 	var right string
-	if m.activeApproval != nil && m.activeApproval.sudoStage {
-		right = "sudo password needed"
-	} else if !m.mouseHintUntil.IsZero() && m.now().Before(m.mouseHintUntil) {
+	if !m.mouseHintUntil.IsZero() && m.now().Before(m.mouseHintUntil) {
 		right = mouseHintText(m.termProgram, m.goos)
 	} else {
 		var parts []string

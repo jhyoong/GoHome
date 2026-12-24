@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -159,12 +161,19 @@ func (ap *approvalPrompt) option(i int, text string, width int) string {
 // optionRow is a numbered row of a panel. The selected one has the marker and
 // the selection band.
 func optionRow(selected bool, n int, text string, width int) string {
-	num := string(rune('0' + n))
 	if !selected {
-		return padRight("   "+tlTheme.Hint.Render(num)+"  "+text, width)
+		return padRight(optionLeadText(false, n)+text, width)
 	}
-	row := " " + tlTheme.SelectionMarker.Render(selMarker+" "+num) + "  " + lipgloss.NewStyle().Bold(true).Render(text)
+	row := optionLeadText(true, n) + lipgloss.NewStyle().Bold(true).Render(text)
 	return fillBackground(TruncateText(row, width), width, tlTheme.SelectionBand)
+}
+
+// optionLeadText is the marker and the number of a row, optionLead columns wide.
+func optionLeadText(selected bool, n int) string {
+	if selected {
+		return " " + tlTheme.SelectionMarker.Render(fmt.Sprintf("%s %d", selMarker, n)) + "  "
+	}
+	return "   " + tlTheme.Hint.Render(strconv.Itoa(n)) + "  "
 }
 
 // padRight pads or cuts s to width columns.

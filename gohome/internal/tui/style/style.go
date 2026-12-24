@@ -19,6 +19,7 @@ type Timeline struct {
 	PanelApproval, PanelSudo             lipgloss.Style // the title line of a prompt
 	PanelQuestion, PanelInfo             lipgloss.Style
 	PanelBand                            lipgloss.Style // background only
+	PanelBadge                           lipgloss.Style // the open question on the title line
 }
 
 // DefaultTimeline returns the default timeline styles.
@@ -58,5 +59,6 @@ func DefaultTimeline() Timeline {
 		PanelQuestion:   fg("75"),
 		PanelInfo:       fg("244"),
 		PanelBand:       bg("235"),
+		PanelBadge:      bg("75").Foreground(lipgloss.Color("235")).Bold(true),
 	}
 }

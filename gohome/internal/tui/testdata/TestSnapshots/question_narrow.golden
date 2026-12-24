@@ -1,17 +1,12 @@
-[m╭────────────────────────────────────╮[m
-[m│[m 1 of 3: Database                   [m│[m
-[m│[m                                    [m│[m
-[m│[m Which database should the cache    [m│[m
-[m│[m use?                               [m│[m
-[m│[m                                    [m│[m
-[m│[m > [1] SQLite                       [m│[m
-[m│[m       Single file, no server to    [m│[m
-[m│[m       run                          [m│[m
-[m│[m   [2] Postgres                     [m│[m
-[m│[m       Needs a running server,      [m│[m
-[m│[m       handles many writers         [m│[m
-[m│[m   [3] Type your own answer         [m│[m
-[m│[m                                    [m│[m
-[m│[m Enter: next | Esc: stop the run    [m│[m
-[m╰────────────────────────────────────╯[m
+[m━━[m [1mDatabase[m [m━━━━━━━━━━━━━━━━━━[m [m1 of 3[m [m━━[m
+[m  [1mWhich database should the cache use?[m[m  [m
+[m                                        [m
+[m[m [1m› 1[m[m[m  [1mSQLite[m[m[m      [mSingle file, no[m[m[m       [m[m[m
+[m[m      [1m[m[m[m            [mserver to run[m[m[m         [m[m[m
+[m   [m2[m[m  Postgres    [mNeeds a running[m[m       [m
+[m                  [mserver, handles many[m[m  [m
+[m                  [mwriters[m[m               [m
+[m   [m3[m[m  [mType your own answer[m[m              [m
+[m                                        [m
+[m[m  Enter next · Esc stop the run[m[m         [m
 [mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

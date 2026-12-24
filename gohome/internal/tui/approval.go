@@ -84,7 +84,7 @@ type approvalPrompt struct {
 }
 
 // notNowKey names Ctrl+C at the prompt of a parked call.
-const notNowKey = "Ctrl+C: not now, quit"
+const notNowKey = "Ctrl+C not now, quit"
 
 // onOneLine replaces the line breaks and tabs that showControls keeps.
 var onOneLine = strings.NewReplacer("\n", " ", "\t", " ")
@@ -234,7 +234,7 @@ const maxSummaryLines = 3
 // title line.
 func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, source, status string) string {
 	if ap.sudoStage {
-		return renderSudoDialog(ap, width, maxHeight, source)
+		return renderSudoDialog(ap, width, maxHeight, source, status)
 	}
 	p := panel{title: approvalTitle(ap), source: source, status: status}
 	p.sections = append(p.sections, summarySection(ap, width))
@@ -294,19 +294,24 @@ func summarySection(ap *approvalPrompt, width int) panelSection {
 		}
 		return out
 	}
+	key := "v"
+	if ap.sudoStage {
+		key = "Tab" // v would be typed into the password
+	}
 	wrapped := WrapText(ap.arg, textW)
 	if ap.expandedSummary {
-		s := panelSection{lines: draw(wrapped), scroll: &ap.scroll, hint: "v show less"}
+		s := panelSection{lines: draw(wrapped), scroll: &ap.scroll, hint: key + " show less"}
 		if ap.preview != nil {
 			s.scroll = nil // the preview scrolls
 			s.lines = addNote(s.lines, ap.preview.note, width)
 		}
 		return s
 	}
-	hint := tlTheme.Hint.Render(panelIndent + "v shows the full call")
+	what := " shows the full call"
 	if ap.req.Tool == "shell" {
-		hint = tlTheme.Hint.Render(panelIndent + "v shows the full command")
+		what = " shows the full command"
 	}
+	hint := tlTheme.Hint.Render(panelIndent + key + what)
 	s := panelSection{}
 	capped, cut := capLines(wrapped, maxSummaryLines, textW)
 	s.lines = draw(capped)
@@ -344,11 +349,13 @@ func infoSection(ap *approvalPrompt, width int) panelSection {
 	if ap.dirLine != "" {
 		s.lines = append(s.lines, panelIndent+tlTheme.Hint.Render(TruncateText(ap.dirLine, textW)))
 	}
-	for _, l := range autoModeLines(ap.req, textW) {
-		s.lines = append(s.lines, panelIndent+l)
+	if !ap.sudoStage {
+		for _, l := range autoModeLines(ap.req, textW) {
+			s.lines = append(s.lines, panelIndent+l)
+		}
 	}
 	if ap.hasControls {
-		warn := sudoHeaderStyle.Render(controlCharWarning)
+		warn := tlTheme.PanelSudo.Bold(true).Render(controlCharWarning)
 		s.lines = append(s.lines, panelIndent+warn)
 		s.short = []string{panelIndent + warn}
 	} else {
@@ -384,19 +391,6 @@ func approvalBoxWidth(width int) int {
 	return max(width-4, 20)
 }
 
-// infoLines are the lines shown below the command of the sudo dialog: the
-// folder it runs in and the control character warning.
-func infoLines(ap *approvalPrompt, contentW int) []string {
-	var lines []string
-	if ap.dirLine != "" {
-		lines = append(lines, TruncateText(ap.dirLine, contentW))
-	}
-	if ap.hasControls {
-		lines = append(lines, sudoHeaderStyle.Render(controlCharWarning))
-	}
-	return lines
-}
-
 // Labels for the auto mode line on the approval prompt.
 const (
 	autoReasonLabel = "Classifier:"
@@ -426,92 +420,38 @@ func autoModeLines(req guard.ApprovalRequest, width int) []string {
 	return lines
 }
 
-// scrollWindow returns the expanded lines that fit in avail lines (0 means no
-// limit). When they do not fit, it shows a window with a position hint.
-func scrollWindow(ap *approvalPrompt, lines []string, avail int) string {
-	if avail == 0 || len(lines) <= avail {
-		return strings.Join(lines, "\n")
-	}
-	s := panelSection{lines: lines, scroll: &ap.scroll}
-	s.window(max(avail-1, 1))
-	return strings.Join(s.draw(), "\n")
-}
-
-var (
-	sudoBoxStyle = lipgloss.NewStyle().
-			Border(lipgloss.DoubleBorder()).
-			Padding(0, 1).
-			BorderForeground(lipgloss.Color("9"))
-	sudoHeaderStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("9"))
-)
-
-// renderSudoDialog renders the password stage of a sudo approval. maxHeight
-// caps the box the same way as in renderApprovalOverlay.
-func renderSudoDialog(ap *approvalPrompt, width, maxHeight int, source string) string {
-	boxW := approvalBoxWidth(width)
-	// Style.Width includes the horizontal padding (1 each side).
-	contentW := boxW - 2
-
-	header := "SUDO PASSWORD REQUIRED"
-	if source != "" {
-		header += " (" + source + ")"
-	}
-	info := infoLines(ap, contentW)
-
-	const maxCmdLines = 3
-	cmdLines := WrapText(ap.arg, contentW)
-	truncated := false
-	ap.scroll.max = 0
-	if ap.expandedSummary {
-		// Lines left for the command: the box minus its border, the header,
-		// the blank line, the password, error and hint lines and the info
-		// lines.
-		avail := 0
-		if maxHeight > 0 {
-			avail = max(maxHeight-2-5-len(info), 1)
-		}
-		cmdLines = []string{scrollWindow(ap, cmdLines, avail)}
-	} else {
-		cmdLines, truncated = capLines(cmdLines, maxCmdLines, contentW)
-	}
-
-	const pwLabel = "Password: "
-	// Keep the field on one line so long passwords scroll instead of wrapping.
-	ap.passwordInput.SetWidth(max(contentW-len(pwLabel)-1, 1))
-
-	var sb strings.Builder
-	sb.WriteString(sudoHeaderStyle.Render(header))
-	sb.WriteString("\n")
-	sb.WriteString(strings.Join(cmdLines, "\n"))
-	sb.WriteString("\n")
-	for _, l := range info {
-		sb.WriteString(l + "\n")
-	}
-	sb.WriteString("\n")
-	sb.WriteString(pwLabel)
-	sb.WriteString(ap.passwordInput.View())
-	sb.WriteString("\n")
+// renderSudoDialog renders the password stage of a sudo approval. maxHeight,
+// source and status are as in renderApprovalOverlay.
+func renderSudoDialog(ap *approvalPrompt, width, maxHeight int, source, status string) string {
+	const label = "Password  "
+	// One column for the cursor. The field stays on one line, so a long
+	// password scrolls.
+	ap.passwordInput.SetWidth(max(panelTextWidth(width)-len(label)-1, 1))
+	password := []string{panelIndent + label + ap.passwordInput.View()}
 	if ap.sudoErr != "" {
-		sb.WriteString(sudoHeaderStyle.Render(ap.sudoErr))
-	}
-	sb.WriteString("\n")
-	switch {
-	case ap.req.PasswordOnly:
-		sb.WriteString("Enter: run | Esc: deny")
-	case ap.parked:
-		sb.WriteString("Enter: run | Esc: back")
-	default:
-		sb.WriteString("Enter: run | Esc: back | Ctrl+C: deny")
-	}
-	if ap.parked {
-		sb.WriteString(" | " + notNowKey)
-	}
-	if truncated {
-		sb.WriteString(" | Tab: full command")
+		password = append(password, panelIndent+tlTheme.PanelSudo.Bold(true).Render(ap.sudoErr))
 	}
 
-	// Style.Width includes the border.
-	return sudoBoxStyle.Width(boxW + sudoBoxStyle.GetHorizontalBorderSize()).Render(sb.String())
+	p := panel{kind: panelSudo, title: "sudo needs your password", source: source, status: status}
+	p.sections = append(p.sections, summarySection(ap, width))
+	if info := infoSection(ap, width); len(info.lines) > 0 {
+		p.sections = append(p.sections, info)
+	}
+	p.sections = append(p.sections, panelSection{lines: password})
+
+	p.keys = []panelKey{{"Enter run", 1}}
+	if ap.req.PasswordOnly {
+		p.keys = append(p.keys, panelKey{"Esc deny", 0})
+	} else {
+		p.keys = append(p.keys, panelKey{"Esc back", 0})
+	}
+	switch {
+	case ap.parked:
+		p.keys = append(p.keys, panelKey{notNowKey, 0})
+	case !ap.req.PasswordOnly:
+		p.keys = append(p.keys, panelKey{"Ctrl+C deny", 0})
+	}
+	return p.render(width, maxHeight)
 }
 
 // controlCharWarning is shown in the approval prompt and sudo dialog when the

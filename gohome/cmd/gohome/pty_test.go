@@ -650,7 +650,7 @@ func TestPTY(t *testing.T) {
 		w.requireParked(t)
 
 		p = w.start(t, "--session", w.session(t).ID)
-		p.waitText(t, "Ctrl+C: not now, quit")
+		p.waitText(t, "Ctrl+C not now, quit")
 		p.tty.write(t, "\x03")
 		p.waitExit(t)
 		w.requireParked(t)

@@ -1,10 +1,9 @@
-[m╭────────────────────────────────────────────────────────────────────────────╮[m
-[m│[m [sub-1] Which database should the cache use?                               [m│[m
-[m│[m                                                                            [m│[m
-[m│[m > [1] SQLite      Single file, no server to run                            [m│[m
-[m│[m   [2] Postgres    Needs a running server, handles many writers             [m│[m
-[m│[m   [3] Type your own answer                                                 [m│[m
-[m│[m                                                                            [m│[m
-[m│[m Enter: answer | Esc: stop the subagent                                     [m│[m
-[m╰────────────────────────────────────────────────────────────────────────────╯[m
+[m━━[m [1mQuestion[m [m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[m [m◐ a subagent[m [m━━[m
+[m  [1mWhich database should the cache use?[m[m                                          [m
+[m                                                                                [m
+[m[m [1m› 1[m[m[m  [1mSQLite[m[m[m      [mSingle file, no server to run[m[m[m                                 [m[m[m
+[m   [m2[m[m  Postgres    [mNeeds a running server, handles many writers[m[m                  [m
+[m   [m3[m[m  [mType your own answer[m[m                                                      [m
+[m                                                                                [m
+[m[m  ↑↓ choose · Enter answer · Esc stop the subagent[m[m                              [m
 [mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

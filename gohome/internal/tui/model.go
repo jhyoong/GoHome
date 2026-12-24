@@ -943,7 +943,8 @@ func (m *Model) renderInputRegion(promptHeight int) string {
 			m.promptSource(m.activeApproval.req.SessionID), m.promptStatus())
 	}
 	if m.activeQuestion != nil {
-		return m.activeQuestion.render(m.winW, promptHeight, m.focused)
+		return m.activeQuestion.render(m.winW, promptHeight,
+			m.promptSource(m.activeQuestion.req.SessionID), m.promptStatus())
 	}
 	if m.activeModal != nil {
 		return strings.Join(m.activeModal.Render(m.winW), "\n")

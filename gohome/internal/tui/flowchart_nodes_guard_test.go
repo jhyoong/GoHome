@@ -100,18 +100,18 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "in /home/u/proj/gohome", Build: fcApproval(dirReq)}},
 		{ID: "a_needs_sudo", Area: "tui_approval", Label: "Sudo command? cached password used, else password dialog", Anchor: "internal/tui.(*Model).allowApproval"},
 		{ID: "a_sudo", Area: "tui_approval", Label: "Password dialog: Enter submits (empty is rejected), Esc goes back or denies if password-only", Anchor: "internal/tui.(*Model).handleSudoPasswordKey",
-			Screen: &fcScreen{Marker: "SUDO PASSWORD REQUIRED", Build: fcApproval(pwOnly)}},
+			Screen: &fcScreen{Marker: "sudo needs your password", Build: fcApproval(pwOnly)}},
 		{ID: "a_resolve", Area: "tui_approval", Label: "Reply sent to the guard; spinner restarts on allow (Processing, then Running <tool>)", Anchor: "internal/tui.(*Model).resolveApproval"},
 		{ID: "a_promote", Area: "tui_approval", Label: "Next queued prompt shown (cached sudo ones answered)", Anchor: "internal/tui.(*Model).promotePrompt"},
 		{ID: "a_deny_all", Area: "tui_approval", Label: "Run cancelled or ended: deny every open, queued and held approval, and dismiss every question", Anchor: "internal/tui.(*Model).dismissAllPrompts"},
 
 		// Questions from the model.
 		{ID: "q_show", Area: "tui_approval", Label: "Question prompt shown in place of the editor, in any view and over the help and tokens overlays; one question has no tabs and no review", Anchor: "internal/tui.(*Model).handleQuestionReq",
-			Screen: &fcScreen{Marker: "[3] Type your own answer", Build: fcQuestion("main", fcQuestions[:1])}},
+			Screen: &fcScreen{Marker: "3  Type your own answer", Build: fcQuestion("main", fcQuestions[:1])}},
 		{ID: "q_tabs", Area: "tui_approval", Label: "Several questions: Enter goes on, Tab and Shift+Tab move; what a tab holds is its answer", Anchor: "internal/tui.(*questionPrompt).handleTabKey",
-			Screen: &fcScreen{Marker: "Database ✓ │ [Auth] │ Table name │ Send", Build: fcQuestion("main", fcQuestions, fcRunes("1"), fcRunes("1"), fcRunes("2"))}},
+			Screen: &fcScreen{Marker: "Database ✓   Auth ✓   Table name  Send", Build: fcQuestion("main", fcQuestions, fcRunes("1"), fcRunes("1"), fcRunes("2"))}},
 		{ID: "q_review", Area: "tui_approval", Label: "Send tab: review; a question without an answer is left to the model", Anchor: "internal/tui.(*questionPrompt).renderReview",
-			Screen: &fcScreen{Marker: "(no answer: the model decides)", Build: fcQuestion("main", fcQuestions, fcRunes("1"), fcRunes("1"), fcRunes("2"), fcKeyEnter, fcKeyEnter)}},
+			Screen: &fcScreen{Marker: "no answer: the model decides", Build: fcQuestion("main", fcQuestions, fcRunes("1"), fcRunes("1"), fcRunes("2"), fcKeyEnter, fcKeyEnter)}},
 		{ID: "q_answered", Area: "tui_approval", Label: "Answers sent to the waiting tool call; next queued prompt shown", Anchor: "internal/tui.(*Model).resolveQuestion"},
 		{ID: "q_stop", Area: "tui_approval", Label: "Esc or Ctrl+C: question dismissed, the run (or only the subagent that asked) stops; a second Ctrl+C quits", Anchor: "internal/tui.(*Model).resolveQuestion"},
 

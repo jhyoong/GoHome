@@ -79,7 +79,8 @@ type panelKey struct {
 // title line, sections and a key line. Texts must be safe to show.
 type panel struct {
 	kind   panelKind
-	title  string // may hold styles
+	title  string
+	tabs   string // styled; replaces the title
 	source string // who asks, on the right of the title; cut first
 	status string // right of source, never cut
 
@@ -90,6 +91,10 @@ type panel struct {
 // panelIndent is the left margin of text in a panel. Selected rows start at
 // the edge.
 const panelIndent = "  "
+
+// panelTitleFrame is what the title line needs besides the title and the text
+// on the right: "━━ title ━ text ━━".
+const panelTitleFrame = 9
 
 // panelTextWidth is the room for text between the margins of a panel.
 func panelTextWidth(width int) int { return max(width-2*len(panelIndent), 1) }
@@ -208,8 +213,11 @@ func (p panel) titleLine(width int) string {
 	rule := func(n int) string { return st.Render(strings.Repeat("━", max(n, 0))) }
 
 	// "━━ title ━" is the least; the right side adds " text ━━".
-	title := ellipsize(p.title, max(width-6, 1))
-	room := width - VisualWidth(title) - 5 - 4
+	title := p.tabs
+	if title == "" {
+		title = st.Bold(true).Render(ellipsize(p.title, max(width-6, 1)))
+	}
+	room := width - VisualWidth(title) - panelTitleFrame
 	source, status := p.source, p.status
 	if VisualWidth(status) > room {
 		status = ""
@@ -231,7 +239,7 @@ func (p panel) titleLine(width int) string {
 		right += status
 	}
 
-	line := st.Render(edge) + " " + st.Bold(true).Render(title) + " "
+	line := st.Render(edge) + " " + title + " "
 	if right == "" {
 		return TruncateText(line+rule(width-VisualWidth(line)), width)
 	}

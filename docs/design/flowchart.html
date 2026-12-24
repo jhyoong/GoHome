@@ -2529,53 +2529,44 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_sudo"><h2>Password dialog: Enter submits (empty is rejected), Esc goes back or denies if password-only</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).handleSudoPasswordKey</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#f14c4c">╔════════════════════════════════════════════════════════════════════════════╗</span>
-<span style="color:#f14c4c">║</span> <span style="color:#f14c4c;font-weight:bold">SUDO PASSWORD REQUIRED</span>                                                     <span style="color:#f14c4c">║</span>
-<span style="color:#f14c4c">║</span> sudo apt update                                                            <span style="color:#f14c4c">║</span>
-<span style="color:#f14c4c">║</span>                                                                            <span style="color:#f14c4c">║</span>
-<span style="color:#f14c4c">║</span> Password: <span style="color:#1a1b1e;background:#d4d4d4"> </span>                                                                <span style="color:#f14c4c">║</span>
-<span style="color:#f14c4c">║</span>                                                                            <span style="color:#f14c4c">║</span>
-<span style="color:#f14c4c">║</span> Enter: run | Esc: deny                                                     <span style="color:#f14c4c">║</span>
-<span style="color:#f14c4c">╚════════════════════════════════════════════════════════════════════════════╝</span>
-<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                         sudo password needed</pre></section>
+<pre class="term" style="width:80ch"><span style="color:#ff5f5f">━━</span> <span style="color:#ff5f5f;font-weight:bold">sudo needs your password</span> <span style="color:#ff5f5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">sudo apt update</span><span style="background:#262626">                                                             </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  Password  </span><span style="color:#262626;background:#d4d4d4"> </span><span style="background:#262626">                                                                   </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  Enter run · Esc deny</span><span style="background:#262626">                                                          </span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-q_show"><h2>Question prompt shown in place of the editor, in any view and over the help and tokens overlays; one question has no tabs and no review</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).handleQuestionReq</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> Which database should the cache use?                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] SQLite      Single file, no server to run                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Postgres    Needs a running server, handles many writers             <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Type your own answer                                                 <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Enter: answer | Esc: stop the run                                          <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff">━━</span> <span style="color:#5fafff;font-weight:bold">Question</span> <span style="color:#5fafff">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  </span><span style="background:#262626;font-weight:bold">Which database should the cache use?</span><span style="background:#262626">                                          </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">SQLite</span><span style="background:#262626"></span><span style="background:#00005f">      </span><span style="color:#808080;background:#00005f">Single file, no server to run</span><span style="background:#262626"></span><span style="background:#00005f">                                 </span><span style="background:#262626"></span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  Postgres    </span><span style="color:#808080;background:#262626">Needs a running server, handles many writers</span><span style="background:#262626">                  </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  </span><span style="color:#808080;background:#262626">Type your own answer</span><span style="background:#262626">                                                      </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  ↑↓ choose · Enter answer · Esc stop the run</span><span style="background:#262626">                                   </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-q_tabs"><h2>Several questions: Enter goes on, Tab and Shift+Tab move; what a tab holds is its answer</h2>
 <p>TUI approval handling · <code>internal/tui.(*questionPrompt).handleTabKey</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> Database ✓ │ [Auth] │ Table name │ Send                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Which login methods should it support? (pick any)                          <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [x] 1 Password    Stored as a bcrypt hash                                <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [x] 2 OAuth       GitHub and Google                                      <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [ ] 3 Magic link  Needs an email service                                 <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [ ] 4 Type your own answer                                               <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Space: toggle | Enter: next | Tab/Shift+Tab: move | Esc: stop the run      <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff">━━</span> <span style="color:#808080">Database ✓</span>  <span style="color:#262626;background:#5fafff;font-weight:bold"> Auth ✓ </span>  <span style="color:#808080">Table name</span>  <span style="color:#808080">Send</span> <span style="color:#5fafff">━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span> <span style="color:#808080">2 of 3</span> <span style="color:#5fafff">━━</span>
+<span style="background:#262626">  </span><span style="background:#262626;font-weight:bold">Which login methods should it support?</span><span style="background:#262626">  </span><span style="color:#808080;background:#262626">(pick any)</span><span style="background:#262626">                            </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">1</span><span style="background:#262626">  [</span><span style="color:#5fafff;background:#262626">x</span><span style="background:#262626">] Password    </span><span style="color:#808080;background:#262626">Stored as a bcrypt hash</span><span style="background:#262626">                                   </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 2</span><span style="background:#262626"></span><span style="background:#00005f">  [</span><span style="color:#5fafff;background:#00005f">x</span><span style="background:#262626"></span><span style="background:#00005f">] </span><span style="background:#00005f;font-weight:bold">OAuth</span><span style="background:#262626"></span><span style="background:#00005f">       </span><span style="color:#808080;background:#00005f">GitHub and Google</span><span style="background:#262626"></span><span style="background:#00005f">                                         </span><span style="background:#262626"></span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  [ ] Magic link  </span><span style="color:#808080;background:#262626">Needs an email service</span><span style="background:#262626">                                    </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  [ ] </span><span style="color:#808080;background:#262626">Type your own answer</span><span style="background:#262626">                                                  </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  Space toggle · Enter next · Tab switch question · Esc stop the run</span><span style="background:#262626">            </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-q_review"><h2>Send tab: review; a question without an answer is left to the model</h2>
 <p>TUI approval handling · <code>internal/tui.(*questionPrompt).renderReview</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> Database ✓ │ Auth ✓ │ Table name │ [Send]                                  <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   Database    SQLite                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   Auth        Password, OAuth                                              <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   Table name  (no answer: the model decides)                               <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Enter: send answers | Tab/Shift+Tab: change | Esc: stop the run            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff">━━</span> <span style="color:#808080">Database ✓</span>  <span style="color:#808080">Auth ✓</span>  <span style="color:#808080">Table name</span>  <span style="color:#262626;background:#5fafff;font-weight:bold"> Send </span> <span style="color:#5fafff">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  </span><span style="color:#808080;background:#262626">Database</span><span style="background:#262626">    SQLite                                                            </span>
+<span style="background:#262626">  </span><span style="color:#808080;background:#262626">Auth</span><span style="background:#262626">        Password, OAuth                                                   </span>
+<span style="background:#262626">  </span><span style="color:#808080;background:#262626">Table name</span><span style="background:#262626">  </span><span style="color:#808080;background:#262626">no answer: the model decides</span><span style="background:#262626">                                      </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  Enter send answers · Tab change · Esc stop the run</span><span style="background:#262626">                            </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-x_edit"><h2>edit: diff preview shown while waiting for approval</h2>
 <p>Tools · <code>internal/tools.(EditTool).Execute</code> · <a href="#area-tools">back to Tools</a></p>

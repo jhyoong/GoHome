@@ -1,10 +1,7 @@
-[m╭────────────────────────────────────────────────────────────────────────────╮[m
-[m│[m Database ✓ │ Auth ✓ │ [Table name] │ Send                                  [m│[m
-[m│[m                                                                            [m│[m
-[m│[m What should the sessions table be called?                                  [m│[m
-[m│[m                                                                            [m│[m
-[m│[m > user_sessions[7m [m                                                           [m│[m
-[m│[m                                                                            [m│[m
-[m│[m Enter: next | Tab/Shift+Tab: move | Esc: stop the run                      [m│[m
-[m╰────────────────────────────────────────────────────────────────────────────╯[m
+[m━━[m [mDatabase ✓[m  [mAuth ✓[m  [1m Table name ✓ [m  [mSend[m [m━━━━━━━━━━━━━━━━━━━━━━━━━━[m [m3 of 3[m [m━━[m
+[m  [1mWhat should the sessions table be called?[m[m                                     [m
+[m                                                                                [m
+[m  [m>[m[m user_sessions[7m [m[m                                                              [m
+[m                                                                                [m
+[m[m  Enter next · Tab switch question · Esc stop the run[m[m                           [m
 [mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

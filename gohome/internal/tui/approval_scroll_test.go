@@ -115,7 +115,7 @@ func TestSudoExpandedLongCommandIsCappedAndScrolls(t *testing.T) {
 	if n := strings.Count(view, "\n") + 1; n > 20 {
 		t.Fatalf("view has %d lines, want <= 20:\n%s", n, view)
 	}
-	if !strings.Contains(view, "of 43") || !strings.Contains(view, "Password:") {
+	if !strings.Contains(view, "of 43") || !strings.Contains(view, "Password  ") {
 		t.Fatalf("expected position hint and password field:\n%s", view)
 	}
 

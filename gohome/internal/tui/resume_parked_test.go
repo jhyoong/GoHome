@@ -533,7 +533,7 @@ func TestParkedPrompt_CtrlCParksAgain(t *testing.T) {
 	t.Run("the parked call", func(t *testing.T) {
 		m, parks := setup(t)
 		reply := sendReq(m, req("t1"))
-		if v := viewText(m); !strings.Contains(v, "Ctrl+C: not now") {
+		if v := viewText(m); !strings.Contains(v, "Ctrl+C not now") {
 			t.Errorf("the prompt does not name the key:\n%s", v)
 		}
 		if cmd := update(m, ctrlCKey); !isQuit(cmd) || *parks != 1 || !m.detached {
@@ -544,7 +544,7 @@ func TestParkedPrompt_CtrlCParksAgain(t *testing.T) {
 	t.Run("a parked question", func(t *testing.T) {
 		m, parks := setup(t)
 		ch := sendQuestion(m, "p1", qDatabase)
-		if v := viewText(m); !strings.Contains(v, "Ctrl+C: not now") {
+		if v := viewText(m); !strings.Contains(v, "Ctrl+C not now") {
 			t.Errorf("the prompt does not name the key:\n%s", v)
 		}
 		if cmd := update(m, ctrlCKey); !isQuit(cmd) || *parks != 1 || len(ch) != 0 {
