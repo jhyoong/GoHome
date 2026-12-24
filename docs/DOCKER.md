@@ -70,7 +70,7 @@ GOHOME_E2E_MODEL=lfm3-1.7b GOHOME_E2E_API_KEY=none \
 docker stop gohome-llm
 ```
 
-The server has no API key, so keep the `127.0.0.1` part. See the [E2E README](../gohome/test/e2e/README.md) for the list of tests.
+The server has no API key, so keep the `127.0.0.1` part. See the [E2E README](../gohome/test/e2e/README.md) for the list of tests. The model is small, so a test can fail now and then, mostly `TestE2ECompactKeepsTask`. Run a failed test again before you look for a bug.
 
 **Denylist test.** This checks that gohome refuses `rm -rf /` and similar commands, also in yolo mode. It also needs Python 3:
 
