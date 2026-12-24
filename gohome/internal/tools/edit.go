@@ -66,17 +66,7 @@ func (et EditTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 	}
 
 	content := string(data)
-	oldStr, newStr := inp.OldString, inp.NewString
-	count := strings.Count(content, oldStr)
-
-	// The read tool strips "\r", so the model sends LF-only text for CRLF
-	// files. Retry with CRLF line endings when the plain match fails.
-	if count == 0 && strings.Contains(content, "\r\n") &&
-		strings.Contains(oldStr, "\n") && !strings.Contains(oldStr, "\r\n") {
-		oldStr = strings.ReplaceAll(oldStr, "\n", "\r\n")
-		newStr = strings.ReplaceAll(strings.ReplaceAll(newStr, "\r\n", "\n"), "\n", "\r\n")
-		count = strings.Count(content, oldStr)
-	}
+	oldStr, newStr, count := MatchEdit(content, inp.OldString, inp.NewString)
 
 	if count == 0 {
 		return Result{IsError: true, Content: fmt.Sprintf("edit: no match for old_string in %q", inp.Path)}, nil
@@ -102,4 +92,19 @@ func (et EditTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 	}
 
 	return Result{Content: fmt.Sprintf("edit: replaced %d occurrence(s) in %q", count, inp.Path)}, nil
+}
+
+// MatchEdit counts the matches of oldStr in content, and returns the texts to
+// search for and to put in. The read tool strips "\r", so the model sends
+// LF-only text for CRLF files: when the plain match fails, both texts get CRLF
+// line ends. The approval prompt uses it too, to show what an edit will do.
+func MatchEdit(content, oldStr, newStr string) (string, string, int) {
+	count := strings.Count(content, oldStr)
+	if count == 0 && strings.Contains(content, "\r\n") &&
+		strings.Contains(oldStr, "\n") && !strings.Contains(oldStr, "\r\n") {
+		oldStr = strings.ReplaceAll(oldStr, "\n", "\r\n")
+		newStr = strings.ReplaceAll(strings.ReplaceAll(newStr, "\r\n", "\n"), "\n", "\r\n")
+		count = strings.Count(content, oldStr)
+	}
+	return oldStr, newStr, count
 }

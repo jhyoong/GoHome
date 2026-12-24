@@ -31,12 +31,10 @@ type questionPrompt struct {
 	tabs  []*questionTab
 	cur   int // the open tab; len(tabs) is the Send tab
 
-	// scroll is the first visible body line when the body does not fit.
-	// follow keeps the marked row in view; PgUp/PgDn turn it off until the
-	// next other key. scrollMax and scrollWin are set at render time;
-	// scrollMax 0 means everything fits.
-	scroll, scrollMax, scrollWin int
-	follow                       bool
+	// scroll is the position in the body when it does not fit. follow keeps
+	// the marked row in view; PgUp/PgDn turn it off until the next other key.
+	scroll scrollState
+	follow bool
 
 	subagent bool // asked by a subagent, so Esc stops only that one
 	parked   bool // see approvalPrompt.parked
@@ -125,7 +123,7 @@ func (q *questionPrompt) tab() *questionTab {
 
 // open shows tab i, with the marker on its answer if it has one.
 func (q *questionPrompt) open(i int) tea.Cmd {
-	q.cur, q.scroll = i, 0
+	q.cur, q.scroll.pos = i, 0
 	t := q.tab()
 	if t == nil {
 		return nil
@@ -162,14 +160,9 @@ func (q *questionPrompt) handleKey(msg tea.KeyPressMsg) (done *QuestionReply, ha
 	key := msg.String()
 	switch key {
 	case "pgup", "pgdown":
-		if q.scrollMax == 0 {
+		if !q.scroll.handleKey(key) {
 			return nil, false, nil
 		}
-		step := max(q.scrollWin-1, 1)
-		if key == "pgup" {
-			step = -step
-		}
-		q.scroll = min(max(q.scroll+step, 0), q.scrollMax)
 		q.follow = false
 		return nil, true, nil
 	case "esc":

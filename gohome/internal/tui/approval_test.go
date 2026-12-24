@@ -43,7 +43,7 @@ func TestApprovalOverlayShowsAndAllowOnce(t *testing.T) {
 	tm.Send(tui.ApprovalReqMsg{Req: lsReq, Reply: ch})
 
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("shell: ls"))
+		return bytes.Contains(out, []byte("$ ls"))
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
 	tm.Send(tuitest.Text("1"))
@@ -85,7 +85,7 @@ func TestApprovalKeys(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m, ch := sendReq(newSized(), lsReq)
-			requireView(t, m, "shell: ls")
+			requireView(t, m, "$ ls")
 			for _, k := range c.keys {
 				if s, ok := k.(string); ok {
 					m = typeKeys(m, s)
@@ -112,19 +112,19 @@ func TestApprovalKeys(t *testing.T) {
 
 func TestApprovalArrowDownChangesSelection(t *testing.T) {
 	m, _ := sendReq(newSized(), lsReq)
-	requireView(t, m, "> [1]")
+	requireView(t, m, "› 1")
 
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
-	requireView(t, m, "> [2]")
+	requireView(t, m, "› 2")
 }
 
 func TestApprovalArrowDownDownEnterDenies(t *testing.T) {
 	m, ch := sendReq(newSized(), lsReq)
-	requireView(t, m, "> [1]")
+	requireView(t, m, "› 1")
 
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
-	requireView(t, m, "> [3]")
+	requireView(t, m, "› 3")
 
 	apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
@@ -135,23 +135,23 @@ func TestApprovalArrowDownDownEnterDenies(t *testing.T) {
 
 func TestApprovalArrowUpClampsAtZero(t *testing.T) {
 	m, _ := sendReq(newSized(), lsReq)
-	requireView(t, m, "> [1]")
+	requireView(t, m, "› 1")
 
 	// Press Up while already at option 0; selection should stay at 0.
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyUp})
-	requireView(t, m, "> [1]")
+	requireView(t, m, "› 1")
 
 	// One Down then reaches option 1, which proves we started from 0, not -1.
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
-	requireView(t, m, "> [2]")
+	requireView(t, m, "› 2")
 }
 
 func TestApprovalArrowDownEnterAllowAlways(t *testing.T) {
 	m, ch := sendReq(newSized(), lsReq)
-	requireView(t, m, "> [1]")
+	requireView(t, m, "› 1")
 
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
-	requireView(t, m, "> [2]")
+	requireView(t, m, "› 2")
 
 	apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
@@ -166,16 +166,16 @@ func TestApprovalArrowDownEnterAllowAlways(t *testing.T) {
 
 func TestApprovalArrowToSteerEntersSteerMode(t *testing.T) {
 	m, ch := sendReq(newSized(), lsReq)
-	requireView(t, m, "> [1]")
+	requireView(t, m, "› 1")
 
 	// Press Down 3 times to reach option 3 (Deny+steer).
 	for range 3 {
 		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
-	requireView(t, m, "> [4]")
+	requireView(t, m, "› 4")
 
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-	requireView(t, m, "Steer message")
+	requireView(t, m, "Tell it what to do instead")
 
 	m = typeKeys(m, "try another approach")
 	apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -189,16 +189,16 @@ func TestApprovalArrowToSteerEntersSteerMode(t *testing.T) {
 	}
 }
 
-// A long command is cut with a "(v to expand)" hint; v shows all of it.
+// A long command is cut with a "v shows the full command" hint; v shows all of it.
 func TestApprovalSummary_ExpandToggle(t *testing.T) {
 	req := lsReq
 	req.Input = json.RawMessage(fmt.Sprintf(`{"command":%q}`, strings.Repeat("y", 600)))
 	m, _ := sendReq(newSized(), req)
-	requireView(t, m, "(v to expand)")
+	requireView(t, m, "v shows the full command")
 
 	m = apply(m, tuitest.Text("v"))
 	view := plainView(m)
-	if strings.Contains(view, "(v to expand)") {
+	if strings.Contains(view, "v shows the full command") {
 		t.Errorf("hint still shown after expanding:\n%s", view)
 	}
 	if !strings.Contains(view, strings.Repeat("y", 50)) {
@@ -210,7 +210,7 @@ func TestApprovalEditInvalidPatternKeepsEditing(t *testing.T) {
 	for name, typed := range map[string]string{"empty": "", "invalid regex": "c++"} {
 		t.Run(name, func(t *testing.T) {
 			m, ch := sendReq(newSized(), lsReq)
-			requireView(t, m, "shell: ls")
+			requireView(t, m, "$ ls")
 
 			// Clear the pattern box, type the bad value, and confirm.
 			m = apply(m, tuitest.Text("e"))

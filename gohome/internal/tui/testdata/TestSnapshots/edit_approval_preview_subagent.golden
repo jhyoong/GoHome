@@ -1,0 +1,17 @@
+[m━━[m [1mAllow this edit?[m [m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[m [m◐ a subagent[m [m━━[m
+[m  [1mtestdata/preview_edit.txt[m[m  [m+1[m[m [m-1[m[m                                              [m
+[m                                                                                [m
+[m  [m3[m[m    func TestParseEmpty(t *testing.T) {                                      [m
+[m  [m4[m[m       p := New("")                                                          [m
+[m  [m[m5  -    if p.Parse() != nil {[m[m[m                                               [m[m  [m
+[m  [m[m5  +    if _, err := p.Parse(); err != nil {[m[m[m                                [m[m  [m
+[m  [m6[m[m           t.Fatal("parse failed")                                           [m
+[m  [m7[m[m       }                                                                     [m
+[m                                                                                [m
+[m  [1mAllow[m[m                                    [1mDeny[m[m                                 [m
+[m[m [1m› 1[m[m[m  [1monce[m[m[m                            [m[m      [m3[m[m  and stop the subagent            [m
+[m   [m2[m[m  always  [mevery edit call[m[m               [m4[m[m  and tell it what to do instead   [m
+[m                                            [m5[m[m  and let it try another way       [m
+[m                                                                                [m
+[m[m  arrows choose · Enter confirm · Esc deny and stop[m[m                             [m
+[mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

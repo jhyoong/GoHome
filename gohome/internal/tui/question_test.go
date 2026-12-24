@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -70,7 +71,7 @@ func picked(labels ...string) tools.Answer { return tools.Answer{Selected: label
 func typed(s string) tools.Answer { return tools.Answer{Text: s} }
 
 func screen(q *questionPrompt, width, height int) string {
-	return tuitest.NoColor(q.render(width, height, "main"))
+	return StripAnsi(q.render(width, height, "", ""))
 }
 
 func TestQuestionKeys_Single(t *testing.T) {
@@ -131,11 +132,11 @@ func TestQuestionKeys_PickAny(t *testing.T) {
 
 	q := newQ(qAuth)
 	press(t, q, "4", "x")
-	if s := screen(q, 80, 0); !strings.Contains(s, "[x] 4 ") {
+	if s := screen(q, 80, 0); !strings.Contains(s, "4  [x] ") {
 		t.Errorf("own answer not checked:\n%s", s)
 	}
 	press(t, q, "backspace")
-	if s := screen(q, 80, 0); !strings.Contains(s, "[ ] 4 ") {
+	if s := screen(q, 80, 0); !strings.Contains(s, "4  [ ] ") {
 		t.Errorf("own answer still checked:\n%s", s)
 	}
 }
@@ -154,20 +155,18 @@ func TestQuestionPaste(t *testing.T) {
 	wantAnswers(t, press(t, q, "enter", "tab", "enter"), typed("DuckDB"), tools.Answer{})
 }
 
-// box returns the text inside the border of a rendered prompt.
+// box returns a rendered prompt without the rule and the space on the right.
+// The parts of the title line are joined with "|".
 func box(s string) string {
-	var out []string
-	for _, l := range strings.Split(s, "\n") {
-		if l = strings.TrimSpace(l); strings.HasPrefix(l, "│") {
-			l = strings.TrimSuffix(strings.TrimPrefix(l, "│"), "│")
-			out = append(out, strings.TrimRight(strings.TrimPrefix(l, " "), " "))
-		}
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(l, " ")
 	}
-	return strings.Join(out, "\n")
+	lines[0] = strings.Trim(regexp.MustCompile(` ?━+ ?`).ReplaceAllString(lines[0], "|"), "|")
+	return strings.Join(lines, "\n")
 }
 
-// plain also drops the reverse video of the cursor.
-func plain(q *questionPrompt) string { return box(StripAnsi(q.render(76, 0, "main"))) }
+func plain(q *questionPrompt) string { return box(StripAnsi(q.render(80, 0, "", ""))) }
 
 func TestQuestionRender(t *testing.T) {
 	check := func(name string, q *questionPrompt, want string) {
@@ -176,69 +175,85 @@ func TestQuestionRender(t *testing.T) {
 			t.Errorf("%s:\n%s\nwant:\n%s", name, got, want)
 		}
 	}
-	check("single", newQ(qDatabase), `Which database should the cache use?
+	check("single", newQ(qDatabase), `Question
+  Which database should the cache use?
 
-> [1] SQLite      Single file, no server to run
-  [2] Postgres    Needs a running server, handles many writers
-  [3] Type your own answer
+ › 1  SQLite      Single file, no server to run
+   2  Postgres    Needs a running server, handles many writers
+   3  Type your own answer
 
-Enter: answer | Esc: stop the run`)
+  ↑↓ choose · Enter answer · Esc stop the run`)
 
 	q := newQ(qDatabase)
 	press(t, q, "3", "DuckDB")
-	check("own answer", q, `Which database should the cache use?
+	check("own answer", q, `Question
+  Which database should the cache use?
 
-  [1] SQLite      Single file, no server to run
-  [2] Postgres    Needs a running server, handles many writers
-> [3] DuckDB
+   1  SQLite      Single file, no server to run
+   2  Postgres    Needs a running server, handles many writers
+ › 3  DuckDB
 
-Enter: answer | Up/Down: back to the choices | Esc: stop the run`)
+  Enter answer · ↑↓ back to the choices · Esc stop the run`)
 
 	q = newQ(qDatabase, qAuth, qTable)
 	press(t, q, "1", "1", "2")
-	check("pick any", q, `Database ✓ │ [Auth] │ Table name │ Send
+	check("pick any", q, `Database ✓   Auth ✓   Table name  Send|2 of 3
+  Which login methods should it support?  (pick any)
 
-Which login methods should it support? (pick any)
+   1  [x] Password    Stored as a bcrypt hash
+ › 2  [x] OAuth       GitHub and Google
+   3  [ ] Magic link  Needs an email service
+   4  [ ] Type your own answer
 
-  [x] 1 Password    Stored as a bcrypt hash
-> [x] 2 OAuth       GitHub and Google
-  [ ] 3 Magic link  Needs an email service
-  [ ] 4 Type your own answer
-
-Space: toggle | Enter: next | Tab/Shift+Tab: move | Esc: stop the run`)
+  Space toggle · Enter next · Tab switch question · Esc stop the run`)
 
 	press(t, q, "enter", "user_sessions")
-	check("text only", q, `Database ✓ │ Auth ✓ │ [Table name] │ Send
+	check("text only", q, `Database ✓  Auth ✓   Table name ✓   Send|3 of 3
+  What should the sessions table be called?
 
-What should the sessions table be called?
+  > user_sessions
 
-> user_sessions
-
-Enter: next | Tab/Shift+Tab: move | Esc: stop the run`)
+  Enter next · Tab switch question · Esc stop the run`)
 
 	q = newQ(qDatabase, qAuth, qTable)
 	press(t, q, "1", "1", "2", "enter", "enter")
-	check("review", q, `Database ✓ │ Auth ✓ │ Table name │ [Send]
-
+	check("review", q, `Database ✓  Auth ✓  Table name   Send `+`
   Database    SQLite
   Auth        Password, OAuth
-  Table name  (no answer: the model decides)
+  Table name  no answer: the model decides
 
-Enter: send answers | Tab/Shift+Tab: change | Esc: stop the run`)
+  Enter send answers · Tab change · Esc stop the run`)
 
 	press(t, q, "shift+tab", "shift+tab", "shift+tab", "down")
-	if s := plain(q); !strings.Contains(s, "  [1] SQLite ✓    Single file") || !strings.Contains(s, "> [2] Postgres ") {
+	if s := plain(q); !strings.Contains(s, "   1  SQLite ✓    Single file") || !strings.Contains(s, " › 2  Postgres ") {
 		t.Errorf("the chosen option is not marked:\n%s", s)
 	}
 	press(t, q, "tab")
-	if s := box(StripAnsi(q.render(40, 0, "main"))); !strings.HasPrefix(s, "2 of 3: Auth\n") {
+	if s := box(StripAnsi(q.render(40, 0, "", ""))); !strings.HasPrefix(s, "Auth|2 of 3\n") {
 		t.Errorf("narrow tab row:\n%s", s)
 	}
 
 	q = newQ(tools.Question{Label: "A", Question: "Run \x1b[31mthis\u202e?", Options: []tools.QuestionOption{{Label: "o\x07k"}}})
-	q.req.SessionID = "sub-1"
-	if s := plain(q); !strings.HasPrefix(s, `[sub-1] Run \x1b[31mthis\u202e?`) || !strings.Contains(s, `o\x07k`) {
-		t.Errorf("control characters or session prefix:\n%s", s)
+	if s := plain(q); !strings.Contains(s, `Run \x1b[31mthis\u202e?`) || !strings.Contains(s, `o\x07k`) {
+		t.Errorf("control characters:\n%s", s)
+	}
+}
+
+// The title line names the subagent that asks and counts the prompts behind.
+func TestQuestionPanelSource(t *testing.T) {
+	s := box(StripAnsi(newQ(qDatabase, qTable).render(80, 0, "◐ Write tests", "+2 waiting")))
+	if want := " Database   Table name  Send|◐ Write tests · 1 of 2 · +2 waiting\n"; !strings.HasPrefix(s, want) {
+		t.Errorf("title line, want %q:\n%s", want, s)
+	}
+}
+
+// Only the open tab has the badge.
+func TestQuestionPanelTabBadge(t *testing.T) {
+	q := newQ(qDatabase, qAuth)
+	press(t, q, "1")
+	top, _, _ := strings.Cut(q.render(80, 0, "", ""), "\n")
+	if !strings.Contains(top, tlTheme.PanelBadge.Render(" Auth ")) || strings.Contains(top, tlTheme.PanelBadge.Render(" Database ✓ ")) {
+		t.Errorf("title line = %q", top)
 	}
 }
 
@@ -255,47 +270,47 @@ func TestQuestionRender_Fits(t *testing.T) {
 				q := newQ(wide, qTable)
 				check := func(marked string) {
 					t.Helper()
-					s := q.render(w, h, "main")
+					s := q.render(w, h, "", "")
 					lines := strings.Split(s, "\n")
 					if len(lines) > h {
 						t.Errorf("height %d, want at most %d", len(lines), h)
 					}
 					for _, l := range lines {
-						if VisualWidth(l) != VisualWidth(lines[0]) || VisualWidth(l) > w {
-							t.Errorf("line width %d, box %d, window %d: %q", VisualWidth(l), VisualWidth(lines[0]), w, StripAnsi(l))
+						if VisualWidth(l) != w {
+							t.Errorf("line width %d, window %d: %q", VisualWidth(l), w, StripAnsi(l))
 						}
 					}
 					in := box(StripAnsi(s))
-					if !strings.Contains(in, marked) || !strings.Contains(in, "数据") || !strings.Contains(in, "Esc: stop the run") {
+					if !strings.Contains(in, marked) || !strings.Contains(in, "数据") || !strings.Contains(in, "Esc stop the run") {
 						t.Errorf("marked row, tab row or key line missing:\n%s", in)
 					}
 				}
-				check("> [1] ")
+				check("› 1  ")
 				press(t, q, "down")
-				check("> [2] ")
+				check("› 2  ")
 				press(t, q, "down")
-				check("> [3] ")
+				check("› 3  ")
 				press(t, q, "down")
-				check("> [4] ")
+				check("› 4  ")
 
 				// PgUp reaches the first line, PgDn the last, and a key that
 				// is not a scroll brings the marked row back.
 				for range 200 {
-					if press(t, q, "pgup"); q.scroll == 0 {
+					if press(t, q, "pgup"); q.scroll.pos == 0 {
 						break
 					}
 				}
-				if in := box(StripAnsi(q.render(w, h, "main"))); !strings.Contains(in, "first a") {
+				if in := box(StripAnsi(q.render(w, h, "", ""))); !strings.Contains(in, "first a") {
 					t.Errorf("first line not reached:\n%s", in)
 				}
 				press(t, q, "up")
-				check("> [3] ")
+				check("› 3  ")
 				for range 200 {
-					if press(t, q, "pgdown"); q.scroll == q.scrollMax {
+					if press(t, q, "pgdown"); q.scroll.pos == q.scroll.max {
 						break
 					}
 				}
-				if in := box(StripAnsi(q.render(w, h, "main"))); !strings.Contains(in, "[4] Type") {
+				if in := box(StripAnsi(q.render(w, h, "", ""))); !strings.Contains(in, "4  Type") {
 					t.Errorf("last line not reached:\n%s", in)
 				}
 			})
@@ -303,7 +318,7 @@ func TestQuestionRender_Fits(t *testing.T) {
 	}
 
 	q := newQ(qDatabase)
-	q.render(80, 24, "main")
+	q.render(80, 24, "", "")
 	if _, handled, _ := q.handleKey(qKeys["pgup"]); handled {
 		t.Error("PgUp was handled although everything fits")
 	}
@@ -313,15 +328,15 @@ func TestQuestionRender_Fits(t *testing.T) {
 // lines is enough on a slightly short screen: nothing is hidden, so there is
 // no scroll hint.
 func TestQuestionRender_NoScrollHintWhenItFits(t *testing.T) {
-	full := len(strings.Split(newQ(qAuth, qTable).render(80, 0, "main"), "\n"))
+	full := len(strings.Split(newQ(qAuth, qTable).render(80, 0, "", ""), "\n"))
 	for h := full; h >= full-2; h-- {
 		q := newQ(qAuth, qTable)
-		s := StripAnsi(q.render(80, h, "main"))
-		if n := len(strings.Split(s, "\n")); n > h || strings.Contains(s, "PgUp") || q.scrollMax != 0 {
-			t.Errorf("height %d: %d lines, scrollMax %d:\n%s", h, n, q.scrollMax, s)
+		s := StripAnsi(q.render(80, h, "", ""))
+		if n := len(strings.Split(s, "\n")); n > h || strings.Contains(s, "PgUp") || q.scroll.max != 0 {
+			t.Errorf("height %d: %d lines, scrollMax %d:\n%s", h, n, q.scroll.max, s)
 		}
 	}
-	if s := newQ(qAuth, qTable).render(80, full-3, "main"); !strings.Contains(s, "PgUp") {
+	if s := newQ(qAuth, qTable).render(80, full-3, "", ""); !strings.Contains(s, "PgUp") {
 		t.Errorf("height %d: no scroll hint:\n%s", full-3, StripAnsi(s))
 	}
 }

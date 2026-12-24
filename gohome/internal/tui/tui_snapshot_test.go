@@ -122,6 +122,9 @@ func completedChild(m *tui.Model, task, text string) *tui.Model {
 	return sendEv(m, "main", agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{Content: text}})
 }
 
+// previewEditInput changes one line of testdata/preview_edit.txt.
+const previewEditInput = `{"path":"testdata/preview_edit.txt","old_string":"\tif p.Parse() != nil {","new_string":"\tif _, err := p.Parse(); err != nil {"}`
+
 func TestSnapshots(t *testing.T) {
 	snap := func(name string, build func(t *testing.T) *tui.Model) {
 		t.Run(name, func(t *testing.T) {
@@ -188,6 +191,13 @@ func TestSnapshots(t *testing.T) {
 		{"config_write_approval_prompt", guard.ApprovalRequest{
 			SessionID: "main", Tool: "write", Input: []byte(`{"path":"/home/u/.gohome/settings.json","content":"{}"}`),
 			ConfigWrite: true}, nil},
+		{"edit_approval_preview", guard.ApprovalRequest{
+			SessionID: "main", Tool: "edit", Input: []byte(previewEditInput)}, nil},
+		{"edit_approval_preview_subagent", guard.ApprovalRequest{
+			SessionID: "sub-1", Tool: "edit", Input: []byte(previewEditInput)}, nil},
+		{"write_approval_new_file", guard.ApprovalRequest{
+			SessionID: "main", Tool: "write",
+			Input: []byte(`{"path":"/nowhere/errors.go","content":"package parser\n\nimport \"fmt\"\n\ntype E struct {\n\tLine int\n}\n\nfunc (e E) Error() string {\n\treturn fmt.Sprint(e.Line)\n}\n"}`)}, nil},
 		{"web_fetch_approval_prompt", guard.ApprovalRequest{
 			SessionID: "main", Tool: "web_fetch", Input: []byte(`{"url":"https://example.com/docs"}`),
 			SuggestedPattern: "example.com"}, nil},
@@ -823,10 +833,10 @@ func TestApproval_SubagentShowsImmediately(t *testing.T) {
 		SessionID: "sub-1", Tool: "shell", Input: []byte(`{"command":"git status"}`), SuggestedPattern: "git*",
 	})
 	view := plainView(m)
-	if !strings.Contains(view, "[sub-1]") {
-		t.Fatalf("expected [sub-1] label in approval overlay, got:\n%s", view)
+	if !strings.Contains(view, "◐ a subagent ━━") {
+		t.Fatalf("expected subagent label in approval overlay, got:\n%s", view)
 	}
-	if !strings.Contains(view, "shell: git status") {
+	if !strings.Contains(view, "$ git status") {
 		t.Fatalf("expected tool summary in approval overlay, got:\n%s", view)
 	}
 }
@@ -844,8 +854,8 @@ func TestApproval_FIFOQueueOrder(t *testing.T) {
 
 	m = apply(m, tuitest.Text("1"))
 	view = plainView(m)
-	if !strings.Contains(view, "read: file.go") {
-		t.Fatalf("expected read: file.go after resolving first approval, got:\n%s", view)
+	if !strings.Contains(view, "Allow this read call?") {
+		t.Fatalf("expected the read call after resolving first approval, got:\n%s", view)
 	}
 
 	m = apply(m, tuitest.Text("1"))
@@ -860,8 +870,8 @@ func TestApproval_SessionSwitchPreservesActive(t *testing.T) {
 	m, _ = sendReq(m, guard.ApprovalRequest{SessionID: "sub-1", Tool: "shell", Input: []byte(`{"command":"ls"}`)})
 
 	view := plainView(m)
-	if !strings.Contains(view, "[sub-1]") {
-		t.Fatalf("expected [sub-1] label, got:\n%s", view)
+	if !strings.Contains(view, "◐ a subagent ━━") {
+		t.Fatalf("expected subagent label, got:\n%s", view)
 	}
 
 	// Ctrl+Right is absorbed by the approval handler (cannot switch sessions
@@ -869,21 +879,21 @@ func TestApproval_SessionSwitchPreservesActive(t *testing.T) {
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 
 	view = plainView(m)
-	if !strings.Contains(view, "shell: ls") {
+	if !strings.Contains(view, "$ ls") {
 		t.Fatalf("expected approval still active after Ctrl+Right, got:\n%s", view)
 	}
-	if !strings.Contains(view, "[sub-1]") {
-		t.Fatalf("expected [sub-1] label still present (session switch blocked by approval), got:\n%s", view)
+	if !strings.Contains(view, "◐ a subagent ━━") {
+		t.Fatalf("expected subagent label still present (session switch blocked by approval), got:\n%s", view)
 	}
 }
 
-func TestApproval_NotificationLineShowsQueueDepth(t *testing.T) {
+func TestApproval_ShowsQueueDepth(t *testing.T) {
 	m := newSized()
 	m, _ = sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: []byte(`{"command":"a"}`)})
 	m, _ = sendReq(m, guard.ApprovalRequest{SessionID: "sub-1", Tool: "shell", Input: []byte(`{"command":"b"}`)})
 
 	view := plainView(m)
-	if !strings.Contains(view, "1 more prompt(s) queued") {
+	if !strings.Contains(view, "+1 waiting ━━") {
 		t.Fatalf("expected queue depth notification, got:\n%s", view)
 	}
 }

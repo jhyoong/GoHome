@@ -1,10 +1,7 @@
-[m╭────────────────────────────────────────────────────────────────────────────╮[m
-[m│[m Database ✓ │ Auth ✓ │ Table name │ [Send]                                  [m│[m
-[m│[m                                                                            [m│[m
-[m│[m   Database    SQLite                                                       [m│[m
-[m│[m   Auth        Password, OAuth                                              [m│[m
-[m│[m   Table name  (no answer: the model decides)                               [m│[m
-[m│[m                                                                            [m│[m
-[m│[m Enter: send answers | Tab/Shift+Tab: change | Esc: stop the run            [m│[m
-[m╰────────────────────────────────────────────────────────────────────────────╯[m
+[m━━[m [mDatabase ✓[m  [mAuth ✓[m  [mTable name[m  [1m Send [m [m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[m
+[m  [mDatabase[m[m    SQLite                                                            [m
+[m  [mAuth[m[m        Password, OAuth                                                   [m
+[m  [mTable name[m[m  [mno answer: the model decides[m[m                                      [m
+[m                                                                                [m
+[m[m  Enter send answers · Tab change · Esc stop the run[m[m                            [m
 [mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

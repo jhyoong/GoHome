@@ -32,7 +32,9 @@ func (m *Model) handleApprovalReq(msg ApprovalReqMsg) {
 	if m.replyFromCache(msg.Req, msg.Reply) {
 		return
 	}
-	m.showPrompt(queuedPrompt{approval: newApprovalPrompt(msg.Req, msg.Reply)})
+	ap := newApprovalPrompt(msg.Req, msg.Reply)
+	ap.subagent = msg.Req.SessionID != m.mainID
+	m.showPrompt(queuedPrompt{approval: ap})
 	m.setActivity(msg.Req.SessionID, "Waiting for approval")
 }
 
@@ -40,6 +42,9 @@ func (m *Model) handleApprovalReq(msg ApprovalReqMsg) {
 // It returns a Cmd (may be nil).
 func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 	ap := m.activeApproval
+	if ap.low && msg.String() != "esc" {
+		return nil // the user cannot see what to answer
+	}
 	if ap.sudoStage {
 		return m.handleSudoPasswordKey(msg)
 	}
@@ -115,6 +120,9 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 		if ap.selected < 4 {
 			ap.selected++
 		}
+	case key == "left" || key == "right":
+		ap.patternErr = ""
+		ap.moveColumn(key == "right")
 	case key == "enter":
 		return m.chooseApprovalOption(ap.selected)
 	case key == "esc":
@@ -123,7 +131,7 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.chooseApprovalOption(int(r - '1'))
 	case r == 'v' || r == 'V':
 		ap.expandedSummary = !ap.expandedSummary
-	case r == 'e' && !ap.needsSudo && (ap.req.Tool == "shell" || ap.req.Tool == "web_fetch"):
+	case r == 'e' && ap.canEditRule():
 		ap.editing = true
 		ap.patternInput.SetValue(ap.pattern)
 		ap.patternInput.Focus()
@@ -153,23 +161,12 @@ func (m *Model) chooseApprovalOption(i int) tea.Cmd {
 	return nil
 }
 
-// scrollApprovalSummary scrolls an expanded summary that is taller than the
-// prompt box on PgUp/PgDown. It reports whether the key was handled.
+// scrollApprovalSummary scrolls the part of the prompt that is taller than its
+// room on PgUp/PgDown: the expanded summary, or else a long rule. It reports
+// whether the key was handled.
 func (m *Model) scrollApprovalSummary(msg tea.KeyPressMsg) bool {
-	ap := m.activeApproval
-	if !ap.expandedSummary || ap.scrollMax == 0 {
-		return false
-	}
-	step := max(ap.scrollWin-1, 1)
-	switch msg.String() {
-	case "pgup":
-		ap.scroll = max(ap.scroll-step, 0)
-	case "pgdown":
-		ap.scroll = min(ap.scroll+step, ap.scrollMax)
-	default:
-		return false
-	}
-	return true
+	ap, key := m.activeApproval, msg.String()
+	return ap.scroll.handleKey(key) || ap.ruleScroll.handleKey(key)
 }
 
 // scrollApprovalPage scrolls the timeline on PgUp/PgDown while an approval is
@@ -189,15 +186,13 @@ func (m *Model) scrollApprovalPage(msg tea.KeyPressMsg) bool {
 // error and keeps the prompt open.
 func (m *Model) allowApproval(outcome guard.ApprovalOutcome) tea.Cmd {
 	ap := m.activeApproval
-	if outcome == guard.AllowAlways && ap.req.ConfigWrite {
-		ap.patternErr = "Allow always is " + allowAlwaysConfigWrite
-		return nil
-	}
-	if outcome == guard.AllowAlways && ap.req.Tool == "shell" {
-		if ap.needsSudo && ap.pattern == "" {
-			ap.patternErr = "Allow always is " + allowAlwaysUnavailable
+	if outcome == guard.AllowAlways {
+		if _, reason := ap.alwaysOff(); reason != "" {
+			ap.patternErr = "Allow always is " + reason
 			return nil
 		}
+	}
+	if outcome == guard.AllowAlways && ap.req.Tool == "shell" {
 		if _, err := guard.NormalizePattern(ap.pattern); err != nil {
 			ap.patternErr = err.Error()
 			return nil
@@ -353,24 +348,13 @@ func (m *Model) promotePrompt() {
 	}
 }
 
-// notificationLine returns a warning string when prompts are queued or held,
-// another session is in-flight, or a context warning is active, or "" when quiet.
+// notificationLine is the line above the chat: how many prompts are held back
+// while the background menu is open, or else the context warning. It is "" when
+// there is neither. Prompts behind an open one are counted on its title line,
+// and the tabs show what runs.
 func (m *Model) notificationLine() string {
-	if n := len(m.promptQueue); n > 0 {
-		if !m.promptOpen() { // held while the background menu is open
-			return fmt.Sprintf("! %d tool call(s) waiting for you", n)
-		}
-		return fmt.Sprintf("! %d more prompt(s) queued", n)
+	if n := len(m.promptQueue); n > 0 && !m.promptOpen() {
+		return fmt.Sprintf("! %d tool call(s) waiting for you", n)
 	}
-	for _, id := range m.order {
-		if id != m.focused {
-			if sv, ok := m.sessions[id]; ok && sv.InFlight {
-				return fmt.Sprintf("! [%s] is running", id)
-			}
-		}
-	}
-	if m.contextNotice != "" {
-		return m.contextNotice
-	}
-	return ""
+	return m.contextNotice
 }

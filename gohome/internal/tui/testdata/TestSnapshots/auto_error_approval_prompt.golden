@@ -1,13 +1,12 @@
-[m╭────────────────────────────────────────────────────────────────────────────╮[m
-[m│[m shell: make deploy                                                         [m│[m
-[m│[m [1mClassifier failed:[m no answer from local-openai within 30s; raise           [m│[m
-[m│[m autoMode.timeoutMs                                                         [m│[m
-[m│[m                                                                            [m│[m
-[m│[m > [1] Allow once                                                           [m│[m
-[m│[m   [2] Allow always  ^make  (e edit)                                        [m│[m
-[m│[m   [3] Deny and stop                                                        [m│[m
-[m│[m   [4] Deny and steer                                                       [m│[m
-[m│[m   [5] Deny and continue                                                    [m│[m
-[m│[m Esc: deny and stop | arrows to navigate                                    [m│[m
-[m╰────────────────────────────────────────────────────────────────────────────╯[m
+[m━━[m [1mAllow this shell command?[m [m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[m
+[m  $ [1mmake deploy[m[m                                                                 [m
+[m  [1mClassifier failed:[m[m no answer from local-openai within 30s; raise              [m
+[m  autoMode.timeoutMs                                                            [m
+[m                                                                                [m
+[m  [1mAllow[m[m                                    [1mDeny[m[m                                 [m
+[m[m [1m› 1[m[m[m  [1monce[m[m[m                            [m[m      [m3[m[m  and stop the run                 [m
+[m   [m2[m[m  always  [m^make[m[m                         [m4[m[m  and tell it what to do instead   [m
+[m                                            [m5[m[m  and let it try another way       [m
+[m                                                                                [m
+[m[m  arrows choose · Enter confirm · e edit rule · Esc deny and stop[m[m               [m
 [mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

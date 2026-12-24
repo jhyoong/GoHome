@@ -157,7 +157,7 @@ Paste the four test strings into an empty editor.
 | P1 | Paste three lines into the editor. | One value with three lines. No submit. |
 | P2 | Ask the model to run a shell command that is not whitelisted (for example `ls -la`). At the approval prompt, paste text without focusing a field. | Nothing changes. The editor stays empty. Nothing is submitted. |
 | P3 | At the approval prompt, press `e` to edit the shell pattern, then paste. | The text goes into the pattern field only. |
-| P4 | At the approval prompt, press `4` (Deny and steer), then paste. | The text goes into the steer field only. |
+| P4 | At the approval prompt, press `4` (Deny and tell it what to do instead), then paste. | The text goes into the steer field only. |
 | P5 | Open `/resume`, paste part of a session name. Repeat with `/model` and `/config`. | The paste goes into the filter and the list is filtered. |
 | P6 | Paste `@gohome` into the editor (if the project has a `gohome` folder). | File search opens with results. |
 
@@ -169,7 +169,7 @@ Paste the four test strings into an empty editor.
 | K2 | After a turn with tool calls, press Up and Down through the timeline. | The cursor never stops on an entry that shows nothing (old item 126). |
 | K3 | On a tool entry press Enter. On a subagent entry press Enter, then Left with an empty editor. | Tool detail toggles. The subagent session opens, and Left returns to the parent. |
 | K4 | Ctrl+H, Esc. Ctrl+P and Ctrl+N. Ctrl+G. | Help opens and closes. Prompt history moves. The external editor opens and its text returns to the editor. |
-| K5 | Approval prompt: `1` (Allow once), `2` (Allow always, check the rule is saved), `3` (Deny and stop), `5` (Deny and continue), Esc, `v` on a long command. | Each works as the help says. |
+| K5 | Approval prompt: `1` (Allow once), `2` (Allow always, check the rule is saved), `3` (Deny and stop the run), `5` (Deny and let it try another way), Esc, `v` on a long command, Left and Right. | Each works as the help says. |
 | K6 | During a turn, after a tool ran: Ctrl+C once, then Esc Esc on a later turn while the reply after a tool call streams. Then ask a short new question. Shift+Tab. Quit and run `./bin/gohome --resume`. | The turn is cancelled. The new question gets only its own answer, not an answer to the cancelled request (ADR-027). AUTO mode toggles in the status bar. After `--resume`, the cancelled reply shows the text streamed before the cancel, then `[Cancelled by the user]`. |
 | K7 | `/model <other model>`, `/new`, `/resume`, `/tokens`, `/compact`, `/quit`. | Each works. After `/quit` no gohome process is left. |
 | K8 | Ask for a reply taller than the window (for example 120 lines). With an empty editor and the view at the bottom, press Up once (B-P2). | The view moves up one line. It does not jump to the top of the reply. |
@@ -236,7 +236,7 @@ Start gohome with `--yolo`.
 | Q1 | Ask the model to ask you one question with two options. Press `1`. | The question shows in place of the editor, also in yolo mode. One key answers it. The chat shows the question and the answer. | | |
 | Q2 | Ask for three questions: pick one, pick any, free text. Use Space, the numbers, Tab and Shift+Tab, and type your own answer once. | Answers stay when you move between tabs. The Send tab lists them, and Enter sends. | | |
 | Q3 | Leave one question empty and send. | The chat shows `(no answer: use your own judgement)`, and the model continues. | | |
-| Q4 | Ask for a subagent that asks a question. Stay in the main view. Answer it. Repeat, and press Esc. | The question starts with the subagent's ID. Esc stops only the subagent, and the main agent replies. | | |
+| Q4 | Ask for a subagent that asks a question. Stay in the main view. Answer it. Repeat, and press Esc. | The title line names the subagent's task. Esc stops only the subagent, and the main agent replies. | | |
 | Q5 | During Q2, make the window 40 columns wide and 14 lines high. | The marked option and the key line stay visible. PgUp and PgDn show the rest. | | |
 
 ## 10. Background runs (Linux and macOS)
@@ -330,6 +330,17 @@ Session commands, with the `session_id` of the `ready` line:
 | CT11 | Start a new run with `"$GOHOME_BIN" --control --cwd /tmp/gohome-control`, send `{"type":"user_message","content":"Run the command sleep 60 on its own. When it is done, run the command touch four.txt on its own."}`, and press Ctrl+D during the sleep. In a second terminal, export `GOHOME_BIN` with the same path, `cd /tmp/gohome-control` and run `"$GOHOME_BIN" --session <session_id>`. | The first process goes on. The viewer shows `running`. At `touch` the process parks and exits, and the viewer takes over with the approval prompt. |
 | CT12 | Repeat CT11 up to the Ctrl+D. In the second terminal run `"$GOHOME_BIN" --cwd /tmp/gohome-control --stop-session <session_id>` during the sleep. | The first process cancels the run and exits within a moment. `echo $?` there prints `130`. No `four.txt`. |
 | CT13 | `"$GOHOME_BIN" --cwd /tmp/gohome-control --delete-session <session_id>`, then `"$GOHOME_BIN" --list-sessions` | The session is gone from the list. |
+
+## 12. Prompts and tabs (iTerm2, Windows Terminal and tmux)
+
+| # | Step | Expected | Pass | Notes |
+|---|---|---|---|---|
+| PT1 | Ask for a shell command, an edit, a new file, a web page and (Linux or macOS) a sudo command. Look at each prompt. | Allow and Deny are side by side and the columns line up. The selected option has the `theme.selection` colour. The edit shows a diff, the new file its content. The title line reaches the right edge. | | |
+| PT2 | At an edit prompt with a long change press `v`, PgDn, PgUp, `v`. | The change scrolls, and the path, the options and the keys stay. | | |
+| PT3 | Make the window 60 columns wide, then 80 columns and 12 rows, with a prompt open. | One list of options at 60 columns. In the low window the change goes and `v shows the diff` stays. The options are always in view. | | |
+| PT3a | With a prompt open, make the window 5 rows high and press Enter. Then make it higher. | `The window is too low to show this prompt`. Enter does nothing. The prompt comes back. The background menu (Ctrl+Z) does the same. | | |
+| PT4 | Ask for two subagents that each run a shell command that is not whitelisted. Stay in the main view, then open the first subagent. | The prompt names the task of the subagent. The tab of the one that waits has `!` and `needs approval`. | | |
+| PT5 | Wait until all subagents have finished, and open one with Enter. | The tabs go to one line: `2 done`, then `1 of 2: <task>`. | | |
 
 ## Results
 

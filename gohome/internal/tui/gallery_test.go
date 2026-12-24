@@ -17,6 +17,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
@@ -125,6 +126,22 @@ func galleryStates() []galleryState {
 		{name: "turn stats", entries: []tui.TimelineEntry{user, reply, stats}, sel: -1},
 		{name: "selected tool, collapsed", entries: []tui.TimelineEntry{user, intro, shell, reply}, sel: 2},
 		{name: "selected tool, expanded", entries: []tui.TimelineEntry{user, intro, shellExp, reply}, sel: 2},
+		{name: "approval: shell command, with subagent tabs", entries: []tui.TimelineEntry{user, intro}, height: 30, sel: -1,
+			build: func(m *tui.Model) *tui.Model {
+				m = subagentScene(m, []string{"done", "running", "waiting"})
+				childReq := fcShellReq
+				childReq.SessionID = "main-sub-2"
+				return fcApproval(fcShellReq, childReq)(m)
+			}},
+		{name: "approval: edit from a subagent", entries: []tui.TimelineEntry{user, intro}, height: 36, sel: -1,
+			build: func(m *tui.Model) *tui.Model {
+				m = subagentScene(m, []string{"done", "running"})
+				return fcApproval(guard.ApprovalRequest{SessionID: "main-sub-2", Tool: "edit", Input: []byte(previewEditInput)})(m)
+			}},
+		{name: "approval: editing the rule", entries: []tui.TimelineEntry{user, intro}, sel: -1, build: fcApproval(fcShellReq, fcRunes("e"))},
+		{name: "approval: a write that has no rule", entries: []tui.TimelineEntry{user, intro}, sel: -1, build: fcApproval(fcConfigReq)},
+		{name: "sudo password", entries: []tui.TimelineEntry{user, intro}, sel: -1, build: fcApproval(fcSudoReq, fcRunes("1"), fcRunes("pw"))},
+		{name: "background menu, yolo mode", sel: -1, build: func(m *tui.Model) *tui.Model { return fcBackgroundMenu(m, true) }},
 		{name: "question prompt, several questions", entries: []tui.TimelineEntry{user, intro}, sel: -1,
 			build: fcQuestion("main", fcQuestions, fcRunes("1"), fcRunes("1"), fcRunes("2"))},
 		{name: "answered questions", entries: []tui.TimelineEntry{user, fcQuestionEntry, reply}, sel: -1},

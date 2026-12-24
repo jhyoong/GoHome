@@ -116,7 +116,7 @@ func requireNotInView(t *testing.T, m *Model, texts ...string) {
 func TestViewer_StopConfirmCallsStop(t *testing.T) {
 	m, run := viewerModel(t, runningStatus(longHistory(1)))
 	pressKey(m, tuitest.Text("s"))
-	requireView(t, m, "[1] Stop the run", "[2] Keep watching")
+	requireView(t, m, "› 1  Stop the run", "2  Keep watching")
 	for _, k := range []tea.KeyPressMsg{escKey, tuitest.Text("2")} {
 		if cmd := update(m, k); cmd != nil {
 			t.Fatalf("%s returned a command", k)
@@ -131,16 +131,16 @@ func TestViewer_StopConfirmCallsStop(t *testing.T) {
 	if cmd == nil || run.stops != 0 {
 		t.Fatalf("command nil: %v, Stop calls inside Update: %d", cmd == nil, run.stops)
 	}
-	requireView(t, m, "·  stopping")
+	requireView(t, m, "━ stopping ━━")
 	update(m, cmd())
 	if run.stops != 1 {
 		t.Errorf("Stop calls = %d, want 1", run.stops)
 	}
-	requireView(t, m, "·  stopping")
+	requireView(t, m, "━ stopping ━━")
 
 	// The run still works until it has stopped.
 	poll(t, m, run, runningStatus(nil))
-	requireView(t, m, "·  stopping")
+	requireView(t, m, "━ stopping ━━")
 }
 
 func TestViewer_PolledStateWinsOverStopping(t *testing.T) {
@@ -164,10 +164,10 @@ func TestViewer_StoppingEndsWithTheRun(t *testing.T) {
 	m, run := viewerModel(t, runningStatus(nil))
 	pressKey(m, tuitest.Text("s"))
 	pressKey(m, tuitest.Text("1"))
-	requireView(t, m, "·  stopping")
+	requireView(t, m, "━ stopping ━━")
 	poll(t, m, run, ViewerStatus{State: ViewerParked})
 	poll(t, m, run, runningStatus(nil))
-	requireView(t, m, "·  running", "s: stop the run")
+	requireView(t, m, "━ running ━━", "s stop the run")
 }
 
 func TestViewer_StopErrorOnlyWhileRunning(t *testing.T) {
@@ -186,7 +186,7 @@ func TestViewer_StopErrorOnlyWhileRunning(t *testing.T) {
 		}
 		requireNotInView(t, m, "Stop failed")
 		poll(t, m, run, runningStatus(nil))
-		requireView(t, m, "·  running")
+		requireView(t, m, "━ running ━━")
 		requireNotInView(t, m, "Stop failed")
 	}
 }
@@ -219,14 +219,14 @@ func TestViewer_StopErrorShown(t *testing.T) {
 	pressKey(m, tuitest.Text("s"))
 	cmd := update(m, tuitest.Text("1"))
 	update(m, cmd())
-	requireView(t, m, "·  running", "Stop failed: no such process")
+	requireView(t, m, "━ running ━━", "Stop failed: no such process")
 
 	// It can be tried again, and the old error goes away.
 	run.stopErr = nil
 	pressKey(m, tuitest.Text("s"))
 	cmd = update(m, tuitest.Text("1"))
 	update(m, cmd())
-	requireView(t, m, "·  stopping")
+	requireView(t, m, "━ stopping ━━")
 	requireNotInView(t, m, "Stop failed")
 	if run.stops != 2 {
 		t.Errorf("Stop calls = %d, want 2", run.stops)
@@ -253,7 +253,7 @@ func TestViewer_StopKeyOnlyWhileRunning(t *testing.T) {
 func TestViewer_QuitConfirm(t *testing.T) {
 	m, run := viewerModel(t, runningStatus(nil))
 	pressKey(m, tuitest.Text("q"))
-	requireView(t, m, "The run goes on in the background", "gohome --session p1", "[2] Keep watching")
+	requireView(t, m, "The run goes on in the background", "gohome --session p1", "2  Keep watching")
 	pressKey(m, escKey)
 	requireView(t, m, "Watching a background run")
 
@@ -269,15 +269,15 @@ func TestViewer_QuitConfirm(t *testing.T) {
 func TestViewer_ConfirmArrowsAndEnter(t *testing.T) {
 	m, _ := viewerModel(t, runningStatus(nil))
 	pressKey(m, tuitest.Text("q"))
-	requireView(t, m, "> [1] Quit the viewer")
+	requireView(t, m, "› 1  Quit the viewer")
 	pressKey(m, downKey)
-	requireView(t, m, "> [2] Keep watching")
+	requireView(t, m, "› 2  Keep watching")
 	if update(m, enterKey) != nil || m.viewer.confirm != nil {
 		t.Error("Enter on Keep watching did not close the confirmation")
 	}
 	pressKey(m, tuitest.Text("q"))
 	pressKey(m, upKey) // wraps to the last row
-	requireView(t, m, "> [2] Keep watching")
+	requireView(t, m, "› 2  Keep watching")
 	pressKey(m, upKey)
 	if !isQuit(update(m, enterKey)) {
 		t.Error("Enter on Quit returned no quit command")
@@ -343,7 +343,7 @@ func TestViewer_TakeOverWaitsForConfirmation(t *testing.T) {
 					if poll(t, m, run, parked); m.viewer.ended {
 						t.Fatal("the viewer ended with the confirmation open")
 					}
-					requireView(t, m, "[2] Keep watching", "The run has parked or ended.")
+					requireView(t, m, "2  Keep watching", "The run has parked or ended.")
 
 					// The poll that is still to answer when the question closes.
 					var answer tea.Cmd
@@ -426,7 +426,7 @@ func TestViewer_PollErrorShown(t *testing.T) {
 	if poll(t, m, run, ViewerStatus{}) == nil {
 		t.Error("no further tick after an error")
 	}
-	requireView(t, m, "Cannot read the session: open file", "·  running", "message 0")
+	requireView(t, m, "Cannot read the session: open file", "━ running ━━", "message 0")
 	run.pollErr = nil
 	poll(t, m, run, runningStatus(nil))
 	requireNotInView(t, m, "Cannot read the session")
@@ -676,12 +676,12 @@ func TestViewer_PanelTextIsSafe(t *testing.T) {
 	m, run := viewerModel(t, st)
 	m.View()
 	lines := strings.Split(m.renderViewer(), "\n")
-	if len(lines) != 5 {
-		t.Errorf("the panel has %d lines, want 5:\n%s", len(lines), strings.Join(lines, "\n"))
+	if len(lines) != 4 {
+		t.Errorf("the panel has %d lines, want 4:\n%s", len(lines), strings.Join(lines, "\n"))
 	}
 	for _, l := range lines {
-		if VisualWidth(l) != 78 {
-			t.Errorf("line is %d columns, want 78: %q", VisualWidth(l), l)
+		if VisualWidth(l) != 80 {
+			t.Errorf("line is %d columns, want 80: %q", VisualWidth(l), l)
 		}
 	}
 	raw := m.renderViewer()
@@ -690,7 +690,7 @@ func TestViewer_PanelTextIsSafe(t *testing.T) {
 			t.Errorf("the panel holds %q", bad)
 		}
 	}
-	requireView(t, m, "Waiting for you: shell: rm [1] Allow xxx", "xx… │")
+	requireView(t, m, "Waiting for you: shell: rm [1] Allow xxx", "xx…  ")
 
 	st = runningStatus(nil)
 	st.Policy = "park\n\x1b[2Jevil"
@@ -756,8 +756,8 @@ func TestViewer_FitsTheWindow(t *testing.T) {
 // In a low window the panel drops the activity line before the state and keys.
 func TestViewer_LowWindowKeepsKeys(t *testing.T) {
 	m, _ := viewerModel(t, runningStatus(longHistory(30)))
-	m.Update(tea.WindowSizeMsg{Width: 40, Height: 10})
-	requireView(t, m, "message 29", "running", "s: stop the run  q: quit")
+	m.Update(tea.WindowSizeMsg{Width: 40, Height: 6})
+	requireView(t, m, "message 29", "running", "s stop the run · q quit")
 	requireNotInView(t, m, "policy")
 }
 
@@ -827,5 +827,37 @@ func TestViewer_ReloadKeepsRenderedLines(t *testing.T) {
 	poll(t, m, run, st)
 	if got := m.mainSession().Timeline[1]; len(lines) == 0 || !got.cacheValid(got.cachedWidth) || &got.cachedLines[0] != &lines[0] {
 		t.Error("the unchanged tool entry was rendered again")
+	}
+}
+
+// The title line has the state, also in a narrow window, and the key line only
+// the keys that work.
+func TestViewerPanelState(t *testing.T) {
+	for state, want := range map[ViewerState]string{
+		ViewerRunning: "s stop the run · q quit", ViewerStopping: "  q quit",
+		ViewerParked: "Taking over...", ViewerFinished: "Taking over...", ViewerLost: "Resuming from the session file...",
+	} {
+		st := runningStatus(nil)
+		st.State = state
+		m, _ := viewerModel(t, st)
+		if state == ViewerStopping {
+			m.viewer.status.State, m.viewer.stopping = ViewerRunning, true
+		}
+		for _, w := range []int{80, 40, 24} {
+			m.Update(tea.WindowSizeMsg{Width: w, Height: 24})
+			lines := strings.Split(StripAnsi(m.renderViewer()), "\n")
+			if !strings.Contains(lines[0], string(state)) {
+				t.Errorf("%s, width %d: title line %q", state, w, lines[0])
+			}
+			if last := lines[len(lines)-1]; w == 80 && (!strings.HasPrefix(last, want) && !strings.HasPrefix(last, "  "+want)) {
+				t.Errorf("%s: key line %q, want %q", state, last, want)
+			}
+		}
+	}
+	m, _ := viewerModel(t, runningStatus(nil))
+	pressKey(m, tuitest.Text("s"))
+	pressKey(m, tuitest.Text("1"))
+	if v := viewText(m); strings.Contains(v, "s stop the run") {
+		t.Errorf("stopping still offers s:\n%s", v)
 	}
 }

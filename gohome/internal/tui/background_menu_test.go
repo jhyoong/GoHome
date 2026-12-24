@@ -241,7 +241,7 @@ func TestBackgroundMenu_ApprovalArrivesWhileOpen(t *testing.T) {
 		reply := sendReq(m, bgShellReq)
 
 		out := StripAnsi(m.View().Content)
-		if !strings.Contains(out, "Send this session") || strings.Contains(out, "Allow once") {
+		if !strings.Contains(out, "Send this session") || strings.Contains(out, "1  once") {
 			t.Errorf("the menu is not on the screen:\n%s", out)
 		}
 		if !strings.Contains(out, "! 1 tool call(s) waiting for you") {
@@ -282,7 +282,7 @@ func TestBackgroundMenu_HeldPromptShownAfterClose(t *testing.T) {
 			if m.backgroundMenuOpen() || m.detached || m.activeApproval == nil {
 				t.Fatalf("menu %v, detached %v, prompt %v; want the prompt only", m.backgroundMenuOpen(), m.detached, m.activeApproval != nil)
 			}
-			if out := StripAnsi(m.View().Content); !strings.Contains(out, "Allow once") {
+			if out := StripAnsi(m.View().Content); !strings.Contains(out, "1  once") {
 				t.Errorf("the prompt is not on the screen:\n%s", out)
 			}
 			*now = now.Add(time.Second - time.Millisecond)
@@ -502,4 +502,79 @@ func TestBackgroundMenu_HeldRequestEnds(t *testing.T) {
 			t.Errorf("answer = %+v, want deny", r)
 		}
 	})
+}
+
+func TestBackgroundMenu_Panel(t *testing.T) {
+	m, _ := menuModel(t, nil)
+	pressKey(m, ctrlZ)
+	out := viewText(m)
+	for _, row := range [][]string{
+		{"━━ Send this session to the background ━"},
+		{"  When a tool call needs your approval:"},
+		{" › 1  Park             stop and wait for me to resume"},
+		{"   2  Carry on, deny   refuse it, the model tries another way"},
+		{"   3  Carry on, auto   the classifier decides, else refuse"},
+		{"   4  Carry on, yolo   allow everything"},
+		{"   5  Back to the session"},
+		{"  gohome keeps running here. The shell prompt does not come back."},
+		{"  ↑↓ choose · Enter confirm · Esc back to the session"},
+	} {
+		if rowWith(out, row...) == "" {
+			t.Errorf("no row %q:\n%s", row, out)
+		}
+	}
+	for _, w := range []int{24, 44, 80} {
+		for h := 9; h <= 24; h++ {
+			m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+			lines := strings.Split(viewText(m), "\n")
+			if len(lines) > h {
+				t.Errorf("%dx%d: %d lines", w, h, len(lines))
+			}
+			for _, l := range lines {
+				if VisualWidth(l) > w {
+					t.Errorf("%dx%d: line too wide: %q", w, h, l)
+				}
+			}
+		}
+	}
+}
+
+// A row that is not on the screen must not be picked.
+func TestBackgroundMenu_LowWindow(t *testing.T) {
+	for h := 3; h <= 12; h++ {
+		m, picked := menuModel(t, nil)
+		pressKey(m, ctrlZ)
+		m.Update(tea.WindowSizeMsg{Width: 80, Height: h})
+		out := viewText(m)
+		if !m.activeModal.(*BackgroundMenu).low {
+			for _, row := range []string{"1  Park", "4  Carry on, yolo", "5  Back to the session"} {
+				if rowWith(out, row) == "" {
+					t.Errorf("height %d: no row %q and no note:\n%s", h, row, out)
+				}
+			}
+			continue
+		}
+		if h >= 10 {
+			t.Errorf("height %d: too low already:\n%s", h, out)
+		}
+		if h >= 5 && rowWith(out, lowWindowText) == "" {
+			t.Errorf("height %d: the menu does not say that the window is too low:\n%s", h, out)
+		}
+		typeRunes(m, "14")
+		pressKey(m, tea.KeyPressMsg{Code: tea.KeyDown})
+		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		if len(*picked) > 0 || !m.backgroundMenuOpen() {
+			t.Fatalf("height %d: picked %v, menu open %v", h, *picked, m.backgroundMenuOpen())
+		}
+		m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+		if out := viewText(m); rowWith(out, " › 1  Park") == "" {
+			t.Errorf("height %d: the menu does not come back:\n%s", h, out)
+		}
+		m.Update(tea.WindowSizeMsg{Width: 80, Height: h})
+		m.View()
+		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEscape})
+		if m.backgroundMenuOpen() {
+			t.Errorf("height %d: Esc does not close the menu", h)
+		}
+	}
 }

@@ -39,14 +39,14 @@ func TestQuestion_SharedQueue(t *testing.T) {
 	last := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: jsonInput("command", "cmd-two")})
 
 	requireView(t, m, "cmd-one")
-	requireView(t, m, "! 2 more prompt(s) queued")
+	requireView(t, m, "+2 waiting ━━")
 	pressKey(m, qKeys["enter"])
 	if dec := <-first; dec.Outcome != guard.AllowOnce {
 		t.Errorf("first approval = %+v", dec)
 	}
 
 	requireView(t, m, "Which database should the cache use?")
-	requireView(t, m, "! 1 more prompt(s) queued")
+	requireView(t, m, "+1 waiting ━━")
 	requireNoReply(t, last)
 	typeRunes(m, "2")
 	if r := questionReply(t, question); !reflect.DeepEqual(r.Answers, []tools.Answer{picked("Postgres")}) {
@@ -86,7 +86,7 @@ func TestQuestion_RunCancelled(t *testing.T) {
 	if !questionReply(t, active).Stop || !questionReply(t, queued).Stop {
 		t.Error("want Stop for the open and the queued question")
 	}
-	if v := viewText(m); strings.Contains(v, "Esc: stop the run") || strings.Contains(v, "queued") {
+	if v := viewText(m); strings.Contains(v, "Esc stop the run") || strings.Contains(v, "waiting ━━") {
 		t.Errorf("a prompt is still shown:\n%s", v)
 	}
 }
@@ -137,7 +137,7 @@ func TestPrompt_ShowsOverOverlay(t *testing.T) {
 			questionReply(t, ch)
 
 			sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: jsonInput("command", "ls -la")})
-			requireView(t, m, "[1] Allow once")
+			requireView(t, m, "1  once")
 			pressKey(m, qKeys["enter"])
 
 			if m.activeModal != modal || viewText(m) != before {
@@ -249,11 +249,11 @@ func TestPrompt_FitsWithPendingMessages(t *testing.T) {
 			for range 5 {
 				pressKey(m, qKeys["down"])
 			}
-			check("question", m, "> [6] six", "Esc: stop the run")
+			check("question", m, "› 6  six", "Esc stop the run")
 
 			m = setup()
 			sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: jsonInput("command", "ls")})
-			check("approval", m, "> [1] Allow once", "Esc: deny and stop")
+			check("approval", m, "› 1  once", "Esc deny and stop")
 		}
 	}
 }
@@ -317,7 +317,7 @@ func TestQuestion_SubagentKeyLine(t *testing.T) {
 	m := sizedModel(80, 24)
 	m.getOrCreateSession("sub-1", 1)
 	sendQuestion(m, "sub-1", qDatabase)
-	if v := viewText(m); !strings.Contains(v, "Esc: stop the subagent") || strings.Contains(v, "stop the run") {
+	if v := viewText(m); !strings.Contains(v, "Esc stop the subagent") || strings.Contains(v, "stop the run") {
 		t.Errorf("view:\n%s", v)
 	}
 }

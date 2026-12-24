@@ -209,7 +209,7 @@ func TestSudo_DialogRender(t *testing.T) {
 	sendSudoReq(m, "main", "sudo apt install vim")
 
 	menu := StripAnsi(m.View().Content)
-	if strings.Contains(menu, "Password:") {
+	if strings.Contains(menu, "Password  ") {
 		t.Error("menu stage should not show the password field")
 	}
 
@@ -217,11 +217,10 @@ func TestSudo_DialogRender(t *testing.T) {
 	typeRunes(m, "abc")
 	view := StripAnsi(m.View().Content)
 	for _, want := range []string{
-		"SUDO PASSWORD REQUIRED",
-		"sudo apt install vim",
-		"Password: ***",
-		"Enter: run | Esc: back | Ctrl+C: deny",
-		"sudo password needed",
+		"━━ sudo needs your password ━",
+		"  $ sudo apt install vim",
+		"  Password  ***",
+		"  Enter run · Esc back · Ctrl+C deny",
 	} {
 		if !strings.Contains(view, want) {
 			t.Errorf("view missing %q:\n%s", want, view)
@@ -237,7 +236,7 @@ func TestSudo_DialogShowsSubagentLabel(t *testing.T) {
 	sendSudoReq(m, "sub-1", "sudo true")
 	typeRunes(m, "1")
 
-	if view := StripAnsi(m.View().Content); !strings.Contains(view, "[sub-1] SUDO PASSWORD REQUIRED") {
+	if view := StripAnsi(m.View().Content); !strings.Contains(view, "◐ a subagent ━━") {
 		t.Errorf("missing subagent label:\n%s", view)
 	}
 }
@@ -253,22 +252,21 @@ func TestSudo_DialogShowsError(t *testing.T) {
 	}
 }
 
-// dialogHeight returns the number of lines between the sudo dialog's top and
-// bottom borders (inclusive).
+// dialogHeight returns the height of the sudo panel, from the title line to
+// the key line.
 func dialogHeight(t *testing.T, view string) int {
 	t.Helper()
-	lines := strings.Split(view, "\n")
 	top, bottom := -1, -1
-	for i, l := range lines {
-		if strings.HasPrefix(l, "╔") {
+	for i, l := range strings.Split(view, "\n") {
+		if strings.HasPrefix(l, "━━ sudo needs your password ") {
 			top = i
 		}
-		if strings.HasPrefix(l, "╚") {
+		if strings.HasPrefix(l, "  Enter run ") {
 			bottom = i
 		}
 	}
 	if top < 0 || bottom < 0 {
-		t.Fatalf("dialog borders not found:\n%s", view)
+		t.Fatalf("sudo panel not found:\n%s", view)
 	}
 	return bottom - top + 1
 }
@@ -291,9 +289,9 @@ func TestSudo_LongCommandWrapsToContentWidth(t *testing.T) {
 	m := sizedModel(80, 24)
 	sendSudoReq(m, "main", short)
 	typeRunes(m, "1")
-	// Short command: header + 1 cmd line + blank + password + err + hint + 2 borders.
-	if h := dialogHeight(t, StripAnsi(m.View().Content)); h != 8 {
-		t.Fatalf("short command dialog height = %d, want 8", h)
+	// Short command: title + 1 cmd line + blank + password + blank + keys.
+	if h := dialogHeight(t, StripAnsi(m.View().Content)); h != 6 {
+		t.Fatalf("short command dialog height = %d, want 6", h)
 	}
 
 	for _, cmd := range []string{longWords, longSolid} {
@@ -302,16 +300,16 @@ func TestSudo_LongCommandWrapsToContentWidth(t *testing.T) {
 
 		menu := StripAnsi(m.View().Content)
 		requireMaxWidth(t, menu, 80)
-		if !strings.Contains(menu, "(v to expand)") {
+		if !strings.Contains(menu, "v shows the full command") {
 			t.Errorf("menu stage should be truncated:\n%s", menu)
 		}
 
 		typeRunes(m, "1")
 		view := StripAnsi(m.View().Content)
 		requireMaxWidth(t, view, 80)
-		// Command capped at 3 lines: 2 more than the short command.
-		if h := dialogHeight(t, view); h != 10 {
-			t.Errorf("long command dialog height = %d, want 10:\n%s", h, view)
+		// Command capped at 3 lines and a hint: 3 more than the short command.
+		if h := dialogHeight(t, view); h != 9 {
+			t.Errorf("long command dialog height = %d, want 9:\n%s", h, view)
 		}
 		if !strings.Contains(view, " ...") {
 			t.Errorf("truncated command should end with ...:\n%s", view)
@@ -559,7 +557,7 @@ func TestViewFitsWindowWithApprovals(t *testing.T) {
 					if lines > 24 {
 						t.Errorf("%s: view has %d lines, window is 24", stage, lines)
 					}
-					if hasStrip := strings.HasPrefix(StripAnsi(view), "Session:"); hasStrip != withStrip {
+					if hasStrip := strings.HasPrefix(StripAnsi(view), " main "); hasStrip != withStrip {
 						t.Errorf("%s: session strip presence is wrong", stage)
 					}
 				}
@@ -670,17 +668,17 @@ func TestSudoPasswordOnly_DialogHint(t *testing.T) {
 	m := sizedModel(80, 24)
 	sendPasswordOnlyReq(m, "main", "sudo apt update")
 	view := StripAnsi(m.View().Content)
-	if !strings.Contains(view, "Enter: run | Esc: deny") {
+	if !strings.Contains(view, "Enter run · Esc deny") {
 		t.Errorf("password-only hint missing:\n%s", view)
 	}
-	if strings.Contains(view, "Esc: back") {
-		t.Errorf("password-only dialog must not offer Esc: back:\n%s", view)
+	if strings.Contains(view, "Esc back") {
+		t.Errorf("password-only dialog must not offer Esc back:\n%s", view)
 	}
 
 	m2 := sizedModel(80, 24)
 	sendSudoReq(m2, "main", "sudo apt update")
 	typeRunes(m2, "1")
-	if view := StripAnsi(m2.View().Content); !strings.Contains(view, "Enter: run | Esc: back | Ctrl+C: deny") {
+	if view := StripAnsi(m2.View().Content); !strings.Contains(view, "Enter run · Esc back · Ctrl+C deny") {
 		t.Errorf("normal hint missing:\n%s", view)
 	}
 }
@@ -734,12 +732,12 @@ func TestSudoPasswordOnly_TabExpandsFullCommand(t *testing.T) {
 	cmd := "git status;\nsudo chown nobody /etc/passwd\necho one\necho two\necho three"
 	sendPasswordOnlyReq(m, "main", cmd)
 
-	collapsed := renderSudoDialog(m.activeApproval, 80, 0, "main")
+	collapsed := StripAnsi(renderApprovalOverlay(m.activeApproval, 80, 0, "", ""))
 	if strings.Contains(collapsed, "echo three") {
 		t.Fatal("collapsed dialog should cap the command")
 	}
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyTab})
-	expanded := renderSudoDialog(m.activeApproval, 80, 0, "main")
+	expanded := StripAnsi(renderApprovalOverlay(m.activeApproval, 80, 0, "", ""))
 	if !strings.Contains(expanded, "echo three") {
 		t.Errorf("expanded dialog should show every line:\n%s", expanded)
 	}

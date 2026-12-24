@@ -1,10 +1,9 @@
-[m╭────────────────────────────────────────────────────────────────────────────╮[m
-[m│[m Which database should the cache use?                                       [m│[m
-[m│[m                                                                            [m│[m
-[m│[m   [1] SQLite      Single file, no server to run                            [m│[m
-[m│[m   [2] Postgres    Needs a running server, handles many writers             [m│[m
-[m│[m > [3] DuckDB, we already ship it[7m [m                                          [m│[m
-[m│[m                                                                            [m│[m
-[m│[m Enter: answer | Up/Down: back to the choices | Esc: stop the run           [m│[m
-[m╰────────────────────────────────────────────────────────────────────────────╯[m
+[m━━[m [1mQuestion[m [m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[m
+[m  [1mWhich database should the cache use?[m[m                                          [m
+[m                                                                                [m
+[m   [m1[m[m  SQLite      [mSingle file, no server to run[m[m                                 [m
+[m   [m2[m[m  Postgres    [mNeeds a running server, handles many writers[m[m                  [m
+[m[m [1m› 3[m[m[m  DuckDB, we already ship it[7m [m[m[m                                               [m[m[m
+[m                                                                                [m
+[m[m  Enter answer · ↑↓ back to the choices · Esc stop the run[m[m                      [m
 [mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

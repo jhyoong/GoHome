@@ -915,8 +915,8 @@ func (m *Model) render() string {
 	return strings.Join(sections, "\n")
 }
 
-// minPromptHeight is the room an approval or question box needs to be usable:
-// the options, the key line, the border and a line or two of text.
+// minPromptHeight is the room an approval or question needs to be usable:
+// the title, the options, the key line and a line or two of text.
 const minPromptHeight = 12
 
 // approvalMaxHeight is the line budget for the settings editor. It is 0 (no
@@ -939,10 +939,15 @@ func (m *Model) renderInputRegion(promptHeight int) string {
 		promptHeight = 0 // the terminal height is not known: no limit
 	}
 	if m.activeApproval != nil {
-		return renderApprovalOverlay(m.activeApproval, m.winW, promptHeight, m.focused)
+		return renderApprovalOverlay(m.activeApproval, m.winW, promptHeight,
+			m.promptSource(m.activeApproval.req.SessionID), m.promptStatus())
 	}
 	if m.activeQuestion != nil {
-		return m.activeQuestion.render(m.winW, promptHeight, m.focused)
+		return m.activeQuestion.render(m.winW, promptHeight,
+			m.promptSource(m.activeQuestion.req.SessionID), m.promptStatus())
+	}
+	if bm, ok := m.activeModal.(*BackgroundMenu); ok {
+		bm.maxH = promptHeight
 	}
 	if m.activeModal != nil {
 		return strings.Join(m.activeModal.Render(m.winW), "\n")

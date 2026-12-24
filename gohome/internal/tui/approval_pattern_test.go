@@ -20,7 +20,7 @@ func sendShellReq(m *Model, command, pattern string, sudo bool) chan guard.Appro
 }
 
 func renderActiveApproval(m *Model) string {
-	return renderApprovalOverlay(m.activeApproval, 80, 0, "main")
+	return StripAnsi(renderApprovalOverlay(m.activeApproval, 80, 0, "", ""))
 }
 
 // With no suggested pattern, the user can still write one, so the edit hint
@@ -30,7 +30,7 @@ func TestApproval_EmptyPatternShowsEditHint(t *testing.T) {
 	sendShellReq(m, "git status; echo x", "", false)
 
 	out := renderActiveApproval(m)
-	if !strings.Contains(out, "[2] Allow always  (e edit)") {
+	if rowWith(out, "2  always  no rule yet") == "" || !strings.Contains(out, "e edit rule") {
 		t.Errorf("edit hint missing:\n%s", out)
 	}
 }
@@ -65,10 +65,10 @@ func TestApproval_SudoEmptyPatternNotAvailable(t *testing.T) {
 	ch := sendShellReq(m, "sudo ls; id", "", true)
 
 	out := renderActiveApproval(m)
-	if !strings.Contains(out, "[2] Allow always  (not available for this command)") {
+	if !strings.Contains(out, "2  always  not for this command") {
 		t.Errorf("not-available label missing:\n%s", out)
 	}
-	if strings.Contains(out, "(e edit)") {
+	if strings.Contains(out, "e edit") {
 		t.Errorf("sudo prompt should not offer editing:\n%s", out)
 	}
 
@@ -90,10 +90,10 @@ func TestApproval_SudoPatternHasNoEditHint(t *testing.T) {
 	sendShellReq(m, "sudo true", `^sudo true$`, true)
 
 	out := renderActiveApproval(m)
-	if !strings.Contains(out, "[2] Allow always  ^sudo true$") {
+	if !strings.Contains(out, "2  always  ^sudo true$") {
 		t.Errorf("pattern missing:\n%s", out)
 	}
-	if strings.Contains(out, "(e edit)") {
+	if strings.Contains(out, "e edit") {
 		t.Errorf("sudo prompt should not offer editing:\n%s", out)
 	}
 }
@@ -112,7 +112,7 @@ func TestApproval_NonShellHasNoPatternEdit(t *testing.T) {
 	if strings.Contains(out, "e edit") {
 		t.Errorf("edit hint shown for non-shell tool:\n%s", out)
 	}
-	if !strings.Contains(out, "[2] Allow always  (every web_search call)") {
+	if !strings.Contains(out, "2  always  every web_search call") {
 		t.Errorf("allow always label missing:\n%s", out)
 	}
 
@@ -134,7 +134,7 @@ func TestApproval_WebFetchSavesHost(t *testing.T) {
 	ch := sendFetchReq(m, "https://docs.python.org/3/", "docs.python.org")
 
 	out := renderActiveApproval(m)
-	if !strings.Contains(out, "[2] Allow always  docs.python.org  (e edit)") {
+	if !strings.Contains(out, "2  always  docs.python.org") {
 		t.Errorf("host not shown:\n%s", out)
 	}
 	m.Update(tuitest.Text("2"))
@@ -177,7 +177,7 @@ func TestApproval_WebFetchEmptyHostAllowsTool(t *testing.T) {
 	m.Update(tuitest.Text("e"))
 	m.activeApproval.patternInput.SetValue("")
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if out := renderActiveApproval(m); !strings.Contains(out, "[2] Allow always  (every web_fetch call)  (e edit)") {
+	if out := renderActiveApproval(m); !strings.Contains(out, "2  always  every web_fetch call") {
 		t.Errorf("empty host label missing:\n%s", out)
 	}
 	m.Update(tuitest.Text("2"))

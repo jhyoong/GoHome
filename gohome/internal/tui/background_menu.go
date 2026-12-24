@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -18,23 +17,23 @@ const nothingRunningMsg = "Nothing is running. Use /quit to leave; resume later 
 // backgroundMenuItems are the menu rows, in order. Key n picks row n; the
 // last row closes the menu.
 var backgroundMenuItems = []struct {
-	label  string
-	policy BackgroundPolicy
+	label, desc string
+	policy      BackgroundPolicy
 }{
-	{"Park: stop and wait for me to resume", BackgroundPark},
-	{"Carry on, deny: refuse it, the model tries another way", BackgroundDeny},
-	{"Carry on, auto: the classifier decides, else refuse", BackgroundAuto},
-	{"Carry on, yolo: allow everything", BackgroundYolo},
-	{"Back to the session", ""},
+	{"Park", "stop and wait for me to resume", BackgroundPark},
+	{"Carry on, deny", "refuse it, the model tries another way", BackgroundDeny},
+	{"Carry on, auto", "the classifier decides, else refuse", BackgroundAuto},
+	{"Carry on, yolo", "allow everything", BackgroundYolo},
+	{"Back to the session", "", ""},
 }
-
-var backgroundMenuDimStyle = lipgloss.NewStyle().Faint(true)
 
 // BackgroundMenu is the modal where the user picks what happens to approvals
 // when the session goes to the background.
 type BackgroundMenu struct {
 	selected int
 	denyOff  bool // yolo or auto is on
+	maxH     int  // most lines to use; 0 means no limit
+	low      bool // the last frame had no room for the rows: only Esc works
 	onPick   func(BackgroundPolicy) tea.Cmd
 	onClose  func()
 }
@@ -51,29 +50,31 @@ func (b *BackgroundMenu) available(i int) bool {
 
 // Render implements Component.
 func (b *BackgroundMenu) Render(width int) []string {
-	var sb strings.Builder
-	sb.WriteString("Send this session to the background\n")
-	sb.WriteString("When a tool call needs your approval:\n")
+	choices := make([]choice, len(backgroundMenuItems))
 	for i, it := range backgroundMenuItems {
-		marker := "  "
-		if i == b.selected {
-			marker = "> "
-		}
-		line := fmt.Sprintf("%s[%d] %s", marker, i+1, it.label)
-		if !b.available(i) {
-			line = backgroundMenuDimStyle.Render(line)
-		}
-		sb.WriteString(line + "\n")
+		choices[i] = choice{it.label, it.desc, !b.available(i)}
 	}
-	sb.WriteString("Esc: back to the session | arrows to navigate\n")
-	sb.WriteString("gohome keeps running here. The shell prompt does not come back.")
-	boxW := approvalBoxWidth(width)
-	return []string{approvalBoxStyle.Width(boxW + approvalBoxStyle.GetHorizontalBorderSize()).Render(sb.String())}
+	p := panel{
+		kind:  panelInfo,
+		title: "Send this session to the background",
+		sections: []panelSection{
+			textSection(lipgloss.NewStyle(), width, "When a tool call needs your approval:"),
+			choiceSection(choices, b.selected, width),
+			textSection(tlTheme.Hint, width, "gohome keeps running here. The shell prompt does not come back."),
+		},
+		keys: []panelKey{{"↑↓ choose", 2}, {"Enter confirm", 1}, {"Esc back to the session", 0}},
+		low:  &b.low,
+	}
+	return []string{p.render(width, b.maxH)}
 }
 
 // HandleInput implements Interactive.
 func (b *BackgroundMenu) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
-	switch key := msg.String(); key {
+	key := msg.String()
+	if b.low && key != "esc" {
+		return nil // the user cannot see what to pick
+	}
+	switch key {
 	case "up":
 		b.move(-1)
 	case "down":

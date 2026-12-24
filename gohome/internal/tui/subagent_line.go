@@ -27,8 +27,8 @@ type subagentInfo struct {
 // line is cut instead.
 const minTaskWidth = 12
 
-// subagentTask returns the first line of a subagent task, sanitized.
-func subagentTask(s string) string {
+// firstLine returns the first line of s, sanitized and with tabs expanded.
+func firstLine(s string) string {
 	s = sanitizeText(s)
 	if first, _, ok := strings.Cut(s, "\n"); ok {
 		s = first
@@ -43,14 +43,14 @@ func (m *Model) subagentInfoFor(parentID string, e *TimelineEntry) subagentInfo 
 	var info subagentInfo
 	info.State, info.Reason = m.subagentStateOf(parentID, e)
 	arg, _ := rawToolArg("subagent", e.Text)
-	info.Task = subagentTask(arg)
+	info.Task = firstLine(arg)
 
 	child, ok := m.sessions[e.ChildSessionID]
 	if e.ChildSessionID == "" || !ok {
 		return info
 	}
 	if info.Task == "" {
-		info.Task = subagentTask(child.Task)
+		info.Task = firstLine(child.Task)
 	}
 	var tools []*TimelineEntry
 	for i := range child.Timeline {
@@ -144,6 +144,21 @@ var subagentMarks = map[subagentState]string{
 	stateParked:    "○",
 }
 
+// subagentMarkStyle is the colour of the mark, in the chat and in the tabs.
+func subagentMarkStyle(st subagentState) lipgloss.Style {
+	switch st {
+	case stateDone:
+		return tlTheme.OKMarker
+	case stateFailed:
+		return tlTheme.ErrMarker
+	case stateRunning, stateParked:
+		return tlTheme.PendingMarker
+	case stateWaiting, stateSkipped:
+		return tlTheme.Hint
+	}
+	return lipgloss.NewStyle()
+}
+
 // subagentStats returns the stats pieces of a line. drop shortens the
 // optional pieces from the right: 1 drops tok/s, 2 also the ctx token count
 // (leaving the percent), 3 also ctx.
@@ -223,16 +238,10 @@ func renderSubagentLine(info subagentInfo, width int) []string {
 		}
 	}
 
-	markStyle, nameStyle, taskStyle, statsStyle := lipgloss.NewStyle(), tlTheme.ToolName, lipgloss.NewStyle(), tlTheme.Hint
-	switch info.State {
-	case stateDone:
-		markStyle = tlTheme.OKMarker
-	case stateFailed:
-		markStyle = tlTheme.ErrMarker
-	case stateRunning, stateParked:
-		markStyle = tlTheme.PendingMarker
-	case stateWaiting, stateSkipped:
-		markStyle, nameStyle, taskStyle = tlTheme.Hint, tlTheme.Hint, tlTheme.Hint
+	markStyle := subagentMarkStyle(info.State)
+	nameStyle, taskStyle, statsStyle := tlTheme.ToolName, lipgloss.NewStyle(), tlTheme.Hint
+	if info.State == stateWaiting || info.State == stateSkipped {
+		nameStyle, taskStyle = tlTheme.Hint, tlTheme.Hint
 	}
 	// Last resort: drop whole stats pieces from the right to fit the room
 	// left, then cut the first piece, without a dangling separator.

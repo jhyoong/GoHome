@@ -552,19 +552,24 @@ func renderDiffLines(diff string, width int) []string {
 	width = max(width, 1)
 	var out []string
 	for _, line := range strings.Split(strings.TrimRight(diff, "\n"), "\n") {
-		line = TruncateText(expandTabs(line), width)
-		switch diffLineMarker(line) {
-		case '-':
-			out = append(out, fillBackground(tlTheme.DiffDel.Render(line), width, tlTheme.DiffDel))
-		case '+':
-			out = append(out, fillBackground(tlTheme.DiffAdd.Render(line), width, tlTheme.DiffAdd))
-		default:
-			trimmed := strings.TrimLeft(line, " ")
-			n := len(line) - len(trimmed) + len(trimmed) - len(strings.TrimLeft(trimmed, "0123456789"))
-			out = append(out, tlTheme.DiffLineNo.Render(line[:n])+line[n:])
-		}
+		line = ellipsize(expandTabs(line), width)
+		out = append(out, tintDiffLine(diffLineMarker(line), line, width))
 	}
 	return out
+}
+
+// tintDiffLine renders a line of a diff that is already cut to width. kind is
+// from diffLineMarker.
+func tintDiffLine(kind byte, line string, width int) string {
+	switch kind {
+	case '-':
+		return fillBackground(tlTheme.DiffDel.Render(line), width, tlTheme.DiffDel)
+	case '+':
+		return fillBackground(tlTheme.DiffAdd.Render(line), width, tlTheme.DiffAdd)
+	}
+	rest := strings.TrimLeft(strings.TrimLeft(line, " "), "0123456789")
+	n := len(line) - len(rest)
+	return tlTheme.DiffLineNo.Render(line[:n]) + rest
 }
 
 // diffCounts returns the number of added and removed lines in a diff preview.
@@ -578,6 +583,12 @@ func diffCounts(diff string) (add, del int) {
 		}
 	}
 	return add, del
+}
+
+// diffCountText is the "+2 -1" of a diff preview.
+func diffCountText(diff string) string {
+	add, del := diffCounts(diff)
+	return tlTheme.OKMarker.Render(fmt.Sprintf("+%d", add)) + " " + tlTheme.ErrMarker.Render(fmt.Sprintf("-%d", del))
 }
 
 // diffLineMarker returns '-' or '+' for removed or added lines written by
@@ -784,8 +795,7 @@ func renderToolHeader(e TimelineEntry, maxWidth int) string {
 		text += " " + argStyle.Render(arg)
 	}
 	if e.DiffPreview != "" {
-		add, del := diffCounts(e.DiffPreview)
-		text += " " + tlTheme.OKMarker.Render(fmt.Sprintf("+%d", add)) + " " + tlTheme.ErrMarker.Render(fmt.Sprintf("-%d", del))
+		text += " " + diffCountText(e.DiffPreview)
 	}
 	if e.Duration > 0 && e.Status != "pending" {
 		text += tlTheme.Hint.Render(" · " + formatDuration(e.Duration))

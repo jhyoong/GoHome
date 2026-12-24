@@ -16,6 +16,11 @@ type Timeline struct {
 	Notice, Stats, Shadow                lipgloss.Style
 	InlineCode                           lipgloss.Style // `code` spans in markdown
 	StatusBar, Notification              lipgloss.Style
+	PanelApproval, PanelSudo             lipgloss.Style // the title line of a prompt
+	PanelQuestion, PanelInfo             lipgloss.Style
+	PanelBand                            lipgloss.Style // background only
+	PanelBadge                           lipgloss.Style // the open question on the title line
+	TabBadge                             lipgloss.Style // "!" on the tab of a session with a prompt
 }
 
 // DefaultTimeline returns the default timeline styles.
@@ -50,5 +55,12 @@ func DefaultTimeline() Timeline {
 		InlineCode:      fg("180").Background(lipgloss.Color("235")),
 		StatusBar:       fg("8").Background(lipgloss.Color("0")),
 		Notification:    fg("11"),
+		PanelApproval:   fg("179"),
+		PanelSudo:       fg("203"),
+		PanelQuestion:   fg("75"),
+		PanelInfo:       fg("244"),
+		PanelBand:       bg("235"),
+		PanelBadge:      bg("75").Foreground(lipgloss.Color("235")).Bold(true),
+		TabBadge:        bg("179").Foreground(lipgloss.Color("235")).Bold(true),
 	}
 }

@@ -58,7 +58,7 @@ func TestApproval_MenuLabels(t *testing.T) {
 	checkOrder := func(out string) {
 		t.Helper()
 		last := -1
-		for _, l := range []string{"[3] Deny and stop", "[4] Deny and steer", "[5] Deny and continue"} {
+		for _, l := range []string{"3  and stop the run", "4  and tell it what to do instead", "5  and let it try another way"} {
 			i := strings.Index(out, l)
 			if i < 0 || i < last {
 				t.Fatalf("label %q missing or out of order:\n%s", l, out)
@@ -66,8 +66,6 @@ func TestApproval_MenuLabels(t *testing.T) {
 			last = i
 		}
 	}
-	checkOrder(renderActiveApproval(m))
-	typeRunes(m, "e")
 	checkOrder(renderActiveApproval(m))
 }
 
@@ -84,7 +82,7 @@ func TestApproval_ConfigWrite(t *testing.T) {
 		Reply: ch,
 	})
 	out := renderActiveApproval(m)
-	if !strings.Contains(out, "[2] Allow always  (not for gohome config or skill files)") {
+	if !strings.Contains(out, "2  always  not for this file") {
 		t.Errorf("config write label missing:\n%s", out)
 	}
 	typeRunes(m, "2")

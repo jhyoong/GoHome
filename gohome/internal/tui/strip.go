@@ -2,16 +2,15 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/rivo/uniseg"
 )
 
-var (
-	chipNormal = lipgloss.NewStyle().Padding(0, 1)
-)
-
-// chipFocused styles the focused session chip like a selected timeline entry.
+// chipFocused styles the open tab on a single line of tabs, like a selected
+// timeline entry.
 func chipFocused() lipgloss.Style {
 	return tlTheme.SelectionBand.Inherit(tlTheme.SelectionMarker).Padding(0, 1)
 }
@@ -19,6 +18,16 @@ func chipFocused() lipgloss.Style {
 const (
 	chipLabelWidth = 24
 	tileLabelWidth = 40
+
+	// The narrowest labels, on two lines and on one.
+	minTabLabel       = 12
+	minTabLabelNarrow = 8
+
+	// The window two lines of tabs need.
+	minTwoLineWidth  = 60
+	minTwoLineHeight = 20
+
+	tabGap = 3
 )
 
 // chipLabel returns the first line of task, sanitized and cut to 24 columns
@@ -26,47 +35,81 @@ const (
 func chipLabel(task string) string { return cutLabel(task, chipLabelWidth) }
 
 func cutLabel(task string, width int) string {
-	task = sanitizeText(task)
-	if i := strings.IndexByte(task, '\n'); i >= 0 {
-		task = task[:i]
-	}
-	return ellipsize(strings.TrimSpace(task), width)
+	task, _, _ = strings.Cut(sanitizeText(task), "\n")
+	return ellipsize(strings.TrimSpace(onOneLine.Replace(task)), width)
 }
 
-// ellipsize cuts s to width columns. A cut text ends in an ellipsis.
+// ellipsizeMiddle cuts s to width columns in the middle, so that both ends of a
+// path stay.
+func ellipsizeMiddle(s string, width int) string {
+	total := VisualWidth(s)
+	if total <= width || width < 5 {
+		return ellipsize(s, width)
+	}
+	head := TruncateText(s, (width-1)/2)
+	tail, col := s, total
+	for want := width - 1 - VisualWidth(head); col > want; {
+		_, rest, w, _ := uniseg.FirstGraphemeClusterInString(tail, -1)
+		tail, col = rest, col-w
+	}
+	return head + "…" + tail
+}
+
+// ellipsize cuts s to width columns. A cut text ends in an ellipsis. It reads
+// no more of s than it shows, because a line of a file can be very long.
 func ellipsize(s string, width int) string {
-	if VisualWidth(s) <= width {
+	head, rest := takeWidth(s, width)
+	if rest == "" {
 		return s
 	}
-	return TruncateText(s, width-1) + "…"
+	next, _ := takeGrapheme(rest)
+	return TruncateText(head+next, width-1) + "…"
 }
 
-// stripHeight is the height of the session strip: 0 until a subagent
-// session exists or the main timeline has a subagent call waiting to start.
+// stripHeight is the number of lines of tabs: 0 until a subagent session
+// exists or the main timeline has a subagent call waiting to start, 2 while a
+// subagent is active and the window is large enough, and 1 otherwise.
 func (m *Model) stripHeight() int {
-	if len(m.order) > 1 || m.hasWaitingSubagent() {
+	waiting := len(m.waitingCalls()) > 0
+	switch {
+	case len(m.order) <= 1 && !waiting:
+		return 0
+	case m.winW < minTwoLineWidth || m.winH < minTwoLineHeight:
 		return 1
+	case waiting || slices.ContainsFunc(m.order, m.childActive):
+		return 2
 	}
-	return 0
+	return 1
 }
 
-// hasWaitingSubagent reports whether the main timeline has a subagent call
-// that has not started yet.
-func (m *Model) hasWaitingSubagent() bool {
-	main := m.sessions[m.mainID]
-	if main == nil {
+// childActive reports whether id is a subagent that runs or waits for the
+// user.
+func (m *Model) childActive(id string) bool {
+	if id == m.mainID || m.sessions[id] == nil {
 		return false
 	}
+	st := m.childStripState(id)
+	return st == stateRunning || st == stateParked
+}
+
+// waitingCalls returns the subagent calls of the main timeline that have not
+// started yet.
+func (m *Model) waitingCalls() []*TimelineEntry {
+	main := m.sessions[m.mainID]
+	if main == nil {
+		return nil
+	}
+	var out []*TimelineEntry
 	for i := range main.Timeline {
 		e := &main.Timeline[i]
 		if e.Kind != KindTool || e.ToolName != "subagent" {
 			continue
 		}
 		if st, _ := m.subagentStateOf(m.mainID, e); st == stateWaiting {
-			return true
+			out = append(out, e)
 		}
 	}
-	return false
+	return out
 }
 
 // childStripState returns the state of child session id, taken from the
@@ -88,118 +131,261 @@ func (m *Model) childStripState(id string) subagentState {
 	return stateDone
 }
 
+// childChipLabel names subagent session id by its task, cut to width columns.
 func (m *Model) childChipLabel(id string, width int) string {
+	const unknown = "a subagent"
 	sv := m.sessions[id]
+	if sv == nil {
+		return unknown
+	}
 	if l := cutLabel(sv.Task, width); l != "" {
 		return l
 	}
-	return cutLabel(sv.Title, width)
+	// A view without a task is titled with its ID until it gets a title.
+	if l := cutLabel(sv.Title, width); l != "" && sv.Title != id {
+		return l
+	}
+	return unknown
 }
 
-// sessionStrip renders the top line: the main chip, a chip per running or
-// waiting subagent, and a tile folding the finished ones. The result is at
-// most width columns wide.
-func (m *Model) sessionStrip(width int) string {
-	chip := func(id, text string) string {
-		if id == m.focused {
-			return chipFocused().Render(text)
-		}
-		return chipNormal.Render(text)
-	}
+// tabItem is one tab of the strip. Texts are safe to show and on one line.
+type tabItem struct {
+	state    subagentState // "" for main
+	style    lipgloss.Style
+	prefix   string // before the label, never cut: "2 of 3: "
+	label    string
+	activity string // second line: what the session does or waits for
+	needsYou bool   // has a prompt that is not in view
+	open     bool
+	tile     bool // the finished subagents
+}
 
-	var items []string
-	pinned := -1 // index of the focused running chip, always shown
+// promptWaiting says what session id wants from the user, "" when nothing.
+func (m *Model) promptWaiting(id string) string {
+	open := queuedPrompt{approval: m.activeApproval, question: m.activeQuestion}
+	for _, p := range append([]queuedPrompt{open}, m.promptQueue...) {
+		switch {
+		case p.approval != nil && p.approval.req.SessionID == id:
+			return "needs approval"
+		case p.question != nil && p.question.req.SessionID == id:
+			return "has a question"
+		}
+	}
+	return ""
+}
+
+// asksNow reports whether the prompt on the screen is from session id.
+func (m *Model) asksNow(id string) bool {
+	return (m.activeApproval != nil && m.activeApproval.req.SessionID == id) ||
+		(m.activeQuestion != nil && m.activeQuestion.req.SessionID == id)
+}
+
+// lastToolCall is the latest tool call of session id, short enough for a tab:
+// a file tool shows only the name of the file.
+func (m *Model) lastToolCall(id string) string {
+	sv := m.sessions[id]
+	for i := len(sv.Timeline) - 1; i >= 0; i-- {
+		e := &sv.Timeline[i]
+		if e.Kind != KindTool || e.ToolName == "returned" {
+			continue
+		}
+		text := toolHeaderText(*e)
+		switch e.ToolName {
+		case "read", "write", "edit":
+			if j := strings.LastIndexAny(text, "/\\"); j >= 0 {
+				text = e.ToolName + " " + text[j+1:]
+			}
+		}
+		return firstLine(text)
+	}
+	return "starting"
+}
+
+// stripTabs lists the tabs: main, the active subagents, the calls that wait to
+// start, and one tab for the finished subagents.
+func (m *Model) stripTabs() []tabItem {
+	plain := lipgloss.NewStyle()
+	tab := func(id string, t tabItem) tabItem {
+		t.open = id == m.focused
+		// The open view shows its own prompt.
+		if want := m.promptWaiting(id); want != "" && (!t.open || !m.asksNow(id)) {
+			t.needsYou, t.activity = true, want
+		}
+		return t
+	}
+	tabs := []tabItem{tab(m.mainID, tabItem{label: "main", style: plain})}
+
 	var finished []string
+	failed := 0
 	for _, id := range m.order {
 		if id == m.mainID || m.sessions[id] == nil {
 			continue
 		}
-		if m.childStripState(id) == stateRunning {
-			if id == m.focused {
-				pinned = len(items)
-			}
-			items = append(items, chip(id, "◐ "+m.childChipLabel(id, chipLabelWidth)))
-		} else {
+		st := m.childStripState(id)
+		t := tabItem{state: st, style: plain, label: m.childChipLabel(id, tileLabelWidth)}
+		switch st {
+		case stateRunning:
+			t.activity = m.lastToolCall(id)
+		case stateParked:
+			t.activity = "waiting for you"
+		default:
 			finished = append(finished, id)
-		}
-	}
-	if main := m.sessions[m.mainID]; main != nil {
-		for i := range main.Timeline {
-			e := &main.Timeline[i]
-			if e.Kind != KindTool || e.ToolName != "subagent" {
-				continue
+			if st == stateFailed {
+				failed++
 			}
-			if st, _ := m.subagentStateOf(m.mainID, e); st == stateWaiting {
-				items = append(items, chipNormal.Render("○ "+chipLabel(subagentCallTask(e))))
-			}
-		}
-	}
-
-	head := "Session: " + chip(m.mainID, "main")
-	tile := ""
-	if n := len(finished); n > 0 {
-		tile = chipNormal.Render(fmt.Sprintf("Subagent sessions (%d)", n))
-		for i, id := range finished {
-			if id != m.focused {
-				continue
-			}
-			tile = chipFocused().Render(fmt.Sprintf("Subagent sessions %d/%d: %s", i+1, n, m.childChipLabel(id, tileLabelWidth)))
-			if VisualWidth(head)+VisualWidth(tile) > width {
-				tile = chipFocused().Render(fmt.Sprintf("Subagent sessions %d/%d", i+1, n))
-			}
-			break
-		}
-	}
-
-	used := VisualWidth(head) + VisualWidth(tile)
-	keep := make([]bool, len(items))
-	hidden := len(items)
-	if pinned >= 0 {
-		keep[pinned] = true
-		hidden--
-		used += VisualWidth(items[pinned])
-	}
-	for i, it := range items {
-		if keep[i] {
 			continue
 		}
-		if w := VisualWidth(it); used+w <= width {
-			keep[i] = true
-			hidden--
-			used += w
-		} else {
-			break
-		}
+		tabs = append(tabs, tab(id, t))
 	}
-	// Keep room for the "+N more" chip by dropping the last unpinned chip.
-	for hidden > 0 {
-		if used+VisualWidth(chipNormal.Render(fmt.Sprintf("+%d more", hidden))) <= width {
-			break
-		}
-		dropped := false
-		for i := len(items) - 1; i >= 0; i-- {
-			if keep[i] && i != pinned {
-				keep[i] = false
-				hidden++
-				used -= VisualWidth(items[i])
-				dropped = true
-				break
-			}
-		}
-		if !dropped {
-			break
-		}
+	for _, e := range m.waitingCalls() {
+		tabs = append(tabs, tabItem{state: stateWaiting, style: tlTheme.Hint,
+			label: cutLabel(subagentCallTask(e), tileLabelWidth), activity: "waiting"})
+	}
+	if len(finished) == 0 {
+		return tabs
 	}
 
-	var sb strings.Builder
-	sb.WriteString(head)
-	for i, it := range items {
-		if keep[i] {
-			sb.WriteString(it)
+	tile := tabItem{state: stateDone, style: tlTheme.Hint, tile: true, label: fmt.Sprintf("%d done", len(finished)-failed)}
+	if failed > 0 {
+		tile.state = stateFailed
+		if tile.label += fmt.Sprintf(", %d failed", failed); failed == len(finished) {
+			tile.label = fmt.Sprintf("%d failed", failed)
 		}
 	}
-	if hidden > 0 {
-		sb.WriteString(chipNormal.Render(fmt.Sprintf("+%d more", hidden)))
+	if i := slices.Index(finished, m.focused); i >= 0 {
+		tile.open = true
+		tile.state = m.childStripState(m.focused)
+		tile.prefix = fmt.Sprintf("%d of %d: ", i+1, len(finished))
+		tile.label = m.childChipLabel(m.focused, tileLabelWidth)
 	}
-	return TruncateText(sb.String()+tile, width)
+	return append(tabs, tile)
+}
+
+// sessionStrip renders the lines of tabs, each at most width columns wide.
+func (m *Model) sessionStrip(width int) string {
+	return strings.Join(renderTabs(m.stripTabs(), width, m.stripHeight() == 2), "\n")
+}
+
+// render draws the tab with a label of at most labelW columns, and what goes
+// below it.
+func (t tabItem) render(labelW int, twoLines bool) (top, below string) {
+	if t.tile && t.prefix == "" {
+		labelW = tileLabelWidth // the counts are never cut
+	}
+	label := t.prefix + ellipsize(t.label, labelW)
+	lead, leadW := " ", 1
+	mark := subagentMarks[t.state]
+	style := t.style
+	switch {
+	case t.needsYou:
+		lead, leadW = tlTheme.TabBadge.Render(" ! ")+" ", 4
+		style = tlTheme.PanelApproval.Bold(true)
+	case t.open && !twoLines:
+		if mark != "" {
+			label = mark + " " + label
+		}
+		return chipFocused().Render(label), ""
+	case mark != "":
+		lead, leadW = subagentMarkStyle(t.state).Render(mark)+" ", 2
+	}
+	if t.open {
+		style = tlTheme.SelectionMarker
+	}
+	top = lead + style.Render(label)
+
+	switch {
+	case !twoLines:
+	case t.open:
+		w := VisualWidth(top)
+		if mark == "" && !t.needsYou {
+			w++ // as much room on the right as on the left
+		}
+		below = tlTheme.SelectionMarker.Bold(false).Render(strings.Repeat("━", w))
+	case t.activity != "":
+		text := ellipsize(t.activity, max(VisualWidth(label), minActivityWidth))
+		st := tlTheme.Hint
+		if t.needsYou {
+			st = tlTheme.PanelApproval
+		}
+		below = strings.Repeat(" ", leadW) + st.Render(text)
+	}
+	return top, below
+}
+
+// minActivityWidth is the room for "needs approval" below a shorter label.
+const minActivityWidth = 14
+
+// renderTabs draws the tabs on one or two lines of at most width columns. When
+// they do not fit, the labels get shorter together, then tabs fold into
+// "+N more", from the right. The open tab and those that need the user are the
+// last to fold.
+func renderTabs(tabs []tabItem, width int, twoLines bool) []string {
+	labelW, minLabel := chipLabelWidth, minTabLabel
+	if !twoLines {
+		minLabel = minTabLabelNarrow
+	}
+	type cell struct{ top, below string }
+	draw := func(tabs []tabItem) (cells []cell, total int) {
+		for _, t := range tabs {
+			w := labelW
+			if t.prefix != "" && labelW == chipLabelWidth {
+				w = tileLabelWidth
+			}
+			top, below := t.render(w, twoLines)
+			cells = append(cells, cell{top, below})
+			total += max(VisualWidth(top), VisualWidth(below)) + tabGap
+		}
+		return cells, total - tabGap
+	}
+
+	cells, total := draw(tabs)
+	for total > width && labelW > minLabel {
+		labelW--
+		cells, total = draw(tabs)
+	}
+	// The count goes where the folded tabs were: before the finished ones.
+	live, tile := slices.Clone(tabs), []tabItem(nil)
+	if n := len(live) - 1; n >= 0 && live[n].tile {
+		live, tile = live[:n], []tabItem{live[n]}
+	}
+	more := tabItem{style: tlTheme.Hint}
+	for folded := 1; total > width; folded++ {
+		i := foldIndex(live)
+		if i < 0 {
+			break
+		}
+		more.needsYou = more.needsYou || live[i].needsYou
+		more.label = fmt.Sprintf("+%d more", folded)
+		live = slices.Delete(live, i, i+1)
+		cells, total = draw(slices.Concat(live, []tabItem{more}, tile))
+	}
+
+	var top, below strings.Builder
+	for i, c := range cells {
+		w := max(VisualWidth(c.top), VisualWidth(c.below))
+		if i < len(cells)-1 {
+			w += tabGap
+		}
+		top.WriteString(padRight(c.top, w))
+		below.WriteString(padRight(c.below, w))
+	}
+	lines := []string{TruncateText(top.String(), width)}
+	if twoLines {
+		lines = append(lines, TruncateText(below.String(), width))
+	}
+	return lines
+}
+
+// foldIndex picks the next tab to fold: the last one that is not open and does
+// not need the user, else the last one that is not open. main stays. It
+// returns -1 when there is none.
+func foldIndex(tabs []tabItem) int {
+	for _, needsYou := range []bool{false, true} {
+		for i := len(tabs) - 1; i > 0; i-- {
+			if !tabs[i].open && tabs[i].needsYou == needsYou {
+				return i
+			}
+		}
+	}
+	return -1
 }

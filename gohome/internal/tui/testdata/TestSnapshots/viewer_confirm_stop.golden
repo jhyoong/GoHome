@@ -4,11 +4,11 @@
 
 [m[1m›[m[m [m●[m[m [1mshell[m[m [mrm -rf build/[m[m                                                         [m
 [m    [m└[m[m [mrunning[m[m                                                                   [m
-[m╭────────────────────────────────────────────────────────────────────────────╮[m
-[m│[m Stop the background run?                                                   [m│[m
-[m│[m The run is cancelled. You can type when it has stopped.                    [m│[m
-[m│[m > [1] Stop the run                                                         [m│[m
-[m│[m   [2] Keep watching                                                        [m│[m
-[m│[m Esc: keep watching | arrows to navigate                                    [m│[m
-[m╰────────────────────────────────────────────────────────────────────────────╯[m
+[m━━[m [1mStop the background run?[m [m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[m
+[m  The run is cancelled. You can type when it has stopped.                       [m
+[m                                                                                [m
+[m[m [1m› 1[m[m[m  [1mStop the run[m[m[m                                                              [m[m[m
+[m   [m2[m[m  Keep watching                                                             [m
+[m                                                                                [m
+[m[m  ↑↓ choose · Enter confirm · Esc keep watching[m[m                                 [m
 [m20261206-095500-a1b2 · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

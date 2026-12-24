@@ -1199,8 +1199,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class a_held hasScreen
   a_guarded[&quot;First prompt of a parked run #40;--resume, --session, /resume, take-over#41;, a prompt within one second after the Ctrl+Z menu closed, Ctrl+Z pressed at a prompt, or a key or paste less than one second before the prompt opened: drop all input but Ctrl+C for one second, because a key for the screen before it can still arrive. The status line says that a key was ignored&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.openPrompt&lt;/small&gt;&quot;]
   a_park_again[&quot;Ctrl+C at the prompt of the call a resumed session waited at #40;approval or question#41;: not now. The call stays parked without an answer, and gohome quits&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.parkAgain&lt;/small&gt;&quot;]
-  a_menu[&quot;Menu: arrows and Enter, or keys 1-5&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
-  a_view[&quot;v: show the full call; PgUp/PgDown scroll it&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.scrollApprovalSummary&lt;/small&gt;&quot;]
+  a_menu[&quot;Menu: arrows and Enter, or keys 1-5. Left and Right switch between Allow and Deny when they are side by side&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
+  a_view[&quot;v: show the full call; PgUp/PgDown scroll it, or a rule that is too long for its option&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.scrollApprovalSummary&lt;/small&gt;&quot;]
   a_edit[&quot;e: edit the allow-always pattern #40;shell, not sudo#41;; invalid pattern keeps editing&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
   click a_edit &quot;#screen-a_edit&quot;
   class a_edit hasScreen
@@ -1426,7 +1426,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_spawn__to &quot;#area-subagents&quot;
   class s_spawn__to ext
   x_subagent --&gt; s_spawn__to
-  s_strip__to[&quot;-#gt; Subagents: Session strip shows at the top once a child view exists or a subagent call in the main view is waiting: main chip, ◐ running and ○ waiting chips, a tile for the finished ones&quot;]
+  s_strip__to[&quot;-#gt; Subagents: Tabs show at the top once a child view exists or a subagent call in the main view is waiting: main, ◐ running and ○ waiting subagents with what they do on a second line, one tab for the finished ones, and ! for a session with a prompt&quot;]
   click s_strip__to &quot;#area-subagents&quot;
   class s_strip__to ext
   x_subagent --&gt; s_strip__to
@@ -1476,7 +1476,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_view &quot;#screen-s_view&quot;
   class s_view hasScreen
   s_view_none[&quot;Enter on a subagent line with no child view: status says #quot;This subagent has not started yet#quot; while waiting, #quot;This subagent did not start#quot; when skipped&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.activateSelectedEntry&lt;/small&gt;&quot;]
-  s_strip[&quot;Session strip shows at the top once a child view exists or a subagent call in the main view is waiting: main chip, ◐ running and ○ waiting chips, a tile for the finished ones&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.stripHeight&lt;/small&gt;&quot;]
+  s_strip[&quot;Tabs show at the top once a child view exists or a subagent call in the main view is waiting: main, ◐ running and ○ waiting subagents with what they do on a second line, one tab for the finished ones, and ! for a session with a prompt&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.stripHeight&lt;/small&gt;&quot;]
   click s_strip &quot;#screen-s_strip&quot;
   class s_strip hasScreen
   s_back[&quot;Left with empty input in a child view: back to the parent view #40;Esc only cancels#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.focusParent&lt;/small&gt;&quot;]
@@ -1814,11 +1814,11 @@ Select wire format:
 
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
 <span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">running</span><span style="background:#00005f">                                                                   </span>
-╭────────────────────────────────────────────────────────────────────────────╮
-│ Watching a background run  ·  running                                      │
-│ Last activity 12s ago · pid 48213 · policy: park                           │
-│ You can type when it parks or finishes.  s: stop the run  q: quit          │
-╰────────────────────────────────────────────────────────────────────────────╯
+<span style="color:#808080">━━</span> <span style="color:#808080;font-weight:bold">Watching a background run</span> <span style="color:#808080">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span> <span style="color:#808080"></span><span style="color:#d7af5f">running</span> <span style="color:#808080">━━</span>
+<span style="background:#262626">  Last activity 12s ago · pid 48213 · policy: park                              </span>
+<span style="background:#262626">  </span><span style="color:#808080;background:#262626">You can type when it parks or finishes.</span><span style="background:#262626">                                       </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  s stop the run · q quit</span><span style="background:#262626">                                                       </span>
 <span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-vw_parked"><h2>Run parked: the panel shows the call that waits for approval</h2>
 <p>Startup · <code>internal/tui.(*Model).renderViewer</code> · <a href="#area-startup">back to Startup</a></p>
@@ -1828,11 +1828,10 @@ Select wire format:
 
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
 <span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">running</span><span style="background:#00005f">                                                                   </span>
-╭────────────────────────────────────────────────────────────────────────────╮
-│ Watching a background run  ·  parked                                       │
-│ Waiting for you: shell: rm -rf build/                                      │
-│ Taking over...                                                             │
-╰────────────────────────────────────────────────────────────────────────────╯
+<span style="color:#808080">━━</span> <span style="color:#808080;font-weight:bold">Watching a background run</span> <span style="color:#808080">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span> <span style="color:#808080"></span><span style="color:#d7af5f">parked</span> <span style="color:#808080">━━</span>
+<span style="background:#262626">  Waiting for you: shell: rm -rf build/                                         </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  Taking over...</span><span style="background:#262626">                                                                </span>
 <span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-vw_finished"><h2>Run finished, failed or cancelled</h2>
 <p>Startup · <code>internal/tui.(*Model).renderViewer</code> · <a href="#area-startup">back to Startup</a></p>
@@ -1842,11 +1841,11 @@ Select wire format:
 
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#87d787;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
 <span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> ok                                                                        </span>
-╭────────────────────────────────────────────────────────────────────────────╮
-│ Watching a background run  ·  finished                                     │
-│ Last activity 12s ago · pid 48213 · policy: park                           │
-│ The run finished. Taking over...                                           │
-╰────────────────────────────────────────────────────────────────────────────╯
+<span style="color:#808080">━━</span> <span style="color:#808080;font-weight:bold">Watching a background run</span> <span style="color:#808080">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span> <span style="color:#808080"></span><span style="color:#87d787">finished</span> <span style="color:#808080">━━</span>
+<span style="background:#262626">  Last activity 12s ago · pid 48213 · policy: park                              </span>
+<span style="background:#262626">  The run finished.                                                             </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  Taking over...</span><span style="background:#262626">                                                                </span>
 <span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-vw_lost"><h2>Background process ended without a clean stop: resume from the session file</h2>
 <p>Startup · <code>internal/tui.(*Model).renderViewer</code> · <a href="#area-startup">back to Startup</a></p>
@@ -1856,12 +1855,11 @@ Select wire format:
 
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
 <span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">skipped: no result recorded</span><span style="background:#00005f">                                               </span>
-╭────────────────────────────────────────────────────────────────────────────╮
-│ Watching a background run  ·  lost                                         │
-│ Last activity 12s ago · pid 48213 · policy: park                           │
-│ The background process ended without a clean stop. Resuming from the       │
-│ session file.                                                              │
-╰────────────────────────────────────────────────────────────────────────────╯
+<span style="color:#808080">━━</span> <span style="color:#808080;font-weight:bold">Watching a background run</span> <span style="color:#808080">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span> <span style="color:#808080"></span><span style="color:#ff5f5f">lost</span> <span style="color:#808080">━━</span>
+<span style="background:#262626">  Last activity 12s ago · pid 48213 · policy: park                              </span>
+<span style="background:#262626">  The background process ended without a clean stop.                            </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  Resuming from the session file...</span><span style="background:#262626">                                             </span>
 <span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_editor"><h2>Type in the editor; Shift+Enter or Alt+Enter adds a line</h2>
 <p>User input · <code>internal/tui.(*Model).handleNormalKey</code> · <a href="#area-user_input">back to User input</a></p>
@@ -1933,7 +1931,9 @@ look at @pars<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
 Approval prompt
   1-5           Pick an option
-  v             Expand / collapse long command
+  Up/Down       Move between the options
+  Left/Right    Switch between Allow and Deny
+  v             Show the full command or change
   e             Edit suggested shell pattern
   PgUp/PgDown   Scroll expanded prompt
   Tab           Show full command (sudo password)
@@ -1941,8 +1941,6 @@ Approval prompt
 
 Slash commands
   /help         Show this help
-  /new          Start a new session
-  /resume       Resume a past session (Ctrl+D deletes)
 Esc to close · Press down for more
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_tokens"><h2>/tokens: token usage overlay</h2>
@@ -2067,17 +2065,18 @@ Esc to close · --END--
 <p>User input · <code>internal/tui.NewBackgroundMenu</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the tests</span><span style="background:#303030">                                                               </span>
 <span style="color:#11a8cd">⠋</span> Sending · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
-<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> Send this session to the background                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> When a tool call needs your approval:                                      <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Park: stop and wait for me to resume                                 <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Carry on, deny: refuse it, the model tries another way               <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Carry on, auto: the classifier decides, else refuse                  <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Carry on, yolo: allow everything                                     <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Back to the session                                                  <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: back to the session | arrows to navigate                              <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> gohome keeps running here. The shell prompt does not come back.            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#808080">━━</span> <span style="color:#808080;font-weight:bold">Send this session to the background</span> <span style="color:#808080">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  When a tool call needs your approval:                                         </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">Park</span><span style="background:#262626"></span><span style="background:#00005f">             </span><span style="color:#808080;background:#00005f">stop and wait for me to resume</span><span style="background:#262626"></span><span style="background:#00005f">                           </span><span style="background:#262626"></span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  Carry on, deny   </span><span style="color:#808080;background:#262626">refuse it, the model tries another way</span><span style="background:#262626">                   </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  Carry on, auto   </span><span style="color:#808080;background:#262626">the classifier decides, else refuse</span><span style="background:#262626">                      </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  Carry on, yolo   </span><span style="color:#808080;background:#262626">allow everything</span><span style="background:#262626">                                         </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">5</span><span style="background:#262626">  Back to the session                                                       </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#808080;background:#262626">gohome keeps running here. The shell prompt does not come back.</span><span style="background:#262626">               </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  ↑↓ choose · Enter confirm · Esc back to the session</span><span style="background:#262626">                           </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_compact"><h2>/compact: compact the main session now, whatever its size (refused while running)</h2>
 <p>User input · <code>internal/agent.(*Agent).CompactNow</code> · <a href="#area-user_input">back to User input</a></p>
@@ -2106,13 +2105,13 @@ Esc to close · --END--
 
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
 <span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">running</span><span style="background:#00005f">                                                                   </span>
-<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> Stop the background run?                                                   <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> The run is cancelled. You can type when it has stopped.                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Stop the run                                                         <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Keep watching                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: keep watching | arrows to navigate                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#808080">━━</span> <span style="color:#808080;font-weight:bold">Stop the background run?</span> <span style="color:#808080">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  The run is cancelled. You can type when it has stopped.                       </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">Stop the run</span><span style="background:#262626"></span><span style="background:#00005f">                                                              </span><span style="background:#262626"></span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  Keep watching                                                             </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  ↑↓ choose · Enter confirm · Esc keep watching</span><span style="background:#262626">                                 </span>
 <span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-vw_stopping"><h2>Stop sent: stopping, until a poll says parked, finished or lost. If the stop fails, the panel shows the error and the polled state</h2>
 <p>User input · <code>internal/tui.(*viewer).state</code> · <a href="#area-user_input">back to User input</a></p>
@@ -2122,11 +2121,11 @@ Esc to close · --END--
 
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
 <span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">running</span><span style="background:#00005f">                                                                   </span>
-╭────────────────────────────────────────────────────────────────────────────╮
-│ Watching a background run  ·  stopping                                     │
-│ Last activity 12s ago · pid 48213 · policy: park                           │
-│ You can type when it parks or finishes.  q: quit                           │
-╰────────────────────────────────────────────────────────────────────────────╯
+<span style="color:#808080">━━</span> <span style="color:#808080;font-weight:bold">Watching a background run</span> <span style="color:#808080">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span> <span style="color:#808080"></span><span style="color:#d7af5f">stopping</span> <span style="color:#808080">━━</span>
+<span style="background:#262626">  Last activity 12s ago · pid 48213 · policy: park                              </span>
+<span style="background:#262626">  </span><span style="color:#808080;background:#262626">You can type when it parks or finishes.</span><span style="background:#262626">                                       </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  q quit</span><span style="background:#262626">                                                                        </span>
 <span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-vw_quit"><h2>Viewer, q or Ctrl+C: ask, then quit without a take-over; the run goes on. A second Ctrl+C quits at once</h2>
 <p>User input · <code>internal/tui.(*Model).renderViewerConfirm</code> · <a href="#area-user_input">back to User input</a></p>
@@ -2136,18 +2135,18 @@ Esc to close · --END--
 
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">●</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">shell</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">rm -rf build/</span><span style="background:#00005f">                                                         </span>
 <span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">running</span><span style="background:#00005f">                                                                   </span>
-<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> Quit the viewer?                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> The run goes on in the background. Watch it again with:                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> gohome --session 20261206-095500-a1b2                                      <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Quit the viewer                                                      <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Keep watching                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: keep watching | arrows to navigate                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#808080">━━</span> <span style="color:#808080;font-weight:bold">Quit the viewer?</span> <span style="color:#808080">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  The run goes on in the background. Watch it again with:                       </span>
+<span style="background:#262626">  </span><span style="background:#262626;font-weight:bold">gohome --session 20261206-095500-a1b2</span><span style="background:#262626">                                         </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">Quit the viewer</span><span style="background:#262626"></span><span style="background:#00005f">                                                           </span><span style="background:#262626"></span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  Keep watching                                                             </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  ↑↓ choose · Enter confirm · Esc keep watching</span><span style="background:#262626">                                 </span>
 <span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ss_swapped"><h2>TUI switches to the new session</h2>
 <p>Session state · <code>internal/tui.(*Model).handleAgentEvent</code> · <a href="#area-session_state">back to Session state</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> Subagent sessions (1) 
+<pre class="term" style="width:80ch"><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span>   <span style="color:#87d787">✓</span> <span style="color:#808080">1 done</span>
 Switched to session: 20261203-101500-e5f6
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
@@ -2388,45 +2387,44 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-g_config"><h2>Write to a gohome config dir or a skill folder? (always prompts, any mode)</h2>
 <p>Guard · <code>internal/guard.isConfigWrite</code> · <a href="#area-guard">back to Guard</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> write: /home/u/.gohome/settings.json                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  (not for gohome config or skill files)                 <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this file write?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  </span><span style="background:#262626;font-weight:bold">/home/u/.gohome/settings.json</span><span style="background:#262626">  </span><span style="color:#808080;background:#262626">new file</span><span style="background:#262626"></span><span style="color:#808080;background:#262626"> · 1 line</span><span style="background:#262626">                              </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#afd7af;background:#005f00">1  + {}</span><span style="background:#262626"></span><span style="color:#afd7af;background:#005f00">                                                                     </span><span style="background:#262626">  </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#d7af5f;background:#262626;font-weight:bold">Allow</span><span style="background:#262626">                                    </span><span style="color:#ff5f5f;background:#262626;font-weight:bold">Deny</span><span style="background:#262626">                                 </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">once</span><span style="background:#262626"></span><span style="background:#00005f">                            </span><span style="background:#262626">      </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  and stop the run                 </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  </span><span style="color:#585858;background:#262626">always  </span><span style="background:#262626"></span><span style="color:#585858;background:#262626">not for this file</span><span style="background:#262626">             </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  and tell it what to do instead   </span>
+<span style="background:#262626">                                            </span><span style="color:#808080;background:#262626">5</span><span style="background:#262626">  and let it try another way       </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  arrows choose · Enter confirm · Esc deny and stop</span><span style="background:#262626">                             </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-g_auto_flagged"><h2>Dangerous: prompt shows &quot;Classifier: &lt;reason&gt;&quot; below the command, with no suggested pattern</h2>
 <p>Guard · <code>internal/guard.(*Guard).check</code> · <a href="#area-guard">back to Guard</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> shell: rm -rf build/                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> <span style="font-weight:bold">Classifier:</span> deletes a directory recursively                                <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  (e edit)                                               <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this shell command?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">rm -rf build/</span><span style="background:#262626">                                                               </span>
+<span style="background:#262626">  </span><span style="background:#262626;font-weight:bold">Classifier:</span><span style="background:#262626"> deletes a directory recursively                                   </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#d7af5f;background:#262626;font-weight:bold">Allow</span><span style="background:#262626">                                    </span><span style="color:#ff5f5f;background:#262626;font-weight:bold">Deny</span><span style="background:#262626">                                 </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">once</span><span style="background:#262626"></span><span style="background:#00005f">                            </span><span style="background:#262626">      </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  and stop the run                 </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  always  </span><span style="color:#d7af5f;background:#262626">no rule yet</span><span style="background:#262626">                   </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  and tell it what to do instead   </span>
+<span style="background:#262626">                                            </span><span style="color:#808080;background:#262626">5</span><span style="background:#262626">  and let it try another way       </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  arrows choose · Enter confirm · e edit rule · Esc deny and stop</span><span style="background:#262626">               </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-g_auto_failed"><h2>No classifier, or classifier failed (errors name the model as &lt;config&gt; (&lt;server model&gt;); a timeout names autoMode.timeoutMs, other errors the time): prompt shows &quot;Classifier failed: &lt;why&gt;&quot;</h2>
 <p>Guard · <code>internal/autoclass.(*Classifier).Classify</code> · <a href="#area-guard">back to Guard</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> <span style="font-weight:bold">Classifier failed:</span> no answer from local-openai (Studio-General) within     <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> 30s; raise autoMode.timeoutMs                                              <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  go test*  (e edit)                                     <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this shell command?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">go test ./...</span><span style="background:#262626">                                                               </span>
+<span style="background:#262626">  </span><span style="background:#262626;font-weight:bold">Classifier failed:</span><span style="background:#262626"> no answer from local-openai (Studio-General) within 30s;   </span>
+<span style="background:#262626">  raise autoMode.timeoutMs                                                      </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#d7af5f;background:#262626;font-weight:bold">Allow</span><span style="background:#262626">                                    </span><span style="color:#ff5f5f;background:#262626;font-weight:bold">Deny</span><span style="background:#262626">                                 </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">once</span><span style="background:#262626"></span><span style="background:#00005f">                            </span><span style="background:#262626">      </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  and stop the run                 </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  always  </span><span style="color:#d7af5f;background:#262626">go test*</span><span style="background:#262626">                      </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  and tell it what to do instead   </span>
+<span style="background:#262626">                                            </span><span style="color:#808080;background:#262626">5</span><span style="background:#262626">  and let it try another way       </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  arrows choose · Enter confirm · e edit rule · Esc deny and stop</span><span style="background:#262626">               </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_cache"><h2>Password-only and a cached sudo password? answer at once</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).replyFromCache</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
@@ -2440,147 +2438,134 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_queued"><h2>Another prompt open? queue it (one FIFO queue for approvals and questions)</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).showPrompt</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#f5f543">! 1 more prompt(s) queued</span>
-<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  go test*  (e edit)                                     <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this shell command?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span> <span style="color:#808080">+1 waiting</span> <span style="color:#d7af5f">━━</span>
+<span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">go test ./...</span><span style="background:#262626">                                                               </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#d7af5f;background:#262626;font-weight:bold">Allow</span><span style="background:#262626">                                    </span><span style="color:#ff5f5f;background:#262626;font-weight:bold">Deny</span><span style="background:#262626">                                 </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">once</span><span style="background:#262626"></span><span style="background:#00005f">                            </span><span style="background:#262626">      </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  and stop the run                 </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  always  </span><span style="color:#d7af5f;background:#262626">go test*</span><span style="background:#262626">                      </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  and tell it what to do instead   </span>
+<span style="background:#262626">                                            </span><span style="color:#808080;background:#262626">5</span><span style="background:#262626">  and let it try another way       </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  arrows choose · Enter confirm · e edit rule · Esc deny and stop</span><span style="background:#262626">               </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_show"><h2>Prompt shown</h2>
 <p>TUI approval handling · <code>internal/tui.renderApprovalOverlay</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  go test*  (e edit)                                     <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this shell command?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">go test ./...</span><span style="background:#262626">                                                               </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#d7af5f;background:#262626;font-weight:bold">Allow</span><span style="background:#262626">                                    </span><span style="color:#ff5f5f;background:#262626;font-weight:bold">Deny</span><span style="background:#262626">                                 </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">once</span><span style="background:#262626"></span><span style="background:#00005f">                            </span><span style="background:#262626">      </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  and stop the run                 </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  always  </span><span style="color:#d7af5f;background:#262626">go test*</span><span style="background:#262626">                      </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  and tell it what to do instead   </span>
+<span style="background:#262626">                                            </span><span style="color:#808080;background:#262626">5</span><span style="background:#262626">  and let it try another way       </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  arrows choose · Enter confirm · e edit rule · Esc deny and stop</span><span style="background:#262626">               </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_held"><h2>Ctrl+Z menu open? hold the approval or question back (FIFO); the line above the chat says how many calls wait. A policy leaves them unanswered for the background policy; back, or a failed detach, shows the first one; Ctrl+C or the end of the run denies them</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).closeBackgroundMenu</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
 <pre class="term" style="width:80ch"><span style="color:#f5f543">! 1 tool call(s) waiting for you</span>
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the tests</span><span style="background:#303030">                                                               </span>
 <span style="color:#11a8cd">⠋</span> Waiting for approval · 0.0s  <span style="opacity:0.6">(Esc Esc to cancel)</span>
-<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> Send this session to the background                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> When a tool call needs your approval:                                      <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Park: stop and wait for me to resume                                 <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Carry on, deny: refuse it, the model tries another way               <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Carry on, auto: the classifier decides, else refuse                  <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Carry on, yolo: allow everything                                     <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Back to the session                                                  <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: back to the session | arrows to navigate                              <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> gohome keeps running here. The shell prompt does not come back.            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#808080">━━</span> <span style="color:#808080;font-weight:bold">Send this session to the background</span> <span style="color:#808080">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  When a tool call needs your approval:                                         </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">Park</span><span style="background:#262626"></span><span style="background:#00005f">             </span><span style="color:#808080;background:#00005f">stop and wait for me to resume</span><span style="background:#262626"></span><span style="background:#00005f">                           </span><span style="background:#262626"></span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  Carry on, deny   </span><span style="color:#808080;background:#262626">refuse it, the model tries another way</span><span style="background:#262626">                   </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  Carry on, auto   </span><span style="color:#808080;background:#262626">the classifier decides, else refuse</span><span style="background:#262626">                      </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  Carry on, yolo   </span><span style="color:#808080;background:#262626">allow everything</span><span style="background:#262626">                                         </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">5</span><span style="background:#262626">  Back to the session                                                       </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#808080;background:#262626">gohome keeps running here. The shell prompt does not come back.</span><span style="background:#262626">               </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  ↑↓ choose · Enter confirm · Esc back to the session</span><span style="background:#262626">                           </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_edit"><h2>e: edit the allow-always pattern (shell, not sudo); invalid pattern keeps editing</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).handleApprovalKey</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  &gt; go test*<span style="color:#1a1b1e;background:#d4d4d4"> </span>                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> (Enter to confirm, Esc to cancel)                                          <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this shell command?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">go test ./...</span><span style="background:#262626">                                                               </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  Allow always for commands that match this rule                                </span>
+<span style="background:#262626">  &gt; go test*</span><span style="color:#262626;background:#d4d4d4"> </span><span style="background:#262626">                                                                   </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  Enter keep rule · Esc cancel</span><span style="background:#262626">                                                  </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_always_blocked"><h2>Allow always not possible (config write, sudo without pattern, bad pattern): error, prompt stays</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).allowApproval</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> write: /home/u/.gohome/settings.json                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  (not for gohome config or skill files)                 <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Error: Allow always is not for gohome config or skill files                <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this file write?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  </span><span style="background:#262626;font-weight:bold">/home/u/.gohome/settings.json</span><span style="background:#262626">  </span><span style="color:#808080;background:#262626">new file</span><span style="background:#262626"></span><span style="color:#808080;background:#262626"> · 1 line</span><span style="background:#262626">                              </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#afd7af;background:#005f00">1  + {}</span><span style="background:#262626"></span><span style="color:#afd7af;background:#005f00">                                                                     </span><span style="background:#262626">  </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#d7af5f;background:#262626;font-weight:bold">Allow</span><span style="background:#262626">                                    </span><span style="color:#ff5f5f;background:#262626;font-weight:bold">Deny</span><span style="background:#262626">                                 </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">once</span><span style="background:#262626"></span><span style="background:#00005f">                            </span><span style="background:#262626">      </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  and stop the run                 </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  </span><span style="color:#585858;background:#262626">always  </span><span style="background:#262626"></span><span style="color:#585858;background:#262626">not for this file</span><span style="background:#262626">             </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  and tell it what to do instead   </span>
+<span style="background:#262626">                                            </span><span style="color:#808080;background:#262626">5</span><span style="background:#262626">  and let it try another way       </span>
+<span style="background:#262626">  </span><span style="color:#ff5f5f;background:#262626">Error: Allow always is not for gohome config or skill files</span><span style="background:#262626">                   </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  arrows choose · Enter confirm · Esc deny and stop</span><span style="background:#262626">                             </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_steer"><h2>4: Deny and type a message for the model</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).handleApprovalKey</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Steer message (Enter to send, Esc to cancel):                              <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; use make test instead<span style="color:#1a1b1e;background:#d4d4d4"> </span>                                                   <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this shell command?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">go test ./...</span><span style="background:#262626">                                                               </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  Tell it what to do instead                                                    </span>
+<span style="background:#262626">  &gt; use make test instead</span><span style="color:#262626;background:#d4d4d4"> </span><span style="background:#262626">                                                      </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  Enter deny and send · Esc back</span><span style="background:#262626">                                                </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_dir"><h2>Shell folder is not the project folder: prompt shows the folder</h2>
 <p>TUI approval handling · <code>internal/tui.newApprovalPrompt</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> in /home/u/proj/gohome                                                     <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  go test*  (e edit)                                     <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this shell command?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">go test ./...</span><span style="background:#262626">                                                               </span>
+<span style="background:#262626">  </span><span style="color:#808080;background:#262626">in /home/u/proj/gohome</span><span style="background:#262626">                                                        </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#d7af5f;background:#262626;font-weight:bold">Allow</span><span style="background:#262626">                                    </span><span style="color:#ff5f5f;background:#262626;font-weight:bold">Deny</span><span style="background:#262626">                                 </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">once</span><span style="background:#262626"></span><span style="background:#00005f">                            </span><span style="background:#262626">      </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  and stop the run                 </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  always  </span><span style="color:#d7af5f;background:#262626">go test*</span><span style="background:#262626">                      </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  and tell it what to do instead   </span>
+<span style="background:#262626">                                            </span><span style="color:#808080;background:#262626">5</span><span style="background:#262626">  and let it try another way       </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  arrows choose · Enter confirm · e edit rule · Esc deny and stop</span><span style="background:#262626">               </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_sudo"><h2>Password dialog: Enter submits (empty is rejected), Esc goes back or denies if password-only</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).handleSudoPasswordKey</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#f14c4c">╔════════════════════════════════════════════════════════════════════════════╗</span>
-<span style="color:#f14c4c">║</span> <span style="color:#f14c4c;font-weight:bold">SUDO PASSWORD REQUIRED</span>                                                     <span style="color:#f14c4c">║</span>
-<span style="color:#f14c4c">║</span> sudo apt update                                                            <span style="color:#f14c4c">║</span>
-<span style="color:#f14c4c">║</span>                                                                            <span style="color:#f14c4c">║</span>
-<span style="color:#f14c4c">║</span> Password: <span style="color:#1a1b1e;background:#d4d4d4"> </span>                                                                <span style="color:#f14c4c">║</span>
-<span style="color:#f14c4c">║</span>                                                                            <span style="color:#f14c4c">║</span>
-<span style="color:#f14c4c">║</span> Enter: run | Esc: deny                                                     <span style="color:#f14c4c">║</span>
-<span style="color:#f14c4c">╚════════════════════════════════════════════════════════════════════════════╝</span>
-<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                         sudo password needed</pre></section>
+<pre class="term" style="width:80ch"><span style="color:#ff5f5f">━━</span> <span style="color:#ff5f5f;font-weight:bold">sudo needs your password</span> <span style="color:#ff5f5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">sudo apt update</span><span style="background:#262626">                                                             </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  Password  </span><span style="color:#262626;background:#d4d4d4"> </span><span style="background:#262626">                                                                   </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  Enter run · Esc deny</span><span style="background:#262626">                                                          </span>
+<span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-q_show"><h2>Question prompt shown in place of the editor, in any view and over the help and tokens overlays; one question has no tabs and no review</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).handleQuestionReq</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> Which database should the cache use?                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] SQLite      Single file, no server to run                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Postgres    Needs a running server, handles many writers             <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Type your own answer                                                 <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Enter: answer | Esc: stop the run                                          <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff">━━</span> <span style="color:#5fafff;font-weight:bold">Question</span> <span style="color:#5fafff">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  </span><span style="background:#262626;font-weight:bold">Which database should the cache use?</span><span style="background:#262626">                                          </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">SQLite</span><span style="background:#262626"></span><span style="background:#00005f">      </span><span style="color:#808080;background:#00005f">Single file, no server to run</span><span style="background:#262626"></span><span style="background:#00005f">                                 </span><span style="background:#262626"></span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  Postgres    </span><span style="color:#808080;background:#262626">Needs a running server, handles many writers</span><span style="background:#262626">                  </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  </span><span style="color:#808080;background:#262626">Type your own answer</span><span style="background:#262626">                                                      </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  ↑↓ choose · Enter answer · Esc stop the run</span><span style="background:#262626">                                   </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-q_tabs"><h2>Several questions: Enter goes on, Tab and Shift+Tab move; what a tab holds is its answer</h2>
 <p>TUI approval handling · <code>internal/tui.(*questionPrompt).handleTabKey</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> Database ✓ │ [Auth] │ Table name │ Send                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Which login methods should it support? (pick any)                          <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [x] 1 Password    Stored as a bcrypt hash                                <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [x] 2 OAuth       GitHub and Google                                      <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [ ] 3 Magic link  Needs an email service                                 <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [ ] 4 Type your own answer                                               <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Space: toggle | Enter: next | Tab/Shift+Tab: move | Esc: stop the run      <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff">━━</span> <span style="color:#808080">Database ✓</span>  <span style="color:#262626;background:#5fafff;font-weight:bold"> Auth ✓ </span>  <span style="color:#808080">Table name</span>  <span style="color:#808080">Send</span> <span style="color:#5fafff">━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span> <span style="color:#808080">2 of 3</span> <span style="color:#5fafff">━━</span>
+<span style="background:#262626">  </span><span style="background:#262626;font-weight:bold">Which login methods should it support?</span><span style="background:#262626">  </span><span style="color:#808080;background:#262626">(pick any)</span><span style="background:#262626">                            </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">1</span><span style="background:#262626">  [</span><span style="color:#5fafff;background:#262626">x</span><span style="background:#262626">] Password    </span><span style="color:#808080;background:#262626">Stored as a bcrypt hash</span><span style="background:#262626">                                   </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 2</span><span style="background:#262626"></span><span style="background:#00005f">  [</span><span style="color:#5fafff;background:#00005f">x</span><span style="background:#262626"></span><span style="background:#00005f">] </span><span style="background:#00005f;font-weight:bold">OAuth</span><span style="background:#262626"></span><span style="background:#00005f">       </span><span style="color:#808080;background:#00005f">GitHub and Google</span><span style="background:#262626"></span><span style="background:#00005f">                                         </span><span style="background:#262626"></span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  [ ] Magic link  </span><span style="color:#808080;background:#262626">Needs an email service</span><span style="background:#262626">                                    </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  [ ] </span><span style="color:#808080;background:#262626">Type your own answer</span><span style="background:#262626">                                                  </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  Space toggle · Enter next · Tab switch question · Esc stop the run</span><span style="background:#262626">            </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-q_review"><h2>Send tab: review; a question without an answer is left to the model</h2>
 <p>TUI approval handling · <code>internal/tui.(*questionPrompt).renderReview</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> Database ✓ │ Auth ✓ │ Table name │ [Send]                                  <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   Database    SQLite                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   Auth        Password, OAuth                                              <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   Table name  (no answer: the model decides)                               <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Enter: send answers | Tab/Shift+Tab: change | Esc: stop the run            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#5fafff">━━</span> <span style="color:#808080">Database ✓</span>  <span style="color:#808080">Auth ✓</span>  <span style="color:#808080">Table name</span>  <span style="color:#262626;background:#5fafff;font-weight:bold"> Send </span> <span style="color:#5fafff">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  </span><span style="color:#808080;background:#262626">Database</span><span style="background:#262626">    SQLite                                                            </span>
+<span style="background:#262626">  </span><span style="color:#808080;background:#262626">Auth</span><span style="background:#262626">        Password, OAuth                                                   </span>
+<span style="background:#262626">  </span><span style="color:#808080;background:#262626">Table name</span><span style="background:#262626">  </span><span style="color:#808080;background:#262626">no answer: the model decides</span><span style="background:#262626">                                      </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  Enter send answers · Tab change · Esc stop the run</span><span style="background:#262626">                            </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-x_edit"><h2>edit: diff preview shown while waiting for approval</h2>
 <p>Tools · <code>internal/tools.(EditTool).Execute</code> · <a href="#area-tools">back to Tools</a></p>
@@ -2618,8 +2603,8 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_run"><h2>Run the child: same tools except subagent, same guard</h2>
 <p>Subagents · <code>internal/agent.(*Agent).runChild</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ find why TestParseEmpty… 
-<span style="color:#f5f543">! [main-sub-1] is running</span>
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#d7af5f">◐</span> find why TestParseEmpty…
+<span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">read parser.go</span>          
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  find why TestParseEmpty fails  <span style="color:#808080">running · 2 tools · 12.0s</span>
@@ -2633,8 +2618,8 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_line"><h2>Parent shows each subagent call as one line: state mark, task, tools, elapsed, ctx %, total tokens, tok/s. Narrow screens drop tok/s, then total, then ctx, then cut the task</h2>
 <p>Subagents · <code>internal/tui.renderSubagentLine</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ Review guard whitelist …  +1 more  Subagent sessions (1) 
-<span style="color:#f5f543">! [main-sub-2] is running</span>
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#d7af5f">◐</span> Review guard whitelist …   <span style="color:#808080">○</span> <span style="color:#808080">Write tests for the new…</span>   <span style="color:#87d787">✓</span> <span style="color:#808080">1 done</span>
+<span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">read guard.go</span>                <span style="color:#808080">waiting</span>                            
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#87d787;background:#00005f">✓</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Investigate …  </span><span style="color:#808080;background:#00005f">done · 3 tools · 2m10s · ctx 40.0k (31%) · 42 tok/s</span><span style="background:#00005f"></span>
   <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  Review guard whiteli…  <span style="color:#808080">running · 3 tools · 38.0s · ctx 40.0k (31%)</span>
       <span style="color:#585858">│</span> <span style="color:#808080">shell git status</span>
@@ -2649,8 +2634,8 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_tail"><h2>Child running: its two latest tool calls show under the line; gone when it ends</h2>
 <p>Subagents · <code>internal/tui.(*Model).subagentInfoFor</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ find why TestParseEmpty… 
-<span style="color:#f5f543">! [main-sub-1] is running</span>
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#d7af5f">◐</span> find why TestParseEmpty…
+<span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">read parser.go</span>          
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  find why TestParseEmpty fails  <span style="color:#808080">running · 2 tools · 12.0s</span>
@@ -2664,8 +2649,8 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_waiting"><h2>Call not started yet: ○ waiting</h2>
 <p>Subagents · <code>internal/tui.(*Model).subagentStateOf</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ Review guard whitelist …  +1 more  Subagent sessions (1) 
-<span style="color:#f5f543">! [main-sub-2] is running</span>
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#d7af5f">◐</span> Review guard whitelist …   <span style="color:#808080">○</span> <span style="color:#808080">Write tests for the new…</span>   <span style="color:#87d787">✓</span> <span style="color:#808080">1 done</span>
+<span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">read guard.go</span>                <span style="color:#808080">waiting</span>                            
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#87d787;background:#00005f">✓</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Investigate …  </span><span style="color:#808080;background:#00005f">done · 3 tools · 2m10s · ctx 40.0k (31%) · 42 tok/s</span><span style="background:#00005f"></span>
   <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  Review guard whiteli…  <span style="color:#808080">running · 3 tools · 38.0s · ctx 40.0k (31%)</span>
       <span style="color:#585858">│</span> <span style="color:#808080">shell git status</span>
@@ -2680,8 +2665,8 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_skipped"><h2>Call never started (steered, denied at approval, skipped after an earlier denied call, or cancelled while waiting): – skipped with a reason</h2>
 <p>Subagents · <code>internal/tui.skipReason</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ Review guard whitelist …  +1 more  Subagent sessions (1) 
-<span style="color:#f5f543">! [main-sub-2] is running</span>
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#d7af5f">◐</span> Review guard whitelist …   <span style="color:#808080">○</span> <span style="color:#808080">Write tests for the new…</span>   <span style="color:#87d787">✓</span> <span style="color:#808080">1 done</span>
+<span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">read guard.go</span>                <span style="color:#808080">waiting</span>                            
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#87d787;background:#00005f">✓</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Investigate …  </span><span style="color:#808080;background:#00005f">done · 3 tools · 2m10s · ctx 40.0k (31%) · 42 tok/s</span><span style="background:#00005f"></span>
   <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  Review guard whiteli…  <span style="color:#808080">running · 3 tools · 38.0s · ctx 40.0k (31%)</span>
       <span style="color:#585858">│</span> <span style="color:#808080">shell git status</span>
@@ -2696,7 +2681,7 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_line_end"><h2>Child ended: ✓ done, ✗ failed with a reason, ■ stopped (you denied a call), ■ cancelled</h2>
 <p>Subagents · <code>internal/tui.(*Model).subagentStateOf</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> Subagent sessions (3) 
+<pre class="term" style="width:80ch"><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span>   <span style="color:#ff5f5f">✗</span> <span style="color:#808080">2 done, 1 failed</span>
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">✗</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Fix the parser  </span><span style="color:#808080;background:#00005f">failed · 3 tools · 2m10s · context limit reached</span><span style="background:#00005f">  </span>
   ■ <span style="font-weight:bold">subagent</span>  Refactor the confi…  <span style="color:#808080">stopped · 3 tools · 2m10s · you denied a call</span>
   ■ <span style="font-weight:bold">subagent</span>  Rename the session…  <span style="color:#808080">cancelled · 3 tools · 2m10s · ctx 40.0k (31%)</span>
@@ -2708,8 +2693,8 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_spinner"><h2>While a child runs, the main view's spinner shows only Subagent i/n: &lt;task&gt; · &lt;elapsed&gt; (n = subagent calls in that message); the child's own view shows the child's step</h2>
 <p>Subagents · <code>internal/tui.(*Model).spinnerText</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ find why TestParseEmpty… 
-<span style="color:#f5f543">! [main-sub-1] is running</span>
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#d7af5f">◐</span> find why TestParseEmpty…
+<span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">read parser.go</span>          
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  find why TestParseEmpty fails  <span style="color:#808080">running · 2 tools · 12.0s</span>
@@ -2724,27 +2709,27 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_approval"><h2>Child approval prompts open in whichever view is focused</h2>
 <p>Subagents · <code>internal/tui.(*Model).handleApprovalReq</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ find why TestParseEmpty… 
-<span style="color:#f5f543">! [main-sub-1] is running</span>
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#262626;background:#d7af5f;font-weight:bold"> ! </span> <span style="color:#d7af5f;font-weight:bold">find why TestParseEmpty…</span>
+<span style="color:#5fafff">━━━━━━</span>       <span style="color:#d7af5f">needs approval</span>          
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  find why TestParseEmpty fails  <span style="color:#808080">running · 2 tools · 12.0s</span>
       <span style="color:#585858">│</span> <span style="color:#808080">shell go test ./parser/</span>
       <span style="color:#585858">└</span> <span style="color:#808080">read parser/parser.go</span>
-<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> [main-sub-1] shell: go test ./...                                          <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  go test*  (e edit)                                     <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this shell command?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━</span> <span style="color:#808080">◐ find why TestParseEmpty fails</span> <span style="color:#d7af5f">━━</span>
+<span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">go test ./...</span><span style="background:#262626">                                                               </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#d7af5f;background:#262626;font-weight:bold">Allow</span><span style="background:#262626">                                    </span><span style="color:#ff5f5f;background:#262626;font-weight:bold">Deny</span><span style="background:#262626">                                 </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">once</span><span style="background:#262626"></span><span style="background:#00005f">                            </span><span style="background:#262626">      </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  and stop the subagent            </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  always  </span><span style="color:#d7af5f;background:#262626">go test*</span><span style="background:#262626">                      </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  and tell it what to do instead   </span>
+<span style="background:#262626">                                            </span><span style="color:#808080;background:#262626">5</span><span style="background:#262626">  and let it try another way       </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  arrows choose · Enter confirm · e edit rule · Esc deny and stop</span><span style="background:#262626">               </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_view"><h2>Enter on a subagent line (or Ctrl+Right / Ctrl+Left) opens the child's own view: session ID, task, its calls, and what it returned. Each view keeps its own cursor and scroll position</h2>
 <p>Subagents · <code>internal/tui.(*Model).setFocus</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session:  main <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">◐ find why TestParseEmpty…</span><span style="background:#00005f"> </span>
+<pre class="term" style="width:80ch"> main   <span style="color:#d7af5f">◐</span> <span style="color:#5fafff;font-weight:bold">find why TestParseEmpty…</span>
+        <span style="color:#5fafff">━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
   <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Subagent session main-sub-1</span>
 
   <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">find why TestParseEmpty fails</span><span style="background:#303030">                                               </span>
@@ -2762,9 +2747,10 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                 ← back</pre></section>
-<section id="screen-s_strip"><h2>Session strip shows at the top once a child view exists or a subagent call in the main view is waiting: main chip, ◐ running and ○ waiting chips, a tile for the finished ones</h2>
+<section id="screen-s_strip"><h2>Tabs show at the top once a child view exists or a subagent call in the main view is waiting: main, ◐ running and ○ waiting subagents with what they do on a second line, one tab for the finished ones, and ! for a session with a prompt</h2>
 <p>Subagents · <code>internal/tui.(*Model).stripHeight</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ○ Write tests for the new… 
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#808080">○</span> <span style="color:#808080">Write tests for the new…</span>
+<span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">waiting</span>                 
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">○</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">subagent</span><span style="background:#00005f">  </span><span style="color:#808080;background:#00005f">Write tests for the new parser</span><span style="background:#00005f">  </span><span style="color:#808080;background:#00005f">waiting</span><span style="background:#00005f">                           </span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
@@ -2774,8 +2760,8 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_back"><h2>Left with empty input in a child view: back to the parent view (Esc only cancels)</h2>
 <p>Subagents · <code>internal/tui.(*Model).focusParent</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ find why TestParseEmpty… 
-<span style="color:#f5f543">! [main-sub-1] is running</span>
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#d7af5f">◐</span> find why TestParseEmpty…
+<span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">read parser.go</span>          
   <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">◐</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  find why TestParseEmpty fails  </span><span style="color:#808080;background:#00005f">running · 2 tools · 12.0s</span><span style="background:#00005f">          </span>
@@ -2789,7 +2775,8 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_steer"><h2>Typing in the running child's view steers the child (one message waits, shown as Pending)</h2>
 <p>Subagents · <code>internal/tui.(*Frontend).ChildSteerCh</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session:  main <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">◐ find why TestParseEmpty…</span><span style="background:#00005f"> </span>
+<pre class="term" style="width:80ch"> main   <span style="color:#d7af5f">◐</span> <span style="color:#5fafff;font-weight:bold">find why TestParseEmpty…</span>
+        <span style="color:#5fafff">━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
   <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Subagent session main-sub-1</span>
 
   <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">find why TestParseEmpty fails</span><span style="background:#303030">                                               </span>
@@ -2812,7 +2799,7 @@ Message pending: the model reads it after the current step
 <span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                 ← back</pre></section>
 <section id="screen-s_done"><h2>Done: last reply returned to the parent with a resume hint; a reply over 50,000 bytes is cut, with a note to resume for the rest</h2>
 <p>Subagents · <code>internal/agent.lastTextIn</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session:  main <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">Subagent sessions 1/1: find why TestParseEmpty fails</span><span style="background:#00005f"> </span>
+<pre class="term" style="width:80ch"> main   <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">✓ 1 of 1: find why TestParseEmpty fails</span><span style="background:#00005f"> </span>
   <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Subagent session main-sub-1</span>
 
   <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">find why TestParseEmpty fails</span><span style="background:#303030">                                               </span>
@@ -2835,7 +2822,8 @@ Session complete
 <span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                 ← back</pre></section>
 <section id="screen-s_parked"><h2>Child parked at a call that waits for approval: ○ parked. The parent parks on its subagent call, with the child's ID</h2>
 <p>Subagents · <code>internal/agent.ParkedError</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> Subagent sessions (1) 
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#d7af5f">○</span> Remove the old config f…
+<span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">waiting for you</span>         
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">○</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Remove the …  </span><span style="color:#808080;background:#00005f">parked · 3 tools · 2m10s · ctx 31% · waiting for you</span><span style="background:#00005f"></span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
