@@ -59,3 +59,41 @@ The final review found that the new prompts could hide something from the user. 
 | Tabs in a task, a long folder, a very long path | Fixed |
 
 Checked again with the rebuilt binary: an edit of a CRLF file (the diff matches the file afterwards), and a window of 5 rows (Enter does nothing). The E2E, headless and compaction tests ran before these fixes. The only code outside the TUI that changed since is the match in the `edit` tool, which moved to a function of its own without a change.
+
+## Full run after the cleanup (commit 4504172)
+
+All tests again, after the refactoring (`02e513d`) and the fixes for failing edits and the background menu in a low window (`4504172`). The binary was compared with `main` at `e5e9387`.
+
+| Area | `local-openai` | `local-direct-anthropic` |
+|---|---|---|
+| Unit tests (uncached), vet, lint v2.15.0 | Pass | |
+| CI on ubuntu, macos and windows, cross-build, checks | Pass | |
+| Build: 20,221,314 B, `main` 20,100,210 B, windows/amd64 21,031 KB, same dependencies | Pass | |
+| govulncheck, branch and `main` | Pass | |
+| E2E (12 tests, config model `Studio-General`) | Pass | Not run |
+| E2E web search (local SearXNG) | Pass on the second run, see below | Not run |
+| Headless: tool chain, subagent, JSONL with several turns | Pass | Pass |
+| Compaction | Pass, 9 summaries | Pass, 10 summaries |
+| TUI | Pass | Pass, for what was run |
+
+The web search test failed once: the first hit was a page that answers bots with HTTP 403. It then passed on the branch and on `main` (follow-up 98). Summary 7 of `local-openai` has a sentence where the model corrects itself, but its content is right.
+
+TUI checks with the real binary (tmux):
+
+| Check | Model | Result |
+|---|---|---|
+| Shell approval: `1`, `3`, Escape | local-openai | Pass, checked on disk |
+| Edit with 3 matches and no `replace_all` | local-openai | Pass: `3 matches: the edit will fail`, and the tool refused it |
+| Edit of a missing file | local-openai | Pass: `cannot read the file` |
+| Edit prompt at 120x5, Enter | local-openai | Pass: too low, no answer taken, the prompt comes back |
+| Command of 40 lines, `v`, PgDn | local-openai | Pass: the window goes to lines 27-40 |
+| sudo: rule greyed, password stage, hidden text, Esc back, 120x5 | local-openai | Pass. No password was sent |
+| Background menu at 120x6: `4`, Enter | local-openai | Pass: too low, nothing picked, the menu comes back |
+| Park, viewer, take-over with the parked call | local-openai | Pass |
+| Markdown and code colours | local-openai | Pass |
+| `/model` for the session only | both | Pass: the settings file did not change |
+| Two questions: pick one, pick any, review, send | local-direct-anthropic | Pass |
+| Two subagents: tabs, `!`, second line, `2 done`, `2 of 2: <task>` | local-direct-anthropic | Pass. The model ran them one after the other |
+| `/quit`, `--resume`, a question about an earlier turn | both | Pass: same session file |
+
+Not tested in this run: a right sudo password, a parked subagent (its mark is now yellow, seen only in `docs/design/flowchart.html`), and other terminals by eye (PT1 to PT5).

@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 98).
+Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 99).
 
 The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. The items fixed on branch fix/followup-tasks (#96) were removed on 2026-12-12; line numbers now refer to that branch after its last merge (c64b9fa plus the final fix wave). Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
 
@@ -77,6 +77,7 @@ ADR-032, `docs/CONTROL.md`. Items 89 to 92 were found in the reviews of branch f
 ## Testing gaps
 
 49. **The approval-prompt control-character warning was not tested manually.** Covered by unit tests only. Tried again on 2026-12-07: local-openai sends a JSON `\u001b` or a pasted U+202E as plain text (`\u001b`, `\u202e`), never as the character, and the editor could not take a raw ESC byte to test with. A pasted ESC now reaches the editor (only the ESC is dropped, `docs/MANUAL_TESTING.md` check W4), so this may be testable now. Needs a model that keeps the character, or a scripted server.
+98. **The web search E2E test depends on a public page.** `TestE2EWebSearchSearXNG` fetches the first hit. When that page answers bots with HTTP 403, the test fails although the search worked (seen once on 2026-12-24, then it passed on the branch and on `main`). Fix: try the next hits, and fail only when none can be fetched.
 
 94. **sudo with a password in control mode was not tested live on macOS.** It needs the user's own password. On Linux it was tested with sudo-rs and sudo 1.9.17p2 (`docs/reviews/2026-12-24-feat-headless-control-live-test.md`). To do: in a `--control` run on macOS ask for `sudo id -un`, answer with a wrong and then with the right `sudo_password`, and search stdout, the log and the session file for the password.
 
