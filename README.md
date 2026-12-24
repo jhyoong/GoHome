@@ -55,6 +55,17 @@ go build -ldflags "-X main.version=v0.5.0" -o bin/gohome ./gohome/cmd/gohome
 
 > **Windows note:** Do not use `-ldflags "-s -w"` (strip flags) when building for Windows. Stripped binaries score higher on antivirus heuristics.
 
+### Try it in Docker
+
+A test image has gohome and a small CPU-only model, so you can try gohome in a sandbox without a model of your own:
+
+```sh
+docker run -d --rm --name gohome-sandbox --memory 3g jhyoong/gohome-test-llm:v1.0.0-dev6
+docker exec -it gohome-sandbox gohome
+```
+
+See [docs/DOCKER.md](docs/DOCKER.md) for the setup, the live tests and how to build the image.
+
 ### Run
 
 ```sh
