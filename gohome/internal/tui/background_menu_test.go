@@ -538,3 +538,43 @@ func TestBackgroundMenu_Panel(t *testing.T) {
 		}
 	}
 }
+
+// A row that is not on the screen must not be picked.
+func TestBackgroundMenu_LowWindow(t *testing.T) {
+	for h := 3; h <= 12; h++ {
+		m, picked := menuModel(t, nil)
+		pressKey(m, ctrlZ)
+		m.Update(tea.WindowSizeMsg{Width: 80, Height: h})
+		out := viewText(m)
+		if !m.activeModal.(*BackgroundMenu).low {
+			for _, row := range []string{"1  Park", "4  Carry on, yolo", "5  Back to the session"} {
+				if rowWith(out, row) == "" {
+					t.Errorf("height %d: no row %q and no note:\n%s", h, row, out)
+				}
+			}
+			continue
+		}
+		if h >= 10 {
+			t.Errorf("height %d: too low already:\n%s", h, out)
+		}
+		if h >= 5 && rowWith(out, lowWindowText) == "" {
+			t.Errorf("height %d: the menu does not say that the window is too low:\n%s", h, out)
+		}
+		typeRunes(m, "14")
+		pressKey(m, tea.KeyPressMsg{Code: tea.KeyDown})
+		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		if len(*picked) > 0 || !m.backgroundMenuOpen() {
+			t.Fatalf("height %d: picked %v, menu open %v", h, *picked, m.backgroundMenuOpen())
+		}
+		m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+		if out := viewText(m); rowWith(out, " › 1  Park") == "" {
+			t.Errorf("height %d: the menu does not come back:\n%s", h, out)
+		}
+		m.Update(tea.WindowSizeMsg{Width: 80, Height: h})
+		m.View()
+		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEscape})
+		if m.backgroundMenuOpen() {
+			t.Errorf("height %d: Esc does not close the menu", h)
+		}
+	}
+}

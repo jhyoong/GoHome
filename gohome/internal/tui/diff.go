@@ -24,21 +24,24 @@ func buildDiffPreview(inputJSON string) string {
 	if err := json.Unmarshal([]byte(inputJSON), &inp); err != nil {
 		return ""
 	}
-	return editDiff(inp)
+	diff, _ := editDiff(inp)
+	return diff
 }
 
-// editDiff is the diff of an edit call. It is "" when the old text is not in
-// the file. The match is the one the edit tool makes.
-func editDiff(inp editDiffInput) string {
+// editDiff is the diff of an edit call, and how many times the old text is in
+// the file. The match is the one the edit tool makes. The diff is "" when there
+// is none. When the file cannot be read, the diff has only the two texts, and
+// the count is 0.
+func editDiff(inp editDiffInput) (diff string, matches int) {
 	if inp.Path == "" || inp.OldString == "" {
-		return ""
+		return "", 0
 	}
 	data, err := os.ReadFile(inp.Path)
 	if err != nil {
-		return generateEditDiff(inp.OldString, inp.OldString, inp.NewString)
+		return generateEditDiff(inp.OldString, inp.OldString, inp.NewString), 0
 	}
-	oldStr, newStr, _ := tools.MatchEdit(string(data), inp.OldString, inp.NewString)
-	return generateEditDiff(string(data), oldStr, newStr)
+	oldStr, newStr, matches := tools.MatchEdit(string(data), inp.OldString, inp.NewString)
+	return generateEditDiff(string(data), oldStr, newStr), matches
 }
 
 // shownLine makes a line of a file safe to show. Control characters stay

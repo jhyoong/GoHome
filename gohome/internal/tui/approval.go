@@ -235,7 +235,7 @@ const maxSummaryLines = 3
 // title line.
 func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, source, status string) string {
 	// Clear what the last frame found out about the prompt.
-	ap.scroll.max, ap.ruleScroll.max, ap.low = 0, 0, false
+	ap.scroll.max, ap.ruleScroll.max = 0, 0
 	p := ap.panel(width, source, status, false)
 	if maxHeight > 0 && p.height(false) > maxHeight {
 		// The rule gives way before the command.

@@ -83,6 +83,28 @@ func TestPreviewEditReplaceAll(t *testing.T) {
 	}
 }
 
+// The tool refuses these edits, so the prompt must not show a normal diff only.
+func TestPreviewEditThatWillFail(t *testing.T) {
+	twice := tempFile(t, "x\nx\n")
+	gone := filepath.Join(t.TempDir(), "gone")
+	for _, c := range []struct {
+		path string
+		all  bool
+		want string
+	}{
+		{twice, false, "2 matches: the edit will fail"},
+		{gone, false, "cannot read the file"},
+		{gone, true, "cannot read the file"},
+	} {
+		in := map[string]any{"path": c.path, "old_string": "x", "new_string": "y", "replace_all": c.all}
+		m := sizedModel(200, 24)
+		sendFileReq(t, m, "main", "edit", in)
+		if out := viewText(m); rowWith(out, c.path, c.want) == "" || rowWith(out, "1  - x") == "" || strings.Contains(out, "+1 -1") {
+			t.Errorf("replace_all %v: want the note %q and the diff:\n%s", c.all, c.want, out)
+		}
+	}
+}
+
 func TestPreviewEditNoMatch(t *testing.T) {
 	path := tempFile(t, "one\n")
 	m := sizedModel(80, 24)

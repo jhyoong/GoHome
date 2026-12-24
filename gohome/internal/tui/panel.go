@@ -104,9 +104,9 @@ type panel struct {
 	sections []panelSection
 	keys     []panelKey
 
-	// low is set when the window is too low for all that must be seen. The
-	// panel then says so, and the caller takes no answer. Without it, the end
-	// of the panel shows.
+	// low tells the caller whether the window is too low for all that must be
+	// seen. The panel then says so, and the caller takes no answer. Without
+	// it, the end of the panel shows.
 	low *bool
 }
 
@@ -155,6 +155,9 @@ func (p panel) render(width, maxHeight int) string {
 		if s.scroll != nil {
 			s.scroll.max = 0
 		}
+	}
+	if p.low != nil {
+		*p.low = false
 	}
 	blanks := maxHeight <= 0 || p.height(true) <= maxHeight
 	if !blanks {

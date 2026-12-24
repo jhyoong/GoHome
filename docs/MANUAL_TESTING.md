@@ -338,7 +338,7 @@ Session commands, with the `session_id` of the `ready` line:
 | PT1 | Ask for a shell command, an edit, a new file, a web page and (Linux or macOS) a sudo command. Look at each prompt. | Allow and Deny are side by side and the columns line up. The selected option has the `theme.selection` colour. The edit shows a diff, the new file its content. The title line reaches the right edge. | | |
 | PT2 | At an edit prompt with a long change press `v`, PgDn, PgUp, `v`. | The change scrolls, and the path, the options and the keys stay. | | |
 | PT3 | Make the window 60 columns wide, then 80 columns and 12 rows, with a prompt open. | One list of options at 60 columns. In the low window the change goes and `v shows the diff` stays. The options are always in view. | | |
-| PT3a | With a prompt open, make the window 5 rows high and press Enter. Then make it higher. | `The window is too low to show this prompt`. Enter does nothing. The prompt comes back. | | |
+| PT3a | With a prompt open, make the window 5 rows high and press Enter. Then make it higher. | `The window is too low to show this prompt`. Enter does nothing. The prompt comes back. The background menu (Ctrl+Z) does the same. | | |
 | PT4 | Ask for two subagents that each run a shell command that is not whitelisted. Stay in the main view, then open the first subagent. | The prompt names the task of the subagent. The tab of the one that waits has `!` and `needs approval`. | | |
 | PT5 | Wait until all subagents have finished, and open one with Enter. | The tabs go to one line: `2 done`, then `1 of 2: <task>`. | | |
 

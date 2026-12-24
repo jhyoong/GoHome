@@ -1078,9 +1078,9 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - **One panel** (`internal/tui/panel.go`) draws every prompt: a title line in the colour of its kind, sections, and a key line. Meaning never depends on the colour alone.
 - **The options** say what they do, with Allow and Deny side by side. Keys 1 to 5 are the same. Under 70 columns they are one list.
 - **A rule for Allow always is never cut.** When it does not fit beside its option, the options become one list, and a very long rule gets its own part that scrolls. The user must see what is saved.
-- **Edit and write prompts show the change.** An edit with `replace_all` says "every match", because the diff shows only the first place. When the old text is not in the file, the prompt says so.
+- **Edit and write prompts show the change.** An edit with `replace_all` says "every match", because the diff shows only the first place. When the old text is not in the file, or the edit will fail because the text is there more than once or the file cannot be read, the prompt says so.
 - **A prompt hides nothing without saying so.** Control characters in a change show as text, such as `\x1b`, with a warning. Removing them could hide the lines after them. Long lines are marked as cut, and `v` shows them wrapped. The preview finds the file and the match the same way as the tool (`tools.MatchEdit`, the shell folder of the session).
-- **A low window** gives up the blank lines first, then the rule and the change, then text, then the title. The start of the command and the options stay. When even they do not fit, the prompt says that the window is too low, and takes no answer but Esc and Ctrl+C.
+- **A low window** gives up the blank lines first, then the rule and the change, then text, then the title. The start of the command and the options stay. When even they do not fit, the prompt says that the window is too low, and takes no answer but Esc and Ctrl+C. The background menu does the same.
 - **Tabs** have a second line while a subagent is active, and `!` on each session with a prompt that is not on the screen. The lines "is running" and "more prompt(s) queued" are gone, because the tabs and the title show this. The context warning is no longer hidden behind them.
 
 ### Consequences

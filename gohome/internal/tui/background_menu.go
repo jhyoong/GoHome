@@ -33,6 +33,7 @@ type BackgroundMenu struct {
 	selected int
 	denyOff  bool // yolo or auto is on
 	maxH     int  // most lines to use; 0 means no limit
+	low      bool // the last frame had no room for the rows: only Esc works
 	onPick   func(BackgroundPolicy) tea.Cmd
 	onClose  func()
 }
@@ -62,13 +63,18 @@ func (b *BackgroundMenu) Render(width int) []string {
 			textSection(tlTheme.Hint, width, "gohome keeps running here. The shell prompt does not come back."),
 		},
 		keys: []panelKey{{"↑↓ choose", 2}, {"Enter confirm", 1}, {"Esc back to the session", 0}},
+		low:  &b.low,
 	}
 	return []string{p.render(width, b.maxH)}
 }
 
 // HandleInput implements Interactive.
 func (b *BackgroundMenu) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
-	switch key := msg.String(); key {
+	key := msg.String()
+	if b.low && key != "esc" {
+		return nil // the user cannot see what to pick
+	}
+	switch key {
 	case "up":
 		b.move(-1)
 	case "down":

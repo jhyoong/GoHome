@@ -61,14 +61,20 @@ func newCallPreview(tool string, input json.RawMessage, dir string) *callPreview
 		}
 		in.Path = tools.ResolveIn(dir, in.Path)
 		p := &callPreview{short: "v shows the diff", controls: hasControls(in.NewString)}
-		diff := editDiff(in.editDiffInput)
+		diff, matches := editDiff(in.editDiffInput)
 		if diff == "" {
 			p.empty = noMatchText
 			return p
 		}
-		p.note = diffCountText(diff)
-		if in.ReplaceAll {
-			p.note += tlTheme.Hint.Render(" · ") + tlTheme.Notice.Render("every match")
+		switch {
+		case matches == 0:
+			p.note = tlTheme.Notice.Render("cannot read the file")
+		case matches > 1 && !in.ReplaceAll:
+			p.note = tlTheme.Notice.Render(fmt.Sprintf("%d matches: the edit will fail", matches))
+		case in.ReplaceAll:
+			p.note = diffCountText(diff) + tlTheme.Hint.Render(" · ") + tlTheme.Notice.Render("every match")
+		default:
+			p.note = diffCountText(diff)
 		}
 		for _, l := range strings.Split(diff, "\n") {
 			p.addRow(diffLineMarker(l), l)
