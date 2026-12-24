@@ -561,7 +561,7 @@ func (w *ptyWorld) watch(t *testing.T) (run, viewer *ptyProc) {
 	run = w.startRun(t)
 	run.detach(t)
 	viewer = w.start(t, "--resume")
-	viewer.waitText(t, "Watching a background run · running")
+	viewer.waitText(t, "running ━━")
 	return run, viewer
 }
 
@@ -927,7 +927,7 @@ func TestPTY(t *testing.T) {
 		run.crash()
 		run.waitBackground(t, "park")
 		viewer = w.start(t, "--resume")
-		viewer.waitText(t, "Watching a background run · running")
+		viewer.waitText(t, "running ━━")
 		return run, viewer
 	}
 
@@ -957,7 +957,7 @@ func TestPTY(t *testing.T) {
 		w := newPTYWorld(t)
 		run, viewer := w.watch(t)
 		viewer.tty.write(t, "s")
-		viewer.waitText(t, "[1] Stop the run")
+		viewer.waitText(t, "Stop the background run?")
 		viewer.tty.write(t, "1")
 		run.waitExit(t)
 		if text := readText(t, w.session(t).Path); !strings.Contains(text, "[Cancelled by the user]") {
@@ -974,9 +974,9 @@ func TestPTY(t *testing.T) {
 		run.detach(t)
 		before := w.files(t)
 		viewer := w.start(t, "--resume")
-		viewer.waitText(t, "Watching a background run · running")
+		viewer.waitText(t, "running ━━")
 		viewer.tty.write(t, "q")
-		viewer.waitText(t, "[1] Quit the viewer")
+		viewer.waitText(t, "Quit the viewer?")
 		viewer.tty.write(t, "1")
 		viewer.waitExit(t)
 		if msg := "The run goes on in the background. Watch it again with: gohome --session " + w.session(t).ID + "\n"; !strings.HasSuffix(viewer.tty.text(), msg) {
@@ -1032,7 +1032,7 @@ func TestPTY(t *testing.T) {
 				args = append(args, c.flag)
 			}
 			p := w.start(t, args...)
-			p.waitText(t, "Watching a background run · running")
+			p.waitText(t, "running ━━")
 			time.Sleep(300 * time.Millisecond)
 			if out := p.tty.text(); strings.Contains(out, c.want) {
 				t.Errorf("%s is shown in the viewer:\n%s", c.want, out)
@@ -1070,7 +1070,7 @@ func TestPTY(t *testing.T) {
 		w := newPTYWorld(t)
 		run, viewer := w.watch(t)
 		viewer.tty.write(t, "s")
-		viewer.waitText(t, "[1] Stop the run")
+		viewer.waitText(t, "Stop the background run?")
 		if err := run.cmd.Process.Kill(); err != nil {
 			t.Fatal(err)
 		}

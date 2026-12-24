@@ -946,6 +946,9 @@ func (m *Model) renderInputRegion(promptHeight int) string {
 		return m.activeQuestion.render(m.winW, promptHeight,
 			m.promptSource(m.activeQuestion.req.SessionID), m.promptStatus())
 	}
+	if bm, ok := m.activeModal.(*BackgroundMenu); ok {
+		bm.maxH = promptHeight
+	}
 	if m.activeModal != nil {
 		return strings.Join(m.activeModal.Render(m.winW), "\n")
 	}

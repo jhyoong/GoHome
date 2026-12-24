@@ -95,7 +95,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 
 		// Viewer of a background run.
 		{ID: "vw_watch", Area: "startup", Label: "Viewer: show the session read-only, with a panel in place of the editor. An open call or a subagent without an end shows as running. No run starts and a parked call is not asked about", Anchor: "internal/tui.(*Model).StartViewer", Covers: []string{"viewer-state:running"},
-			Screen: &fcScreen{Marker: "s: stop the run", Build: fcViewer(tui.ViewerRunning, "")}},
+			Screen: &fcScreen{Marker: "s stop the run", Build: fcViewer(tui.ViewerRunning, "")}},
 		{ID: "vw_poll", Area: "startup", Label: "Viewer poll, 1 s after the last answer: read the lock, then the files. When the files or the lock changed, load all views again and keep the focus, scroll position and expanded entries. While the run goes on, an error is shown in the panel and polling goes on", Anchor: "cmd/gohome.(*runWatch).status"},
 		{ID: "vw_parked", Area: "startup", Label: "Run parked: the panel shows the call that waits for approval", Anchor: "internal/tui.(*Model).renderViewer", Covers: []string{"viewer-state:parked"},
 			Screen: &fcScreen{Marker: "Waiting for you: shell: rm -rf build/", Build: fcViewer(tui.ViewerParked, "")}},
@@ -186,11 +186,11 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "> /frob", Build: slashScreen("/frob", nil)}},
 		{ID: "vw_keys", Area: "user_input", Label: "Viewer keys: scrolling, the cursor, subagent views, Enter to expand, Ctrl+H, s and q. All other keys and pastes do nothing", Anchor: "internal/tui.(*Model).handleViewerKey"},
 		{ID: "vw_stop", Area: "user_input", Label: "Viewer, s while the run is running: ask, then stop the background run: read the lock again and send SIGINT to its pid, only when it is a live background lock", Anchor: "cmd/gohome.(*runWatch).stop",
-			Screen: &fcScreen{Marker: "[1] Stop the run", Build: fcViewer(tui.ViewerRunning, "s")}},
+			Screen: &fcScreen{Marker: "1  Stop the run", Build: fcViewer(tui.ViewerRunning, "s")}},
 		{ID: "vw_stopping", Area: "user_input", Label: "Stop sent: stopping, until a poll says parked, finished or lost. If the stop fails, the panel shows the error and the polled state", Anchor: "internal/tui.(*viewer).state", Covers: []string{"viewer-state:stopping"},
-			Screen: &fcScreen{Marker: "·  stopping", Build: fcViewer(tui.ViewerRunning, "s1")}},
+			Screen: &fcScreen{Marker: "━ stopping ━━", Build: fcViewer(tui.ViewerRunning, "s1")}},
 		{ID: "vw_quit", Area: "user_input", Label: "Viewer, q or Ctrl+C: ask, then quit without a take-over; the run goes on. A second Ctrl+C quits at once", Anchor: "internal/tui.(*Model).renderViewerConfirm",
-			Screen: &fcScreen{Marker: "[1] Quit the viewer", Build: fcViewer(tui.ViewerRunning, "q")}},
+			Screen: &fcScreen{Marker: "1  Quit the viewer", Build: fcViewer(tui.ViewerRunning, "q")}},
 
 		// Session state.
 		{ID: "ss_lock", Area: "session_state", Label: "/resume: take the lock of the chosen session before it is loaded; refused with a message when another process holds it, or when it is the active session", Anchor: "cmd/gohome.resumeSession"},

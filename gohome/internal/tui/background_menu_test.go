@@ -503,3 +503,38 @@ func TestBackgroundMenu_HeldRequestEnds(t *testing.T) {
 		}
 	})
 }
+
+func TestBackgroundMenu_Panel(t *testing.T) {
+	m, _ := menuModel(t, nil)
+	pressKey(m, ctrlZ)
+	out := plainFrame(m)
+	for _, row := range [][]string{
+		{"━━ Send this session to the background ━"},
+		{"  When a tool call needs your approval:"},
+		{" › 1  Park             stop and wait for me to resume"},
+		{"   2  Carry on, deny   refuse it, the model tries another way"},
+		{"   3  Carry on, auto   the classifier decides, else refuse"},
+		{"   4  Carry on, yolo   allow everything"},
+		{"   5  Back to the session"},
+		{"  gohome keeps running here. The shell prompt does not come back."},
+		{"  ↑↓ choose · Enter confirm · Esc back to the session"},
+	} {
+		if rowWith(out, row...) == "" {
+			t.Errorf("no row %q:\n%s", row, out)
+		}
+	}
+	for _, w := range []int{24, 44, 80} {
+		for h := 9; h <= 24; h++ {
+			m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+			lines := strings.Split(plainFrame(m), "\n")
+			if len(lines) > h {
+				t.Errorf("%dx%d: %d lines", w, h, len(lines))
+			}
+			for _, l := range lines {
+				if VisualWidth(l) > w {
+					t.Errorf("%dx%d: line too wide: %q", w, h, l)
+				}
+			}
+		}
+	}
+}

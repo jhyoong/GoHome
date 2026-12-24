@@ -10,10 +10,6 @@ import (
 
 const ownAnswerLabel = "Type your own answer"
 
-// minDescWidth is the narrowest description column. Below it, a description
-// goes on its own lines under the option.
-const minDescWidth = 20
-
 // questionText makes text from the model safe to show.
 func questionText(s string) string {
 	s, _ = showControls(s)
@@ -93,24 +89,6 @@ func (q *questionPrompt) titleTabs(p *panel, width int) {
 	p.title = open
 }
 
-// optionLines is the lead, the text and the selection band of the lines of one
-// row. The lead is drawn on the first line only.
-func optionLines(selected bool, lead string, leadW int, text []string, width int) []string {
-	indent := strings.Repeat(" ", leadW)
-	out := make([]string, len(text))
-	for i, l := range text {
-		if i == 0 {
-			out[i] = lead + l
-		} else {
-			out[i] = indent + l
-		}
-		if selected {
-			out[i] = fillBackground(TruncateText(out[i], width), width, tlTheme.SelectionBand)
-		}
-	}
-	return out
-}
-
 // renderRows draws the option rows and the row for the own answer. from and
 // to are the lines of the marked row.
 func (t *questionTab) renderRows(width int) (lines []string, from, to int) {
@@ -144,25 +122,7 @@ func (t *questionTab) renderRows(width int) (lines []string, from, to int) {
 		case i == len(labels):
 			row = []string{tlTheme.Hint.Render(TruncateText(ownAnswerLabel, rowW))}
 		default:
-			desc := questionText(t.q.Options[i].Description)
-			if descW := rowW - labelW; desc == "" || descW < minDescWidth {
-				for _, l := range WrapText(labels[i], rowW) {
-					row = append(row, label.Render(l))
-				}
-				if desc != "" {
-					for _, l := range WrapText(desc, rowW) {
-						row = append(row, tlTheme.Hint.Render(l))
-					}
-				}
-			} else {
-				for j, l := range WrapText(desc, descW) {
-					name := ""
-					if j == 0 {
-						name = labels[i]
-					}
-					row = append(row, label.Render(name)+strings.Repeat(" ", labelW-VisualWidth(name))+tlTheme.Hint.Render(l))
-				}
-			}
+			row = choiceText(labels[i], questionText(t.q.Options[i].Description), labelW, rowW, label, tlTheme.Hint)
 		}
 		if selected {
 			from, to = len(lines), len(lines)+len(row)

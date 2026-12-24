@@ -4,13 +4,11 @@
 
 [m[1m›[m[m [m●[m[m [1mshell[m[m [mrm -rf build/[m[m                 [m
 [m    [m└[m[m [mrunning[m[m                           [m
-╭────────────────────────────────────╮
-│ Watching a background run          │
-│ running                            │
-│ Last activity 12s ago · pid 48213  │
-│ policy: park                       │
-│ You can type when it parks or      │
-│ finishes.                          │
-│ s: stop the run  q: quit           │
-╰────────────────────────────────────╯
+[m━━[m [1mBackground run[m [m━━━━━━━━━━━[m [m[mrunning[m[m [m━━[m
+[m  Last activity 12s ago · pid 48213     [m
+[m  policy: park                          [m
+[m  [mYou can type when it parks or[m[m         [m
+[m  [mfinishes.[m[m                             [m
+[m                                        [m
+[m[m  s stop the run · q quit[m[m               [m
 [m20261206… · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

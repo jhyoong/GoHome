@@ -4,10 +4,9 @@
 
 [m[1m›[m[m [m●[m[m [1mshell[m[m [mrm -rf build/[m[m                                                         [m
 [m    [m└[m[m [mskipped: no result recorded[m[m                                               [m
-╭────────────────────────────────────────────────────────────────────────────╮
-│ Watching a background run  ·  lost                                         │
-│ Last activity 12s ago · pid 48213 · policy: park                           │
-│ The background process ended without a clean stop. Resuming from the       │
-│ session file.                                                              │
-╰────────────────────────────────────────────────────────────────────────────╯
+[m━━[m [1mWatching a background run[m [m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[m [m[mlost[m[m [m━━[m
+[m  Last activity 12s ago · pid 48213 · policy: park                              [m
+[m  The background process ended without a clean stop.                            [m
+[m                                                                                [m
+[m[m  Resuming from the session file...[m[m                                             [m
 [m20261206-095500-a1b2 · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

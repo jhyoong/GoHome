@@ -3,7 +3,6 @@ package tui
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -334,10 +333,6 @@ func (m *Model) confirmViewer() tea.Cmd {
 	return func() tea.Msg { return viewerStopMsg{v.cb.Stop()} }
 }
 
-// viewerPanelStyle is the box of the viewer panel. The confirmation uses the
-// approval box instead.
-var viewerPanelStyle = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1)
-
 const viewerTypeHint = "You can type when it parks or finishes."
 
 // renderViewer renders the panel or the open confirmation, in place of the
@@ -347,8 +342,9 @@ func (m *Model) renderViewer() string {
 		return m.renderViewerConfirm()
 	}
 	v := m.viewer
-	w := approvalBoxWidth(m.winW) - 2
+	w := panelTextWidth(m.winW)
 	state := v.state()
+	plain := lipgloss.NewStyle()
 
 	activity := []string{"Last activity " + activityAge(m.now(), v.status.LastActivity) + " ago"}
 	if v.status.PID > 0 {
@@ -357,74 +353,91 @@ func (m *Model) renderViewer() string {
 	if v.status.Policy != "" {
 		activity = append(activity, cutLine("policy: "+v.status.Policy, w))
 	}
-	info := []string{joinParts(w, " · ", activity...)}
-	var last []string
+	info := []panelSection{textSection(plain, m.winW, joinParts(w, " · ", activity...))}
+	var keys []panelKey
+	stateStyle := tlTheme.PendingMarker
 	switch state {
-	case ViewerRunning:
-		last = []string{joinParts(w, "  ", viewerTypeHint, "s: stop the run", "q: quit")}
-	case ViewerStopping:
-		last = []string{joinParts(w, "  ", viewerTypeHint, "q: quit")}
+	case ViewerRunning, ViewerStopping:
+		hint := textSection(tlTheme.Hint, m.winW, viewerTypeHint)
+		hint.tight = true
+		info = append(info, hint)
+		if state == ViewerRunning {
+			keys = append(keys, panelKey{"s stop the run", 0})
+		}
+		keys = append(keys, panelKey{"q quit", 0})
 	case ViewerParked:
-		info = nil
-		last = []string{cutLine("Waiting for you: "+v.status.ParkedCall, w), "Taking over..."}
+		info = []panelSection{{lines: []string{panelIndent + cutLine("Waiting for you: "+v.status.ParkedCall, w)}}}
+		keys = []panelKey{{"Taking over...", 0}}
 	case ViewerFinished:
-		last = []string{"The run finished. Taking over..."}
+		stateStyle = tlTheme.OKMarker
+		info = append(info, textSection(plain, m.winW, "The run finished."))
+		info[1].tight = true
+		keys = []panelKey{{"Taking over...", 0}}
 	case ViewerLost:
-		last = []string{"The background process ended without a clean stop. Resuming from the session file."}
+		stateStyle = tlTheme.ErrMarker
+		info = append(info, textSection(plain, m.winW, "The background process ended without a clean stop."))
+		info[1].tight = true
+		keys = []panelKey{{"Resuming from the session file...", 0}}
 	}
-	if v.stopErr != nil {
-		info = append(info, cutLine("Stop failed: "+v.stopErr.Error(), w))
+	fault := func(text string, err error) {
+		if err != nil {
+			info = append(info, panelSection{tight: true, lines: []string{panelIndent + tlTheme.ErrText.Render(cutLine(text+err.Error(), w))}})
+		}
 	}
-	if v.pollErr != nil {
-		info = append(info, cutLine("Cannot read the session: "+v.pollErr.Error(), w))
+	fault("Stop failed: ", v.stopErr)
+	fault("Cannot read the session: ", v.pollErr)
+
+	// The state matters more than the words before it.
+	title := ""
+	for _, t := range []string{"Watching a background run", "Background run"} {
+		if VisualWidth(t)+VisualWidth(string(state))+panelTitleFrame <= m.winW {
+			title = t
+			break
+		}
 	}
-	title := joinParts(w, "  ·  ", "Watching a background run", string(state))
-	return m.viewerBox(viewerPanelStyle, title, info, last)
+	if title == "" {
+		return m.viewerPanel(string(state), "", info, keys)
+	}
+	return m.viewerPanel(title, stateStyle.Render(string(state)), info, keys)
 }
 
 func (m *Model) renderViewerConfirm() string {
 	v := m.viewer
 	title, yes := "Stop the background run?", "Stop the run"
-	info := []string{"The run is cancelled. You can type when it has stopped."}
+	info := "The run is cancelled. You can type when it has stopped."
 	if v.confirm.quit {
 		title, yes = "Quit the viewer?", "Quit the viewer"
-		info = []string{"The run goes on in the background. Watch it again with:", "gohome --session " + oneLine(m.mainID)}
+		info = "The run goes on in the background. Watch it again with:"
 	}
 	switch v.state() {
 	case ViewerRunning:
 	case ViewerStopping:
-		info[0] = "The run is stopping. Open the session again with:"
+		info = "The run is stopping. Open the session again with:"
 	default:
-		info[0] = "The run has parked or ended."
+		info = "The run has parked or ended."
 		if v.confirm.quit {
-			info[0] += " Open the session again with:"
+			info += " Open the session again with:"
 		}
 	}
-	rows := []string{"  [1] " + yes, "  [2] Keep watching"}
-	rows[v.confirm.selected] = ">" + rows[v.confirm.selected][1:]
-	return m.viewerBox(approvalBoxStyle, title, info, append(rows, "Esc: keep watching | arrows to navigate"))
+	sections := []panelSection{textSection(lipgloss.NewStyle(), m.winW, info)}
+	if v.confirm.quit {
+		command := textSection(tlTheme.ToolName, m.winW, "gohome --session "+oneLine(m.mainID))
+		command.tight = true
+		sections = append(sections, command)
+	}
+	sections = append(sections, choiceSection([]choice{{label: yes}, {label: "Keep watching"}}, v.confirm.selected, m.winW))
+	return m.viewerPanel(title, "", sections, []panelKey{{"↑↓ choose", 2}, {"Enter confirm", 1}, {"Esc keep watching", 0}})
 }
 
-// viewerBox renders a box with a title, info and last lines, wrapped to the
-// window. When the window is too low for all of it, info gives up lines first.
-func (m *Model) viewerBox(style lipgloss.Style, title string, info, last []string) string {
-	boxW := approvalBoxWidth(m.winW)
-	wrap := func(texts []string) (lines []string) {
-		for _, t := range texts {
-			lines = append(lines, wrapKeepIndent(t, boxW-2)...)
-		}
-		return lines
-	}
-	head, mid, tail := wrap([]string{title}), wrap(info), wrap(last)
-
-	room := m.overlayHeight() - style.GetVerticalBorderSize()
+// viewerPanel draws the panel of the viewer. When the window is too low for
+// all of it, the information goes first.
+func (m *Model) viewerPanel(title, status string, sections []panelSection, keys []panelKey) string {
+	room := m.overlayHeight()
 	if m.statusMsg != "" {
 		room--
 	}
-	mid = mid[:min(len(mid), max(room-len(head)-len(tail), 0))]
-	lines := slices.Concat(head, mid, tail)
-	lines = lines[:min(len(lines), max(room, 1))]
-	return style.Width(boxW + style.GetHorizontalBorderSize()).Render(strings.Join(lines, "\n"))
+	p := panel{kind: panelInfo, title: title, status: status, sections: sections, keys: keys}
+	return p.render(m.winW, max(room, 1))
 }
 
 // CallSummary describes a tool call for ViewerStatus.ParkedCall, for example

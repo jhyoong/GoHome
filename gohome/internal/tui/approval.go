@@ -221,11 +221,6 @@ func inputStyles() textinput.Styles {
 	return s
 }
 
-var approvalBoxStyle = lipgloss.NewStyle().
-	Border(lipgloss.RoundedBorder()).
-	Padding(0, 1).
-	BorderForeground(lipgloss.Color("3"))
-
 // maxSummaryLines is how much of a call shows before v expands it.
 const maxSummaryLines = 3
 
@@ -383,12 +378,6 @@ func wrapStyled(text string, width int, st lipgloss.Style) []string {
 		lines[i] = panelIndent + st.Render(l)
 	}
 	return lines
-}
-
-// approvalBoxWidth is the width of the approval and sudo boxes, without the
-// border.
-func approvalBoxWidth(width int) int {
-	return max(width-4, 20)
 }
 
 // Labels for the auto mode line on the approval prompt.
