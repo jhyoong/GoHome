@@ -732,12 +732,12 @@ func TestSudoPasswordOnly_TabExpandsFullCommand(t *testing.T) {
 	cmd := "git status;\nsudo chown nobody /etc/passwd\necho one\necho two\necho three"
 	sendPasswordOnlyReq(m, "main", cmd)
 
-	collapsed := StripAnsi(renderSudoDialog(m.activeApproval, 80, 0, "", ""))
+	collapsed := StripAnsi(renderApprovalOverlay(m.activeApproval, 80, 0, "", ""))
 	if strings.Contains(collapsed, "echo three") {
 		t.Fatal("collapsed dialog should cap the command")
 	}
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyTab})
-	expanded := StripAnsi(renderSudoDialog(m.activeApproval, 80, 0, "", ""))
+	expanded := StripAnsi(renderApprovalOverlay(m.activeApproval, 80, 0, "", ""))
 	if !strings.Contains(expanded, "echo three") {
 		t.Errorf("expanded dialog should show every line:\n%s", expanded)
 	}

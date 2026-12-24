@@ -55,19 +55,22 @@ func ellipsizeMiddle(s string, width int) string {
 	return head + "…" + tail
 }
 
-// ellipsize cuts s to width columns. A cut text ends in an ellipsis.
+// ellipsize cuts s to width columns. A cut text ends in an ellipsis. It reads
+// no more of s than it shows, because a line of a file can be very long.
 func ellipsize(s string, width int) string {
-	if VisualWidth(s) <= width {
+	head, rest := takeWidth(s, width)
+	if rest == "" {
 		return s
 	}
-	return TruncateText(s, width-1) + "…"
+	next, _ := takeGrapheme(rest)
+	return TruncateText(head+next, width-1) + "…"
 }
 
 // stripHeight is the number of lines of tabs: 0 until a subagent session
 // exists or the main timeline has a subagent call waiting to start, 2 while a
 // subagent is active and the window is large enough, and 1 otherwise.
 func (m *Model) stripHeight() int {
-	waiting := m.hasWaitingSubagent()
+	waiting := len(m.waitingCalls()) > 0
 	switch {
 	case len(m.order) <= 1 && !waiting:
 		return 0
@@ -109,8 +112,6 @@ func (m *Model) waitingCalls() []*TimelineEntry {
 	return out
 }
 
-func (m *Model) hasWaitingSubagent() bool { return len(m.waitingCalls()) > 0 }
-
 // childStripState returns the state of child session id, taken from the
 // latest parent entry that links it.
 func (m *Model) childStripState(id string) subagentState {
@@ -149,7 +150,7 @@ func (m *Model) childChipLabel(id string, width int) string {
 
 // tabItem is one tab of the strip. Texts are safe to show and on one line.
 type tabItem struct {
-	mark     string // "" for main
+	state    subagentState // "" for main
 	style    lipgloss.Style
 	prefix   string // before the label, never cut: "2 of 3: "
 	label    string
@@ -200,11 +201,6 @@ func (m *Model) lastToolCall(id string) string {
 	return "starting"
 }
 
-func firstLine(s string) string {
-	s, _, _ = strings.Cut(sanitizeText(s), "\n")
-	return strings.TrimSpace(expandTabs(s))
-}
-
 // stripTabs lists the tabs: main, the active subagents, the calls that wait to
 // start, and one tab for the finished subagents.
 func (m *Model) stripTabs() []tabItem {
@@ -226,7 +222,7 @@ func (m *Model) stripTabs() []tabItem {
 			continue
 		}
 		st := m.childStripState(id)
-		t := tabItem{mark: subagentMarks[st], style: plain, label: firstLine(m.childChipLabel(id, tileLabelWidth))}
+		t := tabItem{state: st, style: plain, label: m.childChipLabel(id, tileLabelWidth)}
 		switch st {
 		case stateRunning:
 			t.activity = m.lastToolCall(id)
@@ -242,25 +238,25 @@ func (m *Model) stripTabs() []tabItem {
 		tabs = append(tabs, tab(id, t))
 	}
 	for _, e := range m.waitingCalls() {
-		tabs = append(tabs, tabItem{mark: subagentMarks[stateWaiting], style: tlTheme.Hint,
+		tabs = append(tabs, tabItem{state: stateWaiting, style: tlTheme.Hint,
 			label: cutLabel(subagentCallTask(e), tileLabelWidth), activity: "waiting"})
 	}
 	if len(finished) == 0 {
 		return tabs
 	}
 
-	tile := tabItem{mark: subagentMarks[stateDone], style: tlTheme.Hint, tile: true, label: fmt.Sprintf("%d done", len(finished)-failed)}
+	tile := tabItem{state: stateDone, style: tlTheme.Hint, tile: true, label: fmt.Sprintf("%d done", len(finished)-failed)}
 	if failed > 0 {
-		tile.mark = subagentMarks[stateFailed]
+		tile.state = stateFailed
 		if tile.label += fmt.Sprintf(", %d failed", failed); failed == len(finished) {
 			tile.label = fmt.Sprintf("%d failed", failed)
 		}
 	}
 	if i := slices.Index(finished, m.focused); i >= 0 {
 		tile.open = true
-		tile.mark = subagentMarks[m.childStripState(m.focused)]
+		tile.state = m.childStripState(m.focused)
 		tile.prefix = fmt.Sprintf("%d of %d: ", i+1, len(finished))
-		tile.label = firstLine(m.childChipLabel(m.focused, tileLabelWidth))
+		tile.label = m.childChipLabel(m.focused, tileLabelWidth)
 	}
 	return append(tabs, tile)
 }
@@ -278,27 +274,19 @@ func (t tabItem) render(labelW int, twoLines bool) (top, below string) {
 	}
 	label := t.prefix + ellipsize(t.label, labelW)
 	lead, leadW := " ", 1
-	markStyle := tlTheme.PendingMarker
-	switch t.mark {
-	case subagentMarks[stateDone]:
-		markStyle = tlTheme.OKMarker
-	case subagentMarks[stateFailed]:
-		markStyle = tlTheme.ErrMarker
-	case subagentMarks[stateWaiting], subagentMarks[stateStopped]:
-		markStyle = tlTheme.Hint
-	}
+	mark := subagentMarks[t.state]
 	style := t.style
 	switch {
 	case t.needsYou:
 		lead, leadW = tlTheme.TabBadge.Render(" ! ")+" ", 4
 		style = tlTheme.PanelApproval.Bold(true)
 	case t.open && !twoLines:
-		if t.mark != "" {
-			label = t.mark + " " + label
+		if mark != "" {
+			label = mark + " " + label
 		}
 		return chipFocused().Render(label), ""
-	case t.mark != "":
-		lead, leadW = markStyle.Render(t.mark)+" ", 2
+	case mark != "":
+		lead, leadW = subagentMarkStyle(t.state).Render(mark)+" ", 2
 	}
 	if t.open {
 		style = tlTheme.SelectionMarker
@@ -309,7 +297,7 @@ func (t tabItem) render(labelW int, twoLines bool) (top, below string) {
 	case !twoLines:
 	case t.open:
 		w := VisualWidth(top)
-		if t.mark == "" && !t.needsYou {
+		if mark == "" && !t.needsYou {
 			w++ // as much room on the right as on the left
 		}
 		below = tlTheme.SelectionMarker.Bold(false).Render(strings.Repeat("━", w))
@@ -355,28 +343,21 @@ func renderTabs(tabs []tabItem, width int, twoLines bool) []string {
 		labelW--
 		cells, total = draw(tabs)
 	}
-	folded := 0
-	foldNeedsYou := false
-	for total > width {
-		i := foldIndex(tabs, folded > 0)
+	// The count goes where the folded tabs were: before the finished ones.
+	live, tile := slices.Clone(tabs), []tabItem(nil)
+	if n := len(live) - 1; n >= 0 && live[n].tile {
+		live, tile = live[:n], []tabItem{live[n]}
+	}
+	more := tabItem{style: tlTheme.Hint}
+	for folded := 1; total > width; folded++ {
+		i := foldIndex(live)
 		if i < 0 {
 			break
 		}
-		foldNeedsYou = foldNeedsYou || tabs[i].needsYou
-		folded++
-		tabs = slices.Delete(slices.Clone(tabs), i, i+1)
-		more := tabItem{style: tlTheme.Hint, label: fmt.Sprintf("+%d more", folded), needsYou: foldNeedsYou}
-		// The count goes where the folded tabs were: before the finished ones.
-		at := len(tabs)
-		if at > 0 && tabs[at-1].tile {
-			at--
-		}
-		if folded > 1 {
-			tabs[at-1] = more
-		} else {
-			tabs = slices.Insert(tabs, at, more)
-		}
-		cells, total = draw(tabs)
+		more.needsYou = more.needsYou || live[i].needsYou
+		more.label = fmt.Sprintf("+%d more", folded)
+		live = slices.Delete(live, i, i+1)
+		cells, total = draw(slices.Concat(live, []tabItem{more}, tile))
 	}
 
 	var top, below strings.Builder
@@ -396,19 +377,11 @@ func renderTabs(tabs []tabItem, width int, twoLines bool) []string {
 }
 
 // foldIndex picks the next tab to fold: the last one that is not open and does
-// not need the user, else the last one that is not open. main, the finished
-// ones and the count of folded tabs (hasMore) stay. It returns -1 when there
-// is none.
-func foldIndex(tabs []tabItem, hasMore bool) int {
-	last := len(tabs) - 1
-	if last >= 0 && tabs[last].tile {
-		last--
-	}
-	if hasMore {
-		last--
-	}
+// not need the user, else the last one that is not open. main stays. It
+// returns -1 when there is none.
+func foldIndex(tabs []tabItem) int {
 	for _, needsYou := range []bool{false, true} {
-		for i := last; i > 0; i-- {
+		for i := len(tabs) - 1; i > 0; i-- {
 			if !tabs[i].open && tabs[i].needsYou == needsYou {
 				return i
 			}

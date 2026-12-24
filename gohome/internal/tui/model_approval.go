@@ -165,23 +165,8 @@ func (m *Model) chooseApprovalOption(i int) tea.Cmd {
 // room on PgUp/PgDown: the expanded summary, or else a long rule. It reports
 // whether the key was handled.
 func (m *Model) scrollApprovalSummary(msg tea.KeyPressMsg) bool {
-	key := msg.String()
-	if key != "pgup" && key != "pgdown" {
-		return false
-	}
-	ap := m.activeApproval
-	for _, s := range []*scrollState{&ap.scroll, &ap.ruleScroll} {
-		if s.max == 0 {
-			continue
-		}
-		if key == "pgdown" {
-			s.page(1)
-		} else {
-			s.page(-1)
-		}
-		return true
-	}
-	return false
+	ap, key := m.activeApproval, msg.String()
+	return ap.scroll.handleKey(key) || ap.ruleScroll.handleKey(key)
 }
 
 // scrollApprovalPage scrolls the timeline on PgUp/PgDown while an approval is
@@ -201,15 +186,13 @@ func (m *Model) scrollApprovalPage(msg tea.KeyPressMsg) bool {
 // error and keeps the prompt open.
 func (m *Model) allowApproval(outcome guard.ApprovalOutcome) tea.Cmd {
 	ap := m.activeApproval
-	if outcome == guard.AllowAlways && ap.req.ConfigWrite {
-		ap.patternErr = "Allow always is " + allowAlwaysConfigWrite
-		return nil
-	}
-	if outcome == guard.AllowAlways && ap.req.Tool == "shell" {
-		if ap.needsSudo && ap.pattern == "" {
-			ap.patternErr = "Allow always is " + allowAlwaysUnavailable
+	if outcome == guard.AllowAlways {
+		if _, reason := ap.alwaysOff(); reason != "" {
+			ap.patternErr = "Allow always is " + reason
 			return nil
 		}
+	}
+	if outcome == guard.AllowAlways && ap.req.Tool == "shell" {
 		if _, err := guard.NormalizePattern(ap.pattern); err != nil {
 			ap.patternErr = err.Error()
 			return nil

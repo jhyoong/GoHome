@@ -354,13 +354,16 @@ func (m *Model) renderViewer() string {
 		activity = append(activity, cutLine("policy: "+v.status.Policy, w))
 	}
 	info := []panelSection{textSection(plain, m.winW, joinParts(w, " · ", activity...))}
+	below := func(style lipgloss.Style, text string) {
+		s := textSection(style, m.winW, text)
+		s.tight = true
+		info = append(info, s)
+	}
 	var keys []panelKey
 	stateStyle := tlTheme.PendingMarker
 	switch state {
 	case ViewerRunning, ViewerStopping:
-		hint := textSection(tlTheme.Hint, m.winW, viewerTypeHint)
-		hint.tight = true
-		info = append(info, hint)
+		below(tlTheme.Hint, viewerTypeHint)
 		if state == ViewerRunning {
 			keys = append(keys, panelKey{"s stop the run", 0})
 		}
@@ -370,13 +373,11 @@ func (m *Model) renderViewer() string {
 		keys = []panelKey{{"Taking over...", 0}}
 	case ViewerFinished:
 		stateStyle = tlTheme.OKMarker
-		info = append(info, textSection(plain, m.winW, "The run finished."))
-		info[1].tight = true
+		below(plain, "The run finished.")
 		keys = []panelKey{{"Taking over...", 0}}
 	case ViewerLost:
 		stateStyle = tlTheme.ErrMarker
-		info = append(info, textSection(plain, m.winW, "The background process ended without a clean stop."))
-		info[1].tight = true
+		below(plain, "The background process ended without a clean stop.")
 		keys = []panelKey{{"Resuming from the session file...", 0}}
 	}
 	fault := func(text string, err error) {
@@ -390,7 +391,7 @@ func (m *Model) renderViewer() string {
 	// The state matters more than the words before it.
 	title := ""
 	for _, t := range []string{"Watching a background run", "Background run"} {
-		if VisualWidth(t)+VisualWidth(string(state))+panelTitleFrame <= m.winW {
+		if titleFits(t, string(state), m.winW) {
 			title = t
 			break
 		}

@@ -915,8 +915,8 @@ func (m *Model) render() string {
 	return strings.Join(sections, "\n")
 }
 
-// minPromptHeight is the room an approval or question box needs to be usable:
-// the options, the key line, the border and a line or two of text.
+// minPromptHeight is the room an approval or question needs to be usable:
+// the title, the options, the key line and a line or two of text.
 const minPromptHeight = 12
 
 // approvalMaxHeight is the line budget for the settings editor. It is 0 (no

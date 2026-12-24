@@ -82,7 +82,7 @@ func (q *questionPrompt) titleTabs(p *panel, width int) {
 		}
 	}
 	row := strings.Join(names, "  ")
-	if VisualWidth(row)+VisualWidth(p.status)+panelTitleFrame <= width {
+	if titleFits(row, p.status, width) {
 		p.tabs = row
 		return
 	}
@@ -110,8 +110,7 @@ func (t *questionTab) renderRows(width int) (lines []string, from, to int) {
 		selected := i == t.marker
 		label := lipgloss.NewStyle().Bold(selected)
 		lead := t.rowLead(i)
-		leadW := VisualWidth(lead)
-		rowW := max(width-leadW-len(panelIndent), 1)
+		rowW := max(width-VisualWidth(lead)-len(panelIndent), 1)
 		var row []string
 		switch {
 		case i == len(labels) && t.onOwnRow():
@@ -128,7 +127,7 @@ func (t *questionTab) renderRows(width int) (lines []string, from, to int) {
 			from, to = len(lines), len(lines)+len(row)
 		}
 		// A question without options has only a text field: no band.
-		lines = append(lines, optionLines(selected && len(t.q.Options) > 0, lead, leadW, row, width)...)
+		lines = append(lines, optionLines(selected && len(t.q.Options) > 0, lead, row, width)...)
 	}
 	return lines, from, to
 }

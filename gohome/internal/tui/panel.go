@@ -41,6 +41,23 @@ func (s *scrollState) page(dir int) {
 	s.pos = min(max(s.pos+dir*max(s.win-1, 1), 0), s.max)
 }
 
+// handleKey moves the window on PgUp and PgDown, when there is one. It reports
+// whether it did.
+func (s *scrollState) handleKey(key string) bool {
+	if s.max == 0 {
+		return false
+	}
+	switch key {
+	case "pgup":
+		s.page(-1)
+	case "pgdown":
+		s.page(1)
+	default:
+		return false
+	}
+	return true
+}
+
 // panelSection is a block of rendered lines. Blank lines separate sections.
 type panelSection struct {
 	lines []string
@@ -82,7 +99,7 @@ type panel struct {
 	title  string
 	tabs   string // styled; replaces the title
 	source string // who asks, on the right of the title; cut first
-	status string // right of source, never cut
+	status string // right of source; whole, or not there
 
 	sections []panelSection
 	keys     []panelKey
@@ -103,6 +120,12 @@ const panelIndent = "  "
 // panelTitleFrame is what the title line needs besides the title and the text
 // on the right: "━━ title ━ text ━━".
 const panelTitleFrame = 9
+
+// titleFits reports whether a title line of width columns has room for title
+// and status, both whole.
+func titleFits(title, status string, width int) bool {
+	return VisualWidth(title)+VisualWidth(status)+panelTitleFrame <= width
+}
 
 // panelTextWidth is the room for text between the margins of a panel.
 func panelTextWidth(width int) int { return max(width-2*len(panelIndent), 1) }
@@ -127,40 +150,32 @@ func (p panel) height(blanks bool) int {
 // first, then the lines of its sections, the later sections first.
 func (p panel) render(width, maxHeight int) string {
 	width = max(width, 1)
-	sections := slices.Clone(p.sections)
-	for _, s := range sections {
+	p.sections = slices.Clone(p.sections)
+	for _, s := range p.sections {
 		if s.scroll != nil {
 			s.scroll.max = 0
 		}
 	}
-	blanks := true
-	// assemble joins the sections, with a blank line above each but the first
-	// and the tight ones, and one at the end.
-	assemble := func() []string {
-		var body []string
-		for i, s := range sections {
-			if blanks && i > 0 && !s.tight {
-				body = append(body, "")
-			}
-			body = append(body, s.view()...)
-		}
-		if blanks && len(sections) > 0 {
-			body = append(body, "")
-		}
-		return body
-	}
-	p.sections = sections
-	height := func() int { return p.height(blanks) }
-	if maxHeight > 0 && height() > maxHeight {
-		blanks = false
-		for i := len(sections) - 1; i >= 0; i-- {
-			if over := height() - maxHeight; over > 0 {
-				sections[i].fit(sections[i].height() - over)
+	blanks := maxHeight <= 0 || p.height(true) <= maxHeight
+	if !blanks {
+		for i := len(p.sections) - 1; i >= 0; i-- {
+			if over := p.height(false) - maxHeight; over > 0 {
+				p.sections[i].fit(p.sections[i].height() - over)
 			}
 		}
 	}
 
-	body := append(assemble(), tlTheme.Hint.Render(panelIndent+fitKeys(p.keys, panelTextWidth(width))))
+	var body []string
+	for i, s := range p.sections {
+		if blanks && i > 0 && !s.tight {
+			body = append(body, "")
+		}
+		body = append(body, s.view()...)
+	}
+	if blanks && len(p.sections) > 0 {
+		body = append(body, "")
+	}
+	body = append(body, tlTheme.Hint.Render(panelIndent+fitKeys(p.keys, panelTextWidth(width))))
 	head := []string{p.titleLine(width)}
 	if maxHeight > 0 && len(body)+1 > maxHeight {
 		head = nil // the call and the options matter more than the title
@@ -276,7 +291,7 @@ func (p panel) titleLine(width int) string {
 
 // fitKeys joins the key parts that fit in width columns.
 func fitKeys(keys []panelKey, width int) string {
-	keys = slices.DeleteFunc(slices.Clone(keys), func(k panelKey) bool { return k.text == "" })
+	keys = slices.Clone(keys)
 	for {
 		texts := make([]string, len(keys))
 		worst := 0

@@ -177,8 +177,8 @@ func TestTabMainNeedsYou(t *testing.T) {
 	if s := strip(m, 120); !strings.HasPrefix(s[0], " !  main") || !strings.Contains(s[1], "needs approval") {
 		t.Errorf("main is not marked:\n%s", strings.Join(s, "\n"))
 	}
-	if rowWith(plainFrame(m), "Allow this shell command?", " main ━━") == "" {
-		t.Errorf("the prompt does not name main:\n%s", plainFrame(m))
+	if rowWith(viewText(m), "Allow this shell command?", " main ━━") == "" {
+		t.Errorf("the prompt does not name main:\n%s", viewText(m))
 	}
 }
 
@@ -326,7 +326,7 @@ func TestFrameFits(t *testing.T) {
 			m.contextNotice = "Context is 82% full"
 			sendReq(m, guard.ApprovalRequest{SessionID: "c1", Tool: "write",
 				Input: toolInput(t, map[string]any{"path": "/nowhere/a.txt", "content": contentLines(30)})})
-			out := plainFrame(m)
+			out := viewText(m)
 			lines := strings.Split(out, "\n")
 			if len(lines) > h {
 				t.Errorf("%dx%d: %d lines", w, h, len(lines))
@@ -363,7 +363,7 @@ func TestTabWithoutTask(t *testing.T) {
 	if s := m.sessionStrip(100); strings.Contains(s, "k7q2mxda") || !strings.Contains(s, "a subagent") {
 		t.Errorf("tabs = %q", StripAnsi(s))
 	}
-	if row := rowWith(plainFrame(m), "Allow this shell command?"); !strings.Contains(row, "◐ a subagent") {
+	if row := rowWith(viewText(m), "Allow this shell command?"); !strings.Contains(row, "◐ a subagent") {
 		t.Errorf("title line = %q", row)
 	}
 }

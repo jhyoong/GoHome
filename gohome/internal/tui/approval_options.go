@@ -32,11 +32,10 @@ const maxRuleLines = 3
 // ruleText is what Allow always saves, in words or as the pattern itself. off
 // is set when no rule can be saved.
 func (ap *approvalPrompt) ruleText() (text string, off bool) {
+	if label, _ := ap.alwaysOff(); label != "" {
+		return label, true
+	}
 	switch {
-	case ap.req.ConfigWrite:
-		return "not for this file", true
-	case ap.needsSudo && ap.pattern == "":
-		return "not for this command", true
 	case ap.req.Tool == "web_fetch" && ap.pattern == "":
 		return "every web_fetch call", false
 	case ap.req.Tool != "shell" && ap.req.Tool != "web_fetch":
@@ -93,19 +92,13 @@ func optionSections(ap *approvalPrompt, width int, ruleApart bool) []panelSectio
 			ap.columns = 2
 		}
 	}
-	ruleStyle := tlTheme.PanelApproval
+	labelStyle, ruleStyle := lipgloss.NewStyle(), tlTheme.PanelApproval
 	if off {
-		ruleStyle = tlTheme.Gutter
+		labelStyle, ruleStyle = tlTheme.Gutter, tlTheme.Gutter
 	}
 	stop := "and stop the run"
 	if ap.subagent {
 		stop = "and stop the subagent"
-	}
-	always := func(label string) string {
-		if off {
-			return tlTheme.Gutter.Render(label)
-		}
-		return label
 	}
 
 	var lines []string
@@ -113,7 +106,7 @@ func optionSections(ap *approvalPrompt, width int, ruleApart bool) []panelSectio
 		left := allowColumn(width)
 		allow := []string{
 			ap.option(0, "once", left),
-			ap.option(1, always(alwaysText)+ruleStyle.Render(rule), left),
+			ap.option(1, labelStyle.Render(alwaysText)+ruleStyle.Render(rule), left),
 			strings.Repeat(" ", left),
 		}
 		deny := []string{
@@ -129,19 +122,15 @@ func optionSections(ap *approvalPrompt, width int, ruleApart bool) []panelSectio
 			lines = append(lines, allow[i]+gap+deny[i])
 		}
 	} else {
-		lines = append(lines, ap.option(0, "Allow once", width))
-		indent := strings.Repeat(" ", optionLead+len(allowAlwaysText))
 		for i, l := range ruleLines {
+			label := strings.Repeat(" ", len(allowAlwaysText))
 			if i == 0 {
-				lines = append(lines, ap.option(1, always(allowAlwaysText)+ruleStyle.Render(l), width))
-				continue
+				label = labelStyle.Render(allowAlwaysText)
 			}
-			l = indent + ruleStyle.Render(l)
-			if ap.selected == 1 {
-				l = fillBackground(l, width, tlTheme.SelectionBand)
-			}
-			lines = append(lines, l)
+			ruleLines[i] = label + ruleStyle.Render(l)
 		}
+		lines = append(lines, ap.option(0, "Allow once", width))
+		lines = append(lines, ap.optionLines(1, ruleLines, width)...)
 		lines = append(lines,
 			ap.option(2, "Deny "+stop, width),
 			ap.option(3, "Deny "+denySteerText, width),
@@ -174,17 +163,14 @@ func ruleSection(ap *approvalPrompt, rule string, width int) panelSection {
 
 // option is the row of menu item i, width columns wide.
 func (ap *approvalPrompt) option(i int, text string, width int) string {
-	return optionRow(i == ap.selected, i+1, text, width)
+	return padRight(ap.optionLines(i, []string{text}, width)[0], width)
 }
 
-// optionRow is a numbered row of a panel. The selected one has the marker and
-// the selection band.
-func optionRow(selected bool, n int, text string, width int) string {
-	if !selected {
-		return padRight(optionLeadText(false, n)+text, width)
-	}
-	row := optionLeadText(true, n) + lipgloss.NewStyle().Bold(true).Render(text)
-	return fillBackground(TruncateText(row, width), width, tlTheme.SelectionBand)
+// optionLines is option for a text of several lines.
+func (ap *approvalPrompt) optionLines(i int, text []string, width int) []string {
+	on := i == ap.selected
+	text[0] = lipgloss.NewStyle().Bold(on).Render(text[0])
+	return optionLines(on, optionLeadText(on, i+1), text, width)
 }
 
 // optionLeadText is the marker and the number of a row, optionLead columns wide.

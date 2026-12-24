@@ -507,7 +507,7 @@ func TestBackgroundMenu_HeldRequestEnds(t *testing.T) {
 func TestBackgroundMenu_Panel(t *testing.T) {
 	m, _ := menuModel(t, nil)
 	pressKey(m, ctrlZ)
-	out := plainFrame(m)
+	out := viewText(m)
 	for _, row := range [][]string{
 		{"━━ Send this session to the background ━"},
 		{"  When a tool call needs your approval:"},
@@ -526,7 +526,7 @@ func TestBackgroundMenu_Panel(t *testing.T) {
 	for _, w := range []int{24, 44, 80} {
 		for h := 9; h <= 24; h++ {
 			m.Update(tea.WindowSizeMsg{Width: w, Height: h})
-			lines := strings.Split(plainFrame(m), "\n")
+			lines := strings.Split(viewText(m), "\n")
 			if len(lines) > h {
 				t.Errorf("%dx%d: %d lines", w, h, len(lines))
 			}

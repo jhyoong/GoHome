@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 	"github.com/rivo/uniseg"
 )
 
@@ -29,6 +29,7 @@ type callPreview struct {
 	short    string // replaces the rows in a low window
 	empty    string // shown when there are no rows, may be ""
 	controls bool   // the new text holds control characters
+	cut      bool   // a very long line is not shown in full
 
 	// wrapped holds the rows wrapped to wrappedW columns, for v.
 	wrapped  []previewRow
@@ -45,12 +46,6 @@ type previewRow struct {
 // another tool or input it cannot read. A relative path is in folder dir, or in
 // the folder of the process when dir is "".
 func newCallPreview(tool string, input json.RawMessage, dir string) *callPreview {
-	resolve := func(path string) string {
-		if dir == "" || path == "" || filepath.IsAbs(path) {
-			return path
-		}
-		return filepath.Join(dir, path)
-	}
 	hasControls := func(s string) bool {
 		_, found := showControls(strings.ReplaceAll(s, "\r\n", "\n"))
 		return found
@@ -64,19 +59,21 @@ func newCallPreview(tool string, input json.RawMessage, dir string) *callPreview
 		if json.Unmarshal(input, &in) != nil || in.Path == "" {
 			return nil
 		}
-		in.Path = resolve(in.Path)
+		in.Path = tools.ResolveIn(dir, in.Path)
 		p := &callPreview{short: "v shows the diff", controls: hasControls(in.NewString)}
 		diff := editDiff(in.editDiffInput)
 		if diff == "" {
 			p.empty = noMatchText
 			return p
 		}
-		add, del := diffCounts(diff)
-		p.note = tlTheme.OKMarker.Render(fmt.Sprintf("+%d", add)) + " " + tlTheme.ErrMarker.Render(fmt.Sprintf("-%d", del))
+		p.note = diffCountText(diff)
 		if in.ReplaceAll {
 			p.note += tlTheme.Hint.Render(" · ") + tlTheme.Notice.Render("every match")
 		}
-		p.setRows(diff)
+		for _, l := range strings.Split(diff, "\n") {
+			p.addRow(diffLineMarker(l), l)
+		}
+		p.noteCut()
 		return p
 	case "write":
 		var in struct {
@@ -88,56 +85,45 @@ func newCallPreview(tool string, input json.RawMessage, dir string) *callPreview
 		}
 		p := &callPreview{short: "v shows the file", controls: hasControls(in.Content)}
 		what := tlTheme.Hint.Render("new file")
-		if _, err := os.Stat(resolve(in.Path)); err == nil {
+		if _, err := os.Stat(tools.ResolveIn(dir, in.Path)); err == nil {
 			what = tlTheme.Notice.Render("replaces the file")
 		}
-		text := buildWritePreview(in.Content)
-		n := 0
-		if text != "" {
-			n = strings.Count(text, "\n") + 1
-		}
+		p.addWritten(in.Content)
 		unit := "lines"
-		if n == 1 {
+		if len(p.rows) == 1 {
 			unit = "line"
 		}
-		p.note = what + tlTheme.Hint.Render(fmt.Sprintf(" · %d %s", n, unit))
-		if text != "" {
-			p.setRows(text)
-		}
+		p.note = what + tlTheme.Hint.Render(fmt.Sprintf(" · %d %s", len(p.rows), unit))
+		p.noteCut()
 		return p
 	}
 	return nil
 }
 
-// buildWritePreview shows content as added lines, in the format of
-// generateEditDiff.
-func buildWritePreview(content string) string {
+// addWritten adds content as added lines, in the format of generateEditDiff.
+func (p *callPreview) addWritten(content string) {
 	if content == "" {
-		return ""
+		return
 	}
 	lines := strings.Split(strings.TrimSuffix(content, "\n"), "\n")
 	numWidth := len(fmt.Sprint(len(lines)))
-	var sb strings.Builder
-	sb.Grow(len(content) + len(lines)*(numWidth+5))
 	for i, l := range lines {
-		fmt.Fprintf(&sb, "%*d  + %s\n", numWidth, i+1, shownLine(l))
+		p.addRow('+', fmt.Sprintf("%*d  + %s", numWidth, i+1, shownLine(l)))
 	}
-	return strings.TrimSuffix(sb.String(), "\n")
 }
 
-// setRows splits a preview into rows. A very long line is cut, with a mark in
-// the row and in the note.
-func (p *callPreview) setRows(text string) {
-	cut := false
-	for _, l := range strings.Split(text, "\n") {
-		kind := diffLineMarker(l)
-		if len(l) > maxPreviewRowBytes {
-			l = strings.ToValidUTF8(l[:maxPreviewRowBytes], "") + "…"
-			cut = true
-		}
-		p.rows = append(p.rows, previewRow{kind, expandTabs(l)})
+// addRow adds a line of the change. A very long one is cut, with a mark.
+func (p *callPreview) addRow(kind byte, line string) {
+	if len(line) > maxPreviewRowBytes {
+		line = strings.ToValidUTF8(line[:maxPreviewRowBytes], "") + "…"
+		p.cut = true
 	}
-	if cut {
+	p.rows = append(p.rows, previewRow{kind, expandTabs(line)})
+}
+
+// noteCut says in the note that addRow has cut a line.
+func (p *callPreview) noteCut() {
+	if p.cut {
 		p.note += tlTheme.Hint.Render(" · ") + tlTheme.Notice.Render("a very long line is not shown in full")
 	}
 }
@@ -190,18 +176,7 @@ func wrapRow(l string, width int) []string {
 func drawRows(rows []previewRow, width int) []string {
 	out := make([]string, len(rows))
 	for i, r := range rows {
-		text := ellipsize(r.text, width)
-		switch r.kind {
-		case '-':
-			text = fillBackground(tlTheme.DiffDel.Render(text), width, tlTheme.DiffDel)
-		case '+':
-			text = fillBackground(tlTheme.DiffAdd.Render(text), width, tlTheme.DiffAdd)
-		default:
-			rest := strings.TrimLeft(strings.TrimLeft(text, " "), "0123456789")
-			n := len(text) - len(rest)
-			text = tlTheme.DiffLineNo.Render(text[:n]) + rest
-		}
-		out[i] = panelIndent + text
+		out[i] = panelIndent + tintDiffLine(r.kind, ellipsize(r.text, width), width)
 	}
 	return out
 }
@@ -225,7 +200,7 @@ func (p *callPreview) section(expanded bool, scroll *scrollState, width int) pan
 		more = append(more, fmt.Sprintf("+%d more lines", n))
 	}
 	for _, r := range rows {
-		if VisualWidth(r.text) > textW {
+		if _, rest := takeWidth(r.text, textW); rest != "" {
 			more = append(more, "long lines are cut")
 			break
 		}

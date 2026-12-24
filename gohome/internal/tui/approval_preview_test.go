@@ -67,7 +67,7 @@ func TestPreviewEdit(t *testing.T) {
 	m := sizedModel(200, 24)
 	addChild(m, "c1", "Write tests", true, "")
 	sendFileReq(t, m, "c1", "edit", in)
-	out := plainFrame(m)
+	out := viewText(m)
 	for _, row := range [][]string{{path, "+1 -1"}, {"2  - two"}, {"2  + 2"}, {"2  always  every edit call"}} {
 		if rowWith(out, row...) == "" {
 			t.Errorf("no row with %q:\n%s", row, out)
@@ -87,7 +87,7 @@ func TestPreviewEditNoMatch(t *testing.T) {
 	path := tempFile(t, "one\n")
 	m := sizedModel(80, 24)
 	sendFileReq(t, m, "main", "edit", map[string]any{"path": path, "old_string": "gone", "new_string": "y"})
-	if out := plainFrame(m); rowWith(out, "No diff: the old text is not in the file") == "" {
+	if out := viewText(m); rowWith(out, "No diff: the old text is not in the file") == "" {
 		t.Errorf("no note about the missing text:\n%s", out)
 	}
 }
@@ -131,7 +131,7 @@ func TestPreviewOtherToolsAndBadInput(t *testing.T) {
 func TestPreviewCapsAt8(t *testing.T) {
 	m := sizedModel(80, 24)
 	sendFileReq(t, m, "main", "write", map[string]any{"path": "/nowhere/new.txt", "content": contentLines(24)})
-	out := plainFrame(m)
+	out := viewText(m)
 	if rowWith(out, " 8  + content 8") == "" || rowWith(out, "content 9") != "" || rowWith(out, "+16 more lines · v shows all") == "" {
 		t.Errorf("want 8 lines and the count of the rest:\n%s", out)
 	}
@@ -141,7 +141,7 @@ func TestPreviewExpandScroll(t *testing.T) {
 	m := sizedModel(80, 24)
 	sendFileReq(t, m, "main", "write", map[string]any{"path": "/nowhere/new.txt", "content": contentLines(60)})
 	typeRunes(m, "v")
-	out := plainFrame(m)
+	out := viewText(m)
 	if rowWith(out, "content 9") == "" || rowWith(out, "of 60 · PgUp/PgDn scroll · v show less") == "" {
 		t.Fatalf("want a longer window with its position:\n%s", out)
 	}
@@ -149,12 +149,12 @@ func TestPreviewExpandScroll(t *testing.T) {
 		pressKey(m, tea.KeyPressMsg{Code: tea.KeyPgDown})
 		m.View()
 	}
-	out = plainFrame(m)
+	out = viewText(m)
 	if rowWith(out, "content 60") == "" || rowWith(out, "1  once") == "" || rowWith(out, "/nowhere/new.txt") == "" {
 		t.Errorf("want the last line, with the path and the options in view:\n%s", out)
 	}
 	typeRunes(m, "v")
-	if out = plainFrame(m); rowWith(out, "content 8") == "" || rowWith(out, "content 9") != "" {
+	if out = viewText(m); rowWith(out, "content 8") == "" || rowWith(out, "content 9") != "" {
 		t.Errorf("want 8 lines again:\n%s", out)
 	}
 }
@@ -162,7 +162,7 @@ func TestPreviewExpandScroll(t *testing.T) {
 func TestPreviewShortWindow(t *testing.T) {
 	m := sizedModel(80, 12)
 	sendFileReq(t, m, "main", "write", map[string]any{"path": "/nowhere/new.txt", "content": contentLines(24)})
-	out := plainFrame(m)
+	out := viewText(m)
 	if n := strings.Count(out, "\n") + 1; n > 12 {
 		t.Errorf("%d lines, want at most 12:\n%s", n, out)
 	}
@@ -170,7 +170,7 @@ func TestPreviewShortWindow(t *testing.T) {
 		t.Errorf("want the short form:\n%s", out)
 	}
 	typeRunes(m, "v")
-	if out = plainFrame(m); rowWith(out, "content 1") == "" || rowWith(out, "1  once") == "" {
+	if out = viewText(m); rowWith(out, "content 1") == "" || rowWith(out, "1  once") == "" {
 		t.Errorf("want a window after v:\n%s", out)
 	}
 }
@@ -197,7 +197,7 @@ func TestPreviewLargeWrite(t *testing.T) {
 		start := time.Now()
 		for range 10 {
 			pressKey(m, tea.KeyPressMsg{Code: tea.KeyPgDown})
-			for _, l := range strings.Split(plainFrame(m), "\n") {
+			for _, l := range strings.Split(viewText(m), "\n") {
 				if VisualWidth(l) > 80 {
 					t.Fatalf("%s: line too wide: %.100q", name, l)
 				}

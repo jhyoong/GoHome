@@ -114,20 +114,15 @@ func HardWrapText(s string, maxWidth int) []string {
 		prefix := state.start()
 		rest := seg
 		for {
-			if VisualWidth(rest) <= maxWidth {
-				state.applyAll(rest)
-				lines = append(lines, prefix+rest+state.end())
-				break
-			}
 			chunk, next := takeWidth(rest, maxWidth)
-			if StripAnsi(chunk) == "" {
+			if next != "" && StripAnsi(chunk) == "" {
 				// A grapheme wider than the line: take it anyway, otherwise
 				// the loop never progresses.
 				chunk, next = takeGrapheme(rest)
-			}
-			if VisualWidth(next) == 0 {
-				// Only escape codes are left: keep them on this line.
-				chunk, next = chunk+next, ""
+				if VisualWidth(next) == 0 {
+					// Only escape codes are left: keep them on this line.
+					chunk, next = chunk+next, ""
+				}
 			}
 			state.applyAll(chunk)
 			line := prefix + chunk

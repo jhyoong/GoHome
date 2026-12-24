@@ -33,6 +33,10 @@ type approvalPrompt struct {
 	arg         string
 	hasControls bool
 
+	// wrapped holds arg wrapped to wrappedW columns.
+	wrapped  []string
+	wrappedW int
+
 	// preview is the change of an edit or write call, else nil.
 	preview *callPreview
 
@@ -230,10 +234,8 @@ const maxSummaryLines = 3
 // is the most lines it may use; 0 means no limit. source and status go on the
 // title line.
 func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, source, status string) string {
-	if ap.sudoStage {
-		return renderSudoDialog(ap, width, maxHeight, source, status)
-	}
-	ap.resetView()
+	// Clear what the last frame found out about the prompt.
+	ap.scroll.max, ap.ruleScroll.max, ap.low = 0, 0, false
 	p := ap.panel(width, source, status, false)
 	if maxHeight > 0 && p.height(false) > maxHeight {
 		// The rule gives way before the command.
@@ -242,23 +244,28 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, source, sta
 	return p.render(width, maxHeight)
 }
 
-// resetView clears what the last frame found out about the prompt.
-func (ap *approvalPrompt) resetView() {
-	ap.scroll.max, ap.ruleScroll.max, ap.low = 0, 0, false
-}
-
 // panel builds the panel of the prompt. ruleApart puts a rule that takes more
 // than one line in a section of its own.
 func (ap *approvalPrompt) panel(width int, source, status string, ruleApart bool) panel {
 	p := panel{title: approvalTitle(ap), source: source, status: status, low: &ap.low}
 	p.sections = append(p.sections, summarySection(ap, width))
-	if info := infoSection(ap, width); len(info.lines) > 0 {
-		p.sections = append(p.sections, info)
-	}
+	p.sections = append(p.sections, infoSection(ap, width))
 	if ap.preview.hasContent() {
 		p.sections = append(p.sections, ap.preview.section(ap.expandedSummary, &ap.scroll, width))
 	}
 	switch {
+	case ap.sudoStage:
+		p.kind, p.title = panelSudo, "sudo needs your password"
+		p.sections = append(p.sections, passwordSection(ap, width))
+		p.keys = []panelKey{{"Enter run", 1}}
+		if ap.req.PasswordOnly {
+			p.keys = append(p.keys, panelKey{"Esc deny", 0})
+		} else {
+			p.keys = append(p.keys, panelKey{"Esc back", 0})
+		}
+		if !ap.parked && !ap.req.PasswordOnly {
+			p.keys = append(p.keys, panelKey{"Ctrl+C deny", 0})
+		}
 	case ap.steering:
 		p.sections = append(p.sections, fieldSection("Tell it what to do instead", &ap.steerInput, "", width))
 		p.keys = []panelKey{{"Enter deny and send", 1}, {"Esc back", 0}}
@@ -296,28 +303,30 @@ func summarySection(ap *approvalPrompt, width int) panelSection {
 	if ap.req.Tool == "shell" {
 		lead += "$ "
 	}
-	rest := strings.Repeat(" ", len(lead))
 	textW := max(panelTextWidth(width)-len(lead)+len(panelIndent), 1)
-	draw := func(lines []string) []string {
+	drawFrom := func(from int, lines []string) []string {
 		out := make([]string, len(lines))
 		for i, l := range lines {
-			out[i] = rest + tlTheme.ToolName.Render(l)
-			if i == 0 {
-				out[i] = lead + tlTheme.ToolName.Render(l)
+			start := lead
+			if from+i > 0 {
+				start = strings.Repeat(" ", len(lead))
 			}
+			out[i] = start + tlTheme.ToolName.Render(l)
 		}
 		return out
 	}
+	draw := func(lines []string) []string { return drawFrom(0, lines) }
 	key := "v"
 	if ap.sudoStage {
 		key = "Tab" // v would be typed into the password
 	}
-	wrapped := WrapText(ap.arg, textW)
+	wrapped := ap.wrapArg(textW)
 	if ap.preview != nil {
 		return pathSection(ap, wrapped, draw, tlTheme.Hint.Render(panelIndent+key+" shows the full path"), width)
 	}
 	if ap.expandedSummary {
-		return panelSection{lines: draw(wrapped), scroll: &ap.scroll, hint: key + " show less"}
+		return panelSection{count: len(wrapped), draw: func(from, to int) []string { return drawFrom(from, wrapped[from:to]) },
+			scroll: &ap.scroll, hint: key + " show less"}
 	}
 	what := " shows the full call"
 	if ap.req.Tool == "shell" {
@@ -336,8 +345,22 @@ func summarySection(ap *approvalPrompt, width int) panelSection {
 	return s
 }
 
-// maxPathLines is the most lines of a path that v shows.
-const maxPathLines = 8
+// wrapArg returns the call wrapped to width columns. A prompt is drawn again
+// and again while it waits, so the lines are kept.
+func (ap *approvalPrompt) wrapArg(width int) []string {
+	if ap.wrappedW != width {
+		ap.wrapped, ap.wrappedW = WrapText(ap.arg, width), width
+	}
+	return ap.wrapped
+}
+
+const (
+	// maxPathLines is the most lines of a path that v shows.
+	maxPathLines = 8
+	// minPathWidth is the least of a path that is worth showing beside the
+	// note.
+	minPathWidth = 12
+)
 
 // pathSection is the summary of an edit or write: the path and the note of the
 // preview. A path that is too long is cut in the middle, because its end says
@@ -346,18 +369,18 @@ func pathSection(ap *approvalPrompt, wrapped []string, draw func([]string) []str
 	textW := panelTextWidth(width)
 	note := ap.preview.note
 	oneLine := draw([]string{ellipsizeMiddle(ap.arg, textW)})
-	if w := textW - VisualWidth(note) - 2; w >= minTabLabel {
+	if w := textW - VisualWidth(note) - 2; w >= minPathWidth {
 		oneLine = addNote(draw([]string{ellipsizeMiddle(ap.arg, w)}), note, width)
 	}
-	s := panelSection{lines: draw(wrapped), short: oneLine}
+	lines := draw(wrapped)
+	cut := draw([]string{ellipsizeMiddle(ap.arg, textW)})
 	switch {
 	case ap.expandedSummary && len(wrapped) > maxPathLines:
-		return panelSection{lines: addNote(draw([]string{ellipsizeMiddle(ap.arg, textW)}), note, width), short: oneLine}
+		lines = cut
 	case !ap.expandedSummary && len(wrapped) > maxSummaryLines:
-		s.lines = append(draw([]string{ellipsizeMiddle(ap.arg, textW)}), hint)
+		lines = append(cut, hint)
 	}
-	s.lines = addNote(s.lines, note, width)
-	return s
+	return panelSection{lines: addNote(lines, note, width), short: oneLine}
 }
 
 // addNote puts note after the last line, or below it when it does not fit.
@@ -452,50 +475,34 @@ func autoModeLines(req guard.ApprovalRequest, width int) []string {
 	return lines
 }
 
-// renderSudoDialog renders the password stage of a sudo approval. maxHeight,
-// source and status are as in renderApprovalOverlay.
-func renderSudoDialog(ap *approvalPrompt, width, maxHeight int, source, status string) string {
+// passwordSection is the password field of a sudo prompt, and the error of the
+// last try.
+func passwordSection(ap *approvalPrompt, width int) panelSection {
 	const label = "Password  "
-	ap.resetView()
 	// One column for the cursor. The field stays on one line, so a long
 	// password scrolls.
 	ap.passwordInput.SetWidth(max(panelTextWidth(width)-len(label)-1, 1))
-	password := []string{panelIndent + label + ap.passwordInput.View()}
+	lines := []string{panelIndent + label + ap.passwordInput.View()}
 	if ap.sudoErr != "" {
-		password = append(password, panelIndent+tlTheme.PanelSudo.Bold(true).Render(ap.sudoErr))
+		lines = append(lines, panelIndent+tlTheme.PanelSudo.Bold(true).Render(ap.sudoErr))
 	}
-
-	p := panel{kind: panelSudo, title: "sudo needs your password", source: source, status: status, low: &ap.low}
-	p.sections = append(p.sections, summarySection(ap, width))
-	if info := infoSection(ap, width); len(info.lines) > 0 {
-		p.sections = append(p.sections, info)
-	}
-	p.sections = append(p.sections, panelSection{lines: password})
-
-	p.keys = []panelKey{{"Enter run", 1}}
-	if ap.req.PasswordOnly {
-		p.keys = append(p.keys, panelKey{"Esc deny", 0})
-	} else {
-		p.keys = append(p.keys, panelKey{"Esc back", 0})
-	}
-	switch {
-	case ap.parked:
-		p.keys = append(p.keys, panelKey{notNowKey, 0})
-	case !ap.req.PasswordOnly:
-		p.keys = append(p.keys, panelKey{"Ctrl+C deny", 0})
-	}
-	return p.render(width, maxHeight)
+	return panelSection{lines: lines}
 }
 
 // controlCharWarning is shown in the approval prompt and sudo dialog when the
 // tool call holds control characters, also in the text of an edit or write.
 const controlCharWarning = "Warning: this call contains control characters"
 
-// allowAlwaysUnavailable is the error of Allow always on a sudo prompt with no
-// suggested pattern. Editing is disabled for sudo, so no rule can be saved.
-const allowAlwaysUnavailable = "not available for this command"
-
-// allowAlwaysConfigWrite is the error of Allow always on a write or edit to a gohome
-// config file or a skill file. These calls are always asked, so no rule can be
-// saved.
-const allowAlwaysConfigWrite = "not for gohome config or skill files"
+// alwaysOff says why Allow always can save no rule: label for the greyed
+// option, and reason for the error when it is picked. Both are "" when it can.
+func (ap *approvalPrompt) alwaysOff() (label, reason string) {
+	switch {
+	case ap.req.ConfigWrite:
+		// These calls are always asked.
+		return "not for this file", "not for gohome config or skill files"
+	case ap.needsSudo && ap.pattern == "":
+		// Editing is disabled for sudo, so the user cannot add a rule.
+		return "not for this command", "not available for this command"
+	}
+	return "", ""
+}

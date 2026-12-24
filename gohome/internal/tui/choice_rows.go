@@ -34,8 +34,8 @@ func choiceSection(choices []choice, selected, width int) panelSection {
 			label, desc = tlTheme.Gutter, tlTheme.Gutter
 		}
 		lead := optionLeadText(on, i+1)
-		s.lines = append(s.lines, optionLines(on, lead, optionLead, choiceText(c.label, c.desc, labelW, rowW, label, desc), width)...)
-		s.short = append(s.short, optionLines(on, lead, optionLead, []string{label.Render(ellipsize(c.label, rowW))}, width)...)
+		s.lines = append(s.lines, optionLines(on, lead, choiceText(c.label, c.desc, labelW, rowW, label, desc), width)...)
+		s.short = append(s.short, optionLines(on, lead, []string{label.Render(ellipsize(c.label, rowW))}, width)...)
 	}
 	return s
 }
@@ -68,8 +68,8 @@ func choiceText(label, desc string, labelW, rowW int, labelStyle, descStyle lipg
 
 // optionLines puts the lead before the first line of a row and indents the
 // others, with the selection band when the row is selected.
-func optionLines(selected bool, lead string, leadW int, text []string, width int) []string {
-	indent := strings.Repeat(" ", leadW)
+func optionLines(selected bool, lead string, text []string, width int) []string {
+	indent := strings.Repeat(" ", VisualWidth(lead))
 	out := make([]string, len(text))
 	for i, l := range text {
 		if i == 0 {
@@ -85,10 +85,6 @@ func optionLines(selected bool, lead string, leadW int, text []string, width int
 }
 
 // textSection is wrapped text. In a low window it goes.
-func textSection(style lipgloss.Style, width int, texts ...string) panelSection {
-	s := panelSection{short: []string{}}
-	for _, t := range texts {
-		s.lines = append(s.lines, wrapStyled(t, width, style)...)
-	}
-	return s
+func textSection(style lipgloss.Style, width int, text string) panelSection {
+	return panelSection{lines: wrapStyled(text, width, style), short: []string{}}
 }

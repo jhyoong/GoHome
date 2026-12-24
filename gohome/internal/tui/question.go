@@ -160,13 +160,8 @@ func (q *questionPrompt) handleKey(msg tea.KeyPressMsg) (done *QuestionReply, ha
 	key := msg.String()
 	switch key {
 	case "pgup", "pgdown":
-		if q.scroll.max == 0 {
+		if !q.scroll.handleKey(key) {
 			return nil, false, nil
-		}
-		if key == "pgup" {
-			q.scroll.page(-1)
-		} else {
-			q.scroll.page(1)
 		}
 		q.follow = false
 		return nil, true, nil
