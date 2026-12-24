@@ -1,0 +1,101 @@
+# Approvals
+
+- [The approval prompt](#the-approval-prompt)
+- [Yolo and auto mode](#yolo-and-auto-mode)
+- [Questions from the model](#questions-from-the-model)
+- [Whitelist file format](#whitelist-file-format)
+- [Denylist](#denylist)
+- [Sudo commands](#sudo-commands)
+
+## The approval prompt
+
+Before every tool call, `gohome` checks the whitelist. If no rule covers the call, it pauses and shows an approval prompt. The title says what is asked, which subagent asks, and how many more prompts wait. An `edit` shows the diff and a `write` the new content, 8 lines at first; `v` shows all of it. Control characters show as text, with a warning. In a window that is too low for the command and the options, the prompt says so and takes no answer but `Esc` and `Ctrl+C`. There are five options:
+
+- **1 Allow once** — permit this call only.
+- **2 Allow always** — write an auto-approve rule to `./.gohome/whitelist.json`. The prompt always shows the whole rule.
+- **3 Deny and stop the run** — block the call and end the run. Later calls of the same message are skipped without a prompt. The model sees the denial with your next message. `Esc` does the same.
+- **4 Deny and tell it what to do instead** — block the call and send the model a message you type.
+- **5 Deny and let it try another way** — block the call and tell the model this was a user decision, so it should try a different approach. The run continues.
+
+If you typed or pasted something less than one second before a prompt opens, the prompt ignores keys (except `Ctrl+C`) for its first second, so that text meant for the editor cannot answer it. The status line says when a key was ignored.
+
+Inside a subagent, option 3 is **Deny and stop the subagent** and ends only that subagent. The parent gets the subagent's last reply and carries on.
+
+The suggested pattern for **Allow always** is the exact full command (ending in `$`) for `sudo` commands, interpreters, wrappers, destructive commands, `python` without `-m`, and one-word commands. Otherwise it is the first two words, for example `^git status`. Leading `NAME=value` words are kept in front, for example `^GOFLAGS=-x go test`. For `npm`, `pnpm` and `yarn run <script>`, and for `python -m <module>`, it is three words. No pattern is suggested when the command has a shell operator or a control character, or when the suggested rule would be refused. You can edit the pattern with `e`.
+
+`write` and `edit` calls to a file under `~/.gohome`, `./.gohome`, `~/.agents/skills` or `./.agents/skills` (symlinks are resolved) always prompt, even when `write` or `edit` is whitelisted. There is no **Allow always** for them, so the model cannot change its own whitelist, settings or skills. In headless mode they are refused, unless `--approve=ask` passes them to the caller.
+
+## Yolo and auto mode
+
+`/yolo` skips all approval prompts without writing whitelist entries. For `sudo` commands, yolo still opens the password dialog (password only, no approval menu). Writes to gohome config files and skill folders still prompt in yolo mode.
+
+`/auto`, `Shift+Tab` or `--auto` sends each tool call that is not denylisted or whitelisted to a classifier: one extra LLM request that answers "safe" or "dangerous". Safe calls run with no prompt. Dangerous calls show the normal approval prompt with a `Classifier:` line below the command giving the reason. These prompts offer no suggested "Allow always" pattern, because a broad pattern such as `rm*` would skip the classifier for every matching call; press `e` to type one. The verdict is matched without regard to case or surrounding spaces, so `"Safe"` counts as safe. If you turn auto mode off while a classifier call is running, its verdict is ignored and the call goes to the normal approval prompt. If you turn on yolo instead, the call runs without a prompt. If the classifier fails (error, timeout, or a reply it cannot read), the call goes to the prompt with a `Classifier failed:` line; it is never allowed by default. The line names the classifier model as `<config name> (<server model>)`, for example `local-openai (Studio-General)`. A timeout names `autoMode.timeoutMs`; other failures say how long the classifier ran. `read` and `subagent` skip the classifier, and `skill` is always allowed in every mode. `web_search` and `web_fetch` go to the classifier, because a query or URL can carry data out of the machine. Auto and yolo cannot both be on. The classifier uses the active model unless `autoMode.model` is set (see [auto mode settings](CONFIGURATION.md#auto-mode-settings-automode)). Classifier tokens are not counted in `/tokens`. In headless mode, use `--approve=auto` instead of `--auto`.
+
+## Questions from the model
+
+The model can ask you 1 to 4 questions during a run with the `question` tool, and continues with your answers. The questions show in place of the editor, in whichever view you are in. A question from a subagent starts with its session ID.
+
+| Key | Action |
+|---|---|
+| `↑` / `↓` | Move between the options |
+| `1` to `7` | Pick that option. On the last row, type your own answer |
+| `Space` | Check or uncheck an option, when you may pick more than one |
+| `Enter` | Go on to the next question, or send the answer of a single question |
+| `Tab` / `Shift+Tab` | Next or previous question |
+| `PgUp` / `PgDn` | Scroll the question when it does not fit, otherwise the chat |
+| `Esc` | Dismiss the questions and stop the run (in a subagent, only the subagent) |
+
+With several questions, you review your answers before they are sent. You can leave a question without an answer; the model is then told to use its own judgement.
+
+Questions need no approval, and `/yolo` and auto mode do not answer them. For a question in a background run, see [Background runs](BACKGROUND.md). Answers are saved in the session file, so do not type secrets.
+
+## Whitelist file format
+
+`whitelist.json` has three lists. The global and project files are merged.
+
+```json
+{
+  "tools": ["read"],
+  "shell": ["^git status$", "^ls"],
+  "webFetchHosts": ["docs.python.org", "*.github.com"]
+}
+```
+
+- `tools` lists tool names that are always allowed (`read`, `write`, `edit`, `subagent`, `web_search`, `web_fetch`). For example, `{"tools": ["web_search"]}` allows web searches without a prompt. `"web_fetch"` here allows every URL; use `webFetchHosts` to allow only some hosts. The shell tool is checked through `shell` instead.
+- `webFetchHosts` lists hosts that `web_fetch` may fetch from without a prompt. A rule is an exact host (`docs.python.org`) or `*.` and a domain (`*.github.com`), which matches every subdomain but not the domain itself. Case, the port and a trailing dot are ignored. Rules with a scheme, path or port, and wildcards as broad as `*.com`, are refused. For a `web_fetch` call, **Allow always** saves the URL's host; press `e` to change it, or clear it to allow every URL. Only the requested URL is checked: if an allowed host redirects to another host, the redirect is followed without a prompt.
+- `shell` lists regexes matched against the shell command. A leading `^` is added when missing. A match must be followed by a space or the end of the command, so `^ls` allows `ls -la` but not `lsof`. Commands that contain `;`, `&`, `|`, `<`, `>`, a backtick, `$(` or a newline are never auto-approved. Invalid regexes are skipped with a log warning.
+
+Some rules are refused, because they would let the model run any code:
+
+- A rule that starts with an interpreter (`bash`, `sh`, `zsh`, `dash`, `ksh`, `fish`, `pwsh`, `powershell`, `cmd`, `python`, `python3`, `node`, `deno`, `bun`, `perl`, `ruby`, `php`, `lua`, `awk`, `gawk`, `mawk`, `osascript`, `Rscript`, `julia`, `tclsh`, `wish`) must name a script or module as a fixed word, for example `^python -m pytest` or `^bash scripts/test.sh`. Only `python -m` may come before it; any other flag before it is refused. If the script word is a partial regex, the rest of the rule can have no repeats and at most 2 single-character wildcards. An allowed interpreter rule still lets the interpreter run code from its arguments. The TUI warns about this only for a pattern you edit in the **Allow always** editor (`e`); for a rule loaded from a whitelist file, the warning goes only to the log file in `~/.gohome/logs/`.
+- A rule that starts with a wrapper (`env`, `xargs`, `nice`, `nohup`, `timeout`, `exec`, `eval`, `command`, `busybox`, `time`, `stdbuf`, `ionice`, `setsid`, `chrt`, `taskset`, `doas`, `sudo`) must name the wrapped command, which is checked the same way. So `^sudo` is refused, but `^sudo apt` is allowed. `eval` is always refused. An allowed wrapper rule gets the same warning, in the same places.
+- A rule whose command word is a regex is refused if it could match an interpreter or wrapper name. Split `^(git|go) test` into `^git test` and `^go test`.
+- Leading `NAME=value` words (also `NAME+=value`, `NAME[i]=value` and `NAME[i]+=value`) work like `env`: the word after them is checked as the command. So `^FOO=1 bash` is refused, `^GOFLAGS=-x go test` is allowed, and a rule of only `NAME=value` words (such as `^FOO=1`) is refused. A command that starts with a `NAME=value` word is only auto-approved by a rule that starts with the same text up to the `=` (for example `FOO=` or `FOO+=`), so `^ls.*` does not allow `ls=1 bash -c 'id'`.
+
+A refused rule is skipped when the whitelist loads. The TUI shows a notice, and headless mode prints a `gohome: ...` line on stderr.
+
+Even with a matching rule, a command is never auto-approved when it is a `find` with `-exec`, `-execdir`, `-ok`, `-okdir`, `-delete`, `-fprint`, `-fprint0`, `-fprintf` or `-fls`, or a `git` command with `-c`, `--config-env`, `--exec-path`, `-p` or `--paginate` before the subcommand, or after it with a flag that writes a file or runs a program: `--output`, `--output-directory`, `--exec`, `--upload-pack`, `--receive-pack`, `--ext-diff`, `--textconv`, `--open-files-in-pager` (also shortened, as git allows), `-O`, or the short form of one of them (`-o` for `format-patch` and `archive`, `-u` for `clone`, `-x` for `rebase`). This also applies when the `find` or `git` comes after leading `NAME=value` words or a wrapper, for example `nice -n 5 find` or `timeout 60 git`. Quotes and backslashes are ignored when checking. A command that contains `$'...'`, a `${`, an unbalanced quote, or a `{`, `[`, `*` or `?` outside quotes (and not escaped with a backslash) is never auto-approved and gets no suggested pattern, because bash expands braces, globs and subscripts in ways that can hide flags. On Windows, a command that contains `(` is never auto-approved.
+
+## Denylist
+
+The shell denylist blocks dangerous commands (for example `rm -rf /` and `mkfs`) even in yolo mode. It is a safety net, not a sandbox: it catches common mistakes, not every way to write a harmful command. It only checks the shell tool. Runs of spaces and tabs are squeezed to one space before matching. Entries are plain substrings, or regexes with a `regex:` prefix. Existing `denylist.json` files keep working as written; only new setups get the current built-in patterns.
+
+The denylist lives in `~/.gohome/denylist.json` and `./.gohome/denylist.json`, with the format `{"shell": ["rm -rf /", "regex:^mkfs"]}`. A global file replaces the built-in patterns. Without a global file, the built-in patterns are used. A project file adds its entries to these and never removes any.
+
+## Sudo commands
+
+When a shell command uses `sudo`, the approval menu works as normal. After you choose **Allow once** or **Allow always**, a password prompt opens. Every key goes to the password field. Enter runs the command, Esc goes back to the menu, and Ctrl+C denies. The mouse wheel scrolls the chat; to select text, hold the modifier key for your terminal (see [Mouse and text selection](USAGE.md#mouse-and-text-selection)).
+
+Sudo commands allowed by the whitelist (for example after **Allow always**) skip the menu but still open the password dialog; there, Esc denies the command. Shell commands run without a terminal, so programs that prompt on the terminal (for example sudo without a password, or an ssh password prompt) fail instead of taking over the screen.
+
+When you enter a password, `gohome` first checks it with `sudo -v` in the same shell, then runs the command exactly as written. The password goes to sudo on a separate file descriptor, never on stdin, so commands such as `sudo -n ...` and `echo x | sudo tee file` work. If the check fails, the command does not run; the output shows sudo's own error (for example "Sorry, try again.") followed by `gohome: sudo pre-authentication failed, command not run`.
+
+Limits: sudo started by another program (`bash -c "sudo ..."`, `xargs sudo`, `find -exec sudo`) or inside a subshell (`( ... )`, backticks, or `$(...)` with more than one command), or behind `time` when `/bin/sh` has no `time` keyword (for example dash), may not see the checked password and can fail. A sudoers setting of `timestamp_timeout=0` turns off this check entirely. Detection is text-based, so `sudo` at the start of a line inside a heredoc or a multi-line string, or after `(` in a quoted string, also opens the password dialog.
+
+By default the password is asked for on every sudo command, including whitelisted ones. To reuse it until `gohome` exits, set this in `settings.json` (or choose **Yes** in the setup wizard):
+
+```json
+{ "cacheSudoPassword": true }
+```
+
+The password is kept in memory only. If sudo rejects a cached password ("Sorry, try again"), the cache is cleared and the next sudo command asks again. Detection relies on sudo's standard messages; if several sudo commands run at once, a late rejection can also clear a newer correct password, which only costs one extra prompt.

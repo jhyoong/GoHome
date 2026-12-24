@@ -1,0 +1,352 @@
+# Configuration
+
+gohome reads `~/.gohome/settings.json` (global) and `./.gohome/settings.json` (project). The easy way to make the global file is the [setup wizard](#setup-wizard), which starts when no model is configured. To change settings later, use the [settings editor](#settings-editor) or edit the files by hand.
+
+- [File layout](#file-layout)
+- [How the files are merged](#how-the-files-are-merged)
+- [Example](#example)
+- [Model config fields](#model-config-fields)
+- [Top-level fields](#top-level-fields)
+- [System prompt](#system-prompt-systemprompt)
+- [Retry settings](#retry-settings-retry) and [timeouts](#timeouts)
+- [Web search](#web-search-settings-websearch)
+- [Auto mode](#auto-mode-settings-automode)
+- [Theme](#theme-settings-theme)
+- [Auto-compaction](#auto-compaction)
+- [Settings editor](#settings-editor)
+- [Setup wizard](#setup-wizard)
+
+The `skills` settings are in [USAGE.md](USAGE.md#skills). The whitelist and denylist files are in [APPROVALS.md](APPROVALS.md).
+
+## File layout
+
+```
+~/.gohome/
+  settings.json          # global model config
+  whitelist.json         # global auto-approve rules
+  denylist.json          # global shell denylist (optional)
+  sessions/              # JSONL session transcripts and image copies, grouped by project
+  clipboard/             # images pasted with Ctrl+V / Alt+V; deleted after 24 hours
+  logs/                  # structured log files (one per day)
+~/.agents/skills/        # user skills (one folder per skill, each with a SKILL.md)
+./.gohome/               # project-level overrides (in the working directory)
+  settings.json          # project model config overrides
+  whitelist.json         # project whitelist; "Allow always" entries land here
+  denylist.json          # project shell denylist (optional)
+./.agents/skills/        # project skills
+```
+
+## How the files are merged
+
+Project-level settings live in `./.gohome/settings.json` and are merged on top of global settings at startup. A project file overrides only the keys it sets. A key set to `0`, `""` or `false` still overrides the global value (a `0` or `""` then means the built-in default); a `null` value counts as not set. Objects are merged field by field: a project `modelConfig` entry with only `baseURL` keeps the other fields of the global entry with the same name, and the same applies to `webSearch`, `autoMode`, `theme`, `skills` and `headers`. The same applies to `retry`, both top-level and inside a model config. Lists are replaced, not merged.
+
+If `contextWarnPct` >= `contextCritPct`, or either value is outside the (0, 1] range, both are silently reset to their defaults (0.80 and 0.95).
+
+## Example
+
+A `settings.json` with every block:
+
+```json
+{
+  "modelConfig": {
+    "local-anthropic": {
+      "wire": "anthropic",
+      "baseURL": "http://localhost:8080",
+      "apiKeyEnv": "GOHOME_API_KEY",
+      "modelName": "claude-opus-4-7",
+      "contextWindow": 200000,
+      "maxTokens": 16384,
+      "thinkingBudget": 10240,
+      "headers": {
+        "X-Custom-Header": "value"
+      }
+    },
+    "local-openai": {
+      "wire": "openai",
+      "baseURL": "http://localhost:8081/v1",
+      "apiKeyEnv": "GOHOME_API_KEY",
+      "modelName": "gpt-4o",
+      "contextWindow": 128000,
+      "maxTokens": 16384,
+      "maxTokensField": "max_completion_tokens",
+      "reasoningEffort": "high"
+    }
+  },
+  "defaultModel": "local-anthropic",
+  "systemPrompt": {
+    "append": "Run go vet before saying a change is done."
+  },
+  "shellTimeoutMs": 120000,
+  "maxShellTimeoutMs": 600000,
+  "shellAllowCdOutsideProject": false,
+  "contextWarnPct": 0.80,
+  "contextCritPct": 0.95,
+  "retry": {
+    "mode": "exponential",
+    "maxRetries": 3,
+    "baseMs": 250,
+    "maxDelayMs": 30000
+  },
+  "renderThrottleMs": 0,
+  "autoCompact": true,
+  "autoCompactMode": "percentage",
+  "autoCompactPct": 0.80,
+  "autoCompactLeftover": 32000,
+  "autoCompactPrompt": "",
+  "cacheSudoPassword": false,
+  "webSearch": {
+    "backend": "searxng",
+    "baseURL": "http://localhost:8888",
+    "maxResults": 5,
+    "fetchMaxBytes": 50000
+  },
+  "autoMode": {
+    "model": "",
+    "maxClassifierRetries": 1,
+    "maxTokens": 512,
+    "timeoutMs": 30000
+  },
+  "theme": {
+    "selection": "navy",
+    "inlineCodeHighlights": "gray"
+  },
+  "skills": {
+    "enabled": true,
+    "reattachOnCompact": false,
+    "disabled": []
+  }
+}
+```
+
+Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a literal key or `apiKeyEnv` to read from an environment variable. Leave both out for a local server that needs no key: gohome then sends no auth header.
+
+## Model config fields
+
+| Field | Default | Description |
+|---|---|---|
+| `wire` | — | Wire protocol: `"anthropic"` or `"openai"` |
+| `baseURL` | — | Base URL of the LLM endpoint |
+| `apiKey` | — | Literal API key (use `apiKeyEnv` instead to avoid storing secrets). Takes precedence over `apiKeyEnv` |
+| `apiKeyEnv` | — | Environment variable name whose value is used as the API key. If the variable is unset or empty, `gohome` stops at startup (and `/model` refuses the config), since that is most likely a typo or a missing `export`. With neither `apiKey` nor `apiKeyEnv` set, no key is used and no auth header (`X-API-Key` or `Authorization`) is sent |
+| `modelName` | — | Model name sent to the LLM provider |
+| `contextWindow` | (required) | Context window size in tokens. Used for the usage display and to decide when auto-compaction runs. A model config without it stops `gohome` at startup. gohome is designed and tested for 128k tokens or more (ADR-025); a smaller window is accepted, but compaction runs often and some features may not fit |
+| `maxTokens` | `16384` | Max output tokens per LLM turn |
+| `maxTokensField` | `"max_tokens"` | OpenAI wire only: the request field that carries the output limit, `"max_tokens"` or `"max_completion_tokens"` (needed by newer OpenAI models). Any other value is a config error. Ignored on the Anthropic wire |
+| `promptCache` | `false` | Anthropic wire only: turn on prompt caching. gohome marks the system prompt (which also caches the tools) and the last message with `cache_control`, so each turn reads the previous turn's prefix at a lower cost. Prompts shorter than the model's minimum cacheable length (512 to 4096 tokens, depending on the model) are not cached. Cache reads and writes show in the turn stats and in `/tokens`. Ignored on the OpenAI wire |
+| `thinking` | — | Thinking mode (Anthropic wire; on the OpenAI wire only `"off"` has an effect, and only with `chatTemplateEnableThinking`): `"off"` sends no thinking parameter, `"adaptive"` sends `{"type":"adaptive","display":"summarized"}`, `"budget"` sends `{"type":"enabled","budget_tokens":N}`. When unset: `"budget"` if `thinkingBudget > 0`, otherwise `"adaptive"` |
+| `thinkingBudget` | `10240` | Thinking token budget, used only in `"budget"` mode. Must be at least 1024 and below `maxTokens`; gohome refuses the config at startup or on `/model` otherwise |
+| `chatTemplateEnableThinking` | `false` | OpenAI wire only. When `true` and thinking is `"off"`, the request also sends `"chat_template_kwargs": {"enable_thinking": false}`. Local servers such as llama.cpp and vLLM pass this to the chat template, which turns thinking off for models like Qwen3. It also applies to the auto mode classifier, which always asks for thinking off. Off by default, because other endpoints may reject the unknown field. Setting it on an Anthropic wire model config stops `gohome` at startup |
+| `reasoningEffort` | — | Reasoning effort level, passed through as-is: `reasoning_effort` on the OpenAI wire, `output_config.effort` on the Anthropic wire (e.g. `"low"`, `"medium"`, `"high"`). Omitted when unset |
+| `headers` | — | Custom HTTP headers added to every request to this endpoint. Map of header name to value |
+| `retry` | — | Retry settings for this model only. Same fields as the top-level [`retry`](#retry-settings-retry) block. Fields set here override the top-level values; unset fields (or `0`, `""`) use the top-level values |
+| `headerTimeoutMs` | `300000` (5 min) | Longest wait in milliseconds for the response headers after a request is sent. `0` or unset uses the default; a negative value stops `gohome` at startup. A header timeout is never retried, because the server may still be working on the prompt and a retry would send it again. Raise it for slow local servers that send no headers until the prompt is processed. See [Timeouts](#timeouts) |
+| `idleTimeoutMs` | `300000` (5 min) | Longest gap in milliseconds between bytes of a streamed response, including the wait for the first byte after the headers. `0` or unset uses the default; a negative value stops `gohome` at startup. An idle timeout is never retried. See [Timeouts](#timeouts) |
+
+## Top-level fields
+
+| Field | Default | Description |
+|---|---|---|
+| `defaultModel` | — | Name of the model config used when `--model` is not passed |
+| `systemPrompt` | — | Object that changes sections of the built-in system prompt (see below) |
+| `shellTimeoutMs` | `120000` | Default shell command timeout in milliseconds |
+| `maxShellTimeoutMs` | `600000` | Maximum shell command timeout in milliseconds |
+| `shellAllowCdOutsideProject` | `false` | The folder a shell call ends in carries over to the next call. By default this only happens inside the project folder; a call that ends outside resets the next call to the project folder. Set to `true` to let it carry over anywhere |
+| `contextWarnPct` | `0.80` | Context window usage ratio at which a warning is shown (must be < `contextCritPct`) |
+| `contextCritPct` | `0.95` | Context window usage ratio at which a critical warning is shown (must be > `contextWarnPct` and <= 1.0) |
+| `renderThrottleMs` | `16` | Minimum interval in milliseconds between TUI redraws during token streaming. `0` uses the default (16 ms); a negative value redraws on every token. Higher values reduce CPU use and terminal flicker |
+| `cacheSudoPassword` | `false` | Keep the sudo password in memory after the first entry and reuse it until `gohome` exits. See [Sudo commands](APPROVALS.md#sudo-commands) |
+
+## System prompt (`systemPrompt`)
+
+All fields are optional.
+
+The system prompt is built from these sections, in this order: `identity`, `tools`, `style`, `environment`, `skills`, `append`. Sections are separated by a blank line. The `skills` section lists the skills found at startup and has no field here; see [Skills](USAGE.md#skills).
+
+| Field | Default | Description |
+|---|---|---|
+| `identity` | "You are gohome, an AI coding assistant..." | Who the agent is. A subagent `system_prompt` from the model replaces only this section |
+| `tools` | Notes on the tools and on subagents running one at a time | Tool usage notes |
+| `style` | "Be concise and precise. Ask for clarification when requirements are ambiguous." | How the agent answers |
+| `environment` | `true` | `false` removes the generated block with the working directory, platform and shell |
+| `append` | — | Text added after all other sections. Use this to add instructions without changing any default |
+
+A field you leave out keeps its default. A text field set to `""` removes that section. A project file overrides only the fields it sets. The old plain-string form (`"systemPrompt": "..."`) is an error. Run `gohome --show-system-prompt` or `/systemprompt` to see the result.
+
+## Retry settings (`retry`)
+
+Sets how a failed LLM request is retried. A model config can have its own `retry` block; the fields it sets override these. A bad value stops `gohome` at startup.
+
+| Field | Default | Accepted values | Description |
+|---|---|---|---|
+| `mode` | `"exponential"` | `"fixed"`, `"exponential"` | `"fixed"` waits `baseMs` before every retry. `"exponential"` waits `baseMs`, then doubles the wait each retry, up to `maxDelayMs` |
+| `maxRetries` | `3` | `-1`, `0`, or a positive number | Retries after the first attempt. `-1` retries until the request works or you cancel it (Esc or Ctrl+C). `0` turns retries off |
+| `baseMs` | `250` | `1` or more | The first wait in milliseconds, and every wait in fixed mode |
+| `maxDelayMs` | `30000` | `1` or more, and not less than `baseMs` in exponential mode | The longest wait in exponential mode. Ignored in fixed mode |
+
+An unset field, or `0` for `baseMs` and `maxDelayMs`, uses the default. Each wait gets a random 0-50% extra (capped at `maxDelayMs` in exponential mode) so that clients do not retry in step. A `Retry-After` header from the server (capped at 60 s) replaces the wait.
+
+Retried failures: connection errors, HTTP 408, 409, 429 and 5xx responses, and these failures inside the stream before any content arrives, on both wires: an overloaded or other transient server error (Anthropic `overloaded_error`, `api_error` and `rate_limit_error`; on the OpenAI wire an error chunk with type `server_error`, `overloaded_error` or `rate_limit_error`, or a code that is 408, 409, 429 or 5xx, or `rate_limit_exceeded`), and a stream that ends before the response is complete, including a body cut off when the server goes away. This applies to every LLM request: replies, compaction and the auto mode classifier. HTTP retries and stream retries of one request share the `maxRetries` count. Other 4xx responses fail at once. A header timeout and an idle timeout are never retried (see [Timeouts](#timeouts)). Each retry of a reply or a compaction shows a notice in the timeline, for example `Retry 2/3 in 500ms: http 503: ...` (or `Retry 7 in 30s: ...` with no limit).
+
+Example: a slow local server that should be retried every 5 seconds until it answers, while other models keep the global settings:
+
+```json
+"modelConfig": {
+  "local-qwen": {
+    "wire": "openai",
+    "baseURL": "http://192.168.1.20:8080/v1",
+    "modelName": "qwen",
+    "contextWindow": 131072,
+    "retry": { "mode": "fixed", "maxRetries": -1, "baseMs": 5000 }
+  }
+}
+```
+
+## Timeouts
+
+Each model config has two timeouts. There is no limit on the total time of a request, because a long answer can stream for many minutes.
+
+- `headerTimeoutMs`: the wait for response headers after the request is sent. When it runs out, the turn fails with `response header timeout: the endpoint sent no response headers within 5m0s (it may be slow or still busy); raise headerTimeoutMs in the model config`.
+- `idleTimeoutMs`: the longest gap between bytes of the streamed response. When it runs out, the turn fails with `stream idle timeout: no data received for 5m0s; raise idleTimeoutMs in the model config`.
+
+Neither timeout is retried: the server may still be working on the prompt, and a retry would send the whole prompt again. Some servers send the headers only after the whole prompt is processed; others send them at once and then send nothing until the first token. For a slow local server, raise the timeout that matches how it behaves, or both:
+
+```json
+"local-qwen": {
+  "wire": "openai",
+  "baseURL": "http://192.168.1.20:8080/v1",
+  "modelName": "qwen",
+  "contextWindow": 131072,
+  "headerTimeoutMs": 900000,
+  "idleTimeoutMs": 900000
+}
+```
+
+## Web search settings (`webSearch`)
+
+The `web_search` and `web_fetch` tools are registered only when the `webSearch` block is set. Without it, neither tool exists. A bad block stops `gohome` at startup. Changes need a restart.
+
+| Field | Default | Description |
+|---|---|---|
+| `backend` | — | Search backend. Only `"searxng"` is supported |
+| `baseURL` | — | Base URL of your SearXNG instance (`http` or `https`, with a host) |
+| `maxResults` | `5` | Default number of results for `web_search`. The tool call can set `max_results`; at most 20 results are returned |
+| `fetchMaxBytes` | `50000` | `web_fetch` cuts the page text at this many bytes |
+
+SearXNG must allow JSON output. Add `json` to `search.formats` in its `settings.yml`, otherwise it answers 403:
+
+```yaml
+search:
+  formats:
+    - html
+    - json
+```
+
+Both tools time out after 30 seconds. `web_fetch` takes only `http` and `https` URLs. It refuses private, loopback, link-local, CGNAT and similar addresses; this is checked when the connection is made, so redirects are covered too. It ignores the `HTTP_PROXY` and `HTTPS_PROXY` environment variables, reads at most 5 MiB of a page, and returns the page as plain text.
+
+## Auto mode settings (`autoMode`)
+
+Optional. Used only by auto mode (`--auto` or `/auto`). A project block overrides only the fields it sets.
+
+| Field | Default | Description |
+|---|---|---|
+| `model` | — | Name of a `modelConfig` entry for the auto mode classifier. When unset, the classifier uses the active main model and follows `/model` switches. An unknown name, or an `apiKeyEnv` naming an unset variable, stops `gohome` at startup |
+| `maxClassifierRetries` | `1` | Retries for a classifier request: `0` or more. It replaces `maxRetries` of the classifier model's retry settings; the other retry fields still apply. `-1` is not accepted, because an endless retry would hold up every approval prompt. A failed classifier call sends the tool call to the approval prompt |
+| `maxTokens` | `512` | Output token limit of a classifier request. `0` or unset uses the default; a negative value stops `gohome` at startup. Raise it for a reasoning model that spends tokens thinking before it answers, or set `chatTemplateEnableThinking` on the classifier model config |
+| `timeoutMs` | `30000` (30 s) | Time limit in milliseconds for one classifier call, retries included. `0` or unset uses the default; a negative value stops `gohome` at startup. When it runs out, the tool call goes to the approval prompt |
+
+## Theme settings (`theme`)
+
+Optional. Sets TUI background colours. Each key in a project block overrides the same key in the global block. Changes need a restart.
+
+| Field | Default | Description |
+|---|---|---|
+| `selection` | `navy` | Background of the selected timeline entry, selected list rows, the selected option of a prompt and the open tab when the tabs are on one line |
+| `inlineCodeHighlights` | `gray` | Background of `inline code` in replies. The text colour does not change |
+
+Each value is a preset name or a hex code (`#rgb` or `#rrggbb`). Presets: `navy` (#00005f), `slate` (#303a4a), `teal` (#1f3a3a), `plum` (#3a2440), `olive` (#33361f), `gray` (#262626). Names are not case-sensitive. An invalid value uses the default and shows a notice in the timeline. On terminals without truecolor, the nearest 256 colour is used.
+
+## Auto-compaction
+
+Auto-compaction automatically summarizes your conversation history when the context window gets full, preventing the agent from hitting token limits during long sessions.
+
+**How it works:**
+- Before each request, the agent estimates its size: the token count the server reported for the last request, plus the bytes added since (mostly tool results) divided by 4. Right after a compaction, or on a resumed session, it estimates the whole history as bytes / 4.
+- When the estimate passes the configured threshold, it compacts before sending, so one large tool result cannot push the request past the context window. Older messages are sent to the LLM for summarization; the first 2 and the last 4 are kept. The spinner shows `Compacting` while this runs.
+- `/compact` compacts the main session right away, whatever its size. It is refused while a run is active.
+- The history is replaced with a concise summary (prefixed with `[Auto-compact summary]`) that preserves:
+  - Your current goal and sub-tasks
+  - Key decisions and reasoning
+  - File paths and code changes
+  - Pending work and unresolved issues
+  - Relevant tool results
+- A `Compaction` event is persisted to the session file, allowing resumption with the summarized context
+- The TUI displays a notice when compaction occurs
+
+**Configuration** (in `~/.gohome/settings.json` or `.gohome/settings.json`):
+
+```json
+{
+  "autoCompact": true,
+  "autoCompactMode": "percentage",
+  "autoCompactPct": 0.80,
+  "autoCompactLeftover": 32000,
+  "autoCompactPrompt": ""
+}
+```
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `autoCompact` | `bool` | `true` | Enable automatic compaction. Set `false` to turn it off |
+| `autoCompactMode` | `string` | `"percentage"` | Trigger mode: `"percentage"` or `"leftover"`. Any other value stops `gohome` at startup |
+| `autoCompactPct` | `float64` | `0.80` | For percentage mode: compaction triggers when used tokens ≥ `contextWindow × autoCompactPct` |
+| `autoCompactLeftover` | `int` | `32000` | For leftover mode: compaction triggers when remaining tokens < `autoCompactLeftover` |
+| `autoCompactPrompt` | `string` | (built-in) | Custom prompt for the summarization LLM call. Empty uses the default prompt. |
+
+**Modes:**
+- **percentage** (default): Compaction triggers when used tokens reach `autoCompactPct` of the context window (e.g., 80% of 128K = 102K tokens used)
+- **leftover**: Compaction triggers when remaining tokens fall below `autoCompactLeftover` (e.g., when less than 32K tokens remain)
+
+**Example:** For a 128K context window with percentage mode at 0.80:
+- Compaction triggers at ~102K tokens used
+- The LLM summarizes the conversation into a much smaller context
+- The agent continues with the summarized history
+
+## Settings editor
+
+`/config` opens an editor for the settings files. It edits one file at a time: Tab switches between Global and Project.
+
+- A grey row is not set in this file. It shows the value it inherits and `(global)` or `(default)`. Enter edits it, which adds the key to the file. Del removes the key again.
+- Values are checked as you type. An invalid value cannot be accepted.
+- Model configs have their own screen (Enter on the model row). Add, rename (`n`) and delete (`x`) work there too.
+- A row marked `⟳` applies after a restart: the shell limits, `autoCompact*`, `webSearch`, `autoMode`, `systemPrompt` and `skills`. Everything else applies as soon as you save.
+- Lists and long text (`headers`, `skills.disabled`, `systemPrompt`, `autoCompactPrompt`) are edited in your editor. Press Ctrl+E, or Enter on the row. Ctrl+E on any other row opens the whole file.
+- Ctrl+S saves, or Esc when there are unsaved edits. Both files are checked together first, and the global file alone too, since it is also used in other folders. Nothing is written if they would not load.
+
+## Setup wizard
+
+The wizard runs at first start (no model configured) and from the "Run setup wizard" row in `/config`. It asks for:
+
+- **Model:**
+  - wire, base URL, API key source and value, model name, context window, max output tokens
+  - OpenAI wire: reasoning effort and `maxTokensField`
+  - Anthropic wire: thinking (and a budget in budget mode), reasoning effort and prompt caching
+  - the config name
+- **Sudo password cache.**
+- **Web search:** off, or SearXNG with a base URL.
+- **System prompt:** extra instructions, saved as `systemPrompt.append`.
+- **Theme:** selection and inline code colours.
+
+How it saves:
+- Every other setting keeps its current value, or its default.
+- When a step has a valid value in your global settings file, the first list item is `Keep current: <value>`. A literal API key is shown as `****` plus its last 4 characters.
+- The wizard writes only the global file. It sets its own keys and keeps every other key.
+- It does not save a file that would fail to load together with your project file.
+
+**A settings file that fails to load:**
+- *Interactive start:* if the global `~/.gohome/settings.json` fails to load on its own, or its own `defaultModel` fails the startup checks (an unknown `thinking` or `maxTokensField` value, or a missing entry), and the project file is fine on its own:
+  1. gohome copies it to `settings.json.bak-YYYYMMDD-HHMMSS` and opens the wizard in repair mode.
+  2. Keep current offers the values from the broken file that are still valid.
+  3. On save, the wizard's values are written first. Then every other setting from the broken file that still loads is carried over, one at a time, and a notice lists the ones that were dropped. The model, system prompt and theme apply at once. Other carried-over settings (shell, web search, auto mode, compaction) apply after a restart.
+  4. Leaving without saving (Esc on the first step, Cancel on the summary, or Ctrl+C) exits with the original error and keeps the backup.
+- *Headless:* `--prompt` exits with the error and a hint to run gohome interactively.
+- *Project file:* a project file is never changed. If it fails to load, or makes the startup checks fail while the global file passes them on its own, an interactive start skips it for that run and shows a notice with the error (the global file can still be repaired as above). Fix it with Ctrl+E in `/config` on the Project tab, then restart. Headless runs exit with the error.

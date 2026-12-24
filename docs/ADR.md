@@ -230,7 +230,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Headless runs are safe without extra flags. Callers that relied on `--yolo` keep working.
 - Callers must handle exit code 3. It means "finished, but some calls were refused by policy", not a failure.
-- The sudo password is still readable. Any process of the same user, including shell commands the model runs, can read it from gohome's process environment (`ps eww -p <pid>` on macOS, `/proc/<pid>/environ` on Linux), and from the calling process if that process exported it. The README warns about this and suggests `NOPASSWD` sudoers rules for the needed commands, or `--approve=ask` where the caller supplies the password, as safer options.
+- The sudo password is still readable. Any process of the same user, including shell commands the model runs, can read it from gohome's process environment (`ps eww -p <pid>` on macOS, `/proc/<pid>/environ` on Linux), and from the calling process if that process exported it. `docs/HEADLESS.md` warns about this and suggests `NOPASSWD` sudoers rules for the needed commands, or `--approve=ask` where the caller supplies the password, as safer options.
 - Changed 2026-12-24: `--control` runs one session over JSONL with its own approval answers: allow always, deny with a message, and auto mode that asks the caller when it cannot allow a call. `--prompt` keeps these rules (ADR-032).
 
 ---
@@ -489,7 +489,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 ### Decision
 
-- Mouse capture is always on. There is no idle timeout. Text selection uses a modifier key that depends on the terminal (README, "Mouse and text selection"). `/mouse` turns capture off until you run `/mouse` again.
+- Mouse capture is always on. There is no idle timeout. Text selection uses a modifier key that depends on the terminal (`docs/USAGE.md`, "Mouse and text selection"). `/mouse` turns capture off until you run `/mouse` again.
 - Enter on a subagent line opens its view. Left, with an empty editor, goes back. Ctrl+Left and Ctrl+Right cycle through sessions. Ctrl+Shift+Left and Ctrl+Shift+Right do the same, because macOS keeps Ctrl+Left/Right for switching Spaces (added later). Each view keeps its own cursor and scroll position.
 - Esc only cancels (a run, an approval prompt, an overlay). It never leaves a subagent view.
 - There are no live token estimates. The spinner shows the step and elapsed time. Token counts come from server usage and include cache read and write tokens, in the status bar, `/tokens` and warnings.
@@ -778,7 +778,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-028: `/config` edits settings in the TUI and applies them live where safe
 
 - Date: 2026-12-21
-- Status: Implemented (branch feature/modelconfig-ui-upgrade)
+- Status: Implemented (PR #103)
 - Goal: `docs/GOAL.md` goal 1 (core client)
 - Supersedes in part: ADR-020 (changes after a `/config` save apply on restart).
 
@@ -831,7 +831,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-029: A TUI cancel before any tool runs removes the request
 
 - Date: 2026-12-22
-- Status: Implemented (branch `feat/unsent-messages-clean-cancel`)
+- Status: Implemented (PR #104)
 - Amends ADR-027.
 
 ### Context
@@ -865,7 +865,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-030: The model asks questions with a `question` tool, on a path beside approvals
 
 - Date: 2026-12-22
-- Status: Implemented (branch `feat/question-tool`)
+- Status: Implemented (PR #107)
 - Goal: `docs/GOAL.md` goal 4 (slow local models)
 - Extends ADR-008 (headless policies) and ADR-009 (deny and stop).
 - Design: `docs/superpowers/specs/2026-12-22-question-tool-design.md`
@@ -898,7 +898,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-031: Background runs park at approvals, and a viewer takes over
 
 - Date: 2026-12-23
-- Status: Implemented (branch `feat/background-runs`). Amended by ADR-033 (Ctrl+C at a parked call, early keys in a normal run)
+- Status: Implemented (PR #106). Amended by ADR-033 (Ctrl+C at a parked call, early keys in a normal run)
 - Goal: `docs/GOAL.md` goal 1 (core client)
 - Adds to ADR-014 (no way back to a running session). Amends ADR-024 (`SwapTarget` carries the lock). Design: `docs/superpowers/specs/2026-12-23-background-runs-design.md`.
 
@@ -952,7 +952,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-032: Headless control mode, so another program can run a session
 
 - Date: 2026-12-24
-- Status: Implemented (branch `feat/headless-control`)
+- Status: Implemented (PR #108)
 - Goal: `docs/GOAL.md` goal 2 (CLI invocation)
 - Amends ADR-008, ADR-029, ADR-030 and ADR-031. Answers ADR-014 (no daemon or client/server split without a new ADR). Design: `docs/superpowers/plans/2026-12-23-headless-control.md`.
 
@@ -1005,7 +1005,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-033: Prompts wait while the user types, a parked call can wait longer, and images stay on after other errors
 
 - Date: 2026-12-24
-- Status: Implemented (branch `fix/followup-easy-items`)
+- Status: Implemented (PR #109)
 - Amends ADR-022 (rejected images) and ADR-031 (prompts, session lock). Closes follow-ups 50, 53, 76, 80, 82 and 83.
 
 ### Context
@@ -1062,7 +1062,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-035: One panel for all prompts, and tabs that show who waits
 
 - Date: 2026-12-24
-- Status: Implemented (branch `feat/prompt-panel`)
+- Status: Implemented (PR #110)
 - Amends ADR-009 (the wording of the options; what they do does not change) and ADR-018 (Left and Right at a prompt).
 - Plan: `docs/superpowers/plans/2026-12-24-prompt-panel-and-tabs.md`
 

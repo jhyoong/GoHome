@@ -97,3 +97,21 @@ TUI checks with the real binary (tmux):
 | `/quit`, `--resume`, a question about an earlier turn | both | Pass: same session file |
 
 Not tested in this run: a right sudo password, a parked subagent (its mark is now yellow, seen only in `docs/design/flowchart.html`), and other terminals by eye (PT1 to PT5).
+
+## Full run on `main` after the merge (6d4cf03)
+
+The merged code is identical to the last tested branch commit (`a83b677`). Compared with `main` before the merge (`e5e9387`).
+
+| Area | `local-openai` | `local-direct-anthropic` |
+|---|---|---|
+| Unit tests (uncached), vet, lint, `go mod tidy -diff`, generated docs | Pass | |
+| Build and cross-builds, govulncheck | Pass, same sizes and dependencies as on the branch | |
+| E2E | Pass, 13 of 13 with web search | 11 of 12 on the first run, see below. Web search not run |
+| Headless: tool chain, subagent, JSONL with several turns | Pass | Pass |
+| Compaction | Pass, 10 summaries | Pass, 8 summaries |
+| TUI | Pass | Pass, for what was run |
+
+- `TestE2EEditTool` failed once on `local-direct-anthropic`: the model stopped after two tool calls with an empty reply. The edit itself was made. The endpoint also served the headless and compaction tests at that time. It then passed 3 of 3 on this commit and 3 of 3 on `e5e9387`.
+- `local-direct-anthropic` wrote a `notes5.txt` that nobody asked for in one of two compaction runs, as in the first run above. One compaction per run was skipped with a notice, because the summary was not shorter than the messages. That is intended.
+- TUI on `local-direct-anthropic`: allow, deny, Escape, failing edits, low window, sudo stage. On `local-openai`: markdown, questions, two subagents, model switch, resume, a command of 40 lines, background menu in a low window, viewer, a call parked in a subagent, Ctrl+C at the parked prompt, and a second resume.
+- Not tested: a right sudo password, other terminals by eye (PT1 to PT5), and the yellow mark of a parked subagent. At take-over the prompt opens at once, so its tab shows `!`.

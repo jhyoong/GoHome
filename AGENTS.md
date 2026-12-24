@@ -135,13 +135,15 @@ The binary version comes from the tag through `-ldflags "-X main.version=..."`. 
 
 ## Configuration
 
-Settings file: `~/.gohome/settings.json` (global), `./.gohome/settings.json` (project override). Whitelist files follow the same pattern. See README.md for the full schema.
+Settings file: `~/.gohome/settings.json` (global), `./.gohome/settings.json` (project override). Whitelist files follow the same pattern. See docs/CONFIGURATION.md for the full schema.
 
 ## Debug logging
 
 Set `GOHOME_DEBUG=1` to enable debug-level structured JSON logging to `~/.gohome/logs/<YYYY-MM-DD>.log`.
 
 ## Ways of working
+
+User docs: README.md is only an overview with install and quickstart. Details go in one place under docs/: CONFIGURATION.md (settings), USAGE.md (flags, keys, slash commands, images, subagents, skills), APPROVALS.md, HEADLESS.md, CONTROL.md, BACKGROUND.md, DOCKER.md and TROUBLESHOOTING.md. When a change adds a setting, flag, key or command, update the matching file.
 
 Investigations, reviews and findings all go into docs/reviews. Subsequent work is then refined and added to either FOLLOWUP_TASKS for future work, or TODO for work to be done next. GOAL.md is for grounding the project direction and core features. Core decisions made are recorded in ADR.md, however, this can be modified as the project grows. Before starting work on, always check against the ADR.md to see if there is any contradictions first.
 
