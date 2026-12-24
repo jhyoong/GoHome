@@ -1,0 +1,20 @@
+[m━━[m [1mAllow this file write?[m [m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[m
+[m  [1m/nowhere/errors.go[m[m  [mnew file[m[m[m · 11 lines[m[m                                       [m
+[m                                                                                [m
+[m  [m[m 1  + package parser[m[m[m                                                        [m[m  [m
+[m  [m[m 2  + [m[m[m                                                                      [m[m  [m
+[m  [m[m 3  + import "fmt"[m[m[m                                                          [m[m  [m
+[m  [m[m 4  + [m[m[m                                                                      [m[m  [m
+[m  [m[m 5  + type E struct {[m[m[m                                                       [m[m  [m
+[m  [m[m 6  +   Line int[m[m[m                                                            [m[m  [m
+[m  [m[m 7  + }[m[m[m                                                                     [m[m  [m
+[m  [m[m 8  + [m[m[m                                                                      [m[m  [m
+[m[m  +3 more lines · v shows all[m[m                                                   [m
+[m                                                                                [m
+[m  [1mAllow[m[m                                    [1mDeny[m[m                                 [m
+[m[m [1m› 1[m[m[m  [1monce[m[m[m                            [m[m      [m3[m[m  and stop the run                 [m
+[m   [m2[m[m  always  [mevery write call[m[m              [m4[m[m  and tell it what to do instead   [m
+[m                                            [m5[m[m  and let it try another way       [m
+[m                                                                                [m
+[m[m  arrows choose · Enter confirm · Esc deny and stop[m[m                             [m
+[mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

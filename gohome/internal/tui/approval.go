@@ -33,6 +33,9 @@ type approvalPrompt struct {
 	arg         string
 	hasControls bool
 
+	// preview is the change of an edit or write call, else nil.
+	preview *callPreview
+
 	// dirLine is "in <folder>" when the call runs outside the project
 	// folder (req.Dir is set), and "" otherwise.
 	dirLine string
@@ -134,6 +137,7 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 		toolLabel:     toolLabel,
 		arg:           arg,
 		dirLine:       dirLine,
+		preview:       newCallPreview(req.Tool, req.Input),
 		hasControls:   toolCtl || argCtl,
 		patternInput:  pi,
 		steerInput:    si,
@@ -237,6 +241,9 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, source, sta
 	if info := infoSection(ap, width); len(info.lines) > 0 {
 		p.sections = append(p.sections, info)
 	}
+	if ap.preview.hasContent() {
+		p.sections = append(p.sections, ap.preview.section(ap.expandedSummary, &ap.scroll, width))
+	}
 	switch {
 	case ap.steering:
 		p.sections = append(p.sections, fieldSection("Tell it what to do instead", &ap.steerInput, "", width))
@@ -289,7 +296,12 @@ func summarySection(ap *approvalPrompt, width int) panelSection {
 	}
 	wrapped := WrapText(ap.arg, textW)
 	if ap.expandedSummary {
-		return panelSection{lines: draw(wrapped), scroll: &ap.scroll, hint: "v show less"}
+		s := panelSection{lines: draw(wrapped), scroll: &ap.scroll, hint: "v show less"}
+		if ap.preview != nil {
+			s.scroll = nil // the preview scrolls
+			s.lines = addNote(s.lines, ap.preview.note, width)
+		}
+		return s
 	}
 	hint := tlTheme.Hint.Render(panelIndent + "v shows the full call")
 	if ap.req.Tool == "shell" {
@@ -301,10 +313,26 @@ func summarySection(ap *approvalPrompt, width int) panelSection {
 	if cut {
 		s.lines = append(s.lines, hint)
 	}
+	if ap.preview != nil {
+		s.lines = addNote(s.lines, ap.preview.note, width)
+	}
 	if first, more := capLines(wrapped, 1, textW); more {
 		s.short = append(draw(first), hint)
 	}
 	return s
+}
+
+// addNote puts note after the last line, or below it when it does not fit.
+func addNote(lines []string, note string, width int) []string {
+	last := len(lines) - 1
+	switch {
+	case note == "":
+	case VisualWidth(lines[last])+2+VisualWidth(note) <= width-len(panelIndent):
+		lines[last] += "  " + note
+	default:
+		lines = append(lines, panelIndent+note)
+	}
+	return lines
 }
 
 // infoSection holds the lines right below the call: the folder it runs in,
@@ -406,7 +434,7 @@ func scrollWindow(ap *approvalPrompt, lines []string, avail int) string {
 	}
 	s := panelSection{lines: lines, scroll: &ap.scroll}
 	s.window(max(avail-1, 1))
-	return strings.Join(s.lines, "\n")
+	return strings.Join(s.draw(), "\n")
 }
 
 var (

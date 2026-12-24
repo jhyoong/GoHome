@@ -46,6 +46,11 @@ type panelSection struct {
 	lines []string
 	tight bool // no blank line above
 
+	// style draws the lines that are in view, for a section with many lines.
+	// Without it, lines are drawn already. tail goes below them.
+	style func([]string) []string
+	tail  []string
+
 	// scroll is set for a section that becomes a window when it does not fit.
 	// hint is added to its position line. With follow, the lines mark[0] to
 	// mark[1] are kept in view.
@@ -109,19 +114,31 @@ func (p panel) render(width, maxHeight int) string {
 			if blanks && i > 0 && !s.tight {
 				body = append(body, "")
 			}
-			body = append(body, s.lines...)
+			body = append(body, s.draw()...)
 		}
 		if blanks && len(sections) > 0 {
 			body = append(body, "")
 		}
 		return body
 	}
-	height := func() int { return len(assemble()) + 2 } // with the title and the key line
+	height := func() int {
+		n := 2 // the title and the key line
+		if blanks && len(sections) > 0 {
+			n++
+		}
+		for i, s := range sections {
+			n += s.height()
+			if blanks && i > 0 && !s.tight {
+				n++
+			}
+		}
+		return n
+	}
 	if maxHeight > 0 && height() > maxHeight {
 		blanks = false
 		for i := len(sections) - 1; i >= 0; i-- {
 			if over := height() - maxHeight; over > 0 {
-				sections[i].fit(len(sections[i].lines) - over)
+				sections[i].fit(sections[i].height() - over)
 			}
 		}
 	}
@@ -139,6 +156,17 @@ func (p panel) render(width, maxHeight int) string {
 	return strings.Join(append(head, body...), "\n")
 }
 
+func (s *panelSection) height() int { return len(s.lines) + len(s.tail) }
+
+// draw returns the rendered lines.
+func (s *panelSection) draw() []string {
+	lines := s.lines
+	if s.style != nil {
+		lines = s.style(lines)
+	}
+	return slices.Concat(lines, s.tail)
+}
+
 // fit makes the section room lines high, or as near as it can get: as a
 // window, or with its short form.
 func (s *panelSection) fit(room int) {
@@ -146,8 +174,8 @@ func (s *panelSection) fit(room int) {
 		s.window(max(room-1, 1))
 		return
 	}
-	if s.short != nil && len(s.short) < len(s.lines) {
-		s.lines = s.short
+	if s.short != nil && len(s.short) < s.height() {
+		s.lines, s.style, s.tail = s.short, nil, nil
 	}
 }
 
@@ -168,7 +196,8 @@ func (s *panelSection) window(win int) {
 	if s.hint != "" {
 		pos += " · " + s.hint
 	}
-	s.lines = append(slices.Clone(s.lines[sc.pos:sc.pos+win]), tlTheme.Hint.Render(panelIndent+pos))
+	s.lines = s.lines[sc.pos : sc.pos+win]
+	s.tail = []string{tlTheme.Hint.Render(panelIndent + pos)}
 }
 
 // titleLine is the rule with the title on the left, and the source and the

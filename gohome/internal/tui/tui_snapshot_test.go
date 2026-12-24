@@ -122,6 +122,9 @@ func completedChild(m *tui.Model, task, text string) *tui.Model {
 	return sendEv(m, "main", agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{Content: text}})
 }
 
+// previewEditInput changes one line of testdata/preview_edit.txt.
+const previewEditInput = `{"path":"testdata/preview_edit.txt","old_string":"\tif p.Parse() != nil {","new_string":"\tif _, err := p.Parse(); err != nil {"}`
+
 func TestSnapshots(t *testing.T) {
 	snap := func(name string, build func(t *testing.T) *tui.Model) {
 		t.Run(name, func(t *testing.T) {
@@ -188,6 +191,13 @@ func TestSnapshots(t *testing.T) {
 		{"config_write_approval_prompt", guard.ApprovalRequest{
 			SessionID: "main", Tool: "write", Input: []byte(`{"path":"/home/u/.gohome/settings.json","content":"{}"}`),
 			ConfigWrite: true}, nil},
+		{"edit_approval_preview", guard.ApprovalRequest{
+			SessionID: "main", Tool: "edit", Input: []byte(previewEditInput)}, nil},
+		{"edit_approval_preview_subagent", guard.ApprovalRequest{
+			SessionID: "sub-1", Tool: "edit", Input: []byte(previewEditInput)}, nil},
+		{"write_approval_new_file", guard.ApprovalRequest{
+			SessionID: "main", Tool: "write",
+			Input: []byte(`{"path":"/nowhere/errors.go","content":"package parser\n\nimport \"fmt\"\n\ntype E struct {\n\tLine int\n}\n\nfunc (e E) Error() string {\n\treturn fmt.Sprint(e.Line)\n}\n"}`)}, nil},
 		{"web_fetch_approval_prompt", guard.ApprovalRequest{
 			SessionID: "main", Tool: "web_fetch", Input: []byte(`{"url":"https://example.com/docs"}`),
 			SuggestedPattern: "example.com"}, nil},
