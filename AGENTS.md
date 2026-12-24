@@ -41,8 +41,12 @@ go test -tags e2e ./gohome/test/e2e/ \
   -run TestE2ESmokeRoundtrip
 
 # Live denylist test: bare rm -rf / forms in throwaway containers, with the
-# small model from inference/Dockerfile (needs Docker, never runs in CI)
-bash inference/denylist-test.sh
+# small model from docker/Dockerfile.llm (needs Docker, never runs in CI)
+bash docker/denylist-test.sh
+
+# Open gohome from the working tree in a container, with your own models
+# (slim) or a small CPU-only model (llm). See docs/DOCKER.md
+bash docker/dev.sh slim
 
 # Lint
 golangci-lint run ./gohome/...
@@ -127,7 +131,7 @@ The project uses Go 1.26.12. The version is set once, in the `go` line of `go.mo
 
 ## Release version
 
-The binary version comes from the tag through `-ldflags "-X main.version=..."`. The Windows file version is separate: before tagging, set it in `gohome/cmd/gohome/versioninfo.json` (`FixedFileInfo` and `StringFileInfo`; a dev release N goes in the build field, so `v1.0.0-dev1` is `1.0.0.1`) and run `go generate ./gohome/cmd/gohome/` (needs `goversioninfo` on the PATH) to rebuild `resource_windows.syso`. The release workflow takes the release notes from the `## <tag>` section of `CHANGELOG.md`.
+The binary version comes from the tag through `-ldflags "-X main.version=..."`. The Windows file version is separate: before tagging, set it in `gohome/cmd/gohome/versioninfo.json` (`FixedFileInfo` and `StringFileInfo`; a dev release N goes in the build field, so `v1.0.0-dev1` is `1.0.0.1`) and run `go generate ./gohome/cmd/gohome/` (needs `goversioninfo` on the PATH) to rebuild `resource_windows.syso`. The release workflow takes the release notes from the `## <tag>` section of `CHANGELOG.md`. It makes a draft release. Publishing the draft starts `.github/workflows/docker.yml`, which pushes the Docker images (docs/DOCKER.md).
 
 ## Configuration
 

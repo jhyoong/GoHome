@@ -1,0 +1,80 @@
+name: docker
+
+# Builds and tests the images in docker/. When a GitHub release is published,
+# they are also pushed to Docker Hub. This needs the DOCKERHUB_TOKEN secret
+# and the DOCKERHUB_USERNAME and DOCKERHUB_IMAGE variables.
+on:
+  release:
+    types: [published]
+  pull_request:
+    paths: ["docker/**", ".github/workflows/docker.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: image (${{ matrix.image }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: slim
+            suffix: ""
+          - image: llm
+            suffix: "-llm"
+    runs-on: ubuntu-latest
+    env:
+      DOCKERFILE: docker/Dockerfile.${{ matrix.image }}
+      VERSION: ${{ github.event.release.tag_name || 'ci' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # Outside the checkout, so that --version does not say "-dirty".
+      - name: build gohome
+        run: |
+          mkdir "$RUNNER_TEMP/context"
+          cp docker/settings-llm.json "$RUNNER_TEMP/context/"
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOARCH=$arch go build -ldflags "-s -w -X main.version=$VERSION" \
+              -o "$RUNNER_TEMP/context/gohome-$arch" ./gohome/cmd/gohome
+          done
+      # The slim image runs apt-get for arm64 too.
+      - uses: docker/setup-qemu-action@v4
+        if: matrix.image == 'slim'
+      - uses: docker/setup-buildx-action@v4
+      - name: build for this runner
+        run: docker buildx build -f "$DOCKERFILE" -t gohome-ci --load "$RUNNER_TEMP/context"
+      - name: the version is right
+        run: |
+          got=$(docker run --rm --entrypoint gohome gohome-ci --version)
+          echo "$got"
+          [ "$got" = "gohome $VERSION ($(git rev-parse HEAD | cut -c1-7))" ]
+      - name: the model answers a prompt
+        if: matrix.image == 'llm'
+        run: |
+          docker run -d --name llm --memory 3g gohome-ci
+          timeout 120 sh -c 'until docker exec llm curl -sf http://localhost:8080/health; do sleep 1; done'
+          reply=$(docker exec llm timeout 120 gohome --prompt 'Reply with one word: pong')
+          echo "$reply"
+          [ -n "$reply" ]
+      - uses: docker/login-action@v4
+        if: github.event_name == 'release'
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # "latest" skips releases that are marked as a pre-release on GitHub.
+      - name: build for both platforms, push on a release
+        env:
+          IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+          SUFFIX: ${{ matrix.suffix }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          args=()
+          if [ "$GITHUB_EVENT_NAME" = release ]; then
+            args+=(--push -t "$IMAGE:$VERSION$SUFFIX")
+            [ "$PRERELEASE" = true ] || args+=(-t "$IMAGE:latest$SUFFIX")
+          fi
+          docker buildx build -f "$DOCKERFILE" --platform linux/amd64,linux/arm64 "${args[@]}" "$RUNNER_TEMP/context"

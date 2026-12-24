@@ -55,6 +55,19 @@ go build -ldflags "-X main.version=v0.5.0" -o bin/gohome ./gohome/cmd/gohome
 
 > **Windows note:** Do not use `-ldflags "-s -w"` (strip flags) when building for Windows. Stripped binaries score higher on antivirus heuristics.
 
+### Docker
+
+Each release is also on Docker Hub, as an image without a model and as one with a small CPU-only model. This runs gohome in a container with your settings and the current folder:
+
+```sh
+docker run -it --rm --init \
+  -v "$HOME/.gohome/settings.json:/root/.gohome/settings.json:ro" \
+  -v "$PWD:/work" \
+  jhyoong/gohome:latest
+```
+
+See [docs/DOCKER.md](docs/DOCKER.md) for the image with a model, and for testing changes in a container.
+
 ### Run
 
 ```sh
