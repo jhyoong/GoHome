@@ -557,7 +557,7 @@ func TestViewFitsWindowWithApprovals(t *testing.T) {
 					if lines > 24 {
 						t.Errorf("%s: view has %d lines, window is 24", stage, lines)
 					}
-					if hasStrip := strings.HasPrefix(StripAnsi(view), "Session:"); hasStrip != withStrip {
+					if hasStrip := strings.HasPrefix(StripAnsi(view), " main "); hasStrip != withStrip {
 						t.Errorf("%s: session strip presence is wrong", stage)
 					}
 				}

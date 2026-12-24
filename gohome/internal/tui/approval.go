@@ -177,14 +177,7 @@ func (m *Model) promptSource(sessionID string) string {
 	case m.mainID:
 		return "main"
 	}
-	label := ""
-	if m.sessions[sessionID] != nil {
-		label = m.childChipLabel(sessionID, maxSourceWidth)
-	}
-	if label == "" || label == sessionID { // a view without a task is titled with its ID
-		label = "a subagent"
-	}
-	return subagentMarks[stateRunning] + " " + label
+	return subagentMarks[stateRunning] + " " + m.childChipLabel(sessionID, maxSourceWidth)
 }
 
 // maxSourceWidth caps the task on the title line, before the width of the

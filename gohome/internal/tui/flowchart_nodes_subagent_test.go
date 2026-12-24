@@ -72,8 +72,8 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 				return fcOpenChild(fcChildRunning()(m))
 			}}},
 		{ID: "s_view_none", Area: "subagents", Label: "Enter on a subagent line with no child view: status says \"This subagent has not started yet\" while waiting, \"This subagent did not start\" when skipped", Anchor: "internal/tui.(*Model).activateSelectedEntry"},
-		{ID: "s_strip", Area: "subagents", Label: "Session strip shows at the top once a child view exists or a subagent call in the main view is waiting: main chip, ◐ running and ○ waiting chips, a tile for the finished ones", Anchor: "internal/tui.(*Model).stripHeight",
-			Screen: &fcScreen{Marker: "Session:", Height: 30, Build: fcSubagentScene("waiting")}},
+		{ID: "s_strip", Area: "subagents", Label: "Tabs show at the top once a child view exists or a subagent call in the main view is waiting: main, ◐ running and ○ waiting subagents with what they do on a second line, one tab for the finished ones, and ! for a session with a prompt", Anchor: "internal/tui.(*Model).stripHeight",
+			Screen: &fcScreen{Marker: "○ Write tests for the new", Height: 30, Build: fcSubagentScene("waiting")}},
 		{ID: "s_back", Area: "subagents", Label: "Left with empty input in a child view: back to the parent view (Esc only cancels)", Anchor: "internal/tui.(*Model).focusParent",
 			Screen: &fcScreen{Marker: "enter to open", Height: 30, Build: func(m *tui.Model) *tui.Model {
 				return apply(fcOpenChild(fcChildRunning()(m)), tea.KeyPressMsg{Code: tea.KeyLeft})

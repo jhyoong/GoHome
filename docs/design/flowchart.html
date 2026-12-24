@@ -1426,7 +1426,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_spawn__to &quot;#area-subagents&quot;
   class s_spawn__to ext
   x_subagent --&gt; s_spawn__to
-  s_strip__to[&quot;-#gt; Subagents: Session strip shows at the top once a child view exists or a subagent call in the main view is waiting: main chip, ◐ running and ○ waiting chips, a tile for the finished ones&quot;]
+  s_strip__to[&quot;-#gt; Subagents: Tabs show at the top once a child view exists or a subagent call in the main view is waiting: main, ◐ running and ○ waiting subagents with what they do on a second line, one tab for the finished ones, and ! for a session with a prompt&quot;]
   click s_strip__to &quot;#area-subagents&quot;
   class s_strip__to ext
   x_subagent --&gt; s_strip__to
@@ -1476,7 +1476,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click s_view &quot;#screen-s_view&quot;
   class s_view hasScreen
   s_view_none[&quot;Enter on a subagent line with no child view: status says #quot;This subagent has not started yet#quot; while waiting, #quot;This subagent did not start#quot; when skipped&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.activateSelectedEntry&lt;/small&gt;&quot;]
-  s_strip[&quot;Session strip shows at the top once a child view exists or a subagent call in the main view is waiting: main chip, ◐ running and ○ waiting chips, a tile for the finished ones&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.stripHeight&lt;/small&gt;&quot;]
+  s_strip[&quot;Tabs show at the top once a child view exists or a subagent call in the main view is waiting: main, ◐ running and ○ waiting subagents with what they do on a second line, one tab for the finished ones, and ! for a session with a prompt&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.stripHeight&lt;/small&gt;&quot;]
   click s_strip &quot;#screen-s_strip&quot;
   class s_strip hasScreen
   s_back[&quot;Left with empty input in a child view: back to the parent view #40;Esc only cancels#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.focusParent&lt;/small&gt;&quot;]
@@ -2146,7 +2146,7 @@ Esc to close · --END--
 <span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ss_swapped"><h2>TUI switches to the new session</h2>
 <p>Session state · <code>internal/tui.(*Model).handleAgentEvent</code> · <a href="#area-session_state">back to Session state</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> Subagent sessions (1) 
+<pre class="term" style="width:80ch"><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span>   <span style="color:#87d787">✓</span> <span style="color:#808080">1 done</span>
 Switched to session: 20261203-101500-e5f6
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
@@ -2438,8 +2438,7 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_queued"><h2>Another prompt open? queue it (one FIFO queue for approvals and questions)</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).showPrompt</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#f5f543">! 1 more prompt(s) queued</span>
-<span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this shell command?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span> <span style="color:#808080">+1 waiting</span> <span style="color:#d7af5f">━━</span>
+<pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this shell command?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span> <span style="color:#808080">+1 waiting</span> <span style="color:#d7af5f">━━</span>
 <span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">go test ./...</span><span style="background:#262626">                                                               </span>
 <span style="background:#262626">                                                                                </span>
 <span style="background:#262626">  </span><span style="color:#d7af5f;background:#262626;font-weight:bold">Allow</span><span style="background:#262626">                                    </span><span style="color:#ff5f5f;background:#262626;font-weight:bold">Deny</span><span style="background:#262626">                                 </span>
@@ -2604,8 +2603,8 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_run"><h2>Run the child: same tools except subagent, same guard</h2>
 <p>Subagents · <code>internal/agent.(*Agent).runChild</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ find why TestParseEmpty… 
-<span style="color:#f5f543">! [main-sub-1] is running</span>
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#d7af5f">◐</span> find why TestParseEmpty…
+<span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">read parser.go</span>          
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  find why TestParseEmpty fails  <span style="color:#808080">running · 2 tools · 12.0s</span>
@@ -2619,8 +2618,8 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_line"><h2>Parent shows each subagent call as one line: state mark, task, tools, elapsed, ctx %, total tokens, tok/s. Narrow screens drop tok/s, then total, then ctx, then cut the task</h2>
 <p>Subagents · <code>internal/tui.renderSubagentLine</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ Review guard whitelist …  +1 more  Subagent sessions (1) 
-<span style="color:#f5f543">! [main-sub-2] is running</span>
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#d7af5f">◐</span> Review guard whitelist …   <span style="color:#808080">○</span> <span style="color:#808080">Write tests for the new…</span>   <span style="color:#87d787">✓</span> <span style="color:#808080">1 done</span>
+<span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">read guard.go</span>                <span style="color:#808080">waiting</span>                            
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#87d787;background:#00005f">✓</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Investigate …  </span><span style="color:#808080;background:#00005f">done · 3 tools · 2m10s · ctx 40.0k (31%) · 42 tok/s</span><span style="background:#00005f"></span>
   <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  Review guard whiteli…  <span style="color:#808080">running · 3 tools · 38.0s · ctx 40.0k (31%)</span>
       <span style="color:#585858">│</span> <span style="color:#808080">shell git status</span>
@@ -2635,8 +2634,8 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_tail"><h2>Child running: its two latest tool calls show under the line; gone when it ends</h2>
 <p>Subagents · <code>internal/tui.(*Model).subagentInfoFor</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ find why TestParseEmpty… 
-<span style="color:#f5f543">! [main-sub-1] is running</span>
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#d7af5f">◐</span> find why TestParseEmpty…
+<span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">read parser.go</span>          
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  find why TestParseEmpty fails  <span style="color:#808080">running · 2 tools · 12.0s</span>
@@ -2650,8 +2649,8 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_waiting"><h2>Call not started yet: ○ waiting</h2>
 <p>Subagents · <code>internal/tui.(*Model).subagentStateOf</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ Review guard whitelist …  +1 more  Subagent sessions (1) 
-<span style="color:#f5f543">! [main-sub-2] is running</span>
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#d7af5f">◐</span> Review guard whitelist …   <span style="color:#808080">○</span> <span style="color:#808080">Write tests for the new…</span>   <span style="color:#87d787">✓</span> <span style="color:#808080">1 done</span>
+<span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">read guard.go</span>                <span style="color:#808080">waiting</span>                            
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#87d787;background:#00005f">✓</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Investigate …  </span><span style="color:#808080;background:#00005f">done · 3 tools · 2m10s · ctx 40.0k (31%) · 42 tok/s</span><span style="background:#00005f"></span>
   <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  Review guard whiteli…  <span style="color:#808080">running · 3 tools · 38.0s · ctx 40.0k (31%)</span>
       <span style="color:#585858">│</span> <span style="color:#808080">shell git status</span>
@@ -2666,8 +2665,8 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_skipped"><h2>Call never started (steered, denied at approval, skipped after an earlier denied call, or cancelled while waiting): – skipped with a reason</h2>
 <p>Subagents · <code>internal/tui.skipReason</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ Review guard whitelist …  +1 more  Subagent sessions (1) 
-<span style="color:#f5f543">! [main-sub-2] is running</span>
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#d7af5f">◐</span> Review guard whitelist …   <span style="color:#808080">○</span> <span style="color:#808080">Write tests for the new…</span>   <span style="color:#87d787">✓</span> <span style="color:#808080">1 done</span>
+<span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">read guard.go</span>                <span style="color:#808080">waiting</span>                            
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#87d787;background:#00005f">✓</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Investigate …  </span><span style="color:#808080;background:#00005f">done · 3 tools · 2m10s · ctx 40.0k (31%) · 42 tok/s</span><span style="background:#00005f"></span>
   <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  Review guard whiteli…  <span style="color:#808080">running · 3 tools · 38.0s · ctx 40.0k (31%)</span>
       <span style="color:#585858">│</span> <span style="color:#808080">shell git status</span>
@@ -2682,7 +2681,7 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_line_end"><h2>Child ended: ✓ done, ✗ failed with a reason, ■ stopped (you denied a call), ■ cancelled</h2>
 <p>Subagents · <code>internal/tui.(*Model).subagentStateOf</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> Subagent sessions (3) 
+<pre class="term" style="width:80ch"><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span>   <span style="color:#ff5f5f">✗</span> <span style="color:#808080">2 done, 1 failed</span>
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#ff5f5f;background:#00005f">✗</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Fix the parser  </span><span style="color:#808080;background:#00005f">failed · 3 tools · 2m10s · context limit reached</span><span style="background:#00005f">  </span>
   ■ <span style="font-weight:bold">subagent</span>  Refactor the confi…  <span style="color:#808080">stopped · 3 tools · 2m10s · you denied a call</span>
   ■ <span style="font-weight:bold">subagent</span>  Rename the session…  <span style="color:#808080">cancelled · 3 tools · 2m10s · ctx 40.0k (31%)</span>
@@ -2694,8 +2693,8 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_spinner"><h2>While a child runs, the main view's spinner shows only Subagent i/n: &lt;task&gt; · &lt;elapsed&gt; (n = subagent calls in that message); the child's own view shows the child's step</h2>
 <p>Subagents · <code>internal/tui.(*Model).spinnerText</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ find why TestParseEmpty… 
-<span style="color:#f5f543">! [main-sub-1] is running</span>
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#d7af5f">◐</span> find why TestParseEmpty…
+<span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">read parser.go</span>          
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  find why TestParseEmpty fails  <span style="color:#808080">running · 2 tools · 12.0s</span>
@@ -2710,8 +2709,8 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_approval"><h2>Child approval prompts open in whichever view is focused</h2>
 <p>Subagents · <code>internal/tui.(*Model).handleApprovalReq</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ find why TestParseEmpty… 
-<span style="color:#f5f543">! [main-sub-1] is running</span>
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#262626;background:#d7af5f;font-weight:bold"> ! </span> <span style="color:#d7af5f;font-weight:bold">find why TestParseEmpty…</span>
+<span style="color:#5fafff">━━━━━━</span>       <span style="color:#d7af5f">needs approval</span>          
 <span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  find why TestParseEmpty fails  <span style="color:#808080">running · 2 tools · 12.0s</span>
@@ -2729,7 +2728,8 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_view"><h2>Enter on a subagent line (or Ctrl+Right / Ctrl+Left) opens the child's own view: session ID, task, its calls, and what it returned. Each view keeps its own cursor and scroll position</h2>
 <p>Subagents · <code>internal/tui.(*Model).setFocus</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session:  main <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">◐ find why TestParseEmpty…</span><span style="background:#00005f"> </span>
+<pre class="term" style="width:80ch"> main   <span style="color:#d7af5f">◐</span> <span style="color:#5fafff;font-weight:bold">find why TestParseEmpty…</span>
+        <span style="color:#5fafff">━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
   <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Subagent session main-sub-1</span>
 
   <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">find why TestParseEmpty fails</span><span style="background:#303030">                                               </span>
@@ -2747,9 +2747,10 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                 ← back</pre></section>
-<section id="screen-s_strip"><h2>Session strip shows at the top once a child view exists or a subagent call in the main view is waiting: main chip, ◐ running and ○ waiting chips, a tile for the finished ones</h2>
+<section id="screen-s_strip"><h2>Tabs show at the top once a child view exists or a subagent call in the main view is waiting: main, ◐ running and ○ waiting subagents with what they do on a second line, one tab for the finished ones, and ! for a session with a prompt</h2>
 <p>Subagents · <code>internal/tui.(*Model).stripHeight</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ○ Write tests for the new… 
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#808080">○</span> <span style="color:#808080">Write tests for the new…</span>
+<span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">waiting</span>                 
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">○</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">subagent</span><span style="background:#00005f">  </span><span style="color:#808080;background:#00005f">Write tests for the new parser</span><span style="background:#00005f">  </span><span style="color:#808080;background:#00005f">waiting</span><span style="background:#00005f">                           </span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
@@ -2759,8 +2760,8 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_back"><h2>Left with empty input in a child view: back to the parent view (Esc only cancels)</h2>
 <p>Subagents · <code>internal/tui.(*Model).focusParent</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> ◐ find why TestParseEmpty… 
-<span style="color:#f5f543">! [main-sub-1] is running</span>
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#d7af5f">◐</span> find why TestParseEmpty…
+<span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">read parser.go</span>          
   <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">◐</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  find why TestParseEmpty fails  </span><span style="color:#808080;background:#00005f">running · 2 tools · 12.0s</span><span style="background:#00005f">          </span>
@@ -2774,7 +2775,8 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
 <section id="screen-s_steer"><h2>Typing in the running child's view steers the child (one message waits, shown as Pending)</h2>
 <p>Subagents · <code>internal/tui.(*Frontend).ChildSteerCh</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session:  main <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">◐ find why TestParseEmpty…</span><span style="background:#00005f"> </span>
+<pre class="term" style="width:80ch"> main   <span style="color:#d7af5f">◐</span> <span style="color:#5fafff;font-weight:bold">find why TestParseEmpty…</span>
+        <span style="color:#5fafff">━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
   <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Subagent session main-sub-1</span>
 
   <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">find why TestParseEmpty fails</span><span style="background:#303030">                                               </span>
@@ -2797,7 +2799,7 @@ Message pending: the model reads it after the current step
 <span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                 ← back</pre></section>
 <section id="screen-s_done"><h2>Done: last reply returned to the parent with a resume hint; a reply over 50,000 bytes is cut, with a note to resume for the rest</h2>
 <p>Subagents · <code>internal/agent.lastTextIn</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session:  main <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">Subagent sessions 1/1: find why TestParseEmpty fails</span><span style="background:#00005f"> </span>
+<pre class="term" style="width:80ch"> main   <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">✓ 1 of 1: find why TestParseEmpty fails</span><span style="background:#00005f"> </span>
   <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">Subagent session main-sub-1</span>
 
   <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">find why TestParseEmpty fails</span><span style="background:#303030">                                               </span>
@@ -2820,7 +2822,8 @@ Session complete
 <span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                 ← back</pre></section>
 <section id="screen-s_parked"><h2>Child parked at a call that waits for approval: ○ parked. The parent parks on its subagent call, with the child's ID</h2>
 <p>Subagents · <code>internal/agent.ParkedError</code> · <a href="#area-subagents">back to Subagents</a></p>
-<pre class="term" style="width:80ch">Session: <span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span> Subagent sessions (1) 
+<pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#808080">○</span> Remove the old config f…
+<span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">waiting for you</span>         
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> </span><span style="color:#d7af5f;background:#00005f">○</span><span style="background:#00005f"> </span><span style="background:#00005f;font-weight:bold">subagent</span><span style="background:#00005f">  Remove the …  </span><span style="color:#808080;background:#00005f">parked · 3 tools · 2m10s · ctx 31% · waiting for you</span><span style="background:#00005f"></span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>

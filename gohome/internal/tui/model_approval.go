@@ -362,24 +362,13 @@ func (m *Model) promotePrompt() {
 	}
 }
 
-// notificationLine returns a warning string when prompts are queued or held,
-// another session is in-flight, or a context warning is active, or "" when quiet.
+// notificationLine is the line above the chat: how many prompts are held back
+// while the background menu is open, or else the context warning. It is "" when
+// there is neither. Prompts behind an open one are counted on its title line,
+// and the tabs show what runs.
 func (m *Model) notificationLine() string {
-	if n := len(m.promptQueue); n > 0 {
-		if !m.promptOpen() { // held while the background menu is open
-			return fmt.Sprintf("! %d tool call(s) waiting for you", n)
-		}
-		return fmt.Sprintf("! %d more prompt(s) queued", n)
+	if n := len(m.promptQueue); n > 0 && !m.promptOpen() {
+		return fmt.Sprintf("! %d tool call(s) waiting for you", n)
 	}
-	for _, id := range m.order {
-		if id != m.focused {
-			if sv, ok := m.sessions[id]; ok && sv.InFlight {
-				return fmt.Sprintf("! [%s] is running", id)
-			}
-		}
-	}
-	if m.contextNotice != "" {
-		return m.contextNotice
-	}
-	return ""
+	return m.contextNotice
 }

@@ -20,6 +20,7 @@ type Timeline struct {
 	PanelQuestion, PanelInfo             lipgloss.Style
 	PanelBand                            lipgloss.Style // background only
 	PanelBadge                           lipgloss.Style // the open question on the title line
+	TabBadge                             lipgloss.Style // "!" on the tab of a session with a prompt
 }
 
 // DefaultTimeline returns the default timeline styles.
@@ -60,5 +61,6 @@ func DefaultTimeline() Timeline {
 		PanelInfo:       fg("244"),
 		PanelBand:       bg("235"),
 		PanelBadge:      bg("75").Foreground(lipgloss.Color("235")).Bold(true),
+		TabBadge:        bg("179").Foreground(lipgloss.Color("235")).Bold(true),
 	}
 }
