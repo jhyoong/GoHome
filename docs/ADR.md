@@ -1056,3 +1056,34 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ### Consequences
 
 - Yolo is not a sandbox and not a complete bypass. The denylist catches common mistakes only.
+
+---
+
+## ADR-035: One panel for all prompts, and tabs that show who waits
+
+- Date: 2026-12-24
+- Status: Implemented (branch `feat/prompt-panel`)
+- Amends ADR-009 (the wording of the options; what they do does not change) and ADR-018 (Left and Right at a prompt).
+- Plan: `docs/superpowers/plans/2026-12-24-prompt-panel-and-tabs.md`
+
+### Context
+
+- Approvals and questions had the same yellow box, and sudo and the viewer had others. The command had the same weight as the rest of the text.
+- "Deny and steer" and "Deny and continue" did not say what happens next.
+- A prompt of a subagent showed its session ID. An edit prompt showed only the path, so the user had to open the subagent's view to see the change.
+- The strip did not show which subagent waited for the user.
+
+### Decision
+
+- **One panel** (`internal/tui/panel.go`) draws every prompt: a title line in the colour of its kind, sections, and a key line. Meaning never depends on the colour alone.
+- **The options** say what they do, with Allow and Deny side by side. Keys 1 to 5 are the same. Under 70 columns they are one list.
+- **A rule for Allow always is never cut.** When it does not fit beside its option, the options become one list, and a very long rule gets its own part that scrolls. The user must see what is saved.
+- **Edit and write prompts show the change.** An edit with `replace_all` says "every match", because the diff shows only the first place. When the old text is not in the file, the prompt says so.
+- **A low window** gives up the blank lines first, then the change, then text. The options and the key line stay.
+- **Tabs** have a second line while a subagent is active, and `!` on each session with a prompt that is not on the screen. The lines "is running" and "more prompt(s) queued" are gone, because the tabs and the title show this. The context warning is no longer hidden behind them.
+
+### Consequences
+
+- An edit prompt reads the file when it opens, as the chat already did. The diff can be out of date if the file changes while the prompt is open; `edit` still refuses a file changed since it was read.
+- The tabs take one more line of the chat while a subagent is active.
+- Text that scripts or tests look for on the screen has changed.

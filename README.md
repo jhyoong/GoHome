@@ -353,7 +353,7 @@ Optional. Sets TUI background colours. Each key in a project block overrides the
 
 | Field | Default | Description |
 |---|---|---|
-| `selection` | `navy` | Background of the selected timeline entry, selected list rows and the focused session chip |
+| `selection` | `navy` | Background of the selected timeline entry, selected list rows, the selected option of a prompt and the open tab when the tabs are on one line |
 | `inlineCodeHighlights` | `gray` | Background of `inline code` in replies. The text colour does not change |
 
 Each value is a preset name or a hex code (`#rgb` or `#rrggbb`). Presets: `navy` (#00005f), `slate` (#303a4a), `teal` (#1f3a3a), `plum` (#3a2440), `olive` (#33361f), `gray` (#262626). Names are not case-sensitive. An invalid value uses the default and shows a notice in the timeline. On terminals without truecolor, the nearest 256 colour is used.
@@ -436,8 +436,9 @@ How it saves:
 | `@` | Trigger file search popup (type a query after `@`) |
 | `/` | Open slash command with inline autocomplete |
 | `Tab` | Confirm file search selection |
-| `v` | Expand/collapse long approval prompt summary |
+| `v` | Show the full command or change in an approval prompt, or less of it |
 | `1`–`5` | Pick option in approval prompt |
+| `↑` / `↓`, `←` / `→` | Move between the options of an approval prompt; left and right switch between Allow and Deny when they are side by side |
 | `e` | Edit suggested shell pattern in approval prompt |
 | `Esc` | Deny and stop / close overlay / dismiss file search |
 | `Ctrl+Y` | Copy selected timeline entry to clipboard (when cursor is active) |
@@ -516,17 +517,17 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 
 ## Guardrails and approval
 
-Before every tool call, `gohome` checks the whitelist. If no rule covers the call, it pauses and shows an approval prompt with five options:
+Before every tool call, `gohome` checks the whitelist. If no rule covers the call, it pauses and shows an approval prompt. The title says what is asked, which subagent asks, and how many more prompts wait. An `edit` shows the diff and a `write` the new content, 8 lines at first; `v` shows all of it. There are five options:
 
-- **[1] Allow once** — permit this call only.
-- **[2] Allow always** — write an auto-approve rule to `./.gohome/whitelist.json`.
-- **[3] Deny and stop** — block the call and end the run. Later calls of the same message are skipped without a prompt. The model sees the denial with your next message. `Esc` does the same.
-- **[4] Deny and steer** — block the call and inject a message into the agent's context.
-- **[5] Deny and continue** — block the call and tell the model this was a user decision, so it should try a different approach. The run continues.
+- **1 Allow once** — permit this call only.
+- **2 Allow always** — write an auto-approve rule to `./.gohome/whitelist.json`. The prompt always shows the whole rule.
+- **3 Deny and stop the run** — block the call and end the run. Later calls of the same message are skipped without a prompt. The model sees the denial with your next message. `Esc` does the same.
+- **4 Deny and tell it what to do instead** — block the call and send the model a message you type.
+- **5 Deny and let it try another way** — block the call and tell the model this was a user decision, so it should try a different approach. The run continues.
 
 If you typed or pasted something less than one second before a prompt opens, the prompt ignores keys (except `Ctrl+C`) for its first second, so that text meant for the editor cannot answer it. The status line says when a key was ignored.
 
-Inside a subagent, **Deny and stop** ends only that subagent. The parent gets the subagent's last reply and carries on.
+Inside a subagent, option 3 is **Deny and stop the subagent** and ends only that subagent. The parent gets the subagent's last reply and carries on.
 
 The suggested pattern for **Allow always** is the exact full command (ending in `$`) for `sudo` commands, interpreters, wrappers, destructive commands, `python` without `-m`, and one-word commands. Otherwise it is the first two words, for example `^git status`. Leading `NAME=value` words are kept in front, for example `^GOFLAGS=-x go test`. For `npm`, `pnpm` and `yarn run <script>`, and for `python -m <module>`, it is three words. No pattern is suggested when the command has a shell operator or a control character, or when the suggested rule would be refused. You can edit the pattern with `e`.
 
@@ -589,7 +590,7 @@ The denylist lives in `~/.gohome/denylist.json` and `./.gohome/denylist.json`, w
 
 ### Sudo commands
 
-When a shell command uses `sudo`, the approval menu works as normal. After you choose **Allow once** or **Allow always**, a password dialog opens. Every key goes to the password field. Enter runs the command, Esc goes back to the menu, and Ctrl+C denies. The mouse wheel scrolls the chat; to select text, hold the modifier key for your terminal (see [Mouse and text selection](#mouse-and-text-selection)).
+When a shell command uses `sudo`, the approval menu works as normal. After you choose **Allow once** or **Allow always**, a password prompt opens. Every key goes to the password field. Enter runs the command, Esc goes back to the menu, and Ctrl+C denies. The mouse wheel scrolls the chat; to select text, hold the modifier key for your terminal (see [Mouse and text selection](#mouse-and-text-selection)).
 
 Sudo commands allowed by the whitelist (for example after **Allow always**) skip the menu but still open the password dialog; there, Esc denies the command. Shell commands run without a terminal, so programs that prompt on the terminal (for example sudo without a password, or an ssh password prompt) fail instead of taking over the screen.
 
@@ -717,11 +718,11 @@ The `subagent` tool spawns a fresh, isolated agent session from within the agent
 
 A subagent view starts with `Subagent session <id>` and the task, and ends with a "returned" entry that holds the result.
 
-The strip at the top is hidden until a subagent call is waiting or a subagent session exists. It shows a chip for each running or waiting subagent. Finished subagents fold into one chip, `Subagent sessions (N)`, or `Subagent sessions i/N: <name>` while one of them is focused.
+The strip at the top is hidden until a subagent call is waiting or a subagent session exists. It has a tab for `main` and for each running or waiting subagent. A second line shows what each one does: its latest tool call, `needs approval`, `has a question` or `waiting`. A `!` marks a session that waits for you. Finished subagents fold into one tab, such as `3 done` or `2 done, 1 failed`, or `2 of 3: <task>` while one of them is open. The second line goes away when no subagent is active, and in a window under 60 columns or 20 rows. Tabs that do not fit fold into `+N more`.
 
 While a subagent runs, a message typed in its view steers that subagent: it reads the message after its current tool call or turn. A message typed in the main view goes to the main session: the running subagent finishes, the remaining tool calls of that model reply are not run, and the model reads your message and decides whether to call them again. Once a subagent finishes, its view is read-only. Cancel always stops the main run. Resuming a session also loads its subagent sessions as read-only views.
 
-If the user chooses **Deny and stop** inside a subagent, the parent gets a normal tool result with the denied call and the subagent's last reply, and the parent continues. If the subagent ends with an error, the parent gets an error tool result with the error and the subagent's last reply. The reply in the result is cut at 50,000 bytes, with a note that the subagent can be resumed for the rest. The denied call and the error text are cut at 2,000 bytes. Every subagent result ends with the subagent ID and a hint on how to resume it. The `subagent` tool takes an optional `resume_id`: with it, `task` is a new message for that earlier subagent of the current session, and the subagent continues from its saved history. The ID is in the tool result and in the subagent's view, not on the main view line.
+If the user chooses **Deny and stop the subagent** inside a subagent, the parent gets a normal tool result with the denied call and the subagent's last reply, and the parent continues. If the subagent ends with an error, the parent gets an error tool result with the error and the subagent's last reply. The reply in the result is cut at 50,000 bytes, with a note that the subagent can be resumed for the rest. The denied call and the error text are cut at 2,000 bytes. Every subagent result ends with the subagent ID and a hint on how to resume it. The `subagent` tool takes an optional `resume_id`: with it, `task` is a new message for that earlier subagent of the current session, and the subagent continues from its saved history. The ID is in the tool result and in the subagent's view, not on the main view line.
 
 ---
 
