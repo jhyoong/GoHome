@@ -939,7 +939,8 @@ func (m *Model) renderInputRegion(promptHeight int) string {
 		promptHeight = 0 // the terminal height is not known: no limit
 	}
 	if m.activeApproval != nil {
-		return renderApprovalOverlay(m.activeApproval, m.winW, promptHeight, m.focused)
+		return renderApprovalOverlay(m.activeApproval, m.winW, promptHeight,
+			m.promptSource(m.activeApproval.req.SessionID), m.promptStatus())
 	}
 	if m.activeQuestion != nil {
 		return m.activeQuestion.render(m.winW, promptHeight, m.focused)

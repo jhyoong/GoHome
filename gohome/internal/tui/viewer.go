@@ -456,7 +456,7 @@ func joinParts(width int, sep string, parts ...string) string {
 // oneLine makes text from the session or an error safe for the panel: no
 // control sequences, and spaces for newlines and tabs.
 func oneLine(s string) string {
-	return strings.NewReplacer("\n", " ", "\t", " ").Replace(sanitizeText(s))
+	return onOneLine.Replace(sanitizeText(s))
 }
 
 // cutLine is oneLine cut to width columns.

@@ -52,11 +52,15 @@ type approvalPrompt struct {
 	// see the full summary
 	expandedSummary bool
 
-	// scroll is the first visible line of the expanded summary. scrollMax is
-	// the largest valid scroll, set at render time; 0 means everything fits.
-	scroll    int
-	scrollMax int
-	scrollWin int // visible summary lines when scrollable
+	// scroll is the position in the expanded summary, ruleScroll in a rule
+	// that is too long for the options.
+	scroll     scrollState
+	ruleScroll scrollState
+
+	// columns is how many columns the options were last drawn in.
+	columns int
+
+	subagent bool // asked by a subagent, so Deny and stop ends only that one
 
 	// steer sub-mode: user pressed '4' to deny and steer
 	steering   bool
@@ -79,6 +83,9 @@ type approvalPrompt struct {
 // notNowKey names Ctrl+C at the prompt of a parked call.
 const notNowKey = "Ctrl+C: not now, quit"
 
+// onOneLine replaces the line breaks and tabs that showControls keeps.
+var onOneLine = strings.NewReplacer("\n", " ", "\t", " ")
+
 // newApprovalPrompt builds an approvalPrompt from a request.
 func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecision) *approvalPrompt {
 	// The suggested pattern comes from the command text. A pattern with
@@ -89,15 +96,17 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 		pattern = ""
 	}
 	toolLabel, toolCtl := showControls(req.Tool)
+	toolLabel = onOneLine.Replace(toolLabel)
 	rawArg, fallback := rawToolArg(req.Tool, string(req.Input))
 	arg, argCtl := showControls(rawArg)
+	arg = expandTabs(arg)
 	if fallback {
 		arg = shortSummary(arg)
 	}
 	var dirLine string
 	if req.Dir != "" {
 		dir, dirCtl := showControls(req.Dir)
-		dirLine = "in " + dir
+		dirLine = "in " + onOneLine.Replace(dir)
 		argCtl = argCtl || dirCtl
 	}
 
@@ -140,21 +149,48 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 	return ap
 }
 
-// approvalSummaryLine builds a single contextual line describing the tool call
-// (e.g. "shell: git status", "read: path/to/file").
-func approvalSummaryLine(ap *approvalPrompt, focusedSessionID string) string {
-	prefix := sessionPrefix(ap, focusedSessionID)
-	if ap.arg != "" {
-		return fmt.Sprintf("%s%s: %s", prefix, ap.toolLabel, ap.arg)
+// approvalTitle is the question on the title line.
+func approvalTitle(ap *approvalPrompt) string {
+	switch ap.req.Tool {
+	case "shell":
+		return "Allow this shell command?"
+	case "edit":
+		return "Allow this edit?"
+	case "write":
+		return "Allow this file write?"
+	case "web_fetch":
+		return "Allow this web fetch?"
 	}
-	return prefix + ap.toolLabel
+	return "Allow this " + ap.toolLabel + " call?"
 }
 
-// sessionPrefix returns "[sid] " when the request comes from a session other
-// than the focused one, and "" otherwise.
-func sessionPrefix(ap *approvalPrompt, focusedSessionID string) string {
-	if ap.req.SessionID != focusedSessionID {
-		return fmt.Sprintf("[%s] ", ap.req.SessionID)
+// promptSource names the session that asks, for the title line of a prompt:
+// the task of a subagent, or "main". It is empty for the focused session.
+func (m *Model) promptSource(sessionID string) string {
+	switch sessionID {
+	case m.focused:
+		return ""
+	case m.mainID:
+		return "main"
+	}
+	label := ""
+	if m.sessions[sessionID] != nil {
+		label = m.childChipLabel(sessionID, maxSourceWidth)
+	}
+	if label == "" || label == sessionID { // a view without a task is titled with its ID
+		label = "a subagent"
+	}
+	return subagentMarks[stateRunning] + " " + label
+}
+
+// maxSourceWidth caps the task on the title line, before the width of the
+// window does.
+const maxSourceWidth = 80
+
+// promptStatus says how many prompts wait behind the open one.
+func (m *Model) promptStatus() string {
+	if n := len(m.promptQueue); n > 0 {
+		return fmt.Sprintf("+%d waiting", n)
 	}
 	return ""
 }
@@ -186,102 +222,132 @@ var approvalBoxStyle = lipgloss.NewStyle().
 	Padding(0, 1).
 	BorderForeground(lipgloss.Color("3"))
 
-// renderApprovalOverlay renders the approval prompt box for the given prompt.
-// maxHeight is the most lines the box may use; 0 means no limit. An expanded
-// summary that does not fit is shown as a window that PgUp/PgDn move.
-func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, focusedSessionID string) string {
+// maxSummaryLines is how much of a call shows before v expands it.
+const maxSummaryLines = 3
+
+// renderApprovalOverlay renders the prompt for the given approval. maxHeight
+// is the most lines it may use; 0 means no limit. source and status go on the
+// title line.
+func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, source, status string) string {
 	if ap.sudoStage {
-		return renderSudoDialog(ap, width, maxHeight, focusedSessionID)
+		return renderSudoDialog(ap, width, maxHeight, source)
 	}
+	p := panel{title: approvalTitle(ap), source: source, status: status}
+	p.sections = append(p.sections, summarySection(ap, width))
+	if info := infoSection(ap, width); len(info.lines) > 0 {
+		p.sections = append(p.sections, info)
+	}
+	switch {
+	case ap.steering:
+		p.sections = append(p.sections, fieldSection("Tell it what to do instead", &ap.steerInput, "", width))
+		p.keys = []panelKey{{"Enter deny and send", 1}, {"Esc back", 0}}
+	case ap.editing:
+		label := "Allow always for commands that match this rule"
+		if ap.req.Tool == "web_fetch" {
+			label = "Allow always for this host, or empty for every URL"
+		}
+		p.sections = append(p.sections, fieldSection(label, &ap.patternInput, ap.patternErr, width))
+		p.keys = []panelKey{{"Enter keep rule", 1}, {"Esc cancel", 0}}
+	default:
+		p.sections = append(p.sections, optionSections(ap, width)...)
+		p.keys = []panelKey{{"arrows choose", 3}, {"Enter confirm", 1}}
+		if ap.canEditRule() {
+			p.keys = append(p.keys, panelKey{"e edit rule", 2})
+		}
+		p.keys = append(p.keys, panelKey{"Esc deny and stop", 0})
+	}
+	if ap.parked && !ap.steering && !ap.editing {
+		p.keys = append(p.keys, panelKey{notNowKey, 0})
+	}
+	return p.render(width, maxHeight)
+}
 
-	var sb strings.Builder
+// canEditRule reports whether e edits the rule of Allow always. Editing is
+// disabled for sudo.
+func (ap *approvalPrompt) canEditRule() bool {
+	return !ap.needsSudo && (ap.req.Tool == "shell" || ap.req.Tool == "web_fetch")
+}
 
-	summary := approvalSummaryLine(ap, focusedSessionID)
-	boxW := approvalBoxWidth(width)
-	// Style.Width includes the horizontal padding (1 each side).
-	contentW := boxW - 2
-
-	wrapped := WrapText(summary, contentW)
-	info := infoLines(ap, contentW, autoModeLines(ap.req, contentW))
-	var tail strings.Builder
-	if ap.steering {
-		tail.WriteString("\nSteer message (Enter to send, Esc to cancel):\n")
-		tail.WriteString(ap.steerInput.View())
-	} else {
-		// While the pattern is edited, no option is marked.
-		marker := func(i int) string {
-			if ap.selected == i && !ap.editing {
-				return "> "
-			}
-			return "  "
-		}
-		fmt.Fprintf(&tail, "\n%s[1] Allow once\n", marker(0))
-		// Editing is disabled for sudo, so sudo prompts get no edit hint.
-		switch {
-		case ap.editing:
-			fmt.Fprintf(&tail, "%s[2] Allow always  %s\n", marker(1), ap.patternInput.View())
-		case ap.req.ConfigWrite:
-			fmt.Fprintf(&tail, "%s[2] Allow always  (%s)\n", marker(1), allowAlwaysConfigWrite)
-		case ap.needsSudo && ap.pattern == "":
-			fmt.Fprintf(&tail, "%s[2] Allow always  (%s)\n", marker(1), allowAlwaysUnavailable)
-		case ap.needsSudo:
-			fmt.Fprintf(&tail, "%s[2] Allow always  %s\n", marker(1), ap.pattern)
-		case ap.req.Tool == "web_fetch" && ap.pattern == "":
-			fmt.Fprintf(&tail, "%s[2] Allow always  (every web_fetch call)  (e edit)\n", marker(1))
-		case ap.req.Tool != "shell" && ap.req.Tool != "web_fetch":
-			fmt.Fprintf(&tail, "%s[2] Allow always  (every %s call)\n", marker(1), ap.toolLabel)
-		case ap.pattern == "":
-			fmt.Fprintf(&tail, "%s[2] Allow always  (e edit)\n", marker(1))
-		default:
-			fmt.Fprintf(&tail, "%s[2] Allow always  %s  (e edit)\n", marker(1), ap.pattern)
-		}
-		fmt.Fprintf(&tail, "%s[3] Deny and stop\n", marker(2))
-		fmt.Fprintf(&tail, "%s[4] Deny and steer\n", marker(3))
-		fmt.Fprintf(&tail, "%s[5] Deny and continue\n", marker(4))
-		if ap.patternWarn != "" && ap.pattern != "" && !ap.editing {
-			fmt.Fprintf(&tail, "Warning: %s\n", sanitizeText(ap.patternWarn))
-		}
-		if ap.patternErr != "" {
-			fmt.Fprintf(&tail, "Error: %s\n", ap.patternErr)
-		}
-		if ap.editing {
-			tail.WriteString("(Enter to confirm, Esc to cancel)")
-		} else {
-			tail.WriteString("Esc: deny and stop | arrows to navigate")
-			if ap.parked {
-				tail.WriteString(" | " + notNowKey)
+// summarySection shows the call itself: the command, path, URL or other main
+// argument. An expanded one that does not fit is a window.
+func summarySection(ap *approvalPrompt, width int) panelSection {
+	lead := panelIndent
+	if ap.req.Tool == "shell" {
+		lead += "$ "
+	}
+	rest := strings.Repeat(" ", len(lead))
+	textW := max(panelTextWidth(width)-len(lead)+len(panelIndent), 1)
+	draw := func(lines []string) []string {
+		out := make([]string, len(lines))
+		for i, l := range lines {
+			out[i] = rest + tlTheme.ToolName.Render(l)
+			if i == 0 {
+				out[i] = lead + tlTheme.ToolName.Render(l)
 			}
 		}
+		return out
 	}
-
-	// Lines left for the summary: the box minus its border, the blank line
-	// before the options, the options and the info lines.
-	avail := 0
-	if maxHeight > 0 {
-		used := 2 + 1 + strings.Count(tail.String(), "\n") + 1 + len(info)
-		avail = max(maxHeight-used, 1)
-	}
-
-	ap.scrollMax = 0
+	wrapped := WrapText(ap.arg, textW)
 	if ap.expandedSummary {
-		sb.WriteString(scrollWindow(ap, wrapped, avail))
-	} else {
-		const maxSummaryLines = 3
-		capped, truncated := capLines(wrapped, maxSummaryLines, contentW)
-		sb.WriteString(strings.Join(capped, "\n"))
-		if truncated {
-			sb.WriteString("\n(v to expand)")
-		}
+		return panelSection{lines: draw(wrapped), scroll: &ap.scroll, hint: "v show less"}
 	}
-	sb.WriteString("\n")
-	for _, l := range info {
-		sb.WriteString(l + "\n")
+	hint := tlTheme.Hint.Render(panelIndent + "v shows the full call")
+	if ap.req.Tool == "shell" {
+		hint = tlTheme.Hint.Render(panelIndent + "v shows the full command")
 	}
-	sb.WriteString(tail.String())
+	s := panelSection{}
+	capped, cut := capLines(wrapped, maxSummaryLines, textW)
+	s.lines = draw(capped)
+	if cut {
+		s.lines = append(s.lines, hint)
+	}
+	if first, more := capLines(wrapped, 1, textW); more {
+		s.short = append(draw(first), hint)
+	}
+	return s
+}
 
-	inner := sb.String()
-	// Style.Width includes the border.
-	return approvalBoxStyle.Width(boxW + approvalBoxStyle.GetHorizontalBorderSize()).Render(inner)
+// infoSection holds the lines right below the call: the folder it runs in,
+// the auto mode reason and the control character warning. The short form keeps
+// the warning.
+func infoSection(ap *approvalPrompt, width int) panelSection {
+	s := panelSection{tight: true}
+	textW := panelTextWidth(width)
+	if ap.dirLine != "" {
+		s.lines = append(s.lines, panelIndent+tlTheme.Hint.Render(TruncateText(ap.dirLine, textW)))
+	}
+	for _, l := range autoModeLines(ap.req, textW) {
+		s.lines = append(s.lines, panelIndent+l)
+	}
+	if ap.hasControls {
+		warn := sudoHeaderStyle.Render(controlCharWarning)
+		s.lines = append(s.lines, panelIndent+warn)
+		s.short = []string{panelIndent + warn}
+	} else {
+		s.short = []string{}
+	}
+	return s
+}
+
+// fieldSection is a label with a text field below it, and the error of the
+// last try.
+func fieldSection(label string, in *textinput.Model, errText string, width int) panelSection {
+	// The prompt "> " and the cursor take three columns.
+	in.SetWidth(max(panelTextWidth(width)-3, 1))
+	lines := []string{panelIndent + label, panelIndent + in.View()}
+	if errText != "" {
+		lines = append(lines, wrapStyled("Error: "+errText, width, tlTheme.ErrText)...)
+	}
+	return panelSection{lines: lines}
+}
+
+// wrapStyled wraps text to the width of a panel and renders each line.
+func wrapStyled(text string, width int, st lipgloss.Style) []string {
+	lines := WrapText(text, panelTextWidth(width))
+	for i, l := range lines {
+		lines[i] = panelIndent + st.Render(l)
+	}
+	return lines
 }
 
 // approvalBoxWidth is the width of the approval and sudo boxes, without the
@@ -290,14 +356,13 @@ func approvalBoxWidth(width int) int {
 	return max(width-4, 20)
 }
 
-// infoLines are the lines shown below the command: the folder it runs in,
-// the extra lines (the auto mode reason) and the control character warning.
-func infoLines(ap *approvalPrompt, contentW int, extra []string) []string {
+// infoLines are the lines shown below the command of the sudo dialog: the
+// folder it runs in and the control character warning.
+func infoLines(ap *approvalPrompt, contentW int) []string {
 	var lines []string
 	if ap.dirLine != "" {
 		lines = append(lines, TruncateText(ap.dirLine, contentW))
 	}
-	lines = append(lines, extra...)
 	if ap.hasControls {
 		lines = append(lines, sudoHeaderStyle.Render(controlCharWarning))
 	}
@@ -334,19 +399,14 @@ func autoModeLines(req guard.ApprovalRequest, width int) []string {
 }
 
 // scrollWindow returns the expanded lines that fit in avail lines (0 means no
-// limit). When they do not fit, it shows a window at ap.scroll with a position
-// hint and sets ap.scrollMax and ap.scrollWin for PgUp/PgDn.
+// limit). When they do not fit, it shows a window with a position hint.
 func scrollWindow(ap *approvalPrompt, lines []string, avail int) string {
 	if avail == 0 || len(lines) <= avail {
 		return strings.Join(lines, "\n")
 	}
-	// Keep one line for the position hint.
-	win := max(avail-1, 1)
-	ap.scrollMax = len(lines) - win
-	ap.scrollWin = win
-	ap.scroll = min(max(ap.scroll, 0), ap.scrollMax)
-	return strings.Join(lines[ap.scroll:ap.scroll+win], "\n") +
-		fmt.Sprintf("\n(lines %d-%d of %d, PgUp/PgDn to scroll)", ap.scroll+1, ap.scroll+win, len(lines))
+	s := panelSection{lines: lines, scroll: &ap.scroll}
+	s.window(max(avail-1, 1))
+	return strings.Join(s.lines, "\n")
 }
 
 var (
@@ -359,18 +419,21 @@ var (
 
 // renderSudoDialog renders the password stage of a sudo approval. maxHeight
 // caps the box the same way as in renderApprovalOverlay.
-func renderSudoDialog(ap *approvalPrompt, width, maxHeight int, focusedSessionID string) string {
+func renderSudoDialog(ap *approvalPrompt, width, maxHeight int, source string) string {
 	boxW := approvalBoxWidth(width)
 	// Style.Width includes the horizontal padding (1 each side).
 	contentW := boxW - 2
 
-	header := sessionPrefix(ap, focusedSessionID) + "SUDO PASSWORD REQUIRED"
-	info := infoLines(ap, contentW, nil)
+	header := "SUDO PASSWORD REQUIRED"
+	if source != "" {
+		header += " (" + source + ")"
+	}
+	info := infoLines(ap, contentW)
 
 	const maxCmdLines = 3
 	cmdLines := WrapText(ap.arg, contentW)
 	truncated := false
-	ap.scrollMax = 0
+	ap.scroll.max = 0
 	if ap.expandedSummary {
 		// Lines left for the command: the box minus its border, the header,
 		// the blank line, the password, error and hint lines and the info
@@ -427,11 +490,11 @@ func renderSudoDialog(ap *approvalPrompt, width, maxHeight int, focusedSessionID
 // tool call holds control characters.
 const controlCharWarning = "Warning: command contains control characters"
 
-// allowAlwaysUnavailable labels Allow always on a sudo prompt with no
+// allowAlwaysUnavailable is the error of Allow always on a sudo prompt with no
 // suggested pattern. Editing is disabled for sudo, so no rule can be saved.
 const allowAlwaysUnavailable = "not available for this command"
 
-// allowAlwaysConfigWrite labels Allow always on a write or edit to a gohome
+// allowAlwaysConfigWrite is the error of Allow always on a write or edit to a gohome
 // config file or a skill file. These calls are always asked, so no rule can be
 // saved.
 const allowAlwaysConfigWrite = "not for gohome config or skill files"

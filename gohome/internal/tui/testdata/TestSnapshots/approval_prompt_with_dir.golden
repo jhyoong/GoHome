@@ -1,12 +1,11 @@
-[m╭────────────────────────────────────────────────────────────────────────────╮[m
-[m│[m shell: go test ./...                                                       [m│[m
-[m│[m in /home/u/proj/gohome                                                     [m│[m
-[m│[m                                                                            [m│[m
-[m│[m > [1] Allow once                                                           [m│[m
-[m│[m   [2] Allow always  go test*  (e edit)                                     [m│[m
-[m│[m   [3] Deny and stop                                                        [m│[m
-[m│[m   [4] Deny and steer                                                       [m│[m
-[m│[m   [5] Deny and continue                                                    [m│[m
-[m│[m Esc: deny and stop | arrows to navigate                                    [m│[m
-[m╰────────────────────────────────────────────────────────────────────────────╯[m
+[m━━[m [1mAllow this shell command?[m [m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[m
+[m  $ [1mgo test ./...[m[m                                                               [m
+[m  [min /home/u/proj/gohome[m[m                                                        [m
+[m                                                                                [m
+[m  [1mAllow[m[m                                    [1mDeny[m[m                                 [m
+[m[m [1m› 1[m[m[m  [1monce[m[m[m                            [m[m      [m3[m[m  and stop the run                 [m
+[m   [m2[m[m  always  [mgo test*[m[m                      [m4[m[m  and tell it what to do instead   [m
+[m                                            [m5[m[m  and let it try another way       [m
+[m                                                                                [m
+[m[m  arrows choose · Enter confirm · e edit rule · Esc deny and stop[m[m               [m
 [mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

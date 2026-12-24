@@ -1,0 +1,174 @@
+package tui
+
+import (
+	"strings"
+
+	"charm.land/lipgloss/v2"
+)
+
+// Widths of the approval options in two columns. The Deny column is as wide as
+// its longest option.
+const (
+	minTwoColumnWidth = 70
+	optionLead        = 6 // " › 1  "
+	optionGap         = 3
+	maxAllowColumn    = 38
+	denyColumn        = optionLead + len(denySteerText)
+)
+
+const (
+	alwaysText       = "always  "
+	allowAlwaysText  = "Allow always  "
+	denySteerText    = "and tell it what to do instead"
+	denyContinueText = "and let it try another way"
+)
+
+// maxRuleLines is how many lines a rule may take beside its option. A longer
+// one gets a section of its own, which can scroll.
+const maxRuleLines = 3
+
+// ruleText is what Allow always saves, in words or as the pattern itself. off
+// is set when no rule can be saved.
+func (ap *approvalPrompt) ruleText() (text string, off bool) {
+	switch {
+	case ap.req.ConfigWrite:
+		return "not for this file", true
+	case ap.needsSudo && ap.pattern == "":
+		return "not for this command", true
+	case ap.req.Tool == "web_fetch" && ap.pattern == "":
+		return "every web_fetch call", false
+	case ap.req.Tool != "shell" && ap.req.Tool != "web_fetch":
+		return "every " + ap.toolLabel + " call", false
+	case ap.pattern == "":
+		return "no rule yet", false
+	}
+	text, _ = showControls(ap.pattern)
+	return strings.NewReplacer("\n", `\n`, "\t", `\t`).Replace(text), false
+}
+
+// allowColumn is the width of the Allow column in a window of width columns.
+func allowColumn(width int) int { return min(width-denyColumn-optionGap, maxAllowColumn) }
+
+// approvalColumns is 2 when the options fit side by side with the whole rule,
+// and 1 otherwise. A rule is never cut: the user must see what is saved.
+func approvalColumns(ap *approvalPrompt, width int) int {
+	rule, _ := ap.ruleText()
+	if width < minTwoColumnWidth || VisualWidth(rule) > allowColumn(width)-optionLead-len(alwaysText) {
+		return 1
+	}
+	return 2
+}
+
+// moveColumn moves the selection to the other column.
+func (ap *approvalPrompt) moveColumn(right bool) {
+	if ap.columns != 2 {
+		return
+	}
+	switch {
+	case right && ap.selected < 2:
+		ap.selected += 2
+	case !right && ap.selected >= 2:
+		ap.selected = min(ap.selected-2, 1)
+	}
+}
+
+// optionSections draws the five options, with the errors and warnings for the
+// rule. A rule that is too long for its option goes first, on its own.
+func optionSections(ap *approvalPrompt, width int) []panelSection {
+	rule, off := ap.ruleText()
+	ruleStyle := tlTheme.PanelApproval
+	if off {
+		ruleStyle = tlTheme.Gutter
+	}
+	stop := "and stop the run"
+	if ap.subagent {
+		stop = "and stop the subagent"
+	}
+	always := func(label string) string {
+		if off {
+			return tlTheme.Gutter.Render(label)
+		}
+		return label
+	}
+
+	var out []panelSection
+	var lines []string
+	ap.columns = approvalColumns(ap, width)
+	if ap.columns == 2 {
+		left := allowColumn(width)
+		allow := []string{
+			ap.option(0, "once", left),
+			ap.option(1, always(alwaysText)+ruleStyle.Render(rule), left),
+			strings.Repeat(" ", left),
+		}
+		deny := []string{
+			ap.option(2, stop, denyColumn),
+			ap.option(3, denySteerText, denyColumn),
+			ap.option(4, denyContinueText, denyColumn),
+		}
+		gap := strings.Repeat(" ", optionGap)
+		head := padRight(panelIndent+tlTheme.PanelApproval.Bold(true).Render("Allow"), left) + gap +
+			panelIndent + tlTheme.PanelSudo.Bold(true).Render("Deny")
+		lines = append(lines, head)
+		for i := range allow {
+			lines = append(lines, allow[i]+gap+deny[i])
+		}
+	} else {
+		ruleLines := HardWrapText(rule, max(width-optionLead-len(allowAlwaysText)-1, 1))
+		if len(ruleLines) > maxRuleLines {
+			whole := []string{panelIndent + "Rule for Allow always"}
+			for _, l := range HardWrapText(rule, panelTextWidth(width)) {
+				whole = append(whole, panelIndent+ruleStyle.Render(l))
+			}
+			out = append(out, panelSection{lines: whole, scroll: &ap.ruleScroll})
+			ruleLines = []string{"the rule above"}
+		}
+		lines = append(lines, ap.option(0, "Allow once", width))
+		indent := strings.Repeat(" ", optionLead+len(allowAlwaysText))
+		for i, l := range ruleLines {
+			if i == 0 {
+				lines = append(lines, ap.option(1, always(allowAlwaysText)+ruleStyle.Render(l), width))
+				continue
+			}
+			l = indent + ruleStyle.Render(l)
+			if ap.selected == 1 {
+				l = fillBackground(l, width, tlTheme.SelectionBand)
+			}
+			lines = append(lines, l)
+		}
+		lines = append(lines,
+			ap.option(2, "Deny "+stop, width),
+			ap.option(3, "Deny "+denySteerText, width),
+			ap.option(4, "Deny "+denyContinueText, width))
+	}
+
+	if ap.patternWarn != "" && ap.pattern != "" {
+		lines = append(lines, wrapStyled("Warning: "+sanitizeText(ap.patternWarn), width, tlTheme.Notice)...)
+	}
+	if ap.patternErr != "" {
+		lines = append(lines, wrapStyled("Error: "+ap.patternErr, width, tlTheme.ErrText)...)
+	}
+	return append(out, panelSection{lines: lines})
+}
+
+// option is the row of menu item i, width columns wide.
+func (ap *approvalPrompt) option(i int, text string, width int) string {
+	return optionRow(i == ap.selected, i+1, text, width)
+}
+
+// optionRow is a numbered row of a panel. The selected one has the marker and
+// the selection band.
+func optionRow(selected bool, n int, text string, width int) string {
+	num := string(rune('0' + n))
+	if !selected {
+		return padRight("   "+tlTheme.Hint.Render(num)+"  "+text, width)
+	}
+	row := " " + tlTheme.SelectionMarker.Render(selMarker+" "+num) + "  " + lipgloss.NewStyle().Bold(true).Render(text)
+	return fillBackground(TruncateText(row, width), width, tlTheme.SelectionBand)
+}
+
+// padRight pads or cuts s to width columns.
+func padRight(s string, width int) string {
+	s = TruncateText(s, width)
+	return s + strings.Repeat(" ", max(width-VisualWidth(s), 0))
+}

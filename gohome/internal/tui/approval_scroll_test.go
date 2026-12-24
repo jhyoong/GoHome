@@ -57,7 +57,7 @@ func TestApprovalExpandedLongCommandIsCappedAndScrolls(t *testing.T) {
 	if !strings.Contains(view, "LINE_41") {
 		t.Fatalf("expected LINE_41 at the end:\n%s", view)
 	}
-	if !strings.Contains(view, "Allow once") {
+	if !strings.Contains(view, "1  once") {
 		t.Fatalf("options must stay visible:\n%s", view)
 	}
 

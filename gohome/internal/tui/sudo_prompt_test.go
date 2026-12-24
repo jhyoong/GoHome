@@ -237,7 +237,7 @@ func TestSudo_DialogShowsSubagentLabel(t *testing.T) {
 	sendSudoReq(m, "sub-1", "sudo true")
 	typeRunes(m, "1")
 
-	if view := StripAnsi(m.View().Content); !strings.Contains(view, "[sub-1] SUDO PASSWORD REQUIRED") {
+	if view := StripAnsi(m.View().Content); !strings.Contains(view, "SUDO PASSWORD REQUIRED (◐ a subagent)") {
 		t.Errorf("missing subagent label:\n%s", view)
 	}
 }
@@ -302,7 +302,7 @@ func TestSudo_LongCommandWrapsToContentWidth(t *testing.T) {
 
 		menu := StripAnsi(m.View().Content)
 		requireMaxWidth(t, menu, 80)
-		if !strings.Contains(menu, "(v to expand)") {
+		if !strings.Contains(menu, "v shows the full command") {
 			t.Errorf("menu stage should be truncated:\n%s", menu)
 		}
 
@@ -734,12 +734,12 @@ func TestSudoPasswordOnly_TabExpandsFullCommand(t *testing.T) {
 	cmd := "git status;\nsudo chown nobody /etc/passwd\necho one\necho two\necho three"
 	sendPasswordOnlyReq(m, "main", cmd)
 
-	collapsed := renderSudoDialog(m.activeApproval, 80, 0, "main")
+	collapsed := renderSudoDialog(m.activeApproval, 80, 0, "")
 	if strings.Contains(collapsed, "echo three") {
 		t.Fatal("collapsed dialog should cap the command")
 	}
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyTab})
-	expanded := renderSudoDialog(m.activeApproval, 80, 0, "main")
+	expanded := renderSudoDialog(m.activeApproval, 80, 0, "")
 	if !strings.Contains(expanded, "echo three") {
 		t.Errorf("expanded dialog should show every line:\n%s", expanded)
 	}

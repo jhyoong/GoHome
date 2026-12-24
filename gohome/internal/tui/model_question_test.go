@@ -39,7 +39,7 @@ func TestQuestion_SharedQueue(t *testing.T) {
 	last := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: jsonInput("command", "cmd-two")})
 
 	requireView(t, m, "cmd-one")
-	requireView(t, m, "! 2 more prompt(s) queued")
+	requireView(t, m, "+2 waiting ━━")
 	pressKey(m, qKeys["enter"])
 	if dec := <-first; dec.Outcome != guard.AllowOnce {
 		t.Errorf("first approval = %+v", dec)
@@ -137,7 +137,7 @@ func TestPrompt_ShowsOverOverlay(t *testing.T) {
 			questionReply(t, ch)
 
 			sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: jsonInput("command", "ls -la")})
-			requireView(t, m, "[1] Allow once")
+			requireView(t, m, "1  once")
 			pressKey(m, qKeys["enter"])
 
 			if m.activeModal != modal || viewText(m) != before {
@@ -253,7 +253,7 @@ func TestPrompt_FitsWithPendingMessages(t *testing.T) {
 
 			m = setup()
 			sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: jsonInput("command", "ls")})
-			check("approval", m, "> [1] Allow once", "Esc: deny and stop")
+			check("approval", m, "› 1  once", "Esc deny and stop")
 		}
 	}
 }

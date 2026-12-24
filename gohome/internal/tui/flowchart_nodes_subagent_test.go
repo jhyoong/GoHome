@@ -64,7 +64,7 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 				return apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSending, SessionID: "main"}})
 			}}},
 		{ID: "s_approval", Area: "subagents", Label: "Child approval prompts open in whichever view is focused", Anchor: "internal/tui.(*Model).handleApprovalReq",
-			Screen: &fcScreen{Marker: "[main-sub-1] shell:", Height: 30, Build: func(m *tui.Model) *tui.Model {
+			Screen: &fcScreen{Marker: "and stop the subagent", Height: 30, Build: func(m *tui.Model) *tui.Model {
 				return fcApproval(childApproval)(fcChildRunning()(m))
 			}}},
 		{ID: "s_view", Area: "subagents", Label: "Enter on a subagent line (or Ctrl+Right / Ctrl+Left) opens the child's own view: session ID, task, its calls, and what it returned. Each view keeps its own cursor and scroll position", Anchor: "internal/tui.(*Model).setFocus",

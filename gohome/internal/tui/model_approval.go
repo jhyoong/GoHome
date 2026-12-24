@@ -32,7 +32,9 @@ func (m *Model) handleApprovalReq(msg ApprovalReqMsg) {
 	if m.replyFromCache(msg.Req, msg.Reply) {
 		return
 	}
-	m.showPrompt(queuedPrompt{approval: newApprovalPrompt(msg.Req, msg.Reply)})
+	ap := newApprovalPrompt(msg.Req, msg.Reply)
+	ap.subagent = msg.Req.SessionID != m.mainID
+	m.showPrompt(queuedPrompt{approval: ap})
 	m.setActivity(msg.Req.SessionID, "Waiting for approval")
 }
 
@@ -115,6 +117,9 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 		if ap.selected < 4 {
 			ap.selected++
 		}
+	case key == "left" || key == "right":
+		ap.patternErr = ""
+		ap.moveColumn(key == "right")
 	case key == "enter":
 		return m.chooseApprovalOption(ap.selected)
 	case key == "esc":
@@ -123,7 +128,7 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.chooseApprovalOption(int(r - '1'))
 	case r == 'v' || r == 'V':
 		ap.expandedSummary = !ap.expandedSummary
-	case r == 'e' && !ap.needsSudo && (ap.req.Tool == "shell" || ap.req.Tool == "web_fetch"):
+	case r == 'e' && ap.canEditRule():
 		ap.editing = true
 		ap.patternInput.SetValue(ap.pattern)
 		ap.patternInput.Focus()
@@ -153,23 +158,27 @@ func (m *Model) chooseApprovalOption(i int) tea.Cmd {
 	return nil
 }
 
-// scrollApprovalSummary scrolls an expanded summary that is taller than the
-// prompt box on PgUp/PgDown. It reports whether the key was handled.
+// scrollApprovalSummary scrolls the part of the prompt that is taller than its
+// room on PgUp/PgDown: the expanded summary, or else a long rule. It reports
+// whether the key was handled.
 func (m *Model) scrollApprovalSummary(msg tea.KeyPressMsg) bool {
+	key := msg.String()
+	if key != "pgup" && key != "pgdown" {
+		return false
+	}
 	ap := m.activeApproval
-	if !ap.expandedSummary || ap.scrollMax == 0 {
-		return false
+	for _, s := range []*scrollState{&ap.scroll, &ap.ruleScroll} {
+		if s.max == 0 {
+			continue
+		}
+		if key == "pgdown" {
+			s.page(1)
+		} else {
+			s.page(-1)
+		}
+		return true
 	}
-	step := max(ap.scrollWin-1, 1)
-	switch msg.String() {
-	case "pgup":
-		ap.scroll = max(ap.scroll-step, 0)
-	case "pgdown":
-		ap.scroll = min(ap.scroll+step, ap.scrollMax)
-	default:
-		return false
-	}
-	return true
+	return false
 }
 
 // scrollApprovalPage scrolls the timeline on PgUp/PgDown while an approval is

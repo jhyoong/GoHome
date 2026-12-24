@@ -241,7 +241,7 @@ func TestBackgroundMenu_ApprovalArrivesWhileOpen(t *testing.T) {
 		reply := sendReq(m, bgShellReq)
 
 		out := StripAnsi(m.View().Content)
-		if !strings.Contains(out, "Send this session") || strings.Contains(out, "Allow once") {
+		if !strings.Contains(out, "Send this session") || strings.Contains(out, "1  once") {
 			t.Errorf("the menu is not on the screen:\n%s", out)
 		}
 		if !strings.Contains(out, "! 1 tool call(s) waiting for you") {
@@ -282,7 +282,7 @@ func TestBackgroundMenu_HeldPromptShownAfterClose(t *testing.T) {
 			if m.backgroundMenuOpen() || m.detached || m.activeApproval == nil {
 				t.Fatalf("menu %v, detached %v, prompt %v; want the prompt only", m.backgroundMenuOpen(), m.detached, m.activeApproval != nil)
 			}
-			if out := StripAnsi(m.View().Content); !strings.Contains(out, "Allow once") {
+			if out := StripAnsi(m.View().Content); !strings.Contains(out, "1  once") {
 				t.Errorf("the prompt is not on the screen:\n%s", out)
 			}
 			*now = now.Add(time.Second - time.Millisecond)

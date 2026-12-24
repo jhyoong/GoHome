@@ -1199,8 +1199,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class a_held hasScreen
   a_guarded[&quot;First prompt of a parked run #40;--resume, --session, /resume, take-over#41;, a prompt within one second after the Ctrl+Z menu closed, Ctrl+Z pressed at a prompt, or a key or paste less than one second before the prompt opened: drop all input but Ctrl+C for one second, because a key for the screen before it can still arrive. The status line says that a key was ignored&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.openPrompt&lt;/small&gt;&quot;]
   a_park_again[&quot;Ctrl+C at the prompt of the call a resumed session waited at #40;approval or question#41;: not now. The call stays parked without an answer, and gohome quits&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.parkAgain&lt;/small&gt;&quot;]
-  a_menu[&quot;Menu: arrows and Enter, or keys 1-5&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
-  a_view[&quot;v: show the full call; PgUp/PgDown scroll it&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.scrollApprovalSummary&lt;/small&gt;&quot;]
+  a_menu[&quot;Menu: arrows and Enter, or keys 1-5. Left and Right switch between Allow and Deny when they are side by side&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
+  a_view[&quot;v: show the full call; PgUp/PgDown scroll it, or a rule that is too long for its option&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.scrollApprovalSummary&lt;/small&gt;&quot;]
   a_edit[&quot;e: edit the allow-always pattern #40;shell, not sudo#41;; invalid pattern keeps editing&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
   click a_edit &quot;#screen-a_edit&quot;
   class a_edit hasScreen
@@ -2388,45 +2388,42 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-g_config"><h2>Write to a gohome config dir or a skill folder? (always prompts, any mode)</h2>
 <p>Guard · <code>internal/guard.isConfigWrite</code> · <a href="#area-guard">back to Guard</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> write: /home/u/.gohome/settings.json                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  (not for gohome config or skill files)                 <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this file write?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  </span><span style="background:#262626;font-weight:bold">/home/u/.gohome/settings.json</span><span style="background:#262626">                                                 </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#d7af5f;background:#262626;font-weight:bold">Allow</span><span style="background:#262626">                                    </span><span style="color:#ff5f5f;background:#262626;font-weight:bold">Deny</span><span style="background:#262626">                                 </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">once</span><span style="background:#262626"></span><span style="background:#00005f">                            </span><span style="background:#262626">      </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  and stop the run                 </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  </span><span style="color:#585858;background:#262626">always  </span><span style="background:#262626"></span><span style="color:#585858;background:#262626">not for this file</span><span style="background:#262626">             </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  and tell it what to do instead   </span>
+<span style="background:#262626">                                            </span><span style="color:#808080;background:#262626">5</span><span style="background:#262626">  and let it try another way       </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  arrows choose · Enter confirm · Esc deny and stop</span><span style="background:#262626">                             </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-g_auto_flagged"><h2>Dangerous: prompt shows &quot;Classifier: &lt;reason&gt;&quot; below the command, with no suggested pattern</h2>
 <p>Guard · <code>internal/guard.(*Guard).check</code> · <a href="#area-guard">back to Guard</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> shell: rm -rf build/                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> <span style="font-weight:bold">Classifier:</span> deletes a directory recursively                                <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  (e edit)                                               <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this shell command?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">rm -rf build/</span><span style="background:#262626">                                                               </span>
+<span style="background:#262626">  </span><span style="background:#262626;font-weight:bold">Classifier:</span><span style="background:#262626"> deletes a directory recursively                                   </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#d7af5f;background:#262626;font-weight:bold">Allow</span><span style="background:#262626">                                    </span><span style="color:#ff5f5f;background:#262626;font-weight:bold">Deny</span><span style="background:#262626">                                 </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">once</span><span style="background:#262626"></span><span style="background:#00005f">                            </span><span style="background:#262626">      </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  and stop the run                 </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  always  </span><span style="color:#d7af5f;background:#262626">no rule yet</span><span style="background:#262626">                   </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  and tell it what to do instead   </span>
+<span style="background:#262626">                                            </span><span style="color:#808080;background:#262626">5</span><span style="background:#262626">  and let it try another way       </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  arrows choose · Enter confirm · e edit rule · Esc deny and stop</span><span style="background:#262626">               </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-g_auto_failed"><h2>No classifier, or classifier failed (errors name the model as &lt;config&gt; (&lt;server model&gt;); a timeout names autoMode.timeoutMs, other errors the time): prompt shows &quot;Classifier failed: &lt;why&gt;&quot;</h2>
 <p>Guard · <code>internal/autoclass.(*Classifier).Classify</code> · <a href="#area-guard">back to Guard</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> <span style="font-weight:bold">Classifier failed:</span> no answer from local-openai (Studio-General) within     <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> 30s; raise autoMode.timeoutMs                                              <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  go test*  (e edit)                                     <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this shell command?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">go test ./...</span><span style="background:#262626">                                                               </span>
+<span style="background:#262626">  </span><span style="background:#262626;font-weight:bold">Classifier failed:</span><span style="background:#262626"> no answer from local-openai (Studio-General) within 30s;   </span>
+<span style="background:#262626">  raise autoMode.timeoutMs                                                      </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#d7af5f;background:#262626;font-weight:bold">Allow</span><span style="background:#262626">                                    </span><span style="color:#ff5f5f;background:#262626;font-weight:bold">Deny</span><span style="background:#262626">                                 </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">once</span><span style="background:#262626"></span><span style="background:#00005f">                            </span><span style="background:#262626">      </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  and stop the run                 </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  always  </span><span style="color:#d7af5f;background:#262626">go test*</span><span style="background:#262626">                      </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  and tell it what to do instead   </span>
+<span style="background:#262626">                                            </span><span style="color:#808080;background:#262626">5</span><span style="background:#262626">  and let it try another way       </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  arrows choose · Enter confirm · e edit rule · Esc deny and stop</span><span style="background:#262626">               </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_cache"><h2>Password-only and a cached sudo password? answer at once</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).replyFromCache</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
@@ -2441,29 +2438,27 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <section id="screen-a_queued"><h2>Another prompt open? queue it (one FIFO queue for approvals and questions)</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).showPrompt</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
 <pre class="term" style="width:80ch"><span style="color:#f5f543">! 1 more prompt(s) queued</span>
-<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  go test*  (e edit)                                     <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this shell command?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span> <span style="color:#808080">+1 waiting</span> <span style="color:#d7af5f">━━</span>
+<span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">go test ./...</span><span style="background:#262626">                                                               </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#d7af5f;background:#262626;font-weight:bold">Allow</span><span style="background:#262626">                                    </span><span style="color:#ff5f5f;background:#262626;font-weight:bold">Deny</span><span style="background:#262626">                                 </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">once</span><span style="background:#262626"></span><span style="background:#00005f">                            </span><span style="background:#262626">      </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  and stop the run                 </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  always  </span><span style="color:#d7af5f;background:#262626">go test*</span><span style="background:#262626">                      </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  and tell it what to do instead   </span>
+<span style="background:#262626">                                            </span><span style="color:#808080;background:#262626">5</span><span style="background:#262626">  and let it try another way       </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  arrows choose · Enter confirm · e edit rule · Esc deny and stop</span><span style="background:#262626">               </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_show"><h2>Prompt shown</h2>
 <p>TUI approval handling · <code>internal/tui.renderApprovalOverlay</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  go test*  (e edit)                                     <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this shell command?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">go test ./...</span><span style="background:#262626">                                                               </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#d7af5f;background:#262626;font-weight:bold">Allow</span><span style="background:#262626">                                    </span><span style="color:#ff5f5f;background:#262626;font-weight:bold">Deny</span><span style="background:#262626">                                 </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">once</span><span style="background:#262626"></span><span style="background:#00005f">                            </span><span style="background:#262626">      </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  and stop the run                 </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  always  </span><span style="color:#d7af5f;background:#262626">go test*</span><span style="background:#262626">                      </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  and tell it what to do instead   </span>
+<span style="background:#262626">                                            </span><span style="color:#808080;background:#262626">5</span><span style="background:#262626">  and let it try another way       </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  arrows choose · Enter confirm · e edit rule · Esc deny and stop</span><span style="background:#262626">               </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_held"><h2>Ctrl+Z menu open? hold the approval or question back (FIFO); the line above the chat says how many calls wait. A policy leaves them unanswered for the background policy; back, or a failed detach, shows the first one; Ctrl+C or the end of the run denies them</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).closeBackgroundMenu</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
@@ -2484,53 +2479,49 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_edit"><h2>e: edit the allow-always pattern (shell, not sudo); invalid pattern keeps editing</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).handleApprovalKey</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  &gt; go test*<span style="color:#1a1b1e;background:#d4d4d4"> </span>                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> (Enter to confirm, Esc to cancel)                                          <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this shell command?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">go test ./...</span><span style="background:#262626">                                                               </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  Allow always for commands that match this rule                                </span>
+<span style="background:#262626">  &gt; go test*</span><span style="color:#262626;background:#d4d4d4"> </span><span style="background:#262626">                                                                   </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  Enter keep rule · Esc cancel</span><span style="background:#262626">                                                  </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_always_blocked"><h2>Allow always not possible (config write, sudo without pattern, bad pattern): error, prompt stays</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).allowApproval</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> write: /home/u/.gohome/settings.json                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  (not for gohome config or skill files)                 <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Error: Allow always is not for gohome config or skill files                <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this file write?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  </span><span style="background:#262626;font-weight:bold">/home/u/.gohome/settings.json</span><span style="background:#262626">                                                 </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#d7af5f;background:#262626;font-weight:bold">Allow</span><span style="background:#262626">                                    </span><span style="color:#ff5f5f;background:#262626;font-weight:bold">Deny</span><span style="background:#262626">                                 </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">once</span><span style="background:#262626"></span><span style="background:#00005f">                            </span><span style="background:#262626">      </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  and stop the run                 </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  </span><span style="color:#585858;background:#262626">always  </span><span style="background:#262626"></span><span style="color:#585858;background:#262626">not for this file</span><span style="background:#262626">             </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  and tell it what to do instead   </span>
+<span style="background:#262626">                                            </span><span style="color:#808080;background:#262626">5</span><span style="background:#262626">  and let it try another way       </span>
+<span style="background:#262626">  </span><span style="color:#ff5f5f;background:#262626">Error: Allow always is not for gohome config or skill files</span><span style="background:#262626">                   </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  arrows choose · Enter confirm · Esc deny and stop</span><span style="background:#262626">                             </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_steer"><h2>4: Deny and type a message for the model</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).handleApprovalKey</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Steer message (Enter to send, Esc to cancel):                              <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; use make test instead<span style="color:#1a1b1e;background:#d4d4d4"> </span>                                                   <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this shell command?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">go test ./...</span><span style="background:#262626">                                                               </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  Tell it what to do instead                                                    </span>
+<span style="background:#262626">  &gt; use make test instead</span><span style="color:#262626;background:#d4d4d4"> </span><span style="background:#262626">                                                      </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  Enter deny and send · Esc back</span><span style="background:#262626">                                                </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_dir"><h2>Shell folder is not the project folder: prompt shows the folder</h2>
 <p>TUI approval handling · <code>internal/tui.newApprovalPrompt</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
-<pre class="term" style="width:80ch"><span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> shell: go test ./...                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> in /home/u/proj/gohome                                                     <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  go test*  (e edit)                                     <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this shell command?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+<span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">go test ./...</span><span style="background:#262626">                                                               </span>
+<span style="background:#262626">  </span><span style="color:#808080;background:#262626">in /home/u/proj/gohome</span><span style="background:#262626">                                                        </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#d7af5f;background:#262626;font-weight:bold">Allow</span><span style="background:#262626">                                    </span><span style="color:#ff5f5f;background:#262626;font-weight:bold">Deny</span><span style="background:#262626">                                 </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">once</span><span style="background:#262626"></span><span style="background:#00005f">                            </span><span style="background:#262626">      </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  and stop the run                 </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  always  </span><span style="color:#d7af5f;background:#262626">go test*</span><span style="background:#262626">                      </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  and tell it what to do instead   </span>
+<span style="background:#262626">                                            </span><span style="color:#808080;background:#262626">5</span><span style="background:#262626">  and let it try another way       </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  arrows choose · Enter confirm · e edit rule · Esc deny and stop</span><span style="background:#262626">               </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-a_sudo"><h2>Password dialog: Enter submits (empty is rejected), Esc goes back or denies if password-only</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).handleSudoPasswordKey</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
@@ -2731,16 +2722,15 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
   <span style="color:#d7af5f">◐</span> <span style="font-weight:bold">subagent</span>  find why TestParseEmpty fails  <span style="color:#808080">running · 2 tools · 12.0s</span>
       <span style="color:#585858">│</span> <span style="color:#808080">shell go test ./parser/</span>
       <span style="color:#585858">└</span> <span style="color:#808080">read parser/parser.go</span>
-<span style="color:#e5e510">╭────────────────────────────────────────────────────────────────────────────╮</span>
-<span style="color:#e5e510">│</span> [main-sub-1] shell: go test ./...                                          <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>                                                                            <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> &gt; [1] Allow once                                                           <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [2] Allow always  go test*  (e edit)                                     <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [3] Deny and stop                                                        <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [4] Deny and steer                                                       <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span>   [5] Deny and continue                                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">│</span> Esc: deny and stop | arrows to navigate                                    <span style="color:#e5e510">│</span>
-<span style="color:#e5e510">╰────────────────────────────────────────────────────────────────────────────╯</span>
+<span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this shell command?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━</span> <span style="color:#808080">◐ find why TestParseEmpty fails</span> <span style="color:#d7af5f">━━</span>
+<span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">go test ./...</span><span style="background:#262626">                                                               </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626">  </span><span style="color:#d7af5f;background:#262626;font-weight:bold">Allow</span><span style="background:#262626">                                    </span><span style="color:#ff5f5f;background:#262626;font-weight:bold">Deny</span><span style="background:#262626">                                 </span>
+<span style="background:#262626"></span><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">› 1</span><span style="background:#262626"></span><span style="background:#00005f">  </span><span style="background:#00005f;font-weight:bold">once</span><span style="background:#262626"></span><span style="background:#00005f">                            </span><span style="background:#262626">      </span><span style="color:#808080;background:#262626">3</span><span style="background:#262626">  and stop the subagent            </span>
+<span style="background:#262626">   </span><span style="color:#808080;background:#262626">2</span><span style="background:#262626">  always  </span><span style="color:#d7af5f;background:#262626">go test*</span><span style="background:#262626">                      </span><span style="color:#808080;background:#262626">4</span><span style="background:#262626">  and tell it what to do instead   </span>
+<span style="background:#262626">                                            </span><span style="color:#808080;background:#262626">5</span><span style="background:#262626">  and let it try another way       </span>
+<span style="background:#262626">                                                                                </span>
+<span style="background:#262626"></span><span style="color:#808080;background:#262626">  arrows choose · Enter confirm · e edit rule · Esc deny and stop</span><span style="background:#262626">               </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_view"><h2>Enter on a subagent line (or Ctrl+Right / Ctrl+Left) opens the child's own view: session ID, task, its calls, and what it returned. Each view keeps its own cursor and scroll position</h2>
 <p>Subagents · <code>internal/tui.(*Model).setFocus</code> · <a href="#area-subagents">back to Subagents</a></p>

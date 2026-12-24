@@ -1,0 +1,231 @@
+package tui
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"charm.land/lipgloss/v2"
+)
+
+// panelKind sets the colour of a panel's title line.
+type panelKind int
+
+const (
+	panelApproval panelKind = iota
+	panelSudo
+	panelQuestion
+	panelInfo
+)
+
+func (k panelKind) style() lipgloss.Style {
+	switch k {
+	case panelSudo:
+		return tlTheme.PanelSudo
+	case panelQuestion:
+		return tlTheme.PanelQuestion
+	case panelInfo:
+		return tlTheme.PanelInfo
+	}
+	return tlTheme.PanelApproval
+}
+
+// scrollState is the position of a section that can be taller than its room.
+// max and win are set at render time; max 0 means everything fits.
+type scrollState struct {
+	pos, max, win int
+}
+
+// page moves the window one page up (dir -1) or down (dir 1).
+func (s *scrollState) page(dir int) {
+	s.pos = min(max(s.pos+dir*max(s.win-1, 1), 0), s.max)
+}
+
+// panelSection is a block of rendered lines. Blank lines separate sections.
+type panelSection struct {
+	lines []string
+	tight bool // no blank line above
+
+	// scroll is set for a section that becomes a window when it does not fit.
+	// hint is added to its position line. With follow, the lines mark[0] to
+	// mark[1] are kept in view.
+	scroll *scrollState
+	hint   string
+	mark   [2]int
+	follow bool
+
+	// short replaces the lines when they do not fit and fewer than
+	// minPanelWindow lines are left.
+	short []string
+}
+
+// minPanelWindow is the lowest window that is worth scrolling: two lines and
+// the position.
+const minPanelWindow = 3
+
+// panelKey is one part of the key line. Parts with a higher drop go first
+// when the line is too long; those with 0 stay.
+type panelKey struct {
+	text string
+	drop int
+}
+
+// panel is the area above the status bar that asks the user something: a
+// title line, sections and a key line. Texts must be safe to show.
+type panel struct {
+	kind   panelKind
+	title  string // may hold styles
+	source string // who asks, on the right of the title; cut first
+	status string // right of source, never cut
+
+	sections []panelSection
+	keys     []panelKey
+}
+
+// panelIndent is the left margin of text in a panel. Selected rows start at
+// the edge.
+const panelIndent = "  "
+
+// panelTextWidth is the room for text between the margins of a panel.
+func panelTextWidth(width int) int { return max(width-2*len(panelIndent), 1) }
+
+// render returns the panel, width columns wide. maxHeight is the most lines it
+// may use; 0 means no limit. When it is too tall, it gives up the blank lines
+// first, then the lines of its sections, the later sections first.
+func (p panel) render(width, maxHeight int) string {
+	width = max(width, 1)
+	sections := slices.Clone(p.sections)
+	for _, s := range sections {
+		if s.scroll != nil {
+			s.scroll.max = 0
+		}
+	}
+	blanks := true
+	// assemble joins the sections, with a blank line above each but the first
+	// and the tight ones, and one at the end.
+	assemble := func() []string {
+		var body []string
+		for i, s := range sections {
+			if blanks && i > 0 && !s.tight {
+				body = append(body, "")
+			}
+			body = append(body, s.lines...)
+		}
+		if blanks && len(sections) > 0 {
+			body = append(body, "")
+		}
+		return body
+	}
+	height := func() int { return len(assemble()) + 2 } // with the title and the key line
+	if maxHeight > 0 && height() > maxHeight {
+		blanks = false
+		for i := len(sections) - 1; i >= 0; i-- {
+			if over := height() - maxHeight; over > 0 {
+				sections[i].fit(len(sections[i].lines) - over)
+			}
+		}
+	}
+
+	body := append(assemble(), tlTheme.Hint.Render(panelIndent+fitKeys(p.keys, panelTextWidth(width))))
+	head := []string{p.titleLine(width)}
+	if maxHeight > 0 && len(body)+1 > maxHeight {
+		// Even the options do not fit: the end matters most.
+		head = head[:min(len(head), maxHeight-1)]
+		body = body[len(body)-(maxHeight-len(head)):]
+	}
+	for i, l := range body {
+		body[i] = fillBackground(TruncateText(l, width), width, tlTheme.PanelBand)
+	}
+	return strings.Join(append(head, body...), "\n")
+}
+
+// fit makes the section room lines high, or as near as it can get: as a
+// window, or with its short form.
+func (s *panelSection) fit(room int) {
+	if s.scroll != nil && (room >= minPanelWindow || s.short == nil) {
+		s.window(max(room-1, 1))
+		return
+	}
+	if s.short != nil && len(s.short) < len(s.lines) {
+		s.lines = s.short
+	}
+}
+
+// window cuts the section to win lines and adds a line with the position.
+func (s *panelSection) window(win int) {
+	total := len(s.lines)
+	if total <= win {
+		return
+	}
+	sc := s.scroll
+	sc.max, sc.win = total-win, win
+	if s.follow {
+		sc.pos = max(sc.pos, s.mark[1]-win)
+		sc.pos = min(sc.pos, s.mark[0])
+	}
+	sc.pos = min(max(sc.pos, 0), sc.max)
+	pos := fmt.Sprintf("lines %d-%d of %d · PgUp/PgDn scroll", sc.pos+1, sc.pos+win, total)
+	if s.hint != "" {
+		pos += " · " + s.hint
+	}
+	s.lines = append(slices.Clone(s.lines[sc.pos:sc.pos+win]), tlTheme.Hint.Render(panelIndent+pos))
+}
+
+// titleLine is the rule with the title on the left, and the source and the
+// status on the right. The source gives way first, then the status.
+func (p panel) titleLine(width int) string {
+	st := p.kind.style()
+	const edge = "━━"
+	rule := func(n int) string { return st.Render(strings.Repeat("━", max(n, 0))) }
+
+	// "━━ title ━" is the least; the right side adds " text ━━".
+	title := ellipsize(p.title, max(width-6, 1))
+	room := width - VisualWidth(title) - 5 - 4
+	source, status := p.source, p.status
+	if VisualWidth(status) > room {
+		status = ""
+	}
+	if source != "" {
+		left := room
+		if status != "" {
+			left -= VisualWidth(status) + 3
+		}
+		if source = ellipsize(source, max(left, 0)); left < 4 {
+			source = ""
+		}
+	}
+	right := source
+	if status != "" {
+		if right != "" {
+			right += " · "
+		}
+		right += status
+	}
+
+	line := st.Render(edge) + " " + st.Bold(true).Render(title) + " "
+	if right == "" {
+		return TruncateText(line+rule(width-VisualWidth(line)), width)
+	}
+	end := " " + tlTheme.Hint.Render(right) + " " + st.Render(edge)
+	return line + rule(width-VisualWidth(line)-VisualWidth(end)) + end
+}
+
+// fitKeys joins the key parts that fit in width columns.
+func fitKeys(keys []panelKey, width int) string {
+	keys = slices.DeleteFunc(slices.Clone(keys), func(k panelKey) bool { return k.text == "" })
+	for {
+		texts := make([]string, len(keys))
+		worst := 0
+		for i, k := range keys {
+			texts[i] = k.text
+			if k.drop > keys[worst].drop {
+				worst = i
+			}
+		}
+		line := strings.Join(texts, " · ")
+		if VisualWidth(line) <= width || len(keys) == 0 || keys[worst].drop == 0 {
+			return TruncateText(line, width)
+		}
+		keys = slices.Delete(keys, worst, worst+1)
+	}
+}

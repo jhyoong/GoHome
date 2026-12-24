@@ -508,7 +508,7 @@ func (w *ptyWorld) startHeldCall(t *testing.T) *ptyProc {
 func (p *ptyProc) requireEarlyKeysDropped(t *testing.T) {
 	t.Helper()
 	w := p.w
-	p.waitText(t, "Allow once")
+	p.waitText(t, "Allow this")
 	if n := len(w.model.requests()); n != 1 {
 		t.Fatalf("%d model requests before the answer, want 1", n)
 	}
@@ -644,7 +644,7 @@ func TestPTY(t *testing.T) {
 		w := newPTYWorld(t)
 		p := w.startRun(t)
 		w.model.answer(t, w.shellCall())
-		p.waitText(t, "Allow once")
+		p.waitText(t, "Allow this")
 		p.tty.close()
 		p.waitExit(t)
 		w.requireParked(t)
@@ -669,7 +669,7 @@ func TestPTY(t *testing.T) {
 		w := newPTYWorld(t)
 		p := w.startRun(t)
 		w.model.answer(t, w.shellCall())
-		p.waitText(t, "Allow once")
+		p.waitText(t, "Allow this")
 		p.tty.close()
 		p.waitExit(t)
 		w.requireParked(t)
@@ -864,7 +864,7 @@ func TestPTY(t *testing.T) {
 		w := newPTYWorld(t)
 		p := w.startHeldCall(t)
 		p.tty.write(t, "5")
-		p.waitText(t, "Allow once")
+		p.waitText(t, "Allow this")
 		p.tty.write(t, "\r")
 		time.Sleep(1200 * time.Millisecond)
 		if _, err := os.Stat(w.marker()); !errors.Is(err, os.ErrNotExist) {
