@@ -1,6 +1,6 @@
-# Manual testing: PRs 86, 87, 88, 93, 96, 97, 98, 100 and 101
+# Manual testing: PRs 86, 87, 88, 93, 96 to 98, 100, 101 and 103 to 111
 
-Manual checks for `main` at `ecc4a6e` (v1.0.0-dev5) or later, which includes:
+Manual checks for `main` at `aeba34f` (v1.0.0-dev6) or later, which includes:
 
 - **#86** `refactor: move the TUI to Bubble Tea v2; paste, Shift+Enter, handler split` (old items 57, 126, 128)
 - **#87** `fix: editor moves, deletes, wraps and draws the cursor by grapheme` (old item 55)
@@ -11,8 +11,16 @@ Manual checks for `main` at `ecc4a6e` (v1.0.0-dev5) or later, which includes:
 - **#98** `fix: follow-up items 58-62 and 68` (W7: the write in place)
 - **#100** `feat: load Agent Skills from .agents/skills (ADR-026)` (section 8)
 - **#101** `fix: follow-up items 66 and 69 to 72 (agent and subagents)` (K6: the cancel marker, ADR-027)
+- **#103** `feat: in-TUI settings editor and live settings reload (ADR-028)`
+- **#104** `feat: Esc pulls back unsent messages, and a clean cancel (ADR-029)`
+- **#106** `feat: background runs, parked approvals and a viewer (ADR-031)` (section 10)
+- **#107** `feat: question tool (ADR-030)` (section 9)
+- **#108** `feat: headless control mode (ADR-032)` (section 11)
+- **#109** `fix: clear easy follow-ups (ADR-033, ADR-034)`
+- **#110** `feat(tui): one panel for all prompts, and two-line subagent tabs (ADR-035)` (section 12)
+- **#111** `feat: Docker images for releases and local tests`
 
-Section 7 covers clipboard paste (ADR-023, #93). Section 8 covers skills (ADR-026, #100). Section 9 covers questions (ADR-030, #105). Section 10 covers background runs (ADR-031, branch `feat/background-runs`). Section 11 covers control mode (ADR-032, branch `feat/headless-control`).
+Section 7 covers clipboard paste (ADR-023, #93). Section 8 covers skills (ADR-026, #100). Section 9 covers questions (ADR-030, #107). Section 10 covers background runs (ADR-031, #106). Section 11 covers control mode (ADR-032, #108). Section 12 covers prompts and tabs (ADR-035, #110).
 
 The automated tests and the tmux live tests already passed on each branch. This file lists the checks that need a real terminal: Windows Terminal, iTerm2 and VS Code. It also includes a short check of the merged `main`, because #87 and #88 were tested only on their own branches.
 
@@ -25,7 +33,7 @@ Build from `main`. Run against a local endpoint (not a public cloud API):
 ```sh
 git checkout main && git pull
 go build -ldflags "-X main.version=dev" -o bin/gohome ./gohome/cmd/gohome
-./bin/gohome --version      # expect "gohome dev (ecc4a6e)" or later, without "-dirty"
+./bin/gohome --version      # expect "gohome dev (aeba34f)" or later, without "-dirty"
 ./bin/gohome --model <local model>
 ```
 
@@ -63,9 +71,8 @@ Run each test in a throwaway project folder.
 ## Known issues (expected results, do not report as new)
 
 - **37:** a skin-tone emoji can disappear from the screen in tmux at a narrow width (about 14 columns).
-- **34:** the windows/amd64 binary is about 2.3 MB below the 22 MB size guard. This is not a manual check, but keep it in mind before adding a dependency.
+- **34:** the windows/amd64 binary is about 1.5 MB below the 22 MB size guard. This is not a manual check, but keep it in mind before adding a dependency.
 - **73:** after `/<skill-name>`, `local-openai` sometimes calls the `skill` tool again for the same skill.
-- **74:** a live `/<skill-name>` message shows no "loaded" notice. Only a resumed session shows `Loaded skill: <name>`.
 
 ## Test strings
 
@@ -287,7 +294,7 @@ Window: the run is alive for about 60 seconds from the model's first reply (the 
 
 ADR-032. The protocol is in `docs/CONTROL.md`. `gohome/cmd/gohome/control_run_test.go` covers it with a fake model. These steps drive a session by hand with a real model. Use a local model that can call `shell`.
 
-Setup, in the gohome repository (branch `feat/headless-control`, or `main` once it is merged):
+Setup, in the gohome repository:
 
 ```sh
 go build -ldflags "-X main.version=dev" -o bin/gohome ./gohome/cmd/gohome

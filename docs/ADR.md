@@ -778,7 +778,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-028: `/config` edits settings in the TUI and applies them live where safe
 
 - Date: 2026-12-21
-- Status: Implemented (branch feature/modelconfig-ui-upgrade)
+- Status: Implemented (PR #103)
 - Goal: `docs/GOAL.md` goal 1 (core client)
 - Supersedes in part: ADR-020 (changes after a `/config` save apply on restart).
 
@@ -831,7 +831,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-029: A TUI cancel before any tool runs removes the request
 
 - Date: 2026-12-22
-- Status: Implemented (branch `feat/unsent-messages-clean-cancel`)
+- Status: Implemented (PR #104)
 - Amends ADR-027.
 
 ### Context
@@ -865,7 +865,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-030: The model asks questions with a `question` tool, on a path beside approvals
 
 - Date: 2026-12-22
-- Status: Implemented (branch `feat/question-tool`)
+- Status: Implemented (PR #107)
 - Goal: `docs/GOAL.md` goal 4 (slow local models)
 - Extends ADR-008 (headless policies) and ADR-009 (deny and stop).
 - Design: `docs/superpowers/specs/2026-12-22-question-tool-design.md`
@@ -898,7 +898,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-031: Background runs park at approvals, and a viewer takes over
 
 - Date: 2026-12-23
-- Status: Implemented (branch `feat/background-runs`). Amended by ADR-033 (Ctrl+C at a parked call, early keys in a normal run)
+- Status: Implemented (PR #106). Amended by ADR-033 (Ctrl+C at a parked call, early keys in a normal run)
 - Goal: `docs/GOAL.md` goal 1 (core client)
 - Adds to ADR-014 (no way back to a running session). Amends ADR-024 (`SwapTarget` carries the lock). Design: `docs/superpowers/specs/2026-12-23-background-runs-design.md`.
 
@@ -952,7 +952,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-032: Headless control mode, so another program can run a session
 
 - Date: 2026-12-24
-- Status: Implemented (branch `feat/headless-control`)
+- Status: Implemented (PR #108)
 - Goal: `docs/GOAL.md` goal 2 (CLI invocation)
 - Amends ADR-008, ADR-029, ADR-030 and ADR-031. Answers ADR-014 (no daemon or client/server split without a new ADR). Design: `docs/superpowers/plans/2026-12-23-headless-control.md`.
 
@@ -1005,7 +1005,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-033: Prompts wait while the user types, a parked call can wait longer, and images stay on after other errors
 
 - Date: 2026-12-24
-- Status: Implemented (branch `fix/followup-easy-items`)
+- Status: Implemented (PR #109)
 - Amends ADR-022 (rejected images) and ADR-031 (prompts, session lock). Closes follow-ups 50, 53, 76, 80, 82 and 83.
 
 ### Context
@@ -1062,7 +1062,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ## ADR-035: One panel for all prompts, and tabs that show who waits
 
 - Date: 2026-12-24
-- Status: Implemented (branch `feat/prompt-panel`)
+- Status: Implemented (PR #110)
 - Amends ADR-009 (the wording of the options; what they do does not change) and ADR-018 (Left and Right at a prompt).
 - Plan: `docs/superpowers/plans/2026-12-24-prompt-panel-and-tabs.md`
 

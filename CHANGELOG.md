@@ -1,41 +1,47 @@
 # Changelog
 
-## Unreleased
+## v1.0.0-dev6
+
+Sixth 1.0 development release. Covers #103 to #111: a settings editor in the TUI, background runs with a viewer, a control mode for other programs, questions from the model, redesigned prompts, and Docker images.
+
+### Upgrading from v1.0.0-dev5
+
+- **Closing the terminal during a run no longer ends gohome** -- On Linux and macOS the run goes on in the background and parks at the first call that needs approval. In yolo mode it carries on. Open the session again with `--resume` to continue (ADR-031, #106).
+- **One gohome per session** -- A session that another gohome has open can no longer be opened or deleted. `--prompt` refuses such a session, and a parked one, with exit code 1. `.lock` files next to the session files are normal and stay on disk (ADR-031, #106).
+- **`Esc` during a run** -- When there are unsent messages, the first `Esc` puts them back in the editor. The next one counts as the first press of a cancel (#104).
+- **Cancel before any tool ran** -- In the TUI, this removes your message from the chat and the session file and puts it back in the editor. dev5 kept it with `[Cancelled by the user]`, which still happens when a tool ran (ADR-029, #104).
+- **`^git` whitelist rules allow less** -- Flags that write a file or run a program now need approval, such as `format-patch -o`, `--exec`, `--upload-pack`, `--ext-diff` and `git -p` (follow-up 56, #109).
 
 ### Added
 
-- **Control mode** -- `gohome --control` runs one session for another program over JSON lines on stdin and stdout: send, steer, cancel, change the approval mode, and answer approvals (also allow always and deny with a message) and questions. When the program goes away, the run goes on and parks at the first approval or question. Linux and macOS. The protocol is in `docs/CONTROL.md` (ADR-032).
-- **Session commands** -- `--list-sessions`, `--show-session`, `--stop-session` and `--delete-session` print or act on saved sessions and exit, without settings or a model (ADR-032).
-- **`question` tool** -- The model can ask you 1 to 4 questions during a run and continue with the answers. Each question is pick one, pick any or text only, and you can always type your own answer. Several questions show as tabs with a review before sending. Subagents can ask too. Available in the TUI and with `--prompt - --approve=ask` (`question_request` and `question_response` lines) (ADR-030).
-- **Docker images** -- Each release is on Docker Hub for amd64 and arm64: `jhyoong/gohome:<version>` for your own endpoint, and `jhyoong/gohome:<version>-llm` with a small CPU-only model. See `docs/DOCKER.md`.
+- **Settings editor** -- `/config` opens an editor for the global and project settings files, in place of the read-only summary. It shows which values are inherited, checks values as you type, and has a screen for model configs. Saved settings apply at once, except those marked `⟳`, which need a restart (ADR-028, #103).
+- **Background runs** -- `Ctrl+Z` or `/background` during a run sends the session to the background and asks what to do with approvals: park, deny, auto or yolo. A parked run saves the open call and exits, and the call is asked again when you open the session. `Ctrl+C` at that prompt leaves it parked and quits. Linux and macOS (ADR-031, ADR-033, #106, #109).
+- **Viewer** -- `--resume` or `--session` on a session that runs in the background opens a read-only view of it, with a key to stop the run. It becomes a normal session when the run parks or ends (ADR-031, #106).
+- **Control mode** -- `gohome --control` runs one session for another program over JSON lines on stdin and stdout: send, steer, cancel, change the approval mode, and answer approvals (also allow always and deny with a message) and questions. When the program goes away, the run goes on and parks at the first approval or question. Linux and macOS. The protocol is in `docs/CONTROL.md` (ADR-032, #108).
+- **Session commands** -- `--list-sessions`, `--show-session`, `--stop-session` and `--delete-session` print or act on saved sessions and exit, without settings or a model (ADR-032, #108).
+- **`question` tool** -- The model can ask you 1 to 4 questions during a run and continue with the answers. Each question is pick one, pick any or text only, and you can always type your own answer. Several questions show as tabs with a review before sending. Subagents can ask too. Available in the TUI, in control mode and with `--prompt - --approve=ask` (`question_request` and `question_response` lines) (ADR-030, #107).
+- **Docker images** -- Each release is on Docker Hub for amd64 and arm64: `jhyoong/gohome:<version>` for your own endpoint, and `jhyoong/gohome:<version>-llm` with a small CPU-only model. See `docs/DOCKER.md` (#111).
 
 ### Changed
 
-- **Prompts redesigned** -- Approvals, sudo, questions, the background menu and the viewer share one panel in place of boxes. The title says what is asked and which subagent asks, by its task and not its ID. Allow and Deny are side by side, and the options say what they do. The keys are the same; Left and Right switch between Allow and Deny (ADR-035).
-- **Edit and write prompts show the change** -- The diff of an edit and the content of a write are in the prompt, also for a subagent. An edit with `replace_all` says that every match changes, and an edit that will fail says why. Control characters show as text, with a warning (ADR-035).
-- **A window too low for a prompt** -- The prompt says so and takes no answer but `Esc` and `Ctrl+C`, so a command that is not on the screen cannot be allowed. The background menu does the same (ADR-035).
-- **Subagent tabs** -- A second line shows what each subagent does, and `!` marks the ones that wait for you. This replaces the `is running` and `more prompt(s) queued` lines (ADR-035).
-- **Queue notice** -- Approvals and questions share one queue, so the notice now says `N more prompt(s) queued`.
-- **Prompts wait while you type** -- A prompt that opens less than one second after a key or paste ignores keys for one second (ADR-033).
-- **`Ctrl+C` at a parked call** -- Leaves the call parked and quits, instead of denying it (ADR-033).
-- **More git flags need approval** -- A matching `^git` rule no longer allows flags that write a file or run a program, such as `format-patch -o`, `--exec`, `--upload-pack`, `--ext-diff` and `git -p` (follow-up 56).
-- **Refusal texts** -- No longer say "headless", because background runs use them too.
-- **`Loaded skill: <name>`** -- Shown live for `/<skill-name>`, not only after a resume.
+- **Prompts redesigned** -- Approvals, sudo and questions share one panel in place of boxes. The title says what is asked and which subagent asks, by its task and not its ID. Allow and Deny are side by side, and the options say what they do. The keys are the same; Left and Right switch between Allow and Deny (ADR-035, #110).
+- **Edit and write prompts show the change** -- The diff of an edit and the content of a write are in the prompt, also for a subagent. An edit with `replace_all` says that every match changes, and an edit that will fail says why. Control characters show as text, with a warning (ADR-035, #110).
+- **A window too low for a prompt** -- The prompt says so and takes no answer but `Esc` and `Ctrl+C`, so a command that is not on the screen cannot be allowed (ADR-035, #110).
+- **Subagent tabs** -- A second line shows what each subagent does, and `!` marks the ones that wait for you. This replaces the `is running` and `more prompt(s) queued` lines (ADR-035, #110).
+- **Prompts wait while you type** -- A prompt that opens less than one second after a key or paste ignores keys for one second (ADR-033, #109).
+- **Refusal texts** -- No longer say "headless", because background runs use them too (#109).
+- **`Loaded skill: <name>`** -- Shown live for `/<skill-name>`, not only after a resume (#109).
 
 ### Fixed
 
-- **Prompt hidden by an overlay** -- An approval that arrived while the help or `/tokens` overlay was open was not shown, but its keys worked. The prompt now shows over the overlay, which returns after the answer.
-- **Prompt pushed off a short screen** -- Pending and queued messages above an open approval could push its last lines off the screen. The prompt now gets the lines that are left, and hides what is above it when there are too few.
-- **Prompt could show another command than the one that ran** -- The approval prompt read the exact input key, and the tools ignored its case, so `{"command":"ls","Command":"..."}` showed `ls` and ran the other command. A call with a known key in the wrong case, or given twice, is now refused before the prompt, and the model is told the right key.
-- **Blank text next to an image** -- With `--prompt -`, a message with images and only white space as text put a blank text block in the history, which the Anthropic API is expected to refuse. The block is now left out.
-- **`--resume` with an idle gohome open in the folder** -- Its blank session is skipped (ADR-033).
-- **Images turned off by other errors** -- 401, 403 and 404 no longer trigger the request without images, and images stay on when that request fails too (ADR-033).
-- **Background runs** -- A panic is written to the log file. A rejected sudo password is not used again. The viewer does not signal a pid from another host or container.
-- **Control mode exit code** -- A SIGTERM that comes just after the session is saved no longer ends the process as killed. It exits with the code of the run.
-- **File systems without file locks** -- The error names the folder and the cause.
-- **Token usage after compaction** -- The status bar and `/tokens` show the new size at once.
-- **Skills** -- A UTF-8 BOM or spaces after `---` no longer skip a skill, and an alias folder no longer hides the name of the real one.
-- **Smaller fixes** -- No `"tools": null` in a new whitelist file, no partial settings file after a failed write, a blank `$EDITOR` counts as not set, the image folder is deleted when the session file is already gone, and an abandoned subagent call no longer shows as running.
+- **Prompt could show another command than the one that ran** -- The approval prompt read the exact input key, and the tools ignored its case, so `{"command":"ls","Command":"..."}` showed `ls` and ran the other command. A call with a known key in the wrong case, or given twice, is now refused before the prompt, and the model is told the right key (#108).
+- **Prompt hidden by an overlay** -- An approval that arrived while the help or `/tokens` overlay was open was not shown, but its keys worked. The prompt now shows over the overlay, which returns after the answer (#107).
+- **Prompt pushed off a short screen** -- Pending and queued messages above an open approval could push its last lines off the screen. The prompt now gets the lines that are left, and hides what is above it when there are too few (#107).
+- **Blank text next to an image** -- With `--prompt -`, a message with images and only white space as text put a blank text block in the history, which the Anthropic API is expected to refuse. The block is now left out (#108).
+- **Images turned off by other errors** -- 401, 403 and 404 no longer trigger the request without images, and images stay on when that request fails too (ADR-033, #109).
+- **Token usage after compaction** -- The status bar and `/tokens` show the new size at once (#109).
+- **Skills** -- A UTF-8 BOM or spaces after `---` no longer skip a skill, and an alias folder no longer hides the name of the real one (#109).
+- **Smaller fixes** -- No `"tools": null` in a new whitelist file, no partial settings file after a failed write, a blank `$EDITOR` counts as not set, the image folder is deleted when the session file is already gone, and an abandoned subagent call no longer shows as running (#109).
 
 ## v1.0.0-dev5
 
