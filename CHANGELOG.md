@@ -26,6 +26,7 @@
 - **`--resume` with an idle gohome open in the folder** -- Its blank session is skipped (ADR-033).
 - **Images turned off by other errors** -- 401, 403 and 404 no longer trigger the request without images, and images stay on when that request fails too (ADR-033).
 - **Background runs** -- A panic is written to the log file. A rejected sudo password is not used again. The viewer does not signal a pid from another host or container.
+- **Control mode exit code** -- A SIGTERM that comes just after the session is saved no longer ends the process as killed. It exits with the code of the run.
 - **File systems without file locks** -- The error names the folder and the cause.
 - **Token usage after compaction** -- The status bar and `/tokens` show the new size at once.
 - **Skills** -- A UTF-8 BOM or spaces after `---` no longer skip a skill, and an alias folder no longer hides the name of the real one.

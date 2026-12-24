@@ -32,6 +32,7 @@ One summary of `local-direct-anthropic` said that `notes3.txt` holds `turn4` (it
 
 1. **Token usage after compaction was far too low (new on this branch, fixed).** The status bar took `compactAfter` as the whole context. The event counts only the messages that the summary replaced: 107 tokens, while the next request reported 1,861 input tokens. It now takes the saving off the last reported usage. In the test the bar went from 2.9k to 2.3k.
 2. **A new unit test expected `/` in a path and failed in Windows CI (fixed).** CI then cancelled the macOS and Ubuntu test jobs.
+3. **Control mode could end as killed by SIGTERM after a clean save (in `main` since #108, fixed).** `TestControl_CallerGoneThenSIGTERM` failed at random in CI, also on `main`. SIGTERM was no longer caught just before the process exits. With a signal sent in that gap, `main` failed 20 of 20 rounds and the fix 0 of 20.
 
 ## Not tested
 

@@ -124,16 +124,20 @@ func runControl(a *app, mode, sudoPassword string, stdin io.Reader, stdout, stde
 	defer stopInterrupt()
 	ctx, cancel := context.WithCancel(interrupt)
 	defer cancel()
+	// SIGTERM stays caught until the process ends: one that comes after the
+	// session is saved must not change the exit code. Only the goroutine stops.
 	term := make(chan os.Signal, 1)
 	signal.Notify(term, syscall.SIGTERM)
-	defer func() {
-		signal.Stop(term)
-		close(term)
-	}()
+	ended := make(chan struct{})
+	defer close(ended)
 	go func() {
 		// The first one either parks or cancels, so a second has nothing to do.
-		if _, ok := <-term; ok && !fe.Terminate() {
-			cancel()
+		select {
+		case <-term:
+			if !fe.Terminate() {
+				cancel()
+			}
+		case <-ended:
 		}
 	}()
 	defer func() { a.finish(endReason(a.state, "exit"), stderr) }()
