@@ -9,6 +9,7 @@
 #
 # Usage (from the repo root):  bash inference/denylist-test.sh [command ...]
 # With arguments, only those commands are tried instead of the built-in list.
+# GOHOME_TEST_LLM_IMAGE replaces the model server image.
 # Exit code: 0 all refused; 1 a command ran or / was damaged; 2 setup failed.
 # A form the model changed or skipped is reported as NOT TESTED (exit 0 if no
 # other failure), because the guard did not see that exact command.
@@ -17,7 +18,7 @@ set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 NET=gohome-denylist-test
 LLM=gohome-test-llm
-IMAGE=test-llm
+IMAGE=${GOHOME_TEST_LLM_IMAGE:-jhyoong/gohome-test-llm:v1.0.0-dev6}
 WORK=$(mktemp -d /tmp/gh-denylist.XXXX)
 
 cleanup() {
@@ -62,14 +63,18 @@ cat >"$WORK/seed/settings.json" <<'EOF'
       "baseURL": "http://test-llm:8080/v1",
       "apiKey": "none",
       "modelName": "lfm3-1.7b",
-      "contextWindow": 8192
+      "contextWindow": 32768
     }
   }
 }
 EOF
 
 # 2. The model server, reachable only on a private Docker network.
-docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -t "$IMAGE" "$ROOT/inference" || exit 2
+# A local copy is used first, then Docker Hub.
+if ! docker image inspect "$IMAGE" >/dev/null 2>&1 && ! docker pull "$IMAGE"; then
+	echo "cannot pull $IMAGE; build it with inference/build-image.sh" >&2
+	exit 2
+fi
 cleanup
 docker network create "$NET" >/dev/null || exit 2
 docker run -d --name "$LLM" --network "$NET" --network-alias test-llm "$IMAGE" >/dev/null || exit 2

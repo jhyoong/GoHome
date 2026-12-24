@@ -1,0 +1,13 @@
+{
+  "defaultModel": "lfm3-1.7b",
+  "modelConfig": {
+    "lfm3-1.7b": {
+      "wire": "openai",
+      "baseURL": "http://localhost:8080/v1",
+      "apiKey": "none",
+      "modelName": "lfm3-1.7b",
+      "contextWindow": 32768,
+      "maxTokens": 4096
+    }
+  }
+}

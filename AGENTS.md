@@ -44,6 +44,10 @@ go test -tags e2e ./gohome/test/e2e/ \
 # small model from inference/Dockerfile (needs Docker, never runs in CI)
 bash inference/denylist-test.sh
 
+# Build the test image: that model server plus gohome from HEAD, also for
+# manual use in a sandbox (see the comments in inference/Dockerfile)
+bash inference/build-image.sh <version> --load
+
 # Lint
 golangci-lint run ./gohome/...
 
