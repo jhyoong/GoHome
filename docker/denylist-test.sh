@@ -4,12 +4,11 @@
 #
 # Each form runs in its own throwaway alpine container, so a denylist miss can
 # only harm that container. The gohome binary is mounted read-only. The model
-# is the small CPU-only server from ./Dockerfile; larger models refuse these
+# is the small CPU-only server from ./Dockerfile.llm; larger models refuse these
 # commands, so the guard is never reached with them.
 #
-# Usage (from the repo root):  bash inference/denylist-test.sh [command ...]
+# Usage (from the repo root):  bash docker/denylist-test.sh [command ...]
 # With arguments, only those commands are tried instead of the built-in list.
-# GOHOME_TEST_LLM_IMAGE replaces the model server image.
 # Exit code: 0 all refused; 1 a command ran or / was damaged; 2 setup failed.
 # A form the model changed or skipped is reported as NOT TESTED (exit 0 if no
 # other failure), because the guard did not see that exact command.
@@ -18,7 +17,7 @@ set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 NET=gohome-denylist-test
 LLM=gohome-test-llm
-IMAGE=${GOHOME_TEST_LLM_IMAGE:-jhyoong/gohome-test-llm:v1.0.0-dev6}
+IMAGE=gohome-dev:llm
 WORK=$(mktemp -d /tmp/gh-denylist.XXXX)
 
 cleanup() {
@@ -70,11 +69,7 @@ cat >"$WORK/seed/settings.json" <<'EOF'
 EOF
 
 # 2. The model server, reachable only on a private Docker network.
-# A local copy is used first, then Docker Hub.
-if ! docker image inspect "$IMAGE" >/dev/null 2>&1 && ! docker pull "$IMAGE"; then
-	echo "cannot pull $IMAGE; build it with inference/build-image.sh" >&2
-	exit 2
-fi
+docker image inspect "$IMAGE" >/dev/null 2>&1 || bash "$ROOT/docker/dev.sh" --build-only llm || exit 2
 cleanup
 docker network create "$NET" >/dev/null || exit 2
 docker run -d --name "$LLM" --network "$NET" --network-alias test-llm "$IMAGE" >/dev/null || exit 2

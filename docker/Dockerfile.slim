@@ -1,0 +1,17 @@
+# gohome on Debian, without a model. For use with your own LLM endpoint.
+# See docs/DOCKER.md. The build context holds a gohome-<arch> binary for each
+# platform: docker/dev.sh and .github/workflows/docker.yml prepare it.
+FROM debian:trixie-slim
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl git \
+ && rm -rf /var/lib/apt/lists/*
+
+LABEL org.opencontainers.image.description="gohome, a terminal coding agent" \
+      org.opencontainers.image.source="https://github.com/jhyoong/GoHome"
+
+ARG TARGETARCH
+COPY --chmod=755 gohome-${TARGETARCH} /usr/local/bin/gohome
+WORKDIR /work
+
+ENTRYPOINT ["gohome"]

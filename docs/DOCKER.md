@@ -1,115 +1,107 @@
-# Docker test image
+# Docker images
 
-`jhyoong/gohome-test-llm` holds a small language model, a CPU-only model server and gohome. It has two uses:
+gohome comes in two images. Use them to try gohome, or to test a release or a change, without giving it access to your machine.
 
-- Try gohome in a sandbox, without a model of your own.
-- Run the live tests against the same model on every machine.
+| | `slim` | `llm` |
+|---|---|---|
+| Contents | Debian, gohome, `git`, `curl` | gohome, llama.cpp server, a small model |
+| Model | Your own endpoint | LFM3-1.7B, on the CPU |
+| Use | Real work and tests with a good model | Demos, and tests with the same model on every machine |
+| Release image | `jhyoong/gohome:<version>`, `:latest` | `jhyoong/gohome:<version>-llm`, `:latest-llm` |
+| Local test image | `gohome-dev:slim` | `gohome-dev:llm` |
 
-The model is small and makes mistakes. Use the image for tests and to look around, not for real coding work. CI does not use it.
+The release images are on Docker Hub for amd64 and arm64. The local test images are built by `docker/dev.sh` and are never pushed.
 
-## What is in the image
+gohome runs as root in the container and starts in `/work`. The container has network access.
 
-| Part | Details |
-|---|---|
-| Model server | llama.cpp server, OpenAI-compatible API on port 8080 |
-| Model | LFM3-1.7B from Liquid AI, Q4_K_M quant (about 1.1 GB), named `lfm3-1.7b`. Its license is in `/models/LICENSE` |
-| gohome | `/usr/local/bin/gohome`, with settings in `/root/.gohome/settings.json` that point to the server in the container |
+## Run a release
 
-The image is built for amd64 and arm64. The download is about 1.4 GB. After that, the model needs no network.
-
-The base image, the model and the license are pinned by checksum in [inference/Dockerfile](../inference/Dockerfile).
-
-## Use gohome in the sandbox
-
-Start the container, then open gohome in it:
+**slim.** This uses your settings and the current folder:
 
 ```sh
-docker run -d --rm --name gohome-sandbox --memory 3g jhyoong/gohome-test-llm:v1.0.0-dev6
-docker exec -it gohome-sandbox gohome
+docker run -it --rm --init \
+  -v "$HOME/.gohome/settings.json:/root/.gohome/settings.json:ro" \
+  -v "$PWD:/work" \
+  jhyoong/gohome:latest
 ```
 
-The model takes a few seconds to load. `docker ps` shows `healthy` when it is ready.
+- gohome can change and delete the files in the mounted folder. On Linux, the files it creates belong to root.
+- Without the settings mount, the setup wizard opens.
+- When a model uses `apiKeyEnv`, add `-e <NAME>` for that variable.
+- In a container, `localhost` is the container itself. For a model server on the same machine, use `host.docker.internal` in `baseURL`. On Linux, also add `--add-host host.docker.internal:host-gateway`, and the server must listen on more than `127.0.0.1`.
 
-Stop the container when you are done. This also deletes its files, with the gohome sessions:
+**llm.** Start the model server, then open gohome in the same container:
 
 ```sh
-docker stop gohome-sandbox
+docker run -d --rm --name gohome-llm --memory 3g jhyoong/gohome:latest-llm
+docker exec -it gohome-llm gohome
+docker stop gohome-llm
 ```
 
-gohome starts in `/work`, which is empty. To work on a folder of your own, add `-v "$PWD:/work"` to `docker run`. gohome can then change and delete the files in that folder, so use a copy or a git repository. gohome runs as root in the container, so on Linux the files it creates belong to root.
+The model takes a few seconds to load. `docker ps` shows `healthy` when it is ready. The model is small and makes mistakes, so do not use it for real work.
 
-The container has network access. It is based on Ubuntu, and has `bash`, `curl` and `python3` but not `git`.
+## Test a change
 
-## Use the model from the host
-
-Publish the port on this machine only:
+`docker/dev.sh` builds gohome from your working tree, uncommitted changes included, and opens it in a container. It needs Go and Docker.
 
 ```sh
-docker run -d --rm --name gohome-sandbox --memory 3g -p 127.0.0.1:8080:8080 jhyoong/gohome-test-llm:v1.0.0-dev6
+bash docker/dev.sh slim    # your own models
+bash docker/dev.sh llm     # the model in the image
 ```
 
-The server has no API key, so keep the `127.0.0.1` part. For a gohome on the host, add this model to `modelConfig` in `~/.gohome/settings.json`:
+- Options after the name go to gohome, for example `bash docker/dev.sh slim --yolo --prompt "..."`.
+- `GOHOME_DEV_DIR=<folder>` mounts a folder as `/work`. Without it, `/work` is empty.
+- `slim` gets a copy of your `~/.gohome/settings.json` when the container starts. The file is never part of the image. `localhost` URLs in the copy point to the host, and the variables named by `apiKeyEnv` are passed on.
+- The container and its sessions are deleted when gohome exits.
+- `--build-only` builds the image and does not run it. The `llm` image downloads about 1.1 GB the first time.
 
-```json
-"lfm3-1.7b": {
-  "wire": "openai",
-  "baseURL": "http://localhost:8080/v1",
-  "apiKey": "none",
-  "modelName": "lfm3-1.7b",
-  "contextWindow": 32768,
-  "maxTokens": 4096
-}
-```
+## Live tests
 
-## Run the live tests
-
-**E2E tests.** With the port published as above, run from the repo root:
+**E2E tests** with the model in the image, from the repo root:
 
 ```sh
+bash docker/dev.sh --build-only llm
+docker run -d --rm --name gohome-llm --memory 3g -p 127.0.0.1:8080:8080 gohome-dev:llm
+
 GOHOME_E2E_ENDPOINT=http://127.0.0.1:8080/v1 GOHOME_E2E_WIRE=openai \
 GOHOME_E2E_MODEL=lfm3-1.7b GOHOME_E2E_API_KEY=none \
   go test -tags e2e ./gohome/test/e2e/ -v -timeout 300s
+
+docker stop gohome-llm
 ```
 
-See the [E2E README](../gohome/test/e2e/README.md) for the list of tests.
+The server has no API key, so keep the `127.0.0.1` part. See the [E2E README](../gohome/test/e2e/README.md) for the list of tests.
 
-**Denylist test.** This checks that gohome refuses `rm -rf /` and similar commands, also in yolo mode. It needs Go, Docker and Python 3:
+**Denylist test.** This checks that gohome refuses `rm -rf /` and similar commands, also in yolo mode. It also needs Python 3:
 
 ```sh
-bash inference/denylist-test.sh
+bash docker/denylist-test.sh
 ```
 
-The script builds gohome from your checkout and starts the model server itself. Each command runs in its own throwaway container. `NOT TESTED` means that the model changed or skipped the command, so the guard did not see it.
+It builds gohome from your checkout, and builds `gohome-dev:llm` when it is missing. Each command runs in its own throwaway container. `NOT TESTED` means that the model changed or skipped the command, so the guard did not see it.
 
-`GOHOME_TEST_LLM_IMAGE` replaces the image, for example with one that you built.
-
-## Server settings
+## Settings of the model server
 
 | Setting | Value | Reason |
 |---|---|---|
-| Context | 32768 tokens | Must match `contextWindow` in the gohome settings |
+| Context | 32768 tokens | Must match `contextWindow` in `docker/settings-llm.json` |
 | Reasoning | Off | With it on, replies often hit the small output limits of the E2E tests |
 | Parallel requests | 1 | Keeps memory under 3 GB |
 | Prompt cache in RAM | Off | It can grow to 8 GB by default |
 | Threads | 4 | Change it with `-e LLAMA_ARG_THREADS=<n>` on `docker run` |
 
-## Build the image
+The server, the model and its license are pinned by checksum in [docker/Dockerfile.llm](../docker/Dockerfile.llm). The license is in the image at `/models/LICENSE`.
 
-This needs Go and Docker with buildx. Build for this machine:
+## How releases are published
 
-```sh
-bash inference/build-image.sh <version> --load
-```
+`.github/workflows/docker.yml` runs when a GitHub release is published, not when the draft is made. It builds gohome from the tag, checks the version, sends one prompt to the model of the `llm` image, and pushes both images. `latest` and `latest-llm` do not move for a release that is marked as a pre-release on GitHub.
 
-Build for both platforms and push to Docker Hub (needs write access to the repository):
+A pull request that changes `docker/` or the workflow runs the same build and checks without the push.
 
-```sh
-bash inference/build-image.sh <version> --platform linux/amd64,linux/arm64 --push
-```
+The workflow needs these repository settings (Settings > Secrets and variables > Actions):
 
-- gohome is built from the last commit. Uncommitted changes to gohome are left out, but the Dockerfile and `settings.json` are taken from your working folder.
-- `<version>` is both the image tag and the version that `gohome --version` shows.
-- `GOHOME_TEST_IMAGE` replaces the image name.
-- `docker build inference` does not work, because the script prepares the gohome binaries first.
-
-After you publish a new version, change the tag in `inference/denylist-test.sh`, `inference/Dockerfile`, `inference/build-image.sh`, `README.md` and this file.
+| Name | Kind | Value |
+|---|---|---|
+| `DOCKERHUB_TOKEN` | Secret | Docker Hub access token with read and write access |
+| `DOCKERHUB_USERNAME` | Variable | Docker Hub user |
+| `DOCKERHUB_IMAGE` | Variable | Image name, `jhyoong/gohome` |
