@@ -74,7 +74,7 @@ func TestPanelUsesShort(t *testing.T) {
 		{lines: numbered(20), scroll: &scrollState{}, short: []string{"  v shows the diff"}},
 		{lines: []string{"  option"}},
 	}, keys: []panelKey{{"Esc back", 0}}}
-	got := panelLines(p, 40, 5) // title, 2 for the section, option, keys
+	got := panelLines(p, 40, 5)
 	out := strings.Join(got, "\n")
 	if strings.Contains(out, "row") || !strings.Contains(out, "v shows the diff") || !strings.Contains(out, "option") {
 		t.Errorf("want the short form:\n%s", out)
@@ -84,7 +84,7 @@ func TestPanelUsesShort(t *testing.T) {
 func TestPanelScrollWindow(t *testing.T) {
 	s := &scrollState{}
 	p := panel{title: "T", sections: []panelSection{{lines: numbered(20), scroll: s, hint: "v show less"}}, keys: []panelKey{{"Esc back", 0}}}
-	out := strings.Join(panelLines(p, 60, 8), "\n") // title, 6, keys
+	out := strings.Join(panelLines(p, 60, 8), "\n")
 	for _, want := range []string{"row 01", "row 05", "lines 1-5 of 20 · PgUp/PgDn scroll · v show less"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("%q is missing:\n%s", want, out)
@@ -127,7 +127,6 @@ func TestPanelKeysKeepEsc(t *testing.T) {
 	}
 }
 
-// A window too low for even the options keeps the end of the panel.
 func TestPanelTinyHeight(t *testing.T) {
 	p := panel{title: "T", sections: []panelSection{{lines: numbered(9)}}, keys: []panelKey{{"Esc back", 0}}}
 	for h := 1; h < 6; h++ {

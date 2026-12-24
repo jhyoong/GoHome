@@ -15,8 +15,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// userCancelCtx returns a run context and a func that cancels it as the TUI
-// does, with ErrUserCancel.
 func userCancelCtx(t *testing.T) (context.Context, func()) {
 	t.Helper()
 	ctx, cancel := context.WithCancelCause(context.Background())
@@ -24,7 +22,6 @@ func userCancelCtx(t *testing.T) (context.Context, func()) {
 	return ctx, func() { cancel(ErrUserCancel) }
 }
 
-// cancelOnDelta calls cancel at the first streamed text.
 func cancelOnDelta(cancel func()) func(Event) {
 	return func(ev Event) {
 		if ev.Kind == EventTokenDelta {
@@ -33,7 +30,6 @@ func cancelOnDelta(cancel func()) func(Event) {
 	}
 }
 
-// runCancelled runs a and checks that the run ends with context.Canceled.
 func runCancelled(t *testing.T, ctx context.Context, a *Agent, sess *session.Session) {
 	t.Helper()
 	if err := a.Run(ctx, sess); !errors.Is(err, context.Canceled) {
@@ -41,8 +37,6 @@ func runCancelled(t *testing.T, ctx context.Context, a *Agent, sess *session.Ses
 	}
 }
 
-// assertCut checks that the message text was removed: the history has
-// histLen messages and one EventRewound carries text.
 func assertCut(t *testing.T, fe *fakeRecorder, sess *session.Session, histLen int, text string) {
 	t.Helper()
 	if len(sess.History) != histLen {
@@ -56,7 +50,6 @@ func assertCut(t *testing.T, fe *fakeRecorder, sess *session.Session, histLen in
 	}
 }
 
-// assertNotCut checks that the run was marked cancelled, as ADR-027 says.
 func assertNotCut(t *testing.T, fe *fakeRecorder, sess *session.Session, marker string) {
 	t.Helper()
 	if n := fe.count(EventRewound); n != 0 {
@@ -65,7 +58,6 @@ func assertNotCut(t *testing.T, fe *fakeRecorder, sess *session.Session, marker 
 	assertCancelMarker(t, sess.History, marker)
 }
 
-// sessionFile closes the writer of a and returns the session file.
 func sessionFile(t *testing.T, a *Agent, sess *session.Session) string {
 	t.Helper()
 	if err := a.State.Writer().Close(); err != nil {
@@ -81,9 +73,6 @@ func sessionFile(t *testing.T, a *Agent, sess *session.Session) string {
 	return string(raw)
 }
 
-// TestCut_CancelDuringReply: a user cancel while the reply streams removes
-// the message and the partial reply from the history and the file, and keeps
-// what was there before.
 func TestCut_CancelDuringReply(t *testing.T) {
 	client, _ := llmtest.Blocking(t)
 	ctx, cancel := userCancelCtx(t)
@@ -101,8 +90,6 @@ func TestCut_CancelDuringReply(t *testing.T) {
 	}
 }
 
-// TestCut_PlainCancelKeepsMarker: a cancel without the user cause (headless,
-// shutdown) keeps the message and the partial reply.
 func TestCut_PlainCancelKeepsMarker(t *testing.T) {
 	client, _ := llmtest.Blocking(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -119,7 +106,6 @@ func TestCut_PlainCancelKeepsMarker(t *testing.T) {
 	assertNotCut(t, fe, sess, "partial\n\n"+cancelledMarker)
 }
 
-// TestCut_NotAfterToolRan: the model must not forget what a tool did.
 func TestCut_NotAfterToolRan(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "write", InputJSON: `{}`},
@@ -141,8 +127,6 @@ func TestCut_NotAfterToolRan(t *testing.T) {
 	assertNotCut(t, fe, sess, cancelledMarker)
 }
 
-// TestCut_ApprovalPending: a call that waits for approval never ran, so the
-// run is cut. The size mark set by the finished turn goes back too.
 func TestCut_ApprovalPending(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "write", InputJSON: `{}`},
@@ -176,7 +160,6 @@ func TestCut_ApprovalPending(t *testing.T) {
 	}
 }
 
-// TestCut_NotAfterSteer: a delivered steer is a second message in the run.
 func TestCut_NotAfterSteer(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{
 		{{Kind: common.EventThinkingDelta, ThinkingDelta: "hm"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
@@ -196,8 +179,6 @@ func TestCut_NotAfterSteer(t *testing.T) {
 	assertNotCut(t, fe, sess, "partial\n\n"+cancelledMarker)
 }
 
-// TestCut_NotAfterApprovalMessage: a message typed in the approval prompt
-// reaches the model as the tool result, so it counts as a delivered steer.
 func TestCut_NotAfterApprovalMessage(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{
 		{
@@ -224,8 +205,6 @@ func TestCut_NotAfterApprovalMessage(t *testing.T) {
 	}
 }
 
-// TestCut_NotAfterCompaction: the recorded history length no longer fits a
-// compacted history.
 func TestCut_NotAfterCompaction(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{
 		{{Kind: common.EventTextDelta, TextDelta: "sum"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
@@ -250,8 +229,6 @@ func TestCut_NotAfterCompaction(t *testing.T) {
 	assertNotCut(t, fe, sess, "partial\n\n"+cancelledMarker)
 }
 
-// TestCut_ChildWithoutMarkKeepsMarker: a subagent shares the cancel cause but
-// its task was not added with AddUserMessage, so it keeps ADR-027.
 func TestCut_ChildWithoutMarkKeepsMarker(t *testing.T) {
 	client, _ := llmtest.Blocking(t)
 	ctx, cancel := userCancelCtx(t)
@@ -263,8 +240,6 @@ func TestCut_ChildWithoutMarkKeepsMarker(t *testing.T) {
 	assertNotCut(t, fe, sess, "partial\n\n"+cancelledMarker)
 }
 
-// TestCut_NextRunStartsFresh: a cut does not stop the next run from being
-// cut too, and its message is saved after the cut.
 func TestCut_NextRunStartsFresh(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{
 		{{Kind: common.EventTextDelta, TextDelta: "partial"}},

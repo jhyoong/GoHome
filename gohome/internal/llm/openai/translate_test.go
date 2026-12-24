@@ -14,8 +14,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// translate runs the data of SSE frames through translateEvents and returns
-// all the events.
 func translate(data ...string) []common.StreamEvent {
 	frames := make([]common.SSEFrame, len(data))
 	for i, d := range data {
@@ -24,8 +22,6 @@ func translate(data ...string) []common.StreamEvent {
 	return slices.Collect(translateEvents(slices.Values(frames)))
 }
 
-// turnDone returns the EventTurnDone in events. It fails the test on any
-// EventError or if there is no EventTurnDone.
 func turnDone(t *testing.T, events []common.StreamEvent) common.StreamEvent {
 	t.Helper()
 	var done *common.StreamEvent
@@ -43,8 +39,6 @@ func turnDone(t *testing.T, events []common.StreamEvent) common.StreamEvent {
 	return *done
 }
 
-// chanFrames yields frames from ch until ctx ends, like a body read that
-// blocks until the request is cancelled.
 func chanFrames(ctx context.Context, ch <-chan common.SSEFrame) iter.Seq[common.SSEFrame] {
 	return func(yield func(common.SSEFrame) bool) {
 		for {
@@ -60,9 +54,6 @@ func chanFrames(ctx context.Context, ch <-chan common.SSEFrame) iter.Seq[common.
 	}
 }
 
-// collectOpen collects the events of a translator whose frames stay open
-// after the reply, like a body a proxy keeps open. It fails the test when
-// the events do not end within 2 seconds.
 func collectOpen(t *testing.T, seq iter.Seq[common.StreamEvent]) []common.StreamEvent {
 	t.Helper()
 	done := make(chan []common.StreamEvent, 1)
@@ -76,8 +67,6 @@ func collectOpen(t *testing.T, seq iter.Seq[common.StreamEvent]) []common.Stream
 	}
 }
 
-// --- text deltas ---
-
 func TestTranslateEvents_TextDeltas(t *testing.T) {
 	events := translate(
 		`{"id":"c1","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}`,
@@ -89,7 +78,6 @@ func TestTranslateEvents_TextDeltas(t *testing.T) {
 		"[DONE]",
 	)
 
-	// The empty-content role delta emits nothing: 3 text deltas, then TurnDone.
 	var textDeltas []string
 	for _, e := range events {
 		if e.Kind == common.EventTextDelta {
@@ -102,16 +90,11 @@ func TestTranslateEvents_TextDeltas(t *testing.T) {
 	turnDone(t, events)
 }
 
-// --- tool_calls accumulation ---
-
 func TestTranslateEvents_ToolCallsAccumulation(t *testing.T) {
 	events := translate(
-		// first delta: id and name arrive
 		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_01","type":"function","function":{"name":"read_file","arguments":""}}]},"finish_reason":null}]}`,
-		// subsequent deltas: arguments stream in
 		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"path\":"}}]},"finish_reason":null}]}`,
 		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"/tmp\"}"}}]},"finish_reason":null}]}`,
-		// finish_reason: tool_calls
 		`{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`,
 		`{"choices":[],"usage":{"prompt_tokens":20,"completion_tokens":30,"total_tokens":50}}`,
 		"[DONE]",
@@ -136,7 +119,6 @@ func TestTranslateEvents_ToolCallsAccumulation(t *testing.T) {
 }
 
 func TestTranslateEvents_MultipleToolCalls(t *testing.T) {
-	// Two tool calls with different indices.
 	events := translate(
 		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_A","type":"function","function":{"name":"tool_a","arguments":"{\"x\":1}"}}]},"finish_reason":null}]}`,
 		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"id":"call_B","type":"function","function":{"name":"tool_b","arguments":"{\"y\":2}"}}]},"finish_reason":null}]}`,
@@ -155,8 +137,6 @@ func TestTranslateEvents_MultipleToolCalls(t *testing.T) {
 	}
 }
 
-// TestTranslateEvents_ToolCallWithoutID checks that a tool call sent without
-// an id gets a unique one, so its result can be matched to it.
 func TestTranslateEvents_ToolCallWithoutID(t *testing.T) {
 	events := translate(
 		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"type":"function","function":{"name":"tool_a","arguments":"{}"}}]},"finish_reason":null}]}`,
@@ -185,22 +165,18 @@ func TestTranslateEvents_ToolCallWithoutID(t *testing.T) {
 	}
 }
 
-// --- usage + turn done ---
-
 func TestTranslateEvents_Usage(t *testing.T) {
 	tests := []struct {
 		name  string
-		extra []string // frames after the stop frame, before [DONE]
+		extra []string
 		want  *common.Usage
 	}{
 		{
 			name:  "usage chunk with empty choices",
 			extra: []string{`{"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":15,"total_tokens":25}}`},
-			// OpenAI gives no cache counts, so they stay 0.
-			want: &common.Usage{InputTokens: 10, OutputTokens: 15},
+			want:  &common.Usage{InputTokens: 10, OutputTokens: 15},
 		},
 		{
-			// Servers such as LiteLLM send usage with a non-empty choices array.
 			name:  "usage with non-empty choices",
 			extra: []string{`{"choices":[{"index":0,"delta":{}}],"usage":{"prompt_tokens":18,"completion_tokens":50,"total_tokens":68}}`},
 			want:  &common.Usage{InputTokens: 18, OutputTokens: 50},
@@ -229,8 +205,6 @@ func TestTranslateEvents_Usage(t *testing.T) {
 		})
 	}
 }
-
-// --- Reasoning content (thinking) ---
 
 func TestTranslateEvents_ReasoningThenContent(t *testing.T) {
 	events := translate(
@@ -302,7 +276,6 @@ func TestTranslateEvents_ReasoningThenToolCalls(t *testing.T) {
 }
 
 func TestTranslateEvents_ReasoningOnlyNoContent(t *testing.T) {
-	// Stream ends with reasoning but no text content (e.g. hit token limit during reasoning).
 	events := translate(
 		`{"choices":[{"index":0,"delta":{"reasoning_content":"Still thinking..."},"finish_reason":null}]}`,
 		`{"choices":[{"index":0,"delta":{},"finish_reason":"length"}]}`,
@@ -324,7 +297,6 @@ func TestTranslateEvents_ReasoningOnlyNoContent(t *testing.T) {
 }
 
 func TestTranslateEvents_EmptyReasoningContentSkipped(t *testing.T) {
-	// Empty reasoning_content should not emit an EventThinkingDelta.
 	events := translate(
 		`{"choices":[{"index":0,"delta":{"reasoning_content":""},"finish_reason":null}]}`,
 		`{"choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":null}]}`,
@@ -342,9 +314,6 @@ func TestTranslateEvents_EmptyReasoningContentSkipped(t *testing.T) {
 	}
 }
 
-// TestTranslateEvents_EOFWithoutDoneOrFinishReason reproduces a truncated tool
-// call: the stream ends with no finish_reason and no [DONE]. It must emit an
-// error and must not emit the partial tool call as complete.
 func TestTranslateEvents_EOFWithoutDoneOrFinishReason(t *testing.T) {
 	events := translate(
 		`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_01","type":"function","function":{"name":"shell","arguments":""}}]},"finish_reason":null}]}`,
@@ -370,8 +339,6 @@ func TestTranslateEvents_EOFWithoutDoneOrFinishReason(t *testing.T) {
 	}
 }
 
-// TestTranslateEvents_EOFWithFinishReasonNoDone verifies that a stream that
-// sent a finish_reason but no [DONE] still counts as complete.
 func TestTranslateEvents_EOFWithFinishReasonNoDone(t *testing.T) {
 	events := translate(
 		`{"choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":null}]}`,
@@ -382,9 +349,6 @@ func TestTranslateEvents_EOFWithFinishReasonNoDone(t *testing.T) {
 	}
 }
 
-// TestTranslateEvents_EndsAfterFinishAndUsage checks that the events end
-// once a finish_reason and a usage count from the end of the reply are in,
-// even when the body stays open without [DONE].
 func TestTranslateEvents_EndsAfterFinishAndUsage(t *testing.T) {
 	content := `{"choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":null}]}`
 	cases := []struct {
@@ -399,8 +363,6 @@ func TestTranslateEvents_EndsAfterFinishAndUsage(t *testing.T) {
 		{"usage in the finish chunk", []string{content,
 			`{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2}}`,
 		}, common.Usage{InputTokens: 10, OutputTokens: 2}},
-		// A server that sends usage with every chunk: the count from before
-		// the finish is not the final one, so wait for the next.
 		{"usage on every chunk", []string{
 			`{"choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":null}],"usage":{"prompt_tokens":10,"completion_tokens":1}}`,
 			`{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`,

@@ -8,8 +8,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// TokensOverlay displays token usage statistics for a session.
-// It implements the Interactive interface so it can be used as an activeModal.
 type TokensOverlay struct {
 	sv            *SessionView
 	modelName     string
@@ -17,8 +15,6 @@ type TokensOverlay struct {
 	onClose       func()
 }
 
-// NewTokensOverlay creates a TokensOverlay for the given session view.
-// onClose is called when the user presses Esc to dismiss the overlay.
 func NewTokensOverlay(sv *SessionView, modelName string, contextWindow int, onClose func()) *TokensOverlay {
 	return &TokensOverlay{
 		sv:            sv,
@@ -28,8 +24,6 @@ func NewTokensOverlay(sv *SessionView, modelName string, contextWindow int, onCl
 	}
 }
 
-// Render implements Component. It returns a single-element slice containing the
-// formatted token usage text for the session, model and context window.
 func (o *TokensOverlay) Render(width int) []string {
 	u := o.sv.Usage
 	used := u.Total()
@@ -51,8 +45,6 @@ func (o *TokensOverlay) Render(width int) []string {
 	return []string{sb.String()}
 }
 
-// HandleInput implements Interactive. Esc dismisses the overlay; all other keys
-// are ignored.
 func (o *TokensOverlay) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	if msg.String() == "esc" {
 		o.onClose()

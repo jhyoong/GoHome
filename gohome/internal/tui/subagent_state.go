@@ -12,12 +12,11 @@ const (
 	stateStopped   subagentState = "stopped"
 	stateCancelled subagentState = "cancelled"
 	stateSkipped   subagentState = "skipped"
-	stateParked    subagentState = "parked" // waits for the user's approval
+	stateParked    subagentState = "parked"
 )
 
 const reasonWidth = 60
 
-// firstLineReason returns the first line of s, sanitized and cut to 60 columns.
 func firstLineReason(s string) string {
 	s = sanitizeText(s)
 	if i := strings.IndexByte(s, '\n'); i >= 0 {
@@ -26,7 +25,6 @@ func firstLineReason(s string) string {
 	return TruncateText(strings.TrimSpace(s), reasonWidth)
 }
 
-// skipReason maps a never-started call's tool result to a short reason.
 func skipReason(result string) string {
 	switch {
 	case strings.HasPrefix(result, "not run:"):
@@ -41,8 +39,6 @@ func skipReason(result string) string {
 	return firstLineReason(result)
 }
 
-// subagentStateOf returns the state of a subagent tool entry in session
-// parentID, and a short reason for failed and skipped.
 func (m *Model) subagentStateOf(parentID string, e *TimelineEntry) (subagentState, string) {
 	child, linked := m.sessions[e.ChildSessionID]
 	if e.ChildSessionID == "" || !linked {
@@ -51,8 +47,6 @@ func (m *Model) subagentStateOf(parentID string, e *TimelineEntry) (subagentStat
 		}
 		return stateSkipped, skipReason(e.ToolResult)
 	}
-	// Only the latest entry linked to a resumed child follows the child's
-	// state; earlier ones show their own result.
 	if m.isLatestLinkedEntry(parentID, e) {
 		if child.InFlight {
 			return stateRunning, ""
@@ -67,13 +61,10 @@ func (m *Model) subagentStateOf(parentID string, e *TimelineEntry) (subagentStat
 		case "cancelled":
 			return stateCancelled, ""
 		case "parked":
-			// With a result, the child could not carry on.
 			if !e.hasResult {
 				return stateParked, ""
 			}
 		case "":
-			// The child went on after its park and was killed. The call is
-			// still open: the parent carries on from it.
 			if e.Status == "pending" {
 				return stateParked, ""
 			}
@@ -85,8 +76,6 @@ func (m *Model) subagentStateOf(parentID string, e *TimelineEntry) (subagentStat
 	return stateDone, ""
 }
 
-// isLatestLinkedEntry reports whether e is the last timeline entry
-// of session parentID linked to e's child. A resumed child links to several.
 func (m *Model) isLatestLinkedEntry(parentID string, e *TimelineEntry) bool {
 	ps, ok := m.sessions[parentID]
 	if !ok {

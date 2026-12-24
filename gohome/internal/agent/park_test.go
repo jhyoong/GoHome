@@ -18,10 +18,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// --- helpers ----------------------------------------------------------------
-
-// approver is an approvalFunc that parks the calls in park, denies the calls
-// in deny and allows the rest. asked lists the tool_use IDs it was asked for.
 type approver struct {
 	park, deny []string
 	asked      []string
@@ -38,8 +34,6 @@ func (p *approver) approve(_ context.Context, req guard.ApprovalRequest) (guard.
 	return guard.ApprovalDecision{Outcome: guard.AllowOnce}, nil
 }
 
-// toolTurn is a model turn with text (when not empty) and one tool call per
-// "<tool>:<tool_use ID>" in calls.
 func toolTurn(text string, calls ...string) []common.StreamEvent {
 	var evs []common.StreamEvent
 	if text != "" {
@@ -52,15 +46,12 @@ func toolTurn(text string, calls ...string) []common.StreamEvent {
 	return append(evs, common.StreamEvent{Kind: common.EventTurnDone, StopReason: "tool_use"})
 }
 
-// parkRig is a saved session that agents of several gohome processes work on,
-// one after the other.
 type parkRig struct {
 	t    *testing.T
 	home string
-	path string // the session file
+	path string
 }
 
-// parkProc is one gohome process on the session of a parkRig.
 type parkProc struct {
 	a      *Agent
 	sess   *session.Session
@@ -68,7 +59,6 @@ type parkProc struct {
 	client *llmtest.Client
 }
 
-// newParkRig returns a rig whose session file holds the user message "go".
 func newParkRig(t *testing.T) *parkRig {
 	t.Helper()
 	home := t.TempDir()
@@ -83,7 +73,6 @@ func newParkRig(t *testing.T) *parkRig {
 	return r
 }
 
-// start loads the session file into a new agent. The model answers with turns.
 func (r *parkRig) start(ap *approver, turns ...[]common.StreamEvent) *parkProc {
 	r.t.Helper()
 	sess := r.load(r.path)
@@ -102,7 +91,6 @@ func (r *parkRig) start(ap *approver, turns ...[]common.StreamEvent) *parkProc {
 	return &parkProc{a: a, sess: sess, fe: fe, client: client}
 }
 
-// stop closes the session file, as the end of the process does.
 func (r *parkRig) stop(p *parkProc) {
 	r.t.Helper()
 	if err := p.a.State.Writer().Close(); err != nil {
@@ -119,7 +107,6 @@ func (r *parkRig) load(path string) *session.Session {
 	return sess
 }
 
-// childPath returns the file of the only subagent.
 func (r *parkRig) childPath() string {
 	r.t.Helper()
 	ls, err := session.ListChildren(r.home, r.home, "parent")
@@ -129,7 +116,6 @@ func (r *parkRig) childPath() string {
 	return ls[0].Path
 }
 
-// park runs turns until the run parks, and ends the process.
 func (r *parkRig) park(ap *approver, turns ...[]common.StreamEvent) *parkProc {
 	r.t.Helper()
 	p := r.start(ap, turns...)
@@ -140,7 +126,6 @@ func (r *parkRig) park(ap *approver, turns ...[]common.StreamEvent) *parkProc {
 	return p
 }
 
-// resume carries on the parked run and fails unless it ends normally.
 func (p *parkProc) resume(t *testing.T) {
 	t.Helper()
 	if err := p.a.ResumeParked(context.Background(), p.sess); err != nil {
@@ -148,8 +133,6 @@ func (p *parkProc) resume(t *testing.T) {
 	}
 }
 
-// lines returns "<type> <ID>" for every line of a session file that names a
-// tool call, a child or an end reason, and "<type>" for the others.
 func (r *parkRig) lines(path string) []string {
 	r.t.Helper()
 	var out []string
@@ -175,7 +158,6 @@ func countLine(lines []string, want string) int {
 	return n
 }
 
-// resultIDs returns the tool_use IDs of the results in msg, in order.
 func resultIDs(msg common.Message) string {
 	var ids []string
 	for _, b := range msg.Content {
@@ -184,8 +166,6 @@ func resultIDs(msg common.Message) string {
 	return strings.Join(ids, ",")
 }
 
-// checkHistory fails unless every assistant message with tool calls is
-// followed by one RoleTool message with its results in order.
 func checkHistory(t *testing.T, hist []common.Message) {
 	t.Helper()
 	for i, msg := range hist {
@@ -209,8 +189,6 @@ func checkHistory(t *testing.T, hist []common.Message) {
 		}
 	}
 }
-
-// --- main session -----------------------------------------------------------
 
 func TestRun_ParkStopsWithoutResults(t *testing.T) {
 	r := newParkRig(t)
@@ -242,9 +220,6 @@ func TestRun_ParkStopsWithoutResults(t *testing.T) {
 	}
 }
 
-// TestResumeParked_MiddleCall parks t2 of three calls: the saved result of t1
-// is kept, t2 and t3 run, the model gets all results in one request, and the
-// file loads back with a valid history.
 func TestResumeParked_MiddleCall(t *testing.T) {
 	r := newParkRig(t)
 	r.park(&approver{park: []string{"t2"}}, toolTurn("", "fake:t1", "fake:t2", "fake:t3"))
@@ -281,9 +256,6 @@ func TestResumeParked_MiddleCall(t *testing.T) {
 	}
 }
 
-// TestResumeParked_InvalidInputStaysInvalid parks before a call whose input
-// was cut off. After a load from the file the call is still not offered for
-// approval and does not run.
 func TestResumeParked_InvalidInputStaysInvalid(t *testing.T) {
 	r := newParkRig(t)
 	turn := toolTurn("", "fake:t1", "fake:t2")
@@ -350,7 +322,6 @@ func TestResumeParked_NoParkedIsError(t *testing.T) {
 	if n := len(p.client.Requests()); n != 0 {
 		t.Errorf("%d requests, want 0", n)
 	}
-	// A frontend that started the run must see it end.
 	if n := p.fe.count(EventRunDone); n != 1 {
 		t.Errorf("%d run_done events, want 1", n)
 	}
@@ -378,9 +349,6 @@ func TestResumeParked_CancelledBeforeStart(t *testing.T) {
 	}
 }
 
-// TestResumeParked_UserCancelIsRecorded cancels at the re-shown prompt, with a
-// mark left by an earlier run. The run is recorded as cancelled (ADR-027), not
-// cut from the history (ADR-029).
 func TestResumeParked_UserCancelIsRecorded(t *testing.T) {
 	r := newParkRig(t)
 	r.park(&approver{park: []string{"t1"}}, toolTurn("", "fake:t1"))
@@ -404,8 +372,6 @@ func TestResumeParked_UserCancelIsRecorded(t *testing.T) {
 	}
 }
 
-// TestRun_CancelWinsOverPark cancels the run while the call parks: the run is
-// recorded as cancelled, with a result for every call.
 func TestRun_CancelWinsOverPark(t *testing.T) {
 	r := newParkRig(t)
 	p := r.start(&approver{}, toolTurn("", "fake:t1", "fake:t2"))
@@ -424,8 +390,6 @@ func TestRun_CancelWinsOverPark(t *testing.T) {
 	}
 }
 
-// TestResumeParked_SteerWaitsForFirstCall sends a steer before the resume: the
-// parked call still runs, and the steer skips the next one.
 func TestResumeParked_SteerWaitsForFirstCall(t *testing.T) {
 	r := newParkRig(t)
 	r.park(&approver{park: []string{"t2"}}, toolTurn("", "fake:t1", "fake:t2", "fake:t3"))
@@ -439,8 +403,6 @@ func TestResumeParked_SteerWaitsForFirstCall(t *testing.T) {
 		t.Errorf("results = %q, %q", res[1].ResultText, res[2].ResultText)
 	}
 }
-
-// --- subagents --------------------------------------------------------------
 
 func TestSpawn_ChildParkParksParent(t *testing.T) {
 	r := newParkRig(t)
@@ -472,7 +434,6 @@ func TestResumeParked_ChildThenParent(t *testing.T) {
 	p := r.start(ap, textTurns("child answer", "parent answer")...)
 	p.resume(t)
 	r.stop(p)
-	// The subagent call was allowed before the park.
 	if !slices.Equal(ap.asked, []string{"c1", "t2"}) {
 		t.Errorf("asked for %v, want c1, t2", ap.asked)
 	}
@@ -507,8 +468,6 @@ func TestResumeParked_ChildThenParent(t *testing.T) {
 	}
 }
 
-// TestResumeParked_ChildParksAgain parks the child at a second call: the
-// parent parks on the same call and child, and the next resume finishes both.
 func TestResumeParked_ChildParksAgain(t *testing.T) {
 	r := newParkRig(t)
 	first := r.park(&approver{park: []string{"c1"}}, toolTurn("", "subagent:s1"), toolTurn("", "fake:c1"))
@@ -534,15 +493,12 @@ func TestResumeParked_ChildParksAgain(t *testing.T) {
 	}
 }
 
-// TestResumeParked_ChildCannotResume checks that the parent gets an error
-// result and carries on when its child cannot carry on from the parked call.
 func TestResumeParked_ChildCannotResume(t *testing.T) {
 	cases := []struct {
 		name     string
 		damage   func(t *testing.T, path string)
 		wantHint bool
 	}{
-		// The process died after the user allowed the call.
 		{"no longer parked", func(t *testing.T, path string) {
 			w := sessiontest.OpenWriter(t, path)
 			w.Emit(session.Approval{ToolUseID: "c1", Outcome: "user_once"})
@@ -584,9 +540,6 @@ func TestResumeParked_ChildCannotResume(t *testing.T) {
 	}
 }
 
-// TestResumeParked_ChildPanicIsErrorResult panics inside the carried-on child,
-// outside its own tools. As in a normal subagent call, the parent gets an
-// error result and goes on.
 func TestResumeParked_ChildPanicIsErrorResult(t *testing.T) {
 	r := newParkRig(t)
 	r.park(&approver{park: []string{"c1"}}, toolTurn("", "subagent:s1"), toolTurn("", "fake:c1"))
@@ -605,9 +558,6 @@ func TestResumeParked_ChildPanicIsErrorResult(t *testing.T) {
 	}
 }
 
-// TestResumeParked_ChildQuotesOnlyThisRun parks a child in its second run and
-// denies the call on resume: the result quotes the text of the parked message,
-// not the reply of the first run.
 func TestResumeParked_ChildQuotesOnlyThisRun(t *testing.T) {
 	r := newParkRig(t)
 	turns := [][]common.StreamEvent{toolTurn("", "subagent:s1"), textTurns("old answer")[0], textTurns("noted")[0]}
@@ -633,9 +583,6 @@ func TestResumeParked_ChildQuotesOnlyThisRun(t *testing.T) {
 	}
 }
 
-// TestSpawn_ResumeIDOnParkedChild gives a new task to a child that is still
-// parked, because the parent's own call was cancelled. The calls the child
-// left open get a result, so its request is valid.
 func TestSpawn_ResumeIDOnParkedChild(t *testing.T) {
 	r := newParkRig(t)
 	r.park(&approver{park: []string{"c1"}}, toolTurn("", "subagent:s1"), toolTurn("", "fake:c1"))
@@ -658,7 +605,6 @@ func TestSpawn_ResumeIDOnParkedChild(t *testing.T) {
 	checkHistory(t, child.History)
 }
 
-// toolResultText returns the text of the result of call id.
 func toolResultText(hist []common.Message, id string) string {
 	for _, msg := range hist {
 		for _, b := range msg.Content {

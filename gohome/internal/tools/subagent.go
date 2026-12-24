@@ -6,20 +6,14 @@ import (
 	"fmt"
 )
 
-// SubagentSpawner is implemented by Agent to spawn an isolated child agent.
-// The spawner is responsible for creating the child session, wiring up a writer,
-// running the child, and returning the text of the child's final assistant message.
-// A non-empty resumeID continues that earlier child with task as its new message.
 type SubagentSpawner interface {
 	Spawn(ctx context.Context, task, systemPrompt, resumeID string) (resultText string, isError bool, err error)
 }
 
-// subagentTool implements the "subagent" tool.
 type subagentTool struct {
 	spawner SubagentSpawner
 }
 
-// NewSubagentTool returns a Tool that spawns an isolated child agent via spawner.
 func NewSubagentTool(spawner SubagentSpawner) Tool {
 	return &subagentTool{spawner: spawner}
 }
@@ -53,8 +47,6 @@ type subagentInput struct {
 	ResumeID     string `json:"resume_id"`
 }
 
-// Execute runs the subagent. A spawn error is returned next to the error
-// result, so the agent can see that the child parked.
 func (t *subagentTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {
 	var inp subagentInput
 	if err := json.Unmarshal(in, &inp); err != nil {

@@ -11,8 +11,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools/toolstest"
 )
 
-// Tests for read-before-edit enforcement via SessionState.
-
 func makeSessionCtx() (context.Context, *toolstest.Session) {
 	sess := toolstest.NewSession("/tmp", "")
 	ctx := WithSession(context.Background(), sess)
@@ -35,7 +33,6 @@ func TestRead_MarksPathInSession(t *testing.T) {
 func TestEdit_UnreadFileReturnsMustReadFirst(t *testing.T) {
 	path := mustWriteTemp(t, "hello world\n")
 	ctx, _ := makeSessionCtx()
-	// Do NOT read the file first.
 
 	res := runTool(t, ctx, &EditTool{}, map[string]any{
 		"path":       path,
@@ -54,13 +51,11 @@ func TestEdit_AfterReadSucceeds(t *testing.T) {
 	path := mustWriteTemp(t, "hello world\n")
 	ctx, _ := makeSessionCtx()
 
-	// Read first.
 	res := runTool(t, ctx, &ReadTool{}, map[string]any{"path": path})
 	if res.IsError {
 		t.Fatalf("unexpected read error: %s", res.Content)
 	}
 
-	// Now edit should succeed.
 	res = runTool(t, ctx, &EditTool{}, map[string]any{
 		"path":       path,
 		"old_string": "hello",
@@ -77,7 +72,6 @@ func TestEdit_AfterReadSucceeds(t *testing.T) {
 }
 
 func TestEdit_NoSessionSkipsCheck(t *testing.T) {
-	// Without a session in context, edit should work without requiring a prior read.
 	path := mustWriteTemp(t, "hello world\n")
 
 	raw, _ := json.Marshal(map[string]any{
@@ -108,7 +102,6 @@ func TestEdit_AfterWriteSucceeds(t *testing.T) {
 		t.Fatalf("unexpected write error: %s", res.Content)
 	}
 
-	// No read: the write alone should satisfy read-before-edit.
 	res = runTool(t, ctx, &EditTool{}, map[string]any{
 		"path":       path,
 		"old_string": "hello",

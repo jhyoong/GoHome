@@ -1,5 +1,3 @@
-// Package autoclass implements the auto mode classifier: one non-tool LLM
-// request that judges whether a tool call is safe to run without asking.
 package autoclass
 
 import (
@@ -19,25 +17,14 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// ClientFunc returns the client and the model name to use for one request,
-// and the name of the model config they come from (it may be empty). It is
-// called on every request, so a /model switch is picked up.
 type ClientFunc func() (client common.Client, model, config string)
 
-// Options are the classifier request limits.
 type Options struct {
-	// MaxRetries replaces the client's retry limit for classifier requests;
-	// the client's wait settings still apply. Negative counts as 0.
 	MaxRetries int
-	// MaxTokens is the output token limit. 0 or less means
-	// config.DefaultAutoClassifierMaxTokens.
-	MaxTokens int
-	// Timeout limits one Classify call, retries included. 0 or less means
-	// config.DefaultAutoClassifierTimeout.
-	Timeout time.Duration
+	MaxTokens  int
+	Timeout    time.Duration
 }
 
-// Classifier implements guard.Classifier with an LLM call.
 type Classifier struct {
 	get  ClientFunc
 	cwd  string
@@ -46,8 +33,6 @@ type Classifier struct {
 
 var _ guard.Classifier = (*Classifier)(nil)
 
-// New returns a Classifier that gets its client from get. cwd is shown to the
-// model as the working directory.
 func New(get ClientFunc, cwd string, opts Options) *Classifier {
 	opts.MaxRetries = max(opts.MaxRetries, 0)
 	if opts.MaxTokens <= 0 {
@@ -59,11 +44,6 @@ func New(get ClientFunc, cwd string, opts Options) *Classifier {
 	return &Classifier{get: get, cwd: cwd, opts: opts}
 }
 
-// Classify sends the tool call to the model and parses its verdict. Any
-// failure returns an error; it never returns a safe verdict on failure.
-// Errors are short and say which model failed, as "<config> (<model>)", and,
-// for a timeout, which setting to raise: they are shown on the approval
-// prompt.
 func (c *Classifier) Classify(ctx context.Context, tool string, input json.RawMessage) (guard.Verdict, error) {
 	client, model, config := c.get()
 	if client == nil {
@@ -90,12 +70,9 @@ func (c *Classifier) Classify(ctx context.Context, tool string, input json.RawMe
 	return guard.Verdict{}, fmt.Errorf("%s failed after %s: %w", name, time.Since(start).Round(100*time.Millisecond), err)
 }
 
-// classify sends one classifier request on ctx and parses the reply.
 func (c *Classifier) classify(ctx context.Context, client common.Client, model, tool string, input json.RawMessage) (guard.Verdict, error) {
 	maxRetries := c.opts.MaxRetries
 
-	// The current shell folder, so relative paths and commands are judged
-	// where they run.
 	cwd := c.cwd
 	if s := tools.SessionFrom(ctx); s != nil && s.Dir() != "" {
 		cwd = s.Dir()
@@ -134,13 +111,8 @@ func (c *Classifier) classify(ctx context.Context, client common.Client, model, 
 	return parseVerdict(sb.String())
 }
 
-// uncutFields are never cut: the classifier must see them in full.
 var uncutFields = map[string]bool{"path": true, "command": true}
 
-// buildUserMessage formats the tool call for the classifier. String fields
-// longer than maxFieldBytes are cut, except path and command. Keys and values
-// are written as JSON strings, so newlines and tags in the input stay escaped
-// and cannot fake the end of the tool_input block.
 func buildUserMessage(tool string, input json.RawMessage, cwd string, maxFieldBytes int) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Working directory: %s\nTool: %s\n\n", cwd, tool)
@@ -168,14 +140,11 @@ func buildUserMessage(tool string, input json.RawMessage, cwd string, maxFieldBy
 	return sb.String()
 }
 
-// quote returns s as a JSON string literal. json.Marshal also escapes < and
-// >, so a closing tag in the input cannot appear literally.
 func quote(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
 }
 
-// cut shortens s to limit bytes with a marker giving the full length.
 func cut(s string, limit int) string {
 	if len(s) <= limit {
 		return s
@@ -183,9 +152,6 @@ func cut(s string, limit int) string {
 	return fmt.Sprintf("%s... [cut, %d bytes total]", strings.ToValidUTF8(s[:limit], ""), len(s))
 }
 
-// parseVerdict reads the classifier reply. It accepts JSON wrapped in a code
-// fence or surrounded by text. The verdict is matched after trimming spaces
-// and lower-casing, so "Safe" counts as "safe". Anything else is an error.
 func parseVerdict(text string) (guard.Verdict, error) {
 	start := strings.Index(text, "{")
 	end := strings.LastIndex(text, "}")
@@ -212,7 +178,6 @@ func parseVerdict(text string) (guard.Verdict, error) {
 	}
 }
 
-// truncateForError keeps error messages short.
 func truncateForError(s string) string {
 	const n = 120
 	if len(s) <= n {

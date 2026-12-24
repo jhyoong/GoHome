@@ -13,9 +13,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// TestE2EWebSearchSearXNG searches a local SearXNG instance, then fetches the
-// first hit with web_fetch. GOHOME_E2E_SEARXNG must be a local IP URL, never
-// a public search endpoint. The fetched page itself is a public URL.
 func TestE2EWebSearchSearXNG(t *testing.T) {
 	base := os.Getenv("GOHOME_E2E_SEARXNG")
 	if base == "" {

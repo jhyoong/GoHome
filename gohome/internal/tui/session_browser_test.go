@@ -59,7 +59,6 @@ func TestSessionBrowserUsesIDWhenNoTitle(t *testing.T) {
 	}
 }
 
-// The chosen listing comes back whole, so its path need not be looked up again.
 func TestSessionBrowserSelectReturnsListing(t *testing.T) {
 	var selected session.Listing
 	listings := sampleListings()
@@ -151,8 +150,6 @@ func TestSessionBrowserDeleteRemovesItemOnSuccess(t *testing.T) {
 	}
 }
 
-// A session title comes from the first user message and can hold an escape
-// sequence. The /resume picker shows it without the sequence.
 func TestListingToItem_SanitizesTitle(t *testing.T) {
 	item := listingToItem(session.Listing{ID: "abc123", Title: "fix\x1b]52;c;aGk=\x07 \x1b[2Jbug"})
 	if item.Label != "fix bug" {
@@ -182,7 +179,6 @@ func TestSessionBrowserKeepsFullAgeAtNarrowWidth(t *testing.T) {
 	}
 }
 
-// The delete confirm line is cut to the screen width.
 func TestDeleteConfirmFitsWidth(t *testing.T) {
 	listings := []session.Listing{{ID: "long01", Title: strings.Repeat("a", 40), LastActive: time.Now()}}
 	sb := NewSessionBrowser(listings)

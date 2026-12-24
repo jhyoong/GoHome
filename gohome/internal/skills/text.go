@@ -11,26 +11,16 @@ import (
 )
 
 const (
-	// MaxListChars caps the <skill> entries of the system prompt list.
 	MaxListChars = 8000
-	// MaxBodyBytes is the largest SKILL.md the skill tool returns. It matches
-	// the read tool's output limit.
 	MaxBodyBytes = 100 * 1024
-	// MaxFileList is the most file paths the skill tool lists.
-	MaxFileList = 20
+	MaxFileList  = 20
 
-	// UserMarker starts the text block of a skill loaded with /<skill-name>.
-	UserMarker = "[Skill loaded by user: "
-	// ReattachMarker starts the text block of a skill re-attached after
-	// compaction.
+	UserMarker     = "[Skill loaded by user: "
 	ReattachMarker = "[Skill re-attached after compaction: "
 )
 
-// listIntro starts the skills section of the system prompt.
 const listIntro = "Skills hold instructions for specific kinds of tasks. When a task matches a skill's description, call the skill tool with the skill's name before you start, and follow the instructions it returns. If a skill's text is already in the conversation, follow it without loading it again."
 
-// buildList builds the skills section, sets Listed on each skill and adds a
-// warning naming the skills left out by MaxListChars. Scan calls it last.
 func (s *Set) buildList() {
 	var entries []string
 	var leftOut []string
@@ -64,8 +54,6 @@ func (s *Set) buildList() {
 	s.list = listIntro + "\n\n<available_skills>\n" + strings.Join(entries, "\n") + "\n</available_skills>"
 }
 
-// ListText returns the skills section of the system prompt, or "" when no
-// skill is listed.
 func (s *Set) ListText() string {
 	if s == nil {
 		return ""
@@ -73,9 +61,6 @@ func (s *Set) ListText() string {
 	return s.list
 }
 
-// Load returns the skill tool output for an enabled skill. It reads SKILL.md
-// again, so an edited body applies at once. The error text is meant for the
-// model.
 func (s *Set) Load(name string) (string, error) {
 	sk, ok := s.Get(name)
 	if !ok {
@@ -110,8 +95,6 @@ func (s *Set) Load(name string) (string, error) {
 	return b.String(), nil
 }
 
-// listFiles returns up to MaxFileList file paths in dir, relative to it, with
-// forward slashes. Hidden files and folders and the top SKILL.md are left out.
 func listFiles(dir string) []string {
 	var out []string
 	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -143,8 +126,6 @@ func listFiles(dir string) []string {
 	return out
 }
 
-// body returns the text after the frontmatter, or all of data when it has
-// none.
 func body(data string) string {
 	if _, rest, ok := splitFrontmatter(data); ok {
 		return rest
@@ -152,9 +133,6 @@ func body(data string) string {
 	return data
 }
 
-// Expand reports whether the first word of text is "/<name>" for an enabled
-// skill, and returns the skill's name and Load output. ok is false when the
-// first word is not a skill command; err is set when it is but Load failed.
 func (s *Set) Expand(text string) (name, loaded string, ok bool, err error) {
 	fields := strings.Fields(text)
 	if len(fields) == 0 || !strings.HasPrefix(fields[0], "/") {
@@ -168,16 +146,12 @@ func (s *Set) Expand(text string) (name, loaded string, ok bool, err error) {
 	return name, loaded, true, err
 }
 
-// LoadedNotice is the chat line for a skill loaded with /<skill-name>.
 func LoadedNotice(name string) string { return "Loaded skill: " + name }
 
-// MarkBlock returns marker + name + "]", a blank line, then loaded.
 func MarkBlock(marker, name, loaded string) string {
 	return marker + name + "]\n\n" + loaded
 }
 
-// ParseBlock returns the name and loaded text of a block made by MarkBlock
-// with either marker.
 func ParseBlock(text string) (name, loaded string, ok bool) {
 	for _, marker := range []string{UserMarker, ReattachMarker} {
 		rest, found := strings.CutPrefix(text, marker)
@@ -193,7 +167,6 @@ func ParseBlock(text string) (name, loaded string, ok bool) {
 	return "", "", false
 }
 
-// Describe returns the /skills view. enabled is the skills.enabled setting.
 func (s *Set) Describe(enabled bool) string {
 	if !enabled || s == nil {
 		return "Skills are turned off"

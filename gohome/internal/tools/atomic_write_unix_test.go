@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// TestWriteFileAtomic_KeepsHardLinks checks that a file with a second hard
-// link is written in place, so both names still show the same file.
 func TestWriteFileAtomic_KeepsHardLinks(t *testing.T) {
 	dir := t.TempDir()
 	a, b := filepath.Join(dir, "a.txt"), filepath.Join(dir, "b.txt")
@@ -34,9 +32,6 @@ func TestWriteFileAtomic_KeepsHardLinks(t *testing.T) {
 	}
 }
 
-// TestWriteFileAtomic_FolderNotWritable checks that a writable file in a
-// folder that is not writable is written in place, since no temp file can be
-// made next to it.
 func TestWriteFileAtomic_FolderNotWritable(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root can write to any folder")
@@ -57,14 +52,11 @@ func TestWriteFileAtomic_FolderNotWritable(t *testing.T) {
 	if got, _ := os.ReadFile(path); string(got) != "new" {
 		t.Errorf("file = %q, want \"new\"", got)
 	}
-	// A new file still needs a writable folder.
 	if err := writeFileAtomic(filepath.Join(dir, "g.txt"), []byte("x")); err == nil {
 		t.Error("new file in a read-only folder: got nil error")
 	}
 }
 
-// TestWriteFileAtomic_KeepsGroup checks that a file whose group differs from
-// the one a new file gets keeps its group when it is replaced.
 func TestWriteFileAtomic_KeepsGroup(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "f.txt")

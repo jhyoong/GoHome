@@ -14,21 +14,18 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
-// sizedModel returns a new Model with a w x h window.
 func sizedModel(w, h int) *Model {
 	m := New(nil, "")
 	m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	return m
 }
 
-// sendReq sends req to m with a buffered reply channel and returns the channel.
 func sendReq(m *Model, req guard.ApprovalRequest) chan guard.ApprovalDecision {
 	ch := make(chan guard.ApprovalDecision, 1)
 	m.Update(ApprovalReqMsg{Req: req, Reply: ch})
 	return ch
 }
 
-// jsonInput builds a one-key JSON tool input.
 func jsonInput(key, value string) json.RawMessage {
 	input, _ := json.Marshal(map[string]string{key: value})
 	return input
@@ -118,7 +115,6 @@ func TestSudo_EscReturnsToMenu(t *testing.T) {
 		t.Errorf("password should be cleared on Esc, got %q", v)
 	}
 
-	// From the menu, 3 denies.
 	typeRunes(m, "3")
 	if dec := requireReply(t, ch); dec.Outcome != guard.Deny {
 		t.Errorf("outcome: got %q, want Deny", dec.Outcome)
@@ -182,7 +178,7 @@ func TestSudo_ArrowEnterOpensPasswordStage(t *testing.T) {
 	m := sizedModel(80, 24)
 	ch := sendSudoReq(m, "main", "sudo true")
 
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter}) // default selection is Allow once
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	requireNoReply(t, ch)
 	if !m.activeApproval.sudoStage {
@@ -252,8 +248,6 @@ func TestSudo_DialogShowsError(t *testing.T) {
 	}
 }
 
-// dialogHeight returns the height of the sudo panel, from the title line to
-// the key line.
 func dialogHeight(t *testing.T, view string) int {
 	t.Helper()
 	top, bottom := -1, -1
@@ -282,14 +276,12 @@ func requireMaxWidth(t *testing.T, view string, maxW int) {
 
 func TestSudo_LongCommandWrapsToContentWidth(t *testing.T) {
 	short := "sudo true"
-	// Both are longer than 3*74 columns; one with spaces, one without.
 	longWords := "sudo echo " + strings.Repeat("abcdefghi ", 40)
 	longSolid := "sudo " + strings.Repeat("x", 400)
 
 	m := sizedModel(80, 24)
 	sendSudoReq(m, "main", short)
 	typeRunes(m, "1")
-	// Short command: title + 1 cmd line + blank + password + blank + keys.
 	if h := dialogHeight(t, StripAnsi(m.View().Content)); h != 6 {
 		t.Fatalf("short command dialog height = %d, want 6", h)
 	}
@@ -307,7 +299,6 @@ func TestSudo_LongCommandWrapsToContentWidth(t *testing.T) {
 		typeRunes(m, "1")
 		view := StripAnsi(m.View().Content)
 		requireMaxWidth(t, view, 80)
-		// Command capped at 3 lines and a hint: 3 more than the short command.
 		if h := dialogHeight(t, view); h != 9 {
 			t.Errorf("long command dialog height = %d, want 9:\n%s", h, view)
 		}
@@ -349,8 +340,6 @@ func lastNotice(m *Model) string {
 	return ""
 }
 
-// sendToolRoundtrip sends a tool call event followed by its result on the
-// given session.
 func sendToolRoundtrip(m *Model, sessionID, tool, callID, result string) {
 	m.Update(AgentEventMsg{SessionID: sessionID, Ev: agent.Event{
 		Kind:       agent.EventToolCallDone,
@@ -491,12 +480,9 @@ func TestSudoRejected(t *testing.T) {
 		"Sorry, try again.":                   true,
 		"sudo: 3 incorrect password attempts": true,
 		"sudo: 1 incorrect password attempt":  true,
-		// Shell tool output after a failed sudo -v pre-auth step.
 		"exit 1\nSorry, try again.\nsudo: no password was provided\nsudo: 1 incorrect password attempt\ngohome: sudo pre-authentication failed, command not run\n": true,
-		// Any pre-auth failure carries the marker, so it counts as rejected.
-		"exit 1\nsudo: not found\ngohome: sudo pre-authentication failed, command not run\n": true,
-		// Locale-independent: only the gohome marker is present.
-		"exit 1\nTut mir leid, versuchen Sie es erneut.\n" + tools.SudoPreauthFailedMarker + "\n": true,
+		"exit 1\nsudo: not found\ngohome: sudo pre-authentication failed, command not run\n":                                                                       true,
+		"exit 1\nTut mir leid, versuchen Sie es erneut.\n" + tools.SudoPreauthFailedMarker + "\n":                                                                  true,
 		"Reading package lists... Done": false,
 		"":                              false,
 	}
@@ -507,7 +493,6 @@ func TestSudoRejected(t *testing.T) {
 	}
 }
 
-// A queued sudo approval must start fresh after the first is resolved.
 func TestSudo_QueuedApprovalStartsFresh(t *testing.T) {
 	m := sizedModel(80, 24)
 	ch1 := sendSudoReq(m, "main", "sudo true")
@@ -542,10 +527,8 @@ func TestViewFitsWindowWithApprovals(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/strip=%v", tc.name, withStrip), func(t *testing.T) {
 				m := sizedModel(80, 24)
 				if withStrip {
-					// A running subagent makes the strip visible.
 					m.getOrCreateSession("c1", 1).InFlight = true
 				}
-				// Fill the timeline so the chat wants all available height.
 				for i := 0; i < 50; i++ {
 					m.AddTimelineEntry("main", TimelineEntry{Kind: KindNotice, Text: "line"})
 				}
@@ -573,8 +556,6 @@ func TestViewFitsWindowWithApprovals(t *testing.T) {
 	}
 }
 
-// sendPasswordOnlyReq sends a request for a whitelisted sudo command, which
-// only needs the password.
 func sendPasswordOnlyReq(m *Model, sessionID, command string) chan guard.ApprovalDecision {
 	return sendReq(m, guard.ApprovalRequest{
 		SessionID: sessionID, Tool: "shell", Input: jsonInput("command", command),

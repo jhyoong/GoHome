@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// TestBarCells exercises the cell-count math at several key ratios.
 func TestBarCells(t *testing.T) {
 	const width = 10
 
@@ -16,11 +15,11 @@ func TestBarCells(t *testing.T) {
 		want  int
 	}{
 		{"ratio 0 (0%)", 0, 100, 0},
-		{"ratio 0.25 (25%)", 25, 100, 2}, // 0.25 * 10 = 2.5 -> 2
+		{"ratio 0.25 (25%)", 25, 100, 2},
 		{"ratio 0.5 (50%)", 50, 100, 5},
 		{"ratio 0.8 (80%)", 80, 100, 8},
 		{"ratio 1.0 (100%)", 100, 100, 10},
-		{"over 100%", 200, 100, 10}, // clamped to width
+		{"over 100%", 200, 100, 10},
 		{"total zero", 50, 0, 0},
 		{"negative total", 50, -1, 0},
 	}
@@ -36,8 +35,6 @@ func TestBarCells(t *testing.T) {
 	}
 }
 
-// TestProgressBarWidth verifies that the visible bar is always exactly width
-// cells wide (ANSI stripped). We compare rune count of the raw characters.
 func TestProgressBarWidth(t *testing.T) {
 	const width = 10
 	tests := []struct{ used, total int }{
@@ -49,7 +46,6 @@ func TestProgressBarWidth(t *testing.T) {
 	}
 	for _, tc := range tests {
 		bar := progressBar(tc.used, tc.total, width)
-		// Strip lipgloss ANSI by counting only the block chars.
 		count := 0
 		for _, r := range bar {
 			if r == '▓' || r == '░' {
@@ -63,7 +59,6 @@ func TestProgressBarWidth(t *testing.T) {
 	}
 }
 
-// TestProgressBarZeroWidth returns empty string when width is 0.
 func TestProgressBarZeroWidth(t *testing.T) {
 	got := progressBar(50, 100, 0)
 	if got != "" {
@@ -72,14 +67,11 @@ func TestProgressBarZeroWidth(t *testing.T) {
 }
 
 func TestProgressBarColorThresholds(t *testing.T) {
-	// Terminal colors 1/2/3 render as \x1b[31m / \x1b[32m / \x1b[33m
-	// (basic 3x codes).
-
 	tests := []struct {
 		name    string
 		used    int
 		total   int
-		wantSeq string // ANSI escape sequence fragment
+		wantSeq string
 	}{
 		{"50% is green", 50, 100, "[32m"},
 		{"79% is green", 79, 100, "[32m"},

@@ -15,8 +15,8 @@ func TestScoreResults(t *testing.T) {
 		name  string
 		query string
 		paths []string
-		want  string // the best match; empty means it is not checked
-		count int    // at least this many results; 0 means no results at all
+		want  string
+		count int
 	}{
 		{"exact filename", "main.go", []string{"cmd/main.go", "internal/tui/model.go", "main.go"}, "main.go", 1},
 		{"filename starts with the query", "mod", []string{"internal/tui/model.go", "go.mod", "modfile/x.go"}, "", 2},
@@ -115,7 +115,6 @@ func TestReplaceAtQuery_TrailingSpacePreventsRetrigger(t *testing.T) {
 	m := New(nil, "")
 	m.editor.SetValue("@mod")
 	m.replaceAtQuery("model.go")
-	// After replacement, extractAtQuery should return false because of trailing space.
 	_, ok := m.extractAtQuery()
 	if ok {
 		t.Error("extractAtQuery should return false after replaceAtQuery (trailing space)")
@@ -177,7 +176,6 @@ func TestFileSearchPopup_SelectedRowStaysVisible(t *testing.T) {
 		t.Errorf("missing more line:\n%s", joined)
 	}
 
-	// Wrapping up from the top goes to the last row, which must be visible.
 	p.selected = 0
 	p.offset = 0
 	p.MoveUp()
@@ -186,7 +184,6 @@ func TestFileSearchPopup_SelectedRowStaysVisible(t *testing.T) {
 		t.Fatalf("last row not visible after wrap:\n%s", joined)
 	}
 
-	// Wrapping down from the bottom returns to the top.
 	p.MoveDown()
 	joined = StripAnsi(strings.Join(p.Render(80), "\n"))
 	if !strings.Contains(joined, "› file00.go") {
@@ -211,7 +208,6 @@ func TestRankFileResults_ScoresBeforeCap(t *testing.T) {
 	for i := 0; i < maxFileResults+20; i++ {
 		lines = append(lines, fmt.Sprintf("deep/dir/x%02d/notes_target.txt", i))
 	}
-	// The exact match comes last in the raw output; it must still win.
 	lines = append(lines, "target")
 	got := rankFileResults("target", lines)
 	if len(got) != maxFileResults {
@@ -232,8 +228,6 @@ func TestFdArgs(t *testing.T) {
 	}
 }
 
-// walkFiles matches names without regard to case, treats regex characters as
-// plain text, and skips .git folders.
 func TestWalkFiles(t *testing.T) {
 	root := t.TempDir()
 	for _, f := range []string{
@@ -269,7 +263,6 @@ func TestWalkFiles(t *testing.T) {
 	}
 }
 
-// A cancelled context stops the walk.
 func TestWalkFiles_Cancelled(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "main.go"), nil, 0o644); err != nil {
@@ -282,8 +275,6 @@ func TestWalkFiles_Cancelled(t *testing.T) {
 	}
 }
 
-// Typing starts a delayed search. The search runs only if the query has not
-// changed since.
 func TestFileSearchDebounce(t *testing.T) {
 	m := New(nil, "")
 	m.fileSearching = true
@@ -305,9 +296,6 @@ func TestFileSearchDebounce(t *testing.T) {
 	}
 }
 
-// A file name can hold an escape sequence (for example in a cloned repo).
-// The list shows it without the sequence; the selected value stays the real
-// path.
 func TestFileSearchPopup_Render_SanitizesPath(t *testing.T) {
 	path := "src/evil\x1b]52;c;aGk=\x07\x1b[2J.go"
 	p := NewFileSearchPopup()
@@ -326,8 +314,6 @@ func TestFileSearchPopup_Render_SanitizesPath(t *testing.T) {
 	}
 }
 
-// Results with the same score and path length come in path order, whatever
-// order the paths arrive in.
 func TestScoreResultsTieBreaksByPath(t *testing.T) {
 	a := []string{"d/x.go", "b/x.go", "c/x.go", "a/x.go"}
 	b := []string{"a/x.go", "c/x.go", "b/x.go", "d/x.go"}

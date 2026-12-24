@@ -8,7 +8,6 @@ import (
 	"strings"
 )
 
-// EditTool implements the "edit" tool.
 type EditTool struct{}
 
 func (EditTool) Name() string { return "edit" }
@@ -50,7 +49,6 @@ func (et EditTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 		return Result{IsError: true, Content: "edit: old_string must not be empty; use the write tool to create or overwrite a file"}, nil
 	}
 
-	// Read-before-edit check: if a session is present, the file must have been read first.
 	if s := SessionFrom(ctx); s != nil {
 		if !s.HasRead(inp.Path) {
 			return Result{IsError: true, Content: "edit: file must be read first"}, nil
@@ -80,13 +78,11 @@ func (et EditTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 		}, nil
 	}
 
-	// With one match, replacing all and replacing the first are the same.
 	updated := strings.ReplaceAll(content, oldStr, newStr)
 
 	if err := writeFileAtomic(inp.Path, []byte(updated)); err != nil {
 		return Result{IsError: true, Content: fmt.Sprintf("edit: cannot write %q: %v", inp.Path, err)}, nil
 	}
-	// Store the new modification time so the next edit needs no read.
 	if s := SessionFrom(ctx); s != nil {
 		s.MarkRead(inp.Path)
 	}
@@ -94,10 +90,6 @@ func (et EditTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 	return Result{Content: fmt.Sprintf("edit: replaced %d occurrence(s) in %q", count, inp.Path)}, nil
 }
 
-// MatchEdit counts the matches of oldStr in content, and returns the texts to
-// search for and to put in. The read tool strips "\r", so the model sends
-// LF-only text for CRLF files: when the plain match fails, both texts get CRLF
-// line ends. The approval prompt uses it too, to show what an edit will do.
 func MatchEdit(content, oldStr, newStr string) (string, string, int) {
 	count := strings.Count(content, oldStr)
 	if count == 0 && strings.Contains(content, "\r\n") &&

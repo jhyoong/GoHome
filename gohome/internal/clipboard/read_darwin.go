@@ -8,8 +8,6 @@ import (
 	"strings"
 )
 
-// darwinScript reads the pasteboard. Copied files come first, then PNG data,
-// then TIFF data converted to PNG. Image data is written to the file in argv[0].
 const darwinScript = `
 ObjC.import("AppKit");
 function run(argv) {
@@ -43,7 +41,6 @@ function run(argv) {
 }
 `
 
-// Read returns copied files, or else PNG image data, from the macOS pasteboard.
 func Read(ctx context.Context) (Content, error) {
 	tmp, err := os.CreateTemp("", "gohome-clip-*.png")
 	if err != nil {
@@ -73,7 +70,6 @@ func Read(ctx context.Context) (Content, error) {
 	return Content{Files: files}, nil
 }
 
-// parseDarwinOutput reads the output of darwinScript.
 func parseDarwinOutput(out string) (files []string, image bool, err error) {
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
 	switch lines[0] {

@@ -22,9 +22,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
-// noVisionServer answers 400 to a request whose body holds image data and
-// streams the fixture otherwise. It records, for each request, whether the
-// body held image data.
 type noVisionServer struct {
 	*httptest.Server
 	mu     sync.Mutex
@@ -55,14 +52,12 @@ func newNoVisionServer(t *testing.T, fixture string) *noVisionServer {
 	return s
 }
 
-// requests returns, for each request so far, whether it held image data.
 func (s *noVisionServer) requests() []bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]bool(nil), s.images...)
 }
 
-// imageWires are the two wire clients, each with no retries.
 var imageWires = []struct {
 	name, fixture string
 	client        func(url string) common.Client
@@ -75,8 +70,6 @@ var imageWires = []struct {
 	}},
 }
 
-// newFallbackAgent returns an agent on client whose session has an image
-// folder, and the path of a 10x10 PNG.
 func newFallbackAgent(t *testing.T, client common.Client, fe *fakeRecorder) (*Agent, *session.Session, string) {
 	t.Helper()
 	a, sess, _ := newTestAgent(t, client, fe)
@@ -86,7 +79,6 @@ func newFallbackAgent(t *testing.T, client common.Client, fe *fakeRecorder) (*Ag
 	return a, sess, src
 }
 
-// countNotice returns how many notices equal text.
 func countNotice(fe *fakeRecorder, text string) int {
 	n := 0
 	for _, s := range fe.notices() {
@@ -117,12 +109,10 @@ func TestRun_ImageRejectedFallsBackToText(t *testing.T) {
 			if n := fe.count(EventError); n != 0 {
 				t.Errorf("error events = %d, want 0", n)
 			}
-			// The history keeps the image block; only the request changed.
 			if !common.HasImages(sess.History) {
 				t.Error("history lost its image block")
 			}
 
-			// The next run sends no images and needs no failing request.
 			a.AddUserMessage(sess, UserInput{Text: "and again " + src})
 			if err := a.Run(context.Background(), sess); err != nil {
 				t.Fatalf("second Run: %v", err)
@@ -167,7 +157,6 @@ func TestTurn_ToolResultImageRejectedFallsBackToText(t *testing.T) {
 	}
 }
 
-// recordingClient records each request before passing it on.
 type recordingClient struct {
 	common.Client
 	mu   sync.Mutex
@@ -293,7 +282,6 @@ func TestSessionState_ImagesOff(t *testing.T) {
 	if s.TurnImagesOff(ms) {
 		t.Error("second TurnImagesOff reported a change")
 	}
-	// Same model again keeps the setting; a new model resets it.
 	s.SetModelSettings(ms)
 	if !s.ImagesOff() {
 		t.Error("setting the same model reset images")
@@ -302,11 +290,9 @@ func TestSessionState_ImagesOff(t *testing.T) {
 	if s.ImagesOff() {
 		t.Error("a new model did not reset images")
 	}
-	// A setting for a model that is no longer active is ignored.
 	if s.TurnImagesOff(ms) || s.ImagesOff() {
 		t.Error("TurnImagesOff for an old model turned images off")
 	}
-	// A session swap resets it.
 	s.TurnImagesOff(s.ModelSettings())
 	dir := t.TempDir()
 	if err := s.Swap("new", SwapTarget{Session: session.NewSession("s2", dir, "x", "y"), Path: filepath.Join(dir, "s2.jsonl")}); err != nil {
@@ -318,8 +304,6 @@ func TestSessionState_ImagesOff(t *testing.T) {
 	}
 }
 
-// When the request fails without its images too, the images were not the
-// reason: they stay on, and there is no notice.
 func TestTurn_ImagesStayOnWhenTextRetryFails(t *testing.T) {
 	rejected := &common.StatusError{Prefix: "openai", Code: 400, Body: "context too long"}
 	client := &llmtest.Client{Err: rejected}

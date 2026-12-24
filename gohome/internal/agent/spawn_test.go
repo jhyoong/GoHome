@@ -20,10 +20,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// --- helpers ----------------------------------------------------------------
-
-// oneTextTurnClient returns a fake client that responds with a single text
-// message and end_turn. It is used to simulate the child agent completing.
 func oneTextTurnClient(text string) *llmtest.Client {
 	return &llmtest.Client{
 		Turns: [][]common.StreamEvent{
@@ -35,33 +31,28 @@ func oneTextTurnClient(text string) *llmtest.Client {
 	}
 }
 
-// buildSpawnParent creates a parent Agent ready to call Spawn.
-// The caller provides the client (for the child turn) and a tempDir for Home.
 func buildSpawnParent(t *testing.T, client common.Client, home string) *Agent {
 	t.Helper()
 	g := compileYoloGuard(t)
 	fe := &fakeRecorder{}
 
-	// Simulate a parent session at depth 0.
 	parentSess := session.NewSession("parent-sess", home, "model", "anthropic")
 	a := &Agent{
 		Tools:    tools.NewRegistry(),
 		Guard:    g,
 		Frontend: fe,
-		State:    NewSessionState(parentSess, nil, client), // no parent writer for basic Spawn test
+		State:    NewSessionState(parentSess, nil, client),
 		Prompt:   sysprompt.Prompt{Identity: "parent system"},
 		Home:     home,
 	}
 	return a
 }
 
-// TestSpawn_DepthCheck verifies that a subagent (depth >= 1) cannot spawn.
 func TestSpawn_DepthCheck(t *testing.T) {
 	home := t.TempDir()
 	client := oneTextTurnClient("irrelevant")
 	a := buildSpawnParent(t, client, home)
 
-	// Force parent session to depth 1 (simulates running inside a subagent).
 	a.State.Session().Depth = 1
 
 	_, isError, err := a.Spawn(context.Background(), "nested task", "", "")
@@ -73,7 +64,6 @@ func TestSpawn_DepthCheck(t *testing.T) {
 	}
 }
 
-// childJSONLFiles returns every child session file under home/sessions.
 func childJSONLFiles(home string) []string {
 	var files []string
 	_ = filepath.Walk(filepath.Join(home, "sessions"), func(p string, info os.FileInfo, err error) error {
@@ -85,7 +75,6 @@ func childJSONLFiles(home string) []string {
 	return files
 }
 
-// childJSONL returns the only child session file under home/sessions.
 func childJSONL(t *testing.T, home string) string {
 	t.Helper()
 	files := childJSONLFiles(home)
@@ -95,15 +84,12 @@ func childJSONL(t *testing.T, home string) string {
 	return files[0]
 }
 
-// jsonString decodes the string field key of a JSONL line.
 func jsonString(m map[string]json.RawMessage, key string) string {
 	var s string
 	_ = json.Unmarshal(m[key], &s)
 	return s
 }
 
-// TestSpawn_Files verifies the happy path: the result text, the markers in
-// the parent JSONL, and the events in the child JSONL.
 func TestSpawn_Files(t *testing.T) {
 	home := t.TempDir()
 	a, parentPath := spawnParentWithWriter(t, home, oneTextTurnClient("child answer"))
@@ -119,7 +105,6 @@ func TestSpawn_Files(t *testing.T) {
 		t.Errorf("Spawn: resultText = %q, want %q", resultText, "child answer")
 	}
 
-	// Close the parent writer to flush all events before reading.
 	if err := a.State.Writer().Close(); err != nil {
 		t.Fatalf("writer Close: %v", err)
 	}
@@ -193,11 +178,8 @@ func TestSpawn_Files(t *testing.T) {
 	})
 }
 
-// TestSpawn_IncrementingChildIDs verifies that successive Spawn calls generate
-// <parentID>-sub-1, <parentID>-sub-2, ... IDs.
 func TestSpawn_IncrementingChildIDs(t *testing.T) {
 	home := t.TempDir()
-	// Two sequential turns for two spawns.
 	client := &llmtest.Client{
 		Turns: [][]common.StreamEvent{
 			{{Kind: common.EventTextDelta, TextDelta: "first"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
@@ -222,14 +204,12 @@ func TestSpawn_IncrementingChildIDs(t *testing.T) {
 		t.Errorf("r2 = %q, want 'second'", r2)
 	}
 
-	// Two JSONL files under sessions.
 	files := childJSONLFiles(home)
 	if len(files) != 2 {
 		t.Errorf("expected 2 child JSONL files, got %d: %v", len(files), files)
 	}
 }
 
-// eventKinds returns a slice of EventKind strings for test diagnostics.
 func eventKinds(events []Event) []string {
 	out := make([]string, len(events))
 	for i, ev := range events {
@@ -238,7 +218,6 @@ func eventKinds(events []Event) []string {
 	return out
 }
 
-// readJSONLLines opens path and returns each decoded JSON line as a map.
 func readJSONLLines(t *testing.T, path string) []map[string]json.RawMessage {
 	t.Helper()
 	f, err := os.Open(path)
@@ -263,8 +242,6 @@ func readJSONLLines(t *testing.T, path string) []map[string]json.RawMessage {
 	return out
 }
 
-// TestSpawn_ChildIDsUniqueAcrossAgents checks that two agents
-// (two runs) spawning on the same day must not write to the same child file.
 func TestSpawn_ChildIDsUniqueAcrossAgents(t *testing.T) {
 	home := t.TempDir()
 
@@ -288,7 +265,6 @@ func TestSpawn_ChildIDsUniqueAcrossAgents(t *testing.T) {
 		t.Fatalf("child IDs = %v, want %v", childIDs, want)
 	}
 
-	// Each child has its own file containing exactly one session_start.
 	children, err := session.ListChildren(home, home, "aaaaaaaa")
 	if err != nil {
 		t.Fatalf("ListChildren: %v", err)
@@ -305,9 +281,6 @@ func TestSpawn_ChildIDsUniqueAcrossAgents(t *testing.T) {
 	}
 }
 
-// TestSpawn_ChildDoesNotReadParentSteer verifies that a steer typed while a
-// subagent runs stays in the parent's steer channel. The child must not read
-// it; the parent picks it up after the subagent returns.
 func TestSpawn_ChildDoesNotReadParentSteer(t *testing.T) {
 	home := t.TempDir()
 	client := oneTextTurnClient("child answer")
@@ -334,8 +307,6 @@ func TestSpawn_ChildDoesNotReadParentSteer(t *testing.T) {
 	}
 }
 
-// TestSpawn_SkipsChildIDOnDisk checks that a child file written before
-// a crash, with no subagent_spawn marker in the parent, must not be reused.
 func TestSpawn_SkipsChildIDOnDisk(t *testing.T) {
 	home := t.TempDir()
 	path := session.SessionPath(home, home, "parent-sess-sub-1", time.Now().UTC())
@@ -360,9 +331,6 @@ func TestSpawn_SkipsChildIDOnDisk(t *testing.T) {
 	}
 }
 
-// TestSpawn_RecordsParentToolUseID checks that the child's session_start
-// records the tool_use ID of the parent's subagent call, so a resume can
-// link the child to the right entry.
 func TestSpawn_RecordsParentToolUseID(t *testing.T) {
 	home := t.TempDir()
 	a := buildSpawnParent(t, oneTextTurnClient("ok"), home)
@@ -383,9 +351,6 @@ func TestSpawn_RecordsParentToolUseID(t *testing.T) {
 	}
 }
 
-// TestSpawn_SessionStartedCarriesParentLink checks that EventSessionStarted
-// names the parent session and the parent's subagent tool_use ID, so the
-// TUI can link the child to the exact tool entry.
 func TestSpawn_SessionStartedCarriesParentLink(t *testing.T) {
 	home := t.TempDir()
 	a := buildSpawnParent(t, oneTextTurnClient("ok"), home)
@@ -410,9 +375,6 @@ func TestSpawn_SessionStartedCarriesParentLink(t *testing.T) {
 	}
 }
 
-// childSteerRecorder is a fakeRecorder that also implements ChildSteerer.
-// When lateSteer is set, it sends that text on the child steer channel as
-// soon as the child run ends, after the child's last steer check.
 type childSteerRecorder struct {
 	fakeRecorder
 	childSteer chan string
@@ -429,8 +391,6 @@ func (f *childSteerRecorder) Emit(id string, ev Event) {
 	}
 }
 
-// TestSpawn_ChildReadsChildSteer checks ADR-002: a steer sent to the running
-// child reaches the child agent, which starts another turn with it.
 func TestSpawn_ChildReadsChildSteer(t *testing.T) {
 	home := t.TempDir()
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{
@@ -454,9 +414,6 @@ func TestSpawn_ChildReadsChildSteer(t *testing.T) {
 	}
 }
 
-// TestSpawn_DropsLateChildSteer checks that a steer that arrives after the
-// child's last steer check is not left for the next child. The agent sends
-// no delivered event for it; the frontend gives it back to the user.
 func TestSpawn_DropsLateChildSteer(t *testing.T) {
 	home := t.TempDir()
 	a := buildSpawnParent(t, oneTextTurnClient("ok"), home)
@@ -476,9 +433,6 @@ func TestSpawn_DropsLateChildSteer(t *testing.T) {
 	}
 }
 
-// --- stop and error results --------------------------------------------------
-
-// failSecondClient replays first, then fails every later Stream call.
 func failSecondClient(first []common.StreamEvent) *llmtest.Client {
 	return &llmtest.Client{Turns: [][]common.StreamEvent{first}, Err: errors.New("boom")}
 }
@@ -513,8 +467,6 @@ const stoppedWant = "Subagent parent-sub-1 was stopped: the user denied shell \"
 	"To continue this subagent, call subagent with resume_id=\"parent-sub-1\" and a new task."
 
 func TestSpawnDenyStopEndsOnlyChild(t *testing.T) {
-	// Parent turn 1 calls subagent; the child asks to run shell and is denied;
-	// parent turn 2 must still happen.
 	parentTurn1 := []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "p1", ToolName: "subagent", InputJSON: `{"task":"go"}`},
 		{Kind: common.EventTurnDone, StopReason: "tool_use"},
@@ -594,18 +546,14 @@ func TestSpawnDoneHasResumeHint(t *testing.T) {
 	}
 }
 
-// TestSpawnCapsLongReply checks that a child reply over 50,000 bytes is cut
-// at a UTF-8 boundary, with a note and the resume hint, on the done and the
-// error paths.
 func TestSpawnCapsLongReply(t *testing.T) {
-	// The 2-byte "é" starts at byte 49,999, so a cut at 50,000 would split it.
 	long := strings.Repeat("a", 49999) + "é" + strings.Repeat("b", 10000)
 	kept := strings.Repeat("a", 49999)
 	note := "\n\n[The reply was cut at 50000 bytes. Resume the subagent to get the rest.]"
 	cases := []struct {
 		name   string
 		client *llmtest.Client
-		want   string // text that must appear in the result
+		want   string
 	}{
 		{name: "done", client: oneTextTurnClient(long), want: kept + note + "\n\n[subagent "},
 		{name: "error", client: failSecondClient(shellCallTurn(long)), want: "Last reply from the subagent:\n" + kept + note + "\nTo continue"},
@@ -627,8 +575,6 @@ func TestSpawnCapsLongReply(t *testing.T) {
 	}
 }
 
-// TestSpawnCapsErrorAndDeniedCall checks that a long error text or a long
-// denied call is cut too, so the result stays small and keeps the hint.
 func TestSpawnCapsErrorAndDeniedCall(t *testing.T) {
 	huge := strings.Repeat("x", 100000)
 	hint := `To continue this subagent, call subagent with resume_id="parent-sub-1" and a new task.`
@@ -662,8 +608,6 @@ func TestSpawnCapsErrorAndDeniedCall(t *testing.T) {
 	})
 }
 
-// cancelOnRunDone is a frontend that calls cancel when a run ends, after its
-// result is decided.
 type cancelOnRunDone struct {
 	fakeRecorder
 	cancel context.CancelFunc
@@ -676,9 +620,6 @@ func (f *cancelOnRunDone) Emit(id string, ev Event) {
 	}
 }
 
-// TestSpawnCancelAfterChildDoneKeepsReply checks that a cancel that comes
-// after the child run returned without error keeps the child's reply and the
-// resume hint.
 func TestSpawnCancelAfterChildDoneKeepsReply(t *testing.T) {
 	a := buildSpawnParent(t, oneTextTurnClient("child answer"), t.TempDir())
 	ctx, cancel := context.WithCancel(context.Background())
@@ -700,7 +641,7 @@ func TestSpawnCancelAfterChildDoneKeepsReply(t *testing.T) {
 }
 
 func TestSpawnEndReasons(t *testing.T) {
-	var started <-chan struct{} // set by the "cancelled" case
+	var started <-chan struct{}
 	cases := []struct {
 		name      string
 		reason    string
@@ -769,10 +710,6 @@ func TestSpawnEndReasons(t *testing.T) {
 	}
 }
 
-// --- resume -----------------------------------------------------------------
-
-// spawnParentWithWriter builds a parent agent with a real parent writer and
-// a client that records the system prompt and messages of every request.
 func spawnParentWithWriter(t *testing.T, home string, client *llmtest.Client) (*Agent, string) {
 	t.Helper()
 	parentPath := filepath.Join(home, "parent.jsonl")
@@ -841,7 +778,6 @@ func TestSpawnResume(t *testing.T) {
 		t.Errorf("resumed messages = %+v", msgs)
 	}
 
-	// One child file only, with a subagent_resumed line for tu2.
 	children, err := session.ListChildren(home, home, "parent-sess")
 	if err != nil || len(children) != 1 {
 		t.Fatalf("ListChildren = %v, %v; want one child", children, err)
@@ -871,7 +807,6 @@ func TestSpawnResume(t *testing.T) {
 		t.Errorf("child history on disk = %d messages, want 4", len(hist))
 	}
 
-	// Parent file: second subagent_spawn has resumed: true.
 	_ = a.State.Writer().Close()
 	var resumed []bool
 	for _, l := range readJSONLLines(t, parentPath) {
@@ -888,7 +823,6 @@ func TestSpawnResume(t *testing.T) {
 		t.Errorf("parent subagent_spawn resumed flags = %v, want [false true]", resumed)
 	}
 
-	// EventSessionStarted for the resume carries the child ID and tu2.
 	ok := false
 	for _, ev := range a.Frontend.(*fakeRecorder).events {
 		if ev.Kind == EventSessionStarted && ev.ToolCallID == "tu2" {
@@ -928,7 +862,6 @@ func TestSpawnResumeUnknownID(t *testing.T) {
 		t.Error("isError = false, want true")
 	}
 
-	// A child of another session in the same cwd.
 	other := buildSpawnParent(t, client, home)
 	other.State = NewSessionState(session.NewSession("other-sess", home, "model", "anthropic"), nil, client)
 	if _, _, err := other.Spawn(context.Background(), "t", "", ""); err != nil {
@@ -1114,7 +1047,6 @@ func TestResumeNoOverrideUsesParentPrompt(t *testing.T) {
 	if _, _, err := a.Spawn(context.Background(), "t", "", ""); err != nil {
 		t.Fatalf("Spawn: %v", err)
 	}
-	// The parent prompt changes between runs; the resumed child uses the current one.
 	a.Prompt = sysprompt.Prompt{Identity: "parent id", Append: "new rule"}
 	if _, _, err := a.Spawn(context.Background(), "more", "", "parent-sess-sub-1"); err != nil {
 		t.Fatalf("resume: %v", err)

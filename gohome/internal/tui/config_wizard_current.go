@@ -8,18 +8,14 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui/style"
 )
 
-// wizardKeep is the select value of the "Keep current" item.
 const wizardKeep = "__keep"
 
-// wizardCurrent holds the current settings the wizard can offer.
 type wizardCurrent struct {
 	obj   map[string]json.RawMessage
-	name  string                     // chosen model config name; "" means none
-	entry map[string]json.RawMessage // chosen model config entry
+	name  string
+	entry map[string]json.RawMessage
 }
 
-// currentValues picks the model entry to offer: the one named by
-// defaultModel, or the only entry when there is exactly one.
 func currentValues(obj map[string]json.RawMessage) wizardCurrent {
 	c := wizardCurrent{obj: obj}
 	var models map[string]json.RawMessage
@@ -77,9 +73,6 @@ func rawObject(m map[string]json.RawMessage, key string) map[string]json.RawMess
 	return o
 }
 
-// keepFor returns the "Keep current" display for step s and a function
-// that applies the current value. ok is false when there is no valid
-// current value for the step.
 func (w *ConfigWizard) keepFor(s wizardStep) (display string, apply func(), ok bool) {
 	c := currentValues(w.opts.Current)
 	e := c.entry
@@ -180,7 +173,6 @@ func (w *ConfigWizard) keepFor(s wizardStep) (display string, apply func(), ok b
 	return "", nil, false
 }
 
-// keepColour offers a theme colour that style.ParseColor accepts.
 func keepColour(th map[string]json.RawMessage, key string, set *string) (string, func(), bool) {
 	v, ok := rawString(th, key)
 	if !ok {

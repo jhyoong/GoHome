@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// cursorOnTool puts the timeline cursor on the main tool entry toolUseID.
 func cursorOnTool(t *testing.T, m *Model, toolUseID string) {
 	t.Helper()
 	for i, e := range m.sessions[m.focused].Timeline {
@@ -67,13 +66,11 @@ func TestLeftGoesBack(t *testing.T) {
 		t.Fatalf("after Left focused = %q, want main", m.focused)
 	}
 
-	// Left in the main view does nothing.
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyLeft})
 	if m.focused != "main" {
 		t.Fatalf("Left in main moved focus to %q", m.focused)
 	}
 
-	// With text in the editor, Left moves the editor cursor.
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.focused != "main-sub-1" {
 		t.Fatalf("focused = %q, want main-sub-1", m.focused)
@@ -89,8 +86,6 @@ func TestLeftGoesBack(t *testing.T) {
 	}
 }
 
-// TestLeftGoesBackToMainWithoutParent checks the fallback when a child has
-// no recorded parent.
 func TestLeftGoesBackToMainWithoutParent(t *testing.T) {
 	m := sizedModel(80, 24)
 	m.AddTimelineEntry("orphan", TimelineEntry{Kind: KindNotice, Text: "x"})
@@ -118,7 +113,6 @@ func TestEscInChildDoesNotNavigate(t *testing.T) {
 	}
 }
 
-// longView builds a main view and a child view, each longer than the screen.
 func longView(t *testing.T, w, h int) *Model {
 	t.Helper()
 	m := New(nil, "main")
@@ -239,21 +233,17 @@ func TestStatusBarNavigationHints(t *testing.T) {
 		t.Errorf("child view status bar lacks the back hint: %q", bar)
 	}
 
-	// Joined with the scroll position.
 	m.chat.DisableAutoScroll(m.winW)
 	if bar := m.statusBar(); !strings.Contains(bar, " · ← back") || !strings.Contains(bar, "Ln ") {
 		t.Errorf("status bar does not join Ln and the back hint: %q", bar)
 	}
 
-	// The mouse hint wins.
 	m.mouseHintUntil = m.now().Add(time.Minute)
 	if bar := m.statusBar(); strings.Contains(bar, "← back") {
 		t.Errorf("mouse hint did not win: %q", bar)
 	}
 }
 
-// TestEnterOnSkippedSubagent checks the message for a subagent call that
-// ended without starting.
 func TestEnterOnSkippedSubagent(t *testing.T) {
 	m := startThreeSubagentCalls(t)
 	for i := range m.sessions["main"].Timeline {
@@ -270,8 +260,6 @@ func TestEnterOnSkippedSubagent(t *testing.T) {
 	}
 }
 
-// macOS keeps Ctrl+Left/Right for Spaces, so Ctrl+Shift+Left/Right also
-// switch views.
 func TestCtrlShiftArrowsSwitchViews(t *testing.T) {
 	m := longView(t, 80, 24)
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl | tea.ModShift})
@@ -284,8 +272,6 @@ func TestCtrlShiftArrowsSwitchViews(t *testing.T) {
 	}
 }
 
-// A tall reply with auto-scroll on: one Up press moves the view one line up
-// from the bottom, not to the top of the reply.
 func TestUpOnTallEntryScrollsOneLine(t *testing.T) {
 	m := New(nil, "main")
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})

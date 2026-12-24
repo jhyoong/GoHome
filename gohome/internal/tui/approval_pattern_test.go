@@ -10,8 +10,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
-// sendShellReq sends a shell approval request with the given suggested
-// pattern and sudo flag.
 func sendShellReq(m *Model, command, pattern string, sudo bool) chan guard.ApprovalDecision {
 	return sendReq(m, guard.ApprovalRequest{
 		SessionID: "main", Tool: "shell", Input: jsonInput("command", command),
@@ -23,8 +21,6 @@ func renderActiveApproval(m *Model) string {
 	return StripAnsi(renderApprovalOverlay(m.activeApproval, 80, 0, "", ""))
 }
 
-// With no suggested pattern, the user can still write one, so the edit hint
-// is shown.
 func TestApproval_EmptyPatternShowsEditHint(t *testing.T) {
 	m := sizedModel(80, 24)
 	sendShellReq(m, "git status; echo x", "", false)
@@ -35,8 +31,6 @@ func TestApproval_EmptyPatternShowsEditHint(t *testing.T) {
 	}
 }
 
-// The pattern error from a failed Allow always is cleared when the user
-// moves to another option.
 func TestApproval_ArrowClearsPatternError(t *testing.T) {
 	m := sizedModel(80, 24)
 	ch := sendShellReq(m, "git status; echo x", "", false)
@@ -58,8 +52,6 @@ func TestApproval_ArrowClearsPatternError(t *testing.T) {
 	}
 }
 
-// A sudo command with no suggested pattern cannot be edited, so Allow always
-// is marked as not available.
 func TestApproval_SudoEmptyPatternNotAvailable(t *testing.T) {
 	m := sizedModel(80, 24)
 	ch := sendShellReq(m, "sudo ls; id", "", true)
@@ -83,8 +75,6 @@ func TestApproval_SudoEmptyPatternNotAvailable(t *testing.T) {
 	}
 }
 
-// Editing is disabled for sudo, so a sudo prompt with a pattern shows the
-// pattern without the edit hint.
 func TestApproval_SudoPatternHasNoEditHint(t *testing.T) {
 	m := sizedModel(80, 24)
 	sendShellReq(m, "sudo true", `^sudo true$`, true)
@@ -98,8 +88,6 @@ func TestApproval_SudoPatternHasNoEditHint(t *testing.T) {
 	}
 }
 
-// Only shell and web_fetch have a pattern to edit: other tools hide the edit
-// hint, say what Allow always does, and ignore the e key.
 func TestApproval_NonShellHasNoPatternEdit(t *testing.T) {
 	m := sizedModel(80, 24)
 	input, _ := json.Marshal(map[string]string{"query": "golang"})
@@ -122,13 +110,10 @@ func TestApproval_NonShellHasNoPatternEdit(t *testing.T) {
 	}
 }
 
-// sendFetchReq sends a web_fetch approval request with the given suggested
-// host.
 func sendFetchReq(m *Model, url, host string) chan guard.ApprovalDecision {
 	return sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "web_fetch", Input: jsonInput("url", url), SuggestedPattern: host})
 }
 
-// web_fetch shows the suggested host, and Allow always saves it.
 func TestApproval_WebFetchSavesHost(t *testing.T) {
 	m := sizedModel(80, 24)
 	ch := sendFetchReq(m, "https://docs.python.org/3/", "docs.python.org")
@@ -144,7 +129,6 @@ func TestApproval_WebFetchSavesHost(t *testing.T) {
 	}
 }
 
-// The host can be edited to a wildcard; an invalid host keeps the editor open.
 func TestApproval_WebFetchEditHost(t *testing.T) {
 	m := sizedModel(80, 24)
 	ch := sendFetchReq(m, "https://api.github.com/x", "api.github.com")
@@ -169,7 +153,6 @@ func TestApproval_WebFetchEditHost(t *testing.T) {
 	}
 }
 
-// An empty host means every web_fetch call, and the label says so.
 func TestApproval_WebFetchEmptyHostAllowsTool(t *testing.T) {
 	m := sizedModel(80, 24)
 	ch := sendFetchReq(m, "https://example.com/", "example.com")

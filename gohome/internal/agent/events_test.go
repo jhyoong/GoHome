@@ -7,20 +7,16 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
-// Compile-time check: Frontend interface is satisfied by fakeFrontend.
 var _ Frontend = (*fakeRecorder)(nil)
 
-// fakeRecorder is the shared test double used across all agent tests.
 type fakeRecorder struct {
 	events       []Event
 	approval     guard.ApprovalDecision
 	approvalFunc func(context.Context, guard.ApprovalRequest) (guard.ApprovalDecision, error)
 	steerCh      chan string
-	// onEmit, when set, is called with each event after it is recorded.
-	onEmit func(Event)
+	onEmit       func(Event)
 }
 
-// count returns how many recorded events have the given kind.
 func (f *fakeRecorder) count(kind EventKind) int {
 	n := 0
 	for _, ev := range f.events {
@@ -31,7 +27,6 @@ func (f *fakeRecorder) count(kind EventKind) int {
 	return n
 }
 
-// first returns the first recorded event of the given kind.
 func (f *fakeRecorder) first(kind EventKind) (Event, bool) {
 	for _, ev := range f.events {
 		if ev.Kind == kind {
@@ -41,7 +36,6 @@ func (f *fakeRecorder) first(kind EventKind) (Event, bool) {
 	return Event{}, false
 }
 
-// notices returns the text of every recorded EventNotice.
 func (f *fakeRecorder) notices() []string {
 	var out []string
 	for _, ev := range f.events {
@@ -77,7 +71,6 @@ func (f *fakeRecorder) SteerCh() <-chan string {
 	return f.steerCh
 }
 
-// TestEventKindConstants verifies the string values for each EventKind.
 func TestEventKindConstants(t *testing.T) {
 	cases := []struct {
 		kind EventKind

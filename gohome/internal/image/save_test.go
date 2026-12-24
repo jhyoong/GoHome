@@ -32,7 +32,6 @@ func TestSaveByHash(t *testing.T) {
 	}
 }
 
-// An empty folder would save into the working folder, so it is refused.
 func TestSaveByHashNeedsDir(t *testing.T) {
 	wd := t.TempDir()
 	t.Chdir(wd)

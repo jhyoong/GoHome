@@ -18,8 +18,6 @@ func listingToItem(l session.Listing) SelectItem {
 	if label == "" {
 		label = l.ID
 	}
-	// The title comes from the first user message, so control sequences are
-	// removed before display.
 	label = sanitizeText(label)
 	if VisualWidth(label) > 40 {
 		label = TruncateText(label, 40)
@@ -51,7 +49,6 @@ func NewSessionBrowser(listings []session.Listing) *SessionBrowserComponent {
 	return sb
 }
 
-// SetOnSelect sets the function called with the chosen listing.
 func (sb *SessionBrowserComponent) SetOnSelect(fn func(l session.Listing)) {
 	sb.onSelect = func(item SelectItem) {
 		if l, ok := sb.listing(item.Value); ok {
@@ -60,7 +57,6 @@ func (sb *SessionBrowserComponent) SetOnSelect(fn func(l session.Listing)) {
 	}
 }
 
-// listing returns the listing of session id.
 func (sb *SessionBrowserComponent) listing(id string) (session.Listing, bool) {
 	i := slices.IndexFunc(sb.listings, func(l session.Listing) bool { return l.ID == id })
 	if i < 0 {

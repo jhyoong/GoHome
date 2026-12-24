@@ -78,7 +78,6 @@ func TestVisionNotices_DropsStaleResult(t *testing.T) {
 	}
 }
 
-// A config that already showed its notice is not checked again.
 func TestVisionNotices_SkipsWarnedConfig(t *testing.T) {
 	var calls atomic.Int32
 	v, got := newTestVision(func(context.Context, config.ModelConfig, string) bool {
@@ -95,8 +94,6 @@ func TestVisionNotices_SkipsWarnedConfig(t *testing.T) {
 	}
 }
 
-// A newer check stops the requests of an older one, whose result would be
-// dropped anyway.
 func TestVisionNotices_NewCheckCancelsOld(t *testing.T) {
 	oldDone := make(chan error, 1)
 	v, got := newTestVision(func(ctx context.Context, mc config.ModelConfig, _ string) bool {

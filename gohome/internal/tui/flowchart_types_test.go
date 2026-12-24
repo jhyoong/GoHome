@@ -31,30 +31,27 @@ func TestFlowchartDataRejects(t *testing.T) {
 	}
 }
 
-// fcScreen is the TUI screen shown for a flowchart node.
 type fcScreen struct {
-	Marker string                        // text the rendered 80-col view must contain
-	Height int                           // 0 means 24
-	Build  func(m *tui.Model) *tui.Model // m is already sized; returns the model in the target state
+	Marker string
+	Height int
+	Build  func(m *tui.Model) *tui.Model
 }
 
 func (s *fcScreen) height() int {
 	return cmp.Or(s.Height, 24)
 }
 
-// fcNode is one decision or step in the event flow.
 type fcNode struct {
-	ID     string    // ^[a-z][a-z0-9_]*$, unique
-	Area   string    // one of fcAreas
-	Label  string    // short plain text
-	Anchor string    // "" or "<dir under gohome/>.<decl>", e.g. "internal/guard.(*Guard).check"
-	Covers []string  // "<list>:<value>" tokens, e.g. "outcome:allow_once"
-	Screen *fcScreen // nil if no TUI screen
+	ID     string
+	Area   string
+	Label  string
+	Anchor string
+	Covers []string
+	Screen *fcScreen
 }
 
 type fcEdge struct{ From, To, Label string }
 
-// fcAreas is the fixed area order, used for page order.
 var fcAreas = []struct{ ID, Title string }{
 	{"startup", "Startup"}, {"user_input", "User input"}, {"agent_loop", "Agent loop"},
 	{"tool_dispatch", "Tool dispatch"}, {"guard", "Guard"}, {"tui_approval", "TUI approval handling"},
@@ -62,7 +59,6 @@ var fcAreas = []struct{ ID, Title string }{
 	{"headless", "Headless mode"},
 }
 
-// fcAll returns every node and edge, area functions in a fixed order.
 func fcAll() ([]fcNode, []fcEdge) {
 	var nodes []fcNode
 	var edges []fcEdge
@@ -76,7 +72,6 @@ func fcAll() ([]fcNode, []fcEdge) {
 
 var fcIDPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 
-// validateFlowchart returns one message per problem in the data.
 func validateFlowchart(nodes []fcNode, edges []fcEdge) []string {
 	var probs []string
 	areas := map[string]bool{}
@@ -109,7 +104,6 @@ func validateFlowchart(nodes []fcNode, edges []fcEdge) []string {
 	return probs
 }
 
-// fcModel returns a Model sized 80 x h.
 func fcModel(h int) *tui.Model {
 	return apply(newModel(nil), tea.WindowSizeMsg{Width: 80, Height: h})
 }

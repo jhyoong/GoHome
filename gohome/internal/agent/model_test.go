@@ -10,13 +10,10 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
-// doneClient answers every request with an empty end_turn.
 func doneClient() *llmtest.Client {
 	return &llmtest.Client{Events: []common.StreamEvent{{Kind: common.EventTurnDone, StopReason: "end_turn"}}}
 }
 
-// TestModelSwitchDuringTurn_NoRace switches the model (as /model does) while
-// turns run. Run with -race.
 func TestModelSwitchDuringTurn_NoRace(t *testing.T) {
 	client := doneClient()
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
@@ -36,8 +33,6 @@ func TestModelSwitchDuringTurn_NoRace(t *testing.T) {
 	<-done
 }
 
-// TestResumeSwap_UsesCurrentModel resumes a session saved with an old model
-// and checks the next turn sends the current model.
 func TestResumeSwap_UsesCurrentModel(t *testing.T) {
 	client := doneClient()
 	a, _, _ := newTestAgent(t, client, &fakeRecorder{})
@@ -61,8 +56,6 @@ func TestResumeSwap_UsesCurrentModel(t *testing.T) {
 	}
 }
 
-// TestSpawn_ChildUsesActiveModelSettings checks a subagent sends the
-// parent's active model and limits.
 func TestSpawn_ChildUsesActiveModelSettings(t *testing.T) {
 	client := doneClient()
 	a := buildSpawnParent(t, client, t.TempDir())
@@ -79,10 +72,6 @@ func TestSpawn_ChildUsesActiveModelSettings(t *testing.T) {
 	}
 }
 
-// switchOnChildSteer is a frontend that runs switchModel once, when a child
-// is set up and asks for the child steer channel. That is after a spawn has
-// started and before the child sends its first request, like a /model
-// switch while a subagent starts.
 type switchOnChildSteer struct {
 	fakeRecorder
 	switchModel func()
@@ -96,9 +85,6 @@ func (f *switchOnChildSteer) ChildSteerCh() <-chan string {
 	return nil
 }
 
-// TestSpawn_ModelSwitchKeepsPair checks that a model switch while a child
-// starts never sends one model's name to another model's client: the child
-// keeps the client and model it started with.
 func TestSpawn_ModelSwitchKeepsPair(t *testing.T) {
 	for _, resume := range []bool{false, true} {
 		name := "new"
@@ -133,8 +119,6 @@ func TestSpawn_ModelSwitchKeepsPair(t *testing.T) {
 	}
 }
 
-// TestCompact_ModelSwitchKeepsPair compacts while the model switches back and
-// forth, and checks that each client only gets requests for its own model.
 func TestCompact_ModelSwitchKeepsPair(t *testing.T) {
 	summary := []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "summary"},

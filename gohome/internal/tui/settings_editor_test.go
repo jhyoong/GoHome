@@ -12,7 +12,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
-// testObject parses a JSON object for a test, or returns nil for "".
 func testObject(t *testing.T, s string) map[string]json.RawMessage {
 	t.Helper()
 	if s == "" {
@@ -37,7 +36,6 @@ func newTestSettingsEditor(t *testing.T, global, project string) (*SettingsEdito
 	return e, &closed
 }
 
-// editorLines renders e as plain text: no colour and no attributes.
 func editorLines(e *SettingsEditor, width int) []string {
 	lines := e.Render(width)
 	for i, l := range lines {
@@ -46,7 +44,6 @@ func editorLines(e *SettingsEditor, width int) []string {
 	return lines
 }
 
-// editorRow returns the rendered row whose label is label.
 func editorRow(t *testing.T, e *SettingsEditor, label string) string {
 	t.Helper()
 	for _, l := range editorLines(e, 100) {
@@ -59,7 +56,6 @@ func editorRow(t *testing.T, e *SettingsEditor, label string) string {
 	return ""
 }
 
-// footerLines returns the lines after the last separator line.
 func footerLines(lines []string) []string {
 	for i := len(lines) - 1; i >= 0; i-- {
 		if strings.HasPrefix(lines[i], "─") {
@@ -96,7 +92,6 @@ func TestSettingsEditorRestartMarker(t *testing.T) {
 	if row := editorRow(t, e, "contextWarnPct"); strings.Contains(row, "⟳") {
 		t.Errorf("contextWarnPct row has ⟳: %q", row)
 	}
-	// A heading whose fields all need a restart carries ⟳ too.
 	for _, l := range editorLines(e, 100) {
 		if strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(l), "⟳")) == "SHELL" {
 			if !strings.HasSuffix(strings.TrimSpace(l), "⟳") {
@@ -158,7 +153,6 @@ func TestSettingsEditorScrollKeepsSelection(t *testing.T) {
 			t.Fatalf("after %d downs the selected row is not shown:\n%s", i+1, strings.Join(lines, "\n"))
 		}
 	}
-	// Back up again.
 	for range 25 {
 		e.HandleInput(seKey(tea.KeyUp))
 	}
@@ -264,7 +258,6 @@ func TestSettingsEditorExternalFooter(t *testing.T) {
 	}
 }
 
-// The model row markers fit in full at 80 columns.
 func TestModelRowMarkersFit(t *testing.T) {
 	e, _ := newTestSettingsEditor(t, `{"defaultModel":"a","modelConfig":{"a":{"wire":"anthropic","baseURL":"u","modelName":"claude-sonnet-5-5","contextWindow":200000},"b":{"wire":"openai","baseURL":"u","modelName":"qwen3-32b","contextWindow":1}}}`,
 		`{"modelConfig":{"b":{"contextWindow":65536}}}`)

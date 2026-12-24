@@ -7,13 +7,6 @@ import (
 	"strings"
 )
 
-// CheckKeys returns an error for input of the tool name that an approval
-// prompt and the tool could read differently: a top-level key that is a
-// property of the tool only when case is ignored, or a property given twice.
-// A tool decodes into a struct, where encoding/json ignores the case of keys
-// and a later null keeps the earlier value. A prompt looks up the exact key.
-// Keys that match no property are left alone, and so is input that is not an
-// object, which the tool refuses.
 func (r *Registry) CheckKeys(name string, input json.RawMessage) error {
 	t, ok := r.Get(name)
 	if !ok {
@@ -26,7 +19,6 @@ func (r *Registry) CheckKeys(name string, input json.RawMessage) error {
 		return fmt.Errorf("input schema of %s: %w", name, err)
 	}
 
-	// The keys are read one by one, because a map drops a repeated key.
 	dec := json.NewDecoder(bytes.NewReader(input))
 	if start, err := dec.Token(); err != nil || start != json.Delim('{') {
 		return nil
@@ -35,7 +27,7 @@ func (r *Registry) CheckKeys(name string, input json.RawMessage) error {
 	for dec.More() {
 		tok, err := dec.Token()
 		if err != nil {
-			return nil // not valid JSON: the tool refuses it
+			return nil
 		}
 		key, _ := tok.(string)
 		var value json.RawMessage
@@ -43,7 +35,6 @@ func (r *Registry) CheckKeys(name string, input json.RawMessage) error {
 			return nil
 		}
 		for prop := range schema.Properties {
-			// EqualFold folds like encoding/json, also for letters such as ſ.
 			switch {
 			case !strings.EqualFold(key, prop):
 			case key != prop:

@@ -14,7 +14,6 @@ func textMsg(role common.Role, text string) common.Message {
 	return common.Message{Role: role, Content: []common.Block{{Kind: common.BlockText, Text: text}}}
 }
 
-// chat returns text messages that alternate user, assistant, starting with user.
 func chat(texts ...string) []common.Message {
 	msgs := make([]common.Message, len(texts))
 	for i, text := range texts {
@@ -27,7 +26,6 @@ func chat(texts ...string) []common.Message {
 	return msgs
 }
 
-// longRunHistory is enough history for a summary of "summary" to be accepted.
 func longRunHistory() []common.Message {
 	h := compactRunHistory()
 	for i := range h[:len(h)-1] {
@@ -42,12 +40,10 @@ func TestEstimateTokens(t *testing.T) {
 	a.Prompt.Env = ""
 	sess.History = []common.Message{textMsg(common.RoleUser, strings.Repeat("u", 400))}
 
-	// No mark: system prompt and history as bytes / 4.
 	if got := a.estimateTokens(sess); got != 110 {
 		t.Errorf("no mark: got %d, want 110", got)
 	}
 
-	// Mark: the reported size plus bytes / 4 for messages added since.
 	a.markSize(sess, common.Usage{InputTokens: 500, CacheReadTokens: 100, OutputTokens: 50})
 	sess.History = append(sess.History, common.Message{Role: common.RoleTool, Content: []common.Block{
 		{Kind: common.BlockToolResult, ResultText: strings.Repeat("r", 800)},
@@ -56,13 +52,11 @@ func TestEstimateTokens(t *testing.T) {
 		t.Errorf("mark: got %d, want 850", got)
 	}
 
-	// A mark from another session is ignored.
 	a.sizeMark.sessionID = "other"
 	if got := a.estimateTokens(sess); got != (40+400+800)/4 {
 		t.Errorf("other session's mark: got %d, want %d", got, (40+400+800)/4)
 	}
 
-	// A history shorter than the mark (replaced) is estimated in full.
 	a.markSize(sess, common.Usage{InputTokens: 5000})
 	sess.History = sess.History[:1]
 	if got := a.estimateTokens(sess); got != 110 {
@@ -70,9 +64,6 @@ func TestEstimateTokens(t *testing.T) {
 	}
 }
 
-// TestRun_PreTurnCompactsAfterLargeToolResult checks that a large tool result
-// triggers compaction before the next request, even though the last reported
-// usage was small.
 func TestRun_PreTurnCompactsAfterLargeToolResult(t *testing.T) {
 	toolTurn := []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "big", InputJSON: `{}`},
@@ -88,14 +79,13 @@ func TestRun_PreTurnCompactsAfterLargeToolResult(t *testing.T) {
 	}
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{toolTurn, summary, reply}}
 	reg := tools.NewRegistry()
-	reg.Register(&fakeTool{name: "big", content: strings.Repeat("x", 4000)}) // about 1000 tokens
+	reg.Register(&fakeTool{name: "big", content: strings.Repeat("x", 4000)})
 	fe := &fakeRecorder{}
 	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), reg)
 	a.CompactCfg = CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.5}
 	ms := a.State.ModelSettings()
 	ms.ContextWindow = 1000
 	a.State.SetModelSettings(ms)
-	// Long enough to compact, short enough not to trigger before the first turn.
 	sess.History = longRunHistory()
 
 	if err := a.Run(context.Background(), sess); err != nil {
@@ -113,7 +103,6 @@ func TestRun_PreTurnCompactsAfterLargeToolResult(t *testing.T) {
 	if len(kinds) != 2 || kinds[0] != EventCompacting || kinds[1] != EventCompacted {
 		t.Errorf("compaction events = %v, want [compacting compacted]", kinds)
 	}
-	// The mark was reset by the compaction and set again by the last turn.
 	if a.sizeMark.tokens != 200 || a.sizeMark.histLen != len(sess.History) {
 		t.Errorf("sizeMark = %+v, want 200 tokens at history length %d", a.sizeMark, len(sess.History))
 	}

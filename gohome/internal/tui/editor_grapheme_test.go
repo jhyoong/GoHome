@@ -124,7 +124,7 @@ func TestRenderCursorCoversWholeGrapheme(t *testing.T) {
 func TestUpDownLandOnGraphemeBoundary(t *testing.T) {
 	e := NewEditor(7, 24)
 	e.SetValue(strings.Repeat(testFamily, 6))
-	e.Render(7) // wrap width 6: three clusters per row
+	e.Render(7)
 	e.HandleInput(tea.KeyPressMsg{Code: tea.KeyHome})
 	e.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
 	if e.cursorCol != 15 {

@@ -8,8 +8,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// Event variant structs — each maps to a JSONL event type.
-
 type SessionStart struct {
 	ID          string    `json:"id"`
 	ParentID    string    `json:"parentId"`
@@ -19,24 +17,15 @@ type SessionStart struct {
 	Depth       int       `json:"depth"`
 	StartedAt   time.Time `json:"startedAt"`
 
-	// ParentToolUseID is the parent's subagent tool_use ID (children only).
 	ParentToolUseID string `json:"parentToolUseId,omitempty"`
 
-	// SystemPrompt is the identity override of a child session, so a resume
-	// can reuse it. It replaces only the identity section. Empty when the
-	// parent identity is used.
 	SystemPrompt string `json:"systemPrompt,omitempty"`
 }
 
-// SubagentResumed is written to a child's file each time a later subagent
-// call resumes it. ParentToolUseID is that call's tool_use ID.
 type SubagentResumed struct {
 	ParentToolUseID string `json:"parentToolUseId"`
 }
 
-// ModelChange records that the session continues with another model, for
-// example after a resume with a different model config. It overrides the
-// model in SessionStart when the session is loaded.
 type ModelChange struct {
 	Model       string `json:"model"`
 	ModelConfig string `json:"modelConfig"`
@@ -53,14 +42,11 @@ type AssistantMessage struct {
 }
 
 type ToolResult struct {
-	ToolUseID string `json:"toolUseId"`
-	Content   string `json:"content"`
-	IsError   bool   `json:"isError"`
-	// Dir is the shell folder after the call, set when it is not the
-	// project folder. Load restores the folder from the last result.
-	Dir string `json:"dir,omitempty"`
-	// Images are the image copies the result carries (a read of an image).
-	Images []common.ImageRef `json:"images,omitempty"`
+	ToolUseID string            `json:"toolUseId"`
+	Content   string            `json:"content"`
+	IsError   bool              `json:"isError"`
+	Dir       string            `json:"dir,omitempty"`
+	Images    []common.ImageRef `json:"images,omitempty"`
 }
 
 type Approval struct {
@@ -70,9 +56,6 @@ type Approval struct {
 	SteerMessage string `json:"steerMessage,omitempty"`
 }
 
-// Parked records that a run stopped at a tool call that waits for the
-// user's approval. ChildID is set when the call is a subagent call whose
-// child parked.
 type Parked struct {
 	ToolUseID string `json:"toolUseId"`
 	ChildID   string `json:"childId,omitempty"`
@@ -81,8 +64,7 @@ type Parked struct {
 type SubagentSpawn struct {
 	ChildID string `json:"childId"`
 	Task    string `json:"task"`
-	// Resumed marks a spawn that resumes an existing child.
-	Resumed bool `json:"resumed,omitempty"`
+	Resumed bool   `json:"resumed,omitempty"`
 }
 
 type SubagentDone struct {
@@ -107,8 +89,6 @@ type Compaction struct {
 	History      []common.Message `json:"history,omitempty"`
 }
 
-// EncodeEvent serialises ev as a flat single-line JSON object with "type" and "ts" fields.
-// Returns an error for unknown event types.
 func EncodeEvent(ev any) ([]byte, error) {
 	var typeName string
 	switch ev.(type) {

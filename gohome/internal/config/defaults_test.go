@@ -58,7 +58,7 @@ func TestWithDefaults_DoesNotChangeCaller(t *testing.T) {
 func TestWithDefaults_RenderThrottle(t *testing.T) {
 	for _, c := range []struct{ in, want int }{
 		{0, DefaultRenderThrottleMs},
-		{-1, -1}, // off
+		{-1, -1},
 		{50, 50},
 	} {
 		if got := (Settings{RenderThrottleMs: c.in}).WithDefaults().RenderThrottleMs; got != c.want {
@@ -75,10 +75,10 @@ func TestWithDefaults_ContextThresholds(t *testing.T) {
 		{0, 0, DefaultContextWarnPct, DefaultContextCritPct},
 		{0.5, 0, 0.5, DefaultContextCritPct},
 		{0, 0.9, DefaultContextWarnPct, 0.9},
-		{0.9, 0.5, DefaultContextWarnPct, DefaultContextCritPct},   // warn >= crit
-		{0.97, 0, DefaultContextWarnPct, DefaultContextCritPct},    // warn >= default crit
-		{0.5, 1.5, DefaultContextWarnPct, DefaultContextCritPct},   // crit above 1
-		{-0.1, -0.2, DefaultContextWarnPct, DefaultContextCritPct}, // negative
+		{0.9, 0.5, DefaultContextWarnPct, DefaultContextCritPct},
+		{0.97, 0, DefaultContextWarnPct, DefaultContextCritPct},
+		{0.5, 1.5, DefaultContextWarnPct, DefaultContextCritPct},
+		{-0.1, -0.2, DefaultContextWarnPct, DefaultContextCritPct},
 	}
 	for _, c := range cases {
 		got := Settings{ContextWarnPct: c.warn, ContextCritPct: c.crit}.WithDefaults()

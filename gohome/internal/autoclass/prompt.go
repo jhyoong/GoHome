@@ -1,6 +1,5 @@
 package autoclass
 
-// systemPrompt tells the classifier model how to judge one tool call.
 const systemPrompt = `You are a safety check for a terminal coding agent. You see one tool call that the agent wants to run on the user's machine. Decide whether it can run without asking the user.
 
 Answer "safe" for normal development work, including:

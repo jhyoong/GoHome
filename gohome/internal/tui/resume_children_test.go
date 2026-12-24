@@ -10,7 +10,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
-// resumedParentHistory is a parent history with two sequential subagent calls.
 func resumedParentHistory() []common.Message {
 	subagentTurn := func(id, task string) []common.Message {
 		return []common.Message{
@@ -30,7 +29,6 @@ func resumedParentHistory() []common.Message {
 	return h
 }
 
-// resumedParent is a loaded parent session with resumedParentHistory.
 func resumedParent(id string) *session.Session {
 	p := session.NewSession(id, "/tmp", "m", "e")
 	p.History = resumedParentHistory()
@@ -54,8 +52,6 @@ func resumedChildren() []*session.Session {
 	return []*session.Session{resumedChild("p1-sub-1", "tu1", "first"), resumedChild("p1-sub-2", "tu2", "second")}
 }
 
-// assertResumedChildren checks that both children have read-only views
-// linked, in order, to the parent's subagent tool entries.
 func assertResumedChildren(t *testing.T, m *Model, parentID string) {
 	t.Helper()
 	ps := m.sessions[parentID]
@@ -79,7 +75,6 @@ func assertResumedChildren(t *testing.T, m *Model, parentID string) {
 		if sv.Depth != 1 || !sv.Completed || sv.InFlight {
 			t.Errorf("child %q: Depth=%d Completed=%v InFlight=%v, want 1/true/false", id, sv.Depth, sv.Completed, sv.InFlight)
 		}
-		// Notice, task, answer, returned.
 		if len(sv.Timeline) != 4 {
 			t.Errorf("child %q timeline len = %d, want 4", id, len(sv.Timeline))
 		}
@@ -106,7 +101,6 @@ func TestLoadResumedSession_ChildIsReadOnly(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	m.LoadResumedSession("p1", resumedParentHistory(), resumedChildren())
 
-	// Focus the first child and try to send a message.
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 	before := len(m.sessions["p1-sub-1"].Timeline)
 	if m.focused != "p1-sub-1" {
@@ -140,7 +134,7 @@ func TestSlashResumeLoadsChildren(t *testing.T) {
 
 	typeRunes(m, "/resume")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter}) // select the only session
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	if m.focused != "p1" {
 		t.Fatalf("focused = %q, want p1", m.focused)
@@ -148,7 +142,6 @@ func TestSlashResumeLoadsChildren(t *testing.T) {
 	assertResumedChildren(t, m, "p1")
 }
 
-// subagentTurn is one subagent tool call and its result in a parent history.
 func subagentTurn(id, task, result string, isErr bool) []common.Message {
 	return []common.Message{
 		{Role: common.RoleAssistant, Content: []common.Block{
@@ -160,7 +153,6 @@ func subagentTurn(id, task, result string, isErr bool) []common.Message {
 	}
 }
 
-// subagentLinks returns ChildSessionID for each subagent entry, keyed by ToolUseID.
 func subagentLinks(m *Model, parentID string) map[string]string {
 	links := map[string]string{}
 	for _, e := range m.sessions[parentID].Timeline {
@@ -195,7 +187,6 @@ func TestLoadResumedSession_DeniedEntryNotLinked(t *testing.T) {
 func TestLoadResumedSession_CompactedParent(t *testing.T) {
 	m := New(nil, "p1")
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	// Compaction removed the entries for the first two subagent calls.
 	h := []common.Message{
 		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "summary of earlier work"}}},
 	}
@@ -218,9 +209,6 @@ func TestLoadResumedSession_CompactedParent(t *testing.T) {
 	}
 }
 
-// TestLoadResumedSession_LinksByToolUseID checks that children whose
-// session_start records the parent's tool_use ID link to that entry, even
-// when two subagents share the same task text.
 func TestLoadResumedSession_LinksByToolUseID(t *testing.T) {
 	m := New(nil, "p1")
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
@@ -286,8 +274,6 @@ func TestLoadResumedSessionCopiesUsage(t *testing.T) {
 	}
 }
 
-// TestLoadResumedChildViewEntries checks that a loaded child view starts
-// with its session ID and ends with what its last call returned.
 func TestLoadResumedChildViewEntries(t *testing.T) {
 	m := New(nil, "p1")
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
@@ -390,8 +376,6 @@ func assertOnlyMain(t *testing.T, m *Model, id string) {
 	_ = m.View().Content
 }
 
-// TestResumedChildLineShowsElapsed checks that a resumed child's subagent
-// line shows the time from its first start to its last end.
 func TestResumedChildLineShowsElapsed(t *testing.T) {
 	m := sizedModel(120, 24)
 	children := resumedChildren()
@@ -419,8 +403,6 @@ func TestResumedChildLineShowsElapsed(t *testing.T) {
 	}
 }
 
-// TestResumedChildEndBeforeStart checks that an end time saved in whole
-// seconds, before the exact start, gives no negative elapsed time.
 func TestResumedChildEndBeforeStart(t *testing.T) {
 	m := New(nil, "")
 	children := resumedChildren()
@@ -433,8 +415,6 @@ func TestResumedChildEndBeforeStart(t *testing.T) {
 	}
 }
 
-// TestSlashResumeRestoresMainUsage checks that /resume shows the loaded
-// session's last usage and token total in the main view.
 func TestSlashResumeRestoresMainUsage(t *testing.T) {
 	m := sizedModel(80, 24)
 	usage := common.Usage{InputTokens: 1200, OutputTokens: 300}
@@ -463,8 +443,6 @@ func TestSlashResumeRestoresMainUsage(t *testing.T) {
 	}
 }
 
-// The parent went on without its parked subagent, so the open call of the
-// subagent will not run: it is not shown as running (follow-up 86).
 func TestLoadResumedSession_AbandonedParkedChild(t *testing.T) {
 	load := func(h []common.Message) *TimelineEntry {
 		m := sizedModel(80, 24)
@@ -486,7 +464,6 @@ func TestLoadResumedSession_AbandonedParkedChild(t *testing.T) {
 	if e := load(resumedParentHistory()); e.Status != "error" || e.ToolResult != abandonedCallMsg {
 		t.Errorf("status %q, result %q; want a call that did not run", e.Status, e.ToolResult)
 	}
-	// While the parent still waits at its subagent call, the call stays open.
 	if e := load(resumedParentHistory()[:2]); e.Status != "pending" {
 		t.Errorf("status %q, want pending", e.Status)
 	}

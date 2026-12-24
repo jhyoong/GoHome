@@ -14,8 +14,6 @@ func pathInput(p string) json.RawMessage {
 	return b
 }
 
-// configDirs makes a project and home dir, each with a .gohome dir, and
-// chdirs into the project. It returns the project and home roots.
 func configDirs(t *testing.T) (proj, home string) {
 	t.Helper()
 	proj = t.TempDir()
@@ -155,8 +153,6 @@ func TestCheckConfigWritePrompts(t *testing.T) {
 
 func TestIsConfigWriteCaseSensitiveOnLinux(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		// On a case-insensitive file system ".GOHOME" really is the config
-		// dir, and path resolution may return its on-disk name.
 		t.Skip("case-sensitive file systems only")
 	}
 	proj, home := configDirs(t)

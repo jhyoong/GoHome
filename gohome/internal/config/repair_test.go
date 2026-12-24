@@ -79,7 +79,6 @@ func TestReadWriteObjectRoundTrip(t *testing.T) {
 	}
 }
 
-// loads is the ok func used by the carry-over tests.
 func loads(m map[string]json.RawMessage) error {
 	_, err := LoadGlobalObject(m, "")
 	return err

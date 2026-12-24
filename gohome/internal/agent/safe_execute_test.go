@@ -10,9 +10,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// TestRun_PanicTool verifies that a panicking tool does NOT crash Run: it
-// produces an IsError tool result containing "tool panicked", and the loop
-// continues to the next turn (which ends normally).
 func TestRun_PanicTool(t *testing.T) {
 	turn1 := []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc-panic", ToolName: "panicktool", InputJSON: `{}`},
@@ -30,12 +27,10 @@ func TestRun_PanicTool(t *testing.T) {
 	g := compileYoloGuard(t)
 	a, sess := newTestAgentWithGuard(t, client, fe, g, reg)
 
-	// Run must not panic and must return nil.
 	if err := a.Run(context.Background(), sess); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 
-	// Find the RoleTool message and check IsError + content.
 	var foundPanicResult bool
 	for _, msg := range sess.History {
 		if msg.Role == common.RoleTool {
@@ -50,7 +45,6 @@ func TestRun_PanicTool(t *testing.T) {
 		t.Errorf("expected an IsError block containing 'tool panicked' in history")
 	}
 
-	// Frontend should also have received the EventToolResult with IsError.
 	var sawErrResult bool
 	for _, ev := range fe.events {
 		if ev.Kind == EventToolResult && ev.Result != nil && ev.Result.IsError &&

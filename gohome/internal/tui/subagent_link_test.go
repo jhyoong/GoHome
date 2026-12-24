@@ -8,8 +8,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 )
 
-// startThreeSubagentCalls submits a message on the main session and adds
-// three pending subagent tool entries t1, t2, t3 from one assistant message.
 func startThreeSubagentCalls(t *testing.T) *Model {
 	t.Helper()
 	m := sizedModel(80, 24)
@@ -24,7 +22,6 @@ func startThreeSubagentCalls(t *testing.T) *Model {
 	return m
 }
 
-// startChild sends EventSessionStarted for childID, linked to toolUseID.
 func startChild(m *Model, childID, toolUseID string) {
 	m.Update(AgentEventMsg{SessionID: childID, Ev: agent.Event{
 		Kind: agent.EventSessionStarted, SessionID: childID,
@@ -32,7 +29,6 @@ func startChild(m *Model, childID, toolUseID string) {
 	}})
 }
 
-// childOf returns the ChildSessionID of the main tool entry toolUseID.
 func childOf(t *testing.T, m *Model, toolUseID string) string {
 	t.Helper()
 	for _, e := range m.sessions["main"].Timeline {
@@ -44,8 +40,6 @@ func childOf(t *testing.T, m *Model, toolUseID string) string {
 	return ""
 }
 
-// TestSubagentLinkByToolUseID checks that each child links to the subagent
-// entry whose tool_use ID started it, not to the last unlinked entry.
 func TestSubagentLinkByToolUseID(t *testing.T) {
 	m := startThreeSubagentCalls(t)
 	startChild(m, "main-sub-1", "t1")
@@ -67,8 +61,6 @@ func TestSubagentLinkByToolUseID(t *testing.T) {
 	}
 }
 
-// TestSubagentTailUnderOwnEntry checks that a child's tool calls show in
-// the tail of its own subagent entry only, and add no main timeline entries.
 func TestSubagentTailUnderOwnEntry(t *testing.T) {
 	m := startThreeSubagentCalls(t)
 	startChild(m, "main-sub-1", "t1")
@@ -111,8 +103,6 @@ func TestChildViewStartsWithTask(t *testing.T) {
 	}
 }
 
-// TestChildViewTaskSanitized checks that control sequences in the task do
-// not reach the child view.
 func TestChildViewTaskSanitized(t *testing.T) {
 	m := startThreeSubagentCalls(t)
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
@@ -126,8 +116,6 @@ func TestChildViewTaskSanitized(t *testing.T) {
 	}
 }
 
-// TestChildViewLiveResumeAddsTask checks that resuming an existing child
-// (resume_id) appends only the new task.
 func TestChildViewLiveResumeAddsTask(t *testing.T) {
 	m := startThreeSubagentCalls(t)
 	startChild(m, "main-sub-1", "t1")

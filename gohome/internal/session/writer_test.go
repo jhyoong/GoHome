@@ -18,7 +18,6 @@ import (
 )
 
 func TestWriter(t *testing.T) {
-	// A nested folder that does not exist yet: OpenWriter creates it.
 	path := filepath.Join(t.TempDir(), "nested", "deep", "test.jsonl")
 
 	w, err := OpenWriter(path)
@@ -33,7 +32,6 @@ func TestWriter(t *testing.T) {
 	if err := w.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	// A second Close must not panic and must return nil.
 	if err := w.Close(); err != nil {
 		t.Errorf("second Close: got %v, want nil", err)
 	}
@@ -102,7 +100,6 @@ func TestOpenWriter_OwnerOnlyPerms(t *testing.T) {
 	}
 }
 
-// failWriter fails every write and records what it was given.
 type failWriter struct {
 	mu    sync.Mutex
 	calls [][]byte
@@ -115,9 +112,6 @@ func (f *failWriter) Write(p []byte) (int, error) {
 	return 0, errors.New("disk full")
 }
 
-// A failing disk is reported by Err, and each event is written in one call
-// that includes the newline, so a failed line write is not followed by a
-// lone newline.
 func TestWriterWriteFailure(t *testing.T) {
 	w, err := OpenWriter(filepath.Join(t.TempDir(), "test.jsonl"))
 	if err != nil {
@@ -126,7 +120,6 @@ func TestWriterWriteFailure(t *testing.T) {
 	if w.Err() != nil {
 		t.Fatalf("Err before failure = %v, want nil", w.Err())
 	}
-	// Set before the first Emit, so the write goroutine sees it.
 	fw := &failWriter{}
 	w.out = fw
 	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "a"}}})
@@ -147,8 +140,6 @@ func TestWriterWriteFailure(t *testing.T) {
 	}
 }
 
-// A dropped late event does not panic and is logged at Warn level, so it is
-// visible without debug logging.
 func TestWriterEmitAfterCloseWarns(t *testing.T) {
 	var buf bytes.Buffer
 	prev := slog.Default()
@@ -168,14 +159,10 @@ func TestWriterEmitAfterCloseWarns(t *testing.T) {
 	}
 }
 
-// textMessage is a user message holding text.
 func textMessage(text string) UserMessage {
 	return UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: text}}}
 }
 
-// Len and Truncate stay in order with the writes around them: Len counts
-// every earlier event, Truncate removes only what came after the length, and
-// a later event is appended at the new end.
 func TestWriterLenAndTruncate(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "s.jsonl")
 	w, err := OpenWriter(path)
@@ -223,11 +210,9 @@ func TestWriterLenAfterClose(t *testing.T) {
 	if n := w.Len(); n != -1 {
 		t.Errorf("Len after Close = %d, want -1", n)
 	}
-	w.Truncate(0) // must not panic
+	w.Truncate(0)
 }
 
-// Two gohome processes can have the same session open. Truncate must not
-// delete lines the other one wrote.
 func TestWriterTruncateKeepsOtherWritersLines(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "s.jsonl")
 	open := func() *Writer {
@@ -241,7 +226,7 @@ func TestWriterTruncateKeepsOtherWritersLines(t *testing.T) {
 	w, other := open(), open()
 	n := w.Len()
 	w.Emit(textMessage("mine"))
-	w.Len() // written before the other line
+	w.Len()
 	other.Emit(textMessage("theirs"))
 	other.Len()
 

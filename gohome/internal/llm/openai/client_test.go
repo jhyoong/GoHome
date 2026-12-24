@@ -24,7 +24,6 @@ func serveFixture(t *testing.T, fixture string) *httptest.Server {
 			http.Error(w, "not found", http.StatusNotFound)
 			return
 		}
-		// Verify Bearer auth header.
 		auth := r.Header.Get("Authorization")
 		if auth != "Bearer test-key" {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -77,8 +76,6 @@ func TestClientStream_TextFixture(t *testing.T) {
 		}
 	}
 
-	// The fixture has 3 non-empty text deltas: "Hello", ", world", "!"
-	// (the first chunk has content="" and should be skipped)
 	expected := []string{"Hello", ", world", "!"}
 	if len(textDeltas) != len(expected) {
 		t.Errorf("expected %d text deltas, got %d: %v", len(expected), len(textDeltas), textDeltas)
@@ -106,8 +103,6 @@ func TestClientStream_TextFixture(t *testing.T) {
 	}
 }
 
-// requestBody sends one request with the given thinking mode through a client
-// built from mc and returns the decoded JSON body the server saw.
 func requestBody(t *testing.T, mc config.ModelConfig, mode common.ThinkingMode) map[string]json.RawMessage {
 	t.Helper()
 	var raw []byte

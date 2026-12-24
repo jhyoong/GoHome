@@ -27,7 +27,7 @@ func TestCheckArgs(t *testing.T) {
 
 func TestEnterDir(t *testing.T) {
 	dir := t.TempDir()
-	t.Chdir(t.TempDir()) // restores the folder after the test
+	t.Chdir(t.TempDir())
 	if err := enterDir(dir); err != nil {
 		t.Fatalf("enterDir: %v", err)
 	}
@@ -47,8 +47,6 @@ func TestEnterDir(t *testing.T) {
 	}
 }
 
-// TestEnterDir_KeepsSymlinkPath checks that --cwd gives the same working
-// folder as a shell's cd, so sessions are keyed under the same folder.
 func TestEnterDir_KeepsSymlinkPath(t *testing.T) {
 	root := t.TempDir()
 	real := filepath.Join(root, "real")
@@ -60,7 +58,7 @@ func TestEnterDir_KeepsSymlinkPath(t *testing.T) {
 		t.Skipf("cannot make a symlink: %v", err)
 	}
 	t.Chdir(link)
-	want, _ := os.Getwd() // what "cd link && gohome" sees
+	want, _ := os.Getwd()
 
 	t.Chdir(root)
 	if err := enterDir(link); err != nil {
@@ -70,7 +68,7 @@ func TestEnterDir_KeepsSymlinkPath(t *testing.T) {
 		t.Errorf("cwd = %s, want %s", got, want)
 	}
 	t.Chdir(root)
-	if err := enterDir("link"); err != nil { // a relative path
+	if err := enterDir("link"); err != nil {
 		t.Fatalf("enterDir relative: %v", err)
 	}
 	if got, _ := os.Getwd(); got != want {
@@ -79,7 +77,6 @@ func TestEnterDir_KeepsSymlinkPath(t *testing.T) {
 }
 
 func TestInitLogging_FailureWarnsOnceUnlessSilent(t *testing.T) {
-	// A file where the home folder should be makes setupLogging fail.
 	blocker := filepath.Join(t.TempDir(), "blocker")
 	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -99,7 +96,6 @@ func TestInitLogging_FailureWarnsOnceUnlessSilent(t *testing.T) {
 	}
 }
 
-// writeTestSessions writes two top-level sessions and a child for cwd.
 func writeTestSessions(t *testing.T, home, cwd string) {
 	t.Helper()
 	now := time.Now().UTC()
@@ -108,8 +104,6 @@ func writeTestSessions(t *testing.T, home, cwd string) {
 	writeSession(t, home, cwd, session.SessionStart{ID: "old1-sub-1", ParentID: "old1", CWD: cwd, Depth: 1, StartedAt: now}, "child")
 }
 
-// closeStartupSession closes the writer of a and frees its lock when the test
-// ends.
 func closeStartupSession(t *testing.T, a *app) {
 	t.Helper()
 	t.Cleanup(func() {
@@ -213,8 +207,6 @@ func TestOpenSession_ResumeLineHiddenUnderSilent(t *testing.T) {
 	}
 }
 
-// TestVersionNeedsNoHome runs the real main with no HOME: --version must
-// still work.
 func TestVersionNeedsNoHome(t *testing.T) {
 	if os.Getenv("GOHOME_TEST_RUN_MAIN") == "1" {
 		os.Args = []string{"gohome", "--version"}
@@ -222,7 +214,7 @@ func TestVersionNeedsNoHome(t *testing.T) {
 		return
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestVersionNeedsNoHome$")
-	cmd.Env = []string{"GOHOME_TEST_RUN_MAIN=1"} // no HOME, no USERPROFILE
+	cmd.Env = []string{"GOHOME_TEST_RUN_MAIN=1"}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("--version failed: %v\n%s", err, out)
@@ -232,7 +224,6 @@ func TestVersionNeedsNoHome(t *testing.T) {
 	}
 }
 
-// writeGlobalSettings writes body as the global settings file under userHome.
 func writeGlobalSettings(t *testing.T, userHome, body string) {
 	t.Helper()
 	global := config.DefaultGlobalPath(userHome)
@@ -244,8 +235,6 @@ func writeGlobalSettings(t *testing.T, userHome, body string) {
 	}
 }
 
-// TestRunTUI_ClassifierFailureEndsSession checks that a startup error in the
-// TUI path still ends the session and removes its blank file.
 func TestRunTUI_ClassifierFailureEndsSession(t *testing.T) {
 	t.Setenv("GOHOME_TEST_UNSET_KEY", "")
 	userHome, cwd := t.TempDir(), t.TempDir()

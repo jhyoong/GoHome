@@ -28,16 +28,11 @@ const (
 
 var mdParser = goldmark.New(goldmark.WithExtensions(extension.Table)).Parser()
 
-// RenderMarkdown parses markdown source and returns terminal-ready lines
-// styled with ANSI escape sequences, wrapped to fit within width columns.
 func RenderMarkdown(source string, width int) []string {
 	if strings.TrimSpace(source) == "" {
 		return nil
 	}
 
-	// Expand tabs first: a raw tab reaching the terminal skips cells without
-	// clearing them. CommonMark also reads tabs as stops of 4, so the parse
-	// does not change.
 	src := []byte(expandTabs(source))
 	reader := text.NewReader(src)
 	doc := mdParser.Parse(reader)
@@ -45,14 +40,12 @@ func RenderMarkdown(source string, width int) []string {
 	var lines []string
 	renderNode(doc, src, width, false, false, &lines)
 
-	// Strip trailing blank lines to avoid double-spacing between timeline entries.
 	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
 		lines = lines[:len(lines)-1]
 	}
 	return lines
 }
 
-// renderNode walks an AST node and appends rendered lines to out.
 func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]string) {
 	switch n := node.(type) {
 
@@ -66,7 +59,6 @@ func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]
 			prefix = strings.Repeat("#", n.Level) + " "
 		}
 		text := extractInline(n, src, bold, italic)
-		// Inline styles end with a reset; turn the heading style back on.
 		text = reapplyAfterReset(text, style)
 		*out = append(*out, WrapText(style+prefix+text+ansiReset, width)...)
 		*out = append(*out, "")
@@ -80,8 +72,6 @@ func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]
 	case *ast.FencedCodeBlock:
 		lang := string(n.Language(src))
 		code := blockText(n, src)
-		// A block without its closing fence is still streaming; caching it
-		// would fill the cache with one entry per token.
 		var highlighted string
 		if fenceClosed(n, src) {
 			highlighted = highlightCode(code, lang)
@@ -98,7 +88,6 @@ func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]
 		*out = append(*out, "")
 
 	case *ast.HTMLBlock:
-		// Shown as plain text.
 		html := blockText(n, src)
 		if n.HasClosure() {
 			html += string(n.ClosureLine.Value(src))
@@ -129,16 +118,12 @@ func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]
 	}
 }
 
-// renderChildren iterates over child nodes and renders each.
 func renderChildren(node ast.Node, src []byte, width int, bold, italic bool, out *[]string) {
 	for child := node.FirstChild(); child != nil; child = child.NextSibling() {
 		renderNode(child, src, width, bold, italic, out)
 	}
 }
 
-// renderList handles ordered and unordered lists with correct bullet/number prefixes.
-// Nested content is rendered at the item's inner width and indented by the
-// item's prefix width, so each nesting level adds one indent step.
 func renderList(list *ast.List, src []byte, width int, bold, italic bool, out *[]string) {
 	itemNum := list.Start
 	for child := list.FirstChild(); child != nil; child = child.NextSibling() {
@@ -189,7 +174,6 @@ func renderList(list *ast.List, src []byte, width int, bold, italic bool, out *[
 	*out = append(*out, "")
 }
 
-// renderTable handles GFM table nodes, rendering them with box-drawing borders.
 func renderTable(node ast.Node, src []byte, width int, bold, italic bool, out *[]string) {
 	var rows [][]string
 	headerCount := 0
@@ -210,7 +194,6 @@ func renderTable(node ast.Node, src []byte, width int, bold, italic bool, out *[
 		return
 	}
 
-	// Determine number of columns and measure widths.
 	numCols := 0
 	for _, row := range rows {
 		if len(row) > numCols {
@@ -239,7 +222,6 @@ func renderTable(node ast.Node, src []byte, width int, bold, italic bool, out *[
 
 	*out = append(*out, topBorder)
 	for i, row := range rows {
-		// Wrap each cell that is wider than its column.
 		cellLines := make([][]string, numCols)
 		height := 1
 		for c := 0; c < numCols; c++ {
@@ -277,12 +259,7 @@ func renderTable(node ast.Node, src []byte, width int, bold, italic bool, out *[
 	*out = append(*out, "")
 }
 
-// fitColumns shrinks the widest columns, one column at a time, until the
-// table (cell padding and borders included) fits within width. Columns never
-// shrink below one column.
 func fitColumns(colWidths []int, width int) {
-	// Each column has one space of padding on both sides plus one border,
-	// and the table has one extra border on the right.
 	avail := width - 3*len(colWidths) - 1
 	total := 0
 	for _, w := range colWidths {
@@ -303,8 +280,6 @@ func fitColumns(colWidths []int, width int) {
 	}
 }
 
-// fenceClosed reports whether a fenced code block has its closing fence in
-// src. A block without one is still being streamed.
 func fenceClosed(n *ast.FencedCodeBlock, src []byte) bool {
 	lines := n.Lines()
 	if lines.Len() == 0 {
@@ -312,19 +287,16 @@ func fenceClosed(n *ast.FencedCodeBlock, src []byte) bool {
 	}
 	rest := src[lines.At(lines.Len()-1).Stop:]
 	line, _, _ := bytes.Cut(rest, []byte("\n"))
-	// Strip list indentation and blockquote markers before the fence.
 	fence := strings.TrimSpace(strings.TrimLeft(string(line), " \t>"))
 	return len(fence) >= 3 && (strings.Trim(fence, "`") == "" || strings.Trim(fence, "~") == "")
 }
 
-// extractInline renders inline content of a node to a string with ANSI styling.
 func extractInline(node ast.Node, src []byte, bold, italic bool) string {
 	var buf strings.Builder
 	extractInlineAppend(node, src, bold, italic, &buf)
 	return buf.String()
 }
 
-// extractInlineAppend recursively walks inline nodes and writes styled text to buf.
 func extractInlineAppend(node ast.Node, src []byte, bold, italic bool, buf *strings.Builder) {
 	for child := node.FirstChild(); child != nil; child = child.NextSibling() {
 		switch n := child.(type) {
@@ -374,7 +346,6 @@ func extractInlineAppend(node ast.Node, src []byte, bold, italic bool, buf *stri
 			buf.WriteString("\x1b]8;;\x1b\\")
 
 		case *ast.RawHTML:
-			// Shown as plain text, e.g. Vec<String>.
 			for i := 0; i < n.Segments.Len(); i++ {
 				seg := n.Segments.At(i)
 				raw := strings.ReplaceAll(string(seg.Value(src)), "\n", " ")
@@ -390,7 +361,6 @@ func extractInlineAppend(node ast.Node, src []byte, bold, italic bool, buf *stri
 	}
 }
 
-// applyInlineStyle writes text to buf with active bold/italic ANSI codes.
 func applyInlineStyle(text string, bold, italic bool, buf *strings.Builder) {
 	if bold {
 		buf.WriteString(ansiBold)
@@ -404,8 +374,6 @@ func applyInlineStyle(text string, bold, italic bool, buf *strings.Builder) {
 	}
 }
 
-// highlightCacheMax bounds the number of cached highlighted code blocks.
-// When full, the oldest entry is evicted.
 const highlightCacheMax = 256
 
 var (
@@ -414,12 +382,9 @@ var (
 
 	highlightMu    sync.Mutex
 	highlightCache = make(map[string]string)
-	highlightKeys  []string // insertion order, oldest first
+	highlightKeys  []string
 )
 
-// highlightCode applies chroma syntax highlighting to code, returning ANSI output.
-// Falls back to plain code if highlighting fails. Results are cached by
-// (lang, code) so unchanged blocks are not re-highlighted on every render.
 func highlightCode(code, lang string) string {
 	key := lang + "\x00" + code
 	highlightMu.Lock()
@@ -467,14 +432,8 @@ func highlightUncached(code, lang string) string {
 	return buf.String()
 }
 
-// maxEmptyTokens is how many empty tokens in a row a lexer may give before
-// highlighting gives up. A lexer rule that can match nothing (chroma's
-// JSONata name rule at "|") gives empty tokens forever without moving on.
 const maxEmptyTokens = 100
 
-// stuckGuard wraps a lexer and drops the empty tokens it gives. After more
-// than maxEmptyTokens of them in a row, the token stream ends and *stuck is
-// set, so the caller can show plain text.
 type stuckGuard struct {
 	chroma.Lexer
 	stuck *bool
@@ -501,7 +460,6 @@ func (g stuckGuard) Tokenise(opts *chroma.TokeniseOptions, text string) (chroma.
 	}, nil
 }
 
-// blockText joins the source lines of a block node.
 func blockText(n ast.Node, src []byte) string {
 	var b strings.Builder
 	lines := n.Lines()

@@ -1,5 +1,3 @@
-// Package vision asks a model endpoint whether the configured model
-// supports image input. The answer is only used for a warning.
 package vision
 
 import (
@@ -19,11 +17,8 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/anthropic"
 )
 
-// requestTimeout bounds each check request. A variable so tests can shorten it.
 var requestTimeout = 5 * time.Second
 
-// answer holds the fields of every response shape the checks understand:
-// LiteLLM /model/info, oMLX /v1/models, llama.cpp /props and Ollama /api/show.
 type answer struct {
 	Data []struct {
 		ModelName string `json:"model_name"`
@@ -54,8 +49,6 @@ func (a answer) supportsVision(model string) bool {
 	return false
 }
 
-// maxBody caps how much of an answer is read. LiteLLM's /model/info lists
-// every model and can pass 1 MiB.
 const maxBody = 8 << 20
 
 type candidate struct {
@@ -63,9 +56,6 @@ type candidate struct {
 	body        []byte
 }
 
-// Detect reports whether the endpoint says the model supports vision. It
-// tries known server APIs in turn and stops at the first positive answer.
-// Errors are logged at debug level and count as "not detected".
 func Detect(ctx context.Context, hc *http.Client, mc config.ModelConfig, apiKey string) bool {
 	for _, c := range candidates(mc) {
 		if ctx.Err() != nil {
@@ -91,8 +81,6 @@ func candidates(mc config.ModelConfig) []candidate {
 	}
 	models := base + "/models"
 	if mc.Wire == config.WireAnthropic {
-		// The Anthropic client adds /v1 itself, but a base URL may already
-		// end in it.
 		models = strings.TrimSuffix(base, "/v1") + "/v1/models"
 	}
 	showBody, _ := json.Marshal(map[string]string{"model": mc.ModelName})

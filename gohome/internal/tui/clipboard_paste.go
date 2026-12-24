@@ -11,22 +11,15 @@ import (
 	clip "github.com/jhyoong/GoHome/gohome/internal/clipboard"
 )
 
-// clipboardReadTimeout is the time limit for one clipboard read.
 const clipboardReadTimeout = 5 * time.Second
 
-// clipboardPasteMsg is the result of a clipboard read. paths holds the files
-// to insert in the editor; err is set when nothing could be read.
 type clipboardPasteMsg struct {
 	paths []string
 	err   error
 }
 
-// SetClipboardDir sets the folder where pasted images are saved.
 func (m *Model) SetClipboardDir(dir string) { m.clipboardDir = dir }
 
-// startClipboardPaste returns a command that reads the clipboard. It returns
-// nil while an earlier read is still running. The read runs in the command, so
-// Update never waits for it.
 func (m *Model) startClipboardPaste() tea.Cmd {
 	if m.clipboardBusy || m.readClipboard == nil {
 		return nil
@@ -51,8 +44,6 @@ func (m *Model) startClipboardPaste() tea.Cmd {
 	}
 }
 
-// handleClipboardPaste inserts the pasted paths in the editor, or sets a
-// status message when the read failed.
 func (m *Model) handleClipboardPaste(msg clipboardPasteMsg) {
 	m.clipboardBusy = false
 	switch {
@@ -69,8 +60,6 @@ func (m *Model) handleClipboardPaste(msg clipboardPasteMsg) {
 	}
 }
 
-// formatPastePaths shortens each path with home, quotes a path that holds a
-// space or tab, and joins the paths with single spaces.
 func formatPastePaths(paths []string, home string) string {
 	out := make([]string, len(paths))
 	for i, p := range paths {

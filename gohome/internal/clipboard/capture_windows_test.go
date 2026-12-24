@@ -12,8 +12,6 @@ import (
 
 var captureName = flag.String("capture", "", "save the clipboard image formats as testdata/<name>.dib, .dibv5 and .png (see testdata/README.md)")
 
-// TestCaptureSamples saves the image on the Windows clipboard as test
-// samples. It runs only with -capture=<name>.
 func TestCaptureSamples(t *testing.T) {
 	name := *captureName
 	if name == "" {

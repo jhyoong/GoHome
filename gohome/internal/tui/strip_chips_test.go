@@ -8,7 +8,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
-// addChild registers a child session of main with a linked main-timeline entry.
 func addChild(m *Model, id, task string, inFlight bool, end string) {
 	sv := m.getOrCreateSession(id, 1)
 	sv.Task = task
@@ -45,8 +44,6 @@ func TestStripHiddenWithoutSubagents(t *testing.T) {
 	}
 }
 
-// TestStripShownForWaitingSubagent checks that the strip shows while the
-// first subagent call waits to start, before any child view exists.
 func TestStripShownForWaitingSubagent(t *testing.T) {
 	m := New(nil, "main")
 	m.winW, m.winH = 100, 30
@@ -60,7 +57,6 @@ func TestStripShownForWaitingSubagent(t *testing.T) {
 	if v := viewText(m); !strings.HasPrefix(v, " main ") || !strings.Contains(v, "○ Write tests") {
 		t.Errorf("view has no waiting tab:\n%s", v)
 	}
-	// Once the call ends without starting, the strip goes away again.
 	main := m.sessions["main"]
 	main.Timeline[len(main.Timeline)-1].Status = "error"
 	if m.stripHeight() != 0 {
@@ -78,12 +74,10 @@ func stripFixture() *Model {
 	return m
 }
 
-// strip returns the lines of the tabs without colours.
 func strip(m *Model, width int) []string {
 	return strings.Split(StripAnsi(m.sessionStrip(width)), "\n")
 }
 
-// addCall adds a tool call to the view of session id.
 func addCall(m *Model, id, tool, input string) {
 	m.AddTimelineEntry(id, TimelineEntry{Kind: KindTool, ToolName: tool, Text: input, Status: "pending"})
 }
@@ -157,8 +151,6 @@ func TestTabNeedsYou(t *testing.T) {
 	if !strings.Contains(s[1], "needs approval") || !strings.Contains(s[1], "has a question") {
 		t.Errorf("second line = %q", s[1])
 	}
-	// The open view shows its own prompt: no mark. A prompt of the open view
-	// that waits behind another one is marked.
 	m.setFocus("c1")
 	if s = strip(m, 120); strings.Contains(s[0], "!  Review guard") || !strings.Contains(s[0], "!  Write tests") {
 		t.Errorf("c1 open: %q", s[0])
@@ -198,7 +190,6 @@ func manyRunning(n int) *Model {
 	return m
 }
 
-// requireMore checks that +N more counts the tabs that are not shown.
 func requireMore(t *testing.T, line string, total int) {
 	t.Helper()
 	shown := strings.Count(line, "running")
@@ -233,7 +224,6 @@ func TestTabOpenNeverFolded(t *testing.T) {
 	}
 }
 
-// When even the tabs that wait do not fit, the fold says that one waits.
 func TestTabAllNeedYou(t *testing.T) {
 	m := manyRunning(8)
 	for i := range 8 {
@@ -310,7 +300,6 @@ func TestNotificationLine(t *testing.T) {
 	}
 }
 
-// The options and the key line of a prompt are in view, whatever else is.
 func TestFrameFits(t *testing.T) {
 	for _, h := range []int{12, 16, 20, 24} {
 		for _, w := range []int{44, 80, 120} {
@@ -355,7 +344,6 @@ func TestChipLabel(t *testing.T) {
 	}
 }
 
-// A subagent whose task is not known is not shown with its session ID.
 func TestTabWithoutTask(t *testing.T) {
 	m := sizedModel(100, 30)
 	addChild(m, "k7q2mxda-sub-1", "", true, "")

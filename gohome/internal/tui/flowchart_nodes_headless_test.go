@@ -1,6 +1,5 @@
 package tui_test
 
-// Headless nodes have no screen: headless and control mode have no TUI.
 func fcHeadlessNodes() ([]fcNode, []fcEdge) {
 	nodes := []fcNode{
 		{ID: "hl_run", Area: "headless", Label: "Headless run: no TUI; Ctrl+C or SIGTERM cancels", Anchor: "cmd/gohome.runHeadless"},

@@ -68,7 +68,6 @@ func TestClassifierClientOverrides(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// The override builds its own client, not the main one.
 			if cl, model, cfg := fn(); cl == nil || cl == common.Client(main) || model != "small" || cfg != "fast" {
 				t.Errorf("got %v %q %q", cl, model, cfg)
 			}

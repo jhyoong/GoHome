@@ -62,32 +62,27 @@ func TestRenderSubagentLineNarrow(t *testing.T) {
 		CtxPct: 12, CtxTokens: 15000, TPS: 42,
 		Tail: [2]string{"shell go test ./gohome/internal/guard/ -run TestSomethingLong", "read gohome/internal/guard/guard.go"}}
 
-	// At 90 columns the task is cut and every stat stays.
 	full := "running · 5 tools · 38.0s · ctx 15.0k (12%) · 42 tok/s"
 	line := StripAnsi(renderSubagentLine(info, 90)[0])
 	if !strings.HasSuffix(line, "  "+full) || strings.Contains(line, "Investigate the auth flow") {
 		t.Errorf("width 90: stats dropped or task not cut: %q", line)
 	}
 
-	// At 75 columns the task is at its minimum, so tok/s goes.
 	line = StripAnsi(renderSubagentLine(info, 75)[0])
 	if strings.Contains(line, "tok/s") || !strings.HasSuffix(line, "ctx 15.0k (12%)") {
 		t.Errorf("width 75: tok/s kept or ctx tokens dropped: %q", line)
 	}
 
-	// At 65 columns the ctx token count goes; the percent stays.
 	line = StripAnsi(renderSubagentLine(info, 65)[0])
 	if !strings.HasSuffix(line, "38.0s · ctx 12%") {
 		t.Errorf("width 65: want ctx percent only: %q", line)
 	}
 
-	// At 60 columns ctx goes too; the base stats stay.
 	line = StripAnsi(renderSubagentLine(info, 60)[0])
 	if strings.Contains(line, "ctx") || !strings.Contains(line, "running · 5 tools · 38.0s") {
 		t.Errorf("width 60: ctx kept or base stats missing: %q", line)
 	}
 
-	// A long task on a wide screen is cut; the stats stay whole.
 	long := info
 	long.Task = "Read-only code audit (DO NOT edit any file). Scope: agent event pipeline, retry, token accounting and persistence on branch feat/ui-ux-refresh in this Go repo."
 	line = StripAnsi(renderSubagentLine(long, 160)[0])
@@ -95,7 +90,6 @@ func TestRenderSubagentLineNarrow(t *testing.T) {
 		t.Errorf("width 160 long task: %q", line)
 	}
 
-	// A cut never leaves a dangling separator.
 	for w := 5; w <= 100; w++ {
 		if l := StripAnsi(renderSubagentLine(info, w)[0]); strings.HasSuffix(strings.TrimRight(l, " "), "·") {
 			t.Errorf("width %d: line ends with a separator: %q", w, l)
@@ -139,7 +133,6 @@ func TestRunningTailTwoLines(t *testing.T) {
 		sendEv(m, "c1", agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{ToolUseID: id, Content: "ok"}})
 	}
 	sendEv(m, "c1", agent.Event{Kind: agent.EventUsageUpdated, Usage: &common.Usage{InputTokens: 1000, CacheReadTokens: 500, OutputTokens: 100}})
-	// The child's "returned" entry is not a tool call.
 	child := m.sessions["c1"]
 	child.Timeline = append(child.Timeline, TimelineEntry{Kind: KindTool, ToolName: "returned"})
 
@@ -158,7 +151,6 @@ func TestRunningTailTwoLines(t *testing.T) {
 		t.Errorf("running renders %d lines, want 3", n)
 	}
 
-	// rebuildViewport fills the entry, and the chat renders the line.
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	m.rebuildViewport()
 	if e.Subagent == nil || e.Subagent.Tail != info.Tail {
@@ -177,7 +169,6 @@ func TestRunningTailTwoLines(t *testing.T) {
 	if n := len(renderSubagentLine(info, 120)); n != 1 {
 		t.Errorf("done renders %d lines, want 1", n)
 	}
-	// The parent line updates on the child's event without a main event.
 	if e.Subagent == nil || e.Subagent.State != stateDone {
 		t.Errorf("entry info not refreshed on child end: %+v", e.Subagent)
 	}
@@ -196,7 +187,6 @@ func TestSubagentElapsed(t *testing.T) {
 	if got := m.subagentInfoFor("main", e).Elapsed; got != 65*time.Second {
 		t.Errorf("finished Elapsed = %v, want 65s", got)
 	}
-	// Resumed from file: EndedAt unknown.
 	m.sessions["c1"].EndedAt = time.Time{}
 	if got := m.subagentInfoFor("main", e).Elapsed; got != 0 {
 		t.Errorf("unknown end: Elapsed = %v, want 0", got)
@@ -205,7 +195,6 @@ func TestSubagentElapsed(t *testing.T) {
 	if got := m.subagentInfoFor("main", e).Elapsed; got != 90200*time.Millisecond {
 		t.Errorf("running Elapsed = %v, want 1m30.2s", got)
 	}
-	// TPS is from the latest stats entry.
 	m.sessions["c1"].Timeline = []TimelineEntry{
 		{Kind: KindStats, TurnStats: &TurnStatsData{TPS: 10}},
 		{Kind: KindStats, TurnStats: &TurnStatsData{TPS: 33}},
@@ -240,9 +229,6 @@ func TestFormatElapsed(t *testing.T) {
 	}
 }
 
-// TestResumedChildOldEntryDoesNotTick checks that while a resumed child runs
-// again, its older (done) entry shows no running time, and only the new
-// entry ticks.
 func TestResumedChildOldEntryDoesNotTick(t *testing.T) {
 	m := New(nil, "main")
 	clock := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)

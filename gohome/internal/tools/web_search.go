@@ -11,10 +11,9 @@ import (
 
 const maxWebSearchResults = 20
 
-// WebSearchTool implements the "web_search" tool.
 type WebSearchTool struct {
 	Backend    SearchBackend
-	MaxResults int // default number of results
+	MaxResults int
 }
 
 func (WebSearchTool) Name() string { return "web_search" }

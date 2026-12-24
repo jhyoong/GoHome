@@ -16,8 +16,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/image/imagetest"
 )
 
-// clipModel returns a paste model whose reader returns c and err, and a
-// pointer to the number of reads.
 func clipModel(t *testing.T, c clip.Content, err error) (*Model, *int) {
 	t.Helper()
 	m := pasteModel()
@@ -31,8 +29,6 @@ func clipModel(t *testing.T, c clip.Content, err error) (*Model, *int) {
 	return m, reads
 }
 
-// runClipboard sends msg to m, runs the returned command and feeds its
-// message back to Update.
 func runClipboard(m *Model, msg tea.Msg) {
 	_, cmd := m.Update(msg)
 	if cmd == nil {
@@ -41,7 +37,6 @@ func runClipboard(m *Model, msg tea.Msg) {
 	m.Update(cmd())
 }
 
-// keyPress returns the key press for "ctrl+v" or "alt+v".
 func keyPress(s string) tea.KeyPressMsg {
 	if s == "alt+v" {
 		return tea.KeyPressMsg{Code: 'v', Mod: tea.ModAlt}
@@ -151,7 +146,6 @@ func TestClipboardSecondPressIgnored(t *testing.T) {
 	if *reads != 1 {
 		t.Errorf("reads = %d, want 1", *reads)
 	}
-	// After the result, a new press works again.
 	if _, cmd := m.Update(keyPress("ctrl+v")); cmd == nil {
 		t.Error("press after the result returned nil")
 	}
@@ -209,7 +203,6 @@ func TestShortenPath(t *testing.T) {
 	}
 }
 
-// A home with a trailing separator still gives a path that phase 1 finds.
 func TestFormatPastePathsTrailingSeparatorHome(t *testing.T) {
 	home := t.TempDir()
 	f := filepath.Join(home, "x.png")
@@ -222,7 +215,6 @@ func TestFormatPastePathsTrailingSeparatorHome(t *testing.T) {
 	}
 }
 
-// With no clipboard folder set, an image is not saved in the working folder.
 func TestClipboardImageNeedsFolder(t *testing.T) {
 	wd := t.TempDir()
 	t.Chdir(wd)

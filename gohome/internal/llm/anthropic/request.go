@@ -36,7 +36,7 @@ type anthropicToolUseBlock struct {
 type anthropicToolResultBlock struct {
 	Type         string                 `json:"type"`
 	ToolUseID    string                 `json:"tool_use_id"`
-	Content      any                    `json:"content"` // string, or []any with images
+	Content      any                    `json:"content"`
 	IsError      bool                   `json:"is_error,omitempty"`
 	CacheControl *anthropicCacheControl `json:"cache_control,omitempty"`
 }
@@ -44,7 +44,7 @@ type anthropicToolResultBlock struct {
 type anthropicImageSource struct {
 	Type      string `json:"type"`
 	MediaType string `json:"media_type"`
-	Data      []byte `json:"data"` // encoding/json writes it as standard base64
+	Data      []byte `json:"data"`
 }
 
 type anthropicImageBlock struct {
@@ -52,7 +52,6 @@ type anthropicImageBlock struct {
 	Source anthropicImageSource `json:"source"`
 }
 
-// imageBlock reads the saved copy. A missing copy becomes a text block.
 func imageBlock(r common.ImageRef) any {
 	data, err := r.Data()
 	if err != nil {
@@ -69,7 +68,6 @@ type anthropicMessage struct {
 	Content []any  `json:"content"`
 }
 
-// Budget mode sets BudgetTokens; adaptive mode sets Display.
 type anthropicThinking struct {
 	Type         string `json:"type"`
 	BudgetTokens int    `json:"budget_tokens,omitempty"`
@@ -86,7 +84,6 @@ type anthropicThinkingBlock struct {
 	Signature string `json:"signature"`
 }
 
-// Data of a redacted_thinking block is sent back unchanged.
 type anthropicRedactedThinkingBlock struct {
 	Type string `json:"type"`
 	Data string `json:"data"`
@@ -104,7 +101,6 @@ type anthropicBody struct {
 	OutputConfig *anthropicOutputConfig `json:"output_config,omitempty"`
 }
 
-// buildAnthropicBody translates a common.Request to Anthropic wire-format JSON.
 func buildAnthropicBody(req common.Request, promptCache bool) ([]byte, error) {
 	if req.MaxTokens <= 0 {
 		return nil, fmt.Errorf("anthropic: max_tokens must be > 0")
@@ -157,8 +153,6 @@ func buildAnthropicBody(req common.Request, promptCache bool) ([]byte, error) {
 	return json.Marshal(body)
 }
 
-// translateMessages converts common.Message slice to Anthropic wire messages.
-// RoleTool messages become user-role messages containing tool_result blocks.
 func translateMessages(msgs []common.Message) ([]anthropicMessage, error) {
 	result := make([]anthropicMessage, 0, len(msgs))
 	for _, m := range msgs {
@@ -211,7 +205,6 @@ func translateAssistantMessage(m common.Message) (anthropicMessage, error) {
 		case common.BlockRedactedThinking:
 			content = append(content, anthropicRedactedThinkingBlock{Type: "redacted_thinking", Data: b.Data})
 		case common.BlockToolUse:
-			// The agent stores invalid input as {}, but input can be empty.
 			inputRaw := json.RawMessage(b.InputJSON)
 			if b.InputJSON == "" {
 				inputRaw = json.RawMessage("{}")
@@ -256,9 +249,6 @@ func translateToolMessage(m common.Message) (anthropicMessage, error) {
 	return anthropicMessage{Role: "user", Content: content}, nil
 }
 
-// markLastBlock puts a cache breakpoint on the last content block of the last
-// message. Thinking blocks cannot carry cache_control, so it walks back to the
-// nearest block that can.
 func markLastBlock(msgs []anthropicMessage) {
 	if len(msgs) == 0 {
 		return

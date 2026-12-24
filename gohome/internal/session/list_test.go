@@ -16,8 +16,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// writeSession writes a session file for ss in home/sessions/<slug>/ and
-// returns its path. It fills in the cwd, model and model config of ss.
 func writeSession(t *testing.T, home, cwd string, ss SessionStart, events ...any) string {
 	t.Helper()
 	ss.CWD, ss.Model, ss.ModelConfig = cwd, "m", "e"
@@ -36,28 +34,22 @@ func writeSession(t *testing.T, home, cwd string, ss SessionStart, events ...any
 	return path
 }
 
-// writeTestJSONL writes a top-level session with one user message.
 func writeTestJSONL(t *testing.T, home, cwd, id string, startedAt time.Time, userText string) string {
 	t.Helper()
 	return writeSession(t, home, cwd, SessionStart{ID: id, StartedAt: startedAt}, userEv(userText), SessionEnd{Reason: "done"})
 }
 
-// writeChildJSONL writes a depth-1 subagent session linked to parentID.
 func writeChildJSONL(t *testing.T, home, cwd, id, parentID string, startedAt time.Time, task string) {
 	t.Helper()
 	writeSession(t, home, cwd, SessionStart{ID: id, ParentID: parentID, Depth: 1, StartedAt: startedAt},
 		userEv(task), SessionEnd{Reason: "done"})
 }
 
-// writeBlankJSONL writes a session with no user_message events.
 func writeBlankJSONL(t *testing.T, home, cwd, id string, startedAt time.Time) string {
 	t.Helper()
 	return writeSession(t, home, cwd, SessionStart{ID: id, StartedAt: startedAt}, SessionEnd{Reason: "user_quit"})
 }
 
-// writeFamily writes parents p1 and p2, children of p1 (out of start order),
-// a child of p2 and a grandchild of p1-sub-1. Every child starts after its
-// parent.
 func writeFamily(t *testing.T, home, cwd string, now time.Time) {
 	t.Helper()
 	writeTestJSONL(t, home, cwd, "p1", now.Add(-time.Hour), "parent one")
@@ -109,7 +101,6 @@ func TestList(t *testing.T) {
 		t.Fatalf("expected 3 listings, got %d: %+v", len(listings), listings)
 	}
 
-	// Most recent first.
 	for i, id := range []string{"sess-new", "sess-old", "sess-long"} {
 		if listings[i].ID != id {
 			t.Errorf("listings[%d].ID = %q, want %q", i, listings[i].ID, id)
@@ -129,7 +120,6 @@ func TestList(t *testing.T) {
 	if gotAbs != wantAbs {
 		t.Errorf("listings[0].Path = %q, want %q", listings[0].Path, newPath)
 	}
-	// LastActive is the file's modification time.
 	if !listings[0].LastActive.Equal(mtime) {
 		t.Errorf("LastActive = %v, want %v", listings[0].LastActive, mtime)
 	}
@@ -202,7 +192,6 @@ func TestRemoveIfBlank(t *testing.T) {
 	if _, err := os.Stat(own); !os.IsNotExist(err) {
 		t.Errorf("own blank session still exists: %v", err)
 	}
-	// Another instance's blank session is not touched.
 	if _, err := os.Stat(other); err != nil {
 		t.Errorf("other blank session was removed: %v", err)
 	}
@@ -243,7 +232,6 @@ func TestRemove(t *testing.T) {
 	}
 }
 
-// holdLock takes the lock of the session at path until the test ends.
 func holdLock(t *testing.T, path string) *Lock {
 	t.Helper()
 	l, err := TryLock(path, LockInfo{PID: 1, Mode: LockForeground})
@@ -254,7 +242,6 @@ func holdLock(t *testing.T, path string) *Lock {
 	return l
 }
 
-// checkGone checks that none of paths exists.
 func checkGone(t *testing.T, paths ...string) {
 	t.Helper()
 	for _, p := range paths {
@@ -280,7 +267,7 @@ func TestRemove_RefusesHeldLock(t *testing.T) {
 
 func TestRemove_RemovesLockFile(t *testing.T) {
 	path := writeTestJSONL(t, t.TempDir(), "/test/project", "s1", time.Now().UTC(), "hello")
-	if err := holdLock(t, path).Release(); err != nil { // leaves the file
+	if err := holdLock(t, path).Release(); err != nil {
 		t.Fatal(err)
 	}
 	if err := Remove(path); err != nil {
@@ -289,7 +276,6 @@ func TestRemove_RemovesLockFile(t *testing.T) {
 	checkGone(t, path, LockPath(path))
 }
 
-// A session that is already gone is an error, and leaves no new lock file.
 func TestRemove_MissingSession(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "2026-12-23-gone.jsonl")
 	if err := Remove(path); !errors.Is(err, os.ErrNotExist) {
@@ -301,7 +287,6 @@ func TestRemove_MissingSession(t *testing.T) {
 func TestRemoveIfBlank_Locks(t *testing.T) {
 	home, now := t.TempDir(), time.Now().UTC()
 
-	// The caller holds the lock: the lock file goes with the session.
 	own := writeBlankJSONL(t, home, "/p", "own", now)
 	held := holdLock(t, own)
 	if removed, err := RemoveIfBlank(own, held); err != nil || !removed {
@@ -309,8 +294,6 @@ func TestRemoveIfBlank_Locks(t *testing.T) {
 	}
 	checkGone(t, own, LockPath(own))
 
-	// Another process resumed the blank session: it is left alone. The held
-	// lock is for a different session.
 	other := writeBlankJSONL(t, home, "/p", "other", now)
 	holdLock(t, other)
 	if removed, err := RemoveIfBlank(other, held); err != nil || removed {
@@ -320,7 +303,6 @@ func TestRemoveIfBlank_Locks(t *testing.T) {
 		t.Errorf("a session held by another process was removed: %v", err)
 	}
 
-	// A used session keeps its file and the caller's lock.
 	used := writeTestJSONL(t, home, "/p", "used", now, "hello")
 	usedLock := holdLock(t, used)
 	if removed, err := RemoveIfBlank(used, usedLock); err != nil || removed {
@@ -330,7 +312,6 @@ func TestRemoveIfBlank_Locks(t *testing.T) {
 		t.Error("used: the caller's lock was released")
 	}
 
-	// A session file that was never written leaves no lock file.
 	never := filepath.Join(home, "2026-12-23-never.jsonl")
 	if err := holdLock(t, never).Release(); err != nil {
 		t.Fatal(err)
@@ -349,11 +330,6 @@ func TestListSameStartTimeKeepsOrder(t *testing.T) {
 		id := fmt.Sprintf("s%03d", i)
 		writeTestJSONL(t, home, cwd, id, now.Add(time.Duration(i%3)*time.Second), "hello")
 	}
-	// listAll returns the files in name order (os.ReadDir sorts them), and the
-	// names end with the ID, so equal start times give ascending IDs.
-	// 30 is more than 12, so an unstable sort would not fall back to insertion
-	// sort. Sessions with the same start time must keep the order they were listed
-	// in, so List is compared with a stable sort of listAll.
 	all, err := listAll(slog.Default(), home, cwd, func(id string) bool { return !strings.Contains(id, "-sub-") })
 	if err != nil {
 		t.Fatal(err)
@@ -391,7 +367,6 @@ func TestListLongLine(t *testing.T) {
 func TestListExcludesChildren(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/home/user/myproject"
-	// The children start after their parents, so without filtering they sort first.
 	writeFamily(t, home, cwd, time.Now().UTC())
 
 	listings, err := List(home, cwd)
@@ -408,8 +383,6 @@ func TestListExcludesChildren(t *testing.T) {
 	}
 }
 
-// ListChildren returns direct children only, in start order: not the
-// children of other parents and not grandchildren.
 func TestListChildren(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/home/user/myproject"
@@ -448,8 +421,6 @@ func TestLoadChildren(t *testing.T) {
 	assertHistory(t, children[0].History, []common.Message{userMsg("first")})
 }
 
-// TestBlankReader_StopsAtFirstUserMessage checks that blankReader does not
-// read past the first user_message: the reader fails after that line.
 func TestBlankReader_StopsAtFirstUserMessage(t *testing.T) {
 	r := io.MultiReader(
 		strings.NewReader(`{"type":"session_start","id":"s"}`+"\n"+`{"type":"user_message","content":[]}`+"\n"),
@@ -490,7 +461,7 @@ func TestIsChildOf(t *testing.T) {
 	}{
 		{"p1-sub-1", "p1", true},
 		{"p1-sub-12", "p1", true},
-		{"p1-sub-1-sub-1", "p1", false}, // grandchild
+		{"p1-sub-1-sub-1", "p1", false},
 		{"p1-sub-", "p1", false},
 		{"p1-sub-x", "p1", false},
 		{"p10-sub-1", "p1", false},
@@ -503,8 +474,6 @@ func TestIsChildOf(t *testing.T) {
 	}
 }
 
-// listingReader stops after session_start and the first user_message: the
-// reader fails after those lines.
 func TestListingReader_StopsAfterTitle(t *testing.T) {
 	start, _ := EncodeEvent(SessionStart{ID: "s1", Model: "m", StartedAt: time.Now().UTC()})
 	user, _ := EncodeEvent(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "the title"}}})
@@ -520,8 +489,6 @@ func TestListingReader_StopsAfterTitle(t *testing.T) {
 	}
 }
 
-// A file whose session_start has no startedAt comes from an older gohome
-// version: List skips it and still lists the other files.
 func TestListSkipsOldVersionFile(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/home/user/myproject"
@@ -583,8 +550,6 @@ func TestList_MarksLive(t *testing.T) {
 	}
 }
 
-// Find takes the ID or the file name without its extension, never a subagent,
-// and does not open the files of other sessions.
 func TestFind(t *testing.T) {
 	home, cwd := t.TempDir(), "/proj"
 	at := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)

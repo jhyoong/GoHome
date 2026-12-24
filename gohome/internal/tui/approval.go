@@ -9,99 +9,63 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
-// ApprovalReqMsg is sent by Frontend.RequestApproval into the Bubble Tea loop.
-// It is exported so that tests can send it directly via tm.Send.
-// The reply channel must be buffered (cap >= 1) so resolving never blocks Update.
 type ApprovalReqMsg struct {
 	Req   guard.ApprovalRequest
 	Reply chan guard.ApprovalDecision
 }
 
-// approvalPrompt holds all UI state for one pending approval request.
 type approvalPrompt struct {
 	req     guard.ApprovalRequest
 	reply   chan guard.ApprovalDecision
-	pattern string // current (possibly edited) pattern
+	pattern string
 
-	// toolLabel is req.Tool with control characters shown as text, for
-	// display. req.Tool keeps the raw value for comparisons.
 	toolLabel string
 
-	// arg is the tool argument (e.g. the shell command) with control
-	// characters shown as text. hasControls is true when the tool name or
-	// argument held any; the prompt then shows controlCharWarning.
 	arg         string
 	hasControls bool
 
-	// wrapped holds arg wrapped to wrappedW columns.
 	wrapped  []string
 	wrappedW int
 
-	// preview is the change of an edit or write call, else nil.
 	preview *callPreview
 
-	// dirLine is "in <folder>" when the call runs outside the project
-	// folder (req.Dir is set), and "" otherwise.
 	dirLine string
 
-	// selected is the currently highlighted menu item (0=Allow once, 1=Allow always,
-	// 2=Deny and stop, 3=Deny and steer, 4=Deny and continue). Zero-init gives
-	// us "Allow once" as the default.
 	selected int
 
-	// edit sub-mode: user pressed 'e' to edit the pattern
 	editing      bool
 	patternInput textinput.Model
-	patternErr   string // validation error shown while editing
-	patternWarn  string // ValidatePattern warning for the current pattern
+	patternErr   string
+	patternWarn  string
 
-	// expandedSummary: user pressed 'v' (menu) or Tab (password dialog) to
-	// see the full summary
 	expandedSummary bool
 
-	// scroll is the position in the expanded summary, ruleScroll in a rule
-	// that is too long for the options.
 	scroll     scrollState
 	ruleScroll scrollState
 
-	// low is set when the last frame had no room for the prompt: only Esc and
-	// Ctrl+C answer it then.
 	low bool
 
-	// columns is how many columns the options were last drawn in.
 	columns int
 
-	subagent bool // asked by a subagent, so Deny and stop ends only that one
+	subagent bool
 
-	// steer sub-mode: user pressed '4' to deny and steer
 	steering   bool
 	steerInput textinput.Model
 
-	// sudo password sub-mode: command needs sudo password.
-	// sudoStage is set after the user picks Allow; while set, every key goes
-	// to passwordInput. sudoOutcome remembers which Allow option was picked.
 	needsSudo     bool
 	sudoStage     bool
 	sudoOutcome   guard.ApprovalOutcome
 	sudoErr       string
 	passwordInput textinput.Model
 
-	// parked is set for the call the resumed session waited at. Ctrl+C leaves
-	// it parked and quits.
 	parked bool
 }
 
-// notNowKey names Ctrl+C at the prompt of a parked call.
 const notNowKey = "Ctrl+C not now, quit"
 
-// onOneLine replaces the line breaks and tabs that showControls keeps.
 var onOneLine = strings.NewReplacer("\n", " ", "\t", " ")
 
-// newApprovalPrompt builds an approvalPrompt from a request.
 func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecision) *approvalPrompt {
-	// The suggested pattern comes from the command text. A pattern with
-	// control characters is not offered: removing them could also remove
-	// escaping backslashes and widen the rule.
 	pattern := req.SuggestedPattern
 	if sanitizeText(pattern) != pattern {
 		pattern = ""
@@ -157,7 +121,6 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 		needsSudo:     req.NeedsSudoPassword,
 		passwordInput: pwi,
 	}
-	// Whitelisted sudo commands skip the menu and open the password stage.
 	if req.PasswordOnly {
 		ap.sudoStage = true
 		ap.sudoOutcome = guard.AllowOnce
@@ -166,7 +129,6 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 	return ap
 }
 
-// approvalTitle is the question on the title line.
 func approvalTitle(ap *approvalPrompt) string {
 	switch ap.req.Tool {
 	case "shell":
@@ -181,8 +143,6 @@ func approvalTitle(ap *approvalPrompt) string {
 	return "Allow this " + ap.toolLabel + " call?"
 }
 
-// promptSource names the session that asks, for the title line of a prompt:
-// the task of a subagent, or "main". It is empty for the focused session.
 func (m *Model) promptSource(sessionID string) string {
 	switch sessionID {
 	case m.focused:
@@ -193,11 +153,8 @@ func (m *Model) promptSource(sessionID string) string {
 	return subagentMarks[stateRunning] + " " + m.childChipLabel(sessionID, maxSourceWidth)
 }
 
-// maxSourceWidth caps the task on the title line, before the width of the
-// window does.
 const maxSourceWidth = 80
 
-// promptStatus says how many prompts wait behind the open one.
 func (m *Model) promptStatus() string {
 	if n := len(m.promptQueue); n > 0 {
 		return fmt.Sprintf("+%d waiting", n)
@@ -205,8 +162,6 @@ func (m *Model) promptStatus() string {
 	return ""
 }
 
-// capLines keeps at most maxLines lines. When lines are dropped, the last kept
-// line is trimmed so that it plus " ..." fits within width columns.
 func capLines(lines []string, maxLines, width int) ([]string, bool) {
 	if len(lines) <= maxLines {
 		return lines, false
@@ -216,8 +171,6 @@ func capLines(lines []string, maxLines, width int) ([]string, bool) {
 	return out, true
 }
 
-// inputStyles returns the text field styles: no colour on the prompt, the
-// text or the cursor, as the fields looked before Bubbles v2.
 func inputStyles() textinput.Styles {
 	s := textinput.DefaultDarkStyles()
 	s.Focused.Prompt = lipgloss.NewStyle()
@@ -227,25 +180,17 @@ func inputStyles() textinput.Styles {
 	return s
 }
 
-// maxSummaryLines is how much of a call shows before v expands it.
 const maxSummaryLines = 3
 
-// renderApprovalOverlay renders the prompt for the given approval. maxHeight
-// is the most lines it may use; 0 means no limit. source and status go on the
-// title line.
 func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, source, status string) string {
-	// Clear what the last frame found out about the prompt.
 	ap.scroll.max, ap.ruleScroll.max = 0, 0
 	p := ap.panel(width, source, status, false)
 	if maxHeight > 0 && p.height(false) > maxHeight {
-		// The rule gives way before the command.
 		p = ap.panel(width, source, status, true)
 	}
 	return p.render(width, maxHeight)
 }
 
-// panel builds the panel of the prompt. ruleApart puts a rule that takes more
-// than one line in a section of its own.
 func (ap *approvalPrompt) panel(width int, source, status string, ruleApart bool) panel {
 	p := panel{title: approvalTitle(ap), source: source, status: status, low: &ap.low}
 	p.sections = append(p.sections, summarySection(ap, width))
@@ -290,14 +235,10 @@ func (ap *approvalPrompt) panel(width int, source, status string, ruleApart bool
 	return p
 }
 
-// canEditRule reports whether e edits the rule of Allow always. Editing is
-// disabled for sudo.
 func (ap *approvalPrompt) canEditRule() bool {
 	return !ap.needsSudo && (ap.req.Tool == "shell" || ap.req.Tool == "web_fetch")
 }
 
-// summarySection shows the call itself: the command, path, URL or other main
-// argument. An expanded one that does not fit is a window.
 func summarySection(ap *approvalPrompt, width int) panelSection {
 	lead := panelIndent
 	if ap.req.Tool == "shell" {
@@ -318,7 +259,7 @@ func summarySection(ap *approvalPrompt, width int) panelSection {
 	draw := func(lines []string) []string { return drawFrom(0, lines) }
 	key := "v"
 	if ap.sudoStage {
-		key = "Tab" // v would be typed into the password
+		key = "Tab"
 	}
 	wrapped := ap.wrapArg(textW)
 	if ap.preview != nil {
@@ -345,8 +286,6 @@ func summarySection(ap *approvalPrompt, width int) panelSection {
 	return s
 }
 
-// wrapArg returns the call wrapped to width columns. A prompt is drawn again
-// and again while it waits, so the lines are kept.
 func (ap *approvalPrompt) wrapArg(width int) []string {
 	if ap.wrappedW != width {
 		ap.wrapped, ap.wrappedW = WrapText(ap.arg, width), width
@@ -355,16 +294,10 @@ func (ap *approvalPrompt) wrapArg(width int) []string {
 }
 
 const (
-	// maxPathLines is the most lines of a path that v shows.
 	maxPathLines = 8
-	// minPathWidth is the least of a path that is worth showing beside the
-	// note.
 	minPathWidth = 12
 )
 
-// pathSection is the summary of an edit or write: the path and the note of the
-// preview. A path that is too long is cut in the middle, because its end says
-// which file it is.
 func pathSection(ap *approvalPrompt, wrapped []string, draw func([]string) []string, hint string, width int) panelSection {
 	textW := panelTextWidth(width)
 	note := ap.preview.note
@@ -383,7 +316,6 @@ func pathSection(ap *approvalPrompt, wrapped []string, draw func([]string) []str
 	return panelSection{lines: addNote(lines, note, width), short: oneLine}
 }
 
-// addNote puts note after the last line, or below it when it does not fit.
 func addNote(lines []string, note string, width int) []string {
 	last := len(lines) - 1
 	switch {
@@ -396,14 +328,10 @@ func addNote(lines []string, note string, width int) []string {
 	return lines
 }
 
-// infoSection holds the lines right below the call: the folder it runs in,
-// the auto mode reason and the control character warning. The short form has no
-// reason.
 func infoSection(ap *approvalPrompt, width int) panelSection {
 	s := panelSection{tight: true, short: []string{}}
 	textW := panelTextWidth(width)
 	if ap.dirLine != "" {
-		// The folder says where the call acts: cut only in the middle.
 		short := panelIndent + tlTheme.Hint.Render(ellipsizeMiddle(ap.dirLine, textW))
 		if lines := wrapStyled(ap.dirLine, width, tlTheme.Hint); len(lines) <= maxSummaryLines {
 			s.lines = append(s.lines, lines...)
@@ -425,10 +353,7 @@ func infoSection(ap *approvalPrompt, width int) panelSection {
 	return s
 }
 
-// fieldSection is a label with a text field below it, and the error of the
-// last try.
 func fieldSection(label string, in *textinput.Model, errText string, width int) panelSection {
-	// The prompt "> " and the cursor take three columns.
 	in.SetWidth(max(panelTextWidth(width)-3, 1))
 	lines := []string{panelIndent + label, panelIndent + in.View()}
 	if errText != "" {
@@ -437,7 +362,6 @@ func fieldSection(label string, in *textinput.Model, errText string, width int) 
 	return panelSection{lines: lines}
 }
 
-// wrapStyled wraps text to the width of a panel and renders each line.
 func wrapStyled(text string, width int, st lipgloss.Style) []string {
 	lines := WrapText(text, panelTextWidth(width))
 	for i, l := range lines {
@@ -446,7 +370,6 @@ func wrapStyled(text string, width int, st lipgloss.Style) []string {
 	return lines
 }
 
-// Labels for the auto mode line on the approval prompt.
 const (
 	autoReasonLabel = "Classifier:"
 	autoErrorLabel  = "Classifier failed:"
@@ -454,11 +377,6 @@ const (
 
 var autoLabelStyle = lipgloss.NewStyle().Bold(true)
 
-// autoModeLines returns the auto mode line for the prompt, wrapped to width
-// and capped at 3 lines: why the classifier flagged the call, or why it
-// could not judge it. The text follows a fixed label in plain style, below
-// the command, so text from the model or the tool input cannot pass as the
-// prompt's own header.
 func autoModeLines(req guard.ApprovalRequest, width int) []string {
 	label, text := autoReasonLabel, req.AutoReason
 	if req.AutoError != "" {
@@ -475,12 +393,8 @@ func autoModeLines(req guard.ApprovalRequest, width int) []string {
 	return lines
 }
 
-// passwordSection is the password field of a sudo prompt, and the error of the
-// last try.
 func passwordSection(ap *approvalPrompt, width int) panelSection {
 	const label = "Password  "
-	// One column for the cursor. The field stays on one line, so a long
-	// password scrolls.
 	ap.passwordInput.SetWidth(max(panelTextWidth(width)-len(label)-1, 1))
 	lines := []string{panelIndent + label + ap.passwordInput.View()}
 	if ap.sudoErr != "" {
@@ -489,19 +403,13 @@ func passwordSection(ap *approvalPrompt, width int) panelSection {
 	return panelSection{lines: lines}
 }
 
-// controlCharWarning is shown in the approval prompt and sudo dialog when the
-// tool call holds control characters, also in the text of an edit or write.
 const controlCharWarning = "Warning: this call contains control characters"
 
-// alwaysOff says why Allow always can save no rule: label for the greyed
-// option, and reason for the error when it is picked. Both are "" when it can.
 func (ap *approvalPrompt) alwaysOff() (label, reason string) {
 	switch {
 	case ap.req.ConfigWrite:
-		// These calls are always asked.
 		return "not for this file", "not for gohome config or skill files"
 	case ap.needsSudo && ap.pattern == "":
-		// Editing is disabled for sudo, so the user cannot add a rule.
 		return "not for this command", "not available for this command"
 	}
 	return "", ""

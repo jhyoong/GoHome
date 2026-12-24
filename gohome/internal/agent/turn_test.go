@@ -18,9 +18,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// newTestAgent creates a minimal Agent wired to a temp session file.
-// NOTE: Guard is left nil. This is only safe for Turn-only tests where
-// no tool dispatching occurs (Run/dispatchTool would panic on a nil Guard).
 func newTestAgent(t *testing.T, client common.Client, fe Frontend) (*Agent, *session.Session, *session.Writer) {
 	t.Helper()
 	dir := t.TempDir()
@@ -37,21 +34,14 @@ func newTestAgent(t *testing.T, client common.Client, fe Frontend) (*Agent, *ses
 	return a, sess, w
 }
 
-// readJSONLEvents reads and decodes every JSONL line from path.
 func readJSONLEvents(t *testing.T, w *session.Writer, path string) []map[string]json.RawMessage {
 	t.Helper()
-	// Close the writer first to flush.
 	if err := w.Close(); err != nil {
 		t.Fatalf("writer Close: %v", err)
 	}
 	return readJSONLLines(t, path)
 }
 
-// TestTurn_TextDeltaAndTurnDone verifies:
-//   - text deltas are forwarded to the frontend as EventTokenDelta events
-//   - sess.History gains one assistant message with the concatenated text
-//   - EventUsageUpdated and EventTurnDone are emitted after the stream
-//   - an AssistantMessage event is persisted to the writer
 func TestTurn_TextDeltaAndTurnDone(t *testing.T) {
 	usage := &common.Usage{InputTokens: 10, OutputTokens: 5}
 	events := []common.StreamEvent{
@@ -82,7 +72,6 @@ func TestTurn_TextDeltaAndTurnDone(t *testing.T) {
 		t.Errorf("stopReason: got %q, want %q", got, "end_turn")
 	}
 
-	// History should have one assistant message.
 	if len(sess.History) != 1 {
 		t.Fatalf("sess.History length: got %d, want 1", len(sess.History))
 	}
@@ -100,7 +89,6 @@ func TestTurn_TextDeltaAndTurnDone(t *testing.T) {
 		t.Errorf("text: got %q, want %q", msg.Content[0].Text, "Hello, world")
 	}
 
-	// Check Frontend events: two token_delta + one usage_updated + one turn_done.
 	wantKinds := []EventKind{EventTokenDelta, EventTokenDelta, EventUsageUpdated, EventTurnDone}
 	if len(fe.events) != len(wantKinds) {
 		t.Fatalf("frontend events: got %d, want %d\nevents: %+v", len(fe.events), len(wantKinds), fe.events)
@@ -123,7 +111,6 @@ func TestTurn_TextDeltaAndTurnDone(t *testing.T) {
 		t.Errorf("turn_done StopReason: got %q, want %q", fe.events[3].StopReason, "end_turn")
 	}
 
-	// Verify writer persisted an AssistantMessage.
 	lines := readJSONLEvents(t, w, path)
 	var foundAssistant bool
 	for _, m := range lines {
@@ -146,8 +133,6 @@ func TestTurn_TextDeltaAndTurnDone(t *testing.T) {
 	}
 }
 
-// TestTurn_ToolUseBlock verifies that a tool_use block is accumulated and
-// forwarded as EventToolCallDone.
 func TestTurn_ToolUseBlock(t *testing.T) {
 	events := []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "thinking..."},
@@ -166,12 +151,10 @@ func TestTurn_ToolUseBlock(t *testing.T) {
 		t.Errorf("stopReason: got %q, want %q", got, "tool_use")
 	}
 
-	// History: one assistant message.
 	if len(sess.History) != 1 {
 		t.Fatalf("sess.History length: got %d, want 1", len(sess.History))
 	}
 	blocks := sess.History[0].Content
-	// Expect: text block first, then tool_use block.
 	if len(blocks) != 2 {
 		t.Fatalf("blocks count: got %d, want 2", len(blocks))
 	}
@@ -188,7 +171,6 @@ func TestTurn_ToolUseBlock(t *testing.T) {
 		t.Errorf("ToolName: got %q, want read", blocks[1].ToolName)
 	}
 
-	// Frontend should have seen a EventToolCallDone event.
 	var sawToolDone bool
 	for _, ev := range fe.events {
 		if ev.Kind == EventToolCallDone {
@@ -203,7 +185,6 @@ func TestTurn_ToolUseBlock(t *testing.T) {
 	}
 }
 
-// TestTurn_StreamError verifies that a common.EventError surfaces as Turn returning err.
 func TestTurn_StreamError(t *testing.T) {
 	streamErr := context.DeadlineExceeded
 	events := []common.StreamEvent{
@@ -219,7 +200,6 @@ func TestTurn_StreamError(t *testing.T) {
 		t.Fatal("expected error from Turn, got nil")
 	}
 
-	// Frontend should have received an EventError.
 	var sawErr bool
 	for _, ev := range fe.events {
 		if ev.Kind == EventError {
@@ -252,7 +232,6 @@ func TestTurn_ThinkingThenText(t *testing.T) {
 		t.Errorf("stopReason: got %q", got)
 	}
 
-	// Frontend should have received thinking_delta, thinking_done, token_delta, usage, turn_done.
 	wantKinds := []EventKind{EventThinkingDelta, EventThinkingDone, EventTokenDelta, EventUsageUpdated, EventTurnDone}
 	if len(fe.events) != len(wantKinds) {
 		t.Fatalf("frontend events: got %d, want %d\nevents: %+v", len(fe.events), len(wantKinds), fe.events)
@@ -266,7 +245,6 @@ func TestTurn_ThinkingThenText(t *testing.T) {
 		t.Errorf("thinking delta: got %q", fe.events[0].ThinkingDelta)
 	}
 
-	// History should have one assistant message with thinking + text.
 	if len(sess.History) != 1 {
 		t.Fatalf("history: got %d", len(sess.History))
 	}
@@ -327,9 +305,6 @@ func TestTurn_StreamErrorOnCancelNotEmitted(t *testing.T) {
 	}
 }
 
-// TestTurn_BlocksInArrivalOrder checks that each thinking block keeps its own
-// signature, blocks keep their streamed order, signature-only thinking blocks
-// (display "omitted") are kept, and redacted_thinking is stored unchanged.
 func TestTurn_BlocksInArrivalOrder(t *testing.T) {
 	usage := &common.Usage{InputTokens: 5, OutputTokens: 3}
 	events := []common.StreamEvent{
@@ -376,8 +351,6 @@ func TestTurn_BlocksInArrivalOrder(t *testing.T) {
 	}
 }
 
-// TestTurn_EmptyThinkingWithoutSignatureSkipped checks that an empty thinking
-// block with no signature (possible on the OpenAI wire) is not stored.
 func TestTurn_EmptyThinkingWithoutSignatureSkipped(t *testing.T) {
 	events := []common.StreamEvent{
 		{Kind: common.EventThinkingDone},

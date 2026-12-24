@@ -12,14 +12,10 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
-// reloadModel is a model config body with maxTokens n.
 func reloadModel(n string) string {
 	return `{"wire": "openai", "baseURL": "http://127.0.0.1:1", "modelName": "small", "contextWindow": 200000, "maxTokens": ` + n + `}`
 }
 
-// reloadSetup writes body as the global settings file, loads it and makes
-// model config "a" active. It returns the path, the loaded settings (with
-// defaults), the state and an activate func like the one runTUI builds.
 func reloadSetup(t *testing.T, body string) (string, config.Settings, *agent.SessionState, func(config.Settings, string) (config.ModelConfig, error)) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "settings.json")
@@ -88,8 +84,6 @@ func TestReloadRestartList(t *testing.T) {
 	}
 }
 
-// An unchanged file must not report restart changes, even when the old
-// settings came without defaults.
 func TestReloadUnchangedNoRestart(t *testing.T) {
 	body := `{"defaultModel": "a", "modelConfig": {"a": ` + reloadModel("1000") + `}}`
 	path, _, state, activate := reloadSetup(t, body)
@@ -151,8 +145,6 @@ func TestReloadLoadError(t *testing.T) {
 	}
 }
 
-// When the changed model cannot be built, the old client stays and the
-// notice says why.
 func TestReloadActivateFails(t *testing.T) {
 	t.Setenv("GOHOME_TEST_UNSET_KEY", "")
 	path, old, state, activate := reloadSetup(t, `{"defaultModel": "a", "modelConfig": {"a": `+reloadModel("1000")+`}}`)
@@ -173,8 +165,6 @@ func TestReloadActivateFails(t *testing.T) {
 	}
 }
 
-// Restart-only changes are measured against startup: a reverted change is
-// no longer listed, and a pending one stays listed after a later live save.
 func TestReloadRestartAgainstStartup(t *testing.T) {
 	m := reloadModel("1000")
 	path, base, state, activate := reloadSetup(t, `{"defaultModel": "a", "modelConfig": {"a": `+m+`}}`)
@@ -185,14 +175,12 @@ func TestReloadRestartAgainstStartup(t *testing.T) {
 		t.Fatalf("first save: %+v, %v", r, err)
 	}
 
-	// A live change keeps the pending restart listed.
 	writeReload(t, path, `{"defaultModel": "a", "shellTimeoutMs": 5000, "contextWarnPct": 0.5, "modelConfig": {"a": `+m+`}}`)
 	r, s2, err := reloadSettings(state, base, s1, path, "", activate)
 	if err != nil || !reflect.DeepEqual(r.Restart, []string{"shellTimeoutMs"}) || !r.Changed {
 		t.Errorf("live save: %+v, %v", r, err)
 	}
 
-	// Reverting the restart-only change clears it.
 	writeReload(t, path, `{"defaultModel": "a", "contextWarnPct": 0.5, "modelConfig": {"a": `+m+`}}`)
 	r, _, err = reloadSettings(state, base, s2, path, "", activate)
 	if err != nil || len(r.Restart) != 0 || !r.Changed {

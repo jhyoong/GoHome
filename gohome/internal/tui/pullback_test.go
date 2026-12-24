@@ -9,7 +9,6 @@ import (
 
 var escKey = tea.KeyPressMsg{Code: tea.KeyEscape}
 
-// requireEmpty checks that no message waits on ch.
 func requireEmpty(t *testing.T, ch chan string) {
 	t.Helper()
 	select {
@@ -19,9 +18,6 @@ func requireEmpty(t *testing.T, ch chan string) {
 	}
 }
 
-// TestEscPullsBackPendingAndQueued checks that one Esc during a run puts
-// every unsent message into the editor, ahead of the draft, and leaves the
-// run alone.
 func TestEscPullsBackPendingAndQueued(t *testing.T) {
 	m := startStreaming(t)
 	main := m.sessions["main"]
@@ -53,8 +49,6 @@ func TestEscPullsBackPendingAndQueued(t *testing.T) {
 	}
 }
 
-// TestEscAfterPullBackArmsCancel checks that Esc Esc does not cancel when the
-// first Esc pulled messages back: it takes one more.
 func TestEscAfterPullBackArmsCancel(t *testing.T) {
 	m := startStreaming(t)
 	submit(m, "a")
@@ -74,12 +68,10 @@ func TestEscAfterPullBackArmsCancel(t *testing.T) {
 	}
 }
 
-// TestEscSteerAlreadyTaken checks that a message the agent already read stays
-// pending (it shows in the chat soon) while the queued ones come back.
 func TestEscSteerAlreadyTaken(t *testing.T) {
 	m := startStreaming(t)
 	submit(m, "a")
-	<-m.steerCh // the agent took it
+	<-m.steerCh
 	submit(m, "b")
 
 	pressKey(m, escKey)
@@ -95,12 +87,10 @@ func TestEscSteerAlreadyTaken(t *testing.T) {
 	}
 }
 
-// TestEscSteerTakenNothingElse checks that Esc still starts a cancel when
-// nothing can be pulled back.
 func TestEscSteerTakenNothingElse(t *testing.T) {
 	m := startStreaming(t)
 	submit(m, "a")
-	<-m.steerCh // the agent took it
+	<-m.steerCh
 	typeRunes(m, "draft")
 
 	pressKey(m, escKey)
@@ -116,8 +106,6 @@ func TestEscSteerTakenNothingElse(t *testing.T) {
 	}
 }
 
-// TestEscPullsBackChildSteer checks that Esc in a subagent view takes that
-// subagent's pending message.
 func TestEscPullsBackChildSteer(t *testing.T) {
 	m, childID := startRunWithChild(t)
 	m.steerCh = make(chan string, 1)

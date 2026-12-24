@@ -11,16 +11,12 @@ import (
 
 var imageExts = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true}
 
-// FindPaths returns the absolute paths of existing image files named in text,
-// in order and without duplicates. Relative paths are resolved against
-// baseDir and a leading ~/ against home.
 func FindPaths(text, baseDir, home string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, tok := range tokenize(text) {
 		p := resolve(tok, baseDir, home)
 		if p == "" {
-			// Retry without sentence punctuation at the end.
 			trimmed := strings.TrimLeft(strings.TrimRight(tok, ".,;:!?)]"), "([")
 			if trimmed == tok || trimmed == "" {
 				continue
@@ -37,8 +33,6 @@ func FindPaths(text, baseDir, home string) []string {
 	return out
 }
 
-// resolve returns the absolute path when tok names an existing image file,
-// otherwise "".
 func resolve(tok, baseDir, home string) string {
 	if strings.HasPrefix(tok, "file://") {
 		u, err := url.Parse(tok)
@@ -67,8 +61,6 @@ func resolve(tok, baseDir, home string) string {
 	return tok
 }
 
-// tokenize splits text like a shell: whitespace separates tokens, quotes group
-// and a backslash escapes the next character (not on Windows).
 func tokenize(text string) []string {
 	var toks []string
 	var cur strings.Builder
@@ -96,7 +88,6 @@ func tokenize(text string) []string {
 			} else {
 				cur.WriteRune(r)
 			}
-		// A quote that never closes is a plain character.
 		case (r == '\'' || r == '"') && !inTok && slices.Contains(runes[i+1:], r):
 			quote = r
 			inTok = true

@@ -8,37 +8,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// Suggest returns a suggested whitelist shell pattern for a given tool call,
-// or "" for other tools or unparseable input. For web_fetch it returns the
-// URL's host instead (see NormalizeHost).
-//
-// Pattern construction rule (applied after tokenizing the command on whitespace):
-//
-//  1. Other tool -> "".
-//  2. Empty command -> "".
-//  3. The exact full command, ending with "$", for: sudo commands,
-//     interpreters and wrappers, destructive commands, python/python3 without
-//     -m, and one-word commands.
-//  4. Tokens[0] in {npm, pnpm, yarn} AND len>=3 AND tokens[1]=="run":
-//     first 3 tokens (e.g. "npm run build"); otherwise first 2 tokens.
-//  5. Tokens[0] in {python, python3} with -m: first 3 tokens
-//     (e.g. "python -m pytest").
-//  6. Otherwise: first 2 tokens.
-//
-// Leading NAME=value tokens are skipped when choosing the rule above and kept
-// in the suggestion (e.g. "GOFLAGS=-x go test ./..." -> "^GOFLAGS=-x go test").
-// A value with a quote or backslash gives the exact full command.
-//
-// The result is "" when ValidatePattern refuses it (for example an interpreter
-// run with a flag before the script word).
-//
-// Commands that Allows never approves (see neverMatches) get no suggestion:
-// the rule would never match.
-//
-// Commands with control characters other than tab get no suggestion: the
-// TUI cannot show such a pattern faithfully.
-//
-// The result is regex-escaped and always prefixed with "^".
 func Suggest(tool string, inputJSON []byte) string {
 	if tool == "web_fetch" {
 		return webFetchHost(inputJSON)
@@ -59,8 +28,6 @@ func Suggest(tool string, inputJSON []byte) string {
 		return ""
 	}
 
-	// Some commands get the exact full command: a prefix rule would
-	// pre-approve far more than the user saw.
 	var pat string
 	if isSudoCommand(args.Command) || needsFullCommand(tokens) {
 		pat = "^" + regexp.QuoteMeta(strings.TrimSpace(args.Command)) + "$"
@@ -73,8 +40,6 @@ func Suggest(tool string, inputJSON []byte) string {
 	return pat
 }
 
-// leadingAssignments returns how many tokens at the start are NAME=value
-// words.
 func leadingAssignments(tokens []string) int {
 	n := 0
 	for n < len(tokens) && isAssignment(tokens[n]) {
@@ -83,11 +48,10 @@ func leadingAssignments(tokens []string) int {
 	return n
 }
 
-// needsFullCommand reports whether the suggestion must be the exact command.
 func needsFullCommand(tokens []string) bool {
 	n := leadingAssignments(tokens)
 	if strings.ContainsAny(strings.Join(tokens[:n], " "), `'"\`) {
-		return true // a quoted value can hold spaces, so token counts are off
+		return true
 	}
 	tokens = tokens[n:]
 	if len(tokens) <= 1 {
@@ -109,9 +73,6 @@ func needsFullCommand(tokens []string) bool {
 	return false
 }
 
-// hasControlChar reports whether s contains a C0 control other than tab,
-// DEL, a C1 control, or a bidi control (tools.IsBidiControl). Bidi controls
-// can make a command look different from what runs.
 func hasControlChar(s string) bool {
 	for _, r := range s {
 		if (r < 0x20 && r != '\t') || (r >= 0x7f && r <= 0x9f) || tools.IsBidiControl(r) {
@@ -121,14 +82,10 @@ func hasControlChar(s string) bool {
 	return false
 }
 
-// buildPrefix selects the appropriate token prefix for a shell command.
-// Leading NAME=value tokens are kept in front of it.
 func buildPrefix(tokens []string) string {
 	if n := leadingAssignments(tokens); n > 0 {
 		return strings.Join(tokens[:n], " ") + " " + buildPrefix(tokens[n:])
 	}
-	// Use the same normalized word as needsFullCommand, so /usr/bin/python3
-	// is python3.
 	cmd, _ := normWord(tokens[0])
 
 	switch cmd {
@@ -139,7 +96,7 @@ func buildPrefix(tokens []string) string {
 		return strings.Join(tokens[:min(2, len(tokens))], " ")
 
 	case "python", "python3":
-		return strings.Join(tokens[:min(3, len(tokens))], " ") // only reached with -m
+		return strings.Join(tokens[:min(3, len(tokens))], " ")
 
 	default:
 		return strings.Join(tokens[:min(2, len(tokens))], " ")

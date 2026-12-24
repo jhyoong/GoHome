@@ -8,8 +8,6 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Presets are the named colours accepted by the theme settings. They are
-// dark shades, meant as backgrounds on a dark terminal.
 var Presets = map[string]color.Color{
 	"navy":  lipgloss.Color("#00005f"),
 	"slate": lipgloss.Color("#303a4a"),
@@ -19,14 +17,11 @@ var Presets = map[string]color.Color{
 	"gray":  lipgloss.Color("#262626"),
 }
 
-// Default preset names for the theme settings.
 const (
 	DefaultSelection            = "navy"
 	DefaultInlineCodeHighlights = "gray"
 )
 
-// ParseColor turns a preset name (case-insensitive) or a hex code (#rgb or
-// #rrggbb) into a colour. It returns nil and an error for anything else.
 func ParseColor(s string) (color.Color, error) {
 	s = strings.ToLower(strings.TrimSpace(s))
 	if c, ok := Presets[s]; ok {
@@ -42,9 +37,6 @@ func ParseColor(s string) (color.Color, error) {
 	return lipgloss.Color("#" + hex), nil
 }
 
-// WithColors returns a copy of t with the selection band and the inline code
-// chip backgrounds set from the theme settings. An empty value keeps the
-// default. An invalid value keeps the default and adds a warning.
 func (t Timeline) WithColors(selection, inlineCodeHighlights string) (Timeline, []string) {
 	var warns []string
 	parse := func(key, val, def string) (color.Color, bool) {

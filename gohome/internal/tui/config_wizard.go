@@ -18,7 +18,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui/style"
 )
 
-// wizardStep names one wizard step.
 type wizardStep string
 
 const (
@@ -46,34 +45,23 @@ const (
 	wizardStepDenylistDone       wizardStep = "denylistDone"
 )
 
-// Select item values with a special meaning.
 const (
-	wizardInput = "__input" // switch the step to typed input
-	wizardUnset = "__unset" // leave the setting out (use the default)
+	wizardInput = "__input"
+	wizardUnset = "__unset"
 )
 
-// WizardOptions configures a ConfigWizard.
 type WizardOptions struct {
-	// Path is the settings file to write.
-	Path string
-	// ProjectPath is the project settings file, used to check that the
-	// saved file loads together with it.
+	Path        string
 	ProjectPath string
-	// Current is the global settings file read as a JSON object, the source
-	// of "Keep current" values. Nil means none.
-	Current map[string]json.RawMessage
-	// Repair is set when the settings file failed to load.
-	Repair *WizardRepair
+	Current     map[string]json.RawMessage
+	Repair      *WizardRepair
 }
 
-// WizardRepair describes a settings file that failed to load.
 type WizardRepair struct {
 	LoadErr    error
 	BackupPath string
 }
 
-// ConfigWizard walks the user through creating a model configuration and
-// the common settings.
 type ConfigWizard struct {
 	opts     WizardOptions
 	step     wizardStep
@@ -82,38 +70,35 @@ type ConfigWizard struct {
 
 	wire            string
 	baseURL         string
-	keySource       string // "env", "literal" or "none"
+	keySource       string
 	keyValue        string
 	modelName       string
 	ctxWindow       int
-	maxTokens       int    // 0 means the default
-	reasoningEffort string // "" means not set
-	maxTokensField  string // "" means the default (max_tokens)
-	thinking        string // "" means adaptive (the default)
-	thinkingBudget  int    // 0 means the default
+	maxTokens       int
+	reasoningEffort string
+	maxTokensField  string
+	thinking        string
+	thinkingBudget  int
 	promptCache     bool
 	configName      string
 	sudoCache       bool
 	webSearch       bool
 	webSearchURL    string
-	appendText      string // "" means no extra instructions
-	themeSelection  string // "" means the default preset
-	themeInlineCode string // "" means the default preset
+	appendText      string
+	themeSelection  string
+	themeInlineCode string
 
 	selectList *SelectListComponent
 	textBuf    string
-	textApply  func(string) error // set while the step takes typed input
-	fromList   bool               // typed input was opened from the step's list
+	textApply  func(string) error
+	fromList   bool
 	prompt     string
-	errMsg     string // shown under the prompt when a check or write fails
+	errMsg     string
 	dropped    []string
 }
 
-// Dropped returns the settings from a broken file that the last save could
-// not keep, as dotted paths.
 func (w *ConfigWizard) Dropped() []string { return w.dropped }
 
-// NewConfigWizard creates a wizard starting at the wire-format selection step.
 func NewConfigWizard(opts WizardOptions, onCancel func(), onSave func(path string)) *ConfigWizard {
 	w := &ConfigWizard{
 		opts:     opts,
@@ -125,7 +110,6 @@ func NewConfigWizard(opts WizardOptions, onCancel func(), onSave func(path strin
 	return w
 }
 
-// path returns the steps for the current choices, in order.
 func (w *ConfigWizard) path() []wizardStep {
 	p := []wizardStep{wizardStepWire, wizardStepBaseURL, wizardStepKeySource}
 	if w.keySource != "none" {
@@ -149,12 +133,10 @@ func (w *ConfigWizard) path() []wizardStep {
 		wizardStepConfirm, wizardStepDenylistOffer, wizardStepDenylistDone)
 }
 
-// stepIndex returns the index of s in the current path, or -1.
 func (w *ConfigWizard) stepIndex(s wizardStep) int {
 	return slices.Index(w.path(), s)
 }
 
-// advance moves to the next step on the path.
 func (w *ConfigWizard) advance() {
 	p := w.path()
 	if i := w.stepIndex(w.step); i >= 0 && i+1 < len(p) {
@@ -163,7 +145,6 @@ func (w *ConfigWizard) advance() {
 	w.buildStep()
 }
 
-// back moves to the previous step, or cancels on the first step.
 func (w *ConfigWizard) back() {
 	i := w.stepIndex(w.step)
 	if i <= 0 {
@@ -174,10 +155,6 @@ func (w *ConfigWizard) back() {
 	w.buildStep()
 }
 
-// selectStep shows items. When the step has a current value, a "Keep
-// current" item comes first. Picking wizardInput opens typed input with
-// textPrompt and textApply. Any other item runs apply, which may return an
-// error to stay on the step, and moves on.
 func (w *ConfigWizard) selectStep(prompt string, items []SelectItem, apply func(string) error, textPrompt string, textApply func(string) error) {
 	w.prompt = prompt
 	display, keep, hasKeep := w.keepFor(w.step)
@@ -203,7 +180,6 @@ func (w *ConfigWizard) selectStep(prompt string, items []SelectItem, apply func(
 	w.selectList.onCancel = w.back
 }
 
-// openInput switches the current step to typed input.
 func (w *ConfigWizard) openInput(prompt string, apply func(string) error, fromList bool) {
 	w.selectList = nil
 	w.textBuf = ""
@@ -213,7 +189,6 @@ func (w *ConfigWizard) openInput(prompt string, apply func(string) error, fromLi
 	w.fromList = fromList
 }
 
-// unsetOr returns "" for wizardUnset, else v.
 func unsetOr(v string) string {
 	if v == wizardUnset {
 		return ""
@@ -221,7 +196,6 @@ func unsetOr(v string) string {
 	return v
 }
 
-// positiveInt parses a whole number greater than 0. Underscores are allowed.
 func positiveInt(v string) (int, error) {
 	n, err := strconv.Atoi(strings.ReplaceAll(v, "_", ""))
 	if err != nil || n <= 0 {
@@ -230,7 +204,6 @@ func positiveInt(v string) (int, error) {
 	return n, nil
 }
 
-// effectiveMaxTokens is the max output tokens the saved model will use.
 func (w *ConfigWizard) effectiveMaxTokens() int {
 	if w.maxTokens > 0 {
 		return w.maxTokens
@@ -238,8 +211,6 @@ func (w *ConfigWizard) effectiveMaxTokens() int {
 	return config.DefaultMaxTokens
 }
 
-// checkBudget checks a thinking budget with the rules of
-// config.ResolveThinking.
 func (w *ConfigWizard) checkBudget(n int) error {
 	if n < config.MinThinkingBudget {
 		return fmt.Errorf("the budget must be at least %d", config.MinThinkingBudget)
@@ -250,7 +221,6 @@ func (w *ConfigWizard) checkBudget(n int) error {
 	return nil
 }
 
-// presetItems lists the theme presets, the default first.
 func presetItems(def string) []SelectItem {
 	names := make([]string, 0, len(style.Presets))
 	for name := range style.Presets {
@@ -266,15 +236,11 @@ func presetItems(def string) []SelectItem {
 	return items
 }
 
-// hexColor returns c as a lower-case #rrggbb code.
 func hexColor(c color.Color) string {
 	r, g, b, _ := c.RGBA()
 	return fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
 }
 
-// textOnly makes a typed-input step that stores v with set. When the step
-// has a current value, it shows a list with "Keep current" and "Enter a new
-// value" first.
 func (w *ConfigWizard) textOnly(prompt string, set func(string) error) {
 	if _, _, ok := w.keepFor(w.step); ok {
 		w.selectStep(prompt, []SelectItem{{Value: wizardInput, Label: "Enter a new value"}}, nil, prompt, set)
@@ -462,7 +428,6 @@ func (w *ConfigWizard) buildStep() {
 	}
 }
 
-// stepTitles holds the header group and title of each step.
 var stepTitles = map[wizardStep][2]string{
 	wizardStepWire:               {"Model", "wire format"},
 	wizardStepBaseURL:            {"Model", "base URL"},
@@ -566,7 +531,6 @@ func (w *ConfigWizard) summaryText() string {
 	return sb.String()
 }
 
-// maskKey hides a literal API key except its last 4 characters.
 func maskKey(k string) string {
 	r := []rune(k)
 	if len(r) <= 4 {
@@ -579,8 +543,6 @@ func (w *ConfigWizard) denylistPath() string {
 	return filepath.Join(filepath.Dir(w.opts.Path), "denylist.json")
 }
 
-// scaffoldDenylist adds the built-in deny patterns to denylist.json. Patterns
-// and other keys already in the file are kept.
 func (w *ConfigWizard) scaffoldDenylist() error {
 	path := w.denylistPath()
 	obj, err := config.ReadObject(path)
@@ -608,7 +570,6 @@ func (w *ConfigWizard) scaffoldDenylist() error {
 	return config.WriteObject(path, obj)
 }
 
-// Render returns the wizard UI as lines of text.
 func (w *ConfigWizard) Render(width int) []string {
 	var lines []string
 	if confirm, i := w.stepIndex(wizardStepConfirm), w.stepIndex(w.step); i >= 0 && i <= confirm {
@@ -636,7 +597,6 @@ func (w *ConfigWizard) Render(width int) []string {
 	return lines
 }
 
-// HandleInput processes a key event for the current wizard step.
 func (w *ConfigWizard) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	if w.selectList != nil {
 		return w.selectList.HandleInput(msg)
@@ -655,7 +615,7 @@ func (w *ConfigWizard) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		w.advance()
 	case "esc":
 		if w.fromList {
-			w.buildStep() // back to the step's list
+			w.buildStep()
 			return nil
 		}
 		w.back()
@@ -670,7 +630,6 @@ func (w *ConfigWizard) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// HandlePaste adds pasted text to the current step, as if it were typed.
 func (w *ConfigWizard) HandlePaste(text string) {
 	if w.selectList != nil {
 		w.selectList.HandlePaste(text)
@@ -679,12 +638,10 @@ func (w *ConfigWizard) HandlePaste(text string) {
 	w.addText(text)
 }
 
-// addText adds s to the typed-input buffer, without NUL runes.
 func (w *ConfigWizard) addText(s string) {
 	w.textBuf += strings.ReplaceAll(s, "\x00", "")
 }
 
-// newWizardSelectList builds a select list that wraps long descriptions.
 func newWizardSelectList(items []SelectItem, onSelect func(SelectItem)) *SelectListComponent {
 	sl := NewSelectList(items, onSelect)
 	sl.WrapDescriptions = true

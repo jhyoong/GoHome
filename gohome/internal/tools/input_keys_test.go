@@ -10,7 +10,7 @@ func TestCheckKeys(t *testing.T) {
 	r.Register(ShellTool{})
 	r.Register(EditTool{})
 	r.Register(NewSubagentTool(nil))
-	r.Register(makeTestTool("plain")) // a schema without properties
+	r.Register(makeTestTool("plain"))
 	cases := []struct {
 		name, tool, in, want string
 	}{
@@ -21,10 +21,8 @@ func TestCheckKeys(t *testing.T) {
 		{"only key", "shell", `{"COMMAND":"x"}`, `the key "COMMAND" must be written "command"`},
 		{"escaped wrong key", "shell", `{"\u0043ommand":"x"}`, `the key "Command" must be written "command"`},
 		{"other property", "edit", `{"path":"a","Old_String":"x"}`, `the key "Old_String" must be written "old_string"`},
-		// encoding/json folds the long s (U+017F) to s, and the Kelvin sign (U+212A) to k.
 		{"long s", "subagent", `{"taſk":"x"}`, `the key "taſk" must be written "task"`},
 		{"kelvin sign", "subagent", `{"tas\u212a":"x"}`, `the key "tas` + "\u212a" + `" must be written "task"`},
-		// A null after a value keeps the value in the tool, but not in a map.
 		{"repeated", "shell", `{"command":"x","command":null}`, `the key "command" is given more than once`},
 		{"unknown key", "shell", `{"command":"ls","Reason":"x","reason":"y"}`, ""},
 		{"nested keys", "shell", `{"command":"ls","extra":{"Command":"x"}}`, ""},

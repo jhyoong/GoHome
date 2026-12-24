@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-// execBashGuarded runs the shell tool but fails instead of hanging if it does not
-// return within guard.
 func execBashGuarded(t *testing.T, guard time.Duration, input any) (Result, time.Duration) {
 	t.Helper()
 	type out struct {
@@ -75,10 +73,6 @@ func TestBash_Timeout(t *testing.T) {
 	}
 }
 
-// TestBash_RunsWithoutControllingTerminal checks that the shell starts in its
-// own session: it leads its own process group (Setsid implies this, while an
-// inherited group would not) and cannot open /dev/tty, so programs like sudo
-// cannot prompt over the TUI.
 func TestBash_RunsWithoutControllingTerminal(t *testing.T) {
 	res := runTool(t, context.Background(), &ShellTool{}, map[string]any{
 		"command": `[ "$(ps -o pgid= -p $$ | tr -d ' ')" = "$$" ] && echo GROUP_LEADER; ( : < /dev/tty ) 2>/dev/null || echo NO_TTY`,
@@ -93,13 +87,8 @@ func TestBash_RunsWithoutControllingTerminal(t *testing.T) {
 	}
 }
 
-// A command that exits on its own keeps its normal result, output and folder
-// change even if the deadline passes while Execute waits for a background
-// process that holds the output pipe.
 func TestBash_BackgroundJobHoldingPipeKeepsOutput(t *testing.T) {
 	_, sub, sess, ctx := dirFixture(t)
-	// The shell has 500 ms to exit on its own; the deadline then passes
-	// while Wait waits up to 1 s for the background sleep.
 	orig := shellWaitDelay
 	shellWaitDelay = time.Second
 	t.Cleanup(func() { shellWaitDelay = orig })

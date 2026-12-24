@@ -24,8 +24,6 @@ var (
 	bgPasswordReq = guard.ApprovalRequest{SessionID: "main", Tool: "shell", NeedsSudoPassword: true, PasswordOnly: true}
 )
 
-// detached returns a frontend with no program that was detached with p and
-// the sudo password pw.
 func detached(p BackgroundPolicy, pw string, queued ...string) *Frontend {
 	f := NewFrontend()
 	f.Detach(p, inputs(queued...), pw)
@@ -40,7 +38,6 @@ func inputs(texts ...string) []agent.UserInput {
 	return out
 }
 
-// wantInput fails unless the next input of f is text.
 func wantInput(t *testing.T, f *Frontend, text string) {
 	t.Helper()
 	in, err := f.AwaitUserInput(context.Background())
@@ -49,7 +46,6 @@ func wantInput(t *testing.T, f *Frontend, text string) {
 	}
 }
 
-// wantDone fails unless f has no more input.
 func wantDone(t *testing.T, f *Frontend) {
 	t.Helper()
 	if in, err := f.AwaitUserInput(context.Background()); !errors.Is(err, ErrBackgroundDone) {
@@ -57,7 +53,6 @@ func wantDone(t *testing.T, f *Frontend) {
 	}
 }
 
-// wantDecision fails unless f answers req with outcome and password pw.
 func wantDecision(t *testing.T, f *Frontend, req guard.ApprovalRequest, outcome guard.ApprovalOutcome, pw string) guard.ApprovalDecision {
 	t.Helper()
 	dec, err := f.RequestApproval(context.Background(), req)
@@ -159,8 +154,6 @@ func TestFrontend_DetachApprovalCancelled(t *testing.T) {
 	}
 }
 
-// TestFrontend_DetachParksPendingApproval checks that a prompt that is open
-// on the screen is decided by the policy once Detach runs.
 func TestFrontend_DetachParksPendingApproval(t *testing.T) {
 	spy := msgSpy{got: make(chan tea.Msg, 8)}
 	f, _, _ := startSpy(t, spy)
@@ -183,8 +176,6 @@ func TestFrontend_DetachParksPendingApproval(t *testing.T) {
 	}
 }
 
-// TestFrontend_AnswerBeforeDetachWins makes the answer and the detach ready
-// at the same time. select picks at random, so it repeats.
 func TestFrontend_AnswerBeforeDetachWins(t *testing.T) {
 	for range 100 {
 		f := detached(BackgroundPark, "")
@@ -197,8 +188,6 @@ func TestFrontend_AnswerBeforeDetachWins(t *testing.T) {
 	}
 }
 
-// TestFrontend_CancelBeforeDetachIsNotParked is the same for a cancelled run
-// whose prompt has no answer.
 func TestFrontend_CancelBeforeDetachIsNotParked(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -221,8 +210,6 @@ func TestFrontend_AwaitUserInputQueuedThenDone(t *testing.T) {
 	wantDone(t, f)
 }
 
-// A message the run did not read before it ended comes next, ahead of the
-// queued ones: it was typed first.
 func TestFrontend_AwaitUserInputSteerThenQueued(t *testing.T) {
 	f := detached(BackgroundPark, "", "one", "two")
 	f.steer <- "unread"
@@ -234,7 +221,7 @@ func TestFrontend_AwaitUserInputSteerThenQueued(t *testing.T) {
 
 func TestFrontend_AwaitUserInputDoneAfterPark(t *testing.T) {
 	f := detached(BackgroundPark, "", "one")
-	f.steer <- "unread" // dropped too
+	f.steer <- "unread"
 	wantParked(t, f, bgShellReq)
 	wantDone(t, f)
 }
@@ -252,8 +239,6 @@ func TestFrontend_AwaitUserInputCancelled(t *testing.T) {
 	}
 }
 
-// TestFrontend_DetachReleasesAwaitUserInput detaches while AwaitUserInput is
-// already blocked.
 func TestFrontend_DetachReleasesAwaitUserInput(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -289,12 +274,7 @@ func TestFrontend_DetachReleasesAwaitUserInput(t *testing.T) {
 	}
 }
 
-// TestFrontend_AwaitUserInputTakesWaitingSender checks that a message the TUI
-// is already handing over comes before the queued ones, but not after a
-// cancel or a park.
 func TestFrontend_AwaitUserInputTakesWaitingSender(t *testing.T) {
-	// withSender runs check on a detached frontend with one queued message
-	// and a sender blocked on the input channel.
 	withSender := func(t *testing.T, check func(t *testing.T, f *Frontend)) {
 		synctest.Test(t, func(t *testing.T) {
 			f := NewFrontend()
@@ -363,12 +343,9 @@ func TestFrontend_DetachKeepsWaitingSteer(t *testing.T) {
 	}
 }
 
-// TestFrontend_EmitAfterDetachSendsNothing covers waiting deltas, the flush
-// timer and new events.
 func TestFrontend_EmitAfterDetachSendsNothing(t *testing.T) {
 	spy := msgSpy{got: make(chan tea.Msg, 8)}
 	f, p, _ := startSpy(t, spy)
-	// Set directly, so no real timer can send the delta before Detach.
 	f.pending = []AgentEventMsg{{SessionID: "main", Ev: tokenDelta("main", "waiting")}}
 	f.flushArmed = true
 
@@ -376,7 +353,7 @@ func TestFrontend_EmitAfterDetachSendsNothing(t *testing.T) {
 	if f.pending != nil {
 		t.Errorf("pending = %+v, want none", f.pending)
 	}
-	f.flush() // what the armed timer runs
+	f.flush()
 	f.Emit("main", tokenDelta("main", "late"))
 	f.Emit("main", agent.Event{Kind: agent.EventTurnDone})
 	f.flush()
@@ -387,7 +364,6 @@ func TestFrontend_EmitAfterDetachSendsNothing(t *testing.T) {
 	}
 }
 
-// updateFunc is a tea.Model that calls itself for every message.
 type updateFunc func(tea.Msg)
 
 func (u updateFunc) Init() tea.Cmd  { return nil }
@@ -397,9 +373,6 @@ func (u updateFunc) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return u, nil
 }
 
-// TestFrontend_DetachInsideUpdate calls Detach from Update, as the menu does,
-// while a flush holds sendMu and waits for that same Update to return. Detach
-// must not wait for it, and the flush must drop what it has not sent.
 func TestFrontend_DetachInsideUpdate(t *testing.T) {
 	f := NewFrontend()
 	var mu sync.Mutex
@@ -444,14 +417,11 @@ func TestFrontend_DetachInsideUpdate(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	// "2" may already be on its way when Detach runs. The later ones are not.
 	if slices.Contains(got, "3") || slices.Contains(got, "4") || !slices.Contains(got, "last") {
 		t.Errorf("the TUI got %q; want no 3 or 4 after Detach", got)
 	}
 }
 
-// TestFrontend_DetachWhileInUse runs Detach against every method the agent
-// calls. It is meant for -race; each goroutine must also end.
 func TestFrontend_DetachWhileInUse(t *testing.T) {
 	spy := msgSpy{got: make(chan tea.Msg, 4096)}
 	f, _, _ := startSpy(t, spy)
@@ -498,8 +468,6 @@ func TestFrontend_DetachWhileInUse(t *testing.T) {
 	}
 }
 
-// A rejected sudo password is not used again: the next call that needs it is
-// decided without one. Only the result of a call that got the password counts.
 func TestFrontend_BackgroundDropsRejectedPassword(t *testing.T) {
 	f := detached(BackgroundPark, "wrong")
 	const rejected = "Sorry, try again.\nsudo: 1 incorrect password attempt"
@@ -513,7 +481,7 @@ func TestFrontend_BackgroundDropsRejectedPassword(t *testing.T) {
 	}
 	wantDecision(t, f, sudo("t1"), guard.AllowOnce, "wrong")
 	f.Emit("main", result("t1", "ok"))
-	f.Emit("main", result("t2", rejected)) // another tool, such as read
+	f.Emit("main", result("t2", rejected))
 	wantDecision(t, f, sudo("t3"), guard.AllowOnce, "wrong")
 	f.Emit("main", result("t3", rejected))
 	wantParked(t, f, sudo("t4"))

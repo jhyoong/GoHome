@@ -8,11 +8,8 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// maxRetryErrLen caps the error text shown in a retry notice.
 const maxRetryErrLen = 200
 
-// retryNotice returns a callback that tells the frontend about each retry of
-// an LLM request in session sessionID.
 func (a *Agent) retryNotice(sessionID string) func(common.RetryInfo) {
 	return func(info common.RetryInfo) {
 		a.notice(sessionID, retryNoticeText(info))
@@ -30,8 +27,6 @@ func (a *Agent) retryNotice(sessionID string) func(common.RetryInfo) {
 	}
 }
 
-// retryNoticeText formats a retry as one line, for example
-// "Retry 2/3 in 1s: connection refused" or "Retry 7 in 30s: http 503: ...".
 func retryNoticeText(info common.RetryInfo) string {
 	n := fmt.Sprint(info.Retry)
 	if info.MaxRetries >= 0 {

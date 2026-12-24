@@ -1,8 +1,5 @@
 package lexers_test
 
-// These tests compare the copy with chroma's own lexers package. They fail
-// after a chroma upgrade until update.sh is run.
-
 import (
 	"os"
 	"os/exec"
@@ -16,7 +13,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/lexers"
 )
 
-// raceEnabled is set by race_test.go.
 var raceEnabled bool
 
 func skipUnderRace(t *testing.T) {
@@ -25,8 +21,6 @@ func skipUnderRace(t *testing.T) {
 	}
 }
 
-// sample mixes several languages, so each lexer meets some input it knows
-// and some it does not.
 const sample = `#!/bin/bash
 # a comment
 set -euo pipefail
@@ -70,7 +64,6 @@ func TestRegistryMatchesUpstream(t *testing.T) {
 	if len(got) != len(want) {
 		t.Fatalf("%d lexers, upstream has %d", len(got), len(want))
 	}
-	// Config holds the name, aliases, file names and MIME types.
 	for i := range want {
 		if g, w := got[i].Config(), want[i].Config(); !reflect.DeepEqual(g, w) {
 			t.Errorf("lexer %d: config\n%+v\nwant\n%+v", i, g, w)
@@ -97,9 +90,6 @@ func TestTokensMatchUpstream(t *testing.T) {
 	}
 }
 
-// TestChromaSamplesMatchUpstream tokenises chroma's own test samples, read
-// from lexers/testdata in the module cache, the way chroma's tests pick the
-// lexer: the folder name, or the file name up to its first dot.
 func TestChromaSamplesMatchUpstream(t *testing.T) {
 	skipUnderRace(t)
 	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/alecthomas/chroma/v2").Output()
@@ -125,7 +115,7 @@ func TestChromaSamplesMatchUpstream(t *testing.T) {
 			name = d
 		}
 		if name == "analysis" {
-			continue // samples for the text analysers, not for tokenising
+			continue
 		}
 		t.Run(filepath.ToSlash(rel), func(t *testing.T) {
 			data, err := os.ReadFile(path)
@@ -148,9 +138,6 @@ func lexerName(l chroma.Lexer) string {
 	return l.Config().Name
 }
 
-// firstTokens tokenises text but stops after a limit, because some lexers
-// never finish. Upstream's JSONata lexer, for one, emits empty tokens forever
-// at a character none of its rules match, such as "|".
 func firstTokens(l chroma.Lexer, text string) ([]chroma.Token, error) {
 	it, err := l.Tokenise(nil, text)
 	if err != nil {

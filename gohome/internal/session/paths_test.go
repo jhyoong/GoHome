@@ -11,7 +11,7 @@ import (
 func TestProjectSlug(t *testing.T) {
 	tests := []struct {
 		cwd     string
-		wantPfx string // the base name
+		wantPfx string
 	}{
 		{"/home/user/myproject", "myproject-"},
 		{"/tmp/work", "work-"},
@@ -22,21 +22,18 @@ func TestProjectSlug(t *testing.T) {
 		if !strings.HasPrefix(slug, tt.wantPfx) {
 			t.Errorf("projectSlug(%q) = %q, want prefix %q", tt.cwd, slug, tt.wantPfx)
 		}
-		// suffix after the base name should be 6 hex chars
 		suffix := slug[len(tt.wantPfx):]
 		if len(suffix) != 6 {
 			t.Errorf("projectSlug(%q): suffix %q length %d, want 6", tt.cwd, suffix, len(suffix))
 		}
 	}
 
-	// Idempotent: same cwd -> same slug
 	s1 := projectSlug("/home/user/myproject")
 	s2 := projectSlug("/home/user/myproject")
 	if s1 != s2 {
 		t.Errorf("projectSlug not stable: %q != %q", s1, s2)
 	}
 
-	// Different cwd -> different slug (collision possible but unlikely for these)
 	sa := projectSlug("/home/user/alpha")
 	sb := projectSlug("/home/user/beta")
 	if sa == sb {
@@ -67,19 +64,15 @@ func TestSessionPath(t *testing.T) {
 
 	path := SessionPath(home, cwd, id, ts)
 
-	// Should contain the date
 	if !strings.Contains(path, "2024-03-15") {
 		t.Errorf("SessionPath: missing date in %q", path)
 	}
-	// Should contain the session ID
 	if !strings.Contains(path, id) {
 		t.Errorf("SessionPath: missing id %q in %q", id, path)
 	}
-	// Should end with .jsonl
 	if !strings.HasSuffix(path, ".jsonl") {
 		t.Errorf("SessionPath: expected .jsonl suffix, got %q", path)
 	}
-	// Should be under home/sessions/<slug>/
 	wantPrefix := filepath.Join(home, "sessions") + string(filepath.Separator)
 	if !strings.HasPrefix(path, wantPrefix) {
 		t.Errorf("SessionPath: expected prefix %q, got %q", wantPrefix, path)

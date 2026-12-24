@@ -7,7 +7,6 @@ import (
 	"unicode/utf8"
 )
 
-// resetHighlightCache empties the highlight cache.
 func resetHighlightCache() {
 	highlightMu.Lock()
 	clear(highlightCache)
@@ -101,14 +100,12 @@ func TestHighlightCodeCachesResult(t *testing.T) {
 		t.Fatalf("cache size = %d, want 1", len(highlightCache))
 	}
 
-	// Replace the cached value: a hit must return it instead of re-highlighting.
 	key := "go\x00" + code
 	highlightCache[key] = "sentinel"
 	if got := highlightCode(code, "go"); got != "sentinel" {
 		t.Errorf("expected cached value, got %q", got)
 	}
 
-	// Different language is a different key.
 	highlightCode(code, "python")
 	if len(highlightCache) != 2 {
 		t.Errorf("cache size = %d, want 2", len(highlightCache))
@@ -183,7 +180,6 @@ func TestRenderMarkdownHeadingWrapped(t *testing.T) {
 	}
 }
 
-// sgrStateAt returns the SGR state in effect at byte offset idx of s.
 func sgrStateAt(s string, idx int) sgrState {
 	var st sgrState
 	for _, m := range sgrSequence.FindAllString(s[:idx], -1) {
@@ -230,7 +226,6 @@ func TestRenderMarkdownTableTooWide(t *testing.T) {
 			t.Errorf("table lost %q: %q", word, plain)
 		}
 	}
-	// Every table line has the same width and keeps its borders.
 	tableW := VisualWidth(plain[0])
 	for _, l := range plain {
 		if l == "" {
@@ -293,9 +288,6 @@ func TestRenderMarkdownStreamingCodeNotCached(t *testing.T) {
 	}
 }
 
-// TestHighlightStuckLexerFallsBackToPlainText checks that a lexer that stops
-// moving forward cannot freeze the render: chroma's JSONata lexer matches an
-// empty name at "|" forever. The block is shown as plain text instead.
 func TestHighlightStuckLexerFallsBackToPlainText(t *testing.T) {
 	code := `"a" | b` + "\n"
 	done := make(chan string, 1)
@@ -308,7 +300,6 @@ func TestHighlightStuckLexerFallsBackToPlainText(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("highlighting a jsonata block did not finish")
 	}
-	// Other JSONata still gets colours.
 	if got := highlightUncached(`$sum(items.price)`, "jsonata"); !strings.Contains(got, "\x1b[") {
 		t.Errorf("jsonata without the stuck form lost its colours: %q", got)
 	}

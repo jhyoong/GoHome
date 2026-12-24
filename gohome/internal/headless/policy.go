@@ -10,8 +10,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
-// Policy is the headless approval policy: what happens to a tool call the
-// guard would otherwise ask the user about.
 type Policy string
 
 const (
@@ -21,7 +19,6 @@ const (
 	PolicyYolo Policy = "yolo"
 )
 
-// ParsePolicy returns the policy named s, or an error for an unknown name.
 func ParsePolicy(s string) (Policy, error) {
 	switch p := Policy(s); p {
 	case PolicyDeny, PolicyAuto, PolicyAsk, PolicyYolo:
@@ -30,18 +27,12 @@ func ParsePolicy(s string) (Policy, error) {
 	return "", fmt.Errorf("unknown approval policy %q (want deny, auto, ask or yolo)", s)
 }
 
-// Options configures the headless frontend.
 type Options struct {
-	Policy Policy
-	// SudoPassword is the value of GOHOME_SUDO_PASSWORD, used for any
-	// command that needs the sudo password.
+	Policy       Policy
 	SudoPassword string
-	// Stderr receives one line per refused call and per notice in
-	// plain-text mode. nil (for --silent) prints neither.
-	Stderr io.Writer
+	Stderr       io.Writer
 }
 
-// The refusal texts are for headless runs and for background runs of the TUI.
 const (
 	sudoRefusedMsg   = "Refused: sudo needs a password, and nobody can enter it in this run. (Headless runs take it from GOHOME_SUDO_PASSWORD.)"
 	configRefusedMsg = "Refused: writes to gohome config files or skill folders need a user decision, and nobody can answer in this run. Try a different approach."
@@ -58,11 +49,6 @@ func refuse(msg string) guard.ApprovalDecision {
 	return guard.ApprovalDecision{Outcome: guard.Refuse, Message: msg}
 }
 
-// Decide returns the decision of policy p (deny, auto or yolo) for req,
-// with sudoPassword as the known password ("" when none). It is what
-// RequestApproval does for those policies, so the TUI background mode uses
-// the same rules. It is never called with PolicyAsk; if it is, or with an
-// unknown policy, it refuses the call.
 func Decide(p Policy, req guard.ApprovalRequest, sudoPassword string) guard.ApprovalDecision {
 	if req.ConfigWrite {
 		return refuse(configRefusedMsg)
@@ -90,8 +76,6 @@ func Decide(p Policy, req guard.ApprovalRequest, sudoPassword string) guard.Appr
 	}
 }
 
-// RequestApproval applies the headless approval policy. In ask mode it
-// forwards the request to the caller over JSONL.
 func (f *Frontend) RequestApproval(ctx context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
 	pw := f.opts.SudoPassword
 	if f.opts.Policy != PolicyAsk {
@@ -114,12 +98,9 @@ type approvalRequestLine struct {
 	PasswordOnly      bool            `json:"password_only"`
 	AutoReason        string          `json:"auto_reason"`
 	AutoError         string          `json:"auto_error"`
-	// Dir is the shell folder when it is not the project folder, else "".
-	Dir string `json:"dir"`
+	Dir               string          `json:"dir"`
 }
 
-// askCaller writes an approval_request line and waits for the matching
-// approval_response.
 func (f *Frontend) askCaller(ctx context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
 	if f.reader == nil {
 		return guard.ApprovalDecision{}, errors.New("headless: ask policy needs JSONL input")
@@ -169,9 +150,6 @@ func (f *Frontend) askCaller(ctx context.Context, req guard.ApprovalRequest) (gu
 	}
 }
 
-// awaitResponse reads stdin until a "<kind>_response" line with the given id
-// arrives. user_message lines are queued for AwaitUserInput; exit cancels
-// the run.
 func (f *Frontend) awaitResponse(ctx context.Context, kind, id string) (inputMessage, error) {
 	for {
 		msg, err := f.nextMessage(ctx)
@@ -199,7 +177,6 @@ func (f *Frontend) awaitResponse(ctx context.Context, kind, id string) (inputMes
 	}
 }
 
-// requestExit marks the exit and cancels the current run.
 func (f *Frontend) requestExit() {
 	f.mu.Lock()
 	f.exitRequested = true

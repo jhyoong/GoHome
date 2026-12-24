@@ -10,8 +10,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui/style"
 )
 
-// openSettingsEditor reads the settings files with OpenConfig and shows the
-// settings editor on tab.
 func (m *Model) openSettingsEditor(tab int) error {
 	files, err := m.slashCB.OpenConfig()
 	if err != nil {
@@ -36,8 +34,6 @@ func (m *Model) openSettingsEditor(tab int) error {
 	return nil
 }
 
-// openConfigWizard replaces the settings editor with the setup wizard for
-// the global file. A save reloads the settings.
 func (m *Model) openConfigWizard(files ConfigFiles) {
 	current, _ := config.ReadObject(files.GlobalPath)
 	m.activeModal = NewConfigWizard(WizardOptions{
@@ -46,13 +42,10 @@ func (m *Model) openConfigWizard(files ConfigFiles) {
 		Current:     current,
 	},
 		func() { m.activeModal = nil },
-		// The modal stays open for the denylist offer.
 		func(string) { m.reloadSettings("", false, false) },
 	)
 }
 
-// configEdited handles the return from $EDITOR: it reloads the settings and
-// opens the settings editor again on the same tab, so hand edits show.
 func (m *Model) configEdited(msg ConfigEditMsg) {
 	if msg.Err != nil {
 		m.statusMsg = "editor: " + msg.Err.Error()
@@ -71,14 +64,6 @@ func (m *Model) configEdited(msg ConfigEditMsg) {
 	}
 }
 
-// reloadSettings applies the saved settings with ReloadSettings and reports
-// the result in a notice. writeErr is why the project file was not written
-// after the global file was. skippedProject reports that the project file
-// was written but was skipped at startup, so the reload leaves it out until
-// a restart. handEdit marks a reload after a hand edit in $EDITOR, when the
-// editor saved nothing: a reload that changed nothing shows no notice. The
-// session's model choice stays the default that /model marks while that
-// model still exists.
 func (m *Model) reloadSettings(writeErr string, skippedProject, handEdit bool) {
 	if m.slashCB.ReloadSettings == nil {
 		return

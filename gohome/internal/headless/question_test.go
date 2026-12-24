@@ -126,7 +126,6 @@ func TestAskUser_Interleaving(t *testing.T) {
 	})
 }
 
-// A line break in one answer would make it look like two in the result.
 func TestCheckAnswers_TextIsOneLine(t *testing.T) {
 	got, err := CheckAnswers([]tools.Question{{Question: "q", Label: "l"}}, []tools.Answer{{Text: " a\r\nb\nc\rd\n"}})
 	if err != nil || len(got) != 1 || got[0].Text != "a b c d" {

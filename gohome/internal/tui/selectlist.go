@@ -30,12 +30,8 @@ type SelectListComponent struct {
 	onCancel      func()
 	onDelete      func(SelectItem)
 
-	// WrapDescriptions wraps long descriptions onto extra lines instead of
-	// truncating them. Off by default because windowing counts items, not lines.
 	WrapDescriptions bool
 
-	// FitLabel cuts the label instead of the description when both do not
-	// fit, so short descriptions such as ages always show in full.
 	FitLabel bool
 }
 
@@ -105,7 +101,6 @@ func (sl *SelectListComponent) Render(width int) []string {
 					padding := max(width-VisualWidth(line)-VisualWidth(desc), 1)
 					line = line + strings.Repeat(" ", padding) + desc
 				} else {
-					// Wrap under the description column.
 					col := VisualWidth(line) + 2
 					wrapped := WrapText(item.Description, descMaxW)
 					line = line + "  " + wrapped[0]
@@ -137,12 +132,10 @@ func (sl *SelectListComponent) Render(width int) []string {
 	return lines
 }
 
-// SetOnCancel sets the function called when the user presses Esc.
 func (sl *SelectListComponent) SetOnCancel(fn func()) { sl.onCancel = fn }
 
 func (sl *SelectListComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	if sl.confirmDelete >= 0 {
-		// y or a second Ctrl+D confirms; any other key cancels.
 		confirmed := msg.String() == "ctrl+d" || typedText(msg) == "y"
 		if confirmed {
 			if sl.onDelete != nil && sl.confirmDelete < len(sl.filtered) {
@@ -193,8 +186,6 @@ func (sl *SelectListComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// HandlePaste adds pasted text to the filter query, as if it were typed. Like
-// any other key, a paste cancels a pending delete.
 func (sl *SelectListComponent) HandlePaste(text string) {
 	if sl.confirmDelete >= 0 {
 		sl.confirmDelete = -1

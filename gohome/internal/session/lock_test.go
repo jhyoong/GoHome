@@ -33,7 +33,6 @@ func TestTryLock_SecondFails(t *testing.T) {
 	holdLock(t, p)
 }
 
-// The lock is taken before the writer creates the sessions folder.
 func TestTryLock_CreatesFolder(t *testing.T) {
 	holdLock(t, filepath.Join(t.TempDir(), "sessions", "proj", "2026-12-23-abc.jsonl"))
 }
@@ -102,7 +101,7 @@ func TestReadLock_DeadHolderIsNotLive(t *testing.T) {
 	if _, live, err := ReadLock(p); live || err != nil {
 		t.Fatalf("broken file: live=%v err=%v", live, err)
 	}
-	holdLock(t, p) // the probes did not keep the lock
+	holdLock(t, p)
 	p2 := lockTestPath(t)
 	if _, live, err := ReadLock(p2); live || err != nil {
 		t.Fatalf("missing file: live=%v err=%v", live, err)
@@ -134,8 +133,6 @@ func TestReadLock_ConcurrentProbesNotLive(t *testing.T) {
 	}
 }
 
-// A probe holds a shared lock for a moment. The first attempt of TryLock fails
-// here, and a later one succeeds.
 func TestTryLock_SucceedsWhileProbed(t *testing.T) {
 	p := lockTestPath(t)
 	probe, err := os.Create(LockPath(p))
@@ -149,7 +146,7 @@ func TestTryLock_SucceedsWhileProbed(t *testing.T) {
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		time.Sleep(2 * tryLockWait)
-		_ = probe.Close() // frees the lock
+		_ = probe.Close()
 	})
 	l, err := TryLock(p, LockInfo{PID: 1, Mode: LockForeground})
 	wg.Wait()
@@ -189,8 +186,6 @@ func TestReadLock_LiveWithBrokenFile(t *testing.T) {
 	}
 }
 
-// Update after Release must not write: another process may hold the lock by
-// then, and the file text would be about this one.
 func TestUpdate_AfterReleaseIsAnError(t *testing.T) {
 	p := lockTestPath(t)
 	l := holdLock(t, p)
@@ -209,8 +204,6 @@ func TestUpdate_AfterReleaseIsAnError(t *testing.T) {
 	}
 }
 
-// A session swap can release the lock while the process goes to the
-// background. Run with -race.
 func TestUpdate_DuringRelease(t *testing.T) {
 	for range 50 {
 		p := lockTestPath(t)
@@ -233,8 +226,6 @@ func TestUpdate_DuringRelease(t *testing.T) {
 	}
 }
 
-// The lock text names the host, because the same pid can be another process in
-// another container or on another host that shares the folder.
 func TestLock_NamesHost(t *testing.T) {
 	p := lockTestPath(t)
 	l := holdLock(t, p)

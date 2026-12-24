@@ -15,7 +15,6 @@ func TestChat_SelectionBand(t *testing.T) {
 	seq, _, _ := strings.Cut(tlTheme.SelectionBand.Render("x"), "x")
 	sel := c.entryLineCount(&tl[1], 60)
 	lines := c.Render(60)
-	// Layout: intro, blank, tool lines, blank, outro.
 	for i, l := range lines {
 		inTool := i >= 2 && i < 2+sel
 		if inTool {

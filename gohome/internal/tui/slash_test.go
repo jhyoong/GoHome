@@ -14,8 +14,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
-// TestSlashYoloCallbackFires asserts that the Yolo callback is invoked when
-// /yolo is typed, receiving the new yolo value each time.
 func TestSlashYoloCallbackFires(t *testing.T) {
 	m := tui.New(nil, "")
 
@@ -23,11 +21,9 @@ func TestSlashYoloCallbackFires(t *testing.T) {
 	m.SetSlashCallbacks(tui.SlashCallbacks{Yolo: func(v bool) { recorded = append(recorded, v) }})
 	m = apply(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 
-	// First toggle: off -> on
 	m = typeAndEnter(m, "/yolo")
 	requireView(t, m, "YOLO mode ON")
 
-	// Second toggle: on -> off
 	m = typeAndEnter(m, "/yolo")
 	requireView(t, m, "YOLO mode OFF")
 
@@ -42,16 +38,12 @@ func TestSlashYoloCallbackFires(t *testing.T) {
 	}
 }
 
-// TestSlashNewNotConfigured types "/new" then Enter and asserts "not configured"
-// when no NewSession callback has been registered.
 func TestSlashNewNotConfigured(t *testing.T) {
 	m := typeAndEnter(newSized(), "/new")
 	requireView(t, m, "not configured")
 }
 
-// TestSlashPaletteSuggestsCommands types "/" and asserts command suggestions appear.
 func TestSlashPaletteSuggestsCommands(t *testing.T) {
-	// Just "/" shows all commands.
 	m := typeKeys(newSized(), "/")
 	requireView(t, m, "/new")
 }
@@ -66,7 +58,6 @@ func TestTabCompletesSlashCommand(t *testing.T) {
 
 func TestTabNoMatchDoesNothing(t *testing.T) {
 	m := typeKeys(newSized(), "/xyz")
-	// No command matches, so the palette is not drawn.
 	requireNoView(t, m, "/auto")
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyTab})
 	if got := m.EditorValue(); got != "/xyz" {
@@ -85,10 +76,8 @@ func TestTabAlreadyCompleteDoesNothing(t *testing.T) {
 func TestSlashPaletteHighlightsFirstMatch(t *testing.T) {
 	m := newSized()
 
-	// Type "/re" to narrow to "/resume".
 	m = typeKeys(m, "/re")
 
-	// The palette should render /resume in bold (ESC[1m).
 	for _, line := range strings.Split(tuitest.NoColor(m.View().Content), "\n") {
 		if strings.Contains(line, "/resume") {
 			if !strings.Contains(line, "\x1b[1m") {
@@ -101,7 +90,6 @@ func TestSlashPaletteHighlightsFirstMatch(t *testing.T) {
 }
 
 func TestTabCompletesFirstMatchFromSlash(t *testing.T) {
-	// "/" matches all commands; the first in the list is "/auto".
 	m := typeKeys(newSized(), "/")
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyTab})
 	if got := m.EditorValue(); got != "/auto " {
@@ -157,7 +145,6 @@ func TestSlashModelCallsCallback(t *testing.T) {
 	requireView(t, m, "ep1")
 	requireView(t, m, "ep2")
 
-	// Enter selects the first item (ep1, the current model).
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	requireView(t, m, "Model set to")
 
@@ -166,8 +153,6 @@ func TestSlashModelCallsCallback(t *testing.T) {
 	}
 }
 
-// "/model <name>" switches at once, with no selector, and shows the new model
-// in the status bar.
 func TestSlashModelWithName(t *testing.T) {
 	m := tui.New(nil, "")
 	var calledWith string
@@ -203,8 +188,6 @@ func TestSlashClearQueue(t *testing.T) {
 	requireView(t, m, "Cleared 3 queued message(s)")
 }
 
-// resumeAndDelete opens /resume with the given listings in a model whose
-// main session is mainID, then deletes the first listing with Ctrl+D, y.
 func resumeAndDelete(t *testing.T, mainID string, listings []session.Listing) *tui.Model {
 	t.Helper()
 	m := tui.New(nil, mainID)

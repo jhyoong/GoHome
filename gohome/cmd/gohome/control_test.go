@@ -24,9 +24,9 @@ func TestCheckControl(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		goos string
-		set  string // the flags that are set, besides control
+		set  string
 		code int
-		want string // in the error, "" for none
+		want string
 	}{
 		{"alone", "linux", "", 0, ""},
 		{"all allowed flags", "darwin", "cwd session resume model auto yolo", 0, ""},
@@ -75,7 +75,6 @@ func TestRunOutcome(t *testing.T) {
 	}
 }
 
-// writerFunc is an io.Writer that calls itself.
 type writerFunc func([]byte)
 
 func (f writerFunc) Write(p []byte) (int, error) {
@@ -83,8 +82,6 @@ func (f writerFunc) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// When run_end is written the session file holds the whole run, also when the
-// background writer has a lot to do.
 func TestRunControl_SessionFileIsCompleteAtRunEnd(t *testing.T) {
 	dir := t.TempDir()
 	reply := strings.Repeat("reply ", 1<<19) + "the-end"
@@ -110,7 +107,6 @@ func TestRunControl_SessionFileIsCompleteAtRunEnd(t *testing.T) {
 	}
 }
 
-// The caller learns that the session was not saved before it reads run_end.
 func TestRunControl_NotSavedNoticeBeforeRunEnd(t *testing.T) {
 	a := headlessApp(t, t.TempDir(), &llmtest.Client{Events: []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
@@ -118,7 +114,7 @@ func TestRunControl_NotSavedNoticeBeforeRunEnd(t *testing.T) {
 	stdout := &bytes.Buffer{}
 	out := writerFunc(func(line []byte) {
 		if bytes.Contains(line, []byte(`"kind":"run_done"`)) {
-			a.writer.Emit(42) // an event that the writer cannot write
+			a.writer.Emit(42)
 		}
 		stdout.Write(line)
 	})
@@ -131,8 +127,6 @@ func TestRunControl_NotSavedNoticeBeforeRunEnd(t *testing.T) {
 	}
 }
 
-// A classifier that cannot be set up is an error at the start, in every mode:
-// the caller could switch to auto mode later.
 func TestRunControl_ClassifierFailure(t *testing.T) {
 	a := headlessApp(t, t.TempDir(), &llmtest.Client{})
 	a.settings.AutoMode = &config.AutoModeConfig{Model: "missing"}
@@ -145,8 +139,6 @@ func TestRunControl_ClassifierFailure(t *testing.T) {
 	}
 }
 
-// holdClient answers at once, but keeps the reply to a message that says hold
-// open until the request is cancelled.
 type holdClient struct{ llmtest.Client }
 
 func (c *holdClient) Stream(ctx context.Context, req common.Request) (<-chan common.StreamEvent, error) {
@@ -162,8 +154,6 @@ func (c *holdClient) Stream(ctx context.Context, req common.Request) (<-chan com
 	return ch, nil
 }
 
-// A cancel right behind a message reaches that run, however far it has come,
-// and a cancel that comes too late never reaches the next one.
 func TestRunControl_CancelHitsItsOwnRun(t *testing.T) {
 	client := &holdClient{llmtest.Client{Events: []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
@@ -176,18 +166,14 @@ func TestRunControl_CancelHitsItsOwnRun(t *testing.T) {
 		code <- runControl(a, "ask", "", inR, outW, io.Discard)
 		_ = outW.Close()
 	}()
-	// A hang ends the reads below with an error.
 	timer := time.AfterFunc(time.Minute, func() { _ = outW.CloseWithError(errors.New("timed out")) })
 	defer timer.Stop()
 
 	out := bufio.NewReader(outR)
 	send := func(lines string) {
 		t.Helper()
-		// On its own goroutine: gohome reads the next line only after the reply
-		// to the one before it was read.
 		go func() { _, _ = io.WriteString(inW, lines) }()
 	}
-	// next returns the next line of one of the types.
 	next := func(types ...string) map[string]any {
 		t.Helper()
 		for {
@@ -209,13 +195,11 @@ func TestRunControl_CancelHitsItsOwnRun(t *testing.T) {
 	message := func(text string) string { return `{"type":"user_message","content":"` + text + `"}` + "\n" }
 
 	for i := range 100 {
-		// The second cancel mostly comes while the run is ending.
 		send(message("hold") + `{"type":"cancel"}` + "\n" + `{"type":"cancel"}` + "\n")
 		if end := next("run_end"); end["outcome"] != "cancelled" {
 			t.Fatalf("round %d: a cancelled run ended with %v", i, end)
 		}
 
-		// The cancel comes before, at or after the end of this run.
 		send(message("quick") + `{"ref":"c2","type":"cancel"}` + "\n")
 		for cancelRead, ended := false, false; !cancelRead || !ended; {
 			switch line := next("reply", "run_end"); {
@@ -240,7 +224,6 @@ func TestRunControl_CancelHitsItsOwnRun(t *testing.T) {
 	}
 }
 
-// Control mode opens a parked session, which --prompt refuses.
 func TestOpenSession_ControlOpensParked(t *testing.T) {
 	home, cwd := t.TempDir(), t.TempDir()
 	parkedSession(t, home, cwd)

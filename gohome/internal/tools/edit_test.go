@@ -26,8 +26,8 @@ func TestEdit_Replacements(t *testing.T) {
 		content    string
 		old, new   string
 		replaceAll bool
-		wantErr    string // empty means success
-		wantFile   string // ignored on error: the file must stay unchanged
+		wantErr    string
+		wantFile   string
 	}{
 		{name: "unique replacement", content: "hello world\n", old: "hello", new: "goodbye", wantFile: "goodbye world\n"},
 		{name: "replace all", content: "aaa bbb aaa ccc aaa\n", old: "aaa", new: "zzz", replaceAll: true, wantFile: "zzz bbb zzz ccc zzz\n"},
@@ -180,7 +180,6 @@ func TestEdit_KeepsModeAndLeavesNoTempFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Windows keeps only the read-only bit, so check the mode elsewhere.
 	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o755 {
 		t.Errorf("mode = %v, want 0755", info.Mode().Perm())
 	}

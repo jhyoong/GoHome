@@ -11,40 +11,29 @@ import (
 )
 
 const (
-	// maxPreviewRows is how many lines of a change show before v expands it.
-	maxPreviewRows = 8
-	// maxPreviewRowBytes cuts a very long line, so that a frame does not
-	// measure all of it. The note after the path says so.
+	maxPreviewRows     = 8
 	maxPreviewRowBytes = 16000
 )
 
 const noMatchText = "No diff: the old text is not in the file"
 
-// callPreview is what an edit or write prompt shows of the change. It is built
-// once, when the prompt is created. The user decides from it, so it must not
-// hide a part of the change without saying so.
 type callPreview struct {
-	note     string // goes after the path; styled
+	note     string
 	rows     []previewRow
-	short    string // replaces the rows in a low window
-	empty    string // shown when there are no rows, may be ""
-	controls bool   // the new text holds control characters
-	cut      bool   // a very long line is not shown in full
+	short    string
+	empty    string
+	controls bool
+	cut      bool
 
-	// wrapped holds the rows wrapped to wrappedW columns, for v.
 	wrapped  []previewRow
 	wrappedW int
 }
 
-// previewRow is a line of a change: its text, and '+', '-' or ' '.
 type previewRow struct {
 	kind byte
 	text string
 }
 
-// newCallPreview returns the preview of an edit or write call, and nil for
-// another tool or input it cannot read. A relative path is in folder dir, or in
-// the folder of the process when dir is "".
 func newCallPreview(tool string, input json.RawMessage, dir string) *callPreview {
 	hasControls := func(s string) bool {
 		_, found := showControls(strings.ReplaceAll(s, "\r\n", "\n"))
@@ -106,7 +95,6 @@ func newCallPreview(tool string, input json.RawMessage, dir string) *callPreview
 	return nil
 }
 
-// addWritten adds content as added lines, in the format of generateEditDiff.
 func (p *callPreview) addWritten(content string) {
 	if content == "" {
 		return
@@ -118,7 +106,6 @@ func (p *callPreview) addWritten(content string) {
 	}
 }
 
-// addRow adds a line of the change. A very long one is cut, with a mark.
 func (p *callPreview) addRow(kind byte, line string) {
 	if len(line) > maxPreviewRowBytes {
 		line = strings.ToValidUTF8(line[:maxPreviewRowBytes], "") + "…"
@@ -127,14 +114,12 @@ func (p *callPreview) addRow(kind byte, line string) {
 	p.rows = append(p.rows, previewRow{kind, expandTabs(line)})
 }
 
-// noteCut says in the note that addRow has cut a line.
 func (p *callPreview) noteCut() {
 	if p.cut {
 		p.note += tlTheme.Hint.Render(" · ") + tlTheme.Notice.Render("a very long line is not shown in full")
 	}
 }
 
-// wrapTo returns the rows wrapped to width columns.
 func (p *callPreview) wrapTo(width int) []previewRow {
 	if p.wrappedW != width {
 		p.wrapped, p.wrappedW = nil, width
@@ -147,8 +132,6 @@ func (p *callPreview) wrapTo(width int) []previewRow {
 	return p.wrapped
 }
 
-// wrapRow breaks a line of a preview at any character, so that every space
-// stays. Lines after the first start below the text, without a number.
 func wrapRow(l string, width int) []string {
 	if len(l) <= width || VisualWidth(l) <= width {
 		return []string{l}
@@ -178,7 +161,6 @@ func wrapRow(l string, width int) []string {
 	return append(out, line.String())
 }
 
-// drawRows renders rows, width columns wide, with the tint of the chat's diff.
 func drawRows(rows []previewRow, width int) []string {
 	out := make([]string, len(rows))
 	for i, r := range rows {
@@ -187,8 +169,6 @@ func drawRows(rows []previewRow, width int) []string {
 	return out
 }
 
-// section draws the preview. Collapsed, it has at most maxPreviewRows lines,
-// cut to the window. Expanded, it has all of them, wrapped.
 func (p *callPreview) section(expanded bool, scroll *scrollState, width int) panelSection {
 	if len(p.rows) == 0 {
 		return panelSection{lines: []string{panelIndent + tlTheme.Notice.Render(p.empty)}}
@@ -217,5 +197,4 @@ func (p *callPreview) section(expanded bool, scroll *scrollState, width int) pan
 	return s
 }
 
-// hasContent reports whether the preview has anything to show below the path.
 func (p *callPreview) hasContent() bool { return p != nil && (len(p.rows) > 0 || p.empty != "") }

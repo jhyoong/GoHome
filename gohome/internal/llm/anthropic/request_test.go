@@ -108,7 +108,6 @@ func TestBuildAnthropicBody(t *testing.T) {
 				`"thinking":{"type":"adaptive","display":"summarized"}}`,
 		},
 		{
-			// Session resume: the thinking block and its signature go back before the text.
 			name: "thinking block kept in order",
 			req: common.Request{
 				Model: "m", MaxTokens: 1024,

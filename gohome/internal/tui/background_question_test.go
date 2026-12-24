@@ -14,8 +14,6 @@ import (
 
 var bgQuestionReq = tools.QuestionRequest{SessionID: "main", ToolUseID: "q1", Questions: []tools.Question{qTable}}
 
-// Nobody can answer a question in the background: park keeps it for the user,
-// and the other policies leave it to the model.
 func TestFrontend_DetachDecidesQuestions(t *testing.T) {
 	ask := map[string]func(t *testing.T, p BackgroundPolicy) (*Frontend, []tools.Answer, error){
 		"asked after the detach": func(_ *testing.T, p BackgroundPolicy) (*Frontend, []tools.Answer, error) {
@@ -73,8 +71,6 @@ func TestFrontend_DetachQuestionCancelled(t *testing.T) {
 	}
 }
 
-// A question that arrives while the menu is open waits behind it, and the key
-// that closes the menu does not answer it.
 func TestBackgroundMenu_QuestionArrivesWhileOpen(t *testing.T) {
 	m, calls := menuModel(t, nil)
 	now := menuClock(m)
@@ -105,7 +101,6 @@ func TestBackgroundMenu_QuestionArrivesWhileOpen(t *testing.T) {
 	}
 }
 
-// A picked policy leaves the held question unanswered: the policy decides it.
 func TestBackgroundMenu_PolicyLeavesQuestion(t *testing.T) {
 	m, calls := menuModel(t, nil)
 	m.Update(ctrlZ)
@@ -116,8 +111,6 @@ func TestBackgroundMenu_PolicyLeavesQuestion(t *testing.T) {
 	}
 }
 
-// Ctrl+Z at an open question does not open the menu, and the next key, which
-// was meant for the menu, does not answer the question.
 func TestBackgroundMenu_CtrlZAtAQuestionGuardsIt(t *testing.T) {
 	m, _ := menuModel(t, nil)
 	now := menuClock(m)
@@ -134,7 +127,6 @@ func TestBackgroundMenu_CtrlZAtAQuestionGuardsIt(t *testing.T) {
 	}
 }
 
-// A parked question that is shown again drops early keys, like an approval.
 func TestParkedQuestion_DropsEarlyKeys(t *testing.T) {
 	m := parkedModel(t)
 	now := menuClock(m)

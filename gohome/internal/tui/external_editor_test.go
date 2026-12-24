@@ -10,7 +10,6 @@ import (
 
 func TestExternalEditorMsgSetsContent(t *testing.T) {
 	m := New(nil, "")
-	// Simulate receiving an ExternalEditorMsg with content.
 	msg := ExternalEditorMsg{Content: "edited content", Err: nil}
 	m.Update(msg)
 	if m.editor.Value() != "edited content" {
@@ -21,10 +20,8 @@ func TestExternalEditorMsgSetsContent(t *testing.T) {
 func TestExternalEditorMsgWithError(t *testing.T) {
 	m := New(nil, "")
 	m.editor.InsertText("x")
-	// Simulate an error from the external editor.
 	msg := ExternalEditorMsg{Err: fmt.Errorf("editor crashed")}
 	m.Update(msg)
-	// Editor content should remain unchanged.
 	if m.editor.Value() != "x" {
 		t.Errorf("editor value = %q, want %q", m.editor.Value(), "x")
 	}
@@ -37,7 +34,6 @@ func TestOpenExternalEditorReturnsCmd(t *testing.T) {
 	isolateTempDir(t)
 	m := New(nil, "")
 	m.editor.InsertText("test content")
-	// Set EDITOR to a fast non-interactive command for testing.
 	t.Setenv("VISUAL", "")
 	t.Setenv("EDITOR", "true")
 	cmd := m.openExternalEditor()
@@ -65,8 +61,6 @@ func TestCtrlGOpensExternalEditor(t *testing.T) {
 	}
 }
 
-// isolateTempDir points the temp folder at a folder the test removes, so the
-// gohome-*.md files the editor code creates do not stay behind.
 func isolateTempDir(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()

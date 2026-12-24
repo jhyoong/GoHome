@@ -41,7 +41,6 @@ func TestBuildOpenAIBody(t *testing.T) {
 		want string
 	}{
 		{
-			// The assistant message with only tool calls has "content":null.
 			name: "whole request",
 			req: common.Request{
 				Model:  "gpt-4o",
@@ -61,8 +60,6 @@ func TestBuildOpenAIBody(t *testing.T) {
 				toolsJSON + `"max_tokens":1024,` + tail,
 		},
 		{
-			// The OpenAI wire has no error flag, so an error result says so in
-			// its text.
 			name: "error tool result starts with Error",
 			req: common.Request{
 				Model: "m", MaxTokens: 10,
@@ -100,7 +97,6 @@ func TestBuildOpenAIBody(t *testing.T) {
 			want: `{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}],"max_tokens":100,` + tail,
 		},
 		{
-			// Regression: parallel tool calls give one "tool" message per result.
 			name: "multiple tool results become separate messages",
 			req: common.Request{
 				Model:  "gpt-4o",

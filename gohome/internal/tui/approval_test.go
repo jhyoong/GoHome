@@ -15,13 +15,10 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
-// lsReq is a shell approval request for "ls" with the pattern "^ls".
 var lsReq = guard.ApprovalRequest{
 	SessionID: "main", Tool: "shell", Input: json.RawMessage(`{"command":"ls"}`), SuggestedPattern: "^ls",
 }
 
-// requireDecision returns the decision waiting on ch, and fails when there is
-// none. The model answers inside Update, so the reply is already there.
 func requireDecision(t *testing.T, ch chan guard.ApprovalDecision) guard.ApprovalDecision {
 	t.Helper()
 	select {
@@ -33,8 +30,6 @@ func requireDecision(t *testing.T, ch chan guard.ApprovalDecision) guard.Approva
 	}
 }
 
-// The one approval test that runs a real program: the overlay is drawn, and a
-// key press reaches the reply channel.
 func TestApprovalOverlayShowsAndAllowOnce(t *testing.T) {
 	tm := teatest.NewTestModel(t, tui.New(nil, ""), teatest.WithInitialTermSize(80, 24))
 	t.Cleanup(func() { _ = tm.Quit() })
@@ -58,8 +53,6 @@ func TestApprovalOverlayShowsAndAllowOnce(t *testing.T) {
 	}
 }
 
-// Each row sends keys to an open approval prompt for "ls" and checks the
-// decision. No row is a sudo prompt, so no decision may carry a password.
 func TestApprovalKeys(t *testing.T) {
 	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
 	esc := tea.KeyPressMsg{Code: tea.KeyEsc}
@@ -137,11 +130,9 @@ func TestApprovalArrowUpClampsAtZero(t *testing.T) {
 	m, _ := sendReq(newSized(), lsReq)
 	requireView(t, m, "› 1")
 
-	// Press Up while already at option 0; selection should stay at 0.
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyUp})
 	requireView(t, m, "› 1")
 
-	// One Down then reaches option 1, which proves we started from 0, not -1.
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	requireView(t, m, "› 2")
 }
@@ -168,7 +159,6 @@ func TestApprovalArrowToSteerEntersSteerMode(t *testing.T) {
 	m, ch := sendReq(newSized(), lsReq)
 	requireView(t, m, "› 1")
 
-	// Press Down 3 times to reach option 3 (Deny+steer).
 	for range 3 {
 		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
@@ -189,7 +179,6 @@ func TestApprovalArrowToSteerEntersSteerMode(t *testing.T) {
 	}
 }
 
-// A long command is cut with a "v shows the full command" hint; v shows all of it.
 func TestApprovalSummary_ExpandToggle(t *testing.T) {
 	req := lsReq
 	req.Input = json.RawMessage(fmt.Sprintf(`{"command":%q}`, strings.Repeat("y", 600)))
@@ -212,7 +201,6 @@ func TestApprovalEditInvalidPatternKeepsEditing(t *testing.T) {
 			m, ch := sendReq(newSized(), lsReq)
 			requireView(t, m, "$ ls")
 
-			// Clear the pattern box, type the bad value, and confirm.
 			m = apply(m, tuitest.Text("e"))
 			for range 3 {
 				m = apply(m, tea.KeyPressMsg{Code: tea.KeyBackspace})
@@ -230,7 +218,6 @@ func TestApprovalEditInvalidPatternKeepsEditing(t *testing.T) {
 	}
 }
 
-// typeKeys sends each rune of s as a key press.
 func typeKeys(m *tui.Model, s string) *tui.Model {
 	for _, r := range s {
 		m = apply(m, tuitest.Text(string(r)))
@@ -238,12 +225,10 @@ func typeKeys(m *tui.Model, s string) *tui.Model {
 	return m
 }
 
-// typeAndEnter types s and presses Enter.
 func typeAndEnter(m *tui.Model, s string) *tui.Model {
 	return apply(typeKeys(m, s), tea.KeyPressMsg{Code: tea.KeyEnter})
 }
 
-// requireView fails when the rendered view, as plain text, lacks want.
 func requireView(t *testing.T, m *tui.Model, want string) {
 	t.Helper()
 	if view := plainView(m); !strings.Contains(view, want) {

@@ -2,9 +2,6 @@ package main
 
 import "runtime/debug"
 
-// versionString returns the --version output. When the binary was built
-// from a git checkout, Go records the commit in the build settings; the
-// short commit is appended, with "-dirty" if there were uncommitted changes.
 func versionString(version string, settings []debug.BuildSetting) string {
 	var rev string
 	var dirty bool
@@ -29,7 +26,6 @@ func versionString(version string, settings []debug.BuildSetting) string {
 	return out + " (" + rev + ")"
 }
 
-// buildSettings returns the build settings embedded in the binary, or nil.
 func buildSettings() []debug.BuildSetting {
 	info, ok := debug.ReadBuildInfo()
 	if !ok {

@@ -53,20 +53,16 @@ func TestCompact_KeepsRecentMessages(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
-	// 8 messages: 2 prefix + 2 to summarize + 4 recent. The summarized
-	// messages are longer than the summary, so it is applied.
 	sess.History = chat("first", "reply", "second message with some detail", "reply2 with some detail", "third", "reply3", "fourth", "reply4")
 
 	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact: %v", err)
 	}
 
-	// Should be: 2 prefix + summary + 4 recent = 7 messages.
 	if len(sess.History) != 7 {
 		t.Fatalf("len(sess.History) = %d, want 7 (prefix + summary + recent)", len(sess.History))
 	}
 
-	// First two messages should be the stable prefix (unchanged).
 	if sess.History[0].Content[0].Text != "first" {
 		t.Errorf("prefix[0] = %q, want 'first'", sess.History[0].Content[0].Text)
 	}
@@ -74,13 +70,11 @@ func TestCompact_KeepsRecentMessages(t *testing.T) {
 		t.Errorf("prefix[1] = %q, want 'reply'", sess.History[1].Content[0].Text)
 	}
 
-	// Third message should be the summary.
 	want := "[Auto-compact summary]\n\n" + summaryText
 	if sess.History[2].Content[0].Text != want {
 		t.Errorf("summary message = %q, want %q", sess.History[2].Content[0].Text, want)
 	}
 
-	// Last message should be unchanged from original.
 	last := sess.History[len(sess.History)-1]
 	if last.Content[0].Text != "reply4" {
 		t.Errorf("last message = %q, want 'reply4'", last.Content[0].Text)
@@ -97,20 +91,6 @@ func TestCompact_DoesNotSplitToolPair(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
-	// 8 messages so splitIdx = 8-4 = 4, which lands on the RoleTool
-	// message at index 4. This forces the splitIdx-- boundary adjustment
-	// to fire, backing splitIdx up to 3 so the assistant+tool pair stays
-	// together in the kept portion.
-	//
-	// With prefix preservation (first 2 messages kept as stable prefix):
-	//   [0] User              \  stable prefix
-	//   [1] Assistant         /
-	//   [2] User              -> summarized (oldMessages = history[2:3])
-	//   [3] Assistant (tool_use)  <-- splitIdx backs up here
-	//   [4] Tool (result)         <-- original splitIdx lands here
-	//   [5] Assistant          \
-	//   [6] User                > kept (recentMessages = history[3:])
-	//   [7] Assistant          /
 	sess.History = []common.Message{
 		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "old"}}},
 		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "old reply"}}},
@@ -131,13 +111,10 @@ func TestCompact_DoesNotSplitToolPair(t *testing.T) {
 		t.Fatalf("compact: %v", err)
 	}
 
-	// After compaction: 2 prefix + summary + messages[3:8] = 8 messages total
-	// (splitIdx backed up from 4 to 3, so the tool pair stays intact).
 	if len(sess.History) != 8 {
 		t.Fatalf("len(sess.History) = %d, want 8 (2 prefix + summary + 5 kept)", len(sess.History))
 	}
 
-	// First two messages should be stable prefix.
 	if sess.History[0].Content[0].Text != "old" {
 		t.Errorf("prefix[0] = %q, want 'old'", sess.History[0].Content[0].Text)
 	}
@@ -145,8 +122,6 @@ func TestCompact_DoesNotSplitToolPair(t *testing.T) {
 		t.Errorf("prefix[1] = %q, want 'old reply'", sess.History[1].Content[0].Text)
 	}
 
-	// The tool_result message and its preceding assistant message should both
-	// be in the kept portion -- never split apart.
 	for i, msg := range sess.History {
 		if msg.Role == common.RoleTool && i == 0 {
 			t.Error("RoleTool should not be the first message (would be split from its assistant)")
@@ -160,8 +135,6 @@ func TestCompact_DoesNotSplitToolPair(t *testing.T) {
 	}
 }
 
-// TestCompact_NothingToCompact covers histories too short to compact: the LLM
-// is not called and the history and events stay unchanged.
 func TestCompact_NothingToCompact(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -169,7 +142,6 @@ func TestCompact_NothingToCompact(t *testing.T) {
 	}{
 		{"too short", chat("hello", "hi")},
 		{"empty history", nil},
-		// 6 messages is below minRequired (7).
 		{"too few for prefix", chat("first", "reply", "second", "reply2", "third", "reply3")},
 	}
 	for _, tt := range tests {
@@ -204,7 +176,6 @@ func TestCompact_EmitsEvent(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
-	// 8 messages: 2 prefix + 2 to summarize + 4 recent
 	sess.History = chat("first", "reply", "second", "reply2", "third", "reply3", "fourth", "reply4")
 
 	if err := a.compact(context.Background(), sess, false); err != nil {
@@ -233,7 +204,6 @@ func TestCompact_ErrorFromStream(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
-	// 8 messages: 2 prefix + 2 to summarize + 4 recent
 	sess.History = chat("first", "reply", "second", "reply2", "third", "reply3", "fourth", "reply4")
 	origLen := len(sess.History)
 
@@ -257,19 +227,16 @@ func TestCompact_PreservesStablePrefix(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
-	// 8 messages: 2 prefix + 2 to summarize + 4 recent
 	sess.History = chat("initial prompt", "initial response", "middle question", "middle answer", "recent q1", "recent a1", "recent q2", "recent a2")
 
 	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact: %v", err)
 	}
 
-	// Expected: 2 prefix + 1 summary + 4 recent = 7
 	if len(sess.History) != 7 {
 		t.Fatalf("len(sess.History) = %d, want 7", len(sess.History))
 	}
 
-	// Verify stable prefix is preserved exactly.
 	if sess.History[0].Content[0].Text != "initial prompt" {
 		t.Errorf("prefix[0] = %q, want 'initial prompt'", sess.History[0].Content[0].Text)
 	}
@@ -283,7 +250,6 @@ func TestCompact_PreservesStablePrefix(t *testing.T) {
 		t.Errorf("prefix[1].Role = %v, want RoleAssistant", sess.History[1].Role)
 	}
 
-	// Verify summary message at index 2.
 	if !strings.Contains(sess.History[2].Content[0].Text, session.CompactSummaryPrefix) {
 		t.Errorf("summary message missing CompactSummaryPrefix, got %q", sess.History[2].Content[0].Text)
 	}
@@ -291,7 +257,6 @@ func TestCompact_PreservesStablePrefix(t *testing.T) {
 		t.Errorf("summary message missing summary text, got %q", sess.History[2].Content[0].Text)
 	}
 
-	// Verify last 4 messages are the recent ones.
 	recentTexts := []string{"recent q1", "recent a1", "recent q2", "recent a2"}
 	for i, want := range recentTexts {
 		got := sess.History[3+i].Content[0].Text
@@ -344,8 +309,6 @@ func TestCompact_PrefixEndsWithToolUse(t *testing.T) {
 	}
 }
 
-// TestCompact_ResumedParallelToolResults covers a history replayed from a
-// session file: 2 parallel tool calls must not leave orphaned tool results.
 func TestCompact_ResumedParallelToolResults(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "s.jsonl")
 	w := sessiontest.OpenWriter(t, path)
@@ -385,8 +348,6 @@ func TestCompact_ResumedParallelToolResults(t *testing.T) {
 	assertNoOrphanToolResults(t, sess.History)
 }
 
-// TestCompact_SplitStepsBackOverAllToolMessages covers histories where one
-// assistant turn is followed by several RoleTool messages (older replay shape).
 func TestCompact_SplitStepsBackOverAllToolMessages(t *testing.T) {
 	text := func(s string) []common.Block { return []common.Block{{Kind: common.BlockText, Text: s}} }
 	tool := func(id string) common.Message {
@@ -501,8 +462,6 @@ func TestCompact_RequestIsOneTranscript(t *testing.T) {
 				t.Fatalf("compact: %v", err)
 			}
 
-			// One user message: the old messages as a transcript, then the
-			// ask after the closing tag.
 			msgs := client.Last().Messages
 			if len(msgs) != 1 || msgs[0].Role != common.RoleUser || len(msgs[0].Content) != 1 {
 				t.Fatalf("summary request = %+v, want one user message with one block", msgs)
@@ -530,8 +489,6 @@ func TestCompact_RequestIsOneTranscript(t *testing.T) {
 	}
 }
 
-// longHistory returns 8 messages (2 prefix + 2 old + 4 recent) where the old
-// messages are long enough that a short summary is a real gain.
 func longHistory() []common.Message {
 	text := func(role common.Role, s string) common.Message {
 		return common.Message{Role: role, Content: []common.Block{{Kind: common.BlockText, Text: s}}}
@@ -545,8 +502,6 @@ func longHistory() []common.Message {
 	}
 }
 
-// assertCompactRejected checks that compact kept the history, emitted a
-// notice containing wantNotice and no EventCompacted.
 func assertCompactRejected(t *testing.T, fe *fakeRecorder, before, after []common.Message, wantNotice string) {
 	t.Helper()
 	if len(after) != len(before) {
@@ -622,8 +577,6 @@ func TestCompact_RejectsEmptySummaryWithNotice(t *testing.T) {
 	assertCompactRejected(t, fe, longHistory(), sess.History, "empty")
 }
 
-// After a rejected summary, compact does not ask again until the messages it
-// kept as recent have moved into the summarized part.
 func TestCompact_RejectedWaitsForNewMessages(t *testing.T) {
 	cutOff := []common.StreamEvent{{Kind: common.EventTurnDone, StopReason: "length"}}
 	good := []common.StreamEvent{
@@ -641,7 +594,6 @@ func TestCompact_RejectedWaitsForNewMessages(t *testing.T) {
 		t.Fatalf("callCount = %d, want 1", len(client.Requests()))
 	}
 
-	// Two new messages: not enough, no new request.
 	more := []common.Message{
 		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "fifth"}}},
 		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply5"}}},
@@ -654,8 +606,6 @@ func TestCompact_RejectedWaitsForNewMessages(t *testing.T) {
 		t.Fatalf("callCount = %d after 2 new messages, want 1", len(client.Requests()))
 	}
 
-	// Two more: the old recent messages are now in the summarized part, so
-	// compact tries again.
 	sess.History = append(sess.History, more...)
 	if err := a.compact(context.Background(), sess, false); err != nil {
 		t.Fatalf("compact 3: %v", err)
@@ -668,8 +618,6 @@ func TestCompact_RejectedWaitsForNewMessages(t *testing.T) {
 	}
 }
 
-// A rejection in one session does not block compaction in another session
-// that the same agent runs after /new or /resume.
 func TestCompact_RejectionIsPerSession(t *testing.T) {
 	cutOff := []common.StreamEvent{{Kind: common.EventTurnDone, StopReason: "length"}}
 	good := []common.StreamEvent{
@@ -693,7 +641,6 @@ func TestCompact_RejectionIsPerSession(t *testing.T) {
 	}
 }
 
-// compactRunHistory is enough history for compact to send a summary request.
 func compactRunHistory() []common.Message {
 	var h []common.Message
 	for i := 0; i < 4; i++ {
@@ -705,9 +652,6 @@ func compactRunHistory() []common.Message {
 	return append(h, common.Message{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}})
 }
 
-// TestRun_CompactionUsesCurrentContextWindow checks that compaction reads the
-// context window from the active model settings, so a /model switch to a
-// smaller window takes effect.
 func TestRun_CompactionUsesCurrentContextWindow(t *testing.T) {
 	reply := []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "done"},
@@ -736,7 +680,7 @@ func TestRun_CompactionUsesCurrentContextWindow(t *testing.T) {
 			ms := a.State.ModelSettings()
 			ms.ContextWindow = 100_000
 			a.State.SetModelSettings(ms)
-			ms.ContextWindow = tc.window // the /model switch
+			ms.ContextWindow = tc.window
 			a.State.SetModelSettings(ms)
 			sess.History = compactRunHistory()
 			a.markSize(sess, common.Usage{InputTokens: 900})
@@ -751,8 +695,6 @@ func TestRun_CompactionUsesCurrentContextWindow(t *testing.T) {
 	}
 }
 
-// TestRun_CompactionErrorShowsNotice checks that a failed compaction is shown
-// to the user as a notice, not only written to the log.
 func TestRun_CompactionErrorShowsNotice(t *testing.T) {
 	reply := []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "done"},

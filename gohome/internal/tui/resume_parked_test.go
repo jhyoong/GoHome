@@ -16,7 +16,6 @@ import (
 
 var enterKey = tea.KeyPressMsg{Code: tea.KeyEnter}
 
-// parkedHist is the history of a session parked at shell call t1.
 func parkedHist() []common.Message {
 	return []common.Message{
 		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}},
@@ -24,8 +23,6 @@ func parkedHist() []common.Message {
 	}
 }
 
-// parkedModel returns a model that shows the parked session "p1", as runTUI
-// sets it up for --session.
 func parkedModel(t *testing.T) *Model {
 	t.Helper()
 	m := New(NewFrontend(), "p1")
@@ -35,8 +32,6 @@ func parkedModel(t *testing.T) *Model {
 	return m
 }
 
-// sentInputs runs cmd and returns the inputs it sends to the agent. It waits
-// for want inputs, and then a moment for more.
 func sentInputs(m *Model, cmd tea.Cmd, want int) []agent.UserInput {
 	runCmd(cmd)
 	var got []agent.UserInput
@@ -54,8 +49,6 @@ func sentInputs(m *Model, cmd tea.Cmd, want int) []agent.UserInput {
 	}
 }
 
-// requireParkedRun checks that cmd starts the resumed run: one input with only
-// ResumeParked set, a run in flight, and no user message in the chat.
 func requireParkedRun(t *testing.T, m *Model, cmd tea.Cmd) {
 	t.Helper()
 	got := sentInputs(m, cmd, 1)
@@ -71,7 +64,7 @@ func requireParkedRun(t *testing.T, m *Model, cmd tea.Cmd) {
 			users++
 		}
 	}
-	if users != 1 { // "go", from the file
+	if users != 1 {
 		t.Errorf("%d user entries, want 1", users)
 	}
 }
@@ -103,8 +96,6 @@ func TestParkedRun_NotForAnIdleSession(t *testing.T) {
 	}
 }
 
-// resumeFromBrowser opens /resume in m, picks the only session, whose loaded
-// form is s, and returns the command.
 func resumeFromBrowser(m *Model, s *session.Session) tea.Cmd {
 	m.SetSlashCallbacks(SlashCallbacks{
 		ListSessions: func() ([]session.Listing, error) { return []session.Listing{{ID: s.ID, Title: "x"}}, nil },
@@ -132,7 +123,6 @@ func TestParkedRun_StartsAfterResumeInTUI(t *testing.T) {
 		t.Error("run active after RunDone")
 	}
 
-	// A session that is not parked starts nothing.
 	idle := session.NewSession("p2", "/r", "m", "c")
 	requireNoInput(t, m, resumeFromBrowser(m, idle))
 	if m.runActive() {
@@ -140,8 +130,6 @@ func TestParkedRun_StartsAfterResumeInTUI(t *testing.T) {
 	}
 }
 
-// While the call waits, nothing may start a request: the API rejects a
-// history with open tool calls.
 func TestParkedRun_InputWaitsForTheRun(t *testing.T) {
 	m := parkedModel(t)
 	requireParkedRun(t, m, m.Init())
@@ -192,8 +180,6 @@ func TestParkedRun_NotStartedAgain(t *testing.T) {
 	})
 }
 
-// wizardOverParked opens the startup wizard, one step before Save, over a
-// parked session. onSave runs on Save.
 func wizardOverParked(t *testing.T, onSave func(*Model)) *Model {
 	t.Helper()
 	home := t.TempDir()
@@ -213,7 +199,7 @@ func wizardOverParked(t *testing.T, onSave func(*Model)) *Model {
 
 func TestParkedRun_WaitsForTheWizard(t *testing.T) {
 	m := wizardOverParked(t, func(m *Model) { m.SetActiveModel("c", "m", 8000) })
-	requireNoInput(t, m, update(m, enterKey)) // Save; the denylist offer is open
+	requireNoInput(t, m, update(m, enterKey))
 	if m.activeModal == nil {
 		t.Fatal("the wizard closed on Save")
 	}
@@ -227,9 +213,8 @@ func TestParkedRun_WaitsForTheWizard(t *testing.T) {
 	requireParkedRun(t, m, cmd)
 }
 
-// Without a working model the call keeps waiting, and nothing else may run.
 func TestParkedRun_NoWorkingModel(t *testing.T) {
-	m := wizardOverParked(t, func(*Model) {}) // the model could not be activated
+	m := wizardOverParked(t, func(*Model) {})
 	requireNoInput(t, m, update(m, enterKey))
 	for i := 0; i < 5 && m.activeModal != nil; i++ {
 		requireNoInput(t, m, update(m, enterKey))
@@ -258,7 +243,7 @@ func TestParkedRun_NoWorkingModel(t *testing.T) {
 func TestParkedRun_DroppedWithItsSession(t *testing.T) {
 	m := wizardOverParked(t, func(*Model) {})
 	for i := 0; i < 6 && m.activeModal != nil; i++ {
-		m.Update(enterKey) // Save, then the denylist offer
+		m.Update(enterKey)
 	}
 	if m.activeModal != nil || !m.parkPending {
 		t.Fatalf("modal %T, park pending %v; want the wizard closed and the call waiting", m.activeModal, m.parkPending)
@@ -278,8 +263,6 @@ func TestParkedRun_DroppedWithItsSession(t *testing.T) {
 	}
 }
 
-// A message that was submitted just before the terminal went away, and whose
-// command did not run yet, goes to the background run, once.
 func TestHandover(t *testing.T) {
 	m := New(NewFrontend(), "main")
 	typeRunes(m, "one")
@@ -297,7 +280,6 @@ func TestHandover(t *testing.T) {
 		t.Errorf("queued = %+v on the second call, want none", q)
 	}
 
-	// A message the agent already has is not sent again.
 	m = New(NewFrontend(), "main")
 	typeRunes(m, "one")
 	if got := sentInputs(m, update(m, enterKey), 1); len(got) != 1 || got[0].Text != "one" {
@@ -307,7 +289,6 @@ func TestHandover(t *testing.T) {
 		t.Errorf("queued = %+v, want none", q)
 	}
 
-	// Nothing is running.
 	runDone(m)
 	if _, active := m.Handover(); active {
 		t.Error("active after the run ended")
@@ -326,8 +307,6 @@ func TestCachedSudoPassword(t *testing.T) {
 	}
 }
 
-// After a detach the program is on its way out. A late event must not take an
-// unread steer from the agent, and input must not change anything.
 func TestDetachedModel_IgnoresEverything(t *testing.T) {
 	m, _ := menuModel(t, nil)
 	typeRunes(m, "steer me")
@@ -382,15 +361,12 @@ func TestBackgroundMenu_NotOverOverlay(t *testing.T) {
 	if _, ok := m.activeModal.(*HelpOverlay); !ok {
 		t.Errorf("modal = %T, want the help overlay", m.activeModal)
 	}
-	// Reached another way, the menu still does not replace the overlay.
 	m.openBackgroundMenu()
 	if m.backgroundMenuOpen() || len(*calls) != 0 {
 		t.Errorf("menu open %v, calls %v", m.backgroundMenuOpen(), *calls)
 	}
 }
 
-// An open prompt, also at the sudo password, gets no answer from the Model when
-// the terminal goes away: the frontend applies the background policy to it.
 func TestHandover_LeavesOpenPromptUnanswered(t *testing.T) {
 	m, _ := menuModel(t, nil)
 	reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "sudo make", NeedsSudoPassword: true})
@@ -404,15 +380,11 @@ func TestHandover_LeavesOpenPromptUnanswered(t *testing.T) {
 	requireNoReply(t, reply)
 }
 
-// The key that opened a parked session, or one typed for the viewer, must not
-// answer the approval prompt that is shown again.
 func TestParkedPrompt_DropsEarlyKeys(t *testing.T) {
 	ask := func(m *Model) chan guard.ApprovalDecision {
 		return sendReq(m, guard.ApprovalRequest{SessionID: m.mainID, Tool: "shell", SuggestedPattern: "make",
 			Input: []byte(`{"command":"make"}`)})
 	}
-	// atStartup is --resume, --session and a take-over: runTUI does the same
-	// for all of them.
 	atStartup := func(t *testing.T) (*Model, *time.Time) {
 		m := parkedModel(t)
 		now := menuClock(m)
@@ -455,7 +427,6 @@ func TestParkedPrompt_DropsEarlyKeys(t *testing.T) {
 				if len(reply) != 1 || (<-reply).Outcome != c.want {
 					t.Fatal("the key had no effect after the first second")
 				}
-				// The next prompt takes keys at once.
 				reply = ask(m)
 				update(m, c.key)
 				if len(reply) != 1 {
@@ -498,7 +469,7 @@ func TestParkedPrompt_DropsEarlyKeys(t *testing.T) {
 	})
 	t.Run("the run after the parked one takes keys at once", func(t *testing.T) {
 		m, now := atStartup(t)
-		runDone(m) // it ended without a prompt
+		runDone(m)
 		typeRunes(m, "go on")
 		update(m, enterKey)
 		*now = now.Add(time.Second)
@@ -510,8 +481,6 @@ func TestParkedPrompt_DropsEarlyKeys(t *testing.T) {
 	})
 }
 
-// Ctrl+C at the parked call that is shown again leaves it parked and quits
-// (follow-up 80, ADR-033). Any other prompt is denied, as before.
 func TestParkedPrompt_CtrlCParksAgain(t *testing.T) {
 	setup := func(t *testing.T) (*Model, *int) {
 		m := New(NewFrontend(), "p1")

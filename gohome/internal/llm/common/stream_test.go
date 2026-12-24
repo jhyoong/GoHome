@@ -57,9 +57,6 @@ func TestStreamRequest_4xxError(t *testing.T) {
 	}
 }
 
-// TestStreamRequest_ContextCancel checks that a cancel ends a stream whose
-// body stays open: the blocked read in the pump fails, the channel closes,
-// and no event is sent after the cancel.
 func TestStreamRequest_ContextCancel(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -99,8 +96,6 @@ func TestStreamRequest_ContextCancel(t *testing.T) {
 	}
 }
 
-// readAllPump reads the body to the end and emits one error event if the
-// read fails, or one text event with the body and EventTurnDone otherwise.
 func readAllPump(body io.Reader) iter.Seq[StreamEvent] {
 	return func(yield func(StreamEvent) bool) {
 		b, err := io.ReadAll(body)
@@ -249,10 +244,8 @@ func TestStreamRequest_NoGoroutineLeak(t *testing.T) {
 		return ch
 	}
 
-	// Normal end.
 	for range run(context.Background(), "/") {
 	}
-	// Caller cancels mid-stream.
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := run(ctx, "/hang")
 	cancel()
@@ -272,8 +265,6 @@ func TestStreamRequest_NoGoroutineLeak(t *testing.T) {
 	}
 }
 
-// TestStreamRequest_SlowConsumerNotIdle checks that time spent blocked on a
-// slow consumer does not count as server silence.
 func TestStreamRequest_SlowConsumerNotIdle(t *testing.T) {
 	const n = 40
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -281,8 +272,6 @@ func TestStreamRequest_SlowConsumerNotIdle(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	// bytePump emits one event per byte, so the forwarder fills its output
-	// buffer and blocks while the consumer sleeps. EventTurnDone ends it.
 	bytePump := func(body io.Reader) iter.Seq[StreamEvent] {
 		return func(yield func(StreamEvent) bool) {
 			buf := make([]byte, 1)
@@ -315,7 +304,7 @@ func TestStreamRequest_SlowConsumerNotIdle(t *testing.T) {
 		t.Fatalf("StreamRequest error: %v", err)
 	}
 
-	time.Sleep(400 * time.Millisecond) // consumer is slower than the idle timeout
+	time.Sleep(400 * time.Millisecond)
 	var got []StreamEvent
 	for e := range ch {
 		got = append(got, e)
@@ -336,12 +325,12 @@ func TestStreamRequest_RejectedStatus(t *testing.T) {
 		want bool
 	}{
 		{http.StatusBadRequest, true},
-		{http.StatusUnauthorized, false}, // a bad key, not the images
+		{http.StatusUnauthorized, false},
 		{http.StatusForbidden, false},
 		{http.StatusNotFound, false},
 		{http.StatusRequestEntityTooLarge, true},
 		{http.StatusUnprocessableEntity, true},
-		{http.StatusTooManyRequests, false}, // retried, then a plain error
+		{http.StatusTooManyRequests, false},
 		{http.StatusInternalServerError, false},
 		{http.StatusServiceUnavailable, false},
 	}
@@ -376,8 +365,6 @@ func TestMayRejectImages_OtherErrors(t *testing.T) {
 	}
 }
 
-// scriptedPump returns a pump that ignores the body and returns the next
-// event list in turns on each call. It counts calls.
 func scriptedPump(turns [][]StreamEvent, calls *int32) func(io.Reader) iter.Seq[StreamEvent] {
 	return func(io.Reader) iter.Seq[StreamEvent] {
 		n := atomic.AddInt32(calls, 1)
@@ -389,11 +376,8 @@ func scriptedPump(turns [][]StreamEvent, calls *int32) func(io.Reader) iter.Seq[
 	}
 }
 
-// okTurn is a complete one-text stream.
 var okTurn = []StreamEvent{{Kind: EventTextDelta, TextDelta: "ok"}, {Kind: EventTurnDone, StopReason: "end_turn"}}
 
-// statusServer answers each request with the next status in statuses, and
-// 200 OK once they run out. It counts requests.
 func statusServer(t *testing.T, statuses []int, count *int32) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -408,10 +392,6 @@ func statusServer(t *testing.T, statuses []int, count *int32) *httptest.Server {
 	return srv
 }
 
-// streamWith runs StreamRequest against srv with cfg and pump. It fills in
-// the HTTP client and the error prefix, and returns every event, the retries
-// reported to OnRetry, and the error from StreamRequest. A cfg.OnRetry is
-// called after the retry is recorded.
 func streamWith(ctx context.Context, srv *httptest.Server, cfg StreamConfig, pump func(io.Reader) iter.Seq[StreamEvent]) ([]StreamEvent, []RetryInfo, error) {
 	var retries []RetryInfo
 	cfg.HTTPClient = &http.Client{}
@@ -436,15 +416,12 @@ func streamWith(ctx context.Context, srv *httptest.Server, cfg StreamConfig, pum
 	return got, retries, nil
 }
 
-// streamAll is streamWith with only a retry policy.
 func streamAll(ctx context.Context, srv *httptest.Server, policy RetryPolicy, pump func(io.Reader) iter.Seq[StreamEvent]) ([]StreamEvent, []RetryInfo, error) {
 	return streamWith(ctx, srv, StreamConfig{Retry: policy}, pump)
 }
 
 var errBusy = fmt.Errorf("%w: busy", ErrOverloaded)
 
-// TestStreamRequest_ClosedWithoutTurnDone checks that a stream that closes
-// after content but without EventTurnDone ends with ErrStreamEndedEarly.
 func TestStreamRequest_ClosedWithoutTurnDone(t *testing.T) {
 	var count, calls int32
 	srv := statusServer(t, nil, &count)
@@ -461,9 +438,6 @@ func TestStreamRequest_ClosedWithoutTurnDone(t *testing.T) {
 	}
 }
 
-// TestStreamRequest_EarlyFailureRetried checks that a retryable stream
-// failure before the first event sends the request again, reports the retry,
-// and that the caller sees only the second stream.
 func TestStreamRequest_EarlyFailureRetried(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -496,9 +470,6 @@ func TestStreamRequest_EarlyFailureRetried(t *testing.T) {
 	}
 }
 
-// TestStreamRequest_StreamFailureNotRetried checks the failures that are
-// never retried: any failure after the first event, and an idle timeout
-// (ADR-010).
 func TestStreamRequest_StreamFailureNotRetried(t *testing.T) {
 	idle := fmt.Errorf("test: %w: no data received for 5m0s", ErrStreamIdle)
 	partial := StreamEvent{Kind: EventTextDelta, TextDelta: "partial"}
@@ -530,10 +501,7 @@ func TestStreamRequest_StreamFailureNotRetried(t *testing.T) {
 	}
 }
 
-// TestStreamRequest_StreamRetriesExhausted checks that each retryable early
-// failure, once the retries are used up, reaches the caller as one error.
 func TestStreamRequest_StreamRetriesExhausted(t *testing.T) {
-	// The error the SSE reader gives for a body cut off mid-response.
 	cutOff := fmt.Errorf("sse: %w: %w", ErrStreamEndedEarly, io.ErrUnexpectedEOF)
 	cases := []struct {
 		name  string
@@ -583,10 +551,6 @@ func TestStreamRequest_StreamRetriesNoLimit(t *testing.T) {
 	}
 }
 
-// TestStreamRequest_HTTPAndStreamRetriesShareCount checks that HTTP retries
-// and early stream retries count against one limit and are numbered in one
-// sequence. Request 1 gets a 503, request 2 is a stream that closes early,
-// and request 3 is a complete stream.
 func TestStreamRequest_HTTPAndStreamRetriesShareCount(t *testing.T) {
 	t.Run("limit reached", func(t *testing.T) {
 		var count, calls int32
@@ -622,11 +586,8 @@ func TestStreamRequest_HTTPAndStreamRetriesShareCount(t *testing.T) {
 	})
 }
 
-// TestStreamRequest_StreamRetryGetsRejected checks that a status that is not
-// retried, on a stream retry, ends the stream with that error.
 func TestStreamRequest_StreamRetryGetsRejected(t *testing.T) {
 	var count, calls int32
-	// Request 1 is a stream that closes early; request 2 gets a 400.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if atomic.AddInt32(&count, 1) == 2 {
 			http.Error(w, "bad", http.StatusBadRequest)
@@ -644,9 +605,6 @@ func TestStreamRequest_StreamRetryGetsRejected(t *testing.T) {
 	}
 }
 
-// TestStreamRequest_StreamRetryWaitStopsOnCancel checks that a cancel during
-// the wait before a stream retry ends the stream without a second request.
-// The cancel comes from OnRetry, so it always lands in the wait.
 func TestStreamRequest_StreamRetryWaitStopsOnCancel(t *testing.T) {
 	var count, calls int32
 	srv := statusServer(t, nil, &count)

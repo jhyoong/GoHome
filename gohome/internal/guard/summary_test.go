@@ -10,7 +10,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// echoSearch and echoAsker answer with what the tool decoded.
 type echoSearch struct{}
 
 func (echoSearch) Search(_ context.Context, query string, _ int) ([]tools.SearchHit, error) {
@@ -23,9 +22,6 @@ func (echoAsker) AskUser(_ context.Context, req tools.QuestionRequest) ([]tools.
 	return []tools.Answer{{Text: req.Questions[0].Question}}, nil
 }
 
-// TestSummaryIsWhatTheToolReads runs each tool with a summary on input whose
-// keys could be read in two ways. Input that tools.CheckKeys accepts must give
-// a summary with the value that the tool then uses.
 func TestSummaryIsWhatTheToolReads(t *testing.T) {
 	reg := tools.NewRegistry()
 	for _, tool := range []tools.Tool{
@@ -35,9 +31,6 @@ func TestSummaryIsWhatTheToolReads(t *testing.T) {
 		reg.Register(tool)
 	}
 
-	// value returns a value for the key that holds the marker n. The result
-	// of the tool shows it: no folder "none" exists, and web_fetch refuses a
-	// local address.
 	none := filepath.ToSlash(filepath.Join(t.TempDir(), "none"))
 	str := func(s string) string { b, _ := json.Marshal(s); return string(b) }
 	path := func(n string) string { return str(none + "/" + n + "/file") }

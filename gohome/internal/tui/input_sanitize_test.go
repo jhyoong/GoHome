@@ -7,12 +7,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// rawInput holds an SGR color, an OSC title and a bidi override, as from a
-// paste or a file name picked in the file search list.
 const rawInput = "a\x1b[31mred\x1b]0;title\x07b\u202ec"
 
-// assertNoRawInput fails if out holds any control sequence other than the
-// editor's own reverse-video cursor.
 func assertNoRawInput(t *testing.T, out string) {
 	t.Helper()
 	out = strings.ReplaceAll(out, "\x1b[7m", "")

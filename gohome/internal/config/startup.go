@@ -5,9 +5,6 @@ import (
 	"fmt"
 )
 
-// CheckModel runs the startup checks for model config name in s. An empty
-// name with no model configs is a first run and passes. Otherwise the model
-// must exist and pass ResolveModel.
 func CheckModel(s Settings, name string) error {
 	if name == "" {
 		if len(s.ModelConfig) == 0 {
@@ -23,10 +20,6 @@ func CheckModel(s Settings, name string) error {
 	return err
 }
 
-// DiagnoseStartup loads the merged settings and checks the model to start
-// (modelFlag, else defaultModel). On failure, globalBroken reports whether
-// the global file is the one to repair (see globalBroken). The error is
-// always the one from the merged check.
 func DiagnoseStartup(globalPath, projectPath, modelFlag string) (s Settings, broken bool, err error) {
 	s, err = Load(globalPath, projectPath)
 	if err == nil {
@@ -42,11 +35,6 @@ func DiagnoseStartup(globalPath, projectPath, modelFlag string) (s Settings, bro
 	return s, globalBroken(globalPath, projectPath), err
 }
 
-// globalBroken reports whether the global file is the one at fault: it
-// fails to load on its own, or its own defaultModel fails the checks. The
-// project file must load on its own and its model fields must pass the
-// checks, so a fault in the project file never counts against the global
-// file. A model named only by --model or the project is not checked here.
 func globalBroken(globalPath, projectPath string) bool {
 	gs, err := Load(globalPath, "")
 	if err == nil && gs.DefaultModel != "" {

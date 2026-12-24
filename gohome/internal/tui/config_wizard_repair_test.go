@@ -53,9 +53,7 @@ func TestRepairBannerShown(t *testing.T) {
 
 func TestRepairCarriesOverAndListsDropped(t *testing.T) {
 	w := repairWizard(t, brokenFile)
-	// Keep every current value: openai path with env... the file has no key, so
-	// keySource keeps "No key".
-	pressEnter(w, 15) // every step up to and including Save
+	pressEnter(w, 15)
 	if w.step != wizardStepDenylistOffer {
 		t.Fatalf("step = %s errMsg = %q", w.step, w.errMsg)
 	}

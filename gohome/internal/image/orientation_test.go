@@ -16,8 +16,6 @@ var (
 	cYellow = color.RGBA{255, 255, 0, 255}
 )
 
-// quadrants returns a w x h image with a red top left, green top right, blue
-// bottom left and yellow bottom right quarter.
 func quadrants(w, h int) *stdimage.RGBA {
 	img := stdimage.NewRGBA(stdimage.Rect(0, 0, w, h))
 	for y := 0; y < h; y++ {
@@ -39,7 +37,6 @@ func quadrants(w, h int) *stdimage.RGBA {
 	return img
 }
 
-// exifSegment returns an APP1 Exif segment with the orientation tag.
 func exifSegment(order binary.ByteOrder, orientation uint16) []byte {
 	var tiff bytes.Buffer
 	if order == binary.BigEndian {
@@ -49,13 +46,13 @@ func exifSegment(order binary.ByteOrder, orientation uint16) []byte {
 	}
 	_ = binary.Write(&tiff, order, uint16(42))
 	_ = binary.Write(&tiff, order, uint32(8))
-	_ = binary.Write(&tiff, order, uint16(1)) // one entry
+	_ = binary.Write(&tiff, order, uint16(1))
 	_ = binary.Write(&tiff, order, uint16(0x0112))
-	_ = binary.Write(&tiff, order, uint16(3)) // SHORT
+	_ = binary.Write(&tiff, order, uint16(3))
 	_ = binary.Write(&tiff, order, uint32(1))
 	_ = binary.Write(&tiff, order, orientation)
 	_ = binary.Write(&tiff, order, uint16(0))
-	_ = binary.Write(&tiff, order, uint32(0)) // no next IFD
+	_ = binary.Write(&tiff, order, uint32(0))
 
 	payload := append([]byte("Exif\x00\x00"), tiff.Bytes()...)
 	seg := []byte{0xFF, 0xE1, 0, 0}
@@ -63,7 +60,6 @@ func exifSegment(order binary.ByteOrder, orientation uint16) []byte {
 	return append(seg, payload...)
 }
 
-// withSegment inserts seg right after the SOI marker of a JPEG.
 func withSegment(jpg, seg []byte) []byte {
 	out := append([]byte{}, jpg[:2]...)
 	out = append(out, seg...)
@@ -80,8 +76,6 @@ func closeTo(a, b color.RGBA) bool {
 	return d(a.R, b.R) < 60 && d(a.G, b.G) < 60 && d(a.B, b.B) < 60
 }
 
-// corners decodes the file and returns its size and the colors near the four
-// corners (top left, top right, bottom left, bottom right).
 func corners(t *testing.T, path string) (w, h int, got [4]color.RGBA) {
 	t.Helper()
 	data, err := os.ReadFile(path)
@@ -105,7 +99,7 @@ func TestProcess_AppliesExifOrientation(t *testing.T) {
 	tests := []struct {
 		orientation uint16
 		swapped     bool
-		want        [4]color.RGBA // top left, top right, bottom left, bottom right
+		want        [4]color.RGBA
 	}{
 		{1, false, [4]color.RGBA{cRed, cGreen, cBlue, cYellow}},
 		{2, false, [4]color.RGBA{cGreen, cRed, cYellow, cBlue}},
@@ -164,12 +158,10 @@ func TestProcess_ExifOrientationBeforeResize(t *testing.T) {
 	}
 }
 
-// jfifSegment returns a JFIF APP0 segment, which cameras and editors often
-// write before the Exif APP1 segment.
 func jfifSegment() []byte {
 	seg := []byte{0xFF, 0xE0, 0, 16}
 	seg = append(seg, "JFIF\x00"...)
-	return append(seg, 1, 1, 0, 0, 1, 0, 1, 0, 0) // version 1.1, no units, 1:1, no thumbnail
+	return append(seg, 1, 1, 0, 0, 1, 0, 1, 0, 0)
 }
 
 func TestProcess_ExifAfterJFIFSegment(t *testing.T) {

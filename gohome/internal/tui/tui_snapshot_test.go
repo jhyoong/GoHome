@@ -1,16 +1,5 @@
 package tui_test
 
-// TestSnapshots provides a golden-file snapshot suite for the TUI.
-// Run with -update to regenerate golden files:
-//
-//	go test ./gohome/internal/tui/ -run TestSnapshots -update
-//
-// Determinism: all state transitions are driven synchronously through
-// Model.Update, and snapshotView drops the colours from View() output, so the
-// golden files are stable across machines and colour profiles. Text
-// attributes such as bold and reverse video stay. No goroutines, no sleeps,
-// no teatest.
-
 import (
 	"context"
 	"encoding/json"
@@ -38,9 +27,6 @@ import (
 const snapshotW = 80
 const snapshotH = 24
 
-// enterDir changes into dir and returns a func that changes back. The edit
-// diff snapshots use it so the summary shows a fixed relative path, while
-// golden files are still found relative to the package folder.
 func enterDir(t *testing.T, dir string) func() {
 	t.Helper()
 	old, err := os.Getwd()
@@ -57,43 +43,33 @@ func enterDir(t *testing.T, dir string) func() {
 	}
 }
 
-// snapshotView renders m without colours, as the golden files store it.
 func snapshotView(m *tui.Model) string {
 	return tuitest.NoColor(m.View().Content)
 }
 
-// plainView renders m as plain text, for checks on the text alone.
 func plainView(m *tui.Model) string {
 	return tui.StripAnsi(m.View().Content)
 }
 
-// apply sends msg to m synchronously and returns the updated *Model.
 func apply(m *tui.Model, msg tea.Msg) *tui.Model {
 	nm, _ := m.Update(msg)
 	return nm.(*tui.Model)
 }
 
-// sceneClock is the fixed time of snapshot, gallery and flowchart scenes,
-// so spinner and elapsed times do not depend on how fast a test runs.
 var sceneClock = time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 
-// newModel returns tui.New(fe, "") with the clock fixed at sceneClock.
 func newModel(fe *tui.Frontend) *tui.Model {
 	m := tui.New(fe, "")
 	m.SetNowForTest(func() time.Time { return sceneClock })
 	return m
 }
 
-// sizedModel builds a Model with a w x h window.
 func sizedModel(w, h int) *tui.Model {
 	return apply(newModel(nil), tea.WindowSizeMsg{Width: w, Height: h})
 }
 
-// newSized builds a Model already sized to 80x24.
 func newSized() *tui.Model { return sizedModel(snapshotW, snapshotH) }
 
-// sendEv sends events to m as coming from session sid. It sets each event's
-// SessionID to sid.
 func sendEv(m *tui.Model, sid string, evs ...agent.Event) *tui.Model {
 	for _, ev := range evs {
 		ev.SessionID = sid
@@ -102,16 +78,11 @@ func sendEv(m *tui.Model, sid string, evs ...agent.Event) *tui.Model {
 	return m
 }
 
-// sendReq sends an approval request with a buffered reply channel, and
-// returns the model and the channel.
 func sendReq(m *tui.Model, req guard.ApprovalRequest) (*tui.Model, chan guard.ApprovalDecision) {
 	reply := make(chan guard.ApprovalDecision, 1)
 	return apply(m, tui.ApprovalReqMsg{Req: req, Reply: reply}), reply
 }
 
-// completedChild runs a subagent call in "main" and its child "sub-1" to the
-// end: the child says text and ends, then the parent gets the tool result,
-// which marks the child as completed.
 func completedChild(m *tui.Model, task, text string) *tui.Model {
 	m = sendEv(m, "main", agent.Event{Kind: agent.EventToolCallDone, ToolName: "subagent", InputJSON: fmt.Sprintf(`{"task":%q}`, task)})
 	m = sendEv(m, "sub-1",
@@ -122,7 +93,6 @@ func completedChild(m *tui.Model, task, text string) *tui.Model {
 	return sendEv(m, "main", agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{Content: text}})
 }
 
-// previewEditInput changes one line of testdata/preview_edit.txt.
 const previewEditInput = `{"path":"testdata/preview_edit.txt","old_string":"\tif p.Parse() != nil {","new_string":"\tif _, err := p.Parse(); err != nil {"}`
 
 func TestSnapshots(t *testing.T) {
@@ -134,9 +104,6 @@ func TestSnapshots(t *testing.T) {
 
 	snap("empty_initial_view", func(t *testing.T) *tui.Model { return newSized() })
 
-	// A pasted clipboard image: its saved path shows shortened with "~". The
-	// reader returns a fixed path with "/" separators, so the text is the same
-	// on every OS. Saving the PNG is covered in clipboard_paste_test.go.
 	snap("editor_clipboard_path", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.SetHomeDir("/Users/dev")
@@ -176,8 +143,6 @@ func TestSnapshots(t *testing.T) {
 			agent.Event{Kind: agent.EventRunDone})
 	})
 
-	// The ten approval prompt screens. Each row sends the request, then the
-	// extra messages.
 	for _, c := range []struct {
 		name string
 		req  guard.ApprovalRequest
@@ -222,14 +187,12 @@ func TestSnapshots(t *testing.T) {
 		snap(c.name, func(t *testing.T) *tui.Model { return fcApproval(c.req, c.more...)(newSized()) })
 	}
 
-	// The detach menu; with yolo on, the deny row is greyed out.
 	menu := func(yolo bool) func(t *testing.T) *tui.Model {
 		return func(t *testing.T) *tui.Model { return fcBackgroundMenu(newSized(), yolo) }
 	}
 	snap("background_menu", menu(false))
 	snap("background_menu_deny_greyed", menu(true))
 
-	// The read-only viewer of a background run, in each state.
 	viewer := func(state tui.ViewerState, keys string) func(t *testing.T) *tui.Model {
 		return func(t *testing.T) *tui.Model { return fcViewer(state, keys)(newSized()) }
 	}
@@ -244,7 +207,6 @@ func TestSnapshots(t *testing.T) {
 		return fcViewer(tui.ViewerRunning, "")(sizedModel(40, snapshotH))
 	})
 
-	// The question prompt screens.
 	for _, c := range []struct {
 		name string
 		w, h int
@@ -274,7 +236,6 @@ func TestSnapshots(t *testing.T) {
 		return sendEv(newSized(), "sub1", agent.Event{Kind: agent.EventSessionStarted})
 	})
 
-	// Full subagent lifecycle: start, thinking, text, session ended.
 	snap("subagent_lifecycle", func(t *testing.T) *tui.Model {
 		m := sendEv(newSized(), "sub-1",
 			agent.Event{Kind: agent.EventSessionStarted},
@@ -292,7 +253,6 @@ func TestSnapshots(t *testing.T) {
 		m = sendEv(m, "main", agent.Event{Kind: agent.EventUsageUpdated, Usage: &common.Usage{
 			InputTokens: 5000, OutputTokens: 1000, CacheReadTokens: 200, CacheWriteTokens: 50,
 		}})
-		// Open the overlay with the test helper, so no editor input is needed.
 		m.OpenTokensOverlay()
 		return m
 	})
@@ -316,9 +276,9 @@ func TestSnapshots(t *testing.T) {
 		name   string
 		enters int
 	}{
-		{"wizard_keep_current", 1},     // keep openai
-		{"wizard_openai_reasoning", 6}, // wire, base URL, key source, model name, context window, max tokens
-		{"wizard_theme", 12},           // up to the selection colour step
+		{"wizard_keep_current", 1},
+		{"wizard_openai_reasoning", 6},
+		{"wizard_theme", 12},
 	} {
 		snap(c.name, func(t *testing.T) *tui.Model {
 			m := newSized()
@@ -351,7 +311,6 @@ func TestSnapshots(t *testing.T) {
 		return apply(apply(m, tuitest.Text("/systemprompt")), tea.KeyPressMsg{Code: tea.KeyEnter})
 	})
 
-	// The settings editor (/config). The files are the spec mockups.
 	configEditor := func(t *testing.T, project string) *tui.Model {
 		raw := func(s string) map[string]json.RawMessage {
 			var o map[string]json.RawMessage
@@ -371,7 +330,6 @@ func TestSnapshots(t *testing.T) {
 		m.SetSlashCallbacks(tui.SlashCallbacks{OpenConfig: func() (tui.ConfigFiles, error) { return files, nil }})
 		return apply(apply(m, tuitest.Text("/config")), tea.KeyPressMsg{Code: tea.KeyEnter})
 	}
-	// moveTo presses Down until the selected row names the given label.
 	moveTo := func(t *testing.T, m *tui.Model, label string) *tui.Model {
 		for range 60 {
 			if strings.Contains(plainView(m), "▸ "+label) {
@@ -402,7 +360,7 @@ func TestSnapshots(t *testing.T) {
 	})
 	snap("config_editor_save_dialog", func(t *testing.T) *tui.Model {
 		m := moveTo(t, configEditor(t, `{}`), "cacheSudoPassword")
-		m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter}) // toggle
+		m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 		m = moveTo(t, m, "shellTimeoutMs")
 		m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 		for range 6 {
@@ -431,7 +389,6 @@ func TestSnapshots(t *testing.T) {
 		return apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 	})
 
-	// /resume marks a session that a gohome process has open.
 	snap("resume_list_live_session", func(t *testing.T) *tui.Model {
 		m := newSized()
 		now := time.Now()
@@ -444,7 +401,6 @@ func TestSnapshots(t *testing.T) {
 		return typeAndEnter(m, "/resume")
 	})
 
-	// Resumed subagent child: read-only view loaded from disk with the parent.
 	snap("resumed_subagent_view", func(t *testing.T) *tui.Model {
 		m := newSized()
 		child := session.NewSession("main-sub-1", "/tmp", "m", "e")
@@ -468,7 +424,6 @@ func TestSnapshots(t *testing.T) {
 		return apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 	})
 
-	// Resumed session whose message loaded a skill: the note, not the text.
 	snap("resumed_skill_block", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.LoadResumedSession("main", []common.Message{
@@ -481,9 +436,6 @@ func TestSnapshots(t *testing.T) {
 		return m
 	})
 
-	// Status bar at 80 columns in a child view with a realistic project,
-	// branch, cwd, model and token bar: the left part is shortened so the
-	// "← back" hint stays visible.
 	t.Run("status_bar_narrow_child", func(t *testing.T) {
 		m := newSized()
 		m.SetGitBranch("feat/ui-ux-refresh")
@@ -523,7 +475,6 @@ func TestSnapshots(t *testing.T) {
 		golden.RequireEqual(t, []byte(view))
 	})
 
-	// Multi-line tool output shows the last 3 lines as a dimmed preview.
 	snap("tool_output_preview", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.AddTimelineEntry("main", tui.TimelineEntry{
@@ -537,7 +488,6 @@ func TestSnapshots(t *testing.T) {
 		return m
 	})
 
-	// A single-line result produces no preview lines.
 	snap("tool_output_preview_single_line", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.AddTimelineEntry("main", tui.TimelineEntry{
@@ -550,7 +500,6 @@ func TestSnapshots(t *testing.T) {
 		return m
 	})
 
-	// A read of an image file shows the image line as its result.
 	snap("read_tool_image", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "what does docs/shot.png show?"})
@@ -560,14 +509,12 @@ func TestSnapshots(t *testing.T) {
 				Content: "Image: docs/shot.png (1568x500, resized from 3136x1000)", Duration: 40 * time.Millisecond}})
 	})
 
-	// The notice shown when the vision check finds no support.
 	snap("vision_notice", func(t *testing.T) *tui.Model {
 		m := newSized()
 		return sendEv(m, "main", agent.Event{Kind: agent.EventNotice,
 			Notice: "Vision support not detected for Studio-General. Images may be ignored or rejected."})
 	})
 
-	// Edit tool diff box: no result yet, success, and denied.
 	for _, c := range []struct {
 		name   string
 		result *agent.ToolResult
@@ -607,7 +554,6 @@ func TestSnapshots(t *testing.T) {
 		return subagentScene(m, []string{"done", "running"})
 	})
 
-	// Tab-indented code must render as spaces, not raw tabs.
 	snap("assistant_tab_indented_code", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.AddTimelineEntry("main", tui.TimelineEntry{
@@ -623,13 +569,10 @@ func TestCopyKey_SetsStatusMessage(t *testing.T) {
 	m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "hello clipboard"})
 	m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindAssistant, Text: "response text"})
 
-	// Move cursor to the assistant entry.
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 
-	// Press Ctrl+Y to copy.
 	m = apply(m, tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl})
 
-	// Should show a status message (either success or failure is fine in test env).
 	msg := m.StatusMsg()
 	if msg == "" {
 		t.Fatal("expected a status message after pressing Ctrl+Y")
@@ -646,7 +589,6 @@ func TestCopyKey_ToolEntry_IncludesAllContent(t *testing.T) {
 		Status:     "success",
 	})
 
-	// Press Ctrl+Y to copy (cursor starts at 0).
 	m = apply(m, tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl})
 
 	msg := m.StatusMsg()
@@ -657,7 +599,6 @@ func TestCopyKey_ToolEntry_IncludesAllContent(t *testing.T) {
 
 func TestChildToParentMapping(t *testing.T) {
 	m := newSized()
-	// The parent's subagent tool entry is pending before the child starts.
 	m.AddTimelineEntry("main", tui.TimelineEntry{
 		Kind:     tui.KindTool,
 		ToolName: "subagent",
@@ -742,12 +683,10 @@ func TestCompletedSession_RejectsInput(t *testing.T) {
 	}
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	// Should show "Session complete" status, not add a user entry.
 	if m.StatusMsg() != "Session complete" {
 		t.Errorf("StatusMsg = %q, want %q", m.StatusMsg(), "Session complete")
 	}
 	for _, e := range m.Sessions()["sub-1"].Timeline {
-		// The task entry is the child's own; the typed text must not be added.
 		if e.Kind == tui.KindUser && e.Text == "hello" {
 			t.Fatal("user entry should not be added to completed session")
 		}
@@ -761,13 +700,11 @@ func TestCompletedSession_AllowsNavigation(t *testing.T) {
 		t.Fatalf("focused = %q, want sub-1", m.Focused())
 	}
 
-	// Arrow down must not panic or be blocked.
 	_ = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 }
 
 func TestEnsureCursorVisible_TallEntry_NoFlicker(t *testing.T) {
 	m := newSized()
-	// Add a few short entries, then a very tall one (taller than viewport).
 	for i := 0; i < 3; i++ {
 		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: fmt.Sprintf("msg %d", i)})
 	}
@@ -780,12 +717,10 @@ func TestEnsureCursorVisible_TallEntry_NoFlicker(t *testing.T) {
 	}
 	m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindAssistant, Text: longText.String()})
 
-	// Navigate to the tall entry.
 	for i := 0; i < 3; i++ {
 		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 
-	// Pressing down repeatedly should produce stable output (no oscillation).
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	view2 := plainView(m)
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
@@ -799,11 +734,9 @@ func TestEnsureCursorVisible_TallEntry_NoFlicker(t *testing.T) {
 func TestToggleExpansion_PreservesScrollPosition(t *testing.T) {
 	m := newSized()
 
-	// Add several entries so the timeline exceeds viewport height.
 	for i := 0; i < 15; i++ {
 		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: fmt.Sprintf("message %d", i)})
 	}
-	// Add a tool entry at the end.
 	m.AddTimelineEntry("main", tui.TimelineEntry{
 		Kind:       tui.KindTool,
 		ToolName:   "shell",
@@ -812,17 +745,14 @@ func TestToggleExpansion_PreservesScrollPosition(t *testing.T) {
 		Status:     "success",
 	})
 
-	// Move cursor to the tool entry (last entry).
 	for i := 0; i < 16; i++ {
 		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 
-	// Record scroll state, then toggle expansion.
 	viewBefore := plainView(m)
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	viewAfter := plainView(m)
 
-	// The tool entry should still be visible after expansion (not scrolled away).
 	if !strings.Contains(viewAfter, "shell ls") {
 		t.Errorf("tool entry should remain visible after expansion.\nBefore:\n%s\nAfter:\n%s", viewBefore, viewAfter)
 	}
@@ -874,8 +804,6 @@ func TestApproval_SessionSwitchPreservesActive(t *testing.T) {
 		t.Fatalf("expected subagent label, got:\n%s", view)
 	}
 
-	// Ctrl+Right is absorbed by the approval handler (cannot switch sessions
-	// while an approval overlay is active). The approval must remain visible.
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 
 	view = plainView(m)
@@ -898,9 +826,6 @@ func TestApproval_ShowsQueueDepth(t *testing.T) {
 	}
 }
 
-// subagentScene starts one subagent call in main per state and drives each
-// child to that state with agent events. A fixed clock keeps the elapsed
-// times stable: 2m10s for finished children, 38.0s for a running one.
 func subagentScene(m *tui.Model, states []string) *tui.Model {
 	main := func(ev agent.Event) { m = sendEv(m, "main", ev) }
 	tasks := map[string]string{
@@ -913,7 +838,6 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 		main(agent.Event{Kind: agent.EventToolCallDone, ToolCallID: fmt.Sprintf("t%d", i), ToolName: "subagent",
 			InputJSON: fmt.Sprintf(`{"task":%q}`, tasks[st])})
 	}
-	// Every child ends, or is seen running, at now.
 	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 	clock := now
 	m.SetNowForTest(func() time.Time { return clock })
@@ -959,7 +883,7 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 		child(agent.Event{Kind: agent.EventRunDone})
 		child(agent.Event{Kind: agent.EventSessionEnded, EndReason: reason})
 		if st == "parked" {
-			continue // the parent's call has no result yet
+			continue
 		}
 		result := &agent.ToolResult{ToolUseID: id, Content: "The flow is fine."}
 		if st == "failed" {
@@ -970,8 +894,6 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 	return m
 }
 
-// fcBackgroundMenu starts a run on m, optionally turns yolo on, and opens the
-// detach menu with Ctrl+Z.
 func fcBackgroundMenu(m *tui.Model, yolo bool) *tui.Model {
 	m.SetSlashCallbacks(tui.SlashCallbacks{Background: func(tui.BackgroundPolicy, []agent.UserInput) error { return nil }})
 	m.SetYolo(yolo)
@@ -979,8 +901,6 @@ func fcBackgroundMenu(m *tui.Model, yolo bool) *tui.Model {
 	return apply(m, tea.KeyPressMsg{Code: 'z', Mod: tea.ModCtrl})
 }
 
-// fcViewer shows a background run in the given state in the viewer, then
-// types keys.
 func fcViewer(state tui.ViewerState, keys string) func(*tui.Model) *tui.Model {
 	return func(m *tui.Model) *tui.Model {
 		open := common.Block{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "shell", InputJSON: `{"command":"rm -rf build/"}`}

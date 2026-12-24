@@ -38,7 +38,7 @@ var (
 	approve     = flag.String("approve", "", "headless approval policy: deny (default), auto, ask or yolo (requires --prompt)")
 	verbose     = flag.Bool("verbose", false, "emit all events as JSON lines (requires --prompt)")
 	controlFlag = flag.Bool("control", false, "run one session for another program, over JSON lines on stdin and stdout (not on Windows)")
-	images      []string // --image values, in order
+	images      []string
 	silent      = flag.Bool("silent", false, "do not print notices (retries, compaction) or denied calls to stderr (requires --prompt)")
 )
 
@@ -50,16 +50,12 @@ func init() {
 }
 
 func main() {
-	// Take the sudo password before anything starts a process. Only --prompt
-	// and --control use it.
 	sudoPassword := takeSudoPasswordEnv()
 
 	flag.Parse()
 
 	var set []string
 	flag.Visit(func(f *flag.Flag) { set = append(set, f.Name) })
-	// First, because --control and the session commands refuse the flags that
-	// print and exit too.
 	if *controlFlag {
 		if code, err := checkControl(runtime.GOOS, set); err != nil {
 			fmt.Fprintf(os.Stderr, "gohome: %s\n", err)
@@ -71,7 +67,6 @@ func main() {
 		fmt.Fprintf(os.Stderr, "gohome: %s\n", err)
 		os.Exit(exitUsage)
 	}
-	// --version needs no folder and no home, so it is answered first.
 	if *showVersion {
 		fmt.Println(versionString(version, buildSettings()))
 		return
@@ -81,14 +76,12 @@ func main() {
 		flag.Usage()
 		os.Exit(exitUsage)
 	}
-	// --cwd comes before anything resolves the working folder.
 	if *cwdFlag != "" {
 		if err := enterDir(*cwdFlag); err != nil {
 			fmt.Fprintf(os.Stderr, "gohome: --cwd: %s\n", err)
 			os.Exit(exitUsage)
 		}
 	}
-	// --config and --show-system-prompt need cwd for the project settings.
 	userHome, err := os.UserHomeDir()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gohome: cannot determine home directory: %v\n", err)
@@ -100,10 +93,7 @@ func main() {
 		os.Exit(exitError)
 	}
 
-	// Before the settings are read: a session command needs none.
 	if command != "" {
-		// A caller may run these often, so they write no log. Warnings about
-		// skipped files must not reach its stderr either.
 		slog.SetDefault(slog.New(slog.DiscardHandler))
 		os.Exit(runSessionCommand(command, flag.Lookup(command).Value.String(), filepath.Join(userHome, ".gohome"), cwd, os.Stdout, os.Stderr))
 	}
@@ -171,7 +161,6 @@ func main() {
 	os.Exit(code)
 }
 
-// checkArgs rejects positional arguments: gohome takes only flags.
 func checkArgs(args []string) error {
 	if len(args) > 0 {
 		return fmt.Errorf("unexpected argument %q (gohome takes flags only; use --prompt for a prompt)", args[0])
@@ -179,7 +168,6 @@ func checkArgs(args []string) error {
 	return nil
 }
 
-// enterDir makes dir the working folder for --cwd.
 func enterDir(dir string) error {
 	st, err := os.Stat(dir)
 	if err != nil {
@@ -195,14 +183,9 @@ func enterDir(dir string) error {
 	if err := os.Chdir(abs); err != nil {
 		return err
 	}
-	// A shell's cd sets PWD, and os.Getwd returns it when it names the
-	// same folder. This keeps a symlinked path as it was typed, so sessions
-	// are keyed under the same folder as when gohome is started there.
 	return os.Setenv("PWD", abs)
 }
 
-// initLogging sets up the file log. If that fails it discards log output
-// and, unless silent, warns once on stderr. It returns the log file, or nil.
 func initLogging(home string, silent bool, stderr io.Writer) *os.File {
 	f, err := setupLogging(home)
 	if err != nil {
@@ -215,8 +198,6 @@ func initLogging(home string, silent bool, stderr io.Writer) *os.File {
 	return f
 }
 
-// checkFlags rejects flag combinations that do not work together and
-// returns the headless approval policy ("" without --prompt).
 func checkFlags() (headless.Policy, error) {
 	approveSet := false
 	flag.Visit(func(f *flag.Flag) {
@@ -243,14 +224,10 @@ func checkFlags() (headless.Policy, error) {
 	return policy, nil
 }
 
-// loadMerged loads the global settings merged with the project settings of
-// cwd, for --config and --show-system-prompt.
 func loadMerged(userHome, cwd string) (config.Settings, error) {
 	return config.Load(config.DefaultGlobalPath(userHome), config.DefaultProjectPath(cwd))
 }
 
-// printConfig prints the merged settings for --config, with API keys
-// masked, and returns the exit code.
 func printConfig(userHome, cwd string) int {
 	s, err := loadMerged(userHome, cwd)
 	if err != nil {
@@ -263,8 +240,6 @@ func printConfig(userHome, cwd string) int {
 	return exitOK
 }
 
-// printSystemPrompt prints the system prompt with its section headers for
-// --show-system-prompt and returns the exit code.
 func printSystemPrompt(userHome, cwd string) int {
 	s, err := loadMerged(userHome, cwd)
 	if err != nil {
@@ -276,11 +251,8 @@ func printSystemPrompt(userHome, cwd string) int {
 	return exitOK
 }
 
-// maskedAPIKey replaces a literal apiKey in --config output.
 const maskedAPIKey = "********"
 
-// maskAPIKeys returns a copy of s with every literal apiKey replaced by
-// maskedAPIKey, so --config output can be shared without leaking keys.
 func maskAPIKeys(s config.Settings) config.Settings {
 	if len(s.ModelConfig) == 0 {
 		return s
@@ -296,9 +268,6 @@ func maskAPIKeys(s config.Settings) config.Settings {
 	return s
 }
 
-// setupLogging configures the global slog logger to write JSON to
-// <home>/logs/<YYYY-MM-DD>.log (home is ~/.gohome). Returns the open log file so the
-// caller can close it on shutdown. If GOHOME_DEBUG=1 the level is Debug.
 func setupLogging(home string) (*os.File, error) {
 	logDir := filepath.Join(home, "logs")
 	if err := os.MkdirAll(logDir, 0o700); err != nil {

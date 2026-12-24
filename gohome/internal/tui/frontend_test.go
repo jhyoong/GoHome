@@ -15,7 +15,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
-// approvalSpy is a minimal tea.Model that reports each ApprovalReqMsg it gets.
 type approvalSpy struct{ got chan ApprovalReqMsg }
 
 func (s approvalSpy) Init() tea.Cmd  { return nil }
@@ -27,8 +26,6 @@ func (s approvalSpy) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return s, nil
 }
 
-// TestRequestApproval_CancelledCtxSendsNoPrompt verifies that a cancelled
-// ctx returns Deny with ctx.Err() and never shows an approval prompt.
 func TestRequestApproval_CancelledCtxSendsNoPrompt(t *testing.T) {
 	spy := approvalSpy{got: make(chan ApprovalReqMsg, 1)}
 	p := tea.NewProgram(spy, tea.WithInput(nil), tea.WithOutput(io.Discard), tea.WithoutRenderer())
@@ -62,8 +59,6 @@ func TestRequestApproval_CancelledCtxSendsNoPrompt(t *testing.T) {
 	}
 }
 
-// TestCancelClearsApprovals verifies that cancelling the run
-// denies the active and queued approval prompts and clears both.
 func TestCancelClearsApprovals(t *testing.T) {
 	m := sizedModel(80, 24)
 	active := make(chan guard.ApprovalDecision, 1)
@@ -90,8 +85,6 @@ func TestCancelClearsApprovals(t *testing.T) {
 	}
 }
 
-// TestSpinnerShowsWaitingForApproval verifies that the spinner says it is
-// waiting while an approval prompt is open, and moves on once it is resolved.
 func TestSpinnerShowsWaitingForApproval(t *testing.T) {
 	m := sizedModel(80, 24)
 	m.spinner.Start("Generating...")
@@ -111,8 +104,6 @@ func TestSpinnerShowsWaitingForApproval(t *testing.T) {
 	}
 }
 
-// msgSpy is a tea.Model that reports every AgentEventMsg, ApprovalReqMsg
-// and QuestionReqMsg it gets, in order. When block is not nil, Update waits on it first.
 type msgSpy struct {
 	got   chan tea.Msg
 	block chan struct{}
@@ -131,11 +122,8 @@ func (s msgSpy) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return s, nil
 }
 
-// spyReady is sent once to wait until the program runs. msgSpy ignores it.
 type spyReady struct{}
 
-// startSpy runs a program with spy and returns a Frontend wired to it and a
-// function that quits the program and waits for Run to end.
 func startSpy(t *testing.T, spy msgSpy) (*Frontend, *tea.Program, func()) {
 	t.Helper()
 	p := tea.NewProgram(spy, tea.WithInput(nil), tea.WithOutput(io.Discard), tea.WithoutRenderer())
@@ -144,8 +132,6 @@ func startSpy(t *testing.T, spy msgSpy) (*Frontend, *tea.Program, func()) {
 		_, _ = p.Run()
 		close(done)
 	}()
-	// Send blocks until the event loop takes the message, so Run has
-	// started after it. p.Quit is a no-op before that.
 	p.Send(spyReady{})
 	var once sync.Once
 	stop := func() {
@@ -160,7 +146,6 @@ func startSpy(t *testing.T, spy msgSpy) (*Frontend, *tea.Program, func()) {
 	return f, p, stop
 }
 
-// nextMsg returns the next message the spy got, or fails after 2 s.
 func nextMsg(t *testing.T, got <-chan tea.Msg) tea.Msg {
 	t.Helper()
 	select {
@@ -208,8 +193,6 @@ func TestMergeDelta(t *testing.T) {
 	}
 }
 
-// TestEmitMergesDeltas verifies that many quick deltas reach the TUI as
-// fewer messages with the same text, and the next event comes after them.
 func TestEmitMergesDeltas(t *testing.T) {
 	spy := msgSpy{got: make(chan tea.Msg, 256)}
 	f, _, _ := startSpy(t, spy)
@@ -248,8 +231,6 @@ func TestEmitMergesDeltas(t *testing.T) {
 	}
 }
 
-// TestEmitFlushesLoneDelta verifies that a delta with nothing after it is
-// still sent.
 func TestEmitFlushesLoneDelta(t *testing.T) {
 	spy := msgSpy{got: make(chan tea.Msg, 8)}
 	f, _, _ := startSpy(t, spy)
@@ -261,8 +242,6 @@ func TestEmitFlushesLoneDelta(t *testing.T) {
 	}
 }
 
-// TestEmitKeepsOrderAcrossSessions verifies that deltas of different
-// sessions are not merged across each other.
 func TestEmitKeepsOrderAcrossSessions(t *testing.T) {
 	spy := msgSpy{got: make(chan tea.Msg, 8)}
 	f, _, _ := startSpy(t, spy)
@@ -280,8 +259,6 @@ func TestEmitKeepsOrderAcrossSessions(t *testing.T) {
 	}
 }
 
-// TestApprovalComesAfterEarlierDeltas verifies that an approval request
-// reaches the TUI after the deltas emitted before it.
 func TestApprovalComesAfterEarlierDeltas(t *testing.T) {
 	spy := msgSpy{got: make(chan tea.Msg, 8)}
 	f, _, _ := startSpy(t, spy)
@@ -306,16 +283,12 @@ func TestApprovalComesAfterEarlierDeltas(t *testing.T) {
 	<-done
 }
 
-// TestDeltaEmitDoesNotBlock verifies that delta Emits return while the TUI
-// is stuck in Update and a timer flush is stuck in Send.
 func TestDeltaEmitDoesNotBlock(t *testing.T) {
 	block := make(chan struct{})
 	spy := msgSpy{got: make(chan tea.Msg, 1024), block: block}
 	f, _, _ := startSpy(t, spy)
 	defer close(block)
 
-	// Two sessions give two messages: the spy blocks in Update on the
-	// first, so the flush is stuck in Send on the second.
 	f.Emit("a", tokenDelta("a", "1"))
 	f.Emit("b", tokenDelta("b", "2"))
 	time.Sleep(3 * deltaFlushInterval)
@@ -334,15 +307,11 @@ func TestDeltaEmitDoesNotBlock(t *testing.T) {
 	}
 }
 
-// TestApprovalAfterDeltaWhileFlushBlocked verifies the order rule when a
-// timer flush holds sendMu: a delta emitted before RequestApproval still
-// reaches the TUI first.
 func TestApprovalAfterDeltaWhileFlushBlocked(t *testing.T) {
 	block := make(chan struct{})
 	spy := msgSpy{got: make(chan tea.Msg, 16), block: block}
 	f, _, _ := startSpy(t, spy)
 
-	// The spy blocks on "1", so the flush holds sendMu in Send of "2".
 	f.Emit("a", tokenDelta("a", "1"))
 	f.Emit("b", tokenDelta("b", "2"))
 	time.Sleep(3 * deltaFlushInterval)
@@ -371,8 +340,6 @@ func TestApprovalAfterDeltaWhileFlushBlocked(t *testing.T) {
 	<-done
 }
 
-// TestEmitAfterQuit verifies that Emit returns without a panic once the
-// program has quit, for deltas waiting to be sent and for other events.
 func TestEmitAfterQuit(t *testing.T) {
 	spy := msgSpy{got: make(chan tea.Msg, 64)}
 	f, _, stop := startSpy(t, spy)
@@ -387,7 +354,6 @@ func TestEmitAfterQuit(t *testing.T) {
 			f.Emit("main", tokenDelta("main", "a"))
 		}
 		f.Emit("main", agent.Event{Kind: agent.EventTurnDone, SessionID: "main"})
-		// Wait for the armed flush to run against the stopped program.
 		time.Sleep(3 * deltaFlushInterval)
 		f.Emit("main", agent.Event{Kind: agent.EventTurnDone, SessionID: "main"})
 	}()
@@ -397,8 +363,6 @@ func TestEmitAfterQuit(t *testing.T) {
 		t.Fatal("Emit blocked after quit")
 	}
 
-	// The armed flush must run and return: flushArmed goes false when it
-	// takes pending, and sendMu is free once its Send calls have returned.
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		f.mu.Lock()
@@ -425,7 +389,6 @@ func TestEmitAfterQuit(t *testing.T) {
 	}
 }
 
-// Emit sets the event's session ID from its argument, so callers need not.
 func TestEmitSetsSessionID(t *testing.T) {
 	spy := msgSpy{got: make(chan tea.Msg, 8)}
 	f, _, _ := startSpy(t, spy)

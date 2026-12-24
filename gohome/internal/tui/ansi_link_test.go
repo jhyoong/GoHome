@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// linkOpenAtEnd reports whether an OSC 8 link is still open at the end of line.
 func linkOpenAtEnd(line string) bool {
 	var s sgrState
 	s.applyAll(line)
@@ -72,8 +71,6 @@ func TestTruncateTextClosesOpenLink(t *testing.T) {
 	}
 }
 
-// A link must not run past a line cut off by the viewport at the top or the
-// bottom of the chat.
 func TestChatViewportCutKeepsLinksClosed(t *testing.T) {
 	md := "Intro [a long link text that wraps over several lines](https://example.com/x) outro."
 	tl := []TimelineEntry{{Kind: KindAssistant, Text: md}}
@@ -93,7 +90,6 @@ func TestChatViewportCutKeepsLinksClosed(t *testing.T) {
 	}
 }
 
-// The last line of a segment ends its colour, as every other line does.
 func TestHardWrapTextResetsAtEveryLineEnd(t *testing.T) {
 	for _, s := range []string{"\x1b[31mabc", "\x1b[31mabcdefgh", "\x1b[31mab\ncd"} {
 		for i, line := range HardWrapText(s, 5) {
@@ -106,8 +102,6 @@ func TestHardWrapTextResetsAtEveryLineEnd(t *testing.T) {
 	}
 }
 
-// Links in a table cell and in a list item close on every line, also where
-// they wrap.
 func TestMarkdownLinkInTableAndListIsClosed(t *testing.T) {
 	const link = "[a long link text that has to wrap](https://example.com/page)"
 	for name, md := range map[string]string{

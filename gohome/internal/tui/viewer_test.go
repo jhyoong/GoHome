@@ -25,7 +25,6 @@ var (
 
 var viewerNow = time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 
-// fakeRun is the background run behind a viewer in a test.
 type fakeRun struct {
 	status  ViewerStatus
 	pollErr error
@@ -55,7 +54,6 @@ func resultMsg(id, text string) common.Message {
 		{Kind: common.BlockToolResult, ToolUseID: id, ResultText: text}}}
 }
 
-// longHistory is n user messages, "message 0" and so on.
 func longHistory(n int) []common.Message {
 	var h []common.Message
 	for i := range n {
@@ -69,7 +67,6 @@ func runningStatus(h []common.Message, children ...*session.Session) ViewerStatu
 		History: h, Children: children}
 }
 
-// viewerModel starts a viewer of session p1, 80x24.
 func viewerModel(t *testing.T, first ViewerStatus) (*Model, *fakeRun) {
 	t.Helper()
 	m := New(NewFrontend(), "p1")
@@ -80,7 +77,6 @@ func viewerModel(t *testing.T, first ViewerStatus) (*Model, *fakeRun) {
 	return m, run
 }
 
-// poll makes the due poll answer st and returns the command that follows.
 func poll(t *testing.T, m *Model, run *fakeRun, st ViewerStatus) tea.Cmd {
 	t.Helper()
 	run.status = st
@@ -138,7 +134,6 @@ func TestViewer_StopConfirmCallsStop(t *testing.T) {
 	}
 	requireView(t, m, "━ stopping ━━")
 
-	// The run still works until it has stopped.
 	poll(t, m, run, runningStatus(nil))
 	requireView(t, m, "━ stopping ━━")
 }
@@ -158,8 +153,6 @@ func TestViewer_PolledStateWinsOverStopping(t *testing.T) {
 	}
 }
 
-// A stop belongs to the run it was sent to. When that run has parked or ended
-// and another process runs the session again, it can be stopped again.
 func TestViewer_StoppingEndsWithTheRun(t *testing.T) {
 	m, run := viewerModel(t, runningStatus(nil))
 	pressKey(m, tuitest.Text("s"))
@@ -171,7 +164,7 @@ func TestViewer_StoppingEndsWithTheRun(t *testing.T) {
 }
 
 func TestViewer_StopErrorOnlyWhileRunning(t *testing.T) {
-	for _, late := range []bool{false, true} { // the error comes after the poll
+	for _, late := range []bool{false, true} {
 		m, run := viewerModel(t, runningStatus(nil))
 		run.stopErr = errors.New("no such process")
 		pressKey(m, tuitest.Text("s"))
@@ -221,7 +214,6 @@ func TestViewer_StopErrorShown(t *testing.T) {
 	update(m, cmd())
 	requireView(t, m, "━ running ━━", "Stop failed: no such process")
 
-	// It can be tried again, and the old error goes away.
 	run.stopErr = nil
 	pressKey(m, tuitest.Text("s"))
 	cmd = update(m, tuitest.Text("1"))
@@ -276,7 +268,7 @@ func TestViewer_ConfirmArrowsAndEnter(t *testing.T) {
 		t.Error("Enter on Keep watching did not close the confirmation")
 	}
 	pressKey(m, tuitest.Text("q"))
-	pressKey(m, upKey) // wraps to the last row
+	pressKey(m, upKey)
 	requireView(t, m, "› 2  Keep watching")
 	pressKey(m, upKey)
 	if !isQuit(update(m, enterKey)) {
@@ -288,7 +280,6 @@ func TestViewer_CtrlC(t *testing.T) {
 	m, run := viewerModel(t, runningStatus(nil))
 	cancelled := false
 	m.SetSlashCallbacks(SlashCallbacks{CancelSession: func() { cancelled = true }})
-	// Over the stop confirmation and the help, too.
 	pressKey(m, tuitest.Text("s"))
 	if update(m, ctrlCKey) != nil {
 		t.Fatal("the first Ctrl+C returned a command")
@@ -320,9 +311,6 @@ func TestViewer_TakeOverQuits(t *testing.T) {
 	}
 }
 
-// The run can end between the lock check and the start of the viewer.
-// The approval prompt after a take-over also uses 1. A take-over waits for an
-// open confirmation, so that its answer cannot allow the parked call.
 func TestViewer_TakeOverWaitsForConfirmation(t *testing.T) {
 	parked := ViewerStatus{State: ViewerParked, TakeOver: true}
 	for _, open := range []string{"s", "q"} {
@@ -345,7 +333,6 @@ func TestViewer_TakeOverWaitsForConfirmation(t *testing.T) {
 					}
 					requireView(t, m, "2  Keep watching", "The run has parked or ended.")
 
-					// The poll that is still to answer when the question closes.
 					var answer tea.Cmd
 					if inFlight {
 						answer = update(m, viewerTickMsg{})
@@ -394,7 +381,6 @@ func TestViewer_PollsDoNotOverlap(t *testing.T) {
 	}
 }
 
-// Init starts the polling for a viewer set up before the program runs.
 func TestViewer_InitTicks(t *testing.T) {
 	m, _ := viewerModel(t, runningStatus(nil))
 	if msg, ok := m.Init()().(viewerTickMsg); !ok {
@@ -472,7 +458,6 @@ func TestViewer_TypingIgnored(t *testing.T) {
 	requireNoInput(t, m, nil)
 }
 
-// The parked call is asked about after the take-over, by the normal TUI.
 func TestViewer_NeverStartsARun(t *testing.T) {
 	m := New(NewFrontend(), "p1")
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
@@ -494,7 +479,7 @@ func TestViewer_ReloadOnChange(t *testing.T) {
 	m, run := viewerModel(t, runningStatus(h))
 	st := runningStatus(append(slices.Clone(h), textMsg(common.RoleAssistant, "The new answer.")))
 	poll(t, m, run, st)
-	requireNotInView(t, m, "The new answer.") // Changed is not set
+	requireNotInView(t, m, "The new answer.")
 	st.Changed = true
 	poll(t, m, run, st)
 	poll(t, m, run, st)
@@ -530,7 +515,7 @@ func TestViewer_ReloadKeepsScrollPosition(t *testing.T) {
 	if scroll.Auto {
 		t.Fatal("not scrolled up")
 	}
-	for n := 31; n <= 40; n++ { // each reload renders, and must not drift
+	for n := 31; n <= 40; n++ {
 		poll(t, m, run, changed(longHistory(n)))
 		m.View()
 	}
@@ -538,14 +523,12 @@ func TestViewer_ReloadKeepsScrollPosition(t *testing.T) {
 	if got := m.chat.ScrollState(); got != scroll || m.cursor != cursor {
 		t.Errorf("scroll %+v cursor %d, want %+v and %d", got, m.cursor, scroll, cursor)
 	}
-	// The status bar shows the new line count.
 	cut := func(s string) string { return s[:strings.LastIndex(s, "\n")] }
 	if cut(after) != cut(before) {
 		t.Errorf("view:\n%s\nwant:\n%s", after, before)
 	}
 }
 
-// Compaction replaces the start of the history, so indexes move.
 func TestViewer_ReloadAfterCompactionKeepsPlace(t *testing.T) {
 	h := longHistory(40)
 	m, run := viewerModel(t, runningStatus(h))
@@ -568,10 +551,9 @@ func TestViewer_ReloadKeepsExpandedEntries(t *testing.T) {
 		callMsg("t2", "shell", `{"command":"pwd"}`)}
 	m, run := viewerModel(t, runningStatus(h))
 	m.cursor = 0
-	pressKey(m, enterKey) // collapse the thinking entry
+	pressKey(m, enterKey)
 	m.cursor = 1
-	pressKey(m, enterKey) // expand t1
-	// The same entries at other places.
+	pressKey(m, enterKey)
 	poll(t, m, run, changed(append([]common.Message{textMsg(common.RoleUser, "summary")}, h...)))
 	var got []bool
 	for _, e := range m.mainSession().Timeline {
@@ -590,7 +572,7 @@ func TestViewer_ReloadKeepsFocusedChild(t *testing.T) {
 		return c
 	}
 	m, run := viewerModel(t, runningStatus(parent, child(30)))
-	pressKey(m, enterKey) // the cursor is on the subagent call
+	pressKey(m, enterKey)
 	if m.focused != "p1-sub-1" {
 		t.Fatalf("focused = %q, want the child", m.focused)
 	}
@@ -603,7 +585,7 @@ func TestViewer_ReloadKeepsFocusedChild(t *testing.T) {
 	if m.focused != "p1-sub-1" || m.mainID != "p1" || m.chat.ScrollState() != scroll {
 		t.Errorf("focused %q main %q scroll %+v, want the child at %+v", m.focused, m.mainID, m.chat.ScrollState(), scroll)
 	}
-	if n := len(m.sessions["p1-sub-1"].Timeline); n != 43 { // notice, task, answer, 40 messages
+	if n := len(m.sessions["p1-sub-1"].Timeline); n != 43 {
 		t.Errorf("child has %d entries, want 43", n)
 	}
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyLeft})
@@ -611,7 +593,6 @@ func TestViewer_ReloadKeepsFocusedChild(t *testing.T) {
 		t.Errorf("Left: focused = %q, want p1", m.focused)
 	}
 
-	// A child whose file is gone gives the focus back to the main view.
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 	poll(t, m, run, changed(parent))
 	if m.focused != "p1" {
@@ -639,7 +620,6 @@ func TestViewer_OpenCallsAndChildren(t *testing.T) {
 		t.Errorf("after a reload: state %s, want running", stateOf(m))
 	}
 
-	// A child whose call has a result was killed in an earlier run.
 	old := append(slices.Clone(h), resultMsg("tu1", "skipped: no result recorded"))
 	poll(t, m, run, changed(old, child))
 	if sv := m.sessions["p1-sub-1"]; sv.InFlight || !sv.Completed {
@@ -655,7 +635,6 @@ func TestViewer_OpenCallsAndChildren(t *testing.T) {
 		t.Errorf("parked child: state %s, in flight %v", stateOf(m), sv.InFlight)
 	}
 
-	// Nothing runs any more in a lost session, and a normal resume is as before.
 	child.EndReason = ""
 	st = changed(h, child)
 	st.State = ViewerLost
@@ -718,7 +697,6 @@ func TestActivityAge(t *testing.T) {
 	}
 }
 
-// The frame fits the window, with the chat giving up lines first.
 func TestViewer_FitsTheWindow(t *testing.T) {
 	st := runningStatus(longHistory(30))
 	parked := st
@@ -753,7 +731,6 @@ func TestViewer_FitsTheWindow(t *testing.T) {
 	}
 }
 
-// In a low window the panel drops the activity line before the state and keys.
 func TestViewer_LowWindowKeepsKeys(t *testing.T) {
 	m, _ := viewerModel(t, runningStatus(longHistory(30)))
 	m.Update(tea.WindowSizeMsg{Width: 40, Height: 6})
@@ -761,7 +738,6 @@ func TestViewer_LowWindowKeepsKeys(t *testing.T) {
 	requireNotInView(t, m, "policy")
 }
 
-// Moving the cursor keeps it in view when the panel is taller than the editor.
 func TestViewer_CursorVisibleAboveTallPanel(t *testing.T) {
 	m, _ := viewerModel(t, runningStatus(longHistory(30)))
 	m.Update(tea.WindowSizeMsg{Width: 40, Height: 24})
@@ -787,8 +763,6 @@ func TestViewer_MouseWheelScrolls(t *testing.T) {
 	}
 }
 
-// A reload keeps the rendered lines of the entries that did not change, and
-// shows the same as a view that is rendered from scratch.
 func TestViewer_ReloadKeepsRenderedLines(t *testing.T) {
 	image := func(name string) common.Message {
 		return common.Message{Role: common.RoleUser, Content: []common.Block{
@@ -808,7 +782,7 @@ func TestViewer_ReloadKeepsRenderedLines(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, run := viewerModel(t, runningStatus(first))
-			viewText(m) // renders the entries
+			viewText(m)
 			st := runningStatus(next)
 			st.Changed = true
 			poll(t, m, run, st)
@@ -830,8 +804,6 @@ func TestViewer_ReloadKeepsRenderedLines(t *testing.T) {
 	}
 }
 
-// The title line has the state, also in a narrow window, and the key line only
-// the keys that work.
 func TestViewerPanelState(t *testing.T) {
 	for state, want := range map[ViewerState]string{
 		ViewerRunning: "s stop the run · q quit", ViewerStopping: "  q quit",

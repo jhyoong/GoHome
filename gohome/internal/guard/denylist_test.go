@@ -80,7 +80,6 @@ func TestCompileDenylist_BadRegexSkipped(t *testing.T) {
 		t.Fatalf("CompileDenylist should not error on bad regex: %v", err)
 	}
 
-	// Bad regex is skipped; substring entry still works.
 	matched, _ := dl.Denies("shell", shellInput("rm -rf /"))
 	if !matched {
 		t.Error("expected 'rm -rf /' to still be denied after bad regex is skipped")

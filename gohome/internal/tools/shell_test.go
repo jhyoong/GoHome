@@ -46,8 +46,6 @@ func TestBash_ContextCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	// The command creates this file once the shell is running, so the test
-	// cancels only after the process has started.
 	started := filepath.Join(t.TempDir(), "started")
 	bt := &ShellTool{}
 	raw, _ := json.Marshal(map[string]any{"command": "touch '" + started + "'; sleep 10"})
@@ -86,8 +84,6 @@ func TestBash_ContextCancelled(t *testing.T) {
 	}
 }
 
-// A run cancelled before the shell starts reads as cancelled, not as a
-// failure to start.
 func TestBash_CancelledBeforeStart(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -99,7 +95,6 @@ func TestBash_CancelledBeforeStart(t *testing.T) {
 
 func TestBash_FailedToStart(t *testing.T) {
 	skipOnWindows(t)
-	// The project folder is gone, so starting the shell in it fails.
 	gone := filepath.Join(t.TempDir(), "gone")
 	ctx := WithSession(context.Background(), toolstest.NewSession(gone, ""))
 
@@ -109,9 +104,6 @@ func TestBash_FailedToStart(t *testing.T) {
 	}
 }
 
-// installFakeSudo puts a fake "sudo" first on PATH. "sudo -S -v ..."
-// reads one line from stdin and accepts only "goodpass". Any other call
-// prints "fake-sudo:" and its arguments, so tests can see it ran.
 func installFakeSudo(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
@@ -163,7 +155,6 @@ func TestBash_SudoPreauth_WrongPasswordSkipsCommand(t *testing.T) {
 func TestBash_SudoPreauth_FD3ClosedBeforeCommand(t *testing.T) {
 	skipOnWindows(t)
 	installFakeSudo(t)
-	// The subshell keeps a redirection error from exiting the shell.
 	res := runTool(t, WithSudoPassword(context.Background(), "goodpass"), &ShellTool{}, map[string]any{"command": "(exec 0<&3) 2>/dev/null && echo FD3_OPEN || echo FD3_CLOSED"})
 	if !strings.Contains(res.Content, "FD3_CLOSED") || strings.Contains(res.Content, "FD3_OPEN") {
 		t.Errorf("fd 3 must be closed before the command, got %q", res.Content)
@@ -188,9 +179,6 @@ func TestBash_SudoPreauth_ExitCodePreserved(t *testing.T) {
 	}
 }
 
-// Sudo caches credentials per parent process when there is no tty. This
-// guards the trailing "exit $?": the last command must stay a child of the
-// shell that ran "sudo -v".
 func TestBash_SudoPreauth_LastCommandKeepsShellAsParent(t *testing.T) {
 	skipOnWindows(t)
 	installFakeSudo(t)
@@ -219,7 +207,6 @@ func TestBash_NoSudoPassword_CommandUnchanged(t *testing.T) {
 }
 
 func TestBash_DefaultTimeoutCapApplied(t *testing.T) {
-	// A timeout_ms above MaxTimeoutMs is capped, so the sleep is cut short.
 	skipOnWindows(t)
 	res := runTool(t, context.Background(), &ShellTool{MaxTimeoutMs: 200}, map[string]any{
 		"command":    "sleep 5",
@@ -237,7 +224,6 @@ func TestBash_SudoPreauth_TrailingBackslash(t *testing.T) {
 	if !strings.HasPrefix(res.Content, "[exit code 0]\n") {
 		t.Errorf("want exit 0, got %q", res.Content)
 	}
-	// A joined "exit $?" would be echoed as an argument.
 	if strings.Contains(res.Content, "exit") && strings.Contains(res.Content, "a exit") {
 		t.Errorf("trailing backslash joined the exit line: %q", res.Content)
 	}
@@ -312,7 +298,6 @@ func TestCappedBuffer_ExactCounts(t *testing.T) {
 }
 
 func TestCappedBuffer_DoesNotSplitRunes(t *testing.T) {
-	// Each "é" is 2 bytes. A cut at an odd offset would split one.
 	b := newCappedBuffer(5, 5)
 	_, _ = b.Write([]byte(strings.Repeat("é", 20)))
 	got := b.String()

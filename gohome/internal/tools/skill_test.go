@@ -11,7 +11,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/skills"
 )
 
-// skillSet returns a set with one skill named x in a temp project folder.
 func skillSet(t *testing.T) *skills.Set {
 	t.Helper()
 	root := t.TempDir()

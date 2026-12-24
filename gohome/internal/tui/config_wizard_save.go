@@ -8,10 +8,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
-// entryOwned lists the model config fields the wizard sets or removes on
-// the chosen wire. It includes the fields of the other wire, which are
-// always removed. On the openai wire, thinking and
-// chatTemplateEnableThinking are not owned, so they are kept.
 func (w *ConfigWizard) entryOwned() []string {
 	owned := []string{"wire", "baseURL", "apiKey", "apiKeyEnv", "modelName", "contextWindow",
 		"maxTokens", "reasoningEffort", "maxTokensField", "thinkingBudget", "promptCache"}
@@ -21,8 +17,6 @@ func (w *ConfigWizard) entryOwned() []string {
 	return owned
 }
 
-// entryValues returns the model config fields the wizard writes. Fields
-// left at their default are not included.
 func (w *ConfigWizard) entryValues() map[string]any {
 	v := map[string]any{
 		"wire":          w.wire,
@@ -60,8 +54,6 @@ func (w *ConfigWizard) entryValues() map[string]any {
 	return v
 }
 
-// buildObject returns base with the wizard's values applied. Keys and
-// fields the wizard does not own are kept.
 func (w *ConfigWizard) buildObject(base map[string]json.RawMessage) map[string]json.RawMessage {
 	obj := make(map[string]json.RawMessage, len(base))
 	maps.Copy(obj, base)
@@ -95,15 +87,10 @@ func (w *ConfigWizard) buildObject(base map[string]json.RawMessage) map[string]j
 	return obj
 }
 
-// save writes the wizard's values into the settings file. It refuses to
-// write a file that would not load with the project file, or whose saved
-// model fails the startup checks.
 func (w *ConfigWizard) save() error {
 	var obj map[string]json.RawMessage
 	w.dropped = nil
 	if w.opts.Repair != nil {
-		// The file failed to load: start from the wizard's values and carry
-		// over what still loads from the broken file.
 		obj, w.dropped = config.CarryOver(w.buildObject(nil), w.opts.Current, w.ownedPath, w.check)
 	} else {
 		base, err := config.ReadObject(w.opts.Path)
@@ -124,8 +111,6 @@ func (w *ConfigWizard) save() error {
 	return nil
 }
 
-// ownedPath reports whether the wizard sets or removes the setting at path,
-// so carry-over must not bring back the old value.
 func (w *ConfigWizard) ownedPath(p []string) bool {
 	switch len(p) {
 	case 1:
@@ -149,9 +134,6 @@ func (w *ConfigWizard) ownedPath(p []string) bool {
 	return false
 }
 
-// check reports whether obj loads as the global settings file together
-// with the project file, and whether the saved model passes the startup
-// checks.
 func (w *ConfigWizard) check(obj map[string]json.RawMessage) error {
 	s, err := config.LoadGlobalObject(obj, w.opts.ProjectPath)
 	if err != nil {
@@ -160,8 +142,6 @@ func (w *ConfigWizard) check(obj map[string]json.RawMessage) error {
 	return config.CheckModel(s, w.configName)
 }
 
-// editObject runs fn on the object stored under key in obj (an empty one
-// when the key is missing or not an object). An empty result removes key.
 func editObject(obj map[string]json.RawMessage, key string, fn func(map[string]json.RawMessage)) {
 	var sub map[string]json.RawMessage
 	if raw, ok := obj[key]; ok {
@@ -178,7 +158,6 @@ func editObject(obj map[string]json.RawMessage, key string, fn func(map[string]j
 	obj[key] = rawJSON(sub)
 }
 
-// setOrDelete sets key to v, or removes it when v is empty.
 func setOrDelete(obj map[string]json.RawMessage, key, v string) {
 	if v == "" {
 		delete(obj, key)
@@ -187,7 +166,6 @@ func setOrDelete(obj map[string]json.RawMessage, key, v string) {
 	obj[key] = rawJSON(v)
 }
 
-// rawJSON encodes v, which is always a plain value here.
 func rawJSON(v any) json.RawMessage {
 	data, err := config.MarshalNoEscape(v)
 	if err != nil {

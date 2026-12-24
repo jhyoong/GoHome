@@ -13,9 +13,6 @@ import (
 	"time"
 )
 
-// ReadObject reads the JSON object in the file at path. A missing or empty
-// file gives an empty object. A file that is not a JSON object is an error,
-// so the caller does not overwrite it.
 func ReadObject(path string) (map[string]json.RawMessage, error) {
 	obj := map[string]json.RawMessage{}
 	data, err := os.ReadFile(path)
@@ -31,17 +28,12 @@ func ReadObject(path string) (map[string]json.RawMessage, error) {
 	if err := json.Unmarshal(data, &obj); err != nil {
 		return nil, fmt.Errorf("%s is not a valid JSON object, not changed: %w", path, err)
 	}
-	if obj == nil { // the file held "null"
+	if obj == nil {
 		obj = map[string]json.RawMessage{}
 	}
 	return obj, nil
 }
 
-// WriteObject writes obj to path as indented JSON, through a temp file in
-// the same folder and a rename, so a crash never leaves a partly written
-// file. New files and folders are owner-only, since the file may hold a
-// literal API key. An existing file keeps its mode, and a symlink stays a
-// link to the replaced file.
 func WriteObject(path string, obj map[string]json.RawMessage) error {
 	data, err := MarshalNoEscape(obj)
 	if err != nil {
@@ -81,8 +73,6 @@ func WriteObject(path string, obj map[string]json.RawMessage) error {
 	return err
 }
 
-// MarshalNoEscape encodes v as indented JSON without HTML escaping, so "&"
-// stays readable in the file.
 func MarshalNoEscape(v any) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -94,8 +84,6 @@ func MarshalNoEscape(v any) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// LoadGlobalObject is Load with the global layer taken from global instead
-// of a file. It is used to check a settings object before it is written.
 func LoadGlobalObject(global map[string]json.RawMessage, projectPath string) (Settings, error) {
 	data, err := json.Marshal(global)
 	if err != nil {
@@ -112,8 +100,6 @@ func LoadGlobalObject(global map[string]json.RawMessage, projectPath string) (Se
 	return merge(l, "the new settings", project, projectPath, true)
 }
 
-// Backup copies the file at path to path.bak-YYYYMMDD-HHMMSS (owner-only)
-// and returns the backup path. The original is not changed.
 func Backup(path string, now time.Time) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -126,12 +112,6 @@ func Backup(path string, now time.Time) (string, error) {
 	return dst, nil
 }
 
-// CarryOver adds the keys of old to base, one at a time in sorted order.
-// A key whose path skip reports true is left out, also inside an object
-// that base lacks. A key that base lacks is added and kept only if ok
-// accepts the result. When both hold an object
-// under a key, CarryOver recurses into it and base's values win. It returns
-// the result and the dotted paths of the keys that ok rejected.
 func CarryOver(base, old map[string]json.RawMessage, skip func(path []string) bool,
 	ok func(map[string]json.RawMessage) error) (map[string]json.RawMessage, []string) {
 	root := CloneObject(base)
@@ -140,7 +120,6 @@ func CarryOver(base, old map[string]json.RawMessage, skip func(path []string) bo
 	return root, dropped
 }
 
-// carryInto carries old into cur, the object at path inside root.
 func carryInto(cur, old map[string]json.RawMessage, path []string, root map[string]json.RawMessage,
 	skip func([]string) bool, ok func(map[string]json.RawMessage) error, dropped *[]string) {
 	for _, k := range slices.Sorted(maps.Keys(old)) {
@@ -172,8 +151,6 @@ func carryInto(cur, old map[string]json.RawMessage, path []string, root map[stri
 	}
 }
 
-// prune removes the sub-keys of v whose paths skip reports, at any depth.
-// keep is false when pruning left an object with nothing in it.
 func prune(v json.RawMessage, path []string, skip func([]string) bool) (json.RawMessage, bool) {
 	var m map[string]json.RawMessage
 	if !isObject(v) || json.Unmarshal(v, &m) != nil {
@@ -196,7 +173,6 @@ func prune(v json.RawMessage, path []string, skip func([]string) bool) (json.Raw
 	return mustMarshal(m), true
 }
 
-// setPath stores obj at path inside root, re-encoding each parent.
 func setPath(root map[string]json.RawMessage, path []string, obj map[string]json.RawMessage) {
 	if len(path) == 0 {
 		return
@@ -214,16 +190,12 @@ func setPath(root map[string]json.RawMessage, path []string, obj map[string]json
 	}
 }
 
-// CloneObject returns a copy of m. The raw values are shared, which is safe
-// because they are never changed in place.
 func CloneObject(m map[string]json.RawMessage) map[string]json.RawMessage {
 	out := make(map[string]json.RawMessage, len(m))
 	maps.Copy(out, m)
 	return out
 }
 
-// mustMarshal encodes an object of raw values without HTML escaping, which
-// cannot fail.
 func mustMarshal(m map[string]json.RawMessage) json.RawMessage {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)

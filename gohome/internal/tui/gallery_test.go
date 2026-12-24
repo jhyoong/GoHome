@@ -1,10 +1,5 @@
 package tui_test
 
-// TestGallery renders timeline states in full color and writes them to
-// docs/design/gallery.html for visual review. It only runs with -gallery:
-//
-//	go test ./gohome/internal/tui/ -run TestGallery -gallery
-
 import (
 	"cmp"
 	"flag"
@@ -25,8 +20,6 @@ var galleryFlag = flag.Bool("gallery", false, "write docs/design/gallery.html")
 
 const galleryOut = "../../../docs/design/gallery.html"
 
-// termCSS styles the page and the rendered terminal views. Shared with the
-// flowchart page.
 const termCSS = `body { background:#111; color:#ccc; font-family: -apple-system, sans-serif; margin: 24px; }
 h1 { font-size: 20px; } h2 { font-size: 14px; font-weight: normal; color:#999; margin: 28px 0 6px; }
 pre.term { background:#1a1b1e; color:#d4d4d4; font-family: "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
@@ -37,10 +30,8 @@ type galleryState struct {
 	name    string
 	height  int
 	entries []tui.TimelineEntry
-	// select, when >= 0, is the index of the entry to put the cursor on.
-	sel int
-	// build, when set, drives the model after the entries are added.
-	build func(*tui.Model) *tui.Model
+	sel     int
+	build   func(*tui.Model) *tui.Model
 }
 
 func galleryModel(w, h int, st galleryState) *tui.Model {
@@ -53,7 +44,6 @@ func galleryModel(w, h int, st galleryState) *tui.Model {
 		m = st.build(m)
 	}
 	if st.sel >= 0 {
-		// The cursor starts on the first entry; each Down moves it one entry.
 		for range st.sel {
 			m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 		}

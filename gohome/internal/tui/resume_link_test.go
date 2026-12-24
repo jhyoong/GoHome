@@ -42,7 +42,6 @@ func TestResumedChildRelinksToNewEntry(t *testing.T) {
 		t.Errorf("timeline len = %d, want %d (kept)", len(c.Timeline), before)
 	}
 
-	// The resumed run shows on the new entry; child calls stay in the child.
 	sendEv(m, "c1", agent.Event{Kind: agent.EventToolCallDone, ToolName: "read", ToolCallID: "r2", InputJSON: `{"path":"b.go"}`})
 	tl := m.sessions["main"].Timeline
 	last := len(tl) - 1
@@ -76,8 +75,6 @@ func TestLoadResumedSession_LinksAllParentToolUseIDs(t *testing.T) {
 	}
 }
 
-// TestChat_SubagentLineHasNoSessionID checks that the main view no longer
-// shows the child session ID on the subagent line, in any state (ADR-009).
 func TestChat_SubagentLineHasNoSessionID(t *testing.T) {
 	m := sizedModel(80, 24)
 	sendEv(m, "main", agent.Event{Kind: agent.EventToolCallDone, ToolName: "subagent", ToolCallID: "tu1", InputJSON: `{"task":"x"}`})
@@ -92,7 +89,6 @@ func TestChat_SubagentLineHasNoSessionID(t *testing.T) {
 	}
 }
 
-// subagentViewLine returns the first view line with a subagent line, or "".
 func subagentViewLine(m *Model) string {
 	for _, l := range strings.Split(StripAnsi(m.View().Content), "\n") {
 		if strings.Contains(l, " subagent  ") {
@@ -102,9 +98,6 @@ func subagentViewLine(m *Model) string {
 	return ""
 }
 
-// TestParkedChildCarriesOn loads a session whose subagent parked at a call
-// and carries it on. The child's view goes back to running, its task shows
-// once, and the results go to the entries that were already there.
 func TestParkedChildCarriesOn(t *testing.T) {
 	m := New(nil, "p1")
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
@@ -188,9 +181,6 @@ func TestParkedChildCarriesOn(t *testing.T) {
 	}
 }
 
-// TestResumedChildRepeatedToolUseID resumes a child with a call that has the
-// same tool_use ID as the finished one, as some local servers send. The new
-// entry is linked and the new task shows in the child's view.
 func TestResumedChildRepeatedToolUseID(t *testing.T) {
 	m := sizedModel(80, 24)
 	call := func(input string) {

@@ -9,9 +9,6 @@ import (
 	"io"
 )
 
-// jpegOrientation reads the EXIF orientation (tag 0x0112) from the APP1 Exif
-// segment of a JPEG. It returns 1 (upright) when the tag is missing, invalid
-// or outside 1 to 8, and for anything it cannot parse.
 func jpegOrientation(r io.Reader) int {
 	br := bufio.NewReader(r)
 	var soi [2]byte
@@ -19,7 +16,6 @@ func jpegOrientation(r io.Reader) int {
 		return 1
 	}
 	for {
-		// Find the next marker: 0xFF followed by a non-0xFF, non-zero byte.
 		b, err := br.ReadByte()
 		if err != nil {
 			return 1
@@ -35,9 +31,9 @@ func jpegOrientation(r io.Reader) int {
 			return 1
 		}
 		switch {
-		case m == 0xDA || m == 0xD9: // image data or end: no Exif after this
+		case m == 0xDA || m == 0xD9:
 			return 1
-		case m == 0x01 || (m >= 0xD0 && m <= 0xD7): // markers without a length
+		case m == 0x01 || (m >= 0xD0 && m <= 0xD7):
 			continue
 		}
 		var lenBuf [2]byte
@@ -64,8 +60,6 @@ func jpegOrientation(r io.Reader) int {
 	}
 }
 
-// exifOrientation returns the orientation (1 to 8) from the payload of an
-// APP1 segment, or 0 when the segment is not Exif or has no valid tag.
 func exifOrientation(seg []byte) int {
 	tiff, ok := bytes.CutPrefix(seg, []byte("Exif\x00\x00"))
 	if !ok || len(tiff) < 8 {
@@ -96,7 +90,6 @@ func exifOrientation(seg []byte) int {
 		if order.Uint16(tiff[e:]) != 0x0112 {
 			continue
 		}
-		// The value is a SHORT stored in the first two bytes of the value field.
 		if order.Uint16(tiff[e+2:]) != 3 || order.Uint32(tiff[e+4:]) != 1 {
 			return 0
 		}
@@ -108,8 +101,6 @@ func exifOrientation(seg []byte) int {
 	return 0
 }
 
-// applyOrientation returns img turned upright for an EXIF orientation of 2 to
-// 8. Orientation 1 returns img as it is.
 func applyOrientation(img stdimage.Image, orientation int) stdimage.Image {
 	if orientation < 2 || orientation > 8 {
 		return img
@@ -126,19 +117,19 @@ func applyOrientation(img stdimage.Image, orientation int) stdimage.Image {
 		for x := range dw {
 			var sx, sy int
 			switch orientation {
-			case 2: // flip horizontal
+			case 2:
 				sx, sy = w-1-x, y
-			case 3: // rotate 180
+			case 3:
 				sx, sy = w-1-x, h-1-y
-			case 4: // flip vertical
+			case 4:
 				sx, sy = x, h-1-y
-			case 5: // transpose
+			case 5:
 				sx, sy = y, x
-			case 6: // rotate 90 clockwise
+			case 6:
 				sx, sy = y, h-1-x
-			case 7: // transverse
+			case 7:
 				sx, sy = w-1-y, h-1-x
-			case 8: // rotate 90 counterclockwise
+			case 8:
 				sx, sy = w-1-y, x
 			}
 			dst.SetRGBA(x, y, pixel(b.Min.X+sx, b.Min.Y+sy))
@@ -147,9 +138,6 @@ func applyOrientation(img stdimage.Image, orientation int) stdimage.Image {
 	return dst
 }
 
-// pixelReader returns a function that reads one pixel as RGBA. A resized
-// image is an RGBA, and its pixel data is read directly, which avoids
-// allocating a color value per pixel.
 func pixelReader(img stdimage.Image) func(x, y int) color.RGBA {
 	if m, ok := img.(*stdimage.RGBA); ok {
 		return func(x, y int) color.RGBA {

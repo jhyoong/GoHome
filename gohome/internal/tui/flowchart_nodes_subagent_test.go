@@ -17,7 +17,6 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 	childApproval.SessionID = fcChild
 
 	nodes := []fcNode{
-		// Tools.
 		{ID: "x_read", Area: "tools", Label: "read: returns file lines; marks the file as read", Anchor: "internal/tools.(ReadTool).Execute", Covers: []string{"tool:read"}},
 		{ID: "x_read_image", Area: "tools", Label: "read on an image file: returns a resized copy as an image (offset and limit ignored); error without a session or when the image is too large", Anchor: "internal/tools.(ReadTool).Execute"},
 		{ID: "x_write", Area: "tools", Label: "write: parent dir must exist; refuses a read-only or non-regular file; marks the file as read", Anchor: "internal/tools.(WriteTool).Execute", Covers: []string{"tool:write"}},
@@ -40,7 +39,6 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 		{ID: "x_skill", Area: "tools", Label: "skill: returns the SKILL.md body, the folder path and up to 20 file paths; unknown, disabled or over 100 KiB is an error result", Anchor: "internal/tools.(SkillTool).Execute", Covers: []string{"tool:skill"}},
 		{ID: "x_question", Area: "tools", Label: "question: 1 to 4 questions, each with up to 6 options or text only; input that breaks a rule is an error result and shows no prompt; one result line per question", Anchor: "internal/tools.(QuestionTool).Execute", Covers: []string{"tool:question"}},
 
-		// Subagents.
 		{ID: "s_spawn", Area: "subagents", Label: "Spawn: a subagent cannot start another subagent", Anchor: "internal/agent.(*Agent).Spawn"},
 		{ID: "s_new", Area: "subagents", Label: "New child: next ID, own session file, parent system prompt; a given system_prompt replaces only the identity section", Anchor: "internal/agent.(*Agent).spawnChild"},
 		{ID: "s_resume", Area: "subagents", Label: "resume_id given: load that child of this session and continue it", Anchor: "internal/agent.(*Agent).resumeChild"},
@@ -153,11 +151,8 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 	return nodes, edges
 }
 
-// fcChildRunning starts a subagent call in main, starts the child, and gives
-// the child one finished and one running tool call.
 func fcChildRunning() func(*tui.Model) *tui.Model {
 	return func(m *tui.Model) *tui.Model {
-		// A fixed clock: the child started 12s before now, so its line is stable.
 		now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 		clock := now.Add(-12 * time.Second)
 		m.SetNowForTest(func() time.Time { return clock })
@@ -177,22 +172,16 @@ func fcChildRunning() func(*tui.Model) *tui.Model {
 	}
 }
 
-// fcOpenChild moves the cursor from the user message down to the subagent
-// line and presses Enter to open the child's view.
 func fcOpenChild(m *tui.Model) *tui.Model {
 	return apply(apply(m, fcKeyDown), fcKeyEnter)
 }
 
-// fcChildSteer types a message in the running child's view. It needs a real
-// Frontend for the child steer channel, so it builds its own model.
 func fcChildSteer(_ *tui.Model) *tui.Model {
 	m := apply(newModel(tui.NewFrontend()), tea.WindowSizeMsg{Width: 80, Height: 30})
 	m = apply(fcChildRunning()(m), tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 	return apply(apply(m, fcRunes("check lex.go too")), fcKeyEnter)
 }
 
-// fcChildDone ends the child and returns its result to the parent, then
-// tries to type in the finished child's view.
 func fcChildDone(m *tui.Model) *tui.Model {
 	m = fcChildRunning()(m)
 	child := func(ev agent.Event) {
@@ -210,7 +199,6 @@ func fcChildDone(m *tui.Model) *tui.Model {
 	return apply(apply(m, fcRunes("more")), fcKeyEnter)
 }
 
-// fcSubagentScene shows one subagent line per state in main.
 func fcSubagentScene(states ...string) func(*tui.Model) *tui.Model {
 	return func(m *tui.Model) *tui.Model { return subagentScene(m, states) }
 }

@@ -6,18 +6,13 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// minDescWidth is the narrowest description column. Below it, a description
-// goes on its own lines under the label.
 const minDescWidth = 20
 
-// choice is a row of a menu in a panel.
 type choice struct {
 	label, desc string
-	off         bool // cannot be picked: greyed
+	off         bool
 }
 
-// choiceSection draws a menu with a label and a description column. In a low
-// window the descriptions go.
 func choiceSection(choices []choice, selected, width int) panelSection {
 	labelW := 0
 	for _, c := range choices {
@@ -40,8 +35,6 @@ func choiceSection(choices []choice, selected, width int) panelSection {
 	return s
 }
 
-// choiceText is the text of a row: the label and the description beside it,
-// labelW columns from the start, or below it when there is no room.
 func choiceText(label, desc string, labelW, rowW int, labelStyle, descStyle lipgloss.Style) []string {
 	var row []string
 	descW := rowW - labelW
@@ -66,8 +59,6 @@ func choiceText(label, desc string, labelW, rowW int, labelStyle, descStyle lipg
 	return row
 }
 
-// optionLines puts the lead before the first line of a row and indents the
-// others, with the selection band when the row is selected.
 func optionLines(selected bool, lead string, text []string, width int) []string {
 	indent := strings.Repeat(" ", VisualWidth(lead))
 	out := make([]string, len(text))
@@ -84,7 +75,6 @@ func optionLines(selected bool, lead string, text []string, width int) []string 
 	return out
 }
 
-// textSection is wrapped text. In a low window it goes.
 func textSection(style lipgloss.Style, width int, text string) panelSection {
 	return panelSection{lines: wrapStyled(text, width, style), short: []string{}}
 }

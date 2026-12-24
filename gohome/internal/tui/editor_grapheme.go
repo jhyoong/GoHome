@@ -6,8 +6,6 @@ import (
 	"github.com/rivo/uniseg"
 )
 
-// prevGrapheme returns the rune offset of the start of the last grapheme
-// cluster that starts before col. It returns 0 when col is 0.
 func prevGrapheme(line string, col int) int {
 	prev, pos := 0, 0
 	rest := line
@@ -20,9 +18,6 @@ func prevGrapheme(line string, col int) int {
 	return prev
 }
 
-// nextGrapheme returns the rune offset of the end of the grapheme cluster
-// that contains col. It returns the line's rune count when col is at or
-// past the end.
 func nextGrapheme(line string, col int) int {
 	pos := 0
 	rest := line
@@ -37,14 +32,12 @@ func nextGrapheme(line string, col int) int {
 	return pos
 }
 
-// cluster is one grapheme cluster with its rune count and terminal width.
 type cluster struct {
 	runes int
 	width int
-	space bool // the cluster is a single space
+	space bool
 }
 
-// graphemeClusters splits line into grapheme clusters.
 func graphemeClusters(line string) []cluster {
 	var out []cluster
 	rest := line

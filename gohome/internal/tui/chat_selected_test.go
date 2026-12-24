@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// selectedFrameTimeline has a tall tool entry among short ones, so a cursor
-// on it is cut off at the top, the bottom or both.
 func selectedFrameTimeline() []TimelineEntry {
 	tl := benchTimeline(6)
 	tall := TimelineEntry{Kind: KindTool, ToolName: "shell", Text: "ls -la", Status: "success",
@@ -16,9 +14,6 @@ func selectedFrameTimeline() []TimelineEntry {
 	return slices.Insert(tl, 3, tall)
 }
 
-// expectedFrame builds the frame for a view that starts at top from the full
-// render: the cursor entry's lines are styled in the full render, then the
-// window is cut out and its edge lines are dimmed.
 func expectedFrame(tl []TimelineEntry, width, height, cursor, top int) []string {
 	base := &ChatComponent{timeline: &tl, cursor: -1}
 	all := slices.Clone(base.Render(width))
@@ -41,9 +36,6 @@ func expectedFrame(tl []TimelineEntry, width, height, cursor, top int) []string 
 	return out
 }
 
-// TestChat_SelectedFramesMatchFullRender renders every cursor and scroll
-// position and compares each frame with one cut from the fully rendered and
-// styled timeline.
 func TestChat_SelectedFramesMatchFullRender(t *testing.T) {
 	for _, width := range []int{40, 80, 120} {
 		for _, height := range []int{1, 5, 24} {

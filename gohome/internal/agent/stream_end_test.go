@@ -14,8 +14,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// TestTurn_ChannelClosedWithoutTurnDone verifies that a stream channel that
-// closes without EventTurnDone is an error, not a completed turn.
 func TestTurn_ChannelClosedWithoutTurnDone(t *testing.T) {
 	events := []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "partial"},
@@ -39,8 +37,6 @@ func TestTurn_ChannelClosedWithoutTurnDone(t *testing.T) {
 	}
 }
 
-// TestTurn_TokenLimitStopReasonEmitsNotice verifies that max_tokens (Anthropic)
-// and length (OpenAI) stop reasons show a notice to the user.
 func TestTurn_TokenLimitStopReasonEmitsNotice(t *testing.T) {
 	for _, reason := range []string{"max_tokens", "length"} {
 		t.Run(reason, func(t *testing.T) {
@@ -71,8 +67,6 @@ func TestTurn_TokenLimitStopReasonEmitsNotice(t *testing.T) {
 	}
 }
 
-// TestTurn_InvalidToolJSONStoredAsEmptyObject verifies that a tool call with
-// invalid input JSON is stored as {} and marked invalid.
 func TestTurn_InvalidToolJSONStoredAsEmptyObject(t *testing.T) {
 	events := []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "shell", InputJSON: `{"command": "rm -rf build`},
@@ -97,9 +91,6 @@ func TestTurn_InvalidToolJSONStoredAsEmptyObject(t *testing.T) {
 	}
 }
 
-// TestRun_InvalidToolJSONNotExecuted reproduces a truncated tool call. The
-// tool must not run, an error result must be recorded, and the next request
-// must hold only valid tool input JSON.
 func TestRun_InvalidToolJSONNotExecuted(t *testing.T) {
 	turn1 := []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "fake", InputJSON: `{"command": "rm -rf build`},
@@ -115,7 +106,6 @@ func TestRun_InvalidToolJSONNotExecuted(t *testing.T) {
 	reg := tools.NewRegistry()
 	reg.Register(&countingTool{fakeTool: &fakeTool{name: "fake", content: "ran"}, count: &count})
 
-	// Deny every approval: the invalid call must never reach the guard.
 	fe := &fakeRecorder{}
 	g := askGuard(t, fe)
 	a, sess := newTestAgentWithGuard(t, client, fe, g, reg)
@@ -175,8 +165,6 @@ func TestRun_InvalidToolJSONNotExecuted(t *testing.T) {
 	}
 }
 
-// cancelMidStreamClient sends one text delta, then waits for ctx to be
-// cancelled and closes the channel without EventTurnDone.
 type cancelMidStreamClient struct {
 	cancel context.CancelFunc
 }
@@ -192,10 +180,6 @@ func (c *cancelMidStreamClient) Stream(ctx context.Context, _ common.Request) (<
 	return ch, nil
 }
 
-// TestCompact_StreamErrorKeepsHistory verifies that a compaction whose stream
-// is cancelled mid-way, or closes without EventTurnDone while ctx is still
-// live, is an error, leaves the history unchanged and writes no Compaction
-// event.
 func TestCompact_StreamErrorKeepsHistory(t *testing.T) {
 	tests := []struct {
 		name    string

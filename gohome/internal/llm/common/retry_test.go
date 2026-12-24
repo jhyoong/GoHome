@@ -10,12 +10,10 @@ import (
 	"time"
 )
 
-// fixed returns a fixed-mode policy with n retries and wait d.
 func fixed(n int, d time.Duration) RetryPolicy {
 	return RetryPolicy{Mode: RetryModeFixed, MaxRetries: n, Base: d}
 }
 
-// doRetry runs doWithRetry for a request that has used no retries yet.
 func doRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRetry func(RetryInfo), buildReq func() (*http.Request, error)) (*http.Response, error) {
 	resp, _, err := doWithRetry(ctx, hc, policy, onRetry, 0, buildReq)
 	return resp, err
@@ -34,7 +32,6 @@ func TestDoWithRetry_503TwiceThen200(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	// zero delay so the test is instant
 	resp, err := doRetry(context.Background(), &http.Client{}, fixed(3, 0), nil, func() (*http.Request, error) {
 		return http.NewRequest(http.MethodGet, srv.URL, nil)
 	})
@@ -58,7 +55,7 @@ func TestDoWithRetry_ContextCancel(t *testing.T) {
 	defer srv.Close()
 
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // cancel immediately
+	cancel()
 
 	_, err := doRetry(ctx, &http.Client{}, fixed(3, 0), nil, func() (*http.Request, error) {
 		return http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, nil)
@@ -68,8 +65,6 @@ func TestDoWithRetry_ContextCancel(t *testing.T) {
 	}
 }
 
-// cancelThen503 is a transport that cancels the request's context, as a user
-// pressing Esc while the response arrives, then answers 503.
 type cancelThen503 struct{ cancel context.CancelFunc }
 
 func (c cancelThen503) RoundTrip(*http.Request) (*http.Response, error) {
@@ -77,8 +72,6 @@ func (c cancelThen503) RoundTrip(*http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: http.NoBody, Header: http.Header{}}, nil
 }
 
-// TestDoWithRetry_NoRetryNoticeAfterCancel checks that a retryable status
-// that arrives after a cancel is not reported as a retry.
 func TestDoWithRetry_NoRetryNoticeAfterCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -95,8 +88,6 @@ func TestDoWithRetry_NoRetryNoticeAfterCancel(t *testing.T) {
 	}
 }
 
-// recordSleeps swaps the package sleep function for one that records each
-// requested delay and returns at once. It restores the original on cleanup.
 func recordSleeps(t *testing.T) *[]time.Duration {
 	t.Helper()
 	var got []time.Duration
@@ -109,7 +100,6 @@ func recordSleeps(t *testing.T) *[]time.Duration {
 	return &got
 }
 
-// noJitter makes jitter return the base delay unchanged.
 func noJitter(t *testing.T) {
 	t.Helper()
 	orig := jitterFn
@@ -184,7 +174,6 @@ func TestDoWithRetry_RetryAfter(t *testing.T) {
 		min, max time.Duration
 	}{
 		{"seconds", 429, "7", 250 * time.Millisecond, 7 * time.Second, 7 * time.Second},
-		// HTTP dates have one-second resolution, so allow a small window.
 		{"http date", 503, time.Now().Add(20 * time.Second).UTC().Format(http.TimeFormat), 250 * time.Millisecond, 17 * time.Second, 20 * time.Second},
 		{"capped", 429, "3600", 0, MaxRetryAfter, MaxRetryAfter},
 	}
@@ -295,7 +284,6 @@ func TestRetryPolicy_Delay(t *testing.T) {
 			t.Errorf("exponential Delay(%d) = %v, want %v", n, got, w)
 		}
 	}
-	// A large retry number must not overflow.
 	if got := exp.Delay(1000); got != 3*time.Second {
 		t.Errorf("exponential Delay(1000) = %v, want 3s", got)
 	}

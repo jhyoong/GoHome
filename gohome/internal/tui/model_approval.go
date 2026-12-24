@@ -10,24 +10,14 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// promptGuardDelay is how long guardPrompts lasts.
 const promptGuardDelay = time.Second
 
-// guardPrompts makes prompts, open or new, drop all input but Ctrl+C for a
-// moment, because a key for another screen may still arrive: 1, 2 or Enter
-// would allow a call, or answer a question.
 func (m *Model) guardPrompts() { m.promptsDeafUntil = m.now().Add(promptGuardDelay) }
 
 func (m *Model) promptsDeaf() bool { return m.now().Before(m.promptsDeafUntil) }
 
-// promptDeafMsg is the status shown when a prompt drops a key.
 const promptDeafMsg = "Key ignored: the prompt had just opened. Press it again."
 
-// handleApprovalReq processes an incoming approval request. If no prompt is
-// open and the background menu is closed, it becomes the active prompt;
-// otherwise it is appended to the FIFO prompt queue. A password-only request
-// is answered at once from the sudo password cache when caching is on and a
-// password is stored.
 func (m *Model) handleApprovalReq(msg ApprovalReqMsg) {
 	if m.replyFromCache(msg.Req, msg.Reply) {
 		return
@@ -38,12 +28,10 @@ func (m *Model) handleApprovalReq(msg ApprovalReqMsg) {
 	m.setActivity(msg.Req.SessionID, "Waiting for approval")
 }
 
-// handleApprovalKey routes a key press when an approval prompt is active.
-// It returns a Cmd (may be nil).
 func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 	ap := m.activeApproval
 	if ap.low && msg.String() != "esc" {
-		return nil // the user cannot see what to answer
+		return nil
 	}
 	if ap.sudoStage {
 		return m.handleSudoPasswordKey(msg)
@@ -58,7 +46,6 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 				SteerMessage: steer,
 			})
 		case "esc":
-			// Cancel steer, return to approval menu.
 			ap.steering = false
 			ap.steerInput.SetValue("")
 			ap.steerInput.Blur()
@@ -72,7 +59,6 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 	if ap.editing {
 		switch msg.String() {
 		case "enter":
-			// Confirm the edited pattern; keep editing if it is invalid.
 			rule, warn, err := guard.NormalizeRule(ap.req.Tool, ap.patternInput.Value())
 			if err != nil {
 				ap.patternErr = err.Error()
@@ -81,7 +67,6 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 			if ap.req.Tool == "shell" {
 				ap.patternWarn = warn
 			} else {
-				// A web_fetch host is shown in its stored form.
 				ap.patternInput.SetValue(rule)
 			}
 			ap.patternErr = ""
@@ -90,7 +75,6 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 			ap.patternInput.Blur()
 			return nil
 		case "esc":
-			// Revert: restore original pattern, exit edit mode.
 			ap.patternInput.SetValue(ap.pattern)
 			ap.patternErr = ""
 			ap.editing = false
@@ -103,8 +87,6 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 		return cmd
 	}
 
-	// PgUp/PgDown scroll an expanded summary that does not fit, otherwise
-	// the timeline.
 	if m.scrollApprovalSummary(msg) || m.scrollApprovalPage(msg) {
 		return nil
 	}
@@ -140,9 +122,6 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// chooseApprovalOption acts on menu option i: 0 Allow once, 1 Allow always,
-// 2 Deny and stop, 3 Deny and steer (opens the steer field), 4 Deny and
-// continue.
 func (m *Model) chooseApprovalOption(i int) tea.Cmd {
 	ap := m.activeApproval
 	switch i {
@@ -161,16 +140,11 @@ func (m *Model) chooseApprovalOption(i int) tea.Cmd {
 	return nil
 }
 
-// scrollApprovalSummary scrolls the part of the prompt that is taller than its
-// room on PgUp/PgDown: the expanded summary, or else a long rule. It reports
-// whether the key was handled.
 func (m *Model) scrollApprovalSummary(msg tea.KeyPressMsg) bool {
 	ap, key := m.activeApproval, msg.String()
 	return ap.scroll.handleKey(key) || ap.ruleScroll.handleKey(key)
 }
 
-// scrollApprovalPage scrolls the timeline on PgUp/PgDown while an approval is
-// active. It reports whether the key was handled.
 func (m *Model) scrollApprovalPage(msg tea.KeyPressMsg) bool {
 	key := msg.String()
 	if key != "pgup" && key != "pgdown" {
@@ -180,10 +154,6 @@ func (m *Model) scrollApprovalPage(msg tea.KeyPressMsg) bool {
 	return true
 }
 
-// allowApproval resolves an Allow decision. Sudo commands first open the
-// password stage; the decision is sent when the password is submitted.
-// Allow always on a shell call with an invalid or empty pattern shows the
-// error and keeps the prompt open.
 func (m *Model) allowApproval(outcome guard.ApprovalOutcome) tea.Cmd {
 	ap := m.activeApproval
 	if outcome == guard.AllowAlways {
@@ -215,8 +185,6 @@ func (m *Model) allowApproval(outcome guard.ApprovalOutcome) tea.Cmd {
 	return ap.passwordInput.Focus()
 }
 
-// addNotice appends a notice to the session's timeline without forcing the
-// view to scroll, so a user who scrolled up keeps their position.
 func (m *Model) addNotice(sessionID, text string) {
 	sv := m.getOrCreateSession(sessionID, 1)
 	sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindNotice, Text: text})
@@ -225,18 +193,12 @@ func (m *Model) addNotice(sessionID, text string) {
 	}
 }
 
-// sudoRejected reports whether shell output contains sudo's standard
-// wrong-password messages, or the pre-auth failure marker the shell tool
-// prints, which does not depend on the sudo locale.
 func sudoRejected(output string) bool {
 	return strings.Contains(output, tools.SudoPreauthFailedMarker) ||
 		strings.Contains(output, "Sorry, try again") ||
 		strings.Contains(output, "incorrect password attempt")
 }
 
-// handleSudoPasswordKey routes keys while the password stage is open. Every
-// key except Enter, Esc, Tab and PgUp/PgDown goes to the password field. Tab
-// toggles the full command, since 'v' would be typed into the password.
 func (m *Model) handleSudoPasswordKey(msg tea.KeyPressMsg) tea.Cmd {
 	ap := m.activeApproval
 	if m.scrollApprovalSummary(msg) || m.scrollApprovalPage(msg) {
@@ -253,7 +215,6 @@ func (m *Model) handleSudoPasswordKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return m.resolveApproval(m.buildApprovalDecision(ap.sudoOutcome))
 	case "esc":
-		// A password-only prompt has no menu to return to.
 		if ap.req.PasswordOnly {
 			return m.resolveApproval(guard.ApprovalDecision{Outcome: guard.Deny})
 		}
@@ -269,8 +230,6 @@ func (m *Model) handleSudoPasswordKey(msg tea.KeyPressMsg) tea.Cmd {
 	return cmd
 }
 
-// buildApprovalDecision creates an ApprovalDecision for the given outcome,
-// attaching sudo password and pattern as appropriate.
 func (m *Model) buildApprovalDecision(outcome guard.ApprovalOutcome) guard.ApprovalDecision {
 	dec := guard.ApprovalDecision{Outcome: outcome}
 	if m.activeApproval.needsSudo {
@@ -282,8 +241,6 @@ func (m *Model) buildApprovalDecision(outcome guard.ApprovalOutcome) guard.Appro
 	return dec
 }
 
-// resolveApproval sends dec on the active approval's reply channel and clears
-// the active approval. The next queued prompt (if any) is promoted to active.
 func (m *Model) resolveApproval(dec guard.ApprovalDecision) tea.Cmd {
 	if m.activeApproval == nil {
 		return nil
@@ -300,13 +257,10 @@ func (m *Model) resolveApproval(dec guard.ApprovalDecision) tea.Cmd {
 		return nil
 	}
 	m.setActivity(reqSession, "Processing")
-	m.spinner.Start("") // the text comes from the activity
+	m.spinner.Start("")
 	return m.spinnerTickCmd()
 }
 
-// dismissAllPrompts denies the open and every queued approval, stops the
-// open and every queued question, and clears them. Reply channels are
-// buffered, so the sends do not block.
 func (m *Model) dismissAllPrompts() {
 	open := queuedPrompt{approval: m.activeApproval, question: m.activeQuestion}
 	for _, p := range append([]queuedPrompt{open}, m.promptQueue...) {
@@ -320,11 +274,6 @@ func (m *Model) dismissAllPrompts() {
 	m.activeApproval, m.activeQuestion, m.promptQueue = nil, nil, nil
 }
 
-// replyFromCache answers a password-only request with the cached sudo
-// password when caching is on and a password is stored. It reports whether
-// the request was answered. Answering ahead of other queued approvals is
-// intended: the command is already whitelisted and needs no user input.
-// The reply channel is buffered, so the send does not block.
 func (m *Model) replyFromCache(req guard.ApprovalRequest, reply chan guard.ApprovalDecision) bool {
 	if !req.PasswordOnly || !m.settings.CacheSudoPassword || m.sudoPasswordCache == "" {
 		return false
@@ -334,9 +283,6 @@ func (m *Model) replyFromCache(req guard.ApprovalRequest, reply chan guard.Appro
 	return true
 }
 
-// promotePrompt pops the next prompt from the FIFO queue (if any) and
-// opens it. Password-only prompts that can be answered
-// from the cache (filled while they waited) are answered and skipped.
 func (m *Model) promotePrompt() {
 	for !m.promptOpen() && len(m.promptQueue) > 0 {
 		next := m.promptQueue[0]
@@ -348,10 +294,6 @@ func (m *Model) promotePrompt() {
 	}
 }
 
-// notificationLine is the line above the chat: how many prompts are held back
-// while the background menu is open, or else the context warning. It is "" when
-// there is neither. Prompts behind an open one are counted on its title line,
-// and the tabs show what runs.
 func (m *Model) notificationLine() string {
 	if n := len(m.promptQueue); n > 0 && !m.promptOpen() {
 		return fmt.Sprintf("! %d tool call(s) waiting for you", n)

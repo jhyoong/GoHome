@@ -14,8 +14,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/skills"
 )
 
-// reattachAgent returns an agent whose client answers each of n compactions
-// with "summary", with skill re-attach set to on.
 func reattachAgent(t *testing.T, on bool, n int) (*Agent, *session.Session, *session.Writer) {
 	t.Helper()
 	var turns [][]common.StreamEvent
@@ -30,7 +28,6 @@ func reattachAgent(t *testing.T, on bool, n int) (*Agent, *session.Session, *ses
 	return a, sess, w
 }
 
-// skillLoad returns a skill tool call for name and its result text.
 func skillLoad(id, name, text string, isErr bool) []common.Message {
 	return []common.Message{
 		{Role: common.RoleAssistant, Content: []common.Block{
@@ -42,7 +39,6 @@ func skillLoad(id, name, text string, isErr bool) []common.Message {
 	}
 }
 
-// userSkill returns a user message that loaded name with /<name>.
 func userSkill(name, text string) common.Message {
 	return common.Message{Role: common.RoleUser, Content: []common.Block{
 		{Kind: common.BlockText, Text: skills.MarkBlock(skills.UserMarker, name, text)},
@@ -50,7 +46,6 @@ func userSkill(name, text string) common.Message {
 	}}
 }
 
-// history returns 2 prefix messages, body, and 4 recent messages.
 func history(body ...common.Message) []common.Message {
 	h := chat("first", "reply")
 	h = append(h, textMsg(common.RoleUser, "please do the long task now"))
@@ -58,8 +53,6 @@ func history(body ...common.Message) []common.Message {
 	return append(h, chat("r1", "r2", "r3", "r4")...)
 }
 
-// reattached returns the skills re-attached in the summary message: name to
-// text, in order.
 func reattached(t *testing.T, sess *session.Session) ([]string, map[string]string) {
 	t.Helper()
 	summary := sess.History[2]
@@ -160,7 +153,6 @@ func TestReattach_MostRecentFirst(t *testing.T) {
 func TestReattach_SkipWhenKept(t *testing.T) {
 	a, sess, _ := reattachAgent(t, true, 1)
 	h := history(skillLoad("t1", "x", "x text", false)...)
-	// The last 4 messages also load x.
 	h = append(h[:len(h)-4], userSkill("x", "x text"), textMsg(common.RoleAssistant, "r2"), textMsg(common.RoleUser, "r3"), textMsg(common.RoleAssistant, "r4"))
 	sess.History = h
 	compactOnce(t, a, sess)
@@ -173,7 +165,6 @@ func TestReattach_SecondCompaction(t *testing.T) {
 	a, sess, _ := reattachAgent(t, true, 2)
 	sess.History = history(skillLoad("t1", "x", "x text", false)...)
 	compactOnce(t, a, sess)
-	// New messages push the summary into the summarized part again.
 	sess.History = append(sess.History, chat("n1 with more detail", "n2 with more detail", "n3", "n4")...)
 	compactOnce(t, a, sess)
 	names, texts := reattached(t, sess)
@@ -229,9 +220,6 @@ func TestReattach_AfterTokensCountsSkills(t *testing.T) {
 	}
 }
 
-// TestReattach_RejectCheckUsesSummaryOnly checks that re-attached text does
-// not count against the summary: the summary is shorter than the old
-// messages, so it is applied even though the new summary message is longer.
 func TestReattach_RejectCheckUsesSummaryOnly(t *testing.T) {
 	a, sess, _ := reattachAgent(t, true, 1)
 	sess.History = history(skillLoad("t1", "x", strings.Repeat("y", 3000), false)...)

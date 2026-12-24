@@ -12,7 +12,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
-// typeText types s into the wizard and presses Enter.
 func typeText(w *ConfigWizard, s string) {
 	w.HandleInput(tuitest.Text(s))
 	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -24,8 +23,6 @@ func down(w *ConfigWizard, n int) {
 	}
 }
 
-// pathTo walks a fresh wizard on the given wire to the step after the
-// context window.
 func pathTo(t *testing.T, openai bool) *ConfigWizard {
 	t.Helper()
 	w := NewConfigWizard(WizardOptions{Path: filepath.Join(t.TempDir(), "settings.json")}, func() {}, func(string) {})
@@ -34,7 +31,7 @@ func pathTo(t *testing.T, openai bool) *ConfigWizard {
 	}
 	pressEnter(w, 1)
 	typeText(w, "http://x")
-	down(w, 2) // no key
+	down(w, 2)
 	pressEnter(w, 1)
 	typeText(w, "m")
 	typeText(w, "32000")
@@ -60,14 +57,14 @@ func entry(m map[string]any, name string) map[string]any {
 
 func TestWizardOpenAIPathShowsReasoningAndField(t *testing.T) {
 	w := pathTo(t, true)
-	pressEnter(w, 1) // max tokens default
+	pressEnter(w, 1)
 	if w.step != wizardStepReasoningEffort {
 		t.Fatalf("step = %s, want reasoning effort", w.step)
 	}
 	if r := StripAnsi(strings.Join(w.Render(100), "\n")); !strings.Contains(r, "reasoning_effort") || !strings.Contains(r, "Model: reasoning effort") {
 		t.Errorf("render:\n%s", r)
 	}
-	down(w, 3) // high
+	down(w, 3)
 	pressEnter(w, 1)
 	if w.step != wizardStepMaxTokensField {
 		t.Fatalf("step = %s, want maxTokensField", w.step)
@@ -84,16 +81,16 @@ func TestWizardOpenAIPathShowsReasoningAndField(t *testing.T) {
 
 func TestWizardAnthropicBudgetPath(t *testing.T) {
 	w := pathTo(t, false)
-	pressEnter(w, 1) // max tokens default
+	pressEnter(w, 1)
 	if w.step != wizardStepThinking {
 		t.Fatalf("step = %s, want thinking", w.step)
 	}
-	down(w, 1) // budget
+	down(w, 1)
 	pressEnter(w, 1)
 	if w.step != wizardStepThinkingBudget {
 		t.Fatalf("step = %s, want thinking budget", w.step)
 	}
-	down(w, 1) // enter a number
+	down(w, 1)
 	pressEnter(w, 1)
 	typeText(w, "4096")
 	if w.step != wizardStepReasoningEffort || w.thinkingBudget != 4096 {
@@ -103,7 +100,6 @@ func TestWizardAnthropicBudgetPath(t *testing.T) {
 	if w.step != wizardStepPromptCache {
 		t.Fatalf("step = %s, want prompt cache", w.step)
 	}
-	// Esc from prompt cache goes back through reasoning to the budget.
 	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
 	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if w.step != wizardStepThinkingBudget {
@@ -113,12 +109,12 @@ func TestWizardAnthropicBudgetPath(t *testing.T) {
 
 func TestWizardBudgetMustBeBelowMaxTokens(t *testing.T) {
 	w := pathTo(t, false)
-	down(w, 1) // enter a number
+	down(w, 1)
 	pressEnter(w, 1)
 	typeText(w, "2048")
-	down(w, 1) // budget
+	down(w, 1)
 	pressEnter(w, 1)
-	pressEnter(w, 1) // default budget 10240 >= 2048
+	pressEnter(w, 1)
 	if w.step != wizardStepThinkingBudget || !strings.Contains(w.errMsg, "below max output tokens") {
 		t.Fatalf("step = %s errMsg = %q", w.step, w.errMsg)
 	}
@@ -133,7 +129,7 @@ func TestWizardBudgetMustBeBelowMaxTokens(t *testing.T) {
 func TestWizardTypedInputEscReturnsToList(t *testing.T) {
 	w := pathTo(t, false)
 	down(w, 1)
-	pressEnter(w, 1) // enter a number
+	pressEnter(w, 1)
 	if w.selectList != nil {
 		t.Fatal("expected typed input")
 	}
@@ -146,14 +142,11 @@ func TestWizardTypedInputEscReturnsToList(t *testing.T) {
 func TestWizardHeaderCountsPath(t *testing.T) {
 	w := pathTo(t, true)
 	r := StripAnsi(strings.Join(w.Render(100), "\n"))
-	// openai, no key: wire baseURL keySource modelName ctx maxTokens reasoning field
-	// configName sudo web prompt themeSel themeCode confirm = 15
 	if !strings.Contains(r, "Setup Wizard (step 6/15) · Model: max output tokens") {
 		t.Errorf("header:\n%s", r)
 	}
 }
 
-// wizardFilled returns a wizard at Confirm with every value set.
 func wizardFilled(t *testing.T, outPath, wire string) *ConfigWizard {
 	t.Helper()
 	w := NewConfigWizard(WizardOptions{Path: outPath}, func() {}, func(string) {})
@@ -280,7 +273,6 @@ func TestSaveThemeDefaultRemovesKey(t *testing.T) {
 func TestSaveRefusesUnloadableFile(t *testing.T) {
 	dir := t.TempDir()
 	proj := filepath.Join(dir, "project.json")
-	// The project gives the saved model an unknown thinking value.
 	if err := os.WriteFile(proj, []byte(`{"modelConfig": {"c": {"thinking": "sometimes"}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// captureDebugLog routes the default slog logger to a buffer at debug level
-// for the duration of the test.
 func captureDebugLog(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer

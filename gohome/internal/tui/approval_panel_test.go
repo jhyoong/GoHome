@@ -9,7 +9,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
-// rowWith returns the first line of out that holds every text, or "".
 func rowWith(out string, texts ...string) string {
 next:
 	for _, l := range strings.Split(out, "\n") {
@@ -63,7 +62,6 @@ func TestApprovalOneColumnNarrow(t *testing.T) {
 	}
 }
 
-// The user must see all of a rule before saving it.
 func TestApprovalLongRuleShownWhole(t *testing.T) {
 	squash := func(s string) string { return strings.Join(strings.Fields(s), "") }
 	for _, n := range []int{25, 90, 1500} {
@@ -80,7 +78,6 @@ func TestApprovalLongRuleShownWhole(t *testing.T) {
 			}
 			continue
 		}
-		// Too long for the window: it scrolls to its end.
 		if m.activeApproval.ruleScroll.max == 0 {
 			t.Fatalf("the rule does not scroll:\n%s", viewText(m))
 		}
@@ -193,8 +190,6 @@ func TestApprovalTitles(t *testing.T) {
 	}
 }
 
-// Tabs and newlines in the call, the tool name or the folder must not break
-// the layout: the frame has as many lines as it should, none too wide.
 func TestApprovalTabsAndNewlines(t *testing.T) {
 	m := sizedModel(80, 24)
 	sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "a\nb\tc", Input: []byte(`{}`), Dir: "/tmp/x\ny"})

@@ -19,14 +19,11 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// --- fake tool -----------------------------------------------------------
-
 type fakeTool struct {
 	name    string
 	content string
 	isError bool
-	// panics if true
-	panics bool
+	panics  bool
 }
 
 func (f *fakeTool) Name() string                 { return f.name }
@@ -39,20 +36,17 @@ func (f *fakeTool) Execute(_ context.Context, _ json.RawMessage) (tools.Result, 
 	return tools.Result{Content: f.content, IsError: f.isError}, nil
 }
 
-// compileEmptyGuard returns a Guard in yolo mode (allows everything without prompting).
 func compileYoloGuard(t *testing.T) *guard.Guard {
 	t.Helper()
 	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	if err != nil {
 		t.Fatalf("guard.Compile: %v", err)
 	}
-	g := guard.NewGuard(wl, nil, nil) // nil frontend is fine in yolo mode
+	g := guard.NewGuard(wl, nil, nil)
 	g.SetYolo(true)
 	return g
 }
 
-// askGuard returns a Guard with an empty whitelist that asks fe for every call.
-// It allows or denies as fe.approval says; the zero value denies.
 func askGuard(t *testing.T, fe *fakeRecorder) *guard.Guard {
 	t.Helper()
 	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
@@ -62,7 +56,6 @@ func askGuard(t *testing.T, fe *fakeRecorder) *guard.Guard {
 	return guard.NewGuard(wl, fe, nil)
 }
 
-// newTestAgentWithGuard creates an Agent with a given guard.
 func newTestAgentWithGuard(t *testing.T, client common.Client, fe *fakeRecorder, g *guard.Guard, reg *tools.Registry) (*Agent, *session.Session) {
 	t.Helper()
 	dir := t.TempDir()
@@ -80,11 +73,6 @@ func newTestAgentWithGuard(t *testing.T, client common.Client, fe *fakeRecorder,
 	return a, sess
 }
 
-// TestRun_ToolDispatch verifies the full two-turn loop:
-//   - first turn: text + tool_use
-//   - second turn: text + end_turn
-//   - tool executed, result appended as RoleTool message
-//   - Run returns nil
 func TestRun_ToolDispatch(t *testing.T) {
 	turn1 := []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "thinking"},
@@ -108,12 +96,10 @@ func TestRun_ToolDispatch(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 
-	// History: assistant(turn1) + tool_result + assistant(turn2)
 	if len(sess.History) != 3 {
 		t.Fatalf("sess.History length: got %d, want 3\n%+v", len(sess.History), sess.History)
 	}
 
-	// The tool-result message must be RoleTool.
 	toolMsg := sess.History[1]
 	if toolMsg.Role != common.RoleTool {
 		t.Errorf("toolMsg.Role: got %v, want RoleTool", toolMsg.Role)
@@ -131,7 +117,6 @@ func TestRun_ToolDispatch(t *testing.T) {
 		t.Errorf("ResultText: got %q, want %q", toolMsg.Content[0].ResultText, "tool output")
 	}
 
-	// Frontend should have seen EventToolResult.
 	var sawToolResult bool
 	for _, ev := range fe.events {
 		if ev.Kind == EventToolResult {
@@ -148,16 +133,13 @@ func TestRun_ToolDispatch(t *testing.T) {
 	}
 }
 
-// TestRun_Denied verifies each way the guard refuses a tool call: the tool is
-// NOT executed, an IsError tool result is appended, and Run either returns
-// ErrToolDenied (plain deny) or goes on to a second turn (steer, continue).
 func TestRun_Denied(t *testing.T) {
 	const steerMsg = "use X instead"
 	cases := []struct {
 		name       string
 		decision   guard.ApprovalDecision
-		stops      bool   // Run returns ErrToolDenied after one turn
-		wantResult string // expected tool result text, "" to skip the check
+		stops      bool
+		wantResult string
 	}{
 		{"unknown outcome", guard.ApprovalDecision{Outcome: ""}, true, ""},
 		{"deny", guard.ApprovalDecision{Outcome: guard.Deny}, true, ""},
@@ -166,8 +148,6 @@ func TestRun_Denied(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			// No second turn is needed for a plain deny: Run returns
-			// ErrToolDenied before calling Stream again.
 			client := shellCallClient("rm x")
 			executed := false
 			reg := tools.NewRegistry()
@@ -202,7 +182,6 @@ func TestRun_Denied(t *testing.T) {
 				t.Error("tool was executed despite being denied")
 			}
 
-			// The tool-result message must exist and be IsError.
 			var found bool
 			for _, msg := range sess.History {
 				if msg.Role != common.RoleTool {
@@ -239,7 +218,6 @@ func TestRun_Denied(t *testing.T) {
 	}
 }
 
-// trackingTool wraps fakeTool and records whether Execute was called.
 type trackingTool struct {
 	*fakeTool
 	executed *bool
@@ -250,9 +228,6 @@ func (tr *trackingTool) Execute(ctx context.Context, in json.RawMessage) (tools.
 	return tr.fakeTool.Execute(ctx, in)
 }
 
-// TestRun_MixedBatch verifies that when a batch has one approved and one
-// plain-denied tool call, Run returns ErrToolDenied but the approved tool
-// still executes and both results appear in history.
 func TestRun_MixedBatch(t *testing.T) {
 	turn1 := []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc-ok", ToolName: "allowed", InputJSON: `{}`},
@@ -299,8 +274,6 @@ func TestRun_MixedBatch(t *testing.T) {
 		t.Error("denied tool was executed")
 	}
 
-	// History should have: assistant (turn1) + tool results.
-	// The RoleTool message should have 2 blocks.
 	var toolMsg *common.Message
 	for i := range sess.History {
 		if sess.History[i].Role == common.RoleTool {
@@ -315,24 +288,18 @@ func TestRun_MixedBatch(t *testing.T) {
 		t.Fatalf("RoleTool blocks: got %d, want 2", len(toolMsg.Content))
 	}
 
-	// First block (allowed) should not be error.
 	if toolMsg.Content[0].IsError {
 		t.Errorf("allowed tool result should not be IsError")
 	}
-	// Second block (denied) should be error.
 	if !toolMsg.Content[1].IsError {
 		t.Errorf("denied tool result should be IsError")
 	}
 
-	// Run should NOT have called Stream a second time.
 	if len(client.Requests()) != 1 {
 		t.Errorf("Stream call count: got %d, want 1", len(client.Requests()))
 	}
 }
 
-// TestRun_PlainDenySkipsLaterCalls checks that after a plain deny (deny and
-// stop), the later calls of the same message are not sent to approval or
-// run: each gets the deny skip result, and Run returns ErrToolDenied.
 func TestRun_PlainDenySkipsLaterCalls(t *testing.T) {
 	turn1 := []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc-1", ToolName: "denied", InputJSON: `{}`},
@@ -379,8 +346,6 @@ func TestRun_PlainDenySkipsLaterCalls(t *testing.T) {
 	}
 }
 
-// --- spy tool that captures context -----------------------------------------
-
 type spyContextTool struct {
 	onExecute func(ctx context.Context)
 }
@@ -395,11 +360,7 @@ func (s *spyContextTool) Execute(ctx context.Context, in json.RawMessage) (tools
 	return tools.Result{Content: "ok"}, nil
 }
 
-// TestDispatchTool_SudoPasswordInContext verifies that when the guard returns
-// a Decision with SudoPassword set, the agent injects it into the tool's
-// context so that tools.SudoPasswordFrom can retrieve it.
 func TestDispatchTool_SudoPasswordInContext(t *testing.T) {
-	// Create a spy tool that captures the context it receives.
 	var capturedCtx context.Context
 	spy := &spyContextTool{
 		onExecute: func(ctx context.Context) {
@@ -410,7 +371,6 @@ func TestDispatchTool_SudoPasswordInContext(t *testing.T) {
 	reg := tools.NewRegistry()
 	reg.Register(spy)
 
-	// Create a guard with a frontend that returns AllowOnce + SudoPassword.
 	fe := &fakeRecorder{
 		approval: guard.ApprovalDecision{
 			Outcome:      guard.AllowOnce,
@@ -419,7 +379,6 @@ func TestDispatchTool_SudoPasswordInContext(t *testing.T) {
 	}
 	g := askGuard(t, fe)
 
-	// Build a minimal agent with the spy tool and guard.
 	turn1 := []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "spy", InputJSON: `{}`},
 		{Kind: common.EventTurnDone, StopReason: "tool_use"},
@@ -444,8 +403,6 @@ func TestDispatchTool_SudoPasswordInContext(t *testing.T) {
 	}
 }
 
-// TestDispatchTool_IDsInContext checks that the tool sees the ID of the
-// tool_use block it runs for, and of its session.
 func TestDispatchTool_IDsInContext(t *testing.T) {
 	var got, gotSession string
 	spy := &spyContextTool{onExecute: func(ctx context.Context) {
@@ -473,8 +430,6 @@ func TestDispatchTool_IDsInContext(t *testing.T) {
 	}
 }
 
-// TestRun_UnknownTool verifies that a tool_use for an unregistered tool name
-// produces an IsError result but does not crash Run.
 func TestRun_UnknownTool(t *testing.T) {
 	turn1 := []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc-unk", ToolName: "nonexistent", InputJSON: `{}`},
@@ -485,7 +440,7 @@ func TestRun_UnknownTool(t *testing.T) {
 	}
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1, turn2}}
 
-	reg := tools.NewRegistry() // empty — nonexistent is not registered
+	reg := tools.NewRegistry()
 	fe := &fakeRecorder{}
 	g := compileYoloGuard(t)
 	a, sess := newTestAgentWithGuard(t, client, fe, g, reg)
@@ -509,8 +464,6 @@ func TestRun_UnknownTool(t *testing.T) {
 	}
 }
 
-// compileDenylistGuard returns a Guard with a real Denylist and yolo enabled.
-// This proves denylist overrides yolo.
 func compileDenylistGuard(t *testing.T, patterns []string) *guard.Guard {
 	t.Helper()
 	dl, err := guard.CompileDenylist(guard.DenylistFile{Shell: patterns})
@@ -540,18 +493,12 @@ func finalTurn(text string) []common.StreamEvent {
 	}
 }
 
-// TestRun_Denylist verifies how the denylist treats tool calls:
-//   - a blocked shell command is NOT executed, its tool result carries the
-//     DenyInfo message (not "denied by user"), Run does NOT return
-//     ErrToolDenied and the agent continues to a second turn
-//   - a non-shell tool passes through even if a pattern would match its input
-//   - the agent self-corrects: a blocked command, then a safe one, then done
 func TestRun_Denylist(t *testing.T) {
 	cases := []struct {
 		name      string
 		tool      string
 		turns     [][]common.StreamEvent
-		blockedID string // tool call that must come back as a denylist refusal, "" for none
+		blockedID string
 		wantExec  int
 	}{
 		{
@@ -604,7 +551,6 @@ func TestRun_Denylist(t *testing.T) {
 			}
 
 			if tc.blockedID != "" {
-				// The tool result should contain the denylist info, not "denied by user".
 				var found bool
 				for _, msg := range sess.History {
 					if msg.Role != common.RoleTool {
@@ -637,7 +583,6 @@ func TestRun_Denylist(t *testing.T) {
 	}
 }
 
-// countingTool wraps fakeTool and counts Execute calls.
 type countingTool struct {
 	*fakeTool
 	count *int
@@ -648,16 +593,12 @@ func (c *countingTool) Execute(ctx context.Context, in json.RawMessage) (tools.R
 	return c.fakeTool.Execute(ctx, in)
 }
 
-// TestRun_SteerInjection verifies that a mid-turn steer message is injected
-// into session history between tool results and the next LLM turn.
 func TestRun_SteerInjection(t *testing.T) {
-	// Turn 1: returns tool_use for "fake" tool.
 	turn1 := []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "thinking"},
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "fake", InputJSON: `{}`},
 		{Kind: common.EventTurnDone, StopReason: "tool_use"},
 	}
-	// Turn 2: returns end_turn (no tools).
 	turn2 := []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "done"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn"},
@@ -665,7 +606,7 @@ func TestRun_SteerInjection(t *testing.T) {
 
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1, turn2}}
 	steerCh := make(chan string, 1)
-	steerCh <- "focus on error handling" // pre-load the steer message
+	steerCh <- "focus on error handling"
 
 	fe := &fakeRecorder{steerCh: steerCh}
 	reg := tools.NewRegistry()
@@ -678,8 +619,6 @@ func TestRun_SteerInjection(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 
-	// Verify steer message was injected into history.
-	// History should be: [assistant+tool_use] [tool_result] [user: steer] [assistant: done]
 	found := false
 	for _, msg := range sess.History {
 		if msg.Role == common.RoleUser {
@@ -693,14 +632,9 @@ func TestRun_SteerInjection(t *testing.T) {
 	if !found {
 		t.Error("steer message not found in session history")
 	}
-	// The frontend is told after the tool result, at the point the model
-	// reads the message.
 	assertSteerDeliveredAfter(t, fe.events, "focus on error handling", EventToolResult)
 }
 
-// assertSteerDeliveredAfter checks that exactly one EventSteerDelivered with
-// text was emitted, that an event of kind after came before it, and that a
-// later turn's text came after it.
 func assertSteerDeliveredAfter(t *testing.T, events []Event, text string, after EventKind) {
 	t.Helper()
 	idx := -1
@@ -739,13 +673,6 @@ func assertSteerDeliveredAfter(t *testing.T, events []Event, text string, after 
 	}
 }
 
-// TestRun_SteerSkipsRemainingTools verifies that when a steer arrives between
-// two tool calls in a single turn:
-//   - skip-results are synthesised for the remaining tools and the steer user
-//     message appears AFTER the complete RoleTool message
-//   - the skipped call gets an EventToolResult and a persisted tool_result, so
-//     the JSONL has one tool_result per tool_use and the TUI clears the
-//     pending entry
 func TestRun_SteerSkipsRemainingTools(t *testing.T) {
 	turn1 := []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "fake", InputJSON: `{}`},
@@ -829,9 +756,6 @@ func TestRun_SteerSkipsRemainingTools(t *testing.T) {
 	}
 }
 
-// TestRun_SteerDuringTextOnlyTurn verifies that when the LLM returns a
-// text-only turn (no tool calls) and a steer is waiting, the steer is drained
-// and injected into history, triggering a follow-up turn.
 func TestRun_SteerDuringTextOnlyTurn(t *testing.T) {
 	turn1 := []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "here is my answer"},
@@ -872,19 +796,15 @@ func TestRun_SteerDuringTextOnlyTurn(t *testing.T) {
 	if !found {
 		t.Error("steer message not found in session history")
 	}
-	// Read after the first reply ended: the frontend shows it as a follow-up
-	// after that reply, not inside it.
 	assertSteerDeliveredAfter(t, fe.events, "actually do Y instead", EventTurnDone)
 }
 
-// A failed run adds an assistant marker after the unanswered message, keeps
-// it in history and persists it, so resume shows it and roles still alternate.
 func TestRun_FailedRunMarksHistory(t *testing.T) {
 	streamErr := errors.New("HTTP 500: server error")
 	tests := []struct {
 		name   string
 		turns  [][]common.StreamEvent
-		before common.Role // role of the message the marker follows
+		before common.Role
 	}{
 		{
 			name:   "first turn fails",
@@ -949,8 +869,6 @@ func TestRun_FailedRunMarksHistory(t *testing.T) {
 	}
 }
 
-// A cancelled run is not a failure: it gets the cancel marker, not the
-// failure marker (follow-up 69).
 func TestRun_CancelledRunMarksHistory(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{{{Kind: common.EventTextDelta, TextDelta: "x"}}}}
 	a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), tools.NewRegistry())
@@ -966,7 +884,6 @@ func TestRun_CancelledRunMarksHistory(t *testing.T) {
 	assertCancelMarker(t, sess.History, cancelledMarker)
 }
 
-// countToolResultLines counts tool_result JSONL lines for the given tool use ID.
 func countToolResultLines(t *testing.T, raw, id string) int {
 	t.Helper()
 	n := 0
@@ -1029,7 +946,6 @@ func TestRunEmitsToolRefused(t *testing.T) {
 	}
 }
 
-// cdTool moves the session's shell folder to Sub.
 type cdTool struct{ Sub string }
 
 func (cdTool) Name() string                 { return "cd" }
@@ -1041,8 +957,6 @@ func (c cdTool) Execute(ctx context.Context, _ json.RawMessage) (tools.Result, e
 	return tools.Result{Content: "ok"}, nil
 }
 
-// The shell folder is written with the tool result, so a resumed session
-// starts in it.
 func TestRun_ToolResultRecordsShellDir(t *testing.T) {
 	turn1 := []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "cd", InputJSON: `{}`},
@@ -1073,9 +987,6 @@ func TestRun_ToolResultRecordsShellDir(t *testing.T) {
 	}
 }
 
-// TestRun_DenyStopWithSteerSendsNoUserPair checks followup 17: a steer read
-// just before a deny and stop is kept and shown, and the next request does
-// not hold two user messages in a row.
 func TestRun_DenyStopWithSteerSendsNoUserPair(t *testing.T) {
 	turn1 := []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "fake", InputJSON: `{}`},
@@ -1118,13 +1029,11 @@ func TestRun_DenyStopWithSteerSendsNoUserPair(t *testing.T) {
 	if got := strings.Join(texts, "|"); got != "steer text|next" {
 		t.Errorf("last request message texts = %q, want %q", got, "steer text|next")
 	}
-	// The history keeps the steer as its own message, as the TUI shows it.
 	if n := len(sess.History); n < 4 || lastTextOf(sess.History[n-3]) != "steer text" {
 		t.Errorf("history does not keep the steer as its own message: %+v", sess.History)
 	}
 }
 
-// lastTextOf returns the text of the last block of msg.
 func lastTextOf(msg common.Message) string {
 	if len(msg.Content) == 0 {
 		return ""

@@ -24,14 +24,10 @@ type Frontend struct {
 	buf     strings.Builder
 	mu      sync.Mutex
 	reader  *bufio.Reader
-	// pending holds an in-flight stdin read abandoned by a cancelled ctx, so
-	// the next call waits on it instead of starting a second reader.
 	pending chan lineResult
 	mainID  string
 
-	opts Options
-	// queued holds user_message lines read while waiting for an approval or
-	// question response; AwaitUserInput returns them first.
+	opts          Options
 	queued        []agent.UserInput
 	exitRequested bool
 	cancel        context.CancelFunc
@@ -51,32 +47,24 @@ func NewFrontend(verbose bool, output io.Writer, opts Options) *Frontend {
 	}
 }
 
-// NewInteractiveFrontend makes a frontend for JSONL mode, which reads user
-// messages from input. It always writes every event (verbose).
 func NewInteractiveFrontend(input io.Reader, output io.Writer, opts Options) *Frontend {
 	f := NewFrontend(true, output, opts)
 	f.reader = bufio.NewReader(input)
 	return f
 }
 
-// SetCancel sets the func that cancels the current run. It is called when
-// the caller sends exit while an approval request is waiting.
 func (f *Frontend) SetCancel(cancel context.CancelFunc) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.cancel = cancel
 }
 
-// RefusedCount returns the number of tool calls refused by policy.
 func (f *Frontend) RefusedCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.refused
 }
 
-// AwaitUserInput implements agent.Frontend. In JSONL mode it reads the next
-// user_message from stdin. A one-shot frontend has no input: the prompt is
-// added by the caller, so it returns ErrExit.
 func (f *Frontend) AwaitUserInput(ctx context.Context) (agent.UserInput, error) {
 	if f.reader == nil {
 		return agent.UserInput{}, ErrExit
@@ -84,8 +72,6 @@ func (f *Frontend) AwaitUserInput(ctx context.Context) (agent.UserInput, error) 
 	return f.readStdin(ctx)
 }
 
-// SetMainSession sets the depth-0 session whose reply is printed. If it is
-// never set, the first session to emit is taken as the main one.
 func (f *Frontend) SetMainSession(id string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -116,8 +102,6 @@ func (f *Frontend) Emit(sessionID string, ev agent.Event) {
 	if f.mainID == "" {
 		f.mainID = sessionID
 	}
-	// Notices (retries, compaction, token limits) go to stderr, so a long
-	// retry loop does not look like a hang.
 	if ev.Kind == agent.EventNotice && f.opts.Stderr != nil {
 		prefix := "gohome: "
 		if sessionID != f.mainID {
@@ -129,7 +113,6 @@ func (f *Frontend) Emit(sessionID string, ev agent.Event) {
 		return
 	}
 
-	// Each request starts a new reply, so only the final one is kept.
 	switch ev.Kind {
 	case agent.EventSending:
 		f.buf.Reset()
@@ -138,8 +121,6 @@ func (f *Frontend) Emit(sessionID string, ev agent.Event) {
 	}
 }
 
-// readLine reads one line from stdin in a goroutine so ctx can interrupt the
-// wait. A read abandoned by cancellation is picked up by the next call.
 func (f *Frontend) readLine(ctx context.Context) ([]byte, error) {
 	if f.pending == nil {
 		ch := make(chan lineResult, 1)
@@ -168,9 +149,6 @@ type inputMessage struct {
 	Answers      []tools.Answer `json:"answers"`
 }
 
-// nextMessage reads the next valid JSONL message from stdin. Blank and
-// malformed lines are skipped (malformed ones with a warning). It returns
-// ErrExit for an exit message or end of input.
 func (f *Frontend) nextMessage(ctx context.Context) (inputMessage, error) {
 	for {
 		raw, rerr := f.readLine(ctx)
@@ -229,8 +207,6 @@ func (f *Frontend) readStdin(ctx context.Context) (agent.UserInput, error) {
 	}
 }
 
-// userInput turns a user_message into input for the agent. A bad image path
-// emits a warning and returns false, so the message is skipped.
 func (f *Frontend) userInput(msg inputMessage) (agent.UserInput, bool) {
 	images, err := imgpkg.PreparePaths(msg.Images)
 	if err != nil {
@@ -238,7 +214,7 @@ func (f *Frontend) userInput(msg inputMessage) (agent.UserInput, bool) {
 		return agent.UserInput{}, false
 	}
 	if len(images) > 0 && strings.TrimSpace(msg.Content) == "" {
-		msg.Content = "" // the Anthropic API refuses a blank text block
+		msg.Content = ""
 	}
 	return agent.UserInput{Text: msg.Content, Images: images}, true
 }
@@ -258,8 +234,6 @@ func (f *Frontend) emitWarning(msg string) {
 	f.writeLine(data)
 }
 
-// SteerCh implements agent.Frontend. The headless frontend does not support
-// mid-turn steering, so it returns nil.
 func (f *Frontend) SteerCh() <-chan string {
 	return nil
 }
@@ -270,7 +244,6 @@ func (f *Frontend) FinalText() string {
 	return f.buf.String()
 }
 
-// oneLine escapes line breaks so a stderr message stays on one line.
 func oneLine(s string) string {
 	return strings.NewReplacer("\r", `\r`, "\n", `\n`).Replace(s)
 }

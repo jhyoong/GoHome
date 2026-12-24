@@ -46,7 +46,6 @@ func TestMessage_JSONRoundtrip(t *testing.T) {
 	}
 }
 
-// Total counts every token of one request, including cache reads and writes.
 func TestUsageTotal(t *testing.T) {
 	u := common.Usage{InputTokens: 100, OutputTokens: 50, CacheReadTokens: 1000, CacheWriteTokens: 10}
 	if got := u.Total(); got != 1160 {

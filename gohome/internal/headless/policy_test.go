@@ -304,11 +304,9 @@ func TestEmit_NoticePlainGoesToStderr(t *testing.T) {
 
 func TestEmit_NoticeSilentOrVerbosePrintsNothing(t *testing.T) {
 	var out, errOut bytes.Buffer
-	// --silent passes no Stderr.
 	silent := NewFrontend(false, &out, Options{})
 	silent.Emit("s1", noticeEvent("n"))
 	silent.Emit("s1", refusedEvent())
-	// --verbose writes notices as JSON on stdout instead.
 	verbose := NewFrontend(true, &out, Options{Stderr: &errOut})
 	verbose.Emit("s1", noticeEvent("n"))
 	if errOut.Len() != 0 {
@@ -347,9 +345,6 @@ func TestAsk_QueuedBadImageSkipsMessage(t *testing.T) {
 	}
 }
 
-// TestPolicyDecisions checks the decision of every non-ask policy for each
-// kind of request, through Decide and through Frontend.RequestApproval. The
-// expected values are written out, not taken from the code under test.
 func TestPolicyDecisions(t *testing.T) {
 	const (
 		tail = " Try a different approach that does not need it."
@@ -405,7 +400,6 @@ func TestPolicyDecisions(t *testing.T) {
 	}
 }
 
-// Decide is not meant for ask, but it must refuse and not allow.
 func TestDecide_AskRefuses(t *testing.T) {
 	wantRefuse(t, Decide(PolicyAsk, plainReq(), ""), policyText("ask"))
 }

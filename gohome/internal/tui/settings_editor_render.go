@@ -20,24 +20,18 @@ var (
 	editorErrText = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
 )
 
-// Column widths of a row: label, value (narrower in a small terminal) and
-// source ("(default)").
 const (
 	editorLabelW = 30
 	editorValueW = 30
 	editorSrcW   = 12
 )
 
-// valueWidth returns the value column width that lets a row fit width: the
-// marker, label, value, source, "●" and "⟳" columns.
 func valueWidth(width int) int {
 	return min(editorValueW, max(width-(editorLabelW+editorSrcW+9), 8))
 }
 
-// editorLegend is footer line 2, always shown.
 var editorLegend = []string{"⟳ applies after restart", "grey = not set in this file", "● unsaved"}
 
-// Render returns the lines of the editor, at most maxH when that is set.
 func (e *SettingsEditor) Render(width int) []string {
 	head := e.renderHeader(width)
 	foot := append([]string{strings.Repeat("─", width)}, e.promptLines(width)...)
@@ -73,20 +67,16 @@ func (e *SettingsEditor) Render(width int) []string {
 	e.viewH = max(e.maxH-len(head)-len(foot), 0)
 	e.scrollTo(cursorLine, len(body))
 	if e.edit != nil && e.edit.err != "" && cursorLine+1 >= e.scroll+e.viewH && e.viewH > 1 {
-		e.scroll++ // show the error line under the row too
+		e.scroll++
 	}
 	end := min(e.scroll+e.viewH, len(body))
 	out := append(append(head, body[e.scroll:end]...), foot...)
 	if len(out) > e.maxH {
-		// No room even for the header and footer: keep the title line and
-		// as much of the footer as fits.
 		out = append(out[:1], out[len(out)-e.maxH+1:]...)
 	}
 	return out
 }
 
-// scrollTo moves the window so that line, the selected row, is shown, with
-// its heading when it is the first row under one.
 func (e *SettingsEditor) scrollTo(line, n int) {
 	if line >= 0 {
 		top := line
@@ -106,8 +96,6 @@ func (e *SettingsEditor) scrollTo(line, n int) {
 	e.scroll = min(max(e.scroll, 0), max(n-e.viewH, 0))
 }
 
-// renderHeader returns the title line with the tabs and path, a separator,
-// and the skipped-file banner on the Project tab.
 func (e *SettingsEditor) renderHeader(width int) []string {
 	tabs := ""
 	for i, name := range []string{"Global", "Project"} {
@@ -144,7 +132,6 @@ func (e *SettingsEditor) renderHeader(width int) []string {
 	return lines
 }
 
-// renderRow returns one row of the main screen.
 func (e *SettingsEditor) renderRow(r settingsRow, selected bool, view, merged config.Settings, width int) string {
 	if r.kind == rowHeading {
 		line := "  " + r.text
@@ -194,8 +181,6 @@ func (e *SettingsEditor) renderRow(r settingsRow, selected bool, view, merged co
 	}
 	labelW, valueW, srcW := editorLabelW, valueWidth(width), editorSrcW
 	if r.kind == rowModel {
-		// The source cell ("1 field overridden ★ default") is shown in full:
-		// the label and value columns give up the room.
 		labelW, srcW = 20, max(editorSrcW, lipgloss.Width(src))
 		valueW = min(valueW, max(width-(3+labelW+1+1+srcW+3), 8))
 	}
@@ -214,8 +199,6 @@ func (e *SettingsEditor) renderRow(r settingsRow, selected bool, view, merged co
 	return line
 }
 
-// fieldCells returns the value and source cells of a setting, and whether
-// the current file leaves it unset.
 func (e *SettingsEditor) fieldCells(f config.Field) (value, src string, grey bool) {
 	if v, ok := config.Lookup(e.objs[e.tab], f.Path); ok {
 		return f.Format(v), "", false
@@ -228,7 +211,6 @@ func (e *SettingsEditor) fieldCells(f config.Field) (value, src string, grey boo
 	return f.Default, "(default)", true
 }
 
-// applies reports whether f has any effect in view, and why not.
 func (e *SettingsEditor) applies(f config.Field, view config.Settings) (bool, string) {
 	if f.Applies == nil {
 		return true, ""
@@ -236,9 +218,6 @@ func (e *SettingsEditor) applies(f config.Field, view config.Settings) (bool, st
 	return f.Applies(view, e.model)
 }
 
-// inputCell returns the value cell of the field in edit mode, w cells wide
-// at most: the typed text with a cursor (its end kept when too long), a
-// masked secret, or the choice between ◂ ▸.
 func (e *SettingsEditor) inputCell(w int) string {
 	ed := e.edit
 	text := ed.buf
@@ -257,10 +236,6 @@ func (e *SettingsEditor) inputCell(w int) string {
 	return text + editorTabOn.Render(" ")
 }
 
-// modelCells returns the value and source cells of a model config row, and
-// whether the current file leaves it unset. view is what the tab shows, with
-// the pending edits: on Project a required field the global file sets
-// counts; on Global only the global file counts.
 func (e *SettingsEditor) modelCells(name string, view config.Settings) (value, src string, grey bool) {
 	mc := view.ModelConfig[name]
 	var parts []string
@@ -291,7 +266,6 @@ func (e *SettingsEditor) modelCells(name string, view config.Settings) (value, s
 	return value, fmt.Sprintf("%d fields overridden", len(m)), false
 }
 
-// footerPairs returns the key and action pairs for footer line 1.
 func (e *SettingsEditor) footerPairs() [][2]string {
 	switch {
 	case e.edit != nil:
@@ -328,8 +302,6 @@ func (e *SettingsEditor) footerPairs() [][2]string {
 	return append(pairs, [2]string{"Esc", "close"})
 }
 
-// renderFooter returns footer line 1 (key pairs) and line 2 (the legend),
-// each wrapped whole to width.
 func (e *SettingsEditor) renderFooter(width int) []string {
 	var items []string
 	for _, p := range e.footerPairs() {
@@ -342,9 +314,6 @@ func (e *SettingsEditor) renderFooter(width int) []string {
 	return append(wrapItems(items, width), wrapItems(legend, width)...)
 }
 
-// wrapItems joins items with " │ " into lines no wider than width, never
-// splitting an item. An item wider than width gets a line of its own and is
-// cut.
 func wrapItems(items []string, width int) []string {
 	const sep = " │ "
 	var lines []string
@@ -366,17 +335,14 @@ func wrapItems(items []string, width int) []string {
 	return lines
 }
 
-// padCell pads s with spaces to w cells, or cuts it to w cells with "…".
 func padCell(s string, w int) string {
 	return pad(ansi.Truncate(s, w, "…"), w)
 }
 
-// pad pads s with spaces to w cells. A longer s is kept whole.
 func pad(s string, w int) string {
 	return s + strings.Repeat(" ", max(w-ansi.StringWidth(s), 0))
 }
 
-// truncLine cuts s to width cells.
 func truncLine(s string, width int) string {
 	if width <= 0 || ansi.StringWidth(s) <= width {
 		return s

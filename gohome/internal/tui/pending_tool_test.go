@@ -11,8 +11,6 @@ func toolResultEv(id, content string) agent.Event {
 		Result: &agent.ToolResult{ToolUseID: id, Content: content}}
 }
 
-// A tool that returned empty output is done. A later result with an empty ID
-// must not fill that entry in again.
 func TestEmptyResultEntryIsNotWaiting(t *testing.T) {
 	m := sizedModel(80, 24)
 	sv := m.sessions["main"]

@@ -12,8 +12,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
-// slashModelSettings returns settings with model configs names, default
-// def.
 func slashModelSettings(def string, names ...string) config.Settings {
 	s := config.Settings{DefaultModel: def, ModelConfig: map[string]config.ModelConfig{}}
 	for _, n := range names {
@@ -22,7 +20,6 @@ func slashModelSettings(def string, names ...string) config.Settings {
 	return s
 }
 
-// slashConfigFiles returns empty settings files in a temp folder.
 func slashConfigFiles(t *testing.T) ConfigFiles {
 	dir := t.TempDir()
 	return ConfigFiles{
@@ -33,7 +30,6 @@ func slashConfigFiles(t *testing.T) ConfigFiles {
 	}
 }
 
-// modelSelectorText opens /model and returns its rendered text.
 func modelSelectorText(t *testing.T, m *Model) string {
 	t.Helper()
 	m.handleSlashCommand("/model")
@@ -94,7 +90,6 @@ func TestReloadKeepsSessionDefault(t *testing.T) {
 		t.Errorf("/model does not mark b:\n%s", text)
 	}
 
-	// When the session's model is gone, the file default is used.
 	m.SetSlashCallbacks(SlashCallbacks{ReloadSettings: func() (Reloaded, error) {
 		return Reloaded{Settings: slashModelSettings("a", "a")}, nil
 	}})
@@ -144,7 +139,6 @@ func TestReloadSetsActiveModel(t *testing.T) {
 	}
 }
 
-// Saving from /config writes the file and reloads.
 func TestConfigSaveReloads(t *testing.T) {
 	m := sizedModel(80, 24)
 	files := slashConfigFiles(t)
@@ -172,7 +166,6 @@ func TestConfigSaveReloads(t *testing.T) {
 	}
 }
 
-// Returning from $EDITOR reloads and reopens the editor on the same tab.
 func TestConfigEditReturnReopens(t *testing.T) {
 	m := sizedModel(80, 24)
 	files := slashConfigFiles(t)
@@ -198,7 +191,6 @@ func TestConfigEditReturnReopens(t *testing.T) {
 		t.Errorf("opens %d, reloads %d, tab %d", opens, reloads, e.tab)
 	}
 
-	// An editor error is shown and nothing reloads.
 	m.Update(ConfigEditMsg{Err: errors.New("no editor")})
 	if reloads != 1 || !strings.Contains(m.statusMsg, "no editor") {
 		t.Errorf("reloads %d, status %q", reloads, m.statusMsg)
@@ -222,7 +214,6 @@ func TestConfigWizardRow(t *testing.T) {
 	}
 }
 
-// A project write that fails after the global write must not look applied.
 func TestReloadPartialSaveNotice(t *testing.T) {
 	m := sizedModel(80, 24)
 	m.SetSlashCallbacks(SlashCallbacks{ReloadSettings: func() (Reloaded, error) {
@@ -235,7 +226,6 @@ func TestReloadPartialSaveNotice(t *testing.T) {
 	}
 }
 
-// Returning from $EDITOR with no change shows no notice.
 func TestConfigEditReturnNoChange(t *testing.T) {
 	m := sizedModel(80, 24)
 	files := slashConfigFiles(t)
@@ -258,8 +248,6 @@ func TestConfigEditReturnNoChange(t *testing.T) {
 	}
 }
 
-// Saving from /config when the project write fails still reloads, with the
-// partial notice.
 func TestConfigSavePartialReloads(t *testing.T) {
 	m := sizedModel(80, 24)
 	files := slashConfigFiles(t)
@@ -286,8 +274,6 @@ func TestConfigSavePartialReloads(t *testing.T) {
 	}
 }
 
-// A project file skipped at startup is left out of the reload, so a save
-// that writes it must say its changes apply after a restart.
 func TestConfigSaveSkippedProjectNotice(t *testing.T) {
 	m := sizedModel(80, 24)
 	files := slashConfigFiles(t)
@@ -305,7 +291,6 @@ func TestConfigSaveSkippedProjectNotice(t *testing.T) {
 	if got := lastNotice(m); got != want {
 		t.Errorf("notice = %q, want %q", got, want)
 	}
-	// A global-only save does not mention the project file.
 	m.handleSlashCommand("/config")
 	e = m.activeModal.(*SettingsEditor)
 	e.objs[tabGlobal]["contextWarnPct"] = json.RawMessage(`0.5`)
@@ -316,8 +301,6 @@ func TestConfigSaveSkippedProjectNotice(t *testing.T) {
 	}
 }
 
-// A broken hand edit: the editor saved nothing, so the notice must not say
-// it did.
 func TestConfigEditReturnReloadError(t *testing.T) {
 	m := sizedModel(80, 24)
 	files := slashConfigFiles(t)

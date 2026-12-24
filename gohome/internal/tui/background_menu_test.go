@@ -16,14 +16,11 @@ import (
 
 var ctrlZ = tea.KeyPressMsg{Code: 'z', Mod: tea.ModCtrl}
 
-// bgCall records a call of the Background callback.
 type bgCall struct {
 	policy BackgroundPolicy
 	queued []agent.UserInput
 }
 
-// menuModel returns a model with a run going and a Background callback that
-// records its calls and returns err.
 func menuModel(t *testing.T, err error) (*Model, *[]bgCall) {
 	t.Helper()
 	m := New(NewFrontend(), "")
@@ -38,17 +35,15 @@ func menuModel(t *testing.T, err error) (*Model, *[]bgCall) {
 	if !m.runActive() {
 		t.Fatal("no run active")
 	}
-	m.lastInputAt = time.Time{} // typed long before the test goes on
+	m.lastInputAt = time.Time{}
 	return m, calls
 }
 
-// update sends msg to m and returns the command.
 func update(m *Model, msg tea.Msg) tea.Cmd {
 	_, cmd := m.Update(msg)
 	return cmd
 }
 
-// runCmd runs cmd, and the commands of a batch, each in its own goroutine.
 func runCmd(cmd tea.Cmd) {
 	if cmd == nil {
 		return
@@ -139,7 +134,6 @@ func TestBackgroundMenu_DenyGreyedWhenYoloOrAuto(t *testing.T) {
 		if len(*calls) != 0 || !m.backgroundMenuOpen() {
 			t.Fatalf("key 2 chose the deny row: calls=%v", *calls)
 		}
-		// Down skips row 2.
 		m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 		if got := m.activeModal.(*BackgroundMenu).selected; got != 2 {
 			t.Errorf("selected = %d, want 2", got)
@@ -156,8 +150,8 @@ func TestBackgroundMenu_EscDoesNotCountTowardsCancel(t *testing.T) {
 	cancelled := false
 	m.slashCB.CancelSession = func() { cancelled = true }
 	m.Update(ctrlZ)
-	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape}) // closes the menu
-	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape}) // first Esc of Esc Esc
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	if cancelled {
 		t.Error("run cancelled by the menu's Esc plus one Esc")
 	}
@@ -177,7 +171,6 @@ func TestBackgroundMenu_ErrorStaysInSession(t *testing.T) {
 	if m.detached {
 		t.Error("model detached")
 	}
-	// Keys still work.
 	typeRunes(m, "x")
 	if m.editor.Value() != "x" {
 		t.Errorf("editor = %q", m.editor.Value())
@@ -192,8 +185,6 @@ func TestBackgroundMenu_PassesQueued(t *testing.T) {
 	if len(*calls) != 1 {
 		t.Fatalf("calls = %v", *calls)
 	}
-	// One message, as the TUI sends them when a run ends: the model must see
-	// a correction before it acts on the message it corrects.
 	q := (*calls)[0].queued
 	if len(q) != 1 || q[0].Text != "first\nsecond" {
 		t.Errorf("queued = %v, want one joined message", q)
@@ -216,15 +207,12 @@ func TestBackgroundMenu_RunEndsWhileOpen(t *testing.T) {
 	}
 }
 
-// menuClock gives m a clock that the test moves.
 func menuClock(m *Model) *time.Time {
 	now := viewerNow
 	m.now = func() time.Time { return now }
 	return &now
 }
 
-// A key pressed for the menu must not answer a prompt that arrives while the
-// menu is open: 1, 2 and Enter would allow the call.
 func TestBackgroundMenu_ApprovalArrivesWhileOpen(t *testing.T) {
 	for _, c := range []struct {
 		key  tea.KeyPressMsg
@@ -255,14 +243,12 @@ func TestBackgroundMenu_ApprovalArrivesWhileOpen(t *testing.T) {
 	}
 }
 
-// Every way back from the menu to the session shows the held prompt. A
-// repeated key does not answer it, and after a second it works as usual.
 func TestBackgroundMenu_HeldPromptShownAfterClose(t *testing.T) {
 	down4 := []tea.KeyPressMsg{downKey, downKey, downKey, downKey}
 	for _, c := range []struct {
 		name string
-		keys []tea.KeyPressMsg // the last one closes the menu
-		err  error             // of the callback
+		keys []tea.KeyPressMsg
+		err  error
 	}{
 		{"Esc", []tea.KeyPressMsg{escKey}, nil},
 		{"5", []tea.KeyPressMsg{tuitest.Text("5")}, nil},
@@ -299,8 +285,6 @@ func TestBackgroundMenu_HeldPromptShownAfterClose(t *testing.T) {
 	}
 }
 
-// The request can also arrive just after the menu has closed. A repeated key
-// must not answer it either.
 func TestBackgroundMenu_PromptJustAfterClose(t *testing.T) {
 	for _, err := range []error{nil, errors.New("no")} {
 		m, _ := menuModel(t, err)
@@ -322,15 +306,12 @@ func TestBackgroundMenu_PromptJustAfterClose(t *testing.T) {
 		if d := requireReply(t, reply); d.Outcome != guard.AllowOnce {
 			t.Errorf("outcome = %v", d.Outcome)
 		}
-		// The next prompt takes keys at once.
 		reply = sendReq(m, bgShellReq)
 		m.Update(tuitest.Text("1"))
 		requireReply(t, reply)
 	}
 }
 
-// The prompt can arrive just before Ctrl+Z. The menu does not open, so the
-// key that follows was meant for the menu and must not allow the call.
 func TestBackgroundMenu_CtrlZAtAPromptGuardsIt(t *testing.T) {
 	for _, key := range []tea.KeyPressMsg{tuitest.Text("1"), tuitest.Text("2"), enterKey} {
 		m, calls := menuModel(t, nil)
@@ -371,7 +352,6 @@ func TestBackgroundMenu_SeveralHeldPrompts(t *testing.T) {
 	}
 }
 
-// Ctrl+C in the menu cancels the run, as without a held prompt.
 func TestBackgroundMenu_CtrlCWithHeldPrompts(t *testing.T) {
 	m, calls := menuModel(t, nil)
 	cancels := 0
@@ -389,8 +369,6 @@ func TestBackgroundMenu_CtrlCWithHeldPrompts(t *testing.T) {
 		t.Errorf("cancels %d, menu %v, prompt %v; want the run cancelled and the editor", cancels, m.backgroundMenuOpen(), m.activeApproval != nil)
 	}
 
-	// A request that was on its way when the run was cancelled. Nobody waits
-	// for its answer: it goes when the run has ended.
 	late := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "late"})
 	m.Update(tuitest.Text("1"))
 	requireNoReply(t, late)
@@ -408,7 +386,7 @@ func TestBackgroundMenu_RunEndsWithHeldPrompt(t *testing.T) {
 	m.pendingMessages = []string{"next"}
 	m.Update(ctrlZ)
 	reply := sendReq(m, bgShellReq)
-	runDone(m) // sends "next", so another run is active
+	runDone(m)
 	if d := requireReply(t, reply); d.Outcome != guard.Deny {
 		t.Errorf("outcome = %v, want deny", d.Outcome)
 	}
@@ -423,8 +401,6 @@ func TestBackgroundMenu_RunEndsWithHeldPrompt(t *testing.T) {
 	}
 }
 
-// The policy decides about a held call. The Model gives no answer, also not
-// from the sudo password cache.
 func TestBackgroundMenu_PendingApprovalNotAnsweredOnDetach(t *testing.T) {
 	m, _ := menuModel(t, nil)
 	m.settings.CacheSudoPassword = true
@@ -440,8 +416,6 @@ func TestBackgroundMenu_PendingApprovalNotAnsweredOnDetach(t *testing.T) {
 	requireNoReply(t, sudo)
 }
 
-// With the real frontend: the agent's request gets the answer of the policy,
-// and a cancel ends the wait.
 func TestBackgroundMenu_HeldRequestEnds(t *testing.T) {
 	type result struct {
 		dec guard.ApprovalDecision
@@ -539,7 +513,6 @@ func TestBackgroundMenu_Panel(t *testing.T) {
 	}
 }
 
-// A row that is not on the screen must not be picked.
 func TestBackgroundMenu_LowWindow(t *testing.T) {
 	for h := 3; h <= 12; h++ {
 		m, picked := menuModel(t, nil)

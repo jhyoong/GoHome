@@ -11,7 +11,6 @@ import (
 	"time"
 )
 
-// writeRaw writes body to dir/name and returns the path.
 func writeRaw(t *testing.T, dir, name, body string) string {
 	t.Helper()
 	p := filepath.Join(dir, name)
@@ -21,8 +20,6 @@ func writeRaw(t *testing.T, dir, name, body string) string {
 	return p
 }
 
-// writeLayers writes the global and project bodies to files in a new temp
-// dir and returns their paths. An empty body means no file: the path is "".
 func writeLayers(t *testing.T, global, project string) (g, p string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -39,21 +36,16 @@ func intp(n int) *int       { return &n }
 func strp(s string) *string { return &s }
 func boolp(b bool) *bool    { return &b }
 
-// fastModel is a minimal valid model config object.
 const fastModel = `{"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 1000}`
 
-// modelWith returns a settings file with one model "m" on the given wire and
-// extra raw JSON fields added to the entry.
 func modelWith(wire, extra string) string {
 	return fmt.Sprintf(`{"modelConfig": {"m": {"wire": %q, "baseURL": "http://x", "modelName": "m", "contextWindow": 1000%s}}}`, wire, extra)
 }
 
-// mc builds a ModelConfig with the fields most cases set.
 func mc(baseURL, modelName string, window int, wire Wire) ModelConfig {
 	return ModelConfig{Wire: wire, BaseURL: baseURL, ModelName: modelName, ContextWindow: window}
 }
 
-// everyKeyJSON sets every key of Settings and of a model config entry.
 const everyKeyJSON = `{"modelConfig": {"m": {"wire": "openai", "baseURL": "http://x", "apiKey": "k", "apiKeyEnv": "E",
 				"modelName": "mn", "contextWindow": 1000, "maxTokens": 2, "maxTokensField": "max_completion_tokens",
 				"promptCache": true, "thinking": "on", "thinkingBudget": 3, "reasoningEffort": "high",
@@ -72,14 +64,11 @@ const everyKeyJSON = `{"modelConfig": {"m": {"wire": "openai", "baseURL": "http:
 			  "theme": {"selection": "sel", "inlineCodeHighlights": "ich"},
 			  "skills": {"enabled": false, "reattachOnCompact": true, "disabled": ["d"]}}`
 
-// TestLoad_Merge checks Load on raw JSON files, so a typo in a struct tag
-// fails here. A project key overrides the global one, even when set to 0, ""
-// or false; a null or missing key does not. Objects merge field by field.
 func TestLoad_Merge(t *testing.T) {
 	cases := []struct {
 		name            string
 		global, project string
-		want            func(s *Settings) // changes the settings Load returns for two empty files
+		want            func(s *Settings)
 	}{
 		{"two empty files", `{}`, `{}`, func(s *Settings) {}},
 		{"model configs merge by name, project wins on shared",
@@ -275,8 +264,6 @@ func TestLoad_Merge(t *testing.T) {
 	}
 }
 
-// Every field of Settings and ModelConfig is set in the "every key decodes"
-// case, so a new field that is not added there fails here.
 func TestLoad_EveryKeyCaseSetsEveryField(t *testing.T) {
 	g := writeRaw(t, t.TempDir(), "g.json", everyKeyJSON)
 	s, err := Load(g, "")
@@ -371,7 +358,7 @@ func TestResolveAPIKey(t *testing.T) {
 		name    string
 		cfg     ModelConfig
 		want    string
-		wantEnv string // set when ErrAPIKeyEnvNotSet is expected, naming this variable
+		wantEnv string
 	}{
 		{"literal key", ModelConfig{APIKey: "literal-key"}, "literal-key", ""},
 		{"env var", ModelConfig{APIKeyEnv: "TEST_API_KEY_VAR"}, "env-value", ""},
@@ -455,7 +442,6 @@ func TestEffectiveRetry(t *testing.T) {
 	if got.Mode != RetryModeFixed || *got.MaxRetries != 0 || got.BaseMs != 100 || got.MaxDelayMs != 900 {
 		t.Errorf("merged = %+v (maxRetries %d)", got, *got.MaxRetries)
 	}
-	// The result must not alias the inputs.
 	*got.MaxRetries = 9
 	if zero != 0 {
 		t.Error("EffectiveRetry result aliases the model maxRetries")

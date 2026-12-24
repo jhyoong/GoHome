@@ -28,9 +28,6 @@ func TestSkeletonJSON(t *testing.T) {
 	}
 }
 
-// A skeleton project file must not change the user settings. The global file
-// turns the boolean settings on, so a skeleton that sets them false would
-// show up here.
 func TestSkeletonJSON_ProjectChangesNothing(t *testing.T) {
 	dir := t.TempDir()
 	g := writeRaw(t, dir, "g.json", `{"defaultModel": "a", "shellTimeoutMs": 5000, "systemPrompt": {"append": "x"},

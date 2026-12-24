@@ -30,7 +30,6 @@ func TestEditorRenderWithContent(t *testing.T) {
 	}
 }
 
-// Each row inserts the texts one after the other and checks the value.
 func TestEditorInsertText(t *testing.T) {
 	for _, c := range []struct {
 		name    string
@@ -71,8 +70,6 @@ func TestEditorDynamicHeight(t *testing.T) {
 	}
 }
 
-// Each row wraps one line and checks the row count, the rune length of row 0
-// and, when set, the start column of row 1.
 func TestWrapLine(t *testing.T) {
 	for _, c := range []struct {
 		name        string
@@ -80,12 +77,11 @@ func TestWrapLine(t *testing.T) {
 		width       int
 		rows        int
 		row0RuneLen int
-		row1Start   int // 0 means not checked
+		row1Start   int
 	}{
 		{"short", "hello", 20, 1, 5, 0},
 		{"exact width", "12345", 5, 1, 5, 0},
 		{"long word", "abcdefghij", 5, 2, 5, 5},
-		// "hello world " fits in 12, then "foo" goes on the next row.
 		{"word boundary", "hello world foo", 12, 2, 12, 0},
 		{"empty", "", 20, 1, 0, 0},
 	} {
@@ -110,12 +106,10 @@ func TestEditorRenderWrapsLongLine(t *testing.T) {
 		e.InsertText(string(r))
 	}
 	lines := e.Render(20)
-	// The text should be wrapped across multiple visual lines.
 	plain := StripAnsi(strings.Join(lines, "\n"))
 	if !strings.Contains(plain, "the quick brown") {
 		t.Errorf("expected wrapped content, got:\n%s", plain)
 	}
-	// Should have more content lines than a single line would produce.
 	contentLines := 0
 	for _, l := range lines {
 		stripped := StripAnsi(l)
@@ -130,18 +124,14 @@ func TestEditorRenderWrapsLongLine(t *testing.T) {
 
 func TestEditorVisualRowNavigation(t *testing.T) {
 	e := NewEditor(15, 24)
-	// Type a line longer than width to trigger wrapping.
 	for _, r := range "hello world abcde" {
 		e.InsertText(string(r))
 	}
-	// Cursor is at end of the text (logical line 0, col 17).
 	if e.cursorLine != 0 {
 		t.Fatalf("cursorLine = %d, want 0", e.cursorLine)
 	}
 
-	// Press Up to move to the previous visual row (same logical line).
 	e.HandleInput(tea.KeyPressMsg{Code: tea.KeyUp})
-	// Should still be on logical line 0 but at an earlier column.
 	if e.cursorLine != 0 {
 		t.Errorf("after Up: cursorLine = %d, want 0", e.cursorLine)
 	}
@@ -149,7 +139,6 @@ func TestEditorVisualRowNavigation(t *testing.T) {
 		t.Errorf("after Up: cursorCol = %d, should be less than 17", e.cursorCol)
 	}
 
-	// Press Down to go back.
 	e.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
 	if e.cursorLine != 0 {
 		t.Errorf("after Down: cursorLine = %d, want 0", e.cursorLine)
@@ -158,7 +147,6 @@ func TestEditorVisualRowNavigation(t *testing.T) {
 
 func TestEditorWrappedScrolling(t *testing.T) {
 	e := NewEditor(10, 10)
-	// Insert enough text to create many visual rows.
 	for i := 0; i < 5; i++ {
 		if i > 0 {
 			e.InsertText("\n")
@@ -168,7 +156,6 @@ func TestEditorWrappedScrolling(t *testing.T) {
 		}
 	}
 	lines := e.Render(10)
-	// Should not panic and should have borders.
 	if len(lines) < 2 {
 		t.Errorf("expected at least 2 lines (borders), got %d", len(lines))
 	}

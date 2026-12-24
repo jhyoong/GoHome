@@ -2,34 +2,31 @@ package style
 
 import "charm.land/lipgloss/v2"
 
-// Timeline holds the styles for the main chat timeline. Colors are
-// 256-color values and assume a dark terminal background.
 type Timeline struct {
-	UserBand, SelectionBand              lipgloss.Style // background only
+	UserBand, SelectionBand              lipgloss.Style
 	UserMarker, SelectionMarker          lipgloss.Style
 	AssistantMarker, OKMarker, ErrMarker lipgloss.Style
 	PendingMarker, SubagentMarker        lipgloss.Style
 	ThinkingMarker, Thinking             lipgloss.Style
 	UserText, ToolName, ToolArg          lipgloss.Style
 	Gutter, Hint, ErrText, PendingText   lipgloss.Style
-	DiffAdd, DiffDel, DiffLineNo         lipgloss.Style // DiffAdd/DiffDel set background and foreground
+	DiffAdd, DiffDel, DiffLineNo         lipgloss.Style
 	Notice, Stats, Shadow                lipgloss.Style
-	InlineCode                           lipgloss.Style // `code` spans in markdown
+	InlineCode                           lipgloss.Style
 	StatusBar, Notification              lipgloss.Style
-	PanelApproval, PanelSudo             lipgloss.Style // the title line of a prompt
+	PanelApproval, PanelSudo             lipgloss.Style
 	PanelQuestion, PanelInfo             lipgloss.Style
-	PanelBand                            lipgloss.Style // background only
-	PanelBadge                           lipgloss.Style // the open question on the title line
-	TabBadge                             lipgloss.Style // "!" on the tab of a session with a prompt
+	PanelBand                            lipgloss.Style
+	PanelBadge                           lipgloss.Style
+	TabBadge                             lipgloss.Style
 }
 
-// DefaultTimeline returns the default timeline styles.
 func DefaultTimeline() Timeline {
 	fg := func(c string) lipgloss.Style { return lipgloss.NewStyle().Foreground(lipgloss.Color(c)) }
 	bg := func(c string) lipgloss.Style { return lipgloss.NewStyle().Background(lipgloss.Color(c)) }
 	return Timeline{
 		UserBand:        bg("236"),
-		SelectionBand:   bg("17"), // dark navy, so it is clearly not the gray user band
+		SelectionBand:   bg("17"),
 		UserMarker:      fg("75").Bold(true),
 		SelectionMarker: fg("75").Bold(true),
 		AssistantMarker: fg("255"),

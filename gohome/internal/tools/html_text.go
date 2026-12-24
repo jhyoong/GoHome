@@ -14,7 +14,6 @@ var htmlSkipTags = map[string]bool{
 	"template": true, "iframe": true, "nav": true, "footer": true,
 }
 
-// Block elements and the number of line breaks they force.
 var htmlBlockBreaks = map[string]int{
 	"p": 2, "div": 2, "h1": 2, "h2": 2, "h3": 2, "h4": 2, "h5": 2, "h6": 2,
 	"section": 2, "article": 2, "header": 2, "main": 2, "blockquote": 2,
@@ -22,7 +21,6 @@ var htmlBlockBreaks = map[string]int{
 	"br": 1, "li": 1, "tr": 1,
 }
 
-// htmlToText returns the page title and the visible text of an HTML document.
 func htmlToText(r io.Reader) (title, text string, err error) {
 	z := html.NewTokenizer(r)
 	var out []byte
@@ -40,7 +38,6 @@ func htmlToText(r io.Reader) (title, text string, err error) {
 		}
 		pending = 0
 	}
-	// write emits text, preceded by a pending list bullet.
 	write := func(s string) {
 		flush()
 		if bullet {
@@ -124,13 +121,12 @@ func htmlToText(r io.Reader) (title, text string, err error) {
 			}
 			if n, ok := htmlBlockBreaks[name]; ok && name != "br" {
 				if liDepth > 0 {
-					n = 1 // keep list items tight
+					n = 1
 				}
 				brk(n)
 				if name == "li" && liDepth > 0 {
 					liDepth--
 				}
-				// </li> is optional, so a list end clears any open items.
 				if name == "ul" || name == "ol" {
 					liDepth = 0
 				}
@@ -171,7 +167,6 @@ func htmlToText(r io.Reader) (title, text string, err error) {
 	return title, text, err
 }
 
-// collapseSpaces replaces each run of whitespace with a single space.
 func collapseSpaces(s string) string {
 	var b strings.Builder
 	space := false

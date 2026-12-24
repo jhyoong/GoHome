@@ -21,7 +21,6 @@ const (
 	readLineTruncatedMarker = " [line truncated]"
 )
 
-// ReadTool implements the "read" tool.
 type ReadTool struct{}
 
 func (ReadTool) Name() string { return "read" }
@@ -77,9 +76,6 @@ func (rt ReadTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 	}
 	defer func() { _ = f.Close() }()
 
-	// Mark the file as read before reading it, so the stamp is never newer
-	// than the text returned: a change during the read then shows as a
-	// change since the read, and edit asks for a new read (fail safe).
 	if s := SessionFrom(ctx); s != nil {
 		s.MarkRead(inp.Path)
 	}
@@ -114,7 +110,6 @@ func (rt ReadTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 	return Result{Content: sb.String()}, nil
 }
 
-// readImage returns a resized copy of the image at path instead of text.
 func readImage(ctx context.Context, path string) Result {
 	s := SessionFrom(ctx)
 	if s == nil {
@@ -132,11 +127,6 @@ func readImage(ctx context.Context, path string) Result {
 	return Result{Content: fmt.Sprintf("Image: %s (%s)", path, size), Images: []common.ImageRef{ref}}
 }
 
-// readLineCapped reads one line from r. The trailing "\n" and a trailing "\r"
-// are stripped. Lines of any length are consumed fully, but only the first
-// maxReadLineRunes runes are kept; longer lines get readLineTruncatedMarker.
-// When keep is false the line is consumed and discarded. It returns io.EOF
-// only when no more lines remain (a last line without "\n" is still returned).
 func readLineCapped(r *bufio.Reader, keep bool) (string, error) {
 	const maxKeepBytes = maxReadLineRunes * utf8.UTFMax
 	var buf []byte
@@ -171,7 +161,6 @@ func readLineCapped(r *bufio.Reader, keep bool) (string, error) {
 	if !overflow && utf8.RuneCount(buf) <= maxReadLineRunes {
 		return string(buf), nil
 	}
-	// Cut on a rune boundary after maxReadLineRunes runes.
 	n, i := 0, 0
 	for i < len(buf) && n < maxReadLineRunes {
 		_, size := utf8.DecodeRune(buf[i:])

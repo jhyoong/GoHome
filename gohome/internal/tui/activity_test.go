@@ -10,8 +10,6 @@ import (
 
 var activityNow = time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 
-// TestFormatActivity checks one line per state. Times use formatElapsed, so
-// whole seconds read "22.0s" and "4.0s".
 func TestFormatActivity(t *testing.T) {
 	now := activityNow
 	ago := func(d time.Duration) time.Time { return now.Add(-d) }
@@ -77,7 +75,6 @@ func TestActivityFirstTokenMeasuredFromSending(t *testing.T) {
 	if !a.Since.Equal(t0.Add(1100 * time.Millisecond)) {
 		t.Errorf("Since moved on a delta with the same label: %v", a.Since)
 	}
-	// A new request clears FirstToken.
 	a.apply(agent.Event{Kind: agent.EventSending}, t0.Add(10*time.Second))
 	if a.FirstToken != 0 {
 		t.Errorf("FirstToken after sending = %v, want 0", a.FirstToken)
@@ -105,9 +102,6 @@ func TestActivityApplyToolStartedAndRetry(t *testing.T) {
 	}
 }
 
-// TestActivityCompactionRetry checks that a retry of the compaction request
-// says so, while it waits and after the resend, and that a later retry of a
-// normal request does not.
 func TestActivityCompactionRetry(t *testing.T) {
 	now := activityNow
 	var a activity
@@ -133,7 +127,6 @@ func TestActivityCompactionRetry(t *testing.T) {
 	}
 }
 
-// spinnerFixture returns a model with a fixed clock and an active spinner.
 func spinnerFixture() *Model {
 	m := New(nil, "main")
 	m.winW, m.winH = 120, 30
@@ -161,7 +154,6 @@ func TestChildEventsDoNotChangeMainSpinner(t *testing.T) {
 		t.Errorf("view does not show the main spinner text:\n%s", v)
 	}
 
-	// The child's own view shows its activity.
 	m.setFocus("c1")
 	if got := m.spinnerText(activityNow); got != "Running shell: go vet ./... · 0.0s" {
 		t.Errorf("child spinner = %q", got)

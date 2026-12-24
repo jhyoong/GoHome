@@ -14,8 +14,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
 )
 
-// savedSession writes the session "old1" for cwd under home and returns its
-// file path.
 func savedSession(t *testing.T, home, cwd string) string {
 	t.Helper()
 	start := session.SessionStart{ID: "old1", CWD: cwd, StartedAt: time.Now().UTC().Add(-time.Hour)}
@@ -23,15 +21,11 @@ func savedSession(t *testing.T, home, cwd string) string {
 	return session.SessionPath(home, cwd, start.ID, start.StartedAt)
 }
 
-// holdLock takes the lock of the session at path in mode, as another gohome
-// process would, until the test ends.
 func holdLock(t *testing.T, path string, mode session.LockMode) {
 	t.Helper()
 	sessiontest.HoldLock(t, path, session.LockInfo{PID: 4321, Mode: mode})
 }
 
-// addUnloadableLine makes the saved session at path fail to load, but keeps
-// it in the session list: a later session_start line has no startedAt.
 func addUnloadableLine(t *testing.T, path string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(readText(t, path)+`{"type":"session_start","id":"old1"}`+"\n"), 0o600); err != nil {
@@ -61,7 +55,6 @@ func TestOpenSession_LocksSessionFile(t *testing.T) {
 	}
 	a.finish("exit", io.Discard)
 	sessiontest.CheckLive(t, path, false)
-	// The session was blank, so its lock file goes with it.
 	for _, p := range []string{path, session.LockPath(path)} {
 		if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%s left behind (err %v)", filepath.Base(p), err)
@@ -89,8 +82,6 @@ func TestOpenSession_BackgroundLockedSetsViewer(t *testing.T) {
 const testSettings = `{"defaultModel": "main", "modelConfig": {
   "main": {"wire": "openai", "baseURL": "http://127.0.0.1:1", "modelName": "m", "contextWindow": 1000}}}`
 
-// activeState returns a state on a new session "cur" with its own locked
-// file, and that file's path.
 func activeState(t *testing.T, cwd string) (*agent.SessionState, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "2026-12-23-cur.jsonl")
@@ -110,7 +101,6 @@ func activeState(t *testing.T, cwd string) (*agent.SessionState, string) {
 	return state, path
 }
 
-// A session in the background can be watched, so the message says how.
 func TestInUseError(t *testing.T) {
 	for _, c := range []struct {
 		info session.LockInfo
@@ -144,7 +134,6 @@ func TestResumeSession_RefusesLockedTarget(t *testing.T) {
 	sessiontest.CheckLive(t, curPath, true)
 }
 
-// The lock moves with the active session on /resume and /new.
 func TestResumeAndNewSession_MoveLock(t *testing.T) {
 	home, cwd := t.TempDir(), t.TempDir()
 	path := savedSession(t, home, cwd)
@@ -188,8 +177,6 @@ func TestResumeSession_LoadErrorReleasesLock(t *testing.T) {
 	}
 }
 
-// The lock is free only once the session file is complete: whoever takes it
-// next must see every event, session_end included.
 func TestFinish_ReleasesLockAfterWriterClosed(t *testing.T) {
 	home, cwd := t.TempDir(), t.TempDir()
 	path := savedSession(t, home, cwd)
@@ -197,8 +184,6 @@ func TestFinish_ReleasesLockAfterWriterClosed(t *testing.T) {
 	if err := a.open(openOptions{id: "old1", silent: true}, io.Discard); err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	// The file as it is at the moment the lock is free. ReadLock does not wait
-	// for a held lock, unlike TryLock.
 	got := make(chan string, 1)
 	go func() {
 		deadline := time.Now().Add(20 * time.Second)
@@ -211,7 +196,6 @@ func TestFinish_ReleasesLockAfterWriterClosed(t *testing.T) {
 		}
 		got <- ""
 	}()
-	// Enough large events to keep the writer busy after finish has started.
 	const events = 60
 	w := a.state.Writer()
 	for range events {
@@ -229,8 +213,6 @@ func TestFinish_ReleasesLockAfterWriterClosed(t *testing.T) {
 	}
 }
 
-// Another gohome that was just started in the folder has a blank session. It
-// is the newest one, but it is not what --resume is for.
 func TestOpenSession_ResumeSkipsBlankOpenSession(t *testing.T) {
 	home, cwd := t.TempDir(), t.TempDir()
 	path := savedSession(t, home, cwd)
@@ -247,11 +229,9 @@ func TestOpenSession_ResumeSkipsBlankOpenSession(t *testing.T) {
 	if err != nil || got != path {
 		t.Errorf("findSaved = %q, %v; want %q", got, err, path)
 	}
-	// Asking for it by ID still finds it.
 	if got, err := findSaved(home, cwd, "blank1"); err != nil || got != blank {
 		t.Errorf("findSaved(blank1) = %q, %v; want %q", got, err, blank)
 	}
-	// A session with messages that is open elsewhere is not skipped.
 	holdLock(t, path, session.LockForeground)
 	if got, err := findSaved(home, cwd, ""); err != nil || got != path {
 		t.Errorf("findSaved with old1 open = %q, %v; want %q", got, err, path)

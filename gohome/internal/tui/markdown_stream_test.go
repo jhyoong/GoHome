@@ -18,8 +18,6 @@ func loadStreamFixture(tb testing.TB) string {
 	return string(b)
 }
 
-// streamTrickyDocs are small documents where a later line can change how an
-// earlier block is parsed, or where a block can join the one before it.
 var streamTrickyDocs = []string{
 	"a\n***x\n",
 	"a\n#x y\n",
@@ -42,8 +40,6 @@ var streamTrickyDocs = []string{
 	"# h\npara\n\n## h2\n",
 }
 
-// checkStreamPrefixes renders every prefix of src, cut at rune boundaries,
-// through one mdStream and compares each result with RenderMarkdown.
 func checkStreamPrefixes(t *testing.T, src string, width int) {
 	t.Helper()
 	var s mdStream
@@ -71,9 +67,6 @@ func TestMdStreamMatchesFullRender(t *testing.T) {
 	}
 }
 
-// TestMdStreamRandomChunks grows the text by random chunks of 1 to 64 bytes.
-// Each cut moves forward to the next rune start, so every prefix is valid
-// UTF-8.
 func TestMdStreamRandomChunks(t *testing.T) {
 	src := loadStreamFixture(t)
 	rng := rand.New(rand.NewPCG(1, 2))
@@ -97,7 +90,6 @@ func TestMdStreamRandomChunks(t *testing.T) {
 func TestMdStreamRefDefinition(t *testing.T) {
 	docs := []string{
 		"[a][x]\n\ntext\n\n[x]: https://example.com\n",
-		// A definition inside a container also applies to the whole document.
 		"[a][x]\n\ntext\n\n> [x]: https://example.com\n",
 		"[a][x]\n\ntext\n\n- [x]: https://example.com\n",
 	}
@@ -123,8 +115,6 @@ func TestMdStreamTextReplaced(t *testing.T) {
 	}
 }
 
-// TestMdStreamSharedByCopies renders two entry copies whose text diverges
-// through the one mdStream they share.
 func TestMdStreamSharedByCopies(t *testing.T) {
 	s := &mdStream{}
 	a := "# Title\n\nfirst paragraph\n\nsecond from a\n"

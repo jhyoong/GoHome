@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// leafPaths lists the JSON paths of the leaves of t. It stops at maps,
-// slices and SystemPromptConfig.
 func leafPaths(t reflect.Type, prefix []string, skip map[string]bool, out *[]string) {
 	for i := 0; i < t.NumField(); i++ {
 		sf := t.Field(i)

@@ -41,7 +41,6 @@ func TestHelpOverlay_BlocksOtherKeys(t *testing.T) {
 }
 
 func TestHelpOverlay_ScrollDown(t *testing.T) {
-	// Use a small terminal so scrolling is needed.
 	m := sizedModel(80, 10)
 	m.OpenHelpOverlay()
 
@@ -50,7 +49,6 @@ func TestHelpOverlay_ScrollDown(t *testing.T) {
 		t.Fatal("expected top of help content before scrolling")
 	}
 
-	// Scroll down past the first section.
 	for i := 0; i < 8; i++ {
 		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
@@ -65,7 +63,6 @@ func TestHelpOverlay_ScrollUp(t *testing.T) {
 	m := sizedModel(80, 10)
 	m.OpenHelpOverlay()
 
-	// Scroll down then back up.
 	for i := 0; i < 5; i++ {
 		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
@@ -99,7 +96,6 @@ func TestHelpOverlay_PgDownPgUp(t *testing.T) {
 }
 
 func TestHelpOverlay_EndIndicator_WhenFits(t *testing.T) {
-	// Large terminal where all content fits.
 	m := sizedModel(80, 80)
 	m.OpenHelpOverlay()
 
@@ -123,7 +119,6 @@ func TestHelpOverlay_EndIndicator_WhenScrolledToBottom(t *testing.T) {
 	m := sizedModel(80, 10)
 	m.OpenHelpOverlay()
 
-	// Scroll to the very bottom.
 	for i := 0; i < 200; i++ {
 		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}

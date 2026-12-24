@@ -26,12 +26,11 @@ const (
 	fetchMaxRedirects = 5
 )
 
-// WebFetchTool implements the "web_fetch" tool.
 type WebFetchTool struct {
 	MaxBytes     int
 	UserAgent    string
 	Timeout      time.Duration
-	allowPrivate bool // tests only: httptest servers listen on 127.0.0.1
+	allowPrivate bool
 }
 
 func (WebFetchTool) Name() string { return "web_fetch" }
@@ -61,21 +60,19 @@ func (w WebFetchTool) maxBytes() int {
 	return w.MaxBytes
 }
 
-// extraBlocked lists non-public ranges not covered by the net.IP Is* helpers.
 var extraBlocked = []netip.Prefix{
-	netip.MustParsePrefix("100.64.0.0/10"), // CGNAT, cloud metadata (100.100.100.200)
+	netip.MustParsePrefix("100.64.0.0/10"),
 	netip.MustParsePrefix("0.0.0.0/8"),
 	netip.MustParsePrefix("198.18.0.0/15"),
 	netip.MustParsePrefix("240.0.0.0/4"),
 	netip.MustParsePrefix("255.255.255.255/32"),
-	netip.MustParsePrefix("64:ff9b::/96"),   // NAT64
-	netip.MustParsePrefix("64:ff9b:1::/48"), // NAT64 local
-	netip.MustParsePrefix("2002::/16"),      // 6to4
-	netip.MustParsePrefix("::/96"),          // IPv4-compatible
-	netip.MustParsePrefix("2001::/32"),      // Teredo
+	netip.MustParsePrefix("64:ff9b::/96"),
+	netip.MustParsePrefix("64:ff9b:1::/48"),
+	netip.MustParsePrefix("2002::/16"),
+	netip.MustParsePrefix("::/96"),
+	netip.MustParsePrefix("2001::/32"),
 }
 
-// blockedIP reports whether ip is a private, local or otherwise non-public address.
 func blockedIP(ip net.IP) bool {
 	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
 		ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
@@ -116,14 +113,12 @@ func (w WebFetchTool) client() *http.Client {
 			return nil
 		},
 	}
-	// Proxy is nil on purpose: a proxy would receive the dial, not the target,
-	// and the address check above would be bypassed.
+	// ADR-021: no proxy. It would dial the target itself, past the address check.
 	tr := &http.Transport{
 		Proxy:               nil,
 		DialContext:         dialer.DialContext,
 		TLSHandshakeTimeout: timeout,
-		// One-shot client: do not keep idle connections (and their goroutines).
-		DisableKeepAlives: true,
+		DisableKeepAlives:   true,
 	}
 	return &http.Client{
 		Timeout:   timeout,
@@ -140,9 +135,6 @@ func (w WebFetchTool) client() *http.Client {
 	}
 }
 
-// decodeCharset converts body to UTF-8. The charset comes from the
-// Content-Type header, then a BOM or an HTML meta tag, then a guess. On
-// error the body is returned unchanged.
 func decodeCharset(body []byte, ctype string) []byte {
 	r, err := charset.NewReader(bytes.NewReader(body), ctype)
 	if err != nil {

@@ -7,10 +7,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/skills"
 )
 
-// historyToTimeline rebuilds timeline entries from saved session history. A
-// tool call with no result is pending: Load leaves only a parked call and the
-// calls after it open.
-// Saved text is untrusted like live agent output, so it is sanitized.
 func historyToTimeline(msgs []common.Message) []TimelineEntry {
 	var entries []TimelineEntry
 	for _, msg := range msgs {
@@ -49,7 +45,7 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 					entries = append(entries, TimelineEntry{
 						Kind:     KindThinking,
 						Text:     sanitizeText(b.Text),
-						Expanded: true, // fully shown by default; Enter collapses
+						Expanded: true,
 					})
 				case common.BlockText:
 					entries = append(entries, TimelineEntry{
@@ -95,12 +91,8 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 	return entries
 }
 
-// abandonedCallMsg is the result shown for a call a subagent was parked at when
-// its parent went on without it.
 const abandonedCallMsg = "Not run: the subagent stopped here to wait for you, and the main session went on without it."
 
-// closeOpenCalls marks the tool calls in entries that have no result as not
-// run.
 func closeOpenCalls(entries []TimelineEntry) {
 	for i := range entries {
 		if e := &entries[i]; e.Kind == KindTool && !e.hasResult {
@@ -109,7 +101,6 @@ func closeOpenCalls(entries []TimelineEntry) {
 	}
 }
 
-// imageLabels returns the sanitized chat line of each image.
 func imageLabels(refs []common.ImageRef) []string {
 	var labels []string
 	for _, r := range refs {
@@ -118,9 +109,6 @@ func imageLabels(refs []common.ImageRef) []string {
 	return labels
 }
 
-// skillNote returns the one-line notice shown in place of a skill block in a
-// saved user message: a skill loaded with /<skill-name> or re-attached after
-// compaction.
 func skillNote(text string) (string, bool) {
 	name, _, ok := skills.ParseBlock(text)
 	if !ok {

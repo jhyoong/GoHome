@@ -6,8 +6,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// HelpOverlay is a standalone scrollable text panel implementing Interactive.
-// It shows the help text, or any text given to NewTextOverlay.
 type HelpOverlay struct {
 	text    string
 	scroll  int
@@ -15,22 +13,16 @@ type HelpOverlay struct {
 	onClose func()
 }
 
-// NewHelpOverlay creates a HelpOverlay with the given viewport height and close
-// callback. The callback is invoked when the user presses Esc.
 func NewHelpOverlay(maxH int, onClose func()) *HelpOverlay {
 	return NewTextOverlay(strings.Join(helpLines, "\n"), maxH, onClose)
 }
 
-// NewTextOverlay creates a scrollable overlay that shows text, wrapped to the
-// render width.
 func NewTextOverlay(text string, maxH int, onClose func()) *HelpOverlay {
 	return &HelpOverlay{text: text, maxH: maxH, onClose: onClose}
 }
 
-// SetMaxH updates the viewport height (called when the window resizes).
 func (o *HelpOverlay) SetMaxH(h int) { o.maxH = h }
 
-// Render returns the visible slice of the wrapped text plus a footer hint.
 func (o *HelpOverlay) Render(width int) []string {
 	lines := strings.Split(o.text, "\n")
 	if width > 0 {
@@ -38,10 +30,8 @@ func (o *HelpOverlay) Render(width int) []string {
 	}
 	total := len(lines)
 
-	// Reserve one line for the footer.
 	viewH := max(o.maxH-1, 1)
 
-	// Clamp scroll offset.
 	maxScroll := max(total-viewH, 0)
 	o.scroll = min(o.scroll, maxScroll)
 
@@ -61,7 +51,6 @@ func (o *HelpOverlay) Render(width int) []string {
 	return []string{sb.String()}
 }
 
-// HandleInput processes key events for scrolling and closing.
 func (o *HelpOverlay) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc":

@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// writeSkill writes content to root/folder/SKILL.md and returns the folder.
 func writeSkill(t *testing.T, root, folder, content string) string {
 	t.Helper()
 	dir := filepath.Join(root, folder)
@@ -20,12 +19,10 @@ func writeSkill(t *testing.T, root, folder, content string) string {
 	return dir
 }
 
-// skillFile returns a SKILL.md with the given frontmatter lines and a body.
 func skillFile(front ...string) string {
 	return "---\n" + strings.Join(front, "\n") + "\n---\n\nBody text.\n"
 }
 
-// resolved returns dir with symlinks resolved, as Scan stores it.
 func resolved(t *testing.T, dir string) string {
 	t.Helper()
 	r, err := filepath.EvalSymlinks(dir)
@@ -140,7 +137,7 @@ func TestScan_BadYAML(t *testing.T) {
 func TestScan_NoFrontmatter(t *testing.T) {
 	proj := t.TempDir()
 	writeSkill(t, proj, "x", "# Title\n\nname: x\ndescription: d\n")
-	writeSkill(t, proj, "y", "---\nname: y\ndescription: d\n") // never closed
+	writeSkill(t, proj, "y", "---\nname: y\ndescription: d\n")
 	s := Scan(proj, "", nil)
 	if len(s.Skills) != 0 || len(s.Warnings) != 2 || !hasWarning(s, "frontmatter") {
 		t.Errorf("skills %+v warnings %q", s.Skills, s.Warnings)
@@ -212,8 +209,6 @@ func TestScan_ProjectBeatsUser(t *testing.T) {
 	}
 }
 
-// The name clash warning names the user skill where it was found, as the
-// other warnings do, not the target of a symlink.
 func TestScan_ProjectBeatsUserSymlink(t *testing.T) {
 	root := t.TempDir()
 	proj := filepath.Join(root, "proj")
@@ -337,16 +332,14 @@ func TestNilSet(t *testing.T) {
 	}
 }
 
-// TestScan_NoControlCharsInText checks that a folder name holding terminal
-// escape codes never reaches a warning or the /skills view raw.
 func TestScan_NoControlCharsInText(t *testing.T) {
 	proj := t.TempDir()
 	bad := "bad\x1b]0;PWNED\x07"
 	if err := os.MkdirAll(filepath.Join(proj, bad), 0o755); err != nil {
 		t.Skip("file system refuses the name:", err)
 	}
-	writeSkill(t, proj, bad, skillFile("name: bad", "description: d")) // loads, with a folder name warning
-	writeSkill(t, proj, bad+"2", skillFile("name: x2"))                // skipped: no description
+	writeSkill(t, proj, bad, skillFile("name: bad", "description: d"))
+	writeSkill(t, proj, bad+"2", skillFile("name: x2"))
 	s := Scan(proj, "", nil)
 	if len(s.Warnings) < 2 {
 		t.Fatalf("warnings %q, want at least 2", s.Warnings)
@@ -364,9 +357,6 @@ func TestScan_NoControlCharsInText(t *testing.T) {
 	}
 }
 
-// TestScan_TooLargeSkipped checks that a SKILL.md over MaxBodyBytes is
-// skipped at startup instead of being read whole: the skill tool could
-// never return it.
 func TestScan_TooLargeSkipped(t *testing.T) {
 	proj := t.TempDir()
 	writeSkill(t, proj, "x", skillFile("description: d")+strings.Repeat("y", MaxBodyBytes))
@@ -376,8 +366,6 @@ func TestScan_TooLargeSkipped(t *testing.T) {
 	}
 }
 
-// The link sorts before the real folder: the skill still comes from the real
-// one, without a warning about the folder name.
 func TestScan_RealFolderBeforeAlias(t *testing.T) {
 	proj := t.TempDir()
 	dir := writeSkill(t, proj, "notes", skillFile("description: d"))

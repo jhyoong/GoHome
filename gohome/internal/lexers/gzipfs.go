@@ -1,8 +1,5 @@
 package lexers
 
-// This file is gohome's own. The other Go files are copied from chroma's
-// lexers package (see README.md).
-
 import (
 	"bufio"
 	"compress/gzip"
@@ -11,17 +8,10 @@ import (
 	"sync"
 )
 
-// embedded serves the compressed lexer files under their plain names, so
-// the copied code can open "embedded/go.xml" as before.
 var embedded fs.FS = gzipFS{embeddedGzip}
 
-// gzipFS serves each file "<name>.gz" of fsys as "<name>", decompressed
-// while it is read.
 type gzipFS struct{ fsys fs.FS }
 
-// gzipReader is reused through gzipReaders: registration opens every lexer
-// file in turn. Without br, gzip.Reader.Reset would allocate a new buffer
-// for each file.
 type gzipReader struct {
 	br *bufio.Reader
 	zr *gzip.Reader
@@ -49,7 +39,6 @@ func (g gzipFS) Open(name string) (fs.File, error) {
 	return &gzipFile{File: f, r: r}, nil
 }
 
-// Glob matches pattern against the plain names.
 func (g gzipFS) Glob(pattern string) ([]string, error) {
 	matches, err := fs.Glob(g.fsys, pattern+".gz")
 	for i, m := range matches {
@@ -58,8 +47,6 @@ func (g gzipFS) Glob(pattern string) ([]string, error) {
 	return matches, err
 }
 
-// gzipFile reads the decompressed bytes. Stat still describes the
-// compressed file.
 type gzipFile struct {
 	fs.File
 	r *gzipReader
