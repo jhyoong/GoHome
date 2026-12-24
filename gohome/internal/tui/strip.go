@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/rivo/uniseg"
 )
 
 // chipFocused styles the open tab on a single line of tabs, like a selected
@@ -34,11 +35,24 @@ const (
 func chipLabel(task string) string { return cutLabel(task, chipLabelWidth) }
 
 func cutLabel(task string, width int) string {
-	task = sanitizeText(task)
-	if i := strings.IndexByte(task, '\n'); i >= 0 {
-		task = task[:i]
+	task, _, _ = strings.Cut(sanitizeText(task), "\n")
+	return ellipsize(strings.TrimSpace(onOneLine.Replace(task)), width)
+}
+
+// ellipsizeMiddle cuts s to width columns in the middle, so that both ends of a
+// path stay.
+func ellipsizeMiddle(s string, width int) string {
+	total := VisualWidth(s)
+	if total <= width || width < 5 {
+		return ellipsize(s, width)
 	}
-	return ellipsize(strings.TrimSpace(task), width)
+	head := TruncateText(s, (width-1)/2)
+	tail, col := s, total
+	for want := width - 1 - VisualWidth(head); col > want; {
+		_, rest, w, _ := uniseg.FirstGraphemeClusterInString(tail, -1)
+		tail, col = rest, col-w
+	}
+	return head + "…" + tail
 }
 
 // ellipsize cuts s to width columns. A cut text ends in an ellipsis.

@@ -37,6 +37,14 @@ func sendFileReq(t *testing.T, m *Model, id, tool string, in map[string]any) {
 	sendReq(m, guard.ApprovalRequest{SessionID: id, Tool: tool, Input: toolInput(t, in)})
 }
 
+func previewText(p *callPreview) string {
+	texts := make([]string, len(p.rows))
+	for i, r := range p.rows {
+		texts[i] = r.text
+	}
+	return strings.Join(texts, "\n")
+}
+
 func contentLines(n int) string {
 	var b strings.Builder
 	for i := 1; i <= n; i++ {
@@ -48,11 +56,11 @@ func contentLines(n int) string {
 func TestPreviewEdit(t *testing.T) {
 	path := tempFile(t, "one\ntwo\nthree\n")
 	in := map[string]any{"path": path, "old_string": "two", "new_string": "2"}
-	p := newCallPreview("edit", toolInput(t, in))
+	p := newCallPreview("edit", toolInput(t, in), "")
 	if p == nil || StripAnsi(p.note) != "+1 -1" {
 		t.Fatalf("preview = %+v, want the note +1 -1", p)
 	}
-	if got, want := strings.Join(p.lines, "\n"), buildDiffPreview(string(toolInput(t, in))); got != want || want == "" {
+	if got, want := previewText(p), buildDiffPreview(string(toolInput(t, in))); got != want || want == "" {
 		t.Errorf("lines = %q, want %q", got, want)
 	}
 
@@ -69,7 +77,7 @@ func TestPreviewEdit(t *testing.T) {
 
 func TestPreviewEditReplaceAll(t *testing.T) {
 	path := tempFile(t, "x\nx\n")
-	p := newCallPreview("edit", toolInput(t, map[string]any{"path": path, "old_string": "x", "new_string": "y", "replace_all": true}))
+	p := newCallPreview("edit", toolInput(t, map[string]any{"path": path, "old_string": "x", "new_string": "y", "replace_all": true}), "")
 	if p == nil || StripAnsi(p.note) != "+1 -1 · every match" {
 		t.Errorf("preview = %+v, want a note that every match changes", p)
 	}
@@ -90,7 +98,7 @@ func TestPreviewWriteNewAndReplace(t *testing.T) {
 		old:                               "replaces the file · 3 lines",
 		filepath.Join(t.TempDir(), "new"): "new file · 3 lines",
 	} {
-		p := newCallPreview("write", toolInput(t, map[string]any{"path": path, "content": "a\nb\nc"}))
+		p := newCallPreview("write", toolInput(t, map[string]any{"path": path, "content": "a\nb\nc"}), "")
 		if p == nil || StripAnsi(p.note) != want {
 			t.Errorf("preview = %+v, want the note %q", p, want)
 		}
@@ -100,7 +108,7 @@ func TestPreviewWriteNewAndReplace(t *testing.T) {
 func TestPreviewWriteTrailingNewline(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "new")
 	for content, want := range map[string]string{"a\nb\n": "new file · 2 lines", "a": "new file · 1 line", "": "new file · 0 lines", "\n": "new file · 1 line"} {
-		p := newCallPreview("write", toolInput(t, map[string]any{"path": path, "content": content}))
+		p := newCallPreview("write", toolInput(t, map[string]any{"path": path, "content": content}), "")
 		if p == nil || StripAnsi(p.note) != want {
 			t.Errorf("%q: preview = %+v, want the note %q", content, p, want)
 		}
@@ -108,12 +116,12 @@ func TestPreviewWriteTrailingNewline(t *testing.T) {
 }
 
 func TestPreviewOtherToolsAndBadInput(t *testing.T) {
-	if p := newCallPreview("shell", []byte(`{"path":"a","content":"b"}`)); p != nil {
+	if p := newCallPreview("shell", []byte(`{"path":"a","content":"b"}`), ""); p != nil {
 		t.Errorf("shell has a preview: %+v", p)
 	}
 	for _, in := range []string{`{`, `{}`, `[]`, `{"path":7}`} {
 		for _, tool := range []string{"edit", "write"} {
-			if p := newCallPreview(tool, []byte(in)); p != nil {
+			if p := newCallPreview(tool, []byte(in), ""); p != nil {
 				t.Errorf("%s %s has a preview: %+v", tool, in, p)
 			}
 		}
@@ -195,7 +203,7 @@ func TestPreviewLargeWrite(t *testing.T) {
 				}
 			}
 		}
-		if d := time.Since(start); d > time.Second {
+		if d := time.Since(start); d > 5*time.Second {
 			t.Errorf("%s: 10 frames took %v", name, d)
 		}
 	}

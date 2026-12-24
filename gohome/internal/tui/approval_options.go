@@ -75,9 +75,24 @@ func (ap *approvalPrompt) moveColumn(right bool) {
 }
 
 // optionSections draws the five options, with the errors and warnings for the
-// rule. A rule that is too long for its option goes first, on its own.
-func optionSections(ap *approvalPrompt, width int) []panelSection {
+// rule. A rule that is too long for its option goes first, on its own, and so
+// does one of more than one line with ruleApart.
+func optionSections(ap *approvalPrompt, width int, ruleApart bool) []panelSection {
 	rule, off := ap.ruleText()
+	ap.columns = approvalColumns(ap, width)
+	ruleLines := []string{rule}
+	var out []panelSection
+	if ap.columns == 1 {
+		ruleLines = HardWrapText(rule, max(width-optionLead-len(allowAlwaysText)-1, 1))
+	}
+	if len(ruleLines) > maxRuleLines || (ruleApart && len(ruleLines) > 1) {
+		out = append(out, ruleSection(ap, rule, width))
+		rule = "a long rule"
+		ruleLines = []string{rule}
+		if width >= minTwoColumnWidth {
+			ap.columns = 2
+		}
+	}
 	ruleStyle := tlTheme.PanelApproval
 	if off {
 		ruleStyle = tlTheme.Gutter
@@ -93,9 +108,7 @@ func optionSections(ap *approvalPrompt, width int) []panelSection {
 		return label
 	}
 
-	var out []panelSection
 	var lines []string
-	ap.columns = approvalColumns(ap, width)
 	if ap.columns == 2 {
 		left := allowColumn(width)
 		allow := []string{
@@ -116,15 +129,6 @@ func optionSections(ap *approvalPrompt, width int) []panelSection {
 			lines = append(lines, allow[i]+gap+deny[i])
 		}
 	} else {
-		ruleLines := HardWrapText(rule, max(width-optionLead-len(allowAlwaysText)-1, 1))
-		if len(ruleLines) > maxRuleLines {
-			whole := []string{panelIndent + "Rule for Allow always"}
-			for _, l := range HardWrapText(rule, panelTextWidth(width)) {
-				whole = append(whole, panelIndent+ruleStyle.Render(l))
-			}
-			out = append(out, panelSection{lines: whole, scroll: &ap.ruleScroll})
-			ruleLines = []string{"the rule above"}
-		}
 		lines = append(lines, ap.option(0, "Allow once", width))
 		indent := strings.Repeat(" ", optionLead+len(allowAlwaysText))
 		for i, l := range ruleLines {
@@ -151,6 +155,21 @@ func optionSections(ap *approvalPrompt, width int) []panelSection {
 		lines = append(lines, wrapStyled("Error: "+ap.patternErr, width, tlTheme.ErrText)...)
 	}
 	return append(out, panelSection{lines: lines})
+}
+
+// ruleSection shows a whole rule. In a low window it is one line, cut.
+func ruleSection(ap *approvalPrompt, rule string, width int) panelSection {
+	const label = "Rule: "
+	textW := panelTextWidth(width)
+	s := panelSection{
+		lines:  []string{panelIndent + "Rule for Allow always"},
+		scroll: &ap.ruleScroll,
+		short:  []string{panelIndent + label + tlTheme.PanelApproval.Render(ellipsize(rule, max(textW-len(label), 1)))},
+	}
+	for _, l := range HardWrapText(rule, textW) {
+		s.lines = append(s.lines, panelIndent+tlTheme.PanelApproval.Render(l))
+	}
+	return s
 }
 
 // option is the row of menu item i, width columns wide.

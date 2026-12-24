@@ -336,7 +336,7 @@ func TestFrameFits(t *testing.T) {
 					t.Errorf("%dx%d: line too wide: %q", w, h, l)
 				}
 			}
-			for _, want := range []string{"Allow this file write?", " › 1  ", "try another way", "Esc deny and stop"} {
+			for _, want := range []string{"/nowhere/a.txt  new file · 30 lines", " › 1  ", "try another way", "Esc deny and stop"} {
 				if rowWith(out, want) == "" {
 					t.Errorf("%dx%d: %q is not in view:\n%s", w, h, want, out)
 				}

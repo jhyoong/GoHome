@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 97).
+Open items, grouped by area, most important first within each area. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 98).
 
 The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. The items fixed on branch fix/followup-tasks (#96) were removed on 2026-12-12; line numbers now refer to that branch after its last merge (c64b9fa plus the final fix wave). Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
 
@@ -28,6 +28,8 @@ Items 50, 53, 56, 63 to 65, 75, 76 and 80 to 87, and parts of 74, 77 and 79, wer
 95. **A call of a tool that does not exist is offered for approval.** The guard is asked before the tool is looked up (`agent/run.go:528`, `:563`), so the user sees a prompt for a call that cannot run. Only after an allow does the model get `unknown tool`. Seen twice in the live test of 2026-12-24, and `main` has it too. Option: look up the tool first.
 
 ## TUI
+
+97. **The diff in the chat ignores the shell folder.** The diff below an `edit` call in the chat reads a relative path from the folder of the process (`buildDiffPreview`, called in `tui/model_agent.go`), but the tool uses the shell folder of the session. After a `cd`, the chat can show the diff of another file with the same name, or none. The approval prompt is right since ADR-035, because the request has the folder. Fix: send the folder with the `tool_call_done` event. Found in the review of branch feat/prompt-panel.
 
 32. **Multi-line paste on Windows submits only the first line.** Bubble Tea v1's Windows console input never set `Paste`, so each pasted Enter submitted. gohome is now on Bubble Tea v2 (#86), which reads a bracketed paste on Windows as one paste event. Still needs a check on Windows Terminal: `docs/MANUAL_TESTING.md` check W1.
 34. **The windows/amd64 binary is close to the size guard.** The guard in `.github/scripts/size-guard.sh` is 22528 KB (raised from 20480 KB for image input, ADR-022). At ecc4a6e (v1.0.0-dev5) the unstripped windows/amd64 build is 20,663,808 B, about 20,179 KB, about 2,349 KB below the guard; darwin/amd64 is 20,589,792 B and darwin/arm64 19,439,426 B. The Bubble Tea v2 port added about 1144 KB, image input about 620 KB, clipboard paste about 150 KB and the YAML library for skills about 341 KB (ADR-026). Any new dependency needs a decision first. The 2026-12-15 review (`docs/reviews/2026-12-15-simplify-binary-size-review.md`) measured 21,168 KB at `eb7e7ae`. Decisions from it: charset decoding in `web_fetch` stays (it costs about 0.9 MB); chroma lexers are now stored compressed in `internal/lexers` (A-S5); `-trimpath` (about 83 KB) is skipped for now; the copied chroma formatter and style and the goldmark parser change (about 550 KB) are not done. After A-S5 (2026-12-15, `refactor/simplify-pass-2`): darwin/arm64 18,981,314 B (was 20,497,362), windows/amd64 20,185,600 B (about 19,713 KB, about 2,815 KB below the guard; was 21,673,472 B), darwin/amd64 20,102,464 B.

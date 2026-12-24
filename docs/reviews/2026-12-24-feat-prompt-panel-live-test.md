@@ -15,7 +15,9 @@ Branch `feat/prompt-panel`, base `main` at `e5e9387`. Plan: `docs/superpowers/pl
 | govulncheck | No vulnerabilities, branch and `main` |
 | E2E (12 tests) | Pass |
 | Headless: tool chain, subagent, JSONL with several turns | Pass on both models |
-| Compaction | Pass on `local-openai` (10 summaries). `local-direct-anthropic`: see below |
+| Compaction | Pass on `local-openai` (10 summaries). Pass on `local-direct-anthropic` (11 summaries), with one extra file, see below |
+
+`local-direct-anthropic` also wrote `notes5.txt` in the compaction test, which nobody asked for. The session log shows that the model made up an earlier `notes5` request. One run on `main` did not do it. The branch changes no code outside `internal/tui`, so this is taken as chance in the model.
 
 ## TUI with the real binary (tmux)
 
@@ -41,3 +43,19 @@ In a tmux server started by another app, gohome gets `no route to host` (macOS l
 - Windows Terminal, iTerm2 and Terminal.app by eye: checks PT1 to PT5 in `docs/MANUAL_TESTING.md`.
 - A sudo command with the right password.
 - The TUI with `local-direct-anthropic`.
+
+## After the code review
+
+The final review found that the new prompts could hide something from the user. All findings were fixed, each with a regression test (`approval_safety_test.go`):
+
+| Finding | Fix |
+|---|---|
+| Control characters in a write or edit could hide the lines after them | They show as text, with a warning |
+| Long lines were cut without a mark, also after `v` | Marked as cut, and `v` wraps them |
+| Previews ignored the shell folder of the session | A relative path uses it |
+| A multi-line edit of a CRLF file showed `No diff`, but the edit worked | Prompt and tool share the match (`tools.MatchEdit`) |
+| A low window could hide the command while Enter still allowed it | The start of the command stays, or the prompt takes no answer |
+| After `v` twice, a long rule did not scroll | Fixed |
+| Tabs in a task, a long folder, a very long path | Fixed |
+
+Checked again with the rebuilt binary: an edit of a CRLF file (the diff matches the file afterwards), and a window of 5 rows (Enter does nothing). The E2E, headless and compaction tests ran before these fixes. The only code outside the TUI that changed since is the match in the `edit` tool, which moved to a function of its own without a change.

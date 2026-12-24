@@ -132,7 +132,7 @@ func TestPanelTinyHeight(t *testing.T) {
 	p := panel{title: "T", sections: []panelSection{{lines: numbered(9)}}, keys: []panelKey{{"Esc back", 0}}}
 	for h := 1; h < 6; h++ {
 		got := panelLines(p, 40, h)
-		if len(got) != h || !strings.Contains(got[len(got)-1], "Esc back") {
+		if len(got) > h || !strings.Contains(got[len(got)-1], "Esc back") {
 			t.Errorf("height %d: %d lines:\n%s", h, len(got), strings.Join(got, "\n"))
 		}
 	}

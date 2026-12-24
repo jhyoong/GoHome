@@ -60,6 +60,10 @@ type approvalPrompt struct {
 	scroll     scrollState
 	ruleScroll scrollState
 
+	// low is set when the last frame had no room for the prompt: only Esc and
+	// Ctrl+C answer it then.
+	low bool
+
 	// columns is how many columns the options were last drawn in.
 	columns int
 
@@ -113,6 +117,11 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 		argCtl = argCtl || dirCtl
 	}
 
+	preview := newCallPreview(req.Tool, req.Input, req.Dir)
+	if preview != nil && preview.controls {
+		argCtl = true
+	}
+
 	pi := textinput.New()
 	pi.SetStyles(inputStyles())
 	pi.Placeholder = "pattern"
@@ -137,7 +146,7 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 		toolLabel:     toolLabel,
 		arg:           arg,
 		dirLine:       dirLine,
-		preview:       newCallPreview(req.Tool, req.Input),
+		preview:       preview,
 		hasControls:   toolCtl || argCtl,
 		patternInput:  pi,
 		steerInput:    si,
@@ -224,7 +233,24 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, source, sta
 	if ap.sudoStage {
 		return renderSudoDialog(ap, width, maxHeight, source, status)
 	}
-	p := panel{title: approvalTitle(ap), source: source, status: status}
+	ap.resetView()
+	p := ap.panel(width, source, status, false)
+	if maxHeight > 0 && p.height(false) > maxHeight {
+		// The rule gives way before the command.
+		p = ap.panel(width, source, status, true)
+	}
+	return p.render(width, maxHeight)
+}
+
+// resetView clears what the last frame found out about the prompt.
+func (ap *approvalPrompt) resetView() {
+	ap.scroll.max, ap.ruleScroll.max, ap.low = 0, 0, false
+}
+
+// panel builds the panel of the prompt. ruleApart puts a rule that takes more
+// than one line in a section of its own.
+func (ap *approvalPrompt) panel(width int, source, status string, ruleApart bool) panel {
+	p := panel{title: approvalTitle(ap), source: source, status: status, low: &ap.low}
 	p.sections = append(p.sections, summarySection(ap, width))
 	if info := infoSection(ap, width); len(info.lines) > 0 {
 		p.sections = append(p.sections, info)
@@ -244,7 +270,7 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, source, sta
 		p.sections = append(p.sections, fieldSection(label, &ap.patternInput, ap.patternErr, width))
 		p.keys = []panelKey{{"Enter keep rule", 1}, {"Esc cancel", 0}}
 	default:
-		p.sections = append(p.sections, optionSections(ap, width)...)
+		p.sections = append(p.sections, optionSections(ap, width, ruleApart)...)
 		p.keys = []panelKey{{"arrows choose", 3}, {"Enter confirm", 1}}
 		if ap.canEditRule() {
 			p.keys = append(p.keys, panelKey{"e edit rule", 2})
@@ -254,7 +280,7 @@ func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, source, sta
 	if ap.parked && !ap.steering && !ap.editing {
 		p.keys = append(p.keys, panelKey{notNowKey, 0})
 	}
-	return p.render(width, maxHeight)
+	return p
 }
 
 // canEditRule reports whether e edits the rule of Allow always. Editing is
@@ -287,31 +313,50 @@ func summarySection(ap *approvalPrompt, width int) panelSection {
 		key = "Tab" // v would be typed into the password
 	}
 	wrapped := WrapText(ap.arg, textW)
+	if ap.preview != nil {
+		return pathSection(ap, wrapped, draw, tlTheme.Hint.Render(panelIndent+key+" shows the full path"), width)
+	}
 	if ap.expandedSummary {
-		s := panelSection{lines: draw(wrapped), scroll: &ap.scroll, hint: key + " show less"}
-		if ap.preview != nil {
-			s.scroll = nil // the preview scrolls
-			s.lines = addNote(s.lines, ap.preview.note, width)
-		}
-		return s
+		return panelSection{lines: draw(wrapped), scroll: &ap.scroll, hint: key + " show less"}
 	}
 	what := " shows the full call"
 	if ap.req.Tool == "shell" {
 		what = " shows the full command"
 	}
-	hint := tlTheme.Hint.Render(panelIndent + key + what)
-	s := panelSection{}
 	capped, cut := capLines(wrapped, maxSummaryLines, textW)
-	s.lines = draw(capped)
+	s := panelSection{lines: draw(capped)}
 	if cut {
-		s.lines = append(s.lines, hint)
+		s.lines = append(s.lines, tlTheme.Hint.Render(panelIndent+key+what))
 	}
-	if ap.preview != nil {
-		s.lines = addNote(s.lines, ap.preview.note, width)
+	if len(wrapped) > 1 {
+		hint := " · " + key + " shows all"
+		first := TruncateText(wrapped[0], max(textW-VisualWidth(hint)-1, 1)) + "…"
+		s.short = []string{draw([]string{first})[0] + tlTheme.Hint.Render(hint)}
 	}
-	if first, more := capLines(wrapped, 1, textW); more {
-		s.short = append(draw(first), hint)
+	return s
+}
+
+// maxPathLines is the most lines of a path that v shows.
+const maxPathLines = 8
+
+// pathSection is the summary of an edit or write: the path and the note of the
+// preview. A path that is too long is cut in the middle, because its end says
+// which file it is.
+func pathSection(ap *approvalPrompt, wrapped []string, draw func([]string) []string, hint string, width int) panelSection {
+	textW := panelTextWidth(width)
+	note := ap.preview.note
+	oneLine := draw([]string{ellipsizeMiddle(ap.arg, textW)})
+	if w := textW - VisualWidth(note) - 2; w >= minTabLabel {
+		oneLine = addNote(draw([]string{ellipsizeMiddle(ap.arg, w)}), note, width)
 	}
+	s := panelSection{lines: draw(wrapped), short: oneLine}
+	switch {
+	case ap.expandedSummary && len(wrapped) > maxPathLines:
+		return panelSection{lines: addNote(draw([]string{ellipsizeMiddle(ap.arg, textW)}), note, width), short: oneLine}
+	case !ap.expandedSummary && len(wrapped) > maxSummaryLines:
+		s.lines = append(draw([]string{ellipsizeMiddle(ap.arg, textW)}), hint)
+	}
+	s.lines = addNote(s.lines, note, width)
 	return s
 }
 
@@ -329,13 +374,20 @@ func addNote(lines []string, note string, width int) []string {
 }
 
 // infoSection holds the lines right below the call: the folder it runs in,
-// the auto mode reason and the control character warning. The short form keeps
-// the warning.
+// the auto mode reason and the control character warning. The short form has no
+// reason.
 func infoSection(ap *approvalPrompt, width int) panelSection {
-	s := panelSection{tight: true}
+	s := panelSection{tight: true, short: []string{}}
 	textW := panelTextWidth(width)
 	if ap.dirLine != "" {
-		s.lines = append(s.lines, panelIndent+tlTheme.Hint.Render(TruncateText(ap.dirLine, textW)))
+		// The folder says where the call acts: cut only in the middle.
+		short := panelIndent + tlTheme.Hint.Render(ellipsizeMiddle(ap.dirLine, textW))
+		if lines := wrapStyled(ap.dirLine, width, tlTheme.Hint); len(lines) <= maxSummaryLines {
+			s.lines = append(s.lines, lines...)
+		} else {
+			s.lines = append(s.lines, short)
+		}
+		s.short = append(s.short, short)
 	}
 	if !ap.sudoStage {
 		for _, l := range autoModeLines(ap.req, textW) {
@@ -343,11 +395,9 @@ func infoSection(ap *approvalPrompt, width int) panelSection {
 		}
 	}
 	if ap.hasControls {
-		warn := tlTheme.PanelSudo.Bold(true).Render(controlCharWarning)
-		s.lines = append(s.lines, panelIndent+warn)
-		s.short = []string{panelIndent + warn}
-	} else {
-		s.short = []string{}
+		warn := panelIndent + tlTheme.PanelSudo.Bold(true).Render(controlCharWarning)
+		s.lines = append(s.lines, warn)
+		s.short = append(s.short, warn)
 	}
 	return s
 }
@@ -406,6 +456,7 @@ func autoModeLines(req guard.ApprovalRequest, width int) []string {
 // source and status are as in renderApprovalOverlay.
 func renderSudoDialog(ap *approvalPrompt, width, maxHeight int, source, status string) string {
 	const label = "Password  "
+	ap.resetView()
 	// One column for the cursor. The field stays on one line, so a long
 	// password scrolls.
 	ap.passwordInput.SetWidth(max(panelTextWidth(width)-len(label)-1, 1))
@@ -414,7 +465,7 @@ func renderSudoDialog(ap *approvalPrompt, width, maxHeight int, source, status s
 		password = append(password, panelIndent+tlTheme.PanelSudo.Bold(true).Render(ap.sudoErr))
 	}
 
-	p := panel{kind: panelSudo, title: "sudo needs your password", source: source, status: status}
+	p := panel{kind: panelSudo, title: "sudo needs your password", source: source, status: status, low: &ap.low}
 	p.sections = append(p.sections, summarySection(ap, width))
 	if info := infoSection(ap, width); len(info.lines) > 0 {
 		p.sections = append(p.sections, info)
@@ -437,8 +488,8 @@ func renderSudoDialog(ap *approvalPrompt, width, maxHeight int, source, status s
 }
 
 // controlCharWarning is shown in the approval prompt and sudo dialog when the
-// tool call holds control characters.
-const controlCharWarning = "Warning: command contains control characters"
+// tool call holds control characters, also in the text of an edit or write.
+const controlCharWarning = "Warning: this call contains control characters"
 
 // allowAlwaysUnavailable is the error of Allow always on a sudo prompt with no
 // suggested pattern. Editing is disabled for sudo, so no rule can be saved.

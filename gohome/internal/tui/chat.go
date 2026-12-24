@@ -552,7 +552,7 @@ func renderDiffLines(diff string, width int) []string {
 	width = max(width, 1)
 	var out []string
 	for _, line := range strings.Split(strings.TrimRight(diff, "\n"), "\n") {
-		line = TruncateText(expandTabs(line), width)
+		line = ellipsize(expandTabs(line), width)
 		switch diffLineMarker(line) {
 		case '-':
 			out = append(out, fillBackground(tlTheme.DiffDel.Render(line), width, tlTheme.DiffDel))

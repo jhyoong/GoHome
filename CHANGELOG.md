@@ -11,7 +11,8 @@
 ### Changed
 
 - **Prompts redesigned** -- Approvals, sudo, questions, the background menu and the viewer share one panel in place of boxes. The title says what is asked and which subagent asks, by its task and not its ID. Allow and Deny are side by side, and the options say what they do. The keys are the same; Left and Right switch between Allow and Deny (ADR-035).
-- **Edit and write prompts show the change** -- The diff of an edit and the content of a write are in the prompt, also for a subagent. An edit with `replace_all` says that every match changes (ADR-035).
+- **Edit and write prompts show the change** -- The diff of an edit and the content of a write are in the prompt, also for a subagent. An edit with `replace_all` says that every match changes. Control characters show as text, with a warning (ADR-035).
+- **A window too low for a prompt** -- The prompt says so and takes no answer but `Esc` and `Ctrl+C`, so a command that is not on the screen cannot be allowed (ADR-035).
 - **Subagent tabs** -- A second line shows what each subagent does, and `!` marks the ones that wait for you. This replaces the `is running` and `more prompt(s) queued` lines (ADR-035).
 - **Queue notice** -- Approvals and questions share one queue, so the notice now says `N more prompt(s) queued`.
 - **Prompts wait while you type** -- A prompt that opens less than one second after a key or paste ignores keys for one second (ADR-033).

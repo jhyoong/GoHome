@@ -223,7 +223,11 @@ func TestView_SanitizesDiffPreview(t *testing.T) {
 	if !strings.Contains(sv.Timeline[0].DiffPreview, "- old") {
 		t.Errorf("diff preview lost content: %q", sv.Timeline[0].DiffPreview)
 	}
-	assertNoHostile(t, m.View().Content)
+	// They show as text, so that the diff hides nothing.
+	if !strings.Contains(sv.Timeline[0].DiffPreview, `new \x1b]0;t\x07`) {
+		t.Errorf("diff preview hides control chars: %q", sv.Timeline[0].DiffPreview)
+	}
+	assertNoRawControls(t, m.View().Content)
 }
 
 // The approval prompt writes control characters out as text and warns. An OSC

@@ -42,6 +42,9 @@ func (m *Model) handleApprovalReq(msg ApprovalReqMsg) {
 // It returns a Cmd (may be nil).
 func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 	ap := m.activeApproval
+	if ap.low && msg.String() != "esc" {
+		return nil // the user cannot see what to answer
+	}
 	if ap.sudoStage {
 		return m.handleSudoPasswordKey(msg)
 	}

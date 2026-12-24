@@ -73,7 +73,7 @@ func TestApprovalLongRuleShownWhole(t *testing.T) {
 		m := sizedModel(80, 24)
 		sendShellReq(m, "make", rule, false)
 		seen := squash(plainFrame(m))
-		if rowWith(plainFrame(m), "1  Allow once") == "" || rowWith(plainFrame(m), "Esc deny and stop") == "" {
+		if (rowWith(plainFrame(m), "1  Allow once") == "" && rowWith(plainFrame(m), "1  once") == "") || rowWith(plainFrame(m), "Esc deny and stop") == "" {
 			t.Errorf("%d columns: options missing:\n%s", n, plainFrame(m))
 		}
 		if n < 1000 {
@@ -156,7 +156,7 @@ func TestApprovalShortWindow(t *testing.T) {
 	if n := strings.Count(out, "\n") + 1; n > 12 {
 		t.Errorf("%d lines, want at most 12:\n%s", n, out)
 	}
-	for _, want := range []string{"$ echo word", "1  once", "5  and let it try", "Warning: command contains control", "Esc deny and stop"} {
+	for _, want := range []string{"$ echo word", "1  once", "5  and let it try", controlCharWarning, "Esc deny and stop"} {
 		if rowWith(out, want) == "" {
 			t.Errorf("%q is missing:\n%s", want, out)
 		}

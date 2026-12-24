@@ -46,10 +46,10 @@ type panelSection struct {
 	lines []string
 	tight bool // no blank line above
 
-	// style draws the lines that are in view, for a section with many lines.
-	// Without it, lines are drawn already. tail goes below them.
-	style func([]string) []string
-	tail  []string
+	// draw renders the lines from up to to, for a section with many lines
+	// (count). It is used in place of lines.
+	draw  func(from, to int) []string
+	count int
 
 	// scroll is set for a section that becomes a window when it does not fit.
 	// hint is added to its position line. With follow, the lines mark[0] to
@@ -86,7 +86,15 @@ type panel struct {
 
 	sections []panelSection
 	keys     []panelKey
+
+	// low is set when the window is too low for all that must be seen. The
+	// panel then says so, and the caller takes no answer. Without it, the end
+	// of the panel shows.
+	low *bool
 }
+
+// lowWindowText replaces a prompt that does not fit.
+const lowWindowText = "The window is too low to show this prompt"
 
 // panelIndent is the left margin of text in a panel. Selected rows start at
 // the edge.
@@ -98,6 +106,21 @@ const panelTitleFrame = 9
 
 // panelTextWidth is the room for text between the margins of a panel.
 func panelTextWidth(width int) int { return max(width-2*len(panelIndent), 1) }
+
+// height is the number of lines of the whole panel.
+func (p panel) height(blanks bool) int {
+	n := 2 // the title and the key line
+	if blanks && len(p.sections) > 0 {
+		n++
+	}
+	for i, s := range p.sections {
+		n += s.height()
+		if blanks && i > 0 && !s.tight {
+			n++
+		}
+	}
+	return n
+}
 
 // render returns the panel, width columns wide. maxHeight is the most lines it
 // may use; 0 means no limit. When it is too tall, it gives up the blank lines
@@ -119,26 +142,15 @@ func (p panel) render(width, maxHeight int) string {
 			if blanks && i > 0 && !s.tight {
 				body = append(body, "")
 			}
-			body = append(body, s.draw()...)
+			body = append(body, s.view()...)
 		}
 		if blanks && len(sections) > 0 {
 			body = append(body, "")
 		}
 		return body
 	}
-	height := func() int {
-		n := 2 // the title and the key line
-		if blanks && len(sections) > 0 {
-			n++
-		}
-		for i, s := range sections {
-			n += s.height()
-			if blanks && i > 0 && !s.tight {
-				n++
-			}
-		}
-		return n
-	}
+	p.sections = sections
+	height := func() int { return p.height(blanks) }
 	if maxHeight > 0 && height() > maxHeight {
 		blanks = false
 		for i := len(sections) - 1; i >= 0; i-- {
@@ -151,9 +163,16 @@ func (p panel) render(width, maxHeight int) string {
 	body := append(assemble(), tlTheme.Hint.Render(panelIndent+fitKeys(p.keys, panelTextWidth(width))))
 	head := []string{p.titleLine(width)}
 	if maxHeight > 0 && len(body)+1 > maxHeight {
-		// Even the options do not fit: the end matters most.
-		head = head[:min(len(head), maxHeight-1)]
-		body = body[len(body)-(maxHeight-len(head)):]
+		head = nil // the call and the options matter more than the title
+	}
+	if maxHeight > 0 && len(body) > maxHeight {
+		if p.low != nil {
+			*p.low = true
+			keys := slices.DeleteFunc(slices.Clone(p.keys), func(k panelKey) bool { return k.drop > 0 })
+			body = []string{panelIndent + tlTheme.Notice.Render(lowWindowText),
+				tlTheme.Hint.Render(panelIndent + fitKeys(keys, panelTextWidth(width)))}
+		}
+		body = body[max(len(body)-maxHeight, 0):]
 	}
 	for i, l := range body {
 		body[i] = fillBackground(TruncateText(l, width), width, tlTheme.PanelBand)
@@ -161,15 +180,19 @@ func (p panel) render(width, maxHeight int) string {
 	return strings.Join(append(head, body...), "\n")
 }
 
-func (s *panelSection) height() int { return len(s.lines) + len(s.tail) }
-
-// draw returns the rendered lines.
-func (s *panelSection) draw() []string {
-	lines := s.lines
-	if s.style != nil {
-		lines = s.style(lines)
+func (s *panelSection) height() int {
+	if s.draw != nil {
+		return s.count
 	}
-	return slices.Concat(lines, s.tail)
+	return len(s.lines)
+}
+
+// view returns the rendered lines.
+func (s *panelSection) view() []string {
+	if s.draw != nil {
+		return s.draw(0, s.count)
+	}
+	return s.lines
 }
 
 // fit makes the section room lines high, or as near as it can get: as a
@@ -180,13 +203,13 @@ func (s *panelSection) fit(room int) {
 		return
 	}
 	if s.short != nil && len(s.short) < s.height() {
-		s.lines, s.style, s.tail = s.short, nil, nil
+		s.lines, s.draw = s.short, nil
 	}
 }
 
 // window cuts the section to win lines and adds a line with the position.
 func (s *panelSection) window(win int) {
-	total := len(s.lines)
+	total := s.height()
 	if total <= win {
 		return
 	}
@@ -201,8 +224,12 @@ func (s *panelSection) window(win int) {
 	if s.hint != "" {
 		pos += " · " + s.hint
 	}
-	s.lines = s.lines[sc.pos : sc.pos+win]
-	s.tail = []string{tlTheme.Hint.Render(panelIndent + pos)}
+	if s.draw != nil {
+		s.lines, s.draw = s.draw(sc.pos, sc.pos+win), nil
+	} else {
+		s.lines = slices.Clone(s.lines[sc.pos : sc.pos+win])
+	}
+	s.lines = append(s.lines, tlTheme.Hint.Render(panelIndent+pos))
 }
 
 // titleLine is the rule with the title on the left, and the source and the
