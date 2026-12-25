@@ -202,7 +202,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "ss_write_fail", Area: "session_state", Label: "Write failed: 'session not saved' notice, once per session", Anchor: "cmd/gohome.(*inputLoop).run"},
 		{ID: "ss_list", Area: "session_state", Label: "List sessions for this directory (subagents hidden)", Anchor: "internal/session.List"},
 		{ID: "ss_load", Area: "session_state", Label: "Load: replay the JSONL into history; lines it cannot read are skipped and tool results with no call are dropped, both with a log line; the last tool result restores the shell folder", Anchor: "internal/session.Load"},
-		{ID: "ss_reload", Area: "session_state", Label: "Reload after save: live settings apply, active model client rebuilt if changed, restart-only changes listed in a notice", Anchor: "cmd/gohome.reloadSettings"},
+		{ID: "ss_reload", Area: "session_state", Label: "Reload after save: live settings apply, active model client and classifier client rebuilt if changed (a classifier that cannot be built is removed, so calls go to the prompt), restart-only changes listed in a notice", Anchor: "cmd/gohome.reloadSettings"},
 		{ID: "ss_model", Area: "session_state", Label: "Model switch: new client and settings for the next turn", Anchor: "cmd/gohome.applyModelConfig"},
 	}
 	edges := []fcEdge{

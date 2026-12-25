@@ -1,6 +1,9 @@
 package main
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -9,6 +12,7 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
+	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
@@ -185,5 +189,75 @@ func TestReloadRestartAgainstStartup(t *testing.T) {
 	r, _, err = reloadSettings(state, base, s2, path, "", activate)
 	if err != nil || len(r.Restart) != 0 || !r.Changed {
 		t.Errorf("revert: %+v, %v", r, err)
+	}
+}
+
+func TestReloadClassifier(t *testing.T) {
+	keys := make(chan string, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		keys <- r.Header.Get("Authorization")
+		http.Error(w, "no", http.StatusBadRequest)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("GOHOME_TEST_UNSET_KEY", "")
+
+	entry := func(extra string) string {
+		return `{"wire": "openai", "baseURL": "` + srv.URL + `", "modelName": "small", "contextWindow": 200000` + extra + `}`
+	}
+	withModels := func(models, rest string) string {
+		return `{"defaultModel": "a"` + rest + `, "modelConfig": {"a": ` + entry(`, "apiKey": "main"`) + models + `}}`
+	}
+	fast := func(key, rest string) string {
+		return withModels(`, "fast": `+entry(`, "apiKey": "`+key+`"`), rest)
+	}
+	const auto = `, "autoMode": {"model": "fast"}`
+	cases := []struct {
+		name, before, after string
+		wantKey             string
+		wantNotice          string
+	}{
+		{name: "key changed", before: fast("old", auto), after: fast("new", auto), wantKey: "Bearer new"},
+		{name: "nothing changed", before: fast("old", auto), after: fast("old", auto), wantKey: "Bearer old"},
+		{name: "autoMode waits for a restart", before: fast("old", auto), after: fast("new", ``), wantKey: "Bearer new"},
+		{name: "model removed", before: fast("old", auto), after: withModels(``, ``), wantKey: "Bearer old"},
+		{name: "rebuild fails", before: fast("old", auto),
+			after:      withModels(`, "fast": `+entry(`, "apiKeyEnv": "GOHOME_TEST_UNSET_KEY"`), auto),
+			wantNotice: "GOHOME_TEST_UNSET_KEY"},
+		{name: "active model", before: fast("old", ``), after: fast("new", ``), wantKey: "Bearer main"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			path, base, state, _ := reloadSetup(t, c.before)
+			fe := &askFrontend{}
+			wl, err := guard.LoadWhitelist(filepath.Join(t.TempDir(), "none.json"), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			g := guard.NewGuard(wl, fe, nil)
+			if err := setupClassifier(g, base, state, t.TempDir()); err != nil {
+				t.Fatal(err)
+			}
+			g.SetAuto(true)
+			writeReload(t, path, c.after)
+			s, err := config.Load(path, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			notice := reloadClassifier(g, state, t.TempDir(), base, base, s)
+			if (notice == "") != (c.wantNotice == "") || !strings.Contains(notice, c.wantNotice) {
+				t.Errorf("notice = %q, want %q in it", notice, c.wantNotice)
+			}
+			if _, err := g.Check(t.Context(), "s", "shell", json.RawMessage(`{"command": "make"}`)); err != nil || len(fe.reqs) != 1 {
+				t.Errorf("%d prompts, err %v; want one prompt", len(fe.reqs), err)
+			}
+			got := ""
+			select {
+			case got = <-keys:
+			default:
+			}
+			if got != c.wantKey {
+				t.Errorf("classifier key = %q, want %q", got, c.wantKey)
+			}
+		})
 	}
 }

@@ -139,6 +139,10 @@ func runTUI(a *app, yolo, auto bool) int {
 		},
 		ReloadSettings: func() (tui.Reloaded, error) {
 			r, s, err := reloadSettings(state, a.settings, settings, a.globalPath, a.projectPath, activateIn)
+			if err == nil {
+				notice := reloadClassifier(g, state, a.cwd, a.settings, settings, s)
+				r.Notice = strings.TrimSpace(r.Notice + " " + notice)
+			}
 			settings = s
 			return r, err
 		},
