@@ -89,7 +89,15 @@ func (t *translator) frame(f common.SSEFrame) bool {
 	if f.Err != nil {
 		return t.fail(f.Err)
 	}
-	switch f.Event {
+	event := f.Event
+	if event == "" {
+		var d struct {
+			Type string `json:"type"`
+		}
+		_ = json.Unmarshal([]byte(f.Data), &d)
+		event = d.Type
+	}
+	switch event {
 	case "error":
 		return t.fail(streamError(f.Data))
 	case "message_start":

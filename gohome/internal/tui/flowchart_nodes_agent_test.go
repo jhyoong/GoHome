@@ -65,6 +65,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 			Covers: []string{"llm-event:error", "agent-event:error"},
 			Screen: &fcScreen{Marker: "http 401: invalid api key", Build: fcEvents(agent.Event{Kind: agent.EventError, Err: errors.New("http 401: invalid api key")})}},
 		{ID: "t_cut", Area: "agent_loop", Label: "Stream closed without turn_done, or body cut off before it ended (unexpected EOF): stream ended early", Anchor: "internal/llm/common.ErrStreamEndedEarly"},
+		{ID: "t_not_stream", Area: "agent_loop", Label: "200 reply with text but no line of an event stream (a login page, a plain JSON reply): error with the content type and the first 200 bytes, never retried", Anchor: "internal/llm/common.replyExcerpt"},
 		{ID: "t_done", Area: "agent_loop", Label: "Turn done: save the reply, emit usage and turn stats", Anchor: "internal/agent.(*Agent).Turn",
 			Covers: []string{"llm-event:turn_done", "agent-event:turn_done", "agent-event:usage_updated"},
 			Screen: &fcScreen{Marker: "TPS |", Build: fcEvents(
@@ -178,6 +179,8 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{"t_idle", "t_error", ""},
 		{"t_events", "t_error", "error"},
 		{"t_events", "t_cut", "closed early"},
+		{"t_events", "t_not_stream", "not an event stream"},
+		{"t_not_stream", "t_error", ""},
 		{"t_events", "r_cancelled", "cancelled"},
 		{"t_events", "t_done", "turn_done"},
 		{"t_error", "r_turn_err", ""},

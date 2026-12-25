@@ -303,6 +303,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - `maxRetries: -1` (no limit) cannot turn a slow server into an endless loop of re-sent prompts, because timeouts never enter the retry loop.
 - To change this decision, add a new ADR. Retrying idle timeouts is a one-line change in `common.RetryableStreamError`, so the rule above is what keeps it from being changed by accident.
 - Changed 2026-12-11: the early stream retries moved from `Turn` into `common.StreamRequest`, so compaction and the auto mode classifier get them too. They happen only before the first stream event reaches the caller, and HTTP retries and stream retries of one request share one retry count. A body cut off before it ends (`io.ErrUnexpectedEOF`) counts as a stream that ended early. Timeouts are still never retried.
+- Changed 2026-12-25: a 200 reply whose body has text but no line of an event stream is not a stream that ended early. Examples are a login page, and a complete JSON reply from a server that ignores `stream: true`. The server did its work, so the request is not sent again. The error shows the content type and the first 200 bytes of the body, on one line, with the values of the request headers hidden. The body decides, not the content type, because some local servers send a real stream with a wrong or missing content type. An empty body, a body with only keep-alive comments and a body that is cut off still count as a stream that ended early.
 
 ## ADR-011: The shell folder carries over between calls, inside the project by default
 

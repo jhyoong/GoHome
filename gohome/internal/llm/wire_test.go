@@ -349,3 +349,111 @@ func TestWire_CustomHeaders(t *testing.T) {
 		})
 	}
 }
+
+func replyServer(t *testing.T, contentType, body string, count *int32) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(count, 1)
+		w.Header()["Content-Type"] = nil
+		if contentType != "" {
+			w.Header().Set("Content-Type", contentType)
+		}
+		_, _ = w.Write([]byte(strings.ReplaceAll(body, "{{headers}}", r.Header.Get("X-Api-Key")+r.Header.Get("Authorization")+" "+r.Header.Get("X-Custom"))))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func lastEvent(t *testing.T, w config.Wire, url string) common.StreamEvent {
+	t.Helper()
+	three := 3
+	c, err := llm.New(config.ModelConfig{
+		Wire: w, BaseURL: url, ModelName: "m",
+		Headers: map[string]string{"X-Custom": "custom-secret-value"},
+	}, "sk-secret-key", &config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &three, BaseMs: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch, err := c.Stream(context.Background(), wireRequest())
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	var last common.StreamEvent
+	for e := range ch {
+		last = e
+	}
+	return last
+}
+
+func TestWire_ReplyThatIsNotAStream(t *testing.T) {
+	cases := []struct {
+		name, contentType, body, want string
+	}{
+		{"login page", "text/html", "<html>\n  <title>Log in</title>\r\n</html>\n", `the reply is not an event stream (content type "text/html"): <html> <title>Log in</title> </html>`},
+		{"json completion", "application/json", `{"choices":[{"message":{"content":"hi"}}]}`, `the reply is not an event stream (content type "application/json"): {"choices":[{"message":{"content":"hi"}}]}`},
+		{"wrong content type", "text/event-stream", "busy", `the reply is not an event stream (content type "text/event-stream"): busy`},
+		{"no content type", "", "busy", `the reply is not an event stream (content type ""): busy`},
+		{"cut at a rune", "text/plain", strings.Repeat("a", 199) + "é and more", `the reply is not an event stream (content type "text/plain"): ` + strings.Repeat("a", 199)},
+		{"echoed headers", "text/plain", strings.Repeat("a", 190) + " {{headers}}", ""},
+	}
+	for _, w := range wires {
+		for _, tc := range cases {
+			t.Run(w.name+"/"+tc.name, func(t *testing.T) {
+				var count int32
+				last := lastEvent(t, w.wire, replyServer(t, tc.contentType, tc.body, &count).URL)
+				if n := atomic.LoadInt32(&count); n != 1 {
+					t.Errorf("requests = %d, want 1 (no retry)", n)
+				}
+				if last.Kind != common.EventError {
+					t.Fatalf("last event = %+v, want an error", last)
+				}
+				got := last.Err.Error()
+				if want := w.name + ": " + tc.want; tc.want != "" && got != want {
+					t.Errorf("error = %q\nwant    %q", got, want)
+				}
+				for _, secret := range []string{"sk-secret", "custom-secret"} {
+					if strings.Contains(got, secret) {
+						t.Errorf("error %q holds a request header", got)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestWire_StreamWithWrongContentType(t *testing.T) {
+	for _, w := range wires {
+		for _, contentType := range []string{"", "text/plain", "application/json"} {
+			t.Run(w.name+"/"+contentType, func(t *testing.T) {
+				var count int32
+				last := lastEvent(t, w.wire, replyServer(t, contentType, w.okStream, &count).URL)
+				if last.Kind != common.EventTurnDone {
+					t.Errorf("last event = %+v, want EventTurnDone", last)
+				}
+			})
+		}
+	}
+}
+
+func TestWire_StreamThatEndsEarlyIsRetried(t *testing.T) {
+	for _, w := range wires {
+		for name, body := range map[string]string{
+			"empty":           "",
+			"only comments":   ": keep-alive\n\n: keep-alive\n\n",
+			"a frame":         "event: ping\ndata: {}\n\n",
+			"half a frame":    "data: {\"ch",
+			"text then frame": "warming up\n\nevent: ping\ndata: {}\n\n",
+		} {
+			t.Run(w.name+"/"+name, func(t *testing.T) {
+				var count int32
+				last := lastEvent(t, w.wire, replyServer(t, "text/event-stream", body, &count).URL)
+				if last.Kind != common.EventError || !errors.Is(last.Err, common.ErrStreamEndedEarly) {
+					t.Errorf("last event = %+v, want ErrStreamEndedEarly", last)
+				}
+				if n := atomic.LoadInt32(&count); n != 4 {
+					t.Errorf("requests = %d, want 4", n)
+				}
+			})
+		}
+	}
+}

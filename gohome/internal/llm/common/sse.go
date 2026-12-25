@@ -16,6 +16,12 @@ type SSEFrame struct {
 	Err   error
 }
 
+const maxNotStreamText = 4 << 10
+
+type notStreamError struct{ body string }
+
+func (e *notStreamError) Error() string { return "the reply is not an event stream" }
+
 func splitSSELines(data []byte, atEOF bool) (int, []byte, error) {
 	if atEOF && len(data) == 0 {
 		return 0, nil, nil
@@ -50,6 +56,8 @@ func SSEFrames(r io.Reader) iter.Seq[SSEFrame] {
 
 		var event string
 		var dataParts []string
+		var isStream bool
+		var other strings.Builder
 
 		emit := func() bool {
 			if event == "" && len(dataParts) == 0 {
@@ -71,12 +79,17 @@ func SSEFrames(r io.Reader) iter.Seq[SSEFrame] {
 				continue
 			}
 			if strings.HasPrefix(line, ":") {
+				isStream = true
 				continue
 			}
 			if v, ok := strings.CutPrefix(line, "event:"); ok {
+				isStream = true
 				event = strings.TrimSpace(v)
 			} else if v, ok := strings.CutPrefix(line, "data:"); ok {
+				isStream = true
 				dataParts = append(dataParts, strings.TrimPrefix(v, " "))
+			} else if other.Len() < maxNotStreamText {
+				other.WriteString(line + "\n")
 			}
 		}
 
@@ -85,6 +98,10 @@ func SSEFrames(r io.Reader) iter.Seq[SSEFrame] {
 				err = fmt.Errorf("%w: %w", ErrStreamEndedEarly, err)
 			}
 			yield(SSEFrame{Err: fmt.Errorf("sse: %w", err)})
+			return
+		}
+		if !isStream && other.Len() > 0 {
+			yield(SSEFrame{Err: &notStreamError{body: other.String()}})
 		}
 	}
 }

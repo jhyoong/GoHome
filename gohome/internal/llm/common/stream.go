@@ -8,6 +8,7 @@ import (
 	"iter"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -132,6 +133,7 @@ type streamer struct {
 }
 
 type attempt struct {
+	resp   *http.Response
 	events iter.Seq[StreamEvent]
 	ir     *idleReader
 	stop   func()
@@ -165,6 +167,7 @@ func (s *streamer) open() (*attempt, error) {
 
 	ir := &idleReader{r: resp.Body, ctx: reqCtx, timer: timer, timeout: idle}
 	return &attempt{
+		resp:   resp,
 		events: s.pump(ir),
 		ir:     ir,
 		stop: func() {
@@ -209,6 +212,11 @@ func (s *streamer) forward(att *attempt, out chan<- StreamEvent) error {
 			return nil
 		}
 		if !sent && e.Kind == EventError {
+			var notStream *notStreamError
+			if errors.As(e.Err, &notStream) {
+				return fmt.Errorf("%s: %w (content type %q): %s", s.cfg.Prefix, notStream,
+					replyExcerpt(att.resp.Header.Get("Content-Type"), att.resp.Request), replyExcerpt(notStream.body, att.resp.Request))
+			}
 			return e.Err
 		}
 		att.ir.pause()
@@ -227,6 +235,29 @@ func (s *streamer) forward(att *attempt, out chan<- StreamEvent) error {
 	}
 	s.send(out, StreamEvent{Kind: EventError, Err: ErrStreamEndedEarly})
 	return nil
+}
+
+const maxReplyExcerpt = 200
+
+func replyExcerpt(text string, req *http.Request) string {
+	text = strings.Join(strings.Fields(withoutHeaderValues(text, req.Header)), " ")
+	return strings.ToValidUTF8(text[:min(len(text), maxReplyExcerpt)], "")
+}
+
+const minHiddenLen = 8
+
+func withoutHeaderValues(text string, h http.Header) string {
+	for name, values := range h {
+		if name == "Content-Type" {
+			continue
+		}
+		for _, part := range strings.Fields(strings.Join(values, " ")) {
+			if len(part) >= minHiddenLen {
+				text = strings.ReplaceAll(text, part, "[hidden]")
+			}
+		}
+	}
+	return text
 }
 
 func (s *streamer) send(out chan<- StreamEvent, e StreamEvent) bool {
