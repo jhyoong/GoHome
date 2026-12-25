@@ -125,8 +125,11 @@ func markDeepIndent(s string, width int) string {
 			i++
 			continue
 		}
+		if s[i] != '\x1b' {
+			break
+		}
 		loc := ansiEscape.FindStringIndex(s[i:])
-		if s[i] != '\x1b' || loc == nil || loc[0] != 0 {
+		if loc == nil || loc[0] != 0 {
 			break
 		}
 		codes += s[i : i+loc[1]]
