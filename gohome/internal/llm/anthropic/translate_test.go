@@ -384,17 +384,16 @@ func TestTranslateEvents_ToolCallWithoutBlockStop(t *testing.T) {
 		frames []common.SSEFrame
 		reason string
 		want   string
-		fails  bool
 	}{
-		{"finished call", []common.SSEFrame{start, half, rest}, "tool_use", `{"command":"rm -rf build/tmp"}`, false},
-		{"half call", []common.SSEFrame{start, half}, "tool_use", "", true},
-		{"call with no arguments", []common.SSEFrame{start}, "tool_use", "", false},
-		{"half call at the token limit", []common.SSEFrame{start, half}, "max_tokens", `{"command":"rm -rf build`, false},
+		{"finished call", []common.SSEFrame{start, half, rest}, "tool_use", `{"command":"rm -rf build/tmp"}`},
+		{"half call", []common.SSEFrame{start, half}, "tool_use", ""},
+		{"no input yet", []common.SSEFrame{start}, "tool_use", ""},
+		{"half call at the token limit", []common.SSEFrame{start, half}, "max_tokens", `{"command":"rm -rf build`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			events := translate(append(tc.frames, end(tc.reason)...)...)
-			if tc.fails {
+			if tc.want == "" {
 				if len(events) != 1 || events[0].Kind != common.EventError || common.RetryableStreamError(events[0].Err) {
 					t.Fatalf("events = %+v, want only an error that is not retried", events)
 				}

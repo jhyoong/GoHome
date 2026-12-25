@@ -238,8 +238,7 @@ func (t *translator) finishOpenToolCalls() bool {
 	_, cutOff := common.CutOff(t.stopReason)
 	open := slices.Sorted(maps.Keys(t.toolBlocks))
 	for _, i := range open {
-		input := t.toolBlocks[i].inputBuf
-		if !cutOff && len(input) > 0 && !json.Valid(input) {
+		if !cutOff && !json.Valid(t.toolBlocks[i].inputBuf) {
 			return t.fail(errors.New("anthropic: the reply ended with half a tool call"))
 		}
 	}

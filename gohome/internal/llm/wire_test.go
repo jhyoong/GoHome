@@ -540,7 +540,7 @@ func TestWire_RequestsForAnOddEnding(t *testing.T) {
 		{"top-level error", config.WireOpenAI, `data: {"object":"error","message":"busy","code":503}` + "\n\n" + oaDone, 1, "openai: stream error (503): busy"},
 		{"anthropic tool call", config.WireAnthropic, anCall + anHalf + anRest + anToolUse + anStop, 1, ""},
 		{"anthropic half tool call", config.WireAnthropic, anCall + anHalf + anToolUse + anStop, 1, "anthropic: the reply ended with half a tool call"},
-		{"anthropic tool call without arguments", config.WireAnthropic, anCall + anToolUse + anStop, 1, ""},
+		{"anthropic tool call without input", config.WireAnthropic, anCall + anToolUse + anStop, 1, "anthropic: the reply ended with half a tool call"},
 		{"anthropic half tool call at the token limit", config.WireAnthropic, anCall + anHalf + anLimit + anStop, 1, ""},
 		{"anthropic half tool call, no end marker", config.WireAnthropic, anCall + anHalf + anToolUse, 4, "stream ended early"},
 	}
