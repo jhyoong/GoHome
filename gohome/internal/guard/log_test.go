@@ -18,7 +18,7 @@ func captureDebugLog(t *testing.T) *bytes.Buffer {
 }
 
 func TestCheck_LogsDecisions(t *testing.T) {
-	dl, _ := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
+	dl := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
 	cases := []struct {
 		name   string
 		wl     []string

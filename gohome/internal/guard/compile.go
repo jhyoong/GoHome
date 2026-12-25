@@ -20,7 +20,7 @@ type Whitelist struct {
 	mu          sync.Mutex
 }
 
-func Compile(global, project WhitelistFile, projectPath string) (*Whitelist, error) {
+func Compile(global, project WhitelistFile, projectPath string) *Whitelist {
 	wl := &Whitelist{
 		tools:       make(map[string]struct{}),
 		projectPath: projectPath,
@@ -60,7 +60,7 @@ func Compile(global, project WhitelistFile, projectPath string) (*Whitelist, err
 		wl.hosts = append(wl.hosts, host)
 	}
 
-	return wl, nil
+	return wl
 }
 
 func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {

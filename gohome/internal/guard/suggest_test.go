@@ -28,10 +28,7 @@ func TestSuggest_EscapesSpecialChars(t *testing.T) {
 
 func TestSuggest_AllowsOriginalCommand(t *testing.T) {
 	for _, cmd := range []string{"./build.sh", "c++ main.cpp", "sudo apt install x", "git status -sb"} {
-		wl, err := Compile(WhitelistFile{}, WhitelistFile{}, t.TempDir()+"/w.json")
-		if err != nil {
-			t.Fatal(err)
-		}
+		wl := Compile(WhitelistFile{}, WhitelistFile{}, t.TempDir()+"/w.json")
 		if err := wl.AddProject("shell", suggestedPattern("shell", shellInput(cmd))); err != nil {
 			t.Fatalf("%q: AddProject: %v", cmd, err)
 		}
@@ -39,12 +36,12 @@ func TestSuggest_AllowsOriginalCommand(t *testing.T) {
 			t.Errorf("%q: not allowed after saving its suggestion", cmd)
 		}
 	}
-	wl, _ := Compile(WhitelistFile{}, WhitelistFile{}, t.TempDir()+"/w.json")
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, t.TempDir()+"/w.json")
 	_ = wl.AddProject("shell", suggestedPattern("shell", shellInput("sudo apt install x")))
 	if wl.Allows("shell", shellInput("sudo rm -rf /")) {
 		t.Error("sudo suggestion whitelisted other sudo commands")
 	}
-	wl, _ = Compile(WhitelistFile{}, WhitelistFile{}, t.TempDir()+"/w.json")
+	wl = Compile(WhitelistFile{}, WhitelistFile{}, t.TempDir()+"/w.json")
 	_ = wl.AddProject("shell", suggestedPattern("shell", shellInput("./build.sh")))
 	if wl.Allows("shell", shellInput("./build.shred")) || wl.Allows("shell", shellInput("./buildXsh")) {
 		t.Error("escaped suggestion matched a different command")
@@ -52,7 +49,7 @@ func TestSuggest_AllowsOriginalCommand(t *testing.T) {
 }
 
 func TestSuggest_SudoDoesNotCoverExtraArgs(t *testing.T) {
-	wl, _ := Compile(WhitelistFile{}, WhitelistFile{}, t.TempDir()+"/w.json")
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, t.TempDir()+"/w.json")
 	if err := wl.AddProject("shell", suggestedPattern("shell", shellInput("sudo chmod 644 f"))); err != nil {
 		t.Fatalf("AddProject: %v", err)
 	}
@@ -172,7 +169,7 @@ func TestSuggest_Assignments(t *testing.T) {
 			t.Errorf("%q: got %q, want %q", cmd, got, want)
 		}
 	}
-	wl, _ := Compile(WhitelistFile{}, WhitelistFile{}, t.TempDir()+"/w.json")
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, t.TempDir()+"/w.json")
 	for _, cmd := range []string{"PYTHONPATH=. python script.py", "FOO=1 bash run.sh"} {
 		if err := wl.AddProject("shell", suggestedPattern("shell", shellInput(cmd))); err != nil {
 			t.Fatalf("%q: AddProject: %v", cmd, err)

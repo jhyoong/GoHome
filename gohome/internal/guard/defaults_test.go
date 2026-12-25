@@ -4,10 +4,7 @@ import "testing"
 
 func defaultDenylist(t *testing.T) *Denylist {
 	t.Helper()
-	dl, err := CompileDenylist(DenylistFile{Shell: DefaultDenyPatterns})
-	if err != nil {
-		t.Fatalf("CompileDenylist: %v", err)
-	}
+	dl := CompileDenylist(DenylistFile{Shell: DefaultDenyPatterns})
 	return dl
 }
 

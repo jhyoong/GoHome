@@ -38,7 +38,7 @@ func TestNormalizeHost(t *testing.T) {
 }
 
 func TestWhitelistAllowsWebFetchHost(t *testing.T) {
-	wl, _ := Compile(WhitelistFile{WebFetchHosts: []string{"docs.python.org", "*.github.com"}}, WhitelistFile{}, "")
+	wl := Compile(WhitelistFile{WebFetchHosts: []string{"docs.python.org", "*.github.com"}}, WhitelistFile{}, "")
 	tests := []struct {
 		url  string
 		want bool
@@ -70,14 +70,14 @@ func TestWhitelistAllowsWebFetchHost(t *testing.T) {
 }
 
 func TestWhitelistWebFetchToolAllowsAll(t *testing.T) {
-	wl, _ := Compile(WhitelistFile{Tools: []string{"web_fetch"}}, WhitelistFile{}, "")
+	wl := Compile(WhitelistFile{Tools: []string{"web_fetch"}}, WhitelistFile{}, "")
 	if !wl.Allows("web_fetch", fetchInput("https://anything.example/")) {
 		t.Error(`tools: ["web_fetch"] must allow every URL`)
 	}
 }
 
 func TestWhitelistWebFetchHostsMergedAndInvalidSkipped(t *testing.T) {
-	wl, _ := Compile(
+	wl := Compile(
 		WhitelistFile{WebFetchHosts: []string{"go.dev", "*"}},
 		WhitelistFile{WebFetchHosts: []string{"pkg.go.dev"}}, "")
 	if !wl.Allows("web_fetch", fetchInput("https://go.dev/")) || !wl.Allows("web_fetch", fetchInput("https://pkg.go.dev/")) {
@@ -93,7 +93,7 @@ func TestWhitelistWebFetchHostsMergedAndInvalidSkipped(t *testing.T) {
 
 func TestAddProject_WebFetchHost(t *testing.T) {
 	projPath := filepath.Join(t.TempDir(), "whitelist.json")
-	wl, _ := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
 
 	if err := wl.AddProject("web_fetch", "Docs.Python.org"); err != nil {
 		t.Fatalf("AddProject: %v", err)
@@ -123,7 +123,7 @@ func TestAddProject_WebFetchHost(t *testing.T) {
 
 func TestAddProject_WebFetchEmptyPatternAllowsTool(t *testing.T) {
 	projPath := filepath.Join(t.TempDir(), "whitelist.json")
-	wl, _ := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
 	if err := wl.AddProject("web_fetch", ""); err != nil {
 		t.Fatalf("AddProject: %v", err)
 	}
@@ -133,7 +133,7 @@ func TestAddProject_WebFetchEmptyPatternAllowsTool(t *testing.T) {
 }
 
 func TestAddProject_WebFetchInvalidHost(t *testing.T) {
-	wl, _ := Compile(WhitelistFile{}, WhitelistFile{}, "")
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, "")
 	if err := wl.AddProject("web_fetch", "https://example.com/x"); err == nil {
 		t.Error("a URL is not a host rule and must be refused")
 	}

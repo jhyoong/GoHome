@@ -695,10 +695,7 @@ func TestApproval_NoRuleForEveryURL(t *testing.T) {
 	c := newCaller(t, "", false)
 	c.startRun()
 	file := filepath.Join(t.TempDir(), "whitelist.json")
-	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, file)
-	if err != nil {
-		t.Fatal(err)
-	}
+	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, file)
 	g := guard.NewGuard(wl, c.fe, nil)
 	ctx := tools.WithToolUseID(c.ctx(), "c1")
 	done := make(chan error, 1)

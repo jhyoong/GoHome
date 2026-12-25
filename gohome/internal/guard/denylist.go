@@ -27,7 +27,7 @@ func squeeze(s string) string {
 	return spaceRun.ReplaceAllString(s, " ")
 }
 
-func CompileDenylist(file DenylistFile) (*Denylist, error) {
+func CompileDenylist(file DenylistFile) *Denylist {
 	dl := &Denylist{}
 
 	for _, entry := range file.Shell {
@@ -43,7 +43,7 @@ func CompileDenylist(file DenylistFile) (*Denylist, error) {
 		}
 	}
 
-	return dl, nil
+	return dl
 }
 
 func (d *Denylist) Denies(tool string, inputJSON []byte) (bool, string) {

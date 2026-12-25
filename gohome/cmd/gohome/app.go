@@ -95,20 +95,14 @@ func newApp(o appOptions) (*app, error) {
 		return nil, err
 	}
 
-	a.wl, err = guard.LoadWhitelist(
+	a.wl = guard.LoadWhitelist(
 		filepath.Join(a.home, "whitelist.json"),
 		filepath.Join(o.cwd, ".gohome", "whitelist.json"),
 	)
-	if err != nil {
-		return nil, fmt.Errorf("whitelist error: %w", err)
-	}
-	a.dl, err = guard.LoadDenylist(
+	a.dl = guard.LoadDenylist(
 		filepath.Join(a.home, "denylist.json"),
 		filepath.Join(o.cwd, ".gohome", "denylist.json"),
 	)
-	if err != nil {
-		return nil, fmt.Errorf("denylist error: %w", err)
-	}
 
 	a.registry, err = buildRegistry(a.settings, a.skills)
 	if err != nil {

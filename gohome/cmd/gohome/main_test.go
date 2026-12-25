@@ -106,10 +106,7 @@ func startLoop(t *testing.T, fe interface {
 	guard.Frontend
 }, client common.Client) *testLoop {
 	t.Helper()
-	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("guard compile: %v", err)
-	}
+	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	sess := session.NewSession("current", t.TempDir(), "model", "ep")
 	path := filepath.Join(t.TempDir(), "test.jsonl")
 	writer := sessiontest.OpenWriter(t, path)

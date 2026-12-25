@@ -39,10 +39,7 @@ func (f *fakeTool) Execute(_ context.Context, _ json.RawMessage) (tools.Result, 
 
 func compileYoloGuard(t *testing.T) *guard.Guard {
 	t.Helper()
-	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("guard.Compile: %v", err)
-	}
+	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	g := guard.NewGuard(wl, nil, nil)
 	g.SetYolo(true)
 	return g
@@ -50,10 +47,7 @@ func compileYoloGuard(t *testing.T) *guard.Guard {
 
 func askGuard(t *testing.T, fe *fakeRecorder) *guard.Guard {
 	t.Helper()
-	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("guard.Compile: %v", err)
-	}
+	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	return guard.NewGuard(wl, fe, nil)
 }
 
@@ -467,14 +461,8 @@ func TestRun_UnknownTool(t *testing.T) {
 
 func compileDenylistGuard(t *testing.T, patterns []string) *guard.Guard {
 	t.Helper()
-	dl, err := guard.CompileDenylist(guard.DenylistFile{Shell: patterns})
-	if err != nil {
-		t.Fatalf("CompileDenylist: %v", err)
-	}
-	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("guard.Compile: %v", err)
-	}
+	dl := guard.CompileDenylist(guard.DenylistFile{Shell: patterns})
+	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	g := guard.NewGuard(wl, nil, dl)
 	g.SetYolo(true)
 	return g

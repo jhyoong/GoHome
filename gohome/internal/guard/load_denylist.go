@@ -2,7 +2,7 @@ package guard
 
 import "slices"
 
-func LoadDenylist(globalPath, projectPath string) (*Denylist, error) {
+func LoadDenylist(globalPath, projectPath string) *Denylist {
 	merged := DenylistFile{Shell: DefaultDenyPatterns}
 	if global, ok := loadJSONFile[DenylistFile](globalPath, "denylist", "absent"); ok {
 		merged.Shell = global.Shell

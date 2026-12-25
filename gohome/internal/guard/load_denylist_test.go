@@ -64,10 +64,7 @@ func TestLoadDenylist(t *testing.T) {
 					}
 				}
 			}
-			dl, err := LoadDenylist(paths[0], paths[1])
-			if err != nil {
-				t.Fatalf("LoadDenylist: %v", err)
-			}
+			dl := LoadDenylist(paths[0], paths[1])
 			for _, c := range tc.checks {
 				if matched, _ := dl.Denies("shell", shellInput(c.cmd)); matched != c.denied {
 					t.Errorf("Denies(%q) = %v, want %v (%s)", c.cmd, matched, c.denied, c.why)
@@ -79,13 +76,10 @@ func TestLoadDenylist(t *testing.T) {
 
 func TestLoadDenylist_MissingDirs(t *testing.T) {
 	dir := t.TempDir()
-	dl, err := LoadDenylist(
+	dl := LoadDenylist(
 		filepath.Join(dir, "global", "denylist.json"),
 		filepath.Join(dir, "project", "denylist.json"),
 	)
-	if err != nil {
-		t.Fatalf("LoadDenylist: %v", err)
-	}
 	if matched, _ := dl.Denies("shell", shellInput("rm -rf /")); !matched {
 		t.Error("expected defaults to deny 'rm -rf /'")
 	}

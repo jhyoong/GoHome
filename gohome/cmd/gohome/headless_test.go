@@ -98,14 +98,8 @@ func TestHeadlessExitCode(t *testing.T) {
 
 func headlessApp(t *testing.T, dir string, client common.Client) *app {
 	t.Helper()
-	wl, err := guard.LoadWhitelist(filepath.Join(dir, "none1.json"), filepath.Join(dir, "none2.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	dl, err := guard.LoadDenylist(filepath.Join(dir, "none3.json"), filepath.Join(dir, "none4.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	wl := guard.LoadWhitelist(filepath.Join(dir, "none1.json"), filepath.Join(dir, "none2.json"))
+	dl := guard.LoadDenylist(filepath.Join(dir, "none3.json"), filepath.Join(dir, "none4.json"))
 	writer := sessiontest.OpenWriter(t, filepath.Join(dir, "s.jsonl"))
 	a := &app{
 		home:     dir,

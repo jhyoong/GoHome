@@ -31,10 +31,7 @@ func TestAddProject_SaveFailureAddsNoRule(t *testing.T) {
 	if err := os.WriteFile(projPath, []byte("{not json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	wl, err := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
-	if err != nil {
-		t.Fatalf("Compile: %v", err)
-	}
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
 	for _, c := range []struct{ tool, pattern string }{
 		{"shell", "^git status"},
 		{"write", ""},
@@ -60,10 +57,7 @@ func TestCheck_AllowAlwaysSaveFailureIsAllowOnce(t *testing.T) {
 	if err := os.WriteFile(projPath, []byte("{not json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	wl, err := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
-	if err != nil {
-		t.Fatalf("Compile: %v", err)
-	}
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowAlways, SavedPattern: "^git status"}}
 	g := newTestGuard(wl, fe)
 	for range 2 {
@@ -82,10 +76,7 @@ func TestAddProject_BashPattern(t *testing.T) {
 	tmpDir := t.TempDir()
 	projPath := tmpDir + "/whitelist.json"
 
-	wl, err := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
-	if err != nil {
-		t.Fatalf("Compile: %v", err)
-	}
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
 
 	if err := wl.AddProject("shell", "^git status"); err != nil {
 		t.Fatalf("AddProject shell: %v", err)
@@ -105,10 +96,7 @@ func TestAddProject_Tool(t *testing.T) {
 	tmpDir := t.TempDir()
 	projPath := tmpDir + "/whitelist.json"
 
-	wl, err := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
-	if err != nil {
-		t.Fatalf("Compile: %v", err)
-	}
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
 
 	if err := wl.AddProject("read", ""); err != nil {
 		t.Fatalf("AddProject tool: %v", err)
@@ -128,10 +116,7 @@ func TestAddProject_Idempotent(t *testing.T) {
 	tmpDir := t.TempDir()
 	projPath := tmpDir + "/whitelist.json"
 
-	wl, err := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
-	if err != nil {
-		t.Fatalf("Compile: %v", err)
-	}
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
 
 	_ = wl.AddProject("shell", "^ls")
 	_ = wl.AddProject("shell", "^ls")
@@ -153,10 +138,7 @@ func TestAddProject_MissingFile_Created(t *testing.T) {
 	tmpDir := t.TempDir()
 	projPath := tmpDir + "/nested/dir/whitelist.json"
 
-	wl, err := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
-	if err != nil {
-		t.Fatalf("Compile: %v", err)
-	}
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
 
 	if err := wl.AddProject("shell", "^make build"); err != nil {
 		t.Fatalf("AddProject with missing file: %v", err)
@@ -173,10 +155,7 @@ func TestAddProject_ConcurrentBashPatterns(t *testing.T) {
 	tmpDir := t.TempDir()
 	projPath := tmpDir + "/whitelist.json"
 
-	wl, err := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
-	if err != nil {
-		t.Fatalf("Compile: %v", err)
-	}
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
 
 	var wg sync.WaitGroup
 	wg.Add(N)
@@ -211,10 +190,7 @@ func TestAddProject_ConcurrentBashPatterns(t *testing.T) {
 }
 
 func TestAddProject_NoPath_InMemoryOnly(t *testing.T) {
-	wl, err := Compile(WhitelistFile{}, WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("Compile: %v", err)
-	}
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, "")
 
 	if err := wl.AddProject("shell", "^echo"); err != nil {
 		t.Fatalf("AddProject with no path: %v", err)
@@ -228,10 +204,7 @@ func TestAddProject_NoPath_InMemoryOnly(t *testing.T) {
 func TestAddProject_RejectsEmptyAndInvalid(t *testing.T) {
 	for _, pat := range []string{"", "   ", "^", "^ ", "^c++"} {
 		projPath := t.TempDir() + "/whitelist.json"
-		wl, err := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
-		if err != nil {
-			t.Fatal(err)
-		}
+		wl := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
 		if err := wl.AddProject("shell", pat); err == nil {
 			t.Errorf("AddProject(%q): expected error", pat)
 		}
@@ -246,10 +219,7 @@ func TestAddProject_RejectsEmptyAndInvalid(t *testing.T) {
 
 func TestAddProject_NoDuplicateForms(t *testing.T) {
 	projPath := t.TempDir() + "/whitelist.json"
-	wl, err := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
 	for _, pat := range []string{"ls", "^ls", "ls"} {
 		if err := wl.AddProject("shell", pat); err != nil {
 			t.Fatal(err)
@@ -269,10 +239,7 @@ func TestAddProject_DedupAgainstLegacyUnanchoredEntry(t *testing.T) {
 	if err := os.WriteFile(projPath, []byte(`{"shell":["ls"]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	wl, err := Compile(WhitelistFile{}, WhitelistFile{Shell: []string{"ls"}}, projPath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	wl := Compile(WhitelistFile{}, WhitelistFile{Shell: []string{"ls"}}, projPath)
 	if err := wl.AddProject("shell", "^ls"); err != nil {
 		t.Fatal(err)
 	}
@@ -286,10 +253,7 @@ func TestAddProject_DedupAgainstLegacyUnanchoredEntry(t *testing.T) {
 }
 
 func TestAlternationStaysAnchored(t *testing.T) {
-	wl, err := Compile(WhitelistFile{}, WhitelistFile{Shell: []string{"ls|rm"}}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	wl := Compile(WhitelistFile{}, WhitelistFile{Shell: []string{"ls|rm"}}, "")
 	if err := wl.AddProject("shell", "^git status|git diff"); err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +275,7 @@ func TestAddProject_NewFileIsPrivate(t *testing.T) {
 	}
 	dir := filepath.Join(t.TempDir(), ".gohome")
 	projPath := filepath.Join(dir, "whitelist.json")
-	wl, _ := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
 	if err := wl.AddProject("shell", "^ls"); err != nil {
 		t.Fatalf("AddProject: %v", err)
 	}
@@ -349,10 +313,7 @@ func TestNormalizeRule(t *testing.T) {
 
 func TestAddProject_NewFileHasNoNullLists(t *testing.T) {
 	projPath := filepath.Join(t.TempDir(), "whitelist.json")
-	wl, err := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
 	if err := wl.AddProject("shell", "^ls"); err != nil {
 		t.Fatal(err)
 	}
