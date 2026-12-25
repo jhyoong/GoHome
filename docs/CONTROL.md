@@ -222,6 +222,8 @@ When `run_end` is written, the session file holds the whole run, unless a `notic
 
 A failed model request gives an `error` event, and in the main session `run_end.error` reports the same failure: show one of them. In a subagent the `error` event has the `sessionID` of the subagent, and the run can still end as `done`, so show that event. The session keeps an assistant message that starts with `[Run failed]`.
 
+An empty reply of the model gives a `notice`, and the run ends as `done`. The session keeps an assistant message `[Empty reply]`.
+
 A `compact` that fails also ends as `done`, with a `notice`. Only a `compacted` event means that it worked.
 
 When stdout ends without a `run_end` for an accepted message, that message was not completed and may not be in the session file.

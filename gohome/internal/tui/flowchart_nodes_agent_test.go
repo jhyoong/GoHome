@@ -75,6 +75,8 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{ID: "t_limit", Area: "agent_loop", Label: "Stopped at the output token limit: notice", Anchor: "internal/llm/common.TokenLimitNotice",
 			Covers: []string{"agent-event:notice"},
 			Screen: &fcScreen{Marker: "Response cut off", Build: fcEvents(agent.Event{Kind: agent.EventNotice, Notice: common.TokenLimitNotice("max_tokens")})}},
+		{ID: "t_empty", Area: "agent_loop", Label: "Reply with no content: saved as '[Empty reply]', so the next message is not joined to the unanswered one. A notice says so, unless the stop reason has its own", Anchor: "internal/agent.emptyReplyText",
+			Screen: &fcScreen{Marker: "The model sent an empty reply.", Build: fcEvents(agent.Event{Kind: agent.EventNotice, Notice: "The model sent an empty reply."})}},
 		{ID: "r_turn_err", Area: "agent_loop", Label: "Turn failed: add a '[Run failed]' reply so history stays valid", Anchor: "internal/agent.(*Agent).markRunFailed"},
 		{ID: "r_cancelled", Area: "agent_loop", Label: "Cancelled (Esc Esc, Ctrl+C, /cancel): TUI shows Cancelled. and denies open prompts; agent emits turn_done cancelled", Anchor: "internal/agent.(*Agent).request",
 			Screen: &fcScreen{Marker: "Cancelled.", Build: fcEvents(
@@ -181,6 +183,8 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{"t_error", "r_turn_err", ""},
 		{"t_cut", "t_early_retry", ""},
 		{"t_done", "t_limit", "max_tokens or length"},
+		{"t_done", "t_empty", "no content"},
+		{"t_empty", "r_tools_q", ""},
 		{"t_done", "r_tools_q", ""},
 		{"r_turn_err", "r_done", ""},
 		{"r_cancelled", "r_cancel_cut", "TUI cancel, nothing run"},

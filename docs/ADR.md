@@ -767,6 +767,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - When a run ends by cancel and the history does not end with an assistant message, the agent adds one (`markCancelled`): the text streamed so far, then `[Cancelled by the user]`. Partial thinking and partial tool calls are dropped. The message is saved to the session file with stop reason `cancelled`.
 - This covers a cancel during the reply, during the tool calls (after the tool results), during the pre-turn compaction and while images are attached. A cancel after the reply ended adds nothing.
 - Subagents follow the same rule in their own history.
+- Added 2026-12-25: a reply with no content (no text, thinking or tool call) is saved as an assistant message `[Empty reply]` with the stop reason of the server, for the same reason: the next message is not joined to the unanswered one. A notice says that the reply was empty, unless the stop reason already has a notice, such as the output token limit. The run ends as usual. A parent whose subagent ends this way gets `(no text reply)`, never an older text of the subagent.
 
 ### Consequences
 
