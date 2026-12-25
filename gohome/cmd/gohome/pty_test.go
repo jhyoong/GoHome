@@ -997,6 +997,27 @@ func TestPTY(t *testing.T) {
 		}
 	})
 
+	t.Run("TUI: no terminal, broken settings", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		writeGlobalSettings(t, w.userHome, "{bad")
+		cmd := w.command()
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		timer := time.AfterFunc(ptyWait, func() { _ = cmd.Process.Kill() })
+		defer timer.Stop()
+		var exit *exec.ExitError
+		if err := cmd.Run(); !errors.As(err, &exit) || exit.ExitCode() != exitError {
+			t.Errorf("process ended with %v, want exit code %d", err, exitError)
+		}
+		for _, want := range []string{"gohome: config error:", "gohome: backup kept at"} {
+			if !strings.Contains(stderr.String(), want) {
+				t.Errorf("stderr = %q, want %q", &stderr, want)
+			}
+		}
+	})
+
 	t.Run("viewer: the run is killed", func(t *testing.T) {
 		t.Parallel()
 		w := newPTYWorld(t)

@@ -6,7 +6,7 @@ const cmdPos = `(^|[;&|(\n` + "`" + `{!] ?)((then|do|else|elif) )?` +
 	`([^\s;&|]*/)?\\?`
 
 var DefaultDenyPatterns = []string{
-	"regex:" + cmdPos + `rm( [^\s;&|]+)*? (-[A-Za-z]*[rR][A-Za-z]*|--recursive)( [^\s;&|]+)*? ["']?(/\*?|~(/\*?)?|\$HOME(/\*?)?|\$\{HOME\}(/\*?)?)["']?([\s;&|)\x60]|$)`,
+	"regex:" + cmdPos + `rm( [^\s;&|]+)*? (-[A-Za-z]*[rR][A-Za-z]*|--recursive)( [^\s;&|]+)*? ["']?(/["']?\*?|~(/\*?)?|\$HOME["']?(/["']?\*?)?|\$\{HOME\}["']?(/["']?\*?)?)["']?([\s;&|)\x60]|$)`,
 	"regex:" + cmdPos + `mkfs(\.[A-Za-z0-9]+)?([\s;&|)\x60]|$)`,
 	":(){ :|:& };:",
 	`regex:>\s*/dev/sd[a-z]`,

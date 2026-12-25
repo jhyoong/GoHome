@@ -229,6 +229,10 @@ func runTUI(a *app, yolo, auto bool) int {
 
 	stopVision()
 	reason := "user_quit"
+	failed := runErr != nil && !signalled && !terminalLost(runErr) && !errors.Is(runErr, tea.ErrInterrupted)
+	if _, detached := fe.Background(); failed && !detached {
+		reason = "error"
+	}
 	if _, detached := fe.Background(); detached {
 		reason = waitInBackground(detachMsg, a.logPath, &wg, state)
 	} else {
@@ -240,17 +244,17 @@ func runTUI(a *app, yolo, auto bool) int {
 	a.finish(reason, os.Stderr)
 
 	slog.Info("gohome exiting")
-	if _, detached := fe.Background(); runErr != nil && !detached && !signalled &&
-		!terminalLost(runErr) && !errors.Is(runErr, tea.ErrInterrupted) {
+	code := exitOK
+	if reason == "error" {
 		fmt.Fprintf(os.Stderr, "gohome: %v\n", runErr)
-		return exitError
+		code = exitError
 	}
 	if a.repair != nil && !repairSaved {
 		fmt.Fprintf(os.Stderr, "gohome: config error: %v\n", a.repair.LoadErr)
 		fmt.Fprintf(os.Stderr, "gohome: backup kept at %s\n", a.repair.BackupPath)
-		return exitError
+		code = exitError
 	}
-	return exitOK
+	return code
 }
 
 func configFiles(a *app) tui.ConfigFiles {
