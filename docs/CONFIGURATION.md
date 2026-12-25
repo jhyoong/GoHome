@@ -270,7 +270,7 @@ Each value is a preset name or a hex code (`#rgb` or `#rrggbb`). Presets: `navy`
 Auto-compaction automatically summarizes your conversation history when the context window gets full, preventing the agent from hitting token limits during long sessions.
 
 **How it works:**
-- Before each request, the agent estimates its size: the token count the server reported for the last request, plus the bytes added since (mostly tool results) divided by 4. Right after a compaction, or on a resumed session, it estimates the whole history as bytes / 4.
+- Before each request, the agent estimates its size: the token count the server reported for the last request, plus the bytes added since (mostly tool results) divided by 4. Right after a compaction, on a resumed session, or when the last reply came without input token counts, it estimates the whole history as bytes / 4.
 - When the estimate passes the configured threshold, it compacts before sending, so one large tool result cannot push the request past the context window. Older messages are sent to the LLM for summarization; the first 2 and the last 4 are kept. The spinner shows `Compacting` while this runs.
 - `/compact` compacts the main session right away, whatever its size. It is refused while a run is active.
 - The history is replaced with a concise summary (prefixed with `[Auto-compact summary]`) that preserves:

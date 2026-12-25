@@ -182,3 +182,47 @@ func noticeWith(fe *fakeRecorder, text string) int {
 	}
 	return n
 }
+
+func TestRun_ReplyWithoutInputCountsClearsMark(t *testing.T) {
+	cases := []struct {
+		name       string
+		usage      *common.Usage
+		wantTokens int
+	}{
+		{"input", &common.Usage{InputTokens: 70, OutputTokens: 5}, 75},
+		{"cache read only", &common.Usage{CacheReadTokens: 70}, 70},
+		{"cache write only", &common.Usage{CacheWriteTokens: 70}, 70},
+		{"all zero", &common.Usage{}, 0},
+		{"output only", &common.Usage{OutputTokens: 5}, 0},
+		{"no usage", nil, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{
+				{
+					{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "big", InputJSON: `{}`},
+					{Kind: common.EventTurnDone, StopReason: "tool_use", Usage: &common.Usage{InputTokens: 100}},
+				},
+				{
+					{Kind: common.EventTextDelta, TextDelta: "done"},
+					{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: tc.usage},
+				},
+			}}
+			reg := tools.NewRegistry()
+			reg.Register(&fakeTool{name: "big", content: strings.Repeat("x", 400_000)})
+			a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), reg)
+			a.AddUserMessage(sess, UserInput{Text: "go"})
+			if err := a.Run(context.Background(), sess); err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+
+			want := tc.wantTokens
+			if want == 0 {
+				want = (len(a.Prompt.Text()) + messageBytes(sess.History)) / 4
+			}
+			if got := a.estimateTokens(sess); got != want {
+				t.Errorf("estimate = %d, want %d", got, want)
+			}
+		})
+	}
+}

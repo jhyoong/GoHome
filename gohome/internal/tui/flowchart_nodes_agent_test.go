@@ -93,7 +93,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 				fcRunes("/cancel"), fcKeyEnter,
 				agent.Event{Kind: agent.EventRewound, RewoundText: "fix the failing test"},
 			)}},
-		{ID: "r_estimate", Area: "agent_loop", Label: "Before each request: estimate its size (last reported usage + new bytes / 4; whole history / 4 after a compaction or resume; each image counts width * height / 750)", Anchor: "internal/agent.(*Agent).estimateTokens"},
+		{ID: "r_estimate", Area: "agent_loop", Label: "Before each request: estimate its size (last reported usage + new bytes / 4; whole history / 4 after a compaction, a resume or a reply without input counts; each image counts width * height / 750)", Anchor: "internal/agent.(*Agent).estimateTokens"},
 		{ID: "r_compact_q", Area: "agent_loop", Label: "Estimate over the threshold (percentage or leftover)?", Anchor: "internal/agent.(CompactConfig).shouldCompact"},
 		{ID: "r_compact", Area: "agent_loop", Label: "Compact (spinner: Compacting · <elapsed>): summarize older messages, keep the first 2 and last 4; the request is retried like a reply, with retry notices (spinner: Retrying compaction (n/max) in <time>, then Compacting (retry n/max))", Anchor: "internal/agent.(*Agent).compact",
 			Covers: []string{"agent-event:compacting", "agent-event:compacted"},

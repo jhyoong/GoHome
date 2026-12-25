@@ -163,7 +163,8 @@ func (a *Agent) request(ctx context.Context, sess *session.Session) ([]common.Bl
 		return nil, err
 	}
 
-	if usage != nil {
+	a.sizeMark = sizeMark{}
+	if usage != nil && usage.InputTokens+usage.CacheReadTokens+usage.CacheWriteTokens > 0 {
 		a.markSize(sess, *usage)
 	}
 	return toolCalls(sess.History), nil
