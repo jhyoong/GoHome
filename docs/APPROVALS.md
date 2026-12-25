@@ -88,7 +88,6 @@ Even with a matching rule, some commands are never auto-approved. They get no su
 
 The checks for `find` and `git` also apply after leading `NAME=value` words or a wrapper, for example `nice -n 5 find` or `timeout 60 git`. Quotes and backslashes are ignored when checking.
 
-
 ## Denylist
 
 The shell denylist blocks dangerous commands (for example `rm -rf /` and `mkfs`) even in yolo mode. It is a safety net, not a sandbox: it catches common mistakes, not every way to write a harmful command. It only checks the shell tool.
@@ -102,7 +101,6 @@ How a command is matched:
 - When a built-in pattern blocks a command, the message says so without the pattern. For an entry of yours it names the entry.
 
 An existing `denylist.json` is used as written. To add the current built-in patterns, run the denylist step of the [setup wizard](CONFIGURATION.md#setup-wizard), or delete the file if it has no entries of your own. The step keeps your entries and adds the built-in patterns that are missing, so it also turns them on again after `"shell": []`.
-
 
 The denylist lives in `~/.gohome/denylist.json` and `./.gohome/denylist.json`, with the format `{"shell": ["rm -rf /", "regex:^mkfs"]}`. The `shell` list of a global file replaces the built-in patterns. An empty list (`"shell": []`) turns them off. The built-in patterns stay in use when there is no global file, when the file cannot be read or is not valid JSON, when it has no `shell` list, or when no entry of the list is valid. A project file adds its entries and never removes any.
 
