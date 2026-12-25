@@ -74,7 +74,7 @@ func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
 		w.mu.Lock()
 		patterns := w.shell
 		w.mu.Unlock()
-		if neverMatches(args.Command) || hasUnsafeForm(args.Command) {
+		if neverMatches(args.Command) {
 			return false
 		}
 		var assign string
@@ -110,7 +110,7 @@ func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
 }
 
 func neverMatches(cmd string) bool {
-	return hasShellOperator(cmd) || strings.Contains(cmd, "$'") || unquotedExpansion(cmd) >= 0
+	return hasShellOperator(cmd) || hasUnsafeForm(cmd) || strings.Contains(cmd, "$'") || unquotedExpansion(cmd) >= 0
 }
 
 func hasShellOperator(cmd string) bool {

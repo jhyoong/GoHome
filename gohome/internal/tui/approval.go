@@ -111,6 +111,7 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 		req:           req,
 		reply:         reply,
 		pattern:       pattern,
+		patternWarn:   req.PatternWarning,
 		toolLabel:     toolLabel,
 		arg:           arg,
 		dirLine:       dirLine,
@@ -182,16 +183,29 @@ func inputStyles() textinput.Styles {
 
 const maxSummaryLines = 3
 
+type ruleLayout struct {
+	apart       bool
+	markWarning bool
+}
+
 func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, source, status string) string {
 	ap.scroll.max, ap.ruleScroll.max = 0, 0
-	p := ap.panel(width, source, status, false)
+	out := ap.renderRule(width, maxHeight, source, status, false)
+	if ap.low && ap.ruleWarning() != "" {
+		out = ap.renderRule(width, maxHeight, source, status, true)
+	}
+	return out
+}
+
+func (ap *approvalPrompt) renderRule(width, maxHeight int, source, status string, markWarning bool) string {
+	p := ap.panel(width, source, status, ruleLayout{markWarning: markWarning})
 	if maxHeight > 0 && p.height(false) > maxHeight {
-		p = ap.panel(width, source, status, true)
+		p = ap.panel(width, source, status, ruleLayout{apart: true, markWarning: markWarning})
 	}
 	return p.render(width, maxHeight)
 }
 
-func (ap *approvalPrompt) panel(width int, source, status string, ruleApart bool) panel {
+func (ap *approvalPrompt) panel(width int, source, status string, layout ruleLayout) panel {
 	p := panel{title: approvalTitle(ap), source: source, status: status, low: &ap.low}
 	p.sections = append(p.sections, summarySection(ap, width))
 	p.sections = append(p.sections, infoSection(ap, width))
@@ -222,7 +236,7 @@ func (ap *approvalPrompt) panel(width int, source, status string, ruleApart bool
 		p.sections = append(p.sections, fieldSection(label, &ap.patternInput, ap.patternErr, width))
 		p.keys = []panelKey{{"Enter keep rule", 1}, {"Esc cancel", 0}}
 	default:
-		p.sections = append(p.sections, optionSections(ap, width, ruleApart)...)
+		p.sections = append(p.sections, optionSections(ap, width, layout)...)
 		p.keys = []panelKey{{"arrows choose", 3}, {"Enter confirm", 1}}
 		if ap.canEditRule() {
 			p.keys = append(p.keys, panelKey{"e edit rule", 2})

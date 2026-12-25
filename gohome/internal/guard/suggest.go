@@ -8,24 +8,24 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-func Suggest(tool string, inputJSON []byte) string {
+func Suggest(tool string, inputJSON []byte) (pattern, warning string) {
 	if tool == "web_fetch" {
-		return webFetchHost(inputJSON)
+		return webFetchHost(inputJSON), ""
 	}
 	if tool != "shell" {
-		return ""
+		return "", ""
 	}
 
 	var args struct {
 		Command string `json:"command"`
 	}
 	if err := json.Unmarshal(inputJSON, &args); err != nil {
-		return ""
+		return "", ""
 	}
 
 	tokens := strings.Fields(args.Command)
 	if len(tokens) == 0 || hasControlChar(args.Command) || neverMatches(args.Command) {
-		return ""
+		return "", ""
 	}
 
 	var pat string
@@ -34,10 +34,11 @@ func Suggest(tool string, inputJSON []byte) string {
 	} else {
 		pat = "^" + regexp.QuoteMeta(buildPrefix(tokens))
 	}
-	if _, err := ValidatePattern(pat); err != nil {
-		return ""
+	warning, err := ValidatePattern(pat)
+	if err != nil {
+		return "", ""
 	}
-	return pat
+	return pat, warning
 }
 
 func leadingAssignments(tokens []string) int {

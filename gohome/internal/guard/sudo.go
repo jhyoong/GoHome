@@ -7,12 +7,12 @@ import (
 )
 
 var sudoRe = regexp.MustCompile(
-	`(?:^|[;&|({` + "`" + `\n])` +
-		`(?:\s*(?:do|then|else|elif|if|while|until|!|time|command|exec|nice|nohup|[A-Za-z_][A-Za-z0-9_]*=\S*|env(?:\s+[A-Za-z_][A-Za-z0-9_]*=\S*)*)\s)*` +
-		`\s*(?:\\|[^\s;&|(){}=` + "`" + `]*/)?sudo(?:\s|$)`)
+	`(?:^|[;&|({` + "`" + `\n])\s*` +
+		`(?:(?:` + keywordPattern() + `|[A-Za-z_][A-Za-z0-9_]*=\S*|` + sudoCheckWrapperPattern() + `)\s+)*` +
+		pathOrBackslash + `sudo(?:\s|$)`)
 
 func isSudoCommand(command string) bool {
-	return sudoRe.MatchString(maskQuotes(command))
+	return sudoRe.MatchString(squeeze(maskQuotes(command)))
 }
 
 func maskQuotes(cmd string) string {

@@ -168,3 +168,29 @@ func TestApproval_WebFetchEmptyHostAllowsTool(t *testing.T) {
 		t.Errorf("decision = %+v, want AllowAlways with no host", dec)
 	}
 }
+
+func suggestedReq(tool string, input []byte) guard.ApprovalRequest {
+	req := guard.ApprovalRequest{SessionID: "main", Tool: tool, Input: input}
+	req.SuggestedPattern, req.PatternWarning = guard.Suggest(tool, input)
+	return req
+}
+
+func TestApproval_SuggestedRuleShowsItsWarning(t *testing.T) {
+	const warning = "Warning: this rule lets xargs run code from its arguments"
+	m := sizedModel(80, 24)
+	sendReq(m, suggestedReq("shell", jsonInput("command", "xargs echo")))
+	if out := viewText(m); rowWith(out, "2  always  ^xargs echo$") == "" || rowWith(out, warning) == "" {
+		t.Errorf("no rule with its warning:\n%s", out)
+	}
+	typeRunes(m, "e")
+	m.activeApproval.patternInput.SetValue("^git status")
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if out := viewText(m); rowWith(out, "^git status") == "" || strings.Contains(out, "Warning:") {
+		t.Errorf("want the edited rule without a warning:\n%s", out)
+	}
+	m = sizedModel(80, 24)
+	sendReq(m, suggestedReq("shell", jsonInput("command", "git status")))
+	if out := viewText(m); strings.Contains(out, "Warning:") {
+		t.Errorf("warning for a plain rule:\n%s", out)
+	}
+}
