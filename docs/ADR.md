@@ -1080,7 +1080,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - **A rule for Allow always is never cut.** When it does not fit beside its option, the options become one list, and a very long rule gets its own part that scrolls. The user must see what is saved.
 - **Edit and write prompts show the change.** An edit with `replace_all` says "every match", because the diff shows only the first place. When the old text is not in the file, or the edit will fail because the text is there more than once or the file cannot be read, the prompt says so.
 - **A prompt hides nothing without saying so.** Control characters in a change show as text, such as `\x1b`, with a warning. Removing them could hide the lines after them. Long lines are marked as cut, and `v` shows them wrapped. The preview finds the file and the match the same way as the tool (`tools.MatchEdit`, the shell folder of the session).
-- **A low window** gives up the blank lines first, then the rule and the change, then text, then the title. The start of the command and the options stay. When even they do not fit, the prompt says that the window is too low, and takes no answer but Esc and Ctrl+C. The background menu does the same.
+- **A low window** gives up the blank lines first, then the rule and the change, then text, then the title. The start of the command and the options stay. When even they do not fit, the prompt says that the window is too low, and takes no answer but Esc and Ctrl+C. The background menu does the same. When only the warning of a long rule does not fit, the option says "a risky long rule" instead.
 - **Tabs** have a second line while a subagent is active, and `!` on each session with a prompt that is not on the screen. The lines "is running" and "more prompt(s) queued" are gone, because the tabs and the title show this. The context warning is no longer hidden behind them.
 
 ### Consequences
@@ -1110,6 +1110,10 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - **A command is never matched when its form is unsafe.** A command with `$'`, `${`, an unbalanced quote, or an unquoted `{`, `[`, `*` or `?` never matches a rule and gets no suggested pattern, because bash expands these in ways that can hide flags. Shell operators (`;`, `&`, `|`, `<`, `>`, a backtick, `$(`, a newline) also never match.
 - A match must end at a word boundary, so `^git status` does not allow `git statusx`.
 - A command that never matches is treated as a command with no rule, so the mode decides: yolo allows it, auto asks the classifier and then the user, the normal mode asks the user, and a headless run applies its approval policy (`deny` refuses it).
+- **Suggest and match ask one function** (`neverMatches`). A command that no rule can allow gets no suggested pattern, because the saved rule would be wider than the command and the command would still prompt.
+- **One list of wrappers and one of shell keywords** (`internal/guard/wrappers.go`) serve the rule checks, the denylist and the sudo check. The list also holds the flags that take a separate value, so that `timeout -k 1 5 rm -rf /` is found and `xargs -0 grep sudo` is not. A command that starts with a keyword, such as `! cmd`, never matches a rule.
+- **A `git` flag before the subcommand must be on a known list.** With an unknown flag it is not clear which word is the subcommand, so the command never matches a rule. `git clone -c` and `--config` never match either, because they set config that can name a program.
+- **A suggested rule carries its warning** (`PatternWarning`), so the user sees it before the first choice and not only after an edit.
 
 ### Consequences
 
