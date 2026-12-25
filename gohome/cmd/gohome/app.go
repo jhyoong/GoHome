@@ -390,8 +390,12 @@ func (a *app) newAgent(fe agent.Frontend, g *guard.Guard, state *agent.SessionSt
 	return ag
 }
 
+func (a *app) guardWarnings() []string {
+	return slices.Concat(a.wl.Warnings(), a.dl.Warnings())
+}
+
 func (a *app) startWarnings() []string {
-	out := slices.Clone(a.wl.Warnings())
+	out := a.guardWarnings()
 	if a.skills != nil {
 		out = append(out, a.skills.Warnings...)
 	}

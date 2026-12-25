@@ -52,7 +52,7 @@ Otherwise the first line on stdout is always `ready`:
 | `parked` | `true` when the session waits at a tool call. A run then starts at once, without a `user_message`. See [Parked sessions](#parked-sessions) |
 | `skills` | Array of `{"name","description"}`, `[]` when there are none. A message that starts with `/<name>` uses the skill |
 
-`warning` lines can follow `ready`, for example for a whitelist rule that was skipped.
+`warning` lines can follow `ready`, for example for a whitelist rule or a denylist entry that was skipped.
 
 ### Parked sessions
 
@@ -200,7 +200,7 @@ Answer with one entry per question, in the same order:
 | `question_request` | `id`, `session_id`, `questions` | Waits for an answer |
 | `steer_returned` | `session_id`, `content` | The model never read this steer. Give it back to the user |
 | `run_end` | `session_id`, `outcome`, `error` | The run is over |
-| `warning` | `message` | For example, a skipped whitelist rule |
+| `warning` | `message` | For example, a skipped whitelist rule or a broken denylist file |
 
 Only one prompt is open at a time, because subagents run one at a time. It closes when an answer is accepted, or at `run_end`.
 

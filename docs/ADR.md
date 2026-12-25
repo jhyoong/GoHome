@@ -114,7 +114,7 @@ Options considered:
 - Values that no file sets keep the defaults set in `Load` (for example `autoCompact: true`, see ADR-005).
 - `LoadAnnotated` reports a key as coming from the project when the project file sets it, else from the global file, else from the default.
 - A new settings file created by `/config` (the skeleton) is `{"modelConfig": {}}`. A template with every key set to an empty value would override all user settings.
-- Denylist: the global file is the user layer. Without it, the built-in patterns are the user layer. A project denylist adds to the user layer and never replaces it. The whitelist was already a union and is unchanged.
+- Denylist: the global file is the user layer. Without it, the built-in patterns are the user layer (changed 2026-12-25: also when the file is broken, has no `shell` list or has no valid entry; only `"shell": []` turns them off, and each problem is a warning at the start). A project denylist adds to the user layer and never replaces it. The whitelist was already a union and is unchanged.
 - Untrusted repos may still override `baseURL` or `headers`. There is no trust prompt.
 
 ### Consequences

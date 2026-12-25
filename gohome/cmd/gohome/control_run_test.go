@@ -542,6 +542,9 @@ func TestControl_SkillsAndWarnings(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(w.home, "whitelist.json"), []byte(`{"tools":["no-such-tool"],"shell":["("]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(w.home, "denylist.json"), []byte(`{"Shel":["x"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	p := w.control(t)
 	if got, want := fmt.Sprint(p.ready["skills"]), "[map[description:does things name:good]]"; got != want {
 		t.Errorf("skills = %s, want %s", got, want)
@@ -554,8 +557,8 @@ func TestControl_SkillsAndWarnings(t *testing.T) {
 		}
 		warnings = append(warnings, fmt.Sprint(line["message"]))
 	}
-	if all := strings.Join(warnings, "\n"); !strings.Contains(all, "whitelist") || !strings.Contains(all, "no description, skipped") {
-		t.Errorf("warnings = %q, want one for the whitelist and one for the skill", warnings)
+	if all := strings.Join(warnings, "\n"); !strings.Contains(all, "whitelist") || !strings.Contains(all, `unknown key "Shel"`) || !strings.Contains(all, "no description, skipped") {
+		t.Errorf("warnings = %q, want them for the whitelist, the denylist and the skill", warnings)
 	}
 	<-p.done
 	if l, err := session.List(w.home, w.cwd); err != nil || len(l) != 0 {

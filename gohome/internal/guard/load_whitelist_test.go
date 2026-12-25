@@ -77,6 +77,7 @@ func TestLoadWhitelist_MalformedJSON(t *testing.T) {
 	if !wl.Allows("read", nil) {
 		t.Error("expected 'read' from project to be allowed despite malformed global")
 	}
+	requireWarnings(t, wl.Warnings(), []string{"whitelist file skipped: " + globalPath + ": invalid character"})
 }
 
 func TestLoadWhitelist_ProjectPathForwarded(t *testing.T) {

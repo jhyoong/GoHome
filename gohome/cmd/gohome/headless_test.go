@@ -306,6 +306,23 @@ func TestRunHeadlessSkillWarnings(t *testing.T) {
 	}
 }
 
+func TestRunHeadlessGuardWarnings(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "denylist.json")
+	if err := os.WriteFile(path, []byte("{bad json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := headlessApp(t, dir, &llmtest.Client{Events: []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
+	}})
+	a.dl = guard.LoadDenylist(path, "")
+	var stdout, stderr bytes.Buffer
+	runHeadless(headlessRun{prompt: "hi", app: a, stdin: strings.NewReader(""), stdout: &stdout, stderr: &stderr})
+	if want := "gohome: denylist file skipped, the built-in patterns are used: " + path; !strings.Contains(stderr.String(), want) {
+		t.Errorf("stderr = %q, want it to contain %q", stderr.String(), want)
+	}
+}
+
 func parkedSession(t *testing.T, home, cwd string) string {
 	t.Helper()
 	start := session.SessionStart{ID: "old1", CWD: cwd, StartedAt: time.Now().UTC().Add(-time.Hour)}

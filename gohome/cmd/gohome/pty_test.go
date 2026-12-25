@@ -577,6 +577,18 @@ func TestPTY(t *testing.T) {
 		p.approveAndFinish(t)
 	})
 
+	t.Run("a broken denylist shows at the start", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		if err := os.WriteFile(filepath.Join(w.home, "denylist.json"), []byte("{bad json"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		p := w.start(t)
+		p.waitText(t, "denylist file skipped, the built-in patterns are used")
+		p.tty.write(t, "\x03\x03")
+		p.waitExit(t)
+	})
+
 	t.Run("Ctrl+C at a parked call parks it again", func(t *testing.T) {
 		t.Parallel()
 		w := newPTYWorld(t)
