@@ -65,6 +65,7 @@ type TimelineEntry struct {
 	cachedResult     string
 	cachedDiffStatus string
 	cachedSubagent   subagentInfo
+	cachedTheme      int
 }
 
 func (e *TimelineEntry) cacheValid(width int) bool {
@@ -74,7 +75,8 @@ func (e *TimelineEntry) cacheValid(width int) bool {
 		e.cachedText == e.Text &&
 		e.cachedResult == e.ToolResult &&
 		e.cachedDiffStatus == e.Status &&
-		e.cachedSubagent == e.subagentOrZero()
+		e.cachedSubagent == e.subagentOrZero() &&
+		e.cachedTheme == themeVersion
 }
 
 func (e *TimelineEntry) keepCache(old *TimelineEntry) {
@@ -88,6 +90,7 @@ func (e *TimelineEntry) keepCache(old *TimelineEntry) {
 	e.cachedText, e.cachedResult = e.Text, e.ToolResult
 	e.cachedDiffStatus = old.cachedDiffStatus
 	e.cachedSubagent = old.cachedSubagent
+	e.cachedTheme = old.cachedTheme
 }
 
 func (e *TimelineEntry) subagentOrZero() subagentInfo {

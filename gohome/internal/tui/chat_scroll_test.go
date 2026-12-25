@@ -1,6 +1,10 @@
 package tui
 
-import "testing"
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
 
 func TestChat_ScrollOneLineAtATime(t *testing.T) {
 	tl := benchTimeline(40)
@@ -17,6 +21,49 @@ func TestChat_ScrollOneLineAtATime(t *testing.T) {
 			if got[i] != full[top+i] {
 				t.Fatalf("scrollTop %d line %d = %q, want %q", top, i, got[i], full[top+i])
 			}
+		}
+	}
+}
+
+func TestScrollInfoFollowsViewport(t *testing.T) {
+	c, _ := scrollTestChat(50)
+	total := c.countLines(80)
+	check := func(name string, want int) {
+		t.Helper()
+		for _, cursor := range []int{-1, 0, 49} {
+			c.SetCursor(cursor)
+			if line, all := c.ScrollInfo(80); line != want || all != total {
+				t.Errorf("%s, cursor %d: Ln %d/%d, want %d/%d", name, cursor, line, all, want, total)
+			}
+		}
+	}
+	check("auto-scroll", total)
+	c.DisableAutoScroll(80)
+	check("end", total)
+	c.ScrollUp(7)
+	check("seven up", total-7)
+	c.ScrollUp(total)
+	check("top", c.maxHeight)
+	c.ScrollDown(2 * total)
+	check("past the end", total)
+
+	empty := NewChat(&[]TimelineEntry{}, 10)
+	empty.SetCursor(0)
+	if line, all := empty.ScrollInfo(80); line != 0 || all != 0 {
+		t.Errorf("empty chat: Ln %d/%d", line, all)
+	}
+}
+
+func TestStatusBarLineFollowsScrolling(t *testing.T) {
+	m := longView(t, 100, 24)
+	for _, id := range []string{"main", "main-sub-1"} {
+		m.setFocus(id)
+		m.View()
+		m.scrollBy(-5)
+		m.View()
+		total := m.chat.countLines(m.winW)
+		if want := fmt.Sprintf("Ln %d/%d", total-5, total); !strings.Contains(m.statusBar(), want) {
+			t.Errorf("%s: status bar lacks %q: %q", id, want, StripAnsi(m.statusBar()))
 		}
 	}
 }

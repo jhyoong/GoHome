@@ -256,7 +256,7 @@ Optional. Used only by auto mode (`--auto` or `/auto`). A project block override
 
 ## Theme settings (`theme`)
 
-Optional. Sets TUI background colours. Each key in a project block overrides the same key in the global block. Changes need a restart.
+Optional. Sets TUI background colours. Each key in a project block overrides the same key in the global block. A change you save in `/config` applies at once, also to the messages already on the screen.
 
 | Field | Default | Description |
 |---|---|---|

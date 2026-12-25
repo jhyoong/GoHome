@@ -1,0 +1,15 @@
+[m[1m›[m[m [m●[m[m [1mshell[m[m [mcat app.min.js[m[m                                                        [m
+[m    [m│[m[m [mtwo[m[m                                                                       [m
+[m    [m│[m[m [mfunction(){return 1};function(){return 1};function(){return…[m[m              [m
+[m    [m│[m[m [mexit status 1[m[m                                                             [m
+[m    [m└[m[m [m+1 earlier lines, long line cut (enter to expand)[m[m                         [m
+
+  [m●[m [1mweb_fetch[m [mhttps://example.com[m
+    [m│[m [mweb_fetch: could not read the page: the server closed the connection[m
+    [m└[m [mbefore the reply was complete, after 3 attempts[m
+[m────────────────────────────────────────────────────────────────────────────────[m
+[7m [m
+
+
+[m────────────────────────────────────────────────────────────────────────────────[m
+[mmain · ? · [m░░░░░░░░░░[m 0/128.0k (0%)[m

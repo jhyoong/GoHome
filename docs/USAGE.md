@@ -81,11 +81,15 @@ A field with one line, such as a list filter or a value in `/config` and the set
 
 When the input editor is empty, `Up` and `Down` arrow keys move a `>` cursor through the conversation timeline. The cursor highlights the selected entry. Press `Enter` on a tool or thinking entry to expand or collapse its details. Thinking blocks are expanded by default, so reasoning content is visible as it streams in. In the view of a finished subagent the editor is hidden, so these keys work there also when you have a draft. The draft stays in the editor, and that view takes no typed or pasted text. To type a slash command, go back to the main view first (`Left` or `Ctrl+Left`).
 
+When you scroll up, the status bar shows `Ln 63/119 (52%)`: the last line on the screen, of all lines in the view.
+
 ### Spinner
 
 The spinner line shows what the agent is doing, with the elapsed time: `Sending`, `Thinking`, `Generating` (with the time to the first token), `Running <tool>: <arg>`, `Retrying (n/max) in <t>`, `Sending (retry n/max)`, `Compacting`, and `Subagent i/n: <task>`. There is no live token estimate. Token counts in the status bar, `/tokens` and warnings include cache read and write tokens.
 
 ### Long tool output
+
+A collapsed tool entry shows at most three rows of output. It takes the last three lines and shows the start of each, so an output of one long line can use all three rows. When something is left out, the last row says what, for example `+12 earlier lines, long line cut (enter to expand)`. In a narrow window it says only `enter to expand`. The answers to a `question` call are always shown in full.
 
 The timeline keeps at most 64 KiB of each tool's output for display: the first and last 32 KiB, with a line saying how many bytes were left out. This also applies to resumed sessions. The cap is for display only: the agent history is not changed.
 

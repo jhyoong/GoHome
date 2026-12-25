@@ -10,6 +10,7 @@ import (
 
 type mdStream struct {
 	width   int
+	theme   int
 	doneRaw int
 	doneSrc string
 	done    []string
@@ -19,7 +20,7 @@ func (s *mdStream) Render(source string, width int) []string {
 	if strings.TrimSpace(source) == "" {
 		return nil
 	}
-	if width != s.width || !strings.HasPrefix(source, s.doneSrc) {
+	if width != s.width || s.theme != themeVersion || !strings.HasPrefix(source, s.doneSrc) {
 		s.reset(width)
 	}
 	tail := source[s.doneRaw:]
@@ -59,6 +60,7 @@ func (s *mdStream) Render(source string, width int) []string {
 
 func (s *mdStream) reset(width int) {
 	s.width = width
+	s.theme = themeVersion
 	s.doneRaw = 0
 	s.doneSrc = ""
 	s.done = nil
