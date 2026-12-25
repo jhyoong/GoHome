@@ -1091,3 +1091,28 @@ func lastTextOf(msg common.Message) string {
 	}
 	return msg.Content[len(msg.Content)-1].Text
 }
+
+func TestRun_UnsavedRuleGivesNoticeAndRunsOnce(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "whitelist.json")
+	if err := os.WriteFile(file, []byte("{bad json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{
+		{{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "fake", InputJSON: `{}`}, {Kind: common.EventTurnDone, StopReason: "tool_use"}},
+		{{Kind: common.EventTextDelta, TextDelta: "done"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
+	}}
+	reg := tools.NewRegistry()
+	reg.Register(&fakeTool{name: "fake", content: "tool output"})
+	fe := &fakeRecorder{approval: guard.ApprovalDecision{Outcome: guard.AllowAlways}}
+	g := guard.NewGuard(guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, file), fe, nil)
+	a, sess := newTestAgentWithGuard(t, client, fe, g, reg)
+	if err := a.Run(context.Background(), sess); err != nil {
+		t.Fatal(err)
+	}
+	if n := fe.notices(); len(n) != 1 || !strings.HasPrefix(n[0], "The rule was not saved, so this call is allowed only once. "+file+": invalid character") {
+		t.Errorf("notices = %q, want one with the file and the cause", n)
+	}
+	if n := fe.count(EventToolStarted); n != 1 {
+		t.Errorf("the call ran %d times, want 1", n)
+	}
+}

@@ -149,7 +149,7 @@ Answer:
 | `decision` | Extra fields | Effect |
 |---|---|---|
 | `allow` | `sudo_password` | Run it once |
-| `allow_always` | `pattern`, `allow_broad`, `sudo_password` | Save a whitelist rule in `.gohome/whitelist.json` of the project and run the call. If the rule cannot be saved, the call runs once. The reply is still `ok`, and no line tells the caller |
+| `allow_always` | `pattern`, `allow_broad`, `sudo_password` | Save a whitelist rule in `.gohome/whitelist.json` of the project and run the call. If the rule cannot be saved, the call runs once. The reply is still `ok`, and a `notice` event names the file and the cause |
 | `deny` | | Refuse. The run goes on, and the model is told to try another way |
 | `deny_steer` | `content` | Refuse, and give the model this message |
 | `deny_stop` | | Refuse and end the run. In a subagent, only the subagent ends |

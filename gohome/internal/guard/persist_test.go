@@ -53,22 +53,49 @@ func TestAddProject_SaveFailureAddsNoRule(t *testing.T) {
 }
 
 func TestCheck_AllowAlwaysSaveFailureIsAllowOnce(t *testing.T) {
-	projPath := filepath.Join(t.TempDir(), "whitelist.json")
-	if err := os.WriteFile(projPath, []byte("{not json"), 0o600); err != nil {
+	file := filepath.Join(t.TempDir(), "whitelist.json")
+	if err := os.WriteFile(file, []byte("{not json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	wl := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
+	folder := filepath.Join(t.TempDir(), "whitelist.json")
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ name, path, cause string }{
+		{"malformed file", file, "invalid character"},
+		{"cannot be opened", folder, ""},
+		{"folder cannot be made", filepath.Join(file, "whitelist.json"), ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowAlways, SavedPattern: "^git status"}}
+			g := newTestGuard(Compile(WhitelistFile{}, WhitelistFile{}, c.path), fe)
+			for range 2 {
+				fe.called = false
+				dec, err := g.Check(context.Background(), "s", "shell", shellInput("git status"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !dec.Allow || dec.Reason != "user_once" || dec.SavedPattern != "" || !fe.called {
+					t.Errorf("got %+v asked=%v, want allowed once", dec, fe.called)
+				}
+				if dec.SaveError == nil {
+					t.Fatal("SaveError is not set")
+				}
+				msg := dec.SaveError.Error()
+				if !strings.HasPrefix(msg, c.path+": "+c.cause) || strings.Count(msg, c.path) != 1 {
+					t.Errorf("SaveError = %q, want the file once, then the cause", msg)
+				}
+			}
+		})
+	}
+}
+
+func TestCheck_SavedRuleHasNoSaveError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "whitelist.json")
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowAlways, SavedPattern: "^git status"}}
-	g := newTestGuard(wl, fe)
-	for range 2 {
-		fe.called = false
-		dec, err := g.Check(context.Background(), "s", "shell", shellInput("git status"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !dec.Allow || dec.Reason != "user_once" || !fe.called {
-			t.Errorf("got allow=%v reason=%q asked=%v", dec.Allow, dec.Reason, fe.called)
-		}
+	dec, err := newTestGuard(Compile(WhitelistFile{}, WhitelistFile{}, path), fe).Check(context.Background(), "s", "shell", shellInput("git status"))
+	if err != nil || dec.Reason != "user_always" || dec.SaveError != nil {
+		t.Errorf("decision = %+v (err %v), want user_always without a SaveError", dec, err)
 	}
 }
 

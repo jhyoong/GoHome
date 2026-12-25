@@ -47,6 +47,7 @@ type Decision struct {
 	SteerMessage string
 	SavedPattern string
 	SudoPassword string
+	SaveError    error
 	DenyInfo     string
 	Refused      bool
 	Summary      string

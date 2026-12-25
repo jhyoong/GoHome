@@ -130,14 +130,16 @@ func (g *Guard) promptFrontend(ctx context.Context, req ApprovalRequest) (Decisi
 
 	switch dec.Outcome {
 	case AllowOnce, AllowAlways:
+		once := Decision{Allow: true, Reason: "user_once", SudoPassword: dec.SudoPassword}
 		if dec.Outcome == AllowAlways && !req.ConfigWrite {
 			err := g.saveRule(tool, dec)
 			if err == nil {
 				return Decision{Allow: true, Reason: "user_always", SavedPattern: dec.SavedPattern, SudoPassword: dec.SudoPassword}, nil
 			}
 			slog.Warn("whitelist persist failed", "err", err)
+			once.SaveError = err
 		}
-		return Decision{Allow: true, Reason: "user_once", SudoPassword: dec.SudoPassword}, nil
+		return once, nil
 
 	case Deny:
 		return Decision{Allow: false, Reason: "user_denied"}, nil

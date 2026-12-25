@@ -12,7 +12,7 @@
 Before every tool call, `gohome` checks the whitelist. If no rule covers the call, it pauses and shows an approval prompt. The title says what is asked, which subagent asks, and how many more prompts wait. An `edit` shows the diff and a `write` the new content, 8 lines at first; `v` shows all of it. `edit` works only on regular files up to 10 MB; for any other file the prompt says `cannot read the file`, and the edit fails. Control characters show as text, with a warning. In a window that is too low for the command and the options, the prompt says so and takes no answer but `Esc` and `Ctrl+C`. There are five options:
 
 - **1 Allow once** — permit this call only.
-- **2 Allow always** — write an auto-approve rule to `./.gohome/whitelist.json`. The prompt always shows the whole rule.
+- **2 Allow always** — write an auto-approve rule to `./.gohome/whitelist.json`. The prompt always shows the whole rule. If the rule cannot be saved (for example because the file is not valid JSON or is read-only), the call runs once and a notice names the file and the cause.
 - **3 Deny and stop the run** — block the call and end the run. Later calls of the same message are skipped without a prompt. The model sees the denial with your next message. A message you sent during the run that the model has not read goes back into the editor. `Esc` does the same.
 - **4 Deny and tell it what to do instead** — block the call and send the model a message you type.
 - **5 Deny and let it try another way** — block the call and tell the model this was a user decision, so it should try a different approach. The run continues.

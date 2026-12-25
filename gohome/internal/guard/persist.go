@@ -38,7 +38,7 @@ func (w *Whitelist) save(tool, pattern string) error {
 
 	if w.projectPath != "" {
 		if err := w.persistToFile(tool, pattern); err != nil {
-			return err
+			return fileError(w.projectPath, err)
 		}
 	}
 
@@ -118,8 +118,8 @@ func (w *Whitelist) persistToFile(tool, pattern string) error {
 }
 
 func NormalizeRule(tool, pattern string) (rule, warn string, err error) {
-	switch {
-	case tool == "shell":
+	switch tool {
+	case "shell":
 		if rule, err = NormalizePattern(pattern); err != nil {
 			return "", "", err
 		}
@@ -127,7 +127,7 @@ func NormalizeRule(tool, pattern string) (rule, warn string, err error) {
 			return "", "", err
 		}
 		return rule, warn, nil
-	case tool == "web_fetch":
+	case "web_fetch":
 		if rule, err = NormalizeHost(pattern); err != nil {
 			return "", "", err
 		}

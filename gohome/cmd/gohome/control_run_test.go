@@ -285,6 +285,34 @@ func TestControl_Approval(t *testing.T) {
 	p.quit()
 }
 
+func TestControl_AllowAlwaysNotSaved(t *testing.T) {
+	t.Parallel()
+	w := newPTYWorld(t)
+	file := filepath.Join(w.cwd, ".gohome", "whitelist.json")
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("{bad json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := w.control(t)
+	p.message("go")
+	p.answer(sseShell("t1", "touch marker"))
+	p.waitFor("type", "approval_request")
+	p.send(map[string]any{"type": "approval_response", "id": "t1", "decision": "allow_always"})
+	notice := fmt.Sprint(p.waitFor("kind", "notice")["notice"])
+	if !strings.Contains(notice, "rule was not saved") || !strings.Contains(notice, file+": invalid character") {
+		t.Errorf("notice = %q, want the file and the cause", notice)
+	}
+	p.waitFor("kind", "tool_result")
+	if _, err := os.Stat(w.marker()); err != nil {
+		t.Errorf("the call did not run once: %v", err)
+	}
+	p.answer(sseText("done"))
+	p.waitRunEnd("done")
+	p.quit()
+}
+
 func TestControl_Question(t *testing.T) {
 	t.Parallel()
 	w := newPTYWorld(t)
