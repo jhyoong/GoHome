@@ -51,6 +51,26 @@ func TestCompletedViewKeysActOnTheTimeline(t *testing.T) {
 	}
 }
 
+func TestCompletedViewPagesWithADraft(t *testing.T) {
+	m := completedViewWithDraft(t)
+	for range 40 {
+		m.AddTimelineEntry("c1", TimelineEntry{Kind: KindNotice, Text: "line"})
+	}
+	m.AddTimelineEntry("c1", TimelineEntry{Kind: KindNotice, Text: "last line"})
+	requireView(t, m, "last line")
+	pressKey(m, pgUpKey)
+	requireNotInView(t, m, "last line")
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyPgDown})
+	requireView(t, m, "last line")
+}
+
+func TestCompletedViewEscKeepsTheFileSearch(t *testing.T) {
+	m := completedViewWithDraft(t)
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEscape})
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyLeft})
+	requireView(t, m, draftText, "parser_test.go")
+}
+
 func TestCompletedViewKeepsTheDraft(t *testing.T) {
 	ctrl := func(r rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: r, Mod: tea.ModCtrl} }
 	for name, msg := range map[string]tea.Msg{
@@ -59,6 +79,10 @@ func TestCompletedViewKeepsTheDraft(t *testing.T) {
 		"enter":       tea.KeyPressMsg{Code: tea.KeyEnter},
 		"shift+enter": tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift},
 		"tab":         tea.KeyPressMsg{Code: tea.KeyTab},
+		"esc":         tea.KeyPressMsg{Code: tea.KeyEscape},
+		"ctrl+c":      ctrlCKey,
+		"pgup":        pgUpKey,
+		"pgdown":      tea.KeyPressMsg{Code: tea.KeyPgDown},
 		"ctrl+p":      ctrl('p'),
 		"ctrl+n":      ctrl('n'),
 		"ctrl+g":      ctrl('g'),

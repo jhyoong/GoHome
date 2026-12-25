@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"syscall"
 )
 
 type EditTool struct{}
@@ -94,24 +95,23 @@ func (et EditTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 
 const maxEditFileBytes = 10 << 20
 
-var errEditFileTooLarge = fmt.Errorf("the file is larger than %d MB", maxEditFileBytes>>20)
+var (
+	errEditFileTooLarge   = fmt.Errorf("the file is larger than %d MB; use the shell tool to change it", maxEditFileBytes>>20)
+	errEditFileNotRegular = errors.New("not a regular file; use the shell tool to change it")
+)
 
 func ReadForEdit(path string) ([]byte, error) {
-	info, err := os.Stat(path)
-	if err != nil {
+	if err := checkEditFile(os.Stat(path)); err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() {
-		return nil, errors.New("not a regular file")
-	}
-	if info.Size() > maxEditFileBytes {
-		return nil, errEditFileTooLarge
-	}
-	f, err := os.Open(path)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
+	if err := checkEditFile(f.Stat()); err != nil {
+		return nil, err
+	}
 	data, err := io.ReadAll(io.LimitReader(f, maxEditFileBytes+1))
 	if err != nil {
 		return nil, err
@@ -120,6 +120,18 @@ func ReadForEdit(path string) ([]byte, error) {
 		return nil, errEditFileTooLarge
 	}
 	return data, nil
+}
+
+func checkEditFile(info os.FileInfo, err error) error {
+	switch {
+	case err != nil:
+		return err
+	case !info.Mode().IsRegular():
+		return errEditFileNotRegular
+	case info.Size() > maxEditFileBytes:
+		return errEditFileTooLarge
+	}
+	return nil
 }
 
 func MatchEdit(content, oldStr, newStr string) (string, string, int) {

@@ -223,7 +223,7 @@ func TestEditRefusesAHugeFile(t *testing.T) {
 		}
 		return runTool(t, t.Context(), &EditTool{}, map[string]any{"path": path, "old_string": "needle", "new_string": "thread"})
 	}
-	if res := edit(10<<20 + 1); !res.IsError || !strings.Contains(res.Content, "larger than 10 MB") {
+	if res := edit(10<<20 + 1); !res.IsError || !strings.Contains(res.Content, "larger than 10 MB; use the shell tool") {
 		t.Errorf("over the limit: %+v, want an error about the size", res)
 	}
 	if res := edit(10 << 20); res.IsError {
