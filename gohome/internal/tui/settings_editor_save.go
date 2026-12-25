@@ -85,7 +85,8 @@ func (e *SettingsEditor) save() tea.Cmd {
 		if !e.dirty(tab) {
 			continue
 		}
-		if err := config.WriteObject(e.paths[tab], e.pending(tab)); err != nil {
+		written, err := config.WriteObject(e.paths[tab], e.pending(tab))
+		if err != nil {
 			e.saveErr = err.Error()
 			if wrote {
 				return e.saved()
@@ -95,7 +96,7 @@ func (e *SettingsEditor) save() tea.Cmd {
 		wrote = true
 		e.wrote[tab] = true
 		e.orig[tab] = config.CloneObject(e.pending(tab))
-		e.data[tab], _ = config.MarshalNoEscape(e.pending(tab))
+		e.data[tab] = written
 		e.removed[tab] = nil
 	}
 	e.screen = screenMain
@@ -244,7 +245,7 @@ func (e *SettingsEditor) renderSave(width int) saveView {
 		if len(cs) == 0 && !e.dirty(tab) {
 			continue
 		}
-		v.list = append(v.list, truncLine("  "+[]string{"Global", "Project"}[tab]+"  "+e.paths[tab], width))
+		v.list = append(v.list, truncLine("  "+fileNames[tab]+"  "+e.paths[tab], width))
 		for _, c := range cs {
 			v.changes = append(v.changes, len(v.list))
 			v.list = append(v.list, truncLine("    "+c.label+"  "+c.old+" → "+c.new, width))

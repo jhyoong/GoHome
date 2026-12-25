@@ -41,7 +41,7 @@ func runTUI(a *app, yolo, auto bool) int {
 		id := session.IDOf(a.viewerPath)
 		a.viewerPath = ""
 		if err := a.open(openOptions{id: id}, errOut()); err != nil {
-			_, _ = fmt.Fprintf(errOut(), "gohome: %v\n", err)
+			printErr("%v", err)
 			return exitError
 		}
 	}
@@ -68,7 +68,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	m.SetYolo(yolo)
 
 	if err := setupClassifier(g, a.settings, state, a.cwd); err != nil {
-		_, _ = fmt.Fprintf(errOut(), "gohome: %v\n", err)
+		printErr("%v", err)
 		a.finish("error", errOut())
 		return exitError
 	}
@@ -249,12 +249,12 @@ func runTUI(a *app, yolo, auto bool) int {
 	slog.Info("gohome exiting")
 	code := exitOK
 	if reason == "error" {
-		_, _ = fmt.Fprintf(errOut(), "gohome: %v\n", runErr)
+		printErr("%v", runErr)
 		code = exitError
 	}
 	if a.repair != nil && !repairSaved {
-		_, _ = fmt.Fprintf(errOut(), "gohome: config error: %v\n", a.repair.LoadErr)
-		_, _ = fmt.Fprintf(errOut(), "gohome: backup kept at %s\n", a.repair.BackupPath)
+		printErr("config error: %v", a.repair.LoadErr)
+		printErr("backup kept at %s", a.repair.BackupPath)
 		code = exitError
 	}
 	return code

@@ -181,14 +181,14 @@ func hiddenArgs(n int) string {
 	return fmt.Sprintf("+%d args", n)
 }
 
-func (ap *approvalPrompt) shortSummary(first string, cut bool, hidden, width int) string {
-	notes := []string{" · " + ap.expandKey() + " shows all"}
+func (ap *approvalPrompt) shortLine(first string, cut bool, hidden, width int) string {
+	note := " · " + ap.expandKey() + " shows all"
 	if hidden > 0 {
-		notes = []string{" · " + hiddenArgs(hidden) + notes[0], " · " + hiddenArgs(hidden) + " · " + ap.expandKey()}
-	}
-	note := notes[0]
-	if width-VisualWidth(note) < minShortText {
-		note = notes[len(notes)-1]
+		args := " · " + hiddenArgs(hidden)
+		note = args + note
+		if width-VisualWidth(note) < minShortText {
+			note = args + " · " + ap.expandKey()
+		}
 	}
 	line := TruncateText(first, max(width-VisualWidth(note)-1, 1))
 	if cut || line != first {

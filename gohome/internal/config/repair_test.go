@@ -63,7 +63,7 @@ func TestLoadGlobalObjectMergesProject(t *testing.T) {
 
 func TestReadWriteObjectRoundTrip(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "sub", "s.json")
-	if err := WriteObject(p, obj(t, `{"a": "x&y"}`)); err != nil {
+	if _, err := WriteObject(p, obj(t, `{"a": "x&y"}`)); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(p)
@@ -211,7 +211,7 @@ func TestWriteObjectKeepsModeAndLink(t *testing.T) {
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteObject(link, obj(t, `{"a": 1}`)); err != nil {
+	if _, err := WriteObject(link, obj(t, `{"a": 1}`)); err != nil {
 		t.Fatal(err)
 	}
 	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
@@ -229,7 +229,7 @@ func TestWriteObjectKeepsModeAndLink(t *testing.T) {
 		t.Errorf("temp file left: %v", entries)
 	}
 	n := filepath.Join(dir, "new", "s.json")
-	if err := WriteObject(n, obj(t, `{}`)); err != nil {
+	if _, err := WriteObject(n, obj(t, `{}`)); err != nil {
 		t.Fatal(err)
 	}
 	if fi, _ := os.Stat(n); fi.Mode().Perm() != 0o600 {

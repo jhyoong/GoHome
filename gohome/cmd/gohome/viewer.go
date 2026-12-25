@@ -142,7 +142,7 @@ func runViewer(a *app) (takeOver bool, code int) {
 	w := newRunWatch(a.home, a.cwd, a.viewerPath)
 	first, err := w.status()
 	if err != nil {
-		_, _ = fmt.Fprintf(errOut(), "gohome: cannot watch session %s: %v\n", w.id, err)
+		printErr("cannot watch session %s: %v", w.id, err)
 		return false, exitError
 	}
 	if first.TakeOver {
@@ -174,7 +174,7 @@ func runViewer(a *app) (takeOver bool, code int) {
 	case m.ViewerTakeOver():
 		return true, exitOK
 	case runErr != nil:
-		_, _ = fmt.Fprintf(errOut(), "gohome: %v\n", runErr)
+		printErr("%v", runErr)
 		return false, exitError
 	}
 	fmt.Println(w.quitMessage())

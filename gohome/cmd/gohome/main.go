@@ -52,6 +52,10 @@ func init() {
 
 func errOut() io.Writer { return headless.TerminalWriter(os.Stderr) }
 
+func printErr(format string, args ...any) {
+	_, _ = fmt.Fprintf(errOut(), "gohome: %s\n", fmt.Sprintf(format, args...))
+}
+
 func main() {
 	sudoPassword := takeSudoPasswordEnv()
 
@@ -62,13 +66,13 @@ func main() {
 	flag.Visit(func(f *flag.Flag) { set = append(set, f.Name) })
 	if *controlFlag {
 		if code, err := checkControl(runtime.GOOS, set); err != nil {
-			_, _ = fmt.Fprintf(errOut(), "gohome: %s\n", err)
+			printErr("%s", err)
 			os.Exit(code)
 		}
 	}
 	command, err := sessionCommand(set)
 	if err != nil {
-		_, _ = fmt.Fprintf(errOut(), "gohome: %s\n", err)
+		printErr("%s", err)
 		os.Exit(exitUsage)
 	}
 	if *showVersion {
@@ -76,24 +80,24 @@ func main() {
 		return
 	}
 	if err := checkArgs(flag.Args()); err != nil {
-		_, _ = fmt.Fprintf(errOut(), "gohome: %s\n", err)
+		printErr("%s", err)
 		flag.Usage()
 		os.Exit(exitUsage)
 	}
 	if *cwdFlag != "" {
 		if err := enterDir(*cwdFlag); err != nil {
-			_, _ = fmt.Fprintf(errOut(), "gohome: --cwd: %s\n", err)
+			printErr("--cwd: %s", err)
 			os.Exit(exitUsage)
 		}
 	}
 	userHome, err := os.UserHomeDir()
 	if err != nil {
-		_, _ = fmt.Fprintf(errOut(), "gohome: cannot determine home directory: %v\n", err)
+		printErr("cannot determine home directory: %v", err)
 		os.Exit(exitError)
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
-		_, _ = fmt.Fprintf(errOut(), "gohome: cannot determine working directory: %v\n", err)
+		printErr("cannot determine working directory: %v", err)
 		os.Exit(exitError)
 	}
 
@@ -111,12 +115,12 @@ func main() {
 
 	policy, err := checkFlags()
 	if err != nil {
-		_, _ = fmt.Fprintf(errOut(), "gohome: %s\n", err)
+		printErr("%s", err)
 		os.Exit(exitUsage)
 	}
 	imagePaths, err := checkImageFlags(images, *prompt)
 	if err != nil {
-		_, _ = fmt.Fprintf(errOut(), "gohome: %s\n", err)
+		printErr("%s", err)
 		os.Exit(exitUsage)
 	}
 
@@ -132,7 +136,7 @@ func main() {
 		headless:  *prompt != "" || *controlFlag,
 	})
 	if err != nil {
-		_, _ = fmt.Fprintf(errOut(), "gohome: %v\n", err)
+		printErr("%v", err)
 		os.Exit(exitError)
 	}
 
@@ -235,7 +239,7 @@ func loadMerged(userHome, cwd string) (config.Settings, error) {
 func printConfig(userHome, cwd string) int {
 	s, err := loadMerged(userHome, cwd)
 	if err != nil {
-		_, _ = fmt.Fprintf(errOut(), "gohome: %v\n", err)
+		printErr("%v", err)
 		return exitError
 	}
 	enc := json.NewEncoder(os.Stdout)
@@ -247,7 +251,7 @@ func printConfig(userHome, cwd string) int {
 func printSystemPrompt(userHome, cwd string) int {
 	s, err := loadMerged(userHome, cwd)
 	if err != nil {
-		_, _ = fmt.Fprintf(errOut(), "gohome: %v\n", err)
+		printErr("%v", err)
 		return exitError
 	}
 	_, view := systemPrompt(s, cwd, scanSkills(s, cwd, userHome))

@@ -189,10 +189,11 @@ func (s Settings) checkFields() error {
 	return nil
 }
 
+func (f Field) OnWire(w Wire) bool { return len(f.Wires) == 0 || slices.Contains(f.Wires, w) }
+
 func (s Settings) checkSet(fields []Field, obj map[string]json.RawMessage, model string, at []string) error {
 	for _, f := range fields {
-		otherWire := len(f.Wires) > 0 && !slices.Contains(f.Wires, s.ModelConfig[model].Wire)
-		if f.Check == nil || f.Kind == FieldModelRef || otherWire {
+		if f.Check == nil || f.Kind == FieldModelRef || !f.OnWire(s.ModelConfig[model].Wire) {
 			continue
 		}
 		v, ok := Lookup(obj, slices.Concat(at, f.Path))
@@ -426,9 +427,9 @@ func SettingsFields() []Field {
 		Field{Path: []string{"webSearch", "backend"}, Label: "webSearch.backend", Group: "WEB SEARCH", Kind: FieldChoice,
 			Choices: []string{"searxng"}, Default: "off", Restart: true},
 		Field{Path: []string{"webSearch", "baseURL"}, Label: "webSearch.baseURL", Group: "WEB SEARCH", Kind: FieldText,
-			Default: "none", Restart: true, Applies: webOn, ErrorNamesKey: true,
+			Default: "none", Restart: true, Applies: webOn,
 			Check: func(v json.RawMessage, _ Settings, _ string) error {
-				return WebSearchConfig{Backend: "searxng", BaseURL: asString(v)}.Validate()
+				return ValidateBaseURL(asString(v))
 			}},
 		Field{Path: []string{"webSearch", "maxResults"}, Label: "webSearch.maxResults", Group: "WEB SEARCH", Kind: FieldInt,
 			Default: "5", Restart: true, Check: minInt(0), Applies: webOn},

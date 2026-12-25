@@ -148,10 +148,8 @@ type Model struct {
 	winW         int
 	winH         int
 
-	fileSearch    *FileSearchPopup
-	fileSearching bool
-	stopSearch    context.CancelFunc
-	activeModal   Interactive
+	fileSearch  *FileSearchPopup
+	activeModal Interactive
 
 	homeDir string
 	cwd     string
@@ -268,7 +266,6 @@ func New(fe *Frontend, sessionID string) *Model {
 		editor:        NewEditor(80, 24),
 		spinner:       NewSpinner(),
 		fileSearch:    NewFileSearchPopup(),
-		stopSearch:    func() {},
 	}
 	m.chat = NewChat(&main.Timeline, 20)
 	return m
@@ -277,7 +274,7 @@ func New(fe *Frontend, sessionID string) *Model {
 func (m *Model) SetActiveModel(cfgName, modelName string, contextWindow int) {
 	m.modelMissing = false
 	m.configName = cfgName
-	m.modelName = showLine(modelName)
+	m.modelName = modelName
 	m.SetContextWindow(contextWindow)
 }
 
@@ -565,18 +562,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmd, m.startParkedRun())
 
 	case fileSearchDebounceMsg:
-		if m.fileSearching && msg.query == m.fileSearch.query {
-			m.stopSearch()
-			var ctx context.Context
-			ctx, m.stopSearch = context.WithCancel(context.Background())
-			return m, searchFilesCmd(ctx, msg.query)
-		}
-		return m, nil
+		return m, m.fileSearch.search(msg.query)
 
 	case FileSearchResultMsg:
-		if m.fileSearching {
-			m.fileSearch.SetResults(msg.Query, msg.Results)
-		}
+		m.fileSearch.SetResults(msg.Query, msg.Results)
 
 	case renderThrottleMsg:
 		m.throttleArmed = false

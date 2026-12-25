@@ -434,7 +434,7 @@ func TestChatRenderThinkingCollapsed(t *testing.T) {
 	}
 	entries[0].cachedLines = nil
 	lines = c.Render(80)
-	seq, _, _ := strings.Cut(tlTheme.Thinking.Render("x"), "x")
+	seq := openSeq(tlTheme.Thinking)
 	if seq == "" || !strings.Contains(lines[0], seq) {
 		t.Errorf("collapsed summary not in thinking style: %q", lines[0])
 	}
@@ -472,7 +472,7 @@ func TestChatRenderThinkingToggleInvalidatesCache(t *testing.T) {
 }
 
 func TestDiffLineMarker(t *testing.T) {
-	diff := generateEditDiff("a  - b\nold\nc  + d\n", "old", "new", showControls)
+	diff := generateEditDiff("a  - b\nold\nc  + d\n", "old", "new")
 	want := map[string]byte{
 		"1    a  - b": ' ',
 		"2  - old":    '-',

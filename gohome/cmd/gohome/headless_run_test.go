@@ -20,30 +20,9 @@ func (w *ptyWorld) headless(t *testing.T, stdout *os.File, stdin string, args ..
 	cmd := w.command(args...)
 	var stderr bytes.Buffer
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(stdin), stdout, &stderr
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("start: %v", err)
-	}
+	p := w.launch(t, cmd)
 	_ = stdout.Close()
-	p := &mainProc{w: w, cmd: cmd, done: make(chan struct{})}
-	go func() {
-		p.err = cmd.Wait()
-		close(p.done)
-	}()
-	t.Cleanup(func() {
-		_ = cmd.Process.Kill()
-		<-p.done
-	})
 	return p, &stderr
-}
-
-func (p *mainProc) waitEnd(t *testing.T) syscall.WaitStatus {
-	t.Helper()
-	select {
-	case <-p.done:
-	case <-time.After(ptyWait):
-		t.Fatal("the process did not end")
-	}
-	return p.cmd.ProcessState.Sys().(syscall.WaitStatus)
 }
 
 func pipe(t *testing.T) (r, w *os.File) {

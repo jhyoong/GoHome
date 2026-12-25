@@ -52,7 +52,8 @@ func newCallPreview(tool string, input json.RawMessage, dir string) *callPreview
 		}
 		in.Path = tools.ResolveIn(dir, in.Path)
 		p := &callPreview{short: "v shows the diff", controls: hasControls(in.OldString) || hasControls(in.NewString)}
-		diff, matches := editDiff(in.editDiffInput, promptText)
+		diff, matches := editDiff(in.editDiffInput)
+		diff, _ = promptText(diff)
 		if diff == "" {
 			p.empty = noMatchText
 			return p
@@ -105,7 +106,8 @@ func (p *callPreview) addWritten(content string) {
 	lines := strings.Split(strings.TrimSuffix(content, "\n"), "\n")
 	numWidth := len(fmt.Sprint(len(lines)))
 	for i, l := range lines {
-		p.addRow('+', fmt.Sprintf("%*d  + %s", numWidth, i+1, shownLine(l, promptText)))
+		l, _ = promptText(trimCR(l))
+		p.addRow('+', fmt.Sprintf("%*d  + %s", numWidth, i+1, l))
 	}
 }
 

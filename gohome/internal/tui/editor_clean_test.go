@@ -113,8 +113,8 @@ func TestPasteIntoListFilterIsOneLine(t *testing.T) {
 	} {
 		sl := NewSelectList(items, nil)
 		sl.HandlePaste(in)
-		if sl.query != want {
-			t.Errorf("paste %q: query = %q, want %q", in, sl.query, want)
+		if sl.query.buf != want {
+			t.Errorf("paste %q: query = %q, want %q", in, sl.query.buf, want)
 		}
 		if row := sl.Render(80)[0]; !strings.Contains(row, want) || strings.ContainsAny(row, "\n\r\t") {
 			t.Errorf("paste %q: row %q", in, row)
@@ -143,8 +143,8 @@ func TestListFilterCleansTypedText(t *testing.T) {
 	for _, text := range []string{"fix", " ", "\u200b", "\u202e", "\x00"} {
 		sl.HandleInput(tuitest.Text(text))
 	}
-	if want := `fix \u200b\u202e`; sl.query != want {
-		t.Errorf("query = %q, want %q", sl.query, want)
+	if want := `fix \u200b\u202e`; sl.query.buf != want {
+		t.Errorf("query = %q, want %q", sl.query.buf, want)
 	}
 }
 
@@ -155,7 +155,7 @@ func TestPasteKeepsTheSpaceBetweenPastes(t *testing.T) {
 		sl.HandlePaste(text)
 		in.add(text)
 	}
-	if sl.query != "fix the" || in.buf != "fix the" {
-		t.Errorf("filter %q, field %q, want %q", sl.query, in.buf, "fix the")
+	if sl.query.buf != "fix the" || in.buf != "fix the" {
+		t.Errorf("filter %q, field %q, want %q", sl.query.buf, in.buf, "fix the")
 	}
 }

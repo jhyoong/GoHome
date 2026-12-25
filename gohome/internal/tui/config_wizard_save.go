@@ -102,7 +102,7 @@ func (w *ConfigWizard) save() error {
 	if err := w.check(obj); err != nil {
 		return err
 	}
-	if err := config.WriteObject(w.opts.Path, obj); err != nil {
+	if _, err := config.WriteObject(w.opts.Path, obj); err != nil {
 		return err
 	}
 	if w.onSave != nil {

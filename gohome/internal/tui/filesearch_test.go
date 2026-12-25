@@ -127,7 +127,6 @@ func TestReplaceAtQuery_TrailingSpacePreventsRetrigger(t *testing.T) {
 func TestConfirmFileSearch_Tab(t *testing.T) {
 	m := New(nil, "")
 	m.editor.SetValue("@main")
-	m.fileSearching = true
 	m.fileSearch.query = "main"
 	m.fileSearch.results = []ScoredResult{
 		{Path: "cmd/main.go", Score: 0},
@@ -145,8 +144,8 @@ func TestConfirmFileSearch_Tab(t *testing.T) {
 	if got != want {
 		t.Errorf("after confirmFileSearch: got %q, want %q", got, want)
 	}
-	if m.fileSearching {
-		t.Error("fileSearching should be false after confirm")
+	if m.fileSearch.query != "" {
+		t.Error("the query should be empty after confirm")
 	}
 	if m.fileSearch.visible {
 		t.Error("popup should be hidden after confirm")
@@ -403,7 +402,6 @@ func TestWalkFiles_Cancelled(t *testing.T) {
 
 func TestFileSearchDebounce(t *testing.T) {
 	m := New(nil, "")
-	m.fileSearching = true
 	m.fileSearch.query = "mai"
 
 	_, cmd := m.Update(fileSearchDebounceMsg{query: "ma"})
@@ -415,7 +413,7 @@ func TestFileSearchDebounce(t *testing.T) {
 		t.Error("the current query must start a search")
 	}
 
-	m.fileSearching = false
+	m.fileSearch.Hide()
 	_, cmd = m.Update(fileSearchDebounceMsg{query: "mai"})
 	if cmd != nil {
 		t.Error("no search may start after file search closed")

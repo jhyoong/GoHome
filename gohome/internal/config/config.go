@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -206,15 +205,8 @@ func (w WebSearchConfig) Validate() error {
 	if w.Backend != "searxng" {
 		return fmt.Errorf("webSearch.backend must be \"searxng\", got %q", w.Backend)
 	}
-	u, err := url.Parse(w.BaseURL)
-	if err != nil {
-		return fmt.Errorf("webSearch.baseURL is invalid: %w", err)
-	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return fmt.Errorf("webSearch.baseURL must start with http:// or https://, got %q", w.BaseURL)
-	}
-	if u.Host == "" {
-		return fmt.Errorf("webSearch.baseURL has no host: %q", w.BaseURL)
+	if err := ValidateBaseURL(w.BaseURL); err != nil {
+		return fmt.Errorf("webSearch.baseURL: %w", err)
 	}
 	return nil
 }
@@ -225,12 +217,12 @@ func readLayer(path string) (layer, error) {
 	if path == "" {
 		return nil, nil
 	}
-	data, err := os.ReadFile(path)
+	data, err := ReadRaw(path)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil
-		}
 		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	if data == nil {
+		return nil, nil
 	}
 	return parseLayer(data, path)
 }

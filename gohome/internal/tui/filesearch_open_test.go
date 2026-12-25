@@ -31,8 +31,8 @@ func openPopup(t *testing.T, m *Model, text, query string) {
 
 func requireNoPopup(t *testing.T, m *Model) {
 	t.Helper()
-	if m.fileSearching || m.fileSearch.visible || m.fileSearch.query != "" {
-		t.Errorf("popup state left: searching %v, visible %v, query %q", m.fileSearching, m.fileSearch.visible, m.fileSearch.query)
+	if m.fileSearch.visible || m.fileSearch.query != "" {
+		t.Errorf("popup state left: visible %v, query %q", m.fileSearch.visible, m.fileSearch.query)
 	}
 }
 

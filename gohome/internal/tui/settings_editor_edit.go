@@ -17,7 +17,6 @@ type fieldEdit struct {
 	err    string
 	start  string
 	opened string
-	stored json.RawMessage
 }
 
 func (ed *fieldEdit) typed() bool {
@@ -61,7 +60,7 @@ func (e *SettingsEditor) handleEdit(msg tea.KeyPressMsg) {
 			return
 		}
 		if !ed.changed() && ed.start != ed.opened {
-			v = ed.stored
+			v, _ = e.effective(ed.field)
 		}
 		config.SetValue(e.objs[e.tab], ed.field.Path, v)
 		e.edit = nil
@@ -123,7 +122,6 @@ func (e *SettingsEditor) startEdit() {
 		e.edit.start = showLine(text)
 	}
 	e.edit.buf = e.edit.start
-	e.edit.stored, _ = e.effective(f)
 	if e.edit.buf != "" {
 		e.recheck()
 	}

@@ -106,8 +106,8 @@ func TestChat_EditDiffInGutter(t *testing.T) {
 }
 
 func TestRenderDiffLines_Tints(t *testing.T) {
-	del, _, _ := strings.Cut(tlTheme.DiffDel.Render("x"), "x")
-	out := renderDiffLines(generateEditDiff("x  - y\nold\n", "old", "new", showControls), 40)
+	del := openSeq(tlTheme.DiffDel)
+	out := renderDiffLines(generateEditDiff("x  - y\nold\n", "old", "new"), 40)
 	for _, l := range out {
 		p := StripAnsi(l)
 		if strings.Contains(p, "x  - y") && strings.Contains(l, del) {

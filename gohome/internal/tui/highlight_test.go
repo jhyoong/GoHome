@@ -3,12 +3,14 @@ package tui
 import (
 	"strings"
 	"testing"
+
+	"charm.land/lipgloss/v2"
 )
 
 const reverseSeq = "\x1b[7m"
 
-func bandSeq() string {
-	seq, _, _ := strings.Cut(tlTheme.SelectionBand.Render("x"), "x")
+func openSeq(st lipgloss.Style) string {
+	seq, _, _ := strings.Cut(st.Render("x"), "x")
 	return seq
 }
 
@@ -17,7 +19,7 @@ func TestMarkdown_InlineCodeUsesChip(t *testing.T) {
 	if strings.Contains(out, reverseSeq) {
 		t.Errorf("inline code uses reverse video: %q", out)
 	}
-	seq, _, _ := strings.Cut(tlTheme.InlineCode.Render("x"), "x")
+	seq := openSeq(tlTheme.InlineCode)
 	if seq == "" || !strings.Contains(out, seq+"Parse") {
 		t.Errorf("inline code not in InlineCode style: %q", out)
 	}
@@ -35,7 +37,7 @@ func TestSelectList_SelectedUsesBand(t *testing.T) {
 	if sel == "" {
 		t.Fatalf("no selected row with › marker: %q", lines)
 	}
-	if strings.Contains(sel, reverseSeq) || !strings.Contains(sel, bandSeq()) {
+	if strings.Contains(sel, reverseSeq) || !strings.Contains(sel, openSeq(tlTheme.SelectionBand)) {
 		t.Errorf("selected row not in selection band: %q", sel)
 	}
 	if w := VisualWidth(StripAnsi(sel)); w != 60 {
@@ -52,14 +54,14 @@ func TestFileSearch_SelectedUsesBand(t *testing.T) {
 			sel = l
 		}
 	}
-	if sel == "" || strings.Contains(sel, reverseSeq) || !strings.Contains(sel, bandSeq()) {
+	if sel == "" || strings.Contains(sel, reverseSeq) || !strings.Contains(sel, openSeq(tlTheme.SelectionBand)) {
 		t.Errorf("selected file row = %q", sel)
 	}
 }
 
 func TestSessionStrip_FocusedChipUsesBand(t *testing.T) {
 	out := chipFocused().Render("main done")
-	if strings.Contains(out, reverseSeq) || !strings.Contains(out, bandSeq()) {
+	if strings.Contains(out, reverseSeq) || !strings.Contains(out, openSeq(tlTheme.SelectionBand)) {
 		t.Errorf("focused chip = %q", out)
 	}
 }

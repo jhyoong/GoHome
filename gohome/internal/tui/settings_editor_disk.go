@@ -3,6 +3,7 @@ package tui
 import (
 	"bytes"
 	"fmt"
+	"strings"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
@@ -16,7 +17,7 @@ func ReadConfigFiles(globalPath, projectPath string) ConfigFiles {
 
 const reloadHint = "r reloads both files and drops your changes."
 
-var fileNames = [2]string{"global", "project"}
+var fileNames = [2]string{"Global", "Project"}
 
 func (e *SettingsEditor) checkDisk() string {
 	for tab, path := range e.paths {
@@ -25,10 +26,10 @@ func (e *SettingsEditor) checkDisk() string {
 			continue
 		}
 		if err != nil {
-			return fmt.Sprintf("Nothing was saved: the %s file cannot be read. %s (%v)", fileNames[tab], reloadHint, err)
+			return fmt.Sprintf("Nothing was saved: the %s file cannot be read. %s (%v)", strings.ToLower(fileNames[tab]), reloadHint, err)
 		}
 		if (data == nil) != (e.data[tab] == nil) || !bytes.Equal(data, e.data[tab]) {
-			return fmt.Sprintf("Nothing was saved: the %s file changed on disk. %s (%s)", fileNames[tab], reloadHint, path)
+			return fmt.Sprintf("Nothing was saved: the %s file changed on disk. %s (%s)", strings.ToLower(fileNames[tab]), reloadHint, path)
 		}
 	}
 	return ""

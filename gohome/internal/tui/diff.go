@@ -10,8 +10,6 @@ import (
 
 const diffContextLines = 2
 
-type showFunc func(string) (out string, found bool)
-
 type editDiffInput struct {
 	Path      string `json:"path"`
 	OldString string `json:"old_string"`
@@ -23,28 +21,26 @@ func buildDiffPreview(inputJSON string) string {
 	if err := json.Unmarshal([]byte(inputJSON), &inp); err != nil {
 		return ""
 	}
-	diff, _ := editDiff(inp, showControls)
+	diff, _ := editDiff(inp)
+	diff, _ = showControls(diff)
 	return diff
 }
 
-func editDiff(inp editDiffInput, show showFunc) (diff string, matches int) {
+func editDiff(inp editDiffInput) (diff string, matches int) {
 	if inp.Path == "" || inp.OldString == "" {
 		return "", 0
 	}
 	data, err := tools.ReadForEdit(inp.Path)
 	if err != nil {
-		return generateEditDiff(inp.OldString, inp.OldString, inp.NewString, show), 0
+		return generateEditDiff(inp.OldString, inp.OldString, inp.NewString), 0
 	}
 	oldStr, newStr, matches := tools.MatchEdit(string(data), inp.OldString, inp.NewString)
-	return generateEditDiff(string(data), oldStr, newStr, show), matches
+	return generateEditDiff(string(data), oldStr, newStr), matches
 }
 
-func shownLine(l string, show showFunc) string {
-	l, _ = show(strings.TrimSuffix(l, "\r"))
-	return l
-}
+func trimCR(l string) string { return strings.TrimSuffix(l, "\r") }
 
-func generateEditDiff(fileContent, oldStr, newStr string, show showFunc) string {
+func generateEditDiff(fileContent, oldStr, newStr string) string {
 	idx := strings.Index(fileContent, oldStr)
 	if idx < 0 {
 		return ""
@@ -65,20 +61,20 @@ func generateEditDiff(fileContent, oldStr, newStr string, show showFunc) string 
 	var sb strings.Builder
 
 	for i := ctxStart; i < startLine; i++ {
-		fmt.Fprintf(&sb, "%*d    %s\n", numWidth, i+1, shownLine(fileLines[i], show))
+		fmt.Fprintf(&sb, "%*d    %s\n", numWidth, i+1, trimCR(fileLines[i]))
 	}
 
 	for j, l := range oldLines {
-		fmt.Fprintf(&sb, "%*d  - %s\n", numWidth, startLine+j+1, shownLine(l, show))
+		fmt.Fprintf(&sb, "%*d  - %s\n", numWidth, startLine+j+1, trimCR(l))
 	}
 
 	for j, l := range newLines {
-		fmt.Fprintf(&sb, "%*d  + %s\n", numWidth, startLine+j+1, shownLine(l, show))
+		fmt.Fprintf(&sb, "%*d  + %s\n", numWidth, startLine+j+1, trimCR(l))
 	}
 
 	afterLine := startLine + len(oldLines)
 	for i := afterLine; i < ctxEnd; i++ {
-		fmt.Fprintf(&sb, "%*d    %s\n", numWidth, i+1, shownLine(fileLines[i], show))
+		fmt.Fprintf(&sb, "%*d    %s\n", numWidth, i+1, trimCR(fileLines[i]))
 	}
 
 	return strings.TrimRight(sb.String(), "\n")

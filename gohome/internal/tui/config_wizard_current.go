@@ -158,7 +158,7 @@ func (w *ConfigWizard) keepFor(s wizardStep) (display string, apply func(), ok b
 		}
 	case wizardStepWebSearch, wizardStepWebSearchURL:
 		u, ok := rawString(rawObject(c.obj, "webSearch"), "baseURL")
-		if !ok || (config.WebSearchConfig{Backend: "searxng", BaseURL: u}).Validate() != nil {
+		if !ok || config.ValidateBaseURL(u) != nil {
 			break
 		}
 		if s == wizardStepWebSearch {

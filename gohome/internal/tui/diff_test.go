@@ -47,7 +47,7 @@ func TestGenerateEditDiff(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			diff := generateEditDiff(tt.content, tt.oldStr, tt.newStr, showControls)
+			diff := generateEditDiff(tt.content, tt.oldStr, tt.newStr)
 			if tt.wantEmpty {
 				if diff != "" {
 					t.Errorf("expected empty diff, got:\n%s", diff)

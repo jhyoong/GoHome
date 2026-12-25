@@ -13,10 +13,7 @@ import (
 
 const imagesRejectedNotice = "The server rejected the request with images. Images in this session are now sent as text. Switch to a vision model to send images."
 
-const (
-	emptyReplyText   = common.EmptyReplyText
-	emptyReplyNotice = "The model sent an empty reply."
-)
+const emptyReplyNotice = "The model sent an empty reply."
 
 func (a *Agent) emitTurnError(sessionID string, err error) {
 	a.emit(sessionID, Event{
@@ -190,7 +187,7 @@ done:
 
 	a.lastReply = replyText(blocks)
 	if len(blocks) == 0 {
-		blocks = []common.Block{{Kind: common.BlockText, Text: emptyReplyText}}
+		blocks = []common.Block{{Kind: common.BlockText, Text: common.EmptyReplyText}}
 	}
 	sess.History = append(sess.History, common.Message{
 		Role:       common.RoleAssistant,

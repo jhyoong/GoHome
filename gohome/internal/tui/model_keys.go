@@ -84,7 +84,7 @@ func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
 func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 	if key == "esc" && m.fileSearchOpen() {
-		m.closeFileSearch()
+		m.fileSearch.Hide()
 		return m, nil
 	}
 	if key == "esc" && m.runActive() && m.pullBackUnsent() {
@@ -143,7 +143,7 @@ func (m *Model) timelineHasKeys() bool {
 }
 
 func (m *Model) fileSearchOpen() bool {
-	return m.fileSearching && m.fileSearch.visible && !m.editorHidden()
+	return m.fileSearch.visible && !m.editorHidden()
 }
 
 func (m *Model) handleReadOnlyKey(msg tea.KeyPressMsg) {
@@ -316,20 +316,10 @@ func (m *Model) updateFileSearch(before string) tea.Cmd {
 		return nil
 	}
 	if old, _ := atQuery(before); ok && m.editor.typed && q != old {
-		m.fileSearching = true
-		m.fileSearch.query = q
-		m.fileSearch.selected = 0
-		m.fileSearch.offset = 0
-		return debounceFileSearch(q)
+		return m.fileSearch.open(q)
 	}
-	m.closeFileSearch()
-	return nil
-}
-
-func (m *Model) closeFileSearch() {
-	m.stopSearch()
-	m.fileSearching = false
 	m.fileSearch.Hide()
+	return nil
 }
 
 func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
@@ -380,7 +370,7 @@ func (m *Model) confirmFileSearch() bool {
 		return true
 	}
 	m.replaceAtQuery(path)
-	m.closeFileSearch()
+	m.fileSearch.Hide()
 	return true
 }
 

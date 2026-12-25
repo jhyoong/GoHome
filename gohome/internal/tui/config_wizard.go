@@ -389,7 +389,7 @@ func (w *ConfigWizard) buildStep() {
 
 	case wizardStepWebSearchURL:
 		w.textOnly("Enter the SearXNG base URL (e.g. http://localhost:8080):", func(v string) error {
-			if err := (config.WebSearchConfig{Backend: "searxng", BaseURL: v}).Validate(); err != nil {
+			if err := config.ValidateBaseURL(v); err != nil {
 				return err
 			}
 			w.webSearchURL = v
@@ -579,7 +579,8 @@ func (w *ConfigWizard) scaffoldDenylist() error {
 	if obj["shell"], err = config.MarshalNoEscape(shell); err != nil {
 		return err
 	}
-	return config.WriteObject(path, obj)
+	_, err = config.WriteObject(path, obj)
+	return err
 }
 
 func (w *ConfigWizard) Render(width int) []string {
@@ -616,11 +617,7 @@ func (w *ConfigWizard) Render(width int) []string {
 
 	over := len(title) + len(banner) + len(gap) + len(prompt) + len(errs) + len(choices) - w.maxH
 	shrink := func(lines *[]string, keep int, cut func([]string, int, int) []string) {
-		if n := len(*lines); over > 0 && n > keep {
-			keep = max(n-over, keep)
-			over -= n - keep
-			*lines = cut(*lines, keep, width)
-		}
+		over -= shrinkPart(lines, keep, over, width, cut)
 	}
 	if w.step == wizardStepConfirm {
 		minChoices = len(w.selectList.filtered)

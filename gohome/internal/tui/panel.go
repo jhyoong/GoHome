@@ -170,12 +170,14 @@ func (s *panelSection) height() int {
 	return len(s.lines)
 }
 
-func (s *panelSection) view() []string {
+func (s *panelSection) rows(from, to int) []string {
 	if s.draw != nil {
-		return s.draw(0, s.count)
+		return s.draw(from, to)
 	}
-	return s.lines
+	return s.lines[from:to]
 }
+
+func (s *panelSection) view() []string { return s.rows(0, s.height()) }
 
 func (s *panelSection) fit(room int) {
 	if s.scroll != nil && (room >= minPanelWindow || s.short == nil) {
@@ -203,11 +205,7 @@ func (s *panelSection) window(win int) {
 	if s.hint != "" {
 		pos += " · " + s.hint
 	}
-	if s.draw != nil {
-		s.lines, s.draw = s.draw(sc.pos, sc.pos+win), nil
-	} else {
-		s.lines = slices.Clone(s.lines[sc.pos : sc.pos+win])
-	}
+	s.lines, s.draw = slices.Clone(s.rows(sc.pos, sc.pos+win)), nil
 	s.lines = append(s.lines, tlTheme.Hint.Render(panelIndent+pos))
 }
 
@@ -271,19 +269,13 @@ func fitKeys(keys []panelKey, width int) string {
 
 func stackSections(a, b panelSection) panelSection {
 	n := a.height()
-	rows := func(s panelSection, from, to int) []string {
-		if s.draw != nil {
-			return s.draw(from, to)
-		}
-		return s.lines[from:to]
-	}
 	return panelSection{count: n + b.height(), draw: func(from, to int) []string {
 		var out []string
 		if from < n {
-			out = append(out, rows(a, from, min(to, n))...)
+			out = append(out, a.rows(from, min(to, n))...)
 		}
 		if to > n {
-			out = append(out, rows(b, max(from, n)-n, to-n)...)
+			out = append(out, b.rows(max(from, n)-n, to-n)...)
 		}
 		return out
 	}}

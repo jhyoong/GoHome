@@ -46,10 +46,9 @@ func (m *Model) statusBar() string {
 		return ""
 	}
 
-	configName := showLine(m.configName)
-	modelDisplay := cmp.Or(configName, m.modelName, "?")
-	if m.modelName != "" && configName != "" && m.modelName != configName {
-		modelDisplay = configName + " (" + m.modelName + ")"
+	modelDisplay := cmp.Or(m.configName, m.modelName, "?")
+	if m.modelName != "" && m.configName != "" && m.modelName != m.configName {
+		modelDisplay = m.configName + " (" + m.modelName + ")"
 	}
 
 	used := sv.Usage.Total()
@@ -106,7 +105,7 @@ func (m *Model) statusBar() string {
 	if m.winW <= 0 {
 		avail = math.MaxInt
 	}
-	line := fitStatusLeft(showLine(project), showLine(cwdDisplay), modelDisplay, tokens+tags, avail)
+	line := fitStatusLeft(showLine(project), showLine(cwdDisplay), showLine(modelDisplay), tokens+tags, avail)
 
 	if right != "" {
 		gap := max(m.winW-VisualWidth(line)-rightW, 1)

@@ -75,11 +75,7 @@ func (e *SettingsEditor) Render(width int) []string {
 		lines *[]string
 		keep  int
 	}{{&legend, 0}, {&keys, 1}, {&head, 1}, {&rule, 0}, {&head, 0}, {&keys, 0}, {&prompt, 0}} {
-		if n := len(*part.lines); over > 0 && n > part.keep {
-			keep := max(n-over, part.keep)
-			over -= n - keep
-			*part.lines = cutLines(*part.lines, keep, width)
-		}
+		over -= shrinkPart(part.lines, part.keep, over, width, cutLines)
 	}
 	e.viewH = max(e.maxH-len(head)-len(rule)-len(prompt)-len(keys)-len(legend), 1)
 	if e.screen == screenSave {
@@ -114,7 +110,7 @@ func (e *SettingsEditor) scrollTo(line, n int) {
 
 func (e *SettingsEditor) renderHeader(width int) []string {
 	tabs := ""
-	for i, name := range []string{"Global", "Project"} {
+	for i, name := range fileNames {
 		if e.dirty(i) {
 			name += " ●"
 		}
@@ -129,7 +125,7 @@ func (e *SettingsEditor) renderHeader(width int) []string {
 		left = "Configuration › Save changes"
 	}
 	if e.screen == screenModel {
-		left = "Configuration › " + []string{"Global", "Project"}[e.tab] + " › Models › " + showLine(e.model) + "  "
+		left = "Configuration › " + fileNames[e.tab] + " › Models › " + showLine(e.model) + "  "
 	}
 	if path := showLine(e.paths[e.tab]); path != "" && e.screen != screenSave {
 		room := width - lipgloss.Width(left) - 2
@@ -352,6 +348,16 @@ func padCell(s string, w int) string { return padStyled(showLine(s), w) }
 
 func padStyled(s string, w int) string {
 	return pad(ansi.Truncate(s, w, "…"), w)
+}
+
+func shrinkPart(lines *[]string, keep, over, width int, cut func([]string, int, int) []string) (dropped int) {
+	n := len(*lines)
+	if over <= 0 || n <= keep {
+		return 0
+	}
+	keep = max(n-over, keep)
+	*lines = cut(*lines, keep, width)
+	return n - keep
 }
 
 func cutLines(lines []string, room, width int) []string {

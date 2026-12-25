@@ -32,7 +32,7 @@ func (o *TokensOverlay) Render(width int) []string {
 	if total > 0 {
 		pct = min(int(float64(used)/float64(total)*100), 100)
 	}
-	modelName := cmp.Or(o.modelName, "?")
+	modelName := showLine(cmp.Or(o.modelName, "?"))
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Token usage -- %s -- %s\n", o.sv.ID, modelName)
 	fmt.Fprintf(&sb, "  Input tokens    %d\n", u.InputTokens)

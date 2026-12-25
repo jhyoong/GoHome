@@ -62,7 +62,7 @@ func (e *SettingsEditor) modelRows() []settingsRow {
 	var rows []settingsRow
 	group := ""
 	for _, f := range config.ModelFields() {
-		if f.Wires != nil && !slices.Contains(f.Wires, wire) {
+		if !f.OnWire(wire) {
 			continue
 		}
 		if f.Group != group {
@@ -181,7 +181,7 @@ func (e *SettingsEditor) afterChange(f config.Field) {
 		return
 	}
 	for _, mf := range config.ModelFields() {
-		if mf.Wires == nil || slices.Contains(mf.Wires, wire) {
+		if mf.OnWire(wire) {
 			continue
 		}
 		path := e.modelPath(mf.Path...)

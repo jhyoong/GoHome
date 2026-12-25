@@ -490,7 +490,7 @@ func TestLoad_ChecksEveryField(t *testing.T) {
 		{"shell timeout", `{"shellTimeoutMs": -5}`, ``, "shellTimeoutMs: must be 1 or more"},
 		{"max shell timeout", `{"maxShellTimeoutMs": -5}`, ``, "maxShellTimeoutMs: must be 1 or more"},
 		{"web results", `{"webSearch": {"backend": "searxng", "baseURL": "http://s", "maxResults": -1}}`, ``, "webSearch.maxResults: must be 0 or more"},
-		{"web URL", `{"webSearch": {"backend": "searxng", "baseURL": "s:8888"}}`, ``, "webSearch.baseURL must start with http:// or https://"},
+		{"web URL", `{"webSearch": {"backend": "searxng", "baseURL": "s:8888"}}`, ``, "webSearch.baseURL: must be an http:// or https:// URL with a host"},
 		{"model maxTokens", modelWith("openai", `, "maxTokens": -1`), ``, `model config "m": maxTokens: must be 0 or more`},
 		{"model baseURL", `{"modelConfig": {"m": {"wire": "openai", "baseURL": "localhost:80", "modelName": "m", "contextWindow": 1000}}}`, ``,
 			`model config "m": baseURL: must be an http:// or https:// URL with a host`},

@@ -45,7 +45,7 @@ func TestSetTheme_ReachesDrawnEntries(t *testing.T) {
 	m := New(nil, "main")
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	m.SetTheme(config.ThemeConfig{InlineCodeHighlights: "#112233"})
-	oldSeq := codeSeq()
+	oldSeq := openSeq(tlTheme.InlineCode)
 
 	text := "Run `first` now.\n\nThen run `second` too.\n\nThe last `part` is"
 	reply := TimelineEntry{Kind: KindAssistant, Text: text}
@@ -79,8 +79,8 @@ func TestSetTheme_ReachesDrawnEntries(t *testing.T) {
 	m.SetTheme(config.ThemeConfig{InlineCodeHighlights: "#445566"})
 	for id, want := range map[string]int{"main": 6, "main-sub-1": 3} {
 		out := draw(id)
-		if strings.Contains(out, oldSeq) || strings.Count(out, codeSeq()) != want {
-			t.Errorf("%s keeps the old theme: %d old, %d new code spans", id, strings.Count(out, oldSeq), strings.Count(out, codeSeq()))
+		if strings.Contains(out, oldSeq) || strings.Count(out, openSeq(tlTheme.InlineCode)) != want {
+			t.Errorf("%s keeps the old theme: %d old, %d new code spans", id, strings.Count(out, oldSeq), strings.Count(out, openSeq(tlTheme.InlineCode)))
 		}
 	}
 
@@ -89,9 +89,4 @@ func TestSetTheme_ReachesDrawnEntries(t *testing.T) {
 	if &main.Timeline[0].cachedLines[0] != first {
 		t.Error("an entry is drawn again without a theme change")
 	}
-}
-
-func codeSeq() string {
-	seq, _, _ := strings.Cut(tlTheme.InlineCode.Render("x"), "x")
-	return seq
 }

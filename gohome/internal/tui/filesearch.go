@@ -38,10 +38,28 @@ type FileSearchPopup struct {
 	selected int
 	offset   int
 	visible  bool
+	stop     context.CancelFunc
 }
 
 func NewFileSearchPopup() *FileSearchPopup {
-	return &FileSearchPopup{}
+	return &FileSearchPopup{stop: func() {}}
+}
+
+func (p *FileSearchPopup) open(query string) tea.Cmd {
+	p.query = query
+	p.selected = 0
+	p.offset = 0
+	return debounceFileSearch(query)
+}
+
+func (p *FileSearchPopup) search(query string) tea.Cmd {
+	if query != p.query {
+		return nil
+	}
+	p.stop()
+	var ctx context.Context
+	ctx, p.stop = context.WithCancel(context.Background())
+	return searchFilesCmd(ctx, query)
 }
 
 func (p *FileSearchPopup) MoveDown() {
@@ -90,6 +108,7 @@ func (p *FileSearchPopup) SetResults(query string, results []ScoredResult) {
 }
 
 func (p *FileSearchPopup) Hide() {
+	p.stop()
 	p.visible = false
 	p.results = nil
 	p.selected = 0

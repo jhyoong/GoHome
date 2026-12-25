@@ -327,7 +327,7 @@ type mainProc struct {
 }
 
 type ptyProc struct {
-	mainProc
+	*mainProc
 	tty *ptyMaster
 }
 
@@ -359,16 +359,12 @@ func (w *ptyWorld) failWithoutTerminal(t *testing.T, args ...string) (stdout, st
 	return out.String(), errOut.String()
 }
 
-func (w *ptyWorld) start(t *testing.T, args ...string) *ptyProc {
+func (w *ptyWorld) launch(t *testing.T, cmd *exec.Cmd) *mainProc {
 	t.Helper()
-	tty := openPTY(t)
-	cmd := w.command(args...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = tty.slave, tty.slave, tty.slave
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start: %v", err)
 	}
-	p := &ptyProc{mainProc: mainProc{w: w, cmd: cmd, done: make(chan struct{})}, tty: tty}
+	p := &mainProc{w: w, cmd: cmd, done: make(chan struct{})}
 	go func() {
 		p.err = cmd.Wait()
 		close(p.done)
@@ -376,11 +372,23 @@ func (w *ptyWorld) start(t *testing.T, args ...string) *ptyProc {
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill()
 		<-p.done
+	})
+	return p
+}
+
+func (w *ptyWorld) start(t *testing.T, args ...string) *ptyProc {
+	t.Helper()
+	tty := openPTY(t)
+	cmd := w.command(args...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = tty.slave, tty.slave, tty.slave
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
+	t.Cleanup(func() {
 		if t.Failed() {
 			t.Logf("terminal of %v:\n%s", args, tty.text())
 			w.printLog(t)
 		}
 	})
+	p := &ptyProc{mainProc: w.launch(t, cmd), tty: tty}
 	p.waitUntil(t, "the TUI", func() bool { return strings.Contains(tty.raw(), "\x1b[?1049h") })
 	return p
 }
@@ -416,13 +424,19 @@ func (p *mainProc) waitRequests(t *testing.T, n int) {
 	p.waitUntil(t, fmt.Sprintf("model request %d", n), func() bool { return len(p.w.model.requests()) >= n })
 }
 
-func (p *ptyProc) waitExit(t *testing.T) {
+func (p *mainProc) waitEnd(t *testing.T) syscall.WaitStatus {
 	t.Helper()
 	select {
 	case <-p.done:
 	case <-time.After(ptyWait):
 		t.Fatal("the process did not end")
 	}
+	return p.cmd.ProcessState.Sys().(syscall.WaitStatus)
+}
+
+func (p *ptyProc) waitExit(t *testing.T) {
+	t.Helper()
+	p.waitEnd(t)
 	p.tty.drain()
 	if p.err != nil {
 		t.Errorf("process ended with %v, want exit code 0", p.err)

@@ -21,12 +21,11 @@ func startRun(t *testing.T) *Model {
 
 func TestEscClosesFilePopupWithoutCancel(t *testing.T) {
 	m := startRun(t)
-	m.fileSearching = true
 	m.fileSearch.visible = true
 
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEsc})
 
-	if m.fileSearch.visible || m.fileSearching {
+	if m.fileSearch.visible {
 		t.Error("popup still open after Esc")
 	}
 	if m.run != runRunning {

@@ -328,10 +328,10 @@ func summarySection(ap *approvalPrompt, width int) panelSection {
 
 func (ap *approvalPrompt) shortCall(wrapped []string, width int) string {
 	if len(wrapped) > 0 {
-		return ap.shortSummary(wrapped[0], len(wrapped) > 1, len(ap.args), width)
+		return ap.shortLine(wrapped[0], len(wrapped) > 1, len(ap.args), width)
 	}
 	first, cut := ap.args[0].brief(width)
-	return ap.shortSummary(first, cut, len(ap.args)-1, width)
+	return ap.shortLine(first, cut, len(ap.args)-1, width)
 }
 
 func (ap *approvalPrompt) wrapArg(width int) []string {

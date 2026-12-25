@@ -557,7 +557,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   t_limit[&quot;Stopped at the output token limit, at a full context window, by a refusal, by a content filter, or for a reason gohome does not know: notice&lt;br/&gt;&lt;small&gt;internal/llm/common.StopNotice&lt;/small&gt;&quot;]
   click t_limit &quot;#screen-t_limit&quot;
   class t_limit hasScreen
-  t_empty[&quot;No tool call, and no text or only white space: a notice says so, unless the stop reason has its own. With no content at all, not even thinking, '#91;Empty reply#93;' is saved, so the next message is not joined to the unanswered one. The wire adapters send blank text and thinking-only replies as '#91;Empty reply#93;' too&lt;br/&gt;&lt;small&gt;internal/agent.emptyReplyText&lt;/small&gt;&quot;]
+  t_empty[&quot;No tool call, and no text or only white space: a notice says so, unless the stop reason has its own. With no content at all, not even thinking, '#91;Empty reply#93;' is saved, so the next message is not joined to the unanswered one. The wire adapters send blank text and thinking-only replies as '#91;Empty reply#93;' too&lt;br/&gt;&lt;small&gt;internal/llm/common.EmptyReplyText&lt;/small&gt;&quot;]
   click t_empty &quot;#screen-t_empty&quot;
   class t_empty hasScreen
   r_turn_err[&quot;Turn failed: add a '#91;Run failed#93;' reply so history stays valid&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.markRunFailed&lt;/small&gt;&quot;]
@@ -2306,7 +2306,7 @@ Switched to session: 20261203-101500-e5f6
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-t_empty"><h2>No tool call, and no text or only white space: a notice says so, unless the stop reason has its own. With no content at all, not even thinking, '[Empty reply]' is saved, so the next message is not joined to the unanswered one. The wire adapters send blank text and thinking-only replies as '[Empty reply]' too</h2>
-<p>Agent loop · <code>internal/agent.emptyReplyText</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
+<p>Agent loop · <code>internal/llm/common.EmptyReplyText</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#d7af5f">!</span> <span style="color:#d7af5f">The model sent an empty reply.</span>

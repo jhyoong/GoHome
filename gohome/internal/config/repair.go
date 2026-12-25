@@ -49,16 +49,16 @@ func parseObject(path string, data []byte) (map[string]json.RawMessage, error) {
 	return obj, nil
 }
 
-func WriteObject(path string, obj map[string]json.RawMessage) error {
+func WriteObject(path string, obj map[string]json.RawMessage) (written []byte, err error) {
 	data, err := MarshalNoEscape(obj)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
+		return nil, err
 	}
 	mode := os.FileMode(0o600)
 	if info, err := os.Stat(path); err == nil {
@@ -66,7 +66,7 @@ func WriteObject(path string, obj map[string]json.RawMessage) error {
 	}
 	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	tmp := f.Name()
 	_, err = f.Write(data)
@@ -84,8 +84,9 @@ func WriteObject(path string, obj map[string]json.RawMessage) error {
 	}
 	if err != nil {
 		_ = os.Remove(tmp)
+		return nil, err
 	}
-	return err
+	return data, nil
 }
 
 func MarshalNoEscape(v any) ([]byte, error) {

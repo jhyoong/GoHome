@@ -78,27 +78,24 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 				steerText = a.drainSteer()
 			}
 
-			var skip tools.Result
+			var res tools.Result
 			switch {
 			case ctx.Err() != nil:
-				skip = skippedResult(common.SkipCancelled, cancelSkipMsg)
+				res = skippedResult(common.SkipCancelled, cancelSkipMsg)
 			case firstDenied != nil:
-				skip = skippedResult(common.SkipAfterDenied, denySkipMsg)
+				res = skippedResult(common.SkipAfterDenied, denySkipMsg)
 			case steerText != "":
-				skip = skippedResult(common.SkipSteered, steerSkipMsg)
+				res = skippedResult(common.SkipSteered, steerSkipMsg)
 			case block.InvalidInput:
-				skip = errorResult(invalidToolInputMsg)
+				res = errorResult(invalidToolInputMsg)
 			default:
 				if err := a.Tools.CheckKeys(block.ToolName, json.RawMessage(block.InputJSON)); err != nil {
-					skip = errorResult(fmt.Sprintf(wrongKeyMsg, err))
+					res = errorResult(fmt.Sprintf(wrongKeyMsg, err))
 				}
 			}
 
-			var res tools.Result
 			var elapsed time.Duration
-			if skip.Content != "" {
-				res = skip
-			} else {
+			if res.Content == "" {
 				var err error
 				if resume != nil && i == first && resume.ChildID != "" {
 					res, elapsed, err = a.dispatchParkedChild(tctx, sess, block, resume.ChildID)

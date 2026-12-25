@@ -17,8 +17,11 @@ func sanitizeText(s string) string {
 var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
 func cleanInput(before, s string) string {
-	s, _ = showRunes(lineBreaks.Replace(s), func(_, r, _ rune) bool { return tools.IsBidiControl(r) && !directionMark(r) })
-	return showInvisible(before, s)
+	prev, _ := utf8.DecodeLastRuneInString(before)
+	s, _ = showRunes(prev, lineBreaks.Replace(s), func(prev, r, _ rune) bool {
+		return invisible(r) && !directionMark(r) && !joins(prev, r)
+	})
+	return s
 }
 
 func cleanInputLine(before, s string) string {
@@ -37,24 +40,6 @@ func onlyVisible(s string) string {
 	}, sanitizeText(s))
 }
 
-func showInvisible(before, s string) string {
-	var b strings.Builder
-	b.Grow(len(s))
-	prev, _ := utf8.DecodeLastRuneInString(before)
-	for _, r := range s {
-		switch {
-		case !invisible(r) || directionMark(r) || joins(prev, r):
-			b.WriteRune(r)
-			prev = r
-			continue
-		default:
-			writeCode(&b, r)
-		}
-		prev = 'x'
-	}
-	return b.String()
-}
-
 func invisible(r rune) bool {
 	return unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Variation_Selector,
 		unicode.Other_Default_Ignorable_Code_Point) && !unicode.Is(unicode.Prepended_Concatenation_Mark, r)
@@ -69,14 +54,14 @@ func joins(prev, r rune) bool {
 	return unicode.Is(unicode.Variation_Selector, r) && (visible || strings.ContainsRune("0123456789#*", prev))
 }
 
-func showControls(s string) (out string, found bool) { return showRunes(s, hidden) }
+func showControls(s string) (out string, found bool) { return showRunes(0, s, hidden) }
 
 func hidden(prev, r, next rune) bool {
 	return tools.IsBidiControl(r) || (invisible(r) && !joinsBoth(prev, r, next))
 }
 
 func promptText(s string) (out string, found bool) {
-	return showRunes(s, func(prev, r, next rune) bool { return hidden(prev, r, next) || oddSpace(prev, r, next) })
+	return showRunes(0, s, func(prev, r, next rune) bool { return hidden(prev, r, next) || oddSpace(prev, r, next) })
 }
 
 const blanks = "\u2800\ufffc\U0001d159\U00013441\U00013442\U00016fe4"
@@ -141,10 +126,9 @@ func writeCode(b *strings.Builder, r rune) {
 	fmt.Fprintf(b, "\\u%04x", r)
 }
 
-func showRunes(s string, show func(prev, r, next rune) bool) (out string, found bool) {
+func showRunes(prev rune, s string, show func(prev, r, next rune) bool) (out string, found bool) {
 	var b strings.Builder
 	b.Grow(len(s))
-	var prev rune
 	for i := 0; i < len(s); {
 		r, size := utf8.DecodeRuneInString(s[i:])
 		switch {
@@ -156,6 +140,7 @@ func showRunes(s string, show func(prev, r, next rune) bool) (out string, found 
 		case r < 0x20 || (r >= 0x7f && r <= 0x9f):
 			fmt.Fprintf(&b, "\\x%02x", r)
 			found = true
+			r = 'x'
 		case r >= 0x80 && show(prev, r, nextRune(s[i+size:])):
 			writeCode(&b, r)
 			found = true
