@@ -31,7 +31,6 @@ func (e *SettingsEditor) openSave() {
 	e.saveButton = saveButtonSave
 	e.saveErr = ""
 	e.stale = false
-	e.notes = nil
 	e.saveScroll = scrollState{}
 }
 
@@ -98,7 +97,6 @@ func (e *SettingsEditor) save() tea.Cmd {
 		e.orig[tab] = config.CloneObject(e.pending(tab))
 		e.data[tab], _ = config.MarshalNoEscape(e.pending(tab))
 		e.removed[tab] = nil
-		e.renamed[tab] = nil
 	}
 	e.screen = screenMain
 	cmd := e.saved()
@@ -119,7 +117,6 @@ func (e *SettingsEditor) discard() {
 			e.objs[tab] = config.CloneObject(e.orig[tab])
 		}
 		e.removed[tab] = nil
-		e.renamed[tab] = nil
 	}
 }
 
@@ -266,11 +263,6 @@ func (e *SettingsEditor) renderSave(width int) saveView {
 	}
 	if len(later) > 0 {
 		v.list = append(v.list, truncLine("  After restart: "+strings.Join(later, ", "), width))
-	}
-	for _, note := range e.notes {
-		for _, l := range WrapText("⚠ "+note, max(width-4, 10)) {
-			v.messages = append(v.messages, editorBanner.Render("  "+l))
-		}
 	}
 	if e.saveErr != "" {
 		for _, l := range WrapText("✗ "+e.saveErr, max(width-4, 10)) {

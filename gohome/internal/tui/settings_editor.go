@@ -103,12 +103,10 @@ type SettingsEditor struct {
 	naming     *nameEdit
 	confirm    bool
 	removed    [2][]string
-	renamed    [2]map[string]string
 
 	saveButton int
 	saveErr    string
 	stale      bool
-	notes      []string
 	saveScroll scrollState
 	wrote      [2]bool
 	askDiscard string
@@ -239,10 +237,6 @@ func (e *SettingsEditor) switchTab() {
 	id := e.current().id()
 	e.tab = 1 - e.tab
 	e.scroll = 0
-	e.selectRow(id)
-}
-
-func (e *SettingsEditor) selectRow(id string) {
 	e.cursor = e.firstRow()
 	for i, r := range e.rows() {
 		if r.kind != rowHeading && r.id() == id {

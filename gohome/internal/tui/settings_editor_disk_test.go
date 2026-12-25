@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
 const outsideEdit = `{"defaultModel": "a", "retry": {"mode": "fixed"}, "modelConfig": {"a": {"wire": "openai", "baseURL": "http://h", "modelName": "m", "contextWindow": 200000}}}`
@@ -29,90 +31,109 @@ func readFile(path string) string {
 	return string(data)
 }
 
-func TestSaveRefusesAFileChangedOnDisk(t *testing.T) {
-	for _, c := range []struct {
-		name    string
-		project string
-		change  func(t *testing.T, f *saveFixture)
-	}{
-		{"edited", `{}`, func(t *testing.T, f *saveFixture) { overwrite(t, f.globalPath, outsideEdit) }},
-		{"only white space", `{}`, func(t *testing.T, f *saveFixture) { overwrite(t, f.globalPath, modelA+"\n") }},
-		{"deleted", `{}`, func(t *testing.T, f *saveFixture) {
-			if err := os.Remove(f.globalPath); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"other file edited", `{}`, func(t *testing.T, f *saveFixture) { overwrite(t, f.projectPath, `{"shellTimeoutMs": 1000}`) }},
-		{"other file created", ``, func(t *testing.T, f *saveFixture) {
-			if err := os.MkdirAll(filepath.Dir(f.projectPath), 0o700); err != nil {
-				t.Fatal(err)
-			}
-			overwrite(t, f.projectPath, "")
-		}},
-		{"broken", `{}`, func(t *testing.T, f *saveFixture) { overwrite(t, f.globalPath, `{bad`) }},
-	} {
+var diskChanges = []struct {
+	name, project, says string
+	savesAfter          bool
+	change              func(t *testing.T, f *saveFixture) error
+}{
+	{"changed", `{}`, "the global file changed on disk", true, func(_ *testing.T, f *saveFixture) error {
+		return os.WriteFile(f.globalPath, []byte(outsideEdit), 0o600)
+	}},
+	{"only white space", `{}`, "the global file changed on disk", true, func(_ *testing.T, f *saveFixture) error {
+		return os.WriteFile(f.globalPath, []byte(modelA+"\n"), 0o600)
+	}},
+	{"deleted", `{}`, "the global file changed on disk", false, func(_ *testing.T, f *saveFixture) error { return os.Remove(f.globalPath) }},
+	{"broken", `{}`, "the global file changed on disk", false, func(_ *testing.T, f *saveFixture) error {
+		return os.WriteFile(f.globalPath, []byte(`{bad`), 0o600)
+	}},
+	{"other file changed", `{}`, "the project file changed on disk", true, func(_ *testing.T, f *saveFixture) error {
+		return os.WriteFile(f.projectPath, []byte(`{"maxShellTimeoutMs": 700000}`), 0o600)
+	}},
+	{"other file created", ``, "the project file changed on disk", true, func(_ *testing.T, f *saveFixture) error {
+		return errors.Join(os.MkdirAll(filepath.Dir(f.projectPath), 0o700), os.WriteFile(f.projectPath, nil, 0o600))
+	}},
+	{"other file unreadable", `{}`, "the project file cannot be read", true, func(_ *testing.T, f *saveFixture) error {
+		return errors.Join(os.Remove(f.projectPath), os.Mkdir(f.projectPath, 0o700))
+	}},
+	{"symlink target changed", `{}`, "the global file changed on disk", true, func(t *testing.T, f *saveFixture) error {
+		target, err := os.Readlink(f.globalPath)
+		if err != nil {
+			t.Skip("symlinks need a privilege here")
+		}
+		return os.WriteFile(target, []byte(outsideEdit), 0o600)
+	}},
+}
+
+func TestSaveOverAFileChangedOnDisk(t *testing.T) {
+	for _, c := range diskChanges {
 		t.Run(c.name, func(t *testing.T) {
 			f := newSaveFixture(t, modelA, c.project)
+			target := filepath.Join(t.TempDir(), "real.json")
+			if strings.HasPrefix(c.name, "symlink") && os.Symlink(target, f.globalPath+".link") == nil {
+				if err := errors.Join(os.Rename(f.globalPath, target), os.Rename(f.globalPath+".link", f.globalPath)); err != nil {
+					t.Fatal(err)
+				}
+			}
 			setField(t, f.e, "contextWarnPct", "0.5")
-			c.change(t, f)
+			f.e.HandleInput(seKey(tea.KeyTab))
+			setField(t, f.e, "shellTimeoutMs", "60000")
+			if err := c.change(t, f); err != nil {
+				t.Fatal(err)
+			}
 			global, project := readFile(f.globalPath), readFile(f.projectPath)
+
+			for range 2 {
+				f.e.HandleInput(ctrlS)
+				f.e.HandleInput(seKey(tea.KeyEnter))
+				text := strings.Join(strings.Fields(strings.Join(editorLines(f.e, 200), " ")), " ")
+				for _, want := range []string{"Nothing was saved: " + c.says, "drops your changes", "→ 0.5", "→ 60000", "r reload"} {
+					if !strings.Contains(text, want) {
+						t.Errorf("no %q in:\n%s", want, text)
+					}
+				}
+				f.e.HandleInput(seKey(tea.KeyEsc))
+				if f.e.screen != screenMain || !f.e.dirty(tabGlobal) || !f.e.dirty(tabProject) {
+					t.Fatal("Esc does not go back to the edits")
+				}
+			}
+			if f.saved != 0 || readFile(f.globalPath) != global || readFile(f.projectPath) != project {
+				t.Fatal("a file was written")
+			}
+
 			f.e.HandleInput(ctrlS)
 			f.e.HandleInput(seKey(tea.KeyEnter))
-			if readFile(f.globalPath) != global || readFile(f.projectPath) != project {
-				t.Error("a file was written")
+			f.e.HandleInput(seRune('r'))
+			if f.e.screen != screenMain || f.e.tab != tabProject || f.e.dirty(tabGlobal) || f.e.dirty(tabProject) {
+				t.Fatalf("after r: screen %d, tab %d, edits left", f.e.screen, f.e.tab)
 			}
-			text := strings.Join(editorLines(f.e, 200), "\n")
-			if f.saved != 0 || f.closed != 0 || !strings.Contains(text, "changed on disk") || !strings.Contains(text, "Press r") {
-				t.Errorf("saved %d, closed %d:\n%s", f.saved, f.closed, text)
+			f.e.HandleInput(seKey(tea.KeyTab))
+			if !c.savesAfter {
+				return
+			}
+			setField(t, f.e, "renderThrottleMs", "40")
+			want := config.CloneObject(f.e.orig[tabGlobal])
+			want["renderThrottleMs"] = json.RawMessage("40")
+			if !jsonEqual(rawJSON(want), rawJSON(testObject(t, strings.Replace(global, "{", `{"renderThrottleMs": 40, `, 1)))) {
+				t.Errorf("the editor does not hold the file on disk: %s", rawJSON(want))
+			}
+			f.e.HandleInput(ctrlS)
+			f.e.HandleInput(seKey(tea.KeyEnter))
+			if f.saved != 1 || !jsonEqual([]byte(readFile(f.globalPath)), rawJSON(want)) || readFile(f.projectPath) != project {
+				t.Errorf("saved %d (%s)\nglobal %s\nproject %s", f.saved, f.e.saveErr, readFile(f.globalPath), readFile(f.projectPath))
 			}
 		})
 	}
 }
 
-func TestReloadKeepsUnsavedEdits(t *testing.T) {
-	f := newSaveFixture(t, modelA, `{"shellTimeoutMs": 60000}`)
-	setField(t, f.e, "contextWarnPct", "0.5")
-	f.e.HandleInput(seKey(tea.KeyTab))
-	selectField(t, f.e, "shellTimeoutMs")
-	f.e.HandleInput(seKey(tea.KeyDelete))
-	overwrite(t, f.globalPath, outsideEdit)
-	f.e.HandleInput(ctrlS)
-	f.e.HandleInput(seKey(tea.KeyEnter))
-	f.e.HandleInput(seRune('r'))
-	if text := strings.Join(editorLines(f.e, 200), "\n"); f.e.screen != screenSave || strings.Contains(text, "✗") ||
-		!strings.Contains(text, "contextWarnPct  (unset) → 0.5") {
-		t.Fatalf("after the reload:\n%s", text)
-	}
-	f.e.HandleInput(seKey(tea.KeyEnter))
-	if f.saved != 1 {
-		t.Fatalf("saved = %d: %s", f.saved, f.e.saveErr)
-	}
-	if got := fileValue(t, f.globalPath, "retry", "mode"); got != `"fixed"` {
-		t.Errorf("outside edit lost: retry.mode = %q", got)
-	}
-	if got := fileValue(t, f.globalPath, "contextWarnPct"); got != "0.5" {
-		t.Errorf("own edit lost: contextWarnPct = %q", got)
-	}
-	if got := fileValue(t, f.projectPath, "shellTimeoutMs"); got != "" {
-		t.Errorf("own removal lost: shellTimeoutMs = %q", got)
-	}
-}
-
-func TestReloadOfABrokenFileKeepsTheDialog(t *testing.T) {
+func TestReloadOfABrokenFileShowsItsError(t *testing.T) {
 	f := newSaveFixture(t, modelA, `{}`)
 	setField(t, f.e, "contextWarnPct", "0.5")
 	overwrite(t, f.globalPath, `{bad`)
 	f.e.HandleInput(ctrlS)
 	f.e.HandleInput(seKey(tea.KeyEnter))
 	f.e.HandleInput(seRune('r'))
-	if text := strings.Join(editorLines(f.e, 200), "\n"); !strings.Contains(text, "not a valid JSON object") || !strings.Contains(text, "r reload") {
-		t.Fatalf("after the first reload:\n%s", text)
-	}
-	overwrite(t, f.globalPath, outsideEdit)
-	f.e.HandleInput(seRune('r'))
-	f.e.HandleInput(seKey(tea.KeyEnter))
-	if got := fileValue(t, f.globalPath, "contextWarnPct"); f.saved != 1 || got != "0.5" {
-		t.Errorf("saved %d, contextWarnPct = %q", f.saved, got)
+	if text := strings.Join(editorLines(f.e, 200), "\n"); !strings.Contains(text, "could not be read") || !strings.Contains(text, "Ctrl+E") {
+		t.Errorf("after the reload:\n%s", text)
 	}
 }
 
@@ -152,13 +173,12 @@ func TestSaveThroughASymlink(t *testing.T) {
 
 func TestReloadErrorFitsTheWindow(t *testing.T) {
 	eachDialogFrame(t, func(t *testing.T, m *Model) {
-		f := newSaveFixture(t, modelA, `{}`)
-		setField(t, f.e, "contextWarnPct", "0.5")
+		f := manyChanges(t, 30)
 		overwrite(t, f.globalPath, outsideEdit)
 		f.e.HandleInput(ctrlS)
 		f.e.HandleInput(seKey(tea.KeyEnter))
 		m.activeModal = f.e
-	}, "[ Save ]", "Press r")
+	}, "[ Save ]", "Nothing was saved", "drops your changes", "more ")
 }
 
 func TestEditorErrorReadsTheFilesAgain(t *testing.T) {
@@ -181,35 +201,5 @@ func TestEditorErrorReadsTheFilesAgain(t *testing.T) {
 	}
 	if !strings.Contains(m.statusMsg, "exit status 1") {
 		t.Errorf("status = %q", m.statusMsg)
-	}
-}
-
-func TestReplayFields(t *testing.T) {
-	const was = `{"m": {"a": {"x": 1, "y": 1}, "old": {"x": 1}}, "same": 1, "retry": {"mode": "fixed"}}`
-	const now = `{"m": {"a": {"x": 2}, "new": {}}, "same": 1}`
-	const onDisk = `{"m": {"a": {"x": 9, "y": 1, "z": 3}, "old": {"x": 1}}, "same": 7, "extra": 8, "retry": {"mode": "fixed", "baseMs": 5}}`
-	got := testObject(t, onDisk)
-	replayFields(got, nil, testObject(t, was), testObject(t, now))
-	want := testObject(t, `{"m": {"a": {"x": 2, "z": 3}, "new": {}}, "same": 7, "extra": 8, "retry": {"baseMs": 5}}`)
-	a, b := rawJSON(got), rawJSON(want)
-	if !jsonEqual(a, b) {
-		t.Errorf("got %s, want %s", a, b)
-	}
-}
-
-func TestReloadWithAFileBrokenFromTheStart(t *testing.T) {
-	f := newSaveFixture(t, modelA, `{}`)
-	overwrite(t, f.projectPath, `{bad`)
-	files := ReadConfigFiles(f.globalPath, f.projectPath)
-	files.ProjectSkipped = files.ProjectErr
-	e := NewSettingsEditor(files, SettingsEditorOptions{})
-	setField(t, e, "contextWarnPct", "0.5")
-	overwrite(t, f.globalPath, outsideEdit)
-	e.HandleInput(ctrlS)
-	e.HandleInput(seKey(tea.KeyEnter))
-	e.HandleInput(seRune('r'))
-	e.HandleInput(seKey(tea.KeyEnter))
-	if got := fileValue(t, f.globalPath, "contextWarnPct"); got != "0.5" || readFile(f.projectPath) != `{bad` {
-		t.Errorf("contextWarnPct = %q, error %q", got, e.saveErr)
 	}
 }
