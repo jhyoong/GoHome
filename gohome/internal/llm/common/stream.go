@@ -8,8 +8,10 @@ import (
 	"iter"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 var ErrStreamIdle = errors.New("stream idle timeout")
@@ -132,9 +134,10 @@ type streamer struct {
 }
 
 type attempt struct {
-	events iter.Seq[StreamEvent]
-	ir     *idleReader
-	stop   func()
+	contentType string
+	events      iter.Seq[StreamEvent]
+	ir          *idleReader
+	stop        func()
 }
 
 func (s *streamer) open() (*attempt, error) {
@@ -165,8 +168,9 @@ func (s *streamer) open() (*attempt, error) {
 
 	ir := &idleReader{r: resp.Body, ctx: reqCtx, timer: timer, timeout: idle}
 	return &attempt{
-		events: s.pump(ir),
-		ir:     ir,
+		contentType: resp.Header.Get("Content-Type"),
+		events:      s.pump(ir),
+		ir:          ir,
 		stop: func() {
 			timer.Stop()
 			_ = resp.Body.Close()
@@ -209,6 +213,11 @@ func (s *streamer) forward(att *attempt, out chan<- StreamEvent) error {
 			return nil
 		}
 		if !sent && e.Kind == EventError {
+			var notStream *notStreamError
+			if errors.As(e.Err, &notStream) {
+				return fmt.Errorf("%s: %w (content type %q): %s", s.cfg.Prefix, notStream,
+					replyExcerpt(att.contentType), replyExcerpt(notStream.body))
+			}
 			return e.Err
 		}
 		att.ir.pause()
@@ -227,6 +236,19 @@ func (s *streamer) forward(att *attempt, out chan<- StreamEvent) error {
 	}
 	s.send(out, StreamEvent{Kind: EventError, Err: ErrStreamEndedEarly})
 	return nil
+}
+
+const maxReplyExcerpt = 200
+
+func replyExcerpt(text string) string {
+	text = strings.ToValidUTF8(strings.Join(strings.Fields(text), " "), "")
+	text = strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) {
+			return -1
+		}
+		return r
+	}, text)
+	return strings.ToValidUTF8(text[:min(len(text), maxReplyExcerpt)], "")
 }
 
 func (s *streamer) send(out chan<- StreamEvent, e StreamEvent) bool {

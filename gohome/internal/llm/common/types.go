@@ -4,6 +4,7 @@ package common
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 )
 
 type Role string
@@ -45,11 +46,31 @@ type Message struct {
 	StopReason string  `json:"stopReason,omitempty"`
 }
 
-func TokenLimitNotice(stopReason string) string {
-	if stopReason == "max_tokens" || stopReason == "length" {
-		return "Response cut off: the model reached its output token limit (" + stopReason + ")."
+func CutOff(stopReason string) (why string, cut bool) {
+	switch stopReason {
+	case "max_tokens", "length":
+		why = "the model reached its output token limit"
+	case "model_context_window_exceeded":
+		why = "the context window of the model is full"
+	case "content_filter":
+		why = "a content filter of the server stopped the reply"
+	case "refusal":
+		why = "the model refused to answer, or to finish the reply"
+	default:
+		return "", false
 	}
-	return ""
+	return why + " (" + stopReason + ")", true
+}
+
+func StopNotice(stopReason string) string {
+	switch stopReason {
+	case "", "end_turn", "stop", "stop_sequence", "eos_token", "tool_use", "tool_calls":
+		return ""
+	}
+	if why, cut := CutOff(stopReason); cut {
+		return "Response cut off: " + why + "."
+	}
+	return fmt.Sprintf("The model stopped for a reason that gohome does not know: %q. The reply may be incomplete.", stopReason)
 }
 
 type EventKind string

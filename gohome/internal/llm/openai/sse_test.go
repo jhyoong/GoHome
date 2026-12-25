@@ -31,10 +31,10 @@ func TestPumpEvents_SkipsEventsWithoutData(t *testing.T) {
 }
 
 func TestPumpEvents_DoneWithTrailingSpace(t *testing.T) {
-	in := "data: [DONE] \n\ndata: after\n\n"
+	in := "data: " + textChunk + "\n\ndata: [DONE] \n\ndata: after\n\n"
 	events := slices.Collect(pumpEvents(strings.NewReader(in)))
-	if len(events) != 1 || events[0].Kind != common.EventTurnDone {
-		t.Fatalf("got %+v, want one EventTurnDone", events)
+	if len(events) != 2 || events[1].Kind != common.EventTurnDone {
+		t.Fatalf("got %+v, want a text delta then EventTurnDone", events)
 	}
 }
 

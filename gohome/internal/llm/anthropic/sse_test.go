@@ -34,3 +34,12 @@ func TestPumpEvents_ReadErrorKeepsType(t *testing.T) {
 		t.Errorf("err = %v, want it to wrap ErrStreamIdle", events[0].Err)
 	}
 }
+
+func TestPumpEvents_NoEventLines(t *testing.T) {
+	in := `data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hi"}}` + "\n\n" +
+		`data: {"type":"message_stop"}` + "\n\n"
+	events := slices.Collect(pumpEvents(strings.NewReader(in)))
+	if len(events) != 2 || events[0].TextDelta != "hi" || events[1].Kind != common.EventTurnDone {
+		t.Fatalf("got %+v, want a text delta then EventTurnDone", events)
+	}
+}

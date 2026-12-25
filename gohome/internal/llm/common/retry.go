@@ -49,26 +49,26 @@ func RetryableStatus(code int) bool {
 	return code >= 500
 }
 
-func parseRetryAfter(v string, now time.Time) (time.Duration, bool) {
+func parseRetryAfter(v string, now time.Time) time.Duration {
 	v = strings.TrimSpace(v)
 	if v == "" {
-		return 0, false
+		return 0
 	}
 	var d time.Duration
 	if secs, err := strconv.ParseInt(v, 10, 64); err == nil {
 		if secs < 0 {
-			return 0, false
+			return 0
 		}
 		if secs > int64(MaxRetryAfter/time.Second) {
-			return MaxRetryAfter, true
+			return MaxRetryAfter
 		}
 		d = time.Duration(secs) * time.Second
 	} else if t, err := http.ParseTime(v); err == nil {
 		d = t.Sub(now)
 	} else {
-		return 0, false
+		return 0
 	}
-	return min(max(d, 0), MaxRetryAfter), true
+	return min(max(d, 0), MaxRetryAfter)
 }
 
 const (
@@ -124,7 +124,6 @@ func doWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRet
 
 		resp, err := hc.Do(req)
 		var retryAfter time.Duration
-		var hasRetryAfter bool
 		switch {
 		case err != nil:
 			if ctx.Err() != nil {
@@ -138,7 +137,7 @@ func doWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRet
 			body, _ := io.ReadAll(io.LimitReader(resp.Body, MaxErrorBody))
 			_ = resp.Body.Close()
 			lastErr = fmt.Errorf("http %d: %s", resp.StatusCode, body)
-			retryAfter, hasRetryAfter = parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())
+			retryAfter = parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())
 		default:
 			return resp, retries, nil
 		}
@@ -146,10 +145,7 @@ func doWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRet
 		if !policy.Allows(retries) {
 			return nil, retries, lastErr
 		}
-		delay := retryAfter
-		if !hasRetryAfter {
-			delay = policy.Delay(retries)
-		}
+		delay := max(retryAfter, policy.Delay(retries))
 		notifyRetry(ctx, onRetry, RetryInfo{Retry: retries + 1, MaxRetries: policy.MaxRetries, Delay: delay, Err: lastErr})
 		if err := sleepFn(ctx, delay); err != nil {
 			return nil, retries + 1, err

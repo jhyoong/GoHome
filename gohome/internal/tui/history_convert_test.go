@@ -134,7 +134,7 @@ func TestHistoryToTimeline_TokenLimitNotice(t *testing.T) {
 		if len(got) != 3 {
 			t.Fatalf("%s: len = %d, want 3: %+v", reason, len(got), got)
 		}
-		if got[1].Kind != KindNotice || got[1].Text != common.TokenLimitNotice(reason) {
+		if got[1].Kind != KindNotice || got[1].Text != common.StopNotice(reason) {
 			t.Errorf("%s: entry 1 = %+v, want token limit notice", reason, got[1])
 		}
 		if !strings.HasPrefix(got[1].Text, "Response cut off:") {
@@ -143,6 +143,35 @@ func TestHistoryToTimeline_TokenLimitNotice(t *testing.T) {
 		if got[2].Kind != KindAssistant {
 			t.Errorf("%s: entry 2 kind = %v, want assistant", reason, got[2].Kind)
 		}
+	}
+}
+
+func TestHistoryToTimeline_StopNotice(t *testing.T) {
+	cases := []struct {
+		reason string
+		want   string
+	}{
+		{"content_filter", "Response cut off: a content filter"},
+		{"made_up", "The model stopped for a reason"},
+		{"", ""},
+		{"cancelled", ""},
+		{"error", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.reason, func(t *testing.T) {
+			got := historyToTimeline([]common.Message{{Role: common.RoleAssistant, StopReason: tc.reason, Content: []common.Block{
+				{Kind: common.BlockText, Text: "text"},
+			}}})
+			if tc.want == "" {
+				if len(got) != 1 {
+					t.Fatalf("got %+v, want only the reply", got)
+				}
+				return
+			}
+			if len(got) != 2 || got[1].Kind != KindNotice || !strings.HasPrefix(got[1].Text, tc.want) {
+				t.Errorf("got %+v, want the reply and a notice %q", got, tc.want)
+			}
+		})
 	}
 }
 
