@@ -317,9 +317,7 @@ func (e *EditorComponent) clampScrollVisual(rows []visualRow, maxH int) {
 	if vrIdx >= e.scrollTop+maxH {
 		e.scrollTop = vrIdx - maxH + 1
 	}
-	if e.scrollTop < 0 {
-		e.scrollTop = 0
-	}
+	e.scrollTop = max(min(e.scrollTop, len(rows)-maxH), 0)
 }
 
 func (e *EditorComponent) moveToRow(rows []visualRow, from, to int) {

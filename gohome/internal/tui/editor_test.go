@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -242,4 +244,73 @@ func TestKeysThatChangeNothingKeepBrowsing(t *testing.T) {
 			t.Errorf("%v: Prev = %q, want older", keys, got)
 		}
 	}
+}
+
+func editorRows(e *EditorComponent, width int) []string {
+	lines := e.Render(width)
+	rows := make([]string, 0, len(lines))
+	for _, l := range lines[1 : len(lines)-1] {
+		rows = append(rows, strings.TrimSpace(StripAnsi(l)))
+	}
+	return rows
+}
+
+func numberedLines(n int) string {
+	lines := make([]string, n)
+	for i := range lines {
+		lines[i] = strconv.Itoa(i + 1)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func TestEditorUsesFreeRows(t *testing.T) {
+	t.Run("lines deleted", func(t *testing.T) {
+		e := NewEditor(20, 10)
+		e.SetValue(numberedLines(12))
+		e.Render(20)
+		for e.Value() != numberedLines(6) {
+			e.HandleInput(tea.KeyPressMsg{Code: tea.KeyBackspace})
+			e.Render(20)
+		}
+		if got, want := editorRows(e, 20), []string{"4", "5", "6"}; !slices.Equal(got, want) {
+			t.Errorf("rows = %q, want %q", got, want)
+		}
+	})
+	t.Run("ctrl+u after a paste", func(t *testing.T) {
+		e := NewEditor(20, 10)
+		e.SetValue("1\n2\n")
+		e.InsertText(strings.Repeat("word ", 40))
+		e.Render(20)
+		e.HandleInput(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+		if got, want := editorRows(e, 20), []string{"1", "2", ""}; !slices.Equal(got, want) {
+			t.Errorf("rows = %q, want %q", got, want)
+		}
+	})
+	t.Run("higher window", func(t *testing.T) {
+		e := NewEditor(20, 10)
+		e.SetValue(numberedLines(12))
+		e.Render(20)
+		e.SetTermHeight(20)
+		if got, want := editorRows(e, 20), []string{"7", "8", "9", "10", "11", "12"}; !slices.Equal(got, want) {
+			t.Errorf("rows = %q, want %q", got, want)
+		}
+	})
+	t.Run("wider window", func(t *testing.T) {
+		e := NewEditor(11, 10)
+		e.SetValue("1\n2\naaaaaaaaa bbbbbbbbb ccccccccc")
+		e.Render(11)
+		if got, want := editorRows(e, 80), []string{"1", "2", "aaaaaaaaa bbbbbbbbb ccccccccc"}; !slices.Equal(got, want) {
+			t.Errorf("rows = %q, want %q", got, want)
+		}
+	})
+	t.Run("cursor at the top stays in view", func(t *testing.T) {
+		e := NewEditor(20, 10)
+		e.SetValue(numberedLines(12))
+		for range 11 {
+			e.HandleInput(tea.KeyPressMsg{Code: tea.KeyUp})
+		}
+		if got, want := editorRows(e, 20), []string{"1", "2", "3"}; !slices.Equal(got, want) {
+			t.Errorf("rows = %q, want %q", got, want)
+		}
+	})
 }
