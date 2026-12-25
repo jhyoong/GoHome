@@ -194,3 +194,11 @@ func TestDeleteConfirmFitsWidth(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionBrowserTitleOneRow(t *testing.T) {
+	l := session.Listing{ID: "x", Title: "first line\nsecond line\n\tthird line that is long enough to cut"}
+	item := listingToItem(l)
+	if strings.ContainsAny(item.Label, "\n\r\t") || VisualWidth(item.Label) > 40 {
+		t.Errorf("label = %q", item.Label)
+	}
+}

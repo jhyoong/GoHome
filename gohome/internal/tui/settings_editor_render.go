@@ -80,11 +80,13 @@ func (e *SettingsEditor) Render(width int) []string {
 func (e *SettingsEditor) scrollTo(line, n int) {
 	if line >= 0 {
 		top := line
-		if line > 0 && e.rows()[line-1].kind == rowHeading {
-			top = line - 1
-		}
-		if line == e.firstRow() {
-			top = 0
+		if e.screen != screenSave {
+			if line > 0 && e.rows()[line-1].kind == rowHeading {
+				top = line - 1
+			}
+			if line == e.firstRow() {
+				top = 0
+			}
 		}
 		if top < e.scroll {
 			e.scroll = top

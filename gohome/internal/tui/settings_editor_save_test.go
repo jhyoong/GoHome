@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -429,5 +430,45 @@ func TestSaveErrorWraps(t *testing.T) {
 	e.saveErr = strings.Repeat("word ", 30) + "END"
 	if text := strings.Join(editorLines(e, 60), "\n"); !strings.Contains(text, "END") {
 		t.Errorf("error cut:\n%s", text)
+	}
+}
+
+func TestSaveDialogBrokenOtherFile(t *testing.T) {
+	e := NewSettingsEditor(ConfigFiles{
+		GlobalPath: "/g", ProjectPath: "/p",
+		GlobalErr: errors.New("bad"), Project: map[string]json.RawMessage{},
+	}, SettingsEditorOptions{})
+	e.SetMaxH(20)
+	e.HandleInput(seKey(tea.KeyTab))
+	setField(t, e, "shellTimeoutMs", "60000")
+	e.HandleInput(seKey(tea.KeyTab))
+	e.HandleInput(seKey(tea.KeyEsc))
+	if e.screen != screenSave {
+		t.Fatalf("screen = %d", e.screen)
+	}
+	if text := strings.Join(editorLines(e, 100), "\n"); !strings.Contains(text, "Keep editing") {
+		t.Errorf("no buttons:\n%s", text)
+	}
+}
+
+func TestSaveDialogLongerThanList(t *testing.T) {
+	var models []string
+	for i := range 6 {
+		models = append(models, fmt.Sprintf(`"m%d":{"wire":"openai","baseURL":"http://h","modelName":"n","contextWindow":1000,"maxTokens":10,"apiKey":"k"}`, i))
+	}
+	e, _ := newTestSettingsEditor(t, `{"modelConfig":{`+strings.Join(models, ",")+`}}`, `{}`)
+	e.SetMaxH(20)
+	for i := range 6 {
+		openModel(t, e, fmt.Sprintf("m%d", i))
+		e.HandleInput(seRune('x'))
+		e.HandleInput(seRune('y'))
+	}
+	e.HandleInput(ctrlS)
+	if e.screen != screenSave {
+		t.Fatalf("screen = %d", e.screen)
+	}
+	lines := editorLines(e, 100)
+	if len(lines) > 20 {
+		t.Errorf("%d lines for maxH 20", len(lines))
 	}
 }
