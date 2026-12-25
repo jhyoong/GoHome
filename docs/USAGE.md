@@ -58,7 +58,7 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `@` | Open the file search popup: type a query after `@` at the end of the text. The query is a part of a file name or of a path in the project, such as `@parser` or `@internal/tui`; matches in the file name come first. `Enter` and `Tab` wait while the list is still from an older query. With `fd` installed, hidden and ignored files are left out; without it, only `.git` is. A prompt from the history or a message that comes back to the editor does not open it |
 | `/` | Open slash command with inline autocomplete |
 | `Tab` | Confirm file search selection |
-| `v` | Show the full command or change in an approval prompt, or less of it |
+| `v` | Show the full command, all arguments and the full change in an approval prompt, or less of it |
 | `1`–`5` | Pick option in approval prompt |
 | `↑` / `↓`, `←` / `→` | Move between the options of an approval prompt; left and right switch between Allow and Deny when they are side by side |
 | `e` | Edit suggested shell pattern in approval prompt |
@@ -73,7 +73,7 @@ The editor sends the text that it shows. This holds for typed and pasted text, `
 - Control characters, bytes that are not valid text, and characters that reorder text show as text, such as `\x1b` or `\u202e`, and are sent like that. The direction marks of Hebrew and Arabic text (LRM, RLM, ALM) stay as they are.
 - Invisible characters, such as a zero-width space, show as text too. Joiners and variation selectors stay as they are after a character that is not ASCII, and in key emoji such as `1` in a box, so emoji and scripts that need them work.
 - Every kind of line end becomes a line break. A tab becomes four spaces.
-- Blank lines before and after a message are not sent. The indentation of its first line is. In the chat, an indentation of more than half of the width shows as a mark such as `[204 spaces]`; the message itself is not changed.
+- Blank lines before and after a message are not sent. The indentation of its first line is. In the chat, an indentation of more than half of the width shows as a mark such as `[204 spaces]`; the message itself is not changed. Thinking blocks and some text of the model, such as an HTML block, use the same mark.
 
 A field with one line, such as a list filter or a value in `/config` and the setup wizard, takes a paste as one line: line breaks and tabs become a space.
 
@@ -113,7 +113,7 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 | `/yolo` | Toggles yolo mode (skip all approval prompts). Turning it on turns auto off |
 | `/auto` | Toggles auto mode (an LLM classifier approves safe tool calls). Turning it on turns yolo off |
 | `/tokens` | Opens token usage detail overlay |
-| `/systemprompt` | Shows the system prompt sent to the model, with each section marked default, custom or removed |
+| `/systemprompt` | Shows the system prompt sent to the model, with each section marked default, custom or removed. Control and invisible characters show as codes such as `\x1b` |
 | `/skills` | Lists the skills found, where each came from, whether it is listed, left out or disabled, and the scan warnings. See [Skills](#skills) |
 | `/<skill-name> [text]` | Loads that skill into the message. See [Skills](#skills) |
 | `/compact` | Summarize older messages now (only when no run is active) |

@@ -268,3 +268,23 @@ func fitKeys(keys []panelKey, width int) string {
 		keys = slices.Delete(keys, worst, worst+1)
 	}
 }
+
+func stackSections(a, b panelSection) panelSection {
+	n := a.height()
+	rows := func(s panelSection, from, to int) []string {
+		if s.draw != nil {
+			return s.draw(from, to)
+		}
+		return s.lines[from:to]
+	}
+	return panelSection{count: n + b.height(), draw: func(from, to int) []string {
+		var out []string
+		if from < n {
+			out = append(out, rows(a, from, min(to, n))...)
+		}
+		if to > n {
+			out = append(out, rows(b, max(from, n)-n, to-n)...)
+		}
+		return out
+	}}
+}

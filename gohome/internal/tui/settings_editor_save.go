@@ -265,7 +265,7 @@ func (e *SettingsEditor) renderSave(width int) saveView {
 		v.list = append(v.list, truncLine("  After restart: "+strings.Join(later, ", "), width))
 	}
 	if e.saveErr != "" {
-		for _, l := range WrapText("✗ "+e.saveErr, max(width-4, 10)) {
+		for _, l := range WrapText("✗ "+showLine(e.saveErr), max(width-4, 10)) {
 			v.messages = append(v.messages, editorErrText.Render("  "+l))
 		}
 	}
@@ -281,6 +281,6 @@ func (e *SettingsEditor) renderSave(width int) saveView {
 			row += "   " + b + "  "
 		}
 	}
-	v.buttons = append(v.buttons, truncLine(strings.TrimRight(row, " "), width))
+	v.buttons = append(v.buttons, truncStyled(strings.TrimRight(row, " "), width))
 	return v
 }

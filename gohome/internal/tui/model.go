@@ -277,8 +277,8 @@ func New(fe *Frontend, sessionID string) *Model {
 
 func (m *Model) SetActiveModel(cfgName, modelName string, contextWindow int) {
 	m.modelMissing = false
-	m.configName = cfgName
-	m.modelName = modelName
+	m.configName = showLine(cfgName)
+	m.modelName = showLine(modelName)
 	m.SetContextWindow(contextWindow)
 }
 
@@ -732,7 +732,7 @@ func (m *Model) render() string {
 		below = append(below, strings.Join(pendingLines, "\n"))
 	}
 	if m.statusMsg != "" {
-		below = append(below, strings.Join(WrapText(m.statusMsg, m.winW), "\n"))
+		below = append(below, strings.Join(WrapText(showLine(m.statusMsg), m.winW), "\n"))
 	}
 	free := m.winH - countLines(sections) - statusHeight - 1
 	_, dialog := m.activeModal.(heightLimited)

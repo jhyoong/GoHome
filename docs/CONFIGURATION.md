@@ -317,6 +317,7 @@ Auto-compaction automatically summarizes your conversation history when the cont
 
 - A grey row is not set in this file. It shows the value it inherits and `(global)` or `(default)`. Enter edits it, which adds the key to the file. Del removes the key again.
 - Values are checked as you type. An invalid value cannot be accepted.
+- Control characters, invisible characters and line breaks in a name or value show as codes such as `\x1b`, `\u200b` or `\n`. Opening such a value and pressing Enter does not change it. If you edit it, the text that you see is saved, with the codes as plain text.
 - Model configs have their own screen (Enter on the model row). Add, rename (`n`) and delete (`x`) work there too.
 - A row marked `⟳` applies after a restart: the shell limits, `autoCompact*`, `webSearch`, `autoMode`, `systemPrompt` and `skills`. Everything else applies as soon as you save. This includes the model config that `autoMode.model` names, for example a new API key. If gohome cannot use the new config, auto mode has no classifier, and its calls go to the approval prompt.
 - Lists and long text (`headers`, `skills.disabled`, `systemPrompt`, `autoCompactPrompt`) are edited in your editor. Press Ctrl+E, or Enter on the row. Ctrl+E on any other row opens the whole file.

@@ -95,6 +95,9 @@ func completedChild(m *tui.Model, task, text string) *tui.Model {
 
 const previewEditInput = `{"path":"testdata/preview_edit.txt","old_string":"\tif p.Parse() != nil {","new_string":"\tif _, err := p.Parse(); err != nil {"}`
 
+var subagentArgsReq = guard.ApprovalRequest{SessionID: "main", Tool: "subagent",
+	Input: []byte(`{"task":"Check the release notes","system_prompt":"You are a release checker.\nRead every file in docs/ and report what is out of date.","resume_id":"main-sub-2","depth":3}`)}
+
 func TestSnapshots(t *testing.T) {
 	snap := func(name string, build func(t *testing.T) *tui.Model) {
 		t.Run(name, func(t *testing.T) {
@@ -163,6 +166,8 @@ func TestSnapshots(t *testing.T) {
 		{"write_approval_new_file", guard.ApprovalRequest{
 			SessionID: "main", Tool: "write",
 			Input: []byte(`{"path":"/nowhere/errors.go","content":"package parser\n\nimport \"fmt\"\n\ntype E struct {\n\tLine int\n}\n\nfunc (e E) Error() string {\n\treturn fmt.Sprint(e.Line)\n}\n"}`)}, nil},
+		{"subagent_approval_args", subagentArgsReq, nil},
+		{"subagent_approval_args_all", subagentArgsReq, []any{tuitest.Text("v")}},
 		{"web_fetch_approval_prompt", guard.ApprovalRequest{
 			SessionID: "main", Tool: "web_fetch", Input: []byte(`{"url":"https://example.com/docs"}`),
 			SuggestedPattern: "example.com"}, nil},

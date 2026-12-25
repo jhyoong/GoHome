@@ -472,7 +472,7 @@ func TestChatRenderThinkingToggleInvalidatesCache(t *testing.T) {
 }
 
 func TestDiffLineMarker(t *testing.T) {
-	diff := generateEditDiff("a  - b\nold\nc  + d\n", "old", "new")
+	diff := generateEditDiff("a  - b\nold\nc  + d\n", "old", "new", showControls)
 	want := map[string]byte{
 		"1    a  - b": ' ',
 		"2  - old":    '-',

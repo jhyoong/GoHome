@@ -105,7 +105,7 @@ func (m *Model) statusBar() string {
 	if m.winW <= 0 {
 		avail = math.MaxInt
 	}
-	line := fitStatusLeft(project, cwdDisplay, modelDisplay, tokens+tags, avail)
+	line := fitStatusLeft(showLine(project), showLine(cwdDisplay), modelDisplay, tokens+tags, avail)
 
 	if right != "" {
 		gap := max(m.winW-VisualWidth(line)-rightW, 1)
