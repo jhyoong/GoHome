@@ -22,6 +22,7 @@ type ApprovalRequest struct {
 	Input             json.RawMessage
 	Summary           string
 	SuggestedPattern  string
+	PatternWarning    string
 	NeedsSudoPassword bool
 	PasswordOnly      bool
 	AutoReason        string

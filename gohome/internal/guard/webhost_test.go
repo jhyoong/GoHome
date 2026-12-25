@@ -143,10 +143,10 @@ func TestAddProject_WebFetchInvalidHost(t *testing.T) {
 }
 
 func TestSuggestWebFetchHost(t *testing.T) {
-	if got := Suggest("web_fetch", fetchInput("https://Docs.Python.org/3/library/")); got != "docs.python.org" {
+	if got := suggestedPattern("web_fetch", fetchInput("https://Docs.Python.org/3/library/")); got != "docs.python.org" {
 		t.Errorf("Suggest = %q, want docs.python.org", got)
 	}
-	if got := Suggest("web_fetch", fetchInput("not a url")); got != "" {
+	if got := suggestedPattern("web_fetch", fetchInput("not a url")); got != "" {
 		t.Errorf("Suggest for a bad URL = %q, want empty", got)
 	}
 }

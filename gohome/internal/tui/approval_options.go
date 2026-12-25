@@ -63,17 +63,28 @@ func (ap *approvalPrompt) moveColumn(right bool) {
 	}
 }
 
-func optionSections(ap *approvalPrompt, width int, ruleApart bool) []panelSection {
+func (ap *approvalPrompt) ruleWarning() string {
+	if ap.pattern == "" {
+		return ""
+	}
+	return ap.patternWarn
+}
+
+func optionSections(ap *approvalPrompt, width int, layout ruleLayout) []panelSection {
 	rule, off := ap.ruleText()
+	warning := ap.ruleWarning()
 	ap.columns = approvalColumns(ap, width)
 	ruleLines := []string{rule}
 	var out []panelSection
 	if ap.columns == 1 {
 		ruleLines = HardWrapText(rule, max(width-optionLead-len(allowAlwaysText)-1, 1))
 	}
-	if len(ruleLines) > maxRuleLines || (ruleApart && len(ruleLines) > 1) {
+	if len(ruleLines) > maxRuleLines || (layout != ruleBesideOption && len(ruleLines) > 1) {
 		out = append(out, ruleSection(ap, rule, width))
 		rule = "a long rule"
+		if warning != "" && layout == ruleApartWarningMarked {
+			rule, warning = "a risky long rule", ""
+		}
 		ruleLines = []string{rule}
 		if width >= minTwoColumnWidth {
 			ap.columns = 2
@@ -124,8 +135,8 @@ func optionSections(ap *approvalPrompt, width int, ruleApart bool) []panelSectio
 			ap.option(4, "Deny "+denyContinueText, width))
 	}
 
-	if ap.patternWarn != "" && ap.pattern != "" {
-		lines = append(lines, wrapStyled("Warning: "+sanitizeText(ap.patternWarn), width, tlTheme.Notice)...)
+	if warning != "" {
+		lines = append(lines, wrapStyled("Warning: "+sanitizeText(warning), width, tlTheme.Notice)...)
 	}
 	if ap.patternErr != "" {
 		lines = append(lines, wrapStyled("Error: "+ap.patternErr, width, tlTheme.ErrText)...)

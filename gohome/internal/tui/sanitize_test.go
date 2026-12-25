@@ -290,7 +290,8 @@ func TestView_ApprovalPromptNoWarningForPlainCommand(t *testing.T) {
 func TestApproval_ControlCharPatternSavesNothing(t *testing.T) {
 	cmd := "\x1b.\x1b* foo"
 	input, _ := json.Marshal(map[string]string{"command": cmd})
-	for _, suggested := range []string{guard.Suggest("shell", input), "^\x1b\\.\x1b\\*"} {
+	first, _ := guard.Suggest("shell", input)
+	for _, suggested := range []string{first, "^\x1b\\.\x1b\\*"} {
 		m := newSanitizeModel()
 		reply := make(chan guard.ApprovalDecision, 1)
 		m.Update(ApprovalReqMsg{

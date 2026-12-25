@@ -110,7 +110,7 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 	}
 
 	if req.AutoReason == "" || tool == "web_fetch" {
-		req.SuggestedPattern = Suggest(tool, input)
+		req.SuggestedPattern, req.PatternWarning = Suggest(tool, input)
 	}
 	return g.promptFrontend(ctx, req)
 }

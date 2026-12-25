@@ -60,7 +60,7 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{ID: "g_classify_cancel", Area: "guard", Label: "Cancelled during classifier: guard error", Anchor: "internal/guard.(*Guard).classify"},
 		{ID: "g_sudo", Area: "guard", Label: "Allowed sudo command: ask for the password only", Anchor: "internal/guard.(*Guard).askSudoPassword"},
 		{ID: "g_sudo_result", Area: "guard", Label: "Password given: allow; else deny, deny with message, deny and continue, or refuse", Anchor: "internal/guard.(*Guard).askSudoPassword"},
-		{ID: "g_suggest", Area: "guard", Label: "Suggest a whitelist pattern (shell) or host (web_fetch)", Anchor: "internal/guard.Suggest"},
+		{ID: "g_suggest", Area: "guard", Label: "Suggest a whitelist pattern with its warning (shell; none when no rule can allow the command) or host (web_fetch)", Anchor: "internal/guard.Suggest"},
 		{ID: "g_prompt", Area: "guard", Label: "Ask the frontend (RequestApproval)", Anchor: "internal/guard.(*Guard).promptFrontend"},
 		{ID: "g_once", Area: "guard", Label: "Allow once", Anchor: "internal/guard.(*Guard).promptFrontend", Covers: []string{"reason:user_once"}},
 		{ID: "g_always", Area: "guard", Label: "Allow always: save pattern or host to the project whitelist", Anchor: "internal/guard.(*Whitelist).AddProject", Covers: []string{"reason:user_always"}},

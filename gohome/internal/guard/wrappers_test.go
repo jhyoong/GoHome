@@ -127,7 +127,7 @@ func TestWrappersInRules(t *testing.T) {
 			if !neverMatches(cmd) {
 				t.Errorf("neverMatches(%q) = false", cmd)
 			}
-			if got := Suggest("shell", shellInput(cmd)); got != "" {
+			if got := suggestedPattern("shell", shellInput(cmd)); got != "" {
 				t.Errorf("Suggest(%q) = %q, want none", cmd, got)
 			}
 		}

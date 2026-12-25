@@ -103,15 +103,18 @@ func TestSafetyPreviewUsesShellFolder(t *testing.T) {
 
 func TestSafetyLowWindow(t *testing.T) {
 	long := "python3 -c 'print(1)' " + strings.Repeat("--flag value ", 9)
+	rules := map[string]string{"short rule": "^python3", "long rule": "^" + long + "$", "very long rule": "^" + strings.Repeat(long, 6) + "$"}
+	const warning = "this rule lets python3 run code from its arguments"
 	for _, w := range []int{44, 60, 80, 120} {
 		for h := 5; h <= 24; h++ {
 			for _, tabs := range []bool{false, true} {
-				for name, rule := range map[string]string{"short rule": "^python3", "long rule": "^" + long + "$", "very long rule": "^" + strings.Repeat(long, 6) + "$"} {
+				for name, rule := range rules {
 					m := sizedModel(w, h)
 					if tabs {
 						addChild(m, "c1", "Review", true, "")
 					}
-					sendShellReq(m, long, rule, false)
+					sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: jsonInput("command", long),
+						SuggestedPattern: rule, PatternWarning: warning})
 					out := viewText(m)
 					if strings.Contains(out, lowWindowText) {
 						if !m.activeApproval.low {
@@ -131,6 +134,9 @@ func TestSafetyLowWindow(t *testing.T) {
 					}
 					if name != "short rule" && rowWith(out, "^python3 -c") == "" {
 						t.Errorf("%dx%d tabs %v, %s: no rule:\n%s", w, h, tabs, name, out)
+					}
+					if rowWith(out, "Warning: this rule lets python3") == "" && (h > 12 || rowWith(out, "2  ", "a risky long rule") == "") {
+						t.Errorf("%dx%d tabs %v, %s: no warning:\n%s", w, h, tabs, name, out)
 					}
 					if n := strings.Count(out, "\n") + 1; n > h {
 						t.Errorf("%dx%d: %d lines", w, h, n)
