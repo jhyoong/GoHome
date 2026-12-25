@@ -190,3 +190,23 @@ func TestModelSelectorIsClean(t *testing.T) {
 		t.Errorf("selected %q, want the real name", got)
 	}
 }
+
+func TestModelMarksCurrentNameWithControls(t *testing.T) {
+	const name = "z\x1b[8mb"
+	m := sizedModel(100, 24)
+	m.settings.ModelConfig = map[string]config.ModelConfig{"a": {ModelName: "ma"}, name: {ModelName: "mz"}}
+	m.SetActiveModel(name, "mz", 1000)
+	if out := viewText(m); rowWith(out, `z\x1b[8mb (mz)`) == "" {
+		t.Errorf("status bar:\n%s", out)
+	}
+	m.slashModel(nil)
+	if out := viewText(m); rowWith(out, `z\x1b[8mb`, "mz (current)") == "" {
+		t.Errorf("the active model is not marked:\n%s", out)
+	}
+	var got string
+	m.SetSlashCallbacks(SlashCallbacks{SetModel: func(n string) (string, int, error) { got = n; return "m", 1000, nil }})
+	m.activeModal.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if got != name {
+		t.Errorf("Enter picked %q, want the active model", got)
+	}
+}

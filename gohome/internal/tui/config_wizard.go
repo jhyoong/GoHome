@@ -162,7 +162,7 @@ func (w *ConfigWizard) selectStep(prompt string, items []SelectItem, apply func(
 	w.prompt = prompt
 	display, keep, hasKeep := w.keepFor(w.step)
 	if hasKeep {
-		items = append([]SelectItem{{Value: wizardKeep, Label: "Keep current: " + display}}, items...)
+		items = append([]SelectItem{{Value: wizardKeep, Label: "Keep current: " + showLine(display)}}, items...)
 	}
 	w.selectList = newWizardSelectList(items, func(item SelectItem) {
 		if item.Value == wizardKeep {
@@ -495,7 +495,7 @@ func onOff(b bool) string {
 
 func (w *ConfigWizard) summaryText() string {
 	var sb strings.Builder
-	line := func(label, value string) { fmt.Fprintf(&sb, "  %-13s %s\n", label+":", value) }
+	line := func(label, value string) { fmt.Fprintf(&sb, "  %-13s %s\n", label+":", showLine(value)) }
 	sb.WriteString("Setup summary:\n")
 	line("Config name", w.configName)
 	line("Wire format", w.wire)
@@ -596,6 +596,12 @@ func (w *ConfigWizard) Render(width int) []string {
 	}
 	gap := []string{""}
 	prompt := WrapText(w.prompt, width)
+	if w.step == wizardStepConfirm {
+		prompt = strings.Split(w.prompt, "\n")
+		for i, l := range prompt {
+			prompt[i] = ellipsize(l, width)
+		}
+	}
 	if w.errMsg != "" {
 		errs = WrapText(w.errMsg, width)
 	}

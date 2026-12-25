@@ -46,9 +46,10 @@ func (m *Model) statusBar() string {
 		return ""
 	}
 
-	modelDisplay := cmp.Or(m.configName, m.modelName, "?")
-	if m.modelName != "" && m.configName != "" && m.modelName != m.configName {
-		modelDisplay = m.configName + " (" + m.modelName + ")"
+	configName := showLine(m.configName)
+	modelDisplay := cmp.Or(configName, m.modelName, "?")
+	if m.modelName != "" && configName != "" && m.modelName != configName {
+		modelDisplay = configName + " (" + m.modelName + ")"
 	}
 
 	used := sv.Usage.Total()

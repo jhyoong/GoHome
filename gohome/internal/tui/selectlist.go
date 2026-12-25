@@ -80,7 +80,7 @@ func (sl *SelectListComponent) Render(width int) []string {
 			prefix = selMarker + "  "
 		}
 
-		label := item.Label
+		label := ellipsize(item.Label, width-VisualWidth(prefix))
 		if sl.FitLabel && showDesc && item.Description != "" {
 			labelMaxW := width - VisualWidth(prefix) - 2 - VisualWidth(item.Description)
 			if labelMaxW > 0 && VisualWidth(label) > labelMaxW {
