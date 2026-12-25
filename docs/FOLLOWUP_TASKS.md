@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area, most important first within each area. Code is named by function, type or constant, not by line number, because line numbers go stale. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 149).
+Open items, grouped by area, most important first within each area. Code is named by function, type or constant, not by line number, because line numbers go stale. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 152).
 
 The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. The items fixed on branch fix/followup-tasks (#96) were removed on 2026-12-12. Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
 
@@ -26,6 +26,9 @@ Items 50, 53, 56, 63 to 65, 75, 76 and 80 to 87, and parts of 74, 77 and 79, wer
 117. **"An existing file keeps its mode" is false for setuid and setgid.** `writeFileAtomic` uses `Perm()`, which has no such bits, so a setgid file loses the bit after an edit. Fix: accept the loss and say so, or keep the bits on purpose. Review: [C15](reviews/2026-12-25-comment-cleanup-review.md).
 118. **Values kept in step only by a comment.** `isBidiControl` in `skills` copies `tools.IsBidiControl`; `questionSchema` retypes `maxQuestions` and `maxQuestionOptions`; `DefaultTools` must match the `subagent` description; `MaxBodyBytes` copies the read limit; `toolstest.Session.ChangedSinceRead` repeats a rule. Review: [C16](reviews/2026-12-25-comment-cleanup-review.md).
 146. **The denylist does not find a command in quotes.** `eval "rm -rf /"` is not denied, but `eval rm -rf /` is (`cmdPos`, `guard/defaults.go`). Fix: let the built-in patterns accept a quote after `eval`.
+151. **After a git global flag the suggested rule is very wide.** `git --no-pager log` gives `^git --no-pager`, which also allows `git --no-pager push --force`, and `git -C sub status` gives `^git -C` (`buildPrefix`, `guard/suggest.go`). Fix: skip the flags in `gitGlobalFlags` and `gitGlobalValueFlags` to find the subcommand, and keep them in the rule.
+149. **Control mode does not send the warning of a suggested rule.** `approvalRequestLine` has no field for `PatternWarning`, and an unchanged risky suggestion is saved without `broad_pattern` (`savedRule`, `control/prompt.go`). Fix: add the warning to the line and to `docs/CONTROL.md`.
+150. **A suggested rule can miss its own command.** `Suggest` joins the words with one space, but `Allows` matches the raw command. For `git  status` (two spaces), a tab or a leading space, the saved rule does not allow the same command. It fails closed: the call prompts again.
 
 ## Agent and subagents
 

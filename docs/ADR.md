@@ -1127,7 +1127,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - **Suggest and match ask one function** (`neverMatches`). A command that no rule can allow gets no suggested pattern, because the saved rule would be wider than the command and the command would still prompt.
 - **One list of wrappers and one of shell keywords** (`internal/guard/wrappers.go`) serve the rule checks, the denylist and the sudo check. In the denylist any flag of a wrapper may take one value, so that no value hides a command; the price is that `sudo -n echo rm -rf /` is denied. The sudo check knows which flags take a value, so that `xargs -0 grep sudo` does not ask for a password. A command that starts with a keyword, such as `! cmd`, never matches a rule.
 - **A `git` flag before the subcommand must be on a known list.** With an unknown flag it is not clear which word is the subcommand, so the command never matches a rule. `git clone -c` and `--config` (config that can name a program) and `--template` of `clone` and `init` (hooks) never match either.
-- **A suggested rule carries its warning** (`PatternWarning`), so the user sees it before the first choice and not only after an edit.
+- **A suggested rule carries its warning** (`PatternWarning`). The TUI shows it before the first choice and not only after an edit; control mode does not send it (follow-up 149). A rule that is one whole command ending in `$` has no warning, because it allows only that command. `xargs` is the exception: it takes arguments from its input.
 
 ### Consequences
 

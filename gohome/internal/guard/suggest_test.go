@@ -3,6 +3,7 @@ package guard
 import (
 	"context"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -221,5 +222,40 @@ func TestCheck_PassesWarningOfSuggestedRule(t *testing.T) {
 		if got := fe.lastReq.PatternWarning; got != want {
 			t.Errorf("%q: PatternWarning = %q, want %q", cmd, got, want)
 		}
+	}
+}
+
+func TestExactRuleHasNoWarning(t *testing.T) {
+	const xargs = "this rule lets xargs run code from its arguments"
+	for cmd, want := range map[string]string{
+		"sudo apt install x":       "",
+		"python3 build.py":         "",
+		"time go build":            "",
+		"env A=1 go test":          "",
+		"FOO=1 bash run.sh":        "",
+		"xargs echo":               xargs,
+		"/usr/bin/xargs -n 1 echo": xargs,
+		"nice -n 5 xargs echo":     xargs,
+		"sudo xargs echo":          xargs,
+		"nice grep xargs f":        "",
+	} {
+		pattern, warning := Suggest("shell", shellInput(cmd))
+		if !strings.HasSuffix(pattern, "$") || warning != want {
+			t.Errorf("Suggest(%q) = %q, %q, want an exact rule and %q", cmd, pattern, warning, want)
+		}
+		if _, edited, err := NormalizeRule("shell", pattern); err != nil || edited != want {
+			t.Errorf("NormalizeRule(%q) = %q, %v, want %q", pattern, edited, err, want)
+		}
+	}
+	for _, open := range []string{
+		`^python3 build\.py`, "^python3 -m pytest", "^sudo apt install x", "^sudo apt install .*$", "^sudo apt install [a-z]$",
+		`^(sudo apt install x)$`, "^sudo apt$|^sudo ls", `(?i)^sudo apt$`, "^sudo apt$ x", "(?m)^sudo apt$",
+	} {
+		if _, warning, err := NormalizeRule("shell", open); err == nil && warning == "" {
+			t.Errorf("NormalizeRule(%q): no warning for an open rule", open)
+		}
+	}
+	if pattern, warning := Suggest("shell", shellInput("python3 -m pytest -q")); pattern != "^python3 -m pytest" || warning == "" {
+		t.Errorf("python3 -m pytest: got %q, %q", pattern, warning)
 	}
 }
