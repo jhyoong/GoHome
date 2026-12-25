@@ -9,7 +9,7 @@
 
 ## CLI flags
 
-gohome takes flags only. An extra argument prints the usage and exits with code 2.
+gohome takes flags only. An extra argument prints the usage and exits with code 2. When the TUI cannot start, for example without a terminal, gohome prints the error and exits with code 1; scripts use `--prompt`.
 
 | Flag | Description |
 |---|---|
@@ -29,7 +29,7 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `--delete-session <id>` | Delete a session and exit |
 | `--verbose` | Emit all agent events as JSON lines to stdout (for programmatic use with `--prompt -`) |
 | `--silent` | With `--prompt`, do not print notices or denied calls to stderr. Errors are still printed. Cannot be used with `--verbose` |
-| `--config` | Print merged configuration and exit |
+| `--config` | Print merged configuration and exit. API keys and all header values are masked |
 | `--show-system-prompt` | Print the final system prompt, with each section marked default, custom or removed, and exit |
 | `--version` | Print version and the git commit it was built from, then exit |
 
