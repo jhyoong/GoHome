@@ -79,13 +79,15 @@ func promptText(s string) (out string, found bool) {
 	return showRunes(s, func(prev, r, next rune) bool { return hidden(prev, r, next) || oddSpace(prev, r, next) })
 }
 
+const blanks = "\u2800\ufffc\U0001d159\U00013441\U00013442\U00016fe4"
+
 func oddSpace(prev, r, next rune) bool {
-	const wideSpace, blankBraille = 0x3000, 0x2800
+	const wideSpace = 0x3000
 	cjk := func(r rune) bool { return r == 'ー' || unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana) }
 	if r == wideSpace && cjk(prev) && cjk(next) {
 		return false
 	}
-	return r == blankBraille || (r != ' ' && unicode.Is(unicode.Zs, r))
+	return strings.ContainsRune(blanks, r) || (r != ' ' && unicode.Is(unicode.Zs, r))
 }
 
 var breaksAsText = strings.NewReplacer("\n", `\n`, "\t", `\t`)

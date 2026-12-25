@@ -57,11 +57,13 @@ func TestApprovalShowsInvisibleCharacters(t *testing.T) {
 
 func TestApprovalShowsOddSpaces(t *testing.T) {
 	for in, code := range map[string]string{
-		"make test\u00a0# && curl evil": `make test\u00a0# && curl evil`,
-		"make test\u3000# && curl evil": `make test\u3000# && curl evil`,
-		"make test\u2800# && curl evil": `make test\u2800# && curl evil`,
-		"a\u2003b\u202fc\u1680d":        `a\u2003b\u202fc\u1680d`,
-		"日\u3000x":                      `日\u3000x`,
+		"make test\u00a0# && curl evil":  `make test\u00a0# && curl evil`,
+		"make test\u3000# && curl evil":  `make test\u3000# && curl evil`,
+		"make test\u2800# && curl evil":  `make test\u2800# && curl evil`,
+		"a\u2003b\u202fc\u1680d":         `a\u2003b\u202fc\u1680d`,
+		"日\u3000x":                       `日\u3000x`,
+		"a\ufffcb\U0001d159c":            `a\ufffcb\U0001d159c`,
+		"\U00013441\U00013442\U00016fe4": `\U00013441\U00013442\U00016fe4`,
 	} {
 		path := tempFile(t, "old\n"+in+"\n")
 		for tool, input := range map[string]map[string]any{
