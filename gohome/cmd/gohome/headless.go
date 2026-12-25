@@ -203,8 +203,10 @@ func runHeadless(r headlessRun) int {
 		}
 	}
 
-	signal.Stop(sigCh)
-	close(sigCh)
+	if !interrupted.Load() {
+		signal.Stop(sigCh)
+		close(sigCh)
+	}
 	cancel()
 	return headlessExitCode(interrupted.Load(), hadErr, hfe.RefusedCount())
 }

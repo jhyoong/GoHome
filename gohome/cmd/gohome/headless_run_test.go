@@ -107,7 +107,9 @@ func TestHeadless_FirstSignalExitCode(t *testing.T) {
 
 func TestHeadless_QuickSecondSignalKillsShellCommand(t *testing.T) {
 	t.Parallel()
-	for i := range 5 {
+	gaps := []time.Duration{120 * time.Microsecond, time.Millisecond, 2 * time.Millisecond, 5 * time.Millisecond}
+	for i := range 3 * len(gaps) {
+		gap := gaps[i%len(gaps)]
 		w := newPTYWorld(t)
 		_, stdout := pipe(t)
 		p, stderr := w.headless(t, stdout, "", "--prompt", "go", "--yolo")
@@ -126,13 +128,13 @@ func TestHeadless_QuickSecondSignalKillsShellCommand(t *testing.T) {
 		if err := p.cmd.Process.Signal(syscall.SIGINT); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(120 * time.Microsecond)
+		time.Sleep(gap)
 		_ = p.cmd.Process.Signal(syscall.SIGTERM)
 		if st := p.waitEnd(t); st.ExitStatus() != exitInterrupted {
-			t.Errorf("run %d ended with %v, want exit code %d\n%s", i, p.err, exitInterrupted, stderr)
+			t.Errorf("gap %v: ended with %v, want exit code %d\n%s", gap, p.err, exitInterrupted, stderr)
 		}
 		if err := syscall.Kill(shell, 0); !errors.Is(err, syscall.ESRCH) {
-			t.Errorf("run %d: the shell command still runs (%v)", i, err)
+			t.Errorf("gap %v: the shell command still runs (%v)", gap, err)
 		}
 	}
 }
