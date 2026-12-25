@@ -73,7 +73,7 @@ func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
 	}
 
 	if m.runActive() {
-		m.cancelRunWith("Cancelled — press Ctrl+C again to quit")
+		m.cancelRunWith("Cancelled. Press Ctrl+C twice quickly to quit")
 		return m, nil
 	}
 

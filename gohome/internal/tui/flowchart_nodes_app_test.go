@@ -129,7 +129,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "ui_toggle", Area: "user_input", Label: "Empty editor, or view of a finished subagent (the editor is hidden and keeps the draft): expand or collapse the selected tool or thinking entry", Anchor: "internal/tui.(*Model).activateSelectedEntry"},
 		{ID: "ui_readonly", Area: "user_input", Label: "View of a subagent that just ended, or replaced session: not sent, the text stays in the editor", Anchor: "internal/tui.(*Model).submitText"},
 		{ID: "ui_child", Area: "user_input", Label: "Running subagent view: steer the subagent", Anchor: "internal/tui.(*Model).steerChild"},
-		{ID: "ui_busy", Area: "user_input", Label: "Main run active: steer (one waits, shown as Pending until the model reads it), else queue (max 10). A cancelled run that is still stopping: always queue", Anchor: "internal/tui.(*Model).steerOrQueue",
+		{ID: "ui_busy", Area: "user_input", Label: "Main run active: steer (one waits, shown as Pending until the model reads it), else queue (max 10). A cancelled run that is still stopping: always queue, and the status says why", Anchor: "internal/tui.(*Model).steerOrQueue",
 			Screen: &fcScreen{Marker: "Queued:", Build: fcEvents(agent.Event{Kind: agent.EventTokenDelta, TextDelta: "Looking at parser_test.go first."},
 				fcRunes("also run go vet"), fcKeyEnter)}},
 		{ID: "ui_send", Area: "user_input", Label: "Idle: send to the agent", Anchor: "internal/tui.(*Model).sendInputCmd"},

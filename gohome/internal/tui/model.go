@@ -111,6 +111,7 @@ type SessionView struct {
 	Task         string
 	PendingSteer string
 	queuedBefore int
+	steerSeq     int
 
 	activity activity
 
@@ -160,6 +161,7 @@ type Model struct {
 	settings config.Settings
 
 	pendingMessages []string
+	steerCount      int
 
 	lastSend *inputSend
 

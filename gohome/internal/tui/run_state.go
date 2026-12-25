@@ -2,6 +2,7 @@ package tui
 
 import (
 	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
@@ -40,6 +41,9 @@ func (m *Model) endRun() {
 	if m.mainRuns == 0 {
 		m.run = runIdle
 		m.spinner.Stop()
+		if strings.HasSuffix(m.statusMsg, stillStoppingMsg) {
+			m.statusMsg = ""
+		}
 	}
 }
 
@@ -54,6 +58,7 @@ func (m *Model) refusedByRun(cmd, whileRunning string) bool {
 }
 
 func (m *Model) returnUnsent(steered ...*SessionView) bool {
+	slices.SortFunc(steered, func(a, b *SessionView) int { return a.steerSeq - b.steerSeq })
 	var texts []string
 	for i := range len(m.pendingMessages) + 1 {
 		for _, sv := range steered {

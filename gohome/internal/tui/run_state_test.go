@@ -292,3 +292,44 @@ func TestStopping_CancelClosesTheBackgroundMenu(t *testing.T) {
 	}
 	requireStopping(t, m)
 }
+
+func TestStopping_StatusTexts(t *testing.T) {
+	m := sentRun(t)
+	pressKey(m, ctrlCKey)
+	if want := "Cancelled. Press Ctrl+C twice quickly to quit"; m.statusMsg != want {
+		t.Errorf("first Ctrl+C: statusMsg = %q, want %q", m.statusMsg, want)
+	}
+	requireStopping(t, m)
+
+	submit(m, "next")
+	if want := "Message queued: the run is still stopping"; m.statusMsg != want {
+		t.Errorf("statusMsg = %q, want %q", m.statusMsg, want)
+	}
+	if v := viewText(m); !strings.Contains(v, "Message queued: the run is still stopping") {
+		t.Errorf("view:\n%s", v)
+	}
+	runDone(m)
+	if m.statusMsg != "" {
+		t.Errorf("statusMsg = %q after the run ended, want it cleared", m.statusMsg)
+	}
+
+	pressKey(m, ctrlCKey)
+	if _, cmd := m.Update(ctrlCKey); !isQuit(cmd) {
+		t.Error("Ctrl+C twice quickly does not quit")
+	}
+}
+
+func TestCancelReturnsSteersInWrittenOrder(t *testing.T) {
+	m, childID := startRunWithChild(t)
+	m.steerCh = make(chan string, 1)
+	m.childSteerCh = make(chan string, 1)
+	focusSession(t, m, childID)
+	submit(m, "first")
+	focusSession(t, m, "main")
+	submit(m, "second")
+	submit(m, "third")
+	m.cancelRun()
+	if got, want := m.editor.Value(), "first\nsecond\nthird"; got != want {
+		t.Errorf("editor = %q, want %q", got, want)
+	}
+}

@@ -293,6 +293,14 @@ func TestHandover(t *testing.T) {
 	if _, active := m.Handover(); active {
 		t.Error("active after the run ended")
 	}
+
+	m = New(NewFrontend(), "main")
+	submit(m, "one")
+	m.cancelRun()
+	submit(m, "two")
+	if q, active := m.Handover(); !active || len(q) != 1 || q[0].Text != "two" {
+		t.Errorf("queued = %+v, active %v; want only two, not the cancelled message", q, active)
+	}
 }
 
 func TestCachedSudoPassword(t *testing.T) {

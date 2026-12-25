@@ -845,7 +845,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ### Decision
 
 - A cancelled run is removed (`cutRun`) when all of these hold. Otherwise ADR-027 applies unchanged.
-  - The TUI cancelled it (Esc Esc, Ctrl+C, `/cancel`). The cancel cause is `agent.ErrUserCancel`, which only `inputLoop.cancelRun` sends.
+  - The TUI cancelled it (Esc Esc, Ctrl+C, `/cancel`). The cancel cause is `agent.ErrUserCancel`, which only `inputLoop` sends: for the run that is going, and in `runOnce` for an input that was cancelled before it started.
   - No tool ran in the run. A call that was skipped, denied or still waiting for approval did not run.
   - No compaction ran in the run.
   - No steer was delivered in the run. A message typed in an approval prompt counts as one.
