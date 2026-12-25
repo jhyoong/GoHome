@@ -166,6 +166,7 @@ func runHeadless(r headlessRun) int {
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	go func() {
 		if _, ok := <-sigCh; ok {
+			signal.Stop(sigCh)
 			interrupted.Store(true)
 			cancel()
 		}
