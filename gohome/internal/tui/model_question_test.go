@@ -79,7 +79,7 @@ func TestQuestion_CtrlC(t *testing.T) {
 }
 
 func TestQuestion_RunCancelled(t *testing.T) {
-	m := sizedModel(80, 24)
+	m := startRun(t)
 	active, queued := sendQuestion(m, "main", qDatabase), sendQuestion(m, "main", qTable)
 	m.cancelRun()
 	if !questionReply(t, active).Stop || !questionReply(t, queued).Stop {
@@ -312,8 +312,8 @@ func TestQuestion_SubagentKeyLine(t *testing.T) {
 }
 
 func TestPrompt_HidesSpinnerCancelHint(t *testing.T) {
-	m := sizedModel(80, 30)
-	m.spinner.Start("Working")
+	m := startRun(t)
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
 	if v := viewText(m); !strings.Contains(v, "Esc Esc to cancel") {
 		t.Fatalf("no hint without a prompt:\n%s", v)
 	}

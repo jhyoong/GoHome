@@ -131,6 +131,7 @@ func spinnerFixture() *Model {
 	m := New(nil, "main")
 	m.winW, m.winH = 120, 30
 	m.now = func() time.Time { return activityNow }
+	m.startRun(agent.UserInput{})
 	return m
 }
 

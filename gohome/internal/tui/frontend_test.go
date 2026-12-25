@@ -60,7 +60,7 @@ func TestRequestApproval_CancelledCtxSendsNoPrompt(t *testing.T) {
 }
 
 func TestCancelClearsApprovals(t *testing.T) {
-	m := sizedModel(80, 24)
+	m := startRun(t)
 	active := make(chan guard.ApprovalDecision, 1)
 	queued := make(chan guard.ApprovalDecision, 1)
 	m.Update(ApprovalReqMsg{Req: guard.ApprovalRequest{SessionID: "main", Tool: "shell"}, Reply: active})
@@ -87,7 +87,7 @@ func TestCancelClearsApprovals(t *testing.T) {
 
 func TestSpinnerShowsWaitingForApproval(t *testing.T) {
 	m := sizedModel(80, 24)
-	m.spinner.Start("Generating...")
+	m.startRun(agent.UserInput{})
 
 	reply := make(chan guard.ApprovalDecision, 1)
 	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)

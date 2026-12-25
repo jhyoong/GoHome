@@ -267,7 +267,6 @@ func (m *Model) resolveApproval(dec guard.ApprovalDecision) tea.Cmd {
 		return nil
 	}
 	m.setActivity(reqSession, "Processing")
-	m.spinner.Start("")
 	return m.spinnerTickCmd()
 }
 

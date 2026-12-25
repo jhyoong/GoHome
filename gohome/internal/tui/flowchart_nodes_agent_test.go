@@ -107,7 +107,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "also run go vet", Build: fcEvents(agent.Event{Kind: agent.EventTokenDelta, TextDelta: "The test now passes."},
 				agent.Event{Kind: agent.EventTurnDone, StopReason: "end_turn"},
 				agent.Event{Kind: agent.EventSteerDelivered, SteerText: "also run go vet"})}},
-		{ID: "r_done", Area: "agent_loop", Label: "Run done: session idle; queued messages are sent as one message", Anchor: "internal/agent.(*Agent).run", Covers: []string{"agent-event:run_done"}},
+		{ID: "r_done", Area: "agent_loop", Label: "Run done: session idle; queued messages are sent as one message. With an unread steer message they all go back to the editor instead, in the order they were written", Anchor: "internal/agent.(*Agent).run", Covers: []string{"agent-event:run_done"}},
 
 		{ID: "d_each", Area: "tool_dispatch", Label: "For each tool call, in order", Anchor: "internal/agent.(*Agent).run"},
 		{ID: "d_cancelled", Area: "tool_dispatch", Label: "Run cancelled: result 'skipped: cancelled'; a steer is left for the next run", Anchor: "internal/agent.cancelSkipMsg"},
@@ -268,6 +268,10 @@ func fcEvents(evs ...any) func(*tui.Model) *tui.Model {
 			switch x := x.(type) {
 			case agent.Event:
 				x.SessionID = "main"
+				switch x.Kind {
+				case agent.EventSending, agent.EventCompacting, agent.EventThinkingDelta, agent.EventTokenDelta:
+					m.StartRunForTest()
+				}
 				m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: x})
 			case tea.KeyPressMsg:
 				m = apply(m, x)

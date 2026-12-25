@@ -63,22 +63,3 @@ func TestRewoundKeepsEarlierRuns(t *testing.T) {
 		t.Errorf("timeline = %+v, want the %d entries of the first run", main.Timeline, before)
 	}
 }
-
-func TestRewoundAfterNextPromptKeepsIt(t *testing.T) {
-	m := startStreaming(t)
-	main := m.sessions["main"]
-	m.cancelRun()
-	submit(m, "something else")
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "late",
-	}})
-
-	rewind(m, "do the task")
-
-	if len(main.Timeline) != 1 || main.Timeline[0].Text != "something else" {
-		t.Errorf("timeline = %+v, want only the new prompt", main.Timeline)
-	}
-	if got := m.editor.Value(); got != "do the task" {
-		t.Errorf("editor = %q, want the removed message", got)
-	}
-}

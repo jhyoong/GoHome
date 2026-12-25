@@ -55,8 +55,8 @@ func requireParkedRun(t *testing.T, m *Model, cmd tea.Cmd) {
 	if len(got) != 1 || !got[0].ResumeParked || got[0].Text != "" || got[0].Compact {
 		t.Fatalf("inputs = %+v, want one ResumeParked", got)
 	}
-	if !m.runActive() || !m.mainSession().InFlight || !m.spinner.Active() {
-		t.Errorf("active %v, in flight %v, spinner %v; want a run in flight", m.runActive(), m.mainSession().InFlight, m.spinner.Active())
+	if m.run != runRunning || !m.spinner.Active() {
+		t.Errorf("run state %v, spinner %v; want a running run", m.run, m.spinner.Active())
 	}
 	users := 0
 	for _, e := range m.mainSession().Timeline {
@@ -292,6 +292,14 @@ func TestHandover(t *testing.T) {
 	runDone(m)
 	if _, active := m.Handover(); active {
 		t.Error("active after the run ended")
+	}
+
+	m = New(NewFrontend(), "main")
+	submit(m, "one")
+	m.cancelRun()
+	submit(m, "two")
+	if q, active := m.Handover(); !active || len(q) != 1 || q[0].Text != "two" {
+		t.Errorf("queued = %+v, active %v; want only two, not the cancelled message", q, active)
 	}
 }
 

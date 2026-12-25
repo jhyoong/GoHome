@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area, most important first within each area. Code is named by function, type or constant, not by line number, because line numbers go stale. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 147).
+Open items, grouped by area, most important first within each area. Code is named by function, type or constant, not by line number, because line numbers go stale. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 149).
 
 The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. The items fixed on branch fix/followup-tasks (#96) were removed on 2026-12-12. Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
 
@@ -87,6 +87,7 @@ From the comment cleanup review (`cmd/gohome`, `internal/control`, `internal/hea
 140. **Drawing a frame changes state that the keys need.** `renderApprovalOverlay` writes `low` and the scroll limits, `optionSections` writes `columns`, and `chat.Render` writes `scrollTop`; keys are handled by what the last `View` wrote. Fix: compute the layout in `Update`. Review: [G15](reviews/2026-12-25-comment-cleanup-review.md).
 141. **The same facts are listed in several places in the chat, approval prompt and help.** `rawToolArg` and `summaryFor` are two switches, the prompt compares tool names in six places, `helpLines` lacks the control and session flags, three functions format times, and a finished subagent is an entry with the made-up tool name "returned". Fix: a small table per tool, and a test that compares `helpLines` with the flag set. Review: [G14](reviews/2026-12-25-comment-cleanup-review.md).
 142. **Small chat and editor ones (G16).** The fade of boundary lines does not dim most tool and assistant lines; `ScrollUp` and `ScrollDown` need a call order that only `scrollBy` knows; `scrollGap` cannot name the blank line after an entry; the file search shows "... 2 more" when the last row is in view; a 1M window shows as "1000.0k"; the error of a failed Allow stays in the rule field after `e`. Review: [G16](reviews/2026-12-25-comment-cleanup-review.md).
+147. **`mainRuns` can be simplified away.** It can only be 0 or 1, because a message now waits while a run is stopping. The count, the early return in `onRunDone` (`tui/model_agent.go`) and the loop in `onRewound` can go; `Model.run` holds the same fact. Found in task 8 of the comment cleanup follow-up.
 
 ## Sessions, model clients and config
 
@@ -101,6 +102,7 @@ From the comment cleanup review (`session`, `llm`, `config`, `clipboard`, `image
 125. **The "another process wrote to it" case in `Truncate` is out of date (needs a decision: ADR-029).** Since ADR-031 every writer holds the lock, so the case should not happen; if it does, the cut is skipped with a log line and the removed message returns on resume. Fix: return an error through `Err`, and correct ADR-029. Review: [D14](reviews/2026-12-25-comment-cleanup-review.md).
 126. **The Anthropic client does not accept a base URL that ends in /v1, but the vision check does.** The client posts to `/v1/v1/messages`, and a trailing slash gives `/v1//chat/completions`. Fix: clean the URL once where the client is built, and name the URL in a 404. Review: [D8](reviews/2026-12-25-comment-cleanup-review.md).
 127. **Clean-up: the same thing defined twice, and long functions.** `merge` and `Decode` repeat a decode, `RetryModeFixed` exists in `config` and `llm/common`, field defaults repeat `defaults.go`, session event names and the end reason "parked" are bare strings, `load` is about 250 lines, `Stream` in the two clients is the same but for path and headers, and one SSE line over 1 MiB fails with "token too long". Review: [D15](reviews/2026-12-25-comment-cleanup-review.md).
+148. **A cut-off user message line can leave two assistant messages in a row.** When the line of a user message is cut off in the session file but the reply after it was saved, the loaded history has two assistant messages in a row, or starts with one. A server or chat template that needs alternating roles may refuse each later request. Rare; it was so before D1 was fixed. Possible fix: `repair` (`session/validate.go`) adds a short user placeholder.
 
 ## Background runs
 

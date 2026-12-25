@@ -97,7 +97,7 @@ func formatActivity(a activity, now time.Time) string {
 }
 
 func (m *Model) spinnerText(now time.Time) string {
-	if sv := m.sessions[m.focused]; sv != nil && m.focused != m.mainID && sv.InFlight {
+	if sv := m.sessions[m.focused]; sv != nil && m.focused != m.mainID && sv.ChildRunning {
 		return formatActivity(sv.activity, now)
 	}
 	if s := m.runningSubagentText(now); s != "" {

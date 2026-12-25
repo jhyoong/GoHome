@@ -152,8 +152,8 @@ func TestCancelWithChildFocused(t *testing.T) {
 	pressKey(m, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 
 	main, child := m.sessions["main"], m.sessions[childID]
-	if main.InFlight || child.InFlight {
-		t.Errorf("InFlight: main=%v child=%v, want both false", main.InFlight, child.InFlight)
+	if m.run != runStopping || child.ChildRunning {
+		t.Errorf("run state %v, child running %v; want stopping and false", m.run, child.ChildRunning)
 	}
 	if cancelled != 1 {
 		t.Errorf("CancelSession calls = %d, want 1", cancelled)
@@ -207,7 +207,7 @@ func TestQueueFollowsMainRun(t *testing.T) {
 	if last := main.Timeline[len(main.Timeline)-1]; last.Kind != KindUser || last.Text != "queued msg" {
 		t.Errorf("main last entry = %+v, want queued user message", last)
 	}
-	if !main.InFlight {
+	if m.run != runRunning {
 		t.Error("main not in flight after the queue was sent")
 	}
 	if !m.spinner.Active() {
@@ -220,48 +220,24 @@ func TestQueueFollowsMainRun(t *testing.T) {
 	}
 }
 
-func TestStaleRunDoneKeepsNextRunInFlight(t *testing.T) {
+func TestOnlyOneRunIsOutstanding(t *testing.T) {
 	m := sizedModel(80, 24)
-	typeRunes(m, "first")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	pressKey(m, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
-	main := m.sessions["main"]
-	if main.InFlight {
-		t.Fatal("main still in flight right after cancel")
+	submit(m, "first")
+	pressKey(m, ctrlCKey)
+	submit(m, "second")
+	submit(m, "third")
+	if m.run != runStopping || m.mainRuns != 1 || len(m.pendingMessages) != 2 {
+		t.Fatalf("run state %v, mainRuns %d, queue %v; want both messages to wait", m.run, m.mainRuns, m.pendingMessages)
 	}
 
-	typeRunes(m, "second")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-	if !main.InFlight {
-		t.Fatal("second message did not start a run")
-	}
-	typeRunes(m, "third")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	sendEvent(m, "main", agent.EventRunDone)
-
-	if !main.InFlight {
-		t.Error("stale RunDone cleared InFlight for the next run")
-	}
-	if !m.spinner.Active() {
-		t.Error("stale RunDone stopped the spinner")
-	}
-	if len(m.pendingMessages) != 1 {
-		t.Errorf("stale RunDone drained the queue: pending = %v", m.pendingMessages)
+	runDone(m)
+	if m.run != runRunning || m.mainRuns != 1 || !m.spinner.Active() || len(m.pendingMessages) != 0 {
+		t.Errorf("run state %v, mainRuns %d, queue %v; want one new run", m.run, m.mainRuns, m.pendingMessages)
 	}
 
-	sendEvent(m, "main", agent.EventRunDone)
-	if len(m.pendingMessages) != 0 {
-		t.Errorf("pending = %v, want drained", m.pendingMessages)
-	}
-	if !main.InFlight {
-		t.Error("main not in flight after the queue was sent")
-	}
-
-	sendEvent(m, "main", agent.EventRunDone)
-	if main.InFlight || m.spinner.Active() {
-		t.Errorf("after last RunDone: InFlight=%v spinner=%v, want both false", main.InFlight, m.spinner.Active())
+	runDone(m)
+	if m.runActive() || m.mainRuns != 0 || m.spinner.Active() {
+		t.Errorf("run state %v, mainRuns %d; want idle", m.run, m.mainRuns)
 	}
 }
 
@@ -308,7 +284,7 @@ func TestOldMainViewReadOnlyAfterNew(t *testing.T) {
 	typeRunes(m, "hello")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if m.sessions["main"].InFlight {
+	if m.runActive() {
 		t.Error("old view is in flight")
 	}
 	if m.mainRuns != 0 {
@@ -332,11 +308,11 @@ func TestMainErrorKeepsRunInFlightWhileRunsOutstanding(t *testing.T) {
 		}
 
 		sendEvent(m, "main", kind)
-		if !m.mainSession().InFlight {
+		if m.run != runRunning {
 			t.Errorf("kind %v: main not in flight with a run outstanding", kind)
 		}
 		pressKey(m, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
-		if m.mainSession().InFlight {
+		if m.run != runStopping {
 			t.Errorf("kind %v: Ctrl+C did not cancel the run", kind)
 		}
 	}
@@ -399,8 +375,8 @@ func TestCompactSlashCommand(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("no command returned")
 	}
-	if m.mainRuns != 1 || !m.mainSession().InFlight || !m.spinner.Active() {
-		t.Errorf("mainRuns=%d InFlight=%v spinner=%v, want a run in flight", m.mainRuns, m.mainSession().InFlight, m.spinner.Active())
+	if m.mainRuns != 1 || m.run != runRunning || !m.spinner.Active() {
+		t.Errorf("mainRuns=%d run state %v spinner=%v, want a running run", m.mainRuns, m.run, m.spinner.Active())
 	}
 	if batch, ok := cmd().(tea.BatchMsg); ok {
 		for _, c := range batch {

@@ -66,16 +66,16 @@ func (m *Model) runSlashFromEditor(text string) tea.Cmd {
 func (m *Model) submitText(text string) tea.Cmd {
 	sv := m.getOrCreateSession(m.focused, 0)
 	switch {
-	case sv.Depth > 0 && sv.InFlight && m.childSteerCh != nil:
+	case sv.Depth > 0 && sv.ChildRunning && m.childSteerCh != nil:
 		m.steerChild(sv, text)
 	case sv.Depth > 0 || sv.ID != m.mainID:
 		m.statusMsg = "switch to the main session to send"
 	case m.parkPending:
 		m.statusMsg = parkNeedsModelMsg
-	case sv.InFlight:
+	case m.runActive():
 		m.steerOrQueue(sv, text)
 	default:
-		return m.startRun(sv, text)
+		return m.sendPrompt(sv, text)
 	}
 	return nil
 }
@@ -87,7 +87,7 @@ func (m *Model) steerChild(sv *SessionView, text string) {
 }
 
 func (m *Model) steerOrQueue(sv *SessionView, text string) {
-	if m.trySteer(sv, m.steerCh, text) {
+	if m.run == runRunning && m.trySteer(sv, m.steerCh, text) {
 		return
 	}
 	if len(m.pendingMessages) >= 10 {
@@ -96,6 +96,9 @@ func (m *Model) steerOrQueue(sv *SessionView, text string) {
 	}
 	m.pendingMessages = append(m.pendingMessages, text)
 	m.editor.SetValue("")
+	if m.run == runStopping {
+		m.statusMsg = "Message queued: " + stillStoppingMsg
+	}
 }
 
 func (m *Model) trySteer(sv *SessionView, ch chan string, text string) bool {
@@ -105,6 +108,9 @@ func (m *Model) trySteer(sv *SessionView, ch chan string, text string) bool {
 	select {
 	case ch <- text:
 		sv.PendingSteer = text
+		sv.queuedBefore = len(m.pendingMessages)
+		m.steerCount++
+		sv.steerSeq = m.steerCount
 		m.editor.SetValue("")
 		m.statusMsg = steerPendingMsg
 		return true
@@ -113,16 +119,13 @@ func (m *Model) trySteer(sv *SessionView, ch chan string, text string) bool {
 	}
 }
 
-func (m *Model) startRun(sv *SessionView, text string) tea.Cmd {
+func (m *Model) sendPrompt(sv *SessionView, text string) tea.Cmd {
 	sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindUser, Text: text})
-	sv.InFlight = true
-	m.mainRuns++
 	m.editor.SetValue("")
 	m.statusMsg = ""
 	m.cursor = len(sv.Timeline) - 1
 	m.chat.ScrollToBottom()
 	m.rebuildViewport()
 	sv.activity.apply(agent.Event{Kind: agent.EventSending}, m.now())
-	m.spinner.Start("Sending...")
-	return tea.Batch(m.spinnerTickCmd(), m.sendInputCmd(agent.UserInput{Text: text}))
+	return m.startRun(agent.UserInput{Text: text})
 }

@@ -611,8 +611,8 @@ func TestViewer_OpenCallsAndChildren(t *testing.T) {
 	if e := m.mainSession().Timeline[0]; e.Status != "pending" || e.hasResult {
 		t.Errorf("open call: status %q, has result %v", e.Status, e.hasResult)
 	}
-	if sv := m.sessions["p1-sub-1"]; stateOf(m) != stateRunning || !sv.InFlight || sv.Completed {
-		t.Errorf("child without an end: state %s, in flight %v, completed %v", stateOf(m), sv.InFlight, sv.Completed)
+	if sv := m.sessions["p1-sub-1"]; stateOf(m) != stateRunning || !sv.ChildRunning || sv.Completed {
+		t.Errorf("child without an end: state %s, in flight %v, completed %v", stateOf(m), sv.ChildRunning, sv.Completed)
 	}
 
 	poll(t, m, run, changed(h, child))
@@ -622,8 +622,8 @@ func TestViewer_OpenCallsAndChildren(t *testing.T) {
 
 	old := append(slices.Clone(h), resultMsg("tu1", "skipped: no result recorded"))
 	poll(t, m, run, changed(old, child))
-	if sv := m.sessions["p1-sub-1"]; sv.InFlight || !sv.Completed {
-		t.Errorf("child of an answered call: in flight %v, completed %v", sv.InFlight, sv.Completed)
+	if sv := m.sessions["p1-sub-1"]; sv.ChildRunning || !sv.Completed {
+		t.Errorf("child of an answered call: in flight %v, completed %v", sv.ChildRunning, sv.Completed)
 	}
 	poll(t, m, run, changed(h, child))
 
@@ -631,21 +631,21 @@ func TestViewer_OpenCallsAndChildren(t *testing.T) {
 	st := changed(h, child)
 	st.State = ViewerParked
 	poll(t, m, run, st)
-	if sv := m.sessions["p1-sub-1"]; stateOf(m) != stateParked || sv.InFlight {
-		t.Errorf("parked child: state %s, in flight %v", stateOf(m), sv.InFlight)
+	if sv := m.sessions["p1-sub-1"]; stateOf(m) != stateParked || sv.ChildRunning {
+		t.Errorf("parked child: state %s, in flight %v", stateOf(m), sv.ChildRunning)
 	}
 
 	child.EndReason = ""
 	st = changed(h, child)
 	st.State = ViewerLost
 	poll(t, m, run, st)
-	if sv := m.sessions["p1-sub-1"]; sv.InFlight || !sv.Completed {
-		t.Errorf("lost: in flight %v, completed %v", sv.InFlight, sv.Completed)
+	if sv := m.sessions["p1-sub-1"]; sv.ChildRunning || !sv.Completed {
+		t.Errorf("lost: in flight %v, completed %v", sv.ChildRunning, sv.Completed)
 	}
 	normal := New(nil, "p1")
 	normal.LoadResumedSession("p1", h, []*session.Session{child})
-	if sv := normal.sessions["p1-sub-1"]; sv.InFlight || !sv.Completed {
-		t.Errorf("normal resume: in flight %v, completed %v", sv.InFlight, sv.Completed)
+	if sv := normal.sessions["p1-sub-1"]; sv.ChildRunning || !sv.Completed {
+		t.Errorf("normal resume: in flight %v, completed %v", sv.ChildRunning, sv.Completed)
 	}
 }
 

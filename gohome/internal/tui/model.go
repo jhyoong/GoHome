@@ -102,7 +102,7 @@ type SessionView struct {
 	Depth        int
 	Title        string
 	Timeline     []TimelineEntry
-	InFlight     bool
+	ChildRunning bool
 	Completed    bool
 	Usage        common.Usage
 	StartedAt    time.Time
@@ -110,6 +110,8 @@ type SessionView struct {
 	EndReason    string
 	Task         string
 	PendingSteer string
+	queuedBefore int
+	steerSeq     int
 
 	activity activity
 
@@ -132,6 +134,7 @@ type Model struct {
 
 	mainID   string
 	mainRuns int
+	run      runState
 
 	editor       *EditorComponent
 	chat         *ChatComponent
@@ -158,6 +161,7 @@ type Model struct {
 	settings config.Settings
 
 	pendingMessages []string
+	steerCount      int
 
 	lastSend *inputSend
 
@@ -380,41 +384,39 @@ func (m *Model) mainSession() *SessionView {
 	return m.getOrCreateSession(m.mainID, 0)
 }
 
-func (m *Model) runActive() bool {
-	return m.mainSession().InFlight || m.mainRuns > 0
-}
-
 func (m *Model) cancelRun() {
 	m.cancelRunWith("Cancelled")
 }
 
 func (m *Model) cancelRunWith(statusMsg string) {
-	if m.slashCB.CancelSession != nil {
-		m.slashCB.CancelSession()
+	if m.run == runStopping {
+		m.dismissAllPrompts()
+		m.closeBackgroundMenu()
+		m.statusMsg = "Cancelled: " + stillStoppingMsg
+		if m.returnUnsent() {
+			m.statusMsg = unsentBackMsg
+		}
+		return
 	}
+	m.stopRun()
 	main := m.mainSession()
-	main.InFlight = false
 	main.Timeline = append(main.Timeline, TimelineEntry{Kind: KindNotice, Text: "Cancelled."})
 	for _, sv := range m.sessions {
 		if sv.Depth > 0 {
-			sv.InFlight = false
+			sv.ChildRunning = false
 		}
 	}
 	m.dismissAllPrompts()
 	m.closeBackgroundMenu()
 	drainSteer(m.steerCh)
 	drainSteer(m.childSteerCh)
-	var unsent []string
+	var steered []*SessionView
 	for _, id := range m.order {
 		if sv := m.sessions[id]; sv != nil && sv.PendingSteer != "" {
-			unsent = append(unsent, sv.PendingSteer)
-			sv.PendingSteer = ""
+			steered = append(steered, sv)
 		}
 	}
-	unsent = append(unsent, m.pendingMessages...)
-	m.pendingMessages = m.pendingMessages[:0]
-	m.restoreToEditor(unsent...)
-	m.spinner.Stop()
+	m.returnUnsent(steered...)
 	m.statusMsg = statusMsg
 	m.chat.ScrollToBottom()
 	m.rebuildViewport()

@@ -50,7 +50,7 @@ func TestPendingMessages_DrainCombines(t *testing.T) {
 	m.Update(windowSizeMsg(80, 24))
 
 	sv := m.Sessions()["main"]
-	sv.InFlight = true
+	m.startRun(agent.UserInput{Text: "first"})
 	m.SetPendingMessages([]string{"fix tests", "update docs", "run lint"})
 
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
