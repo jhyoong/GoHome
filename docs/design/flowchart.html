@@ -463,7 +463,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_slash --&gt; ui_cancel
   ui_slash --&gt; ui_clear_queue
   ui_slash --&gt; ui_compact
-  r_compact__to[&quot;-#gt; Agent loop: Compact #40;spinner: Compacting · #lt;elapsed#gt;#41;: summarize older messages, keep the first 2 and last 4; the request is retried like a reply, with retry notices #40;spinner: Retrying compaction #40;n/max#41; in #lt;time#gt;, then Compacting #40;retry n/max#41;#41;&quot;]
+  r_compact__to[&quot;-#gt; Agent loop: Compact #40;spinner: Compacting · #lt;elapsed#gt;#41;: summarize older messages, keep the first 2 and last 4; the request is retried like a reply, with retry notices #40;spinner: Retrying compaction #40;n/max#41; in #lt;time#gt;, then Compacting #40;retry n/max#41;#41;; an accepted summary with an unknown stop reason also shows a notice&quot;]
   click r_compact__to &quot;#area-agent_loop&quot;
   class r_compact__to ext
   ui_compact --&gt; r_compact__to
@@ -567,12 +567,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class r_cancel_cut hasScreen
   r_estimate[&quot;Before each request: estimate its size #40;last reported usage with input counts + new bytes / 4; whole history / 4 after a compaction or resume, or when no reply had input counts yet; each image counts width * height / 750#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.estimateTokens&lt;/small&gt;&quot;]
   r_compact_q[&quot;Estimate over the threshold #40;percentage or leftover#41;?&lt;br/&gt;&lt;small&gt;internal/agent.#40;CompactConfig#41;.shouldCompact&lt;/small&gt;&quot;]
-  r_compact[&quot;Compact #40;spinner: Compacting · #lt;elapsed#gt;#41;: summarize older messages, keep the first 2 and last 4; the request is retried like a reply, with retry notices #40;spinner: Retrying compaction #40;n/max#41; in #lt;time#gt;, then Compacting #40;retry n/max#41;#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
+  r_compact[&quot;Compact #40;spinner: Compacting · #lt;elapsed#gt;#41;: summarize older messages, keep the first 2 and last 4; the request is retried like a reply, with retry notices #40;spinner: Retrying compaction #40;n/max#41; in #lt;time#gt;, then Compacting #40;retry n/max#41;#41;; an accepted summary with an unknown stop reason also shows a notice&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
   click r_compact &quot;#screen-r_compact&quot;
   class r_compact hasScreen
   r_compact_reattach[&quot;skills.reattachOnCompact on? add the skills loaded in the summarized part to the summary #40;5,000 tokens each, 25,000 in total; skipped when still in the kept messages#41;&lt;br/&gt;&lt;small&gt;internal/agent.reattachBlocks&lt;/small&gt;&quot;]
-  r_compact_skip[&quot;Too few messages, or summary rejected: skipped #40;notice on reject; /compact also says 'Nothing to compact'#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
-  r_compact_fail[&quot;Compaction failed: notice, keep the full history&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compactIfLarge&lt;/small&gt;&quot;]
+  r_compact_skip[&quot;Too few messages, summary rejected #40;only white space, cut off, or not shorter#41;, or still waiting for new messages after a rejected summary or a request that failed with an error that is not retryable: skipped #40;notice on reject; /compact also says 'Nothing to compact'#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compact&lt;/small&gt;&quot;]
+  r_compact_fail[&quot;Compaction failed: notice, keep the full history; after an error that is not retryable, automatic compaction waits for new messages&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.compactIfLarge&lt;/small&gt;&quot;]
   click r_compact_fail &quot;#screen-r_compact_fail&quot;
   class r_compact_fail hasScreen
   r_tools_q[&quot;Tool calls in the reply?&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
@@ -2333,7 +2333,7 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-r_compact"><h2>Compact (spinner: Compacting · &lt;elapsed&gt;): summarize older messages, keep the first 2 and last 4; the request is retried like a reply, with retry notices (spinner: Retrying compaction (n/max) in &lt;time&gt;, then Compacting (retry n/max))</h2>
+<section id="screen-r_compact"><h2>Compact (spinner: Compacting · &lt;elapsed&gt;): summarize older messages, keep the first 2 and last 4; the request is retried like a reply, with retry notices (spinner: Retrying compaction (n/max) in &lt;time&gt;, then Compacting (retry n/max)); an accepted summary with an unknown stop reason also shows a notice</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).compact</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
@@ -2344,7 +2344,7 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-r_compact_fail"><h2>Compaction failed: notice, keep the full history</h2>
+<section id="screen-r_compact_fail"><h2>Compaction failed: notice, keep the full history; after an error that is not retryable, automatic compaction waits for new messages</h2>
 <p>Agent loop · <code>internal/agent.(*Agent).compactIfLarge</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
