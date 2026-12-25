@@ -78,14 +78,14 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 	if sanitizeText(pattern) != pattern {
 		pattern = ""
 	}
-	toolLabel, toolCtl := showControls(req.Tool)
+	toolLabel, toolCtl := promptText(req.Tool)
 	toolLabel = onOneLine.Replace(toolLabel)
 	rawArg, hasMain, rawArgs := splitCall(req.Tool, req.Input)
-	arg, argCtl := showControls(rawArg)
+	arg, argCtl := promptText(rawArg)
 	arg = expandTabs(arg)
 	var dirLine string
 	if req.Dir != "" {
-		dir, dirCtl := showControls(req.Dir)
+		dir, dirCtl := promptText(req.Dir)
 		dirLine = "in " + onOneLine.Replace(dir)
 		argCtl = argCtl || dirCtl
 	}

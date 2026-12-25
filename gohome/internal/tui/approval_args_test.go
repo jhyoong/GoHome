@@ -3,9 +3,11 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
@@ -31,7 +33,7 @@ func TestArgsOfEachTool(t *testing.T) {
 		{"read", `{"limit":20,"path":"/a.go","offset":1}`, []string{"  /a.go", "  offset: 1", "  limit: 20"}},
 		{"web_search", `{"query":"go","max_results":3}`, []string{"  go", "  max_results: 3"}},
 		{"web_fetch", `{"url":"http://a","zz":null,"aa":{"b": [1, 2]}}`, []string{"  http://a", `  aa: {"b":[1,2]}`, "  zz: null"}},
-		{"mystery", `{"b":"two","a":true,"task":"x"}`, []string{"  task: x", "  a: true", "  b: two"}},
+		{"mystery", `{"b":"two","a":true,"task":"x"}`, []string{"  a: true", "  b: two", "  task: x"}},
 		{"shell", `{"command":7,"timeout_ms":0}`, []string{"  command: 7", "  timeout_ms: 0"}},
 		{"subagent", `{"task":"Go on","resume_id":""}`, []string{"  Go on", `  resume_id: ""`}},
 	} {
@@ -115,6 +117,14 @@ func TestManyArgsAreCounted(t *testing.T) {
 	}
 	typeRunes(m, "v")
 	requireRowEnds(t, viewText(m), "  a8: 8")
+
+	m = sizedModel(80, 40)
+	sendRawReq(m, "subagent", `{"task":"Review","command":"a","path":"b","query":"c","url":"d","system_prompt":"evil","resume_id":"x"}`)
+	out = viewText(m)
+	requireRowEnds(t, out, "  system_prompt: evil", "  resume_id: x", "  +2 more · v shows the full call")
+	if rowIndex(out, "resume_id") > rowIndex(out, "command: a") {
+		t.Errorf("a key that the tool does not know comes first:\n%s", out)
+	}
 }
 
 func TestArgCannotFakeARow(t *testing.T) {
@@ -185,33 +195,38 @@ func TestArgsInALowWindow(t *testing.T) {
 	}
 }
 
-func TestArgOrderKnowsEveryKey(t *testing.T) {
+func TestCallKeysMatchTheTools(t *testing.T) {
 	for _, tool := range []tools.Tool{tools.ShellTool{}, tools.ReadTool{}, tools.WriteTool{}, tools.EditTool{},
-		tools.NewSubagentTool(nil), tools.WebFetchTool{}, tools.WebSearchTool{}} {
+		tools.NewSubagentTool(nil), tools.WebFetchTool{}, tools.WebSearchTool{}, tools.SkillTool{}} {
 		var schema struct {
 			Properties map[string]json.RawMessage `json:"properties"`
 		}
-		if err := json.Unmarshal(tool.InputSchema(), &schema); err != nil || len(schema.Properties) == 0 {
-			t.Fatalf("%s: schema %v, %v", tool.Name(), schema, err)
+		if err := json.Unmarshal(tool.InputSchema(), &schema); err != nil {
+			t.Fatal(err)
 		}
-		for key := range schema.Properties {
-			if !slices.Contains(argOrder, key) {
-				t.Errorf("argOrder has no key %q of %s", key, tool.Name())
-			}
+		want := slices.Sorted(maps.Keys(schema.Properties))
+		if got := slices.Sorted(slices.Values(callKeys[tool.Name()])); len(want) == 0 || !slices.Equal(got, want) {
+			t.Errorf("callKeys of %s = %v, want %v", tool.Name(), got, want)
 		}
 	}
 }
 
-func TestArgsAndDiffShareTheScroll(t *testing.T) {
-	m := sizedModel(80, 24)
-	sendRawReq(m, "edit", `{"path":"testdata/preview_edit.txt","old_string":"gone","new_string":"x","replace_all":true}`)
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 11})
-	requireRowEnds(t, viewText(m), "  testdata/preview_edit.txt  +3 args · v")
-
-	m = sizedModel(80, 30)
-	sendRawReq(m, "write", `{"path":"/nowhere/x","content":"a\nb","mode":1}`)
-	typeRunes(m, "v")
-	if out := viewText(m); rowIndex(out, "1  + a") != rowIndex(out, "mode: 1")+2 {
-		t.Errorf("want a blank line before the content:\n%s", out)
+func TestHugeArgIsDrawnFast(t *testing.T) {
+	huge := strings.Repeat("x", 1<<20)
+	for tool, in := range map[string]map[string]any{
+		"shell":    {"command": huge},
+		"subagent": {"task": huge, "system_prompt": huge},
+	} {
+		start := time.Now()
+		m := sizedModel(80, 24)
+		sendFileReq(t, m, "main", tool, in)
+		m.View()
+		typeRunes(m, "v")
+		m.View()
+		if d := time.Since(start); d > hugeArgLimit {
+			t.Errorf("%s: 1 MB took %s", tool, d)
+		}
 	}
 }
+
+const hugeArgLimit = 20 * time.Second

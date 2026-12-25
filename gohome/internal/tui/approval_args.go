@@ -15,9 +15,23 @@ const (
 	minShortText = 12
 )
 
-var argOrder = []string{"command", "task", "path", "query", "url", "name", "questions",
-	"system_prompt", "resume_id", "old_string", "new_string", "replace_all", "content",
-	"timeout_ms", "offset", "limit", "max_results"}
+var callKeys = map[string][]string{
+	"shell":      {"command", "timeout_ms"},
+	"read":       {"path", "offset", "limit"},
+	"write":      {"path", "content"},
+	"edit":       {"path", "old_string", "new_string", "replace_all"},
+	"subagent":   {"task", "system_prompt", "resume_id"},
+	"web_search": {"query", "max_results"},
+	"web_fetch":  {"url"},
+	"skill":      {"name"},
+}
+
+func mainArgKey(tool string) string {
+	if keys := callKeys[tool]; len(keys) > 0 {
+		return keys[0]
+	}
+	return ""
+}
 
 type callArg struct {
 	name, value string
@@ -29,7 +43,7 @@ func splitCall(tool string, input json.RawMessage) (main string, hasMain bool, a
 	if start, err := dec.Token(); err != nil || start != json.Delim('{') || !json.Valid(input) {
 		return whole, true, nil
 	}
-	mainKey, mainAt := mainArgKeys[tool], -1
+	mainKey, mainAt := mainArgKey(tool), -1
 	for dec.More() {
 		key, err := dec.Token()
 		var raw json.RawMessage
@@ -49,11 +63,12 @@ func splitCall(tool string, input json.RawMessage) (main string, hasMain bool, a
 		main = args[mainAt].value
 		args = slices.Delete(args, mainAt, mainAt+1)
 	}
+	known := callKeys[tool]
 	rank := func(a callArg) int {
-		if i := slices.Index(argOrder, a.name); i >= 0 {
+		if i := slices.Index(known, a.name); i >= 0 {
 			return i
 		}
-		return len(argOrder)
+		return len(known)
 	}
 	slices.SortStableFunc(args, func(a, b callArg) int {
 		if d := rank(a) - rank(b); d != 0 {
@@ -74,11 +89,11 @@ func argValue(raw json.RawMessage) (value string, isText bool) {
 }
 
 func (a callArg) shown() (clean callArg, controls bool) {
-	_, nameCtl := showControls(a.name)
+	_, nameCtl := promptText(a.name)
 	if a.name == "" || strings.Trim(a.name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") != "" {
-		a.name = strconv.Quote(a.name)
+		a.name, _ = promptText(strconv.Quote(a.name))
 	}
-	value, valueCtl := showControls(a.value)
+	value, valueCtl := promptText(a.value)
 	if value == "" {
 		value = `""`
 	}
@@ -107,11 +122,10 @@ func (a callArg) rows(width int) []string {
 }
 
 func hangText(s string, width int) []string {
-	lines := WrapText(s, width)
-	if len(lines) == 1 {
-		return lines
+	if _, rest := takeWidth(s, width); rest == "" && !strings.Contains(s, "\n") {
+		return WrapText(s, width)
 	}
-	lines = WrapText(s, max(width-len(argIndent), 1))
+	lines := WrapText(s, max(width-len(argIndent), 1))
 	for i := range lines[1:] {
 		lines[i+1] = argIndent + lines[i+1]
 	}

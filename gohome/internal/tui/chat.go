@@ -608,9 +608,6 @@ func extractToolArg(toolName, inputJSON string) string {
 	return arg
 }
 
-var mainArgKeys = map[string]string{"shell": "command", "read": "path", "write": "path", "edit": "path",
-	"subagent": "task", "web_search": "query", "web_fetch": "url", "skill": "name"}
-
 func rawToolArg(toolName, inputJSON string) (arg string, fallback bool) {
 	inputJSON = strings.TrimSpace(inputJSON)
 	if inputJSON == "" {
@@ -628,7 +625,7 @@ func rawToolArg(toolName, inputJSON string) (arg string, fallback bool) {
 		return fmt.Sprintf("%d questions", len(qs)), false
 	}
 
-	if key := mainArgKeys[toolName]; key != "" {
+	if key := mainArgKey(toolName); key != "" {
 		var m map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(inputJSON), &m); err == nil {
 			if raw, ok := m[key]; ok {

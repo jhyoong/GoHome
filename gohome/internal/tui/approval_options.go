@@ -39,7 +39,7 @@ func (ap *approvalPrompt) ruleText() (text string, off bool) {
 	case ap.pattern == "":
 		return "no rule yet", false
 	}
-	return showLine(ap.pattern), false
+	return promptLine(ap.pattern), false
 }
 
 func allowColumn(width int) int { return min(width-denyColumn-optionGap, maxAllowColumn) }

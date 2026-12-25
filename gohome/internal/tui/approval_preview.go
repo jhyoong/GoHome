@@ -38,7 +38,7 @@ type previewRow struct {
 
 func newCallPreview(tool string, input json.RawMessage, dir string) *callPreview {
 	hasControls := func(s string) bool {
-		_, found := showControls(strings.ReplaceAll(s, "\r\n", "\n"))
+		_, found := promptText(strings.ReplaceAll(s, "\r\n", "\n"))
 		return found
 	}
 	switch tool {
@@ -51,8 +51,8 @@ func newCallPreview(tool string, input json.RawMessage, dir string) *callPreview
 			return nil
 		}
 		in.Path = tools.ResolveIn(dir, in.Path)
-		p := &callPreview{short: "v shows the diff", controls: hasControls(in.NewString)}
-		diff, matches := editDiff(in.editDiffInput)
+		p := &callPreview{short: "v shows the diff", controls: hasControls(in.OldString) || hasControls(in.NewString)}
+		diff, matches := editDiff(in.editDiffInput, promptText)
 		if diff == "" {
 			p.empty = noMatchText
 			return p
@@ -105,7 +105,7 @@ func (p *callPreview) addWritten(content string) {
 	lines := strings.Split(strings.TrimSuffix(content, "\n"), "\n")
 	numWidth := len(fmt.Sprint(len(lines)))
 	for i, l := range lines {
-		p.addRow('+', fmt.Sprintf("%*d  + %s", numWidth, i+1, shownLine(l)))
+		p.addRow('+', fmt.Sprintf("%*d  + %s", numWidth, i+1, shownLine(l, promptText)))
 	}
 }
 

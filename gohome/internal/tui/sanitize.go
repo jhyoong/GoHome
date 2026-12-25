@@ -69,10 +69,23 @@ func joins(prev, r rune) bool {
 	return unicode.Is(unicode.Variation_Selector, r) && (visible || strings.ContainsRune("0123456789#*", prev))
 }
 
-func showControls(s string) (out string, found bool) {
-	return showRunes(s, func(prev, r, next rune) bool {
-		return tools.IsBidiControl(r) || (invisible(r) && !joinsBoth(prev, r, next))
-	})
+func showControls(s string) (out string, found bool) { return showRunes(s, hidden) }
+
+func hidden(prev, r, next rune) bool {
+	return tools.IsBidiControl(r) || (invisible(r) && !joinsBoth(prev, r, next))
+}
+
+func promptText(s string) (out string, found bool) {
+	return showRunes(s, func(prev, r, next rune) bool { return hidden(prev, r, next) || oddSpace(prev, r, next) })
+}
+
+func oddSpace(prev, r, next rune) bool {
+	const wideSpace, blankBraille = 0x3000, 0x2800
+	cjk := func(r rune) bool { return r == 'ー' || unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana) }
+	if r == wideSpace && cjk(prev) && cjk(next) {
+		return false
+	}
+	return r == blankBraille || (r != ' ' && unicode.Is(unicode.Zs, r))
 }
 
 var breaksAsText = strings.NewReplacer("\n", `\n`, "\t", `\t`)
@@ -82,9 +95,16 @@ func showLine(s string) string {
 	return breaksAsText.Replace(s)
 }
 
+func promptLine(s string) string {
+	s, _ = promptText(s)
+	return breaksAsText.Replace(s)
+}
+
 var joiningScripts = []*unicode.RangeTable{unicode.Arabic, unicode.Syriac, unicode.Mongolian, unicode.Nko,
 	unicode.Devanagari, unicode.Bengali, unicode.Gurmukhi, unicode.Gujarati, unicode.Oriya, unicode.Tamil,
 	unicode.Telugu, unicode.Kannada, unicode.Malayalam, unicode.Sinhala, unicode.Khmer, unicode.Myanmar}
+
+const viramas = "\u094d\u09cd\u0a4d\u0acd\u0b4d\u0bcd\u0c4d\u0ccd\u0d4d\u0dca"
 
 func joinsBoth(prev, r, next rune) bool {
 	const zwnj, zwj, textStyle, emojiStyle, keycap = 0x200c, 0x200d, 0xfe0e, 0xfe0f, 0x20e3
@@ -92,6 +112,7 @@ func joinsBoth(prev, r, next rune) bool {
 		return r >= 0x80 && r != utf8.RuneError && (unicode.IsSymbol(r) || strings.ContainsRune("‼⁉ℹ〰", r))
 	}
 	joined := func(r rune) bool { return unicode.In(r, joiningScripts...) && !invisible(r) }
+	mark := unicode.Is(unicode.Mn, prev) && unicode.Is(unicode.Inherited, prev) && !invisible(prev)
 	switch {
 	case r == emojiStyle && next == keycap:
 		return strings.ContainsRune("0123456789#*", prev)
@@ -102,7 +123,7 @@ func joinsBoth(prev, r, next rune) bool {
 	case r == zwj && picture(next):
 		return picture(prev) || prev == emojiStyle
 	}
-	return (r == zwnj || r == zwj) && joined(prev) && joined(next)
+	return (r == zwnj || r == zwj) && (strings.ContainsRune(viramas, prev) || ((joined(prev) || mark) && joined(next)))
 }
 
 func nextRune(s string) rune {
