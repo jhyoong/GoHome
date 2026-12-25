@@ -134,16 +134,20 @@ func checkEditFile(info os.FileInfo, err error) error {
 	return nil
 }
 
+func toCRLF(s string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\n", "\r\n")
+}
+
 func MatchEdit(content, oldStr, newStr string) (string, string, int) {
+	if strings.Contains(content, "\r\n") && strings.Count(content, "\n") == strings.Count(content, "\r\n") {
+		oldStr, newStr = toCRLF(oldStr), toCRLF(newStr)
+		return oldStr, newStr, strings.Count(content, oldStr)
+	}
 	count := strings.Count(content, oldStr)
 	if count == 0 && strings.Contains(content, "\r\n") &&
 		strings.Contains(oldStr, "\n") && !strings.Contains(oldStr, "\r\n") {
-		oldStr = strings.ReplaceAll(oldStr, "\n", "\r\n")
-		newStr = strings.ReplaceAll(strings.ReplaceAll(newStr, "\r\n", "\n"), "\n", "\r\n")
+		oldStr, newStr = toCRLF(oldStr), toCRLF(newStr)
 		count = strings.Count(content, oldStr)
-	} else if count > 0 && strings.Contains(content, "\r\n") &&
-		strings.Count(content, "\n") == strings.Count(content, "\r\n") {
-		newStr = strings.ReplaceAll(strings.ReplaceAll(newStr, "\r\n", "\n"), "\n", "\r\n")
 	}
 	return oldStr, newStr, count
 }

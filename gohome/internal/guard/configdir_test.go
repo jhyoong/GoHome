@@ -169,6 +169,9 @@ func TestIsConfigWriteSameFolderOtherSpelling(t *testing.T) {
 	if err := os.MkdirAll(skills, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(proj, ".agents", "sibling"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	other := filepath.Join(proj, ".agents", "skill\u017f")
 	a, errA := os.Stat(skills)
 	b, errB := os.Stat(other)
@@ -185,7 +188,26 @@ func TestIsConfigWriteSameFolderOtherSpelling(t *testing.T) {
 			t.Errorf("%s not protected", p)
 		}
 	}
-	if isConfigWrite(context.Background(), g.configDirs, "write", pathInput(filepath.Join(proj, ".agents", "other", "a"))) {
+	if isConfigWrite(context.Background(), g.configDirs, "write", pathInput(filepath.Join(proj, ".agents", "sibling", "a"))) {
 		t.Error("unrelated folder protected")
+	}
+}
+
+func TestIsConfigWriteSameFolderBySymlink(t *testing.T) {
+	proj, _ := configDirs(t)
+	real := filepath.Join(proj, "real", "skills")
+	if err := os.MkdirAll(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(proj, "link")
+	if err := os.Symlink(filepath.Join(proj, "real"), link); err != nil {
+		t.Skip("symlinks unsupported")
+	}
+	dirs := []string{filepath.Join(link, "skills")}
+	if !sameAsDir(dirs, filepath.Join(real, "new", "SKILL.md")) {
+		t.Error("target under the real folder not protected")
+	}
+	if sameAsDir(dirs, filepath.Join(proj, "real", "other", "a")) {
+		t.Error("sibling protected")
 	}
 }
