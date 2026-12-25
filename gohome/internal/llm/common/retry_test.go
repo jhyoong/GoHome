@@ -383,3 +383,27 @@ func TestDoWithRetry_OnRetry(t *testing.T) {
 		t.Errorf("delays %v, %v; want 1s, 2s", got[0].Delay, got[1].Delay)
 	}
 }
+
+func TestStreamRequest_ErrorAfterRetriesStaysRetryable(t *testing.T) {
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+	var count int32
+	for name, tc := range map[string]struct {
+		srv  *httptest.Server
+		want bool
+	}{
+		"503":           {statusServer(t, []int{503, 503}, &count), true},
+		"no connection": {closed, true},
+		"400":           {statusServer(t, []int{400, 400}, new(int32)), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := streamAll(context.Background(), tc.srv, fixed(0, 0), readAllPump)
+			if err == nil {
+				t.Fatal("expected an error")
+			}
+			if got := RetryableStreamError(err); got != tc.want {
+				t.Errorf("RetryableStreamError(%v) = %v, want %v", err, got, tc.want)
+			}
+		})
+	}
+}
