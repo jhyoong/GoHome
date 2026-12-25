@@ -186,3 +186,20 @@ func TestSuggest_Assignments(t *testing.T) {
 		}
 	}
 }
+
+func TestSuggest_UnsafeFormGivesNoSuggestion(t *testing.T) {
+	for _, cmd := range []string{
+		"find . -delete", "find . -exec rm {} +", "find . -name x -fprint out", "sudo find . -delete",
+		"git diff --output=x", "git -c a.b=c log", "git format-patch -o out HEAD", "timeout 5 git -p log",
+		"echo 'open", `echo \`, "FOO=1 find . -delete",
+	} {
+		if got := Suggest("shell", shellInput(cmd)); got != "" {
+			t.Errorf("%q: got %q, want no suggestion", cmd, got)
+		}
+	}
+	for cmd, want := range map[string]string{"find . -name x": `^find \.`, "git diff --stat": "^git diff"} {
+		if got := Suggest("shell", shellInput(cmd)); got != want {
+			t.Errorf("%q: got %q, want %q", cmd, got, want)
+		}
+	}
+}
