@@ -7,7 +7,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/atotto/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
@@ -123,6 +122,8 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.scrollPage(true)
 	case "ctrl+d":
 		m.removeLastQueued()
+	case "ctrl+y":
+		cmd = m.copySelectedEntry()
 	default:
 		if m.editorHidden() {
 			m.handleReadOnlyKey(msg)
@@ -228,16 +229,6 @@ func (m *Model) handleTimelineKey(msg tea.KeyPressMsg) bool {
 	}
 	sv, ok := m.sessions[m.focused]
 	switch msg.String() {
-	case "ctrl+y":
-		if !ok || m.cursor < 0 || m.cursor >= len(sv.Timeline) {
-			return false
-		}
-		if err := clipboard.WriteAll(timelineEntryText(sv.Timeline[m.cursor])); err != nil {
-			m.statusMsg = fmt.Sprintf("Copy failed: %v", err)
-		} else {
-			m.statusMsg = "Copied to clipboard"
-		}
-		return true
 	case "left":
 		if !ok || sv.Depth == 0 {
 			return false

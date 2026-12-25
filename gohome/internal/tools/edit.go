@@ -3,7 +3,9 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 )
@@ -58,7 +60,7 @@ func (et EditTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 		}
 	}
 
-	data, err := os.ReadFile(inp.Path)
+	data, err := ReadForEdit(inp.Path)
 	if err != nil {
 		return Result{IsError: true, Content: fmt.Sprintf("edit: cannot read %q: %v", inp.Path, err)}, nil
 	}
@@ -88,6 +90,36 @@ func (et EditTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 	}
 
 	return Result{Content: fmt.Sprintf("edit: replaced %d occurrence(s) in %q", count, inp.Path)}, nil
+}
+
+const maxEditFileBytes = 10 << 20
+
+var errEditFileTooLarge = fmt.Errorf("the file is larger than %d MB", maxEditFileBytes>>20)
+
+func ReadForEdit(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("not a regular file")
+	}
+	if info.Size() > maxEditFileBytes {
+		return nil, errEditFileTooLarge
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(io.LimitReader(f, maxEditFileBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxEditFileBytes {
+		return nil, errEditFileTooLarge
+	}
+	return data, nil
 }
 
 func MatchEdit(content, oldStr, newStr string) (string, string, int) {

@@ -660,6 +660,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - No change to text paste or to the image pipeline.
 - Over SSH the key shows a failure message.
 - The 5 second limit holds for the macOS and Linux commands and for opening the clipboard on Windows. On Windows, `GetClipboardData` can block while another app renders the data, and the limit cannot stop it. The read runs in a background command, so the UI does not freeze, and another press is ignored until the read returns.
+- Changed 2026-12-25: the `Ctrl+Y` copy also runs in a `tea.Cmd` with the same 5 second limit. When the limit passes, the status says so. While a copy runs, another press is ignored.
 - Whether iTerm2 and Windows Terminal send an empty paste is unknown until the manual tests in `docs/MANUAL_TESTING.md` are run. If they do not, the clipboard key is the only way.
 
 ## ADR-024: A session swap is values, not a function, and its file I/O runs outside the state lock
@@ -1085,6 +1086,6 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 ### Consequences
 
-- An edit prompt reads the file when it opens, as the chat already did. The diff can be out of date if the file changes while the prompt is open; `edit` still refuses a file changed since it was read.
+- An edit prompt reads the file when it opens, as the chat already did. Changed 2026-12-25: the prompt, the chat and the `edit` tool read it with `tools.ReadForEdit`, which takes only a regular file of at most 10 MB. A named pipe or a device blocked the TUI for ever before. The diff can be out of date if the file changes while the prompt is open; `edit` still refuses a file changed since it was read.
 - The tabs take one more line of the chat while a subagent is active.
 - Text that scripts or tests look for on the screen has changed.

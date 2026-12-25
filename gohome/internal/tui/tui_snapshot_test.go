@@ -564,39 +564,6 @@ func TestSnapshots(t *testing.T) {
 	})
 }
 
-func TestCopyKey_SetsStatusMessage(t *testing.T) {
-	m := newSized()
-	m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "hello clipboard"})
-	m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindAssistant, Text: "response text"})
-
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
-
-	m = apply(m, tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl})
-
-	msg := m.StatusMsg()
-	if msg == "" {
-		t.Fatal("expected a status message after pressing Ctrl+Y")
-	}
-}
-
-func TestCopyKey_ToolEntry_IncludesAllContent(t *testing.T) {
-	m := newSized()
-	m.AddTimelineEntry("main", tui.TimelineEntry{
-		Kind:       tui.KindTool,
-		ToolName:   "shell",
-		Text:       `{"command":"ls"}`,
-		ToolResult: "file.go",
-		Status:     "success",
-	})
-
-	m = apply(m, tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl})
-
-	msg := m.StatusMsg()
-	if msg == "" {
-		t.Fatal("expected a status message after pressing Ctrl+Y")
-	}
-}
-
 func TestChildToParentMapping(t *testing.T) {
 	m := newSized()
 	m.AddTimelineEntry("main", tui.TimelineEntry{

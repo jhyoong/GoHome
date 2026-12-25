@@ -12,6 +12,8 @@ func (m *Model) SetClipboardReader(r func(context.Context) (clip.Content, error)
 	m.readClipboard = r
 }
 
+func (m *Model) SetClipboardWriter(w func(string) error) { m.copyText = w }
+
 func (m *Model) SetNowForTest(now func() time.Time) { m.now = now }
 
 func (m *Model) Focused() string { return m.focused }

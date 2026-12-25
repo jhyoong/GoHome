@@ -13,6 +13,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/atotto/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	clip "github.com/jhyoong/GoHome/gohome/internal/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -151,6 +152,8 @@ type Model struct {
 	clipboardDir  string
 	readClipboard func(context.Context) (clip.Content, error)
 	clipboardBusy bool
+	copyText      func(string) error
+	copyBusy      bool
 
 	settings config.Settings
 
@@ -241,6 +244,7 @@ func New(fe *Frontend, sessionID string) *Model {
 	m := &Model{
 		sessions:      map[string]*SessionView{sessionID: main},
 		readClipboard: clip.Read,
+		copyText:      clipboard.WriteAll,
 		order:         []string{sessionID},
 		focused:       sessionID,
 		childToParent: make(map[string]string),
@@ -539,6 +543,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case clipboardPasteMsg:
 		m.handleClipboardPaste(msg)
 		return m, nil
+
+	case clipboardCopyMsg:
+		m.handleClipboardCopy(msg)
 
 	case tea.PasteMsg:
 		return m, m.handlePaste(msg)
