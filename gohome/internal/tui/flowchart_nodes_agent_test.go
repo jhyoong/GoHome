@@ -75,6 +75,8 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{ID: "t_limit", Area: "agent_loop", Label: "Stopped at the output token limit: notice", Anchor: "internal/llm/common.TokenLimitNotice",
 			Covers: []string{"agent-event:notice"},
 			Screen: &fcScreen{Marker: "Response cut off", Build: fcEvents(agent.Event{Kind: agent.EventNotice, Notice: common.TokenLimitNotice("max_tokens")})}},
+		{ID: "t_empty", Area: "agent_loop", Label: "No tool call, and no text or only white space: a notice says so, unless the stop reason has its own. With no content at all, not even thinking, '[Empty reply]' is saved, so the next message is not joined to the unanswered one", Anchor: "internal/agent.emptyReplyText",
+			Screen: &fcScreen{Marker: "The model sent an empty reply.", Build: fcEvents(agent.Event{Kind: agent.EventNotice, Notice: "The model sent an empty reply."})}},
 		{ID: "r_turn_err", Area: "agent_loop", Label: "Turn failed: add a '[Run failed]' reply so history stays valid", Anchor: "internal/agent.(*Agent).markRunFailed"},
 		{ID: "r_cancelled", Area: "agent_loop", Label: "Cancelled (Esc Esc, Ctrl+C, /cancel): TUI shows Cancelled. and denies open prompts; agent emits turn_done cancelled", Anchor: "internal/agent.(*Agent).request",
 			Screen: &fcScreen{Marker: "Cancelled.", Build: fcEvents(
@@ -142,7 +144,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 				agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "edit", InputJSON: `{"path":"parser/parser.go","old_string":"x","new_string":"y"}`},
 				result("edit: old_string not found in parser/parser.go", true),
 			)}},
-		{ID: "d_after", Area: "tool_dispatch", Label: "All results sent as one message; final steer check", Anchor: "internal/agent.(*Agent).run"},
+		{ID: "d_after", Area: "tool_dispatch", Label: "All results sent as one message; final steer check, but not after a plain deny: an unread message goes back to the user", Anchor: "internal/agent.(*Agent).run"},
 	}
 	edges := []fcEdge{
 		{"r_attach", "r_start", ""},
@@ -181,6 +183,8 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{"t_error", "r_turn_err", ""},
 		{"t_cut", "t_early_retry", ""},
 		{"t_done", "t_limit", "max_tokens or length"},
+		{"t_done", "t_empty", "no text or tool call"},
+		{"t_empty", "r_tools_q", ""},
 		{"t_done", "r_tools_q", ""},
 		{"r_turn_err", "r_done", ""},
 		{"r_cancelled", "r_cancel_cut", "TUI cancel, nothing run"},

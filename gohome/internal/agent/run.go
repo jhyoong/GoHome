@@ -74,7 +74,7 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 		var steerText string
 		for i := first; i < len(toolUseBlocks); i++ {
 			block := toolUseBlocks[i]
-			if i > first && steerText == "" && ctx.Err() == nil {
+			if i > first && steerText == "" && firstDenied == nil && ctx.Err() == nil {
 				steerText = a.drainSteer()
 			}
 
@@ -125,18 +125,18 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 			return ctx.Err()
 		}
 
-		if steerText == "" {
-			steerText = a.drainSteer()
-		}
-		if steerText != "" {
-			a.deliverSteer(sess, steerText)
-		}
-
 		if firstDenied != nil {
 			a.emit(sess.ID, Event{
 				Kind: EventToolDenied,
 			})
 			return firstDenied
+		}
+
+		if steerText == "" {
+			steerText = a.drainSteer()
+		}
+		if steerText != "" {
+			a.deliverSteer(sess, steerText)
 		}
 	}
 }

@@ -97,7 +97,7 @@ Every line gets exactly one `reply`, also an empty or broken one. Lines after `e
 | `exit` | | Always. Same as closing stdin |
 
 - `user_message` needs `content` or `images`. Give absolute image paths; a relative one starts from the project folder. Images can be PNG, JPEG, GIF (first frame) or WebP, up to 20 MB and 50 megapixels. If one file in `images` cannot be read, the whole message is refused. An image path written in `content` is attached too; if that file cannot be read as an image, a `notice` says so and the message is sent without it.
-- A `steer` is a message for a run that is at work. The model reads it after the current tool call or turn. The first call of a reply, and a call that waits for approval, still go on. Only the later calls of that reply are skipped, each with an error `tool_result`.
+- A `steer` is a message for a run that is at work. The model reads it after the current tool call or turn. The first call of a reply, and a call that waits for approval, still go on. Only the later calls of that reply are skipped, each with an error `tool_result`. After a `deny_stop` that session reads no more steers: an unread one comes back as `steer_returned`.
 - `cancel` ends the run. In the run of a `user_message`, the message and everything after it are removed from the session, and a `rewound` event carries its text, as long as in this run no tool started (`tool_started`, also for a question), no compaction succeeded, and no steer or `deny_steer` message reached the model. So a reply that is already streaming, or a call that waits for approval, is removed too: remove everything after the message. Otherwise the session keeps what happened, with `[Cancelled by the user]` after a partial reply. A cancel by signal never removes the message.
 - `set_mode` works during a run. It applies from the next tool call that is checked, and does not answer a prompt that is already open.
 
@@ -221,6 +221,8 @@ Only one prompt is open at a time, because subagents run one at a time. It close
 When `run_end` is written, the session file holds the whole run, unless a `notice` event with `session not saved: ...` came before it. That notice comes once per process. After it, no later `run_end` promises a complete file.
 
 A failed model request gives an `error` event, and in the main session `run_end.error` reports the same failure: show one of them. In a subagent the `error` event has the `sessionID` of the subagent, and the run can still end as `done`, so show that event. The session keeps an assistant message that starts with `[Run failed]`.
+
+A reply with no text and no tool call gives a `notice`, and the run ends as `done`. If it has no thinking either, the session keeps an assistant message `[Empty reply]`.
 
 A `compact` that fails also ends as `done`, with a `notice`. Only a `compacted` event means that it worked.
 

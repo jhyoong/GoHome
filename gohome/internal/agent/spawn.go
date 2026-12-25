@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -125,13 +126,10 @@ func (a *Agent) resumeParkedChild(ctx context.Context, parent *session.Session, 
 
 	client, ms := a.State.ClientAndModel()
 	childAgent := a.newChildAgent(child, cw, client, ms)
-	start := len(child.History)
-	for start > 0 && child.History[start-1].Role != common.RoleAssistant {
-		start--
-	}
+	childAgent.lastReply = lastTextIn(child.History)
 	a.emitChildStarted(parent, child)
 	runErr := childAgent.ResumeParked(ctx, child)
-	return a.childResult(ctx, childAgent, max(start-1, 0), runErr)
+	return a.childResult(ctx, childAgent, runErr)
 }
 
 func (a *Agent) newChildAgent(child *session.Session, cw *session.Writer, client common.Client, ms ModelSettings) *Agent {
@@ -166,7 +164,6 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 	childAgent := a.newChildAgent(child, cw, client, ms)
 
 	childAgent.appendUserMessage(child, []common.Block{{Kind: common.BlockText, Text: task}})
-	start := len(child.History)
 
 	a.emitChildStarted(parent, child)
 
@@ -177,10 +174,10 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 	})
 
 	runErr := childAgent.Run(ctx, child)
-	return a.childResult(ctx, childAgent, start, runErr)
+	return a.childResult(ctx, childAgent, runErr)
 }
 
-func (a *Agent) childResult(ctx context.Context, childAgent *Agent, start int, runErr error) (string, bool, error) {
+func (a *Agent) childResult(ctx context.Context, childAgent *Agent, runErr error) (string, bool, error) {
 	child, cw := childAgent.State.Session(), childAgent.State.Writer()
 	childID := child.ID
 
@@ -217,11 +214,6 @@ func (a *Agent) childResult(ctx context.Context, childAgent *Agent, start int, r
 
 	_ = cw.Close()
 
-	runHist := child.History
-	if start <= len(runHist) {
-		runHist = runHist[start:]
-	}
-
 	hint := resumeHint(childID)
 	switch endReason {
 	case "parked":
@@ -237,18 +229,14 @@ func (a *Agent) childResult(ctx context.Context, childAgent *Agent, start int, r
 		return fmt.Sprintf("Subagent %s was stopped: the user denied %s %q. "+
 			"This was a user decision, do not retry the same call.\n"+
 			"Last reply from the subagent:\n%s\n%s",
-			childID, tool, capDetail(summary), capReply(lastReplyOrNone(runHist)), hint), false, nil
+			childID, tool, capDetail(summary), capReply(cmp.Or(childAgent.lastReply, "(none)")), hint), false, nil
 	case "error":
 		return fmt.Sprintf("Subagent %s failed: %s\nLast reply from the subagent:\n%s\n%s",
-			childID, capDetail(runErr.Error()), capReply(lastReplyOrNone(runHist)), hint), true, nil
+			childID, capDetail(runErr.Error()), capReply(cmp.Or(childAgent.lastReply, "(none)")), hint), true, nil
 	}
 
-	text := lastTextIn(runHist)
-	if text == "" {
-		text = "(no text reply)"
-	}
 	return fmt.Sprintf("%s\n\n[subagent %s. To continue it, call subagent with resume_id=%q and a new task.]",
-		capReply(text), childID, childID), false, nil
+		capReply(cmp.Or(childAgent.lastReply, "(no text reply)")), childID, childID), false, nil
 }
 
 func resumeHint(childID string) string {
@@ -283,20 +271,6 @@ func cutUTF8(text string, n int) (string, bool) {
 	return text[:n], true
 }
 
-func lastReplyOrNone(hist []common.Message) string {
-	if n := len(hist); n > 0 {
-		last := hist[n-1]
-		if last.Role == common.RoleAssistant && len(last.Content) > 0 &&
-			strings.HasPrefix(last.Content[0].Text, runFailedPrefix) {
-			hist = hist[:n-1]
-		}
-	}
-	if text := lastTextIn(hist); text != "" {
-		return text
-	}
-	return "(none)"
-}
-
 type childSteerFrontend struct {
 	Frontend
 	steer <-chan string
@@ -310,13 +284,20 @@ func lastTextIn(history []common.Message) string {
 		if msg.Role != common.RoleAssistant {
 			continue
 		}
-		var text string
-		for _, b := range msg.Content {
-			if b.Kind == common.BlockText {
-				text += b.Text
-			}
-		}
-		return text
+		return replyText(msg.Content)
 	}
 	return ""
+}
+
+func replyText(blocks []common.Block) string {
+	var text string
+	for _, b := range blocks {
+		if b.Kind == common.BlockText {
+			text += b.Text
+		}
+	}
+	if strings.TrimSpace(text) == "" {
+		return ""
+	}
+	return text
 }

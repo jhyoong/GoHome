@@ -19,6 +19,7 @@ type Agent struct {
 	compactWait compactWait
 	sizeMark    sizeMark
 	mark        runMark
+	lastReply   string
 
 	Home string
 
