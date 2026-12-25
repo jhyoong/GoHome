@@ -8,24 +8,39 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
+
+	"golang.org/x/net/idna"
 )
 
-var hostnameRe = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$`)
+var hostnameRe = regexp.MustCompile(`^[a-z0-9_](?:[a-z0-9_-]*[a-z0-9_])?(?:\.[a-z0-9_](?:[a-z0-9_-]*[a-z0-9_])?)*$`)
 
 func NormalizeHost(rule string) (string, error) {
-	h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(rule)), ".")
-	name, wildcard := strings.CutPrefix(h, "*.")
+	rule = strings.Trim(rule, " \t\r\n")
+	name, wildcard := strings.CutPrefix(rule, "*.")
+	notHost := fmt.Errorf("%q is not a host name (use docs.example.com or *.example.com)", rule)
+	if strings.ContainsFunc(name, func(r rune) bool { return r > unicode.MaxASCII }) {
+		ascii, err := idna.Lookup.ToASCII(name)
+		if err != nil {
+			return "", notHost
+		}
+		name = ascii
+	}
+	name = strings.TrimSuffix(strings.ToLower(name), ".")
 	switch {
 	case name == "":
 		return "", errors.New("host is empty")
 	case !wildcard && isIPHost(name):
-		return h, nil
+		return name, nil
 	case !hostnameRe.MatchString(name):
-		return "", fmt.Errorf("%q is not a host name (use docs.example.com or *.example.com)", strings.TrimSpace(rule))
+		return "", notHost
 	case wildcard && (!strings.Contains(name, ".") || isIPHost(name)):
-		return "", fmt.Errorf("%q is too broad: name a domain such as *.example.com", strings.TrimSpace(rule))
+		return "", fmt.Errorf("%q is too broad: name a domain such as *.example.com", rule)
 	}
-	return h, nil
+	if wildcard {
+		name = "*." + name
+	}
+	return name, nil
 }
 
 func isIPHost(h string) bool {

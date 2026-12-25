@@ -92,7 +92,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_model_missing[&quot;No model configs and interactive: run the wizard; otherwise exit with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.pickModel&lt;/small&gt;&quot;]
   st_validate[&quot;Check thinking and maxTokensField&lt;br/&gt;&lt;small&gt;internal/config.ResolveThinking&lt;/small&gt;&quot;]
   st_key[&quot;Resolve the API key and build the client: no apiKey or apiKeyEnv sends no auth header; apiKeyEnv naming an unset or empty variable exits with an error&lt;br/&gt;&lt;small&gt;internal/config.ResolveAPIKey&lt;/small&gt;&quot;]
-  st_guard[&quot;Load whitelist and denylist; register tools&lt;br/&gt;&lt;small&gt;internal/guard.LoadDenylist&lt;/small&gt;&quot;]
+  st_guard[&quot;Load whitelist and denylist, warn about skipped files and entries #40;a broken global denylist keeps the built-in patterns#41;; register tools&lt;br/&gt;&lt;small&gt;internal/guard.LoadDenylist&lt;/small&gt;&quot;]
   st_resume[&quot;--resume: newest session for this directory #40;a new one if there are none#41;; --session #lt;id or file name#gt;: that session; a session that cannot be found exits with an error&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*app#41;.openSession&lt;/small&gt;&quot;]
   st_lock[&quot;Take the session lock, then load the file #40;a load error exits#41;; does another gohome process hold the lock?&lt;br/&gt;&lt;small&gt;cmd/gohome.lockSession&lt;/small&gt;&quot;]
   st_locked[&quot;Session open in another gohome process, or running in the background and headless: exit with an error that names the session and the pid #40;exit 1#41;, and how to watch a background run, with a hint after --resume; the file is not touched&lt;br/&gt;&lt;small&gt;cmd/gohome.inUseError&lt;/small&gt;&quot;]
@@ -843,11 +843,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click g_once__from &quot;#area-guard&quot;
   class g_once__from ext
   g_once__from --&gt;|allow| d_exec
-  g_always__from[&quot;Guard: Allow always: save pattern or host to the project whitelist -#gt;&quot;]
+  g_always__from[&quot;Guard: Allow always: save pattern or host to the project whitelist #40;every URL only when the user chose it#41; -#gt;&quot;]
   click g_always__from &quot;#area-guard&quot;
   class g_always__from ext
   g_always__from --&gt;|allow| d_exec
-  g_always_once__from[&quot;Guard: Config write, or saving failed: treated as allow once -#gt;&quot;]
+  g_always_once__from[&quot;Guard: Config write, or saving failed: treated as allow once; after a failed save a notice names the file and the cause #40;for a subagent also in the main session#41; -#gt;&quot;]
   click g_always_once__from &quot;#area-guard&quot;
   class g_always_once__from ext
   g_always_once__from --&gt;|allow| d_exec
@@ -1019,11 +1019,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_classify_cancel[&quot;Cancelled during classifier: guard error&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.classify&lt;/small&gt;&quot;]
   g_sudo[&quot;Allowed sudo command: ask for the password only&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.askSudoPassword&lt;/small&gt;&quot;]
   g_sudo_result[&quot;Password given: allow; else deny, deny with message, deny and continue, or refuse&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.askSudoPassword&lt;/small&gt;&quot;]
-  g_suggest[&quot;Suggest a whitelist pattern #40;shell#41; or host #40;web_fetch#41;&lt;br/&gt;&lt;small&gt;internal/guard.Suggest&lt;/small&gt;&quot;]
+  g_suggest[&quot;Suggest a whitelist pattern with its warning #40;shell; none when no rule can allow the command#41; or host in its ASCII form #40;web_fetch; none when the host cannot be converted#41;&lt;br/&gt;&lt;small&gt;internal/guard.Suggest&lt;/small&gt;&quot;]
   g_prompt[&quot;Ask the frontend #40;RequestApproval#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   g_once[&quot;Allow once&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
-  g_always[&quot;Allow always: save pattern or host to the project whitelist&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Whitelist#41;.AddProject&lt;/small&gt;&quot;]
-  g_always_once[&quot;Config write, or saving failed: treated as allow once&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
+  g_always[&quot;Allow always: save pattern or host to the project whitelist #40;every URL only when the user chose it#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Whitelist#41;.AddProject&lt;/small&gt;&quot;]
+  g_always_once[&quot;Config write, or saving failed: treated as allow once; after a failed save a notice names the file and the cause #40;for a subagent also in the main session#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   g_denied[&quot;Deny: the run stops&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   g_denied_steer[&quot;Deny with message: message becomes the tool result&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   g_denied_continue[&quot;Deny and continue: model told to try another way&lt;br/&gt;&lt;small&gt;internal/guard.DenyContinueMsg&lt;/small&gt;&quot;]
@@ -1221,12 +1221,12 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   a_park_again[&quot;Ctrl+C at the prompt of the call a resumed session waited at #40;approval or question#41;: not now. The call stays parked without an answer, and gohome quits&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.parkAgain&lt;/small&gt;&quot;]
   a_menu[&quot;Menu: arrows and Enter, or keys 1-5. Left and Right switch between Allow and Deny when they are side by side&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
   a_view[&quot;v: show the full call; PgUp/PgDown scroll it, or a rule that is too long for its option&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.scrollApprovalSummary&lt;/small&gt;&quot;]
-  a_edit[&quot;e: edit the allow-always pattern #40;shell, not sudo#41;; invalid pattern keeps editing&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
+  a_edit[&quot;e: edit the allow-always pattern #40;shell, not sudo#41; or host #40;web_fetch; an empty field means every URL#41;; an invalid one keeps editing&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
   click a_edit &quot;#screen-a_edit&quot;
   class a_edit hasScreen
   a_allow_once[&quot;1: Allow once&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.allowApproval&lt;/small&gt;&quot;]
   a_allow_always[&quot;2: Allow always&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.allowApproval&lt;/small&gt;&quot;]
-  a_always_blocked[&quot;Allow always not possible #40;config write, sudo without pattern, bad pattern#41;: error, prompt stays&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.allowApproval&lt;/small&gt;&quot;]
+  a_always_blocked[&quot;Allow always not possible #40;config write, sudo without pattern, bad pattern, web_fetch without a host#41;: error, prompt stays&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.allowApproval&lt;/small&gt;&quot;]
   click a_always_blocked &quot;#screen-a_always_blocked&quot;
   class a_always_blocked hasScreen
   a_deny[&quot;3 or Esc: Deny&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleApprovalKey&lt;/small&gt;&quot;]
@@ -1779,7 +1779,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ctl_approval --&gt;|caller gone| d_park__to
   ctl_answer --&gt;|allow| g_once__to
   ctl_answer --&gt;|allow_always| ctl_rule
-  g_always__to[&quot;-#gt; Guard: Allow always: save pattern or host to the project whitelist&quot;]
+  g_always__to[&quot;-#gt; Guard: Allow always: save pattern or host to the project whitelist #40;every URL only when the user chose it#41;&quot;]
   click g_always__to &quot;#area-guard&quot;
   class g_always__to ext
   ctl_rule --&gt;|rule accepted| g_always__to
@@ -2368,7 +2368,7 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 
   <span style="color:#ff5f5f">●</span> <span style="font-weight:bold">shell</span> <span style="color:#808080">rm -rf /</span>
-    <span style="color:#585858">└</span> <span style="color:#ff5f5f">command denied by denylist: matched pattern 'rm -rf /*'</span>
+    <span style="color:#585858">└</span> <span style="color:#ff5f5f">command denied by the built-in denylist</span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
@@ -2522,7 +2522,7 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="background:#262626">                                                                                </span>
 <span style="background:#262626"></span><span style="color:#808080;background:#262626">  ↑↓ choose · Enter confirm · Esc back to the session</span><span style="background:#262626">                           </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-a_edit"><h2>e: edit the allow-always pattern (shell, not sudo); invalid pattern keeps editing</h2>
+<section id="screen-a_edit"><h2>e: edit the allow-always pattern (shell, not sudo) or host (web_fetch; an empty field means every URL); an invalid one keeps editing</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).handleApprovalKey</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
 <pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this shell command?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
 <span style="background:#262626">  $ </span><span style="background:#262626;font-weight:bold">go test ./...</span><span style="background:#262626">                                                               </span>
@@ -2532,7 +2532,7 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="background:#262626">                                                                                </span>
 <span style="background:#262626"></span><span style="color:#808080;background:#262626">  Enter keep rule · Esc cancel</span><span style="background:#262626">                                                  </span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-a_always_blocked"><h2>Allow always not possible (config write, sudo without pattern, bad pattern): error, prompt stays</h2>
+<section id="screen-a_always_blocked"><h2>Allow always not possible (config write, sudo without pattern, bad pattern, web_fetch without a host): error, prompt stays</h2>
 <p>TUI approval handling · <code>internal/tui.(*Model).allowApproval</code> · <a href="#area-tui_approval">back to TUI approval handling</a></p>
 <pre class="term" style="width:80ch"><span style="color:#d7af5f">━━</span> <span style="color:#d7af5f;font-weight:bold">Allow this file write?</span> <span style="color:#d7af5f">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
 <span style="background:#262626">  </span><span style="background:#262626;font-weight:bold">/home/u/.gohome/settings.json</span><span style="background:#262626">  </span><span style="color:#808080;background:#262626">new file</span><span style="background:#262626"></span><span style="color:#808080;background:#262626"> · 1 line</span><span style="background:#262626">                              </span>

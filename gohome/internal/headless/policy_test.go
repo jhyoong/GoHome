@@ -258,10 +258,7 @@ func TestAsk_PasswordOnlyDenyContinues(t *testing.T) {
 	}
 	var out bytes.Buffer
 	fe := askFrontend(`{"type":"approval_response","id":"tu1","decision":"deny"}`+"\n", &out, Options{})
-	wl, err := guard.Compile(guard.WhitelistFile{Shell: []string{"^sudo apt"}}, guard.WhitelistFile{}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	wl := guard.Compile(guard.WhitelistFile{Shell: []string{"^sudo apt"}}, guard.WhitelistFile{}, "")
 	g := guard.NewGuard(wl, fe, nil)
 	ctx := tools.WithToolUseID(context.Background(), "tu1")
 	dec, err := g.Check(ctx, "s1", "shell", json.RawMessage(`{"command":"sudo apt install x"}`))

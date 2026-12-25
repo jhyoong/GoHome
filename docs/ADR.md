@@ -115,7 +115,7 @@ Options considered:
 - Values that no file sets keep the defaults set in `Load` (for example `autoCompact: true`, see ADR-005).
 - `LoadAnnotated` reports a key as coming from the project when the project file sets it, else from the global file, else from the default.
 - A new settings file created by `/config` (the skeleton) is `{"modelConfig": {}}`. A template with every key set to an empty value would override all user settings.
-- Denylist: the global file is the user layer. Without it, the built-in patterns are the user layer. A project denylist adds to the user layer and never replaces it. The whitelist was already a union and is unchanged.
+- Denylist: the global file is the user layer. Without it, the built-in patterns are the user layer (changed 2026-12-25: also when the file is broken, has no `shell` list or has no valid entry; only `"shell": []` turns them off, and each problem is a warning at the start). A project denylist adds to the user layer and never replaces it. The whitelist was already a union and is unchanged.
 - Untrusted repos may still override `baseURL` or `headers`. There is no trust prompt.
 
 ### Consequences
@@ -378,7 +378,8 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ### Decision
 
 - There is one check, before each request (`compactIfLarge` at the top of the `Run` loop). The after-turn check is removed.
-- The size is estimated as the token count the server reported for the last request of this session, plus bytes / 4 for the messages added since. With no usable mark (after a compaction, a resume, or a session swap), the system prompt and the whole history are estimated as bytes / 4.
+- The size is estimated as the token count the server reported for the last request of this session, plus bytes / 4 for the messages added since. With no usable mark (after a compaction, a resume or a session swap, or when no reply had input counts yet), the system prompt and the whole history are estimated as bytes / 4.
+- Added 2026-12-25: a reply has input counts when the sum of its input, cache read and cache write tokens is above zero. The Anthropic wire reports zeros when the server sent no usage, so zeros mean "not known", not "empty". A reply without input counts sets no new mark. An earlier real count stays, and the bytes added since are counted on top of it: that is a better estimate than the whole history as bytes / 4.
 - `/compact` (TUI only) runs `CompactNow` on the agent goroutine like a run: it ignores the threshold and the wait after a rejected summary, shows "Nothing to compact" when the history is too short, and is refused while a run is active. The TUI sends it as `agent.UserInput{Compact: true}` on the input channel, so no message text can start a compaction.
 - Every compaction emits `EventCompacting`; the TUI spinner shows `Compacting · <elapsed>`.
 - No bytes / 4 estimate for the token bar and context warnings when a server sends no usage; auto-compaction still uses its own estimate (follow-up 52). No compact-and-retry after a context overflow error.
@@ -591,9 +592,9 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 ### Decision
 
-- The whitelist file gets a `webFetchHosts` list. A rule is an exact host or `*.` and a domain of at least two labels, which matches subdomains only. Rules are stored lowercased with no trailing dot. Rules with a scheme, path, port or userinfo are refused at load (with a notice) and in the **Allow always** editor.
+- The whitelist file gets a `webFetchHosts` list. A rule is an exact host or `*.` and a domain of at least two labels, which matches subdomains only. Rules are stored lowercased with no trailing dot. Changed 2026-12-25: a label may hold `_`, and a non-ASCII host becomes its ASCII (punycode) form with the same conversion that `net/http` uses. The suggestion, the saved rule and the host of a call go through one function (`NormalizeHost`), so the prompt shows a lookalike host as `xn--...`. Rules with a scheme, path, port or userinfo are refused at load (with a notice) and in the **Allow always** editor.
 - A call is allowed when `tools` lists `web_fetch` (every URL, as before) or when the URL's host matches a rule. The host is read with `url.Parse` and `Hostname()`, as the tool does, so `https://allowed.com@evil.com/` is checked as `evil.com`. The port is ignored.
-- **Allow always** on `web_fetch` suggests the URL's host. The user can edit it (`e`) or clear it, which saves `web_fetch` to `tools` (every URL). A call the auto classifier flagged still gets the host suggestion, because the empty fallback is broader.
+- **Allow always** on `web_fetch` suggests the URL's host. The user can edit it (`e`) or clear it, which saves `web_fetch` to `tools` (every URL). Changed 2026-12-25: every URL is its own field of the answer (`ApprovalDecision.EveryURL`). A host that cannot be converted gives no suggestion, and an answer with no host and without that field saves nothing. A call the auto classifier flagged still gets the host suggestion, because the empty fallback is broader.
 - Rejected: regex host rules like `shell` rules. Hosts are a closed format, and a plain list is easier to read and harder to get wrong.
 - Redirects are not checked against the rules. Rejected: refusing redirects to hosts outside the rules. It would need the guard decision passed into the tool.
 
@@ -856,6 +857,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
   - No steer was delivered in the run. A message typed in an approval prompt counts as one.
 - The agent decides, not the TUI: only the agent knows for sure whether a tool started.
 - The history and the session file are cut back to their length before the user message. There is no new session event, so loading a session does not change.
+- Added 2026-12-25: a model switch made during the run stays. The cut removes its `model_change` line, so the line is written again after the cut when the model differs from the one before the message.
 - The agent sends `rewound` with the message text. The TUI removes the message and everything after it from the chat, and puts the text back into the editor.
 - Headless mode is unchanged: its cancel has another cause, so the prompt stays recorded.
 - Subagents are unchanged: their parent already ran the `subagent` tool.
@@ -1060,6 +1062,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
   - The shell denylist (for example `rm -rf /`) still blocks a call.
   - `write` and `edit` calls into `.gohome` or a skill folder still ask the user, because they can change the rules themselves. Where nobody can answer, they are refused or the run parks, depending on the policy.
 - **Auto** means that a classifier decides. The denylist, the config folder check and the whitelist come first. `read` and `subagent` calls skip the classifier. A call that the classifier does not find safe, or cannot judge, goes to the user or to the policy of the run.
+  - The classifier gets the fields `path`, `command`, `url` and `query` in full, because they say what a call acts on or sends out. Of any other field longer than 4 KB it gets the first 3 KB and the last 1 KB, so a large file does not make the request large. The mark of the cut stands outside the JSON strings, where the text of a field cannot fake it. The working directory is a JSON string too, because the model can choose its name. The classifier is told that hidden content is a reason for doubt (added 2026-12-25).
 - In both modes a sudo command still needs its password, and the `question` tool still asks (ADR-030).
 - Only one of the two can be on. Turning one on turns the other off.
 - The guard keeps two flags. One value would change nothing for the user, and it would mean a change in safety code.
@@ -1091,7 +1094,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - **A rule for Allow always is never cut.** When it does not fit beside its option, the options become one list, and a very long rule gets its own part that scrolls. The user must see what is saved.
 - **Edit and write prompts show the change.** An edit with `replace_all` says "every match", because the diff shows only the first place. When the old text is not in the file, or the edit will fail because the text is there more than once or the file cannot be read, the prompt says so.
 - **A prompt hides nothing without saying so.** Control characters in a change show as text, such as `\x1b`, with a warning. Removing them could hide the lines after them. Long lines are marked as cut, and `v` shows them wrapped. The preview finds the file and the match the same way as the tool (`tools.MatchEdit`, the shell folder of the session).
-- **A low window** gives up the blank lines first, then the rule and the change, then text, then the title. The start of the command and the options stay. When even they do not fit, the prompt says that the window is too low, and takes no answer but Esc and Ctrl+C. The background menu does the same.
+- **A low window** gives up the blank lines first, then the rule and the change, then text, then the title. The start of the command and the options stay. When even they do not fit, the prompt says that the window is too low, and takes no answer but Esc and Ctrl+C. The background menu does the same. When only the warning of the rule does not fit, the words "a risky rule" or "Always, risky" at the option take its place.
 - **Tabs** have a second line while a subagent is active, and `!` on each session with a prompt that is not on the screen. The lines "is running" and "more prompt(s) queued" are gone, because the tabs and the title show this. The context warning is no longer hidden behind them.
 
 ### Consequences
@@ -1121,6 +1124,10 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - **A command is never matched when its form is unsafe.** A command with `$'`, `${`, an unbalanced quote, or an unquoted `{`, `[`, `*` or `?` never matches a rule and gets no suggested pattern, because bash expands these in ways that can hide flags. Shell operators (`;`, `&`, `|`, `<`, `>`, a backtick, `$(`, a newline) also never match.
 - A match must end at a word boundary, so `^git status` does not allow `git statusx`.
 - A command that never matches is treated as a command with no rule, so the mode decides: yolo allows it, auto asks the classifier and then the user, the normal mode asks the user, and a headless run applies its approval policy (`deny` refuses it).
+- **Suggest and match ask one function** (`neverMatches`). A command that no rule can allow gets no suggested pattern, because the saved rule would be wider than the command and the command would still prompt.
+- **One list of wrappers and one of shell keywords** (`internal/guard/wrappers.go`) serve the rule checks, the denylist and the sudo check. In the denylist any flag of a wrapper may take one value, so that no value hides a command; the price is that `sudo -n echo rm -rf /` is denied. The sudo check knows which flags take a value, so that `xargs -0 grep sudo` does not ask for a password. A command that starts with a keyword, such as `! cmd`, never matches a rule.
+- **A `git` flag before the subcommand must be on a known list.** With an unknown flag it is not clear which word is the subcommand, so the command never matches a rule. `git clone -c` and `--config` (config that can name a program) and `--template` of `clone` and `init` (hooks) never match either.
+- **A suggested rule carries its warning** (`PatternWarning`), so the user sees it before the first choice and not only after an edit.
 
 ### Consequences
 

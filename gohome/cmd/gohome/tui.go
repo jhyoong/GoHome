@@ -50,7 +50,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	g.SetYolo(yolo)
 
 	m := tui.New(fe, a.sess.ID)
-	for _, w := range a.wl.Warnings() {
+	for _, w := range a.guardWarnings() {
 		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: w})
 	}
 	for _, w := range tuiSkillWarnings(a.skills) {

@@ -25,7 +25,7 @@ func newTestAgent(t *testing.T, fe *headless.Frontend, id string) (*agent.Agent,
 	sess := session.NewSession(id, dir, "fake-model", "fake")
 	writer := sessiontest.OpenWriter(t, filepath.Join(dir, "test.jsonl"))
 
-	wl, _ := guard.LoadWhitelist("", "")
+	wl := guard.LoadWhitelist("", "")
 	g := guard.NewGuard(wl, fe, nil)
 	g.SetYolo(true)
 

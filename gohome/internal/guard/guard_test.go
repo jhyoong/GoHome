@@ -29,19 +29,13 @@ func newTestGuard(wl *Whitelist, fe Frontend) *Guard {
 
 func emptyWhitelist(t *testing.T) *Whitelist {
 	t.Helper()
-	wl, err := Compile(WhitelistFile{}, WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("Compile: %v", err)
-	}
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, "")
 	return wl
 }
 
 func whitelistWith(t *testing.T, tools []string, shell []string) *Whitelist {
 	t.Helper()
-	wl, err := Compile(WhitelistFile{Tools: tools, Shell: shell}, WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("Compile: %v", err)
-	}
+	wl := Compile(WhitelistFile{Tools: tools, Shell: shell}, WhitelistFile{}, "")
 	return wl
 }
 
@@ -136,10 +130,7 @@ func TestCheck_AllowAlways(t *testing.T) {
 	tmpDir := t.TempDir()
 	projPath := tmpDir + "/whitelist.json"
 
-	wl, err := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
-	if err != nil {
-		t.Fatalf("Compile: %v", err)
-	}
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
 
 	fe := &fakefrontend_allowAlways{
 		decision: ApprovalDecision{Outcome: AllowAlways, SavedPattern: "^git status"},
@@ -185,10 +176,7 @@ func TestCheck_AllowAlways_SavedPattern(t *testing.T) {
 	tmpDir := t.TempDir()
 	projPath := tmpDir + "/whitelist.json"
 
-	wl, err := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
-	if err != nil {
-		t.Fatalf("Compile: %v", err)
-	}
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, projPath)
 
 	const wantPattern = "^git log"
 	fe := &fakefrontend_allowAlways{
@@ -286,7 +274,7 @@ func TestCheck_NonSudoCommand_DoesNotSetNeedsSudoPassword(t *testing.T) {
 
 func TestCheck_Denylist_BlocksBeforeYolo(t *testing.T) {
 	fe := &fakeFrontend{}
-	dl, _ := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
+	dl := CompileDenylist([]string{"rm -rf /"})
 	wl := emptyWhitelist(t)
 	g := NewGuard(wl, fe, dl)
 	g.SetYolo(true)
@@ -311,7 +299,7 @@ func TestCheck_Denylist_BlocksBeforeYolo(t *testing.T) {
 
 func TestCheck_Denylist_BlocksBeforeWhitelist(t *testing.T) {
 	fe := &fakeFrontend{}
-	dl, _ := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
+	dl := CompileDenylist([]string{"rm -rf /"})
 	wl := whitelistWith(t, nil, []string{"^rm"})
 	g := NewGuard(wl, fe, dl)
 
@@ -329,7 +317,7 @@ func TestCheck_Denylist_BlocksBeforeWhitelist(t *testing.T) {
 
 func TestCheck_Denylist_NonMatchingCommand_PassesThrough(t *testing.T) {
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce}}
-	dl, _ := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
+	dl := CompileDenylist([]string{"rm -rf /"})
 	wl := emptyWhitelist(t)
 	g := NewGuard(wl, fe, dl)
 
@@ -344,7 +332,7 @@ func TestCheck_Denylist_NonMatchingCommand_PassesThrough(t *testing.T) {
 
 func TestCheck_Denylist_NonShellTool_NotChecked(t *testing.T) {
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce}}
-	dl, _ := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
+	dl := CompileDenylist([]string{"rm -rf /"})
 	wl := emptyWhitelist(t)
 	g := NewGuard(wl, fe, dl)
 
@@ -486,10 +474,7 @@ func TestCheck_YoloSudo_DenyBlocks(t *testing.T) {
 func TestCheck_WhitelistedSudo_AllowAlwaysAddsNothing(t *testing.T) {
 	withGOOS(t, "linux")
 	projPath := t.TempDir() + "/whitelist.json"
-	wl, err := Compile(WhitelistFile{Shell: []string{"^sudo apt"}}, WhitelistFile{}, projPath)
-	if err != nil {
-		t.Fatalf("Compile: %v", err)
-	}
+	wl := Compile(WhitelistFile{Shell: []string{"^sudo apt"}}, WhitelistFile{}, projPath)
 	fe := &fakeFrontend{response: ApprovalDecision{
 		Outcome: AllowAlways, SavedPattern: "^sudo apt", SudoPassword: "pw",
 	}}
@@ -609,7 +594,7 @@ func TestCheckRefuse(t *testing.T) {
 }
 
 func TestCheckDenylistIsRefused(t *testing.T) {
-	dl, _ := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
+	dl := CompileDenylist([]string{"rm -rf /"})
 	g := NewGuard(emptyWhitelist(t), &fakeFrontend{}, dl)
 	dec, err := g.Check(context.Background(), "s", "shell", shellInput("rm -rf /"))
 	if err != nil {
@@ -698,6 +683,27 @@ func TestCheck_Summary(t *testing.T) {
 		}
 		if fe.lastReq.Summary != tt.want {
 			t.Errorf("%s %s request summary: got %q, want %q", tt.tool, tt.input, fe.lastReq.Summary, tt.want)
+		}
+	}
+}
+
+func TestCheck_DenyInfoNamesOnlyUserPatterns(t *testing.T) {
+	dl := CompileDenylist(append([]string{"danger now", `regex:^boom\b`}, DefaultDenyPatterns...))
+	const builtIn = "command denied by the built-in denylist"
+	for cmd, want := range map[string]string{
+		"rm -rf /":          builtIn,
+		"mkfs /dev/x":       builtIn,
+		":(){ :|:& };:":     builtIn,
+		"echo x > /dev/sda": builtIn,
+		"danger now":        "command denied by denylist: matched pattern 'danger now'",
+		"boom":              `command denied by denylist: matched pattern 'regex:^boom\b'`,
+	} {
+		dec, err := NewGuard(whitelistWith(t, nil, nil), &fakeFrontend{}, dl).Check(context.Background(), "s", "shell", shellInput(cmd))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if dec.DenyInfo != want || !dec.Refused {
+			t.Errorf("%q: DenyInfo = %q, Refused = %v, want %q", cmd, dec.DenyInfo, dec.Refused, want)
 		}
 	}
 }

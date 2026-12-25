@@ -23,10 +23,7 @@ func backgroundParts(t *testing.T) (*guard.Guard, *session.Lock, string, *tui.Fr
 		t.Fatalf("lockSession: %v", err)
 	}
 	t.Cleanup(func() { _ = lock.Release() })
-	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	fe := tui.NewFrontend()
 	return guard.NewGuard(wl, fe, nil), lock, path, fe
 }

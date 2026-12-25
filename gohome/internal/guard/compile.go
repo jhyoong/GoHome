@@ -20,7 +20,7 @@ type Whitelist struct {
 	mu          sync.Mutex
 }
 
-func Compile(global, project WhitelistFile, projectPath string) (*Whitelist, error) {
+func Compile(global, project WhitelistFile, projectPath string) *Whitelist {
 	wl := &Whitelist{
 		tools:       make(map[string]struct{}),
 		projectPath: projectPath,
@@ -60,7 +60,7 @@ func Compile(global, project WhitelistFile, projectPath string) (*Whitelist, err
 		wl.hosts = append(wl.hosts, host)
 	}
 
-	return wl, nil
+	return wl
 }
 
 func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
@@ -74,7 +74,7 @@ func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
 		w.mu.Lock()
 		patterns := w.shell
 		w.mu.Unlock()
-		if neverMatches(args.Command) || hasUnsafeForm(args.Command) {
+		if neverMatches(args.Command) {
 			return false
 		}
 		var assign string
@@ -110,7 +110,7 @@ func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
 }
 
 func neverMatches(cmd string) bool {
-	return hasShellOperator(cmd) || strings.Contains(cmd, "$'") || unquotedExpansion(cmd) >= 0
+	return hasShellOperator(cmd) || hasUnsafeForm(cmd) || strings.Contains(cmd, "$'") || unquotedExpansion(cmd) >= 0
 }
 
 func hasShellOperator(cmd string) bool {

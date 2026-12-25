@@ -39,10 +39,7 @@ func (f *fakeTool) Execute(_ context.Context, _ json.RawMessage) (tools.Result, 
 
 func compileYoloGuard(t *testing.T) *guard.Guard {
 	t.Helper()
-	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("guard.Compile: %v", err)
-	}
+	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	g := guard.NewGuard(wl, nil, nil)
 	g.SetYolo(true)
 	return g
@@ -50,10 +47,7 @@ func compileYoloGuard(t *testing.T) *guard.Guard {
 
 func askGuard(t *testing.T, fe *fakeRecorder) *guard.Guard {
 	t.Helper()
-	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("guard.Compile: %v", err)
-	}
+	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	return guard.NewGuard(wl, fe, nil)
 }
 
@@ -467,14 +461,8 @@ func TestRun_UnknownTool(t *testing.T) {
 
 func compileDenylistGuard(t *testing.T, patterns []string) *guard.Guard {
 	t.Helper()
-	dl, err := guard.CompileDenylist(guard.DenylistFile{Shell: patterns})
-	if err != nil {
-		t.Fatalf("CompileDenylist: %v", err)
-	}
-	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("guard.Compile: %v", err)
-	}
+	dl := guard.CompileDenylist(patterns)
+	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	g := guard.NewGuard(wl, nil, dl)
 	g.SetYolo(true)
 	return g
@@ -1102,4 +1090,29 @@ func lastTextOf(msg common.Message) string {
 		return ""
 	}
 	return msg.Content[len(msg.Content)-1].Text
+}
+
+func TestRun_UnsavedRuleGivesNoticeAndRunsOnce(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "whitelist.json")
+	if err := os.WriteFile(file, []byte("{bad json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{
+		{{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "fake", InputJSON: `{}`}, {Kind: common.EventTurnDone, StopReason: "tool_use"}},
+		{{Kind: common.EventTextDelta, TextDelta: "done"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
+	}}
+	reg := tools.NewRegistry()
+	reg.Register(&fakeTool{name: "fake", content: "tool output"})
+	fe := &fakeRecorder{approval: guard.ApprovalDecision{Outcome: guard.AllowAlways}}
+	g := guard.NewGuard(guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, file), fe, nil)
+	a, sess := newTestAgentWithGuard(t, client, fe, g, reg)
+	if err := a.Run(context.Background(), sess); err != nil {
+		t.Fatal(err)
+	}
+	if n := fe.notices(); len(n) != 1 || !strings.HasPrefix(n[0], "The rule was not saved, so this call is allowed only once. "+file+": invalid character") {
+		t.Errorf("notices = %q, want one with the file and the cause", n)
+	}
+	if n := fe.count(EventToolStarted); n != 1 {
+		t.Errorf("the call ran %d times, want 1", n)
+	}
 }

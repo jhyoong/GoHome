@@ -62,8 +62,9 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 	if ap.editing {
 		switch msg.String() {
 		case "enter":
+			everyURL := ap.req.Tool == "web_fetch" && ap.patternInput.Value() == ""
 			rule, warn, err := guard.NormalizeRule(ap.req.Tool, ap.patternInput.Value())
-			if err != nil {
+			if err != nil && !everyURL {
 				ap.patternErr = err.Error()
 				return nil
 			}
@@ -74,6 +75,7 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 			}
 			ap.patternErr = ""
 			ap.pattern = ap.patternInput.Value()
+			ap.everyURL = everyURL
 			ap.editing = false
 			ap.patternInput.Blur()
 			return nil
@@ -171,6 +173,10 @@ func (m *Model) allowApproval(outcome guard.ApprovalOutcome) tea.Cmd {
 			return nil
 		}
 	}
+	if outcome == guard.AllowAlways && ap.req.Tool == "web_fetch" && ap.pattern == "" && !ap.everyURL {
+		ap.patternErr = "there is no host to save. Press e to type one"
+		return nil
+	}
 	ap.patternErr = ""
 	if !ap.needsSudo {
 		return m.resolveApproval(m.buildApprovalDecision(outcome))
@@ -240,6 +246,7 @@ func (m *Model) buildApprovalDecision(outcome guard.ApprovalOutcome) guard.Appro
 	}
 	if outcome == guard.AllowAlways {
 		dec.SavedPattern = m.activeApproval.pattern
+		dec.EveryURL = m.activeApproval.everyURL
 	}
 	return dec
 }

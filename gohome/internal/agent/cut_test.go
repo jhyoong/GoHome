@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
@@ -263,5 +264,67 @@ func TestCut_NextRunStartsFresh(t *testing.T) {
 	raw := sessionFile(t, a, sess)
 	if strings.Contains(raw, "first") || strings.Count(raw, "\n") != 2 || !strings.HasPrefix(raw, "{") {
 		t.Errorf("session file = %q, want the second message and its reply", raw)
+	}
+}
+
+func TestCut_KeepsModelSwitch(t *testing.T) {
+	start := ModelSettings{Name: "model", ConfigName: "anthropic"}
+	other := ModelSettings{Name: "new", ConfigName: "new-cfg"}
+	sameName := ModelSettings{Name: "model", ConfigName: "new-cfg"}
+	cases := []struct {
+		name     string
+		before   []ModelSettings
+		during   []ModelSettings
+		want     ModelSettings
+		wantRecs int
+	}{
+		{"no switch", nil, nil, start, 0},
+		{"switch during the run", nil, []ModelSettings{other}, other, 1},
+		{"switch to another config of the same model", nil, []ModelSettings{sameName}, sameName, 1},
+		{"switch and back", nil, []ModelSettings{other, start}, start, 0},
+		{"switch before the run", []ModelSettings{other}, nil, other, 1},
+		{"back to the first model during the run", []ModelSettings{other}, []ModelSettings{start}, start, 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			client, _ := llmtest.Blocking(t)
+			fe := &fakeRecorder{}
+			a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+			a.save(session.SessionStart{ID: sess.ID, CWD: sess.CWD(), Model: start.Name, ModelConfig: start.ConfigName, StartedAt: time.Now()})
+			for _, ms := range tc.before {
+				a.State.SetModelSettings(ms)
+			}
+
+			for i, during := range [][]ModelSettings{tc.during, nil} {
+				ctx, cancel := userCancelCtx(t)
+				fe.events = nil
+				fe.onEmit = func(ev Event) {
+					if ev.Kind == EventTokenDelta {
+						for _, ms := range during {
+							a.State.SetClientAndModel(client, ms)
+						}
+						cancel()
+					}
+				}
+				a.AddUserMessage(sess, UserInput{Text: "hello"})
+				runCancelled(t, ctx, a, sess)
+				assertCut(t, fe, sess, 0, "hello")
+				if t.Failed() {
+					t.Fatalf("cancel %d failed", i+1)
+				}
+			}
+
+			raw := sessionFile(t, a, sess)
+			if n := strings.Count(raw, `"type":"model_change"`); n != tc.wantRecs || strings.Contains(raw, "hello") {
+				t.Errorf("model_change records = %d, want %d and no message:\n%s", n, tc.wantRecs, raw)
+			}
+			loaded, err := session.Load(filepath.Join(sess.CWD(), "session.jsonl"))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if loaded.Model != tc.want.Name || loaded.ModelConfig != tc.want.ConfigName {
+				t.Errorf("loaded model = %s/%s, want %s/%s", loaded.Model, loaded.ModelConfig, tc.want.Name, tc.want.ConfigName)
+			}
+		})
 	}
 }

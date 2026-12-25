@@ -155,10 +155,7 @@ func newE2EAgent(t *testing.T, cfg e2eConfig, fe agent.Frontend, maxTokens int, 
 		reg.Register(tool)
 	}
 
-	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("guard.Compile: %v", err)
-	}
+	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	g := guard.NewGuard(wl, fe, nil)
 	g.SetYolo(true)
 
@@ -271,10 +268,7 @@ func TestE2EHeadlessMultiTurn(t *testing.T) {
 
 	reg := tools.NewRegistry()
 
-	wl, werr := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if werr != nil {
-		t.Fatalf("guard.Compile: %v", werr)
-	}
+	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	g := guard.NewGuard(wl, hfe, nil)
 	g.SetYolo(true)
 
@@ -661,10 +655,7 @@ func TestE2ESubagentSpawn(t *testing.T) {
 	writerPath := filepath.Join(tmpDir, "e2e-subagent.jsonl")
 	w := sessiontest.OpenWriter(t, writerPath)
 
-	wl, werr := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if werr != nil {
-		t.Fatalf("guard.Compile: %v", werr)
-	}
+	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	g := guard.NewGuard(wl, fe, nil)
 	g.SetYolo(true)
 
@@ -739,10 +730,7 @@ func TestE2ESessionResume(t *testing.T) {
 	w1 := sessiontest.OpenWriter(t, sessionPath)
 
 	fe1 := &recordingFrontend{}
-	wl, werr := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	if werr != nil {
-		t.Fatalf("guard.Compile: %v", werr)
-	}
+	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	g1 := guard.NewGuard(wl, fe1, nil)
 	g1.SetYolo(true)
 

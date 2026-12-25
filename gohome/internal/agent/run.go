@@ -163,7 +163,7 @@ func (a *Agent) request(ctx context.Context, sess *session.Session) ([]common.Bl
 		return nil, err
 	}
 
-	if usage != nil {
+	if usage != nil && usage.InputTokens+usage.CacheReadTokens+usage.CacheWriteTokens > 0 {
 		a.markSize(sess, *usage)
 	}
 	return toolCalls(sess.History), nil
@@ -243,6 +243,7 @@ type runMark struct {
 	histLen int
 	writer  *session.Writer
 	fileLen int64
+	model   ModelSettings
 	size    sizeMark
 	text    string
 }
@@ -253,6 +254,7 @@ func (a *Agent) markRun(sess *session.Session, text string) {
 		histLen: len(sess.History),
 		writer:  a.State.Writer(),
 		fileLen: -1,
+		model:   a.State.ModelSettings(),
 		size:    a.sizeMark,
 		text:    text,
 	}
@@ -276,7 +278,7 @@ func (a *Agent) cutRun(sess *session.Session) {
 	a.mark.cut = true
 	sess.History = sess.History[:a.mark.histLen]
 	if a.mark.fileLen >= 0 {
-		a.mark.writer.Truncate(a.mark.fileLen)
+		a.State.cutFile(a.mark.writer, a.mark.fileLen, a.mark.model)
 	}
 	a.sizeMark = a.mark.size
 	a.emit(sess.ID, Event{Kind: EventRewound, RewoundText: a.mark.text})
@@ -412,6 +414,13 @@ func (a *Agent) dispatchTool(
 		SavedPattern: dec.SavedPattern,
 		SteerMessage: dec.SteerMessage,
 	})
+	if dec.SaveError != nil {
+		text := fmt.Sprintf("The rule was not saved, so this call is allowed only once. %v", dec.SaveError)
+		a.notice(sess.ID, text)
+		if sess.ParentID != "" {
+			a.notice(sess.ParentID, fmt.Sprintf("Subagent %s: %s", sess.ID, text))
+		}
+	}
 
 	if !dec.Allow {
 		if dec.Refused {
@@ -486,7 +495,12 @@ func safeExecute(name string, execute func() (tools.Result, error)) (result tool
 			err = nil
 		}
 	}()
-	return execute()
+	result, err = execute()
+	endsRun := errors.Is(err, tools.ErrStopRun) || errors.Is(err, tools.ErrParked)
+	if err != nil && !endsRun && !result.IsError {
+		result = errorResult(err.Error())
+	}
+	return result, err
 }
 
 func (a *Agent) recordToolResult(sess *session.Session, toolUseID string, res tools.Result, elapsed time.Duration) common.Block {

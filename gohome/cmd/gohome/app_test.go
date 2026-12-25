@@ -98,8 +98,8 @@ func TestRunHeadlessJSONLRemovesBlankSession(t *testing.T) {
 		{`{"type":"user_message","content":"hi"}` + "\n", true},
 	} {
 		dir := t.TempDir()
-		wl, _ := guard.LoadWhitelist("", "")
-		dl, _ := guard.LoadDenylist("", "")
+		wl := guard.LoadWhitelist("", "")
+		dl := guard.LoadDenylist("", "")
 		path := filepath.Join(dir, "s.jsonl")
 		writer := sessiontest.OpenWriter(t, path)
 		sess := session.NewSession("s1", dir, "m", "m")
@@ -143,7 +143,7 @@ func TestInputLoopOnRunEnd(t *testing.T) {
 	sess := session.NewSession("s1", dir, "m", "m")
 	state := agent.NewSessionState(sess, writer, &llmtest.Client{Err: errors.New("boom")})
 	state.SetModelSettings(agent.ModelSettings{Name: "m", ContextWindow: 32000})
-	wl, _ := guard.LoadWhitelist("", "")
+	wl := guard.LoadWhitelist("", "")
 	fe := headless.NewInteractiveFrontend(strings.NewReader(
 		`{"type":"user_message","content":"a"}`+"\n"+`{"type":"user_message","content":"b"}`+"\n"),
 		&bytes.Buffer{}, headless.Options{Policy: headless.PolicyDeny})
@@ -205,8 +205,8 @@ func TestBuildRegistry_Skill(t *testing.T) {
 func TestHeadlessQuestionTool(t *testing.T) {
 	for _, p := range []headless.Policy{headless.PolicyDeny, headless.PolicyAuto, headless.PolicyAsk, headless.PolicyYolo} {
 		dir := t.TempDir()
-		wl, _ := guard.LoadWhitelist("", "")
-		dl, _ := guard.LoadDenylist("", "")
+		wl := guard.LoadWhitelist("", "")
+		dl := guard.LoadDenylist("", "")
 		a := &app{
 			home: dir, cwd: dir, cfgName: "m",
 			mc:       config.ModelConfig{ModelName: "m", ContextWindow: 32000},
@@ -241,10 +241,7 @@ func (f *askFrontend) RequestApproval(_ context.Context, req guard.ApprovalReque
 
 func TestNewGuard_SkillDirWritesAsk(t *testing.T) {
 	cwd, userHome := t.TempDir(), t.TempDir()
-	wl, err := guard.LoadWhitelist(filepath.Join(cwd, "none1.json"), filepath.Join(cwd, "none2.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	wl := guard.LoadWhitelist(filepath.Join(cwd, "none1.json"), filepath.Join(cwd, "none2.json"))
 	a := &app{home: filepath.Join(userHome, ".gohome"), userHome: userHome, cwd: cwd, wl: wl}
 	targets := map[string]string{
 		"write": filepath.Join(cwd, ".agents", "skills", "x", "SKILL.md"),
@@ -311,10 +308,7 @@ func TestNewGuard_SymlinkedSkillFolderWritesAsk(t *testing.T) {
 	if err := os.Symlink(real, filepath.Join(skillsDir, "review")); err != nil {
 		t.Skip("symlinks not supported:", err)
 	}
-	wl, err := guard.LoadWhitelist(filepath.Join(cwd, "none1.json"), filepath.Join(cwd, "none2.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	wl := guard.LoadWhitelist(filepath.Join(cwd, "none1.json"), filepath.Join(cwd, "none2.json"))
 	a := &app{home: filepath.Join(userHome, ".gohome"), userHome: userHome, cwd: cwd, wl: wl,
 		skills: skills.Scan(skillsDir, "", []string{"review"})}
 	for _, path := range []string{filepath.Join(skillsDir, "review", "SKILL.md"), filepath.Join(real, "SKILL.md")} {

@@ -9,10 +9,7 @@ func TestCompileAllows_Tool(t *testing.T) {
 	global := WhitelistFile{Tools: []string{"read", "write"}}
 	project := WhitelistFile{Tools: []string{"edit"}}
 
-	wl, err := Compile(global, project, "")
-	if err != nil {
-		t.Fatalf("Compile: %v", err)
-	}
+	wl := Compile(global, project, "")
 
 	cases := []struct {
 		tool  string
@@ -36,10 +33,7 @@ func TestCompileAllows_Bash(t *testing.T) {
 	global := WhitelistFile{Shell: []string{"^git status"}}
 	project := WhitelistFile{Shell: []string{"^ls"}}
 
-	wl, err := Compile(global, project, "")
-	if err != nil {
-		t.Fatalf("Compile: %v", err)
-	}
+	wl := Compile(global, project, "")
 
 	cases := []struct {
 		cmd  string
@@ -60,10 +54,7 @@ func TestCompileAllows_Bash(t *testing.T) {
 
 func TestCompileAutoAnchor(t *testing.T) {
 	global := WhitelistFile{Shell: []string{"ls"}}
-	wl, err := Compile(global, WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("Compile: %v", err)
-	}
+	wl := Compile(global, WhitelistFile{}, "")
 
 	if !wl.Allows("shell", shellInput("ls -la")) {
 		t.Error("expected 'ls -la' to be allowed by auto-anchored 'ls' pattern")
@@ -75,10 +66,7 @@ func TestCompileAutoAnchor(t *testing.T) {
 
 func TestCompileBadRegex(t *testing.T) {
 	global := WhitelistFile{Shell: []string{"[invalid", "^git status"}}
-	wl, err := Compile(global, WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("Compile should not return error for bad regex, got: %v", err)
-	}
+	wl := Compile(global, WhitelistFile{}, "")
 
 	if !wl.Allows("shell", shellInput("git status")) {
 		t.Error("expected valid pattern to still work after bad regex is skipped")
@@ -87,10 +75,7 @@ func TestCompileBadRegex(t *testing.T) {
 
 func TestAllowsBlocksChainingAndPartialWords(t *testing.T) {
 	global := WhitelistFile{Shell: []string{"^git status", "ls", "^cat ", "^echo.*", "^pwd$", "^head\t"}}
-	wl, err := Compile(global, WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("Compile: %v", err)
-	}
+	wl := Compile(global, WhitelistFile{}, "")
 
 	cases := []struct {
 		cmd  string

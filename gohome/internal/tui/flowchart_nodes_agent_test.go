@@ -21,7 +21,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		return agent.Event{Kind: agent.EventToolResult, ToolCallID: "t1",
 			Result: &agent.ToolResult{ToolUseID: "t1", Content: content, IsError: isErr, Duration: 1200 * time.Millisecond}}
 	}
-	refusedText := "command denied by denylist: matched pattern 'rm -rf /*'"
+	refusedText := "command denied by the built-in denylist"
 	refusedCall := agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "shell", InputJSON: `{"command":"rm -rf /"}`}
 
 	nodes := []fcNode{
@@ -86,14 +86,14 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 				fcRunes("/cancel"), fcKeyEnter,
 			)}},
 		{ID: "r_cancel_mark", Area: "agent_loop", Label: "Last message not a reply: add one with the text streamed so far and '[Cancelled by the user]', so the next message is not joined to the cancelled one", Anchor: "internal/agent.(*Agent).markCancelled"},
-		{ID: "r_cancel_cut", Area: "agent_loop", Label: "TUI cancel, no tool, compaction or steer in this run: remove the user message from history and session file, emit rewound; TUI removes it from the chat and puts it back in the editor", Anchor: "internal/agent.(*Agent).cutRun",
+		{ID: "r_cancel_cut", Area: "agent_loop", Label: "TUI cancel, no tool, compaction or steer in this run: remove the user message from history and session file, write a model switch made during the run again, emit rewound; TUI removes it from the chat and puts it back in the editor", Anchor: "internal/agent.(*Agent).cutRun",
 			Covers: []string{"agent-event:rewound"},
 			Screen: &fcScreen{Marker: "Your message is back in the editor", Build: fcEvents(
 				agent.Event{Kind: agent.EventTokenDelta, TextDelta: "Let me check"},
 				fcRunes("/cancel"), fcKeyEnter,
 				agent.Event{Kind: agent.EventRewound, RewoundText: "fix the failing test"},
 			)}},
-		{ID: "r_estimate", Area: "agent_loop", Label: "Before each request: estimate its size (last reported usage + new bytes / 4; whole history / 4 after a compaction or resume; each image counts width * height / 750)", Anchor: "internal/agent.(*Agent).estimateTokens"},
+		{ID: "r_estimate", Area: "agent_loop", Label: "Before each request: estimate its size (last reported usage with input counts + new bytes / 4; whole history / 4 after a compaction or resume, or when no reply had input counts yet; each image counts width * height / 750)", Anchor: "internal/agent.(*Agent).estimateTokens"},
 		{ID: "r_compact_q", Area: "agent_loop", Label: "Estimate over the threshold (percentage or leftover)?", Anchor: "internal/agent.(CompactConfig).shouldCompact"},
 		{ID: "r_compact", Area: "agent_loop", Label: "Compact (spinner: Compacting · <elapsed>): summarize older messages, keep the first 2 and last 4; the request is retried like a reply, with retry notices (spinner: Retrying compaction (n/max) in <time>, then Compacting (retry n/max))", Anchor: "internal/agent.(*Agent).compact",
 			Covers: []string{"agent-event:compacting", "agent-event:compacted"},
@@ -122,7 +122,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{ID: "d_park", Area: "tool_dispatch", Label: "Nobody can answer the approval now: save a parked event for this call and end the run. This call and the later ones get no result, so a later process can carry on from here. A cancel at the same time wins: 'skipped: cancelled'", Anchor: "internal/agent.(*Agent).park"},
 		{ID: "d_refused", Area: "tool_dispatch", Label: "Refused: emit tool_refused (TUI ignores it, headless counts it); refusal text is the result, run continues", Anchor: "internal/agent.(*Agent).dispatchTool",
 			Covers: []string{"agent-event:tool_refused"},
-			Screen: &fcScreen{Marker: "denied by denylist", Height: 30, Build: fcEvents(refusedCall,
+			Screen: &fcScreen{Marker: "denied by the built-in denylist", Height: 30, Build: fcEvents(refusedCall,
 				agent.Event{Kind: agent.EventToolRefused, ToolCallID: "t1", ToolName: "shell", ErrMessage: refusedText},
 				agent.Event{Kind: agent.EventToolResult, ToolCallID: "t1", Result: &agent.ToolResult{ToolUseID: "t1", Content: refusedText, IsError: true}},
 				fcSelectLastExpanded{},
@@ -137,7 +137,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "Running shell: go test ./parser/ · 0.0s", Build: fcEvents(agent.Event{Kind: agent.EventSending}, call,
 				agent.Event{Kind: agent.EventToolStarted, ToolCallID: "t1", ToolName: "shell", InputJSON: fcShellIn})}},
 		{ID: "d_question_stop", Area: "tool_dispatch", Label: "User dismissed the question (tools.ErrStopRun): handled as a plain deny, the run ends after this message; in a subagent only the child stops", Anchor: "internal/agent.(*Agent).dispatchTool"},
-		{ID: "d_panic", Area: "tool_dispatch", Label: "Tool panicked: error result, loop keeps going", Anchor: "internal/agent.safeExecute"},
+		{ID: "d_panic", Area: "tool_dispatch", Label: "Tool panicked, or returned an error without an error result: the error is the result, loop keeps going", Anchor: "internal/agent.safeExecute"},
 		{ID: "d_result", Area: "tool_dispatch", Label: "Record the result and its images: save it, emit tool_result", Anchor: "internal/agent.(*Agent).recordToolResult",
 			Covers: []string{"agent-event:tool_result", "block:tool_result"},
 			Screen: &fcScreen{Marker: "got 1 token, want 0", Build: fcEvents(call, result(fcShellOut, false))}},
@@ -238,7 +238,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{"g_always", "d_exec", "allow"},
 		{"g_always_once", "d_exec", "allow"},
 		{"d_exec", "d_unknown", "not registered"},
-		{"d_exec", "d_panic", "panic"},
+		{"d_exec", "d_panic", "panic or error"},
 		{"d_exec", "d_question_stop", "question dismissed"},
 		{"d_question_stop", "d_result", ""},
 		{"d_exec", "d_result", "ok"},

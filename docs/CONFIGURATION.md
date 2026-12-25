@@ -16,7 +16,7 @@ gohome reads `~/.gohome/settings.json` (global) and `./.gohome/settings.json` (p
 - [Settings editor](#settings-editor)
 - [Setup wizard](#setup-wizard)
 
-The `skills` settings are in [USAGE.md](USAGE.md#skills). The whitelist and denylist files are in [APPROVALS.md](APPROVALS.md).
+The `skills` settings are in [USAGE.md](USAGE.md#skills). The whitelist and denylist files are in [APPROVALS.md](APPROVALS.md). A problem in one of them never stops `gohome`: it warns at the start, and a broken global denylist leaves the built-in patterns in use.
 
 ## File layout
 
@@ -270,7 +270,7 @@ Each value is a preset name or a hex code (`#rgb` or `#rrggbb`). Presets: `navy`
 Auto-compaction automatically summarizes your conversation history when the context window gets full, preventing the agent from hitting token limits during long sessions.
 
 **How it works:**
-- Before each request, the agent estimates its size: the token count the server reported for the last request, plus the bytes added since (mostly tool results) divided by 4. Right after a compaction, or on a resumed session, it estimates the whole history as bytes / 4.
+- Before each request, the agent estimates its size: the last input token count the server reported, with the output of that reply, plus the bytes added since (mostly tool results) divided by 4. Right after a compaction, on a resumed session, or when the server has sent no input token counts yet, it estimates the whole history as bytes / 4.
 - When the estimate passes the configured threshold, it compacts before sending, so one large tool result cannot push the request past the context window. Older messages are sent to the LLM for summarization; the first 2 and the last 4 are kept. The spinner shows `Compacting` while this runs.
 - `/compact` compacts the main session right away, whatever its size. It is refused while a run is active.
 - The history is replaced with a concise summary (prefixed with `[Auto-compact summary]`) that preserves:

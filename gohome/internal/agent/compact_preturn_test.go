@@ -182,3 +182,53 @@ func noticeWith(fe *fakeRecorder, text string) int {
 	}
 	return n
 }
+
+func TestRun_ReplyWithoutInputCountsKeepsMark(t *testing.T) {
+	const whole = -1
+	counted := &common.Usage{InputTokens: 100}
+	added := 100_000 + len("done")/4
+	cases := []struct {
+		name          string
+		first, second *common.Usage
+		want          int
+	}{
+		{"input", counted, &common.Usage{InputTokens: 70, OutputTokens: 5}, 75},
+		{"cache read only", counted, &common.Usage{CacheReadTokens: 70}, 70},
+		{"cache write only", counted, &common.Usage{CacheWriteTokens: 70}, 70},
+		{"all zero after a real count", counted, &common.Usage{}, 100 + added},
+		{"output only after a real count", counted, &common.Usage{OutputTokens: 5}, 100 + added},
+		{"no usage after a real count", counted, nil, 100 + added},
+		{"zeros in every reply", &common.Usage{}, &common.Usage{}, whole},
+		{"output only in every reply", &common.Usage{OutputTokens: 5}, &common.Usage{OutputTokens: 5}, whole},
+		{"no usage in any reply", nil, nil, whole},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{
+				{
+					{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "big", InputJSON: `{}`},
+					{Kind: common.EventTurnDone, StopReason: "tool_use", Usage: tc.first},
+				},
+				{
+					{Kind: common.EventTextDelta, TextDelta: "done"},
+					{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: tc.second},
+				},
+			}}
+			reg := tools.NewRegistry()
+			reg.Register(&fakeTool{name: "big", content: strings.Repeat("x", 400_000)})
+			a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), reg)
+			a.AddUserMessage(sess, UserInput{Text: "go"})
+			if err := a.Run(context.Background(), sess); err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+
+			want := tc.want
+			if want == whole {
+				want = (len(a.Prompt.Text()) + messageBytes(sess.History)) / 4
+			}
+			if got := a.estimateTokens(sess); got != want {
+				t.Errorf("estimate = %d, want %d", got, want)
+			}
+		})
+	}
+}

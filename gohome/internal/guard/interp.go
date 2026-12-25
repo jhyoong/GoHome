@@ -17,13 +17,11 @@ func wordSet(words string) map[string]struct{} {
 	return m
 }
 
-var interpreters = wordSet("bash sh zsh dash ksh fish pwsh powershell cmd python python3 node deno bun perl ruby php lua awk gawk mawk osascript rscript julia tclsh wish env xargs nice nohup timeout exec eval command busybox")
+var interpreters = wordSet("bash sh zsh dash ksh fish pwsh powershell cmd python python3 node deno bun perl ruby php lua awk gawk mawk osascript rscript julia tclsh wish")
 
 var destructive = wordSet("rm rmdir mv dd chmod chown kill pkill killall shred truncate mkfs")
 
 var codeFlags = []string{"-c", "-e", "-E", "-r", "-p", "--eval", "--command", "-Command", "-command", "-EncodedCommand", "-encodedcommand"}
-
-var wrappers = wordSet("env xargs nice nohup timeout exec eval command busybox time stdbuf ionice setsid chrt taskset doas sudo")
 
 func stripQuotes(s string) string {
 	return strings.NewReplacer("'", "", `"`, "", `\`, "").Replace(s)
@@ -51,7 +49,7 @@ func ValidatePattern(pat string) (warning string, err error) {
 	refuse := func(name string) (string, error) {
 		return "", fmt.Errorf("%q would let %s run any code", pat, name)
 	}
-	for _, name := range sortedKeys(interpreters) {
+	for _, name := range slices.Concat(sortedKeys(interpreters), sortedKeys(wrappers)) {
 		for _, w := range variants(name) {
 			if matchesWholeWord(re, w) {
 				return refuse(name)
@@ -113,8 +111,6 @@ func (lw literalWords) isComplete(i int) bool {
 	return i < len(lw.words)-1 || (i == len(lw.words)-1 && lw.lastComplete)
 }
 
-var numberOrDuration = regexp.MustCompile(`^[+]?[0-9]+(\.[0-9]+)?[smhd]?$`)
-
 var assignmentWord = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=`)
 
 func isAssignment(w string) bool {
@@ -122,7 +118,7 @@ func isAssignment(w string) bool {
 }
 
 func isWrapperArg(w string) bool {
-	return strings.HasPrefix(w, "-") || strings.Contains(w, "=") || numberOrDuration.MatchString(w)
+	return strings.HasPrefix(w, "-") || strings.Contains(w, "=") || numberOrVariable.MatchString(w)
 }
 
 var envBoolFlags = wordSet("-i -0 --ignore-environment --null")
@@ -338,6 +334,9 @@ func commandStarts(words []string) []int {
 }
 
 func unsafeAt(words []string, i int) bool {
+	if _, ok := keywords[words[i]]; ok {
+		return true
+	}
 	name, _ := normWord(words[i])
 	switch name {
 	case "find":
@@ -347,41 +346,51 @@ func unsafeAt(words []string, i int) bool {
 			}
 		}
 	case "git":
-		for k := i + 1; k < len(words); k++ {
-			f := words[k]
-			if !strings.HasPrefix(f, "-") {
-				for _, w := range words[k+1:] {
-					if gitUnsafeArg(f, w) {
-						return true
-					}
-				}
-				break
-			}
-			if f == "-p" || f == "--paginate" {
-				return true
-			}
-			if f == "-c" || f == "--config-env" || strings.HasPrefix(f, "--config-env=") ||
-				f == "--exec-path" || strings.HasPrefix(f, "--exec-path=") {
-				return true
-			}
-			switch f {
-			case "-C", "--git-dir", "--work-tree", "--namespace":
-				k++
-			}
-		}
+		return gitUnsafe(words[i+1:])
 	}
 	return false
 }
 
+func gitUnsafe(args []string) bool {
+	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
+		if _, ok := gitGlobalFlags[args[0]]; ok {
+			args = args[1:]
+			continue
+		}
+		flag, _, attached := strings.Cut(args[0], "=")
+		if _, ok := gitGlobalValueFlags[flag]; !ok {
+			return true
+		}
+		args = args[1:]
+		if !attached && len(args) > 0 {
+			args = args[1:]
+		}
+	}
+	if len(args) == 0 {
+		return false
+	}
+	return slices.ContainsFunc(args[1:], func(arg string) bool { return gitUnsafeArg(args[0], arg) })
+}
+
+var gitGlobalFlags = wordSet("--no-pager -P --bare --no-replace-objects --no-lazy-fetch --no-optional-locks --no-advice --literal-pathspecs --glob-pathspecs --noglob-pathspecs --icase-pathspecs --version -v --help -h --html-path --man-path --info-path")
+
+var gitGlobalValueFlags = wordSet("-C --git-dir --work-tree --namespace --attr-source")
+
 var gitUnsafeLong = []string{
 	"--output", "--output-directory", "--exec", "--upload-pack", "--receive-pack",
-	"--ext-diff", "--textconv", "--open-files-in-pager",
+	"--ext-diff", "--textconv", "--open-files-in-pager", "--config",
+}
+
+var gitUnsafeLongOf = map[string][]string{
+	"clone":   {"--template"},
+	"init":    {"--template"},
+	"init-db": {"--template"},
 }
 
 var gitUnsafeShort = map[string]string{
 	"format-patch": "o",
 	"archive":      "o",
-	"clone":        "u",
+	"clone":        "uc",
 	"rebase":       "x",
 	"grep":         "O",
 }
@@ -389,7 +398,7 @@ var gitUnsafeShort = map[string]string{
 func gitUnsafeArg(sub, arg string) bool {
 	if long, ok := strings.CutPrefix(arg, "--"); ok {
 		name, _, _ := strings.Cut(long, "=")
-		return name != "" && name != "text" && slices.ContainsFunc(gitUnsafeLong, func(f string) bool {
+		return name != "" && name != "text" && slices.ContainsFunc(slices.Concat(gitUnsafeLong, gitUnsafeLongOf[sub]), func(f string) bool {
 			return strings.HasPrefix(f, "--"+name)
 		})
 	}

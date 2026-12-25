@@ -654,6 +654,7 @@ func TestApproval_Decisions(t *testing.T) {
 		{"always, sudo without a rule", "", sudoNoRule, `"decision":"allow_always","sudo_password":"x","pattern":"^sudo ls"`, "invalid", guard.ApprovalDecision{}},
 		{"always, host", "", call("web_fetch", "go.dev"), `"decision":"allow_always"`, "", guard.ApprovalDecision{Outcome: guard.AllowAlways, SavedPattern: "go.dev"}},
 		{"always, own host", "", call("web_fetch", "go.dev"), `"decision":"allow_always","pattern":"*.Go.dev"`, "", guard.ApprovalDecision{Outcome: guard.AllowAlways, SavedPattern: "*.go.dev"}},
+		{"always, own non-ASCII host", "", call("web_fetch", "go.dev"), `"decision":"allow_always","pattern":"münchen.de"`, "", guard.ApprovalDecision{Outcome: guard.AllowAlways, SavedPattern: "xn--mnchen-3ya.de"}},
 		{"always, not a host", "", call("web_fetch", "go.dev"), `"decision":"allow_always","pattern":"https://go.dev/x"`, "invalid", guard.ApprovalDecision{}},
 		{"always, no host to use", "", call("web_fetch", ""), `"decision":"allow_always"`, "invalid", guard.ApprovalDecision{}},
 		{"always, empty host", "", call("web_fetch", ""), `"decision":"allow_always","pattern":"","allow_broad":true`, "invalid", guard.ApprovalDecision{}},
@@ -695,10 +696,7 @@ func TestApproval_NoRuleForEveryURL(t *testing.T) {
 	c := newCaller(t, "", false)
 	c.startRun()
 	file := filepath.Join(t.TempDir(), "whitelist.json")
-	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, file)
-	if err != nil {
-		t.Fatal(err)
-	}
+	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, file)
 	g := guard.NewGuard(wl, c.fe, nil)
 	ctx := tools.WithToolUseID(c.ctx(), "c1")
 	done := make(chan error, 1)

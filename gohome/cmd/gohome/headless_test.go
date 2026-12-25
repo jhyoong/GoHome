@@ -98,14 +98,8 @@ func TestHeadlessExitCode(t *testing.T) {
 
 func headlessApp(t *testing.T, dir string, client common.Client) *app {
 	t.Helper()
-	wl, err := guard.LoadWhitelist(filepath.Join(dir, "none1.json"), filepath.Join(dir, "none2.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	dl, err := guard.LoadDenylist(filepath.Join(dir, "none3.json"), filepath.Join(dir, "none4.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	wl := guard.LoadWhitelist(filepath.Join(dir, "none1.json"), filepath.Join(dir, "none2.json"))
+	dl := guard.LoadDenylist(filepath.Join(dir, "none3.json"), filepath.Join(dir, "none4.json"))
 	writer := sessiontest.OpenWriter(t, filepath.Join(dir, "s.jsonl"))
 	a := &app{
 		home:     dir,
@@ -308,6 +302,23 @@ func TestRunHeadlessSkillWarnings(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	runHeadless(headlessRun{prompt: "hi", app: a, stdin: strings.NewReader(""), stdout: &stdout, stderr: &stderr})
 	if want := "gohome: skill " + filepath.Join(skillDir, "SKILL.md") + ": no description, skipped\n"; !strings.Contains(stderr.String(), want) {
+		t.Errorf("stderr = %q, want it to contain %q", stderr.String(), want)
+	}
+}
+
+func TestRunHeadlessGuardWarnings(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "denylist.json")
+	if err := os.WriteFile(path, []byte("{bad json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := headlessApp(t, dir, &llmtest.Client{Events: []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
+	}})
+	a.dl = guard.LoadDenylist(path, "")
+	var stdout, stderr bytes.Buffer
+	runHeadless(headlessRun{prompt: "hi", app: a, stdin: strings.NewReader(""), stdout: &stdout, stderr: &stderr})
+	if want := "gohome: denylist file skipped, the built-in patterns are used: " + path; !strings.Contains(stderr.String(), want) {
 		t.Errorf("stderr = %q, want it to contain %q", stderr.String(), want)
 	}
 }
