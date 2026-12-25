@@ -1,3 +1,4 @@
+// Package control serves a session over JSON.
 package control
 
 import (
@@ -49,6 +50,7 @@ type Frontend struct {
 	mainSteer  steerSlot
 	childSteer steerSlot
 
+	// Lock order: mu, then outMu.
 	outMu sync.Mutex
 	out   io.Writer
 }

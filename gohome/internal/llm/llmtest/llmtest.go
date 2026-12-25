@@ -1,3 +1,4 @@
+// Package llmtest fakes a model client.
 package llmtest
 
 import (

@@ -1,3 +1,4 @@
+// Package session stores sessions as JSONL.
 package session
 
 import (

@@ -1,3 +1,4 @@
+// Package sessiontest writes session files for tests.
 package sessiontest
 
 import (

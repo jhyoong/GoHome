@@ -1,3 +1,4 @@
+// Package guard approves or blocks tool calls.
 package guard
 
 import "encoding/json"

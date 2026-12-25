@@ -1,3 +1,4 @@
+// Package tools holds the model's tools.
 package tools
 
 import (

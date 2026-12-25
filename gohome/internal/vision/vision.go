@@ -1,3 +1,4 @@
+// Package vision checks model image support.
 package vision
 
 import (

@@ -1,3 +1,4 @@
+// Package sysprompt builds the system prompt.
 package sysprompt
 
 import (

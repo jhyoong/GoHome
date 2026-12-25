@@ -1,3 +1,4 @@
+// Package skills finds and loads Agent Skills.
 package skills
 
 import (

@@ -1,3 +1,4 @@
+// Package autoclass judges calls for auto mode.
 package autoclass
 
 import (

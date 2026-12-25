@@ -136,6 +136,7 @@ func (w *Writer) run() {
 				continue
 			}
 			w.known = req.n
+			// Windows cannot truncate O_APPEND handles.
 			w.setErr(os.Truncate(w.f.Name(), req.n))
 			continue
 		}

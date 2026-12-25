@@ -1,3 +1,4 @@
+// Package agent runs the model loop.
 package agent
 
 import (

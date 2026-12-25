@@ -1,3 +1,4 @@
+// Command gohome is a terminal coding agent.
 package main
 
 //go:generate goversioninfo -o resource_windows.syso

@@ -1,3 +1,4 @@
+// Package headless runs prompts without a TUI.
 package headless
 
 import (

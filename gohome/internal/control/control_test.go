@@ -273,6 +273,22 @@ func TestInputLines_NotAnObject(t *testing.T) {
 	}
 }
 
+func TestInputLines_MalformedHidesThePassword(t *testing.T) {
+	for _, raw := range []string{
+		`{"type":"user_message","sudo_password":"hunter2"`,
+		`{"type":5,"sudo_password":"hunter2"}`,
+		`{"sudo_password":"hunter2" "type":"exit"}`,
+		`sudo_password hunter2`,
+	} {
+		c := newCaller(t, "", false)
+		c.send(raw)
+		line := c.want(map[string]any{"type": "reply", "ok": false, "code": "invalid"})
+		if got := fmt.Sprint(line); strings.Contains(got, "hunter2") {
+			t.Fatalf("reply to %q holds the password: %s", raw, got)
+		}
+	}
+}
+
 func TestAcceptedInputReachesTheAgent(t *testing.T) {
 	picture := filepath.Join(t.TempDir(), "a.png")
 	imagetest.WritePNG(t, picture, 4, 4)

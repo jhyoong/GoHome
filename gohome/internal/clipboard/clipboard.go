@@ -1,3 +1,4 @@
+// Package clipboard reads copied files and images.
 package clipboard
 
 import "errors"

@@ -1,3 +1,4 @@
+// Package style holds the TUI theme.
 package style
 
 import "charm.land/lipgloss/v2"

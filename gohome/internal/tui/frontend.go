@@ -32,7 +32,8 @@ type ExternalEditorMsg struct {
 const deltaFlushInterval = 16 * time.Millisecond
 
 type Frontend struct {
-	prog       *tea.Program
+	prog *tea.Program
+	// Never take sendMu inside Update.
 	sendMu     sync.Mutex
 	mu         sync.Mutex
 	pending    []AgentEventMsg

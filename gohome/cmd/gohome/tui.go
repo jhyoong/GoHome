@@ -171,6 +171,7 @@ func runTUI(a *app, yolo, auto bool) int {
 		var onCancel func()
 		if a.repair != nil {
 			onCancel = func() {
+				// Quit blocks inside the update loop.
 				go p.Quit()
 			}
 		}

@@ -1,3 +1,4 @@
+// Package llm builds clients per wire format.
 package llm
 
 import (
