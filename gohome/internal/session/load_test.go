@@ -639,30 +639,30 @@ func TestLoad_DropsResultsWithNoCall(t *testing.T) {
 		name  string
 		lines []string
 		want  []common.Message
+		drops bool
 	}{
 		{"the call was the first reply",
 			[]string{line(userEv("hi")), cutCall("t1"), line(res("t1", "one")), line(asstEv("done"))},
-			[]common.Message{userMsg("hi"), asstMsg("done")}},
+			[]common.Message{userMsg("hi"), asstMsg("done")}, true},
 		{"after a reply with no calls",
 			[]string{line(userEv("hi")), line(asstEv("text")), cutCall("t1"), line(res("t1", "one"))},
-			[]common.Message{userMsg("hi"), asstMsg("text")}},
+			[]common.Message{userMsg("hi"), asstMsg("text")}, true},
 		{"next to a result that has its call",
 			[]string{line(userEv("hi")), line(calls("t1")), line(res("t1", "one")), cutCall("t2"), line(res("t2", "two"))},
-			[]common.Message{userMsg("hi"), callsMsg("t1"), toolMsg(toolResult("t1", "one", false))}},
+			[]common.Message{userMsg("hi"), callsMsg("t1"), toolMsg(toolResult("t1", "one", false))}, true},
 		{"the lost call had the same ID",
 			[]string{line(userEv("hi")), line(calls("t1")), line(res("t1", "one")), cutCall("t1"), line(res("t1", "two"))},
-			[]common.Message{userMsg("hi"), callsMsg("t1"), toolMsg(toolResult("t1", "one", false))}},
+			[]common.Message{userMsg("hi"), callsMsg("t1"), toolMsg(toolResult("t1", "one", false))}, true},
 		{"two calls with one ID keep both results",
 			[]string{line(userEv("hi")), line(calls("t1", "t1")), line(res("t1", "one")), line(res("t1", "two"))},
-			[]common.Message{userMsg("hi"), callsMsg("t1", "t1"), toolMsg(toolResult("t1", "one", false), toolResult("t1", "two", false))}},
+			[]common.Message{userMsg("hi"), callsMsg("t1", "t1"), toolMsg(toolResult("t1", "one", false), toolResult("t1", "two", false))}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			path := writeLines(t, line(start("s"))+strings.Join(c.lines, ""))
 			log := captureLog(t)
 			assertHistory(t, loadHistory(t, path), c.want)
-			dropped := strings.Contains(log.String(), "tool result without a call")
-			if want := !strings.HasPrefix(c.name, "two calls"); dropped != want {
-				t.Errorf("logged a dropped result = %v, want %v: %s", dropped, want, log)
+			if dropped := strings.Contains(log.String(), "tool result without a call"); dropped != c.drops {
+				t.Errorf("logged a dropped result = %v, want %v: %s", dropped, c.drops, log)
 			}
 		})
 	}

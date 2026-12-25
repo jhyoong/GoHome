@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area, most important first within each area. Code is named by function, type or constant, not by line number, because line numbers go stale. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 143).
+Open items, grouped by area, most important first within each area. Code is named by function, type or constant, not by line number, because line numbers go stale. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 144).
 
 The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. The items fixed on branch fix/followup-tasks (#96) were removed on 2026-12-12; Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
 
@@ -110,6 +110,8 @@ Added with ADR-031 on branch feat/background-runs (#106, 2026-12-23).
 79. **Small background run follow-ups.** Found in the reviews of branch feat/background-runs.
     - A message typed into the view of a running subagent that the subagent never reads is lost when the session is in the background. `nextBackgroundInput` returns only the main steer (`tui/background.go`), and the child steer channel is not read. In the TUI the message goes back to the editor.
     - A message sent at the same moment as the detach can be lost. There is a very short window between the Model returning the send command (`sendInputCmd`, `tui/model_agent.go`) and Bubble Tea starting it. `Handover` covers a lost terminal, but the menu path (`pickBackground`, `tui/background_menu.go`) takes only the queued messages.
+
+143. **A parked call that may have run can be offered again.** A cut-off or missing `approval` line after `parked` leaves the call open on load, against ADR-031 (an allowed call is never offered again). A short write or a power loss can cause it: `dispatchTool` (`agent/run.go`) queues the approval event and does not wait for it to be written before the tool runs. It needs an exit before the tool result is saved. Fix: wait until the approval of a parked call is on disk before the tool runs, and let a line that does not decode clear the park in `load`. Found in task 6 of the comment cleanup follow-up.
 
 ## Control mode
 
