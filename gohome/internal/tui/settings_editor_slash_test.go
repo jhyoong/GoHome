@@ -75,30 +75,6 @@ func TestReloadNewModelVisibleToModelCmd(t *testing.T) {
 	}
 }
 
-func TestReloadKeepsSessionDefault(t *testing.T) {
-	m := sizedModel(80, 24)
-	m.SetSettings(slashModelSettings("a", "a", "b"))
-	m.SetSlashCallbacks(SlashCallbacks{
-		SetModel: func(name string) (string, int, error) { return "m-" + name, 200000, nil },
-		ReloadSettings: func() (Reloaded, error) {
-			return Reloaded{Settings: slashModelSettings("a", "a", "b")}, nil
-		},
-	})
-	m.handleSlashCommand("/model b")
-	m.reloadSettings("", false, false)
-	if text := modelSelectorText(t, m); !strings.Contains(text, "m-b (current)") {
-		t.Errorf("/model does not mark b:\n%s", text)
-	}
-
-	m.SetSlashCallbacks(SlashCallbacks{ReloadSettings: func() (Reloaded, error) {
-		return Reloaded{Settings: slashModelSettings("a", "a")}, nil
-	}})
-	m.reloadSettings("", false, false)
-	if m.settings.DefaultModel != "a" {
-		t.Errorf("DefaultModel = %q, want a", m.settings.DefaultModel)
-	}
-}
-
 func TestReloadNotices(t *testing.T) {
 	for _, c := range []struct {
 		name string

@@ -118,7 +118,7 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 | `/cancel` | Cancels the current run. Pending and queued messages go back into the editor |
 | `/new` | Starts a new session. Refused while a run is active or still stopping |
 | `/resume [filter]` | Opens a session browser to resume a previous session. Refused while a run is active or still stopping. The argument pre-fills the filter. Type to filter, `Enter` resumes, `Ctrl+D` then `y` (or `Ctrl+D` again) deletes the selected session and its image folder. The active session cannot be deleted |
-| `/model <name>` | Switches the active model config (rebuilds the LLM client). Without arguments, opens a selector listing all configured model configs |
+| `/model <name>` | Switches the active model config (rebuilds the LLM client). Without arguments, opens a selector listing all configured model configs, with the active one first and marked `(current)` |
 | `/mouse` | Turns mouse capture on or off. Off gives native text selection but no wheel scrolling |
 | `/clear-queue` | Clears all pending queued messages |
 | `/config` | Opens the settings editor for the global and project files. Saved settings apply at once, except those marked `⟳` (see [Settings editor](CONFIGURATION.md#settings-editor)) |
