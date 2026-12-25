@@ -163,7 +163,12 @@ func (e *EditorComponent) Value() string {
 	return strings.Join(e.lines, "\n")
 }
 
+func cleanEditorText(before, s string) string {
+	return strings.ReplaceAll(cleanInput(before, s), "\t", "    ")
+}
+
 func (e *EditorComponent) SetValue(s string) {
+	s = cleanEditorText("", s)
 	if s == "" {
 		e.lines = []string{""}
 		e.cursorLine = 0
@@ -196,11 +201,6 @@ func (e *EditorComponent) InsertText(s string) {
 	e.desiredCol = -1
 	e.history.StopBrowsing()
 
-	s = strings.ReplaceAll(s, "\r", "")
-	s = strings.ReplaceAll(s, "\t", "    ")
-
-	parts := strings.Split(s, "\n")
-
 	line := []rune(e.lines[e.cursorLine])
 	col := e.cursorCol
 	if col > len(line) {
@@ -209,6 +209,7 @@ func (e *EditorComponent) InsertText(s string) {
 
 	before := string(line[:col])
 	after := string(line[col:])
+	parts := strings.Split(cleanEditorText(before, s), "\n")
 
 	if len(parts) == 1 {
 		e.lines[e.cursorLine] = before + parts[0] + after
@@ -270,7 +271,7 @@ func (e *EditorComponent) Render(width int) []string {
 			localCol := e.cursorCol - vr.startCol
 			out = append(out, renderCursorInRow(text, localCol))
 		} else {
-			out = append(out, sanitizeEditorText(text))
+			out = append(out, text)
 		}
 	}
 
@@ -286,15 +287,14 @@ func renderCursorInRow(text string, localCol int) string {
 	runes := []rune(text)
 	localCol = min(localCol, len(runes))
 
-	before := sanitizeEditorText(string(runes[:localCol]))
+	before := string(runes[:localCol])
 	if localCol < len(runes) {
 		next := nextGrapheme(text, localCol)
-		cursorChar := sanitizeEditorText(string(runes[localCol:next]))
-		if cursorChar == "" {
-			cursorChar = " "
+		cell := string(runes[localCol:next])
+		if uniseg.StringWidth(cell) == 0 {
+			cell += " "
 		}
-		after := sanitizeEditorText(string(runes[next:]))
-		return before + "\x1b[7m" + cursorChar + "\x1b[0m" + after
+		return before + "\x1b[7m" + cell + "\x1b[0m" + string(runes[next:])
 	}
 	return before + "\x1b[7m \x1b[0m"
 }
@@ -440,12 +440,6 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		e.InsertText(text)
 	}
 	return nil
-}
-
-func (e *EditorComponent) HandlePaste(text string) {
-	text = strings.ReplaceAll(text, "\r\n", "\n")
-	text = strings.ReplaceAll(text, "\r", "\n")
-	e.InsertText(text)
 }
 
 func (e *EditorComponent) AddHistory(text string) {

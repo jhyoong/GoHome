@@ -57,7 +57,7 @@ func NewSelectList(items []SelectItem, onSelect func(SelectItem)) *SelectListCom
 
 func (sl *SelectListComponent) Render(width int) []string {
 	var lines []string
-	lines = append(lines, "> "+sl.query+"\x1b[7m \x1b[0m")
+	lines = append(lines, "> "+inputView(sl.query, width-2))
 
 	if len(sl.filtered) == 0 {
 		lines = append(lines, "  (no matches)")
@@ -178,10 +178,7 @@ func (sl *SelectListComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 			sl.confirmDelete = sl.selected
 		}
 	default:
-		if text := typedText(msg); text != "" {
-			sl.query += text
-			sl.applyFilter()
-		}
+		sl.addQuery(typedText(msg))
 	}
 	return nil
 }
@@ -191,7 +188,11 @@ func (sl *SelectListComponent) HandlePaste(text string) {
 		sl.confirmDelete = -1
 		return
 	}
-	if text != "" {
+	sl.addQuery(text)
+}
+
+func (sl *SelectListComponent) addQuery(text string) {
+	if text = cleanInputLine(sl.query, text); text != "" {
 		sl.query += text
 		sl.applyFilter()
 	}

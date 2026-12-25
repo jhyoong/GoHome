@@ -479,21 +479,6 @@ func TestApproval_UnknownToolCutAfterShowControls(t *testing.T) {
 	}
 }
 
-func TestSanitizeEditorTextDropsOnlyESC(t *testing.T) {
-	tests := []struct{ in, want string }{
-		{"X\x1bQQ Y", "XQQ Y"},
-		{"echo a\x1bb tail", "echo ab tail"},
-		{"a\x1b(Bb", "a(Bb"},
-		{"a\x1b[31mb", "ab"},
-		{"a\x1b]0;t\x07b", "ab"},
-	}
-	for _, tc := range tests {
-		if got := sanitizeEditorText(tc.in); got != tc.want {
-			t.Errorf("sanitizeEditorText(%q) = %q, want %q", tc.in, got, tc.want)
-		}
-	}
-}
-
 func TestAddTimelineEntry_CleansNotices(t *testing.T) {
 	m := sizedModel(80, 24)
 	m.AddTimelineEntry("main", TimelineEntry{Kind: KindNotice, Text: "rule ls(\x1b]0;owned\a skipped\u202e"})

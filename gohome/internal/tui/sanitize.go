@@ -3,22 +3,77 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 func sanitizeText(s string) string {
-	clean, _ := sanitize(s, true, false)
+	clean, _ := sanitize(s, true)
 	return clean
 }
 
-func sanitizeEditorText(s string) string {
-	clean, _ := sanitize(s, true, true)
-	return clean
+var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
+func cleanInput(before, s string) string {
+	s, _ = showRunes(lineBreaks.Replace(s), func(r rune) bool { return tools.IsBidiControl(r) && !directionMark(r) })
+	return showInvisible(before, s)
 }
 
-func showControls(s string) (out string, found bool) {
+func cleanInputLine(before, s string) string {
+	s = strings.ReplaceAll(s, "\x00", "")
+	return onOneLine.Replace(strings.Trim(cleanInput(before, s), "\n"))
+}
+
+func directionMark(r rune) bool { return r == 0x200e || r == 0x200f || r == 0x061c }
+
+func onlyVisible(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || invisible(r) {
+			return -1
+		}
+		return r
+	}, sanitizeText(s))
+}
+
+func showInvisible(before, s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	prev, _ := utf8.DecodeLastRuneInString(before)
+	for _, r := range s {
+		switch {
+		case !invisible(r) || directionMark(r) || joins(prev, r):
+			b.WriteRune(r)
+			prev = r
+			continue
+		case r > 0xffff:
+			fmt.Fprintf(&b, "\\U%08x", r)
+		default:
+			fmt.Fprintf(&b, "\\u%04x", r)
+		}
+		prev = 'x'
+	}
+	return b.String()
+}
+
+func invisible(r rune) bool {
+	return unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Variation_Selector,
+		unicode.Other_Default_Ignorable_Code_Point) && !unicode.Is(unicode.Prepended_Concatenation_Mark, r)
+}
+
+func joins(prev, r rune) bool {
+	const zwnj, zwj = 0x200c, 0x200d
+	visible := prev >= 0x80 && prev != utf8.RuneError && !invisible(prev)
+	if r == zwnj || r == zwj {
+		return visible || unicode.Is(unicode.Variation_Selector, prev)
+	}
+	return unicode.Is(unicode.Variation_Selector, r) && (visible || strings.ContainsRune("0123456789#*", prev))
+}
+
+func showControls(s string) (out string, found bool) { return showRunes(s, tools.IsBidiControl) }
+
+func showRunes(s string, show func(rune) bool) (out string, found bool) {
 	var b strings.Builder
 	b.Grow(len(s))
 	for i := 0; i < len(s); {
@@ -32,7 +87,7 @@ func showControls(s string) (out string, found bool) {
 		case r < 0x20 || (r >= 0x7f && r <= 0x9f):
 			fmt.Fprintf(&b, "\\x%02x", r)
 			found = true
-		case tools.IsBidiControl(r):
+		case show(r):
 			fmt.Fprintf(&b, "\\u%04x", r)
 			found = true
 		default:
@@ -44,10 +99,10 @@ func showControls(s string) (out string, found bool) {
 }
 
 func sanitizeStream(s string) (clean, rest string) {
-	return sanitize(s, false, false)
+	return sanitize(s, false)
 }
 
-func sanitize(s string, final, escAlone bool) (clean, rest string) {
+func sanitize(s string, final bool) (clean, rest string) {
 	var b strings.Builder
 	b.Grow(len(s))
 	i := 0
@@ -63,7 +118,7 @@ func sanitize(s string, final, escAlone bool) (clean, rest string) {
 			b.WriteRune(r)
 			i += size
 		case r == 0x1b || (r >= 0x80 && r <= 0x9f):
-			n, ok := escapeLen(s[i:], escAlone)
+			n, ok := escapeLen(s[i:])
 			if !ok {
 				if final {
 					return b.String(), ""
@@ -81,7 +136,7 @@ func sanitize(s string, final, escAlone bool) (clean, rest string) {
 	return b.String(), ""
 }
 
-func escapeLen(s string, escAlone bool) (n int, ok bool) {
+func escapeLen(s string) (n int, ok bool) {
 	if s[0] == 0x1b {
 		if len(s) < 2 {
 			return 0, false
@@ -92,8 +147,6 @@ func escapeLen(s string, escAlone bool) (n int, ok bool) {
 			return csiLen(s, 2)
 		case c == ']' || c == 'P' || c == 'X' || c == '^' || c == '_':
 			return stringSeqLen(s, 2)
-		case escAlone:
-			return 1, true
 		case c >= 0x20 && c <= 0x2f:
 			j := 2
 			for j < len(s) && s[j] >= 0x20 && s[j] <= 0x2f {

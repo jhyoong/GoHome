@@ -103,7 +103,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 
 		{ID: "vw_ended", Area: "startup", Label: "Viewer left (q, SIGINT, SIGTERM, SIGHUP or a lost terminal): print how to watch the run again; exit 0. The run goes on. A viewer that cannot start, for example without a terminal: print the error; exit 1", Anchor: "cmd/gohome.(*runWatch).quitMessage"},
 
-		{ID: "ui_editor", Area: "user_input", Label: "Type in the editor; Shift+Enter or Alt+Enter adds a line", Anchor: "internal/tui.(*Model).handleNormalKey",
+		{ID: "ui_editor", Area: "user_input", Label: "Type or paste in the editor; Shift+Enter or Alt+Enter adds a line. Control and invisible characters become text, so what is sent is what is shown", Anchor: "internal/tui.(*Model).handleNormalKey",
 			Screen: &fcScreen{Marker: "fix the failing test", Build: func(m *tui.Model) *tui.Model { return apply(m, fcRunes("fix the failing test")) }}},
 		{ID: "ui_at", Area: "user_input", Label: "@query: file search popup; Tab or Enter inserts the path", Anchor: "internal/tui.(*Model).confirmFileSearch",
 			Screen: &fcScreen{Marker: "parser/parser_test.go", Build: func(m *tui.Model) *tui.Model {

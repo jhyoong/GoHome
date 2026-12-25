@@ -262,18 +262,18 @@ func TestModelScreenSecretMasked(t *testing.T) {
 	}
 }
 
-func TestPasteStripsLineBreaks(t *testing.T) {
+func TestPasteIntoSettingIsOneLine(t *testing.T) {
 	e, _ := newTestSettingsEditor(t, modelA, `{}`)
 	openModel(t, e, "a")
 	selectField(t, e, "baseURL")
 	e.HandleInput(seKey(tea.KeyEnter))
 	backspaces(e, len("http://h"))
-	e.HandlePaste("  https://x.example/v1\r\n")
+	e.HandlePaste("https://x.example/v1\r\n")
 	if e.edit.buf != "https://x.example/v1" {
 		t.Errorf("buf = %q", e.edit.buf)
 	}
 	e.HandlePaste("a\nb")
-	if e.edit.buf != "https://x.example/v1ab" {
+	if e.edit.buf != "https://x.example/v1a b" {
 		t.Errorf("buf = %q", e.edit.buf)
 	}
 }

@@ -44,22 +44,6 @@ func TestPasteMultiLineGoesToEditor(t *testing.T) {
 	requireNothingSent(t, m)
 }
 
-func TestPasteKeepsEscByte(t *testing.T) {
-	m := pasteModel()
-	paste(m, "echo a\x1bb")
-
-	if got := m.editor.Value(); got != "echo a\x1bb" {
-		t.Errorf("editor value = %q, want %q", got, "echo a\x1bb")
-	}
-	lines := m.editor.Render(80)
-	rendered := strings.Join(lines[1:len(lines)-1], "\n")
-	rendered = strings.ReplaceAll(rendered, "\x1b[7m", "")
-	rendered = strings.ReplaceAll(rendered, "\x1b[0m", "")
-	if strings.Contains(rendered, "\x1b") {
-		t.Errorf("rendered editor draws the ESC byte: %q", rendered)
-	}
-}
-
 func TestPasteStartsFileSearch(t *testing.T) {
 	m := pasteModel()
 	_, cmd := m.Update(tea.PasteMsg{Content: "@pars"})
@@ -179,8 +163,8 @@ func TestPasteIntoWizardAndSelectList(t *testing.T) {
 		typed.HandleInput(tuitest.Text(string(r)))
 	}
 	pasted.HandlePaste("abc")
-	if typed.textBuf != "abc" || pasted.textBuf != typed.textBuf {
-		t.Errorf("wizard: typed %q, pasted %q", typed.textBuf, pasted.textBuf)
+	if typed.input.buf != "abc" || pasted.input.buf != typed.input.buf {
+		t.Errorf("wizard: typed %q, pasted %q", typed.input.buf, pasted.input.buf)
 	}
 
 	items := []SelectItem{{Value: "a", Label: "abc"}, {Value: "b", Label: "xyz"}}

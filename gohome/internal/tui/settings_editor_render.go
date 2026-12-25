@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -222,20 +221,13 @@ func (e *SettingsEditor) applies(f config.Field, view config.Settings) (bool, st
 
 func (e *SettingsEditor) inputCell(w int) string {
 	ed := e.edit
-	text := ed.buf
-	if ed.field.Kind == config.FieldSecret {
-		if text == "" {
-			return editorAction.Render("type to replace")
-		}
-		text = strings.Repeat("•", utf8.RuneCountInString(text))
+	switch {
+	case ed.secret && ed.buf == "":
+		return editorAction.Render("type to replace")
+	case !ed.typed():
+		return padCell("◂ "+ed.buf+" ▸", w)
 	}
-	if !ed.typed() {
-		return padCell("◂ "+text+" ▸", w)
-	}
-	if room := w - 1; ansi.StringWidth(text) > room {
-		text = ansi.TruncateLeft(text, ansi.StringWidth(text)-room+1, "…")
-	}
-	return text + editorTabOn.Render(" ")
+	return ed.view(w)
 }
 
 func (e *SettingsEditor) modelCells(name string, view config.Settings) (value, src string, grey bool) {

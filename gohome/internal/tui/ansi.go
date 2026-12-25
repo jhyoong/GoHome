@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -116,6 +117,31 @@ func reapplyAfterReset(s, seq string) string {
 	return strings.NewReplacer(ansiReset, ansiReset+seq, "\x1b[m", ansiReset+seq).Replace(s)
 }
 
+func markDeepIndent(s string, width int) string {
+	spaces, i, codes := 0, 0, ""
+	for i < len(s) {
+		if s[i] == ' ' {
+			spaces++
+			i++
+			continue
+		}
+		loc := ansiEscape.FindStringIndex(s[i:])
+		if s[i] != '\x1b' || loc == nil || loc[0] != 0 {
+			break
+		}
+		codes += s[i : i+loc[1]]
+		i += loc[1]
+	}
+	if spaces <= width/2 || i == len(s) {
+		return s
+	}
+	mark := fmt.Sprintf("[%d spaces] ", spaces)
+	if len(mark) > width/2 {
+		mark = fmt.Sprintf("[%d] ", spaces)
+	}
+	return codes + mark + s[i:]
+}
+
 func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState) {
 	if s == "" {
 		return []string{""}, state
@@ -125,6 +151,7 @@ func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState)
 	if maxWidth < 1 {
 		maxWidth = 1
 	}
+	s = markDeepIndent(s, maxWidth)
 	var currentLine strings.Builder
 	currentWidth := 0
 
@@ -180,8 +207,9 @@ func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState)
 
 	var pending strings.Builder
 	pendingWidth := 0
+	inIndent := true
 	writePending := func(keep bool) {
-		if keep && currentWidth > 0 && currentWidth+pendingWidth <= maxWidth {
+		if keep && (inIndent || currentWidth > 0) && currentWidth+pendingWidth <= maxWidth {
 			currentLine.WriteString(pending.String())
 			currentWidth += pendingWidth
 		} else {
@@ -213,12 +241,13 @@ func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState)
 			continue
 		}
 
-		if currentWidth > 0 && currentWidth+pendingWidth+wordWidth > maxWidth {
+		if !inIndent && currentWidth+pendingWidth+wordWidth > maxWidth {
 			writePending(false)
 			flushLine()
 		} else {
 			writePending(true)
 		}
+		inIndent = false
 
 		for wordWidth > 0 {
 			remaining := maxWidth - currentWidth
@@ -246,7 +275,7 @@ func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState)
 			}
 		}
 	}
-	writePending(true)
+	writePending(!inIndent)
 
 	if state.active() && len(StripAnsi(currentLine.String())) > 0 {
 		currentLine.WriteString(ansiReset)
