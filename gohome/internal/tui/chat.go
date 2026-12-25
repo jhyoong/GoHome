@@ -25,7 +25,10 @@ const (
 	selMarker      = "›"
 )
 
-var tlTheme = style.DefaultTimeline()
+var (
+	tlTheme      = style.DefaultTimeline()
+	themeVersion int
+)
 
 type ChatComponent struct {
 	timeline   *[]TimelineEntry
@@ -185,6 +188,7 @@ func (c *ChatComponent) entryLines(e *TimelineEntry, maxWidth int) []string {
 		e.cachedResult = e.ToolResult
 		e.cachedDiffStatus = e.Status
 		e.cachedSubagent = e.subagentOrZero()
+		e.cachedTheme = themeVersion
 	}
 	return e.cachedLines
 }
