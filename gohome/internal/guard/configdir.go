@@ -48,7 +48,33 @@ func isConfigWrite(ctx context.Context, dirs []string, tool string, input json.R
 			return true
 		}
 	}
-	return false
+	return sameAsDir(dirs, p)
+}
+
+func sameAsDir(dirs []string, p string) bool {
+	var infos []os.FileInfo
+	for _, d := range dirs {
+		if fi, err := os.Stat(d); err == nil {
+			infos = append(infos, fi)
+		}
+	}
+	if len(infos) == 0 {
+		return false
+	}
+	for a := p; ; {
+		if fi, err := os.Stat(a); err == nil {
+			for _, d := range infos {
+				if os.SameFile(fi, d) {
+					return true
+				}
+			}
+		}
+		up := filepath.Dir(a)
+		if up == a {
+			return false
+		}
+		a = up
+	}
 }
 
 const maxSymlinks = 40
