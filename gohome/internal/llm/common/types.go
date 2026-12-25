@@ -46,18 +46,29 @@ type Message struct {
 	StopReason string  `json:"stopReason,omitempty"`
 }
 
+func CutOff(stopReason string) (why string, cut bool) {
+	switch stopReason {
+	case "max_tokens", "length":
+		why = "the model reached its output token limit"
+	case "model_context_window_exceeded":
+		why = "the context window of the model is full"
+	case "content_filter":
+		why = "a content filter of the server stopped the reply"
+	case "refusal":
+		why = "the model refused to answer, or to finish the reply"
+	default:
+		return "", false
+	}
+	return why + " (" + stopReason + ")", true
+}
+
 func StopNotice(stopReason string) string {
 	switch stopReason {
-	case "", "end_turn", "stop", "stop_sequence", "tool_use", "tool_calls":
+	case "", "end_turn", "stop", "stop_sequence", "eos_token", "tool_use", "tool_calls":
 		return ""
-	case "max_tokens", "length":
-		return "Response cut off: the model reached its output token limit (" + stopReason + ")."
-	case "model_context_window_exceeded":
-		return "Response cut off: the context window of the model is full (" + stopReason + ")."
-	case "refusal":
-		return "The model refused to answer, or to finish this reply (" + stopReason + ")."
-	case "content_filter":
-		return "Response cut off: a content filter of the server stopped the reply (" + stopReason + ")."
+	}
+	if why, cut := CutOff(stopReason); cut {
+		return "Response cut off: " + why + "."
 	}
 	return fmt.Sprintf("The model stopped for a reason that gohome does not know: %q. The reply may be incomplete.", stopReason)
 }

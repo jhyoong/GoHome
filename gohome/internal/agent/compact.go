@@ -218,9 +218,10 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 	summary := sb.String()
 
 	reject := ""
+	why, cutOff := common.CutOff(stopReason)
 	switch {
-	case stopReason == "max_tokens" || stopReason == "length":
-		reject = "the summary was cut off at the output token limit (" + stopReason + ")"
+	case cutOff:
+		reject = "the summary was cut off: " + why
 	case summary == "":
 		reject = "the summary was empty"
 	case len(summary) >= beforeChars:

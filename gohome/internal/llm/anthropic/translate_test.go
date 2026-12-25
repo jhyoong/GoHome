@@ -394,8 +394,8 @@ func TestTranslateEvents_ToolCallWithoutBlockStop(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			events := translate(append(tc.frames, end(tc.reason)...)...)
 			if tc.want == "" {
-				if len(events) != 1 || !errors.Is(events[0].Err, common.ErrStreamEndedEarly) {
-					t.Fatalf("events = %+v, want only ErrStreamEndedEarly", events)
+				if len(events) != 1 || events[0].Kind != common.EventError || common.RetryableStreamError(events[0].Err) {
+					t.Fatalf("events = %+v, want only an error that is not retried", events)
 				}
 				return
 			}

@@ -77,6 +77,13 @@ func (e *chunkError) transient() bool {
 }
 
 func (e *chunkError) err() error {
+	if e.transient() {
+		return common.Transient(e.asError())
+	}
+	return e.asError()
+}
+
+func (e *chunkError) asError() error {
 	msg := e.Message
 	if msg == "" {
 		msg = "unknown error"
@@ -90,11 +97,7 @@ func (e *chunkError) err() error {
 	case e.Code != nil:
 		detail = fmt.Sprintf(" (%v)", e.Code)
 	}
-	err := fmt.Errorf("openai: stream error%s: %s", detail, msg)
-	if e.transient() {
-		err = common.Transient(err)
-	}
-	return err
+	return fmt.Errorf("openai: stream error%s: %s", detail, msg)
 }
 
 func newToolCallID() string {
@@ -143,8 +146,8 @@ func (t *translator) frame(f common.SSEFrame) bool {
 		return true
 	}
 	if strings.TrimSpace(f.Data) == "[DONE]" {
-		if t.stopReason == "" && !t.looksComplete() {
-			return t.fail(common.ErrStreamEndedEarly)
+		if missing := t.missingAtDone(); missing != "" {
+			return t.fail(fmt.Errorf("openai: the reply ended with %s and no finish_reason", missing))
 		}
 		t.turnDone()
 		return false
@@ -155,10 +158,11 @@ func (t *translator) frame(f common.SSEFrame) bool {
 		return t.fail(fmt.Errorf("openai: parse chunk: %w", err))
 	}
 	if c.Object == "error" && c.Error == nil {
-		c.Error = &chunkError{}
-		if err := json.Unmarshal([]byte(f.Data), c.Error); err != nil {
+		var top chunkError
+		if err := json.Unmarshal([]byte(f.Data), &top); err != nil {
 			return t.fail(fmt.Errorf("openai: parse chunk: %w", err))
 		}
+		return t.fail(top.asError())
 	}
 	if c.Error != nil {
 		return t.fail(c.Error.err())
@@ -183,13 +187,19 @@ func (t *translator) frame(f common.SSEFrame) bool {
 	return true
 }
 
-func (t *translator) looksComplete() bool {
+func (t *translator) missingAtDone() string {
+	if t.stopReason != "" {
+		return ""
+	}
 	for _, ts := range t.toolOrder {
-		if !json.Valid(ts.argsBuf) {
-			return false
+		if len(ts.argsBuf) > 0 && !json.Valid(ts.argsBuf) {
+			return "half a tool call"
 		}
 	}
-	return t.hasText || len(t.toolOrder) > 0
+	if !t.hasText && len(t.toolOrder) == 0 {
+		return "no content"
+	}
+	return ""
 }
 
 func (t *translator) fail(err error) bool {

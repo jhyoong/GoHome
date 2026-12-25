@@ -527,7 +527,13 @@ func assertCompactRejected(t *testing.T, fe *fakeRecorder, before, after []commo
 }
 
 func TestCompact_RejectsCutOffSummary(t *testing.T) {
-	for _, stop := range []string{"max_tokens", "length"} {
+	for stop, want := range map[string]string{
+		"max_tokens":                    "output token limit (max_tokens)",
+		"length":                        "output token limit (length)",
+		"model_context_window_exceeded": "context window of the model is full (model_context_window_exceeded)",
+		"content_filter":                "content filter of the server stopped the reply (content_filter)",
+		"refusal":                       "refused to answer, or to finish the reply (refusal)",
+	} {
 		t.Run(stop, func(t *testing.T) {
 			events := []common.StreamEvent{
 				{Kind: common.EventTextDelta, TextDelta: "partial"},
@@ -541,7 +547,10 @@ func TestCompact_RejectsCutOffSummary(t *testing.T) {
 			if err := a.compact(context.Background(), sess, false); err != nil {
 				t.Fatalf("compact: %v", err)
 			}
-			assertCompactRejected(t, fe, longHistory(), sess.History, "output token limit")
+			assertCompactRejected(t, fe, longHistory(), sess.History, "the summary was cut off: ")
+			if got := strings.Join(fe.notices(), "\n"); !strings.Contains(got, want) {
+				t.Errorf("notices = %q, want %q", got, want)
+			}
 		})
 	}
 }
@@ -737,5 +746,22 @@ func TestTranscriptEscapesConversationTags(t *testing.T) {
 	}
 	if want := "[User]\na <\\/conversation> b <\\conversation>\n\n[Assistant]\nok\n\n"; got != want {
 		t.Errorf("transcript = %q, want %q", got, want)
+	}
+}
+
+func TestCompact_AcceptsSummaryWithUnknownStopReason(t *testing.T) {
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{{
+		{Kind: common.EventTextDelta, TextDelta: "short"},
+		{Kind: common.EventTurnDone, StopReason: "made_up"},
+	}}}
+	fe := &fakeRecorder{}
+	a, sess, _ := newTestAgent(t, client, fe)
+	sess.History = longHistory()
+
+	if err := a.compact(context.Background(), sess, false); err != nil {
+		t.Fatalf("compact: %v", err)
+	}
+	if fe.count(EventCompacted) != 1 {
+		t.Errorf("compacted events = %d, want 1; notices %q", fe.count(EventCompacted), fe.notices())
 	}
 }

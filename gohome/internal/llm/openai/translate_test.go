@@ -496,7 +496,7 @@ func TestTranslateEvents_DoneWithoutFinishReason(t *testing.T) {
 		{"finished tool call", []string{callStart, callHalf, callEnd}, true},
 		{"half tool call", []string{callStart, callHalf}, false},
 		{"text and a half tool call", []string{text, callStart, callHalf}, false},
-		{"tool call with no arguments yet", []string{callStart}, false},
+		{"tool call with no arguments", []string{callStart}, true},
 		{"only reasoning", []string{reasoning}, false},
 		{"no content", nil, false},
 	}
@@ -508,8 +508,8 @@ func TestTranslateEvents_DoneWithoutFinishReason(t *testing.T) {
 				return
 			}
 			last := events[len(events)-1]
-			if last.Kind != common.EventError || !errors.Is(last.Err, common.ErrStreamEndedEarly) {
-				t.Errorf("last event = %+v, want ErrStreamEndedEarly", last)
+			if last.Kind != common.EventError || common.RetryableStreamError(last.Err) {
+				t.Errorf("last event = %+v, want an error that is not retried", last)
 			}
 			for _, e := range events {
 				if e.Kind == common.EventToolCallDone {
@@ -527,7 +527,7 @@ func TestTranslateEvents_ErrorShapes(t *testing.T) {
 	}{
 		{"string", `{"error":"model requires more memory"}`, "openai: stream error: model requires more memory", false},
 		{"top level", `{"object":"error","message":"context too long"}`, "openai: stream error: context too long", false},
-		{"top level with type and code", `{"object":"error","message":"busy","type":"InternalServerError","code":503}`, "openai: stream error (InternalServerError/503): busy", true},
+		{"top level with type and code", `{"object":"error","message":"busy","type":"InternalServerError","code":503}`, "openai: stream error (InternalServerError/503): busy", false},
 		{"object and error field", `{"object":"error","error":{"message":"boom"}}`, "openai: stream error: boom", false},
 	}
 	for _, tc := range cases {

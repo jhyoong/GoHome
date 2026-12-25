@@ -2,6 +2,7 @@ package anthropic
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"iter"
 	"maps"
@@ -234,11 +235,11 @@ func (t *translator) messageStop() bool {
 }
 
 func (t *translator) finishOpenToolCalls() bool {
-	cutByModel := common.StopNotice(t.stopReason) != ""
+	_, cutOff := common.CutOff(t.stopReason)
 	open := slices.Sorted(maps.Keys(t.toolBlocks))
 	for _, i := range open {
-		if !cutByModel && !json.Valid(t.toolBlocks[i].inputBuf) {
-			return t.fail(common.ErrStreamEndedEarly)
+		if !cutOff && !json.Valid(t.toolBlocks[i].inputBuf) {
+			return t.fail(errors.New("anthropic: the reply ended with half a tool call"))
 		}
 	}
 	for _, i := range open {
