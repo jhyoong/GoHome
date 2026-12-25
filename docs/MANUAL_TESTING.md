@@ -167,6 +167,7 @@ Paste the four test strings into an empty editor.
 | P4 | At the approval prompt, press `4` (Deny and tell it what to do instead), then paste. | The text goes into the steer field only. |
 | P5 | Open `/resume`, paste part of a session name. Repeat with `/model` and `/config`. | The paste goes into the filter and the list is filtered. |
 | P6 | Paste `@gohome` into the editor (if the project has a `gohome` folder). | File search opens with results. |
+| P7 | Install `fd`. In a project with a `.gitignore`, type `@` and a folder with a part of a file name, such as `@internal/tui/ch`. Then type `@` and the name of a folder above the project. | The first query lists the files along that path, without hidden and ignored files. The second one lists only files of the project with that name in their path, or none. |
 
 ## 5. Keys and timeline (any terminal)
 

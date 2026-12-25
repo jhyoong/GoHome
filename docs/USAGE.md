@@ -55,7 +55,7 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `Shift+Tab` | Toggle AUTO mode (same as `/auto`) |
 | `Ctrl+D` | Pop last queued pending message (in the `/resume` browser: delete the selected session) |
 | `PgUp` / `PgDn` | Scroll viewport |
-| `@` | Open the file search popup: type a query after `@` at the end of the text. A prompt from the history or a message that comes back to the editor does not open it |
+| `@` | Open the file search popup: type a query after `@` at the end of the text. The query is a part of a file name or of a path in the project, such as `@parser` or `@internal/tui`; matches in the file name come first. A prompt from the history or a message that comes back to the editor does not open it |
 | `/` | Open slash command with inline autocomplete |
 | `Tab` | Confirm file search selection |
 | `v` | Show the full command or change in an approval prompt, or less of it |

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"io/fs"
@@ -153,23 +154,36 @@ func searchFilesCmd(query string) tea.Cmd {
 }
 
 func searchWithFd(ctx context.Context, query string) []string {
-	out, err := exec.CommandContext(ctx, "fd", fdArgs(query)...).Output()
-	if err != nil {
+	cmd := exec.CommandContext(ctx, "fd", "--type", "f", "--color", "never")
+	out, err := cmd.StdoutPipe()
+	if err != nil || cmd.Start() != nil {
 		return nil
 	}
-	text := strings.TrimSpace(string(out))
-	if text == "" {
-		return nil
+	defer context.AfterFunc(ctx, func() { _ = out.Close() })()
+
+	var paths []string
+	for r := bufio.NewReader(out); ; {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			break
+		}
+		if path := filepath.Clean(strings.TrimSuffix(line, "\n")); pathContains(path, query) {
+			paths = append(paths, path)
+		}
 	}
-	return strings.Split(text, "\n")
+	_ = cmd.Wait()
+	return paths
 }
 
-func fdArgs(query string) []string {
-	return []string{"--type", "f", "--color", "never", "-F", "--", query}
+func foldPath(path string) string {
+	return strings.ToLower(filepath.ToSlash(path))
+}
+
+func pathContains(path, query string) bool {
+	return strings.Contains(foldPath(path), foldPath(query))
 }
 
 func walkFiles(ctx context.Context, root, query string) []string {
-	q := strings.ToLower(query)
 	var paths []string
 	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if ctx.Err() != nil {
@@ -184,7 +198,8 @@ func walkFiles(ctx context.Context, root, query string) []string {
 			}
 			return nil
 		}
-		if d.Type().IsRegular() && strings.Contains(strings.ToLower(d.Name()), q) {
+		rel, err := filepath.Rel(root, path)
+		if err == nil && d.Type().IsRegular() && pathContains(rel, query) {
 			paths = append(paths, path)
 		}
 		return nil
@@ -204,11 +219,10 @@ func scoreResults(query string, paths []string) []ScoredResult {
 	if query == "" {
 		return nil
 	}
-	q := strings.ToLower(query)
+	q := foldPath(query)
 	var results []ScoredResult
 	for _, p := range paths {
 		base := strings.ToLower(filepath.Base(p))
-		lp := strings.ToLower(p)
 		var score int
 		switch {
 		case base == q:
@@ -217,7 +231,7 @@ func scoreResults(query string, paths []string) []ScoredResult {
 			score = 20
 		case strings.Contains(base, q):
 			score = 50
-		case strings.Contains(lp, q):
+		case pathContains(p, query):
 			score = 70
 		default:
 			continue
