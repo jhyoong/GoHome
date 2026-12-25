@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
@@ -259,4 +260,55 @@ func TestInputLoop_RunEndAfterTheSessionIsWritten(t *testing.T) {
 		t.Errorf("at the end of run 2: %d notices, want 1", second.notices)
 	}
 	l.stop(t)
+}
+
+func cancelledInput(in agent.UserInput) agent.UserInput {
+	in.Cancel = new(atomic.Bool)
+	in.Cancel.Store(true)
+	return in
+}
+
+func TestInputLoop_CancelledInputDoesNotRun(t *testing.T) {
+	client := &llmtest.Client{Events: []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
+	}}
+	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
+	l := startLoop(t, fe, client)
+
+	fe.input <- cancelledInput(agent.UserInput{Text: "first"})
+	waitFor(t, "the first run to end", func() bool { return fe.count(agent.EventRunDone) == 1 })
+	if n := len(client.Requests()); n != 0 {
+		t.Errorf("%d model requests for a cancelled input, want 0", n)
+	}
+	if n := fe.count(agent.EventRewound); n != 1 {
+		t.Errorf("%d rewound events, want 1", n)
+	}
+
+	fe.input <- agent.UserInput{Text: "second", Cancel: new(atomic.Bool)}
+	waitFor(t, "the second run to end", func() bool { return fe.count(agent.EventRunDone) == 2 })
+	l.stop(t)
+	if n := len(client.Requests()); n != 1 {
+		t.Errorf("%d model requests, want 1 for the second input", n)
+	}
+}
+
+func TestInputLoop_CancelledParkedInput(t *testing.T) {
+	fe := &answerFrontend{
+		recorderFrontend: &recorderFrontend{input: make(chan agent.UserInput, 1)},
+		dec:              guard.ApprovalDecision{Outcome: guard.AllowOnce},
+	}
+	client := &llmtest.Client{}
+	l := startLoop(t, fe, client)
+	l.sess.History = parkedHistory()
+	l.sess.Parked = &session.Parked{ToolUseID: "t1"}
+
+	fe.input <- cancelledInput(agent.UserInput{ResumeParked: true})
+	waitFor(t, "the run to end", func() bool { return fe.count(agent.EventRunDone) == 1 })
+	l.stop(t)
+	if n := fe.count(agent.EventToolStarted); n != 0 || len(client.Requests()) != 0 {
+		t.Errorf("%d tools started, %d requests; want none", n, len(client.Requests()))
+	}
+	if l.sess.Parked != nil {
+		t.Errorf("Parked = %+v, want nil", l.sess.Parked)
+	}
 }
