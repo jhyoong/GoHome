@@ -321,7 +321,7 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 
 	switch e.Kind {
 	case KindUser:
-		text := WrapText(sanitizeText(e.Text), contentW)
+		text := WrapText(expandTabs(sanitizeText(e.Text)), contentW)
 		for j, l := range text {
 			prefix := "  "
 			if j == 0 {

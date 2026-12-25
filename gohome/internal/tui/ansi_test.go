@@ -1,6 +1,9 @@
 package tui
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestVisualWidth(t *testing.T) {
 	tests := []struct {
@@ -69,6 +72,13 @@ func TestWrapText(t *testing.T) {
 		{"trailing newline", "hello\n", 80, []string{"hello", ""}},
 		{"newline with wrapping", "hello world\nfoo bar baz", 11, []string{"hello world", "foo bar baz"}},
 		{"ansi across newlines", "\x1b[31mhello\nworld\x1b[0m", 80, []string{"\x1b[31mhello\x1b[0m", "\x1b[31mworld\x1b[0m"}},
+		{"indent kept", "for x:\n    if x:\n        rm(x)\n    keep(x)", 40, []string{"for x:", "    if x:", "        rm(x)", "    keep(x)"}},
+		{"indent kept on a wrapped line", "    aaa bbb ccc", 11, []string{"    aaa bbb", "ccc"}},
+		{"long word stays beside its indent", "    abcdefgh", 8, []string{"    abcd", "efgh"}},
+		{"space at a break dropped", "aaaa     bbb", 6, []string{"aaaa", "bbb"}},
+		{"indent deeper than the line", strings.Repeat(" ", 50) + "abcd ef", 6, []string{"     a", "bcd ef"}},
+		{"deep indent, wide character", strings.Repeat(" ", 50) + "日本", 4, []string{"   ", "日本"}},
+		{"only spaces", "     ", 3, []string{""}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -101,8 +111,10 @@ func TestWrapTextSGRState(t *testing.T) {
 			[]string{"\x1b[1mhello\x1b[0m", "world"}},
 		{"256 colour", "\x1b[38;5;12mhello world\x1b[0m", 5,
 			[]string{"\x1b[38;5;12mhello\x1b[0m", "\x1b[38;5;12mworld\x1b[0m"}},
-		{"ansi only token", "\x1b[31m hi", 80, []string{"\x1b[31mhi\x1b[0m"}},
+		{"ansi before the indent", "\x1b[31m hi", 80, []string{"\x1b[31m hi\x1b[0m"}},
 		{"zero width char", "a \u200b b", 80, []string{"a \u200b b"}},
+		{"ansi inside the indent", "  \x1b[31m  hi", 80, []string{"  \x1b[31m  hi\x1b[0m"}},
+		{"ansi inside a deep indent", "   \x1b[31m   hi", 4, []string{"   \x1b[31mh\x1b[0m", "\x1b[31mi\x1b[0m"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

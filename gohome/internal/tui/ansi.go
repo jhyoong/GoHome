@@ -180,14 +180,22 @@ func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState)
 
 	var pending strings.Builder
 	pendingWidth := 0
+	inIndent := true
 	writePending := func(keep bool) {
-		if keep && currentWidth > 0 && currentWidth+pendingWidth <= maxWidth {
-			currentLine.WriteString(pending.String())
+		dropped := pending.String()
+		switch {
+		case keep && inIndent:
+			var kept string
+			kept, dropped = takeWidth(dropped, maxWidth-1-currentWidth)
+			currentLine.WriteString(kept)
+			currentWidth += VisualWidth(kept)
+		case keep && currentWidth > 0 && currentWidth+pendingWidth <= maxWidth:
+			currentLine.WriteString(dropped)
 			currentWidth += pendingWidth
-		} else {
-			for _, seq := range ansiEscape.FindAllString(pending.String(), -1) {
-				currentLine.WriteString(seq)
-			}
+			dropped = ""
+		}
+		for _, seq := range ansiEscape.FindAllString(dropped, -1) {
+			currentLine.WriteString(seq)
 		}
 		state.applyAll(pending.String())
 		pending.Reset()
@@ -213,12 +221,13 @@ func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState)
 			continue
 		}
 
-		if currentWidth > 0 && currentWidth+pendingWidth+wordWidth > maxWidth {
+		if !inIndent && currentWidth+pendingWidth+wordWidth > maxWidth {
 			writePending(false)
 			flushLine()
 		} else {
 			writePending(true)
 		}
+		inIndent = false
 
 		for wordWidth > 0 {
 			remaining := maxWidth - currentWidth
@@ -246,7 +255,7 @@ func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState)
 			}
 		}
 	}
-	writePending(true)
+	writePending(!inIndent)
 
 	if state.active() && len(StripAnsi(currentLine.String())) > 0 {
 		currentLine.WriteString(ansiReset)
