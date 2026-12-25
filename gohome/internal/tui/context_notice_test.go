@@ -78,3 +78,51 @@ func TestCompactionUpdatesUsage(t *testing.T) {
 		})
 	}
 }
+
+func TestContextNoticeKeepsTheCriticalLevel(t *testing.T) {
+	m := sizedModel(80, 24)
+	m.SetContextWindow(100_000)
+	for _, used := range []int{97_000, 98_000} {
+		sendUsage(m, "main", used)
+		if got := m.notificationLine(); !strings.Contains(got, "near limit") {
+			t.Errorf("notice at %d = %q, want near limit", used, got)
+		}
+	}
+}
+
+func TestContextNoticeFollowsTheModel(t *testing.T) {
+	m := sizedModel(80, 24)
+	m.SetActiveModel("small", "s", 100_000)
+	sendUsage(m, "main", 85_000)
+	for _, c := range []struct {
+		window int
+		want   string
+	}{
+		{1_000_000, ""},
+		{100_000, "80% full"},
+		{88_000, "near limit"},
+	} {
+		m.SetActiveModel("next", "n", c.window)
+		got := m.notificationLine()
+		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+			t.Errorf("window %d: notice = %q, want %q", c.window, got, c.want)
+		}
+	}
+}
+
+func TestContextNoticeOnResumeButNotInTheViewer(t *testing.T) {
+	m := sizedModel(80, 24)
+	m.SetContextWindow(1000)
+	usage := common.Usage{InputTokens: 850}
+	m.SetSessionUsage("main", usage)
+	if got := m.notificationLine(); !strings.Contains(got, "80% full") {
+		t.Errorf("notice after resume = %q, want 80%% full", got)
+	}
+	st := runningStatus(longHistory(1))
+	st.Usage = usage
+	v, _ := viewerModel(t, st)
+	v.SetContextWindow(1000)
+	if got := v.notificationLine(); got != "" {
+		t.Errorf("notice in the viewer = %q, want empty", got)
+	}
+}

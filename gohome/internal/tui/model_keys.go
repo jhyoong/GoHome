@@ -7,7 +7,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/atotto/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
@@ -84,7 +83,7 @@ func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
 
 func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
-	if key == "esc" && m.fileSearching && m.fileSearch.visible {
+	if key == "esc" && m.fileSearchOpen() {
 		m.fileSearching = false
 		m.fileSearch.Hide()
 		return m, nil
@@ -121,26 +120,39 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.scrollPage(false)
 	case "pgdown":
 		m.scrollPage(true)
-	case "tab":
-		if !m.completeSlash() {
-			m.confirmFileSearch()
-		}
-	case "enter", "alt+enter", "shift+enter":
-		cmd = m.handleEnter(msg)
 	case "ctrl+d":
 		m.removeLastQueued()
-	case "ctrl+v", "alt+v":
-		cmd = m.startClipboardPaste()
-	case "ctrl+g":
-		cmd = m.openExternalEditor()
-	case "ctrl+p":
-		m.editor.HistoryPrev()
-	case "ctrl+n":
-		m.editor.HistoryNext()
+	case "ctrl+y":
+		cmd = m.copySelectedEntry()
 	default:
-		cmd = m.handleEditorKey(msg)
+		if m.editorHidden() {
+			m.handleReadOnlyKey(msg)
+		} else {
+			cmd = m.handleEditorKey(msg)
+		}
 	}
 	return m, cmd
+}
+
+func (m *Model) editorHidden() bool {
+	sv := m.sessions[m.focused]
+	return sv != nil && sv.Completed
+}
+
+func (m *Model) timelineHasKeys() bool {
+	return m.editorHidden() || strings.TrimSpace(m.editor.Value()) == ""
+}
+
+func (m *Model) fileSearchOpen() bool {
+	return m.fileSearching && m.fileSearch.visible && !m.editorHidden()
+}
+
+func (m *Model) handleReadOnlyKey(msg tea.KeyPressMsg) {
+	if msg.String() == "enter" {
+		m.activateSelectedEntry()
+		return
+	}
+	m.handleTimelineKey(msg)
 }
 
 func (m *Model) pullBackUnsent() bool {
@@ -176,7 +188,26 @@ func (m *Model) removeLastQueued() {
 }
 
 func (m *Model) handleEditorKey(msg tea.KeyPressMsg) tea.Cmd {
-	if m.fileSearching && m.fileSearch.visible {
+	switch msg.String() {
+	case "tab":
+		if !m.completeSlash() {
+			m.confirmFileSearch()
+		}
+		return nil
+	case "enter", "alt+enter", "shift+enter":
+		return m.handleEnter(msg)
+	case "ctrl+v", "alt+v":
+		return m.startClipboardPaste()
+	case "ctrl+g":
+		return m.openExternalEditor()
+	case "ctrl+p":
+		m.editor.HistoryPrev()
+		return nil
+	case "ctrl+n":
+		m.editor.HistoryNext()
+		return nil
+	}
+	if m.fileSearchOpen() {
 		switch msg.String() {
 		case "up":
 			m.fileSearch.MoveUp()
@@ -193,21 +224,11 @@ func (m *Model) handleEditorKey(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 func (m *Model) handleTimelineKey(msg tea.KeyPressMsg) bool {
-	if strings.TrimSpace(m.editor.Value()) != "" {
+	if !m.timelineHasKeys() {
 		return false
 	}
 	sv, ok := m.sessions[m.focused]
 	switch msg.String() {
-	case "ctrl+y":
-		if !ok || m.cursor < 0 || m.cursor >= len(sv.Timeline) {
-			return false
-		}
-		if err := clipboard.WriteAll(timelineEntryText(sv.Timeline[m.cursor])); err != nil {
-			m.statusMsg = fmt.Sprintf("Copy failed: %v", err)
-		} else {
-			m.statusMsg = "Copied to clipboard"
-		}
-		return true
 	case "left":
 		if !ok || sv.Depth == 0 {
 			return false
@@ -321,6 +342,9 @@ func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
 		}
 		return nil
 	}
+	if m.editorHidden() {
+		return nil
+	}
 	if msg.Content == "" {
 		return m.startClipboardPaste()
 	}
@@ -329,7 +353,7 @@ func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
 }
 
 func (m *Model) confirmFileSearch() bool {
-	if !m.fileSearching || !m.fileSearch.visible {
+	if !m.fileSearchOpen() {
 		return false
 	}
 	path := m.fileSearch.SelectedPath()

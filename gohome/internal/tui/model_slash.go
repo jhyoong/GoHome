@@ -382,7 +382,6 @@ func (m *Model) dropOtherSessions(keep string) {
 	m.childToParent = map[string]string{}
 	m.focused = keep
 	m.mainID = keep
-	m.contextNotice = ""
 	m.parkPending = false
 	m.cursor = len(sv.Timeline) - 1
 	m.rebuildViewport()

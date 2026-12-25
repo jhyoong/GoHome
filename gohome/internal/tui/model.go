@@ -13,6 +13,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/atotto/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	clip "github.com/jhyoong/GoHome/gohome/internal/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -115,9 +116,6 @@ type SessionView struct {
 	view       chatScroll
 	viewCursor int
 	viewSaved  bool
-
-	warned80 bool
-	warned95 bool
 }
 
 const statusHeight = 1
@@ -154,6 +152,8 @@ type Model struct {
 	clipboardDir  string
 	readClipboard func(context.Context) (clip.Content, error)
 	clipboardBusy bool
+	copyText      func(string) error
+	copyBusy      bool
 
 	settings config.Settings
 
@@ -188,8 +188,6 @@ type Model struct {
 	promptQueue    []queuedPrompt
 
 	statusMsg string
-
-	contextNotice string
 
 	lastCtrlC time.Time
 
@@ -246,6 +244,7 @@ func New(fe *Frontend, sessionID string) *Model {
 	m := &Model{
 		sessions:      map[string]*SessionView{sessionID: main},
 		readClipboard: clip.Read,
+		copyText:      clipboard.WriteAll,
 		order:         []string{sessionID},
 		focused:       sessionID,
 		childToParent: make(map[string]string),
@@ -368,7 +367,7 @@ func (m *Model) rebuildViewport() {
 		return
 	}
 	cur := -1
-	if strings.TrimSpace(m.editor.Value()) == "" {
+	if m.timelineHasKeys() {
 		m.clampCursor()
 		cur = m.cursor
 	}
@@ -545,6 +544,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.handleClipboardPaste(msg)
 		return m, nil
 
+	case clipboardCopyMsg:
+		m.handleClipboardCopy(msg)
+
 	case tea.PasteMsg:
 		return m, m.handlePaste(msg)
 
@@ -678,7 +680,7 @@ func (m *Model) render() string {
 	}
 
 	if nl := m.notificationLine(); nl != "" {
-		sections = append(sections, tlTheme.Notification.Render(nl))
+		sections = append(sections, tlTheme.Notification.Render(ellipsize(nl, m.winW)))
 	}
 
 	if ho, ok := m.activeModal.(*HelpOverlay); ok {
@@ -700,7 +702,7 @@ func (m *Model) render() string {
 	if spinnerLines := m.spinner.Render(m.winW); len(spinnerLines) > 0 {
 		below = append(below, strings.Join(spinnerLines, "\n"))
 	}
-	if m.fileSearching {
+	if m.fileSearchOpen() {
 		if popupLines := m.fileSearch.Render(m.winW); len(popupLines) > 0 {
 			below = append(below, strings.Join(popupLines, "\n"))
 		}
@@ -765,7 +767,7 @@ func (m *Model) renderInputRegion(promptHeight int) string {
 	if m.activeModal != nil {
 		return strings.Join(m.activeModal.Render(m.winW), "\n")
 	}
-	if sv, ok := m.sessions[m.focused]; ok && sv.Completed {
+	if m.editorHidden() {
 		return lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Render("[Session complete]")
 	}
 	var parts []string

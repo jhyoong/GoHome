@@ -1,11 +1,14 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
@@ -298,5 +301,22 @@ func (m *Model) notificationLine() string {
 	if n := len(m.promptQueue); n > 0 && !m.promptOpen() {
 		return fmt.Sprintf("! %d tool call(s) waiting for you", n)
 	}
-	return m.contextNotice
+	return m.contextNotice()
+}
+
+func (m *Model) contextNotice() string {
+	sv := m.sessions[m.mainID]
+	if sv == nil || m.viewer != nil {
+		return ""
+	}
+	ratio := float64(sv.Usage.Total()) / float64(m.contextWindow)
+	warn := cmp.Or(m.settings.ContextWarnPct, config.DefaultContextWarnPct)
+	crit := cmp.Or(m.settings.ContextCritPct, config.DefaultContextCritPct)
+	switch {
+	case ratio >= crit:
+		return "Context near limit -- next turn may fail or truncate."
+	case ratio >= warn:
+		return fmt.Sprintf("Context %d%% full -- consider /new or /resume into a fresh session.", int(math.Round(warn*100)))
+	}
+	return ""
 }

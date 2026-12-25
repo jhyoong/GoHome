@@ -3,7 +3,6 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
@@ -30,7 +29,7 @@ func editDiff(inp editDiffInput) (diff string, matches int) {
 	if inp.Path == "" || inp.OldString == "" {
 		return "", 0
 	}
-	data, err := os.ReadFile(inp.Path)
+	data, err := tools.ReadForEdit(inp.Path)
 	if err != nil {
 		return generateEditDiff(inp.OldString, inp.OldString, inp.NewString), 0
 	}
