@@ -36,7 +36,7 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 			text = "Tool call denied. The subagent stopped; the main session continues."
 		}
 		sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindNotice, Text: text})
-		sv.InFlight = sv.Depth == 0 && m.mainRuns > 0
+		sv.ChildRunning = false
 
 	case agent.EventUsageUpdated:
 		if ev.Usage != nil {
@@ -110,7 +110,6 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 }
 
 func (m *Model) appendDelta(sv *SessionView, kind string, text string) {
-	sv.InFlight = true
 	n := len(sv.Timeline)
 	if n > 0 && sv.Timeline[n-1].Kind == kind {
 		appendStreamText(&sv.Timeline[n-1], text)
@@ -211,35 +210,36 @@ func (m *Model) onTurnDone(sv *SessionView, ev agent.Event) {
 }
 
 func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
-	sv.InFlight = false
+	sv.ChildRunning = false
 	if sv.Depth != 0 {
 		return nil
 	}
-	if m.mainRuns > 0 {
-		m.mainRuns--
-	}
+	m.endRun()
 	m.dismissAllPrompts()
 	m.guardNextPrompt = false
-	sv.InFlight = m.mainRuns > 0
-	if m.mainRuns == 0 {
+	switch {
+	case m.runActive():
+		return nil
+	case len(m.pendingMessages) == 0:
 		m.takePendingSteer(sv, m.steerCh)
-	}
-	if m.mainRuns != 0 || len(m.pendingMessages) == 0 {
+		return nil
+	case sv.PendingSteer != "":
+		drainSteer(m.steerCh)
+		m.returnUnsent(sv)
+		m.statusMsg = unsentBackMsg
 		return nil
 	}
 	combined := m.joinQueued()
-	m.pendingMessages = m.pendingMessages[:0]
+	m.cutQueue(0)
 	sv.Timeline = append(sv.Timeline, TimelineEntry{
 		Kind: KindUser,
 		Text: combined,
 	})
-	sv.InFlight = true
-	m.mainRuns++
 	if sessionID == m.focused {
 		m.cursor = len(sv.Timeline) - 1
 	}
 	sv.activity.apply(agent.Event{Kind: agent.EventSending}, m.now())
-	return m.sendInputCmd(agent.UserInput{Text: combined})
+	return m.startRun(agent.UserInput{Text: combined})
 }
 
 func (m *Model) joinQueued() string { return strings.Join(m.pendingMessages, "\n") }
@@ -271,7 +271,7 @@ func (m *Model) onRewound(sv *SessionView, ev agent.Event) {
 func (m *Model) onSessionStarted(ev agent.Event) {
 	childSV := m.getOrCreateSession(ev.SessionID, 1)
 	resumed := len(childSV.Timeline) > 0
-	childSV.InFlight = true
+	childSV.ChildRunning = true
 	childSV.Completed = false
 	childSV.StartedAt = m.now()
 	childSV.EndedAt = time.Time{}
@@ -293,7 +293,7 @@ func (m *Model) onSessionStarted(ev agent.Event) {
 }
 
 func (m *Model) onSessionEnded(sv *SessionView, ev agent.Event) {
-	sv.InFlight = false
+	sv.ChildRunning = false
 	sv.EndedAt = m.now()
 	sv.EndReason = ev.EndReason
 	if sv.Depth > 0 {
@@ -319,29 +319,14 @@ func (m *Model) onError(sv *SessionView, ev agent.Event) {
 			e.Status = "error"
 		}
 	}
-	sv.InFlight = sv.Depth == 0 && m.mainRuns > 0
+	sv.ChildRunning = false
 }
 
 func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea.Cmd) tea.Cmd {
 	ev := msg.Ev
 	sv.activity.apply(ev, m.now())
 
-	switch ev.Kind {
-	case agent.EventSending, agent.EventCompacting, agent.EventThinkingDelta, agent.EventTokenDelta:
-		if !m.spinner.Active() {
-			m.spinner.Start("")
-		}
-	case agent.EventRunDone:
-		if sv.Depth == 0 && !sv.InFlight {
-			m.spinner.Stop()
-		}
-	}
-
-	var spinnerCmd tea.Cmd
 	delta := isDelta(ev.Kind)
-	if (ev.Kind == agent.EventSending || delta) && m.spinner.Active() {
-		spinnerCmd = m.spinnerTickCmd()
-	}
 
 	switch {
 	case !delta:
@@ -363,11 +348,11 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 				if !m.throttleArmed {
 					m.throttleArmed = true
 					remaining := threshold - elapsed
-					return tea.Batch(dequeued, spinnerCmd, tea.Tick(remaining, func(time.Time) tea.Msg {
+					return tea.Batch(dequeued, tea.Tick(remaining, func(time.Time) tea.Msg {
 						return renderThrottleMsg{}
 					}))
 				}
-				return tea.Batch(dequeued, spinnerCmd)
+				return dequeued
 			}
 			m.lastRenderTime = time.Now()
 		}
@@ -375,7 +360,7 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 		m.renderPending = false
 	}
 
-	return tea.Batch(dequeued, spinnerCmd)
+	return dequeued
 }
 
 func appendStreamText(e *TimelineEntry, delta string) {
@@ -458,6 +443,7 @@ type inputSend struct {
 }
 
 func (m *Model) sendInputCmd(in agent.UserInput) tea.Cmd {
+	in.Cancel = new(atomic.Bool)
 	ch, s := m.inputCh, &inputSend{in: in}
 	m.lastSend = s
 	return func() tea.Msg {

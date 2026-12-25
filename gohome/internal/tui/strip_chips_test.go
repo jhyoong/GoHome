@@ -12,7 +12,7 @@ import (
 func addChild(m *Model, id, task string, inFlight bool, end string) {
 	sv := m.getOrCreateSession(id, 1)
 	sv.Task = task
-	sv.InFlight = inFlight
+	sv.ChildRunning = inFlight
 	sv.EndReason = end
 	m.childToParent[id] = "main"
 	main := m.sessions["main"]
@@ -117,7 +117,7 @@ func TestStripHeight(t *testing.T) {
 	check("19 rows", 1)
 	m.winH = 20
 	check("60x20", 2)
-	m.sessions["c1"].InFlight, m.sessions["c1"].EndReason = false, "done"
+	m.sessions["c1"].ChildRunning, m.sessions["c1"].EndReason = false, "done"
 	check("all finished", 1)
 }
 

@@ -101,7 +101,7 @@ func (m *Model) focusedChildRunning() bool {
 		if parent != m.focused {
 			continue
 		}
-		if sv, ok := m.sessions[child]; ok && sv.InFlight {
+		if sv, ok := m.sessions[child]; ok && sv.ChildRunning {
 			return true
 		}
 	}

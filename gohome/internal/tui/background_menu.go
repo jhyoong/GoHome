@@ -162,7 +162,7 @@ func (m *Model) Handover() (queued []agent.UserInput, active bool) {
 	if !m.runActive() {
 		return nil, false
 	}
-	if s := m.lastSend; s != nil && s.taken.CompareAndSwap(false, true) {
+	if s := m.lastSend; s != nil && !s.in.Cancelled() && s.taken.CompareAndSwap(false, true) {
 		queued = append(queued, s.in)
 	}
 	queued = append(queued, m.queuedInputs()...)

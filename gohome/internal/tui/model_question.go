@@ -72,6 +72,5 @@ func (m *Model) resolveQuestion(r QuestionReply) tea.Cmd {
 		return nil
 	}
 	m.setActivity(q.req.SessionID, "Processing")
-	m.spinner.Start("")
 	return m.spinnerTickCmd()
 }

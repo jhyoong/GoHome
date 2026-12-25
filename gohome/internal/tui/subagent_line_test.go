@@ -191,7 +191,7 @@ func TestSubagentElapsed(t *testing.T) {
 	if got := m.subagentInfoFor("main", e).Elapsed; got != 0 {
 		t.Errorf("unknown end: Elapsed = %v, want 0", got)
 	}
-	m.sessions["c1"].InFlight = true
+	m.sessions["c1"].ChildRunning = true
 	if got := m.subagentInfoFor("main", e).Elapsed; got != 90200*time.Millisecond {
 		t.Errorf("running Elapsed = %v, want 1m30.2s", got)
 	}

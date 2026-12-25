@@ -41,6 +41,12 @@ func (m *Model) ShowHelp() bool {
 	return ok
 }
 
+func (m *Model) StartRunForTest() {
+	if !m.runActive() {
+		m.startRun(agent.UserInput{})
+	}
+}
+
 func (m *Model) OpenHelpOverlay() { m.openHelpOverlay() }
 
 func (f *Frontend) InputCh() chan agent.UserInput { return f.input }

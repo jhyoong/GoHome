@@ -83,6 +83,7 @@ Options considered:
 - When the TUI accepts a steer (main view or running child view), the status reads `Message pending: the model reads it after the current step`. The message shows under "Pending:" below the chat, not in the chat. The agent sends `steer_delivered` when it adds the message to the history, and the TUI moves it into the chat at that point, so it never splits a reply that is still streaming. A message read after the final reply shows as a follow-up after that reply.
 - If the run is cancelled, or ends before the agent reads the message, the message goes back into the editor. On cancel, queued messages go back into the editor too.
 - Changed 2026-12-25: a deny and stop ends the run before it reads another message. The run used to read the message, show it as delivered and end without an answer. An unread message now goes back to the user, also in a subagent: into the editor in the TUI, and as `steer_returned` in control mode.
+- Changed 2026-12-25: when a run ends with an unread message in the TUI, the queued messages go back into the editor with it, in the order they were written. They used to be sent at once, before the older message. With no unread message, the queue is sent as before.
 - During a run, one Esc puts the pending and queued messages back into the editor without cancelling.
 
 ### Consequences
@@ -862,6 +863,8 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Image copies saved for the message stay next to the session file. Nothing points at them.
 - Ctrl+C twice quits: the first press can already have removed the message, and the editor text is not saved.
 - Changed 2026-12-24: in control mode a `cancel` line also removes a cancelled run, under the same conditions (ADR-032).
+- Changed 2026-12-25: a TUI cancel belongs to one input (`UserInput.Cancel`), not to the run that happens to be going. An input that is cancelled before the input loop takes it starts as a cancelled run: no request is sent, and the message goes back into the editor. A cancel that comes just after a run ended does not reach the next message.
+- Changed 2026-12-25: the TUI has one run state: idle, running or stopping. It sends one input at a time. A message sent while a cancelled run is still stopping waits in the queue until that run is done, and a second cancel puts it back into the editor.
 
 ---
 

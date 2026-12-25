@@ -72,7 +72,7 @@ func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 
-	if m.mainSession().InFlight {
+	if m.runActive() {
 		m.cancelRunWith("Cancelled — press Ctrl+C again to quit")
 		return m, nil
 	}
@@ -88,11 +88,11 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.fileSearch.Hide()
 		return m, nil
 	}
-	if key == "esc" && m.spinner.Active() && m.pullBackUnsent() {
+	if key == "esc" && m.runActive() && m.pullBackUnsent() {
 		m.lastEsc = time.Time{}
 		return m, nil
 	}
-	if key == "esc" && m.spinner.Active() {
+	if key == "esc" && m.run == runRunning {
 		now := time.Now()
 		if now.Sub(m.lastEsc) < 500*time.Millisecond {
 			m.lastEsc = time.Time{}
@@ -156,33 +156,29 @@ func (m *Model) handleReadOnlyKey(msg tea.KeyPressMsg) {
 }
 
 func (m *Model) pullBackUnsent() bool {
-	var texts []string
+	var steered []*SessionView
 	status := unsentBackMsg
 	if sv := m.sessions[m.focused]; sv != nil && sv.PendingSteer != "" {
 		ch := m.steerCh
 		if sv.Depth > 0 {
 			ch = m.childSteerCh
 		}
-		if text := drainSteer(ch); text != "" {
-			texts = append(texts, text)
-			sv.PendingSteer = ""
+		if drainSteer(ch) != "" {
+			steered = append(steered, sv)
 		} else {
 			status = unsentBackSteerTakenMsg
 		}
 	}
-	texts = append(texts, m.pendingMessages...)
-	if len(texts) == 0 {
+	if !m.returnUnsent(steered...) {
 		return false
 	}
-	m.pendingMessages = m.pendingMessages[:0]
-	m.restoreToEditor(texts...)
 	m.statusMsg = status
 	return true
 }
 
 func (m *Model) removeLastQueued() {
 	if len(m.pendingMessages) > 0 {
-		m.pendingMessages = m.pendingMessages[:len(m.pendingMessages)-1]
+		m.cutQueue(len(m.pendingMessages) - 1)
 		m.statusMsg = fmt.Sprintf("Removed last queued message (%d remaining)", len(m.pendingMessages))
 	}
 }

@@ -41,10 +41,10 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `Left` | With an empty editor, in a subagent view: go back to the main view |
 | `Up` / `Down` | Move the cursor through timeline entries when input is empty |
 | `Shift+Enter` or `Alt+Enter` | Insert newline. Shift+Enter needs a terminal that reports it (iTerm2, Ghostty, WezTerm, kitty; Windows Terminal not yet confirmed) |
-| `Esc` `Esc` | Cancel the current run (a single `Esc` shows "Press Esc again to cancel"). `Esc` only cancels; it does not leave a subagent view. If no tool ran yet, the cancel undoes the send: your message leaves the chat and the session file and is back in the editor. Otherwise the text streamed before the cancel stays in the history, followed by `[Cancelled by the user]`, so the model answers only your next message. `Ctrl+C` and `/cancel` do the same |
-| `Esc` (once, during a run) | Put unsent messages (`Pending:` and `Queued:`) back in the editor. The next `Esc` counts as the first press of a cancel |
+| `Esc` `Esc` | Cancel the current run (a single `Esc` shows "Press Esc again to cancel"). `Esc` only cancels; it does not leave a subagent view. If no tool ran yet, the cancel undoes the send: your message leaves the chat and the session file and is back in the editor. Otherwise the text streamed before the cancel stays in the history, followed by `[Cancelled by the user]`, so the model answers only your next message. `Ctrl+C` and `/cancel` do the same. While a cancelled run is still stopping, for example in a shell command that takes a moment to end, new messages are queued and sent when it has stopped. `Ctrl+C`, `/cancel` or one `Esc` puts them back in the editor |
+| `Esc` (once, during a run) | Put unsent messages (`Pending:` and `Queued:`) back in the editor, in the order you wrote them. The next `Esc` counts as the first press of a cancel |
 | `Ctrl+C` (once) | Cancel current LLM turn or close approval prompt. At the prompt of a parked call: leave it parked and quit (see [Background runs](BACKGROUND.md)) |
-| `Ctrl+C` (twice) | Quit |
+| `Ctrl+C` (twice quickly) | Quit |
 | `Ctrl+G` | Open current input in external editor (`$VISUAL`, then `$EDITOR`, then `vi`; `notepad` on Windows, the same lookup as `/config`). Arguments in the value are split on spaces, unless the whole value is a program path |
 | `Ctrl+A` / `Ctrl+E` | Move to start / end of the input line |
 | `Ctrl+P` / `Ctrl+N` | Previous / next submitted prompt (saves and restores the draft) |
@@ -105,8 +105,8 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 | `/quit` | Exits the process |
 | `/background` | While a run is active: choose how approvals are handled, then send the session to the background. gohome keeps running in the terminal without a screen; the shell prompt does not come back |
 | `/cancel` | Cancels the current run. Pending and queued messages go back into the editor |
-| `/new` | Starts a new session. Refused while a run is active |
-| `/resume [filter]` | Opens a session browser to resume a previous session. Refused while a run is active. The argument pre-fills the filter. Type to filter, `Enter` resumes, `Ctrl+D` then `y` (or `Ctrl+D` again) deletes the selected session and its image folder. The active session cannot be deleted |
+| `/new` | Starts a new session. Refused while a run is active or still stopping |
+| `/resume [filter]` | Opens a session browser to resume a previous session. Refused while a run is active or still stopping. The argument pre-fills the filter. Type to filter, `Enter` resumes, `Ctrl+D` then `y` (or `Ctrl+D` again) deletes the selected session and its image folder. The active session cannot be deleted |
 | `/model <name>` | Switches the active model config (rebuilds the LLM client). Without arguments, opens a selector listing all configured model configs |
 | `/mouse` | Turns mouse capture on or off. Off gives native text selection but no wheel scrolling |
 | `/clear-queue` | Clears all pending queued messages |

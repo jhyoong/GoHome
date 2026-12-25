@@ -35,8 +35,8 @@ func TestResumedChildRelinksToNewEntry(t *testing.T) {
 		t.Fatalf("links = %v, want both c1", links)
 	}
 	c := m.sessions["c1"]
-	if !c.InFlight || c.Completed {
-		t.Errorf("InFlight=%v Completed=%v, want true/false", c.InFlight, c.Completed)
+	if !c.ChildRunning || c.Completed {
+		t.Errorf("ChildRunning=%v Completed=%v, want true/false", c.ChildRunning, c.Completed)
 	}
 	if len(c.Timeline) != before {
 		t.Errorf("timeline len = %d, want %d (kept)", len(c.Timeline), before)
@@ -146,8 +146,8 @@ func TestParkedChildCarriesOn(t *testing.T) {
 
 	sendEv(m, "p1-sub-1", agent.Event{Kind: agent.EventSessionStarted, ParentSessionID: "p1", ToolCallID: "s1"})
 	checkStates("carried on", stateRunning, stateWaiting)
-	if !c.InFlight || c.Completed || c.EndReason != "" {
-		t.Errorf("child InFlight=%v Completed=%v EndReason=%q, want true/false/empty", c.InFlight, c.Completed, c.EndReason)
+	if !c.ChildRunning || c.Completed || c.EndReason != "" {
+		t.Errorf("child ChildRunning=%v Completed=%v EndReason=%q, want true/false/empty", c.ChildRunning, c.Completed, c.EndReason)
 	}
 	if entry(parent, "s2").ChildSessionID != "" {
 		t.Error("the child was also linked to s2")

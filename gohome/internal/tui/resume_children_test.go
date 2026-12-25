@@ -72,8 +72,8 @@ func assertResumedChildren(t *testing.T, m *Model, parentID string) {
 		if sv == nil {
 			t.Fatalf("no view for child %q; order = %v", id, m.order)
 		}
-		if sv.Depth != 1 || !sv.Completed || sv.InFlight {
-			t.Errorf("child %q: Depth=%d Completed=%v InFlight=%v, want 1/true/false", id, sv.Depth, sv.Completed, sv.InFlight)
+		if sv.Depth != 1 || !sv.Completed || sv.ChildRunning {
+			t.Errorf("child %q: Depth=%d Completed=%v ChildRunning=%v, want 1/true/false", id, sv.Depth, sv.Completed, sv.ChildRunning)
 		}
 		if len(sv.Timeline) != 4 {
 			t.Errorf("child %q timeline len = %d, want 4", id, len(sv.Timeline))
@@ -110,8 +110,8 @@ func TestLoadResumedSession_ChildIsReadOnly(t *testing.T) {
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	sv := m.sessions["p1-sub-1"]
-	if len(sv.Timeline) != before || sv.InFlight {
-		t.Errorf("read-only child accepted input: timeline len %d, InFlight %v", len(sv.Timeline), sv.InFlight)
+	if len(sv.Timeline) != before || sv.ChildRunning {
+		t.Errorf("read-only child accepted input: timeline len %d, ChildRunning %v", len(sv.Timeline), sv.ChildRunning)
 	}
 	select {
 	case got := <-m.inputCh:
@@ -254,8 +254,8 @@ func TestLoadResumedSession_ChildWithoutEntry(t *testing.T) {
 	if sv == nil {
 		t.Fatalf("no view for unlinked child p1-sub-2")
 	}
-	if !sv.Completed || sv.InFlight {
-		t.Errorf("unlinked child: Completed=%v InFlight=%v, want true/false", sv.Completed, sv.InFlight)
+	if !sv.Completed || sv.ChildRunning {
+		t.Errorf("unlinked child: Completed=%v ChildRunning=%v, want true/false", sv.Completed, sv.ChildRunning)
 	}
 	if p, ok := m.childToParent["p1-sub-2"]; ok {
 		t.Errorf("unlinked child has parent %q, want none", p)

@@ -106,7 +106,7 @@ func (m *Model) childStripState(id string) subagentState {
 			}
 		}
 	}
-	if sv != nil && sv.InFlight {
+	if sv != nil && sv.ChildRunning {
 		return stateRunning
 	}
 	return stateDone

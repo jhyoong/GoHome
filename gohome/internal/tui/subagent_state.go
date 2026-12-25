@@ -48,7 +48,7 @@ func (m *Model) subagentStateOf(parentID string, e *TimelineEntry) (subagentStat
 		return stateSkipped, skipReason(e.ToolResult)
 	}
 	if m.isLatestLinkedEntry(parentID, e) {
-		if child.InFlight {
+		if child.ChildRunning {
 			return stateRunning, ""
 		}
 		switch child.EndReason {
