@@ -495,14 +495,15 @@ func TestLoad_ChecksEveryField(t *testing.T) {
 		{"model baseURL", `{"modelConfig": {"m": {"wire": "openai", "baseURL": "localhost:80", "modelName": "m", "contextWindow": 1000}}}`, ``,
 			`model config "m": baseURL: must be an http:// or https:// URL with a host`},
 		{"model budget", budget("5"), ``, `model config "m": thinkingBudget 5 is below the minimum of 1024`},
+		{"unknown thinking with a budget", budget(`2048, "thinking": "bogus"`), ``, `model config "m": unknown thinking value "bogus"`},
 		{"wrong project value over a right one", `{"autoCompactPct": 0.5}`, `{"autoCompactPct": 80}`, "autoCompactPct: must be above 0 and below 1"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			g, p := writeLayers(t, c.global, c.project)
 			_, err := Load(g, p)
-			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
-				t.Errorf("err = %v, want it to contain %q", err, c.wantErr)
+			if err == nil || !strings.HasPrefix(err.Error(), c.wantErr) {
+				t.Errorf("err = %v, want it to start with %q", err, c.wantErr)
 			}
 		})
 	}

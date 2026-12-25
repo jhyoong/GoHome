@@ -35,6 +35,9 @@ type Field struct {
 	Default string
 	Restart bool
 	Wires   []Wire
+
+	ErrorNamesKey bool
+
 	Check   func(v json.RawMessage, s Settings, model string) error
 	Warn    func(v json.RawMessage, s Settings, model string, env func(string) string) string
 	Applies func(s Settings, model string) (ok bool, why string)
@@ -199,7 +202,7 @@ func (s Settings) checkSet(fields []Field, obj map[string]json.RawMessage, model
 		err := f.Check(v, s, model)
 		switch {
 		case err == nil:
-		case strings.Contains(err.Error(), f.Label):
+		case f.ErrorNamesKey:
 			return err
 		case model != "":
 			return fmt.Errorf("model config %q: %s: %w", model, f.Label, err)
@@ -423,7 +426,7 @@ func SettingsFields() []Field {
 		Field{Path: []string{"webSearch", "backend"}, Label: "webSearch.backend", Group: "WEB SEARCH", Kind: FieldChoice,
 			Choices: []string{"searxng"}, Default: "off", Restart: true},
 		Field{Path: []string{"webSearch", "baseURL"}, Label: "webSearch.baseURL", Group: "WEB SEARCH", Kind: FieldText,
-			Default: "none", Restart: true, Applies: webOn,
+			Default: "none", Restart: true, Applies: webOn, ErrorNamesKey: true,
 			Check: func(v json.RawMessage, _ Settings, _ string) error {
 				return WebSearchConfig{Backend: "searxng", BaseURL: asString(v)}.Validate()
 			}},
@@ -509,6 +512,7 @@ func ModelFields() []Field {
 	budget := f("thinkingBudget", "THINKING", FieldInt)
 	budget.Wires = anth
 	budget.Default = "10240"
+	budget.ErrorNamesKey = true
 	budget.Check = func(_ json.RawMessage, s Settings, m string) error {
 		_, _, err := ResolveThinking(m, s.ModelConfig[m])
 		return err
