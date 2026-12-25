@@ -701,3 +701,27 @@ func TestCheck_Summary(t *testing.T) {
 		}
 	}
 }
+
+func TestCheck_DenyInfoNamesOnlyUserPatterns(t *testing.T) {
+	dl, err := CompileDenylist(DenylistFile{Shell: append([]string{"danger now", `regex:^boom\b`}, DefaultDenyPatterns...)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const builtIn = "command denied by the built-in denylist"
+	for cmd, want := range map[string]string{
+		"rm -rf /":          builtIn,
+		"mkfs /dev/x":       builtIn,
+		":(){ :|:& };:":     builtIn,
+		"echo x > /dev/sda": builtIn,
+		"danger now":        "command denied by denylist: matched pattern 'danger now'",
+		"boom":              `command denied by denylist: matched pattern 'regex:^boom\b'`,
+	} {
+		dec, err := NewGuard(whitelistWith(t, nil, nil), &fakeFrontend{}, dl).Check(context.Background(), "s", "shell", shellInput(cmd))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if dec.DenyInfo != want || !dec.Refused {
+			t.Errorf("%q: DenyInfo = %q, Refused = %v, want %q", cmd, dec.DenyInfo, dec.Refused, want)
+		}
+	}
+}

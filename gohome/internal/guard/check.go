@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync/atomic"
 
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
@@ -49,11 +50,15 @@ func (g *Guard) Check(ctx context.Context, sessionID, tool string, input json.Ra
 func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.RawMessage, summary string) (Decision, error) {
 	if g.denylist != nil {
 		if matched, pattern := g.denylist.Denies(tool, input); matched {
+			info := "command denied by the built-in denylist"
+			if !slices.Contains(DefaultDenyPatterns, pattern) {
+				info = fmt.Sprintf("command denied by denylist: matched pattern '%s'", pattern)
+			}
 			return Decision{
 				Allow:    false,
 				Refused:  true,
 				Reason:   "denylisted",
-				DenyInfo: fmt.Sprintf("command denied by denylist: matched pattern '%s'", pattern),
+				DenyInfo: info,
 			}, nil
 		}
 	}
