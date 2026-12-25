@@ -19,7 +19,7 @@ Manual checks: `docs/MANUAL_TESTING.md`.
 - Watch the Windows CI run of `TestOpenWriter_*`, `TestWriter_AfterShortWrite` and `TestWriter_TruncateAroundCutOffLine`.
 - Manual check P7 in `docs/MANUAL_TESTING.md`: file search with a real `fd`.
 - Put these changes in the release notes:
-  - An existing `denylist.json` is used as written. To get the new built-in patterns, run the denylist step of the setup wizard, or delete the file.
+  - An existing `denylist.json` is used as written. To get the new built-in patterns, run the denylist step of the setup wizard, or delete the file if it has no entries of your own.
   - A `denylist.json` without a `shell` list keeps the built-in patterns and gives a warning.
   - `rm -rf ~/*`, quoted home folders, `rm` or `mkfs` behind a wrapper such as `timeout`, and leading spaces are denied.
   - A wrong settings value stops the start with an error that names the key.
