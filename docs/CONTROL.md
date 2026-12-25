@@ -160,9 +160,10 @@ Rules for `allow_always`:
 
 - For `shell`, `pattern` is a regular expression for the command. For `web_fetch` it is a host, and a host with other letters than ASCII is saved in its ASCII form (`xn--...`), which is also the form of `suggested_pattern`. Without `pattern`, `suggested_pattern` is used.
 - For `shell` and `web_fetch`, when `suggested_pattern` is `""`, the caller must send a `pattern`, else the answer is refused as `invalid`. `can_allow_always` stays `true` there.
+- A caller cannot save a rule for every URL: an empty `pattern` for `web_fetch` means the suggested host, and without one the answer is refused as `invalid`. The TUI can save such a rule.
 - For other tools the rule allows every call of the tool, and `pattern` must be left out.
 - A pattern that the caller changed and that is broad is refused as `broad_pattern`, unless `allow_broad` is `true`. A pattern that gohome never allows is refused as `invalid`.
-- Broad means only that the pattern lets a program run code from its arguments, for example `^node build\.js`. Other wide patterns, such as `^rm`, `^git` or `r`, are saved without `broad_pattern`. Show the user the pattern that is saved.
+- Broad means only that the pattern lets a program run code from its arguments, for example `^node build\.js`. A pattern that is one whole command ending in `$` is not broad, except with `xargs`. Other wide patterns, such as `^rm`, `^git` or `r`, are saved without `broad_pattern`. Show the user the pattern that is saved.
 - `can_allow_always` is `false` for a write to a gohome config or skill folder, for a password-only prompt, and for a sudo command without a suggested pattern.
 - The pattern of a sudo command cannot be changed.
 
