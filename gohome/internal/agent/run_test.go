@@ -461,7 +461,7 @@ func TestRun_UnknownTool(t *testing.T) {
 
 func compileDenylistGuard(t *testing.T, patterns []string) *guard.Guard {
 	t.Helper()
-	dl := guard.CompileDenylist(guard.DenylistFile{Shell: patterns})
+	dl := guard.CompileDenylist(patterns)
 	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	g := guard.NewGuard(wl, nil, dl)
 	g.SetYolo(true)

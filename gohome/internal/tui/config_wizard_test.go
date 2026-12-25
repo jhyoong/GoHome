@@ -331,12 +331,12 @@ func TestConfigWizard_DenylistUsesBuiltInPatterns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read denylist: %v", err)
 	}
-	var df guard.DenylistFile
+	var df map[string][]string
 	if err := json.Unmarshal(data, &df); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if !reflect.DeepEqual(df.Shell, guard.DefaultDenyPatterns) {
-		t.Errorf("wizard denylist = %v, want built-in %v", df.Shell, guard.DefaultDenyPatterns)
+	if !reflect.DeepEqual(df["shell"], guard.DefaultDenyPatterns) {
+		t.Errorf("wizard denylist = %v, want built-in %v", df["shell"], guard.DefaultDenyPatterns)
 	}
 }
 
@@ -547,7 +547,7 @@ func TestConfigWizard_DenylistKeepsExistingPatterns(t *testing.T) {
 	outPath := filepath.Join(t.TempDir(), "settings.json")
 	dlPath := filepath.Join(filepath.Dir(outPath), "denylist.json")
 	custom := "my-dangerous-cmd"
-	seed, _ := json.Marshal(guard.DenylistFile{Shell: []string{custom, guard.DefaultDenyPatterns[0]}})
+	seed, _ := json.Marshal(map[string][]string{"shell": {custom, guard.DefaultDenyPatterns[0]}})
 	if err := os.WriteFile(dlPath, seed, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -561,13 +561,13 @@ func TestConfigWizard_DenylistKeepsExistingPatterns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var df guard.DenylistFile
+	var df map[string][]string
 	if err := json.Unmarshal(data, &df); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
 	want := append([]string{custom}, guard.DefaultDenyPatterns...)
-	if !reflect.DeepEqual(df.Shell, want) {
-		t.Errorf("denylist = %v, want %v", df.Shell, want)
+	if !reflect.DeepEqual(df["shell"], want) {
+		t.Errorf("denylist = %v, want %v", df["shell"], want)
 	}
 }
 

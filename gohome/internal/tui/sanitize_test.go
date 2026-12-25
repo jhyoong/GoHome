@@ -493,3 +493,12 @@ func TestSanitizeEditorTextDropsOnlyESC(t *testing.T) {
 		}
 	}
 }
+
+func TestAddTimelineEntry_CleansNotices(t *testing.T) {
+	m := sizedModel(80, 24)
+	m.AddTimelineEntry("main", TimelineEntry{Kind: KindNotice, Text: "rule ls(\x1b]0;owned\a skipped\u202e"})
+	entries := m.sessions["main"].Timeline
+	if got := entries[len(entries)-1].Text; strings.ContainsAny(got, "\x1b\a\u202e") || !strings.Contains(got, "skipped") {
+		t.Errorf("notice = %q, want it without control characters", got)
+	}
+}

@@ -64,7 +64,7 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{ID: "g_prompt", Area: "guard", Label: "Ask the frontend (RequestApproval)", Anchor: "internal/guard.(*Guard).promptFrontend"},
 		{ID: "g_once", Area: "guard", Label: "Allow once", Anchor: "internal/guard.(*Guard).promptFrontend", Covers: []string{"reason:user_once"}},
 		{ID: "g_always", Area: "guard", Label: "Allow always: save pattern or host to the project whitelist (every URL only when the user chose it)", Anchor: "internal/guard.(*Whitelist).AddProject", Covers: []string{"reason:user_always"}},
-		{ID: "g_always_once", Area: "guard", Label: "Config write, or saving failed: treated as allow once; after a failed save a notice names the file and the cause", Anchor: "internal/guard.(*Guard).promptFrontend"},
+		{ID: "g_always_once", Area: "guard", Label: "Config write, or saving failed: treated as allow once; after a failed save a notice names the file and the cause (for a subagent also in the main session)", Anchor: "internal/guard.(*Guard).promptFrontend"},
 		{ID: "g_denied", Area: "guard", Label: "Deny: the run stops", Anchor: "internal/guard.(*Guard).promptFrontend", Covers: []string{"reason:user_denied"}},
 		{ID: "g_denied_steer", Area: "guard", Label: "Deny with message: message becomes the tool result", Anchor: "internal/guard.(*Guard).promptFrontend", Covers: []string{"reason:user_denied_steer"}},
 		{ID: "g_denied_continue", Area: "guard", Label: "Deny and continue: model told to try another way", Anchor: "internal/guard.DenyContinueMsg", Covers: []string{"reason:user_denied_continue"}},

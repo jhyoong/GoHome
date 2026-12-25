@@ -35,7 +35,7 @@ func autoGuard(t *testing.T, wl *Whitelist, dl *Denylist, fe Frontend, c Classif
 
 func TestAutoDenylistWins(t *testing.T) {
 	fe := &fakeFrontend{}
-	dl := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
+	dl := CompileDenylist([]string{"rm -rf /"})
 	fc := &fakeClassifier{verdict: Verdict{Safe: true}}
 	g := autoGuard(t, emptyWhitelist(t), dl, fe, fc)
 

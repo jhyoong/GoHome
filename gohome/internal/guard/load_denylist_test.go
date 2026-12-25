@@ -61,6 +61,11 @@ func TestLoadDenylist(t *testing.T) {
 		{"global with only a bad regex", `{"shell":["regex:[bad"]}`, "", []string{builtIn}, nil,
 			[]string{`denylist entry "regex:[bad" skipped: `, "GLOBAL has no valid entry, the built-in patterns are used"}},
 
+		{"global with an empty entry", `{"shell":["","custom-danger"]}`, "", []string{custom}, []string{builtIn, "ls -la"}, []string{`denylist entry "" skipped: it is empty`}},
+		{"global with only empty entries", `{"shell":["",null," ","regex:"]}`, "", []string{builtIn}, []string{"ls -la"},
+			[]string{`entry "" skipped`, `entry "" skipped`, `entry " " skipped`, `entry "regex:" skipped`, "GLOBAL has no valid entry, the built-in patterns are used"}},
+		{"project with an empty entry", "", `{"shell":[""]}`, []string{builtIn}, []string{"ls -la"}, []string{`denylist entry "" skipped: it is empty`}},
+
 		{"project malformed", `{"shell":["custom-danger"]}`, "{bad json", []string{custom}, []string{builtIn}, []string{"it adds nothing: PROJECT: invalid character"}},
 		{"project without a list", "", "{}", []string{builtIn}, nil, []string{`PROJECT has no "shell" list, it adds nothing`}},
 		{"project cannot turn it off", "", `{"shell":[]}`, []string{builtIn}, nil, nil},
@@ -120,7 +125,7 @@ func TestLoadDenylist_MissingDirs(t *testing.T) {
 }
 
 func TestDenylistWarningHasNoControlCharacters(t *testing.T) {
-	dl := CompileDenylist(DenylistFile{Shell: []string{"regex:[\x1b\u202e"}})
+	dl := CompileDenylist([]string{"regex:[\x1b\u202e"})
 	requireWarnings(t, dl.Warnings(), []string{`denylist entry "regex:[\x1b\u202e" skipped: missing closing ]`})
 	if strings.ContainsAny(dl.Warnings()[0], "\x1b\u202e") {
 		t.Errorf("warning = %q, want the characters escaped", dl.Warnings()[0])

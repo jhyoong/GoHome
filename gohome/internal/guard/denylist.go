@@ -10,10 +10,6 @@ import (
 	"strings"
 )
 
-type DenylistFile struct {
-	Shell []string `json:"shell"`
-}
-
 type Denylist struct {
 	substring []substringEntry
 	regex     []*regexp.Regexp
@@ -31,14 +27,18 @@ func squeeze(s string) string {
 	return spaceRun.ReplaceAllString(s, " ")
 }
 
-func CompileDenylist(file DenylistFile) *Denylist {
+func CompileDenylist(entries []string) *Denylist {
 	dl := &Denylist{}
-	dl.add(file.Shell)
+	dl.add(entries)
 	return dl
 }
 
 func (d *Denylist) add(entries []string) {
 	for _, entry := range entries {
+		if strings.TrimSpace(strings.TrimPrefix(entry, "regex:")) == "" {
+			d.warn(fmt.Sprintf("denylist entry %q skipped: it is empty", entry))
+			continue
+		}
 		if pattern, ok := strings.CutPrefix(entry, "regex:"); ok {
 			re, err := regexp.Compile(pattern)
 			if err != nil {

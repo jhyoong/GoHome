@@ -145,7 +145,7 @@ func NormalizePattern(pattern string) (string, error) {
 		return "", errors.New("pattern is empty")
 	}
 	if _, err := regexp.Compile(anchored); err != nil {
-		return "", fmt.Errorf("invalid pattern: %w", err)
+		return "", fmt.Errorf("invalid pattern: %s", regexProblem(err))
 	}
 	return anchored, nil
 }

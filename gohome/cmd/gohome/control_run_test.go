@@ -442,6 +442,34 @@ func TestControl_SubagentApproval(t *testing.T) {
 	p.quit()
 }
 
+func TestControl_SubagentRuleNotSaved(t *testing.T) {
+	t.Parallel()
+	w := newPTYWorld(t)
+	file := filepath.Join(w.cwd, ".gohome", "whitelist.json")
+	if err := os.MkdirAll(file, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p := w.control(t)
+	p.message("go")
+	p.answer(sseCall("s1", "subagent", `{"task":"child-task"}`))
+	p.allow("subagent")
+	child := p.waitFor("kind", "session_started")["sessionID"]
+	p.answer(sseShell("t1", "touch marker"))
+	req := p.waitFor("type", "approval_request")
+	p.send(map[string]any{"type": "approval_response", "id": req["id"], "decision": "allow_always"})
+	own, main := p.waitFor("kind", "notice"), p.waitFor("kind", "notice")
+	if own["sessionID"] != child || main["sessionID"] != p.ready["session_id"] ||
+		main["notice"] != fmt.Sprintf("Subagent %v: %v", child, own["notice"]) {
+		t.Errorf("notices = %v and %v, want one of the subagent, then one of the main session that names it", own, main)
+	}
+	p.waitRequest(3)
+	p.answer(sseText("child-reply"))
+	p.waitRequest(4)
+	p.answer(sseText("done"))
+	p.waitRunEnd("done")
+	p.quit()
+}
+
 func TestControl_Compact(t *testing.T) {
 	t.Parallel()
 	w := newPTYWorld(t)

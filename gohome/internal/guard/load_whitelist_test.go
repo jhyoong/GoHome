@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -94,5 +95,14 @@ func TestLoadWhitelist_ProjectPathForwarded(t *testing.T) {
 	}
 	if got := readWhitelistFile(t, projectPath).Tools; !slices.Equal(got, []string{"write"}) {
 		t.Errorf("project file tools = %v, want [write]", got)
+	}
+}
+
+func TestWhitelistWarningHasNoControlCharacters(t *testing.T) {
+	path := writeIfSet(t, t.TempDir(), "project.json", `{"shell":["ls(\u001b]0;owned\u0007"]}`)
+	wl := LoadWhitelist("", path)
+	requireWarnings(t, wl.Warnings(), []string{`whitelist rule "ls(\x1b]0;owned\a" skipped: invalid pattern: missing closing )`})
+	if strings.ContainsAny(wl.Warnings()[0], "\x1b\a") {
+		t.Errorf("warning = %q, want the characters escaped", wl.Warnings()[0])
 	}
 }

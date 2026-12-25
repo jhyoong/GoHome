@@ -274,7 +274,7 @@ func TestCheck_NonSudoCommand_DoesNotSetNeedsSudoPassword(t *testing.T) {
 
 func TestCheck_Denylist_BlocksBeforeYolo(t *testing.T) {
 	fe := &fakeFrontend{}
-	dl := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
+	dl := CompileDenylist([]string{"rm -rf /"})
 	wl := emptyWhitelist(t)
 	g := NewGuard(wl, fe, dl)
 	g.SetYolo(true)
@@ -299,7 +299,7 @@ func TestCheck_Denylist_BlocksBeforeYolo(t *testing.T) {
 
 func TestCheck_Denylist_BlocksBeforeWhitelist(t *testing.T) {
 	fe := &fakeFrontend{}
-	dl := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
+	dl := CompileDenylist([]string{"rm -rf /"})
 	wl := whitelistWith(t, nil, []string{"^rm"})
 	g := NewGuard(wl, fe, dl)
 
@@ -317,7 +317,7 @@ func TestCheck_Denylist_BlocksBeforeWhitelist(t *testing.T) {
 
 func TestCheck_Denylist_NonMatchingCommand_PassesThrough(t *testing.T) {
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce}}
-	dl := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
+	dl := CompileDenylist([]string{"rm -rf /"})
 	wl := emptyWhitelist(t)
 	g := NewGuard(wl, fe, dl)
 
@@ -332,7 +332,7 @@ func TestCheck_Denylist_NonMatchingCommand_PassesThrough(t *testing.T) {
 
 func TestCheck_Denylist_NonShellTool_NotChecked(t *testing.T) {
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce}}
-	dl := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
+	dl := CompileDenylist([]string{"rm -rf /"})
 	wl := emptyWhitelist(t)
 	g := NewGuard(wl, fe, dl)
 
@@ -594,7 +594,7 @@ func TestCheckRefuse(t *testing.T) {
 }
 
 func TestCheckDenylistIsRefused(t *testing.T) {
-	dl := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
+	dl := CompileDenylist([]string{"rm -rf /"})
 	g := NewGuard(emptyWhitelist(t), &fakeFrontend{}, dl)
 	dec, err := g.Check(context.Background(), "s", "shell", shellInput("rm -rf /"))
 	if err != nil {
@@ -688,7 +688,7 @@ func TestCheck_Summary(t *testing.T) {
 }
 
 func TestCheck_DenyInfoNamesOnlyUserPatterns(t *testing.T) {
-	dl := CompileDenylist(DenylistFile{Shell: append([]string{"danger now", `regex:^boom\b`}, DefaultDenyPatterns...)})
+	dl := CompileDenylist(append([]string{"danger now", `regex:^boom\b`}, DefaultDenyPatterns...))
 	const builtIn = "command denied by the built-in denylist"
 	for cmd, want := range map[string]string{
 		"rm -rf /":          builtIn,
