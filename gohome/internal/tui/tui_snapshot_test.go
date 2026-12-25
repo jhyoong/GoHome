@@ -683,8 +683,8 @@ func TestCompletedSession_RejectsInput(t *testing.T) {
 	}
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if m.StatusMsg() != "Session complete" {
-		t.Errorf("StatusMsg = %q, want %q", m.StatusMsg(), "Session complete")
+	if m.EditorValue() != "" || !strings.Contains(plainView(m), "[Session complete]") {
+		t.Errorf("editor = %q, want no text and the session shown as complete", m.EditorValue())
 	}
 	for _, e := range m.Sessions()["sub-1"].Timeline {
 		if e.Kind == tui.KindUser && e.Text == "hello" {

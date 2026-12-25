@@ -68,7 +68,7 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 
 ### Timeline cursor
 
-When the input editor is empty, `Up` and `Down` arrow keys move a `>` cursor through the conversation timeline. The cursor highlights the selected entry. Press `Enter` on a tool or thinking entry to expand or collapse its details. Thinking blocks are expanded by default, so reasoning content is visible as it streams in.
+When the input editor is empty, `Up` and `Down` arrow keys move a `>` cursor through the conversation timeline. The cursor highlights the selected entry. Press `Enter` on a tool or thinking entry to expand or collapse its details. Thinking blocks are expanded by default, so reasoning content is visible as it streams in. In the view of a finished subagent the editor is hidden, so these keys work there also when you have a draft. The draft stays in the editor, and that view takes no typed or pasted text.
 
 ### Spinner
 

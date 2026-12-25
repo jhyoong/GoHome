@@ -363,7 +363,7 @@ func (m *Model) rebuildViewport() {
 		return
 	}
 	cur := -1
-	if strings.TrimSpace(m.editor.Value()) == "" {
+	if m.timelineHasKeys() {
 		m.clampCursor()
 		cur = m.cursor
 	}
@@ -695,7 +695,7 @@ func (m *Model) render() string {
 	if spinnerLines := m.spinner.Render(m.winW); len(spinnerLines) > 0 {
 		below = append(below, strings.Join(spinnerLines, "\n"))
 	}
-	if m.fileSearching {
+	if m.fileSearchOpen() {
 		if popupLines := m.fileSearch.Render(m.winW); len(popupLines) > 0 {
 			below = append(below, strings.Join(popupLines, "\n"))
 		}
@@ -760,7 +760,7 @@ func (m *Model) renderInputRegion(promptHeight int) string {
 	if m.activeModal != nil {
 		return strings.Join(m.activeModal.Render(m.winW), "\n")
 	}
-	if sv, ok := m.sessions[m.focused]; ok && sv.Completed {
+	if m.editorHidden() {
 		return lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Render("[Session complete]")
 	}
 	var parts []string
