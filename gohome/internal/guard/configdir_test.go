@@ -162,3 +162,30 @@ func TestIsConfigWriteCaseSensitiveOnLinux(t *testing.T) {
 		t.Error("expected false on linux for upper-case config dir")
 	}
 }
+
+func TestIsConfigWriteSameFolderOtherSpelling(t *testing.T) {
+	proj, home := configDirs(t)
+	skills := filepath.Join(proj, ".agents", "skills")
+	if err := os.MkdirAll(skills, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(proj, ".agents", "skill\u017f")
+	a, errA := os.Stat(skills)
+	b, errB := os.Stat(other)
+	if errA != nil || errB != nil || !os.SameFile(a, b) {
+		t.Skip("file system does not fold U+017F")
+	}
+	g := NewGuard(emptyWhitelist(t), &fakeFrontend{}, nil)
+	g.SetConfigDirs(filepath.Join(home, ".gohome"), skills)
+	for _, p := range []string{
+		filepath.Join(other, "x", "SKILL.md"),
+		filepath.Join(other, "SKILL.md"),
+	} {
+		if !isConfigWrite(context.Background(), g.configDirs, "write", pathInput(p)) {
+			t.Errorf("%s not protected", p)
+		}
+	}
+	if isConfigWrite(context.Background(), g.configDirs, "write", pathInput(filepath.Join(proj, ".agents", "other", "a"))) {
+		t.Error("unrelated folder protected")
+	}
+}
