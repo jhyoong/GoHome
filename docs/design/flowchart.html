@@ -284,7 +284,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_editor[&quot;Type or paste in the editor; Shift+Enter or Alt+Enter adds a line. Control and invisible characters become text, so what is sent is what is shown&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleNormalKey&lt;/small&gt;&quot;]
   click ui_editor &quot;#screen-ui_editor&quot;
   class ui_editor hasScreen
-  ui_at[&quot;@query: file search popup; Tab or Enter inserts the path&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.confirmFileSearch&lt;/small&gt;&quot;]
+  ui_at[&quot;@query typed or pasted: file search popup, matched along the path in the project; Tab or Enter replaces the query with the path, or does nothing while the row is from an older query and does not match. A recalled prompt or a message put back never opens it, and it closes when its query is gone from the end of the text&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.confirmFileSearch&lt;/small&gt;&quot;]
   click ui_at &quot;#screen-ui_at&quot;
   class ui_at hasScreen
   ui_clip_key[&quot;Ctrl+V or Alt+V, or an empty paste, in the editor: read the clipboard #40;ignored while a read runs#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.startClipboardPaste&lt;/small&gt;&quot;]
@@ -321,13 +321,14 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class ui_config hasScreen
   ui_config_check[&quot;Edit a field: checked as you type; an invalid value cannot be accepted&lt;br/&gt;&lt;small&gt;internal/config.#40;Field#41;.Parse&lt;/small&gt;&quot;]
   ui_config_save[&quot;Save: both files checked together, and the global file alone; nothing written if they would not load&lt;br/&gt;&lt;small&gt;internal/config.CheckObjects&lt;/small&gt;&quot;]
+  ui_config_stale[&quot;A settings file changed on disk since /config read it: nothing written; r reads both files again and drops the unsaved edits, Esc goes back to them&lt;br/&gt;&lt;small&gt;internal/tui.#40;*SettingsEditor#41;.checkDisk&lt;/small&gt;&quot;]
   ui_systemprompt[&quot;/systemprompt: the system prompt sections, each marked default, custom or removed&lt;br/&gt;&lt;small&gt;internal/tui.NewTextOverlay&lt;/small&gt;&quot;]
   click ui_systemprompt &quot;#screen-ui_systemprompt&quot;
   class ui_systemprompt hasScreen
   ui_skills[&quot;/skills: the skills found, their source and state #40;listed, left out by the size cap, disabled#41;, and scan warnings&lt;br/&gt;&lt;small&gt;internal/tui.NewTextOverlay&lt;/small&gt;&quot;]
   click ui_skills &quot;#screen-ui_skills&quot;
   class ui_skills hasScreen
-  ui_model[&quot;/model: pick a model config #40;or /model #lt;name#gt;#41;&lt;br/&gt;&lt;small&gt;internal/tui.NewModelSelector&lt;/small&gt;&quot;]
+  ui_model[&quot;/model: pick a model config #40;or /model #lt;name#gt;#41;; the active one is first and marked #40;current#41;&lt;br/&gt;&lt;small&gt;internal/tui.NewModelSelector&lt;/small&gt;&quot;]
   click ui_model &quot;#screen-ui_model&quot;
   class ui_model hasScreen
   ui_resume[&quot;/resume: session browser #40;refused while a run is running or stopping#41;; sessions a gohome process has open are marked #40;open#41;; can delete sessions, but not one another process has open&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.slashResume&lt;/small&gt;&quot;]
@@ -450,6 +451,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_slash --&gt; ui_config
   ui_config --&gt; ui_config_check
   ui_config --&gt; ui_config_save
+  ui_config_save --&gt;|changed on disk| ui_config_stale
+  ui_config_stale --&gt;|r or Esc| ui_config
   ss_reload__to[&quot;-#gt; Session state: Reload after save: live settings apply, active model client and classifier client rebuilt if changed #40;a classifier that cannot be built is removed, so calls go to the prompt#41;, restart-only changes listed in a notice&quot;]
   click ss_reload__to &quot;#area-session_state&quot;
   class ss_reload__to ext
@@ -1488,7 +1491,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   s_waiting[&quot;Call not started yet: ○ waiting&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.subagentStateOf&lt;/small&gt;&quot;]
   click s_waiting &quot;#screen-s_waiting&quot;
   class s_waiting hasScreen
-  s_skipped[&quot;Call never started #40;steered, denied at approval, skipped after an earlier denied call, or cancelled while waiting#41;: – skipped with a reason&lt;br/&gt;&lt;small&gt;internal/tui.skipReason&lt;/small&gt;&quot;]
+  s_skipped[&quot;Call never started #40;steered, denied at approval, skipped after an earlier denied call, or cancelled while waiting#41;: – skipped with the reason from the skip kind of its result. Another error, such as a wrong key: the first line of the result&lt;br/&gt;&lt;small&gt;internal/tui.skipReason&lt;/small&gt;&quot;]
   click s_skipped &quot;#screen-s_skipped&quot;
   class s_skipped hasScreen
   s_line_end[&quot;Child ended: ✓ done, ✗ failed with a reason, ■ stopped #40;you denied a call#41;, ■ cancelled&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.subagentStateOf&lt;/small&gt;&quot;]
@@ -1629,7 +1632,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ui_new__from &quot;#area-user_input&quot;
   class ui_new__from ext
   ui_new__from --&gt; ss_swap
-  ui_model__from[&quot;User input: /model: pick a model config #40;or /model #lt;name#gt;#41; -#gt;&quot;]
+  ui_model__from[&quot;User input: /model: pick a model config #40;or /model #lt;name#gt;#41;; the active one is first and marked #40;current#41; -#gt;&quot;]
   click ui_model__from &quot;#area-user_input&quot;
   class ui_model__from ext
   ui_model__from --&gt; ss_model
@@ -1897,7 +1900,7 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-ui_at"><h2>@query: file search popup; Tab or Enter inserts the path</h2>
+<section id="screen-ui_at"><h2>@query typed or pasted: file search popup, matched along the path in the project; Tab or Enter replaces the query with the path, or does nothing while the row is from an older query and does not match. A recalled prompt or a message put back never opens it, and it closes when its query is gone from the end of the text</h2>
 <p>User input · <code>internal/tui.(*Model).confirmFileSearch</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch"><span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f"> parser/parser.go                                                              </span>
@@ -2032,6 +2035,7 @@ Esc to close · Press down for more
 <span style="color:#666666">   autoMode.maxTokens             512                           (default)      ⟳</span>
 <span style="color:#666666">   autoMode.timeoutMs             30000                         (default)      ⟳</span>
   WEB SEARCH                                                                   ⟳
+<span style="color:#666666">   webSearch.backend              off                           (default)      ⟳</span>
 ────────────────────────────────────────────────────────────────────────────────
 <span style="font-weight:bold">↑↓</span> <span style="opacity:0.6">move</span> │ <span style="font-weight:bold">Tab</span> <span style="opacity:0.6">switch file</span> │ <span style="font-weight:bold">Enter</span> <span style="opacity:0.6">edit</span> │ <span style="font-weight:bold">Del</span> <span style="opacity:0.6">unset</span> │ <span style="font-weight:bold">Ctrl+S</span> <span style="opacity:0.6">save</span> │ <span style="font-weight:bold">Esc</span> <span style="opacity:0.6">close</span>
 <span style="opacity:0.6">⟳ applies after restart</span> │ <span style="opacity:0.6">grey = not set in this file</span> │ <span style="opacity:0.6">● unsaved</span>
@@ -2073,11 +2077,11 @@ Warnings:
 skill /home/u/.agents/skills/broken/SKILL.md: no description, skipped
 Esc to close · --END--
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-ui_model"><h2>/model: pick a model config (or /model &lt;name&gt;)</h2>
+<section id="screen-ui_model"><h2>/model: pick a model config (or /model &lt;name&gt;); the active one is first and marked (current)</h2>
 <p>User input · <code>internal/tui.NewModelSelector</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch">&gt; <span style="color:#1a1b1e;background:#d4d4d4"> </span>
-<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f">  sonnet                                            claude-sonnet-5-5 (current)</span>
-   local                                                             qwen3-coder
+<span style="background:#00005f"></span><span style="color:#5fafff;background:#00005f;font-weight:bold">›</span><span style="background:#00005f">  local                                                             qwen3-coder</span>
+   sonnet                                                      claude-sonnet-5-5
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-ui_resume"><h2>/resume: session browser (refused while a run is running or stopping); sessions a gohome process has open are marked (open); can delete sessions, but not one another process has open</h2>
 <p>User input · <code>internal/tui.(*Model).slashResume</code> · <a href="#area-user_input">back to User input</a></p>
@@ -2732,7 +2736,7 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)                                enter to open</pre></section>
-<section id="screen-s_skipped"><h2>Call never started (steered, denied at approval, skipped after an earlier denied call, or cancelled while waiting): – skipped with a reason</h2>
+<section id="screen-s_skipped"><h2>Call never started (steered, denied at approval, skipped after an earlier denied call, or cancelled while waiting): – skipped with the reason from the skip kind of its result. Another error, such as a wrong key: the first line of the result</h2>
 <p>Subagents · <code>internal/tui.skipReason</code> · <a href="#area-subagents">back to Subagents</a></p>
 <pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#d7af5f">◐</span> Review guard whitelist …   <span style="color:#808080">○</span> <span style="color:#808080">Write tests for the new…</span>   <span style="color:#87d787">✓</span> <span style="color:#808080">1 done</span>
 <span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">read guard.go</span>                <span style="color:#808080">waiting</span>                            
