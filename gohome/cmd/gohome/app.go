@@ -240,7 +240,7 @@ func findSaved(home, cwd, id string) (string, error) {
 		listings, err := session.List(home, cwd)
 		for _, l := range listings {
 			if l.Live {
-				if blank, err := session.IsBlank(l.Path); err == nil && blank {
+				if blank, err := session.IsBlankLive(l.Path); err == nil && blank {
 					continue
 				}
 			}

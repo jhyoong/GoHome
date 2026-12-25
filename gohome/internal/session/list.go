@@ -249,22 +249,31 @@ func listingReader(r io.Reader, path string) (Listing, error) {
 	return listing, nil
 }
 
-func IsBlank(path string) (bool, error) {
+func IsBlank(path string) (bool, error) { return isBlank(path, false) }
+
+func IsBlankLive(path string) (bool, error) { return isBlank(path, true) }
+
+func isBlank(path string, live bool) (bool, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = f.Close() }()
-	return blankReader(f)
+	return blankReader(f, live)
 }
 
-func blankReader(r io.Reader) (bool, error) {
-	blank := true
+func blankReader(r io.Reader, live bool) (bool, error) {
+	blank, damaged := true, false
 	err := forEachLine(r, func(raw []byte) bool {
+		if damaged {
+			blank = false
+			return false
+		}
 		var envelope struct {
 			Type string `json:"type"`
 		}
 		if err := json.Unmarshal(raw, &envelope); err != nil {
+			damaged = true
 			return true
 		}
 		if envelope.Type == "user_message" {
@@ -275,7 +284,7 @@ func blankReader(r io.Reader) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return blank, nil
+	return blank && (live || !damaged), nil
 }
 
 func RemoveIfBlank(path string, held *Lock) (bool, error) {
