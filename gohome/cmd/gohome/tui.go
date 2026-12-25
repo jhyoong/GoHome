@@ -283,7 +283,7 @@ func reloadSettings(state *agent.SessionState, base, old config.Settings, global
 		r.Notice = fmt.Sprintf("Active model %q was removed from settings; pick another with /model.", name)
 		return r, s, nil
 	}
-	if sameJSON(mc, old.ModelConfig[name]) && sameJSON(s.Retry, old.Retry) {
+	if sameClient(old, s, name) {
 		return r, s, nil
 	}
 	if _, err := activate(s, name); err != nil {

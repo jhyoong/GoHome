@@ -314,6 +314,10 @@ func newClient(s config.Settings, name string) (common.Client, config.ModelConfi
 	return client, mc, nil
 }
 
+func sameClient(old, s config.Settings, name string) bool {
+	return sameJSON(s.ModelConfig[name], old.ModelConfig[name]) && sameJSON(s.Retry, old.Retry)
+}
+
 func activateModel(state *agent.SessionState, s config.Settings, name string) (config.ModelConfig, error) {
 	client, mc, err := newClient(s, name)
 	if err != nil {

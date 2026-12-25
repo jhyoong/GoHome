@@ -43,8 +43,7 @@ func reloadClassifier(g *guard.Guard, state *agent.SessionState, cwd string, bas
 		return ""
 	}
 	name := base.AutoMode.Model
-	mc, ok := s.ModelConfig[name]
-	if !ok || sameJSON(mc, old.ModelConfig[name]) && sameJSON(s.Retry, old.Retry) {
+	if _, ok := s.ModelConfig[name]; !ok || sameClient(old, s, name) {
 		return ""
 	}
 	s.AutoMode = base.AutoMode
