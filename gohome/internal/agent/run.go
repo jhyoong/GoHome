@@ -486,7 +486,12 @@ func safeExecute(name string, execute func() (tools.Result, error)) (result tool
 			err = nil
 		}
 	}()
-	return execute()
+	result, err = execute()
+	endsRun := errors.Is(err, tools.ErrStopRun) || errors.Is(err, tools.ErrParked)
+	if err != nil && !endsRun && !result.IsError {
+		result = errorResult(err.Error())
+	}
+	return result, err
 }
 
 func (a *Agent) recordToolResult(sess *session.Session, toolUseID string, res tools.Result, elapsed time.Duration) common.Block {

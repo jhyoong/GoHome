@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -54,5 +56,52 @@ func TestRun_PanicTool(t *testing.T) {
 	}
 	if !sawErrResult {
 		t.Errorf("frontend did not receive IsError EventToolResult for panicking tool")
+	}
+}
+
+type errTool struct {
+	fakeTool
+	res tools.Result
+	err error
+}
+
+func (e *errTool) Execute(context.Context, json.RawMessage) (tools.Result, error) {
+	return e.res, e.err
+}
+
+func TestRun_ToolErrorIsErrorResult(t *testing.T) {
+	broken := errors.New("disk exploded")
+	cases := []struct {
+		name string
+		res  tools.Result
+		want string
+	}{
+		{"no result", tools.Result{}, "disk exploded"},
+		{"success result", tools.Result{Content: "all good"}, "disk exploded"},
+		{"own error result", errorResult("write: disk exploded, free some space"), "write: disk exploded, free some space"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{toolTurn("", "broken:t1"), finalTurn("ok")}}
+			reg := tools.NewRegistry()
+			reg.Register(&errTool{fakeTool: fakeTool{name: "broken"}, res: tc.res, err: broken})
+			a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), reg)
+			a.AddUserMessage(sess, UserInput{Text: "go"})
+			if err := a.Run(context.Background(), sess); err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			if got := sess.History[2].Content[0]; !got.IsError || got.ResultText != tc.want {
+				t.Errorf("result = %q, IsError %v; want the error %q", got.ResultText, got.IsError, tc.want)
+			}
+		})
+	}
+}
+
+func TestSafeExecute_RunEndingErrorsKeepResult(t *testing.T) {
+	for _, want := range []error{tools.ErrStopRun, tools.ErrParked, &ParkedError{ToolUseID: "t1"}} {
+		res, err := safeExecute("x", func() (tools.Result, error) { return tools.Result{}, want })
+		if err != want || res.Content != "" || res.IsError {
+			t.Errorf("safeExecute = %+v, %v; want an empty result and %v", res, err, want)
+		}
 	}
 }
