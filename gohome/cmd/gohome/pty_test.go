@@ -218,6 +218,7 @@ func sseCall(id, tool, args string) string {
 type ptyWorld struct {
 	userHome, home, cwd string
 	model               *fakeModel
+	env                 []string
 }
 
 func newPTYWorld(t *testing.T) *ptyWorld {
@@ -339,6 +340,7 @@ func (w *ptyWorld) command(args ...string) *exec.Cmd {
 		"HOME=" + w.userHome, "PATH=" + os.Getenv("PATH"), "TERM=xterm-256color",
 		"SSH_TTY=/dev/pts/0",
 	}
+	cmd.Env = append(cmd.Env, w.env...)
 	return cmd
 }
 

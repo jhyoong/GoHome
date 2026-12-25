@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -192,6 +193,13 @@ func TestReloadRestartAgainstStartup(t *testing.T) {
 	}
 }
 
+type countClassifier struct{ calls int }
+
+func (c *countClassifier) Classify(context.Context, string, json.RawMessage) (guard.Verdict, error) {
+	c.calls++
+	return guard.Verdict{}, nil
+}
+
 func TestReloadClassifier(t *testing.T) {
 	keys := make(chan string, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -215,28 +223,26 @@ func TestReloadClassifier(t *testing.T) {
 		name, before, after string
 		wantKey             string
 		wantNotice          string
+		kept                bool
 	}{
 		{name: "key changed", before: fast("old", auto), after: fast("new", auto), wantKey: "Bearer new"},
-		{name: "nothing changed", before: fast("old", auto), after: fast("old", auto), wantKey: "Bearer old"},
+		{name: "only retry changed", before: fast("old", auto), after: fast("old", auto+`, "retry": {"baseMs": 5}`), wantKey: "Bearer old"},
+		{name: "nothing changed", before: fast("old", auto), after: fast("old", auto), kept: true},
 		{name: "autoMode waits for a restart", before: fast("old", auto), after: fast("new", ``), wantKey: "Bearer new"},
-		{name: "model removed", before: fast("old", auto), after: withModels(``, ``), wantKey: "Bearer old"},
+		{name: "model removed", before: fast("old", auto), after: withModels(``, ``), kept: true},
 		{name: "rebuild fails", before: fast("old", auto),
 			after:      withModels(`, "fast": `+entry(`, "apiKeyEnv": "GOHOME_TEST_UNSET_KEY"`), auto),
 			wantNotice: "GOHOME_TEST_UNSET_KEY"},
-		{name: "active model", before: fast("old", ``), after: fast("new", ``), wantKey: "Bearer main"},
+		{name: "active model", before: fast("old", ``), after: fast("new", ``), kept: true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			path, base, state, _ := reloadSetup(t, c.before)
 			fe := &askFrontend{}
-			wl, err := guard.LoadWhitelist(filepath.Join(t.TempDir(), "none.json"), "")
-			if err != nil {
-				t.Fatal(err)
-			}
+			wl := guard.LoadWhitelist(filepath.Join(t.TempDir(), "none.json"), "")
 			g := guard.NewGuard(wl, fe, nil)
-			if err := setupClassifier(g, base, state, t.TempDir()); err != nil {
-				t.Fatal(err)
-			}
+			start := &countClassifier{}
+			g.SetClassifier(start)
 			g.SetAuto(true)
 			writeReload(t, path, c.after)
 			s, err := config.Load(path, "")
@@ -257,6 +263,9 @@ func TestReloadClassifier(t *testing.T) {
 			}
 			if got != c.wantKey {
 				t.Errorf("classifier key = %q, want %q", got, c.wantKey)
+			}
+			if kept := start.calls == 1; kept != c.kept {
+				t.Errorf("classifier kept = %v, want %v", kept, c.kept)
 			}
 		})
 	}
