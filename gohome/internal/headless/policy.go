@@ -49,6 +49,13 @@ func refuse(msg string) guard.ApprovalDecision {
 	return guard.ApprovalDecision{Outcome: guard.Refuse, Message: msg}
 }
 
+func SudoFor(req guard.ApprovalRequest, password string) string {
+	if req.NeedsSudoPassword {
+		return password
+	}
+	return ""
+}
+
 func Decide(p Policy, req guard.ApprovalRequest, sudoPassword string) guard.ApprovalDecision {
 	if req.ConfigWrite {
 		return refuse(configRefusedMsg)
@@ -64,7 +71,7 @@ func Decide(p Policy, req guard.ApprovalRequest, sudoPassword string) guard.Appr
 		if req.NeedsSudoPassword && sudoPassword == "" {
 			return refuse(sudoRefusedMsg)
 		}
-		return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: sudoPassword}
+		return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: SudoFor(req, sudoPassword)}
 	case PolicyAuto:
 		reason := req.AutoReason
 		if req.AutoError != "" {
@@ -139,7 +146,7 @@ func (f *Frontend) askCaller(ctx context.Context, req guard.ApprovalRequest) (gu
 			if pw != "" {
 				sudo = pw
 			}
-			return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: sudo}, nil
+			return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: SudoFor(req, sudo)}, nil
 		case "deny":
 			return guard.ApprovalDecision{Outcome: guard.DenyContinue}, nil
 		case "deny_stop":
