@@ -39,6 +39,7 @@ type usagePayload struct {
 }
 
 type chunk struct {
+	Object  string        `json:"object"`
 	Choices []chunkChoice `json:"choices"`
 	Usage   *usagePayload `json:"usage"`
 	Error   *chunkError   `json:"error"`
@@ -48,6 +49,14 @@ type chunkError struct {
 	Message string `json:"message"`
 	Type    string `json:"type"`
 	Code    any    `json:"code"`
+}
+
+func (e *chunkError) UnmarshalJSON(data []byte) error {
+	if data[0] == '"' {
+		return json.Unmarshal(data, &e.Message)
+	}
+	type fields chunkError
+	return json.Unmarshal(data, (*fields)(e))
 }
 
 func (e *chunkError) transient() bool {
@@ -123,6 +132,7 @@ type translator struct {
 	stopReason  string
 	usage       *common.Usage
 	inReasoning bool
+	hasText     bool
 }
 
 func (t *translator) frame(f common.SSEFrame) bool {
@@ -133,6 +143,9 @@ func (t *translator) frame(f common.SSEFrame) bool {
 		return true
 	}
 	if strings.TrimSpace(f.Data) == "[DONE]" {
+		if t.stopReason == "" && !t.looksComplete() {
+			return t.fail(common.ErrStreamEndedEarly)
+		}
 		t.turnDone()
 		return false
 	}
@@ -140,6 +153,12 @@ func (t *translator) frame(f common.SSEFrame) bool {
 	var c chunk
 	if err := json.Unmarshal([]byte(f.Data), &c); err != nil {
 		return t.fail(fmt.Errorf("openai: parse chunk: %w", err))
+	}
+	if c.Object == "error" && c.Error == nil {
+		c.Error = &chunkError{}
+		if err := json.Unmarshal([]byte(f.Data), c.Error); err != nil {
+			return t.fail(fmt.Errorf("openai: parse chunk: %w", err))
+		}
 	}
 	if c.Error != nil {
 		return t.fail(c.Error.err())
@@ -162,6 +181,15 @@ func (t *translator) frame(f common.SSEFrame) bool {
 		return false
 	}
 	return true
+}
+
+func (t *translator) looksComplete() bool {
+	for _, ts := range t.toolOrder {
+		if !json.Valid(ts.argsBuf) {
+			return false
+		}
+	}
+	return t.hasText || len(t.toolOrder) > 0
 }
 
 func (t *translator) fail(err error) bool {
@@ -193,6 +221,7 @@ func (t *translator) choice(ch chunkChoice) bool {
 		if !t.finishReasoning() {
 			return false
 		}
+		t.hasText = true
 		if !t.yield(common.StreamEvent{
 			Kind:      common.EventTextDelta,
 			TextDelta: *delta.Content,

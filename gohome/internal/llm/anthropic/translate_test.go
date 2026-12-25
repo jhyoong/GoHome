@@ -3,6 +3,7 @@ package anthropic
 import (
 	"context"
 	"errors"
+	"fmt"
 	"iter"
 	"slices"
 	"strings"
@@ -368,5 +369,72 @@ func TestTranslateEvents_TransientErrors(t *testing.T) {
 		if !strings.Contains(events[0].Err.Error(), data) {
 			t.Errorf("%s: error %q does not keep the server text", typ, events[0].Err)
 		}
+	}
+}
+
+func TestTranslateEvents_ToolCallWithoutBlockStop(t *testing.T) {
+	start := ev("content_block_start", `{"index":1,"content_block":{"type":"tool_use","id":"toolu_01","name":"shell"}}`)
+	half := ev("content_block_delta", `{"index":1,"delta":{"type":"input_json_delta","partial_json":"{\"command\":\"rm -rf build"}}`)
+	rest := ev("content_block_delta", `{"index":1,"delta":{"type":"input_json_delta","partial_json":"/tmp\"}"}}`)
+	end := func(reason string) []common.SSEFrame {
+		return []common.SSEFrame{ev("message_delta", `{"delta":{"stop_reason":"`+reason+`"}}`), ev("message_stop", `{}`)}
+	}
+	cases := []struct {
+		name   string
+		frames []common.SSEFrame
+		reason string
+		want   string
+	}{
+		{"finished call", []common.SSEFrame{start, half, rest}, "tool_use", `{"command":"rm -rf build/tmp"}`},
+		{"half call", []common.SSEFrame{start, half}, "tool_use", ""},
+		{"no input yet", []common.SSEFrame{start}, "tool_use", ""},
+		{"half call at the token limit", []common.SSEFrame{start, half}, "max_tokens", `{"command":"rm -rf build`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			events := translate(append(tc.frames, end(tc.reason)...)...)
+			if tc.want == "" {
+				if len(events) != 1 || !errors.Is(events[0].Err, common.ErrStreamEndedEarly) {
+					t.Fatalf("events = %+v, want only ErrStreamEndedEarly", events)
+				}
+				return
+			}
+			if got := turnDone(t, events).StopReason; got != tc.reason {
+				t.Errorf("stop reason = %q, want %q", got, tc.reason)
+			}
+			if len(events) != 2 || events[0].Kind != common.EventToolCallDone || events[0].ToolCallID != "toolu_01" || events[0].InputJSON != tc.want {
+				t.Errorf("events = %+v, want the tool call with input %q", events, tc.want)
+			}
+		})
+	}
+}
+
+func TestTranslateEvents_OpenToolCallsKeepTheirOrder(t *testing.T) {
+	var frames []common.SSEFrame
+	want := []string{"a", "b", "c", "d", "e"}
+	for i, id := range want {
+		frames = append(frames,
+			ev("content_block_start", fmt.Sprintf(`{"index":%d,"content_block":{"type":"tool_use","id":%q,"name":"shell"}}`, i, id)),
+			ev("content_block_delta", fmt.Sprintf(`{"index":%d,"delta":{"type":"input_json_delta","partial_json":"{}"}}`, i)))
+	}
+	var got []string
+	for _, e := range translate(append(frames, ev("message_stop", `{}`))...) {
+		if e.Kind == common.EventToolCallDone {
+			got = append(got, e.ToolCallID)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("tool calls = %q, want %q", got, want)
+	}
+}
+
+func TestTranslateEvents_SecondMessageDelta(t *testing.T) {
+	done := turnDone(t, translate(
+		ev("message_delta", `{"delta":{"stop_reason":"max_tokens"},"usage":{"output_tokens":20}}`),
+		ev("message_delta", `{"delta":{},"usage":{"input_tokens":7}}`),
+		ev("message_stop", `{}`),
+	))
+	if done.StopReason != "max_tokens" || *done.Usage != (common.Usage{InputTokens: 7, OutputTokens: 20}) {
+		t.Errorf("turn done = %+v (usage %+v), want max_tokens, 7 in and 20 out", done, done.Usage)
 	}
 }
