@@ -9,7 +9,7 @@
 
 ## CLI flags
 
-gohome takes flags only. An extra argument prints the usage and exits with code 2.
+gohome takes flags only. An extra argument prints the usage and exits with code 2. When the TUI cannot start, for example without a terminal, gohome prints the error and exits with code 1; scripts use `--prompt`.
 
 | Flag | Description |
 |---|---|
@@ -29,7 +29,7 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `--delete-session <id>` | Delete a session and exit |
 | `--verbose` | Emit all agent events as JSON lines to stdout (for programmatic use with `--prompt -`) |
 | `--silent` | With `--prompt`, do not print notices or denied calls to stderr. Errors are still printed. Cannot be used with `--verbose` |
-| `--config` | Print merged configuration and exit |
+| `--config` | Print merged configuration and exit. API keys and all header values are masked |
 | `--show-system-prompt` | Print the final system prompt, with each section marked default, custom or removed, and exit |
 | `--version` | Print version and the git commit it was built from, then exit |
 
@@ -68,7 +68,7 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 
 ### Timeline cursor
 
-When the input editor is empty, `Up` and `Down` arrow keys move a `>` cursor through the conversation timeline. The cursor highlights the selected entry. Press `Enter` on a tool or thinking entry to expand or collapse its details. Thinking blocks are expanded by default, so reasoning content is visible as it streams in.
+When the input editor is empty, `Up` and `Down` arrow keys move a `>` cursor through the conversation timeline. The cursor highlights the selected entry. Press `Enter` on a tool or thinking entry to expand or collapse its details. Thinking blocks are expanded by default, so reasoning content is visible as it streams in. In the view of a finished subagent the editor is hidden, so these keys work there also when you have a draft. The draft stays in the editor, and that view takes no typed or pasted text. To type a slash command, go back to the main view first (`Left` or `Ctrl+Left`).
 
 ### Spinner
 

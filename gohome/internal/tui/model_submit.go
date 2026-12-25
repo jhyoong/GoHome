@@ -66,9 +66,6 @@ func (m *Model) runSlashFromEditor(text string) tea.Cmd {
 func (m *Model) submitText(text string) tea.Cmd {
 	sv := m.getOrCreateSession(m.focused, 0)
 	switch {
-	case sv.Completed:
-		m.statusMsg = "Session complete"
-		m.editor.SetValue("")
 	case sv.Depth > 0 && sv.InFlight && m.childSteerCh != nil:
 		m.steerChild(sv, text)
 	case sv.Depth > 0 || sv.ID != m.mainID:

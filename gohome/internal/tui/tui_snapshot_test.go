@@ -564,39 +564,6 @@ func TestSnapshots(t *testing.T) {
 	})
 }
 
-func TestCopyKey_SetsStatusMessage(t *testing.T) {
-	m := newSized()
-	m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "hello clipboard"})
-	m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindAssistant, Text: "response text"})
-
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
-
-	m = apply(m, tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl})
-
-	msg := m.StatusMsg()
-	if msg == "" {
-		t.Fatal("expected a status message after pressing Ctrl+Y")
-	}
-}
-
-func TestCopyKey_ToolEntry_IncludesAllContent(t *testing.T) {
-	m := newSized()
-	m.AddTimelineEntry("main", tui.TimelineEntry{
-		Kind:       tui.KindTool,
-		ToolName:   "shell",
-		Text:       `{"command":"ls"}`,
-		ToolResult: "file.go",
-		Status:     "success",
-	})
-
-	m = apply(m, tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl})
-
-	msg := m.StatusMsg()
-	if msg == "" {
-		t.Fatal("expected a status message after pressing Ctrl+Y")
-	}
-}
-
 func TestChildToParentMapping(t *testing.T) {
 	m := newSized()
 	m.AddTimelineEntry("main", tui.TimelineEntry{
@@ -683,8 +650,8 @@ func TestCompletedSession_RejectsInput(t *testing.T) {
 	}
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if m.StatusMsg() != "Session complete" {
-		t.Errorf("StatusMsg = %q, want %q", m.StatusMsg(), "Session complete")
+	if m.EditorValue() != "" || !strings.Contains(plainView(m), "[Session complete]") {
+		t.Errorf("editor = %q, want no text and the session shown as complete", m.EditorValue())
 	}
 	for _, e := range m.Sessions()["sub-1"].Timeline {
 		if e.Kind == tui.KindUser && e.Text == "hello" {

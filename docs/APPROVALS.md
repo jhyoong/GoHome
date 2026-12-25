@@ -9,7 +9,7 @@
 
 ## The approval prompt
 
-Before every tool call, `gohome` checks the whitelist. If no rule covers the call, it pauses and shows an approval prompt. The title says what is asked, which subagent asks, and how many more prompts wait. An `edit` shows the diff and a `write` the new content, 8 lines at first; `v` shows all of it. Control characters show as text, with a warning. In a window that is too low for the command and the options, the prompt says so and takes no answer but `Esc` and `Ctrl+C`. There are five options:
+Before every tool call, `gohome` checks the whitelist. If no rule covers the call, it pauses and shows an approval prompt. The title says what is asked, which subagent asks, and how many more prompts wait. An `edit` shows the diff and a `write` the new content, 8 lines at first; `v` shows all of it. `edit` works only on regular files up to 10 MB; for any other file the prompt says `cannot read the file`, and the edit fails. Control characters show as text, with a warning. In a window that is too low for the command and the options, the prompt says so and takes no answer but `Esc` and `Ctrl+C`. There are five options:
 
 - **1 Allow once** — permit this call only.
 - **2 Allow always** — write an auto-approve rule to `./.gohome/whitelist.json`. The prompt always shows the whole rule.
