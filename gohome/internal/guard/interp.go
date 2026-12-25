@@ -94,6 +94,9 @@ func ValidatePattern(pat string) (warning string, err error) {
 		if err != nil {
 			return "", err
 		}
+		if complete && endsAtTextEnd(br) {
+			w = exactRuleWarning(words)
+		}
 		if warning == "" {
 			warning = w
 		}
@@ -281,6 +284,19 @@ func commandKind(name, base string) (kind, matched string) {
 
 func runsCodeWarning(name string) string {
 	return "this rule lets " + name + " run code from its arguments"
+}
+
+func exactRuleWarning(words []string) string {
+	for _, i := range commandStarts(words) {
+		if _, cmd := commandKind(normWord(words[i])); cmd == "xargs" {
+			return runsCodeWarning(cmd)
+		}
+	}
+	return ""
+}
+
+func endsAtTextEnd(re *syntax.Regexp) bool {
+	return re.Op == syntax.OpConcat && re.Sub[len(re.Sub)-1].Op == syntax.OpEndText
 }
 
 func sortedKeys(m map[string]struct{}) []string {
