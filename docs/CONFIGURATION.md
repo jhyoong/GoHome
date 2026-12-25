@@ -339,6 +339,7 @@ The wizard runs at first start (no model configured) and from the "Run setup wiz
 How it saves:
 - Every other setting keeps its current value, or its default.
 - When a step has a valid value in your global settings file, the first list item is `Keep current: <value>`. A literal API key is shown as `****` plus its last 4 characters.
+- A literal API key shows as dots while you type or paste it, as in the settings editor. Spaces, line breaks and invisible characters in a pasted key are dropped.
 - The wizard writes only the global file. It sets its own keys and keeps every other key.
 - It does not save a file that would fail to load together with your project file.
 

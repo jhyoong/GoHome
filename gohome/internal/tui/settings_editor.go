@@ -8,7 +8,6 @@ import (
 	"slices"
 	"sort"
 	"strconv"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -142,13 +141,14 @@ func NewSettingsEditor(files ConfigFiles, opts SettingsEditorOptions) *SettingsE
 func (e *SettingsEditor) SetMaxH(h int) { e.maxH = h }
 
 func (e *SettingsEditor) HandlePaste(text string) {
-	text = strings.TrimSpace(strings.NewReplacer("\r", "", "\n", "").Replace(text))
-	if e.naming != nil {
-		e.naming.buf += text
+	switch {
+	case e.naming != nil:
+		e.naming.paste(text)
 		e.naming.err = ""
-		return
+	case e.edit != nil && e.edit.typed():
+		e.edit.paste(text)
+		e.recheck()
 	}
-	e.addEditText(text)
 }
 
 func (e *SettingsEditor) HandleInput(msg tea.KeyPressMsg) tea.Cmd {

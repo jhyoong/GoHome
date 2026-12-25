@@ -344,7 +344,7 @@ func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
 	if msg.Content == "" {
 		return m.startClipboardPaste()
 	}
-	m.editor.HandlePaste(msg.Content)
+	m.editor.InsertText(msg.Content)
 	return m.updateFileSearch()
 }
 
@@ -428,6 +428,6 @@ func (m *Model) handleExternalEditorResult(msg ExternalEditorMsg) {
 	if msg.Err != nil {
 		m.statusMsg = fmt.Sprintf("editor: %v", msg.Err)
 	} else {
-		m.editor.SetValue(strings.ReplaceAll(msg.Content, "\r", ""))
+		m.editor.SetValue(msg.Content)
 	}
 }

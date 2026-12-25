@@ -6,17 +6,17 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
 var requiredModelFields = []string{"wire", "baseURL", "modelName", "contextWindow"}
 
 type nameEdit struct {
+	lineInput
 	old string
-	buf string
 	err string
 }
 
@@ -91,7 +91,7 @@ func (e *SettingsEditor) handleModel(msg tea.KeyPressMsg) {
 		e.unset()
 	case "n":
 		if e.ownsModel() {
-			e.naming = &nameEdit{old: e.model, buf: e.model}
+			e.naming = &nameEdit{old: e.model, lineInput: lineInput{buf: e.model}}
 		}
 	case "x":
 		e.confirm = e.ownsModel()
@@ -117,10 +117,7 @@ func (e *SettingsEditor) handleName(msg tea.KeyPressMsg) {
 	case "esc":
 		e.naming = nil
 	case "backspace":
-		if ne.buf != "" {
-			_, size := utf8.DecodeLastRuneInString(ne.buf)
-			ne.buf = ne.buf[:len(ne.buf)-size]
-		}
+		ne.backspace()
 		ne.err = ""
 	case "enter":
 		name := strings.TrimSpace(ne.buf)
@@ -137,7 +134,7 @@ func (e *SettingsEditor) handleName(msg tea.KeyPressMsg) {
 		e.openModel(name)
 	default:
 		if t := typedText(msg); t != "" {
-			ne.buf += t
+			ne.add(t)
 			ne.err = ""
 		}
 	}
@@ -211,11 +208,11 @@ func incomplete(mc config.ModelConfig) bool {
 func (e *SettingsEditor) promptLines(width int) []string {
 	switch {
 	case e.naming != nil:
-		label := "Name for the new model config: "
+		label := " Name for the new model config: "
 		if e.naming.old != "" {
-			label = "New name for " + e.naming.old + ": "
+			label = " New name for " + e.naming.old + ": "
 		}
-		lines := []string{truncLine(" "+label+e.naming.buf+editorTabOn.Render(" "), width)}
+		lines := []string{truncLine(label+e.naming.view(max(width-ansi.StringWidth(label), 8)), width)}
 		if e.naming.err != "" {
 			lines = append(lines, editorErrText.Render(truncLine(" ✗ "+e.naming.err, width)))
 		}

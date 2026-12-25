@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -89,7 +88,7 @@ type ConfigWizard struct {
 	themeInlineCode string
 
 	selectList *SelectListComponent
-	textBuf    string
+	input      lineInput
 	textApply  func(string) error
 	fromList   bool
 	prompt     string
@@ -182,7 +181,7 @@ func (w *ConfigWizard) selectStep(prompt string, items []SelectItem, apply func(
 
 func (w *ConfigWizard) openInput(prompt string, apply func(string) error, fromList bool) {
 	w.selectList = nil
-	w.textBuf = ""
+	w.input = lineInput{secret: w.step == wizardStepKeyValue && w.keySource != "env"}
 	w.errMsg = ""
 	w.prompt = prompt
 	w.textApply = apply
@@ -251,7 +250,7 @@ func (w *ConfigWizard) textOnly(prompt string, set func(string) error) {
 
 func (w *ConfigWizard) buildStep() {
 	w.selectList = nil
-	w.textBuf = ""
+	w.input = lineInput{}
 	w.textApply = nil
 	w.fromList = false
 	w.errMsg = ""
@@ -591,7 +590,7 @@ func (w *ConfigWizard) Render(width int) []string {
 	if w.selectList != nil {
 		lines = append(lines, w.selectList.Render(width)...)
 	} else {
-		lines = append(lines, "> "+w.textBuf+"\x1b[7m \x1b[0m")
+		lines = append(lines, "> "+w.input.view(width-2))
 		lines = append(lines, "Enter to continue, Esc to go back")
 	}
 	return lines
@@ -604,7 +603,7 @@ func (w *ConfigWizard) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 
 	switch msg.String() {
 	case "enter":
-		val := strings.TrimSpace(w.textBuf)
+		val := strings.TrimSpace(w.input.buf)
 		if val == "" || w.textApply == nil {
 			return nil
 		}
@@ -620,12 +619,9 @@ func (w *ConfigWizard) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		w.back()
 	case "backspace":
-		if len(w.textBuf) > 0 {
-			_, size := utf8.DecodeLastRuneInString(w.textBuf)
-			w.textBuf = w.textBuf[:len(w.textBuf)-size]
-		}
+		w.input.backspace()
 	default:
-		w.addText(typedText(msg))
+		w.input.add(typedText(msg))
 	}
 	return nil
 }
@@ -635,11 +631,7 @@ func (w *ConfigWizard) HandlePaste(text string) {
 		w.selectList.HandlePaste(text)
 		return
 	}
-	w.addText(text)
-}
-
-func (w *ConfigWizard) addText(s string) {
-	w.textBuf += strings.ReplaceAll(s, "\x00", "")
+	w.input.paste(text)
 }
 
 func newWizardSelectList(items []SelectItem, onSelect func(SelectItem)) *SelectListComponent {

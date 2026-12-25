@@ -71,7 +71,7 @@ func TestConfigWizard_FullFlow(t *testing.T) {
 	if w.step != wizardStepContextWindow || w.errMsg == "" {
 		t.Fatalf("non-number context window: step = %s errMsg = %q, want to stay with an error", w.step, w.errMsg)
 	}
-	w.textBuf = ""
+	w.input.buf = ""
 	typeText(w, "200000")
 	if w.step != wizardStepMaxTokens {
 		t.Fatalf("after context window: step = %s, want %s", w.step, wizardStepMaxTokens)
@@ -200,8 +200,8 @@ func TestConfigWizard_NullBytesStripped(t *testing.T) {
 		t.Fatalf("expected step %s, got %s", wizardStepBaseURL, w.step)
 	}
 	w.HandlePaste("\x00\x00\x00http")
-	if w.textBuf != "http" {
-		t.Errorf("expected %q, got %q", "http", w.textBuf)
+	if w.input.buf != "http" {
+		t.Errorf("expected %q, got %q", "http", w.input.buf)
 	}
 }
 
@@ -473,8 +473,8 @@ func TestConfigWizard_BackspaceRemovesRune(t *testing.T) {
 	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
 	w.HandleInput(tuitest.Text("café"))
 	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyBackspace})
-	if w.textBuf != "caf" {
-		t.Errorf("textBuf = %q, want %q", w.textBuf, "caf")
+	if w.input.buf != "caf" {
+		t.Errorf("textBuf = %q, want %q", w.input.buf, "caf")
 	}
 }
 

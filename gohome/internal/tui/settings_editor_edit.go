@@ -5,7 +5,6 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -13,8 +12,8 @@ import (
 )
 
 type fieldEdit struct {
+	lineInput
 	field config.Field
-	buf   string
 	err   string
 }
 
@@ -59,8 +58,7 @@ func (e *SettingsEditor) handleEdit(msg tea.KeyPressMsg) {
 		}
 	case "backspace":
 		if ed.typed() && ed.buf != "" {
-			_, size := utf8.DecodeLastRuneInString(ed.buf)
-			ed.buf = ed.buf[:len(ed.buf)-size]
+			ed.backspace()
 			e.recheck()
 		}
 	default:
@@ -72,7 +70,7 @@ func (e *SettingsEditor) addEditText(s string) {
 	if e.edit == nil || !e.edit.typed() || s == "" {
 		return
 	}
-	e.edit.buf += strings.ReplaceAll(s, "\x00", "")
+	e.edit.add(s)
 	e.recheck()
 }
 
@@ -104,7 +102,7 @@ func (e *SettingsEditor) startEdit() {
 		config.SetValue(e.objs[e.tab], f.Path, v)
 		return
 	}
-	e.edit = &fieldEdit{field: f, buf: e.startText(f)}
+	e.edit = &fieldEdit{field: f, lineInput: lineInput{buf: e.startText(f), secret: f.Kind == config.FieldSecret}}
 	if e.edit.buf != "" {
 		e.recheck()
 	}

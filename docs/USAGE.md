@@ -66,6 +66,17 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `Ctrl+Y` | Copy selected timeline entry to clipboard (when cursor is active) |
 | `Ctrl+V` / `Alt+V` | Paste an image or copied files from the clipboard as a path. Windows Terminal uses Ctrl+V itself, so use Alt+V there |
 
+### Text in the editor
+
+The editor sends the text that it shows. This holds for typed and pasted text, `Ctrl+G`, `Ctrl+P` and messages that come back to the editor:
+
+- Control characters, bytes that are not valid text, and characters that change the text direction show as text, such as `\x1b` or `\u202e`, and are sent like that.
+- Invisible characters, such as a zero-width space, show as text too. Joiners and variation selectors stay as they are after a character that is not ASCII, and in key emoji such as `1` in a box, so emoji and scripts that need them work.
+- Every kind of line end becomes a line break. A tab becomes four spaces.
+- Blank lines before and after a message are not sent. The indentation of its first line is.
+
+A field with one line, such as a list filter or a value in `/config` and the setup wizard, takes a paste as one line: line breaks and tabs become a space.
+
 ### Timeline cursor
 
 When the input editor is empty, `Up` and `Down` arrow keys move a `>` cursor through the conversation timeline. The cursor highlights the selected entry. Press `Enter` on a tool or thinking entry to expand or collapse its details. Thinking blocks are expanded by default, so reasoning content is visible as it streams in. In the view of a finished subagent the editor is hidden, so these keys work there also when you have a draft. The draft stays in the editor, and that view takes no typed or pasted text. To type a slash command, go back to the main view first (`Left` or `Ctrl+Left`).
