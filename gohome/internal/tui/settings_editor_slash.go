@@ -48,7 +48,6 @@ func (m *Model) openConfigWizard(files ConfigFiles) {
 func (m *Model) configEdited(msg ConfigEditMsg) {
 	if msg.Err != nil {
 		m.statusMsg = "editor: " + msg.Err.Error()
-		return
 	}
 	m.reloadSettings("", false, true)
 	if m.slashCB.OpenConfig == nil {

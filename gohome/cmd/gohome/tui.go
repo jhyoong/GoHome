@@ -262,13 +262,8 @@ func runTUI(a *app, yolo, auto bool) int {
 }
 
 func configFiles(a *app) tui.ConfigFiles {
-	f := tui.ConfigFiles{
-		GlobalPath:     a.globalPath,
-		ProjectPath:    config.DefaultProjectPath(a.cwd),
-		ProjectSkipped: a.projectErr,
-	}
-	f.Global, f.GlobalErr = config.ReadObject(f.GlobalPath)
-	f.Project, f.ProjectErr = config.ReadObject(f.ProjectPath)
+	f := tui.ReadConfigFiles(a.globalPath, config.DefaultProjectPath(a.cwd))
+	f.ProjectSkipped = a.projectErr
 	return f
 }
 

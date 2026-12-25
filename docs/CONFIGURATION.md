@@ -321,6 +321,7 @@ Auto-compaction automatically summarizes your conversation history when the cont
 - A row marked `⟳` applies after a restart: the shell limits, `autoCompact*`, `webSearch`, `autoMode`, `systemPrompt` and `skills`. Everything else applies as soon as you save. This includes the model config that `autoMode.model` names, for example a new API key. If gohome cannot use the new config, auto mode has no classifier, and its calls go to the approval prompt.
 - Lists and long text (`headers`, `skills.disabled`, `systemPrompt`, `autoCompactPrompt`) are edited in your editor. Press Ctrl+E, or Enter on the row. Ctrl+E on any other row opens the whole file.
 - Ctrl+S saves, or Esc when there are unsaved edits. Both files are checked together first, and the global file alone too, since it is also used in other folders. Nothing is written if they would not load.
+- If another program changed, deleted or created one of the files while the editor was open, nothing is saved and the dialog says so. Press `r` to read the files again. Your unsaved edits stay, and the list shows what a save would change now.
 
 ## Setup wizard
 

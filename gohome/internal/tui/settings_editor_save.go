@@ -30,6 +30,7 @@ func (e *SettingsEditor) openSave() {
 	e.screen = screenSave
 	e.saveButton = saveButtonSave
 	e.saveErr = ""
+	e.stale = false
 }
 
 func (e *SettingsEditor) handleSave(msg tea.KeyPressMsg) tea.Cmd {
@@ -38,6 +39,10 @@ func (e *SettingsEditor) handleSave(msg tea.KeyPressMsg) tea.Cmd {
 		e.saveButton = max(e.saveButton-1, 0)
 	case "right":
 		e.saveButton = min(e.saveButton+1, len(saveButtons)-1)
+	case "r":
+		if e.stale {
+			e.reload()
+		}
 	case "esc":
 		e.screen = screenMain
 	case "enter":
@@ -56,7 +61,11 @@ func (e *SettingsEditor) handleSave(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 func (e *SettingsEditor) save() tea.Cmd {
-	var err error
+	err := e.checkDisk()
+	if e.stale = err != nil; e.stale {
+		e.saveErr = err.Error()
+		return nil
+	}
 	if e.skipped != nil && !e.dirty(tabProject) {
 		_, err = config.CheckGlobal(e.pending(tabGlobal))
 	} else {
@@ -82,6 +91,7 @@ func (e *SettingsEditor) save() tea.Cmd {
 		wrote = true
 		e.wrote[tab] = true
 		e.orig[tab] = config.CloneObject(e.pending(tab))
+		e.data[tab], _ = config.MarshalNoEscape(e.pending(tab))
 		e.removed[tab] = nil
 	}
 	e.screen = screenMain

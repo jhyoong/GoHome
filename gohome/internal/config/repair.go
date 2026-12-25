@@ -14,14 +14,29 @@ import (
 )
 
 func ReadObject(path string) (map[string]json.RawMessage, error) {
-	obj := map[string]json.RawMessage{}
+	_, obj, err := ReadRawObject(path)
+	return obj, err
+}
+
+func ReadRaw(path string) ([]byte, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return obj, nil
+		return nil, nil
 	}
+	return data, err
+}
+
+func ReadRawObject(path string) ([]byte, map[string]json.RawMessage, error) {
+	data, err := ReadRaw(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	obj, err := parseObject(path, data)
+	return data, obj, err
+}
+
+func parseObject(path string, data []byte) (map[string]json.RawMessage, error) {
+	obj := map[string]json.RawMessage{}
 	if len(bytes.TrimSpace(data)) == 0 {
 		return obj, nil
 	}

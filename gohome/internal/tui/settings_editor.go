@@ -16,6 +16,7 @@ import (
 type ConfigFiles struct {
 	GlobalPath, ProjectPath string
 	Global, Project         map[string]json.RawMessage
+	GlobalData, ProjectData []byte
 	GlobalErr, ProjectErr   error
 	ProjectSkipped          error
 }
@@ -87,6 +88,7 @@ type SettingsEditor struct {
 	tab  int
 	objs [2]map[string]json.RawMessage
 	orig [2]map[string]json.RawMessage
+	data [2][]byte
 
 	cursor int
 	scroll int
@@ -104,6 +106,7 @@ type SettingsEditor struct {
 
 	saveButton int
 	saveErr    string
+	stale      bool
 	wrote      [2]bool
 	askDiscard string
 }
@@ -116,6 +119,7 @@ func NewSettingsEditor(files ConfigFiles, opts SettingsEditorOptions) *SettingsE
 		opts:    opts,
 		paths:   [2]string{files.GlobalPath, files.ProjectPath},
 		errs:    [2]error{files.GlobalErr, files.ProjectErr},
+		data:    [2][]byte{files.GlobalData, files.ProjectData},
 		skipped: files.ProjectSkipped,
 		viewH:   10,
 	}
@@ -232,6 +236,10 @@ func (e *SettingsEditor) switchTab() {
 	id := e.current().id()
 	e.tab = 1 - e.tab
 	e.scroll = 0
+	e.selectRow(id)
+}
+
+func (e *SettingsEditor) selectRow(id string) {
 	e.cursor = e.firstRow()
 	for i, r := range e.rows() {
 		if r.kind != rowHeading && r.id() == id {

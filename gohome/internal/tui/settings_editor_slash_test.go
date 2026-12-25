@@ -168,8 +168,8 @@ func TestConfigEditReturnReopens(t *testing.T) {
 	}
 
 	m.Update(ConfigEditMsg{Err: errors.New("no editor")})
-	if reloads != 1 || !strings.Contains(m.statusMsg, "no editor") {
-		t.Errorf("reloads %d, status %q", reloads, m.statusMsg)
+	if opens != 3 || reloads != 2 || !strings.Contains(m.statusMsg, "no editor") {
+		t.Errorf("opens %d, reloads %d, status %q", opens, reloads, m.statusMsg)
 	}
 }
 
@@ -232,6 +232,7 @@ func TestConfigSavePartialReloads(t *testing.T) {
 		t.Fatal(err)
 	}
 	files.ProjectPath = filepath.Join(blocker, "settings.json")
+	files.ProjectErr = errors.New("not a folder")
 	m.SetSlashCallbacks(SlashCallbacks{
 		OpenConfig:     func() (ConfigFiles, error) { return files, nil },
 		ReloadSettings: func() (Reloaded, error) { return Reloaded{Changed: true}, nil },
@@ -253,9 +254,12 @@ func TestConfigSavePartialReloads(t *testing.T) {
 func TestConfigSaveSkippedProjectNotice(t *testing.T) {
 	m := sizedModel(80, 24)
 	files := slashConfigFiles(t)
-	files.ProjectSkipped = errors.New("bad project file")
 	m.SetSlashCallbacks(SlashCallbacks{
-		OpenConfig:     func() (ConfigFiles, error) { return files, nil },
+		OpenConfig: func() (ConfigFiles, error) {
+			now := ReadConfigFiles(files.GlobalPath, files.ProjectPath)
+			now.ProjectSkipped = errors.New("bad project file")
+			return now, nil
+		},
 		ReloadSettings: func() (Reloaded, error) { return Reloaded{Changed: true}, nil },
 	})
 	m.handleSlashCommand("/config")

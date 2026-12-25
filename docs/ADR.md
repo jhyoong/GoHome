@@ -811,6 +811,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - **External fields:** lists, maps and long text (`headers`, `skills.disabled`, `systemPrompt`, `autoCompactPrompt`) show a one-line summary and are edited in `$EDITOR` with Ctrl+E (or Enter on the row). Ctrl+E on a plain row opens the whole file.
 - **Model configs:** add, rename and delete in the editor. Rename updates `defaultModel` and `autoMode.model` in the same file. A delete is refused on save while either still names the model. Changing `wire` removes the keys the new wire does not use, and the save dialog lists them.
 - **Save:** Ctrl+S, or Esc with unsaved edits, opens a dialog that lists each change per file, then what applies now and what needs a restart. Before any write, both objects are checked together (`config.CheckObjects`, the same check as the wizard, plus the `defaultModel` check). The global object is also checked alone (`config.CheckGlobal`, as startup's `globalBroken` does), since the global file loads in every folder; the error names the file at fault. A project file skipped at startup with no edits is left out of the check. If the check fails, nothing is written.
+- **Changed on disk (added 2026-12-25):** before a save, both files are read again and compared byte by byte with what the editor read. If one was changed, deleted or created, nothing is written. The dialog says which file, and `r` reads both again and puts the unsaved edits on top. When both sides changed the same key, the edit in the editor wins, and the dialog shows the value on disk as the old one. A file that became invalid JSON is not taken over: the edits stay until it is fixed. The wizard reads the global file when it saves, so it has no such check.
 - **Write order:** global first, then project. If the project write fails after the global write, settings still reload and the notice says `Global settings saved; project file not written: <err>.`
 - **Reload:** after a save, `ReloadSettings` (`cmd/gohome.reloadSettings`) loads the settings again. It swaps what `/model` and the TUI read.
 - **Client:** it rebuilds the active client when that model's config or the global retry changed. If the rebuild fails, the old client stays and the notice says so. If the active model was deleted, the client stays and the notice says to pick another with `/model`.
@@ -819,7 +820,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - **Restart-only fields:** they are compared with the settings from startup, so a restart-only change never looks applied.
 - **Notice:** one line: `Settings saved and applied.` or `Settings saved. After restart: <fields>.` A save that writes a project file skipped at startup says `Project file changes apply after restart (it was skipped at startup).` A reload after a Ctrl+E hand edit that fails says `Settings not reloaded: <err>`.
 - **Wizard and Ctrl+E:** the "Run setup wizard" row and Ctrl+E ask `Discard unsaved changes and …? y/n` when there are unsaved edits.
-- **After the wizard or the editor:** both files are read again and the settings reload.
+- **After the wizard or the editor:** both files are read again and the settings reload, also when `$EDITOR` ends with an error, because it may have saved before that.
 - **Low windows (added 2026-12-25):** the editor and the setup wizard get their height on every frame, from the room that is left. The editor gives up the notes at the bottom first, then keys, the lines at the top and the rules, so the selected row or button is always in view. The wizard shortens the summary first, then the banner of a repair, and `…` marks each cut. Save, Cancel and the error of a step stay.
 - **Broken files:** a broken file shows its error on its tab, and only Ctrl+E works there. A project file skipped at startup shows a banner. It stays skipped until restart.
 - **Global tab:** ←→ on `defaultModel` and `autoMode.model` cycle only the global file's models, and `required` and `incomplete` count only the global file. Project cycles and counts both files.
@@ -838,7 +839,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Most changes apply at once. A restart-only change is marked `⟳` in the editor and named in the notice after save.
 - Each new setting needs one row in the field table.
-- Files are not watched. An outside edit is picked up when the editor is opened or Ctrl+E returns.
+- Files are not watched. An outside edit is picked up when the editor is opened, when Ctrl+E returns, or with `r` when a save finds it.
 - The setup wizard stays for first run and for repair (ADR-020).
 
 ---

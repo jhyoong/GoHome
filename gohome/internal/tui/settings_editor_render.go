@@ -286,6 +286,9 @@ func (e *SettingsEditor) footerPairs() [][2]string {
 	case e.askDiscard == askWizard:
 		return [][2]string{{"y", "discard and run wizard"}, {"n", "cancel"}}
 	case e.screen == screenSave:
+		if e.stale {
+			return [][2]string{{"r", "reload"}, {"←→", "choose"}, {"Enter", "confirm"}, {"Esc", "keep editing"}}
+		}
 		return [][2]string{{"←→", "choose"}, {"Enter", "confirm"}, {"Esc", "keep editing"}}
 	}
 	if e.objs[e.tab] == nil {
