@@ -241,7 +241,7 @@ Every event has `kind` and `sessionID`. Durations are in nanoseconds. Empty fiel
 | `token_delta` | `textDelta` |
 | `thinking_delta` | `thinkingDelta` |
 | `tool_call_done`, `tool_started` | `toolCallID`, `toolName`, `inputJSON` |
-| `tool_result` | `toolCallID`, `result` {`toolUseID`, `content`, `isError`, `duration`, `skip`}. `skip` says why gohome skipped the call: `steered`, `cancelled`, `denied` (you denied it) or `after_denied` (you denied an earlier call of the reply). Other results have no `skip`, also those for bad arguments |
+| `tool_result` | `toolCallID`, `result` {`toolUseID`, `content`, `isError`, `duration`, `skip`}. `skip` says why gohome skipped the call: `steered`, `cancelled`, `denied` (you answered its approval with `deny_stop`) or `after_denied` (an earlier approval or question of the reply got `deny_stop`). Other results have no `skip`, also those for bad arguments and for calls refused with `deny` or `deny_steer` |
 | `tool_refused` | `toolCallID`, `toolName`, `summary`, `errMessage` |
 | `turn_done` | `stopReason`, `turnStats` {`inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `elapsed`}. `stopReason` is the value of the model server as it is, or `cancelled` from gohome (then without `turnStats`) |
 | `usage_updated` | `usage` {`inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`} |
