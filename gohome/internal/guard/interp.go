@@ -17,13 +17,11 @@ func wordSet(words string) map[string]struct{} {
 	return m
 }
 
-var interpreters = wordSet("bash sh zsh dash ksh fish pwsh powershell cmd python python3 node deno bun perl ruby php lua awk gawk mawk osascript rscript julia tclsh wish env xargs nice nohup timeout exec eval command busybox")
+var interpreters = wordSet("bash sh zsh dash ksh fish pwsh powershell cmd python python3 node deno bun perl ruby php lua awk gawk mawk osascript rscript julia tclsh wish")
 
 var destructive = wordSet("rm rmdir mv dd chmod chown kill pkill killall shred truncate mkfs")
 
 var codeFlags = []string{"-c", "-e", "-E", "-r", "-p", "--eval", "--command", "-Command", "-command", "-EncodedCommand", "-encodedcommand"}
-
-var wrappers = wordSet("env xargs nice nohup timeout exec eval command busybox time stdbuf ionice setsid chrt taskset doas sudo")
 
 func stripQuotes(s string) string {
 	return strings.NewReplacer("'", "", `"`, "", `\`, "").Replace(s)
@@ -51,7 +49,7 @@ func ValidatePattern(pat string) (warning string, err error) {
 	refuse := func(name string) (string, error) {
 		return "", fmt.Errorf("%q would let %s run any code", pat, name)
 	}
-	for _, name := range sortedKeys(interpreters) {
+	for _, name := range slices.Concat(sortedKeys(interpreters), sortedKeys(wrappers)) {
 		for _, w := range variants(name) {
 			if matchesWholeWord(re, w) {
 				return refuse(name)
@@ -113,8 +111,6 @@ func (lw literalWords) isComplete(i int) bool {
 	return i < len(lw.words)-1 || (i == len(lw.words)-1 && lw.lastComplete)
 }
 
-var numberOrDuration = regexp.MustCompile(`^[+]?[0-9]+(\.[0-9]+)?[smhd]?$`)
-
 var assignmentWord = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=`)
 
 func isAssignment(w string) bool {
@@ -122,7 +118,7 @@ func isAssignment(w string) bool {
 }
 
 func isWrapperArg(w string) bool {
-	return strings.HasPrefix(w, "-") || strings.Contains(w, "=") || numberOrDuration.MatchString(w)
+	return strings.HasPrefix(w, "-") || strings.Contains(w, "=") || numericWrapperArgRe.MatchString(w)
 }
 
 var envBoolFlags = wordSet("-i -0 --ignore-environment --null")
@@ -338,6 +334,9 @@ func commandStarts(words []string) []int {
 }
 
 func unsafeAt(words []string, i int) bool {
+	if _, ok := keywords[words[i]]; ok {
+		return true
+	}
 	name, _ := normWord(words[i])
 	switch name {
 	case "find":
