@@ -103,12 +103,6 @@ func (c *ChatComponent) ScrollInfo(maxWidth int) (currentLine, totalLines int) {
 		return totalLines, totalLines
 	}
 
-	if c.cursor >= 0 && c.cursor < len(*c.timeline) {
-		l := c.layout(maxWidth)
-		pos := l.starts[c.cursor] + l.counts[c.cursor]
-		return pos, totalLines
-	}
-
 	scrollTop := c.scrollTop
 	if c.autoScroll {
 		scrollTop = totalLines - c.maxHeight
