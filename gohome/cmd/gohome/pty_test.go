@@ -979,6 +979,24 @@ func TestPTY(t *testing.T) {
 		}
 	})
 
+	t.Run("TUI: no terminal", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		cmd := w.command()
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		timer := time.AfterFunc(ptyWait, func() { _ = cmd.Process.Kill() })
+		defer timer.Stop()
+		var exit *exec.ExitError
+		if err := cmd.Run(); !errors.As(err, &exit) || exit.ExitCode() != exitError {
+			t.Errorf("process ended with %v, want exit code %d", err, exitError)
+		}
+		if !strings.HasPrefix(stderr.String(), "gohome: ") {
+			t.Errorf("stderr = %q; want the error", &stderr)
+		}
+	})
+
 	t.Run("viewer: the run is killed", func(t *testing.T) {
 		t.Parallel()
 		w := newPTYWorld(t)

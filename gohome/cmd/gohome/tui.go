@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -217,6 +218,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	if runErr != nil {
 		slog.Error("tui error", "err", runErr)
 	}
+	signalled := ctx.Err() != nil || sigs.hungUp()
 
 	if _, detached := fe.Background(); !detached && ctx.Err() == nil && (sigs.hungUp() || terminalLost(runErr)) {
 		if queued, active := m.Handover(); active {
@@ -238,6 +240,11 @@ func runTUI(a *app, yolo, auto bool) int {
 	a.finish(reason, os.Stderr)
 
 	slog.Info("gohome exiting")
+	if _, detached := fe.Background(); runErr != nil && !detached && !signalled &&
+		!terminalLost(runErr) && !errors.Is(runErr, tea.ErrInterrupted) {
+		fmt.Fprintf(os.Stderr, "gohome: %v\n", runErr)
+		return exitError
+	}
 	if a.repair != nil && !repairSaved {
 		fmt.Fprintf(os.Stderr, "gohome: config error: %v\n", a.repair.LoadErr)
 		fmt.Fprintf(os.Stderr, "gohome: backup kept at %s\n", a.repair.BackupPath)
