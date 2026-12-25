@@ -23,7 +23,12 @@ type notStreamError struct{ body string }
 func (e *notStreamError) Error() string { return "the reply is not an event stream" }
 
 func isSSEField(line []byte) bool {
-	return bytes.HasPrefix(line, []byte("event:")) || bytes.HasPrefix(line, []byte("data:")) || bytes.HasPrefix(line, []byte(":"))
+	name, _, found := bytes.Cut(line, []byte(":"))
+	switch string(name) {
+	case "", "event", "data", "id", "retry":
+		return found
+	}
+	return false
 }
 
 func splitSSELines(data []byte, atEOF bool) (int, []byte, error) {
@@ -64,7 +69,7 @@ func SSEFrames(r io.Reader) iter.Seq[SSEFrame] {
 
 		scanner.Split(func(data []byte, atEOF bool) (int, []byte, error) {
 			n, line, err := splitSSELines(data, atEOF)
-			if n == 0 && err == nil && !isStream && len(data) >= maxNotStreamText && !isSSEField(data) {
+			if n == 0 && err == nil && !isStream && len(bytes.TrimSpace(data)) >= maxNotStreamText && !isSSEField(data) {
 				return len(data), data, nil
 			}
 			return n, line, err
@@ -89,9 +94,8 @@ func SSEFrames(r io.Reader) iter.Seq[SSEFrame] {
 				}
 				continue
 			}
-			if strings.HasPrefix(line, ":") && (isStream || other.Len() == 0) {
+			if other.Len() == 0 && isSSEField(scanner.Bytes()) {
 				isStream = true
-				continue
 			}
 			if v, ok := strings.CutPrefix(line, "event:"); ok {
 				isStream = true
@@ -99,8 +103,8 @@ func SSEFrames(r io.Reader) iter.Seq[SSEFrame] {
 			} else if v, ok := strings.CutPrefix(line, "data:"); ok {
 				isStream = true
 				dataParts = append(dataParts, strings.TrimPrefix(v, " "))
-			} else if !isStream {
-				other.WriteString(line + "\n")
+			} else if text := strings.TrimSpace(line); !isStream && text != "" {
+				other.WriteString(text + "\n")
 				if other.Len() >= maxNotStreamText {
 					yield(SSEFrame{Err: &notStreamError{body: other.String()}})
 					return

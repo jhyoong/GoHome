@@ -395,6 +395,7 @@ func TestWire_ReplyThatIsNotAStream(t *testing.T) {
 		{"no content type", "", "busy", `the reply is not an event stream (content type ""): busy`},
 		{"cut at a rune", "text/plain", strings.Repeat("a", 199) + "é and more", `the reply is not an event stream (content type "text/plain"): ` + strings.Repeat("a", 199)},
 		{"login page with css", "text/html", "<html><style>\n:root {\n  color: red\n}\n</style></html>\n", `the reply is not an event stream (content type "text/html"): <html><style> :root { color: red } </style></html>`},
+		{"text after white space", "text/plain", strings.Repeat(" ", 5000) + "\n" + strings.Repeat(" ", 5000) + "busy", `the reply is not an event stream (content type "text/plain"): busy`},
 		{"control characters", "text/plain", "a\x1b[2Jb\x1b]0;title\x07c\u202ed\u009be\xfff", `the reply is not an event stream (content type "text/plain"): a[2Jb]0;titlecdef`},
 	}
 	for _, w := range wires {
@@ -441,6 +442,8 @@ func TestWire_StreamThatEndsEarlyIsRetried(t *testing.T) {
 		for name, body := range map[string]string{
 			"empty":           "",
 			"only comments":   ": keep-alive\n\n: keep-alive\n\n",
+			"id and retry":    "retry: 3000\nid: 1\n\n: keep-alive\n\n",
+			"only spaces":     strings.Repeat(" ", 5000) + "\n",
 			"a frame":         "event: ping\ndata: {}\n\n",
 			"half a frame":    "data: {\"ch",
 			"text then frame": "warming up\n\nevent: ping\ndata: {}\n\n",
@@ -558,5 +561,32 @@ func TestWire_RequestsForAnOddEnding(t *testing.T) {
 				t.Errorf("last event = %+v, want the error %q", last, tc.err)
 			}
 		})
+	}
+}
+
+func TestWire_StreamAfterFiller(t *testing.T) {
+	pings := strings.Repeat(": ping\n", 600)
+	for name, filler := range map[string]string{
+		"retry then comments":    "retry: 3000\n" + pings,
+		"id then comments":       "id: 1\n\n" + pings,
+		"comments then retry":    pings + "retry: 3000\n\n",
+		"spaces":                 strings.Repeat(" ", 4096) + "\n",
+		"spaces and tabs":        strings.Repeat(" \t", 50<<10) + "\r\n",
+		"many lines of spaces":   strings.Repeat("    \n", 2000),
+		"spaces then comments":   strings.Repeat(" ", 4096) + "\n" + pings,
+		"spaces after a comment": ": hi\n" + strings.Repeat(" ", 5000) + "\n",
+	} {
+		for _, w := range wires {
+			t.Run(w.name+"/"+name, func(t *testing.T) {
+				var count int32
+				last := lastEvent(t, w.wire, replyServer(t, "text/event-stream", filler+w.okStream, &count).URL)
+				if last.Kind != common.EventTurnDone {
+					t.Errorf("last event = %+v, want EventTurnDone", last)
+				}
+				if n := atomic.LoadInt32(&count); n != 1 {
+					t.Errorf("requests = %d, want 1", n)
+				}
+			})
+		}
 	}
 }
