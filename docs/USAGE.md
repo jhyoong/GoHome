@@ -109,7 +109,7 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 | `/yolo` | Toggles yolo mode (skip all approval prompts). Turning it on turns auto off |
 | `/auto` | Toggles auto mode (an LLM classifier approves safe tool calls). Turning it on turns yolo off |
 | `/tokens` | Opens token usage detail overlay |
-| `/systemprompt` | Shows the system prompt sent to the model, with each section marked default, custom or removed |
+| `/systemprompt` | Shows the system prompt sent to the model, with each section marked default, custom or removed. Control and invisible characters show as codes such as `\x1b` |
 | `/skills` | Lists the skills found, where each came from, whether it is listed, left out or disabled, and the scan warnings. See [Skills](#skills) |
 | `/<skill-name> [text]` | Loads that skill into the message. See [Skills](#skills) |
 | `/compact` | Summarize older messages now (only when no run is active) |

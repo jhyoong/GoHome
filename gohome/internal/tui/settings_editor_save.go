@@ -250,7 +250,7 @@ func (e *SettingsEditor) renderSave(width int) ([]string, int) {
 	}
 	if e.saveErr != "" {
 		lines = append(lines, "")
-		for _, l := range WrapText("✗ "+e.saveErr, max(width-4, 10)) {
+		for _, l := range WrapText("✗ "+showLine(e.saveErr), max(width-4, 10)) {
 			lines = append(lines, editorErrText.Render("  "+l))
 		}
 	}
@@ -262,6 +262,6 @@ func (e *SettingsEditor) renderSave(width int) ([]string, int) {
 			buttons = append(buttons, "  "+b+"  ")
 		}
 	}
-	lines = append(lines, "", truncLine(strings.TrimRight("  "+strings.Join(buttons, " "), " "), width))
+	lines = append(lines, "", truncStyled(strings.TrimRight("  "+strings.Join(buttons, " "), " "), width))
 	return lines, len(lines) - 1
 }

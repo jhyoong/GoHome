@@ -91,7 +91,7 @@ func (e *SettingsEditor) handleModel(msg tea.KeyPressMsg) {
 		e.unset()
 	case "n":
 		if e.ownsModel() {
-			e.naming = &nameEdit{old: e.model, lineInput: lineInput{buf: e.model}}
+			e.naming = &nameEdit{old: e.model, lineInput: lineInput{buf: cleanInputLine("", e.model)}}
 		}
 	case "x":
 		e.confirm = e.ownsModel()
@@ -210,9 +210,9 @@ func (e *SettingsEditor) promptLines(width int) []string {
 	case e.naming != nil:
 		label := " Name for the new model config: "
 		if e.naming.old != "" {
-			label = " New name for " + e.naming.old + ": "
+			label = " New name for " + showLine(e.naming.old) + ": "
 		}
-		lines := []string{truncLine(label+e.naming.view(max(width-ansi.StringWidth(label), 8)), width)}
+		lines := []string{truncStyled(label+e.naming.view(max(width-ansi.StringWidth(label), 8)), width)}
 		if e.naming.err != "" {
 			lines = append(lines, editorErrText.Render(truncLine(" ✗ "+e.naming.err, width)))
 		}

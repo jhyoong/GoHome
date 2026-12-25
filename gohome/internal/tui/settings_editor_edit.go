@@ -103,6 +103,9 @@ func (e *SettingsEditor) startEdit() {
 		return
 	}
 	e.edit = &fieldEdit{field: f, lineInput: lineInput{buf: e.startText(f), secret: f.Kind == config.FieldSecret}}
+	if e.edit.typed() {
+		e.edit.buf = cleanInputLine("", e.edit.buf)
+	}
 	if e.edit.buf != "" {
 		e.recheck()
 	}

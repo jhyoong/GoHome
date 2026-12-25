@@ -271,8 +271,8 @@ func New(fe *Frontend, sessionID string) *Model {
 
 func (m *Model) SetActiveModel(cfgName, modelName string, contextWindow int) {
 	m.modelMissing = false
-	m.configName = cfgName
-	m.modelName = modelName
+	m.configName = showLine(cfgName)
+	m.modelName = showLine(modelName)
 	m.SetContextWindow(contextWindow)
 }
 
