@@ -1109,10 +1109,10 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - **A rule that leaves the command word open is refused.** A rule with no fixed first word, or one that ends in the middle of a word that could become an interpreter or wrapper (for example `^ba` or `^py`), is refused. So is a rule that names an interpreter or wrapper without pinning what it runs. The same applies after leading `NAME=value` words. Repeats and more than 2 single-character wildcards in a partly known script word count as open.
 - **A command is never matched when its form is unsafe.** A command with `$'`, `${`, an unbalanced quote, or an unquoted `{`, `[`, `*` or `?` never matches a rule and gets no suggested pattern, because bash expands these in ways that can hide flags. Shell operators (`;`, `&`, `|`, `<`, `>`, a backtick, `$(`, a newline) also never match.
 - A match must end at a word boundary, so `^git status` does not allow `git statusx`.
-- A command that is refused this way goes to the approval prompt. It is not denied.
+- A command that never matches is not denied. Like any command with no matching rule, it goes to the classifier in auto mode and then to the approval prompt (or to the policy of the run). Only the denylist denies without asking.
 
 ### Consequences
 
-- A rule such as `^cd x && go test` or `^go test *` cannot be written. This is why `cd X && cmd` still prompts (follow-up 4).
+- A rule such as `^cd x && go test` or `^go test *` is accepted when it is saved, but it never allows anything that matches its text: a command with `&&` or an unquoted `*` never matches any rule. The user is asked every time. This is why `cd X && cmd` still prompts (follow-up 4).
 - The checks read quotes with a scanner, not a shell parser. Follow-up 57 lists where it differs from PowerShell.
 - A change to what counts as open or unsafe changes what users approve without seeing. Update `docs/APPROVALS.md` with it.
