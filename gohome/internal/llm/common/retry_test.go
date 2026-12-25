@@ -176,6 +176,9 @@ func TestDoWithRetry_RetryAfter(t *testing.T) {
 		{"seconds", 429, "7", 250 * time.Millisecond, 7 * time.Second, 7 * time.Second},
 		{"http date", 503, time.Now().Add(20 * time.Second).UTC().Format(http.TimeFormat), 250 * time.Millisecond, 17 * time.Second, 20 * time.Second},
 		{"capped", 429, "3600", 0, MaxRetryAfter, MaxRetryAfter},
+		{"zero", 429, "0", 250 * time.Millisecond, 250 * time.Millisecond, 250 * time.Millisecond},
+		{"date in the past", 503, time.Now().Add(-time.Hour).UTC().Format(http.TimeFormat), 250 * time.Millisecond, 250 * time.Millisecond, 250 * time.Millisecond},
+		{"shorter than the policy delay", 429, "1", 3 * time.Second, 3 * time.Second, 3 * time.Second},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
