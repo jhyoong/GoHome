@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"slices"
 	"time"
@@ -110,7 +109,7 @@ func newApp(o appOptions) (*app, error) {
 	}
 
 	o.open.headless = o.headless
-	if err := a.open(o.open, os.Stderr); err != nil {
+	if err := a.open(o.open, errOut()); err != nil {
 		return nil, err
 	}
 	return a, nil

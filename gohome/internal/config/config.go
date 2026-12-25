@@ -353,7 +353,7 @@ func ResolveAPIKey(e ModelConfig) (string, error) {
 	if val := os.Getenv(e.APIKeyEnv); val != "" {
 		return val, nil
 	}
-	return "", fmt.Errorf("%w: %s (named by apiKeyEnv)", ErrAPIKeyEnvNotSet, e.APIKeyEnv)
+	return "", fmt.Errorf("%w: %q (named by apiKeyEnv)", ErrAPIKeyEnvNotSet, e.APIKeyEnv)
 }
 
 func DefaultGlobalPath(userHome string) string {
