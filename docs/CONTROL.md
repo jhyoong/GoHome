@@ -224,6 +224,8 @@ A failed model request gives an `error` event, and in the main session `run_end.
 
 A reply with no text and no tool call gives a `notice`, and the run ends as `done`. If it has no thinking either, the session keeps an assistant message `[Empty reply]`.
 
+A `notice` also says when the model stopped for another reason than a normal end: the output token limit, a full context window, a refusal, a content filter, or a reason that gohome does not know. The run goes on as it does for a normal end. A reply never gets both notices.
+
 A `compact` that fails also ends as `done`, with a `notice`. Only a `compacted` event means that it worked.
 
 When stdout ends without a `run_end` for an accepted message, that message was not completed and may not be in the session file.

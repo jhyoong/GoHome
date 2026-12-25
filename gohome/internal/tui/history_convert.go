@@ -62,7 +62,8 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 					})
 				}
 			}
-			if notice := common.TokenLimitNotice(msg.StopReason); notice != "" {
+			notice := common.StopNotice(msg.StopReason)
+			if notice != "" && msg.StopReason != "cancelled" && msg.StopReason != "error" {
 				entries = append(entries, TimelineEntry{Kind: KindNotice, Text: notice})
 			}
 

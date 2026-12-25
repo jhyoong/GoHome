@@ -223,7 +223,7 @@ done:
 			Usage: usage,
 		})
 	}
-	notice := common.TokenLimitNotice(stopReason)
+	notice := common.StopNotice(stopReason)
 	if notice == "" && a.lastReply == "" && len(toolCalls(sess.History)) == 0 {
 		notice = emptyReplyNotice
 	}
