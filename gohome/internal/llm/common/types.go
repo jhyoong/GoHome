@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 type Role string
@@ -45,6 +46,13 @@ type Message struct {
 	Content    []Block `json:"content"`
 	StopReason string  `json:"stopReason,omitempty"`
 }
+
+const (
+	EmptyReplyText   = "[Empty reply]"
+	EmptyMessageText = "[Empty message]"
+)
+
+func IsBlank(text string) bool { return strings.TrimSpace(text) == "" }
 
 func CutOff(stopReason string) (why string, cut bool) {
 	switch stopReason {

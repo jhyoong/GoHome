@@ -148,7 +148,7 @@ func TestBuildOpenAIBody(t *testing.T) {
 			want: `{"model":"gpt-4o","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"hello"}],"max_tokens":1024,` + tail,
 		},
 		{
-			name: "user blocks joined by newline and thinking-only assistant sends empty content",
+			name: "user blocks joined by newline and thinking-only assistant sends a placeholder",
 			req: common.Request{
 				Model: "m", MaxTokens: 10,
 				Messages: []common.Message{
@@ -156,7 +156,7 @@ func TestBuildOpenAIBody(t *testing.T) {
 					assistantMsg(common.Block{Kind: common.BlockThinking, Text: "hmm"}),
 				},
 			},
-			want: `{"model":"m","messages":[{"role":"user","content":"a\nb"},{"role":"assistant","content":""}],"max_tokens":10,` + tail,
+			want: `{"model":"m","messages":[{"role":"user","content":"a\nb"},{"role":"assistant","content":"[Empty reply]"}],"max_tokens":10,` + tail,
 		},
 		{
 			name: "max tokens field empty uses max_tokens",

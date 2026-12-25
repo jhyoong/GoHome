@@ -14,7 +14,7 @@ import (
 const imagesRejectedNotice = "The server rejected the request with images. Images in this session are now sent as text. Switch to a vision model to send images."
 
 const (
-	emptyReplyText   = "[Empty reply]"
+	emptyReplyText   = common.EmptyReplyText
 	emptyReplyNotice = "The model sent an empty reply."
 )
 
