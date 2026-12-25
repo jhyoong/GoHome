@@ -39,8 +39,7 @@ func (ap *approvalPrompt) ruleText() (text string, off bool) {
 	case ap.pattern == "":
 		return "no rule yet", false
 	}
-	text, _ = showControls(ap.pattern)
-	return strings.NewReplacer("\n", `\n`, "\t", `\t`).Replace(text), false
+	return showLine(ap.pattern), false
 }
 
 func allowColumn(width int) int { return min(width-denyColumn-optionGap, maxAllowColumn) }

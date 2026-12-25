@@ -665,7 +665,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ### Consequences
 
 - No change to text paste or to the image pipeline.
-- Changed 2026-12-25: the editor cleans all text in one place (`cleanInput`), also a pasted path. Control and invisible characters become text such as `\x1b`, so the text that is sent is the text on the screen. The direction marks LRM, RLM and ALM stay as they are: Hebrew and Arabic text needs them, and they cannot hide or reorder other text. An approval prompt still shows them as text. A path with such a character is not found and stays text.
+- Changed 2026-12-25: the editor cleans all text in one place (`cleanInput`), also a pasted path. Control and invisible characters become text such as `\x1b`, so the text that is sent is the text on the screen. The direction marks LRM, RLM and ALM stay as they are: Hebrew and Arabic text needs them. They can move a neutral character such as a bracket or a digit, but they cannot override the direction of letters. An approval prompt still shows them as text. A path with such a character is not found and stays text.
 - Over SSH the key shows a failure message.
 - The 5 second limit holds for the macOS and Linux commands and for opening the clipboard on Windows. On Windows, `GetClipboardData` can block while another app renders the data, and the limit cannot stop it. The read runs in a background command, so the UI does not freeze, and another press is ignored until the read returns.
 - Changed 2026-12-25: the `Ctrl+Y` copy also runs in a `tea.Cmd` with the same 5 second limit. When the limit passes, the status says so. While a copy runs, another press is ignored.

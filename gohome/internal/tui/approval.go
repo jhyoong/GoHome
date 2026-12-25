@@ -419,7 +419,7 @@ func passwordSection(ap *approvalPrompt, width int) panelSection {
 	return panelSection{lines: lines}
 }
 
-const controlCharWarning = "Warning: this call contains control characters"
+const controlCharWarning = "Warning: control or invisible characters"
 
 func (ap *approvalPrompt) alwaysOff() (label, reason string) {
 	switch {
