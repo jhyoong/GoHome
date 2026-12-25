@@ -430,8 +430,67 @@ func TestAllowsGitWriteAndRunFlags(t *testing.T) {
 		"git log -p":                                 true,
 		"git --no-pager log -p":                      true,
 		"git log --outp=x":                           false,
+		"git clone -c core.x=y a b":                  false,
+		"git clone -ccore.x=y a b":                   false,
+		"git clone -qc core.x=y a b":                 false,
+		"git clone --config core.x=y a b":            false,
+		"git clone --config=core.x=y a b":            false,
+		"git clone --conf core.x=y a b":              false,
+		"git -C sub clone -c core.x=y a":             false,
+		"git clone --depth 1 -b main a b":            true,
+		"git commit -c HEAD":                         true,
+		"git switch -c topic":                        true,
+		"git branch --contains HEAD":                 true,
+		"git diff --color --cached":                  true,
 		"git log --oneline --all -- a":               true,
 		"git show --pretty=format:%H --stat":         true,
+	} {
+		if got := wl.Allows("shell", shellInput(cmd)); got != want {
+			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
+		}
+	}
+}
+
+func TestAllowsGitFlagsBeforeSubcommand(t *testing.T) {
+	wl, err := Compile(WhitelistFile{Shell: []string{"^git"}}, WhitelistFile{}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for flag := range gitGlobalFlags {
+		if cmd := "git " + flag + " log"; !wl.Allows("shell", shellInput(cmd)) {
+			t.Errorf("Allows(%q) = false", cmd)
+		}
+		if cmd := "git " + flag + " -c a.b=c log"; wl.Allows("shell", shellInput(cmd)) {
+			t.Errorf("Allows(%q) = true", cmd)
+		}
+	}
+	for flag := range gitGlobalValueFlags {
+		for _, given := range []string{flag + " x", flag + "=x"} {
+			if flag == "-C" && strings.Contains(given, "=") {
+				continue
+			}
+			if cmd := "git " + given + " log"; !wl.Allows("shell", shellInput(cmd)) {
+				t.Errorf("Allows(%q) = false", cmd)
+			}
+			for _, bad := range []string{"format-patch -o d", "clone -c a.b=c u", "-p log", "-c a.b=c log"} {
+				if cmd := "git " + given + " " + bad; wl.Allows("shell", shellInput(cmd)) {
+					t.Errorf("Allows(%q) = true", cmd)
+				}
+			}
+		}
+	}
+	for cmd, want := range map[string]bool{
+		"git":                                 true,
+		"git --version":                       true,
+		"git --no-pager -C a --git-dir=b log": true,
+		"git --new-flag log":                  false,
+		"git --new-flag x format-patch -o d":  false,
+		"git --new-flag=x log":                false,
+		"git --no-pager=x log":                false,
+		"git -Cdir log":                       false,
+		"git -- log":                          false,
+		"git -Pp log":                         false,
+		"timeout 5 git --new-flag log":        false,
 	} {
 		if got := wl.Allows("shell", shellInput(cmd)); got != want {
 			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)

@@ -346,41 +346,45 @@ func unsafeAt(words []string, i int) bool {
 			}
 		}
 	case "git":
-		for k := i + 1; k < len(words); k++ {
-			f := words[k]
-			if !strings.HasPrefix(f, "-") {
-				for _, w := range words[k+1:] {
-					if gitUnsafeArg(f, w) {
-						return true
-					}
-				}
-				break
-			}
-			if f == "-p" || f == "--paginate" {
-				return true
-			}
-			if f == "-c" || f == "--config-env" || strings.HasPrefix(f, "--config-env=") ||
-				f == "--exec-path" || strings.HasPrefix(f, "--exec-path=") {
-				return true
-			}
-			switch f {
-			case "-C", "--git-dir", "--work-tree", "--namespace":
-				k++
-			}
-		}
+		return gitUnsafe(words[i+1:])
 	}
 	return false
 }
 
+func gitUnsafe(args []string) bool {
+	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
+		if _, ok := gitGlobalFlags[args[0]]; ok {
+			args = args[1:]
+			continue
+		}
+		flag, _, attached := strings.Cut(args[0], "=")
+		if _, ok := gitGlobalValueFlags[flag]; !ok {
+			return true
+		}
+		args = args[1:]
+		if !attached && len(args) > 0 {
+			args = args[1:]
+		}
+	}
+	if len(args) == 0 {
+		return false
+	}
+	return slices.ContainsFunc(args[1:], func(arg string) bool { return gitUnsafeArg(args[0], arg) })
+}
+
+var gitGlobalFlags = wordSet("--no-pager -P --bare --no-replace-objects --no-lazy-fetch --no-optional-locks --no-advice --literal-pathspecs --glob-pathspecs --noglob-pathspecs --icase-pathspecs --version -v --help -h --html-path --man-path --info-path")
+
+var gitGlobalValueFlags = wordSet("-C --git-dir --work-tree --namespace --attr-source")
+
 var gitUnsafeLong = []string{
 	"--output", "--output-directory", "--exec", "--upload-pack", "--receive-pack",
-	"--ext-diff", "--textconv", "--open-files-in-pager",
+	"--ext-diff", "--textconv", "--open-files-in-pager", "--config",
 }
 
 var gitUnsafeShort = map[string]string{
 	"format-patch": "o",
 	"archive":      "o",
-	"clone":        "u",
+	"clone":        "uc",
 	"rebase":       "x",
 	"grep":         "O",
 }
