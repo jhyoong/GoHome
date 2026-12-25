@@ -136,9 +136,8 @@ type Model struct {
 	focused       string
 	childToParent map[string]string
 
-	mainID   string
-	mainRuns int
-	run      runState
+	mainID string
+	run    runState
 
 	editor       *EditorComponent
 	chat         *ChatComponent

@@ -41,11 +41,10 @@ func trimBlankLines(s string) string {
 }
 
 func (m *Model) activateSelectedEntry() {
-	sv, ok := m.sessions[m.focused]
-	if !ok || m.cursor < 0 || m.cursor >= len(sv.Timeline) {
+	entry := m.selectedEntry()
+	if entry == nil {
 		return
 	}
-	entry := &sv.Timeline[m.cursor]
 	switch {
 	case entry.Kind == KindTool && entry.ToolName == "subagent":
 		if _, ok := m.sessions[entry.ChildSessionID]; ok && entry.ChildSessionID != "" {

@@ -289,15 +289,19 @@ func lastTextIn(history []common.Message) string {
 	return ""
 }
 
-func replyText(blocks []common.Block) string {
-	var text string
+func joinText(blocks []common.Block) string {
+	var text strings.Builder
 	for _, b := range blocks {
 		if b.Kind == common.BlockText {
-			text += b.Text
+			text.WriteString(b.Text)
 		}
 	}
-	if strings.TrimSpace(text) == "" {
-		return ""
+	return text.String()
+}
+
+func replyText(blocks []common.Block) string {
+	if text := joinText(blocks); strings.TrimSpace(text) != "" {
+		return text
 	}
-	return text
+	return ""
 }

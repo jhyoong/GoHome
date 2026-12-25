@@ -1077,9 +1077,7 @@ func TestSpawn_UnsavedRuleShowsInBothSessions(t *testing.T) {
 	if err := os.WriteFile(file, []byte("{bad json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	client := &llmtest.Client{Turns: append([][]common.StreamEvent{
-		{{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "fake", InputJSON: `{}`}, {Kind: common.EventTurnDone, StopReason: "tool_use"}},
-	}, textTurns("done")...)}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{toolUseTurn("tc1", "fake", `{}`), finalTurn("done")}}
 	a := buildSpawnParent(t, client, t.TempDir())
 	a.Tools.Register(&fakeTool{name: "fake", content: "tool output"})
 	fe := &fakeRecorder{approval: guard.ApprovalDecision{Outcome: guard.AllowAlways}}

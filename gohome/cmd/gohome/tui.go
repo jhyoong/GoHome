@@ -233,13 +233,12 @@ func runTUI(a *app, yolo, auto bool) int {
 
 	stopVision()
 	reason := "user_quit"
-	failed := runErr != nil && !signalled && !terminalLost(runErr) && !errors.Is(runErr, tea.ErrInterrupted)
-	if _, detached := fe.Background(); failed && !detached {
-		reason = "error"
-	}
 	if _, detached := fe.Background(); detached {
 		reason = waitInBackground(detachMsg, a.logPath, &wg, state)
 	} else {
+		if runErr != nil && !signalled && !terminalLost(runErr) && !errors.Is(runErr, tea.ErrInterrupted) {
+			reason = "error"
+		}
 		sigs.releaseInterrupts()
 		cancel()
 		wg.Wait()

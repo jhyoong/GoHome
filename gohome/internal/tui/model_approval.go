@@ -196,7 +196,7 @@ func (m *Model) allowApproval(outcome guard.ApprovalOutcome) tea.Cmd {
 
 func (m *Model) addNotice(sessionID, text string) {
 	sv := m.getOrCreateSession(sessionID, 1)
-	sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindNotice, Text: text})
+	sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindNotice, Text: sanitizeText(text)})
 	if sessionID == m.focused {
 		m.rebuildViewport()
 	}

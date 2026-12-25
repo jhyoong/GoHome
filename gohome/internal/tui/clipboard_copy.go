@@ -10,12 +10,12 @@ import (
 type clipboardCopyMsg struct{ err error }
 
 func (m *Model) copySelectedEntry() tea.Cmd {
-	sv := m.sessions[m.focused]
-	if m.copyBusy || !m.timelineHasKeys() || sv == nil || m.cursor < 0 || m.cursor >= len(sv.Timeline) {
+	entry := m.selectedEntry()
+	if m.copyBusy || !m.timelineHasKeys() || entry == nil {
 		return nil
 	}
 	m.copyBusy = true
-	write, text := m.copyText, timelineEntryText(sv.Timeline[m.cursor])
+	write, text := m.copyText, timelineEntryText(*entry)
 	return func() tea.Msg {
 		done := make(chan error, 1)
 		go func() { done <- write(text) }()

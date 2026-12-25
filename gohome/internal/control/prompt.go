@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -179,11 +180,7 @@ func (f *Frontend) approvalAnswer(req guard.ApprovalRequest, msg inputLine) (gua
 	if f.asksPassword(req) && msg.SudoPassword == "" {
 		return dec, invalid("the command needs sudo_password")
 	}
-	pw := msg.SudoPassword
-	if f.sudoPassword != "" {
-		pw = f.sudoPassword
-	}
-	dec.SudoPassword = headless.SudoFor(req, pw)
+	dec.SudoPassword = cmp.Or(f.sudoPassword, msg.SudoPassword)
 	return dec, nil
 }
 

@@ -431,7 +431,7 @@ func TestOpenWriter_NewFileStaysBlank(t *testing.T) {
 	if got := readFile(t, path); !strings.HasPrefix(got, "{") {
 		t.Errorf("file starts with %q, want a JSON line", got[:1])
 	}
-	if blank, err := IsBlank(path); err != nil || !blank {
-		t.Errorf("IsBlank = %v, %v; want true", blank, err)
+	if blank, err := isBlank(path, false); err != nil || !blank {
+		t.Errorf("isBlank = %v, %v; want true", blank, err)
 	}
 }

@@ -3,14 +3,10 @@ package tui
 import (
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 )
 
-func submit(m *Model, text string) {
-	typeRunes(m, text)
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-}
+func submit(m *Model, text string) { submitCmd(m, text) }
 
 func rewind(m *Model, text string) {
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{

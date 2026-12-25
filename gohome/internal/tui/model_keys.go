@@ -231,19 +231,30 @@ func (m *Model) handleTimelineKey(msg tea.KeyPressMsg) bool {
 		m.focusParent()
 		return true
 	case "up":
-		if !m.moveCursor(-1) && ok && m.cursor >= 0 && m.cursor < len(sv.Timeline) &&
-			m.chat.entryLineCount(&sv.Timeline[m.cursor], m.winW) > m.chat.maxHeight {
+		if !m.moveCursor(-1) && m.selectedOverflows() {
 			m.scrollBy(-1)
 		}
 		return true
 	case "down":
-		if !m.moveCursor(1) && ok && m.cursor >= 0 && m.cursor < len(sv.Timeline) &&
-			m.chat.entryLineCount(&sv.Timeline[m.cursor], m.winW) > m.chat.maxHeight {
+		if !m.moveCursor(1) && m.selectedOverflows() {
 			m.scrollBy(1)
 		}
 		return true
 	}
 	return false
+}
+
+func (m *Model) selectedEntry() *TimelineEntry {
+	sv := m.sessions[m.focused]
+	if sv == nil || m.cursor < 0 || m.cursor >= len(sv.Timeline) {
+		return nil
+	}
+	return &sv.Timeline[m.cursor]
+}
+
+func (m *Model) selectedOverflows() bool {
+	e := m.selectedEntry()
+	return e != nil && m.chat.entryLineCount(e, m.winW) > m.chat.maxHeight
 }
 
 func (m *Model) moveCursor(delta int) bool {
