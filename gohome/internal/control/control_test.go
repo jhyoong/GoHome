@@ -274,18 +274,14 @@ func TestInputLines_NotAnObject(t *testing.T) {
 }
 
 func TestInputLines_MalformedHidesThePassword(t *testing.T) {
-	for _, raw := range []string{
-		`{"type":"user_message","sudo_password":"hunter2"`,
-		`{"type":5,"sudo_password":"hunter2"}`,
-		`{"sudo_password":"hunter2" "type":"exit"}`,
-		`sudo_password hunter2`,
+	for raw, want := range map[string]string{
+		`{"sudo_password":hunter2}`:     "the line is not valid JSON",
+		`["hunter2"]`:                   "the line is not a JSON object",
+		`{"sudo_password":["hunter2"]}`: "field sudo_password has the wrong type",
 	} {
 		c := newCaller(t, "", false)
 		c.send(raw)
-		line := c.want(map[string]any{"type": "reply", "ok": false, "code": "invalid"})
-		if got := fmt.Sprint(line); strings.Contains(got, "hunter2") {
-			t.Fatalf("reply to %q holds the password: %s", raw, got)
-		}
+		c.want(map[string]any{"type": "reply", "ok": false, "code": "invalid", "error": want})
 	}
 }
 
