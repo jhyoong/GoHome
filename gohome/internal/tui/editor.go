@@ -31,6 +31,7 @@ type EditorComponent struct {
 	width      int
 	termHeight int
 	desiredCol int
+	typed      bool
 	history    *History
 }
 
@@ -168,6 +169,7 @@ func cleanEditorText(before, s string) string {
 }
 
 func (e *EditorComponent) textChanged() {
+	e.typed = true
 	e.desiredCol = -1
 	e.history.StopBrowsing()
 }
@@ -178,6 +180,8 @@ func (e *EditorComponent) SetValue(s string) {
 }
 
 func (e *EditorComponent) setText(s string) {
+	e.desiredCol = -1
+	e.typed = false
 	s = cleanEditorText("", s)
 	if s == "" {
 		e.lines = []string{""}

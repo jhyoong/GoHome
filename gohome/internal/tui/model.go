@@ -471,6 +471,12 @@ func isDelta(kind agent.EventKind) bool {
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	before := m.editor.Value()
+	_, cmd := m.update(msg)
+	return m, tea.Batch(cmd, m.updateFileSearch(before))
+}
+
+func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.detached {
 		return m, nil
 	}

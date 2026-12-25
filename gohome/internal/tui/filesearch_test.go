@@ -99,6 +99,7 @@ func TestFileSearchPopup_SelectedPath(t *testing.T) {
 func TestReplaceAtQuery_RetainsAtPrefix(t *testing.T) {
 	m := New(nil, "")
 	m.editor.SetValue("please read @mod")
+	m.fileSearch.query = "mod"
 	m.replaceAtQuery("src/model.go")
 	got := m.editor.Value()
 	want := "@src/model.go "
@@ -114,10 +115,10 @@ func TestReplaceAtQuery_RetainsAtPrefix(t *testing.T) {
 func TestReplaceAtQuery_TrailingSpacePreventsRetrigger(t *testing.T) {
 	m := New(nil, "")
 	m.editor.SetValue("@mod")
+	m.fileSearch.query = "mod"
 	m.replaceAtQuery("model.go")
-	_, ok := m.extractAtQuery()
-	if ok {
-		t.Error("extractAtQuery should return false after replaceAtQuery (trailing space)")
+	if _, ok := atQuery(m.editor.Value()); ok {
+		t.Error("atQuery should return false after replaceAtQuery (trailing space)")
 	}
 }
 
