@@ -34,6 +34,7 @@ type approvalPrompt struct {
 
 	wrapped  []string
 	wrappedW int
+	marks    []string
 
 	preview *callPreview
 
@@ -284,25 +285,20 @@ func (ap *approvalPrompt) detailSections(width int) []panelSection {
 }
 
 func summarySection(ap *approvalPrompt, width int) panelSection {
-	lead := panelIndent
-	if ap.req.Tool == "shell" && !ap.noMain {
-		lead += "$ "
+	textW := panelTextWidth(width)
+	if ap.isCommand() {
+		textW = max(textW-len(firstLineMark), 1)
 	}
-	textW := max(panelTextWidth(width)-len(lead)+len(panelIndent), 1)
+	wrapped := ap.wrapArg(textW)
 	drawFrom := func(from int, lines []string) []string {
 		out := make([]string, len(lines))
 		for i, l := range lines {
-			start := lead
-			if from+i > 0 {
-				start = strings.Repeat(" ", len(lead))
-			}
-			out[i] = start + tlTheme.ToolName.Render(l)
+			out[i] = panelIndent + ap.mark(from+i) + tlTheme.ToolName.Render(l)
 		}
 		return out
 	}
 	draw := func(lines []string) []string { return drawFrom(0, lines) }
 	key := ap.expandKey()
-	wrapped := ap.wrapArg(textW)
 	if ap.preview != nil {
 		return pathSection(ap, wrapped, draw, tlTheme.Hint.Render(panelIndent+key+" shows the full path"), width)
 	}
@@ -325,7 +321,7 @@ func summarySection(ap *approvalPrompt, width int) panelSection {
 		s.lines = append(s.lines, tlTheme.Hint.Render(panelIndent+note))
 	}
 	if len(s.lines) > 1 {
-		s.short = []string{lead + ap.shortCall(wrapped, textW)}
+		s.short = []string{panelIndent + ap.mark(0) + ap.shortCall(wrapped, textW)}
 	}
 	return s
 }
@@ -342,12 +338,35 @@ func (ap *approvalPrompt) wrapArg(width int) []string {
 	if ap.noMain || ap.wrappedW == width {
 		return ap.wrapped
 	}
-	wrap := hangText
-	if ap.req.Tool == "shell" {
-		wrap = WrapText
+	ap.wrapped, ap.wrappedW, ap.marks = nil, width, nil
+	if !ap.isCommand() {
+		ap.wrapped = hangText(ap.arg, width)
+		return ap.wrapped
 	}
-	ap.wrapped, ap.wrappedW = wrap(ap.arg, width), width
+	mark := firstLineMark
+	for line := range strings.SplitSeq(ap.arg, "\n") {
+		for _, row := range WrapText(line, width) {
+			ap.wrapped, ap.marks = append(ap.wrapped, row), append(ap.marks, mark)
+			mark = wrappedRowMark
+		}
+		mark = nextLineMark
+	}
 	return ap.wrapped
+}
+
+func (ap *approvalPrompt) isCommand() bool { return ap.req.Tool == "shell" && !ap.noMain }
+
+const (
+	firstLineMark  = "$ "
+	nextLineMark   = "> "
+	wrappedRowMark = "  "
+)
+
+func (ap *approvalPrompt) mark(row int) string {
+	if row < len(ap.marks) {
+		return ap.marks[row]
+	}
+	return ""
 }
 
 const (

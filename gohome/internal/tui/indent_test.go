@@ -30,9 +30,9 @@ func requireRowEnds(t *testing.T, out string, want ...string) {
 func TestApprovalKeepsIndentation(t *testing.T) {
 	m := sizedModel(80, 30)
 	sendShellReq(m, indentedCommand, "", false)
-	requireRowEnds(t, viewText(m), "  $ python3 - <<'E'", "    for x in y:", "        if x: ...")
+	requireRowEnds(t, viewText(m), "  $ python3 - <<'E'", "  > for x in y:", "  >     if x: ...")
 	m.Update(tuitest.Text("v"))
-	requireRowEnds(t, viewText(m), "        if x:", "            rm(x)", "        keep(x)", "    E")
+	requireRowEnds(t, viewText(m), "  >     if x:", "  >         rm(x)", "  >     keep(x)", "  > E")
 }
 
 func TestDeepIndentLevelsAreToldApart(t *testing.T) {
@@ -43,14 +43,14 @@ func TestDeepIndentLevelsAreToldApart(t *testing.T) {
 		sendShellReq(prompt, command, "", false)
 		prompt.Update(tuitest.Text("v"))
 		entries := []TimelineEntry{{Kind: KindUser, Text: command}}
-		for where, out := range map[string]string{
-			"prompt": viewText(prompt),
-			"chat":   StripAnsi(strings.Join(NewChat(&entries, 40).Render(w), "\n")),
+		for want, out := range map[string]string{
+			"$ [200] if dry: > [204] log(x) > [200] rm(x)": viewText(prompt),
+			"[200] if dry: [204] log(x) [200] rm(x)":       StripAnsi(strings.Join(NewChat(&entries, 40).Render(w), "\n")),
 		} {
 			requireMaxWidth(t, out, w)
 			joined := strings.Join(strings.Fields(strings.ReplaceAll(out, " spaces]", "]")), " ")
-			if !strings.Contains(joined, "[200] if dry: [204] log(x) [200] rm(x)") {
-				t.Errorf("width %d, %s: the levels are not told apart:\n%s", w, where, out)
+			if !strings.Contains(joined, want) {
+				t.Errorf("width %d: want %q:\n%s", w, want, out)
 			}
 		}
 	}
@@ -64,7 +64,7 @@ func TestApprovalNormalNestingHasNoMark(t *testing.T) {
 	}
 	sendShellReq(m, strings.Join(lines, "\n"), "", false)
 	m.Update(tuitest.Text("v"))
-	requireRowEnds(t, viewText(m), "    "+strings.Repeat("    ", 8)+"if x:")
+	requireRowEnds(t, viewText(m), "  > "+strings.Repeat("    ", 8)+"if x:")
 	if strings.Contains(viewText(m), "[") {
 		t.Errorf("a mark is shown:\n%s", viewText(m))
 	}
