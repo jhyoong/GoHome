@@ -183,25 +183,26 @@ func inputStyles() textinput.Styles {
 
 const maxSummaryLines = 3
 
-type ruleLayout int
-
-const (
-	ruleBesideOption ruleLayout = iota
-	ruleApart
-	ruleApartWarningMarked
-)
+type ruleLayout struct {
+	apart       bool
+	markWarning bool
+}
 
 func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, source, status string) string {
 	ap.scroll.max, ap.ruleScroll.max = 0, 0
-	p := ap.panel(width, source, status, ruleBesideOption)
-	if maxHeight > 0 && p.height(false) > maxHeight {
-		p = ap.panel(width, source, status, ruleApart)
-	}
-	out := p.render(width, maxHeight)
+	out := ap.renderRule(width, maxHeight, source, status, false)
 	if ap.low && ap.ruleWarning() != "" {
-		out = ap.panel(width, source, status, ruleApartWarningMarked).render(width, maxHeight)
+		out = ap.renderRule(width, maxHeight, source, status, true)
 	}
 	return out
+}
+
+func (ap *approvalPrompt) renderRule(width, maxHeight int, source, status string, markWarning bool) string {
+	p := ap.panel(width, source, status, ruleLayout{markWarning: markWarning})
+	if maxHeight > 0 && p.height(false) > maxHeight {
+		p = ap.panel(width, source, status, ruleLayout{apart: true, markWarning: markWarning})
+	}
+	return p.render(width, maxHeight)
 }
 
 func (ap *approvalPrompt) panel(width int, source, status string, layout ruleLayout) panel {
