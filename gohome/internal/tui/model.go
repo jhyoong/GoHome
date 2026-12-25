@@ -66,6 +66,7 @@ type TimelineEntry struct {
 	cachedResult     string
 	cachedDiffStatus string
 	cachedSubagent   subagentInfo
+	cachedTheme      int
 }
 
 func (e *TimelineEntry) cacheValid(width int) bool {
@@ -75,7 +76,8 @@ func (e *TimelineEntry) cacheValid(width int) bool {
 		e.cachedText == e.Text &&
 		e.cachedResult == e.ToolResult &&
 		e.cachedDiffStatus == e.Status &&
-		e.cachedSubagent == e.subagentOrZero()
+		e.cachedSubagent == e.subagentOrZero() &&
+		e.cachedTheme == themeVersion
 }
 
 func (e *TimelineEntry) keepCache(old *TimelineEntry) {
@@ -89,6 +91,7 @@ func (e *TimelineEntry) keepCache(old *TimelineEntry) {
 	e.cachedText, e.cachedResult = e.Text, e.ToolResult
 	e.cachedDiffStatus = old.cachedDiffStatus
 	e.cachedSubagent = old.cachedSubagent
+	e.cachedTheme = old.cachedTheme
 }
 
 func (e *TimelineEntry) subagentOrZero() subagentInfo {
@@ -148,6 +151,7 @@ type Model struct {
 
 	fileSearch    *FileSearchPopup
 	fileSearching bool
+	stopSearch    context.CancelFunc
 	activeModal   Interactive
 
 	homeDir string
@@ -265,6 +269,7 @@ func New(fe *Frontend, sessionID string) *Model {
 		editor:        NewEditor(80, 24),
 		spinner:       NewSpinner(),
 		fileSearch:    NewFileSearchPopup(),
+		stopSearch:    func() {},
 	}
 	m.chat = NewChat(&main.Timeline, 20)
 	return m
@@ -472,6 +477,12 @@ func isDelta(kind agent.EventKind) bool {
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	before := m.editor.Value()
+	_, cmd := m.update(msg)
+	return m, tea.Batch(cmd, m.updateFileSearch(before))
+}
+
+func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.detached {
 		return m, nil
 	}
@@ -556,7 +567,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case fileSearchDebounceMsg:
 		if m.fileSearching && msg.query == m.fileSearch.query {
-			return m, searchFilesCmd(msg.query)
+			m.stopSearch()
+			var ctx context.Context
+			ctx, m.stopSearch = context.WithCancel(context.Background())
+			return m, searchFilesCmd(ctx, msg.query)
 		}
 		return m, nil
 

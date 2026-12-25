@@ -500,6 +500,25 @@ func TestSnapshots(t *testing.T) {
 		return m
 	})
 
+	snap("tool_output_preview_long_line", func(t *testing.T) *tui.Model {
+		m := newSized()
+		m.AddTimelineEntry("main", tui.TimelineEntry{
+			Kind:       tui.KindTool,
+			ToolName:   "shell",
+			Text:       `{"command":"cat app.min.js"}`,
+			ToolResult: "one\ntwo\n" + strings.Repeat("function(){return 1};", 200) + "\nexit status 1",
+			Status:     "error",
+		})
+		m.AddTimelineEntry("main", tui.TimelineEntry{
+			Kind:       tui.KindTool,
+			ToolName:   "web_fetch",
+			Text:       `{"url":"https://example.com"}`,
+			ToolResult: "web_fetch: could not read the page: the server closed the connection before the reply was complete, after 3 attempts",
+			Status:     "error",
+		})
+		return m
+	})
+
 	snap("read_tool_image", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "what does docs/shot.png show?"})

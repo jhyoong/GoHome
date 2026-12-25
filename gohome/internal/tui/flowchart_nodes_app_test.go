@@ -105,7 +105,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 
 		{ID: "ui_editor", Area: "user_input", Label: "Type or paste in the editor; Shift+Enter or Alt+Enter adds a line. Control and invisible characters become text, so what is sent is what is shown", Anchor: "internal/tui.(*Model).handleNormalKey",
 			Screen: &fcScreen{Marker: "fix the failing test", Build: func(m *tui.Model) *tui.Model { return apply(m, fcRunes("fix the failing test")) }}},
-		{ID: "ui_at", Area: "user_input", Label: "@query: file search popup; Tab or Enter inserts the path", Anchor: "internal/tui.(*Model).confirmFileSearch",
+		{ID: "ui_at", Area: "user_input", Label: "@query typed or pasted: file search popup, matched along the path in the project; Tab or Enter replaces the query with the path, or does nothing while the row is from an older query and does not match. A recalled prompt or a message put back never opens it, and it closes when its query is gone from the end of the text", Anchor: "internal/tui.(*Model).confirmFileSearch",
 			Screen: &fcScreen{Marker: "parser/parser_test.go", Build: func(m *tui.Model) *tui.Model {
 				m = apply(m, fcRunes("look at @pars"))
 				return apply(m, tui.FileSearchResultMsg{Query: "pars", Results: []tui.ScoredResult{
