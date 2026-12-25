@@ -158,7 +158,7 @@ A refused answer leaves the prompt open, so the caller can try again.
 
 Rules for `allow_always`:
 
-- For `shell`, `pattern` is a regular expression for the command. For `web_fetch` it is a host. Without `pattern`, `suggested_pattern` is used.
+- For `shell`, `pattern` is a regular expression for the command. For `web_fetch` it is a host, and a host with other letters than ASCII is saved in its ASCII form (`xn--...`), which is also the form of `suggested_pattern`. Without `pattern`, `suggested_pattern` is used.
 - For `shell` and `web_fetch`, when `suggested_pattern` is `""`, the caller must send a `pattern`, else the answer is refused as `invalid`. `can_allow_always` stays `true` there.
 - For other tools the rule allows every call of the tool, and `pattern` must be left out.
 - A pattern that the caller changed and that is broad is refused as `broad_pattern`, unless `allow_broad` is `true`. A pattern that gohome never allows is refused as `invalid`.

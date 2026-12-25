@@ -35,6 +35,7 @@ type ApprovalRequest struct {
 type ApprovalDecision struct {
 	Outcome      ApprovalOutcome
 	SavedPattern string
+	EveryURL     bool
 	SteerMessage string
 	SudoPassword string
 	Message      string

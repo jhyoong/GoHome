@@ -300,7 +300,7 @@ func TestNormalizeRule(t *testing.T) {
 		{"shell", "  ", "", true},
 		{"shell", "python", "", true},
 		{"web_fetch", " Example.COM. ", "example.com", false},
-		{"web_fetch", "", "", false},
+		{"web_fetch", "", "", true},
 		{"read", "anything", "anything", false},
 	}
 	for _, c := range cases {

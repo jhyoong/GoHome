@@ -19,6 +19,8 @@ type approvalPrompt struct {
 	reply   chan guard.ApprovalDecision
 	pattern string
 
+	everyURL bool
+
 	toolLabel string
 
 	arg         string

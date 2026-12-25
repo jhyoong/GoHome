@@ -32,7 +32,7 @@ func (ap *approvalPrompt) ruleText() (text string, off bool) {
 		return label, true
 	}
 	switch {
-	case ap.req.Tool == "web_fetch" && ap.pattern == "":
+	case ap.everyURL:
 		return "every web_fetch call", false
 	case ap.req.Tool != "shell" && ap.req.Tool != "web_fetch":
 		return "every " + ap.toolLabel + " call", false

@@ -588,9 +588,9 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 ### Decision
 
-- The whitelist file gets a `webFetchHosts` list. A rule is an exact host or `*.` and a domain of at least two labels, which matches subdomains only. Rules are stored lowercased with no trailing dot. Rules with a scheme, path, port or userinfo are refused at load (with a notice) and in the **Allow always** editor.
+- The whitelist file gets a `webFetchHosts` list. A rule is an exact host or `*.` and a domain of at least two labels, which matches subdomains only. Rules are stored lowercased with no trailing dot. Changed 2026-12-25: a label may hold `_`, and a non-ASCII host becomes its ASCII (punycode) form with the same conversion that `net/http` uses. The suggestion, the saved rule and the host of a call go through one function (`NormalizeHost`), so the prompt shows a lookalike host as `xn--...`. Rules with a scheme, path, port or userinfo are refused at load (with a notice) and in the **Allow always** editor.
 - A call is allowed when `tools` lists `web_fetch` (every URL, as before) or when the URL's host matches a rule. The host is read with `url.Parse` and `Hostname()`, as the tool does, so `https://allowed.com@evil.com/` is checked as `evil.com`. The port is ignored.
-- **Allow always** on `web_fetch` suggests the URL's host. The user can edit it (`e`) or clear it, which saves `web_fetch` to `tools` (every URL). A call the auto classifier flagged still gets the host suggestion, because the empty fallback is broader.
+- **Allow always** on `web_fetch` suggests the URL's host. The user can edit it (`e`) or clear it, which saves `web_fetch` to `tools` (every URL). Changed 2026-12-25: every URL is its own field of the answer (`ApprovalDecision.EveryURL`). A host that cannot be converted gives no suggestion, and an answer with no host and without that field saves nothing. A call the auto classifier flagged still gets the host suggestion, because the empty fallback is broader.
 - Rejected: regex host rules like `shell` rules. Hosts are a closed format, and a plain list is easier to read and harder to get wrong.
 - Redirects are not checked against the rules. Rejected: refusing redirects to hosts outside the rules. It would need the guard decision passed into the tool.
 

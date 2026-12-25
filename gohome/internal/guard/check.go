@@ -131,7 +131,7 @@ func (g *Guard) promptFrontend(ctx context.Context, req ApprovalRequest) (Decisi
 	switch dec.Outcome {
 	case AllowOnce, AllowAlways:
 		if dec.Outcome == AllowAlways && !req.ConfigWrite {
-			err := g.whitelist.AddProject(tool, dec.SavedPattern)
+			err := g.saveRule(tool, dec)
 			if err == nil {
 				return Decision{Allow: true, Reason: "user_always", SavedPattern: dec.SavedPattern, SudoPassword: dec.SudoPassword}, nil
 			}
@@ -154,6 +154,13 @@ func (g *Guard) promptFrontend(ctx context.Context, req ApprovalRequest) (Decisi
 	default:
 		return Decision{Allow: false, Reason: "unknown_outcome"}, nil
 	}
+}
+
+func (g *Guard) saveRule(tool string, dec ApprovalDecision) error {
+	if tool == "web_fetch" && dec.EveryURL {
+		return g.whitelist.AddEveryURL()
+	}
+	return g.whitelist.AddProject(tool, dec.SavedPattern)
 }
 
 func (g *Guard) allowOrAskSudo(ctx context.Context, req ApprovalRequest, allowed Decision) (Decision, error) {

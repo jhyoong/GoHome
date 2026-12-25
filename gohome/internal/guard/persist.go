@@ -16,12 +16,19 @@ func (w *Whitelist) AddProject(tool, pattern string) error {
 	if err != nil {
 		return err
 	}
+	return w.save(tool, pattern)
+}
+
+func (w *Whitelist) AddEveryURL() error { return w.save("web_fetch", "") }
+
+func (w *Whitelist) save(tool, pattern string) error {
 	isHost := tool == "web_fetch" && pattern != ""
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
 	var re *regexp.Regexp
+	var err error
 	if tool == "shell" {
 		re, err = compileShellPattern(pattern)
 		if err != nil {
@@ -120,7 +127,7 @@ func NormalizeRule(tool, pattern string) (rule, warn string, err error) {
 			return "", "", err
 		}
 		return rule, warn, nil
-	case tool == "web_fetch" && pattern != "":
+	case tool == "web_fetch":
 		if rule, err = NormalizeHost(pattern); err != nil {
 			return "", "", err
 		}
