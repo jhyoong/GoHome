@@ -88,10 +88,7 @@ func TestRun_CancelBetweenToolCalls(t *testing.T) {
 	reg := tools.NewRegistry()
 	reg.Register(tool)
 
-	wl, err := guard.Compile(guard.WhitelistFile{Tools: []string{"write"}}, guard.WhitelistFile{}, "")
-	if err != nil {
-		t.Fatalf("guard.Compile: %v", err)
-	}
+	wl := guard.Compile(guard.WhitelistFile{Tools: []string{"write"}}, guard.WhitelistFile{}, "")
 	fe := &fakeRecorder{}
 	a, sess := newTestAgentWithGuard(t, client, fe, guard.NewGuard(wl, nil, nil), reg)
 

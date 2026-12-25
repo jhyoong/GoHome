@@ -16,7 +16,7 @@ gohome reads `~/.gohome/settings.json` (global) and `./.gohome/settings.json` (p
 - [Settings editor](#settings-editor)
 - [Setup wizard](#setup-wizard)
 
-The `skills` settings are in [USAGE.md](USAGE.md#skills). The whitelist and denylist files are in [APPROVALS.md](APPROVALS.md).
+The `skills` settings are in [USAGE.md](USAGE.md#skills). The whitelist and denylist files are in [APPROVALS.md](APPROVALS.md). A problem in one of them never stops `gohome`: it warns at the start, and a broken global denylist leaves the built-in patterns in use.
 
 ## File layout
 
@@ -335,6 +335,7 @@ The wizard runs at first start (no model configured) and from the "Run setup wiz
 - **Web search:** off, or SearXNG with a base URL.
 - **System prompt:** extra instructions, saved as `systemPrompt.append`.
 - **Theme:** selection and inline code colours.
+- **Denylist** (after saving): if you say yes, the built-in patterns that are missing are added to `~/.gohome/denylist.json`. Your own entries stay. This also turns the patterns on again after `"shell": []`. See [Denylist](APPROVALS.md#denylist).
 
 How it saves:
 - Every other setting keeps its current value, or its default.

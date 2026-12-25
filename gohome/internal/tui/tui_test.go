@@ -43,7 +43,9 @@ func TestInputTextareaSubmit(t *testing.T) {
 }
 
 func TestAgentEventThinkingDelta(t *testing.T) {
-	m := sendEv(newSized(), "main", agent.Event{Kind: agent.EventThinkingDelta, ThinkingDelta: "reasoning about the problem"})
+	m := newSized()
+	m.StartRunForTest()
+	m = sendEv(m, "main", agent.Event{Kind: agent.EventThinkingDelta, ThinkingDelta: "reasoning about the problem"})
 	requireView(t, m, "Thinking ·")
 }
 
@@ -60,6 +62,7 @@ func TestFileSearchResultMsgShowsPopup(t *testing.T) {
 func TestPendingQueue_EnterWhileStreaming(t *testing.T) {
 	fe := tui.NewFrontend()
 	m := tui.New(fe, "")
+	m.StartRunForTest()
 	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
 	t.Cleanup(func() {
 		_ = tm.Quit()
@@ -89,6 +92,7 @@ func TestPendingQueue_EnterWhileStreaming(t *testing.T) {
 func TestPendingQueue_DequeueOnRunDone(t *testing.T) {
 	fe := tui.NewFrontend()
 	m := tui.New(fe, "")
+	m.StartRunForTest()
 	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
 	t.Cleanup(func() {
 		_ = tm.Quit()
@@ -117,6 +121,11 @@ func TestPendingQueue_DequeueOnRunDone(t *testing.T) {
 	tm.Type("queued msg")
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
+	tm.Send(tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
+		Kind:      agent.EventSteerDelivered,
+		SessionID: "main",
+		SteerText: "steer msg",
+	}})
 	tm.Send(tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind:      agent.EventRunDone,
 		SessionID: "main",

@@ -241,3 +241,197 @@ func TestWriterTruncateKeepsOtherWritersLines(t *testing.T) {
 		t.Errorf("file = %q, want the other writer's line kept", raw)
 	}
 }
+
+type shortWriter struct {
+	f    *os.File
+	cuts []int
+}
+
+func (s *shortWriter) Write(p []byte) (int, error) {
+	if len(s.cuts) == 0 {
+		return s.f.Write(p)
+	}
+	n := s.cuts[0]
+	if n < 0 {
+		n += len(p)
+	}
+	s.cuts = s.cuts[1:]
+	n, err := s.f.Write(p[:n])
+	return n, errors.Join(errors.New("disk full"), err)
+}
+
+func encodedLine(t *testing.T, ev any) string {
+	t.Helper()
+	raw, err := EncodeEvent(ev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw) + "\n"
+}
+
+func openTestWriter(t *testing.T, path string) *Writer {
+	t.Helper()
+	w, err := OpenWriter(path)
+	if err != nil {
+		t.Fatalf("OpenWriter: %v", err)
+	}
+	t.Cleanup(func() { _ = w.Close() })
+	return w
+}
+
+func closeWriter(t *testing.T, w *Writer) {
+	t.Helper()
+	if err := w.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func loadHistory(t *testing.T, path string) []common.Message {
+	t.Helper()
+	sess, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	return sess.History
+}
+
+func TestOpenWriter_AfterCutOffLine(t *testing.T) {
+	head := encodedLine(t, start("s")) + encodedLine(t, userEv("first"))
+	reply := encodedLine(t, asstEv("reply"))
+	for _, c := range []struct {
+		name string
+		tail string
+		want []common.Message
+	}{
+		{"half a line", reply[:len(reply)/2], []common.Message{userMsg("first"), userMsg("SECOND"), asstMsg("answer")}},
+		{"only the newline is missing", strings.TrimSuffix(reply, "\n"),
+			[]common.Message{userMsg("first"), asstMsg("reply"), userMsg("SECOND"), asstMsg("answer")}},
+		{"a whole line", reply, []common.Message{userMsg("first"), asstMsg("reply"), userMsg("SECOND"), asstMsg("answer")}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			path := writeLines(t, head+c.tail)
+			w := openTestWriter(t, path)
+			w.Emit(userEv("SECOND"))
+			w.Emit(asstEv("answer"))
+			closeWriter(t, w)
+			assertHistory(t, loadHistory(t, path), c.want)
+			if got := readFile(t, path); strings.Contains(got, "\n\n") {
+				t.Errorf("file has an empty line: %q", got)
+			}
+		})
+	}
+}
+
+func TestWriter_AfterShortWrite(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		cuts []int
+		want []common.Message
+	}{
+		{"half a line", []int{20}, []common.Message{userMsg("b"), userMsg("c")}},
+		{"only the newline is missing", []int{-1}, []common.Message{userMsg("a"), userMsg("b"), userMsg("c")}},
+		{"nothing written", []int{0}, []common.Message{userMsg("b"), userMsg("c")}},
+		{"then nothing written", []int{20, 0}, []common.Message{userMsg("c")}},
+		{"then only the new newline", []int{20, 1}, []common.Message{userMsg("c")}},
+		{"twice", []int{20, 20}, []common.Message{userMsg("c")}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "s.jsonl")
+			w := openTestWriter(t, path)
+			w.Emit(start("s"))
+			w.Len()
+			w.out = &shortWriter{f: w.f, cuts: c.cuts}
+			for _, s := range []string{"a", "b", "c"} {
+				w.Emit(userEv(s))
+			}
+			closeWriter(t, w)
+			if w.Err() == nil {
+				t.Error("Err = nil after a short write, want an error")
+			}
+			assertHistory(t, loadHistory(t, path), c.want)
+			if got := readFile(t, path); strings.Contains(got, "\n\n") {
+				t.Errorf("file has an empty line: %q", got)
+			}
+		})
+	}
+}
+
+func TestWriter_TruncateAroundCutOffLine(t *testing.T) {
+	head := encodedLine(t, start("s")) + encodedLine(t, userEv("first"))
+	reply := encodedLine(t, asstEv("reply"))
+
+	t.Run("back to the cut-off line", func(t *testing.T) {
+		before := head + reply[:len(reply)/2]
+		path := writeLines(t, before)
+		w := openTestWriter(t, path)
+		n := w.Len()
+		if n != int64(len(before)) {
+			t.Fatalf("Len = %d, want %d", n, len(before))
+		}
+		w.Emit(userEv("removed"))
+		w.Truncate(n)
+		w.Len()
+		if got := readFile(t, path); got != before {
+			t.Fatalf("file after Truncate = %q, want %q", got, before)
+		}
+		w.Emit(userEv("next"))
+		closeWriter(t, w)
+		assertHistory(t, loadHistory(t, path), []common.Message{userMsg("first"), userMsg("next")})
+	})
+
+	t.Run("back to a mark after the new newline", func(t *testing.T) {
+		path := writeLines(t, head+reply[:len(reply)/2])
+		w := openTestWriter(t, path)
+		w.Emit(userEv("second"))
+		n := w.Len()
+		if size := int64(len(readFile(t, path))); n != size {
+			t.Fatalf("Len = %d, want the file size %d", n, size)
+		}
+		w.Emit(userEv("removed"))
+		w.Truncate(n)
+		w.Emit(userEv("next"))
+		closeWriter(t, w)
+		assertHistory(t, loadHistory(t, path), []common.Message{userMsg("first"), userMsg("second"), userMsg("next")})
+	})
+
+	t.Run("cuts a short write away", func(t *testing.T) {
+		path := writeLines(t, head)
+		w := openTestWriter(t, path)
+		n := w.Len()
+		w.out = &shortWriter{f: w.f, cuts: []int{20}}
+		w.Emit(userEv("removed"))
+		w.Truncate(n)
+		w.Emit(userEv("next"))
+		closeWriter(t, w)
+		if got := readFile(t, path); !strings.HasPrefix(got, head+"{") {
+			t.Errorf("file = %q, want the next line straight after %q", got, head)
+		}
+		assertHistory(t, loadHistory(t, path), []common.Message{userMsg("first"), userMsg("next")})
+	})
+}
+
+func TestOpenWriter_NewFileStaysBlank(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	w := openTestWriter(t, path)
+	if n := w.Len(); n != 0 {
+		t.Errorf("Len of a new file = %d, want 0", n)
+	}
+	w.Emit(start("s"))
+	w.Emit(SessionEnd{Reason: "done"})
+	closeWriter(t, w)
+	if got := readFile(t, path); !strings.HasPrefix(got, "{") {
+		t.Errorf("file starts with %q, want a JSON line", got[:1])
+	}
+	if blank, err := isBlank(path, false); err != nil || !blank {
+		t.Errorf("isBlank = %v, %v; want true", blank, err)
+	}
+}

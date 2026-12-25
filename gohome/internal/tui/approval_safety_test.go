@@ -103,15 +103,18 @@ func TestSafetyPreviewUsesShellFolder(t *testing.T) {
 
 func TestSafetyLowWindow(t *testing.T) {
 	long := "python3 -c 'print(1)' " + strings.Repeat("--flag value ", 9)
+	rules := map[string]string{"short rule": "^python3", "long rule": "^" + long + "$", "very long rule": "^" + strings.Repeat(long, 6) + "$"}
+	const warning = "this rule lets python3 run code from its arguments"
 	for _, w := range []int{44, 60, 80, 120} {
 		for h := 5; h <= 24; h++ {
 			for _, tabs := range []bool{false, true} {
-				for name, rule := range map[string]string{"short rule": "^python3", "long rule": "^" + long + "$", "very long rule": "^" + strings.Repeat(long, 6) + "$"} {
+				for name, rule := range rules {
 					m := sizedModel(w, h)
 					if tabs {
 						addChild(m, "c1", "Review", true, "")
 					}
-					sendShellReq(m, long, rule, false)
+					sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: jsonInput("command", long),
+						SuggestedPattern: rule, PatternWarning: warning})
 					out := viewText(m)
 					if strings.Contains(out, lowWindowText) {
 						if !m.activeApproval.low {
@@ -131,6 +134,9 @@ func TestSafetyLowWindow(t *testing.T) {
 					}
 					if name != "short rule" && rowWith(out, "^python3 -c") == "" {
 						t.Errorf("%dx%d tabs %v, %s: no rule:\n%s", w, h, tabs, name, out)
+					}
+					if rowWith(out, "Warning: this rule lets python3") == "" && (h > 12 || !strings.Contains(out, "risky")) {
+						t.Errorf("%dx%d tabs %v, %s: no warning:\n%s", w, h, tabs, name, out)
 					}
 					if n := strings.Count(out, "\n") + 1; n > h {
 						t.Errorf("%dx%d: %d lines", w, h, n)
@@ -211,5 +217,37 @@ func TestSafetyLongPathExpanded(t *testing.T) {
 	typeRunes(m, "v")
 	if row := rowWith(viewText(m), "/start/", "…", "end.sh"); row == "" {
 		t.Errorf("want the start and the end of the path:\n%s", viewText(m))
+	}
+}
+
+func TestSafetyWarningNeedsNoHigherWindow(t *testing.T) {
+	long := "python3 x.py " + strings.Repeat("--flag value ", 9)
+	for command, rule := range map[string]string{
+		"xargs echo": "^xargs echo$", "python3 run_tests.py": `^python3 run_tests\.py$`,
+		"python3 scripts/run.py --all --verbose": `^python3 scripts/run\.py --all --verbose$`, long: "^" + long + "$",
+	} {
+		for _, w := range []int{30, 44, 60, 69, 70, 80, 120} {
+			for h := 5; h <= 24; h++ {
+				for _, tabs := range []bool{false, true} {
+					show := func(warning string) (string, bool) {
+						m := sizedModel(w, h)
+						if tabs {
+							addChild(m, "c1", "Review", true, "")
+						}
+						sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: jsonInput("command", command),
+							SuggestedPattern: rule, PatternWarning: warning})
+						return viewText(m), m.activeApproval.low
+					}
+					plain, plainLow := show("")
+					out, low := show("this rule lets it run code from its arguments")
+					if low != plainLow {
+						t.Errorf("%dx%d tabs %v %q: low %v with a warning, %v without:\n%s\n%s", w, h, tabs, command, low, plainLow, out, plain)
+					}
+					if !low && !strings.Contains(out, "Warning: ") && !strings.Contains(out, "risky") {
+						t.Errorf("%dx%d tabs %v %q: the warning is hidden:\n%s", w, h, tabs, command, out)
+					}
+				}
+			}
+		}
 	}
 }

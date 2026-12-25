@@ -1,3 +1,4 @@
+// Package tui is the terminal interface.
 package tui
 
 import (
@@ -12,6 +13,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/atotto/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	clip "github.com/jhyoong/GoHome/gohome/internal/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -100,7 +102,7 @@ type SessionView struct {
 	Depth        int
 	Title        string
 	Timeline     []TimelineEntry
-	InFlight     bool
+	ChildRunning bool
 	Completed    bool
 	Usage        common.Usage
 	StartedAt    time.Time
@@ -108,15 +110,14 @@ type SessionView struct {
 	EndReason    string
 	Task         string
 	PendingSteer string
+	queuedBefore int
+	steerSeq     int
 
 	activity activity
 
 	view       chatScroll
 	viewCursor int
 	viewSaved  bool
-
-	warned80 bool
-	warned95 bool
 }
 
 const statusHeight = 1
@@ -131,8 +132,8 @@ type Model struct {
 	focused       string
 	childToParent map[string]string
 
-	mainID   string
-	mainRuns int
+	mainID string
+	run    runState
 
 	editor       *EditorComponent
 	chat         *ChatComponent
@@ -153,10 +154,13 @@ type Model struct {
 	clipboardDir  string
 	readClipboard func(context.Context) (clip.Content, error)
 	clipboardBusy bool
+	copyText      func(string) error
+	copyBusy      bool
 
 	settings config.Settings
 
 	pendingMessages []string
+	steerCount      int
 
 	lastSend *inputSend
 
@@ -187,8 +191,6 @@ type Model struct {
 	promptQueue    []queuedPrompt
 
 	statusMsg string
-
-	contextNotice string
 
 	lastCtrlC time.Time
 
@@ -245,6 +247,7 @@ func New(fe *Frontend, sessionID string) *Model {
 	m := &Model{
 		sessions:      map[string]*SessionView{sessionID: main},
 		readClipboard: clip.Read,
+		copyText:      clipboard.WriteAll,
 		order:         []string{sessionID},
 		focused:       sessionID,
 		childToParent: make(map[string]string),
@@ -367,7 +370,7 @@ func (m *Model) rebuildViewport() {
 		return
 	}
 	cur := -1
-	if strings.TrimSpace(m.editor.Value()) == "" {
+	if m.timelineHasKeys() {
 		m.clampCursor()
 		cur = m.cursor
 	}
@@ -380,41 +383,39 @@ func (m *Model) mainSession() *SessionView {
 	return m.getOrCreateSession(m.mainID, 0)
 }
 
-func (m *Model) runActive() bool {
-	return m.mainSession().InFlight || m.mainRuns > 0
-}
-
 func (m *Model) cancelRun() {
 	m.cancelRunWith("Cancelled")
 }
 
 func (m *Model) cancelRunWith(statusMsg string) {
-	if m.slashCB.CancelSession != nil {
-		m.slashCB.CancelSession()
+	if m.run == runStopping {
+		m.dismissAllPrompts()
+		m.closeBackgroundMenu()
+		m.statusMsg = "Cancelled: " + stillStoppingMsg
+		if m.returnUnsent() {
+			m.statusMsg = unsentBackMsg
+		}
+		return
 	}
+	m.stopRun()
 	main := m.mainSession()
-	main.InFlight = false
 	main.Timeline = append(main.Timeline, TimelineEntry{Kind: KindNotice, Text: "Cancelled."})
 	for _, sv := range m.sessions {
 		if sv.Depth > 0 {
-			sv.InFlight = false
+			sv.ChildRunning = false
 		}
 	}
 	m.dismissAllPrompts()
 	m.closeBackgroundMenu()
 	drainSteer(m.steerCh)
 	drainSteer(m.childSteerCh)
-	var unsent []string
+	var steered []*SessionView
 	for _, id := range m.order {
 		if sv := m.sessions[id]; sv != nil && sv.PendingSteer != "" {
-			unsent = append(unsent, sv.PendingSteer)
-			sv.PendingSteer = ""
+			steered = append(steered, sv)
 		}
 	}
-	unsent = append(unsent, m.pendingMessages...)
-	m.pendingMessages = m.pendingMessages[:0]
-	m.restoreToEditor(unsent...)
-	m.spinner.Stop()
+	m.returnUnsent(steered...)
 	m.statusMsg = statusMsg
 	m.chat.ScrollToBottom()
 	m.rebuildViewport()
@@ -544,6 +545,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.handleClipboardPaste(msg)
 		return m, nil
 
+	case clipboardCopyMsg:
+		m.handleClipboardCopy(msg)
+
 	case tea.PasteMsg:
 		return m, m.handlePaste(msg)
 
@@ -612,6 +616,9 @@ func typedText(msg tea.KeyPressMsg) string {
 }
 
 func (m *Model) AddTimelineEntry(sessionID string, e TimelineEntry) {
+	if e.Kind == KindNotice {
+		e.Text = sanitizeText(e.Text)
+	}
 	sv := m.getOrCreateSession(sessionID, 1)
 	sv.Timeline = append(sv.Timeline, e)
 	if sessionID == m.focused {
@@ -677,7 +684,7 @@ func (m *Model) render() string {
 	}
 
 	if nl := m.notificationLine(); nl != "" {
-		sections = append(sections, tlTheme.Notification.Render(nl))
+		sections = append(sections, tlTheme.Notification.Render(ellipsize(nl, m.winW)))
 	}
 
 	if ho, ok := m.activeModal.(*HelpOverlay); ok {
@@ -699,7 +706,7 @@ func (m *Model) render() string {
 	if spinnerLines := m.spinner.Render(m.winW); len(spinnerLines) > 0 {
 		below = append(below, strings.Join(spinnerLines, "\n"))
 	}
-	if m.fileSearching {
+	if m.fileSearchOpen() {
 		if popupLines := m.fileSearch.Render(m.winW); len(popupLines) > 0 {
 			below = append(below, strings.Join(popupLines, "\n"))
 		}
@@ -764,7 +771,7 @@ func (m *Model) renderInputRegion(promptHeight int) string {
 	if m.activeModal != nil {
 		return strings.Join(m.activeModal.Render(m.winW), "\n")
 	}
-	if sv, ok := m.sessions[m.focused]; ok && sv.Completed {
+	if m.editorHidden() {
 		return lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Render("[Session complete]")
 	}
 	var parts []string

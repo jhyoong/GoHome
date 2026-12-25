@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -57,14 +58,14 @@ func (f *Frontend) ask(ctx context.Context, p *prompt, line any) promptResult {
 	return promptResult{err: ctx.Err()}
 }
 
-func (f *Frontend) closePrompt(r promptResult) {
+func (f *Frontend) closePromptLocked(r promptResult) {
 	f.prompt.result <- r
 	f.prompt = nil
 }
 
-func (f *Frontend) parkPrompt() {
+func (f *Frontend) parkPromptLocked() {
 	f.parking = true
-	f.closePrompt(promptResult{err: tools.ErrParked})
+	f.closePromptLocked(promptResult{err: tools.ErrParked})
 }
 
 func (f *Frontend) answerPrompt(msg inputLine) (func(), *refusal) {
@@ -82,7 +83,7 @@ func (f *Frontend) answerPrompt(msg inputLine) (func(), *refusal) {
 	if refused != nil {
 		return nil, refused
 	}
-	return func() { f.closePrompt(r) }, nil
+	return func() { f.closePromptLocked(r) }, nil
 }
 
 type approvalRequestLine struct {
@@ -179,12 +180,7 @@ func (f *Frontend) approvalAnswer(req guard.ApprovalRequest, msg inputLine) (gua
 	if f.asksPassword(req) && msg.SudoPassword == "" {
 		return dec, invalid("the command needs sudo_password")
 	}
-	if req.NeedsSudoPassword {
-		dec.SudoPassword = msg.SudoPassword
-		if f.sudoPassword != "" {
-			dec.SudoPassword = f.sudoPassword
-		}
-	}
+	dec.SudoPassword = cmp.Or(f.sudoPassword, msg.SudoPassword)
 	return dec, nil
 }
 

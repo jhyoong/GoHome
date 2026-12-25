@@ -3,10 +3,7 @@ package guard
 import "testing"
 
 func TestCompileDenylist_SubstringMatch(t *testing.T) {
-	dl, err := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
-	if err != nil {
-		t.Fatalf("CompileDenylist: %v", err)
-	}
+	dl := CompileDenylist([]string{"rm -rf /"})
 
 	matched, pattern := dl.Denies("shell", shellInput("rm -rf /"))
 	if !matched {
@@ -18,7 +15,7 @@ func TestCompileDenylist_SubstringMatch(t *testing.T) {
 }
 
 func TestCompileDenylist_SubstringInPipedCommand(t *testing.T) {
-	dl, _ := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
+	dl := CompileDenylist([]string{"rm -rf /"})
 
 	cases := []struct {
 		cmd  string
@@ -38,7 +35,7 @@ func TestCompileDenylist_SubstringInPipedCommand(t *testing.T) {
 }
 
 func TestCompileDenylist_RegexMatch(t *testing.T) {
-	dl, _ := CompileDenylist(DenylistFile{Shell: []string{`regex:>\s*/dev/sd[a-z]`}})
+	dl := CompileDenylist([]string{`regex:>\s*/dev/sd[a-z]`})
 
 	cases := []struct {
 		cmd  string
@@ -57,7 +54,7 @@ func TestCompileDenylist_RegexMatch(t *testing.T) {
 }
 
 func TestCompileDenylist_NonShellTool_Passthrough(t *testing.T) {
-	dl, _ := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
+	dl := CompileDenylist([]string{"rm -rf /"})
 
 	matched, _ := dl.Denies("write", []byte(`{"path": "rm -rf /"}`))
 	if matched {
@@ -66,7 +63,7 @@ func TestCompileDenylist_NonShellTool_Passthrough(t *testing.T) {
 }
 
 func TestCompileDenylist_EmptyDenylist(t *testing.T) {
-	dl, _ := CompileDenylist(DenylistFile{})
+	dl := CompileDenylist(nil)
 
 	matched, _ := dl.Denies("shell", shellInput("rm -rf /"))
 	if matched {
@@ -75,10 +72,7 @@ func TestCompileDenylist_EmptyDenylist(t *testing.T) {
 }
 
 func TestCompileDenylist_BadRegexSkipped(t *testing.T) {
-	dl, err := CompileDenylist(DenylistFile{Shell: []string{"regex:[invalid", "rm -rf /"}})
-	if err != nil {
-		t.Fatalf("CompileDenylist should not error on bad regex: %v", err)
-	}
+	dl := CompileDenylist([]string{"regex:[invalid", "rm -rf /"})
 
 	matched, _ := dl.Denies("shell", shellInput("rm -rf /"))
 	if !matched {
@@ -87,7 +81,7 @@ func TestCompileDenylist_BadRegexSkipped(t *testing.T) {
 }
 
 func TestCompileDenylist_InvalidJSON_NoDeny(t *testing.T) {
-	dl, _ := CompileDenylist(DenylistFile{Shell: []string{"rm -rf /"}})
+	dl := CompileDenylist([]string{"rm -rf /"})
 
 	matched, _ := dl.Denies("shell", []byte("not json"))
 	if matched {
@@ -96,7 +90,7 @@ func TestCompileDenylist_InvalidJSON_NoDeny(t *testing.T) {
 }
 
 func TestCompileDenylist_SqueezesWhitespaceInCommandAndEntries(t *testing.T) {
-	dl, _ := CompileDenylist(DenylistFile{Shell: []string{"danger  now"}})
+	dl := CompileDenylist([]string{"danger  now"})
 	for _, c := range []string{"danger now", "danger   now", "danger\t now"} {
 		if ok, p := dl.Denies("shell", shellInput(c)); !ok || p != "danger  now" {
 			t.Errorf("%q: matched=%v pattern=%q", c, ok, p)

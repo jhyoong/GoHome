@@ -1,9 +1,7 @@
 package tui
 
 import (
-	"cmp"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -11,7 +9,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
-	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
@@ -39,12 +36,11 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 			text = "Tool call denied. The subagent stopped; the main session continues."
 		}
 		sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindNotice, Text: text})
-		sv.InFlight = sv.Depth == 0 && m.mainRuns > 0
+		sv.ChildRunning = false
 
 	case agent.EventUsageUpdated:
 		if ev.Usage != nil {
 			sv.Usage = *ev.Usage
-			m.checkContextWarnings(sv)
 		}
 
 	case agent.EventCompacted:
@@ -54,11 +50,6 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 		})
 		if used := sv.Usage.Total(); used > 0 {
 			sv.Usage = common.Usage{InputTokens: max(used-ev.CompactBefore+ev.CompactAfter, ev.CompactAfter)}
-		}
-		sv.warned80 = false
-		sv.warned95 = false
-		if sv.Depth == 0 {
-			m.contextNotice = ""
 		}
 
 	case agent.EventSteerDelivered:
@@ -119,7 +110,6 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 }
 
 func (m *Model) appendDelta(sv *SessionView, kind string, text string) {
-	sv.InFlight = true
 	n := len(sv.Timeline)
 	if n > 0 && sv.Timeline[n-1].Kind == kind {
 		appendStreamText(&sv.Timeline[n-1], text)
@@ -220,35 +210,34 @@ func (m *Model) onTurnDone(sv *SessionView, ev agent.Event) {
 }
 
 func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
-	sv.InFlight = false
+	sv.ChildRunning = false
 	if sv.Depth != 0 {
 		return nil
 	}
-	if m.mainRuns > 0 {
-		m.mainRuns--
-	}
+	m.endRun()
 	m.dismissAllPrompts()
 	m.guardNextPrompt = false
-	sv.InFlight = m.mainRuns > 0
-	if m.mainRuns == 0 {
+	switch {
+	case len(m.pendingMessages) == 0:
 		m.takePendingSteer(sv, m.steerCh)
-	}
-	if m.mainRuns != 0 || len(m.pendingMessages) == 0 {
+		return nil
+	case sv.PendingSteer != "":
+		drainSteer(m.steerCh)
+		m.returnUnsent(sv)
+		m.statusMsg = unsentBackMsg
 		return nil
 	}
 	combined := m.joinQueued()
-	m.pendingMessages = m.pendingMessages[:0]
+	m.cutQueue(0)
 	sv.Timeline = append(sv.Timeline, TimelineEntry{
 		Kind: KindUser,
 		Text: combined,
 	})
-	sv.InFlight = true
-	m.mainRuns++
 	if sessionID == m.focused {
 		m.cursor = len(sv.Timeline) - 1
 	}
 	sv.activity.apply(agent.Event{Kind: agent.EventSending}, m.now())
-	return m.sendInputCmd(agent.UserInput{Text: combined})
+	return m.startRun(agent.UserInput{Text: combined})
 }
 
 func (m *Model) joinQueued() string { return strings.Join(m.pendingMessages, "\n") }
@@ -256,18 +245,11 @@ func (m *Model) joinQueued() string { return strings.Join(m.pendingMessages, "\n
 const rewoundMsg = "Cancelled. Your message is back in the editor"
 
 func (m *Model) onRewound(sv *SessionView, ev agent.Event) {
-	runs := max(m.mainRuns, 1)
-	var later []TimelineEntry
 	for i := len(sv.Timeline) - 1; i >= 0; i-- {
-		if sv.Timeline[i].Kind != KindUser {
-			continue
-		}
-		if runs--; runs == 0 {
-			slices.Reverse(later)
-			sv.Timeline = append(sv.Timeline[:i], later...)
+		if sv.Timeline[i].Kind == KindUser {
+			sv.Timeline = sv.Timeline[:i]
 			break
 		}
-		later = append(later, sv.Timeline[i])
 	}
 	sv.viewCursor = min(sv.viewCursor, len(sv.Timeline)-1)
 	if sv.ID == m.focused {
@@ -280,7 +262,7 @@ func (m *Model) onRewound(sv *SessionView, ev agent.Event) {
 func (m *Model) onSessionStarted(ev agent.Event) {
 	childSV := m.getOrCreateSession(ev.SessionID, 1)
 	resumed := len(childSV.Timeline) > 0
-	childSV.InFlight = true
+	childSV.ChildRunning = true
 	childSV.Completed = false
 	childSV.StartedAt = m.now()
 	childSV.EndedAt = time.Time{}
@@ -302,7 +284,7 @@ func (m *Model) onSessionStarted(ev agent.Event) {
 }
 
 func (m *Model) onSessionEnded(sv *SessionView, ev agent.Event) {
-	sv.InFlight = false
+	sv.ChildRunning = false
 	sv.EndedAt = m.now()
 	sv.EndReason = ev.EndReason
 	if sv.Depth > 0 {
@@ -328,29 +310,14 @@ func (m *Model) onError(sv *SessionView, ev agent.Event) {
 			e.Status = "error"
 		}
 	}
-	sv.InFlight = sv.Depth == 0 && m.mainRuns > 0
+	sv.ChildRunning = false
 }
 
 func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea.Cmd) tea.Cmd {
 	ev := msg.Ev
 	sv.activity.apply(ev, m.now())
 
-	switch ev.Kind {
-	case agent.EventSending, agent.EventCompacting, agent.EventThinkingDelta, agent.EventTokenDelta:
-		if !m.spinner.Active() {
-			m.spinner.Start("")
-		}
-	case agent.EventRunDone:
-		if sv.Depth == 0 && !sv.InFlight {
-			m.spinner.Stop()
-		}
-	}
-
-	var spinnerCmd tea.Cmd
 	delta := isDelta(ev.Kind)
-	if (ev.Kind == agent.EventSending || delta) && m.spinner.Active() {
-		spinnerCmd = m.spinnerTickCmd()
-	}
 
 	switch {
 	case !delta:
@@ -372,11 +339,11 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 				if !m.throttleArmed {
 					m.throttleArmed = true
 					remaining := threshold - elapsed
-					return tea.Batch(dequeued, spinnerCmd, tea.Tick(remaining, func(time.Time) tea.Msg {
+					return tea.Batch(dequeued, tea.Tick(remaining, func(time.Time) tea.Msg {
 						return renderThrottleMsg{}
 					}))
 				}
-				return tea.Batch(dequeued, spinnerCmd)
+				return dequeued
 			}
 			m.lastRenderTime = time.Now()
 		}
@@ -384,7 +351,7 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 		m.renderPending = false
 	}
 
-	return tea.Batch(dequeued, spinnerCmd)
+	return dequeued
 }
 
 func appendStreamText(e *TimelineEntry, delta string) {
@@ -467,6 +434,7 @@ type inputSend struct {
 }
 
 func (m *Model) sendInputCmd(in agent.UserInput) tea.Cmd {
+	in.Cancel = new(atomic.Bool)
 	ch, s := m.inputCh, &inputSend{in: in}
 	m.lastSend = s
 	return func() tea.Msg {
@@ -474,25 +442,5 @@ func (m *Model) sendInputCmd(in agent.UserInput) tea.Cmd {
 			ch <- in
 		}
 		return nil
-	}
-}
-
-func (m *Model) checkContextWarnings(sv *SessionView) {
-	if sv.Depth != 0 {
-		return
-	}
-	if m.contextWindow <= 0 {
-		return
-	}
-	used := sv.Usage.Total()
-	ratio := float64(used) / float64(m.contextWindow)
-	warn := cmp.Or(m.settings.ContextWarnPct, config.DefaultContextWarnPct)
-	crit := cmp.Or(m.settings.ContextCritPct, config.DefaultContextCritPct)
-	if ratio >= crit && !sv.warned95 {
-		sv.warned95 = true
-		m.contextNotice = "Context near limit -- next turn may fail or truncate."
-	} else if ratio >= warn && !sv.warned80 {
-		sv.warned80 = true
-		m.contextNotice = fmt.Sprintf("Context %d%% full -- consider /new or /resume into a fresh session.", int(math.Round(warn*100)))
 	}
 }

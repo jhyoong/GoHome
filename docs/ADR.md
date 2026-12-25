@@ -82,6 +82,8 @@ Options considered:
 - The result for each skipped call is: `not run: the user sent a new message before this call started. Read it, then call this tool again if it is still needed.`
 - When the TUI accepts a steer (main view or running child view), the status reads `Message pending: the model reads it after the current step`. The message shows under "Pending:" below the chat, not in the chat. The agent sends `steer_delivered` when it adds the message to the history, and the TUI moves it into the chat at that point, so it never splits a reply that is still streaming. A message read after the final reply shows as a follow-up after that reply.
 - If the run is cancelled, or ends before the agent reads the message, the message goes back into the editor. On cancel, queued messages go back into the editor too.
+- Changed 2026-12-25: a deny and stop ends the run before it reads another message. The run used to read the message, show it as delivered and end without an answer. An unread message now goes back to the user, also in a subagent: into the editor in the TUI, and as `steer_returned` in control mode.
+- Changed 2026-12-25: when a run ends with an unread message in the TUI, the queued messages go back into the editor with it, in the order they were written. They used to be sent at once, before the older message. With no unread message, the queue is sent as before.
 - During a run, one Esc puts the pending and queued messages back into the editor without cancelling.
 
 ### Consequences
@@ -113,7 +115,7 @@ Options considered:
 - Values that no file sets keep the defaults set in `Load` (for example `autoCompact: true`, see ADR-005).
 - `LoadAnnotated` reports a key as coming from the project when the project file sets it, else from the global file, else from the default.
 - A new settings file created by `/config` (the skeleton) is `{"modelConfig": {}}`. A template with every key set to an empty value would override all user settings.
-- Denylist: the global file is the user layer. Without it, the built-in patterns are the user layer. A project denylist adds to the user layer and never replaces it. The whitelist was already a union and is unchanged.
+- Denylist: the global file is the user layer. Without it, the built-in patterns are the user layer (changed 2026-12-25: also when the file is broken, has no `shell` list or has no valid entry; only `"shell": []` turns them off, and each problem is a warning at the start). A project denylist adds to the user layer and never replaces it. The whitelist was already a union and is unchanged.
 - Untrusted repos may still override `baseURL` or `headers`. There is no trust prompt.
 
 ### Consequences
@@ -587,9 +589,9 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 ### Decision
 
-- The whitelist file gets a `webFetchHosts` list. A rule is an exact host or `*.` and a domain of at least two labels, which matches subdomains only. Rules are stored lowercased with no trailing dot. Rules with a scheme, path, port or userinfo are refused at load (with a notice) and in the **Allow always** editor.
+- The whitelist file gets a `webFetchHosts` list. A rule is an exact host or `*.` and a domain of at least two labels, which matches subdomains only. Rules are stored lowercased with no trailing dot. Changed 2026-12-25: a label may hold `_`, and a non-ASCII host becomes its ASCII (punycode) form with the same conversion that `net/http` uses. The suggestion, the saved rule and the host of a call go through one function (`NormalizeHost`), so the prompt shows a lookalike host as `xn--...`. Rules with a scheme, path, port or userinfo are refused at load (with a notice) and in the **Allow always** editor.
 - A call is allowed when `tools` lists `web_fetch` (every URL, as before) or when the URL's host matches a rule. The host is read with `url.Parse` and `Hostname()`, as the tool does, so `https://allowed.com@evil.com/` is checked as `evil.com`. The port is ignored.
-- **Allow always** on `web_fetch` suggests the URL's host. The user can edit it (`e`) or clear it, which saves `web_fetch` to `tools` (every URL). A call the auto classifier flagged still gets the host suggestion, because the empty fallback is broader.
+- **Allow always** on `web_fetch` suggests the URL's host. The user can edit it (`e`) or clear it, which saves `web_fetch` to `tools` (every URL). Changed 2026-12-25: every URL is its own field of the answer (`ApprovalDecision.EveryURL`). A host that cannot be converted gives no suggestion, and an answer with no host and without that field saves nothing. A call the auto classifier flagged still gets the host suggestion, because the empty fallback is broader.
 - Rejected: regex host rules like `shell` rules. Hosts are a closed format, and a plain list is easier to read and harder to get wrong.
 - Redirects are not checked against the rules. Rejected: refusing redirects to hosts outside the rules. It would need the guard decision passed into the tool.
 
@@ -660,6 +662,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - No change to text paste or to the image pipeline.
 - Over SSH the key shows a failure message.
 - The 5 second limit holds for the macOS and Linux commands and for opening the clipboard on Windows. On Windows, `GetClipboardData` can block while another app renders the data, and the limit cannot stop it. The read runs in a background command, so the UI does not freeze, and another press is ignored until the read returns.
+- Changed 2026-12-25: the `Ctrl+Y` copy also runs in a `tea.Cmd` with the same 5 second limit. When the limit passes, the status says so. While a copy runs, another press is ignored.
 - Whether iTerm2 and Windows Terminal send an empty paste is unknown until the manual tests in `docs/MANUAL_TESTING.md` are run. If they do not, the clipboard key is the only way.
 
 ## ADR-024: A session swap is values, not a function, and its file I/O runs outside the state lock
@@ -766,6 +769,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - When a run ends by cancel and the history does not end with an assistant message, the agent adds one (`markCancelled`): the text streamed so far, then `[Cancelled by the user]`. Partial thinking and partial tool calls are dropped. The message is saved to the session file with stop reason `cancelled`.
 - This covers a cancel during the reply, during the tool calls (after the tool results), during the pre-turn compaction and while images are attached. A cancel after the reply ended adds nothing.
 - Subagents follow the same rule in their own history.
+- Added 2026-12-25: a reply is empty when it has no tool call and no text other than white space. The run ends as usual, and a notice says that the reply was empty, unless the stop reason already has a notice, such as the output token limit. A parent whose subagent ends this way gets `(no text reply)`, never an older text of the subagent. If the reply has no content at all, not even thinking, an assistant message `[Empty reply]` is saved with the stop reason of the server, for the same reason as above: the next message is not joined to the unanswered one. Any content that did arrive is saved as it is, without the marker.
 
 ### Consequences
 
@@ -841,7 +845,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 ### Decision
 
 - A cancelled run is removed (`cutRun`) when all of these hold. Otherwise ADR-027 applies unchanged.
-  - The TUI cancelled it (Esc Esc, Ctrl+C, `/cancel`). The cancel cause is `agent.ErrUserCancel`, which only `inputLoop.cancelRun` sends.
+  - The TUI cancelled it (Esc Esc, Ctrl+C, `/cancel`). The cancel cause is `agent.ErrUserCancel`, which only `inputLoop` sends: for the run that is going, and in `runOnce` for an input that was cancelled before it started.
   - No tool ran in the run. A call that was skipped, denied or still waiting for approval did not run.
   - No compaction ran in the run.
   - No steer was delivered in the run. A message typed in an approval prompt counts as one.
@@ -859,6 +863,8 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Image copies saved for the message stay next to the session file. Nothing points at them.
 - Ctrl+C twice quits: the first press can already have removed the message, and the editor text is not saved.
 - Changed 2026-12-24: in control mode a `cancel` line also removes a cancelled run, under the same conditions (ADR-032).
+- Changed 2026-12-25: a TUI cancel belongs to one input (`UserInput.Cancel`), not to the run that happens to be going. An input that is cancelled before the input loop takes it starts as a cancelled run: no request is sent, and the message goes back into the editor. A cancel that comes just after a run ended does not reach the next message.
+- Changed 2026-12-25: the TUI has one run state: idle, running or stopping. It sends one input at a time. A message sent while a cancelled run is still stopping waits in the queue until that run is done, and a second cancel puts it back into the editor.
 
 ---
 
@@ -1080,11 +1086,43 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - **A rule for Allow always is never cut.** When it does not fit beside its option, the options become one list, and a very long rule gets its own part that scrolls. The user must see what is saved.
 - **Edit and write prompts show the change.** An edit with `replace_all` says "every match", because the diff shows only the first place. When the old text is not in the file, or the edit will fail because the text is there more than once or the file cannot be read, the prompt says so.
 - **A prompt hides nothing without saying so.** Control characters in a change show as text, such as `\x1b`, with a warning. Removing them could hide the lines after them. Long lines are marked as cut, and `v` shows them wrapped. The preview finds the file and the match the same way as the tool (`tools.MatchEdit`, the shell folder of the session).
-- **A low window** gives up the blank lines first, then the rule and the change, then text, then the title. The start of the command and the options stay. When even they do not fit, the prompt says that the window is too low, and takes no answer but Esc and Ctrl+C. The background menu does the same.
+- **A low window** gives up the blank lines first, then the rule and the change, then text, then the title. The start of the command and the options stay. When even they do not fit, the prompt says that the window is too low, and takes no answer but Esc and Ctrl+C. The background menu does the same. When only the warning of the rule does not fit, the words "a risky rule" or "Always, risky" at the option take its place.
 - **Tabs** have a second line while a subagent is active, and `!` on each session with a prompt that is not on the screen. The lines "is running" and "more prompt(s) queued" are gone, because the tabs and the title show this. The context warning is no longer hidden behind them.
 
 ### Consequences
 
-- An edit prompt reads the file when it opens, as the chat already did. The diff can be out of date if the file changes while the prompt is open; `edit` still refuses a file changed since it was read.
+- An edit prompt reads the file when it opens, as the chat already did. Changed 2026-12-25: the prompt, the chat and the `edit` tool read it with `tools.ReadForEdit`, which takes only a regular file of at most 10 MB. A named pipe or a device blocked the TUI for ever before. The diff can be out of date if the file changes while the prompt is open; `edit` still refuses a file changed since it was read.
 - The tabs take one more line of the chat while a subagent is active.
 - Text that scripts or tests look for on the screen has changed.
+
+---
+
+## ADR-036: How whitelist patterns are judged
+
+- Date: 2026-12-25
+- Status: Implemented (the behaviour is older; this record writes it down)
+- Code: `internal/guard/interp.go` (`ValidatePattern`, `hasUnsafeForm`), `internal/guard/compile.go` (`Allows`, `neverMatches`). User view: `docs/APPROVALS.md`.
+
+### Context
+
+- A whitelist rule is a regex. A rule that is too open lets one approval cover commands the user never saw.
+- A model can write a command that looks like an allowed one but that bash reads another way, with a brace, a glob, `$'...'` or a quote that is not closed.
+- Nothing recorded how a rule and a command are judged. The behaviour had to be read from the code.
+
+### Decision
+
+- **A rule is judged in two ways.** First `ValidatePattern` runs the regex against every known interpreter name, also with each code flag (for example `bash -c x`), and refuses the rule if one matches. Then it takes the literal prefix of each branch, the fixed text at its start, and splits it into words. 
+- **A rule that leaves the command word open is refused.** A rule with no fixed first word, or one whose open end could become an interpreter or wrapper name (for example `^ba.*`, `^ba.`, `^py.*` or `^py[a-z]+`), is refused. `^ba` and `^py` are accepted, because a match must end at a word boundary and so allows only a command word `ba` or `py`. So is a rule that names an interpreter or wrapper without pinning what it runs. The same applies after leading `NAME=value` words. Repeats and more than 2 single-character wildcards in a partly known script word count as open.
+- **A command is never matched when its form is unsafe.** A command with `$'`, `${`, an unbalanced quote, or an unquoted `{`, `[`, `*` or `?` never matches a rule and gets no suggested pattern, because bash expands these in ways that can hide flags. Shell operators (`;`, `&`, `|`, `<`, `>`, a backtick, `$(`, a newline) also never match.
+- A match must end at a word boundary, so `^git status` does not allow `git statusx`.
+- A command that never matches is treated as a command with no rule, so the mode decides: yolo allows it, auto asks the classifier and then the user, the normal mode asks the user, and a headless run applies its approval policy (`deny` refuses it).
+- **Suggest and match ask one function** (`neverMatches`). A command that no rule can allow gets no suggested pattern, because the saved rule would be wider than the command and the command would still prompt.
+- **One list of wrappers and one of shell keywords** (`internal/guard/wrappers.go`) serve the rule checks, the denylist and the sudo check. In the denylist any flag of a wrapper may take one value, so that no value hides a command; the price is that `sudo -n echo rm -rf /` is denied. The sudo check knows which flags take a value, so that `xargs -0 grep sudo` does not ask for a password. A command that starts with a keyword, such as `! cmd`, never matches a rule.
+- **A `git` flag before the subcommand must be on a known list.** With an unknown flag it is not clear which word is the subcommand, so the command never matches a rule. `git clone -c` and `--config` (config that can name a program) and `--template` of `clone` and `init` (hooks) never match either.
+- **A suggested rule carries its warning** (`PatternWarning`). The TUI shows it before the first choice and not only after an edit; control mode does not send it (follow-up 149). A rule that is one whole command ending in `$` has no warning, because it allows only that command. `xargs` is the exception: it takes arguments from its input.
+
+### Consequences
+
+- A rule such as `^cd x && go test` or `^go test *` is accepted when it is saved, but it never allows anything that matches its text: a command with `&&` or an unquoted `*` never matches any rule. Such a command follows the mode, as said above. In the normal mode, this is why `cd X && cmd` still prompts (follow-up 4).
+- The checks read quotes with a scanner, not a shell parser. Follow-up 57 lists where it differs from PowerShell.
+- A change to what counts as open or unsafe changes what users approve without seeing. Update `docs/APPROVALS.md` with it.

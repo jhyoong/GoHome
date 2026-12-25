@@ -1,3 +1,4 @@
+// Package openai speaks the OpenAI wire format.
 package openai
 
 import (

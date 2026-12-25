@@ -342,6 +342,21 @@ func (w *ptyWorld) command(args ...string) *exec.Cmd {
 	return cmd
 }
 
+func (w *ptyWorld) failWithoutTerminal(t *testing.T, args ...string) (stdout, stderr string) {
+	t.Helper()
+	cmd := w.command(args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	timer := time.AfterFunc(ptyWait, func() { _ = cmd.Process.Kill() })
+	defer timer.Stop()
+	var exit *exec.ExitError
+	if err := cmd.Run(); !errors.As(err, &exit) || exit.ExitCode() != exitError {
+		t.Errorf("process ended with %v, want exit code %d", err, exitError)
+	}
+	return out.String(), errOut.String()
+}
+
 func (w *ptyWorld) start(t *testing.T, args ...string) *ptyProc {
 	t.Helper()
 	tty := openPTY(t)
@@ -575,6 +590,18 @@ func TestPTY(t *testing.T) {
 		p = w.start(t, "--session", w.session(t).ID)
 		p.requireEarlyKeysDropped(t)
 		p.approveAndFinish(t)
+	})
+
+	t.Run("a broken denylist shows at the start", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		if err := os.WriteFile(filepath.Join(w.home, "denylist.json"), []byte("{bad json"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		p := w.start(t)
+		p.waitText(t, "denylist file skipped, the built-in patterns are used")
+		p.tty.write(t, "\x03\x03")
+		p.waitExit(t)
 	})
 
 	t.Run("Ctrl+C at a parked call parks it again", func(t *testing.T) {
@@ -964,18 +991,30 @@ func TestPTY(t *testing.T) {
 		t.Parallel()
 		w := newPTYWorld(t)
 		holdLock(t, savedSession(t, w.home, w.cwd), session.LockBackground)
-		cmd := w.command("--resume")
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-		var stdout, stderr bytes.Buffer
-		cmd.Stdout, cmd.Stderr = &stdout, &stderr
-		timer := time.AfterFunc(ptyWait, func() { _ = cmd.Process.Kill() })
-		defer timer.Stop()
-		var exit *exec.ExitError
-		if err := cmd.Run(); !errors.As(err, &exit) || exit.ExitCode() != exitError {
-			t.Errorf("process ended with %v, want exit code %d", err, exitError)
+		stdout, stderr := w.failWithoutTerminal(t, "--resume")
+		if !strings.HasPrefix(stderr, "gohome: ") || strings.Contains(stdout, "Watch it again") {
+			t.Errorf("stderr = %q, stdout = %q; want the error and no quit message", stderr, stdout)
 		}
-		if !strings.HasPrefix(stderr.String(), "gohome: ") || strings.Contains(stdout.String(), "Watch it again") {
-			t.Errorf("stderr = %q, stdout = %q; want the error and no quit message", &stderr, &stdout)
+	})
+
+	t.Run("TUI: no terminal", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		_, stderr := w.failWithoutTerminal(t)
+		if !strings.HasPrefix(stderr, "gohome: ") {
+			t.Errorf("stderr = %q; want the error", stderr)
+		}
+	})
+
+	t.Run("TUI: no terminal, broken settings", func(t *testing.T) {
+		t.Parallel()
+		w := newPTYWorld(t)
+		writeGlobalSettings(t, w.userHome, "{bad")
+		_, stderr := w.failWithoutTerminal(t)
+		for _, want := range []string{"gohome: config error:", "gohome: backup kept at"} {
+			if !strings.Contains(stderr, want) {
+				t.Errorf("stderr = %q, want %q", stderr, want)
+			}
 		}
 	})
 

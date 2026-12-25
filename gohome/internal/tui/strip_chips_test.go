@@ -6,12 +6,13 @@ import (
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
 func addChild(m *Model, id, task string, inFlight bool, end string) {
 	sv := m.getOrCreateSession(id, 1)
 	sv.Task = task
-	sv.InFlight = inFlight
+	sv.ChildRunning = inFlight
 	sv.EndReason = end
 	m.childToParent[id] = "main"
 	main := m.sessions["main"]
@@ -116,7 +117,7 @@ func TestStripHeight(t *testing.T) {
 	check("19 rows", 1)
 	m.winH = 20
 	check("60x20", 2)
-	m.sessions["c1"].InFlight, m.sessions["c1"].EndReason = false, "done"
+	m.sessions["c1"].ChildRunning, m.sessions["c1"].EndReason = false, "done"
 	check("all finished", 1)
 }
 
@@ -289,13 +290,13 @@ func TestTabWidths(t *testing.T) {
 func TestNotificationLine(t *testing.T) {
 	m := sizedModel(100, 30)
 	addChild(m, "c1", "Review guard", true, "")
-	m.contextNotice = "Context is 82% full"
-	if got := m.notificationLine(); got != "Context is 82% full" {
+	m.SetSessionUsage("main", common.Usage{InputTokens: m.contextWindow * 82 / 100})
+	if got := m.notificationLine(); !strings.Contains(got, "Context 80% full") {
 		t.Errorf("a child runs: %q, want the context warning", got)
 	}
 	sendShellReq(m, "one", "", false)
 	sendShellReq(m, "two", "", false)
-	if got := m.notificationLine(); got != "Context is 82% full" {
+	if got := m.notificationLine(); !strings.Contains(got, "Context 80% full") {
 		t.Errorf("two prompts: %q, want the context warning", got)
 	}
 }
@@ -312,7 +313,7 @@ func TestFrameFits(t *testing.T) {
 			}
 			m.pendingMessages = []string{"one", "two"}
 			m.statusMsg = "a status"
-			m.contextNotice = "Context is 82% full"
+			m.SetSessionUsage("main", common.Usage{InputTokens: m.contextWindow * 82 / 100})
 			sendReq(m, guard.ApprovalRequest{SessionID: "c1", Tool: "write",
 				Input: toolInput(t, map[string]any{"path": "/nowhere/a.txt", "content": contentLines(30)})})
 			out := viewText(m)

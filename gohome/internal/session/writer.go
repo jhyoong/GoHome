@@ -15,6 +15,7 @@ type Writer struct {
 	ch        chan any
 	done      chan struct{}
 	known     int64
+	midLine   bool
 	closeOnce sync.Once
 	closeErr  error
 
@@ -34,13 +35,32 @@ func OpenWriter(path string) (*Writer, error) {
 		return nil, err
 	}
 	w := &Writer{
-		f:    f,
-		out:  f,
-		ch:   make(chan any, 64),
-		done: make(chan struct{}),
+		f:       f,
+		out:     f,
+		ch:      make(chan any, 64),
+		done:    make(chan struct{}),
+		midLine: endsMidLine(f),
 	}
 	go w.run()
 	return w, nil
+}
+
+func endsMidLine(w *os.File) bool {
+	st, err := w.Stat()
+	if err != nil {
+		return true
+	}
+	if st.Size() == 0 {
+		return false
+	}
+	r, err := os.Open(w.Name())
+	if err != nil {
+		return true
+	}
+	defer func() { _ = r.Close() }()
+	last := make([]byte, 1)
+	_, err = r.ReadAt(last, st.Size()-1)
+	return err != nil || last[0] != '\n'
 }
 
 func (w *Writer) Emit(ev any) {
@@ -136,7 +156,9 @@ func (w *Writer) run() {
 				continue
 			}
 			w.known = req.n
+			// Windows cannot truncate O_APPEND handles.
 			w.setErr(os.Truncate(w.f.Name(), req.n))
+			w.midLine = endsMidLine(w.f)
 			continue
 		}
 		line, err := EncodeEvent(ev)
@@ -144,8 +166,15 @@ func (w *Writer) run() {
 			w.setErr(err)
 			continue
 		}
-		n, err := w.out.Write(append(line, '\n'))
+		line = append(line, '\n')
+		if w.midLine {
+			line = append([]byte{'\n'}, line...)
+		}
+		n, err := w.out.Write(line)
 		w.known += int64(n)
+		if n > 0 {
+			w.midLine = line[n-1] != '\n'
+		}
 		w.setErr(err)
 		if isCritical(ev) {
 			w.setErr(w.f.Sync())

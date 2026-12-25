@@ -1,3 +1,4 @@
+// Package lexers holds chroma's compressed lexers.
 package lexers
 
 import (

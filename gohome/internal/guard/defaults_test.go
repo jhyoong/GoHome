@@ -4,10 +4,7 @@ import "testing"
 
 func defaultDenylist(t *testing.T) *Denylist {
 	t.Helper()
-	dl, err := CompileDenylist(DenylistFile{Shell: DefaultDenyPatterns})
-	if err != nil {
-		t.Fatalf("CompileDenylist: %v", err)
-	}
+	dl := CompileDenylist(DefaultDenyPatterns)
 	return dl
 }
 
@@ -25,6 +22,17 @@ func TestDefaultDenyPatterns_DeniesBypassCases(t *testing.T) {
 		"rm -rf ~/",
 		"rm -rf /*",
 		"rm -rf $HOME",
+		"rm -rf ~/*",
+		"rm -rf $HOME/*",
+		"rm -rf ${HOME}/*",
+		`rm -rf "$HOME"/*`,
+		`rm -rf "${HOME}"/*`,
+		`rm -rf "$HOME"/`,
+		`rm -rf "$HOME/"*`,
+		`rm -rf "$HOME/*"`,
+		`rm -rf "/"*`,
+		"rm -rf ~/*; ls",
+		"rm -rf $HOME/",
 		"rm --recursive --force /",
 		"rm -rf --no-preserve-root /",
 		"sudo rm -rf /",
@@ -75,6 +83,11 @@ func TestDefaultDenyPatterns_AllowsSafeCases(t *testing.T) {
 		"rm -rf ./build",
 		"rm -rf ~/build",
 		"rm -rf $HOME/build",
+		"rm -rf ~/*.log",
+		"rm -rf ~/build/*",
+		"rm -rf ~/*/build",
+		`rm -rf "$HOME/my dir"`,
+		`rm -rf "$HOME"/build`,
 		"rm -f /tmp/x",
 		"rm /",
 		"rm -r foo; ls /",

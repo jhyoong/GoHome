@@ -285,6 +285,34 @@ func TestControl_Approval(t *testing.T) {
 	p.quit()
 }
 
+func TestControl_AllowAlwaysNotSaved(t *testing.T) {
+	t.Parallel()
+	w := newPTYWorld(t)
+	file := filepath.Join(w.cwd, ".gohome", "whitelist.json")
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("{bad json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := w.control(t)
+	p.message("go")
+	p.answer(sseShell("t1", "touch marker"))
+	p.waitFor("type", "approval_request")
+	p.send(map[string]any{"type": "approval_response", "id": "t1", "decision": "allow_always"})
+	notice := fmt.Sprint(p.waitFor("kind", "notice")["notice"])
+	if !strings.Contains(notice, "rule was not saved") || !strings.Contains(notice, file+": invalid character") {
+		t.Errorf("notice = %q, want the file and the cause", notice)
+	}
+	p.waitFor("kind", "tool_result")
+	if _, err := os.Stat(w.marker()); err != nil {
+		t.Errorf("the call did not run once: %v", err)
+	}
+	p.answer(sseText("done"))
+	p.waitRunEnd("done")
+	p.quit()
+}
+
 func TestControl_Question(t *testing.T) {
 	t.Parallel()
 	w := newPTYWorld(t)
@@ -320,6 +348,42 @@ func TestControl_Steer(t *testing.T) {
 		t.Errorf("request 2 = %s, want the steer", body)
 	}
 	p.answer(sseText("two"))
+	p.waitRunEnd("done")
+	p.quit()
+}
+
+func TestControl_DenyStopReturnsSteer(t *testing.T) {
+	t.Parallel()
+	p := newPTYWorld(t).control(t)
+	main := p.ready["session_id"]
+	denyWithSteer := func(session any) {
+		t.Helper()
+		req := p.waitFor("type", "approval_request")
+		if req["session_id"] != session {
+			t.Fatalf("approval request = %v, want one of session %v", req, session)
+		}
+		p.send(map[string]any{"type": "steer", "session_id": session, "content": "steer-text"})
+		p.send(map[string]any{"type": "approval_response", "id": req["id"], "decision": "deny_stop"})
+		if line := p.waitFor("type", "steer_returned"); line["content"] != "steer-text" || line["session_id"] != session {
+			t.Errorf("steer_returned = %v, want the steer of session %v", line, session)
+		}
+	}
+	p.message("go")
+	p.answer(sseCall("s1", "subagent", `{"task":"child-task"}`))
+	p.allow("subagent")
+	child := p.waitFor("kind", "session_started")["sessionID"]
+	p.answer(sseShell("t1", "touch marker"))
+	denyWithSteer(child)
+	p.waitRequest(3)
+	p.answer(sseShell("t2", "touch marker"))
+	denyWithSteer(main)
+	p.waitRunEnd("denied")
+
+	p.message("next")
+	if body := p.waitRequest(4); strings.Contains(body, "steer-text") {
+		t.Errorf("request 4 = %s, want no steer", body)
+	}
+	p.answer(sseText("done"))
 	p.waitRunEnd("done")
 	p.quit()
 }
@@ -373,6 +437,34 @@ func TestControl_SubagentApproval(t *testing.T) {
 	if body := p.waitRequest(4); !strings.Contains(body, "child-reply") {
 		t.Errorf("request 4 = %s, want the reply of the subagent", body)
 	}
+	p.answer(sseText("done"))
+	p.waitRunEnd("done")
+	p.quit()
+}
+
+func TestControl_SubagentRuleNotSaved(t *testing.T) {
+	t.Parallel()
+	w := newPTYWorld(t)
+	file := filepath.Join(w.cwd, ".gohome", "whitelist.json")
+	if err := os.MkdirAll(file, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p := w.control(t)
+	p.message("go")
+	p.answer(sseCall("s1", "subagent", `{"task":"child-task"}`))
+	p.allow("subagent")
+	child := p.waitFor("kind", "session_started")["sessionID"]
+	p.answer(sseShell("t1", "touch marker"))
+	req := p.waitFor("type", "approval_request")
+	p.send(map[string]any{"type": "approval_response", "id": req["id"], "decision": "allow_always"})
+	own, main := p.waitFor("kind", "notice"), p.waitFor("kind", "notice")
+	if own["sessionID"] != child || main["sessionID"] != p.ready["session_id"] ||
+		main["notice"] != fmt.Sprintf("Subagent %v: %v", child, own["notice"]) {
+		t.Errorf("notices = %v and %v, want one of the subagent, then one of the main session that names it", own, main)
+	}
+	p.waitRequest(3)
+	p.answer(sseText("child-reply"))
+	p.waitRequest(4)
 	p.answer(sseText("done"))
 	p.waitRunEnd("done")
 	p.quit()
@@ -506,6 +598,9 @@ func TestControl_SkillsAndWarnings(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(w.home, "whitelist.json"), []byte(`{"tools":["no-such-tool"],"shell":["("]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(w.home, "denylist.json"), []byte(`{"Shel":["x"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	p := w.control(t)
 	if got, want := fmt.Sprint(p.ready["skills"]), "[map[description:does things name:good]]"; got != want {
 		t.Errorf("skills = %s, want %s", got, want)
@@ -518,8 +613,8 @@ func TestControl_SkillsAndWarnings(t *testing.T) {
 		}
 		warnings = append(warnings, fmt.Sprint(line["message"]))
 	}
-	if all := strings.Join(warnings, "\n"); !strings.Contains(all, "whitelist") || !strings.Contains(all, "no description, skipped") {
-		t.Errorf("warnings = %q, want one for the whitelist and one for the skill", warnings)
+	if all := strings.Join(warnings, "\n"); !strings.Contains(all, "whitelist") || !strings.Contains(all, `unknown key "Shel"`) || !strings.Contains(all, "no description, skipped") {
+		t.Errorf("warnings = %q, want them for the whitelist, the denylist and the skill", warnings)
 	}
 	<-p.done
 	if l, err := session.List(w.home, w.cwd); err != nil || len(l) != 0 {

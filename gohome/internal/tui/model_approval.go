@@ -1,11 +1,14 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
@@ -59,8 +62,9 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 	if ap.editing {
 		switch msg.String() {
 		case "enter":
+			everyURL := ap.req.Tool == "web_fetch" && ap.patternInput.Value() == ""
 			rule, warn, err := guard.NormalizeRule(ap.req.Tool, ap.patternInput.Value())
-			if err != nil {
+			if err != nil && !everyURL {
 				ap.patternErr = err.Error()
 				return nil
 			}
@@ -71,6 +75,7 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 			}
 			ap.patternErr = ""
 			ap.pattern = ap.patternInput.Value()
+			ap.everyURL = everyURL
 			ap.editing = false
 			ap.patternInput.Blur()
 			return nil
@@ -168,6 +173,10 @@ func (m *Model) allowApproval(outcome guard.ApprovalOutcome) tea.Cmd {
 			return nil
 		}
 	}
+	if outcome == guard.AllowAlways && ap.req.Tool == "web_fetch" && ap.pattern == "" && !ap.everyURL {
+		ap.patternErr = "there is no host to save. Press e to type one"
+		return nil
+	}
 	ap.patternErr = ""
 	if !ap.needsSudo {
 		return m.resolveApproval(m.buildApprovalDecision(outcome))
@@ -187,7 +196,7 @@ func (m *Model) allowApproval(outcome guard.ApprovalOutcome) tea.Cmd {
 
 func (m *Model) addNotice(sessionID, text string) {
 	sv := m.getOrCreateSession(sessionID, 1)
-	sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindNotice, Text: text})
+	sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindNotice, Text: sanitizeText(text)})
 	if sessionID == m.focused {
 		m.rebuildViewport()
 	}
@@ -237,6 +246,7 @@ func (m *Model) buildApprovalDecision(outcome guard.ApprovalOutcome) guard.Appro
 	}
 	if outcome == guard.AllowAlways {
 		dec.SavedPattern = m.activeApproval.pattern
+		dec.EveryURL = m.activeApproval.everyURL
 	}
 	return dec
 }
@@ -257,7 +267,6 @@ func (m *Model) resolveApproval(dec guard.ApprovalDecision) tea.Cmd {
 		return nil
 	}
 	m.setActivity(reqSession, "Processing")
-	m.spinner.Start("")
 	return m.spinnerTickCmd()
 }
 
@@ -298,5 +307,22 @@ func (m *Model) notificationLine() string {
 	if n := len(m.promptQueue); n > 0 && !m.promptOpen() {
 		return fmt.Sprintf("! %d tool call(s) waiting for you", n)
 	}
-	return m.contextNotice
+	return m.contextNotice()
+}
+
+func (m *Model) contextNotice() string {
+	sv := m.sessions[m.mainID]
+	if sv == nil || m.viewer != nil {
+		return ""
+	}
+	ratio := float64(sv.Usage.Total()) / float64(m.contextWindow)
+	warn := cmp.Or(m.settings.ContextWarnPct, config.DefaultContextWarnPct)
+	crit := cmp.Or(m.settings.ContextCritPct, config.DefaultContextCritPct)
+	switch {
+	case ratio >= crit:
+		return "Context near limit -- next turn may fail or truncate."
+	case ratio >= warn:
+		return fmt.Sprintf("Context %d%% full -- consider /new or /resume into a fresh session.", int(math.Round(warn*100)))
+	}
+	return ""
 }

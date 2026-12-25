@@ -95,10 +95,10 @@ func (s *SessionState) Swap(tag string, t SwapTarget) error {
 	if busy {
 		return nil
 	}
-	return s.applySwap(t)
+	return s.applySwapLocked(t)
 }
 
-func (s *SessionState) applySwap(t SwapTarget) error {
+func (s *SessionState) applySwapLocked(t SwapTarget) error {
 	w, err := session.OpenWriter(t.Path)
 	if err != nil {
 		t.Lock.ReleaseOrLog()
@@ -114,7 +114,7 @@ func (s *SessionState) applySwap(t SwapTarget) error {
 	s.writer = w
 	s.lock = t.Lock
 	s.imagesOff = false
-	s.syncSessionModel()
+	s.syncSessionModelLocked()
 	s.mu.Unlock()
 
 	if old != nil {
@@ -137,7 +137,7 @@ func (s *SessionState) DrainPending() (tag string, err error) {
 	if t == nil {
 		return "", nil
 	}
-	return tag, s.applySwap(*t)
+	return tag, s.applySwapLocked(*t)
 }
 
 type ModelSettings struct {
@@ -170,10 +170,10 @@ func (s *SessionState) SetModelSettings(ms ModelSettings) {
 		s.imagesOff = false
 	}
 	s.model = ms
-	s.syncSessionModel()
+	s.syncSessionModelLocked()
 }
 
-func (s *SessionState) syncSessionModel() {
+func (s *SessionState) syncSessionModelLocked() {
 	if s.sess == nil {
 		return
 	}
@@ -197,7 +197,7 @@ func (s *SessionState) SetClientAndModel(c common.Client, ms ModelSettings) {
 	s.client = c
 	s.model = ms
 	s.imagesOff = false
-	s.syncSessionModel()
+	s.syncSessionModelLocked()
 }
 
 func sameModel(a, b ModelSettings) bool {

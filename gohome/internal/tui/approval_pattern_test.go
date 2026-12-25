@@ -164,7 +164,87 @@ func TestApproval_WebFetchEmptyHostAllowsTool(t *testing.T) {
 		t.Errorf("empty host label missing:\n%s", out)
 	}
 	m.Update(tuitest.Text("2"))
-	if dec := <-ch; dec.Outcome != guard.AllowAlways || dec.SavedPattern != "" {
-		t.Errorf("decision = %+v, want AllowAlways with no host", dec)
+	if dec := <-ch; dec != (guard.ApprovalDecision{Outcome: guard.AllowAlways, EveryURL: true}) {
+		t.Errorf("decision = %+v, want AllowAlways for every URL", dec)
+	}
+}
+
+func suggestedReq(tool string, input []byte) guard.ApprovalRequest {
+	req := guard.ApprovalRequest{SessionID: "main", Tool: tool, Input: input}
+	req.SuggestedPattern, req.PatternWarning = guard.Suggest(tool, input)
+	return req
+}
+
+func TestApproval_SuggestedRuleShowsItsWarning(t *testing.T) {
+	const warning = "Warning: this rule lets xargs run code from its arguments"
+	m := sizedModel(80, 24)
+	sendReq(m, suggestedReq("shell", jsonInput("command", "xargs echo")))
+	if out := viewText(m); rowWith(out, "2  always  ^xargs echo$") == "" || rowWith(out, warning) == "" {
+		t.Errorf("no rule with its warning:\n%s", out)
+	}
+	typeRunes(m, "e")
+	m.activeApproval.patternInput.SetValue("^git status")
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if out := viewText(m); rowWith(out, "^git status") == "" || strings.Contains(out, "Warning:") {
+		t.Errorf("want the edited rule without a warning:\n%s", out)
+	}
+	m = sizedModel(80, 24)
+	sendReq(m, suggestedReq("shell", jsonInput("command", "git status")))
+	if out := viewText(m); strings.Contains(out, "Warning:") {
+		t.Errorf("warning for a plain rule:\n%s", out)
+	}
+}
+
+func TestApproval_WebFetchWithoutHostSavesNoRule(t *testing.T) {
+	m := sizedModel(80, 24)
+	ch := sendReq(m, suggestedReq("web_fetch", jsonInput("url", "https://my_münchen.de/")))
+	if out := viewText(m); rowWith(out, "2  always  no rule yet") == "" || strings.Contains(out, "every web_fetch call") {
+		t.Errorf("want no rule offered:\n%s", out)
+	}
+	typeRunes(m, "2")
+	if m.activeApproval == nil {
+		t.Fatalf("Allow always was accepted without a host: %+v", <-ch)
+	}
+	if out := viewText(m); rowWith(out, "Error: there is no host to save") == "" {
+		t.Errorf("no error shown:\n%s", out)
+	}
+
+	typeRunes(m, "e")
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEsc})
+	if out := viewText(m); strings.Contains(out, "every web_fetch call") {
+		t.Errorf("Esc in the editor chose every URL:\n%s", out)
+	}
+
+	typeRunes(m, "e")
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if out := viewText(m); rowWith(out, "2  always  every web_fetch call") == "" {
+		t.Errorf("an emptied field must offer every URL:\n%s", out)
+	}
+
+	typeRunes(m, "e")
+	m.activeApproval.patternInput.SetValue("example.com")
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	typeRunes(m, "2")
+	if dec := <-ch; dec != (guard.ApprovalDecision{Outcome: guard.AllowAlways, SavedPattern: "example.com"}) {
+		t.Errorf("decision = %+v, want only the typed host", dec)
+	}
+}
+
+func TestApproval_WebFetchShowsLookalikeHostInASCII(t *testing.T) {
+	const ascii = "xn--pple-43d.com"
+	m := sizedModel(80, 24)
+	ch := sendReq(m, suggestedReq("web_fetch", jsonInput("url", "https://аpple.com/")))
+	if out := viewText(m); rowWith(out, "2  always  "+ascii) == "" {
+		t.Errorf("the ASCII form is not shown:\n%s", out)
+	}
+	typeRunes(m, "e")
+	m.activeApproval.patternInput.SetValue("*.аpple.com")
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if out := viewText(m); rowWith(out, "2  always  *."+ascii) == "" {
+		t.Errorf("a typed host is not shown in ASCII:\n%s", out)
+	}
+	typeRunes(m, "2")
+	if dec := <-ch; dec.SavedPattern != "*."+ascii {
+		t.Errorf("SavedPattern = %q, want %q", dec.SavedPattern, "*."+ascii)
 	}
 }

@@ -35,7 +35,7 @@ func TestEscPullsBackPendingAndQueued(t *testing.T) {
 		t.Errorf("left over: steer %q, queue %v", main.PendingSteer, m.pendingMessages)
 	}
 	requireEmpty(t, m.steerCh)
-	if !main.InFlight {
+	if m.run != runRunning {
 		t.Error("the run was cancelled")
 	}
 	if m.statusMsg != unsentBackMsg {
@@ -55,7 +55,7 @@ func TestEscAfterPullBackArmsCancel(t *testing.T) {
 
 	pressKey(m, escKey)
 	pressKey(m, escKey)
-	if !m.sessions["main"].InFlight {
+	if m.run != runRunning {
 		t.Fatal("the second Esc cancelled the run")
 	}
 	if m.statusMsg != "Press Esc again to cancel" {
@@ -63,7 +63,7 @@ func TestEscAfterPullBackArmsCancel(t *testing.T) {
 	}
 
 	pressKey(m, escKey)
-	if m.sessions["main"].InFlight {
+	if m.run == runRunning {
 		t.Error("the third Esc did not cancel the run")
 	}
 }

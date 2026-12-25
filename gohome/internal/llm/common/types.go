@@ -1,3 +1,4 @@
+// Package common holds shared client code.
 package common
 
 import (

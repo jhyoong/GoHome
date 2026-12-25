@@ -29,7 +29,7 @@ func TestEscClosesFilePopupWithoutCancel(t *testing.T) {
 	if m.fileSearch.visible || m.fileSearching {
 		t.Error("popup still open after Esc")
 	}
-	if !m.mainSession().InFlight {
+	if m.run != runRunning {
 		t.Error("Esc on the popup cancelled the run")
 	}
 	if !m.lastEsc.IsZero() {
@@ -41,7 +41,7 @@ func TestDoubleEscCancelsRun(t *testing.T) {
 	m := startRun(t)
 
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEsc})
-	if !m.mainSession().InFlight {
+	if m.run != runRunning {
 		t.Fatal("single Esc cancelled the run")
 	}
 	if m.statusMsg != "Press Esc again to cancel" {
@@ -49,7 +49,7 @@ func TestDoubleEscCancelsRun(t *testing.T) {
 	}
 
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEsc})
-	if m.mainSession().InFlight {
+	if m.run == runRunning {
 		t.Error("second Esc within the window did not cancel")
 	}
 }
@@ -61,7 +61,7 @@ func TestSlowEscPressesDoNotCancel(t *testing.T) {
 	m.lastEsc = time.Now().Add(-600 * time.Millisecond)
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEsc})
 
-	if !m.mainSession().InFlight {
+	if m.run != runRunning {
 		t.Error("Esc presses 600ms apart cancelled the run")
 	}
 	if m.statusMsg != "Press Esc again to cancel" {
@@ -82,7 +82,7 @@ func TestUnknownSlashInputIsSentAsMessage(t *testing.T) {
 	typeRunes(m, "/usr/bin/python3 crashes, why?")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if !m.mainSession().InFlight {
+	if m.run != runRunning {
 		t.Fatal("message was not sent")
 	}
 	tl := m.mainSession().Timeline
@@ -116,8 +116,7 @@ func TestPromptHistoryRecall(t *testing.T) {
 	for _, s := range []string{"first", "second"} {
 		typeRunes(m, s)
 		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-		m.mainSession().InFlight = false
-		m.mainRuns = 0
+		m.endRun()
 	}
 
 	m.editor.HandleInput(tea.KeyPressMsg{Code: tea.KeyUp})
@@ -171,8 +170,7 @@ func TestCtrlPCtrlNPromptHistory(t *testing.T) {
 	for _, s := range []string{"first", "second"} {
 		typeRunes(m, s)
 		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-		m.mainSession().InFlight = false
-		m.mainRuns = 0
+		m.endRun()
 	}
 	typeRunes(m, "draft")
 

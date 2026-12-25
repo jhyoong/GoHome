@@ -65,6 +65,9 @@ func (l *inputLoop) runOnce(ctx context.Context, sess *session.Session, in agent
 		l.setCancel(nil)
 		cancel(nil)
 	}()
+	if in.Cancelled() {
+		cancel(agent.ErrUserCancel)
+	}
 
 	if in.Compact {
 		return l.a.CompactNow(runCtx, sess)

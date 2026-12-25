@@ -3,14 +3,10 @@ package tui
 import (
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 )
 
-func submit(m *Model, text string) {
-	typeRunes(m, text)
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-}
+func submit(m *Model, text string) { submitCmd(m, text) }
 
 func rewind(m *Model, text string) {
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
@@ -61,24 +57,5 @@ func TestRewoundKeepsEarlierRuns(t *testing.T) {
 
 	if len(main.Timeline) != before || main.Timeline[0].Text != "do the task" {
 		t.Errorf("timeline = %+v, want the %d entries of the first run", main.Timeline, before)
-	}
-}
-
-func TestRewoundAfterNextPromptKeepsIt(t *testing.T) {
-	m := startStreaming(t)
-	main := m.sessions["main"]
-	m.cancelRun()
-	submit(m, "something else")
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "late",
-	}})
-
-	rewind(m, "do the task")
-
-	if len(main.Timeline) != 1 || main.Timeline[0].Text != "something else" {
-		t.Errorf("timeline = %+v, want only the new prompt", main.Timeline)
-	}
-	if got := m.editor.Value(); got != "do the task" {
-		t.Errorf("editor = %q, want the removed message", got)
 	}
 }

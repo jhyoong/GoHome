@@ -13,6 +13,11 @@ import (
 
 const imagesRejectedNotice = "The server rejected the request with images. Images in this session are now sent as text. Switch to a vision model to send images."
 
+const (
+	emptyReplyText   = "[Empty reply]"
+	emptyReplyNotice = "The model sent an empty reply."
+)
+
 func (a *Agent) emitTurnError(sessionID string, err error) {
 	a.emit(sessionID, Event{
 		Kind:       EventError,
@@ -93,13 +98,7 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (*common.Usage,
 
 	cancelled := func() (*common.Usage, error) {
 		closeOpen()
-		var partial strings.Builder
-		for _, b := range blocks {
-			if b.Kind == common.BlockText {
-				partial.WriteString(b.Text)
-			}
-		}
-		a.endCancelled(ctx, sess, partial.String())
+		a.endCancelled(ctx, sess, joinText(blocks))
 		return nil, ctx.Err()
 	}
 
@@ -189,20 +188,20 @@ done:
 	closeOpen()
 	elapsed := time.Since(start)
 
-	if len(blocks) > 0 {
-		assistantMsg := common.Message{
-			Role:       common.RoleAssistant,
-			Content:    blocks,
-			StopReason: stopReason,
-		}
-		sess.History = append(sess.History, assistantMsg)
-
-		a.save(session.AssistantMessage{
-			Content:    blocks,
-			StopReason: stopReason,
-			Usage:      usage,
-		})
+	a.lastReply = replyText(blocks)
+	if len(blocks) == 0 {
+		blocks = []common.Block{{Kind: common.BlockText, Text: emptyReplyText}}
 	}
+	sess.History = append(sess.History, common.Message{
+		Role:       common.RoleAssistant,
+		Content:    blocks,
+		StopReason: stopReason,
+	})
+	a.save(session.AssistantMessage{
+		Content:    blocks,
+		StopReason: stopReason,
+		Usage:      usage,
+	})
 
 	var stats *TurnStats
 	if usage != nil {
@@ -218,7 +217,11 @@ done:
 			Usage: usage,
 		})
 	}
-	if notice := common.TokenLimitNotice(stopReason); notice != "" {
+	notice := common.TokenLimitNotice(stopReason)
+	if notice == "" && a.lastReply == "" && len(toolCalls(sess.History)) == 0 {
+		notice = emptyReplyNotice
+	}
+	if notice != "" {
 		a.notice(sess.ID, notice)
 	}
 	a.emit(sess.ID, Event{

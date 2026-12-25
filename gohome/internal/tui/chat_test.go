@@ -320,19 +320,19 @@ func TestRender_ReusesCachedEntries(t *testing.T) {
 func TestSpinnerTick_SingleChain(t *testing.T) {
 	m := sizedModel(80, 24)
 
-	_, cmd := m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSending, SessionID: "main"}})
-	if cmd == nil {
-		t.Fatal("expected a spinner tick to be scheduled on first event")
+	m.startRun(agent.UserInput{})
+	if !m.spinnerTicking {
+		t.Fatal("expected a spinner tick to be scheduled at the start of a run")
 	}
 	for i := 0; i < 5; i++ {
-		_, cmd = m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
+		_, cmd := m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 			Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "x",
 		}})
 		if cmd != nil {
 			t.Fatalf("delta %d: expected no new command while a tick is in flight", i)
 		}
 	}
-	_, cmd = m.Update(spinnerTickMsg{})
+	_, cmd := m.Update(spinnerTickMsg{})
 	if cmd == nil {
 		t.Fatal("expected spinner tick to reschedule itself")
 	}

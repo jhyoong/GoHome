@@ -1,3 +1,4 @@
+// Command gohome is a terminal coding agent.
 package main
 
 //go:generate goversioninfo -o resource_windows.syso
@@ -261,6 +262,13 @@ func maskAPIKeys(s config.Settings) config.Settings {
 	for name, mc := range s.ModelConfig {
 		if mc.APIKey != "" {
 			mc.APIKey = maskedAPIKey
+		}
+		if len(mc.Headers) > 0 {
+			masked := make(map[string]string, len(mc.Headers))
+			for k := range mc.Headers {
+				masked[k] = maskedAPIKey
+			}
+			mc.Headers = masked
 		}
 		mcs[name] = mc
 	}

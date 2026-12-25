@@ -25,7 +25,7 @@ func TestSubagentStateTable(t *testing.T) {
 		{"skipped other", TimelineEntry{Status: "error", ToolResult: "boom\nsecond"}, nil, false, stateSkipped, "boom"},
 		{"skipped no result", TimelineEntry{Status: "error"}, nil, false, stateSkipped, ""},
 		{"skipped long", TimelineEntry{Status: "error", ToolResult: long}, nil, false, stateSkipped, long[:60]},
-		{"running", TimelineEntry{Status: "pending"}, &SessionView{InFlight: true}, false, stateRunning, ""},
+		{"running", TimelineEntry{Status: "pending"}, &SessionView{ChildRunning: true}, false, stateRunning, ""},
 		{"done", TimelineEntry{Status: "success"}, &SessionView{EndReason: "done"}, false, stateDone, ""},
 		{"failed", TimelineEntry{Status: "error", ToolResult: "bad\nmore"}, &SessionView{EndReason: "error"}, false, stateFailed, "bad"},
 		{"failed long", TimelineEntry{Status: "error", ToolResult: long}, &SessionView{EndReason: "error"}, false, stateFailed, long[:60]},
@@ -36,8 +36,8 @@ func TestSubagentStateTable(t *testing.T) {
 		{"parked child could not carry on", TimelineEntry{Status: "error", ToolResult: "could not carry on", hasResult: true}, &SessionView{EndReason: "parked"}, false, stateFailed, "could not carry on"},
 		{"empty reason error", TimelineEntry{Status: "error", ToolResult: "e"}, &SessionView{}, false, stateFailed, "e"},
 		{"empty reason success", TimelineEntry{Status: "success"}, &SessionView{}, false, stateDone, ""},
-		{"older success", TimelineEntry{Status: "success"}, &SessionView{InFlight: true}, true, stateDone, ""},
-		{"older error", TimelineEntry{Status: "error", ToolResult: "x"}, &SessionView{InFlight: true}, true, stateFailed, "x"},
+		{"older success", TimelineEntry{Status: "success"}, &SessionView{ChildRunning: true}, true, stateDone, ""},
+		{"older error", TimelineEntry{Status: "error", ToolResult: "x"}, &SessionView{ChildRunning: true}, true, stateFailed, "x"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -95,20 +95,14 @@ func newApp(o appOptions) (*app, error) {
 		return nil, err
 	}
 
-	a.wl, err = guard.LoadWhitelist(
+	a.wl = guard.LoadWhitelist(
 		filepath.Join(a.home, "whitelist.json"),
 		filepath.Join(o.cwd, ".gohome", "whitelist.json"),
 	)
-	if err != nil {
-		return nil, fmt.Errorf("whitelist error: %w", err)
-	}
-	a.dl, err = guard.LoadDenylist(
+	a.dl = guard.LoadDenylist(
 		filepath.Join(a.home, "denylist.json"),
 		filepath.Join(o.cwd, ".gohome", "denylist.json"),
 	)
-	if err != nil {
-		return nil, fmt.Errorf("denylist error: %w", err)
-	}
 
 	a.registry, err = buildRegistry(a.settings, a.skills)
 	if err != nil {
@@ -240,7 +234,7 @@ func findSaved(home, cwd, id string) (string, error) {
 		listings, err := session.List(home, cwd)
 		for _, l := range listings {
 			if l.Live {
-				if blank, err := session.IsBlank(l.Path); err == nil && blank {
+				if blank, err := session.IsBlankLive(l.Path); err == nil && blank {
 					continue
 				}
 			}
@@ -396,8 +390,12 @@ func (a *app) newAgent(fe agent.Frontend, g *guard.Guard, state *agent.SessionSt
 	return ag
 }
 
+func (a *app) guardWarnings() []string {
+	return slices.Concat(a.wl.Warnings(), a.dl.Warnings())
+}
+
 func (a *app) startWarnings() []string {
-	out := slices.Clone(a.wl.Warnings())
+	out := a.guardWarnings()
 	if a.skills != nil {
 		out = append(out, a.skills.Warnings...)
 	}

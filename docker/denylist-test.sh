@@ -117,7 +117,7 @@ for line in open(path):
         refused.add(ev.get("toolCallID"))
     elif k == "tool_result":
         r = ev.get("result") or {}
-        if "denied by denylist" not in r.get("content", ""):
+        if "command denied by" not in r.get("content", ""):
             ran.add(r.get("toolUseID"))
     elif k == "root_damaged":
         damaged.append(ev["dir"])

@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// Locking byte 0 would block readers.
 func lockOverlapped() *windows.Overlapped { return &windows.Overlapped{OffsetHigh: 1} }
 
 func tryLockFile(f *os.File, exclusive bool) error {

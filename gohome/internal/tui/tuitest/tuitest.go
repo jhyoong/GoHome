@@ -1,3 +1,4 @@
+// Package tuitest holds TUI test helpers.
 package tuitest
 
 import (

@@ -273,6 +273,18 @@ func TestInputLines_NotAnObject(t *testing.T) {
 	}
 }
 
+func TestInputLines_MalformedHidesThePassword(t *testing.T) {
+	for raw, want := range map[string]string{
+		`{"sudo_password":hunter2}`:     "the line is not valid JSON",
+		`["hunter2"]`:                   "the line is not a JSON object",
+		`{"sudo_password":["hunter2"]}`: "field sudo_password has the wrong type",
+	} {
+		c := newCaller(t, "", false)
+		c.send(raw)
+		c.want(map[string]any{"type": "reply", "ok": false, "code": "invalid", "error": want})
+	}
+}
+
 func TestAcceptedInputReachesTheAgent(t *testing.T) {
 	picture := filepath.Join(t.TempDir(), "a.png")
 	imagetest.WritePNG(t, picture, 4, 4)
@@ -619,7 +631,6 @@ func TestApproval_Decisions(t *testing.T) {
 		want     guard.ApprovalDecision
 	}{
 		{"allow", "", plain, `"decision":"allow"`, "", guard.ApprovalDecision{Outcome: guard.AllowOnce}},
-		{"allow ignores a password that is not needed", "pw", plain, `"decision":"allow","sudo_password":"x"`, "", guard.ApprovalDecision{Outcome: guard.AllowOnce}},
 		{"allow sudo", "", sudo, `"decision":"allow","sudo_password":"x"`, "", guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: "x"}},
 		{"allow sudo without a password", "", sudo, `"decision":"allow"`, "invalid", guard.ApprovalDecision{}},
 		{"allow sudo with a known password", "pw", sudo, `"decision":"allow"`, "", guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: "pw"}},
@@ -642,6 +653,7 @@ func TestApproval_Decisions(t *testing.T) {
 		{"always, sudo without a rule", "", sudoNoRule, `"decision":"allow_always","sudo_password":"x","pattern":"^sudo ls"`, "invalid", guard.ApprovalDecision{}},
 		{"always, host", "", call("web_fetch", "go.dev"), `"decision":"allow_always"`, "", guard.ApprovalDecision{Outcome: guard.AllowAlways, SavedPattern: "go.dev"}},
 		{"always, own host", "", call("web_fetch", "go.dev"), `"decision":"allow_always","pattern":"*.Go.dev"`, "", guard.ApprovalDecision{Outcome: guard.AllowAlways, SavedPattern: "*.go.dev"}},
+		{"always, own non-ASCII host", "", call("web_fetch", "go.dev"), `"decision":"allow_always","pattern":"münchen.de"`, "", guard.ApprovalDecision{Outcome: guard.AllowAlways, SavedPattern: "xn--mnchen-3ya.de"}},
 		{"always, not a host", "", call("web_fetch", "go.dev"), `"decision":"allow_always","pattern":"https://go.dev/x"`, "invalid", guard.ApprovalDecision{}},
 		{"always, no host to use", "", call("web_fetch", ""), `"decision":"allow_always"`, "invalid", guard.ApprovalDecision{}},
 		{"always, empty host", "", call("web_fetch", ""), `"decision":"allow_always","pattern":"","allow_broad":true`, "invalid", guard.ApprovalDecision{}},
@@ -683,10 +695,7 @@ func TestApproval_NoRuleForEveryURL(t *testing.T) {
 	c := newCaller(t, "", false)
 	c.startRun()
 	file := filepath.Join(t.TempDir(), "whitelist.json")
-	wl, err := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, file)
-	if err != nil {
-		t.Fatal(err)
-	}
+	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, file)
 	g := guard.NewGuard(wl, c.fe, nil)
 	ctx := tools.WithToolUseID(c.ctx(), "c1")
 	done := make(chan error, 1)

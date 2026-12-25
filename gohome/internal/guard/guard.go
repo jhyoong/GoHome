@@ -1,3 +1,4 @@
+// Package guard approves or blocks tool calls.
 package guard
 
 import "encoding/json"
@@ -21,6 +22,7 @@ type ApprovalRequest struct {
 	Input             json.RawMessage
 	Summary           string
 	SuggestedPattern  string
+	PatternWarning    string
 	NeedsSudoPassword bool
 	PasswordOnly      bool
 	AutoReason        string
@@ -33,6 +35,7 @@ type ApprovalRequest struct {
 type ApprovalDecision struct {
 	Outcome      ApprovalOutcome
 	SavedPattern string
+	EveryURL     bool
 	SteerMessage string
 	SudoPassword string
 	Message      string
@@ -44,6 +47,7 @@ type Decision struct {
 	SteerMessage string
 	SavedPattern string
 	SudoPassword string
+	SaveError    error
 	DenyInfo     string
 	Refused      bool
 	Summary      string

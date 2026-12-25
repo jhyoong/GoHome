@@ -13,10 +13,6 @@ func (m *Model) startParkedRun() tea.Cmd {
 	}
 	m.parkPending = false
 	m.guardNextPrompt = true
-	sv := m.mainSession()
-	sv.InFlight = true
-	m.mainRuns++
-	sv.activity.start("Processing", m.now())
-	m.spinner.Start("")
-	return tea.Batch(m.spinnerTickCmd(), m.sendInputCmd(agent.UserInput{ResumeParked: true}))
+	m.mainSession().activity.start("Processing", m.now())
+	return m.startRun(agent.UserInput{ResumeParked: true})
 }

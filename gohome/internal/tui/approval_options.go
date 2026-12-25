@@ -19,6 +19,8 @@ const (
 const (
 	alwaysText       = "always  "
 	allowAlwaysText  = "Allow always  "
+	riskyAlwaysText  = "Always, risky "
+	riskyRuleText    = "a risky rule"
 	denySteerText    = "and tell it what to do instead"
 	denyContinueText = "and let it try another way"
 )
@@ -30,7 +32,7 @@ func (ap *approvalPrompt) ruleText() (text string, off bool) {
 		return label, true
 	}
 	switch {
-	case ap.req.Tool == "web_fetch" && ap.pattern == "":
+	case ap.everyURL:
 		return "every web_fetch call", false
 	case ap.req.Tool != "shell" && ap.req.Tool != "web_fetch":
 		return "every " + ap.toolLabel + " call", false
@@ -63,7 +65,7 @@ func (ap *approvalPrompt) moveColumn(right bool) {
 	}
 }
 
-func optionSections(ap *approvalPrompt, width int, ruleApart bool) []panelSection {
+func optionSections(ap *approvalPrompt, width int, layout ruleLayout) []panelSection {
 	rule, off := ap.ruleText()
 	ap.columns = approvalColumns(ap, width)
 	ruleLines := []string{rule}
@@ -71,7 +73,7 @@ func optionSections(ap *approvalPrompt, width int, ruleApart bool) []panelSectio
 	if ap.columns == 1 {
 		ruleLines = HardWrapText(rule, max(width-optionLead-len(allowAlwaysText)-1, 1))
 	}
-	if len(ruleLines) > maxRuleLines || (ruleApart && len(ruleLines) > 1) {
+	if len(ruleLines) > maxRuleLines || (layout.apart && len(ruleLines) > 1) {
 		out = append(out, ruleSection(ap, rule, width))
 		rule = "a long rule"
 		ruleLines = []string{rule}
@@ -91,10 +93,14 @@ func optionSections(ap *approvalPrompt, width int, ruleApart bool) []panelSectio
 	var lines []string
 	if ap.columns == 2 {
 		left := allowColumn(width)
+		mark := ""
+		if layout.markWarning {
+			mark = strings.Repeat(" ", optionLead) + tlTheme.Notice.Render(riskyRuleText)
+		}
 		allow := []string{
 			ap.option(0, "once", left),
 			ap.option(1, labelStyle.Render(alwaysText)+ruleStyle.Render(rule), left),
-			strings.Repeat(" ", left),
+			padRight(mark, left),
 		}
 		deny := []string{
 			ap.option(2, stop, denyColumn),
@@ -109,10 +115,14 @@ func optionSections(ap *approvalPrompt, width int, ruleApart bool) []panelSectio
 			lines = append(lines, allow[i]+gap+deny[i])
 		}
 	} else {
+		always := allowAlwaysText
+		if layout.markWarning {
+			always = riskyAlwaysText
+		}
 		for i, l := range ruleLines {
 			label := strings.Repeat(" ", len(allowAlwaysText))
 			if i == 0 {
-				label = labelStyle.Render(allowAlwaysText)
+				label = labelStyle.Render(always)
 			}
 			ruleLines[i] = label + ruleStyle.Render(l)
 		}
@@ -124,7 +134,7 @@ func optionSections(ap *approvalPrompt, width int, ruleApart bool) []panelSectio
 			ap.option(4, "Deny "+denyContinueText, width))
 	}
 
-	if ap.patternWarn != "" && ap.pattern != "" {
+	if ap.patternWarn != "" && !layout.markWarning {
 		lines = append(lines, wrapStyled("Warning: "+sanitizeText(ap.patternWarn), width, tlTheme.Notice)...)
 	}
 	if ap.patternErr != "" {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -49,7 +50,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	g.SetYolo(yolo)
 
 	m := tui.New(fe, a.sess.ID)
-	for _, w := range a.wl.Warnings() {
+	for _, w := range a.guardWarnings() {
 		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: w})
 	}
 	for _, w := range tuiSkillWarnings(a.skills) {
@@ -171,6 +172,7 @@ func runTUI(a *app, yolo, auto bool) int {
 		var onCancel func()
 		if a.repair != nil {
 			onCancel = func() {
+				// Quit blocks inside the update loop.
 				go p.Quit()
 			}
 		}
@@ -216,6 +218,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	if runErr != nil {
 		slog.Error("tui error", "err", runErr)
 	}
+	signalled := ctx.Err() != nil || sigs.hungUp()
 
 	if _, detached := fe.Background(); !detached && ctx.Err() == nil && (sigs.hungUp() || terminalLost(runErr)) {
 		if queued, active := m.Handover(); active {
@@ -229,6 +232,9 @@ func runTUI(a *app, yolo, auto bool) int {
 	if _, detached := fe.Background(); detached {
 		reason = waitInBackground(detachMsg, a.logPath, &wg, state)
 	} else {
+		if runErr != nil && !signalled && !terminalLost(runErr) && !errors.Is(runErr, tea.ErrInterrupted) {
+			reason = "error"
+		}
 		sigs.releaseInterrupts()
 		cancel()
 		wg.Wait()
@@ -237,12 +243,17 @@ func runTUI(a *app, yolo, auto bool) int {
 	a.finish(reason, os.Stderr)
 
 	slog.Info("gohome exiting")
+	code := exitOK
+	if reason == "error" {
+		fmt.Fprintf(os.Stderr, "gohome: %v\n", runErr)
+		code = exitError
+	}
 	if a.repair != nil && !repairSaved {
 		fmt.Fprintf(os.Stderr, "gohome: config error: %v\n", a.repair.LoadErr)
 		fmt.Fprintf(os.Stderr, "gohome: backup kept at %s\n", a.repair.BackupPath)
-		return exitError
+		code = exitError
 	}
-	return exitOK
+	return code
 }
 
 func configFiles(a *app) tui.ConfigFiles {

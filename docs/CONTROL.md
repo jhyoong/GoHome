@@ -52,7 +52,7 @@ Otherwise the first line on stdout is always `ready`:
 | `parked` | `true` when the session waits at a tool call. A run then starts at once, without a `user_message`. See [Parked sessions](#parked-sessions) |
 | `skills` | Array of `{"name","description"}`, `[]` when there are none. A message that starts with `/<name>` uses the skill |
 
-`warning` lines can follow `ready`, for example for a whitelist rule that was skipped.
+`warning` lines can follow `ready`, for example for a whitelist rule or a denylist entry that was skipped.
 
 ### Parked sessions
 
@@ -97,7 +97,7 @@ Every line gets exactly one `reply`, also an empty or broken one. Lines after `e
 | `exit` | | Always. Same as closing stdin |
 
 - `user_message` needs `content` or `images`. Give absolute image paths; a relative one starts from the project folder. Images can be PNG, JPEG, GIF (first frame) or WebP, up to 20 MB and 50 megapixels. If one file in `images` cannot be read, the whole message is refused. An image path written in `content` is attached too; if that file cannot be read as an image, a `notice` says so and the message is sent without it.
-- A `steer` is a message for a run that is at work. The model reads it after the current tool call or turn. The first call of a reply, and a call that waits for approval, still go on. Only the later calls of that reply are skipped, each with an error `tool_result`.
+- A `steer` is a message for a run that is at work. The model reads it after the current tool call or turn. The first call of a reply, and a call that waits for approval, still go on. Only the later calls of that reply are skipped, each with an error `tool_result`. After a `deny_stop` that session reads no more steers: an unread one comes back as `steer_returned`.
 - `cancel` ends the run. In the run of a `user_message`, the message and everything after it are removed from the session, and a `rewound` event carries its text, as long as in this run no tool started (`tool_started`, also for a question), no compaction succeeded, and no steer or `deny_steer` message reached the model. So a reply that is already streaming, or a call that waits for approval, is removed too: remove everything after the message. Otherwise the session keeps what happened, with `[Cancelled by the user]` after a partial reply. A cancel by signal never removes the message.
 - `set_mode` works during a run. It applies from the next tool call that is checked, and does not answer a prompt that is already open.
 
@@ -149,7 +149,7 @@ Answer:
 | `decision` | Extra fields | Effect |
 |---|---|---|
 | `allow` | `sudo_password` | Run it once |
-| `allow_always` | `pattern`, `allow_broad`, `sudo_password` | Save a whitelist rule in `.gohome/whitelist.json` of the project and run the call. If the rule cannot be saved, the call runs once. The reply is still `ok`, and no line tells the caller |
+| `allow_always` | `pattern`, `allow_broad`, `sudo_password` | Save a whitelist rule in `.gohome/whitelist.json` of the project and run the call. If the rule cannot be saved, the call runs once. The reply is still `ok`, and a `notice` event names the file and the cause. For a call of a subagent it comes twice: with the `sessionID` of the subagent, then with that of the main session and `Subagent <id>: ` in front |
 | `deny` | | Refuse. The run goes on, and the model is told to try another way |
 | `deny_steer` | `content` | Refuse, and give the model this message |
 | `deny_stop` | | Refuse and end the run. In a subagent, only the subagent ends |
@@ -158,11 +158,12 @@ A refused answer leaves the prompt open, so the caller can try again.
 
 Rules for `allow_always`:
 
-- For `shell`, `pattern` is a regular expression for the command. For `web_fetch` it is a host. Without `pattern`, `suggested_pattern` is used.
+- For `shell`, `pattern` is a regular expression for the command. For `web_fetch` it is a host, and a host with other letters than ASCII is saved in its ASCII form (`xn--...`), which is also the form of `suggested_pattern`. Without `pattern`, `suggested_pattern` is used.
 - For `shell` and `web_fetch`, when `suggested_pattern` is `""`, the caller must send a `pattern`, else the answer is refused as `invalid`. `can_allow_always` stays `true` there.
+- A caller cannot save a rule for every URL: an empty `pattern` for `web_fetch` means the suggested host, and without one the answer is refused as `invalid`. The TUI can save such a rule.
 - For other tools the rule allows every call of the tool, and `pattern` must be left out.
 - A pattern that the caller changed and that is broad is refused as `broad_pattern`, unless `allow_broad` is `true`. A pattern that gohome never allows is refused as `invalid`.
-- Broad means only that the pattern lets a program run code from its arguments, for example `^node build\.js`. Other wide patterns, such as `^rm`, `^git` or `r`, are saved without `broad_pattern`. Show the user the pattern that is saved.
+- Broad means only that the pattern lets a program run code from its arguments, for example `^node build\.js`. A pattern that is one whole command ending in `$` is not broad, except with `xargs`. Other wide patterns, such as `^rm`, `^git` or `r`, are saved without `broad_pattern`. Show the user the pattern that is saved.
 - `can_allow_always` is `false` for a write to a gohome config or skill folder, for a password-only prompt, and for a sudo command without a suggested pattern.
 - The pattern of a sudo command cannot be changed.
 
@@ -200,7 +201,7 @@ Answer with one entry per question, in the same order:
 | `question_request` | `id`, `session_id`, `questions` | Waits for an answer |
 | `steer_returned` | `session_id`, `content` | The model never read this steer. Give it back to the user |
 | `run_end` | `session_id`, `outcome`, `error` | The run is over |
-| `warning` | `message` | For example, a skipped whitelist rule |
+| `warning` | `message` | For example, a skipped whitelist rule or a broken denylist file |
 
 Only one prompt is open at a time, because subagents run one at a time. It closes when an answer is accepted, or at `run_end`.
 
@@ -221,6 +222,8 @@ Only one prompt is open at a time, because subagents run one at a time. It close
 When `run_end` is written, the session file holds the whole run, unless a `notice` event with `session not saved: ...` came before it. That notice comes once per process. After it, no later `run_end` promises a complete file.
 
 A failed model request gives an `error` event, and in the main session `run_end.error` reports the same failure: show one of them. In a subagent the `error` event has the `sessionID` of the subagent, and the run can still end as `done`, so show that event. The session keeps an assistant message that starts with `[Run failed]`.
+
+A reply with no text and no tool call gives a `notice`, and the run ends as `done`. If it has no thinking either, the session keeps an assistant message `[Empty reply]`.
 
 A `compact` that fails also ends as `done`, with a `notice`. Only a `compacted` event means that it worked.
 

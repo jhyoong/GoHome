@@ -7,7 +7,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/atotto/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
@@ -73,8 +72,8 @@ func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 
-	if m.mainSession().InFlight {
-		m.cancelRunWith("Cancelled — press Ctrl+C again to quit")
+	if m.runActive() {
+		m.cancelRunWith("Cancelled. Press Ctrl+C twice quickly to quit")
 		return m, nil
 	}
 
@@ -84,16 +83,16 @@ func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
 
 func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
-	if key == "esc" && m.fileSearching && m.fileSearch.visible {
+	if key == "esc" && m.fileSearchOpen() {
 		m.fileSearching = false
 		m.fileSearch.Hide()
 		return m, nil
 	}
-	if key == "esc" && m.spinner.Active() && m.pullBackUnsent() {
+	if key == "esc" && m.runActive() && m.pullBackUnsent() {
 		m.lastEsc = time.Time{}
 		return m, nil
 	}
-	if key == "esc" && m.spinner.Active() {
+	if key == "esc" && m.run == runRunning {
 		now := time.Now()
 		if now.Sub(m.lastEsc) < 500*time.Millisecond {
 			m.lastEsc = time.Time{}
@@ -121,62 +120,90 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.scrollPage(false)
 	case "pgdown":
 		m.scrollPage(true)
-	case "tab":
-		if !m.completeSlash() {
-			m.confirmFileSearch()
-		}
-	case "enter", "alt+enter", "shift+enter":
-		cmd = m.handleEnter(msg)
 	case "ctrl+d":
 		m.removeLastQueued()
-	case "ctrl+v", "alt+v":
-		cmd = m.startClipboardPaste()
-	case "ctrl+g":
-		cmd = m.openExternalEditor()
-	case "ctrl+p":
-		m.editor.HistoryPrev()
-	case "ctrl+n":
-		m.editor.HistoryNext()
+	case "ctrl+y":
+		cmd = m.copySelectedEntry()
 	default:
-		cmd = m.handleEditorKey(msg)
+		if m.editorHidden() {
+			m.handleReadOnlyKey(msg)
+		} else {
+			cmd = m.handleEditorKey(msg)
+		}
 	}
 	return m, cmd
 }
 
+func (m *Model) editorHidden() bool {
+	sv := m.sessions[m.focused]
+	return sv != nil && sv.Completed
+}
+
+func (m *Model) timelineHasKeys() bool {
+	return m.editorHidden() || strings.TrimSpace(m.editor.Value()) == ""
+}
+
+func (m *Model) fileSearchOpen() bool {
+	return m.fileSearching && m.fileSearch.visible && !m.editorHidden()
+}
+
+func (m *Model) handleReadOnlyKey(msg tea.KeyPressMsg) {
+	if msg.String() == "enter" {
+		m.activateSelectedEntry()
+		return
+	}
+	m.handleTimelineKey(msg)
+}
+
 func (m *Model) pullBackUnsent() bool {
-	var texts []string
+	var steered []*SessionView
 	status := unsentBackMsg
 	if sv := m.sessions[m.focused]; sv != nil && sv.PendingSteer != "" {
 		ch := m.steerCh
 		if sv.Depth > 0 {
 			ch = m.childSteerCh
 		}
-		if text := drainSteer(ch); text != "" {
-			texts = append(texts, text)
-			sv.PendingSteer = ""
+		if drainSteer(ch) != "" {
+			steered = append(steered, sv)
 		} else {
 			status = unsentBackSteerTakenMsg
 		}
 	}
-	texts = append(texts, m.pendingMessages...)
-	if len(texts) == 0 {
+	if !m.returnUnsent(steered...) {
 		return false
 	}
-	m.pendingMessages = m.pendingMessages[:0]
-	m.restoreToEditor(texts...)
 	m.statusMsg = status
 	return true
 }
 
 func (m *Model) removeLastQueued() {
 	if len(m.pendingMessages) > 0 {
-		m.pendingMessages = m.pendingMessages[:len(m.pendingMessages)-1]
+		m.cutQueue(len(m.pendingMessages) - 1)
 		m.statusMsg = fmt.Sprintf("Removed last queued message (%d remaining)", len(m.pendingMessages))
 	}
 }
 
 func (m *Model) handleEditorKey(msg tea.KeyPressMsg) tea.Cmd {
-	if m.fileSearching && m.fileSearch.visible {
+	switch msg.String() {
+	case "tab":
+		if !m.completeSlash() {
+			m.confirmFileSearch()
+		}
+		return nil
+	case "enter", "alt+enter", "shift+enter":
+		return m.handleEnter(msg)
+	case "ctrl+v", "alt+v":
+		return m.startClipboardPaste()
+	case "ctrl+g":
+		return m.openExternalEditor()
+	case "ctrl+p":
+		m.editor.HistoryPrev()
+		return nil
+	case "ctrl+n":
+		m.editor.HistoryNext()
+		return nil
+	}
+	if m.fileSearchOpen() {
 		switch msg.String() {
 		case "up":
 			m.fileSearch.MoveUp()
@@ -193,21 +220,11 @@ func (m *Model) handleEditorKey(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 func (m *Model) handleTimelineKey(msg tea.KeyPressMsg) bool {
-	if strings.TrimSpace(m.editor.Value()) != "" {
+	if !m.timelineHasKeys() {
 		return false
 	}
 	sv, ok := m.sessions[m.focused]
 	switch msg.String() {
-	case "ctrl+y":
-		if !ok || m.cursor < 0 || m.cursor >= len(sv.Timeline) {
-			return false
-		}
-		if err := clipboard.WriteAll(timelineEntryText(sv.Timeline[m.cursor])); err != nil {
-			m.statusMsg = fmt.Sprintf("Copy failed: %v", err)
-		} else {
-			m.statusMsg = "Copied to clipboard"
-		}
-		return true
 	case "left":
 		if !ok || sv.Depth == 0 {
 			return false
@@ -215,19 +232,30 @@ func (m *Model) handleTimelineKey(msg tea.KeyPressMsg) bool {
 		m.focusParent()
 		return true
 	case "up":
-		if !m.moveCursor(-1) && ok && m.cursor >= 0 && m.cursor < len(sv.Timeline) &&
-			m.chat.entryLineCount(&sv.Timeline[m.cursor], m.winW) > m.chat.maxHeight {
+		if !m.moveCursor(-1) && m.selectedOverflows() {
 			m.scrollBy(-1)
 		}
 		return true
 	case "down":
-		if !m.moveCursor(1) && ok && m.cursor >= 0 && m.cursor < len(sv.Timeline) &&
-			m.chat.entryLineCount(&sv.Timeline[m.cursor], m.winW) > m.chat.maxHeight {
+		if !m.moveCursor(1) && m.selectedOverflows() {
 			m.scrollBy(1)
 		}
 		return true
 	}
 	return false
+}
+
+func (m *Model) selectedEntry() *TimelineEntry {
+	sv := m.sessions[m.focused]
+	if sv == nil || m.cursor < 0 || m.cursor >= len(sv.Timeline) {
+		return nil
+	}
+	return &sv.Timeline[m.cursor]
+}
+
+func (m *Model) selectedOverflows() bool {
+	e := m.selectedEntry()
+	return e != nil && m.chat.entryLineCount(e, m.winW) > m.chat.maxHeight
 }
 
 func (m *Model) moveCursor(delta int) bool {
@@ -321,6 +349,9 @@ func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
 		}
 		return nil
 	}
+	if m.editorHidden() {
+		return nil
+	}
 	if msg.Content == "" {
 		return m.startClipboardPaste()
 	}
@@ -329,7 +360,7 @@ func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
 }
 
 func (m *Model) confirmFileSearch() bool {
-	if !m.fileSearching || !m.fileSearch.visible {
+	if !m.fileSearchOpen() {
 		return false
 	}
 	path := m.fileSearch.SelectedPath()

@@ -37,6 +37,8 @@ func TestEdit_Replacements(t *testing.T) {
 		{name: "CRLF retry respects uniqueness", content: "a\r\nb\r\nx\r\na\r\nb\r\n", old: "a\nb", new: "c\nd", wantErr: "not unique"},
 		{name: "CRLF retry with replace_all", content: "a\r\nb\r\nx\r\na\r\nb\r\n", old: "a\nb", new: "c\nd", replaceAll: true, wantFile: "c\r\nd\r\nx\r\nc\r\nd\r\n"},
 		{name: "CRLF retry new string with CRLF", content: "a\r\nb\r\n", old: "a\nb", new: "x\r\ny", wantFile: "x\r\ny\r\n"},
+		{name: "CRLF old starts with LF", content: "f {\r\n}\r\n", old: "\n}", new: "\n\tx\n}", wantFile: "f {\r\n\tx\r\n}\r\n"},
+		{name: "CRLF one-line old, LF new", content: "a\r\nb\r\n", old: "a", new: "a\nx", wantFile: "a\r\nx\r\nb\r\n"},
 		{name: "LF file unaffected", content: "line1\nline2\nline3\n", old: "line1\nline2", new: "first\nsecond", wantFile: "first\nsecond\nline3\n"},
 	}
 	for _, tt := range tests {
@@ -212,5 +214,21 @@ func TestEdit_WritesThroughSymlink(t *testing.T) {
 	got, _ := os.ReadFile(target)
 	if string(got) != "bye\n" {
 		t.Errorf("target = %q, want %q", got, "bye\n")
+	}
+}
+
+func TestEditRefusesAHugeFile(t *testing.T) {
+	path := mustWriteTemp(t, "needle")
+	edit := func(size int64) Result {
+		if err := os.Truncate(path, size); err != nil {
+			t.Fatal(err)
+		}
+		return runTool(t, t.Context(), &EditTool{}, map[string]any{"path": path, "old_string": "needle", "new_string": "thread"})
+	}
+	if res := edit(10<<20 + 1); !res.IsError || !strings.Contains(res.Content, "larger than 10 MB; use the shell tool") {
+		t.Errorf("over the limit: %+v, want an error about the size", res)
+	}
+	if res := edit(10 << 20); res.IsError {
+		t.Errorf("at the limit: %+v, want no error", res)
 	}
 }

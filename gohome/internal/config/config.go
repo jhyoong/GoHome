@@ -1,3 +1,4 @@
+// Package config loads and merges settings files.
 package config
 
 import (

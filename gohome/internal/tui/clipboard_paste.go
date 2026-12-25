@@ -11,7 +11,7 @@ import (
 	clip "github.com/jhyoong/GoHome/gohome/internal/clipboard"
 )
 
-const clipboardReadTimeout = 5 * time.Second
+const clipboardTimeout = 5 * time.Second
 
 type clipboardPasteMsg struct {
 	paths []string
@@ -27,7 +27,7 @@ func (m *Model) startClipboardPaste() tea.Cmd {
 	m.clipboardBusy = true
 	read, dir := m.readClipboard, m.clipboardDir
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), clipboardReadTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), clipboardTimeout)
 		defer cancel()
 		c, err := read(ctx)
 		if err != nil {

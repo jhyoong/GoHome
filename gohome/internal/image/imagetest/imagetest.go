@@ -1,3 +1,4 @@
+// Package imagetest makes images for tests.
 package imagetest
 
 import (

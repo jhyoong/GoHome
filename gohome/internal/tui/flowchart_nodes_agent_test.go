@@ -21,7 +21,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		return agent.Event{Kind: agent.EventToolResult, ToolCallID: "t1",
 			Result: &agent.ToolResult{ToolUseID: "t1", Content: content, IsError: isErr, Duration: 1200 * time.Millisecond}}
 	}
-	refusedText := "command denied by denylist: matched pattern 'rm -rf /*'"
+	refusedText := "command denied by the built-in denylist"
 	refusedCall := agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "shell", InputJSON: `{"command":"rm -rf /"}`}
 
 	nodes := []fcNode{
@@ -75,6 +75,8 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{ID: "t_limit", Area: "agent_loop", Label: "Stopped at the output token limit: notice", Anchor: "internal/llm/common.TokenLimitNotice",
 			Covers: []string{"agent-event:notice"},
 			Screen: &fcScreen{Marker: "Response cut off", Build: fcEvents(agent.Event{Kind: agent.EventNotice, Notice: common.TokenLimitNotice("max_tokens")})}},
+		{ID: "t_empty", Area: "agent_loop", Label: "No tool call, and no text or only white space: a notice says so, unless the stop reason has its own. With no content at all, not even thinking, '[Empty reply]' is saved, so the next message is not joined to the unanswered one", Anchor: "internal/agent.emptyReplyText",
+			Screen: &fcScreen{Marker: "The model sent an empty reply.", Build: fcEvents(agent.Event{Kind: agent.EventNotice, Notice: "The model sent an empty reply."})}},
 		{ID: "r_turn_err", Area: "agent_loop", Label: "Turn failed: add a '[Run failed]' reply so history stays valid", Anchor: "internal/agent.(*Agent).markRunFailed"},
 		{ID: "r_cancelled", Area: "agent_loop", Label: "Cancelled (Esc Esc, Ctrl+C, /cancel): TUI shows Cancelled. and denies open prompts; agent emits turn_done cancelled", Anchor: "internal/agent.(*Agent).request",
 			Screen: &fcScreen{Marker: "Cancelled.", Build: fcEvents(
@@ -105,7 +107,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "also run go vet", Build: fcEvents(agent.Event{Kind: agent.EventTokenDelta, TextDelta: "The test now passes."},
 				agent.Event{Kind: agent.EventTurnDone, StopReason: "end_turn"},
 				agent.Event{Kind: agent.EventSteerDelivered, SteerText: "also run go vet"})}},
-		{ID: "r_done", Area: "agent_loop", Label: "Run done: session idle; queued messages are sent as one message", Anchor: "internal/agent.(*Agent).run", Covers: []string{"agent-event:run_done"}},
+		{ID: "r_done", Area: "agent_loop", Label: "Run done: session idle; queued messages are sent as one message. With an unread steer message they all go back to the editor instead, in the order they were written", Anchor: "internal/agent.(*Agent).run", Covers: []string{"agent-event:run_done"}},
 
 		{ID: "d_each", Area: "tool_dispatch", Label: "For each tool call, in order", Anchor: "internal/agent.(*Agent).run"},
 		{ID: "d_cancelled", Area: "tool_dispatch", Label: "Run cancelled: result 'skipped: cancelled'; a steer is left for the next run", Anchor: "internal/agent.cancelSkipMsg"},
@@ -118,7 +120,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{ID: "d_park", Area: "tool_dispatch", Label: "Nobody can answer the approval now: save a parked event for this call and end the run. This call and the later ones get no result, so a later process can carry on from here. A cancel at the same time wins: 'skipped: cancelled'", Anchor: "internal/agent.(*Agent).park"},
 		{ID: "d_refused", Area: "tool_dispatch", Label: "Refused: emit tool_refused (TUI ignores it, headless counts it); refusal text is the result, run continues", Anchor: "internal/agent.(*Agent).dispatchTool",
 			Covers: []string{"agent-event:tool_refused"},
-			Screen: &fcScreen{Marker: "denied by denylist", Height: 30, Build: fcEvents(refusedCall,
+			Screen: &fcScreen{Marker: "denied by the built-in denylist", Height: 30, Build: fcEvents(refusedCall,
 				agent.Event{Kind: agent.EventToolRefused, ToolCallID: "t1", ToolName: "shell", ErrMessage: refusedText},
 				agent.Event{Kind: agent.EventToolResult, ToolCallID: "t1", Result: &agent.ToolResult{ToolUseID: "t1", Content: refusedText, IsError: true}},
 				fcSelectLastExpanded{},
@@ -142,7 +144,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 				agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "edit", InputJSON: `{"path":"parser/parser.go","old_string":"x","new_string":"y"}`},
 				result("edit: old_string not found in parser/parser.go", true),
 			)}},
-		{ID: "d_after", Area: "tool_dispatch", Label: "All results sent as one message; final steer check", Anchor: "internal/agent.(*Agent).run"},
+		{ID: "d_after", Area: "tool_dispatch", Label: "All results sent as one message; final steer check, but not after a plain deny: an unread message goes back to the user", Anchor: "internal/agent.(*Agent).run"},
 	}
 	edges := []fcEdge{
 		{"r_attach", "r_start", ""},
@@ -181,6 +183,8 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{"t_error", "r_turn_err", ""},
 		{"t_cut", "t_early_retry", ""},
 		{"t_done", "t_limit", "max_tokens or length"},
+		{"t_done", "t_empty", "no text or tool call"},
+		{"t_empty", "r_tools_q", ""},
 		{"t_done", "r_tools_q", ""},
 		{"r_turn_err", "r_done", ""},
 		{"r_cancelled", "r_cancel_cut", "TUI cancel, nothing run"},
@@ -264,6 +268,10 @@ func fcEvents(evs ...any) func(*tui.Model) *tui.Model {
 			switch x := x.(type) {
 			case agent.Event:
 				x.SessionID = "main"
+				switch x.Kind {
+				case agent.EventSending, agent.EventCompacting, agent.EventThinkingDelta, agent.EventTokenDelta:
+					m.StartRunForTest()
+				}
 				m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: x})
 			case tea.KeyPressMsg:
 				m = apply(m, x)

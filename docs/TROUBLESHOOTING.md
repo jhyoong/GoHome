@@ -9,3 +9,11 @@ To work around it, add an exclusion for the binary. In **Windows Security**, go 
 ```powershell
 Add-MpPreference -ExclusionPath "C:\path\to\gohome.exe"
 ```
+
+## A Message Is Missing From a Resumed Session
+
+A full disk or a power loss can cut off a line in the session file. A resumed session does not show the event of that line. The lines before and after it are kept, and the next message starts on a new line.
+
+If the lost line was a reply with tool calls, the results of those calls are left out too, because a model API may refuse a result without its call.
+
+The log (`~/.gohome/logs/<YYYY-MM-DD>.log`) has a warning for each such line (`skipping a line that does not decode`), with the file and the line, and for each result that was left out (`dropping a tool result without a call`).

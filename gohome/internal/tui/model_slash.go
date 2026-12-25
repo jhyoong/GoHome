@@ -48,7 +48,7 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 		m.openBackgroundMenu()
 	case "/clear-queue":
 		n := len(m.pendingMessages)
-		m.pendingMessages = m.pendingMessages[:0]
+		m.cutQueue(0)
 		m.statusMsg = fmt.Sprintf("Cleared %d queued message(s)", n)
 	case "/quit":
 		return tea.Quit
@@ -112,26 +112,20 @@ func (m *Model) slashSystemPrompt() {
 }
 
 func (m *Model) slashCompact() tea.Cmd {
-	if m.runActive() {
-		m.statusMsg = "/compact: wait for the run to finish, or /cancel it"
+	if m.refusedByRun("/compact", "wait for the run to finish, or /cancel it") {
 		return nil
 	}
 	if m.parkPending {
 		m.statusMsg = parkNeedsModelMsg
 		return nil
 	}
-	sv := m.getOrCreateSession(m.mainID, 0)
-	sv.InFlight = true
-	m.mainRuns++
 	m.statusMsg = ""
-	sv.activity.apply(agent.Event{Kind: agent.EventCompacting}, m.now())
-	m.spinner.Start("Compacting...")
-	return tea.Batch(m.spinnerTickCmd(), m.sendInputCmd(agent.UserInput{Compact: true}))
+	m.mainSession().activity.apply(agent.Event{Kind: agent.EventCompacting}, m.now())
+	return m.startRun(agent.UserInput{Compact: true})
 }
 
 func (m *Model) slashNew() {
-	if m.runActive() {
-		m.statusMsg = "/new: cancel the run first"
+	if m.refusedByRun("/new", "cancel the run first") {
 		return
 	}
 	if m.slashCB.NewSession == nil {
@@ -148,8 +142,7 @@ func (m *Model) slashNew() {
 }
 
 func (m *Model) slashResume(args []string) {
-	if m.runActive() {
-		m.statusMsg = "/resume: cancel the run first"
+	if m.refusedByRun("/resume", "cancel the run first") {
 		return
 	}
 	if m.slashCB.ListSessions == nil {
@@ -348,8 +341,8 @@ func (m *Model) loadSessionViews(id string, history []common.Message, children [
 				}
 			}
 		}
-		childSV.InFlight = live && child.EndReason == "" && last != nil && !last.hasResult
-		childSV.Completed = !childSV.InFlight
+		childSV.ChildRunning = live && child.EndReason == "" && last != nil && !last.hasResult
+		childSV.Completed = !childSV.ChildRunning
 		if last == nil || last.hasResult {
 			closeOpenCalls(childSV.Timeline)
 		}
@@ -382,7 +375,6 @@ func (m *Model) dropOtherSessions(keep string) {
 	m.childToParent = map[string]string{}
 	m.focused = keep
 	m.mainID = keep
-	m.contextNotice = ""
 	m.parkPending = false
 	m.cursor = len(sv.Timeline) - 1
 	m.rebuildViewport()

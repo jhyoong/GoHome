@@ -1,3 +1,4 @@
+// Package image checks and resizes images.
 package image
 
 import (

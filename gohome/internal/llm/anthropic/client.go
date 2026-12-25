@@ -1,3 +1,4 @@
+// Package anthropic speaks the Anthropic wire format.
 package anthropic
 
 import (

@@ -22,7 +22,7 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 		{ID: "x_write", Area: "tools", Label: "write: parent dir must exist; refuses a read-only or non-regular file; marks the file as read", Anchor: "internal/tools.(WriteTool).Execute", Covers: []string{"tool:write"}},
 		{ID: "x_edit", Area: "tools", Label: "edit: diff preview shown while waiting for approval", Anchor: "internal/tools.(EditTool).Execute", Covers: []string{"tool:edit"},
 			Screen: &fcScreen{Marker: "return nil", Height: 30, Build: fcEvents(editCall)}},
-		{ID: "x_edit_unread", Area: "tools", Label: "edit on a file not read in this session, or changed on disk since it was read: error", Anchor: "internal/tools.(EditTool).Execute",
+		{ID: "x_edit_unread", Area: "tools", Label: "edit on a file not read in this session, changed on disk since it was read, not a regular file, or larger than 10 MB: error", Anchor: "internal/tools.(EditTool).Execute",
 			Screen: &fcScreen{Marker: "edit: file must be read first", Height: 30, Build: fcEvents(editCall, agent.Event{Kind: agent.EventToolResult, ToolCallID: "t1",
 				Result: &agent.ToolResult{ToolUseID: "t1", Content: "edit: file must be read first", IsError: true, Duration: 2 * time.Millisecond}})}},
 		{ID: "x_shell", Area: "tools", Label: "shell: runs with a timeout (default and max from settings)", Anchor: "internal/tools.(ShellTool).Execute", Covers: []string{"tool:shell"}},
@@ -59,6 +59,7 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 		{ID: "s_spinner", Area: "subagents", Label: "While a child runs, the main view's spinner shows only Subagent i/n: <task> · <elapsed> (n = subagent calls in that message); the child's own view shows the child's step", Anchor: "internal/tui.(*Model).spinnerText",
 			Screen: &fcScreen{Marker: "Subagent 1/1: find why TestParseEmpty… · 12.0s", Height: 30, Build: func(m *tui.Model) *tui.Model {
 				m = fcChildRunning()(m)
+				m.StartRunForTest()
 				return apply(m, tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSending, SessionID: "main"}})
 			}}},
 		{ID: "s_approval", Area: "subagents", Label: "Child approval prompts open in whichever view is focused", Anchor: "internal/tui.(*Model).handleApprovalReq",
@@ -78,12 +79,12 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 			}}},
 		{ID: "s_steer", Area: "subagents", Label: "Typing in the running child's view steers the child (one message waits, shown as Pending)", Anchor: "internal/tui.(*Frontend).ChildSteerCh",
 			Screen: &fcScreen{Marker: "Pending:", Height: 30, Build: fcChildSteer}},
-		{ID: "s_steer_late", Area: "subagents", Label: "Child finished before reading the steer: message goes back to the editor", Anchor: "internal/tui.(*Model).takePendingSteer"},
+		{ID: "s_steer_late", Area: "subagents", Label: "Child finished or was stopped before reading the steer: message goes back to the editor", Anchor: "internal/tui.(*Model).takePendingSteer"},
 		{ID: "s_end", Area: "subagents", Label: "Child ends: done, cancelled, stopped (user denied), parked or error. A cancel after the child finished still counts as done", Anchor: "internal/agent.(*Agent).childResult",
 			Covers: []string{"agent-event:session_ended"}},
-		{ID: "s_done", Area: "subagents", Label: "Done: last reply returned to the parent with a resume hint; a reply over 50,000 bytes is cut, with a note to resume for the rest", Anchor: "internal/agent.lastTextIn",
+		{ID: "s_done", Area: "subagents", Label: "Done: last reply returned to the parent with a resume hint, or '(no text reply)' when it has no text; a reply over 50,000 bytes is cut, with a note to resume for the rest", Anchor: "internal/agent.(*Agent).childResult",
 			Screen: &fcScreen{Marker: "Session complete", Height: 30, Build: fcChildDone}},
-		{ID: "s_stopped", Area: "subagents", Label: "Stopped or error: result says so, includes the last reply (cut at 50,000 bytes)", Anchor: "internal/agent.lastReplyOrNone"},
+		{ID: "s_stopped", Area: "subagents", Label: "Stopped or error: result says so, includes the last reply of this run (cut at 50,000 bytes)", Anchor: "internal/agent.(*Agent).childResult"},
 		{ID: "s_cancelled", Area: "subagents", Label: "Cancelled before the child finished: the parent run is cancelled too", Anchor: "internal/agent.(*Agent).childResult"},
 		{ID: "s_parked", Area: "subagents", Label: "Child parked at a call that waits for approval: ○ parked. The parent parks on its subagent call, with the child's ID", Anchor: "internal/agent.ParkedError",
 			Screen: &fcScreen{Marker: "waiting for you", Height: 30, Build: fcSubagentScene("parked")}},
@@ -102,7 +103,7 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 		{"d_exec", "x_skill", "skill"},
 		{"d_exec", "x_question", "question"},
 		{"t_toolcall", "x_edit", "edit preview"},
-		{"x_edit", "x_edit_unread", "not read"},
+		{"x_edit", "x_edit_unread", "file refused"},
 		{"x_shell", "x_shell_cap", ""},
 		{"x_shell", "x_shell_dir", ""},
 		{"x_shell_dir", "x_shell_dir_reset", "outside the project"},

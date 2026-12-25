@@ -85,6 +85,10 @@ func TestPreviewEditReplaceAll(t *testing.T) {
 func TestPreviewEditThatWillFail(t *testing.T) {
 	twice := tempFile(t, "x\nx\n")
 	gone := filepath.Join(t.TempDir(), "gone")
+	huge := tempFile(t, "x\n")
+	if err := os.Truncate(huge, 10<<20+1); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct {
 		path string
 		all  bool
@@ -93,6 +97,7 @@ func TestPreviewEditThatWillFail(t *testing.T) {
 		{twice, false, "2 matches: the edit will fail"},
 		{gone, false, "cannot read the file"},
 		{gone, true, "cannot read the file"},
+		{huge, false, "cannot read the file"},
 	} {
 		in := map[string]any{"path": c.path, "old_string": "x", "new_string": "y", "replace_all": c.all}
 		m := sizedModel(200, 24)

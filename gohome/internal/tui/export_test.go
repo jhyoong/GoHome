@@ -12,6 +12,8 @@ func (m *Model) SetClipboardReader(r func(context.Context) (clip.Content, error)
 	m.readClipboard = r
 }
 
+func (m *Model) SetClipboardWriter(w func(string) error) { m.copyText = w }
+
 func (m *Model) SetNowForTest(now func() time.Time) { m.now = now }
 
 func (m *Model) Focused() string { return m.focused }
@@ -37,6 +39,12 @@ func (m *Model) SetPendingMessages(msgs []string) { m.pendingMessages = msgs }
 func (m *Model) ShowHelp() bool {
 	_, ok := m.activeModal.(*HelpOverlay)
 	return ok
+}
+
+func (m *Model) StartRunForTest() {
+	if !m.runActive() {
+		m.startRun(agent.UserInput{})
+	}
 }
 
 func (m *Model) OpenHelpOverlay() { m.openHelpOverlay() }

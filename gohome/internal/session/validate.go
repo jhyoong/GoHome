@@ -30,6 +30,12 @@ func repairToolResults(logger *slog.Logger, sessionID string, msgs []common.Mess
 	out := make([]common.Message, 0, len(msgs))
 	for i := 0; i < len(msgs); i++ {
 		msg := msgs[i]
+		if msg.Role == common.RoleTool {
+			for _, b := range msg.Content {
+				warnNoCall(logger, sessionID, b.ToolUseID)
+			}
+			continue
+		}
 		out = append(out, msg)
 		if msg.Role != common.RoleAssistant {
 			continue
@@ -45,8 +51,9 @@ func repairToolResults(logger *slog.Logger, sessionID string, msgs []common.Mess
 			continue
 		}
 
+		firstOpen := len(useIDs)
 		if k := slices.Index(useIDs, parkedID); parkedID != "" && k >= 0 {
-			useIDs = useIDs[:k]
+			firstOpen = k
 		}
 
 		var recorded []common.Block
@@ -55,18 +62,18 @@ func repairToolResults(logger *slog.Logger, sessionID string, msgs []common.Mess
 			i++
 		}
 
-		first := make(map[string]int, len(recorded))
-		for j, b := range recorded {
-			if _, seen := first[b.ToolUseID]; !seen && b.Kind == common.BlockToolResult {
-				first[b.ToolUseID] = j
-			}
+		results := make(map[string][]common.Block, len(recorded))
+		for _, b := range recorded {
+			results[b.ToolUseID] = append(results[b.ToolUseID], b)
 		}
-		used := make([]bool, len(recorded))
 		content := make([]common.Block, 0, len(useIDs))
-		for _, id := range useIDs {
-			if j, ok := first[id]; ok {
-				content = append(content, recorded[j])
-				used[j] = true
+		for j, id := range useIDs {
+			if r := results[id]; len(r) > 0 {
+				content = append(content, r[0])
+				results[id] = r[1:]
+				continue
+			}
+			if j >= firstOpen {
 				continue
 			}
 			logger.Warn("tool_use without result, adding synthetic result",
@@ -80,9 +87,9 @@ func repairToolResults(logger *slog.Logger, sessionID string, msgs []common.Mess
 				IsError:    true,
 			})
 		}
-		for j, b := range recorded {
-			if !used[j] {
-				content = append(content, b)
+		for id, unused := range results {
+			for range unused {
+				warnNoCall(logger, sessionID, id)
 			}
 		}
 		if len(content) > 0 {
@@ -90,6 +97,10 @@ func repairToolResults(logger *slog.Logger, sessionID string, msgs []common.Mess
 		}
 	}
 	return out
+}
+
+func warnNoCall(logger *slog.Logger, sessionID, id string) {
+	logger.Warn("dropping a tool result without a call", "session", sessionID, "tool_use_id", id)
 }
 
 func (s *Session) repair(logger *slog.Logger) {

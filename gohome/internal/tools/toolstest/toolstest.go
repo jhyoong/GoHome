@@ -1,3 +1,4 @@
+// Package toolstest fakes session state for tests.
 package toolstest
 
 import (

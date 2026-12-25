@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
@@ -42,7 +43,10 @@ type UserInput struct {
 	Images       []imgpkg.Prepared
 	Compact      bool
 	ResumeParked bool
+	Cancel       *atomic.Bool
 }
+
+func (in UserInput) Cancelled() bool { return in.Cancel != nil && in.Cancel.Load() }
 
 type ToolResult struct {
 	ToolUseID string        `json:"toolUseID"`

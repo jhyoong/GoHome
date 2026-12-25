@@ -1,6 +1,7 @@
 package headless
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -135,11 +136,7 @@ func (f *Frontend) askCaller(ctx context.Context, req guard.ApprovalRequest) (gu
 		}
 		switch msg.Decision {
 		case "allow":
-			sudo := msg.SudoPassword
-			if pw != "" {
-				sudo = pw
-			}
-			return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: sudo}, nil
+			return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: cmp.Or(pw, msg.SudoPassword)}, nil
 		case "deny":
 			return guard.ApprovalDecision{Outcome: guard.DenyContinue}, nil
 		case "deny_stop":

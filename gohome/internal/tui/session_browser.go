@@ -18,10 +18,7 @@ func listingToItem(l session.Listing) SelectItem {
 	if label == "" {
 		label = l.ID
 	}
-	label = sanitizeText(label)
-	if VisualWidth(label) > 40 {
-		label = TruncateText(label, 40)
-	}
+	label = cutLine(label, 40)
 	if l.Live {
 		label += " (open)"
 	}

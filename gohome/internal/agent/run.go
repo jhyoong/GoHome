@@ -74,7 +74,7 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 		var steerText string
 		for i := first; i < len(toolUseBlocks); i++ {
 			block := toolUseBlocks[i]
-			if i > first && steerText == "" && ctx.Err() == nil {
+			if i > first && steerText == "" && firstDenied == nil && ctx.Err() == nil {
 				steerText = a.drainSteer()
 			}
 
@@ -125,18 +125,18 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 			return ctx.Err()
 		}
 
-		if steerText == "" {
-			steerText = a.drainSteer()
-		}
-		if steerText != "" {
-			a.deliverSteer(sess, steerText)
-		}
-
 		if firstDenied != nil {
 			a.emit(sess.ID, Event{
 				Kind: EventToolDenied,
 			})
 			return firstDenied
+		}
+
+		if steerText == "" {
+			steerText = a.drainSteer()
+		}
+		if steerText != "" {
+			a.deliverSteer(sess, steerText)
 		}
 	}
 }
@@ -412,6 +412,13 @@ func (a *Agent) dispatchTool(
 		SavedPattern: dec.SavedPattern,
 		SteerMessage: dec.SteerMessage,
 	})
+	if dec.SaveError != nil {
+		text := fmt.Sprintf("The rule was not saved, so this call is allowed only once. %v", dec.SaveError)
+		a.notice(sess.ID, text)
+		if sess.ParentID != "" {
+			a.notice(sess.ParentID, fmt.Sprintf("Subagent %s: %s", sess.ID, text))
+		}
+	}
 
 	if !dec.Allow {
 		if dec.Refused {

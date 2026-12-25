@@ -527,7 +527,7 @@ func TestViewFitsWindowWithApprovals(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/strip=%v", tc.name, withStrip), func(t *testing.T) {
 				m := sizedModel(80, 24)
 				if withStrip {
-					m.getOrCreateSession("c1", 1).InFlight = true
+					m.getOrCreateSession("c1", 1).ChildRunning = true
 				}
 				for i := 0; i < 50; i++ {
 					m.AddTimelineEntry("main", TimelineEntry{Kind: KindNotice, Text: "line"})

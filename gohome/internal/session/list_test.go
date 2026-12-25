@@ -165,7 +165,7 @@ func TestIsBlank(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			blank, err := IsBlank(c.path)
+			blank, err := isBlank(c.path, false)
 			if err != nil {
 				t.Fatalf("isBlank: %v", err)
 			}
@@ -426,7 +426,7 @@ func TestBlankReader_StopsAtFirstUserMessage(t *testing.T) {
 		strings.NewReader(`{"type":"session_start","id":"s"}`+"\n"+`{"type":"user_message","content":[]}`+"\n"),
 		iotest.ErrReader(errors.New("read past first user_message")),
 	)
-	blank, err := blankReader(r)
+	blank, err := blankReader(r, false)
 	if err != nil {
 		t.Fatalf("blankReader: %v", err)
 	}
@@ -588,4 +588,48 @@ func TestRemove_MissingSessionFileStillRemovesImages(t *testing.T) {
 		t.Errorf("Remove = %v, want ErrNotExist", err)
 	}
 	checkGone(t, imgDir, LockPath(path))
+}
+
+func TestRemoveIfBlank_KeepsDamagedSession(t *testing.T) {
+	first := encodedLine(t, userEv("first"))
+	for _, c := range []struct {
+		name, tail string
+	}{
+		{"cut-off message, saved reply", first[:len(first)/2] + "\n" + encodedLine(t, asstEv("reply"))},
+		{"cut-off message at the end", first[:len(first)/2]},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			path := writeLines(t, encodedLine(t, start("s"))+c.tail)
+			if removed, err := RemoveIfBlank(path, nil); err != nil || removed {
+				t.Errorf("RemoveIfBlank = %v, %v; want false, nil", removed, err)
+			}
+			if _, err := os.Stat(path); err != nil {
+				t.Errorf("the session is gone: %v", err)
+			}
+		})
+	}
+}
+
+func TestIsBlankLive(t *testing.T) {
+	head := encodedLine(t, start("s"))
+	first := encodedLine(t, userEv("first"))
+	for _, c := range []struct {
+		name, lines string
+		blank, live bool
+	}{
+		{"no message", head, true, true},
+		{"a message", head + first, false, false},
+		{"half-written last line", head + first[:len(first)/2], false, true},
+		{"damaged line, then a reply", head + first[:len(first)/2] + "\n" + encodedLine(t, asstEv("reply")), false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			path := writeLines(t, c.lines)
+			if blank, err := isBlank(path, false); err != nil || blank != c.blank {
+				t.Errorf("isBlank = %v, %v; want %v", blank, err, c.blank)
+			}
+			if blank, err := IsBlankLive(path); err != nil || blank != c.live {
+				t.Errorf("IsBlankLive = %v, %v; want %v", blank, err, c.live)
+			}
+		})
+	}
 }

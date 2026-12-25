@@ -1,3 +1,4 @@
+// Package agent runs the model loop.
 package agent
 
 import (
@@ -18,6 +19,7 @@ type Agent struct {
 	compactWait compactWait
 	sizeMark    sizeMark
 	mark        runMark
+	lastReply   string
 
 	Home string
 
