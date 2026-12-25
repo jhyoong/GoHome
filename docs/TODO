@@ -12,3 +12,7 @@ Manual checks: `docs/MANUAL_TESTING.md`.
 - Manual check of the mouse selection hint in iTerm2, Windows Terminal and VS Code. Pending, run by the user. Also check AltGr typing and Shift+Enter on Windows Terminal.
 - Windows manual checks W7 to W9 in `docs/MANUAL_TESTING.md`: edit or write a file held open by another program, `$EDITOR` with a path with spaces, and `--cwd` and `--session` in PowerShell. Pending, run by the user.
 - B-P2: manual check K8 in `docs/MANUAL_TESTING.md`, that Up on a tall entry moves the view one line. The live test of simplify pass 2 could not reach this case; only the unit test covers it (`docs/reviews/2026-12-15-simplify-pass-2-live-test.md`).
+
+## Comment cleanup follow-up
+
+Plan: `docs/superpowers/plans/2026-12-25-comment-cleanup-followup.md`. The 45 findings it does not fix are items 99 to 142 in `docs/FOLLOWUP_TASKS.md`. Decisions needed first: 102 (A12, ADR-024), 106 (B7 with E14, ADR-017 and ADR-024), 125 (D14, ADR-029). 113 (C10) needs a Windows machine.
