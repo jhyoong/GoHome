@@ -268,7 +268,7 @@ func TestPasteIntoSettingIsOneLine(t *testing.T) {
 	selectField(t, e, "baseURL")
 	e.HandleInput(seKey(tea.KeyEnter))
 	backspaces(e, len("http://h"))
-	e.HandlePaste("  https://x.example/v1\r\n")
+	e.HandlePaste("https://x.example/v1\r\n")
 	if e.edit.buf != "https://x.example/v1" {
 		t.Errorf("buf = %q", e.edit.buf)
 	}

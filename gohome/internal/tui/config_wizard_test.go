@@ -474,7 +474,7 @@ func TestConfigWizard_BackspaceRemovesRune(t *testing.T) {
 	w.HandleInput(tuitest.Text("café"))
 	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	if w.input.buf != "caf" {
-		t.Errorf("textBuf = %q, want %q", w.input.buf, "caf")
+		t.Errorf("input = %q, want %q", w.input.buf, "caf")
 	}
 }
 

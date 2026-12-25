@@ -76,8 +76,10 @@ func TestWrapText(t *testing.T) {
 		{"indent kept on a wrapped line", "    aaa bbb ccc", 11, []string{"    aaa bbb", "ccc"}},
 		{"long word stays beside its indent", "    abcdefgh", 8, []string{"    abcd", "efgh"}},
 		{"space at a break dropped", "aaaa     bbb", 6, []string{"aaaa", "bbb"}},
-		{"indent deeper than the line", strings.Repeat(" ", 50) + "abcd ef", 6, []string{"     a", "bcd ef"}},
-		{"deep indent, wide character", strings.Repeat(" ", 50) + "日本", 4, []string{"   ", "日本"}},
+		{"indent of half the line", "      abc def", 12, []string{"      abc", "def"}},
+		{"deeper indent is counted", strings.Repeat(" ", 200) + "abc", 40, []string{"[200 spaces] abc"}},
+		{"short mark", strings.Repeat(" ", 200) + "abcd ef", 12, []string{"[200] abcd", "ef"}},
+		{"mark wider than the line", strings.Repeat(" ", 200) + "日", 3, []string{"[20", "0]", "日"}},
 		{"only spaces", "     ", 3, []string{""}},
 	}
 	for _, tt := range tests {
@@ -114,7 +116,7 @@ func TestWrapTextSGRState(t *testing.T) {
 		{"ansi before the indent", "\x1b[31m hi", 80, []string{"\x1b[31m hi\x1b[0m"}},
 		{"zero width char", "a \u200b b", 80, []string{"a \u200b b"}},
 		{"ansi inside the indent", "  \x1b[31m  hi", 80, []string{"  \x1b[31m  hi\x1b[0m"}},
-		{"ansi inside a deep indent", "   \x1b[31m   hi", 4, []string{"   \x1b[31mh\x1b[0m", "\x1b[31mi\x1b[0m"}},
+		{"ansi inside a deep indent", "   \x1b[31m   hi", 8, []string{"\x1b[31m[6] hi\x1b[0m"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

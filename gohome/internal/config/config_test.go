@@ -307,13 +307,13 @@ func TestLoad_Errors(t *testing.T) {
 		{"model base above global cap",
 			`{"retry": {"maxDelayMs": 1000}, "modelConfig": {"m": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 1000, "retry": {"baseMs": 2000}}}}`,
 			``, `model config "m" retry: maxDelayMs 1000 is less than baseMs 2000`},
-		{"classifier retries", `{"autoMode": {"maxClassifierRetries": -1}}`, ``, "autoMode.maxClassifierRetries -1 is not valid"},
-		{"classifier maxTokens", `{"autoMode": {"maxTokens": -1}}`, ``, "autoMode.maxTokens -1 is not valid (use 0 for the default, or more)"},
-		{"classifier timeoutMs", `{"autoMode": {"timeoutMs": -10}}`, ``, "autoMode.timeoutMs -10 is not valid (use 0 for the default, or more)"},
+		{"classifier retries", `{"autoMode": {"maxClassifierRetries": -1}}`, ``, "autoMode.maxClassifierRetries: must be 0 or more"},
+		{"classifier maxTokens", `{"autoMode": {"maxTokens": -1}}`, ``, "autoMode.maxTokens: must be 0 or more"},
+		{"classifier timeoutMs", `{"autoMode": {"timeoutMs": -10}}`, ``, "autoMode.timeoutMs: must be 0 or more"},
 		{"negative headerTimeoutMs", modelWith("openai", `, "headerTimeoutMs": -1`), ``,
-			`model config "m": headerTimeoutMs -1 is not valid (use 0 for the default, or more)`},
+			`model config "m": headerTimeoutMs: must be 0 or more`},
 		{"negative idleTimeoutMs", modelWith("openai", `, "idleTimeoutMs": -5`), ``,
-			`model config "m": idleTimeoutMs -5 is not valid (use 0 for the default, or more)`},
+			`model config "m": idleTimeoutMs: must be 0 or more`},
 		{"chatTemplateEnableThinking on anthropic wire", modelWith("anthropic", `, "chatTemplateEnableThinking": true`), ``,
 			`model config "m": chatTemplateEnableThinking applies only to the openai wire`},
 		{"contextWindow required", `{"modelConfig": {"a": {"wire": "openai", "baseURL": "http://g", "modelName": "m"}}}`, ``,
@@ -470,5 +470,90 @@ func TestWebSearchConfig_Validate(t *testing.T) {
 				t.Errorf("Validate() err = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestLoad_ChecksEveryField(t *testing.T) {
+	budget := func(rest string) string { return modelWith("anthropic", `, "thinkingBudget": `+rest) }
+	cases := []struct {
+		name            string
+		global, project string
+		wantErr         string
+	}{
+		{"compact pct as a percentage", `{"autoCompactPct": 80}`, ``, "autoCompactPct: must be above 0 and below 1"},
+		{"compact pct below 0", `{"autoCompactPct": -0.5}`, ``, "autoCompactPct: must be above 0 and below 1"},
+		{"compact leftover", `{"autoCompactLeftover": -1}`, ``, "autoCompactLeftover: must be 1 or more"},
+		{"warn pct as a percentage", `{"contextWarnPct": 80}`, ``, "contextWarnPct: must be above 0 and at most 1"},
+		{"crit pct as a percentage", `{"contextCritPct": 95}`, ``, "contextCritPct: must be above 0 and at most 1"},
+		{"warn above crit", `{"contextWarnPct": 0.9, "contextCritPct": 0.5}`, ``, "contextWarnPct: must be below contextCritPct (0.50)"},
+		{"warn above the default crit", `{"contextWarnPct": 0.97}`, ``, "contextWarnPct: must be below contextCritPct (0.95)"},
+		{"shell timeout", `{"shellTimeoutMs": -5}`, ``, "shellTimeoutMs: must be 1 or more"},
+		{"max shell timeout", `{"maxShellTimeoutMs": -5}`, ``, "maxShellTimeoutMs: must be 1 or more"},
+		{"web results", `{"webSearch": {"backend": "searxng", "baseURL": "http://s", "maxResults": -1}}`, ``, "webSearch.maxResults: must be 0 or more"},
+		{"web URL", `{"webSearch": {"backend": "searxng", "baseURL": "s:8888"}}`, ``, "webSearch.baseURL must start with http:// or https://"},
+		{"model maxTokens", modelWith("openai", `, "maxTokens": -1`), ``, `model config "m": maxTokens: must be 0 or more`},
+		{"model baseURL", `{"modelConfig": {"m": {"wire": "openai", "baseURL": "localhost:80", "modelName": "m", "contextWindow": 1000}}}`, ``,
+			`model config "m": baseURL: must be an http:// or https:// URL with a host`},
+		{"model budget", budget("5"), ``, `model config "m": thinkingBudget 5 is below the minimum of 1024`},
+		{"unknown thinking with a budget", budget(`2048, "thinking": "bogus"`), ``, `model config "m": unknown thinking value "bogus"`},
+		{"wrong project value over a right one", `{"autoCompactPct": 0.5}`, `{"autoCompactPct": 80}`, "autoCompactPct: must be above 0 and below 1"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			g, p := writeLayers(t, c.global, c.project)
+			_, err := Load(g, p)
+			if err == nil || !strings.HasPrefix(err.Error(), c.wantErr) {
+				t.Errorf("err = %v, want it to start with %q", err, c.wantErr)
+			}
+		})
+	}
+}
+
+func TestLoad_KeepsValidValues(t *testing.T) {
+	for _, body := range []string{
+		`{"shellTimeoutMs": 0, "maxShellTimeoutMs": 0, "contextWarnPct": 0, "contextCritPct": 0, "renderThrottleMs": 0,
+		  "autoCompactPct": 0, "autoCompactLeftover": 0, "retry": {"mode": "", "maxRetries": 0, "baseMs": 0, "maxDelayMs": 0},
+		  "webSearch": {"backend": "", "baseURL": "", "maxResults": 0, "fetchMaxBytes": 0},
+		  "autoMode": {"model": "", "maxClassifierRetries": 0, "maxTokens": 0, "timeoutMs": 0}}`,
+		modelWith("anthropic", `, "maxTokens": 0, "thinkingBudget": 0, "headerTimeoutMs": 0, "idleTimeoutMs": 0`),
+		modelWith("openai", `, "reasoningEffort": "xhigh"`),
+		`{"renderThrottleMs": -1}`,
+		`{"retry": {"mode": "fixed", "baseMs": 5000, "maxDelayMs": 1000}}`,
+		`{"retry": {"mode": "fixed", "maxRetries": -1, "baseMs": 60000}}`,
+		`{"defaultModel": "not here"}`,
+		`{"contextCritPct": 1}`,
+	} {
+		if _, err := Load(writeRaw(t, t.TempDir(), "g.json", body), ""); err != nil {
+			t.Errorf("Load(%s): %v", body, err)
+		}
+	}
+}
+
+func TestLoad_DocsExample(t *testing.T) {
+	doc, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "CONFIGURATION.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, _ := strings.Cut(strings.ReplaceAll(string(doc), "\r\n", "\n"), "## Example\n")
+	_, rest, _ = strings.Cut(rest, "```json\n")
+	body, _, ok := strings.Cut(rest, "```")
+	if !ok {
+		t.Fatal("no example in docs/CONFIGURATION.md")
+	}
+	s, err := Load(writeRaw(t, t.TempDir(), "g.json", body), "")
+	if err != nil || len(s.ModelConfig) != 2 {
+		t.Errorf("settings %+v, err %v", s, err)
+	}
+}
+
+func TestCheckObjects_GlobalValueHiddenByProject(t *testing.T) {
+	g, p := `{"defaultModel": "m", "autoCompactPct": 80, `+strings.TrimPrefix(modelWith("openai", ``), "{"), `{"autoCompactPct": 0.5}`
+	gp, pp := writeLayers(t, g, p)
+	if _, err := Load(gp, pp); err != nil {
+		t.Errorf("Load: %v, want the project value", err)
+	}
+	_, err := CheckObjects(obj(t, g), obj(t, p))
+	if err == nil || !strings.Contains(err.Error(), "the global settings: autoCompactPct") {
+		t.Errorf("CheckObjects: %v, want the global value refused", err)
 	}
 }

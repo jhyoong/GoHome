@@ -13,19 +13,11 @@ type lineInput struct {
 }
 
 func (in *lineInput) add(s string) {
-	s = strings.ReplaceAll(s, "\x00", "")
-	if !in.secret {
-		s = cleanInput(in.buf, s)
-	}
-	in.buf += s
-}
-
-func (in *lineInput) paste(s string) {
 	if in.secret {
 		in.buf += onlyVisible(s)
 		return
 	}
-	in.buf += cleanInputLine(s)
+	in.buf += cleanInputLine(in.buf, s)
 }
 
 func (in *lineInput) backspace() {

@@ -132,11 +132,11 @@ func doWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRet
 			if hte := headerTimeoutError(hc, err); hte != nil {
 				return nil, retries, hte
 			}
-			lastErr = fmt.Errorf("attempt %d: %w", retries+1, err)
+			lastErr = Transient(fmt.Errorf("attempt %d: %w", retries+1, err))
 		case RetryableStatus(resp.StatusCode):
 			body, _ := io.ReadAll(io.LimitReader(resp.Body, MaxErrorBody))
 			_ = resp.Body.Close()
-			lastErr = fmt.Errorf("http %d: %s", resp.StatusCode, body)
+			lastErr = Transient(fmt.Errorf("http %d: %s", resp.StatusCode, body))
 			retryAfter = parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())
 		default:
 			return resp, retries, nil

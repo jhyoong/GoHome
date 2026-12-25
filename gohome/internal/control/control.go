@@ -218,11 +218,8 @@ func malformed(err error) *refusal {
 func (f *Frontend) decideLocked(msg inputLine, images []imgpkg.Prepared) (act func(), refused *refusal) {
 	switch msg.Type {
 	case "user_message":
-		if strings.TrimSpace(msg.Content) == "" {
-			if len(images) == 0 {
-				return nil, invalid("the message is empty")
-			}
-			msg.Content = ""
+		if len(images) == 0 && strings.TrimSpace(msg.Content) == "" {
+			return nil, invalid("the message is empty")
 		}
 		return f.startRun(agent.UserInput{Text: msg.Content, Images: images})
 	case "compact":

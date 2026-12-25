@@ -50,7 +50,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "st_flags", Area: "startup", Label: "Parse flags; --version and --config print and exit; an extra argument is a usage error (exit 2); --cwd enters the folder first (a missing folder exits 2)", Anchor: "cmd/gohome.main"},
 		{ID: "st_modes", Area: "startup", Label: "--auto with --yolo, or --resume with --session: usage error", Anchor: "cmd/gohome.resolveApprove"},
 		{ID: "st_approve", Area: "startup", Label: "--approve only with --prompt; pick the headless policy", Anchor: "cmd/gohome.resolveApprove"},
-		{ID: "st_settings", Area: "startup", Label: "Load settings: global, then project on top; check the model to start", Anchor: "internal/config.DiagnoseStartup"},
+		{ID: "st_settings", Area: "startup", Label: "Load settings: global, then project on top; check each value that is set, and the model to start", Anchor: "internal/config.DiagnoseStartup"},
 		{ID: "st_global_broken", Area: "startup", Label: "Merged load or model checks fail: does the global file fail on its own? No, and the project file is fine or headless: exit with the error", Anchor: "cmd/gohome.startupPlan"},
 		{ID: "st_repair", Area: "startup", Label: "Global file broken, interactive: back up settings.json, then run the wizard in repair mode (Esc exits with the error)", Anchor: "internal/config.Backup",
 			Screen: &fcScreen{Marker: "Settings could not be loaded", Height: 30, Build: func(m *tui.Model) *tui.Model {
@@ -202,7 +202,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "ss_write_fail", Area: "session_state", Label: "Write failed: 'session not saved' notice, once per session", Anchor: "cmd/gohome.(*inputLoop).run"},
 		{ID: "ss_list", Area: "session_state", Label: "List sessions for this directory (subagents hidden)", Anchor: "internal/session.List"},
 		{ID: "ss_load", Area: "session_state", Label: "Load: replay the JSONL into history; lines it cannot read are skipped and tool results with no call are dropped, both with a log line; the last tool result restores the shell folder", Anchor: "internal/session.Load"},
-		{ID: "ss_reload", Area: "session_state", Label: "Reload after save: live settings apply, active model client rebuilt if changed, restart-only changes listed in a notice", Anchor: "cmd/gohome.reloadSettings"},
+		{ID: "ss_reload", Area: "session_state", Label: "Reload after save: live settings apply, active model client and classifier client rebuilt if changed (a classifier that cannot be built is removed, so calls go to the prompt), restart-only changes listed in a notice", Anchor: "cmd/gohome.reloadSettings"},
 		{ID: "ss_model", Area: "session_state", Label: "Model switch: new client and settings for the next turn", Anchor: "cmd/gohome.applyModelConfig"},
 	}
 	edges := []fcEdge{

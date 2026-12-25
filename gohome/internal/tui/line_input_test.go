@@ -80,7 +80,7 @@ func TestPastedKeyLosesWhatCannotBeSeen(t *testing.T) {
 func TestWizardPasteIsOneCleanLine(t *testing.T) {
 	for in, want := range map[string]string{
 		"http://a\nhttp://b":  "http://a http://b",
-		"  http://a\r\n":      "http://a",
+		"http://a\r\n":        "http://a",
 		"http://a\x1b[2J":     `http://a\x1b[2J`,
 		"http://a\u202eb":     `http://a\u202eb`,
 		"http://a\tb\u200b\r": `http://a b\u200b`,
@@ -133,5 +133,32 @@ func TestModelNamePasteIsOneCleanLine(t *testing.T) {
 	e.naming.buf = strings.Repeat("x", 100) + "END"
 	if out := StripAnsi(strings.Join(e.Render(60), "\n")); !strings.Contains(out, "END") {
 		t.Errorf("the end of the name is not in view:\n%s", out)
+	}
+}
+
+func TestWizardRefusesWhiteSpaceInTheURL(t *testing.T) {
+	for _, in := range []string{"http://a\nhttp://b", "http://a b", "http://a\u00a0b"} {
+		w := wizardAt(wizardStepBaseURL, "")
+		w.HandlePaste(in)
+		w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
+		if w.step != wizardStepBaseURL || w.errMsg == "" {
+			t.Errorf("%q: step %s, error %q", in, w.step, w.errMsg)
+		}
+	}
+	w := wizardAt(wizardStepBaseURL, "")
+	w.HandlePaste(" http://a \n")
+	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if w.step != wizardStepKeySource || w.baseURL != "http://a" {
+		t.Errorf("step %s, base URL %q", w.step, w.baseURL)
+	}
+}
+
+func TestMaskKey(t *testing.T) {
+	for key, want := range map[string]string{
+		"": "****", "abcde": "****", "abcdefghijk": "****", "abcdefghijkl": "****ijkl",
+	} {
+		if got := maskKey(key); got != want {
+			t.Errorf("maskKey(%q) = %q, want %q", key, got, want)
+		}
 	}
 }

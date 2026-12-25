@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strconv"
@@ -34,6 +35,9 @@ type Field struct {
 	Default string
 	Restart bool
 	Wires   []Wire
+
+	ErrorNamesKey bool
+
 	Check   func(v json.RawMessage, s Settings, model string) error
 	Warn    func(v json.RawMessage, s Settings, model string, env func(string) string) string
 	Applies func(s Settings, model string) (ok bool, why string)
@@ -171,6 +175,44 @@ func RestartChanges(old, new Settings) []string {
 	return out
 }
 
+func (s Settings) checkFields() error {
+	obj := settingsObject(s)
+	if err := s.checkSet(SettingsFields(), obj, "", nil); err != nil {
+		return err
+	}
+	fields := ModelFields()
+	for _, name := range slices.Sorted(maps.Keys(s.ModelConfig)) {
+		if err := s.checkSet(fields, obj, name, []string{"modelConfig", name}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s Settings) checkSet(fields []Field, obj map[string]json.RawMessage, model string, at []string) error {
+	for _, f := range fields {
+		otherWire := len(f.Wires) > 0 && !slices.Contains(f.Wires, s.ModelConfig[model].Wire)
+		if f.Check == nil || f.Kind == FieldModelRef || otherWire {
+			continue
+		}
+		v, ok := Lookup(obj, slices.Concat(at, f.Path))
+		if !ok || string(v) == `""` {
+			continue
+		}
+		err := f.Check(v, s, model)
+		switch {
+		case err == nil:
+		case f.ErrorNamesKey:
+			return err
+		case model != "":
+			return fmt.Errorf("model config %q: %s: %w", model, f.Label, err)
+		default:
+			return fmt.Errorf("%s: %w", f.Label, err)
+		}
+	}
+	return nil
+}
+
 func settingsObject(s Settings) map[string]json.RawMessage {
 	data, _ := json.Marshal(s)
 	var obj map[string]json.RawMessage
@@ -300,7 +342,11 @@ func retryFields(group string, model bool) []Field {
 				if err != nil {
 					return err
 				}
-				if base := effRetry(s, m).BaseMs; x < base {
+				if x < 1 {
+					return errors.New("must be 1 or more")
+				}
+				r := effRetry(s, m)
+				if base := r.BaseMs; r.Mode == RetryModeExponential && x < base {
 					return fmt.Errorf("must be %d or more (retry.baseMs)", base)
 				}
 				return nil
@@ -352,7 +398,7 @@ func SettingsFields() []Field {
 			return nil
 		}),
 		{Path: []string{"renderThrottleMs"}, Label: "renderThrottleMs", Group: "CONTEXT", Kind: FieldInt,
-			Default: "16", Check: minInt(0)},
+			Default: "16"},
 
 		{Path: []string{"autoCompact"}, Label: "autoCompact", Group: "COMPACTION", Kind: FieldBool,
 			Default: "on", Restart: true},
@@ -380,7 +426,7 @@ func SettingsFields() []Field {
 		Field{Path: []string{"webSearch", "backend"}, Label: "webSearch.backend", Group: "WEB SEARCH", Kind: FieldChoice,
 			Choices: []string{"searxng"}, Default: "off", Restart: true},
 		Field{Path: []string{"webSearch", "baseURL"}, Label: "webSearch.baseURL", Group: "WEB SEARCH", Kind: FieldText,
-			Default: "none", Restart: true, Applies: webOn,
+			Default: "none", Restart: true, Applies: webOn, ErrorNamesKey: true,
 			Check: func(v json.RawMessage, _ Settings, _ string) error {
 				return WebSearchConfig{Backend: "searxng", BaseURL: asString(v)}.Validate()
 			}},
@@ -406,6 +452,14 @@ func SettingsFields() []Field {
 	return fs
 }
 
+func ValidateBaseURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("must be an http:// or https:// URL with a host, got %q", raw)
+	}
+	return nil
+}
+
 func ModelFields() []Field {
 	anth, oai := []Wire{WireAnthropic}, []Wire{WireOpenAI}
 	f := func(label, group string, kind FieldKind) Field {
@@ -416,12 +470,7 @@ func ModelFields() []Field {
 
 	baseURL := f("baseURL", "CONNECTION", FieldText)
 	baseURL.Check = func(v json.RawMessage, _ Settings, _ string) error {
-		raw := asString(v)
-		u, err := url.Parse(raw)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return fmt.Errorf("must be an http:// or https:// URL with a host, got %q", raw)
-		}
-		return nil
+		return ValidateBaseURL(asString(v))
 	}
 
 	apiKeyEnv := f("apiKeyEnv", "CONNECTION", FieldText)
@@ -463,6 +512,7 @@ func ModelFields() []Field {
 	budget := f("thinkingBudget", "THINKING", FieldInt)
 	budget.Wires = anth
 	budget.Default = "10240"
+	budget.ErrorNamesKey = true
 	budget.Check = func(_ json.RawMessage, s Settings, m string) error {
 		_, _, err := ResolveThinking(m, s.ModelConfig[m])
 		return err

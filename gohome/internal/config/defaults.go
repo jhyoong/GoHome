@@ -48,10 +48,6 @@ func (s Settings) WithDefaults() Settings {
 	if s.ContextCritPct <= 0 {
 		s.ContextCritPct = DefaultContextCritPct
 	}
-	if s.ContextWarnPct >= s.ContextCritPct || s.ContextWarnPct > 1 || s.ContextCritPct > 1 {
-		s.ContextWarnPct = DefaultContextWarnPct
-		s.ContextCritPct = DefaultContextCritPct
-	}
 
 	if s.RenderThrottleMs == 0 {
 		s.RenderThrottleMs = DefaultRenderThrottleMs

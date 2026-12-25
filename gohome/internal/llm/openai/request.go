@@ -117,7 +117,7 @@ func buildOpenAIBody(req common.Request, opts bodyOptions) ([]byte, error) {
 
 	var msgs []any
 
-	if req.System != "" {
+	if !common.IsBlank(req.System) {
 		msgs = append(msgs, openaiTextMessage{Role: "system", Content: req.System})
 	}
 
@@ -132,6 +132,12 @@ func buildOpenAIBody(req common.Request, opts bodyOptions) ([]byte, error) {
 				prev.fromTool = false
 				msgs[len(msgs)-1] = prev
 				translated = translated[1:]
+			}
+		}
+		if len(translated) > 0 {
+			if u, ok := translated[0].(openaiTextMessage); ok && u.Content == "" {
+				u.Content = common.EmptyMessageText
+				translated[0] = u
 			}
 		}
 		msgs = append(msgs, translated...)
@@ -204,8 +210,8 @@ func translateUserMessage(m common.Message) ([]any, error) {
 	for _, b := range m.Content {
 		switch b.Kind {
 		case common.BlockText:
-			texts = append(texts, b.Text)
-			if b.Text != "" {
+			if !common.IsBlank(b.Text) {
+				texts = append(texts, b.Text)
 				parts = append(parts, textPart(b.Text))
 			}
 		case common.BlockImage:
@@ -257,9 +263,13 @@ func translateAssistantMessage(m common.Message) ([]any, error) {
 		Role:      "assistant",
 		ToolCalls: toolCalls,
 	}
-	if len(textParts) > 0 || len(toolCalls) == 0 {
-		s := strings.Join(textParts, "")
-		msg.Content = &s
+	text := strings.Join(textParts, "")
+	blank := common.IsBlank(text)
+	if blank {
+		text = common.EmptyReplyText
+	}
+	if !blank || len(toolCalls) == 0 {
+		msg.Content = &text
 	}
 	return []any{msg}, nil
 }

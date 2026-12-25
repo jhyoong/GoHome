@@ -17,14 +17,16 @@ func sanitizeText(s string) string {
 var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
 func cleanInput(before, s string) string {
-	s, _ = showControls(lineBreaks.Replace(s))
+	s, _ = showRunes(lineBreaks.Replace(s), func(r rune) bool { return tools.IsBidiControl(r) && !directionMark(r) })
 	return showInvisible(before, s)
 }
 
-func cleanInputLine(s string) string {
+func cleanInputLine(before, s string) string {
 	s = strings.ReplaceAll(s, "\x00", "")
-	return onOneLine.Replace(strings.TrimSpace(cleanInput("", s)))
+	return onOneLine.Replace(strings.Trim(cleanInput(before, s), "\n"))
 }
+
+func directionMark(r rune) bool { return r == 0x200e || r == 0x200f || r == 0x061c }
 
 func onlyVisible(s string) string {
 	return strings.Map(func(r rune) rune {
@@ -41,7 +43,7 @@ func showInvisible(before, s string) string {
 	prev, _ := utf8.DecodeLastRuneInString(before)
 	for _, r := range s {
 		switch {
-		case !invisible(r) || joins(prev, r):
+		case !invisible(r) || directionMark(r) || joins(prev, r):
 			b.WriteRune(r)
 			prev = r
 			continue
@@ -69,7 +71,9 @@ func joins(prev, r rune) bool {
 	return unicode.Is(unicode.Variation_Selector, r) && (visible || strings.ContainsRune("0123456789#*", prev))
 }
 
-func showControls(s string) (out string, found bool) {
+func showControls(s string) (out string, found bool) { return showRunes(s, tools.IsBidiControl) }
+
+func showRunes(s string, show func(rune) bool) (out string, found bool) {
 	var b strings.Builder
 	b.Grow(len(s))
 	for i := 0; i < len(s); {
@@ -83,7 +87,7 @@ func showControls(s string) (out string, found bool) {
 		case r < 0x20 || (r >= 0x7f && r <= 0x9f):
 			fmt.Fprintf(&b, "\\x%02x", r)
 			found = true
-		case tools.IsBidiControl(r):
+		case show(r):
 			fmt.Fprintf(&b, "\\u%04x", r)
 			found = true
 		default:

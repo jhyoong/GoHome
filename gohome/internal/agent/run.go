@@ -355,7 +355,7 @@ func (a *Agent) addUserMessage(sess *session.Session, in UserInput) []common.Ima
 
 func userBlocks(text string, refs []common.ImageRef) []common.Block {
 	var blocks []common.Block
-	if text != "" || len(refs) == 0 {
+	if !common.IsBlank(text) || len(refs) == 0 {
 		blocks = append(blocks, common.Block{Kind: common.BlockText, Text: text})
 	}
 	for _, ref := range refs {

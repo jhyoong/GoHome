@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/headless"
@@ -26,6 +27,8 @@ const (
 )
 
 const sudoPasswordEnv = "GOHOME_SUDO_PASSWORD"
+
+const signalGrace = 500 * time.Millisecond
 
 func takeSudoPasswordEnv() string {
 	pw := os.Getenv(sudoPasswordEnv)
@@ -115,6 +118,7 @@ type headlessRun struct {
 }
 
 func runHeadless(r headlessRun) int {
+	r.stderr = headless.TerminalWriter(r.stderr)
 	jsonl := r.prompt == "-"
 	endReason := "exit"
 	if !jsonl {
@@ -168,6 +172,8 @@ func runHeadless(r headlessRun) int {
 		if _, ok := <-sigCh; ok {
 			interrupted.Store(true)
 			cancel()
+			time.Sleep(signalGrace)
+			signal.Stop(sigCh)
 		}
 	}()
 

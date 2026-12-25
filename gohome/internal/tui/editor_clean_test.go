@@ -44,6 +44,9 @@ func TestEditorHoldsTheTextItShows(t *testing.T) {
 		{"heart on fire", testHeart, testHeart},
 		{"keycap", testKeycap, testKeycap},
 		{"Persian", testPersian, testPersian},
+		{"direction marks", "\u05d0\u200f! a\u200e \u061c", "\u05d0\u200f! a\u200e \u061c"},
+		{"embedding and isolate", "\u202b\u2067a\u2069", `\u202b\u2067a\u2069`},
+		{"joiner after a direction mark", "rm\u200e\u200d", "rm\u200e" + `\u200d`},
 		{"accent", testAcute + testThumbs + testFlag, testAcute + testThumbs + testFlag},
 	}
 	for _, tt := range tests {
@@ -122,5 +125,37 @@ func TestPasteIntoListFilterIsOneLine(t *testing.T) {
 	row := StripAnsi(sl.Render(40)[0])
 	if VisualWidth(row) > 40 || !strings.Contains(row, "END") {
 		t.Errorf("long filter: row %q", row)
+	}
+}
+
+func TestEditorCursorIsSeenOnADirectionMark(t *testing.T) {
+	e := NewEditor(80, 24)
+	e.SetValue("a\u200eb")
+	e.HandleInput(tea.KeyPressMsg{Code: tea.KeyLeft})
+	e.HandleInput(tea.KeyPressMsg{Code: tea.KeyLeft})
+	if out := e.Render(80)[1]; !strings.Contains(out, "\u200e \x1b[0m") {
+		t.Errorf("no cursor cell: %q", out)
+	}
+}
+
+func TestListFilterCleansTypedText(t *testing.T) {
+	sl := NewSelectList([]SelectItem{{Value: "a", Label: "fix the login"}}, nil)
+	for _, text := range []string{"fix", " ", "\u200b", "\u202e", "\x00"} {
+		sl.HandleInput(tuitest.Text(text))
+	}
+	if want := `fix \u200b\u202e`; sl.query != want {
+		t.Errorf("query = %q, want %q", sl.query, want)
+	}
+}
+
+func TestPasteKeepsTheSpaceBetweenPastes(t *testing.T) {
+	sl := NewSelectList([]SelectItem{{Value: "a", Label: "fix the login"}}, nil)
+	in := lineInput{}
+	for _, text := range []string{"fix", " the\r\n"} {
+		sl.HandlePaste(text)
+		in.add(text)
+	}
+	if sl.query != "fix the" || in.buf != "fix the" {
+		t.Errorf("filter %q, field %q, want %q", sl.query, in.buf, "fix the")
 	}
 }

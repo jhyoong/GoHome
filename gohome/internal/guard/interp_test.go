@@ -199,7 +199,7 @@ func TestValidatePatternAssignments(t *testing.T) {
 			t.Errorf("ValidatePattern(%q): want error", p)
 		}
 	}
-	warn := []string{`^PYTHONPATH=\. python script\.py$`, `^FOO=1 bash run\.sh$`, `^PYTHONPATH=\. python -m pytest`, "^FOO=1 env BAR=2 go test"}
+	warn := []string{`^PYTHONPATH=\. python script\.py`, `^FOO=1 bash run\.sh`, `^PYTHONPATH=\. python -m pytest`, "^FOO=1 env BAR=2 go test"}
 	for _, p := range warn {
 		if w, err := ValidatePattern(p); err != nil || w == "" {
 			t.Errorf("ValidatePattern(%q) = %q, %v; want warning, nil", p, w, err)
@@ -250,7 +250,7 @@ func TestValidatePatternMoreInterpreters(t *testing.T) {
 			t.Errorf("ValidatePattern(%q): want error", p)
 		}
 	}
-	if w, err := ValidatePattern(`^Rscript analysis\.R$`); err != nil || w == "" {
+	if w, err := ValidatePattern(`^Rscript analysis\.R`); err != nil || w == "" {
 		t.Errorf("Rscript script: got %q, %v; want warning, nil", w, err)
 	}
 }

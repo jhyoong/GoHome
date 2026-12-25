@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -263,7 +264,16 @@ func (w *ConfigWizard) buildStep() {
 		}, func(v string) error { w.wire = v; return nil }, "", nil)
 
 	case wizardStepBaseURL:
-		w.textOnly("Enter base URL (e.g. https://api.anthropic.com):", func(v string) error { w.baseURL = v; return nil })
+		w.textOnly("Enter base URL (e.g. https://api.anthropic.com):", func(v string) error {
+			if err := config.ValidateBaseURL(v); err != nil {
+				return err
+			}
+			if strings.ContainsFunc(v, unicode.IsSpace) {
+				return fmt.Errorf("a URL cannot contain white space")
+			}
+			w.baseURL = v
+			return nil
+		})
 
 	case wizardStepKeySource:
 		w.selectStep("How is your API key provided?", []SelectItem{
@@ -532,7 +542,7 @@ func (w *ConfigWizard) summaryText() string {
 
 func maskKey(k string) string {
 	r := []rune(k)
-	if len(r) <= 4 {
+	if len(r) < 12 {
 		return "****"
 	}
 	return "****" + string(r[len(r)-4:])
@@ -631,7 +641,7 @@ func (w *ConfigWizard) HandlePaste(text string) {
 		w.selectList.HandlePaste(text)
 		return
 	}
-	w.input.paste(text)
+	w.input.add(text)
 }
 
 func newWizardSelectList(items []SelectItem, onSelect func(SelectItem)) *SelectListComponent {

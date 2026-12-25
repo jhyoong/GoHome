@@ -37,3 +37,20 @@ func classifierClient(settings config.Settings, state *agent.SessionState) (auto
 	name := settings.AutoMode.Model
 	return func() (common.Client, string, string) { return client, mc.ModelName, name }, nil
 }
+
+func reloadClassifier(g *guard.Guard, state *agent.SessionState, cwd string, base, old, s config.Settings) string {
+	if base.AutoMode == nil || base.AutoMode.Model == "" {
+		return ""
+	}
+	name := base.AutoMode.Model
+	mc, ok := s.ModelConfig[name]
+	if !ok || sameJSON(mc, old.ModelConfig[name]) && sameJSON(s.Retry, old.Retry) {
+		return ""
+	}
+	s.AutoMode = base.AutoMode
+	if err := setupClassifier(g, s, state, cwd); err != nil {
+		g.SetClassifier(nil)
+		return fmt.Sprintf("Auto mode has no classifier, so its calls go to the prompt: %v.", err)
+	}
+	return ""
+}

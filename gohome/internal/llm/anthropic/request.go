@@ -130,7 +130,7 @@ func buildAnthropicBody(req common.Request, promptCache bool) ([]byte, error) {
 	if promptCache {
 		markLastBlock(msgs)
 	}
-	if req.System != "" {
+	if !common.IsBlank(req.System) {
 		if promptCache {
 			body.System = []anthropicTextBlock{{Type: "text", Text: req.System, CacheControl: ephemeral()}}
 		} else {
@@ -179,7 +179,9 @@ func translateUserMessage(m common.Message) (anthropicMessage, error) {
 	for _, b := range m.Content {
 		switch b.Kind {
 		case common.BlockText:
-			content = append(content, anthropicTextBlock{Type: "text", Text: b.Text})
+			if !common.IsBlank(b.Text) {
+				content = append(content, anthropicTextBlock{Type: "text", Text: b.Text})
+			}
 		case common.BlockImage:
 			if len(b.Images) == 0 {
 				return anthropicMessage{}, fmt.Errorf("image block without image in user message")
@@ -191,20 +193,28 @@ func translateUserMessage(m common.Message) (anthropicMessage, error) {
 			return anthropicMessage{}, fmt.Errorf("unexpected block kind %q in user message", b.Kind)
 		}
 	}
+	if len(content) == 0 {
+		content = append(content, anthropicTextBlock{Type: "text", Text: common.EmptyMessageText})
+	}
 	return anthropicMessage{Role: "user", Content: content}, nil
 }
 
 func translateAssistantMessage(m common.Message) (anthropicMessage, error) {
+	empty := true
 	content := make([]any, 0, len(m.Content))
 	for _, b := range m.Content {
 		switch b.Kind {
 		case common.BlockText:
-			content = append(content, anthropicTextBlock{Type: "text", Text: b.Text})
+			if !common.IsBlank(b.Text) {
+				empty = false
+				content = append(content, anthropicTextBlock{Type: "text", Text: b.Text})
+			}
 		case common.BlockThinking:
 			content = append(content, anthropicThinkingBlock{Type: "thinking", Thinking: b.Text, Signature: b.Signature})
 		case common.BlockRedactedThinking:
 			content = append(content, anthropicRedactedThinkingBlock{Type: "redacted_thinking", Data: b.Data})
 		case common.BlockToolUse:
+			empty = false
 			inputRaw := json.RawMessage(b.InputJSON)
 			if b.InputJSON == "" {
 				inputRaw = json.RawMessage("{}")
@@ -219,6 +229,9 @@ func translateAssistantMessage(m common.Message) (anthropicMessage, error) {
 			return anthropicMessage{}, fmt.Errorf("unexpected block kind %q in assistant message", b.Kind)
 		}
 	}
+	if empty {
+		content = append(content, anthropicTextBlock{Type: "text", Text: common.EmptyReplyText})
+	}
 	return anthropicMessage{Role: "assistant", Content: content}, nil
 }
 
@@ -231,7 +244,7 @@ func translateToolMessage(m common.Message) (anthropicMessage, error) {
 		var result any = b.ResultText
 		if len(b.Images) > 0 {
 			parts := make([]any, 0, len(b.Images)+1)
-			if b.ResultText != "" {
+			if !common.IsBlank(b.ResultText) {
 				parts = append(parts, anthropicTextBlock{Type: "text", Text: b.ResultText})
 			}
 			for _, img := range b.Images {

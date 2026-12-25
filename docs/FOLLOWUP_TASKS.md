@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area, most important first within each area. Code is named by function, type or constant, not by line number, because line numbers go stale. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 149).
+Open items, grouped by area, most important first within each area. Code is named by function, type or constant, not by line number, because line numbers go stale. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 154).
 
 The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. The items fixed on branch fix/followup-tasks (#96) were removed on 2026-12-12. Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
 
@@ -26,6 +26,9 @@ Items 50, 53, 56, 63 to 65, 75, 76 and 80 to 87, and parts of 74, 77 and 79, wer
 117. **"An existing file keeps its mode" is false for setuid and setgid.** `writeFileAtomic` uses `Perm()`, which has no such bits, so a setgid file loses the bit after an edit. Fix: accept the loss and say so, or keep the bits on purpose. Review: [C15](reviews/2026-12-25-comment-cleanup-review.md).
 118. **Values kept in step only by a comment.** `isBidiControl` in `skills` copies `tools.IsBidiControl`; `questionSchema` retypes `maxQuestions` and `maxQuestionOptions`; `DefaultTools` must match the `subagent` description; `MaxBodyBytes` copies the read limit; `toolstest.Session.ChangedSinceRead` repeats a rule. Review: [C16](reviews/2026-12-25-comment-cleanup-review.md).
 146. **The denylist does not find a command in quotes.** `eval "rm -rf /"` is not denied, but `eval rm -rf /` is (`cmdPos`, `guard/defaults.go`). Fix: let the built-in patterns accept a quote after `eval`.
+151. **After a git global flag the suggested rule is very wide.** `git --no-pager log` gives `^git --no-pager`, which also allows `git --no-pager push --force`, and `git -C sub status` gives `^git -C` (`buildPrefix`, `guard/suggest.go`). Fix: skip the flags in `gitGlobalFlags` and `gitGlobalValueFlags` to find the subcommand, and keep them in the rule.
+149. **Control mode does not send the warning of a suggested rule.** `approvalRequestLine` has no field for `PatternWarning`, and an unchanged risky suggestion is saved without `broad_pattern` (`savedRule`, `control/prompt.go`). Fix: add the warning to the line and to `docs/CONTROL.md`.
+150. **A suggested rule can miss its own command.** `Suggest` joins the words with one space, but `Allows` matches the raw command. For `git  status` (two spaces), a tab or a leading space, the saved rule does not allow the same command. It fails closed: the call prompts again.
 
 ## Agent and subagents
 
@@ -89,6 +92,8 @@ From the comment cleanup review (`cmd/gohome`, `internal/control`, `internal/hea
 142. **Small chat and editor ones (G16).** The fade of boundary lines does not dim most tool and assistant lines; `ScrollUp` and `ScrollDown` need a call order that only `scrollBy` knows; `scrollGap` cannot name the blank line after an entry; the file search shows "... 2 more" when the last row is in view; a 1M window shows as "1000.0k"; the error of a failed Allow stays in the rule field after `e`. Review: [G16](reviews/2026-12-25-comment-cleanup-review.md).
 147. **`mainRuns` can be simplified away.** It can only be 0 or 1, because a message now waits while a run is stopping. The count, the early return in `onRunDone` (`tui/model_agent.go`) and the loop in `onRewound` can go; `Model.run` holds the same fact. Found in task 8 of the comment cleanup follow-up.
 
+153. **A wrapped row goes on at column 0.** The tail of a long indented line looks like a line of its own at the top level (`wrapSingleLine`, `tui/ansi.go`), in the approval prompt and in the chat. For Python or YAML this can mislead. Fix: indent the rows that follow, or mark them as a continuation. Found in task 15 of the comment cleanup follow-up.
+
 ## Sessions, model clients and config
 
 From the comment cleanup review (`session`, `llm`, `config`, `clipboard`, `image`).
@@ -102,6 +107,7 @@ From the comment cleanup review (`session`, `llm`, `config`, `clipboard`, `image
 125. **The "another process wrote to it" case in `Truncate` is out of date (needs a decision: ADR-029).** Since ADR-031 every writer holds the lock, so the case should not happen; if it does, the cut is skipped with a log line and the removed message returns on resume. Fix: return an error through `Err`, and correct ADR-029. Review: [D14](reviews/2026-12-25-comment-cleanup-review.md).
 126. **The Anthropic client does not accept a base URL that ends in /v1, but the vision check does.** The client posts to `/v1/v1/messages`, and a trailing slash gives `/v1//chat/completions`. Fix: clean the URL once where the client is built, and name the URL in a 404. Review: [D8](reviews/2026-12-25-comment-cleanup-review.md).
 127. **Clean-up: the same thing defined twice, and long functions.** `merge` and `Decode` repeat a decode, `RetryModeFixed` exists in `config` and `llm/common`, field defaults repeat `defaults.go`, session event names and the end reason "parked" are bare strings, `load` is about 250 lines, `Stream` in the two clients is the same but for path and headers, and one SSE line over 1 MiB fails with "token too long". Review: [D15](reviews/2026-12-25-comment-cleanup-review.md).
+152. **A settings error does not say which file is wrong.** The global and the project file are merged first and checked after that, so an error such as `retry: maxRetries -5 is not valid` names no file, and `CheckModel` always points to `~/.gohome/settings.json`. Only broken JSON names its file. The errors come from several places: `Settings.validate`, `CheckModel`, `ResolveModel`, `ResolveAPIKey` and `WebSearchConfig.Validate`. Fix: record for each key which file set it when the files are merged, and name that file in all of these errors. A check of the global file alone is not enough, because a project file can hold only a part of a model config.
 148. **A cut-off user message line can leave two assistant messages in a row.** When the line of a user message is cut off in the session file but the reply after it was saved, the loaded history has two assistant messages in a row, or starts with one. A server or chat template that needs alternating roles may refuse each later request. Rare; it was so before D1 was fixed. Possible fix: `repair` (`session/validate.go`) adds a short user placeholder.
 
 ## Background runs
