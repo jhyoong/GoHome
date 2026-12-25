@@ -178,10 +178,7 @@ func (sl *SelectListComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 			sl.confirmDelete = sl.selected
 		}
 	default:
-		if text := typedText(msg); text != "" {
-			sl.query += text
-			sl.applyFilter()
-		}
+		sl.addQuery(typedText(msg))
 	}
 	return nil
 }
@@ -191,7 +188,11 @@ func (sl *SelectListComponent) HandlePaste(text string) {
 		sl.confirmDelete = -1
 		return
 	}
-	if text = cleanInputLine(text); text != "" {
+	sl.addQuery(text)
+}
+
+func (sl *SelectListComponent) addQuery(text string) {
+	if text = cleanInputLine(sl.query, text); text != "" {
 		sl.query += text
 		sl.applyFilter()
 	}

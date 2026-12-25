@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -116,6 +117,31 @@ func reapplyAfterReset(s, seq string) string {
 	return strings.NewReplacer(ansiReset, ansiReset+seq, "\x1b[m", ansiReset+seq).Replace(s)
 }
 
+func markDeepIndent(s string, width int) string {
+	spaces, i, codes := 0, 0, ""
+	for i < len(s) {
+		if s[i] == ' ' {
+			spaces++
+			i++
+			continue
+		}
+		loc := ansiEscape.FindStringIndex(s[i:])
+		if s[i] != '\x1b' || loc == nil || loc[0] != 0 {
+			break
+		}
+		codes += s[i : i+loc[1]]
+		i += loc[1]
+	}
+	if spaces <= width/2 || i == len(s) {
+		return s
+	}
+	mark := fmt.Sprintf("[%d spaces] ", spaces)
+	if len(mark) > width/2 {
+		mark = fmt.Sprintf("[%d] ", spaces)
+	}
+	return codes + mark + s[i:]
+}
+
 func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState) {
 	if s == "" {
 		return []string{""}, state
@@ -125,6 +151,7 @@ func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState)
 	if maxWidth < 1 {
 		maxWidth = 1
 	}
+	s = markDeepIndent(s, maxWidth)
 	var currentLine strings.Builder
 	currentWidth := 0
 
@@ -182,20 +209,13 @@ func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState)
 	pendingWidth := 0
 	inIndent := true
 	writePending := func(keep bool) {
-		dropped := pending.String()
-		switch {
-		case keep && inIndent:
-			var kept string
-			kept, dropped = takeWidth(dropped, maxWidth-1-currentWidth)
-			currentLine.WriteString(kept)
-			currentWidth += VisualWidth(kept)
-		case keep && currentWidth > 0 && currentWidth+pendingWidth <= maxWidth:
-			currentLine.WriteString(dropped)
+		if keep && (inIndent || currentWidth > 0) && currentWidth+pendingWidth <= maxWidth {
+			currentLine.WriteString(pending.String())
 			currentWidth += pendingWidth
-			dropped = ""
-		}
-		for _, seq := range ansiEscape.FindAllString(dropped, -1) {
-			currentLine.WriteString(seq)
+		} else {
+			for _, seq := range ansiEscape.FindAllString(pending.String(), -1) {
+				currentLine.WriteString(seq)
+			}
 		}
 		state.applyAll(pending.String())
 		pending.Reset()

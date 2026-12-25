@@ -70,10 +70,10 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 
 The editor sends the text that it shows. This holds for typed and pasted text, `Ctrl+G`, `Ctrl+P` and messages that come back to the editor:
 
-- Control characters, bytes that are not valid text, and characters that change the text direction show as text, such as `\x1b` or `\u202e`, and are sent like that.
+- Control characters, bytes that are not valid text, and characters that reorder text show as text, such as `\x1b` or `\u202e`, and are sent like that. The direction marks of Hebrew and Arabic text (LRM, RLM, ALM) stay as they are.
 - Invisible characters, such as a zero-width space, show as text too. Joiners and variation selectors stay as they are after a character that is not ASCII, and in key emoji such as `1` in a box, so emoji and scripts that need them work.
 - Every kind of line end becomes a line break. A tab becomes four spaces.
-- Blank lines before and after a message are not sent. The indentation of its first line is.
+- Blank lines before and after a message are not sent. The indentation of its first line is. In the chat, an indentation of more than half of the width shows as a mark such as `[204 spaces]`; the message itself is not changed.
 
 A field with one line, such as a list filter or a value in `/config` and the setup wizard, takes a paste as one line: line breaks and tabs become a space.
 

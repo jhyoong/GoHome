@@ -143,11 +143,10 @@ func (e *SettingsEditor) SetMaxH(h int) { e.maxH = h }
 func (e *SettingsEditor) HandlePaste(text string) {
 	switch {
 	case e.naming != nil:
-		e.naming.paste(text)
+		e.naming.add(text)
 		e.naming.err = ""
-	case e.edit != nil && e.edit.typed():
-		e.edit.paste(text)
-		e.recheck()
+	default:
+		e.addEditText(text)
 	}
 }
 

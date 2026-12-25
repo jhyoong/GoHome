@@ -35,16 +35,38 @@ func TestApprovalKeepsIndentation(t *testing.T) {
 	requireRowEnds(t, viewText(m), "        if x:", "            rm(x)", "        keep(x)", "    E")
 }
 
-func TestApprovalDeepIndentShowsTheText(t *testing.T) {
-	command := strings.Repeat(" ", 3000) + "rm -rf target"
-	for _, w := range []int{20, 40, 80} {
-		m := sizedModel(w, 30)
-		sendShellReq(m, command, "", false)
-		out := viewText(m)
-		requireMaxWidth(t, out, w)
-		if !strings.Contains(strings.Join(strings.Fields(out), ""), "$rm-rftarget") {
-			t.Errorf("width %d: the command is not on the screen:\n%s", w, out)
+func TestDeepIndentLevelsAreToldApart(t *testing.T) {
+	pad := func(n int, s string) string { return strings.Repeat(" ", n) + s }
+	command := pad(200, "if dry:\n") + pad(204, "log(x)\n") + pad(200, "rm(x)")
+	for _, w := range []int{20, 24, 40, 120} {
+		prompt := sizedModel(w, 40)
+		sendShellReq(prompt, command, "", false)
+		prompt.Update(tuitest.Text("v"))
+		entries := []TimelineEntry{{Kind: KindUser, Text: command}}
+		for where, out := range map[string]string{
+			"prompt": viewText(prompt),
+			"chat":   StripAnsi(strings.Join(NewChat(&entries, 40).Render(w), "\n")),
+		} {
+			requireMaxWidth(t, out, w)
+			joined := strings.Join(strings.Fields(strings.ReplaceAll(out, " spaces]", "]")), " ")
+			if !strings.Contains(joined, "[200] if dry: [204] log(x) [200] rm(x)") {
+				t.Errorf("width %d, %s: the levels are not told apart:\n%s", w, where, out)
+			}
 		}
+	}
+}
+
+func TestApprovalNormalNestingHasNoMark(t *testing.T) {
+	m := sizedModel(80, 40)
+	var lines []string
+	for depth := range 9 {
+		lines = append(lines, strings.Repeat("    ", depth)+"if x:")
+	}
+	sendShellReq(m, strings.Join(lines, "\n"), "", false)
+	m.Update(tuitest.Text("v"))
+	requireRowEnds(t, viewText(m), "    "+strings.Repeat("    ", 8)+"if x:")
+	if strings.Contains(viewText(m), "[") {
+		t.Errorf("a mark is shown:\n%s", viewText(m))
 	}
 }
 

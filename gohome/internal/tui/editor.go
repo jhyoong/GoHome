@@ -290,7 +290,11 @@ func renderCursorInRow(text string, localCol int) string {
 	before := string(runes[:localCol])
 	if localCol < len(runes) {
 		next := nextGrapheme(text, localCol)
-		return before + "\x1b[7m" + string(runes[localCol:next]) + "\x1b[0m" + string(runes[next:])
+		cell := string(runes[localCol:next])
+		if uniseg.StringWidth(cell) == 0 {
+			cell += " "
+		}
+		return before + "\x1b[7m" + cell + "\x1b[0m" + string(runes[next:])
 	}
 	return before + "\x1b[7m \x1b[0m"
 }
