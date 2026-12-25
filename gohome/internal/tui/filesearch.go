@@ -138,16 +138,19 @@ func debounceFileSearch(query string) tea.Cmd {
 	})
 }
 
-func searchFilesCmd(query string) tea.Cmd {
+func searchFilesCmd(ctx context.Context, query string) tea.Cmd {
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		limited, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 
 		var paths []string
 		if _, err := exec.LookPath("fd"); err == nil {
-			paths = searchWithFd(ctx, query)
+			paths = searchWithFd(limited, query)
 		} else {
-			paths = walkFiles(ctx, ".", query)
+			paths = walkFiles(limited, ".", query)
+		}
+		if ctx.Err() != nil {
+			return nil
 		}
 		return FileSearchResultMsg{Query: query, Results: rankFileResults(query, paths)}
 	}

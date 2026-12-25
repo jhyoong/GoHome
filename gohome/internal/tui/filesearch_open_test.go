@@ -224,14 +224,90 @@ func TestAtQuery(t *testing.T) {
 }
 
 func TestChosenPathIsInsertedWhole(t *testing.T) {
-	for _, path := range []string{"my docs/a b.md", "node_modules/@types/node/fs.d.ts", "a @b.go", `gohome\internal\tui.go`} {
+	for _, tt := range []struct{ query, path string }{
+		{"my", "my docs/a b.md"},
+		{"node_modules/@ty", "node_modules/@types/node/fs.d.ts"},
+		{"b.go", "a @b.go"},
+		{`internal\tui`, `gohome\internal\tui.go`},
+	} {
 		m := sizedModel(80, 24)
-		typeRunes(m, "read @node_modules/@ty")
-		m.Update(FileSearchResultMsg{Query: "node_modules/@ty", Results: []ScoredResult{{Path: path}}})
+		typeRunes(m, "read @"+tt.query)
+		m.Update(FileSearchResultMsg{Query: tt.query, Results: []ScoredResult{{Path: tt.path}}})
 		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-		if got, want := m.editor.Value(), "read @"+path+" "; got != want {
+		if got, want := m.editor.Value(), "read @"+tt.path+" "; got != want {
 			t.Errorf("editor = %q, want %q", got, want)
 		}
 		requireNoPopup(t, m)
+	}
+}
+
+func TestRowOfAnOlderQueryIsNotTaken(t *testing.T) {
+	for _, key := range []tea.KeyPressMsg{{Code: tea.KeyEnter}, {Code: tea.KeyTab}} {
+		stale := func() *Model {
+			m := popupModel(t, "see @mod", "mod")
+			typeRunes(m, "ern_parser")
+			pressKey(m, key)
+			if got := m.editor.Value(); got != "see @modern_parser" {
+				t.Fatalf("%v: editor = %q", key, got)
+			}
+			if !m.fileSearchOpen() || m.runActive() {
+				t.Fatalf("%v: popup open %v, run active %v", key, m.fileSearchOpen(), m.runActive())
+			}
+			return m
+		}
+
+		m := stale()
+		m.Update(FileSearchResultMsg{Query: "modern_parser", Results: []ScoredResult{{Path: "src/modern_parser.go"}}})
+		pressKey(m, key)
+		if got, want := m.editor.Value(), "see @src/modern_parser.go "; got != want {
+			t.Errorf("%v: editor = %q, want %q", key, got, want)
+		}
+
+		m = stale()
+		m.Update(FileSearchResultMsg{Query: "modern_parser"})
+		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		if m.editor.Value() != "" || !m.runActive() {
+			t.Errorf("%v: Enter after a search with no result did not send: %q", key, m.editor.Value())
+		}
+	}
+}
+
+func TestRowThatStillMatchesIsTaken(t *testing.T) {
+	m := popupModel(t, "see @mod", "mod")
+	typeRunes(m, "el")
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if got, want := m.editor.Value(), "see @tui/model.go "; got != want {
+		t.Errorf("editor = %q, want %q", got, want)
+	}
+}
+
+func TestNewSearchStopsTheOldOne(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("PATH", t.TempDir())
+	start := func(m *Model) tea.Cmd {
+		_, cmd := m.Update(fileSearchDebounceMsg{query: m.fileSearch.query})
+		if cmd == nil {
+			t.Fatal("no search started")
+		}
+		return cmd
+	}
+
+	m := sizedModel(80, 24)
+	typeRunes(m, "@mo")
+	old := start(m)
+	typeRunes(m, "d")
+	current := start(m)
+	if msg := old(); msg != nil {
+		t.Errorf("the old search returned %v", msg)
+	}
+	if _, ok := current().(FileSearchResultMsg); !ok {
+		t.Error("the current search returned no result")
+	}
+
+	typeRunes(m, "e")
+	closed := start(m)
+	typeRunes(m, " ")
+	if msg := closed(); msg != nil {
+		t.Errorf("a search after the popup closed returned %v", msg)
 	}
 }

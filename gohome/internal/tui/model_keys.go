@@ -316,6 +316,7 @@ func (m *Model) updateFileSearch(before string) tea.Cmd {
 }
 
 func (m *Model) closeFileSearch() {
+	m.stopSearch()
 	m.fileSearching = false
 	m.fileSearch.Hide()
 }
@@ -363,9 +364,11 @@ func (m *Model) confirmFileSearch() bool {
 	if !m.fileSearchOpen() {
 		return false
 	}
-	if path := m.fileSearch.SelectedPath(); path != "" {
-		m.replaceAtQuery(path)
+	path := m.fileSearch.SelectedPath()
+	if !pathContains(path, m.fileSearch.query) {
+		return true
 	}
+	m.replaceAtQuery(path)
 	m.closeFileSearch()
 	return true
 }

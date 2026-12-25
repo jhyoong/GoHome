@@ -147,6 +147,7 @@ type Model struct {
 
 	fileSearch    *FileSearchPopup
 	fileSearching bool
+	stopSearch    context.CancelFunc
 	activeModal   Interactive
 
 	homeDir string
@@ -264,6 +265,7 @@ func New(fe *Frontend, sessionID string) *Model {
 		editor:        NewEditor(80, 24),
 		spinner:       NewSpinner(),
 		fileSearch:    NewFileSearchPopup(),
+		stopSearch:    func() {},
 	}
 	m.chat = NewChat(&main.Timeline, 20)
 	return m
@@ -564,7 +566,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case fileSearchDebounceMsg:
 		if m.fileSearching && msg.query == m.fileSearch.query {
-			return m, searchFilesCmd(msg.query)
+			m.stopSearch()
+			var ctx context.Context
+			ctx, m.stopSearch = context.WithCancel(context.Background())
+			return m, searchFilesCmd(ctx, msg.query)
 		}
 		return m, nil
 

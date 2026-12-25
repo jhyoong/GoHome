@@ -238,7 +238,7 @@ func fakeFd(t *testing.T, script string) (argsFile string) {
 
 func runSearch(t *testing.T, query string) []string {
 	t.Helper()
-	msg := searchFilesCmd(query)().(FileSearchResultMsg)
+	msg := searchFilesCmd(context.Background(), query)().(FileSearchResultMsg)
 	if msg.Query != query {
 		t.Errorf("result for %q, want %q", msg.Query, query)
 	}
