@@ -166,6 +166,7 @@ func load(path string, live bool) (*Session, error) {
 				ResultText: ev.Content,
 				IsError:    ev.IsError,
 				Images:     ev.Images,
+				Skip:       ev.Skip,
 			}
 			if n := len(history); n > 0 && history[n-1].Role == common.RoleTool {
 				history[n-1].Content = append(history[n-1].Content, blk)

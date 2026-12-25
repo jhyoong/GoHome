@@ -78,26 +78,26 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 				steerText = a.drainSteer()
 			}
 
-			skip := ""
+			var skip tools.Result
 			switch {
 			case ctx.Err() != nil:
-				skip = cancelSkipMsg
+				skip = skippedResult(common.SkipCancelled, cancelSkipMsg)
 			case firstDenied != nil:
-				skip = denySkipMsg
+				skip = skippedResult(common.SkipAfterDenied, denySkipMsg)
 			case steerText != "":
-				skip = steerSkipMsg
+				skip = skippedResult(common.SkipSteered, steerSkipMsg)
 			case block.InvalidInput:
-				skip = invalidToolInputMsg
+				skip = errorResult(invalidToolInputMsg)
 			default:
 				if err := a.Tools.CheckKeys(block.ToolName, json.RawMessage(block.InputJSON)); err != nil {
-					skip = fmt.Sprintf(wrongKeyMsg, err)
+					skip = errorResult(fmt.Sprintf(wrongKeyMsg, err))
 				}
 			}
 
 			var res tools.Result
 			var elapsed time.Duration
-			if skip != "" {
-				res = errorResult(skip)
+			if skip.Content != "" {
+				res = skip
 			} else {
 				var err error
 				if resume != nil && i == first && resume.ChildID != "" {
@@ -112,7 +112,7 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 					parked = true
 					return a.park(sess, resultBlocks, block.ToolUseID, err)
 				default:
-					res = errorResult(cancelSkipMsg)
+					res = skippedResult(common.SkipCancelled, cancelSkipMsg)
 				}
 			}
 			resultBlocks = append(resultBlocks, a.recordToolResult(sess, block.ToolUseID, res, elapsed))
@@ -439,7 +439,7 @@ func (a *Agent) dispatchTool(
 			a.mark.blocked = true
 			return errorResult(dec.SteerMessage), 0, nil
 		}
-		return errorResult("Tool call denied by user."), 0, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
+		return skippedResult(common.SkipDenied, "Tool call denied by user."), 0, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
 	}
 
 	tool, ok := a.Tools.Get(block.ToolName)
@@ -480,6 +480,10 @@ func errorResult(content string) tools.Result {
 	return tools.Result{Content: content, IsError: true}
 }
 
+func skippedResult(kind common.SkipKind, content string) tools.Result {
+	return tools.Result{Content: content, IsError: true, Skip: kind}
+}
+
 func safeExecute(name string, execute func() (tools.Result, error)) (result tools.Result, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -510,6 +514,7 @@ func (a *Agent) recordToolResult(sess *session.Session, toolUseID string, res to
 		IsError:   res.IsError,
 		Dir:       shellDir(sess),
 		Images:    slices.Clone(res.Images),
+		Skip:      res.Skip,
 	})
 
 	a.emit(sess.ID, Event{
@@ -520,6 +525,7 @@ func (a *Agent) recordToolResult(sess *session.Session, toolUseID string, res to
 			Content:   res.Content,
 			IsError:   res.IsError,
 			Duration:  elapsed,
+			Skip:      res.Skip,
 		},
 	})
 
@@ -529,6 +535,7 @@ func (a *Agent) recordToolResult(sess *session.Session, toolUseID string, res to
 		ResultText: res.Content,
 		IsError:    res.IsError,
 		Images:     res.Images,
+		Skip:       res.Skip,
 	}
 }
 

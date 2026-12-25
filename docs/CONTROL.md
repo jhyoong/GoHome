@@ -241,7 +241,7 @@ Every event has `kind` and `sessionID`. Durations are in nanoseconds. Empty fiel
 | `token_delta` | `textDelta` |
 | `thinking_delta` | `thinkingDelta` |
 | `tool_call_done`, `tool_started` | `toolCallID`, `toolName`, `inputJSON` |
-| `tool_result` | `toolCallID`, `result` {`toolUseID`, `content`, `isError`, `duration`} |
+| `tool_result` | `toolCallID`, `result` {`toolUseID`, `content`, `isError`, `duration`, `skip`}. `skip` says why gohome skipped the call: `steered`, `cancelled`, `denied` (you denied it) or `after_denied` (you denied an earlier call of the reply). Other results have no `skip`, also those for bad arguments |
 | `tool_refused` | `toolCallID`, `toolName`, `summary`, `errMessage` |
 | `turn_done` | `stopReason`, `turnStats` {`inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `elapsed`}. `stopReason` is the value of the model server as it is, or `cancelled` from gohome (then without `turnStats`) |
 | `usage_updated` | `usage` {`inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`} |
@@ -341,7 +341,7 @@ A message is {`role`: `user`, `assistant` or `tool`, `content`, `stopReason`}. `
 | `text` | `text` |
 | `thinking` | `text` |
 | `tool_use` | `toolUseId`, `toolName`, `inputJson`, `invalidInput` |
-| `tool_result` | `toolUseId`, `resultText`, `isError`, `images` |
+| `tool_result` | `toolUseId`, `resultText`, `isError`, `images`, `skip` (as in the event) |
 | `image` | `images` |
 | `skill` | `text`: the name of the skill. The skill text itself is left out |
 

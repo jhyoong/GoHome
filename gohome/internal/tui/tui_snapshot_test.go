@@ -815,7 +815,7 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 		}
 		if st == "skipped" {
 			main(agent.Event{Kind: agent.EventToolResult, ToolCallID: id,
-				Result: &agent.ToolResult{ToolUseID: id, Content: "not run: the user sent a new message"}})
+				Result: &agent.ToolResult{ToolUseID: id, Content: "not run: the user sent a new message", IsError: true, Skip: common.SkipSteered}})
 			continue
 		}
 		childID := fmt.Sprintf("main-sub-%d", i+1)

@@ -27,6 +27,15 @@ const (
 	BlockRedactedThinking BlockKind = "redacted_thinking"
 )
 
+type SkipKind string
+
+const (
+	SkipSteered     SkipKind = "steered"
+	SkipCancelled   SkipKind = "cancelled"
+	SkipDenied      SkipKind = "denied"
+	SkipAfterDenied SkipKind = "after_denied"
+)
+
 type Block struct {
 	Kind         BlockKind  `json:"kind"`
 	Text         string     `json:"text,omitempty"`
@@ -38,6 +47,7 @@ type Block struct {
 	ResultText   string     `json:"resultText,omitempty"`
 	IsError      bool       `json:"isError,omitempty"`
 	Images       []ImageRef `json:"images,omitempty"`
+	Skip         SkipKind   `json:"skip,omitempty"`
 	InvalidInput bool       `json:"invalidInput,omitempty"`
 }
 

@@ -41,6 +41,7 @@ type TimelineEntry struct {
 	ToolName    string
 	ToolUseID   string
 	ToolResult  string
+	Skip        common.SkipKind
 	hasResult   bool
 	Expanded    bool
 	Status      string

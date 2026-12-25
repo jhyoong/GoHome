@@ -49,10 +49,11 @@ type UserInput struct {
 func (in UserInput) Cancelled() bool { return in.Cancel != nil && in.Cancel.Load() }
 
 type ToolResult struct {
-	ToolUseID string        `json:"toolUseID"`
-	Content   string        `json:"content"`
-	IsError   bool          `json:"isError"`
-	Duration  time.Duration `json:"duration,omitempty"`
+	ToolUseID string          `json:"toolUseID"`
+	Content   string          `json:"content"`
+	IsError   bool            `json:"isError"`
+	Duration  time.Duration   `json:"duration,omitempty"`
+	Skip      common.SkipKind `json:"skip,omitempty"`
 }
 
 type TurnStats struct {

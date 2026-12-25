@@ -52,7 +52,7 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "└ read parser/parser.go", Height: 30, Build: fcChildRunning()}},
 		{ID: "s_waiting", Area: "subagents", Label: "Call not started yet: ○ waiting", Anchor: "internal/tui.(*Model).subagentStateOf",
 			Screen: &fcScreen{Marker: "○ subagent  Write tests for the new parser  waiting", Height: 30, Build: fcSubagentScene("done", "running", "waiting", "skipped")}},
-		{ID: "s_skipped", Area: "subagents", Label: "Call never started (steered, denied at approval, skipped after an earlier denied call, or cancelled while waiting): – skipped with a reason", Anchor: "internal/tui.skipReason",
+		{ID: "s_skipped", Area: "subagents", Label: "Call never started (steered, denied at approval, skipped after an earlier denied call, or cancelled while waiting): – skipped with the reason from the skip kind of its result. Another error, such as a wrong key: the first line of the result", Anchor: "internal/tui.skipReason",
 			Screen: &fcScreen{Marker: "skipped · steered before it started", Height: 30, Build: fcSubagentScene("done", "running", "waiting", "skipped")}},
 		{ID: "s_line_end", Area: "subagents", Label: "Child ended: ✓ done, ✗ failed with a reason, ■ stopped (you denied a call), ■ cancelled", Anchor: "internal/tui.(*Model).subagentStateOf",
 			Screen: &fcScreen{Marker: "stopped · 3 tools · 2m10s · you denied a call", Height: 30, Build: fcSubagentScene("failed", "stopped", "cancelled")}},

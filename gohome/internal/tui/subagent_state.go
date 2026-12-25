@@ -1,6 +1,10 @@
 package tui
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+)
 
 type subagentState string
 
@@ -25,18 +29,18 @@ func firstLineReason(s string) string {
 	return TruncateText(strings.TrimSpace(s), reasonWidth)
 }
 
-func skipReason(result string) string {
-	switch {
-	case strings.HasPrefix(result, "not run:"):
+func skipReason(e *TimelineEntry) string {
+	switch e.Skip {
+	case common.SkipSteered:
 		return "steered before it started"
-	case strings.HasPrefix(result, "skipped: cancelled"):
+	case common.SkipCancelled:
 		return "cancelled before it started"
-	case strings.TrimSpace(result) == "Tool call denied by user.":
+	case common.SkipDenied:
 		return "denied at approval"
-	case strings.HasPrefix(result, "skipped: the user denied an earlier call"):
+	case common.SkipAfterDenied:
 		return "an earlier call was denied"
 	}
-	return firstLineReason(result)
+	return firstLineReason(e.ToolResult)
 }
 
 func (m *Model) subagentStateOf(parentID string, e *TimelineEntry) (subagentState, string) {
@@ -45,7 +49,7 @@ func (m *Model) subagentStateOf(parentID string, e *TimelineEntry) (subagentStat
 		if e.Status == "pending" {
 			return stateWaiting, ""
 		}
-		return stateSkipped, skipReason(e.ToolResult)
+		return stateSkipped, skipReason(e)
 	}
 	if m.isLatestLinkedEntry(parentID, e) {
 		if child.ChildRunning {
