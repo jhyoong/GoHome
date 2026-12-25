@@ -494,11 +494,17 @@ func TestSanitizeEditorTextDropsOnlyESC(t *testing.T) {
 	}
 }
 
-func TestAddTimelineEntry_CleansNotices(t *testing.T) {
-	m := sizedModel(80, 24)
-	m.AddTimelineEntry("main", TimelineEntry{Kind: KindNotice, Text: "rule ls(\x1b]0;owned\a skipped\u202e"})
-	entries := m.sessions["main"].Timeline
-	if got := entries[len(entries)-1].Text; strings.ContainsAny(got, "\x1b\a\u202e") || !strings.Contains(got, "skipped") {
-		t.Errorf("notice = %q, want it without control characters", got)
+func TestNoticesAreCleaned(t *testing.T) {
+	const raw = "rule ls(\x1b]0;owned\a skipped\u202e"
+	for name, add := range map[string]func(*Model){
+		"AddTimelineEntry": func(m *Model) { m.AddTimelineEntry("main", TimelineEntry{Kind: KindNotice, Text: raw}) },
+		"addNotice":        func(m *Model) { m.addNotice("main", raw) },
+	} {
+		m := sizedModel(80, 24)
+		add(m)
+		entries := m.sessions["main"].Timeline
+		if got := entries[len(entries)-1].Text; strings.ContainsAny(got, "\x1b\a\u202e") || !strings.Contains(got, "skipped") {
+			t.Errorf("%s: notice = %q, want it without control characters", name, got)
+		}
 	}
 }

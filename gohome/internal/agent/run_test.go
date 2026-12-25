@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -345,7 +346,7 @@ type spyContextTool struct {
 	onExecute func(ctx context.Context)
 }
 
-func (s *spyContextTool) Name() string                 { return "spy" }
+func (s *spyContextTool) Name() string                 { return "shell" }
 func (s *spyContextTool) Description() string          { return "spy tool" }
 func (s *spyContextTool) InputSchema() json.RawMessage { return json.RawMessage(`{}`) }
 func (s *spyContextTool) Execute(ctx context.Context, in json.RawMessage) (tools.Result, error) {
@@ -356,6 +357,9 @@ func (s *spyContextTool) Execute(ctx context.Context, in json.RawMessage) (tools
 }
 
 func TestDispatchTool_SudoPasswordInContext(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no sudo password")
+	}
 	var capturedCtx context.Context
 	spy := &spyContextTool{
 		onExecute: func(ctx context.Context) {
@@ -375,7 +379,7 @@ func TestDispatchTool_SudoPasswordInContext(t *testing.T) {
 	g := askGuard(t, fe)
 
 	turn1 := []common.StreamEvent{
-		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "spy", InputJSON: `{}`},
+		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "shell", InputJSON: `{"command":"sudo ls"}`},
 		{Kind: common.EventTurnDone, StopReason: "tool_use"},
 	}
 	turn2 := []common.StreamEvent{
@@ -406,7 +410,7 @@ func TestDispatchTool_IDsInContext(t *testing.T) {
 	reg := tools.NewRegistry()
 	reg.Register(spy)
 	turn1 := []common.StreamEvent{
-		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "spy", InputJSON: `{}`},
+		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "shell", InputJSON: `{}`},
 		{Kind: common.EventTurnDone, StopReason: "tool_use"},
 	}
 	turn2 := []common.StreamEvent{{Kind: common.EventTurnDone, StopReason: "end_turn"}}
@@ -1097,10 +1101,7 @@ func TestRun_UnsavedRuleGivesNoticeAndRunsOnce(t *testing.T) {
 	if err := os.WriteFile(file, []byte("{bad json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	client := &llmtest.Client{Turns: [][]common.StreamEvent{
-		{{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "fake", InputJSON: `{}`}, {Kind: common.EventTurnDone, StopReason: "tool_use"}},
-		{{Kind: common.EventTextDelta, TextDelta: "done"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
-	}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{toolUseTurn("tc1", "fake", `{}`), finalTurn("done")}}
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "fake", content: "tool output"})
 	fe := &fakeRecorder{approval: guard.ApprovalDecision{Outcome: guard.AllowAlways}}

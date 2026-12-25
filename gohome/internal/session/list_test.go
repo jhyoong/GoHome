@@ -165,7 +165,7 @@ func TestIsBlank(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			blank, err := IsBlank(c.path)
+			blank, err := isBlank(c.path, false)
 			if err != nil {
 				t.Fatalf("isBlank: %v", err)
 			}
@@ -624,8 +624,8 @@ func TestIsBlankLive(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			path := writeLines(t, c.lines)
-			if blank, err := IsBlank(path); err != nil || blank != c.blank {
-				t.Errorf("IsBlank = %v, %v; want %v", blank, err, c.blank)
+			if blank, err := isBlank(path, false); err != nil || blank != c.blank {
+				t.Errorf("isBlank = %v, %v; want %v", blank, err, c.blank)
 			}
 			if blank, err := IsBlankLive(path); err != nil || blank != c.live {
 				t.Errorf("IsBlankLive = %v, %v; want %v", blank, err, c.live)

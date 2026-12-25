@@ -22,7 +22,6 @@ func (m *Model) runActive() bool { return m.run != runIdle }
 
 func (m *Model) startRun(in agent.UserInput) tea.Cmd {
 	m.run = runRunning
-	m.mainRuns++
 	m.spinner.Start("")
 	return tea.Batch(m.spinnerTickCmd(), m.sendInputCmd(in))
 }
@@ -37,13 +36,10 @@ func (m *Model) stopRun() {
 }
 
 func (m *Model) endRun() {
-	m.mainRuns = max(m.mainRuns-1, 0)
-	if m.mainRuns == 0 {
-		m.run = runIdle
-		m.spinner.Stop()
-		if strings.HasSuffix(m.statusMsg, stillStoppingMsg) {
-			m.statusMsg = ""
-		}
+	m.run = runIdle
+	m.spinner.Stop()
+	if strings.HasSuffix(m.statusMsg, stillStoppingMsg) {
+		m.statusMsg = ""
 	}
 }
 

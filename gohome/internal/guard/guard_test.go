@@ -260,6 +260,20 @@ func TestCheck_SudoCommand_NeedsPasswordAndThreadsIt(t *testing.T) {
 	}
 }
 
+func TestCheck_PlainCallGetsNoPassword(t *testing.T) {
+	withGOOS(t, "linux")
+	for _, outcome := range []ApprovalOutcome{AllowOnce, AllowAlways} {
+		fe := &fakeFrontend{response: ApprovalDecision{Outcome: outcome, SavedPattern: "^ls", SudoPassword: "secret123"}}
+		dec, err := newTestGuard(emptyWhitelist(t), fe).Check(context.Background(), "sess1", "shell", shellInput("ls -la"))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !dec.Allow || dec.SudoPassword != "" {
+			t.Errorf("outcome %v: got %+v, want it allowed without a password", outcome, dec)
+		}
+	}
+}
+
 func TestCheck_NonSudoCommand_DoesNotSetNeedsSudoPassword(t *testing.T) {
 	fe := &fakeFrontend{
 		response: ApprovalDecision{Outcome: AllowOnce},

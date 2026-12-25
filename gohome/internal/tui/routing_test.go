@@ -226,18 +226,18 @@ func TestOnlyOneRunIsOutstanding(t *testing.T) {
 	pressKey(m, ctrlCKey)
 	submit(m, "second")
 	submit(m, "third")
-	if m.run != runStopping || m.mainRuns != 1 || len(m.pendingMessages) != 2 {
-		t.Fatalf("run state %v, mainRuns %d, queue %v; want both messages to wait", m.run, m.mainRuns, m.pendingMessages)
+	if m.run != runStopping || len(m.pendingMessages) != 2 {
+		t.Fatalf("run state %v, queue %v; want both messages to wait", m.run, m.pendingMessages)
 	}
 
 	runDone(m)
-	if m.run != runRunning || m.mainRuns != 1 || !m.spinner.Active() || len(m.pendingMessages) != 0 {
-		t.Errorf("run state %v, mainRuns %d, queue %v; want one new run", m.run, m.mainRuns, m.pendingMessages)
+	if m.run != runRunning || !m.spinner.Active() || len(m.pendingMessages) != 0 {
+		t.Errorf("run state %v, queue %v; want one new run", m.run, m.pendingMessages)
 	}
 
 	runDone(m)
-	if m.runActive() || m.mainRuns != 0 || m.spinner.Active() {
-		t.Errorf("run state %v, mainRuns %d; want idle", m.run, m.mainRuns)
+	if m.runActive() || m.spinner.Active() {
+		t.Errorf("run state %v; want idle", m.run)
 	}
 }
 
@@ -287,9 +287,6 @@ func TestOldMainViewReadOnlyAfterNew(t *testing.T) {
 	if m.runActive() {
 		t.Error("old view is in flight")
 	}
-	if m.mainRuns != 0 {
-		t.Errorf("mainRuns = %d, want 0", m.mainRuns)
-	}
 	if got := m.editor.Value(); got != "hello" {
 		t.Errorf("editor = %q, want text kept", got)
 	}
@@ -303,8 +300,8 @@ func TestMainErrorKeepsRunInFlightWhileRunsOutstanding(t *testing.T) {
 		m := sizedModel(80, 24)
 		typeRunes(m, "work")
 		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-		if m.mainRuns != 1 {
-			t.Fatalf("mainRuns = %d, want 1", m.mainRuns)
+		if m.run != runRunning {
+			t.Fatalf("run state = %v, want running", m.run)
 		}
 
 		sendEvent(m, "main", kind)
@@ -375,8 +372,8 @@ func TestCompactSlashCommand(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("no command returned")
 	}
-	if m.mainRuns != 1 || m.run != runRunning || !m.spinner.Active() {
-		t.Errorf("mainRuns=%d run state %v spinner=%v, want a running run", m.mainRuns, m.run, m.spinner.Active())
+	if m.run != runRunning || !m.spinner.Active() {
+		t.Errorf("run state %v spinner=%v, want a running run", m.run, m.spinner.Active())
 	}
 	if batch, ok := cmd().(tea.BatchMsg); ok {
 		for _, c := range batch {
@@ -400,8 +397,8 @@ func TestCompactSlashCommand(t *testing.T) {
 	if want := "/compact: wait for the run to finish, or /cancel it"; m.statusMsg != want {
 		t.Errorf("statusMsg = %q, want %q", m.statusMsg, want)
 	}
-	if m.mainRuns != 1 {
-		t.Errorf("mainRuns = %d, want 1", m.mainRuns)
+	if m.run != runRunning {
+		t.Errorf("run state = %v, want running", m.run)
 	}
 
 	sendEvent(m, "main", agent.EventRunDone)

@@ -249,8 +249,6 @@ func listingReader(r io.Reader, path string) (Listing, error) {
 	return listing, nil
 }
 
-func IsBlank(path string) (bool, error) { return isBlank(path, false) }
-
 func IsBlankLive(path string) (bool, error) { return isBlank(path, true) }
 
 func isBlank(path string, live bool) (bool, error) {
@@ -300,7 +298,7 @@ func RemoveIfBlank(path string, held *Lock) (bool, error) {
 		}
 		defer l.ReleaseOrLog()
 	}
-	blank, err := IsBlank(path)
+	blank, err := isBlank(path, false)
 	if errors.Is(err, os.ErrNotExist) {
 		l.releaseAndRemove()
 		return false, nil

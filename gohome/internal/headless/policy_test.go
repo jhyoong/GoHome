@@ -103,14 +103,14 @@ func countType(lines []map[string]any, typ string) int {
 
 func TestAsk_WritesRequestAndReadsAllow(t *testing.T) {
 	var out bytes.Buffer
-	fe := askFrontend(`{"type":"approval_response","id":"tu1","decision":"allow","sudo_password":"x"}`+"\n", &out, Options{})
+	fe := askFrontend(`{"type":"approval_response","id":"tu1","decision":"allow"}`+"\n", &out, Options{})
 	req := plainReq()
 	req.AutoReason = "r"
 	req.AutoError = "e"
 	req.Dir = "/p/sub"
 	dec := mustApprove(t, fe, req)
-	if dec.Outcome != guard.AllowOnce || dec.SudoPassword != "" {
-		t.Errorf("got %+v, want AllowOnce without a password", dec)
+	if dec.Outcome != guard.AllowOnce {
+		t.Errorf("got %+v, want AllowOnce", dec)
 	}
 	lines := outputLines(t, &out)
 	if len(lines) != 1 {
@@ -195,27 +195,28 @@ func TestAsk_ExitWhileWaiting(t *testing.T) {
 	}
 }
 
-func TestAsk_SudoFromEnv(t *testing.T) {
-	var out bytes.Buffer
-	fe := askFrontend(`{"type":"approval_response","id":"tu1","decision":"allow"}`+"\n", &out, Options{SudoPassword: "envpw"})
-	req := plainReq()
-	req.NeedsSudoPassword = true
-	dec := mustApprove(t, fe, req)
-	if dec.Outcome != guard.AllowOnce || dec.SudoPassword != "envpw" {
-		t.Errorf("got %+v, want AllowOnce with envpw", dec)
-	}
-	lines := outputLines(t, &out)
-	if len(lines) != 1 || lines[0]["needs_sudo_password"] != false {
-		t.Errorf("request = %v, want needs_sudo_password false", lines)
-	}
-}
-
-func TestAsk_PlainCallGetsNoPassword(t *testing.T) {
-	var out bytes.Buffer
-	fe := askFrontend(`{"type":"approval_response","id":"tu1","decision":"allow"}`+"\n", &out, Options{SudoPassword: "envpw"})
-	dec := mustApprove(t, fe, plainReq())
-	if dec.Outcome != guard.AllowOnce || dec.SudoPassword != "" {
-		t.Errorf("got %+v, want AllowOnce without a password", dec)
+func TestAsk_SudoPassword(t *testing.T) {
+	for _, c := range []struct {
+		name, env, want string
+		asks            bool
+	}{
+		{"from the environment", "envpw", "envpw", false},
+		{"from the caller", "", "x", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var out bytes.Buffer
+			fe := askFrontend(`{"type":"approval_response","id":"tu1","decision":"allow","sudo_password":"x"}`+"\n", &out, Options{SudoPassword: c.env})
+			req := plainReq()
+			req.NeedsSudoPassword = true
+			dec := mustApprove(t, fe, req)
+			if dec.Outcome != guard.AllowOnce || dec.SudoPassword != c.want {
+				t.Errorf("got %+v, want AllowOnce with %s", dec, c.want)
+			}
+			lines := outputLines(t, &out)
+			if len(lines) != 1 || lines[0]["needs_sudo_password"] != c.asks {
+				t.Errorf("request = %v, want needs_sudo_password %v", lines, c.asks)
+			}
+		})
 	}
 }
 
@@ -370,8 +371,6 @@ func TestPolicyDecisions(t *testing.T) {
 		want want
 	}{
 		{"plain", guard.ApprovalRequest{Tool: "shell"}, "",
-			want{no(policyText("deny")), no(policyText("auto")), allow("")}},
-		{"plain with password", guard.ApprovalRequest{Tool: "shell"}, "pw",
 			want{no(policyText("deny")), no(policyText("auto")), allow("")}},
 		{"config write", guard.ApprovalRequest{Tool: "write", ConfigWrite: true}, "pw",
 			want{no(configText), no(configText), no(configText)}},

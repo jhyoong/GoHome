@@ -11,6 +11,7 @@ const (
 	anyFlag         = `-[^\s;&|]+`
 	flagValue       = `[^\s;&|-][^\s;&|]*`
 	assignmentArg   = `[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*`
+	sudoAssignment  = `[A-Za-z_][A-Za-z0-9_]*=\S*`
 	plainArg        = `["']?(\$|\+?\.?[0-9])[^\s;&|]*`
 	pathOrBackslash = `(\\|[^\s;&|(){}=` + "`" + `]*/)?`
 )
@@ -49,7 +50,7 @@ func sudoCheckWrapperPattern() string {
 	const maskedArg = `x+`
 	var calls []string
 	for _, g := range wrapperGroups {
-		args := []string{g.flags, `[A-Za-z_][A-Za-z0-9_]*=\S*`, plainArg, maskedArg}
+		args := []string{g.flags, sudoAssignment, plainArg, maskedArg}
 		if g.valueFlags != "" {
 			args = append(args, "("+g.valueFlags+`)\s+`+flagValue)
 		}

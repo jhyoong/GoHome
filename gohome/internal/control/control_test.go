@@ -631,7 +631,6 @@ func TestApproval_Decisions(t *testing.T) {
 		want     guard.ApprovalDecision
 	}{
 		{"allow", "", plain, `"decision":"allow"`, "", guard.ApprovalDecision{Outcome: guard.AllowOnce}},
-		{"allow ignores a password that is not needed", "pw", plain, `"decision":"allow","sudo_password":"x"`, "", guard.ApprovalDecision{Outcome: guard.AllowOnce}},
 		{"allow sudo", "", sudo, `"decision":"allow","sudo_password":"x"`, "", guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: "x"}},
 		{"allow sudo without a password", "", sudo, `"decision":"allow"`, "invalid", guard.ApprovalDecision{}},
 		{"allow sudo with a known password", "pw", sudo, `"decision":"allow"`, "", guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: "pw"}},

@@ -68,9 +68,9 @@ const notNowKey = "Ctrl+C not now, quit"
 var onOneLine = strings.NewReplacer("\n", " ", "\t", " ")
 
 func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecision) *approvalPrompt {
-	pattern := req.SuggestedPattern
+	pattern, warning := req.SuggestedPattern, req.PatternWarning
 	if sanitizeText(pattern) != pattern {
-		pattern = ""
+		pattern, warning = "", ""
 	}
 	toolLabel, toolCtl := showControls(req.Tool)
 	toolLabel = onOneLine.Replace(toolLabel)
@@ -113,7 +113,7 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 		req:           req,
 		reply:         reply,
 		pattern:       pattern,
-		patternWarn:   req.PatternWarning,
+		patternWarn:   warning,
 		toolLabel:     toolLabel,
 		arg:           arg,
 		dirLine:       dirLine,
@@ -193,7 +193,7 @@ type ruleLayout struct {
 func renderApprovalOverlay(ap *approvalPrompt, width, maxHeight int, source, status string) string {
 	ap.scroll.max, ap.ruleScroll.max = 0, 0
 	out := ap.renderRule(width, maxHeight, source, status, false)
-	if ap.low && ap.ruleWarning() != "" {
+	if ap.low && ap.patternWarn != "" {
 		out = ap.renderRule(width, maxHeight, source, status, true)
 	}
 	return out

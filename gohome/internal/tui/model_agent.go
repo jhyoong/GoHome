@@ -218,8 +218,6 @@ func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
 	m.dismissAllPrompts()
 	m.guardNextPrompt = false
 	switch {
-	case m.runActive():
-		return nil
 	case len(m.pendingMessages) == 0:
 		m.takePendingSteer(sv, m.steerCh)
 		return nil
@@ -247,18 +245,11 @@ func (m *Model) joinQueued() string { return strings.Join(m.pendingMessages, "\n
 const rewoundMsg = "Cancelled. Your message is back in the editor"
 
 func (m *Model) onRewound(sv *SessionView, ev agent.Event) {
-	runs := max(m.mainRuns, 1)
-	var later []TimelineEntry
 	for i := len(sv.Timeline) - 1; i >= 0; i-- {
-		if sv.Timeline[i].Kind != KindUser {
-			continue
-		}
-		if runs--; runs == 0 {
-			slices.Reverse(later)
-			sv.Timeline = append(sv.Timeline[:i], later...)
+		if sv.Timeline[i].Kind == KindUser {
+			sv.Timeline = sv.Timeline[:i]
 			break
 		}
-		later = append(later, sv.Timeline[i])
 	}
 	sv.viewCursor = min(sv.viewCursor, len(sv.Timeline)-1)
 	if sv.ID == m.focused {

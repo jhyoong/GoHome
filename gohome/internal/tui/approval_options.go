@@ -65,17 +65,8 @@ func (ap *approvalPrompt) moveColumn(right bool) {
 	}
 }
 
-func (ap *approvalPrompt) ruleWarning() string {
-	if ap.pattern == "" {
-		return ""
-	}
-	return ap.patternWarn
-}
-
 func optionSections(ap *approvalPrompt, width int, layout ruleLayout) []panelSection {
 	rule, off := ap.ruleText()
-	warning := ap.ruleWarning()
-	marked := warning != "" && layout.markWarning
 	ap.columns = approvalColumns(ap, width)
 	ruleLines := []string{rule}
 	var out []panelSection
@@ -103,7 +94,7 @@ func optionSections(ap *approvalPrompt, width int, layout ruleLayout) []panelSec
 	if ap.columns == 2 {
 		left := allowColumn(width)
 		mark := ""
-		if marked {
+		if layout.markWarning {
 			mark = strings.Repeat(" ", optionLead) + tlTheme.Notice.Render(riskyRuleText)
 		}
 		allow := []string{
@@ -125,7 +116,7 @@ func optionSections(ap *approvalPrompt, width int, layout ruleLayout) []panelSec
 		}
 	} else {
 		always := allowAlwaysText
-		if marked {
+		if layout.markWarning {
 			always = riskyAlwaysText
 		}
 		for i, l := range ruleLines {
@@ -143,8 +134,8 @@ func optionSections(ap *approvalPrompt, width int, layout ruleLayout) []panelSec
 			ap.option(4, "Deny "+denyContinueText, width))
 	}
 
-	if warning != "" && !marked {
-		lines = append(lines, wrapStyled("Warning: "+sanitizeText(warning), width, tlTheme.Notice)...)
+	if ap.patternWarn != "" && !layout.markWarning {
+		lines = append(lines, wrapStyled("Warning: "+sanitizeText(ap.patternWarn), width, tlTheme.Notice)...)
 	}
 	if ap.patternErr != "" {
 		lines = append(lines, wrapStyled("Error: "+ap.patternErr, width, tlTheme.ErrText)...)

@@ -98,13 +98,7 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (*common.Usage,
 
 	cancelled := func() (*common.Usage, error) {
 		closeOpen()
-		var partial strings.Builder
-		for _, b := range blocks {
-			if b.Kind == common.BlockText {
-				partial.WriteString(b.Text)
-			}
-		}
-		a.endCancelled(ctx, sess, partial.String())
+		a.endCancelled(ctx, sess, joinText(blocks))
 		return nil, ctx.Err()
 	}
 

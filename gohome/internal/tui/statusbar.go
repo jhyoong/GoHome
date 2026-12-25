@@ -151,8 +151,7 @@ func fitStatusLeft(project, cwd, model, tokens string, width int) string {
 
 func (m *Model) navHints(sv *SessionView) []string {
 	var hints []string
-	if m.timelineHasKeys() && m.cursor >= 0 && m.cursor < len(sv.Timeline) {
-		e := &sv.Timeline[m.cursor]
+	if e := m.selectedEntry(); m.timelineHasKeys() && e != nil {
 		if e.Kind == KindTool && e.ToolName == "subagent" && m.sessions[e.ChildSessionID] != nil {
 			hints = append(hints, "enter to open")
 		}

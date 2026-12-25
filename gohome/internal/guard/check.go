@@ -127,6 +127,9 @@ func (g *Guard) promptFrontend(ctx context.Context, req ApprovalRequest) (Decisi
 	if err != nil {
 		return Decision{}, err
 	}
+	if !req.NeedsSudoPassword {
+		dec.SudoPassword = ""
+	}
 
 	switch dec.Outcome {
 	case AllowOnce, AllowAlways:
