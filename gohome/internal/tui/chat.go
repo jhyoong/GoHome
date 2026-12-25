@@ -13,7 +13,7 @@ import (
 	"github.com/rivo/uniseg"
 )
 
-const maxPreviewLines = 3
+const maxCollapsedRows = 3
 
 const (
 	margin         = "  "
@@ -412,6 +412,7 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 	add := func(s string) { body = append(body, s) }
 	trimmed := strings.TrimSpace(e.ToolResult)
 	full := e.ToolName == "question"
+	cutHint := ""
 	if !e.Expanded && full {
 		if trimmed != "" {
 			for _, l := range wrapKeepIndent(trimmed, bodyW) {
@@ -419,15 +420,10 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 			}
 		}
 	} else if !e.Expanded {
-		if pv := previewLines(e.ToolResult, maxPreviewLines); len(pv) > 0 {
-			for _, pl := range pv {
-				for _, wl := range wrapKeepIndent(pl, bodyW) {
-					add(text(wl))
-				}
-			}
-		} else if trimmed != "" {
-			line := TruncateText(expandTabs(trimmed), bodyW)
-			add(text(line))
+		var rows []string
+		rows, cutHint = collapsedPreview(trimmed, bodyW)
+		for _, l := range rows {
+			add(text(l))
 		}
 	} else {
 		if e.Text != "" {
@@ -444,14 +440,13 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 	}
 	body = append(body, renderDiffLines(e.DiffPreview, bodyW)...)
 
-	total := len(strings.Split(trimmed, "\n"))
 	switch {
 	case e.Status == "pending":
 		add(tlTheme.PendingText.Render("running"))
 	case e.Expanded:
 		add(tlTheme.Hint.Render("enter to collapse"))
-	case !full && trimmed != "" && total > maxPreviewLines:
-		add(tlTheme.Hint.Render(fmt.Sprintf("+%d earlier lines (enter to expand)", total-maxPreviewLines)))
+	case cutHint != "":
+		add(tlTheme.Hint.Render(cutHint))
 	}
 
 	lines := []string{indent + renderToolHeader(*e, max(maxWidth-len(indent), 1))}
@@ -524,22 +519,62 @@ func diffLineMarker(line string) byte {
 	return ' '
 }
 
-func previewLines(s string, maxLines int) []string {
-	s = strings.TrimSpace(s)
+func collapsedPreview(s string, width int) (rows []string, hint string) {
 	if s == "" {
-		return nil
+		return nil, ""
 	}
 	lines := strings.Split(s, "\n")
-	if len(lines) <= 1 {
-		return nil
+	earlier := max(len(lines)-maxCollapsedRows, 0)
+	lines = lines[earlier:]
+	var hidden []string
+	if earlier > 0 {
+		hidden = append(hidden, fmt.Sprintf("+%d earlier lines", earlier))
 	}
-	if len(lines) > maxLines {
-		lines = lines[len(lines)-maxLines:]
+	anyCut := false
+	for i := len(lines) - 1; i >= 0; i-- {
+		oneRowEachAbove := i
+		head, cut := wrapStart(lines[i], width, maxCollapsedRows-len(rows)-oneRowEachAbove)
+		rows = append(head, rows...)
+		anyCut = anyCut || cut
 	}
-	for i, l := range lines {
-		lines[i] = expandTabs(l)
+	if anyCut {
+		hidden = append(hidden, "long line cut")
 	}
-	return lines
+	if len(hidden) == 0 {
+		return rows, ""
+	}
+	hint = strings.Join(hidden, ", ") + " (enter to expand)"
+	if VisualWidth(hint) > width {
+		hint = "enter to expand"
+	}
+	return rows, hint
+}
+
+func wrapStart(line string, width, maxRows int) (rows []string, cut bool) {
+	head := lineHead(line, maxRows*width)
+	rows = wrapKeepIndent(head, width)
+	if len(rows) <= maxRows && len(head) == len(line) {
+		return rows, false
+	}
+	rows = rows[:min(len(rows), maxRows)]
+	last := len(rows) - 1
+	rows[last] = ellipsize(rows[last]+"…", width)
+	return rows, true
+}
+
+func lineHead(line string, cells int) string {
+	used := 0
+	for rest := line; rest != ""; {
+		cluster, next, w, _ := uniseg.FirstGraphemeClusterInString(rest, -1)
+		rest = next
+		if cluster != " " && cluster != "\t" {
+			used += w
+		}
+		if used > cells {
+			return line[:len(line)-len(rest)]
+		}
+	}
+	return line
 }
 
 func expandTabs(s string) string {
