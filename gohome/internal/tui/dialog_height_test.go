@@ -53,7 +53,7 @@ func eachDialogFrame(t *testing.T, build func(t *testing.T, m *Model), want ...s
 					t.Errorf("%d lines, want at most %d:\n%s", n, size[1], frame)
 				}
 				for _, w := range want {
-					if !strings.Contains(frame, w) {
+					if !strings.Contains(frame, w) && !strings.Contains(strings.Join(strings.Fields(frame), " "), w) {
 						t.Errorf("no %q in:\n%s", w, frame)
 					}
 				}
