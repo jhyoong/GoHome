@@ -141,6 +141,9 @@ func MatchEdit(content, oldStr, newStr string) (string, string, int) {
 		oldStr = strings.ReplaceAll(oldStr, "\n", "\r\n")
 		newStr = strings.ReplaceAll(strings.ReplaceAll(newStr, "\r\n", "\n"), "\n", "\r\n")
 		count = strings.Count(content, oldStr)
+	} else if count > 0 && strings.Contains(content, "\r\n") &&
+		strings.Count(content, "\n") == strings.Count(content, "\r\n") {
+		newStr = strings.ReplaceAll(strings.ReplaceAll(newStr, "\r\n", "\n"), "\n", "\r\n")
 	}
 	return oldStr, newStr, count
 }
