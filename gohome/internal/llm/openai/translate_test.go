@@ -478,3 +478,67 @@ func TestTranslateEvents_TransientErrorChunks(t *testing.T) {
 		}
 	}
 }
+
+func TestTranslateEvents_DoneWithoutFinishReason(t *testing.T) {
+	const (
+		text      = `{"choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":null}]}`
+		reasoning = `{"choices":[{"index":0,"delta":{"reasoning_content":"hmm"},"finish_reason":null}]}`
+		callStart = `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_01","function":{"name":"shell","arguments":""}}]},"finish_reason":null}]}`
+		callHalf  = `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"command\": \"rm -rf build"}}]},"finish_reason":null}]}`
+		callEnd   = `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"/tmp\"}"}}]},"finish_reason":null}]}`
+	)
+	cases := []struct {
+		name     string
+		data     []string
+		complete bool
+	}{
+		{"text", []string{text}, true},
+		{"finished tool call", []string{callStart, callHalf, callEnd}, true},
+		{"half tool call", []string{callStart, callHalf}, false},
+		{"text and a half tool call", []string{text, callStart, callHalf}, false},
+		{"tool call with no arguments", []string{callStart}, true},
+		{"only reasoning", []string{reasoning}, false},
+		{"no content", nil, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			events := translate(append(tc.data, "[DONE]")...)
+			if tc.complete {
+				turnDone(t, events)
+				return
+			}
+			last := events[len(events)-1]
+			if last.Kind != common.EventError || common.RetryableStreamError(last.Err) {
+				t.Errorf("last event = %+v, want an error that is not retried", last)
+			}
+			for _, e := range events {
+				if e.Kind == common.EventToolCallDone {
+					t.Errorf("unexpected tool call %q", e.InputJSON)
+				}
+			}
+		})
+	}
+}
+
+func TestTranslateEvents_ErrorShapes(t *testing.T) {
+	cases := []struct {
+		name, data, want string
+		retryable        bool
+	}{
+		{"string", `{"error":"model requires more memory"}`, "openai: stream error: model requires more memory", false},
+		{"top level", `{"object":"error","message":"context too long"}`, "openai: stream error: context too long", false},
+		{"top level with type and code", `{"object":"error","message":"busy","type":"InternalServerError","code":503}`, "openai: stream error (InternalServerError/503): busy", false},
+		{"object and error field", `{"object":"error","error":{"message":"boom"}}`, "openai: stream error: boom", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			events := translate(tc.data, "[DONE]")
+			if len(events) != 1 || events[0].Kind != common.EventError || events[0].Err.Error() != tc.want {
+				t.Fatalf("events = %+v, want only the error %q", events, tc.want)
+			}
+			if got := common.RetryableStreamError(events[0].Err); got != tc.retryable {
+				t.Errorf("retryable = %v, want %v", got, tc.retryable)
+			}
+		})
+	}
+}

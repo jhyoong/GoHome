@@ -39,6 +39,7 @@ type usagePayload struct {
 }
 
 type chunk struct {
+	Object  string        `json:"object"`
 	Choices []chunkChoice `json:"choices"`
 	Usage   *usagePayload `json:"usage"`
 	Error   *chunkError   `json:"error"`
@@ -48,6 +49,14 @@ type chunkError struct {
 	Message string `json:"message"`
 	Type    string `json:"type"`
 	Code    any    `json:"code"`
+}
+
+func (e *chunkError) UnmarshalJSON(data []byte) error {
+	if data[0] == '"' {
+		return json.Unmarshal(data, &e.Message)
+	}
+	type fields chunkError
+	return json.Unmarshal(data, (*fields)(e))
 }
 
 func (e *chunkError) transient() bool {
@@ -68,6 +77,13 @@ func (e *chunkError) transient() bool {
 }
 
 func (e *chunkError) err() error {
+	if e.transient() {
+		return common.Transient(e.asError())
+	}
+	return e.asError()
+}
+
+func (e *chunkError) asError() error {
 	msg := e.Message
 	if msg == "" {
 		msg = "unknown error"
@@ -81,11 +97,7 @@ func (e *chunkError) err() error {
 	case e.Code != nil:
 		detail = fmt.Sprintf(" (%v)", e.Code)
 	}
-	err := fmt.Errorf("openai: stream error%s: %s", detail, msg)
-	if e.transient() {
-		err = common.Transient(err)
-	}
-	return err
+	return fmt.Errorf("openai: stream error%s: %s", detail, msg)
 }
 
 func newToolCallID() string {
@@ -123,6 +135,7 @@ type translator struct {
 	stopReason  string
 	usage       *common.Usage
 	inReasoning bool
+	hasText     bool
 }
 
 func (t *translator) frame(f common.SSEFrame) bool {
@@ -133,6 +146,9 @@ func (t *translator) frame(f common.SSEFrame) bool {
 		return true
 	}
 	if strings.TrimSpace(f.Data) == "[DONE]" {
+		if missing := t.missingAtDone(); missing != "" {
+			return t.fail(fmt.Errorf("openai: the reply ended with %s and no finish_reason", missing))
+		}
 		t.turnDone()
 		return false
 	}
@@ -140,6 +156,13 @@ func (t *translator) frame(f common.SSEFrame) bool {
 	var c chunk
 	if err := json.Unmarshal([]byte(f.Data), &c); err != nil {
 		return t.fail(fmt.Errorf("openai: parse chunk: %w", err))
+	}
+	if c.Object == "error" && c.Error == nil {
+		var top chunkError
+		if err := json.Unmarshal([]byte(f.Data), &top); err != nil {
+			return t.fail(fmt.Errorf("openai: parse chunk: %w", err))
+		}
+		return t.fail(top.asError())
 	}
 	if c.Error != nil {
 		return t.fail(c.Error.err())
@@ -162,6 +185,21 @@ func (t *translator) frame(f common.SSEFrame) bool {
 		return false
 	}
 	return true
+}
+
+func (t *translator) missingAtDone() string {
+	if t.stopReason != "" {
+		return ""
+	}
+	for _, ts := range t.toolOrder {
+		if len(ts.argsBuf) > 0 && !json.Valid(ts.argsBuf) {
+			return "half a tool call"
+		}
+	}
+	if !t.hasText && len(t.toolOrder) == 0 {
+		return "no content"
+	}
+	return ""
 }
 
 func (t *translator) fail(err error) bool {
@@ -193,6 +231,7 @@ func (t *translator) choice(ch chunkChoice) bool {
 		if !t.finishReasoning() {
 			return false
 		}
+		t.hasText = true
 		if !t.yield(common.StreamEvent{
 			Kind:      common.EventTextDelta,
 			TextDelta: *delta.Content,

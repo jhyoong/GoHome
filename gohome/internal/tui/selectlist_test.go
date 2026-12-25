@@ -197,8 +197,8 @@ func TestSelectListDFiltersWithEmptyQuery(t *testing.T) {
 	if sl.confirmDelete != -1 {
 		t.Fatalf("'d' must not start delete, confirmDelete=%d", sl.confirmDelete)
 	}
-	if sl.query != "d" {
-		t.Fatalf("query = %q, want %q", sl.query, "d")
+	if sl.query.buf != "d" {
+		t.Fatalf("query = %q, want %q", sl.query.buf, "d")
 	}
 	if len(sl.filtered) != 1 || sl.filtered[0].Value != "d" {
 		t.Errorf("filtered = %+v, want only Delta", sl.filtered)
@@ -209,8 +209,8 @@ func TestSelectListBackspaceRemovesRune(t *testing.T) {
 	sl := NewSelectList(threeItems(), nil)
 	sl.SetQuery("caf\u00e9")
 	sl.HandleInput(tea.KeyPressMsg{Code: tea.KeyBackspace})
-	if sl.query != "caf" {
-		t.Errorf("query = %q, want %q", sl.query, "caf")
+	if sl.query.buf != "caf" {
+		t.Errorf("query = %q, want %q", sl.query.buf, "caf")
 	}
 }
 

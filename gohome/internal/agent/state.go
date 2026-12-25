@@ -185,6 +185,15 @@ func (s *SessionState) syncSessionModelLocked() {
 	s.sess.ModelConfig = s.model.ConfigName
 }
 
+func (s *SessionState) cutFile(w *session.Writer, n int64, modelThen ModelSettings) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w.Truncate(n)
+	if !sameModel(s.model, modelThen) {
+		w.Emit(session.ModelChange{Model: s.model.Name, ModelConfig: s.model.ConfigName})
+	}
+}
+
 func (s *SessionState) ClientAndModel() (common.Client, ModelSettings) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

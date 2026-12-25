@@ -225,6 +225,8 @@ A failed model request gives an `error` event, and in the main session `run_end.
 
 A reply with no text and no tool call gives a `notice`, and the run ends as `done`. If it has no thinking either, the session keeps an assistant message `[Empty reply]`.
 
+A `notice` also says when the model stopped for another reason than a normal end: the output token limit, a full context window, a refusal, a content filter, or a reason that gohome does not know. The run goes on as it does for a normal end. A reply never gets both notices.
+
 A `compact` that fails also ends as `done`, with a `notice`. Only a `compacted` event means that it worked.
 
 When stdout ends without a `run_end` for an accepted message, that message was not completed and may not be in the session file.
@@ -239,7 +241,7 @@ Every event has `kind` and `sessionID`. Durations are in nanoseconds. Empty fiel
 | `token_delta` | `textDelta` |
 | `thinking_delta` | `thinkingDelta` |
 | `tool_call_done`, `tool_started` | `toolCallID`, `toolName`, `inputJSON` |
-| `tool_result` | `toolCallID`, `result` {`toolUseID`, `content`, `isError`, `duration`} |
+| `tool_result` | `toolCallID`, `result` {`toolUseID`, `content`, `isError`, `duration`, `skip`}. `skip` says why gohome skipped the call: `steered`, `cancelled`, `denied` (you answered its approval with `deny_stop`) or `after_denied` (an earlier approval or question of the reply got `deny_stop`). Other results have no `skip`, also those for bad arguments and for calls refused with `deny` or `deny_steer` |
 | `tool_refused` | `toolCallID`, `toolName`, `summary`, `errMessage` |
 | `turn_done` | `stopReason`, `turnStats` {`inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `elapsed`}. `stopReason` is the value of the model server as it is, or `cancelled` from gohome (then without `turnStats`) |
 | `usage_updated` | `usage` {`inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`} |
@@ -339,7 +341,7 @@ A message is {`role`: `user`, `assistant` or `tool`, `content`, `stopReason`}. `
 | `text` | `text` |
 | `thinking` | `text` |
 | `tool_use` | `toolUseId`, `toolName`, `inputJson`, `invalidInput` |
-| `tool_result` | `toolUseId`, `resultText`, `isError`, `images` |
+| `tool_result` | `toolUseId`, `resultText`, `isError`, `images`, `skip` (as in the event) |
 | `image` | `images` |
 | `skill` | `text`: the name of the skill. The skill text itself is left out |
 

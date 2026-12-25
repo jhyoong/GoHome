@@ -209,7 +209,7 @@ func (m *Model) slashModel(args []string) {
 		m.statusMsg = fmt.Sprintf("Current model: %s", m.modelName)
 		return
 	}
-	ms := NewModelSelector(m.settings.ModelConfig, m.settings.DefaultModel)
+	ms := NewModelSelector(m.settings.ModelConfig, m.configName)
 	ms.SetOnSelect(func(configName string) {
 		m.activeModal = nil
 		m.setModel(configName)
@@ -231,7 +231,6 @@ func (m *Model) setModel(name string) {
 		return
 	}
 	m.SetActiveModel(name, model, ctxWin)
-	m.settings.DefaultModel = name
 	m.statusMsg = "Model set to " + name
 }
 

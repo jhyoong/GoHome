@@ -464,34 +464,10 @@ func TestExtractToolArg_UnknownToolCutAfterSanitize(t *testing.T) {
 	}
 }
 
-func TestApproval_UnknownToolCutAfterShowControls(t *testing.T) {
-	ap := newApprovalPrompt(guard.ApprovalRequest{
-		SessionID: "s1",
-		Tool:      "mystery",
-		Input:     json.RawMessage(unknownToolInput),
-	}, make(chan guard.ApprovalDecision, 1))
-	want := `{"a":"` + strings.Repeat("x", 48) + `\x1...`
-	if ap.arg != want {
-		t.Errorf("arg = %q, want %q", ap.arg, want)
-	}
-	if !ap.hasControls {
-		t.Error("hasControls is false, want true")
-	}
-}
-
-func TestSanitizeEditorTextDropsOnlyESC(t *testing.T) {
-	tests := []struct{ in, want string }{
-		{"X\x1bQQ Y", "XQQ Y"},
-		{"echo a\x1bb tail", "echo ab tail"},
-		{"a\x1b(Bb", "a(Bb"},
-		{"a\x1b[31mb", "ab"},
-		{"a\x1b]0;t\x07b", "ab"},
-	}
-	for _, tc := range tests {
-		if got := sanitizeEditorText(tc.in); got != tc.want {
-			t.Errorf("sanitizeEditorText(%q) = %q, want %q", tc.in, got, tc.want)
-		}
-	}
+func TestApproval_UnknownToolIsShownWhole(t *testing.T) {
+	m := sizedModel(100, 24)
+	sendRawReq(m, "mystery", unknownToolInput)
+	requireRowEnds(t, viewText(m), `  {"a":"`+strings.Repeat("x", 48)+`\x1b]0;t\x07abcdefghij"}`, "  "+controlCharWarning)
 }
 
 func TestNoticesAreCleaned(t *testing.T) {

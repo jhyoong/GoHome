@@ -16,6 +16,21 @@ type SSEFrame struct {
 	Err   error
 }
 
+const maxNotStreamText = 4 << 10
+
+type notStreamError struct{ body string }
+
+func (e *notStreamError) Error() string { return "the reply is not an event stream" }
+
+func isSSEField(line []byte) bool {
+	name, _, found := bytes.Cut(line, []byte(":"))
+	switch string(name) {
+	case "", "event", "data", "id", "retry":
+		return found
+	}
+	return false
+}
+
 func splitSSELines(data []byte, atEOF bool) (int, []byte, error) {
 	if atEOF && len(data) == 0 {
 		return 0, nil, nil
@@ -46,10 +61,19 @@ func SSEFrames(r io.Reader) iter.Seq[SSEFrame] {
 	return func(yield func(SSEFrame) bool) {
 		scanner := bufio.NewScanner(r)
 		scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-		scanner.Split(splitSSELines)
 
 		var event string
 		var dataParts []string
+		var isStream bool
+		var other strings.Builder
+
+		scanner.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+			n, line, err := splitSSELines(data, atEOF)
+			if n == 0 && err == nil && !isStream && len(bytes.TrimSpace(data)) >= maxNotStreamText && !isSSEField(data) {
+				return len(data), data, nil
+			}
+			return n, line, err
+		})
 
 		emit := func() bool {
 			if event == "" && len(dataParts) == 0 {
@@ -70,13 +94,21 @@ func SSEFrames(r io.Reader) iter.Seq[SSEFrame] {
 				}
 				continue
 			}
-			if strings.HasPrefix(line, ":") {
-				continue
+			if other.Len() == 0 && isSSEField(scanner.Bytes()) {
+				isStream = true
 			}
 			if v, ok := strings.CutPrefix(line, "event:"); ok {
+				isStream = true
 				event = strings.TrimSpace(v)
 			} else if v, ok := strings.CutPrefix(line, "data:"); ok {
+				isStream = true
 				dataParts = append(dataParts, strings.TrimPrefix(v, " "))
+			} else if text := strings.TrimSpace(line); !isStream && text != "" {
+				other.WriteString(text + "\n")
+				if other.Len() >= maxNotStreamText {
+					yield(SSEFrame{Err: &notStreamError{body: other.String()}})
+					return
+				}
 			}
 		}
 
@@ -85,6 +117,10 @@ func SSEFrames(r io.Reader) iter.Seq[SSEFrame] {
 				err = fmt.Errorf("%w: %w", ErrStreamEndedEarly, err)
 			}
 			yield(SSEFrame{Err: fmt.Errorf("sse: %w", err)})
+			return
+		}
+		if !isStream && other.Len() > 0 {
+			yield(SSEFrame{Err: &notStreamError{body: other.String()}})
 		}
 	}
 }

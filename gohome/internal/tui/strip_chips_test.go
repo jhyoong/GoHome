@@ -218,7 +218,7 @@ func TestTabOpenNeverFolded(t *testing.T) {
 		if len(s) == 2 && !strings.Contains(s[1], "━━━━") {
 			t.Errorf("the open tab is folded:\n%s", strings.Join(s, "\n"))
 		}
-		if len(s) == 1 && !strings.Contains(m.sessionStrip(80), bandSeq()) {
+		if len(s) == 1 && !strings.Contains(m.sessionStrip(80), openSeq(tlTheme.SelectionBand)) {
 			t.Errorf("the open tab is folded: %q", s[0])
 		}
 		requireMore(t, s[0], 10)

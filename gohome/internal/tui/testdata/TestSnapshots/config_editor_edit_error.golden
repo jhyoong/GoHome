@@ -16,6 +16,7 @@ Configuration   [7m[ Global ][m   Project                     ~/.gohome/settin
 [m                                  ✗ must be below contextCritPct (0.90)[m
    contextCritPct                 0.90
 [m   renderThrottleMs               16                            (default)[m
+  COMPACTION                                                                   ⟳
 ────────────────────────────────────────────────────────────────────────────────
 [1mEnter[m [2maccept[m │ [1mEsc[m [2mcancel edit[m
 [2m⟳ applies after restart[m │ [2mgrey = not set in this file[m │ [2m● unsaved[m

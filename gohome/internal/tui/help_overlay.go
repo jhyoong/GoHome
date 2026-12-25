@@ -18,6 +18,7 @@ func NewHelpOverlay(maxH int, onClose func()) *HelpOverlay {
 }
 
 func NewTextOverlay(text string, maxH int, onClose func()) *HelpOverlay {
+	text, _ = showControls(strings.ReplaceAll(text, "\r\n", "\n"))
 	return &HelpOverlay{text: text, maxH: maxH, onClose: onClose}
 }
 

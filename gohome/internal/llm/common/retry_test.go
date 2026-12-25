@@ -176,6 +176,9 @@ func TestDoWithRetry_RetryAfter(t *testing.T) {
 		{"seconds", 429, "7", 250 * time.Millisecond, 7 * time.Second, 7 * time.Second},
 		{"http date", 503, time.Now().Add(20 * time.Second).UTC().Format(http.TimeFormat), 250 * time.Millisecond, 17 * time.Second, 20 * time.Second},
 		{"capped", 429, "3600", 0, MaxRetryAfter, MaxRetryAfter},
+		{"zero", 429, "0", 250 * time.Millisecond, 250 * time.Millisecond, 250 * time.Millisecond},
+		{"date in the past", 503, time.Now().Add(-time.Hour).UTC().Format(http.TimeFormat), 250 * time.Millisecond, 250 * time.Millisecond, 250 * time.Millisecond},
+		{"shorter than the policy delay", 429, "1", 3 * time.Second, 3 * time.Second, 3 * time.Second},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -378,5 +381,29 @@ func TestDoWithRetry_OnRetry(t *testing.T) {
 	}
 	if got[0].Delay != time.Second || got[1].Delay != 2*time.Second {
 		t.Errorf("delays %v, %v; want 1s, 2s", got[0].Delay, got[1].Delay)
+	}
+}
+
+func TestStreamRequest_ErrorAfterRetriesStaysRetryable(t *testing.T) {
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+	var count int32
+	for name, tc := range map[string]struct {
+		srv  *httptest.Server
+		want bool
+	}{
+		"503":           {statusServer(t, []int{503, 503}, &count), true},
+		"no connection": {closed, true},
+		"400":           {statusServer(t, []int{400, 400}, new(int32)), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := streamAll(context.Background(), tc.srv, fixed(0, 0), readAllPump)
+			if err == nil {
+				t.Fatal("expected an error")
+			}
+			if got := RetryableStreamError(err); got != tc.want {
+				t.Errorf("RetryableStreamError(%v) = %v, want %v", err, got, tc.want)
+			}
+		})
 	}
 }

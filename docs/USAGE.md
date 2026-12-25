@@ -47,7 +47,7 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `Ctrl+C` (twice quickly) | Quit |
 | `Ctrl+G` | Open current input in external editor (`$VISUAL`, then `$EDITOR`, then `vi`; `notepad` on Windows, the same lookup as `/config`). Arguments in the value are split on spaces, unless the whole value is a program path |
 | `Ctrl+A` / `Ctrl+E` | Move to start / end of the input line |
-| `Ctrl+P` / `Ctrl+N` | Previous / next submitted prompt (saves and restores the draft) |
+| `Ctrl+P` / `Ctrl+N` | Previous / next submitted prompt. Your draft is saved and comes back after the newest prompt. When you change a recalled prompt, or a message comes back to the editor while one is shown, the new text is the draft and the old draft goes into this list, so `Ctrl+P` finds it. The list holds each text once and is not saved to disk |
 | `Ctrl+H` | Open help overlay |
 | `Ctrl+Z` | While a run is active: open the menu to send the session to the background (same as `/background`) |
 | `Ctrl+Right` / `Ctrl+Shift+Right` | Focus next session (main, then subagents). On macOS use `Ctrl+Shift+Right`: macOS keeps `Ctrl+Right` for switching Spaces |
@@ -55,10 +55,10 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `Shift+Tab` | Toggle AUTO mode (same as `/auto`) |
 | `Ctrl+D` | Pop last queued pending message (in the `/resume` browser: delete the selected session) |
 | `PgUp` / `PgDn` | Scroll viewport |
-| `@` | Trigger file search popup (type a query after `@`) |
+| `@` | Open the file search popup: type a query after `@` at the end of the text. The query is a part of a file name or of a path in the project, such as `@parser` or `@internal/tui`; matches in the file name come first. `Enter` and `Tab` wait while the list is still from an older query. With `fd` installed, hidden and ignored files are left out; without it, only `.git` is. A prompt from the history or a message that comes back to the editor does not open it |
 | `/` | Open slash command with inline autocomplete |
 | `Tab` | Confirm file search selection |
-| `v` | Show the full command or change in an approval prompt, or less of it |
+| `v` | Show the full command, all arguments and the full change in an approval prompt, or less of it |
 | `1`–`5` | Pick option in approval prompt |
 | `↑` / `↓`, `←` / `→` | Move between the options of an approval prompt; left and right switch between Allow and Deny when they are side by side |
 | `e` | Edit suggested shell pattern in approval prompt |
@@ -66,15 +66,30 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `Ctrl+Y` | Copy selected timeline entry to clipboard (when cursor is active) |
 | `Ctrl+V` / `Alt+V` | Paste an image or copied files from the clipboard as a path. Windows Terminal uses Ctrl+V itself, so use Alt+V there |
 
+### Text in the editor
+
+The editor sends the text that it shows. This holds for typed and pasted text, `Ctrl+G`, `Ctrl+P` and messages that come back to the editor:
+
+- Control characters, bytes that are not valid text, and characters that reorder text show as text, such as `\x1b` or `\u202e`, and are sent like that. From a paste, the terminal library removes whole escape sequences that are not keys, such as colour codes, before gohome sees them, while a lone ESC and the code of a key show as text (`\x1b`), so what is sent is always what is shown. The direction marks of Hebrew and Arabic text (LRM, RLM, ALM) stay as they are.
+- Invisible characters, such as a zero-width space, show as text too. Joiners and variation selectors stay as they are after a character that is not ASCII, and in key emoji such as `1` in a box, so emoji and scripts that need them work.
+- Every kind of line end becomes a line break. A tab becomes four spaces.
+- Blank lines before and after a message are not sent. The indentation of its first line is. In the chat, an indentation of more than half of the width shows as a mark such as `[204 spaces]`; the message itself is not changed. Thinking blocks and some text of the model, such as an HTML block, use the same mark.
+
+A field with one line, such as a list filter or a value in `/config` and the setup wizard, takes a paste as one line: line breaks and tabs become a space.
+
 ### Timeline cursor
 
 When the input editor is empty, `Up` and `Down` arrow keys move a `>` cursor through the conversation timeline. The cursor highlights the selected entry. Press `Enter` on a tool or thinking entry to expand or collapse its details. Thinking blocks are expanded by default, so reasoning content is visible as it streams in. In the view of a finished subagent the editor is hidden, so these keys work there also when you have a draft. The draft stays in the editor, and that view takes no typed or pasted text. To type a slash command, go back to the main view first (`Left` or `Ctrl+Left`).
+
+When you scroll up, the status bar shows `Ln 63/119 (52%)`: the last line on the screen, of all lines in the view.
 
 ### Spinner
 
 The spinner line shows what the agent is doing, with the elapsed time: `Sending`, `Thinking`, `Generating` (with the time to the first token), `Running <tool>: <arg>`, `Retrying (n/max) in <t>`, `Sending (retry n/max)`, `Compacting`, and `Subagent i/n: <task>`. There is no live token estimate. Token counts in the status bar, `/tokens` and warnings include cache read and write tokens.
 
 ### Long tool output
+
+A collapsed tool entry shows at most three rows of output. It takes the last three lines and shows the start of each, so an output of one long line can use all three rows. When something is left out, the last row says what, for example `+12 earlier lines, long line cut (enter to expand)`. In a narrow window it says only `enter to expand`. The answers to a `question` call are always shown in full.
 
 The timeline keeps at most 64 KiB of each tool's output for display: the first and last 32 KiB, with a line saying how many bytes were left out. This also applies to resumed sessions. The cap is for display only: the agent history is not changed.
 
@@ -98,7 +113,7 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 | `/yolo` | Toggles yolo mode (skip all approval prompts). Turning it on turns auto off |
 | `/auto` | Toggles auto mode (an LLM classifier approves safe tool calls). Turning it on turns yolo off |
 | `/tokens` | Opens token usage detail overlay |
-| `/systemprompt` | Shows the system prompt sent to the model, with each section marked default, custom or removed |
+| `/systemprompt` | Shows the system prompt sent to the model, with each section marked default, custom or removed. Control and invisible characters show as codes such as `\x1b` |
 | `/skills` | Lists the skills found, where each came from, whether it is listed, left out or disabled, and the scan warnings. See [Skills](#skills) |
 | `/<skill-name> [text]` | Loads that skill into the message. See [Skills](#skills) |
 | `/compact` | Summarize older messages now (only when no run is active) |
@@ -107,7 +122,7 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 | `/cancel` | Cancels the current run. Pending and queued messages go back into the editor |
 | `/new` | Starts a new session. Refused while a run is active or still stopping |
 | `/resume [filter]` | Opens a session browser to resume a previous session. Refused while a run is active or still stopping. The argument pre-fills the filter. Type to filter, `Enter` resumes, `Ctrl+D` then `y` (or `Ctrl+D` again) deletes the selected session and its image folder. The active session cannot be deleted |
-| `/model <name>` | Switches the active model config (rebuilds the LLM client). Without arguments, opens a selector listing all configured model configs |
+| `/model <name>` | Switches the active model config (rebuilds the LLM client). Without arguments, opens a selector listing all configured model configs, with the active one first and marked `(current)` |
 | `/mouse` | Turns mouse capture on or off. Off gives native text selection but no wheel scrolling |
 | `/clear-queue` | Clears all pending queued messages |
 | `/config` | Opens the settings editor for the global and project files. Saved settings apply at once, except those marked `⟳` (see [Settings editor](CONFIGURATION.md#settings-editor)) |

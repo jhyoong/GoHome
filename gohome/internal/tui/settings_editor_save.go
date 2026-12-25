@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
@@ -29,6 +30,8 @@ func (e *SettingsEditor) openSave() {
 	e.screen = screenSave
 	e.saveButton = saveButtonSave
 	e.saveErr = ""
+	e.stale = false
+	e.saveScroll = scrollState{}
 }
 
 func (e *SettingsEditor) handleSave(msg tea.KeyPressMsg) tea.Cmd {
@@ -37,6 +40,10 @@ func (e *SettingsEditor) handleSave(msg tea.KeyPressMsg) tea.Cmd {
 		e.saveButton = max(e.saveButton-1, 0)
 	case "right":
 		e.saveButton = min(e.saveButton+1, len(saveButtons)-1)
+	case "r":
+		if e.stale {
+			e.reload()
+		}
 	case "esc":
 		e.screen = screenMain
 	case "enter":
@@ -50,11 +57,18 @@ func (e *SettingsEditor) handleSave(msg tea.KeyPressMsg) tea.Cmd {
 		default:
 			e.screen = screenMain
 		}
+	default:
+		e.saveScroll.handleKey(msg.String())
 	}
 	return nil
 }
 
 func (e *SettingsEditor) save() tea.Cmd {
+	e.saveScroll = scrollState{}
+	e.saveErr = e.checkDisk()
+	if e.stale = e.saveErr != ""; e.stale {
+		return nil
+	}
 	var err error
 	if e.skipped != nil && !e.dirty(tabProject) {
 		_, err = config.CheckGlobal(e.pending(tabGlobal))
@@ -71,7 +85,8 @@ func (e *SettingsEditor) save() tea.Cmd {
 		if !e.dirty(tab) {
 			continue
 		}
-		if err := config.WriteObject(e.paths[tab], e.pending(tab)); err != nil {
+		written, err := config.WriteObject(e.paths[tab], e.pending(tab))
+		if err != nil {
 			e.saveErr = err.Error()
 			if wrote {
 				return e.saved()
@@ -81,6 +96,7 @@ func (e *SettingsEditor) save() tea.Cmd {
 		wrote = true
 		e.wrote[tab] = true
 		e.orig[tab] = config.CloneObject(e.pending(tab))
+		e.data[tab] = written
 		e.removed[tab] = nil
 	}
 	e.screen = screenMain
@@ -221,17 +237,18 @@ func formatOrUnset(f config.Field, obj map[string]json.RawMessage, path []string
 	return f.Format(v)
 }
 
-func (e *SettingsEditor) renderSave(width int) ([]string, int) {
-	var lines []string
+func (e *SettingsEditor) renderSave(width int) saveView {
+	var v saveView
 	var now, later []string
 	for tab := tabGlobal; tab <= tabProject; tab++ {
 		cs := e.changes(tab)
 		if len(cs) == 0 && !e.dirty(tab) {
 			continue
 		}
-		lines = append(lines, truncLine("  "+[]string{"Global", "Project"}[tab]+"  "+e.paths[tab], width))
+		v.list = append(v.list, truncLine("  "+fileNames[tab]+"  "+e.paths[tab], width))
 		for _, c := range cs {
-			lines = append(lines, truncLine("    "+c.label+"  "+c.old+" → "+c.new, width))
+			v.changes = append(v.changes, len(v.list))
+			v.list = append(v.list, truncLine("    "+c.label+"  "+c.old+" → "+c.new, width))
 			list := &now
 			if c.restart {
 				list = &later
@@ -240,28 +257,31 @@ func (e *SettingsEditor) renderSave(width int) ([]string, int) {
 				*list = append(*list, c.group)
 			}
 		}
-		lines = append(lines, "")
+		v.list = append(v.list, "")
 	}
 	if len(now) > 0 {
-		lines = append(lines, truncLine("  Applies now: "+strings.Join(now, ", "), width))
+		v.list = append(v.list, truncLine("  Applies now: "+strings.Join(now, ", "), width))
 	}
 	if len(later) > 0 {
-		lines = append(lines, truncLine("  After restart: "+strings.Join(later, ", "), width))
+		v.list = append(v.list, truncLine("  After restart: "+strings.Join(later, ", "), width))
 	}
 	if e.saveErr != "" {
-		lines = append(lines, "")
-		for _, l := range WrapText("✗ "+e.saveErr, max(width-4, 10)) {
-			lines = append(lines, editorErrText.Render("  "+l))
+		for _, l := range WrapText("✗ "+showLine(e.saveErr), max(width-4, 10)) {
+			v.messages = append(v.messages, editorErrText.Render("  "+l))
 		}
 	}
-	var buttons []string
+	row := " "
 	for i, b := range saveButtons {
+		if i > 0 && lipgloss.Width(row)+len(b)+5 > width {
+			v.buttons = append(v.buttons, strings.TrimRight(row, " "))
+			row = " "
+		}
 		if i == e.saveButton {
-			buttons = append(buttons, editorTabOn.Render("[ "+b+" ]"))
+			row += " " + editorTabOn.Render("[ "+b+" ]")
 		} else {
-			buttons = append(buttons, "  "+b+"  ")
+			row += "   " + b + "  "
 		}
 	}
-	lines = append(lines, "", truncLine(strings.TrimRight("  "+strings.Join(buttons, " "), " "), width))
-	return lines, len(lines) - 1
+	v.buttons = append(v.buttons, truncStyled(strings.TrimRight(row, " "), width))
+	return v
 }

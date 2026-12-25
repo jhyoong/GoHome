@@ -44,27 +44,11 @@ func TestPasteMultiLineGoesToEditor(t *testing.T) {
 	requireNothingSent(t, m)
 }
 
-func TestPasteKeepsEscByte(t *testing.T) {
-	m := pasteModel()
-	paste(m, "echo a\x1bb")
-
-	if got := m.editor.Value(); got != "echo a\x1bb" {
-		t.Errorf("editor value = %q, want %q", got, "echo a\x1bb")
-	}
-	lines := m.editor.Render(80)
-	rendered := strings.Join(lines[1:len(lines)-1], "\n")
-	rendered = strings.ReplaceAll(rendered, "\x1b[7m", "")
-	rendered = strings.ReplaceAll(rendered, "\x1b[0m", "")
-	if strings.Contains(rendered, "\x1b") {
-		t.Errorf("rendered editor draws the ESC byte: %q", rendered)
-	}
-}
-
 func TestPasteStartsFileSearch(t *testing.T) {
 	m := pasteModel()
 	_, cmd := m.Update(tea.PasteMsg{Content: "@pars"})
 
-	if !m.fileSearching {
+	if m.fileSearch.query != "pars" {
 		t.Error("paste of @pars did not start a file search")
 	}
 	if cmd == nil {
@@ -179,8 +163,8 @@ func TestPasteIntoWizardAndSelectList(t *testing.T) {
 		typed.HandleInput(tuitest.Text(string(r)))
 	}
 	pasted.HandlePaste("abc")
-	if typed.textBuf != "abc" || pasted.textBuf != typed.textBuf {
-		t.Errorf("wizard: typed %q, pasted %q", typed.textBuf, pasted.textBuf)
+	if typed.input.buf != "abc" || pasted.input.buf != typed.input.buf {
+		t.Errorf("wizard: typed %q, pasted %q", typed.input.buf, pasted.input.buf)
 	}
 
 	items := []SelectItem{{Value: "a", Label: "abc"}, {Value: "b", Label: "xyz"}}
@@ -189,8 +173,8 @@ func TestPasteIntoWizardAndSelectList(t *testing.T) {
 		typedList.HandleInput(tuitest.Text(string(r)))
 	}
 	pastedList.HandlePaste("abc")
-	if typedList.query != "abc" || pastedList.query != typedList.query {
-		t.Errorf("select list query: typed %q, pasted %q", typedList.query, pastedList.query)
+	if typedList.query.buf != "abc" || pastedList.query.buf != typedList.query.buf {
+		t.Errorf("select list query: typed %q, pasted %q", typedList.query.buf, pastedList.query.buf)
 	}
 	if len(pastedList.filtered) != 1 || len(typedList.filtered) != 1 || pastedList.filtered[0].Value != typedList.filtered[0].Value {
 		t.Errorf("select list filter: typed %v, pasted %v", typedList.filtered, pastedList.filtered)
@@ -209,8 +193,8 @@ func TestPasteIntoResumeAndModelFilters(t *testing.T) {
 		m := pasteModel()
 		m.activeModal = pasted
 		paste(m, "login")
-		if pasted.query != "login" || pasted.query != typed.query {
-			t.Fatalf("typed %q, pasted %q", typed.query, pasted.query)
+		if pasted.query.buf != "login" || pasted.query.buf != typed.query.buf {
+			t.Fatalf("typed %q, pasted %q", typed.query.buf, pasted.query.buf)
 		}
 		if len(pasted.filtered) != 1 || len(typed.filtered) != 1 {
 			t.Fatalf("filtered: typed %d, pasted %d", len(typed.filtered), len(pasted.filtered))
@@ -225,8 +209,8 @@ func TestPasteIntoResumeAndModelFilters(t *testing.T) {
 		m := pasteModel()
 		m.activeModal = pasted
 		paste(m, "gpt")
-		if pasted.query != "gpt" || pasted.query != typed.query {
-			t.Fatalf("typed %q, pasted %q", typed.query, pasted.query)
+		if pasted.query.buf != "gpt" || pasted.query.buf != typed.query.buf {
+			t.Fatalf("typed %q, pasted %q", typed.query.buf, pasted.query.buf)
 		}
 		if len(pasted.filtered) != 1 || len(typed.filtered) != 1 {
 			t.Fatalf("filtered: typed %d, pasted %d", len(typed.filtered), len(pasted.filtered))

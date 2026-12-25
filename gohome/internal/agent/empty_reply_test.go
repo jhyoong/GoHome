@@ -26,7 +26,7 @@ func TestRun_EmptyReplyIsRecorded(t *testing.T) {
 		notice     string
 	}{
 		{"normal end", "end_turn", emptyReplyNotice},
-		{"token limit", "max_tokens", common.TokenLimitNotice("max_tokens")},
+		{"token limit", "max_tokens", common.StopNotice("max_tokens")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

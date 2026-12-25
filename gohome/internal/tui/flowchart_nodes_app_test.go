@@ -50,7 +50,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "st_flags", Area: "startup", Label: "Parse flags; --version and --config print and exit; an extra argument is a usage error (exit 2); --cwd enters the folder first (a missing folder exits 2)", Anchor: "cmd/gohome.main"},
 		{ID: "st_modes", Area: "startup", Label: "--auto with --yolo, or --resume with --session: usage error", Anchor: "cmd/gohome.resolveApprove"},
 		{ID: "st_approve", Area: "startup", Label: "--approve only with --prompt; pick the headless policy", Anchor: "cmd/gohome.resolveApprove"},
-		{ID: "st_settings", Area: "startup", Label: "Load settings: global, then project on top; check the model to start", Anchor: "internal/config.DiagnoseStartup"},
+		{ID: "st_settings", Area: "startup", Label: "Load settings: global, then project on top; check each value that is set, and the model to start", Anchor: "internal/config.DiagnoseStartup"},
 		{ID: "st_global_broken", Area: "startup", Label: "Merged load or model checks fail: does the global file fail on its own? No, and the project file is fine or headless: exit with the error", Anchor: "cmd/gohome.startupPlan"},
 		{ID: "st_repair", Area: "startup", Label: "Global file broken, interactive: back up settings.json, then run the wizard in repair mode (Esc exits with the error)", Anchor: "internal/config.Backup",
 			Screen: &fcScreen{Marker: "Settings could not be loaded", Height: 30, Build: func(m *tui.Model) *tui.Model {
@@ -103,9 +103,9 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 
 		{ID: "vw_ended", Area: "startup", Label: "Viewer left (q, SIGINT, SIGTERM, SIGHUP or a lost terminal): print how to watch the run again; exit 0. The run goes on. A viewer that cannot start, for example without a terminal: print the error; exit 1", Anchor: "cmd/gohome.(*runWatch).quitMessage"},
 
-		{ID: "ui_editor", Area: "user_input", Label: "Type in the editor; Shift+Enter or Alt+Enter adds a line", Anchor: "internal/tui.(*Model).handleNormalKey",
+		{ID: "ui_editor", Area: "user_input", Label: "Type or paste in the editor; Shift+Enter or Alt+Enter adds a line. Control and invisible characters become text, so what is sent is what is shown", Anchor: "internal/tui.(*Model).handleNormalKey",
 			Screen: &fcScreen{Marker: "fix the failing test", Build: func(m *tui.Model) *tui.Model { return apply(m, fcRunes("fix the failing test")) }}},
-		{ID: "ui_at", Area: "user_input", Label: "@query: file search popup; Tab or Enter inserts the path", Anchor: "internal/tui.(*Model).confirmFileSearch",
+		{ID: "ui_at", Area: "user_input", Label: "@query typed or pasted: file search popup, matched along the path in the project; Tab or Enter replaces the query with the path, or does nothing while the row is from an older query and does not match. A recalled prompt or a message put back never opens it, and it closes when its query is gone from the end of the text", Anchor: "internal/tui.(*Model).confirmFileSearch",
 			Screen: &fcScreen{Marker: "parser/parser_test.go", Build: func(m *tui.Model) *tui.Model {
 				m = apply(m, fcRunes("look at @pars"))
 				return apply(m, tui.FileSearchResultMsg{Query: "pars", Results: []tui.ScoredResult{
@@ -151,6 +151,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			})}},
 		{ID: "ui_config_check", Area: "user_input", Label: "Edit a field: checked as you type; an invalid value cannot be accepted", Anchor: "internal/config.(Field).Parse"},
 		{ID: "ui_config_save", Area: "user_input", Label: "Save: both files checked together, and the global file alone; nothing written if they would not load", Anchor: "internal/config.CheckObjects"},
+		{ID: "ui_config_stale", Area: "user_input", Label: "A settings file changed on disk since /config read it: nothing written; r reads both files again and drops the unsaved edits, Esc goes back to them", Anchor: "internal/tui.(*SettingsEditor).checkDisk"},
 		{ID: "ui_systemprompt", Area: "user_input", Label: "/systemprompt: the system prompt sections, each marked default, custom or removed", Anchor: "internal/tui.NewTextOverlay", Covers: []string{"slash:/systemprompt"},
 			Screen: &fcScreen{Marker: "[identity: default]", Height: 40, Build: slashScreen("/systemprompt", func(m *tui.Model) {
 				m.SetSlashCallbacks(tui.SlashCallbacks{SystemPrompt: func() string {
@@ -161,7 +162,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "release-notes  project", Height: 40, Build: slashScreen("/skills", func(m *tui.Model) {
 				m.SetSlashCallbacks(tui.SlashCallbacks{Skills: func() string { return fcSkillsView }})
 			})}},
-		{ID: "ui_model", Area: "user_input", Label: "/model: pick a model config (or /model <name>)", Anchor: "internal/tui.NewModelSelector", Covers: []string{"slash:/model"},
+		{ID: "ui_model", Area: "user_input", Label: "/model: pick a model config (or /model <name>); the active one is first and marked (current)", Anchor: "internal/tui.NewModelSelector", Covers: []string{"slash:/model"},
 			Screen: &fcScreen{Marker: "qwen3-coder", Build: slashScreen("/model", func(m *tui.Model) { m.SetSettings(fcSettings) })}},
 		{ID: "ui_resume", Area: "user_input", Label: "/resume: session browser (refused while a run is running or stopping); sessions a gohome process has open are marked (open); can delete sessions, but not one another process has open", Anchor: "internal/tui.(*Model).slashResume", Covers: []string{"slash:/resume"},
 			Screen: &fcScreen{Marker: "add a /tokens overlay", Build: slashScreen("/resume", func(m *tui.Model) {
@@ -202,7 +203,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "ss_write_fail", Area: "session_state", Label: "Write failed: 'session not saved' notice, once per session", Anchor: "cmd/gohome.(*inputLoop).run"},
 		{ID: "ss_list", Area: "session_state", Label: "List sessions for this directory (subagents hidden)", Anchor: "internal/session.List"},
 		{ID: "ss_load", Area: "session_state", Label: "Load: replay the JSONL into history; lines it cannot read are skipped and tool results with no call are dropped, both with a log line; the last tool result restores the shell folder", Anchor: "internal/session.Load"},
-		{ID: "ss_reload", Area: "session_state", Label: "Reload after save: live settings apply, active model client rebuilt if changed, restart-only changes listed in a notice", Anchor: "cmd/gohome.reloadSettings"},
+		{ID: "ss_reload", Area: "session_state", Label: "Reload after save: live settings apply, active model client and classifier client rebuilt if changed (a classifier that cannot be built is removed, so calls go to the prompt), restart-only changes listed in a notice", Anchor: "cmd/gohome.reloadSettings"},
 		{ID: "ss_model", Area: "session_state", Label: "Model switch: new client and settings for the next turn", Anchor: "cmd/gohome.applyModelConfig"},
 	}
 	edges := []fcEdge{
@@ -310,6 +311,8 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{"ui_slash", "ui_config", ""},
 		{"ui_config", "ui_config_check", ""},
 		{"ui_config", "ui_config_save", ""},
+		{"ui_config_save", "ui_config_stale", "changed on disk"},
+		{"ui_config_stale", "ui_config", "r or Esc"},
 		{"ui_config_save", "ss_reload", ""},
 		{"ui_slash", "ui_model", ""},
 		{"ui_slash", "ui_resume", ""},

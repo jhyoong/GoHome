@@ -6,17 +6,17 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
 var requiredModelFields = []string{"wire", "baseURL", "modelName", "contextWindow"}
 
 type nameEdit struct {
+	lineInput
 	old string
-	buf string
 	err string
 }
 
@@ -62,7 +62,7 @@ func (e *SettingsEditor) modelRows() []settingsRow {
 	var rows []settingsRow
 	group := ""
 	for _, f := range config.ModelFields() {
-		if f.Wires != nil && !slices.Contains(f.Wires, wire) {
+		if !f.OnWire(wire) {
 			continue
 		}
 		if f.Group != group {
@@ -91,7 +91,7 @@ func (e *SettingsEditor) handleModel(msg tea.KeyPressMsg) {
 		e.unset()
 	case "n":
 		if e.ownsModel() {
-			e.naming = &nameEdit{old: e.model, buf: e.model}
+			e.naming = &nameEdit{old: e.model, lineInput: lineInput{buf: showLine(e.model)}}
 		}
 	case "x":
 		e.confirm = e.ownsModel()
@@ -117,13 +117,13 @@ func (e *SettingsEditor) handleName(msg tea.KeyPressMsg) {
 	case "esc":
 		e.naming = nil
 	case "backspace":
-		if ne.buf != "" {
-			_, size := utf8.DecodeLastRuneInString(ne.buf)
-			ne.buf = ne.buf[:len(ne.buf)-size]
-		}
+		ne.backspace()
 		ne.err = ""
 	case "enter":
 		name := strings.TrimSpace(ne.buf)
+		if ne.buf == showLine(ne.old) {
+			name = ne.old
+		}
 		if err := e.checkName(name); err != nil {
 			ne.err = err.Error()
 			return
@@ -137,7 +137,7 @@ func (e *SettingsEditor) handleName(msg tea.KeyPressMsg) {
 		e.openModel(name)
 	default:
 		if t := typedText(msg); t != "" {
-			ne.buf += t
+			ne.add(t)
 			ne.err = ""
 		}
 	}
@@ -181,7 +181,7 @@ func (e *SettingsEditor) afterChange(f config.Field) {
 		return
 	}
 	for _, mf := range config.ModelFields() {
-		if mf.Wires == nil || slices.Contains(mf.Wires, wire) {
+		if mf.OnWire(wire) {
 			continue
 		}
 		path := e.modelPath(mf.Path...)
@@ -211,11 +211,11 @@ func incomplete(mc config.ModelConfig) bool {
 func (e *SettingsEditor) promptLines(width int) []string {
 	switch {
 	case e.naming != nil:
-		label := "Name for the new model config: "
+		label := " Name for the new model config: "
 		if e.naming.old != "" {
-			label = "New name for " + e.naming.old + ": "
+			label = " New name for " + showLine(e.naming.old) + ": "
 		}
-		lines := []string{truncLine(" "+label+e.naming.buf+editorTabOn.Render(" "), width)}
+		lines := []string{truncStyled(label+e.naming.view(max(width-ansi.StringWidth(label), 8)), width)}
 		if e.naming.err != "" {
 			lines = append(lines, editorErrText.Render(truncLine(" ✗ "+e.naming.err, width)))
 		}

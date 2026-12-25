@@ -3,7 +3,6 @@ package tui
 import (
 	"fmt"
 	"strings"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -23,7 +22,7 @@ type SelectListComponent struct {
 	allItems      []SelectItem
 	filtered      []SelectItem
 	selected      int
-	query         string
+	query         lineInput
 	maxVisible    int
 	confirmDelete int
 	onSelect      func(SelectItem)
@@ -57,7 +56,7 @@ func NewSelectList(items []SelectItem, onSelect func(SelectItem)) *SelectListCom
 
 func (sl *SelectListComponent) Render(width int) []string {
 	var lines []string
-	lines = append(lines, "> "+sl.query+"\x1b[7m \x1b[0m")
+	lines = append(lines, "> "+sl.query.view(width-2))
 
 	if len(sl.filtered) == 0 {
 		lines = append(lines, "  (no matches)")
@@ -80,7 +79,7 @@ func (sl *SelectListComponent) Render(width int) []string {
 			prefix = selMarker + "  "
 		}
 
-		label := item.Label
+		label := ellipsize(item.Label, width-VisualWidth(prefix))
 		if sl.FitLabel && showDesc && item.Description != "" {
 			labelMaxW := width - VisualWidth(prefix) - 2 - VisualWidth(item.Description)
 			if labelMaxW > 0 && VisualWidth(label) > labelMaxW {
@@ -132,6 +131,22 @@ func (sl *SelectListComponent) Render(width int) []string {
 	return lines
 }
 
+func (sl *SelectListComponent) renderIn(width, room int) []string {
+	low := *sl
+	low.WrapDescriptions = false
+	var lines []string
+	for from := range 2 {
+		rows := min(sl.maxVisible, max(len(sl.filtered), 1))
+		for low.maxVisible = rows; low.maxVisible >= min(rows, 2-from); low.maxVisible-- {
+			lines = low.Render(width)[from:]
+			if len(lines) <= room {
+				return lines
+			}
+		}
+	}
+	return lines[:max(room, 0)]
+}
+
 func (sl *SelectListComponent) SetOnCancel(fn func()) { sl.onCancel = fn }
 
 func (sl *SelectListComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
@@ -168,9 +183,8 @@ func (sl *SelectListComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 			sl.onCancel()
 		}
 	case "backspace":
-		if len(sl.query) > 0 {
-			_, size := utf8.DecodeLastRuneInString(sl.query)
-			sl.query = sl.query[:len(sl.query)-size]
+		if sl.query.buf != "" {
+			sl.query.backspace()
 			sl.applyFilter()
 		}
 	case "ctrl+d":
@@ -178,10 +192,7 @@ func (sl *SelectListComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 			sl.confirmDelete = sl.selected
 		}
 	default:
-		if text := typedText(msg); text != "" {
-			sl.query += text
-			sl.applyFilter()
-		}
+		sl.addQuery(typedText(msg))
 	}
 	return nil
 }
@@ -191,19 +202,23 @@ func (sl *SelectListComponent) HandlePaste(text string) {
 		sl.confirmDelete = -1
 		return
 	}
-	if text != "" {
-		sl.query += text
+	sl.addQuery(text)
+}
+
+func (sl *SelectListComponent) addQuery(text string) {
+	before := sl.query.buf
+	if sl.query.add(text); sl.query.buf != before {
 		sl.applyFilter()
 	}
 }
 
 func (sl *SelectListComponent) applyFilter() {
-	if sl.query == "" {
+	if sl.query.buf == "" {
 		sl.filtered = append([]SelectItem{}, sl.allItems...)
 		sl.selected = 0
 		return
 	}
-	q := strings.ToLower(sl.query)
+	q := strings.ToLower(sl.query.buf)
 	var out []SelectItem
 	for _, item := range sl.allItems {
 		if strings.Contains(item.labelLower, q) ||
@@ -221,6 +236,6 @@ func (sl *SelectListComponent) SetItems(items []SelectItem) {
 }
 
 func (sl *SelectListComponent) SetQuery(q string) {
-	sl.query = q
+	sl.query.buf = q
 	sl.applyFilter()
 }

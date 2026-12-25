@@ -14,14 +14,29 @@ import (
 )
 
 func ReadObject(path string) (map[string]json.RawMessage, error) {
-	obj := map[string]json.RawMessage{}
+	_, obj, err := ReadRawObject(path)
+	return obj, err
+}
+
+func ReadRaw(path string) ([]byte, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return obj, nil
+		return nil, nil
 	}
+	return data, err
+}
+
+func ReadRawObject(path string) ([]byte, map[string]json.RawMessage, error) {
+	data, err := ReadRaw(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	obj, err := parseObject(path, data)
+	return data, obj, err
+}
+
+func parseObject(path string, data []byte) (map[string]json.RawMessage, error) {
+	obj := map[string]json.RawMessage{}
 	if len(bytes.TrimSpace(data)) == 0 {
 		return obj, nil
 	}
@@ -34,16 +49,16 @@ func ReadObject(path string) (map[string]json.RawMessage, error) {
 	return obj, nil
 }
 
-func WriteObject(path string, obj map[string]json.RawMessage) error {
+func WriteObject(path string, obj map[string]json.RawMessage) (written []byte, err error) {
 	data, err := MarshalNoEscape(obj)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
+		return nil, err
 	}
 	mode := os.FileMode(0o600)
 	if info, err := os.Stat(path); err == nil {
@@ -51,7 +66,7 @@ func WriteObject(path string, obj map[string]json.RawMessage) error {
 	}
 	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	tmp := f.Name()
 	_, err = f.Write(data)
@@ -69,8 +84,9 @@ func WriteObject(path string, obj map[string]json.RawMessage) error {
 	}
 	if err != nil {
 		_ = os.Remove(tmp)
+		return nil, err
 	}
-	return err
+	return data, nil
 }
 
 func MarshalNoEscape(v any) ([]byte, error) {
@@ -115,9 +131,14 @@ func Backup(path string, now time.Time) (string, error) {
 func CarryOver(base, old map[string]json.RawMessage, skip func(path []string) bool,
 	ok func(map[string]json.RawMessage) error) (map[string]json.RawMessage, []string) {
 	root := CloneObject(base)
-	var dropped []string
-	carryInto(root, old, nil, root, skip, ok, &dropped)
-	return root, dropped
+	for before := -1; ; {
+		var dropped []string
+		carryInto(root, old, nil, root, skip, ok, &dropped)
+		if len(dropped) == 0 || len(dropped) == before {
+			return root, dropped
+		}
+		before = len(dropped)
+	}
 }
 
 func carryInto(cur, old map[string]json.RawMessage, path []string, root map[string]json.RawMessage,

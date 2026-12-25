@@ -13,6 +13,21 @@ Manual checks: `docs/MANUAL_TESTING.md`.
 - Windows manual checks W7 to W9 in `docs/MANUAL_TESTING.md`: edit or write a file held open by another program, `$EDITOR` with a path with spaces, and `--cwd` and `--session` in PowerShell. Pending, run by the user.
 - B-P2: manual check K8 in `docs/MANUAL_TESTING.md`, that Up on a tall entry moves the view one line. The live test of simplify pass 2 could not reach this case; only the unit test covers it (`docs/reviews/2026-12-15-simplify-pass-2-live-test.md`).
 
-## Comment cleanup follow-up
+## Before the next release
 
-Plan: `docs/superpowers/plans/2026-12-25-comment-cleanup-followup.md`. The 45 findings it does not fix are items 99 to 142 in `docs/FOLLOWUP_TASKS.md`. Decisions needed first: 102 (A12, ADR-024), 106 (B7 with E14, ADR-017 and ADR-024), 125 (D14, ADR-029). 113 (C10) needs a Windows machine.
+- Run `docker/denylist-test.sh` (needs Docker). It was changed for the new denylist message and has not been run since.
+- Watch the Windows CI run of `TestOpenWriter_*`, `TestWriter_AfterShortWrite` and `TestWriter_TruncateAroundCutOffLine`.
+- Manual check P7 in `docs/MANUAL_TESTING.md`: file search with a real `fd`.
+- Put these changes in the release notes:
+  - An existing `denylist.json` is used as written. To get the new built-in patterns, run the denylist step of the setup wizard, or delete the file if it has no entries of your own.
+  - A `denylist.json` without a `shell` list keeps the built-in patterns and gives a warning.
+  - `rm -rf ~/*`, quoted home folders, `rm` or `mkfs` behind a wrapper such as `timeout`, and leading spaces are denied.
+  - A wrong settings value stops the start with an error that names the key.
+  - `edit` refuses files over 10 MB.
+  - A message sent while a run is stopping waits under `Queued:`.
+  - The view of a finished subagent takes no typed text.
+  - `web_fetch` hosts are saved and shown in ASCII in rules.
+  - `--config` masks header values.
+  - The TUI exits with code 1 when it cannot start.
+  - Commands of several lines show `$ ` and `> ` in the approval prompt.
+  - `/config` refuses to save over a file that changed on disk.

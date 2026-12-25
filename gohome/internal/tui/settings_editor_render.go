@@ -3,8 +3,8 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -32,15 +32,21 @@ func valueWidth(width int) int {
 
 var editorLegend = []string{"⟳ applies after restart", "grey = not set in this file", "● unsaved"}
 
+const minEditorBody = 3
+
 func (e *SettingsEditor) Render(width int) []string {
 	head := e.renderHeader(width)
-	foot := append([]string{strings.Repeat("─", width)}, e.promptLines(width)...)
-	foot = append(foot, e.renderFooter(width)...)
+	rule := []string{strings.Repeat("─", width)}
+	prompt := e.promptLines(width)
+	keys, legend := e.renderFooter(width)
+	minBody := minEditorBody
 
 	var body []string
+	var save saveView
 	cursorLine := -1
 	if e.screen == screenSave {
-		body, cursorLine = e.renderSave(width)
+		save = e.renderSave(width)
+		body, minBody = save.lines(), save.minHeight()
 	} else if e.objs[e.tab] == nil {
 		body = []string{
 			editorErrText.Render(truncLine("  This file could not be read: "+e.errs[e.tab].Error(), width)),
@@ -62,31 +68,35 @@ func (e *SettingsEditor) Render(width int) []string {
 
 	if e.maxH <= 0 {
 		e.viewH = len(body)
-		return append(append(head, body...), foot...)
+		return slices.Concat(head, body, rule, prompt, keys, legend)
 	}
-	e.viewH = max(e.maxH-len(head)-len(foot), 0)
+	over := len(head) + min(len(body), minBody) + len(rule) + len(prompt) + len(keys) + len(legend) - e.maxH
+	for _, part := range []struct {
+		lines *[]string
+		keep  int
+	}{{&legend, 0}, {&keys, 1}, {&head, 1}, {&rule, 0}, {&head, 0}, {&keys, 0}, {&prompt, 0}} {
+		over -= shrinkPart(part.lines, part.keep, over, width, cutLines)
+	}
+	e.viewH = max(e.maxH-len(head)-len(rule)-len(prompt)-len(keys)-len(legend), 1)
+	if e.screen == screenSave {
+		body = save.fit(e.viewH, width, &e.saveScroll)
+	}
 	e.scrollTo(cursorLine, len(body))
 	if e.edit != nil && e.edit.err != "" && cursorLine+1 >= e.scroll+e.viewH && e.viewH > 1 {
 		e.scroll++
 	}
 	end := min(e.scroll+e.viewH, len(body))
-	out := append(append(head, body[e.scroll:end]...), foot...)
-	if len(out) > e.maxH {
-		out = append(out[:1], out[len(out)-e.maxH+1:]...)
-	}
-	return out
+	return slices.Concat(head, body[e.scroll:end], rule, prompt, keys, legend)
 }
 
 func (e *SettingsEditor) scrollTo(line, n int) {
 	if line >= 0 {
 		top := line
-		if e.screen != screenSave {
-			if line > 0 && e.rows()[line-1].kind == rowHeading {
-				top = line - 1
-			}
-			if line == e.firstRow() {
-				top = 0
-			}
+		if line > 0 && e.rows()[line-1].kind == rowHeading {
+			top = line - 1
+		}
+		if line == e.firstRow() {
+			top = 0
 		}
 		if top < e.scroll {
 			e.scroll = top
@@ -100,7 +110,7 @@ func (e *SettingsEditor) scrollTo(line, n int) {
 
 func (e *SettingsEditor) renderHeader(width int) []string {
 	tabs := ""
-	for i, name := range []string{"Global", "Project"} {
+	for i, name := range fileNames {
 		if e.dirty(i) {
 			name += " ●"
 		}
@@ -115,18 +125,18 @@ func (e *SettingsEditor) renderHeader(width int) []string {
 		left = "Configuration › Save changes"
 	}
 	if e.screen == screenModel {
-		left = "Configuration › " + []string{"Global", "Project"}[e.tab] + " › Models › " + e.model + "  "
+		left = "Configuration › " + fileNames[e.tab] + " › Models › " + showLine(e.model) + "  "
 	}
-	if path := e.paths[e.tab]; path != "" && e.screen != screenSave {
+	if path := showLine(e.paths[e.tab]); path != "" && e.screen != screenSave {
 		room := width - lipgloss.Width(left) - 2
 		if room > 0 {
 			path = ansi.Truncate(path, room, "…")
 			left += strings.Repeat(" ", width-lipgloss.Width(left)-lipgloss.Width(path)) + path
 		}
 	}
-	lines := []string{truncLine(left, width), strings.Repeat("─", width)}
+	lines := []string{truncStyled(left, width), strings.Repeat("─", width)}
 	if e.tab == tabProject && e.skipped != nil {
-		text := fmt.Sprintf("⟳ This file was skipped at startup (%s). Fixes apply after restart.", e.skipped)
+		text := showLine(fmt.Sprintf("⟳ This file was skipped at startup (%s). Fixes apply after restart.", e.skipped))
 		for l := range strings.SplitSeq(ansi.Wordwrap(text, max(width-1, 1), ""), "\n") {
 			lines = append(lines, editorBanner.Render(truncLine(" "+l, width)))
 		}
@@ -165,9 +175,6 @@ func (e *SettingsEditor) renderRow(r settingsRow, selected bool, view, merged co
 		if ok, why := e.applies(r.field, view); !ok {
 			value = "—  " + why
 		}
-		if selected && e.edit != nil {
-			value = e.inputCell(valueWidth(width))
-		}
 	}
 	dot := " "
 	if e.changed(e.tab, r.path()) {
@@ -186,15 +193,19 @@ func (e *SettingsEditor) renderRow(r settingsRow, selected bool, view, merged co
 		labelW, srcW = 20, max(editorSrcW, lipgloss.Width(src))
 		valueW = min(valueW, max(width-(3+labelW+1+1+srcW+3), 8))
 	}
-	line := " " + marker + " " + padCell(label, labelW) + " " + padCell(value, valueW) + " " +
+	cell := padCell(value, valueW)
+	if r.kind == rowField && selected && e.edit != nil {
+		cell = padStyled(e.inputCell(valueW), valueW)
+	}
+	line := " " + marker + " " + padCell(label, labelW) + " " + cell + " " +
 		pad(src, srcW) + " " + dot + " " + restart
 	line = strings.TrimRight(line, " ")
 	if r.kind == rowField {
 		if warn := e.fieldWarn(r.field, merged); warn != "" {
-			line += "  ⚠ " + warn
+			line += "  ⚠ " + showLine(warn)
 		}
 	}
-	line = truncLine(line, width)
+	line = truncStyled(line, width)
 	if grey {
 		return editorGrey.Render(line)
 	}
@@ -222,20 +233,13 @@ func (e *SettingsEditor) applies(f config.Field, view config.Settings) (bool, st
 
 func (e *SettingsEditor) inputCell(w int) string {
 	ed := e.edit
-	text := ed.buf
-	if ed.field.Kind == config.FieldSecret {
-		if text == "" {
-			return editorAction.Render("type to replace")
-		}
-		text = strings.Repeat("•", utf8.RuneCountInString(text))
+	switch {
+	case ed.secret && ed.buf == "":
+		return editorAction.Render("type to replace")
+	case !ed.typed():
+		return padCell("◂ "+ed.buf+" ▸", w)
 	}
-	if !ed.typed() {
-		return padCell("◂ "+text+" ▸", w)
-	}
-	if room := w - 1; ansi.StringWidth(text) > room {
-		text = ansi.TruncateLeft(text, ansi.StringWidth(text)-room+1, "…")
-	}
-	return text + editorTabOn.Render(" ")
+	return ed.view(w)
 }
 
 func (e *SettingsEditor) modelCells(name string, view config.Settings) (value, src string, grey bool) {
@@ -281,6 +285,9 @@ func (e *SettingsEditor) footerPairs() [][2]string {
 	case e.askDiscard == askWizard:
 		return [][2]string{{"y", "discard and run wizard"}, {"n", "cancel"}}
 	case e.screen == screenSave:
+		if e.stale {
+			return [][2]string{{"r", "reload"}, {"←→", "choose"}, {"Enter", "confirm"}, {"Esc", "keep editing"}}
+		}
 		return [][2]string{{"←→", "choose"}, {"Enter", "confirm"}, {"Esc", "keep editing"}}
 	}
 	if e.objs[e.tab] == nil {
@@ -304,16 +311,16 @@ func (e *SettingsEditor) footerPairs() [][2]string {
 	return append(pairs, [2]string{"Esc", "close"})
 }
 
-func (e *SettingsEditor) renderFooter(width int) []string {
+func (e *SettingsEditor) renderFooter(width int) (keys, legend []string) {
 	var items []string
 	for _, p := range e.footerPairs() {
 		items = append(items, editorKey.Render(p[0])+" "+editorAction.Render(p[1]))
 	}
-	var legend []string
+	var notes []string
 	for _, l := range editorLegend {
-		legend = append(legend, editorAction.Render(l))
+		notes = append(notes, editorAction.Render(l))
 	}
-	return append(wrapItems(items, width), wrapItems(legend, width)...)
+	return wrapItems(items, width), wrapItems(notes, width)
 }
 
 func wrapItems(items []string, width int) []string {
@@ -327,25 +334,48 @@ func wrapItems(items []string, width int) []string {
 		case lipgloss.Width(cur+sep+it) <= width:
 			cur += sep + it
 		default:
-			lines = append(lines, truncLine(cur, width))
+			lines = append(lines, truncStyled(cur, width))
 			cur = it
 		}
 	}
 	if cur != "" {
-		lines = append(lines, truncLine(cur, width))
+		lines = append(lines, truncStyled(cur, width))
 	}
 	return lines
 }
 
-func padCell(s string, w int) string {
+func padCell(s string, w int) string { return padStyled(showLine(s), w) }
+
+func padStyled(s string, w int) string {
 	return pad(ansi.Truncate(s, w, "…"), w)
+}
+
+func shrinkPart(lines *[]string, keep, over, width int, cut func([]string, int, int) []string) (dropped int) {
+	n := len(*lines)
+	if over <= 0 || n <= keep {
+		return 0
+	}
+	keep = max(n-over, keep)
+	*lines = cut(*lines, keep, width)
+	return n - keep
+}
+
+func cutLines(lines []string, room, width int) []string {
+	if room <= 0 || room >= len(lines) {
+		return lines[:min(max(room, 0), len(lines))]
+	}
+	kept := slices.Clone(lines[:room])
+	kept[room-1] = ansi.Truncate(kept[room-1], max(width-2, 0), "") + " …"
+	return kept
 }
 
 func pad(s string, w int) string {
 	return s + strings.Repeat(" ", max(w-ansi.StringWidth(s), 0))
 }
 
-func truncLine(s string, width int) string {
+func truncLine(s string, width int) string { return truncStyled(showLine(s), width) }
+
+func truncStyled(s string, width int) string {
 	if width <= 0 || ansi.StringWidth(s) <= width {
 		return s
 	}

@@ -19,7 +19,7 @@ func TestDefaultTimeline_SelectionBandNotGray(t *testing.T) {
 }
 
 func TestChat_ToolErrorMultiLineIsRed(t *testing.T) {
-	seq, _, _ := strings.Cut(tlTheme.ErrText.Render("x"), "x")
+	seq := openSeq(tlTheme.ErrText)
 	for _, expanded := range []bool{false, true} {
 		e := TimelineEntry{Kind: KindTool, ToolName: "shell", Text: `{"command":"make"}`,
 			ToolResult: "error: x\nfailed y", Status: "error", Expanded: expanded}

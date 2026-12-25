@@ -2,8 +2,11 @@ package anthropic
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"iter"
+	"maps"
+	"slices"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
@@ -89,7 +92,15 @@ func (t *translator) frame(f common.SSEFrame) bool {
 	if f.Err != nil {
 		return t.fail(f.Err)
 	}
-	switch f.Event {
+	event := f.Event
+	if event == "" {
+		var d struct {
+			Type string `json:"type"`
+		}
+		_ = json.Unmarshal([]byte(f.Data), &d)
+		event = d.Type
+	}
+	switch event {
 	case "error":
 		return t.fail(streamError(f.Data))
 	case "message_start":
@@ -192,8 +203,12 @@ func (t *translator) blockStop(d blockStopData) bool {
 }
 
 func (t *translator) messageDelta(d msgDeltaData) bool {
-	t.stopReason = d.Delta.StopReason
-	t.usage.OutputTokens = d.Usage.OutputTokens
+	if d.Delta.StopReason != "" {
+		t.stopReason = d.Delta.StopReason
+	}
+	if d.Usage.OutputTokens != 0 {
+		t.usage.OutputTokens = d.Usage.OutputTokens
+	}
 	if d.Usage.InputTokens != 0 {
 		t.usage.InputTokens = d.Usage.InputTokens
 	}
@@ -207,6 +222,9 @@ func (t *translator) messageDelta(d msgDeltaData) bool {
 }
 
 func (t *translator) messageStop() bool {
+	if !t.finishOpenToolCalls() {
+		return false
+	}
 	u := t.usage
 	t.yield(common.StreamEvent{
 		Kind:       common.EventTurnDone,
@@ -214,6 +232,22 @@ func (t *translator) messageStop() bool {
 		Usage:      &u,
 	})
 	return false
+}
+
+func (t *translator) finishOpenToolCalls() bool {
+	_, cutOff := common.CutOff(t.stopReason)
+	open := slices.Sorted(maps.Keys(t.toolBlocks))
+	for _, i := range open {
+		if !cutOff && !json.Valid(t.toolBlocks[i].inputBuf) {
+			return t.fail(errors.New("anthropic: the reply ended with half a tool call"))
+		}
+	}
+	for _, i := range open {
+		if !t.blockStop(blockStopData{Index: i}) {
+			return false
+		}
+	}
+	return true
 }
 
 func streamError(data string) error {

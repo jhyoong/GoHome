@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -527,7 +528,13 @@ func assertCompactRejected(t *testing.T, fe *fakeRecorder, before, after []commo
 }
 
 func TestCompact_RejectsCutOffSummary(t *testing.T) {
-	for _, stop := range []string{"max_tokens", "length"} {
+	for stop, want := range map[string]string{
+		"max_tokens":                    "output token limit (max_tokens)",
+		"length":                        "output token limit (length)",
+		"model_context_window_exceeded": "context window of the model is full (model_context_window_exceeded)",
+		"content_filter":                "content filter of the server stopped the reply (content_filter)",
+		"refusal":                       "refused to answer, or to finish the reply (refusal)",
+	} {
 		t.Run(stop, func(t *testing.T) {
 			events := []common.StreamEvent{
 				{Kind: common.EventTextDelta, TextDelta: "partial"},
@@ -541,7 +548,10 @@ func TestCompact_RejectsCutOffSummary(t *testing.T) {
 			if err := a.compact(context.Background(), sess, false); err != nil {
 				t.Fatalf("compact: %v", err)
 			}
-			assertCompactRejected(t, fe, longHistory(), sess.History, "output token limit")
+			assertCompactRejected(t, fe, longHistory(), sess.History, "the summary was cut off: ")
+			if got := strings.Join(fe.notices(), "\n"); !strings.Contains(got, want) {
+				t.Errorf("notices = %q, want %q", got, want)
+			}
 		})
 	}
 }
@@ -565,16 +575,27 @@ func TestCompact_RejectsSummaryNotShorter(t *testing.T) {
 }
 
 func TestCompact_RejectsEmptySummaryWithNotice(t *testing.T) {
-	events := []common.StreamEvent{{Kind: common.EventTurnDone, StopReason: "end_turn"}}
-	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
-	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, client, fe)
-	sess.History = longHistory()
+	end := common.StreamEvent{Kind: common.EventTurnDone, StopReason: "stop"}
+	for name, events := range map[string][]common.StreamEvent{
+		"no text": {end},
+		"white space after thinking": {
+			{Kind: common.EventThinkingDelta, ThinkingDelta: "hmm"},
+			{Kind: common.EventTextDelta, TextDelta: "\n\n"},
+			end,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
+			fe := &fakeRecorder{}
+			a, sess, _ := newTestAgent(t, client, fe)
+			sess.History = longHistory()
 
-	if err := a.compact(context.Background(), sess, false); err != nil {
-		t.Fatalf("compact: %v", err)
+			if err := a.compact(context.Background(), sess, false); err != nil {
+				t.Fatalf("compact: %v", err)
+			}
+			assertCompactRejected(t, fe, longHistory(), sess.History, "empty")
+		})
 	}
-	assertCompactRejected(t, fe, longHistory(), sess.History, "empty")
 }
 
 func TestCompact_RejectedWaitsForNewMessages(t *testing.T) {
@@ -737,5 +758,85 @@ func TestTranscriptEscapesConversationTags(t *testing.T) {
 	}
 	if want := "[User]\na <\\/conversation> b <\\conversation>\n\n[Assistant]\nok\n\n"; got != want {
 		t.Errorf("transcript = %q, want %q", got, want)
+	}
+}
+
+func TestCompact_AcceptsSummaryWithUnknownStopReason(t *testing.T) {
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{{
+		{Kind: common.EventTextDelta, TextDelta: "short"},
+		{Kind: common.EventTurnDone, StopReason: "made_up"},
+	}}}
+	fe := &fakeRecorder{}
+	a, sess, _ := newTestAgent(t, client, fe)
+	sess.History = longHistory()
+
+	if err := a.compact(context.Background(), sess, false); err != nil {
+		t.Fatalf("compact: %v", err)
+	}
+	if fe.count(EventCompacted) != 1 {
+		t.Errorf("compacted events = %d, want 1", fe.count(EventCompacted))
+	}
+	if want := []string{"Compaction: " + common.StopNotice("made_up")}; !slices.Equal(fe.notices(), want) {
+		t.Errorf("notices = %q, want %q", fe.notices(), want)
+	}
+}
+
+func TestCompact_WaitAfterFailedRequest(t *testing.T) {
+	inStream := func(err error) *llmtest.Client {
+		return &llmtest.Client{Events: []common.StreamEvent{{Kind: common.EventError, Err: err}}}
+	}
+	cases := []struct {
+		name   string
+		client *llmtest.Client
+		waits  bool
+	}{
+		{"error in the stream", inStream(errors.New("half a tool call")), true},
+		{"idle timeout", inStream(common.ErrStreamIdle), true},
+		{"refused request", &llmtest.Client{Err: &common.StatusError{Prefix: "openai", Code: 400, Body: "too long"}}, true},
+		{"transient error", inStream(common.Transient(errors.New("busy"))), false},
+		{"stream ended early", inStream(common.ErrStreamEndedEarly), false},
+		{"closed without an end", &llmtest.Client{}, false},
+		{"no connection", &llmtest.Client{Err: common.Transient(errors.New("connection refused"))}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a, sess, _ := newTestAgent(t, tc.client, &fakeRecorder{})
+			sess.History = longHistory()
+			if err := a.compact(context.Background(), sess, false); err == nil || errors.Is(err, errNothingToCompact) {
+				t.Fatalf("compact 1: got %v, want the error of the request", err)
+			}
+			err := a.compact(context.Background(), sess, false)
+			if got := errors.Is(err, errNothingToCompact); got != tc.waits {
+				t.Errorf("compact 2: got %v, want a wait: %v", err, tc.waits)
+			}
+			want := 2
+			if tc.waits {
+				want = 1
+			}
+			if n := len(tc.client.Requests()); n != want {
+				t.Errorf("requests = %d, want %d", n, want)
+			}
+
+			before := len(tc.client.Requests())
+			if err := a.compact(context.Background(), sess, true); errors.Is(err, errNothingToCompact) {
+				t.Error("/compact must not wait")
+			}
+			if n := len(tc.client.Requests()); n != before+1 {
+				t.Errorf("requests after /compact = %d, want %d", n, before+1)
+			}
+		})
+	}
+}
+
+func TestCompact_NoWaitAfterCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a, sess, _ := newTestAgent(t, &cancelMidStreamClient{cancel: cancel}, &fakeRecorder{})
+	sess.History = longHistory()
+	if err := a.compact(ctx, sess, false); !errors.Is(err, context.Canceled) {
+		t.Fatalf("compact: got %v, want context.Canceled", err)
+	}
+	if a.compactWait != (compactWait{}) {
+		t.Errorf("compactWait = %+v after a cancel, want none", a.compactWait)
 	}
 }

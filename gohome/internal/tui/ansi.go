@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -116,6 +117,34 @@ func reapplyAfterReset(s, seq string) string {
 	return strings.NewReplacer(ansiReset, ansiReset+seq, "\x1b[m", ansiReset+seq).Replace(s)
 }
 
+func markDeepIndent(s string, width int) string {
+	spaces, i, codes := 0, 0, ""
+	for i < len(s) {
+		if s[i] == ' ' {
+			spaces++
+			i++
+			continue
+		}
+		if s[i] != '\x1b' {
+			break
+		}
+		loc := ansiEscape.FindStringIndex(s[i:])
+		if loc == nil || loc[0] != 0 {
+			break
+		}
+		codes += s[i : i+loc[1]]
+		i += loc[1]
+	}
+	if spaces <= width/2 || i == len(s) {
+		return s
+	}
+	mark := fmt.Sprintf("[%d spaces] ", spaces)
+	if len(mark) > width/2 {
+		mark = fmt.Sprintf("[%d] ", spaces)
+	}
+	return codes + mark + s[i:]
+}
+
 func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState) {
 	if s == "" {
 		return []string{""}, state
@@ -125,6 +154,7 @@ func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState)
 	if maxWidth < 1 {
 		maxWidth = 1
 	}
+	s = markDeepIndent(s, maxWidth)
 	var currentLine strings.Builder
 	currentWidth := 0
 
@@ -180,8 +210,9 @@ func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState)
 
 	var pending strings.Builder
 	pendingWidth := 0
+	inIndent := true
 	writePending := func(keep bool) {
-		if keep && currentWidth > 0 && currentWidth+pendingWidth <= maxWidth {
+		if keep && (inIndent || currentWidth > 0) && currentWidth+pendingWidth <= maxWidth {
 			currentLine.WriteString(pending.String())
 			currentWidth += pendingWidth
 		} else {
@@ -213,12 +244,13 @@ func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState)
 			continue
 		}
 
-		if currentWidth > 0 && currentWidth+pendingWidth+wordWidth > maxWidth {
+		if !inIndent && currentWidth+pendingWidth+wordWidth > maxWidth {
 			writePending(false)
 			flushLine()
 		} else {
 			writePending(true)
 		}
+		inIndent = false
 
 		for wordWidth > 0 {
 			remaining := maxWidth - currentWidth
@@ -233,20 +265,21 @@ func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState)
 				state.applyAll(wordText)
 				wordWidth = 0
 			} else {
-				chunk, rest2 := takeWidth(wordText, remaining)
+				chunk, rest2, chunkWidth := takeColumns(wordText, remaining)
 				if chunk == "" && currentWidth == 0 {
 					chunk, rest2 = takeGrapheme(wordText)
+					chunkWidth = VisualWidth(chunk)
 				}
 				currentLine.WriteString(chunk)
 				state.applyAll(chunk)
 				flushLine()
 
 				wordText = rest2
-				wordWidth = VisualWidth(rest2)
+				wordWidth -= chunkWidth
 			}
 		}
 	}
-	writePending(true)
+	writePending(!inIndent)
 
 	if state.active() && len(StripAnsi(currentLine.String())) > 0 {
 		currentLine.WriteString(ansiReset)
@@ -381,6 +414,11 @@ func (s *sgrState) apply(seq string) {
 }
 
 func takeWidth(s string, maxWidth int) (string, string) {
+	chunk, rest, _ := takeColumns(s, maxWidth)
+	return chunk, rest
+}
+
+func takeColumns(s string, maxWidth int) (chunk, rest string, width int) {
 	var prefix strings.Builder
 	col := 0
 	i := 0
@@ -399,13 +437,13 @@ func takeWidth(s string, maxWidth int) (string, string) {
 		cluster, rest, _, _ := uniseg.FirstGraphemeClusterInString(s[i:], -1)
 		w := uniseg.StringWidth(cluster)
 		if col+w > maxWidth {
-			return prefix.String(), s[i:]
+			return prefix.String(), s[i:], col
 		}
 		col += w
 		prefix.WriteString(cluster)
 		i += len(s[i:]) - len(rest)
 	}
-	return prefix.String(), ""
+	return prefix.String(), "", col
 }
 
 func takeGrapheme(s string) (string, string) {

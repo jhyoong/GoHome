@@ -403,3 +403,16 @@ func TestAddUserMessage_NoImageDir(t *testing.T) {
 		}
 	}
 }
+
+func TestUserBlocks_BlankText(t *testing.T) {
+	ref := common.ImageRef{Path: "a.png"}
+	for _, text := range []string{"", " \n\t"} {
+		got := userBlocks(text, []common.ImageRef{ref})
+		if len(got) != 1 || got[0].Kind != common.BlockImage {
+			t.Errorf("text %q with an image = %+v, want the image only", text, got)
+		}
+		if got := userBlocks(text, nil); len(got) != 1 || got[0].Kind != common.BlockText {
+			t.Errorf("text %q alone = %+v, want one text block", text, got)
+		}
+	}
+}

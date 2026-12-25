@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -206,15 +205,8 @@ func (w WebSearchConfig) Validate() error {
 	if w.Backend != "searxng" {
 		return fmt.Errorf("webSearch.backend must be \"searxng\", got %q", w.Backend)
 	}
-	u, err := url.Parse(w.BaseURL)
-	if err != nil {
-		return fmt.Errorf("webSearch.baseURL is invalid: %w", err)
-	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return fmt.Errorf("webSearch.baseURL must start with http:// or https://, got %q", w.BaseURL)
-	}
-	if u.Host == "" {
-		return fmt.Errorf("webSearch.baseURL has no host: %q", w.BaseURL)
+	if err := ValidateBaseURL(w.BaseURL); err != nil {
+		return fmt.Errorf("webSearch.baseURL: %w", err)
 	}
 	return nil
 }
@@ -225,12 +217,12 @@ func readLayer(path string) (layer, error) {
 	if path == "" {
 		return nil, nil
 	}
-	data, err := os.ReadFile(path)
+	data, err := ReadRaw(path)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil
-		}
 		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	if data == nil {
+		return nil, nil
 	}
 	return parseLayer(data, path)
 }
@@ -313,14 +305,6 @@ func (s Settings) validate(checkAutoModel bool) error {
 		if mc.ContextWindow <= 0 {
 			return fmt.Errorf("model config %q: contextWindow is required (the model's context window in tokens)", name)
 		}
-		for _, t := range []struct {
-			field string
-			v     int
-		}{{"headerTimeoutMs", mc.HeaderTimeoutMs}, {"idleTimeoutMs", mc.IdleTimeoutMs}} {
-			if t.v < 0 {
-				return fmt.Errorf("model config %q: %s %d is not valid (use 0 for the default, or more)", name, t.field, t.v)
-			}
-		}
 		if mc.ChatTemplateEnableThinking && mc.Wire != WireOpenAI {
 			return fmt.Errorf("model config %q: chatTemplateEnableThinking applies only to the openai wire", name)
 		}
@@ -332,22 +316,9 @@ func (s Settings) validate(checkAutoModel bool) error {
 	if err := EffectiveRetry(s.Retry, nil).Validate("retry"); err != nil {
 		return err
 	}
-	if n := s.MaxClassifierRetries(); n < 0 {
-		return fmt.Errorf("autoMode.maxClassifierRetries %d is not valid (use 0 or more)", n)
-	}
-	if s.AutoMode != nil {
-		if m := s.AutoMode.Model; m != "" && checkAutoModel {
-			if _, ok := s.ModelConfig[m]; !ok {
-				return fmt.Errorf("autoMode.model %q is not a model config", m)
-			}
-		}
-		for _, f := range []struct {
-			field string
-			v     int
-		}{{"maxTokens", s.AutoMode.MaxTokens}, {"timeoutMs", s.AutoMode.TimeoutMs}} {
-			if f.v < 0 {
-				return fmt.Errorf("autoMode.%s %d is not valid (use 0 for the default, or more)", f.field, f.v)
-			}
+	if s.AutoMode != nil && s.AutoMode.Model != "" && checkAutoModel {
+		if _, ok := s.ModelConfig[s.AutoMode.Model]; !ok {
+			return fmt.Errorf("autoMode.model %q is not a model config", s.AutoMode.Model)
 		}
 	}
 	switch s.AutoCompactMode {
@@ -356,7 +327,7 @@ func (s Settings) validate(checkAutoModel bool) error {
 		return fmt.Errorf("autoCompactMode %q is not valid (use %q or %q)",
 			s.AutoCompactMode, CompactModePercentage, CompactModeLeftover)
 	}
-	return nil
+	return s.checkFields()
 }
 
 const (
@@ -374,7 +345,7 @@ func ResolveAPIKey(e ModelConfig) (string, error) {
 	if val := os.Getenv(e.APIKeyEnv); val != "" {
 		return val, nil
 	}
-	return "", fmt.Errorf("%w: %s (named by apiKeyEnv)", ErrAPIKeyEnvNotSet, e.APIKeyEnv)
+	return "", fmt.Errorf("%w: %q (named by apiKeyEnv)", ErrAPIKeyEnvNotSet, e.APIKeyEnv)
 }
 
 func DefaultGlobalPath(userHome string) string {

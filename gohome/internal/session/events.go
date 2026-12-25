@@ -47,6 +47,7 @@ type ToolResult struct {
 	IsError   bool              `json:"isError"`
 	Dir       string            `json:"dir,omitempty"`
 	Images    []common.ImageRef `json:"images,omitempty"`
+	Skip      common.SkipKind   `json:"skip,omitempty"`
 }
 
 type Approval struct {

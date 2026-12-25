@@ -22,6 +22,7 @@ func buildDiffPreview(inputJSON string) string {
 		return ""
 	}
 	diff, _ := editDiff(inp)
+	diff, _ = showControls(diff)
 	return diff
 }
 
@@ -37,10 +38,7 @@ func editDiff(inp editDiffInput) (diff string, matches int) {
 	return generateEditDiff(string(data), oldStr, newStr), matches
 }
 
-func shownLine(l string) string {
-	l, _ = showControls(strings.TrimSuffix(l, "\r"))
-	return l
-}
+func trimCR(l string) string { return strings.TrimSuffix(l, "\r") }
 
 func generateEditDiff(fileContent, oldStr, newStr string) string {
 	idx := strings.Index(fileContent, oldStr)
@@ -63,20 +61,20 @@ func generateEditDiff(fileContent, oldStr, newStr string) string {
 	var sb strings.Builder
 
 	for i := ctxStart; i < startLine; i++ {
-		fmt.Fprintf(&sb, "%*d    %s\n", numWidth, i+1, shownLine(fileLines[i]))
+		fmt.Fprintf(&sb, "%*d    %s\n", numWidth, i+1, trimCR(fileLines[i]))
 	}
 
 	for j, l := range oldLines {
-		fmt.Fprintf(&sb, "%*d  - %s\n", numWidth, startLine+j+1, shownLine(l))
+		fmt.Fprintf(&sb, "%*d  - %s\n", numWidth, startLine+j+1, trimCR(l))
 	}
 
 	for j, l := range newLines {
-		fmt.Fprintf(&sb, "%*d  + %s\n", numWidth, startLine+j+1, shownLine(l))
+		fmt.Fprintf(&sb, "%*d  + %s\n", numWidth, startLine+j+1, trimCR(l))
 	}
 
 	afterLine := startLine + len(oldLines)
 	for i := afterLine; i < ctxEnd; i++ {
-		fmt.Fprintf(&sb, "%*d    %s\n", numWidth, i+1, shownLine(fileLines[i]))
+		fmt.Fprintf(&sb, "%*d    %s\n", numWidth, i+1, trimCR(fileLines[i]))
 	}
 
 	return strings.TrimRight(sb.String(), "\n")

@@ -434,7 +434,7 @@ func TestChatRenderThinkingCollapsed(t *testing.T) {
 	}
 	entries[0].cachedLines = nil
 	lines = c.Render(80)
-	seq, _, _ := strings.Cut(tlTheme.Thinking.Render("x"), "x")
+	seq := openSeq(tlTheme.Thinking)
 	if seq == "" || !strings.Contains(lines[0], seq) {
 		t.Errorf("collapsed summary not in thinking style: %q", lines[0])
 	}

@@ -31,6 +31,7 @@ type EditorComponent struct {
 	width      int
 	termHeight int
 	desiredCol int
+	typed      bool
 	history    *History
 }
 
@@ -163,7 +164,25 @@ func (e *EditorComponent) Value() string {
 	return strings.Join(e.lines, "\n")
 }
 
+func cleanEditorText(before, s string) string {
+	return strings.ReplaceAll(cleanInput(before, s), "\t", "    ")
+}
+
+func (e *EditorComponent) textChanged() {
+	e.typed = true
+	e.desiredCol = -1
+	e.history.StopBrowsing()
+}
+
 func (e *EditorComponent) SetValue(s string) {
+	e.history.StopBrowsing()
+	e.setText(s)
+}
+
+func (e *EditorComponent) setText(s string) {
+	e.desiredCol = -1
+	e.typed = false
+	s = cleanEditorText("", s)
 	if s == "" {
 		e.lines = []string{""}
 		e.cursorLine = 0
@@ -193,13 +212,7 @@ func (e *EditorComponent) InsertToken(s string) {
 }
 
 func (e *EditorComponent) InsertText(s string) {
-	e.desiredCol = -1
-	e.history.StopBrowsing()
-
-	s = strings.ReplaceAll(s, "\r", "")
-	s = strings.ReplaceAll(s, "\t", "    ")
-
-	parts := strings.Split(s, "\n")
+	e.textChanged()
 
 	line := []rune(e.lines[e.cursorLine])
 	col := e.cursorCol
@@ -209,6 +222,7 @@ func (e *EditorComponent) InsertText(s string) {
 
 	before := string(line[:col])
 	after := string(line[col:])
+	parts := strings.Split(cleanEditorText(before, s), "\n")
 
 	if len(parts) == 1 {
 		e.lines[e.cursorLine] = before + parts[0] + after
@@ -270,7 +284,7 @@ func (e *EditorComponent) Render(width int) []string {
 			localCol := e.cursorCol - vr.startCol
 			out = append(out, renderCursorInRow(text, localCol))
 		} else {
-			out = append(out, sanitizeEditorText(text))
+			out = append(out, text)
 		}
 	}
 
@@ -286,15 +300,14 @@ func renderCursorInRow(text string, localCol int) string {
 	runes := []rune(text)
 	localCol = min(localCol, len(runes))
 
-	before := sanitizeEditorText(string(runes[:localCol]))
+	before := string(runes[:localCol])
 	if localCol < len(runes) {
 		next := nextGrapheme(text, localCol)
-		cursorChar := sanitizeEditorText(string(runes[localCol:next]))
-		if cursorChar == "" {
-			cursorChar = " "
+		cell := string(runes[localCol:next])
+		if uniseg.StringWidth(cell) == 0 {
+			cell += " "
 		}
-		after := sanitizeEditorText(string(runes[next:]))
-		return before + "\x1b[7m" + cursorChar + "\x1b[0m" + after
+		return before + "\x1b[7m" + cell + "\x1b[0m" + string(runes[next:])
 	}
 	return before + "\x1b[7m \x1b[0m"
 }
@@ -312,9 +325,7 @@ func (e *EditorComponent) clampScrollVisual(rows []visualRow, maxH int) {
 	if vrIdx >= e.scrollTop+maxH {
 		e.scrollTop = vrIdx - maxH + 1
 	}
-	if e.scrollTop < 0 {
-		e.scrollTop = 0
-	}
+	e.scrollTop = max(min(e.scrollTop, len(rows)-maxH), 0)
 }
 
 func (e *EditorComponent) moveToRow(rows []visualRow, from, to int) {
@@ -392,25 +403,32 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 
 	case "ctrl+k":
 		e.desiredCol = -1
-		line := []rune(e.lines[e.cursorLine])
-		e.lines[e.cursorLine] = string(line[:e.cursorCol])
+		if line := []rune(e.lines[e.cursorLine]); e.cursorCol < len(line) {
+			e.textChanged()
+			e.lines[e.cursorLine] = string(line[:e.cursorCol])
+		}
 		return nil
 
 	case "ctrl+u":
 		e.desiredCol = -1
-		line := []rune(e.lines[e.cursorLine])
-		e.lines[e.cursorLine] = string(line[e.cursorCol:])
-		e.cursorCol = 0
+		if e.cursorCol > 0 {
+			e.textChanged()
+			line := []rune(e.lines[e.cursorLine])
+			e.lines[e.cursorLine] = string(line[e.cursorCol:])
+			e.cursorCol = 0
+		}
 		return nil
 
 	case "backspace":
 		e.desiredCol = -1
 		if e.cursorCol > 0 {
+			e.textChanged()
 			line := []rune(e.lines[e.cursorLine])
 			start := prevGrapheme(e.lines[e.cursorLine], e.cursorCol)
 			e.lines[e.cursorLine] = string(line[:start]) + string(line[e.cursorCol:])
 			e.cursorCol = start
 		} else if e.cursorLine > 0 {
+			e.textChanged()
 			prev := e.lines[e.cursorLine-1]
 			cur := e.lines[e.cursorLine]
 			newCol := utf8.RuneCountInString(prev)
@@ -425,9 +443,11 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		e.desiredCol = -1
 		line := []rune(e.lines[e.cursorLine])
 		if e.cursorCol < len(line) {
+			e.textChanged()
 			end := nextGrapheme(e.lines[e.cursorLine], e.cursorCol)
 			e.lines[e.cursorLine] = string(line[:e.cursorCol]) + string(line[end:])
 		} else if e.cursorLine < len(e.lines)-1 {
+			e.textChanged()
 			cur := e.lines[e.cursorLine]
 			next := e.lines[e.cursorLine+1]
 			e.lines = append(e.lines[:e.cursorLine], append([]string{cur + next}, e.lines[e.cursorLine+2:]...)...)
@@ -442,12 +462,6 @@ func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-func (e *EditorComponent) HandlePaste(text string) {
-	text = strings.ReplaceAll(text, "\r\n", "\n")
-	text = strings.ReplaceAll(text, "\r", "\n")
-	e.InsertText(text)
-}
-
 func (e *EditorComponent) AddHistory(text string) {
 	e.history.Add(text)
 	e.history.StopBrowsing()
@@ -457,11 +471,11 @@ func (e *EditorComponent) HistoryPrev() {
 	if !e.history.Browsing() {
 		e.history.StartBrowsing(e.Value())
 	}
-	e.SetValue(e.history.Prev())
+	e.setText(e.history.Prev())
 }
 
 func (e *EditorComponent) HistoryNext() {
 	if e.history.Browsing() {
-		e.SetValue(e.history.Next())
+		e.setText(e.history.Next())
 	}
 }

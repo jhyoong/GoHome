@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestScoreResults(t *testing.T) {
@@ -99,6 +101,7 @@ func TestFileSearchPopup_SelectedPath(t *testing.T) {
 func TestReplaceAtQuery_RetainsAtPrefix(t *testing.T) {
 	m := New(nil, "")
 	m.editor.SetValue("please read @mod")
+	m.fileSearch.query = "mod"
 	m.replaceAtQuery("src/model.go")
 	got := m.editor.Value()
 	want := "@src/model.go "
@@ -114,17 +117,16 @@ func TestReplaceAtQuery_RetainsAtPrefix(t *testing.T) {
 func TestReplaceAtQuery_TrailingSpacePreventsRetrigger(t *testing.T) {
 	m := New(nil, "")
 	m.editor.SetValue("@mod")
+	m.fileSearch.query = "mod"
 	m.replaceAtQuery("model.go")
-	_, ok := m.extractAtQuery()
-	if ok {
-		t.Error("extractAtQuery should return false after replaceAtQuery (trailing space)")
+	if _, ok := atQuery(m.editor.Value()); ok {
+		t.Error("atQuery should return false after replaceAtQuery (trailing space)")
 	}
 }
 
 func TestConfirmFileSearch_Tab(t *testing.T) {
 	m := New(nil, "")
 	m.editor.SetValue("@main")
-	m.fileSearching = true
 	m.fileSearch.query = "main"
 	m.fileSearch.results = []ScoredResult{
 		{Path: "cmd/main.go", Score: 0},
@@ -142,8 +144,8 @@ func TestConfirmFileSearch_Tab(t *testing.T) {
 	if got != want {
 		t.Errorf("after confirmFileSearch: got %q, want %q", got, want)
 	}
-	if m.fileSearching {
-		t.Error("fileSearching should be false after confirm")
+	if m.fileSearch.query != "" {
+		t.Error("the query should be empty after confirm")
 	}
 	if m.fileSearch.visible {
 		t.Error("popup should be hidden after confirm")
@@ -218,13 +220,136 @@ func TestRankFileResults_ScoresBeforeCap(t *testing.T) {
 	}
 }
 
-func TestFdArgs(t *testing.T) {
-	args := fdArgs("-x")
-	if len(args) < 2 || args[len(args)-2] != "--" || args[len(args)-1] != "-x" {
-		t.Errorf("fd args must end with -- query: %v", args)
+func fakeFd(t *testing.T, script string) (argsFile string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake fd is a shell script")
 	}
-	if !slices.Contains(args, "-F") {
-		t.Errorf("fd args must match the query as plain text (-F): %v", args)
+	dir := t.TempDir()
+	argsFile = filepath.Join(dir, "args")
+	body := "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + argsFile + "'\n" + script + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "fd"), []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return argsFile
+}
+
+func runSearch(t *testing.T, query string) []string {
+	t.Helper()
+	msg := searchFilesCmd(context.Background(), query)().(FileSearchResultMsg)
+	if msg.Query != query {
+		t.Errorf("result for %q, want %q", msg.Query, query)
+	}
+	paths := []string{}
+	for _, r := range msg.Results {
+		paths = append(paths, r.Path)
+	}
+	return paths
+}
+
+func TestFdSearchMatchesTheRelativePath(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "parent")
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	args := fakeFd(t, `cat <<'LIST'
+main.go
+./internal/tui/chat.go
+internal/tui/chat_layout.go
+internal/agent/Tui.go
+docs/my notes.md
+LIST`)
+	for _, tt := range []struct {
+		query string
+		want  []string
+	}{
+		{"internal/tui", []string{"internal/tui/chat.go", "internal/tui/chat_layout.go"}},
+		{"TUI/Chat", []string{"internal/tui/chat.go", "internal/tui/chat_layout.go"}},
+		{"tui", []string{"internal/agent/Tui.go", "internal/tui/chat.go", "internal/tui/chat_layout.go"}},
+		{"notes", []string{"docs/my notes.md"}},
+		{"parent", []string{}},
+		{"-x", []string{}},
+	} {
+		if got := runSearch(t, tt.query); !slices.Equal(got, tt.want) {
+			t.Errorf("search %q = %q, want %q", tt.query, got, tt.want)
+		}
+		got, err := os.ReadFile(args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := "--type\nf\n--color\nnever\n"; string(got) != want {
+			t.Errorf("fd args for %q = %q, want %q", tt.query, got, want)
+		}
+	}
+}
+
+func TestFdSearchKeepsResultsAtTheTimeLimit(t *testing.T) {
+	listed := filepath.Join(t.TempDir(), "listed")
+	fakeFd(t, "printf 'a/main.go\\nb/main.go\\nc/main.g'; : > '"+listed+"'; sleep 20")
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	go func() {
+		for ctx.Err() == nil {
+			if _, err := os.Stat(listed); err == nil {
+				time.Sleep(200 * time.Millisecond)
+				cancel()
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	start := time.Now()
+	got := searchWithFd(ctx, "main")
+	if want := []string{"a/main.go", "b/main.go"}; !slices.Equal(got, want) {
+		t.Errorf("results = %q, want %q", got, want)
+	}
+	if d := time.Since(start); d > 10*time.Second {
+		t.Errorf("search took %v after the limit", d)
+	}
+}
+
+func TestFdSearchKeepsResultsAfterAnError(t *testing.T) {
+	fakeFd(t, "echo main.go; exit 1")
+	if got, want := searchWithFd(context.Background(), "main"), []string{"main.go"}; !slices.Equal(got, want) {
+		t.Errorf("results = %q, want %q", got, want)
+	}
+}
+
+func TestWalkSearchMatchesTheRelativePath(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "parent")
+	for _, f := range []string{"main.go", "internal/tui/chat.go", "internal/tui/chat_layout.go", "internal/agent/Tui.go", ".git/internal/tui/x"} {
+		p := filepath.Join(root, filepath.FromSlash(f))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(root)
+	t.Setenv("PATH", t.TempDir())
+	native := filepath.Join("internal", "tui")
+	for _, tt := range []struct {
+		query string
+		want  []string
+	}{
+		{"internal/tui", []string{"internal/tui/chat.go", "internal/tui/chat_layout.go"}},
+		{native, []string{"internal/tui/chat.go", "internal/tui/chat_layout.go"}},
+		{"TUI/Chat", []string{"internal/tui/chat.go", "internal/tui/chat_layout.go"}},
+		{"tui", []string{"internal/agent/Tui.go", "internal/tui/chat.go", "internal/tui/chat_layout.go"}},
+		{"parent", []string{}},
+	} {
+		got := runSearch(t, tt.query)
+		for i := range got {
+			got[i] = filepath.ToSlash(got[i])
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("search %q = %q, want %q", tt.query, got, tt.want)
+		}
+	}
+	if got := walkFiles(context.Background(), root, "parent"); len(got) != 0 {
+		t.Errorf("a parent folder matched: %q", got)
 	}
 }
 
@@ -277,7 +402,6 @@ func TestWalkFiles_Cancelled(t *testing.T) {
 
 func TestFileSearchDebounce(t *testing.T) {
 	m := New(nil, "")
-	m.fileSearching = true
 	m.fileSearch.query = "mai"
 
 	_, cmd := m.Update(fileSearchDebounceMsg{query: "ma"})
@@ -289,7 +413,7 @@ func TestFileSearchDebounce(t *testing.T) {
 		t.Error("the current query must start a search")
 	}
 
-	m.fileSearching = false
+	m.fileSearch.Hide()
 	_, cmd = m.Update(fileSearchDebounceMsg{query: "mai"})
 	if cmd != nil {
 		t.Error("no search may start after file search closed")

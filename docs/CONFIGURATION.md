@@ -40,7 +40,7 @@ The `skills` settings are in [USAGE.md](USAGE.md#skills). The whitelist and deny
 
 Project-level settings live in `./.gohome/settings.json` and are merged on top of global settings at startup. A project file overrides only the keys it sets. A key set to `0`, `""` or `false` still overrides the global value (a `0` or `""` then means the built-in default); a `null` value counts as not set. Objects are merged field by field: a project `modelConfig` entry with only `baseURL` keeps the other fields of the global entry with the same name, and the same applies to `webSearch`, `autoMode`, `theme`, `skills` and `headers`. The same applies to `retry`, both top-level and inside a model config. Lists are replaced, not merged.
 
-If `contextWarnPct` >= `contextCritPct`, or either value is outside the (0, 1] range, both are silently reset to their defaults (0.80 and 0.95).
+A value outside its range, such as `"autoCompactPct": 80`, stops `gohome` at startup with an error that names the key and the range. Every value that is set is checked, also in a model config that is not in use. `contextWarnPct` must be below `contextCritPct`. A `0` or `""` that means the default is valid. The merged settings are checked, so a wrong global value is not seen in a project that overrides it. When the global file is at fault, an interactive start opens the [setup wizard](#setup-wizard) to repair it.
 
 ## Example
 
@@ -125,7 +125,7 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | Field | Default | Description |
 |---|---|---|
 | `wire` | — | Wire protocol: `"anthropic"` or `"openai"` |
-| `baseURL` | — | Base URL of the LLM endpoint |
+| `baseURL` | — | Base URL of the LLM endpoint (`http` or `https`, with a host) |
 | `apiKey` | — | Literal API key (use `apiKeyEnv` instead to avoid storing secrets). Takes precedence over `apiKeyEnv` |
 | `apiKeyEnv` | — | Environment variable name whose value is used as the API key. If the variable is unset or empty, `gohome` stops at startup (and `/model` refuses the config), since that is most likely a typo or a missing `export`. With neither `apiKey` nor `apiKeyEnv` set, no key is used and no auth header (`X-API-Key` or `Authorization`) is sent |
 | `modelName` | — | Model name sent to the LLM provider |
@@ -134,7 +134,7 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | `maxTokensField` | `"max_tokens"` | OpenAI wire only: the request field that carries the output limit, `"max_tokens"` or `"max_completion_tokens"` (needed by newer OpenAI models). Any other value is a config error. Ignored on the Anthropic wire |
 | `promptCache` | `false` | Anthropic wire only: turn on prompt caching. gohome marks the system prompt (which also caches the tools) and the last message with `cache_control`, so each turn reads the previous turn's prefix at a lower cost. Prompts shorter than the model's minimum cacheable length (512 to 4096 tokens, depending on the model) are not cached. Cache reads and writes show in the turn stats and in `/tokens`. Ignored on the OpenAI wire |
 | `thinking` | — | Thinking mode (Anthropic wire; on the OpenAI wire only `"off"` has an effect, and only with `chatTemplateEnableThinking`): `"off"` sends no thinking parameter, `"adaptive"` sends `{"type":"adaptive","display":"summarized"}`, `"budget"` sends `{"type":"enabled","budget_tokens":N}`. When unset: `"budget"` if `thinkingBudget > 0`, otherwise `"adaptive"` |
-| `thinkingBudget` | `10240` | Thinking token budget, used only in `"budget"` mode. Must be at least 1024 and below `maxTokens`; gohome refuses the config at startup or on `/model` otherwise |
+| `thinkingBudget` | `10240` | Thinking token budget, used only in `"budget"` mode. Must be at least 1024 and below `maxTokens`; a set value outside this stops `gohome` at startup, also in a model config that is not in use. The default is checked against `maxTokens` when the model is used |
 | `chatTemplateEnableThinking` | `false` | OpenAI wire only. When `true` and thinking is `"off"`, the request also sends `"chat_template_kwargs": {"enable_thinking": false}`. Local servers such as llama.cpp and vLLM pass this to the chat template, which turns thinking off for models like Qwen3. It also applies to the auto mode classifier, which always asks for thinking off. Off by default, because other endpoints may reject the unknown field. Setting it on an Anthropic wire model config stops `gohome` at startup |
 | `reasoningEffort` | — | Reasoning effort level, passed through as-is: `reasoning_effort` on the OpenAI wire, `output_config.effort` on the Anthropic wire (e.g. `"low"`, `"medium"`, `"high"`). Omitted when unset |
 | `headers` | — | Custom HTTP headers added to every request to this endpoint. Map of header name to value |
@@ -183,9 +183,9 @@ Sets how a failed LLM request is retried. A model config can have its own `retry
 | `baseMs` | `250` | `1` or more | The first wait in milliseconds, and every wait in fixed mode |
 | `maxDelayMs` | `30000` | `1` or more, and not less than `baseMs` in exponential mode | The longest wait in exponential mode. Ignored in fixed mode |
 
-An unset field, or `0` for `baseMs` and `maxDelayMs`, uses the default. Each wait gets a random 0-50% extra (capped at `maxDelayMs` in exponential mode) so that clients do not retry in step. A `Retry-After` header from the server (capped at 60 s) replaces the wait.
+An unset field, or `0` for `baseMs` and `maxDelayMs`, uses the default. Each wait gets a random 0-50% extra (capped at `maxDelayMs` in exponential mode) so that clients do not retry in step. A `Retry-After` header from the server (capped at 60 s) makes the wait longer, never shorter.
 
-Retried failures: connection errors, HTTP 408, 409, 429 and 5xx responses, and these failures inside the stream before any content arrives, on both wires: an overloaded or other transient server error (Anthropic `overloaded_error`, `api_error` and `rate_limit_error`; on the OpenAI wire an error chunk with type `server_error`, `overloaded_error` or `rate_limit_error`, or a code that is 408, 409, 429 or 5xx, or `rate_limit_exceeded`), and a stream that ends before the response is complete, including a body cut off when the server goes away. This applies to every LLM request: replies, compaction and the auto mode classifier. HTTP retries and stream retries of one request share the `maxRetries` count. Other 4xx responses fail at once. A header timeout and an idle timeout are never retried (see [Timeouts](#timeouts)). Each retry of a reply or a compaction shows a notice in the timeline, for example `Retry 2/3 in 500ms: http 503: ...` (or `Retry 7 in 30s: ...` with no limit).
+Retried failures: connection errors, HTTP 408, 409, 429 and 5xx responses, and these failures inside the stream before any content arrives, on both wires: an overloaded or other transient server error (Anthropic `overloaded_error`, `api_error` and `rate_limit_error`; on the OpenAI wire a chunk with an `error` field with type `server_error`, `overloaded_error` or `rate_limit_error`, or a code that is 408, 409, 429 or 5xx, or `rate_limit_exceeded`), and a stream that ends before the response is complete, including a body cut off when the server goes away. A 200 reply that is not an event stream, such as a login page or a plain JSON reply, fails at once: the error shows its content type and the start of its text. A reply that the server ends in the normal way, but with half a tool call or no content, also fails at once. This applies to every LLM request: replies, compaction and the auto mode classifier. HTTP retries and stream retries of one request share the `maxRetries` count. Other 4xx responses fail at once. A header timeout and an idle timeout are never retried (see [Timeouts](#timeouts)). Each retry of a reply or a compaction shows a notice in the timeline, for example `Retry 2/3 in 500ms: http 503: ...` (or `Retry 7 in 30s: ...` with no limit).
 
 Example: a slow local server that should be retried every 5 seconds until it answers, while other models keep the global settings:
 
@@ -256,7 +256,7 @@ Optional. Used only by auto mode (`--auto` or `/auto`). A project block override
 
 ## Theme settings (`theme`)
 
-Optional. Sets TUI background colours. Each key in a project block overrides the same key in the global block. Changes need a restart.
+Optional. Sets TUI background colours. Each key in a project block overrides the same key in the global block. A change you save in `/config` applies at once, also to the messages already on the screen.
 
 | Field | Default | Description |
 |---|---|---|
@@ -270,7 +270,7 @@ Each value is a preset name or a hex code (`#rgb` or `#rrggbb`). Presets: `navy`
 Auto-compaction automatically summarizes your conversation history when the context window gets full, preventing the agent from hitting token limits during long sessions.
 
 **How it works:**
-- Before each request, the agent estimates its size: the token count the server reported for the last request, plus the bytes added since (mostly tool results) divided by 4. Right after a compaction, or on a resumed session, it estimates the whole history as bytes / 4.
+- Before each request, the agent estimates its size: the last input token count the server reported, with the output of that reply, plus the bytes added since (mostly tool results) divided by 4. Right after a compaction, on a resumed session, or when the server has sent no input token counts yet, it estimates the whole history as bytes / 4.
 - When the estimate passes the configured threshold, it compacts before sending, so one large tool result cannot push the request past the context window. Older messages are sent to the LLM for summarization; the first 2 and the last 4 are kept. The spinner shows `Compacting` while this runs.
 - `/compact` compacts the main session right away, whatever its size. It is refused while a run is active.
 - The history is replaced with a concise summary (prefixed with `[Auto-compact summary]`) that preserves:
@@ -298,7 +298,7 @@ Auto-compaction automatically summarizes your conversation history when the cont
 |-------|------|---------|-------------|
 | `autoCompact` | `bool` | `true` | Enable automatic compaction. Set `false` to turn it off |
 | `autoCompactMode` | `string` | `"percentage"` | Trigger mode: `"percentage"` or `"leftover"`. Any other value stops `gohome` at startup |
-| `autoCompactPct` | `float64` | `0.80` | For percentage mode: compaction triggers when used tokens ≥ `contextWindow × autoCompactPct` |
+| `autoCompactPct` | `float64` | `0.80` | For percentage mode: compaction triggers when used tokens ≥ `contextWindow × autoCompactPct`. Above 0 and below 1, not a percentage such as `80` |
 | `autoCompactLeftover` | `int` | `32000` | For leftover mode: compaction triggers when remaining tokens < `autoCompactLeftover` |
 | `autoCompactPrompt` | `string` | (built-in) | Custom prompt for the summarization LLM call. Empty uses the default prompt. |
 
@@ -317,10 +317,14 @@ Auto-compaction automatically summarizes your conversation history when the cont
 
 - A grey row is not set in this file. It shows the value it inherits and `(global)` or `(default)`. Enter edits it, which adds the key to the file. Del removes the key again.
 - Values are checked as you type. An invalid value cannot be accepted.
+- Control characters, invisible characters and line breaks in a name or value show as codes such as `\x1b`, `\u200b` or `\n`. Opening such a value and pressing Enter does not change it. If you edit it, the text that you see is saved, with the codes as plain text.
 - Model configs have their own screen (Enter on the model row). Add, rename (`n`) and delete (`x`) work there too.
-- A row marked `⟳` applies after a restart: the shell limits, `autoCompact*`, `webSearch`, `autoMode`, `systemPrompt` and `skills`. Everything else applies as soon as you save.
+- A row marked `⟳` applies after a restart: the shell limits, `autoCompact*`, `webSearch`, `autoMode`, `systemPrompt` and `skills`. Everything else applies as soon as you save. This includes the model config that `autoMode.model` names, for example a new API key. If gohome cannot use the new config, auto mode has no classifier, and its calls go to the approval prompt.
 - Lists and long text (`headers`, `skills.disabled`, `systemPrompt`, `autoCompactPrompt`) are edited in your editor. Press Ctrl+E, or Enter on the row. Ctrl+E on any other row opens the whole file.
 - Ctrl+S saves, or Esc when there are unsaved edits. Both files are checked together first, and the global file alone too, since it is also used in other folders. Nothing is written if they would not load.
+- If another program changed, deleted or created one of the files while the editor was open, nothing is saved and the dialog says so. `r` reads both files again and drops your unsaved changes. The dialog lists them, so note what you want to enter again first. Esc goes back to the editor with your changes, but they cannot be saved until you reload.
+- A change in the very short time between this check and the write is not seen.
+- In the save dialog, PgUp and PgDn scroll a list of changes that does not fit.
 
 ## Setup wizard
 
@@ -339,7 +343,9 @@ The wizard runs at first start (no model configured) and from the "Run setup wiz
 
 How it saves:
 - Every other setting keeps its current value, or its default.
-- When a step has a valid value in your global settings file, the first list item is `Keep current: <value>`. A literal API key is shown as `****` plus its last 4 characters.
+- When a step has a valid value in your global settings file, the first list item is `Keep current: <value>`. A literal API key is shown as `****` plus its last 4 characters, or as `****` only when it has fewer than 12.
+- A literal API key shows as dots while you type or paste it, as in the settings editor. White space and invisible characters in it are dropped.
+- The base URL cannot contain white space.
 - The wizard writes only the global file. It sets its own keys and keeps every other key.
 - It does not save a file that would fail to load together with your project file.
 

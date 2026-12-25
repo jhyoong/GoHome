@@ -78,27 +78,24 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 				steerText = a.drainSteer()
 			}
 
-			skip := ""
+			var res tools.Result
 			switch {
 			case ctx.Err() != nil:
-				skip = cancelSkipMsg
+				res = skippedResult(common.SkipCancelled, cancelSkipMsg)
 			case firstDenied != nil:
-				skip = denySkipMsg
+				res = skippedResult(common.SkipAfterDenied, denySkipMsg)
 			case steerText != "":
-				skip = steerSkipMsg
+				res = skippedResult(common.SkipSteered, steerSkipMsg)
 			case block.InvalidInput:
-				skip = invalidToolInputMsg
+				res = errorResult(invalidToolInputMsg)
 			default:
 				if err := a.Tools.CheckKeys(block.ToolName, json.RawMessage(block.InputJSON)); err != nil {
-					skip = fmt.Sprintf(wrongKeyMsg, err)
+					res = errorResult(fmt.Sprintf(wrongKeyMsg, err))
 				}
 			}
 
-			var res tools.Result
 			var elapsed time.Duration
-			if skip != "" {
-				res = errorResult(skip)
-			} else {
+			if res.Content == "" {
 				var err error
 				if resume != nil && i == first && resume.ChildID != "" {
 					res, elapsed, err = a.dispatchParkedChild(tctx, sess, block, resume.ChildID)
@@ -112,7 +109,7 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 					parked = true
 					return a.park(sess, resultBlocks, block.ToolUseID, err)
 				default:
-					res = errorResult(cancelSkipMsg)
+					res = skippedResult(common.SkipCancelled, cancelSkipMsg)
 				}
 			}
 			resultBlocks = append(resultBlocks, a.recordToolResult(sess, block.ToolUseID, res, elapsed))
@@ -163,7 +160,7 @@ func (a *Agent) request(ctx context.Context, sess *session.Session) ([]common.Bl
 		return nil, err
 	}
 
-	if usage != nil {
+	if usage != nil && usage.InputTokens+usage.CacheReadTokens+usage.CacheWriteTokens > 0 {
 		a.markSize(sess, *usage)
 	}
 	return toolCalls(sess.History), nil
@@ -243,6 +240,7 @@ type runMark struct {
 	histLen int
 	writer  *session.Writer
 	fileLen int64
+	model   ModelSettings
 	size    sizeMark
 	text    string
 }
@@ -253,6 +251,7 @@ func (a *Agent) markRun(sess *session.Session, text string) {
 		histLen: len(sess.History),
 		writer:  a.State.Writer(),
 		fileLen: -1,
+		model:   a.State.ModelSettings(),
 		size:    a.sizeMark,
 		text:    text,
 	}
@@ -276,7 +275,7 @@ func (a *Agent) cutRun(sess *session.Session) {
 	a.mark.cut = true
 	sess.History = sess.History[:a.mark.histLen]
 	if a.mark.fileLen >= 0 {
-		a.mark.writer.Truncate(a.mark.fileLen)
+		a.State.cutFile(a.mark.writer, a.mark.fileLen, a.mark.model)
 	}
 	a.sizeMark = a.mark.size
 	a.emit(sess.ID, Event{Kind: EventRewound, RewoundText: a.mark.text})
@@ -353,7 +352,7 @@ func (a *Agent) addUserMessage(sess *session.Session, in UserInput) []common.Ima
 
 func userBlocks(text string, refs []common.ImageRef) []common.Block {
 	var blocks []common.Block
-	if text != "" || len(refs) == 0 {
+	if !common.IsBlank(text) || len(refs) == 0 {
 		blocks = append(blocks, common.Block{Kind: common.BlockText, Text: text})
 	}
 	for _, ref := range refs {
@@ -437,7 +436,7 @@ func (a *Agent) dispatchTool(
 			a.mark.blocked = true
 			return errorResult(dec.SteerMessage), 0, nil
 		}
-		return errorResult("Tool call denied by user."), 0, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
+		return skippedResult(common.SkipDenied, "Tool call denied by user."), 0, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
 	}
 
 	tool, ok := a.Tools.Get(block.ToolName)
@@ -478,6 +477,10 @@ func errorResult(content string) tools.Result {
 	return tools.Result{Content: content, IsError: true}
 }
 
+func skippedResult(kind common.SkipKind, content string) tools.Result {
+	return tools.Result{Content: content, IsError: true, Skip: kind}
+}
+
 func safeExecute(name string, execute func() (tools.Result, error)) (result tools.Result, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -493,7 +496,12 @@ func safeExecute(name string, execute func() (tools.Result, error)) (result tool
 			err = nil
 		}
 	}()
-	return execute()
+	result, err = execute()
+	endsRun := errors.Is(err, tools.ErrStopRun) || errors.Is(err, tools.ErrParked)
+	if err != nil && !endsRun && !result.IsError {
+		result = errorResult(err.Error())
+	}
+	return result, err
 }
 
 func (a *Agent) recordToolResult(sess *session.Session, toolUseID string, res tools.Result, elapsed time.Duration) common.Block {
@@ -503,6 +511,7 @@ func (a *Agent) recordToolResult(sess *session.Session, toolUseID string, res to
 		IsError:   res.IsError,
 		Dir:       shellDir(sess),
 		Images:    slices.Clone(res.Images),
+		Skip:      res.Skip,
 	})
 
 	a.emit(sess.ID, Event{
@@ -513,6 +522,7 @@ func (a *Agent) recordToolResult(sess *session.Session, toolUseID string, res to
 			Content:   res.Content,
 			IsError:   res.IsError,
 			Duration:  elapsed,
+			Skip:      res.Skip,
 		},
 	})
 
@@ -522,6 +532,7 @@ func (a *Agent) recordToolResult(sess *session.Session, toolUseID string, res to
 		ResultText: res.Content,
 		IsError:    res.IsError,
 		Images:     res.Images,
+		Skip:       res.Skip,
 	}
 }
 

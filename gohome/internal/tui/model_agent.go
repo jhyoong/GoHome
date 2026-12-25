@@ -160,6 +160,7 @@ func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
 	e.Status = toolStatus(isErr)
 	if ev.Result != nil {
 		e.Duration = ev.Result.Duration
+		e.Skip = ev.Result.Skip
 	}
 	childID, toolName := e.ChildSessionID, e.ToolName
 	if childSV, ok := m.sessions[childID]; ok && childID != "" {

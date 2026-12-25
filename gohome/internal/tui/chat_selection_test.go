@@ -12,7 +12,7 @@ func TestChat_SelectionBand(t *testing.T) {
 		{Kind: KindAssistant, Text: "outro"},
 	}
 	c := &ChatComponent{timeline: &tl, autoScroll: true, maxHeight: 0, cursor: 1}
-	seq, _, _ := strings.Cut(tlTheme.SelectionBand.Render("x"), "x")
+	seq := openSeq(tlTheme.SelectionBand)
 	sel := c.entryLineCount(&tl[1], 60)
 	lines := c.Render(60)
 	for i, l := range lines {
@@ -36,7 +36,7 @@ func TestChat_SelectionBand(t *testing.T) {
 func TestChat_SelectionUserPrompt(t *testing.T) {
 	tl := []TimelineEntry{{Kind: KindUser, Text: "hello"}}
 	c := &ChatComponent{timeline: &tl, autoScroll: true, maxHeight: 0, cursor: 0}
-	seq, _, _ := strings.Cut(tlTheme.SelectionBand.Render("x"), "x")
+	seq := openSeq(tlTheme.SelectionBand)
 	lines := c.Render(40)
 	if !strings.HasPrefix(StripAnsi(lines[0]), "› > hello") {
 		t.Errorf("line 0 = %q", StripAnsi(lines[0]))

@@ -8,7 +8,6 @@ import (
 	"slices"
 	"sort"
 	"strconv"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -17,6 +16,7 @@ import (
 type ConfigFiles struct {
 	GlobalPath, ProjectPath string
 	Global, Project         map[string]json.RawMessage
+	GlobalData, ProjectData []byte
 	GlobalErr, ProjectErr   error
 	ProjectSkipped          error
 }
@@ -88,6 +88,7 @@ type SettingsEditor struct {
 	tab  int
 	objs [2]map[string]json.RawMessage
 	orig [2]map[string]json.RawMessage
+	data [2][]byte
 
 	cursor int
 	scroll int
@@ -105,6 +106,8 @@ type SettingsEditor struct {
 
 	saveButton int
 	saveErr    string
+	stale      bool
+	saveScroll scrollState
 	wrote      [2]bool
 	askDiscard string
 }
@@ -117,6 +120,7 @@ func NewSettingsEditor(files ConfigFiles, opts SettingsEditorOptions) *SettingsE
 		opts:    opts,
 		paths:   [2]string{files.GlobalPath, files.ProjectPath},
 		errs:    [2]error{files.GlobalErr, files.ProjectErr},
+		data:    [2][]byte{files.GlobalData, files.ProjectData},
 		skipped: files.ProjectSkipped,
 		viewH:   10,
 	}
@@ -142,13 +146,13 @@ func NewSettingsEditor(files ConfigFiles, opts SettingsEditorOptions) *SettingsE
 func (e *SettingsEditor) SetMaxH(h int) { e.maxH = h }
 
 func (e *SettingsEditor) HandlePaste(text string) {
-	text = strings.TrimSpace(strings.NewReplacer("\r", "", "\n", "").Replace(text))
-	if e.naming != nil {
-		e.naming.buf += text
+	switch {
+	case e.naming != nil:
+		e.naming.add(text)
 		e.naming.err = ""
-		return
+	default:
+		e.addEditText(text)
 	}
-	e.addEditText(text)
 }
 
 func (e *SettingsEditor) HandleInput(msg tea.KeyPressMsg) tea.Cmd {

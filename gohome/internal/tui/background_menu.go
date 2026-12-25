@@ -36,6 +36,8 @@ func NewBackgroundMenu(denyOff bool, onPick func(BackgroundPolicy) tea.Cmd, onCl
 	return &BackgroundMenu{denyOff: denyOff, onPick: onPick, onClose: onClose}
 }
 
+func (b *BackgroundMenu) SetMaxH(h int) { b.maxH = h }
+
 func (b *BackgroundMenu) available(i int) bool {
 	return !b.denyOff || backgroundMenuItems[i].policy != BackgroundDeny
 }

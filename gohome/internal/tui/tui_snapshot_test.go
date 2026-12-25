@@ -95,6 +95,9 @@ func completedChild(m *tui.Model, task, text string) *tui.Model {
 
 const previewEditInput = `{"path":"testdata/preview_edit.txt","old_string":"\tif p.Parse() != nil {","new_string":"\tif _, err := p.Parse(); err != nil {"}`
 
+var subagentArgsReq = guard.ApprovalRequest{SessionID: "main", Tool: "subagent",
+	Input: []byte(`{"task":"Check the release notes","system_prompt":"You are a release checker.\nRead every file in docs/ and report what is out of date.","resume_id":"main-sub-2","depth":3}`)}
+
 func TestSnapshots(t *testing.T) {
 	snap := func(name string, build func(t *testing.T) *tui.Model) {
 		t.Run(name, func(t *testing.T) {
@@ -163,6 +166,8 @@ func TestSnapshots(t *testing.T) {
 		{"write_approval_new_file", guard.ApprovalRequest{
 			SessionID: "main", Tool: "write",
 			Input: []byte(`{"path":"/nowhere/errors.go","content":"package parser\n\nimport \"fmt\"\n\ntype E struct {\n\tLine int\n}\n\nfunc (e E) Error() string {\n\treturn fmt.Sprint(e.Line)\n}\n"}`)}, nil},
+		{"subagent_approval_args", subagentArgsReq, nil},
+		{"subagent_approval_args_all", subagentArgsReq, []any{tuitest.Text("v")}},
 		{"web_fetch_approval_prompt", guard.ApprovalRequest{
 			SessionID: "main", Tool: "web_fetch", Input: []byte(`{"url":"https://example.com/docs"}`),
 			SuggestedPattern: "example.com"}, nil},
@@ -500,6 +505,25 @@ func TestSnapshots(t *testing.T) {
 		return m
 	})
 
+	snap("tool_output_preview_long_line", func(t *testing.T) *tui.Model {
+		m := newSized()
+		m.AddTimelineEntry("main", tui.TimelineEntry{
+			Kind:       tui.KindTool,
+			ToolName:   "shell",
+			Text:       `{"command":"cat app.min.js"}`,
+			ToolResult: "one\ntwo\n" + strings.Repeat("function(){return 1};", 200) + "\nexit status 1",
+			Status:     "error",
+		})
+		m.AddTimelineEntry("main", tui.TimelineEntry{
+			Kind:       tui.KindTool,
+			ToolName:   "web_fetch",
+			Text:       `{"url":"https://example.com"}`,
+			ToolResult: "web_fetch: could not read the page: the server closed the connection before the reply was complete, after 3 attempts",
+			Status:     "error",
+		})
+		return m
+	})
+
 	snap("read_tool_image", func(t *testing.T) *tui.Model {
 		m := newSized()
 		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "what does docs/shot.png show?"})
@@ -815,7 +839,7 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 		}
 		if st == "skipped" {
 			main(agent.Event{Kind: agent.EventToolResult, ToolCallID: id,
-				Result: &agent.ToolResult{ToolUseID: id, Content: "not run: the user sent a new message"}})
+				Result: &agent.ToolResult{ToolUseID: id, Content: "not run: the user sent a new message", IsError: true, Skip: common.SkipSteered}})
 			continue
 		}
 		childID := fmt.Sprintf("main-sub-%d", i+1)

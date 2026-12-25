@@ -4,6 +4,8 @@ package common
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 )
 
 type Role string
@@ -25,6 +27,15 @@ const (
 	BlockRedactedThinking BlockKind = "redacted_thinking"
 )
 
+type SkipKind string
+
+const (
+	SkipSteered     SkipKind = "steered"
+	SkipCancelled   SkipKind = "cancelled"
+	SkipDenied      SkipKind = "denied"
+	SkipAfterDenied SkipKind = "after_denied"
+)
+
 type Block struct {
 	Kind         BlockKind  `json:"kind"`
 	Text         string     `json:"text,omitempty"`
@@ -36,6 +47,7 @@ type Block struct {
 	ResultText   string     `json:"resultText,omitempty"`
 	IsError      bool       `json:"isError,omitempty"`
 	Images       []ImageRef `json:"images,omitempty"`
+	Skip         SkipKind   `json:"skip,omitempty"`
 	InvalidInput bool       `json:"invalidInput,omitempty"`
 }
 
@@ -45,11 +57,38 @@ type Message struct {
 	StopReason string  `json:"stopReason,omitempty"`
 }
 
-func TokenLimitNotice(stopReason string) string {
-	if stopReason == "max_tokens" || stopReason == "length" {
-		return "Response cut off: the model reached its output token limit (" + stopReason + ")."
+const (
+	EmptyReplyText   = "[Empty reply]"
+	EmptyMessageText = "[Empty message]"
+)
+
+func IsBlank(text string) bool { return strings.TrimSpace(text) == "" }
+
+func CutOff(stopReason string) (why string, cut bool) {
+	switch stopReason {
+	case "max_tokens", "length":
+		why = "the model reached its output token limit"
+	case "model_context_window_exceeded":
+		why = "the context window of the model is full"
+	case "content_filter":
+		why = "a content filter of the server stopped the reply"
+	case "refusal":
+		why = "the model refused to answer, or to finish the reply"
+	default:
+		return "", false
 	}
-	return ""
+	return why + " (" + stopReason + ")", true
+}
+
+func StopNotice(stopReason string) string {
+	switch stopReason {
+	case "", "end_turn", "stop", "stop_sequence", "eos_token", "tool_use", "tool_calls":
+		return ""
+	}
+	if why, cut := CutOff(stopReason); cut {
+		return "Response cut off: " + why + "."
+	}
+	return fmt.Sprintf("The model stopped for a reason that gohome does not know: %q. The reply may be incomplete.", stopReason)
 }
 
 type EventKind string

@@ -16,7 +16,7 @@ func TestFillBackground_PadsToWidth(t *testing.T) {
 }
 
 func TestFillBackground_ReappliesAfterReset(t *testing.T) {
-	seq, _, _ := strings.Cut(testBand.Render("x"), "x")
+	seq := openSeq(testBand)
 	got := fillBackground("a\x1b[0mb", 6, testBand)
 	if !strings.Contains(got, "\x1b[0m"+seq+"b") {
 		t.Errorf("background not re-applied after reset: %q", got)

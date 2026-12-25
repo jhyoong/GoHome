@@ -41,6 +41,7 @@ type TimelineEntry struct {
 	ToolName    string
 	ToolUseID   string
 	ToolResult  string
+	Skip        common.SkipKind
 	hasResult   bool
 	Expanded    bool
 	Status      string
@@ -65,6 +66,7 @@ type TimelineEntry struct {
 	cachedResult     string
 	cachedDiffStatus string
 	cachedSubagent   subagentInfo
+	cachedTheme      int
 }
 
 func (e *TimelineEntry) cacheValid(width int) bool {
@@ -74,7 +76,8 @@ func (e *TimelineEntry) cacheValid(width int) bool {
 		e.cachedText == e.Text &&
 		e.cachedResult == e.ToolResult &&
 		e.cachedDiffStatus == e.Status &&
-		e.cachedSubagent == e.subagentOrZero()
+		e.cachedSubagent == e.subagentOrZero() &&
+		e.cachedTheme == themeVersion
 }
 
 func (e *TimelineEntry) keepCache(old *TimelineEntry) {
@@ -88,6 +91,7 @@ func (e *TimelineEntry) keepCache(old *TimelineEntry) {
 	e.cachedText, e.cachedResult = e.Text, e.ToolResult
 	e.cachedDiffStatus = old.cachedDiffStatus
 	e.cachedSubagent = old.cachedSubagent
+	e.cachedTheme = old.cachedTheme
 }
 
 func (e *TimelineEntry) subagentOrZero() subagentInfo {
@@ -144,9 +148,8 @@ type Model struct {
 	winW         int
 	winH         int
 
-	fileSearch    *FileSearchPopup
-	fileSearching bool
-	activeModal   Interactive
+	fileSearch  *FileSearchPopup
+	activeModal Interactive
 
 	homeDir string
 	cwd     string
@@ -470,6 +473,12 @@ func isDelta(kind agent.EventKind) bool {
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	before := m.editor.Value()
+	_, cmd := m.update(msg)
+	return m, tea.Batch(cmd, m.updateFileSearch(before))
+}
+
+func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.detached {
 		return m, nil
 	}
@@ -487,9 +496,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.winW = msg.Width
 		m.winH = msg.Height
 		m.editor.SetTermHeight(msg.Height)
-		if e, ok := m.activeModal.(*SettingsEditor); ok {
-			e.SetMaxH(m.approvalMaxHeight())
-		}
 
 	case spinnerTickMsg:
 		m.spinnerTicking = false
@@ -556,15 +562,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmd, m.startParkedRun())
 
 	case fileSearchDebounceMsg:
-		if m.fileSearching && msg.query == m.fileSearch.query {
-			return m, searchFilesCmd(msg.query)
-		}
-		return m, nil
+		return m, m.fileSearch.search(msg.query)
 
 	case FileSearchResultMsg:
-		if m.fileSearching {
-			m.fileSearch.SetResults(msg.Query, msg.Results)
-		}
+		m.fileSearch.SetResults(msg.Query, msg.Results)
 
 	case renderThrottleMsg:
 		m.throttleArmed = false
@@ -719,10 +720,11 @@ func (m *Model) render() string {
 		below = append(below, strings.Join(pendingLines, "\n"))
 	}
 	if m.statusMsg != "" {
-		below = append(below, strings.Join(WrapText(m.statusMsg, m.winW), "\n"))
+		below = append(below, strings.Join(WrapText(showLine(m.statusMsg), m.winW), "\n"))
 	}
 	free := m.winH - countLines(sections) - statusHeight - 1
-	if m.promptOpen() && free-countLines(below) < minPromptHeight {
+	_, dialog := m.activeModal.(heightLimited)
+	if (dialog || m.promptOpen()) && free-countLines(below) < minPromptHeight {
 		below = nil
 	}
 	below = append(below, m.renderInputRegion(max(free-countLines(below), 1)))
@@ -743,12 +745,7 @@ func (m *Model) render() string {
 
 const minPromptHeight = 12
 
-func (m *Model) approvalMaxHeight() int {
-	if m.winH <= 0 {
-		return 0
-	}
-	return m.overlayHeight()
-}
+type heightLimited interface{ SetMaxH(h int) }
 
 func (m *Model) renderInputRegion(promptHeight int) string {
 	if m.viewer != nil {
@@ -765,8 +762,8 @@ func (m *Model) renderInputRegion(promptHeight int) string {
 		return m.activeQuestion.render(m.winW, promptHeight,
 			m.promptSource(m.activeQuestion.req.SessionID), m.promptStatus())
 	}
-	if bm, ok := m.activeModal.(*BackgroundMenu); ok {
-		bm.maxH = promptHeight
+	if d, ok := m.activeModal.(heightLimited); ok {
+		d.SetMaxH(promptHeight)
 	}
 	if m.activeModal != nil {
 		return strings.Join(m.activeModal.Render(m.winW), "\n")

@@ -189,10 +189,19 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 	if client == nil {
 		return ErrNoClient
 	}
+	wait := func() {
+		a.compactWait = compactWait{sessionID: sess.ID, minLen: len(sess.History) + len(sess.History[splitIdx:])}
+	}
+	failed := func(err error) error {
+		if ctx.Err() == nil && !common.RetryableStreamError(err) {
+			wait()
+		}
+		return err
+	}
 	a.emit(sess.ID, Event{Kind: EventCompacting})
 	events, err := client.Stream(ctx, req)
 	if err != nil {
-		return err
+		return failed(err)
 	}
 
 	var sb strings.Builder
@@ -206,7 +215,7 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 			turnDone = true
 			stopReason = ev.StopReason
 		case common.EventError:
-			return ev.Err
+			return failed(ev.Err)
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -218,17 +227,18 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 	summary := sb.String()
 
 	reject := ""
+	why, cutOff := common.CutOff(stopReason)
 	switch {
-	case stopReason == "max_tokens" || stopReason == "length":
-		reject = "the summary was cut off at the output token limit (" + stopReason + ")"
-	case summary == "":
+	case cutOff:
+		reject = "the summary was cut off: " + why
+	case common.IsBlank(summary):
 		reject = "the summary was empty"
 	case len(summary) >= beforeChars:
 		reject = "the summary was not shorter than the messages it replaces"
 	}
 	if reject != "" {
 		slog.Warn("compact: summary rejected, keeping full history", "reason", reject)
-		a.compactWait = compactWait{sessionID: sess.ID, minLen: len(sess.History) + len(sess.History[splitIdx:])}
+		wait()
 		a.notice(sess.ID, "Compaction skipped: "+reject+". Keeping the full history.")
 		return nil
 	}
@@ -266,6 +276,9 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 		CompactBefore: beforeTokens,
 		CompactAfter:  afterTokens,
 	})
+	if notice := common.StopNotice(stopReason); notice != "" {
+		a.notice(sess.ID, "Compaction: "+notice)
+	}
 
 	return nil
 }

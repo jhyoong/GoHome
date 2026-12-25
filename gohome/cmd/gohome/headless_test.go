@@ -404,3 +404,66 @@ func TestHeadlessRefusalsExitCode(t *testing.T) {
 		})
 	}
 }
+
+func TestRunHeadlessCleansTerminalText(t *testing.T) {
+	const evil = "\x1b]0;title\x07\u009b2J\u202e\r"
+	run := func(client common.Client) (stdout, stderr string) {
+		var o, e bytes.Buffer
+		runHeadless(headlessRun{
+			prompt: "hi", policy: headless.PolicyDeny,
+			app:    headlessApp(t, t.TempDir(), client),
+			stdout: &o, stderr: &e,
+		})
+		return o.String(), e.String()
+	}
+
+	_, stderr := run(&llmtest.Client{Err: errors.New("bad " + evil + "\nline 2")})
+	if want := "gohome: agent error: bad \\x1b]0;title\\a\\u009b2J\\u202e\\r\nline 2\n"; stderr != want {
+		t.Errorf("error = %q, want %q", stderr, want)
+	}
+
+	stdout, _ := run(&llmtest.Client{Events: []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "reply " + evil}, turnEnd("end_turn"),
+	}})
+	if stdout != "reply "+evil+"\n" {
+		t.Errorf("stdout = %q, want the reply unchanged", stdout)
+	}
+}
+
+func TestMainEscapesStartErrors(t *testing.T) {
+	if args := os.Getenv("GOHOME_TEST_MAIN_ARGS"); args != "" {
+		os.Args = append([]string{"gohome"}, strings.Split(args, "\n")...)
+		main()
+		return
+	}
+	const badKeyEnv = `{"defaultModel":"m","modelConfig":{"m":{"wire":"openai","baseURL":"http://127.0.0.1:1","modelName":"m","contextWindow":1000,"apiKeyEnv":"KEY\u001b[2J\u202e"}}}`
+	for _, c := range []struct {
+		name, args, want string
+		code             int
+	}{
+		{"apiKeyEnv of the project", "--prompt\nhi", `not set: "KEY\x1b[2J\u202e" (named by apiKeyEnv)`, exitError},
+		{"unknown flag", "--bad\x1b[2J", `-bad\x1b[2J`, exitUsage},
+		{"folder", "--cwd\nno\x1b[2J", `no\x1b[2J`, exitUsage},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			userHome, cwd := t.TempDir(), t.TempDir()
+			writeGlobalSettings(t, userHome, testSettings)
+			writeGlobalSettings(t, cwd, badKeyEnv)
+
+			cmd := exec.Command(os.Args[0], "-test.run=^TestMainEscapesStartErrors$")
+			cmd.Dir = cwd
+			cmd.Env = []string{"GOHOME_TEST_MAIN_ARGS=" + c.args, "HOME=" + userHome, "USERPROFILE=" + userHome}
+			var stderr bytes.Buffer
+			cmd.Stderr = &stderr
+			err := cmd.Run()
+			var ee *exec.ExitError
+			if !errors.As(err, &ee) || ee.ExitCode() != c.code {
+				t.Errorf("err = %v, want exit code %d", err, c.code)
+			}
+			out := stderr.String()
+			if !strings.Contains(out, c.want) || strings.ContainsAny(out, "\x1b\u202e") {
+				t.Errorf("stderr = %q, want it to contain %q and no control characters", out, c.want)
+			}
+		})
+	}
+}

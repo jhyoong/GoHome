@@ -29,7 +29,6 @@ func (m *Model) openSettingsEditor(tab int) error {
 	if tab != e.tab {
 		e.switchTab()
 	}
-	e.SetMaxH(m.approvalMaxHeight())
 	m.activeModal = e
 	return nil
 }
@@ -49,7 +48,6 @@ func (m *Model) openConfigWizard(files ConfigFiles) {
 func (m *Model) configEdited(msg ConfigEditMsg) {
 	if msg.Err != nil {
 		m.statusMsg = "editor: " + msg.Err.Error()
-		return
 	}
 	m.reloadSettings("", false, true)
 	if m.slashCB.OpenConfig == nil {
@@ -77,11 +75,7 @@ func (m *Model) reloadSettings(writeErr string, skippedProject, handEdit bool) {
 		}
 		return
 	}
-	def := m.settings.DefaultModel
 	m.SetSettings(r.Settings)
-	if _, ok := r.Settings.ModelConfig[def]; ok {
-		m.settings.DefaultModel = def
-	}
 	m.SetTheme(r.Settings.Theme)
 	if r.Model != nil {
 		m.SetActiveModel(r.Model.ConfigName, r.Model.ModelName, r.Model.ContextWindow)

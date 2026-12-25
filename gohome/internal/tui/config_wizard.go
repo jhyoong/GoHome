@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode/utf8"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -89,13 +89,16 @@ type ConfigWizard struct {
 	themeInlineCode string
 
 	selectList *SelectListComponent
-	textBuf    string
+	input      lineInput
 	textApply  func(string) error
 	fromList   bool
 	prompt     string
 	errMsg     string
+	maxH       int
 	dropped    []string
 }
+
+func (w *ConfigWizard) SetMaxH(h int) { w.maxH = h }
 
 func (w *ConfigWizard) Dropped() []string { return w.dropped }
 
@@ -159,7 +162,7 @@ func (w *ConfigWizard) selectStep(prompt string, items []SelectItem, apply func(
 	w.prompt = prompt
 	display, keep, hasKeep := w.keepFor(w.step)
 	if hasKeep {
-		items = append([]SelectItem{{Value: wizardKeep, Label: "Keep current: " + display}}, items...)
+		items = append([]SelectItem{{Value: wizardKeep, Label: "Keep current: " + showLine(display)}}, items...)
 	}
 	w.selectList = newWizardSelectList(items, func(item SelectItem) {
 		if item.Value == wizardKeep {
@@ -182,7 +185,7 @@ func (w *ConfigWizard) selectStep(prompt string, items []SelectItem, apply func(
 
 func (w *ConfigWizard) openInput(prompt string, apply func(string) error, fromList bool) {
 	w.selectList = nil
-	w.textBuf = ""
+	w.input = lineInput{secret: w.step == wizardStepKeyValue && w.keySource != "env"}
 	w.errMsg = ""
 	w.prompt = prompt
 	w.textApply = apply
@@ -251,7 +254,7 @@ func (w *ConfigWizard) textOnly(prompt string, set func(string) error) {
 
 func (w *ConfigWizard) buildStep() {
 	w.selectList = nil
-	w.textBuf = ""
+	w.input = lineInput{}
 	w.textApply = nil
 	w.fromList = false
 	w.errMsg = ""
@@ -264,7 +267,16 @@ func (w *ConfigWizard) buildStep() {
 		}, func(v string) error { w.wire = v; return nil }, "", nil)
 
 	case wizardStepBaseURL:
-		w.textOnly("Enter base URL (e.g. https://api.anthropic.com):", func(v string) error { w.baseURL = v; return nil })
+		w.textOnly("Enter base URL (e.g. https://api.anthropic.com):", func(v string) error {
+			if err := config.ValidateBaseURL(v); err != nil {
+				return err
+			}
+			if strings.ContainsFunc(v, unicode.IsSpace) {
+				return fmt.Errorf("a URL cannot contain white space")
+			}
+			w.baseURL = v
+			return nil
+		})
 
 	case wizardStepKeySource:
 		w.selectStep("How is your API key provided?", []SelectItem{
@@ -377,7 +389,7 @@ func (w *ConfigWizard) buildStep() {
 
 	case wizardStepWebSearchURL:
 		w.textOnly("Enter the SearXNG base URL (e.g. http://localhost:8080):", func(v string) error {
-			if err := (config.WebSearchConfig{Backend: "searxng", BaseURL: v}).Validate(); err != nil {
+			if err := config.ValidateBaseURL(v); err != nil {
 				return err
 			}
 			w.webSearchURL = v
@@ -483,7 +495,7 @@ func onOff(b bool) string {
 
 func (w *ConfigWizard) summaryText() string {
 	var sb strings.Builder
-	line := func(label, value string) { fmt.Fprintf(&sb, "  %-13s %s\n", label+":", value) }
+	line := func(label, value string) { fmt.Fprintf(&sb, "  %-13s %s\n", label+":", showLine(value)) }
 	sb.WriteString("Setup summary:\n")
 	line("Config name", w.configName)
 	line("Wire format", w.wire)
@@ -533,7 +545,7 @@ func (w *ConfigWizard) summaryText() string {
 
 func maskKey(k string) string {
 	r := []rune(k)
-	if len(r) <= 4 {
+	if len(r) < 12 {
 		return "****"
 	}
 	return "****" + string(r[len(r)-4:])
@@ -567,34 +579,73 @@ func (w *ConfigWizard) scaffoldDenylist() error {
 	if obj["shell"], err = config.MarshalNoEscape(shell); err != nil {
 		return err
 	}
-	return config.WriteObject(path, obj)
+	_, err = config.WriteObject(path, obj)
+	return err
 }
 
 func (w *ConfigWizard) Render(width int) []string {
-	var lines []string
+	var title, banner, errs []string
 	if confirm, i := w.stepIndex(wizardStepConfirm), w.stepIndex(w.step); i >= 0 && i <= confirm {
 		t := stepTitles[w.step]
-		lines = append(lines, WrapText(fmt.Sprintf("Setup Wizard (step %d/%d) · %s: %s", i+1, confirm+1, t[0], t[1]), width)...)
+		title = WrapText(fmt.Sprintf("Setup Wizard (step %d/%d) · %s: %s", i+1, confirm+1, t[0], t[1]), width)
 	} else {
-		lines = append(lines, WrapText("Setup Wizard · "+stepTitles[w.step][0], width)...)
+		title = WrapText("Setup Wizard · "+stepTitles[w.step][0], width)
 	}
 	if r := w.opts.Repair; r != nil {
-		lines = append(lines, WrapText(fmt.Sprintf("Settings could not be loaded: %v", r.LoadErr), width)...)
-		lines = append(lines, WrapText("Backup saved to "+r.BackupPath+". Valid settings will be kept.", width)...)
+		banner = append(WrapText(fmt.Sprintf("Settings could not be loaded: %v", r.LoadErr), width),
+			WrapText("Backup saved to "+r.BackupPath+". Valid settings will be kept.", width)...)
 	}
-	lines = append(lines, "")
-	lines = append(lines, WrapText(w.prompt, width)...)
+	gap := []string{""}
+	prompt := WrapText(w.prompt, width)
+	if w.step == wizardStepConfirm {
+		prompt = strings.Split(w.prompt, "\n")
+		for i, l := range prompt {
+			prompt[i] = ellipsize(l, width)
+		}
+	}
 	if w.errMsg != "" {
-		lines = append(lines, WrapText(w.errMsg, width)...)
+		errs = WrapText(w.errMsg, width)
+	}
+	choices, minChoices := []string{"> " + w.input.view(width-2), "Enter to continue, Esc to go back"}, 1
+	if w.selectList != nil {
+		choices = w.selectList.Render(width)
+		minChoices = min(len(choices), minWizardList)
+	}
+	if w.maxH <= 0 {
+		return slices.Concat(title, banner, gap, prompt, errs, choices)
 	}
 
-	if w.selectList != nil {
-		lines = append(lines, w.selectList.Render(width)...)
-	} else {
-		lines = append(lines, "> "+w.textBuf+"\x1b[7m \x1b[0m")
-		lines = append(lines, "Enter to continue, Esc to go back")
+	over := len(title) + len(banner) + len(gap) + len(prompt) + len(errs) + len(choices) - w.maxH
+	shrink := func(lines *[]string, keep int, cut func([]string, int, int) []string) {
+		over -= shrinkPart(lines, keep, over, width, cut)
 	}
-	return lines
+	if w.step == wizardStepConfirm {
+		minChoices = len(w.selectList.filtered)
+		shrink(&prompt, 1, cutSummary)
+	}
+	shrink(&banner, 1, cutLines)
+	shrink(&gap, 0, cutLines)
+	fit := cutLines
+	if w.selectList != nil {
+		fit = func(_ []string, room, width int) []string { return w.selectList.renderIn(width, room) }
+	}
+	shrink(&choices, minChoices, fit)
+	shrink(&prompt, 1, cutLines)
+	shrink(&title, 0, cutLines)
+	shrink(&banner, 0, cutLines)
+	shrink(&prompt, 0, cutLines)
+	shrink(&errs, 1, cutLines)
+	shrink(&choices, 1, fit)
+	return slices.Concat(title, banner, gap, prompt, errs, choices)
+}
+
+const minWizardList = 4
+
+func cutSummary(lines []string, room, width int) []string {
+	if room < 2 {
+		return cutLines(lines, room, width)
+	}
+	return append(slices.Clone(lines[:room-1]), fmt.Sprintf("  … %d more lines", len(lines)-room+1))
 }
 
 func (w *ConfigWizard) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
@@ -604,7 +655,7 @@ func (w *ConfigWizard) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 
 	switch msg.String() {
 	case "enter":
-		val := strings.TrimSpace(w.textBuf)
+		val := strings.TrimSpace(w.input.buf)
 		if val == "" || w.textApply == nil {
 			return nil
 		}
@@ -620,12 +671,9 @@ func (w *ConfigWizard) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		w.back()
 	case "backspace":
-		if len(w.textBuf) > 0 {
-			_, size := utf8.DecodeLastRuneInString(w.textBuf)
-			w.textBuf = w.textBuf[:len(w.textBuf)-size]
-		}
+		w.input.backspace()
 	default:
-		w.addText(typedText(msg))
+		w.input.add(typedText(msg))
 	}
 	return nil
 }
@@ -635,11 +683,7 @@ func (w *ConfigWizard) HandlePaste(text string) {
 		w.selectList.HandlePaste(text)
 		return
 	}
-	w.addText(text)
-}
-
-func (w *ConfigWizard) addText(s string) {
-	w.textBuf += strings.ReplaceAll(s, "\x00", "")
+	w.input.add(text)
 }
 
 func newWizardSelectList(items []SelectItem, onSelect func(SelectItem)) *SelectListComponent {

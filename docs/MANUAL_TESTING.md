@@ -118,7 +118,7 @@ Set-Clipboard ("echo a" + [char]27 + "b tail")
 | W1 | Copy three lines from an editor (or use the CRLF command above) and paste into the gohome input. | One editor value with three lines. No submit. Closes 32. | |
 | W2 | Type a word, press Shift+Enter, type another word. | A new line in the editor. No submit. | |
 | W3 | Type with AltGr, for example AltGr+Q for `@` on a German layout. | The character appears in the editor. | |
-| W4 | Paste the ESC text from the PowerShell command. | The editor drops only the ESC and keeps the next character: `echo ab tail`. No raw escape reaches the terminal and the screen is not corrupted. | |
+| W4 | Paste the ESC text from the PowerShell command. | The editor shows the ESC as text: `echo a\x1bb tail`. No raw escape reaches the terminal and the screen is not corrupted. | |
 | W5 | Type a few words, then press Ctrl+Backspace. | Help does not open. Checked by the user on 2026-12-11 in Windows PowerShell: Ctrl+Backspace and Backspace do not open help. No change needed. | Done 2026-12-11 |
 | W6 | Paste the four test strings. Do G1 to G5 below. | Same as G1 to G5. | |
 | W7 | Ask gohome to `edit` or `write` a file that another program holds open (for example open in an editor, or being scanned). | The change succeeds. The write retries the rename for up to about 500 ms, then writes the file in place. | |
@@ -167,6 +167,7 @@ Paste the four test strings into an empty editor.
 | P4 | At the approval prompt, press `4` (Deny and tell it what to do instead), then paste. | The text goes into the steer field only. |
 | P5 | Open `/resume`, paste part of a session name. Repeat with `/model` and `/config`. | The paste goes into the filter and the list is filtered. |
 | P6 | Paste `@gohome` into the editor (if the project has a `gohome` folder). | File search opens with results. |
+| P7 | Install `fd`. In a project with a `.gitignore`, type `@` and a folder with a part of a file name, such as `@internal/tui/ch`. Then type `@` and the name of a folder above the project. | The first query lists the files along that path, without hidden and ignored files. The second one lists only files of the project with that name in their path, or none. |
 
 ## 5. Keys and timeline (any terminal)
 

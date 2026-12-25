@@ -5,7 +5,6 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -13,9 +12,11 @@ import (
 )
 
 type fieldEdit struct {
-	field config.Field
-	buf   string
-	err   string
+	lineInput
+	field  config.Field
+	err    string
+	start  string
+	opened string
 }
 
 func (ed *fieldEdit) typed() bool {
@@ -24,6 +25,15 @@ func (ed *fieldEdit) typed() bool {
 		return true
 	}
 	return false
+}
+
+func (ed *fieldEdit) changed() bool { return ed.buf != ed.start }
+
+func (ed *fieldEdit) text() string {
+	if ed.changed() {
+		return ed.buf
+	}
+	return ed.opened
 }
 
 func (ed *fieldEdit) cycles() bool {
@@ -44,10 +54,13 @@ func (e *SettingsEditor) handleEdit(msg tea.KeyPressMsg) {
 	case "esc":
 		e.edit = nil
 	case "enter":
-		v, err := e.checkInput(ed.field, ed.buf)
+		v, err := e.checkInput(ed.field, ed.text())
 		if err != nil {
 			ed.err = err.Error()
 			return
+		}
+		if !ed.changed() && ed.start != ed.opened {
+			v, _ = e.effective(ed.field)
 		}
 		config.SetValue(e.objs[e.tab], ed.field.Path, v)
 		e.edit = nil
@@ -59,8 +72,7 @@ func (e *SettingsEditor) handleEdit(msg tea.KeyPressMsg) {
 		}
 	case "backspace":
 		if ed.typed() && ed.buf != "" {
-			_, size := utf8.DecodeLastRuneInString(ed.buf)
-			ed.buf = ed.buf[:len(ed.buf)-size]
+			ed.backspace()
 			e.recheck()
 		}
 	default:
@@ -72,13 +84,13 @@ func (e *SettingsEditor) addEditText(s string) {
 	if e.edit == nil || !e.edit.typed() || s == "" {
 		return
 	}
-	e.edit.buf += strings.ReplaceAll(s, "\x00", "")
+	e.edit.add(s)
 	e.recheck()
 }
 
 func (e *SettingsEditor) recheck() {
 	e.edit.err = ""
-	if _, err := e.checkInput(e.edit.field, e.edit.buf); err != nil {
+	if _, err := e.checkInput(e.edit.field, e.edit.text()); err != nil {
 		e.edit.err = err.Error()
 	}
 }
@@ -104,7 +116,12 @@ func (e *SettingsEditor) startEdit() {
 		config.SetValue(e.objs[e.tab], f.Path, v)
 		return
 	}
-	e.edit = &fieldEdit{field: f, buf: e.startText(f)}
+	text := e.startText(f)
+	e.edit = &fieldEdit{field: f, opened: text, start: text, lineInput: lineInput{secret: f.Kind == config.FieldSecret}}
+	if e.edit.typed() {
+		e.edit.start = showLine(text)
+	}
+	e.edit.buf = e.edit.start
 	if e.edit.buf != "" {
 		e.recheck()
 	}

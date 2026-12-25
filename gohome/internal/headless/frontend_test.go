@@ -229,8 +229,8 @@ func TestJSONL_ImageWithBlankText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Text != "" || len(got.Images) != 1 {
-		t.Errorf("got %+v, want no text and one image", got)
+	if len(got.Images) != 1 {
+		t.Errorf("got %+v, want one image", got)
 	}
 }
 
@@ -290,5 +290,23 @@ func TestEmit_SetsSessionID(t *testing.T) {
 	fe.Emit("s1", agent.Event{Kind: agent.EventNotice, Notice: "hi"})
 	if !strings.Contains(buf.String(), `"sessionID":"s1"`) {
 		t.Errorf("output %q has no session ID s1", buf.String())
+	}
+}
+
+func TestJSONL_EmptyMessageSkipped(t *testing.T) {
+	for _, line := range []string{
+		`{"type":"user_message"}`,
+		`{"type":"user_message","content":" \n"}`,
+		`{"type":"user_message","contents":"hi"}`,
+	} {
+		var out bytes.Buffer
+		fe := NewInteractiveFrontend(strings.NewReader(line+"\n"+`{"type":"user_message","content":"next"}`+"\n"), &out, Options{})
+		got, err := fe.AwaitUserInput(context.Background())
+		if err != nil || got.Text != "next" {
+			t.Errorf("%s: got %+v, %v; want the next message", line, got, err)
+		}
+		if want := `"message":"user_message skipped: the message is empty"`; !strings.Contains(out.String(), want) {
+			t.Errorf("%s: output = %q, want %s", line, out.String(), want)
+		}
 	}
 }

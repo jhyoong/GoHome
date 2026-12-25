@@ -62,7 +62,8 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 					})
 				}
 			}
-			if notice := common.TokenLimitNotice(msg.StopReason); notice != "" {
+			notice := common.StopNotice(msg.StopReason)
+			if notice != "" && msg.StopReason != "cancelled" && msg.StopReason != "error" {
 				entries = append(entries, TimelineEntry{Kind: KindNotice, Text: notice})
 			}
 
@@ -74,6 +75,7 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 				result := capToolOutput(sanitizeText(b.ResultText))
 				if e := pendingToolEntry(entries, b.ToolUseID); e != nil {
 					e.ToolResult = result
+					e.Skip = b.Skip
 					e.hasResult = true
 					e.Status = toolStatus(b.IsError)
 					continue
@@ -82,6 +84,7 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 					Kind:       KindTool,
 					ToolUseID:  b.ToolUseID,
 					ToolResult: result,
+					Skip:       b.Skip,
 					hasResult:  true,
 					Status:     toolStatus(b.IsError),
 				})

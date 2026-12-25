@@ -25,13 +25,13 @@ func NewModelSelector(configs map[string]config.ModelConfig, current string) *Mo
 	items := make([]SelectItem, len(names))
 	for i, name := range names {
 		ep := configs[name]
-		desc := ep.ModelName
+		desc := showLine(ep.ModelName)
 		if name == current {
 			desc += " (current)"
 		}
 		items[i] = SelectItem{
 			Value:       name,
-			Label:       name,
+			Label:       showLine(name),
 			Description: desc,
 		}
 	}

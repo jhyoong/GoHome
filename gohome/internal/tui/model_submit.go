@@ -2,6 +2,7 @@ package tui
 
 import (
 	"strings"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
@@ -16,7 +17,7 @@ func (m *Model) handleEnter(msg tea.KeyPressMsg) tea.Cmd {
 	if m.confirmFileSearch() {
 		return nil
 	}
-	text := strings.TrimSpace(m.editor.Value())
+	text := trimBlankLines(m.editor.Value())
 	var cmd tea.Cmd
 	switch {
 	case text == "":
@@ -31,6 +32,12 @@ func (m *Model) handleEnter(msg tea.KeyPressMsg) tea.Cmd {
 		m.editor.AddHistory(text)
 	}
 	return cmd
+}
+
+func trimBlankLines(s string) string {
+	s = strings.TrimRightFunc(s, unicode.IsSpace)
+	indent := len(s) - len(strings.TrimLeftFunc(s, unicode.IsSpace))
+	return s[strings.LastIndex(s[:indent], "\n")+1:]
 }
 
 func (m *Model) activateSelectedEntry() {

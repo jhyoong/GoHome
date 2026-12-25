@@ -11,6 +11,7 @@ type Result struct {
 	Content string
 	IsError bool
 	Images  []common.ImageRef
+	Skip    common.SkipKind
 }
 
 type Tool interface {

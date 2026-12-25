@@ -45,6 +45,7 @@ func selectRow(line string, width int) string {
 func (m *Model) SetTheme(cfg config.ThemeConfig) {
 	var warns []string
 	tlTheme, warns = style.DefaultTimeline().WithColors(cfg.Selection, cfg.InlineCodeHighlights)
+	themeVersion++
 	for _, w := range warns {
 		m.AddTimelineEntry(m.focused, TimelineEntry{Kind: KindNotice, Text: w})
 	}

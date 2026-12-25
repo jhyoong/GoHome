@@ -23,8 +23,8 @@ func TestEditorRenderSanitizesText(t *testing.T) {
 	e := NewEditor(80, 40)
 	e.InsertText(rawInput)
 	assertNoRawInput(t, strings.Join(e.Render(80), "\n"))
-	if e.Value() != rawInput {
-		t.Errorf("Value = %q, want the raw text %q", e.Value(), rawInput)
+	if shown := editorText(e); e.Value() != shown {
+		t.Errorf("Value = %q, shown %q", e.Value(), shown)
 	}
 }
 

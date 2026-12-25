@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -163,4 +165,152 @@ func TestEditorWrappedScrolling(t *testing.T) {
 	if !strings.Contains(first, "─") {
 		t.Errorf("first line should be border, got %q", first)
 	}
+}
+
+func recallEditor(t *testing.T) *EditorComponent {
+	t.Helper()
+	e := NewEditor(80, 24)
+	e.AddHistory("older")
+	e.AddHistory("second line\nsecond prompt")
+	e.HistoryPrev()
+	if got := e.Value(); got != "second line\nsecond prompt" {
+		t.Fatalf("setup: recalled %q", got)
+	}
+	return e
+}
+
+func TestEditOfRecalledPromptIsTheDraft(t *testing.T) {
+	left := tea.KeyPressMsg{Code: tea.KeyLeft}
+	home := tea.KeyPressMsg{Code: tea.KeyHome}
+	for _, tt := range []struct {
+		name string
+		keys []tea.KeyPressMsg
+		want string
+	}{
+		{"backspace", []tea.KeyPressMsg{{Code: tea.KeyBackspace}}, "second line\nsecond promp"},
+		{"backspace joins lines", []tea.KeyPressMsg{home, {Code: tea.KeyBackspace}}, "second linesecond prompt"},
+		{"delete", []tea.KeyPressMsg{left, {Code: tea.KeyDelete}}, "second line\nsecond promp"},
+		{"delete joins lines", []tea.KeyPressMsg{home, left, {Code: tea.KeyDelete}}, "second linesecond prompt"},
+		{"ctrl+k", []tea.KeyPressMsg{left, {Code: 'k', Mod: tea.ModCtrl}}, "second line\nsecond promp"},
+		{"ctrl+u", []tea.KeyPressMsg{left, {Code: 'u', Mod: tea.ModCtrl}}, "second line\nt"},
+		{"typing", []tea.KeyPressMsg{{Code: 'x', Text: "x"}}, "second line\nsecond promptx"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			e := recallEditor(t)
+			for _, k := range tt.keys {
+				e.HandleInput(k)
+			}
+			e.HistoryNext()
+			if got := e.Value(); got != tt.want {
+				t.Fatalf("after Next: %q, want %q", got, tt.want)
+			}
+			e.HistoryPrev()
+			if got := e.Value(); got != "second line\nsecond prompt" {
+				t.Errorf("after Prev: %q, want the newest prompt", got)
+			}
+			e.HistoryNext()
+			if got := e.Value(); got != tt.want {
+				t.Errorf("draft = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSetValueWhileBrowsingIsTheDraft(t *testing.T) {
+	e := recallEditor(t)
+	e.SetValue("put back")
+	e.HistoryNext()
+	if got := e.Value(); got != "put back" {
+		t.Errorf("after Next: %q, want the new text", got)
+	}
+}
+
+func TestKeysThatChangeNothingKeepBrowsing(t *testing.T) {
+	for _, keys := range [][]tea.KeyPressMsg{
+		{{Code: tea.KeyLeft}},
+		{{Code: tea.KeyHome}},
+		{{Code: tea.KeyUp}},
+		{{Code: tea.KeyDelete}},
+		{{Code: 'k', Mod: tea.ModCtrl}},
+		{{Code: tea.KeyHome}, {Code: 'u', Mod: tea.ModCtrl}},
+		{{Code: tea.KeyUp}, {Code: tea.KeyHome}, {Code: tea.KeyBackspace}},
+	} {
+		e := recallEditor(t)
+		for _, k := range keys {
+			e.HandleInput(k)
+		}
+		e.HistoryPrev()
+		if got := e.Value(); got != "older" {
+			t.Errorf("%v: Prev = %q, want older", keys, got)
+		}
+	}
+}
+
+func editorRows(e *EditorComponent, width int) []string {
+	lines := e.Render(width)
+	rows := make([]string, 0, len(lines))
+	for _, l := range lines[1 : len(lines)-1] {
+		rows = append(rows, strings.TrimSpace(StripAnsi(l)))
+	}
+	return rows
+}
+
+func numberedLines(n int) string {
+	lines := make([]string, n)
+	for i := range lines {
+		lines[i] = strconv.Itoa(i + 1)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func TestEditorUsesFreeRows(t *testing.T) {
+	t.Run("lines deleted", func(t *testing.T) {
+		e := NewEditor(20, 10)
+		e.SetValue(numberedLines(12))
+		e.Render(20)
+		for e.Value() != numberedLines(6) {
+			e.HandleInput(tea.KeyPressMsg{Code: tea.KeyBackspace})
+			e.Render(20)
+		}
+		if got, want := editorRows(e, 20), []string{"4", "5", "6"}; !slices.Equal(got, want) {
+			t.Errorf("rows = %q, want %q", got, want)
+		}
+	})
+	t.Run("ctrl+u after a paste", func(t *testing.T) {
+		e := NewEditor(20, 10)
+		e.SetValue("1\n2\n")
+		e.InsertText(strings.Repeat("word ", 40))
+		e.Render(20)
+		e.HandleInput(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+		if got, want := editorRows(e, 20), []string{"1", "2", ""}; !slices.Equal(got, want) {
+			t.Errorf("rows = %q, want %q", got, want)
+		}
+	})
+	t.Run("higher window", func(t *testing.T) {
+		e := NewEditor(20, 10)
+		e.SetValue(numberedLines(12))
+		e.Render(20)
+		e.SetTermHeight(20)
+		if got, want := editorRows(e, 20), []string{"7", "8", "9", "10", "11", "12"}; !slices.Equal(got, want) {
+			t.Errorf("rows = %q, want %q", got, want)
+		}
+	})
+	t.Run("wider window", func(t *testing.T) {
+		e := NewEditor(11, 10)
+		e.SetValue("1\n2\naaaaaaaaa bbbbbbbbb ccccccccc")
+		e.Render(11)
+		if got, want := editorRows(e, 80), []string{"1", "2", "aaaaaaaaa bbbbbbbbb ccccccccc"}; !slices.Equal(got, want) {
+			t.Errorf("rows = %q, want %q", got, want)
+		}
+	})
+	t.Run("cursor at the top stays in view", func(t *testing.T) {
+		e := NewEditor(20, 10)
+		e.SetValue(numberedLines(12))
+		for range 11 {
+			e.HandleInput(tea.KeyPressMsg{Code: tea.KeyUp})
+		}
+		if got, want := editorRows(e, 20), []string{"1", "2", "3"}; !slices.Equal(got, want) {
+			t.Errorf("rows = %q, want %q", got, want)
+		}
+	})
 }

@@ -39,15 +39,7 @@ func newSaveFixture(t *testing.T, global, project string) *saveFixture {
 			t.Fatal(err)
 		}
 	}
-	files := ConfigFiles{GlobalPath: f.globalPath, ProjectPath: f.projectPath}
-	var err error
-	if files.Global, err = config.ReadObject(f.globalPath); err != nil {
-		t.Fatal(err)
-	}
-	if files.Project, err = config.ReadObject(f.projectPath); err != nil {
-		t.Fatal(err)
-	}
-	f.e = NewSettingsEditor(files, SettingsEditorOptions{
+	f.e = NewSettingsEditor(f.files(t), SettingsEditorOptions{
 		OnClose: func() { f.closed++ },
 		OnSaved: func() tea.Cmd { f.saved++; return nil },
 		OnExternal: func(path string) tea.Cmd {
@@ -56,6 +48,15 @@ func newSaveFixture(t *testing.T, global, project string) *saveFixture {
 		},
 	})
 	return f
+}
+
+func (f *saveFixture) files(t *testing.T) ConfigFiles {
+	t.Helper()
+	files := ReadConfigFiles(f.globalPath, f.projectPath)
+	if err := errors.Join(files.GlobalErr, files.ProjectErr); err != nil {
+		t.Fatal(err)
+	}
+	return files
 }
 
 var ctrlS = tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}
@@ -358,6 +359,7 @@ func TestSaveProjectFailsAfterGlobal(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.e.paths[tabProject] = filepath.Join(blocker, "settings.json")
+	f.e.errs[tabProject] = errors.New("not a folder")
 	setField(t, f.e, "contextWarnPct", "0.5")
 	f.e.HandleInput(seKey(tea.KeyTab))
 	setField(t, f.e, "shellTimeoutMs", "60000")

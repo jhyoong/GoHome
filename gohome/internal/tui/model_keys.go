@@ -84,7 +84,6 @@ func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
 func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 	if key == "esc" && m.fileSearchOpen() {
-		m.fileSearching = false
 		m.fileSearch.Hide()
 		return m, nil
 	}
@@ -144,7 +143,7 @@ func (m *Model) timelineHasKeys() bool {
 }
 
 func (m *Model) fileSearchOpen() bool {
-	return m.fileSearching && m.fileSearch.visible && !m.editorHidden()
+	return m.fileSearch.visible && !m.editorHidden()
 }
 
 func (m *Model) handleReadOnlyKey(msg tea.KeyPressMsg) {
@@ -216,7 +215,7 @@ func (m *Model) handleEditorKey(msg tea.KeyPressMsg) tea.Cmd {
 	if m.handleTimelineKey(msg) {
 		return nil
 	}
-	return tea.Batch(m.editor.HandleInput(msg), m.updateFileSearch())
+	return m.editor.HandleInput(msg)
 }
 
 func (m *Model) handleTimelineKey(msg tea.KeyPressMsg) bool {
@@ -306,17 +305,20 @@ func (m *Model) scrollBy(delta int) {
 	m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
 }
 
-func (m *Model) updateFileSearch() tea.Cmd {
-	if q, ok := m.extractAtQuery(); ok && q != m.fileSearch.query {
-		m.fileSearching = true
-		m.fileSearch.query = q
-		m.fileSearch.selected = 0
-		m.fileSearch.offset = 0
-		return debounceFileSearch(q)
-	} else if !ok && m.fileSearching {
-		m.fileSearching = false
-		m.fileSearch.Hide()
+func (m *Model) updateFileSearch(before string) tea.Cmd {
+	text := m.editor.Value()
+	if text == before {
+		return nil
 	}
+	q, ok := atQuery(text)
+	recalled := m.editor.history.Browsing()
+	if ok && !recalled && q == m.fileSearch.query {
+		return nil
+	}
+	if old, _ := atQuery(before); ok && m.editor.typed && q != old {
+		return m.fileSearch.open(q)
+	}
+	m.fileSearch.Hide()
 	return nil
 }
 
@@ -355,8 +357,8 @@ func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
 	if msg.Content == "" {
 		return m.startClipboardPaste()
 	}
-	m.editor.HandlePaste(msg.Content)
-	return m.updateFileSearch()
+	m.editor.InsertText(msg.Content)
+	return nil
 }
 
 func (m *Model) confirmFileSearch() bool {
@@ -364,44 +366,29 @@ func (m *Model) confirmFileSearch() bool {
 		return false
 	}
 	path := m.fileSearch.SelectedPath()
-	if path != "" {
-		m.replaceAtQuery(path)
+	if !pathContains(path, m.fileSearch.query) {
+		return true
 	}
-	m.fileSearching = false
+	m.replaceAtQuery(path)
 	m.fileSearch.Hide()
 	return true
 }
 
-func (m *Model) extractAtQuery() (string, bool) {
-	val := m.editor.Value()
-	idx := strings.LastIndex(val, "@")
-	if idx < 0 {
+func atQuery(text string) (string, bool) {
+	word := text[strings.LastIndexAny(text, " \t\n")+1:]
+	if len(word) < 2 || word[0] != '@' {
 		return "", false
 	}
-	if idx > 0 {
-		prev := val[idx-1]
-		if prev != ' ' && prev != '\t' && prev != '\n' {
-			return "", false
-		}
-	}
-	query := val[idx+1:]
-	if strings.ContainsAny(query, " \t\n") {
-		return "", false
-	}
-	if query == "" {
-		return "", false
-	}
-	return query, true
+	return word[1:], true
 }
 
 func (m *Model) replaceAtQuery(replacement string) {
-	val := m.editor.Value()
-	idx := strings.LastIndex(val, "@")
-	if idx < 0 {
+	text := m.editor.Value()
+	q, ok := atQuery(text)
+	if !ok || q != m.fileSearch.query {
 		return
 	}
-	newVal := val[:idx] + "@" + replacement + " "
-	m.editor.SetValue(newVal)
+	m.editor.SetValue(strings.TrimSuffix(text, q) + replacement + " ")
 }
 
 func (m *Model) openExternalEditor() tea.Cmd {
@@ -439,6 +426,6 @@ func (m *Model) handleExternalEditorResult(msg ExternalEditorMsg) {
 	if msg.Err != nil {
 		m.statusMsg = fmt.Sprintf("editor: %v", msg.Err)
 	} else {
-		m.editor.SetValue(strings.ReplaceAll(msg.Content, "\r", ""))
+		m.editor.SetValue(msg.Content)
 	}
 }

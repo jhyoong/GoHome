@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
 func TestSubagentStateTable(t *testing.T) {
@@ -18,10 +19,10 @@ func TestSubagentStateTable(t *testing.T) {
 		wantReason string
 	}{
 		{"waiting", TimelineEntry{Status: "pending"}, nil, false, stateWaiting, ""},
-		{"skipped steered", TimelineEntry{Status: "success", ToolResult: "not run: the user sent a new message"}, nil, false, stateSkipped, "steered before it started"},
-		{"skipped cancelled", TimelineEntry{Status: "success", ToolResult: "skipped: cancelled"}, nil, false, stateSkipped, "cancelled before it started"},
-		{"skipped denied", TimelineEntry{Status: "error", ToolResult: "Tool call denied by user."}, nil, false, stateSkipped, "denied at approval"},
-		{"skipped after deny", TimelineEntry{Status: "error", ToolResult: "skipped: the user denied an earlier call in this message and stopped the run."}, nil, false, stateSkipped, "an earlier call was denied"},
+		{"skipped steered", TimelineEntry{Status: "error", ToolResult: "not run", Skip: common.SkipSteered}, nil, false, stateSkipped, "steered before it started"},
+		{"skipped cancelled", TimelineEntry{Status: "error", ToolResult: "skipped", Skip: common.SkipCancelled}, nil, false, stateSkipped, "cancelled before it started"},
+		{"skipped denied", TimelineEntry{Status: "error", ToolResult: "denied", Skip: common.SkipDenied}, nil, false, stateSkipped, "denied at approval"},
+		{"skipped after deny", TimelineEntry{Status: "error", ToolResult: "skipped", Skip: common.SkipAfterDenied}, nil, false, stateSkipped, "an earlier call was denied"},
 		{"skipped other", TimelineEntry{Status: "error", ToolResult: "boom\nsecond"}, nil, false, stateSkipped, "boom"},
 		{"skipped no result", TimelineEntry{Status: "error"}, nil, false, stateSkipped, ""},
 		{"skipped long", TimelineEntry{Status: "error", ToolResult: long}, nil, false, stateSkipped, long[:60]},
