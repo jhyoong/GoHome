@@ -1,9 +1,7 @@
 package tui
 
 import (
-	"cmp"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -11,7 +9,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
-	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
@@ -44,7 +41,6 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 	case agent.EventUsageUpdated:
 		if ev.Usage != nil {
 			sv.Usage = *ev.Usage
-			m.checkContextWarnings(sv)
 		}
 
 	case agent.EventCompacted:
@@ -54,11 +50,6 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 		})
 		if used := sv.Usage.Total(); used > 0 {
 			sv.Usage = common.Usage{InputTokens: max(used-ev.CompactBefore+ev.CompactAfter, ev.CompactAfter)}
-		}
-		sv.warned80 = false
-		sv.warned95 = false
-		if sv.Depth == 0 {
-			m.contextNotice = ""
 		}
 
 	case agent.EventSteerDelivered:
@@ -474,25 +465,5 @@ func (m *Model) sendInputCmd(in agent.UserInput) tea.Cmd {
 			ch <- in
 		}
 		return nil
-	}
-}
-
-func (m *Model) checkContextWarnings(sv *SessionView) {
-	if sv.Depth != 0 {
-		return
-	}
-	if m.contextWindow <= 0 {
-		return
-	}
-	used := sv.Usage.Total()
-	ratio := float64(used) / float64(m.contextWindow)
-	warn := cmp.Or(m.settings.ContextWarnPct, config.DefaultContextWarnPct)
-	crit := cmp.Or(m.settings.ContextCritPct, config.DefaultContextCritPct)
-	if ratio >= crit && !sv.warned95 {
-		sv.warned95 = true
-		m.contextNotice = "Context near limit -- next turn may fail or truncate."
-	} else if ratio >= warn && !sv.warned80 {
-		sv.warned80 = true
-		m.contextNotice = fmt.Sprintf("Context %d%% full -- consider /new or /resume into a fresh session.", int(math.Round(warn*100)))
 	}
 }

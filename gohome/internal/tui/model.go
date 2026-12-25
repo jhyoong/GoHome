@@ -115,9 +115,6 @@ type SessionView struct {
 	view       chatScroll
 	viewCursor int
 	viewSaved  bool
-
-	warned80 bool
-	warned95 bool
 }
 
 const statusHeight = 1
@@ -188,8 +185,6 @@ type Model struct {
 	promptQueue    []queuedPrompt
 
 	statusMsg string
-
-	contextNotice string
 
 	lastCtrlC time.Time
 
@@ -678,7 +673,7 @@ func (m *Model) render() string {
 	}
 
 	if nl := m.notificationLine(); nl != "" {
-		sections = append(sections, tlTheme.Notification.Render(nl))
+		sections = append(sections, tlTheme.Notification.Render(ellipsize(nl, m.winW)))
 	}
 
 	if ho, ok := m.activeModal.(*HelpOverlay); ok {
