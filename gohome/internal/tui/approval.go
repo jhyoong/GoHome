@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -24,7 +25,12 @@ type approvalPrompt struct {
 	toolLabel string
 
 	arg         string
+	noMain      bool
 	hasControls bool
+
+	args     []callArg
+	argRows  []string
+	argRowsW int
 
 	wrapped  []string
 	wrappedW int
@@ -74,12 +80,9 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 	}
 	toolLabel, toolCtl := showControls(req.Tool)
 	toolLabel = onOneLine.Replace(toolLabel)
-	rawArg, fallback := rawToolArg(req.Tool, string(req.Input))
+	rawArg, hasMain, rawArgs := splitCall(req.Tool, req.Input)
 	arg, argCtl := showControls(rawArg)
 	arg = expandTabs(arg)
-	if fallback {
-		arg = shortSummary(arg)
-	}
 	var dirLine string
 	if req.Dir != "" {
 		dir, dirCtl := showControls(req.Dir)
@@ -90,6 +93,14 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 	preview := newCallPreview(req.Tool, req.Input, req.Dir)
 	if preview != nil && preview.controls {
 		argCtl = true
+	}
+	var args []callArg
+	for _, a := range rawArgs {
+		if preview.covers(a.name) {
+			continue
+		}
+		clean, ctl := a.shown()
+		args, argCtl = append(args, clean), argCtl || ctl
 	}
 
 	pi := textinput.New()
@@ -116,6 +127,8 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 		patternWarn:   req.PatternWarning,
 		toolLabel:     toolLabel,
 		arg:           arg,
+		noMain:        !hasMain,
+		args:          args,
 		dirLine:       dirLine,
 		preview:       preview,
 		hasControls:   toolCtl || argCtl,
@@ -211,9 +224,7 @@ func (ap *approvalPrompt) panel(width int, source, status string, layout ruleLay
 	p := panel{title: approvalTitle(ap), source: source, status: status, low: &ap.low}
 	p.sections = append(p.sections, summarySection(ap, width))
 	p.sections = append(p.sections, infoSection(ap, width))
-	if ap.preview.hasContent() {
-		p.sections = append(p.sections, ap.preview.section(ap.expandedSummary, &ap.scroll, width))
-	}
+	p.sections = append(p.sections, ap.detailSections(width)...)
 	switch {
 	case ap.sudoStage:
 		p.kind, p.title = panelSudo, "sudo needs your password"
@@ -255,9 +266,26 @@ func (ap *approvalPrompt) canEditRule() bool {
 	return !ap.needsSudo && (ap.req.Tool == "shell" || ap.req.Tool == "web_fetch")
 }
 
+func (ap *approvalPrompt) detailSections(width int) []panelSection {
+	var out []panelSection
+	if ap.preview.hasContent() {
+		out = append(out, ap.preview.section(ap.expandedSummary, &ap.scroll, width))
+	}
+	if ap.preview == nil || !ap.expandedSummary || len(ap.args) == 0 {
+		return out
+	}
+	s := ap.allArgs(width)
+	if len(out) > 0 {
+		s.lines = append(slices.Clone(s.lines), "")
+		s = stackSections(s, out[0])
+	}
+	s.scroll, s.hint = &ap.scroll, ap.expandKey()+" show less"
+	return []panelSection{s}
+}
+
 func summarySection(ap *approvalPrompt, width int) panelSection {
 	lead := panelIndent
-	if ap.req.Tool == "shell" {
+	if ap.req.Tool == "shell" && !ap.noMain {
 		lead += "$ "
 	}
 	textW := max(panelTextWidth(width)-len(lead)+len(panelIndent), 1)
@@ -273,39 +301,52 @@ func summarySection(ap *approvalPrompt, width int) panelSection {
 		return out
 	}
 	draw := func(lines []string) []string { return drawFrom(0, lines) }
-	key := "v"
-	if ap.sudoStage {
-		key = "Tab"
-	}
+	key := ap.expandKey()
 	wrapped := ap.wrapArg(textW)
 	if ap.preview != nil {
 		return pathSection(ap, wrapped, draw, tlTheme.Hint.Render(panelIndent+key+" shows the full path"), width)
 	}
 	if ap.expandedSummary {
-		return panelSection{count: len(wrapped), draw: func(from, to int) []string { return drawFrom(from, wrapped[from:to]) },
-			scroll: &ap.scroll, hint: key + " show less"}
-	}
-	what := " shows the full call"
-	if ap.req.Tool == "shell" {
-		what = " shows the full command"
+		call := panelSection{count: len(wrapped), draw: func(from, to int) []string { return drawFrom(from, wrapped[from:to]) }}
+		s := stackSections(call, ap.allArgs(width))
+		s.scroll, s.hint = &ap.scroll, key+" show less"
+		return s
 	}
 	capped, cut := capLines(wrapped, maxSummaryLines, textW)
-	s := panelSection{lines: draw(capped)}
-	if cut {
-		s.lines = append(s.lines, tlTheme.Hint.Render(panelIndent+key+what))
+	args, note := ap.briefArgs(width)
+	if cut && note == "" {
+		note = key + " shows the full call"
+		if ap.req.Tool == "shell" {
+			note = key + " shows the full command"
+		}
 	}
-	if len(wrapped) > 1 {
-		hint := " · " + key + " shows all"
-		first := TruncateText(wrapped[0], max(textW-VisualWidth(hint)-1, 1)) + "…"
-		s.short = []string{draw([]string{first})[0] + tlTheme.Hint.Render(hint)}
+	s := panelSection{lines: append(draw(capped), args...)}
+	if note != "" {
+		s.lines = append(s.lines, tlTheme.Hint.Render(panelIndent+note))
+	}
+	if len(s.lines) > 1 {
+		s.short = []string{lead + ap.shortCall(wrapped, textW)}
 	}
 	return s
 }
 
-func (ap *approvalPrompt) wrapArg(width int) []string {
-	if ap.wrappedW != width {
-		ap.wrapped, ap.wrappedW = WrapText(ap.arg, width), width
+func (ap *approvalPrompt) shortCall(wrapped []string, width int) string {
+	if len(wrapped) > 0 {
+		return ap.shortSummary(wrapped[0], len(wrapped) > 1, len(ap.args), width)
 	}
+	first, cut := ap.args[0].brief(width)
+	return ap.shortSummary(first, cut, len(ap.args)-1, width)
+}
+
+func (ap *approvalPrompt) wrapArg(width int) []string {
+	if ap.noMain || ap.wrappedW == width {
+		return ap.wrapped
+	}
+	wrap := hangText
+	if ap.req.Tool == "shell" {
+		wrap = WrapText
+	}
+	ap.wrapped, ap.wrappedW = wrap(ap.arg, width), width
 	return ap.wrapped
 }
 
@@ -318,7 +359,7 @@ func pathSection(ap *approvalPrompt, wrapped []string, draw func([]string) []str
 	textW := panelTextWidth(width)
 	note := ap.preview.note
 	oneLine := draw([]string{ellipsizeMiddle(ap.arg, textW)})
-	if w := textW - VisualWidth(note) - 2; w >= minPathWidth {
+	if note, w := pathNote(ap, note, textW); w >= 1 {
 		oneLine = addNote(draw([]string{ellipsizeMiddle(ap.arg, w)}), note, width)
 	}
 	lines := draw(wrapped)
@@ -329,7 +370,30 @@ func pathSection(ap *approvalPrompt, wrapped []string, draw func([]string) []str
 	case !ap.expandedSummary && len(wrapped) > maxSummaryLines:
 		lines = append(cut, hint)
 	}
-	return panelSection{lines: addNote(lines, note, width), short: oneLine}
+	lines = addNote(lines, note, width)
+	if !ap.expandedSummary {
+		args, argNote := ap.briefArgs(width)
+		lines = append(lines, args...)
+		if argNote != "" {
+			lines = append(lines, tlTheme.Hint.Render(panelIndent+argNote))
+		}
+	}
+	return panelSection{lines: lines, short: oneLine}
+}
+
+func pathNote(ap *approvalPrompt, note string, textW int) (shown string, pathW int) {
+	room := func(note string) int { return textW - VisualWidth(note) - 2 }
+	if ap.expandedSummary || len(ap.args) == 0 {
+		if room(note) < minPathWidth {
+			return "", 0
+		}
+		return note, room(note)
+	}
+	args := tlTheme.Hint.Render(hiddenArgs(len(ap.args)) + " · " + ap.expandKey())
+	if full := note + tlTheme.Hint.Render(" · ") + args; note != "" && room(full) >= minPathWidth {
+		return full, room(full)
+	}
+	return args, max(room(args), 1)
 }
 
 func addNote(lines []string, note string, width int) []string {

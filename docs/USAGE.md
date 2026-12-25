@@ -58,7 +58,7 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `@` | Trigger file search popup (type a query after `@`) |
 | `/` | Open slash command with inline autocomplete |
 | `Tab` | Confirm file search selection |
-| `v` | Show the full command or change in an approval prompt, or less of it |
+| `v` | Show the full command, all arguments and the full change in an approval prompt, or less of it |
 | `1`–`5` | Pick option in approval prompt |
 | `↑` / `↓`, `←` / `→` | Move between the options of an approval prompt; left and right switch between Allow and Deny when they are side by side |
 | `e` | Edit suggested shell pattern in approval prompt |

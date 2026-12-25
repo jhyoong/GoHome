@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
@@ -24,6 +25,7 @@ type callPreview struct {
 	empty    string
 	controls bool
 	cut      bool
+	keys     []string
 
 	wrapped  []previewRow
 	wrappedW int
@@ -68,6 +70,7 @@ func newCallPreview(tool string, input json.RawMessage, dir string) *callPreview
 		for _, l := range strings.Split(diff, "\n") {
 			p.addRow(diffLineMarker(l), l)
 		}
+		p.keys = []string{"old_string", "new_string"}
 		p.noteCut()
 		return p
 	case "write":
@@ -78,7 +81,7 @@ func newCallPreview(tool string, input json.RawMessage, dir string) *callPreview
 		if json.Unmarshal(input, &in) != nil || in.Path == "" {
 			return nil
 		}
-		p := &callPreview{short: "v shows the file", controls: hasControls(in.Content)}
+		p := &callPreview{short: "v shows the file", controls: hasControls(in.Content), keys: []string{"content"}}
 		what := tlTheme.Hint.Render("new file")
 		if _, err := os.Stat(tools.ResolveIn(dir, in.Path)); err == nil {
 			what = tlTheme.Notice.Render("replaces the file")
@@ -196,5 +199,7 @@ func (p *callPreview) section(expanded bool, scroll *scrollState, width int) pan
 	}
 	return s
 }
+
+func (p *callPreview) covers(key string) bool { return p != nil && slices.Contains(p.keys, key) }
 
 func (p *callPreview) hasContent() bool { return p != nil && (len(p.rows) > 0 || p.empty != "") }

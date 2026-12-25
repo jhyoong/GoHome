@@ -608,15 +608,16 @@ func extractToolArg(toolName, inputJSON string) string {
 	return arg
 }
 
+var mainArgKeys = map[string]string{"shell": "command", "read": "path", "write": "path", "edit": "path",
+	"subagent": "task", "web_search": "query", "web_fetch": "url", "skill": "name"}
+
 func rawToolArg(toolName, inputJSON string) (arg string, fallback bool) {
 	inputJSON = strings.TrimSpace(inputJSON)
 	if inputJSON == "" {
 		return "", false
 	}
 
-	var key string
-	switch toolName {
-	case "question":
+	if toolName == "question" {
 		qs, err := tools.ParseQuestions(json.RawMessage(inputJSON))
 		switch {
 		case err != nil:
@@ -625,21 +626,9 @@ func rawToolArg(toolName, inputJSON string) (arg string, fallback bool) {
 			return strings.Join(strings.Fields(qs[0].Question), " "), false
 		}
 		return fmt.Sprintf("%d questions", len(qs)), false
-	case "shell":
-		key = "command"
-	case "read", "write", "edit":
-		key = "path"
-	case "subagent":
-		key = "task"
-	case "web_search":
-		key = "query"
-	case "web_fetch":
-		key = "url"
-	case "skill":
-		key = "name"
 	}
 
-	if key != "" {
+	if key := mainArgKeys[toolName]; key != "" {
 		var m map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(inputJSON), &m); err == nil {
 			if raw, ok := m[key]; ok {
