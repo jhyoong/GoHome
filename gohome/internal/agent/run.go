@@ -244,6 +244,7 @@ type runMark struct {
 	histLen int
 	writer  *session.Writer
 	fileLen int64
+	model   ModelSettings
 	size    sizeMark
 	text    string
 }
@@ -254,6 +255,7 @@ func (a *Agent) markRun(sess *session.Session, text string) {
 		histLen: len(sess.History),
 		writer:  a.State.Writer(),
 		fileLen: -1,
+		model:   a.State.ModelSettings(),
 		size:    a.sizeMark,
 		text:    text,
 	}
@@ -277,7 +279,7 @@ func (a *Agent) cutRun(sess *session.Session) {
 	a.mark.cut = true
 	sess.History = sess.History[:a.mark.histLen]
 	if a.mark.fileLen >= 0 {
-		a.mark.writer.Truncate(a.mark.fileLen)
+		a.State.cutFile(a.mark.writer, a.mark.fileLen, a.mark.model)
 	}
 	a.sizeMark = a.mark.size
 	a.emit(sess.ID, Event{Kind: EventRewound, RewoundText: a.mark.text})

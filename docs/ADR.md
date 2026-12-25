@@ -854,6 +854,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
   - No steer was delivered in the run. A message typed in an approval prompt counts as one.
 - The agent decides, not the TUI: only the agent knows for sure whether a tool started.
 - The history and the session file are cut back to their length before the user message. There is no new session event, so loading a session does not change.
+- Added 2026-12-25: a model switch made during the run stays. The cut removes its `model_change` line, so the line is written again after the cut when the model differs from the one before the message.
 - The agent sends `rewound` with the message text. The TUI removes the message and everything after it from the chat, and puts the text back into the editor.
 - Headless mode is unchanged: its cancel has another cause, so the prompt stays recorded.
 - Subagents are unchanged: their parent already ran the `subagent` tool.

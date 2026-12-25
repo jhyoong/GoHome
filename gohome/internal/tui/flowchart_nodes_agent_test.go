@@ -86,7 +86,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 				fcRunes("/cancel"), fcKeyEnter,
 			)}},
 		{ID: "r_cancel_mark", Area: "agent_loop", Label: "Last message not a reply: add one with the text streamed so far and '[Cancelled by the user]', so the next message is not joined to the cancelled one", Anchor: "internal/agent.(*Agent).markCancelled"},
-		{ID: "r_cancel_cut", Area: "agent_loop", Label: "TUI cancel, no tool, compaction or steer in this run: remove the user message from history and session file, emit rewound; TUI removes it from the chat and puts it back in the editor", Anchor: "internal/agent.(*Agent).cutRun",
+		{ID: "r_cancel_cut", Area: "agent_loop", Label: "TUI cancel, no tool, compaction or steer in this run: remove the user message from history and session file, write a model switch made during the run again, emit rewound; TUI removes it from the chat and puts it back in the editor", Anchor: "internal/agent.(*Agent).cutRun",
 			Covers: []string{"agent-event:rewound"},
 			Screen: &fcScreen{Marker: "Your message is back in the editor", Build: fcEvents(
 				agent.Event{Kind: agent.EventTokenDelta, TextDelta: "Let me check"},
