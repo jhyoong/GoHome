@@ -16,12 +16,19 @@ func (w *Whitelist) AddProject(tool, pattern string) error {
 	if err != nil {
 		return err
 	}
+	return w.save(tool, pattern)
+}
+
+func (w *Whitelist) AddEveryURL() error { return w.save("web_fetch", "") }
+
+func (w *Whitelist) save(tool, pattern string) error {
 	isHost := tool == "web_fetch" && pattern != ""
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
 	var re *regexp.Regexp
+	var err error
 	if tool == "shell" {
 		re, err = compileShellPattern(pattern)
 		if err != nil {
@@ -31,7 +38,7 @@ func (w *Whitelist) AddProject(tool, pattern string) error {
 
 	if w.projectPath != "" {
 		if err := w.persistToFile(tool, pattern); err != nil {
-			return err
+			return fileError(w.projectPath, err)
 		}
 	}
 
@@ -111,8 +118,8 @@ func (w *Whitelist) persistToFile(tool, pattern string) error {
 }
 
 func NormalizeRule(tool, pattern string) (rule, warn string, err error) {
-	switch {
-	case tool == "shell":
+	switch tool {
+	case "shell":
 		if rule, err = NormalizePattern(pattern); err != nil {
 			return "", "", err
 		}
@@ -120,7 +127,7 @@ func NormalizeRule(tool, pattern string) (rule, warn string, err error) {
 			return "", "", err
 		}
 		return rule, warn, nil
-	case tool == "web_fetch" && pattern != "":
+	case "web_fetch":
 		if rule, err = NormalizeHost(pattern); err != nil {
 			return "", "", err
 		}
@@ -138,7 +145,7 @@ func NormalizePattern(pattern string) (string, error) {
 		return "", errors.New("pattern is empty")
 	}
 	if _, err := regexp.Compile(anchored); err != nil {
-		return "", fmt.Errorf("invalid pattern: %w", err)
+		return "", fmt.Errorf("invalid pattern: %s", regexProblem(err))
 	}
 	return anchored, nil
 }

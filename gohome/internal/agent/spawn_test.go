@@ -1071,3 +1071,36 @@ func TestResumeKeepsSavedIdentityOverride(t *testing.T) {
 		t.Errorf("resumed system = %q, want %q", client.Requests()[len(client.Requests())-1].System, "child id\n\nA")
 	}
 }
+
+func TestSpawn_UnsavedRuleShowsInBothSessions(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "whitelist.json")
+	if err := os.WriteFile(file, []byte("{bad json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	client := &llmtest.Client{Turns: append([][]common.StreamEvent{
+		{{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "fake", InputJSON: `{}`}, {Kind: common.EventTurnDone, StopReason: "tool_use"}},
+	}, textTurns("done")...)}
+	a := buildSpawnParent(t, client, t.TempDir())
+	a.Tools.Register(&fakeTool{name: "fake", content: "tool output"})
+	fe := &fakeRecorder{approval: guard.ApprovalDecision{Outcome: guard.AllowAlways}}
+	a.Frontend = fe
+	a.Guard = guard.NewGuard(guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, file), fe, nil)
+	if _, isError, err := a.Spawn(context.Background(), "task", "", ""); err != nil || isError {
+		t.Fatalf("Spawn: error %v, isError %v", err, isError)
+	}
+
+	started, _ := fe.first(EventSessionStarted)
+	child, got := started.SessionID, map[string]string{}
+	for _, ev := range fe.events {
+		if ev.Kind == EventNotice {
+			got[ev.SessionID] += ev.Notice + "\n"
+		}
+	}
+	text := "The rule was not saved, so this call is allowed only once. " + file + ": invalid character"
+	if len(got) != 2 || !strings.HasPrefix(got[child], text) || !strings.HasPrefix(got["parent-sess"], "Subagent "+child+": "+text) {
+		t.Errorf("notices = %q, want one in subagent %s and one in parent-sess that names it", got, child)
+	}
+	if n := len(fe.notices()); n != 2 {
+		t.Errorf("%d notices, want 2", n)
+	}
+}

@@ -21,7 +21,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		return agent.Event{Kind: agent.EventToolResult, ToolCallID: "t1",
 			Result: &agent.ToolResult{ToolUseID: "t1", Content: content, IsError: isErr, Duration: 1200 * time.Millisecond}}
 	}
-	refusedText := "command denied by denylist: matched pattern 'rm -rf /*'"
+	refusedText := "command denied by the built-in denylist"
 	refusedCall := agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "shell", InputJSON: `{"command":"rm -rf /"}`}
 
 	nodes := []fcNode{
@@ -122,7 +122,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{ID: "d_park", Area: "tool_dispatch", Label: "Nobody can answer the approval now: save a parked event for this call and end the run. This call and the later ones get no result, so a later process can carry on from here. A cancel at the same time wins: 'skipped: cancelled'", Anchor: "internal/agent.(*Agent).park"},
 		{ID: "d_refused", Area: "tool_dispatch", Label: "Refused: emit tool_refused (TUI ignores it, headless counts it); refusal text is the result, run continues", Anchor: "internal/agent.(*Agent).dispatchTool",
 			Covers: []string{"agent-event:tool_refused"},
-			Screen: &fcScreen{Marker: "denied by denylist", Height: 30, Build: fcEvents(refusedCall,
+			Screen: &fcScreen{Marker: "denied by the built-in denylist", Height: 30, Build: fcEvents(refusedCall,
 				agent.Event{Kind: agent.EventToolRefused, ToolCallID: "t1", ToolName: "shell", ErrMessage: refusedText},
 				agent.Event{Kind: agent.EventToolResult, ToolCallID: "t1", Result: &agent.ToolResult{ToolUseID: "t1", Content: refusedText, IsError: true}},
 				fcSelectLastExpanded{},

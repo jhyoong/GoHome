@@ -67,7 +67,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "st_model_missing", Area: "startup", Label: "No model configs and interactive: run the wizard; otherwise exit with an error", Anchor: "cmd/gohome.(*app).pickModel"},
 		{ID: "st_validate", Area: "startup", Label: "Check thinking and maxTokensField", Anchor: "internal/config.ResolveThinking"},
 		{ID: "st_key", Area: "startup", Label: "Resolve the API key and build the client: no apiKey or apiKeyEnv sends no auth header; apiKeyEnv naming an unset or empty variable exits with an error", Anchor: "internal/config.ResolveAPIKey"},
-		{ID: "st_guard", Area: "startup", Label: "Load whitelist and denylist; register tools", Anchor: "internal/guard.LoadDenylist"},
+		{ID: "st_guard", Area: "startup", Label: "Load whitelist and denylist, warn about skipped files and entries (a broken global denylist keeps the built-in patterns); register tools", Anchor: "internal/guard.LoadDenylist"},
 		{ID: "st_resume", Area: "startup", Label: "--resume: newest session for this directory (a new one if there are none); --session <id or file name>: that session; a session that cannot be found exits with an error", Anchor: "cmd/gohome.(*app).openSession"},
 		{ID: "st_lock", Area: "startup", Label: "Take the session lock, then load the file (a load error exits); does another gohome process hold the lock?", Anchor: "cmd/gohome.lockSession"},
 		{ID: "st_locked", Area: "startup", Label: "Session open in another gohome process, or running in the background and headless: exit with an error that names the session and the pid (exit 1), and how to watch a background run, with a hint after --resume; the file is not touched", Anchor: "cmd/gohome.inUseError"},

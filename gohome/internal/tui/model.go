@@ -617,6 +617,9 @@ func typedText(msg tea.KeyPressMsg) string {
 }
 
 func (m *Model) AddTimelineEntry(sessionID string, e TimelineEntry) {
+	if e.Kind == KindNotice {
+		e.Text = sanitizeText(e.Text)
+	}
 	sv := m.getOrCreateSession(sessionID, 1)
 	sv.Timeline = append(sv.Timeline, e)
 	if sessionID == m.focused {

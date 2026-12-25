@@ -37,6 +37,8 @@ func TestEdit_Replacements(t *testing.T) {
 		{name: "CRLF retry respects uniqueness", content: "a\r\nb\r\nx\r\na\r\nb\r\n", old: "a\nb", new: "c\nd", wantErr: "not unique"},
 		{name: "CRLF retry with replace_all", content: "a\r\nb\r\nx\r\na\r\nb\r\n", old: "a\nb", new: "c\nd", replaceAll: true, wantFile: "c\r\nd\r\nx\r\nc\r\nd\r\n"},
 		{name: "CRLF retry new string with CRLF", content: "a\r\nb\r\n", old: "a\nb", new: "x\r\ny", wantFile: "x\r\ny\r\n"},
+		{name: "CRLF old starts with LF", content: "f {\r\n}\r\n", old: "\n}", new: "\n\tx\n}", wantFile: "f {\r\n\tx\r\n}\r\n"},
+		{name: "CRLF one-line old, LF new", content: "a\r\nb\r\n", old: "a", new: "a\nx", wantFile: "a\r\nx\r\nb\r\n"},
 		{name: "LF file unaffected", content: "line1\nline2\nline3\n", old: "line1\nline2", new: "first\nsecond", wantFile: "first\nsecond\nline3\n"},
 	}
 	for _, tt := range tests {

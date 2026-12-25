@@ -16,7 +16,7 @@ gohome reads `~/.gohome/settings.json` (global) and `./.gohome/settings.json` (p
 - [Settings editor](#settings-editor)
 - [Setup wizard](#setup-wizard)
 
-The `skills` settings are in [USAGE.md](USAGE.md#skills). The whitelist and denylist files are in [APPROVALS.md](APPROVALS.md).
+The `skills` settings are in [USAGE.md](USAGE.md#skills). The whitelist and denylist files are in [APPROVALS.md](APPROVALS.md). A problem in one of them never stops `gohome`: it warns at the start, and a broken global denylist leaves the built-in patterns in use.
 
 ## File layout
 

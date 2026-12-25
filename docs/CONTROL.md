@@ -52,7 +52,7 @@ Otherwise the first line on stdout is always `ready`:
 | `parked` | `true` when the session waits at a tool call. A run then starts at once, without a `user_message`. See [Parked sessions](#parked-sessions) |
 | `skills` | Array of `{"name","description"}`, `[]` when there are none. A message that starts with `/<name>` uses the skill |
 
-`warning` lines can follow `ready`, for example for a whitelist rule that was skipped.
+`warning` lines can follow `ready`, for example for a whitelist rule or a denylist entry that was skipped.
 
 ### Parked sessions
 
@@ -149,7 +149,7 @@ Answer:
 | `decision` | Extra fields | Effect |
 |---|---|---|
 | `allow` | `sudo_password` | Run it once |
-| `allow_always` | `pattern`, `allow_broad`, `sudo_password` | Save a whitelist rule in `.gohome/whitelist.json` of the project and run the call. If the rule cannot be saved, the call runs once. The reply is still `ok`, and no line tells the caller |
+| `allow_always` | `pattern`, `allow_broad`, `sudo_password` | Save a whitelist rule in `.gohome/whitelist.json` of the project and run the call. If the rule cannot be saved, the call runs once. The reply is still `ok`, and a `notice` event names the file and the cause. For a call of a subagent it comes twice: with the `sessionID` of the subagent, then with that of the main session and `Subagent <id>: ` in front |
 | `deny` | | Refuse. The run goes on, and the model is told to try another way |
 | `deny_steer` | `content` | Refuse, and give the model this message |
 | `deny_stop` | | Refuse and end the run. In a subagent, only the subagent ends |
@@ -158,7 +158,7 @@ A refused answer leaves the prompt open, so the caller can try again.
 
 Rules for `allow_always`:
 
-- For `shell`, `pattern` is a regular expression for the command. For `web_fetch` it is a host. Without `pattern`, `suggested_pattern` is used.
+- For `shell`, `pattern` is a regular expression for the command. For `web_fetch` it is a host, and a host with other letters than ASCII is saved in its ASCII form (`xn--...`), which is also the form of `suggested_pattern`. Without `pattern`, `suggested_pattern` is used.
 - For `shell` and `web_fetch`, when `suggested_pattern` is `""`, the caller must send a `pattern`, else the answer is refused as `invalid`. `can_allow_always` stays `true` there.
 - For other tools the rule allows every call of the tool, and `pattern` must be left out.
 - A pattern that the caller changed and that is broad is refused as `broad_pattern`, unless `allow_broad` is `true`. A pattern that gohome never allows is refused as `invalid`.
@@ -200,7 +200,7 @@ Answer with one entry per question, in the same order:
 | `question_request` | `id`, `session_id`, `questions` | Waits for an answer |
 | `steer_returned` | `session_id`, `content` | The model never read this steer. Give it back to the user |
 | `run_end` | `session_id`, `outcome`, `error` | The run is over |
-| `warning` | `message` | For example, a skipped whitelist rule |
+| `warning` | `message` | For example, a skipped whitelist rule or a broken denylist file |
 
 Only one prompt is open at a time, because subagents run one at a time. It closes when an answer is accepted, or at `run_end`.
 

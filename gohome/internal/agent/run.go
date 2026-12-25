@@ -414,6 +414,13 @@ func (a *Agent) dispatchTool(
 		SavedPattern: dec.SavedPattern,
 		SteerMessage: dec.SteerMessage,
 	})
+	if dec.SaveError != nil {
+		text := fmt.Sprintf("The rule was not saved, so this call is allowed only once. %v", dec.SaveError)
+		a.notice(sess.ID, text)
+		if sess.ParentID != "" {
+			a.notice(sess.ParentID, fmt.Sprintf("Subagent %s: %s", sess.ID, text))
+		}
+	}
 
 	if !dec.Allow {
 		if dec.Refused {

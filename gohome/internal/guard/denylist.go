@@ -2,18 +2,18 @@ package guard
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 	"regexp"
+	"regexp/syntax"
 	"strings"
 )
-
-type DenylistFile struct {
-	Shell []string `json:"shell"`
-}
 
 type Denylist struct {
 	substring []substringEntry
 	regex     []*regexp.Regexp
+	warnings  []string
 }
 
 type substringEntry struct {
@@ -27,23 +27,44 @@ func squeeze(s string) string {
 	return spaceRun.ReplaceAllString(s, " ")
 }
 
-func CompileDenylist(file DenylistFile) (*Denylist, error) {
+func CompileDenylist(entries []string) *Denylist {
 	dl := &Denylist{}
+	dl.add(entries)
+	return dl
+}
 
-	for _, entry := range file.Shell {
+func (d *Denylist) add(entries []string) {
+	for _, entry := range entries {
+		if strings.TrimSpace(strings.TrimPrefix(entry, "regex:")) == "" {
+			d.warn(fmt.Sprintf("denylist entry %q skipped: it is empty", entry))
+			continue
+		}
 		if pattern, ok := strings.CutPrefix(entry, "regex:"); ok {
 			re, err := regexp.Compile(pattern)
 			if err != nil {
-				slog.Warn("guard: skipping invalid denylist regex", "pattern", entry, "error", err)
+				d.warn(fmt.Sprintf("denylist entry %q skipped: %s", entry, regexProblem(err)))
 				continue
 			}
-			dl.regex = append(dl.regex, re)
+			d.regex = append(d.regex, re)
 		} else {
-			dl.substring = append(dl.substring, substringEntry{original: entry, squeezed: squeeze(entry)})
+			d.substring = append(d.substring, substringEntry{original: entry, squeezed: squeeze(entry)})
 		}
 	}
+}
 
-	return dl, nil
+func regexProblem(err error) string {
+	var se *syntax.Error
+	if errors.As(err, &se) {
+		return se.Code.String()
+	}
+	return "invalid regex"
+}
+
+func (d *Denylist) empty() bool { return len(d.substring)+len(d.regex) == 0 }
+
+func (d *Denylist) warn(text string) {
+	slog.Warn("guard: " + text)
+	d.warnings = append(d.warnings, text)
 }
 
 func (d *Denylist) Denies(tool string, inputJSON []byte) (bool, string) {
@@ -74,3 +95,5 @@ func (d *Denylist) Denies(tool string, inputJSON []byte) (bool, string) {
 
 	return false, ""
 }
+
+func (d *Denylist) Warnings() []string { return d.warnings }

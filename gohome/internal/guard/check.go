@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync/atomic"
 
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
@@ -49,11 +50,15 @@ func (g *Guard) Check(ctx context.Context, sessionID, tool string, input json.Ra
 func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.RawMessage, summary string) (Decision, error) {
 	if g.denylist != nil {
 		if matched, pattern := g.denylist.Denies(tool, input); matched {
+			info := "command denied by the built-in denylist"
+			if !slices.Contains(DefaultDenyPatterns, pattern) {
+				info = fmt.Sprintf("command denied by denylist: matched pattern '%s'", pattern)
+			}
 			return Decision{
 				Allow:    false,
 				Refused:  true,
 				Reason:   "denylisted",
-				DenyInfo: fmt.Sprintf("command denied by denylist: matched pattern '%s'", pattern),
+				DenyInfo: info,
 			}, nil
 		}
 	}
@@ -110,7 +115,7 @@ func (g *Guard) check(ctx context.Context, sessionID, tool string, input json.Ra
 	}
 
 	if req.AutoReason == "" || tool == "web_fetch" {
-		req.SuggestedPattern = Suggest(tool, input)
+		req.SuggestedPattern, req.PatternWarning = Suggest(tool, input)
 	}
 	return g.promptFrontend(ctx, req)
 }
@@ -125,14 +130,16 @@ func (g *Guard) promptFrontend(ctx context.Context, req ApprovalRequest) (Decisi
 
 	switch dec.Outcome {
 	case AllowOnce, AllowAlways:
+		once := Decision{Allow: true, Reason: "user_once", SudoPassword: dec.SudoPassword}
 		if dec.Outcome == AllowAlways && !req.ConfigWrite {
-			err := g.whitelist.AddProject(tool, dec.SavedPattern)
+			err := g.saveRule(tool, dec)
 			if err == nil {
 				return Decision{Allow: true, Reason: "user_always", SavedPattern: dec.SavedPattern, SudoPassword: dec.SudoPassword}, nil
 			}
 			slog.Warn("whitelist persist failed", "err", err)
+			once.SaveError = err
 		}
-		return Decision{Allow: true, Reason: "user_once", SudoPassword: dec.SudoPassword}, nil
+		return once, nil
 
 	case Deny:
 		return Decision{Allow: false, Reason: "user_denied"}, nil
@@ -149,6 +156,13 @@ func (g *Guard) promptFrontend(ctx context.Context, req ApprovalRequest) (Decisi
 	default:
 		return Decision{Allow: false, Reason: "unknown_outcome"}, nil
 	}
+}
+
+func (g *Guard) saveRule(tool string, dec ApprovalDecision) error {
+	if tool == "web_fetch" && dec.EveryURL {
+		return g.whitelist.AddEveryURL()
+	}
+	return g.whitelist.AddProject(tool, dec.SavedPattern)
 }
 
 func (g *Guard) allowOrAskSudo(ctx context.Context, req ApprovalRequest, allowed Decision) (Decision, error) {

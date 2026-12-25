@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area, most important first within each area. Code is named by function, type or constant, not by line number, because line numbers go stale. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 148).
+Open items, grouped by area, most important first within each area. Code is named by function, type or constant, not by line number, because line numbers go stale. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 149).
 
 The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. The items fixed on branch fix/followup-tasks (#96) were removed on 2026-12-12. Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
 
@@ -25,6 +25,7 @@ Items 50, 53, 56, 63 to 65, 75, 76 and 80 to 87, and parts of 74, 77 and 79, wer
 116. **A SKILL.md that is not a regular file is skipped without a warning.** ADR-026 promises a warning; `scanDir` just continues, also for a broken symlink. Fix: use `os.Lstat` to tell "no SKILL.md" from "cannot be used". Review: [C14](reviews/2026-12-25-comment-cleanup-review.md).
 117. **"An existing file keeps its mode" is false for setuid and setgid.** `writeFileAtomic` uses `Perm()`, which has no such bits, so a setgid file loses the bit after an edit. Fix: accept the loss and say so, or keep the bits on purpose. Review: [C15](reviews/2026-12-25-comment-cleanup-review.md).
 118. **Values kept in step only by a comment.** `isBidiControl` in `skills` copies `tools.IsBidiControl`; `questionSchema` retypes `maxQuestions` and `maxQuestionOptions`; `DefaultTools` must match the `subagent` description; `MaxBodyBytes` copies the read limit; `toolstest.Session.ChangedSinceRead` repeats a rule. Review: [C16](reviews/2026-12-25-comment-cleanup-review.md).
+146. **The denylist does not find a command in quotes.** `eval "rm -rf /"` is not denied, but `eval rm -rf /` is (`cmdPos`, `guard/defaults.go`). Fix: let the built-in patterns accept a quote after `eval`.
 
 ## Agent and subagents
 
@@ -101,6 +102,7 @@ From the comment cleanup review (`session`, `llm`, `config`, `clipboard`, `image
 125. **The "another process wrote to it" case in `Truncate` is out of date (needs a decision: ADR-029).** Since ADR-031 every writer holds the lock, so the case should not happen; if it does, the cut is skipped with a log line and the removed message returns on resume. Fix: return an error through `Err`, and correct ADR-029. Review: [D14](reviews/2026-12-25-comment-cleanup-review.md).
 126. **The Anthropic client does not accept a base URL that ends in /v1, but the vision check does.** The client posts to `/v1/v1/messages`, and a trailing slash gives `/v1//chat/completions`. Fix: clean the URL once where the client is built, and name the URL in a 404. Review: [D8](reviews/2026-12-25-comment-cleanup-review.md).
 127. **Clean-up: the same thing defined twice, and long functions.** `merge` and `Decode` repeat a decode, `RetryModeFixed` exists in `config` and `llm/common`, field defaults repeat `defaults.go`, session event names and the end reason "parked" are bare strings, `load` is about 250 lines, `Stream` in the two clients is the same but for path and headers, and one SSE line over 1 MiB fails with "token too long". Review: [D15](reviews/2026-12-25-comment-cleanup-review.md).
+148. **A cut-off user message line can leave two assistant messages in a row.** When the line of a user message is cut off in the session file but the reply after it was saved, the loaded history has two assistant messages in a row, or starts with one. A server or chat template that needs alternating roles may refuse each later request. Rare; it was so before D1 was fixed. Possible fix: `repair` (`session/validate.go`) adds a short user placeholder.
 
 ## Background runs
 

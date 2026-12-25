@@ -61,10 +61,7 @@ func TestValidatePatternPlain(t *testing.T) {
 }
 
 func TestCompileSkipsRefused(t *testing.T) {
-	wl, err := Compile(WhitelistFile{Shell: []string{"^bash", "^git status"}}, WhitelistFile{}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	wl := Compile(WhitelistFile{Shell: []string{"^bash", "^git status"}}, WhitelistFile{}, "")
 	if !wl.Allows("shell", shellInput("git status")) {
 		t.Error("git status should be allowed")
 	}
@@ -78,14 +75,14 @@ func TestCompileSkipsRefused(t *testing.T) {
 }
 
 func TestAddProjectRefusesInterpreter(t *testing.T) {
-	wl, _ := Compile(WhitelistFile{}, WhitelistFile{}, "")
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, "")
 	if err := wl.AddProject("shell", "^bash"); err == nil {
 		t.Error("want error")
 	}
 }
 
 func TestAllowsMatchTimeChecks(t *testing.T) {
-	wl, _ := Compile(WhitelistFile{Shell: []string{"^find", "^git", "^/usr/bin/find", `^\\git`}}, WhitelistFile{}, "")
+	wl := Compile(WhitelistFile{Shell: []string{"^find", "^git", "^/usr/bin/find", `^\\git`}}, WhitelistFile{}, "")
 	for cmd, want := range map[string]bool{
 		"find . -name x":             true,
 		"find . -delete":             false,
@@ -125,7 +122,7 @@ func TestAllowsMatchTimeChecks(t *testing.T) {
 }
 
 func TestAllowsParenOnWindows(t *testing.T) {
-	wl, _ := Compile(WhitelistFile{Shell: []string{"^echo"}}, WhitelistFile{}, "")
+	wl := Compile(WhitelistFile{Shell: []string{"^echo"}}, WhitelistFile{}, "")
 	withGOOS(t, "windows")
 	if wl.Allows("shell", shellInput("echo (Remove-Item x)")) {
 		t.Error("paren should block on windows")
@@ -217,7 +214,7 @@ func TestValidatePatternAssignments(t *testing.T) {
 }
 
 func TestAssignmentRulesDoNotWhitelistCode(t *testing.T) {
-	wl, _ := Compile(WhitelistFile{Shell: []string{`^PYTHONPATH=\. python`, "^FOO=1 bash", "^FOO=1"}}, WhitelistFile{}, "")
+	wl := Compile(WhitelistFile{Shell: []string{`^PYTHONPATH=\. python`, "^FOO=1 bash", "^FOO=1"}}, WhitelistFile{}, "")
 	for _, cmd := range []string{"PYTHONPATH=. python -c 'import os'", "FOO=1 bash -c 'id'", "FOO=1 rm -rf x"} {
 		if wl.Allows("shell", shellInput(cmd)) {
 			t.Errorf("Allows(%q) = true, want false", cmd)
@@ -226,7 +223,7 @@ func TestAssignmentRulesDoNotWhitelistCode(t *testing.T) {
 }
 
 func TestAllowsMatchTimeChecksAfterWrappers(t *testing.T) {
-	wl, _ := Compile(WhitelistFile{Shell: []string{"^nice -n 5 find", "^timeout 60 git", "^GIT_PAGER=cat git", "^env FOO=1 find", "^GIT_PAGER='a b' git", "^xargs -0 find"}}, WhitelistFile{}, "")
+	wl := Compile(WhitelistFile{Shell: []string{"^nice -n 5 find", "^timeout 60 git", "^GIT_PAGER=cat git", "^env FOO=1 find", "^GIT_PAGER='a b' git", "^xargs -0 find"}}, WhitelistFile{}, "")
 	for cmd, want := range map[string]bool{
 		"nice -n 5 find . -exec rm {} +":      false,
 		"nice -n 5 find . -name x":            true,
@@ -270,7 +267,7 @@ func TestAllowsLeadingAssignmentNeedsNamedRule(t *testing.T) {
 		{`^PYTHONPATH=\. python script\.py$`, "PYTHONPATH=. python script.py", true},
 		{"^GIT_PAGER=cat git", "FOO=1 GIT_PAGER=cat git log", false},
 	} {
-		wl, _ := Compile(WhitelistFile{Shell: []string{tc.rule}}, WhitelistFile{}, "")
+		wl := Compile(WhitelistFile{Shell: []string{tc.rule}}, WhitelistFile{}, "")
 		if got := wl.Allows("shell", shellInput(tc.cmd)); got != tc.want {
 			t.Errorf("rule %q: Allows(%q) = %v, want %v", tc.rule, tc.cmd, got, tc.want)
 		}
@@ -278,7 +275,7 @@ func TestAllowsLeadingAssignmentNeedsNamedRule(t *testing.T) {
 }
 
 func TestAllowsRefusesAnsiCQuotesAndOpenQuotes(t *testing.T) {
-	wl, _ := Compile(WhitelistFile{Shell: []string{"^find", "^git", "^echo"}}, WhitelistFile{}, "")
+	wl := Compile(WhitelistFile{Shell: []string{"^find", "^git", "^echo"}}, WhitelistFile{}, "")
 	for _, cmd := range []string{
 		`find . $'\'' -delete`, `find sub $'\'' -exec bash -c id {} +`, `find . $'-\x64elete'`,
 		`find . $'\055delete'`, `git $'\'' -c x log`, `echo 'unterminated`, `echo $'hi'`,
@@ -303,11 +300,11 @@ func TestOtherAssignmentSpellings(t *testing.T) {
 		"ls[0]=1 bash x":     `^ls\[0\]=1 bash x$`,
 		"FOO+=1 go test ./x": `^FOO\+=1 go test`,
 	} {
-		if got := Suggest("shell", shellInput(cmd)); got != want && got != "" {
+		if got := suggestedPattern("shell", shellInput(cmd)); got != want && got != "" {
 			t.Errorf("Suggest(%q) = %q, want %q or empty", cmd, got, want)
 		}
 	}
-	wl, _ := Compile(WhitelistFile{Shell: []string{"^ls.*", `^FOO\+=1 go test`}}, WhitelistFile{}, "")
+	wl := Compile(WhitelistFile{Shell: []string{"^ls.*", `^FOO\+=1 go test`}}, WhitelistFile{}, "")
 	for cmd, want := range map[string]bool{
 		"ls+=1 bash -c 'id'":    false,
 		"ls[0]=1 bash -c 'id'":  false,
@@ -321,7 +318,7 @@ func TestOtherAssignmentSpellings(t *testing.T) {
 }
 
 func TestUnquotedBracesAndBrackets(t *testing.T) {
-	wl, _ := Compile(WhitelistFile{Shell: []string{"^ls.*", "^find", "^git", "^echo"}}, WhitelistFile{}, "")
+	wl := Compile(WhitelistFile{Shell: []string{"^ls.*", "^find", "^git", "^echo"}}, WhitelistFile{}, "")
 	for cmd, want := range map[string]bool{
 		"ls[0 ]=1 bash -c id":            false,
 		"ls[ 0]=1 bash -c id":            false,
@@ -343,17 +340,17 @@ func TestUnquotedBracesAndBrackets(t *testing.T) {
 		}
 	}
 	for _, cmd := range []string{"ls[0 ]=1 bash x", "find . -{delete,true}", "git {-c,core.pager=id} log", "ls [ab]"} {
-		if got := Suggest("shell", shellInput(cmd)); got != "" {
+		if got := suggestedPattern("shell", shellInput(cmd)); got != "" {
 			t.Errorf("Suggest(%q) = %q, want empty", cmd, got)
 		}
 	}
-	if got := Suggest("shell", shellInput("git log --format='{%H}'")); got != "^git log" {
+	if got := suggestedPattern("shell", shellInput("git log --format='{%H}'")); got != "^git log" {
 		t.Errorf("quoted brace suggestion = %q, want ^git log", got)
 	}
 }
 
 func TestUnquotedGlobsRefused(t *testing.T) {
-	wl, _ := Compile(WhitelistFile{Shell: []string{"^find ", "^echo"}}, WhitelistFile{}, "")
+	wl := Compile(WhitelistFile{Shell: []string{"^find ", "^echo"}}, WhitelistFile{}, "")
 	for cmd, want := range map[string]bool{
 		"find . -delet?":                            false,
 		"find . -del*":                              false,
@@ -372,7 +369,7 @@ func TestUnquotedGlobsRefused(t *testing.T) {
 			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
 		}
 	}
-	if got := Suggest("shell", shellInput("find . -del*")); got != "" {
+	if got := suggestedPattern("shell", shellInput("find . -del*")); got != "" {
 		t.Errorf("Suggest for a glob = %q, want empty", got)
 	}
 }
@@ -388,10 +385,7 @@ func TestValidatePattern_PartlyKnownNamesSorted(t *testing.T) {
 }
 
 func TestAllowsGitWriteAndRunFlags(t *testing.T) {
-	wl, err := Compile(WhitelistFile{Shell: []string{"^git"}}, WhitelistFile{}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	wl := Compile(WhitelistFile{Shell: []string{"^git"}}, WhitelistFile{}, "")
 	for cmd, want := range map[string]bool{
 		"git format-patch -o out HEAD~1":             false,
 		"git format-patch -oout HEAD~1":              false,
@@ -430,8 +424,72 @@ func TestAllowsGitWriteAndRunFlags(t *testing.T) {
 		"git log -p":                                 true,
 		"git --no-pager log -p":                      true,
 		"git log --outp=x":                           false,
+		"git clone -c core.x=y a b":                  false,
+		"git clone -ccore.x=y a b":                   false,
+		"git clone -qc core.x=y a b":                 false,
+		"git clone --config core.x=y a b":            false,
+		"git clone --config=core.x=y a b":            false,
+		"git clone --conf core.x=y a b":              false,
+		"git -C sub clone -c core.x=y a":             false,
+		"git clone --template=/tmp/t a b":            false,
+		"git clone --template /tmp/t a b":            false,
+		"git clone --templ=/tmp/t a b":               false,
+		"git init --template=/tmp/t":                 false,
+		"git init --template /tmp/t":                 false,
+		"git -C x init --bare --template=t":          false,
+		"git init --bare x":                          true,
+		"git commit --template=msg":                  true,
+		"git clone --depth 1 -b main a b":            true,
+		"git commit -c HEAD":                         true,
+		"git switch -c topic":                        true,
+		"git branch --contains HEAD":                 true,
+		"git diff --color --cached":                  true,
 		"git log --oneline --all -- a":               true,
 		"git show --pretty=format:%H --stat":         true,
+	} {
+		if got := wl.Allows("shell", shellInput(cmd)); got != want {
+			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
+		}
+	}
+}
+
+func TestAllowsGitFlagsBeforeSubcommand(t *testing.T) {
+	wl := Compile(WhitelistFile{Shell: []string{"^git"}}, WhitelistFile{}, "")
+	for flag := range gitGlobalFlags {
+		if cmd := "git " + flag + " log"; !wl.Allows("shell", shellInput(cmd)) {
+			t.Errorf("Allows(%q) = false", cmd)
+		}
+		if cmd := "git " + flag + " -c a.b=c log"; wl.Allows("shell", shellInput(cmd)) {
+			t.Errorf("Allows(%q) = true", cmd)
+		}
+	}
+	for flag := range gitGlobalValueFlags {
+		for _, given := range []string{flag + " x", flag + "=x"} {
+			if flag == "-C" && strings.Contains(given, "=") {
+				continue
+			}
+			if cmd := "git " + given + " log"; !wl.Allows("shell", shellInput(cmd)) {
+				t.Errorf("Allows(%q) = false", cmd)
+			}
+			for _, bad := range []string{"format-patch -o d", "clone -c a.b=c u", "-p log", "-c a.b=c log"} {
+				if cmd := "git " + given + " " + bad; wl.Allows("shell", shellInput(cmd)) {
+					t.Errorf("Allows(%q) = true", cmd)
+				}
+			}
+		}
+	}
+	for cmd, want := range map[string]bool{
+		"git":                                 true,
+		"git --version":                       true,
+		"git --no-pager -C a --git-dir=b log": true,
+		"git --new-flag log":                  false,
+		"git --new-flag x format-patch -o d":  false,
+		"git --new-flag=x log":                false,
+		"git --no-pager=x log":                false,
+		"git -Cdir log":                       false,
+		"git -- log":                          false,
+		"git -Pp log":                         false,
+		"timeout 5 git --new-flag log":        false,
 	} {
 		if got := wl.Allows("shell", shellInput(cmd)); got != want {
 			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
