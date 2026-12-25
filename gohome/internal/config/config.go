@@ -313,14 +313,6 @@ func (s Settings) validate(checkAutoModel bool) error {
 		if mc.ContextWindow <= 0 {
 			return fmt.Errorf("model config %q: contextWindow is required (the model's context window in tokens)", name)
 		}
-		for _, t := range []struct {
-			field string
-			v     int
-		}{{"headerTimeoutMs", mc.HeaderTimeoutMs}, {"idleTimeoutMs", mc.IdleTimeoutMs}} {
-			if t.v < 0 {
-				return fmt.Errorf("model config %q: %s %d is not valid (use 0 for the default, or more)", name, t.field, t.v)
-			}
-		}
 		if mc.ChatTemplateEnableThinking && mc.Wire != WireOpenAI {
 			return fmt.Errorf("model config %q: chatTemplateEnableThinking applies only to the openai wire", name)
 		}
@@ -332,22 +324,9 @@ func (s Settings) validate(checkAutoModel bool) error {
 	if err := EffectiveRetry(s.Retry, nil).Validate("retry"); err != nil {
 		return err
 	}
-	if n := s.MaxClassifierRetries(); n < 0 {
-		return fmt.Errorf("autoMode.maxClassifierRetries %d is not valid (use 0 or more)", n)
-	}
-	if s.AutoMode != nil {
-		if m := s.AutoMode.Model; m != "" && checkAutoModel {
-			if _, ok := s.ModelConfig[m]; !ok {
-				return fmt.Errorf("autoMode.model %q is not a model config", m)
-			}
-		}
-		for _, f := range []struct {
-			field string
-			v     int
-		}{{"maxTokens", s.AutoMode.MaxTokens}, {"timeoutMs", s.AutoMode.TimeoutMs}} {
-			if f.v < 0 {
-				return fmt.Errorf("autoMode.%s %d is not valid (use 0 for the default, or more)", f.field, f.v)
-			}
+	if s.AutoMode != nil && s.AutoMode.Model != "" && checkAutoModel {
+		if _, ok := s.ModelConfig[s.AutoMode.Model]; !ok {
+			return fmt.Errorf("autoMode.model %q is not a model config", s.AutoMode.Model)
 		}
 	}
 	switch s.AutoCompactMode {
@@ -356,7 +335,7 @@ func (s Settings) validate(checkAutoModel bool) error {
 		return fmt.Errorf("autoCompactMode %q is not valid (use %q or %q)",
 			s.AutoCompactMode, CompactModePercentage, CompactModeLeftover)
 	}
-	return nil
+	return s.checkFields()
 }
 
 const (

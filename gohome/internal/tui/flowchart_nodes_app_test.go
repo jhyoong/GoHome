@@ -50,7 +50,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "st_flags", Area: "startup", Label: "Parse flags; --version and --config print and exit; an extra argument is a usage error (exit 2); --cwd enters the folder first (a missing folder exits 2)", Anchor: "cmd/gohome.main"},
 		{ID: "st_modes", Area: "startup", Label: "--auto with --yolo, or --resume with --session: usage error", Anchor: "cmd/gohome.resolveApprove"},
 		{ID: "st_approve", Area: "startup", Label: "--approve only with --prompt; pick the headless policy", Anchor: "cmd/gohome.resolveApprove"},
-		{ID: "st_settings", Area: "startup", Label: "Load settings: global, then project on top; check the model to start", Anchor: "internal/config.DiagnoseStartup"},
+		{ID: "st_settings", Area: "startup", Label: "Load settings: global, then project on top; check each value that is set, and the model to start", Anchor: "internal/config.DiagnoseStartup"},
 		{ID: "st_global_broken", Area: "startup", Label: "Merged load or model checks fail: does the global file fail on its own? No, and the project file is fine or headless: exit with the error", Anchor: "cmd/gohome.startupPlan"},
 		{ID: "st_repair", Area: "startup", Label: "Global file broken, interactive: back up settings.json, then run the wizard in repair mode (Esc exits with the error)", Anchor: "internal/config.Backup",
 			Screen: &fcScreen{Marker: "Settings could not be loaded", Height: 30, Build: func(m *tui.Model) *tui.Model {

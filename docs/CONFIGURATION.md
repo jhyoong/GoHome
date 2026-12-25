@@ -40,7 +40,7 @@ The `skills` settings are in [USAGE.md](USAGE.md#skills). The whitelist and deny
 
 Project-level settings live in `./.gohome/settings.json` and are merged on top of global settings at startup. A project file overrides only the keys it sets. A key set to `0`, `""` or `false` still overrides the global value (a `0` or `""` then means the built-in default); a `null` value counts as not set. Objects are merged field by field: a project `modelConfig` entry with only `baseURL` keeps the other fields of the global entry with the same name, and the same applies to `webSearch`, `autoMode`, `theme`, `skills` and `headers`. The same applies to `retry`, both top-level and inside a model config. Lists are replaced, not merged.
 
-If `contextWarnPct` >= `contextCritPct`, or either value is outside the (0, 1] range, both are silently reset to their defaults (0.80 and 0.95).
+A value outside its range, such as `"autoCompactPct": 80`, stops `gohome` at startup with an error that names the key and the range. `contextWarnPct` must be below `contextCritPct`. A `0` or `""` that means the default is valid. The merged settings are checked, so a wrong global value is not seen in a project that overrides it. When the global file is at fault, an interactive start opens the [setup wizard](#setup-wizard) to repair it.
 
 ## Example
 
@@ -125,7 +125,7 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | Field | Default | Description |
 |---|---|---|
 | `wire` | — | Wire protocol: `"anthropic"` or `"openai"` |
-| `baseURL` | — | Base URL of the LLM endpoint |
+| `baseURL` | — | Base URL of the LLM endpoint (`http` or `https`, with a host) |
 | `apiKey` | — | Literal API key (use `apiKeyEnv` instead to avoid storing secrets). Takes precedence over `apiKeyEnv` |
 | `apiKeyEnv` | — | Environment variable name whose value is used as the API key. If the variable is unset or empty, `gohome` stops at startup (and `/model` refuses the config), since that is most likely a typo or a missing `export`. With neither `apiKey` nor `apiKeyEnv` set, no key is used and no auth header (`X-API-Key` or `Authorization`) is sent |
 | `modelName` | — | Model name sent to the LLM provider |
@@ -298,7 +298,7 @@ Auto-compaction automatically summarizes your conversation history when the cont
 |-------|------|---------|-------------|
 | `autoCompact` | `bool` | `true` | Enable automatic compaction. Set `false` to turn it off |
 | `autoCompactMode` | `string` | `"percentage"` | Trigger mode: `"percentage"` or `"leftover"`. Any other value stops `gohome` at startup |
-| `autoCompactPct` | `float64` | `0.80` | For percentage mode: compaction triggers when used tokens ≥ `contextWindow × autoCompactPct` |
+| `autoCompactPct` | `float64` | `0.80` | For percentage mode: compaction triggers when used tokens ≥ `contextWindow × autoCompactPct`. Above 0 and below 1, not a percentage such as `80` |
 | `autoCompactLeftover` | `int` | `32000` | For leftover mode: compaction triggers when remaining tokens < `autoCompactLeftover` |
 | `autoCompactPrompt` | `string` | (built-in) | Custom prompt for the summarization LLM call. Empty uses the default prompt. |
 

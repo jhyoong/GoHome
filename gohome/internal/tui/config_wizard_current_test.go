@@ -175,3 +175,15 @@ func TestKeepCurrentKeySourceNone(t *testing.T) {
 		t.Errorf("keySource = %q step = %s", w.keySource, w.step)
 	}
 }
+
+func TestWizardBaseURLIsChecked(t *testing.T) {
+	w := wizardWith(t, `{"defaultModel": "a", "modelConfig": {"a": {"wire": "openai", "baseURL": "localhost:8080", "modelName": "m"}}}`)
+	pressEnter(w, 1)
+	if strings.Contains(rendered(w), "Keep current") {
+		t.Errorf("base URL without a scheme offered:\n%s", rendered(w))
+	}
+	typeText(w, "localhost:9090")
+	if w.step != wizardStepBaseURL || !strings.Contains(rendered(w), "must be an http:// or https:// URL") {
+		t.Errorf("step %s, want an error:\n%s", w.step, rendered(w))
+	}
+}

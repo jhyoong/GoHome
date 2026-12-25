@@ -661,6 +661,8 @@ func writeCfg(t *testing.T, dir, name, body string) string {
 const (
 	brokenGlobal = `{"systemPrompt": "old", "modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000}}, "defaultModel": "a"}`
 	goodGlobal   = `{"modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000}}, "defaultModel": "a"}`
+
+	wrongPctGlobal = `{"autoCompactPct": 80, "modelConfig": {"a": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000}}, "defaultModel": "a"}`
 )
 
 func TestStartupPlan(t *testing.T) {
@@ -680,6 +682,10 @@ func TestStartupPlan(t *testing.T) {
 	}{
 		{name: "ok", global: goodGlobal},
 		{name: "repair interactive", global: brokenGlobal, project: `{"shellTimeoutMs": 7}`, repair: true, shellTimeout: 7},
+		{name: "wrong value repairs", global: wrongPctGlobal, project: `{"shellTimeoutMs": 7}`, repair: true, shellTimeout: 7},
+		{name: "wrong value headless", global: wrongPctGlobal, headless: true, fails: true,
+			wantErr: "autoCompactPct: must be above 0 and below 1\n  run gohome in a terminal"},
+		{name: "wrong project value skipped", global: goodGlobal, project: `{"autoCompactPct": 80}`, projectSkipped: true},
 		{name: "broken global headless hint", global: brokenGlobal, headless: true, fails: true,
 			wantErr: "run gohome in a terminal to repair it with the setup wizard"},
 		{name: "project bad JSON skipped", global: goodGlobal, project: `{bad`, projectSkipped: true},

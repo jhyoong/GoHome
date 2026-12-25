@@ -89,7 +89,9 @@ func (w *ConfigWizard) keepFor(s wizardStep) (display string, apply func(), ok b
 			return entryWire, func() { w.wire = entryWire }, true
 		}
 	case wizardStepBaseURL:
-		return keepStr(e, "baseURL", &w.baseURL)
+		if u, ok := rawString(e, "baseURL"); ok && config.ValidateBaseURL(u) == nil {
+			return u, func() { w.baseURL = u }, true
+		}
 	case wizardStepKeySource:
 		if c.name == "" {
 			return "", nil, false

@@ -236,3 +236,14 @@ func TestWriteObjectKeepsModeAndLink(t *testing.T) {
 		t.Errorf("new file mode = %v", fi.Mode())
 	}
 }
+
+func TestCarryOverKeepsPairThatNeedsBoth(t *testing.T) {
+	old := obj(t, `{"contextCritPct": 0.7, "contextWarnPct": 0.5, "systemPrompt": "old"}`)
+	got, dropped := CarryOver(obj(t, `{}`), old, func([]string) bool { return false }, loads)
+	if string(got["contextCritPct"]) != "0.7" || string(got["contextWarnPct"]) != "0.5" {
+		t.Errorf("got %v, want both percentages", got)
+	}
+	if !reflect.DeepEqual(dropped, []string{"systemPrompt"}) {
+		t.Errorf("dropped = %v", dropped)
+	}
+}

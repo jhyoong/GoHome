@@ -115,9 +115,14 @@ func Backup(path string, now time.Time) (string, error) {
 func CarryOver(base, old map[string]json.RawMessage, skip func(path []string) bool,
 	ok func(map[string]json.RawMessage) error) (map[string]json.RawMessage, []string) {
 	root := CloneObject(base)
-	var dropped []string
-	carryInto(root, old, nil, root, skip, ok, &dropped)
-	return root, dropped
+	for before := -1; ; {
+		var dropped []string
+		carryInto(root, old, nil, root, skip, ok, &dropped)
+		if len(dropped) == 0 || len(dropped) == before {
+			return root, dropped
+		}
+		before = len(dropped)
+	}
 }
 
 func carryInto(cur, old map[string]json.RawMessage, path []string, root map[string]json.RawMessage,

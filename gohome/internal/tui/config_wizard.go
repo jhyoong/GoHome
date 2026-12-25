@@ -264,7 +264,13 @@ func (w *ConfigWizard) buildStep() {
 		}, func(v string) error { w.wire = v; return nil }, "", nil)
 
 	case wizardStepBaseURL:
-		w.textOnly("Enter base URL (e.g. https://api.anthropic.com):", func(v string) error { w.baseURL = v; return nil })
+		w.textOnly("Enter base URL (e.g. https://api.anthropic.com):", func(v string) error {
+			if err := config.ValidateBaseURL(v); err != nil {
+				return err
+			}
+			w.baseURL = v
+			return nil
+		})
 
 	case wizardStepKeySource:
 		w.selectStep("How is your API key provided?", []SelectItem{
