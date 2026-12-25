@@ -164,3 +164,82 @@ func TestEditorWrappedScrolling(t *testing.T) {
 		t.Errorf("first line should be border, got %q", first)
 	}
 }
+
+func recallEditor(t *testing.T) *EditorComponent {
+	t.Helper()
+	e := NewEditor(80, 24)
+	e.AddHistory("older")
+	e.AddHistory("second line\nsecond prompt")
+	e.HistoryPrev()
+	if got := e.Value(); got != "second line\nsecond prompt" {
+		t.Fatalf("setup: recalled %q", got)
+	}
+	return e
+}
+
+func TestEditOfRecalledPromptIsTheDraft(t *testing.T) {
+	left := tea.KeyPressMsg{Code: tea.KeyLeft}
+	home := tea.KeyPressMsg{Code: tea.KeyHome}
+	for _, tt := range []struct {
+		name string
+		keys []tea.KeyPressMsg
+		want string
+	}{
+		{"backspace", []tea.KeyPressMsg{{Code: tea.KeyBackspace}}, "second line\nsecond promp"},
+		{"backspace joins lines", []tea.KeyPressMsg{home, {Code: tea.KeyBackspace}}, "second linesecond prompt"},
+		{"delete", []tea.KeyPressMsg{left, {Code: tea.KeyDelete}}, "second line\nsecond promp"},
+		{"delete joins lines", []tea.KeyPressMsg{home, left, {Code: tea.KeyDelete}}, "second linesecond prompt"},
+		{"ctrl+k", []tea.KeyPressMsg{left, {Code: 'k', Mod: tea.ModCtrl}}, "second line\nsecond promp"},
+		{"ctrl+u", []tea.KeyPressMsg{left, {Code: 'u', Mod: tea.ModCtrl}}, "second line\nt"},
+		{"typing", []tea.KeyPressMsg{{Code: 'x', Text: "x"}}, "second line\nsecond promptx"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			e := recallEditor(t)
+			for _, k := range tt.keys {
+				e.HandleInput(k)
+			}
+			e.HistoryNext()
+			if got := e.Value(); got != tt.want {
+				t.Fatalf("after Next: %q, want %q", got, tt.want)
+			}
+			e.HistoryPrev()
+			if got := e.Value(); got != "second line\nsecond prompt" {
+				t.Errorf("after Prev: %q, want the newest prompt", got)
+			}
+			e.HistoryNext()
+			if got := e.Value(); got != tt.want {
+				t.Errorf("draft = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSetValueWhileBrowsingIsTheDraft(t *testing.T) {
+	e := recallEditor(t)
+	e.SetValue("put back")
+	e.HistoryNext()
+	if got := e.Value(); got != "put back" {
+		t.Errorf("after Next: %q, want the new text", got)
+	}
+}
+
+func TestKeysThatChangeNothingKeepBrowsing(t *testing.T) {
+	for _, keys := range [][]tea.KeyPressMsg{
+		{{Code: tea.KeyLeft}},
+		{{Code: tea.KeyHome}},
+		{{Code: tea.KeyUp}},
+		{{Code: tea.KeyDelete}},
+		{{Code: 'k', Mod: tea.ModCtrl}},
+		{{Code: tea.KeyHome}, {Code: 'u', Mod: tea.ModCtrl}},
+		{{Code: tea.KeyUp}, {Code: tea.KeyHome}, {Code: tea.KeyBackspace}},
+	} {
+		e := recallEditor(t)
+		for _, k := range keys {
+			e.HandleInput(k)
+		}
+		e.HistoryPrev()
+		if got := e.Value(); got != "older" {
+			t.Errorf("%v: Prev = %q, want older", keys, got)
+		}
+	}
+}

@@ -47,7 +47,7 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `Ctrl+C` (twice quickly) | Quit |
 | `Ctrl+G` | Open current input in external editor (`$VISUAL`, then `$EDITOR`, then `vi`; `notepad` on Windows, the same lookup as `/config`). Arguments in the value are split on spaces, unless the whole value is a program path |
 | `Ctrl+A` / `Ctrl+E` | Move to start / end of the input line |
-| `Ctrl+P` / `Ctrl+N` | Previous / next submitted prompt (saves and restores the draft) |
+| `Ctrl+P` / `Ctrl+N` | Previous / next submitted prompt. Your draft is saved and comes back after the newest prompt. When you change a recalled prompt, the changed text is the new draft |
 | `Ctrl+H` | Open help overlay |
 | `Ctrl+Z` | While a run is active: open the menu to send the session to the background (same as `/background`) |
 | `Ctrl+Right` / `Ctrl+Shift+Right` | Focus next session (main, then subagents). On macOS use `Ctrl+Shift+Right`: macOS keeps `Ctrl+Right` for switching Spaces |
