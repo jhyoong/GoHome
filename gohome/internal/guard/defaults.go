@@ -1,6 +1,6 @@
 package guard
 
-var cmdPos = `(^|[;&|(\n` + "`" + `{!] ?)((` + keywordPattern() + "|" + assignmentArg + "|" + wrapperPattern() +
+var cmdPos = `(^|[;&|(\n` + "`" + `{!]) ?((` + keywordPattern() + "|" + assignmentArg + "|" + denylistWrapperPattern() +
 	`) )*([^\s;&|]*/)?\\?`
 
 var DefaultDenyPatterns = []string{

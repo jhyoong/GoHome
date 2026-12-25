@@ -8,7 +8,7 @@ import (
 
 var sudoRe = regexp.MustCompile(
 	`(?:^|[;&|({` + "`" + `\n])\s*` +
-		`(?:(?:` + keywordPattern() + `|[A-Za-z_][A-Za-z0-9_]*=\S*|` + wrapperPattern() + `)\s+)*` +
+		`(?:(?:` + keywordPattern() + `|[A-Za-z_][A-Za-z0-9_]*=\S*|` + sudoCheckWrapperPattern() + `)\s+)*` +
 		pathOrBackslash + `sudo(?:\s|$)`)
 
 func isSudoCommand(command string) bool {

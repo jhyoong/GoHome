@@ -8,11 +8,11 @@ import (
 var keywords = wordSet("do then else elif if while until !")
 
 const (
-	anyFlag           = `-[^\s;&|]+`
-	flagValue         = ` [^\s;&|-][^\s;&|]*`
-	assignmentArg     = `[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*`
-	numericWrapperArg = `\+?(0x[0-9A-Fa-f]+|[0-9]*\.?[0-9]+([,-][0-9]+)*)[smhd]?`
-	pathOrBackslash   = `(\\|[^\s;&|(){}=` + "`" + `]*/)?`
+	anyFlag         = `-[^\s;&|]+`
+	flagValue       = `[^\s;&|-][^\s;&|]*`
+	assignmentArg   = `[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*`
+	plainArg        = `["']?(\$|\+?\.?[0-9])[^\s;&|]*`
+	pathOrBackslash = `(\\|[^\s;&|(){}=` + "`" + `]*/)?`
 )
 
 type wrapperGroup struct {
@@ -22,14 +22,12 @@ type wrapperGroup struct {
 }
 
 var wrapperGroups = []wrapperGroup{
-	{names: "command", flags: "-p"},
-	{names: "eval nohup setsid busybox nice chrt taskset", flags: anyFlag},
+	{names: "command", flags: "-p|--"},
+	{names: "eval nohup setsid busybox nice chrt taskset sudo", flags: anyFlag},
 	{names: "env xargs exec doas", flags: anyFlag,
 		valueFlags: `-[^\s;&|]*[aCdEIJLPSuU]|--(arg-file|argv0|chdir|delimiter|process-slot-var|split-string|unset)`},
 	{names: "timeout time stdbuf ionice", flags: anyFlag,
 		valueFlags: `-[^\s;&|]*[cefios]|--(class|error|format|input|output|signal)`},
-	{names: "sudo", flags: anyFlag,
-		valueFlags: `-[^\s;&|]*[acCDghpRrtTuU]|--(chdir|chroot|group|host|other-user|prompt|role|type|user)`},
 }
 
 var wrappers = wrapperNames()
@@ -42,18 +40,20 @@ func wrapperNames() map[string]struct{} {
 	return wordSet(strings.Join(names, " "))
 }
 
-func (g wrapperGroup) pattern() string {
-	args := g.flags + "|" + assignmentArg + "|" + numericWrapperArg
-	if g.valueFlags != "" {
-		args += "|(" + g.valueFlags + ")" + flagValue
-	}
-	return "(" + strings.Join(strings.Fields(g.names), "|") + ")( (" + args + "))*"
+func denylistWrapperPattern() string {
+	return pathOrBackslash + "(" + strings.Join(sortedKeys(wrappers), "|") + ")" +
+		"( (" + anyFlag + "( " + flagValue + ")?|" + assignmentArg + "|" + plainArg + "))*"
 }
 
-func wrapperPattern() string {
+func sudoCheckWrapperPattern() string {
+	const maskedArg = `x+`
 	var calls []string
 	for _, g := range wrapperGroups {
-		calls = append(calls, g.pattern())
+		args := []string{g.flags, `[A-Za-z_][A-Za-z0-9_]*=\S*`, plainArg, maskedArg}
+		if g.valueFlags != "" {
+			args = append(args, "("+g.valueFlags+`)\s+`+flagValue)
+		}
+		calls = append(calls, "("+strings.Join(strings.Fields(g.names), "|")+`)(\s+(`+strings.Join(args, "|")+"))*")
 	}
 	return pathOrBackslash + "(" + strings.Join(calls, "|") + ")"
 }
@@ -62,4 +62,4 @@ func keywordPattern() string {
 	return strings.Join(sortedKeys(keywords), "|")
 }
 
-var numericWrapperArgRe = regexp.MustCompile("^" + numericWrapperArg + "$")
+var numberOrVariable = regexp.MustCompile(`^(\$.*|\+?(0x[0-9A-Fa-f]+|[0-9]*\.?[0-9]+([,-][0-9]+)*)[smhd]?)$`)

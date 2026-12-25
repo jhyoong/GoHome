@@ -118,7 +118,7 @@ func isAssignment(w string) bool {
 }
 
 func isWrapperArg(w string) bool {
-	return strings.HasPrefix(w, "-") || strings.Contains(w, "=") || numericWrapperArgRe.MatchString(w)
+	return strings.HasPrefix(w, "-") || strings.Contains(w, "=") || numberOrVariable.MatchString(w)
 }
 
 var envBoolFlags = wordSet("-i -0 --ignore-environment --null")
@@ -381,6 +381,12 @@ var gitUnsafeLong = []string{
 	"--ext-diff", "--textconv", "--open-files-in-pager", "--config",
 }
 
+var gitUnsafeLongOf = map[string][]string{
+	"clone":   {"--template"},
+	"init":    {"--template"},
+	"init-db": {"--template"},
+}
+
 var gitUnsafeShort = map[string]string{
 	"format-patch": "o",
 	"archive":      "o",
@@ -392,7 +398,7 @@ var gitUnsafeShort = map[string]string{
 func gitUnsafeArg(sub, arg string) bool {
 	if long, ok := strings.CutPrefix(arg, "--"); ok {
 		name, _, _ := strings.Cut(long, "=")
-		return name != "" && name != "text" && slices.ContainsFunc(gitUnsafeLong, func(f string) bool {
+		return name != "" && name != "text" && slices.ContainsFunc(slices.Concat(gitUnsafeLong, gitUnsafeLongOf[sub]), func(f string) bool {
 			return strings.HasPrefix(f, "--"+name)
 		})
 	}

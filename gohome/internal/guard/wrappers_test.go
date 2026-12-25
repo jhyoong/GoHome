@@ -8,19 +8,19 @@ import (
 
 var wrapperForms = map[string][]string{
 	"env":     {"env -i", "env -u HOME", "env --unset HOME", "env -C /tmp A=1", "env A=1 B=2", "env --"},
-	"xargs":   {"xargs -0", "xargs -n 1", "xargs -I {}", "xargs -I{}", "xargs -0I {}", "xargs -P4 -n1", "xargs -d , -r", "xargs --max-args 1", "xargs -L 1", "xargs -E eof"},
-	"nice":    {"nice -n 5", "nice -n -5", "nice -5", "nice --adjustment=5", "nice --adjustment 5"},
-	"timeout": {"timeout 5", "timeout 5s", "timeout .5", "timeout 1.5m", "timeout -k 1 5", "timeout -k 1m 5m", "timeout -s KILL 5", "timeout --signal KILL 5", "timeout --signal=KILL --kill-after=2 5", "timeout --foreground 5"},
+	"xargs":   {"xargs -0", "xargs -n 1", "xargs -I {}", "xargs -I{}", "xargs -0I {}", "xargs -P4 -n1", "xargs -d , -r", "xargs --max-args 1", "xargs -L 1", "xargs -E eof", "xargs -n $N", "xargs -rn $N", "xargs --max-procs $(nproc)", `xargs -P "$N" -r`},
+	"nice":    {"nice -n 5", "nice -n -5", "nice -5", "nice --adjustment=5", "nice --adjustment 5", "nice -n $N", `nice -n "5"`, "nice -n '5'", `nice -n "$N"`, "nice -n $((5+5))", "nice -n ${N:-5}"},
+	"timeout": {"timeout 5", "timeout 5s", "timeout .5", "timeout 1.5m", "timeout -k 1 5", "timeout -k 1m 5m", "timeout -s KILL 5", "timeout --signal KILL 5", "timeout --signal=KILL --kill-after=2 5", "timeout --foreground 5", "timeout $T", `timeout "5"`, "timeout '5s'", `timeout "$T"`, "timeout ${T}s", "timeout -k $K $T"},
 	"exec":    {"exec -a name", "exec -c"},
-	"command": {"command -p"},
+	"command": {"command -p", "command --", "command -p --"},
 	"time":    {"time -p", "time -f %e", "time -o out"},
 	"stdbuf":  {"stdbuf -oL", "stdbuf -o L", "stdbuf -i0 -o0 -e0", "stdbuf --output=L", "stdbuf --output L"},
 	"ionice":  {"ionice -c 3", "ionice -c2 -n7", "ionice -c idle", "ionice --class idle"},
 	"setsid":  {"setsid -w"},
-	"chrt":    {"chrt 10", "chrt -f 10", "chrt --rr 10"},
-	"taskset": {"taskset 0x3", "taskset 3", "taskset -c 0-3", "taskset -c 0,2", "taskset --cpu-list 0-3,6"},
+	"chrt":    {"chrt 10", "chrt -f 10", "chrt --rr 10", "chrt -f $P"},
+	"taskset": {"taskset 0x3", "taskset 3", "taskset -c 0-3", "taskset -c 0,2", "taskset --cpu-list 0-3,6", "taskset $M", `taskset "$M"`},
 	"doas":    {"doas -n", "doas -u root"},
-	"sudo":    {"sudo -n", "sudo -u root", "sudo -nu root", "sudo --user root", "sudo -p ''", "sudo -S -p '' -k", "sudo -E A=1", "sudo -g wheel", "sudo -T 5", "sudo --"},
+	"sudo":    {"sudo -n", "sudo -u root", "sudo -nu root", "sudo --user root", "sudo -p ''", "sudo -S -p '' -k", "sudo -E A=1", "sudo -g wheel", "sudo -T 5", "sudo --", "sudo --login-class staff", "sudo --auth-type x"},
 }
 
 func allWrapperForms() []string {
@@ -34,7 +34,7 @@ func allWrapperForms() []string {
 func TestWrappersInDenylistAndSudoCheck(t *testing.T) {
 	dl := defaultDenylist(t)
 	for _, w := range allWrapperForms() {
-		for _, before := range []string{"", "ls; ", "ls | ", "if "} {
+		for _, before := range []string{"", "ls; ", "ls | ", "if ", "  ", "\t", "\n \n\t"} {
 			for _, target := range []string{"rm -rf /", "/bin/rm -rf ~", "mkfs /dev/x"} {
 				cmd := before + w + " " + target
 				if ok, _ := dl.Denies("shell", shellInput(cmd)); !ok {
@@ -62,6 +62,41 @@ func TestKeywordsInDenylistAndSudoCheck(t *testing.T) {
 	}
 }
 
+func lastWordIsFlag(w string) bool {
+	words := strings.Fields(w)
+	return strings.HasPrefix(words[len(words)-1], "-")
+}
+
+func TestUnknownWordAfterWrapperFlagIsDenied(t *testing.T) {
+	dl := defaultDenylist(t)
+	for _, w := range []string{"sudo -n strace", "env -i unshare", "nice -5 caffeinate", "xargs -0 parallel", "sudo -n echo", "command -v"} {
+		for _, target := range []string{"rm -rf /", "mkfs.ext4 x"} {
+			if ok, _ := dl.Denies("shell", shellInput(w+" "+target)); !ok {
+				t.Errorf("Denies(%q) = false", w+" "+target)
+			}
+		}
+	}
+}
+
+func TestLeadingWhiteSpace(t *testing.T) {
+	dl := defaultDenylist(t)
+	for _, space := range []string{" ", "   ", "\t", " \t ", "\n", "\n  ", " \n\t"} {
+		for _, target := range []string{"rm -rf /", "mkfs.ext4 x"} {
+			if ok, _ := dl.Denies("shell", shellInput(space+target)); !ok {
+				t.Errorf("Denies(%q) = false", space+target)
+			}
+		}
+		if !isSudoCommand(space + "sudo ls") {
+			t.Errorf("isSudoCommand(%q) = false", space+"sudo ls")
+		}
+	}
+	for _, cmd := range []string{" echo rm -rf /", " ls; echo mkfs"} {
+		if ok, _ := dl.Denies("shell", shellInput(cmd)); ok {
+			t.Errorf("Denies(%q) = true", cmd)
+		}
+	}
+}
+
 func TestWrapperNearMisses(t *testing.T) {
 	dl := defaultDenylist(t)
 	for _, w := range allWrapperForms() {
@@ -69,8 +104,9 @@ func TestWrapperNearMisses(t *testing.T) {
 			w + " echo %s", w + " grep -r %s", "echo " + w + " %s", "man " + w + " %s", "git log " + w + " %s", "echo 'a' " + w + " %s",
 		}
 		for _, form := range cmds {
+			takesNextWord := strings.HasPrefix(form, w) && lastWordIsFlag(w)
 			deny := strings.Replace(form, "%s", "rm -rf /", 1)
-			if ok, _ := dl.Denies("shell", shellInput(deny)); ok {
+			if ok, _ := dl.Denies("shell", shellInput(deny)); ok && !takesNextWord {
 				t.Errorf("Denies(%q) = true", deny)
 			}
 			if strings.Contains(w, "sudo") {
@@ -101,7 +137,7 @@ func TestWrapperNearMisses(t *testing.T) {
 			t.Errorf("isSudoCommand(%q) = true", cmd)
 		}
 	}
-	for _, cmd := range []string{"command -v rm -rf /", "iffy rm -rf /", "echo if rm -rf /", "timeout 5 ls /", "if test -d /; then rm -r x; fi"} {
+	for _, cmd := range []string{"iffy rm -rf /", "echo if rm -rf /", "timeout 5 ls /", "if test -d /; then rm -r x; fi"} {
 		if ok, _ := dl.Denies("shell", shellInput(cmd)); ok {
 			t.Errorf("Denies(%q) = true", cmd)
 		}
