@@ -54,3 +54,7 @@ Notes per check:
 - Headless and compaction: `/tmp/gh-proj.*`, `/tmp/gh-work.*`.
 - TUI: `/tmp/gh-tui.*` (the check 5 sessions are `gh-tui.C7D5` and `gh-tui.Uds8`; check 6 is `gh-tui.0uYY` and `gh-tui.JyeO`).
 - Raw outputs: `/private/tmp/claude-501/s/105405853207/scratchpad/`.
+
+## Note after the test
+
+Bug 1 is not a bug: ADR-029 says that a cancel before any tool ran removes the request and puts its text back into the editor, also when part of a reply was shown.
