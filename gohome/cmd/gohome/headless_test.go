@@ -393,3 +393,28 @@ func TestHeadlessRefusalsExitCode(t *testing.T) {
 		})
 	}
 }
+
+func TestRunHeadlessCleansTerminalText(t *testing.T) {
+	const evil = "\x1b]0;title\x07\u009b2J\u202e\r"
+	run := func(client common.Client) (stdout, stderr string) {
+		var o, e bytes.Buffer
+		runHeadless(headlessRun{
+			prompt: "hi", policy: headless.PolicyDeny,
+			app:    headlessApp(t, t.TempDir(), client),
+			stdout: &o, stderr: &e,
+		})
+		return o.String(), e.String()
+	}
+
+	_, stderr := run(&llmtest.Client{Err: errors.New("bad " + evil + "\nline 2")})
+	if want := "gohome: agent error: bad \\x1b]0;title\\a\\u009b2J\\u202e\\r\nline 2\n"; stderr != want {
+		t.Errorf("error = %q, want %q", stderr, want)
+	}
+
+	stdout, _ := run(&llmtest.Client{Events: []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "reply " + evil}, turnEnd("end_turn"),
+	}})
+	if stdout != "reply "+evil+"\n" {
+		t.Errorf("stdout = %q, want the reply unchanged", stdout)
+	}
+}

@@ -115,6 +115,7 @@ type headlessRun struct {
 }
 
 func runHeadless(r headlessRun) int {
+	r.stderr = headless.TerminalWriter(r.stderr)
 	jsonl := r.prompt == "-"
 	endReason := "exit"
 	if !jsonl {
