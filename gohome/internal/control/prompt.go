@@ -179,12 +179,11 @@ func (f *Frontend) approvalAnswer(req guard.ApprovalRequest, msg inputLine) (gua
 	if f.asksPassword(req) && msg.SudoPassword == "" {
 		return dec, invalid("the command needs sudo_password")
 	}
-	if req.NeedsSudoPassword {
-		dec.SudoPassword = msg.SudoPassword
-		if f.sudoPassword != "" {
-			dec.SudoPassword = f.sudoPassword
-		}
+	pw := msg.SudoPassword
+	if f.sudoPassword != "" {
+		pw = f.sudoPassword
 	}
+	dec.SudoPassword = headless.SudoFor(req, pw)
 	return dec, nil
 }
 

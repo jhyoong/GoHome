@@ -263,6 +263,13 @@ func maskAPIKeys(s config.Settings) config.Settings {
 		if mc.APIKey != "" {
 			mc.APIKey = maskedAPIKey
 		}
+		if len(mc.Headers) > 0 {
+			masked := make(map[string]string, len(mc.Headers))
+			for k := range mc.Headers {
+				masked[k] = maskedAPIKey
+			}
+			mc.Headers = masked
+		}
 		mcs[name] = mc
 	}
 	s.ModelConfig = mcs
