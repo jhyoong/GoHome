@@ -229,6 +229,16 @@ func TestOpenSession_ResumeSkipsBlankOpenSession(t *testing.T) {
 	if err != nil || got != path {
 		t.Errorf("findSaved = %q, %v; want %q", got, err, path)
 	}
+	saved, err := os.ReadFile(blank)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(blank, append(saved, `{"type":"model_change","ts"`...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := findSaved(home, cwd, ""); err != nil || got != path {
+		t.Errorf("findSaved with a half-written last line = %q, %v; want %q", got, err, path)
+	}
 	if got, err := findSaved(home, cwd, "blank1"); err != nil || got != blank {
 		t.Errorf("findSaved(blank1) = %q, %v; want %q", got, err, blank)
 	}

@@ -23,6 +23,11 @@ func load(path string, live bool) (*Session, error) {
 	}
 	defer func() { _ = f.Close() }()
 
+	logger := slog.Default()
+	if live {
+		logger = slog.New(slog.DiscardHandler)
+	}
+
 	lastCompaction, err := lastCompactionLine(f)
 	if err != nil {
 		return nil, fmt.Errorf("session: scan %s: %w", path, err)
@@ -45,6 +50,13 @@ func load(path string, live bool) (*Session, error) {
 	}
 
 	line := -1
+	decode := func(raw []byte, v any) bool {
+		err := json.Unmarshal(raw, v)
+		if err != nil {
+			logger.Warn("session: skipping a line that does not decode", "path", path, "line", line+1, "err", err)
+		}
+		return err == nil
+	}
 	err = forEachLine(f, func(raw []byte) bool {
 		line++
 		ended = false
@@ -54,14 +66,14 @@ func load(path string, live bool) (*Session, error) {
 			Type string `json:"type"`
 			TS   string `json:"ts"`
 		}
-		if err := json.Unmarshal(raw, &envelope); err != nil {
+		if !decode(raw, &envelope) {
 			return true
 		}
 
 		switch envelope.Type {
 		case "session_start":
 			var ev SessionStart
-			if err := json.Unmarshal(raw, &ev); err != nil {
+			if !decode(raw, &ev) {
 				return true
 			}
 			sess = NewSession(ev.ID, ev.CWD, ev.Model, ev.ModelConfig)
@@ -76,7 +88,7 @@ func load(path string, live bool) (*Session, error) {
 
 		case "model_change":
 			var ev ModelChange
-			if sess == nil || json.Unmarshal(raw, &ev) != nil {
+			if !decode(raw, &ev) || sess == nil {
 				return true
 			}
 			sess.Model = ev.Model
@@ -84,7 +96,7 @@ func load(path string, live bool) (*Session, error) {
 
 		case "parked":
 			var ev Parked
-			if json.Unmarshal(raw, &ev) != nil {
+			if !decode(raw, &ev) {
 				return true
 			}
 			parked = &ev
@@ -100,7 +112,7 @@ func load(path string, live bool) (*Session, error) {
 				return true
 			}
 			var ev UserMessage
-			if err := json.Unmarshal(raw, &ev); err != nil {
+			if !decode(raw, &ev) {
 				return true
 			}
 			history = append(history, common.Message{
@@ -114,13 +126,13 @@ func load(path string, live bool) (*Session, error) {
 				var ev struct {
 					Usage *common.Usage `json:"usage"`
 				}
-				if json.Unmarshal(raw, &ev) == nil && ev.Usage != nil && sess != nil {
+				if decode(raw, &ev) && ev.Usage != nil && sess != nil {
 					sess.LastUsage = *ev.Usage
 				}
 				return true
 			}
 			var ev AssistantMessage
-			if err := json.Unmarshal(raw, &ev); err != nil {
+			if !decode(raw, &ev) {
 				return true
 			}
 			if ev.Usage != nil && sess != nil {
@@ -138,13 +150,13 @@ func load(path string, live bool) (*Session, error) {
 				var ev struct {
 					Dir string `json:"dir"`
 				}
-				if json.Unmarshal(raw, &ev) == nil {
+				if decode(raw, &ev) {
 					shellDir = ev.Dir
 				}
 				return true
 			}
 			var ev ToolResult
-			if err := json.Unmarshal(raw, &ev); err != nil {
+			if !decode(raw, &ev) {
 				return true
 			}
 			shellDir = ev.Dir
@@ -167,7 +179,7 @@ func load(path string, live bool) (*Session, error) {
 		case "session_end":
 			ended = true
 			var ev SessionEnd
-			if sess == nil || json.Unmarshal(raw, &ev) != nil {
+			if !decode(raw, &ev) || sess == nil {
 				return true
 			}
 			sess.EndReason = ev.Reason
@@ -177,14 +189,14 @@ func load(path string, live bool) (*Session, error) {
 
 		case "subagent_resumed":
 			var ev SubagentResumed
-			if sess == nil || json.Unmarshal(raw, &ev) != nil {
+			if !decode(raw, &ev) || sess == nil {
 				return true
 			}
 			sess.ParentToolUseIDs = append(sess.ParentToolUseIDs, ev.ParentToolUseID)
 
 		case "subagent_spawn":
 			var ev SubagentSpawn
-			if json.Unmarshal(raw, &ev) == nil && ev.Resumed {
+			if decode(raw, &ev) && ev.Resumed {
 				return true
 			}
 			spawned++
@@ -192,7 +204,7 @@ func load(path string, live bool) (*Session, error) {
 		case "compaction":
 			parked = nil
 			var ev Compaction
-			if err := json.Unmarshal(raw, &ev); err != nil {
+			if !decode(raw, &ev) {
 				return true
 			}
 			if len(ev.History) > 0 {
@@ -228,11 +240,11 @@ func load(path string, live bool) (*Session, error) {
 	if live {
 		n := openTurn(history)
 		sess.History = history[:n]
-		sess.repair(slog.New(slog.DiscardHandler))
+		sess.repair(logger)
 		sess.History = append(sess.History, history[n:]...)
 	} else {
-		sess.repair(slog.Default())
-		validateHistory(slog.Default(), sess.ID, sess.History)
+		sess.repair(logger)
+		validateHistory(logger, sess.ID, sess.History)
 	}
 	sess.SetImageDir(ImageDirFor(path))
 	sess.subagents = spawned
