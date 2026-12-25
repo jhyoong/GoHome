@@ -627,3 +627,106 @@ func TestLoad_KeepsInvalidInput(t *testing.T) {
 		t.Errorf("InvalidInput = %v, %v, want false, true", calls[0].InvalidInput, calls[1].InvalidInput)
 	}
 }
+
+func TestLoad_DropsResultsWithNoCall(t *testing.T) {
+	line := func(ev any) string { return encodedLine(t, ev) }
+	res := func(id, s string) ToolResult { return ToolResult{ToolUseID: id, Content: s} }
+	cutCall := func(id string) string {
+		l := line(calls(id))
+		return l[:len(l)/2] + "\n"
+	}
+	for _, c := range []struct {
+		name  string
+		lines []string
+		want  []common.Message
+	}{
+		{"the call was the first reply",
+			[]string{line(userEv("hi")), cutCall("t1"), line(res("t1", "one")), line(asstEv("done"))},
+			[]common.Message{userMsg("hi"), asstMsg("done")}},
+		{"after a reply with no calls",
+			[]string{line(userEv("hi")), line(asstEv("text")), cutCall("t1"), line(res("t1", "one"))},
+			[]common.Message{userMsg("hi"), asstMsg("text")}},
+		{"next to a result that has its call",
+			[]string{line(userEv("hi")), line(calls("t1")), line(res("t1", "one")), cutCall("t2"), line(res("t2", "two"))},
+			[]common.Message{userMsg("hi"), callsMsg("t1"), toolMsg(toolResult("t1", "one", false))}},
+		{"the lost call had the same ID",
+			[]string{line(userEv("hi")), line(calls("t1")), line(res("t1", "one")), cutCall("t1"), line(res("t1", "two"))},
+			[]common.Message{userMsg("hi"), callsMsg("t1"), toolMsg(toolResult("t1", "one", false))}},
+		{"two calls with one ID keep both results",
+			[]string{line(userEv("hi")), line(calls("t1", "t1")), line(res("t1", "one")), line(res("t1", "two"))},
+			[]common.Message{userMsg("hi"), callsMsg("t1", "t1"), toolMsg(toolResult("t1", "one", false), toolResult("t1", "two", false))}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			path := writeLines(t, line(start("s"))+strings.Join(c.lines, ""))
+			log := captureLog(t)
+			assertHistory(t, loadHistory(t, path), c.want)
+			dropped := strings.Contains(log.String(), "tool result without a call")
+			if want := !strings.HasPrefix(c.name, "two calls"); dropped != want {
+				t.Errorf("logged a dropped result = %v, want %v: %s", dropped, want, log)
+			}
+		})
+	}
+}
+
+func TestLoad_ParkedKeepsRecordedResults(t *testing.T) {
+	t.Run("results of the calls kept open", func(t *testing.T) {
+		sess := loadEvents(t, start("s"), userEv("hi"), calls("t1", "t2", "t3"),
+			ToolResult{ToolUseID: "t1", Content: "one"}, ToolResult{ToolUseID: "t3", Content: "three"},
+			ToolResult{ToolUseID: "lost", Content: "no call"}, Parked{ToolUseID: "t2"})
+		assertHistory(t, sess.History, []common.Message{userMsg("hi"), callsMsg("t1", "t2", "t3"),
+			toolMsg(toolResult("t1", "one", false), toolResult("t3", "three", false))})
+	})
+	t.Run("an earlier call with the same ID", func(t *testing.T) {
+		sess := loadEvents(t, start("s"), userEv("hi"), calls("t1"), ToolResult{ToolUseID: "t1", Content: "one"},
+			calls("t1"), Parked{ToolUseID: "t1"})
+		if sess.Parked == nil {
+			t.Error("Parked = nil, want the call kept open")
+		}
+		assertHistory(t, sess.History, []common.Message{userMsg("hi"), callsMsg("t1"),
+			toolMsg(toolResult("t1", "one", false)), callsMsg("t1")})
+	})
+}
+
+func TestLoad_LogsLinesThatDoNotDecode(t *testing.T) {
+	const secret = "SECRETTEXT"
+	good := encodedLine(t, userEv(secret))
+	head := encodedLine(t, start("s"))
+	const msg = "skipping a line that does not decode"
+	for _, c := range []struct {
+		name  string
+		lines string
+		want  int
+	}{
+		{"no bad line", head + good, 0},
+		{"cut-off line in the middle", head + good[:len(good)-4] + "\n" + good, 1},
+		{"cut-off last line", head + good[:len(good)-4], 1},
+		{"wrong type for the content", head + `{"type":"user_message","content":"x"}` + "\n" + good, 1},
+		{"cut-off compaction", head + `{"type":"compaction","summ` + "\n" + good, 1},
+		{"two lines", head + "{\n" + good + `{"type":"tool_result","toolUseId":3}` + "\n", 2},
+		{"unknown event type", head + `{"type":"later_version"}` + "\n", 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			path := writeLines(t, c.lines)
+			log := captureLog(t)
+			if _, err := Load(path); err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Count(log.String(), msg); got != c.want {
+				t.Errorf("logged %d bad lines, want %d: %s", got, c.want, log)
+			}
+			if c.want > 0 && !strings.Contains(log.String(), filepath.Base(path)) {
+				t.Errorf("log does not name the file: %s", log)
+			}
+			if strings.Contains(log.String(), secret) {
+				t.Errorf("log holds message text: %s", log)
+			}
+			log.Reset()
+			if _, err := LoadLive(path); err != nil {
+				t.Fatal(err)
+			}
+			if log.Len() != 0 {
+				t.Errorf("LoadLive logged %s", log)
+			}
+		})
+	}
+}
