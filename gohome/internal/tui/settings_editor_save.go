@@ -31,6 +31,8 @@ func (e *SettingsEditor) openSave() {
 	e.saveButton = saveButtonSave
 	e.saveErr = ""
 	e.stale = false
+	e.notes = nil
+	e.saveScroll = scrollState{}
 }
 
 func (e *SettingsEditor) handleSave(msg tea.KeyPressMsg) tea.Cmd {
@@ -56,16 +58,19 @@ func (e *SettingsEditor) handleSave(msg tea.KeyPressMsg) tea.Cmd {
 		default:
 			e.screen = screenMain
 		}
+	default:
+		e.saveScroll.handleKey(msg.String())
 	}
 	return nil
 }
 
 func (e *SettingsEditor) save() tea.Cmd {
-	err := e.checkDisk()
-	if e.stale = err != nil; e.stale {
-		e.saveErr = err.Error()
+	e.saveScroll = scrollState{}
+	e.saveErr = e.checkDisk()
+	if e.stale = e.saveErr != ""; e.stale {
 		return nil
 	}
+	var err error
 	if e.skipped != nil && !e.dirty(tabProject) {
 		_, err = config.CheckGlobal(e.pending(tabGlobal))
 	} else {
@@ -93,6 +98,7 @@ func (e *SettingsEditor) save() tea.Cmd {
 		e.orig[tab] = config.CloneObject(e.pending(tab))
 		e.data[tab], _ = config.MarshalNoEscape(e.pending(tab))
 		e.removed[tab] = nil
+		e.renamed[tab] = nil
 	}
 	e.screen = screenMain
 	cmd := e.saved()
@@ -113,6 +119,7 @@ func (e *SettingsEditor) discard() {
 			e.objs[tab] = config.CloneObject(e.orig[tab])
 		}
 		e.removed[tab] = nil
+		e.renamed[tab] = nil
 	}
 }
 
@@ -232,17 +239,18 @@ func formatOrUnset(f config.Field, obj map[string]json.RawMessage, path []string
 	return f.Format(v)
 }
 
-func (e *SettingsEditor) renderSave(width int) ([]string, int) {
-	var lines []string
+func (e *SettingsEditor) renderSave(width int) saveView {
+	var v saveView
 	var now, later []string
 	for tab := tabGlobal; tab <= tabProject; tab++ {
 		cs := e.changes(tab)
 		if len(cs) == 0 && !e.dirty(tab) {
 			continue
 		}
-		lines = append(lines, truncLine("  "+[]string{"Global", "Project"}[tab]+"  "+e.paths[tab], width))
+		v.list = append(v.list, truncLine("  "+[]string{"Global", "Project"}[tab]+"  "+e.paths[tab], width))
 		for _, c := range cs {
-			lines = append(lines, truncLine("    "+c.label+"  "+c.old+" → "+c.new, width))
+			v.changes = append(v.changes, len(v.list))
+			v.list = append(v.list, truncLine("    "+c.label+"  "+c.old+" → "+c.new, width))
 			list := &now
 			if c.restart {
 				list = &later
@@ -251,26 +259,28 @@ func (e *SettingsEditor) renderSave(width int) ([]string, int) {
 				*list = append(*list, c.group)
 			}
 		}
-		lines = append(lines, "")
+		v.list = append(v.list, "")
 	}
 	if len(now) > 0 {
-		lines = append(lines, truncLine("  Applies now: "+strings.Join(now, ", "), width))
+		v.list = append(v.list, truncLine("  Applies now: "+strings.Join(now, ", "), width))
 	}
 	if len(later) > 0 {
-		lines = append(lines, truncLine("  After restart: "+strings.Join(later, ", "), width))
+		v.list = append(v.list, truncLine("  After restart: "+strings.Join(later, ", "), width))
 	}
-	changes := len(lines)
-	if e.saveErr != "" {
-		lines = append(lines, "")
-		for _, l := range WrapText("✗ "+e.saveErr, max(width-4, 10)) {
-			lines = append(lines, editorErrText.Render("  "+l))
+	for _, note := range e.notes {
+		for _, l := range WrapText("⚠ "+note, max(width-4, 10)) {
+			v.messages = append(v.messages, editorBanner.Render("  "+l))
 		}
 	}
-	lines = append(lines, "")
+	if e.saveErr != "" {
+		for _, l := range WrapText("✗ "+e.saveErr, max(width-4, 10)) {
+			v.messages = append(v.messages, editorErrText.Render("  "+l))
+		}
+	}
 	row := " "
 	for i, b := range saveButtons {
 		if i > 0 && lipgloss.Width(row)+len(b)+5 > width {
-			lines = append(lines, strings.TrimRight(row, " "))
+			v.buttons = append(v.buttons, strings.TrimRight(row, " "))
 			row = " "
 		}
 		if i == e.saveButton {
@@ -279,6 +289,6 @@ func (e *SettingsEditor) renderSave(width int) ([]string, int) {
 			row += "   " + b + "  "
 		}
 	}
-	lines = append(lines, truncLine(strings.TrimRight(row, " "), width))
-	return lines, len(lines) - changes
+	v.buttons = append(v.buttons, truncLine(strings.TrimRight(row, " "), width))
+	return v
 }

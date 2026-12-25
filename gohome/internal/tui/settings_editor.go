@@ -103,10 +103,13 @@ type SettingsEditor struct {
 	naming     *nameEdit
 	confirm    bool
 	removed    [2][]string
+	renamed    [2]map[string]string
 
 	saveButton int
 	saveErr    string
 	stale      bool
+	notes      []string
+	saveScroll scrollState
 	wrote      [2]bool
 	askDiscard string
 }

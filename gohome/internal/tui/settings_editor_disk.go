@@ -2,10 +2,8 @@ package tui
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"maps"
-	"slices"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
@@ -17,20 +15,24 @@ func ReadConfigFiles(globalPath, projectPath string) ConfigFiles {
 	return f
 }
 
-func (e *SettingsEditor) checkDisk() error {
+const reloadHint = "Press r to reload. Edits that still fit are kept."
+
+var fileNames = [2]string{"global", "project"}
+
+func (e *SettingsEditor) checkDisk() string {
 	for tab, path := range e.paths {
 		data, err := config.ReadRaw(path)
 		if err != nil && e.errs[tab] != nil {
 			continue
 		}
 		if err != nil {
-			return err
+			return fmt.Sprintf("Nothing was saved: the %s file cannot be read. %s (%v)", fileNames[tab], reloadHint, err)
 		}
 		if (data == nil) != (e.data[tab] == nil) || !bytes.Equal(data, e.data[tab]) {
-			return fmt.Errorf("%s changed on disk, so nothing was saved. Press r to reload it. Your edits stay", path)
+			return fmt.Sprintf("Nothing was saved: the %s file changed on disk. %s (%s)", fileNames[tab], reloadHint, path)
 		}
 	}
-	return nil
+	return ""
 }
 
 func (e *SettingsEditor) reload() {
@@ -43,46 +45,56 @@ func (e *SettingsEditor) reload() {
 		}
 	}
 	row := e.current().id()
+	globalNow := e.objs[tabGlobal]
+	origins := map[string]string{}
+	e.notes = nil
+	for tab, disk := range []object{files.Global, files.Project} {
+		done := disk
+		if disk != nil {
+			r := replay{
+				was: e.orig[tab], now: e.objs[tab], disk: disk,
+				renamed: e.liveRenames(tab),
+				onlyGlobal: func(name string) bool {
+					return tab == tabProject && modelIn(globalNow, name) != nil && modelIn(e.objs[tabGlobal], name) == nil
+				},
+				kept: map[string]bool{}, dropped: map[string]bool{}, origins: origins,
+			}
+			done = r.run()
+			maps.DeleteFunc(e.renamed[tab], func(to, _ string) bool { return r.kept[to] })
+			e.notes = append(e.notes, r.notes...)
+		}
+		e.orig[tab], e.objs[tab] = disk, done
+	}
 	e.data = [2][]byte{files.GlobalData, files.ProjectData}
 	e.errs = errs
-	for tab, obj := range []map[string]json.RawMessage{files.Global, files.Project} {
-		var edited map[string]json.RawMessage
-		if obj != nil {
-			edited = config.CloneObject(obj)
-			replayEdits(edited, nil, e.orig[tab], e.pending(tab))
-		}
-		e.orig[tab], e.objs[tab] = obj, edited
-	}
 	e.selectRow(row)
 	e.stale, e.saveErr = false, ""
-	if !e.dirty(tabGlobal) && !e.dirty(tabProject) {
+	e.saveScroll = scrollState{}
+	if !e.dirty(tabGlobal) && !e.dirty(tabProject) && len(e.notes) == 0 {
 		e.screen = screenMain
 	}
 }
 
-func replayEdits(onto map[string]json.RawMessage, path []string, was, now map[string]json.RawMessage) {
-	keys := slices.Sorted(maps.Keys(now))
-	for k := range was {
-		if _, ok := now[k]; !ok {
-			keys = append(keys, k)
-		}
+func (e *SettingsEditor) liveRenames(tab int) map[string]string {
+	out := maps.Clone(e.renamed[tab])
+	maps.DeleteFunc(out, func(to, from string) bool {
+		return modelIn(e.orig[tab], from) == nil || modelIn(e.objs[tab], to) == nil
+	})
+	return out
+}
+
+func (e *SettingsEditor) noteRename(from, to string) {
+	names := e.renamed[e.tab]
+	if names == nil {
+		names = map[string]string{}
+		e.renamed[e.tab] = names
 	}
-	for _, k := range keys {
-		at := append(slices.Clone(path), k)
-		v, set := now[k]
-		if jsonEqual(was[k], v) {
-			continue
-		}
-		var before, after map[string]json.RawMessage
-		_ = json.Unmarshal(was[k], &before)
-		_ = json.Unmarshal(v, &after)
-		switch {
-		case !set:
-			config.DeleteValue(onto, at)
-		case before != nil && after != nil:
-			replayEdits(onto, at, before, after)
-		default:
-			config.SetValue(onto, at, v)
-		}
+	origin, again := names[from]
+	delete(names, from)
+	if !again {
+		origin = from
+	}
+	if origin != to {
+		names[to] = origin
 	}
 }

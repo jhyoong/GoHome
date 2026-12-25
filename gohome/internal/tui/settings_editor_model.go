@@ -104,6 +104,7 @@ func (e *SettingsEditor) handleConfirm(msg tea.KeyPressMsg) {
 	switch msg.String() {
 	case "y":
 		config.DeleteValue(e.objs[e.tab], e.modelPath())
+		delete(e.renamed[e.tab], e.model)
 		e.confirm = false
 		e.closeModel()
 	case "n", "esc":
@@ -152,13 +153,15 @@ func (e *SettingsEditor) checkName(name string) error {
 	return nil
 }
 
+var modelRefs = [][]string{{"defaultModel"}, {"autoMode", "model"}}
+
 func (e *SettingsEditor) renameModel(old, name string) {
 	obj := e.objs[e.tab]
 	v, _ := config.Lookup(obj, []string{"modelConfig", old})
 	config.DeleteValue(obj, []string{"modelConfig", old})
 	config.SetValue(obj, []string{"modelConfig", name}, v)
 	ref, _ := json.Marshal(name)
-	for _, p := range [][]string{{"defaultModel"}, {"autoMode", "model"}} {
+	for _, p := range modelRefs {
 		if cur, ok := config.Lookup(obj, p); ok {
 			var s string
 			if json.Unmarshal(cur, &s) == nil && s == old {
@@ -166,6 +169,7 @@ func (e *SettingsEditor) renameModel(old, name string) {
 			}
 		}
 	}
+	e.noteRename(old, name)
 	e.model = name
 }
 

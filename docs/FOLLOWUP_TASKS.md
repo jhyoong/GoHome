@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area, most important first within each area. Code is named by function, type or constant, not by line number, because line numbers go stale. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 154).
+Open items, grouped by area, most important first within each area. Code is named by function, type or constant, not by line number, because line numbers go stale. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 156).
 
 The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. The items fixed on branch fix/followup-tasks (#96) were removed on 2026-12-12. Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
 
@@ -93,6 +93,9 @@ From the comment cleanup review (`cmd/gohome`, `internal/control`, `internal/hea
 147. **`mainRuns` can be simplified away.** It can only be 0 or 1, because a message now waits while a run is stopping. The count, the early return in `onRunDone` (`tui/model_agent.go`) and the loop in `onRewound` can go; `Model.run` holds the same fact. Found in task 8 of the comment cleanup follow-up.
 
 153. **A wrapped row goes on at column 0.** The tail of a long indented line looks like a line of its own at the top level (`wrapSingleLine`, `tui/ansi.go`), in the approval prompt and in the chat. For Python or YAML this can mislead. Fix: indent the rows that follow, or mark them as a continuation. Found in task 15 of the comment cleanup follow-up.
+
+154. **Output with `\r` progress bars becomes one long line.** The collapsed preview in the chat then shows the oldest state of the bar. Fix: for display, keep only the text after the last `\r` of each line (`collapsedPreview`, `sanitizeText`). Found in task 19 of the comment cleanup follow-up.
+155. **PgDn in the settings editor can jump over rows.** It moves by rows that can be selected, but headings take lines too, so at 80x24 the second PgDn passes rows that are never drawn (`(*SettingsEditor).move`). Fix: count lines, not rows. Found in task 19 of the comment cleanup follow-up.
 
 ## Sessions, model clients and config
 

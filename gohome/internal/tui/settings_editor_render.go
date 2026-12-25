@@ -42,10 +42,11 @@ func (e *SettingsEditor) Render(width int) []string {
 	minBody := minEditorBody
 
 	var body []string
+	var save saveView
 	cursorLine := -1
 	if e.screen == screenSave {
-		body, minBody = e.renderSave(width)
-		cursorLine = len(body) - 1
+		save = e.renderSave(width)
+		body, minBody = save.lines(), save.minHeight()
 	} else if e.objs[e.tab] == nil {
 		body = []string{
 			editorErrText.Render(truncLine("  This file could not be read: "+e.errs[e.tab].Error(), width)),
@@ -81,6 +82,9 @@ func (e *SettingsEditor) Render(width int) []string {
 		}
 	}
 	e.viewH = max(e.maxH-len(head)-len(rule)-len(prompt)-len(keys)-len(legend), 1)
+	if e.screen == screenSave {
+		body = save.fit(e.viewH, width, &e.saveScroll)
+	}
 	e.scrollTo(cursorLine, len(body))
 	if e.edit != nil && e.edit.err != "" && cursorLine+1 >= e.scroll+e.viewH && e.viewH > 1 {
 		e.scroll++
@@ -92,13 +96,11 @@ func (e *SettingsEditor) Render(width int) []string {
 func (e *SettingsEditor) scrollTo(line, n int) {
 	if line >= 0 {
 		top := line
-		if e.screen != screenSave {
-			if line > 0 && e.rows()[line-1].kind == rowHeading {
-				top = line - 1
-			}
-			if line == e.firstRow() {
-				top = 0
-			}
+		if line > 0 && e.rows()[line-1].kind == rowHeading {
+			top = line - 1
+		}
+		if line == e.firstRow() {
+			top = 0
 		}
 		if top < e.scroll {
 			e.scroll = top

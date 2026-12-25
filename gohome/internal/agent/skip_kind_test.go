@@ -32,18 +32,26 @@ func TestSkipKindReachesEventsAndTheSessionFile(t *testing.T) {
 	}
 	for _, c := range []struct {
 		name, steer, input string
-		deny               bool
+		deny, cancel       bool
 		want               [2]common.SkipKind
 	}{
-		{"steer", "do X", `{}`, false, [2]common.SkipKind{"", common.SkipSteered}},
-		{"deny", "", `{}`, true, [2]common.SkipKind{common.SkipDenied, common.SkipAfterDenied}},
-		{"bad input", "", `{`, false, [2]common.SkipKind{"", ""}},
+		{"steer", "do X", `{}`, false, false, [2]common.SkipKind{"", common.SkipSteered}},
+		{"cancel", "", `{}`, false, true, [2]common.SkipKind{"", common.SkipCancelled}},
+		{"deny", "", `{}`, true, false, [2]common.SkipKind{common.SkipDenied, common.SkipAfterDenied}},
+		{"bad input", "", `{`, false, false, [2]common.SkipKind{"", ""}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			client := &llmtest.Client{Turns: [][]common.StreamEvent{turn(c.input), finalTurn("ok")}}
 			fe := &fakeRecorder{steerCh: make(chan string, 1), approval: guard.ApprovalDecision{Outcome: guard.Deny}}
 			if c.steer != "" {
 				fe.steerCh <- c.steer
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			fe.onEmit = func(ev Event) {
+				if c.cancel && ev.Kind == EventToolStarted {
+					cancel()
+				}
 			}
 			reg := tools.NewRegistry()
 			reg.Register(&fakeTool{name: "fake", content: "ok"})
@@ -53,7 +61,7 @@ func TestSkipKindReachesEventsAndTheSessionFile(t *testing.T) {
 			}
 			a, sess := newTestAgentWithGuard(t, client, fe, g, reg)
 			a.save(session.SessionStart{ID: sess.ID, CWD: sess.CWD(), StartedAt: time.Now()})
-			_ = a.Run(context.Background(), sess)
+			_ = a.Run(ctx, sess)
 			if err := a.State.Writer().Close(); err != nil {
 				t.Fatal(err)
 			}

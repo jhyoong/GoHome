@@ -184,13 +184,13 @@ func TestEditorErrorReadsTheFilesAgain(t *testing.T) {
 	}
 }
 
-func TestReplayEdits(t *testing.T) {
-	const was = `{"m": {"a": {"x": 1, "y": 1}, "old": {"x": 1}}, "same": 1}`
+func TestReplayFields(t *testing.T) {
+	const was = `{"m": {"a": {"x": 1, "y": 1}, "old": {"x": 1}}, "same": 1, "retry": {"mode": "fixed"}}`
 	const now = `{"m": {"a": {"x": 2}, "new": {}}, "same": 1}`
-	const onDisk = `{"m": {"a": {"x": 9, "y": 1, "z": 3}, "old": {"x": 1}}, "same": 7, "extra": 8}`
+	const onDisk = `{"m": {"a": {"x": 9, "y": 1, "z": 3}, "old": {"x": 1}}, "same": 7, "extra": 8, "retry": {"mode": "fixed", "baseMs": 5}}`
 	got := testObject(t, onDisk)
-	replayEdits(got, nil, testObject(t, was), testObject(t, now))
-	want := testObject(t, `{"m": {"a": {"x": 2, "z": 3}, "new": {}}, "same": 7, "extra": 8}`)
+	replayFields(got, nil, testObject(t, was), testObject(t, now))
+	want := testObject(t, `{"m": {"a": {"x": 2, "z": 3}, "new": {}}, "same": 7, "extra": 8, "retry": {"baseMs": 5}}`)
 	a, b := rawJSON(got), rawJSON(want)
 	if !jsonEqual(a, b) {
 		t.Errorf("got %s, want %s", a, b)
