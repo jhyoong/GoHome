@@ -16,6 +16,7 @@ Configuration     Global   [7m[ Project ][m                   ./.gohome/settin
 [m   contextCritPct                 0.90                          (global)[m
 [m   renderThrottleMs               16                            (default)[m
   COMPACTION                                                                   ⟳
+[m   autoCompact                    on                            (default)      ⟳[m
 ────────────────────────────────────────────────────────────────────────────────
 [1m↑↓[m [2mmove[m │ [1mTab[m [2mswitch file[m │ [1mEnter[m [2medit[m │ [1mDel[m [2munset[m │ [1mCtrl+S[m [2msave[m │ [1mEsc[m [2mclose[m
 [2m⟳ applies after restart[m │ [2mgrey = not set in this file[m │ [2m● unsaved[m

@@ -489,9 +489,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.winW = msg.Width
 		m.winH = msg.Height
 		m.editor.SetTermHeight(msg.Height)
-		if e, ok := m.activeModal.(*SettingsEditor); ok {
-			e.SetMaxH(m.approvalMaxHeight())
-		}
 
 	case spinnerTickMsg:
 		m.spinnerTicking = false
@@ -724,7 +721,8 @@ func (m *Model) render() string {
 		below = append(below, strings.Join(WrapText(m.statusMsg, m.winW), "\n"))
 	}
 	free := m.winH - countLines(sections) - statusHeight - 1
-	if m.promptOpen() && free-countLines(below) < minPromptHeight {
+	_, dialog := m.activeModal.(heightLimited)
+	if (dialog || m.promptOpen()) && free-countLines(below) < minPromptHeight {
 		below = nil
 	}
 	below = append(below, m.renderInputRegion(max(free-countLines(below), 1)))
@@ -745,12 +743,7 @@ func (m *Model) render() string {
 
 const minPromptHeight = 12
 
-func (m *Model) approvalMaxHeight() int {
-	if m.winH <= 0 {
-		return 0
-	}
-	return m.overlayHeight()
-}
+type heightLimited interface{ SetMaxH(h int) }
 
 func (m *Model) renderInputRegion(promptHeight int) string {
 	if m.viewer != nil {
@@ -767,8 +760,8 @@ func (m *Model) renderInputRegion(promptHeight int) string {
 		return m.activeQuestion.render(m.winW, promptHeight,
 			m.promptSource(m.activeQuestion.req.SessionID), m.promptStatus())
 	}
-	if bm, ok := m.activeModal.(*BackgroundMenu); ok {
-		bm.maxH = promptHeight
+	if d, ok := m.activeModal.(heightLimited); ok {
+		d.SetMaxH(promptHeight)
 	}
 	if m.activeModal != nil {
 		return strings.Join(m.activeModal.Render(m.winW), "\n")

@@ -16,6 +16,7 @@ Configuration › Global › Models › claude                 ~/.gohome/setting
   ADVANCED
 [m   promptCache                    off                           (default)[m
 [m   headers                        none                          (default)[m
+[m   retry.mode                     inherits                      (default)[m
 ────────────────────────────────────────────────────────────────────────────────
 [1m↑↓[m [2mmove[m │ [1mEnter[m [2medit[m │ [1mDel[m [2munset[m │ [1mn[m [2mrename[m │ [1mx[m [2mdelete config[m │ [1mEsc[m [2mback[m
 [2m⟳ applies after restart[m │ [2mgrey = not set in this file[m │ [2m● unsaved[m

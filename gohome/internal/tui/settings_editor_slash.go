@@ -29,7 +29,6 @@ func (m *Model) openSettingsEditor(tab int) error {
 	if tab != e.tab {
 		e.switchTab()
 	}
-	e.SetMaxH(m.approvalMaxHeight())
 	m.activeModal = e
 	return nil
 }

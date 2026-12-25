@@ -820,6 +820,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - **Notice:** one line: `Settings saved and applied.` or `Settings saved. After restart: <fields>.` A save that writes a project file skipped at startup says `Project file changes apply after restart (it was skipped at startup).` A reload after a Ctrl+E hand edit that fails says `Settings not reloaded: <err>`.
 - **Wizard and Ctrl+E:** the "Run setup wizard" row and Ctrl+E ask `Discard unsaved changes and …? y/n` when there are unsaved edits.
 - **After the wizard or the editor:** both files are read again and the settings reload.
+- **Low windows (added 2026-12-25):** the editor and the setup wizard get their height on every frame, from the room that is left. The editor gives up the notes at the bottom first, then keys, the lines at the top and the rules, so the selected row or button is always in view. The wizard shortens the summary first, then the banner of a repair, and `…` marks each cut. Save, Cancel and the error of a step stay.
 - **Broken files:** a broken file shows its error on its tab, and only Ctrl+E works there. A project file skipped at startup shows a banner. It stays skipped until restart.
 - **Global tab:** ←→ on `defaultModel` and `autoMode.model` cycle only the global file's models, and `required` and `incomplete` count only the global file. Project cycles and counts both files.
 - The read-only overlay and `config.LoadAnnotated` are removed.

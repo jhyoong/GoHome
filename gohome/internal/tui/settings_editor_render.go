@@ -3,6 +3,7 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -31,15 +32,20 @@ func valueWidth(width int) int {
 
 var editorLegend = []string{"⟳ applies after restart", "grey = not set in this file", "● unsaved"}
 
+const minEditorBody = 3
+
 func (e *SettingsEditor) Render(width int) []string {
 	head := e.renderHeader(width)
-	foot := append([]string{strings.Repeat("─", width)}, e.promptLines(width)...)
-	foot = append(foot, e.renderFooter(width)...)
+	rule := []string{strings.Repeat("─", width)}
+	prompt := e.promptLines(width)
+	keys, legend := e.renderFooter(width)
+	minBody := minEditorBody
 
 	var body []string
 	cursorLine := -1
 	if e.screen == screenSave {
-		body, cursorLine = e.renderSave(width)
+		body, minBody = e.renderSave(width)
+		cursorLine = len(body) - 1
 	} else if e.objs[e.tab] == nil {
 		body = []string{
 			editorErrText.Render(truncLine("  This file could not be read: "+e.errs[e.tab].Error(), width)),
@@ -61,19 +67,26 @@ func (e *SettingsEditor) Render(width int) []string {
 
 	if e.maxH <= 0 {
 		e.viewH = len(body)
-		return append(append(head, body...), foot...)
+		return slices.Concat(head, body, rule, prompt, keys, legend)
 	}
-	e.viewH = max(e.maxH-len(head)-len(foot), 0)
+	over := len(head) + min(len(body), minBody) + len(rule) + len(prompt) + len(keys) + len(legend) - e.maxH
+	for _, part := range []struct {
+		lines *[]string
+		keep  int
+	}{{&legend, 0}, {&keys, 1}, {&head, 1}, {&rule, 0}, {&head, 0}, {&keys, 0}, {&prompt, 0}} {
+		if n := len(*part.lines); over > 0 && n > part.keep {
+			keep := max(n-over, part.keep)
+			over -= n - keep
+			*part.lines = cutLines(*part.lines, keep, width)
+		}
+	}
+	e.viewH = max(e.maxH-len(head)-len(rule)-len(prompt)-len(keys)-len(legend), 1)
 	e.scrollTo(cursorLine, len(body))
 	if e.edit != nil && e.edit.err != "" && cursorLine+1 >= e.scroll+e.viewH && e.viewH > 1 {
 		e.scroll++
 	}
 	end := min(e.scroll+e.viewH, len(body))
-	out := append(append(head, body[e.scroll:end]...), foot...)
-	if len(out) > e.maxH {
-		out = append(out[:1], out[len(out)-e.maxH+1:]...)
-	}
-	return out
+	return slices.Concat(head, body[e.scroll:end], rule, prompt, keys, legend)
 }
 
 func (e *SettingsEditor) scrollTo(line, n int) {
@@ -296,16 +309,16 @@ func (e *SettingsEditor) footerPairs() [][2]string {
 	return append(pairs, [2]string{"Esc", "close"})
 }
 
-func (e *SettingsEditor) renderFooter(width int) []string {
+func (e *SettingsEditor) renderFooter(width int) (keys, legend []string) {
 	var items []string
 	for _, p := range e.footerPairs() {
 		items = append(items, editorKey.Render(p[0])+" "+editorAction.Render(p[1]))
 	}
-	var legend []string
+	var notes []string
 	for _, l := range editorLegend {
-		legend = append(legend, editorAction.Render(l))
+		notes = append(notes, editorAction.Render(l))
 	}
-	return append(wrapItems(items, width), wrapItems(legend, width)...)
+	return wrapItems(items, width), wrapItems(notes, width)
 }
 
 func wrapItems(items []string, width int) []string {
@@ -331,6 +344,15 @@ func wrapItems(items []string, width int) []string {
 
 func padCell(s string, w int) string {
 	return pad(ansi.Truncate(s, w, "…"), w)
+}
+
+func cutLines(lines []string, room, width int) []string {
+	if room <= 0 || room >= len(lines) {
+		return lines[:min(max(room, 0), len(lines))]
+	}
+	kept := slices.Clone(lines[:room])
+	kept[room-1] = ansi.Truncate(kept[room-1], max(width-2, 0), "") + " …"
+	return kept
 }
 
 func pad(s string, w int) string {

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
@@ -248,20 +249,26 @@ func (e *SettingsEditor) renderSave(width int) ([]string, int) {
 	if len(later) > 0 {
 		lines = append(lines, truncLine("  After restart: "+strings.Join(later, ", "), width))
 	}
+	changes := len(lines)
 	if e.saveErr != "" {
 		lines = append(lines, "")
 		for _, l := range WrapText("✗ "+e.saveErr, max(width-4, 10)) {
 			lines = append(lines, editorErrText.Render("  "+l))
 		}
 	}
-	var buttons []string
+	lines = append(lines, "")
+	row := " "
 	for i, b := range saveButtons {
+		if i > 0 && lipgloss.Width(row)+len(b)+5 > width {
+			lines = append(lines, strings.TrimRight(row, " "))
+			row = " "
+		}
 		if i == e.saveButton {
-			buttons = append(buttons, editorTabOn.Render("[ "+b+" ]"))
+			row += " " + editorTabOn.Render("[ "+b+" ]")
 		} else {
-			buttons = append(buttons, "  "+b+"  ")
+			row += "   " + b + "  "
 		}
 	}
-	lines = append(lines, "", truncLine(strings.TrimRight("  "+strings.Join(buttons, " "), " "), width))
-	return lines, len(lines) - 1
+	lines = append(lines, truncLine(strings.TrimRight(row, " "), width))
+	return lines, len(lines) - changes
 }

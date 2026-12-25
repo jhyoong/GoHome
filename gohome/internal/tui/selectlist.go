@@ -132,6 +132,22 @@ func (sl *SelectListComponent) Render(width int) []string {
 	return lines
 }
 
+func (sl *SelectListComponent) renderIn(width, room int) []string {
+	low := *sl
+	low.WrapDescriptions = false
+	var lines []string
+	for from := range 2 {
+		rows := min(sl.maxVisible, max(len(sl.filtered), 1))
+		for low.maxVisible = rows; low.maxVisible >= min(rows, 2-from); low.maxVisible-- {
+			lines = low.Render(width)[from:]
+			if len(lines) <= room {
+				return lines
+			}
+		}
+	}
+	return lines[:max(room, 0)]
+}
+
 func (sl *SelectListComponent) SetOnCancel(fn func()) { sl.onCancel = fn }
 
 func (sl *SelectListComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {

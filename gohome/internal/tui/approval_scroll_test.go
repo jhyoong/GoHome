@@ -94,8 +94,8 @@ func TestApprovalPagesDoNotSkipLines(t *testing.T) {
 func TestApprovalTinyTerminalStillCapsHeight(t *testing.T) {
 	m := newLongCommandModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 6})
-	if got := m.approvalMaxHeight(); got < 1 {
-		t.Fatalf("approvalMaxHeight = %d, want >= 1", got)
+	if n := strings.Count(m.View().Content, "\n") + 1; n > 6 {
+		t.Fatalf("view has %d lines, want <= 6", n)
 	}
 }
 

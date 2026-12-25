@@ -94,8 +94,11 @@ type ConfigWizard struct {
 	fromList   bool
 	prompt     string
 	errMsg     string
+	maxH       int
 	dropped    []string
 }
+
+func (w *ConfigWizard) SetMaxH(h int) { w.maxH = h }
 
 func (w *ConfigWizard) Dropped() []string { return w.dropped }
 
@@ -580,30 +583,66 @@ func (w *ConfigWizard) scaffoldDenylist() error {
 }
 
 func (w *ConfigWizard) Render(width int) []string {
-	var lines []string
+	var title, banner, errs []string
 	if confirm, i := w.stepIndex(wizardStepConfirm), w.stepIndex(w.step); i >= 0 && i <= confirm {
 		t := stepTitles[w.step]
-		lines = append(lines, WrapText(fmt.Sprintf("Setup Wizard (step %d/%d) · %s: %s", i+1, confirm+1, t[0], t[1]), width)...)
+		title = WrapText(fmt.Sprintf("Setup Wizard (step %d/%d) · %s: %s", i+1, confirm+1, t[0], t[1]), width)
 	} else {
-		lines = append(lines, WrapText("Setup Wizard · "+stepTitles[w.step][0], width)...)
+		title = WrapText("Setup Wizard · "+stepTitles[w.step][0], width)
 	}
 	if r := w.opts.Repair; r != nil {
-		lines = append(lines, WrapText(fmt.Sprintf("Settings could not be loaded: %v", r.LoadErr), width)...)
-		lines = append(lines, WrapText("Backup saved to "+r.BackupPath+". Valid settings will be kept.", width)...)
+		banner = append(WrapText(fmt.Sprintf("Settings could not be loaded: %v", r.LoadErr), width),
+			WrapText("Backup saved to "+r.BackupPath+". Valid settings will be kept.", width)...)
 	}
-	lines = append(lines, "")
-	lines = append(lines, WrapText(w.prompt, width)...)
+	gap := []string{""}
+	prompt := WrapText(w.prompt, width)
 	if w.errMsg != "" {
-		lines = append(lines, WrapText(w.errMsg, width)...)
+		errs = WrapText(w.errMsg, width)
+	}
+	choices, minChoices := []string{"> " + w.input.view(width-2), "Enter to continue, Esc to go back"}, 1
+	if w.selectList != nil {
+		choices = w.selectList.Render(width)
+		minChoices = min(len(choices), minWizardList)
+	}
+	if w.maxH <= 0 {
+		return slices.Concat(title, banner, gap, prompt, errs, choices)
 	}
 
-	if w.selectList != nil {
-		lines = append(lines, w.selectList.Render(width)...)
-	} else {
-		lines = append(lines, "> "+w.input.view(width-2))
-		lines = append(lines, "Enter to continue, Esc to go back")
+	over := len(title) + len(banner) + len(gap) + len(prompt) + len(errs) + len(choices) - w.maxH
+	shrink := func(lines *[]string, keep int, cut func([]string, int, int) []string) {
+		if n := len(*lines); over > 0 && n > keep {
+			keep = max(n-over, keep)
+			over -= n - keep
+			*lines = cut(*lines, keep, width)
+		}
 	}
-	return lines
+	if w.step == wizardStepConfirm {
+		minChoices = len(w.selectList.filtered)
+		shrink(&prompt, 1, cutSummary)
+	}
+	shrink(&banner, 1, cutLines)
+	shrink(&gap, 0, cutLines)
+	fit := cutLines
+	if w.selectList != nil {
+		fit = func(_ []string, room, width int) []string { return w.selectList.renderIn(width, room) }
+	}
+	shrink(&choices, minChoices, fit)
+	shrink(&prompt, 1, cutLines)
+	shrink(&title, 0, cutLines)
+	shrink(&banner, 0, cutLines)
+	shrink(&prompt, 0, cutLines)
+	shrink(&errs, 1, cutLines)
+	shrink(&choices, 1, fit)
+	return slices.Concat(title, banner, gap, prompt, errs, choices)
+}
+
+const minWizardList = 4
+
+func cutSummary(lines []string, room, width int) []string {
+	if room < 2 {
+		return cutLines(lines, room, width)
+	}
+	return append(slices.Clone(lines[:room-1]), fmt.Sprintf("  … %d more lines", len(lines)-room+1))
 }
 
 func (w *ConfigWizard) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
