@@ -65,7 +65,7 @@ The caller answers with one entry per question, in the same order:
 | `1` | An error. JSONL mode does not stop at an agent error: it emits an error event and keeps reading stdin, then exits `1` |
 | `2` | Bad flags |
 | `3` | Finished, but at least one call was refused by policy |
-| `130` | Interrupted by SIGINT or SIGTERM. A second signal ends gohome at once, without this code |
+| `130` | Interrupted by SIGINT or SIGTERM. The run is cancelled and the running command is stopped first. If gohome is still there after half a second, the next signal ends it at once, without this code |
 
 If a run has both an error and a refused call, the exit code is `1`.
 

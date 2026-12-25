@@ -5,7 +5,10 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -78,7 +81,7 @@ func TestHeadless_SecondSignalEndsBlockedRun(t *testing.T) {
 	select {
 	case <-p.done:
 		t.Fatalf("ended with %v after one signal, want a blocked run", p.err)
-	case <-time.After(300 * time.Millisecond):
+	case <-time.After(signalGrace + 300*time.Millisecond):
 	}
 	if err := p.cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
@@ -99,5 +102,37 @@ func TestHeadless_FirstSignalExitCode(t *testing.T) {
 	}
 	if st := p.waitEnd(t); st.ExitStatus() != exitInterrupted {
 		t.Errorf("ended with %v, want exit code %d\n%s", p.err, exitInterrupted, stderr)
+	}
+}
+
+func TestHeadless_QuickSecondSignalKillsShellCommand(t *testing.T) {
+	t.Parallel()
+	for i := range 5 {
+		w := newPTYWorld(t)
+		_, stdout := pipe(t)
+		p, stderr := w.headless(t, stdout, "", "--prompt", "go", "--yolo")
+		w.model.answer(t, sseShell("t1", "echo $$ > pid.tmp && mv pid.tmp pid; sleep 60"))
+		file := filepath.Join(w.cwd, "pid")
+		p.waitUntil(t, "the shell command", func() bool {
+			_, err := os.Stat(file)
+			return err == nil
+		})
+		shell, err := strconv.Atoi(strings.TrimSpace(readText(t, file)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = syscall.Kill(-shell, syscall.SIGKILL) })
+
+		if err := p.cmd.Process.Signal(syscall.SIGINT); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(120 * time.Microsecond)
+		_ = p.cmd.Process.Signal(syscall.SIGTERM)
+		if st := p.waitEnd(t); st.ExitStatus() != exitInterrupted {
+			t.Errorf("run %d ended with %v, want exit code %d\n%s", i, p.err, exitInterrupted, stderr)
+		}
+		if err := syscall.Kill(shell, 0); !errors.Is(err, syscall.ESRCH) {
+			t.Errorf("run %d: the shell command still runs (%v)", i, err)
+		}
 	}
 }

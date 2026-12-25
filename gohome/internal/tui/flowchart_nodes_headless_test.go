@@ -19,7 +19,7 @@ func fcHeadlessNodes() ([]fcNode, []fcEdge) {
 		{ID: "hl_image_flag", Area: "headless", Label: "--image: needs --prompt (not --prompt -); each file checked and prepared (decoded once) before any session or request; bad image exits 2", Anchor: "cmd/gohome.checkImageFlags"},
 		{ID: "hl_image_jsonl", Area: "headless", Label: "user_message images field: each file checked and prepared (decoded once); a bad one skips the message with a warning, as does a message with no text and no images", Anchor: "internal/headless.(*Frontend).userInput"},
 		{ID: "hl_parked", Area: "headless", Label: "Resumed session is parked at a tool call: refuse before the file is opened for writing; exit 1 (open it in the TUI)", Anchor: "cmd/gohome.(*app).openSaved"},
-		{ID: "hl_exit", Area: "headless", Label: "Exit code: interrupted, error, some calls refused, or ok. A second signal ends the process at once", Anchor: "cmd/gohome.headlessExitCode"},
+		{ID: "hl_exit", Area: "headless", Label: "Exit code: interrupted, error, some calls refused, or ok. A signal more than half a second after the first ends the process at once", Anchor: "cmd/gohome.headlessExitCode"},
 		{ID: "ctl_flags", Area: "headless", Label: "--control: takes only --cwd, --session, --resume, --model, --auto and --yolo (else exit 2); not on Windows (exit 1)", Anchor: "cmd/gohome.checkControl"},
 		{ID: "ctl_in_use", Area: "headless", Label: "--control on a session that another gohome holds, also a background one: exit 1, nothing on stdout", Anchor: "cmd/gohome.(*app).openSession"},
 		{ID: "ctl_run", Area: "headless", Label: "Control mode: write the ready line and warnings, then read stdin all the time, also during a run", Anchor: "cmd/gohome.runControl"},
