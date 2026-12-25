@@ -175,7 +175,7 @@ func (e *EditorComponent) textChanged() {
 }
 
 func (e *EditorComponent) SetValue(s string) {
-	e.textChanged()
+	e.history.StopBrowsing()
 	e.setText(s)
 }
 

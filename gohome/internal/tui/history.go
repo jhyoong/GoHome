@@ -1,5 +1,10 @@
 package tui
 
+import (
+	"slices"
+	"strings"
+)
+
 type History struct {
 	entries []string
 	maxSize int
@@ -18,9 +23,7 @@ func (h *History) Add(text string) {
 	if text == "" {
 		return
 	}
-	if len(h.entries) > 0 && h.entries[len(h.entries)-1] == text {
-		return
-	}
+	h.entries = slices.DeleteFunc(h.entries, func(e string) bool { return e == text })
 	h.entries = append(h.entries, text)
 	if len(h.entries) > h.maxSize {
 		h.entries = h.entries[1:]
@@ -60,5 +63,9 @@ func (h *History) Next() string {
 }
 
 func (h *History) StopBrowsing() {
+	recalled := h.Browsing() && h.pos < len(h.entries)
+	if recalled && strings.TrimSpace(h.draft) != "" {
+		h.Add(h.draft)
+	}
 	h.pos = -1
 }

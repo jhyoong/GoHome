@@ -47,7 +47,7 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `Ctrl+C` (twice quickly) | Quit |
 | `Ctrl+G` | Open current input in external editor (`$VISUAL`, then `$EDITOR`, then `vi`; `notepad` on Windows, the same lookup as `/config`). Arguments in the value are split on spaces, unless the whole value is a program path |
 | `Ctrl+A` / `Ctrl+E` | Move to start / end of the input line |
-| `Ctrl+P` / `Ctrl+N` | Previous / next submitted prompt. Your draft is saved and comes back after the newest prompt. When you change a recalled prompt, the changed text is the new draft |
+| `Ctrl+P` / `Ctrl+N` | Previous / next submitted prompt. Your draft is saved and comes back after the newest prompt. When you change a recalled prompt, or a message comes back to the editor while one is shown, the new text is the draft and the old draft goes into this list, so `Ctrl+P` finds it. The list holds each text once and is not saved to disk |
 | `Ctrl+H` | Open help overlay |
 | `Ctrl+Z` | While a run is active: open the menu to send the session to the background (same as `/background`) |
 | `Ctrl+Right` / `Ctrl+Shift+Right` | Focus next session (main, then subagents). On macOS use `Ctrl+Shift+Right`: macOS keeps `Ctrl+Right` for switching Spaces |
@@ -55,7 +55,7 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `Shift+Tab` | Toggle AUTO mode (same as `/auto`) |
 | `Ctrl+D` | Pop last queued pending message (in the `/resume` browser: delete the selected session) |
 | `PgUp` / `PgDn` | Scroll viewport |
-| `@` | Open the file search popup: type a query after `@` at the end of the text. The query is a part of a file name or of a path in the project, such as `@parser` or `@internal/tui`; matches in the file name come first. A prompt from the history or a message that comes back to the editor does not open it |
+| `@` | Open the file search popup: type a query after `@` at the end of the text. The query is a part of a file name or of a path in the project, such as `@parser` or `@internal/tui`; matches in the file name come first. `Enter` and `Tab` wait while the list is still from an older query. With `fd` installed, hidden and ignored files are left out; without it, only `.git` is. A prompt from the history or a message that comes back to the editor does not open it |
 | `/` | Open slash command with inline autocomplete |
 | `Tab` | Confirm file search selection |
 | `v` | Show the full command or change in an approval prompt, or less of it |
