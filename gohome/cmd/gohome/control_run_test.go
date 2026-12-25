@@ -324,6 +324,42 @@ func TestControl_Steer(t *testing.T) {
 	p.quit()
 }
 
+func TestControl_DenyStopReturnsSteer(t *testing.T) {
+	t.Parallel()
+	p := newPTYWorld(t).control(t)
+	main := p.ready["session_id"]
+	denyWithSteer := func(session any) {
+		t.Helper()
+		req := p.waitFor("type", "approval_request")
+		if req["session_id"] != session {
+			t.Fatalf("approval request = %v, want one of session %v", req, session)
+		}
+		p.send(map[string]any{"type": "steer", "session_id": session, "content": "steer-text"})
+		p.send(map[string]any{"type": "approval_response", "id": req["id"], "decision": "deny_stop"})
+		if line := p.waitFor("type", "steer_returned"); line["content"] != "steer-text" || line["session_id"] != session {
+			t.Errorf("steer_returned = %v, want the steer of session %v", line, session)
+		}
+	}
+	p.message("go")
+	p.answer(sseCall("s1", "subagent", `{"task":"child-task"}`))
+	p.allow("subagent")
+	child := p.waitFor("kind", "session_started")["sessionID"]
+	p.answer(sseShell("t1", "touch marker"))
+	denyWithSteer(child)
+	p.waitRequest(3)
+	p.answer(sseShell("t2", "touch marker"))
+	denyWithSteer(main)
+	p.waitRunEnd("denied")
+
+	p.message("next")
+	if body := p.waitRequest(4); strings.Contains(body, "steer-text") {
+		t.Errorf("request 4 = %s, want no steer", body)
+	}
+	p.answer(sseText("done"))
+	p.waitRunEnd("done")
+	p.quit()
+}
+
 func TestControl_Cancel(t *testing.T) {
 	t.Parallel()
 	w := newPTYWorld(t)

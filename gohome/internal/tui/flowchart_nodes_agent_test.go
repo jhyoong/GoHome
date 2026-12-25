@@ -142,7 +142,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 				agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "edit", InputJSON: `{"path":"parser/parser.go","old_string":"x","new_string":"y"}`},
 				result("edit: old_string not found in parser/parser.go", true),
 			)}},
-		{ID: "d_after", Area: "tool_dispatch", Label: "All results sent as one message; final steer check", Anchor: "internal/agent.(*Agent).run"},
+		{ID: "d_after", Area: "tool_dispatch", Label: "All results sent as one message; final steer check, but not after a plain deny: an unread message goes back to the user", Anchor: "internal/agent.(*Agent).run"},
 	}
 	edges := []fcEdge{
 		{"r_attach", "r_start", ""},

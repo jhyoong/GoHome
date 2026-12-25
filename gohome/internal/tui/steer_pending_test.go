@@ -134,3 +134,30 @@ func TestChildEndRestoresUnreadSteer(t *testing.T) {
 		t.Errorf("PendingSteer = %q", m.sessions[childID].PendingSteer)
 	}
 }
+
+func TestDenyStopRestoresUnreadSteer(t *testing.T) {
+	m, childID := startRunWithChild(t)
+	m.steerCh = make(chan string, 1)
+	m.childSteerCh = make(chan string, 1)
+	submit(m, "for main")
+	focusSession(t, m, childID)
+	submit(m, "for the child")
+
+	for _, kind := range []agent.EventKind{agent.EventToolDenied, agent.EventRunDone, agent.EventSessionEnded} {
+		sendEvent(m, childID, kind)
+	}
+	if got := m.editor.Value(); got != "for the child" {
+		t.Errorf("editor = %q, want the message of the subagent", got)
+	}
+	if got := m.sessions["main"].PendingSteer; got != "for main" {
+		t.Errorf("main PendingSteer = %q, want it kept", got)
+	}
+	requireEmpty(t, m.childSteerCh)
+
+	sendEvent(m, "main", agent.EventToolDenied)
+	sendEvent(m, "main", agent.EventRunDone)
+	if got, want := m.editor.Value(), "for main\nfor the child"; got != want {
+		t.Errorf("editor = %q, want %q", got, want)
+	}
+	requireEmpty(t, m.steerCh)
+}

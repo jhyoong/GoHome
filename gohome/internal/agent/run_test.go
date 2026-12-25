@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -987,50 +988,104 @@ func TestRun_ToolResultRecordsShellDir(t *testing.T) {
 	}
 }
 
-func TestRun_DenyStopWithSteerSendsNoUserPair(t *testing.T) {
-	turn1 := []common.StreamEvent{
-		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "fake", InputJSON: `{}`},
-		{Kind: common.EventTurnDone, StopReason: "tool_use"},
+func TestRun_DenyStopLeavesSteer(t *testing.T) {
+	const steer = "steer text"
+	cases := []struct {
+		name       string
+		calls      []string
+		steerFirst bool
+	}{
+		{"one call, steer before the prompt", []string{"fake:t1"}, true},
+		{"one call, steer during the prompt", []string{"fake:t1"}, false},
+		{"first of two calls, steer before the prompt", []string{"fake:t1", "fake:t2"}, true},
+		{"first of two calls, steer during the prompt", []string{"fake:t1", "fake:t2"}, false},
+		{"second of three calls, steer during the prompt", []string{"fake:t0", "fake:t1", "fake:t2"}, false},
 	}
-	turn2 := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "ok"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{toolTurn("", tc.calls...), finalTurn("ok")}}
+			steerCh := make(chan string, 1)
+			if tc.steerFirst {
+				steerCh <- steer
+			}
+			ap := &approver{deny: []string{"t1"}}
+			fe := &fakeRecorder{steerCh: steerCh, approvalFunc: func(ctx context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
+				if req.ToolUseID == "t1" && !tc.steerFirst {
+					steerCh <- steer
+				}
+				return ap.approve(ctx, req)
+			}}
+			reg := tools.NewRegistry()
+			reg.Register(&fakeTool{name: "fake", content: "ran"})
+			a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), reg)
+			a.AddUserMessage(sess, UserInput{Text: "first"})
+
+			if err := a.Run(context.Background(), sess); !errors.Is(err, ErrToolDenied) {
+				t.Fatalf("Run: got %v, want ErrToolDenied", err)
+			}
+			if ev, ok := fe.first(EventSteerDelivered); ok {
+				t.Errorf("the stopped run delivered steer %q", ev.SteerText)
+			}
+			if last := sess.History[len(sess.History)-1]; last.Role != common.RoleTool || len(last.Content) != len(tc.calls) {
+				t.Errorf("last message = %+v, want %d tool results", last, len(tc.calls))
+			}
+			select {
+			case got := <-steerCh:
+				if got != steer {
+					t.Errorf("steer on channel = %q", got)
+				}
+			default:
+				t.Fatal("the stopped run took the steer")
+			}
+
+			a.AddUserMessage(sess, UserInput{Text: "next"})
+			if err := a.Run(context.Background(), sess); err != nil {
+				t.Fatalf("second Run: %v", err)
+			}
+			msgs := client.Last().Messages
+			if last := msgs[len(msgs)-1]; len(last.Content) != 1 || last.Content[0].Text != "next" {
+				t.Errorf("last request message = %+v, want only the new one", last)
+			}
+		})
 	}
-	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1, turn2}}
-	steerCh := make(chan string, 1)
-	steerCh <- "steer text"
-	fe := &fakeRecorder{steerCh: steerCh, approval: guard.ApprovalDecision{Outcome: guard.Deny}}
+}
+
+func TestRun_SteerBeforeSecondCallAsksNothing(t *testing.T) {
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{toolTurn("", "fake:t1", "fake:t2"), finalTurn("ok")}}
+	ap := &approver{deny: []string{"t2"}}
+	fe := &fakeRecorder{steerCh: make(chan string, 1), approvalFunc: ap.approve}
+	fe.steerCh <- "steer text"
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "fake", content: "ran"})
 	a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), reg)
-	a.AddUserMessage(sess, UserInput{Text: "first"})
 
-	if err := a.Run(context.Background(), sess); !errors.Is(err, ErrToolDenied) {
-		t.Fatalf("Run: got %v, want ErrToolDenied", err)
-	}
-	if ev, ok := fe.first(EventSteerDelivered); !ok || ev.SteerText != "steer text" {
-		t.Errorf("EventSteerDelivered = %+v, %v; want the steer shown", ev, ok)
-	}
-
-	a.AddUserMessage(sess, UserInput{Text: "next"})
 	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatalf("second Run: %v", err)
+		t.Fatalf("Run: %v", err)
+	}
+	if !slices.Equal(ap.asked, []string{"t1"}) {
+		t.Errorf("asked for %v, want t1 only", ap.asked)
+	}
+	assertSteerDeliveredAfter(t, fe.events, "steer text", EventToolResult)
+	msgs := client.Last().Messages
+	if got := lastTextOf(msgs[len(msgs)-1]); got != "steer text" {
+		t.Errorf("last request message = %q, want the steer", got)
+	}
+}
+
+func TestTurn_JoinsUserMessages(t *testing.T) {
+	client := &llmtest.Client{Turns: textTurns("ok")}
+	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
+	sess.History = []common.Message{textMsg(common.RoleUser, "one"), textMsg(common.RoleUser, "two")}
+
+	if _, err := a.Turn(context.Background(), sess); err != nil {
+		t.Fatalf("Turn: %v", err)
 	}
 	msgs := client.Last().Messages
-	for i := 1; i < len(msgs); i++ {
-		if msgs[i].Role == common.RoleUser && msgs[i-1].Role == common.RoleUser {
-			t.Errorf("request messages %d and %d are both user messages", i-1, i)
-		}
+	if len(msgs) != 1 || len(msgs[0].Content) != 2 {
+		t.Errorf("request messages = %+v, want one with both texts", msgs)
 	}
-	var texts []string
-	for _, b := range msgs[len(msgs)-1].Content {
-		texts = append(texts, b.Text)
-	}
-	if got := strings.Join(texts, "|"); got != "steer text|next" {
-		t.Errorf("last request message texts = %q, want %q", got, "steer text|next")
-	}
-	if n := len(sess.History); n < 4 || lastTextOf(sess.History[n-3]) != "steer text" {
-		t.Errorf("history does not keep the steer as its own message: %+v", sess.History)
+	if len(sess.History) != 3 {
+		t.Errorf("history has %d messages, want the two user messages kept apart", len(sess.History))
 	}
 }
 
