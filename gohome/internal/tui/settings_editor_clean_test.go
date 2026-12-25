@@ -122,3 +122,71 @@ func TestStatusBarIsOneCleanLine(t *testing.T) {
 		t.Errorf("tokens view:\n%s", out)
 	}
 }
+
+func TestSettingsEditorOpenedValueKeepsItsText(t *testing.T) {
+	const raw = "a\u200eb\nc\u200b"
+	const project = `{"modelConfig":{"x":{"wire":"openai","modelName":"a\u200eb\nc\u200b"}}}`
+	open := func() *SettingsEditor {
+		e, _ := newTestSettingsEditor(t, project, `{}`)
+		openModel(t, e, "x")
+		selectField(t, e, "modelName")
+		e.HandleInput(seKey(tea.KeyEnter))
+		if row := editorRow(t, e, "modelName"); !strings.Contains(row, `a\u200eb\nc\u200b`) {
+			t.Errorf("the field does not show the codes: %q", row)
+		}
+		return e
+	}
+	stored := func(e *SettingsEditor) (s string) {
+		v, _ := config.Lookup(e.objs[tabGlobal], []string{"modelConfig", "x", "modelName"})
+		_ = json.Unmarshal(v, &s)
+		return s
+	}
+	e := open()
+	e.HandleInput(seKey(tea.KeyEnter))
+	if got := stored(e); got != raw || e.dirty(tabGlobal) {
+		t.Errorf("stored %+q, dirty %v; want no change", got, e.dirty(tabGlobal))
+	}
+	e = open()
+	seType(e, "Z")
+	e.HandleInput(seKey(tea.KeyEnter))
+	if got := stored(e); got != `a\u200eb\nc\u200bZ` {
+		t.Errorf("stored %+q, want the text that was shown", got)
+	}
+
+	e, _ = newTestSettingsEditor(t, `{"modelConfig":{"a\u200e":{}}}`, `{}`)
+	openModel(t, e, "a\u200e")
+	e.HandleInput(tea.KeyPressMsg{Code: 'n', Text: "n"})
+	e.HandleInput(seKey(tea.KeyEnter))
+	if e.naming == nil || e.naming.err == "" || e.model != "a\u200e" {
+		t.Errorf("Enter without an edit renamed the model to %+q", e.model)
+	}
+}
+
+func TestStatusLineIsClean(t *testing.T) {
+	m := sizedModel(200, 24)
+	m.SetSlashCallbacks(SlashCallbacks{SetModel: func(string) (string, int, error) { return "m", 1000, nil }})
+	m.setModel("a\nb\x1b[8mc\u202ed")
+	if out := viewText(m); rowWith(out, `Model set to a\nb\x1b[8mc\u202ed`) == "" {
+		t.Errorf("status line:\n%s", out)
+	}
+	assertNoRawControls(t, m.View().Content)
+}
+
+func TestModelSelectorIsClean(t *testing.T) {
+	const name = "a\nb\x1b[8mc\u202ed"
+	ms := NewModelSelector(map[string]config.ModelConfig{name: {ModelName: "m" + name}}, name)
+	var got string
+	ms.SetOnSelect(func(n string) { got = n })
+	for _, l := range ms.Render(100) {
+		if strings.ContainsAny(l, "\n\u202e") || strings.Contains(l, "\x1b[8m") {
+			t.Errorf("raw text in %q", l)
+		}
+	}
+	if out := strings.Join(ms.Render(100), "\n"); rowWith(out, `a\nb\x1b[8mc\u202ed`, `ma\nb\x1b[8mc\u202ed (current)`) == "" {
+		t.Errorf("names are not shown as text:\n%s", out)
+	}
+	ms.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if got != name {
+		t.Errorf("selected %q, want the real name", got)
+	}
+}

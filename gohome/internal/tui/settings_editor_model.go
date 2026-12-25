@@ -91,7 +91,7 @@ func (e *SettingsEditor) handleModel(msg tea.KeyPressMsg) {
 		e.unset()
 	case "n":
 		if e.ownsModel() {
-			e.naming = &nameEdit{old: e.model, lineInput: lineInput{buf: cleanInputLine("", e.model)}}
+			e.naming = &nameEdit{old: e.model, lineInput: lineInput{buf: showLine(e.model)}}
 		}
 	case "x":
 		e.confirm = e.ownsModel()
@@ -121,6 +121,9 @@ func (e *SettingsEditor) handleName(msg tea.KeyPressMsg) {
 		ne.err = ""
 	case "enter":
 		name := strings.TrimSpace(ne.buf)
+		if ne.buf == showLine(ne.old) {
+			name = ne.old
+		}
 		if err := e.checkName(name); err != nil {
 			ne.err = err.Error()
 			return

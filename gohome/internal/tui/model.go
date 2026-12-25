@@ -720,7 +720,7 @@ func (m *Model) render() string {
 		below = append(below, strings.Join(pendingLines, "\n"))
 	}
 	if m.statusMsg != "" {
-		below = append(below, strings.Join(WrapText(m.statusMsg, m.winW), "\n"))
+		below = append(below, strings.Join(WrapText(showLine(m.statusMsg), m.winW), "\n"))
 	}
 	free := m.winH - countLines(sections) - statusHeight - 1
 	if m.promptOpen() && free-countLines(below) < minPromptHeight {

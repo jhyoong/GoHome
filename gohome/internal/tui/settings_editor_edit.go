@@ -13,8 +13,11 @@ import (
 
 type fieldEdit struct {
 	lineInput
-	field config.Field
-	err   string
+	field  config.Field
+	err    string
+	start  string
+	opened string
+	stored json.RawMessage
 }
 
 func (ed *fieldEdit) typed() bool {
@@ -23,6 +26,15 @@ func (ed *fieldEdit) typed() bool {
 		return true
 	}
 	return false
+}
+
+func (ed *fieldEdit) changed() bool { return ed.buf != ed.start }
+
+func (ed *fieldEdit) text() string {
+	if ed.changed() {
+		return ed.buf
+	}
+	return ed.opened
 }
 
 func (ed *fieldEdit) cycles() bool {
@@ -43,10 +55,13 @@ func (e *SettingsEditor) handleEdit(msg tea.KeyPressMsg) {
 	case "esc":
 		e.edit = nil
 	case "enter":
-		v, err := e.checkInput(ed.field, ed.buf)
+		v, err := e.checkInput(ed.field, ed.text())
 		if err != nil {
 			ed.err = err.Error()
 			return
+		}
+		if !ed.changed() && ed.start != ed.opened {
+			v = ed.stored
 		}
 		config.SetValue(e.objs[e.tab], ed.field.Path, v)
 		e.edit = nil
@@ -76,7 +91,7 @@ func (e *SettingsEditor) addEditText(s string) {
 
 func (e *SettingsEditor) recheck() {
 	e.edit.err = ""
-	if _, err := e.checkInput(e.edit.field, e.edit.buf); err != nil {
+	if _, err := e.checkInput(e.edit.field, e.edit.text()); err != nil {
 		e.edit.err = err.Error()
 	}
 }
@@ -102,10 +117,13 @@ func (e *SettingsEditor) startEdit() {
 		config.SetValue(e.objs[e.tab], f.Path, v)
 		return
 	}
-	e.edit = &fieldEdit{field: f, lineInput: lineInput{buf: e.startText(f), secret: f.Kind == config.FieldSecret}}
+	text := e.startText(f)
+	e.edit = &fieldEdit{field: f, opened: text, start: text, lineInput: lineInput{secret: f.Kind == config.FieldSecret}}
 	if e.edit.typed() {
-		e.edit.buf = cleanInputLine("", e.edit.buf)
+		e.edit.start = showLine(text)
 	}
+	e.edit.buf = e.edit.start
+	e.edit.stored, _ = e.effective(f)
 	if e.edit.buf != "" {
 		e.recheck()
 	}
