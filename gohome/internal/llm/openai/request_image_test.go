@@ -80,7 +80,6 @@ func TestOpenAI_ToolImageMergesWithNextUser(t *testing.T) {
 	}
 }
 
-// A copy larger than the encoder's chunk, with a length that needs padding.
 func TestImagePart_LargePadded(t *testing.T) {
 	data := make([]byte, 5000)
 	for i := range data {
@@ -122,7 +121,6 @@ func TestOpenAI_EmptyTextNotSent(t *testing.T) {
 		t.Errorf("image with empty text:\ngot  %s\nwant %s", got, want)
 	}
 
-	// Merged after the tool result images: no empty text part either.
 	got = messagesJSON(t, toolImageMsg(ref), imageOnly)
 	want := `[{"role":"tool","tool_call_id":"t1","content":"one"},` +
 		`{"role":"tool","tool_call_id":"t2","content":"Image: a.png"},` +

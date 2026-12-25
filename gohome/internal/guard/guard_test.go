@@ -10,7 +10,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// fakeFrontend is a test double for the Frontend interface.
 type fakeFrontend struct {
 	called   bool
 	lastReq  ApprovalRequest
@@ -46,16 +45,13 @@ func whitelistWith(t *testing.T, tools []string, shell []string) *Whitelist {
 	return wl
 }
 
-// shellInput builds the JSON input of a shell tool call.
 func shellInput(cmd string) json.RawMessage {
 	b, _ := json.Marshal(map[string]string{"command": cmd})
 	return b
 }
 
-// TestCheck_ParkedPassesThrough checks that the agent sees ErrParked from the
-// approval prompt and from the sudo password prompt.
 func TestCheck_ParkedPassesThrough(t *testing.T) {
-	withGOOS(t, "linux") // sudo is never asked for on Windows
+	withGOOS(t, "linux")
 	for name, tc := range map[string]struct {
 		cmd  string
 		yolo bool
@@ -137,7 +133,6 @@ func TestCheck_AllowOnce(t *testing.T) {
 }
 
 func TestCheck_AllowAlways(t *testing.T) {
-	// Use a tmp file so AddProject has a path to write to.
 	tmpDir := t.TempDir()
 	projPath := tmpDir + "/whitelist.json"
 
@@ -162,7 +157,6 @@ func TestCheck_AllowAlways(t *testing.T) {
 		t.Errorf("allow_always: expected reason 'user_always', got %q", dec.Reason)
 	}
 
-	// Pattern should now be persisted; a second call should be whitelisted.
 	fe2 := &fakeFrontend{}
 	g2 := NewGuard(wl, fe2, nil)
 	dec2, err := g2.Check(context.Background(), "sess1", "shell", shellInput("git status"))
@@ -402,7 +396,6 @@ func TestCheck_WhitelistedSudo_AsksPasswordOnly(t *testing.T) {
 	}
 }
 
-// The message must reach the model, also when only the password was asked for.
 func TestCheck_WhitelistedSudo_DenySteer(t *testing.T) {
 	withGOOS(t, "linux")
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: DenySteer, SteerMessage: "use brew"}}
@@ -527,8 +520,6 @@ func TestCheck_WhitelistedSudo_NoSuggestedPattern(t *testing.T) {
 	}
 }
 
-// A whitelisted prefix chained to sudo must get the full approval prompt, not
-// the password-only one.
 func TestCheck_ChainedSudoAfterWhitelisted_FullPrompt(t *testing.T) {
 	withGOOS(t, "linux")
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}
@@ -550,7 +541,6 @@ func TestCheck_ChainedSudoAfterWhitelisted_FullPrompt(t *testing.T) {
 	}
 }
 
-// withGOOS overrides the OS the guard decides for. Not safe with t.Parallel.
 func withGOOS(t *testing.T, goos string) {
 	t.Helper()
 	old := hostGOOS
@@ -671,8 +661,6 @@ func TestCheck_AllowAlways_RefusedPatternNotClaimedSaved(t *testing.T) {
 	}
 }
 
-// A caller's "deny" on a password-only prompt (DenyContinue) refuses the call
-// and lets the run continue.
 func TestCheckSudoPasswordOnlyDenyContinue(t *testing.T) {
 	withGOOS(t, "linux")
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: DenyContinue}}

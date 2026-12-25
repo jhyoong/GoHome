@@ -15,7 +15,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
-// requireNoView fails when the rendered view, as plain text, has unwanted.
 func requireNoView(t *testing.T, m *tui.Model, unwanted string) {
 	t.Helper()
 	if view := plainView(m); strings.Contains(view, unwanted) {
@@ -81,7 +80,6 @@ func TestSlashResumeLoadsHistory(t *testing.T) {
 	m = typeAndEnter(m, "/resume")
 	requireView(t, m, "test session")
 
-	// Select the session (Enter on the first item).
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	requireView(t, m, "previous question")
 	requireView(t, m, "previous answer")
@@ -105,7 +103,6 @@ func TestSlashResumeDeleteRemovesImageFolder(t *testing.T) {
 		},
 	})
 	m = typeAndEnter(m, "/resume")
-	// Ctrl+D asks, the second Ctrl+D confirms.
 	m = apply(m, tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 	_ = apply(m, tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 
@@ -117,8 +114,6 @@ func TestSlashResumeDeleteRemovesImageFolder(t *testing.T) {
 	}
 }
 
-// Ctrl+D on a session that another gohome process has open deletes nothing,
-// also when the list does not mark it as open.
 func TestSlashResumeDeleteRefusesOpenSession(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "s1.jsonl")
 	if err := os.WriteFile(path, []byte("{}\n"), 0o600); err != nil {
@@ -133,7 +128,6 @@ func TestSlashResumeDeleteRefusesOpenSession(t *testing.T) {
 	}
 }
 
-// The end of the message says what to do, so it must not be cut off.
 func TestSlashResumeRefusalWraps(t *testing.T) {
 	const msg = "session abcd2345 is open in another gohome process (pid 48213, running in the background); watch it with: gohome --session abcd2345"
 	m := newSized()
@@ -176,7 +170,6 @@ func TestStatusMsgClearedOnSend(t *testing.T) {
 		},
 	})
 
-	// Drain input channel so sends don't block.
 	go func() {
 		for range fe.InputCh() {
 		}

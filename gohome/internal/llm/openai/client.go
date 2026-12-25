@@ -13,7 +13,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// Client implements common.Client for the OpenAI chat completions API.
 type Client struct {
 	base    string
 	apiKey  string
@@ -21,13 +20,10 @@ type Client struct {
 	headers map[string]string
 	hc      *http.Client
 	retry   common.RetryPolicy
-	// idle is the stream idle timeout; zero means common.DefaultIdleTimeout.
-	idle time.Duration
-	// body holds the model config settings that shape the request body.
-	body bodyOptions
+	idle    time.Duration
+	body    bodyOptions
 }
 
-// New creates a Client from a ModelConfig and resolved API key.
 func New(e config.ModelConfig, apiKey string, retry common.RetryPolicy) *Client {
 	return &Client{
 		base:    e.BaseURL,
@@ -45,9 +41,6 @@ func New(e config.ModelConfig, apiKey string, retry common.RetryPolicy) *Client 
 	}
 }
 
-// Stream sends req to the OpenAI chat completions endpoint and returns a
-// channel of StreamEvent values. It delegates to common.StreamRequest for
-// retry, error handling, and goroutine management.
 func (c *Client) Stream(ctx context.Context, req common.Request) (<-chan common.StreamEvent, error) {
 	if req.Model == "" {
 		req.Model = c.model
@@ -85,7 +78,6 @@ func (c *Client) Stream(ctx context.Context, req common.Request) (<-chan common.
 	}, pumpEvents)
 }
 
-// pumpEvents reads the OpenAI SSE stream from body and translates it.
 func pumpEvents(body io.Reader) iter.Seq[common.StreamEvent] {
 	return translateEvents(common.SSEFrames(body))
 }

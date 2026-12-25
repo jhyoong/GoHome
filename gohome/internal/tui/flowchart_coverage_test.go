@@ -76,7 +76,6 @@ func TestFlowchartCoverage(t *testing.T) {
 	}
 }
 
-// mustFcLists returns the fixed lists, and fails the test when they cannot be read.
 func mustFcLists(t *testing.T) map[string][]string {
 	t.Helper()
 	lists, err := fcLists("../..")
@@ -86,7 +85,6 @@ func mustFcLists(t *testing.T) map[string][]string {
 	return lists
 }
 
-// fcLists reads the fixed lists the flowchart must cover from source.
 func fcLists(root string) (map[string][]string, error) {
 	pkgs := map[string][]*ast.File{}
 	for _, dir := range []string{"internal/agent", "internal/guard", "internal/llm/common", "internal/tui", "internal/tools", "internal/headless"} {
@@ -128,7 +126,6 @@ func stringLit(e ast.Expr) (string, bool) {
 	return s, err == nil
 }
 
-// constsOfType returns the string values of consts declared with type typ.
 func constsOfType(files []*ast.File, typ string) []string {
 	var out []string
 	for _, f := range files {
@@ -153,8 +150,6 @@ func constsOfType(files []*ast.File, typ string) []string {
 	return out
 }
 
-// reasonValues returns string literals set as a Reason field, either in a
-// composite literal (Reason: "x") or by assignment (d.Reason = "x").
 func reasonValues(files []*ast.File) []string {
 	var out []string
 	for _, f := range files {
@@ -181,8 +176,6 @@ func reasonValues(files []*ast.File) []string {
 	return out
 }
 
-// varStrings returns the string elements of the composite literal assigned
-// to the package-level var name.
 func varStrings(files []*ast.File, name string) []string {
 	var out []string
 	for _, f := range files {
@@ -211,7 +204,6 @@ func varStrings(files []*ast.File, name string) []string {
 	return out
 }
 
-// toolNames returns the literals returned by Name() methods.
 func toolNames(files []*ast.File) []string {
 	var out []string
 	for _, f := range files {
@@ -230,8 +222,6 @@ func toolNames(files []*ast.File) []string {
 	return out
 }
 
-// unknownCovers returns one message per Covers token that is malformed or
-// names a value not in its list.
 func unknownCovers(nodes []fcNode, lists map[string][]string) []string {
 	var probs []string
 	for _, n := range nodes {

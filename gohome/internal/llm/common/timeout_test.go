@@ -11,8 +11,6 @@ import (
 	"time"
 )
 
-// slowHeaderServer returns a server that never sends response headers until
-// the request is cancelled or the test ends. It counts requests.
 func slowHeaderServer(t *testing.T, count *int32) *httptest.Server {
 	t.Helper()
 	release := make(chan struct{})
@@ -56,7 +54,7 @@ func TestDoWithRetry_HeaderTimeoutNotRetried(t *testing.T) {
 func TestDoWithRetry_ConnectionErrorStillRetried(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	url := srv.URL
-	srv.Close() // connection refused from now on
+	srv.Close()
 
 	var retries int
 	_, err := doRetry(context.Background(), NewHTTPClient(time.Second), fixed(2, 0), func(RetryInfo) { retries++ }, func() (*http.Request, error) {

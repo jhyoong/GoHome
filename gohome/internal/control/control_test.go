@@ -25,19 +25,16 @@ import (
 
 const waitLimit = 10 * time.Second
 
-// caller is the program at the other end of the pipes.
 type caller struct {
 	t     *testing.T
 	fe    *Frontend
 	stdin *io.PipeWriter
 	lines chan map[string]any
 
-	// One value per call of the hook.
 	cancels, detached, ended chan struct{}
 	modes                    chan string
 }
 
-// newCaller starts a Frontend for the session "main" and reads its lines.
 func newCaller(t *testing.T, sudoPassword string, parked bool) *caller {
 	t.Helper()
 	inR, inW := io.Pipe()
@@ -93,14 +90,11 @@ func (c *caller) send(line string) {
 	}
 }
 
-// next returns the next line from gohome.
 func (c *caller) next() map[string]any {
 	c.t.Helper()
 	return recv(c.t, c.lines, "a line")
 }
 
-// want reads the next line and checks the given fields. A nil value means that
-// the field must be absent.
 func (c *caller) want(fields map[string]any) map[string]any {
 	c.t.Helper()
 	line := c.next()
@@ -125,7 +119,6 @@ func (c *caller) wantRefused(ref, code string) {
 	}
 }
 
-// startRun sends a message and takes it as the agent would.
 func (c *caller) startRun() {
 	c.t.Helper()
 	c.send(`{"ref":"start","type":"user_message","content":"go"}`)
@@ -167,7 +160,6 @@ type approvalResult struct {
 	err error
 }
 
-// ask requests an approval as the agent would, and reads the request line.
 func (c *caller) ask(ctx context.Context, req guard.ApprovalRequest) (map[string]any, <-chan approvalResult) {
 	c.t.Helper()
 	res := make(chan approvalResult, 1)
@@ -217,8 +209,8 @@ func TestInputLines(t *testing.T) {
 		name    string
 		running bool
 		line    string
-		code    string // "" when the line is accepted
-		text    string // part of the error text
+		code    string
+		text    string
 	}{
 		{"message", idle, `"type":"user_message","content":"hi"`, "", ""},
 		{"message with an image only", idle, `"type":"user_message","images":[` + quote(picture) + `]`, "", ""},
@@ -271,8 +263,6 @@ func quote(s string) string {
 	return string(b)
 }
 
-// A line that is not a JSON object has no ref to give back, but still gets one
-// reply, and the next line is read.
 func TestInputLines_NotAnObject(t *testing.T) {
 	for _, raw := range []string{`{"type":"user_message"`, `hello`, `[]`, `5`, `null`, ``} {
 		c := newCaller(t, "", false)
@@ -286,7 +276,7 @@ func TestInputLines_NotAnObject(t *testing.T) {
 func TestAcceptedInputReachesTheAgent(t *testing.T) {
 	picture := filepath.Join(t.TempDir(), "a.png")
 	imagetest.WritePNG(t, picture, 4, 4)
-	long := strings.Repeat("x", 3<<20) // longer than any buffer on the way
+	long := strings.Repeat("x", 3<<20)
 
 	c := newCaller(t, "", false)
 	for _, tc := range []struct {
@@ -338,7 +328,6 @@ func TestModeAndCancelCallTheHooks(t *testing.T) {
 	if mode := recv(t, c.modes, "a mode"); mode != "yolo" {
 		t.Errorf("mode = %q", mode)
 	}
-	// The run is accepted, and the agent has not taken it yet.
 	c.send(`{"ref":"2","type":"user_message","content":"go"}`)
 	c.wantOK("2")
 	c.send(`{"ref":"3","type":"cancel"}`)
@@ -346,8 +335,6 @@ func TestModeAndCancelCallTheHooks(t *testing.T) {
 	recv(t, c.cancels, "the cancel")
 }
 
-// The caller relies on this order: a reply comes before every line of the run
-// it starts, and after run_end a new message is always accepted.
 func TestOrder(t *testing.T) {
 	c := newCaller(t, "", false)
 	ctx := c.ctx()
@@ -380,8 +367,6 @@ func TestOrder(t *testing.T) {
 	}
 }
 
-// A call that a new mode allows must not write its events before the reply to
-// set_mode.
 func TestOrder_SetMode(t *testing.T) {
 	inR, inW := io.Pipe()
 	defer func() { _ = inW.Close() }()
@@ -398,7 +383,7 @@ func TestOrder_SetMode(t *testing.T) {
 			select {
 			case <-set:
 				t.Error("the event was written before the reply")
-			case <-time.After(20 * time.Millisecond): // time for a wrong order to show
+			case <-time.After(20 * time.Millisecond):
 			}
 			return nil
 		},
@@ -423,7 +408,6 @@ func (w writerFunc) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// A message that is sent at the moment run_end can be read is accepted.
 func TestOrder_MessageAtRunEnd(t *testing.T) {
 	inR, inW := io.Pipe()
 	defer func() { _ = inW.Close() }()
@@ -431,7 +415,7 @@ func TestOrder_MessageAtRunEnd(t *testing.T) {
 	fe := New(inR, writerFunc(func(p []byte) {
 		if bytes.Contains(p, []byte("run_end")) {
 			_, _ = io.WriteString(inW, `{"ref":"2","type":"user_message","content":"next"}`+"\n")
-			time.Sleep(20 * time.Millisecond) // time for a wrong order to show
+			time.Sleep(20 * time.Millisecond)
 			return
 		}
 		replies <- string(p)
@@ -466,7 +450,6 @@ func TestSteer_Delivered(t *testing.T) {
 	if got := recv(t, c.fe.SteerCh(), "the steer"); got != "first" {
 		t.Fatalf("steer = %q", got)
 	}
-	// Taken from the channel but not in the history yet: still waiting.
 	c.send(`{"ref":"3","type":"steer","content":"second"}`)
 	c.wantRefused("3", "waiting")
 
@@ -480,7 +463,7 @@ func TestSteer_Delivered(t *testing.T) {
 	c.fe.Emit("main", agent.Event{Kind: agent.EventSteerDelivered, SteerText: "second"})
 	c.want(map[string]any{"kind": "steer_delivered"})
 	c.fe.RunEnded("done", "")
-	c.want(map[string]any{"type": "run_end"}) // nothing to return
+	c.want(map[string]any{"type": "run_end"})
 }
 
 func TestSteer_ReturnedAtTheEndOfARun(t *testing.T) {
@@ -490,14 +473,13 @@ func TestSteer_ReturnedAtTheEndOfARun(t *testing.T) {
 			c.startRun()
 			c.send(`{"ref":"1","type":"steer","content":"late"}`)
 			c.wantOK("1")
-			if taken { // a cancel can come between the read and the delivery
+			if taken {
 				recv(t, c.fe.SteerCh(), "the steer")
 			}
 			c.fe.RunEnded("cancelled", "")
 			c.want(map[string]any{"type": "steer_returned", "session_id": "main", "content": "late"})
 			c.want(map[string]any{"type": "run_end", "outcome": "cancelled"})
 
-			// The next run neither reads it nor returns it again.
 			c.startRun()
 			select {
 			case got := <-c.fe.SteerCh():
@@ -521,7 +503,6 @@ func TestSteer_Subagent(t *testing.T) {
 
 	c.send(`{"ref":"1","type":"steer","session_id":"main-sub-1","content":"for the child"}`)
 	c.wantOK("1")
-	// Each session has its own steer.
 	c.send(`{"ref":"2","type":"steer","content":"for the parent"}`)
 	c.wantOK("2")
 	c.send(`{"ref":"3","type":"steer","session_id":"main-sub-1","content":"more"}`)
@@ -555,7 +536,6 @@ func TestSteer_Subagent(t *testing.T) {
 	c.want(map[string]any{"type": "run_end"})
 }
 
-// A subagent that panics sends no session_ended.
 func TestSteer_SubagentWithoutAnEnd(t *testing.T) {
 	c := newCaller(t, "", false)
 	c.startRun()
@@ -614,8 +594,6 @@ func TestApproval_Request(t *testing.T) {
 	}
 }
 
-// Each case answers one prompt: first with a line that is refused (when code
-// is set), which leaves it open, or with the line under test.
 func TestApproval_Decisions(t *testing.T) {
 	plain := shellReq("go test ./...", "^go test")
 	noRule := shellReq("ls; ls", "")
@@ -630,11 +608,11 @@ func TestApproval_Decisions(t *testing.T) {
 	}
 	config := call("write", "")
 	config.ConfigWrite = true
-	const broad = `^node build\\.js` // allowed, but a prefix of other scripts
+	const broad = `^node build\\.js`
 
 	cases := []struct {
 		name     string
-		password string // known to gohome
+		password string
 		req      guard.ApprovalRequest
 		answer   string
 		code     string
@@ -688,7 +666,6 @@ func TestApproval_Decisions(t *testing.T) {
 			want := tc.want
 			if tc.code != "" {
 				c.wantRefused("1", tc.code)
-				// The prompt is still open.
 				c.send(`{"ref":"1","type":"approval_response","id":"c1","decision":"deny"}`)
 				want = guard.ApprovalDecision{Outcome: guard.DenyContinue}
 			}
@@ -696,15 +673,12 @@ func TestApproval_Decisions(t *testing.T) {
 			if got := recv(t, res, "the decision"); got.err != nil || got.dec != want {
 				t.Errorf("decision = %+v, %v; want %+v", got.dec, got.err, want)
 			}
-			// It closed when the answer was accepted.
 			c.send(`{"ref":"2","type":"approval_response","id":"c1","decision":"allow"}`)
 			c.wantRefused("2", "stale")
 		})
 	}
 }
 
-// A URL that is not valid has no host to suggest. Allowing it always must not
-// save a rule for every URL.
 func TestApproval_NoRuleForEveryURL(t *testing.T) {
 	c := newCaller(t, "", false)
 	c.startRun()
@@ -771,7 +745,7 @@ func TestPasswordOnly_KnownPassword(t *testing.T) {
 		t.Errorf("without a caller: %+v, %v", dec, err)
 	}
 	c.fe.RunEnded("done", "")
-	c.want(map[string]any{"type": "run_end"}) // no approval_request before it
+	c.want(map[string]any{"type": "run_end"})
 }
 
 func TestQuestion(t *testing.T) {
@@ -815,7 +789,6 @@ func TestPrompt_CancelledRun(t *testing.T) {
 	c.send(`{"ref":"1","type":"approval_response","id":"c1","decision":"allow"}`)
 	c.wantRefused("1", "stale")
 
-	// No prompt is shown after the cancel.
 	if _, err := c.fe.RequestApproval(ctx, shellReq("ls", "")); !errors.Is(err, context.Canceled) {
 		t.Errorf("err = %v, want context.Canceled", err)
 	}
@@ -826,7 +799,6 @@ func TestPrompt_CancelledRun(t *testing.T) {
 	c.want(map[string]any{"type": "run_end"})
 }
 
-// leave is each way a caller can go away.
 var leave = map[string]func(c *caller){
 	"stdin closed": func(c *caller) { _ = c.stdin.Close() },
 	"exit": func(c *caller) {
@@ -882,7 +854,6 @@ func TestCallerLeaves(t *testing.T) {
 				c.startRun()
 				goAway(c)
 				recv(t, c.detached, "Detached")
-				// Both kinds of prompt park at once, and show nothing.
 				if _, err := c.fe.RequestApproval(c.ctx(), shellReq("ls", "")); !errors.Is(err, tools.ErrParked) {
 					t.Errorf("approval: err = %v, want ErrParked", err)
 				}
@@ -892,7 +863,7 @@ func TestCallerLeaves(t *testing.T) {
 				c.fe.RunEnded("parked", "")
 				c.want(map[string]any{"type": "run_end"})
 				c.wantDone()
-				c.wantDetached(0) // not a second time
+				c.wantDetached(0)
 			})
 			t.Run("message just accepted", func(t *testing.T) {
 				c := newCaller(t, "", false)
@@ -924,8 +895,6 @@ func TestCallerLeaves(t *testing.T) {
 	}
 }
 
-// wantDetached checks that Detached was not called more often than the test
-// already saw. The caller has made sure that the leave was handled.
 func (c *caller) wantDetached(n int) {
 	c.t.Helper()
 	if len(c.detached) != n {
@@ -933,8 +902,6 @@ func (c *caller) wantDetached(n int) {
 	}
 }
 
-// An answer that was sent before stdin closed wins, and the run goes on
-// detached.
 func TestCallerLeaves_AnswerWins(t *testing.T) {
 	for range 50 {
 		c := newCaller(t, "", false)
@@ -990,13 +957,11 @@ func TestTerminate(t *testing.T) {
 		}
 		c.fe.RunEnded("parked", "")
 		c.want(map[string]any{"type": "run_end", "outcome": "parked"})
-		// gohome is about to exit, so nothing new may start.
 		c.send(`{"ref":"1","type":"user_message","content":"more"}`)
 		c.wantRefused("1", "running")
 		c.wantDone()
 		c.wantDetached(0)
 	})
-	// Without the report, the SIGTERM would cancel the run that parks.
 	t.Run("the caller left at a prompt", func(t *testing.T) {
 		c := newCaller(t, "", false)
 		c.startRun()
@@ -1030,7 +995,6 @@ type brokenWriter struct{}
 
 func (brokenWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
 
-// A caller that crashed closes both pipes.
 func TestBrokenStdout(t *testing.T) {
 	r, w := io.Pipe()
 	detached := make(chan struct{}, 1)

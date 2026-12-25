@@ -7,25 +7,20 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 )
 
-// toolArgWidth caps the tool argument shown in the spinner.
 const toolArgWidth = 60
 
-// activity is what one session is doing now, for the spinner line.
 type activity struct {
-	Label      string        // "Sending" | "Thinking" | "Generating" | "Running <tool>: <arg>" | "Retrying" | "Compacting"
-	Since      time.Time     // start of the current step
-	SentAt     time.Time     // last EventSending
-	FirstToken time.Duration // time to first token of the current reply; 0 until known
-	RetryN     int
-	RetryMax   int
-	RetryAt    time.Time
-	RetryErr   string
-	// RetryCompact is true while the retried request is the compaction
-	// request.
+	Label        string
+	Since        time.Time
+	SentAt       time.Time
+	FirstToken   time.Duration
+	RetryN       int
+	RetryMax     int
+	RetryAt      time.Time
+	RetryErr     string
 	RetryCompact bool
 }
 
-// start begins a new step. Since moves only when the label changes.
 func (a *activity) start(label string, now time.Time) {
 	if a.Label != label {
 		a.Since = now
@@ -33,7 +28,6 @@ func (a *activity) start(label string, now time.Time) {
 	a.Label = label
 }
 
-// apply updates a from one event of its session.
 func (a *activity) apply(ev agent.Event, now time.Time) {
 	switch ev.Kind {
 	case agent.EventSending:
@@ -58,9 +52,6 @@ func (a *activity) apply(ev agent.Event, now time.Time) {
 		a.Label = label
 		a.Since = now
 	case agent.EventRetrying:
-		// Compaction sends no events of its own between Compacting and its
-		// retries, so a retry right after Compacting, or after a compaction
-		// retry, is a compaction retry.
 		a.RetryCompact = a.Label == "Compacting" || (a.Label == "Retrying" && a.RetryCompact)
 		a.Label = "Retrying"
 		a.Since = now
@@ -68,8 +59,6 @@ func (a *activity) apply(ev agent.Event, now time.Time) {
 		a.RetryMax = ev.RetryMax
 		a.RetryAt = now.Add(ev.RetryDelay)
 		a.RetryErr = ev.ErrMessage
-		// The request is sent again when the wait ends, so the first token
-		// is measured from then.
 		a.SentAt = a.RetryAt
 		a.FirstToken = 0
 	case agent.EventCompacting:
@@ -78,7 +67,6 @@ func (a *activity) apply(ev agent.Event, now time.Time) {
 	}
 }
 
-// formatActivity returns the spinner text for a, or "" when a has no step.
 func formatActivity(a activity, now time.Time) string {
 	switch a.Label {
 	case "":
@@ -92,8 +80,6 @@ func formatActivity(a activity, now time.Time) string {
 		if a.RetryCompact {
 			sending, retrying = "Compacting", "Retrying compaction"
 		}
-		// The wait is over and the request was sent again; no Sending
-		// event follows a retry, so the resend is shown from here.
 		if !now.Before(a.RetryAt) {
 			return fmt.Sprintf("%s (retry %s) · %s", sending, n, formatElapsed(now.Sub(a.RetryAt)))
 		}
@@ -110,8 +96,6 @@ func formatActivity(a activity, now time.Time) string {
 	return s
 }
 
-// spinnerText returns the spinner text for the focused view: a running
-// child's own activity, the running subagent of main, or main's activity.
 func (m *Model) spinnerText(now time.Time) string {
 	if sv := m.sessions[m.focused]; sv != nil && m.focused != m.mainID && sv.InFlight {
 		return formatActivity(sv.activity, now)
@@ -125,9 +109,6 @@ func (m *Model) spinnerText(now time.Time) string {
 	return ""
 }
 
-// runningSubagentText returns "Subagent <i>/<n>: <task> · <elapsed>" for a
-// running subagent call of main, or "". n counts the subagent calls in the
-// block of tool entries that holds it; i is its place in that block.
 func (m *Model) runningSubagentText(now time.Time) string {
 	main := m.sessions[m.mainID]
 	if main == nil {
@@ -173,8 +154,6 @@ func (m *Model) runningSubagentText(now time.Time) string {
 	return ""
 }
 
-// setActivity starts step label in session id's activity, if the session
-// has a view.
 func (m *Model) setActivity(id, label string) {
 	if sv := m.sessions[id]; sv != nil {
 		sv.activity.start(label, m.now())

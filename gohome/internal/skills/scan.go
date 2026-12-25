@@ -14,23 +14,14 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// fileName is the file that makes a folder a skill.
 const fileName = "SKILL.md"
 
-// nameRule is the Agent Skills naming rule: lowercase letters, digits and
-// single hyphens, no hyphen at the start or end.
 var nameRule = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
-// ValidName reports whether name follows the Agent Skills naming rule and
-// has at most MaxNameChars characters.
 func ValidName(name string) bool {
 	return len(name) <= MaxNameChars && nameRule.MatchString(name)
 }
 
-// Scan finds the skills in projectDir and userDir, each holding one folder
-// per skill. An empty or missing folder is not an error. A project skill
-// hides a user skill with the same name. Skills named in disabled are kept
-// with Disabled set.
 func Scan(projectDir, userDir string, disabled []string) *Set {
 	s := &Set{projectDir: projectDir, userDir: userDir}
 	seenDir := map[string]bool{}
@@ -62,16 +53,11 @@ func Scan(projectDir, userDir string, disabled []string) *Set {
 	return s
 }
 
-// found is a skill from scanDir with its SKILL.md path as found, for
-// warnings. skill.Path is the resolved path.
 type found struct {
 	skill Skill
 	shown string
 }
 
-// scanDir returns the skills in the folders of dir, in folder name order, the
-// real folders before the symlinks: an alias must not hide the folder it points
-// to. A folder whose resolved path is in seen is skipped; new ones are added.
 func (s *Set) scanDir(dir string, source Source, seen map[string]bool) []found {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -111,8 +97,6 @@ func (s *Set) scanDir(dir string, source Source, seen map[string]bool) []found {
 	return out
 }
 
-// parse reads the SKILL.md in real (the resolved folder). folder is the path
-// as found, used in warnings; folderName is its last element.
 func (s *Set) parse(folder, real, folderName string, source Source) (Skill, bool) {
 	shown := filepath.Join(folder, fileName)
 	data, err := readSkillFile(filepath.Join(real, fileName))
@@ -166,9 +150,6 @@ func (s *Set) warn(path, reason string) {
 	s.Warnings = append(s.Warnings, "skill "+printable(path)+": "+printable(reason))
 }
 
-// printable returns s when every character in it can be shown as is, and s
-// quoted otherwise. Paths come from the file system, and a folder name in a
-// cloned repo can hold terminal escape codes.
 func printable(s string) string {
 	for _, r := range s {
 		if !unicode.IsPrint(r) {
@@ -178,16 +159,11 @@ func printable(s string) string {
 	return s
 }
 
-// frontmatter returns the text between the opening --- on line 1 and the
-// next --- line. ok is false when either is missing.
 func frontmatter(data string) (front string, ok bool) {
 	front, _, ok = splitFrontmatter(data)
 	return front, ok
 }
 
-// splitFrontmatter returns the frontmatter and the text after it. ok is false
-// when there is none. A UTF-8 BOM at the start and white space at the end of a
-// --- line are allowed.
 func splitFrontmatter(data string) (front, rest string, ok bool) {
 	lines := strings.SplitAfter(strings.TrimPrefix(data, "\ufeff"), "\n")
 	if !isFence(lines[0]) {
@@ -205,8 +181,6 @@ func isFence(line string) bool {
 	return strings.TrimRight(line, " \t\r\n") == "---"
 }
 
-// cleanDescription drops control and bidi characters, collapses runs of
-// white space to one space and cuts the result at MaxDescriptionChars.
 func cleanDescription(d string) string {
 	var b strings.Builder
 	space := false
@@ -230,8 +204,6 @@ func cleanDescription(d string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// isBidiControl reports whether r is a bidi control character. It matches
-// tools.IsBidiControl, which this package cannot import.
 func isBidiControl(r rune) bool {
 	return r == 0x061c || r == 0x200e || r == 0x200f ||
 		(r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069)

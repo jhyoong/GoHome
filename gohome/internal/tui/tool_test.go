@@ -8,8 +8,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
-// TestToolCallCollapsedLine sends EventToolCallDone + EventToolResult and
-// asserts the collapsed line shows the tool name.
 func TestToolCallCollapsedLine(t *testing.T) {
 	m := sendEv(newSized(), "main",
 		agent.Event{Kind: agent.EventToolCallDone, ToolName: "read_file", InputJSON: `{"path": "foo.go"}`},
@@ -17,13 +15,9 @@ func TestToolCallCollapsedLine(t *testing.T) {
 	requireView(t, m, "read_file")
 }
 
-// TestMultipleToolCallsResultOrdering verifies that when multiple tool calls
-// arrive in a single turn, results are matched to the correct entries by ID
-// rather than by backwards position search.
 func TestMultipleToolCallsResultOrdering(t *testing.T) {
 	m := tui.New(nil, "")
 
-	// Emit two tool calls (simulating a single LLM turn with 2 tool_use blocks).
 	m.Update(tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind:       agent.EventToolCallDone,
 		SessionID:  "main",
@@ -39,8 +33,6 @@ func TestMultipleToolCallsResultOrdering(t *testing.T) {
 		InputJSON:  `{"path":"foo.go"}`,
 	}})
 
-	// Emit results in the same order (tc-1 first, tc-2 second).
-	// Without ID-based matching, tc-1's result would wrongly land on tc-2's entry.
 	m.Update(tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind:       agent.EventToolResult,
 		SessionID:  "main",
@@ -61,7 +53,6 @@ func TestMultipleToolCallsResultOrdering(t *testing.T) {
 	}})
 
 	sv := m.Sessions()["main"]
-	// Find the two tool entries in the timeline.
 	var tools []tui.TimelineEntry
 	for _, e := range sv.Timeline {
 		if e.Kind == tui.KindTool {
@@ -81,8 +72,6 @@ func TestMultipleToolCallsResultOrdering(t *testing.T) {
 	}
 }
 
-// TestToolCallExpansionToggle sends a tool event and presses Enter on it (the
-// cursor starts at the first entry) to expand it.
 func TestToolCallExpansionToggle(t *testing.T) {
 	m := sendEv(newSized(), "main",
 		agent.Event{Kind: agent.EventToolCallDone, ToolName: "shell", InputJSON: `{"command": "ls -la"}`},

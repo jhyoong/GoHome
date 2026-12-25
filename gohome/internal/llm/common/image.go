@@ -8,19 +8,16 @@ import (
 	"strings"
 )
 
-// ImageRef points to a saved copy of an image. The session file stores these
-// fields only, never the image bytes.
 type ImageRef struct {
-	Path       string `json:"path"` // the saved copy
+	Path       string `json:"path"`
 	MediaType  string `json:"mediaType"`
 	Width      int    `json:"width"`
 	Height     int    `json:"height"`
 	OrigWidth  int    `json:"origWidth,omitempty"`
 	OrigHeight int    `json:"origHeight,omitempty"`
-	Source     string `json:"source,omitempty"` // the path the user or model gave
+	Source     string `json:"source,omitempty"`
 }
 
-// Label is the chat line for the image.
 func (r ImageRef) Label() string {
 	s := fmt.Sprintf("[image: %s %dx%d]", filepath.Base(r.Source), r.Width, r.Height)
 	if r.Resized() {
@@ -29,24 +26,17 @@ func (r ImageRef) Label() string {
 	return s
 }
 
-// Tokens estimates the token cost of the image.
 func (r ImageRef) Tokens() int { return r.Width * r.Height / 750 }
 
-// Resized reports whether the original size is known and differs from the
-// final size.
 func (r ImageRef) Resized() bool {
 	return r.OrigWidth > 0 && r.OrigHeight > 0 &&
 		(r.OrigWidth != r.Width || r.OrigHeight != r.Height)
 }
 
-// Data reads the saved copy. Each wire adapter encodes it as base64 straight
-// into the request, so the image is not copied as text more than once.
 func (r ImageRef) Data() ([]byte, error) {
 	return os.ReadFile(r.Path)
 }
 
-// Name is the path the user or model gave, or the copy's path when that is
-// not known.
 func (r ImageRef) Name() string {
 	if r.Source == "" {
 		return r.Path
@@ -54,19 +44,14 @@ func (r ImageRef) Name() string {
 	return r.Source
 }
 
-// MissingText is the text sent in place of the image when its saved copy is
-// gone.
 func (r ImageRef) MissingText() string {
 	return "[image missing: " + r.Path + "]"
 }
 
-// placeholder is the text sent in place of the image when images are not sent.
 func (r ImageRef) placeholder() string {
 	return "[image not sent: " + r.Name() + "]"
 }
 
-// HasImages reports whether any message holds an image, in a user message or
-// a tool result.
 func HasImages(msgs []Message) bool {
 	for _, m := range msgs {
 		if slices.ContainsFunc(m.Content, hasImages) {
@@ -78,11 +63,6 @@ func HasImages(msgs []Message) bool {
 
 func hasImages(b Block) bool { return len(b.Images) > 0 }
 
-// WithoutImages returns msgs with every image replaced by the text
-// "[image not sent: <source>]". A user image becomes a text block; a tool
-// result keeps its text and gets one placeholder line per image. Messages
-// without images are shared with msgs; changed messages are new copies, so
-// msgs is never changed.
 func WithoutImages(msgs []Message) []Message {
 	out := make([]Message, len(msgs))
 	copy(out, msgs)

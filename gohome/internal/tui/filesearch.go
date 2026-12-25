@@ -21,26 +21,21 @@ const (
 
 var fileSearchBorder = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
 
-// ScoredResult is a file path with a relevance score.
-// Exported so that tests in tui_test (external package) can construct them.
 type ScoredResult struct {
 	Path  string
 	Score int
 }
 
-// FileSearchResultMsg is sent when file search results arrive.
-// Exported so tui_test (external package) can construct it.
 type FileSearchResultMsg struct {
 	Query   string
 	Results []ScoredResult
 }
 
-// FileSearchPopup renders a floating list of file search results.
 type FileSearchPopup struct {
 	query    string
 	results  []ScoredResult
 	selected int
-	offset   int // index of the first visible row
+	offset   int
 	visible  bool
 }
 
@@ -67,7 +62,6 @@ func (p *FileSearchPopup) MoveUp() {
 	p.clampOffset()
 }
 
-// clampOffset scrolls the window so the selected row is visible.
 func (p *FileSearchPopup) clampOffset() {
 	if p.selected < p.offset {
 		p.offset = p.selected
@@ -86,7 +80,7 @@ func (p *FileSearchPopup) SelectedPath() string {
 
 func (p *FileSearchPopup) SetResults(query string, results []ScoredResult) {
 	if query != p.query {
-		return // stale
+		return
 	}
 	p.results = results
 	p.selected = 0
@@ -118,8 +112,6 @@ func (p *FileSearchPopup) Render(width int) []string {
 		if i == p.selected {
 			prefix = selMarker + " "
 		}
-		// File names are untrusted (a cloned repo can hold any name), so
-		// control sequences are removed for display only.
 		line := prefix + sanitizeText(r.Path)
 		if VisualWidth(line) > width {
 			line = TruncateText(line, width)
@@ -135,12 +127,8 @@ func (p *FileSearchPopup) Render(width int) []string {
 	return append(lines, border)
 }
 
-// fileSearchDelay is how long typing must pause before a search starts, so
-// a fast typist does not start one search per key.
 const fileSearchDelay = 150 * time.Millisecond
 
-// fileSearchDebounceMsg fires fileSearchDelay after the query changed. The
-// search runs only if the query is still the same.
 type fileSearchDebounceMsg struct{ query string }
 
 func debounceFileSearch(query string) tea.Cmd {
@@ -164,8 +152,6 @@ func searchFilesCmd(query string) tea.Cmd {
 	}
 }
 
-// searchWithFd lists files whose name contains query, using fd. fd skips
-// files ignored by git.
 func searchWithFd(ctx context.Context, query string) []string {
 	out, err := exec.CommandContext(ctx, "fd", fdArgs(query)...).Output()
 	if err != nil {
@@ -178,17 +164,10 @@ func searchWithFd(ctx context.Context, query string) []string {
 	return strings.Split(text, "\n")
 }
 
-// fdArgs returns the fd arguments for a search. -F matches the query as plain
-// text, not a regex. "--" stops fd from reading a query that starts with "-"
-// as a flag.
 func fdArgs(query string) []string {
 	return []string{"--type", "f", "--color", "never", "-F", "--", query}
 }
 
-// walkFiles lists the regular files under root whose name contains query,
-// ignoring case. It is used when fd is not installed, and works on every
-// platform. .git folders are skipped. The walk stops when ctx ends, and
-// returns what it found so far.
 func walkFiles(ctx context.Context, root, query string) []string {
 	q := strings.ToLower(query)
 	var paths []string
@@ -197,7 +176,7 @@ func walkFiles(ctx context.Context, root, query string) []string {
 			return fs.SkipAll
 		}
 		if err != nil {
-			return nil // skip folders that cannot be read
+			return nil
 		}
 		if d.IsDir() {
 			if d.Name() == ".git" {
@@ -213,7 +192,6 @@ func walkFiles(ctx context.Context, root, query string) []string {
 	return paths
 }
 
-// rankFileResults scores all paths, then keeps the best maxFileResults.
 func rankFileResults(query string, paths []string) []ScoredResult {
 	results := scoreResults(query, paths)
 	if len(results) > maxFileResults {
@@ -246,7 +224,6 @@ func scoreResults(query string, paths []string) []ScoredResult {
 		}
 		results = append(results, ScoredResult{Path: p, Score: score})
 	}
-	// Path is the last tie-break, so the order does not depend on the input.
 	sort.SliceStable(results, func(i, j int) bool {
 		if results[i].Score != results[j].Score {
 			return results[i].Score < results[j].Score

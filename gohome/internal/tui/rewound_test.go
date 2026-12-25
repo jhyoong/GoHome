@@ -7,22 +7,17 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 )
 
-// submit types text and presses Enter.
 func submit(m *Model, text string) {
 	typeRunes(m, text)
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 }
 
-// rewind delivers EventRewound for the main session.
 func rewind(m *Model, text string) {
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventRewound, SessionID: "main", RewoundText: text,
 	}})
 }
 
-// TestCancelCommandKeepsUnsentMessages checks that /cancel puts the pending
-// message back into the editor, and that clearing the typed command does not
-// drop it.
 func TestCancelCommandKeepsUnsentMessages(t *testing.T) {
 	m := startStreaming(t)
 	submit(m, "fix it")
@@ -32,9 +27,6 @@ func TestCancelCommandKeepsUnsentMessages(t *testing.T) {
 	}
 }
 
-// TestRewoundCutsTimelineAndRestoresMessage checks that a removed run leaves
-// the chat as it was before the message was sent, with the message back in
-// the editor, ahead of the unsent ones.
 func TestRewoundCutsTimelineAndRestoresMessage(t *testing.T) {
 	m := startStreaming(t)
 	main := m.sessions["main"]
@@ -57,7 +49,6 @@ func TestRewoundCutsTimelineAndRestoresMessage(t *testing.T) {
 	}
 }
 
-// TestRewoundKeepsEarlierRuns checks that only the cancelled run is removed.
 func TestRewoundKeepsEarlierRuns(t *testing.T) {
 	m := startStreaming(t)
 	main := m.sessions["main"]
@@ -73,9 +64,6 @@ func TestRewoundKeepsEarlierRuns(t *testing.T) {
 	}
 }
 
-// TestRewoundAfterNextPromptKeepsIt checks a prompt sent after the cancel but
-// before the agent reports the removal: it is a run of its own and stays in
-// the chat. Late text of the cancelled run goes.
 func TestRewoundAfterNextPromptKeepsIt(t *testing.T) {
 	m := startStreaming(t)
 	main := m.sessions["main"]

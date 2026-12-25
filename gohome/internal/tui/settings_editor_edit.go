@@ -12,14 +12,12 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui/style"
 )
 
-// fieldEdit is the state of a field being edited on the selected row.
 type fieldEdit struct {
 	field config.Field
-	buf   string // typed text, or the selected choice
-	err   string // the Parse or Check error of buf, or ""
+	buf   string
+	err   string
 }
 
-// typed reports whether the field takes typed text.
 func (ed *fieldEdit) typed() bool {
 	switch ed.field.Kind {
 	case config.FieldInt, config.FieldFloat, config.FieldText, config.FieldSecret, config.FieldColor:
@@ -28,7 +26,6 @@ func (ed *fieldEdit) typed() bool {
 	return false
 }
 
-// cycles reports whether ←→ cycle the field's choices.
 func (ed *fieldEdit) cycles() bool {
 	switch ed.field.Kind {
 	case config.FieldChoice, config.FieldModelRef, config.FieldColor:
@@ -37,12 +34,10 @@ func (ed *fieldEdit) cycles() bool {
 	return false
 }
 
-// pending returns the object of tab with the pending edits.
 func (e *SettingsEditor) pending(tab int) map[string]json.RawMessage {
 	return e.objs[tab]
 }
 
-// handleEdit handles a key in edit mode.
 func (e *SettingsEditor) handleEdit(msg tea.KeyPressMsg) {
 	ed := e.edit
 	switch msg.String() {
@@ -73,7 +68,6 @@ func (e *SettingsEditor) handleEdit(msg tea.KeyPressMsg) {
 	}
 }
 
-// addEditText adds s to the input of a field that takes typed text.
 func (e *SettingsEditor) addEditText(s string) {
 	if e.edit == nil || !e.edit.typed() || s == "" {
 		return
@@ -82,7 +76,6 @@ func (e *SettingsEditor) addEditText(s string) {
 	e.recheck()
 }
 
-// recheck runs the checks on the input after a change.
 func (e *SettingsEditor) recheck() {
 	e.edit.err = ""
 	if _, err := e.checkInput(e.edit.field, e.edit.buf); err != nil {
@@ -90,8 +83,6 @@ func (e *SettingsEditor) recheck() {
 	}
 }
 
-// startEdit edits the selected field: a toggle for on/off, else edit mode.
-// External fields are edited in $EDITOR.
 func (e *SettingsEditor) startEdit() {
 	r := e.current()
 	if r.kind != rowField {
@@ -119,9 +110,6 @@ func (e *SettingsEditor) startEdit() {
 	}
 }
 
-// startText returns the text the input starts with: the value this file or
-// the global file sets, else the default when it is a value. A secret
-// starts empty.
 func (e *SettingsEditor) startText(f config.Field) string {
 	if f.Kind == config.FieldSecret {
 		return ""
@@ -138,8 +126,6 @@ func (e *SettingsEditor) startText(f config.Field) string {
 	return ""
 }
 
-// effective returns the value of f that the current tab uses from a file:
-// its own, or on Project the global one.
 func (e *SettingsEditor) effective(f config.Field) (json.RawMessage, bool) {
 	if v, ok := config.Lookup(e.objs[e.tab], f.Path); ok {
 		return v, true
@@ -150,7 +136,6 @@ func (e *SettingsEditor) effective(f config.Field) (json.RawMessage, bool) {
 	return nil, false
 }
 
-// unset removes the selected field from the current file.
 func (e *SettingsEditor) unset() {
 	if r := e.current(); r.kind == rowField {
 		config.DeleteValue(e.objs[e.tab], r.field.Path)
@@ -158,8 +143,6 @@ func (e *SettingsEditor) unset() {
 	}
 }
 
-// checkInput parses input for f and checks it against both files with the
-// value applied.
 func (e *SettingsEditor) checkInput(f config.Field, input string) (json.RawMessage, error) {
 	switch f.Kind {
 	case config.FieldSecret, config.FieldColor, config.FieldModelRef:
@@ -194,9 +177,6 @@ func (e *SettingsEditor) checkInput(f config.Field, input string) (json.RawMessa
 	return v, nil
 }
 
-// choices returns what ←→ cycle for f: for a model reference the model
-// names the tab shows (the global file's alone on Global, since the global
-// file must load in every folder), else f.Choices.
 func (e *SettingsEditor) choices(f config.Field) []string {
 	if f.Kind != config.FieldModelRef {
 		return f.Choices
@@ -204,8 +184,6 @@ func (e *SettingsEditor) choices(f config.Field) []string {
 	return e.modelNames()
 }
 
-// cycle returns the choice after cur, or before it when next is false,
-// wrapping at the ends. A cur not in choices starts at the first or last.
 func cycle(choices []string, cur string, next bool) string {
 	n := len(choices)
 	if n == 0 {
@@ -225,8 +203,6 @@ func cycle(choices []string, cur string, next bool) string {
 	return choices[i]
 }
 
-// fieldWarn returns the warning for the value of f the current tab uses,
-// or "".
 func (e *SettingsEditor) fieldWarn(f config.Field, merged config.Settings) string {
 	if f.Warn == nil {
 		return ""

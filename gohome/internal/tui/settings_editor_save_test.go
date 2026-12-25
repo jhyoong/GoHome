@@ -13,7 +13,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
-// saveFixture is an editor over real files in a temp dir.
 type saveFixture struct {
 	e                       *SettingsEditor
 	globalPath, projectPath string
@@ -21,9 +20,6 @@ type saveFixture struct {
 	external                []string
 }
 
-// newSaveFixture writes global and project ("" means no file) to a temp
-// dir and opens an editor on them. The project file goes in a .gohome
-// folder that only exists when project is set.
 func newSaveFixture(t *testing.T, global, project string) *saveFixture {
 	t.Helper()
 	dir := t.TempDir()
@@ -64,7 +60,6 @@ func newSaveFixture(t *testing.T, global, project string) *saveFixture {
 var ctrlS = tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}
 var ctrlE = tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl}
 
-// setField types value into the field with label on the current tab.
 func setField(t *testing.T, e *SettingsEditor, label, value string) {
 	t.Helper()
 	selectField(t, e, label)
@@ -77,7 +72,6 @@ func setField(t *testing.T, e *SettingsEditor, label, value string) {
 	}
 }
 
-// fileValue returns the value at path in the file on disk.
 func fileValue(t *testing.T, path string, key ...string) string {
 	t.Helper()
 	obj, err := config.ReadObject(path)
@@ -198,7 +192,6 @@ func TestSaveDialogSplit(t *testing.T) {
 	setField(t, f.e, "shellTimeoutMs", "60000")
 	setField(t, f.e, "contextWarnPct", "0.5")
 	f.e.HandleInput(ctrlS)
-	// Wide enough that long temp paths (Windows runners) are not truncated.
 	text := strings.Join(editorLines(f.e, 400), "\n")
 	for _, want := range []string{f.globalPath, "Applies now: contextWarnPct", "After restart: shellTimeoutMs", "(unset) → 60000", "Save", "Discard changes", "Keep editing"} {
 		if !strings.Contains(text, want) {
@@ -241,7 +234,6 @@ func TestSaveDialogRemovedKeys(t *testing.T) {
 	if !strings.Contains(text, "modelConfig.a.chatTemplateEnableThinking  on → (removed)") {
 		t.Errorf("no removed line:\n%s", text)
 	}
-	// After a rename the removed key belongs to the old name: not "(removed)".
 	e.HandleInput(seKey(tea.KeyEsc))
 	openModel(t, e, "a")
 	e.HandleInput(seRune('n'))
@@ -329,9 +321,6 @@ func TestExternalOnFileError(t *testing.T) {
 }
 
 func TestMergedRequiredAndNames(t *testing.T) {
-	// The project sets the required fields of a model the global file adds.
-	// The global file must load alone in other folders, so Global still
-	// marks them; Project, which sees both files, does not.
 	e, _ := newTestSettingsEditor(t, `{"modelConfig": {"p": {"wire": "openai"}}}`,
 		`{"modelConfig": {"p": {"baseURL": "http://h", "modelName": "m", "contextWindow": 200000}, "q": {"wire": "openai"}}}`)
 	for tab, want := range []bool{true, false} {
@@ -361,9 +350,6 @@ func TestMergedRequiredAndNames(t *testing.T) {
 	}
 }
 
-// When the global file is written but the project file is not, OnSaved
-// still runs, so the runtime matches the disk, and the dialog shows the
-// error.
 func TestSaveProjectFailsAfterGlobal(t *testing.T) {
 	f := newSaveFixture(t, modelA, ``)
 	blocker := filepath.Join(filepath.Dir(f.globalPath), "blocker")
@@ -416,8 +402,6 @@ func TestWizardAsksToDiscard(t *testing.T) {
 	}
 }
 
-// A project file skipped at startup with no pending edits is left out of
-// the save check, as startup leaves it out, so a global save still works.
 func TestSaveGlobalWithSkippedProject(t *testing.T) {
 	f := newSaveFixture(t, modelA, `{"defaultModel": "missing"}`)
 	f.e.skipped = errors.New("project skipped")
@@ -430,7 +414,6 @@ func TestSaveGlobalWithSkippedProject(t *testing.T) {
 	if got := fileValue(t, f.globalPath, "contextWarnPct"); got != "0.5" {
 		t.Errorf("global contextWarnPct = %q", got)
 	}
-	// With a project edit, the project is checked and its fault named.
 	f.e.HandleInput(seKey(tea.KeyTab))
 	setField(t, f.e, "shellTimeoutMs", "60000")
 	f.e.HandleInput(ctrlS)
@@ -440,7 +423,6 @@ func TestSaveGlobalWithSkippedProject(t *testing.T) {
 	}
 }
 
-// A long save error wraps instead of being cut to one line.
 func TestSaveErrorWraps(t *testing.T) {
 	e, _ := newTestSettingsEditor(t, `{}`, `{}`)
 	e.openSave()

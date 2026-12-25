@@ -7,7 +7,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
-// legacyDefault is the built-in prompt before it was split into sections.
 const legacyDefault = `You are gohome, an AI coding assistant. You help users with software development tasks.
 You have access to tools for reading and writing files, running shell commands, and spawning subagents.
 A subagent runs a well-scoped task in a clean context. Subagents run one at a time, not in parallel: several subagent calls in one message run one after another.
@@ -19,7 +18,6 @@ func TestBuildNilConfigKeepsDefaultText(t *testing.T) {
 	if got != want {
 		t.Errorf("Text() = %q, want %q", got, want)
 	}
-	// The wording is unchanged from the old single prompt.
 	if strings.ReplaceAll(got, "\n\n", "\n") != legacyDefault {
 		t.Errorf("default wording changed:\n%s", got)
 	}

@@ -14,8 +14,6 @@ import (
 	"time"
 )
 
-// rerun starts this test binary again for test name, with GOHOME_TEST_CHILD
-// set. The child is killed when it takes too long, also when it is stopped.
 func rerun(t *testing.T, name string) *exec.Cmd {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -27,11 +25,9 @@ func rerun(t *testing.T, name string) *exec.Cmd {
 
 func isRerun() bool { return os.Getenv("GOHOME_TEST_CHILD") == "1" }
 
-// The process writes to pipes nobody reads any more, which kills a Go process
-// on fd 1 and 2. After redirectStdio it does not.
 func TestRedirectStdio_WritesSucceed(t *testing.T) {
 	if isRerun() {
-		_, _ = io.Copy(io.Discard, os.Stdin) // until the parent closed the pipes
+		_, _ = io.Copy(io.Discard, os.Stdin)
 		if err := redirectStdio(""); err != nil {
 			os.Exit(3)
 		}
@@ -76,15 +72,11 @@ func TestRedirectStdio_WritesSucceed(t *testing.T) {
 	}
 }
 
-// In the background SIGHUP and SIGTSTP are dropped, SIGINT still cancels, and
-// a program the process starts gets the normal signal actions.
 func TestSignalWatch_Background(t *testing.T) {
 	if isRerun() {
 		cancelled := make(chan struct{}, 8)
 		w := watchSignals(func() { cancelled <- struct{}{} }, func() {})
 		w.catchStop()
-		// Seen directly too: a process group without a parent in its session
-		// is never stopped by SIGTSTP, caught or not.
 		stops := make(chan os.Signal, 1)
 		notifyStop(stops)
 		for range 3 {
@@ -103,7 +95,6 @@ func TestSignalWatch_Background(t *testing.T) {
 		if out, _ := exec.Command("sh", "-c", "kill -HUP $$; echo ignored").Output(); strings.Contains(string(out), "ignored") {
 			fmt.Println("a child ignores SIGHUP")
 		}
-		// More than one: the first signal must not be the last one handled.
 		for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
 			_ = syscall.Kill(os.Getpid(), sig)
 			select {
@@ -122,8 +113,6 @@ func TestSignalWatch_Background(t *testing.T) {
 	}
 }
 
-// A panic in the background is printed to stderr by the Go runtime, so stderr
-// goes to the log file.
 func TestRedirectStdio_PanicGoesToLog(t *testing.T) {
 	if isRerun() {
 		if err := redirectStdio(os.Getenv("GOHOME_TEST_LOG")); err != nil {

@@ -13,7 +13,6 @@ import (
 	"testing"
 )
 
-// readWhitelistFile reads a whitelist file back from disk.
 func readWhitelistFile(t *testing.T, path string) WhitelistFile {
 	t.Helper()
 	data, err := os.ReadFile(path)
@@ -27,7 +26,6 @@ func readWhitelistFile(t *testing.T, path string) WhitelistFile {
 	return wf
 }
 
-// A failed save must not leave the rule active in memory.
 func TestAddProject_SaveFailureAddsNoRule(t *testing.T) {
 	projPath := filepath.Join(t.TempDir(), "whitelist.json")
 	if err := os.WriteFile(projPath, []byte("{not json"), 0o600); err != nil {
@@ -57,7 +55,6 @@ func TestAddProject_SaveFailureAddsNoRule(t *testing.T) {
 	}
 }
 
-// When saving fails, allow always acts as allow once and the next call asks again.
 func TestCheck_AllowAlwaysSaveFailureIsAllowOnce(t *testing.T) {
 	projPath := filepath.Join(t.TempDir(), "whitelist.json")
 	if err := os.WriteFile(projPath, []byte("{not json"), 0o600); err != nil {
@@ -94,12 +91,10 @@ func TestAddProject_BashPattern(t *testing.T) {
 		t.Fatalf("AddProject shell: %v", err)
 	}
 
-	// In-memory: should now allow "git status"
 	if !wl.Allows("shell", shellInput("git status")) {
 		t.Error("expected in-memory to allow 'git status' after AddProject")
 	}
 
-	// On disk: read back and verify
 	wf := readWhitelistFile(t, projPath)
 	if !slices.Contains(wf.Shell, "^git status") {
 		t.Errorf("disk: expected ^git status in shell list, got %v", wf.Shell)
@@ -119,12 +114,10 @@ func TestAddProject_Tool(t *testing.T) {
 		t.Fatalf("AddProject tool: %v", err)
 	}
 
-	// In-memory
 	if !wl.Allows("read", nil) {
 		t.Error("expected 'read' to be allowed in-memory after AddProject")
 	}
 
-	// On disk
 	wf := readWhitelistFile(t, projPath)
 	if !slices.Contains(wf.Tools, "read") {
 		t.Errorf("disk: expected 'read' in tools list, got %v", wf.Tools)
@@ -140,7 +133,6 @@ func TestAddProject_Idempotent(t *testing.T) {
 		t.Fatalf("Compile: %v", err)
 	}
 
-	// Add the same pattern twice.
 	_ = wl.AddProject("shell", "^ls")
 	_ = wl.AddProject("shell", "^ls")
 
@@ -158,7 +150,6 @@ func TestAddProject_Idempotent(t *testing.T) {
 }
 
 func TestAddProject_MissingFile_Created(t *testing.T) {
-	// Project file does not exist yet; AddProject should create it.
 	tmpDir := t.TempDir()
 	projPath := tmpDir + "/nested/dir/whitelist.json"
 
@@ -177,8 +168,6 @@ func TestAddProject_MissingFile_Created(t *testing.T) {
 }
 
 func TestAddProject_ConcurrentBashPatterns(t *testing.T) {
-	// N goroutines each add a distinct shell pattern concurrently.
-	// After all complete, every pattern must appear in the file exactly once.
 	const N = 20
 
 	tmpDir := t.TempDir()
@@ -209,7 +198,6 @@ func TestAddProject_ConcurrentBashPatterns(t *testing.T) {
 		t.Errorf("expected %d shell patterns on disk, got %d: %v", N, len(wf.Shell), wf.Shell)
 	}
 
-	// Verify no duplicates and all patterns present.
 	seen := make(map[string]int)
 	for _, p := range wf.Shell {
 		seen[p]++
@@ -223,7 +211,6 @@ func TestAddProject_ConcurrentBashPatterns(t *testing.T) {
 }
 
 func TestAddProject_NoPath_InMemoryOnly(t *testing.T) {
-	// projectPath="" means no file; AddProject still updates in-memory state.
 	wl, err := Compile(WhitelistFile{}, WhitelistFile{}, "")
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
@@ -318,7 +305,6 @@ func TestAlternationStaysAnchored(t *testing.T) {
 	}
 }
 
-// A new project whitelist file and its folder are private to the user.
 func TestAddProject_NewFileIsPrivate(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("file modes are not enforced on Windows")

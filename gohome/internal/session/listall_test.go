@@ -12,7 +12,6 @@ func TestListAll(t *testing.T) {
 	one, two := t.TempDir(), t.TempDir()
 	base := time.Now().UTC().Add(-24 * time.Hour).Truncate(time.Second)
 
-	// add writes a session that was last written age after base.
 	add := func(cwd string, start SessionStart, age time.Duration, events ...any) string {
 		t.Helper()
 		start.StartedAt = base
@@ -24,12 +23,10 @@ func TestListAll(t *testing.T) {
 	}
 	add(one, SessionStart{ID: "done1"}, 1*time.Hour, SessionEnd{Reason: "exit"})
 	add(two, SessionStart{ID: "park1"}, 3*time.Hour, Parked{ToolUseID: "t1"}, SessionEnd{Reason: "parked"})
-	// Only the last line counts: this session went on after its park.
 	add(two, SessionStart{ID: "went1"}, 2*time.Hour, SessionEnd{Reason: "parked"}, userEv("more"))
 	live := add(one, SessionStart{ID: "live1"}, 5*time.Hour)
 	add(one, SessionStart{ID: "done1-sub-1", ParentID: "done1", Depth: 1}, 6*time.Hour)
 
-	// A file that cannot be read, and a file next to the project folders.
 	broken := SessionPath(home, one, "bad1", base)
 	for _, path := range []string{broken, filepath.Join(home, "sessions", "note.txt")} {
 		if err := os.WriteFile(path, []byte("not a session\n"), 0o600); err != nil {
@@ -42,7 +39,6 @@ func TestListAll(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = lock.Release() })
-	// A free lock file with text in it says nothing.
 	stale := []byte(`{"pid":1,"mode":"background"}`)
 	if err := os.WriteFile(LockPath(SessionPath(home, one, "done1", base)), stale, 0o600); err != nil {
 		t.Fatal(err)
@@ -71,7 +67,6 @@ func TestListAll(t *testing.T) {
 		}
 	}
 
-	// List sets LockMode too.
 	listed, err := List(home, one)
 	if err != nil {
 		t.Fatal(err)

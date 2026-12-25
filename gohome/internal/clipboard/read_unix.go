@@ -9,7 +9,6 @@ import (
 	"strings"
 )
 
-// tool describes how to call one clipboard program.
 type tool struct {
 	name  string
 	list  []string
@@ -33,8 +32,6 @@ var (
 	}
 )
 
-// Read returns copied files, or else PNG image data, using wl-paste on
-// Wayland or xclip on X11.
 func Read(ctx context.Context) (Content, error) {
 	var t tool
 	switch {
@@ -66,8 +63,6 @@ func Read(ctx context.Context) (Content, error) {
 			if files := parseURIList(string(data)); len(files) > 0 {
 				return Content{Files: files}, nil
 			}
-			// No local file paths, for example only web links: try the
-			// image instead.
 			continue
 		}
 		if len(data) > 0 {

@@ -11,9 +11,6 @@ import (
 	"sort"
 )
 
-// ListAll is List for the sessions of all projects, with the most recently
-// active first. It also sets Parked. A project folder that cannot be read is
-// skipped, like a session file.
 func ListAll(home string) ([]Listing, error) {
 	root := filepath.Join(home, "sessions")
 	projects, err := os.ReadDir(root)
@@ -46,10 +43,6 @@ func ListAll(home string) ([]Listing, error) {
 	return all, nil
 }
 
-// endedParked reports whether the last line of the session file at path is
-// session_end with reason "parked". It reads only the end of the file, so it
-// is quick for long sessions. After a kill it can be wrong: only a load says
-// whether a call is still open.
 func endedParked(path string) bool {
 	f, err := os.Open(path)
 	if err != nil {
@@ -60,8 +53,6 @@ func endedParked(path string) bool {
 	if err != nil {
 		return false
 	}
-	// Far more than a session_end line. A longer last line is cut here, so it
-	// does not decode, and it is no session_end.
 	tail := make([]byte, min(info.Size(), 512))
 	if _, err := f.ReadAt(tail, info.Size()-int64(len(tail))); err != nil && !errors.Is(err, io.EOF) {
 		return false

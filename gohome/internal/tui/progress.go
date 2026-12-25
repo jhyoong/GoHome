@@ -12,9 +12,6 @@ const (
 	charEmpty  = "░"
 )
 
-// barCells computes the number of filled cells for a progress bar of the given
-// width. The ratio used/total is clamped to [0, 1]; total <= 0 gives 0.
-// This helper is unexported and used by progressBar; it is also tested directly.
 func barCells(used, total, width int) int {
 	if total <= 0 || width <= 0 {
 		return 0
@@ -23,11 +20,6 @@ func barCells(used, total, width int) int {
 	return int(ratio * float64(width))
 }
 
-// progressBar renders a width-cell bar using filled/empty Unicode block chars.
-// The bar colour reflects how full it is:
-//   - ratio < 0.80   -> green
-//   - 0.80 <= ratio <= 0.95 -> yellow
-//   - ratio > 0.95          -> red
 func progressBar(used, total, width int) string {
 	if width <= 0 {
 		return ""
@@ -44,11 +36,11 @@ func progressBar(used, total, width int) string {
 	var c color.Color
 	switch {
 	case ratio < 0.80:
-		c = lipgloss.Color("2") // green
+		c = lipgloss.Color("2")
 	case ratio <= 0.95:
-		c = lipgloss.Color("3") // yellow
+		c = lipgloss.Color("3")
 	default:
-		c = lipgloss.Color("1") // red
+		c = lipgloss.Color("1")
 	}
 
 	bar := strings.Repeat(charFilled, filled) + strings.Repeat(charEmpty, empty)

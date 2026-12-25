@@ -8,7 +8,6 @@ import (
 	"unicode/utf8"
 )
 
-// stripAll returns lines without ANSI escape codes.
 func stripAll(lines []string) []string {
 	out := make([]string, len(lines))
 	for i, l := range lines {
@@ -224,8 +223,6 @@ func TestCapToolOutputKeepsValidUTF8(t *testing.T) {
 	}
 }
 
-// TestQuestionEntry checks that a question entry shows what was asked and
-// every answer, without expanding.
 func TestQuestionEntry(t *testing.T) {
 	one := `{"questions":[{"label":"DB","question":"Which database?"}]}`
 	three := `{"questions":[{"label":"A","question":"a?"},{"label":"B","question":"b?"},{"label":"C","question":"c?"}]}`

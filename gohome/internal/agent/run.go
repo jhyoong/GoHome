@@ -19,48 +19,26 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// Run drives the full agentic loop: it repeatedly calls Turn and dispatches
-// tool calls until the LLM stops requesting tools or the context is cancelled.
-// It returns a *ParkedError when the run stopped at a call that waits for the
-// user's approval.
-//
-// Session context is injected into ctx so that tools can access session state.
 func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 	return a.run(ctx, sess, nil)
 }
 
-// ResumeParked carries on a parked run (sess.Parked) from the call it stopped
-// at, then goes on like Run. Nothing is sent to the LLM before that call and
-// the later ones of the same message have a result (ADR-010).
 func (a *Agent) ResumeParked(ctx context.Context, sess *session.Session) error {
-	// The user message of the parked run was not added by this run, so a user
-	// cancel is recorded (ADR-027) and never cuts the history (ADR-029).
 	a.mark = runMark{}
 	if sess.Parked == nil {
-		// The frontend waits for the end of the run it asked for.
 		a.emit(sess.ID, Event{Kind: EventRunDone})
 		return errors.New("the session has no parked tool call")
 	}
 	return a.run(ctx, sess, sess.Parked)
 }
 
-// run is the loop of Run and ResumeParked. With resume set, the first round
-// skips the request and works on the open tool calls of the last assistant
-// message, from the parked one on.
 func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.Parked) error {
 	a.State.MarkBusy()
-	// Idle before RunDone: the TUI allows /new and /resume only after
-	// RunDone, so their swap then applies at once and is never queued
-	// behind this run (follow-up 71). Deferred calls run in reverse order.
 	defer a.emit(sess.ID, Event{Kind: EventRunDone})
 	defer a.State.MarkIdle()
 
-	// Inject session into ctx so tools can call tools.SessionFrom(ctx).
 	tctx := tools.WithSession(ctx, sess)
 
-	// A cancelled run leaves no request unanswered (follow-up 69). After a
-	// cancel mid-reply Turn has already done this, and the call does nothing.
-	// A parked run stays open, also when a cancel comes right after the park.
 	parked := false
 	defer func() {
 		if ctx.Err() != nil && !parked {
@@ -70,7 +48,7 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 
 	for {
 		var toolUseBlocks, resultBlocks []common.Block
-		first := 0 // index of the first call to dispatch
+		first := 0
 		var err error
 		if resume != nil {
 			toolUseBlocks, resultBlocks, first, err = takeParkedCalls(sess, resume.ToolUseID)
@@ -81,9 +59,7 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 			return err
 		}
 
-		// No tool calls: check for a pending steer before exiting.
 		if len(toolUseBlocks) == 0 {
-			// A cancel after the turn ended must not start another turn.
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
@@ -94,35 +70,25 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 			return nil
 		}
 
-		// Dispatch each tool call, checking for mid-turn steering between calls.
-		// After a steer or a plain deny, the remaining tool calls get synthetic
-		// "skipped" results so the RoleTool message has one result per
-		// tool_use block (required by the API contract).
 		var firstDenied *DeniedError
 		var steerText string
 		for i := first; i < len(toolUseBlocks); i++ {
 			block := toolUseBlocks[i]
-			// Check for steering before each tool call (except the first).
-			// After a cancel the steer is left on the channel: it was sent
-			// for the next run, and this run would drop it (follow-up 70).
 			if i > first && steerText == "" && ctx.Err() == nil {
 				steerText = a.drainSteer()
 			}
 
-			// A call that is not run still gets an error result, so the
-			// history stays valid.
 			skip := ""
 			switch {
-			case ctx.Err() != nil: // cancelled during the turn or an earlier call
+			case ctx.Err() != nil:
 				skip = cancelSkipMsg
-			case firstDenied != nil: // the run ends after this message (ADR-009)
+			case firstDenied != nil:
 				skip = denySkipMsg
 			case steerText != "":
 				skip = steerSkipMsg
-			case block.InvalidInput: // never sent through the guard or the tool
+			case block.InvalidInput:
 				skip = invalidToolInputMsg
 			default:
-				// Before the guard, so no prompt shows a value that would not run.
 				if err := a.Tools.CheckKeys(block.ToolName, json.RawMessage(block.InputJSON)); err != nil {
 					skip = fmt.Sprintf(wrongKeyMsg, err)
 				}
@@ -145,12 +111,12 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 				case ctx.Err() == nil:
 					parked = true
 					return a.park(sess, resultBlocks, block.ToolUseID, err)
-				default: // cancelled while it parked: the cancel wins
+				default:
 					res = errorResult(cancelSkipMsg)
 				}
 			}
 			resultBlocks = append(resultBlocks, a.recordToolResult(sess, block.ToolUseID, res, elapsed))
-			sess.Parked = nil // a parked call has its result now
+			sess.Parked = nil
 		}
 		resume = nil
 		appendResults(sess, resultBlocks)
@@ -159,8 +125,6 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 			return ctx.Err()
 		}
 
-		// Final steer check after all tool calls (catches messages that arrived
-		// during the last tool execution).
 		if steerText == "" {
 			steerText = a.drainSteer()
 		}
@@ -177,12 +141,7 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 	}
 }
 
-// request sends the history to the LLM, compacting it first when it is too
-// large, and returns the tool calls of the reply. After a failed turn it
-// records the failure in the history.
 func (a *Agent) request(ctx context.Context, sess *session.Session) ([]common.Block, error) {
-	// Compact before the request if it would pass the threshold. This
-	// also catches large tool results added since the last request.
 	a.compactIfLarge(ctx, sess)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
@@ -210,8 +169,6 @@ func (a *Agent) request(ctx context.Context, sess *session.Session) ([]common.Bl
 	return toolCalls(sess.History), nil
 }
 
-// toolCalls returns the tool_use blocks of the last message of hist, or nil
-// when it is not an assistant message.
 func toolCalls(hist []common.Message) []common.Block {
 	if len(hist) == 0 || hist[len(hist)-1].Role != common.RoleAssistant {
 		return nil
@@ -225,14 +182,9 @@ func toolCalls(hist []common.Message) []common.Block {
 	return calls
 }
 
-// takeParkedCalls returns the tool calls of the parked message, the results
-// saved for the calls before the parked one, and the index of the parked call
-// id. The message with the saved results is taken out of the history: run adds
-// it again with the other results.
 func takeParkedCalls(sess *session.Session, id string) (calls, results []common.Block, first int, err error) {
 	hist := sess.History
 	if n := len(hist); n > 0 && hist[n-1].Role == common.RoleTool {
-		// Clipped, so appending does not write into the loaded messages.
 		results = slices.Clip(hist[n-1].Content)
 		hist = slices.Clip(hist[:n-1])
 	}
@@ -245,17 +197,12 @@ func takeParkedCalls(sess *session.Session, id string) (calls, results []common.
 	return calls, results, first, nil
 }
 
-// appendResults adds the results of one assistant message to the history as a
-// single RoleTool message.
 func appendResults(sess *session.Session, results []common.Block) {
 	if len(results) > 0 {
 		sess.History = append(sess.History, common.Message{Role: common.RoleTool, Content: results})
 	}
 }
 
-// park ends a run at the call id, which stopped with err, and returns the
-// error of the run. The calls before it have their results; the call and the
-// later ones get none, so ResumeParked can carry on from it.
 func (a *Agent) park(sess *session.Session, results []common.Block, id string, err error) error {
 	appendResults(sess, results)
 	ev := session.Parked{ToolUseID: id}
@@ -268,26 +215,14 @@ func (a *Agent) park(sess *session.Session, results []common.Block, id string, e
 	return &ParkedError{ToolUseID: id, ChildID: ev.ChildID}
 }
 
-// markRunFailed appends and persists an assistant message saying the run
-// failed, so the last message is not left unanswered: the user sees it on
-// resume, the model sees it on the next turn, and roles still alternate.
-// Turn only fails before it appends an assistant message, so the history
-// ends with a user or tool message here.
 func (a *Agent) markRunFailed(sess *session.Session, err error) {
 	blocks := []common.Block{{Kind: common.BlockText, Text: runFailedPrefix + err.Error()}}
 	sess.History = append(sess.History, common.Message{Role: common.RoleAssistant, Content: blocks})
 	a.save(session.AssistantMessage{Content: blocks, StopReason: "error"})
 }
 
-// runFailedPrefix starts the assistant message added by markRunFailed.
 const runFailedPrefix = "[Run failed] "
 
-// markCancelled appends and persists an assistant message for a cancelled
-// run: the text streamed so far (partial, may be empty), then
-// cancelledMarker. It does nothing when the history is empty or already ends
-// with an assistant message. Without it, the next user message is joined to
-// the unanswered one (joinUserMessages), and the model answers the
-// cancelled request too, a re-send that ADR-010 rules out.
 func (a *Agent) markCancelled(sess *session.Session, partial string) {
 	if n := len(sess.History); n == 0 || sess.History[n-1].Role == common.RoleAssistant {
 		return
@@ -301,25 +236,17 @@ func (a *Agent) markCancelled(sess *session.Session, partial string) {
 	a.save(session.AssistantMessage{Content: blocks, StopReason: "cancelled"})
 }
 
-// runMark is where the user message of a run starts, so cutRun can remove
-// the run. AddUserMessage sets it; a subagent never has one.
 type runMark struct {
-	set bool
-	// blocked is set when a tool ran, a compaction ran, or a steer or a
-	// message typed in an approval prompt was delivered in the run: it is
-	// then never cut.
+	set     bool
 	blocked bool
-	cut     bool // the run was already removed
+	cut     bool
 	histLen int
-	// writer is the session file's writer and fileLen the file length, or
-	// -1 when it is not known.
 	writer  *session.Writer
 	fileLen int64
 	size    sizeMark
 	text    string
 }
 
-// markRun records the state before the user message text is added.
 func (a *Agent) markRun(sess *session.Session, text string) {
 	a.mark = runMark{
 		set:     true,
@@ -334,10 +261,6 @@ func (a *Agent) markRun(sess *session.Session, text string) {
 	}
 }
 
-// endCancelled ends a cancelled run. When the user cancelled it (ErrUserCancel)
-// and nothing happened outside the conversation yet, the run is removed
-// (cutRun, ADR-029). Otherwise it is recorded as cancelled (markCancelled,
-// ADR-027). It does nothing for a run that was already removed.
 func (a *Agent) endCancelled(ctx context.Context, sess *session.Session, partial string) {
 	if a.mark.cut {
 		return
@@ -349,8 +272,6 @@ func (a *Agent) endCancelled(ctx context.Context, sess *session.Session, partial
 	a.markCancelled(sess, partial)
 }
 
-// cutRun removes the current run from the history and the session file, from
-// its user message on, and tells the frontend with EventRewound.
 func (a *Agent) cutRun(sess *session.Session) {
 	a.mark.cut = true
 	sess.History = sess.History[:a.mark.histLen]
@@ -361,31 +282,18 @@ func (a *Agent) cutRun(sess *session.Session) {
 	a.emit(sess.ID, Event{Kind: EventRewound, RewoundText: a.mark.text})
 }
 
-// cancelledMarker ends the assistant message added by markCancelled.
 const cancelledMarker = "[Cancelled by the user]"
 
-// invalidToolInputMsg is the tool result for a call whose input was not valid JSON.
 const invalidToolInputMsg = "arguments were truncated or invalid JSON, retry"
 
-// wrongKeyMsg is the tool result for a call refused by tools.CheckKeys.
 const wrongKeyMsg = "not run: %v. Call the tool again with the exact keys of its schema, each one once."
 
-// cancelSkipMsg is the tool result for a call not started because the run was
-// cancelled.
 const cancelSkipMsg = "skipped: cancelled"
 
-// steerSkipMsg is the tool result for a call skipped because the user sent a
-// steer before it started. It tells the model the call never ran and may be
-// called again, so queued work (such as subagents) is re-planned, not lost.
 const steerSkipMsg = "not run: the user sent a new message before this call started. Read it, then call this tool again if it is still needed."
 
-// denySkipMsg is the tool result for a call skipped because the user denied
-// an earlier call of the same message and stopped the run (ADR-009).
 const denySkipMsg = "skipped: the user denied an earlier call in this message and stopped the run."
 
-// drainSteer does a non-blocking read of the steer channel. If a message is
-// available it returns the text. Returns "" when nothing was available.
-// Callers are responsible for appending the steer to session history.
 func (a *Agent) drainSteer() string {
 	select {
 	case steer := <-a.Frontend.SteerCh():
@@ -395,10 +303,6 @@ func (a *Agent) drainSteer() string {
 	}
 }
 
-// AddUserMessage adds in to the history of sess as a user message, with the
-// images it names attached, and saves it to the current session file. It
-// emits EventUserImages when images were attached. The message starts a run:
-// a user cancel before anything happens removes it again (endCancelled).
 func (a *Agent) AddUserMessage(sess *session.Session, in UserInput) {
 	a.markRun(sess, in.Text)
 	refs := a.addUserMessage(sess, in)
@@ -407,18 +311,10 @@ func (a *Agent) AddUserMessage(sess *session.Session, in UserInput) {
 	}
 }
 
-// addUserMessage attaches the images of in and adds the message, without
-// telling the frontend about the images. The images are in.Images, saved
-// without a second decode, followed by the image paths named in in.Text
-// (relative to the project folder), without duplicates. An image that cannot
-// be processed is shown as a notice and left out; the message is still added.
-// When the first word of the text is /<skill-name>, the skill text is added as
-// a block before the message. A notice says that it loaded, or why it did not.
 func (a *Agent) addUserMessage(sess *session.Session, in UserInput) []common.ImageRef {
 	var refs []common.ImageRef
 	dir := sess.ImageDir()
 	seen := map[string]bool{}
-	// attach makes src absolute and, unless it was seen, calls save with it.
 	attach := func(src string, save func(abs string) (common.ImageRef, error)) {
 		if abs, err := filepath.Abs(src); err == nil {
 			src = abs
@@ -437,7 +333,7 @@ func (a *Agent) addUserMessage(sess *session.Session, in UserInput) []common.Ima
 	for _, p := range in.Images {
 		attach(p.Source(), func(string) (common.ImageRef, error) { return p.Save(dir) })
 	}
-	home, _ := os.UserHomeDir() // "" when unknown
+	home, _ := os.UserHomeDir()
 	for _, p := range imgpkg.FindPaths(in.Text, sess.CWD(), home) {
 		attach(p, func(abs string) (common.ImageRef, error) { return imgpkg.Process(abs, dir) })
 	}
@@ -455,9 +351,6 @@ func (a *Agent) addUserMessage(sess *session.Session, in UserInput) []common.Ima
 	return refs
 }
 
-// userBlocks returns a text block holding text, then one image block per ref.
-// Empty text with images gets no text block, because the Anthropic API
-// rejects an empty text block.
 func userBlocks(text string, refs []common.ImageRef) []common.Block {
 	var blocks []common.Block
 	if text != "" || len(refs) == 0 {
@@ -469,20 +362,11 @@ func userBlocks(text string, refs []common.ImageRef) []common.Block {
 	return blocks
 }
 
-// appendUserMessage adds a user message holding blocks to the history of sess
-// and saves it to the current session file.
 func (a *Agent) appendUserMessage(sess *session.Session, blocks []common.Block) {
 	sess.History = append(sess.History, common.Message{Role: common.RoleUser, Content: blocks})
-	// The writer encodes later, on its own goroutine, so it gets its own
-	// copy of the blocks.
 	a.save(session.UserMessage{Content: slices.Clone(blocks)})
 }
 
-// joinUserMessages returns msgs with each run of user messages in a row
-// joined into one message, for a request: some local chat templates reject
-// two user messages in a row. The history can hold them when a run ends
-// before the model answers, for example a steer read just before a deny and
-// stop, or a cancel before the reply. msgs is not changed.
 func joinUserMessages(msgs []common.Message) []common.Message {
 	out := make([]common.Message, 0, len(msgs))
 	for _, m := range msgs {
@@ -495,9 +379,6 @@ func joinUserMessages(msgs []common.Message) []common.Message {
 	return out
 }
 
-// deliverSteer adds a message the user typed during the run to the history,
-// saves it, and tells the frontend, so the frontend shows the message (and
-// its images) at the point the model reads it.
 func (a *Agent) deliverSteer(sess *session.Session, text string) {
 	a.mark.blocked = true
 	refs := a.addUserMessage(sess, UserInput{Text: text})
@@ -508,15 +389,6 @@ func (a *Agent) deliverSteer(sess *session.Session, text string) {
 	})
 }
 
-// dispatchTool runs guard.Check, persists an Approval event, and either
-// executes the tool or synthesises a denial result.
-//
-// Two errors end the run; the result covers any other one. A *DeniedError is
-// for plain denials (not steer or deny-and-continue) and for a tool that
-// returns tools.ErrStopRun (a dismissed question): Run skips the remaining
-// calls of the message and returns it. A refused call emits EventToolRefused
-// and lets the run continue. tools.ErrParked means that the call, or a call of
-// its subagent, waits for the user: there is no result then.
 func (a *Agent) dispatchTool(
 	ctx context.Context,
 	sess *session.Session,
@@ -555,7 +427,7 @@ func (a *Agent) dispatchTool(
 			return errorResult(dec.DenyInfo), 0, nil
 		}
 		if dec.SteerMessage != "" {
-			a.mark.blocked = true // the user's message reaches the model
+			a.mark.blocked = true
 			return errorResult(dec.SteerMessage), 0, nil
 		}
 		return errorResult("Tool call denied by user."), 0, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
@@ -578,8 +450,6 @@ func (a *Agent) dispatchTool(
 	return res, elapsed, err
 }
 
-// executeCall runs execute for the allowed call block, tells the frontend that
-// it started, and times it. The error is the one of execute.
 func (a *Agent) executeCall(sess *session.Session, block common.Block, execute func() (tools.Result, error)) (tools.Result, time.Duration, error) {
 	a.emit(sess.ID, Event{
 		Kind:       EventToolStarted,
@@ -597,14 +467,10 @@ func (a *Agent) executeCall(sess *session.Session, block common.Block, execute f
 	return res, elapsed, err
 }
 
-// errorResult returns an error result holding content.
 func errorResult(content string) tools.Result {
 	return tools.Result{Content: content, IsError: true}
 }
 
-// safeExecute calls execute, which runs a call of the tool name, and recovers
-// from any panic, returning an IsError result rather than crashing the agent
-// loop.
 func safeExecute(name string, execute func() (tools.Result, error)) (result tools.Result, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -623,8 +489,6 @@ func safeExecute(name string, execute func() (tools.Result, error)) (result tool
 	return execute()
 }
 
-// recordToolResult persists a tool result with its images, emits it to the
-// frontend, and returns the block to append to the RoleTool message.
 func (a *Agent) recordToolResult(sess *session.Session, toolUseID string, res tools.Result, elapsed time.Duration) common.Block {
 	a.save(session.ToolResult{
 		ToolUseID: toolUseID,
@@ -654,8 +518,6 @@ func (a *Agent) recordToolResult(sess *session.Session, toolUseID string, res to
 	}
 }
 
-// shellDir returns the session's shell folder for the session log, or ""
-// when it is the project folder.
 func shellDir(sess *session.Session) string {
 	if d := sess.Dir(); d != sess.CWD() {
 		return d

@@ -11,7 +11,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// writeEvents writes the given events to a new JSONL file and returns its path.
 func writeEvents(t *testing.T, events ...any) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "s.jsonl")
@@ -28,7 +27,6 @@ func writeEvents(t *testing.T, events ...any) string {
 	return path
 }
 
-// loadEvents writes the events to a session file and loads it back.
 func loadEvents(t *testing.T, events ...any) *Session {
 	t.Helper()
 	sess, err := Load(writeEvents(t, events...))
@@ -38,7 +36,6 @@ func loadEvents(t *testing.T, events ...any) *Session {
 	return sess
 }
 
-// writeLines writes raw JSONL text to a new file and returns its path.
 func writeLines(t *testing.T, lines string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "s.jsonl")
@@ -72,7 +69,6 @@ func toolResult(id, result string, isError bool) common.Block {
 	return common.Block{Kind: common.BlockToolResult, ToolUseID: id, ResultText: result, IsError: isError}
 }
 
-// skipped is the result Load adds for a tool_use that has none.
 func skipped(id string) common.Block { return toolResult(id, "skipped: no result recorded", true) }
 
 func toolMsg(blocks ...common.Block) common.Message {
@@ -108,8 +104,8 @@ func TestLoad(t *testing.T) {
 			Usage:      &common.Usage{InputTokens: 10, OutputTokens: 5},
 		},
 		ToolResult{ToolUseID: "tu1", Content: "file1.go\nfile2.go"},
-		Approval{ToolUseID: "tu1", Outcome: "allow"}, // not part of the history
-		SessionEnd{Reason: "done"},                   // not part of the history
+		Approval{ToolUseID: "tu1", Outcome: "allow"},
+		SessionEnd{Reason: "done"},
 	)
 
 	if sess.ID != "sess-load" || sess.ParentID != "parent-1" || sess.CWD() != "/tmp/proj" ||
@@ -241,11 +237,6 @@ func TestLoad_ToolResults(t *testing.T) {
 	}
 }
 
-// Repair only needs to look at the message right after each assistant turn:
-// the agent writes an assistant turn, then only non-history events (approval,
-// subagent) before its results, and any steer user_message after them.
-// Non-history events create no messages, so the results stay next to their
-// tool_use. repairToolResults refers to this test by name.
 func TestLoad_NonHistoryEventsBetweenToolUseAndResults(t *testing.T) {
 	sess := loadEvents(t,
 		start("s"),
@@ -292,7 +283,6 @@ func TestLoad_SubagentNumbering(t *testing.T) {
 	}
 }
 
-// Thinking, redacted thinking and the stop reason survive a save and load.
 func TestLoad_AssistantBlocksRoundTrip(t *testing.T) {
 	blocks := []common.Block{
 		{Kind: common.BlockThinking, Text: "a", Signature: "sig-1"},
@@ -337,8 +327,6 @@ func TestLoad_ChildSystemPromptAndResumes(t *testing.T) {
 	}
 }
 
-// Load restores the shell folder from the last tool result, so a resumed
-// session runs in the folder its history shows.
 func TestLoad_RestoresShellDir(t *testing.T) {
 	cases := []struct {
 		name string
@@ -405,8 +393,6 @@ func TestLoad_EndedAt(t *testing.T) {
 	}
 }
 
-// Messages before the last compaction are not decoded in full, but their
-// usage is still read and their shell folder is still restored.
 func TestLoad_BeforeCompactionKeepsUsageAndDir(t *testing.T) {
 	sess := loadEvents(t,
 		start("s"),
@@ -432,7 +418,6 @@ func TestLoad_BeforeCompactionKeepsUsageAndDir(t *testing.T) {
 	}
 }
 
-// lastCompactionLine finds compaction lines as the encoder writes them.
 func TestLastCompactionLine(t *testing.T) {
 	var buf strings.Builder
 	for _, ev := range []any{
@@ -447,7 +432,7 @@ func TestLastCompactionLine(t *testing.T) {
 			t.Fatal(err)
 		}
 		buf.Write(raw)
-		buf.WriteString("\n\n") // blank lines are not counted
+		buf.WriteString("\n\n")
 	}
 	got, err := lastCompactionLine(strings.NewReader(buf.String()))
 	if err != nil {
@@ -472,7 +457,7 @@ func TestLoad_CutShortLastCompaction(t *testing.T) {
 		return string(raw) + "\n"
 	}
 	cut := line(Compaction{Summary: "cut summary"})
-	cut = cut[:len(cut)/2] // a compaction line cut short, as by a full disk
+	cut = cut[:len(cut)/2]
 
 	t.Run("earlier valid compaction is used", func(t *testing.T) {
 		path := writeLines(t, line(start("s"))+line(userEv("old"))+line(Compaction{Summary: "first"})+
@@ -565,8 +550,6 @@ func TestMissingImages(t *testing.T) {
 	}
 }
 
-// parkedEvents is a session with three calls in one message, the first
-// answered, and a park on the second.
 func parkedEvents(after ...any) []any {
 	evs := []any{
 		start("s"),
@@ -578,10 +561,7 @@ func parkedEvents(after ...any) []any {
 	return append(evs, after...)
 }
 
-// A parked call and the calls after it stay open, until an event shows that
-// the run went on.
 func TestLoad_Parked(t *testing.T) {
-	// history is the user message, the calls ids and results, if any.
 	history := func(ids []string, results ...common.Block) []common.Message {
 		msgs := []common.Message{userMsg("hi"), callsMsg(ids...)}
 		if len(results) > 0 {
@@ -595,7 +575,7 @@ func TestLoad_Parked(t *testing.T) {
 		name   string
 		events []any
 		want   *Parked
-		hist   []common.Message // nil: not checked
+		hist   []common.Message
 	}{
 		{"keeps calls open", parkedEvents(SessionEnd{Reason: "parked"}), parkedT2, history(three, one)},
 		{"first call, no tool message",
@@ -603,8 +583,6 @@ func TestLoad_Parked(t *testing.T) {
 			&Parked{ToolUseID: "t1"}, history([]string{"t1", "t2"})},
 		{"cleared by a result", parkedEvents(ToolResult{ToolUseID: "t2", Content: "two"}),
 			nil, history(three, one, toolResult("t2", "two", false), skipped("t3"))},
-		// The call may have run before the process died, so it must not be
-		// offered again.
 		{"cleared by an approval", parkedEvents(Approval{ToolUseID: "t2", Outcome: "allow"}),
 			nil, history(three, one, skipped("t2"), skipped("t3"))},
 		{"cleared by a user message", parkedEvents(userEv("next")), nil, nil},
@@ -639,8 +617,6 @@ func TestLoad_Parked(t *testing.T) {
 	}
 }
 
-// TestLoad_KeepsInvalidInput checks that a tool call whose input was not valid
-// JSON is still marked after a load: a resumed parked run must not run it.
 func TestLoad_KeepsInvalidInput(t *testing.T) {
 	sess := loadEvents(t, start("s"), userEv("go"), AssistantMessage{Content: []common.Block{
 		{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "read", InputJSON: `{"path":"a"}`},

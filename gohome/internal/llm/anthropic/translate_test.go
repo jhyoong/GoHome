@@ -12,18 +12,14 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// ev builds an SSE frame.
 func ev(event, data string) common.SSEFrame {
 	return common.SSEFrame{Event: event, Data: data}
 }
 
-// translate runs frames through translateEvents and returns all the events.
 func translate(frames ...common.SSEFrame) []common.StreamEvent {
 	return slices.Collect(translateEvents(slices.Values(frames)))
 }
 
-// turnDone returns the EventTurnDone in events. It fails the test on any
-// EventError or if there is no EventTurnDone.
 func turnDone(t *testing.T, events []common.StreamEvent) common.StreamEvent {
 	t.Helper()
 	var done *common.StreamEvent
@@ -41,8 +37,6 @@ func turnDone(t *testing.T, events []common.StreamEvent) common.StreamEvent {
 	return *done
 }
 
-// chanFrames yields frames from ch until ctx ends, like a body read that
-// blocks until the request is cancelled.
 func chanFrames(ctx context.Context, ch <-chan common.SSEFrame) iter.Seq[common.SSEFrame] {
 	return func(yield func(common.SSEFrame) bool) {
 		for {
@@ -58,9 +52,6 @@ func chanFrames(ctx context.Context, ch <-chan common.SSEFrame) iter.Seq[common.
 	}
 }
 
-// collectOpen collects the events of a translator whose frames stay open
-// after the reply, like a body a proxy keeps open. It fails the test when
-// the events do not end within 2 seconds.
 func collectOpen(t *testing.T, seq iter.Seq[common.StreamEvent]) []common.StreamEvent {
 	t.Helper()
 	done := make(chan []common.StreamEvent, 1)
@@ -84,7 +75,6 @@ func TestTranslateEvents_TextDeltas(t *testing.T) {
 		ev("message_stop", `{"type":"message_stop"}`),
 	)
 
-	// expect 3 EventTextDelta then 1 EventTurnDone
 	if len(events) != 4 {
 		t.Fatalf("expected 4 events, got %d: %v", len(events), events)
 	}
@@ -113,7 +103,6 @@ func TestTranslateEvents_ToolUseAccumulation(t *testing.T) {
 		ev("message_stop", `{"type":"message_stop"}`),
 	)
 
-	// expect zero EventTextDelta, one EventToolCallDone, one EventTurnDone
 	var textDeltas, toolDones, turnDones int
 	for _, e := range events {
 		switch e.Kind {
@@ -147,9 +136,6 @@ func TestTranslateEvents_ToolUseAccumulation(t *testing.T) {
 	}
 }
 
-// TestTranslateEvents_ReturnsAtMessageStop verifies that the events end
-// at message_stop, even when the body stays open (for example behind a
-// proxy that keeps the response open).
 func TestTranslateEvents_ReturnsAtMessageStop(t *testing.T) {
 	framesCh := make(chan common.SSEFrame, 8)
 	framesCh <- ev("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"A"}}`)
@@ -163,15 +149,12 @@ func TestTranslateEvents_ReturnsAtMessageStop(t *testing.T) {
 	}
 }
 
-// TestTranslateEvents_UnknownEventIgnored verifies that an unknown event type
-// (e.g. "ping") produces no StreamEvent.
 func TestTranslateEvents_UnknownEventIgnored(t *testing.T) {
 	events := translate(
 		ev("ping", `{}`),
 		ev("message_stop", `{"type":"message_stop"}`),
 	)
 
-	// Only EventTurnDone should be emitted; ping must be ignored.
 	if len(events) != 1 {
 		t.Fatalf("expected 1 event (EventTurnDone), got %d: %v", len(events), events)
 	}
@@ -230,9 +213,6 @@ func TestTranslateEvents_ThinkingBlock(t *testing.T) {
 	}
 }
 
-// TestTranslateEvents_MessageStopWithoutMessageDelta verifies that a message_stop
-// with no preceding message_delta still emits exactly one EventTurnDone with a
-// non-nil Usage (zero-valued tokens are acceptable).
 func TestTranslateEvents_MessageStopWithoutMessageDelta(t *testing.T) {
 	events := translate(
 		ev("message_stop", `{"type":"message_stop"}`),
@@ -250,8 +230,6 @@ func TestTranslateEvents_MessageStopWithoutMessageDelta(t *testing.T) {
 	}
 }
 
-// TestTranslateEvents_EOFWithoutMessageStop verifies that a stream that ends
-// before message_stop emits an EventError instead of ending silently.
 func TestTranslateEvents_EOFWithoutMessageStop(t *testing.T) {
 	events := translate(
 		ev("message_start", `{"type":"message_start","message":{"usage":{"input_tokens":10}}}`),
@@ -327,7 +305,7 @@ func TestTranslateEvents_OtherErrorNotOverloaded(t *testing.T) {
 func TestTranslateEvents_Usage(t *testing.T) {
 	tests := []struct {
 		name         string
-		start, delta string // usage objects in message_start and message_delta
+		start, delta string
 		want         common.Usage
 	}{
 		{
@@ -337,14 +315,12 @@ func TestTranslateEvents_Usage(t *testing.T) {
 			want:  common.Usage{InputTokens: 10, OutputTokens: 15, CacheReadTokens: 2, CacheWriteTokens: 3},
 		},
 		{
-			// Local endpoints send zero input in message_start and the counts in message_delta.
 			name:  "counts in message_delta",
 			start: `{"input_tokens":0,"output_tokens":1}`,
 			delta: `{"input_tokens":100,"cache_creation_input_tokens":30,"cache_read_input_tokens":20,"output_tokens":15}`,
 			want:  common.Usage{InputTokens: 100, OutputTokens: 15, CacheReadTokens: 20, CacheWriteTokens: 30},
 		},
 		{
-			// The real API may repeat cumulative counts in message_delta; they must not be added.
 			name:  "repeated in message_delta not doubled",
 			start: `{"input_tokens":10,"output_tokens":1,"cache_read_input_tokens":2,"cache_creation_input_tokens":3}`,
 			delta: `{"input_tokens":10,"cache_read_input_tokens":2,"cache_creation_input_tokens":3,"output_tokens":15}`,

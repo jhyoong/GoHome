@@ -12,7 +12,7 @@ func TestCheckModel(t *testing.T) {
 		name    string
 		s       Settings
 		model   string
-		wantErr string // empty means no error
+		wantErr string
 	}{
 		{"first run", Settings{}, "", ""},
 		{"no default", one, "", "no model configured"},
@@ -46,10 +46,10 @@ const twoModelsNoDefault = `{"modelConfig": {"a": {"wire": "openai", "baseURL": 
 func TestDiagnoseStartup(t *testing.T) {
 	cases := []struct {
 		name            string
-		global, project string // raw JSON; empty means no file
+		global, project string
 		flag            string
 		wantErr         bool
-		wantBroken      bool // the global file is the fault
+		wantBroken      bool
 		wantDefault     string
 	}{
 		{"ok", `{` + goodModel + `}`, ``, "", false, false, "a"},
@@ -57,8 +57,6 @@ func TestDiagnoseStartup(t *testing.T) {
 		{"global bad thinking",
 			`{"modelConfig": {"a": {"wire": "anthropic", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000, "thinking": "x"}}, "defaultModel": "a"}`,
 			``, "", true, true, ""},
-		// The project names a global model for the classifier. That is
-		// fine when merged, so the project file is not at fault.
 		{"project autoMode model from the global file",
 			`{"modelConfig": {"a": {"wire": "anthropic", "baseURL": "http://x", "modelName": "m", "contextWindow": 8000, "thinking": "x"}}, "defaultModel": "a"}`,
 			`{"autoMode": {"model": "a"}}`, "", true, true, ""},
@@ -70,8 +68,6 @@ func TestDiagnoseStartup(t *testing.T) {
 		{"missing global file is a first run", ``, ``, "", false, false, ""},
 		{"no default and a flag typo is not the global file", twoModelsNoDefault, ``, "typo", true, false, ""},
 		{"no default and a project typo is not the global file", twoModelsNoDefault, `{"defaultModel": "typo"}`, "", true, false, ""},
-		// The global entry relies on the project for contextWindow, and the
-		// project also sets a bad thinking value.
 		{"project model fault is not the global file",
 			`{"modelConfig": {"a": {"wire": "anthropic", "baseURL": "http://x", "modelName": "m"}}, "defaultModel": "a"}`,
 			`{"modelConfig": {"a": {"contextWindow": 8000, "thinking": "x"}}}`, "", true, false, ""},

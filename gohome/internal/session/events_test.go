@@ -11,8 +11,6 @@ import (
 
 var tsField = regexp.MustCompile(`"ts":"([^"]*)"`)
 
-// encodeFixedTS encodes ev and replaces the timestamp with "TS", after
-// checking that it is RFC3339. That leaves the whole line to compare.
 func encodeFixedTS(t *testing.T, ev any) string {
 	t.Helper()
 	b, err := EncodeEvent(ev)
@@ -91,8 +89,6 @@ func TestEncodeUnknownType(t *testing.T) {
 	}
 }
 
-// TestEncodeEvent_UserImageHasNoBytes checks that a saved user message with
-// an image holds the copy's path, never the image bytes.
 func TestEncodeEvent_UserImageHasNoBytes(t *testing.T) {
 	ref := common.ImageRef{Path: "/s/x-images/0123456789abcdef.png", MediaType: "image/png", Width: 10, Height: 10, Source: "a.png"}
 	data, err := EncodeEvent(UserMessage{Content: []common.Block{

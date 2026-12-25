@@ -19,7 +19,6 @@ func TestInputTextareaSubmit(t *testing.T) {
 		_ = tm.Quit()
 	})
 
-	// Read the submitted text from the input channel in a goroutine.
 	received := make(chan string, 1)
 	go func() {
 		select {
@@ -30,7 +29,6 @@ func TestInputTextareaSubmit(t *testing.T) {
 		}
 	}()
 
-	// Type "world" then Enter.
 	tm.Type("world")
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
@@ -50,8 +48,6 @@ func TestAgentEventThinkingDelta(t *testing.T) {
 }
 
 func TestFileSearchResultMsgShowsPopup(t *testing.T) {
-	// Type @mod to activate file search mode, then send results directly
-	// so the test does not depend on platform-specific find/fd commands.
 	m := typeKeys(newSized(), "@mod")
 	m = apply(m, tui.FileSearchResultMsg{
 		Query:   "mod",
@@ -69,14 +65,12 @@ func TestPendingQueue_EnterWhileStreaming(t *testing.T) {
 		_ = tm.Quit()
 	})
 
-	// Start a streaming session by sending a token delta (sets InFlight).
 	tm.Send(tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind:      agent.EventTokenDelta,
 		SessionID: "main",
 		TextDelta: "working on it...",
 	}})
 
-	// First message fills the steer channel (buffer 1).
 	tm.Type("steer msg")
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
@@ -84,11 +78,9 @@ func TestPendingQueue_EnterWhileStreaming(t *testing.T) {
 		return bytes.Contains(out, []byte("Message pending: the model reads it after the current step"))
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
-	// Second message: steer channel is full, so falls back to pending queue.
 	tm.Type("fix the tests")
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	// The message should appear in the pending queue.
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
 		return bytes.Contains(out, []byte("Queued:")) && bytes.Contains(out, []byte("fix the tests"))
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
@@ -102,7 +94,6 @@ func TestPendingQueue_DequeueOnRunDone(t *testing.T) {
 		_ = tm.Quit()
 	})
 
-	// Read input channel in background.
 	received := make(chan string, 2)
 	go func() {
 		for in := range fe.InputCh() {
@@ -110,14 +101,12 @@ func TestPendingQueue_DequeueOnRunDone(t *testing.T) {
 		}
 	}()
 
-	// Start streaming.
 	tm.Send(tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind:      agent.EventTokenDelta,
 		SessionID: "main",
 		TextDelta: "response",
 	}})
 
-	// First message fills the steer channel (buffer 1).
 	tm.Type("steer msg")
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
@@ -125,17 +114,14 @@ func TestPendingQueue_DequeueOnRunDone(t *testing.T) {
 		return bytes.Contains(out, []byte("Message pending: the model reads it after the current step"))
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 
-	// Second message: steer channel full, goes to pending queue.
 	tm.Type("queued msg")
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	// End the run -- should auto-dequeue pending messages.
 	tm.Send(tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind:      agent.EventRunDone,
 		SessionID: "main",
 	}})
 
-	// The dequeued message should arrive on the input channel.
 	select {
 	case got := <-received:
 		if got != "queued msg" {
@@ -146,8 +132,6 @@ func TestPendingQueue_DequeueOnRunDone(t *testing.T) {
 	}
 }
 
-// TestSpinnerStartsOnSend verifies the spinner shows "Sending" immediately
-// after submitting a message, before any streaming events arrive.
 func TestSpinnerStartsOnSend(t *testing.T) {
 	fe := tui.NewFrontend()
 	m := tui.New(fe, "")
@@ -156,17 +140,14 @@ func TestSpinnerStartsOnSend(t *testing.T) {
 		_ = tm.Quit()
 	})
 
-	// Drain the input channel so sendInputCmd does not block.
 	go func() {
 		for range fe.InputCh() {
 		}
 	}()
 
-	// Type a message and press Enter.
 	tm.Type("hello")
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	// The spinner should appear with "Sending" before any streaming events.
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
 		return bytes.Contains(out, []byte("Sending ·"))
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
@@ -174,7 +155,6 @@ func TestSpinnerStartsOnSend(t *testing.T) {
 
 func TestViewportScrollback(t *testing.T) {
 	m := newSized()
-	// PgUp and PgDown between the events check that scroll keys do not crash.
 	for _, text := range []string{"alpha", "beta", "gamma", "delta", "epsilon"} {
 		m = sendEv(m, "main", agent.Event{Kind: agent.EventTokenDelta, TextDelta: text + "\n"})
 	}

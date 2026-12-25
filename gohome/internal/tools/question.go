@@ -9,20 +9,16 @@ import (
 	"strings"
 )
 
-// Limits of one question call. Six options plus the row for the user's own
-// answer fit the number keys.
 const (
 	maxQuestions       = 4
 	maxQuestionOptions = 6
 )
 
-// QuestionOption is one choice of a question.
 type QuestionOption struct {
 	Label       string `json:"label"`
 	Description string `json:"description"`
 }
 
-// Question is one question for the user. Without options it is text only.
 type Question struct {
 	Label    string           `json:"label"`
 	Question string           `json:"question"`
@@ -30,39 +26,25 @@ type Question struct {
 	Multiple bool             `json:"multiple"`
 }
 
-// Answer is the user's answer to one question: labels of the chosen options,
-// and the text the user typed. Both empty means no answer.
 type Answer struct {
 	Selected []string `json:"selected"`
 	Text     string   `json:"text"`
 }
 
-// QuestionRequest is one question call shown to the user.
 type QuestionRequest struct {
 	SessionID string
 	ToolUseID string
 	Questions []Question
 }
 
-// Asker asks the user the questions of req and blocks until they are
-// answered. It returns one answer per question, ErrStopRun when the user
-// dismissed them, or ErrParked when nobody can answer now. No answers and no
-// error leave the questions to the model.
 type Asker interface {
 	AskUser(ctx context.Context, req QuestionRequest) ([]Answer, error)
 }
 
-// ErrStopRun is returned by a tool when the user chose to stop the run. The
-// agent ends the run as after "Deny and stop" (ADR-009).
 var ErrStopRun = errors.New("the user stopped the run")
 
-// ErrParked is returned by a tool or an approval request when the call has to
-// wait for the user and nobody can answer now. The agent then ends the run at
-// this call, and a later gohome process asks again and carries on from it.
 var ErrParked = errors.New("parked: the tool call waits for the user")
 
-// QuestionTool asks the user questions and returns the answers. It is
-// registered only when there is a user to ask.
 type QuestionTool struct {
 	Asker Asker
 }
@@ -116,9 +98,6 @@ var questionSchema = json.RawMessage(`{
 
 func (QuestionTool) InputSchema() json.RawMessage { return questionSchema }
 
-// Execute asks the user and returns one line per question. When the user
-// stops the run, it returns the result together with ErrStopRun. A question that
-// has to wait for the user returns ErrParked and no result.
 func (t QuestionTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {
 	qs, err := ParseQuestions(in)
 	if err != nil {
@@ -152,8 +131,6 @@ func (t QuestionTool) Execute(ctx context.Context, in json.RawMessage) (Result, 
 	return Result{Content: strings.Join(lines, "\n")}, nil
 }
 
-// FormatAnswer returns the chosen options, then the typed text, separated by
-// commas. It returns "" when there is no answer.
 func FormatAnswer(a Answer) string {
 	parts := a.Selected
 	if text := strings.TrimSpace(a.Text); text != "" {
@@ -162,8 +139,6 @@ func FormatAnswer(a Answer) string {
 	return strings.Join(parts, ", ")
 }
 
-// QuestionSummary describes a question call in a few words: the question, or
-// the labels when there are several.
 func QuestionSummary(in json.RawMessage) string {
 	qs, err := ParseQuestions(in)
 	if err != nil {
@@ -179,9 +154,6 @@ func QuestionSummary(in json.RawMessage) string {
 	return strings.Join(labels, ", ")
 }
 
-// ParseQuestions reads and checks the input of a question call. Errors name
-// the field, so the model can correct the call. Labels and descriptions are
-// put on one line.
 func ParseQuestions(in json.RawMessage) ([]Question, error) {
 	var input struct {
 		Questions []json.RawMessage `json:"questions"`
@@ -246,7 +218,6 @@ func parseQuestion(path string, raw json.RawMessage) (Question, error) {
 	return q, nil
 }
 
-// checkLabel refuses a blank label and one already in seen, and adds it.
 func checkLabel(path, label string, seen map[string]bool) error {
 	if label == "" {
 		return fmt.Errorf("%s.label must not be blank", path)
@@ -258,11 +229,8 @@ func checkLabel(path, label string, seen map[string]bool) error {
 	return nil
 }
 
-// oneLine replaces each run of white space with one space.
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-// decodeAt decodes raw into v. An error about a wrong type names the field
-// below path and the type it must have.
 func decodeAt(path string, raw json.RawMessage, v any) error {
 	err := json.Unmarshal(raw, v)
 	var te *json.UnmarshalTypeError

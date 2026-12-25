@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// An inactive spinner, before Start or after Stop, renders nothing.
 func TestSpinnerRenderInactive(t *testing.T) {
 	s := NewSpinner()
 	if lines := s.Render(80); len(lines) != 0 {

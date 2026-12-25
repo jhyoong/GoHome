@@ -32,8 +32,6 @@ func openTestWriter(t *testing.T) *session.Writer {
 	return sessiontest.OpenWriter(t, t.TempDir()+"/test.jsonl")
 }
 
-// swapFixture is a state on session s1, saved to oldPath, and a new session
-// s2 with its file path.
 type swapFixture struct {
 	st      *SessionState
 	oldPath string
@@ -50,7 +48,6 @@ func newSwapFixture(t *testing.T) swapFixture {
 	return swapFixture{st: st, oldPath: oldPath, target: target}
 }
 
-// readFile returns the text of the file at path.
 func readFile(t *testing.T, path string) string {
 	t.Helper()
 	data, err := os.ReadFile(path)
@@ -60,8 +57,6 @@ func readFile(t *testing.T, path string) string {
 	return string(data)
 }
 
-// checkSwapped checks that f.st uses session s2 and its file, and that the
-// old file ended with a switch.
 func (f swapFixture) checkSwapped(t *testing.T) {
 	t.Helper()
 	if got := f.st.Session().ID; got != "s2" {
@@ -131,15 +126,13 @@ func TestDrainPendingNoop(t *testing.T) {
 	}
 }
 
-// A failed open must leave the old writer in use, so the current session
-// keeps being saved.
 func TestSwapError(t *testing.T) {
 	f := newSwapFixture(t)
 	blocker := filepath.Join(t.TempDir(), "blocker")
 	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	f.target.Path = filepath.Join(blocker, "s2.jsonl") // parent is a file
+	f.target.Path = filepath.Join(blocker, "s2.jsonl")
 
 	if err := f.st.Swap("new s2", f.target); err == nil {
 		t.Fatal("Swap: want an error for a bad path")
@@ -175,15 +168,13 @@ func TestSetModelSettingsUpdatesSession(t *testing.T) {
 	}
 }
 
-// A resumed session run with a different model records the change, so
-// loading the file again gives the current model.
 func TestSetModelSettingsRecordsModelChange(t *testing.T) {
 	path := t.TempDir() + "/s.jsonl"
 	w := sessiontest.OpenWriter(t, path)
 	w.Emit(session.SessionStart{ID: "s1", CWD: "/tmp", Model: "old", ModelConfig: "old-cfg", StartedAt: time.Now()})
 	st := NewSessionState(session.NewSession("s1", "/tmp", "old", "old-cfg"), w, nil)
 
-	st.SetModelSettings(ModelSettings{Name: "old", ConfigName: "old-cfg"}) // unchanged
+	st.SetModelSettings(ModelSettings{Name: "old", ConfigName: "old-cfg"})
 	st.SetModelSettings(ModelSettings{Name: "new", ConfigName: "new-cfg"})
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
@@ -226,8 +217,6 @@ func TestSetModelSettingsGuarded(t *testing.T) {
 	wg.Wait()
 }
 
-// TestClientAndModelPaired checks that a reader never sees the client of one
-// model with the model name of another while a /model switch runs.
 func TestClientAndModelPaired(t *testing.T) {
 	sess := session.NewSession("s1", t.TempDir(), "a", "ep")
 	st := NewSessionState(sess, nil, &fakeStateClient{name: "a"})
@@ -259,9 +248,6 @@ func TestClientAndModelPaired(t *testing.T) {
 	}
 }
 
-// TestSwapReplacesOlderPending checks the sequence of review R2 (follow-up
-// 71): a swap applied at once replaces a swap queued before it, so the older
-// one is not applied on top of it later.
 func TestSwapReplacesOlderPending(t *testing.T) {
 	f := newSwapFixture(t)
 	dir := filepath.Dir(f.target.Path)
@@ -288,10 +274,6 @@ func TestSwapReplacesOlderPending(t *testing.T) {
 	f.checkSwapped(t)
 }
 
-// TestIdleBeforeRunDone checks that Run and CompactNow mark the agent idle
-// before they send EventRunDone (follow-up 71). The TUI allows /new and
-// /resume only after EventRunDone, so a swap made then must apply at once,
-// not be queued behind the run.
 func TestIdleBeforeRunDone(t *testing.T) {
 	for _, name := range []string{"Run", "CompactNow"} {
 		t.Run(name, func(t *testing.T) {
@@ -329,7 +311,6 @@ func TestIdleBeforeRunDone(t *testing.T) {
 	}
 }
 
-// newLockedSwapFixture is newSwapFixture with both sessions locked.
 func newLockedSwapFixture(t *testing.T) swapFixture {
 	t.Helper()
 	f := newSwapFixture(t)
@@ -338,8 +319,6 @@ func newLockedSwapFixture(t *testing.T) swapFixture {
 	return f
 }
 
-// A queued swap keeps both locks until it is applied, because the old file is
-// still written. After it the old lock is free and the new one is in use.
 func TestSwapMovesLock(t *testing.T) {
 	f := newLockedSwapFixture(t)
 	f.st.MarkBusy()
@@ -361,7 +340,6 @@ func TestSwapMovesLock(t *testing.T) {
 	f.checkSwapped(t)
 }
 
-// A failed swap frees the target's lock and keeps the one in use.
 func TestSwapErrorReleasesTargetLock(t *testing.T) {
 	f := newLockedSwapFixture(t)
 	old, targetPath := f.st.SessionLock(), f.target.Path
@@ -369,7 +347,7 @@ func TestSwapErrorReleasesTargetLock(t *testing.T) {
 	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	f.target.Path = filepath.Join(blocker, "s2.jsonl") // parent is a file
+	f.target.Path = filepath.Join(blocker, "s2.jsonl")
 
 	if err := f.st.Swap("new s2", f.target); err == nil {
 		t.Fatal("Swap: want an error for a bad path")
@@ -381,8 +359,6 @@ func TestSwapErrorReleasesTargetLock(t *testing.T) {
 	}
 }
 
-// A queued swap that a newer one replaces frees its target's lock, whether
-// the newer one is queued too or applied at once.
 func TestSwapReleasesDroppedLock(t *testing.T) {
 	for _, busy := range []bool{true, false} {
 		f := newLockedSwapFixture(t)

@@ -25,9 +25,6 @@ func TestFlowchartScreens(t *testing.T) {
 	}
 }
 
-// TestFlowchartResumeTimesStable checks the /resume screen shows the same
-// relative times whatever day it runs, so the generated page does not go
-// stale by itself.
 func TestFlowchartResumeTimesStable(t *testing.T) {
 	nodes, _ := fcAll()
 	for _, n := range nodes {

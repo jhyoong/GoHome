@@ -8,16 +8,12 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// --- JSON shapes for SSE data payloads ---
-
 type msgStartData struct {
 	Message struct {
 		Usage usageData `json:"usage"`
 	} `json:"message"`
 }
 
-// usageData is the usage object in message_start and message_delta. The
-// message_start parser does not read OutputTokens.
 type usageData struct {
 	InputTokens              int `json:"input_tokens"`
 	OutputTokens             int `json:"output_tokens"`
@@ -36,10 +32,8 @@ type contentBlockStartData struct {
 	Index        int `json:"index"`
 	ContentBlock struct {
 		Type string `json:"type"`
-		// for tool_use
 		ID   string `json:"id"`
 		Name string `json:"name"`
-		// for redacted_thinking
 		Data string `json:"data"`
 	} `json:"content_block"`
 }
@@ -48,28 +42,23 @@ type contentBlockDeltaData struct {
 	Index int `json:"index"`
 	Delta struct {
 		Type        string `json:"type"`
-		Text        string `json:"text"`         // for text_delta
-		PartialJSON string `json:"partial_json"` // for input_json_delta
-		Thinking    string `json:"thinking"`     // for thinking_delta
-		Signature   string `json:"signature"`    // for signature_delta
+		Text        string `json:"text"`
+		PartialJSON string `json:"partial_json"`
+		Thinking    string `json:"thinking"`
+		Signature   string `json:"signature"`
 	} `json:"delta"`
 }
 
-// blockStopData is the content_block_stop payload.
 type blockStopData struct {
 	Index int `json:"index"`
 }
 
-// toolBlock accumulates state for an open tool_use content block.
 type toolBlock struct {
 	id       string
 	name     string
 	inputBuf []byte
 }
 
-// translateEvents returns the common.StreamEvent values of SSE frames. A
-// frame is read only when the next event is asked for, and reading stops at
-// message_stop or when the caller stops ranging.
 func translateEvents(frames iter.Seq[common.SSEFrame]) iter.Seq[common.StreamEvent] {
 	return func(yield func(common.StreamEvent) bool) {
 		t := &translator{
@@ -83,34 +72,20 @@ func translateEvents(frames iter.Seq[common.SSEFrame]) iter.Seq[common.StreamEve
 				return
 			}
 		}
-		// EOF before message_stop means the stream was cut off. After a
-		// cancel, the caller does not pass this on.
 		t.fail(common.ErrStreamEndedEarly)
 	}
 }
 
-// translator is the state of one translateEvents run: a state machine
-// tracking open content blocks by index. Each frame method reports whether
-// to read the next frame; it returns false after the last event, after an
-// error, and when yield returns false.
 type translator struct {
-	yield func(common.StreamEvent) bool
-	// blockTypes tracks the content block type at each index ("text",
-	// "tool_use", "thinking", "redacted_thinking").
+	yield      func(common.StreamEvent) bool
 	blockTypes map[int]string
-	// toolBlocks accumulates tool_use state per block index.
 	toolBlocks map[int]*toolBlock
-	// sigBufs accumulates signature deltas per thinking block index.
 	sigBufs    map[int][]byte
 	usage      common.Usage
 	stopReason string
 }
 
-// frame handles one SSE frame. Unknown event types (e.g. "ping") are
-// ignored.
 func (t *translator) frame(f common.SSEFrame) bool {
-	// A read error keeps its type, so callers can match causes such as
-	// common.ErrStreamIdle.
 	if f.Err != nil {
 		return t.fail(f.Err)
 	}
@@ -133,8 +108,6 @@ func (t *translator) frame(f common.SSEFrame) bool {
 	return true
 }
 
-// decode parses data into a T and passes it to handle. A parse error ends
-// the stream with an EventError.
 func decode[T any](t *translator, data string, handle func(T) bool) bool {
 	var d T
 	if err := json.Unmarshal([]byte(data), &d); err != nil {
@@ -143,7 +116,6 @@ func decode[T any](t *translator, data string, handle func(T) bool) bool {
 	return handle(d)
 }
 
-// fail sends err as an EventError and ends the stream.
 func (t *translator) fail(err error) bool {
 	t.yield(common.StreamEvent{Kind: common.EventError, Err: err})
 	return false
@@ -165,7 +137,6 @@ func (t *translator) blockStart(d contentBlockStartData) bool {
 			name: d.ContentBlock.Name,
 		}
 	case "redacted_thinking":
-		// The whole block arrives here; it has no deltas.
 		return t.yield(common.StreamEvent{
 			Kind: common.EventRedactedThinking,
 			Data: d.ContentBlock.Data,
@@ -196,8 +167,6 @@ func (t *translator) blockDelta(d contentBlockDeltaData) bool {
 	return true
 }
 
-// blockStop finishes the block at d.Index: a thinking block sends its
-// signature, a tool_use block sends the whole call.
 func (t *translator) blockStop(d blockStopData) bool {
 	ok := true
 	switch t.blockTypes[d.Index] {
@@ -225,9 +194,6 @@ func (t *translator) blockStop(d blockStopData) bool {
 func (t *translator) messageDelta(d msgDeltaData) bool {
 	t.stopReason = d.Delta.StopReason
 	t.usage.OutputTokens = d.Usage.OutputTokens
-	// Some endpoints send zero input counts in message_start and the real
-	// counts here. Override (never add) when non-zero, because the real API
-	// may repeat the same cumulative counts.
 	if d.Usage.InputTokens != 0 {
 		t.usage.InputTokens = d.Usage.InputTokens
 	}
@@ -240,11 +206,8 @@ func (t *translator) messageDelta(d msgDeltaData) bool {
 	return true
 }
 
-// messageStop ends the stream: the response is complete. Reading stops, so
-// a body that stays open (for example behind a proxy) does not keep the
-// stream open.
 func (t *translator) messageStop() bool {
-	u := t.usage // copy
+	u := t.usage
 	t.yield(common.StreamEvent{
 		Kind:       common.EventTurnDone,
 		StopReason: t.stopReason,
@@ -253,9 +216,6 @@ func (t *translator) messageStop() bool {
 	return false
 }
 
-// streamError builds the error for an SSE "error" frame. An overloaded_error
-// wraps common.ErrOverloaded; an api_error or rate_limit_error is marked
-// common.Transient. Callers can retry both before any content arrives.
 func streamError(data string) error {
 	var d struct {
 		Error struct {

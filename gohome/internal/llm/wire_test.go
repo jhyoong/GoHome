@@ -15,15 +15,11 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// wires describes what differs between the two wire formats in these tests.
 var wires = []struct {
-	name string
-	wire config.Wire
-	// authHeader and authPrefix give the header that carries the API key:
-	// its value is authPrefix + key.
+	name                   string
+	wire                   config.Wire
 	authHeader, authPrefix string
-	// okStream is a minimal complete SSE stream.
-	okStream string
+	okStream               string
 }{
 	{
 		name: "anthropic", wire: config.WireAnthropic,
@@ -37,7 +33,6 @@ var wires = []struct {
 	},
 }
 
-// noRetry is a global retry block that allows no retries.
 func noRetry() *config.RetryConfig {
 	n := 0
 	return &config.RetryConfig{MaxRetries: &n}
@@ -50,9 +45,6 @@ func wireRequest() common.Request {
 	}
 }
 
-// stallServer counts requests. With headers set it sends 200 OK headers
-// before it stalls; otherwise it stalls before sending headers. It stalls
-// until the client goes away or the test ends.
 func stallServer(t *testing.T, headers bool, count *int32) *httptest.Server {
 	t.Helper()
 	release := make(chan struct{})
@@ -75,8 +67,6 @@ func stallServer(t *testing.T, headers bool, count *int32) *httptest.Server {
 	return srv
 }
 
-// okServer answers every request with okStream and records the headers of
-// the last request.
 func okServer(t *testing.T, okStream string) (*httptest.Server, *http.Header) {
 	t.Helper()
 	var got http.Header
@@ -90,7 +80,6 @@ func okServer(t *testing.T, okStream string) (*httptest.Server, *http.Header) {
 	return srv, &got
 }
 
-// streamOK sends one request through c and drains the stream.
 func streamOK(t *testing.T, c common.Client) {
 	t.Helper()
 	ch, err := c.Stream(context.Background(), wireRequest())
@@ -104,7 +93,6 @@ func streamOK(t *testing.T, c common.Client) {
 func TestWire_HeaderTimeoutFromConfig(t *testing.T) {
 	for _, w := range wires {
 		t.Run(w.name, func(t *testing.T) {
-			// The deadline stops the test from hanging if the setting is ignored.
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
 			var count int32
@@ -133,13 +121,10 @@ func TestWire_HeaderTimeoutFromConfig(t *testing.T) {
 func TestWire_IdleTimeoutFromConfig(t *testing.T) {
 	for _, w := range wires {
 		t.Run(w.name, func(t *testing.T) {
-			// The deadline stops the test from hanging if the setting is ignored.
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
 			var count int32
 			srv := stallServer(t, true, &count)
-			// Retries are allowed, but an idle timeout is never retried
-			// (ADR-010).
 			three := 3
 			c, err := llm.New(config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, ModelName: "m", IdleTimeoutMs: 50}, "test-key",
 				&config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &three})
@@ -165,10 +150,6 @@ func TestWire_IdleTimeoutFromConfig(t *testing.T) {
 	}
 }
 
-// cutServer cuts off the response to the first request: it sends 200 OK
-// headers for a chunked body, then closes the connection before the body
-// ends, like a server that is killed after it sent the headers. Later
-// requests get okStream. It counts requests.
 func cutServer(t *testing.T, okStream string, count *int32) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -190,9 +171,6 @@ func cutServer(t *testing.T, okStream string, count *int32) *httptest.Server {
 	return srv
 }
 
-// TestWire_CutOffBodyEndsEarly checks that a body cut off before it ends is
-// reported as a stream that ended early, which is retried, not as a plain
-// read error.
 func TestWire_CutOffBodyEndsEarly(t *testing.T) {
 	for _, w := range wires {
 		t.Run(w.name, func(t *testing.T) {
@@ -217,9 +195,6 @@ func TestWire_CutOffBodyEndsEarly(t *testing.T) {
 	}
 }
 
-// TestWire_CutOffBodyRetried checks that the client sends the request again
-// when the body is cut off before the first event, and that the caller sees
-// only the complete second stream.
 func TestWire_CutOffBodyRetried(t *testing.T) {
 	for _, w := range wires {
 		t.Run(w.name, func(t *testing.T) {
@@ -270,9 +245,6 @@ func TestWire_HTTPError(t *testing.T) {
 	}
 }
 
-// TestWire_RequestRetryReplacesClientPolicy checks that Request.MaxRetries
-// replaces the client's retry limit for one request, in both directions:
-// more retries than the client allows, and none where the client has some.
 func TestWire_RequestRetryReplacesClientPolicy(t *testing.T) {
 	zero, three := 0, 3
 	cases := []struct {
@@ -288,7 +260,6 @@ func TestWire_RequestRetryReplacesClientPolicy(t *testing.T) {
 	for _, w := range wires {
 		for _, tc := range cases {
 			t.Run(w.name+"/"+tc.name, func(t *testing.T) {
-				// Two 503 answers, then a complete stream.
 				var count int32
 				srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 					if atomic.AddInt32(&count, 1) <= 2 {
@@ -336,7 +307,7 @@ func TestWire_AuthHeader(t *testing.T) {
 		t.Run(w.name, func(t *testing.T) {
 			tests := []struct {
 				key  string
-				want string // "" means the header must be absent
+				want string
 			}{
 				{"", ""},
 				{"k1", w.authPrefix + "k1"},

@@ -8,14 +8,8 @@ import (
 	"strings"
 )
 
-// pwdFileEnv names the env var that holds the file the shell writes its
-// final folder to.
 const pwdFileEnv = "GOHOME_PWD_FILE"
 
-// trackDir wraps script so the shell writes its final folder to the file
-// named in pwdFileEnv. On Unix an EXIT trap runs on normal end, on exit and
-// on failure. On Windows a finally block does the same, and the exit code is
-// kept: exit N inside the script still exits with N.
 func trackDir(script string) string {
 	if runtime.GOOS == "windows" {
 		return "$__gohome_ok = $false\n" +
@@ -27,7 +21,6 @@ func trackDir(script string) string {
 	return "trap 'pwd -P > \"$" + pwdFileEnv + "\"' EXIT\n" + script
 }
 
-// realDir resolves symlinks in dir. If that fails, dir is returned cleaned.
 func realDir(dir string) string {
 	if r, err := filepath.EvalSymlinks(dir); err == nil {
 		return r
@@ -35,8 +28,6 @@ func realDir(dir string) string {
 	return filepath.Clean(dir)
 }
 
-// withinDir reports whether p is base or inside it, and gives p relative to
-// base. Both must be resolved.
 func withinDir(base, p string) (rel string, ok bool) {
 	rel, err := filepath.Rel(base, p)
 	if err != nil {
@@ -45,9 +36,6 @@ func withinDir(base, p string) (rel string, ok bool) {
 	return rel, rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
 
-// startDir returns the folder the next call runs in. If the session folder
-// no longer exists, the session goes back to the project folder and a
-// notice says so.
 func startDir(sess SessionState) (dir, notice string) {
 	dir = sess.Dir()
 	if info, err := os.Stat(dir); err == nil && info.IsDir() {
@@ -61,10 +49,6 @@ func startDir(sess SessionState) (dir, notice string) {
 	return project, fmt.Sprintf("Working directory reset to %s: %s no longer exists", project, dir)
 }
 
-// updateDir reads the folder the shell ended in from pwdFile and stores it
-// in the session. It returns a notice when the folder changed or was reset,
-// and "" otherwise. A missing or empty file (the shell was killed or
-// replaced) leaves the folder unchanged.
 func (s ShellTool) updateDir(sess SessionState, pwdFile string) string {
 	data, err := os.ReadFile(pwdFile)
 	if err != nil {
@@ -83,8 +67,6 @@ func (s ShellTool) updateDir(sess SessionState, pwdFile string) string {
 		sess.SetDir(project)
 		return fmt.Sprintf("Working directory: %s (was %s)", project, old)
 	}
-	// Inside the project the folder keeps the form the user knows (on macOS
-	// /tmp/x/sub, not /private/tmp/x/sub).
 	rel, inside := withinDir(projectReal, endReal)
 	if !inside && !s.AllowCdOutsideProject {
 		sess.SetDir(project)
@@ -98,7 +80,6 @@ func (s ShellTool) updateDir(sess SessionState, pwdFile string) string {
 	return fmt.Sprintf("Working directory: %s (was %s)", dir, old)
 }
 
-// appendNotice adds notice on its own line at the end of content.
 func appendNotice(content, notice string) string {
 	if notice == "" {
 		return content

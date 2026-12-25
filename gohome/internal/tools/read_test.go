@@ -37,7 +37,6 @@ func TestRead_BasicLineNumbers(t *testing.T) {
 	if len(lines) != 3 {
 		t.Fatalf("expected 3 output lines, got %d:\n%s", len(lines), res.Content)
 	}
-	// Each line should be "<lineno>\t<content>"
 	for i, l := range lines {
 		want := fmt.Sprintf("%d\tline %d", i+1, i+1)
 		if !strings.HasPrefix(l, want) {
@@ -57,11 +56,9 @@ func TestRead_OffsetAndLimit(t *testing.T) {
 	if len(lines) != 4 {
 		t.Fatalf("expected 4 lines, got %d", len(lines))
 	}
-	// First returned line should have lineno 3
 	if !strings.HasPrefix(lines[0], "3\t") {
 		t.Errorf("expected first line to be lineno 3, got %q", lines[0])
 	}
-	// Last returned line should have lineno 6
 	if !strings.HasPrefix(lines[3], "6\t") {
 		t.Errorf("expected last line to be lineno 6, got %q", lines[3])
 	}
@@ -91,7 +88,6 @@ func TestRead_Default2000Cap(t *testing.T) {
 }
 
 func TestRead_RelativePath(t *testing.T) {
-	// The path passed to the tool is absolute; the file is only named rel.txt.
 	dir := t.TempDir()
 	path := filepath.Join(dir, "rel.txt")
 	_ = os.WriteFile(path, []byte("hello\n"), 0644)
@@ -130,7 +126,7 @@ func TestRead_HugeLineTruncated(t *testing.T) {
 
 func TestRead_MultiByteLineCutOnRuneBoundary(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "mb.txt")
-	long := strings.Repeat("é世", maxReadLineRunes) // 2*max runes
+	long := strings.Repeat("é世", maxReadLineRunes)
 	if err := os.WriteFile(path, []byte(long+"\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +181,6 @@ func TestRead_OutputByteCap(t *testing.T) {
 		t.Errorf("unexpected last line %d", n)
 	}
 
-	// Continuing from the suggested offset starts at the next line.
 	res2 := runTool(t, context.Background(), &ReadTool{}, map[string]any{"path": path, "offset": n + 1})
 	if !strings.HasPrefix(res2.Content, fmt.Sprintf("%d\t", n+1)) {
 		t.Errorf("continuation did not start at line %d", n+1)
@@ -279,8 +274,6 @@ func TestRead_TextUnchanged(t *testing.T) {
 	}
 }
 
-// changeOnMark is a session that appends a line to the file each time it is
-// marked as read, like a write that lands right after the stamp is taken.
 type changeOnMark struct{ *toolstest.Session }
 
 func (s changeOnMark) MarkRead(path string) {
@@ -292,9 +285,6 @@ func (s changeOnMark) MarkRead(path string) {
 	}
 }
 
-// TestRead_StampTakenBeforeReading checks that read takes the file stamp
-// before it reads the text. A change after the stamp is then either in the
-// text or shows as a change since the read, never hidden by a newer stamp.
 func TestRead_StampTakenBeforeReading(t *testing.T) {
 	path := mustTempFile(t, 2)
 	sess := changeOnMark{toolstest.NewSession(t.TempDir(), "")}

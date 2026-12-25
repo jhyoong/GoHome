@@ -20,8 +20,6 @@ func TestPumpEvents_CRLF(t *testing.T) {
 	}
 }
 
-// A read error reaches the caller with its type, so an idle timeout is not
-// mistaken for another error (ADR-010).
 func TestPumpEvents_ReadErrorKeepsType(t *testing.T) {
 	idle := fmt.Errorf("anthropic: %w", common.ErrStreamIdle)
 	body := io.MultiReader(

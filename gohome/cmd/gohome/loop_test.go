@@ -19,7 +19,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// hookFrontend is a recorderFrontend that calls onEmit after each event.
 type hookFrontend struct {
 	*recorderFrontend
 	onEmit func(agent.Event)
@@ -32,10 +31,6 @@ func (h *hookFrontend) Emit(id string, ev agent.Event) {
 	}
 }
 
-// TestRunLoop_CancelDuringImageAttachCuts checks that a cancel issued while
-// the input's images are attached (before Run starts) cancels the run: the
-// model is not called, and the user message is removed from the history,
-// because nothing ran yet (ADR-029).
 func TestRunLoop_CancelDuringImageAttachCuts(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{{
 		{Kind: common.EventTextDelta, TextDelta: "hi"}, turnEnd("end_turn"),
@@ -45,8 +40,6 @@ func TestRunLoop_CancelDuringImageAttachCuts(t *testing.T) {
 	l.sess.SetImageDir(filepath.Join(t.TempDir(), "images"))
 	src := filepath.Join(t.TempDir(), "a.png")
 	imagetest.WritePNG(t, src, 10, 10)
-	// EventUserImages is emitted on the loop goroutine right after the
-	// images are attached, before Run starts: cancel there, as Esc Esc would.
 	fe.onEmit = func(ev agent.Event) {
 		if ev.Kind == agent.EventUserImages {
 			l.loop.cancelRun()
@@ -72,8 +65,6 @@ func TestRunLoop_CancelDuringImageAttachCuts(t *testing.T) {
 
 }
 
-// answerFrontend is a recorderFrontend that answers every approval request
-// with dec and err.
 type answerFrontend struct {
 	*recorderFrontend
 	dec guard.ApprovalDecision
@@ -84,7 +75,6 @@ func (f *answerFrontend) RequestApproval(context.Context, guard.ApprovalRequest)
 	return f.dec, f.err
 }
 
-// parkedHistory is the history of a session parked at call t1.
 func parkedHistory() []common.Message {
 	return []common.Message{
 		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}},
@@ -92,8 +82,6 @@ func parkedHistory() []common.Message {
 	}
 }
 
-// TestInputLoop_ResumeParkedInput checks that an input with ResumeParked set
-// carries on from the parked call and adds no user message.
 func TestInputLoop_ResumeParkedInput(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{{
 		{Kind: common.EventTextDelta, TextDelta: "done"}, turnEnd("end_turn"),
@@ -131,8 +119,6 @@ func TestInputLoop_ResumeParkedInput(t *testing.T) {
 	}
 }
 
-// TestInputLoop_ParkIsNotAFailure checks that a run that parks is not logged
-// as failed, and does not count as an error in headless mode.
 func TestInputLoop_ParkIsNotAFailure(t *testing.T) {
 	var logs bytes.Buffer
 	old := slog.Default()
@@ -161,8 +147,6 @@ func TestInputLoop_ParkIsNotAFailure(t *testing.T) {
 	}
 }
 
-// A cancel for a run that is accepted but has not started cancels that run and
-// no other one.
 func TestInputLoop_CancelBeforeStart(t *testing.T) {
 	client := &llmtest.Client{Events: []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
@@ -170,7 +154,7 @@ func TestInputLoop_CancelBeforeStart(t *testing.T) {
 	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
 	l := startLoop(t, fe, client)
 
-	l.loop.cancelRunOrNext() // the loop has not taken the input yet
+	l.loop.cancelRunOrNext()
 	fe.input <- agent.UserInput{Text: "first"}
 	waitFor(t, "the first run to end", func() bool { return fe.count(agent.EventRunDone) == 1 })
 	if n := len(client.Requests()); n != 0 {
@@ -191,8 +175,6 @@ func TestInputLoop_CancelBeforeStart(t *testing.T) {
 	}
 }
 
-// A cancel that comes too late for its run is dropped at the end of that run,
-// and so is a second cancel of one run.
 func TestInputLoop_LateCancelIsDropped(t *testing.T) {
 	client := &llmtest.Client{Events: []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
@@ -203,7 +185,7 @@ func TestInputLoop_LateCancelIsDropped(t *testing.T) {
 	ended := make(chan struct{}, 1)
 	l.loop.onRunEnd = func(err error) {
 		if errs = append(errs, err); len(errs) == 1 {
-			l.loop.cancelRunOrNext() // the context of the run is gone already
+			l.loop.cancelRunOrNext()
 			l.loop.cancelRunOrNext()
 			l.loop.dropCancel()
 		}
@@ -222,8 +204,6 @@ func TestInputLoop_LateCancelIsDropped(t *testing.T) {
 	}
 }
 
-// onRunEnd is called when the session file holds the whole run, and after the
-// notice about a failed write.
 func TestInputLoop_RunEndAfterTheSessionIsWritten(t *testing.T) {
 	fe := &hookFrontend{recorderFrontend: &recorderFrontend{input: make(chan agent.UserInput, 1)}}
 	l := startLoop(t, fe, &llmtest.Client{Events: []common.StreamEvent{
@@ -240,8 +220,6 @@ func TestInputLoop_RunEndAfterTheSessionIsWritten(t *testing.T) {
 		}
 		return n
 	}
-	// Work for the background writer, so that it is still busy at the end of the
-	// run. bad is an event that it cannot write.
 	bad := false
 	big := strings.Repeat("x", 1<<20)
 	fe.onEmit = func(ev agent.Event) {

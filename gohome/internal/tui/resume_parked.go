@@ -5,14 +5,8 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 )
 
-// parkNeedsModelMsg is the status shown when a message or /compact is refused
-// because the parked run could not start yet.
 const parkNeedsModelMsg = "A tool call waits for you first. Set up a model with /config, then pick it with /model."
 
-// startParkedRun starts the run that carries on from the parked call, when
-// there is one that has not started yet. It is a run like any other, so the
-// spinner, a cancel, steering and the queue work. Until it has ended, no other
-// request may be sent: the open tool calls would be rejected.
 func (m *Model) startParkedRun() tea.Cmd {
 	if !m.parkPending || m.modelMissing || m.activeModal != nil {
 		return nil
@@ -23,6 +17,6 @@ func (m *Model) startParkedRun() tea.Cmd {
 	sv.InFlight = true
 	m.mainRuns++
 	sv.activity.start("Processing", m.now())
-	m.spinner.Start("") // the text comes from the activity
+	m.spinner.Start("")
 	return tea.Batch(m.spinnerTickCmd(), m.sendInputCmd(agent.UserInput{ResumeParked: true}))
 }

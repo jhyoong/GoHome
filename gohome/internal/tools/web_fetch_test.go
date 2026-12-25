@@ -173,7 +173,7 @@ func TestWebFetch_ContextCancel(t *testing.T) {
 		<-release
 	}))
 	t.Cleanup(srv.Close)
-	t.Cleanup(func() { close(release) }) // runs before srv.Close
+	t.Cleanup(func() { close(release) })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	time.AfterFunc(100*time.Millisecond, cancel)
@@ -225,10 +225,8 @@ func TestWebFetch_Charset(t *testing.T) {
 	cases := []struct {
 		name, ctype, body, want string
 	}{
-		// "café" in Latin-1: é is 0xE9.
 		{"html header charset", "text/html; charset=iso-8859-1", "<html><body><p>caf\xe9</p></body></html>", "café"},
 		{"text header charset", "text/plain; charset=ISO-8859-1", "caf\xe9", "café"},
-		// "日本" in Shift_JIS, charset given only in a meta tag.
 		{"html meta charset", "text/html", `<html><head><meta charset="shift_jis"></head><body><p>` + "\x93\xfa\x96\x7b" + `</p></body></html>`, "日本"},
 		{"utf-8 unchanged", "text/html; charset=utf-8", "<p>café 日本</p>", "café 日本"},
 	}

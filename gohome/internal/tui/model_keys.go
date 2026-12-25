@@ -11,29 +11,19 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
-// steerPendingMsg is the status shown when a message typed during a run is
-// accepted. The agent reads it only after the current tool call or reply
-// ends; until then it shows as pending below the chat, not in the chat.
 const steerPendingMsg = "Message pending: the model reads it after the current step"
 
-// unsentBackMsg and unsentBackSteerTakenMsg are the statuses shown when Esc
-// pulled unsent messages back (pullBackUnsent). The second one is for a
-// pending message that the agent had already read.
 const (
 	unsentBackMsg           = "Unsent messages are back in the editor"
 	unsentBackSteerTakenMsg = "Queued messages are back in the editor; the model already has the pending one"
 )
 
-// handleKeyMsg is the top-level key dispatch. It implements a priority cascade:
-// Ctrl+C, approval or question, activeModal, then normal editing/navigation keys.
 func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if msg.String() == "ctrl+c" {
 		return m.handleCtrlC()
 	}
 	if m.promptOpen() {
 		if msg.String() == "ctrl+z" {
-			// The menu does not open over a prompt. The user may not have seen
-			// the prompt yet, so the next key can be meant for the menu.
 			m.guardPrompts()
 			return m, nil
 		}
@@ -60,9 +50,6 @@ func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m.handleNormalKey(msg)
 }
 
-// handleCtrlC handles Ctrl+C presses: double-tap quits, single tap cancels
-// active approval, question or in-flight turn, or records tap for future double-tap.
-// At the prompt of a parked call, one tap parks it again and quits.
 func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
 	now := time.Now()
 	doubleTap := now.Sub(m.lastCtrlC) < 500*time.Millisecond
@@ -86,7 +73,6 @@ func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 
-	// Cancel targets the main run, whichever view is focused.
 	if m.mainSession().InFlight {
 		m.cancelRunWith("Cancelled — press Ctrl+C again to quit")
 		return m, nil
@@ -96,23 +82,18 @@ func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// handleNormalKey handles key presses in normal (non-modal) editing mode.
-// The Esc rules come first. Every other key goes to one function.
 func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
-	// Esc closes the file popup before it can count towards cancelling a run.
 	if key == "esc" && m.fileSearching && m.fileSearch.visible {
 		m.fileSearching = false
 		m.fileSearch.Hide()
 		return m, nil
 	}
-	// Esc puts unsent messages back first. It does not count towards a cancel.
 	if key == "esc" && m.spinner.Active() && m.pullBackUnsent() {
 		m.lastEsc = time.Time{}
 		return m, nil
 	}
 	if key == "esc" && m.spinner.Active() {
-		// Cancelling needs two presses within 500ms to avoid accidents.
 		now := time.Now()
 		if now.Sub(m.lastEsc) < 500*time.Millisecond {
 			m.lastEsc = time.Time{}
@@ -126,8 +107,6 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	var cmd tea.Cmd
 	switch key {
-	// macOS keeps Ctrl+Left/Right for switching Spaces, so Ctrl+Shift+Left/Right
-	// does the same.
 	case "ctrl+right", "ctrl+shift+right":
 		m.focusStep(1)
 	case "ctrl+left", "ctrl+shift+left":
@@ -164,10 +143,6 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// pullBackUnsent puts the messages the model has not read back into the
-// editor: the pending message of the focused view, then the queued ones. A
-// pending message the agent already took stays, it shows in the chat soon. It
-// reports whether anything was put back.
 func (m *Model) pullBackUnsent() bool {
 	var texts []string
 	status := unsentBackMsg
@@ -193,7 +168,6 @@ func (m *Model) pullBackUnsent() bool {
 	return true
 }
 
-// removeLastQueued drops the newest queued message.
 func (m *Model) removeLastQueued() {
 	if len(m.pendingMessages) > 0 {
 		m.pendingMessages = m.pendingMessages[:len(m.pendingMessages)-1]
@@ -201,8 +175,6 @@ func (m *Model) removeLastQueued() {
 	}
 }
 
-// handleEditorKey handles keys that no shortcut took: file search arrows,
-// timeline keys while the editor is empty, and editor text input.
 func (m *Model) handleEditorKey(msg tea.KeyPressMsg) tea.Cmd {
 	if m.fileSearching && m.fileSearch.visible {
 		switch msg.String() {
@@ -220,9 +192,6 @@ func (m *Model) handleEditorKey(msg tea.KeyPressMsg) tea.Cmd {
 	return tea.Batch(m.editor.HandleInput(msg), m.updateFileSearch())
 }
 
-// handleTimelineKey handles Ctrl+Y (copy), Left (back to the parent view) and
-// Up/Down (move the cursor) while the editor is empty. It returns true when
-// it used the key.
 func (m *Model) handleTimelineKey(msg tea.KeyPressMsg) bool {
 	if strings.TrimSpace(m.editor.Value()) != "" {
 		return false
@@ -240,7 +209,6 @@ func (m *Model) handleTimelineKey(msg tea.KeyPressMsg) bool {
 		}
 		return true
 	case "left":
-		// The editor has nowhere to move on an empty line, so the key is free.
 		if !ok || sv.Depth == 0 {
 			return false
 		}
@@ -262,9 +230,6 @@ func (m *Model) handleTimelineKey(msg tea.KeyPressMsg) bool {
 	return false
 }
 
-// moveCursor moves the cursor to the nearest entry in the direction of delta
-// (-1 up, 1 down) that draws at least one line. It returns false and leaves
-// the cursor in place when there is none.
 func (m *Model) moveCursor(delta int) bool {
 	sv, ok := m.sessions[m.focused]
 	if !ok {
@@ -286,7 +251,6 @@ func (m *Model) moveCursor(delta int) bool {
 	return false
 }
 
-// noneDrawAfter reports whether no entry after index i draws a line.
 func (m *Model) noneDrawAfter(sv *SessionView, i int) bool {
 	for j := i + 1; j < len(sv.Timeline); j++ {
 		if m.chat.entryLineCount(&sv.Timeline[j], m.winW) > 0 {
@@ -296,7 +260,6 @@ func (m *Model) noneDrawAfter(sv *SessionView, i int) bool {
 	return true
 }
 
-// scrollPage scrolls the chat by half a page.
 func (m *Model) scrollPage(down bool) {
 	amt := max(m.chat.maxHeight/2, 1)
 	if !down {
@@ -305,9 +268,6 @@ func (m *Model) scrollPage(down bool) {
 	m.scrollBy(amt)
 }
 
-// scrollBy scrolls the chat by delta lines; a negative delta scrolls up.
-// The chat stops following the bottom, and follows it again when a scroll
-// down reaches it.
 func (m *Model) scrollBy(delta int) {
 	m.chat.DisableAutoScroll(m.winW)
 	if delta < 0 {
@@ -318,9 +278,6 @@ func (m *Model) scrollBy(delta int) {
 	m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
 }
 
-// updateFileSearch checks the editor for an @-prefix file search query after
-// the text changed. It starts a search when the query is new and closes the
-// popup when there is no query.
 func (m *Model) updateFileSearch() tea.Cmd {
 	if q, ok := m.extractAtQuery(); ok && q != m.fileSearch.query {
 		m.fileSearching = true
@@ -335,9 +292,6 @@ func (m *Model) updateFileSearch() tea.Cmd {
 	return nil
 }
 
-// handlePaste routes pasted text. While an approval or question is open, it goes
-// to the focused text field, or is dropped when no field is focused. An open
-// modal gets it if it accepts pastes. Otherwise it goes to the editor.
 func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
 	if !m.promptOpen() {
 		m.lastInputAt = m.now()
@@ -346,7 +300,6 @@ func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
 	}
 	if ap := m.activeApproval; ap != nil {
 		var cmd tea.Cmd
-		// Same order as handleApprovalKey.
 		switch {
 		case ap.sudoStage:
 			ap.sudoErr = ""
@@ -375,8 +328,6 @@ func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
 	return m.updateFileSearch()
 }
 
-// confirmFileSearch applies the selected file search result to the editor
-// and closes the popup. Returns true if a selection was made.
 func (m *Model) confirmFileSearch() bool {
 	if !m.fileSearching || !m.fileSearch.visible {
 		return false
@@ -390,9 +341,6 @@ func (m *Model) confirmFileSearch() bool {
 	return true
 }
 
-// extractAtQuery returns the word following the last '@' in the editor when that
-// '@' is at the start of the input or preceded by whitespace. Returns ("", false)
-// when the pattern is absent or the query contains whitespace.
 func (m *Model) extractAtQuery() (string, bool) {
 	val := m.editor.Value()
 	idx := strings.LastIndex(val, "@")
@@ -415,8 +363,6 @@ func (m *Model) extractAtQuery() (string, bool) {
 	return query, true
 }
 
-// replaceAtQuery replaces the @<word> fragment in the editor with @replacement
-// followed by a trailing space (to prevent re-triggering the search).
 func (m *Model) replaceAtQuery(replacement string) {
 	val := m.editor.Value()
 	idx := strings.LastIndex(val, "@")
@@ -427,9 +373,6 @@ func (m *Model) replaceAtQuery(replacement string) {
 	m.editor.SetValue(newVal)
 }
 
-// openExternalEditor writes the current editor content to a temp file, launches
-// the user's preferred editor ($VISUAL / $EDITOR / vi), and returns a Cmd that
-// sends an ExternalEditorMsg when the editor exits.
 func (m *Model) openExternalEditor() tea.Cmd {
 	content := m.editor.Value()
 
@@ -461,12 +404,10 @@ func (m *Model) openExternalEditor() tea.Cmd {
 	})
 }
 
-// handleExternalEditorResult processes the result of an external editor invocation.
 func (m *Model) handleExternalEditorResult(msg ExternalEditorMsg) {
 	if msg.Err != nil {
 		m.statusMsg = fmt.Sprintf("editor: %v", msg.Err)
 	} else {
-		// Drop \r so CRLF files do not leave stray carriage returns.
 		m.editor.SetValue(strings.ReplaceAll(msg.Content, "\r", ""))
 	}
 }

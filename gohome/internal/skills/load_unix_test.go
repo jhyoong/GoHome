@@ -11,8 +11,6 @@ import (
 	"time"
 )
 
-// TestLoad_NotRegularFile checks that a SKILL.md swapped for a FIFO after
-// startup gives an error at once. Reading a FIFO would block the agent.
 func TestLoad_NotRegularFile(t *testing.T) {
 	proj := t.TempDir()
 	dir := writeSkill(t, proj, "x", skillFile("description: d"))

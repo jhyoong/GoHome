@@ -9,13 +9,10 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
-// sendEvent delivers an agent event for sessionID through Model.Update.
 func sendEvent(m *Model, sessionID string, kind agent.EventKind) {
 	m.Update(AgentEventMsg{SessionID: sessionID, Ev: agent.Event{Kind: kind, SessionID: sessionID}})
 }
 
-// startRunWithChild submits a message on the main session and starts a
-// subagent child linked to it. It returns the model and the child ID.
 func startRunWithChild(t *testing.T) (*Model, string) {
 	t.Helper()
 	m := sizedModel(80, 24)
@@ -35,7 +32,6 @@ func startRunWithChild(t *testing.T) (*Model, string) {
 	return m, childID
 }
 
-// focusSession moves focus to id with Ctrl+Right.
 func focusSession(t *testing.T, m *Model, id string) {
 	t.Helper()
 	for i := 0; i < len(m.order) && m.focused != id; i++ {
@@ -46,9 +42,6 @@ func focusSession(t *testing.T, m *Model, id string) {
 	}
 }
 
-// TestEnterInRunningChildViewSteersChild verifies ADR-002: Enter in the view
-// of a running subagent sends the text to the subagent steer channel, not to
-// the main session.
 func TestEnterInRunningChildViewSteersChild(t *testing.T) {
 	m, childID := startRunWithChild(t)
 	m.steerCh = make(chan string, 1)
@@ -78,7 +71,6 @@ func TestEnterInRunningChildViewSteersChild(t *testing.T) {
 	if got := m.editor.Value(); got != "" {
 		t.Errorf("editor = %q, want cleared", got)
 	}
-	// Pending until the agent reads it: not in the timeline yet.
 	if n := len(m.sessions[childID].Timeline); n != before {
 		t.Errorf("child timeline grew from %d to %d before delivery", before, n)
 	}
@@ -100,8 +92,6 @@ func TestEnterInRunningChildViewSteersChild(t *testing.T) {
 	}
 }
 
-// TestEnterInChildViewSteerPending verifies that a second steer is refused
-// while the first one has not been read yet, and the text is kept.
 func TestEnterInChildViewSteerPending(t *testing.T) {
 	m, childID := startRunWithChild(t)
 	m.childSteerCh = make(chan string, 1)
@@ -119,9 +109,6 @@ func TestEnterInChildViewSteerPending(t *testing.T) {
 	}
 }
 
-// TestEnterInChildViewIsRefused verifies that a finished subagent view is
-// read-only: Enter shows a status message, keeps the editor text and sends
-// nothing.
 func TestEnterInChildViewIsRefused(t *testing.T) {
 	m, childID := startRunWithChild(t)
 	m.childSteerCh = make(chan string, 1)
@@ -156,9 +143,6 @@ func TestEnterInChildViewIsRefused(t *testing.T) {
 	}
 }
 
-// TestCancelWithChildFocused verifies that cancelling from a subagent view
-// cancels the main run: the main session and its child stop being in flight
-// and "Cancelled." is added to the main session.
 func TestCancelWithChildFocused(t *testing.T) {
 	m, childID := startRunWithChild(t)
 	cancelled := 0
@@ -187,9 +171,6 @@ func TestCancelWithChildFocused(t *testing.T) {
 	}
 }
 
-// TestQueueFollowsMainRun verifies that a child's RunDone and SessionEnded do
-// not drain the queue or stop the spinner, and that the main RunDone drains
-// the queue into the main session while a child view is focused.
 func TestQueueFollowsMainRun(t *testing.T) {
 	m, childID := startRunWithChild(t)
 	typeRunes(m, "queued msg")
@@ -239,8 +220,6 @@ func TestQueueFollowsMainRun(t *testing.T) {
 	}
 }
 
-// TestStaleRunDoneKeepsNextRunInFlight verifies that a RunDone from a
-// cancelled run does not end the run the user started after the cancel.
 func TestStaleRunDoneKeepsNextRunInFlight(t *testing.T) {
 	m := sizedModel(80, 24)
 	typeRunes(m, "first")
@@ -257,11 +236,9 @@ func TestStaleRunDoneKeepsNextRunInFlight(t *testing.T) {
 	if !main.InFlight {
 		t.Fatal("second message did not start a run")
 	}
-	// A steer is not possible without a frontend, so this goes to the queue.
 	typeRunes(m, "third")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	// The cancelled run's RunDone arrives late.
 	sendEvent(m, "main", agent.EventRunDone)
 
 	if !main.InFlight {
@@ -274,7 +251,6 @@ func TestStaleRunDoneKeepsNextRunInFlight(t *testing.T) {
 		t.Errorf("stale RunDone drained the queue: pending = %v", m.pendingMessages)
 	}
 
-	// The second run's RunDone drains the queue.
 	sendEvent(m, "main", agent.EventRunDone)
 	if len(m.pendingMessages) != 0 {
 		t.Errorf("pending = %v, want drained", m.pendingMessages)
@@ -283,15 +259,12 @@ func TestStaleRunDoneKeepsNextRunInFlight(t *testing.T) {
 		t.Error("main not in flight after the queue was sent")
 	}
 
-	// The queued run's RunDone ends the run.
 	sendEvent(m, "main", agent.EventRunDone)
 	if main.InFlight || m.spinner.Active() {
 		t.Errorf("after last RunDone: InFlight=%v spinner=%v, want both false", main.InFlight, m.spinner.Active())
 	}
 }
 
-// TestSessionSwitchRefusedWhileInFlight verifies that /new and /resume are
-// refused while the main run is in flight.
 func TestSessionSwitchRefusedWhileInFlight(t *testing.T) {
 	m := sizedModel(80, 24)
 	var calls int
@@ -320,8 +293,6 @@ func TestSessionSwitchRefusedWhileInFlight(t *testing.T) {
 	}
 }
 
-// TestOldMainViewReadOnlyAfterNew verifies that after /new the previous main
-// view refuses Enter instead of sending a run nobody will finish.
 func TestOldMainViewReadOnlyAfterNew(t *testing.T) {
 	m := sizedModel(80, 24)
 	m.SetSlashCallbacks(SlashCallbacks{
@@ -351,8 +322,6 @@ func TestOldMainViewReadOnlyAfterNew(t *testing.T) {
 	}
 }
 
-// TestMainErrorKeepsRunInFlightWhileRunsOutstanding verifies that an error
-// event does not end the run while a RunDone is still expected.
 func TestMainErrorKeepsRunInFlightWhileRunsOutstanding(t *testing.T) {
 	for _, kind := range []agent.EventKind{agent.EventError, agent.EventToolDenied} {
 		m := sizedModel(80, 24)
@@ -373,9 +342,6 @@ func TestMainErrorKeepsRunInFlightWhileRunsOutstanding(t *testing.T) {
 	}
 }
 
-// TestEventErrorMarksPendingToolsFailed verifies that a stream error turns
-// tool entries that never got a result from pending to error, and leaves
-// finished entries alone.
 func TestEventErrorMarksPendingToolsFailed(t *testing.T) {
 	m := sizedModel(80, 24)
 	m.handleAgentEvent(AgentEventMsg{SessionID: "main", Ev: agent.Event{
@@ -410,8 +376,6 @@ func TestEventErrorMarksPendingToolsFailed(t *testing.T) {
 	}
 }
 
-// A denial that stops a subagent says the main session continues, not that
-// the subagent waits for input.
 func TestToolDeniedNoticeInChildView(t *testing.T) {
 	m, childID := startRunWithChild(t)
 	sendEvent(m, childID, agent.EventToolDenied)
@@ -428,8 +392,6 @@ func TestToolDeniedNoticeInChildView(t *testing.T) {
 	}
 }
 
-// TestCompactSlashCommand checks that /compact sends the compact request to
-// the agent when idle, and is refused while a run is active.
 func TestCompactSlashCommand(t *testing.T) {
 	m := sizedModel(80, 24)
 
@@ -456,7 +418,6 @@ func TestCompactSlashCommand(t *testing.T) {
 		t.Fatal("no compact request sent")
 	}
 
-	// While it runs, a second /compact is refused.
 	if cmd := m.handleSlashCommand("/compact"); cmd != nil {
 		t.Error("second /compact returned a command")
 	}
@@ -467,15 +428,12 @@ func TestCompactSlashCommand(t *testing.T) {
 		t.Errorf("mainRuns = %d, want 1", m.mainRuns)
 	}
 
-	// RunDone from CompactNow ends it.
 	sendEvent(m, "main", agent.EventRunDone)
 	if m.runActive() || m.spinner.Active() {
 		t.Errorf("after RunDone: runActive=%v spinner=%v, want both false", m.runActive(), m.spinner.Active())
 	}
 }
 
-// TestCompactedNoticeShowsSmallCounts checks that counts under 1000 tokens are
-// shown as numbers, not rounded down to "0k".
 func TestCompactedNoticeShowsSmallCounts(t *testing.T) {
 	m := sizedModel(80, 24)
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventCompacted, SessionID: "main", CompactBefore: 361, CompactAfter: 160}})

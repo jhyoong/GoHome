@@ -13,16 +13,8 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/skills"
 )
 
-// The session commands print what another program asks about saved sessions, or
-// act on one, and exit. They read no settings and use no model, so they work
-// when gohome itself cannot start.
-
-// sessionFlags are the flags of the session commands. Each one takes no other
-// flag than --cwd.
 var sessionFlags = []string{"list-sessions", "show-session", "stop-session", "delete-session"}
 
-// sessionCommand returns the session command among the flags set, or "" when
-// there is none.
 func sessionCommand(set []string) (string, error) {
 	i := slices.IndexFunc(set, func(name string) bool { return slices.Contains(sessionFlags, name) })
 	if i < 0 {
@@ -36,8 +28,6 @@ func sessionCommand(set []string) (string, error) {
 	return set[i], nil
 }
 
-// runSessionCommand runs the session command name and returns the exit code. id
-// is the value of its flag. All but list-sessions look in the folder cwd.
 func runSessionCommand(name, id, home, cwd string, stdout, stderr io.Writer) int {
 	var err error
 	switch name {
@@ -57,7 +47,6 @@ func runSessionCommand(name, id, home, cwd string, stdout, stderr io.Writer) int
 	return exitOK
 }
 
-// listedSession is one line of --list-sessions.
 type listedSession struct {
 	ID         string           `json:"id"`
 	CWD        string           `json:"cwd"`
@@ -86,11 +75,10 @@ func listSessions(home string, stdout io.Writer) error {
 	return nil
 }
 
-// shownSession is the object of --show-session.
 type shownSession struct {
 	ID        string           `json:"id"`
 	CWD       string           `json:"cwd"`
-	Model     string           `json:"model"` // the name --model takes
+	Model     string           `json:"model"`
 	State     string           `json:"state"`
 	Live      bool             `json:"live"`
 	LockMode  session.LockMode `json:"lockMode,omitempty"`
@@ -105,8 +93,6 @@ type shownSubagent struct {
 	Messages         []common.Message `json:"messages"`
 }
 
-// stateOpen is the state of a session that another gohome has in the
-// foreground. The other states are those of the viewer.
 const stateOpen = "open"
 
 func showSession(home, cwd, id string, stdout io.Writer) error {
@@ -114,7 +100,6 @@ func showSession(home, cwd, id string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// The lock comes first, as in runWatch.status.
 	info, live, err := session.ReadLock(path)
 	if err != nil {
 		return fmt.Errorf("session lock: %w", err)
@@ -151,12 +136,8 @@ func showSession(home, cwd, id string, stdout io.Writer) error {
 	return json.NewEncoder(stdout).Encode(out)
 }
 
-// blockSkill stands for the text of a skill, which is not for the reader. Its
-// Text is the name of the skill.
 const blockSkill common.BlockKind = "skill"
 
-// shownMessages copies msgs without what only the model reads. It never returns
-// nil.
 func shownMessages(msgs []common.Message) []common.Message {
 	out := make([]common.Message, 0, len(msgs))
 	for _, msg := range msgs {
@@ -183,14 +164,11 @@ func shownMessages(msgs []common.Message) []common.Message {
 	return out
 }
 
-// stopSession asks a run in the background to stop. It does not wait for its
-// end.
 func stopSession(home, cwd, id string, stderr io.Writer) error {
 	path, err := findSession(home, cwd, id)
 	if err != nil {
 		return err
 	}
-	// runWatch.stop says nothing when there is no run, so look first.
 	_, live, err := session.ReadLock(path)
 	if err != nil {
 		return fmt.Errorf("session lock: %w", err)
@@ -202,7 +180,6 @@ func stopSession(home, cwd, id string, stderr io.Writer) error {
 	return newRunWatch(home, cwd, path).stop()
 }
 
-// deleteSession deletes a session as /resume does.
 func deleteSession(home, cwd, id string) error {
 	path, err := findSession(home, cwd, id)
 	if err != nil {
@@ -216,8 +193,6 @@ func deleteSession(home, cwd, id string) error {
 	return err
 }
 
-// findSession returns the file of the saved session id of cwd. Unlike
-// findSaved, an empty id is not the newest session.
 func findSession(home, cwd, id string) (string, error) {
 	path, err := session.Find(home, cwd, id)
 	if err == nil && path == "" {

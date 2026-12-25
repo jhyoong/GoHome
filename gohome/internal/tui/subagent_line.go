@@ -9,25 +9,20 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// subagentInfo is what one subagent line shows. It is comparable, so the
-// render cache can tell when it changed.
 type subagentInfo struct {
 	State     subagentState
 	Reason    string
-	Task      string        // first line, sanitized
-	Tools     int           // KindTool entries in the child timeline, excluding the "returned" entry
-	Elapsed   time.Duration // 0 = unknown (no end time saved)
+	Task      string
+	Tools     int
+	Elapsed   time.Duration
 	CtxPct    int
-	CtxTokens int       // tokens of the child's latest request; 0 = no usage yet
-	TPS       float64   // latest KindStats entry in the child; 0 = unknown
-	Tail      [2]string // running only: latest two child tool headers, oldest first
+	CtxTokens int
+	TPS       float64
+	Tail      [2]string
 }
 
-// minTaskWidth is the narrowest the task label is cut to before the whole
-// line is cut instead.
 const minTaskWidth = 12
 
-// firstLine returns the first line of s, sanitized and with tabs expanded.
 func firstLine(s string) string {
 	s = sanitizeText(s)
 	if first, _, ok := strings.Cut(s, "\n"); ok {
@@ -36,9 +31,6 @@ func firstLine(s string) string {
 	return strings.TrimSpace(expandTabs(s))
 }
 
-// subagentInfoFor collects what the line for subagent entry e in session
-// parentID shows. A child linked to several entries (resumed) shows its
-// current figures on each of them.
 func (m *Model) subagentInfoFor(parentID string, e *TimelineEntry) subagentInfo {
 	var info subagentInfo
 	info.State, info.Reason = m.subagentStateOf(parentID, e)
@@ -64,11 +56,8 @@ func (m *Model) subagentInfoFor(parentID string, e *TimelineEntry) subagentInfo 
 	}
 	info.Tools = len(tools)
 
-	// Only the running entry ticks. An older entry of a resumed child is done
-	// even while the child runs again.
 	if info.State == stateRunning {
 		if !child.StartedAt.IsZero() {
-			// Tenths of a second: the line changes no more often than it shows.
 			info.Elapsed = m.now().Sub(child.StartedAt).Truncate(100 * time.Millisecond)
 		}
 	} else if !child.StartedAt.IsZero() && !child.EndedAt.IsZero() {
@@ -91,8 +80,6 @@ func (m *Model) subagentInfoFor(parentID string, e *TimelineEntry) subagentInfo 
 	return info
 }
 
-// refreshSubagentInfo fills the Subagent field of every subagent entry in
-// the focused session.
 func (m *Model) refreshSubagentInfo() {
 	sv, ok := m.sessions[m.focused]
 	if !ok {
@@ -103,15 +90,12 @@ func (m *Model) refreshSubagentInfo() {
 		if e.Kind != KindTool || e.ToolName != "subagent" {
 			continue
 		}
-		// A new value, not a write through the pointer: copies of the entry
-		// must not change with it.
 		if info := m.subagentInfoFor(m.focused, e); e.Subagent == nil || *e.Subagent != info {
 			e.Subagent = &info
 		}
 	}
 }
 
-// focusedChildRunning reports whether a child of the focused session runs.
 func (m *Model) focusedChildRunning() bool {
 	for child, parent := range m.childToParent {
 		if parent != m.focused {
@@ -124,8 +108,6 @@ func (m *Model) focusedChildRunning() bool {
 	return false
 }
 
-// toolHeaderText is a tool header without its marker: the tool name and its
-// main argument, unstyled.
 func toolHeaderText(e TimelineEntry) string {
 	if arg := toolHeaderArg(e); arg != "" {
 		return e.ToolName + " " + arg
@@ -144,7 +126,6 @@ var subagentMarks = map[subagentState]string{
 	stateParked:    "○",
 }
 
-// subagentMarkStyle is the colour of the mark, in the chat and in the tabs.
 func subagentMarkStyle(st subagentState) lipgloss.Style {
 	switch st {
 	case stateDone:
@@ -159,9 +140,6 @@ func subagentMarkStyle(st subagentState) lipgloss.Style {
 	return lipgloss.NewStyle()
 }
 
-// subagentStats returns the stats pieces of a line. drop shortens the
-// optional pieces from the right: 1 drops tok/s, 2 also the ctx token count
-// (leaving the percent), 3 also ctx.
 func subagentStats(info subagentInfo, drop int) []string {
 	stats := []string{string(info.State)}
 	switch info.State {
@@ -204,17 +182,12 @@ func subagentStats(info subagentInfo, drop int) []string {
 	return stats
 }
 
-// renderSubagentLine renders a subagent entry as one line, plus up to two
-// tail lines with the child's latest tool calls while it runs. Lines have no
-// margin and fit in width columns.
 func renderSubagentLine(info subagentInfo, width int) []string {
 	width = max(width, 1)
 	const name = "subagent"
 	mark := subagentMarks[info.State]
 	prefixW := VisualWidth(mark) + 1 + len(name) + 2
 
-	// The stats matter more than the task: cut the task first, down to
-	// minTaskWidth, and drop optional stats only when that is not enough.
 	task := info.Task
 	taskW := VisualWidth(task)
 	fits := func(taskW int, stats string) bool {
@@ -243,8 +216,6 @@ func renderSubagentLine(info subagentInfo, width int) []string {
 	if info.State == stateWaiting || info.State == stateSkipped {
 		nameStyle, taskStyle = tlTheme.Hint, tlTheme.Hint
 	}
-	// Last resort: drop whole stats pieces from the right to fit the room
-	// left, then cut the first piece, without a dangling separator.
 	room := width - prefixW
 	if task != "" {
 		room -= VisualWidth(task) + 2
@@ -289,9 +260,6 @@ func renderSubagentLine(info subagentInfo, width int) []string {
 	return lines
 }
 
-// formatElapsed formats a run time for display: tenths of a second under a
-// minute ("38.0s"), then minutes and seconds ("2m10s"), then hours and
-// minutes ("1h05m").
 func formatElapsed(d time.Duration) string {
 	switch {
 	case d < time.Minute:

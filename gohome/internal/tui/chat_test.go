@@ -52,7 +52,6 @@ func TestChatRenderThinkingInline(t *testing.T) {
 	c := NewChat(&entries, 20)
 	lines := c.Render(80)
 	joined := StripAnsi(strings.Join(lines, "\n"))
-	// Expanded thinking content is shown inline in full (dim italic).
 	if !strings.Contains(joined, "Let me reason") {
 		t.Errorf("thinking content missing: %q", joined)
 	}
@@ -73,7 +72,6 @@ func TestChatRenderCacheReuse(t *testing.T) {
 		t.Fatal("expected non-empty render")
 	}
 
-	// After first render, cache should be populated.
 	if entries[0].cachedLines == nil {
 		t.Error("expected cachedLines to be populated after first render")
 	}
@@ -81,7 +79,6 @@ func TestChatRenderCacheReuse(t *testing.T) {
 		t.Errorf("cachedWidth: got %d, want 80", entries[0].cachedWidth)
 	}
 
-	// Second render with same state should produce identical output.
 	second := c.Render(80)
 	if len(first) != len(second) {
 		t.Fatalf("line count mismatch: first=%d second=%d", len(first), len(second))
@@ -112,7 +109,6 @@ func TestChatRenderCacheInvalidatesOnWidthChange(t *testing.T) {
 		t.Errorf("expected cachedWidth 40 after second render, got %d", cachedWidth40)
 	}
 
-	// The outputs should differ because wrapping changed.
 	joined1 := strings.Join(first, "\n")
 	joined2 := strings.Join(second, "\n")
 	if joined1 == joined2 {
@@ -131,7 +127,6 @@ func TestChatRenderCacheInvalidatesOnTextChange(t *testing.T) {
 		t.Errorf("cachedText: got %q, want %q", entries[0].cachedText, "first version")
 	}
 
-	// Mutate the text (simulating a token delta append).
 	entries[0].Text = "first version, extended"
 	c.Render(80)
 
@@ -147,15 +142,11 @@ func TestCountLinesCacheBehavior(t *testing.T) {
 	}
 	c := NewChat(&entries, 40)
 
-	// Call Render first to populate caches.
 	c.Render(80)
 
-	// Now DisableAutoScroll calls countLines internally.
-	// It should use cached line counts rather than re-rendering.
 	c.ScrollToBottom()
 	c.DisableAutoScroll(80)
 
-	// After disabling, autoScroll should be false and scrollTop should be set.
 	if c.IsAutoScroll() {
 		t.Error("expected autoScroll to be false after DisableAutoScroll")
 	}
@@ -167,18 +158,14 @@ func TestSmartAutoScroll_PreservesManualScroll(t *testing.T) {
 		entries = append(entries, TimelineEntry{Kind: KindUser, Text: "message"})
 	}
 	c := NewChat(&entries, 10)
-	c.Render(80) // populate state
+	c.Render(80)
 
-	// Simulate manual scroll up
 	c.DisableAutoScroll(80)
 	c.ScrollUp(5)
 	savedTop := c.scrollTop
 
-	// Simulate what rebuildViewport does: SetTimeline + SetCursor
-	// In the new behavior, this should NOT reset scroll position
 	c.SetTimeline(&entries)
 	c.SetCursor(-1)
-	// autoScroll should still be false
 	if c.IsAutoScroll() {
 		t.Error("expected autoScroll to remain false after SetTimeline/SetCursor")
 	}
@@ -187,7 +174,6 @@ func TestSmartAutoScroll_PreservesManualScroll(t *testing.T) {
 	if len(lines) > 10 {
 		t.Errorf("expected max 10 lines, got %d", len(lines))
 	}
-	// scrollTop should be unchanged
 	if c.scrollTop != savedTop {
 		t.Errorf("scrollTop changed: got %d, want %d", c.scrollTop, savedTop)
 	}
@@ -198,7 +184,6 @@ func TestRenderThrottle_SkipsIntermediateRebuilds(t *testing.T) {
 	m.settings.RenderThrottleMs = 100
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 
-	// Send first token delta -- should render immediately (lastRenderTime is zero).
 	model1, _ := m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind:      agent.EventTokenDelta,
 		SessionID: "main",
@@ -206,8 +191,6 @@ func TestRenderThrottle_SkipsIntermediateRebuilds(t *testing.T) {
 	}})
 	m1 := model1.(*Model)
 
-	// Send second token delta immediately -- should be throttled because
-	// less than 100ms has elapsed since the first render.
 	model2, cmd2 := m1.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind:      agent.EventTokenDelta,
 		SessionID: "main",
@@ -215,19 +198,14 @@ func TestRenderThrottle_SkipsIntermediateRebuilds(t *testing.T) {
 	}})
 	m2 := model2.(*Model)
 
-	// cmd2 should include the tea.Tick that schedules the deferred render.
-	// (The spinner tick was already scheduled by the first delta, so it is
-	// not scheduled again.)
 	if cmd2 == nil {
 		t.Error("expected a non-nil command for throttled render, got nil")
 	}
 
-	// renderPending should be true since the rebuild was deferred.
 	if !m2.renderPending {
 		t.Error("expected renderPending to be true after throttled delta")
 	}
 
-	// Verify the text was still appended to the timeline (content is never lost).
 	sv := m2.sessions["main"]
 	last := sv.Timeline[len(sv.Timeline)-1]
 	if last.Text != "Hello world" {
@@ -278,21 +256,18 @@ func TestMouseWheelScrollsDuringApproval(t *testing.T) {
 func TestApprovalPgUpScrollsTimeline(t *testing.T) {
 	m := sizedModel(80, 24)
 
-	// Populate timeline with enough entries to need scrolling.
 	sv := m.Sessions()["main"]
 	for i := 0; i < 50; i++ {
 		sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindUser, Text: fmt.Sprintf("msg %d", i)})
 	}
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24}) // trigger layout
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 
-	// Activate an approval prompt.
 	ch := make(chan guard.ApprovalDecision, 1)
 	m.Update(ApprovalReqMsg{
 		Req:   guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: json.RawMessage(`{"command":"ls"}`)},
 		Reply: ch,
 	})
 
-	// PgUp should scroll the timeline, not be ignored.
 	m.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
 
 	if m.chat.IsAutoScroll() {
@@ -317,8 +292,6 @@ func TestRender_ReusesCachedEntries(t *testing.T) {
 		t.Errorf("expected at most 10 lines, got %d", len(rendered))
 	}
 
-	// Every entry is rendered once (to count lines) and cached; a second
-	// frame, including a cursor move, must not re-render any of them.
 	first := make([]*string, len(tl))
 	for i := range tl {
 		if len(tl[i].cachedLines) == 0 {
@@ -351,7 +324,6 @@ func TestSpinnerTick_SingleChain(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("expected a spinner tick to be scheduled on first event")
 	}
-	// Further deltas while a tick is in flight must not start another chain.
 	for i := 0; i < 5; i++ {
 		_, cmd = m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 			Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "x",
@@ -360,7 +332,6 @@ func TestSpinnerTick_SingleChain(t *testing.T) {
 			t.Fatalf("delta %d: expected no new command while a tick is in flight", i)
 		}
 	}
-	// The tick itself reschedules exactly one follow-up.
 	_, cmd = m.Update(spinnerTickMsg{})
 	if cmd == nil {
 		t.Fatal("expected spinner tick to reschedule itself")
@@ -409,7 +380,6 @@ func TestRenderThrottle_NonDeltaMessageRendersImmediately(t *testing.T) {
 		t.Fatal("expected second delta to be throttled")
 	}
 
-	// A key press arriving while a redraw is deferred must show current text.
 	m.Update(tuitest.Text("a"))
 	if m.renderPending {
 		t.Error("expected non-delta message to clear renderPending")
@@ -418,7 +388,6 @@ func TestRenderThrottle_NonDeltaMessageRendersImmediately(t *testing.T) {
 		t.Fatalf("expected fresh frame with all text, got:\n%s", v)
 	}
 
-	// The same holds for a non-delta agent event, such as a tool call.
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "!",
 	}})
@@ -603,9 +572,6 @@ func TestExtractToolArgSchemaKeys(t *testing.T) {
 	}
 }
 
-// TestChatRenderExpandsTabs verifies that no entry kind sends a raw tab to the
-// terminal. A raw tab moves the cursor without overwriting the cells it skips,
-// so old text (such as the spinner) stays visible there.
 func TestChatRenderExpandsTabs(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -653,8 +619,6 @@ func TestChat_NoticeWrapsAtNarrowWidth(t *testing.T) {
 	}
 }
 
-// Below 10 columns a notice is not wrapped, but each line must be its own entry
-// in the output so the line count matches what is drawn.
 func TestChat_NoticeTinyWidthSplitsNewlines(t *testing.T) {
 	tl := []TimelineEntry{{Kind: KindNotice, Text: "one\ntwo"}}
 	c := &ChatComponent{timeline: &tl, autoScroll: true, maxHeight: 100, cursor: -1}

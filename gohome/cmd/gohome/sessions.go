@@ -13,8 +13,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
-// loadChildren loads the subagent sessions of parentID for display. A failure
-// is logged and treated as no children, so resume still works.
 func loadChildren(home, cwd, parentID string) []*session.Session {
 	children, err := session.LoadChildren(home, cwd, parentID)
 	if err != nil {
@@ -24,9 +22,6 @@ func loadChildren(home, cwd, parentID string) []*session.Session {
 	return children
 }
 
-// closeWriter flushes and closes w at shutdown and reports a write or close
-// error on stderr. The input loop reports a failure during a run; one after the
-// last run, or in a one-shot headless run, is only seen here.
 func closeWriter(w *session.Writer, stderr io.Writer) {
 	err := w.Close()
 	if werr := w.Err(); werr != nil {
@@ -38,13 +33,8 @@ func closeWriter(w *session.Writer, stderr io.Writer) {
 	}
 }
 
-// errSessionInUse means another gohome process holds the session lock.
-// inUseError puts the session ID before its text.
 var errSessionInUse = errors.New("is open in another gohome process")
 
-// inUseError is errSessionInUse for the session file at path, with what the
-// lock file says about the process that holds the lock, and how to watch it
-// when it runs in the background. The pid is 0 when it could not be read.
 func inUseError(path string, info session.LockInfo) error {
 	id := session.IDOf(path)
 	err := fmt.Errorf("session %s %w", id, errSessionInUse)
@@ -58,8 +48,6 @@ func inUseError(path string, info session.LockInfo) error {
 	}
 }
 
-// lockSession takes the lock of the session file at path for this process.
-// The error is errSessionInUse when another process holds it.
 func lockSession(path string) (*session.Lock, error) {
 	l, err := session.TryLock(path, session.LockInfo{PID: os.Getpid(), Mode: session.LockForeground})
 	if errors.Is(err, session.ErrLocked) {
@@ -69,8 +57,6 @@ func lockSession(path string) (*session.Lock, error) {
 	return l, lockFailure(path, err)
 }
 
-// lockFailure adds the folder and what to do to session.ErrNoLocks, for the
-// session file at path. Any other err is returned as it is.
 func lockFailure(path string, err error) error {
 	if !errors.Is(err, session.ErrNoLocks) {
 		return err
@@ -78,8 +64,6 @@ func lockFailure(path string, err error) error {
 	return fmt.Errorf("%w on the file system of %s, and gohome needs them; put ~/.gohome on a local disk", err, filepath.Dir(path))
 }
 
-// loadLocked takes the lock of the saved session at path and loads it, in this
-// order, so that no other process can change the loaded session.
 func loadLocked(path string) (*session.Session, *session.Lock, error) {
 	lock, err := lockSession(path)
 	if err != nil {
@@ -93,23 +77,17 @@ func loadLocked(path string) (*session.Session, *session.Lock, error) {
 	return sess, lock, nil
 }
 
-// createdFiles lists the session files this process created. On exit, the
-// blank ones are removed. Files from other instances are not touched.
 type createdFiles struct {
 	mu    sync.Mutex
 	paths []string
 }
 
-// add records path as created by this process.
 func (c *createdFiles) add(path string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.paths = append(c.paths, path)
 }
 
-// removeBlank deletes the recorded files that have no user message. held is
-// the lock of the current session. A file that another process has open by now
-// is kept.
 func (c *createdFiles) removeBlank(held *session.Lock) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -122,9 +100,6 @@ func (c *createdFiles) removeBlank(held *session.Lock) {
 	}
 }
 
-// resumeSession makes the saved session of listing l, chosen in the /resume
-// browser of (home, cwd), the active one and returns it with its subagent
-// sessions. During a run the swap is queued (ADR-017).
 func resumeSession(state *agent.SessionState, home, cwd string, l session.Listing) (*session.Session, []*session.Session, error) {
 	if l.ID == state.Session().ID {
 		return nil, nil, fmt.Errorf("session %s is already open here", l.ID)
@@ -133,16 +108,12 @@ func resumeSession(state *agent.SessionState, home, cwd string, l session.Listin
 	if err != nil {
 		return nil, nil, err
 	}
-	// Swap takes over the lock, also when it fails.
 	if err := state.Swap("resume "+l.ID, agent.SwapTarget{Session: loaded, Path: l.Path, Lock: lock}); err != nil {
 		return nil, nil, err
 	}
 	return loaded, loadChildren(home, cwd, loaded.ID), nil
 }
 
-// newSession makes a new, empty session the active one (/new) and returns
-// its ID. The file is recorded in created. During a run the swap is queued
-// (ADR-017).
 func newSession(state *agent.SessionState, home, cwd string, created *createdFiles) (string, error) {
 	id := session.NewID()
 	ms := state.ModelSettings()
@@ -151,8 +122,6 @@ func newSession(state *agent.SessionState, home, cwd string, created *createdFil
 	if err != nil {
 		return "", err
 	}
-	// A queued swap creates the session file later, or never if it fails.
-	// removeBlank then only removes the lock file.
 	created.add(path)
 	if err := state.Swap("new "+id, agent.SwapTarget{Session: newSess, Path: path, New: true, Lock: lock}); err != nil {
 		return "", err

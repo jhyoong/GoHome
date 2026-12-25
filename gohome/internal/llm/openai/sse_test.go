@@ -14,7 +14,6 @@ import (
 
 const textChunk = `{"choices":[{"index":0,"delta":{"content":"x"},"finish_reason":null}]}`
 
-// Data after [DONE] is not read.
 func TestPumpEvents_CRLFAndDone(t *testing.T) {
 	in := "data: " + textChunk + "\r\n\r\ndata: [DONE]\r\n\r\ndata: after\r\n\r\n"
 	events := slices.Collect(pumpEvents(strings.NewReader(in)))
@@ -39,7 +38,6 @@ func TestPumpEvents_DoneWithTrailingSpace(t *testing.T) {
 	}
 }
 
-// A read error reaches the caller with its type (ADR-010).
 func TestPumpEvents_ReadErrorKeepsType(t *testing.T) {
 	idle := fmt.Errorf("openai: %w", common.ErrStreamIdle)
 	body := io.MultiReader(strings.NewReader("data: "+textChunk+"\n\n"), iotest.ErrReader(idle))

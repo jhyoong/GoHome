@@ -21,8 +21,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// waitFor polls cond every few milliseconds until it is true. It fails the
-// test with "timed out waiting for <what>" after five seconds.
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -34,20 +32,16 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// blockingClient returns a client that sends one delta and then keeps the
-// stream open until the test ends.
 func blockingClient(t *testing.T) common.Client {
 	t.Helper()
 	c, _ := llmtest.Blocking(t)
 	return c
 }
 
-// turnEnd is a stream event that ends a turn with the given stop reason.
 func turnEnd(stop string) common.StreamEvent {
 	return common.StreamEvent{Kind: common.EventTurnDone, StopReason: stop}
 }
 
-// recorderFrontend captures events and delivers input from a channel.
 type recorderFrontend struct {
 	mu     sync.Mutex
 	events []agent.Event
@@ -61,7 +55,6 @@ func (r *recorderFrontend) Emit(sessionID string, ev agent.Event) {
 	r.events = append(r.events, ev)
 }
 
-// count returns how many events of the given kind were emitted.
 func (r *recorderFrontend) count(kind agent.EventKind) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -74,7 +67,6 @@ func (r *recorderFrontend) count(kind agent.EventKind) int {
 	return n
 }
 
-// total returns how many events were emitted.
 func (r *recorderFrontend) total() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -99,20 +91,16 @@ func (r *recorderFrontend) SteerCh() <-chan string {
 	return nil
 }
 
-// testLoop is an input loop running on its own goroutine over a fresh session
-// "current" with a real writer in a temp dir.
 type testLoop struct {
 	state  *agent.SessionState
 	sess   *session.Session
 	writer *session.Writer
-	path   string // the file of writer
+	path   string
 	loop   *inputLoop
 	cancel context.CancelFunc
 	done   chan struct{}
 }
 
-// startLoop starts the input loop for fe and client. The loop is stopped and
-// the writer closed when the test ends.
 func startLoop(t *testing.T, fe interface {
 	agent.Frontend
 	guard.Frontend
@@ -146,7 +134,6 @@ func startLoop(t *testing.T, fe interface {
 	return l
 }
 
-// stop cancels the process context and waits for the loop to exit.
 func (l *testLoop) stop(t *testing.T) {
 	t.Helper()
 	l.cancel()
@@ -161,20 +148,16 @@ func TestRunLoop_CancelMidTurn(t *testing.T) {
 	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
 	l := startLoop(t, fe, blockingClient(t))
 
-	// Send user input to start a turn.
 	fe.input <- agent.UserInput{Text: "hello"}
 	waitFor(t, "the first event", func() bool { return fe.total() > 0 })
 
-	// Verify the run has a cancel func.
 	l.loop.mu.Lock()
 	if l.loop.cancel == nil {
 		t.Fatal("cancel should be set while the run is in flight")
 	}
 	l.loop.mu.Unlock()
-	// Cancel the run (simulating the CancelSession callback).
 	l.loop.cancelRun()
 
-	// The input loop must not exit: only the per-turn context was cancelled.
 	waitFor(t, "the cancelled run to finish", func() bool { return fe.count(agent.EventRunDone) == 1 })
 	select {
 	case <-l.done:
@@ -188,7 +171,6 @@ func TestRunLoop_CancelMidTurn(t *testing.T) {
 	}
 	l.loop.mu.Unlock()
 
-	// Verify frontend saw a cancelled turn_done.
 	fe.mu.Lock()
 	var sawCancelledDone bool
 	for _, ev := range fe.events {
@@ -208,11 +190,9 @@ func TestConcurrentSwapAndRun(t *testing.T) {
 	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
 	l := startLoop(t, fe, blockingClient(t))
 
-	// Start a turn and wait for it to be in flight.
 	fe.input <- agent.UserInput{Text: "hello"}
 	waitFor(t, "the first event", func() bool { return fe.total() > 0 })
 
-	// Queue a swap while the turn is in flight.
 	newSess := session.NewSession("swapped", t.TempDir(), "model", "ep")
 	newWriterPath := filepath.Join(t.TempDir(), "swapped.jsonl")
 
@@ -221,13 +201,10 @@ func TestConcurrentSwapAndRun(t *testing.T) {
 		t.Fatalf("swap error: %v", err)
 	}
 
-	// Session should still be the original while turn is in flight.
 	if l.state.Session().ID != "current" {
 		t.Errorf("session = %q, want current (swap is queued)", l.state.Session().ID)
 	}
 
-	// Cancel the turn to let it finish. DrainPending then runs the swap and
-	// the frontend gets EventSessionSwapped.
 	l.loop.cancelRun()
 	waitFor(t, "EventSessionSwapped", func() bool { return fe.count(agent.EventSessionSwapped) == 1 })
 	t.Cleanup(func() { _ = l.state.Writer().Close() })
@@ -300,8 +277,6 @@ func TestSetupLogging_KeepsExistingDirPerms(t *testing.T) {
 	}
 }
 
-// writeSession writes a session file with one user message, then events, and
-// returns its path.
 func writeSession(t *testing.T, home, cwd string, start session.SessionStart, text string, events ...any) string {
 	t.Helper()
 	path := session.SessionPath(home, cwd, start.ID, start.StartedAt)
@@ -317,9 +292,6 @@ func writeSession(t *testing.T, home, cwd string, start session.SessionStart, te
 	return path
 }
 
-// TestFindSaved_SkipsChildAndLoadsChildren checks that the
-// child starts after its parent, but --resume must pick the parent, and the
-// parent's children must load for display.
 func TestFindSaved_SkipsChildAndLoadsChildren(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/home/user/proj"
@@ -350,11 +322,9 @@ func TestRunLoop_WriteFailureIsNoticeOnce(t *testing.T) {
 		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
 	}})
 
-	// An unknown event type makes the background writer record an error.
 	l.writer.Emit(42)
 	waitFor(t, "the writer error", func() bool { return l.writer.Err() != nil })
 
-	// Two runs on the same writer: the notice must appear once.
 	for run := 1; run <= 2; run++ {
 		fe.input <- agent.UserInput{Text: "hello"}
 		waitFor(t, "the run to finish", func() bool { return fe.count(agent.EventRunDone) >= run })
@@ -377,7 +347,6 @@ func TestRunLoop_WriteFailureIsNoticeOnce(t *testing.T) {
 	}
 }
 
-// denyFrontend denies every approval after calling onApproval.
 type denyFrontend struct {
 	recorderFrontend
 	onApproval func()
@@ -388,18 +357,14 @@ func (d *denyFrontend) RequestApproval(_ context.Context, _ guard.ApprovalReques
 	return guard.ApprovalDecision{Outcome: guard.Deny}, nil
 }
 
-// TestRunLoop_DeniedRunAppliesPendingSwap verifies that a session swap
-// queued during a run is applied when the run ends with a tool denial.
 func TestRunLoop_DeniedRunAppliesPendingSwap(t *testing.T) {
 	newSess := session.NewSession("swapped", t.TempDir(), "model", "ep")
 	newWriterPath := filepath.Join(t.TempDir(), "swapped.jsonl")
 	fe := &denyFrontend{recorderFrontend: recorderFrontend{input: make(chan agent.UserInput, 1)}}
 	var l *testLoop
 	fe.onApproval = func() {
-		// The agent is busy here, so the swap is queued.
 		_ = l.state.Swap("new swapped", agent.SwapTarget{Session: newSess, Path: newWriterPath})
 	}
-	// Every request asks for one shell call, which the frontend denies.
 	l = startLoop(t, fe, &llmtest.Client{Events: []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "shell", InputJSON: `{}`}, turnEnd("tool_use"),
 	}})
@@ -410,15 +375,10 @@ func TestRunLoop_DeniedRunAppliesPendingSwap(t *testing.T) {
 	l.stop(t)
 }
 
-// newTurnEndClient answers each request with a clean turn end.
 func newTurnEndClient() *llmtest.Client {
 	return &llmtest.Client{Events: []common.StreamEvent{turnEnd("end_turn")}}
 }
 
-// TestApplyModelConfig_DefaultsAndCurrentModel applies a config with no
-// maxTokens, thinking or thinkingBudget to a resumed session saved with an
-// old model. maxTokens gets the startup default, thinking is adaptive, and the
-// turn sends the new model.
 func TestApplyModelConfig_DefaultsAndCurrentModel(t *testing.T) {
 	sess := session.NewSession("resumed", t.TempDir(), "old-model", "old-cfg")
 	state := agent.NewSessionState(sess, nil, nil)
@@ -457,7 +417,6 @@ func TestApplyModelConfig_DefaultsAndCurrentModel(t *testing.T) {
 	}
 }
 
-// TestApplyModelConfig_BudgetMode sends the configured budget and effort.
 func TestApplyModelConfig_BudgetMode(t *testing.T) {
 	sess := session.NewSession("s", t.TempDir(), "m", "c")
 	state := agent.NewSessionState(sess, nil, nil)
@@ -472,9 +431,6 @@ func TestApplyModelConfig_BudgetMode(t *testing.T) {
 	}
 }
 
-// TestApplyModelConfig_InvalidBudgetKeepsCurrentModel rejects a budget that
-// does not fit below maxTokens and leaves the active model unchanged. This is
-// the path /model uses.
 func TestApplyModelConfig_InvalidBudgetKeepsCurrentModel(t *testing.T) {
 	sess := session.NewSession("s", t.TempDir(), "old-model", "old")
 	state := agent.NewSessionState(sess, nil, nil)
@@ -499,12 +455,10 @@ func TestApplyModelConfig_InvalidBudgetKeepsCurrentModel(t *testing.T) {
 	}
 }
 
-// TestCloseWriter checks that a write failure still queued at shutdown is
-// reported, not lost, and that a clean close prints nothing.
 func TestCloseWriter(t *testing.T) {
 	cases := []struct {
 		name string
-		ev   any // an unknown event type makes the background writer record an error
+		ev   any
 		want string
 	}{
 		{"write failure", 42, "session not saved"},
@@ -552,9 +506,6 @@ func TestCompactConfig_Defaults(t *testing.T) {
 	}
 }
 
-// TestRunLoop_Compact checks that an input with Compact set runs
-// CompactNow: it is not added to the history as a user message, and the
-// frontend gets a notice and RunDone.
 func TestRunLoop_Compact(t *testing.T) {
 	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
 	l := startLoop(t, fe, blockingClient(t))
@@ -579,8 +530,6 @@ func TestRunLoop_Compact(t *testing.T) {
 	}
 }
 
-// A message whose text is the old /compact marker is plain user text: only
-// UserInput.Compact runs a compaction.
 func TestRunLoop_CompactMarkerTextIsSent(t *testing.T) {
 	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
 	l := startLoop(t, fe, newTurnEndClient())
@@ -594,7 +543,6 @@ func TestRunLoop_CompactMarkerTextIsSent(t *testing.T) {
 	}
 }
 
-// badWriterPath returns a path whose parent is a file, so OpenWriter fails.
 func badWriterPath(t *testing.T) string {
 	t.Helper()
 	blocker := filepath.Join(t.TempDir(), "blocker")
@@ -604,9 +552,6 @@ func badWriterPath(t *testing.T) string {
 	return filepath.Join(blocker, "s.jsonl")
 }
 
-// TestNewAndResumeSession runs /new and then /resume of the first session:
-// the new file starts with session_start and is recorded as created, and a
-// resume appends to the resumed session's own file.
 func TestNewAndResumeSession(t *testing.T) {
 	home, cwd := t.TempDir(), t.TempDir()
 	firstPath := filepath.Join(t.TempDir(), "first.jsonl")
@@ -658,8 +603,6 @@ func TestNewAndResumeSession(t *testing.T) {
 	}
 }
 
-// A queued swap that fails must tell the user and point the TUI back at the
-// session still in use.
 func TestDrainPendingSwap_FailureNotice(t *testing.T) {
 	sess := session.NewSession("current", t.TempDir(), "model", "ep")
 	writer := sessiontest.OpenWriter(t, filepath.Join(t.TempDir(), "s.jsonl"))
@@ -721,17 +664,16 @@ func TestStartupPlan(t *testing.T) {
 	cases := []struct {
 		name     string
 		global   string
-		project  string // "" means no project file
+		project  string
 		model    string
 		headless bool
 
-		// wantErr is a substring of the error; "" with fails set means any error.
 		fails   bool
 		wantErr string
 
-		repair         bool // the global file is broken and needs the wizard
-		projectSkipped bool // the project file is broken and was skipped
-		shellTimeout   int  // 0 means not checked
+		repair         bool
+		projectSkipped bool
+		shellTimeout   int
 	}{
 		{name: "ok", global: goodGlobal},
 		{name: "repair interactive", global: brokenGlobal, project: `{"shellTimeoutMs": 7}`, repair: true, shellTimeout: 7},

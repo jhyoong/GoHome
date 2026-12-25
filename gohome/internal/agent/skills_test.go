@@ -15,7 +15,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// testSkills returns a set with one skill named x, and the skill's folder.
 func testSkills(t *testing.T) (*skills.Set, string) {
 	t.Helper()
 	root := t.TempDir()
@@ -29,8 +28,6 @@ func testSkills(t *testing.T) (*skills.Set, string) {
 	return skills.Scan(root, "", nil), dir
 }
 
-// checkSkillBlocks fails unless blocks start with a /x skill block followed
-// by a text block holding text.
 func checkSkillBlocks(t *testing.T, blocks []common.Block, text string) {
 	t.Helper()
 	if len(blocks) < 2 {
@@ -138,8 +135,6 @@ func TestAddUserMessage_WithImages(t *testing.T) {
 	checkSkillBlocks(t, blocks, text)
 }
 
-// TestSpawn_ChildGetsSkills checks that a subagent gets the skills list in
-// its prompt, the skill tool, and /<skill-name> in a steer.
 func TestSpawn_ChildGetsSkills(t *testing.T) {
 	home := t.TempDir()
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{
@@ -173,7 +168,6 @@ func TestSpawn_ChildGetsSkills(t *testing.T) {
 	checkSkillBlocks(t, steer[len(steer)-2:], "/x")
 }
 
-// The chat shows that the skill loaded, as a resumed session does.
 func TestAddUserMessage_SkillLoadedNotice(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, &llmtest.Client{}, fe)

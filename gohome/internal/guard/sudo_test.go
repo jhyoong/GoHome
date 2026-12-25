@@ -77,7 +77,6 @@ func TestIsSudoCommand(t *testing.T) {
 }
 
 func TestNeedsSudoPassword_Windows(t *testing.T) {
-	// The shell tool ignores the sudo password on Windows, so no prompt.
 	withGOOS(t, "windows")
 	if needsSudoPassword("sudo ls") {
 		t.Error("windows: sudo must not be detected")
@@ -90,7 +89,6 @@ func TestNeedsSudoPassword_Windows(t *testing.T) {
 	}
 }
 
-// FuzzIsSudoCommand checks that the quote scanner never panics.
 func FuzzIsSudoCommand(f *testing.F) {
 	for _, s := range []string{"echo 'a; sudo b'", `echo "$(sudo id)"`, "echo \"`sudo id`\"", `$'\'`, `"$(`, "\"`", `'`, `\`} {
 		f.Add(s)

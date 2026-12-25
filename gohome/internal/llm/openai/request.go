@@ -10,40 +10,33 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// openaiToolFunction is the function spec inside an OpenAI tool definition.
 type openaiToolFunction struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
 	Parameters  json.RawMessage `json:"parameters"`
 }
 
-// openaiTool is the OpenAI wire shape for a tool definition.
 type openaiTool struct {
 	Type     string             `json:"type"`
 	Function openaiToolFunction `json:"function"`
 }
 
-// openaiToolCallFunction is the function spec inside a tool_call.
 type openaiToolCallFunction struct {
 	Name      string `json:"name"`
 	Arguments string `json:"arguments"`
 }
 
-// openaiToolCall is the OpenAI wire shape for a tool_call in an assistant message.
 type openaiToolCall struct {
 	ID       string                 `json:"id"`
 	Type     string                 `json:"type"`
 	Function openaiToolCallFunction `json:"function"`
 }
 
-// openaiTextMessage is an OpenAI system-role or user-role message.
 type openaiTextMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
 }
 
-// openaiPartsMessage is a user-role message whose content is a list of text
-// and image_url parts. fromTool marks the message made for tool result images.
 type openaiPartsMessage struct {
 	Role     string `json:"role"`
 	Content  []any  `json:"content"`
@@ -66,8 +59,6 @@ type openaiImagePart struct {
 
 func textPart(s string) openaiTextPart { return openaiTextPart{Type: "text", Text: s} }
 
-// imagePart reads the saved copy. A missing copy becomes a text part. The
-// base64 text is encoded straight into the URL string, so it is made once.
 func imagePart(r common.ImageRef) any {
 	data, err := r.Data()
 	if err != nil {
@@ -78,7 +69,7 @@ func imagePart(r common.ImageRef) any {
 	url.Grow(len(prefix) + base64.StdEncoding.EncodedLen(len(data)))
 	url.WriteString(prefix)
 	enc := base64.NewEncoder(base64.StdEncoding, &url)
-	_, _ = enc.Write(data) // a strings.Builder write never fails
+	_, _ = enc.Write(data)
 	_ = enc.Close()
 	return openaiImagePart{
 		Type:     "image_url",
@@ -86,52 +77,39 @@ func imagePart(r common.ImageRef) any {
 	}
 }
 
-// openaiAssistantMessage is an OpenAI assistant-role message.
-// Content may be null when tool_calls are present; use *string so we can set null.
 type openaiAssistantMessage struct {
 	Role      string           `json:"role"`
 	Content   *string          `json:"content"`
 	ToolCalls []openaiToolCall `json:"tool_calls,omitempty"`
 }
 
-// openaiToolMessage is an OpenAI tool-role message.
 type openaiToolMessage struct {
 	Role       string `json:"role"`
 	ToolCallID string `json:"tool_call_id"`
 	Content    string `json:"content"`
 }
 
-// openaiStreamOptions requests usage in the final stream chunk.
 type openaiStreamOptions struct {
 	IncludeUsage bool `json:"include_usage"`
 }
 
-// openaiBody is the OpenAI wire shape for a chat completions request body.
 type openaiBody struct {
-	Model           string              `json:"model"`
-	Messages        []any               `json:"messages"`
-	Tools           []openaiTool        `json:"tools,omitempty"`
-	MaxTokens       int                 `json:"max_tokens,omitempty"`
-	MaxCompletion   int                 `json:"max_completion_tokens,omitempty"`
-	Stream          bool                `json:"stream"`
-	StreamOptions   openaiStreamOptions `json:"stream_options"`
-	ReasoningEffort string              `json:"reasoning_effort,omitempty"`
-	// ChatTemplateKwargs is passed to the chat template by servers such as
-	// llama.cpp and vLLM. Sent only when the model config opts in.
-	ChatTemplateKwargs map[string]any `json:"chat_template_kwargs,omitempty"`
+	Model              string              `json:"model"`
+	Messages           []any               `json:"messages"`
+	Tools              []openaiTool        `json:"tools,omitempty"`
+	MaxTokens          int                 `json:"max_tokens,omitempty"`
+	MaxCompletion      int                 `json:"max_completion_tokens,omitempty"`
+	Stream             bool                `json:"stream"`
+	StreamOptions      openaiStreamOptions `json:"stream_options"`
+	ReasoningEffort    string              `json:"reasoning_effort,omitempty"`
+	ChatTemplateKwargs map[string]any      `json:"chat_template_kwargs,omitempty"`
 }
 
-// bodyOptions are the model config settings that shape the request body.
 type bodyOptions struct {
-	// maxTokensField names the request field for the output limit; empty
-	// means max_tokens.
-	maxTokensField string
-	// thinkingOffFlag sends chat_template_kwargs.enable_thinking=false when
-	// the request has thinking off.
+	maxTokensField  string
 	thinkingOffFlag bool
 }
 
-// buildOpenAIBody translates a common.Request to OpenAI chat completions wire-format JSON.
 func buildOpenAIBody(req common.Request, opts bodyOptions) ([]byte, error) {
 	if req.MaxTokens <= 0 {
 		return nil, fmt.Errorf("openai: max_tokens must be > 0")
@@ -139,7 +117,6 @@ func buildOpenAIBody(req common.Request, opts bodyOptions) ([]byte, error) {
 
 	var msgs []any
 
-	// Prepend system message if present.
 	if req.System != "" {
 		msgs = append(msgs, openaiTextMessage{Role: "system", Content: req.System})
 	}
@@ -149,8 +126,6 @@ func buildOpenAIBody(req common.Request, opts bodyOptions) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		// The message made for tool result images joins a user message
-		// that directly follows it.
 		if m.Role == common.RoleUser && len(msgs) > 0 && len(translated) > 0 {
 			if prev, ok := msgs[len(msgs)-1].(openaiPartsMessage); ok && prev.fromTool {
 				prev.Content = append(prev.Content, userParts(translated[0])...)
@@ -209,7 +184,6 @@ func translateMessage(m common.Message) ([]any, error) {
 	}
 }
 
-// userParts returns the content parts of a translated user message.
 func userParts(msg any) []any {
 	switch u := msg.(type) {
 	case openaiPartsMessage:
@@ -261,8 +235,6 @@ func translateAssistantMessage(m common.Message) ([]any, error) {
 		case common.BlockText:
 			textParts = append(textParts, b.Text)
 		case common.BlockThinking, common.BlockRedactedThinking:
-			// OpenAI does not support thinking blocks; skip without emitting.
-			// The thinking content is preserved in session history but not sent to OpenAI.
 		case common.BlockToolUse:
 			args := b.InputJSON
 			if args == "" {
@@ -285,8 +257,6 @@ func translateAssistantMessage(m common.Message) ([]any, error) {
 		Role:      "assistant",
 		ToolCalls: toolCalls,
 	}
-	// content stays nil (null in JSON) when only tool_calls are present.
-	// A thinking-only turn sends "" rather than null.
 	if len(textParts) > 0 || len(toolCalls) == 0 {
 		s := strings.Join(textParts, "")
 		msg.Content = &s
@@ -308,8 +278,6 @@ func translateToolMessage(m common.Message) ([]any, error) {
 			imageParts = append(imageParts,
 				textPart("Image from tool result "+b.ToolUseID+": "+img.Name()), imagePart(img))
 		}
-		// The OpenAI wire has no error flag, so an error result says so in
-		// its text, once.
 		content := b.ResultText
 		if b.IsError && !strings.HasPrefix(content, "Error: ") {
 			content = "Error: " + content

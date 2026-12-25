@@ -25,7 +25,6 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 	refusedCall := agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "shell", InputJSON: `{"command":"rm -rf /"}`}
 
 	nodes := []fcNode{
-		// Agent loop.
 		{ID: "r_attach", Area: "agent_loop", Label: "Message text has image paths, or the input has prepared images: each is processed (a prepared one is only saved) and attached; a failure shows a notice and the message still sends", Anchor: "internal/agent.(*Agent).AddUserMessage",
 			Covers: []string{"agent-event:user_images"}},
 		{ID: "r_start", Area: "agent_loop", Label: "Run starts: session marked busy", Anchor: "internal/agent.(*Agent).run"},
@@ -108,7 +107,6 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 				agent.Event{Kind: agent.EventSteerDelivered, SteerText: "also run go vet"})}},
 		{ID: "r_done", Area: "agent_loop", Label: "Run done: session idle; queued messages are sent as one message", Anchor: "internal/agent.(*Agent).run", Covers: []string{"agent-event:run_done"}},
 
-		// Tool dispatch.
 		{ID: "d_each", Area: "tool_dispatch", Label: "For each tool call, in order", Anchor: "internal/agent.(*Agent).run"},
 		{ID: "d_cancelled", Area: "tool_dispatch", Label: "Run cancelled: result 'skipped: cancelled'; a steer is left for the next run", Anchor: "internal/agent.cancelSkipMsg"},
 		{ID: "d_deny_skipped", Area: "tool_dispatch", Label: "An earlier call of this message got a plain deny: skipped without an approval prompt", Anchor: "internal/agent.denySkipMsg"},
@@ -257,12 +255,8 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 	return nodes, edges
 }
 
-// fcSelectLastExpanded selects the last timeline entry and expands it.
 type fcSelectLastExpanded struct{}
 
-// fcEvents returns a screen builder that adds a user prompt to the main
-// session, then sends each event as an agent event for "main". An
-// fcSelectLastExpanded value selects and expands the last entry.
 func fcEvents(evs ...any) func(*tui.Model) *tui.Model {
 	return func(m *tui.Model) *tui.Model {
 		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "fix the failing test in parser_test.go"})

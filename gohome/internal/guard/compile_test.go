@@ -21,8 +21,8 @@ func TestCompileAllows_Tool(t *testing.T) {
 	}{
 		{"read", nil, true},
 		{"write", nil, true},
-		{"edit", nil, true},    // project adds to global
-		{"delete", nil, false}, // not in either
+		{"edit", nil, true},
+		{"delete", nil, false},
 	}
 	for _, c := range cases {
 		got := wl.Allows(c.tool, c.input)
@@ -45,10 +45,10 @@ func TestCompileAllows_Bash(t *testing.T) {
 		cmd  string
 		want bool
 	}{
-		{"git status -sb", true},     // global pattern
-		{"ls -la /tmp", true},        // project pattern
-		{"rm -rf /", false},          // no matching pattern
-		{"git log --oneline", false}, // doesn't match ^git status
+		{"git status -sb", true},
+		{"ls -la /tmp", true},
+		{"rm -rf /", false},
+		{"git log --oneline", false},
 	}
 	for _, c := range cases {
 		got := wl.Allows("shell", shellInput(c.cmd))
@@ -59,8 +59,7 @@ func TestCompileAllows_Bash(t *testing.T) {
 }
 
 func TestCompileAutoAnchor(t *testing.T) {
-	// Pattern without ^ is auto-anchored so "ls" matches "ls -la" but NOT "pls"
-	global := WhitelistFile{Shell: []string{"ls"}} // no ^ prefix
+	global := WhitelistFile{Shell: []string{"ls"}}
 	wl, err := Compile(global, WhitelistFile{}, "")
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
@@ -75,14 +74,12 @@ func TestCompileAutoAnchor(t *testing.T) {
 }
 
 func TestCompileBadRegex(t *testing.T) {
-	// Bad regex should be skipped; valid entries still load
 	global := WhitelistFile{Shell: []string{"[invalid", "^git status"}}
 	wl, err := Compile(global, WhitelistFile{}, "")
 	if err != nil {
 		t.Fatalf("Compile should not return error for bad regex, got: %v", err)
 	}
 
-	// Good pattern still works
 	if !wl.Allows("shell", shellInput("git status")) {
 		t.Error("expected valid pattern to still work after bad regex is skipped")
 	}
@@ -115,20 +112,17 @@ func TestAllowsBlocksChainingAndPartialWords(t *testing.T) {
 		{"git status -s", true},
 		{"git status", true},
 		{"git statuses", false},
-		// Patterns whose own text already ends at a boundary keep working.
 		{"cat file.txt", true},
 		{"catalog", false},
 		{"echo hello", true},
-		{"echoes", true}, // ".*" consumes the rest of the command by design
+		{"echoes", true},
 		{"echo hi; id", false},
 		{"pwd", true},
 		{"pwd -P", false},
-		// A tab is a word boundary like a space.
 		{"ls\t-la", true},
 		{"git status\t-s", true},
 		{"head\tfile.txt", true},
 		{"lsof\t-i", false},
-		// A carriage return is treated as a shell operator.
 		{"echo hi\rrm x", false},
 	}
 	for _, c := range cases {

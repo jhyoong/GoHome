@@ -13,24 +13,19 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// APIVersion is the Anthropic-Version header gohome sends.
 const APIVersion = "2023-06-01"
 
-// Client implements common.Client for the Anthropic Messages API.
 type Client struct {
-	base    string
-	apiKey  string
-	model   string
-	headers map[string]string
-	hc      *http.Client
-	retry   common.RetryPolicy
-	// idle is the stream idle timeout; zero means common.DefaultIdleTimeout.
-	idle time.Duration
-	// promptCache adds cache_control markers to the system prompt and last message.
+	base        string
+	apiKey      string
+	model       string
+	headers     map[string]string
+	hc          *http.Client
+	retry       common.RetryPolicy
+	idle        time.Duration
 	promptCache bool
 }
 
-// New creates a Client from a ModelConfig and resolved API key.
 func New(e config.ModelConfig, apiKey string, retry common.RetryPolicy) *Client {
 	return &Client{
 		base:        e.BaseURL,
@@ -44,9 +39,6 @@ func New(e config.ModelConfig, apiKey string, retry common.RetryPolicy) *Client 
 	}
 }
 
-// Stream sends req to Anthropic and returns a channel of StreamEvent values.
-// It delegates to common.StreamRequest for retry, error handling, and goroutine
-// management.
 func (c *Client) Stream(ctx context.Context, req common.Request) (<-chan common.StreamEvent, error) {
 	if req.Model == "" {
 		req.Model = c.model
@@ -85,7 +77,6 @@ func (c *Client) Stream(ctx context.Context, req common.Request) (<-chan common.
 	}, pumpEvents)
 }
 
-// pumpEvents reads the Anthropic SSE stream from body and translates it.
 func pumpEvents(body io.Reader) iter.Seq[common.StreamEvent] {
 	return translateEvents(common.SSEFrames(body))
 }

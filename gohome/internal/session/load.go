@@ -14,38 +14,8 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// Load reads a JSONL session file and reconstructs the Session metadata and
-// conversation history (Session.History).
-//
-// Rules that are not obvious:
-//   - Consecutive tool_result events are merged into one RoleTool message,
-//     as the live agent loop sends them. The last tool_result dir restores
-//     the shell folder.
-//   - A compaction replaces the history before it. Messages before the last
-//     compaction are not decoded in full: only their usage and shell folder
-//     are read.
-//   - Usage of each assistant_message sets LastUsage.
-//   - session_end sets EndReason and EndedAt (from the envelope ts); the
-//     last one wins. A later user_message, assistant_message, tool_result or
-//     approval clears both: the session went on. Ended is true only when
-//     session_end is the last line. subagent_resumed adds to
-//     ParentToolUseIDs.
-//   - subagent_spawn events, except resumed ones, are counted so new child
-//     IDs continue the numbering.
-//   - After replay, a tool_use with no recorded result gets a synthetic
-//     error result so the history is valid to resend.
-//   - A file whose session_start has no startedAt is from an older gohome
-//     version and returns an error.
-//   - A parked event is pending until a later user_message,
-//     assistant_message, tool_result, approval or compaction line. The
-//     others (session_end, warning, model_change, subagent_*) do not clear
-//     it. A pending park is set in Session.Parked, and the parked call and
-//     the calls after it get no synthetic result. If the parked ID is not a
-//     tool_use of the last assistant message, the session is not parked.
-//   - Approval (except as above) and subagent_done events are ignored.
 func Load(path string) (*Session, error) { return load(path, false) }
 
-// load is Load, or LoadLive when live is set.
 func load(path string, live bool) (*Session, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -64,14 +34,9 @@ func load(path string, live bool) (*Session, error) {
 	var sess *Session
 	var history []common.Message
 	spawned := 0
-	// shellDir is the shell folder from the last tool result ("" is the
-	// project folder).
 	shellDir := ""
-	// parked is the pending park, nil when none.
 	var parked *Parked
-	ended := false // the last line is session_end
-	// wentOn is for a line that shows the session went on after a park or an
-	// end.
+	ended := false
 	wentOn := func() {
 		parked = nil
 		if sess != nil {
@@ -83,7 +48,6 @@ func load(path string, live bool) (*Session, error) {
 	err = forEachLine(f, func(raw []byte) bool {
 		line++
 		ended = false
-		// replaced is true for lines whose messages a later compaction drops.
 		replaced := line < lastCompaction
 
 		var envelope struct {
@@ -108,8 +72,6 @@ func load(path string, live bool) (*Session, error) {
 				sess.ParentToolUseIDs = append(sess.ParentToolUseIDs, ev.ParentToolUseID)
 			}
 			sess.Depth = ev.Depth
-			// A zero StartedAt means a file from an older gohome version;
-			// Load rejects it after the replay.
 			sess.StartedAt = ev.StartedAt
 
 		case "model_change":
@@ -128,6 +90,8 @@ func load(path string, live bool) (*Session, error) {
 			parked = &ev
 
 		case "approval":
+			// ADR-031: an allowed call may have run before a crash, so it is never
+			// offered again.
 			wentOn()
 
 		case "user_message":
@@ -191,8 +155,6 @@ func load(path string, live bool) (*Session, error) {
 				IsError:    ev.IsError,
 				Images:     ev.Images,
 			}
-			// The live loop sends all results of one assistant turn as a
-			// single RoleTool message, so merge consecutive results.
 			if n := len(history); n > 0 && history[n-1].Role == common.RoleTool {
 				history[n-1].Content = append(history[n-1].Content, blk)
 			} else {
@@ -280,13 +242,8 @@ func load(path string, live bool) (*Session, error) {
 	return sess, nil
 }
 
-// compactionPrefix starts every compaction line: EncodeEvent writes "type" first.
 var compactionPrefix = []byte(`{"type":"compaction"`)
 
-// lastCompactionLine returns the index of the last compaction line in r,
-// counting lines the way forEachLine does, or -1 if there is none. Lines that
-// start like a compaction but do not decode (for example, cut short by a full
-// disk) are skipped.
 func lastCompactionLine(r io.Reader) (int, error) {
 	last, line := -1, -1
 	err := forEachLine(r, func(raw []byte) bool {
@@ -299,10 +256,6 @@ func lastCompactionLine(r io.Reader) (int, error) {
 	return last, err
 }
 
-// forEachLine calls fn for every non-empty line in r, and stops reading as
-// soon as fn returns false. Unlike bufio.Scanner it has no line length limit,
-// so large tool results and compaction events are read intact. The slice
-// passed to fn is only valid during the call.
 func forEachLine(r io.Reader, fn func(line []byte) bool) error {
 	br := bufio.NewReader(r)
 	for {

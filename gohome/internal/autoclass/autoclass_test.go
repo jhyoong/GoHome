@@ -25,7 +25,7 @@ func TestParseVerdict(t *testing.T) {
 		name       string
 		in         string
 		wantSafe   bool
-		wantReason string // checked when not empty
+		wantReason string
 	}{
 		{"safe", `{"verdict":"safe","reason":"runs tests"}`, true, "runs tests"},
 		{"dangerous", `{"verdict":"dangerous","reason":"wipes db"}`, false, "wipes db"},
@@ -138,7 +138,6 @@ func TestBuildUserMessageEscapesFrame(t *testing.T) {
 	}
 }
 
-// safeClient answers every request with a safe verdict.
 func safeClient() *llmtest.Client {
 	return &llmtest.Client{Events: []common.StreamEvent{{Kind: common.EventTextDelta, TextDelta: `{"verdict":"safe","reason":"x"}`}}}
 }
@@ -167,7 +166,6 @@ func TestClassifyUsesMaxTokensOption(t *testing.T) {
 	}
 }
 
-// slowClient waits for the context to end, like a server that never replies.
 type slowClient struct{}
 
 func (slowClient) Stream(ctx context.Context, _ common.Request) (<-chan common.StreamEvent, error) {
@@ -188,8 +186,6 @@ func TestClassifyUsesTimeoutOption(t *testing.T) {
 	}
 }
 
-// TestClassifyCallerCancelKeepsContextError checks that a cancel from the
-// caller is passed on as is, not reported as a classifier timeout.
 func TestClassifyCallerCancelKeepsContextError(t *testing.T) {
 	c := New(func() (common.Client, string, string) { return slowClient{}, "m", "" }, "/r", Options{Timeout: time.Minute})
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
@@ -200,9 +196,6 @@ func TestClassifyCallerCancelKeepsContextError(t *testing.T) {
 	}
 }
 
-// TestClassifyErrorNamesModel checks that an error names the model config
-// the user picked and the server model, or the server model alone when
-// there is no config name.
 func TestClassifyErrorNamesModel(t *testing.T) {
 	cause := errors.New("connection refused")
 	for _, tc := range []struct{ model, config, want string }{
@@ -220,9 +213,6 @@ func TestClassifyErrorNamesModel(t *testing.T) {
 	}
 }
 
-// TestClassifyOpenAIThinkingOffFlag runs the classifier against a real
-// OpenAI wire client and a test server: with chatTemplateEnableThinking set,
-// the request turns thinking off on the server and uses the max tokens option.
 func TestClassifyOpenAIThinkingOffFlag(t *testing.T) {
 	var body map[string]json.RawMessage
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -247,11 +237,8 @@ func TestClassifyOpenAIThinkingOffFlag(t *testing.T) {
 	}
 }
 
-// safeStream is a complete OpenAI stream with a safe verdict.
 const safeStream = `data: {"choices":[{"index":0,"delta":{"content":"{\"verdict\":\"safe\",\"reason\":\"ok\"}"},"finish_reason":"stop"}]}` + "\n\ndata: [DONE]\n\n"
 
-// scriptServer answers request n with bodies[n-1], or the last body once
-// they run out. It counts requests.
 func scriptServer(t *testing.T, count *int32, bodies ...string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -263,9 +250,6 @@ func scriptServer(t *testing.T, count *int32, bodies ...string) *httptest.Server
 	return srv
 }
 
-// TestClassifyRetriesEarlyStreamFailure runs the classifier against a real
-// client and a server whose first stream ends before any content: the
-// request is sent again within autoMode.maxClassifierRetries.
 func TestClassifyRetriesEarlyStreamFailure(t *testing.T) {
 	var count int32
 	srv := scriptServer(t, &count, "", safeStream)
@@ -280,8 +264,6 @@ func TestClassifyRetriesEarlyStreamFailure(t *testing.T) {
 	}
 }
 
-// TestClassifyCutOffStreamIsError checks that a reply cut off before the
-// stream ended is an error, even when the text so far holds a verdict.
 func TestClassifyCutOffStreamIsError(t *testing.T) {
 	var count int32
 	cut := `data: {"choices":[{"index":0,"delta":{"content":"{\"verdict\":\"safe\",\"reason\":\"ok\"}"}}]}` + "\n\n"

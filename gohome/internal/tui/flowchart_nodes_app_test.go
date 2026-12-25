@@ -32,8 +32,6 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			return apply(apply(m, fcRunes(cmd)), fcKeyEnter)
 		}
 	}
-	// Times are relative to now and mid-bucket ("2h ago", "3d ago"), so the
-	// rendered text does not change with the day the page is generated.
 	listings := func() []session.Listing {
 		now := time.Now()
 		return []session.Listing{
@@ -49,7 +47,6 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 	}
 
 	nodes := []fcNode{
-		// Startup.
 		{ID: "st_flags", Area: "startup", Label: "Parse flags; --version and --config print and exit; an extra argument is a usage error (exit 2); --cwd enters the folder first (a missing folder exits 2)", Anchor: "cmd/gohome.main"},
 		{ID: "st_modes", Area: "startup", Label: "--auto with --yolo, or --resume with --session: usage error", Anchor: "cmd/gohome.resolveApprove"},
 		{ID: "st_approve", Area: "startup", Label: "--approve only with --prompt; pick the headless policy", Anchor: "cmd/gohome.resolveApprove"},
@@ -93,7 +90,6 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "bg_wait", Area: "startup", Label: "Print the detach message (menu, or Ctrl+C at a parked call), let go of the terminal (stderr goes to the log file), wait until the run and the queued messages are done; session_end says parked or background_done", Anchor: "cmd/gohome.waitInBackground"},
 		{ID: "bg_signal", Area: "startup", Label: "SIGINT or SIGTERM: cancel the run and quit, also in the background. SIGHUP and SIGTSTP are dropped in the background", Anchor: "cmd/gohome.watchSignals"},
 
-		// Viewer of a background run.
 		{ID: "vw_watch", Area: "startup", Label: "Viewer: show the session read-only, with a panel in place of the editor. An open call or a subagent without an end shows as running. No run starts and a parked call is not asked about", Anchor: "internal/tui.(*Model).StartViewer", Covers: []string{"viewer-state:running"},
 			Screen: &fcScreen{Marker: "s stop the run", Build: fcViewer(tui.ViewerRunning, "")}},
 		{ID: "vw_poll", Area: "startup", Label: "Viewer poll, 1 s after the last answer: read the lock, then the files. When the files or the lock changed, load all views again and keep the focus, scroll position and expanded entries. While the run goes on, an error is shown in the panel and polling goes on", Anchor: "cmd/gohome.(*runWatch).status"},
@@ -107,7 +103,6 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 
 		{ID: "vw_ended", Area: "startup", Label: "Viewer left (q, SIGINT, SIGTERM, SIGHUP or a lost terminal): print how to watch the run again; exit 0. The run goes on. A viewer that cannot start, for example without a terminal: print the error; exit 1", Anchor: "cmd/gohome.(*runWatch).quitMessage"},
 
-		// User input.
 		{ID: "ui_editor", Area: "user_input", Label: "Type in the editor; Shift+Enter or Alt+Enter adds a line", Anchor: "internal/tui.(*Model).handleNormalKey",
 			Screen: &fcScreen{Marker: "fix the failing test", Build: func(m *tui.Model) *tui.Model { return apply(m, fcRunes("fix the failing test")) }}},
 		{ID: "ui_at", Area: "user_input", Label: "@query: file search popup; Tab or Enter inserts the path", Anchor: "internal/tui.(*Model).confirmFileSearch",
@@ -192,7 +187,6 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "vw_quit", Area: "user_input", Label: "Viewer, q or Ctrl+C: ask, then quit without a take-over; the run goes on. A second Ctrl+C quits at once", Anchor: "internal/tui.(*Model).renderViewerConfirm",
 			Screen: &fcScreen{Marker: "1  Quit the viewer", Build: fcViewer(tui.ViewerRunning, "q")}},
 
-		// Session state.
 		{ID: "ss_lock", Area: "session_state", Label: "/resume: take the lock of the chosen session before it is loaded; refused with a message when another process holds it, or when it is the active session", Anchor: "cmd/gohome.resumeSession"},
 		{ID: "ss_swap", Area: "session_state", Label: "Swap the session: now if idle, else queued; the lock moves with it, and the old one is released after the old file is closed", Anchor: "internal/agent.(*SessionState).Swap"},
 		{ID: "ss_pending", Area: "session_state", Label: "Queued swap applied after the run", Anchor: "cmd/gohome.drainPendingSwap", Covers: []string{"agent-event:session_swapped"}},
@@ -343,7 +337,6 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 	return nodes, edges
 }
 
-// fcSkillsView is a /skills view for the flowchart and the snapshot test.
 const fcSkillsView = "Folders: /work/proj/.agents/skills (project), /home/u/.agents/skills (user)\n\n" +
 	"release-notes  project  /work/proj/.agents/skills/release-notes/SKILL.md  listed\n" +
 	"review  user  /home/u/.agents/skills/review/SKILL.md  disabled\n\n" +

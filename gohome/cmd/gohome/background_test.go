@@ -15,8 +15,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
-// backgroundParts returns a guard, a held session lock with its session path,
-// and a frontend.
 func backgroundParts(t *testing.T) (*guard.Guard, *session.Lock, string, *tui.Frontend) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "2026-12-23-bg.jsonl")
@@ -33,7 +31,6 @@ func backgroundParts(t *testing.T) (*guard.Guard, *session.Lock, string, *tui.Fr
 	return guard.NewGuard(wl, fe, nil), lock, path, fe
 }
 
-// checkBackground checks the lock text and the policy of the frontend.
 func checkBackground(t *testing.T, path string, fe *tui.Frontend, want tui.BackgroundPolicy) {
 	t.Helper()
 	info, live, err := session.ReadLock(path)
@@ -45,12 +42,10 @@ func checkBackground(t *testing.T, path string, fe *tui.Frontend, want tui.Backg
 	}
 }
 
-// Park under yolo mode is yolo. Auto mode stays on under park: the classifier
-// still runs, and only what it does not allow parks.
 func TestEnterBackground_SetsGuardAndLock(t *testing.T) {
 	for _, c := range []struct {
 		name               string
-		yolo, auto         bool // before
+		yolo, auto         bool
 		p, want            tui.BackgroundPolicy
 		wantAuto, wantYolo bool
 	}{
@@ -77,7 +72,6 @@ func TestEnterBackground_SetsGuardAndLock(t *testing.T) {
 	}
 }
 
-// The queue and the known sudo password reach the background run.
 func TestEnterBackground_PassesQueueAndPassword(t *testing.T) {
 	g, lock, _, fe := backgroundParts(t)
 	if _, err := enterBackground(g, lock, fe, tui.BackgroundPark, []agent.UserInput{{Text: "a"}, {Text: "b"}}, "pw"); err != nil {
@@ -98,7 +92,6 @@ func TestEnterBackground_PassesQueueAndPassword(t *testing.T) {
 	}
 }
 
-// When the lock cannot be updated, a menu detach changes nothing.
 func TestEnterBackground_LockErrorChangesNothing(t *testing.T) {
 	g, lock, _, fe := backgroundParts(t)
 	_ = lock.Release()
@@ -113,8 +106,6 @@ func TestEnterBackground_LockErrorChangesNothing(t *testing.T) {
 	}
 }
 
-// A lost terminal cannot come back, so the run goes on also without the lock
-// text.
 func TestHangUp_GoesOnAfterLockError(t *testing.T) {
 	for yolo, want := range map[bool]tui.BackgroundPolicy{false: tui.BackgroundPark, true: tui.BackgroundYolo} {
 		g, lock, _, fe := backgroundParts(t)
@@ -149,7 +140,6 @@ func TestTerminalLost(t *testing.T) {
 	}
 }
 
-// quitModel is a program that quits at once when quit is set.
 type quitModel struct{ quit bool }
 
 func (m quitModel) Init() tea.Cmd {
@@ -161,14 +151,11 @@ func (m quitModel) Init() tea.Cmd {
 func (m quitModel) Update(tea.Msg) (tea.Model, tea.Cmd) { return m, nil }
 func (m quitModel) View() tea.View                      { return tea.NewView("x") }
 
-// failing is a terminal that can be neither read nor written.
 type failing struct{}
 
 func (failing) Read([]byte) (int, error)  { return 0, errors.New("input/output error") }
 func (failing) Write([]byte) (int, error) { return 0, errors.New("input/output error") }
 
-// The two errors as Bubble Tea really returns them. It keeps a write error
-// until the program ends, so after a quit it says nothing about the terminal.
 func TestTerminalLost_RealProgram(t *testing.T) {
 	run := func(m tea.Model, opts ...tea.ProgramOption) error {
 		_, err := tea.NewProgram(m, append(opts, tea.WithoutSignalHandler())...).Run()

@@ -35,8 +35,6 @@ var qKeys = map[string]tea.KeyPressMsg{
 	"pgup": {Code: tea.KeyPgUp}, "pgdown": {Code: tea.KeyPgDown}, "backspace": {Code: tea.KeyBackspace},
 }
 
-// press sends keys to q: names from qKeys, or text typed one rune at a time.
-// It returns the reply, or nil while the prompt is open.
 func press(t *testing.T, q *questionPrompt, keys ...string) *QuestionReply {
 	t.Helper()
 	for i, k := range keys {
@@ -148,15 +146,12 @@ func TestQuestionPaste(t *testing.T) {
 	q.handlePaste(tea.PasteMsg{Content: "two\nlines"})
 	wantAnswers(t, press(t, q, "enter"), typed("two lines"))
 
-	// A paste is an answer like typed text: it clears the chosen option.
 	q = newQ(qDatabase, qTable)
 	press(t, q, "1", "shift+tab", "3")
 	q.handlePaste(tea.PasteMsg{Content: "DuckDB"})
 	wantAnswers(t, press(t, q, "enter", "tab", "enter"), typed("DuckDB"), tools.Answer{})
 }
 
-// box returns a rendered prompt without the rule and the space on the right.
-// The parts of the title line are joined with "|".
 func box(s string) string {
 	lines := strings.Split(s, "\n")
 	for i, l := range lines {
@@ -239,7 +234,6 @@ func TestQuestionRender(t *testing.T) {
 	}
 }
 
-// The title line names the subagent that asks and counts the prompts behind.
 func TestQuestionPanelSource(t *testing.T) {
 	s := box(StripAnsi(newQ(qDatabase, qTable).render(80, 0, "◐ Write tests", "+2 waiting")))
 	if want := " Database   Table name  Send|◐ Write tests · 1 of 2 · +2 waiting\n"; !strings.HasPrefix(s, want) {
@@ -247,7 +241,6 @@ func TestQuestionPanelSource(t *testing.T) {
 	}
 }
 
-// Only the open tab has the badge.
 func TestQuestionPanelTabBadge(t *testing.T) {
 	q := newQ(qDatabase, qAuth)
 	press(t, q, "1")
@@ -293,8 +286,6 @@ func TestQuestionRender_Fits(t *testing.T) {
 				press(t, q, "down")
 				check("› 4  ")
 
-				// PgUp reaches the first line, PgDn the last, and a key that
-				// is not a scroll brings the marked row back.
 				for range 200 {
 					if press(t, q, "pgup"); q.scroll.pos == 0 {
 						break
@@ -324,9 +315,6 @@ func TestQuestionRender_Fits(t *testing.T) {
 	}
 }
 
-// TestQuestionRender_NoScrollHintWhenItFits checks that dropping the blank
-// lines is enough on a slightly short screen: nothing is hidden, so there is
-// no scroll hint.
 func TestQuestionRender_NoScrollHintWhenItFits(t *testing.T) {
 	full := len(strings.Split(newQ(qAuth, qTable).render(80, 0, "", ""), "\n"))
 	for h := full; h >= full-2; h-- {

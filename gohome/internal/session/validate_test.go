@@ -9,8 +9,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// One history with every form of thinking block: only the block with no text
-// and no signature is warned about, once, with its position.
 func TestValidateHistory(t *testing.T) {
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn}))
@@ -19,7 +17,7 @@ func TestValidateHistory(t *testing.T) {
 		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hello"}}},
 		{Role: common.RoleAssistant, Content: []common.Block{
 			{Kind: common.BlockThinking, Text: "reasoning here", Signature: "sig123"},
-			{Kind: common.BlockThinking, Text: "openai reasoning"}, // no signature on the openai wire
+			{Kind: common.BlockThinking, Text: "openai reasoning"},
 			{Kind: common.BlockThinking, Signature: "sig-omitted"},
 			{Kind: common.BlockRedactedThinking, Data: "opaque=="},
 			{Kind: common.BlockText, Text: "answer"},

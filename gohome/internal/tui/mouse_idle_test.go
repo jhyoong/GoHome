@@ -25,8 +25,6 @@ func TestMouseHintText(t *testing.T) {
 	}
 }
 
-// Wheel events keep scrolling the chat after a pause: there is no idle timer
-// that turns capture off any more.
 func TestWheelAfterPauseStillScrolls(t *testing.T) {
 	m := sizedModel(80, 24)
 	cursor := m.cursor

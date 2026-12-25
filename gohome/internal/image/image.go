@@ -1,5 +1,3 @@
-// Package image checks, resizes and saves copies of images that are sent to
-// the model.
 package image
 
 import (
@@ -9,8 +7,8 @@ import (
 	"errors"
 	"fmt"
 	stdimage "image"
-	_ "image/gif" // register GIF decoder
-	"image/jpeg"  // also registers the JPEG decoder
+	_ "image/gif"
+	"image/jpeg"
 	"image/png"
 	"io"
 	"math"
@@ -19,24 +17,19 @@ import (
 	"path/filepath"
 
 	xdraw "golang.org/x/image/draw"
-	_ "golang.org/x/image/webp" // register WebP decoder
+	_ "golang.org/x/image/webp"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
 const (
-	maxEdge      = 1568
-	maxPixels    = 1_150_000
-	maxFileBytes = 20 << 20
-	// MaxSourcePixels is the largest pixel count accepted before decoding.
+	maxEdge         = 1568
+	maxPixels       = 1_150_000
+	maxFileBytes    = 20 << 20
 	MaxSourcePixels = 50_000_000
 	jpegQuality     = 85
 )
 
-// PreparePaths makes each path absolute against the working directory and
-// prepares it (see Prepare), so a file with a valid header and a corrupt body
-// fails here. It returns the prepared images, or an error that names the
-// first bad path as given.
 func PreparePaths(paths []string) ([]Prepared, error) {
 	var out []Prepared
 	for _, p := range paths {
@@ -53,19 +46,14 @@ func PreparePaths(paths []string) ([]Prepared, error) {
 	return out, nil
 }
 
-// Prepared is an image that was checked, shrunk and encoded, ready to be
-// saved with Save. It holds the encoded copy, not the decoded pixels.
 type Prepared struct {
 	data []byte
 	ext  string
-	ref  common.ImageRef // every field but Path
+	ref  common.ImageRef
 }
 
-// Source returns the path the image was prepared from.
 func (p Prepared) Source() string { return p.ref.Source }
 
-// Save saves the encoded copy in dir and returns its ref. The copy is named
-// after a hash of its bytes, so the same image is saved once.
 func (p Prepared) Save(dir string) (common.ImageRef, error) {
 	dst, _, err := SaveByHash(dir, p.data, p.ext)
 	if err != nil {
@@ -76,8 +64,6 @@ func (p Prepared) Save(dir string) (common.ImageRef, error) {
 	return ref, nil
 }
 
-// decode opens src, checks it with checkFile, then decodes it. It returns the
-// image, its format name and, for a JPEG, its EXIF orientation (1 otherwise).
 func decode(src string) (img stdimage.Image, format string, orientation int, err error) {
 	f, err := os.Open(src)
 	if err != nil {
@@ -104,8 +90,6 @@ func decode(src string) (img stdimage.Image, format string, orientation int, err
 	return img, format, orientation, nil
 }
 
-// checkFile checks the size, format and pixel count of f without decoding
-// pixels.
 func checkFile(f *os.File) error {
 	info, err := f.Stat()
 	if err != nil {
@@ -129,7 +113,6 @@ func checkFile(f *os.File) error {
 	return nil
 }
 
-// IsImage reports whether the file starts like a PNG, JPEG, GIF or WebP.
 func IsImage(path string) bool {
 	f, err := os.Open(path)
 	if err != nil {
@@ -145,8 +128,6 @@ func IsImage(path string) bool {
 	return false
 }
 
-// Process checks src, shrinks it to the size limits, and saves the encoded
-// copy in dir: Prepare, then Save.
 func Process(src, dir string) (common.ImageRef, error) {
 	p, err := Prepare(src)
 	if err != nil {
@@ -155,16 +136,12 @@ func Process(src, dir string) (common.ImageRef, error) {
 	return p.Save(dir)
 }
 
-// Prepare checks src, decodes it, shrinks it to the size limits, turns it
-// upright and encodes the copy, without saving it.
 func Prepare(src string) (Prepared, error) {
 	img, format, orientation, err := decode(src)
 	if err != nil {
 		return Prepared{}, err
 	}
 
-	// Sizes below are of the upright image. For orientations 5 to 8 the
-	// stored pixels have width and height swapped.
 	b := img.Bounds()
 	ow, oh := b.Dx(), b.Dy()
 	if orientation >= 5 {
@@ -173,7 +150,6 @@ func Prepare(src string) (Prepared, error) {
 	nw, nh := fitSize(ow, oh)
 	resized := nw != ow || nh != oh
 	if resized {
-		// Resize first, then turn the smaller image upright.
 		rw, rh := nw, nh
 		if orientation >= 5 {
 			rw, rh = nh, nw
@@ -182,8 +158,6 @@ func Prepare(src string) (Prepared, error) {
 		xdraw.CatmullRom.Scale(dst, dst.Bounds(), img, b, xdraw.Src, nil)
 		img = dst
 	}
-	// The copy is always re-encoded below, so it carries no orientation tag
-	// and is not turned twice.
 	img = applyOrientation(img, orientation)
 
 	var buf bytes.Buffer
@@ -212,8 +186,6 @@ func isOpaque(img stdimage.Image) bool {
 	return false
 }
 
-// fitSize returns the size after applying the edge and area limits. It never
-// scales up.
 func fitSize(w, h int) (int, int) {
 	s := min(1, float64(maxEdge)/float64(max(w, h)))
 	s = min(s, math.Sqrt(float64(maxPixels)/(float64(w)*float64(h))))
@@ -222,7 +194,6 @@ func fitSize(w, h int) (int, int) {
 	}
 	nw := max(1, int(math.Round(float64(w)*s)))
 	nh := max(1, int(math.Round(float64(h)*s)))
-	// Rounding up can push the area slightly over the limit.
 	for nw*nh > maxPixels {
 		if nw >= nh {
 			nw--
@@ -233,10 +204,6 @@ func fitSize(w, h int) (int, int) {
 	return nw, nh
 }
 
-// SaveByHash saves data in dir under the first 16 hex characters of its
-// SHA-256 plus ext, through a temp file so a reader never sees half a file.
-// An existing file with that name is reused, and existed reports it. An empty
-// dir is refused, because the file would land in the working folder.
 func SaveByHash(dir string, data []byte, ext string) (path string, existed bool, err error) {
 	if dir == "" {
 		return "", false, errors.New("no folder to save the image in")

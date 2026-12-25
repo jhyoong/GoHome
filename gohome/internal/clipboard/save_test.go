@@ -104,8 +104,6 @@ func TestCleanMissingDir(t *testing.T) {
 	}
 }
 
-// Saving an image again refreshes the file's time, so Clean keeps it for
-// another 24 hours after the new paste.
 func TestSaveReuseRefreshesModTime(t *testing.T) {
 	dir := t.TempDir()
 	data := imagetest.PNG(t, 2, 2)
@@ -129,7 +127,6 @@ func TestSaveReuseRefreshesModTime(t *testing.T) {
 	}
 }
 
-// An empty folder would save into the working folder, so it is refused.
 func TestSaveNeedsDir(t *testing.T) {
 	wd := t.TempDir()
 	t.Chdir(wd)

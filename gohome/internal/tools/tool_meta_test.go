@@ -7,14 +7,12 @@ import (
 	"testing"
 )
 
-// TestToolMeta checks each built-in tool's name, that it has a description
-// and a JSON schema, and any schema or description content listed in the row.
 func TestToolMeta(t *testing.T) {
 	tests := []struct {
 		tool         Tool
 		name         string
-		required     []string // when set, the schema's "required" must equal it
-		descContains string   // when set, the description must contain it
+		required     []string
+		descContains string
 	}{
 		{tool: &EditTool{}, name: "edit"},
 		{tool: &ReadTool{}, name: "read"},

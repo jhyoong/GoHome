@@ -63,7 +63,6 @@ func TestHistoryToTimeline_FullConversation(t *testing.T) {
 		}},
 	}
 	got := historyToTimeline(msgs)
-	// Expected: user, thinking, assistant, tool(merged), assistant
 	if len(got) != 5 {
 		t.Fatalf("len = %d, want 5", len(got))
 	}
@@ -169,8 +168,6 @@ func TestHistoryToTimelineCapsToolOutput(t *testing.T) {
 	}
 }
 
-// Thinking is shown in full on resume, with or without a signature and even
-// when empty. The text after it stays a separate assistant entry.
 func TestHistoryToTimeline_ThinkingAndText(t *testing.T) {
 	for _, c := range []struct {
 		name  string
@@ -202,7 +199,6 @@ func TestHistoryToTimeline_ThinkingAndText(t *testing.T) {
 	}
 }
 
-// A tool use and its result merge into one tool entry.
 func TestHistoryToTimeline_ToolUseAndResult(t *testing.T) {
 	for _, c := range []struct {
 		name       string
@@ -257,8 +253,6 @@ func TestHistoryToTimeline_UserImages(t *testing.T) {
 	}
 }
 
-// TestQuestionEntry_Resume checks that a question entry of a resumed session
-// looks the same as a live one.
 func TestQuestionEntry_Resume(t *testing.T) {
 	in, result := `{"questions":[{"label":"DB","question":"Which database?"}]}`, "DB: SQLite"
 	got := historyToTimeline([]common.Message{

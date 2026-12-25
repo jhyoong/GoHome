@@ -6,12 +6,6 @@ import (
 	"testing"
 )
 
-// TestNoTUIImport enforces the architecture seam: none of the core packages
-// (agent, llm, tools, guard, session) may transitively import internal/tui.
-//
-// The test shells out to `go list -deps <pkg>` for each package under scrutiny
-// and asserts that none of the listed dependency paths contain
-// "github.com/jhyoong/GoHome/gohome/internal/tui".
 func TestNoTUIImport(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("go binary not found in PATH; skipping seam check")
@@ -20,7 +14,6 @@ func TestNoTUIImport(t *testing.T) {
 	const module = "github.com/jhyoong/GoHome"
 	const tuiPkg = module + "/gohome/internal/tui"
 
-	// Packages (and their subpackages) that must not import tui.
 	pkgs := []string{
 		module + "/gohome/internal/agent",
 		module + "/gohome/internal/llm",
@@ -33,7 +26,7 @@ func TestNoTUIImport(t *testing.T) {
 	}
 
 	for _, pkg := range pkgs {
-		pkg := pkg // capture for parallel sub-tests
+		pkg := pkg
 		t.Run(pkg, func(t *testing.T) {
 			t.Parallel()
 			out, err := exec.Command("go", "list", "-deps", pkg).Output()

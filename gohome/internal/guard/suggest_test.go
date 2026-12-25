@@ -6,7 +6,6 @@ import (
 )
 
 func TestSuggest_NonBash(t *testing.T) {
-	// Non-shell tool always returns ""
 	if got := Suggest("read", nil); got != "" {
 		t.Errorf("Suggest(read) = %q, want %q", got, "")
 	}
@@ -39,13 +38,11 @@ func TestSuggest_AllowsOriginalCommand(t *testing.T) {
 			t.Errorf("%q: not allowed after saving its suggestion", cmd)
 		}
 	}
-	// A different sudo command must not be covered.
 	wl, _ := Compile(WhitelistFile{}, WhitelistFile{}, t.TempDir()+"/w.json")
 	_ = wl.AddProject("shell", Suggest("shell", shellInput("sudo apt install x")))
 	if wl.Allows("shell", shellInput("sudo rm -rf /")) {
 		t.Error("sudo suggestion whitelisted other sudo commands")
 	}
-	// The escaped build.sh rule must not cover build.shred.
 	wl, _ = Compile(WhitelistFile{}, WhitelistFile{}, t.TempDir()+"/w.json")
 	_ = wl.AddProject("shell", Suggest("shell", shellInput("./build.sh")))
 	if wl.Allows("shell", shellInput("./build.shred")) || wl.Allows("shell", shellInput("./buildXsh")) {
@@ -72,14 +69,11 @@ func TestSuggest_ControlCharsGiveNoSuggestion(t *testing.T) {
 			t.Errorf("%q: got %q, want no suggestion", cmd, got)
 		}
 	}
-	// Tab is not a control character for this rule.
 	if got := Suggest("shell", shellInput("ls\t-la")); got != "^ls -la" {
 		t.Errorf("tab command: got %q, want %q", got, "^ls -la")
 	}
 }
 
-// Bidi characters can make a command look different from what runs, so a
-// command with one gets no suggested pattern.
 func TestSuggest_BidiGivesNoSuggestion(t *testing.T) {
 	for _, cmd := range []string{"ls # \u202etxt.exe", "ls \u2066x", "ls \u200f", "ls \u061c"} {
 		if got := Suggest("shell", shellInput(cmd)); got != "" {
@@ -88,8 +82,6 @@ func TestSuggest_BidiGivesNoSuggestion(t *testing.T) {
 	}
 }
 
-// Chained commands are never auto-approved, so a suggested pattern for one
-// would never match. They get no suggestion, sudo included.
 func TestSuggest_ShellOperatorGivesNoSuggestion(t *testing.T) {
 	for _, cmd := range []string{"git status; echo x", "ls | wc", "echo $(id)", "ls > out", "sudo ls; id", "sudo ls && id"} {
 		if got := Suggest("shell", shellInput(cmd)); got != "" {
@@ -98,8 +90,6 @@ func TestSuggest_ShellOperatorGivesNoSuggestion(t *testing.T) {
 	}
 }
 
-// Commands that Allows never approves get no suggestion: an expansion, a
-// glob or an ANSI-C quote would make the rule never match.
 func TestSuggest_UnmatchableCommandGivesNoSuggestion(t *testing.T) {
 	for _, cmd := range []string{
 		"ls *.go", "ls file?.txt", "ls {a,b}", "ls [ab]", "echo ${HOME}", "git log ${X#a}",
@@ -109,7 +99,6 @@ func TestSuggest_UnmatchableCommandGivesNoSuggestion(t *testing.T) {
 			t.Errorf("%q: got %q, want no suggestion", cmd, got)
 		}
 	}
-	// A quoted glob is kept as is, so it gets a suggestion.
 	if got := Suggest("shell", shellInput("ls 'file?.txt' x")); got != `^ls 'file\?\.txt'` {
 		t.Errorf("quoted ?: got %q", got)
 	}
@@ -118,7 +107,7 @@ func TestSuggest_UnmatchableCommandGivesNoSuggestion(t *testing.T) {
 func TestSuggest_Table(t *testing.T) {
 	cases := map[string]string{
 		"rm -rf build":                  `^rm -rf build$`,
-		"bash -c 'echo hi'":             "", // refused by ValidatePattern: flag before the script word
+		"bash -c 'echo hi'":             "",
 		"bash":                          "",
 		"python script.py":              `^python script\.py$`,
 		"python -m pytest -q":           `^python -m pytest`,
@@ -130,15 +119,15 @@ func TestSuggest_Table(t *testing.T) {
 		"/bin/rm -rf x":                 `^/bin/rm -rf x$`,
 		"node app.js":                   `^node app\.js$`,
 		"git status -sb":                "^git status",
-		"npm run build foo":             "^npm run build", // npm run takes 3 tokens
-		"npm install lodash":            "^npm install",   // npm without run takes 2
-		"ls -la /tmp":                   "^ls -la",        // unlisted command: first two tokens
+		"npm run build foo":             "^npm run build",
+		"npm install lodash":            "^npm install",
+		"ls -la /tmp":                   "^ls -la",
 		"python -m pytest tests/":       "^python -m pytest",
 		"/usr/bin/python3 -m pytest -q": "^/usr/bin/python3 -m pytest",
 		"pnpm run dev":                  "^pnpm run dev",
 		"go test ./...":                 "^go test",
 		"sudo apt install x":            "^sudo apt install x$",
-		"":                              "", // empty command
+		"":                              "",
 	}
 	for cmd, want := range cases {
 		if got := Suggest("shell", shellInput(cmd)); got != want {
@@ -182,7 +171,6 @@ func TestSuggest_Assignments(t *testing.T) {
 			t.Errorf("%q: got %q, want %q", cmd, got, want)
 		}
 	}
-	// The suggestions must not cover inline code.
 	wl, _ := Compile(WhitelistFile{}, WhitelistFile{}, t.TempDir()+"/w.json")
 	for _, cmd := range []string{"PYTHONPATH=. python script.py", "FOO=1 bash run.sh"} {
 		if err := wl.AddProject("shell", Suggest("shell", shellInput(cmd))); err != nil {

@@ -21,19 +21,16 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
-// controlProc is the real main, run with --control, and the pipes to it.
 type controlProc struct {
 	mainProc
 	t      *testing.T
 	stdin  io.WriteCloser
 	stdout io.ReadCloser
-	lines  chan string // from stdout, closed at its end
-	seen   []string    // the lines the test has read
+	lines  chan string
+	seen   []string
 	ready  map[string]any
 }
 
-// control starts gohome --control with args and reads the ready line. The
-// process is killed when the test ends.
 func (w *ptyWorld) control(t *testing.T, args ...string) *controlProc {
 	t.Helper()
 	cmd := w.command(append([]string{"--control"}, args...)...)
@@ -66,7 +63,7 @@ func (w *ptyWorld) control(t *testing.T, args ...string) *controlProc {
 		close(p.done)
 	}()
 	t.Cleanup(func() {
-		_ = cmd.Process.Kill() // does nothing when it has ended
+		_ = cmd.Process.Kill()
 		<-p.done
 		if t.Failed() {
 			t.Logf("lines of gohome --control %v:\n%s\nstderr:\n%s", args, strings.Join(p.seen, ""), &stderr)
@@ -80,7 +77,6 @@ func (w *ptyWorld) control(t *testing.T, args ...string) *controlProc {
 	return p
 }
 
-// next returns the next line, or nil at the end of stdout.
 func (p *controlProc) next() map[string]any {
 	p.t.Helper()
 	select {
@@ -100,8 +96,6 @@ func (p *controlProc) next() map[string]any {
 	return nil
 }
 
-// waitFor reads lines up to the first one with value in field, and returns it.
-// A run_end on the way there fails the test.
 func (p *controlProc) waitFor(field, value string) map[string]any {
 	p.t.Helper()
 	for {
@@ -117,7 +111,6 @@ func (p *controlProc) waitFor(field, value string) map[string]any {
 	}
 }
 
-// send sends v as one line and checks that it is accepted.
 func (p *controlProc) send(v map[string]any) {
 	p.t.Helper()
 	if reply := p.ask(v); reply["ok"] != true {
@@ -125,7 +118,6 @@ func (p *controlProc) send(v map[string]any) {
 	}
 }
 
-// ask sends v as one line and returns the reply.
 func (p *controlProc) ask(v map[string]any) map[string]any {
 	p.t.Helper()
 	ref := fmt.Sprintf("r%d", len(p.seen))
@@ -145,20 +137,17 @@ func (p *controlProc) message(text string) {
 	p.send(map[string]any{"type": "user_message", "content": text})
 }
 
-// waitRequest waits for model request n (from 1) and returns its body.
 func (p *controlProc) waitRequest(n int) string {
 	p.t.Helper()
 	p.waitRequests(p.t, n)
 	return p.w.model.requests()[n-1]
 }
 
-// answer sends the answer of the model to its next request.
 func (p *controlProc) answer(a string) {
 	p.t.Helper()
 	p.w.model.answer(p.t, a)
 }
 
-// waitRunEnd waits for run_end and checks its outcome.
 func (p *controlProc) waitRunEnd(outcome string) map[string]any {
 	p.t.Helper()
 	end := p.waitFor("type", "run_end")
@@ -168,8 +157,6 @@ func (p *controlProc) waitRunEnd(outcome string) map[string]any {
 	return end
 }
 
-// allow waits for the approval request of a tool, allows it once and returns
-// the request.
 func (p *controlProc) allow(tool string) map[string]any {
 	p.t.Helper()
 	req := p.waitFor("type", "approval_request")
@@ -180,7 +167,6 @@ func (p *controlProc) allow(tool string) map[string]any {
 	return req
 }
 
-// signal sends sig to the process.
 func (p *controlProc) signal(sig syscall.Signal) {
 	p.t.Helper()
 	if err := p.cmd.Process.Signal(sig); err != nil {
@@ -188,14 +174,11 @@ func (p *controlProc) signal(sig syscall.Signal) {
 	}
 }
 
-// crash closes both pipes, as the system does when the caller dies.
 func (p *controlProc) crash() {
-	_ = p.stdout.Close() // first, so the next write already fails
+	_ = p.stdout.Close()
 	_ = p.stdin.Close()
 }
 
-// waitExit reads stdout to its end and checks the exit code.
-// It does not check the lock: a viewer can have taken the session over already.
 func (p *controlProc) waitExit(code int) {
 	p.t.Helper()
 	for line := p.next(); line != nil; line = p.next() {
@@ -213,15 +196,12 @@ func (p *controlProc) waitExit(code int) {
 	}
 }
 
-// quit closes stdin with no run active and checks the end of the session.
 func (p *controlProc) quit() {
 	p.t.Helper()
 	_ = p.stdin.Close()
 	p.waitExit(exitOK)
 	p.w.requireEnd(p.t, "exit")
 }
-
-// The tests below run the real main, against a fake model.
 
 func TestControl_Messages(t *testing.T) {
 	t.Parallel()
@@ -237,7 +217,7 @@ func TestControl_Messages(t *testing.T) {
 	}
 
 	for i, text := range []string{"one", "two", "three"} {
-		p.message("message-" + text) // accepted right after run_end
+		p.message("message-" + text)
 		if req := p.waitRequest(i + 1); !strings.Contains(req, "message-"+text) {
 			t.Errorf("request = %s, want the message", req)
 		}
@@ -267,7 +247,7 @@ func TestControl_FailedRun(t *testing.T) {
 	if end := p.waitRunEnd("error"); end["error"] == nil {
 		t.Errorf("run_end = %v, want the error text", end)
 	}
-	p.message("again") // the session goes on
+	p.message("again")
 	p.answer(sseText("fine"))
 	p.waitRunEnd("done")
 	p.quit()
@@ -292,7 +272,7 @@ func TestControl_Approval(t *testing.T) {
 	if _, err := os.Stat(w.marker()); err != nil {
 		t.Errorf("the allowed call did not run: %v", err)
 	}
-	p.answer(sseShell("t2", "touch marker")) // the saved rule allows it
+	p.answer(sseShell("t2", "touch marker"))
 	if ev := p.waitFor("kind", "tool_started"); ev["toolCallID"] != "t2" {
 		t.Errorf("tool_started = %v, want call t2", ev)
 	}
@@ -308,7 +288,7 @@ func TestControl_Approval(t *testing.T) {
 func TestControl_Question(t *testing.T) {
 	t.Parallel()
 	w := newPTYWorld(t)
-	p := w.control(t, "--yolo") // the tool is there in every mode, and yolo still asks
+	p := w.control(t, "--yolo")
 	if p.ready["mode"] != "yolo" {
 		t.Errorf("mode = %v, want yolo", p.ready["mode"])
 	}
@@ -344,8 +324,6 @@ func TestControl_Steer(t *testing.T) {
 	p.quit()
 }
 
-// A cancel ends the run, not the process. The message is taken back, because
-// nothing has happened yet.
 func TestControl_Cancel(t *testing.T) {
 	t.Parallel()
 	w := newPTYWorld(t)
@@ -437,8 +415,6 @@ func TestControl_Images(t *testing.T) {
 	p.quit()
 }
 
-// TestControl_ImageWithBlankText sends an image with only white space as text.
-// The Anthropic API refuses a blank text block, so none is sent or saved.
 func TestControl_ImageWithBlankText(t *testing.T) {
 	t.Parallel()
 	w := newPTYWorld(t)
@@ -479,7 +455,6 @@ func TestControl_SetMode(t *testing.T) {
 	if body := p.waitRequest(3); !strings.Contains(body, `in-auto-mode\n`) {
 		t.Errorf("request 3 = %s, want the tool result", body)
 	}
-	// Also during a run.
 	p.send(map[string]any{"type": "set_mode", "mode": "yolo"})
 	p.answer(sseShell("t2", "echo in-yolo-mode"))
 	p.waitRequest(4)
@@ -491,7 +466,6 @@ func TestControl_SetMode(t *testing.T) {
 	p.quit()
 }
 
-// A parked session asks its call again, without an input line.
 func TestControl_ParkedSession(t *testing.T) {
 	t.Parallel()
 	w := newPTYWorld(t)
@@ -517,7 +491,6 @@ func TestControl_ParkedSession(t *testing.T) {
 	}
 }
 
-// Skills and warnings of the start are for the caller too.
 func TestControl_SkillsAndWarnings(t *testing.T) {
 	t.Parallel()
 	w := newPTYWorld(t)
@@ -559,10 +532,10 @@ func TestControl_Signals(t *testing.T) {
 	for _, c := range []struct {
 		name    string
 		sig     syscall.Signal
-		prompt  bool // the signal comes at an open approval prompt, else during a model request
+		prompt  bool
 		outcome string
 		code    int
-		reason  string // of session_end
+		reason  string
 	}{
 		{"SIGTERM at a prompt parks", syscall.SIGTERM, true, "parked", exitOK, "parked"},
 		{"SIGTERM without a prompt cancels", syscall.SIGTERM, false, "cancelled", exitInterrupted, "exit"},
@@ -581,7 +554,7 @@ func TestControl_Signals(t *testing.T) {
 			}
 			p.signal(c.sig)
 			p.waitRunEnd(c.outcome)
-			p.waitExit(c.code) // with stdin still open
+			p.waitExit(c.code)
 			w.requireEnd(t, c.reason)
 			if n := len(w.model.requests()); n != 1 {
 				t.Errorf("%d model requests, want 1", n)
@@ -615,11 +588,10 @@ func TestControl_SignalWhileIdle(t *testing.T) {
 	}
 }
 
-// leaveWays are the ways a caller goes away. They must all do the same.
 var leaveWays = []struct {
 	name  string
 	leave func(p *controlProc)
-	reads bool // the caller still reads stdout
+	reads bool
 }{
 	{"stdin closed", func(p *controlProc) { _ = p.stdin.Close() }, true},
 	{"exit", func(p *controlProc) { p.send(map[string]any{"type": "exit"}) }, true},
@@ -628,8 +600,6 @@ var leaveWays = []struct {
 
 const askDatabase = `{"questions":[{"label":"Database","question":"Which one?","options":[{"label":"sqlite-pick"},{"label":"postgres-pick"}]}]}`
 
-// requireParkedAt checks that the session ended parked at call id of the main
-// session.
 func (w *ptyWorld) requireParkedAt(t *testing.T, id string) {
 	t.Helper()
 	w.requireEnd(t, "parked")
@@ -638,8 +608,6 @@ func (w *ptyWorld) requireParkedAt(t *testing.T, id string) {
 	}
 }
 
-// startChildApproval runs a subagent up to the approval request for its shell
-// call t1. The call of the subagent is s1.
 func (p *controlProc) startChildApproval() {
 	p.t.Helper()
 	p.message("please-go")
@@ -649,13 +617,12 @@ func (p *controlProc) startChildApproval() {
 	p.waitFor("type", "approval_request")
 }
 
-// Without a run gohome exits. An open prompt parks.
 func TestControl_CallerGone(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		name  string
-		start func(p *controlProc) // up to the moment the caller leaves
-		idle  bool                 // no run is active then
+		start func(p *controlProc)
+		idle  bool
 		check func(w *ptyWorld, t *testing.T)
 	}{
 		{"idle", func(p *controlProc) {
@@ -700,9 +667,6 @@ func TestControl_CallerGone(t *testing.T) {
 	}
 }
 
-// startHeldShell allows the shell call t1 and waits until its command runs. The
-// command goes on until release is called, or until the test ends, which
-// removes the folder.
 func (p *controlProc) startHeldShell() (release func()) {
 	p.t.Helper()
 	hold := filepath.Join(p.w.cwd, "hold")
@@ -723,8 +687,6 @@ func (p *controlProc) startHeldShell() (release func()) {
 	}
 }
 
-// The command ends and its result goes to the model. The next call that needs
-// approval parks.
 func TestControl_CallerGoneDuringShellCommand(t *testing.T) {
 	t.Parallel()
 	for _, way := range leaveWays {
@@ -740,7 +702,7 @@ func TestControl_CallerGoneDuringShellCommand(t *testing.T) {
 				t.Errorf("request 2 = %s, want the result of the command", body)
 			}
 			p.answer(sseShell("t2", "echo second-call"))
-			if way.reads { // the output goes on
+			if way.reads {
 				p.waitFor("kind", "tool_result")
 				p.waitRunEnd("parked")
 			}
@@ -752,7 +714,6 @@ func TestControl_CallerGoneDuringShellCommand(t *testing.T) {
 
 func TestControl_DetachedYolo(t *testing.T) {
 	t.Parallel()
-	// Yolo still asks at these, so they park.
 	for _, c := range []struct{ name, tool, input string }{
 		{"config write", "write", `{"path":".gohome/settings.json","content":"{}"}`},
 		{"sudo", "shell", `{"command":"sudo -n touch marker"}`},
@@ -775,8 +736,6 @@ func TestControl_DetachedYolo(t *testing.T) {
 		})
 	}
 
-	// The command relies on SIGPIPE: yes ends with it (128+13) when head has
-	// its line. With the signal ignored, yes would end with a write error.
 	t.Run("runs to its end", func(t *testing.T) {
 		t.Parallel()
 		w := newPTYWorld(t)
@@ -799,7 +758,6 @@ func TestControl_DetachedYolo(t *testing.T) {
 	})
 }
 
-// A signal cancels a detached run, and the command it runs.
 func TestControl_SignalToDetachedRun(t *testing.T) {
 	t.Parallel()
 	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
@@ -820,7 +778,6 @@ func TestControl_SignalToDetachedRun(t *testing.T) {
 	}
 }
 
-// A SIGHUP by itself changes nothing: the caller is still there.
 func TestControl_HangupWithCaller(t *testing.T) {
 	t.Parallel()
 	w := newPTYWorld(t)
@@ -829,7 +786,7 @@ func TestControl_HangupWithCaller(t *testing.T) {
 	p.waitRequest(1)
 	p.signal(syscall.SIGHUP)
 	p.answer(w.shellCall())
-	p.allow("shell") // asked, not parked
+	p.allow("shell")
 	p.waitRequest(2)
 	if info, live, err := session.ReadLock(w.session(t).Path); err != nil || !live || info.Mode != session.LockForeground {
 		t.Errorf("lock = %+v, live %v, err %v; want it in the foreground", info, live, err)
@@ -839,14 +796,13 @@ func TestControl_HangupWithCaller(t *testing.T) {
 		t.Errorf("token_delta = %v, want the reply", ev)
 	}
 	p.waitRunEnd("done")
-	p.signal(syscall.SIGHUP) // also with no run active
+	p.signal(syscall.SIGHUP)
 	p.message("again")
 	p.answer(sseText("done"))
 	p.waitRunEnd("done")
 	p.quit()
 }
 
-// The caller dies with its terminal, which sends SIGHUP to gohome too.
 func TestControl_HangupAndCallerGone(t *testing.T) {
 	t.Parallel()
 	w := newPTYWorld(t)
@@ -864,8 +820,6 @@ func TestControl_HangupAndCallerGone(t *testing.T) {
 	w.requireParkedAt(t, "t2")
 }
 
-// Closing stdin and sending SIGTERM is a common way to stop a child process.
-// Either can be seen first, so it is done many times.
 func TestControl_CallerGoneThenSIGTERM(t *testing.T) {
 	t.Parallel()
 	for i := range 20 {
@@ -887,7 +841,6 @@ func TestControl_CallerGoneThenSIGTERM(t *testing.T) {
 	}
 }
 
-// A call that parks more than once is asked again each time, and runs once.
 func TestControl_ParkTwice(t *testing.T) {
 	t.Parallel()
 	w := newPTYWorld(t)
@@ -906,7 +859,7 @@ func TestControl_ParkTwice(t *testing.T) {
 			t.Errorf("ready = %v, want the parked session", p.ready)
 		}
 	}
-	for _, seen := range []bool{true, false} { // whether the caller stays until the request
+	for _, seen := range []bool{true, false} {
 		reopen()
 		if seen {
 			if req := p.waitFor("type", "approval_request"); req["id"] != "t1" {
@@ -958,7 +911,6 @@ func TestControl_ReopenParkedSubagent(t *testing.T) {
 	p.quit()
 }
 
-// A steer that a detached run did not read is given back. It starts no run.
 func TestControl_DetachedUnreadSteer(t *testing.T) {
 	t.Parallel()
 	w := newPTYWorld(t)
@@ -980,7 +932,6 @@ func TestControl_DetachedUnreadSteer(t *testing.T) {
 	}
 }
 
-// The caller leaves right behind a message, without waiting for the reply.
 func TestControl_MessageThenGone(t *testing.T) {
 	t.Parallel()
 	w := newPTYWorld(t)
@@ -1001,7 +952,6 @@ func TestControl_MessageThenGone(t *testing.T) {
 	w.requireEnd(t, "exit")
 }
 
-// When gohome cannot start, the reason is on stderr and stdout is empty.
 func TestControl_StartFailures(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -1009,7 +959,7 @@ func TestControl_StartFailures(t *testing.T) {
 		args  string
 		setup func(t *testing.T, w *ptyWorld)
 		code  int
-		want  string // on stderr
+		want  string
 	}{
 		{"with --prompt", "--prompt hi", nil, exitUsage, "--prompt cannot be used with --control"},
 		{"with a flag that prints and exits", "--version", nil, exitUsage, "--version cannot be used with --control"},
@@ -1037,7 +987,7 @@ func TestControl_StartFailures(t *testing.T) {
 			}
 			cmd := w.command(append([]string{"--control"}, strings.Fields(c.args)...)...)
 			var stdout, stderr bytes.Buffer
-			cmd.Stdout, cmd.Stderr = &stdout, &stderr // stdin is empty
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
 			timer := time.AfterFunc(ptyWait, func() { _ = cmd.Process.Kill() })
 			defer timer.Stop()
 			_ = cmd.Run()

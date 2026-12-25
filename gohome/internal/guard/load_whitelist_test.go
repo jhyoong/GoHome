@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// writeWhitelistFile is a test helper that writes wf as JSON to path.
 func writeWhitelistFile(t *testing.T, path string, wf WhitelistFile) {
 	t.Helper()
 	data, err := json.Marshal(wf)
@@ -32,7 +31,6 @@ func TestLoadWhitelist_BothMissing(t *testing.T) {
 	if wl == nil {
 		t.Fatal("expected non-nil Whitelist")
 	}
-	// With both files missing the whitelist allows nothing.
 	if wl.Allows("read", nil) {
 		t.Error("expected empty whitelist to deny 'read'")
 	}
@@ -67,7 +65,6 @@ func TestLoadWhitelist_ProjectOverridesGlobal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadWhitelist: %v", err)
 	}
-	// Both global and project entries are present (union).
 	for _, tool := range []string{"read", "write", "edit"} {
 		if !wl.Allows(tool, nil) {
 			t.Errorf("expected %q to be allowed", tool)
@@ -80,18 +77,15 @@ func TestLoadWhitelist_MalformedJSON(t *testing.T) {
 	globalPath := filepath.Join(dir, "global.json")
 	projectPath := filepath.Join(dir, "project.json")
 
-	// Write malformed JSON to global; valid JSON to project.
 	if err := os.WriteFile(globalPath, []byte("{bad json"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	writeWhitelistFile(t, projectPath, WhitelistFile{Tools: []string{"read"}})
 
-	// Should not return an error; malformed file is silently treated as empty.
 	wl, err := LoadWhitelist(globalPath, projectPath)
 	if err != nil {
 		t.Fatalf("LoadWhitelist: expected no error on malformed JSON, got: %v", err)
 	}
-	// Project entry is still loaded.
 	if !wl.Allows("read", nil) {
 		t.Error("expected 'read' from project to be allowed despite malformed global")
 	}
@@ -106,7 +100,6 @@ func TestLoadWhitelist_ProjectPathForwarded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadWhitelist: %v", err)
 	}
-	// AddProject should persist to the project file (verifies projectPath was forwarded).
 	if err := wl.AddProject("write", ""); err != nil {
 		t.Fatalf("AddProject: %v", err)
 	}

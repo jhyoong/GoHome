@@ -12,7 +12,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// captureLog sends the default log to the returned buffer until the test ends.
 func captureLog(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	old := slog.Default()
@@ -34,8 +33,6 @@ func callsMsg(ids ...string) common.Message {
 	return common.Message{Role: common.RoleAssistant, Content: calls(ids...).Content}
 }
 
-// LoadLive leaves the calls of the turn at work open. All others get a result
-// as in Load, also when a crash left them open before the last user message.
 func TestLoadLive_OpenCalls(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -82,8 +79,6 @@ func TestLoadLive_OpenCalls(t *testing.T) {
 	}
 }
 
-// Only the subagent of an open call can still work. Another one without an
-// end was killed, and its open calls are repaired.
 func TestLoadChildrenLive(t *testing.T) {
 	home, cwd, now := t.TempDir(), "/home/user/myproject", time.Now().UTC()
 	path := writeSession(t, home, cwd, SessionStart{ID: "p1", StartedAt: now},
@@ -110,8 +105,6 @@ func TestLoadChildrenLive(t *testing.T) {
 	}
 }
 
-// A subagent file that cannot be read is left out. Only the normal load logs
-// it: the viewer loads again and again.
 func TestLoadChildrenLive_BadFilesAreSilent(t *testing.T) {
 	home, cwd, now := t.TempDir(), "/home/user/myproject", time.Now().UTC()
 	path := writeSession(t, home, cwd, SessionStart{ID: "p1", StartedAt: now}, userEv("go"), calls("s1"))
@@ -121,8 +114,7 @@ func TestLoadChildrenLive_BadFilesAreSilent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	bad("p1-sub-1", "") // cannot be listed
-	// Listed, but does not load: a later session_start has no startedAt.
+	bad("p1-sub-1", "")
 	bad("p1-sub-2", `{"type":"session_start","id":"p1-sub-2","parentId":"p1","depth":1,"startedAt":"2026-12-06T10:00:00Z"}
 {"type":"user_message","content":[{"kind":"text","text":"x"}]}
 {"type":"session_start","id":"p1-sub-2"}
@@ -148,13 +140,12 @@ func TestLoadChildrenLive_BadFilesAreSilent(t *testing.T) {
 	}
 }
 
-// A session that went on after session_end has not ended.
 func TestLoad_EndClearedByLaterActivity(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		after []any
-		open  bool // the end is cleared
-		ended bool // the file ends with session_end
+		open  bool
+		ended bool
 	}{
 		{"nothing", nil, false, true},
 		{"user_message", []any{userEv("next")}, true, false},
@@ -213,7 +204,6 @@ func TestStampFiles(t *testing.T) {
 		t.Error("another session changed the stamp")
 	}
 
-	// More bytes with the same time.
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -226,7 +216,6 @@ func TestStampFiles(t *testing.T) {
 		t.Error("a larger file has the same stamp")
 	}
 
-	// A subagent file counts, also when it is the newest.
 	child := writeSession(t, home, cwd, SessionStart{ID: "p1-sub-1", ParentID: "p1", Depth: 1, StartedAt: now})
 	touch(child, at.Add(time.Minute))
 	if s := stamp(); s == grown || !s.Newest.Equal(at.Add(time.Minute)) {

@@ -26,9 +26,7 @@ func TestLoadDenylist(t *testing.T) {
 		why    string
 	}
 	cases := []struct {
-		name string
-		// global and project are file contents; nil means the file is missing,
-		// a string is written as raw (malformed) content.
+		name            string
 		global, project any
 		checks          []check
 	}{
@@ -39,8 +37,6 @@ func TestLoadDenylist(t *testing.T) {
 			{"run custom-danger now", true, "user pattern denies"},
 			{"mkfs", false, "defaults are replaced when a user file exists"},
 		}},
-		// A project denylist adds to the built-in defaults when there is no
-		// global file. It must never replace them.
 		{"project only adds to defaults", nil, DenylistFile{Shell: []string{"project-danger"}}, []check{
 			{"project-danger", true, "project pattern denies"},
 			{"rm -rf /", true, "built-in defaults stay active with a project file"},
@@ -81,7 +77,6 @@ func TestLoadDenylist(t *testing.T) {
 	}
 }
 
-// Missing files in missing directories are not an error.
 func TestLoadDenylist_MissingDirs(t *testing.T) {
 	dir := t.TempDir()
 	dl, err := LoadDenylist(

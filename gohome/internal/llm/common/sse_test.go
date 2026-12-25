@@ -42,8 +42,6 @@ func TestSSEFrames_MultiLineData(t *testing.T) {
 	}
 }
 
-// An event with no closing blank line at EOF is dropped, as the SSE spec
-// says: the stream was cut off before the event ended.
 func TestSSEFrames_CommentsAndTrailingEventDropped(t *testing.T) {
 	for _, tail := range []string{"data: tail", "data: tail\n", "event: a\ndata: tail\r\n"} {
 		got := collect(": hi\n\ndata: x\n\n" + tail)
@@ -53,8 +51,6 @@ func TestSSEFrames_CommentsAndTrailingEventDropped(t *testing.T) {
 	}
 }
 
-// A caller that stops early stops the reading: the reader fails after the
-// first frame, and that error is never read.
 func TestSSEFrames_StopEarly(t *testing.T) {
 	r := io.MultiReader(strings.NewReader("data: a\n\n"), iotest.ErrReader(errors.New("read too far")))
 	var got []SSEFrame
@@ -100,9 +96,6 @@ func TestSSEFrames_ReadError(t *testing.T) {
 	}
 }
 
-// A body cut off mid-response ends with io.ErrUnexpectedEOF. It is reported
-// as a stream that ended early, so it is retried like other early ends, and
-// the cause is kept.
 func TestSSEFrames_UnexpectedEOFIsEndedEarly(t *testing.T) {
 	r := io.MultiReader(strings.NewReader("data: a\n\ndata: part"), iotest.ErrReader(io.ErrUnexpectedEOF))
 	got := slices.Collect(SSEFrames(r))

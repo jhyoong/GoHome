@@ -13,7 +13,7 @@ func TestSubagentStateTable(t *testing.T) {
 		name       string
 		entry      TimelineEntry
 		child      *SessionView
-		later      bool // a later entry links the same child
+		later      bool
 		want       subagentState
 		wantReason string
 	}{

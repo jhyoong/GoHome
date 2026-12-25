@@ -11,45 +11,34 @@ import (
 	"strings"
 )
 
-// FieldKind is how the editor shows and edits a field.
 type FieldKind int
 
 const (
-	FieldInt      FieldKind = iota // JSON number, whole
-	FieldFloat                     // JSON number
-	FieldText                      // text
-	FieldBool                      // on or off
-	FieldChoice                    // one of Choices; left and right cycle
-	FieldSecret                    // masked text
-	FieldModelRef                  // a model config name; left and right cycle the merged names
-	FieldColor                     // preset or hex; left and right cycle Choices
-	FieldExternal                  // list, map or long text; edited in $EDITOR
+	FieldInt FieldKind = iota
+	FieldFloat
+	FieldText
+	FieldBool
+	FieldChoice
+	FieldSecret
+	FieldModelRef
+	FieldColor
+	FieldExternal
 )
 
-// Field describes one setting.
 type Field struct {
-	// Path is the key path. Top-level fields: from the settings root. Model
-	// fields: inside modelConfig.<name>.
 	Path    []string
-	Label   string // shown name, e.g. "retry.baseMs"
-	Group   string // heading, e.g. "SHELL"
+	Label   string
+	Group   string
 	Kind    FieldKind
 	Choices []string
-	Default string // shown when nothing sets it
-	Restart bool   // applies only after a restart
-	Wires   []Wire // model fields only; nil means both wires
-	// Check runs on the parsed value. s is the merged settings with the
-	// pending value applied; model names the model config for model fields
-	// and is empty for top-level fields. A nil error means valid.
-	Check func(v json.RawMessage, s Settings, model string) error
-	// Warn returns a warning that does not block, or "".
-	Warn func(v json.RawMessage, s Settings, model string, env func(string) string) string
-	// Applies reports whether the field has any effect given s, and why not.
+	Default string
+	Restart bool
+	Wires   []Wire
+	Check   func(v json.RawMessage, s Settings, model string) error
+	Warn    func(v json.RawMessage, s Settings, model string, env func(string) string) string
 	Applies func(s Settings, model string) (ok bool, why string)
 }
 
-// Parse turns the text typed for the field into a JSON value. It checks the
-// kind only; use Check for the rest.
 func (f Field) Parse(input string) (json.RawMessage, error) {
 	input = strings.TrimSpace(input)
 	switch f.Kind {
@@ -84,8 +73,6 @@ func (f Field) Parse(input string) (json.RawMessage, error) {
 	return json.Marshal(input)
 }
 
-// Format returns the value as shown in the editor. A secret is masked and an
-// external value is a one-line summary.
 func (f Field) Format(v json.RawMessage) string {
 	if len(v) == 0 || isNull(v) {
 		return ""
@@ -138,8 +125,6 @@ func formatExternal(f Field, v json.RawMessage) string {
 	return s
 }
 
-// SystemPromptSummary lists the system prompt sections that the settings
-// change, in prompt order, or "(defaults)" when none are changed.
 func SystemPromptSummary(c *SystemPromptConfig) string {
 	if c == nil {
 		return "(defaults)"
@@ -170,8 +155,6 @@ func SystemPromptSummary(c *SystemPromptConfig) string {
 	return strings.Join(parts, ", ")
 }
 
-// RestartChanges returns the labels of the restart-only fields whose merged
-// value differs between old and new.
 func RestartChanges(old, new Settings) []string {
 	o, n := settingsObject(old), settingsObject(new)
 	var out []string
@@ -195,8 +178,6 @@ func settingsObject(s Settings) map[string]json.RawMessage {
 	return obj
 }
 
-// Check helpers.
-
 func asInt(v json.RawMessage) (int, error) {
 	var n int
 	if err := json.Unmarshal(v, &n); err != nil {
@@ -219,7 +200,6 @@ func asString(v json.RawMessage) string {
 	return s
 }
 
-// minInt checks a whole number of at least n.
 func minInt(n int) func(json.RawMessage, Settings, string) error {
 	return func(v json.RawMessage, _ Settings, _ string) error {
 		x, err := asInt(v)
@@ -233,7 +213,6 @@ func minInt(n int) func(json.RawMessage, Settings, string) error {
 	}
 }
 
-// pctOrDefault returns p, or def when p is not set.
 func pctOrDefault(p, def float64) float64 {
 	if p <= 0 {
 		return def
@@ -292,8 +271,6 @@ func webOn(s Settings, _ string) (bool, string) {
 	return true, ""
 }
 
-// effRetry returns the effective retry settings for model, or the global
-// ones when model is empty.
 func effRetry(s Settings, model string) RetryConfig {
 	var m *RetryConfig
 	if model != "" {
@@ -337,7 +314,6 @@ func retryFields(group string, model bool) []Field {
 	}
 }
 
-// SettingsFields returns the top-level fields in display order.
 func SettingsFields() []Field {
 	pct := func(label string, def string, cmp func(v float64, s Settings) error) Field {
 		return Field{Path: []string{label}, Label: label, Group: "CONTEXT", Kind: FieldFloat, Default: def,
@@ -413,8 +389,6 @@ func SettingsFields() []Field {
 		Field{Path: []string{"webSearch", "fetchMaxBytes"}, Label: "webSearch.fetchMaxBytes", Group: "WEB SEARCH", Kind: FieldInt,
 			Default: "50000", Restart: true, Check: minInt(0), Applies: webOn},
 
-		// Choices are filled in by the TUI from the style presets, which
-		// also checks the values.
 		Field{Path: []string{"theme", "selection"}, Label: "theme.selection", Group: "THEME", Kind: FieldColor, Default: "navy"},
 		Field{Path: []string{"theme", "inlineCodeHighlights"}, Label: "theme.inlineCodeHighlights", Group: "THEME",
 			Kind: FieldColor, Default: "gray"},
@@ -432,7 +406,6 @@ func SettingsFields() []Field {
 	return fs
 }
 
-// ModelFields returns the fields inside a modelConfig entry in display order.
 func ModelFields() []Field {
 	anth, oai := []Wire{WireAnthropic}, []Wire{WireOpenAI}
 	f := func(label, group string, kind FieldKind) Field {

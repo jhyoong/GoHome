@@ -19,15 +19,10 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
-// controlProtocol is the version of the --control protocol.
 const controlProtocol = 1
 
-// controlFlags are the flags --control takes. A new flag is refused until it is
-// added here.
 var controlFlags = []string{"control", "cwd", "session", "resume", "model", "auto", "yolo"}
 
-// checkControl checks a start with --control on the system goos, where set
-// holds the names of the flags given. With an error it returns the exit code.
 func checkControl(goos string, set []string) (int, error) {
 	for _, name := range set {
 		if !slices.Contains(controlFlags, name) {
@@ -40,7 +35,6 @@ func checkControl(goos string, set []string) (int, error) {
 	return exitOK, nil
 }
 
-// readyLine is the first line of --control on stdout.
 type readyLine struct {
 	Type          string       `json:"type"`
 	Protocol      int          `json:"protocol"`
@@ -48,7 +42,7 @@ type readyLine struct {
 	PID           int          `json:"pid"`
 	SessionID     string       `json:"session_id"`
 	CWD           string       `json:"cwd"`
-	Model         string       `json:"model"` // the name --model takes
+	Model         string       `json:"model"`
 	ContextWindow int          `json:"context_window"`
 	Mode          string       `json:"mode"`
 	Resumed       bool         `json:"resumed"`
@@ -66,7 +60,6 @@ type warningLine struct {
 	Message string `json:"message"`
 }
 
-// controlMode is the approval mode for the --yolo and --auto flags.
 func controlMode(yolo, auto bool) string {
 	switch {
 	case yolo:
@@ -77,7 +70,6 @@ func controlMode(yolo, auto bool) string {
 	return "ask"
 }
 
-// setMode puts g in mode: ask, auto or yolo.
 func setMode(g *guard.Guard, mode string) {
 	switch mode {
 	case "yolo":
@@ -90,23 +82,15 @@ func setMode(g *guard.Guard, mode string) {
 	}
 }
 
-// runControl runs the session of a for the program at the other end of stdin
-// and stdout (ADR-032), and returns the process exit code. Nothing is written
-// to stdout when it cannot start.
 func runControl(a *app, mode, sudoPassword string, stdin io.Reader, stdout, stderr io.Writer) int {
-	// Two signals can come when the caller goes away, and each would end the
-	// process: SIGPIPE from a write to stdout or stderr, and SIGHUP when the
-	// caller's terminal goes too. Both are dropped, because the closed stdin
-	// already says that the caller is gone. They are caught, not ignored: an
-	// ignored signal stays ignored in every program that the process starts.
-	// Nobody reads the channel, and they stay caught until the process ends.
+	// Caught and dropped, not ignored: child programs would inherit an
+	// ignored signal (ADR-032).
 	dropped := make(chan os.Signal, 1)
 	signal.Notify(dropped, syscall.SIGPIPE)
 	notifyHangup(dropped)
 
 	fe := control.New(stdin, stdout, a.sess.ID, sudoPassword)
 	g := a.newGuard(fe)
-	// Set in every mode, so set_mode auto works.
 	if err := setupClassifier(g, a.settings, a.state, a.cwd); err != nil {
 		_, _ = fmt.Fprintf(stderr, "gohome: %v\n", err)
 		a.finish("error", stderr)
@@ -115,23 +99,15 @@ func runControl(a *app, mode, sudoPassword string, stdin io.Reader, stdout, stde
 	setMode(g, mode)
 	ag := a.newAgent(fe, g, a.state, fe)
 
-	// ctx ends only with a signal. Both signals are caught until the session is
-	// saved. SIGINT does not go through the frontend, so it cancels at once,
-	// also while a write to stdout blocks because the caller does not read it.
-	// But after either signal the process ends only when the caller reads or
-	// closes the pipe.
 	interrupt, stopInterrupt := signal.NotifyContext(context.Background(), syscall.SIGINT)
 	defer stopInterrupt()
 	ctx, cancel := context.WithCancel(interrupt)
 	defer cancel()
-	// SIGTERM stays caught until the process ends: one that comes after the
-	// session is saved must not change the exit code. Only the goroutine stops.
 	term := make(chan os.Signal, 1)
 	signal.Notify(term, syscall.SIGTERM)
 	ended := make(chan struct{})
 	defer close(ended)
 	go func() {
-		// The first one either parks or cancels, so a second has nothing to do.
 		select {
 		case <-term:
 			if !fe.Terminate() {
@@ -164,9 +140,6 @@ func runControl(a *app, mode, sudoPassword string, stdin io.Reader, stdout, stde
 	return exitOK
 }
 
-// callerLeft puts in the session lock that the active run goes on in the
-// background, so another gohome shows the viewer. The run parks at the first
-// prompt, also in yolo mode. After an error the run goes on all the same.
 func (a *app) callerLeft(g *guard.Guard) {
 	policy := tui.BackgroundPark
 	if g.Yolo() {
@@ -179,7 +152,6 @@ func (a *app) callerLeft(g *guard.Guard) {
 	slog.Info("the caller is gone, running in the background", "policy", policy)
 }
 
-// ready describes the session of a for the caller.
 func (a *app) ready(mode string, parked bool) readyLine {
 	r := readyLine{
 		Type:          "ready",
@@ -193,7 +165,7 @@ func (a *app) ready(mode string, parked bool) readyLine {
 		Mode:          mode,
 		Resumed:       a.resumed,
 		Parked:        parked,
-		Skills:        []readySkill{}, // never null
+		Skills:        []readySkill{},
 	}
 	for _, sk := range a.skills.Enabled() {
 		r.Skills = append(r.Skills, readySkill{Name: sk.Name, Description: sk.Description})
@@ -201,7 +173,6 @@ func (a *app) ready(mode string, parked bool) readyLine {
 	return r
 }
 
-// runOutcome is the outcome and error text of run_end for the error of a run.
 func runOutcome(err error) (outcome, text string) {
 	switch {
 	case err == nil:

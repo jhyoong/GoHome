@@ -7,14 +7,11 @@ import (
 	"testing"
 )
 
-// fakeClassifier is a test double for Classifier. Used only in guard tests.
 type fakeClassifier struct {
 	verdict Verdict
 	err     error
 	calls   int
-	// cancel, if set, is called before returning, to simulate the user
-	// cancelling the turn during the classifier request.
-	cancel context.CancelFunc
+	cancel  context.CancelFunc
 }
 
 func (f *fakeClassifier) Classify(ctx context.Context, _ string, _ json.RawMessage) (Verdict, error) {
@@ -122,7 +119,6 @@ func TestAutoDangerousPrompts(t *testing.T) {
 	if !fe.called || fe.lastReq.AutoReason != "drops the database" || fe.lastReq.AutoError != "" {
 		t.Errorf("frontend called=%v AutoReason=%q AutoError=%q", fe.called, fe.lastReq.AutoReason, fe.lastReq.AutoError)
 	}
-	// A flagged call gets no suggested pattern.
 	if fe.lastReq.SuggestedPattern != "" {
 		t.Errorf("SuggestedPattern = %q, want empty for a flagged call", fe.lastReq.SuggestedPattern)
 	}
@@ -131,8 +127,6 @@ func TestAutoDangerousPrompts(t *testing.T) {
 	}
 }
 
-// A flagged web_fetch call keeps its host suggestion: an empty pattern would
-// mean "every web_fetch call", which is broader than the host.
 func TestAutoDangerousWebFetchKeepsHost(t *testing.T) {
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}
 	fc := &fakeClassifier{verdict: Verdict{Safe: false, Reason: "sends data out"}}
@@ -158,7 +152,6 @@ func TestAutoClassifierErrorPrompts(t *testing.T) {
 	if !fe.called || fe.lastReq.AutoError != "timeout" || fe.lastReq.AutoReason != "" {
 		t.Errorf("frontend called=%v AutoReason=%q AutoError=%q", fe.called, fe.lastReq.AutoReason, fe.lastReq.AutoError)
 	}
-	// A failed classifier did not judge the call, so the usual pattern stays.
 	if fe.lastReq.SuggestedPattern == "" {
 		t.Error("SuggestedPattern is empty, want the usual suggestion")
 	}
@@ -284,8 +277,6 @@ func TestAutoClassifiesWebSearch(t *testing.T) {
 	}
 }
 
-// offClassifier turns auto mode off while the classifier request runs, then
-// returns its verdict, like a user pressing /auto during the call.
 type offClassifier struct {
 	g       *Guard
 	verdict Verdict
@@ -296,7 +287,6 @@ func (o *offClassifier) Classify(context.Context, string, json.RawMessage) (Verd
 	return o.verdict, nil
 }
 
-// yoloClassifier turns yolo mode on while the classifier request runs.
 type yoloClassifier struct {
 	g       *Guard
 	verdict Verdict
@@ -326,8 +316,6 @@ func TestAutoYoloDuringClassifierAllows(t *testing.T) {
 	}
 }
 
-// A sudo command allowed because yolo was turned on during the classifier
-// call still asks for the password only.
 func TestAutoYoloDuringClassifierSudoAsksPassword(t *testing.T) {
 	withGOOS(t, "linux")
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce, SudoPassword: "pw"}}

@@ -1,7 +1,3 @@
-// Package skills finds Agent Skills (a folder holding a SKILL.md file) in the
-// project and user .agents/skills folders, and renders the texts the rest of
-// gohome needs: the system prompt list, the skill tool output, the /skills
-// view and the markers of skill text inside a session history.
 package skills
 
 import (
@@ -11,7 +7,6 @@ import (
 	"os"
 )
 
-// Source says which folder a skill was found in.
 type Source string
 
 const (
@@ -19,34 +14,29 @@ const (
 	SourceUser    Source = "user"
 )
 
-// Limits from the Agent Skills standard.
 const (
 	MaxNameChars        = 64
 	MaxDescriptionChars = 1024
 )
 
-// Skill is one skill found by Scan.
 type Skill struct {
 	Name        string
-	Description string // cleaned and cut at MaxDescriptionChars
-	Dir         string // absolute, symlink-resolved skill folder
-	Path        string // Dir + "/SKILL.md"
+	Description string
+	Dir         string
+	Path        string
 	Source      Source
-	Disabled    bool // named in skills.disabled
-	Listed      bool // in the system prompt list; false when disabled or over the size cap
+	Disabled    bool
+	Listed      bool
 }
 
-// Set is the result of one scan. A nil *Set has no skills; every method is
-// nil-safe.
 type Set struct {
-	Skills   []Skill  // sorted by Name; includes disabled skills
-	Warnings []string // one line each, naming the file and the reason
+	Skills   []Skill
+	Warnings []string
 
-	list                string // the system prompt section, built by buildList
-	projectDir, userDir string // the folders scanned, for Describe
+	list                string
+	projectDir, userDir string
 }
 
-// Get returns the skill named name, when it was found and is not disabled.
 func (s *Set) Get(name string) (Skill, bool) {
 	if s == nil {
 		return Skill{}, false
@@ -59,7 +49,6 @@ func (s *Set) Get(name string) (Skill, bool) {
 	return Skill{}, false
 }
 
-// Enabled returns the skills that are not disabled, sorted by name.
 func (s *Set) Enabled() []Skill {
 	if s == nil {
 		return nil
@@ -73,12 +62,8 @@ func (s *Set) Enabled() []Skill {
 	return out
 }
 
-// errTooLarge is wrapped by readSkillFile for a file over MaxBodyBytes.
 var errTooLarge = errors.New("too large")
 
-// readSkillFile reads the SKILL.md at path. It refuses a file that is not a
-// regular file (a FIFO or a device would block or never end) and a file over
-// MaxBodyBytes, and never reads more than MaxBodyBytes+1 bytes.
 func readSkillFile(path string) ([]byte, error) {
 	fi, err := os.Stat(path)
 	if err != nil {

@@ -1,7 +1,5 @@
 //go:build darwin
 
-// This file has a darwin tag because its tests drive osascript.
-
 package clipboard
 
 import (
@@ -18,13 +16,10 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/image/imagetest"
 )
 
-// TestReadIntegration overwrites the real clipboard, so it only runs when
-// GOHOME_CLIPBOARD_TEST=1.
 func TestReadIntegration(t *testing.T) {
 	if os.Getenv("GOHOME_CLIPBOARD_TEST") != "1" {
 		t.Skip("set GOHOME_CLIPBOARD_TEST=1 to run (overwrites the clipboard)")
 	}
-	// Resolve symlinks so the path matches what the pasteboard returns.
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -36,7 +31,6 @@ func TestReadIntegration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	// Image data on the clipboard.
 	set := `set the clipboard to (read (POSIX file "` + path + `") as «class PNGf»)`
 	if out, err := exec.CommandContext(ctx, "osascript", "-e", set).CombinedOutput(); err != nil {
 		t.Fatalf("set image: %v: %s", err, out)
@@ -53,7 +47,6 @@ func TestReadIntegration(t *testing.T) {
 		t.Fatalf("PNG size: %+v, %v", cfg, err)
 	}
 
-	// A copied file (the Finder case) must win over its icon image.
 	js := `ObjC.import("AppKit");
 var pb = $.NSPasteboard.generalPasteboard;
 pb.clearContents;

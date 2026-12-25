@@ -9,7 +9,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 )
 
-// finishes fails the test if fn does not return within a short time.
 func finishes(t *testing.T, name string, fn func()) {
 	t.Helper()
 	done := make(chan any, 1)

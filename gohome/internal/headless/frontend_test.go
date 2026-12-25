@@ -86,13 +86,12 @@ func TestRequestApproval_ReturnsAllowOnce(t *testing.T) {
 
 func TestAwaitUserInput_Interactive(t *testing.T) {
 	tests := []struct {
-		name  string
-		input io.Reader
-		texts []string // texts returned by successive calls
-		// wantErr is checked after the texts: nil means no further call is made.
+		name        string
+		input       io.Reader
+		texts       []string
 		wantErr     func(error) bool
 		errDesc     string
-		wantOutputs []string // substrings the output must contain
+		wantOutputs []string
 	}{
 		{name: "reads user message", input: strings.NewReader("{\"type\":\"user_message\",\"content\":\"hello world\"}\n"),
 			texts: []string{"hello world"}},
@@ -201,8 +200,6 @@ func TestAwaitUserInput_Interactive_LongLine(t *testing.T) {
 	}
 }
 
-// ExitRequested reports whether the caller sent exit while an approval
-// request was waiting.
 func (f *Frontend) ExitRequested() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -223,7 +220,6 @@ func TestJSONL_ImagesField(t *testing.T) {
 	}
 }
 
-// A blank text block next to an image is refused by the Anthropic API.
 func TestJSONL_ImageWithBlankText(t *testing.T) {
 	img := writeTestPNG(t, t.TempDir())
 
@@ -262,7 +258,6 @@ func TestJSONL_BadImageSkipsMessage(t *testing.T) {
 
 func TestJSONL_CorruptImageBodySkipsMessage(t *testing.T) {
 	bad := filepath.Join(t.TempDir(), "bad.png")
-	// A valid header with no pixel data passes a header-only check.
 	if err := os.WriteFile(bad, imagetest.HugePNG(4, 4), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +277,6 @@ func TestJSONL_CorruptImageBodySkipsMessage(t *testing.T) {
 	}
 }
 
-// writeTestPNG writes a small PNG named a.png in dir and returns its path.
 func writeTestPNG(t *testing.T, dir string) string {
 	t.Helper()
 	img := filepath.Join(dir, "a.png")
@@ -290,7 +284,6 @@ func writeTestPNG(t *testing.T, dir string) string {
 	return img
 }
 
-// Emit sets the event's session ID from its argument, so callers need not.
 func TestEmit_SetsSessionID(t *testing.T) {
 	var buf bytes.Buffer
 	fe := NewFrontend(true, &buf, Options{Policy: PolicyYolo})

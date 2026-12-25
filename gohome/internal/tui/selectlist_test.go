@@ -49,7 +49,6 @@ func TestSelectListDescriptionByWidth(t *testing.T) {
 	}
 }
 
-// Up and Down move the selection, and wrap at both ends.
 func TestSelectListMove(t *testing.T) {
 	for _, c := range []struct {
 		name  string
@@ -242,7 +241,6 @@ func TestSelectList_WrapsLongDescriptionAtNarrowWidth(t *testing.T) {
 	}, nil)
 	sl.WrapDescriptions = true
 	lines := sl.Render(50)
-	// Query line plus the item over two lines.
 	if len(lines) != 3 {
 		t.Fatalf("want 3 lines, got %d: %q", len(lines), lines)
 	}
@@ -258,7 +256,6 @@ func TestSelectList_WrapsLongDescriptionAtNarrowWidth(t *testing.T) {
 	if !strings.Contains(joined, "read from an env var at runtime") {
 		t.Errorf("full description missing: %q", joined)
 	}
-	// Continuation line is indented under the description column.
 	first := StripAnsi(lines[1])
 	col := strings.Index(first, "read")
 	if col >= 0 {

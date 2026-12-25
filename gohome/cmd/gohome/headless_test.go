@@ -96,8 +96,6 @@ func TestHeadlessExitCode(t *testing.T) {
 	}
 }
 
-// headlessApp builds the app that runHeadless needs, with a fake client, no
-// whitelist or denylist rules and a real session writer in dir.
 func headlessApp(t *testing.T, dir string, client common.Client) *app {
 	t.Helper()
 	wl, err := guard.LoadWhitelist(filepath.Join(dir, "none1.json"), filepath.Join(dir, "none2.json"))
@@ -163,9 +161,6 @@ func TestRunHeadlessJSONLOneErrorEventPerFailedRun(t *testing.T) {
 	}
 }
 
-// TestRunHeadlessPromptNotices checks that a plain --prompt run prints
-// notices to stderr, and that --silent hides them. The model reply hits the
-// output token limit, which makes the agent emit a notice.
 func TestRunHeadlessPromptNotices(t *testing.T) {
 	const notice = "gohome: Response cut off: the model reached its output token limit (max_tokens).\n"
 	for _, silent := range []bool{false, true} {
@@ -200,12 +195,12 @@ func TestRunHeadlessPromptNotices(t *testing.T) {
 func TestImageFlag_Errors(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		file   string // file to create in the working directory, if any
+		file   string
 		body   []byte
 		image  string
 		prompt string
 		want   string
-		prefix bool // want is a prefix, not the whole message
+		prefix bool
 	}{
 		{name: "requires prompt", image: "a.png", prompt: "", want: "--image requires --prompt"},
 		{
@@ -217,7 +212,6 @@ func TestImageFlag_Errors(t *testing.T) {
 			image: "notes.txt", prompt: "hi", want: "--image notes.txt: ", prefix: true,
 		},
 		{
-			// A valid header with no pixel data passes a header-only check.
 			name: "corrupt body exits before send", file: "bad.png", body: imagetest.HugePNG(4, 4),
 			image: "bad.png", prompt: "hi", want: "--image bad.png: ", prefix: true,
 		},
@@ -280,7 +274,6 @@ func TestImageFlag_Attaches(t *testing.T) {
 	}
 }
 
-// --image can be given more than once; each value is kept in order.
 func TestImageFlagRepeats(t *testing.T) {
 	old := images
 	t.Cleanup(func() { images = old })
@@ -299,7 +292,6 @@ func TestImageFlagRepeats(t *testing.T) {
 	}
 }
 
-// TestRunHeadlessSkillWarnings checks that skill scan warnings go to stderr.
 func TestRunHeadlessSkillWarnings(t *testing.T) {
 	dir := t.TempDir()
 	skillDir := filepath.Join(dir, "skills", "broken")
@@ -320,8 +312,6 @@ func TestRunHeadlessSkillWarnings(t *testing.T) {
 	}
 }
 
-// parkedSession writes the session "old1" for cwd under home, parked at a
-// tool call, and returns its file path.
 func parkedSession(t *testing.T, home, cwd string) string {
 	t.Helper()
 	start := session.SessionStart{ID: "old1", CWD: cwd, StartedAt: time.Now().UTC().Add(-time.Hour)}
@@ -330,13 +320,10 @@ func parkedSession(t *testing.T, home, cwd string) string {
 		session.Parked{ToolUseID: "t1"})
 }
 
-// Headless mode refuses a session another process has, in either mode, and a
-// parked one, because it cannot answer the call. It does not touch the file
-// and keeps no lock.
 func TestHeadless_RefusesSession(t *testing.T) {
 	for _, c := range []struct {
 		name string
-		lock session.LockMode // of another process, "" for none
+		lock session.LockMode
 		want string
 	}{
 		{"open in the foreground", session.LockForeground, "open in another gohome"},
@@ -364,9 +351,6 @@ func TestHeadless_RefusesSession(t *testing.T) {
 	}
 }
 
-// TestHeadlessRefusalsExitCode runs the real main with --prompt and checks
-// the exit code and stderr of both refusals. The model endpoint is closed,
-// so any request would fail with a different message.
 func TestHeadlessRefusalsExitCode(t *testing.T) {
 	if os.Getenv("GOHOME_TEST_RUN_MAIN") == "1" {
 		os.Args = []string{"gohome", "--prompt", "hi", "--session", "old1"}

@@ -5,8 +5,6 @@ import (
 	"fmt"
 )
 
-// Lookup returns the value at path inside obj. It reports false when the
-// value is missing or null, or when a parent is not an object.
 func Lookup(obj map[string]json.RawMessage, path []string) (json.RawMessage, bool) {
 	cur := obj
 	for i, k := range path {
@@ -26,8 +24,6 @@ func Lookup(obj map[string]json.RawMessage, path []string) (json.RawMessage, boo
 	return nil, false
 }
 
-// SetValue sets the value at path inside obj and creates parent objects as
-// needed. A parent that is not an object is replaced. It changes obj.
 func SetValue(obj map[string]json.RawMessage, path []string, v json.RawMessage) {
 	if len(path) == 0 {
 		return
@@ -46,16 +42,10 @@ func SetValue(obj map[string]json.RawMessage, path []string, v json.RawMessage) 
 	obj[path[0]] = mustMarshal(child)
 }
 
-// DeleteValue removes the key at path inside obj, then removes the parent
-// objects that are left empty. A modelConfig entry is never removed this
-// way: delete the path {"modelConfig", name} to remove a whole entry. It
-// changes obj.
 func DeleteValue(obj map[string]json.RawMessage, path []string) {
 	deleteValue(obj, path, true, false)
 }
 
-// deleteValue is DeleteValue. top reports that obj is the whole object, and
-// models that obj is the modelConfig object, whose entries stay when empty.
 func deleteValue(obj map[string]json.RawMessage, path []string, top, models bool) {
 	if len(path) == 0 {
 		return
@@ -80,8 +70,6 @@ func deleteValue(obj map[string]json.RawMessage, path []string, top, models bool
 	obj[path[0]] = mustMarshal(child)
 }
 
-// Decode merges the project object over the global one and decodes the
-// result, starting from the same defaults as merge. It does not validate.
 func Decode(global, project map[string]json.RawMessage) (Settings, error) {
 	data, err := json.Marshal(mergeObjects(global, project))
 	if err != nil {
@@ -97,10 +85,6 @@ func Decode(global, project map[string]json.RawMessage) (Settings, error) {
 	return s, nil
 }
 
-// CheckObjects checks that the two objects, written as the global and the
-// project file, would load and pass the startup checks. The global object
-// must also pass them alone (CheckGlobal), since it is loaded in every other
-// folder. An error names the file at fault. It returns the merged settings.
 func CheckObjects(global, project map[string]json.RawMessage) (Settings, error) {
 	if _, err := CheckGlobal(global); err != nil {
 		return Settings{}, err
@@ -129,9 +113,6 @@ func CheckObjects(global, project map[string]json.RawMessage) (Settings, error) 
 	return s, nil
 }
 
-// CheckGlobal checks that the global object would load on its own, with no
-// project file, and that its own defaultModel passes the startup checks, as
-// globalBroken does. Errors start with "the global settings".
 func CheckGlobal(global map[string]json.RawMessage) (Settings, error) {
 	data, err := json.Marshal(global)
 	if err != nil {

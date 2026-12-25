@@ -6,9 +6,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// MissingImages returns the paths of image copies in history that do not
-// exist on disk, in history order and without duplicates. It checks user
-// image blocks and the images of tool results.
 func MissingImages(history []common.Message) []string {
 	var missing []string
 	seen := map[string]bool{}

@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// runTool marshals input, runs tool with ctx and fails the test on a
-// marshal or Execute error. Tool-level failures come back in Result.
 func runTool(t *testing.T, ctx context.Context, tool Tool, input any) Result {
 	t.Helper()
 	raw, err := json.Marshal(input)
@@ -22,7 +20,6 @@ func runTool(t *testing.T, ctx context.Context, tool Tool, input any) Result {
 	return res
 }
 
-// skipOnWindows skips tests that need a unix shell.
 func skipOnWindows(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {

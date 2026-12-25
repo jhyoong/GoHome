@@ -7,7 +7,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/skills"
 )
 
-// SkillTool returns the instructions of a skill found at startup.
 type SkillTool struct {
 	Set *skills.Set
 }
@@ -28,8 +27,6 @@ var skillSchema = json.RawMessage(`{
 
 func (SkillTool) InputSchema() json.RawMessage { return skillSchema }
 
-// Execute returns the skill's text. An unknown name, a disabled skill or a
-// file that cannot be read is an error result, not an error.
 func (t SkillTool) Execute(_ context.Context, in json.RawMessage) (Result, error) {
 	var args struct {
 		Name string `json:"name"`

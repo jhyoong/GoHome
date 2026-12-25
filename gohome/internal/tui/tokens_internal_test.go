@@ -20,8 +20,6 @@ func TestStatusBarCountsCacheTokens(t *testing.T) {
 	}
 }
 
-// Each request re-sends the whole history, so the latest usage replaces the
-// earlier one instead of adding to it.
 func TestUsageUpdateKeepsLatest(t *testing.T) {
 	m := sizedModel(120, 24)
 	first := common.Usage{InputTokens: 5000, OutputTokens: 100}

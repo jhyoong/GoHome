@@ -13,7 +13,6 @@ import (
 	"time"
 )
 
-// run runs the real main with args to its end, with an empty stdin.
 func (w *ptyWorld) run(t *testing.T, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
 	cmd := w.command(args...)
@@ -28,8 +27,6 @@ func (w *ptyWorld) run(t *testing.T, args ...string) (code int, stdout, stderr s
 	return cmd.ProcessState.ExitCode(), out.String(), errOut.String()
 }
 
-// printed runs a session command that must work, and returns the object it
-// prints.
 func (w *ptyWorld) printed(t *testing.T, args ...string) map[string]any {
 	t.Helper()
 	code, stdout, stderr := w.run(t, args...)
@@ -40,8 +37,6 @@ func (w *ptyWorld) printed(t *testing.T, args ...string) map[string]any {
 	return out
 }
 
-// The commands need no settings and no model, create no session and write no
-// log.
 func TestSessionCommands_NoSettings(t *testing.T) {
 	t.Parallel()
 	for _, settings := range []string{"", "{", "{}"} {
@@ -104,9 +99,8 @@ func TestSessionCommands_RunningSession(t *testing.T) {
 	p := w.control(t)
 	id, _ := p.ready["session_id"].(string)
 	p.message("work")
-	p.waitRequest(1) // the run is at work
+	p.waitRequest(1)
 
-	// The caller is there: the session is in the foreground.
 	if out := w.printed(t, "--show-session", id); out["state"] != "open" || out["lockMode"] != "foreground" {
 		t.Errorf("show = %v, want open", out)
 	}
@@ -119,7 +113,6 @@ func TestSessionCommands_RunningSession(t *testing.T) {
 		}
 	}
 
-	// Without the caller the run goes on in the background, and can be stopped.
 	p.crash()
 	p.waitBackground(t, "park")
 	if out := w.printed(t, "--show-session", id); out["state"] != "running" || out["lockMode"] != "background" {

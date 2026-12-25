@@ -6,17 +6,12 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// ResolvedModel holds the values of a model config after its defaults are
-// applied.
 type ResolvedModel struct {
 	Thinking       common.ThinkingMode
 	ThinkingBudget int
 	MaxTokens      int
 }
 
-// ResolveModel checks model config cfg (named name) with ResolveThinking and
-// ValidateMaxTokensField, and returns its thinking settings and maxTokens
-// (DefaultMaxTokens when unset).
 func ResolveModel(name string, cfg ModelConfig) (ResolvedModel, error) {
 	thinking, budget, err := ResolveThinking(name, cfg)
 	if err != nil {
@@ -28,7 +23,6 @@ func ResolveModel(name string, cfg ModelConfig) (ResolvedModel, error) {
 	return ResolvedModel{Thinking: thinking, ThinkingBudget: budget, MaxTokens: maxTokensOf(cfg)}, nil
 }
 
-// maxTokensOf returns cfg's maxTokens, or DefaultMaxTokens when it is unset.
 func maxTokensOf(cfg ModelConfig) int {
 	if cfg.MaxTokens <= 0 {
 		return DefaultMaxTokens
@@ -36,15 +30,6 @@ func maxTokensOf(cfg ModelConfig) int {
 	return cfg.MaxTokens
 }
 
-// ResolveThinking returns the thinking mode and budget for model config cfg
-// (named name), and checks them.
-//
-// An unset thinking value means budget mode when thinkingBudget > 0, and
-// adaptive mode otherwise. In budget mode an unset budget gets
-// DefaultThinkingBudget, and the budget must be at least MinThinkingBudget and
-// below maxTokens (DefaultMaxTokens when unset). These checks apply only to the
-// anthropic wire, the only one that sends the budget. The budget is 0 in other
-// modes.
 func ResolveThinking(name string, cfg ModelConfig) (common.ThinkingMode, int, error) {
 	mode := common.ThinkingMode(cfg.Thinking)
 	switch mode {
@@ -61,7 +46,6 @@ func ResolveThinking(name string, cfg ModelConfig) (common.ThinkingMode, int, er
 	if mode != common.ThinkingModeBudget {
 		return mode, 0, nil
 	}
-	// Only the Anthropic wire sends the budget, so other wires skip the checks.
 	if cfg.Wire != WireAnthropic {
 		return mode, cfg.ThinkingBudget, nil
 	}

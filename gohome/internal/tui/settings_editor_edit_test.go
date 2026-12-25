@@ -9,7 +9,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
-// selectField moves the cursor to the field row with label.
 func selectField(t *testing.T, e *SettingsEditor, label string) {
 	t.Helper()
 	e.cursor = e.firstRow()
@@ -22,7 +21,6 @@ func selectField(t *testing.T, e *SettingsEditor, label string) {
 	t.Fatalf("no field %q", label)
 }
 
-// seType sends s to e one key at a time.
 func seType(e *SettingsEditor, s string) {
 	for _, r := range s {
 		e.HandleInput(tea.KeyPressMsg{Code: r, Text: string(r)})
@@ -35,13 +33,11 @@ func backspaces(e *SettingsEditor, n int) {
 	}
 }
 
-// inEditMode reports whether the footer shows the edit mode pairs.
 func inEditMode(e *SettingsEditor) bool {
 	foot := footerLines(editorLines(e, 100))
 	return len(foot) > 0 && foot[0] == "Enter accept │ Esc cancel edit"
 }
 
-// lineAfter returns the rendered line after the row with label.
 func lineAfter(t *testing.T, e *SettingsEditor, label string) string {
 	t.Helper()
 	lines := editorLines(e, 100)
@@ -149,8 +145,6 @@ func TestEditModelRefCycles(t *testing.T) {
 	}
 }
 
-// On Global, ←→ on a model reference cycles only the global file's models:
-// the global file must load in every folder. Project cycles both files'.
 func TestEditModelRefCyclesTabModels(t *testing.T) {
 	e, _ := newTestSettingsEditor(t, `{"modelConfig": {"a": {"wire": "openai"}}}`, `{"modelConfig": {"b": {"wire": "openai"}}}`)
 	f := config.Field{Kind: config.FieldModelRef}

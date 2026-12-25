@@ -9,8 +9,6 @@ import (
 	"github.com/rivo/uniseg"
 )
 
-// chipFocused styles the open tab on a single line of tabs, like a selected
-// timeline entry.
 func chipFocused() lipgloss.Style {
 	return tlTheme.SelectionBand.Inherit(tlTheme.SelectionMarker).Padding(0, 1)
 }
@@ -19,19 +17,15 @@ const (
 	chipLabelWidth = 24
 	tileLabelWidth = 40
 
-	// The narrowest labels, on two lines and on one.
 	minTabLabel       = 12
 	minTabLabelNarrow = 8
 
-	// The window two lines of tabs need.
 	minTwoLineWidth  = 60
 	minTwoLineHeight = 20
 
 	tabGap = 3
 )
 
-// chipLabel returns the first line of task, sanitized and cut to 24 columns
-// with an ellipsis.
 func chipLabel(task string) string { return cutLabel(task, chipLabelWidth) }
 
 func cutLabel(task string, width int) string {
@@ -39,8 +33,6 @@ func cutLabel(task string, width int) string {
 	return ellipsize(strings.TrimSpace(onOneLine.Replace(task)), width)
 }
 
-// ellipsizeMiddle cuts s to width columns in the middle, so that both ends of a
-// path stay.
 func ellipsizeMiddle(s string, width int) string {
 	total := VisualWidth(s)
 	if total <= width || width < 5 {
@@ -55,8 +47,6 @@ func ellipsizeMiddle(s string, width int) string {
 	return head + "…" + tail
 }
 
-// ellipsize cuts s to width columns. A cut text ends in an ellipsis. It reads
-// no more of s than it shows, because a line of a file can be very long.
 func ellipsize(s string, width int) string {
 	head, rest := takeWidth(s, width)
 	if rest == "" {
@@ -66,9 +56,6 @@ func ellipsize(s string, width int) string {
 	return TruncateText(head+next, width-1) + "…"
 }
 
-// stripHeight is the number of lines of tabs: 0 until a subagent session
-// exists or the main timeline has a subagent call waiting to start, 2 while a
-// subagent is active and the window is large enough, and 1 otherwise.
 func (m *Model) stripHeight() int {
 	waiting := len(m.waitingCalls()) > 0
 	switch {
@@ -82,8 +69,6 @@ func (m *Model) stripHeight() int {
 	return 1
 }
 
-// childActive reports whether id is a subagent that runs or waits for the
-// user.
 func (m *Model) childActive(id string) bool {
 	if id == m.mainID || m.sessions[id] == nil {
 		return false
@@ -92,8 +77,6 @@ func (m *Model) childActive(id string) bool {
 	return st == stateRunning || st == stateParked
 }
 
-// waitingCalls returns the subagent calls of the main timeline that have not
-// started yet.
 func (m *Model) waitingCalls() []*TimelineEntry {
 	main := m.sessions[m.mainID]
 	if main == nil {
@@ -112,8 +95,6 @@ func (m *Model) waitingCalls() []*TimelineEntry {
 	return out
 }
 
-// childStripState returns the state of child session id, taken from the
-// latest parent entry that links it.
 func (m *Model) childStripState(id string) subagentState {
 	sv := m.sessions[id]
 	if parent := m.sessions[m.childToParent[id]]; parent != nil {
@@ -131,7 +112,6 @@ func (m *Model) childStripState(id string) subagentState {
 	return stateDone
 }
 
-// childChipLabel names subagent session id by its task, cut to width columns.
 func (m *Model) childChipLabel(id string, width int) string {
 	const unknown = "a subagent"
 	sv := m.sessions[id]
@@ -141,26 +121,23 @@ func (m *Model) childChipLabel(id string, width int) string {
 	if l := cutLabel(sv.Task, width); l != "" {
 		return l
 	}
-	// A view without a task is titled with its ID until it gets a title.
 	if l := cutLabel(sv.Title, width); l != "" && sv.Title != id {
 		return l
 	}
 	return unknown
 }
 
-// tabItem is one tab of the strip. Texts are safe to show and on one line.
 type tabItem struct {
-	state    subagentState // "" for main
+	state    subagentState
 	style    lipgloss.Style
-	prefix   string // before the label, never cut: "2 of 3: "
+	prefix   string
 	label    string
-	activity string // second line: what the session does or waits for
-	needsYou bool   // has a prompt that is not in view
+	activity string
+	needsYou bool
 	open     bool
-	tile     bool // the finished subagents
+	tile     bool
 }
 
-// promptWaiting says what session id wants from the user, "" when nothing.
 func (m *Model) promptWaiting(id string) string {
 	open := queuedPrompt{approval: m.activeApproval, question: m.activeQuestion}
 	for _, p := range append([]queuedPrompt{open}, m.promptQueue...) {
@@ -174,14 +151,11 @@ func (m *Model) promptWaiting(id string) string {
 	return ""
 }
 
-// asksNow reports whether the prompt on the screen is from session id.
 func (m *Model) asksNow(id string) bool {
 	return (m.activeApproval != nil && m.activeApproval.req.SessionID == id) ||
 		(m.activeQuestion != nil && m.activeQuestion.req.SessionID == id)
 }
 
-// lastToolCall is the latest tool call of session id, short enough for a tab:
-// a file tool shows only the name of the file.
 func (m *Model) lastToolCall(id string) string {
 	sv := m.sessions[id]
 	for i := len(sv.Timeline) - 1; i >= 0; i-- {
@@ -201,13 +175,10 @@ func (m *Model) lastToolCall(id string) string {
 	return "starting"
 }
 
-// stripTabs lists the tabs: main, the active subagents, the calls that wait to
-// start, and one tab for the finished subagents.
 func (m *Model) stripTabs() []tabItem {
 	plain := lipgloss.NewStyle()
 	tab := func(id string, t tabItem) tabItem {
 		t.open = id == m.focused
-		// The open view shows its own prompt.
 		if want := m.promptWaiting(id); want != "" && (!t.open || !m.asksNow(id)) {
 			t.needsYou, t.activity = true, want
 		}
@@ -261,16 +232,13 @@ func (m *Model) stripTabs() []tabItem {
 	return append(tabs, tile)
 }
 
-// sessionStrip renders the lines of tabs, each at most width columns wide.
 func (m *Model) sessionStrip(width int) string {
 	return strings.Join(renderTabs(m.stripTabs(), width, m.stripHeight() == 2), "\n")
 }
 
-// render draws the tab with a label of at most labelW columns, and what goes
-// below it.
 func (t tabItem) render(labelW int, twoLines bool) (top, below string) {
 	if t.tile && t.prefix == "" {
-		labelW = tileLabelWidth // the counts are never cut
+		labelW = tileLabelWidth
 	}
 	label := t.prefix + ellipsize(t.label, labelW)
 	lead, leadW := " ", 1
@@ -298,7 +266,7 @@ func (t tabItem) render(labelW int, twoLines bool) (top, below string) {
 	case t.open:
 		w := VisualWidth(top)
 		if mark == "" && !t.needsYou {
-			w++ // as much room on the right as on the left
+			w++
 		}
 		below = tlTheme.SelectionMarker.Bold(false).Render(strings.Repeat("━", w))
 	case t.activity != "":
@@ -312,13 +280,8 @@ func (t tabItem) render(labelW int, twoLines bool) (top, below string) {
 	return top, below
 }
 
-// minActivityWidth is the room for "needs approval" below a shorter label.
 const minActivityWidth = 14
 
-// renderTabs draws the tabs on one or two lines of at most width columns. When
-// they do not fit, the labels get shorter together, then tabs fold into
-// "+N more", from the right. The open tab and those that need the user are the
-// last to fold.
 func renderTabs(tabs []tabItem, width int, twoLines bool) []string {
 	labelW, minLabel := chipLabelWidth, minTabLabel
 	if !twoLines {
@@ -343,7 +306,6 @@ func renderTabs(tabs []tabItem, width int, twoLines bool) []string {
 		labelW--
 		cells, total = draw(tabs)
 	}
-	// The count goes where the folded tabs were: before the finished ones.
 	live, tile := slices.Clone(tabs), []tabItem(nil)
 	if n := len(live) - 1; n >= 0 && live[n].tile {
 		live, tile = live[:n], []tabItem{live[n]}
@@ -376,9 +338,6 @@ func renderTabs(tabs []tabItem, width int, twoLines bool) []string {
 	return lines
 }
 
-// foldIndex picks the next tab to fold: the last one that is not open and does
-// not need the user, else the last one that is not open. main stays. It
-// returns -1 when there is none.
 func foldIndex(tabs []tabItem) int {
 	for _, needsYou := range []bool{false, true} {
 		for i := len(tabs) - 1; i > 0; i-- {

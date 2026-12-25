@@ -10,18 +10,13 @@ import (
 
 const ownAnswerLabel = "Type your own answer"
 
-// questionText makes text from the model safe to show.
 func questionText(s string) string {
 	s, _ = showControls(s)
 	return expandTabs(s)
 }
 
-// questionLabel is questionText on one line.
 func questionLabel(s string) string { return onOneLine.Replace(questionText(s)) }
 
-// render draws the prompt. maxHeight is the most lines it may use; 0 means no
-// limit. source and waiting go on the title line. When the body does not fit,
-// it is a window that follows the marked row and PgUp/PgDn move.
 func (q *questionPrompt) render(width, maxHeight int, source, waiting string) string {
 	p := panel{kind: panelQuestion, title: "Question", source: source, status: waiting, keys: q.keys()}
 	if len(q.tabs) > 1 {
@@ -37,8 +32,6 @@ func (q *questionPrompt) render(width, maxHeight int, source, waiting string) st
 			body.lines = addNote(body.lines, tlTheme.Hint.Render("(pick any)"), width)
 		}
 		rows, from, to := t.renderRows(width)
-		// The blank line above the rows goes when space is short: 3 lines are
-		// the title, the keys and this line.
 		if maxHeight <= 0 || len(body.lines)+len(rows)+3 <= maxHeight {
 			body.lines = append(body.lines, "")
 		}
@@ -51,9 +44,6 @@ func (q *questionPrompt) render(width, maxHeight int, source, waiting string) st
 	return p.render(width, maxHeight)
 }
 
-// titleTabs puts the questions and the Send tab on the title line, the open
-// one with a badge and the answered ones with a check mark. When that is too
-// wide, the title is only the open one. The status gets its position.
 func (q *questionPrompt) titleTabs(p *panel, width int) {
 	names := make([]string, 0, len(q.tabs)+1)
 	for _, t := range q.tabs {
@@ -89,8 +79,6 @@ func (q *questionPrompt) titleTabs(p *panel, width int) {
 	p.title = open
 }
 
-// renderRows draws the option rows and the row for the own answer. from and
-// to are the lines of the marked row.
 func (t *questionTab) renderRows(width int) (lines []string, from, to int) {
 	labels := make([]string, len(t.q.Options))
 	labelW := 0
@@ -102,7 +90,7 @@ func (t *questionTab) renderRows(width int) (lines []string, from, to int) {
 		}
 	}
 	if !t.q.Multiple {
-		labelW += 2 // room for the check mark
+		labelW += 2
 	}
 	labelW += 2
 
@@ -114,7 +102,7 @@ func (t *questionTab) renderRows(width int) (lines []string, from, to int) {
 		var row []string
 		switch {
 		case i == len(labels) && t.onOwnRow():
-			t.input.SetWidth(max(rowW-1, 1)) // one column for the cursor
+			t.input.SetWidth(max(rowW-1, 1))
 			row = []string{TruncateText(t.input.View(), rowW)}
 		case i == len(labels) && t.text() != "":
 			row = []string{TruncateText(questionText(t.text()), rowW)}
@@ -126,14 +114,11 @@ func (t *questionTab) renderRows(width int) (lines []string, from, to int) {
 		if selected {
 			from, to = len(lines), len(lines)+len(row)
 		}
-		// A question without options has only a text field: no band.
 		lines = append(lines, optionLines(selected && len(t.q.Options) > 0, lead, row, width)...)
 	}
 	return lines, from, to
 }
 
-// rowLead is the marker, the number and, when several may be picked, the
-// check box of row i.
 func (t *questionTab) rowLead(i int) string {
 	if len(t.q.Options) == 0 {
 		return panelIndent + tlTheme.PanelQuestion.Render(">") + " "
@@ -148,7 +133,6 @@ func (t *questionTab) rowLead(i int) string {
 	return lead + "[ ] "
 }
 
-// renderReview lists the answers for the Send tab.
 func (q *questionPrompt) renderReview(width int) []string {
 	labels := make([]string, len(q.tabs))
 	labelW := 0
@@ -172,7 +156,6 @@ func (q *questionPrompt) renderReview(width int) []string {
 	return lines
 }
 
-// keys names the keys of the open tab. How to leave always stays.
 func (q *questionPrompt) keys() []panelKey {
 	const dropEnter, dropToggle, dropArrows, dropTabs = 1, 2, 3, 4
 	stop := "Esc stop the run"

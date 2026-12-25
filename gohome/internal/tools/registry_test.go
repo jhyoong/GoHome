@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// fakeTool is a minimal Tool implementation for testing.
 type fakeTool struct {
 	name        string
 	description string
@@ -91,15 +90,12 @@ func TestRegistry_Without(t *testing.T) {
 
 	r2 := r.Without("alpha")
 
-	// r2 must not have alpha
 	if _, ok := r2.Get("alpha"); ok {
 		t.Error("Without should remove 'alpha' from copy")
 	}
-	// r2 must still have beta
 	if _, ok := r2.Get("beta"); !ok {
 		t.Error("Without should keep 'beta'")
 	}
-	// original must still have alpha (no mutation)
 	if _, ok := r.Get("alpha"); !ok {
 		t.Error("original registry must not be mutated by Without")
 	}

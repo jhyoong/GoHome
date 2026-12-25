@@ -45,7 +45,6 @@ func TestFlowchartAnchors(t *testing.T) {
 	}
 }
 
-// fcPkgFiles parses the non-test Go files in root/dir.
 func fcPkgFiles(root, dir string) ([]*ast.File, error) {
 	full := filepath.Join(root, filepath.FromSlash(dir))
 	ents, err := os.ReadDir(full)
@@ -68,8 +67,6 @@ func fcPkgFiles(root, dir string) ([]*ast.File, error) {
 	return files, nil
 }
 
-// parseAnchor splits "internal/guard.(*Guard).check" into
-// "internal/guard" and "(*Guard).check".
 func parseAnchor(a string) (dir, decl string, err error) {
 	slash := strings.LastIndex(a, "/")
 	dot := strings.Index(a[slash+1:], ".")
@@ -83,8 +80,6 @@ func parseAnchor(a string) (dir, decl string, err error) {
 	return dir, decl, nil
 }
 
-// fcDecls returns the names declared in files: funcs as Name, methods as
-// (T).Name or (*T).Name, and package-level vars, consts and types.
 func fcDecls(files []*ast.File) map[string]bool {
 	out := map[string]bool{}
 	for _, f := range files {
@@ -130,8 +125,6 @@ func recvString(e ast.Expr) string {
 	return "(?)"
 }
 
-// resolveAnchor reports an error if anchor does not name a declaration in
-// the non-test source under root.
 func resolveAnchor(root, anchor string) error {
 	dir, decl, err := parseAnchor(anchor)
 	if err != nil {

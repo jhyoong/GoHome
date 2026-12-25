@@ -19,8 +19,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// newTestAgent builds an agent that answers "Hello!" to every message, with
-// yolo on and a session file in a temp dir.
 func newTestAgent(t *testing.T, fe *headless.Frontend, id string) (*agent.Agent, *session.Session) {
 	t.Helper()
 	dir := t.TempDir()

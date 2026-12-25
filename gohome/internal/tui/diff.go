@@ -17,8 +17,6 @@ type editDiffInput struct {
 	NewString string `json:"new_string"`
 }
 
-// buildDiffPreview parses edit tool InputJSON, reads the target file, and
-// returns a pre-formatted unified diff string. Returns "" on any failure.
 func buildDiffPreview(inputJSON string) string {
 	var inp editDiffInput
 	if err := json.Unmarshal([]byte(inputJSON), &inp); err != nil {
@@ -28,10 +26,6 @@ func buildDiffPreview(inputJSON string) string {
 	return diff
 }
 
-// editDiff is the diff of an edit call, and how many times the old text is in
-// the file. The match is the one the edit tool makes. The diff is "" when there
-// is none. When the file cannot be read, the diff has only the two texts, and
-// the count is 0.
 func editDiff(inp editDiffInput) (diff string, matches int) {
 	if inp.Path == "" || inp.OldString == "" {
 		return "", 0
@@ -44,16 +38,11 @@ func editDiff(inp editDiffInput) (diff string, matches int) {
 	return generateEditDiff(string(data), oldStr, newStr), matches
 }
 
-// shownLine makes a line of a file safe to show. Control characters stay
-// visible, because a prompt must not hide what is written. The "\r" of a CRLF
-// line end is not shown.
 func shownLine(l string) string {
 	l, _ = showControls(strings.TrimSuffix(l, "\r"))
 	return l
 }
 
-// generateEditDiff builds a unified diff with line numbers showing old_string
-// replaced by new_string within fileContent. The lines are safe to show. Returns "" if old_string is not found.
 func generateEditDiff(fileContent, oldStr, newStr string) string {
 	idx := strings.Index(fileContent, oldStr)
 	if idx < 0 {

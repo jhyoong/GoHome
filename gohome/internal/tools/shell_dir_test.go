@@ -11,8 +11,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools/toolstest"
 )
 
-// realPath resolves symlinks so paths compare equal to what the shell
-// reports (macOS temp folders live under a /var symlink).
 func realPath(t *testing.T, p string) string {
 	t.Helper()
 	r, err := filepath.EvalSymlinks(p)
@@ -22,8 +20,6 @@ func realPath(t *testing.T, p string) string {
 	return r
 }
 
-// dirFixture returns a project folder with a "sub" folder, and a session
-// context whose project is that folder.
 func dirFixture(t *testing.T) (project, sub string, sess *toolstest.Session, ctx context.Context) {
 	t.Helper()
 	project = realPath(t, t.TempDir())
@@ -164,9 +160,6 @@ func TestShellDir_Windows(t *testing.T) {
 	}
 }
 
-// A project reached through a symlink (macOS /tmp is /private/tmp) keeps its
-// plain path: the notice and the stored folder are the project path plus the
-// relative part.
 func TestShellDir_SymlinkedProjectKeepsPlainPath(t *testing.T) {
 	skipOnWindows(t)
 	base := realPath(t, t.TempDir())

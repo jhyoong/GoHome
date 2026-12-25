@@ -15,8 +15,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// newMarker returns the path of a file that does not exist, as a JSON string
-// too, and the JSON string of a shell command that creates it.
 func newMarker(t *testing.T) (marker, path, command string) {
 	t.Helper()
 	marker = filepath.Join(t.TempDir(), "marker")
@@ -24,8 +22,6 @@ func newMarker(t *testing.T) (marker, path, command string) {
 	return marker, quote(marker), quote(fmt.Sprintf("echo x > '%s'", marker))
 }
 
-// checkNotRun fails unless call id got an error result that names the key and
-// the right spelling, and marker was not created.
 func checkNotRun(t *testing.T, hist []common.Message, id, key, want, marker string) {
 	t.Helper()
 	var res common.Block
@@ -44,8 +40,6 @@ func checkNotRun(t *testing.T, hist []common.Message, id, key, want, marker stri
 	}
 }
 
-// TestRun_WrongKeyIsNotRun sends calls whose keys a prompt and a tool read
-// differently. No prompt opens, the call does not run and the run goes on.
 func TestRun_WrongKeyIsNotRun(t *testing.T) {
 	marker, path, command := newMarker(t)
 	cases := []struct {
@@ -99,9 +93,6 @@ func TestRun_WrongKeyInSubagentIsNotRun(t *testing.T) {
 	}
 }
 
-// TestResumeParked_WrongKeyIsNotRun resumes a session that is parked at such a
-// call, in the main session and in a subagent. The call is parked with a tool
-// that has no properties, as the real one would refuse it.
 func TestResumeParked_WrongKeyIsNotRun(t *testing.T) {
 	for _, child := range []bool{false, true} {
 		t.Run(fmt.Sprintf("child=%v", child), func(t *testing.T) {

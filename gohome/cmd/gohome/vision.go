@@ -12,17 +12,15 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/vision"
 )
 
-// visionNotices runs the background vision check and shows one warning
-// notice per model config when no check finds vision support.
 type visionNotices struct {
-	ctx       context.Context // cancelled on shutdown
-	sessionID func() string   // the current session, read when the result arrives
+	ctx       context.Context
+	sessionID func() string
 	emit      func(sessionID string, ev agent.Event)
 	detect    func(ctx context.Context, mc config.ModelConfig, apiKey string) bool
 
 	mu     sync.Mutex
 	gen    int
-	cancel context.CancelFunc // stops the running check
+	cancel context.CancelFunc
 	warned map[string]bool
 }
 
@@ -38,10 +36,6 @@ func newVisionNotices(ctx context.Context, state *agent.SessionState, emit func(
 	}
 }
 
-// check starts a background check for the model config cfgName. It never
-// blocks. A result is dropped when another check started after this one, so
-// a new check stops the one running. A config that already showed its notice
-// is not checked again.
 func (v *visionNotices) check(cfgName string, mc config.ModelConfig) {
 	apiKey, err := config.ResolveAPIKey(mc)
 	if err != nil {

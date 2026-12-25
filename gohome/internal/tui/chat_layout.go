@@ -2,8 +2,6 @@ package tui
 
 import "sort"
 
-// chatLayout is the cached line layout of a timeline at one width.
-// starts[i] is the first line of entry i, after its separator.
 type chatLayout struct {
 	width     int
 	starts    []int
@@ -11,19 +9,13 @@ type chatLayout struct {
 	sepBefore []bool
 	total     int
 
-	kinds []string // separator kinds (sepKind) the layout was built from
-	// from is the first entry recounted by the last revalidation. Only tests
-	// read it (a test hook to check how much was recounted).
-	from int
+	kinds []string
+	from  int
 }
 
-// layout revalidates and returns the cached line layout for width. It walks
-// the entries once to find the first one that changed, then recounts from
-// there. A width change rebuilds everything.
 func (c *ChatComponent) layout(width int) *chatLayout {
 	l := c.lay
 	if l != nil && l.width != width && !c.autoScroll && c.pending == nil {
-		// Width changed: remember the top entry so it stays on top.
 		st := c.ScrollState()
 		c.pending = &st
 		c.pendingAdj = 0
@@ -58,7 +50,6 @@ func (c *ChatComponent) layout(width int) *chatLayout {
 	l.sepBefore = l.sepBefore[:from]
 	l.kinds = l.kinds[:from]
 
-	// Recover the running state at the start of the recount.
 	line := 0
 	hasOutput := false
 	last := ""
@@ -93,10 +84,6 @@ func (c *ChatComponent) layout(width int) *chatLayout {
 	return l
 }
 
-// entryAt returns the entry that holds the given line and the line's offset
-// inside it. A separator line maps to the end of the entry before it. Lines
-// past the end map to the last visible entry. Entries with no lines are
-// skipped. It returns -1, 0 for an empty layout.
 func (l *chatLayout) entryAt(line int) (idx, offset int) {
 	i := sort.Search(len(l.starts), func(i int) bool { return l.starts[i] > line }) - 1
 	for i >= 0 && l.counts[i] == 0 {
@@ -113,15 +100,11 @@ func (l *chatLayout) entryAt(line int) (idx, offset int) {
 	return i, line - l.starts[i]
 }
 
-// chatScroll is a width-independent reading position. When Auto is false the
-// top visible line is line Line of entry Entry.
 type chatScroll struct {
 	Auto        bool
 	Entry, Line int
 }
 
-// ScrollState returns the current reading position, measured against the most
-// recent layout.
 func (c *ChatComponent) ScrollState() chatScroll {
 	if c.autoScroll {
 		return chatScroll{Auto: true}
@@ -142,8 +125,6 @@ func (c *ChatComponent) ScrollState() chatScroll {
 	return chatScroll{Entry: idx, Line: off}
 }
 
-// scrollGap returns how far the top visible line is below the position that
-// ScrollState gives: 1 when it is the blank line after an entry, else 0.
 func (c *ChatComponent) scrollGap() int {
 	if c.autoScroll || c.pending != nil || c.lay == nil {
 		return 0
@@ -151,8 +132,6 @@ func (c *ChatComponent) scrollGap() int {
 	return max(c.scrollTop-c.lay.lineOf(c.ScrollState()), 0)
 }
 
-// SetScrollState restores a reading position. It takes effect on the next
-// Render, at whatever width that render uses.
 func (c *ChatComponent) SetScrollState(s chatScroll) {
 	c.autoScroll = s.Auto
 	if s.Auto {
@@ -162,11 +141,10 @@ func (c *ChatComponent) SetScrollState(s chatScroll) {
 	c.pending = &s
 	c.pendingAdj = 0
 	if c.lay != nil && c.timeline != nil {
-		c.layout(c.lay.width) // resolves the position now
+		c.layout(c.lay.width)
 	}
 }
 
-// resolvePending turns a saved position into scrollTop against l.
 func (c *ChatComponent) resolvePending(l *chatLayout) {
 	if c.pending == nil {
 		return
@@ -178,8 +156,6 @@ func (c *ChatComponent) resolvePending(l *chatLayout) {
 	c.pendingAdj = 0
 }
 
-// lineOf returns the line for a saved position, clamping Entry to the last
-// entry and Line to the entry's last line.
 func (l *chatLayout) lineOf(s chatScroll) int {
 	i := min(s.Entry, len(l.counts)-1)
 	for i >= 0 && l.counts[i] == 0 {

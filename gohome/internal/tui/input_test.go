@@ -8,7 +8,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// startRun submits a message so the main run is in flight.
 func startRun(t *testing.T) *Model {
 	t.Helper()
 	m := sizedModel(80, 24)

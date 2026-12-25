@@ -8,8 +8,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 )
 
-// startStreaming submits a prompt on the main session, gives the model a
-// steer channel and streams the first part of a reply.
 func startStreaming(t *testing.T) *Model {
 	t.Helper()
 	m := sizedModel(80, 24)
@@ -30,9 +28,6 @@ func lastEntry(t *testing.T, sv *SessionView) TimelineEntry {
 	return sv.Timeline[len(sv.Timeline)-1]
 }
 
-// TestSteerStaysPendingWhileStreaming checks that a message sent during a
-// reply does not split the reply: it shows as pending below the chat and
-// joins the timeline only when the agent reports it delivered.
 func TestSteerStaysPendingWhileStreaming(t *testing.T) {
 	m := startStreaming(t)
 	typeRunes(m, "also run go vet")
@@ -54,7 +49,6 @@ func TestSteerStaysPendingWhileStreaming(t *testing.T) {
 		t.Errorf("view does not show the pending message:\n%s", out)
 	}
 
-	// The rest of the reply joins the same assistant entry.
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: " part two",
 	}})
@@ -80,8 +74,6 @@ func TestSteerStaysPendingWhileStreaming(t *testing.T) {
 	}
 }
 
-// TestCancelRestoresUnsentMessages checks that cancel puts the pending steer
-// and the queued messages back into the editor, ahead of any draft.
 func TestCancelRestoresUnsentMessages(t *testing.T) {
 	m := startStreaming(t)
 	typeRunes(m, "steer one")
@@ -105,8 +97,6 @@ func TestCancelRestoresUnsentMessages(t *testing.T) {
 	}
 }
 
-// TestRunDoneRestoresUnreadSteer checks that a run that ends before the
-// agent read the message (for example on an error) gives it back.
 func TestRunDoneRestoresUnreadSteer(t *testing.T) {
 	m := startStreaming(t)
 	typeRunes(m, "steer one")
@@ -127,8 +117,6 @@ func TestRunDoneRestoresUnreadSteer(t *testing.T) {
 	}
 }
 
-// TestChildEndRestoresUnreadSteer checks that a subagent that finishes
-// before reading the message gives it back through the editor.
 func TestChildEndRestoresUnreadSteer(t *testing.T) {
 	m, childID := startRunWithChild(t)
 	m.childSteerCh = make(chan string, 1)

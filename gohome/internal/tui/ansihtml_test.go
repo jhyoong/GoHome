@@ -92,9 +92,6 @@ func TestAnsiToHTML_KeepsUnicode(t *testing.T) {
 	}
 }
 
-// ansiToHTML converts one rendered frame into HTML for the design gallery.
-// SGR codes become <span style> runs; every other escape sequence is
-// dropped. Newlines are kept, so callers wrap the result in <pre>.
 func ansiToHTML(s string) string {
 	var sb strings.Builder
 	var st htmlSGR
@@ -129,7 +126,7 @@ func ansiToHTML(s string) string {
 		}
 		flush(s[start:i])
 		switch s[i+1] {
-		case '[': // CSI: params then a final byte in 0x40-0x7e.
+		case '[':
 			j := i + 2
 			for j < len(s) && (s[j] < 0x40 || s[j] > 0x7e) {
 				j++
@@ -140,7 +137,7 @@ func ansiToHTML(s string) string {
 				setState(next)
 			}
 			i = j + 1
-		case ']': // OSC: ends at BEL or ESC \.
+		case ']':
 			j := i + 2
 			for j < len(s) {
 				if s[j] == 0x07 {
@@ -178,7 +175,6 @@ var ansi16 = [16]string{
 	"#666666", "#f14c4c", "#23d18b", "#f5f543", "#3b8eea", "#d670d6", "#29b8db", "#ffffff",
 }
 
-// htmlSGR is the active text style. Colors are hex strings, "" for default.
 type htmlSGR struct {
 	fg, bg                                string
 	bold, dim, italic, underline, reverse bool
@@ -237,8 +233,6 @@ func (s *htmlSGR) apply(params string) {
 	}
 }
 
-// extendedColor parses "5;n" or "2;r;g;b" after a 38/48 at ps[k] and
-// returns the color and the index of the last consumed param.
 func extendedColor(ps []string, k int) (string, int) {
 	if k+1 >= len(ps) {
 		return "", k

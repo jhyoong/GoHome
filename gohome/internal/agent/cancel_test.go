@@ -17,12 +17,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// TestRun_CancelMidTurn verifies that:
-//   - Run returns context.Canceled when the context is cancelled mid-turn.
-//   - The Frontend receives EventTurnDone with StopReason "cancelled".
-//
-// Run is NOT responsible for emitting session_end — that is the writer owner's
-// job (cmd/gohome/main.go for the parent, agent.Spawn for child writers).
 func TestRun_CancelMidTurn(t *testing.T) {
 	client, started := llmtest.Blocking(t)
 
@@ -35,13 +29,12 @@ func TestRun_CancelMidTurn(t *testing.T) {
 		Tools:    tools.NewRegistry(),
 		Guard:    g,
 		Frontend: fe,
-		State:    NewSessionState(sess, nil, client), // Run never emits session_end; no writer needed here
+		State:    NewSessionState(sess, nil, client),
 		Prompt:   sysprompt.Prompt{Identity: "system"},
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 
-	// Cancel once the stream is open, so the cancel lands mid-turn.
 	go func() {
 		<-started
 		cancel()
@@ -52,7 +45,6 @@ func TestRun_CancelMidTurn(t *testing.T) {
 		t.Errorf("Run error: got %v, want context.Canceled", err)
 	}
 
-	// Frontend must have seen a turn_done with StopReason "cancelled".
 	var sawCancelledTurnDone bool
 	for _, ev := range fe.events {
 		if ev.Kind == EventTurnDone && ev.StopReason == "cancelled" {
@@ -64,8 +56,6 @@ func TestRun_CancelMidTurn(t *testing.T) {
 	}
 }
 
-// cancellingTool cancels the run context when executed and counts its runs.
-// afterCancel, when set, runs right after the cancel.
 type cancellingTool struct {
 	cancel      context.CancelFunc
 	afterCancel func()
@@ -84,9 +74,6 @@ func (c *cancellingTool) Execute(_ context.Context, _ json.RawMessage) (tools.Re
 	return tools.Result{Content: "written"}, nil
 }
 
-// TestRun_CancelBetweenToolCalls verifies that a cancel during the first of
-// two whitelisted calls stops the second one. Both calls get a result so the
-// history stays valid, and Run returns context.Canceled.
 func TestRun_CancelBetweenToolCalls(t *testing.T) {
 	turn1 := []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "write", InputJSON: `{}`},
@@ -118,7 +105,6 @@ func TestRun_CancelBetweenToolCalls(t *testing.T) {
 		t.Errorf("Stream calls: got %d, want 1", len(client.Requests()))
 	}
 
-	// The tool results, then the cancel marker (follow-up 69).
 	if n := len(sess.History); n < 2 {
 		t.Fatalf("history len = %d, want >= 2", n)
 	}
@@ -146,10 +132,6 @@ func TestRun_CancelBetweenToolCalls(t *testing.T) {
 	}
 }
 
-// TestRun_CancelledRunLeavesSteer verifies that a run cancelled during a
-// tool call does not take a steer sent after the cancel (follow-up 70). That
-// steer is meant for the next run: it stays on the channel, and the
-// cancelled run reports no EventSteerDelivered.
 func TestRun_CancelledRunLeavesSteer(t *testing.T) {
 	turn1 := []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "write", InputJSON: `{}`},
@@ -183,8 +165,6 @@ func TestRun_CancelledRunLeavesSteer(t *testing.T) {
 	}
 }
 
-// cancelOnStreamClient cancels the run context on every request and returns
-// a closed stream, as a cancelled HTTP stream would.
 type cancelOnStreamClient struct {
 	cancel    context.CancelFunc
 	callCount int
@@ -198,9 +178,6 @@ func (c *cancelOnStreamClient) Stream(_ context.Context, _ common.Request) (<-ch
 	return ch, nil
 }
 
-// TestRun_CancelDuringCompaction verifies that Run stops when the context is
-// cancelled during the pre-turn compaction (FOLLOWUP #36): no turn is sent,
-// the history is unchanged, and Run returns context.Canceled.
 func TestRun_CancelDuringCompaction(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -221,7 +198,6 @@ func TestRun_CancelDuringCompaction(t *testing.T) {
 	if client.callCount != 1 {
 		t.Fatalf("Stream calls: got %d, want 1 (the compaction only)", client.callCount)
 	}
-	// Only the cancel marker is added (follow-up 69).
 	if len(sess.History) != before+1 {
 		t.Errorf("history length: got %d, want %d", len(sess.History), before+1)
 	}
@@ -231,8 +207,6 @@ func TestRun_CancelDuringCompaction(t *testing.T) {
 	}
 }
 
-// assertCancelMarker checks that the last message of hist is the assistant
-// message a cancelled run adds, with the given text.
 func assertCancelMarker(t *testing.T, hist []common.Message, want string) {
 	t.Helper()
 	if len(hist) == 0 {
@@ -245,9 +219,6 @@ func assertCancelMarker(t *testing.T, hist []common.Message, want string) {
 	}
 }
 
-// TestRun_CancelMidStreamKeepsText verifies that a reply cancelled while it
-// streams is recorded, in the history and the session file, as the text
-// streamed so far and then the cancel marker (follow-up 69).
 func TestRun_CancelMidStreamKeepsText(t *testing.T) {
 	client, _ := llmtest.Blocking(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -284,9 +255,6 @@ func TestRun_CancelMidStreamKeepsText(t *testing.T) {
 	assertCancelMarker(t, loaded.History, want)
 }
 
-// TestRun_NextRequestAfterCancel verifies the bug of follow-up 69: after a
-// cancelled run, the next request must not join the cancelled request and
-// the new message into one user message, or the model answers both.
 func TestRun_NextRequestAfterCancel(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{finalTurn("4")}}
 	a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), tools.NewRegistry())

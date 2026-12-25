@@ -15,15 +15,13 @@ func TestValidatePatternRefused(t *testing.T) {
 		"^timeout [0-9]+", `^timeout \d+`, "^timeout 5s?", "^(timeout) 5", "^nice -n [0-9]+", "^nice -n +5", "^env [A-Z]+=1", "^xargs -n ?1",
 		"^env sh", "^busybox sh", "^exec sh", "^timeout 5 sh", "^nohup python", "^env python3", "^xargs perl", "^nice node",
 		"^timeout -s KILL", "^env -u HOME", "^env -C /tmp", "^xargs -I {}", "^eval echo", "^time bash", "^sudo bash",
-		"^(git|go) test", "^python3?", "^g.*", "^python3.12 -m pytest" /* unescaped dot: refused by design */, "^python -m t.*", "^python -m py.*", "^bash scripts/.*", "^bash s.*", "^bash /.*", `^bash scripts/\S+`, "^timeout 5 s.*", "^timeout 5 go.*", "^bash -c", "^python -c", "^node -e", "^perl -e", "^pwsh -Command", "^pwsh -command", "^powershell -EncodedCommand"} {
+		"^(git|go) test", "^python3?", "^g.*", "^python3.12 -m pytest", "^python -m t.*", "^python -m py.*", "^bash scripts/.*", "^bash s.*", "^bash /.*", `^bash scripts/\S+`, "^timeout 5 s.*", "^timeout 5 go.*", "^bash -c", "^python -c", "^node -e", "^perl -e", "^pwsh -Command", "^pwsh -command", "^powershell -EncodedCommand"} {
 		if _, err := ValidatePattern(p); err == nil {
 			t.Errorf("ValidatePattern(%q): want error", p)
 		}
 	}
 }
 
-// A partly known command word names every program it could match, in the
-// same order on every run.
 func TestValidatePatternPartialWordNamesAllMatches(t *testing.T) {
 	first := ""
 	for range 50 {
@@ -144,9 +142,6 @@ func TestValidatePatternKeepsWordBoundary(t *testing.T) {
 	}
 }
 
-// boundedEscapes are patterns that leave a partial script or wrapped-command
-// word open with bounded repeats or many wildcard characters. Each could
-// match a path that leaves the script directory.
 var boundedEscapes = []string{
 	"^bash scripts/.{0,500}", "^bash s.{0,300}", `^bash scripts/\S{1,64}`, "^bash scripts/(build.sh|.{0,200})",
 	"^bash s(?:.{0,30}){0,30}", "^bash scripts/.{0,1000}", "^bash scripts/" + strings.Repeat(".", 19),
@@ -198,8 +193,6 @@ func TestCheckBoundedEscapeNotWhitelisted(t *testing.T) {
 	}
 }
 
-// Leading NAME=value words are an implicit env: the next word is checked as
-// the command.
 func TestValidatePatternAssignments(t *testing.T) {
 	refused := []string{"^FOO=1", "^FOO=1 ", "^FOO=1 BAR=2", `^PYTHONPATH=\. python`, "^FOO=1 bash", "^FOO=.*", "^FOO=1 BAR=.*",
 		"^FOO=1 b.*", "^FOO=1 sh -c", `^env -i sh -c '\$@' x`, "^env -i sh -c '$@' x", "^env -0 sh -c", "^env --ignore-environment sh -c", "^env --null sh -c",
@@ -232,8 +225,6 @@ func TestAssignmentRulesDoNotWhitelistCode(t *testing.T) {
 	}
 }
 
-// The find and git checks apply to the command reached after NAME=value
-// words and wrappers.
 func TestAllowsMatchTimeChecksAfterWrappers(t *testing.T) {
 	wl, _ := Compile(WhitelistFile{Shell: []string{"^nice -n 5 find", "^timeout 60 git", "^GIT_PAGER=cat git", "^env FOO=1 find", "^GIT_PAGER='a b' git", "^xargs -0 find"}}, WhitelistFile{}, "")
 	for cmd, want := range map[string]bool{
@@ -267,8 +258,6 @@ func TestValidatePatternMoreInterpreters(t *testing.T) {
 	}
 }
 
-// A command that starts with NAME=value is allowed only by a rule that names
-// that assignment.
 func TestAllowsLeadingAssignmentNeedsNamedRule(t *testing.T) {
 	for _, tc := range []struct {
 		rule, cmd string
@@ -288,8 +277,6 @@ func TestAllowsLeadingAssignmentNeedsNamedRule(t *testing.T) {
 	}
 }
 
-// $'...' can hide any text, and an unbalanced quote leaves the split
-// unknown, so such commands are never whitelisted.
 func TestAllowsRefusesAnsiCQuotesAndOpenQuotes(t *testing.T) {
 	wl, _ := Compile(WhitelistFile{Shell: []string{"^find", "^git", "^echo"}}, WhitelistFile{}, "")
 	for _, cmd := range []string{
@@ -305,8 +292,6 @@ func TestAllowsRefusesAnsiCQuotesAndOpenQuotes(t *testing.T) {
 	}
 }
 
-// bash also treats NAME+=value, NAME[i]=value and NAME[i]+=value as
-// assignments.
 func TestOtherAssignmentSpellings(t *testing.T) {
 	for _, p := range []string{"^FOO+=1 bash", `^FOO\+=1 bash`, `^ls\[0\]=1 bash`, `^ls\[0\]\+=1 bash -c`, `^FOO\+=1`} {
 		if _, err := ValidatePattern(p); err == nil {
@@ -335,9 +320,6 @@ func TestOtherAssignmentSpellings(t *testing.T) {
 	}
 }
 
-// Unquoted { and [ expand in bash (braces, globs, subscripts with blanks),
-// which can hide flags or assignments, so such commands are never
-// whitelisted.
 func TestUnquotedBracesAndBrackets(t *testing.T) {
 	wl, _ := Compile(WhitelistFile{Shell: []string{"^ls.*", "^find", "^git", "^echo"}}, WhitelistFile{}, "")
 	for cmd, want := range map[string]bool{
@@ -370,8 +352,6 @@ func TestUnquotedBracesAndBrackets(t *testing.T) {
 	}
 }
 
-// An unquoted * or ? expands in bash (for example "-del*" to "-delete"), so
-// such commands are never whitelisted. Quoted and escaped forms stay allowed.
 func TestUnquotedGlobsRefused(t *testing.T) {
 	wl, _ := Compile(WhitelistFile{Shell: []string{"^find ", "^echo"}}, WhitelistFile{}, "")
 	for cmd, want := range map[string]bool{
@@ -397,8 +377,6 @@ func TestUnquotedGlobsRefused(t *testing.T) {
 	}
 }
 
-// A partly known command word that could be several interpreters or wrappers
-// names them all, sorted, so the text is the same on every run.
 func TestValidatePattern_PartlyKnownNamesSorted(t *testing.T) {
 	want := `"^n\\w* x" would let nice, node, nohup run any code`
 	for range 20 {
@@ -409,7 +387,6 @@ func TestValidatePattern_PartlyKnownNamesSorted(t *testing.T) {
 	}
 }
 
-// git flags that write a file or run a program are refused (follow-up 56).
 func TestAllowsGitWriteAndRunFlags(t *testing.T) {
 	wl, err := Compile(WhitelistFile{Shell: []string{"^git"}}, WhitelistFile{}, "")
 	if err != nil {

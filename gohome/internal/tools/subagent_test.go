@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// mustJSON marshals v to JSON or fatally fails the test.
 func mustJSON(t *testing.T, v any) json.RawMessage {
 	t.Helper()
 	b, err := json.Marshal(v)
@@ -18,7 +17,6 @@ func mustJSON(t *testing.T, v any) json.RawMessage {
 	return json.RawMessage(b)
 }
 
-// fakeSpawner records the last call and returns scripted values.
 type fakeSpawner struct {
 	lastTask         string
 	lastSystemPrompt string
@@ -43,7 +41,7 @@ func TestSubagentTool_Execute(t *testing.T) {
 		spawner    fakeSpawner
 		in         json.RawMessage
 		wantError  bool
-		wantText   string // checked when not empty
+		wantText   string
 		wantCalled bool
 		wantTask   string
 		wantPrompt string
@@ -123,8 +121,6 @@ func TestSubagentTool_Execute(t *testing.T) {
 	}
 }
 
-// TestSubagentTool_ReturnsSpawnError checks that the caller gets the spawn
-// error next to the error result, so the agent can see a parked child.
 func TestSubagentTool_ReturnsSpawnError(t *testing.T) {
 	errX := errors.New("spawn failed")
 	spawner := &fakeSpawner{err: errX}

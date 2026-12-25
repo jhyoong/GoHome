@@ -42,7 +42,7 @@ func TestKeepCurrentFirstItem(t *testing.T) {
 	if r := rendered(w); !strings.Contains(r, "Keep current: openai") {
 		t.Fatalf("wire step:\n%s", r)
 	}
-	pressEnter(w, 1) // keep openai
+	pressEnter(w, 1)
 	if w.wire != "openai" || w.step != wizardStepBaseURL {
 		t.Fatalf("wire = %q step = %s", w.wire, w.step)
 	}
@@ -50,7 +50,6 @@ func TestKeepCurrentFirstItem(t *testing.T) {
 	if !strings.Contains(r, "Keep current: http://192.168.1.20:8000/v1") || !strings.Contains(r, "Enter a new value") {
 		t.Fatalf("base URL step:\n%s", r)
 	}
-	// Keep every value through to Confirm.
 	pressEnter(w, 15)
 	if w.step != wizardStepConfirm {
 		t.Fatalf("step = %s, want confirm", w.step)
@@ -67,7 +66,7 @@ func TestKeepCurrentFirstItem(t *testing.T) {
 func TestKeepCurrentEnterNewValue(t *testing.T) {
 	w := wizardWith(t, currentFull)
 	pressEnter(w, 1)
-	down(w, 1) // Enter a new value
+	down(w, 1)
 	pressEnter(w, 1)
 	typeText(w, "http://new")
 	if w.baseURL != "http://new" || w.step != wizardStepKeySource {
@@ -77,7 +76,7 @@ func TestKeepCurrentEnterNewValue(t *testing.T) {
 
 func TestKeepCurrentMasksLiteralKey(t *testing.T) {
 	w := wizardWith(t, `{"defaultModel": "a", "modelConfig": {"a": {"wire": "anthropic", "apiKey": "sk-abcdef1234"}}}`)
-	pressEnter(w, 1) // keep wire
+	pressEnter(w, 1)
 	typeText(w, "http://x")
 	if r := rendered(w); !strings.Contains(r, "Keep current: Literal value") {
 		t.Fatalf("key source:\n%s", r)
@@ -131,7 +130,6 @@ func TestKeepCurrentWireChangeHidesThinking(t *testing.T) {
 	if strings.Contains(rendered(w), "Keep current") {
 		t.Errorf("anthropic entry offered a maxTokensField:\n%s", rendered(w))
 	}
-	// The anthropic-only values are not offered once the wire is openai.
 	if _, _, ok := w.keepFor(wizardStepThinking); ok {
 		t.Error("thinking offered after the wire changed to openai")
 	}

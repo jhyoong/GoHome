@@ -6,30 +6,15 @@ import (
 	"strings"
 )
 
-// sudoRe matches sudo in command position: after the start of the command,
-// a shell operator (;, &, |), an opening ( { or backtick, or a newline,
-// optionally followed by shell keywords and prefixes that start a command
-// (do, then, else, elif, if, while, until, !, time, command, exec, nice,
-// nohup, VAR=value, env VAR=value). The sudo word itself may be written as
-// a path (/usr/bin/sudo) or escaped (\sudo). A path holds no "=", so the
-// value in SUDO=/usr/bin/sudo is not a sudo command.
 var sudoRe = regexp.MustCompile(
 	`(?:^|[;&|({` + "`" + `\n])` +
 		`(?:\s*(?:do|then|else|elif|if|while|until|!|time|command|exec|nice|nohup|[A-Za-z_][A-Za-z0-9_]*=\S*|env(?:\s+[A-Za-z_][A-Za-z0-9_]*=\S*)*)\s)*` +
 		`\s*(?:\\|[^\s;&|(){}=` + "`" + `]*/)?sudo(?:\s|$)`)
 
-// isSudoCommand reports whether the given shell command invokes sudo.
-// It matches sudo in command position (see sudoRe) but not as a substring
-// of another word, as an argument to another command, or inside quotes.
 func isSudoCommand(command string) bool {
 	return sudoRe.MatchString(maskQuotes(command))
 }
 
-// maskQuotes prepares a command for sudoRe. Quoted text is data, so it is
-// replaced with "x" bytes. A quoted plain word ('sudo') loses its quotes
-// instead, as in the shell. Command substitutions inside double quotes run,
-// so they are kept. This is a scanner, not a shell parser: here-documents
-// and comments are not handled.
 func maskQuotes(cmd string) string {
 	var b strings.Builder
 	b.Grow(len(cmd))
@@ -56,8 +41,6 @@ func maskQuotes(cmd string) string {
 	return b.String()
 }
 
-// writeQuoted writes the body of a quoted string: raw when it is a plain
-// word, else masked.
 func writeQuoted(b *strings.Builder, raw, masked string) {
 	if raw != "" && !strings.ContainsAny(raw, " \t\n;&|()<>{}`$\\'\"") {
 		b.WriteString(raw)
@@ -66,9 +49,6 @@ func writeQuoted(b *strings.Builder, raw, masked string) {
 	b.WriteString(masked)
 }
 
-// singleQuoteEnd returns the index of the quote that closes a single-quoted
-// string whose body starts at start, or len(cmd) when it is not closed. In
-// $'...' a backslash escapes the next byte.
 func singleQuoteEnd(cmd string, start int, ansiC bool) int {
 	for j := start; j < len(cmd); j++ {
 		if ansiC && cmd[j] == '\\' {
@@ -82,9 +62,6 @@ func singleQuoteEnd(cmd string, start int, ansiC bool) int {
 	return len(cmd)
 }
 
-// doubleQuote scans a double-quoted string whose body starts at start. It
-// returns the index of the closing quote (len(cmd) when not closed) and the
-// masked body, which keeps $(...) and backtick substitutions.
 func doubleQuote(cmd string, start int) (end int, masked string) {
 	var b strings.Builder
 	for j := start; j < len(cmd); {
@@ -111,8 +88,6 @@ func doubleQuote(cmd string, start int) (end int, masked string) {
 	return len(cmd), b.String()
 }
 
-// substEnd returns the index of the ) that closes a $( whose body starts at
-// start, or len(cmd) when it is not closed. Quoted parentheses do not count.
 func substEnd(cmd string, start int) int {
 	depth := 1
 	for j := start; j < len(cmd); j++ {
@@ -135,8 +110,6 @@ func substEnd(cmd string, start int) int {
 	return len(cmd)
 }
 
-// backtickEnd returns the index of the unescaped backtick that closes a
-// backtick substitution whose body starts at start, or len(cmd).
 func backtickEnd(cmd string, start int) int {
 	for j := start; j < len(cmd); j++ {
 		if cmd[j] == '\\' {
@@ -150,12 +123,8 @@ func backtickEnd(cmd string, start int) int {
 	return len(cmd)
 }
 
-// hostGOOS is the OS the guard decides for; tests override it.
 var hostGOOS = runtime.GOOS
 
-// needsSudoPassword reports whether command needs the sudo password prompt
-// on the current OS. The shell tool does not feed the sudo password to
-// PowerShell, so nothing counts as sudo on Windows and no password is asked for.
 func needsSudoPassword(command string) bool {
 	return hostGOOS != "windows" && isSudoCommand(command)
 }

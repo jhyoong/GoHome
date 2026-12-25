@@ -16,7 +16,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// prepare prepares the images at paths, as headless does before a message.
 func prepare(t *testing.T, paths ...string) []imgpkg.Prepared {
 	t.Helper()
 	out, err := imgpkg.PreparePaths(paths)
@@ -26,8 +25,6 @@ func prepare(t *testing.T, paths ...string) []imgpkg.Prepared {
 	return out
 }
 
-// newImageAgent returns a test agent whose session has an image folder, and
-// a temp folder for source files.
 func newImageAgent(t *testing.T, fe *fakeRecorder) (*Agent, *session.Session, *session.Writer, string) {
 	t.Helper()
 	a, sess, w := newTestAgent(t, &llmtest.Client{}, fe)
@@ -35,7 +32,6 @@ func newImageAgent(t *testing.T, fe *fakeRecorder) (*Agent, *session.Session, *s
 	return a, sess, w, t.TempDir()
 }
 
-// savedUserMessages returns the content of each user_message in the session file.
 func savedUserMessages(t *testing.T, w *session.Writer, sess *session.Session) [][]common.Block {
 	t.Helper()
 	var out [][]common.Block
@@ -52,8 +48,6 @@ func savedUserMessages(t *testing.T, w *session.Writer, sess *session.Session) [
 	return out
 }
 
-// checkImageBlocks checks that blocks are one text block holding text,
-// followed by one image block per source in srcs.
 func checkImageBlocks(t *testing.T, blocks []common.Block, text string, imageDir string, srcs ...string) {
 	t.Helper()
 	if len(blocks) != 1+len(srcs) {
@@ -104,7 +98,6 @@ func TestAddUserMessage_ExplicitImages(t *testing.T) {
 	src := filepath.Join(tmp, "a.png")
 	imagetest.WritePNG(t, src, 10, 10)
 
-	// The path is given explicitly and also named in the text: one image.
 	a.AddUserMessage(sess, UserInput{Text: "hi " + src, Images: prepare(t, src)})
 
 	checkImageBlocks(t, sess.History[0].Content, "hi "+src, sess.ImageDir(), src)
@@ -113,9 +106,6 @@ func TestAddUserMessage_ExplicitImages(t *testing.T) {
 	}
 }
 
-// TestAddUserMessage_PreparedImageNotDecodedAgain checks that an image
-// prepared before the message is saved as is: the source is not read again,
-// so the image attaches even after the source is gone.
 func TestAddUserMessage_PreparedImageNotDecodedAgain(t *testing.T) {
 	a, sess, _, tmp := newImageAgent(t, &fakeRecorder{})
 	src := filepath.Join(tmp, "a.png")
@@ -174,9 +164,6 @@ func TestAddUserMessage_BadImageStillSends(t *testing.T) {
 	}
 }
 
-// TestDeliverSteer_ImagesOnSteerEvent checks that a steer's images go on
-// EventSteerDelivered, not on a separate EventUserImages: the TUI adds the
-// steer entry only on EventSteerDelivered.
 func TestDeliverSteer_ImagesOnSteerEvent(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _, tmp := newImageAgent(t, fe)
@@ -196,7 +183,6 @@ func TestDeliverSteer_ImagesOnSteerEvent(t *testing.T) {
 	}
 }
 
-// imageTool returns a result that carries one image.
 type imageTool struct{ ref common.ImageRef }
 
 func (imageTool) Name() string                 { return "img" }
@@ -263,7 +249,6 @@ func TestEstimateTokens_CountsImages(t *testing.T) {
 		{Role: common.RoleTool, Content: []common.Block{{Kind: common.BlockToolResult, Images: []common.ImageRef{ref}}}},
 	}
 
-	// No mark: the whole history.
 	sess.History = text
 	base := a.estimateTokens(sess)
 	sess.History = append(append([]common.Message{}, text...), images...)
@@ -271,7 +256,6 @@ func TestEstimateTokens_CountsImages(t *testing.T) {
 		t.Errorf("no mark: got %d, want %d", got, base+3000)
 	}
 
-	// Mark: images added since the mark.
 	sess.History = text
 	a.markSize(sess, common.Usage{InputTokens: 500})
 	sess.History = append(append([]common.Message{}, text...), images...)
@@ -289,7 +273,6 @@ func TestCompact_BeforeTokensCountsImages(t *testing.T) {
 	a, sess, _ := newTestAgent(t, &llmtest.Client{Turns: [][]common.StreamEvent{events}}, fe)
 	ref := common.ImageRef{Path: "/s/x-images/0123456789abcdef.jpg", MediaType: "image/jpeg", Width: 1500, Height: 750, Source: "a.jpg"}
 	sess.History = chat("first", "reply", strings.Repeat("x", 40), "reply2", "third", "reply3", "fourth", "reply4")
-	// The third message (summarized) gets an image.
 	sess.History[2].Content = append(sess.History[2].Content, common.Block{Kind: common.BlockImage, Images: []common.ImageRef{ref}})
 
 	if err := a.compact(context.Background(), sess, false); err != nil {
@@ -323,8 +306,6 @@ func TestTranscript_ImagePlaceholder(t *testing.T) {
 	}
 }
 
-// TestSpawn_TaskImagePathStaysText checks that a subagent task stays text:
-// an image path in it is not attached, the child reads it with the read tool.
 func TestSpawn_TaskImagePathStaysText(t *testing.T) {
 	home := t.TempDir()
 	a := buildSpawnParent(t, oneTextTurnClient("ok"), home)
@@ -348,9 +329,6 @@ func TestSpawn_TaskImagePathStaysText(t *testing.T) {
 	}
 }
 
-// TestCompact_ImageStretchAccepted checks that images count in the "summary
-// not shorter" check: a few hundred characters may replace a short text with
-// a large image.
 func TestCompact_ImageStretchAccepted(t *testing.T) {
 	summary := strings.Repeat("s", 300)
 	events := []common.StreamEvent{
@@ -382,7 +360,6 @@ func TestAddUserMessage_EmptyTextWithImage(t *testing.T) {
 
 	a.AddUserMessage(sess, UserInput{Images: prepare(t, src)})
 
-	// No empty text block: the Anthropic API rejects one.
 	blocks := sess.History[0].Content
 	if len(blocks) != 1 || blocks[0].Kind != common.BlockImage {
 		t.Fatalf("blocks = %+v, want one image block", blocks)
@@ -419,7 +396,6 @@ func TestAddUserMessage_NoImageDir(t *testing.T) {
 	if notices := fe.notices(); len(notices) != 1 || notices[0] != want {
 		t.Errorf("notices = %q, want %q", notices, want)
 	}
-	// Without the guard the copy was saved in the process folder.
 	if stray, _ := filepath.Glob("*.png"); len(stray) != 0 {
 		t.Errorf("image copies saved in the working folder: %v", stray)
 		for _, p := range stray {

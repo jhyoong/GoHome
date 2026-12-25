@@ -41,8 +41,6 @@ func TestSessionCommandFlags(t *testing.T) {
 	}
 }
 
-// command runs a session command in the folders of w and returns the exit code
-// and the output.
 func (w *watched) command(name, id string) (int, string, string) {
 	w.t.Helper()
 	var stdout, stderr bytes.Buffer
@@ -50,7 +48,6 @@ func (w *watched) command(name, id string) (int, string, string) {
 	return code, stdout.String(), stderr.String()
 }
 
-// show runs --show-session for "old1" and returns the printed object.
 func (w *watched) show() map[string]any {
 	w.t.Helper()
 	code, stdout, stderr := w.command("show-session", "old1")
@@ -116,7 +113,6 @@ func TestShowSession_State(t *testing.T) {
 }
 
 func TestShowSession_Object(t *testing.T) {
-	// A session with nothing in it: the lists are empty, not null.
 	home, cwd := t.TempDir(), t.TempDir()
 	start := session.SessionStart{ID: "old1", CWD: cwd, StartedAt: time.Now().UTC()}
 	w := &watched{t: t, runWatch: newRunWatch(home, cwd, session.SessionPath(home, cwd, start.ID, start.StartedAt))}
@@ -208,7 +204,7 @@ func equalJSON(a, b any) bool {
 
 func TestSessionCommand_UnknownSession(t *testing.T) {
 	w := watchSession(t, "")
-	w.child() // a subagent is not a session of its own
+	w.child()
 	for _, name := range []string{"show-session", "stop-session", "delete-session"} {
 		for _, id := range []string{"nope", "old1-sub-1", ""} {
 			code, stdout, stderr := w.command(name, id)
@@ -219,7 +215,6 @@ func TestSessionCommand_UnknownSession(t *testing.T) {
 	}
 }
 
-// A stop that signals a run is tested with a real process.
 func TestStopSession_NoSignal(t *testing.T) {
 	for _, c := range []struct {
 		mode session.LockMode

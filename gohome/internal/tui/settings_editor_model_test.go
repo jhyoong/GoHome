@@ -9,7 +9,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
-// openModel selects the model row name on the main screen and presses Enter.
 func openModel(t *testing.T, e *SettingsEditor, name string) {
 	t.Helper()
 	e.cursor = e.firstRow()
@@ -26,7 +25,6 @@ func openModel(t *testing.T, e *SettingsEditor, name string) {
 	t.Fatalf("no model row %q", name)
 }
 
-// fieldLabels returns the labels of the field rows the editor shows.
 func fieldLabels(e *SettingsEditor) []string {
 	var labels []string
 	for _, r := range e.rows() {

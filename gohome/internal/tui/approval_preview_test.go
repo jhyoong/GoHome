@@ -31,7 +31,6 @@ func tempFile(t *testing.T, content string) string {
 	return p
 }
 
-// sendFileReq opens an approval for an edit or write call from session id.
 func sendFileReq(t *testing.T, m *Model, id, tool string, in map[string]any) {
 	t.Helper()
 	sendReq(m, guard.ApprovalRequest{SessionID: id, Tool: tool, Input: toolInput(t, in)})
@@ -83,7 +82,6 @@ func TestPreviewEditReplaceAll(t *testing.T) {
 	}
 }
 
-// The tool refuses these edits, so the prompt must not show a normal diff only.
 func TestPreviewEditThatWillFail(t *testing.T) {
 	twice := tempFile(t, "x\nx\n")
 	gone := filepath.Join(t.TempDir(), "gone")
@@ -207,7 +205,6 @@ func TestPreviewSanitized(t *testing.T) {
 	}
 }
 
-// A huge call must not make every frame slow.
 func TestPreviewLargeWrite(t *testing.T) {
 	for name, content := range map[string]string{
 		"one line":   strings.Repeat("x", 5<<20),

@@ -8,11 +8,6 @@ import (
 	"testing"
 )
 
-// TestCheck_SkillAlwaysAllowed checks that the skill tool runs without a
-// prompt or a classifier call in every mode, including a refusing headless
-// frontend.
-// TestCheck_AlwaysAllowed checks that the skill and question tools run in
-// every mode without a prompt or a classifier call.
 func TestCheck_AlwaysAllowed(t *testing.T) {
 	calls := []struct{ tool, in, summary string }{
 		{"skill", `{"name":"x"}`, "skill"},
@@ -49,9 +44,6 @@ func TestCheck_AlwaysAllowed(t *testing.T) {
 	}
 }
 
-// TestSetConfigDirs_MissingDirUnderSymlink checks that a protected folder
-// that does not exist yet still matches when its parent path holds a symlink.
-// The write target is resolved through the symlink, so the folder must be too.
 func TestSetConfigDirs_MissingDirUnderSymlink(t *testing.T) {
 	root := t.TempDir()
 	real := filepath.Join(root, "real")

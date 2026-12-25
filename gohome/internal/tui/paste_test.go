@@ -10,22 +10,16 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
-// pasteModel returns a sized model with a buffered input channel, so a test
-// can check that a paste never submits.
 func pasteModel() *Model {
 	m := sizedModel(80, 24)
 	m.inputCh = make(chan agent.UserInput, 1)
 	return m
 }
 
-// paste sends a paste message. It drops the returned command: running the
-// approval field's cursor blink command would block for 530 ms and change no
-// model state.
 func paste(m *Model, text string) {
 	m.Update(tea.PasteMsg{Content: text})
 }
 
-// requireNothingSent fails when the model sent text to the agent.
 func requireNothingSent(t *testing.T, m *Model) {
 	t.Helper()
 	select {
@@ -57,7 +51,6 @@ func TestPasteKeepsEscByte(t *testing.T) {
 	if got := m.editor.Value(); got != "echo a\x1bb" {
 		t.Errorf("editor value = %q, want %q", got, "echo a\x1bb")
 	}
-	// The text rows, without the coloured top and bottom borders.
 	lines := m.editor.Render(80)
 	rendered := strings.Join(lines[1:len(lines)-1], "\n")
 	rendered = strings.ReplaceAll(rendered, "\x1b[7m", "")
@@ -89,8 +82,8 @@ func TestPasteIntoApprovalFields(t *testing.T) {
 		paste    string
 		field    func(a *approvalPrompt) string
 		want     string
-		suffix   bool   // compare with HasSuffix instead of equality
-		password string // when set, Enter must send this SudoPassword
+		suffix   bool
+		password string
 	}{
 		{
 			name:    "pattern",
@@ -175,7 +168,6 @@ func TestPasteIntoApprovalMenuIsDropped(t *testing.T) {
 func TestPasteIntoWizardAndSelectList(t *testing.T) {
 	newWizard := func() *ConfigWizard {
 		w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
-		// Move past the wire selection to the base URL text step.
 		w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
 		if w.step != wizardStepBaseURL {
 			t.Fatalf("expected step %s, got %s", wizardStepBaseURL, w.step)
@@ -208,7 +200,6 @@ func TestPasteIntoWizardAndSelectList(t *testing.T) {
 	}
 }
 
-// A paste into the /resume and /model filters filters the list like typing.
 func TestPasteIntoResumeAndModelFilters(t *testing.T) {
 	t.Run("resume", func(t *testing.T) {
 		typed, pasted := NewSessionBrowser(sampleListings()), NewSessionBrowser(sampleListings())

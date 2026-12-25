@@ -10,7 +10,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
-// Save dialog buttons, chosen with ←→.
 const (
 	saveButtonSave = iota
 	saveButtonDiscard
@@ -19,22 +18,19 @@ const (
 
 var saveButtons = []string{"Save", "Discard changes", "Keep editing"}
 
-// change is one line of the save dialog.
 type change struct {
-	label    string // dotted key path
-	old, new string // shown values; "(unset)" when absent
-	restart  bool   // applies after a restart
-	group    string // the name in "Applies now" or "After restart"
+	label    string
+	old, new string
+	restart  bool
+	group    string
 }
 
-// openSave shows the save dialog.
 func (e *SettingsEditor) openSave() {
 	e.screen = screenSave
 	e.saveButton = saveButtonSave
 	e.saveErr = ""
 }
 
-// handleSave handles a key in the save dialog.
 func (e *SettingsEditor) handleSave(msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "left":
@@ -58,11 +54,6 @@ func (e *SettingsEditor) handleSave(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// save checks both pending objects together and writes the changed files,
-// global first. On an error nothing more is written and the dialog shows it.
-// When the global file was written before the error, OnSaved still runs, so
-// the running settings match the files. A project file skipped at startup
-// with no pending edits is left out of the check, as startup leaves it out.
 func (e *SettingsEditor) save() tea.Cmd {
 	var err error
 	if e.skipped != nil && !e.dirty(tabProject) {
@@ -98,7 +89,6 @@ func (e *SettingsEditor) save() tea.Cmd {
 	return cmd
 }
 
-// saved calls OnSaved.
 func (e *SettingsEditor) saved() tea.Cmd {
 	if e.opts.OnSaved == nil {
 		return nil
@@ -106,7 +96,6 @@ func (e *SettingsEditor) saved() tea.Cmd {
 	return e.opts.OnSaved()
 }
 
-// discard drops every pending edit.
 func (e *SettingsEditor) discard() {
 	for tab := range e.objs {
 		if e.orig[tab] != nil {
@@ -116,21 +105,17 @@ func (e *SettingsEditor) discard() {
 	}
 }
 
-// close calls OnClose.
 func (e *SettingsEditor) close() {
 	if e.opts.OnClose != nil {
 		e.opts.OnClose()
 	}
 }
 
-// What askDiscard asks about.
 const (
-	askExternal = "external" // open $EDITOR
-	askWizard   = "wizard"   // run the setup wizard
+	askExternal = "external"
+	askWizard   = "wizard"
 )
 
-// external opens the current tab's file in $EDITOR, after asking to discard
-// pending edits when there are any.
 func (e *SettingsEditor) external() tea.Cmd {
 	if e.dirty(tabGlobal) || e.dirty(tabProject) {
 		e.askDiscard = askExternal
@@ -142,8 +127,6 @@ func (e *SettingsEditor) external() tea.Cmd {
 	return e.opts.OnExternal(e.paths[e.tab])
 }
 
-// wizard runs the setup wizard, after asking to discard pending edits when
-// there are any.
 func (e *SettingsEditor) wizard() {
 	if e.dirty(tabGlobal) || e.dirty(tabProject) {
 		e.askDiscard = askWizard
@@ -154,8 +137,6 @@ func (e *SettingsEditor) wizard() {
 	}
 }
 
-// handleAskDiscard handles a key while asking whether to discard pending
-// edits and open $EDITOR or the wizard.
 func (e *SettingsEditor) handleAskDiscard(msg tea.KeyPressMsg) tea.Cmd {
 	ask := e.askDiscard
 	switch msg.String() {
@@ -173,8 +154,6 @@ func (e *SettingsEditor) handleAskDiscard(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// changes returns the changed values of tab, top-level settings first, then
-// the model configs by name.
 func (e *SettingsEditor) changes(tab int) []change {
 	var out []change
 	add := func(f config.Field, path []string, group string) {
@@ -211,14 +190,11 @@ func (e *SettingsEditor) changes(tab int) []change {
 	return out
 }
 
-// hasModel reports whether tab's pending object has a model config name.
 func (e *SettingsEditor) hasModel(tab int, name string) bool {
 	_, ok := config.Lookup(e.pending(tab), []string{"modelConfig", name})
 	return ok
 }
 
-// changedModels returns the sorted names of the model configs in a or b
-// whose entries differ.
 func changedModels(a, b map[string]json.RawMessage) []string {
 	var names []string
 	for _, obj := range []map[string]json.RawMessage{a, b} {
@@ -237,7 +213,6 @@ func changedModels(a, b map[string]json.RawMessage) []string {
 	return names
 }
 
-// formatOrUnset formats the value at path in obj, or "(unset)".
 func formatOrUnset(f config.Field, obj map[string]json.RawMessage, path []string) string {
 	v, ok := config.Lookup(obj, path)
 	if !ok {
@@ -246,8 +221,6 @@ func formatOrUnset(f config.Field, obj map[string]json.RawMessage, path []string
 	return f.Format(v)
 }
 
-// renderSave returns the body of the save dialog and the index of the
-// buttons line.
 func (e *SettingsEditor) renderSave(width int) ([]string, int) {
 	var lines []string
 	var now, later []string

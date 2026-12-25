@@ -59,9 +59,6 @@ func TestSubagentUsageDoesNotSetContextNotice(t *testing.T) {
 	}
 }
 
-// The status bar and /tokens show the size after compaction at once, not only
-// after the next request. The event counts only the messages that the summary
-// replaced, so the rest (system prompt, tools, recent messages) stays.
 func TestCompactionUpdatesUsage(t *testing.T) {
 	for _, c := range []struct {
 		name                       string

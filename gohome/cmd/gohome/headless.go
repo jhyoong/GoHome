@@ -17,7 +17,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// Process exit codes.
 const (
 	exitOK          = 0
 	exitError       = 1
@@ -26,24 +25,14 @@ const (
 	exitInterrupted = 130
 )
 
-// sudoPasswordEnv names the env var that holds the sudo password for
-// --prompt and --control.
 const sudoPasswordEnv = "GOHOME_SUDO_PASSWORD"
 
-// takeSudoPasswordEnv returns GOHOME_SUDO_PASSWORD and removes it from the
-// environment, so child processes do not inherit it. The value stays readable
-// by other processes of the same user through gohome's initial process
-// environment (ps eww, /proc/<pid>/environ).
 func takeSudoPasswordEnv() string {
 	pw := os.Getenv(sudoPasswordEnv)
 	_ = os.Unsetenv(sudoPasswordEnv)
 	return pw
 }
 
-// resolveApprove returns the headless approval policy for the flags.
-// approveSet reports whether --approve was given. Without --prompt the
-// policy is unused and "" is returned. It also rejects --auto with --yolo,
-// before any other check.
 func resolveApprove(approve string, approveSet, yolo, auto bool, prompt string) (headless.Policy, error) {
 	if auto && yolo {
 		return "", errors.New("--auto and --yolo cannot be used together")
@@ -77,9 +66,6 @@ func resolveApprove(approve string, approveSet, yolo, auto bool, prompt string) 
 	return policy, nil
 }
 
-// checkImageFlags checks the --image flags against the --prompt value and
-// returns the prepared images (see image.PreparePaths). It runs before any
-// session file or model request is made.
 func checkImageFlags(images []string, prompt string) ([]imgpkg.Prepared, error) {
 	if len(images) == 0 {
 		return nil, nil
@@ -97,7 +83,6 @@ func checkImageFlags(images []string, prompt string) ([]imgpkg.Prepared, error) 
 	return out, nil
 }
 
-// headlessExitCode picks the exit code at the end of a headless run.
 func headlessExitCode(interrupted, hadErr bool, refused int) int {
 	switch {
 	case interrupted:
@@ -111,20 +96,17 @@ func headlessExitCode(interrupted, hadErr bool, refused int) int {
 	}
 }
 
-// isRunError reports whether err from agent.Run is a failure. A cancel or a
-// call the caller denied is not.
 func isRunError(err error) bool {
 	return err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, agent.ErrToolDenied)
 }
 
-// headlessRun holds what runHeadless needs: the app and the headless flags.
 type headlessRun struct {
 	*app
 
 	prompt       string
-	images       []imgpkg.Prepared // from --image, prepared by checkImageFlags
+	images       []imgpkg.Prepared
 	verbose      bool
-	silent       bool // no notices or denied lines on stderr
+	silent       bool
 	policy       headless.Policy
 	sudoPassword string
 
@@ -132,15 +114,12 @@ type headlessRun struct {
 	stdout, stderr io.Writer
 }
 
-// runHeadless runs the agent without the TUI for --prompt and returns the
-// process exit code.
 func runHeadless(r headlessRun) int {
 	jsonl := r.prompt == "-"
 	endReason := "exit"
 	if !jsonl {
 		endReason = "prompt_done"
 	}
-	// A JSONL session that never got input is left blank and removed.
 	defer func() { r.finish(endReason, r.stderr) }()
 
 	for _, w := range r.startWarnings() {
@@ -174,7 +153,6 @@ func runHeadless(r headlessRun) int {
 		g.SetAuto(true)
 	}
 
-	// Only a caller that answers approvals can answer questions.
 	var asker tools.Asker
 	if r.policy == headless.PolicyAsk {
 		asker = hfe
@@ -195,8 +173,6 @@ func runHeadless(r headlessRun) int {
 
 	hadErr := false
 	if jsonl {
-		// The same input loop as the TUI. After an error the agent has
-		// already emitted the error event, so the loop keeps reading.
 		loop := &inputLoop{a: a, fe: hfe, onRunEnd: func(err error) {
 			if isRunError(err) {
 				hadErr = true

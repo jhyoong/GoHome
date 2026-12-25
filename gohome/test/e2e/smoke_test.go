@@ -1,17 +1,5 @@
 //go:build e2e
 
-// Package e2e contains opt-in end-to-end tests that require a live LLM
-// endpoint. These tests are never run in CI; pass -tags e2e to enable them.
-//
-// Configuration is loaded from e2e.config.json (copy e2e.config.example.json
-// to get started). Environment variables override the config file:
-//
-//	GOHOME_E2E_ENDPOINT  base URL of the LLM endpoint
-//	GOHOME_E2E_WIRE      wire format: "anthropic" or "openai"
-//	GOHOME_E2E_MODEL     model name
-//	GOHOME_E2E_API_KEY   API key for the endpoint
-//
-// If no endpoint is configured from either source, the tests skip.
 package e2e
 
 import (
@@ -38,7 +26,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// e2eConfig holds the configuration needed for E2E tests.
 type e2eConfig struct {
 	baseURL string
 	wire    config.Wire
@@ -53,9 +40,6 @@ type e2eConfigFile struct {
 	APIKey   string `json:"api_key"`
 }
 
-// loadE2EConfig loads config from e2e.config.json (next to this test file),
-// then lets environment variables override any field. Skips if no endpoint
-// is configured from either source.
 func loadE2EConfig(t *testing.T) e2eConfig {
 	t.Helper()
 
@@ -93,7 +77,6 @@ func envOr(key, fallback string) string {
 	return fallback
 }
 
-// recordingFrontend implements agent.Frontend and records events.
 type recordingFrontend struct {
 	mu     sync.Mutex
 	events []agent.Event
@@ -117,12 +100,10 @@ func (r *recordingFrontend) SteerCh() <-chan string {
 	return nil
 }
 
-// text builds a message with one text block.
 func text(role common.Role, s string) common.Message {
 	return common.Message{Role: role, Content: []common.Block{{Kind: common.BlockText, Text: s}}}
 }
 
-// lastAssistantReply returns the last text block of any assistant message.
 func lastAssistantReply(history []common.Message) string {
 	var last string
 	for _, msg := range history {
@@ -137,8 +118,6 @@ func lastAssistantReply(history []common.Message) string {
 	return last
 }
 
-// runJSONL reads user messages from hfe and runs the agent on each until the
-// input says exit. It returns the number of turns run.
 func runJSONL(ctx context.Context, t *testing.T, a *agent.Agent, hfe *headless.Frontend, sess *session.Session) int {
 	t.Helper()
 	turns := 0
@@ -158,8 +137,6 @@ func runJSONL(ctx context.Context, t *testing.T, a *agent.Agent, hfe *headless.F
 	}
 }
 
-// newE2EAgent creates an Agent wired up for E2E testing. maxTokens is the
-// output limit of each request.
 func newE2EAgent(t *testing.T, cfg e2eConfig, fe agent.Frontend, maxTokens int, history []common.Message, extraTools ...tools.Tool) (*agent.Agent, *session.Session) {
 	t.Helper()
 	ep := config.ModelConfig{
@@ -270,7 +247,6 @@ func TestE2EHeadlessToolCall(t *testing.T) {
 func TestE2EHeadlessMultiTurn(t *testing.T) {
 	cfg := loadE2EConfig(t)
 
-	// Prepare JSONL input: one user message then exit.
 	input := strings.Join([]string{
 		`{"type":"user_message","content":"What is 2+2? Reply with just the number."}`,
 		`{"type":"exit"}`,
@@ -321,7 +297,6 @@ func TestE2EHeadlessMultiTurn(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	// Run the interactive loop: read input, run agent, repeat until exit.
 	runJSONL(ctx, t, a, hfe, sess)
 
 	lastAssistantText := lastAssistantReply(sess.History)
@@ -329,7 +304,6 @@ func TestE2EHeadlessMultiTurn(t *testing.T) {
 		t.Errorf("assistant should have responded with '4', got: %q", lastAssistantText)
 	}
 
-	// Verify verbose output was written (JSONL events on stdout).
 	if output.Len() == 0 {
 		t.Error("expected verbose JSONL output, got nothing")
 	}
@@ -341,7 +315,6 @@ func TestE2EAutoCompact(t *testing.T) {
 	cfg := loadE2EConfig(t)
 	fe := &recordingFrontend{}
 
-	// Seed with a long conversation history to trigger compaction.
 	var history []common.Message
 	for i := 0; i < 10; i++ {
 		history = append(history,
@@ -349,21 +322,17 @@ func TestE2EAutoCompact(t *testing.T) {
 			text(common.RoleAssistant, strings.Repeat(fmt.Sprintf("Here is a detailed explanation about topic %d. ", i), 50)),
 		)
 	}
-	// Final prompt.
 	history = append(history, text(common.RoleUser, "Summarize everything we discussed. Reply briefly."))
 
-	// The summary request uses the model's MaxTokens. With 256, a reasoning
-	// model can spend it all on thinking and return no text.
 	a, sess := newE2EAgent(t, cfg, fe, 4096, history)
 	ms := a.State.ModelSettings()
 	ms.ContextWindow = 128000
 	a.State.SetModelSettings(ms)
 
-	// Enable auto-compact with a very low trigger threshold.
 	a.CompactCfg = agent.CompactConfig{
 		Enabled:    true,
 		Mode:       "percentage",
-		TriggerPct: 0.01, // trigger almost immediately
+		TriggerPct: 0.01,
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -386,8 +355,6 @@ func TestE2EAutoCompact(t *testing.T) {
 		t.Error("expected EventCompacted but it was not emitted")
 	}
 
-	// Verify the summary is a summary of the conversation, not a continuation
-	// of it (a tool call written as text, a refusal, or empty).
 	var summary string
 	for _, msg := range sess.History {
 		for _, b := range msg.Content {
@@ -413,17 +380,12 @@ func TestE2EAutoCompact(t *testing.T) {
 	t.Logf("post-compaction reply length: %d chars", len(lastAssistantText))
 }
 
-// TestE2ECompactKeepsTask checks that after compaction the model
-// still carries out a task that was only in the summarized part. A local
-// model can read the summary request as a user message, write "the user
-// asked to only summarize", and never do the task.
 func TestE2ECompactKeepsTask(t *testing.T) {
 	cfg := loadE2EConfig(t)
 	fe := &recordingFrontend{}
 	dir := t.TempDir()
 	target := filepath.Join(dir, "notes1.txt")
 
-	// The first 2 messages are kept; the task is in the part that gets summarized.
 	history := []common.Message{
 		text(common.RoleUser, "Hi, we are starting a small notes project."),
 		text(common.RoleAssistant, "Great, I am ready to help with the notes project."),
@@ -523,8 +485,6 @@ func TestE2EShellTool(t *testing.T) {
 	t.Logf("assistant replied: %q", lastText)
 }
 
-// logHistory logs every block of history, to show what the model did when a
-// check fails.
 func logHistory(t *testing.T, history []common.Message) {
 	t.Helper()
 	for i, msg := range history {
@@ -776,7 +736,6 @@ func TestE2ESessionResume(t *testing.T) {
 	tmpDir := t.TempDir()
 	sessionPath := filepath.Join(tmpDir, "resume-test.jsonl")
 
-	// --- Phase 1: Run a conversation and persist it. ---
 	w1 := sessiontest.OpenWriter(t, sessionPath)
 
 	fe1 := &recordingFrontend{}
@@ -820,7 +779,6 @@ func TestE2ESessionResume(t *testing.T) {
 	}
 	_ = w1.Close()
 
-	// --- Phase 2: Load the session and continue. ---
 	loaded, err := session.Load(sessionPath)
 	if err != nil {
 		t.Fatalf("session.Load: %v", err)

@@ -14,7 +14,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
-// sendQuestion shows qs as a question call of session sid.
 func sendQuestion(m *Model, sid string, qs ...tools.Question) chan QuestionReply {
 	ch := make(chan QuestionReply, 1)
 	m.Update(QuestionReqMsg{Req: tools.QuestionRequest{SessionID: sid, ToolUseID: "t1", Questions: qs}, Reply: ch})
@@ -114,8 +113,6 @@ func TestQuestion_EditorKept(t *testing.T) {
 	}
 }
 
-// TestPrompt_ShowsOverOverlay checks that a prompt is not hidden by an open
-// overlay: its keys work, so the user must see what they answer.
 func TestPrompt_ShowsOverOverlay(t *testing.T) {
 	overlays := map[string]struct {
 		open func(*Model)
@@ -183,8 +180,6 @@ func TestFrontendAskUser(t *testing.T) {
 		t.Error("no program wired: want an error")
 	}
 
-	// Cancelled before the question: no prompt. Cancelled while it waits:
-	// AskUser returns.
 	spy := msgSpy{got: make(chan tea.Msg, 4)}
 	f, _, _ := startSpy(t, spy)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -213,8 +208,6 @@ func TestFrontendAskUser(t *testing.T) {
 	}
 }
 
-// TestPrompt_FitsWithPendingMessages checks that messages waiting above an
-// open prompt never push its marked row or key line off the screen.
 func TestPrompt_FitsWithPendingMessages(t *testing.T) {
 	six := tools.Question{Label: "A", Question: strings.Repeat("a long question ", 9)}
 	for _, l := range []string{"one", "two", "three", "four", "five", "six"} {
@@ -258,13 +251,11 @@ func TestPrompt_FitsWithPendingMessages(t *testing.T) {
 	}
 }
 
-// A prompt that opens while the user types drops keys for a second, so that a
-// key meant for the editor does not answer it (follow-up 76, ADR-033).
 func TestPrompt_OpensWhileTyping(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		input func(m *Model)
-		after time.Duration // from the last input to the prompt
+		after time.Duration
 		deaf  bool
 	}{
 		{"typed just before", func(m *Model) { typeRunes(m, "ab") }, time.Second - time.Millisecond, true},
@@ -301,7 +292,6 @@ func TestPrompt_OpensWhileTyping(t *testing.T) {
 	}
 }
 
-// A key that answers one prompt does not make the next one wait.
 func TestPrompt_AnswerKeyIsNotTyping(t *testing.T) {
 	m := sizedModel(80, 24)
 	menuClock(m)
@@ -312,7 +302,6 @@ func TestPrompt_AnswerKeyIsNotTyping(t *testing.T) {
 	requireReply(t, second)
 }
 
-// Esc at a question of a subagent stops only the subagent.
 func TestQuestion_SubagentKeyLine(t *testing.T) {
 	m := sizedModel(80, 24)
 	m.getOrCreateSession("sub-1", 1)
@@ -322,7 +311,6 @@ func TestQuestion_SubagentKeyLine(t *testing.T) {
 	}
 }
 
-// Esc answers an open prompt, so the spinner must not offer it as a cancel.
 func TestPrompt_HidesSpinnerCancelHint(t *testing.T) {
 	m := sizedModel(80, 30)
 	m.spinner.Start("Working")

@@ -137,7 +137,6 @@ func TestProcess_GIFFirstFrame(t *testing.T) {
 	}
 }
 
-// A lossless 1x1 WebP image.
 const webp1x1 = "UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=="
 
 func TestProcess_WebP(t *testing.T) {
@@ -230,15 +229,12 @@ func TestIsImage(t *testing.T) {
 }
 
 func TestPreparePaths_CorruptBodyFails(t *testing.T) {
-	// A valid header with no pixel data passes DecodeConfig but not Decode.
 	src := writeFile(t, "bad.png", imagetest.HugePNG(4, 4))
 	if _, err := PreparePaths([]string{src}); err == nil {
 		t.Fatal("want error for a corrupt body")
 	}
 }
 
-// TestPreparePaths_SaveMatchesProcess checks that a prepared image, saved
-// later, gives the same copy and ref as Process.
 func TestPreparePaths_SaveMatchesProcess(t *testing.T) {
 	src := writeFile(t, "a.png", pngBytes(t, opaqueRGBA(5, 5)))
 	out, err := PreparePaths([]string{src})

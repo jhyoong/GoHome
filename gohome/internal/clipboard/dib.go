@@ -18,9 +18,6 @@ const (
 	biBitfields = 3
 )
 
-// dibToPNG converts a Windows clipboard DIB (a BMP without the 14-byte file
-// header) to PNG bytes. It handles 40, 108 and 124 byte headers, 24 and 32
-// bits per pixel, BI_RGB and BI_BITFIELDS.
 func dibToPNG(dib []byte) ([]byte, error) {
 	if len(dib) < 40 {
 		return nil, errors.New("dib: data too short")
@@ -64,7 +61,6 @@ func dibToPNG(dib []byte) ([]byte, error) {
 	stride := (width*bytesPP + 3) &^ 3
 	pixBytes := int64(stride) * int64(height)
 
-	// Default 32-bit layout is BGRA with the alpha byte last.
 	rMask, gMask, bMask, aMask := uint32(0xFF0000), uint32(0xFF00), uint32(0xFF), uint32(0xFF000000)
 	off := hdrSize
 	if comp == biBitfields {
@@ -77,9 +73,7 @@ func dibToPNG(dib []byte) ([]byte, error) {
 			off += 12
 		} else {
 			rMask, gMask, bMask, aMask = le.Uint32(dib[40:]), le.Uint32(dib[44:]), le.Uint32(dib[48:]), le.Uint32(dib[52:])
-			// Windows also writes the three masks after a V4 or V5 header
-			// when it builds CF_DIBV5 from a bitfields CF_DIB. Skip them when
-			// they repeat the header's masks and there is room for them.
+			// ADR-023: Windows can repeat the three colour masks after the header.
 			if int64(len(dib)) >= int64(hdrSize)+12+int64(clrUsed)*4+pixBytes &&
 				le.Uint32(dib[hdrSize:]) == rMask && le.Uint32(dib[hdrSize+4:]) == gMask && le.Uint32(dib[hdrSize+8:]) == bMask {
 				off += 12
@@ -119,7 +113,6 @@ func dibToPNG(dib []byte) ([]byte, error) {
 			img.SetNRGBA(x, y, c)
 		}
 	}
-	// Many apps write 32-bit DIBs with every alpha byte 0. Treat those as opaque.
 	if bpp == 32 && aMask != 0 && !anyAlpha {
 		for i := 3; i < len(img.Pix); i += 4 {
 			img.Pix[i] = 255
@@ -133,7 +126,6 @@ func dibToPNG(dib []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// extract returns the channel selected by mask, scaled to 8 bits.
 func extract(v, mask uint32) uint8 {
 	if mask == 0 {
 		return 0

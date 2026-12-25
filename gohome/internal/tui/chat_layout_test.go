@@ -83,7 +83,6 @@ func TestChat_CountLinesMatchesRender(t *testing.T) {
 	}
 }
 
-// mixedTimeline returns one of each entry kind for layout tests.
 func mixedTimeline() []TimelineEntry {
 	return []TimelineEntry{
 		{Kind: KindUser, Text: "fix the test"},
@@ -95,7 +94,6 @@ func mixedTimeline() []TimelineEntry {
 	}
 }
 
-// manualLayout walks the timeline the way the old countLines did.
 func manualLayout(c *ChatComponent, width int) (starts []int, total int) {
 	hasOutput := false
 	last := ""
@@ -194,7 +192,7 @@ func TestResizeKeepsTopEntry(t *testing.T) {
 	lay := c.layout(120)
 	c.Render(120)
 	target := lay.starts[20] + 1
-	c.ScrollUp(c.lay.total) // leave auto-scroll
+	c.ScrollUp(c.lay.total)
 	c.ScrollDown(target)
 	if i, off := topEntry(c, 120); i != 20 || off != 1 {
 		t.Fatalf("before resize: entry %d line %d", i, off)
@@ -251,7 +249,6 @@ func TestScrollAfterSetScrollState(t *testing.T) {
 		t.Errorf("scrollTop = %d, want %d", c.scrollTop, want)
 	}
 
-	// No layout yet (fresh timeline pointer): scrolling still counts.
 	d, _ := scrollTestChat(50)
 	d.SetScrollState(chatScroll{Entry: 20})
 	d.ScrollUp(3)
@@ -279,7 +276,7 @@ func TestModelResizeKeepsTopEntry(t *testing.T) {
 	lay := m.chat.lay
 	before, _ := lay.entryAt(m.chat.scrollTop)
 
-	m.View() // plain re-render must not rebuild the layout
+	m.View()
 	if m.chat.lay != lay || m.chat.lay.from != len(sv.Timeline) {
 		t.Errorf("layout rebuilt on same-width render (from=%d)", m.chat.lay.from)
 	}

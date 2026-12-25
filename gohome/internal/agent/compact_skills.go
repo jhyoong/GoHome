@@ -8,27 +8,20 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/skills"
 )
 
-// Re-attach limits, counted as characters / 4 like the rest of compaction.
 const (
 	reattachSkillTokens = 5000
 	reattachTotalTokens = 25000
 )
 
-// reattachCutNote ends a skill text cut at reattachSkillTokens.
 const reattachCutNote = "\n[Cut at 5,000 tokens. Call the skill tool for the full text.]"
 
-// skillLoadText is one load of a skill found in a history: its name and the
-// text the model saw.
 type skillLoadText struct {
 	name, text string
 }
 
-// skillLoads returns every skill load in msgs, in order: successful skill
-// tool results, /<skill-name> blocks and blocks re-attached by an earlier
-// compaction.
 func skillLoads(msgs []common.Message) []skillLoadText {
 	var out []skillLoadText
-	calls := map[string]string{} // tool_use ID -> skill name
+	calls := map[string]string{}
 	for _, msg := range msgs {
 		for _, b := range msg.Content {
 			switch {
@@ -53,10 +46,6 @@ func skillLoads(msgs []common.Message) []skillLoadText {
 	return out
 }
 
-// reattachBlocks returns one text block per skill loaded in old and not in
-// kept, most recently loaded first, each made with skills.MarkBlock and
-// skills.ReattachMarker. The latest copy of each skill is used. A text over
-// reattachSkillTokens is cut; skills past reattachTotalTokens are dropped.
 func reattachBlocks(old, kept []common.Message) []common.Block {
 	keptNames := map[string]bool{}
 	for _, l := range skillLoads(kept) {

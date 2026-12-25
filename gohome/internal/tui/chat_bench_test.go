@@ -8,8 +8,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 )
 
-// benchTimeline builds n mixed entries: user, markdown assistant, tool with a
-// multi-line result, thinking and stats.
 func benchTimeline(n int) []TimelineEntry {
 	tl := make([]TimelineEntry, 0, n)
 	for i := 0; len(tl) < n; i++ {
@@ -25,8 +23,6 @@ func benchTimeline(n int) []TimelineEntry {
 	return tl[:n]
 }
 
-// BenchmarkSelectedTallEntry renders a frame with the cursor on a 1000-line
-// expanded tool entry, as on every spinner tick or wheel flush.
 func BenchmarkSelectedTallEntry(b *testing.B) {
 	tl := []TimelineEntry{{Kind: KindTool, ToolName: "shell", Text: "ls -la", Status: "success",
 		Expanded: true, ToolResult: strings.Repeat("line of tool output\n", 1000)}}

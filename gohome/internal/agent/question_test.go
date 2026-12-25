@@ -11,7 +11,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// stopAsker is a user who dismisses every question.
 type stopAsker struct{}
 
 func (stopAsker) AskUser(context.Context, tools.QuestionRequest) ([]tools.Answer, error) {
@@ -20,8 +19,6 @@ func (stopAsker) AskUser(context.Context, tools.QuestionRequest) ([]tools.Answer
 
 const dbQuestion = `{"questions":[{"label":"DB","question":"Which database?"}]}`
 
-// TestRun_QuestionStopEndsRun checks that dismissing a question ends the run
-// like a deny and stop: the later call of the message is skipped.
 func TestRun_QuestionStopEndsRun(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{{
 		{Kind: common.EventToolCallDone, ToolCallID: "q1", ToolName: "question", InputJSON: dbQuestion},
@@ -52,8 +49,6 @@ func TestRun_QuestionStopEndsRun(t *testing.T) {
 	}
 }
 
-// TestSpawnQuestionStopEndsOnlyChild checks that dismissing a subagent's
-// question stops the child, and the parent hears which question it was.
 func TestSpawnQuestionStopEndsOnlyChild(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{{
 		{Kind: common.EventToolCallDone, ToolCallID: "q1", ToolName: "question", InputJSON: dbQuestion},
@@ -71,7 +66,6 @@ func TestSpawnQuestionStopEndsOnlyChild(t *testing.T) {
 	}
 }
 
-// parkAsker parks the first question and answers the later ones.
 type parkAsker struct{ asked int }
 
 func (p *parkAsker) AskUser(context.Context, tools.QuestionRequest) ([]tools.Answer, error) {
@@ -82,8 +76,6 @@ func (p *parkAsker) AskUser(context.Context, tools.QuestionRequest) ([]tools.Ans
 	return []tools.Answer{{Text: "SQLite"}}, nil
 }
 
-// TestQuestion_ParksAndIsAskedAgain checks that a run parks at a question that
-// nobody can answer, and that the next process asks it again and carries on.
 func TestQuestion_ParksAndIsAskedAgain(t *testing.T) {
 	r := newParkRig(t)
 	asker := &parkAsker{}
@@ -111,7 +103,6 @@ func TestQuestion_ParksAndIsAskedAgain(t *testing.T) {
 	r.stop(p)
 }
 
-// TestQuestion_ChildParksParent is the same for a subagent's question.
 func TestQuestion_ChildParksParent(t *testing.T) {
 	r := newParkRig(t)
 	asker := &parkAsker{}

@@ -12,19 +12,14 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
-// requiredModelFields must be set, in this file or the global one, for a
-// model config to load.
 var requiredModelFields = []string{"wire", "baseURL", "modelName", "contextWindow"}
 
-// nameEdit is the name being typed for a new model config, or for a rename
-// when old is set.
 type nameEdit struct {
 	old string
 	buf string
 	err string
 }
 
-// openModel shows the model screen for name.
 func (e *SettingsEditor) openModel(name string) {
 	e.mainCursor = e.cursor
 	e.screen = screenModel
@@ -33,8 +28,6 @@ func (e *SettingsEditor) openModel(name string) {
 	e.cursor = e.firstRow()
 }
 
-// closeModel goes back to the main screen, with the model's row selected
-// when it is still there.
 func (e *SettingsEditor) closeModel() {
 	e.screen = screenMain
 	e.scroll = 0
@@ -51,27 +44,19 @@ func (e *SettingsEditor) closeModel() {
 	}
 }
 
-// modelPath returns the path of a key inside the open model config.
 func (e *SettingsEditor) modelPath(path ...string) []string {
 	return append([]string{"modelConfig", e.model}, path...)
 }
 
-// ownsModel reports whether the current file has an entry for the open
-// model config.
 func (e *SettingsEditor) ownsModel() bool {
 	_, ok := config.Lookup(e.objs[e.tab], e.modelPath())
 	return ok
 }
 
-// modelWire returns the wire the open model config uses in the tab's view,
-// or "" when none is set.
 func (e *SettingsEditor) modelWire() config.Wire {
 	return e.view().ModelConfig[e.model].Wire
 }
 
-// modelRows returns the rows of the model screen: the model fields valid on
-// the entry's wire, with paths from the settings root. With no wire set,
-// only the fields valid on both wires are listed.
 func (e *SettingsEditor) modelRows() []settingsRow {
 	wire := e.modelWire()
 	var rows []settingsRow
@@ -90,7 +75,6 @@ func (e *SettingsEditor) modelRows() []settingsRow {
 	return rows
 }
 
-// handleModel handles a key on the model screen.
 func (e *SettingsEditor) handleModel(msg tea.KeyPressMsg) {
 	switch msg.String() {
 	case "up":
@@ -116,8 +100,6 @@ func (e *SettingsEditor) handleModel(msg tea.KeyPressMsg) {
 	}
 }
 
-// handleConfirm handles a key while asking whether to delete the model
-// config: y deletes it from the current file, n or Esc cancels.
 func (e *SettingsEditor) handleConfirm(msg tea.KeyPressMsg) {
 	switch msg.String() {
 	case "y":
@@ -129,7 +111,6 @@ func (e *SettingsEditor) handleConfirm(msg tea.KeyPressMsg) {
 	}
 }
 
-// handleName handles a key while a model config name is typed.
 func (e *SettingsEditor) handleName(msg tea.KeyPressMsg) {
 	ne := e.naming
 	switch msg.String() {
@@ -162,7 +143,6 @@ func (e *SettingsEditor) handleName(msg tea.KeyPressMsg) {
 	}
 }
 
-// checkName checks a name for a new or renamed model config.
 func (e *SettingsEditor) checkName(name string) error {
 	switch {
 	case name == "":
@@ -175,8 +155,6 @@ func (e *SettingsEditor) checkName(name string) error {
 	return nil
 }
 
-// renameModel renames the current file's entry old to name, and the
-// defaultModel and autoMode.model values in the same file that name old.
 func (e *SettingsEditor) renameModel(old, name string) {
 	obj := e.objs[e.tab]
 	v, _ := config.Lookup(obj, []string{"modelConfig", old})
@@ -194,9 +172,6 @@ func (e *SettingsEditor) renameModel(old, name string) {
 	e.model = name
 }
 
-// afterChange runs after f was set or unset. A change of a model's wire
-// removes the current file's keys of that model that the new wire does not
-// use, and records them for the save dialog.
 func (e *SettingsEditor) afterChange(f config.Field) {
 	if e.screen != screenModel || f.Label != "wire" {
 		return
@@ -220,9 +195,6 @@ func (e *SettingsEditor) afterChange(f config.Field) {
 	}
 }
 
-// required reports whether f is a required model field that the files the
-// tab shows do not set, pending edits included: the global file alone on
-// Global, since it must load in every folder; either file on Project.
 func (e *SettingsEditor) required(f config.Field) bool {
 	if e.screen != screenModel || !slices.Contains(requiredModelFields, f.Label) {
 		return false
@@ -232,13 +204,10 @@ func (e *SettingsEditor) required(f config.Field) bool {
 	return !inGlobal && (e.tab == tabGlobal || !inProject)
 }
 
-// incomplete reports whether mc lacks a required field.
 func incomplete(mc config.ModelConfig) bool {
 	return mc.Wire == "" || mc.BaseURL == "" || mc.ModelName == "" || mc.ContextWindow == 0
 }
 
-// promptLines returns the name input or the delete question, shown above
-// the footer keys.
 func (e *SettingsEditor) promptLines(width int) []string {
 	switch {
 	case e.naming != nil:

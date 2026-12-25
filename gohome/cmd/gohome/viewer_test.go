@@ -16,17 +16,13 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
-// watched is a session "old1" that a test runs in the background, and the
-// viewer side of it.
 type watched struct {
 	*runWatch
 	t         *testing.T
 	lock      *session.Lock
-	signalled []int // the pids that stop sent SIGINT to
+	signalled []int
 }
 
-// watchSession writes a session with a message and events. mode is the lock
-// that another process holds, or "" for none.
 func watchSession(t *testing.T, mode session.LockMode, events ...any) *watched {
 	t.Helper()
 	home, cwd := t.TempDir(), t.TempDir()
@@ -38,7 +34,6 @@ func watchSession(t *testing.T, mode session.LockMode, events ...any) *watched {
 	return w
 }
 
-// hold releases the lock and takes it again in mode, unless mode is "".
 func (w *watched) hold(mode session.LockMode) {
 	w.t.Helper()
 	_ = w.lock.Release()
@@ -64,7 +59,6 @@ func (w *watched) append(path string, events ...any) {
 	}
 }
 
-// child appends events to the file of the subagent of call s1.
 func (w *watched) child(events ...any) {
 	w.t.Helper()
 	at := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
@@ -84,7 +78,6 @@ func (w *watched) poll() tui.ViewerStatus {
 	return st
 }
 
-// want polls and checks the answer.
 func (w *watched) want(state tui.ViewerState, changed, takeOver bool) tui.ViewerStatus {
 	w.t.Helper()
 	st := w.poll()
@@ -94,7 +87,6 @@ func (w *watched) want(state tui.ViewerState, changed, takeOver bool) tui.Viewer
 	return st
 }
 
-// shellCall and subagentCall are assistant messages with one tool call.
 func shellCall(id, command string) session.AssistantMessage {
 	return session.AssistantMessage{Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: id, ToolName: "shell",
 		InputJSON: `{"command":"` + command + `"}`}}}
@@ -108,8 +100,6 @@ func userText(text string) session.UserMessage {
 	return session.UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: text}}}
 }
 
-// lastResult is the text of the last tool result in h, or "" when h ends with
-// another message.
 func lastResult(h []common.Message) string {
 	last := h[len(h)-1]
 	if last.Role != common.RoleTool {
@@ -140,13 +130,11 @@ func TestViewerStatus_ParkedWhenLockedAndParked(t *testing.T) {
 	if st := w.want(tui.ViewerParked, true, false); st.ParkedCall != "shell: rm -rf build/" {
 		t.Errorf("parked call = %q", st.ParkedCall)
 	}
-	// The process ends.
 	w.append(w.path, session.SessionEnd{Reason: "parked"})
 	w.hold("")
 	w.want(tui.ViewerParked, true, true)
 }
 
-// The parked event of a parent stays pending while its resumed subagent works.
 func TestViewerStatus_ParkedInSubagent(t *testing.T) {
 	w := watchSession(t, session.LockBackground, subagentCall("s1"), session.Parked{ToolUseID: "s1", ChildID: "old1-sub-1"})
 	w.child(userText("look"), shellCall("t1", "make"), session.Parked{ToolUseID: "t1"}, session.SessionEnd{Reason: "parked"})
@@ -161,7 +149,7 @@ func TestViewerStatus_ParkedInSubagent(t *testing.T) {
 	if st.ParkedCall != "" {
 		t.Errorf("parked call = %q, want none", st.ParkedCall)
 	}
-	w.hold("") // killed
+	w.hold("")
 	w.want(tui.ViewerLost, true, true)
 }
 
@@ -175,7 +163,6 @@ func TestViewerStatus_LostWhenNoSessionEnd(t *testing.T) {
 	w.want(tui.ViewerLost, true, true)
 }
 
-// A killed process changes no file. The repaired history must still be shown.
 func TestViewerStatus_KilledIsAChange(t *testing.T) {
 	w := watchSession(t, session.LockBackground, shellCall("t1", "make"))
 	w.want(tui.ViewerRunning, true, false)
@@ -192,8 +179,6 @@ func TestViewerStatus_ChangedOnlyWhenNewer(t *testing.T) {
 	w.want(tui.ViewerRunning, true, false)
 	first := w.want(tui.ViewerRunning, false, false)
 
-	// Only the time: an unloadable file shows that nothing is loaded when
-	// nothing changed, and that the activity time is new.
 	later := first.LastActivity.Add(time.Second)
 	if err := os.Chtimes(w.path, later, later); err != nil {
 		t.Fatal(err)
@@ -220,8 +205,6 @@ func TestViewerStatus_ChangedOnlyWhenNewer(t *testing.T) {
 	}
 }
 
-// After an error the next poll loads the files again, because the viewer
-// drops the answer that came with the error.
 func TestViewerStatus_ErrorIsNotRecorded(t *testing.T) {
 	w := watchSession(t, session.LockBackground)
 	w.poll()
@@ -247,9 +230,6 @@ func TestViewerStatus_ErrorIsNotRecorded(t *testing.T) {
 	}
 }
 
-// A session that no background run has any more and that does not load is
-// taken over, so that opening it reports the error. The viewer would else wait
-// for ever.
 func TestViewerStatus_UnloadableTakesOver(t *testing.T) {
 	for name, spoil := range map[string]func(t *testing.T, path string){
 		"does not load": addUnloadableLine,
@@ -278,7 +258,6 @@ func TestViewerStatus_UnloadableTakesOver(t *testing.T) {
 	}
 }
 
-// The process then ends with the error of the normal open.
 func TestViewer_TakeOverUnloadableExits(t *testing.T) {
 	userHome, cwd := t.TempDir(), t.TempDir()
 	writeGlobalSettings(t, userHome, testSettings)
@@ -297,18 +276,15 @@ func TestViewer_TakeOverUnloadableExits(t *testing.T) {
 	}
 }
 
-// A foreground lock means that another process has taken the session over.
 func TestViewerStatus_ForegroundTakesOver(t *testing.T) {
 	w := watchSession(t, session.LockBackground, shellCall("t1", "make"))
 	w.want(tui.ViewerRunning, true, false)
 	w.hold(session.LockForeground)
 	w.want(tui.ViewerFinished, true, true)
-	// It can go to the background again while a confirmation is open here.
 	w.hold(session.LockBackground)
 	w.want(tui.ViewerRunning, true, false)
 }
 
-// stop signals only a live background run, and the pid in the lock now.
 func TestViewerStop(t *testing.T) {
 	for _, c := range []struct {
 		name    string
@@ -325,7 +301,7 @@ func TestViewerStop(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			w := watchSession(t, session.LockBackground)
-			w.poll() // pid 4321
+			w.poll()
 			w.hold(c.mode)
 			if c.mode != "" {
 				if err := w.lock.Update(session.LockInfo{PID: c.pid, Mode: c.mode}); err != nil {
@@ -342,8 +318,6 @@ func TestViewerStop(t *testing.T) {
 	}
 }
 
-// Stop runs after the key press. When another process took the session over
-// in between, that process gets no signal.
 func TestViewerStop_TakenOverAfterTheKeyPress(t *testing.T) {
 	w := watchSession(t, session.LockBackground)
 	m := tui.New(nil, "old1")
@@ -373,7 +347,6 @@ func TestViewerQuitMessage(t *testing.T) {
 	}
 }
 
-// captureStderr returns what f writes to stderr.
 func captureStderr(t *testing.T, f func()) string {
 	t.Helper()
 	r, w, err := os.Pipe()
@@ -390,9 +363,6 @@ func captureStderr(t *testing.T, f func()) string {
 	return string(out)
 }
 
-// newApp makes no state for a session that runs in the background, so nothing
-// of it can be written. When another process has taken the session over by the
-// time the viewer ends, runTUI says so and exits.
 func TestViewer_TakeOverLostRaceExits(t *testing.T) {
 	userHome, cwd := t.TempDir(), t.TempDir()
 	writeGlobalSettings(t, userHome, testSettings)
@@ -420,8 +390,6 @@ func TestViewer_TakeOverLostRaceExits(t *testing.T) {
 	}
 }
 
-// A session that --resume picked and another process has open: the message
-// says how to open another one, and nothing is opened or changed.
 func TestOpenSession_ResumeInUseHint(t *testing.T) {
 	home, cwd := t.TempDir(), t.TempDir()
 	path := savedSession(t, home, cwd)
@@ -445,7 +413,6 @@ func TestOpenSession_ResumeInUseHint(t *testing.T) {
 	}
 }
 
-// The pid of a lock from another host or container can be any process here.
 func TestViewerStop_OtherHost(t *testing.T) {
 	w := watchSession(t, "")
 	w.lock = sessiontest.HoldLock(t, w.path, session.LockInfo{PID: 4321, Mode: session.LockBackground, Policy: "park", Host: "elsewhere.invalid"})

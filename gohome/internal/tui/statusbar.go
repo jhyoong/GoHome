@@ -14,26 +14,16 @@ import (
 var yoloStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true)
 var autoStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Bold(true)
 
-// formatTokens formats a token count as a human-friendly string.
-// Values >= 1000 are rendered as "12.3k" (one decimal place).
 func formatTokens(n int) string {
 	if n < 1000 {
 		return fmt.Sprintf("%d", n)
 	}
 	k := float64(n) / 1000.0
-	// Round to 1 decimal.
 	k = math.Round(k*10) / 10
 	return fmt.Sprintf("%.1fk", k)
 }
 
-// shortenPath replaces a leading home directory with "~". It shortens only
-// the home itself or a path inside it: "/home/alice" is not under "/home/al".
-// Trailing separators on home are ignored. A home that is a root, such as "/"
-// or `C:\`, leaves the path unchanged.
 func shortenPath(path, home string) string {
-	// Only trailing separators are removed. filepath.Clean would also turn
-	// "/" into `\` on Windows, and then a path written with "/" would not
-	// match.
 	h := home
 	for len(h) > 0 && os.IsPathSeparator(h[len(h)-1]) {
 		h = h[:len(h)-1]
@@ -50,7 +40,6 @@ func shortenPath(path, home string) string {
 	return path
 }
 
-// statusBar renders the one-line bottom status bar for the given model state.
 func (m *Model) statusBar() string {
 	sv, ok := m.sessions[m.focused]
 	if !ok {
@@ -108,8 +97,6 @@ func (m *Model) statusBar() string {
 		right = strings.Join(parts, " · ")
 	}
 
-	// The right part is measured first; the left part is shortened to fit
-	// the rest of the line. A zero width (size not known yet) keeps it whole.
 	rightW := VisualWidth(right)
 	avail := m.winW
 	if right != "" {
@@ -131,9 +118,6 @@ func (m *Model) statusBar() string {
 	return tlTheme.StatusBar.Render(line)
 }
 
-// fitStatusLeft joins the left status bar segments so they fit in width
-// columns. It drops the cwd first, then shortens the project, then the
-// model, and cuts the token bar (with the mode tags) last.
 func fitStatusLeft(project, cwd, model, tokens string, width int) string {
 	join := func(parts ...string) string {
 		var kept []string
@@ -148,16 +132,13 @@ func fitStatusLeft(project, cwd, model, tokens string, width int) string {
 	if VisualWidth(line) <= width {
 		return line
 	}
-	// Without the cwd.
 	line = join(project, model, tokens)
 	if VisualWidth(line) <= width {
 		return line
 	}
-	// Shorten the project, keeping at least one letter and the ellipsis.
 	if room := width - VisualWidth(join("x", model, tokens)) + 1; room >= 2 {
 		return join(TruncateText(project, room-1)+"…", model, tokens)
 	}
-	// Drop the project, then shorten the model.
 	line = join(model, tokens)
 	if VisualWidth(line) <= width {
 		return line
@@ -168,8 +149,6 @@ func fitStatusLeft(project, cwd, model, tokens string, width int) string {
 	return TruncateText(tokens, width)
 }
 
-// navHints returns the view navigation hints for the status bar: Enter on a
-// subagent line with a child, and Left in a child view.
 func (m *Model) navHints(sv *SessionView) []string {
 	var hints []string
 	if strings.TrimSpace(m.editor.Value()) == "" && m.cursor >= 0 && m.cursor < len(sv.Timeline) {
@@ -184,7 +163,6 @@ func (m *Model) navHints(sv *SessionView) []string {
 	return hints
 }
 
-// mouseHintText says which key to hold to select text while mouse capture is on.
 func mouseHintText(termProgram, goos string) string {
 	switch {
 	case termProgram == "vscode" && goos == "darwin":

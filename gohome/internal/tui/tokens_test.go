@@ -8,8 +8,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// TestTokensOverlayShowsUsage opens the /tokens overlay and asserts the usage
-// breakdown is rendered (including total); then presses Esc and asserts it closes.
 func TestTokensOverlayShowsUsage(t *testing.T) {
 	m := newSized()
 	m.SetContextWindow(10000)
@@ -22,7 +20,6 @@ func TestTokensOverlayShowsUsage(t *testing.T) {
 
 	m = typeAndEnter(m, "/tokens")
 	requireView(t, m, "Input tokens")
-	// The total is 1234+567+89+10.
 	requireView(t, m, "1900")
 
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEsc})

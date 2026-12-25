@@ -12,8 +12,6 @@ import (
 
 var dibSampleNames = []string{"snip", "printscreen", "alpha"}
 
-// forEachDIB runs fn as a subtest for every sample file of name (.dib and
-// .dibv5) that exists. It skips when neither exists.
 func forEachDIB(t *testing.T, name string, fn func(t *testing.T, dib []byte)) {
 	t.Helper()
 	found := false

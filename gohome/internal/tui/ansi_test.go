@@ -93,21 +93,15 @@ func TestWrapTextSGRState(t *testing.T) {
 		width int
 		want  []string
 	}{
-		// R1: bold followed by cyan must restore both on the continuation line.
 		{"combined state", "\x1b[1m\x1b[36mhello world\x1b[0m", 5,
 			[]string{"\x1b[1m\x1b[36mhello\x1b[0m", "\x1b[1;36mworld\x1b[0m"}},
-		// A later code that turns off one attribute keeps the others.
 		{"partial off", "\x1b[1;4mhello\x1b[24m world\x1b[0m", 5,
 			[]string{"\x1b[1;4mhello\x1b[24m\x1b[0m", "\x1b[1mworld\x1b[0m"}},
-		// R1: a reset inside a space that is dropped at the break still applies.
 		{"reset in dropped space", "\x1b[1mhello \x1b[0mworld", 5,
 			[]string{"\x1b[1mhello\x1b[0m", "world"}},
-		// 256-colour codes are kept whole.
 		{"256 colour", "\x1b[38;5;12mhello world\x1b[0m", 5,
 			[]string{"\x1b[38;5;12mhello\x1b[0m", "\x1b[38;5;12mworld\x1b[0m"}},
-		// R12: a zero-width token (ANSI only) is not dropped.
 		{"ansi only token", "\x1b[31m hi", 80, []string{"\x1b[31mhi\x1b[0m"}},
-		// R12: a zero-width character is not dropped.
 		{"zero width char", "a \u200b b", 80, []string{"a \u200b b"}},
 	}
 	for _, tt := range tests {

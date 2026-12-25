@@ -9,44 +9,34 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// QuestionReqMsg is sent by Frontend.AskUser into the Bubble Tea loop. The
-// reply channel must be buffered (cap >= 1) so replying never blocks Update.
 type QuestionReqMsg struct {
 	Req   tools.QuestionRequest
 	Reply chan QuestionReply
 }
 
-// QuestionReply is the user's reply to a question prompt: one answer per
-// question, or Stop when the user dismissed it.
 type QuestionReply struct {
 	Answers []tools.Answer
 	Stop    bool
 }
 
-// questionPrompt holds the UI state of one question call. Several questions
-// are shown as tabs, with a Send tab after the last one.
 type questionPrompt struct {
 	req   tools.QuestionRequest
 	reply chan QuestionReply
 	tabs  []*questionTab
-	cur   int // the open tab; len(tabs) is the Send tab
+	cur   int
 
-	// scroll is the position in the body when it does not fit. follow keeps
-	// the marked row in view; PgUp/PgDn turn it off until the next other key.
 	scroll scrollState
 	follow bool
 
-	subagent bool // asked by a subagent, so Esc stops only that one
-	parked   bool // see approvalPrompt.parked
+	subagent bool
+	parked   bool
 }
 
-// questionTab is one question and its answer so far. There is no separate
-// draft: what it holds is the answer.
 type questionTab struct {
 	q      tools.Question
-	chosen []bool // per option
+	chosen []bool
 	input  textinput.Model
-	marker int // marked row; len(q.Options) is the row for the own answer
+	marker int
 }
 
 func newQuestionPrompt(req tools.QuestionRequest, reply chan QuestionReply) *questionPrompt {
@@ -64,12 +54,8 @@ func newQuestionPrompt(req tools.QuestionRequest, reply chan QuestionReply) *que
 	return q
 }
 
-// onOwnRow reports whether the marker is on the row for the own answer. A
-// question without options has only that row.
 func (t *questionTab) onOwnRow() bool { return t.marker == len(t.q.Options) }
 
-// mark moves the marker to row i. The text field has the focus while its row
-// is marked.
 func (t *questionTab) mark(i int) tea.Cmd {
 	t.marker = i
 	if t.onOwnRow() {
@@ -91,7 +77,6 @@ func (t *questionTab) answer() tools.Answer {
 	return a
 }
 
-// pick chooses option i, or toggles it when several may be picked.
 func (t *questionTab) pick(i int) {
 	if t.q.Multiple {
 		t.chosen[i] = !t.chosen[i]
@@ -102,8 +87,6 @@ func (t *questionTab) pick(i int) {
 	t.input.SetValue("")
 }
 
-// edit sends msg to the text field. A pick-one question holds an option or a
-// text, so text that is not blank clears the option.
 func (t *questionTab) edit(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
 	t.input, cmd = t.input.Update(msg)
@@ -113,7 +96,6 @@ func (t *questionTab) edit(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-// tab returns the open question, or nil on the Send tab.
 func (q *questionPrompt) tab() *questionTab {
 	if q.cur < len(q.tabs) {
 		return q.tabs[q.cur]
@@ -121,7 +103,6 @@ func (q *questionPrompt) tab() *questionTab {
 	return nil
 }
 
-// open shows tab i, with the marker on its answer if it has one.
 func (q *questionPrompt) open(i int) tea.Cmd {
 	q.cur, q.scroll.pos = i, 0
 	t := q.tab()
@@ -137,7 +118,6 @@ func (q *questionPrompt) open(i int) tea.Cmd {
 	return t.mark(row)
 }
 
-// next goes on to the next tab, or sends the answer of a single question.
 func (q *questionPrompt) next() (*QuestionReply, tea.Cmd) {
 	if len(q.tabs) == 1 {
 		return q.send(), nil
@@ -153,9 +133,6 @@ func (q *questionPrompt) send() *QuestionReply {
 	return r
 }
 
-// handleKey handles a key press. done is set when the prompt is finished.
-// handled is false only for PgUp/PgDn when everything fits, so that the
-// caller can scroll the chat instead.
 func (q *questionPrompt) handleKey(msg tea.KeyPressMsg) (done *QuestionReply, handled bool, cmd tea.Cmd) {
 	key := msg.String()
 	switch key {
@@ -193,7 +170,6 @@ func (q *questionPrompt) handleKey(msg tea.KeyPressMsg) (done *QuestionReply, ha
 	return done, true, cmd
 }
 
-// handleTabKey handles the keys that act on the open question.
 func (q *questionPrompt) handleTabKey(t *questionTab, msg tea.KeyPressMsg) (*QuestionReply, tea.Cmd) {
 	key := msg.String()
 	switch key {
@@ -233,7 +209,6 @@ func (q *questionPrompt) handleTabKey(t *questionTab, msg tea.KeyPressMsg) (*Que
 	return nil, nil
 }
 
-// handlePaste puts pasted text into the text field when it is open.
 func (q *questionPrompt) handlePaste(msg tea.PasteMsg) tea.Cmd {
 	if t := q.tab(); t != nil && t.onOwnRow() {
 		q.follow = true

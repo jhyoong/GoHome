@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// Copied files come before image data, whatever order the tool lists them in.
 func TestOfferedTypes(t *testing.T) {
 	cases := []struct {
 		types []string

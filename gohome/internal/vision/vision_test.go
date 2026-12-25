@@ -18,8 +18,6 @@ const (
 	omlxBody    = `{"object":"list","data":[{"id":"Studio-General","object":"model","owned_by":"omlx","model_type":"vlm","max_model_len":200000},{"id":"Studio-Speech","model_type":"audio_tts"}]}`
 )
 
-// serve returns a server that answers the given "METHOD path" keys with 200
-// and the body; everything else is 404.
 func serve(t *testing.T, routes map[string]string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -139,7 +137,6 @@ func TestCandidates_AnthropicBaseWithV1(t *testing.T) {
 }
 
 func TestDetect_LargeBody(t *testing.T) {
-	// LiteLLM with many models can answer with more than 1 MiB.
 	var sb strings.Builder
 	sb.WriteString(`{"data":[`)
 	for i := 0; i < 20000; i++ {

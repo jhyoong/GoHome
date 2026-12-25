@@ -39,7 +39,6 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 	second.SessionID, second.Summary, second.Input = "sub-1", "ls -la", []byte(`{"command":"ls -la"}`)
 
 	nodes := []fcNode{
-		// Guard: Guard.check runs these steps in order.
 		{ID: "g_check", Area: "guard", Label: "Guard.Check: tool call arrives", Anchor: "internal/guard.(*Guard).Check"},
 		{ID: "g_denylist", Area: "guard", Label: "Denylist matches?", Anchor: "internal/guard.(*Denylist).Denies"},
 		{ID: "g_denylisted", Area: "guard", Label: "Refused: denylisted (no prompt, run continues)", Anchor: "internal/guard.(*Guard).check", Covers: []string{"reason:denylisted"}},
@@ -72,7 +71,6 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{ID: "g_refuse", Area: "guard", Label: "Refuse (headless or background policy): refusal text is the tool result", Anchor: "internal/guard.refusedDecision", Covers: []string{"outcome:refuse", "reason:policy_refused"}},
 		{ID: "g_unknown", Area: "guard", Label: "Unknown outcome: not allowed", Anchor: "internal/guard.(*Guard).promptFrontend", Covers: []string{"reason:unknown_outcome"}},
 
-		// TUI approval handling.
 		{ID: "a_req", Area: "tui_approval", Label: "Approval request reaches the TUI", Anchor: "internal/tui.(*Model).handleApprovalReq"},
 		{ID: "a_cache", Area: "tui_approval", Label: "Password-only and a cached sudo password? answer at once", Anchor: "internal/tui.(*Model).replyFromCache",
 			Screen: &fcScreen{Marker: "Using cached sudo password", Build: fcCachedSudo(pwOnly)}},
@@ -105,7 +103,6 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{ID: "a_promote", Area: "tui_approval", Label: "Next queued prompt shown (cached sudo ones answered)", Anchor: "internal/tui.(*Model).promotePrompt"},
 		{ID: "a_deny_all", Area: "tui_approval", Label: "Run cancelled or ended: deny every open, queued and held approval, and dismiss every question", Anchor: "internal/tui.(*Model).dismissAllPrompts"},
 
-		// Questions from the model.
 		{ID: "q_show", Area: "tui_approval", Label: "Question prompt shown in place of the editor, in any view and over the help and tokens overlays; one question has no tabs and no review", Anchor: "internal/tui.(*Model).handleQuestionReq",
 			Screen: &fcScreen{Marker: "3  Type your own answer", Build: fcQuestion("main", fcQuestions[:1])}},
 		{ID: "q_tabs", Area: "tui_approval", Label: "Several questions: Enter goes on, Tab and Shift+Tab move; what a tab holds is its answer", Anchor: "internal/tui.(*questionPrompt).handleTabKey",
@@ -115,7 +112,6 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{ID: "q_answered", Area: "tui_approval", Label: "Answers sent to the waiting tool call; next queued prompt shown", Anchor: "internal/tui.(*Model).resolveQuestion"},
 		{ID: "q_stop", Area: "tui_approval", Label: "Esc or Ctrl+C: question dismissed, the run (or only the subagent that asked) stops; a second Ctrl+C quits", Anchor: "internal/tui.(*Model).resolveQuestion"},
 
-		// Approvals after Frontend.Detach (background runs). No screen.
 		{ID: "b_req", Area: "tui_approval", Label: "Background run, no screen: the background policy decides. An answer given before the detach still counts; an open prompt or a held request without one is decided here", Anchor: "internal/tui.(*Frontend).decideBackground"},
 		{ID: "b_sudo", Area: "tui_approval", Label: "Password-only: is the sudo password already known? If so, allow with it under every policy", Anchor: "internal/tui.(*Frontend).decideBackground"},
 		{ID: "b_park", Area: "tui_approval", Label: "park: the call waits for the user, config writes and sudo included; queued messages are dropped", Anchor: "internal/tools.ErrParked", Covers: []string{"background-policy:park"}},
@@ -240,9 +236,6 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 	return nodes, edges
 }
 
-// fcApproval returns a screen builder that sends req as an approval request,
-// then applies any further messages. A further ApprovalRequest is sent as its
-// own request.
 func fcApproval(req guard.ApprovalRequest, more ...any) func(*tui.Model) *tui.Model {
 	return func(m *tui.Model) *tui.Model {
 		m = apply(m, tui.ApprovalReqMsg{Req: req, Reply: make(chan guard.ApprovalDecision, 1)})
@@ -258,8 +251,6 @@ func fcApproval(req guard.ApprovalRequest, more ...any) func(*tui.Model) *tui.Mo
 	}
 }
 
-// fcQuestions is a question call with a pick-one, a pick-any and a text-only
-// question.
 var fcQuestions = []tools.Question{
 	{Label: "Database", Question: "Which database should the cache use?", Options: []tools.QuestionOption{
 		{Label: "SQLite", Description: "Single file, no server to run"},
@@ -273,11 +264,9 @@ var fcQuestions = []tools.Question{
 	{Label: "Table name", Question: "What should the sessions table be called?"},
 }
 
-// fcQuestionEntry is the chat entry of a finished call with three questions.
 var fcQuestionEntry = gTool("question", `{"questions":[{"label":"Database","question":"Which database should the cache use?"},{"label":"Auth","question":"Which login methods should it support?"},{"label":"Table name","question":"What should the sessions table be called?"}]}`,
 	"Database: SQLite\nAuth: Password, OAuth\nTable name: (no answer: use your own judgement)", "success", 0)
 
-// fcQuestion shows qs as a question call of session sid, then sends more.
 func fcQuestion(sid string, qs []tools.Question, more ...tea.Msg) func(*tui.Model) *tui.Model {
 	return func(m *tui.Model) *tui.Model {
 		m = apply(m, tui.QuestionReqMsg{Req: tools.QuestionRequest{SessionID: sid, ToolUseID: "t1", Questions: qs}, Reply: make(chan tui.QuestionReply, 1)})
@@ -288,8 +277,6 @@ func fcQuestion(sid string, qs []tools.Question, more ...tea.Msg) func(*tui.Mode
 	}
 }
 
-// fcCachedSudo answers a sudo prompt with a password while caching is on,
-// then sends the password-only request req, which the cache answers.
 func fcCachedSudo(req guard.ApprovalRequest) func(*tui.Model) *tui.Model {
 	return func(m *tui.Model) *tui.Model {
 		m.SetSettings(config.Settings{CacheSudoPassword: true})
@@ -298,7 +285,6 @@ func fcCachedSudo(req guard.ApprovalRequest) func(*tui.Model) *tui.Model {
 	}
 }
 
-// fcRunes is a key message typing s.
 func fcRunes(s string) tea.KeyPressMsg { return tuitest.Text(s) }
 
 var (

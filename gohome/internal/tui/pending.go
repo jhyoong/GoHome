@@ -9,9 +9,6 @@ import (
 
 var pendingStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Italic(true)
 
-// renderPending shows the pending steer (sent to the agent, not read yet) and
-// the queue (sent as a new prompt when the run ends). Both are left out of
-// the chat until the model actually gets them.
 func renderPending(width int, steer string, queued []string) []string {
 	var lines []string
 	if steer != "" {
@@ -28,13 +25,11 @@ func renderPending(width int, steer string, queued []string) []string {
 	return lines
 }
 
-// pendingLine is prefix plus msg cut to fit width on one line.
 func pendingLine(prefix, msg string, width int) string {
 	maxW := width - VisualWidth(prefix)
 	if maxW < 10 {
 		maxW = 10
 	}
-	// One line per message: a multi-line message is joined with spaces.
 	text := strings.ReplaceAll(sanitizeText(msg), "\n", " ")
 	if VisualWidth(text) > maxW {
 		text = TruncateText(text, maxW-3) + "..."

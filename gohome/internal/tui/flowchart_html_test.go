@@ -87,9 +87,6 @@ const flowchartOut = "../../../docs/design/flowchart.html"
 
 const mermaidURL = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs"
 
-// TestFlowchart writes docs/design/flowchart.html. It only runs with -flowchart:
-//
-//	go test ./gohome/internal/tui/ -run TestFlowchart -flowchart
 func TestFlowchart(t *testing.T) {
 	if !*flowchartFlag {
 		t.Skip("run with -flowchart to write docs/design/flowchart.html")
@@ -108,7 +105,6 @@ var mermaidEscaper = strings.NewReplacer(
 	"[", "#91;", "]", "#93;", "{", "#123;", "}", "#125;", "(", "#40;", ")", "#41;", "\n", " ",
 )
 
-// mermaidLabel escapes s for use inside a quoted Mermaid label.
 func mermaidLabel(s string) string { return mermaidEscaper.Replace(s) }
 
 func fcAreaTitle(id string) string {
@@ -124,8 +120,6 @@ const mermaidClasses = `  classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
 `
 
-// overviewMermaid draws one node per area, with an edge wherever a flowchart
-// edge crosses between two areas.
 func overviewMermaid(nodes []fcNode, edges []fcEdge) string {
 	area := map[string]string{}
 	for _, n := range nodes {
@@ -149,8 +143,6 @@ func overviewMermaid(nodes []fcNode, edges []fcEdge) string {
 	return sb.String()
 }
 
-// areaMermaid draws the nodes of one area. Edges to or from other areas end
-// at a stub node that links to that area's section.
 func areaMermaid(area string, nodes []fcNode, edges []fcEdge) string {
 	byID := map[string]fcNode{}
 	for _, n := range nodes {
@@ -202,8 +194,6 @@ func areaMermaid(area string, nodes []fcNode, edges []fcEdge) string {
 	return sb.String()
 }
 
-// flowchartHTML renders the whole page: overview, one diagram per area, then
-// every screen in full color.
 func flowchartHTML(nodes []fcNode, edges []fcEdge) string {
 	var sb strings.Builder
 	sb.WriteString(`<!DOCTYPE html>

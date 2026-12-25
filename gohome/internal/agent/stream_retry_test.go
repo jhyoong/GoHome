@@ -19,7 +19,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/openai"
 )
 
-// okEvents is a complete one-text turn.
 var okEvents = []common.StreamEvent{
 	{Kind: common.EventTextDelta, TextDelta: "ok"},
 	{Kind: common.EventTurnDone, StopReason: "end_turn"},
@@ -27,9 +26,6 @@ var okEvents = []common.StreamEvent{
 
 var errOverloadedBusy = fmt.Errorf("%w: busy", common.ErrOverloaded)
 
-// TestTurn_LeavesStreamRetriesToClient checks that Turn sends one request
-// and shows the error once when a stream fails before any content: retries
-// of early failures are the client's job (common.StreamRequest).
 func TestTurn_LeavesStreamRetriesToClient(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -55,8 +51,6 @@ func TestTurn_LeavesStreamRetriesToClient(t *testing.T) {
 	}
 }
 
-// retryServer serves first on the first request and the fixture file on
-// every later one. It counts requests.
 func retryServer(t *testing.T, first, fixture string, count *int32) *httptest.Server {
 	t.Helper()
 	data, err := os.ReadFile(fixture)
@@ -76,9 +70,6 @@ func retryServer(t *testing.T, first, fixture string, count *int32) *httptest.Se
 	return srv
 }
 
-// TestCompact_EarlyStreamFailureRetried runs compaction through a real
-// client against a server whose first stream ends before any content. The
-// request is retried with a retry notice, and the summary is applied.
 func TestCompact_EarlyStreamFailureRetried(t *testing.T) {
 	policy := common.RetryPolicy{Mode: common.RetryModeFixed, MaxRetries: 1, Base: time.Millisecond}
 	var count int32
@@ -103,8 +94,6 @@ func TestCompact_EarlyStreamFailureRetried(t *testing.T) {
 	}
 }
 
-// TestTurn_EarlyStreamFailureRetriedOnBothWires runs real wire clients
-// against a server whose first stream fails before any content.
 func TestTurn_EarlyStreamFailureRetriedOnBothWires(t *testing.T) {
 	policy := common.RetryPolicy{Mode: common.RetryModeFixed, MaxRetries: 1, Base: time.Millisecond}
 	cases := []struct {

@@ -89,9 +89,6 @@ func TestPickModelFirstRun(t *testing.T) {
 	}
 }
 
-// TestRunHeadlessJSONLRemovesBlankSession checks that a JSONL run that never
-// gets a user message leaves no session file, and that a run that does keeps
-// it.
 func TestRunHeadlessJSONLRemovesBlankSession(t *testing.T) {
 	for _, c := range []struct {
 		stdin    string
@@ -140,7 +137,6 @@ func TestRunHeadlessJSONLRemovesBlankSession(t *testing.T) {
 	}
 }
 
-// TestInputLoopOnRunEnd checks that onRunEnd gets the error of each run.
 func TestInputLoopOnRunEnd(t *testing.T) {
 	dir := t.TempDir()
 	writer := sessiontest.OpenWriter(t, filepath.Join(dir, "s.jsonl"))
@@ -206,8 +202,6 @@ func TestBuildRegistry_Skill(t *testing.T) {
 	}
 }
 
-// TestHeadlessQuestionTool checks that a headless run has the question tool
-// only when the caller can answer (--approve=ask).
 func TestHeadlessQuestionTool(t *testing.T) {
 	for _, p := range []headless.Policy{headless.PolicyDeny, headless.PolicyAuto, headless.PolicyAsk, headless.PolicyYolo} {
 		dir := t.TempDir()
@@ -238,7 +232,6 @@ func TestHeadlessQuestionTool(t *testing.T) {
 	}
 }
 
-// askFrontend records the approval requests it gets and allows each once.
 type askFrontend struct{ reqs []guard.ApprovalRequest }
 
 func (f *askFrontend) RequestApproval(_ context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
@@ -246,8 +239,6 @@ func (f *askFrontend) RequestApproval(_ context.Context, req guard.ApprovalReque
 	return guard.ApprovalDecision{Outcome: guard.AllowOnce}, nil
 }
 
-// TestNewGuard_SkillDirWritesAsk checks that writes to both skill folders
-// always ask, in yolo mode too.
 func TestNewGuard_SkillDirWritesAsk(t *testing.T) {
 	cwd, userHome := t.TempDir(), t.TempDir()
 	wl, err := guard.LoadWhitelist(filepath.Join(cwd, "none1.json"), filepath.Join(cwd, "none2.json"))
@@ -304,9 +295,6 @@ func TestCompactConfig_ReattachSkills(t *testing.T) {
 	}
 }
 
-// TestNewGuard_SymlinkedSkillFolderWritesAsk checks that a skill folder
-// symlinked into .agents/skills is protected too: the write target resolves
-// to the link's target, outside .agents/skills.
 func TestNewGuard_SymlinkedSkillFolderWritesAsk(t *testing.T) {
 	cwd, userHome := t.TempDir(), t.TempDir()
 	real := filepath.Join(cwd, ".claude", "skills", "review")
@@ -328,7 +316,7 @@ func TestNewGuard_SymlinkedSkillFolderWritesAsk(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := &app{home: filepath.Join(userHome, ".gohome"), userHome: userHome, cwd: cwd, wl: wl,
-		skills: skills.Scan(skillsDir, "", []string{"review"})} // disabled skills are protected too
+		skills: skills.Scan(skillsDir, "", []string{"review"})}
 	for _, path := range []string{filepath.Join(skillsDir, "review", "SKILL.md"), filepath.Join(real, "SKILL.md")} {
 		fe := &askFrontend{}
 		g := a.newGuard(fe)
@@ -343,8 +331,6 @@ func TestNewGuard_SymlinkedSkillFolderWritesAsk(t *testing.T) {
 	}
 }
 
-// TestTUISkillWarnings checks that the built-in name warning is part of the
-// set's warnings, so /skills shows it again.
 func TestTUISkillWarnings(t *testing.T) {
 	root := t.TempDir()
 	for name, body := range map[string]string{"model": "---\ndescription: d\n---\n", "broken": "---\nname: broken\n---\n"} {

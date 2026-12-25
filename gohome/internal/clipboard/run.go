@@ -10,7 +10,6 @@ import (
 	"strings"
 )
 
-// run runs one clipboard command and returns its output and trimmed stderr.
 func run(ctx context.Context, path string, args []string) ([]byte, string, error) {
 	var buf bytes.Buffer
 	cmd := exec.CommandContext(ctx, path, args...)

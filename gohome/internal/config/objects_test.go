@@ -73,8 +73,6 @@ func TestCheckObjectsNamesLayer(t *testing.T) {
 	}
 }
 
-// A global defaultModel or autoMode.model that names a project-only model
-// loads here but fails in every other folder, so the save check refuses it.
 func TestCheckObjectsGlobalNamesProjectModel(t *testing.T) {
 	p := obj(t, `{"modelConfig":{"b":{"wire":"openai","baseUrl":"http://x/v1","model":"m","contextWindow":1000,"apiKey":"k"}}}`)
 	for _, g := range []string{
@@ -88,8 +86,6 @@ func TestCheckObjectsGlobalNamesProjectModel(t *testing.T) {
 	}
 }
 
-// A global model entry made complete only by a project override fails
-// elsewhere, so the save check refuses it.
 func TestCheckObjectsGlobalCompleteOnlyWithProject(t *testing.T) {
 	g := obj(t, `{"defaultModel":"a","modelConfig":{"a":{"wire":"openai","baseUrl":"http://x/v1","model":"m","apiKey":"k"}}}`)
 	p := obj(t, `{"modelConfig":{"a":{"contextWindow":1000}}}`)

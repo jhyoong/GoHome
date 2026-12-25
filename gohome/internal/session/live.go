@@ -10,17 +10,8 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
-// This file reads sessions that another process still writes, for display.
-
-// LoadLive is Load for a session that another process still runs. The calls of
-// the turn at work keep no result, because they can still get one. Older calls
-// without a result are repaired as in Load. LoadLive and
-// LoadChildrenLive log nothing: the caller loads the files again and again.
 func LoadLive(path string) (*Session, error) { return load(path, true) }
 
-// LoadChildrenLive is LoadChildren for a parent from LoadLive. Only the
-// subagent of an open call of parent can still work. The others are repaired
-// as in Load.
 func LoadChildrenLive(home, cwd string, parent *Session) ([]*Session, error) {
 	open := openCalls(parent.History)
 	silent := slog.New(slog.DiscardHandler)
@@ -36,8 +27,6 @@ func LoadChildrenLive(home, cwd string, parent *Session) ([]*Session, error) {
 	})
 }
 
-// openTurn returns the index of the last assistant message of msgs when only
-// tool results come after it, and else len(msgs).
 func openTurn(msgs []common.Message) int {
 	for i := len(msgs) - 1; i >= 0 && msgs[i].Role != common.RoleUser; i-- {
 		if msgs[i].Role == common.RoleAssistant {
@@ -47,8 +36,6 @@ func openTurn(msgs []common.Message) int {
 	return len(msgs)
 }
 
-// openCalls returns the IDs of the calls in the open turn of msgs that have no
-// result.
 func openCalls(msgs []common.Message) map[string]bool {
 	open := make(map[string]bool)
 	for _, msg := range msgs[openTurn(msgs):] {
@@ -64,16 +51,12 @@ func openCalls(msgs []common.Message) map[string]bool {
 	return open
 }
 
-// FilesStamp changes when a session file or the file of one of its subagents
-// is written, added or removed. Compare two with ==.
 type FilesStamp struct {
-	Newest time.Time // the newest modification time
-	size   int64     // of all files
+	Newest time.Time
+	size   int64
 	files  int
 }
 
-// StampFiles returns the stamp of the session file at path and its subagent
-// files. It opens none of them.
 func StampFiles(path string) (FilesStamp, error) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -91,7 +74,7 @@ func StampFiles(path string) (FilesStamp, error) {
 		}
 		info, err := entry.Info()
 		if errors.Is(err, os.ErrNotExist) {
-			continue // removed since ReadDir
+			continue
 		}
 		if err != nil {
 			return FilesStamp{}, err

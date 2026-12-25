@@ -45,7 +45,7 @@ func TestMarkRead(t *testing.T) {
 	cases := []struct {
 		name   string
 		marked string
-		read   map[string]bool // path -> HasRead after marking
+		read   map[string]bool
 	}{
 		{"absolute", "/tmp/x/foo.go", map[string]bool{"/tmp/x/foo.go": true, "/tmp/x/bar.go": false}},
 		{"relative path is normalized", "foo.go",
@@ -113,8 +113,6 @@ func TestNextSubagentID(t *testing.T) {
 	}
 }
 
-// symlinkDir creates <tmp>/real and <tmp>/link -> real and returns both.
-// It skips the test if symlinks are not supported.
 func symlinkDir(t *testing.T) (real, link string) {
 	t.Helper()
 	tmp := t.TempDir()
@@ -140,7 +138,6 @@ func TestMarkReadFollowsSymlinks(t *testing.T) {
 	}{
 		{"mark link, read real", filepath.Join(link, "a.txt"), filepath.Join(real, "a.txt")},
 		{"mark real, read link", filepath.Join(real, "a.txt"), filepath.Join(link, "a.txt")},
-		// The file does not exist, so only the parent folder can be resolved.
 		{"missing file under link", filepath.Join(link, "missing.txt"), filepath.Join(real, "missing.txt")},
 	}
 	for _, c := range cases {
@@ -169,7 +166,6 @@ func TestStartEventCoversSessionFields(t *testing.T) {
 	}
 }
 
-// Create gives a new session its file path and the image folder next to it.
 func TestCreate(t *testing.T) {
 	home := t.TempDir()
 	s, path := Create(home, "id1", "/tmp/work", "gpt-4o", "local")
@@ -199,7 +195,6 @@ func TestChangedSinceRead(t *testing.T) {
 		t.Error("unchanged file reported as changed")
 	}
 
-	// Same size, different modification time.
 	later := time.Now().Add(time.Hour)
 	if err := os.Chtimes(path, later, later); err != nil {
 		t.Fatal(err)
@@ -212,7 +207,6 @@ func TestChangedSinceRead(t *testing.T) {
 		t.Error("MarkRead did not store the new modification time")
 	}
 
-	// Different size, same modification time.
 	if err := os.WriteFile(path, []byte("three"), 0o644); err != nil {
 		t.Fatal(err)
 	}

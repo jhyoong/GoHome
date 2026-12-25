@@ -29,11 +29,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// ptyWait is the limit of every wait in the pty tests.
 const ptyWait = 30 * time.Second
 
-// ptyMaster is the master side of a pseudo-terminal. A goroutine collects what
-// the program writes.
 type ptyMaster struct {
 	fd      int
 	slave   *os.File
@@ -43,15 +40,12 @@ type ptyMaster struct {
 
 	mu   sync.Mutex
 	out  bytes.Buffer
-	idle int  // reads that found nothing
-	eof  bool // no process has the slave side open
+	idle int
+	eof  bool
 }
 
-// openPTY opens a pseudo-terminal of 100x40. The test keeps the slave side
-// open, as a shell would. Both sides are closed when the test ends.
 func openPTY(t *testing.T) *ptyMaster {
 	t.Helper()
-	// Non-blocking, so the reader never holds the fd open while it is closed.
 	fd, err := unix.Open("/dev/ptmx", unix.O_RDWR|unix.O_NOCTTY|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
 	if err != nil {
 		t.Fatalf("open /dev/ptmx: %v", err)
@@ -102,7 +96,6 @@ func (m *ptyMaster) read() {
 	}
 }
 
-// close closes the master side: the terminal is gone.
 func (m *ptyMaster) close() {
 	m.once.Do(func() {
 		close(m.stop)
@@ -111,15 +104,13 @@ func (m *ptyMaster) close() {
 	})
 }
 
-// drain waits until everything written so far is in out, or the master side is
-// closed.
 func (m *ptyMaster) drain() {
 	idle := func() int {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		return m.idle
 	}
-	for first := idle(); idle() < first+2; { // the first one may have started before the call
+	for first := idle(); idle() < first+2; {
 		select {
 		case <-m.stopped:
 			return
@@ -128,7 +119,6 @@ func (m *ptyMaster) drain() {
 	}
 }
 
-// text returns what the program wrote, without escape sequences.
 func (m *ptyMaster) text() string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -154,11 +144,9 @@ func (m *ptyMaster) write(t *testing.T, s string) {
 	}
 }
 
-// fakeModel is an OpenAI-compatible model server on 127.0.0.1. Each chat
-// request waits until the test sends its answer.
 type fakeModel struct {
 	url     string
-	answers chan string // the data lines of one reply
+	answers chan string
 
 	mu   sync.Mutex
 	reqs []string
@@ -170,7 +158,7 @@ func startFakeModel(t *testing.T) *fakeModel {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		if !strings.HasSuffix(r.URL.Path, "/chat/completions") {
-			http.NotFound(w, r) // the vision check
+			http.NotFound(w, r)
 			return
 		}
 		f.mu.Lock()
@@ -207,7 +195,6 @@ func (f *fakeModel) answer(t *testing.T, a string) {
 	}
 }
 
-// modelError is an answer that makes the request fail.
 const modelError = "error"
 
 func sseText(text string) string {
@@ -215,13 +202,11 @@ func sseText(text string) string {
 		"data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n", text)
 }
 
-// sseShell is a reply with one shell call of the given ID.
 func sseShell(id, command string) string {
 	args, _ := json.Marshal(map[string]string{"command": command})
 	return sseCall(id, "shell", string(args))
 }
 
-// sseCall is a reply with one call of a tool. args is the JSON input.
 func sseCall(id, tool, args string) string {
 	call, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"index": 0, "delta": map[string]any{
 		"tool_calls": []any{map[string]any{"index": 0, "id": id, "type": "function",
@@ -230,8 +215,6 @@ func sseCall(id, tool, args string) string {
 	return "data: " + string(call) + "\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n"
 }
 
-// ptyWorld is a home folder with settings for a fake model, and a project
-// folder, for one or more gohome processes.
 type ptyWorld struct {
 	userHome, home, cwd string
 	model               *fakeModel
@@ -241,7 +224,7 @@ func newPTYWorld(t *testing.T) *ptyWorld {
 	t.Helper()
 	w := &ptyWorld{userHome: t.TempDir(), model: startFakeModel(t)}
 	w.home = filepath.Join(w.userHome, ".gohome")
-	cwd, err := filepath.EvalSymlinks(t.TempDir()) // as os.Getwd reports it
+	cwd, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,13 +234,10 @@ func newPTYWorld(t *testing.T) *ptyWorld {
 	return w
 }
 
-// marker is a file that the shell call of the tests creates.
 func (w *ptyWorld) marker() string { return filepath.Join(w.cwd, "marker") }
 
-// shellCall is a reply with a call that is on no whitelist.
 func (w *ptyWorld) shellCall() string { return sseShell("t1", "touch marker && echo tool-output-42") }
 
-// session returns the listing of the only session.
 func (w *ptyWorld) session(t *testing.T) session.Listing {
 	t.Helper()
 	l, err := session.List(w.home, w.cwd)
@@ -267,7 +247,6 @@ func (w *ptyWorld) session(t *testing.T) session.Listing {
 	return l[0]
 }
 
-// printLog adds the log file of gohome to the test output.
 func (w *ptyWorld) printLog(t *testing.T) {
 	t.Helper()
 	if logs, _ := filepath.Glob(filepath.Join(w.home, "logs", "*.log")); len(logs) > 0 {
@@ -281,7 +260,6 @@ type sessionLine struct {
 	Reason    string `json:"reason"`
 }
 
-// saveLongSession writes the session "old1", long enough for /compact.
 func (w *ptyWorld) saveLongSession(t *testing.T) {
 	t.Helper()
 	start := session.SessionStart{ID: "old1", CWD: w.cwd, StartedAt: time.Now().UTC().Add(-time.Hour)}
@@ -295,7 +273,6 @@ func (w *ptyWorld) saveLongSession(t *testing.T) {
 	writeSession(t, w.home, w.cwd, start, text, events...)
 }
 
-// lines returns the complete lines of the session file.
 func (w *ptyWorld) lines(t *testing.T) []sessionLine {
 	t.Helper()
 	text := readText(t, w.session(t).Path)
@@ -309,9 +286,6 @@ func (w *ptyWorld) lines(t *testing.T) []sessionLine {
 	return out
 }
 
-// requireParked checks that the session file ends with a park at call t1 and
-// session_end, that t1 has no result and did not run, and that the lock is
-// free.
 func (w *ptyWorld) requireParked(t *testing.T) {
 	t.Helper()
 	lines := w.lines(t)
@@ -335,7 +309,6 @@ func (w *ptyWorld) requireParked(t *testing.T) {
 	}
 }
 
-// requireEnd checks the reason of the last line, session_end.
 func (w *ptyWorld) requireEnd(t *testing.T, reason string) {
 	t.Helper()
 	lines := w.lines(t)
@@ -345,22 +318,18 @@ func (w *ptyWorld) requireEnd(t *testing.T, reason string) {
 	sessiontest.CheckLive(t, w.session(t).Path, false)
 }
 
-// mainProc is a gohome process: the real main in the folders of w.
 type mainProc struct {
 	w    *ptyWorld
 	cmd  *exec.Cmd
-	done chan struct{} // closed when the process has ended
-	err  error         // from Wait, valid after done
+	done chan struct{}
+	err  error
 }
 
-// ptyProc is a gohome process in its own session, with a pseudo-terminal as
-// its controlling terminal.
 type ptyProc struct {
 	mainProc
 	tty *ptyMaster
 }
 
-// command is the real main with args, in the folders of w.
 func (w *ptyWorld) command(args ...string) *exec.Cmd {
 	list, _ := json.Marshal(args)
 	cmd := exec.Command(os.Args[0], "-test.run=^TestPTY$")
@@ -368,13 +337,11 @@ func (w *ptyWorld) command(args ...string) *exec.Cmd {
 	cmd.Env = []string{
 		"GOHOME_TEST_RUN_MAIN=1", "GOHOME_TEST_ARGS=" + string(list), "GOHOME_DEBUG=1",
 		"HOME=" + w.userHome, "PATH=" + os.Getenv("PATH"), "TERM=xterm-256color",
-		"SSH_TTY=/dev/pts/0", // no terminal queries, which nobody would answer here
+		"SSH_TTY=/dev/pts/0",
 	}
 	return cmd
 }
 
-// start runs the real main with args. The process is killed when the test
-// ends. It returns when the TUI is on the screen.
 func (w *ptyWorld) start(t *testing.T, args ...string) *ptyProc {
 	t.Helper()
 	tty := openPTY(t)
@@ -390,7 +357,7 @@ func (w *ptyWorld) start(t *testing.T, args ...string) *ptyProc {
 		close(p.done)
 	}()
 	t.Cleanup(func() {
-		_ = cmd.Process.Kill() // does nothing when it has ended
+		_ = cmd.Process.Kill()
 		<-p.done
 		if t.Failed() {
 			t.Logf("terminal of %v:\n%s", args, tty.text())
@@ -401,7 +368,6 @@ func (w *ptyWorld) start(t *testing.T, args ...string) *ptyProc {
 	return p
 }
 
-// waitUntil waits for cond while the process runs.
 func (p *mainProc) waitUntil(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(ptyWait)
@@ -421,8 +387,6 @@ func (p *mainProc) waitUntil(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// waitText waits until text was written to the terminal. Spaces do not count:
-// the TUI can move the cursor over a space instead of writing it.
 func (p *ptyProc) waitText(t *testing.T, text string) {
 	t.Helper()
 	noSpace := func(s string) string { return strings.Join(strings.Fields(s), "") }
@@ -435,7 +399,6 @@ func (p *mainProc) waitRequests(t *testing.T, n int) {
 	p.waitUntil(t, fmt.Sprintf("model request %d", n), func() bool { return len(p.w.model.requests()) >= n })
 }
 
-// waitExit waits until the process has ended by itself, with exit code 0.
 func (p *ptyProc) waitExit(t *testing.T) {
 	t.Helper()
 	select {
@@ -449,14 +412,11 @@ func (p *ptyProc) waitExit(t *testing.T) {
 	}
 }
 
-// send types a message and Enter. The caller waits for what it leads to: the
-// typed text itself is drawn in pieces.
 func (p *ptyProc) send(t *testing.T, text string) {
 	t.Helper()
 	p.tty.write(t, text+"\r")
 }
 
-// waitBackground waits until the session lock says background with policy.
 func (p *mainProc) waitBackground(t *testing.T, policy string) {
 	t.Helper()
 	path := p.w.session(t).Path
@@ -471,7 +431,6 @@ func (p *mainProc) waitBackground(t *testing.T, policy string) {
 	}
 }
 
-// detach presses Ctrl+Z and picks Park.
 func (p *ptyProc) detach(t *testing.T) {
 	t.Helper()
 	p.tty.write(t, "\x1a")
@@ -480,8 +439,6 @@ func (p *ptyProc) detach(t *testing.T) {
 	p.waitBackground(t, "park")
 }
 
-// startRun sends a first message and waits until the model has the request,
-// which it does not answer yet.
 func (w *ptyWorld) startRun(t *testing.T) *ptyProc {
 	t.Helper()
 	p := w.start(t)
@@ -490,8 +447,6 @@ func (w *ptyWorld) startRun(t *testing.T) *ptyProc {
 	return p
 }
 
-// startHeldCall starts a run and opens the detach menu. Then the model asks for
-// call t1, which needs approval and waits until the menu closes.
 func (w *ptyWorld) startHeldCall(t *testing.T) *ptyProc {
 	t.Helper()
 	p := w.startRun(t)
@@ -502,9 +457,6 @@ func (w *ptyWorld) startHeldCall(t *testing.T) *ptyProc {
 	return p
 }
 
-// requireEarlyKeysDropped waits for the prompt of the parked call t1, which is
-// shown again, and types keys that come too late for the screen before it. The
-// prompt drops them in its first second. It returns when that is over.
 func (p *ptyProc) requireEarlyKeysDropped(t *testing.T) {
 	t.Helper()
 	w := p.w
@@ -523,8 +475,6 @@ func (p *ptyProc) requireEarlyKeysDropped(t *testing.T) {
 	time.Sleep(700 * time.Millisecond)
 }
 
-// approveAndFinish allows the parked call t1 at its open prompt, answers the
-// next model request and quits. It checks that the run goes on from the call.
 func (p *ptyProc) approveAndFinish(t *testing.T) {
 	t.Helper()
 	w := p.w
@@ -545,7 +495,6 @@ func (p *ptyProc) approveAndFinish(t *testing.T) {
 	w.requireEnd(t, "user_quit")
 }
 
-// quit waits until reply is saved, so that the run is over, and quits.
 func (p *ptyProc) quit(t *testing.T, reply string) {
 	t.Helper()
 	p.waitUntil(t, "the saved reply", func() bool { return strings.Contains(readText(t, p.w.session(t).Path), reply) })
@@ -554,8 +503,6 @@ func (p *ptyProc) quit(t *testing.T, reply string) {
 	p.waitExit(t)
 }
 
-// watch detaches a new run with Park and opens its session with --resume in
-// a second terminal, which shows the viewer.
 func (w *ptyWorld) watch(t *testing.T) (run, viewer *ptyProc) {
 	t.Helper()
 	run = w.startRun(t)
@@ -565,13 +512,11 @@ func (w *ptyWorld) watch(t *testing.T) (run, viewer *ptyProc) {
 	return run, viewer
 }
 
-// waitTakeOver waits until the TUI that follows the viewer is on the screen.
 func (p *ptyProc) waitTakeOver(t *testing.T) {
 	t.Helper()
 	p.waitUntil(t, "the take-over", func() bool { return strings.Count(p.tty.raw(), "\x1b[?1049h") >= 2 })
 }
 
-// sendAndFinish sends a message after a take-over and quits after the reply.
 func (p *ptyProc) sendAndFinish(t *testing.T) {
 	t.Helper()
 	p.waitTakeOver(t)
@@ -585,15 +530,12 @@ func (p *ptyProc) sendAndFinish(t *testing.T) {
 	p.w.requireEnd(t, "user_quit")
 }
 
-// files returns the text of the session file and the lock file.
 func (w *ptyWorld) files(t *testing.T) string {
 	t.Helper()
 	path := w.session(t).Path
 	return readText(t, path) + readText(t, session.LockPath(path))
 }
 
-// dropTestFlags leaves only the flags of gohome, as in the real program. The
-// ones of the test binary count as set, and --control refuses unknown flags.
 func dropTestFlags() {
 	flags := flag.NewFlagSet("gohome", flag.ExitOnError)
 	flag.VisitAll(func(f *flag.Flag) {
@@ -604,7 +546,6 @@ func dropTestFlags() {
 	flag.CommandLine = flags
 }
 
-// TestPTY runs the real main in a pseudo-terminal, against a fake model.
 func TestPTY(t *testing.T) {
 	if os.Getenv("GOHOME_TEST_RUN_MAIN") == "1" {
 		var args []string
@@ -618,8 +559,6 @@ func TestPTY(t *testing.T) {
 		return
 	}
 
-	// The terminal goes away while the model works. The call that needs
-	// approval parks, and a new process takes it up.
 	t.Run("hangup parks, then resume", func(t *testing.T) {
 		t.Parallel()
 		w := newPTYWorld(t)
@@ -638,7 +577,6 @@ func TestPTY(t *testing.T) {
 		p.approveAndFinish(t)
 	})
 
-	// Ctrl+C at the parked call that is shown again leaves it parked.
 	t.Run("Ctrl+C at a parked call parks it again", func(t *testing.T) {
 		t.Parallel()
 		w := newPTYWorld(t)
@@ -663,7 +601,6 @@ func TestPTY(t *testing.T) {
 		p.approveAndFinish(t)
 	})
 
-	// An open approval prompt parks. It is not denied.
 	t.Run("hangup at an open prompt parks", func(t *testing.T) {
 		t.Parallel()
 		w := newPTYWorld(t)
@@ -675,8 +612,6 @@ func TestPTY(t *testing.T) {
 		w.requireParked(t)
 	})
 
-	// So does an open question. It is asked again on resume, where an early key
-	// does not answer it.
 	t.Run("hangup at an open question parks, then resume", func(t *testing.T) {
 		t.Parallel()
 		w := newPTYWorld(t)
@@ -704,7 +639,6 @@ func TestPTY(t *testing.T) {
 		w.requireEnd(t, "user_quit")
 	})
 
-	// SIGHUP alone, while the terminal still works.
 	t.Run("SIGHUP with the terminal open", func(t *testing.T) {
 		t.Parallel()
 		w := newPTYWorld(t)
@@ -721,9 +655,6 @@ func TestPTY(t *testing.T) {
 		}
 	})
 
-	// Messages sent before the detach are delivered. The first one typed during
-	// a run waits as a steer: a run that ends without reading it must not lose
-	// it. The later ones are queued and go out as one.
 	hangup := func(t *testing.T, p *ptyProc) {
 		p.tty.close()
 		p.waitBackground(t, "park")
@@ -732,7 +663,7 @@ func TestPTY(t *testing.T) {
 	for _, c := range []struct {
 		name    string
 		compact bool
-		answer  string // of the request that is active at the detach
+		answer  string
 		away    func(*testing.T, *ptyProc)
 	}{
 		{"hangup", false, sseText("one"), hangup},
@@ -778,7 +709,6 @@ func TestPTY(t *testing.T) {
 		})
 	}
 
-	// With nothing running the process shuts down, and the blank session goes.
 	t.Run("hangup while idle", func(t *testing.T) {
 		t.Parallel()
 		w := newPTYWorld(t)
@@ -789,7 +719,6 @@ func TestPTY(t *testing.T) {
 			t.Errorf("sessions left = %v (err %v), want none", l, err)
 		}
 
-		// A session with messages ends as after a normal quit.
 		savedSession(t, w.home, w.cwd)
 		p = w.start(t, "--session", "old1")
 		p.tty.close()
@@ -808,7 +737,6 @@ func TestPTY(t *testing.T) {
 		}
 		msg := detachMessage(p.cmd.Process.Pid, tui.BackgroundPark, w.session(t).ID, logs[0]) + "\n"
 		p.waitText(t, msg)
-		// The process let go of the terminal while it is still running.
 		_ = p.tty.slave.Close()
 		p.waitUntil(t, "the terminal to be free", p.tty.atEOF)
 		w.model.answer(t, w.shellCall())
@@ -819,8 +747,6 @@ func TestPTY(t *testing.T) {
 		}
 	})
 
-	// The call that needs approval arrives while the menu is open. The key for
-	// the menu must reach the menu, not the prompt, where 1 allows the call.
 	t.Run("detach with a call that waits parks", func(t *testing.T) {
 		t.Parallel()
 		w := newPTYWorld(t)
@@ -847,10 +773,8 @@ func TestPTY(t *testing.T) {
 		w := newPTYWorld(t)
 		p := w.startHeldCall(t)
 		p.tty.write(t, "\x03")
-		// No tool ran, so the cancel takes the whole run back (ADR-029). Wait
-		// only for the part of the status line that changes: the rest is not redrawn.
 		p.waitText(t, "Your message is back in the editor")
-		time.Sleep(600 * time.Millisecond) // not a double press with the first Ctrl+C
+		time.Sleep(600 * time.Millisecond)
 		p.tty.write(t, "\x03\x03")
 		p.waitExit(t)
 		if _, err := os.Stat(w.marker()); !errors.Is(err, os.ErrNotExist) {
@@ -858,7 +782,6 @@ func TestPTY(t *testing.T) {
 		}
 	})
 
-	// Back in the session, the held prompt is shown and still works.
 	t.Run("back from the menu with a call that waits", func(t *testing.T) {
 		t.Parallel()
 		w := newPTYWorld(t)
@@ -873,12 +796,10 @@ func TestPTY(t *testing.T) {
 		p.approveAndFinish(t)
 	})
 
-	// A stop signal ends a background run. SIGINT is what the viewer sends.
-	// With the TUI open the signals end the session.
 	for _, c := range []struct {
 		name string
 		sig  syscall.Signal
-		away func(*testing.T, *ptyProc) // nil: the TUI stays open
+		away func(*testing.T, *ptyProc)
 		end  string
 	}{
 		{"SIGINT after a detach", syscall.SIGINT, detach, "background_done"},
@@ -915,10 +836,9 @@ func TestPTY(t *testing.T) {
 		run.waitExit(t)
 		viewer.waitTakeOver(t)
 		viewer.requireEarlyKeysDropped(t)
-		viewer.approveAndFinish(t) // the prompt is still open
+		viewer.approveAndFinish(t)
 	})
 
-	// A run whose --control caller has gone is watched like any other.
 	watchControl := func(t *testing.T, w *ptyWorld) (run *controlProc, viewer *ptyProc) {
 		t.Helper()
 		run = w.control(t)
@@ -966,7 +886,6 @@ func TestPTY(t *testing.T) {
 		viewer.sendAndFinish(t)
 	})
 
-	// The viewer writes no file, and the run does not notice it.
 	t.Run("viewer: quit", func(t *testing.T) {
 		t.Parallel()
 		w := newPTYWorld(t)
@@ -1011,8 +930,6 @@ func TestPTY(t *testing.T) {
 		})
 	}
 
-	// The flags and the settings are those of the watching process. They count
-	// only after the take-over, and so does a setup that is still to do.
 	for _, c := range []struct{ name, settings, flag, want string }{
 		{"yolo flag", "", "--yolo", "[YOLO]"},
 		{"auto flag", "", "--auto", "[AUTO]"},
@@ -1043,13 +960,12 @@ func TestPTY(t *testing.T) {
 		})
 	}
 
-	// Without a terminal the viewer cannot start. That is an error, not a quit.
 	t.Run("viewer: no terminal", func(t *testing.T) {
 		t.Parallel()
 		w := newPTYWorld(t)
 		holdLock(t, savedSession(t, w.home, w.cwd), session.LockBackground)
 		cmd := w.command("--resume")
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // no /dev/tty either
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		timer := time.AfterFunc(ptyWait, func() { _ = cmd.Process.Kill() })
@@ -1063,8 +979,6 @@ func TestPTY(t *testing.T) {
 		}
 	})
 
-	// The open question holds back the take-over, so the lost state can be
-	// seen when it closes.
 	t.Run("viewer: the run is killed", func(t *testing.T) {
 		t.Parallel()
 		w := newPTYWorld(t)
@@ -1075,7 +989,7 @@ func TestPTY(t *testing.T) {
 			t.Fatal(err)
 		}
 		<-run.done
-		viewer.waitText(t, "has parked or ended.") // the part of the line that changes
+		viewer.waitText(t, "has parked or ended.")
 		viewer.tty.write(t, "\x1b")
 		viewer.waitText(t, "ended without a clean stop")
 		viewer.sendAndFinish(t)

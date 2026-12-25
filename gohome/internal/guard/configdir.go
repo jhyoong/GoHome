@@ -10,11 +10,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-// SetConfigDirs sets the directories that writes may not touch without a
-// prompt: the gohome config directories and the skill folders. Each dir is
-// stored absolute and resolved the same way as a write target (resolvePath),
-// so a dir that does not exist yet still matches when its parent path holds a
-// symlink.
 func (g *Guard) SetConfigDirs(dirs ...string) {
 	g.configDirs = nil
 	for _, d := range dirs {
@@ -29,9 +24,6 @@ func (g *Guard) SetConfigDirs(dirs ...string) {
 	}
 }
 
-// isConfigWrite reports whether a write or edit call targets a path inside
-// one of dirs. dirs must already be absolute and symlink-resolved. A relative
-// path resolves against the session's shell folder, as the file tools do.
 func isConfigWrite(ctx context.Context, dirs []string, tool string, input json.RawMessage) bool {
 	if len(dirs) == 0 || (tool != "write" && tool != "edit") {
 		return false
@@ -65,10 +57,6 @@ func splitPath(p string) []string {
 	return strings.FieldsFunc(p, func(r rune) bool { return r == '/' || r == os.PathSeparator })
 }
 
-// resolvePath resolves p the way the OS would: one component at a time from
-// the left, following symlinks (including dangling ones) before applying "..".
-// Components after the first one that does not exist are kept literally.
-// If too many links are followed, p is returned unchanged.
 func resolvePath(p string) string {
 	sep := string(os.PathSeparator)
 	vol := filepath.VolumeName(p)
@@ -119,10 +107,6 @@ func resolvePath(p string) string {
 	return canonicalPrefix(vol, cur)
 }
 
-// canonicalPrefix joins vol and parts into a path, then rewrites its longest
-// existing prefix with filepath.EvalSymlinks. Symlinks are already followed by
-// resolvePath; this step makes the path match SetConfigDirs, which also uses
-// EvalSymlinks. On Windows it expands 8.3 short names (C:\Users\RUNNER~1).
 func canonicalPrefix(vol string, parts []string) string {
 	sep := string(os.PathSeparator)
 	for i := len(parts); i >= 0; i-- {
