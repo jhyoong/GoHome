@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -283,17 +284,20 @@ func lastTextIn(history []common.Message) string {
 		if msg.Role != common.RoleAssistant {
 			continue
 		}
-		return textOf(msg.Content)
+		return replyText(msg.Content)
 	}
 	return ""
 }
 
-func textOf(blocks []common.Block) string {
+func replyText(blocks []common.Block) string {
 	var text string
 	for _, b := range blocks {
 		if b.Kind == common.BlockText {
 			text += b.Text
 		}
+	}
+	if strings.TrimSpace(text) == "" {
+		return ""
 	}
 	return text
 }

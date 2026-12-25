@@ -3,6 +3,8 @@ package agent
 import (
 	"context"
 	"errors"
+	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -31,6 +33,7 @@ func TestRun_EmptyReplyIsRecorded(t *testing.T) {
 			client := &llmtest.Client{Turns: [][]common.StreamEvent{emptyTurn(tc.stopReason), finalTurn("answer")}}
 			fe := &fakeRecorder{}
 			a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+			a.State.Writer().Emit(sess.StartEvent())
 
 			a.AddUserMessage(sess, UserInput{Text: "one"})
 			if err := a.Run(context.Background(), sess); err != nil {
@@ -52,8 +55,13 @@ func TestRun_EmptyReplyIsRecorded(t *testing.T) {
 				t.Errorf("second request = %q, want %q", sent, want)
 			}
 
-			if raw := sessionFile(t, a, sess); !strings.Contains(raw, "[Empty reply]") {
-				t.Errorf("session file has no empty reply:\n%s", raw)
+			sessionFile(t, a, sess)
+			loaded, err := session.Load(filepath.Join(sess.CWD(), "session.jsonl"))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if !reflect.DeepEqual(loaded.History, sess.History) {
+				t.Errorf("loaded history = %+v, want %+v", loaded.History, sess.History)
 			}
 		})
 	}
@@ -78,20 +86,93 @@ func TestRun_EmptyReplyThenSteer(t *testing.T) {
 	}
 }
 
-func TestSpawn_EmptyLastReplyIsNotAnOlderText(t *testing.T) {
-	client := &llmtest.Client{Turns: [][]common.StreamEvent{shellCallTurn("Let me look first."), emptyTurn("end_turn")}}
-	fe := &fakeRecorder{}
-	a := spawnAgentWith(t, client, fe, compileYoloGuard(t))
+type textlessReply struct {
+	name   string
+	events []common.StreamEvent
+	stored []common.Block
+}
 
-	text, isError, err := a.Spawn(context.Background(), "task", "", "")
-	if err != nil || isError {
-		t.Fatalf("Spawn: err=%v isError=%v", err, isError)
+func textlessReplies() []textlessReply {
+	blank := common.StreamEvent{Kind: common.EventTextDelta, TextDelta: "\n\n"}
+	think := common.StreamEvent{Kind: common.EventThinkingDelta, ThinkingDelta: "hmm"}
+	signed := common.StreamEvent{Kind: common.EventThinkingDone, Signature: "sig"}
+	end := emptyTurn("end_turn")[0]
+	blankBlock := common.Block{Kind: common.BlockText, Text: "\n\n"}
+	thinkBlock := common.Block{Kind: common.BlockThinking, Text: "hmm", Signature: "sig"}
+	return []textlessReply{
+		{"no blocks", []common.StreamEvent{end}, []common.Block{{Kind: common.BlockText, Text: "[Empty reply]"}}},
+		{"white space", []common.StreamEvent{blank, end}, []common.Block{blankBlock}},
+		{"thinking then white space", []common.StreamEvent{think, signed, blank, end}, []common.Block{thinkBlock, blankBlock}},
+		{"only thinking", []common.StreamEvent{think, signed, end}, []common.Block{thinkBlock}},
+		{"only a signature", []common.StreamEvent{signed, end}, []common.Block{{Kind: common.BlockThinking, Signature: "sig"}}},
 	}
-	if !strings.HasPrefix(text, "(no text reply)\n\n[subagent parent-sub-1.") {
-		t.Errorf("text = %q, want (no text reply)", text)
+}
+
+func TestRun_TextlessReplyShowsNotice(t *testing.T) {
+	for _, tc := range textlessReplies() {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{tc.events}}
+			fe := &fakeRecorder{}
+			a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+			a.AddUserMessage(sess, UserInput{Text: "one"})
+
+			if err := a.Run(context.Background(), sess); err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			if got := fe.notices(); !slices.Equal(got, []string{emptyReplyNotice}) {
+				t.Errorf("notices = %q, want only %q", got, emptyReplyNotice)
+			}
+			if got := sess.History[len(sess.History)-1].Content; !reflect.DeepEqual(got, tc.stored) {
+				t.Errorf("stored blocks = %+v, want %+v", got, tc.stored)
+			}
+		})
 	}
-	if ev, _ := fe.first(EventNotice); ev.SessionID != "parent-sub-1" || ev.Notice != emptyReplyNotice {
-		t.Errorf("notice = %+v, want the empty reply notice of the subagent", ev)
+}
+
+func TestSpawn_TextlessLastReplyIsNotAnOlderText(t *testing.T) {
+	for _, tc := range textlessReplies() {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{shellCallTurn("Let me look first."), tc.events}}
+			fe := &fakeRecorder{}
+			a := spawnAgentWith(t, client, fe, compileYoloGuard(t))
+
+			text, isError, err := a.Spawn(context.Background(), "task", "", "")
+			if err != nil || isError {
+				t.Fatalf("Spawn: err=%v isError=%v", err, isError)
+			}
+			if !strings.HasPrefix(text, "(no text reply)\n\n[subagent parent-sub-1.") {
+				t.Errorf("text = %q, want (no text reply)", text)
+			}
+			if ev, _ := fe.first(EventNotice); ev.SessionID != "parent-sub-1" || ev.Notice != emptyReplyNotice {
+				t.Errorf("notice = %+v, want the empty reply notice of the subagent", ev)
+			}
+		})
+	}
+}
+
+func TestRun_ToolCallWithoutTextShowsNoNotice(t *testing.T) {
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{toolTurn("", "fake:t1"), toolTurn("\n\n", "fake:t2"), finalTurn("ok")}}
+	fe := &fakeRecorder{}
+	reg := tools.NewRegistry()
+	reg.Register(&fakeTool{name: "fake", content: "ran"})
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), reg)
+
+	if err := a.Run(context.Background(), sess); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := fe.notices(); len(got) != 0 {
+		t.Errorf("notices = %q, want none", got)
+	}
+}
+
+func TestResumeParked_BlankReplyOfChildIsNone(t *testing.T) {
+	r := newParkRig(t)
+	r.park(&approver{park: []string{"c1"}}, toolTurn("", "subagent:s1"), toolTurn("\n\n", "fake:c1"))
+
+	p := r.start(&approver{deny: []string{"c1"}}, textTurns("parent answer")...)
+	p.resume(t)
+	if got := toolResultText(p.sess.History, "s1"); !strings.Contains(got, "Last reply from the subagent:\n(none)\n") {
+		t.Errorf("s1 result = %q, want last reply (none)", got)
 	}
 }
 

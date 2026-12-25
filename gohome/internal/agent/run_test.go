@@ -988,6 +988,12 @@ func TestRun_ToolResultRecordsShellDir(t *testing.T) {
 	}
 }
 
+type stopTool struct{ fakeTool }
+
+func (*stopTool) Execute(context.Context, json.RawMessage) (tools.Result, error) {
+	return errorResult("dismissed"), tools.ErrStopRun
+}
+
 func TestRun_DenyStopLeavesSteer(t *testing.T) {
 	const steer = "steer text"
 	cases := []struct {
@@ -1000,6 +1006,7 @@ func TestRun_DenyStopLeavesSteer(t *testing.T) {
 		{"first of two calls, steer before the prompt", []string{"fake:t1", "fake:t2"}, true},
 		{"first of two calls, steer during the prompt", []string{"fake:t1", "fake:t2"}, false},
 		{"second of three calls, steer during the prompt", []string{"fake:t0", "fake:t1", "fake:t2"}, false},
+		{"dismissed question, then a call", []string{"stop:q1", "fake:t2"}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1017,6 +1024,7 @@ func TestRun_DenyStopLeavesSteer(t *testing.T) {
 			}}
 			reg := tools.NewRegistry()
 			reg.Register(&fakeTool{name: "fake", content: "ran"})
+			reg.Register(&stopTool{fakeTool{name: "stop"}})
 			a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), reg)
 			a.AddUserMessage(sess, UserInput{Text: "first"})
 

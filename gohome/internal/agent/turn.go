@@ -194,13 +194,9 @@ done:
 	closeOpen()
 	elapsed := time.Since(start)
 
-	a.lastReply = textOf(blocks)
-	notice := common.TokenLimitNotice(stopReason)
+	a.lastReply = replyText(blocks)
 	if len(blocks) == 0 {
 		blocks = []common.Block{{Kind: common.BlockText, Text: emptyReplyText}}
-		if notice == "" {
-			notice = emptyReplyNotice
-		}
 	}
 	sess.History = append(sess.History, common.Message{
 		Role:       common.RoleAssistant,
@@ -226,6 +222,10 @@ done:
 			Kind:  EventUsageUpdated,
 			Usage: usage,
 		})
+	}
+	notice := common.TokenLimitNotice(stopReason)
+	if notice == "" && a.lastReply == "" && len(toolCalls(sess.History)) == 0 {
+		notice = emptyReplyNotice
 	}
 	if notice != "" {
 		a.notice(sess.ID, notice)
