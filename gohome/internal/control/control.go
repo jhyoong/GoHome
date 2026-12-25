@@ -105,7 +105,7 @@ func (f *Frontend) callerGone() {
 	close(f.gone)
 	switch {
 	case f.prompt != nil:
-		f.parkPrompt()
+		f.parkPromptLocked()
 	case f.running:
 		f.hooks.Detached()
 	}
@@ -116,7 +116,7 @@ func (f *Frontend) Terminate() bool {
 	defer f.mu.Unlock()
 	if f.prompt != nil {
 		close(f.gone)
-		f.parkPrompt()
+		f.parkPromptLocked()
 	}
 	return f.parking
 }
@@ -194,7 +194,7 @@ func (f *Frontend) handle(raw []byte) (exit bool) {
 		f.setMode(msg)
 		return false
 	}
-	act, refused := f.decide(msg, images)
+	act, refused := f.decideLocked(msg, images)
 	f.Line(reply(msg.Ref, refused))
 	if refused == nil {
 		act()
@@ -213,7 +213,7 @@ func malformed(err error) *refusal {
 	return invalid("field " + te.Field + " has the wrong type")
 }
 
-func (f *Frontend) decide(msg inputLine, images []imgpkg.Prepared) (act func(), refused *refusal) {
+func (f *Frontend) decideLocked(msg inputLine, images []imgpkg.Prepared) (act func(), refused *refusal) {
 	switch msg.Type {
 	case "user_message":
 		if strings.TrimSpace(msg.Content) == "" {
@@ -324,27 +324,27 @@ func (f *Frontend) Emit(sessionID string, ev agent.Event) {
 	case agent.EventSteerDelivered, agent.EventSessionStarted, agent.EventSessionEnded:
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		f.track(ev)
+		f.trackLocked(ev)
 	}
 	f.Line(ev)
 }
 
-func (f *Frontend) track(ev agent.Event) {
+func (f *Frontend) trackLocked(ev agent.Event) {
 	switch ev.Kind {
 	case agent.EventSteerDelivered:
 		if slot := f.steerOf(ev.SessionID); slot != nil {
 			slot.text = ""
 		}
 	case agent.EventSessionStarted:
-		f.endChild()
+		f.endChildLocked()
 		f.child = ev.SessionID
 	case agent.EventSessionEnded:
-		f.endChild()
+		f.endChildLocked()
 	}
 }
 
-func (f *Frontend) endChild() {
-	f.returnSteer(f.child, &f.childSteer)
+func (f *Frontend) endChildLocked() {
+	f.returnSteerLocked(f.child, &f.childSteer)
 	f.child = ""
 }
 
@@ -354,7 +354,7 @@ type steerReturnedLine struct {
 	Content   string `json:"content"`
 }
 
-func (f *Frontend) returnSteer(id string, slot *steerSlot) {
+func (f *Frontend) returnSteerLocked(id string, slot *steerSlot) {
 	if slot.text == "" {
 		return
 	}
@@ -378,8 +378,8 @@ func (f *Frontend) RunEnded(outcome, errText string) {
 	defer f.mu.Unlock()
 	f.running = false
 	f.hooks.Ended()
-	f.endChild()
-	f.returnSteer(f.mainID, &f.mainSteer)
+	f.endChildLocked()
+	f.returnSteerLocked(f.mainID, &f.mainSteer)
 	f.Line(runEndLine{Type: "run_end", SessionID: f.mainID, Outcome: outcome, Error: errText})
 }
 
