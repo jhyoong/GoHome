@@ -1612,7 +1612,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class ss_swapped hasScreen
   ss_swap_fail[&quot;Swap refused, or the new file did not open: the status line shows the error, and the lock of the new session is released. The session in use stays open and locked&lt;br/&gt;&lt;small&gt;internal/agent.ErrRunActive&lt;/small&gt;&quot;]
   ss_writer[&quot;Messages, approvals and results are written to the session JSONL&lt;br/&gt;&lt;small&gt;internal/session.#40;*Writer#41;.Emit&lt;/small&gt;&quot;]
-  ss_write_fail[&quot;Write failed: 'session not saved' notice, once per session&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*inputLoop#41;.run&lt;/small&gt;&quot;]
+  ss_write_fail[&quot;Write failed, or a cancelled message was not cut out because another process changed the file: 'session not saved' notice, once per session&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*inputLoop#41;.run&lt;/small&gt;&quot;]
   ss_list[&quot;List sessions for this directory #40;subagents hidden#41;&lt;br/&gt;&lt;small&gt;internal/session.List&lt;/small&gt;&quot;]
   ss_load[&quot;Load: replay the JSONL into history; lines it cannot read are skipped and tool results with no call are dropped, both with a log line; the last tool result restores the shell folder&lt;br/&gt;&lt;small&gt;internal/session.Load&lt;/small&gt;&quot;]
   ss_reload[&quot;Reload after save: live settings apply, active model client and classifier client rebuilt if changed #40;a classifier that cannot be built is removed, so calls go to the prompt#41;, restart-only changes listed in a notice&lt;br/&gt;&lt;small&gt;cmd/gohome.reloadSettings&lt;/small&gt;&quot;]

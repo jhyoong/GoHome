@@ -356,3 +356,49 @@ func TestInputLoop_CancelledParkedInput(t *testing.T) {
 		t.Errorf("Parked = %+v, want nil", l.sess.Parked)
 	}
 }
+
+func TestInputLoop_ForeignWriteIsANotice(t *testing.T) {
+	fe := &hookFrontend{recorderFrontend: &recorderFrontend{input: make(chan agent.UserInput, 1)}}
+	l := startLoop(t, fe, blockingClient(t))
+	fe.onEmit = func(ev agent.Event) {
+		if ev.Kind != agent.EventTokenDelta {
+			return
+		}
+		f, err := os.OpenFile(l.path, os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_, err = f.WriteString("theirs\n")
+		if err := errors.Join(err, f.Close()); err != nil {
+			t.Error(err)
+		}
+		l.loop.cancelRun()
+	}
+	notices := make(chan string, 1)
+	l.loop.onRunEnd = func(error) {
+		fe.mu.Lock()
+		defer fe.mu.Unlock()
+		text := ""
+		for _, ev := range fe.events {
+			if ev.Kind == agent.EventNotice {
+				text += ev.Notice
+			}
+		}
+		notices <- text
+	}
+
+	fe.input <- agent.UserInput{Text: "mine"}
+	got := <-notices
+	if !strings.HasPrefix(got, "session not saved: ") || !strings.Contains(got, "another process") {
+		t.Errorf("notices = %q, want the foreign write", got)
+	}
+	l.stop(t)
+	raw, err := os.ReadFile(l.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "theirs") || !strings.Contains(string(raw), "mine") {
+		t.Errorf("file = %q, want both lines kept", raw)
+	}
+}

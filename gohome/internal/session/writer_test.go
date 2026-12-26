@@ -582,3 +582,111 @@ func TestWriter_FailedSyncKeepsOtherLines(t *testing.T) {
 	}
 	assertHistory(t, loadHistory(t, path), []common.Message{userMsg("a")})
 }
+
+func appendForeign(t *testing.T, path string) (line string) {
+	t.Helper()
+	line = encodedLine(t, userEv("theirs"))
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(line); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return line
+}
+
+func TestWriter_TruncateReportsForeignWrite(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	w := openTestWriter(t, path)
+	w.Emit(start("s"))
+	n := w.Len()
+	w.Emit(userEv("mine"))
+	if err := w.EmitSynced(Warning{Message: "synced"}); err != nil {
+		t.Fatal(err)
+	}
+	appendForeign(t, path)
+	before := readFile(t, path)
+
+	w.Truncate(n)
+	w.Emit(userEv("next"))
+	closeWriter(t, w)
+
+	if err := w.Err(); !errors.Is(err, errForeignWrite) || !strings.Contains(err.Error(), "still in the file") {
+		t.Errorf("Err = %v, want the foreign write and what it means", err)
+	}
+	if got := readFile(t, path); !strings.HasPrefix(got, before) {
+		t.Errorf("file = %q, want it to start with %q", got, before)
+	}
+	assertHistory(t, loadHistory(t, path), []common.Message{userMsg("mine"), userMsg("theirs"), userMsg("next")})
+}
+
+type foreignOut struct {
+	f     *os.File
+	write func()
+}
+
+func (o *foreignOut) Write(p []byte) (int, error) {
+	n, err := o.f.Write(p[:20])
+	o.write()
+	return n, errors.Join(errors.New("disk full"), err)
+}
+
+func TestWriter_FailedWriteReportsForeignWrite(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	w := openTestWriter(t, path)
+	w.Emit(start("s"))
+	w.Len()
+	var theirs string
+	w.out = &foreignOut{f: w.f, write: func() { theirs = appendForeign(t, path) }}
+
+	err := w.EmitSynced(allowT2)
+	for _, got := range []error{err, w.Err()} {
+		if !errors.Is(got, errForeignWrite) || !strings.HasPrefix(got.Error(), "disk full") {
+			t.Errorf("error = %v, want disk full first, then the foreign write", got)
+		}
+	}
+	if got := readFile(t, path); !strings.HasSuffix(got, theirs) {
+		t.Errorf("file = %q, want the other line kept", got)
+	}
+}
+
+func TestWriter_UnreadableSizeIsNotAForeignWrite(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		call func(*Writer)
+	}{
+		{"Truncate", func(w *Writer) { w.Truncate(0) }},
+		{"Len", func(w *Writer) {
+			if n := w.Len(); n != -1 {
+				t.Errorf("Len = %d, want -1", n)
+			}
+		}},
+		{"Truncate after Len", func(w *Writer) {
+			w.Len()
+			w.Truncate(0)
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "s.jsonl")
+			w := openTestWriter(t, path)
+			w.Emit(start("s"))
+			w.Len()
+			before := readFile(t, path)
+			if err := w.f.Close(); err != nil {
+				t.Fatal(err)
+			}
+			c.call(w)
+			_ = w.Close()
+			if err := w.Err(); err == nil || errors.Is(err, errForeignWrite) {
+				t.Errorf("Err = %v, want the error of reading the size", err)
+			}
+			if got := readFile(t, path); got != before {
+				t.Errorf("file = %q, want it unchanged", got)
+			}
+		})
+	}
+}

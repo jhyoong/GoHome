@@ -10,6 +10,8 @@ import (
 	"sync"
 )
 
+var errForeignWrite = errors.New("another process changed the session file")
+
 type Writer struct {
 	f         *os.File
 	out       io.Writer
@@ -45,7 +47,10 @@ func OpenWriter(path string) (*Writer, error) {
 		midLine: endsMidLine(f),
 	}
 	w.wake = sync.NewCond(&w.mu)
-	w.known = w.size()
+	if w.known, err = w.size(); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
 	go w.run()
 	return w, nil
 }
@@ -127,12 +132,12 @@ func (w *Writer) Truncate(n int64) {
 	}
 }
 
-func (w *Writer) size() int64 {
+func (w *Writer) size() (int64, error) {
 	st, err := w.f.Stat()
 	if err != nil {
-		return -1
+		return 0, err
 	}
-	return st.Size()
+	return st.Size(), nil
 }
 
 func (w *Writer) Err() error {
@@ -185,10 +190,18 @@ func (w *Writer) run() {
 func (w *Writer) handle(ev any) {
 	switch req := ev.(type) {
 	case lenReq:
-		w.known = w.size()
-		req.reply <- w.known
+		size, err := w.size()
+		if err != nil {
+			w.setErr(err)
+			req.reply <- -1
+			return
+		}
+		w.known = size
+		req.reply <- size
 	case truncateReq:
-		w.cutTo(req.n)
+		if err := w.cutTo(req.n); err != nil {
+			w.setErr(fmt.Errorf("the cancelled message is still in the file and comes back when the session is resumed: %w", err))
+		}
 	case syncedReq:
 		err := w.write(req.ev, true)
 		w.setErr(err)
@@ -198,18 +211,22 @@ func (w *Writer) handle(ev any) {
 	}
 }
 
-func (w *Writer) cutTo(n int64) {
-	if size := w.size(); size != w.known {
-		slog.Warn("session: not truncating a file another process wrote to", "path", w.f.Name(), "size", size, "known", w.known)
-		return
+func (w *Writer) cutTo(n int64) error {
+	size, err := w.size()
+	if err != nil {
+		return err
+	}
+	if size != w.known {
+		slog.Warn("session: not truncating a file another process changed", "path", w.f.Name(), "size", size, "known", w.known)
+		return errForeignWrite
 	}
 	// Windows cannot truncate O_APPEND handles.
 	if err := os.Truncate(w.f.Name(), n); err != nil {
-		w.setErr(err)
-		return
+		return err
 	}
 	w.known = n
 	w.midLine = endsMidLine(w.f)
+	return nil
 }
 
 func (w *Writer) write(ev any, mustSync bool) error {
@@ -232,7 +249,9 @@ func (w *Writer) write(ev any, mustSync bool) error {
 		failed = err != nil && mustSync
 	}
 	if failed && n > 0 {
-		w.cutTo(w.known - int64(n))
+		if cutErr := w.cutTo(w.known - int64(n)); cutErr != nil {
+			err = fmt.Errorf("%w; the failed line is still in the file: %w", err, cutErr)
+		}
 	}
 	return err
 }
