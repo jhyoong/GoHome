@@ -661,7 +661,7 @@ The model could only ask by ending its turn. With a slow local model, a wrong gu
 ## ADR-031: Background runs park at approvals, and a viewer takes over
 
 - Date: 2026-12-23
-- Status: Implemented (PR #106). Changed in PR #109 (Ctrl+C at a parked call, the host in the lock) and PR #TBD (the approval of a parked call is on disk before the call runs)
+- Status: Implemented (PR #106). Changed in PR #109 (Ctrl+C at a parked call, the host in the lock) and PR #120 (the approval of a parked call is on disk before the call runs)
 - For the user: `docs/BACKGROUND.md`. Design: `docs/superpowers/specs/2026-12-23-background-runs-design.md`
 - Control mode has its own rules for a run without a caller (ADR-032)
 
