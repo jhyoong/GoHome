@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
 )
 
@@ -24,19 +25,25 @@ func (s *mdStream) Render(source string, width int) []string {
 		s.reset(width)
 	}
 	tail := source[s.doneRaw:]
-	if streamNeedsFullRender(tail) {
+	if strings.ContainsAny(tail, "\r\x1b") {
 		s.reset(width)
 		return RenderMarkdown(source, width)
 	}
 
 	src := []byte(expandTabs(tail))
-	doc := mdParser.Parse(text.NewReader(src))
+	pc := parser.NewContext()
+	doc := mdParser.Parse(text.NewReader(src), parser.WithContext(pc))
+	hasLinkDefs := len(pc.References()) > 0
+	if hasLinkDefs && s.doneRaw > 0 {
+		s.reset(width)
+		return RenderMarkdown(source, width)
+	}
 	var children []ast.Node
 	for c := doc.FirstChild(); c != nil; c = c.NextSibling() {
 		children = append(children, c)
 	}
 
-	if j, start := finishedChildren(children, src); j > 0 {
+	if j, start := finishedChildren(children, src); j > 0 && !hasLinkDefs {
 		for _, c := range children[:j] {
 			renderNode(c, src, width, false, false, &s.done)
 		}
@@ -64,10 +71,6 @@ func (s *mdStream) reset(width int) {
 	s.doneRaw = 0
 	s.doneSrc = ""
 	s.done = nil
-}
-
-func streamNeedsFullRender(tail string) bool {
-	return strings.Contains(tail, "]:") || strings.ContainsAny(tail, "\r\x1b")
 }
 
 func finishedChildren(children []ast.Node, src []byte) (int, int) {

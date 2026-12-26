@@ -2,9 +2,8 @@
 
 Numbers refer to items in `docs/FOLLOWUP_TASKS.md`, which has the full details.
 
-## Next: slow and local LLMs (GOAL.md items 4 and 5)
+## Next: slow and local LLMs (GOAL.md item 4)
 
-- 137: One `]:` in a long reply turns the fast markdown rendering off.
 - 100: Text streamed before a server error is lost on resume.
 - 88: The model often does not take a "deny and steer" message as a message from the user.
 - 126: The Anthropic client does not accept a base URL that ends in `/v1`.

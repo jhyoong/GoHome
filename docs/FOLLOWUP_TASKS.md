@@ -10,7 +10,7 @@ The comment cleanup review (`docs/reviews/2026-12-25-comment-cleanup-review.md`)
 
 Items 66 and 69 to 72 (all of the "Agent and subagents" section at the time) were done on branch fix/followup-agent-items (#101) and removed on 2026-12-19. Plan: `docs/reviews/2026-12-19-followup-agent-items-plan.md`.
 
-Item 119 was done on branch fix/local-llm-waits and removed on 2026-12-26.
+Items 119 and 137 were done on branch fix/local-llm-waits and removed on 2026-12-26.
 
 Items 50, 53, 56, 63 to 65, 75, 76 and 80 to 87, and parts of 74, 77 and 79, were closed on branch fix/followup-easy-items (#109) and removed on 2026-12-24. 53 and 65 were closed as decisions, not changes. The decisions are in ADR-033 and ADR-034.
 
@@ -91,7 +91,6 @@ From the comment cleanup review (`cmd/gohome`, `internal/control`, `internal/hea
 134. **"Keep current" for the API key picks the wrong one when both are set.** gohome uses `apiKey`, but the wizard offers "Environment variable" and taking it removes the working key. Fix: check `apiKey` first in `keepFor`. Review: [F11](reviews/2026-12-25-comment-cleanup-review.md).
 135. **Compaction retries are guessed from the text of the spinner.** `activity.apply` compares `Label == "Compacting"`, so a new event between two others changes the text with no failing build. Fix: a typed step and a flag on `EventRetrying`. Review: [F12](reviews/2026-12-25-comment-cleanup-review.md).
 136. **The same facts are listed in several places in the settings editor and wizard.** `requiredModelFields` and `incomplete`, `renameModel` naming `defaultModel` by hand, `afterChange` finding the wire field by label, end reasons as bare strings, a model name check that differs between editor and wizard, and `firstLine` and `firstLineReason`. Review: [F13](reviews/2026-12-25-comment-cleanup-review.md).
-137. **One "]:" in a reply turns the fast markdown rendering off.** `streamNeedsFullRender` also matches code such as `if x[0]:`; a reply growing to 100 KB then takes 11.9 s of rendering instead of 46 ms. An indented code block is also cached on every token. Fix: look for a real link definition, and use `highlightUncached` for the last indented block. Review: [G12](reviews/2026-12-25-comment-cleanup-review.md).
 138. **A reload in the viewer can move the cursor to another message with the same text.** After a compaction `findEntry` takes the first entry of the same kind and text, so the cursor on the second "continue" goes to the first. Fix: also try the index from the end, or search backwards. Review: [G10](reviews/2026-12-25-comment-cleanup-review.md).
 162. **The order of unsent messages is rebuilt from positions.** A steer stores `queuedBefore` and `steerSeq`, `returnUnsent` merges the two lists, and every change to the queue must go through `cutQueue`. Fix: number queued messages and steers from one counter, and sort by it. Many tests use `pendingMessages` as a list of strings and need a change too. Found in the simplify pass on branch fix/review-guard.
 139. **The editor shows two cursors at a wrap point.** `Render` tests `cursorCol <= startCol+runeLen`, which is true for two rows. Fix: compare the row index with `findVisualRow`. Review: [G11](reviews/2026-12-25-comment-cleanup-review.md).
