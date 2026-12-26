@@ -40,6 +40,8 @@ The `skills` settings are in [USAGE.md](USAGE.md#skills). The whitelist and deny
 
 Project-level settings live in `./.gohome/settings.json` and are merged on top of global settings at startup. A project file overrides only the keys it sets. A key set to `0`, `""` or `false` still overrides the global value (a `0` or `""` then means the built-in default); a `null` value counts as not set. Objects are merged field by field: a project `modelConfig` entry with only `baseURL` keeps the other fields of the global entry with the same name, and the same applies to `webSearch`, `autoMode`, `theme`, `skills` and `headers`. The same applies to `retry`, both top-level and inside a model config. Lists are replaced, not merged.
 
+**Check the `.gohome` folder of a repository you do not trust before you start `gohome` in it.** Its settings can send an environment variable to another server as the API key, and its whitelist can allow tool calls without a prompt.
+
 A value outside its range, such as `"autoCompactPct": 80`, stops `gohome` at startup with an error that names the key and the range. Every value that is set is checked, also in a model config that is not in use. `contextWarnPct` must be below `contextCritPct`. A `0` or `""` that means the default is valid. The merged settings are checked, so a wrong global value is not seen in a project that overrides it. When the global file is at fault, an interactive start opens the [setup wizard](#setup-wizard) to repair it.
 
 ## Example

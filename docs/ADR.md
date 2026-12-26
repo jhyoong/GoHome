@@ -57,33 +57,23 @@ A steer is a message sent while a run is at work. One reply can hold several too
 ## ADR-004: Project settings override only the keys they set
 
 - Date: 2026-12-03
-- Status: Implemented (branch `fix/todo-batch`). Amended by ADR-028 (`LoadAnnotated` is gone)
+- Status: Implemented (PR #71). Changed in PR #115 (a global denylist that cannot be used)
 
 ### Context
 
-`config.Load` merged the global (user) and project settings field by field in Go code, with these problems:
-
-- A whole `modelConfig` entry, `webSearch` block or `autoMode` block in the project file replaced the global one. A project that changed only `baseURL` lost the API key, `contextWindow` and every other field.
-- A zero value meant "not set". A project could not set a value to `0`, `""` or `false`, except for the two bool fields that had special pointer handling.
-- Without a global denylist file, a project denylist replaced the built-in deny patterns. A repository could turn off the denylist.
-- `Load` and `LoadAnnotated` repeated the merge rules, key by key.
+The global and project settings were merged field by field in Go code. A project that changed only `baseURL` lost the rest of that model config, and could not set a value to `0`, `""` or `false`. A project denylist could replace the built-in patterns, so a repository could turn off the denylist.
 
 ### Decision
 
-- `Load` reads each file as a JSON object and merges the two objects: a key in the project file overrides the global value. Objects (`modelConfig` entries, `webSearch`, `autoMode`, `retry`, `theme`, `headers`) merge key by key. Lists are replaced.
-- A key that is present overrides, even when it is `0`, `""` or `false`. For most fields, `0` or `""` then means the built-in default.
-- A `null` value counts as not set.
-- Values that no file sets keep the defaults set in `Load` (for example `autoCompact: true`, see ADR-005).
-- `LoadAnnotated` reports a key as coming from the project when the project file sets it, else from the global file, else from the default.
-- A new settings file created by `/config` (the skeleton) is `{"modelConfig": {}}`. A template with every key set to an empty value would override all user settings.
-- Denylist: the global file is the user layer. Without it, the built-in patterns are the user layer (changed 2026-12-25: also when the file is broken, has no `shell` list or has no valid entry; only `"shell": []` turns them off, and each problem is a warning at the start). A project denylist adds to the user layer and never replaces it. The whitelist was already a union and is unchanged.
-- Untrusted repos may still override `baseURL` or `headers`. There is no trust prompt.
+- **Settings.** Both files are read as JSON objects and merged. A key in the project file overrides the global value, also when it is `0`, `""` or `false`. For most fields, `0` or `""` then means the built-in default. `null` counts as not set. Objects merge key by key at every level, and lists are replaced.
+- **Denylist.** A project file only adds patterns. The global file replaces the built-in patterns. They stay in use when that file is missing or cannot be used, and only `"shell": []` turns them off.
+- **Whitelist.** The global and project rules are added together.
+- **No trust prompt.** gohome uses the project files of any folder it starts in. A repository can therefore choose the server, name the environment variable that is sent to it as the API key, and allow its own tool calls. The TUI contacts the server at startup. A warning in `docs/CONFIGURATION.md` is enough.
 
 ### Consequences
 
 - One merge rule for all keys. New settings fields need no merge code.
-- A wrong type in either file (for example `"shellTimeoutMs": "fast"`) is an error that names the file.
-- An existing project file made from the old skeleton (every key set to `0` or `""`) now overrides the user values. No migration, by the no-old-version-support rule.
+- A value of the wrong type is an error that names the file.
 
 ---
 
