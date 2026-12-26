@@ -173,7 +173,7 @@ A denial could only end the run or send a message. The user could not refuse one
 
 ### Context
 
-Local model servers often have one slot, or a few, and queue the rest. A large prompt can take minutes before the first token, and the server is silent during that time: some send the headers at once, others only with the first token. When a client gives up, a server can keep working on the prompt, because it may not notice the closed connection until it writes the next token.
+Local model servers often have one slot, or a few, and queue the rest. A large prompt can take minutes before the first token. Some servers are silent during that time, and some send the headers only with the first token. Others, such as oMLX, send the headers at once and then a sign of life every few seconds. When a client gives up, some servers stop at once (oMLX does). Others keep working on the prompt, because they do not notice the closed connection until they write the next token. gohome cannot tell which kind it talks to.
 
 ### Decision
 

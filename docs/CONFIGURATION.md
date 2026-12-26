@@ -214,7 +214,7 @@ When the server answers with an error status, gohome reads the error text for at
 
 The server, or a proxy in front of it, can have its own timeout. gohome then shows `the server or a proxy timed out` and the reply. This covers HTTP 408, 504 and 524, the same codes in an error inside the stream, `timeout_error` on the Anthropic wire, and the timeout errors of LiteLLM. See [Troubleshooting](TROUBLESHOOTING.md#the-server-or-a-proxy-timed-out).
 
-None of these timeouts is retried: the server may still be working on the prompt, and a retry would send the whole prompt again. Some servers send the headers only after the whole prompt is processed; others send them at once and then send nothing until the first token. For a slow local server, raise the timeout that matches how it behaves, or both:
+None of these timeouts is retried: the server may still be working on the prompt, and a retry would send the whole prompt again. Some servers send the headers only after the whole prompt is processed; others send them at once and then send nothing until the first token. Some servers send a sign of life while they work on the prompt or while the request waits in the queue, and each one restarts `idleTimeoutMs`. oMLX does this every 10 seconds, so keep `idleTimeoutMs` well above that. With such a server, gohome waits as long as the signs of life arrive, also when the model hangs; cancel the run to stop it. For a slow local server, raise the timeout that matches how it behaves, or both:
 
 ```json
 "local-qwen": {
