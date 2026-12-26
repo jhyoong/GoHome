@@ -270,3 +270,33 @@ func TestLockFailure_NoLocksNamesTheCause(t *testing.T) {
 		t.Errorf("other error = %v, want it unchanged", got)
 	}
 }
+
+func TestResumeAndNewSession_RefusedDuringARun(t *testing.T) {
+	home, cwd := t.TempDir(), t.TempDir()
+	path := savedSession(t, home, cwd)
+	state, curPath := activeState(t, cwd)
+	writer := state.Writer()
+	state.MarkBusy()
+
+	if _, _, err := resumeSession(state, home, cwd, session.Listing{ID: "old1", Path: path}); !errors.Is(err, agent.ErrRunActive) {
+		t.Errorf("resumeSession = %v, want ErrRunActive", err)
+	}
+	created := &createdFiles{}
+	if _, err := newSession(state, home, cwd, created); !errors.Is(err, agent.ErrRunActive) {
+		t.Errorf("newSession = %v, want ErrRunActive", err)
+	}
+
+	if state.Session().ID != "cur" || state.Writer() != writer {
+		t.Errorf("active session = %q, want cur with its writer", state.Session().ID)
+	}
+	sessiontest.CheckLive(t, curPath, true)
+	sessiontest.CheckLive(t, path, false)
+	sessiontest.CheckLive(t, created.paths[0], false)
+
+	created.removeBlank(state.SessionLock())
+	for _, p := range []string{created.paths[0], session.LockPath(created.paths[0])} {
+		if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s is left over: %v", filepath.Base(p), err)
+		}
+	}
+}

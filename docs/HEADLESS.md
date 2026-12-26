@@ -7,7 +7,7 @@
 | `deny` (default) | The call is refused |
 | `auto` | The auto mode classifier decides. Unsafe calls and classifier failures are refused |
 | `ask` | JSONL mode only (`--prompt -`). gohome asks the caller for each call |
-| `yolo` | Every call is allowed. `--yolo` is shorthand for this |
+| `yolo` | Every call is allowed, except commands on the denylist, writes to `.gohome` or a skill folder, and `sudo` without a password. `--yolo` is shorthand for this |
 
 **Empty messages.** In JSONL mode, a `user_message` with no text (or only white space) and no images is not sent. gohome writes a `warning` line with `user_message skipped: the message is empty` and reads the next line.
 

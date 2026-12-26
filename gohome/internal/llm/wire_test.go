@@ -3,6 +3,7 @@ package llm_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -582,6 +583,64 @@ func TestWire_StreamAfterFiller(t *testing.T) {
 				last := lastEvent(t, w.wire, replyServer(t, "text/event-stream", filler+w.okStream, &count).URL)
 				if last.Kind != common.EventTurnDone {
 					t.Errorf("last event = %+v, want EventTurnDone", last)
+				}
+				if n := atomic.LoadInt32(&count); n != 1 {
+					t.Errorf("requests = %d, want 1", n)
+				}
+			})
+		}
+	}
+}
+
+func TestWire_ServerTimeoutIsNotRetried(t *testing.T) {
+	const liteLLM = "litellm.Timeout: APITimeoutError - Request timed out. Error_str: Timeout on reading data from socket"
+	replies := map[config.Wire]map[string]string{
+		config.WireOpenAI: {
+			"LiteLLM": `data: {"id":"c","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"","role":"assistant"}}]}` + "\n\n" +
+				`data: {"error": {"message": "` + liteLLM + `", "type": "invalid_request_error", "param": null, "code": "408"}}` + "\n\ndata: [DONE]\n\n",
+			"504 as server_error": `data: {"error":{"message":"slow","type":"server_error","code":504}}` + "\n\n",
+		},
+		config.WireAnthropic: {
+			"LiteLLM": "event: message_start\n" + `data: {"type": "message_start", "message": {"id": "m", "usage": {"input_tokens": 0}}}` + "\n\n" +
+				"event: error\n" + `data: {"type": "error", "error": {"type": "api_error", "message": "` + liteLLM + `"}}` + "\n\n",
+			"timeout_error": "event: error\n" + `data: {"type":"error","error":{"type":"timeout_error","message":"slow"}}` + "\n\n",
+		},
+	}
+	for _, w := range wires {
+		handlers := map[string]http.HandlerFunc{}
+		for name, reply := range replies[w.wire] {
+			handlers["stream/"+name] = func(rw http.ResponseWriter, r *http.Request) {
+				rw.Header().Set("Content-Type", "text/event-stream")
+				_, _ = rw.Write([]byte(reply))
+			}
+		}
+		for _, code := range []int{408, 504, 524} {
+			handlers[fmt.Sprintf("status/%d", code)] = func(rw http.ResponseWriter, r *http.Request) {
+				http.Error(rw, "slow", code)
+			}
+		}
+		for name, handler := range handlers {
+			t.Run(w.name+"/"+name, func(t *testing.T) {
+				var count int32
+				srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+					atomic.AddInt32(&count, 1)
+					handler(rw, r)
+				}))
+				defer srv.Close()
+				three := 3
+				c, err := llm.New(config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, ModelName: "m"}, "k",
+					&config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &three, BaseMs: 1})
+				if err != nil {
+					t.Fatal(err)
+				}
+				ch, err := c.Stream(context.Background(), wireRequest())
+				if err == nil {
+					for e := range ch {
+						err = e.Err
+					}
+				}
+				if err == nil || !strings.Contains(err.Error(), "the server or a proxy timed out") {
+					t.Errorf("err = %v, want it to say that the server or a proxy timed out", err)
 				}
 				if n := atomic.LoadInt32(&count); n != 1 {
 					t.Errorf("requests = %d, want 1", n)

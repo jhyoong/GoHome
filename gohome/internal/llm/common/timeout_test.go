@@ -151,7 +151,7 @@ func TestRetryableStreamError(t *testing.T) {
 }
 
 func TestRetryableStatus(t *testing.T) {
-	for code, want := range map[int]bool{429: true, 500: true, 529: true, 408: true, 409: true, 400: false, 401: false, 200: false} {
+	for code, want := range map[int]bool{429: true, 500: true, 529: true, 409: true, 408: false, 504: false, 524: false, 400: false, 401: false, 200: false} {
 		if got := RetryableStatus(code); got != want {
 			t.Errorf("RetryableStatus(%d) = %v, want %v", code, got, want)
 		}

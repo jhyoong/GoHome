@@ -192,13 +192,12 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "1  Quit the viewer", Build: fcViewer(tui.ViewerRunning, "q")}},
 
 		{ID: "ss_lock", Area: "session_state", Label: "/resume: take the lock of the chosen session before it is loaded; refused with a message when another process holds it, or when it is the active session", Anchor: "cmd/gohome.resumeSession"},
-		{ID: "ss_swap", Area: "session_state", Label: "Swap the session: now if idle, else queued; the lock moves with it, and the old one is released after the old file is closed", Anchor: "internal/agent.(*SessionState).Swap"},
-		{ID: "ss_pending", Area: "session_state", Label: "Queued swap applied after the run", Anchor: "cmd/gohome.drainPendingSwap", Covers: []string{"agent-event:session_swapped"}},
-		{ID: "ss_swapped", Area: "session_state", Label: "TUI switches to the new session", Anchor: "internal/tui.(*Model).handleAgentEvent",
-			Screen: &fcScreen{Marker: "Switched to session: 20261203-101500-e5f6", Build: func(m *tui.Model) *tui.Model {
-				return apply(m, tui.AgentEventMsg{SessionID: "20261203-101500-e5f6", Ev: agent.Event{Kind: agent.EventSessionSwapped, SessionID: "20261203-101500-e5f6"}})
-			}}},
-		{ID: "ss_swap_fail", Area: "session_state", Label: "Queued swap failed to open the new file: TUI goes back to the session still in use, with a notice (the old file stays open and locked)", Anchor: "cmd/gohome.drainPendingSwap"},
+		{ID: "ss_swap", Area: "session_state", Label: "Swap the session: the lock moves with it, and the old one is released after the old file is closed. Refused with an error while a run is active (the TUI refuses /new and /resume before that)", Anchor: "internal/agent.(*SessionState).Swap"},
+		{ID: "ss_swapped", Area: "session_state", Label: "TUI switches to the new session and drops the views of the old one", Anchor: "internal/tui.(*Model).dropOtherSessions",
+			Screen: &fcScreen{Marker: "New session: 20261203-101500-e5f6", Build: slashScreen("/new", func(m *tui.Model) {
+				m.SetSlashCallbacks(tui.SlashCallbacks{NewSession: func() (string, error) { return "20261203-101500-e5f6", nil }})
+			})}},
+		{ID: "ss_swap_fail", Area: "session_state", Label: "Swap refused, or the new file did not open: the status line shows the error, and the lock of the new session is released. The session in use stays open and locked", Anchor: "internal/agent.ErrRunActive"},
 		{ID: "ss_writer", Area: "session_state", Label: "Messages, approvals and results are written to the session JSONL", Anchor: "internal/session.(*Writer).Emit"},
 		{ID: "ss_write_fail", Area: "session_state", Label: "Write failed: 'session not saved' notice, once per session", Anchor: "cmd/gohome.(*inputLoop).run"},
 		{ID: "ss_list", Area: "session_state", Label: "List sessions for this directory (subagents hidden)", Anchor: "internal/session.List"},
@@ -244,7 +243,6 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{"st_loop", "r_attach", "input"},
 		{"st_loop", "r_cancelled", "input cancelled before it started"},
 		{"r_done", "st_loop", ""},
-		{"st_loop", "ss_pending", "after run"},
 		{"ui_quit", "st_exit", ""},
 		{"bg_hangup", "bg_hangup_policy", "yes"},
 		{"bg_hangup", "st_exit", "no"},
@@ -337,10 +335,8 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{"ui_new", "ss_swap", ""},
 		{"ui_model", "ss_model", ""},
 		{"ss_swap", "ss_load", "resume"},
-		{"ss_swap", "ss_pending", "busy"},
-		{"ss_swap", "ss_swapped", "idle"},
-		{"ss_pending", "ss_swapped", ""},
-		{"ss_pending", "ss_swap_fail", "open failed"},
+		{"ss_swap", "ss_swapped", "ok"},
+		{"ss_swap", "ss_swap_fail", "error"},
 		{"st_loop", "ss_writer", ""},
 		{"ss_writer", "ss_write_fail", "error"},
 	}

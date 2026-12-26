@@ -70,7 +70,7 @@ func (s ShellTool) updateDir(sess SessionState, pwdFile string) string {
 	rel, inside := withinDir(projectReal, endReal)
 	if !inside && !s.AllowCdOutsideProject {
 		sess.SetDir(project)
-		return fmt.Sprintf("Working directory reset to %s: %s is outside the project", project, endReal)
+		return outsideNotice(project, endReal)
 	}
 	dir := endReal
 	if inside {
@@ -88,4 +88,25 @@ func appendNotice(content, notice string) string {
 		content += "\n"
 	}
 	return content + notice + "\n"
+}
+
+func ResetOutsideDir(sess SessionState) string {
+	dir, project := sess.Dir(), sess.CWD()
+	if dir == project || insideProject(project, dir) {
+		return ""
+	}
+	sess.SetDir(project)
+	return outsideNotice(project, dir)
+}
+
+func insideProject(project, dir string) bool {
+	if _, err := os.Stat(dir); err == nil {
+		project, dir = realDir(project), realDir(dir)
+	}
+	_, inside := withinDir(project, dir)
+	return inside
+}
+
+func outsideNotice(project, dir string) string {
+	return fmt.Sprintf("Working directory reset to %s: %s is outside the project", project, dir)
 }

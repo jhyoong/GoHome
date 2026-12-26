@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 
@@ -10,17 +11,15 @@ import (
 
 type SessionState struct {
 	// Lock order: swapMu, then mu. No file I/O while mu is held (ADR-024).
-	swapMu     sync.Mutex
-	mu         sync.Mutex
-	sess       *session.Session
-	writer     *session.Writer
-	lock       *session.Lock
-	client     common.Client
-	busy       bool
-	pending    *SwapTarget
-	pendingTag string
-	model      ModelSettings
-	imagesOff  bool
+	swapMu    sync.Mutex
+	mu        sync.Mutex
+	sess      *session.Session
+	writer    *session.Writer
+	lock      *session.Lock
+	client    common.Client
+	busy      bool
+	model     ModelSettings
+	imagesOff bool
 }
 
 func NewSessionState(sess *session.Session, writer *session.Writer, client common.Client) *SessionState {
@@ -69,6 +68,14 @@ func (s *SessionState) MarkIdle() {
 	s.busy = false
 }
 
+func (s *SessionState) isBusy() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.busy
+}
+
+var ErrRunActive = errors.New("a run is active")
+
 type SwapTarget struct {
 	Session *session.Session
 	Path    string
@@ -76,29 +83,13 @@ type SwapTarget struct {
 	Lock    *session.Lock
 }
 
-func (s *SessionState) Swap(tag string, t SwapTarget) error {
+func (s *SessionState) Swap(t SwapTarget) error {
 	s.swapMu.Lock()
 	defer s.swapMu.Unlock()
-	s.mu.Lock()
-	busy, dropped := s.busy, s.pending
-	if busy {
-		s.pending = &t
-		s.pendingTag = tag
-	} else {
-		s.pending = nil
-		s.pendingTag = ""
+	if s.isBusy() {
+		t.Lock.ReleaseOrLog()
+		return ErrRunActive
 	}
-	s.mu.Unlock()
-	if dropped != nil {
-		dropped.Lock.ReleaseOrLog()
-	}
-	if busy {
-		return nil
-	}
-	return s.applySwapLocked(t)
-}
-
-func (s *SessionState) applySwapLocked(t SwapTarget) error {
 	w, err := session.OpenWriter(t.Path)
 	if err != nil {
 		t.Lock.ReleaseOrLog()
@@ -124,20 +115,6 @@ func (s *SessionState) applySwapLocked(t SwapTarget) error {
 	// Last: the old file must not be written without its lock (ADR-031).
 	oldLock.ReleaseOrLog()
 	return nil
-}
-
-func (s *SessionState) DrainPending() (tag string, err error) {
-	s.swapMu.Lock()
-	defer s.swapMu.Unlock()
-	s.mu.Lock()
-	t, tag := s.pending, s.pendingTag
-	s.pending = nil
-	s.pendingTag = ""
-	s.mu.Unlock()
-	if t == nil {
-		return "", nil
-	}
-	return tag, s.applySwapLocked(*t)
 }
 
 type ModelSettings struct {

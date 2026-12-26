@@ -179,6 +179,25 @@ func TestApprovalArrowToSteerEntersSteerMode(t *testing.T) {
 	}
 }
 
+func TestApprovalSteerEmptyMessageKeepsPrompt(t *testing.T) {
+	m, ch := sendReq(newSized(), lsReq)
+	m = apply(m, tuitest.Text("4"))
+	m = typeKeys(m, "  ")
+	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	requireView(t, m, "Tell it what to do instead")
+	select {
+	case dec := <-ch:
+		t.Fatalf("empty message sent the decision %+v", dec)
+	default:
+	}
+
+	m = typeKeys(m, "use ls -l")
+	apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if dec := requireDecision(t, ch); dec.Outcome != guard.DenySteer || dec.SteerMessage != "use ls -l" {
+		t.Fatalf("decision = %+v, want DenySteer with the message", dec)
+	}
+}
+
 func TestApprovalSummary_ExpandToggle(t *testing.T) {
 	req := lsReq
 	req.Input = json.RawMessage(fmt.Sprintf(`{"command":%q}`, strings.Repeat("y", 600)))

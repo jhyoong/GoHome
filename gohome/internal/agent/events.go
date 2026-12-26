@@ -20,7 +20,6 @@ const (
 	EventTurnDone       EventKind = "turn_done"
 	EventSessionStarted EventKind = "session_started"
 	EventSessionEnded   EventKind = "session_ended"
-	EventSessionSwapped EventKind = "session_swapped"
 	EventError          EventKind = "error"
 	EventSending        EventKind = "sending"
 	EventThinkingDelta  EventKind = "thinking_delta"

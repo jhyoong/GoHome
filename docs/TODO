@@ -34,4 +34,6 @@ Manual checks: `docs/MANUAL_TESTING.md`.
   - A deny and steer message now reaches the model with a line that says the user denied the call. Local models follow it far more often.
   - A base URL that ends in `/v1` works on the Anthropic wire, and a 404 error names the URL.
   - An error response with a body that never ends no longer holds a request for ever.
+  - A resumed session no longer stays in a folder outside the project when `shellAllowCdOutsideProject` is off.
+  - A skill whose folder or `SKILL.md` is a broken symlink, or whose `SKILL.md` is not a regular file, gives a warning at the start.
   - Long replies with `]:` in them, such as Python code, no longer slow the TUI down.

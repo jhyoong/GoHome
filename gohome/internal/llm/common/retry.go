@@ -51,12 +51,22 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	}
 }
 
-func RetryableStatus(code int) bool {
+const statusCloudflareTimeout = 524
+
+func TimeoutStatus(code int) bool {
 	switch code {
-	case http.StatusRequestTimeout, http.StatusConflict, http.StatusTooManyRequests:
+	case http.StatusRequestTimeout, http.StatusGatewayTimeout, statusCloudflareTimeout:
 		return true
 	}
-	return code >= 500
+	return false
+}
+
+func RetryableStatus(code int) bool {
+	switch code {
+	case http.StatusConflict, http.StatusTooManyRequests:
+		return true
+	}
+	return code >= 500 && !TimeoutStatus(code)
 }
 
 func parseRetryAfter(v string, now time.Time) time.Duration {

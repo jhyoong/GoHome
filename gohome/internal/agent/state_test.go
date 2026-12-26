@@ -75,55 +75,42 @@ func (f swapFixture) checkSwapped(t *testing.T) {
 
 func TestSwapWhileIdle(t *testing.T) {
 	f := newSwapFixture(t)
-	if err := f.st.Swap("new s2", f.target); err != nil {
+	if err := f.st.Swap(f.target); err != nil {
 		t.Fatalf("Swap: %v", err)
 	}
 	f.checkSwapped(t)
 }
 
-func TestSwapWhileBusy(t *testing.T) {
-	f := newSwapFixture(t)
+func TestSwapRefusedDuringARun(t *testing.T) {
+	f := newLockedSwapFixture(t)
+	writer, lock := f.st.Writer(), f.st.SessionLock()
 	f.st.MarkBusy()
 
-	if err := f.st.Swap("new s2", f.target); err != nil {
-		t.Fatalf("Swap: %v", err)
+	if err := f.st.Swap(f.target); !errors.Is(err, ErrRunActive) {
+		t.Fatalf("Swap = %v, want ErrRunActive", err)
 	}
-	if got := f.st.Session().ID; got != "s1" {
-		t.Errorf("session should still be s1 while busy, got %q", got)
+	if f.st.Session().ID != "s1" || f.st.Writer() != writer || f.st.SessionLock() != lock {
+		t.Errorf("active session = %q, want s1 with its writer and lock", f.st.Session().ID)
 	}
+	sessiontest.CheckLive(t, f.oldPath, true)
+	sessiontest.CheckLive(t, f.target.Path, false)
 	if _, err := os.Stat(f.target.Path); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("queued swap opened the new file: %v", err)
+		t.Errorf("a refused swap opened the new file: %v", err)
 	}
-}
 
-func TestDrainPendingExecutesSwap(t *testing.T) {
-	f := newSwapFixture(t)
-	f.st.MarkBusy()
-	_ = f.st.Swap("new s2", f.target)
 	f.st.MarkIdle()
-
-	tag, err := f.st.DrainPending()
-	if err != nil {
-		t.Fatalf("drain error: %v", err)
+	if f.st.Session().ID != "s1" {
+		t.Errorf("active session = %q after the run, want s1", f.st.Session().ID)
 	}
-	if tag != "new s2" {
-		t.Errorf("tag = %q, want %q", tag, "new s2")
+	f.st.Writer().Emit(session.UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "still saved"}}})
+	f.target.Lock = sessiontest.HoldLock(t, f.target.Path, session.LockInfo{Mode: session.LockForeground})
+	if err := f.st.Swap(f.target); err != nil {
+		t.Fatalf("Swap after the run: %v", err)
+	}
+	if data := readFile(t, f.oldPath); !strings.Contains(data, "still saved") {
+		t.Errorf("old file:\n%s", data)
 	}
 	f.checkSwapped(t)
-}
-
-func TestDrainPendingNoop(t *testing.T) {
-	sess1 := session.NewSession("s1", t.TempDir(), "m", "ep")
-	w1 := openTestWriter(t)
-	st := NewSessionState(sess1, w1, nil)
-
-	tag, err := st.DrainPending()
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if tag != "" {
-		t.Errorf("expected empty tag, got %q", tag)
-	}
 }
 
 func TestSwapError(t *testing.T) {
@@ -134,7 +121,7 @@ func TestSwapError(t *testing.T) {
 	}
 	f.target.Path = filepath.Join(blocker, "s2.jsonl")
 
-	if err := f.st.Swap("new s2", f.target); err == nil {
+	if err := f.st.Swap(f.target); err == nil {
 		t.Fatal("Swap: want an error for a bad path")
 	}
 	if got := f.st.Session().ID; got != "s1" {
@@ -248,32 +235,6 @@ func TestClientAndModelPaired(t *testing.T) {
 	}
 }
 
-func TestSwapReplacesOlderPending(t *testing.T) {
-	f := newSwapFixture(t)
-	dir := filepath.Dir(f.target.Path)
-	older := SwapTarget{Session: session.NewSession("x", dir, "m", "ep"), Path: filepath.Join(dir, "x.jsonl"), New: true}
-
-	f.st.MarkBusy()
-	if err := f.st.Swap("resume x", older); err != nil {
-		t.Fatalf("queued Swap: %v", err)
-	}
-	f.st.MarkIdle()
-	if err := f.st.Swap("new s2", f.target); err != nil {
-		t.Fatalf("Swap: %v", err)
-	}
-	tag, err := f.st.DrainPending()
-	if err != nil {
-		t.Fatalf("DrainPending: %v", err)
-	}
-	if tag != "" {
-		t.Errorf("DrainPending applied %q, want nothing", tag)
-	}
-	if _, err := os.Stat(older.Path); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the older swap opened its file: %v", err)
-	}
-	f.checkSwapped(t)
-}
-
 func TestIdleBeforeRunDone(t *testing.T) {
 	for _, name := range []string{"Run", "CompactNow"} {
 		t.Run(name, func(t *testing.T) {
@@ -288,7 +249,7 @@ func TestIdleBeforeRunDone(t *testing.T) {
 				if ev.Kind != EventRunDone {
 					return
 				}
-				if err := a.State.Swap("new next", target); err != nil {
+				if err := a.State.Swap(target); err != nil {
 					t.Errorf("Swap: %v", err)
 				}
 				active = a.State.Session().ID
@@ -321,16 +282,8 @@ func newLockedSwapFixture(t *testing.T) swapFixture {
 
 func TestSwapMovesLock(t *testing.T) {
 	f := newLockedSwapFixture(t)
-	f.st.MarkBusy()
-	if err := f.st.Swap("new s2", f.target); err != nil {
+	if err := f.st.Swap(f.target); err != nil {
 		t.Fatalf("Swap: %v", err)
-	}
-	sessiontest.CheckLive(t, f.oldPath, true)
-	sessiontest.CheckLive(t, f.target.Path, true)
-
-	f.st.MarkIdle()
-	if _, err := f.st.DrainPending(); err != nil {
-		t.Fatalf("DrainPending: %v", err)
 	}
 	sessiontest.CheckLive(t, f.oldPath, false)
 	sessiontest.CheckLive(t, f.target.Path, true)
@@ -349,35 +302,12 @@ func TestSwapErrorReleasesTargetLock(t *testing.T) {
 	}
 	f.target.Path = filepath.Join(blocker, "s2.jsonl")
 
-	if err := f.st.Swap("new s2", f.target); err == nil {
+	if err := f.st.Swap(f.target); err == nil {
 		t.Fatal("Swap: want an error for a bad path")
 	}
 	sessiontest.CheckLive(t, targetPath, false)
 	sessiontest.CheckLive(t, f.oldPath, true)
 	if f.st.SessionLock() != old {
 		t.Error("SessionLock changed after a failed swap")
-	}
-}
-
-func TestSwapReleasesDroppedLock(t *testing.T) {
-	for _, busy := range []bool{true, false} {
-		f := newLockedSwapFixture(t)
-		dir := filepath.Dir(f.target.Path)
-		older := SwapTarget{Session: session.NewSession("x", dir, "m", "ep"), Path: filepath.Join(dir, "x.jsonl"), New: true}
-		older.Lock = sessiontest.HoldLock(t, older.Path, session.LockInfo{Mode: session.LockForeground})
-
-		f.st.MarkBusy()
-		if err := f.st.Swap("resume x", older); err != nil {
-			t.Fatalf("queued Swap: %v", err)
-		}
-		if !busy {
-			f.st.MarkIdle()
-		}
-		if err := f.st.Swap("new s2", f.target); err != nil {
-			t.Fatalf("Swap: %v", err)
-		}
-		sessiontest.CheckLive(t, older.Path, false)
-		sessiontest.CheckLive(t, f.target.Path, true)
-		sessiontest.CheckLive(t, f.oldPath, busy)
 	}
 }

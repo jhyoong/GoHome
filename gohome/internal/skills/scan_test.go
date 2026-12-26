@@ -285,6 +285,42 @@ func TestScan_FolderWithoutSkillFile(t *testing.T) {
 	}
 }
 
+func TestScan_UnusableSkillFile(t *testing.T) {
+	link := func(target, path string) error {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		return os.Symlink(target, path)
+	}
+	cases := []struct {
+		name string
+		make func(folder string) error
+		file string
+		want string
+	}{
+		{"SKILL.md is a folder", func(f string) error { return os.MkdirAll(filepath.Join(f, "SKILL.md"), 0o755) },
+			"SKILL.md", "not a regular file, skipped"},
+		{"SKILL.md is a broken symlink", func(f string) error { return link("gone", filepath.Join(f, "SKILL.md")) },
+			"SKILL.md", "broken symlink, skipped"},
+		{"the skill folder is a broken symlink", func(f string) error { return link("gone", f) },
+			"", "broken symlink, skipped"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			proj := t.TempDir()
+			folder := filepath.Join(proj, "x")
+			if err := tc.make(folder); err != nil {
+				t.Skip("symlinks not supported:", err)
+			}
+			s := Scan(proj, "", nil)
+			want := "skill " + filepath.Join(folder, tc.file) + ": " + tc.want
+			if len(s.Skills) != 0 || len(s.Warnings) != 1 || s.Warnings[0] != want {
+				t.Errorf("skills %+v warnings %q, want [%q]", s.Skills, s.Warnings, want)
+			}
+		})
+	}
+}
+
 func TestScan_MissingDirs(t *testing.T) {
 	root := t.TempDir()
 	s := Scan(filepath.Join(root, "nope"), filepath.Join(root, "nope2"), nil)

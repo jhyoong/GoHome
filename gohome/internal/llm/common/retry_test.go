@@ -123,7 +123,7 @@ func failThenOK(status int, failures int32, header http.Header, attempts *int32)
 
 func TestDoWithRetry_RetryableStatuses(t *testing.T) {
 	recordSleeps(t)
-	for _, status := range []int{408, 409, 429, 500, 502, 503, 504, 529} {
+	for _, status := range []int{409, 429, 500, 502, 503, 529} {
 		var attempts int32
 		srv := httptest.NewServer(failThenOK(status, 1, nil, &attempts))
 		resp, err := doRetry(context.Background(), &http.Client{}, fixed(1, 0), nil, func() (*http.Request, error) {
@@ -143,9 +143,9 @@ func TestDoWithRetry_RetryableStatuses(t *testing.T) {
 	}
 }
 
-func TestDoWithRetry_NoRetryOnOther4xx(t *testing.T) {
+func TestDoWithRetry_StatusesNotRetried(t *testing.T) {
 	recordSleeps(t)
-	for _, status := range []int{400, 401, 403, 404, 413, 422} {
+	for _, status := range []int{400, 401, 403, 404, 408, 413, 422, 504, 524} {
 		var attempts int32
 		srv := httptest.NewServer(failThenOK(status, 1, nil, &attempts))
 		resp, err := doRetry(context.Background(), &http.Client{}, fixed(2, 0), nil, func() (*http.Request, error) {

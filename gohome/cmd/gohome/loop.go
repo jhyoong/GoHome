@@ -53,8 +53,6 @@ func (l *inputLoop) run(ctx context.Context) {
 				return
 			}
 		}
-
-		drainPendingSwap(l.a, l.fe)
 	}
 }
 
@@ -116,22 +114,4 @@ func (l *inputLoop) dropCancel() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.cancelNext = false
-}
-
-func drainPendingSwap(a *agent.Agent, fe agent.Frontend) {
-	tag, drainErr := a.State.DrainPending()
-	if tag == "" {
-		return
-	}
-	cur := a.State.Session()
-	if drainErr != nil {
-		slog.Error("session swap failed", "tag", tag, "err", drainErr)
-	}
-	fe.Emit(cur.ID, agent.Event{Kind: agent.EventSessionSwapped})
-	if drainErr != nil {
-		fe.Emit(cur.ID, agent.Event{
-			Kind:   agent.EventNotice,
-			Notice: "session switch (" + tag + ") failed: " + drainErr.Error() + "; still in session " + cur.ID,
-		})
-	}
 }
