@@ -270,27 +270,24 @@ Compaction was checked only after a turn, from the usage of that turn. Tool resu
 ## ADR-014: gohome runs in one process, with no daemon
 
 - Date: 2026-07-10 (recorded 2026-12-06)
-- Status: Implemented (v0.4.0)
+- Status: Implemented (v0.4.0, PR #29). Extended by ADR-031 (background runs) and ADR-032 (control mode)
 
 ### Context
 
-- v0.3.0 (PR #20) added a daemon: the agent ran in a background process and the TUI talked to it with JSON-RPC over a Unix socket (about 3,100 lines).
-- After release, 8 or more critical bugs were fixed that all came from this split: races, channel stalls, goroutine leaks and Ctrl+C hangs.
+- v0.3.0 (PR #20) added a daemon: the agent ran in a background process, and the TUI talked to it with JSON-RPC over a Unix socket (about 3,100 lines).
+- After the release, 8 or more critical bugs came from this split: races, channel stalls, goroutine leaks and Ctrl+C hangs.
 - Unix sockets broke Windows.
-- The benefits (several clients, reconnecting the TUI) are not needed for a personal CLI.
+- A personal CLI does not need several clients at once.
 
 ### Decision
 
-- v0.4.0 went back to the v0.2.5 in-process design and ported the non-daemon v0.3.x features forward.
-- One process: the TUI, and one agent goroutine that talks to it through channels (`agent.Frontend`). The guard's frontend is set once at startup, so it needs no mutex.
+- One process holds the frontend (TUI, headless or control mode) and one agent goroutine. They talk through `agent.Frontend`, with no socket. The guard gets its frontend once at startup, so it needs no mutex.
+- A run can go on after its terminal is gone, and another gohome can watch it and take it over (ADR-031). Another program can drive a session over stdin and stdout (ADR-032). In both cases one process runs the session and is the only one that writes it.
+- Do not add a daemon or a client/server split again without an ADR that answers the problems above.
 
 ### Consequences
 
-- Works the same on all platforms.
-- Closing the TUI ends the agent. There is no reconnecting to a running session; `--resume` replays the session file instead.
-- Do not add a daemon or client/server split again without a new ADR that answers the problems above.
-- Changed 2026-12-23: a run can go on after its terminal is gone, and another gohome can watch it and take it over. This is one process with one writer, with no socket (ADR-031).
-- Changed 2026-12-24: `--control` lets another program drive one session over stdin and stdout. There is still one process and no socket, and the TUI is not a client (ADR-032).
+- The design works on every platform. Background runs and `--control` are not built for Windows yet.
 
 ## ADR-015: Sudo authenticates first on fd 3, then runs the command unchanged
 
