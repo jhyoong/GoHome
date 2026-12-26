@@ -96,8 +96,8 @@ func TestWriter_StalledDiskDoesNotBlockSenders(t *testing.T) {
 		}
 	})
 	select {
-	case <-closed:
-		t.Error("Close returned before the queue was written")
+	case err := <-closed:
+		t.Errorf("Close returned before the queue was written, err %v", err)
 	default:
 	}
 
