@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-Each record states one decision, why it was made, and what follows from it. Add new records at the end with the next number. Do not edit an accepted record; add a new one that replaces it.
+Each record states one current decision, why it was made, and what follows from it. Add new decisions at the end with the next number. When a decision changes, edit its record and name the PR in the status. Git keeps the old text. A record that is merged into another keeps its heading and one line that says where the text went.
 
 Status values: Proposed, Accepted (decided, not built yet), Implemented, Superseded.
 
@@ -9,24 +9,17 @@ Status values: Proposed, Accepted (decided, not built yet), Implemented, Superse
 ## ADR-001: Link subagent sessions to their tool entry by tool_use ID
 
 - Date: 2026-12-02
-- Status: Implemented (commit `42ccc6e`, branch `fix/subagent-linking`)
+- Status: Implemented (PR #69)
 
 ### Context
 
-When one assistant message has several `subagent` calls, all their tool entries are on the main timeline before the first child starts. The TUI linked each new child to the last unlinked `subagent` entry, so the links came out reversed (child 1 to entry 3, child 3 to entry 1). The child's tool calls then showed under the wrong entry on the main view.
-
-The agent already knew the correct link: `Spawn` stores the parent's tool_use ID in the child session (`ParentToolUseID`), and `/resume` already links by it.
+One assistant message can have several `subagent` calls, and all their entries are on the main timeline before the first subagent starts. Linking by position put subagents under the wrong entry.
 
 ### Decision
 
-- `EventSessionStarted` carries the parent session ID (`Event.ParentSessionID`) and the parent tool_use ID (`Event.ToolCallID`).
-- The TUI links the child to the `subagent` entry with that exact tool_use ID.
-- If the event has no ID, or no entry matches, the TUI links to the oldest unlinked `subagent` entry. This is correct because the agent runs the tool calls of one message in order.
-
-### Consequences
-
-- Live linking and `/resume` linking use the same key.
-- The `session_started` event in headless JSONL output has two new optional fields: `parentSessionID` and `toolCallID`.
+- The `session_started` event of a subagent carries the parent session ID and the tool_use ID of the call. The TUI links by that ID, live and on `/resume`.
+- A resumed subagent (ADR-009) has one ID for each call, and is linked to all of them.
+- Live, without a matching ID, the oldest unlinked `subagent` entry is used. The calls of one message run in order.
 
 ---
 
