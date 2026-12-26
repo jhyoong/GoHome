@@ -59,25 +59,30 @@ func (e *chunkError) UnmarshalJSON(data []byte) error {
 	return json.Unmarshal(data, (*fields)(e))
 }
 
+func (e *chunkError) status() int {
+	switch c := e.Code.(type) {
+	case float64:
+		return int(c)
+	case string:
+		n, _ := strconv.Atoi(c)
+		return n
+	}
+	return 0
+}
+
 func (e *chunkError) transient() bool {
 	switch e.Type {
 	case "server_error", "overloaded_error", "rate_limit_error":
 		return true
 	}
-	switch c := e.Code.(type) {
-	case float64:
-		return common.RetryableStatus(int(c))
-	case string:
-		if n, err := strconv.Atoi(c); err == nil {
-			return common.RetryableStatus(n)
-		}
-		return c == "rate_limit_exceeded" || c == "server_error"
-	}
-	return false
+	return common.RetryableStatus(e.status()) || e.Code == "rate_limit_exceeded" || e.Code == "server_error"
 }
 
 func (e *chunkError) err() error {
-	if e.transient() {
+	switch {
+	case common.TimeoutStatus(e.status()):
+		return common.ServerTimeout(e.asError())
+	case e.transient():
 		return common.Transient(e.asError())
 	}
 	return e.asError()

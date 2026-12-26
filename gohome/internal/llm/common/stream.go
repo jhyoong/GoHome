@@ -16,6 +16,10 @@ import (
 
 var ErrStreamIdle = errors.New("stream idle timeout")
 
+var ErrServerTimeout = errors.New("the server or a proxy timed out")
+
+func ServerTimeout(err error) error { return fmt.Errorf("%w: %w", ErrServerTimeout, err) }
+
 var ErrOverloaded = errors.New("server overloaded")
 
 var ErrStreamEndedEarly = errors.New("stream ended early")
@@ -58,7 +62,7 @@ func MayRejectImages(err error) bool {
 	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
 		return false
 	}
-	return se.Code >= 400 && se.Code < 500 && !RetryableStatus(se.Code)
+	return se.Code >= 400 && se.Code < 500 && !RetryableStatus(se.Code) && !TimeoutStatus(se.Code)
 }
 
 type StreamConfig struct {
@@ -162,7 +166,11 @@ func (s *streamer) open() (*attempt, error) {
 	if resp.StatusCode >= 400 {
 		errBody := readErrorBody(resp.Body)
 		cancel(nil)
-		return nil, &StatusError{Prefix: s.cfg.Prefix, Code: resp.StatusCode, Body: string(errBody), URL: resp.Request.URL.Redacted()}
+		err := &StatusError{Prefix: s.cfg.Prefix, Code: resp.StatusCode, Body: string(errBody), URL: resp.Request.URL.Redacted()}
+		if TimeoutStatus(resp.StatusCode) {
+			return nil, ServerTimeout(err)
+		}
+		return nil, err
 	}
 
 	idle := s.cfg.IdleTimeout

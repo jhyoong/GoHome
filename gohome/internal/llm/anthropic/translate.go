@@ -7,6 +7,7 @@ import (
 	"iter"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
@@ -250,13 +251,20 @@ func (t *translator) finishOpenToolCalls() bool {
 	return true
 }
 
+// LiteLLM sends timeouts as plain api_error.
+const liteLLMTimeout = "litellm.Timeout"
+
 func streamError(data string) error {
 	var d struct {
 		Error struct {
-			Type string `json:"type"`
+			Type    string `json:"type"`
+			Message string `json:"message"`
 		} `json:"error"`
 	}
 	_ = json.Unmarshal([]byte(data), &d)
+	if d.Error.Type == "timeout_error" || strings.HasPrefix(d.Error.Message, liteLLMTimeout) {
+		return common.ServerTimeout(errors.New(data))
+	}
 	switch d.Error.Type {
 	case "overloaded_error":
 		return fmt.Errorf("%w: %s", common.ErrOverloaded, data)

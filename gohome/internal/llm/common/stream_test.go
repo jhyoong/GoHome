@@ -328,11 +328,13 @@ func TestStreamRequest_RejectedStatus(t *testing.T) {
 		{http.StatusUnauthorized, false},
 		{http.StatusForbidden, false},
 		{http.StatusNotFound, false},
+		{http.StatusRequestTimeout, false},
 		{http.StatusRequestEntityTooLarge, true},
 		{http.StatusUnprocessableEntity, true},
 		{http.StatusTooManyRequests, false},
 		{http.StatusInternalServerError, false},
 		{http.StatusServiceUnavailable, false},
+		{http.StatusGatewayTimeout, false},
 	}
 	for _, tc := range cases {
 		t.Run(http.StatusText(tc.code), func(t *testing.T) {
