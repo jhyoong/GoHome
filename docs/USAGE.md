@@ -185,7 +185,7 @@ Instructions for the model...
 - `name` is optional and defaults to the folder name. It must be 1 to 64 lowercase letters, digits and single hyphens, with no hyphen at the start or end. A name that differs from the folder name loads, with a warning.
 - `description` is required. It says what the skill does and when to use it. It is cut at 1,024 characters.
 - `license`, `compatibility`, `metadata`, `allowed-tools` and any other keys are accepted and ignored. Skills cannot pre-approve tools.
-- A skill with no description, a bad name or frontmatter that does not parse is skipped. Startup shows a notice for each skipped skill (on stderr in headless mode).
+- A skill with no description, a bad name or frontmatter that does not parse is skipped. So is one whose folder or `SKILL.md` is a broken symlink. Startup shows a notice for each skipped skill (on stderr in headless mode).
 
 **How skills are used:**
 

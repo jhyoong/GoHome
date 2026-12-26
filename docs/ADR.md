@@ -726,7 +726,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Date: 2026-12-19
 - Status: Implemented (PR #100)
-- Design: `docs/reviews/2026-12-19-skill-loading-design.md`
+- Design: `docs/reviews/2026-12-19-skill-loading-design.md`. File format, limits and settings: `docs/USAGE.md`, "Skills".
 - Adds a `skills` section to the system prompt order of ADR-019, and an exception to the headless deny-by-default of ADR-008 for the `skill` tool.
 
 ### Context
@@ -736,14 +736,12 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 ### Decision
 
-- gohome reads `<cwd>/.agents/skills/<name>/SKILL.md` and `~/.agents/skills/<name>/SKILL.md`, once at startup, one level deep, following symlinks. It does not read `.claude/skills` or other harnesses' folders, and does not search parent folders. A project skill wins a name clash with a user skill.
-- Frontmatter is YAML (`go.yaml.in/yaml/v3`). `name` defaults to the folder name and must follow the Agent Skills naming rule. `description` is required and cut at 1,024 characters. Other keys, `allowed-tools` included, are ignored. A skill that breaks a rule is skipped with a warning.
-- The system prompt gets a `skills` section, after `environment` and before `append`, listing name and description. The entries are capped at 8,000 characters; skills past the cap stay loadable.
-- A `skill` tool returns the `SKILL.md` body, the skill folder and up to 20 file paths. It reads the file again on each call and refuses a file over 100 KiB or one that is not a regular file; Scan skips such a file with a warning. It is registered only when an enabled skill exists. Subagents get the list and the tool.
-- The guard allows the `skill` tool in every mode, headless included, right after the config-write check. Writes to both skill folders, and to the resolved folder of each skill found (so a symlinked skill is covered at its target), always prompt, like `.gohome`. `SetConfigDirs` resolves each folder like a write target, so a folder that does not exist yet still matches under a symlinked parent.
-- A user message whose first word is `/<skill-name>` gets the skill text as a marked block before the typed text (`agent.addUserMessage`), for new messages, steers and headless prompts. A skill that cannot be loaded gives a notice and the message is sent as typed. Built-in commands win.
-- `/skills` shows the skills found, their source and state, and the scan warnings. A resumed session shows a skill block as one line.
-- Settings: `skills.enabled` (default `true`), `skills.reattachOnCompact` (default `false`), `skills.disabled` (list). With re-attach on, compaction adds the skills loaded in the summarized messages to the summary message: the latest copy of each, most recent first, 5,000 tokens per skill and 25,000 in total, skipping skills still in the kept messages.
+- **One place, read once.** gohome reads `.agents/skills` in the project and in the home folder at startup, one level deep, following symlinks. It does not read other harnesses' folders or search parent folders. A project skill wins a name clash with a user skill.
+- **A skill that cannot be used is skipped with a warning,** also when its folder or its `SKILL.md` is a broken symlink, or `SKILL.md` is not a regular file. A folder without a `SKILL.md` is not a skill and gives no warning.
+- **The prompt lists, the tool loads.** The system prompt gets a `skills` section with names and descriptions, up to 8,000 characters. A `skill` tool returns the body, and reads the file again on each call. It is registered only when an enabled skill exists. Subagents get the list and the tool.
+- **The user can load a skill too.** A message whose first word is `/<skill-name>` gets the skill text as a marked block before the typed text, also in steers and headless prompts. Built-in commands win.
+- **The guard allows the `skill` tool in every mode,** because it can only return the text of a skill found at startup. In return, `write` and `edit` calls into the skill folders, and into the target of a symlinked skill, always prompt, like `.gohome`. `allowed-tools` in the frontmatter is ignored: a skill cannot approve tools.
+- **Compaction can bring skills back.** With `skills.reattachOnCompact` (off by default), compaction adds the latest copy of each skill it summarized away to the summary message, most recent first, up to 5,000 tokens per skill and 25,000 in total.
 
 ### Consequences
 

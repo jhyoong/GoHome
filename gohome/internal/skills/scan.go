@@ -75,7 +75,9 @@ func (s *Set) scanDir(dir string, source Source, seen map[string]bool) []found {
 			continue
 		}
 		folder := filepath.Join(dir, e.Name())
-		if fi, err := os.Stat(filepath.Join(folder, fileName)); err != nil || !fi.Mode().IsRegular() {
+		file := filepath.Join(folder, fileName)
+		if fi, err := os.Stat(file); err != nil || !fi.Mode().IsRegular() {
+			s.warnUnusable(folder, file)
 			continue
 		}
 		abs, err := filepath.Abs(folder)
@@ -91,10 +93,26 @@ func (s *Set) scanDir(dir string, source Source, seen map[string]bool) []found {
 		}
 		seen[real] = true
 		if sk, ok := s.parse(folder, real, e.Name(), source); ok {
-			out = append(out, found{skill: sk, shown: filepath.Join(folder, fileName)})
+			out = append(out, found{skill: sk, shown: file})
 		}
 	}
 	return out
+}
+
+func (s *Set) warnUnusable(folder, file string) {
+	for _, path := range []string{folder, file} {
+		if _, err := os.Lstat(path); err != nil {
+			return
+		}
+		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+			s.warn(path, "broken symlink, skipped")
+			return
+		} else if err != nil {
+			s.warn(path, fmt.Sprintf("cannot read: %v, skipped", err))
+			return
+		}
+	}
+	s.warn(file, "not a regular file, skipped")
 }
 
 func (s *Set) parse(folder, real, folderName string, source Source) (Skill, bool) {
