@@ -83,7 +83,11 @@ func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]
 
 	case *ast.CodeBlock:
 		code := blockText(n, src)
-		highlighted := highlightCode(code, "")
+		highlight := highlightCode
+		if atSourceEnd(n, src) {
+			highlight = highlightUncached
+		}
+		highlighted := highlight(code, "")
 		*out = append(*out, HardWrapText(strings.TrimRight(highlighted, "\n"), width)...)
 		*out = append(*out, "")
 
@@ -289,6 +293,11 @@ func fenceClosed(n *ast.FencedCodeBlock, src []byte) bool {
 	line, _, _ := bytes.Cut(rest, []byte("\n"))
 	fence := strings.TrimSpace(strings.TrimLeft(string(line), " \t>"))
 	return len(fence) >= 3 && (strings.Trim(fence, "`") == "" || strings.Trim(fence, "~") == "")
+}
+
+func atSourceEnd(n ast.Node, src []byte) bool {
+	lines := n.Lines()
+	return lines.Len() == 0 || len(bytes.TrimSpace(src[lines.At(lines.Len()-1).Stop:])) == 0
 }
 
 func extractInline(node ast.Node, src []byte, bold, italic bool) string {

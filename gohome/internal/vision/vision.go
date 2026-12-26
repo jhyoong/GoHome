@@ -82,7 +82,7 @@ func candidates(mc config.ModelConfig) []candidate {
 	}
 	models := base + "/models"
 	if mc.Wire == config.WireAnthropic {
-		models = strings.TrimSuffix(base, "/v1") + "/v1/models"
+		models = anthropic.APIBase(mc.BaseURL) + "/v1/models"
 	}
 	showBody, _ := json.Marshal(map[string]string{"model": mc.ModelName})
 	all := []candidate{

@@ -1,6 +1,7 @@
 package common
 
 import (
+	"compress/gzip"
 	"context"
 	"errors"
 	"net/http"
@@ -154,5 +155,99 @@ func TestRetryableStatus(t *testing.T) {
 		if got := RetryableStatus(code); got != want {
 			t.Errorf("RetryableStatus(%d) = %v, want %v", code, got, want)
 		}
+	}
+}
+
+func stalledErrorServer(t *testing.T, status int, gzipped bool, count *int32) *httptest.Server {
+	t.Helper()
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if atomic.AddInt32(count, 1) > 1 {
+			_, _ = w.Write([]byte("ok"))
+			return
+		}
+		if gzipped {
+			w.Header().Set("Content-Encoding", "gzip")
+			w.WriteHeader(status)
+			zw := gzip.NewWriter(w)
+			_, _ = zw.Write([]byte("partial detail"))
+			_ = zw.Flush()
+		} else {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte("partial detail"))
+		}
+		w.(http.Flusher).Flush()
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	t.Cleanup(func() {
+		close(release)
+		srv.Close()
+	})
+	return srv
+}
+
+func shortErrorBodyWait(t *testing.T) {
+	t.Helper()
+	orig := errorBodyWait
+	errorBodyWait = 50 * time.Millisecond
+	t.Cleanup(func() { errorBodyWait = orig })
+}
+
+func streamFrom(ctx context.Context, url string) (<-chan StreamEvent, error) {
+	return StreamRequest(ctx, StreamConfig{
+		HTTPClient: NewHTTPClient(time.Minute),
+		Retry:      fixed(3, 0),
+		Prefix:     "test",
+	}, func() (*http.Request, error) {
+		return http.NewRequest(http.MethodPost, url, nil)
+	}, readAllPump)
+}
+
+func TestStreamRequest_StalledErrorBodyKeepsStatus(t *testing.T) {
+	shortErrorBodyWait(t)
+	var count int32
+	srv := stalledErrorServer(t, http.StatusBadRequest, false, &count)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	_, err := streamFrom(ctx, srv.URL)
+
+	var se *StatusError
+	if !errors.As(err, &se) || se.Code != http.StatusBadRequest || se.Body != "partial detail" {
+		t.Fatalf("err = %v, want status 400 with the part of the body that came", err)
+	}
+	if ctx.Err() != nil {
+		t.Error("the request waited for the caller's deadline")
+	}
+	if n := atomic.LoadInt32(&count); n != 1 {
+		t.Errorf("requests = %d, want 1", n)
+	}
+}
+
+func TestStreamRequest_StalledRetryableErrorIsRetried(t *testing.T) {
+	for name, gzipped := range map[string]bool{
+		"plain": false,
+		"gzip":  true,
+	} {
+		t.Run(name, func(t *testing.T) {
+			shortErrorBodyWait(t)
+			var count int32
+			srv := stalledErrorServer(t, http.StatusInternalServerError, gzipped, &count)
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+
+			ch, err := streamFrom(ctx, srv.URL)
+			if err != nil {
+				t.Fatalf("StreamRequest: %v", err)
+			}
+			for range ch {
+			}
+			if n := atomic.LoadInt32(&count); n < 2 || ctx.Err() != nil {
+				t.Errorf("requests = %d, ctx = %v, want a retry before the deadline", n, ctx.Err())
+			}
+		})
 	}
 }

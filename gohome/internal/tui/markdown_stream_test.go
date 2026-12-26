@@ -155,3 +155,61 @@ func BenchmarkStreamingRender(b *testing.B) {
 		}
 	})
 }
+
+func TestMdStreamBracketColonStaysIncremental(t *testing.T) {
+	docs := map[string]string{
+		"fence":    "intro\n\n```python\nif x[0]:\n    pass\n```\n\nafter\n\nend\n",
+		"indented": "intro\n\n    if x[0]:\n        pass\n\nafter\n\nend\n",
+		"prose":    "intro\n\nsee x[0]: the first one\n\nafter\n\nend\n",
+		"in fence": "intro\n\n```\n[x]: https://example.com\n```\n\nafter\n\nend\n",
+		"undone":   "intro\n\n[x]: https://example.com is a site\n\nafter\n\nend\n",
+	}
+	for name, doc := range docs {
+		t.Run(name, func(t *testing.T) {
+			checkStreamPrefixes(t, doc, 80)
+			var s mdStream
+			s.Render(doc, 80)
+			if want := strings.Index(doc, "after"); s.doneRaw < want {
+				t.Errorf("finished part = %d bytes, want at least %d", s.doneRaw, want)
+			}
+		})
+	}
+}
+
+func highlightKeysWith(marker string) int {
+	highlightMu.Lock()
+	defer highlightMu.Unlock()
+	n := 0
+	for _, k := range highlightKeys {
+		if strings.Contains(k, marker) {
+			n++
+		}
+	}
+	return n
+}
+
+func TestMdStreamGrowingIndentedBlockNotCached(t *testing.T) {
+	const marker = "growingIndentedBlock"
+	doc := "intro\n\n    " + marker + " := 1\n    b := 2\n"
+	var s mdStream
+	for i := range len(doc) + 1 {
+		s.Render(doc[:i], 80)
+	}
+	if n := highlightKeysWith(marker); n != 0 {
+		t.Errorf("cached versions while the block can grow = %d, want 0", n)
+	}
+	s.Render(doc+"\nafter\n\nend\n", 80)
+	if n := highlightKeysWith(marker); n != 1 {
+		t.Errorf("cached versions of the finished block = %d, want 1", n)
+	}
+}
+
+func BenchmarkStreamingRenderBracketColon(b *testing.B) {
+	src := "```python\nif x[0]:\n    pass\n```\n\n" + strings.Repeat("Some text in a paragraph of a long reply.\n\n", 100*1024/43)
+	for b.Loop() {
+		var s mdStream
+		for i := 0; i <= len(src); i += 512 {
+			s.Render(src[:i], 80)
+		}
+	}
+}

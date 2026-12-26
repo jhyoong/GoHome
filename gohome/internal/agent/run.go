@@ -434,7 +434,7 @@ func (a *Agent) dispatchTool(
 		}
 		if dec.SteerMessage != "" {
 			a.mark.blocked = true
-			return errorResult(dec.SteerMessage), 0, nil
+			return errorResult(steerDeniedPrefix + dec.SteerMessage), 0, nil
 		}
 		return skippedResult(common.SkipDenied, "Tool call denied by user."), 0, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
 	}
@@ -455,6 +455,8 @@ func (a *Agent) dispatchTool(
 	}
 	return res, elapsed, err
 }
+
+const steerDeniedPrefix = "The user denied this call, so it did not run. The user says:\n"
 
 func (a *Agent) executeCall(sess *session.Session, block common.Block, execute func() (tools.Result, error)) (tools.Result, time.Duration, error) {
 	a.emit(sess.ID, Event{
