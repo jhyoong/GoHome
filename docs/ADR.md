@@ -714,52 +714,35 @@ One process runs the session and is the only one that writes it. The viewer is a
 
 - Date: 2026-12-24
 - Status: Implemented (PR #108)
-- Goal: `docs/GOAL.md` goal 2 (CLI invocation)
-- Amends ADR-008, ADR-029, ADR-030 and ADR-031. Answers ADR-014 (no daemon or client/server split without a new ADR). Design: `docs/superpowers/plans/2026-12-23-headless-control.md`.
+- The contract for callers: `docs/CONTROL.md`. Design: `docs/superpowers/plans/2026-12-23-headless-control.md`
 
 ### Context
 
-- Another program needs to run a full session without the TUI: send, steer, stop, answer approvals and questions, and read saved sessions. The first one is GoMii, a separate web app for phones.
-- `--prompt -` (ADR-008) is not enough for this. It reads stdin during a run only while it waits for an answer to a prompt, so the caller cannot steer, and has no line that cancels a working run. It also refuses a parked session.
+Another program needs to run a full session without the TUI: send, steer, stop, answer approvals and questions, and read saved sessions. The first one is GoMii, a separate web app for phones. `--prompt -` (ADR-008) reads stdin during a run only while it waits for an answer, so a caller cannot steer or cancel.
 
 ### Decision
 
-- **`--control`:** runs one session over JSONL on stdin and stdout, and reads stdin all the time, also during a run. Its frontend is new, in `internal/control`, and `--prompt -` keeps its behaviour and tests, because scripts may depend on them. The protocol has a version and is written down in `docs/CONTROL.md`.
-- **Session commands:** one-shot flags list, show, stop and delete sessions. gohome gets no server and no listening socket.
-- **One process per session,** as in ADR-031. A new session, a resume, or a change of model, project or settings is a restart with other flags. Starting is cheap: about 30 ms, 50 ms with a 5 MB session, and 21 MB of memory when idle.
-- **No message queue:** the caller queues. A `user_message` during a run is refused.
-- **Approvals:** besides allow, deny and deny and stop, the caller can allow always, which saves a whitelist rule, and deny with a message for the model. In auto mode, a call the classifier does not allow is asked of the caller, not refused.
-- **Cancel:** a `cancel` line counts as a user cancel, so ADR-029 removes the run under the same conditions.
-- **Questions:** the `question` tool is registered in every mode, because the caller can answer.
-- **Caller gone** (`exit`, a closed stdin or a crash, which all do the same): with no run, gohome exits. An open prompt parks. An active run goes on without a caller and parks at the first approval or question, and another gohome can watch it (ADR-031). Restarting the caller loses nothing, as long as the restart does not signal gohome too. Under systemd the default `KillMode=control-group` sends SIGTERM to every process of the service, which cancels an active run; `docs/CONTROL.md` says how to avoid it. A steer still unread when a detached run ends starts no new run.
-- **It parks in yolo mode too.** Yolo still asks for writes to config or skill folders, for sudo without a password, and for the `question` tool. One rule for all modes, and the user can still answer later.
-- **Signals:** SIGTERM parks an open prompt and exits 0. It leaves a run that is already parking alone, also with exit 0. Otherwise it cancels the run, if there is one. SIGINT always cancels the run. Exit code 130 means that a signal ended the process, by a cancel or while idle.
-- **SIGHUP and SIGPIPE are caught and dropped.** Both can come when the caller goes away, and each would end the process before the run can go on or park. The closed stdin already says that the caller is gone. They are caught, not ignored, because an ignored signal stays ignored in every program that gohome starts.
-- **Not on Windows:** `--control` exits 1 there with a message.
+- **A new frontend,** `--control`, runs one session over JSON lines and reads stdin all the time. `--prompt -` stays as it is, because scripts may depend on it. The protocol has a version.
+- **No server and no socket.** The caller starts one gohome process for each session. A resume, or another model, project or settings, is a new process, because starting one is cheap. One-shot flags list, show, stop and delete sessions.
+- **The caller holds the queue.** A message during a run is refused.
+- **Every prompt goes to the caller.** This includes calls that the auto mode classifier does not allow, and the `question` tool in every mode.
+- **A `cancel` line is a user cancel,** so it can remove the request (ADR-029). A signal is not.
+- **When the caller goes away, the run goes on and parks at the first prompt** (ADR-031). An open prompt parks at once. So a caller can restart without losing work.
+- **It parks in yolo mode too,** at the prompts that yolo keeps (ADR-034). A background run of the TUI refuses these calls. Here there is one rule for all modes, and the user can still answer later.
+- **A steer that was not read goes back to the caller** as `steer_returned`, and starts no new run.
+- **SIGTERM parks an open prompt,** and otherwise cancels the run. SIGINT always cancels. SIGHUP and SIGPIPE are caught and dropped, because both can come when the caller goes away and would end the process before it can park. They are not ignored, for the reason in ADR-031.
+- **Settings cannot be changed through control mode.** That would put API keys and safety rules on the network path of the caller.
 
-### What changes from earlier records
+### Why this is not the split that ADR-014 rejects
 
-- **ADR-008:** `--prompt` keeps its rules. The added approval answers and the auto mode fallback are for control mode only.
-- **ADR-029:** only the TUI removed a cancelled run. A `cancel` line of control mode does it too.
-- **ADR-030:** the tool was registered only in the TUI and in `--prompt -` with `--approve=ask`. Control mode registers it in every mode.
-- **ADR-031,** four differences:
-  - Headless mode never parks and refuses a parked session. Control mode parks, and opens parked sessions.
-  - SIGTERM cancels the run in ADR-031. In control mode it parks an open prompt first.
-  - A TUI background run under yolo refuses a config write or a sudo call without a password, and leaves a question unanswered. A detached control run parks at all three.
-  - A steer still unread when a detached run ends is written as `steer_returned` and starts no run. In ADR-031 it is delivered as its own message.
-
-### Why this is not the split ADR-014 rejects
-
-- The old daemon made a new frontend for each connection and made the TUI its client. Here the TUI is not involved, there is no socket, and one frontend lives as long as the process.
-- There is no reconnecting: once the caller is gone, no other caller takes control of that process. It can be watched and stopped, and the session can be opened when it ends.
-- The protocol runs over the pipes of a child process, so it needs no Unix socket, which broke Windows before.
+The old daemon made the TUI its client and made a new frontend for each connection. Here the TUI is not involved, and one frontend lives as long as the process. Nobody can reconnect: once the caller is gone, the run can only be watched or stopped until it ends. The protocol uses the pipes of a child process and no Unix socket.
 
 ### Consequences
 
-- There is a second headless frontend and a protocol that callers depend on, so a change to it has to respect its version.
+- Callers depend on the protocol, so a change that breaks them must raise its version.
 - The caller must always read stdout. If it stops, the agent blocks when the pipe is full.
-- A caller that wants a session's earlier model has to pass `--model`; a resume does not restore it, as with `--session` today.
-- Settings cannot be edited through control mode, because that would put API keys and safety rules on the network path of the caller.
+- A resume does not restore the model of the session. The caller passes `--model`.
+- `--control` does not work on Windows.
 
 ## ADR-033: Prompts wait while the user types
 
