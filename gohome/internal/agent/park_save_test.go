@@ -84,7 +84,9 @@ func TestResumeParked_UnsavedApprovalDoesNotRun(t *testing.T) {
 		t.Errorf("history = %+v, want it as before", p.sess.History)
 	}
 
-	p.a.RefuseWhileParked(p.sess, UserInput{Text: "go on"})
+	if err := p.a.RefuseWhileParked(p.sess, UserInput{Text: "go on"}); err == nil {
+		t.Error("RefuseWhileParked = nil, want an error")
+	}
 	if n := len(p.client.Requests()); n != 0 || len(p.sess.History) != len(before) {
 		t.Errorf("%d requests, history %+v; want nothing sent or added", n, p.sess.History)
 	}

@@ -591,6 +591,8 @@ func TestLoad_Parked(t *testing.T) {
 			nil, history(three, one, mayHaveRun("t2"), skipped("t3"))},
 		{"approved, then more messages", parkedEvents(allowT2, userEv("next")),
 			nil, append(history(three, one, mayHaveRun("t2"), skipped("t3")), userMsg("next"))},
+		{"approved, then parked again and never answered", parkedEvents(allowT2, Parked{ToolUseID: "t2"}, userEv("next")),
+			nil, append(history(three, one, skipped("t2"), skipped("t3")), userMsg("next"))},
 		{"approved, with its result", parkedEvents(allowT2, ToolResult{ToolUseID: "t2", Content: "two"}),
 			nil, history(three, one, toolResult("t2", "two", false), skipped("t3"))},
 		{"never answered", parkedEvents(userEv("next")),

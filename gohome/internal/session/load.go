@@ -114,6 +114,7 @@ func load(path string, live bool) (*Session, error) {
 				return true
 			}
 			parked = &ev
+			delete(mayHaveRun, ev.ToolUseID)
 
 		case "approval":
 			// ADR-031: an allowed call may have run before a crash, so it is never
