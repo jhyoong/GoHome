@@ -62,6 +62,7 @@ The run that starts with `parked: true` takes up the call that was waiting.
 - A question is always asked again.
 - `tool_call_done` is not repeated. For a question or a subagent, `tool_started` comes again with the same id, and `session_started` comes again for the subagent.
 - Wait for the `approval_request` or `question_request` before you send SIGTERM. Until the call is asked again, SIGTERM cancels the run, and the parked call is lost.
+- When the call is allowed, its approval is saved to disk before the call runs. If that fails, for example on a full disk, the call does not run and still waits, and the run ends with `outcome` `error`. After that, every `user_message` and `compact` of this process ends with `error` too, and nothing is sent to the model. A `user_message` also gives a `rewound` event with its text. Fix the cause, send `exit`, and open the session again.
 
 ## The pipes
 
@@ -217,7 +218,7 @@ Only one prompt is open at a time, because subagents run one at a time. It close
 | `cancelled` | Cancelled by a `cancel` line or a signal |
 | `denied` | A `deny_stop` answer ended it |
 | `parked` | It stopped at a tool call that waits for the user. gohome then exits |
-| `error` | It failed. `error` holds the text. The process goes on and takes the next message |
+| `error` | It failed. `error` holds the text. The process goes on and takes the next message, unless a [parked call](#parked-sessions) still waits |
 
 When `run_end` is written, the session file holds the whole run, unless a `notice` event with `session not saved: ...` came before it. That notice comes once per process. After it, no later `run_end` promises a complete file.
 
@@ -251,7 +252,7 @@ Every event has `kind` and `sessionID`. Durations are in nanoseconds. Empty fiel
 | `compacted` | `compactBefore`, `compactAfter`: estimated tokens of the replaced part, before and after. Compaction can also start by itself during a run |
 | `steer_delivered` | `steerText`, `images` |
 | `user_images` | `images` |
-| `rewound` | `rewoundText`: the cancelled message was removed. Act on it whatever the `outcome` of the run is: in rare cases that is `done` |
+| `rewound` | `rewoundText`: the cancelled message was removed, or the message was not sent because a [parked call](#parked-sessions) still waits. Act on it whatever the `outcome` of the run is: in rare cases that is `done` |
 | `session_started` | `parentSessionID`, `toolCallID`: a subagent started |
 | `session_ended` | `endReason`: a subagent ended (`done`, `stopped`, `cancelled`, `parked` or `error`) |
 

@@ -25,6 +25,10 @@ Unlike `Ctrl+Z` in a shell, this does not suspend gohome, and the shell prompt d
 
 To decide later, press `Ctrl+C` at that prompt: the call stays parked and gohome quits. `Esc` and the deny options refuse the call. At any other prompt `Ctrl+C` denies, as usual.
 
+When you allow the parked call, gohome saves your approval to disk before the call runs. If that fails, for example because the disk is full, the call does not run and still waits, and the error names the cause. Until you open the session again, gohome does not send a message or run `/compact` in it: your text goes back to the editor. Fix the cause, then quit and open the session again, or use `/new` and then `/resume`. An "allow always" rule may already be saved at that point, and then the call runs without a prompt when you open the session again.
+
+If gohome dies after you allowed the call and before its result is saved, the call is not offered again, because it may have run. The model is told so.
+
 **Watching.** `gohome --resume` or `gohome --session <id>` on a session that runs in the background opens a read-only viewer. It shows the conversation as it grows, and a panel in place of the editor with the state: running, stopping, parked, finished or lost (the process died without a clean end). Subagent views open as usual. Keys:
 
 | Key | Action |

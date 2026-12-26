@@ -661,7 +661,7 @@ The model could only ask by ending its turn. With a slow local model, a wrong gu
 ## ADR-031: Background runs park at approvals, and a viewer takes over
 
 - Date: 2026-12-23
-- Status: Implemented (PR #106). Changed in PR #109 (Ctrl+C at a parked call, the host in the lock)
+- Status: Implemented (PR #106). Changed in PR #109 (Ctrl+C at a parked call, the host in the lock) and PR #TBD (the approval of a parked call is on disk before the call runs)
 - For the user: `docs/BACKGROUND.md`. Design: `docs/superpowers/specs/2026-12-23-background-runs-design.md`
 - Control mode has its own rules for a run without a caller (ADR-032)
 
@@ -687,7 +687,9 @@ gohome often runs over SSH without tmux. A lost connection sent SIGHUP, which ki
 **Parking**
 
 - **A run that needs the user stops at the call, and the process exits.** It does not guess and does not wait. The session file gets a `parked` event with the ID of the call. The call and the later calls of the reply have no result yet. A `question` call parks in the same way. In a subagent, the subagent parks first, and then its parent at the `subagent` call.
-- **A later message, tool result, approval or compaction in the file clears the park.** An approval too: a call that was allowed just before a crash may have run, so it must not be offered again.
+- **A later message, tool result, approval or compaction in the file clears the park.** An approval too: a call that was allowed just before a crash may have run, so it must not be offered again. A later line that is damaged counts as an approval, because it may have been one. The model is told that the call may or may not have run.
+- **The approval of a parked call is on disk before the call runs.** Only this call waits for the file. If the approval cannot be saved, for example on a full disk, the call does not run and stays parked, and the run ends with an error. In a subagent, its parent stays parked too. gohome takes no message for the session until it is opened again, because the history ends in a call without a result.
+- **A failed write is cut out of the session file,** so that half a line does not clear the park of a call that never ran. If the cut fails too, the park is cleared. That is the safe direction.
 - **Opening the session carries on from the call.** The call goes through the guard again, and nothing is sent to the model a second time (ADR-010). The prompt takes no answer for one second, so that a key meant for the viewer cannot approve it. Ctrl+C leaves the call parked and quits.
 - **A cancel wins over a park** that happens at the same time.
 - **Messages that were queued before the detach** are sent when the run ends, and dropped when it parks.
@@ -707,7 +709,6 @@ One process runs the session and is the only one that writes it. The viewer is a
 - On Linux, logging out can still end gohome (`KillUserProcesses=yes`). A notice says so at startup.
 - The viewer shows whole messages, because streamed text is not saved.
 - After a take-over, settings and the model come from the current files, yolo and auto are off unless a flag sets them, and `edit` needs a new `read`.
-- A crash or power loss at a bad moment can lose the approval line, and the call is then offered again (follow-up 143).
 - Windows has the lock, but no background runs yet.
 
 ## ADR-032: Headless control mode, so another program can run a session
