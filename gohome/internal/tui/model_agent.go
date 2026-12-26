@@ -96,12 +96,6 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 	case agent.EventSessionEnded:
 		m.onSessionEnded(sv, ev)
 
-	case agent.EventSessionSwapped:
-		m.mainID = ev.SessionID
-		m.getOrCreateSession(ev.SessionID, 0).Depth = 0
-		m.setFocus(ev.SessionID)
-		m.statusMsg = "Switched to session: " + ev.SessionID
-
 	case agent.EventError:
 		m.onError(sv, ev)
 	}
@@ -290,9 +284,6 @@ func (m *Model) onSessionEnded(sv *SessionView, ev agent.Event) {
 	sv.EndReason = ev.EndReason
 	if sv.Depth > 0 {
 		m.takePendingSteer(sv, m.childSteerCh)
-	}
-	if ev.EndReason == "done" && sv.Depth == 0 {
-		sv.Completed = true
 	}
 }
 

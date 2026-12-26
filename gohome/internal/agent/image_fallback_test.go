@@ -295,7 +295,7 @@ func TestSessionState_ImagesOff(t *testing.T) {
 	}
 	s.TurnImagesOff(s.ModelSettings())
 	dir := t.TempDir()
-	if err := s.Swap("new", SwapTarget{Session: session.NewSession("s2", dir, "x", "y"), Path: filepath.Join(dir, "s2.jsonl")}); err != nil {
+	if err := s.Swap(SwapTarget{Session: session.NewSession("s2", dir, "x", "y"), Path: filepath.Join(dir, "s2.jsonl")}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Writer().Close() })

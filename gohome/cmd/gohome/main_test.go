@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -61,6 +62,18 @@ func (r *recorderFrontend) count(kind agent.EventKind) int {
 	n := 0
 	for _, ev := range r.events {
 		if ev.Kind == kind {
+			n++
+		}
+	}
+	return n
+}
+
+func (r *recorderFrontend) countIn(sessionID string, kind agent.EventKind) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := 0
+	for _, ev := range r.events {
+		if ev.SessionID == sessionID && ev.Kind == kind {
 			n++
 		}
 	}
@@ -183,44 +196,37 @@ func TestRunLoop_CancelMidTurn(t *testing.T) {
 	l.stop(t)
 }
 
-func TestConcurrentSwapAndRun(t *testing.T) {
+func swapTarget(t *testing.T, id string) agent.SwapTarget {
+	return agent.SwapTarget{
+		Session: session.NewSession(id, t.TempDir(), "model", "ep"),
+		Path:    filepath.Join(t.TempDir(), id+".jsonl"),
+		New:     true,
+	}
+}
+
+func TestRunLoop_SwapDuringARunIsRefused(t *testing.T) {
 	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
 	l := startLoop(t, fe, blockingClient(t))
+	t.Cleanup(func() { _ = l.state.Writer().Close() })
+	target := swapTarget(t, "swapped")
 
 	fe.input <- agent.UserInput{Text: "hello"}
 	waitFor(t, "the first event", func() bool { return fe.total() > 0 })
-
-	newSess := session.NewSession("swapped", t.TempDir(), "model", "ep")
-	newWriterPath := filepath.Join(t.TempDir(), "swapped.jsonl")
-
-	err := l.state.Swap("new swapped", agent.SwapTarget{Session: newSess, Path: newWriterPath})
-	if err != nil {
-		t.Fatalf("swap error: %v", err)
-	}
-
-	if l.state.Session().ID != "current" {
-		t.Errorf("session = %q, want current (swap is queued)", l.state.Session().ID)
+	if err := l.state.Swap(target); !errors.Is(err, agent.ErrRunActive) {
+		t.Fatalf("Swap during a run = %v, want ErrRunActive", err)
 	}
 
 	l.loop.cancelRun()
-	waitFor(t, "EventSessionSwapped", func() bool { return fe.count(agent.EventSessionSwapped) == 1 })
-	t.Cleanup(func() { _ = l.state.Writer().Close() })
-
-	if l.state.Session().ID != "swapped" {
-		t.Errorf("session = %q, want swapped (drain should have run)", l.state.Session().ID)
-	}
-	fe.mu.Lock()
-	var sawSwapped bool
-	for _, ev := range fe.events {
-		if ev.Kind == agent.EventSessionSwapped && ev.SessionID == "swapped" {
-			sawSwapped = true
-		}
-	}
-	fe.mu.Unlock()
-	if !sawSwapped {
-		t.Error("frontend did not receive EventSessionSwapped for the swapped session")
+	waitFor(t, "the cancelled run to end", func() bool { return fe.count(agent.EventRunDone) == 1 })
+	if l.state.Session() != l.sess {
+		t.Errorf("session = %q after the run, want current", l.state.Session().ID)
 	}
 
+	if err := l.state.Swap(target); err != nil {
+		t.Fatalf("Swap after the run: %v", err)
+	}
+	fe.input <- agent.UserInput{Text: "next"}
+	waitFor(t, "a run in the new session", func() bool { return fe.countIn("swapped", agent.EventSending) == 1 })
 	l.stop(t)
 }
 
@@ -354,21 +360,27 @@ func (d *denyFrontend) RequestApproval(_ context.Context, _ guard.ApprovalReques
 	return guard.ApprovalDecision{Outcome: guard.Deny}, nil
 }
 
-func TestRunLoop_DeniedRunAppliesPendingSwap(t *testing.T) {
-	newSess := session.NewSession("swapped", t.TempDir(), "model", "ep")
-	newWriterPath := filepath.Join(t.TempDir(), "swapped.jsonl")
+func TestRunLoop_SwapAfterADeniedRun(t *testing.T) {
+	target := swapTarget(t, "swapped")
 	fe := &denyFrontend{recorderFrontend: recorderFrontend{input: make(chan agent.UserInput, 1)}}
 	var l *testLoop
-	fe.onApproval = func() {
-		_ = l.state.Swap("new swapped", agent.SwapTarget{Session: newSess, Path: newWriterPath})
-	}
+	var during error
+	fe.onApproval = func() { during = l.state.Swap(target) }
 	l = startLoop(t, fe, &llmtest.Client{Events: []common.StreamEvent{
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "shell", InputJSON: `{}`}, turnEnd("tool_use"),
 	}})
 	t.Cleanup(func() { _ = l.state.Writer().Close() })
 
 	fe.input <- agent.UserInput{Text: "hello"}
-	waitFor(t, "the pending swap to apply after a denied run", func() bool { return l.state.Session().ID == "swapped" })
+	waitFor(t, "the denied run to end", func() bool { return fe.count(agent.EventRunDone) == 1 })
+	if !errors.Is(during, agent.ErrRunActive) {
+		t.Errorf("Swap at the approval = %v, want ErrRunActive", during)
+	}
+	if err := l.state.Swap(target); err != nil {
+		t.Fatalf("Swap after the denied run: %v", err)
+	}
+	fe.input <- agent.UserInput{Text: "next"}
+	waitFor(t, "a run in the new session", func() bool { return fe.countIn("swapped", agent.EventRunDone) == 1 })
 	l.stop(t)
 }
 
@@ -543,15 +555,6 @@ func TestRunLoop_CompactMarkerTextIsSent(t *testing.T) {
 	}
 }
 
-func badWriterPath(t *testing.T) string {
-	t.Helper()
-	blocker := filepath.Join(t.TempDir(), "blocker")
-	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return filepath.Join(blocker, "s.jsonl")
-}
-
 func TestNewAndResumeSession(t *testing.T) {
 	home, cwd := t.TempDir(), t.TempDir()
 	firstPath := filepath.Join(t.TempDir(), "first.jsonl")
@@ -600,38 +603,6 @@ func TestNewAndResumeSession(t *testing.T) {
 	}
 	if !strings.Contains(string(firstData), "back again") {
 		t.Errorf("resumed file has no new message:\n%s", firstData)
-	}
-}
-
-func TestDrainPendingSwap_FailureNotice(t *testing.T) {
-	sess := session.NewSession("current", t.TempDir(), "model", "ep")
-	writer := sessiontest.OpenWriter(t, filepath.Join(t.TempDir(), "s.jsonl"))
-	state := agent.NewSessionState(sess, writer, nil)
-	fe := &recorderFrontend{}
-	a := &agent.Agent{State: state, Frontend: fe}
-
-	state.MarkBusy()
-	other := session.NewSession("other", t.TempDir(), "model", "ep")
-	if err := state.Swap("new other", agent.SwapTarget{Session: other, Path: badWriterPath(t), New: true}); err != nil {
-		t.Fatalf("Swap: %v", err)
-	}
-	state.MarkIdle()
-	drainPendingSwap(a, fe)
-
-	if got := state.Session().ID; got != "current" {
-		t.Fatalf("session = %q, want current", got)
-	}
-	var swappedBack, notice bool
-	for _, ev := range fe.events {
-		if ev.Kind == agent.EventSessionSwapped && ev.SessionID == "current" {
-			swappedBack = true
-		}
-		if ev.Kind == agent.EventNotice && strings.Contains(ev.Notice, "session switch (new other) failed") {
-			notice = true
-		}
-	}
-	if !swappedBack || !notice {
-		t.Errorf("events = %+v, want swap back to current and a failure notice", fe.events)
 	}
 }
 

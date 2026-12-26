@@ -167,7 +167,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   st_children --&gt; st_loop
   st_children --&gt;|parked| st_park_run
   st_wizard --&gt;|saved, parked| st_park_run
-  ss_swapped__from[&quot;Session state: TUI switches to the new session -#gt;&quot;]
+  ss_swapped__from[&quot;Session state: TUI switches to the new session and drops the views of the old one -#gt;&quot;]
   click ss_swapped__from &quot;#area-session_state&quot;
   class ss_swapped__from ext
   ss_swapped__from --&gt;|parked| st_park_run
@@ -185,10 +185,6 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click r_done__from &quot;#area-agent_loop&quot;
   class r_done__from ext
   r_done__from --&gt; st_loop
-  ss_pending__to[&quot;-#gt; Session state: Queued swap applied after the run&quot;]
-  click ss_pending__to &quot;#area-session_state&quot;
-  class ss_pending__to ext
-  st_loop --&gt;|after run| ss_pending__to
   ui_quit__from[&quot;User input: /quit: exit -#gt;&quot;]
   click ui_quit__from &quot;#area-user_input&quot;
   class ui_quit__from ext
@@ -491,7 +487,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ss_lock__to &quot;#area-session_state&quot;
   class ss_lock__to ext
   ui_resume --&gt;|pick| ss_lock__to
-  ss_swap__to[&quot;-#gt; Session state: Swap the session: now if idle, else queued; the lock moves with it, and the old one is released after the old file is closed&quot;]
+  ss_swap__to[&quot;-#gt; Session state: Swap the session: the lock moves with it, and the old one is released after the old file is closed. Refused with an error while a run is active #40;the TUI refuses /new and /resume before that#41;&quot;]
   click ss_swap__to &quot;#area-session_state&quot;
   class ss_swap__to ext
   ui_new --&gt; ss_swap__to
@@ -1596,12 +1592,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
   ss_lock[&quot;/resume: take the lock of the chosen session before it is loaded; refused with a message when another process holds it, or when it is the active session&lt;br/&gt;&lt;small&gt;cmd/gohome.resumeSession&lt;/small&gt;&quot;]
-  ss_swap[&quot;Swap the session: now if idle, else queued; the lock moves with it, and the old one is released after the old file is closed&lt;br/&gt;&lt;small&gt;internal/agent.#40;*SessionState#41;.Swap&lt;/small&gt;&quot;]
-  ss_pending[&quot;Queued swap applied after the run&lt;br/&gt;&lt;small&gt;cmd/gohome.drainPendingSwap&lt;/small&gt;&quot;]
-  ss_swapped[&quot;TUI switches to the new session&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleAgentEvent&lt;/small&gt;&quot;]
+  ss_swap[&quot;Swap the session: the lock moves with it, and the old one is released after the old file is closed. Refused with an error while a run is active #40;the TUI refuses /new and /resume before that#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*SessionState#41;.Swap&lt;/small&gt;&quot;]
+  ss_swapped[&quot;TUI switches to the new session and drops the views of the old one&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.dropOtherSessions&lt;/small&gt;&quot;]
   click ss_swapped &quot;#screen-ss_swapped&quot;
   class ss_swapped hasScreen
-  ss_swap_fail[&quot;Queued swap failed to open the new file: TUI goes back to the session still in use, with a notice #40;the old file stays open and locked#41;&lt;br/&gt;&lt;small&gt;cmd/gohome.drainPendingSwap&lt;/small&gt;&quot;]
+  ss_swap_fail[&quot;Swap refused, or the new file did not open: the status line shows the error, and the lock of the new session is released. The session in use stays open and locked&lt;br/&gt;&lt;small&gt;internal/agent.ErrRunActive&lt;/small&gt;&quot;]
   ss_writer[&quot;Messages, approvals and results are written to the session JSONL&lt;br/&gt;&lt;small&gt;internal/session.#40;*Writer#41;.Emit&lt;/small&gt;&quot;]
   ss_write_fail[&quot;Write failed: 'session not saved' notice, once per session&lt;br/&gt;&lt;small&gt;cmd/gohome.#40;*inputLoop#41;.run&lt;/small&gt;&quot;]
   ss_list[&quot;List sessions for this directory #40;subagents hidden#41;&lt;br/&gt;&lt;small&gt;internal/session.List&lt;/small&gt;&quot;]
@@ -1620,10 +1615,6 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click st_park_run__to &quot;#area-startup&quot;
   class st_park_run__to ext
   ss_swapped --&gt;|parked| st_park_run__to
-  st_loop__from[&quot;Startup: Agent goroutine: wait for input, run, apply a queued session swap -#gt;&quot;]
-  click st_loop__from &quot;#area-startup&quot;
-  class st_loop__from ext
-  st_loop__from --&gt;|after run| ss_pending
   ui_config_save__from[&quot;User input: Save: both files checked together, and the global file alone; nothing written if they would not load -#gt;&quot;]
   click ui_config_save__from &quot;#area-user_input&quot;
   class ui_config_save__from ext
@@ -1643,10 +1634,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class ui_model__from ext
   ui_model__from --&gt; ss_model
   ss_swap --&gt;|resume| ss_load
-  ss_swap --&gt;|busy| ss_pending
-  ss_swap --&gt;|idle| ss_swapped
-  ss_pending --&gt; ss_swapped
-  ss_pending --&gt;|open failed| ss_swap_fail
+  ss_swap --&gt;|ok| ss_swapped
+  ss_swap --&gt;|error| ss_swap_fail
+  st_loop__from[&quot;Startup: Agent goroutine: wait for input, run, apply a queued session swap -#gt;&quot;]
+  click st_loop__from &quot;#area-startup&quot;
+  class st_loop__from ext
   st_loop__from --&gt; ss_writer
   ss_writer --&gt;|error| ss_write_fail
 </pre></section>
@@ -2196,10 +2188,9 @@ Esc to close · --END--
 <span style="background:#262626">                                                                                </span>
 <span style="background:#262626"></span><span style="color:#808080;background:#262626">  ↑↓ choose · Enter confirm · Esc keep watching</span><span style="background:#262626">                                 </span>
 <span style="color:#666666;background:#000000">20261206-095500-a1b2 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-ss_swapped"><h2>TUI switches to the new session</h2>
-<p>Session state · <code>internal/tui.(*Model).handleAgentEvent</code> · <a href="#area-session_state">back to Session state</a></p>
-<pre class="term" style="width:80ch"><span style="background:#00005f"> </span><span style="color:#5fafff;background:#00005f;font-weight:bold">main</span><span style="background:#00005f"> </span>   <span style="color:#87d787">✓</span> <span style="color:#808080">1 done</span>
-Switched to session: 20261203-101500-e5f6
+<section id="screen-ss_swapped"><h2>TUI switches to the new session and drops the views of the old one</h2>
+<p>Session state · <code>internal/tui.(*Model).dropOtherSessions</code> · <a href="#area-session_state">back to Session state</a></p>
+<pre class="term" style="width:80ch">New session: 20261203-101500-e5f6
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#1a1b1e;background:#d4d4d4"> </span>
 

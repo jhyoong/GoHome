@@ -88,7 +88,6 @@ func TestEventKindConstants(t *testing.T) {
 		{EventThinkingDone, "thinking_done"},
 		{EventToolDenied, "tool_denied"},
 		{EventRunDone, "run_done"},
-		{EventSessionSwapped, "session_swapped"},
 		{EventSending, "sending"},
 		{EventCompacted, "compacted"},
 		{EventRewound, "rewound"},
