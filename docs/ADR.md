@@ -115,36 +115,26 @@ Merged into ADR-020.
 ## ADR-008: Headless runs deny by default, with distinct exit codes and a sudo env var
 
 - Date: 2026-12-03
-- Status: Implemented (branch feat/approval-guard)
+- Status: Implemented (PR #72)
+- Policies, messages and exit codes for the user: `docs/HEADLESS.md`
 
 ### Context
 
-- Scripts and other agents call gohome headless. They expect work or research done, and always a final reply.
-- `--prompt` required `--yolo`, so a caller could not run with whitelist-only safety. The headless frontend allowed every call that reached it, and sudo ran with no password.
-- A caller could not tell from the exit code whether calls were refused. JSONL mode exited after the first agent error.
+Scripts and other agents call gohome headless. They expect the work done and a final reply. `--prompt` used to need `--yolo`, so a caller could not run with only the whitelist, and could not see that calls were refused.
 
 ### Decision
 
-- New flag `--approve=deny|auto|ask|yolo`, used with `--prompt`. The default is `deny`. `--prompt` no longer needs `--yolo`. `--yolo` is shorthand for `--approve=yolo`.
-  - `deny`: calls that are not whitelisted are refused.
-  - `auto`: the classifier decides. Unsafe calls and classifier failures are refused.
-  - `ask`: JSONL mode only. gohome writes `approval_request` to stdout and reads `approval_response` from stdin. There is no "allow always".
-  - `yolo`: everything is allowed.
-- The denylist applies in every policy.
-- A refused call gets a tool error that tells the model to try another approach, and the run continues. The run still ends with a reply.
-- Sudo: gohome reads `GOHOME_SUDO_PASSWORD` at startup and removes it from its own environment before any tool runs, so child processes do not inherit it. Without it, sudo calls are refused. In `ask` mode the caller is asked for the password instead.
-- Only policy refusals count as refused calls: the denylist, the `deny` and `auto` policies, a missing sudo password, and writes to `.gohome`. In `ask` mode, the caller's own deny answers do not count, because the caller already knows about them.
-- Refused calls are reported: one stderr line each in plain-text mode, one event each in JSONL mode.
-- Exit codes: 0 ok, 1 error, 2 bad flags, 3 finished with at least one refused call, 130 interrupted.
-- `--yolo` combined with a different `--approve` value is an error, and usage errors exit 2.
-- JSONL mode does not exit on an agent error. It emits an error event and keeps reading stdin. The final exit code is 1 if any turn had an error, else 3 if any call was refused, else 0.
+- **Deny by default.** `--approve` sets the policy for calls that are not whitelisted: `deny` (default), `auto`, `ask` (JSONL only, the caller answers) or `yolo`.
+- **Some checks stay in every policy.** The denylist always applies. Writes to `.gohome` or a skill folder need an answer from the caller (`ask`), and are refused in the other policies, also in `yolo`. Sudo without a password works the same way.
+- **A refusal does not end the run.** The model gets an error that tells it to try another way, so the caller still gets a reply.
+- **Exit code 3 means that the run finished, but calls were refused by policy.** It is not a failure. In `ask`, the caller's own denials do not count, because the caller knows about them.
+- **An agent error does not end JSONL mode.** gohome reports it, reads the next message, and exits with 1 at the end.
+- **The sudo password comes from `GOHOME_SUDO_PASSWORD`.** gohome removes it from its environment at startup, so child processes do not inherit it.
 
 ### Consequences
 
-- Headless runs are safe without extra flags. Callers that relied on `--yolo` keep working.
-- Callers must handle exit code 3. It means "finished, but some calls were refused by policy", not a failure.
-- The sudo password is still readable. Any process of the same user, including shell commands the model runs, can read it from gohome's process environment (`ps eww -p <pid>` on macOS, `/proc/<pid>/environ` on Linux), and from the calling process if that process exported it. `docs/HEADLESS.md` warns about this and suggests `NOPASSWD` sudoers rules for the needed commands, or `--approve=ask` where the caller supplies the password, as safer options.
-- Changed 2026-12-24: `--control` runs one session over JSONL with its own approval answers: allow always, deny with a message, and auto mode that asks the caller when it cannot allow a call. `--prompt` keeps these rules (ADR-032).
+- The sudo password is not hidden. A process of the same user can still read it from gohome's process environment. `docs/HEADLESS.md` names safer options.
+- `--control` has its own approval answers (ADR-032).
 
 ---
 
