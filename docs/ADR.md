@@ -336,29 +336,29 @@ Compaction was checked only after a turn, from the usage of that turn. Tool resu
 
 Merged into ADR-024.
 
-## ADR-018: Mouse capture is always on, Enter opens a subagent, Left goes back, and Esc only cancels
+## ADR-018: Mouse capture is always on, Enter opens a subagent, Left goes back, and Esc never leaves a session view
 
 - Date: 2026-12-06
-- Status: Implemented (branch feat/ui-ux-refresh)
+- Status: Implemented (PR #80). Changed in PR #110 (Left and Right at a prompt, ADR-035)
+- For the user: `docs/USAGE.md`, all keys, "Spinner" and "Mouse and text selection"
 
 ### Context
 
-- Mouse capture used to turn off after an idle time so users could select text. The wheel then stopped scrolling until the next click, and the switch was hard to predict.
-- Subagent navigation only cycled through sessions. Enter on a subagent entry expanded it. Esc closed the file search popup or cancelled a run.
-- The spinner showed only the current step ("Sending...", "Generating..." and so on), with no elapsed time. Token counts left out cache read and write tokens.
+- Mouse capture used to turn off after an idle time so that users could select text. The wheel then stopped scrolling until the next click, and the switch was hard to predict.
+- Moving between sessions was only possible by cycling through them. Enter on a subagent entry expanded it.
+- The spinner showed only the current step, with no time. Token counts left out cache tokens.
 
 ### Decision
 
-- Mouse capture is always on. There is no idle timeout. Text selection uses a modifier key that depends on the terminal (`docs/USAGE.md`, "Mouse and text selection"). `/mouse` turns capture off until you run `/mouse` again.
-- Enter on a subagent line opens its view. Left, with an empty editor, goes back. Ctrl+Left and Ctrl+Right cycle through sessions. Ctrl+Shift+Left and Ctrl+Shift+Right do the same, because macOS keeps Ctrl+Left/Right for switching Spaces (added later). Each view keeps its own cursor and scroll position.
-- Esc only cancels (a run, an approval prompt, an overlay). It never leaves a subagent view.
-- There are no live token estimates. The spinner shows the step and elapsed time. Token counts come from server usage and include cache read and write tokens, in the status bar, `/tokens` and warnings.
+- **Mouse capture is always on,** with no idle timeout. Selecting text needs a modifier key that depends on the terminal. `/mouse` turns capture off and on.
+- **Enter on a subagent line opens its view, and Left goes back.** Left does this only when the editor is empty or hidden, so it still moves the cursor in text. Each view keeps its own cursor and scroll position.
+- **Ctrl+Shift+Left and Ctrl+Shift+Right cycle through the sessions too,** because macOS keeps Ctrl+Left and Ctrl+Right for switching Spaces.
+- **Esc never leaves a session view.** It closes what is open (a prompt, an overlay, the file search), takes back unsent messages (ADR-003), or cancels a run when pressed twice.
+- **No live token estimates.** The spinner shows the step and the elapsed time. Token counts come from the server and include cache read and write tokens.
 
 ### Consequences
 
 - The wheel always works, but selecting text needs a modifier key. The hint for iTerm2, Windows Terminal and VS Code still needs a manual check (`docs/TODO`).
-- Left with an empty editor has a second meaning in subagent views. In the main view it does nothing.
-- Token totals can be higher than before, because cache tokens are now counted.
 
 ## ADR-019: The system prompt is built from named sections
 
