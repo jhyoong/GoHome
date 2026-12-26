@@ -30,7 +30,7 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `--verbose` | Emit all agent events as JSON lines to stdout (for programmatic use with `--prompt -`) |
 | `--silent` | With `--prompt`, do not print notices or denied calls to stderr. Errors are still printed. Cannot be used with `--verbose` |
 | `--config` | Print merged configuration and exit. API keys and all header values are masked |
-| `--show-system-prompt` | Print the final system prompt, with each section marked default, custom or removed, and exit |
+| `--show-system-prompt` | Print the final system prompt, with the state of each section, such as default or custom, and exit |
 | `--version` | Print version and the git commit it was built from, then exit |
 
 ## Keybindings
@@ -113,7 +113,7 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 | `/yolo` | Toggles yolo mode (skip all approval prompts). Turning it on turns auto off |
 | `/auto` | Toggles auto mode (an LLM classifier approves safe tool calls). Turning it on turns yolo off |
 | `/tokens` | Opens token usage detail overlay |
-| `/systemprompt` | Shows the system prompt sent to the model, with each section marked default, custom or removed. Control and invisible characters show as codes such as `\x1b` |
+| `/systemprompt` | Shows the system prompt sent to the model, with the state of each section, such as default or custom. Control and invisible characters show as codes such as `\x1b` |
 | `/skills` | Lists the skills found, where each came from, whether it is listed, left out or disabled, and the scan warnings. See [Skills](#skills) |
 | `/<skill-name> [text]` | Loads that skill into the message. See [Skills](#skills) |
 | `/compact` | Summarize older messages now (only when no run is active) |

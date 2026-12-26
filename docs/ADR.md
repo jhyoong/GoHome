@@ -4,8 +4,6 @@ Each record states one current decision, why it was made, and what follows from 
 
 Status values: Proposed, Accepted (decided, not built yet), Implemented, Superseded.
 
----
-
 ## ADR-001: Link subagent sessions to their tool entry by tool_use ID
 
 - Date: 2026-12-02
@@ -21,13 +19,9 @@ One assistant message can have several `subagent` calls, and all their entries a
 - A resumed subagent (ADR-009) has one ID for each call, and is linked to all of them.
 - Live, without a matching ID, the oldest unlinked `subagent` entry is used. The calls of one message run in order.
 
----
-
 ## ADR-002: Route steer messages by the focused view
 
 Merged into ADR-003.
-
----
 
 ## ADR-003: A steer goes to the focused session and skips its remaining tool calls
 
@@ -52,8 +46,6 @@ A steer is a message sent while a run is at work. One reply can hold several too
 
 - No work is lost, because skipped calls never started. The cost is one extra turn when the model makes them again.
 
----
-
 ## ADR-004: Project settings override only the keys they set
 
 - Date: 2026-12-03
@@ -74,8 +66,6 @@ The global and project settings were merged field by field in Go code. A project
 
 - One merge rule for all keys. New settings fields need no merge code.
 - A value of the wrong type is an error that names the file.
-
----
 
 ## ADR-005: Auto-compaction is on by default, and uses the context window of the active model
 
@@ -98,19 +88,13 @@ Compaction was off by default, so users saw the context warnings but nothing com
 
 - A session that fills the window is compacted instead of failing. Each compaction costs one extra LLM request.
 
----
-
 ## ADR-006: The compaction context window follows the active model
 
 Merged into ADR-005.
 
----
-
 ## ADR-007: The setup wizard merges into existing files
 
 Merged into ADR-020.
-
----
 
 ## ADR-008: Headless runs deny by default, with distinct exit codes and a sudo env var
 
@@ -136,8 +120,6 @@ Scripts and other agents call gohome headless. They expect the work done and a f
 - The sudo password is not hidden. A process of the same user can still read it from gohome's process environment. `docs/HEADLESS.md` names safer options.
 - `--control` has its own approval answers (ADR-032).
 
----
-
 ## ADR-009: Three deny options, a subagent stop ends only the child, and subagents can be resumed
 
 - Date: 2026-12-03
@@ -162,8 +144,6 @@ A denial could only end the run or send a message. The user could not refuse one
 ### Consequences
 
 - The user can refuse one call without losing the run or a subagent's work.
-
----
 
 ## ADR-010: Never re-send a prompt the server may still be working on (idle and header timeouts are not retried)
 
@@ -363,29 +343,24 @@ Merged into ADR-024.
 ## ADR-019: The system prompt is built from named sections
 
 - Date: 2026-12-06
-- Status: Implemented (branch feat/system-prompt-sections)
-- Goal: `docs/GOAL.md` goal 1 (core client) and goal 3 (subagents)
+- Status: Implemented (PR #82). Changed in PR #100 (the `skills` section)
+- For the user: `docs/CONFIGURATION.md`, "System prompt"
 
 ### Context
 
-- `systemPrompt` was a plain string that replaced the whole built-in prompt. Users could not add a rule without copying and keeping the built-in text in sync.
-- Users could not see the exact prompt sent to the model.
-- A subagent `system_prompt` from the model replaced the whole child prompt, so the child lost the built-in tool notes (follow-up item 18).
+`systemPrompt` was one string that replaced the whole built-in prompt. To add one rule, a user had to copy the built-in text and keep it up to date. Nobody could see the prompt that the model got. A `system_prompt` that the model gave to a subagent also replaced everything, so the subagent lost the notes on its tools.
 
 ### Decision
 
-- `systemPrompt` is an object with optional fields `identity`, `tools`, `style` (text), `environment` (true or false) and `append` (text). Package `internal/sysprompt` holds the defaults and builds the prompt.
-- Order: identity, tools, style, environment, append. Empty sections are left out. Sections are joined with a blank line.
-- A field left out keeps its default. `""` removes the section. `environment: false` removes the generated block (ADR-012). Project settings override global settings field by field.
-- The plain-string form is a config error. There is no migration.
-- A subagent `system_prompt` replaces only `identity`. The child keeps tools, style, environment and append. A resumed child keeps its saved identity override.
-- `/systemprompt` and `--show-system-prompt` print the prompt with a header per section that says `default`, `custom` or `removed`. The headers are not sent to the model. `/systemprompt` shows the prompt built at startup, which is what the agent uses.
+- **Sections in a fixed order:** identity, tools, style, environment (ADR-012), skills (ADR-026), append. An empty section is left out.
+- **`systemPrompt` is an object with a field for each section,** except `skills`, which has its own settings. A field that is left out keeps its default, and `""` removes the section. `append` adds text and changes no default.
+- **The old plain string is a config error.** There is no migration.
+- **A subagent `system_prompt` replaces only the identity.** The subagent keeps the other sections. A resumed subagent keeps its saved identity.
+- **The user can see the prompt,** with the state of each section, through `/systemprompt` and `--show-system-prompt`. `/systemprompt` shows the prompt built at startup, because that is the one the agent uses.
 
 ### Consequences
 
-- Users can add instructions with `append` and keep every default.
-- Settings files with a string `systemPrompt` stop loading until they are changed to the object form.
-- The default wording is unchanged, but identity, tools and style are now separated by blank lines. Users with no `systemPrompt` get one prompt cache miss after upgrading.
+- A user can add instructions and still get later changes to the built-in text.
 
 ## ADR-020: The setup wizard merges into the settings file, and repairs a broken one
 
@@ -416,30 +391,31 @@ Merged into ADR-024.
 ## ADR-021: web_fetch is whitelisted by host, and only the requested URL is checked
 
 - Date: 2026-12-06
-- Status: Implemented
-- Goal: `docs/GOAL.md` goal 6 (web search)
+- Status: Implemented (PR #84). Changed in PR #115 (ASCII form of hosts, "every URL" as its own answer)
+- For the user: `docs/APPROVALS.md`, "Whitelist file format"
 
 ### Context
 
-- The whitelist matched `web_fetch` by tool name only. **Allow always** on one URL allowed every URL, so the choice was a prompt for each fetch or no check at all (old follow-up 71).
+The whitelist knew `web_fetch` only by its tool name. **Allow always** on one URL allowed every URL, so the choice was a prompt for each fetch or no check at all.
 
 ### Decision
 
-- The whitelist file gets a `webFetchHosts` list. A rule is an exact host or `*.` and a domain of at least two labels, which matches subdomains only. Rules are stored lowercased with no trailing dot. Changed 2026-12-25: a label may hold `_`, and a non-ASCII host becomes its ASCII (punycode) form with the same conversion that `net/http` uses. The suggestion, the saved rule and the host of a call go through one function (`NormalizeHost`), so the prompt shows a lookalike host as `xn--...`. Rules with a scheme, path, port or userinfo are refused at load (with a notice) and in the **Allow always** editor.
-- A call is allowed when `tools` lists `web_fetch` (every URL, as before) or when the URL's host matches a rule. The host is read with `url.Parse` and `Hostname()`, as the tool does, so `https://allowed.com@evil.com/` is checked as `evil.com`. The port is ignored.
-- **Allow always** on `web_fetch` suggests the URL's host. The user can edit it (`e`) or clear it, which saves `web_fetch` to `tools` (every URL). Changed 2026-12-25: every URL is its own field of the answer (`ApprovalDecision.EveryURL`). A host that cannot be converted gives no suggestion, and an answer with no host and without that field saves nothing. A call the auto classifier flagged still gets the host suggestion, because the empty fallback is broader.
-- Rejected: regex host rules like `shell` rules. Hosts are a closed format, and a plain list is easier to read and harder to get wrong.
-- Redirects are not checked against the rules. Rejected: refusing redirects to hosts outside the rules. It would need the guard decision passed into the tool.
+- **`webFetchHosts` lists the allowed hosts.** A rule is an exact host, or `*.` and a domain of at least two labels, which matches only subdomains. A rule with a scheme, path, port or userinfo is refused. `web_fetch` in `tools` still allows every URL.
+- **The host is read in the same way as the tool reads it** (`url.Parse` and `Hostname()`), so `https://allowed.com@evil.com/` is checked as `evil.com`. The port is ignored.
+- **The suggestion, the saved rule and the host of a call go through one function** (`NormalizeHost`). It gives the ASCII form, with the same conversion as `net/http`, so a lookalike host is visible in the rule as `xn--...`.
+- **Allow always suggests the host of the URL.** Every URL is a separate field of the answer (`ApprovalDecision.EveryURL`). An answer with no host and without that field saves nothing, so a host that cannot be converted never becomes a rule for every URL.
+- **A call that the auto classifier flagged still gets the suggestion,** unlike other tools. Without it, the only rule on offer would be the wider one.
+- Rejected: regex rules, as for `shell`. A list of hosts is easier to read and harder to get wrong.
+- Rejected: refusing a redirect to a host outside the rules. The decision of the guard would have to be passed into the tool.
 
 ### Consequences
 
-- An allowed host with an open redirect can send a fetch to any public host without a prompt. Private and local addresses stay blocked by the tool on every hop.
-- `tools: ["web_fetch"]` keeps its old meaning, so existing whitelist files work as before.
+- An allowed host with an open redirect can send a fetch to any public host without a prompt. The tool blocks private and local addresses on every hop.
 
 ## ADR-022: Images are processed once, saved as copies, and sessions store only paths
 
 - Date: 2026-12-10
-- Status: Implemented (PR #92). Amended by ADR-033 (when images are turned off)
+- Status: Implemented (PR #92). Changed in PR #109 (when images are turned off)
 - Goal: `docs/GOAL.md` item 9 (image input for models with vision)
 - Limits, entry points and notices for the user: `docs/USAGE.md`, "Images". Code: `internal/image`, `internal/vision`.
 
@@ -456,6 +432,7 @@ Merged into ADR-024.
 - **Images from tools on the OpenAI wire.** Tool messages there cannot hold images, so one user message with the images follows them. It exists only in the request, not in the session. It is merged with a user message that comes next, because some servers reject two in a row.
 - **The endpoint is asked about vision, and the answer is only a warning.** The TUI does this in the background at startup and after a model switch. Images are always sent, because many servers report nothing.
 - **Rejected images (extends ADR-010).** When the server refuses a request with images with a 4xx error that is not retried, other than 401, 403, 404 and 408, the request is sent once more with text in place of the images. If the server accepts it, images stay off for that model in that session, in memory only. Without this, one rejected image in the history would fail every later request. Timeouts, 5xx and connection errors never trigger it, because the server may still be working on the prompt.
+- **An image that the model reads twice is sent twice.** The model asked for the file, and after a compaction it needs the image again.
 - **Compaction (extends ADR-013).** An image counts as `width * height / 750` tokens. The summary request holds a text placeholder with the file name and size in place of each image.
 - **Subagents.** The task stays text. A parent passes an image by its path, and the child reads it with `read`.
 - Rejected: a vision setting per model (the endpoint is asked instead); storing base64 in the session; showing images in the terminal.
@@ -501,7 +478,7 @@ Merged into ADR-024.
 ## ADR-024: A session swap is values, not a function, and its file I/O runs outside the state lock
 
 - Date: 2026-12-11
-- Status: Implemented (PR #96). Includes ADR-017. Changed in PR #101 (idle before `RunDone`), PR #106 (the session lock) and on branch refactor/remove-swap-queue (no queue)
+- Status: Implemented (PR #96). Includes ADR-017. Changed in PR #101 (idle before `RunDone`), PR #106 (the session lock) and PR #118 (no queue)
 
 ### Context
 
@@ -525,32 +502,24 @@ A run uses one session from start to end, so a swap must not happen in the middl
 - Readers do not wait while a swap opens or closes files. They can still wait when the queue of the session writer is full, because some events are queued under `mu` (follow-up 102).
 - The input loop reads the session before `Run` calls `MarkBusy`. Only the TUI keeps a swap out of that gap (follow-up 99).
 
----
-
 ## ADR-025: gohome targets models with a context window of at least 128k tokens
 
 - Date: 2026-12-19
-- Status: Accepted (PR #100)
-- Goal: `docs/GOAL.md` goal 4 (local LLMs) and goal 7 (context management)
+- Status: Implemented (PR #100)
 
 ### Context
 
-- Agentic work fills the context quickly: the system prompt, tool definitions, file reads, shell output and subagent results all share one window.
-- With less than 128k tokens, a session compacts so often that the agent loses the details it needs to finish a task.
-- Earlier records and examples allowed for local models with 8k to 32k windows (ADR-005, the README examples). Sizing features for those windows makes them weaker for every user.
+The system prompt, tool definitions, file reads, shell output and subagent results share one window. With less than 128k tokens, a session compacts so often that the agent loses details it needs to finish a task. Features sized for small windows are weaker for every user.
 
 ### Decision
 
-- gohome is designed and tested for models with a `contextWindow` of 128k tokens or more.
-- New features, defaults and size limits (compaction, skill loading, tool output caps) are sized for a 128k window, not for smaller ones.
-- gohome does not refuse a smaller `contextWindow`. A model with less than 128k may work, but it is not a target.
+- gohome is designed and tested for models with a `contextWindow` of 128k tokens or more. New features, defaults and size limits (compaction, skills, tool output) are sized for that.
+- A smaller `contextWindow` is not refused. It may work, but it is not a target. The settings editor shows a warning.
 
 ### Consequences
 
-- Size limits can assume room for a 128k window: for example, a fixed budget for a skill list or for text kept after compaction.
-- Users with smaller models may see frequent compaction or features that do not fit.
-
----
+- A limit can be a fixed size, such as the budget of the skills list.
+- Users with smaller models may see frequent compaction, or features that do not fit.
 
 ## ADR-026: Skills are read from `.agents/skills` and loaded with a `skill` tool or `/<skill-name>`
 
@@ -581,36 +550,35 @@ A run uses one session from start to end, so a swap must not happen in the middl
 - With re-attach off, a skill summarized away is gone until the model loads it again.
 - The binary grows by about 341 KB for the YAML library.
 
----
-
 ## ADR-027: A cancelled run is recorded in the history
 
 - Date: 2026-12-19
-- Status: Implemented (PR #101, follow-up 69). Amended by ADR-029 (a TUI cancel before any tool runs)
-- Follows the rule of ADR-010: gohome does not send a prompt again by mistake.
+- Status: Implemented (PR #101). Changed in PRs #114 and #115 (empty replies) and PR #116 (a reply that fails partway)
+- ADR-029 removes the request instead, when nothing has happened yet
 
 ### Context
 
-- A cancel (Esc Esc, Ctrl+C, `/cancel`) left the history with no assistant message after the user's request. The text streamed before the cancel was shown, but not kept.
-- The next user message was joined to the unanswered one (`joinUserMessages`), so the model got both requests in one message and often answered the cancelled one again. Seen in the 2026-12-15 live test as a long essay after a short question.
-- A failed run already adds a `[Run failed]` reply (`markRunFailed`) for the same reason.
+A cancel left the user's request without a reply in the history. The next message was joined to it, because the roles must alternate, and the model often answered the cancelled request again.
 
 ### Decision
 
-- When a run ends by cancel and the history does not end with an assistant message, the agent adds one (`markCancelled`): the text streamed so far, then `[Cancelled by the user]`. Partial thinking and partial tool calls are dropped. The message is saved to the session file with stop reason `cancelled`.
-- This covers a cancel during the reply, during the tool calls (after the tool results), during the pre-turn compaction and while images are attached. A cancel after the reply ended adds nothing.
-- Subagents follow the same rule in their own history.
-- Added 2026-12-25: a reply is empty when it has no tool call and no text other than white space. The run ends as usual, and a notice says that the reply was empty, unless the stop reason already has a notice, such as the output token limit. A parent whose subagent ends this way gets `(no text reply)`, never an older text of the subagent. If the reply has no content at all, not even thinking, an assistant message `[Empty reply]` is saved with the stop reason of the server, for the same reason as above: the next message is not joined to the unanswered one. Any content that did arrive is saved as it is, without the marker.
-- Added 2026-12-25: a server can refuse blank text in every later request, so the wire adapters do not send a text block of only white space, for any role. A reply left with no text and no tool call (blank, or only thinking) is sent as `[Empty reply]`, after its thinking blocks on the Anthropic wire. A user message with nothing left is sent as `[Empty message]`, so that the roles still alternate. The history and the session file keep what arrived. A tool result keeps its text, also when it is empty.
-- Added 2026-12-26: a reply that fails partway, such as when the server goes away, is not kept. The history and the session file get only `[Run failed]` with the error, also when text was already on the screen. Only a cancel keeps the partial text.
+- **A cancelled run ends with an assistant message:** the text streamed so far, then `[Cancelled by the user]`. Partial thinking and partial tool calls are dropped. This holds at every point of a run: during the reply, the tool calls, a compaction, or while images are attached. A cancel after the reply ended adds nothing.
+- **Subagents do the same** in their own history.
+- **A reply that fails partway is not kept.** The history gets only `[Run failed]` with the error, also when text was already on the screen. Only a cancel keeps the partial text.
+- `/compact` is not a reply and is not marked.
+
+### Empty replies
+
+A reply is empty when it has no tool call and no text other than white space.
+
+- **The run ends as usual, with a notice,** unless the stop reason already has one, such as the output token limit.
+- **A parent whose subagent ends this way gets `(no text reply)`,** never an older text of the subagent.
+- **A reply with no content at all is saved as `[Empty reply]`,** for the same reason as a cancel: the next message must not be joined to the unanswered one. Any content that did arrive is saved as it is.
+- **The wire adapters never send a blank text block,** because a server can then refuse every later request. A message with nothing left is sent as `[Empty reply]` or `[Empty message]`, so that the roles still alternate. The history and the session file keep what arrived. A tool result keeps its text, also when it is empty.
 
 ### Consequences
 
-- The model sees that the earlier request was cancelled and answers only the new message. It can still pick the cancelled task up if the user asks.
-- A resumed session shows the cancelled reply with the marker.
-- `/compact` is not a reply and is not marked.
-
----
+- The model answers only the new message, and can still go on with the cancelled task when the user asks for it.
 
 ## ADR-028: `/config` edits settings in the TUI and applies them live where safe
 
@@ -669,77 +637,60 @@ A run uses one session from start to end, so a swap must not happen in the middl
 - Files are not watched. An outside edit is picked up when the editor is opened, when Ctrl+E returns, or with `r` when a save finds it.
 - The setup wizard stays for first run and for repair (ADR-020).
 
----
-
-## ADR-029: A TUI cancel before any tool runs removes the request
+## ADR-029: A cancel before any tool runs removes the request
 
 - Date: 2026-12-22
-- Status: Implemented (PR #104)
-- Amends ADR-027.
+- Status: Implemented (PR #104). Changed in PR #108 (control mode), PR #114 (a model switch during the run) and PR #115 (a cancel belongs to one input)
+- Exception to ADR-027
 
 ### Context
 
-- ADR-027 keeps a cancelled request in the history with `[Cancelled by the user]`, even when nothing happened outside the conversation. A user who cancels to fix a typo then has the wrong message and a marker in the history, and must type the message again.
+With ADR-027 a cancelled request stays in the history, also when nothing has happened yet. A user who cancels to fix a typo then has the wrong message in the history, and must type it again.
 
 ### Decision
 
-- A cancelled run is removed (`cutRun`) when all of these hold. Otherwise ADR-027 applies unchanged.
-  - The TUI cancelled it (Esc Esc, Ctrl+C, `/cancel`). The cancel cause is `agent.ErrUserCancel`, which only `inputLoop` sends: for the run that is going, and in `runOnce` for an input that was cancelled before it started.
-  - No tool ran in the run. A call that was skipped, denied or still waiting for approval did not run.
-  - No compaction ran in the run.
-  - No steer was delivered in the run. A message typed in an approval prompt counts as one.
-- The agent decides, not the TUI: only the agent knows for sure whether a tool started.
-- The history and the session file are cut back to their length before the user message. There is no new session event, so loading a session does not change.
-- Added 2026-12-25: a model switch made during the run stays. The cut removes its `model_change` line, so the line is written again after the cut when the model differs from the one before the message.
-- The agent sends `rewound` with the message text. The TUI removes the message and everything after it from the chat, and puts the text back into the editor.
-- Headless mode is unchanged: its cancel has another cause, so the prompt stays recorded.
-- Subagents are unchanged: their parent already ran the `subagent` tool.
+- **The run is removed when all of these hold.** Otherwise ADR-027 applies.
+  - The user cancelled it, in the TUI or with a `cancel` line in control mode. A cancel by a signal does not count, and `--prompt` has no such cancel.
+  - No tool ran. A call that was skipped, denied or still waiting for approval did not run. A `question` call did.
+  - No compaction changed the history.
+  - No steer reached the model. A message typed in an approval prompt counts as one.
+- **The agent decides, not the frontend.** Only the agent knows for sure whether a tool started.
+- **The history and the session file are cut back** to where they were before the message. There is no session event for it, so loading a session needs no extra rule. A model switch made during the run stays: its line is written again after the cut.
+- **The agent sends `rewound` with the text of the message.** The TUI removes the message and all that follows from the chat, and puts the text back into the editor.
+- **A cancel belongs to one input, not to the run that happens to be active.** An input that is cancelled before the input loop takes it never sends a request. A cancel just after the end of a run does not reach the next message.
+- **The TUI is idle, running or stopping, and sends one input at a time.** A message sent while a cancelled run is still stopping waits in the queue.
+- **Subagents are not affected.** Their parent already ran the `subagent` tool.
 
 ### Consequences
 
-- The chat and the session file look as if the message was never sent. The model does not see it.
-- The partial reply is lost with the message.
-- If another gohome process wrote to the same session file during the run, the file is not cut, so its lines are not lost. The removed message then shows again on resume.
-- Image copies saved for the message stay next to the session file. Nothing points at them.
-- Ctrl+C twice quits: the first press can already have removed the message, and the editor text is not saved.
-- Changed 2026-12-24: in control mode a `cancel` line also removes a cancelled run, under the same conditions (ADR-032).
-- Changed 2026-12-25: a TUI cancel belongs to one input (`UserInput.Cancel`), not to the run that happens to be going. An input that is cancelled before the input loop takes it starts as a cancelled run: no request is sent, and the message goes back into the editor. A cancel that comes just after a run ended does not reach the next message.
-- Changed 2026-12-25: the TUI has one run state: idle, running or stopping. It sends one input at a time. A message sent while a cancelled run is still stopping waits in the queue until that run is done, and a second cancel puts it back into the editor.
-
----
+- The partial reply is lost with the message. Copies of its images stay next to the session file.
+- Ctrl+C twice quits. The first press can already have removed the message, and the editor text is not saved.
+- The session lock (ADR-031) keeps other processes from writing the file. The code still has a check for that case, which skips the cut and only writes to the log. It should report an error (follow-up 125).
 
 ## ADR-030: The model asks questions with a `question` tool, on a path beside approvals
 
 - Date: 2026-12-22
-- Status: Implemented (PR #107)
-- Goal: `docs/GOAL.md` goal 4 (slow local models)
-- Extends ADR-008 (headless policies) and ADR-009 (deny and stop).
-- Design: `docs/superpowers/specs/2026-12-22-question-tool-design.md`
+- Status: Implemented (PR #107). Changed in PR #108 (control mode)
+- For the user: `docs/APPROVALS.md`, "Questions from the model". Design: `docs/superpowers/specs/2026-12-22-question-tool-design.md`
 
 ### Context
 
-- The model could only ask by ending its turn. With a slow local model, a wrong guess or an extra round trip is expensive.
-- Approval prompts already block a run until the user answers, also for subagents.
+The model could only ask by ending its turn. With a slow local model, a wrong guess or an extra round trip costs a lot of time.
 
 ### Decision
 
-- A `question` tool takes 1 to 4 questions, each with up to 6 options or text only. One call for all questions saves round trips.
-- The tool calls `tools.Asker` and blocks. It does not go through `guard.ApprovalRequest`, so the approval types stay about safety.
-- The guard always allows the tool, in every mode. Yolo skips approvals, not questions.
-- The tool is registered only when there is a user to ask: the TUI, and `--prompt -` with `--approve=ask`. In other headless runs the model never sees it.
-- Esc or one Ctrl+C dismisses the questions and ends the run like Deny and stop. In a subagent only the child stops. The tool returns `tools.ErrStopRun`, which `dispatchTool` turns into a `DeniedError`.
-- A question left without an answer is sent as such, and the model is told to use its own judgement.
-- Approvals and questions share one queue in the TUI, and show in any view and over the help and tokens overlays.
+- **One call holds up to 4 questions,** to save round trips. Each has up to 6 options, or takes only text.
+- **The tool calls `tools.Asker` and blocks.** It does not use `guard.ApprovalRequest`, so the approval types stay about safety.
+- **The guard allows the tool in every mode.** Yolo skips approvals, not questions.
+- **The tool exists only when there is somebody to ask:** in the TUI, in control mode, and in `--prompt -` with `--approve=ask`. In other headless runs the model never sees it. A run in the background follows its policy (ADR-031).
+- **Dismissing the questions ends the run like Deny and stop** (ADR-009). In a subagent, only the subagent ends.
+- **A question without an answer is sent as such,** and the model is told to use its own judgement.
+- **Approvals and questions share one queue in the TUI,** and show in any view.
 
 ### Consequences
 
-- There are two kinds of blocking prompt to keep in step (queue, Ctrl+C, paste, cancel).
-- A question counts as a tool that ran, so ADR-029 does not remove a run after one.
+- There are two kinds of prompt to keep in step (queue, Ctrl+C, paste, cancel).
 - Answers are saved in the session file. The tool description tells the model not to ask for secrets, but nothing enforces it.
-- Keys typed for the editor can answer a prompt by accident (follow-up 76).
-- Changed 2026-12-24: control mode registers the `question` tool too, in every approval mode (ADR-032).
-
----
 
 ## ADR-031: Background runs park at approvals, and a viewer takes over
 
@@ -793,8 +744,6 @@ A run uses one session from start to end, so a swap must not happen in the middl
 - Windows background runs are open work (`docs/FOLLOWUP_TASKS.md`).
 - Changed 2026-12-24: control mode differs: it parks and opens parked sessions, SIGTERM parks an open prompt, a detached run parks at prompts that a TUI yolo run refuses or leaves unanswered, and an unread steer of a detached run starts no run (ADR-032).
 
----
-
 ## ADR-032: Headless control mode, so another program can run a session
 
 - Date: 2026-12-24
@@ -846,48 +795,33 @@ A run uses one session from start to end, so a swap must not happen in the middl
 - A caller that wants a session's earlier model has to pass `--model`; a resume does not restore it, as with `--session` today.
 - Settings cannot be edited through control mode, because that would put API keys and safety rules on the network path of the caller.
 
----
-
-## ADR-033: Prompts wait while the user types, a parked call can wait longer, and images stay on after other errors
+## ADR-033: Prompts wait while the user types
 
 - Date: 2026-12-24
-- Status: Implemented (PR #109)
-- Amends ADR-022 (rejected images) and ADR-031 (prompts, session lock). Closes follow-ups 50, 53, 76, 80, 82 and 83.
+- Status: Implemented (PR #109). Its other decisions are now in ADR-022 (images) and ADR-031 (parked calls and the session lock)
 
 ### Context
 
-- An approval or question prompt took keys as soon as it opened. A user who was typing in the editor could answer it by accident.
-- Ctrl+C at a parked call that was shown again denied it. Only closing the terminal left it waiting.
-- `--resume` failed when an idle gohome was open in the same folder, because its blank session was the newest one.
-- Any 4xx error, such as a bad key, turned images off for the rest of the session.
+An approval or question prompt took keys as soon as it opened. A user who was typing in the editor could answer it by accident.
 
 ### Decision
 
-- **Early keys:** when a key or a paste arrived less than one second before a prompt opens, the prompt drops all input but Ctrl+C for one second. Otherwise it takes keys at once. A key that answers one prompt does not count for the next. The status line says when a key was dropped.
-- **Not now:** Ctrl+C at the prompt of the call a resumed session waited at leaves it parked and quits. Nothing answers the call. This also works for a question and for a call inside a subagent, and in yolo mode. At any other prompt Ctrl+C denies, as before.
-- **`--resume`:** a session with no messages that another process holds is skipped. A session with messages that is open elsewhere is still an error, so that an older session is not opened by surprise.
-- **No file locks:** where the file system has none, gohome still exits, with an error that names the folder and the cause. Running without a lock was rejected: two processes could write one session file.
-- **Lock host:** the lock file names the host. The viewer does not send a signal for a lock from another host or container, because the pid belongs to another process here.
-- **Rejected images:** 401, 403 and 404 do not start the request without images. Images are turned off only when the server accepts the request without them.
-- **An image read twice:** when the model reads an image that is already attached, it is sent again. This is accepted: the model asked for the file, and after a compaction it needs the image again.
+- When a key or a paste arrived less than one second before a prompt opens, the prompt drops all input but Ctrl+C for one second. Otherwise it takes keys at once. The status line says when a key was dropped.
+- A key that answers one prompt does not count for the next, so a user can answer several prompts quickly.
 
 ### Consequences
 
 - A user who types all the time can still answer a prompt after its first second.
-- A server that fails for another reason with a 4xx gets one extra request on each turn while the history has images.
-
----
 
 ## ADR-034: Yolo and auto are separate modes, and yolo keeps two checks
 
 - Date: 2026-12-24
-- Status: Implemented (the behaviour is older; this record writes it down)
-- Closes follow-up 65.
+- Status: Implemented (the behaviour is older; this record writes it down). Changed in PR #114 (what the classifier sees)
+- For the user: `docs/APPROVALS.md`, "Yolo and auto mode"
 
 ### Context
 
-- Yolo and auto both let calls run without a prompt, but for different reasons. No record said what each mode still checks.
-- The guard stores them as two flags. Follow-up 65 asked whether to make them one value.
+Yolo and auto both let calls run without a prompt, but for different reasons. No record said what each mode still checks.
 
 ### Decision
 
@@ -895,16 +829,13 @@ A run uses one session from start to end, so a swap must not happen in the middl
   - The shell denylist (for example `rm -rf /`) still blocks a call.
   - `write` and `edit` calls into `.gohome` or a skill folder still ask the user, because they can change the rules themselves. Where nobody can answer, they are refused or the run parks, depending on the policy.
 - **Auto** means that a classifier decides. The denylist, the config folder check and the whitelist come first. `read` and `subagent` calls skip the classifier. A call that the classifier does not find safe, or cannot judge, goes to the user or to the policy of the run.
-  - The classifier gets the fields `path`, `command`, `url` and `query` in full, because they say what a call acts on or sends out. Of any other field longer than 4 KB it gets the first 3 KB and the last 1 KB, so a large file does not make the request large. The mark of the cut stands outside the JSON strings, where the text of a field cannot fake it. The working directory is a JSON string too, because the model can choose its name. The classifier is told that hidden content is a reason for doubt (added 2026-12-25).
-- In both modes a sudo command still needs its password, and the `question` tool still asks (ADR-030).
-- Only one of the two can be on. Turning one on turns the other off.
-- The guard keeps two flags. One value would change nothing for the user, and it would mean a change in safety code.
+- **The classifier sees in full what a call acts on or sends out:** the fields `path`, `command`, `url` and `query`. Of any other field longer than 4 KB it gets the first 3 KB and the last 1 KB. The mark of the cut stands outside the JSON strings, so the text of a field cannot fake it. The working directory is a JSON string too, because the model can choose its name. The classifier is told that hidden content is a reason for doubt.
+- **In both modes** a sudo command still needs its password, and the `question` tool still asks (ADR-030).
+- **Only one of the two can be on.** Turning one on turns the other off. The guard keeps two flags: one value would change nothing for the user, and it would mean a change in safety code.
 
 ### Consequences
 
 - Yolo is not a sandbox and not a complete bypass. The denylist catches common mistakes only.
-
----
 
 ## ADR-035: One panel for all prompts, and tabs that show who waits
 
@@ -939,8 +870,6 @@ A run uses one session from start to end, so a swap must not happen in the middl
 - An edit prompt reads the file when it opens, as the chat already did. Changed 2026-12-25: the prompt, the chat and the `edit` tool read it with `tools.ReadForEdit`, which takes only a regular file of at most 10 MB. A named pipe or a device blocked the TUI for ever before. The diff can be out of date if the file changes while the prompt is open; `edit` still refuses a file changed since it was read.
 - The tabs take one more line of the chat while a subagent is active.
 - Text that scripts or tests look for on the screen has changed.
-
----
 
 ## ADR-036: How whitelist patterns are judged
 
