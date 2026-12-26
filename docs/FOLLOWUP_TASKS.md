@@ -16,7 +16,7 @@ Item 116 was done on branch fix/adr-review and removed on 2026-12-26.
 
 Item 106 was done on branch refactor/remove-swap-queue on 2026-12-26, except for the lookup of views, which stays open under the same number.
 
-Items 50, 53, 56, 63 to 65, 75, 76 and 80 to 87, and parts of 74, 77 and 79, were closed on branch fix/followup-easy-items (#109) and removed on 2026-12-24. 53 and 65 were closed as decisions, not changes. The decisions are in ADR-033 and ADR-034.
+Items 50, 53, 56, 63 to 65, 75, 76 and 80 to 87, and parts of 74, 77 and 79, were closed on branch fix/followup-easy-items (#109) and removed on 2026-12-24. 53 and 65 were closed as decisions, not changes. The decisions are in ADR-022 and ADR-034.
 
 Item 49 (a manual test of the control character warning in the approval prompt) was closed on 2026-12-25. It was tested live with a scripted server: ESC, U+202E, U+200B and U+00A0 show as codes, with the warning.
 
