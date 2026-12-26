@@ -8,6 +8,7 @@ import (
 	"io"
 	"iter"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -27,9 +28,13 @@ type Client struct {
 	promptCache bool
 }
 
+func APIBase(baseURL string) string {
+	return strings.TrimSuffix(strings.TrimRight(baseURL, "/"), "/v1")
+}
+
 func New(e config.ModelConfig, apiKey string, retry common.RetryPolicy) *Client {
 	return &Client{
-		base:        e.BaseURL,
+		base:        APIBase(e.BaseURL),
 		apiKey:      apiKey,
 		model:       e.ModelName,
 		headers:     e.Headers,

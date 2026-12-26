@@ -628,3 +628,17 @@ func TestStreamRequest_StreamRetryWaitStopsOnCancel(t *testing.T) {
 		t.Errorf("requests = %d, want 1", n)
 	}
 }
+
+func TestStreamRequest_NotFoundNamesURL(t *testing.T) {
+	for status, named := range map[int]bool{http.StatusNotFound: true, http.StatusBadRequest: false} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "no", status)
+		}))
+		host := strings.TrimPrefix(srv.URL, "http://")
+		_, err := streamFrom(context.Background(), "http://user:secret@"+host+"/v2/messages")
+		srv.Close()
+		if err == nil || strings.Contains(err.Error(), "/v2/messages") != named || strings.Contains(err.Error(), "secret") {
+			t.Errorf("status %d: err = %v, want the URL named: %v, and never the password", status, err, named)
+		}
+	}
+}

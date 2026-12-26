@@ -125,7 +125,7 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | Field | Default | Description |
 |---|---|---|
 | `wire` | — | Wire protocol: `"anthropic"` or `"openai"` |
-| `baseURL` | — | Base URL of the LLM endpoint (`http` or `https`, with a host) |
+| `baseURL` | — | Base URL of the LLM endpoint (`http` or `https`, with a host). On the OpenAI wire gohome adds `/chat/completions`, so most servers need a URL that ends in `/v1`. On the Anthropic wire it adds `/v1/messages`, and a URL that already ends in `/v1` works too. A slash at the end is ignored. When the server answers 404, the error names the full URL |
 | `apiKey` | — | Literal API key (use `apiKeyEnv` instead to avoid storing secrets). Takes precedence over `apiKeyEnv` |
 | `apiKeyEnv` | — | Environment variable name whose value is used as the API key. If the variable is unset or empty, `gohome` stops at startup (and `/model` refuses the config), since that is most likely a typo or a missing `export`. With neither `apiKey` nor `apiKeyEnv` set, no key is used and no auth header (`X-API-Key` or `Authorization`) is sent |
 | `modelName` | — | Model name sent to the LLM provider |

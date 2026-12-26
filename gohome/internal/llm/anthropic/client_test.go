@@ -116,3 +116,25 @@ func TestClientStream_PromptCacheSetting(t *testing.T) {
 		}
 	}
 }
+
+func TestClientStream_BaseURLForms(t *testing.T) {
+	for in, want := range map[string]string{
+		"":           "/v1/messages",
+		"/":          "/v1/messages",
+		"/v1":        "/v1/messages",
+		"/v1/":       "/v1/messages",
+		"/proxy":     "/proxy/v1/messages",
+		"/proxy/v1/": "/proxy/v1/messages",
+	} {
+		var got string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			got = r.URL.Path
+			http.Error(w, "stop", http.StatusBadRequest)
+		}))
+		_, err := New(config.ModelConfig{BaseURL: srv.URL + in}, "", common.RetryPolicy{}).Stream(context.Background(), common.Request{MaxTokens: 1})
+		srv.Close()
+		if err == nil || got != want {
+			t.Errorf("base URL path %q: request path = %q (err %v), want %q", in, got, err, want)
+		}
+	}
+}

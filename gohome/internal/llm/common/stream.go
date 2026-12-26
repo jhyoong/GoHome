@@ -39,9 +39,13 @@ type StatusError struct {
 	Prefix string
 	Code   int
 	Body   string
+	URL    string
 }
 
 func (e *StatusError) Error() string {
+	if e.Code == http.StatusNotFound && e.URL != "" {
+		return fmt.Sprintf("%s %d for %s: %s", e.Prefix, e.Code, e.URL, e.Body)
+	}
 	return fmt.Sprintf("%s %d: %s", e.Prefix, e.Code, e.Body)
 }
 
@@ -158,7 +162,7 @@ func (s *streamer) open() (*attempt, error) {
 	if resp.StatusCode >= 400 {
 		errBody := readErrorBody(resp.Body)
 		cancel(nil)
-		return nil, &StatusError{Prefix: s.cfg.Prefix, Code: resp.StatusCode, Body: string(errBody)}
+		return nil, &StatusError{Prefix: s.cfg.Prefix, Code: resp.StatusCode, Body: string(errBody), URL: resp.Request.URL.Redacted()}
 	}
 
 	idle := s.cfg.IdleTimeout

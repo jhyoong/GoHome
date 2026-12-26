@@ -8,6 +8,7 @@ import (
 	"io"
 	"iter"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -27,7 +28,7 @@ type Client struct {
 
 func New(e config.ModelConfig, apiKey string, retry common.RetryPolicy) *Client {
 	return &Client{
-		base:    e.BaseURL,
+		base:    strings.TrimRight(e.BaseURL, "/"),
 		apiKey:  apiKey,
 		model:   e.ModelName,
 		headers: e.Headers,
