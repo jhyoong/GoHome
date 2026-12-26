@@ -318,7 +318,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_config_check[&quot;Edit a field: checked as you type; an invalid value cannot be accepted&lt;br/&gt;&lt;small&gt;internal/config.#40;Field#41;.Parse&lt;/small&gt;&quot;]
   ui_config_save[&quot;Save: both files checked together, and the global file alone; nothing written if they would not load&lt;br/&gt;&lt;small&gt;internal/config.CheckObjects&lt;/small&gt;&quot;]
   ui_config_stale[&quot;A settings file changed on disk since /config read it: nothing written; r reads both files again and drops the unsaved edits, Esc goes back to them&lt;br/&gt;&lt;small&gt;internal/tui.#40;*SettingsEditor#41;.checkDisk&lt;/small&gt;&quot;]
-  ui_systemprompt[&quot;/systemprompt: the system prompt sections, each marked default, custom or removed&lt;br/&gt;&lt;small&gt;internal/tui.NewTextOverlay&lt;/small&gt;&quot;]
+  ui_systemprompt[&quot;/systemprompt: the system prompt sections, each with its state&lt;br/&gt;&lt;small&gt;internal/tui.NewTextOverlay&lt;/small&gt;&quot;]
   click ui_systemprompt &quot;#screen-ui_systemprompt&quot;
   class ui_systemprompt hasScreen
   ui_skills[&quot;/skills: the skills found, their source and state #40;listed, left out by the size cap, disabled#41;, and scan warnings&lt;br/&gt;&lt;small&gt;internal/tui.NewTextOverlay&lt;/small&gt;&quot;]
@@ -2038,7 +2038,7 @@ Esc to close · Press down for more
 <span style="font-weight:bold">↑↓</span> <span style="opacity:0.6">move</span> │ <span style="font-weight:bold">Tab</span> <span style="opacity:0.6">switch file</span> │ <span style="font-weight:bold">Enter</span> <span style="opacity:0.6">edit</span> │ <span style="font-weight:bold">Del</span> <span style="opacity:0.6">unset</span> │ <span style="font-weight:bold">Ctrl+S</span> <span style="opacity:0.6">save</span> │ <span style="font-weight:bold">Esc</span> <span style="opacity:0.6">close</span>
 <span style="opacity:0.6">⟳ applies after restart</span> │ <span style="opacity:0.6">grey = not set in this file</span> │ <span style="opacity:0.6">● unsaved</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-ui_systemprompt"><h2>/systemprompt: the system prompt sections, each marked default, custom or removed</h2>
+<section id="screen-ui_systemprompt"><h2>/systemprompt: the system prompt sections, each with its state</h2>
 <p>User input · <code>internal/tui.NewTextOverlay</code> · <a href="#area-user_input">back to User input</a></p>
 <pre class="term" style="width:80ch">[identity: default]
 You are gohome, an AI coding assistant. You help users with software development

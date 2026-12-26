@@ -162,7 +162,7 @@ func runTUI(a *app, yolo, auto bool) int {
 			return nil
 		},
 		// Not enterBackground: it turns park into yolo in yolo mode, and this
-		// call must stay parked (ADR-033).
+		// call must stay parked (ADR-031).
 		Park: func() {
 			fe.Detach(tui.BackgroundPark, nil, "")
 			detachMsg = "The call still waits for you. Open the session again with: gohome --session " + state.Session().ID
