@@ -1121,28 +1121,25 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - Date: 2026-12-25
 - Status: Implemented (the behaviour is older; this record writes it down)
-- Code: `internal/guard/interp.go` (`ValidatePattern`, `hasUnsafeForm`), `internal/guard/compile.go` (`Allows`, `neverMatches`). User view: `docs/APPROVALS.md`.
+- The full rules and lists: `docs/APPROVALS.md`, "Whitelist file format". Code: `internal/guard`.
 
 ### Context
 
 - A whitelist rule is a regex. A rule that is too open lets one approval cover commands the user never saw.
 - A model can write a command that looks like an allowed one but that bash reads another way, with a brace, a glob, `$'...'` or a quote that is not closed.
-- Nothing recorded how a rule and a command are judged. The behaviour had to be read from the code.
 
 ### Decision
 
-- **A rule is judged in two ways.** First `ValidatePattern` runs the regex against every known interpreter name, also with each code flag (for example `bash -c x`), and refuses the rule if one matches. Then it takes the literal prefix of each branch, the fixed text at its start, and splits it into words. 
-- **A rule that leaves the command word open is refused.** A rule with no fixed first word, or one whose open end could become an interpreter or wrapper name (for example `^ba.*`, `^ba.`, `^py.*` or `^py[a-z]+`), is refused. `^ba` and `^py` are accepted, because a match must end at a word boundary and so allows only a command word `ba` or `py`. So is a rule that names an interpreter or wrapper without pinning what it runs. The same applies after leading `NAME=value` words. Repeats and more than 2 single-character wildcards in a partly known script word count as open.
-- **A command is never matched when its form is unsafe.** A command with `$'`, `${`, an unbalanced quote, or an unquoted `{`, `[`, `*` or `?` never matches a rule and gets no suggested pattern, because bash expands these in ways that can hide flags. Shell operators (`;`, `&`, `|`, `<`, `>`, a backtick, `$(`, a newline) also never match.
-- A match must end at a word boundary, so `^git status` does not allow `git statusx`.
-- A command that never matches is treated as a command with no rule, so the mode decides: yolo allows it, auto asks the classifier and then the user, the normal mode asks the user, and a headless run applies its approval policy (`deny` refuses it).
-- **Suggest and match ask one function** (`neverMatches`). A command that no rule can allow gets no suggested pattern, because the saved rule would be wider than the command and the command would still prompt.
-- **One list of wrappers and one of shell keywords** (`internal/guard/wrappers.go`) serve the rule checks, the denylist and the sudo check. In the denylist any flag of a wrapper may take one value, so that no value hides a command; the price is that `sudo -n echo rm -rf /` is denied. The sudo check knows which flags take a value, so that `xargs -0 grep sudo` does not ask for a password. A command that starts with a keyword, such as `! cmd`, never matches a rule.
-- **A `git` flag before the subcommand must be on a known list.** With an unknown flag it is not clear which word is the subcommand, so the command never matches a rule. `git clone -c` and `--config` (config that can name a program) and `--template` of `clone` and `init` (hooks) never match either.
-- **A suggested rule carries its warning** (`PatternWarning`). The TUI shows it before the first choice and not only after an edit; control mode does not send it (follow-up 149). A rule that is one whole command ending in `$` has no warning, because it allows only that command. `xargs` is the exception: it takes arguments from its input.
+- **A rule that could run any code is refused** (`ValidatePattern`). It must fix the command word, and for an interpreter or a wrapper also what it runs. So `^py.*` is refused, because it could match `python`.
+- **A match ends at a word boundary.** `^git status` does not allow `git statusx`, and `^ba` is accepted because it does not allow `bash`.
+- **A command that bash can read another way never matches a rule** (`neverMatches`): shell operators, expansions, globs and unbalanced quotes, `find` and `git` flags that write a file or run a program, and unknown `git` flags before the subcommand.
+- **Suggest and match ask the same function.** A command that no rule can allow gets no suggested rule, because the saved rule would be wider than the command and the command would still prompt.
+- **A rule that lets a program run code from its arguments carries a warning.** The TUI shows it before the user saves the rule. Control mode does not send it yet (follow-up 149).
+- **The rule checks, the denylist and the sudo check share one list of wrappers and one of shell keywords** (`wrappers.go`). The denylist lets any wrapper flag take a value, so that no value hides a command. The price is that the harmless `sudo -n echo rm -rf /` is denied.
 
 ### Consequences
 
-- A rule such as `^cd x && go test` or `^go test *` is accepted when it is saved, but it never allows anything that matches its text: a command with `&&` or an unquoted `*` never matches any rule. Such a command follows the mode, as said above. In the normal mode, this is why `cd X && cmd` still prompts (follow-up 4).
+- A command that never matches is treated as one with no rule, so the mode decides. In the normal mode, this is why `cd X && cmd` still prompts (follow-up 4).
+- A rule can be accepted and still never allow anything, such as `^cd x && go test`: every command it describes has `&&`. In a rule, `*` is a regex repeat and not a glob: `^go test *` allows `go test ./...`, but not a command with an unquoted `*`.
 - The checks read quotes with a scanner, not a shell parser. Follow-up 57 lists where it differs from PowerShell.
 - A change to what counts as open or unsafe changes what users approve without seeing. Update `docs/APPROVALS.md` with it.
