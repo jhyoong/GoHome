@@ -71,6 +71,10 @@ func toolResult(id, result string, isError bool) common.Block {
 
 func skipped(id string) common.Block { return toolResult(id, "skipped: no result recorded", true) }
 
+func mayHaveRun(id string) common.Block {
+	return toolResult(id, "no result recorded: this call may or may not have run. Check before you repeat it.", true)
+}
+
 func toolMsg(blocks ...common.Block) common.Message {
 	return common.Message{Role: common.RoleTool, Content: blocks}
 }
@@ -584,7 +588,13 @@ func TestLoad_Parked(t *testing.T) {
 		{"cleared by a result", parkedEvents(ToolResult{ToolUseID: "t2", Content: "two"}),
 			nil, history(three, one, toolResult("t2", "two", false), skipped("t3"))},
 		{"cleared by an approval", parkedEvents(Approval{ToolUseID: "t2", Outcome: "allow"}),
-			nil, history(three, one, skipped("t2"), skipped("t3"))},
+			nil, history(three, one, mayHaveRun("t2"), skipped("t3"))},
+		{"approved, then more messages", parkedEvents(allowT2, userEv("next")),
+			nil, append(history(three, one, mayHaveRun("t2"), skipped("t3")), userMsg("next"))},
+		{"approved, with its result", parkedEvents(allowT2, ToolResult{ToolUseID: "t2", Content: "two"}),
+			nil, history(three, one, toolResult("t2", "two", false), skipped("t3"))},
+		{"never answered", parkedEvents(userEv("next")),
+			nil, append(history(three, one, skipped("t2"), skipped("t3")), userMsg("next"))},
 		{"cleared by a user message", parkedEvents(userEv("next")), nil, nil},
 		{"cleared by an assistant message", parkedEvents(asstEv("next")), nil, nil},
 		{"cleared by a compaction", parkedEvents(Compaction{Summary: "s"}), nil, nil},
@@ -613,6 +623,51 @@ func TestLoad_Parked(t *testing.T) {
 			if c.hist != nil {
 				assertHistory(t, sess.History, c.hist)
 			}
+		})
+	}
+}
+
+func TestLoad_DamagedLineAndPark(t *testing.T) {
+	line := func(ev any) string { return encodedLine(t, ev) }
+	approval := line(allowT2)
+	cut := approval[:len(approval)/2]
+	head := line(start("s")) + line(userEv("hi")) + line(calls("t1", "t2")) + line(ToolResult{ToolUseID: "t1", Content: "one"})
+	parked := head + line(Parked{ToolUseID: "t2"})
+	end := line(SessionEnd{Reason: "parked"})
+	for _, c := range []struct {
+		name       string
+		lines      string
+		load, live bool
+	}{
+		{"no approval", parked + end, true, true},
+		{"whole approval", parked + end + approval, false, false},
+		{"approval without its newline", parked + strings.TrimSuffix(approval, "\n"), false, false},
+		{"cut-off last line", parked + cut, false, true},
+		{"cut-off line, then another", parked + cut + "\n" + end, false, false},
+		{"zeros after a power loss", parked + strings.Repeat("\x00", 40), false, true},
+		{"wrong type in a line", parked + `{"type":"session_end","reason":3}` + "\n" + end, false, false},
+		{"damaged line before the park", head + cut + "\n" + line(Parked{ToolUseID: "t2"}), true, true},
+		{"parked again after a damaged line", parked + cut + "\n" + line(Parked{ToolUseID: "t2"}), true, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			path := writeLines(t, c.lines)
+			for name, l := range map[string]struct {
+				load func(string) (*Session, error)
+				want bool
+			}{"Load": {Load, c.load}, "LoadLive": {LoadLive, c.live}} {
+				sess, err := l.load(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := sess.Parked != nil; got != l.want {
+					t.Errorf("%s: parked = %v, want %v", name, got, l.want)
+				}
+			}
+			want := []common.Message{userMsg("hi"), callsMsg("t1", "t2"), toolMsg(toolResult("t1", "one", false))}
+			if !c.load {
+				want[2] = toolMsg(toolResult("t1", "one", false), mayHaveRun("t2"))
+			}
+			assertHistory(t, loadHistory(t, path), want)
 		})
 	}
 }

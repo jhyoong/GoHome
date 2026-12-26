@@ -40,7 +40,8 @@ type Session struct {
 
 	ParentToolUseIDs []string
 
-	Parked *Parked
+	Parked     *Parked
+	mayHaveRun map[string]bool
 
 	SystemPrompt string
 

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 type Writer struct {
 	f         *os.File
 	out       io.Writer
+	sync      func() error
 	ch        chan any
 	done      chan struct{}
 	known     int64
@@ -37,10 +39,12 @@ func OpenWriter(path string) (*Writer, error) {
 	w := &Writer{
 		f:       f,
 		out:     f,
+		sync:    f.Sync,
 		ch:      make(chan any, 64),
 		done:    make(chan struct{}),
 		midLine: endsMidLine(f),
 	}
+	w.known = w.size()
 	go w.run()
 	return w, nil
 }
@@ -82,6 +86,19 @@ func (w *Writer) send(v any) bool {
 type lenReq struct{ reply chan int64 }
 
 type truncateReq struct{ n int64 }
+
+type syncedReq struct {
+	ev    any
+	reply chan error
+}
+
+func (w *Writer) EmitSynced(ev any) error {
+	reply := make(chan error, 1)
+	if !w.send(syncedReq{ev, reply}) {
+		return errors.New("the session file is closed")
+	}
+	return <-reply
+}
 
 func (w *Writer) Len() int64 {
 	reply := make(chan int64, 1)
@@ -149,35 +166,53 @@ func (w *Writer) run() {
 		case lenReq:
 			w.known = w.size()
 			req.reply <- w.known
-			continue
 		case truncateReq:
-			if size := w.size(); size != w.known {
-				slog.Warn("session: not truncating a file another process wrote to", "path", w.f.Name(), "size", size, "known", w.known)
-				continue
-			}
-			w.known = req.n
-			// Windows cannot truncate O_APPEND handles.
-			w.setErr(os.Truncate(w.f.Name(), req.n))
-			w.midLine = endsMidLine(w.f)
-			continue
-		}
-		line, err := EncodeEvent(ev)
-		if err != nil {
+			w.cutTo(req.n)
+		case syncedReq:
+			err := w.write(req.ev, true)
 			w.setErr(err)
-			continue
-		}
-		line = append(line, '\n')
-		if w.midLine {
-			line = append([]byte{'\n'}, line...)
-		}
-		n, err := w.out.Write(line)
-		w.known += int64(n)
-		if n > 0 {
-			w.midLine = line[n-1] != '\n'
-		}
-		w.setErr(err)
-		if isCritical(ev) {
-			w.setErr(w.f.Sync())
+			req.reply <- err
+		default:
+			w.setErr(w.write(ev, false))
 		}
 	}
+}
+
+func (w *Writer) cutTo(n int64) {
+	if size := w.size(); size != w.known {
+		slog.Warn("session: not truncating a file another process wrote to", "path", w.f.Name(), "size", size, "known", w.known)
+		return
+	}
+	// Windows cannot truncate O_APPEND handles.
+	if err := os.Truncate(w.f.Name(), n); err != nil {
+		w.setErr(err)
+		return
+	}
+	w.known = n
+	w.midLine = endsMidLine(w.f)
+}
+
+func (w *Writer) write(ev any, mustSync bool) error {
+	line, err := EncodeEvent(ev)
+	if err != nil {
+		return err
+	}
+	line = append(line, '\n')
+	if w.midLine {
+		line = append([]byte{'\n'}, line...)
+	}
+	n, err := w.out.Write(line)
+	w.known += int64(n)
+	if n > 0 {
+		w.midLine = line[n-1] != '\n'
+	}
+	failed := err != nil
+	if !failed && (mustSync || isCritical(ev)) {
+		err = w.sync()
+		failed = err != nil && mustSync
+	}
+	if failed && n > 0 {
+		w.cutTo(w.known - int64(n))
+	}
+	return err
 }

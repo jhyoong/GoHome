@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -338,7 +339,7 @@ func TestWriter_AfterShortWrite(t *testing.T) {
 		want []common.Message
 	}{
 		{"half a line", []int{20}, []common.Message{userMsg("b"), userMsg("c")}},
-		{"only the newline is missing", []int{-1}, []common.Message{userMsg("a"), userMsg("b"), userMsg("c")}},
+		{"only the newline is missing", []int{-1}, []common.Message{userMsg("b"), userMsg("c")}},
 		{"nothing written", []int{0}, []common.Message{userMsg("b"), userMsg("c")}},
 		{"then nothing written", []int{20, 0}, []common.Message{userMsg("c")}},
 		{"then only the new newline", []int{20, 1}, []common.Message{userMsg("c")}},
@@ -434,4 +435,150 @@ func TestOpenWriter_NewFileStaysBlank(t *testing.T) {
 	if blank, err := isBlank(path, false); err != nil || !blank {
 		t.Errorf("isBlank = %v, %v; want true", blank, err)
 	}
+}
+
+func parkedFile(t *testing.T) string {
+	t.Helper()
+	var lines strings.Builder
+	for _, ev := range parkedEvents(SessionEnd{Reason: "parked"}) {
+		lines.WriteString(encodedLine(t, ev))
+	}
+	return lines.String()
+}
+
+func isParked(t *testing.T, path string) bool {
+	t.Helper()
+	sess, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	return sess.Parked != nil
+}
+
+var allowT2 = Approval{ToolUseID: "t2", Outcome: "user_once"}
+
+func TestWriter_EmitSynced(t *testing.T) {
+	path := writeLines(t, parkedFile(t))
+	w := openTestWriter(t, path)
+	var atSync string
+	w.sync = func() error {
+		atSync = readFile(t, path)
+		return w.f.Sync()
+	}
+	if err := w.EmitSynced(allowT2); err != nil {
+		t.Fatalf("EmitSynced: %v", err)
+	}
+	if !strings.Contains(atSync, `"type":"approval"`) {
+		t.Errorf("file at the sync = %q, want the approval in it", atSync)
+	}
+	if isParked(t, path) {
+		t.Error("the call is still parked")
+	}
+}
+
+func TestWriter_EmitSyncedReturnsItsOwnError(t *testing.T) {
+	path := writeLines(t, parkedFile(t))
+	w := openTestWriter(t, path)
+	w.out = &shortWriter{f: w.f, cuts: []int{20}}
+	w.Emit(Warning{Message: "lost"})
+	if err := w.EmitSynced(allowT2); err != nil {
+		t.Errorf("EmitSynced = %v, want nil after the failure of an earlier line", err)
+	}
+	if w.Err() == nil {
+		t.Error("Err = nil, want the error of the earlier line")
+	}
+	closeWriter(t, w)
+	if err := w.EmitSynced(allowT2); err == nil {
+		t.Error("EmitSynced after Close = nil, want an error")
+	}
+}
+
+func TestWriter_FailedEmitSyncedLeavesNoTrace(t *testing.T) {
+	short := func(n int) func(*Writer) {
+		return func(w *Writer) { w.out = &shortWriter{f: w.f, cuts: []int{n}} }
+	}
+	badSync := func(w *Writer) {
+		w.sync = func() error {
+			w.sync = w.f.Sync
+			return errors.New("disk full")
+		}
+	}
+	head := parkedFile(t)
+	for _, c := range []struct {
+		name   string
+		before string
+		fail   func(*Writer)
+		parked bool
+	}{
+		{"half a line", head, short(20), true},
+		{"only the newline is missing", head, short(-1), true},
+		{"nothing written", head, short(0), true},
+		{"sync fails", head, badSync, true},
+		{"after a cut-off line", head + `{"type":"warn`, short(20), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			path := writeLines(t, c.before)
+			w := openTestWriter(t, path)
+			c.fail(w)
+			if err := w.EmitSynced(allowT2); err == nil || !strings.Contains(err.Error(), "disk full") {
+				t.Errorf("EmitSynced = %v, want disk full", err)
+			}
+			if got := readFile(t, path); got != c.before {
+				t.Errorf("file = %q, want it as before", got)
+			}
+			if got := isParked(t, path); got != c.parked {
+				t.Errorf("parked = %v, want %v", got, c.parked)
+			}
+			n := w.Len()
+			w.Emit(userEv("removed"))
+			w.Truncate(n)
+			w.Emit(userEv("next"))
+			closeWriter(t, w)
+			got := readFile(t, path)
+			if strings.Contains(got, "removed") || strings.Contains(got, "\n\n") {
+				t.Errorf("file = %q", got)
+			}
+			if hist := loadHistory(t, path); !reflect.DeepEqual(hist[len(hist)-1], userMsg("next")) {
+				t.Errorf("last message = %+v, want next", hist[len(hist)-1])
+			}
+		})
+	}
+}
+
+func TestWriter_CannotCutBackClearsThePark(t *testing.T) {
+	path := writeLines(t, parkedFile(t))
+	w := openTestWriter(t, path)
+	if err := os.Chmod(path, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
+	if f, err := os.OpenFile(path, os.O_WRONLY, 0); err == nil {
+		_ = f.Close()
+		t.Skip("this user can write to a read-only file")
+	}
+	w.out = &shortWriter{f: w.f, cuts: []int{20}}
+	if err := w.EmitSynced(allowT2); err == nil {
+		t.Error("EmitSynced = nil, want an error")
+	}
+	if isParked(t, path) {
+		t.Error("still parked after half an approval")
+	}
+	w.Emit(userEv("next"))
+	closeWriter(t, w)
+	if hist := loadHistory(t, path); !reflect.DeepEqual(hist[len(hist)-1], userMsg("next")) {
+		t.Errorf("last message = %+v, want next", hist[len(hist)-1])
+	}
+}
+
+func TestWriter_FailedSyncKeepsOtherLines(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	w := openTestWriter(t, path)
+	w.sync = func() error { return errors.New("not supported") }
+	w.Emit(start("s"))
+	w.Emit(userEv("a"))
+	closeWriter(t, w)
+	if w.Err() == nil {
+		t.Error("Err = nil, want the sync error")
+	}
+	assertHistory(t, loadHistory(t, path), []common.Message{userMsg("a")})
 }
