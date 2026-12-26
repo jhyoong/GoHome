@@ -334,23 +334,7 @@ Compaction was checked only after a turn, from the usage of that turn. Tool resu
 
 ## ADR-017: Session swaps wait for the run to end, and the swap function gets the old session as arguments
 
-- Date: 2026-06-14 (recorded 2026-12-06)
-- Status: Superseded in part by ADR-024 (the swap function). Swaps still wait for the run to end.
-
-### Context
-
-- `/new` and `/resume` replace the active session and its writer. During a run the agent is still using them.
-- `SessionState.Swap` and `DrainPending` run the swap function while holding `s.mu`. The first version of the swap functions in `main.go` called `state.Writer()`, which locks the same mutex. The TUI froze on `/new` and `/resume`.
-
-### Decision
-
-- When a run is active (`MarkBusy`), `Swap` stores the swap function and the agent runs it after the run returns (`DrainPending`).
-- The swap function receives the old session and writer as arguments: `func(oldSess *session.Session, oldWriter *session.Writer) (*session.Session, *session.Writer, error)`.
-
-### Consequences
-
-- A swap function must never call a `SessionState` method that takes the lock (`Session()`, `Writer()`, `Model()` and others). That deadlocks the TUI.
-- A queued swap still runs after a cancelled run. There is no way to drop a queued swap; the unused `ClearPending` was removed (old follow-up 103).
+Merged into ADR-024.
 
 ## ADR-018: Mouse capture is always on, Enter opens a subagent, Left goes back, and Esc only cancels
 
@@ -517,29 +501,29 @@ Compaction was checked only after a turn, from the usage of that turn. Tool resu
 ## ADR-024: A session swap is values, not a function, and its file I/O runs outside the state lock
 
 - Date: 2026-12-11
-- Status: Implemented (PR #96, follow-up 19)
-- Replaces the swap-function decision of ADR-017. ADR-017's other decision still stands: when a run is active, a swap is queued and applied after the run returns (`DrainPending`).
+- Status: Implemented (PR #96). Includes ADR-017. Changed in PR #101 (idle before `RunDone`), PR #106 (the session lock) and on branch refactor/remove-swap-queue (no queue)
 
 ### Context
 
-- Under ADR-017, `SessionState.Swap` and `DrainPending` ran a swap function while holding the state lock `s.mu`. The swap functions in `cmd/gohome/sessions.go` opened the new session file and closed the old one (`switchWriter`), so that file I/O ran under the lock. Every reader of the client or model settings, including `Turn`, waited for it.
-- The swap function could call back into the state. A call to a method that takes `s.mu` deadlocks the TUI, as the first version did. Only a comment kept that from happening.
+`/new` and `/resume` replace the session and its writer in `SessionState`, while other goroutines read them. The first versions passed `Swap` a function and ran it under the state lock `mu`. That caused two problems:
+
+- The function called a `SessionState` method that takes `mu`, and the TUI froze.
+- The function opened and closed session files, so every reader of the client or the model settings waited for that file I/O.
+
+A run uses one session from start to end, so a swap must not happen in the middle of it. An earlier version put such a swap in a queue and applied it after the run. Nothing reached that queue, because the TUI refuses both commands during a run.
 
 ### Decision
 
-- `Swap` takes values, not a function: `SwapTarget{Session, Path, New}`. `Path` is the session file the new writer appends to. `New` marks a new session, whose `session_start` line is written first.
-- `SessionState` applies a swap in three steps: it opens the writer for `Path` without `s.mu`; it replaces the session and writer under `s.mu`; after releasing `s.mu`, it writes `session_end` "switch" to the old writer and closes it. If the open fails, the old writer stays in use and the error is returned.
-- A queued swap stores the `SwapTarget` and opens its file only when it is applied.
-- A second lock, `swapMu`, is held for a whole swap (`Swap`, `DrainPending`) and by `MarkBusy`, so a swap that started while the agent was idle finishes before a run starts. Lock order: `swapMu`, then `s.mu`. Readers take only `s.mu`.
-- Changed 2026-12-19 (follow-up 71, PR #101): a swap applied at once clears any older queued swap, so the older one is not applied on top of it. `Run` and `CompactNow` mark the agent idle before they send `RunDone`, so a TUI swap, which the TUI allows only after `RunDone`, is never queued. Design: `docs/reviews/2026-12-19-queued-swap-design.md`.
-- Changed 2026-12-23 (ADR-031): `SwapTarget` also carries `Lock`, the session lock of `Path`. `SessionState` holds the lock next to the writer. A swap takes it over in every case: it is released with the old writer after a successful swap, and at once when the swap fails or a newer swap replaces a queued one.
+- **Values, not a function.** `Swap` takes a `SwapTarget`: the session, the path of its file, whether it is new, and its session lock. No code of the caller runs under a lock of `SessionState`.
+- **No swap during a run.** The TUI refuses `/new` and `/resume` while a run is active or stopping. `Swap` also returns `ErrRunActive` then, and the TUI shows it. `Run` and `CompactNow` mark the agent idle before they send `RunDone`, so a swap that the TUI allows is not refused.
+- **File I/O outside `mu`.** `Swap` opens the new file, replaces the session, writer and lock under `mu`, and then ends and closes the old file.
+- **Two locks.** `swapMu` is held for a whole swap and by `MarkBusy`, so a swap and the start of a run cannot overlap. The order is `swapMu`, then `mu`. Readers take only `mu`.
+- **`Swap` owns the session lock it is given (ADR-031).** After a swap, `SessionState` holds it, and the old lock is released after the old file is closed. When the swap is refused or the file does not open, `Swap` releases the new lock, and the old session stays in use.
 
 ### Consequences
 
-- No code given by the caller runs under either lock, so a swap cannot call back into the state and deadlock the TUI.
-- Readers such as `Turn` never wait for a swap's file I/O. `MarkBusy` waits for a swap that is being applied.
-- `switchWriter` is gone; `SessionState` opens and closes the session writers for a swap.
-- A queued swap still runs after a cancelled run, and there is still no way to drop one (ADR-017). Only a newer swap replaces it.
+- Readers do not wait while a swap opens or closes files. They can still wait when the queue of the session writer is full, because some events are queued under `mu` (follow-up 102).
+- The input loop reads the session before `Run` calls `MarkBusy`. Only the TUI keeps a swap out of that gap (follow-up 99).
 
 ---
 

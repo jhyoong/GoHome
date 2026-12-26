@@ -67,7 +67,7 @@ All source lives under `gohome/`. Entry point: `gohome/cmd/gohome/main.go`.
 - `headless.go` -- `runHeadless` for `--prompt`.
 - `control.go` -- `runControl` for `--control`: its flags, signals, the `ready` line and the outcome of `run_end` (ADR-032).
 - `sessioncmd.go` -- `--list-sessions`, `--show-session`, `--stop-session` and `--delete-session`. They read no settings and write no log.
-- `loop.go` -- `inputLoop`, the input loop for the TUI, headless JSONL mode and control mode: wait for input, add it to the session, run the agent, apply a queued session swap.
+- `loop.go` -- `inputLoop`, the input loop for the TUI, headless JSONL mode and control mode: wait for input, add it to the session, run the agent.
 - `sessions.go` -- `/new` and `/resume` swaps, and removal of blank session files on exit.
 - `auto.go` -- `setupClassifier`: the auto mode classifier client.
 - `vision.go` -- the background vision check at TUI startup and after a model switch (ADR-022).
