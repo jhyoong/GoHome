@@ -63,7 +63,7 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `↑` / `↓`, `←` / `→` | Move between the options of an approval prompt; left and right switch between Allow and Deny when they are side by side |
 | `e` | Edit suggested shell pattern in approval prompt |
 | `Esc` | Deny and stop / close overlay / dismiss file search |
-| `Ctrl+Y` | Copy selected timeline entry to clipboard (when cursor is active) |
+| `Ctrl+Y` | Copy selected timeline entry to clipboard (when cursor is active). The status line says when it fails, or when the clipboard does not answer in 5 seconds |
 | `Ctrl+V` / `Alt+V` | Paste an image or copied files from the clipboard as a path. Windows Terminal uses Ctrl+V itself, so use Alt+V there |
 
 ### Text in the editor
@@ -133,7 +133,7 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 gohome can send images to models that support vision. Every image is resized before it is sent: the longest side is at most 1568 px and the area at most about 1.15 megapixels. Smaller images are not scaled up. Source files can be PNG, JPEG, GIF (first frame) or WebP, up to 20 MB and 50 megapixels. JPEG rotation (EXIF orientation) is applied, so a rotated phone photo is sent upright.
 
 - **TUI:** put the path of an image file in your message. You can paste it, drag the file into the terminal, or type it. Quoted paths, escaped spaces, `file://` URLs and `~` work, and relative paths start from the project folder. The text stays as typed, and the chat shows a line such as `[image: shot.png 1200x800]`. A path that is not an image is left alone.
-- **Clipboard paste (TUI):** in the main editor, Ctrl+V (Alt+V in Windows Terminal) pastes a copied image or copied files as paths. An image is saved as `~/.gohome/clipboard/<hash>.png`, and files there older than 24 hours are deleted when the TUI starts. macOS uses `osascript`, Linux needs `wl-paste` (Wayland) or `xclip` (X11), and Windows reads the clipboard directly. It does not work over SSH or in headless mode (use `--image`).
+- **Clipboard paste (TUI):** in the main editor, Ctrl+V (Alt+V in Windows Terminal) pastes a copied image or copied files as paths. Copied files come before image data. If your terminal sends an empty paste when the clipboard holds no text, its own paste key does the same. An image is saved as `~/.gohome/clipboard/<hash>.png`, and files there older than 24 hours are deleted when the TUI starts. macOS uses `osascript`, Linux needs `wl-paste` (Wayland) or `xclip` (X11), and Windows reads the clipboard directly. It does not work over SSH or in headless mode (use `--image`).
 - **`read` tool:** when the model reads an image file, it gets the image. The same approval and whitelist rules apply as for any `read`.
 - **`--image <path>`:** attaches an image to the `--prompt` message. It can be repeated. It needs `--prompt <text>` and cannot be used with `--prompt -`. An unreadable image is a usage error (exit code 2) and nothing is sent.
 - **JSONL:** with `--prompt -`, a `user_message` can carry an `images` array of paths: `{"type":"user_message","content":"What is this?","images":["a.png"]}`. Relative paths start from the working directory. If a path cannot be read, gohome emits a warning and the whole message is skipped.

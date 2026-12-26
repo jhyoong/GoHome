@@ -447,33 +447,27 @@ The whitelist knew `web_fetch` only by its tool name. **Allow always** on one UR
 
 - Date: 2026-12-10
 - Status: Implemented (PR #93)
-- Goal: `docs/GOAL.md` item 9 (image input for models with vision)
+- For the user: `docs/USAGE.md`, "Images". Code: `internal/clipboard`
 
 ### Context
 
-- Terminals paste text only. After a screenshot, the paste key did nothing in gohome. ADR-022 attaches an image when a message holds a path to an image file, so the paste key only has to produce such a path.
-- The user mainly runs gohome in iTerm2 on macOS and in PowerShell inside Windows Terminal. Windows Defender notes (`docs/old/2026-07-30-windows-defender-mitigations.md`) list PowerShell use as an antivirus red flag.
+Terminals paste only text, so after a screenshot the paste key did nothing in gohome. ADR-022 attaches an image when a message holds the path of an image file, so the paste key only has to produce such a path.
 
 ### Decision
 
-- **Insert a path, not a tag.** The editor gets the file path at the cursor, with a space before and after when needed, and paths with spaces are quoted. Phase 1 then attaches the image on send with no change. Showing `[image N]` in place of the path is follow-up 41.
-- **Keys.** `ctrl+v` and `alt+v` are bound on every OS, in the main editor only (not in approval prompts, modals or the sudo field). Windows Terminal binds Ctrl+V itself, so Alt+V is the key there. An empty `tea.PasteMsg` that would reach the main editor starts the same read, for terminals that send an empty paste when the clipboard has no text. While a read runs, another press is ignored. The read runs in a `tea.Cmd` with a 5 second limit, never in `Update`.
-- **Check order.** Copied files first, then image data, then an error. Files go first so a file copied in Finder or Explorer pastes its path and not its icon.
-- **Readers (`internal/clipboard`, build-tagged, no cgo).** macOS uses `osascript` (JXA for copied file URLs, PNG written straight to the target file; a TIFF is converted to PNG inside the JXA script with `NSBitmapImageRep`, and Go only reads the file back). Windows calls the Win32 clipboard API from Go (`CF_HDROP`, the registered `PNG` format, else `CF_DIBV5` or `CF_DIB` converted to PNG in Go, keeping 32-bit alpha and bottom-up rows; when Windows builds `CF_DIBV5` from a bitfields `CF_DIB`, it repeats the three colour masks after the V5 header, and the decoder skips them). Windows does not start `powershell.exe`, because that is an antivirus red flag and a process start is slow. Linux uses `wl-paste` when `WAYLAND_DISPLAY` is set, else `xclip -selection clipboard` when `DISPLAY` is set (`text/uri-list` for files, `image/png` for images). If listing the types fails and the tool's stderr is an empty-clipboard message (`wl-paste`: "Nothing is copied" or "No selection"; `xclip`: "target TARGETS not available"), the reader returns the empty error, so the user sees `No image or file in clipboard` and not a read failure.
-- **Saved images.** Written to `<gohome home>/clipboard/` (`~/.gohome/clipboard/`, mode 0700), file mode 0600, named by the first 16 hex characters of the SHA-256 of the PNG bytes plus `.png`. The same image reuses its file, and its time is set to now. Phase 1 resizes and copies it into the session folder on send. At TUI startup, files in the folder older than 24 hours are deleted; errors are logged at debug level only. The 24 hours protect an unsent draft in another gohome window.
-- **Status messages.** `No image or file in clipboard`, `Clipboard needs wl-paste or xclip`, `No clipboard on this machine`, `Clipboard read failed: <err>`.
-- **Dependency.** `golang.org/x/sys` becomes a direct dependency, for the Win32 calls.
-- **Out of scope.** SSH (gohome would read the remote machine's clipboard; copy the file over and paste the path), headless mode (it has `--image`), and a setting for any of this.
-- Rejected: PowerShell on Windows; a tag in the editor in this phase; resizing at paste time.
+- **A path, not a tag.** The editor gets the path as text, and nothing changes in how images are sent. Showing `[image N]` in its place is follow-up 41.
+- **Copied files first, then image data.** A file copied in Finder or Explorer then pastes its path and not its icon.
+- **`Ctrl+V` and `Alt+V` on every system,** because Windows Terminal uses `Ctrl+V` itself. An empty paste from the terminal starts the same read, because some terminals send one when the clipboard holds no text.
+- **The read never blocks the TUI.** It runs in a `tea.Cmd` with a limit of 5 seconds, and another press is ignored until it returns.
+- **No `powershell.exe` on Windows.** A program that starts it is an antivirus red flag (`docs/old/2026-07-30-windows-defender-mitigations.md`), and it starts slowly. gohome calls the Win32 clipboard API from Go. macOS uses `osascript`, and Linux uses `wl-paste` or `xclip`. There is no cgo.
+- **Repeated colour masks.** When Windows builds `CF_DIBV5` from a bitfields `CF_DIB`, it can repeat the three colour masks after the header. The decoder skips them.
+- **Images are saved in `~/.gohome/clipboard/`,** named by a hash, so the same image uses one file. Files older than 24 hours are deleted when the TUI starts. The 24 hours protect an unsent draft in another gohome window.
+- Rejected: resizing when the image is pasted, because sending it does that. Paste over SSH, because gohome would read the clipboard of the remote machine.
 
 ### Consequences
 
-- No change to text paste or to the image pipeline.
-- Changed 2026-12-25: the editor cleans all text in one place (`cleanInput`), also a pasted path. Control and invisible characters become text such as `\x1b`, so the text that is sent is the text on the screen. From a paste, the terminal library removes whole escape sequences that are not keys, such as colour codes, before gohome sees them, while a lone ESC and the code of a key show as text (`\x1b`), so what is sent is always what is shown. The direction marks LRM, RLM and ALM stay as they are: Hebrew and Arabic text needs them. They can move a neutral character such as a bracket or a digit, but they cannot override the direction of letters. An approval prompt still shows them as text. A path with such a character is not found and stays text.
-- Over SSH the key shows a failure message.
-- The 5 second limit holds for the macOS and Linux commands and for opening the clipboard on Windows. On Windows, `GetClipboardData` can block while another app renders the data, and the limit cannot stop it. The read runs in a background command, so the UI does not freeze, and another press is ignored until the read returns.
-- Changed 2026-12-25: the `Ctrl+Y` copy also runs in a `tea.Cmd` with the same 5 second limit. When the limit passes, the status says so. While a copy runs, another press is ignored.
-- Whether iTerm2 and Windows Terminal send an empty paste is unknown until the manual tests in `docs/MANUAL_TESTING.md` are run. If they do not, the clipboard key is the only way.
+- On Windows, `GetClipboardData` can block while another app renders the data, and the limit cannot stop it. Paste then does nothing until it returns.
+- It is not known yet whether iTerm2 and Windows Terminal send an empty paste (`docs/MANUAL_TESTING.md`). If they do not, the keys are the only way.
 
 ## ADR-024: A session swap is values, not a function, and its file I/O runs outside the state lock
 
