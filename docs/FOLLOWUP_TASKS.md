@@ -10,7 +10,7 @@ The comment cleanup review (`docs/reviews/2026-12-25-comment-cleanup-review.md`)
 
 Items 66 and 69 to 72 (all of the "Agent and subagents" section at the time) were done on branch fix/followup-agent-items (#101) and removed on 2026-12-19. Plan: `docs/reviews/2026-12-19-followup-agent-items-plan.md`.
 
-Items 119 and 137 were done on branch fix/local-llm-waits and removed on 2026-12-26.
+Items 119 and 137 were done on branch fix/local-llm-waits and removed on 2026-12-26. Item 100 was closed as a decision, not a change: the text of a reply that fails partway is not kept (ADR-027).
 
 Items 50, 53, 56, 63 to 65, 75, 76 and 80 to 87, and parts of 74, 77 and 79, were closed on branch fix/followup-easy-items (#109) and removed on 2026-12-24. 53 and 65 were closed as decisions, not changes. The decisions are in ADR-033 and ADR-034.
 
@@ -46,7 +46,6 @@ Item 49 (a manual test of the control character warning in the approval prompt) 
 95. **A call of a tool that does not exist is offered for approval.** The guard is asked before the tool is looked up (`Guard.Check` comes before `Tools.Get` in `dispatchTool`, `agent/run.go`), so the user sees a prompt for a call that cannot run. Only after an allow does the model get `unknown tool`. Seen twice in the live test of 2026-12-24, and `main` has it too. Option: look up the tool first.
 
 99. **The start of a run is split over three calls, and only the TUI keeps a swap out of the gap.** The input loop reads the session and the writer, calls `AddUserMessage`, and only then does `Run` call `MarkBusy`. A `Swap` in between would put the message into the old history and the new file. It cannot happen today, because the TUI refuses `/new` and `/resume` during a run. Fix: one `begin` step that marks the agent busy and returns the session and writer under one lock. Review: [A4](reviews/2026-12-25-comment-cleanup-review.md).
-100. **Text streamed before a server error is lost, but kept on a cancel.** When the stream breaks in the middle of a long answer, the history holds only `[Run failed] <error>`. The user saw the text, but it is gone on resume. Fix: pass the partial text to `markRunFailed`, as `markCancelled` does. Review: [A10](reviews/2026-12-25-comment-cleanup-review.md).
 101. **A panic in a new or resumed subagent leaves it open.** `runChild` never reaches `childResult` after a recovered panic, so the child file gets no `session_end` and no `session_ended` event is sent. Fix: recover around `childAgent.Run` and pass the panic to `childResult` as an error, in one helper for both paths. Review: [A9](reviews/2026-12-25-comment-cleanup-review.md).
 102. **The state lock is held while an event is queued (needs a decision: ADR-024).** `syncSessionModelLocked` calls `writer.Emit` under `mu`, and `Emit` blocks when its queue of 64 is full, so every reader of the state waits. ADR-024 claims the opposite. Fix: return the event and emit it after the unlock. Review: [A12](reviews/2026-12-25-comment-cleanup-review.md).
 103. **Three places read a text stream, with different checks.** `Turn` and `compact` treat a stream that ends without `EventTurnDone` as an error; `classify` in `autoclass` does not, so a cut-off reply with a full JSON object is accepted. Fix: one helper in `llm/common` that returns `ErrStreamEndedEarly`. Review: [A13](reviews/2026-12-25-comment-cleanup-review.md).

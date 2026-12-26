@@ -778,6 +778,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Subagents follow the same rule in their own history.
 - Added 2026-12-25: a reply is empty when it has no tool call and no text other than white space. The run ends as usual, and a notice says that the reply was empty, unless the stop reason already has a notice, such as the output token limit. A parent whose subagent ends this way gets `(no text reply)`, never an older text of the subagent. If the reply has no content at all, not even thinking, an assistant message `[Empty reply]` is saved with the stop reason of the server, for the same reason as above: the next message is not joined to the unanswered one. Any content that did arrive is saved as it is, without the marker.
 - Added 2026-12-25: a server can refuse blank text in every later request, so the wire adapters do not send a text block of only white space, for any role. A reply left with no text and no tool call (blank, or only thinking) is sent as `[Empty reply]`, after its thinking blocks on the Anthropic wire. A user message with nothing left is sent as `[Empty message]`, so that the roles still alternate. The history and the session file keep what arrived. A tool result keeps its text, also when it is empty.
+- Added 2026-12-26: a reply that fails partway, such as when the server goes away, is not kept. The history and the session file get only `[Run failed]` with the error, also when text was already on the screen. Only a cancel keeps the partial text.
 
 ### Consequences
 
