@@ -7,7 +7,7 @@
 
 ## Progress (2026-12-27)
 
-All 36 records are done: 23 in PR #117 and the last 13 on branch docs/adr-review-2. `docs/ADR.md` went from 19,030 to 11,843 words. The code changes D4 to D6 are still open.
+All 36 records are done: 23 in PR #117 and the last 13 on branch docs/adr-review-2. `docs/ADR.md` went from 19,030 to 11,843 words. The code changes D4 and D5 are still open.
 
 | State | Records |
 |---|---|
@@ -24,7 +24,7 @@ All 36 records are done: 23 in PR #117 and the last 13 on branch docs/adr-review
 | D3 | Done in PR #118. Tests on the old code showed that the TUI refuses `/new` and `/resume` in 13 busy states. `Swap` now returns an error during a run |
 | D4 | Code open: follow-up 125. ADR-029 no longer describes the case as normal, and names the gap |
 | D5 | Code open: follow-up 102, which now names `cutFile` too. ADR-024 names the gap |
-| D6 | Code open: follow-up 143. ADR-031 names the gap |
+| D6 | Done on branch fix/parked-call-approval. The approval of a parked call is on disk before the call runs, and a damaged line clears the park. If the approval cannot be saved, the call does not run and still waits |
 
 ### Moved
 

@@ -26,7 +26,9 @@ func validateHistory(logger *slog.Logger, sessionID string, msgs []common.Messag
 
 const skippedResultText = "skipped: no result recorded"
 
-func repairToolResults(logger *slog.Logger, sessionID string, msgs []common.Message, parkedID string) []common.Message {
+const mayHaveRunResultText = "no result recorded: this call may or may not have run. Check before you repeat it."
+
+func repairToolResults(logger *slog.Logger, sessionID string, msgs []common.Message, parkedID string, mayHaveRun map[string]bool) []common.Message {
 	out := make([]common.Message, 0, len(msgs))
 	for i := 0; i < len(msgs); i++ {
 		msg := msgs[i]
@@ -80,10 +82,14 @@ func repairToolResults(logger *slog.Logger, sessionID string, msgs []common.Mess
 				"session", sessionID,
 				"tool_use_id", id,
 			)
+			text := skippedResultText
+			if mayHaveRun[id] {
+				text = mayHaveRunResultText
+			}
 			content = append(content, common.Block{
 				Kind:       common.BlockToolResult,
 				ToolUseID:  id,
-				ResultText: skippedResultText,
+				ResultText: text,
 				IsError:    true,
 			})
 		}
@@ -108,7 +114,7 @@ func (s *Session) repair(logger *slog.Logger) {
 	if s.Parked != nil {
 		parkedID = s.Parked.ToolUseID
 	}
-	s.History = repairToolResults(logger, s.ID, s.History, parkedID)
+	s.History = repairToolResults(logger, s.ID, s.History, parkedID, s.mayHaveRun)
 }
 
 func (s *Session) DropPark() {

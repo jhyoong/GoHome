@@ -14,6 +14,8 @@ Items 88, 119, 126 and 137 were done on branch fix/local-llm-waits and removed o
 
 Item 116 was done on branch fix/adr-review and removed on 2026-12-26.
 
+Item 143 was done on branch fix/parked-call-approval and removed on 2026-12-27.
+
 Item 106 was done on branch refactor/remove-swap-queue on 2026-12-26, except for the lookup of views, which stays open under the same number.
 
 Items 50, 53, 56, 63 to 65, 75, 76 and 80 to 87, and parts of 74, 77 and 79, were closed on branch fix/followup-easy-items (#109) and removed on 2026-12-24. 53 and 65 were closed as decisions, not changes. The decisions are in ADR-022 and ADR-034.
@@ -142,8 +144,6 @@ Added with ADR-031 on branch feat/background-runs (#106, 2026-12-23).
 79. **Small background run follow-ups.** Found in the reviews of branch feat/background-runs.
     - A message typed into the view of a running subagent that the subagent never reads is lost when the session is in the background. `nextBackgroundInput` returns only the main steer (`tui/background.go`), and the child steer channel is not read. In the TUI the message goes back to the editor.
     - A message sent at the same moment as the detach can be lost. There is a very short window between the Model returning the send command (`sendInputCmd`, `tui/model_agent.go`) and Bubble Tea starting it. `Handover` covers a lost terminal, but the menu path (`pickBackground`, `tui/background_menu.go`) takes only the queued messages.
-
-143. **A parked call that may have run can be offered again.** A cut-off or missing `approval` line after `parked` leaves the call open on load, against ADR-031 (an allowed call is never offered again). A short write or a power loss can cause it: `dispatchTool` (`agent/run.go`) queues the approval event and does not wait for it to be written before the tool runs. It needs an exit before the tool result is saved. Fix: wait until the approval of a parked call is on disk before the tool runs, and let a line that does not decode clear the park in `load`. Found in task 6 of the comment cleanup follow-up.
 
 ## Control mode
 

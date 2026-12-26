@@ -49,16 +49,30 @@ func load(path string, live bool) (*Session, error) {
 		}
 	}
 
+	mayHaveRun := make(map[string]bool)
+	clearPark := func() {
+		if parked != nil {
+			mayHaveRun[parked.ToolUseID] = true
+			wentOn()
+		}
+	}
+
 	line := -1
+	damaged := false
 	decode := func(raw []byte, v any) bool {
 		err := json.Unmarshal(raw, v)
 		if err != nil {
 			logger.Warn("session: skipping a line that does not decode", "path", path, "line", line+1, "err", err)
+			damaged = true
 		}
 		return err == nil
 	}
 	err = forEachLine(f, func(raw []byte) bool {
 		line++
+		if damaged {
+			clearPark()
+			damaged = false
+		}
 		ended = false
 		replaced := line < lastCompaction
 
@@ -100,10 +114,12 @@ func load(path string, live bool) (*Session, error) {
 				return true
 			}
 			parked = &ev
+			delete(mayHaveRun, ev.ToolUseID)
 
 		case "approval":
 			// ADR-031: an allowed call may have run before a crash, so it is never
 			// offered again.
+			clearPark()
 			wentOn()
 
 		case "user_message":
@@ -160,6 +176,7 @@ func load(path string, live bool) (*Session, error) {
 				return true
 			}
 			shellDir = ev.Dir
+			delete(mayHaveRun, ev.ToolUseID)
 			blk := common.Block{
 				Kind:       common.BlockToolResult,
 				ToolUseID:  ev.ToolUseID,
@@ -226,6 +243,9 @@ func load(path string, live bool) (*Session, error) {
 	if err != nil {
 		return nil, fmt.Errorf("session: scan %s: %w", path, err)
 	}
+	if damaged && !live {
+		clearPark()
+	}
 	if sess == nil {
 		return nil, fmt.Errorf("session: no session_start found in %s", path)
 	}
@@ -236,6 +256,7 @@ func load(path string, live bool) (*Session, error) {
 	if parked != nil && lastCall(history, parked.ToolUseID) != nil {
 		sess.Parked = parked
 	}
+	sess.mayHaveRun = mayHaveRun
 	sess.Ended = ended
 	sess.History = history
 	if live {

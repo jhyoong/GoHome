@@ -113,6 +113,13 @@ func (a *Agent) save(ev any) {
 	}
 }
 
+func (a *Agent) saveSynced(ev any) error {
+	if w := a.State.Writer(); w != nil {
+		return w.EmitSynced(ev)
+	}
+	return nil
+}
+
 func (a *Agent) notice(id, text string) {
 	a.emit(id, Event{Kind: EventNotice, Notice: text})
 }

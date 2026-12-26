@@ -11,6 +11,10 @@ var ErrToolDenied = errors.New("tool call denied by user")
 
 var ErrNoClient = errors.New("no model configured: run /config, then restart gohome")
 
+var ErrApprovalNotSaved = errors.New("the approval could not be saved, so the call did not run. It still waits for you: open the session again to answer it")
+
+var errCallWaits = errors.New("not sent: a tool call still waits for you. Open the session again to answer it")
+
 var ErrUserCancel = errors.New("cancelled by the user")
 
 type DeniedError struct {
@@ -34,3 +38,7 @@ func (e *ParkedError) Error() string {
 }
 
 func (e *ParkedError) Is(target error) bool { return target == tools.ErrParked }
+
+func callStillWaits(err error) bool {
+	return errors.Is(err, tools.ErrParked) || errors.Is(err, ErrApprovalNotSaved)
+}
