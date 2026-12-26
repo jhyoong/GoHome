@@ -129,7 +129,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 				fcSelectLastExpanded{},
 			)}},
 		{ID: "d_deny_info", Area: "tool_dispatch", Label: "Deny and continue: result tells the model to try another way, run continues", Anchor: "internal/agent.(*Agent).dispatchTool"},
-		{ID: "d_deny_steer", Area: "tool_dispatch", Label: "Deny with message: the result says that the user denied the call, then the message; run continues (an empty message is a plain deny)", Anchor: "internal/agent.steerDeniedPrefix"},
+		{ID: "d_deny_steer", Area: "tool_dispatch", Label: "Deny with message: the result says that the user denied the call, then the message; run continues (the prompt and control mode do not take an empty message)", Anchor: "internal/agent.steerDeniedPrefix"},
 		{ID: "d_denied", Area: "tool_dispatch", Label: "Plain deny: result 'denied by user'; later calls of this message are skipped and the run ends after it", Anchor: "internal/agent.(*Agent).dispatchTool",
 			Covers: []string{"agent-event:tool_denied"},
 			Screen: &fcScreen{Marker: "Tool call denied. Waiting for your input.", Build: fcEvents(call, result("Tool call denied by user.", true), agent.Event{Kind: agent.EventToolDenied})}},

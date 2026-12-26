@@ -759,7 +759,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click d_refused &quot;#screen-d_refused&quot;
   class d_refused hasScreen
   d_deny_info[&quot;Deny and continue: result tells the model to try another way, run continues&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
-  d_deny_steer[&quot;Deny with message: the result says that the user denied the call, then the message; run continues #40;an empty message is a plain deny#41;&lt;br/&gt;&lt;small&gt;internal/agent.steerDeniedPrefix&lt;/small&gt;&quot;]
+  d_deny_steer[&quot;Deny with message: the result says that the user denied the call, then the message; run continues #40;the prompt and control mode do not take an empty message#41;&lt;br/&gt;&lt;small&gt;internal/agent.steerDeniedPrefix&lt;/small&gt;&quot;]
   d_denied[&quot;Plain deny: result 'denied by user'; later calls of this message are skipped and the run ends after it&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
   click d_denied &quot;#screen-d_denied&quot;
   class d_denied hasScreen
@@ -1066,7 +1066,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class d_deny_info__to ext
   g_denied_continue --&gt; d_deny_info__to
   g_sudo_result --&gt;|deny and continue| d_deny_info__to
-  d_deny_steer__to[&quot;-#gt; Tool dispatch: Deny with message: the result says that the user denied the call, then the message; run continues #40;an empty message is a plain deny#41;&quot;]
+  d_deny_steer__to[&quot;-#gt; Tool dispatch: Deny with message: the result says that the user denied the call, then the message; run continues #40;the prompt and control mode do not take an empty message#41;&quot;]
   click d_deny_steer__to &quot;#area-tool_dispatch&quot;
   class d_deny_steer__to ext
   g_sudo_result --&gt;|deny with message| d_deny_steer__to
