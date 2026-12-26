@@ -168,37 +168,30 @@ A denial could only end the run or send a message. The user could not refuse one
 ## ADR-010: Never re-send a prompt the server may still be working on (idle and header timeouts are not retried)
 
 - Date: 2026-12-05
-- Status: Implemented (commit `8099897`, branch `feat/retry-config`)
-- Goal: `docs/GOAL.md` goal 4 (local LLMs, slow responses) and goal 5 (low resource use)
+- Status: Implemented (PR #74). Changed in PRs #96, #114, #116 and #117 (timeouts of the server or a proxy)
+- Retries, timeouts and messages for the user: `docs/CONFIGURATION.md`, "Retry settings" and "Timeouts"
 
 ### Context
 
-- gohome is built for local LLM servers (llama.cpp, vLLM, Ollama, LM Studio and similar). These servers often have one slot, or a few. They work on one request at a time and queue the rest.
-- On slow local hardware, prefill of a large prompt can take minutes before the first token. During that time the server sends nothing.
-- When a client gives up on a request, most local servers keep working on it. They do not notice the closed connection until they try to write the next token.
-- Some servers (for example vLLM) send the response headers at once and then nothing until the first token. Others send no headers until the first token. So a slow prefill can show up as a header timeout or as an idle timeout, depending on the server.
-- Review 2.A3 recommended retrying idle timeouts before any content was shown, the same as other early stream failures. Review 2.A2 found that header timeouts were retried and could take about 20 minutes before an error was shown.
+Local model servers often have one slot, or a few, and queue the rest. A large prompt can take minutes before the first token, and the server is silent during that time: some send the headers at once, others only with the first token. When a client gives up, a server can keep working on the prompt, because it may not notice the closed connection until it writes the next token.
 
 ### Decision
 
-- A response header timeout is never retried. It fails at once with `ErrHeaderTimeout`, and the message names `headerTimeoutMs`.
-- A stream idle timeout is never retried, even when nothing was shown yet. This goes against review 2.A3. The message names `idleTimeoutMs`.
-- Both timeouts are per-model settings (`headerTimeoutMs`, `idleTimeoutMs`, default 5 minutes). A user with slow hardware raises them for that model instead of relying on retries.
-- Failures that mean the server is not working on the request are still retried under the retry policy: connection errors, 409, 429 and 5xx responses other than 504 and 524, and, before any content was shown, overloaded or transient in-stream errors and streams that end early.
-- General rule for future work: gohome must not re-send a prompt when the server may still be working on the earlier copy. A timeout means "slow", not "failed". New retry, timeout, cancel or fallback paths (for example compaction, the classifier, subagents or headless mode) must follow this rule.
+- **The rule:** gohome does not re-send a prompt when the server may still be working on the earlier copy. A timeout means "slow", not "failed". Every new retry, timeout, cancel or fallback path must follow this.
+- **No timeout is retried.** This covers `headerTimeoutMs`, `idleTimeoutMs`, and a timeout that the server or a proxy reports: 408, 504 and 524, also inside a stream. LiteLLM reports its own timeouts as 408 in a 200 stream. On the Anthropic wire it sends a plain `api_error`, so gohome looks for `litellm.Timeout` in the text.
+- **Both timeouts are set per model.** A user with slow hardware raises them, and the error names the setting.
+- **Other failures are retried** when they mean that the server is not working on the prompt: no connection, 409, 429, other 5xx, a transient error in the stream, and a stream that ended early. In a stream, this stops at the first event that reaches the caller. All retries of a request share one count. Replies, compaction and the classifier use the same code (`common.StreamRequest`).
+- **A server that has done its work is not asked again.** These are errors that say what is wrong:
+  - *A 200 reply with text that is not an event stream,* such as a login page. The body decides, not the content type, because some local servers send a real stream with a wrong content type.
+  - *OpenAI wire:* `[DONE]` with no `finish_reason`, when a tool call is cut off or there is no text and no tool call. A text reply is accepted, because some servers leave out `finish_reason`.
+  - *Anthropic wire:* `message_stop` with a tool call that has no `content_block_stop` and no complete JSON. When the stop reason says that the model was cut off, the call is passed on, and the agent refuses it as invalid input.
+- **The text of an error response is read for at most 10 seconds.** The status has arrived, so the server is done, and the status decides about a retry. The limit does not follow `idleTimeoutMs`, which can be hours.
 
 ### Consequences
 
-- No double work on a single-slot server. A retried prompt would queue behind the abandoned one, so the user would wait for the full prefill twice or more, while the server uses CPU, GPU and memory on output nobody reads.
-- The worst-case wait before an error is about one timeout, not one timeout per retry. With the default 3 retries and a 5-minute timeout that was about 20 minutes.
-- A real network stall during a stream (rare on a local network) also fails at once instead of being retried. The user can send the message again.
-- Users with slow hardware must set `headerTimeoutMs` or `idleTimeoutMs` for the model. The error message tells them which one.
-- `maxRetries: -1` (no limit) cannot turn a slow server into an endless loop of re-sent prompts, because timeouts never enter the retry loop.
-- To change this decision, add a new ADR. Retrying idle timeouts is a one-line change in `common.RetryableStreamError`, so the rule above is what keeps it from being changed by accident.
-- Changed 2026-12-11: the early stream retries moved from `Turn` into `common.StreamRequest`, so compaction and the auto mode classifier get them too. They happen only before the first stream event reaches the caller, and HTTP retries and stream retries of one request share one retry count. A body cut off before it ends (`io.ErrUnexpectedEOF`) counts as a stream that ended early. Timeouts are still never retried.
-- Changed 2026-12-25: a 200 reply whose body has text (more than white space) but no line of an event stream is not a stream that ended early. Examples are a login page, and a complete JSON reply from a server that ignores `stream: true`. The server did its work, so the request is not sent again. The error shows the content type and the first 200 bytes of the body, on one line and without control characters. Reading stops after 4 KB of such text. The body decides, not the content type, because some local servers send a real stream with a wrong or missing content type. An empty body, a body with only white space, keep-alive comments, `id` or `retry` lines, and a body that is cut off before that still count as a stream that ended early.
-- Changed 2026-12-25: an end marker does not make a broken reply complete, but it does mean that the server has done its work. So a broken reply with an end marker is an error that says what was missing, and the request is not sent again. A body that ends without an end marker is still a stream that ended early. On the OpenAI wire, `[DONE]` with no `finish_reason` is such an error when the arguments of a tool call are cut off, or when the reply has no text and no tool call. A text reply is still accepted, because a server may leave out `finish_reason`, and an error there would break every reply of such a server. A tool call with empty arguments is accepted too. On the Anthropic wire, `message_stop` with a tool call that got no `content_block_stop` finishes the call when its JSON is complete, and is an error when it is not. If the stop reason says that the model was cut off, such as the output token limit, the half call is passed on, and the agent refuses it as invalid input. An error at the top level of an OpenAI chunk (`"object":"error"`) is shown and not retried.
-- Changed 2026-12-26: the text of an error response is read for at most 10 seconds (`errorBodyWait`). Before, an error status with a body that never ended held the request with no limit. This is not an idle timeout: the status has already arrived, so the server is done with the prompt, and the status alone decides about a retry. The limit is fixed and does not follow `idleTimeoutMs`, which can be hours for a slow server.
+- A slow server does not get the same prompt twice from gohome, also with `maxRetries: -1`. A proxy can still re-send it by itself (`docs/TROUBLESHOOTING.md`).
+- A real network stall also fails at once. The user can send the message again.
+- Users with slow hardware must raise the timeouts, in gohome and in the proxy.
 
 ## ADR-011: The shell folder carries over between calls, inside the project by default
 
