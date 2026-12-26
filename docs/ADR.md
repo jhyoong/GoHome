@@ -77,53 +77,32 @@ The global and project settings were merged field by field in Go code. A project
 
 ---
 
-## ADR-005: Auto-compaction is on by default, and every model needs contextWindow
+## ADR-005: Auto-compaction is on by default, and uses the context window of the active model
 
 - Date: 2026-12-03
-- Status: Implemented (branch `fix/todo-batch`)
+- Status: Implemented (PR #71)
 
 ### Context
 
-- `autoCompact` defaulted to `false`. Users saw the 80% and 95% context warnings, but nothing compacted, in the main session or in subagents. The live test confirmed that `main` never compacts when `autoCompact` is not set.
-- A model config without `contextWindow` got 128k. On local models with 8k to 32k windows, compaction triggered too late or never.
-- A failed compaction was only logged. The user saw nothing.
-- The compaction defaults were applied in `main.go`, once for the TUI and once for headless mode.
+Compaction was off by default, so users saw the context warnings but nothing compacted. A model config without `contextWindow` was treated as 128k, and the window was set once at startup. On a smaller local model, or after `/model` switched to one, compaction came too late or never. A failed compaction was only logged.
 
 ### Decision
 
-- `autoCompact` is `true` when no settings file sets it. Set `false` to turn it off.
-- `contextWindow` is required for every model config. `config.Load` refuses a config without it. The 128k fallback is removed.
-- `config.Load` checks `autoCompactMode`: empty, `percentage` or `leftover`. Any other value stops startup.
-- `config.Settings.WithDefaults()` applies the defaults for mode, trigger percentage and leftover, with the other runtime defaults (old follow-up 102). The TUI and headless paths both use it.
-- A failed compaction shows a notice in the session's view: `Compaction failed: <error>. Keeping the full history.` A cancel during compaction shows no notice.
+- `autoCompact` is on unless a settings file turns it off.
+- `contextWindow` is required in every model config. gohome does not guess it, and does not start without it.
+- The window belongs to the model settings, not to the compaction settings. `/model` also works during a run, so the client, the model and its window are always swapped together. A switch counts from the next request.
+- A subagent takes the model settings of its parent when it starts, and keeps them until it ends.
+- A failed compaction shows a notice in the view of the session it belongs to, and the run goes on with the full history. A cancel shows no notice.
 
 ### Consequences
 
-- Each compaction is one extra LLM request. Sessions that fill the window now compact instead of failing on a full context.
-- Users with a model config that has no `contextWindow` must add it before `gohome` starts.
-- The notice for a subagent's compaction shows in that subagent's view, not the main view.
+- A session that fills the window is compacted instead of failing. Each compaction costs one extra LLM request.
 
 ---
 
 ## ADR-006: The compaction context window follows the active model
 
-- Date: 2026-12-03
-- Status: Implemented (branch `fix/todo-batch`)
-
-### Context
-
-`agent.CompactConfig.ContextWindow` was set once at startup. `/model` updated the window in the TUI display only. After a switch to a model with a smaller window, compaction triggered too late or never. Subagents copied the stale value. `CompactConfig` is a plain field read by the agent goroutine, while `/model` runs on the TUI goroutine, so updating it in place would race.
-
-### Decision
-
-- The context window moves from `CompactConfig` to `agent.ModelSettings`, which `SessionState` guards with its lock.
-- `applyModelConfig` sets it on startup, on `/model`, and after the setup wizard.
-- `Agent.Run` reads it from the session state each time it checks for compaction. A subagent copies the parent's current model settings when it starts.
-
-### Consequences
-
-- `CompactConfig` holds only the policy (enabled, mode, trigger percentage, leftover). The window belongs to the model.
-- A switch takes effect from the next compaction check, including in subagents spawned after the switch. A subagent that is already running keeps the window it started with.
+Merged into ADR-005.
 
 ---
 
