@@ -292,7 +292,8 @@ Compaction was checked only after a turn, from the usage of that turn. Tool resu
 ## ADR-015: Sudo authenticates first on fd 3, then runs the command unchanged
 
 - Date: 2026-10-03 (recorded 2026-12-06)
-- Status: Implemented
+- Status: Implemented (PR #45 and #47)
+- For the user: `docs/APPROVALS.md`, "Sudo commands", with the limits
 
 ### Context
 
@@ -303,14 +304,14 @@ Compaction was checked only after a turn, from the usage of that turn. Tool resu
 
 - On Unix, when a sudo password is given, the shell tool runs `sudo -S -v -p '' <&3` with the password on fd 3 (`cmd.ExtraFiles`), closes fd 3 (`exec 3<&-`), then runs the command exactly as written, followed by `exit $?`. The `exit $?` stops the shell from exec-ing the last command, which would change sudo's parent process and miss the cached credentials.
 - Rejected: patching the `sudo -S` rewrite (pipes into sudo and nested sudo stay broken), and an askpass wrapper (`-n` still blocks it, and the password would sit in a temp file or env var the command could read).
-- The password is asked for in a second step after the approval menu, where all keys go to the password field. Esc returns to the menu.
-- Caching the password is off by default (`cacheSudoPassword`). When on, it is kept in memory only, never written to disk, and a notice says the cached password is used.
+- The password is asked for in a second step after the approval menu, where all keys go to the password field. Esc returns to the menu. A call that needs no approval (whitelist, yolo, auto) has only this step, and there Esc denies the call.
+- Caching the password is off by default (`cacheSudoPassword`). When on, it is kept in memory only, never written to disk, and a notice says that the cached password is used.
 
 ### Consequences
 
 - `sudo -n`, pipes into sudo and stdin all work as the model wrote them.
-- The command cannot read the password: fd 3 is closed before it runs.
-- On Windows the password is not passed to the command.
+- The command cannot read the password from fd 3, because it is closed before the command runs. A password from `GOHOME_SUDO_PASSWORD` can still be read from gohome's process environment (ADR-008).
+- On Windows no password is asked for or passed.
 
 ## ADR-016: The tool is named `shell`, and uses PowerShell on Windows
 
