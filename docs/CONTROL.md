@@ -151,7 +151,7 @@ Answer:
 | `allow` | `sudo_password` | Run it once |
 | `allow_always` | `pattern`, `allow_broad`, `sudo_password` | Save a whitelist rule in `.gohome/whitelist.json` of the project and run the call. If the rule cannot be saved, the call runs once. The reply is still `ok`, and a `notice` event names the file and the cause. For a call of a subagent it comes twice: with the `sessionID` of the subagent, then with that of the main session and `Subagent <id>: ` in front |
 | `deny` | | Refuse. The run goes on, and the model is told to try another way |
-| `deny_steer` | `content` | Refuse, and give the model this message |
+| `deny_steer` | `content` | Refuse, and give the model this message. The `tool_result` starts with a line that says the user denied the call |
 | `deny_stop` | | Refuse and end the run. In a subagent, only the subagent ends |
 
 A refused answer leaves the prompt open, so the caller can try again.

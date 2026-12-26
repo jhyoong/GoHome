@@ -757,7 +757,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click d_refused &quot;#screen-d_refused&quot;
   class d_refused hasScreen
   d_deny_info[&quot;Deny and continue: result tells the model to try another way, run continues&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
-  d_deny_steer[&quot;Deny with message: the message is the result, run continues #40;an empty message is a plain deny#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
+  d_deny_steer[&quot;Deny with message: the result says that the user denied the call, then the message; run continues #40;an empty message is a plain deny#41;&lt;br/&gt;&lt;small&gt;internal/agent.steerDeniedPrefix&lt;/small&gt;&quot;]
   d_denied[&quot;Plain deny: result 'denied by user'; later calls of this message are skipped and the run ends after it&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
   click d_denied &quot;#screen-d_denied&quot;
   class d_denied hasScreen
@@ -818,7 +818,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class g_sudo_result__from ext
   g_sudo_result__from --&gt;|deny and continue| d_deny_info
   g_sudo_result__from --&gt;|deny with message| d_deny_steer
-  g_denied_steer__from[&quot;Guard: Deny with message: message becomes the tool result -#gt;&quot;]
+  g_denied_steer__from[&quot;Guard: Deny with message: the tool result says that the user denied the call, then the message -#gt;&quot;]
   click g_denied_steer__from &quot;#area-guard&quot;
   class g_denied_steer__from ext
   g_denied_steer__from --&gt; d_deny_steer
@@ -1034,7 +1034,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_always[&quot;Allow always: save pattern or host to the project whitelist #40;every URL only when the user chose it#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Whitelist#41;.AddProject&lt;/small&gt;&quot;]
   g_always_once[&quot;Config write, or saving failed: treated as allow once; after a failed save a notice names the file and the cause #40;for a subagent also in the main session#41;&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   g_denied[&quot;Deny: the run stops&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
-  g_denied_steer[&quot;Deny with message: message becomes the tool result&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
+  g_denied_steer[&quot;Deny with message: the tool result says that the user denied the call, then the message&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   g_denied_continue[&quot;Deny and continue: model told to try another way&lt;br/&gt;&lt;small&gt;internal/guard.DenyContinueMsg&lt;/small&gt;&quot;]
   g_refuse[&quot;Refuse #40;headless or background policy#41;: refusal text is the tool result&lt;br/&gt;&lt;small&gt;internal/guard.refusedDecision&lt;/small&gt;&quot;]
   g_unknown[&quot;Unknown outcome: not allowed&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
@@ -1064,7 +1064,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class d_deny_info__to ext
   g_denied_continue --&gt; d_deny_info__to
   g_sudo_result --&gt;|deny and continue| d_deny_info__to
-  d_deny_steer__to[&quot;-#gt; Tool dispatch: Deny with message: the message is the result, run continues #40;an empty message is a plain deny#41;&quot;]
+  d_deny_steer__to[&quot;-#gt; Tool dispatch: Deny with message: the result says that the user denied the call, then the message; run continues #40;an empty message is a plain deny#41;&quot;]
   click d_deny_steer__to &quot;#area-tool_dispatch&quot;
   class d_deny_steer__to ext
   g_sudo_result --&gt;|deny with message| d_deny_steer__to
@@ -1795,7 +1795,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class g_always__to ext
   ctl_rule --&gt;|rule accepted| g_always__to
   ctl_answer --&gt;|deny| g_denied_continue__to
-  g_denied_steer__to[&quot;-#gt; Guard: Deny with message: message becomes the tool result&quot;]
+  g_denied_steer__to[&quot;-#gt; Guard: Deny with message: the tool result says that the user denied the call, then the message&quot;]
   click g_denied_steer__to &quot;#area-guard&quot;
   class g_denied_steer__to ext
   ctl_answer --&gt;|deny_steer| g_denied_steer__to

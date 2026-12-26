@@ -139,7 +139,7 @@ func TestRun_Denied(t *testing.T) {
 	}{
 		{"unknown outcome", guard.ApprovalDecision{Outcome: ""}, true, ""},
 		{"deny", guard.ApprovalDecision{Outcome: guard.Deny}, true, ""},
-		{"deny steer", guard.ApprovalDecision{Outcome: guard.DenySteer, SteerMessage: steerMsg}, false, steerMsg},
+		{"deny steer", guard.ApprovalDecision{Outcome: guard.DenySteer, SteerMessage: steerMsg}, false, "The user denied this call, so it did not run. The user says:\n" + steerMsg},
 		{"deny continue", guard.ApprovalDecision{Outcome: guard.DenyContinue}, false, guard.DenyContinueMsg},
 	}
 	for _, tc := range cases {

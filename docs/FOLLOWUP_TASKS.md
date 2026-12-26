@@ -10,7 +10,7 @@ The comment cleanup review (`docs/reviews/2026-12-25-comment-cleanup-review.md`)
 
 Items 66 and 69 to 72 (all of the "Agent and subagents" section at the time) were done on branch fix/followup-agent-items (#101) and removed on 2026-12-19. Plan: `docs/reviews/2026-12-19-followup-agent-items-plan.md`.
 
-Items 119 and 137 were done on branch fix/local-llm-waits and removed on 2026-12-26. Item 100 was closed as a decision, not a change: the text of a reply that fails partway is not kept (ADR-027).
+Items 88, 119 and 137 were done on branch fix/local-llm-waits and removed on 2026-12-26. Item 100 was closed as a decision, not a change: the text of a reply that fails partway is not kept (ADR-027).
 
 Items 50, 53, 56, 63 to 65, 75, 76 and 80 to 87, and parts of 74, 77 and 79, were closed on branch fix/followup-easy-items (#109) and removed on 2026-12-24. 53 and 65 were closed as decisions, not changes. The decisions are in ADR-033 and ADR-034.
 
@@ -40,8 +40,6 @@ Item 49 (a manual test of the control character warning in the approval prompt) 
 73. **local-openai still sometimes loads a skill again after `/<skill-name>`.** Follow-up 72 added a line to the skill list intro ("If a skill's text is already in the conversation, follow it without loading it again"). In the live test of branch fix/followup-agent-items (`docs/reviews/2026-12-19-fix-followup-agent-items-live-test.md`), `--prompt "/secret-word ..."` made an extra `skill` call in 1 of 4 runs on `local-openai` (4 of 4 on `main`) and 0 of 4 on `local-direct-anthropic` (2 of 4 on `main`). It costs one extra round trip on a slow local model (GOAL.md goal 4). Options: a short note in the `[Skill loaded by user: ...]` block itself saying the skill is already loaded, or have the `skill` tool answer "already loaded" when the skill's text is in the history. Check how often it happens over more runs first.
 
 74. **A symlinked skill folder that Scan skipped is not protected at its target.** For example with bad frontmatter. Writes to the link path always prompt, but writes to the folder it points to do not (`skills/scan.go`). Left from the branch review (`docs/reviews/2026-12-19-feat-skill-loading-review.md`, "Deferred (minor)"); the other gaps of this item are fixed.
-
-88. **The model often does not take a "deny and steer" message as a message from the user.** The text is sent as a bare error result of the tool (`errorResult(dec.SteerMessage)` in `dispatchTool`, `agent/run.go`), and nothing says that the user denied the call and wrote it. In the live test of 2026-12-24 (`docs/reviews/2026-12-24-feat-headless-control-live-test.md`) both local models called it an injected instruction and did not follow "Reply with only the word PINEAPPLE" in 8 of 8 runs, and one answer said that the command had run. With "Do not create it. Say OK." (step CT3 of `docs/MANUAL_TESTING.md`) the model did answer OK in 3 of 5 runs. The TUI of `main` does the same. Option: put a line before the text, as `DenyContinueMsg` does (`guard/guard.go`), for example "The user denied this call and says:".
 
 95. **A call of a tool that does not exist is offered for approval.** The guard is asked before the tool is looked up (`Guard.Check` comes before `Tools.Get` in `dispatchTool`, `agent/run.go`), so the user sees a prompt for a call that cannot run. Only after an allow does the model get `unknown tool`. Seen twice in the live test of 2026-12-24, and `main` has it too. Option: look up the tool first.
 

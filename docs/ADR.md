@@ -252,7 +252,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - The approval prompt has three deny options. [3] and [4] keep their keys:
   - [3] Deny and stop: the run ends and control returns to the user. Esc does the same. Changed 2026-12-18: the later calls of the same message are not sent to approval or run; each gets the result `skipped: the user denied an earlier call in this message and stopped the run.` (follow-up 58).
-  - [4] Deny and steer: the user's message goes to the model, as before.
+  - [4] Deny and steer: the user's message goes to the model, as before. Changed 2026-12-26: the line `The user denied this call, so it did not run. The user says:` comes before it. Without it, local models took the message for text injected by the tool (follow-up 88).
   - [5] Deny and continue (new): the model is told this was a user decision and to try a different approach. The run continues.
 - In a subagent, deny and stop ends only the child. The parent gets a normal tool result with the denied call, the child's last reply, and the child ID with a resume hint. The parent continues.
 - A child that ends with any other error also returns its last reply, the error and the resume hint.
