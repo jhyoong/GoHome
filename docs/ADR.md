@@ -611,6 +611,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Date: 2026-12-10
 - Status: Implemented (PR #92). Amended by ADR-033 (when images are turned off)
 - Goal: `docs/GOAL.md` item 9 (image input for models with vision)
+- Limits, entry points and notices for the user: `docs/USAGE.md`, "Images". Code: `internal/image`, `internal/vision`.
 
 ### Context
 
@@ -619,26 +620,21 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 ### Decision
 
-- **One processing step.** `internal/image` decodes PNG, JPEG, GIF (first frame) and WebP, detecting the format from the content. Files over 20 MB or 50 megapixels are refused from the header, before decoding. The image is resized to at most 1568 px on the longest side and about 1.15 megapixels, and is never scaled up. Output is PNG for PNG, GIF or transparent sources, and JPEG (quality 85) otherwise.
-- **Copies, not bytes.** The copy is saved in `<session name>-images/` next to the session file, named by the first 16 hex characters of the SHA-256 of its bytes. The session JSONL stores the path, media type and size, never image bytes. Bytes are read from the copy when a request is built and are not kept in the history. A blank session removed on exit has its image folder removed too. On resume, a missing copy gives one warning and is sent as the text `[image missing: <path>]`.
-- **Entry points.** The TUI attaches each token of a message that is a path to an image (pasted, dragged or typed; quoted paths, escaped spaces, `file://` and `~` are handled). The message text stays as typed. The `read` tool returns the image when the file decodes as one. Headless uses `--image` (repeatable, only with `--prompt <text>`) and the JSONL `images` field. A bad `--image` path exits with a usage error. A bad path in JSONL emits a warning and skips the whole message. Phase 2, clipboard paste, is ADR-023.
-- **Path detection.** A quote in a message starts a quoted path only at the start of a word and only when it is closed later. Apostrophes in normal text therefore do not stop paths from being found.
-- **Cancel.** Images are processed before the run starts, and the run's cancel is registered first, so a cancel during image processing stops the run.
-- **Wire formats.** Anthropic gets `image` blocks, also inside `tool_result` content. OpenAI tool messages cannot hold images, so after the tool messages of a turn, one user message is added with the images and the text `Image from tool result <id>: <source path>`. It is built at request time only and not written to the session. If the next history message is also a user message, the two are merged, because some servers reject two user messages in a row.
-- **Vision check.** A background goroutine at TUI startup and after each model switch asks the endpoint: LiteLLM `GET /model/info` (`supports_vision`), oMLX `GET /v1/models` (`model_type` is `vlm`), Ollama `POST /api/show` (`capabilities` has `vision`) and llama.cpp `GET /props` (`modalities.vision`). Each is tried at the host root and at the base URL, with a 5 second timeout, and stops at the first positive answer. If none is positive, one notice shows per model config per process: `Vision support not detected for <modelName>. Images may be ignored or rejected.` This is a warning only. Images are always sent, and the result is not saved. Headless mode skips the check.
-- **Rejected images (extends ADR-010).** When the server answers a request with images with a 4xx error that is not retried (not 408, 409 or 429), the same request is sent once more with each image replaced by `[image not sent: <source>]` (a tool result keeps its text). One notice shows, and later requests for that model in that session send the text too. This is in memory only and resets on a model switch or a new session. The history keeps the images. Timeouts, idle errors, 5xx and connection errors never trigger it, because the server may still be working on the prompt (ADR-010). Before image input, reading a `.png` on a non-vision model returned junk text and the session kept working; without this a rejected image would stay in the history and fail every later request.
-- **Compaction (extends ADR-013).** The size estimate counts each image as `width * height / 750` tokens, not bytes / 4. The "summary not shorter" check counts each image as 4 bytes per token of that estimate. The summary request sends images as text placeholders (`[image: <path> WxH]`).
-- **Subagents.** The subagent task stays text. A parent passes an image by mentioning its path, and the child reads it with `read`.
-- **Size guard.** The binary size guard is raised from 20 MB to 22 MB. Image support adds about 600 KB, mostly debug info, and the unstripped CI binaries were already near 20 MB (darwin/amd64 20,246 KB before and 20,886 KB after; windows/amd64 20,323 KB before and 20,945 KB after). Build flags are unchanged (no strip on Windows, see `AGENTS.md`).
+- **One processing step.** Every image is checked from its header before it is decoded, turned upright, made smaller when it is too large, and encoded as PNG or JPEG. All entry points use this step.
+- **Copies, not bytes.** The result is saved in `<session name>-images/` next to the session file, named by a hash of its bytes. The session file and the history hold only the path, media type and size. The bytes are read from the copy when a request is built.
+- **A path in the message text attaches the image,** and the text stays as typed. The clipboard key builds on this (ADR-023). A quote starts a quoted path only at the start of a word and when it is closed later, so apostrophes do not hide a path.
+- **Images from tools on the OpenAI wire.** Tool messages there cannot hold images, so one user message with the images follows them. It exists only in the request, not in the session. It is merged with a user message that comes next, because some servers reject two in a row.
+- **The endpoint is asked about vision, and the answer is only a warning.** The TUI does this in the background at startup and after a model switch. Images are always sent, because many servers report nothing.
+- **Rejected images (extends ADR-010).** When the server refuses a request with images with a 4xx error that is not retried, other than 401, 403 and 404, the request is sent once more with text in place of the images. If the server accepts it, images stay off for that model in that session, in memory only. Without this, one rejected image in the history would fail every later request. Timeouts, 5xx and connection errors never trigger it, because the server may still be working on the prompt.
+- **Compaction (extends ADR-013).** An image counts as `width * height / 750` tokens. The summary request holds a text placeholder with the file name and size in place of each image.
+- **Subagents.** The task stays text. A parent passes an image by its path, and the child reads it with `read`.
 - Rejected: a vision setting per model (the endpoint is asked instead); storing base64 in the session; showing images in the terminal.
 
 ### Consequences
 
-- Session files stay small, and resume works while the copies exist.
-- A false "not detected" notice is possible for servers that report nothing. The images are still sent.
-- JPEG EXIF orientation is not applied, so a rotated phone photo may be sent sideways (follow-up 31). Changed 2026-12-12: JPEG EXIF orientation (tag 0x0112, values 1 to 8) is now applied after resizing (the fit is computed from the upright size), so the saved copy has upright pixels and no orientation tag. Other EXIF data is dropped; a tag that cannot be read is treated as upright.
-- Changed 2026-12-18: headless prepares each `--image` and JSONL image once when it checks it (decode, resize, encode) and keeps only the encoded copy in memory until the message is added. The copy is then saved without a second decode (follow-up 61).
-- New dependency: `golang.org/x/image`.
+- Session files stay small. Resume works while the copies exist; a missing copy gives a warning and is sent as text.
+- The "not detected" notice can be wrong for servers that report nothing.
+- Image support added about 600 KB and the dependency `golang.org/x/image`. The binary size guard went from 20 MB to 22 MB.
 
 ## ADR-023: Clipboard paste inserts a path
 
