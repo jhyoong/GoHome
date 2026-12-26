@@ -245,36 +245,27 @@ The model was not told its folder, platform or shell, so it guessed, and often r
 ## ADR-013: Compaction is checked before each request, from the last reported usage plus new bytes
 
 - Date: 2026-12-06
-- Status: Implemented (branch `feat/local-llm-fixes`)
-- Follow-up: 52
-- Goal: `docs/GOAL.md` goal 4 (local LLMs) and goal 7 (context management)
+- Status: Implemented (PR #76). Changed in PR #92 (images) and PR #114 (missing counts, refused summaries, the wait)
+- For the user: `docs/CONFIGURATION.md`, "Auto-compaction"
 
 ### Context
 
-- Compaction was checked only after a turn, from that turn's usage. Tool results are added after the turn, so one large result (a big file, long command output) could push the next request past the context window before any check ran. Local servers often fail or cut the prompt when that happens.
-- There was no way to compact on demand, and nothing on screen while a compaction ran.
-- The user's servers (LiteLLM in front of local models) return usage on every request, so the last reported usage is a good base.
+Compaction was checked only after a turn, from the usage of that turn. Tool results are added later, so one large result could push the next request past the context window with no check. Local servers often fail or cut the prompt then. The user also had no way to compact on demand.
 
 ### Decision
 
-- There is one check, before each request (`compactIfLarge` at the top of the `Run` loop). The after-turn check is removed.
-- The size is estimated as the token count the server reported for the last request of this session, plus bytes / 4 for the messages added since. With no usable mark (after a compaction, a resume or a session swap, or when no reply had input counts yet), the system prompt and the whole history are estimated as bytes / 4.
-- Added 2026-12-25: a reply has input counts when the sum of its input, cache read and cache write tokens is above zero. The Anthropic wire reports zeros when the server sent no usage, so zeros mean "not known", not "empty". A reply without input counts sets no new mark. An earlier real count stays, and the bytes added since are counted on top of it: that is a better estimate than the whole history as bytes / 4.
-- Added 2026-12-25: a summary is refused when it has only white space, or when the stop reason says that it was cut off (output token limit, full context window, content filter, refusal). A summary with a stop reason that gohome does not know is accepted, because a server with its own word for a normal end could otherwise never compact. A notice names that reason.
-- Added 2026-12-25: after a refused summary, automatic compaction waits until there are as many new messages as it had kept. The same wait now follows a summary request that failed with an error that is not retryable (such as a 400 answer, an idle timeout or a reply with half a tool call), because each new try costs one more full summary call. There is no wait after a cancel or after a retryable error (no connection, 409, 429, 5xx other than 504 and 524, overloaded, a stream that ended early).
-- `/compact` (TUI only) runs `CompactNow` on the agent goroutine like a run: it ignores the threshold and the wait, shows "Nothing to compact" when the history is too short, and is refused while a run is active. The TUI sends it as `agent.UserInput{Compact: true}` on the input channel, so no message text can start a compaction.
-- Every compaction emits `EventCompacting`; the TUI spinner shows `Compacting · <elapsed>`.
-- No bytes / 4 estimate for the token bar and context warnings when a server sends no usage; auto-compaction still uses its own estimate (follow-up 52). No compact-and-retry after a context overflow error.
-
-- Images are counted as `width * height / 750` tokens in this estimate, not bytes / 4 (ADR-022).
+- **One check, before each request.** A run does not compact at its end, so a session that the user leaves is not compacted for nothing.
+- **The size is an estimate:** the tokens that the server reported for the last request and its reply, plus bytes / 4 for what was added since. After a compaction or a resume, or when the server never sent counts, the system prompt and the whole history count as bytes / 4. An image counts as `width * height / 750` tokens (ADR-022).
+- **Zeros mean "not known", not "empty".** The Anthropic wire has zeros when the server sent no usage. Such a reply does not replace an earlier real count, which is a better base than bytes / 4 for everything.
+- **A bad summary is refused,** and the full history stays: when it is blank, cut off, or not shorter than the messages it replaces. A stop reason that gohome does not know is accepted with a notice. Otherwise a server with its own word for a normal end could never compact.
+- **After a refused summary or a failed request, automatic compaction waits** until there are as many new messages as it had kept, because each try costs a full summary request. There is no wait after a cancel, or after an error that can be retried (ADR-010).
+- **`/compact` ignores the threshold and the wait.** The TUI and control mode have it, and only when no run is active. It has its own input field (`agent.UserInput.Compact`), so no message text can start a compaction.
+- **Not done:** an estimate for the token bar and the context warnings when the server sends no usage (follow-up 52), and a compaction after the server refused a request as too long.
 
 ### Consequences
 
-- A large tool result is caught before it is sent. If it is among the last 4 messages, compaction keeps it, so the request can still be large.
-- A run that ends with no tool calls no longer compacts at its end. The next message compacts first, so a session the user leaves is never compacted for nothing.
-- bytes / 4 is rough (code is often closer to 3 bytes per token), but it only covers the bytes added since the last real count.
-- `/compact` is not available in headless mode.
-
+- A large tool result is caught before it is sent. The last 4 messages are always kept, so the request can still be too large.
+- bytes / 4 is rough (code is often closer to 3 bytes per token). With real counts it only covers what was added since.
 
 ## ADR-014: gohome runs in one process, with no daemon
 

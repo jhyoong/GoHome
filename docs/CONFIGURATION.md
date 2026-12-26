@@ -277,8 +277,9 @@ Auto-compaction automatically summarizes your conversation history when the cont
 
 **How it works:**
 - Before each request, the agent estimates its size: the last input token count the server reported, with the output of that reply, plus the bytes added since (mostly tool results) divided by 4. Right after a compaction, on a resumed session, or when the server has sent no input token counts yet, it estimates the whole history as bytes / 4.
-- When the estimate passes the configured threshold, it compacts before sending, so one large tool result cannot push the request past the context window. Older messages are sent to the LLM for summarization; the first 2 and the last 4 are kept. The spinner shows `Compacting` while this runs.
+- When the estimate passes the configured threshold, it compacts before sending. Older messages are sent to the LLM for summarization. At least the last 4 are kept, so a very large tool result there can still make the request too long. The first 2 are kept too, unless the second one calls a tool. The spinner shows `Compacting` while this runs.
 - `/compact` compacts the main session right away, whatever its size. It is refused while a run is active.
+- A summary that is empty, cut off or not shorter than the messages it replaces is not used: a notice says why, and the full history stays. After that, or after a summary request that failed for good, automatic compaction waits for some new messages before it tries again. `/compact` does not wait.
 - The history is replaced with a concise summary (prefixed with `[Auto-compact summary]`) that preserves:
   - Your current goal and sub-tasks
   - Key decisions and reasoning
