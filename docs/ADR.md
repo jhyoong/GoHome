@@ -577,59 +577,31 @@ A reply is empty when it has no tool call and no text other than white space.
 ## ADR-028: `/config` edits settings in the TUI and applies them live where safe
 
 - Date: 2026-12-21
-- Status: Implemented (PR #103)
-- Goal: `docs/GOAL.md` goal 1 (core client)
-- Supersedes in part: ADR-020 (changes after a `/config` save apply on restart).
+- Status: Implemented (PR #103). Changed in PR #114 (checks when settings are loaded, files changed on disk, the classifier client)
+- For the user: `docs/CONFIGURATION.md`, "Settings editor", with the settings that need a restart
 
 ### Context
 
-- A settings change needed a restart. A model added to the file was not in `/model` until then.
-- `/config` was a read-only summary. Editing meant `$EDITOR` on the raw file, or the wizard (global file only, one model at a time).
-- Global and project settings were edited in different ways, and the summary did not show which file set a value.
+A settings change needed a restart. Editing meant the raw file, or the wizard, which knows only the global file and one model at a time. Nothing showed which file set a value.
 
 ### Decision
 
-- **Editor:** `/config` opens a full-screen editor for one file at a time. Tab switches between Global and Project.
-- **Field table:** `internal/config` has one table with a row per setting: JSON path, kind, default, live or restart, a check, and an optional "only used when" rule. A test fails when a `Settings` or `ModelConfig` JSON field has no row.
-- **Raw JSON object:** the editor works on the file as a JSON object (`config.ReadObject`). Unset means the key is absent. Unknown keys are kept. Key order can change (ADR-020).
-- **Grey rule:** a grey row is not set in this file. It shows the inherited value and `(global)` or `(default)`. Enter on it starts from that value. Del removes the key from this file.
-- **Checks:** a value is checked as you type, and Enter is refused while it is invalid. Warnings never block: `apiKeyEnv` names an unset variable, and `contextWindow` is below 128k (ADR-025).
-  - Added 2026-12-25: loading the settings runs the same check on each value that is set (`Settings.checkFields`), so there is one list of rules for the editor and for a file edited by hand. A `0` or `""` that means the default is not checked. `defaultModel` and `autoMode.model` have their own checks, because `--model` or the other file can supply the model. A wrong value is a load error, so ADR-020 repairs it.
-- **Text fields (added 2026-12-25):** the editor and the setup wizard share one input line (`lineInput`). A paste becomes one line, control characters show as text, and the end of a long value stays in view. Names, values and paths from the files show the same way everywhere in the editor, with a line break as `\n`, because a project file comes with a cloned repo. Opening such a value and accepting it without an edit does not change it; after an edit, the text on the screen is saved. An API key shows as dots only, and a pasted key loses spaces and characters that cannot be seen.
-- **External fields:** lists, maps and long text (`headers`, `skills.disabled`, `systemPrompt`, `autoCompactPrompt`) show a one-line summary and are edited in `$EDITOR` with Ctrl+E (or Enter on the row). Ctrl+E on a plain row opens the whole file.
-- **Model configs:** add, rename and delete in the editor. Rename updates `defaultModel` and `autoMode.model` in the same file. A delete is refused on save while either still names the model. Changing `wire` removes the keys the new wire does not use, and the save dialog lists them.
-- **Save:** Ctrl+S, or Esc with unsaved edits, opens a dialog that lists each change per file, then what applies now and what needs a restart. Before any write, both objects are checked together (`config.CheckObjects`, the same check as the wizard, plus the `defaultModel` check). The global object is also checked alone (`config.CheckGlobal`, as startup's `globalBroken` does), since the global file loads in every folder; the error names the file at fault. A project file skipped at startup with no edits is left out of the check. If the check fails, nothing is written.
-- **Changed on disk (added 2026-12-25):** before a save, both files are read again and compared byte by byte with what the editor read. If one was changed, deleted or created, or cannot be read, nothing is written. The dialog says which file, and that `r` reads both files again and drops the unsaved edits. Esc goes back to the edits, and the next save is refused again until the reload. There is no merge: it takes much code for a rare moment, and a wrong merge can put an API key next to the URL of another server. Until the reload the dialog lists the edits, so the user can see what to enter again. A change in the very short time between this check and the write is not seen. The wizard reads the global file when it saves, so it has no such check.
-- **The list of changes (added 2026-12-25):** a list that does not fit scrolls with PgUp and PgDn, and says how many changes are hidden. Messages stay on the screen. When even they do not fit, they scroll with the list. The buttons always stay.
-- **Write order:** global first, then project. If the project write fails after the global write, settings still reload and the notice says `Global settings saved; project file not written: <err>.`
-- **Reload:** after a save, `ReloadSettings` (`cmd/gohome.reloadSettings`) loads the settings again. It swaps what `/model` and the TUI read.
-- **Client:** it rebuilds the active client when that model's config or the global retry changed. If the rebuild fails, the old client stays and the notice says so. If the active model was deleted, the client stays and the notice says to pick another with `/model`.
-- **Classifier client:** (added 2026-12-25) `autoMode` needs a restart, but the model config that `autoMode.model` named at startup does not. When that entry or the global retry changed, the reload builds the classifier client again. If this fails, the old client is not kept: auto mode has no classifier, each call it would judge goes to the prompt, and the notice says why. If the entry is gone, the client stays until the restart, as for the active model. With no `autoMode.model`, the classifier always uses the client of the active model.
-- **Defaults:** a changed `defaultModel` does not switch the running session. Changed 2026-12-25: `/model` marks the active model as `(current)`, whatever `defaultModel` says, also after `--model`. After a rename or a delete of the active model in `/config`, no entry is marked, because the session still uses the old config.
-- **Restart-only fields:** they are compared with the settings from startup, so a restart-only change never looks applied.
-- **Notice:** one line: `Settings saved and applied.` or `Settings saved. After restart: <fields>.` A save that writes a project file skipped at startup says `Project file changes apply after restart (it was skipped at startup).` A reload after a Ctrl+E hand edit that fails says `Settings not reloaded: <err>`.
-- **Wizard and Ctrl+E:** the "Run setup wizard" row and Ctrl+E ask `Discard unsaved changes and …? y/n` when there are unsaved edits.
-- **After the wizard or the editor:** both files are read again and the settings reload, also when `$EDITOR` ends with an error, because it may have saved before that.
-- **Low windows (added 2026-12-25):** the editor and the setup wizard get their height on every frame, from the room that is left. The editor gives up the notes at the bottom first, then keys, the lines at the top and the rules, so the selected row or button is always in view. The wizard shortens the summary first, then the banner of a repair, and `…` marks each cut. Save, Cancel and the error of a step stay.
-- **Broken files:** a broken file shows its error on its tab, and only Ctrl+E works there. A project file skipped at startup shows a banner. It stays skipped until restart.
-- **Global tab:** ←→ on `defaultModel` and `autoMode.model` cycle only the global file's models, and `required` and `incomplete` count only the global file. Project cycles and counts both files.
-- The read-only overlay and `config.LoadAnnotated` are removed.
-
-| Applies live | Needs restart (`⟳`) |
-|---|---|
-| `modelConfig` (add, edit, rename, delete) | `shellTimeoutMs`, `maxShellTimeoutMs`, `shellAllowCdOutsideProject` |
-| `defaultModel` | `autoCompact*` |
-| `retry` (global and per model) | `webSearch` |
-| `theme` | `autoMode` |
-| `contextWarnPct`, `contextCritPct`, `renderThrottleMs` | `systemPrompt` (a mid-session change also loses the prompt cache) |
-| `cacheSudoPassword` | `skills` |
+- **One table of fields** in `internal/config` (`SettingsFields`, `ModelFields`) says for each setting its path, kind, default, check, and whether it applies live. The editor and the loading of the files use the same checks, so a file edited by hand follows the same rules. A test fails when a setting has no row.
+- **`defaultModel` and `autoMode.model` have their own checks,** because `--model` or the other file can supply the model.
+- **The editor works on one file at a time, as a raw JSON object.** A setting that is not set is absent from the file, and unknown keys are kept.
+- **Both files are checked before any write,** together and the global file also alone, because it is used in every folder. If a check fails, nothing is written.
+- **No merge with a file that changed on disk.** The save is refused until the user reads the files again, which drops the edits. A merge takes much code for a rare moment, and a wrong one can put an API key next to the URL of another server.
+- **Live where safe.** Model configs, retry, the theme and the display limits apply at once. What is built at startup needs a restart: tools, compaction, auto mode, skills and the system prompt, whose change would also lose the prompt cache. The notice compares with the settings from startup, so a change that needs a restart never looks applied.
+- **The session keeps a client that works.** The active client is built again when its model config or the retry settings change. If that fails, or the model was deleted, the old client stays and a notice says so. A new `defaultModel` does not switch the session.
+- **The classifier does not go on with outdated settings.** If the client for its changed model config cannot be built, auto mode has no classifier and its calls go to the prompt.
+- **Names and values from a file show control characters as codes,** because a project file comes with a cloned repository. Accepting such a value without an edit does not change it.
 
 ### Consequences
 
-- Most changes apply at once. A restart-only change is marked `⟳` in the editor and named in the notice after save.
-- Each new setting needs one row in the field table.
-- Files are not watched. An outside edit is picked up when the editor is opened, when Ctrl+E returns, or with `r` when a save finds it.
-- The setup wizard stays for first run and for repair (ADR-020).
+- Each new setting needs one row in the table.
+- Files are not watched. The editor reads them when it opens, after `$EDITOR`, and when a save finds a change. A change in the very short time between that check and the write is lost.
+- Key order in a saved file can change.
+- The setup wizard stays for the first start and for repair (ADR-020).
 
 ## ADR-029: A cancel before any tool runs removes the request
 

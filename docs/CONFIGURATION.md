@@ -326,9 +326,14 @@ Auto-compaction automatically summarizes your conversation history when the cont
 - Values are checked as you type. An invalid value cannot be accepted.
 - Control characters, invisible characters and line breaks in a name or value show as codes such as `\x1b`, `\u200b` or `\n`. Opening such a value and pressing Enter does not change it. If you edit it, the text that you see is saved, with the codes as plain text.
 - Model configs have their own screen (Enter on the model row). Add, rename (`n`) and delete (`x`) work there too.
+  - A rename also changes `defaultModel` and `autoMode.model` in the same file when they name the model.
+  - A save is refused while one of them names a model that you deleted.
+  - A change of `wire` removes the keys that the new wire does not use. The save dialog lists them.
+  - If you delete the model that the session uses, the session keeps it until you pick another with `/model`.
 - A row marked `⟳` applies after a restart: the shell limits, `autoCompact*`, `webSearch`, `autoMode`, `systemPrompt` and `skills`. Everything else applies as soon as you save. This includes the model config that `autoMode.model` names, for example a new API key. If gohome cannot use the new config, auto mode has no classifier, and its calls go to the approval prompt.
 - Lists and long text (`headers`, `skills.disabled`, `systemPrompt`, `autoCompactPrompt`) are edited in your editor. Press Ctrl+E, or Enter on the row. Ctrl+E on any other row opens the whole file.
-- Ctrl+S saves, or Esc when there are unsaved edits. Both files are checked together first, and the global file alone too, since it is also used in other folders. Nothing is written if they would not load.
+- Ctrl+S saves, or Esc when there are unsaved edits. Both files are checked together first, and the global file alone too, since it is also used in other folders. Nothing is written if they would not load. The global file is written first. If the project file then cannot be written, a notice says so, and the global changes stay.
+- A project file that was skipped at startup because of an error stays skipped until a restart, also after you repair it here.
 - If another program changed, deleted or created one of the files while the editor was open, nothing is saved and the dialog says so. `r` reads both files again and drops your unsaved changes. The dialog lists them, so note what you want to enter again first. Esc goes back to the editor with your changes, but they cannot be saved until you reload.
 - A change in the very short time between this check and the write is not seen.
 - In the save dialog, PgUp and PgDn scroll a list of changes that does not fit.
