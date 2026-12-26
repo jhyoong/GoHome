@@ -14,14 +14,15 @@ type Writer struct {
 	f         *os.File
 	out       io.Writer
 	sync      func() error
-	ch        chan any
 	done      chan struct{}
 	known     int64
 	midLine   bool
 	closeOnce sync.Once
 	closeErr  error
 
-	mu     sync.RWMutex
+	mu     sync.Mutex
+	wake   *sync.Cond
+	queue  []any
 	closed bool
 
 	errMu sync.Mutex
@@ -40,10 +41,10 @@ func OpenWriter(path string) (*Writer, error) {
 		f:       f,
 		out:     f,
 		sync:    f.Sync,
-		ch:      make(chan any, 64),
 		done:    make(chan struct{}),
 		midLine: endsMidLine(f),
 	}
+	w.wake = sync.NewCond(&w.mu)
 	w.known = w.size()
 	go w.run()
 	return w, nil
@@ -74,13 +75,25 @@ func (w *Writer) Emit(ev any) {
 }
 
 func (w *Writer) send(v any) bool {
-	w.mu.RLock()
-	defer w.mu.RUnlock()
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	if w.closed {
 		return false
 	}
-	w.ch <- v
+	w.queue = append(w.queue, v)
+	w.wake.Signal()
 	return true
+}
+
+func (w *Writer) take() []any {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for len(w.queue) == 0 && !w.closed {
+		w.wake.Wait()
+	}
+	batch := w.queue
+	w.queue = nil
+	return batch
 }
 
 type lenReq struct{ reply chan int64 }
@@ -143,7 +156,7 @@ func (w *Writer) Close() error {
 	w.closeOnce.Do(func() {
 		w.mu.Lock()
 		w.closed = true
-		close(w.ch)
+		w.wake.Signal()
 		w.mu.Unlock()
 		<-w.done
 		w.closeErr = w.f.Close()
@@ -161,20 +174,27 @@ func isCritical(ev any) bool {
 
 func (w *Writer) run() {
 	defer close(w.done)
-	for ev := range w.ch {
-		switch req := ev.(type) {
-		case lenReq:
-			w.known = w.size()
-			req.reply <- w.known
-		case truncateReq:
-			w.cutTo(req.n)
-		case syncedReq:
-			err := w.write(req.ev, true)
-			w.setErr(err)
-			req.reply <- err
-		default:
-			w.setErr(w.write(ev, false))
+	for batch := w.take(); len(batch) > 0; batch = w.take() {
+		for i, ev := range batch {
+			batch[i] = nil
+			w.handle(ev)
 		}
+	}
+}
+
+func (w *Writer) handle(ev any) {
+	switch req := ev.(type) {
+	case lenReq:
+		w.known = w.size()
+		req.reply <- w.known
+	case truncateReq:
+		w.cutTo(req.n)
+	case syncedReq:
+		err := w.write(req.ev, true)
+		w.setErr(err)
+		req.reply <- err
+	default:
+		w.setErr(w.write(ev, false))
 	}
 }
 

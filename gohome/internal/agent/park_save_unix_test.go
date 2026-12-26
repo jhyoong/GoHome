@@ -5,16 +5,12 @@ package agent
 import (
 	"context"
 	"errors"
-	"io"
 	"os"
-	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
-	"github.com/jhyoong/GoHome/gohome/internal/session"
-	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -84,21 +80,10 @@ func TestResumeParked_UnsavedApprovalInSubagentKeepsBothParked(t *testing.T) {
 }
 
 func TestRun_OrdinaryCallDoesNotWaitForTheFile(t *testing.T) {
-	dir := t.TempDir()
-	fifo := filepath.Join(dir, "s.jsonl")
-	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-		t.Skipf("mkfifo: %v", err)
-	}
-	file, err := os.OpenFile(fifo, os.O_RDWR, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = file.Close() }()
+	w, unblock := openStalledWriter(t)
 	r := newParkRig(t)
 	p := r.start(&approver{}, toolTurn("", "fake:t1"), textTurns("done")[0])
-	w := sessiontest.OpenWriter(t, fifo)
 	p.a.State = NewSessionState(p.sess, w, p.client)
-	w.Emit(session.Warning{Message: string(make([]byte, 1<<20))})
 
 	ran := make(chan struct{})
 	p.onRun(func() { close(ran) })
@@ -109,7 +94,7 @@ func TestRun_OrdinaryCallDoesNotWaitForTheFile(t *testing.T) {
 	case <-time.After(20 * time.Second):
 		t.Error("the tool waited for the session file")
 	}
-	go func() { _, _ = io.Copy(io.Discard, file) }()
+	unblock()
 	if err := <-done; err != nil || errors.Is(err, tools.ErrParked) {
 		t.Errorf("Run = %v", err)
 	}
