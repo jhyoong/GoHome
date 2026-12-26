@@ -27,7 +27,7 @@ func startBlockedSwap(t *testing.T) (st *SessionState, unblock func()) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		swapErr = st.Swap("new s2", SwapTarget{Session: session.NewSession("s2", dir, "m", "ep"), Path: fifo, New: true})
+		swapErr = st.Swap(SwapTarget{Session: session.NewSession("s2", dir, "m", "ep"), Path: fifo, New: true})
 	}()
 
 	var once sync.Once
@@ -98,6 +98,6 @@ func TestMarkBusyWaitsForSwap(t *testing.T) {
 	unblock()
 	<-busy
 	if got := st.Session().ID; got != "s2" {
-		t.Errorf("session = %q, want s2 (the swap must not be queued)", got)
+		t.Errorf("session = %q, want s2 (the swap came first)", got)
 	}
 }

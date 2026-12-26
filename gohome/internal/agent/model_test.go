@@ -40,7 +40,7 @@ func TestResumeSwap_UsesCurrentModel(t *testing.T) {
 
 	dir := t.TempDir()
 	resumed := session.NewSession("old-sess", dir, "old-model", "old-cfg")
-	if err := a.State.Swap("resume old-sess", SwapTarget{Session: resumed, Path: filepath.Join(dir, "old.jsonl")}); err != nil {
+	if err := a.State.Swap(SwapTarget{Session: resumed, Path: filepath.Join(dir, "old.jsonl")}); err != nil {
 		t.Fatalf("Swap: %v", err)
 	}
 	t.Cleanup(func() { _ = a.State.Writer().Close() })

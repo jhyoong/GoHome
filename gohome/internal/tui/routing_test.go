@@ -269,29 +269,48 @@ func TestSessionSwitchRefusedWhileInFlight(t *testing.T) {
 	}
 }
 
-func TestOldMainViewReadOnlyAfterNew(t *testing.T) {
+func TestNewDropsTheOldView(t *testing.T) {
 	m := sizedModel(80, 24)
 	m.SetSlashCallbacks(SlashCallbacks{
 		NewSession: func() (string, error) { return "fresh", nil },
 	})
-	typeRunes(m, "/new")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.mainID != "fresh" {
-		t.Fatalf("mainID = %q, want fresh", m.mainID)
+	submit(m, "/new")
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
+	if m.mainID != "fresh" || m.focused != "fresh" || len(m.sessions) != 1 || len(m.order) != 1 {
+		t.Fatalf("main %q, focused %q, views %v; want only fresh", m.mainID, m.focused, m.order)
 	}
 
-	m.focused = "main"
-	typeRunes(m, "hello")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "hello")
+	if tl := m.sessions["fresh"].Timeline; !m.runActive() || len(tl) != 1 || tl[0].Text != "hello" {
+		t.Errorf("run active %v, timeline %+v; want hello sent in fresh", m.runActive(), tl)
+	}
+}
 
-	if m.runActive() {
-		t.Error("old view is in flight")
+func TestFailedSessionSwitchShowsTheError(t *testing.T) {
+	m := sizedModel(80, 24)
+	errSwitch := errors.New("a run is active")
+	m.SetSlashCallbacks(SlashCallbacks{
+		NewSession:   func() (string, error) { return "", errSwitch },
+		ListSessions: func() ([]session.Listing, error) { return []session.Listing{{ID: "old"}}, nil },
+		ResumeSession: func(session.Listing) (*session.Session, []*session.Session, error) {
+			return nil, nil, errSwitch
+		},
+	})
+	for _, cmd := range []string{"/new", "/resume"} {
+		submit(m, cmd)
+		if cmd == "/resume" {
+			pressKey(m, enterKey)
+		}
+		if want := cmd + ": a run is active"; m.statusMsg != want {
+			t.Errorf("statusMsg = %q, want %q", m.statusMsg, want)
+		}
+		if m.mainID != "main" || m.focused != "main" || m.activeModal != nil {
+			t.Errorf("%s: main %q, focused %q, modal open %v; want main, no modal", cmd, m.mainID, m.focused, m.activeModal != nil)
+		}
 	}
-	if got := m.editor.Value(); got != "hello" {
-		t.Errorf("editor = %q, want text kept", got)
-	}
-	if want := "switch to the main session to send"; m.statusMsg != want {
-		t.Errorf("statusMsg = %q, want %q", m.statusMsg, want)
+	submit(m, "hello")
+	if !m.runActive() {
+		t.Error("the current session takes no message after a failed switch")
 	}
 }
 
