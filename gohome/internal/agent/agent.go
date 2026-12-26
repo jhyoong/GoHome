@@ -24,4 +24,6 @@ type Agent struct {
 	Home string
 
 	Skills *skills.Set
+
+	AllowCdOutsideProject bool
 }

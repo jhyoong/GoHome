@@ -184,3 +184,50 @@ func TestShellDir_SymlinkedProjectKeepsPlainPath(t *testing.T) {
 		t.Errorf("Dir = %q, want %q", sess.Dir(), sub)
 	}
 }
+
+func TestResetOutsideDir(t *testing.T) {
+	skipOnWindows(t)
+	base := realPath(t, t.TempDir())
+	real, outside := filepath.Join(base, "real"), filepath.Join(base, "outside")
+	link := filepath.Join(base, "link")
+	for _, d := range []string{filepath.Join(real, "sub"), outside} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(real, "exit")); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name, project, dir string
+		reset              bool
+	}{
+		{"project folder", real, "", false},
+		{"subfolder", real, filepath.Join(real, "sub"), false},
+		{"deleted subfolder", real, filepath.Join(real, "gone"), false},
+		{"subfolder of a symlinked project", link, filepath.Join(link, "sub"), false},
+		{"deleted subfolder of a symlinked project", link, filepath.Join(link, "gone"), false},
+		{"outside", real, outside, true},
+		{"deleted folder outside", real, filepath.Join(base, "gone"), true},
+		{"symlink that leads outside", real, filepath.Join(real, "exit"), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sess := toolstest.NewSession(tc.project, tc.dir)
+			wantDir, wantNotice := sess.Dir(), ""
+			if tc.reset {
+				wantDir = tc.project
+				wantNotice = "Working directory reset to " + tc.project + ": " + tc.dir + " is outside the project"
+			}
+			if got := ResetOutsideDir(sess); got != wantNotice {
+				t.Errorf("notice = %q, want %q", got, wantNotice)
+			}
+			if sess.Dir() != wantDir {
+				t.Errorf("Dir = %q, want %q", sess.Dir(), wantDir)
+			}
+		})
+	}
+}

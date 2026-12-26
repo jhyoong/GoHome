@@ -515,18 +515,20 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   classDef ext stroke-dasharray:4 3,color:#999
   r_attach[&quot;Message text has image paths, or the input has prepared images: each is processed #40;a prepared one is only saved#41; and attached; a failure shows a notice and the message still sends&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.AddUserMessage&lt;/small&gt;&quot;]
   r_start[&quot;Run starts: session marked busy&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
+  r_dir_reset[&quot;Restored shell folder is outside the project and shellAllowCdOutsideProject is off: back to the project folder, with a notice&lt;br/&gt;&lt;small&gt;internal/tools.ResetOutsideDir&lt;/small&gt;&quot;]
   r_resume[&quot;Resume a parked session: take up the last reply at its parked call, with the results saved before it. Nothing is sent to the model first; a cancel is recorded, never cut from the history&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.ResumeParked&lt;/small&gt;&quot;]
   r_sending[&quot;Emit sending, call Turn #40;spinner: Sending · #lt;elapsed#gt;; each step's time counts from its start#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.request&lt;/small&gt;&quot;]
   click r_sending &quot;#screen-r_sending&quot;
   class r_sending hasScreen
   t_client[&quot;No model client configured: error&lt;br/&gt;&lt;small&gt;internal/agent.ErrNoClient&lt;/small&gt;&quot;]
   t_stream[&quot;Open the stream #40;HTTP with retries#41;&lt;br/&gt;&lt;small&gt;internal/llm/common.StreamRequest&lt;/small&gt;&quot;]
-  t_retry[&quot;Connection error, 408, 409, 429 or 5xx: retry while the model's retry policy allows #40;maxRetries, -1 means no limit#41;; other 4xx: fail&lt;br/&gt;&lt;small&gt;internal/llm/common.RetryableStatus&lt;/small&gt;&quot;]
-  t_image_rejected[&quot;Other 4xx answer #40;not 401, 403 or 404#41; to a request with images: send it once more with each image as text #40;#91;image not sent: #lt;source#gt;#93;#41;. If the server takes that: one notice, and later requests for this model in this session send images as text #40;reset on a model switch or new session#41;. If not, images stay on and the error is shown&lt;br/&gt;&lt;small&gt;internal/agent.imagesRejectedNotice&lt;/small&gt;&quot;]
+  t_retry[&quot;Connection error, 409, 429 or 5xx #40;not 504 or 524#41;: retry while the model's retry policy allows #40;maxRetries, -1 means no limit#41;; other 4xx: fail&lt;br/&gt;&lt;small&gt;internal/llm/common.RetryableStatus&lt;/small&gt;&quot;]
+  t_image_rejected[&quot;Other 4xx answer #40;not 401, 403, 404 or 408#41; to a request with images: send it once more with each image as text #40;#91;image not sent: #lt;source#gt;#93;#41;. If the server takes that: one notice, and later requests for this model in this session send images as text #40;reset on a model switch or new session#41;. If not, images stay on and the error is shown&lt;br/&gt;&lt;small&gt;internal/agent.imagesRejectedNotice&lt;/small&gt;&quot;]
   click t_image_rejected &quot;#screen-t_image_rejected&quot;
   class t_image_rejected hasScreen
   t_images_off[&quot;Images turned off for this model after a rejection: each image in the request is sent as text; the history keeps the images&lt;br/&gt;&lt;small&gt;internal/llm/common.WithoutImages&lt;/small&gt;&quot;]
   t_header_timeout[&quot;No response headers within headerTimeoutMs #40;default 5 min#41;: fail at once, never retried, because the server may still be working on the prompt&lt;br/&gt;&lt;small&gt;internal/llm/common.ErrHeaderTimeout&lt;/small&gt;&quot;]
+  t_server_timeout[&quot;The server or a proxy reports a timeout #40;408, 504 or 524, also in an error inside the stream; timeout_error; a LiteLLM timeout#41;: fail at once, never retried, because the server may still be working on the prompt&lt;br/&gt;&lt;small&gt;internal/llm/common.ErrServerTimeout&lt;/small&gt;&quot;]
   t_retry_notice[&quot;Show a retry notice and a spinner countdown #40;Retrying #40;n/max#41; in #lt;time#gt; · #lt;reason#gt;, then Sending #40;retry n/max#41; · #lt;elapsed#gt;#41;, then wait #40;the fixed or exponential delay, or Retry-After if that is longer#41;; Esc cancels the wait&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.retryNotice&lt;/small&gt;&quot;]
   click t_retry_notice &quot;#screen-t_retry_notice&quot;
   class t_retry_notice hasScreen
@@ -623,6 +625,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_cancel__from --&gt; r_cancelled
   r_attach --&gt; r_start
   r_start --&gt; r_estimate
+  r_start --&gt;|folder outside| r_dir_reset
   st_loop__from --&gt;|resume a parked call| r_resume
   d_each__to[&quot;-#gt; Tool dispatch: For each tool call, in order&quot;]
   click d_each__to &quot;#area-tool_dispatch&quot;
@@ -639,6 +642,9 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   t_stream --&gt;|failed attempt| t_retry
   t_stream --&gt;|no headers in time| t_header_timeout
   t_header_timeout --&gt; r_turn_err
+  t_stream --&gt;|408, 504 or 524| t_server_timeout
+  t_events --&gt;|timeout error in the stream| t_server_timeout
+  t_server_timeout --&gt; r_turn_err
   t_retry --&gt;|retries left| t_retry_notice
   t_retry_notice --&gt;|after the wait| t_stream
   t_retry --&gt;|no retries left| r_turn_err
@@ -757,7 +763,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click d_refused &quot;#screen-d_refused&quot;
   class d_refused hasScreen
   d_deny_info[&quot;Deny and continue: result tells the model to try another way, run continues&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
-  d_deny_steer[&quot;Deny with message: the result says that the user denied the call, then the message; run continues #40;an empty message is a plain deny#41;&lt;br/&gt;&lt;small&gt;internal/agent.steerDeniedPrefix&lt;/small&gt;&quot;]
+  d_deny_steer[&quot;Deny with message: the result says that the user denied the call, then the message; run continues #40;the prompt and control mode do not take an empty message#41;&lt;br/&gt;&lt;small&gt;internal/agent.steerDeniedPrefix&lt;/small&gt;&quot;]
   d_denied[&quot;Plain deny: result 'denied by user'; later calls of this message are skipped and the run ends after it&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
   click d_denied &quot;#screen-d_denied&quot;
   class d_denied hasScreen
@@ -1064,7 +1070,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class d_deny_info__to ext
   g_denied_continue --&gt; d_deny_info__to
   g_sudo_result --&gt;|deny and continue| d_deny_info__to
-  d_deny_steer__to[&quot;-#gt; Tool dispatch: Deny with message: the result says that the user denied the call, then the message; run continues #40;an empty message is a plain deny#41;&quot;]
+  d_deny_steer__to[&quot;-#gt; Tool dispatch: Deny with message: the result says that the user denied the call, then the message; run continues #40;the prompt and control mode do not take an empty message#41;&quot;]
   click d_deny_steer__to &quot;#area-tool_dispatch&quot;
   class d_deny_steer__to ext
   g_sudo_result --&gt;|deny with message| d_deny_steer__to
@@ -2210,7 +2216,7 @@ Switched to session: 20261203-101500-e5f6
 
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
-<section id="screen-t_image_rejected"><h2>Other 4xx answer (not 401, 403 or 404) to a request with images: send it once more with each image as text ([image not sent: &lt;source&gt;]). If the server takes that: one notice, and later requests for this model in this session send images as text (reset on a model switch or new session). If not, images stay on and the error is shown</h2>
+<section id="screen-t_image_rejected"><h2>Other 4xx answer (not 401, 403, 404 or 408) to a request with images: send it once more with each image as text ([image not sent: &lt;source&gt;]). If the server takes that: one notice, and later requests for this model in this session send images as text (reset on a model switch or new session). If not, images stay on and the error is shown</h2>
 <p>Agent loop · <code>internal/agent.imagesRejectedNotice</code> · <a href="#area-agent_loop">back to Agent loop</a></p>
 <pre class="term" style="width:80ch"><span style="color:#5fafff;font-weight:bold">›</span> <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>
 

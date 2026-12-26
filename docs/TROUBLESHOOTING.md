@@ -18,6 +18,12 @@ If the lost line was a reply with tool calls, the results of those calls are lef
 
 The log (`~/.gohome/logs/<YYYY-MM-DD>.log`) has a warning for each such line (`skipping a line that does not decode`), with the file and the line, and for each result that was left out (`dropping a tool result without a call`).
 
+## "The Server or a Proxy Timed Out"
+
+The model server, or a proxy in front of it such as LiteLLM or nginx, stopped waiting for the reply. gohome does not send the prompt again, because the model may still be working on it. `headerTimeoutMs` and `idleTimeoutMs` do not change this limit. Raise it on the server or the proxy.
+
+For LiteLLM, these are `timeout` and `stream_timeout` of the model or in `router_settings`, and `request_timeout` in `litellm_settings`. LiteLLM also sends a prompt again by itself after a timeout, 2 times by default. For a slow local model, set `num_retries: 0`.
+
 ## "The Reply Is Not an Event Stream"
 
 The endpoint answered with status 200, but not with a stream. The error shows the content type and the start of the reply:

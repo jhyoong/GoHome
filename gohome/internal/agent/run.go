@@ -37,6 +37,12 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 	defer a.emit(sess.ID, Event{Kind: EventRunDone})
 	defer a.State.MarkIdle()
 
+	if !a.AllowCdOutsideProject {
+		if msg := tools.ResetOutsideDir(sess); msg != "" {
+			a.notice(sess.ID, msg)
+		}
+	}
+
 	tctx := tools.WithSession(ctx, sess)
 
 	parked := false

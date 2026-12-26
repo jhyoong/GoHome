@@ -44,6 +44,9 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 		switch msg.String() {
 		case "enter":
 			steer := strings.TrimSpace(ap.steerInput.Value())
+			if steer == "" {
+				return nil
+			}
 			return m.resolveApproval(guard.ApprovalDecision{
 				Outcome:      guard.DenySteer,
 				SteerMessage: steer,

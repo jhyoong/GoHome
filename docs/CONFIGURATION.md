@@ -40,6 +40,8 @@ The `skills` settings are in [USAGE.md](USAGE.md#skills). The whitelist and deny
 
 Project-level settings live in `./.gohome/settings.json` and are merged on top of global settings at startup. A project file overrides only the keys it sets. A key set to `0`, `""` or `false` still overrides the global value (a `0` or `""` then means the built-in default); a `null` value counts as not set. Objects are merged field by field: a project `modelConfig` entry with only `baseURL` keeps the other fields of the global entry with the same name, and the same applies to `webSearch`, `autoMode`, `theme`, `skills` and `headers`. The same applies to `retry`, both top-level and inside a model config. Lists are replaced, not merged.
 
+**Check the `.gohome` folder of a repository you do not trust before you start `gohome` in it.** Its settings can send an environment variable to another server as the API key, and its whitelist can allow tool calls without a prompt.
+
 A value outside its range, such as `"autoCompactPct": 80`, stops `gohome` at startup with an error that names the key and the range. Every value that is set is checked, also in a model config that is not in use. `contextWarnPct` must be below `contextCritPct`. A `0` or `""` that means the default is valid. The merged settings are checked, so a wrong global value is not seen in a project that overrides it. When the global file is at fault, an interactive start opens the [setup wizard](#setup-wizard) to repair it.
 
 ## Example
@@ -150,7 +152,7 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | `systemPrompt` | — | Object that changes sections of the built-in system prompt (see below) |
 | `shellTimeoutMs` | `120000` | Default shell command timeout in milliseconds |
 | `maxShellTimeoutMs` | `600000` | Maximum shell command timeout in milliseconds |
-| `shellAllowCdOutsideProject` | `false` | The folder a shell call ends in carries over to the next call. By default this only happens inside the project folder; a call that ends outside resets the next call to the project folder. Set to `true` to let it carry over anywhere |
+| `shellAllowCdOutsideProject` | `false` | The folder a shell call ends in carries over to the next call. By default this only happens inside the project folder; a call that ends outside resets the next call to the project folder. A resumed session whose last folder is outside also starts in the project folder, with a notice. Set to `true` to let it carry over anywhere |
 | `contextWarnPct` | `0.80` | Context window usage ratio at which a warning is shown (must be < `contextCritPct`) |
 | `contextCritPct` | `0.95` | Context window usage ratio at which a critical warning is shown (must be > `contextWarnPct` and <= 1.0) |
 | `renderThrottleMs` | `16` | Minimum interval in milliseconds between TUI redraws during token streaming. `0` uses the default (16 ms); a negative value redraws on every token. Higher values reduce CPU use and terminal flicker |
@@ -185,7 +187,7 @@ Sets how a failed LLM request is retried. A model config can have its own `retry
 
 An unset field, or `0` for `baseMs` and `maxDelayMs`, uses the default. Each wait gets a random 0-50% extra (capped at `maxDelayMs` in exponential mode) so that clients do not retry in step. A `Retry-After` header from the server (capped at 60 s) makes the wait longer, never shorter.
 
-Retried failures: connection errors, HTTP 408, 409, 429 and 5xx responses, and these failures inside the stream before any content arrives, on both wires: an overloaded or other transient server error (Anthropic `overloaded_error`, `api_error` and `rate_limit_error`; on the OpenAI wire a chunk with an `error` field with type `server_error`, `overloaded_error` or `rate_limit_error`, or a code that is 408, 409, 429 or 5xx, or `rate_limit_exceeded`), and a stream that ends before the response is complete, including a body cut off when the server goes away. A 200 reply that is not an event stream, such as a login page or a plain JSON reply, fails at once: the error shows its content type and the start of its text. A reply that the server ends in the normal way, but with half a tool call or no content, also fails at once. This applies to every LLM request: replies, compaction and the auto mode classifier. HTTP retries and stream retries of one request share the `maxRetries` count. Other 4xx responses fail at once. A header timeout and an idle timeout are never retried (see [Timeouts](#timeouts)). Each retry of a reply or a compaction shows a notice in the timeline, for example `Retry 2/3 in 500ms: http 503: ...` (or `Retry 7 in 30s: ...` with no limit).
+Retried failures: connection errors, HTTP 409, 429 and 5xx responses (not 504 and 524), and these failures inside the stream before any content arrives, on both wires: an overloaded or other transient server error (Anthropic `overloaded_error`, `api_error` and `rate_limit_error`; on the OpenAI wire a chunk with an `error` field with type `server_error`, `overloaded_error` or `rate_limit_error`, or a code that is 409, 429 or 5xx, or `rate_limit_exceeded`), and a stream that ends before the response is complete, including a body cut off when the server goes away. A 200 reply that is not an event stream, such as a login page or a plain JSON reply, fails at once: the error shows its content type and the start of its text. A reply that the server ends in the normal way, but with half a tool call or no content, also fails at once. This applies to every LLM request: replies, compaction and the auto mode classifier. HTTP retries and stream retries of one request share the `maxRetries` count. Other 4xx responses fail at once. A header timeout, an idle timeout and a timeout that the server reports (408, 504 and 524) are never retried (see [Timeouts](#timeouts)). Each retry of a reply or a compaction shows a notice in the timeline, for example `Retry 2/3 in 500ms: http 503: ...` (or `Retry 7 in 30s: ...` with no limit).
 
 Example: a slow local server that should be retried every 5 seconds until it answers, while other models keep the global settings:
 
@@ -210,7 +212,9 @@ Each model config has two timeouts. There is no limit on the total time of a req
 
 When the server answers with an error status, gohome reads the error text for at most 10 seconds. The status then decides whether the request is retried.
 
-Neither timeout is retried: the server may still be working on the prompt, and a retry would send the whole prompt again. Some servers send the headers only after the whole prompt is processed; others send them at once and then send nothing until the first token. For a slow local server, raise the timeout that matches how it behaves, or both:
+The server, or a proxy in front of it, can have its own timeout. gohome then shows `the server or a proxy timed out` and the reply. This covers HTTP 408, 504 and 524, the same codes in an error inside the stream, `timeout_error` on the Anthropic wire, and the timeout errors of LiteLLM. See [Troubleshooting](TROUBLESHOOTING.md#the-server-or-a-proxy-timed-out).
+
+None of these timeouts is retried: the server may still be working on the prompt, and a retry would send the whole prompt again. Some servers send the headers only after the whole prompt is processed; others send them at once and then send nothing until the first token. Some servers send a sign of life while they work on the prompt or while the request waits in the queue, and each one restarts `idleTimeoutMs`. oMLX does this every 10 seconds, so keep `idleTimeoutMs` well above that. With such a server, gohome waits as long as the signs of life arrive, also when the model hangs; cancel the run to stop it. For a slow local server, raise the timeout that matches how it behaves, or both:
 
 ```json
 "local-qwen": {
@@ -273,8 +277,9 @@ Auto-compaction automatically summarizes your conversation history when the cont
 
 **How it works:**
 - Before each request, the agent estimates its size: the last input token count the server reported, with the output of that reply, plus the bytes added since (mostly tool results) divided by 4. Right after a compaction, on a resumed session, or when the server has sent no input token counts yet, it estimates the whole history as bytes / 4.
-- When the estimate passes the configured threshold, it compacts before sending, so one large tool result cannot push the request past the context window. Older messages are sent to the LLM for summarization; the first 2 and the last 4 are kept. The spinner shows `Compacting` while this runs.
+- When the estimate passes the configured threshold, it compacts before sending. Older messages are sent to the LLM for summarization. At least the last 4 are kept, so a very large tool result there can still make the request too long. The first 2 are kept too, unless the second one calls a tool. The spinner shows `Compacting` while this runs.
 - `/compact` compacts the main session right away, whatever its size. It is refused while a run is active.
+- A summary that is empty, cut off or not shorter than the messages it replaces is not used: a notice says why, and the full history stays. After that, or after a summary request that failed for good, automatic compaction waits for some new messages before it tries again. `/compact` does not wait.
 - The history is replaced with a concise summary (prefixed with `[Auto-compact summary]`) that preserves:
   - Your current goal and sub-tasks
   - Key decisions and reasoning
@@ -348,7 +353,7 @@ How it saves:
 - When a step has a valid value in your global settings file, the first list item is `Keep current: <value>`. A literal API key is shown as `****` plus its last 4 characters, or as `****` only when it has fewer than 12.
 - A literal API key shows as dots while you type or paste it, as in the settings editor. White space and invisible characters in it are dropped.
 - The base URL cannot contain white space.
-- The wizard writes only the global file. It sets its own keys and keeps every other key.
+- The wizard writes only the global file. It sets its own keys and keeps every other key, except model fields that the chosen wire does not use, and the whole `webSearch` block when you turn web search off.
 - It does not save a file that would fail to load together with your project file.
 
 **A settings file that fails to load:**
