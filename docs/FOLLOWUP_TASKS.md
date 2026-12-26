@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area, most important first within each area. Code is named by function, type or constant, not by line number, because line numbers go stale. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 164).
+Open items, grouped by area, most important first within each area. Code is named by function, type or constant, not by line number, because line numbers go stale. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 165).
 
 The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. The items fixed on branch fix/followup-tasks (#96) were removed on 2026-12-12. Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
 
@@ -122,6 +122,7 @@ From the comment cleanup review (`session`, `llm`, `config`, `clipboard`, `image
 152. **A settings error does not say which file is wrong.** The global and the project file are merged first and checked after that, so an error such as `retry: maxRetries -5 is not valid` names no file, and `CheckModel` always points to `~/.gohome/settings.json`. Only broken JSON names its file. The errors come from several places: `Settings.validate`, `CheckModel`, `ResolveModel`, `ResolveAPIKey` and `WebSearchConfig.Validate`. Fix: record for each key which file set it when the files are merged, and name that file in all of these errors. A check of the global file alone is not enough, because a project file can hold only a part of a model config.
 148. **A cut-off user message line can leave two assistant messages in a row.** When the line of a user message is cut off in the session file but the reply after it was saved, the loaded history has two assistant messages in a row, or starts with one. A server or chat template that needs alternating roles may refuse each later request. Rare; it was so before D1 was fixed. Possible fix: `repair` (`session/validate.go`) adds a short user placeholder.
 158. **Small model client ones.** The finish reasons `error` and `cancelled` of a server show a notice live, but not after a resume, because gohome uses the same two words itself (`tui/history_convert.go`). A login page with a line that starts with `data:` counts as a stream and is sent 4 times with the default retries (`SSEFrames`, `llm/common/sse.go`). The wait after a failed compaction (`compactWait`, `agent/compact.go`) is not cleared by a model switch, so a better model does not try sooner.
+164. **The docs have few examples for slow servers and overnight runs.** `docs/CONFIGURATION.md` describes each setting, but does not show them together for a server with a long queue or a job that may take all night. Add examples with `headerTimeoutMs`, `idleTimeoutMs`, `retry` with `maxRetries: -1`, `autoMode.timeoutMs` and `maxShellTimeoutMs`, and link them from `docs/HEADLESS.md`. The defaults stay as they are (decision 2026-12-26), because the user can set all of these.
 
 ## Background runs
 
