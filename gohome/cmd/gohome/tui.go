@@ -244,7 +244,7 @@ func runTUI(a *app, yolo, auto bool) int {
 		wg.Wait()
 	}
 
-	a.finish(reason, errOut())
+	a.finish(endReason(state, reason), errOut())
 
 	slog.Info("gohome exiting")
 	code := exitOK

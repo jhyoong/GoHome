@@ -148,6 +148,50 @@ func TestInputLoop_ParkIsNotAFailure(t *testing.T) {
 	}
 }
 
+func TestInputLoop_UnsavedApprovalKeepsTheCallWaiting(t *testing.T) {
+	client := &llmtest.Client{}
+	fe := &answerFrontend{
+		recorderFrontend: &recorderFrontend{input: make(chan agent.UserInput, 1)},
+		dec:              guard.ApprovalDecision{Outcome: guard.AllowOnce},
+	}
+	l := startLoop(t, fe, client)
+	l.sess.History = parkedHistory()
+	l.sess.Parked = &session.Parked{ToolUseID: "t1"}
+	var ends []string
+	l.loop.onRunEnd = func(err error) {
+		outcome, text := runOutcome(err)
+		ends = append(ends, outcome+": "+text)
+	}
+	if err := l.writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	for i, in := range []agent.UserInput{{ResumeParked: true}, {Text: "go on"}, {Compact: true}} {
+		fe.input <- in
+		waitFor(t, "the run to end", func() bool { return fe.count(agent.EventRunDone) == i+1 })
+	}
+	l.stop(t)
+
+	want := []string{"error: the approval could not be saved", "error: not sent: a tool call still waits", "error: not sent: a tool call still waits"}
+	if len(ends) != len(want) {
+		t.Fatalf("run ends = %q, want %d", ends, len(want))
+	}
+	for i := range want {
+		if !strings.HasPrefix(ends[i], want[i]) {
+			t.Errorf("run end %d = %q, want %q", i, ends[i], want[i])
+		}
+	}
+	if n := fe.count(agent.EventRewound); n != 1 {
+		t.Errorf("%d rewound events, want 1 for the message", n)
+	}
+	if n := len(client.Requests()); n != 0 || len(l.sess.History) != 2 {
+		t.Errorf("%d requests, %d messages; want none sent and none added", n, len(l.sess.History))
+	}
+	if got := endReason(l.state, "user_quit"); got != "parked" {
+		t.Errorf("end reason = %q, want parked", got)
+	}
+}
+
 func TestInputLoop_CancelBeforeStart(t *testing.T) {
 	client := &llmtest.Client{Events: []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),

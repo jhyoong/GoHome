@@ -32,6 +32,15 @@ func (a *Agent) ResumeParked(ctx context.Context, sess *session.Session) error {
 	return a.run(ctx, sess, sess.Parked)
 }
 
+func (a *Agent) RefuseWhileParked(sess *session.Session, in UserInput) error {
+	defer a.emit(sess.ID, Event{Kind: EventRunDone})
+	if !in.Compact {
+		a.emit(sess.ID, Event{Kind: EventRewound, RewoundText: in.Text})
+	}
+	a.emitTurnError(sess.ID, errCallWaits)
+	return errCallWaits
+}
+
 func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.Parked) error {
 	a.State.MarkBusy()
 	defer a.emit(sess.ID, Event{Kind: EventRunDone})
@@ -109,7 +118,7 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 					res, elapsed, err = a.dispatchTool(tctx, sess, block)
 				}
 				switch {
-				case !errors.Is(err, tools.ErrParked):
+				case !callStillWaits(err):
 					errors.As(err, &firstDenied)
 				case ctx.Err() == nil:
 					parked = true
@@ -208,6 +217,10 @@ func appendResults(sess *session.Session, results []common.Block) {
 
 func (a *Agent) park(sess *session.Session, results []common.Block, id string, err error) error {
 	appendResults(sess, results)
+	if errors.Is(err, ErrApprovalNotSaved) {
+		a.emitTurnError(sess.ID, err)
+		return err
+	}
 	ev := session.Parked{ToolUseID: id}
 	var child *ParkedError
 	if errors.As(err, &child) {
@@ -411,12 +424,19 @@ func (a *Agent) dispatchTool(
 		return errorResult(fmt.Sprintf("guard error: %v", err)), 0, nil
 	}
 
-	a.save(session.Approval{
+	approval := session.Approval{
 		ToolUseID:    block.ToolUseID,
 		Outcome:      dec.Reason,
 		SavedPattern: dec.SavedPattern,
 		SteerMessage: dec.SteerMessage,
-	})
+	}
+	if resumesPark := sess.Parked != nil; resumesPark && dec.Allow {
+		if err := a.saveSynced(approval); err != nil {
+			return tools.Result{}, 0, fmt.Errorf("%w (%w)", ErrApprovalNotSaved, err)
+		}
+	} else {
+		a.save(approval)
+	}
 	if dec.SaveError != nil {
 		text := fmt.Sprintf("The rule was not saved, so this call is allowed only once. %v", dec.SaveError)
 		a.notice(sess.ID, text)

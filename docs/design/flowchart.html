@@ -246,6 +246,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click r_resume__to &quot;#area-agent_loop&quot;
   class r_resume__to ext
   st_loop --&gt;|resume a parked call| r_resume__to
+  r_refuse_parked__to[&quot;-#gt; Agent loop: Message or compaction while a call still waits, because its approval could not be saved: not sent. The text goes back to the user, with an error that says to open the session again&quot;]
+  click r_refuse_parked__to &quot;#area-agent_loop&quot;
+  class r_refuse_parked__to ext
+  st_loop --&gt;|a call still waits| r_refuse_parked__to
   st_loop --&gt;|background| b_input__to
   hl_run__to[&quot;-#gt; Headless mode: Headless run: no TUI; Ctrl+C or SIGTERM cancels&quot;]
   click hl_run__to &quot;#area-headless&quot;
@@ -513,6 +517,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   r_start[&quot;Run starts: session marked busy&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
   r_dir_reset[&quot;Restored shell folder is outside the project and shellAllowCdOutsideProject is off: back to the project folder, with a notice&lt;br/&gt;&lt;small&gt;internal/tools.ResetOutsideDir&lt;/small&gt;&quot;]
   r_resume[&quot;Resume a parked session: take up the last reply at its parked call, with the results saved before it. Nothing is sent to the model first; a cancel is recorded, never cut from the history&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.ResumeParked&lt;/small&gt;&quot;]
+  r_refuse_parked[&quot;Message or compaction while a call still waits, because its approval could not be saved: not sent. The text goes back to the user, with an error that says to open the session again&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.RefuseWhileParked&lt;/small&gt;&quot;]
   r_sending[&quot;Emit sending, call Turn #40;spinner: Sending · #lt;elapsed#gt;; each step's time counts from its start#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.request&lt;/small&gt;&quot;]
   click r_sending &quot;#screen-r_sending&quot;
   class r_sending hasScreen
@@ -623,6 +628,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   r_start --&gt; r_estimate
   r_start --&gt;|folder outside| r_dir_reset
   st_loop__from --&gt;|resume a parked call| r_resume
+  st_loop__from --&gt;|a call still waits| r_refuse_parked
+  r_refuse_parked --&gt; r_done
   d_each__to[&quot;-#gt; Tool dispatch: For each tool call, in order&quot;]
   click d_each__to &quot;#area-tool_dispatch&quot;
   class d_each__to ext
@@ -686,6 +693,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   r_steer_q --&gt;|yes| r_steer_add
   r_steer_add --&gt; r_estimate
   r_steer_q --&gt;|no| r_done
+  d_unsaved__from[&quot;Tool dispatch: The approval of the parked call cannot be saved: the call does not run and stays parked, and the run ends with an error #40;in a subagent, the parent stays parked too#41;. A cancel at the same time wins -#gt;&quot;]
+  click d_unsaved__from &quot;#area-tool_dispatch&quot;
+  class d_unsaved__from ext
+  d_unsaved__from --&gt; r_done
   d_park__from[&quot;Tool dispatch: Nobody can answer the approval now: save a parked event for this call and end the run. This call and the later ones get no result, so a later process can carry on from here. A cancel at the same time wins: 'skipped: cancelled' -#gt;&quot;]
   click d_park__from &quot;#area-tool_dispatch&quot;
   class d_park__from ext
@@ -752,7 +763,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_steered[&quot;Steer arrived before this call: skipped, model told to call again if needed&lt;br/&gt;&lt;small&gt;internal/agent.steerSkipMsg&lt;/small&gt;&quot;]
   d_invalid[&quot;Invalid input JSON: model asked to retry&lt;br/&gt;&lt;small&gt;internal/agent.invalidToolInputMsg&lt;/small&gt;&quot;]
   d_wrong_key[&quot;Input key that is a property of the tool only when case is ignored, or a property given twice: not run and no prompt, because a prompt could show another value than the one that runs. The model is told the right key&lt;br/&gt;&lt;small&gt;internal/tools.#40;*Registry#41;.CheckKeys&lt;/small&gt;&quot;]
-  d_guard[&quot;Guard check; approval saved to the session&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
+  d_guard[&quot;Guard check; approval saved to the session. When the parked call of a resumed session is allowed, wait until the approval is on disk; other calls do not wait&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
+  d_unsaved[&quot;The approval of the parked call cannot be saved: the call does not run and stays parked, and the run ends with an error #40;in a subagent, the parent stays parked too#41;. A cancel at the same time wins&lt;br/&gt;&lt;small&gt;internal/agent.ErrApprovalNotSaved&lt;/small&gt;&quot;]
   d_guard_err[&quot;Guard error: error result&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
   d_park[&quot;Nobody can answer the approval now: save a parked event for this call and end the run. This call and the later ones get no result, so a later process can carry on from here. A cancel at the same time wins: 'skipped: cancelled'&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.park&lt;/small&gt;&quot;]
   d_refused[&quot;Refused: emit tool_refused #40;TUI ignores it, headless counts it#41;; refusal text is the result, run continues&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.dispatchTool&lt;/small&gt;&quot;]
@@ -795,9 +807,11 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class g_check__to ext
   d_guard --&gt; g_check__to
   d_guard --&gt;|parked| d_park
+  d_guard --&gt;|approval not saved| d_unsaved
   r_done__to[&quot;-#gt; Agent loop: Run done: session idle; queued messages are sent as one message. With an unread steer message they all go back to the editor instead, in the order they were written&quot;]
   click r_done__to &quot;#area-agent_loop&quot;
   class r_done__to ext
+  d_unsaved --&gt; r_done__to
   d_park --&gt; r_done__to
   g_classify_cancel__from[&quot;Guard: Cancelled during classifier: guard error -#gt;&quot;]
   click g_classify_cancel__from &quot;#area-guard&quot;
@@ -953,7 +967,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click x_question__to &quot;#area-tools&quot;
   class x_question__to ext
   d_exec --&gt;|question| x_question__to
-  s_parked__from[&quot;Subagents: Child parked at a call that waits for approval: ○ parked. The parent parks on its subagent call, with the child's ID -#gt;&quot;]
+  s_parked__from[&quot;Subagents: Child parked at a call that waits for approval: ○ parked. The parent parks on its subagent call, with the child's ID. The same when the approval of the child's parked call cannot be saved -#gt;&quot;]
   click s_parked__from &quot;#area-subagents&quot;
   class s_parked__from ext
   s_parked__from --&gt;|parent parks| d_park
@@ -1048,7 +1062,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ui_auto__from &quot;#area-user_input&quot;
   class ui_auto__from ext
   ui_auto__from --&gt;|guard setting| g_auto
-  d_guard__from[&quot;Tool dispatch: Guard check; approval saved to the session -#gt;&quot;]
+  d_guard__from[&quot;Tool dispatch: Guard check; approval saved to the session. When the parked call of a resumed session is allowed, wait until the approval is on disk; other calls do not wait -#gt;&quot;]
   click d_guard__from &quot;#area-tool_dispatch&quot;
   class d_guard__from ext
   d_guard__from --&gt; g_check
@@ -1525,7 +1539,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class s_done hasScreen
   s_stopped[&quot;Stopped or error: result says so, includes the last reply of this run #40;cut at 50,000 bytes#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.childResult&lt;/small&gt;&quot;]
   s_cancelled[&quot;Cancelled before the child finished: the parent run is cancelled too&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.childResult&lt;/small&gt;&quot;]
-  s_parked[&quot;Child parked at a call that waits for approval: ○ parked. The parent parks on its subagent call, with the child's ID&lt;br/&gt;&lt;small&gt;internal/agent.ParkedError&lt;/small&gt;&quot;]
+  s_parked[&quot;Child parked at a call that waits for approval: ○ parked. The parent parks on its subagent call, with the child's ID. The same when the approval of the child's parked call cannot be saved&lt;br/&gt;&lt;small&gt;internal/agent.ParkedError&lt;/small&gt;&quot;]
   click s_parked &quot;#screen-s_parked&quot;
   class s_parked hasScreen
   s_park_resume[&quot;Parked subagent call resumed: not checked by the guard again; load the child and carry it on from its own parked call. Its view goes back to running&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.resumeParkedChild&lt;/small&gt;&quot;]
@@ -2890,7 +2904,7 @@ Message pending: the model reads it after the current step
 <span style="background:#00005f">    </span><span style="color:#585858;background:#00005f">└</span><span style="background:#00005f"> </span><span style="color:#808080;background:#00005f">enter to collapse</span><span style="background:#00005f">                                                         </span>
 <span style="color:#666666">[Session complete]</span>
 <span style="color:#666666;background:#000000">main-sub-1 · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)               Ln 18/18 (100%) · ← back</pre></section>
-<section id="screen-s_parked"><h2>Child parked at a call that waits for approval: ○ parked. The parent parks on its subagent call, with the child's ID</h2>
+<section id="screen-s_parked"><h2>Child parked at a call that waits for approval: ○ parked. The parent parks on its subagent call, with the child's ID. The same when the approval of the child's parked call cannot be saved</h2>
 <p>Subagents · <code>internal/agent.ParkedError</code> · <a href="#area-subagents">back to Subagents</a></p>
 <pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#d7af5f">○</span> Remove the old config f…
 <span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">waiting for you</span>         

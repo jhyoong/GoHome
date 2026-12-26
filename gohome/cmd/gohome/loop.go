@@ -67,11 +67,14 @@ func (l *inputLoop) runOnce(ctx context.Context, sess *session.Session, in agent
 		cancel(agent.ErrUserCancel)
 	}
 
-	if in.Compact {
-		return l.a.CompactNow(runCtx, sess)
-	}
 	if in.ResumeParked {
 		return l.a.ResumeParked(runCtx, sess)
+	}
+	if sess.Parked != nil {
+		return l.a.RefuseWhileParked(sess, in)
+	}
+	if in.Compact {
+		return l.a.CompactNow(runCtx, sess)
 	}
 	l.a.AddUserMessage(sess, in)
 	return l.a.Run(runCtx, sess)

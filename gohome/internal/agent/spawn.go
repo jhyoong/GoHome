@@ -188,7 +188,7 @@ func (a *Agent) childResult(ctx context.Context, childAgent *Agent, runErr error
 	endReason := "done"
 	switch {
 	case runErr == nil:
-	case errors.Is(runErr, tools.ErrParked):
+	case callStillWaits(runErr):
 		endReason = "parked"
 	case errors.Is(runErr, context.Canceled) || ctx.Err() != nil:
 		endReason = "cancelled"
@@ -219,6 +219,9 @@ func (a *Agent) childResult(ctx context.Context, childAgent *Agent, runErr error
 	hint := resumeHint(childID)
 	switch endReason {
 	case "parked":
+		if errors.Is(runErr, ErrApprovalNotSaved) {
+			return "", true, runErr
+		}
 		return "", true, &ParkedError{ChildID: childID}
 	case "cancelled":
 		return "", true, runErr

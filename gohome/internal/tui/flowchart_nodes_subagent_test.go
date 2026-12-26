@@ -86,7 +86,7 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "Session complete", Height: 30, Build: fcChildDone}},
 		{ID: "s_stopped", Area: "subagents", Label: "Stopped or error: result says so, includes the last reply of this run (cut at 50,000 bytes)", Anchor: "internal/agent.(*Agent).childResult"},
 		{ID: "s_cancelled", Area: "subagents", Label: "Cancelled before the child finished: the parent run is cancelled too", Anchor: "internal/agent.(*Agent).childResult"},
-		{ID: "s_parked", Area: "subagents", Label: "Child parked at a call that waits for approval: ○ parked. The parent parks on its subagent call, with the child's ID", Anchor: "internal/agent.ParkedError",
+		{ID: "s_parked", Area: "subagents", Label: "Child parked at a call that waits for approval: ○ parked. The parent parks on its subagent call, with the child's ID. The same when the approval of the child's parked call cannot be saved", Anchor: "internal/agent.ParkedError",
 			Screen: &fcScreen{Marker: "waiting for you", Height: 30, Build: fcSubagentScene("parked")}},
 		{ID: "s_park_resume", Area: "subagents", Label: "Parked subagent call resumed: not checked by the guard again; load the child and carry it on from its own parked call. Its view goes back to running", Anchor: "internal/agent.(*Agent).resumeParkedChild"},
 		{ID: "s_park_lost", Area: "subagents", Label: "Child file missing or not loadable, or the child is no longer parked: error result that says so, with a resume hint when the child loaded; the parent goes on", Anchor: "internal/agent.(*Agent).resumeParkedChild"},
