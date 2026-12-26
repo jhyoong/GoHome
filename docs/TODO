@@ -38,3 +38,5 @@ Manual checks: `docs/MANUAL_TESTING.md`.
   - A skill whose folder or `SKILL.md` is a broken symlink, or whose `SKILL.md` is not a regular file, gives a warning at the start.
   - Long replies with `]:` in them, such as Python code, no longer slow the TUI down.
   - A parked call that you allowed is not offered again after a crash or power loss. If the approval cannot be saved, for example on a full disk, the call does not run and still waits.
+  - `/model` no longer freezes the screen while the disk does not answer.
+  - When a cancelled message cannot be removed from the session file, a notice says so.

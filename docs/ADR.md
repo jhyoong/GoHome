@@ -609,7 +609,7 @@ A settings change needed a restart. Editing meant the raw file, or the wizard, w
 ## ADR-029: A cancel before any tool runs removes the request
 
 - Date: 2026-12-22
-- Status: Implemented (PR #104). Changed in PR #108 (control mode), PR #114 (a model switch during the run) and PR #115 (a cancel belongs to one input)
+- Status: Implemented (PR #104). Changed in PR #108 (control mode), PR #114 (a model switch during the run), PR #115 (a cancel belongs to one input) and PR #TBD (an error when the file is not cut)
 - Exception to ADR-027
 
 ### Context
@@ -634,7 +634,7 @@ With ADR-027 a cancelled request stays in the history, also when nothing has hap
 
 - The partial reply is lost with the message. Copies of its images stay next to the session file.
 - Ctrl+C twice quits. The first press can already have removed the message, and the editor text is not saved.
-- The session lock (ADR-031) keeps other processes from writing the file. The code still has a check for that case, which skips the cut and only writes to the log. It should report an error (follow-up 125).
+- If another process changed the session file in spite of the session lock (ADR-031), the file is not cut, because that could remove its lines. The `session not saved` notice then says that the message comes back on resume.
 
 ## ADR-030: The model asks questions with a `question` tool, on a path beside approvals
 
