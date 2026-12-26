@@ -141,36 +141,27 @@ Scripts and other agents call gohome headless. They expect the work done and a f
 ## ADR-009: Three deny options, a subagent stop ends only the child, and subagents can be resumed
 
 - Date: 2026-12-03
-- Status: Implemented (branch feat/approval-guard)
+- Status: Implemented (PR #72). Changed in PR #98 (later calls after a stop) and PR #116 (the line before a user's message)
+- For the user: `docs/APPROVALS.md`, and `docs/USAGE.md`, "Subagents"
 
 ### Context
 
-- The approval prompt had two deny options: Deny (ends the run) and Deny + steer. There was no way to refuse one call and let the model try another way.
-- A denial inside a subagent became a spawn error. The parent kept going, but the child's work was lost. Any other child error also dropped the child's work.
-- A finished or stopped subagent could not be continued.
+A denial could only end the run or send a message. The user could not refuse one call and let the model go on. A denial or an error inside a subagent lost its work, and a finished subagent could not be continued.
 
 ### Decision
 
-- The approval prompt has three deny options. [3] and [4] keep their keys:
-  - [3] Deny and stop: the run ends and control returns to the user. Esc does the same. Changed 2026-12-18: the later calls of the same message are not sent to approval or run; each gets the result `skipped: the user denied an earlier call in this message and stopped the run.` (follow-up 58).
-  - [4] Deny and steer: the user's message goes to the model, as before. Changed 2026-12-26: the line `The user denied this call, so it did not run. The user says:` comes before it. Without it, local models took the message for text injected by the tool (follow-up 88).
-  - [5] Deny and continue (new): the model is told this was a user decision and to try a different approach. The run continues.
-- In a subagent, deny and stop ends only the child. The parent gets a normal tool result with the denied call, the child's last reply, and the child ID with a resume hint. The parent continues.
-- A child that ends with any other error also returns its last reply, the error and the resume hint.
-- The `subagent` tool takes an optional `resume_id`. With it, `task` is the new message for that child. Any child of the current session can be resumed, not only stopped ones. There is still only one nesting level.
-- A resumed child loads its history from its session file and appends to the same file. It keeps its original custom system prompt, which is now saved in the child's `session_start` event. It uses the parent's current model settings.
-- Each resume gets a new tool entry in the parent. Every tool entry links to the same child, live and after `/resume` of the parent session. Each resume saves its tool_use ID so the loader can rebuild all the links.
-- The subagent tool entry in the main view showed the child session ID. Changed 2026-12-06 (UI refresh): the main view shows each subagent call as one line without the session ID. The ID is in the tool result the parent model gets, and in the child view.
-- When several tool entries link to one resumed child, each line shows the child's current figures (tools, elapsed, ctx, total, tok/s), not its figures at the time that call ended. Keeping per-call figures would need a snapshot per call for little gain.
-- After `/resume` (or `--resume`), a subagent line shows no tok/s, because per-reply stats are not saved in the session file. Its elapsed time spans the child's first start to its last `session_end`, so for a child resumed several times it includes the time between runs.
+- **Three ways to deny:**
+  - *Stop:* the run ends. The later calls of the same reply are not run, and the user is not asked about them.
+  - *Tell it what to do instead:* the model gets the user's message, after a line that says the user denied the call. Without that line, local models took the message for text injected by the tool.
+  - *Let it try another way:* the model is told that this was a user decision, and the run continues.
+- **A stop inside a subagent ends only that subagent.** The parent gets a normal result, not an error, with the denied call, the last reply and how to resume the subagent. It is told not to retry the same call.
+- **An error keeps the work too.** The parent gets the error with the last reply and how to resume.
+- **Any subagent of the current session can be resumed** with `resume_id`. It goes on in its own session file, with its own system prompt and the parent's current model. A subagent still cannot start subagents.
+- **One subagent can belong to several calls** (ADR-001). Each of their lines shows its current figures. Figures for each call would need a snapshot per call, for little gain.
 
 ### Consequences
 
 - The user can refuse one call without losing the run or a subagent's work.
-- A parent model may retry a stopped child's work in another way. The result text tells it not to retry the same call.
-- One child session can link to several tool entries. The TUI and the session loader must handle that.
-- A child view the TUI marked completed becomes live again when the child is resumed.
-- Changed 2026-12-24: a call is refused before the guard, with an error result and no prompt, when an input key is a property of the tool only if case is ignored, or when a property is given twice. The tools ignore the case of keys and a prompt does not, so a prompt could show one command and run another (`tools.CheckKeys`).
 
 ---
 
@@ -979,6 +970,7 @@ Scripts and other agents call gohome headless. They expect the work done and a f
 - **Cuts and indentation are marked.** Long lines are marked as cut, and `v` shows them wrapped. The indentation of a command stays (added 2026-12-25), because in Python or YAML it decides what runs. When it takes more than half of the width, a mark such as `[204 spaces]` stands in its place, or `[204]` in a narrow window. So the text after it is always on the screen, and two depths never look the same. The user's own messages, thinking blocks and some text of the model in the chat, such as an HTML block, use the same mark for deep indentation. The preview finds the file and the match the same way as the tool (`tools.MatchEdit`, the shell folder of the session).
 - **A real line break of a command never looks like a wrapped row (added 2026-12-25).** The column before the text holds `$ ` on the first line, `> ` on each other real line, as a shell shows it, and only spaces on a wrapped row. The text of the command always starts after this column, so it cannot fake a mark. Without this, a command after a long comment looked like the end of the comment.
 - **A prompt lists the whole input (added 2026-12-25).** Below the main argument (the command, the path, the task) stands each other key with its name, also a key that the tool does not know and a value that is the default. A call without a known main argument lists all keys. The keys that the called tool knows come first, in a fixed order (`callKeys`), then all others by name, so made-up keys cannot push `system_prompt` away, also not with the name of a key of another tool. At first the prompt shows 4 keys with one line each, marks a cut and counts the rest; `v` shows everything. `old_string`, `new_string` and `content` are left out while the change below shows them. Keys and values come from the model: a key with other characters than letters, digits, `_`, `-` and `.` is in quotes, and the lines after the first of a value or of the main argument are indented. So no text can look like a key of its own.
+- **Keys must be written exactly.** A call is refused without a prompt when a key differs from a property of the tool only in case, or is given twice. The tools ignore case and a prompt does not, so a prompt could show one command and run another.
 - **A low window** gives up the blank lines first, then the rule and the change, then text, then the title. The start of the command and the options stay. The other keys of the input become a count beside the command or path, such as `+2 args`, and this count is never dropped. When even these do not fit, the prompt says that the window is too low, and takes no answer but Esc and Ctrl+C. The background menu does the same. When only the warning of the rule does not fit, the words "a risky rule" or "Always, risky" at the option take its place.
 - **Tabs** have a second line while a subagent is active, and `!` on each session with a prompt that is not on the screen. The lines "is running" and "more prompt(s) queued" are gone, because the tabs and the title show this. The context warning is no longer hidden behind them.
 
