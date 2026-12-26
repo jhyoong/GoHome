@@ -3,6 +3,45 @@
 - Date: 2026-12-26
 - Scope: all 36 records in `docs/ADR.md`, compared with the code at commit `3aeda23a` (branch `fix/adr-review`, PR #117). Line numbers are those of `docs/ADR.md` at that commit.
 - Done in PR #117: ADR-011, ADR-022, ADR-026 and ADR-036. This document covers the other 32.
+- Progress on these: see the next section. The text after it is the review as written at that commit.
+
+## Progress (2026-12-26)
+
+23 of the 36 records are done, all in PR #117. PR #118 (the swap queue) was merged into it. `docs/ADR.md` went from 19,030 to 16,110 words.
+
+| State | Records |
+|---|---|
+| Done before this review | 011, 022, 026, 036 |
+| Done, rewritten or corrected | 001, 003, 004, 005, 008, 009, 010, 012, 013, 014, 015, 016, 018, 020, 024 |
+| Done, merged into another record | 002 (into 003), 006 (into 005), 007 (into 020), 017 (into 024) |
+| Open, short | 019 (next), 021, 025, 027, 029, 030, 033, 034 |
+| Open, long | 023, 028, 031, 032, 035 |
+
+### Decisions
+
+| # | State |
+|---|---|
+| D1, D2 | Accepted and in use since ADR-001 and ADR-002 |
+| D3 | Done in PR #118. Tests on the old code showed that the TUI refuses `/new` and `/resume` in 13 busy states. `Swap` now returns an error during a run |
+| D4 | Open: ADR-029 and follow-up 125 |
+| D5 | Open: follow-up 102. `cutFile` is not added to it yet. ADR-024 no longer makes the claim and names the gap |
+| D6 | Open: follow-up 143 |
+
+### Found on the way
+
+- **Fixed, ADR-010:** a timeout that the server or a proxy reports (408, 504, 524, and the timeouts of LiteLLM) was retried, so the prompt was sent again. It now fails at once.
+- **Fixed, ADR-009:** Enter on an empty deny message sent the denial. The prompt now stays open.
+- **Corrected in `CONFIGURATION.md`:** what a compaction keeps, and how `idleTimeoutMs` works with a server that sends a sign of life, such as oMLX.
+- **New follow-up 165, important:** large tool results can push a request past the context window, and the size estimate is too low for them. It needs a closer look.
+- **Follow-up 103 corrected:** the classifier already refuses a reply that was cut off.
+- **Follow-up 106:** only the lookup of views is still open.
+
+### Still open from the lists below
+
+- ADR-019: the list of states, also in `docs/USAGE.md`.
+- ADR-025: the status still says "Accepted". ADR-030: the line on follow-up 76. ADR-031: the line on early keys.
+- Status lines that name a branch: ADR-019, and ADR-024 (its last change is PR #118).
+- The `---` lines between records.
 
 ## Summary
 
