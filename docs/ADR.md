@@ -108,26 +108,7 @@ Merged into ADR-005.
 
 ## ADR-007: The setup wizard merges into existing files
 
-- Date: 2026-12-03
-- Status: Implemented (branch `fix/todo-batch`)
-
-### Context
-
-The wizard runs at first start and from `/config`. On save it wrote a new `~/.gohome/settings.json` with only the new model, which wiped every other model and setting. The denylist step replaced `~/.gohome/denylist.json` with the built-in patterns, which dropped the user's own patterns. After ADR-005, a model saved by the wizard also needs `contextWindow`.
-
-### Decision
-
-- The wizard reads the existing `settings.json` as a JSON object. It sets only its own `modelConfig` entry, `defaultModel` and `cacheSudoPassword`, and keeps every other key, including keys it does not know.
-- The denylist step keeps the existing patterns and other keys, and adds the built-in patterns that are missing.
-- A file that is not a valid JSON object is not changed. The wizard shows an error and stays on the same step.
-- The wizard has a step that asks for the model's context window (a whole number greater than 0).
-- New files and folders are owner-only (0600 and 0700). Existing files keep their mode.
-
-### Consequences
-
-- Running the wizard from `/config` adds or replaces one model config and makes it the default. It is safe to run on a working setup.
-- Later (ADR-020): the wizard owns more keys (web search, `systemPrompt.append`, theme and more model fields), offers current values, and repairs a global file that fails to load.
-- Key order in the saved file can change, because the file is written back from a parsed object.
+Merged into ADR-020.
 
 ---
 
@@ -465,53 +446,31 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - Settings files with a string `systemPrompt` stop loading until they are changed to the object form.
 - The default wording is unchanged, but identity, tools and style are now separated by blank lines. Users with no `systemPrompt` get one prompt cache miss after upgrading.
 
-## ADR-020: The setup wizard repairs a broken settings file and offers current values
+## ADR-020: The setup wizard merges into the settings file, and repairs a broken one
 
 - Date: 2026-12-06
-- Status: Implemented (branch feat/config-wizard-repair). Superseded in part by ADR-028 (what happens after a `/config` save)
-- Goal: `docs/GOAL.md` goal 1 (core client)
+- Status: Implemented (PR #71, PR #82)
+- Steps and messages for the user: `docs/CONFIGURATION.md`, "Setup wizard"
 
 ### Context
 
-- Settings change shape between versions (for example, `systemPrompt` became an object in ADR-019). A file that failed to load made gohome exit, and the user had to fix the JSON by hand.
-- The wizard asked only for one model's basics and the sudo cache. It did not show existing values.
-- The first-run wizard never opened: startup applied the empty model config before the wizard, and the `contextWindow` check exited.
+- The wizard used to write a new settings file. This wiped every other model and setting, and the denylist step dropped the user's own patterns.
+- Settings change shape between versions. A file that failed to load made gohome exit, and the user had to fix the JSON by hand.
 
 ### Decision
 
-- **Incompatible** means anything that stops startup because of the settings: the `config.Load` error, `ResolveThinking`, `ValidateMaxTokensField`, a missing default model, or no model configured. There is no config version number. A file that loads is used as is, and unknown keys are ignored.
-- **Which file is broken** (`config.DiagnoseStartup`):
-  - The global file is tested on its own only when the merged check fails, so a setup that relies on the project file never starts a repair.
-  - The global file counts as broken when it fails to load on its own, or when its own `defaultModel` fails the checks, and only if the project file loads on its own and its model fields pass the checks.
-  - A `--model` typo exits with the error. A broken project file is never changed.
-  - **Project file at fault** (interactive only): when the merged check fails, the global file is not broken, and planning again with the global file alone works (or leads to a global repair), gohome starts without the project file for that run. The error is shown as a timeline notice, and `/config` still offers "Edit project config". Headless runs exit with the error. Before this, a project file left in an old shape (such as a plain-string `systemPrompt`) stopped gohome with no way in.
-- **Interactive repair:**
-  1. Copy the global file to `settings.json.bak-YYYYMMDD-HHMMSS` (0600).
-  2. Run the wizard in repair mode, with a banner that shows the error and the backup path.
-  3. On save, build the file from the wizard's values, then add each setting from the broken file one at a time (`config.CarryOver`), keeping it only if the file still loads. Settings the wizard owns are never added back. Dropped settings are listed in a notice.
-  4. Leaving without a save (Esc, Cancel or Ctrl+C) exits with the original error.
-- **Headless repair:** headless runs exit with a hint.
-- **Current values:**
-  - The wizard shows "Keep current: <value>" as the first item of each step that has a valid value in the global file, for the `defaultModel` entry (or the only entry).
-  - Literal keys are masked.
-  - Values for the other wire are not offered after a wire change.
-- **Wizard-owned keys:**
-  - the model fields it asks about, including the other wire's fields, which it removes
-  - `defaultModel` and `cacheSudoPassword`
-  - `webSearch.backend` and `webSearch.baseURL` (all of `webSearch` when off)
-  - `systemPrompt.append`
-  - `theme.selection` and `theme.inlineCodeHighlights`
-
-  Everything else is kept.
-- **Save check:** the wizard does not write a file that fails `config.LoadGlobalObject` with the project file plus `config.CheckModel`.
-- **After the startup wizard saves:** the system prompt and theme are rebuilt before the first run. After a `/config` save, settings reload (ADR-028).
-- **First run:** startup skips `applyModelConfig` while the wizard is pending.
+- **Merge, not replace.** The wizard sets the keys it asks about and keeps every other key, also keys it does not know. Two exceptions: it removes model fields that the chosen wire does not use, and all of `webSearch` when web search is off. The denylist step only adds missing built-in patterns.
+- **Broken means that it stops the start.** There is no version number in the file. A file that loads is used as it is, and unknown keys are ignored.
+- **The global file is repaired only when it is at fault.** The merged settings must fail, the global file must fail on its own, and the project file must be fine on its own. So a global file that is complete only with the project file never starts a repair. A wrong `--model` is not a broken file.
+- **A project file is never changed.** When it is at fault, an interactive start skips it for that run, so an old project file cannot lock the user out.
+- **A repair keeps what still works.** gohome makes a backup and writes the wizard's values. Then it adds the other old settings one at a time, and keeps each one only if the file still loads. Leaving without a save exits with the original error.
+- **The wizard never saves a file that would not load** together with the project file of the current folder.
+- **Headless runs exit with the error,** because nobody can answer the wizard.
 
 ### Consequences
 
-- Moving to a new settings shape takes one wizard run, and the values that still work are offered.
-- Key order in the saved file can change (as in ADR-007).
-- Only the model, system prompt and theme are applied after a repair save. Other carried-over settings (shell, web search tools, auto mode, compaction) apply after a restart, and a notice says so.
+- A new settings shape needs one wizard run and no migration code.
+- Key order in the saved file can change, because the file is written from a parsed object.
 
 ## ADR-021: web_fetch is whitelisted by host, and only the requested URL is checked
 
@@ -729,7 +688,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 
 - **Editor:** `/config` opens a full-screen editor for one file at a time. Tab switches between Global and Project.
 - **Field table:** `internal/config` has one table with a row per setting: JSON path, kind, default, live or restart, a check, and an optional "only used when" rule. A test fails when a `Settings` or `ModelConfig` JSON field has no row.
-- **Raw JSON object:** the editor works on the file as a JSON object (`config.ReadObject`). Unset means the key is absent. Unknown keys are kept. Key order can change (ADR-007).
+- **Raw JSON object:** the editor works on the file as a JSON object (`config.ReadObject`). Unset means the key is absent. Unknown keys are kept. Key order can change (ADR-020).
 - **Grey rule:** a grey row is not set in this file. It shows the inherited value and `(global)` or `(default)`. Enter on it starts from that value. Del removes the key from this file.
 - **Checks:** a value is checked as you type, and Enter is refused while it is invalid. Warnings never block: `apiKeyEnv` names an unset variable, and `contextWindow` is below 128k (ADR-025).
   - Added 2026-12-25: loading the settings runs the same check on each value that is set (`Settings.checkFields`), so there is one list of rules for the editor and for a file edited by hand. A `0` or `""` that means the default is not checked. `defaultModel` and `autoMode.model` have their own checks, because `--model` or the other file can supply the model. A wrong value is a load error, so ADR-020 repairs it.

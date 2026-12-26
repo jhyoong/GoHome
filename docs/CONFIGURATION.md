@@ -350,7 +350,7 @@ How it saves:
 - When a step has a valid value in your global settings file, the first list item is `Keep current: <value>`. A literal API key is shown as `****` plus its last 4 characters, or as `****` only when it has fewer than 12.
 - A literal API key shows as dots while you type or paste it, as in the settings editor. White space and invisible characters in it are dropped.
 - The base URL cannot contain white space.
-- The wizard writes only the global file. It sets its own keys and keeps every other key.
+- The wizard writes only the global file. It sets its own keys and keeps every other key, except model fields that the chosen wire does not use, and the whole `webSearch` block when you turn web search off.
 - It does not save a file that would fail to load together with your project file.
 
 **A settings file that fails to load:**
