@@ -25,64 +25,32 @@ One assistant message can have several `subagent` calls, and all their entries a
 
 ## ADR-002: Route steer messages by the focused view
 
-- Date: 2026-12-02
-- Status: Implemented (branch `fix/subagent-steering`)
-
-### Context
-
-Today a subagent cannot be steered:
-
-- Child views are read-only. Enter shows "switch to the main session to send".
-- The child agent gets no steer channel (`childSteerFrontend` with a nil channel in `internal/agent/spawn.go`).
-- A steer sent from the main view while a child runs waits in the main steer channel. When the parent loop resumes, it skips every remaining tool call in that message with `skipped: user steered`. With three subagent calls, a steer sent during child 1 cancels children 2 and 3.
-
-### Decision
-
-- A steer sent while a child (subagent) view is focused goes to that running child.
-- A steer sent from the main view goes to the main session.
-
-### Consequences
-
-- The child agent needs its own steer channel, and the TUI must send to the channel of the focused session.
-- Child views stop being fully read-only while the child runs. They stay read-only once the child is done.
-- The main-view behavior (a steer skips the remaining tool calls) is unchanged by this decision. Whether a main-view steer should skip remaining subagent calls is still open.
+Merged into ADR-003.
 
 ---
 
-## ADR-003: A main-view steer skips the remaining tool calls of the current message
+## ADR-003: A steer goes to the focused session and skips its remaining tool calls
 
 - Date: 2026-12-02
-- Status: Implemented (branch `fix/subagent-steering`)
-- Resolves the open question in ADR-002.
+- Status: Implemented (PR #70). Changed in PR #115 (unread messages after a deny and stop)
 
 ### Context
 
-When one assistant message has several tool calls (for example three `subagent` calls A, B, C), the main agent runs them one after another. It checks the main steer channel before each call after the first. A steer sent from the main view while A runs is read when A finishes. B and C are then not run, and the steer is added to the main history after the tool results.
-
-Two problems:
-
-- The skip result text was `skipped: user steered`. It does not say the call never ran or that the model may call it again, so a model may drop work the user still wants.
-- The TUI showed "Steer message sent", but the agent only reads the steer after the current tool call or reply ends. While a subagent runs, that can take a long time.
-
-Options considered:
-
-- Ask the model about the queued calls in the middle of the message. Not possible: the API needs a result for every tool call in a message before the model can take another turn.
-- A separate control to cancel queued subagents. Not needed: a main-view steer already stops queued calls before they start, and Esc cancels the whole run.
+A steer is a message sent while a run is at work. One reply can hold several tool calls, for example three `subagent` calls, and they run one after another. The API needs a result for every call before the model can take another turn, so the model cannot be asked about the waiting calls in between.
 
 ### Decision
 
-- Keep the current flow. A main-view steer only affects the main session. The running subagent is not interrupted. The steer is read after the current tool call ends, and every remaining tool call in that message (subagent or not) is not run.
-- The result for each skipped call is: `not run: the user sent a new message before this call started. Read it, then call this tool again if it is still needed.`
-- When the TUI accepts a steer (main view or running child view), the status reads `Message pending: the model reads it after the current step`. The message shows under "Pending:" below the chat, not in the chat. The agent sends `steer_delivered` when it adds the message to the history, and the TUI moves it into the chat at that point, so it never splits a reply that is still streaming. A message read after the final reply shows as a follow-up after that reply.
-- If the run is cancelled, or ends before the agent reads the message, the message goes back into the editor. On cancel, queued messages go back into the editor too.
-- Changed 2026-12-25: a deny and stop ends the run before it reads another message. The run used to read the message, show it as delivered and end without an answer. An unread message now goes back to the user, also in a subagent: into the editor in the TUI, and as `steer_returned` in control mode.
-- Changed 2026-12-25: when a run ends with an unread message in the TUI, the queued messages go back into the editor with it, in the order they were written. They used to be sent at once, before the older message. With no unread message, the queue is sent as before.
-- During a run, one Esc puts the pending and queued messages back into the editor without cancelling.
+- **Target.** A steer goes to the session in view: the main session or the running subagent. A steer to the main session does not interrupt a running subagent. The view of a finished subagent is read-only.
+- **When it is read.** Before each tool call of a reply except the first, and at the end of the reply. A steer corrects the run and does not stop it, so the reply and its first call are completed. To stop them, the user cancels.
+- **Remaining calls are not run.** Their result says that the call never ran and can be made again if it is still needed. With a shorter text ("skipped"), a model may drop work the user still wants.
+- **Shown as pending until it is read.** The TUI moves the message into the chat on `steer_delivered`, so it never splits a reply that is still streaming.
+- **One waiting steer for each session.** More messages to the main session are queued and sent when the run ends. A second one to a subagent is refused.
+- **An unread steer goes back to the user:** into the editor in the TUI, as `steer_returned` in control mode. This happens on a cancel, on an error, and on a deny and stop, which ends the run before it reads another message. In the TUI the queued messages come back with it, in the order they were written. Without an unread steer, the queue is sent after a run that was not cancelled.
+- Rejected: a separate control to cancel waiting subagents. A steer already stops them, and a cancel ends the whole run.
 
 ### Consequences
 
-- In the next turn, the model sees the finished results, the skipped calls and the steer. It decides whether to call the skipped tools again, change them, or drop them. No work is lost because the skipped calls never started.
-- The cost is one extra turn when the model calls the skipped tools again.
+- No work is lost, because skipped calls never started. The cost is one extra turn when the model makes them again.
 
 ---
 
