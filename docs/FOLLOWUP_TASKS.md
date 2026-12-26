@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area, most important first within each area. Code is named by function, type or constant, not by line number, because line numbers go stale. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 165).
+Open items, grouped by area, most important first within each area. Code is named by function, type or constant, not by line number, because line numbers go stale. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 166).
 
 The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. The items fixed on branch fix/followup-tasks (#96) were removed on 2026-12-12. Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
 
@@ -37,6 +37,14 @@ Item 49 (a manual test of the control character warning in the approval prompt) 
 160. **The approval prompt of `web_fetch` shows a non-ASCII host as it is in the URL.** Only the rule line shows the ASCII form (`xn--...`), so a host that looks like another one is seen only there (`summarySection`, `tui/approval.go`; `NormalizeHost`, `guard/webhost.go`). Possible fix: show the ASCII host behind the URL when the two differ. Found in the live test of branch fix/review-requests.
 
 ## Agent and subagents
+
+165. **IMPORTANT: large tool results can push a request past the context window. Needs a closer look before a fix.** Compaction always keeps at least the last 4 messages, and all results of one reply are one message (`appendResults`, `agent/run.go`).
+    - *Limits for one result:* `read` and `skill` 100 KiB, `shell` 64 KiB, `web_fetch` 50 KB by default (`fetchMaxBytes`), `subagent` 50 KB. There is no limit for all results of one reply together.
+    - *The estimate is too low:* `estimateTokens` (`agent/compact.go`) counts new text as bytes / 4. In saved sessions changed since 2026-12-07, groups of results over 20 KB had 2.5 bytes per token on average, and 1.56 at the lowest. Text of random numbers had about 1. So gohome can think that a request fits when it does not.
+    - *How often:* of 2,829 replies with tool calls in those sessions, 34 added more than 16k tokens and 1 more than 32k (32,161, from two results).
+    - *Who is affected:* with a 128k window and the default 80%, compaction starts at about 102k and leaves 26k, so one or two large results can fill that. With 200k it leaves 40k.
+    - *Options:* a lower number of bytes per token for tool results (about 2.5), learning the number from the counts of the server, a limit on the total per reply, limits that follow the context window, or cutting old results in the kept messages. Also decide what happens when the server refuses a request as too long: today the run fails (ADR-013).
+    - *To check first:* what local servers do with a prompt that is too long (oMLX answers 400 at once; others may cut it silently), and how the model copes with smaller reads.
 
 73. **local-openai still sometimes loads a skill again after `/<skill-name>`.** Follow-up 72 added a line to the skill list intro ("If a skill's text is already in the conversation, follow it without loading it again"). In the live test of branch fix/followup-agent-items (`docs/reviews/2026-12-19-fix-followup-agent-items-live-test.md`), `--prompt "/secret-word ..."` made an extra `skill` call in 1 of 4 runs on `local-openai` (4 of 4 on `main`) and 0 of 4 on `local-direct-anthropic` (2 of 4 on `main`). It costs one extra round trip on a slow local model (GOAL.md goal 4). Options: a short note in the `[Skill loaded by user: ...]` block itself saying the skill is already loaded, or have the `skill` tool answer "already loaded" when the skill's text is in the history. Check how often it happens over more runs first.
 
