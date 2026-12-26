@@ -74,7 +74,7 @@ func (m *Model) submitText(text string) tea.Cmd {
 	switch {
 	case sv.Depth > 0 && sv.ChildRunning && m.childSteerCh != nil:
 		m.steerChild(sv, text)
-	case sv.Depth > 0 || sv.ID != m.mainID:
+	case sv.Depth > 0:
 		m.statusMsg = "switch to the main session to send"
 	case m.parkPending:
 		m.statusMsg = parkNeedsModelMsg

@@ -108,7 +108,7 @@ func resumeSession(state *agent.SessionState, home, cwd string, l session.Listin
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := state.Swap("resume "+l.ID, agent.SwapTarget{Session: loaded, Path: l.Path, Lock: lock}); err != nil {
+	if err := state.Swap(agent.SwapTarget{Session: loaded, Path: l.Path, Lock: lock}); err != nil {
 		return nil, nil, err
 	}
 	return loaded, loadChildren(home, cwd, loaded.ID), nil
@@ -123,7 +123,7 @@ func newSession(state *agent.SessionState, home, cwd string, created *createdFil
 		return "", err
 	}
 	created.add(path)
-	if err := state.Swap("new "+id, agent.SwapTarget{Session: newSess, Path: path, New: true, Lock: lock}); err != nil {
+	if err := state.Swap(agent.SwapTarget{Session: newSess, Path: path, New: true, Lock: lock}); err != nil {
 		return "", err
 	}
 	return id, nil
