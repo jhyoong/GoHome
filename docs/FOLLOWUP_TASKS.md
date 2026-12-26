@@ -145,7 +145,6 @@ Added with ADR-031 on branch feat/background-runs (#106, 2026-12-23).
     - A message typed into the view of a running subagent that the subagent never reads is lost when the session is in the background. `nextBackgroundInput` returns only the main steer (`tui/background.go`), and the child steer channel is not read. In the TUI the message goes back to the editor.
     - A message sent at the same moment as the detach can be lost. There is a very short window between the Model returning the send command (`sendInputCmd`, `tui/model_agent.go`) and Bubble Tea starting it. `Handover` covers a lost terminal, but the menu path (`pickBackground`, `tui/background_menu.go`) takes only the queued messages.
 
-
 ## Control mode
 
 ADR-032, `docs/CONTROL.md`. Items 89 to 92 were found in the reviews of branch feat/headless-control and left as they are. 89 and 91 were seen again in the live test of 2026-12-24, and 93 was found there. 93 (what a broad pattern is) was closed in `docs/CONTROL.md` on that branch and removed on 2026-12-24.
