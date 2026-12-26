@@ -148,6 +148,8 @@ func (a *Agent) newChildAgent(child *session.Session, cw *session.Writer, client
 		CompactCfg: a.CompactCfg,
 		Home:       a.Home,
 		Skills:     a.Skills,
+
+		AllowCdOutsideProject: a.AllowCdOutsideProject,
 	}
 }
 

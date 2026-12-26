@@ -150,7 +150,7 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | `systemPrompt` | — | Object that changes sections of the built-in system prompt (see below) |
 | `shellTimeoutMs` | `120000` | Default shell command timeout in milliseconds |
 | `maxShellTimeoutMs` | `600000` | Maximum shell command timeout in milliseconds |
-| `shellAllowCdOutsideProject` | `false` | The folder a shell call ends in carries over to the next call. By default this only happens inside the project folder; a call that ends outside resets the next call to the project folder. Set to `true` to let it carry over anywhere |
+| `shellAllowCdOutsideProject` | `false` | The folder a shell call ends in carries over to the next call. By default this only happens inside the project folder; a call that ends outside resets the next call to the project folder. A resumed session whose last folder is outside also starts in the project folder, with a notice. Set to `true` to let it carry over anywhere |
 | `contextWarnPct` | `0.80` | Context window usage ratio at which a warning is shown (must be < `contextCritPct`) |
 | `contextCritPct` | `0.95` | Context window usage ratio at which a critical warning is shown (must be > `contextWarnPct` and <= 1.0) |
 | `renderThrottleMs` | `16` | Minimum interval in milliseconds between TUI redraws during token streaming. `0` uses the default (16 ms); a negative value redraws on every token. Higher values reduce CPU use and terminal flicker |

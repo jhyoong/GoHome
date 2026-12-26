@@ -467,3 +467,27 @@ func TestMainEscapesStartErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestRunHeadless_ResumedDirOutsideProject(t *testing.T) {
+	for _, allow := range []bool{false, true} {
+		dir, outside := t.TempDir(), t.TempDir()
+		a := headlessApp(t, dir, &llmtest.Client{Events: []common.StreamEvent{
+			{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
+		}})
+		a.settings.ShellAllowCdOutsideProject = allow
+		a.sess.SetDir(outside)
+		want, notice := outside, ""
+		if !allow {
+			want = dir
+			notice = "gohome: Working directory reset to " + dir + ": " + outside + " is outside the project\n"
+		}
+		var stdout, stderr bytes.Buffer
+		runHeadless(headlessRun{prompt: "hi", app: a, stdout: &stdout, stderr: &stderr})
+		if got := a.sess.Dir(); got != want {
+			t.Errorf("allow=%v: Dir = %q, want %q", allow, got, want)
+		}
+		if stderr.String() != notice {
+			t.Errorf("allow=%v: stderr = %q, want %q", allow, stderr.String(), notice)
+		}
+	}
+}

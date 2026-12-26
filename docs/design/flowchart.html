@@ -515,6 +515,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   classDef ext stroke-dasharray:4 3,color:#999
   r_attach[&quot;Message text has image paths, or the input has prepared images: each is processed #40;a prepared one is only saved#41; and attached; a failure shows a notice and the message still sends&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.AddUserMessage&lt;/small&gt;&quot;]
   r_start[&quot;Run starts: session marked busy&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
+  r_dir_reset[&quot;Restored shell folder is outside the project and shellAllowCdOutsideProject is off: back to the project folder, with a notice&lt;br/&gt;&lt;small&gt;internal/tools.ResetOutsideDir&lt;/small&gt;&quot;]
   r_resume[&quot;Resume a parked session: take up the last reply at its parked call, with the results saved before it. Nothing is sent to the model first; a cancel is recorded, never cut from the history&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.ResumeParked&lt;/small&gt;&quot;]
   r_sending[&quot;Emit sending, call Turn #40;spinner: Sending · #lt;elapsed#gt;; each step's time counts from its start#41;&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.request&lt;/small&gt;&quot;]
   click r_sending &quot;#screen-r_sending&quot;
@@ -623,6 +624,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ui_cancel__from --&gt; r_cancelled
   r_attach --&gt; r_start
   r_start --&gt; r_estimate
+  r_start --&gt;|folder outside| r_dir_reset
   st_loop__from --&gt;|resume a parked call| r_resume
   d_each__to[&quot;-#gt; Tool dispatch: For each tool call, in order&quot;]
   click d_each__to &quot;#area-tool_dispatch&quot;

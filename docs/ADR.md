@@ -334,7 +334,7 @@ The wizard runs at first start and from `/config`. On save it wrote a new `~/.go
 - gohome always knows the folder a call runs in, so the guard, the user and the classifier can see it.
 - A model that writes `cd X && cmd` gets what it expects, and later calls need no `cd`.
 - A command that replaces the shell (`exec`) or sets its own `EXIT` trap leaves the folder unchanged. A timeout or kill also leaves it unchanged.
-- Subagents and resumed sessions start in the project folder.
+- A new subagent starts in the project folder. A resumed session or subagent starts in the folder its last tool call ended in, so that the folder matches the history and a parked call runs where it was asked. If that folder is outside the project and `shellAllowCdOutsideProject` is off, the run starts in the project folder and a notice says so.
 - `cd X && cmd` still does not match whitelist rules. That is left for later.
 
 ## ADR-012: The system prompt names the working directory, with a note not to cd to it

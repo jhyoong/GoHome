@@ -385,6 +385,8 @@ func (a *app) newAgent(fe agent.Frontend, g *guard.Guard, state *agent.SessionSt
 		CompactCfg: compactConfig(a.settings),
 		Home:       a.home,
 		Skills:     a.skills,
+
+		AllowCdOutsideProject: a.settings.ShellAllowCdOutsideProject,
 	}
 	ag.Tools.Register(tools.NewSubagentTool(ag))
 	if asker != nil {

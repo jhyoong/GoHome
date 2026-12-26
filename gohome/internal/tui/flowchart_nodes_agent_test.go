@@ -28,6 +28,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{ID: "r_attach", Area: "agent_loop", Label: "Message text has image paths, or the input has prepared images: each is processed (a prepared one is only saved) and attached; a failure shows a notice and the message still sends", Anchor: "internal/agent.(*Agent).AddUserMessage",
 			Covers: []string{"agent-event:user_images"}},
 		{ID: "r_start", Area: "agent_loop", Label: "Run starts: session marked busy", Anchor: "internal/agent.(*Agent).run"},
+		{ID: "r_dir_reset", Area: "agent_loop", Label: "Restored shell folder is outside the project and shellAllowCdOutsideProject is off: back to the project folder, with a notice", Anchor: "internal/tools.ResetOutsideDir"},
 		{ID: "r_resume", Area: "agent_loop", Label: "Resume a parked session: take up the last reply at its parked call, with the results saved before it. Nothing is sent to the model first; a cancel is recorded, never cut from the history", Anchor: "internal/agent.(*Agent).ResumeParked"},
 		{ID: "r_sending", Area: "agent_loop", Label: "Emit sending, call Turn (spinner: Sending · <elapsed>; each step's time counts from its start)", Anchor: "internal/agent.(*Agent).request", Covers: []string{"agent-event:sending"},
 			Screen: &fcScreen{Marker: "Sending · 0.0s", Build: fcEvents(agent.Event{Kind: agent.EventSending})}},
@@ -151,6 +152,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 	edges := []fcEdge{
 		{"r_attach", "r_start", ""},
 		{"r_start", "r_estimate", ""},
+		{"r_start", "r_dir_reset", "folder outside"},
 		{"st_loop", "r_resume", "resume a parked call"},
 		{"r_resume", "d_each", "from the parked call"},
 		{"r_estimate", "r_compact_q", ""},
