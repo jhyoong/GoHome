@@ -789,36 +789,30 @@ Yolo and auto both let calls run without a prompt, but for different reasons. No
 ## ADR-035: One panel for all prompts, and tabs that show who waits
 
 - Date: 2026-12-24
-- Status: Implemented (PR #110)
-- Amends ADR-009 (the wording of the options; what they do does not change) and ADR-018 (Left and Right at a prompt).
-- Plan: `docs/superpowers/plans/2026-12-24-prompt-panel-and-tabs.md`
+- Status: Implemented (PR #110). Changed in PR #114 (all arguments, line marks, indentation, invisible characters) and PR #115 (`tools.ReadForEdit`)
+- For the user: `docs/APPROVALS.md`, "The approval prompt". Plan: `docs/superpowers/plans/2026-12-24-prompt-panel-and-tabs.md`
 
 ### Context
 
-- Approvals and questions had the same yellow box, and sudo and the viewer had others. The command had the same weight as the rest of the text.
-- "Deny and steer" and "Deny and continue" did not say what happens next.
-- A prompt of a subagent showed its session ID. An edit prompt showed only the path, so the user had to open the subagent's view to see the change.
-- The strip did not show which subagent waited for the user.
+Approvals, questions, sudo and the viewer each had their own box. The names of the deny options did not say what happens next. An edit prompt showed only the path, and a prompt of a subagent only its session ID, so the user had to look elsewhere before answering. Nothing showed which subagent was waiting.
 
 ### Decision
 
-- **One panel** (`internal/tui/panel.go`) draws every prompt: a title line in the colour of its kind, sections, and a key line. Meaning never depends on the colour alone.
-- **The options** say what they do, with Allow and Deny side by side. Keys 1 to 5 are the same. Under 70 columns they are one list.
-- **A rule for Allow always is never cut.** When it does not fit beside its option, the options become one list, and a very long rule gets its own part that scrolls. The user must see what is saved.
-- **Edit and write prompts show the change.** An edit with `replace_all` says "every match", because the diff shows only the first place. When the old text is not in the file, or the edit will fail because the text is there more than once or the file cannot be read, the prompt says so.
-- **A prompt hides nothing without saying so.** Control characters show as text, such as `\x1b`, with a warning. Removing them could hide the lines after them. The same holds for characters that cannot be seen, such as a zero-width space (`\u200b`) or a tag character (added 2026-12-25). Joiners and variation selectors stay only where they are normal: in an emoji, after a Han or Mongolian character, between two letters of a script that needs them (a vowel mark may stand before the joiner), and after an Indic virama. A joiner in an unusual place shows as a code, also when it is harmless, and so do the tag characters of a few flag emoji. In the prompt only, each space that is not the ASCII space, and each character that many fonts draw as a blank (U+2800, U+FFFC and four more), shows as a code too, because a shell does not split words at them: with U+00A0 before `#`, the text after it is not a comment. An ideographic space (U+3000) between two Han or Kana characters stays.
-- **Cuts and indentation are marked.** Long lines are marked as cut, and `v` shows them wrapped. The indentation of a command stays (added 2026-12-25), because in Python or YAML it decides what runs. When it takes more than half of the width, a mark such as `[204 spaces]` stands in its place, or `[204]` in a narrow window. So the text after it is always on the screen, and two depths never look the same. The user's own messages, thinking blocks and some text of the model in the chat, such as an HTML block, use the same mark for deep indentation. The preview finds the file and the match the same way as the tool (`tools.MatchEdit`, the shell folder of the session).
-- **A real line break of a command never looks like a wrapped row (added 2026-12-25).** The column before the text holds `$ ` on the first line, `> ` on each other real line, as a shell shows it, and only spaces on a wrapped row. The text of the command always starts after this column, so it cannot fake a mark. Without this, a command after a long comment looked like the end of the comment.
-- **A prompt lists the whole input (added 2026-12-25).** Below the main argument (the command, the path, the task) stands each other key with its name, also a key that the tool does not know and a value that is the default. A call without a known main argument lists all keys. The keys that the called tool knows come first, in a fixed order (`callKeys`), then all others by name, so made-up keys cannot push `system_prompt` away, also not with the name of a key of another tool. At first the prompt shows 4 keys with one line each, marks a cut and counts the rest; `v` shows everything. `old_string`, `new_string` and `content` are left out while the change below shows them. Keys and values come from the model: a key with other characters than letters, digits, `_`, `-` and `.` is in quotes, and the lines after the first of a value or of the main argument are indented. So no text can look like a key of its own.
-- **Keys must be written exactly.** A call is refused without a prompt when a key differs from a property of the tool only in case, or is given twice. The tools ignore case and a prompt does not, so a prompt could show one command and run another.
-- **A low window** gives up the blank lines first, then the rule and the change, then text, then the title. The start of the command and the options stay. The other keys of the input become a count beside the command or path, such as `+2 args`, and this count is never dropped. When even these do not fit, the prompt says that the window is too low, and takes no answer but Esc and Ctrl+C. The background menu does the same. When only the warning of the rule does not fit, the words "a risky rule" or "Always, risky" at the option take its place.
-- **Tabs** have a second line while a subagent is active, and `!` on each session with a prompt that is not on the screen. The lines "is running" and "more prompt(s) queued" are gone, because the tabs and the title show this. The context warning is no longer hidden behind them.
+- **One panel** (`internal/tui/panel.go`) draws every prompt. Meaning never depends on colour alone.
+- **A prompt hides nothing without saying so.** The user approves what is on the screen, so each cut is marked, `v` shows everything, and a rule for Allow always is never cut. In a window that is too low for the command and the options, the prompt takes no answer but Esc and Ctrl+C.
+- **The whole input is listed,** also keys that the tool does not know and values that are the default. Keys that the tool knows come first, so made-up keys cannot push `system_prompt` out of view.
+- **Text from the model cannot look like part of the prompt.** Unusual key names are in quotes, and the later lines of a value are indented.
+- **A real line break never looks like a wrapped row.** The first line of a command starts with `$ `, and each other real line with `> `, in a column that the command cannot write to. Without this, a command after a long comment looked like the end of the comment.
+- **Indentation stays,** because in Python or YAML it decides what runs. A very deep one becomes a mark such as `[204 spaces]`, so the text after it stays on the screen.
+- **Control and invisible characters show as codes, with a warning.** Removing them could hide the text after them. Joiners stay only where a script or an emoji needs them. In a prompt, every space that is not the ASCII space shows as a code too, because a shell does not split words at it: with a no-break space before `#`, the text after it is not a comment. A wide space between Chinese or Japanese characters stays.
+- **Keys must be written exactly.** A call is refused without a prompt when a key differs from a key of the tool only in case, or is given twice. The tools ignore case and a prompt does not, so a prompt could show one command and run another.
+- **Edit and write prompts show the change.** The preview finds the file and the match with the same code as the tool (`tools.MatchEdit`, `tools.ReadForEdit`), and says when the edit will fail. Only regular files of at most 10 MB are read, because a named pipe blocked the TUI for ever.
+- **Tabs mark a session that waits for the user with `!`,** and show what each active subagent does.
 
 ### Consequences
 
-- An edit prompt reads the file when it opens, as the chat already did. Changed 2026-12-25: the prompt, the chat and the `edit` tool read it with `tools.ReadForEdit`, which takes only a regular file of at most 10 MB. A named pipe or a device blocked the TUI for ever before. The diff can be out of date if the file changes while the prompt is open; `edit` still refuses a file changed since it was read.
+- The diff can be out of date if the file changes while the prompt is open. `edit` still refuses a file that changed since it was read.
 - The tabs take one more line of the chat while a subagent is active.
-- Text that scripts or tests look for on the screen has changed.
 
 ## ADR-036: How whitelist patterns are judged
 
