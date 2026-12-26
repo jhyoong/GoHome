@@ -316,7 +316,7 @@ Compaction was checked only after a turn, from the usage of that turn. Tool resu
 ## ADR-016: The tool is named `shell`, and uses PowerShell on Windows
 
 - Date: 2026-07-11 (recorded 2026-12-06)
-- Status: Implemented
+- Status: Implemented (PR #34)
 
 ### Context
 
@@ -326,11 +326,11 @@ Compaction was checked only after a turn, from the usage of that turn. Tool resu
 ### Decision
 
 - The tool is named `shell`. Unix runs `/bin/sh -c`. Windows runs `powershell.exe -NoProfile -NonInteractive -Command`.
-- This was a clean break with no compatibility for the old name (whitelist key, settings keys `shellTimeoutMs` and `maxShellTimeoutMs`).
+- The old name has no compatibility: not in the whitelist, and not in the settings.
 
 ### Consequences
 
-- Antivirus tools may flag a binary that starts `powershell.exe`. The Windows Defender notes list switching to `cmd.exe` as a possible step (follow-up 43). That would bring back the problem above, so weigh it against this ADR first.
+- Antivirus tools may flag a binary that starts `powershell.exe` (follow-up 43). Going back to `cmd.exe` would bring back the problem above.
 
 ## ADR-017: Session swaps wait for the run to end, and the swap function gets the old session as arguments
 
