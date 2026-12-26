@@ -472,7 +472,7 @@ Terminals paste only text, so after a screenshot the paste key did nothing in go
 ## ADR-024: A session swap is values, not a function, and its file I/O runs outside the state lock
 
 - Date: 2026-12-11
-- Status: Implemented (PR #96). Includes ADR-017. Changed in PR #101 (idle before `RunDone`), PR #106 (the session lock), PR #118 (no queue for swaps) and PR #TBD (no limit on the queue of the session writer)
+- Status: Implemented (PR #96). Includes ADR-017. Changed in PR #101 (idle before `RunDone`), PR #106 (the session lock), PR #118 (no queue for swaps) and PR #121 (no limit on the queue of the session writer)
 
 ### Context
 
@@ -609,7 +609,7 @@ A settings change needed a restart. Editing meant the raw file, or the wizard, w
 ## ADR-029: A cancel before any tool runs removes the request
 
 - Date: 2026-12-22
-- Status: Implemented (PR #104). Changed in PR #108 (control mode), PR #114 (a model switch during the run), PR #115 (a cancel belongs to one input) and PR #TBD (an error when the file is not cut)
+- Status: Implemented (PR #104). Changed in PR #108 (control mode), PR #114 (a model switch during the run), PR #115 (a cancel belongs to one input) and PR #121 (an error when the file is not cut)
 - Exception to ADR-027
 
 ### Context
