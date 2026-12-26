@@ -15,6 +15,16 @@ const MaxRetryAfter = 60 * time.Second
 
 const MaxErrorBody = 64 << 10
 
+var errorBodyWait = 10 * time.Second
+
+func readErrorBody(body io.ReadCloser) []byte {
+	timer := time.AfterFunc(errorBodyWait, func() { _ = body.Close() })
+	defer timer.Stop()
+	b, _ := io.ReadAll(io.LimitReader(body, MaxErrorBody))
+	_ = body.Close()
+	return b
+}
+
 var (
 	jitterFn = defaultJitter
 	sleepFn  = sleepCtx
@@ -134,8 +144,7 @@ func doWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRet
 			}
 			lastErr = Transient(fmt.Errorf("attempt %d: %w", retries+1, err))
 		case RetryableStatus(resp.StatusCode):
-			body, _ := io.ReadAll(io.LimitReader(resp.Body, MaxErrorBody))
-			_ = resp.Body.Close()
+			body := readErrorBody(resp.Body)
 			lastErr = Transient(fmt.Errorf("http %d: %s", resp.StatusCode, body))
 			retryAfter = parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())
 		default:

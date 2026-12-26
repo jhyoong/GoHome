@@ -10,6 +10,8 @@ The comment cleanup review (`docs/reviews/2026-12-25-comment-cleanup-review.md`)
 
 Items 66 and 69 to 72 (all of the "Agent and subagents" section at the time) were done on branch fix/followup-agent-items (#101) and removed on 2026-12-19. Plan: `docs/reviews/2026-12-19-followup-agent-items-plan.md`.
 
+Item 119 was done on branch fix/local-llm-waits and removed on 2026-12-26.
+
 Items 50, 53, 56, 63 to 65, 75, 76 and 80 to 87, and parts of 74, 77 and 79, were closed on branch fix/followup-easy-items (#109) and removed on 2026-12-24. 53 and 65 were closed as decisions, not changes. The decisions are in ADR-033 and ADR-034.
 
 Item 49 (a manual test of the control character warning in the approval prompt) was closed on 2026-12-25. It was tested live with a scripted server: ESC, U+202E, U+200B and U+00A0 show as codes, with the warning.
@@ -109,7 +111,6 @@ From the comment cleanup review (`cmd/gohome`, `internal/control`, `internal/hea
 
 From the comment cleanup review (`session`, `llm`, `config`, `clipboard`, `image`).
 
-119. **An error response that stalls hangs the request.** The watchdog starts after the status check, so a 500 with headers and no body waits for the caller's own deadline, and a headless run has none. Fix: start the watchdog before any body is read. Review: [D7](reviews/2026-12-25-comment-cleanup-review.md).
 120. **A failed write to a subagent file is never reported.** `Writer.Close` returns only the error of closing the file; the subagent code and the session swap ignore `Err()`. A child file with missing lines then resumes with a gap. Fix: `Close` returns the first write error too. Review: [D9](reviews/2026-12-25-comment-cleanup-review.md).
 121. **Startup accepts a model config that cannot work.** `"wire": "opnai"` with an empty `baseURL` and `modelName` passes `DiagnoseStartup`, so the repair wizard (ADR-020) is not offered. Fix: check the three fields in `ResolveModel`. Review: [D10](reviews/2026-12-25-comment-cleanup-review.md).
 122. **An empty settings file is fine for the editor but broken for startup.** `Load` fails with "unexpected end of JSON input" while `ReadObject` returns an empty object. Fix: one reader for both. Review: [D11](reviews/2026-12-25-comment-cleanup-review.md).

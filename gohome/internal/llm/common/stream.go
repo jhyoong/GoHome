@@ -156,8 +156,7 @@ func (s *streamer) open() (*attempt, error) {
 	}
 
 	if resp.StatusCode >= 400 {
-		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, MaxErrorBody))
-		_ = resp.Body.Close()
+		errBody := readErrorBody(resp.Body)
 		cancel(nil)
 		return nil, &StatusError{Prefix: s.cfg.Prefix, Code: resp.StatusCode, Body: string(errBody)}
 	}

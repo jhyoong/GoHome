@@ -208,6 +208,8 @@ Each model config has two timeouts. There is no limit on the total time of a req
 - `headerTimeoutMs`: the wait for response headers after the request is sent. When it runs out, the turn fails with `response header timeout: the endpoint sent no response headers within 5m0s (it may be slow or still busy); raise headerTimeoutMs in the model config`.
 - `idleTimeoutMs`: the longest gap between bytes of the streamed response. When it runs out, the turn fails with `stream idle timeout: no data received for 5m0s; raise idleTimeoutMs in the model config`.
 
+When the server answers with an error status, gohome reads the error text for at most 10 seconds. The status then decides whether the request is retried.
+
 Neither timeout is retried: the server may still be working on the prompt, and a retry would send the whole prompt again. Some servers send the headers only after the whole prompt is processed; others send them at once and then send nothing until the first token. For a slow local server, raise the timeout that matches how it behaves, or both:
 
 ```json
