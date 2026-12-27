@@ -20,6 +20,11 @@ func (m *Model) promptsDeaf() bool { return m.now().Before(m.promptsDeafUntil) }
 
 const promptDeafMsg = "Key ignored: the prompt had just opened. Press it again."
 
+const (
+	cachedSudoNote   = "Using cached sudo password"
+	rejectedSudoNote = "Cached sudo password was rejected and cleared"
+)
+
 func (m *Model) handleApprovalReq(msg ApprovalReqMsg) {
 	if m.replyFromCache(msg.req, msg.reply) {
 		return
@@ -156,7 +161,7 @@ func (m *Model) allowApproval(outcome guard.ApprovalOutcome) tea.Cmd {
 		return m.resolveApproval(m.buildApprovalDecision(outcome))
 	}
 	if password := m.CachedSudoPassword(); password != "" {
-		m.addNotice(ap.req.SessionID, "Using cached sudo password")
+		m.noteCachedSudo(ap.req)
 		dec := m.buildApprovalDecision(outcome)
 		dec.SudoPassword = password
 		return m.resolveApproval(dec)
@@ -177,6 +182,22 @@ func (m *Model) addNotice(sessionID, text string) {
 	}
 	sv.addNotice(text)
 	if sessionID == m.focused {
+		m.rebuildViewport()
+	}
+}
+
+func (m *Model) noteCachedSudo(req guard.ApprovalRequest) {
+	sv := m.sessions[req.SessionID]
+	if sv == nil {
+		return
+	}
+	e := pendingToolEntry(sv.Timeline, req.ToolUseID)
+	if e == nil {
+		m.addNotice(req.SessionID, cachedSudoNote)
+		return
+	}
+	e.Note = cachedSudoNote
+	if req.SessionID == m.focused {
 		m.rebuildViewport()
 	}
 }
@@ -255,7 +276,7 @@ func (m *Model) replyFromCache(req guard.ApprovalRequest, reply chan guard.Appro
 	if !req.PasswordOnly || password == "" {
 		return false
 	}
-	m.addNotice(req.SessionID, "Using cached sudo password")
+	m.noteCachedSudo(req)
 	reply <- guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: password}
 	return true
 }
