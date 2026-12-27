@@ -203,27 +203,10 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 		return failed(err)
 	}
 
-	var sb strings.Builder
-	turnDone := false
-	stopReason := ""
-	for ev := range events {
-		switch ev.Kind {
-		case common.EventTextDelta:
-			sb.WriteString(ev.TextDelta)
-		case common.EventTurnDone:
-			turnDone = true
-			stopReason = ev.StopReason
-		case common.EventError:
-			return failed(ev.Err)
-		}
+	summary, stopReason, err := common.CollectText(ctx, events)
+	if err != nil {
+		return failed(err)
 	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if !turnDone {
-		return common.ErrStreamEndedEarly
-	}
-	summary := sb.String()
 
 	reject := ""
 	why, cutOff := common.CutOff(stopReason)

@@ -213,7 +213,7 @@ func TestBuildUserMessageEscapesFrame(t *testing.T) {
 }
 
 func safeClient() *llmtest.Client {
-	return &llmtest.Client{Events: []common.StreamEvent{{Kind: common.EventTextDelta, TextDelta: `{"verdict":"safe","reason":"x"}`}}}
+	return &llmtest.Client{Events: []common.StreamEvent{{Kind: common.EventTextDelta, TextDelta: `{"verdict":"safe","reason":"x"}`}, {Kind: common.EventTurnDone}}}
 }
 
 func TestClassifyReplacesRetryLimit(t *testing.T) {

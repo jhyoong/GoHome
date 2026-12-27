@@ -98,19 +98,11 @@ func (c *Classifier) classify(ctx context.Context, client common.Client, model, 
 	if err != nil {
 		return guard.Verdict{}, err
 	}
-	var sb strings.Builder
-	for ev := range events {
-		switch ev.Kind {
-		case common.EventTextDelta:
-			sb.WriteString(ev.TextDelta)
-		case common.EventError:
-			return guard.Verdict{}, ev.Err
-		}
-	}
-	if err := ctx.Err(); err != nil {
+	text, _, err := common.CollectText(ctx, events)
+	if err != nil {
 		return guard.Verdict{}, err
 	}
-	return parseVerdict(sb.String())
+	return parseVerdict(text)
 }
 
 var uncutFields = map[string]bool{"path": true, "command": true, "url": true, "query": true}
