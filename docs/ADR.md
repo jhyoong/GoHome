@@ -695,7 +695,7 @@ gohome often runs over SSH without tmux. A lost connection sent SIGHUP, which ki
 - **A failed write is cut out of the session file,** so that half a line does not clear the park of a call that never ran. If the cut fails too, the park is cleared. That is the safe direction.
 - **Opening the session carries on from the call.** The call goes through the guard again, and nothing is sent to the model a second time (ADR-010). The prompt takes no answer for one second, so that a key meant for the viewer cannot approve it. Ctrl+C leaves the call parked and quits.
 - **A cancel wins over a park** that happens at the same time.
-- **Messages that were queued before the detach** are sent when the run ends, and dropped when it parks.
+- **Messages that were queued before the detach** are sent when the run ends, and dropped when it parks. A message for a subagent that has not read it yet is printed at the detach, because it is lost when the subagent ends first.
 
 **Watching**
 

@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -209,27 +210,29 @@ func TestDownResumesAutoScrollWithTrailingEmptyEntry(t *testing.T) {
 }
 
 func TestDoublePressUsesTheModelClock(t *testing.T) {
-	clock := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
-	for _, c := range []struct {
-		pause time.Duration
-		done  bool
-	}{{400 * time.Millisecond, true}, {600 * time.Millisecond, false}} {
-		m := sizedModel(80, 24)
-		m.now = func() time.Time { return clock }
-		m.StartRunForTest()
-		pressKey(m, escKey)
-		clock = clock.Add(c.pause)
-		pressKey(m, escKey)
-		if got := m.run == runStopping; got != c.done {
-			t.Errorf("Esc after %s: cancelled = %v, want %v", c.pause, got, c.done)
+	synctest.Test(t, func(t *testing.T) {
+		clock := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
+		for _, c := range []struct {
+			pause time.Duration
+			done  bool
+		}{{400 * time.Millisecond, true}, {600 * time.Millisecond, false}} {
+			m := sizedModel(80, 24)
+			m.now = func() time.Time { return clock }
+			m.StartRunForTest()
+			pressKey(m, escKey)
+			clock = clock.Add(c.pause)
+			pressKey(m, escKey)
+			if got := m.run == runStopping; got != c.done {
+				t.Errorf("Esc after %s: cancelled = %v, want %v", c.pause, got, c.done)
+			}
+	
+			m = sizedModel(80, 24)
+			m.now = func() time.Time { return clock }
+			m.Update(ctrlCKey)
+			clock = clock.Add(c.pause)
+			if _, cmd := m.Update(ctrlCKey); isQuit(cmd) != c.done {
+				t.Errorf("Ctrl+C after %s: quit = %v, want %v", c.pause, isQuit(cmd), c.done)
+			}
 		}
-
-		m = sizedModel(80, 24)
-		m.now = func() time.Time { return clock }
-		m.Update(ctrlCKey)
-		clock = clock.Add(c.pause)
-		if _, cmd := m.Update(ctrlCKey); isQuit(cmd) != c.done {
-			t.Errorf("Ctrl+C after %s: quit = %v, want %v", c.pause, isQuit(cmd), c.done)
-		}
-	}
+	})
 }
