@@ -24,7 +24,7 @@ Section 7 covers clipboard paste (ADR-023, #93). Section 8 covers skills (ADR-02
 
 The automated tests and the tmux live tests already passed on each branch. This file lists the checks that need a real terminal: Windows Terminal, iTerm2 and VS Code. It also includes a short check of the merged `main`, because #87 and #88 were tested only on their own branches.
 
-Numbers refer to items in `docs/FOLLOWUP_TASKS.md`. "Old item" numbers are from before that list was renumbered on 2026-12-11; those items are closed.
+"Old item" numbers are from the follow-up list before it was renumbered on 2026-12-11; those items are closed. Section 13 covers branch fix/followup-list.
 
 ## Setup
 
@@ -71,7 +71,7 @@ Run each test in a throwaway project folder.
 ## Known issues (expected results, do not report as new)
 
 - A skin-tone emoji can disappear from the editor in tmux at a narrow width (about 14 columns). Likely cause: Bubble Tea measures width with wcwidth when the terminal does not report grapheme width (mode 2027), and the editor counts graphemes. The renderer then sees a row wider than the screen and drops the emoji. G5 checks whether iTerm2 has the problem. If it does, the fix is to lay out the editor rows with the width method of the renderer.
-- **73:** after `/<skill-name>`, `local-openai` sometimes calls the `skill` tool again for the same skill.
+- After `/<skill-name>`, `local-openai` sometimes calls the `skill` tool again for the same skill. The tool then answers only that the skill is already loaded.
 
 ## Test strings
 
@@ -230,7 +230,7 @@ printf -- '---\nname: secret-word\ndescription: Gives the secret word. Use when 
 |---|---|---|---|---|
 | SK1 | Start gohome. Type `/` and look at the palette, then run `/skills`. | The palette lists `secret-word`. The overlay lists it as a project skill, listed, with no warnings. | | |
 | SK2 | Ask "What is the secret word?". | The model calls `skill secret-word` with no approval prompt and answers pelican-77. | | |
-| SK3 | Run `/new`, then send `/secret-word what is the word?`. Quit and run `./bin/gohome --resume`. | The answer is pelican-77. The resumed session shows `Loaded skill: secret-word` (see known issues 73 and 74). | | |
+| SK3 | Run `/new`, then send `/secret-word what is the word?`. Quit and run `./bin/gohome --resume`. | The answer is pelican-77. The resumed session shows `Loaded skill: secret-word` (see known issues). | | |
 | SK4 | Ask gohome to `write` a file in `.agents/skills/secret-word/`, with `/yolo` on. | The approval prompt opens even in yolo mode, with no Allow always. | | |
 | SK5 | Move the skill to the user folder (`~/.agents/skills`, on Windows `%USERPROFILE%\.agents\skills`) and restart. On Windows, also try a skill folder linked in with `mklink /J`. | `/skills` lists it as a user skill. A write into the linked folder's target prompts, as in SK4. | | |
 | SK6 | Set `"skills": {"disabled": ["secret-word"]}` in `./.gohome/settings.json` and restart. Then set `"skills": {"enabled": false}` instead and restart. | First: `/skills` shows the skill as disabled, and `/secret-word` is sent as plain text. Second: `/systemprompt` shows the skills section as off, and the model has no `skill` tool. | | |
@@ -381,6 +381,32 @@ Tested on Linux only (`docs/reviews/2026-12-24-feat-headless-control-live-test.m
 | PT3a | With a prompt open, make the window 5 rows high and press Enter. Then make it higher. | `The window is too low to show this prompt`. Enter does nothing. The prompt comes back. The background menu (Ctrl+Z) does the same. | | |
 | PT4 | Ask for two subagents that each run a shell command that is not whitelisted. Stay in the main view, then open the first subagent. | The prompt names the task of the subagent. The tab of the one that waits has `!` and `needs approval`. | | |
 | PT5 | Wait until all subagents have finished, and open one with Enter. | The tabs go to one line: `2 done`, then `1 of 2: <task>`. | | |
+
+## 13. Checks from the follow-up list (branch fix/followup-list)
+
+Everything here has automated tests, except where the row says so. What is left needs the system or the program in the first column.
+
+| # | Where | Step | Expected | Pass |
+|---|---|---|---|---|
+| FL1 | Windows CI | Look at `TestShell_StopKillsChildProcesses` and `TestShell_BackgroundChildOutlivesACommandThatEnds`. They have never run. | Both pass. | |
+| FL2 | Windows | Let the model run `ping -n 300 127.0.0.1` with a `timeout_ms` of 5000. | `timed out`, and no `ping.exe` is left in the Task Manager. | |
+| FL3 | Windows | Press `Ctrl+Y` on an entry and paste it into another program. The copy code of Windows was never run. | The text arrives. | |
+| FL4 | Windows | Open two gohome windows in one project and choose **Allow always** once in each. | Both rules are in `whitelist.json`. | |
+| FL5 | Windows | Paste the same image twice. | The same path both times, no error. | |
+| FL6 | Windows | `gohome --cwd C:\deleted\folder --show-session <id>` for a session of a folder that you deleted. | The session is printed. | |
+| FL7 | Linux, X11 and Wayland | `Ctrl+Y` on an entry, paste elsewhere, quit gohome and paste again. | The text arrives both times. | |
+| FL8 | Real terminal | Copy an image over 20 MB and press `Ctrl+V`. | `Clipboard read failed: file is ... MB, the limit is 20 MB`. Nothing is typed. | |
+| FL9 | Real terminal | Let the model run a command with a `\r` progress bar. Resume the session. | One line with the last state, both times. | |
+| FL10 | Real terminal | Scroll up in a long chat with code and tool output. | The first and last line are dim over the full width, and readable in your theme. | |
+| FL11 | Real terminal, 80x24 | `/config`, PgDn to the end, PgUp back. | Every row is shown at some point. | |
+| FL12 | Real terminal | Set `"wire": "opnai"` in the default model of the global file and start gohome. | The repair wizard opens, and its text names the file. | |
+| FL13 | Real terminal | Park a run at a question from the model. Open the session, and `kill -9` gohome while the question shows. Open it again. | The question shows again. | |
+| FL14 | Real terminal | Type a message in the view of a running subagent, then at once `Ctrl+Z` and `1`. | The message is printed below the detach text. | |
+| FL15 | sudo with a password | `GOHOME_SUDO_PASSWORD=wrong gohome --prompt "Run sudo -k; sudo id. Then run sudo id again." --yolo` | The first call fails with `sudo pre-authentication failed`, the second is refused, exit code 3. | |
+| FL16 | sudo with a password | The same with `--control`. | The next `approval_request` has `needs_sudo_password` `true`, and the right `sudo_password` works. | |
+| FL17 | Live model, `contextWindow` 32000 | Ask for a file of 100 KB. | The result ends with `[Cut: ...]`, and the model goes on with `offset`. | |
+| FL18 | Live model, `contextWindow` 32000 | Load a skill of over 20 KB. | The model reads the rest of `SKILL.md` before it starts. | |
+| FL19 | SearXNG | `GOHOME_E2E_SEARXNG=<local url> go test -tags e2e ./gohome/test/e2e/ -run TestE2EWebSearchSearXNG` | Pass. | |
 
 ## Results
 

@@ -736,6 +736,7 @@ Another program needs to run a full session without the TUI: send, steer, stop, 
 - **A new frontend,** `--control`, runs one session over JSON lines and reads stdin all the time. `--prompt -` stays as it is, because scripts may depend on it. The protocol has a version.
 - **No server and no socket.** The caller starts one gohome process for each session. A resume, or another model, project or settings, is a new process, because starting one is cheap. One-shot flags list, show, stop and delete sessions.
 - **The caller holds the queue.** A message during a run is refused.
+- **An answer is matched by the tool call id only.** If a model server repeats ids, an answer that the caller sends twice could fit the next prompt. The caller sends each answer once, so a second key such as a serial was not built (decided 2026-12-27).
 - **Every prompt goes to the caller.** This includes calls that the auto mode classifier does not allow, and the `question` tool in every mode.
 - **A `cancel` line is a user cancel,** so it can remove the request (ADR-029). A signal is not.
 - **When the caller goes away, the run goes on and parks at the first prompt** (ADR-031). An open prompt parks at once. So a caller can restart without losing work.
@@ -824,6 +825,7 @@ Approvals, questions, sudo and the viewer each had their own box. The names of t
 
 ### Consequences
 
+- A keycap emoji or some Indic text can shift what follows it on the line by a column. The renderer of Bubble Tea changes its width method with the terminal (mode 2027), so no fixed width function is right everywhere (decided 2026-12-27).
 - The diff can be out of date if the file changes while the prompt is open. `edit` still refuses a file that changed since it was read.
 - The tabs take one more line of the chat while a subagent is active.
 
