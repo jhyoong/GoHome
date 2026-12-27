@@ -134,7 +134,7 @@ func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
 	isErr := false
 	toolUseID := ""
 	if ev.Result != nil {
-		content = capToolOutput(sanitizeText(ev.Result.Content))
+		content = displayOutput(ev.Result.Content)
 		isErr = ev.Result.IsError
 		toolUseID = ev.Result.ToolUseID
 	}

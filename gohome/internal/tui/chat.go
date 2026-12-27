@@ -292,7 +292,7 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 
 	switch e.Kind {
 	case KindUser:
-		text := WrapText(expandTabs(sanitizeText(e.Text)), contentW)
+		text := wrapKeepIndent(sanitizeText(e.Text), contentW)
 		for j, l := range text {
 			prefix := "  "
 			if j == 0 {
@@ -336,7 +336,7 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 			withMarker(marker, []string{tlTheme.Thinking.Render(summary)})
 			break
 		}
-		wrapped := WrapText(expandTabs(trimmed), contentW)
+		wrapped := wrapKeepIndent(trimmed, contentW)
 		for i, l := range wrapped {
 			wrapped[i] = tlTheme.Thinking.Render(l)
 		}
@@ -692,8 +692,9 @@ func wrapKeepIndent(s string, width int) []string {
 	for _, line := range strings.Split(expandTabs(s), "\n") {
 		rest := strings.TrimLeft(line, " ")
 		indent := line[:len(line)-len(rest)]
-		if len(indent) >= width {
-			indent = ""
+		if len(indent) > width/2 && VisualWidth(line) > width {
+			out = append(out, WrapText(line, width)...)
+			continue
 		}
 		for _, l := range WrapText(rest, width-len(indent)) {
 			out = append(out, indent+l)
@@ -703,6 +704,22 @@ func wrapKeepIndent(s string, width int) []string {
 }
 
 const maxDisplayToolOutput = 64 * 1024
+
+func displayOutput(s string) string {
+	return capToolOutput(sanitizeText(lastOverwrites(s)))
+}
+
+func lastOverwrites(s string) string {
+	if !strings.Contains(s, "\r") {
+		return s
+	}
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		l = strings.TrimRight(l, "\r")
+		lines[i] = l[strings.LastIndexByte(l, '\r')+1:]
+	}
+	return strings.Join(lines, "\n")
+}
 
 func capToolOutput(s string) string {
 	if len(s) <= maxDisplayToolOutput {

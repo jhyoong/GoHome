@@ -669,7 +669,7 @@ func TestViewer_PanelTextIsSafe(t *testing.T) {
 			t.Errorf("the panel holds %q", bad)
 		}
 	}
-	requireView(t, m, "Waiting for you: shell: rm [1] Allow xxx", "xx…  ")
+	requireView(t, m, `Waiting for you: shell: rm\n[1] Allow\x1b[2J\x1b]52;c;eA==\x07\txxx`)
 
 	st = runningStatus(nil)
 	st.Policy = "park\n\x1b[2Jevil"

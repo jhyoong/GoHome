@@ -72,7 +72,7 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 				if b.Kind != common.BlockToolResult {
 					continue
 				}
-				result := capToolOutput(sanitizeText(b.ResultText))
+				result := displayOutput(b.ResultText)
 				if e := pendingToolEntry(entries, b.ToolUseID); e != nil {
 					e.ToolResult = result
 					e.Skip = b.Skip

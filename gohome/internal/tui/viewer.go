@@ -331,7 +331,7 @@ func (m *Model) renderViewer() string {
 		}
 		keys = append(keys, panelKey{"q quit", 0})
 	case ViewerParked:
-		info = []panelSection{{lines: []string{panelIndent + cutLine("Waiting for you: "+v.status.ParkedCall, w)}}}
+		info = []panelSection{{lines: []string{panelIndent + ellipsize("Waiting for you: "+showLine(v.status.ParkedCall), w)}}}
 		keys = []panelKey{{"Taking over...", 0}}
 	case ViewerFinished:
 		stateStyle = tlTheme.OKMarker
