@@ -10,7 +10,10 @@ import (
 	"time"
 )
 
-const newFileMode = 0o644
+const (
+	newFileMode  = 0o644
+	keptModeBits = os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky
+)
 
 func writeFileAtomic(path string, data []byte) error {
 	path = resolveLink(path)
@@ -27,16 +30,16 @@ func writeFileAtomic(path string, data []byte) error {
 			return err
 		}
 		_ = f.Close()
-		mode = info.Mode().Perm()
+		mode = info.Mode() & keptModeBits
 		if hardLinked(info) {
-			return writeInPlace(path, data)
+			return writeInPlace(path, data, mode)
 		}
 	}
 
-	f, tmp, err := createTemp(path, mode)
+	f, tmp, err := createTemp(path, mode.Perm())
 	if err != nil {
 		if existing && errors.Is(err, fs.ErrPermission) {
-			return writeInPlace(path, data)
+			return writeInPlace(path, data, mode)
 		}
 		return err
 	}
@@ -44,7 +47,7 @@ func writeFileAtomic(path string, data []byte) error {
 		if matchOwner(f, info) != nil {
 			_ = f.Close()
 			_ = os.Remove(tmp)
-			return writeInPlace(path, data)
+			return writeInPlace(path, data, mode)
 		}
 	}
 
@@ -55,7 +58,7 @@ func writeFileAtomic(path string, data []byte) error {
 	if err := renameFile(tmp, path); err != nil {
 		_ = os.Remove(tmp)
 		if existing {
-			return writeInPlace(path, data)
+			return writeInPlace(path, data, mode)
 		}
 		return err
 	}
@@ -77,12 +80,15 @@ func createTemp(path string, mode os.FileMode) (*os.File, string, error) {
 	return nil, "", fmt.Errorf("cannot create a temp file next to %s", path)
 }
 
-func writeInPlace(path string, data []byte) error {
+func writeInPlace(path string, data []byte, mode os.FileMode) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0)
 	if err != nil {
 		return err
 	}
 	_, err = f.Write(data)
+	if err == nil && mode != mode.Perm() {
+		_ = f.Chmod(mode)
+	}
 	if err == nil {
 		err = f.Sync()
 	}
@@ -112,13 +118,21 @@ func renameWithRetry(oldPath, newPath string, rename func(oldPath, newPath strin
 func writeAndSync(f *os.File, data []byte, mode os.FileMode, setMode bool) error {
 	_, err := f.Write(data)
 	if err == nil && setMode {
-		err = f.Chmod(mode)
+		err = restoreMode(f, mode)
 	}
 	if err == nil {
 		err = f.Sync()
 	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
+	}
+	return err
+}
+
+func restoreMode(f *os.File, mode os.FileMode) error {
+	err := f.Chmod(mode)
+	if err != nil && mode != mode.Perm() {
+		return f.Chmod(mode.Perm())
 	}
 	return err
 }

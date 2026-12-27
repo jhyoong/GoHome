@@ -87,3 +87,30 @@ func TestWriteFileAtomic_KeepsGroup(t *testing.T) {
 		t.Errorf("file = %q, want \"new\"", got)
 	}
 }
+
+func TestWriteFileAtomic_KeepsSpecialModeBits(t *testing.T) {
+	const want = os.ModeSetuid | os.ModeSetgid | os.ModeSticky | 0o755
+	for _, linked := range []bool{false, true} {
+		path := filepath.Join(t.TempDir(), "f")
+		if err := os.WriteFile(path, []byte("old"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if linked {
+			if err := os.Link(path, path+"2"); err != nil {
+				t.Skipf("hard links not supported here: %v", err)
+			}
+		}
+		if err := os.Chmod(path, want); err != nil {
+			t.Skipf("cannot set the bits here: %v", err)
+		}
+		if info, _ := os.Stat(path); info.Mode() != want {
+			t.Skipf("the system dropped bits: %v", info.Mode())
+		}
+		if err := writeFileAtomic(path, []byte("new")); err != nil {
+			t.Fatal(err)
+		}
+		if info, _ := os.Stat(path); info.Mode() != want {
+			t.Errorf("hard link %v: mode = %v, want %v", linked, info.Mode(), want)
+		}
+	}
+}
