@@ -36,9 +36,7 @@ func TestDoWithRetry_HeaderTimeoutNotRetried(t *testing.T) {
 	var retries int
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_, err := doRetry(ctx, NewHTTPClient(50*time.Millisecond), fixed(3, 0), func(RetryInfo) { retries++ }, func() (*http.Request, error) {
-		return http.NewRequestWithContext(ctx, http.MethodPost, srv.URL, nil)
-	})
+	_, err := doRetry(ctx, NewHTTPClient(50*time.Millisecond), fixed(3, 0), func(RetryInfo) { retries++ }, srv.URL)
 	if !errors.Is(err, ErrHeaderTimeout) {
 		t.Fatalf("err = %v, want ErrHeaderTimeout", err)
 	}
@@ -58,9 +56,7 @@ func TestDoWithRetry_ConnectionErrorStillRetried(t *testing.T) {
 	srv.Close()
 
 	var retries int
-	_, err := doRetry(context.Background(), NewHTTPClient(time.Second), fixed(2, 0), func(RetryInfo) { retries++ }, func() (*http.Request, error) {
-		return http.NewRequest(http.MethodPost, url, nil)
-	})
+	_, err := doRetry(context.Background(), NewHTTPClient(time.Second), fixed(2, 0), func(RetryInfo) { retries++ }, url)
 	if err == nil || errors.Is(err, ErrHeaderTimeout) {
 		t.Fatalf("err = %v, want a connection error", err)
 	}
@@ -73,13 +69,13 @@ func TestStreamRequest_HeaderTimeoutError(t *testing.T) {
 	var count int32
 	srv := slowHeaderServer(t, &count)
 
-	_, err := StreamRequest(context.Background(), StreamConfig{
+	_, err := Endpoint{
+		URL:        srv.URL,
 		HTTPClient: NewHTTPClient(50 * time.Millisecond),
 		Retry:      fixed(3, 0),
-		Prefix:     "test",
-	}, func() (*http.Request, error) {
-		return http.NewRequest(http.MethodPost, srv.URL, nil)
-	}, readAllPump)
+		Name:       "test",
+		Pump:       readAllPump,
+	}.Stream(context.Background(), Request{}, nil)
 	if !errors.Is(err, ErrHeaderTimeout) {
 		t.Fatalf("err = %v, want ErrHeaderTimeout", err)
 	}
@@ -108,13 +104,13 @@ func TestStreamRequest_IdleTimeoutNamesSetting(t *testing.T) {
 	defer srv.Close()
 	defer close(release)
 
-	ch, err := StreamRequest(context.Background(), StreamConfig{
+	ch, err := Endpoint{
+		URL:         srv.URL,
 		HTTPClient:  &http.Client{},
-		Prefix:      "test",
+		Name:        "test",
 		IdleTimeout: 50 * time.Millisecond,
-	}, func() (*http.Request, error) {
-		return http.NewRequest(http.MethodPost, srv.URL, nil)
-	}, readAllPump)
+		Pump:        readAllPump,
+	}.Stream(context.Background(), Request{}, nil)
 	if err != nil {
 		t.Fatalf("StreamRequest: %v", err)
 	}
@@ -197,13 +193,13 @@ func shortErrorBodyWait(t *testing.T) {
 }
 
 func streamFrom(ctx context.Context, url string) (<-chan StreamEvent, error) {
-	return StreamRequest(ctx, StreamConfig{
+	return Endpoint{
+		URL:        url,
 		HTTPClient: NewHTTPClient(time.Minute),
 		Retry:      fixed(3, 0),
-		Prefix:     "test",
-	}, func() (*http.Request, error) {
-		return http.NewRequest(http.MethodPost, url, nil)
-	}, readAllPump)
+		Name:       "test",
+		Pump:       readAllPump,
+	}.Stream(ctx, Request{}, nil)
 }
 
 func TestStreamRequest_StalledErrorBodyKeepsStatus(t *testing.T) {

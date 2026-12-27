@@ -1,6 +1,7 @@
 package common
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -129,51 +130,49 @@ type RetryInfo struct {
 	Err        error
 }
 
-func doWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRetry func(RetryInfo), retries int, buildReq func() (*http.Request, error)) (*http.Response, int, error) {
-	var lastErr error
-
-	for ; ; retries++ {
-		if ctx.Err() != nil {
-			return nil, retries, ctx.Err()
+func (s *streamer) doWithRetry(reqCtx context.Context) (*http.Response, error) {
+	for {
+		if s.ctx.Err() != nil {
+			return nil, s.ctx.Err()
 		}
 
-		req, err := buildReq()
+		req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, s.URL, bytes.NewReader(s.body))
 		if err != nil {
-			return nil, retries, err
+			return nil, err
 		}
+		req.Header = s.Header.Clone()
 
-		resp, err := hc.Do(req)
+		resp, err := s.HTTPClient.Do(req)
 		var retryAfter time.Duration
 		switch {
 		case err != nil:
-			if ctx.Err() != nil {
-				return nil, retries, ctx.Err()
+			if s.ctx.Err() != nil {
+				return nil, s.ctx.Err()
 			}
-			if hte := headerTimeoutError(hc, err); hte != nil {
-				return nil, retries, hte
+			if hte := headerTimeoutError(s.HTTPClient, err); hte != nil {
+				return nil, hte
 			}
-			lastErr = Transient(fmt.Errorf("attempt %d: %w", retries+1, err))
+			err = Transient(fmt.Errorf("attempt %d: %w", s.retries+1, err))
 		case RetryableStatus(resp.StatusCode):
-			body := readErrorBody(resp.Body)
-			lastErr = Transient(fmt.Errorf("http %d: %s", resp.StatusCode, body))
+			err = Transient(fmt.Errorf("http %d: %s", resp.StatusCode, readErrorBody(resp.Body)))
 			retryAfter = parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())
 		default:
-			return resp, retries, nil
+			return resp, nil
 		}
 
-		if !policy.Allows(retries) {
-			return nil, retries, lastErr
+		if !s.Retry.Allows(s.retries) {
+			return nil, err
 		}
-		delay := max(retryAfter, policy.Delay(retries))
-		notifyRetry(ctx, onRetry, RetryInfo{Retry: retries + 1, MaxRetries: policy.MaxRetries, Delay: delay, Err: lastErr})
-		if err := sleepFn(ctx, delay); err != nil {
-			return nil, retries + 1, err
+		if err := s.waitToRetry(max(retryAfter, s.Retry.Delay(s.retries)), err); err != nil {
+			return nil, err
 		}
 	}
 }
 
-func notifyRetry(ctx context.Context, onRetry func(RetryInfo), info RetryInfo) {
-	if onRetry != nil && ctx.Err() == nil {
-		onRetry(info)
+func (s *streamer) waitToRetry(delay time.Duration, why error) error {
+	s.retries++
+	if s.onRetry != nil && s.ctx.Err() == nil {
+		s.onRetry(RetryInfo{Retry: s.retries, MaxRetries: s.Retry.MaxRetries, Delay: delay, Err: why})
 	}
+	return sleepFn(s.ctx, delay)
 }

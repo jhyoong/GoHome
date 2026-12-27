@@ -1,7 +1,6 @@
 package common
 
 import (
-	"bytes"
 	"context"
 	"io"
 	"iter"
@@ -33,22 +32,18 @@ func JSONHeader(wire, custom map[string]string) http.Header {
 }
 
 func (e Endpoint) Stream(ctx context.Context, req Request, body []byte) (<-chan StreamEvent, error) {
-	retry := e.Retry
 	if req.MaxRetries != nil {
-		retry.MaxRetries = *req.MaxRetries
+		e.Retry.MaxRetries = *req.MaxRetries
 	}
-	return StreamRequest(ctx, StreamConfig{
-		HTTPClient:  e.HTTPClient,
-		Retry:       retry,
-		OnRetry:     req.OnRetry,
-		IdleTimeout: e.IdleTimeout,
-		Prefix:      e.Name,
-	}, func() (*http.Request, error) {
-		r, err := http.NewRequestWithContext(ctx, http.MethodPost, e.URL, bytes.NewReader(body))
-		if err != nil {
-			return nil, err
-		}
-		r.Header = e.Header.Clone()
-		return r, nil
-	}, e.Pump)
+	if e.IdleTimeout <= 0 {
+		e.IdleTimeout = DefaultIdleTimeout
+	}
+	s := &streamer{Endpoint: e, ctx: ctx, body: body, onRetry: req.OnRetry}
+	att, err := s.open()
+	if err != nil {
+		return nil, err
+	}
+	out := make(chan StreamEvent, 16)
+	go s.run(att, out)
+	return out, nil
 }

@@ -522,7 +522,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click r_sending &quot;#screen-r_sending&quot;
   class r_sending hasScreen
   t_client[&quot;No model client configured: error&lt;br/&gt;&lt;small&gt;internal/agent.ErrNoClient&lt;/small&gt;&quot;]
-  t_stream[&quot;Open the stream #40;HTTP with retries#41;&lt;br/&gt;&lt;small&gt;internal/llm/common.StreamRequest&lt;/small&gt;&quot;]
+  t_stream[&quot;Open the stream #40;HTTP with retries#41;&lt;br/&gt;&lt;small&gt;internal/llm/common.#40;Endpoint#41;.Stream&lt;/small&gt;&quot;]
   t_retry[&quot;Connection error, 409, 429 or 5xx #40;not 504 or 524#41;: retry while the model's retry policy allows #40;maxRetries, -1 means no limit#41;; other 4xx: fail&lt;br/&gt;&lt;small&gt;internal/llm/common.RetryableStatus&lt;/small&gt;&quot;]
   t_image_rejected[&quot;Other 4xx answer #40;not 401, 403, 404 or 408#41; to a request with images: send it once more with each image as text #40;#91;image not sent: #lt;source#gt;#93;#41;. If the server takes that: one notice, and later requests for this model in this session send images as text #40;reset on a model switch or new session#41;. If not, images stay on and the error is shown&lt;br/&gt;&lt;small&gt;internal/agent.imagesRejectedNotice&lt;/small&gt;&quot;]
   click t_image_rejected &quot;#screen-t_image_rejected&quot;

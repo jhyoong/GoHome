@@ -34,7 +34,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{ID: "r_sending", Area: "agent_loop", Label: "Emit sending, call Turn (spinner: Sending · <elapsed>; each step's time counts from its start)", Anchor: "internal/agent.(*Agent).request", Covers: []string{"agent-event:sending"},
 			Screen: &fcScreen{Marker: "Sending · 0.0s", Build: fcEvents(agent.Event{Kind: agent.EventSending})}},
 		{ID: "t_client", Area: "agent_loop", Label: "No model client configured: error", Anchor: "internal/agent.ErrNoClient"},
-		{ID: "t_stream", Area: "agent_loop", Label: "Open the stream (HTTP with retries)", Anchor: "internal/llm/common.StreamRequest"},
+		{ID: "t_stream", Area: "agent_loop", Label: "Open the stream (HTTP with retries)", Anchor: "internal/llm/common.(Endpoint).Stream"},
 		{ID: "t_retry", Area: "agent_loop", Label: "Connection error, 409, 429 or 5xx (not 504 or 524): retry while the model's retry policy allows (maxRetries, -1 means no limit); other 4xx: fail", Anchor: "internal/llm/common.RetryableStatus"},
 		{ID: "t_image_rejected", Area: "agent_loop", Label: "Other 4xx answer (not 401, 403, 404 or 408) to a request with images: send it once more with each image as text ([image not sent: <source>]). If the server takes that: one notice, and later requests for this model in this session send images as text (reset on a model switch or new session). If not, images stay on and the error is shown", Anchor: "internal/agent.imagesRejectedNotice",
 			Screen: &fcScreen{Marker: "The server rejected the request with images", Build: fcEvents(agent.Event{Kind: agent.EventNotice, Notice: "The server rejected the request with images. Images in this session are now sent as text. Switch to a vision model to send images."})}},

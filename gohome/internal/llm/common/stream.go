@@ -65,14 +65,6 @@ func MayRejectImages(err error) bool {
 	return se.Code >= 400 && se.Code < 500 && !RetryableStatus(se.Code) && !TimeoutStatus(se.Code)
 }
 
-type StreamConfig struct {
-	HTTPClient  *http.Client
-	Retry       RetryPolicy
-	OnRetry     func(RetryInfo)
-	Prefix      string
-	IdleTimeout time.Duration
-}
-
 type idleReader struct {
 	r       io.Reader
 	ctx     context.Context
@@ -114,31 +106,12 @@ func (ir *idleReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func StreamRequest(
-	ctx context.Context,
-	cfg StreamConfig,
-	buildReq func() (*http.Request, error),
-	pump func(body io.Reader) iter.Seq[StreamEvent],
-) (<-chan StreamEvent, error) {
-	if cfg.IdleTimeout <= 0 {
-		cfg.IdleTimeout = DefaultIdleTimeout
-	}
-	s := &streamer{ctx: ctx, cfg: cfg, buildReq: buildReq, pump: pump}
-	att, err := s.open()
-	if err != nil {
-		return nil, err
-	}
-	out := make(chan StreamEvent, 16)
-	go s.run(att, out)
-	return out, nil
-}
-
 type streamer struct {
-	ctx      context.Context
-	cfg      StreamConfig
-	buildReq func() (*http.Request, error)
-	pump     func(body io.Reader) iter.Seq[StreamEvent]
-	retries  int
+	Endpoint
+	ctx     context.Context
+	body    []byte
+	onRetry func(RetryInfo)
+	retries int
 }
 
 type attempt struct {
@@ -150,37 +123,30 @@ type attempt struct {
 
 func (s *streamer) open() (*attempt, error) {
 	reqCtx, cancel := context.WithCancelCause(s.ctx)
-	resp, retries, err := doWithRetry(s.ctx, s.cfg.HTTPClient, s.cfg.Retry, s.cfg.OnRetry, s.retries, func() (*http.Request, error) {
-		r, err := s.buildReq()
-		if err != nil {
-			return nil, err
-		}
-		return r.WithContext(reqCtx), nil
-	})
-	s.retries = retries
+	resp, err := s.doWithRetry(reqCtx)
 	if err != nil {
 		cancel(nil)
-		return nil, fmt.Errorf("%s: http: %w", s.cfg.Prefix, err)
+		return nil, fmt.Errorf("%s: http: %w", s.Name, err)
 	}
 
 	if resp.StatusCode >= 400 {
 		errBody := readErrorBody(resp.Body)
 		cancel(nil)
-		err := &StatusError{Prefix: s.cfg.Prefix, Code: resp.StatusCode, Body: string(errBody), URL: resp.Request.URL.Redacted()}
+		err := &StatusError{Prefix: s.Name, Code: resp.StatusCode, Body: string(errBody), URL: resp.Request.URL.Redacted()}
 		if TimeoutStatus(resp.StatusCode) {
 			return nil, ServerTimeout(err)
 		}
 		return nil, err
 	}
 
-	idle := s.cfg.IdleTimeout
-	idleErr := fmt.Errorf("%s: %w: no data received for %s; raise idleTimeoutMs in the model config", s.cfg.Prefix, ErrStreamIdle, idle)
+	idle := s.IdleTimeout
+	idleErr := fmt.Errorf("%s: %w: no data received for %s; raise idleTimeoutMs in the model config", s.Name, ErrStreamIdle, idle)
 	timer := time.AfterFunc(idle, func() { cancel(idleErr) })
 
 	ir := &idleReader{r: resp.Body, ctx: reqCtx, timer: timer, timeout: idle}
 	return &attempt{
 		contentType: resp.Header.Get("Content-Type"),
-		events:      s.pump(ir),
+		events:      s.Pump(ir),
 		ir:          ir,
 		stop: func() {
 			timer.Stop()
@@ -198,15 +164,13 @@ func (s *streamer) run(att *attempt, out chan<- StreamEvent) {
 		if err == nil {
 			return
 		}
-		if !RetryableStreamError(err) || !s.cfg.Retry.Allows(s.retries) {
+		if !RetryableStreamError(err) || !s.Retry.Allows(s.retries) {
 			s.send(out, StreamEvent{Kind: EventError, Err: err})
 			return
 		}
-		delay := s.cfg.Retry.Delay(s.retries)
-		s.retries++
-		slog.Debug("llm: retrying early stream failure", "retry", s.retries, "delay", delay, "err", err)
-		notifyRetry(s.ctx, s.cfg.OnRetry, RetryInfo{Retry: s.retries, MaxRetries: s.cfg.Retry.MaxRetries, Delay: delay, Err: err})
-		if sleepFn(s.ctx, delay) != nil {
+		delay := s.Retry.Delay(s.retries)
+		slog.Debug("llm: retrying early stream failure", "retry", s.retries+1, "delay", delay, "err", err)
+		if s.waitToRetry(delay, err) != nil {
 			return
 		}
 		if att, err = s.open(); err != nil {
@@ -226,7 +190,7 @@ func (s *streamer) forward(att *attempt, out chan<- StreamEvent) error {
 		if !sent && e.Kind == EventError {
 			var notStream *notStreamError
 			if errors.As(e.Err, &notStream) {
-				return fmt.Errorf("%s: %w (content type %q): %s", s.cfg.Prefix, notStream,
+				return fmt.Errorf("%s: %w (content type %q): %s", s.Name, notStream,
 					replyExcerpt(att.contentType), replyExcerpt(notStream.body))
 			}
 			return e.Err
