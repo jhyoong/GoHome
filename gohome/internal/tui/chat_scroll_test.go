@@ -44,7 +44,7 @@ func TestScrollInfoFollowsViewport(t *testing.T) {
 	check("seven up", total-7)
 	c.Scroll(-total, 80)
 	check("top", c.maxHeight)
-	c.Scroll(2 * total, 80)
+	c.Scroll(2*total, 80)
 	check("past the end", total)
 
 	empty := NewChat(&[]TimelineEntry{}, 10)

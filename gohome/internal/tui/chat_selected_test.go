@@ -28,10 +28,10 @@ func expectedFrame(tl []TimelineEntry, width, height, cursor, top int) []string 
 	}
 	out := slices.Clone(all[top : top+height])
 	if top > 0 {
-		out[0] = ansiDim + out[0] + ansiReset
+		out[0] = dimLine(out[0])
 	}
 	if top+height < len(all) {
-		out[height-1] = ansiDim + out[height-1] + ansiReset
+		out[height-1] = dimLine(out[height-1])
 	}
 	return out
 }

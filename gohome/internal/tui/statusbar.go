@@ -18,8 +18,10 @@ func formatTokens(n int) string {
 	if n < 1000 {
 		return fmt.Sprintf("%d", n)
 	}
-	k := float64(n) / 1000.0
-	k = math.Round(k*10) / 10
+	k := math.Round(float64(n)/100) / 10
+	if k >= 1000 {
+		return fmt.Sprintf("%.1fM", float64(n)/1e6)
+	}
 	return fmt.Sprintf("%.1fk", k)
 }
 

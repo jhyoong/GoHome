@@ -262,15 +262,19 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 	if total > c.maxHeight && c.maxHeight > 0 && len(all) > 0 {
 		effectiveTop := viewStart
 		if effectiveTop > 0 {
-			all[0] = ansiDim + all[0] + ansiReset
+			all[0] = dimLine(all[0])
 		}
 		if viewEnd < total {
 			last := len(all) - 1
-			all[last] = ansiDim + all[last] + ansiReset
+			all[last] = dimLine(all[last])
 		}
 	}
 
 	return all
+}
+
+func dimLine(line string) string {
+	return ansiDim + reapplyAfterReset(line, ansiDim) + ansiReset
 }
 
 func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {

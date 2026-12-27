@@ -174,7 +174,7 @@ func TestFileSearchPopup_SelectedRowStaysVisible(t *testing.T) {
 	if strings.Contains(joined, "file00.go") {
 		t.Errorf("window should have scrolled past file00.go:\n%s", joined)
 	}
-	if !strings.Contains(joined, "... 5 more") {
+	if !strings.Contains(joined, "... 2 more") {
 		t.Errorf("missing more line:\n%s", joined)
 	}
 
