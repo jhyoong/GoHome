@@ -540,3 +540,28 @@ func TestParkedPrompt_CtrlCParksAgain(t *testing.T) {
 		}
 	})
 }
+
+func TestParkedPrompt_RepeatedCallID(t *testing.T) {
+	result := agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{ToolUseID: "t1", Content: "ok"}}
+	for name, moveOn := range map[string]func(*Model){
+		"after the result": func(m *Model) { sendEv(m, "p1", result) },
+		"in a new session": func(m *Model) { m.dropOtherSessions("p1") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := parkedModel(t)
+			m.parkedCallID = "t1"
+			m.SetSlashCallbacks(SlashCallbacks{Park: func() { t.Error("parked") }})
+			moveOn(m)
+			req := bgShellReq
+			req.SessionID, req.ToolUseID = "p1", "t1"
+			reply := sendReq(m, req)
+
+			if cmd := update(m, ctrlCKey); isQuit(cmd) {
+				t.Error("Ctrl+C quit gohome")
+			}
+			if dec := requireReply(t, reply); dec.Outcome != guard.Deny {
+				t.Errorf("outcome = %v, want deny", dec.Outcome)
+			}
+		})
+	}
+}

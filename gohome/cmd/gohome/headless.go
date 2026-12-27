@@ -149,6 +149,7 @@ func runHeadless(r headlessRun) int {
 	case headless.PolicyAuto:
 		if err := setupClassifier(g, r.settings, state, r.cwd); err != nil {
 			_, _ = fmt.Fprintf(r.stderr, "gohome: %v\n", err)
+			endReason = session.EndError
 			return exitError
 		}
 		g.SetAuto(true)

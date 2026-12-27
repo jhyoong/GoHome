@@ -474,3 +474,45 @@ func TestSaveDialogLongerThanList(t *testing.T) {
 		t.Errorf("%d lines for maxH 20", len(lines))
 	}
 }
+
+func TestDiscardFromTheLastRow(t *testing.T) {
+	for name, change := range map[string]func(*testing.T, *Model, *SettingsEditor){
+		"renamed model": func(t *testing.T, m *Model, e *SettingsEditor) {
+			openModel(t, e, "a")
+			m.Update(seRune('n'))
+			typeRunes(m, "b")
+			m.Update(seKey(tea.KeyEnter))
+		},
+		"two added models": func(t *testing.T, m *Model, e *SettingsEditor) {
+			for _, model := range []string{"x", "y"} {
+				for e.current().kind != rowAddModel {
+					m.Update(seKey(tea.KeyDown))
+				}
+				m.Update(seKey(tea.KeyEnter))
+				typeRunes(m, model)
+				m.Update(seKey(tea.KeyEnter))
+				m.Update(seKey(tea.KeyEsc))
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := sizedModel(80, 24)
+			f := newSaveFixture(t, modelA, `{}`)
+			m.SetSlashCallbacks(SlashCallbacks{OpenConfig: func() (ConfigFiles, error) { return f.files(t), nil }})
+			m.handleSlashCommand("/config")
+			e := m.activeModal.(*SettingsEditor)
+			change(t, m, e)
+			for range 60 {
+				m.Update(seKey(tea.KeyDown))
+			}
+
+			m.Update(ctrlE)
+			m.Update(seRune('y'))
+
+			if e.screen == screenModel || e.cursor >= len(e.rows()) {
+				t.Fatalf("screen %v, cursor %d of %d rows; want a row of the main screen", e.screen, e.cursor, len(e.rows()))
+			}
+			m.View()
+		})
+	}
+}

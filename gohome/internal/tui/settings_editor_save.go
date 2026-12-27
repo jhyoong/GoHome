@@ -119,6 +119,10 @@ func (e *SettingsEditor) discard() {
 		}
 		e.removed[tab] = nil
 	}
+	if e.screen == screenModel {
+		e.closeModel()
+	}
+	e.cursor = max(min(e.cursor, len(e.rows())-1), 0)
 }
 
 func (e *SettingsEditor) close() {

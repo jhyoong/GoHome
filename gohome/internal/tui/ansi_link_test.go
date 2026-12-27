@@ -122,3 +122,17 @@ func TestMarkdownLinkInTableAndListIsClosed(t *testing.T) {
 		}
 	}
 }
+
+func TestLinkWithStyledWordsWraps(t *testing.T) {
+	lines := RenderMarkdown("[one **two** three `four` five six seven](https://e.com/x) end", 14)
+	for i, l := range lines {
+		if linkOpenAtEnd(l) {
+			t.Errorf("line %d ends with the link open: %q", i, l)
+		}
+	}
+	for _, word := range []string{"one", "three", "seven"} {
+		if l := rowWith(strings.Join(lines, "\n"), word); !strings.Contains(l, "https://e.com/x") {
+			t.Errorf("the line of %q lost the link: %q", word, l)
+		}
+	}
+}

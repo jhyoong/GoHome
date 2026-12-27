@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -489,5 +490,19 @@ func TestRunHeadless_ResumedDirOutsideProject(t *testing.T) {
 		if stderr.String() != notice {
 			t.Errorf("allow=%v: stderr = %q, want %q", allow, stderr.String(), notice)
 		}
+	}
+}
+
+func TestRunHeadlessNoClassifierEndsWithError(t *testing.T) {
+	a := headlessApp(t, t.TempDir(), &llmtest.Client{})
+	a.settings.AutoMode = &config.AutoModeConfig{Model: "missing"}
+	a.writer.Emit(session.UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "earlier"}}})
+
+	if code := runHeadless(headlessRun{app: a, prompt: "hi", policy: headless.PolicyAuto, stdout: io.Discard, stderr: io.Discard}); code != exitError {
+		t.Errorf("exit code = %d, want %d", code, exitError)
+	}
+
+	if file := readText(t, filepath.Join(a.home, "s.jsonl")); !strings.Contains(file, `"reason":"error"`) {
+		t.Errorf("no end reason error in:\n%s", file)
 	}
 }

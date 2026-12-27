@@ -289,7 +289,6 @@ func (m *Model) ShowResumed(sess *session.Session, children []*session.Session) 
 	m.LoadResumedSession(sess.ID, sess.History, children)
 	m.SetSessionUsage(sess.ID, sess.LastUsage)
 	m.parkPending = sess.Parked != nil
-	m.parkedCallID = ""
 	if call := sess.ParkedCall(children); call != nil {
 		m.parkedCallID = call.ToolUseID
 	}
@@ -404,6 +403,7 @@ func (m *Model) dropOtherSessions(keep string) {
 	m.focused = keep
 	m.mainID = keep
 	m.parkPending = false
+	m.parkedCallID = ""
 	m.cursor = len(sv.Timeline) - 1
 	m.rebuildViewport()
 	m.chat.SetScrollState(chatScroll{Auto: true})

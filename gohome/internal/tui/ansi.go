@@ -365,7 +365,7 @@ func (s *sgrState) apply(seq string) {
 		}
 		switch {
 		case n == 0:
-			*s = sgrState{}
+			*s = sgrState{link: s.link}
 		case n == 1:
 			s.bold = true
 		case n == 2:

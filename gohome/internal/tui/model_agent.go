@@ -144,6 +144,9 @@ func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
 		isErr = ev.Result.IsError
 		toolUseID = ev.Result.ToolUseID
 	}
+	if toolUseID == m.parkedCallID {
+		m.parkedCallID = ""
+	}
 	e := pendingToolEntry(sv.Timeline, toolUseID)
 	if e == nil {
 		sv.Timeline = append(sv.Timeline, TimelineEntry{
