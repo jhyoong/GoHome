@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -114,18 +115,30 @@ type testLoop struct {
 	done   chan struct{}
 }
 
+type fakeTool struct{}
+
+func (fakeTool) Name() string                 { return "fake" }
+func (fakeTool) Description() string          { return "" }
+func (fakeTool) InputSchema() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
+func (fakeTool) Execute(context.Context, json.RawMessage) (tools.Result, error) {
+	return tools.Result{Content: "ran"}, nil
+}
+
 func startLoop(t *testing.T, fe interface {
 	agent.Frontend
 	guard.Frontend
 }, client common.Client) *testLoop {
 	t.Helper()
+	reg := tools.NewRegistry()
+	reg.Register(tools.ShellTool{})
+	reg.Register(fakeTool{})
 	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	sess := session.NewSession("current", t.TempDir(), "model", "ep")
 	path := filepath.Join(t.TempDir(), "test.jsonl")
 	writer := sessiontest.OpenWriter(t, path)
 	state := agent.NewSessionState(sess, writer, client)
 	a := &agent.Agent{
-		Tools:    tools.NewRegistry(),
+		Tools:    reg,
 		Guard:    guard.NewGuard(wl, fe, nil),
 		Frontend: fe,
 		State:    state,
@@ -393,7 +406,7 @@ func TestApplyModelConfig_DefaultsAndCurrentModel(t *testing.T) {
 	state := agent.NewSessionState(sess, nil, nil)
 	client := newTurnEndClient()
 
-	err := applyModelConfig(state, "fast", config.ModelConfig{ModelName: "new-model", ContextWindow: 32000}, client)
+	err := applyModelConfig(state, "fast", config.ModelConfig{Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "new-model", ContextWindow: 32000}, client)
 	if err != nil {
 		t.Fatalf("applyModelConfig: %v", err)
 	}
@@ -429,7 +442,7 @@ func TestApplyModelConfig_DefaultsAndCurrentModel(t *testing.T) {
 func TestApplyModelConfig_BudgetMode(t *testing.T) {
 	sess := session.NewSession("s", t.TempDir(), "m", "c")
 	state := agent.NewSessionState(sess, nil, nil)
-	cfg := config.ModelConfig{ModelName: "m", MaxTokens: 8192, ThinkingBudget: 4096, ReasoningEffort: "high", ContextWindow: 32000}
+	cfg := config.ModelConfig{Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "m", MaxTokens: 8192, ThinkingBudget: 4096, ReasoningEffort: "high", ContextWindow: 32000}
 
 	if err := applyModelConfig(state, "c", cfg, newTurnEndClient()); err != nil {
 		t.Fatalf("applyModelConfig: %v", err)
@@ -444,7 +457,7 @@ func TestApplyModelConfig_InvalidBudgetKeepsCurrentModel(t *testing.T) {
 	sess := session.NewSession("s", t.TempDir(), "old-model", "old")
 	state := agent.NewSessionState(sess, nil, nil)
 	oldClient := newTurnEndClient()
-	if err := applyModelConfig(state, "old", config.ModelConfig{ModelName: "old-model", ContextWindow: 32000}, oldClient); err != nil {
+	if err := applyModelConfig(state, "old", config.ModelConfig{Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "old-model", ContextWindow: 32000}, oldClient); err != nil {
 		t.Fatalf("applyModelConfig old: %v", err)
 	}
 
@@ -644,6 +657,7 @@ func TestStartupPlan(t *testing.T) {
 		fails   bool
 		wantErr string
 
+		firstRun       bool
 		repair         bool
 		projectSkipped bool
 		shellTimeout   int
@@ -651,6 +665,8 @@ func TestStartupPlan(t *testing.T) {
 		{name: "ok", global: goodGlobal},
 		{name: "repair interactive", global: brokenGlobal, project: `{"shellTimeoutMs": 7}`, repair: true, shellTimeout: 7},
 		{name: "wrong value repairs", global: wrongPctGlobal, project: `{"shellTimeoutMs": 7}`, repair: true, shellTimeout: 7},
+		{name: "unknown wire repairs", global: strings.Replace(goodGlobal, "openai", "opnai", 1), repair: true},
+		{name: "empty global file is a first run", global: "\n", firstRun: true},
 		{name: "wrong value headless", global: wrongPctGlobal, headless: true, fails: true,
 			wantErr: "autoCompactPct: must be above 0 and below 1\n  run gohome in a terminal"},
 		{name: "wrong project value skipped", global: goodGlobal, project: `{"autoCompactPct": 80}`, projectSkipped: true},
@@ -692,7 +708,7 @@ func TestStartupPlan(t *testing.T) {
 				if len(d.Settings.ModelConfig) != 0 {
 					t.Errorf("repair settings should be defaults plus project: %+v", d.Settings)
 				}
-			} else if d.Settings.DefaultModel != "a" {
+			} else if !c.firstRun && d.Settings.DefaultModel != "a" {
 				t.Errorf("settings should come from the global file: %+v", d.Settings)
 			}
 			if c.shellTimeout != 0 && d.Settings.ShellTimeoutMs != c.shellTimeout {

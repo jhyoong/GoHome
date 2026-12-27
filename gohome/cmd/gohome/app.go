@@ -120,7 +120,7 @@ func (a *app) open(o openOptions, stderr io.Writer) error {
 		return err
 	}
 	if err := a.startState(); err != nil {
-		a.finish("error", stderr)
+		a.finish(session.EndError, stderr)
 		return err
 	}
 	return nil
@@ -285,7 +285,7 @@ func buildRegistry(s config.Settings, set *skills.Set) (*tools.Registry, error) 
 		AllowCdOutsideProject: s.ShellAllowCdOutsideProject,
 	})
 	if ws := s.WebSearch; ws != nil {
-		if err := ws.Validate(); err != nil {
+		if err := s.CheckWebSearch(); err != nil {
 			return nil, fmt.Errorf("webSearch config error: %w", err)
 		}
 		ua := "gohome/" + version
@@ -299,13 +299,13 @@ func buildRegistry(s config.Settings, set *skills.Set) (*tools.Registry, error) 
 }
 
 func newClient(s config.Settings, name string) (common.Client, config.ModelConfig, error) {
-	mc, ok := s.ModelConfig[name]
-	if !ok {
-		return nil, mc, fmt.Errorf("model config %q not found", name)
+	mc := s.ModelConfig[name]
+	if err := config.CheckModel(s, name); err != nil {
+		return nil, mc, err
 	}
-	key, err := config.ResolveAPIKey(mc)
+	key, err := s.ModelAPIKey(name)
 	if err != nil {
-		return nil, mc, fmt.Errorf("model config %q: %w", name, err)
+		return nil, mc, err
 	}
 	client, err := llm.New(mc, key, s.Retry)
 	if err != nil {
@@ -408,16 +408,12 @@ func (a *app) startWarnings() []string {
 }
 
 func (a *app) newGuard(fe guard.Frontend) *guard.Guard {
-	g := guard.NewGuard(a.wl, fe, a.dl)
 	dirs := []string{a.home, filepath.Join(a.cwd, ".gohome"),
 		filepath.Join(a.cwd, ".agents", "skills"), filepath.Join(a.userHome, ".agents", "skills")}
 	if a.skills != nil {
-		for _, sk := range a.skills.Skills {
-			dirs = append(dirs, sk.Dir)
-		}
+		dirs = append(dirs, a.skills.Paths...)
 	}
-	g.SetConfigDirs(dirs...)
-	return g
+	return guard.NewGuard(a.wl, fe, a.dl, dirs...)
 }
 
 const repairHint = "run gohome in a terminal to repair it with the setup wizard"
@@ -447,7 +443,7 @@ func startupPlan(globalPath, projectPath, modelFlag string, headless bool) (star
 	if headless {
 		return startupDecision{}, fmt.Errorf("%w\n  %s", err, repairHint)
 	}
-	ps, perr := config.Load("", projectPath)
+	ps, perr := config.LoadProject(projectPath)
 	if perr != nil {
 		return startupDecision{}, err
 	}

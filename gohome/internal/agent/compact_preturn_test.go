@@ -48,13 +48,13 @@ func TestEstimateTokens(t *testing.T) {
 	sess.History = append(sess.History, common.Message{Role: common.RoleTool, Content: []common.Block{
 		{Kind: common.BlockToolResult, ResultText: strings.Repeat("r", 800)},
 	}})
-	if got := a.estimateTokens(sess); got != 650+200 {
-		t.Errorf("mark: got %d, want 850", got)
+	if got := a.estimateTokens(sess); got != 650+320 {
+		t.Errorf("mark: got %d, want 970", got)
 	}
 
 	a.sizeMark.sessionID = "other"
-	if got := a.estimateTokens(sess); got != (40+400+800)/4 {
-		t.Errorf("other session's mark: got %d, want %d", got, (40+400+800)/4)
+	if got := a.estimateTokens(sess); got != (40+400)/4+320 {
+		t.Errorf("other session's mark: got %d, want %d", got, (40+400)/4+320)
 	}
 
 	a.markSize(sess, common.Usage{InputTokens: 5000})
@@ -82,9 +82,9 @@ func TestRun_PreTurnCompactsAfterLargeToolResult(t *testing.T) {
 	reg.Register(&fakeTool{name: "big", content: strings.Repeat("x", 4000)})
 	fe := &fakeRecorder{}
 	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), reg)
-	a.CompactCfg = CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.5}
+	a.CompactCfg = CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.25}
 	ms := a.State.ModelSettings()
-	ms.ContextWindow = 1000
+	ms.ContextWindow = 2000
 	a.State.SetModelSettings(ms)
 	sess.History = longRunHistory()
 
@@ -186,7 +186,7 @@ func noticeWith(fe *fakeRecorder, text string) int {
 func TestRun_ReplyWithoutInputCountsKeepsMark(t *testing.T) {
 	const whole = -1
 	counted := &common.Usage{InputTokens: 100}
-	added := 100_000 + len("done")/4
+	added := 160_000 + len("done")/4
 	cases := []struct {
 		name          string
 		first, second *common.Usage
@@ -224,11 +224,35 @@ func TestRun_ReplyWithoutInputCountsKeepsMark(t *testing.T) {
 
 			want := tc.want
 			if want == whole {
-				want = (len(a.Prompt.Text()) + messageBytes(sess.History)) / 4
+				want = len(a.Prompt.Text())/4 + messageTokens(sess.History...)
 			}
 			if got := a.estimateTokens(sess); got != want {
 				t.Errorf("estimate = %d, want %d", got, want)
 			}
 		})
+	}
+}
+
+func TestRetryEventSaysWhatIsRetried(t *testing.T) {
+	reply := []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "text"},
+		{Kind: common.EventTurnDone, StopReason: "end_turn"},
+	}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{reply, reply}}
+	fe := &fakeRecorder{}
+	a, sess, _ := newTestAgent(t, client, fe)
+	sess.History = longRunHistory()
+	if err := a.CompactNow(context.Background(), sess); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Turn(context.Background(), sess); err != nil {
+		t.Fatal(err)
+	}
+	for i, compacting := range []bool{true, false} {
+		fe.events = nil
+		client.Requests()[i].OnRetry(common.RetryInfo{Retry: 1})
+		if ev, ok := fe.first(EventRetrying); !ok || ev.RetryCompact != compacting {
+			t.Errorf("request %d: event %+v, want RetryCompact %v", i, ev, compacting)
+		}
 	}
 }

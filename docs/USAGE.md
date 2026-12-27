@@ -9,7 +9,7 @@
 
 ## CLI flags
 
-gohome takes flags only. An extra argument prints the usage and exits with code 2. When the TUI cannot start, for example without a terminal, gohome prints the error and exits with code 1; scripts use `--prompt`.
+gohome takes flags only. An extra argument prints the usage and exits with code 2. An empty value, for example from `--session "$ID"` with an unset variable, is an error (exit 2) for `--cwd`, `--model`, `--prompt`, `--session`, `--show-session`, `--stop-session` and `--delete-session`. When the TUI cannot start, for example without a terminal, gohome prints the error and exits with code 1; scripts use `--prompt`.
 
 | Flag | Description |
 |---|---|
@@ -19,7 +19,7 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `--approve <policy>` | Headless approval policy: `deny` (default), `auto`, `ask` or `yolo`. Requires `--prompt`. See [Headless mode](HEADLESS.md) |
 | `--resume` | Resume the most recent session for the current working directory. If the session cannot be loaded, gohome exits with an error. With no sessions yet, it starts a new one. A session with no messages that another gohome has open is skipped |
 | `--session <id>` | Resume the session of the current folder (or of `--cwd`) with this ID, or with its file name without `.jsonl`. The ID is also in the `gohome: resuming session <id>` line and the `Resumed: <id>` status. Works in the TUI, with `--prompt` and with `--control`. An unknown ID is an error. Cannot be combined with `--resume`. A session that a background run still uses opens a viewer (see [Background runs](BACKGROUND.md)) |
-| `--cwd <dir>` | Run as if gohome was started in `<dir>`: it sets the working directory first, before settings, sessions and relative paths are resolved. A missing folder is an error (exit 2) |
+| `--cwd <dir>` | Run as if gohome was started in `<dir>`: it sets the working directory first, before settings, sessions and relative paths are resolved. A missing folder is an error (exit 2), except with the four session flags below: they then look for the sessions of that folder |
 | `--prompt <text>` | Run a single prompt headlessly and exit. No `--yolo` needed: calls that are not whitelisted are refused unless `--approve` says otherwise. Use `--prompt -` for interactive JSONL-over-stdin/stdout mode (requires `--verbose`) |
 | `--image <path>` | Attach an image to the `--prompt` message. Can be given more than once. Requires `--prompt <text>`; not allowed with `--prompt -` (use the JSONL `images` field). See [Images](#images) |
 | `--control` | Run one session for another program, over JSON lines on stdin and stdout. Not on Windows. Takes only `--cwd`, `--session`, `--resume`, `--model`, `--auto` and `--yolo`. See [Control mode](CONTROL.md) |
@@ -91,6 +91,8 @@ The spinner line shows what the agent is doing, with the elapsed time: `Sending`
 
 A collapsed tool entry shows at most three rows of output. It takes the last three lines and shows the start of each, so an output of one long line can use all three rows. When something is left out, the last row says what, for example `+12 earlier lines, long line cut (enter to expand)`. In a narrow window it says only `enter to expand`. The answers to a `question` call are always shown in full.
 
+When a line of output overwrites itself with carriage returns, as a progress bar does, the chat shows only its last state. The model gets the full text.
+
 The timeline keeps at most 64 KiB of each tool's output for display: the first and last 32 KiB, with a line saying how many bytes were left out. This also applies to resumed sessions. The cap is for display only: the agent history is not changed.
 
 ### Mouse and text selection
@@ -133,7 +135,7 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 gohome can send images to models that support vision. Every image is resized before it is sent: the longest side is at most 1568 px and the area at most about 1.15 megapixels. Smaller images are not scaled up. Source files can be PNG, JPEG, GIF (first frame) or WebP, up to 20 MB and 50 megapixels. JPEG rotation (EXIF orientation) is applied, so a rotated phone photo is sent upright.
 
 - **TUI:** put the path of an image file in your message. You can paste it, drag the file into the terminal, or type it. Quoted paths, escaped spaces, `file://` URLs and `~` work, and relative paths start from the project folder. The text stays as typed, and the chat shows a line such as `[image: shot.png 1200x800]`. A path that is not an image is left alone.
-- **Clipboard paste (TUI):** in the main editor, Ctrl+V (Alt+V in Windows Terminal) pastes a copied image or copied files as paths. Copied files come before image data. If your terminal sends an empty paste when the clipboard holds no text, its own paste key does the same. An image is saved as `~/.gohome/clipboard/<hash>.png`, and files there older than 24 hours are deleted when the TUI starts. macOS uses `osascript`, Linux needs `wl-paste` (Wayland) or `xclip` (X11), and Windows reads the clipboard directly. It does not work over SSH or in headless mode (use `--image`).
+- **Clipboard paste (TUI):** in the main editor, Ctrl+V (Alt+V in Windows Terminal) pastes a copied image or copied files as paths. Copied files come before image data. If your terminal sends an empty paste when the clipboard holds no text, its own paste key does the same. An image over 20 MB is refused at once. Other images are saved as `~/.gohome/clipboard/<hash>.png`, and files there older than 24 hours are deleted when the TUI starts. macOS uses `osascript`, Linux needs `wl-paste` (Wayland) or `xclip` (X11), and Windows reads the clipboard directly. It does not work over SSH or in headless mode (use `--image`).
 - **`read` tool:** when the model reads an image file, it gets the image. The same approval and whitelist rules apply as for any `read`.
 - **`--image <path>`:** attaches an image to the `--prompt` message. It can be repeated. It needs `--prompt <text>` and cannot be used with `--prompt -`. An unreadable image is a usage error (exit code 2) and nothing is sent.
 - **JSONL:** with `--prompt -`, a `user_message` can carry an `images` array of paths: `{"type":"user_message","content":"What is this?","images":["a.png"]}`. Relative paths start from the working directory. If a path cannot be read, gohome emits a warning and the whole message is skipped.
@@ -190,7 +192,7 @@ Instructions for the model...
 **How skills are used:**
 
 - The system prompt holds a `skills` section with the name and description of each skill, between the `environment` and `append` sections. The list is capped at 8,000 characters; skills past the cap are left out of the list (with a startup notice) but can still be loaded.
-- The model loads a skill with the `skill` tool. It returns the body of `SKILL.md`, the skill's folder and up to 20 file paths in the folder. Paths in a skill are relative to its folder; the model reads them with `read` and runs scripts with `shell`, which go through the usual approval rules. A `SKILL.md` over 100 KiB, or one that is not a regular file, is skipped at startup and refused by the tool.
+- The model loads a skill with the `skill` tool. It returns the body of `SKILL.md`, the skill's folder and up to 20 file paths in the folder. Paths in a skill are relative to its folder; the model reads them with `read` and runs scripts with `shell`, which go through the usual approval rules. A `SKILL.md` over 100 KiB, or one that is not a regular file, is skipped at startup and refused by the tool. When the same text is already in the conversation, the tool only says so. After a compaction removed it, or an edit of the file, it returns the full text again. A skill that is too large for the space left for tool results ([Auto-compaction](CONFIGURATION.md#auto-compaction)) is cut, and the result tells the model to read the rest of `SKILL.md` first.
 - You can load a skill yourself by starting a message with `/<skill-name>`, for example `/release-notes v1.2.0`. The skill text is added before your message. This also works in a steer, in a subagent's view and in headless `--prompt` runs. A built-in command with the same name wins.
 - Subagents get the same list and the `skill` tool.
 - An edited `SKILL.md` body applies the next time the skill is loaded. A new skill or a changed name or description needs a restart.

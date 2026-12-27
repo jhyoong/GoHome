@@ -141,8 +141,8 @@ func TestParkedRun_InputWaitsForTheRun(t *testing.T) {
 	}
 	typeRunes(m, "second")
 	requireNoInput(t, m, update(m, enterKey))
-	if len(m.pendingMessages) != 1 || m.pendingMessages[0] != "second" {
-		t.Errorf("queued = %v, want the second message", m.pendingMessages)
+	if len(m.pendingMessages) != 1 || m.pendingMessages[0].text != "second" {
+		t.Errorf("queued = %v, want the second message", m.queuedTexts())
 	}
 	typeRunes(m, "/compact")
 	requireNoInput(t, m, update(m, enterKey))
@@ -267,7 +267,7 @@ func TestHandover(t *testing.T) {
 	m := New(NewFrontend(), "main")
 	typeRunes(m, "one")
 	cmd := update(m, enterKey)
-	m.pendingMessages = []string{"two", "three"}
+	m.SetPendingMessages([]string{"two", "three"})
 	q, active := m.Handover()
 	if !active {
 		t.Fatal("no run active after a message was submitted")
@@ -341,7 +341,7 @@ func TestDetachedModel_IgnoresEverything(t *testing.T) {
 		tea.MouseClickMsg{Button: tea.MouseLeft},
 		tea.MouseWheelMsg{Button: tea.MouseWheelUp},
 		ExternalEditorMsg{Content: "edited"},
-		ApprovalReqMsg{Req: guard.ApprovalRequest{SessionID: "main", Tool: "shell"}, Reply: reply},
+		ApprovalReqOn(guard.ApprovalRequest{SessionID: "main", Tool: "shell"}, reply),
 	} {
 		if cmd := update(m, msg); cmd != nil {
 			t.Errorf("%T returned a command", msg)
@@ -379,7 +379,7 @@ func TestHandover_LeavesOpenPromptUnanswered(t *testing.T) {
 	m, _ := menuModel(t, nil)
 	reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "sudo make", NeedsSudoPassword: true})
 	m.Update(tea.KeyPressMsg{Code: '1', Text: "1"})
-	if !m.activeApproval.sudoStage {
+	if m.activeApproval.stage != stagePassword {
 		t.Fatal("the sudo password dialog is not open")
 	}
 	if _, active := m.Handover(); !active {
@@ -427,7 +427,7 @@ func TestParkedPrompt_DropsEarlyKeys(t *testing.T) {
 				}
 				*now = now.Add(time.Second - time.Millisecond)
 				update(m, c.key)
-				if len(reply) != 0 || m.activeApproval == nil || m.activeApproval.selected != 0 || m.activeApproval.steering {
+				if len(reply) != 0 || m.activeApproval == nil || m.activeApproval.selected != 0 || m.activeApproval.stage == stageSteer {
 					t.Fatal("a key in the first second had an effect")
 				}
 				*now = now.Add(time.Millisecond)

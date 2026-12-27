@@ -64,6 +64,14 @@ const (
 
 func IsBlank(text string) bool { return strings.TrimSpace(text) == "" }
 
+func ServerStopReason(reason string) string {
+	switch reason {
+	case "cancelled", "error":
+		return "server_" + reason
+	}
+	return reason
+}
+
 func CutOff(stopReason string) (why string, cut bool) {
 	switch stopReason {
 	case "max_tokens", "length":

@@ -43,8 +43,7 @@ func BenchmarkWheelStep(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		c.ScrollToBottom()
-		c.DisableAutoScroll(120)
-		c.ScrollUp(3)
+		c.Scroll(-3, 120)
 		c.Render(120)
 	}
 }

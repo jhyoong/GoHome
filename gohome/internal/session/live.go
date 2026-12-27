@@ -3,8 +3,10 @@ package session
 import (
 	"errors"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
@@ -63,15 +65,11 @@ func StampFiles(path string) (FilesStamp, error) {
 		return FilesStamp{}, err
 	}
 	s := FilesStamp{Newest: info.ModTime(), size: info.Size(), files: 1}
-	entries, err := os.ReadDir(filepath.Dir(path))
+	children, err := childFiles(path)
 	if err != nil {
 		return FilesStamp{}, err
 	}
-	parent := IDOf(path)
-	for _, entry := range entries {
-		if id, ok := fileSessionID(entry.Name()); !ok || !isChildOf(id, parent) {
-			continue
-		}
+	for _, entry := range children {
 		info, err := entry.Info()
 		if errors.Is(err, os.ErrNotExist) {
 			continue
@@ -86,4 +84,24 @@ func StampFiles(path string) (FilesStamp, error) {
 		}
 	}
 	return s, nil
+}
+
+func childFiles(path string) (map[string]os.DirEntry, error) {
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	parent := IDOf(path)
+	children := make(map[string]os.DirEntry)
+	for _, entry := range entries {
+		if id, ok := fileSessionID(entry.Name()); ok && isChildOf(id, parent) {
+			children[id] = entry
+		}
+	}
+	return children, nil
+}
+
+func SubagentIDs(path string) ([]string, error) {
+	children, err := childFiles(path)
+	return slices.Sorted(maps.Keys(children)), err
 }

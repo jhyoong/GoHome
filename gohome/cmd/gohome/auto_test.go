@@ -34,7 +34,7 @@ func TestClassifierClientDefaultUsesState(t *testing.T) {
 
 func TestClassifierClientOverrides(t *testing.T) {
 	fast := func(mc config.ModelConfig) config.Settings {
-		mc.Wire, mc.BaseURL, mc.ModelName = config.WireOpenAI, "http://127.0.0.1:1", "small"
+		mc.Wire, mc.BaseURL, mc.ModelName, mc.ContextWindow = config.WireOpenAI, "http://127.0.0.1:1", "small", 8000
 		return config.Settings{
 			ModelConfig: map[string]config.ModelConfig{"fast": mc},
 			AutoMode:    &config.AutoModeConfig{Model: "fast"},

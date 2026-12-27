@@ -1095,3 +1095,53 @@ func TestControl_StartFailures(t *testing.T) {
 		})
 	}
 }
+
+func TestControl_SignalWhileTheParkedCallIsChecked(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		sig     syscall.Signal
+		outcome string
+		code    int
+	}{
+		{syscall.SIGTERM, "parked", exitOK},
+		{syscall.SIGINT, "cancelled", exitInterrupted},
+	} {
+		t.Run(c.sig.String(), func(t *testing.T) {
+			t.Parallel()
+			w := newPTYWorld(t)
+			parkedSession(t, w.home, w.cwd)
+			p := w.control(t, "--session", "old1", "--auto")
+			p.waitRequest(1)
+			p.signal(c.sig)
+			p.waitRunEnd(c.outcome)
+			p.waitExit(c.code)
+			if s, err := session.Load(w.session(t).Path); err != nil || (s.Parked != nil) != (c.outcome == "parked") {
+				t.Errorf("loaded session: %+v, err %v; want outcome %s", s, err, c.outcome)
+			}
+		})
+	}
+}
+
+func TestControl_SIGTERMRightAfterReopen(t *testing.T) {
+	t.Parallel()
+	for i := range 20 {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			t.Parallel()
+			w := newPTYWorld(t)
+			parkedSession(t, w.home, w.cwd)
+			p := w.control(t, "--session", "old1")
+			time.Sleep(time.Duration(i) * 200 * time.Microsecond)
+			p.signal(syscall.SIGTERM)
+			for line := p.next(); line != nil; line = p.next() {
+				if line["type"] == "run_end" && line["outcome"] != "parked" {
+					t.Errorf("run_end = %v, want parked", line)
+				}
+			}
+			p.waitExit(exitOK)
+			if s, err := session.Load(w.session(t).Path); err != nil || s.Parked == nil {
+				t.Errorf("loaded session: %+v, err %v; want it parked", s, err)
+			}
+			w.requireEnd(t, "parked")
+		})
+	}
+}

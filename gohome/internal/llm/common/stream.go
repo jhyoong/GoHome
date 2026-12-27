@@ -249,6 +249,28 @@ func (s *streamer) forward(att *attempt, out chan<- StreamEvent) error {
 	return nil
 }
 
+func CollectText(ctx context.Context, events <-chan StreamEvent) (text, stopReason string, err error) {
+	var sb strings.Builder
+	ended := false
+	for ev := range events {
+		switch ev.Kind {
+		case EventTextDelta:
+			sb.WriteString(ev.TextDelta)
+		case EventTurnDone:
+			ended, stopReason = true, ev.StopReason
+		case EventError:
+			return "", "", ev.Err
+		}
+	}
+	switch {
+	case ctx.Err() != nil:
+		return "", "", ctx.Err()
+	case !ended:
+		return "", "", ErrStreamEndedEarly
+	}
+	return sb.String(), stopReason, nil
+}
+
 const maxReplyExcerpt = 200
 
 func replyExcerpt(text string) string {

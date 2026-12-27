@@ -38,7 +38,6 @@ type ChatComponent struct {
 	cursor     int
 	lay        *chatLayout
 	pending    *chatScroll
-	pendingAdj int
 }
 
 func NewChat(timeline *[]TimelineEntry, maxHeight int) *ChatComponent {
@@ -61,24 +60,25 @@ func (c *ChatComponent) SetTimeline(t *[]TimelineEntry) {
 	c.timeline = t
 }
 
-func (c *ChatComponent) ScrollUp(n int) {
-	if c.pending != nil {
-		c.pendingAdj -= n
-		c.autoScroll = false
-		return
+func (c *ChatComponent) top(total int) int {
+	if c.maxHeight <= 0 {
+		return 0
 	}
-	c.scrollTop = max(c.scrollTop-n, 0)
-	c.autoScroll = false
+	end := max(total-c.maxHeight, 0)
+	if c.autoScroll {
+		return end
+	}
+	return max(min(c.scrollTop, end), 0)
 }
 
-func (c *ChatComponent) ScrollDown(n int) {
-	if c.pending != nil {
-		c.pendingAdj += n
-		c.autoScroll = false
-		return
-	}
-	c.scrollTop += n
+func (c *ChatComponent) Scroll(delta, maxWidth int) {
+	total := c.countLines(maxWidth)
+	c.scrollTop = c.top(total) + delta
 	c.autoScroll = false
+	c.scrollTop = c.top(total)
+	if delta > 0 {
+		c.ReEnableAutoScrollIfAtBottom(maxWidth)
+	}
 }
 
 func (c *ChatComponent) ReEnableAutoScrollIfAtBottom(maxWidth int) {
@@ -105,28 +105,14 @@ func (c *ChatComponent) ScrollInfo(maxWidth int) (currentLine, totalLines int) {
 	if totalLines <= c.maxHeight {
 		return totalLines, totalLines
 	}
-
-	scrollTop := c.scrollTop
-	if c.autoScroll {
-		scrollTop = totalLines - c.maxHeight
-	} else {
-		scrollTop = min(scrollTop, totalLines-c.maxHeight)
-	}
-	scrollTop = max(scrollTop, 0)
-	viewportBottom := min(scrollTop+c.maxHeight, totalLines)
-	return viewportBottom, totalLines
+	return min(c.top(totalLines)+c.maxHeight, totalLines), totalLines
 }
 
 func (c *ChatComponent) DisableAutoScroll(maxWidth int) {
 	if !c.autoScroll {
 		return
 	}
-	if c.timeline == nil || len(*c.timeline) == 0 || c.maxHeight <= 0 {
-		c.autoScroll = false
-		return
-	}
-	total := c.countLines(maxWidth)
-	c.scrollTop = max(total-c.maxHeight, 0)
+	c.scrollTop = c.top(c.countLines(maxWidth))
 	c.autoScroll = false
 }
 
@@ -147,10 +133,7 @@ func (c *ChatComponent) EnsureCursorVisible(maxWidth int) {
 		return
 	}
 
-	effectiveTop := c.scrollTop
-	if c.autoScroll {
-		effectiveTop = total - c.maxHeight
-	}
+	effectiveTop := c.top(total)
 
 	needsAdjust := false
 	if cursorHeight > c.maxHeight {
@@ -181,14 +164,7 @@ func (c *ChatComponent) entryLines(e *TimelineEntry, maxWidth int) []string {
 		if lines == nil {
 			lines = []string{}
 		}
-		e.cachedLines = lines
-		e.cachedWidth = maxWidth
-		e.cachedExpanded = e.Expanded
-		e.cachedText = e.Text
-		e.cachedResult = e.ToolResult
-		e.cachedDiffStatus = e.Status
-		e.cachedSubagent = e.subagentOrZero()
-		e.cachedTheme = themeVersion
+		e.cachedLines, e.cachedKey = lines, e.cacheKey(maxWidth)
 	}
 	return e.cachedLines
 }
@@ -228,14 +204,7 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 
 	viewStart, viewEnd := 0, total
 	if c.maxHeight > 0 && total > c.maxHeight {
-		if c.autoScroll {
-			viewStart = total - c.maxHeight
-		} else {
-			maxScroll := total - c.maxHeight
-			c.scrollTop = min(c.scrollTop, maxScroll)
-			c.scrollTop = max(c.scrollTop, 0)
-			viewStart = c.scrollTop
-		}
+		viewStart = c.top(total)
 		viewEnd = min(viewStart+c.maxHeight, total)
 	}
 
@@ -293,15 +262,19 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 	if total > c.maxHeight && c.maxHeight > 0 && len(all) > 0 {
 		effectiveTop := viewStart
 		if effectiveTop > 0 {
-			all[0] = ansiDim + all[0] + ansiReset
+			all[0] = dimLine(all[0])
 		}
 		if viewEnd < total {
 			last := len(all) - 1
-			all[last] = ansiDim + all[last] + ansiReset
+			all[last] = dimLine(all[last])
 		}
 	}
 
 	return all
+}
+
+func dimLine(line string) string {
+	return ansiDim + reapplyAfterReset(line, ansiDim) + ansiReset
 }
 
 func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
@@ -319,7 +292,7 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 
 	switch e.Kind {
 	case KindUser:
-		text := WrapText(expandTabs(sanitizeText(e.Text)), contentW)
+		text := wrapKeepIndent(sanitizeText(e.Text), contentW)
 		for j, l := range text {
 			prefix := "  "
 			if j == 0 {
@@ -363,7 +336,7 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 			withMarker(marker, []string{tlTheme.Thinking.Render(summary)})
 			break
 		}
-		wrapped := WrapText(expandTabs(trimmed), contentW)
+		wrapped := wrapKeepIndent(trimmed, contentW)
 		for i, l := range wrapped {
 			wrapped[i] = tlTheme.Thinking.Render(l)
 		}
@@ -377,6 +350,9 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 			break
 		}
 		lines = renderToolEntry(e, maxWidth)
+
+	case KindReturned:
+		lines = renderToolEntry(&TimelineEntry{ToolName: "returned", ToolResult: e.Text, Status: e.Status, Expanded: e.Expanded}, maxWidth)
 
 	case KindNotice:
 		noticeLines := strings.Split(e.Text, "\n")
@@ -619,7 +595,7 @@ func formatDuration(d time.Duration) string {
 	if d < time.Second {
 		return fmt.Sprintf("%dms", d.Milliseconds())
 	}
-	return fmt.Sprintf("%.1fs", d.Seconds())
+	return formatElapsed(d)
 }
 
 func formatTurnStats(s *TurnStatsData) string {
@@ -658,18 +634,9 @@ func rawToolArg(toolName, inputJSON string) (arg string, fallback bool) {
 		return fmt.Sprintf("%d questions", len(qs)), false
 	}
 
-	if key := mainArgKey(toolName); key != "" {
-		var m map[string]json.RawMessage
-		if err := json.Unmarshal([]byte(inputJSON), &m); err == nil {
-			if raw, ok := m[key]; ok {
-				var val string
-				if err2 := json.Unmarshal(raw, &val); err2 == nil {
-					return val, false
-				}
-			}
-		}
+	if val, ok := tools.MainArg(toolName, json.RawMessage(inputJSON)); ok {
+		return val, false
 	}
-
 	return inputJSON, true
 }
 
@@ -719,8 +686,9 @@ func wrapKeepIndent(s string, width int) []string {
 	for _, line := range strings.Split(expandTabs(s), "\n") {
 		rest := strings.TrimLeft(line, " ")
 		indent := line[:len(line)-len(rest)]
-		if len(indent) >= width {
-			indent = ""
+		if len(indent) > width/2 && VisualWidth(line) > width {
+			out = append(out, WrapText(line, width)...)
+			continue
 		}
 		for _, l := range WrapText(rest, width-len(indent)) {
 			out = append(out, indent+l)
@@ -730,6 +698,22 @@ func wrapKeepIndent(s string, width int) []string {
 }
 
 const maxDisplayToolOutput = 64 * 1024
+
+func displayOutput(s string) string {
+	return capToolOutput(sanitizeText(lastOverwrites(s)))
+}
+
+func lastOverwrites(s string) string {
+	if !strings.Contains(s, "\r") {
+		return s
+	}
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		l = strings.TrimRight(l, "\r")
+		lines[i] = l[strings.LastIndexByte(l, '\r')+1:]
+	}
+	return strings.Join(lines, "\n")
+}
 
 func capToolOutput(s string) string {
 	if len(s) <= maxDisplayToolOutput {

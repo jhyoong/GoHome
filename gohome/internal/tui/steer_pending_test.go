@@ -66,8 +66,8 @@ func TestSteerStaysPendingWhileStreaming(t *testing.T) {
 	if main.PendingSteer != "" {
 		t.Errorf("PendingSteer = %q after delivery", main.PendingSteer)
 	}
-	if m.statusMsg != "" {
-		t.Errorf("statusMsg = %q after delivery, want cleared", m.statusMsg)
+	if m.statusText() != "" {
+		t.Errorf("statusMsg = %q after delivery, want cleared", m.statusText())
 	}
 	if out := StripAnsi(m.View().Content); strings.Contains(out, "Pending:") {
 		t.Errorf("view still shows Pending after delivery:\n%s", out)
@@ -88,7 +88,7 @@ func TestCancelRestoresUnsentMessages(t *testing.T) {
 		t.Errorf("editor = %q, want %q", got, want)
 	}
 	if m.sessions["main"].PendingSteer != "" || len(m.pendingMessages) != 0 {
-		t.Errorf("pending not cleared: steer %q, queue %v", m.sessions["main"].PendingSteer, m.pendingMessages)
+		t.Errorf("pending not cleared: steer %q, queue %v", m.sessions["main"].PendingSteer, m.queuedTexts())
 	}
 	select {
 	case got := <-m.steerCh:
@@ -160,4 +160,40 @@ func TestDenyStopRestoresUnreadSteer(t *testing.T) {
 		t.Errorf("editor = %q, want %q", got, want)
 	}
 	requireEmpty(t, m.steerCh)
+}
+
+func deliverSteer(m *Model, sessionID, text string) {
+	m.Update(AgentEventMsg{SessionID: sessionID, Ev: agent.Event{Kind: agent.EventSteerDelivered, SteerText: text}})
+}
+
+func TestCancelLeavesASteerTheAgentTook(t *testing.T) {
+	m := startStreaming(t)
+	submit(m, "steer")
+	<-m.steerCh
+	submit(m, "queued")
+
+	m.cancelRun()
+
+	if got := m.editor.Value(); got != "queued" {
+		t.Errorf("editor = %q, want only the message that was not taken", got)
+	}
+	deliverSteer(m, "main", "steer")
+	runDone(m)
+	if got := m.editor.Value(); got != "queued" {
+		t.Errorf("editor = %q after the end, want it unchanged", got)
+	}
+	if n := countEntries(m, "steer"); n != 1 {
+		t.Errorf("%d entries with the steer, want 1", n)
+	}
+}
+
+func TestTakenSteerNeverDeliveredComesBack(t *testing.T) {
+	m := startStreaming(t)
+	submit(m, "steer")
+	<-m.steerCh
+	m.cancelRun()
+	runDone(m)
+	if got := m.editor.Value(); got != "steer" {
+		t.Errorf("editor = %q, want the message the model never got", got)
+	}
 }

@@ -281,7 +281,7 @@ func TestLoadResumedChildViewEntries(t *testing.T) {
 		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}},
 	}
 	h = append(h, subagentTurn("tu1", "first", "first done", false)...)
-	h = append(h, subagentTurn("tu2", "again", "resumed failed", true)...)
+	h = append(h, resumeTurn("tu2", "p1-sub-1", "again", "resumed failed", true)...)
 	child := resumedChild("p1-sub-1", "tu1", "first")
 	child.ParentToolUseIDs = []string{"tu1", "tu2"}
 
@@ -297,12 +297,12 @@ func TestLoadResumedChildViewEntries(t *testing.T) {
 	}
 	returned := 0
 	for _, e := range tl {
-		if e.ToolName == "returned" {
+		if e.Kind == KindReturned {
 			returned++
 		}
 	}
 	last := tl[len(tl)-1]
-	if returned != 1 || last.ToolName != "returned" || last.ToolResult != "resumed failed" || last.Status != "error" {
+	if returned != 1 || last.Kind != KindReturned || last.Text != "resumed failed" || last.Status != "error" {
 		t.Errorf("returned entries = %d, last = %+v; want one, from the last call", returned, last)
 	}
 	if sv.Task != "first" {

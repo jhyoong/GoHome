@@ -65,12 +65,12 @@ func waitInBackground(msg, logPath string, wg *sync.WaitGroup, state *agent.Sess
 		slog.Error("cannot let go of the terminal", "err", err)
 	}
 	wg.Wait()
-	return endReason(state, "background_done")
+	return endReason(state, session.EndBackgroundDone)
 }
 
 func endReason(state *agent.SessionState, reason string) string {
 	if state.Session().Parked != nil {
-		return "parked"
+		return session.EndParked
 	}
 	return reason
 }
@@ -84,6 +84,13 @@ Watch or take over from another terminal with: gohome --session %s`, pid, p, ses
 		msg += "\nLog: " + logPath
 	}
 	return msg
+}
+
+func unreadNote(text string) string {
+	if text == "" {
+		return ""
+	}
+	return "\nThe subagent has not read your message yet. If it ends first, the message is lost:\n" + text
 }
 
 type signalWatch struct {

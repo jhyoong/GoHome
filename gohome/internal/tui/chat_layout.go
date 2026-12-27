@@ -16,9 +16,8 @@ type chatLayout struct {
 func (c *ChatComponent) layout(width int) *chatLayout {
 	l := c.lay
 	if l != nil && l.width != width && !c.autoScroll && c.pending == nil {
-		st := c.ScrollState()
+		st := l.placeOf(c.scrollTop)
 		c.pending = &st
-		c.pendingAdj = 0
 	}
 	if l == nil || l.width != width {
 		l = &chatLayout{width: width}
@@ -103,6 +102,7 @@ func (l *chatLayout) entryAt(line int) (idx, offset int) {
 type chatScroll struct {
 	Auto        bool
 	Entry, Line int
+	BlankAfter  bool
 }
 
 func (c *ChatComponent) ScrollState() chatScroll {
@@ -115,21 +115,18 @@ func (c *ChatComponent) ScrollState() chatScroll {
 	if c.lay == nil {
 		return chatScroll{}
 	}
-	idx, off := c.lay.entryAt(c.scrollTop)
+	return c.lay.placeOf(c.top(c.lay.total))
+}
+
+func (l *chatLayout) placeOf(line int) chatScroll {
+	idx, off := l.entryAt(line)
 	if idx < 0 {
 		return chatScroll{}
 	}
-	if off >= c.lay.counts[idx] {
-		off = c.lay.counts[idx] - 1
+	if last := l.counts[idx] - 1; off > last {
+		return chatScroll{Entry: idx, Line: last, BlankAfter: true}
 	}
 	return chatScroll{Entry: idx, Line: off}
-}
-
-func (c *ChatComponent) scrollGap() int {
-	if c.autoScroll || c.pending != nil || c.lay == nil {
-		return 0
-	}
-	return max(c.scrollTop-c.lay.lineOf(c.ScrollState()), 0)
 }
 
 func (c *ChatComponent) SetScrollState(s chatScroll) {
@@ -139,7 +136,6 @@ func (c *ChatComponent) SetScrollState(s chatScroll) {
 		return
 	}
 	c.pending = &s
-	c.pendingAdj = 0
 	if c.lay != nil && c.timeline != nil {
 		c.layout(c.lay.width)
 	}
@@ -150,10 +146,9 @@ func (c *ChatComponent) resolvePending(l *chatLayout) {
 		return
 	}
 	if !c.autoScroll {
-		c.scrollTop = max(l.lineOf(*c.pending)+c.pendingAdj, 0)
+		c.scrollTop = l.lineOf(*c.pending)
 	}
 	c.pending = nil
-	c.pendingAdj = 0
 }
 
 func (l *chatLayout) lineOf(s chatScroll) int {
@@ -163,6 +158,9 @@ func (l *chatLayout) lineOf(s chatScroll) int {
 	}
 	if i < 0 {
 		return 0
+	}
+	if s.BlankAfter {
+		return l.starts[i] + l.counts[i]
 	}
 	line := min(s.Line, l.counts[i]-1)
 	line = max(line, 0)

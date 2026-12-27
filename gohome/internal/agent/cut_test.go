@@ -328,3 +328,51 @@ func TestCut_KeepsModelSwitch(t *testing.T) {
 		})
 	}
 }
+
+type steerHookFrontend struct {
+	*fakeRecorder
+	onSteerCheck func()
+}
+
+func (f steerHookFrontend) SteerCh() <-chan string {
+	f.onSteerCheck()
+	return f.fakeRecorder.SteerCh()
+}
+
+func TestCut_NotAfterTheRunIsFinished(t *testing.T) {
+	ctx, cancel := userCancelCtx(t)
+	fe := &fakeRecorder{}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{finalTurn("answer")}}
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+	a.Frontend = steerHookFrontend{fe, cancel}
+
+	a.AddUserMessage(sess, UserInput{Text: "hello"})
+	if err := a.Run(ctx, sess); err != nil {
+		t.Fatalf("Run = %v, want nil: the cancel came too late", err)
+	}
+	if n := fe.count(EventRewound); n != 0 || len(sess.History) != 2 {
+		t.Errorf("%d rewound events, history %+v; want the finished run kept", n, sess.History)
+	}
+}
+
+func TestCut_NotAfterADenyEndedTheRun(t *testing.T) {
+	ctx, cancel := userCancelCtx(t)
+	fe := &fakeRecorder{approval: guard.ApprovalDecision{Outcome: guard.Deny}}
+	fe.onEmit = func(ev Event) {
+		if ev.Kind == EventToolDenied {
+			cancel()
+		}
+	}
+	reg := tools.NewRegistry()
+	reg.Register(&fakeTool{name: "write"})
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{toolTurn("", "write:t1")}}
+	a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), reg)
+
+	a.AddUserMessage(sess, UserInput{Text: "hello"})
+	if err := a.Run(ctx, sess); !errors.Is(err, ErrToolDenied) {
+		t.Fatalf("Run = %v, want the deny: the cancel came too late", err)
+	}
+	if n := fe.count(EventRewound); n != 0 || len(sess.History) != 3 {
+		t.Errorf("%d rewound events, history %+v; want the denied run kept", n, sess.History)
+	}
+}

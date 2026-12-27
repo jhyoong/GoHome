@@ -134,6 +134,40 @@ func TestResumeSession_RefusesLockedTarget(t *testing.T) {
 	sessiontest.CheckLive(t, curPath, true)
 }
 
+func TestReportUnsaved(t *testing.T) {
+	home, cwd := t.TempDir(), t.TempDir()
+	state, _ := activeState(t, cwd)
+	var notices []string
+	swap := func(want error) {
+		t.Helper()
+		defer reportUnsaved(state, func(text string) { notices = append(notices, text) })()
+		if _, err := newSession(state, home, cwd, &createdFiles{}); !errors.Is(err, want) {
+			t.Fatalf("newSession = %v, want %v", err, want)
+		}
+	}
+
+	state.Writer().Emit(42)
+	state.MarkBusy()
+	swap(agent.ErrRunActive)
+	if len(notices) != 0 {
+		t.Errorf("notices = %q after a refused swap, want none", notices)
+	}
+	state.MarkIdle()
+	swap(nil)
+	if len(notices) != 1 || !strings.HasPrefix(notices[0], "session cur not saved: ") {
+		t.Errorf("notices = %q, want one about the old session", notices)
+	}
+
+	state.Writer().Emit(42)
+	if err := state.Writer().TakeErr(); err == nil {
+		t.Fatal("TakeErr = nil, want the write error")
+	}
+	swap(nil)
+	if len(notices) != 1 {
+		t.Errorf("notices = %q, want nothing about an error the user already saw", notices)
+	}
+}
+
 func TestResumeAndNewSession_MoveLock(t *testing.T) {
 	home, cwd := t.TempDir(), t.TempDir()
 	path := savedSession(t, home, cwd)

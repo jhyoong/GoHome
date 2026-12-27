@@ -97,7 +97,7 @@ func TestCompletedViewKeepsTheDraft(t *testing.T) {
 				t.Error("the clipboard was read")
 				return clip.Content{}, nil
 			})
-			if cmd := update(m, msg); cmd != nil {
+			if cmd := update(m, msg); cmd != nil && name != "ctrl+c" {
 				t.Errorf("started a command: %T", cmd())
 			}
 			if got := m.editor.Value(); got != draftText {

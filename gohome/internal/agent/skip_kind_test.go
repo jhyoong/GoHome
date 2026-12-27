@@ -61,6 +61,7 @@ func TestSkipKindReachesEventsAndTheSessionFile(t *testing.T) {
 			}
 			a, sess := newTestAgentWithGuard(t, client, fe, g, reg)
 			a.save(session.SessionStart{ID: sess.ID, CWD: sess.CWD(), StartedAt: time.Now()})
+			a.appendUserMessage(sess, userBlocks("go", nil))
 			_ = a.Run(ctx, sess)
 			if err := a.State.Writer().Close(); err != nil {
 				t.Fatal(err)
@@ -73,7 +74,7 @@ func TestSkipKindReachesEventsAndTheSessionFile(t *testing.T) {
 				if got := eventSkip(fe.events, id); got != c.want[i] {
 					t.Errorf("%s event: skip = %q, want %q", id, got, c.want[i])
 				}
-				if got := loaded.History[1].Content[i].Skip; got != c.want[i] {
+				if got := loaded.History[2].Content[i].Skip; got != c.want[i] {
 					t.Errorf("%s in the file: skip = %q, want %q", id, got, c.want[i])
 				}
 			}

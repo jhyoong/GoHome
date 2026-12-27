@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
+
+	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
 var ErrAPIKeyEnvNotSet = errors.New("API key environment variable is not set")
@@ -57,8 +59,9 @@ func ValidateMaxTokensField(name string, cfg ModelConfig) error {
 	case "", MaxTokensFieldMaxTokens, MaxTokensFieldMaxCompletionTokens:
 		return nil
 	}
-	return fmt.Errorf("model config %q: unknown maxTokensField %q (use %q or %q)",
-		name, cfg.MaxTokensField, MaxTokensFieldMaxTokens, MaxTokensFieldMaxCompletionTokens)
+	return atKey(fmt.Errorf("model config %q: unknown maxTokensField %q (use %q or %q)",
+		name, cfg.MaxTokensField, MaxTokensFieldMaxTokens, MaxTokensFieldMaxCompletionTokens),
+		"modelConfig", name, "maxTokensField")
 }
 
 type Settings struct {
@@ -90,6 +93,8 @@ type Settings struct {
 	Theme ThemeConfig `json:"theme,omitzero"`
 
 	Skills *SkillsConfig `json:"skills,omitempty"`
+
+	sources *sources
 }
 
 type ThemeConfig struct {
@@ -126,8 +131,8 @@ func (s Settings) MaxClassifierRetries() int {
 }
 
 const (
-	RetryModeFixed       = "fixed"
-	RetryModeExponential = "exponential"
+	RetryModeFixed       = common.RetryModeFixed
+	RetryModeExponential = common.RetryModeExponential
 )
 
 type RetryConfig struct {
@@ -173,23 +178,27 @@ func EffectiveRetry(global, model *RetryConfig) RetryConfig {
 	return out
 }
 
-func (r RetryConfig) Validate(where string) error {
+func (r RetryConfig) validate(where string, at ...string) error {
+	bad := func(key, format string, args ...any) error {
+		return atKey(fmt.Errorf(where+": "+format, args...), append(slices.Clone(at), key)...)
+	}
 	switch r.Mode {
 	case RetryModeFixed, RetryModeExponential:
 	default:
-		return fmt.Errorf("%s: mode %q is not valid (use %q or %q)", where, r.Mode, RetryModeFixed, RetryModeExponential)
+		return bad("mode", "mode %q is not valid (use %q or %q)", r.Mode, RetryModeFixed, RetryModeExponential)
 	}
 	if r.MaxRetries != nil && *r.MaxRetries < -1 {
-		return fmt.Errorf("%s: maxRetries %d is not valid (use -1 for no limit, 0 for no retries, or a positive number)", where, *r.MaxRetries)
+		return bad("maxRetries", "maxRetries %d is not valid (use -1 for no limit, 0 for no retries, or a positive number)", *r.MaxRetries)
 	}
 	if r.BaseMs < 0 {
-		return fmt.Errorf("%s: baseMs %d is not valid (use 1 or more)", where, r.BaseMs)
+		return bad("baseMs", "baseMs %d is not valid (use 1 or more)", r.BaseMs)
 	}
 	if r.MaxDelayMs < 0 {
-		return fmt.Errorf("%s: maxDelayMs %d is not valid (use 1 or more)", where, r.MaxDelayMs)
+		return bad("maxDelayMs", "maxDelayMs %d is not valid (use 1 or more)", r.MaxDelayMs)
 	}
 	if r.Mode == RetryModeExponential && r.MaxDelayMs < r.BaseMs {
-		return fmt.Errorf("%s: maxDelayMs %d is less than baseMs %d", where, r.MaxDelayMs, r.BaseMs)
+		err := bad("maxDelayMs", "maxDelayMs %d is less than baseMs %d", r.MaxDelayMs, r.BaseMs)
+		return atKey(err, append(slices.Clone(at), "baseMs")...)
 	}
 	return nil
 }
@@ -203,40 +212,41 @@ type WebSearchConfig struct {
 
 func (w WebSearchConfig) Validate() error {
 	if w.Backend != "searxng" {
-		return fmt.Errorf("webSearch.backend must be \"searxng\", got %q", w.Backend)
+		return atKey(fmt.Errorf("webSearch.backend must be \"searxng\", got %q", w.Backend), "webSearch", "backend")
 	}
 	if err := ValidateBaseURL(w.BaseURL); err != nil {
-		return fmt.Errorf("webSearch.baseURL: %w", err)
+		return atKey(fmt.Errorf("webSearch.baseURL: %w", err), "webSearch", "baseURL")
 	}
 	return nil
 }
 
-type layer map[string]json.RawMessage
+func (s Settings) CheckWebSearch() error {
+	if s.WebSearch == nil {
+		return nil
+	}
+	return s.nameFile(s.WebSearch.Validate())
+}
 
-func readLayer(path string) (layer, error) {
+func readLayer(path string) (map[string]json.RawMessage, error) {
 	if path == "" {
 		return nil, nil
 	}
-	data, err := ReadRaw(path)
+	data, obj, err := ReadRawObject(path)
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", path, err)
+		return nil, err
 	}
-	if data == nil {
+	if len(obj) == 0 {
 		return nil, nil
 	}
-	return parseLayer(data, path)
+	return obj, checkTypes(path, data)
 }
 
-func parseLayer(data []byte, name string) (layer, error) {
-	var l layer
-	if err := json.Unmarshal(data, &l); err != nil {
-		return nil, fmt.Errorf("invalid JSON in %s: %w", name, err)
+func checkTypes(name string, data []byte) error {
+	var s Settings
+	if err := json.Unmarshal(data, &s); err != nil {
+		return fmt.Errorf("invalid JSON in %s: %w", name, err)
 	}
-	var check Settings
-	if err := json.Unmarshal(data, &check); err != nil {
-		return nil, fmt.Errorf("invalid JSON in %s: %w", name, err)
-	}
-	return l, nil
+	return nil
 }
 
 func mergeObjects(base, over map[string]json.RawMessage) map[string]json.RawMessage {
@@ -281,51 +291,47 @@ func Load(globalPath, projectPath string) (Settings, error) {
 	return merge(global, globalPath, project, projectPath, true)
 }
 
-func merge(global layer, globalName string, project layer, projectName string, checkAutoModel bool) (Settings, error) {
-	data, err := json.Marshal(mergeObjects(global, project))
+func merge(global map[string]json.RawMessage, globalName string, project map[string]json.RawMessage, projectName string, checkAutoModel bool) (Settings, error) {
+	s, err := Decode(global, project)
 	if err != nil {
-		return Settings{}, err
+		return Settings{}, fmt.Errorf("%s and %s: %w", globalName, projectName, err)
 	}
-	s := Settings{AutoCompact: true}
-	if err := json.Unmarshal(data, &s); err != nil {
-		return Settings{}, fmt.Errorf("merge %s and %s: %w", globalName, projectName, err)
-	}
-	if s.ModelConfig == nil {
-		s.ModelConfig = make(map[string]ModelConfig)
-	}
+	s.sources = &sources{{globalName, global}, {projectName, project}}
 	if err := s.validate(checkAutoModel); err != nil {
-		return Settings{}, err
+		return Settings{}, s.nameFile(err)
 	}
 	return s, nil
 }
 
 func (s Settings) validate(checkAutoModel bool) error {
+	if err := EffectiveRetry(s.Retry, nil).validate("retry", "retry"); err != nil {
+		return err
+	}
 	for _, name := range slices.Sorted(maps.Keys(s.ModelConfig)) {
 		mc := s.ModelConfig[name]
 		if mc.ContextWindow <= 0 {
-			return fmt.Errorf("model config %q: contextWindow is required (the model's context window in tokens)", name)
+			return atKey(fmt.Errorf("model config %q: contextWindow %w (the model's context window in tokens)", name, errRequired),
+				"modelConfig", name, "contextWindow")
 		}
 		if mc.ChatTemplateEnableThinking && mc.Wire != WireOpenAI {
-			return fmt.Errorf("model config %q: chatTemplateEnableThinking applies only to the openai wire", name)
+			return atKey(fmt.Errorf("model config %q: chatTemplateEnableThinking applies only to the openai wire", name),
+				"modelConfig", name, "chatTemplateEnableThinking")
 		}
 		where := fmt.Sprintf("model config %q retry", name)
-		if err := EffectiveRetry(s.Retry, mc.Retry).Validate(where); err != nil {
+		if err := EffectiveRetry(s.Retry, mc.Retry).validate(where, "modelConfig", name, "retry"); err != nil {
 			return err
 		}
 	}
-	if err := EffectiveRetry(s.Retry, nil).Validate("retry"); err != nil {
-		return err
-	}
 	if s.AutoMode != nil && s.AutoMode.Model != "" && checkAutoModel {
 		if _, ok := s.ModelConfig[s.AutoMode.Model]; !ok {
-			return fmt.Errorf("autoMode.model %q is not a model config", s.AutoMode.Model)
+			return atKey(fmt.Errorf("autoMode.model %q is not a model config", s.AutoMode.Model), "autoMode", "model")
 		}
 	}
 	switch s.AutoCompactMode {
 	case "", CompactModePercentage, CompactModeLeftover:
 	default:
-		return fmt.Errorf("autoCompactMode %q is not valid (use %q or %q)",
-			s.AutoCompactMode, CompactModePercentage, CompactModeLeftover)
+		return atKey(fmt.Errorf("autoCompactMode %q is not valid (use %q or %q)",
+			s.AutoCompactMode, CompactModePercentage, CompactModeLeftover), "autoCompactMode")
 	}
 	return s.checkFields()
 }
@@ -346,6 +352,14 @@ func ResolveAPIKey(e ModelConfig) (string, error) {
 		return val, nil
 	}
 	return "", fmt.Errorf("%w: %q (named by apiKeyEnv)", ErrAPIKeyEnvNotSet, e.APIKeyEnv)
+}
+
+func (s Settings) ModelAPIKey(name string) (string, error) {
+	key, err := ResolveAPIKey(s.ModelConfig[name])
+	if err != nil {
+		err = fmt.Errorf("model config %q: %w", name, err)
+	}
+	return key, s.nameFile(atKey(err, "modelConfig", name, "apiKeyEnv"))
 }
 
 func DefaultGlobalPath(userHome string) string {

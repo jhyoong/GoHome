@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"runtime/debug"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -121,15 +123,13 @@ func (a *Agent) resumeParkedChild(ctx context.Context, parent *session.Session, 
 	if err != nil {
 		return failed(fmt.Errorf("open child writer: %w", err), hint)
 	}
-	defer func() { _ = cw.Close() }()
 	child.ParentToolUseID = block.ToolUseID
 
 	client, ms := a.State.ClientAndModel()
 	childAgent := a.newChildAgent(child, cw, client, ms)
 	childAgent.lastReply = lastTextIn(child.History)
 	a.emitChildStarted(parent, child)
-	runErr := childAgent.ResumeParked(ctx, child)
-	return a.childResult(ctx, childAgent, runErr)
+	return a.finishChild(ctx, childAgent, childAgent.ResumeParked)
 }
 
 func (a *Agent) newChildAgent(child *session.Session, cw *session.Writer, client common.Client, ms ModelSettings) *Agent {
@@ -175,7 +175,20 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		Resumed: resumed,
 	})
 
-	runErr := childAgent.Run(ctx, child)
+	return a.finishChild(ctx, childAgent, childAgent.Run)
+}
+
+func (a *Agent) finishChild(ctx context.Context, childAgent *Agent, run func(context.Context, *session.Session) error) (string, bool, error) {
+	child := childAgent.State.Session()
+	runErr := func() (err error) {
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("subagent panicked", "session", child.ID, "panic", r, "stack", string(debug.Stack()))
+				err = fmt.Errorf("panic: %v", r)
+			}
+		}()
+		return run(ctx, child)
+	}()
 	return a.childResult(ctx, childAgent, runErr)
 }
 
@@ -185,17 +198,17 @@ func (a *Agent) childResult(ctx context.Context, childAgent *Agent, runErr error
 
 	childAgent.drainSteer()
 
-	endReason := "done"
+	endReason := session.EndDone
 	switch {
 	case runErr == nil:
 	case callStillWaits(runErr):
-		endReason = "parked"
+		endReason = session.EndParked
 	case errors.Is(runErr, context.Canceled) || ctx.Err() != nil:
-		endReason = "cancelled"
+		endReason = session.EndCancelled
 	case errors.Is(runErr, ErrToolDenied):
-		endReason = "stopped"
+		endReason = session.EndStopped
 	default:
-		endReason = "error"
+		endReason = session.EndError
 	}
 
 	a.emit(childID, Event{
@@ -203,29 +216,32 @@ func (a *Agent) childResult(ctx context.Context, childAgent *Agent, runErr error
 		EndReason: endReason,
 	})
 
-	isError := runErr != nil && endReason != "stopped"
+	isError := runErr != nil && endReason != session.EndStopped
 
 	cw.Emit(session.SessionEnd{Reason: endReason})
 
-	if endReason != "parked" {
+	if endReason != session.EndParked {
 		a.save(session.SubagentDone{
 			ChildID: childID,
 			IsError: isError,
 		})
 	}
 
-	_ = cw.Close()
+	if err := cw.Close(); err != nil {
+		slog.Error("session write failed", "session", childID, "err", err)
+		a.notice(child.ParentID, fmt.Sprintf("Subagent %s: session not saved: %v", childID, err))
+	}
 
 	hint := resumeHint(childID)
 	switch endReason {
-	case "parked":
+	case session.EndParked:
 		if errors.Is(runErr, ErrApprovalNotSaved) {
 			return "", true, runErr
 		}
 		return "", true, &ParkedError{ChildID: childID}
-	case "cancelled":
+	case session.EndCancelled:
 		return "", true, runErr
-	case "stopped":
+	case session.EndStopped:
 		var de *DeniedError
 		tool, summary := "a tool", ""
 		if errors.As(runErr, &de) {
@@ -235,7 +251,7 @@ func (a *Agent) childResult(ctx context.Context, childAgent *Agent, runErr error
 			"This was a user decision, do not retry the same call.\n"+
 			"Last reply from the subagent:\n%s\n%s",
 			childID, tool, capDetail(summary), capReply(cmp.Or(childAgent.lastReply, "(none)")), hint), false, nil
-	case "error":
+	case session.EndError:
 		return fmt.Sprintf("Subagent %s failed: %s\nLast reply from the subagent:\n%s\n%s",
 			childID, capDetail(runErr.Error()), capReply(cmp.Or(childAgent.lastReply, "(none)")), hint), true, nil
 	}

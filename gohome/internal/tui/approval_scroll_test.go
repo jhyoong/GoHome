@@ -19,10 +19,7 @@ func newLongCommandModel(t *testing.T) *Model {
 		lines = append(lines, fmt.Sprintf("LINE_%02d", i))
 	}
 	input, _ := json.Marshal(map[string]string{"command": strings.Join(lines, "\n")})
-	m.Update(ApprovalReqMsg{
-		Req:   guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: input},
-		Reply: make(chan guard.ApprovalDecision, 1),
-	})
+	m.Update(ApprovalReqOn(guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: input}, make(chan guard.ApprovalDecision, 1)))
 	m.Update(tuitest.Text("v"))
 	return m
 }

@@ -71,7 +71,7 @@ func TestCompact_KeepsRecentMessages(t *testing.T) {
 		t.Errorf("prefix[1] = %q, want 'reply'", sess.History[1].Content[0].Text)
 	}
 
-	want := "[Auto-compact summary]\n\n" + summaryText
+	want := session.CompactSummaryPrefix + summaryText
 	if sess.History[2].Content[0].Text != want {
 		t.Errorf("summary message = %q, want %q", sess.History[2].Content[0].Text, want)
 	}
@@ -839,4 +839,27 @@ func TestCompact_NoWaitAfterCancel(t *testing.T) {
 	if a.compactWait != (compactWait{}) {
 		t.Errorf("compactWait = %+v after a cancel, want none", a.compactWait)
 	}
+}
+
+func TestCompact_ModelSwitchEndsTheWait(t *testing.T) {
+	client := &llmtest.Client{Err: &common.StatusError{Prefix: "openai", Code: 400, Body: "too long"}}
+	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
+	sess.History = longHistory()
+	compact := func(wantRequests int) {
+		t.Helper()
+		_ = a.compact(context.Background(), sess, false)
+		if n := len(client.Requests()); n != wantRequests {
+			t.Errorf("requests = %d, want %d", n, wantRequests)
+		}
+	}
+	compact(1)
+	compact(1)
+	ms := a.State.ModelSettings()
+	ms.MaxTokens++
+	a.State.SetModelSettings(ms)
+	compact(1)
+	ms.ConfigName = "better"
+	a.State.SetModelSettings(ms)
+	compact(2)
+	compact(2)
 }

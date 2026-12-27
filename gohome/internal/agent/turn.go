@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"log/slog"
@@ -23,69 +24,48 @@ func (a *Agent) emitTurnError(sessionID string, err error) {
 	})
 }
 
+type replyBuilder struct {
+	blocks []common.Block
+	open   bool
+	text   strings.Builder
+}
+
+func (r *replyBuilder) closeOpen() {
+	if r.open {
+		r.blocks[len(r.blocks)-1].Text = r.text.String()
+	}
+	r.text.Reset()
+	r.open = false
+}
+
+func (r *replyBuilder) add(b common.Block) {
+	r.closeOpen()
+	r.blocks = append(r.blocks, b)
+}
+
+func (r *replyBuilder) delta(kind common.BlockKind, text string) {
+	if text == "" {
+		return
+	}
+	if !r.open || r.blocks[len(r.blocks)-1].Kind != kind {
+		r.add(common.Block{Kind: kind})
+		r.open = true
+	}
+	r.text.WriteString(text)
+}
+
+func (r *replyBuilder) thinkingDone(signature string) {
+	if r.open && r.blocks[len(r.blocks)-1].Kind == common.BlockThinking {
+		r.blocks[len(r.blocks)-1].Signature = signature
+	} else if signature != "" {
+		r.add(common.Block{Kind: common.BlockThinking, Signature: signature})
+	}
+	r.closeOpen()
+}
+
 func (a *Agent) Turn(ctx context.Context, sess *session.Session) (*common.Usage, error) {
-	client, ms := a.State.ClientAndModel()
-	system := a.Prompt.Text()
-	imagesOff := a.State.ImagesOff()
-	msgs := joinUserMessages(sess.History)
-	if imagesOff {
-		msgs = common.WithoutImages(msgs)
-	}
-	req := common.Request{
-		Model:           ms.Name,
-		System:          system,
-		Messages:        msgs,
-		Tools:           a.Tools.Schemas(),
-		MaxTokens:       ms.requestMaxTokens(),
-		Thinking:        ms.Thinking,
-		ThinkingBudget:  ms.ThinkingBudget,
-		ReasoningEffort: ms.ReasoningEffort,
-		OnRetry:         a.retryNotice(sess.ID),
-	}
-
 	start := time.Now()
-	if client == nil {
-		err := ErrNoClient
-		a.emitTurnError(sess.ID, err)
-		return nil, err
-	}
-	var (
-		blocks     []common.Block
-		open       bool
-		openText   strings.Builder
-		stopReason string
-		usage      *common.Usage
-	)
-	closeOpen := func() {
-		if open {
-			blocks[len(blocks)-1].Text = openText.String()
-		}
-		openText.Reset()
-		open = false
-	}
-	appendDelta := func(kind common.BlockKind, text string) {
-		if text == "" {
-			return
-		}
-		if open && blocks[len(blocks)-1].Kind == kind {
-			openText.WriteString(text)
-			return
-		}
-		closeOpen()
-		blocks = append(blocks, common.Block{Kind: kind})
-		openText.WriteString(text)
-		open = true
-	}
-
-	events, err := client.Stream(ctx, req)
-	if err != nil && ctx.Err() == nil && !imagesOff && common.MayRejectImages(err) && common.HasImages(req.Messages) {
-		slog.Debug("agent: request with images rejected, sending text instead", "err", err)
-		req.Messages = common.WithoutImages(joinUserMessages(sess.History))
-		events, err = client.Stream(ctx, req)
-		if err == nil && a.State.TurnImagesOff(ms) {
-			a.notice(sess.ID, imagesRejectedNotice)
-		}
-	}
+	events, err := a.openStream(ctx, sess)
 	if err != nil {
 		if ctx.Err() == nil {
 			a.emitTurnError(sess.ID, err)
@@ -93,57 +73,88 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (*common.Usage,
 		return nil, err
 	}
 
-	cancelled := func() (*common.Usage, error) {
-		closeOpen()
-		a.endCancelled(ctx, sess, joinText(blocks))
+	var reply replyBuilder
+	end, err := a.readReply(ctx, sess, events, &reply)
+	reply.closeOpen()
+	if ctx.Err() != nil && err != nil {
+		a.endCancelled(ctx, sess, joinText(reply.blocks))
 		return nil, ctx.Err()
 	}
+	if err != nil {
+		a.emitTurnError(sess.ID, err)
+		return nil, err
+	}
+	a.finishReply(sess, reply.blocks, end, time.Since(start))
+	return end.Usage, nil
+}
 
+func (a *Agent) openStream(ctx context.Context, sess *session.Session) (<-chan common.StreamEvent, error) {
+	client, ms := a.State.ClientAndModel()
+	if client == nil {
+		return nil, ErrNoClient
+	}
+	imagesOff := a.State.ImagesOff()
+	msgs := joinUserMessages(sess.History)
+	if imagesOff {
+		msgs = common.WithoutImages(msgs)
+	}
+	req := common.Request{
+		Model:           ms.Name,
+		System:          a.Prompt.Text(),
+		Messages:        msgs,
+		Tools:           a.Tools.Schemas(),
+		MaxTokens:       ms.requestMaxTokens(),
+		Thinking:        ms.Thinking,
+		ThinkingBudget:  ms.ThinkingBudget,
+		ReasoningEffort: ms.ReasoningEffort,
+		OnRetry:         a.retryNotice(sess.ID, false),
+	}
+	events, err := client.Stream(ctx, req)
+	if err != nil && ctx.Err() == nil && !imagesOff && common.MayRejectImages(err) && common.HasImages(req.Messages) {
+		slog.Debug("agent: request with images rejected, sending text instead", "err", err)
+		req.Messages = common.WithoutImages(req.Messages)
+		events, err = client.Stream(ctx, req)
+		if err == nil && a.State.TurnImagesOff(ms) {
+			a.notice(sess.ID, imagesRejectedNotice)
+		}
+	}
+	return events, err
+}
+
+func (a *Agent) readReply(ctx context.Context, sess *session.Session, events <-chan common.StreamEvent, reply *replyBuilder) (end common.StreamEvent, err error) {
 	for {
 		select {
 		case <-ctx.Done():
-			return cancelled()
+			return end, ctx.Err()
 
 		case ev, ok := <-events:
 			if !ok {
-				if ctx.Err() != nil {
-					return cancelled()
-				}
-				err := common.ErrStreamEndedEarly
-				a.emitTurnError(sess.ID, err)
-				return nil, err
+				return end, cmp.Or(ctx.Err(), common.ErrStreamEndedEarly)
 			}
 
 			switch ev.Kind {
 			case common.EventTextDelta:
-				appendDelta(common.BlockText, ev.TextDelta)
+				reply.delta(common.BlockText, ev.TextDelta)
 				a.emit(sess.ID, Event{
 					Kind:      EventTokenDelta,
 					TextDelta: ev.TextDelta,
 				})
 
 			case common.EventThinkingDelta:
-				appendDelta(common.BlockThinking, ev.ThinkingDelta)
+				reply.delta(common.BlockThinking, ev.ThinkingDelta)
 				a.emit(sess.ID, Event{
 					Kind:          EventThinkingDelta,
 					ThinkingDelta: ev.ThinkingDelta,
 				})
 
 			case common.EventThinkingDone:
-				if open && blocks[len(blocks)-1].Kind == common.BlockThinking {
-					blocks[len(blocks)-1].Signature = ev.Signature
-				} else if ev.Signature != "" {
-					closeOpen()
-					blocks = append(blocks, common.Block{Kind: common.BlockThinking, Signature: ev.Signature})
-				}
-				closeOpen()
+				reply.thinkingDone(ev.Signature)
 				a.emit(sess.ID, Event{
 					Kind: EventThinkingDone,
 				})
 
 			case common.EventRedactedThinking:
-				closeOpen()
-				blocks = append(blocks, common.Block{Kind: common.BlockRedactedThinking, Data: ev.Data})
+				reply.add(common.Block{Kind: common.BlockRedactedThinking, Data: ev.Data})
 
 			case common.EventToolCallDone:
 				input := ev.InputJSON
@@ -151,8 +162,7 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (*common.Usage,
 				if invalid {
 					input = "{}"
 				}
-				closeOpen()
-				blocks = append(blocks, common.Block{
+				reply.add(common.Block{
 					Kind:         common.BlockToolUse,
 					ToolUseID:    ev.ToolCallID,
 					ToolName:     ev.ToolName,
@@ -164,26 +174,24 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (*common.Usage,
 					ToolCallID: ev.ToolCallID,
 					ToolName:   ev.ToolName,
 					InputJSON:  input,
+					Dir:        shellDir(sess),
 				})
 
 			case common.EventTurnDone:
-				stopReason = ev.StopReason
-				usage = ev.Usage
-				goto done
+				return ev, nil
 
 			case common.EventError:
-				a.emitTurnError(sess.ID, ev.Err)
-				return nil, ev.Err
+				return end, ev.Err
 
 			default:
 				slog.Debug("agent: unhandled stream event", "kind", ev.Kind)
 			}
 		}
 	}
+}
 
-done:
-	closeOpen()
-	elapsed := time.Since(start)
+func (a *Agent) finishReply(sess *session.Session, blocks []common.Block, end common.StreamEvent, elapsed time.Duration) {
+	stopReason, usage := end.StopReason, end.Usage
 
 	a.lastReply = replyText(blocks)
 	if len(blocks) == 0 {
@@ -226,6 +234,4 @@ done:
 		StopReason: stopReason,
 		TurnStats:  stats,
 	})
-
-	return usage, nil
 }

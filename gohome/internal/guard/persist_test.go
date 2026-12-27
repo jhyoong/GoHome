@@ -352,3 +352,38 @@ func TestAddProject_NewFileHasNoNullLists(t *testing.T) {
 		t.Errorf("file = %s", data)
 	}
 }
+
+func TestLoadJSONFile_WhileRulesAreSaved(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a constant reader can block the rename there")
+	}
+	path := filepath.Join(t.TempDir(), "whitelist.json")
+	const tools = 5000
+	data, _ := json.Marshal(WhitelistFile{Tools: slices.Repeat([]string{"some_tool"}, tools)})
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wl := Compile(WhitelistFile{}, WhitelistFile{}, path)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := range 50 {
+			if err := wl.AddProject("shell", fmt.Sprintf("^pattern-%d", i)); err != nil {
+				t.Errorf("AddProject: %v", err)
+				return
+			}
+		}
+	}()
+	defer func() { <-done }()
+	for {
+		wf, _, err := loadJSONFile[WhitelistFile](path)
+		if err != nil || len(wf.Tools) != tools {
+			t.Fatalf("a reader saw a partial file: %d tools, err %v", len(wf.Tools), err)
+		}
+		select {
+		case <-done:
+			return
+		default:
+		}
+	}
+}

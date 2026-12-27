@@ -1,8 +1,8 @@
 package tui
 
 import (
+	"context"
 	"fmt"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -17,14 +17,18 @@ func (m *Model) copySelectedEntry() tea.Cmd {
 	m.copyBusy = true
 	write, text := m.copyText, timelineEntryText(*entry)
 	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), clipboardTimeout)
+		defer cancel()
 		done := make(chan error, 1)
-		go func() { done <- write(text) }()
+		go func() { done <- write(ctx, text) }()
 		select {
 		case err := <-done:
-			return clipboardCopyMsg{err}
-		case <-time.After(clipboardTimeout):
-			return clipboardCopyMsg{fmt.Errorf("no answer after %s", clipboardTimeout)}
+			if ctx.Err() == nil {
+				return clipboardCopyMsg{err}
+			}
+		case <-ctx.Done():
 		}
+		return clipboardCopyMsg{fmt.Errorf("no answer after %s", clipboardTimeout)}
 	}
 }
 

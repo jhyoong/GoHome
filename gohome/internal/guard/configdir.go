@@ -10,18 +10,18 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-func (g *Guard) SetConfigDirs(dirs ...string) {
-	g.configDirs = nil
+func resolveConfigDirs(dirs []string) []string {
+	var out []string
 	for _, d := range dirs {
 		if d == "" {
 			continue
 		}
-		abs, err := filepath.Abs(d)
-		if err != nil {
-			continue
+		if abs, err := filepath.Abs(d); err == nil {
+			d = resolvePath(abs)
 		}
-		g.configDirs = append(g.configDirs, resolvePath(abs))
+		out = append(out, d)
 	}
+	return out
 }
 
 func isConfigWrite(ctx context.Context, dirs []string, tool string, input json.RawMessage) bool {
@@ -38,13 +38,13 @@ func isConfigWrite(ctx context.Context, dirs []string, tool string, input json.R
 	if !filepath.IsAbs(p) {
 		cwd, err := os.Getwd()
 		if err != nil {
-			return false
+			return true
 		}
 		p = cwd + string(os.PathSeparator) + p
 	}
 	p = resolvePath(p)
 	for _, d := range dirs {
-		if within(d, p) {
+		if !filepath.IsAbs(d) || within(d, p) {
 			return true
 		}
 	}

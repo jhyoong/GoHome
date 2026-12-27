@@ -181,3 +181,13 @@ Watch or take over from another terminal with: gohome --session 7f3a91`
 		t.Errorf("message without a log file =\n%s", got)
 	}
 }
+
+func TestUnreadNote(t *testing.T) {
+	if got := unreadNote(""); got != "" {
+		t.Errorf("note without a message = %q", got)
+	}
+	want := "\nThe subagent has not read your message yet. If it ends first, the message is lost:\nuse tabs"
+	if got := unreadNote("use tabs"); got != want {
+		t.Errorf("note = %q, want %q", got, want)
+	}
+}

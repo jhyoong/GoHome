@@ -148,6 +148,25 @@ func TestInputLoop_ParkIsNotAFailure(t *testing.T) {
 	}
 }
 
+func TestInputLoop_CancelIsNotAFailure(t *testing.T) {
+	var logs bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
+	l := startLoop(t, fe, blockingClient(t))
+	fe.input <- agent.UserInput{Text: "go"}
+	waitFor(t, "the first event", func() bool { return fe.total() > 0 })
+	l.loop.cancelRun()
+	waitFor(t, "the run to end", func() bool { return fe.count(agent.EventRunDone) == 1 })
+	l.stop(t)
+
+	if strings.Contains(logs.String(), "agent run failed") {
+		t.Errorf("the cancel was logged as a failure: %s", logs.String())
+	}
+}
+
 func TestInputLoop_UnsavedApprovalKeepsTheCallWaiting(t *testing.T) {
 	client := &llmtest.Client{}
 	fe := &answerFrontend{
@@ -192,34 +211,6 @@ func TestInputLoop_UnsavedApprovalKeepsTheCallWaiting(t *testing.T) {
 	}
 }
 
-func TestInputLoop_CancelBeforeStart(t *testing.T) {
-	client := &llmtest.Client{Events: []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
-	}}
-	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
-	l := startLoop(t, fe, client)
-
-	l.loop.cancelRunOrNext()
-	fe.input <- agent.UserInput{Text: "first"}
-	waitFor(t, "the first run to end", func() bool { return fe.count(agent.EventRunDone) == 1 })
-	if n := len(client.Requests()); n != 0 {
-		t.Errorf("%d model requests after the cancel, want 0", n)
-	}
-	if n := fe.count(agent.EventRewound); n != 1 {
-		t.Errorf("%d rewound events, want 1", n)
-	}
-
-	fe.input <- agent.UserInput{Text: "second"}
-	waitFor(t, "the second run to end", func() bool { return fe.count(agent.EventRunDone) == 2 })
-	l.stop(t)
-	if n := len(client.Requests()); n != 1 {
-		t.Errorf("%d model requests, want 1 for the second run", n)
-	}
-	if n := fe.count(agent.EventRewound); n != 1 {
-		t.Errorf("%d rewound events, want no second one", n)
-	}
-}
-
 func TestInputLoop_LateCancelIsDropped(t *testing.T) {
 	client := &llmtest.Client{Events: []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
@@ -230,9 +221,7 @@ func TestInputLoop_LateCancelIsDropped(t *testing.T) {
 	ended := make(chan struct{}, 1)
 	l.loop.onRunEnd = func(err error) {
 		if errs = append(errs, err); len(errs) == 1 {
-			l.loop.cancelRunOrNext()
-			l.loop.cancelRunOrNext()
-			l.loop.dropCancel()
+			l.loop.cancelRun()
 		}
 		ended <- struct{}{}
 	}
@@ -400,5 +389,60 @@ func TestInputLoop_ForeignWriteIsANotice(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), "theirs") || !strings.Contains(string(raw), "mine") {
 		t.Errorf("file = %q, want both lines kept", raw)
+	}
+}
+
+func TestInputLoop_NoSwapWhileTheMessageIsAdded(t *testing.T) {
+	bad := filepath.Join(t.TempDir(), "bad.png")
+	if err := os.WriteFile(bad, []byte("not an image"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fe := &hookFrontend{recorderFrontend: &recorderFrontend{input: make(chan agent.UserInput, 1)}}
+	l := startLoop(t, fe, newTurnEndClient())
+	target := swapTarget(t, "swapped")
+	swapErr := make(chan error, 1)
+	fe.onEmit = func(ev agent.Event) {
+		if ev.Kind == agent.EventNotice && strings.Contains(ev.Notice, "Could not attach image") {
+			swapErr <- l.state.Swap(target)
+		}
+	}
+	fe.input <- agent.UserInput{Text: "see " + bad}
+	if err := <-swapErr; !errors.Is(err, agent.ErrRunActive) {
+		t.Errorf("Swap while the message is added = %v, want ErrRunActive", err)
+	}
+	waitFor(t, "the run to end", func() bool { return fe.count(agent.EventRunDone) == 1 })
+	if err := l.state.Swap(target); err != nil {
+		t.Errorf("Swap after the run: %v", err)
+	}
+	t.Cleanup(func() { _ = l.state.Writer().Close() })
+	l.stop(t)
+}
+
+func TestInputLoop_IdleAfterEveryInput(t *testing.T) {
+	for name, in := range map[string]agent.UserInput{
+		"message while a call waits":    {Text: "go on"},
+		"compaction while a call waits": {Compact: true},
+		"resume without a parked call":  {ResumeParked: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fe := &hookFrontend{recorderFrontend: &recorderFrontend{input: make(chan agent.UserInput, 1)}}
+			l := startLoop(t, fe, newTurnEndClient())
+			if !in.ResumeParked {
+				l.sess.Parked = &session.Parked{ToolUseID: "t1"}
+			}
+			target := swapTarget(t, "swapped")
+			swapErr := make(chan error, 1)
+			fe.onEmit = func(ev agent.Event) {
+				if ev.Kind == agent.EventRunDone {
+					swapErr <- l.state.Swap(target)
+				}
+			}
+			fe.input <- in
+			if err := <-swapErr; err != nil {
+				t.Errorf("Swap at run_done = %v, want nil", err)
+			}
+			t.Cleanup(func() { _ = l.state.Writer().Close() })
+			l.stop(t)
+		})
 	}
 }

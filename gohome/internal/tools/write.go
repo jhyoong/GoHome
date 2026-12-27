@@ -45,7 +45,7 @@ func (WriteTool) Execute(ctx context.Context, in json.RawMessage) (Result, error
 		return Result{IsError: true, Content: fmt.Sprintf("write: parent directory %q does not exist", parent)}, nil
 	}
 
-	if err := writeFileAtomic(inp.Path, []byte(inp.Content)); err != nil {
+	if err := WriteFileAtomic(inp.Path, []byte(inp.Content), newFileMode); err != nil {
 		return Result{IsError: true, Content: fmt.Sprintf("write: cannot write %q: %v", inp.Path, err)}, nil
 	}
 

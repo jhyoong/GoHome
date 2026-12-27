@@ -16,7 +16,7 @@ import (
 
 func sendQuestion(m *Model, sid string, qs ...tools.Question) chan QuestionReply {
 	ch := make(chan QuestionReply, 1)
-	m.Update(QuestionReqMsg{Req: tools.QuestionRequest{SessionID: sid, ToolUseID: "t1", Questions: qs}, Reply: ch})
+	m.Update(QuestionReqOn(tools.QuestionRequest{SessionID: sid, ToolUseID: "t1", Questions: qs}, ch))
 	return ch
 }
 
@@ -66,8 +66,8 @@ func TestQuestion_CtrlC(t *testing.T) {
 	if r := questionReply(t, ch); !r.Stop {
 		t.Errorf("reply = %+v, want Stop", r)
 	}
-	if m.statusMsg != "Question dismissed" {
-		t.Errorf("status = %q", m.statusMsg)
+	if m.statusText() != "Question dismissed" {
+		t.Errorf("status = %q", m.statusText())
 	}
 	_, cmd := m.Update(ctrlCKey)
 	if cmd == nil {
@@ -96,7 +96,7 @@ func TestQuestion_EditorKept(t *testing.T) {
 	typeRunes(m, "half a mess")
 	*now = now.Add(time.Second)
 	ch := sendQuestion(m, "main", qTable)
-	if got := m.sessions["main"].activity.Label; got != "Waiting for your answer" {
+	if got := m.sessions["main"].activity.Name; got != "Waiting for your answer" {
 		t.Errorf("activity = %q", got)
 	}
 	typeRunes(m, "users")
@@ -105,7 +105,7 @@ func TestQuestion_EditorKept(t *testing.T) {
 	if r := questionReply(t, ch); !reflect.DeepEqual(r.Answers, []tools.Answer{typed("users_table")}) {
 		t.Errorf("answers = %+v", r)
 	}
-	if got := m.sessions["main"].activity.Label; got != "Processing" {
+	if got := m.sessions["main"].activity.Name; got != "Processing" {
 		t.Errorf("activity = %q", got)
 	}
 	if got := m.editor.Value(); got != "half a mess" {
@@ -164,7 +164,7 @@ func TestFrontendAskUser(t *testing.T) {
 		f, _, _ := startSpy(t, spy)
 		go func() {
 			if msg, ok := (<-spy.got).(QuestionReqMsg); ok {
-				msg.Reply <- reply
+				msg.reply <- reply
 			}
 		}()
 		return f.AskUser(context.Background(), req)
@@ -219,7 +219,7 @@ func TestPrompt_FitsWithPendingMessages(t *testing.T) {
 				m := sizedModel(80, h)
 				m.sessions["main"].PendingSteer = "a pending message"
 				for range queued {
-					m.pendingMessages = append(m.pendingMessages, "a queued message")
+					m.queueMessage("a queued message")
 				}
 				m.statusMsg = "a status"
 				return m
@@ -277,15 +277,15 @@ func TestPrompt_OpensWhileTyping(t *testing.T) {
 				return
 			}
 			requireNoReply(t, reply)
-			if m.statusMsg != promptDeafMsg {
-				t.Errorf("status = %q, want the reason", m.statusMsg)
+			if m.statusText() != promptDeafMsg {
+				t.Errorf("status = %q, want the reason", m.statusText())
 			}
 			*now = now.Add(time.Second)
 			m.Update(tuitest.Text("1"))
 			if d := requireReply(t, reply); d.Outcome != guard.AllowOnce {
 				t.Errorf("outcome = %v, want allow once", d.Outcome)
 			}
-			if m.statusMsg == promptDeafMsg {
+			if m.statusText() == promptDeafMsg {
 				t.Error("the reason is still shown")
 			}
 		})

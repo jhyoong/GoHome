@@ -8,6 +8,35 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
+const (
+	eventSessionStart     = "session_start"
+	eventModelChange      = "model_change"
+	eventUserMessage      = "user_message"
+	eventAssistantMessage = "assistant_message"
+	eventToolResult       = "tool_result"
+	eventApproval         = "approval"
+	eventParked           = "parked"
+	eventSubagentResumed  = "subagent_resumed"
+	eventSubagentSpawn    = "subagent_spawn"
+	eventSubagentDone     = "subagent_done"
+	eventSessionEnd       = "session_end"
+	eventCompaction       = "compaction"
+	eventWarning          = "warning"
+)
+
+const (
+	EndDone           = "done"
+	EndParked         = "parked"
+	EndCancelled      = "cancelled"
+	EndStopped        = "stopped"
+	EndError          = "error"
+	EndExit           = "exit"
+	EndPromptDone     = "prompt_done"
+	EndUserQuit       = "user_quit"
+	EndBackgroundDone = "background_done"
+	EndSwitch         = "switch"
+)
+
 type SessionStart struct {
 	ID          string    `json:"id"`
 	ParentID    string    `json:"parentId"`
@@ -81,7 +110,8 @@ type Warning struct {
 	Message string `json:"message"`
 }
 
-const CompactSummaryPrefix = "[Auto-compact summary]\n\n"
+const CompactSummaryPrefix = "[Auto-compact summary]\n" +
+	"Earlier messages of this conversation, shortened to save space. This is not a new request: go on from the latest messages below.\n\n"
 
 type Compaction struct {
 	BeforeTokens int              `json:"beforeTokens"`
@@ -94,31 +124,31 @@ func EncodeEvent(ev any) ([]byte, error) {
 	var typeName string
 	switch ev.(type) {
 	case SessionStart:
-		typeName = "session_start"
+		typeName = eventSessionStart
 	case ModelChange:
-		typeName = "model_change"
+		typeName = eventModelChange
 	case UserMessage:
-		typeName = "user_message"
+		typeName = eventUserMessage
 	case AssistantMessage:
-		typeName = "assistant_message"
+		typeName = eventAssistantMessage
 	case ToolResult:
-		typeName = "tool_result"
+		typeName = eventToolResult
 	case Approval:
-		typeName = "approval"
+		typeName = eventApproval
 	case Parked:
-		typeName = "parked"
+		typeName = eventParked
 	case SubagentResumed:
-		typeName = "subagent_resumed"
+		typeName = eventSubagentResumed
 	case SubagentSpawn:
-		typeName = "subagent_spawn"
+		typeName = eventSubagentSpawn
 	case SubagentDone:
-		typeName = "subagent_done"
+		typeName = eventSubagentDone
 	case SessionEnd:
-		typeName = "session_end"
+		typeName = eventSessionEnd
 	case Compaction:
-		typeName = "compaction"
+		typeName = eventCompaction
 	case Warning:
-		typeName = "warning"
+		typeName = eventWarning
 	default:
 		return nil, fmt.Errorf("session: unknown event type %T", ev)
 	}

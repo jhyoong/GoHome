@@ -10,7 +10,7 @@ import (
 
 const maxRetryErrLen = 200
 
-func (a *Agent) retryNotice(sessionID string) func(common.RetryInfo) {
+func (a *Agent) retryNotice(sessionID string, compacting bool) func(common.RetryInfo) {
 	return func(info common.RetryInfo) {
 		a.notice(sessionID, retryNoticeText(info))
 		msg := ""
@@ -23,6 +23,7 @@ func (a *Agent) retryNotice(sessionID string) func(common.RetryInfo) {
 			RetryMax:     info.MaxRetries,
 			RetryDelay:   info.Delay,
 			ErrMessage:   msg,
+			RetryCompact: compacting,
 		})
 	}
 }

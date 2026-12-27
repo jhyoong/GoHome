@@ -64,3 +64,22 @@ func TestSkillTool_Schema(t *testing.T) {
 		t.Errorf("schema %s: %v", tool.InputSchema(), err)
 	}
 }
+
+func TestSkillTool_TextAlreadyShown(t *testing.T) {
+	set := skillSet(t)
+	full, err := set.Load("x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, shown := range []bool{true, false} {
+		ctx := WithSkillTextShown(context.Background(), func(text string) bool { return shown && text == full })
+		res, err := SkillTool{Set: set}.Execute(ctx, json.RawMessage(`{"name":"x"}`))
+		want := full
+		if shown {
+			want = SkillAlreadyLoaded("x")
+		}
+		if err != nil || res.IsError || res.Content != want {
+			t.Errorf("shown = %v: Execute = %+v, %v; want %q", shown, res, err, want)
+		}
+	}
+}

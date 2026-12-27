@@ -33,10 +33,10 @@ func TestLookupSetDelete(t *testing.T) {
 	}
 }
 
-const fullModel = `{"modelConfig":{"a":{"wire":"openai","baseUrl":"http://x/v1","model":"m","contextWindow":200000,"apiKey":"k"}}`
+const fullModel = `{"modelConfig":{"a":{"wire":"openai","baseURL":"http://x/v1","modelName":"m","contextWindow":200000,"apiKey":"k"}}`
 
 func TestDecodeNoValidate(t *testing.T) {
-	g := obj(t, `{"defaultModel":"a","modelConfig":{"a":{"wire":"openai","baseUrl":"http://x/v1","model":"m","apiKey":"k"}}}`)
+	g := obj(t, `{"defaultModel":"a","modelConfig":{"a":{"wire":"openai","baseURL":"http://x/v1","modelName":"m","apiKey":"k"}}}`)
 	if _, err := Decode(g, map[string]json.RawMessage{}); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestCheckObjectsNamesLayer(t *testing.T) {
 }
 
 func TestCheckObjectsGlobalNamesProjectModel(t *testing.T) {
-	p := obj(t, `{"modelConfig":{"b":{"wire":"openai","baseUrl":"http://x/v1","model":"m","contextWindow":1000,"apiKey":"k"}}}`)
+	p := obj(t, `{"modelConfig":{"b":{"wire":"openai","baseURL":"http://x/v1","modelName":"m","contextWindow":1000,"apiKey":"k"}}}`)
 	for _, g := range []string{
 		fullModel + `,"defaultModel":"b"}`,
 		fullModel + `,"defaultModel":"a","autoMode":{"model":"b"}}`,
@@ -87,7 +87,7 @@ func TestCheckObjectsGlobalNamesProjectModel(t *testing.T) {
 }
 
 func TestCheckObjectsGlobalCompleteOnlyWithProject(t *testing.T) {
-	g := obj(t, `{"defaultModel":"a","modelConfig":{"a":{"wire":"openai","baseUrl":"http://x/v1","model":"m","apiKey":"k"}}}`)
+	g := obj(t, `{"defaultModel":"a","modelConfig":{"a":{"wire":"openai","baseURL":"http://x/v1","modelName":"m","apiKey":"k"}}}`)
 	p := obj(t, `{"modelConfig":{"a":{"contextWindow":1000}}}`)
 	_, err := CheckObjects(g, p)
 	if err == nil || !strings.Contains(err.Error(), "the global settings") || !strings.Contains(err.Error(), "contextWindow is required") {

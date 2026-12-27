@@ -141,8 +141,10 @@ func (p *FileSearchPopup) Render(width int) []string {
 		}
 		lines = append(lines, line)
 	}
-	if len(p.results) > maxVisibleFiles {
-		lines = append(lines, fmt.Sprintf("  ... %d more", len(p.results)-maxVisibleFiles))
+	if below := len(p.results) - end; below > 0 {
+		lines = append(lines, fmt.Sprintf("  ... %d more", below))
+	} else if p.offset > 0 {
+		lines = append(lines, fmt.Sprintf("  ... %d above", p.offset))
 	}
 	return append(lines, border)
 }

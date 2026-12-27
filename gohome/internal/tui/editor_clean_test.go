@@ -128,6 +128,17 @@ func TestPasteIntoListFilterIsOneLine(t *testing.T) {
 	}
 }
 
+func TestEditorShowsOneCursorAtAWrapPoint(t *testing.T) {
+	e := NewEditor(20, 24)
+	e.SetValue(strings.Repeat("a", 10) + " " + strings.Repeat("b", 18))
+	for col := 29; col >= 0; col-- {
+		if out := strings.Join(e.Render(20), "\n"); strings.Count(out, "\x1b[7m") != 1 {
+			t.Errorf("cursor at %d: %d cursor cells", col, strings.Count(out, "\x1b[7m"))
+		}
+		e.HandleInput(tea.KeyPressMsg{Code: tea.KeyLeft})
+	}
+}
+
 func TestEditorCursorIsSeenOnADirectionMark(t *testing.T) {
 	e := NewEditor(80, 24)
 	e.SetValue("a\u200eb")

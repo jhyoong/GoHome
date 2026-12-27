@@ -54,7 +54,7 @@ func (m *Model) activateSelectedEntry() {
 		} else {
 			m.statusMsg = "This subagent did not start"
 		}
-	case entry.Kind == KindTool || entry.Kind == KindThinking:
+	case entry.canExpand():
 		m.chat.DisableAutoScroll(m.winW)
 		entry.Expanded = !entry.Expanded
 		m.rebuildViewport()
@@ -70,7 +70,7 @@ func (m *Model) runSlashFromEditor(text string) tea.Cmd {
 }
 
 func (m *Model) submitText(text string) tea.Cmd {
-	sv := m.getOrCreateSession(m.focused, 0)
+	sv := m.sessions[m.focused]
 	switch {
 	case sv.Depth > 0 && sv.ChildRunning && m.childSteerCh != nil:
 		m.steerChild(sv, text)
@@ -100,10 +100,10 @@ func (m *Model) steerOrQueue(sv *SessionView, text string) {
 		m.statusMsg = "Message queue full (10)"
 		return
 	}
-	m.pendingMessages = append(m.pendingMessages, text)
+	m.queueMessage(text)
 	m.editor.SetValue("")
 	if m.run == runStopping {
-		m.statusMsg = "Message queued: " + stillStoppingMsg
+		m.showHint(hintStopping, "Message queued: "+stillStoppingMsg)
 	}
 }
 
@@ -113,12 +113,9 @@ func (m *Model) trySteer(sv *SessionView, ch chan string, text string) bool {
 	}
 	select {
 	case ch <- text:
-		sv.PendingSteer = text
-		sv.queuedBefore = len(m.pendingMessages)
-		m.steerCount++
-		sv.steerSeq = m.steerCount
+		sv.PendingSteer, sv.steerSeq = text, m.numberUnsent(text).seq
 		m.editor.SetValue("")
-		m.statusMsg = steerPendingMsg
+		m.showHint(hintSteer, steerPendingMsg)
 		return true
 	default:
 		return false

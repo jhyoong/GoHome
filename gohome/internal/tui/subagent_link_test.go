@@ -142,8 +142,8 @@ func TestReturnedEntryAppended(t *testing.T) {
 	}})
 	tl := m.sessions["main-sub-1"].Timeline
 	last := tl[len(tl)-1]
-	if last.Kind != KindTool || last.ToolName != "returned" || last.ToolResult != "final answer" || last.Status != "success" {
-		t.Errorf("last child entry = %+v, want returned tool entry with the result", last)
+	if last.Kind != KindReturned || last.Text != "final answer" || last.Status != "success" {
+		t.Errorf("last child entry = %+v, want a returned entry with the result", last)
 	}
 
 	startChild(m, "main-sub-2", "t2")
@@ -152,7 +152,25 @@ func TestReturnedEntryAppended(t *testing.T) {
 		Result: &agent.ToolResult{ToolUseID: "t2", Content: "failed", IsError: true},
 	}})
 	tl = m.sessions["main-sub-2"].Timeline
-	if last := tl[len(tl)-1]; last.ToolName != "returned" || last.Status != "error" {
+	if last := tl[len(tl)-1]; last.Kind != KindReturned || last.Status != "error" {
 		t.Errorf("last child entry = %+v, want returned with error status", last)
+	}
+}
+
+func TestReturnedEntryExpandsAndCopies(t *testing.T) {
+	m := startThreeSubagentCalls(t)
+	startChild(m, "main-sub-1", "t1")
+	sendEv(m, "main", agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{ToolUseID: "t1", Content: "one\ntwo\nthree\nfour"}})
+	m.setFocus("main-sub-1")
+	m.cursor = len(m.sessions["main-sub-1"].Timeline) - 1
+	if v := StripAnsi(strings.Join(m.chat.Render(80), "\n")); !strings.Contains(v, "● returned") || strings.Contains(v, "one") {
+		t.Errorf("collapsed:\n%s", v)
+	}
+	m.activateSelectedEntry()
+	if v := StripAnsi(strings.Join(m.chat.Render(80), "\n")); !strings.Contains(v, "one") {
+		t.Errorf("expanded:\n%s", v)
+	}
+	if got := timelineEntryText(*m.selectedEntry()); got != "one\ntwo\nthree\nfour" {
+		t.Errorf("copied %q", got)
 	}
 }

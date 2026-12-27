@@ -205,7 +205,7 @@ func (t *translator) blockStop(d blockStopData) bool {
 
 func (t *translator) messageDelta(d msgDeltaData) bool {
 	if d.Delta.StopReason != "" {
-		t.stopReason = d.Delta.StopReason
+		t.stopReason = common.ServerStopReason(d.Delta.StopReason)
 	}
 	if d.Usage.OutputTokens != 0 {
 		t.usage.OutputTokens = d.Usage.OutputTokens

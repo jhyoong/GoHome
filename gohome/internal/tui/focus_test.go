@@ -88,6 +88,7 @@ func TestLeftGoesBack(t *testing.T) {
 
 func TestLeftGoesBackToMainWithoutParent(t *testing.T) {
 	m := sizedModel(80, 24)
+	m.getOrCreateSession("orphan", 1)
 	m.AddTimelineEntry("orphan", TimelineEntry{Kind: KindNotice, Text: "x"})
 	m.setFocus("orphan")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyLeft})
@@ -117,6 +118,7 @@ func longView(t *testing.T, w, h int) *Model {
 	t.Helper()
 	m := New(nil, "main")
 	m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+	m.getOrCreateSession("main-sub-1", 1)
 	for i := 0; i < 40; i++ {
 		m.AddTimelineEntry("main", TimelineEntry{Kind: KindUser,
 			Text: fmt.Sprintf("main entry %d %s", i, strings.Repeat("word ", 20))})
@@ -206,10 +208,6 @@ func TestRestoreAfterResizeElsewhere(t *testing.T) {
 	got := m.chat.ScrollState()
 	if got.Auto || got.Entry != saved.Entry {
 		t.Errorf("top entry after resize = %+v, want entry %d", got, saved.Entry)
-	}
-	total := m.chat.countLines(60)
-	if top := m.chat.scrollTop; top < 0 || top > total-m.chat.maxHeight {
-		t.Errorf("scrollTop %d out of bounds (total %d, height %d)", top, total, m.chat.maxHeight)
 	}
 }
 

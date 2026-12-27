@@ -36,7 +36,7 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 		{ID: "x_web_search", Area: "tools", Label: "web_search: SearXNG query", Anchor: "internal/tools.(WebSearchTool).Execute", Covers: []string{"tool:web_search"}},
 		{ID: "x_web_fetch", Area: "tools", Label: "web_fetch: private addresses blocked; page decoded to UTF-8; text truncated at the byte limit", Anchor: "internal/tools.(WebFetchTool).Execute", Covers: []string{"tool:web_fetch"}},
 		{ID: "x_subagent", Area: "tools", Label: "subagent: task required; runs a child agent", Anchor: "internal/tools.(*subagentTool).Execute", Covers: []string{"tool:subagent"}},
-		{ID: "x_skill", Area: "tools", Label: "skill: returns the SKILL.md body, the folder path and up to 20 file paths; unknown, disabled or over 100 KiB is an error result", Anchor: "internal/tools.(SkillTool).Execute", Covers: []string{"tool:skill"}},
+		{ID: "x_skill", Area: "tools", Label: "skill: returns the SKILL.md body, the folder path and up to 20 file paths; when the history already holds that text, only a note that it is loaded; unknown, disabled or over 100 KiB is an error result", Anchor: "internal/tools.(SkillTool).Execute", Covers: []string{"tool:skill"}},
 		{ID: "x_question", Area: "tools", Label: "question: 1 to 4 questions, each with up to 6 options or text only; input that breaks a rule is an error result and shows no prompt; one result line per question", Anchor: "internal/tools.(QuestionTool).Execute", Covers: []string{"tool:question"}},
 
 		{ID: "s_spawn", Area: "subagents", Label: "Spawn: a subagent cannot start another subagent", Anchor: "internal/agent.(*Agent).Spawn"},
@@ -80,7 +80,7 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 		{ID: "s_steer", Area: "subagents", Label: "Typing in the running child's view steers the child (one message waits, shown as Pending)", Anchor: "internal/tui.(*Frontend).ChildSteerCh",
 			Screen: &fcScreen{Marker: "Pending:", Height: 30, Build: fcChildSteer}},
 		{ID: "s_steer_late", Area: "subagents", Label: "Child finished or was stopped before reading the steer: message goes back to the editor", Anchor: "internal/tui.(*Model).takePendingSteer"},
-		{ID: "s_end", Area: "subagents", Label: "Child ends: done, cancelled, stopped (user denied), parked or error. A cancel after the child finished still counts as done", Anchor: "internal/agent.(*Agent).childResult",
+		{ID: "s_end", Area: "subagents", Label: "Child ends: done, cancelled, stopped (user denied), parked or error (also after a panic in the child). A cancel after the child finished still counts as done", Anchor: "internal/agent.(*Agent).childResult",
 			Covers: []string{"agent-event:session_ended"}},
 		{ID: "s_done", Area: "subagents", Label: "Done: last reply returned to the parent with a resume hint, or '(no text reply)' when it has no text; a reply over 50,000 bytes is cut, with a note to resume for the rest", Anchor: "internal/agent.(*Agent).childResult",
 			Screen: &fcScreen{Marker: "Session complete", Height: 30, Build: fcChildDone}},

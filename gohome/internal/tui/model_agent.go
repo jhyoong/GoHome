@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -10,11 +9,18 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 	ev := msg.Ev
-	sv := m.getOrCreateSession(msg.SessionID, 1)
+	if ev.Kind == agent.EventSessionStarted {
+		m.onSessionStarted(ev)
+	}
+	sv := m.sessions[msg.SessionID]
+	if sv == nil {
+		return nil
+	}
 	var dequeuedCmd tea.Cmd
 
 	switch ev.Kind {
@@ -25,7 +31,12 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 		m.appendDelta(sv, KindAssistant, ev.TextDelta)
 
 	case agent.EventToolCallDone:
-		m.onToolCallDone(sv, ev)
+		m.onToolCallDone(sv, msg)
+
+	case agent.EventToolStarted:
+		if e := pendingToolEntry(sv.Timeline, ev.ToolCallID); e != nil && msg.diff != "" {
+			e.DiffPreview = msg.diff
+		}
 
 	case agent.EventToolResult:
 		m.onToolResult(sv, ev)
@@ -54,9 +65,7 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 
 	case agent.EventSteerDelivered:
 		sv.PendingSteer = ""
-		if m.statusMsg == steerPendingMsg {
-			m.statusMsg = ""
-		}
+		m.dropHint(hintSteer)
 		sv.Timeline = append(sv.Timeline, TimelineEntry{
 			Kind:   KindUser,
 			Text:   ev.SteerText,
@@ -70,7 +79,6 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 		for i := len(sv.Timeline) - 1; i >= 0; i-- {
 			if sv.Timeline[i].Kind == KindUser {
 				sv.Timeline[i].Images = imageLabels(ev.Images)
-				sv.Timeline[i].cachedLines = nil
 				break
 			}
 		}
@@ -89,9 +97,6 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 
 	case agent.EventRunDone:
 		dequeuedCmd = m.onRunDone(sv, msg.SessionID)
-
-	case agent.EventSessionStarted:
-		m.onSessionStarted(ev)
 
 	case agent.EventSessionEnded:
 		m.onSessionEnded(sv, ev)
@@ -114,7 +119,8 @@ func (m *Model) appendDelta(sv *SessionView, kind string, text string) {
 	sv.Timeline = append(sv.Timeline, entry)
 }
 
-func (m *Model) onToolCallDone(sv *SessionView, ev agent.Event) {
+func (m *Model) onToolCallDone(sv *SessionView, msg AgentEventMsg) {
+	ev := msg.Ev
 	toolName := sanitizeText(ev.ToolName)
 	inputText := sanitizeText(ev.InputJSON)
 	entry := TimelineEntry{
@@ -123,9 +129,8 @@ func (m *Model) onToolCallDone(sv *SessionView, ev agent.Event) {
 		ToolUseID: ev.ToolCallID,
 		Text:      inputText,
 		Status:    "pending",
-	}
-	if toolName == "edit" {
-		entry.DiffPreview = buildDiffPreview(ev.InputJSON)
+
+		DiffPreview: msg.diff,
 	}
 	sv.Timeline = append(sv.Timeline, entry)
 }
@@ -135,7 +140,7 @@ func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
 	isErr := false
 	toolUseID := ""
 	if ev.Result != nil {
-		content = capToolOutput(sanitizeText(ev.Result.Content))
+		content = displayOutput(ev.Result.Content)
 		isErr = ev.Result.IsError
 		toolUseID = ev.Result.ToolUseID
 	}
@@ -164,7 +169,7 @@ func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
 			m.rebuildViewport()
 		}
 	}
-	if toolName == "shell" && m.sudoPasswordCache != "" && sudoRejected(content) {
+	if toolName == "shell" && m.sudoPasswordCache != "" && tools.SudoRejected(content) {
 		m.sudoPasswordCache = ""
 		sv.Timeline = append(sv.Timeline, TimelineEntry{
 			Kind: KindNotice,
@@ -212,18 +217,17 @@ func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
 	m.endRun()
 	m.dismissAllPrompts()
 	m.guardNextPrompt = false
-	switch {
-	case len(m.pendingMessages) == 0:
-		m.takePendingSteer(sv, m.steerCh)
+	if len(m.pendingMessages) == 0 {
+		m.takePendingSteer(sv)
 		return nil
-	case sv.PendingSteer != "":
-		drainSteer(m.steerCh)
-		m.returnUnsent(sv)
+	}
+	if steer, ok := m.takeBackSteer(sv, true); ok {
+		m.returnUnsent(steer)
 		m.statusMsg = unsentBackMsg
 		return nil
 	}
 	combined := m.joinQueued()
-	m.cutQueue(0)
+	m.pendingMessages = nil
 	sv.Timeline = append(sv.Timeline, TimelineEntry{
 		Kind: KindUser,
 		Text: combined,
@@ -235,9 +239,9 @@ func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
 	return m.startRun(agent.UserInput{Text: combined})
 }
 
-func (m *Model) joinQueued() string { return strings.Join(m.pendingMessages, "\n") }
+func (m *Model) joinQueued() string { return strings.Join(textsOf(m.pendingMessages), "\n") }
 
-const rewoundMsg = "Cancelled. Your message is back in the editor"
+const rewoundMsg = "Your message is back in the editor"
 
 func (m *Model) onRewound(sv *SessionView, ev agent.Event) {
 	for i := len(sv.Timeline) - 1; i >= 0; i-- {
@@ -283,7 +287,7 @@ func (m *Model) onSessionEnded(sv *SessionView, ev agent.Event) {
 	sv.EndedAt = m.now()
 	sv.EndReason = ev.EndReason
 	if sv.Depth > 0 {
-		m.takePendingSteer(sv, m.childSteerCh)
+		m.takePendingSteer(sv)
 	}
 }
 
@@ -377,9 +381,19 @@ func (m *Model) linkChild(ev agent.Event) *TimelineEntry {
 
 func (m *Model) linkedToCall(ev agent.Event) bool {
 	ps := m.sessions[ev.ParentSessionID]
-	return ps != nil && ev.ToolCallID != "" && slices.ContainsFunc(ps.Timeline, func(e TimelineEntry) bool {
-		return e.Kind == KindTool && !e.hasResult && e.ToolUseID == ev.ToolCallID && e.ChildSessionID == ev.SessionID
-	})
+	return ps != nil && ev.ToolCallID != "" && openSubagentCall(ps.Timeline, ev.ToolCallID, ev.SessionID) != nil
+}
+
+func isSubagentCall(e *TimelineEntry) bool { return e.Kind == KindTool && e.ToolName == "subagent" }
+
+func openSubagentCall(entries []TimelineEntry, toolUseID, childID string) *TimelineEntry {
+	for i := range entries {
+		e := &entries[i]
+		if isSubagentCall(e) && !e.hasResult && e.ChildSessionID == childID && (toolUseID == "" || e.ToolUseID == toolUseID) {
+			return e
+		}
+	}
+	return nil
 }
 
 func childNotice(id string) TimelineEntry {
@@ -395,7 +409,7 @@ func subagentCallTask(e *TimelineEntry) string {
 }
 
 func returnedEntry(content string, isErr bool) TimelineEntry {
-	return TimelineEntry{Kind: KindTool, ToolName: "returned", ToolResult: content, hasResult: true, Status: toolStatus(isErr)}
+	return TimelineEntry{Kind: KindReturned, Text: content, Status: toolStatus(isErr)}
 }
 
 func (m *Model) linkChildTo(parents []string, childID, toolUseID string) *TimelineEntry {
@@ -404,14 +418,7 @@ func (m *Model) linkChildTo(parents []string, childID, toolUseID string) *Timeli
 		if ps == nil {
 			continue
 		}
-		for i := range ps.Timeline {
-			e := &ps.Timeline[i]
-			if e.Kind != KindTool || e.ToolName != "subagent" || e.ChildSessionID != "" {
-				continue
-			}
-			if toolUseID != "" && e.ToolUseID != toolUseID {
-				continue
-			}
+		if e := openSubagentCall(ps.Timeline, toolUseID, ""); e != nil {
 			e.ChildSessionID = childID
 			m.childToParent[childID] = parentID
 			return e

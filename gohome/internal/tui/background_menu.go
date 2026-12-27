@@ -142,9 +142,13 @@ func (m *Model) pickBackground(p BackgroundPolicy) tea.Cmd {
 		m.statusMsg = nothingRunningMsg
 		return nil
 	}
-	if err := m.slashCB.Background(p, m.queuedInputs()); err != nil {
+	unsent := m.takeUnsentInput()
+	if err := m.slashCB.Background(p, append(unsent, m.queuedInputs()...)); err != nil {
 		m.closeBackgroundMenu()
 		m.addNotice(m.focused, fmt.Sprintf("/background: %v", err))
+		if len(unsent) > 0 {
+			return m.sendInputCmd(unsent[0])
+		}
 		return nil
 	}
 	m.activeModal = nil
@@ -160,14 +164,27 @@ func (m *Model) queuedInputs() []agent.UserInput {
 	return []agent.UserInput{{Text: m.joinQueued()}}
 }
 
+func (m *Model) takeUnsentInput() []agent.UserInput {
+	if s := m.lastSend; s != nil && !s.in.Cancelled() && s.taken.CompareAndSwap(false, true) {
+		return []agent.UserInput{s.in}
+	}
+	return nil
+}
+
+func (m *Model) UnreadSubagentMessage() string {
+	for _, sv := range m.sessions {
+		if sv.Depth > 0 && sv.PendingSteer != "" {
+			return sanitizeText(sv.PendingSteer)
+		}
+	}
+	return ""
+}
+
 func (m *Model) Handover() (queued []agent.UserInput, active bool) {
 	if !m.runActive() {
 		return nil, false
 	}
-	if s := m.lastSend; s != nil && !s.in.Cancelled() && s.taken.CompareAndSwap(false, true) {
-		queued = append(queued, s.in)
-	}
-	queued = append(queued, m.queuedInputs()...)
+	queued = append(m.takeUnsentInput(), m.queuedInputs()...)
 	m.pendingMessages = nil
 	return queued, true
 }

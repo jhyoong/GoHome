@@ -294,3 +294,86 @@ func TestConfigEditReturnReloadError(t *testing.T) {
 		t.Errorf("notice = %q", got)
 	}
 }
+
+func TestConfigPagingDrawsEveryRow(t *testing.T) {
+	m := sizedModel(80, 24)
+	files := slashConfigFiles(t)
+	files.Global = testObject(t, `{"modelConfig": {"a": {"wire": "openai"}, "b": {"wire": "anthropic"}}}`)
+	m.SetSlashCallbacks(SlashCallbacks{OpenConfig: func() (ConfigFiles, error) { return files, nil }})
+	m.handleSlashCommand("/config")
+	e := m.activeModal.(*SettingsEditor)
+
+	check := func(t *testing.T) {
+		rows := e.rows()
+		for _, c := range []struct {
+			name string
+			key  rune
+			end  int
+		}{{"down", tea.KeyPgDown, len(rows) - 1}, {"up", tea.KeyPgUp, e.firstRow()}} {
+			seen := map[string]bool{}
+			for range len(rows) {
+				for _, l := range strings.Split(StripAnsi(m.View().Content), "\n") {
+					seen[strings.TrimSpace(strings.TrimPrefix(strings.TrimLeft(l, " │"), "▸"))] = true
+				}
+				if e.cursor == c.end {
+					break
+				}
+				m.Update(seKey(c.key))
+			}
+			if e.cursor != c.end {
+				t.Errorf("%s: stopped at row %d, want %d", c.name, e.cursor, c.end)
+			}
+			for _, r := range rows {
+				name := r.text
+				if r.kind == rowField {
+					name = r.field.Label
+				}
+				found := false
+				for l := range seen {
+					found = found || l == name || strings.HasPrefix(l, name+" ")
+				}
+				if !found {
+					t.Errorf("%s: row %q was never drawn", c.name, name)
+				}
+			}
+		}
+	}
+	t.Run("main", check)
+	e.openModel("b")
+	t.Run("model", check)
+}
+
+func TestConfigWizardRowNeedsAReadableGlobalFile(t *testing.T) {
+	files := slashConfigFiles(t)
+	files.Global, files.GlobalErr = nil, errors.New("not a valid JSON object")
+	e := NewSettingsEditor(files, SettingsEditorOptions{})
+	for tab := range fileNames {
+		e.HandleInput(seKey(tea.KeyPgDown))
+		for _, r := range e.rows() {
+			if r.kind == rowWizard {
+				t.Errorf("%s tab offers the wizard, which could not save", fileNames[tab])
+			}
+		}
+		e.switchTab()
+	}
+}
+
+func TestConfigWizardNotOpenedWhenGlobalFileBroke(t *testing.T) {
+	m := sizedModel(80, 24)
+	files := slashConfigFiles(t)
+	m.SetSlashCallbacks(SlashCallbacks{OpenConfig: func() (ConfigFiles, error) {
+		return ReadConfigFiles(files.GlobalPath, files.ProjectPath), nil
+	}})
+	m.handleSlashCommand("/config")
+	e := m.activeModal.(*SettingsEditor)
+	for e.current().kind != rowWizard {
+		e.HandleInput(seKey(tea.KeyDown))
+	}
+	if err := os.WriteFile(files.GlobalPath, []byte("{bad"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.Update(seKey(tea.KeyEnter))
+	if view := StripAnsi(m.View().Content); !strings.Contains(view, "This file could not be read") {
+		t.Errorf("modal = %T, view:\n%s", m.activeModal, view)
+	}
+}

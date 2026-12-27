@@ -49,13 +49,15 @@ The caller answers with one entry per question, in the same order:
 
 `selected` holds option labels and `text` a typed answer. Use one of them, or several labels and text when `multiple` is true. Leave both empty for no answer. An answer that does not fit gets a `warning` line, and gohome keeps waiting. `"decision":"deny_stop"` instead of `answers` ends the run. The other policies do not have the `question` tool.
 
-**Sudo.** Set `GOHOME_SUDO_PASSWORD` to let sudo commands run. gohome reads it at startup and removes it from its own environment, so child processes do not inherit it. Without it, sudo calls are refused (in `ask` mode the caller is asked for the password). The TUI ignores this variable.
+**Sudo.** Set `GOHOME_SUDO_PASSWORD` to let sudo commands run. gohome reads it at startup and removes it from its own environment, so child processes do not inherit it. Without it, sudo calls are refused (in `ask` mode the caller is asked for the password). If sudo rejects the password, gohome forgets it, and later sudo calls of the run are handled as if it was not set. The TUI ignores this variable.
 
 **Warning:** removing the variable does not hide the value. Any process of the same user, including shell commands the model runs, can read it from gohome's process environment (for example `ps eww -p <pid>` on macOS or `/proc/<pid>/environ` on Linux), and from the calling process if that process exported it. Safer options: add `NOPASSWD` sudoers rules for only the commands the run needs, or use `--approve=ask` and let the caller supply the password.
 
 **Refused calls.** A call refused by policy (the denylist, the `deny` and `auto` policies, a missing sudo password, or a write to `.gohome` or a skill folder) is reported. Plain-text mode prints `gohome: denied <tool>: <summary>` on stderr. JSONL mode emits an event with `"kind":"tool_refused"`. In `ask` mode, the caller's own deny answers are not counted. The `tool_result` event of a skipped call has a `skip` field with the reason (see [Events](CONTROL.md#events)).
 
 **Notices.** Plain-text mode also prints each notice on stderr, for example `gohome: Retry 2/3 in 4s: <error>`, an empty or cut off reply of the model, or a compaction failure, so a long retry loop does not look like a hang. Notices from a subagent start with `gohome: subagent <id>:`. JSONL mode emits them as events with `"kind":"notice"`. `--silent` turns off both the notice and denied lines; errors are still printed. Warnings at the start, for example about a skipped whitelist rule, denylist entry or skill, go to stderr in both modes, also with `--silent`. Control characters in the text on stderr are written as escapes, such as `\x1b`, because the text can come from a server or from a settings file. This holds for errors before the run starts too. The reply on stdout is not changed.
+
+**Long runs.** For a slow server or a run that may take all night, raise the timeouts and the retries first. See [Slow servers and overnight runs](CONFIGURATION.md#slow-servers-and-overnight-runs).
 
 **Exit codes:**
 

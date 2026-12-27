@@ -18,7 +18,9 @@ var wrapperForms = map[string][]string{
 	"ionice":  {"ionice -c 3", "ionice -c2 -n7", "ionice -c idle", "ionice --class idle"},
 	"setsid":  {"setsid -w"},
 	"chrt":    {"chrt 10", "chrt -f 10", "chrt --rr 10", "chrt -f $P"},
-	"taskset": {"taskset 0x3", "taskset 3", "taskset -c 0-3", "taskset -c 0,2", "taskset --cpu-list 0-3,6", "taskset $M", `taskset "$M"`},
+	"taskset": {"taskset 0x3", "taskset 3", "taskset ff", "taskset -a f0,ffffffff", "taskset -c 0-3", "taskset -c 0,2", "taskset --cpu-list 0-3,6", "taskset $M", `taskset "$M"`},
+	"strace":  {"strace -f", "strace -f -e trace=open", "strace -e open", "strace -fo out", "strace --output out", "strace -s 100 -o out"},
+	"unshare": {"unshare -r", "unshare -rm --mount-proc", "unshare -w /tmp", "unshare --wd /tmp -n", "unshare -S 0"},
 	"doas":    {"doas -n", "doas -u root"},
 	"sudo":    {"sudo -n", "sudo -u root", "sudo -nu root", "sudo --user root", "sudo -p ''", "sudo -S -p '' -k", "sudo -E A=1", "sudo -g wheel", "sudo -T 5", "sudo --", "sudo --login-class staff", "sudo --auth-type x"},
 }
@@ -69,7 +71,7 @@ func lastWordIsFlag(w string) bool {
 
 func TestUnknownWordAfterWrapperFlagIsDenied(t *testing.T) {
 	dl := defaultDenylist(t)
-	for _, w := range []string{"sudo -n strace", "env -i unshare", "nice -5 caffeinate", "xargs -0 parallel", "sudo -n echo", "command -v"} {
+	for _, w := range []string{"sudo -n strace", "env -i unshare", "nice -5 caffeinate", "xargs -0 parallel", "sudo -n echo"} {
 		for _, target := range []string{"rm -rf /", "mkfs.ext4 x"} {
 			if ok, _ := dl.Denies("shell", shellInput(w+" "+target)); !ok {
 				t.Errorf("Denies(%q) = false", w+" "+target)
@@ -172,5 +174,50 @@ func TestWrappersInRules(t *testing.T) {
 		if neverMatches(cmd) {
 			t.Errorf("neverMatches(%q) = true", cmd)
 		}
+	}
+}
+
+func TestEvalInQuotesIsDenied(t *testing.T) {
+	dl := defaultDenylist(t)
+	for _, cmd := range []string{
+		`eval "rm -rf /"`, `eval 'rm -rf /'`, `eval "rm -rf ~"; ls`, `eval " rm -rf /"`, `eval -- "rm -rf /"`, `eval $'rm -rf /'`,
+		`eval "mkfs.ext4 /dev/x"`, `ls; eval 'sudo -n rm -rf /'`, `if eval "rm -rf /"; then x; fi`, `sudo eval "rm -rf /"`,
+		`eval "if rm -rf /; then x; fi"`, `eval "/bin/rm -rf /"`,
+	} {
+		if ok, _ := dl.Denies("shell", shellInput(cmd)); !ok {
+			t.Errorf("Denies(%q) = false", cmd)
+		}
+	}
+	for _, cmd := range []string{`eval "echo rm -rf /"`, `echo eval "rm -rf /"`, `eval "rm -rf /tmp/x"`, `git commit -m "eval 'rm -rf /'"`, `eval "$(ssh-agent)"`} {
+		if ok, _ := dl.Denies("shell", shellInput(cmd)); ok {
+			t.Errorf("Denies(%q) = true", cmd)
+		}
+	}
+}
+
+func TestLookingForAProgramIsNotDenied(t *testing.T) {
+	dl := defaultDenylist(t)
+	for _, cmd := range []string{"command -v mkfs", "if command -v mkfs; then x; fi", "command -v mkfs.ext4 >/dev/null", "command -V mkfs", "command -pv mkfs"} {
+		if ok, _ := dl.Denies("shell", shellInput(cmd)); ok {
+			t.Errorf("Denies(%q) = true", cmd)
+		}
+	}
+}
+
+func TestHexMaskIsOnlyTheFirstArgumentOfTaskset(t *testing.T) {
+	for rule, ok := range map[string]bool{
+		"^taskset ff bash":           false,
+		"^taskset -a ff bash":        false,
+		"^taskset ff":                false,
+		"^taskset ff go test":        true,
+		"^taskset -c 0 dd status=no": true,
+		"^nice ff bash":              true,
+	} {
+		if _, err := ValidatePattern(rule); (err == nil) != ok {
+			t.Errorf("ValidatePattern(%q) = %v, want accepted %v", rule, err, ok)
+		}
+	}
+	if !neverMatches("taskset ff find . -delete") {
+		t.Error("find after a hex mask is not checked")
 	}
 }

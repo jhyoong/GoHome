@@ -125,11 +125,11 @@ func TestWriterWriteFailure(t *testing.T) {
 	w.out = fw
 	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "a"}}})
 	w.Emit(UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "b"}}})
-	if err := w.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
+	if err := w.Close(); err == nil || err.Error() != "disk full" {
+		t.Errorf("Close = %v, want the write error", err)
 	}
-	if w.Err() == nil {
-		t.Error("Err() = nil after failed write, want error")
+	if first, second := w.TakeErr(), w.TakeErr(); first == nil || second != nil {
+		t.Errorf("TakeErr = %v, then %v; want the error once", first, second)
 	}
 	if len(fw.calls) != 2 {
 		t.Fatalf("write calls = %d, want 2 (one per event): %q", len(fw.calls), fw.calls)
@@ -287,6 +287,13 @@ func closeWriter(t *testing.T, w *Writer) {
 	}
 }
 
+func closeFailedWriter(t *testing.T, w *Writer) {
+	t.Helper()
+	if err := w.Close(); err == nil {
+		t.Error("Close = nil, want the first write error")
+	}
+}
+
 func readFile(t *testing.T, path string) string {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -354,10 +361,7 @@ func TestWriter_AfterShortWrite(t *testing.T) {
 			for _, s := range []string{"a", "b", "c"} {
 				w.Emit(userEv(s))
 			}
-			closeWriter(t, w)
-			if w.Err() == nil {
-				t.Error("Err = nil after a short write, want an error")
-			}
+			closeFailedWriter(t, w)
 			assertHistory(t, loadHistory(t, path), c.want)
 			if got := readFile(t, path); strings.Contains(got, "\n\n") {
 				t.Errorf("file has an empty line: %q", got)
@@ -412,7 +416,7 @@ func TestWriter_TruncateAroundCutOffLine(t *testing.T) {
 		w.Emit(userEv("removed"))
 		w.Truncate(n)
 		w.Emit(userEv("next"))
-		closeWriter(t, w)
+		closeFailedWriter(t, w)
 		if got := readFile(t, path); !strings.HasPrefix(got, head+"{") {
 			t.Errorf("file = %q, want the next line straight after %q", got, head)
 		}
@@ -487,7 +491,7 @@ func TestWriter_EmitSyncedReturnsItsOwnError(t *testing.T) {
 	if w.Err() == nil {
 		t.Error("Err = nil, want the error of the earlier line")
 	}
-	closeWriter(t, w)
+	closeFailedWriter(t, w)
 	if err := w.EmitSynced(allowT2); err == nil {
 		t.Error("EmitSynced after Close = nil, want an error")
 	}
@@ -533,7 +537,7 @@ func TestWriter_FailedEmitSyncedLeavesNoTrace(t *testing.T) {
 			w.Emit(userEv("removed"))
 			w.Truncate(n)
 			w.Emit(userEv("next"))
-			closeWriter(t, w)
+			closeFailedWriter(t, w)
 			got := readFile(t, path)
 			if strings.Contains(got, "removed") || strings.Contains(got, "\n\n") {
 				t.Errorf("file = %q", got)
@@ -564,7 +568,7 @@ func TestWriter_CannotCutBackClearsThePark(t *testing.T) {
 		t.Error("still parked after half an approval")
 	}
 	w.Emit(userEv("next"))
-	closeWriter(t, w)
+	closeFailedWriter(t, w)
 	if hist := loadHistory(t, path); !reflect.DeepEqual(hist[len(hist)-1], userMsg("next")) {
 		t.Errorf("last message = %+v, want next", hist[len(hist)-1])
 	}
@@ -576,10 +580,7 @@ func TestWriter_FailedSyncKeepsOtherLines(t *testing.T) {
 	w.sync = func() error { return errors.New("not supported") }
 	w.Emit(start("s"))
 	w.Emit(userEv("a"))
-	closeWriter(t, w)
-	if w.Err() == nil {
-		t.Error("Err = nil, want the sync error")
-	}
+	closeFailedWriter(t, w)
 	assertHistory(t, loadHistory(t, path), []common.Message{userMsg("a")})
 }
 
@@ -613,7 +614,7 @@ func TestWriter_TruncateReportsForeignWrite(t *testing.T) {
 
 	w.Truncate(n)
 	w.Emit(userEv("next"))
-	closeWriter(t, w)
+	closeFailedWriter(t, w)
 
 	if err := w.Err(); !errors.Is(err, errForeignWrite) || !strings.Contains(err.Error(), "still in the file") {
 		t.Errorf("Err = %v, want the foreign write and what it means", err)

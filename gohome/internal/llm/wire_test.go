@@ -377,7 +377,7 @@ func lastEvent(t *testing.T, w config.Wire, url string) common.StreamEvent {
 	}
 	ch, err := c.Stream(context.Background(), wireRequest())
 	if err != nil {
-		t.Fatalf("Stream: %v", err)
+		return common.StreamEvent{Kind: common.EventError, Err: err}
 	}
 	var last common.StreamEvent
 	for e := range ch {
@@ -418,6 +418,56 @@ func TestWire_ReplyThatIsNotAStream(t *testing.T) {
 					if strings.Contains(got, secret) {
 						t.Errorf("error %q holds a request header", got)
 					}
+				}
+			})
+		}
+	}
+}
+
+func TestWire_LoginPageWithDataLineIsNotRetried(t *testing.T) {
+	const page = "<html><script>\ndata: {\n  a: 1 }\n\n</script></html>\n"
+	for _, w := range wires {
+		for _, contentType := range []string{"text/html", "Text/HTML; charset=utf-8", "text/event-stream"} {
+			t.Run(w.name+"/"+contentType, func(t *testing.T) {
+				var count int32
+				last := lastEvent(t, w.wire, replyServer(t, contentType, page, &count).URL)
+				if n := atomic.LoadInt32(&count); n != 1 {
+					t.Errorf("requests = %d, want 1 (no retry)", n)
+				}
+				want := fmt.Sprintf(`the reply is not an event stream (content type %q): <html><script> data:`, contentType)
+				if last.Kind != common.EventError || !strings.Contains(last.Err.Error(), want) {
+					t.Errorf("last event = %+v, want an error with %s", last, want)
+				}
+			})
+		}
+	}
+}
+
+func TestWire_StreamWithAnHTMLContentTypeIsRead(t *testing.T) {
+	for _, w := range wires {
+		if w.name != "openai" {
+			continue
+		}
+		var count int32
+		body := "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+		if last := lastEvent(t, w.wire, replyServer(t, "text/html; charset=utf-8", body, &count).URL); last.Kind != common.EventTurnDone {
+			t.Errorf("last event = %+v, want turn_done", last)
+		}
+	}
+}
+
+func TestWire_ServerStopReasonIsNotAGohomeWord(t *testing.T) {
+	for _, w := range wires {
+		for _, reason := range []string{"error", "cancelled"} {
+			t.Run(w.name+"/"+reason, func(t *testing.T) {
+				body := fmt.Sprintf("data: {\"choices\":[{\"delta\":{\"content\":\"hi\"},\"finish_reason\":%q}]}\n\ndata: [DONE]\n\n", reason)
+				if w.wire == config.WireAnthropic {
+					body = fmt.Sprintf("data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":%q}}\n\ndata: {\"type\":\"message_stop\"}\n\n", reason)
+				}
+				var count int32
+				last := lastEvent(t, w.wire, replyServer(t, "text/event-stream", body, &count).URL)
+				if last.Kind != common.EventTurnDone || last.StopReason != "server_"+reason {
+					t.Errorf("last event = %+v, want stop reason server_%s", last, reason)
 				}
 			})
 		}

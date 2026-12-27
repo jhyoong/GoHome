@@ -10,8 +10,12 @@ import (
 )
 
 type QuestionReqMsg struct {
-	Req   tools.QuestionRequest
-	Reply chan QuestionReply
+	req   tools.QuestionRequest
+	reply chan QuestionReply
+}
+
+func newQuestionReq(req tools.QuestionRequest) QuestionReqMsg {
+	return QuestionReqMsg{req: req, reply: make(chan QuestionReply, 1)}
 }
 
 type QuestionReply struct {

@@ -105,7 +105,7 @@ func headlessApp(t *testing.T, dir string, client common.Client) *app {
 		home:     dir,
 		cwd:      dir,
 		cfgName:  "m",
-		mc:       config.ModelConfig{ModelName: "m", ContextWindow: 32000},
+		mc:       config.ModelConfig{Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "m", ContextWindow: 32000},
 		client:   client,
 		wl:       wl,
 		dl:       dl,

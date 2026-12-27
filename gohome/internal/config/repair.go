@@ -41,7 +41,7 @@ func parseObject(path string, data []byte) (map[string]json.RawMessage, error) {
 		return obj, nil
 	}
 	if err := json.Unmarshal(data, &obj); err != nil {
-		return nil, fmt.Errorf("%s is not a valid JSON object, not changed: %w", path, err)
+		return nil, fmt.Errorf("%s is not a valid JSON object: %w", path, err)
 	}
 	if obj == nil {
 		obj = map[string]json.RawMessage{}
@@ -105,15 +105,14 @@ func LoadGlobalObject(global map[string]json.RawMessage, projectPath string) (Se
 	if err != nil {
 		return Settings{}, err
 	}
-	l, err := parseLayer(data, "the new settings")
-	if err != nil {
+	if err := checkTypes("the new settings", data); err != nil {
 		return Settings{}, err
 	}
 	project, err := readLayer(projectPath)
 	if err != nil {
 		return Settings{}, err
 	}
-	return merge(l, "the new settings", project, projectPath, true)
+	return merge(global, "the new settings", project, projectPath, true)
 }
 
 func Backup(path string, now time.Time) (string, error) {

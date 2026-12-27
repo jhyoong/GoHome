@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,8 +12,7 @@ import (
 )
 
 func sendEv(m *Model, sid string, ev agent.Event) {
-	ev.SessionID = sid
-	m.Update(AgentEventMsg{SessionID: sid, Ev: ev})
+	m.Update(newAgentEvent(sid, ev))
 }
 
 func TestResumedChildRelinksToNewEntry(t *testing.T) {
@@ -61,8 +61,8 @@ func TestLoadResumedSession_LinksAllParentToolUseIDs(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	h := []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}}}
 	h = append(h, subagentTurn("tu1", "a", "done", false)...)
-	h = append(h, subagentTurn("tu2", "a", "done", false)...)
-	h = append(h, subagentTurn("tu3", "a", "done", false)...)
+	h = append(h, resumeTurn("tu2", "p1-sub-1", "a", "done", false)...)
+	h = append(h, resumeTurn("tu3", "p1-sub-1", "a", "done", false)...)
 	c := resumedChild("p1-sub-1", "tu1", "a")
 	c.ParentToolUseIDs = []string{"tu1", "tu2", "tu3"}
 
@@ -199,5 +199,47 @@ func TestResumedChildRepeatedToolUseID(t *testing.T) {
 	c := m.sessions["c1"]
 	if last := c.Timeline[len(c.Timeline)-1]; last.Kind != KindUser || last.Text != "second" || c.Task != "second" {
 		t.Errorf("last child entry = %s %q, Task = %q, want the task second", last.Kind, last.Text, c.Task)
+	}
+}
+
+func resumeTurn(id, childID, task, result string, isErr bool) []common.Message {
+	turn := subagentTurn(id, task, result, isErr)
+	turn[0].Content[0].InputJSON = `{"task":"` + task + `","resume_id":"` + childID + `"}`
+	return turn
+}
+
+func TestLoadResumedSession_RepeatedCallIDs(t *testing.T) {
+	const x = "call_0"
+	c1, c2 := resumedChild("p1-sub-1", x, "a"), resumedChild("p1-sub-2", x, "b")
+	c1.ParentToolUseIDs = []string{x, x}
+	whole := []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}}}
+	whole = append(whole, subagentTurn(x, "a", "a done", false)...)
+	whole = append(whole, subagentTurn(x, "b", "b done", false)...)
+	whole = append(whole, resumeTurn(x, "p1-sub-1", "again", "again done", false)...)
+	compacted := append(whole[:1:1], whole[3:]...)
+
+	for name, c := range map[string]struct {
+		history []common.Message
+		want    []string
+	}{
+		"whole":                    {whole, []string{"p1-sub-1", "p1-sub-2", "p1-sub-1"}},
+		"first call was compacted": {compacted, []string{"p1-sub-2", "p1-sub-1"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := New(nil, "p1")
+			m.LoadResumedSession("p1", c.history, []*session.Session{c1, c2})
+			var got []string
+			for _, e := range m.sessions["p1"].Timeline {
+				if e.ToolName == "subagent" {
+					got = append(got, e.ChildSessionID)
+				}
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("links = %v, want %v", got, c.want)
+			}
+			if last := lastEntry(t, m.sessions["p1-sub-1"]); last.Text != "again done" {
+				t.Errorf("last entry of subagent 1 = %+v, want its second result", last)
+			}
+		})
 	}
 }

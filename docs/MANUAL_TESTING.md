@@ -24,7 +24,7 @@ Section 7 covers clipboard paste (ADR-023, #93). Section 8 covers skills (ADR-02
 
 The automated tests and the tmux live tests already passed on each branch. This file lists the checks that need a real terminal: Windows Terminal, iTerm2 and VS Code. It also includes a short check of the merged `main`, because #87 and #88 were tested only on their own branches.
 
-Numbers refer to items in `docs/FOLLOWUP_TASKS.md`. "Old item" numbers are from before that list was renumbered on 2026-12-11; those items are closed.
+"Old item" numbers are from the follow-up list before it was renumbered on 2026-12-11; those items are closed. Section 13 covers branch fix/followup-list.
 
 ## Setup
 
@@ -70,9 +70,8 @@ Run each test in a throwaway project folder.
 
 ## Known issues (expected results, do not report as new)
 
-- **37:** a skin-tone emoji can disappear from the screen in tmux at a narrow width (about 14 columns).
-- **34:** the windows/amd64 binary is about 1.5 MB below the 22 MB size guard. This is not a manual check, but keep it in mind before adding a dependency.
-- **73:** after `/<skill-name>`, `local-openai` sometimes calls the `skill` tool again for the same skill.
+- A skin-tone emoji can disappear from the editor in tmux at a narrow width (about 14 columns). Likely cause: Bubble Tea measures width with wcwidth when the terminal does not report grapheme width (mode 2027), and the editor counts graphemes. The renderer then sees a row wider than the screen and drops the emoji. G5 checks whether iTerm2 has the problem. If it does, the fix is to lay out the editor rows with the width method of the renderer.
+- After `/<skill-name>`, `local-openai` sometimes calls the `skill` tool again for the same skill. The tool then answers only that the skill is already loaded.
 
 ## Test strings
 
@@ -115,7 +114,7 @@ Set-Clipboard ("echo a" + [char]27 + "b tail")
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| W1 | Copy three lines from an editor (or use the CRLF command above) and paste into the gohome input. | One editor value with three lines. No submit. Closes 32. | |
+| W1 | Copy three lines from an editor (or use the CRLF command above) and paste into the gohome input. | One editor value with three lines. No submit. (Bubble Tea v1 submitted only the first line.) | |
 | W2 | Type a word, press Shift+Enter, type another word. | A new line in the editor. No submit. | |
 | W3 | Type with AltGr, for example AltGr+Q for `@` on a German layout. | The character appears in the editor. | |
 | W4 | Paste the ESC text from the PowerShell command. | The editor shows the ESC as text: `echo a\x1bb tail`. No raw escape reaches the terminal and the screen is not corrupted. | |
@@ -124,6 +123,7 @@ Set-Clipboard ("echo a" + [char]27 + "b tail")
 | W7 | Ask gohome to `edit` or `write` a file that another program holds open (for example open in an editor, or being scanned). | The change succeeds. The write retries the rename for up to about 500 ms, then writes the file in place. | |
 | W8 | Set `$env:EDITOR` to a program path with spaces, for example `C:\Program Files\Notepad++\notepad++.exe`. Press Ctrl+G, then run `/config`. | The editor opens in both cases. | |
 | W9 | In PowerShell run `gohome --cwd <dir>`, then `gohome --session <id>` and `gohome --session <file name without .jsonl>`. | gohome starts in `<dir>`. Both session forms resume the session. | |
+| W10 | Scan the `gohome.exe` of a current release build with Windows Defender. | Defender does not flag it. If it does, note the name it gives, and update `docs/old/windows-defender.md`. One option to test then is an application manifest (`asInvoker`, Windows 10/11 `supportedOS`, the `ManifestPath` key in `versioninfo.json`, a fixed assembly version, then `go generate`). A bad manifest stops the exe from starting. | |
 
 ## 2. Selection hint and mouse (iTerm2, Windows Terminal, VS Code)
 
@@ -153,7 +153,7 @@ Paste the four test strings into an empty editor.
 | G2 | Press Home or Ctrl+A, then Right one key at a time to the end. | Each press moves over one character or one whole cluster. The cursor never stops inside the family, thumbs or flag cluster, or between `e` and the accent. The cursor covers the whole cluster. | | |
 | G3 | From the end, press Backspace one key at a time. | Each press deletes one whole cluster. No half emoji, lone skin tone or single regional indicator letter is left behind. | | |
 | G4 | Paste again. Press Ctrl+A, then Delete one key at a time. | Same as G3, from the front. | | |
-| G5 | Make the window narrow (about 20 columns) and type `abcd` before the strings so a cluster lands at the wrap point. | No cluster is split across two rows. No row goes past the border. Note whether the thumbs emoji disappears (37). | | |
+| G5 | Make the window narrow (about 20 columns) and type `abcd` before the strings so a cluster lands at the wrap point. | No cluster is split across two rows. No row goes past the border. Note whether the thumbs emoji disappears (see known issues). | | |
 | G6 | Type enough text to fill three rows. Move with Up and Down across rows with emoji. | The cursor lands on a cluster boundary on each row. | | |
 | G7 | Submit the strings as a prompt. | The user entry in the timeline shows the same text. | | |
 
@@ -230,7 +230,7 @@ printf -- '---\nname: secret-word\ndescription: Gives the secret word. Use when 
 |---|---|---|---|---|
 | SK1 | Start gohome. Type `/` and look at the palette, then run `/skills`. | The palette lists `secret-word`. The overlay lists it as a project skill, listed, with no warnings. | | |
 | SK2 | Ask "What is the secret word?". | The model calls `skill secret-word` with no approval prompt and answers pelican-77. | | |
-| SK3 | Run `/new`, then send `/secret-word what is the word?`. Quit and run `./bin/gohome --resume`. | The answer is pelican-77. The resumed session shows `Loaded skill: secret-word` (see known issues 73 and 74). | | |
+| SK3 | Run `/new`, then send `/secret-word what is the word?`. Quit and run `./bin/gohome --resume`. | The answer is pelican-77. The resumed session shows `Loaded skill: secret-word` (see known issues). | | |
 | SK4 | Ask gohome to `write` a file in `.agents/skills/secret-word/`, with `/yolo` on. | The approval prompt opens even in yolo mode, with no Allow always. | | |
 | SK5 | Move the skill to the user folder (`~/.agents/skills`, on Windows `%USERPROFILE%\.agents\skills`) and restart. On Windows, also try a skill folder linked in with `mklink /J`. | `/skills` lists it as a user skill. A write into the linked folder's target prompts, as in SK4. | | |
 | SK6 | Set `"skills": {"disabled": ["secret-word"]}` in `./.gohome/settings.json` and restart. Then set `"skills": {"enabled": false}` instead and restart. | First: `/skills` shows the skill as disabled, and `/secret-word` is sent as plain text. Second: `/systemprompt` shows the skills section as off, and the model has no `skill` tool. | | |
@@ -291,6 +291,30 @@ Window: the run is alive for about 60 seconds from the model's first reply (the 
 | BG20 | Open a parked session with `/resume` from another session: press Enter twice quickly in the list. Then press Ctrl+C at the prompt, and resume again. | The second Enter does not approve the call. Ctrl+C quits, and gohome prints `The call still waits for you.` with the command to open the session. The prompt shows again after the resume. |
 | BG21 | Ask: `Run the command sleep 60 on its own. When it is done, use the question tool to ask me which database to use.` During `sleep 60` press Ctrl+Z and pick `[1] Park`. After the process has exited, run `./bin/gohome --resume` and answer. Repeat with `[4] Carry on, yolo`. | Park: the question shows again on resume, a key in the first second does not answer it, and the run goes on with your answer. Yolo: the model gets no answer and goes on by its own judgement. |
 
+### A disk that is full or does not answer
+
+The unit tests cover this with simulated write errors. These two checks use a real disk. They have not been run yet, so the commands may need a change. Use a throwaway home folder, so that your own sessions are not touched. Only the `sessions` folder is on the test disk.
+
+```sh
+export HOME=/tmp/gohome-disk
+mkdir -p "$HOME/.gohome/sessions" "$HOME/project"
+# Copy a settings.json with two model configs to $HOME/.gohome/, and set the variables that apiKeyEnv names.
+# Linux:
+truncate -s 16M /tmp/gohome-disk.img && mkfs.ext4 -q /tmp/gohome-disk.img
+sudo mount -o loop /tmp/gohome-disk.img "$HOME/.gohome/sessions" && sudo chown "$USER" "$HOME/.gohome/sessions"
+# macOS:
+hdiutil create -size 16m -fs HFS+ -volname gohometest /tmp/gohome-disk.dmg
+hdiutil attach /tmp/gohome-disk.dmg -mountpoint "$HOME/.gohome/sessions"
+cd "$HOME/project"
+```
+
+| # | Step | Expected |
+|---|---|---|
+| BG22 | (Linux and macOS, #120) Ask for `sleep 60` and then `touch parked-marker`, as in the task above, and park it (BG4). Open the session with `--resume`. While the prompt is open, fill the disk from a second terminal: `cat /dev/zero > /tmp/gohome-disk/.gohome/sessions/fill`. Allow the call. Type a message. Quit, delete the `fill` file and open the session again. | The call does not run: no `parked-marker`. The chat shows `the approval could not be saved, so the call did not run` with the cause. The message goes back to the editor. After the restart the prompt for `touch` shows again. Allow it: `parked-marker` exists. |
+| BG23 | (Linux, #121) Start a new session and wait for one answer. Freeze the disk from a second terminal: `sudo fsfreeze -f /tmp/gohome-disk/.gohome/sessions`. Switch between the two models with `/model <name>` more than 64 times (a `tmux send-keys` loop helps), and scroll the chat. Then send a message. Unfreeze: `sudo fsfreeze -u /tmp/gohome-disk/.gohome/sessions`. | The screen reacts all the time while the disk is frozen. The message is sent only after the unfreeze. After that the run goes on, and a restart with `--resume` shows the whole chat. |
+
+Clean up: quit gohome, unfreeze the disk, then `sudo umount` (Linux) or `hdiutil detach` (macOS) the `sessions` folder. Delete the image file and `/tmp/gohome-disk`, and open a new terminal, because `HOME` was changed.
+
 ## 11. Control mode (Linux and macOS)
 
 ADR-032. The protocol is in `docs/CONTROL.md`. `gohome/cmd/gohome/control_run_test.go` covers it with a fake model. These steps drive a session by hand with a real model. Use a local model that can call `shell`.
@@ -339,6 +363,14 @@ Session commands, with the `session_id` of the `ready` line:
 | CT12 | Repeat CT11 up to the Ctrl+D. In the second terminal run `"$GOHOME_BIN" --cwd /tmp/gohome-control --stop-session <session_id>` during the sleep. | The first process cancels the run and exits within a moment. `echo $?` there prints `130`. No `four.txt`. |
 | CT13 | `"$GOHOME_BIN" --cwd /tmp/gohome-control --delete-session <session_id>`, then `"$GOHOME_BIN" --list-sessions` | The session is gone from the list. |
 
+### sudo with a password (macOS)
+
+Tested on Linux only (`docs/reviews/2026-12-24-feat-headless-control-live-test.md`). It needs your own password.
+
+| # | Type | Expected |
+|---|---|---|
+| CT14 | In a `--control` run send `{"type":"user_message","content":"Run the command sudo id -un"}`. Answer the request with `"decision":"allow"` and a wrong `sudo_password`. Ask again, and answer with the right one. Then search stdout, `~/.gohome/logs` and the session file for the password. | The first call fails with a sudo error, the second prints `root`. The password is in none of the three places. |
+
 ## 12. Prompts and tabs (iTerm2, Windows Terminal and tmux)
 
 | # | Step | Expected | Pass | Notes |
@@ -350,6 +382,32 @@ Session commands, with the `session_id` of the `ready` line:
 | PT4 | Ask for two subagents that each run a shell command that is not whitelisted. Stay in the main view, then open the first subagent. | The prompt names the task of the subagent. The tab of the one that waits has `!` and `needs approval`. | | |
 | PT5 | Wait until all subagents have finished, and open one with Enter. | The tabs go to one line: `2 done`, then `1 of 2: <task>`. | | |
 
+## 13. Checks from the follow-up list (branch fix/followup-list)
+
+Everything here has automated tests, except where the row says so. What is left needs the system or the program in the first column.
+
+| # | Where | Step | Expected | Pass |
+|---|---|---|---|---|
+| FL1 | Windows CI | Look at `TestShell_StopKillsChildProcesses` and `TestShell_BackgroundChildOutlivesACommandThatEnds`. They have never run. | Both pass. | |
+| FL2 | Windows | Let the model run `ping -n 300 127.0.0.1` with a `timeout_ms` of 5000. | `timed out`, and no `ping.exe` is left in the Task Manager. | |
+| FL3 | Windows | Press `Ctrl+Y` on an entry and paste it into another program. The copy code of Windows was never run. | The text arrives. | |
+| FL4 | Windows | Open two gohome windows in one project and choose **Allow always** once in each. | Both rules are in `whitelist.json`. | |
+| FL5 | Windows | Paste the same image twice. | The same path both times, no error. | |
+| FL6 | Windows | `gohome --cwd C:\deleted\folder --show-session <id>` for a session of a folder that you deleted. | The session is printed. | |
+| FL7 | Linux, X11 and Wayland | `Ctrl+Y` on an entry, paste elsewhere, quit gohome and paste again. | The text arrives both times. | |
+| FL8 | Real terminal | Copy an image over 20 MB and press `Ctrl+V`. | `Clipboard read failed: file is ... MB, the limit is 20 MB`. Nothing is typed. | |
+| FL9 | Real terminal | Let the model run a command with a `\r` progress bar. Resume the session. | One line with the last state, both times. | |
+| FL10 | Real terminal | Scroll up in a long chat with code and tool output. | The first and last line are dim over the full width, and readable in your theme. | |
+| FL11 | Real terminal, 80x24 | `/config`, PgDn to the end, PgUp back. | Every row is shown at some point. | |
+| FL12 | Real terminal | Set `"wire": "opnai"` in the default model of the global file and start gohome. | The repair wizard opens, and its text names the file. | |
+| FL13 | Real terminal | Park a run at a question from the model. Open the session, and `kill -9` gohome while the question shows. Open it again. | The question shows again. | |
+| FL14 | Real terminal | Type a message in the view of a running subagent, then at once `Ctrl+Z` and `1`. | The message is printed below the detach text. | |
+| FL15 | sudo with a password | `GOHOME_SUDO_PASSWORD=wrong gohome --prompt "Run sudo -k; sudo id. Then run sudo id again." --yolo` | The first call fails with `sudo pre-authentication failed`, the second is refused, exit code 3. | |
+| FL16 | sudo with a password | The same with `--control`. | The next `approval_request` has `needs_sudo_password` `true`, and the right `sudo_password` works. | |
+| FL17 | Live model, `contextWindow` 32000 | Ask for a file of 100 KB. | The result ends with `[Cut: ...]`, and the model goes on with `offset`. | |
+| FL18 | Live model, `contextWindow` 32000 | Load a skill of over 20 KB. | The model reads the rest of `SKILL.md` before it starts. | |
+| FL19 | SearXNG | `GOHOME_E2E_SEARXNG=<local url> go test -tags e2e ./gohome/test/e2e/ -run TestE2EWebSearchSearXNG` | Pass. | |
+
 ## Results
 
-Record failures as new items in `docs/FOLLOWUP_TASKS.md`, or as notes on 32 and 37. When W1 passes, close 32. When the tables in sections 2 and 3 are filled in, remove the pending lines for them from `docs/TODO`. For section 7, also write the C1 result in the Consequences of ADR-023.
+Record failures as new items in `docs/FOLLOWUP_TASKS.md`. When the tables in sections 2 and 3 are filled in, remove the pending lines for them from `docs/TODO`. For section 7, also write the C1 result in the Consequences of ADR-023.

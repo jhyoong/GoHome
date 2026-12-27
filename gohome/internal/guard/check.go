@@ -25,11 +25,12 @@ type Guard struct {
 	configDirs []string
 }
 
-func NewGuard(wl *Whitelist, fe Frontend, dl *Denylist) *Guard {
+func NewGuard(wl *Whitelist, fe Frontend, dl *Denylist, configDirs ...string) *Guard {
 	return &Guard{
-		denylist:  dl,
-		whitelist: wl,
-		frontend:  fe,
+		denylist:   dl,
+		whitelist:  wl,
+		frontend:   fe,
+		configDirs: resolveConfigDirs(configDirs),
 	}
 }
 
@@ -204,27 +205,11 @@ func refusedDecision(dec ApprovalDecision) Decision {
 }
 
 func summaryFor(tool string, input json.RawMessage) string {
-	var key string
-	switch tool {
-	case "question":
+	if tool == "question" {
 		return tools.QuestionSummary(input)
-	case "shell":
-		key = "command"
-	case "web_search":
-		key = "query"
-	case "web_fetch":
-		key = "url"
-	case "read", "write", "edit":
-		key = "path"
-	default:
-		return tool
 	}
-	var args map[string]json.RawMessage
-	if err := json.Unmarshal(input, &args); err == nil {
-		var val string
-		if err := json.Unmarshal(args[key], &val); err == nil && val != "" {
-			return val
-		}
+	if arg, _ := tools.MainArg(tool, input); arg != "" {
+		return arg
 	}
 	return tool
 }

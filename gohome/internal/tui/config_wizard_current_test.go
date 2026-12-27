@@ -187,3 +187,25 @@ func TestWizardBaseURLIsChecked(t *testing.T) {
 		t.Errorf("step %s, want an error:\n%s", w.step, rendered(w))
 	}
 }
+
+func TestKeepCurrentKeySourceIsTheKeyInUse(t *testing.T) {
+	w := wizardWith(t, `{"defaultModel": "a", "modelConfig": {"a": {"wire": "anthropic", "baseURL": "http://x", "apiKey": "sk-abcdef1234", "apiKeyEnv": "K"}}}`)
+	pressEnter(w, 2)
+	if r := rendered(w); !strings.Contains(r, "Keep current: Literal value") {
+		t.Fatalf("key source:\n%s", r)
+	}
+	pressEnter(w, 2)
+	if w.keySource != "literal" || w.keyValue != "sk-abcdef1234" {
+		t.Errorf("kept %s %q, want the literal key", w.keySource, w.keyValue)
+	}
+}
+
+func TestWizardConfigNameIsChecked(t *testing.T) {
+	w := wizardWith(t, `{}`)
+	w.step = wizardStepConfigName
+	w.buildStep()
+	typeText(w, "qwen2.5")
+	if w.step != wizardStepConfigName || w.errMsg != `must not contain "."` {
+		t.Errorf("step = %s, errMsg = %q", w.step, w.errMsg)
+	}
+}

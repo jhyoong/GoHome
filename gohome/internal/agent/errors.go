@@ -17,6 +17,8 @@ var errCallWaits = errors.New("not sent: a tool call still waits for you. Open t
 
 var ErrUserCancel = errors.New("cancelled by the user")
 
+var ErrStopAndPark = errors.New("stopped, a parked call that has not started stays parked")
+
 type DeniedError struct {
 	Tool    string
 	Summary string

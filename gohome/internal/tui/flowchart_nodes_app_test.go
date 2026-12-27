@@ -47,10 +47,10 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 	}
 
 	nodes := []fcNode{
-		{ID: "st_flags", Area: "startup", Label: "Parse flags; --version and --config print and exit; an extra argument is a usage error (exit 2); --cwd enters the folder first (a missing folder exits 2)", Anchor: "cmd/gohome.main"},
+		{ID: "st_flags", Area: "startup", Label: "Parse flags; --version and --config print and exit; an extra argument or an empty value is a usage error (exit 2); --cwd enters the folder first (a missing folder exits 2, but not for the session commands)", Anchor: "cmd/gohome.main"},
 		{ID: "st_modes", Area: "startup", Label: "--auto with --yolo, or --resume with --session: usage error", Anchor: "cmd/gohome.resolveApprove"},
 		{ID: "st_approve", Area: "startup", Label: "--approve only with --prompt; pick the headless policy", Anchor: "cmd/gohome.resolveApprove"},
-		{ID: "st_settings", Area: "startup", Label: "Load settings: global, then project on top; check each value that is set, and the model to start", Anchor: "internal/config.DiagnoseStartup"},
+		{ID: "st_settings", Area: "startup", Label: "Load settings: global, then project on top; check each value that is set, and the models in use (the one to start and autoMode.model); an error names the file that set the key", Anchor: "internal/config.DiagnoseStartup"},
 		{ID: "st_global_broken", Area: "startup", Label: "Merged load or model checks fail: does the global file fail on its own? No, and the project file is fine or headless: exit with the error", Anchor: "cmd/gohome.startupPlan"},
 		{ID: "st_repair", Area: "startup", Label: "Global file broken, interactive: back up settings.json, then run the wizard in repair mode (Esc exits with the error)", Anchor: "internal/config.Backup",
 			Screen: &fcScreen{Marker: "Settings could not be loaded", Height: 30, Build: func(m *tui.Model) *tui.Model {
@@ -65,7 +65,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "st_repair_save", Area: "startup", Label: "Repair save: wizard values, then valid old settings one at a time; dropped ones are listed in a notice", Anchor: "internal/config.CarryOver"},
 		{ID: "st_model", Area: "startup", Label: "Pick the model config (--model or defaultModel)", Anchor: "cmd/gohome.(*app).pickModel"},
 		{ID: "st_model_missing", Area: "startup", Label: "No model configs and interactive: run the wizard; otherwise exit with an error", Anchor: "cmd/gohome.(*app).pickModel"},
-		{ID: "st_validate", Area: "startup", Label: "Check thinking and maxTokensField", Anchor: "internal/config.ResolveThinking"},
+		{ID: "st_validate", Area: "startup", Label: "Check thinking, maxTokensField, wire, baseURL and modelName", Anchor: "internal/config.ResolveModel"},
 		{ID: "st_key", Area: "startup", Label: "Resolve the API key and build the client: no apiKey or apiKeyEnv sends no auth header; apiKeyEnv naming an unset or empty variable exits with an error", Anchor: "internal/config.ResolveAPIKey"},
 		{ID: "st_guard", Area: "startup", Label: "Load whitelist and denylist, warn about skipped files and entries (a broken global denylist keeps the built-in patterns); register tools", Anchor: "internal/guard.LoadDenylist"},
 		{ID: "st_resume", Area: "startup", Label: "--resume: newest session for this directory (a new one if there are none); --session <id or file name>: that session; a session that cannot be found exits with an error", Anchor: "cmd/gohome.(*app).openSession"},
@@ -114,7 +114,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			}}},
 		{ID: "ui_clip_key", Area: "user_input", Label: "Ctrl+V or Alt+V, or an empty paste, in the editor: read the clipboard (ignored while a read runs)", Anchor: "internal/tui.(*Model).startClipboardPaste"},
 		{ID: "ui_clip_files", Area: "user_input", Label: "Copied files: type their paths", Anchor: "internal/tui.formatPastePaths"},
-		{ID: "ui_clip_image", Area: "user_input", Label: "Image: save to ~/.gohome/clipboard/ and type the path", Anchor: "internal/clipboard.Save",
+		{ID: "ui_clip_image", Area: "user_input", Label: "Image: save to ~/.gohome/clipboard/ and type the path; one over 20 MB is refused", Anchor: "internal/clipboard.Save",
 			Screen: &fcScreen{Marker: "b26679c9006f519b.png", Build: func(m *tui.Model) *tui.Model {
 				m.SetHomeDir("/Users/dev")
 				m.SetClipboardReader(func(context.Context) (clip.Content, error) {
@@ -199,9 +199,9 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			})}},
 		{ID: "ss_swap_fail", Area: "session_state", Label: "Swap refused, or the new file did not open: the status line shows the error, and the lock of the new session is released. The session in use stays open and locked", Anchor: "internal/agent.ErrRunActive"},
 		{ID: "ss_writer", Area: "session_state", Label: "Messages, approvals and results are written to the session JSONL", Anchor: "internal/session.(*Writer).Emit"},
-		{ID: "ss_write_fail", Area: "session_state", Label: "Write failed, or a cancelled message was not cut out because another process changed the file: 'session not saved' notice, once per session", Anchor: "cmd/gohome.(*inputLoop).run"},
+		{ID: "ss_write_fail", Area: "session_state", Label: "Write failed, or a cancelled message was not cut out because another process changed the file: 'session not saved' notice, once per session. A subagent file that was not saved gives a notice in the main session, and an old file that fails at a swap a notice in the new one", Anchor: "cmd/gohome.(*inputLoop).run"},
 		{ID: "ss_list", Area: "session_state", Label: "List sessions for this directory (subagents hidden)", Anchor: "internal/session.List"},
-		{ID: "ss_load", Area: "session_state", Label: "Load: replay the JSONL into history; lines it cannot read are skipped and tool results with no call are dropped, both with a log line; the last tool result restores the shell folder", Anchor: "internal/session.Load"},
+		{ID: "ss_load", Area: "session_state", Label: "Load: replay the JSONL into history; lines it cannot read are skipped and tool results with no call are dropped, both with a log line; a reply with no user message before it gets a placeholder; the last tool result restores the shell folder", Anchor: "internal/session.Load"},
 		{ID: "ss_reload", Area: "session_state", Label: "Reload after save: live settings apply, active model client and classifier client rebuilt if changed (a classifier that cannot be built is removed, so calls go to the prompt), restart-only changes listed in a notice", Anchor: "cmd/gohome.reloadSettings"},
 		{ID: "ss_model", Area: "session_state", Label: "Model switch: new client and settings for the next turn", Anchor: "cmd/gohome.applyModelConfig"},
 	}

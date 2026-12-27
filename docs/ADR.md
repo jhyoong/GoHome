@@ -65,7 +65,7 @@ The global and project settings were merged field by field in Go code. A project
 ### Consequences
 
 - One merge rule for all keys. New settings fields need no merge code.
-- A value of the wrong type is an error that names the file.
+- A value of the wrong type is an error that names the file. A check of the merged settings looks up which file set the key and names that file.
 
 ## ADR-005: Auto-compaction is on by default, and uses the context window of the active model
 
@@ -99,7 +99,7 @@ Merged into ADR-020.
 ## ADR-008: Headless runs deny by default, with distinct exit codes and a sudo env var
 
 - Date: 2026-12-03
-- Status: Implemented (PR #72)
+- Status: Implemented (PR #72). Changed in PR #122 (a rejected sudo password is forgotten)
 - Policies, messages and exit codes for the user: `docs/HEADLESS.md`
 
 ### Context
@@ -113,7 +113,7 @@ Scripts and other agents call gohome headless. They expect the work done and a f
 - **A refusal does not end the run.** The model gets an error that tells it to try another way, so the caller still gets a reply.
 - **Exit code 3 means that the run finished, but calls were refused by policy.** It is not a failure. In `ask`, the caller's own denials do not count, because the caller knows about them.
 - **An agent error does not end JSONL mode.** gohome reports it, reads the next message, and exits with 1 at the end.
-- **The sudo password comes from `GOHOME_SUDO_PASSWORD`.** gohome removes it from its environment at startup, so child processes do not inherit it.
+- **The sudo password comes from `GOHOME_SUDO_PASSWORD`.** gohome removes it from its environment at startup, so child processes do not inherit it. A password that sudo rejects is forgotten: `ask` and `--control` then ask the caller, and the other policies refuse later sudo calls.
 
 ### Consequences
 
@@ -148,7 +148,7 @@ A denial could only end the run or send a message. The user could not refuse one
 ## ADR-010: Never re-send a prompt the server may still be working on (idle and header timeouts are not retried)
 
 - Date: 2026-12-05
-- Status: Implemented (PR #74). Changed in PRs #96, #114, #116 and #117 (timeouts of the server or a proxy)
+- Status: Implemented (PR #74). Changed in PRs #96, #114, #116 and #117 (timeouts of the server or a proxy) and PR #122 (a web page is found by its text)
 - Retries, timeouts and messages for the user: `docs/CONFIGURATION.md`, "Retry settings" and "Timeouts"
 
 ### Context
@@ -162,7 +162,7 @@ Local model servers often have one slot, or a few, and queue the rest. A large p
 - **Both timeouts are set per model.** A user with slow hardware raises them, and the error names the setting.
 - **Other failures are retried** when they mean that the server is not working on the prompt: no connection, 409, 429, other 5xx, a transient error in the stream, and a stream that ended early. In a stream, this stops at the first event that reaches the caller. All retries of a request share one count. Replies, compaction and the classifier use the same code (`common.StreamRequest`).
 - **A server that has done its work is not asked again.** These are errors that say what is wrong:
-  - *A 200 reply with text that is not an event stream,* such as a login page. The body decides, not the content type, because some local servers send a real stream with a wrong content type.
+  - *A 200 reply with text that is not an event stream,* such as a login page. The body decides, not the content type, because some local servers send a real stream with a wrong one. A body that starts with `<` is a web page, also when a later line looks like an event.
   - *OpenAI wire:* `[DONE]` with no `finish_reason`, when a tool call is cut off or there is no text and no tool call. A text reply is accepted, because some servers leave out `finish_reason`.
   - *Anthropic wire:* `message_stop` with a tool call that has no `content_block_stop` and no complete JSON. When the stop reason says that the model was cut off, the call is passed on, and the agent refuses it as invalid input.
 - **The text of an error response is read for at most 10 seconds.** The status has arrived, so the server is done, and the status decides about a retry. The limit does not follow `idleTimeoutMs`, which can be hours.
@@ -200,7 +200,7 @@ Local model servers often have one slot, or a few, and queue the rest. A large p
 - A model that writes `cd X && cmd` gets what it expects, and later calls need no `cd`.
 - A command that replaces the shell (`exec`) or sets its own `EXIT` trap leaves the folder unchanged. A timeout or kill also leaves it unchanged.
 - A new subagent starts in the project folder. A resumed session or subagent starts in the folder its last tool call ended in, so that the folder matches the history and a parked call runs where it was asked. If that folder is outside the project and `shellAllowCdOutsideProject` is off, the run starts in the project folder and a notice says so.
-- `cd X && cmd` still does not match whitelist rules. That is left for later.
+- `cd X && cmd` still does not match whitelist rules, by decision (2026-12-27). A match would need a shell parser in the guard, and models rarely add a `cd` now (ADR-012).
 
 ## ADR-012: The system prompt names the working directory, with a note not to cd to it
 
@@ -225,7 +225,7 @@ The model was not told its folder, platform or shell, so it guessed, and often r
 ## ADR-013: Compaction is checked before each request, from the last reported usage plus new bytes
 
 - Date: 2026-12-06
-- Status: Implemented (PR #76). Changed in PR #92 (images) and PR #114 (missing counts, refused summaries, the wait)
+- Status: Implemented (PR #76). Changed in PR #92 (images), PR #114 (missing counts, refused summaries, the wait) and PR #122 (2.5 bytes per token for results, the 25% limit, the latest message is kept)
 - For the user: `docs/CONFIGURATION.md`, "Auto-compaction"
 
 ### Context
@@ -235,17 +235,24 @@ Compaction was checked only after a turn, from the usage of that turn. Tool resu
 ### Decision
 
 - **One check, before each request.** A run does not compact at its end, so a session that the user leaves is not compacted for nothing.
-- **The size is an estimate:** the tokens that the server reported for the last request and its reply, plus bytes / 4 for what was added since. After a compaction or a resume, or when the server never sent counts, the system prompt and the whole history count as bytes / 4. An image counts as `width * height / 750` tokens (ADR-022).
-- **Zeros mean "not known", not "empty".** The Anthropic wire has zeros when the server sent no usage. Such a reply does not replace an earlier real count, which is a better base than bytes / 4 for everything.
+- **The size is an estimate:** the tokens that the server reported for the last request and its reply, plus an estimate of what was added since. After a compaction or a resume, or when the server never sent counts, the system prompt and the whole history are estimated. Text of tool results counts as 2.5 bytes per token, other text as 4. An image counts as `width * height / 750` tokens (ADR-022).
+- **Zeros mean "not known", not "empty".** The Anthropic wire has zeros when the server sent no usage. Such a reply does not replace an earlier real count, which is a better base than an estimate of everything.
+- **All tool results of one reply together may use 25% of the context window** (estimated as above, images included). They are taken in order, and each gets what is left. A result that does not fit is cut before it is recorded, and a note in it says how much is shown and what to do. The reason for 25%: compaction keeps the last 4 messages, which hold at most two groups of results, so two full groups and a summary still fit.
+  - Each result may have 1,000 bytes even when nothing is left, so that short results and errors are never lost.
+  - `shell` and `subagent` keep the start and the end, because the end holds the error of a command, or the ID of the subagent. Other tools keep the start: a `read` can go on from the last line number shown.
+  - A cut skill says that it is incomplete and that the model must read the rest of `SKILL.md` first. Skills are not left out of the limit, because one of 100 KiB would not fit in a small window.
+  - Text that the user wrote (answers to a `question`, the message of a deny) is not cut.
 - **A bad summary is refused,** and the full history stays: when it is blank, cut off, or not shorter than the messages it replaces. A stop reason that gohome does not know is accepted with a notice. Otherwise a server with its own word for a normal end could never compact.
-- **After a refused summary or a failed request, automatic compaction waits** until there are as many new messages as it had kept, because each try costs a full summary request. There is no wait after a cancel, or after an error that can be retried (ADR-010).
+- **The summary says what it is, and the latest message of the user stays word for word.** The summary goes into the history as a user message, with a line that says it is not a new request. When a long run has only one request, that request would be summarized away. A small model then guessed what the user wanted and made up work. So the request is added after the summary, up to 16,000 bytes, unless a newer one is still in the history. The summary request also says that newer messages exist, because the model wrote "nothing has been done yet".
+- **After a refused summary or a failed request, automatic compaction waits** until there are as many new messages as it had kept, because each try costs a full summary request. There is no wait after a cancel, or after an error that can be retried (ADR-010). A switch to another model ends the wait, because that model may do better.
 - **`/compact` ignores the threshold and the wait.** The TUI and control mode have it, and only when no run is active. It has its own input field (`agent.UserInput.Compact`), so no message text can start a compaction.
-- **Not done:** an estimate for the token bar and the context warnings when the server sends no usage (follow-up 52), and a compaction after the server refused a request as too long.
+- **Not done, by decision:** an estimate for the token bar and the context warnings. When a server sends no usage, the bar does not move and the warnings do not show, but compaction still works from the estimate. Also not done: a compaction after the server refused a request as too long.
 
 ### Consequences
 
-- A large tool result is caught before it is sent. The last 4 messages are always kept, so the request can still be too large.
-- bytes / 4 is rough (code is often closer to 3 bytes per token). With real counts it only covers what was added since.
+- A large tool result is caught before it is sent, and what a compaction keeps fits in the window by the estimate. A request can still be too large when the text has far fewer bytes per token than estimated, when a very small window meets many calls in one reply (the 1,000 bytes each) or re-attached skills, or when a compaction failed or was refused.
+- 2.5 is the average of large results in saved sessions; the lowest was 1.56, and random numbers have about 1. With real counts the estimate only covers what was added since.
+- With a window under about 164,000 tokens, one full `read` (100 KiB) is cut.
 
 ## ADR-014: gohome runs in one process, with no daemon
 
@@ -310,7 +317,7 @@ Compaction was checked only after a turn, from the usage of that turn. Tool resu
 
 ### Consequences
 
-- Antivirus tools may flag a binary that starts `powershell.exe` (follow-up 43). Going back to `cmd.exe` would bring back the problem above.
+- Antivirus tools may flag a binary that starts `powershell.exe` (`docs/TROUBLESHOOTING.md`). Going back to `cmd.exe` would bring back the problem above.
 
 ## ADR-017: Session swaps wait for the run to end, and the swap function gets the old session as arguments
 
@@ -365,7 +372,7 @@ Merged into ADR-024.
 ## ADR-020: The setup wizard merges into the settings file, and repairs a broken one
 
 - Date: 2026-12-06
-- Status: Implemented (PR #71, PR #82)
+- Status: Implemented (PR #71, PR #82). Changed in PR #122 (required model fields)
 - Steps and messages for the user: `docs/CONFIGURATION.md`, "Setup wizard"
 
 ### Context
@@ -376,8 +383,8 @@ Merged into ADR-024.
 ### Decision
 
 - **Merge, not replace.** The wizard sets the keys it asks about and keeps every other key, also keys it does not know. Two exceptions: it removes model fields that the chosen wire does not use, and all of `webSearch` when web search is off. The denylist step only adds missing built-in patterns.
-- **Broken means that it stops the start.** There is no version number in the file. A file that loads is used as it is, and unknown keys are ignored.
-- **The global file is repaired only when it is at fault.** The merged settings must fail, the global file must fail on its own, and the project file must be fine on its own. So a global file that is complete only with the project file never starts a repair. A wrong `--model` is not a broken file.
+- **Broken means that it stops the start.** There is no version number in the file. A file that loads is used as it is, and unknown keys are ignored. `wire`, `baseURL` and `modelName` are required only in the model configs that are used (the default model or `--model`, and `autoMode.model`), so an unfinished second config does not stop the start.
+- **The global file is repaired only when it is at fault.** The merged settings must fail, the global file must fail on its own, and the project file must be fine on its own. So a global file that is complete only with the project file never starts a repair. A wrong `--model` is not a broken file, also when it names an unfinished config: the wizard sets the default model, so it would not repair that one.
 - **A project file is never changed.** When it is at fault, an interactive start skips it for that run, so an old project file cannot lock the user out.
 - **A repair keeps what still works.** gohome makes a backup and writes the wizard's values. Then it adds the other old settings one at a time, and keeps each one only if the file still loads. Leaving without a save exits with the original error.
 - **The wizard never saves a file that would not load** together with the project file of the current folder.
@@ -391,7 +398,7 @@ Merged into ADR-024.
 ## ADR-021: web_fetch is whitelisted by host, and only the requested URL is checked
 
 - Date: 2026-12-06
-- Status: Implemented (PR #84). Changed in PR #115 (ASCII form of hosts, "every URL" as its own answer)
+- Status: Implemented (PR #84). Changed in PR #115 (ASCII form of hosts, "every URL" as its own answer) and PR #122 (the ASCII host in the prompt)
 - For the user: `docs/APPROVALS.md`, "Whitelist file format"
 
 ### Context
@@ -402,7 +409,7 @@ The whitelist knew `web_fetch` only by its tool name. **Allow always** on one UR
 
 - **`webFetchHosts` lists the allowed hosts.** A rule is an exact host, or `*.` and a domain of at least two labels, which matches only subdomains. A rule with a scheme, path, port or userinfo is refused. `web_fetch` in `tools` still allows every URL.
 - **The host is read in the same way as the tool reads it** (`url.Parse` and `Hostname()`), so `https://allowed.com@evil.com/` is checked as `evil.com`. The port is ignored.
-- **The suggestion, the saved rule and the host of a call go through one function** (`NormalizeHost`). It gives the ASCII form, with the same conversion as `net/http`, so a lookalike host is visible in the rule as `xn--...`.
+- **The suggestion, the saved rule and the host of a call go through one function** (`NormalizeHost`). It gives the ASCII form, with the same conversion as `net/http`, so a lookalike host is visible in the rule, and below the URL in the prompt, as `xn--...`.
 - **Allow always suggests the host of the URL.** Every URL is a separate field of the answer (`ApprovalDecision.EveryURL`). An answer with no host and without that field saves nothing, so a host that cannot be converted never becomes a rule for every URL.
 - **A call that the auto classifier flagged still gets the suggestion,** unlike other tools. Without it, the only rule on offer would be the wider one.
 - Rejected: regex rules, as for `shell`. A list of hosts is easier to read and harder to get wrong.
@@ -455,7 +462,7 @@ Terminals paste only text, so after a screenshot the paste key did nothing in go
 
 ### Decision
 
-- **A path, not a tag.** The editor gets the path as text, and nothing changes in how images are sent. Showing `[image N]` in its place is follow-up 41.
+- **A path, not a tag.** The editor gets the path as text, and nothing changes in how images are sent. Showing `[image N]` in its place is only an idea for now.
 - **Copied files first, then image data.** A file copied in Finder or Explorer then pastes its path and not its icon.
 - **`Ctrl+V` and `Alt+V` on every system,** because Windows Terminal uses `Ctrl+V` itself. An empty paste from the terminal starts the same read, because some terminals send one when the clipboard holds no text.
 - **The read never blocks the TUI.** It runs in a `tea.Cmd` with a limit of 5 seconds, and another press is ignored until it returns.
@@ -472,7 +479,7 @@ Terminals paste only text, so after a screenshot the paste key did nothing in go
 ## ADR-024: A session swap is values, not a function, and its file I/O runs outside the state lock
 
 - Date: 2026-12-11
-- Status: Implemented (PR #96). Includes ADR-017. Changed in PR #101 (idle before `RunDone`), PR #106 (the session lock), PR #118 (no queue for swaps) and PR #121 (no limit on the queue of the session writer)
+- Status: Implemented (PR #96). Includes ADR-017. Changed in PR #101 (idle before `RunDone`), PR #106 (the session lock), PR #118 (no queue for swaps), PR #121 (no limit on the queue of the session writer) and PR #122 (one step starts a run)
 
 ### Context
 
@@ -488,7 +495,7 @@ A run uses one session from start to end, so a swap must not happen in the middl
 - **Values, not a function.** `Swap` takes a `SwapTarget`: the session, the path of its file, whether it is new, and its session lock. No code of the caller runs under a lock of `SessionState`.
 - **No swap during a run.** The TUI refuses `/new` and `/resume` while a run is active or stopping. `Swap` also returns `ErrRunActive` then, and the TUI shows it. `Run` and `CompactNow` mark the agent idle before they send `RunDone`, so a swap that the TUI allows is not refused.
 - **File I/O outside `mu`.** `Swap` opens the new file, replaces the session, writer and lock under `mu`, and then ends and closes the old file.
-- **Two locks.** `swapMu` is held for a whole swap and by `MarkBusy`, so a swap and the start of a run cannot overlap. The order is `swapMu`, then `mu`. Readers take only `mu`.
+- **Two locks.** `swapMu` is held for a whole swap and by `MarkBusy`, so a swap and the start of a run cannot overlap. `MarkBusy` also returns the session and its writer, and the input loop calls it before it adds the message, so both belong to the run. The order is `swapMu`, then `mu`. Readers take only `mu`.
 - **The queue of the session writer has no limit.** Some events are queued under `mu`, which keeps them in order. This never waits for the disk. With a limit, a disk that stalls would block every reader of the state. It would also freeze the screen, because `/model` runs on the TUI goroutine.
 - **`Swap` owns the session lock it is given (ADR-031).** After a swap, `SessionState` holds it, and the old lock is released after the old file is closed. When the swap is refused or the file does not open, `Swap` releases the new lock, and the old session stays in use.
 
@@ -497,7 +504,6 @@ A run uses one session from start to end, so a swap must not happen in the middl
 - Readers of the state never wait for file I/O.
 - While the disk does not answer, the queue grows in memory, and a crash loses what is in it. A new message waits until the queue is written, so the queue holds about one run at most.
 - `/new`, `/resume` and quitting wait until the old file is written and closed.
-- The input loop reads the session before `Run` calls `MarkBusy`. Only the TUI keeps a swap out of that gap (follow-up 99).
 
 ## ADR-025: gohome targets models with a context window of at least 128k tokens
 
@@ -521,7 +527,7 @@ The system prompt, tool definitions, file reads, shell output and subagent resul
 ## ADR-026: Skills are read from `.agents/skills` and loaded with a `skill` tool or `/<skill-name>`
 
 - Date: 2026-12-19
-- Status: Implemented (PR #100)
+- Status: Implemented (PR #100). Changed in PR #122 (skipped links, a skill that is already loaded)
 - Design: `docs/reviews/2026-12-19-skill-loading-design.md`. File format, limits and settings: `docs/USAGE.md`, "Skills".
 - Adds a `skills` section to the system prompt order of ADR-019, and an exception to the headless deny-by-default of ADR-008 for the `skill` tool.
 
@@ -534,9 +540,9 @@ The system prompt, tool definitions, file reads, shell output and subagent resul
 
 - **One place, read once.** gohome reads `.agents/skills` in the project and in the home folder at startup, one level deep, following symlinks. It does not read other harnesses' folders or search parent folders. A project skill wins a name clash with a user skill.
 - **A skill that cannot be used is skipped with a warning,** also when its folder or its `SKILL.md` is a broken symlink, or `SKILL.md` is not a regular file. A folder without a `SKILL.md` is not a skill and gives no warning.
-- **The prompt lists, the tool loads.** The system prompt gets a `skills` section with names and descriptions, up to 8,000 characters. A `skill` tool returns the body, and reads the file again on each call. It is registered only when an enabled skill exists. Subagents get the list and the tool.
+- **The prompt lists, the tool loads.** The system prompt gets a `skills` section with names and descriptions, up to 8,000 characters. A `skill` tool returns the body, and reads the file again on each call. When exactly that text is already in the live history, it answers only that the skill is loaded, because small models load a skill again after `/<skill-name>`. It is registered only when an enabled skill exists. Subagents get the list and the tool.
 - **The user can load a skill too.** A message whose first word is `/<skill-name>` gets the skill text as a marked block before the typed text, also in steers and headless prompts. Built-in commands win.
-- **The guard allows the `skill` tool in every mode,** because it can only return the text of a skill found at startup. In return, `write` and `edit` calls into the skill folders, and into the target of a symlinked skill, always prompt, like `.gohome`. `allowed-tools` in the frontmatter is ignored: a skill cannot approve tools.
+- **The guard allows the `skill` tool in every mode,** because it can only return the text of a skill found at startup. In return, `write` and `edit` calls into the skill folders, and into the target of a symlinked skill (also one that was skipped), always prompt, like `.gohome`. `allowed-tools` in the frontmatter is ignored: a skill cannot approve tools.
 - **Compaction can bring skills back.** With `skills.reattachOnCompact` (off by default), compaction adds the latest copy of each skill it summarized away to the summary message, most recent first, up to 5,000 tokens per skill and 25,000 in total.
 
 ### Consequences
@@ -604,12 +610,12 @@ A settings change needed a restart. Editing meant the raw file, or the wizard, w
 - Each new setting needs one row in the table.
 - Files are not watched. The editor reads them when it opens, after `$EDITOR`, and when a save finds a change. A change in the very short time between that check and the write is lost.
 - Key order in a saved file can change.
-- The setup wizard stays for the first start and for repair (ADR-020).
+- The setup wizard stays for the first start and for repair (ADR-020). `/config` offers it only when the global file can be read, because a repair needs a backup and belongs to the start.
 
 ## ADR-029: A cancel before any tool runs removes the request
 
 - Date: 2026-12-22
-- Status: Implemented (PR #104). Changed in PR #108 (control mode), PR #114 (a model switch during the run), PR #115 (a cancel belongs to one input) and PR #121 (an error when the file is not cut)
+- Status: Implemented (PR #104). Changed in PR #108 (control mode), PR #114 (a model switch during the run), PR #115 (a cancel belongs to one input), PR #121 (an error when the file is not cut) and PR #122 (a late cancel changes nothing)
 - Exception to ADR-027
 
 ### Context
@@ -626,7 +632,7 @@ With ADR-027 a cancelled request stays in the history, also when nothing has hap
 - **The agent decides, not the frontend.** Only the agent knows for sure whether a tool started.
 - **The history and the session file are cut back** to where they were before the message. There is no session event for it, so loading a session needs no extra rule. A model switch made during the run stays: its line is written again after the cut.
 - **The agent sends `rewound` with the text of the message.** The TUI removes the message and all that follows from the chat, and puts the text back into the editor.
-- **A cancel belongs to one input, not to the run that happens to be active.** An input that is cancelled before the input loop takes it never sends a request. A cancel just after the end of a run does not reach the next message.
+- **A cancel belongs to one input, not to the run that happens to be active.** The TUI and control mode both set a cancel flag on the input they sent last, and cancel the run if it has started. An input that is cancelled before the input loop takes it never sends a request. A cancel just after the end of a run does not reach the next message. A cancel that comes when the run is already finished or denied changes nothing, so the message is never removed from a run that ended in another way.
 - **The TUI is idle, running or stopping, and sends one input at a time.** A message sent while a cancelled run is still stopping waits in the queue.
 - **Subagents are not affected.** Their parent already ran the `subagent` tool.
 
@@ -664,7 +670,7 @@ The model could only ask by ending its turn. With a slow local model, a wrong gu
 ## ADR-031: Background runs park at approvals, and a viewer takes over
 
 - Date: 2026-12-23
-- Status: Implemented (PR #106). Changed in PR #109 (Ctrl+C at a parked call, the host in the lock) and PR #120 (the approval of a parked call is on disk before the call runs)
+- Status: Implemented (PR #106). Changed in PR #109 (Ctrl+C at a parked call, the host in the lock), PR #120 (the approval of a parked call is on disk before the call runs) and PR #122 (questions save no approval)
 - For the user: `docs/BACKGROUND.md`. Design: `docs/superpowers/specs/2026-12-23-background-runs-design.md`
 - Control mode has its own rules for a run without a caller (ADR-032)
 
@@ -691,11 +697,12 @@ gohome often runs over SSH without tmux. A lost connection sent SIGHUP, which ki
 
 - **A run that needs the user stops at the call, and the process exits.** It does not guess and does not wait. The session file gets a `parked` event with the ID of the call. The call and the later calls of the reply have no result yet. A `question` call parks in the same way. In a subagent, the subagent parks first, and then its parent at the `subagent` call.
 - **A later message, tool result, approval or compaction in the file clears the park.** An approval too: a call that was allowed just before a crash may have run, so it must not be offered again. A later line that is damaged counts as an approval, because it may have been one. The model is told that the call may or may not have run.
+- **A `question` call saves no approval.** Its result clears the park, so a question that was open when gohome was killed is asked again.
 - **The approval of a parked call is on disk before the call runs.** Only this call waits for the file. If the approval cannot be saved, for example on a full disk, the call does not run and stays parked, and the run ends with an error. In a subagent, its parent stays parked too. gohome takes no message for the session until it is opened again, because the history ends in a call without a result.
 - **A failed write is cut out of the session file,** so that half a line does not clear the park of a call that never ran. If the cut fails too, the park is cleared. That is the safe direction.
 - **Opening the session carries on from the call.** The call goes through the guard again, and nothing is sent to the model a second time (ADR-010). The prompt takes no answer for one second, so that a key meant for the viewer cannot approve it. Ctrl+C leaves the call parked and quits.
 - **A cancel wins over a park** that happens at the same time.
-- **Messages that were queued before the detach** are sent when the run ends, and dropped when it parks.
+- **Messages that were queued before the detach** are sent when the run ends, and dropped when it parks. A message for a subagent that has not read it yet is printed at the detach, because it is lost when the subagent ends first.
 
 **Watching**
 
@@ -717,7 +724,7 @@ One process runs the session and is the only one that writes it. The viewer is a
 ## ADR-032: Headless control mode, so another program can run a session
 
 - Date: 2026-12-24
-- Status: Implemented (PR #108)
+- Status: Implemented (PR #108). Changed in PR #122 (SIGTERM and a call that has not started, `pattern_warning`)
 - The contract for callers: `docs/CONTROL.md`. Design: `docs/superpowers/plans/2026-12-23-headless-control.md`
 
 ### Context
@@ -729,12 +736,13 @@ Another program needs to run a full session without the TUI: send, steer, stop, 
 - **A new frontend,** `--control`, runs one session over JSON lines and reads stdin all the time. `--prompt -` stays as it is, because scripts may depend on it. The protocol has a version.
 - **No server and no socket.** The caller starts one gohome process for each session. A resume, or another model, project or settings, is a new process, because starting one is cheap. One-shot flags list, show, stop and delete sessions.
 - **The caller holds the queue.** A message during a run is refused.
+- **An answer is matched by the tool call id only.** If a model server repeats ids, an answer that the caller sends twice could fit the next prompt. The caller sends each answer once, so a second key such as a serial was not built (decided 2026-12-27).
 - **Every prompt goes to the caller.** This includes calls that the auto mode classifier does not allow, and the `question` tool in every mode.
 - **A `cancel` line is a user cancel,** so it can remove the request (ADR-029). A signal is not.
 - **When the caller goes away, the run goes on and parks at the first prompt** (ADR-031). An open prompt parks at once. So a caller can restart without losing work.
 - **It parks in yolo mode too,** at the prompts that yolo keeps (ADR-034). A background run of the TUI refuses these calls. Here there is one rule for all modes, and the user can still answer later.
 - **A steer that was not read goes back to the caller** as `steer_returned`, and starts no new run.
-- **SIGTERM parks an open prompt,** and otherwise cancels the run. SIGINT always cancels. SIGHUP and SIGPIPE are caught and dropped, because both can come when the caller goes away and would end the process before it can park. They are not ignored, for the reason in ADR-031.
+- **SIGTERM parks an open prompt,** and otherwise cancels the run. The call of a reopened session stays parked until it starts, also when no prompt is open yet, so that a quick restart does not lose it. SIGINT always cancels. SIGHUP and SIGPIPE are caught and dropped, because both can come when the caller goes away and would end the process before it can park. They are not ignored, for the reason in ADR-031.
 - **Settings cannot be changed through control mode.** That would put API keys and safety rules on the network path of the caller.
 
 ### Why this is not the split that ADR-014 rejects
@@ -789,11 +797,13 @@ Yolo and auto both let calls run without a prompt, but for different reasons. No
 ### Consequences
 
 - Yolo is not a sandbox and not a complete bypass. The denylist catches common mistakes only.
+- The config folder check covers `write` and `edit`, not `shell`. A command such as `cp x .gohome/whitelist.json` can change the rules when yolo, auto or a whitelist rule allows it. This is a known gap (decided 2026-12-27): a check of the command text is easy to get around, and would only look safe.
+- Auto mode adds the time of one classifier request, about 2 seconds on a local model, to each call that no rule allows. That is accepted. A cache of verdicts, or a cheap check before the classifier, was not built.
 
 ## ADR-035: One panel for all prompts, and tabs that show who waits
 
 - Date: 2026-12-24
-- Status: Implemented (PR #110). Changed in PR #114 (all arguments, line marks, indentation, invisible characters) and PR #115 (`tools.ReadForEdit`)
+- Status: Implemented (PR #110). Changed in PR #114 (all arguments, line marks, indentation, invisible characters), PR #115 (`tools.ReadForEdit`) and PR #122 (the file is read outside the update loop)
 - For the user: `docs/APPROVALS.md`, "The approval prompt". Plan: `docs/superpowers/plans/2026-12-24-prompt-panel-and-tabs.md`
 
 ### Context
@@ -810,18 +820,19 @@ Approvals, questions, sudo and the viewer each had their own box. The names of t
 - **Indentation stays,** because in Python or YAML it decides what runs. A very deep one becomes a mark such as `[204 spaces]`, so the text after it stays on the screen.
 - **Control and invisible characters show as codes, with a warning.** Removing them could hide the text after them. Joiners stay only where a script or an emoji needs them. In a prompt, every space that is not the ASCII space shows as a code too, because a shell does not split words at it: with a no-break space before `#`, the text after it is not a comment. A wide space between Chinese or Japanese characters stays.
 - **Keys must be written exactly.** A call is refused without a prompt when a key differs from a key of the tool only in case, or is given twice. The tools ignore case and a prompt does not, so a prompt could show one command and run another.
-- **Edit and write prompts show the change.** The preview finds the file and the match with the same code as the tool (`tools.MatchEdit`, `tools.ReadForEdit`), and says when the edit will fail. Only regular files of at most 10 MB are read, because a named pipe blocked the TUI for ever.
+- **Edit and write prompts show the change.** The preview finds the file and the match with the same code as the tool (`tools.MatchEdit`, `tools.ReadForEdit`), and says when the edit will fail. Only regular files of at most 10 MB are read, because a named pipe blocked the TUI for ever. The agent goroutine reads the file before it sends the event or the request, for at most one second, so a dead network mount cannot freeze the screen and the chat shows the file as it was before the edit.
 - **Tabs mark a session that waits for the user with `!`,** and show what each active subagent does.
 
 ### Consequences
 
+- A keycap emoji or some Indic text can shift what follows it on the line by a column. The renderer of Bubble Tea changes its width method with the terminal (mode 2027), so no fixed width function is right everywhere (decided 2026-12-27).
 - The diff can be out of date if the file changes while the prompt is open. `edit` still refuses a file that changed since it was read.
 - The tabs take one more line of the chat while a subagent is active.
 
 ## ADR-036: How whitelist patterns are judged
 
 - Date: 2026-12-25
-- Status: Implemented (the behaviour is older; this record writes it down)
+- Status: Implemented (the behaviour is older; this record writes it down). Changed in PR #122 (git subcommands, suggested rules)
 - The full rules and lists: `docs/APPROVALS.md`, "Whitelist file format". Code: `internal/guard`.
 
 ### Context
@@ -833,14 +844,14 @@ Approvals, questions, sudo and the viewer each had their own box. The names of t
 
 - **A rule that could run any code is refused** (`ValidatePattern`). It must fix the command word, and for an interpreter or a wrapper also what it runs. So `^py.*` is refused, because it could match `python`.
 - **A match ends at a word boundary.** `^git status` does not allow `git statusx`, and `^ba` is accepted because it does not allow `bash`.
-- **A command that bash can read another way never matches a rule** (`neverMatches`): shell operators, expansions, globs and unbalanced quotes, `find` and `git` flags that write a file or run a program, and unknown `git` flags before the subcommand.
-- **Suggest and match ask the same function.** A command that no rule can allow gets no suggested rule, because the saved rule would be wider than the command and the command would still prompt.
-- **A rule that lets a program run code from its arguments carries a warning.** The TUI shows it before the user saves the rule. Control mode does not send it yet (follow-up 149).
+- **A command that bash can read another way never matches a rule** (`neverMatches`): shell operators, expansions, globs and unbalanced quotes, `find` and `git` flags that write a file or run a program, `git` subcommands that run a program or change the configuration, and unknown `git` flags before the subcommand.
+- **Suggest and match ask the same function.** A command that no rule can allow gets no suggested rule, because the saved rule would be wider than the command and the command would still prompt. A suggested rule is tried on its own command first.
+- **A rule that lets a program run code from its arguments carries a warning.** The TUI shows it before the user saves the rule. Control mode sends it in `pattern_warning`.
 - **The rule checks, the denylist and the sudo check share one list of wrappers and one of shell keywords** (`wrappers.go`). The denylist lets any wrapper flag take a value, so that no value hides a command. The price is that the harmless `sudo -n echo rm -rf /` is denied.
 
 ### Consequences
 
-- A command that never matches is treated as one with no rule, so the mode decides. In the normal mode, this is why `cd X && cmd` still prompts (follow-up 4).
+- A command that never matches is treated as one with no rule, so the mode decides. In the normal mode, this is why `cd X && cmd` still prompts (ADR-011).
 - A rule can be accepted and still never allow anything, such as `^cd x && go test`: every command it describes has `&&`. In a rule, `*` is a regex repeat and not a glob: `^go test *` allows `go test ./...`, but not a command with an unquoted `*`.
-- The checks read quotes with a scanner, not a shell parser. Follow-up 57 lists where it differs from PowerShell.
+- The checks read quotes with a scanner, not a shell parser. On Windows it uses the escape character of PowerShell, and a quote that PowerShell 5.1 passes on changed never matches a rule. The sudo check reads quotes as a POSIX shell only, because no password is asked for on Windows.
 - A change to what counts as open or unsafe changes what users approve without seeing. Update `docs/APPROVALS.md` with it.

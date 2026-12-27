@@ -65,5 +65,5 @@ func endedParked(path string) bool {
 	if json.Unmarshal(tail[bytes.LastIndexByte(tail, '\n')+1:], &last) != nil {
 		return false
 	}
-	return last.Type == "session_end" && last.Reason == "parked"
+	return last.Type == eventSessionEnd && last.Reason == EndParked
 }

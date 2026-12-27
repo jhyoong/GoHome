@@ -10,6 +10,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
 
 type FieldKind int
@@ -206,9 +209,9 @@ func (s Settings) checkSet(fields []Field, obj map[string]json.RawMessage, model
 		case f.ErrorNamesKey:
 			return err
 		case model != "":
-			return fmt.Errorf("model config %q: %s: %w", model, f.Label, err)
+			return atKey(fmt.Errorf("model config %q: %s: %w", model, f.Label, err), slices.Concat(at, f.Path)...)
 		default:
-			return fmt.Errorf("%s: %w", f.Label, err)
+			return atKey(fmt.Errorf("%s: %w", f.Label, err), f.Path...)
 		}
 	}
 	return nil
@@ -331,13 +334,13 @@ func retryFields(group string, model bool) []Field {
 	}
 	return []Field{
 		{Path: []string{"retry", "mode"}, Label: "retry.mode", Group: group, Kind: FieldChoice,
-			Choices: []string{RetryModeExponential, RetryModeFixed}, Default: d("exponential")},
+			Choices: []string{RetryModeExponential, RetryModeFixed}, Default: d(DefaultRetryMode)},
 		{Path: []string{"retry", "maxRetries"}, Label: "retry.maxRetries", Group: group, Kind: FieldInt,
-			Default: d("3"), Check: minInt(-1)},
+			Default: d(strconv.Itoa(DefaultRetryMaxRetries)), Check: minInt(-1)},
 		{Path: []string{"retry", "baseMs"}, Label: "retry.baseMs", Group: group, Kind: FieldInt,
-			Default: d("250"), Check: minInt(1)},
+			Default: d(strconv.Itoa(DefaultRetryBaseMs)), Check: minInt(1)},
 		{Path: []string{"retry", "maxDelayMs"}, Label: "retry.maxDelayMs", Group: group, Kind: FieldInt,
-			Default: d("30000"),
+			Default: d(strconv.Itoa(DefaultRetryMaxDelayMs)),
 			Check: func(v json.RawMessage, s Settings, m string) error {
 				x, err := asInt(v)
 				if err != nil {
@@ -361,9 +364,13 @@ func retryFields(group string, model bool) []Field {
 	}
 }
 
+func pctText(v float64) string { return fmt.Sprintf("%.2f", v) }
+
+func msText(d time.Duration) string { return strconv.FormatInt(d.Milliseconds(), 10) }
+
 func SettingsFields() []Field {
-	pct := func(label string, def string, cmp func(v float64, s Settings) error) Field {
-		return Field{Path: []string{label}, Label: label, Group: "CONTEXT", Kind: FieldFloat, Default: def,
+	pct := func(label string, def float64, cmp func(v float64, s Settings) error) Field {
+		return Field{Path: []string{label}, Label: label, Group: "CONTEXT", Kind: FieldFloat, Default: pctText(def),
 			Check: func(v json.RawMessage, s Settings, m string) error {
 				if err := checkPct(false)(v, s, m); err != nil {
 					return err
@@ -378,28 +385,28 @@ func SettingsFields() []Field {
 		{Path: []string{"cacheSudoPassword"}, Label: "cacheSudoPassword", Group: "GENERAL", Kind: FieldBool, Default: "off"},
 
 		{Path: []string{"shellTimeoutMs"}, Label: "shellTimeoutMs", Group: "SHELL", Kind: FieldInt,
-			Default: "120000", Restart: true, Check: minInt(1)},
+			Default: strconv.Itoa(DefaultShellTimeoutMs), Restart: true, Check: minInt(1)},
 		{Path: []string{"maxShellTimeoutMs"}, Label: "maxShellTimeoutMs", Group: "SHELL", Kind: FieldInt,
-			Default: "600000", Restart: true, Check: minInt(1)},
+			Default: strconv.Itoa(DefaultMaxShellTimeoutMs), Restart: true, Check: minInt(1)},
 		{Path: []string{"shellAllowCdOutsideProject"}, Label: "shellAllowCdOutsideProject", Group: "SHELL",
 			Kind: FieldBool, Default: "off", Restart: true},
 
-		pct("contextWarnPct", "0.80", func(x float64, s Settings) error {
+		pct("contextWarnPct", DefaultContextWarnPct, func(x float64, s Settings) error {
 			crit := pctOrDefault(s.ContextCritPct, DefaultContextCritPct)
 			if x >= crit {
-				return fmt.Errorf("must be below contextCritPct (%.2f)", crit)
+				return atKey(fmt.Errorf("must be below contextCritPct (%.2f)", crit), "contextCritPct")
 			}
 			return nil
 		}),
-		pct("contextCritPct", "0.95", func(x float64, s Settings) error {
+		pct("contextCritPct", DefaultContextCritPct, func(x float64, s Settings) error {
 			warn := pctOrDefault(s.ContextWarnPct, DefaultContextWarnPct)
 			if x <= warn {
-				return fmt.Errorf("must be above contextWarnPct (%.2f)", warn)
+				return atKey(fmt.Errorf("must be above contextWarnPct (%.2f)", warn), "contextWarnPct")
 			}
 			return nil
 		}),
 		{Path: []string{"renderThrottleMs"}, Label: "renderThrottleMs", Group: "CONTEXT", Kind: FieldInt,
-			Default: "16"},
+			Default: strconv.Itoa(DefaultRenderThrottleMs)},
 
 		{Path: []string{"autoCompact"}, Label: "autoCompact", Group: "COMPACTION", Kind: FieldBool,
 			Default: "on", Restart: true},
@@ -407,9 +414,9 @@ func SettingsFields() []Field {
 			Choices: []string{CompactModePercentage, CompactModeLeftover}, Default: CompactModePercentage,
 			Restart: true, Applies: compactOn},
 		{Path: []string{"autoCompactPct"}, Label: "autoCompactPct", Group: "COMPACTION", Kind: FieldFloat,
-			Default: "0.80", Restart: true, Check: checkPct(true), Applies: compactMode(CompactModePercentage)},
+			Default: pctText(DefaultAutoCompactPct), Restart: true, Check: checkPct(true), Applies: compactMode(CompactModePercentage)},
 		{Path: []string{"autoCompactLeftover"}, Label: "autoCompactLeftover", Group: "COMPACTION", Kind: FieldInt,
-			Default: "32000", Restart: true, Check: minInt(1), Applies: compactMode(CompactModeLeftover)},
+			Default: strconv.Itoa(DefaultAutoCompactLeftover), Restart: true, Check: minInt(1), Applies: compactMode(CompactModeLeftover)},
 		{Path: []string{"autoCompactPrompt"}, Label: "autoCompactPrompt", Group: "COMPACTION", Kind: FieldExternal,
 			Default: "default", Restart: true},
 	}
@@ -418,11 +425,11 @@ func SettingsFields() []Field {
 		Field{Path: []string{"autoMode", "model"}, Label: "autoMode.model", Group: "AUTO MODE", Kind: FieldModelRef,
 			Default: "active model", Restart: true, Check: checkModelRef},
 		Field{Path: []string{"autoMode", "maxClassifierRetries"}, Label: "autoMode.maxClassifierRetries", Group: "AUTO MODE",
-			Kind: FieldInt, Default: "1", Restart: true, Check: minInt(0)},
+			Kind: FieldInt, Default: strconv.Itoa(DefaultMaxClassifierRetries), Restart: true, Check: minInt(0)},
 		Field{Path: []string{"autoMode", "maxTokens"}, Label: "autoMode.maxTokens", Group: "AUTO MODE",
-			Kind: FieldInt, Default: "512", Restart: true, Check: minInt(0)},
+			Kind: FieldInt, Default: strconv.Itoa(DefaultAutoClassifierMaxTokens), Restart: true, Check: minInt(0)},
 		Field{Path: []string{"autoMode", "timeoutMs"}, Label: "autoMode.timeoutMs", Group: "AUTO MODE",
-			Kind: FieldInt, Default: "30000", Restart: true, Check: minInt(0)},
+			Kind: FieldInt, Default: msText(DefaultAutoClassifierTimeout), Restart: true, Check: minInt(0)},
 
 		Field{Path: []string{"webSearch", "backend"}, Label: "webSearch.backend", Group: "WEB SEARCH", Kind: FieldChoice,
 			Choices: []string{"searxng"}, Default: "off", Restart: true},
@@ -432,9 +439,9 @@ func SettingsFields() []Field {
 				return ValidateBaseURL(asString(v))
 			}},
 		Field{Path: []string{"webSearch", "maxResults"}, Label: "webSearch.maxResults", Group: "WEB SEARCH", Kind: FieldInt,
-			Default: "5", Restart: true, Check: minInt(0), Applies: webOn},
+			Default: strconv.Itoa(DefaultWebMaxResults), Restart: true, Check: minInt(0), Applies: webOn},
 		Field{Path: []string{"webSearch", "fetchMaxBytes"}, Label: "webSearch.fetchMaxBytes", Group: "WEB SEARCH", Kind: FieldInt,
-			Default: "50000", Restart: true, Check: minInt(0), Applies: webOn},
+			Default: strconv.Itoa(DefaultWebFetchMaxBytes), Restart: true, Check: minInt(0), Applies: webOn},
 
 		Field{Path: []string{"theme", "selection"}, Label: "theme.selection", Group: "THEME", Kind: FieldColor, Default: "navy"},
 		Field{Path: []string{"theme", "inlineCodeHighlights"}, Label: "theme.inlineCodeHighlights", Group: "THEME",
@@ -500,7 +507,7 @@ func ModelFields() []Field {
 	}
 
 	maxTokens := f("maxTokens", "OUTPUT", FieldInt)
-	maxTokens.Default = "16384"
+	maxTokens.Default = strconv.Itoa(DefaultMaxTokens)
 	maxTokens.Check = minInt(0)
 	mtf := f("maxTokensField", "OUTPUT", FieldChoice)
 	mtf.Choices = []string{MaxTokensFieldMaxTokens, MaxTokensFieldMaxCompletionTokens}
@@ -512,7 +519,7 @@ func ModelFields() []Field {
 	thinking.Default = "adaptive"
 	budget := f("thinkingBudget", "THINKING", FieldInt)
 	budget.Wires = anth
-	budget.Default = "10240"
+	budget.Default = strconv.Itoa(DefaultThinkingBudget)
 	budget.ErrorNamesKey = true
 	budget.Check = func(_ json.RawMessage, s Settings, m string) error {
 		_, _, err := ResolveThinking(m, s.ModelConfig[m])
@@ -538,9 +545,9 @@ func ModelFields() []Field {
 	headers := f("headers", "ADVANCED", FieldExternal)
 	headers.Default = "none"
 
-	timeout := func(label string) Field {
+	timeout := func(label string, def time.Duration) Field {
 		t := f(label, "ADVANCED", FieldInt)
-		t.Default = "300000"
+		t.Default = msText(def)
 		t.Check = minInt(0)
 		return t
 	}
@@ -548,5 +555,6 @@ func ModelFields() []Field {
 	fs := []Field{wire, baseURL, f("apiKey", "CONNECTION", FieldSecret), apiKeyEnv, modelName, ctxWin,
 		maxTokens, mtf, thinking, budget, effort, cache, tmpl, headers}
 	fs = append(fs, retryFields("ADVANCED", true)...)
-	return append(fs, timeout("headerTimeoutMs"), timeout("idleTimeoutMs"))
+	return append(fs, timeout("headerTimeoutMs", common.DefaultResponseHeaderTimeout),
+		timeout("idleTimeoutMs", common.DefaultIdleTimeout))
 }

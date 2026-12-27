@@ -48,7 +48,7 @@ func (m *Model) subagentInfoFor(parentID string, e *TimelineEntry) subagentInfo 
 	for i := range child.Timeline {
 		c := &child.Timeline[i]
 		switch {
-		case c.Kind == KindTool && c.ToolName != "returned":
+		case c.Kind == KindTool:
 			tools = append(tools, c)
 		case c.Kind == KindStats && c.TurnStats != nil:
 			info.TPS = c.TurnStats.TPS

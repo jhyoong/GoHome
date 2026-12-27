@@ -91,14 +91,20 @@ func decode(src string) (img stdimage.Image, format string, orientation int, err
 	return img, format, orientation, nil
 }
 
+func CheckSize(n int64) error {
+	if n > maxFileBytes {
+		return fmt.Errorf("file is %.1f MB, the limit is %d MB", float64(n)/(1<<20), maxFileBytes>>20)
+	}
+	return nil
+}
+
 func checkFile(f *os.File) error {
 	info, err := f.Stat()
 	if err != nil {
 		return err
 	}
-	if info.Size() > maxFileBytes {
-		return fmt.Errorf("file is %.1f MB, the limit is %d MB",
-			float64(info.Size())/(1<<20), maxFileBytes>>20)
+	if err := CheckSize(info.Size()); err != nil {
+		return err
 	}
 	cfg, _, err := stdimage.DecodeConfig(f)
 	if err != nil {
@@ -211,7 +217,7 @@ func SaveByHash(dir string, data []byte, ext string) (path string, existed bool,
 	}
 	sum := sha256.Sum256(data)
 	path = filepath.Join(dir, hex.EncodeToString(sum[:])[:16]+ext)
-	if _, err := os.Stat(path); err == nil {
+	if info, err := os.Stat(path); err == nil && info.Size() == int64(len(data)) {
 		return path, true, nil
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -222,11 +228,11 @@ func SaveByHash(dir string, data []byte, ext string) (path string, existed bool,
 		return "", false, err
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return "", false, err
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Sync()
 	}
-	if err := tmp.Close(); err != nil {
+	if err := errors.Join(err, tmp.Close()); err != nil {
 		return "", false, err
 	}
 	return path, false, os.Rename(tmp.Name(), path)

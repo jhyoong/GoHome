@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
@@ -326,5 +327,31 @@ func TestQuestionRender_NoScrollHintWhenItFits(t *testing.T) {
 	}
 	if s := newQ(qAuth, qTable).render(80, full-3, "", ""); !strings.Contains(s, "PgUp") {
 		t.Errorf("height %d: no scroll hint:\n%s", full-3, StripAnsi(s))
+	}
+}
+
+func TestTypedTextShowsItsEndAfterTheWindowShrinks(t *testing.T) {
+	typed := strings.Repeat("0123456789", 6) + "END"
+	for name, open := range map[string]func(*Model){
+		"question": func(m *Model) {
+			sendQuestion(m, "main", tools.Question{Question: "Why?", Label: "why"})
+		},
+		"steer": func(m *Model) {
+			sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: jsonInput("command", "ls")})
+			typeRunes(m, "4")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := sizedModel(100, 30)
+			open(m)
+			typeRunes(m, typed)
+			requireView(t, m, typed)
+			m.Update(tea.WindowSizeMsg{Width: 40, Height: 30})
+			if out := viewText(m); !strings.Contains(out, "789END") {
+				t.Errorf("the end of the text is not shown:\n%s", out)
+			}
+			m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+			requireView(t, m, typed)
+		})
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -84,8 +85,17 @@ func main() {
 		flag.Usage()
 		os.Exit(exitUsage)
 	}
+	if err := checkValues(set); err != nil {
+		printErr("%s", err)
+		os.Exit(exitUsage)
+	}
+	missingDir := ""
 	if *cwdFlag != "" {
-		if err := enterDir(*cwdFlag); err != nil {
+		err := enterDir(*cwdFlag)
+		if command != "" && errors.Is(err, os.ErrNotExist) {
+			missingDir, err = filepath.Abs(*cwdFlag)
+		}
+		if err != nil {
 			printErr("--cwd: %s", err)
 			os.Exit(exitUsage)
 		}
@@ -102,6 +112,9 @@ func main() {
 	}
 
 	if command != "" {
+		if missingDir != "" {
+			cwd = resolveMissing(missingDir)
+		}
 		slog.SetDefault(slog.New(slog.DiscardHandler))
 		os.Exit(runSessionCommand(command, flag.Lookup(command).Value.String(), filepath.Join(userHome, ".gohome"), cwd, os.Stdout, errOut()))
 	}
@@ -113,7 +126,7 @@ func main() {
 		os.Exit(printSystemPrompt(userHome, cwd))
 	}
 
-	policy, err := checkFlags()
+	policy, err := checkFlags(set)
 	if err != nil {
 		printErr("%s", err)
 		os.Exit(exitUsage)
@@ -176,6 +189,28 @@ func checkArgs(args []string) error {
 	return nil
 }
 
+var flagsWithValue = []string{"cwd", "delete-session", "model", "prompt", "session", "show-session", "stop-session"}
+
+func checkValues(set []string) error {
+	for _, name := range set {
+		if slices.Contains(flagsWithValue, name) && flag.Lookup(name).Value.String() == "" {
+			return fmt.Errorf("--%s needs a value, but the one given is empty", name)
+		}
+	}
+	return nil
+}
+
+func resolveMissing(path string) string {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	parent := filepath.Dir(path)
+	if parent == path {
+		return path
+	}
+	return filepath.Join(resolveMissing(parent), filepath.Base(path))
+}
+
 func enterDir(dir string) error {
 	st, err := os.Stat(dir)
 	if err != nil {
@@ -206,14 +241,8 @@ func initLogging(home string, silent bool, stderr io.Writer) *os.File {
 	return f
 }
 
-func checkFlags() (headless.Policy, error) {
-	approveSet := false
-	flag.Visit(func(f *flag.Flag) {
-		if f.Name == "approve" {
-			approveSet = true
-		}
-	})
-	policy, err := resolveApprove(*approve, approveSet, *yolo, *auto, *prompt)
+func checkFlags(set []string) (headless.Policy, error) {
+	policy, err := resolveApprove(*approve, slices.Contains(set, "approve"), *yolo, *auto, *prompt)
 	if err != nil {
 		return "", err
 	}

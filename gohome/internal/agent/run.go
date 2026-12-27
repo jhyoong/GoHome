@@ -26,14 +26,14 @@ func (a *Agent) Run(ctx context.Context, sess *session.Session) error {
 func (a *Agent) ResumeParked(ctx context.Context, sess *session.Session) error {
 	a.mark = runMark{}
 	if sess.Parked == nil {
-		a.emit(sess.ID, Event{Kind: EventRunDone})
+		a.endRun(sess)
 		return errors.New("the session has no parked tool call")
 	}
 	return a.run(ctx, sess, sess.Parked)
 }
 
 func (a *Agent) RefuseWhileParked(sess *session.Session, in UserInput) error {
-	defer a.emit(sess.ID, Event{Kind: EventRunDone})
+	defer a.endRun(sess)
 	if !in.Compact {
 		a.emit(sess.ID, Event{Kind: EventRewound, RewoundText: in.Text})
 	}
@@ -41,10 +41,14 @@ func (a *Agent) RefuseWhileParked(sess *session.Session, in UserInput) error {
 	return errCallWaits
 }
 
-func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.Parked) error {
+func (a *Agent) endRun(sess *session.Session) {
+	a.State.MarkIdle()
+	a.emit(sess.ID, Event{Kind: EventRunDone})
+}
+
+func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.Parked) (runErr error) {
 	a.State.MarkBusy()
-	defer a.emit(sess.ID, Event{Kind: EventRunDone})
-	defer a.State.MarkIdle()
+	defer a.endRun(sess)
 
 	if !a.AllowCdOutsideProject {
 		if msg := tools.ResetOutsideDir(sess); msg != "" {
@@ -54,9 +58,8 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 
 	tctx := tools.WithSession(ctx, sess)
 
-	parked := false
 	defer func() {
-		if ctx.Err() != nil && !parked {
+		if cancelled := runErr != nil && errors.Is(runErr, ctx.Err()); cancelled {
 			a.endCancelled(ctx, sess, "")
 		}
 	}()
@@ -89,6 +92,9 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 		var steerText string
 		for i := first; i < len(toolUseBlocks); i++ {
 			block := toolUseBlocks[i]
+			if staysParked(ctx, sess) {
+				return a.park(sess, resultBlocks, block.ToolUseID, &ParkedError{ChildID: sess.Parked.ChildID})
+			}
 			if i > first && steerText == "" && firstDenied == nil && ctx.Err() == nil {
 				steerText = a.drainSteer()
 			}
@@ -120,13 +126,13 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 				switch {
 				case !callStillWaits(err):
 					errors.As(err, &firstDenied)
-				case ctx.Err() == nil:
-					parked = true
+				case ctx.Err() == nil || staysParked(ctx, sess):
 					return a.park(sess, resultBlocks, block.ToolUseID, err)
 				default:
 					res = skippedResult(common.SkipCancelled, cancelSkipMsg)
 				}
 			}
+			res = capResult(block.ToolName, res, resultBlocks, a.State.ModelSettings().ContextWindow)
 			resultBlocks = append(resultBlocks, a.recordToolResult(sess, block.ToolUseID, res, elapsed))
 			sess.Parked = nil
 		}
@@ -229,6 +235,10 @@ func (a *Agent) park(sess *session.Session, results []common.Block, id string, e
 	a.save(ev)
 	sess.Parked = &ev
 	return &ParkedError{ToolUseID: id, ChildID: ev.ChildID}
+}
+
+func staysParked(ctx context.Context, sess *session.Session) bool {
+	return sess.Parked != nil && errors.Is(context.Cause(ctx), ErrStopAndPark)
 }
 
 func (a *Agent) markRunFailed(sess *session.Session, err error) {
@@ -382,7 +392,7 @@ func userBlocks(text string, refs []common.ImageRef) []common.Block {
 
 func (a *Agent) appendUserMessage(sess *session.Session, blocks []common.Block) {
 	sess.History = append(sess.History, common.Message{Role: common.RoleUser, Content: blocks})
-	a.save(session.UserMessage{Content: slices.Clone(blocks)})
+	a.save(session.UserMessage{Content: blocks})
 }
 
 func joinUserMessages(msgs []common.Message) []common.Message {
@@ -414,9 +424,18 @@ func (a *Agent) dispatchTool(
 ) (tools.Result, time.Duration, error) {
 	input := json.RawMessage(block.InputJSON)
 
+	tool, ok := a.Tools.Get(block.ToolName)
+	if !ok {
+		return errorResult(fmt.Sprintf("unknown tool: %s", block.ToolName)), 0, nil
+	}
+
 	ctx = tools.WithSessionID(tools.WithToolUseID(ctx, block.ToolUseID), sess.ID)
+	ctx = tools.WithSkillTextShown(ctx, skillTextShown(sess.History))
 
 	dec, err := a.Guard.Check(ctx, sess.ID, block.ToolName, input)
+	if staysParked(ctx, sess) {
+		err = tools.ErrParked
+	}
 	if errors.Is(err, tools.ErrParked) {
 		return tools.Result{}, 0, err
 	}
@@ -430,11 +449,15 @@ func (a *Agent) dispatchTool(
 		SavedPattern: dec.SavedPattern,
 		SteerMessage: dec.SteerMessage,
 	}
-	if resumesPark := sess.Parked != nil; resumesPark && dec.Allow {
+	resumesPark := sess.Parked != nil
+	switch {
+	case block.ToolName == "question":
+		// Its result clears the park.
+	case resumesPark && dec.Allow:
 		if err := a.saveSynced(approval); err != nil {
 			return tools.Result{}, 0, fmt.Errorf("%w (%w)", ErrApprovalNotSaved, err)
 		}
-	} else {
+	default:
 		a.save(approval)
 	}
 	if dec.SaveError != nil {
@@ -465,17 +488,15 @@ func (a *Agent) dispatchTool(
 		return skippedResult(common.SkipDenied, "Tool call denied by user."), 0, &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
 	}
 
-	tool, ok := a.Tools.Get(block.ToolName)
-	if !ok {
-		return errorResult(fmt.Sprintf("unknown tool: %s", block.ToolName)), 0, nil
-	}
-
 	if dec.SudoPassword != "" {
 		ctx = tools.WithSudoPassword(ctx, dec.SudoPassword)
 	}
 
 	a.mark.blocked = true
 	res, elapsed, err := a.executeCall(sess, block, func() (tools.Result, error) { return tool.Execute(ctx, input) })
+	if block.ToolName == "question" && res.IsError && staysParked(ctx, sess) {
+		return res, elapsed, tools.ErrParked
+	}
 	if errors.Is(err, tools.ErrStopRun) {
 		err = &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
 	}
@@ -490,6 +511,7 @@ func (a *Agent) executeCall(sess *session.Session, block common.Block, execute f
 		ToolCallID: block.ToolUseID,
 		ToolName:   block.ToolName,
 		InputJSON:  block.InputJSON,
+		Dir:        shellDir(sess),
 	})
 
 	start := time.Now()
@@ -538,7 +560,7 @@ func (a *Agent) recordToolResult(sess *session.Session, toolUseID string, res to
 		Content:   res.Content,
 		IsError:   res.IsError,
 		Dir:       shellDir(sess),
-		Images:    slices.Clone(res.Images),
+		Images:    res.Images,
 		Skip:      res.Skip,
 	})
 

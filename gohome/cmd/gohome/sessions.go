@@ -23,11 +23,7 @@ func loadChildren(home, cwd, parentID string) []*session.Session {
 }
 
 func closeWriter(w *session.Writer, stderr io.Writer) {
-	err := w.Close()
-	if werr := w.Err(); werr != nil {
-		err = werr
-	}
-	if err != nil {
+	if err := w.Close(); err != nil {
 		slog.Error("session write failed", "err", err)
 		_, _ = fmt.Fprintf(stderr, "gohome: session not saved: %v\n", err)
 	}
@@ -112,6 +108,19 @@ func resumeSession(state *agent.SessionState, home, cwd string, l session.Listin
 		return nil, nil, err
 	}
 	return loaded, loadChildren(home, cwd, loaded.ID), nil
+}
+
+func reportUnsaved(state *agent.SessionState, notice func(string)) (afterSwap func()) {
+	id, old := state.Session().ID, state.Writer()
+	return func() {
+		if state.Writer() == old {
+			return
+		}
+		if err := old.TakeErr(); err != nil {
+			slog.Error("session write failed", "session", id, "err", err)
+			notice(fmt.Sprintf("session %s not saved: %v", id, err))
+		}
+	}
 }
 
 func newSession(state *agent.SessionState, home, cwd string, created *createdFiles) (string, error) {

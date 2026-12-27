@@ -15,6 +15,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/headless"
 	imgpkg "github.com/jhyoong/GoHome/gohome/internal/image"
+	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -99,10 +100,6 @@ func headlessExitCode(interrupted, hadErr bool, refused int) int {
 	}
 }
 
-func isRunError(err error) bool {
-	return err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, agent.ErrToolDenied)
-}
-
 type headlessRun struct {
 	*app
 
@@ -120,9 +117,9 @@ type headlessRun struct {
 func runHeadless(r headlessRun) int {
 	r.stderr = headless.TerminalWriter(r.stderr)
 	jsonl := r.prompt == "-"
-	endReason := "exit"
+	endReason := session.EndExit
 	if !jsonl {
-		endReason = "prompt_done"
+		endReason = session.EndPromptDone
 	}
 	defer func() { r.finish(endReason, r.stderr) }()
 
@@ -180,7 +177,7 @@ func runHeadless(r headlessRun) int {
 	hadErr := false
 	if jsonl {
 		loop := &inputLoop{a: a, fe: hfe, onRunEnd: func(err error) {
-			if isRunError(err) {
+			if outcome, _ := runOutcome(err); outcome == outcomeError {
 				hadErr = true
 			}
 		}}
@@ -197,9 +194,9 @@ func runHeadless(r headlessRun) int {
 				}
 			}
 		}
-		if isRunError(runErr) {
+		if outcome, text := runOutcome(runErr); outcome == outcomeError {
 			hadErr = true
-			_, _ = fmt.Fprintf(r.stderr, "gohome: agent error: %v\n", runErr)
+			_, _ = fmt.Fprintf(r.stderr, "gohome: agent error: %s\n", text)
 		}
 	}
 

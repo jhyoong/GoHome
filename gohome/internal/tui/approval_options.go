@@ -17,6 +17,15 @@ const (
 )
 
 const (
+	optAllowOnce = iota
+	optAllowAlways
+	optDenyStop
+	optDenySteer
+	optDenyContinue
+	approvalOptions
+)
+
+const (
 	alwaysText       = "always  "
 	allowAlwaysText  = "Allow always  "
 	riskyAlwaysText  = "Always, risky "
@@ -57,10 +66,10 @@ func (ap *approvalPrompt) moveColumn(right bool) {
 		return
 	}
 	switch {
-	case right && ap.selected < 2:
-		ap.selected += 2
-	case !right && ap.selected >= 2:
-		ap.selected = min(ap.selected-2, 1)
+	case right && ap.selected < optDenyStop:
+		ap.selected += optDenyStop
+	case !right && ap.selected >= optDenyStop:
+		ap.selected = min(ap.selected-optDenyStop, optAllowAlways)
 	}
 }
 
@@ -97,14 +106,14 @@ func optionSections(ap *approvalPrompt, width int, layout ruleLayout) []panelSec
 			mark = strings.Repeat(" ", optionLead) + tlTheme.Notice.Render(riskyRuleText)
 		}
 		allow := []string{
-			ap.option(0, "once", left),
-			ap.option(1, labelStyle.Render(alwaysText)+ruleStyle.Render(rule), left),
+			ap.option(optAllowOnce, "once", left),
+			ap.option(optAllowAlways, labelStyle.Render(alwaysText)+ruleStyle.Render(rule), left),
 			padRight(mark, left),
 		}
 		deny := []string{
-			ap.option(2, stop, denyColumn),
-			ap.option(3, denySteerText, denyColumn),
-			ap.option(4, denyContinueText, denyColumn),
+			ap.option(optDenyStop, stop, denyColumn),
+			ap.option(optDenySteer, denySteerText, denyColumn),
+			ap.option(optDenyContinue, denyContinueText, denyColumn),
 		}
 		gap := strings.Repeat(" ", optionGap)
 		head := padRight(panelIndent+tlTheme.PanelApproval.Bold(true).Render("Allow"), left) + gap +
@@ -125,12 +134,12 @@ func optionSections(ap *approvalPrompt, width int, layout ruleLayout) []panelSec
 			}
 			ruleLines[i] = label + ruleStyle.Render(l)
 		}
-		lines = append(lines, ap.option(0, "Allow once", width))
-		lines = append(lines, ap.optionLines(1, ruleLines, width)...)
+		lines = append(lines, ap.option(optAllowOnce, "Allow once", width))
+		lines = append(lines, ap.optionLines(optAllowAlways, ruleLines, width)...)
 		lines = append(lines,
-			ap.option(2, "Deny "+stop, width),
-			ap.option(3, "Deny "+denySteerText, width),
-			ap.option(4, "Deny "+denyContinueText, width))
+			ap.option(optDenyStop, "Deny "+stop, width),
+			ap.option(optDenySteer, "Deny "+denySteerText, width),
+			ap.option(optDenyContinue, "Deny "+denyContinueText, width))
 	}
 
 	if ap.patternWarn != "" && !layout.markWarning {

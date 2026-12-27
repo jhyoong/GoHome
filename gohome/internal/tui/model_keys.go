@@ -10,6 +10,8 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
+const doublePressWindow = 500 * time.Millisecond
+
 const steerPendingMsg = "Message pending: the model reads it after the current step"
 
 const (
@@ -18,6 +20,7 @@ const (
 )
 
 func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	m.layoutPrompt()
 	if msg.String() == "ctrl+c" {
 		return m.handleCtrlC()
 	}
@@ -27,12 +30,9 @@ func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.promptsDeaf() {
-			m.statusMsg = promptDeafMsg
-			return m, nil
+			return m, m.showBriefHint(promptDeafMsg)
 		}
-		if m.statusMsg == promptDeafMsg {
-			m.statusMsg = ""
-		}
+		m.dropHint(hintBrief)
 	} else {
 		m.lastInputAt = m.now()
 	}
@@ -50,8 +50,8 @@ func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
-	now := time.Now()
-	doubleTap := now.Sub(m.lastCtrlC) < 500*time.Millisecond
+	now := m.now()
+	doubleTap := now.Sub(m.lastCtrlC) < doublePressWindow
 	m.lastCtrlC = now
 
 	if doubleTap {
@@ -77,8 +77,7 @@ func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	m.statusMsg = "Press Ctrl+C again to quit"
-	return m, nil
+	return m, m.showBriefHint("Press Ctrl+C again to quit")
 }
 
 func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -92,15 +91,14 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if key == "esc" && m.run == runRunning {
-		now := time.Now()
-		if now.Sub(m.lastEsc) < 500*time.Millisecond {
+		now := m.now()
+		if now.Sub(m.lastEsc) < doublePressWindow {
 			m.lastEsc = time.Time{}
 			m.cancelRun()
-		} else {
-			m.lastEsc = now
-			m.statusMsg = "Press Esc again to cancel"
+			return m, nil
 		}
-		return m, nil
+		m.lastEsc = now
+		return m, m.showBriefHint("Press Esc again to cancel")
 	}
 
 	var cmd tea.Cmd
@@ -155,20 +153,16 @@ func (m *Model) handleReadOnlyKey(msg tea.KeyPressMsg) {
 }
 
 func (m *Model) pullBackUnsent() bool {
-	var steered []*SessionView
+	var steers []unsentMsg
 	status := unsentBackMsg
 	if sv := m.sessions[m.focused]; sv != nil && sv.PendingSteer != "" {
-		ch := m.steerCh
-		if sv.Depth > 0 {
-			ch = m.childSteerCh
-		}
-		if drainSteer(ch) != "" {
-			steered = append(steered, sv)
+		if steer, ok := m.takeBackSteer(sv, false); ok {
+			steers = append(steers, steer)
 		} else {
 			status = unsentBackSteerTakenMsg
 		}
 	}
-	if !m.returnUnsent(steered...) {
+	if !m.returnUnsent(steers...) {
 		return false
 	}
 	m.statusMsg = status
@@ -176,9 +170,9 @@ func (m *Model) pullBackUnsent() bool {
 }
 
 func (m *Model) removeLastQueued() {
-	if len(m.pendingMessages) > 0 {
-		m.cutQueue(len(m.pendingMessages) - 1)
-		m.statusMsg = fmt.Sprintf("Removed last queued message (%d remaining)", len(m.pendingMessages))
+	if n := len(m.pendingMessages) - 1; n >= 0 {
+		m.pendingMessages = m.pendingMessages[:n]
+		m.statusMsg = fmt.Sprintf("Removed last queued message (%d remaining)", n)
 	}
 }
 
@@ -296,13 +290,7 @@ func (m *Model) scrollPage(down bool) {
 }
 
 func (m *Model) scrollBy(delta int) {
-	m.chat.DisableAutoScroll(m.winW)
-	if delta < 0 {
-		m.chat.ScrollUp(-delta)
-		return
-	}
-	m.chat.ScrollDown(delta)
-	m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
+	m.chat.Scroll(delta, m.winW)
 }
 
 func (m *Model) updateFileSearch(before string) tea.Cmd {
@@ -323,24 +311,17 @@ func (m *Model) updateFileSearch(before string) tea.Cmd {
 }
 
 func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
+	m.layoutPrompt()
 	if !m.promptOpen() {
 		m.lastInputAt = m.now()
 	} else if m.promptsDeaf() {
 		return nil
 	}
 	if ap := m.activeApproval; ap != nil {
-		var cmd tea.Cmd
-		switch {
-		case ap.sudoStage:
-			ap.sudoErr = ""
-			ap.passwordInput, cmd = ap.passwordInput.Update(msg)
-		case ap.steering:
-			ap.steerInput, cmd = ap.steerInput.Update(msg)
-		case ap.editing:
-			ap.patternErr = ""
-			ap.patternInput, cmd = ap.patternInput.Update(msg)
+		if ap.low {
+			return nil
 		}
-		return cmd
+		return ap.edit(msg)
 	}
 	if m.activeQuestion != nil {
 		return m.activeQuestion.handlePaste(msg)

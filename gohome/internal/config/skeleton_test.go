@@ -45,6 +45,7 @@ func TestSkeletonJSON_ProjectChangesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	got.sources, want.sources = nil, nil
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("skeleton project changed settings:\n got %+v\nwant %+v", got, want)
 	}

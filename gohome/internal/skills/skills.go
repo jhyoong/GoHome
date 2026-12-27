@@ -33,6 +33,7 @@ type Skill struct {
 type Set struct {
 	Skills   []Skill
 	Warnings []string
+	Paths    []string
 
 	list                string
 	projectDir, userDir string

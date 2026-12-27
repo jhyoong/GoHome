@@ -12,8 +12,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
-var requiredModelFields = []string{"wire", "baseURL", "modelName", "contextWindow"}
-
 type nameEdit struct {
 	lineInput
 	old string
@@ -82,9 +80,9 @@ func (e *SettingsEditor) handleModel(msg tea.KeyPressMsg) {
 	case "down":
 		e.move(1)
 	case "pgup":
-		e.move(-max(e.viewH-1, 1))
+		e.page(-1)
 	case "pgdown":
-		e.move(max(e.viewH-1, 1))
+		e.page(1)
 	case "enter":
 		e.startEdit()
 	case "delete":
@@ -143,13 +141,21 @@ func (e *SettingsEditor) handleName(msg tea.KeyPressMsg) {
 	}
 }
 
-func (e *SettingsEditor) checkName(name string) error {
+func checkModelConfigName(name string) error {
 	switch {
 	case name == "":
 		return errors.New("must not be empty")
 	case strings.Contains(name, "."):
 		return errors.New(`must not contain "."`)
-	case slices.Contains(modelNamesIn(e.objs[:]...), name):
+	}
+	return nil
+}
+
+func (e *SettingsEditor) checkName(name string) error {
+	if err := checkModelConfigName(name); err != nil {
+		return err
+	}
+	if slices.Contains(modelNamesIn(e.objs[:]...), name) {
 		return fmt.Errorf("%q already exists", name)
 	}
 	return nil
@@ -161,19 +167,19 @@ func (e *SettingsEditor) renameModel(old, name string) {
 	config.DeleteValue(obj, []string{"modelConfig", old})
 	config.SetValue(obj, []string{"modelConfig", name}, v)
 	ref, _ := json.Marshal(name)
-	for _, p := range [][]string{{"defaultModel"}, {"autoMode", "model"}} {
-		if cur, ok := config.Lookup(obj, p); ok {
-			var s string
-			if json.Unmarshal(cur, &s) == nil && s == old {
-				config.SetValue(obj, p, ref)
-			}
+	for _, f := range e.fields {
+		if f.Kind != config.FieldModelRef {
+			continue
+		}
+		if cur, ok := config.Lookup(obj, f.Path); ok && f.Format(cur) == old {
+			config.SetValue(obj, f.Path, ref)
 		}
 	}
 	e.model = name
 }
 
 func (e *SettingsEditor) afterChange(f config.Field) {
-	if e.screen != screenModel || f.Label != "wire" {
+	if e.screen != screenModel || !slices.Equal(f.Path, e.modelPath("wire")) {
 		return
 	}
 	wire := e.modelWire()
@@ -196,16 +202,12 @@ func (e *SettingsEditor) afterChange(f config.Field) {
 }
 
 func (e *SettingsEditor) required(f config.Field) bool {
-	if e.screen != screenModel || !slices.Contains(requiredModelFields, f.Label) {
+	if e.screen != screenModel || !slices.Contains(config.ModelConfig{}.Missing(), f.Label) {
 		return false
 	}
 	_, inGlobal := config.Lookup(e.objs[tabGlobal], f.Path)
 	_, inProject := config.Lookup(e.objs[tabProject], f.Path)
 	return !inGlobal && (e.tab == tabGlobal || !inProject)
-}
-
-func incomplete(mc config.ModelConfig) bool {
-	return mc.Wire == "" || mc.BaseURL == "" || mc.ModelName == "" || mc.ContextWindow == 0
 }
 
 func (e *SettingsEditor) promptLines(width int) []string {

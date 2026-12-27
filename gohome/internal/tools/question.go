@@ -61,14 +61,14 @@ func (QuestionTool) Description() string {
 		"Do not ask for passwords or other secrets."
 }
 
-var questionSchema = json.RawMessage(`{
+var questionSchema = json.RawMessage(fmt.Sprintf(`{
   "type": "object",
   "properties": {
     "questions": {
       "type": "array",
       "minItems": 1,
-      "maxItems": 4,
-      "description": "The questions, 1 to 4",
+      "maxItems": %[1]d,
+      "description": "The questions, 1 to %[1]d",
       "items": {
         "type": "object",
         "properties": {
@@ -76,8 +76,8 @@ var questionSchema = json.RawMessage(`{
           "question": {"type": "string", "description": "The full question"},
           "options": {
             "type": "array",
-            "maxItems": 6,
-            "description": "The choices, up to 6. Leave out for a free text answer",
+            "maxItems": %[2]d,
+            "description": "The choices, up to %[2]d. Leave out for a free text answer",
             "items": {
               "type": "object",
               "properties": {
@@ -94,7 +94,7 @@ var questionSchema = json.RawMessage(`{
     }
   },
   "required": ["questions"]
-}`)
+}`, maxQuestions, maxQuestionOptions))
 
 func (QuestionTool) InputSchema() json.RawMessage { return questionSchema }
 

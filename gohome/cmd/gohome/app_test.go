@@ -26,9 +26,9 @@ import (
 func TestNewClientErrors(t *testing.T) {
 	t.Setenv("GOHOME_TEST_UNSET_KEY", "")
 	s := config.Settings{ModelConfig: map[string]config.ModelConfig{
-		"nokey": {Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "m", APIKeyEnv: "GOHOME_TEST_UNSET_KEY"},
+		"nokey": {Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "m", ContextWindow: 8000, APIKeyEnv: "GOHOME_TEST_UNSET_KEY"},
 		"wire":  {Wire: "bogus", BaseURL: "http://127.0.0.1:1", ModelName: "m"},
-		"ok":    {Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "small"},
+		"ok":    {Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "small", ContextWindow: 8000},
 	}}
 
 	if _, _, err := newClient(s, "missing"); err == nil || err.Error() != `model config "missing" not found` {
@@ -37,7 +37,7 @@ func TestNewClientErrors(t *testing.T) {
 	if _, _, err := newClient(s, "nokey"); !errors.Is(err, config.ErrAPIKeyEnvNotSet) || !strings.HasPrefix(err.Error(), `model config "nokey": `) {
 		t.Errorf("nokey: err = %v", err)
 	}
-	if _, _, err := newClient(s, "wire"); err == nil || !strings.Contains(err.Error(), `model config "wire": cannot create LLM client: unknown wire`) {
+	if _, _, err := newClient(s, "wire"); err == nil || !strings.Contains(err.Error(), `model config "wire": unknown wire "bogus"`) {
 		t.Errorf("wire: err = %v", err)
 	}
 	client, mc, err := newClient(s, "ok")
@@ -109,7 +109,7 @@ func TestRunHeadlessJSONLRemovesBlankSession(t *testing.T) {
 
 		a := &app{
 			home: dir, cwd: dir, cfgName: "m",
-			mc:     config.ModelConfig{ModelName: "m", ContextWindow: 32000},
+			mc:     config.ModelConfig{Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "m", ContextWindow: 32000},
 			client: &llmtest.Client{Err: errors.New("boom")},
 			wl:     wl, dl: dl, registry: tools.NewRegistry(),
 			sess: sess, writer: writer, created: created,
@@ -209,7 +209,7 @@ func TestHeadlessQuestionTool(t *testing.T) {
 		dl := guard.LoadDenylist("", "")
 		a := &app{
 			home: dir, cwd: dir, cfgName: "m",
-			mc:       config.ModelConfig{ModelName: "m", ContextWindow: 32000},
+			mc:       config.ModelConfig{Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "m", ContextWindow: 32000},
 			settings: config.Settings{}.WithDefaults(),
 			client:   &llmtest.Client{},
 			wl:       wl, dl: dl, registry: tools.NewRegistry(),
@@ -321,6 +321,56 @@ func TestNewGuard_SymlinkedSkillFolderWritesAsk(t *testing.T) {
 		}
 		if len(fe.reqs) != 1 || !fe.reqs[0].ConfigWrite {
 			t.Errorf("edit %s: requests %+v, want one config-write prompt", path, fe.reqs)
+		}
+	}
+}
+
+func TestNewGuard_TargetsOfSkippedSkillLinksAsk(t *testing.T) {
+	cwd := t.TempDir()
+	skillsDir := filepath.Join(cwd, ".agents", "skills")
+	write := func(path, text string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := func(target, name string) {
+		t.Helper()
+		if err := os.Symlink(target, name); err != nil {
+			t.Skip("symlinks not supported:", err)
+		}
+	}
+	shared := filepath.Join(cwd, "shared")
+	write(filepath.Join(shared, "bad", "SKILL.md"), "no frontmatter")
+	write(filepath.Join(shared, "empty", "notes.md"), "x")
+	write(filepath.Join(shared, "body.md"), "---\ndescription: d\n---\n")
+	write(filepath.Join(skillsDir, "linked-file", "notes.md"), "x")
+	link(filepath.Join(shared, "bad"), filepath.Join(skillsDir, "bad"))
+	link(filepath.Join(shared, "empty"), filepath.Join(skillsDir, "empty"))
+	link(filepath.Join(shared, "missing"), filepath.Join(skillsDir, "missing"))
+	link(filepath.Join(shared, "body.md"), filepath.Join(skillsDir, "linked-file", "SKILL.md"))
+
+	a := &app{home: filepath.Join(cwd, "home"), userHome: cwd, cwd: cwd,
+		wl: guard.LoadWhitelist("", ""), skills: skills.Scan(skillsDir, "", nil)}
+	for rel, want := range map[string]bool{
+		"bad/SKILL.md":     true,
+		"empty/SKILL.md":   true,
+		"missing/SKILL.md": true,
+		"body.md":          true,
+		"other/SKILL.md":   false,
+	} {
+		fe := &askFrontend{}
+		g := a.newGuard(fe)
+		g.SetYolo(true)
+		in, _ := json.Marshal(map[string]string{"path": filepath.Join(shared, filepath.FromSlash(rel)), "content": "x"})
+		if _, err := g.Check(context.Background(), "s", "write", in); err != nil {
+			t.Fatal(err)
+		}
+		if asked := len(fe.reqs) == 1; asked != want {
+			t.Errorf("write %s asked = %v, want %v", rel, asked, want)
 		}
 	}
 }

@@ -40,11 +40,11 @@ func TestScrollInfoFollowsViewport(t *testing.T) {
 	check("auto-scroll", total)
 	c.DisableAutoScroll(80)
 	check("end", total)
-	c.ScrollUp(7)
+	c.Scroll(-7, 80)
 	check("seven up", total-7)
-	c.ScrollUp(total)
+	c.Scroll(-total, 80)
 	check("top", c.maxHeight)
-	c.ScrollDown(2 * total)
+	c.Scroll(2*total, 80)
 	check("past the end", total)
 
 	empty := NewChat(&[]TimelineEntry{}, 10)
@@ -64,6 +64,24 @@ func TestStatusBarLineFollowsScrolling(t *testing.T) {
 		total := m.chat.countLines(m.winW)
 		if want := fmt.Sprintf("Ln %d/%d", total-5, total); !strings.Contains(m.statusBar(), want) {
 			t.Errorf("%s: status bar lacks %q: %q", id, want, StripAnsi(m.statusBar()))
+		}
+	}
+}
+
+func TestScrollNeedsNoFrame(t *testing.T) {
+	for _, drawn := range []bool{false, true} {
+		c, tl := scrollTestChat(50)
+		c.Scroll(-3, 80)
+		*tl = (*tl)[:20]
+		if stale := c.scrollTop; drawn {
+			c.Render(80)
+			if c.scrollTop != stale {
+				t.Errorf("Render moved the chat from %d to %d", stale, c.scrollTop)
+			}
+		}
+		c.Scroll(-3, 80)
+		if want := c.countLines(80) - c.maxHeight - 3; c.scrollTop != want {
+			t.Errorf("drawn %v: top line %d, want %d", drawn, c.scrollTop, want)
 		}
 	}
 }

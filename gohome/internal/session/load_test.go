@@ -298,11 +298,13 @@ func TestLoad_AssistantBlocksRoundTrip(t *testing.T) {
 		start("s1"),
 		userEv("hi"),
 		AssistantMessage{Content: blocks, StopReason: "end_turn"},
+		userEv("more"),
 		AssistantMessage{Content: text("cut"), StopReason: "max_tokens"},
 	)
 	assertHistory(t, sess.History, []common.Message{
 		userMsg("hi"),
 		{Role: common.RoleAssistant, Content: blocks, StopReason: "end_turn"},
+		userMsg("more"),
 		{Role: common.RoleAssistant, Content: text("cut"), StopReason: "max_tokens"},
 	})
 }
@@ -783,6 +785,44 @@ func TestLoad_LogsLinesThatDoNotDecode(t *testing.T) {
 			}
 			if log.Len() != 0 {
 				t.Errorf("LoadLive logged %s", log)
+			}
+		})
+	}
+}
+
+func TestLoad_LostUserMessageGetsAPlaceholder(t *testing.T) {
+	line := func(ev any) string { return encodedLine(t, ev) }
+	lost := `{"type":"user_message","content":[{"kind":"te` + "\n"
+	placeholder := userMsg(lostUserText)
+	for _, c := range []struct {
+		name   string
+		file   string
+		want   []common.Message
+		parked bool
+	}{
+		{"between two replies", line(userEv("one")) + line(asstEv("1")) + lost + line(asstEv("2")),
+			[]common.Message{userMsg("one"), asstMsg("1"), placeholder, asstMsg("2")}, false},
+		{"first message", lost + line(asstEv("1")) + line(userEv("two")),
+			[]common.Message{placeholder, asstMsg("1"), userMsg("two")}, false},
+		{"reply after a tool result", line(userEv("one")) + line(AssistantMessage{Content: []common.Block{toolUse("t1")}}) +
+			line(ToolResult{ToolUseID: "t1", Content: "ok"}) + line(asstEv("2")),
+			[]common.Message{userMsg("one"), {Role: common.RoleAssistant, Content: []common.Block{toolUse("t1")}}, toolMsg(toolResult("t1", "ok", false)), asstMsg("2")}, false},
+		{"before a parked call", line(userEv("one")) + line(asstEv("1")) + lost +
+			line(AssistantMessage{Content: []common.Block{toolUse("t1")}}) + line(Parked{ToolUseID: "t1"}),
+			[]common.Message{userMsg("one"), asstMsg("1"), placeholder, {Role: common.RoleAssistant, Content: []common.Block{toolUse("t1")}}}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sess, err := Load(writeLines(t, line(start("s"))+c.file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertHistory(t, sess.History, c.want)
+			if call := sess.ParkedCall(nil); (call != nil) != c.parked {
+				t.Errorf("ParkedCall = %+v, want one: %v", call, c.parked)
+			}
+			sess.DropPark()
+			if n := len(sess.History); n > len(c.want)+1 {
+				t.Errorf("%d messages after a second repair, want no second placeholder", n)
 			}
 		})
 	}

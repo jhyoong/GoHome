@@ -134,7 +134,7 @@ func TestRunningTailTwoLines(t *testing.T) {
 	}
 	sendEv(m, "c1", agent.Event{Kind: agent.EventUsageUpdated, Usage: &common.Usage{InputTokens: 1000, CacheReadTokens: 500, OutputTokens: 100}})
 	child := m.sessions["c1"]
-	child.Timeline = append(child.Timeline, TimelineEntry{Kind: KindTool, ToolName: "returned"})
+	child.Timeline = append(child.Timeline, TimelineEntry{Kind: KindReturned})
 
 	e := &m.sessions["main"].Timeline[0]
 	info := m.subagentInfoFor("main", e)

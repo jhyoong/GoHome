@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sync"
 	"time"
@@ -22,6 +23,17 @@ var (
 type AgentEventMsg struct {
 	SessionID string
 	Ev        agent.Event
+	diff      string
+}
+
+func newAgentEvent(sessionID string, ev agent.Event) AgentEventMsg {
+	ev.SessionID = sessionID
+	msg := AgentEventMsg{SessionID: sessionID, Ev: ev}
+	if (ev.Kind == agent.EventToolCallDone || ev.Kind == agent.EventToolStarted) && ev.ToolName == "edit" {
+		file := readTargetFile(ev.ToolName, json.RawMessage(ev.InputJSON), ev.Dir)
+		msg.diff, _ = showControls(file.diff)
+	}
+	return msg
 }
 
 type ExternalEditorMsg struct {
@@ -68,14 +80,13 @@ func (f *Frontend) SetProgram(p *tea.Program) {
 
 func (f *Frontend) Emit(sessionID string, ev agent.Event) {
 	if f.isDetached() {
-		f.dropRejectedPassword(ev)
+		f.bg.sudo.DropRejected(ev)
 		return
 	}
 	if f.prog == nil {
 		return
 	}
-	ev.SessionID = sessionID
-	msg := AgentEventMsg{SessionID: sessionID, Ev: ev}
+	msg := newAgentEvent(sessionID, ev)
 	if !isDelta(ev.Kind) {
 		f.send(msg)
 		return
@@ -148,9 +159,9 @@ func (f *Frontend) RequestApproval(ctx context.Context, req guard.ApprovalReques
 	if f.prog == nil {
 		return guard.ApprovalDecision{Outcome: guard.Deny}, fmt.Errorf("tui: no program wired")
 	}
-	reply := make(chan guard.ApprovalDecision, 1)
-	f.send(ApprovalReqMsg{Req: req, Reply: reply})
-	return f.awaitDecision(ctx, req, reply)
+	msg := newApprovalReq(req)
+	f.send(msg)
+	return f.awaitDecision(ctx, req, msg.reply)
 }
 
 func (f *Frontend) awaitDecision(ctx context.Context, req guard.ApprovalRequest, reply <-chan guard.ApprovalDecision) (guard.ApprovalDecision, error) {
@@ -193,9 +204,9 @@ func (f *Frontend) AskUser(ctx context.Context, req tools.QuestionRequest) ([]to
 	if f.prog == nil {
 		return nil, fmt.Errorf("tui: no program wired")
 	}
-	reply := make(chan QuestionReply, 1)
-	f.send(QuestionReqMsg{Req: req, Reply: reply})
-	r, ok, err := awaitReply(ctx, f.detached, reply)
+	msg := newQuestionReq(req)
+	f.send(msg)
+	r, ok, err := awaitReply(ctx, f.detached, msg.reply)
 	switch {
 	case err != nil:
 		return nil, err

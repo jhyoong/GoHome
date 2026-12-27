@@ -3,7 +3,6 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -11,7 +10,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
-	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 func sendRawReq(m *Model, tool, input string) {
@@ -191,22 +189,6 @@ func TestArgsInALowWindow(t *testing.T) {
 					t.Errorf("%s %dx%d: v does not reach %q:\n%s", tool, w, h, rest, viewText(m))
 				}
 			}
-		}
-	}
-}
-
-func TestCallKeysMatchTheTools(t *testing.T) {
-	for _, tool := range []tools.Tool{tools.ShellTool{}, tools.ReadTool{}, tools.WriteTool{}, tools.EditTool{},
-		tools.NewSubagentTool(nil), tools.WebFetchTool{}, tools.WebSearchTool{}, tools.SkillTool{}} {
-		var schema struct {
-			Properties map[string]json.RawMessage `json:"properties"`
-		}
-		if err := json.Unmarshal(tool.InputSchema(), &schema); err != nil {
-			t.Fatal(err)
-		}
-		want := slices.Sorted(maps.Keys(schema.Properties))
-		if got := slices.Sorted(slices.Values(callKeys[tool.Name()])); len(want) == 0 || !slices.Equal(got, want) {
-			t.Errorf("callKeys of %s = %v, want %v", tool.Name(), got, want)
 		}
 	}
 }

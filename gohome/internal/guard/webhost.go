@@ -19,7 +19,7 @@ func NormalizeHost(rule string) (string, error) {
 	rule = strings.Trim(rule, " \t\r\n")
 	name, wildcard := strings.CutPrefix(rule, "*.")
 	notHost := fmt.Errorf("%q is not a host name (use docs.example.com or *.example.com)", rule)
-	if strings.ContainsFunc(name, func(r rune) bool { return r > unicode.MaxASCII }) {
+	if hasNonASCII(name) {
 		ascii, err := idna.Lookup.ToASCII(name)
 		if err != nil {
 			return "", notHost
@@ -56,19 +56,36 @@ func hostMatches(rule, host string) bool {
 }
 
 func webFetchHost(inputJSON []byte) string {
+	_, ascii := webFetchHosts(inputJSON)
+	return ascii
+}
+
+func ConvertedHost(inputJSON []byte) string {
+	given, ascii := webFetchHosts(inputJSON)
+	if !hasNonASCII(given) {
+		return ""
+	}
+	return ascii
+}
+
+func hasNonASCII(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return r > unicode.MaxASCII })
+}
+
+func webFetchHosts(inputJSON []byte) (given, ascii string) {
 	var args struct {
 		URL string `json:"url"`
 	}
 	if err := json.Unmarshal(inputJSON, &args); err != nil {
-		return ""
+		return "", ""
 	}
 	u, err := url.Parse(strings.TrimSpace(args.URL))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return ""
+		return "", ""
 	}
 	host, err := NormalizeHost(u.Hostname())
 	if err != nil || strings.HasPrefix(host, "*.") {
-		return ""
+		return "", ""
 	}
-	return host
+	return u.Hostname(), host
 }

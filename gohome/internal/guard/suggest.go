@@ -23,19 +23,27 @@ func Suggest(tool string, inputJSON []byte) (pattern, warning string) {
 		return "", ""
 	}
 
-	tokens := strings.Fields(args.Command)
-	if len(tokens) == 0 || hasControlChar(args.Command) || neverMatches(args.Command) {
+	if hasControlChar(args.Command) {
+		return "", ""
+	}
+	words, raw, _ := scanWords(args.Command)
+	if len(words) == 0 {
 		return "", ""
 	}
 
 	var pat string
-	if isSudoCommand(args.Command) || needsFullCommand(tokens) {
-		pat = "^" + regexp.QuoteMeta(strings.TrimSpace(args.Command)) + "$"
+	subshell := strings.HasPrefix(raw[0], "(")
+	if n := prefixLen(words, raw); n != wholeCommand && !subshell && !isSudoCommand(args.Command) {
+		pat = "^" + regexp.QuoteMeta(strings.Join(raw[:n], " "))
 	} else {
-		pat = "^" + regexp.QuoteMeta(buildPrefix(tokens))
+		pat = "^" + regexp.QuoteMeta(strings.Join(raw, " ")) + "$"
 	}
 	warning, err := ValidatePattern(pat)
 	if err != nil {
+		return "", ""
+	}
+	re, err := compileShellPattern(pat)
+	if err != nil || !allowedByAny([]*regexp.Regexp{re}, args.Command) {
 		return "", ""
 	}
 	return pat, warning
@@ -49,29 +57,51 @@ func leadingAssignments(tokens []string) int {
 	return n
 }
 
-func needsFullCommand(tokens []string) bool {
-	n := leadingAssignments(tokens)
-	if strings.ContainsAny(strings.Join(tokens[:n], " "), `'"\`) {
-		return true
+const wholeCommand = 0
+
+var leadingFlagsOf = map[string]map[string]struct{}{"git": gitGlobalFlags}
+
+var leadingValueFlagsOf = map[string]map[string]struct{}{
+	"git":  gitGlobalValueFlags,
+	"go":   wordSet("-C"),
+	"make": wordSet("-C --directory -f --file"),
+}
+
+func prefixLen(words, raw []string) int {
+	n := leadingAssignments(words)
+	if strings.ContainsAny(strings.Join(raw[:n], " "), `'"\`) {
+		return wholeCommand
 	}
-	tokens = tokens[n:]
-	if len(tokens) <= 1 {
-		return true
+	words = words[n:]
+	if len(words) <= 1 {
+		return wholeCommand
 	}
-	name, base := normWord(tokens[0])
-	if (name == "python" || name == "python3") && len(tokens) >= 3 && tokens[1] == "-m" {
-		return false
+	name, base := normWord(words[0])
+	if (name == "python" || name == "python3") && len(words) >= 3 && words[1] == "-m" {
+		return n + 3
 	}
 	if kind, _ := commandKind(name, base); kind != "" {
-		return true
+		return wholeCommand
 	}
 	if _, ok := destructive[name]; ok {
-		return true
+		return wholeCommand
 	}
 	if _, ok := destructive[base]; ok {
-		return true
+		return wholeCommand
 	}
-	return false
+	switch name {
+	case "npm", "pnpm", "yarn":
+		if len(words) >= 3 && words[1] == "run" {
+			return n + 3
+		}
+	case "git", "go", "make":
+		rest, _ := skipFlags(words[1:], leadingFlagsOf[name], leadingValueFlagsOf[name])
+		if len(rest) == 0 {
+			return wholeCommand
+		}
+		return n + len(words) - len(rest) + 1
+	}
+	return n + 2
 }
 
 func hasControlChar(s string) bool {
@@ -81,25 +111,4 @@ func hasControlChar(s string) bool {
 		}
 	}
 	return false
-}
-
-func buildPrefix(tokens []string) string {
-	if n := leadingAssignments(tokens); n > 0 {
-		return strings.Join(tokens[:n], " ") + " " + buildPrefix(tokens[n:])
-	}
-	cmd, _ := normWord(tokens[0])
-
-	switch cmd {
-	case "npm", "pnpm", "yarn":
-		if len(tokens) >= 3 && tokens[1] == "run" {
-			return strings.Join(tokens[:3], " ")
-		}
-		return strings.Join(tokens[:min(2, len(tokens))], " ")
-
-	case "python", "python3":
-		return strings.Join(tokens[:min(3, len(tokens))], " ")
-
-	default:
-		return strings.Join(tokens[:min(2, len(tokens))], " ")
-	}
 }

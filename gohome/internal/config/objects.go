@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 )
 
@@ -93,7 +94,7 @@ func CheckObjects(global, project map[string]json.RawMessage) (Settings, error) 
 	if err != nil {
 		return Settings{}, err
 	}
-	if _, err := parseLayer(data, "the project settings"); err != nil {
+	if err := checkTypes("the project settings", data); err != nil {
 		return Settings{}, err
 	}
 	name := "the project settings"
@@ -107,7 +108,7 @@ func CheckObjects(global, project map[string]json.RawMessage) (Settings, error) 
 	if err := s.validate(true); err != nil {
 		return Settings{}, fmt.Errorf("%s: %w", name, err)
 	}
-	if err := CheckModel(s, s.DefaultModel); err != nil {
+	if err := CheckUsedModels(s, s.DefaultModel); err != nil {
 		return Settings{}, fmt.Errorf("%s: %w", name, err)
 	}
 	return s, nil
@@ -118,15 +119,17 @@ func CheckGlobal(global map[string]json.RawMessage) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
-	if _, err := parseLayer(data, "the global settings"); err != nil {
+	if err := checkTypes("the global settings", data); err != nil {
 		return Settings{}, err
 	}
 	s, err := Decode(global, nil)
 	if err == nil {
 		err = s.validate(true)
 	}
-	if err == nil && s.DefaultModel != "" {
-		err = CheckModel(s, s.DefaultModel)
+	if err == nil {
+		if own := checkOwnModels(s); !errors.Is(own, errRequired) {
+			err = own
+		}
 	}
 	if err != nil {
 		return Settings{}, fmt.Errorf("the global settings: %w", err)

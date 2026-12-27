@@ -6,13 +6,15 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	clip "github.com/jhyoong/GoHome/gohome/internal/clipboard"
+	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 func (m *Model) SetClipboardReader(r func(context.Context) (clip.Content, error)) {
 	m.readClipboard = r
 }
 
-func (m *Model) SetClipboardWriter(w func(string) error) { m.copyText = w }
+func (m *Model) SetClipboardWriter(w func(context.Context, string) error) { m.copyText = w }
 
 func (m *Model) SetNowForTest(now func() time.Time) { m.now = now }
 
@@ -24,7 +26,7 @@ func (m *Model) MouseEnabled() bool { return m.mouseEnabled }
 
 func (m *Model) Yolo() bool { return m.yolo }
 
-func (m *Model) StatusMsg() string { return m.statusMsg }
+func (m *Model) StatusMsg() string { return m.statusText() }
 
 func (m *Model) OpenTokensOverlay() {
 	sv := m.sessions[m.focused]
@@ -34,7 +36,14 @@ func (m *Model) OpenTokensOverlay() {
 	m.activeModal = NewTokensOverlay(sv, m.modelName, m.contextWindow, func() { m.activeModal = nil })
 }
 
-func (m *Model) SetPendingMessages(msgs []string) { m.pendingMessages = msgs }
+func (m *Model) SetPendingMessages(msgs []string) {
+	m.pendingMessages = nil
+	for _, text := range msgs {
+		m.queueMessage(text)
+	}
+}
+
+func (m *Model) queuedTexts() []string { return textsOf(m.pendingMessages) }
 
 func (m *Model) ShowHelp() bool {
 	_, ok := m.activeModal.(*HelpOverlay)
@@ -56,3 +65,17 @@ func (m *Model) EditorValue() string { return m.editor.Value() }
 func (m *Model) Cursor() int { return m.cursor }
 
 func (m *Model) SetCursor(i int) { m.cursor = i }
+
+func ApprovalReqOn(req guard.ApprovalRequest, reply chan guard.ApprovalDecision) ApprovalReqMsg {
+	msg := newApprovalReq(req)
+	msg.reply = reply
+	return msg
+}
+
+func QuestionReqOn(req tools.QuestionRequest, reply chan QuestionReply) QuestionReqMsg {
+	msg := newQuestionReq(req)
+	msg.reply = reply
+	return msg
+}
+
+var NewAgentEvent = newAgentEvent
